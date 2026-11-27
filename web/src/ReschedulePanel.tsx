@@ -1,13 +1,11 @@
 import { useState, useMemo } from "react";
 import {
-  RotateCcw,
   CalendarX,
   Clock,
   Trash2,
   CalendarPlus,
   Calendar,
   CheckCircle2,
-  AlertCircle,
   Bell,
   ArrowRight,
 } from "lucide-react";

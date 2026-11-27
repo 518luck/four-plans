@@ -421,7 +421,6 @@ async function taskRoute(
         "reminderDate",
         "reminderTime",
         "reminderAdvance",
-        "cancelled",
         "cancelledAt",
       ]),
       version = integer(body.version);
@@ -454,14 +453,7 @@ async function taskRoute(
       if (task.reminderAdvance !== newAdv) task.remindedAt = undefined;
       task.reminderAdvance = newAdv;
     }
-    if (body.cancelled !== undefined) {
-      if (boolean(body.cancelled)) {
-        task.cancelledAt = stamp;
-        task.priority = false;
-      } else {
-        task.cancelledAt = undefined;
-      }
-    } else if (body.cancelledAt !== undefined) {
+    if (body.cancelledAt !== undefined) {
       task.cancelledAt = body.cancelledAt ? text(body.cancelledAt) : undefined;
       if (task.cancelledAt) task.priority = false;
     }

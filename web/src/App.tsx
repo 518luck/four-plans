@@ -14,7 +14,6 @@ import {
 import {
   CalendarX,
   Repeat2,
-  Settings2,
   CalendarDays,
   Check,
   ChevronDown,
@@ -31,7 +30,6 @@ import {
   Star,
   X,
   Bell,
-  Send,
   Monitor,
 } from "lucide-react";
 import {
@@ -53,12 +51,7 @@ import {
   Target,
   Trash2,
 } from "./icons";
-import {
-  AnimatePresence,
-  LayoutGroup,
-  motion,
-  useReducedMotion,
-} from "motion/react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import {
   ApiError,
   addDays,
@@ -71,7 +64,6 @@ import {
   type Session,
   type Task,
   type DailyQuote,
-  type ReminderSettings,
 } from "./api";
 import { BoardUpdates } from "./boardUpdates";
 import StarSea from "./StarSea";
@@ -1676,7 +1668,6 @@ export default function App() {
             plans={board?.recurringPlans}
             busy={busy}
             loading={sync === "loading"}
-            onBack={() => setView("board")}
             onReloadBoard={() => void loadBoard()}
             onSave={(plan, input) =>
               mutate(
@@ -1712,7 +1703,6 @@ export default function App() {
               autoRipple={autoRipple}
               loading={sync === "loading"}
               onRetry={() => void loadBoard()}
-              onBack={() => setView("board")}
               onNavigateToDay={(targetDate) => {
                 setAnchor(targetDate);
                 setView("board");

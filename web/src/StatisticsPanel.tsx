@@ -26,7 +26,6 @@ import {
   request,
   addDays,
   today,
-  dateLabel,
   type ActivityDay,
   type PlanStatistics,
   type DayDetail,
@@ -290,14 +289,12 @@ export default function StatisticsPanel({
   autoRipple,
   loading,
   onRetry,
-  onBack,
   onNavigateToDay,
 }: {
   statistics?: PlanStatistics;
   autoRipple: boolean;
   loading: boolean;
   onRetry: () => void;
-  onBack: () => void;
   onNavigateToDay?: (date: string) => void;
 }) {
   const reduceMotion = useReducedMotion();

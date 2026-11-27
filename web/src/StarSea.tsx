@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-import type { BufferAttribute } from "three";
 import type { StarSeaScene } from "./starSeaScene";
 
 /** Decorative only: the overview remains usable while WebGL loads or is unavailable. */

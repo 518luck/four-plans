@@ -43,7 +43,6 @@ export default function RecurringPanel({
   busy,
   loading,
   onSave,
-  onBack,
   onReloadBoard,
 }: {
   plans?: RecurringPlan[];
@@ -53,7 +52,6 @@ export default function RecurringPanel({
     plan: RecurringPlan | null,
     input: Record<string, unknown>,
   ) => Promise<boolean>;
-  onBack: () => void;
   onReloadBoard?: () => void;
 }) {
   const reduced = useReducedMotion();
