@@ -18,6 +18,7 @@ export type {
   QuitTriggerStat,
   QuitAdvice,
   QuitAdviceFavorite,
+  QuitAdviceProtocol,
   QuitAdviceSettings,
   QuitWarningItem,
   QuitWarningMode,
@@ -36,6 +37,7 @@ export type {
 import type {
   QuitAdvice,
   QuitAdviceFavorite,
+  QuitAdviceProtocol,
   QuitAdviceSettings,
   QuitCoachBaseline,
   QuitCoachRescueResponse,
@@ -239,6 +241,7 @@ export async function getAdviceSettings(): Promise<QuitAdviceSettings> {
 
 export async function saveAdviceSettings(input: {
   enabled: boolean;
+  protocol: QuitAdviceProtocol;
   baseUrl: string;
   model: string;
   apiKey?: string;
@@ -251,6 +254,7 @@ export async function saveAdviceSettings(input: {
 }
 
 export async function testAdviceSettings(input: {
+  protocol?: QuitAdviceProtocol;
   baseUrl?: string;
   model?: string;
   apiKey?: string;

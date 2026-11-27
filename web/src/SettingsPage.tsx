@@ -164,7 +164,7 @@ export default function SettingsPage({
           >
             <div className="settings-section-head">
               <h2>AI 动态戒烟劝告</h2>
-              <p>接入 OpenAI 兼容大模型，结合戒烟天数与省钱数据实时生成劝告。</p>
+              <p>支持 OpenAI 兼容和 Anthropic Messages 接口。</p>
             </div>
             <AiAdviceSettingsPanel
               onNotify={onNotify}

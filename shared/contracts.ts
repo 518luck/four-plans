@@ -158,8 +158,10 @@ export interface QuitAdviceFavorite {
   source: "ai" | "builtin" | "custom";
   createdAt: string;
 }
+export type QuitAdviceProtocol = "openai" | "anthropic";
 export interface QuitAdviceSettings {
   enabled: boolean;
+  protocol: QuitAdviceProtocol;
   baseUrl: string;
   model: string;
   hasApiKey: boolean;

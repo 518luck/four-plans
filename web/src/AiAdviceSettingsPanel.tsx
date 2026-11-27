@@ -1,36 +1,21 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Bot, Check, LoaderCircle, Sparkles } from "lucide-react";
 import {
   ApiError,
   getAdviceSettings,
   saveAdviceSettings,
   testAdviceSettings,
+  type QuitAdviceProtocol,
   type QuitAdviceSettings,
 } from "./api";
 import { LiquidToggle } from "./interactions";
+import {
+  findLlmProvider,
+  LLM_PROVIDERS,
+  type LlmProvider,
+} from "./llmProviders";
 
-const MODEL_PRESETS = [
-  {
-    label: "DeepSeek",
-    baseUrl: "https://api.deepseek.com",
-    model: "deepseek-chat",
-  },
-  {
-    label: "通义千问",
-    baseUrl: "https://dashscope.aliyuncs.com/compatible-mode/v1",
-    model: "qwen-plus",
-  },
-  {
-    label: "智谱 GLM",
-    baseUrl: "https://open.bigmodel.cn/api/paas/v4",
-    model: "glm-4-flash",
-  },
-  {
-    label: "OpenAI",
-    baseUrl: "https://api.openai.com/v1",
-    model: "gpt-4o-mini",
-  },
-];
+const DEFAULT_PROVIDER = LLM_PROVIDERS[0];
 
 export default function AiAdviceSettingsPanel({
   onNotify,
@@ -43,8 +28,10 @@ export default function AiAdviceSettingsPanel({
 }) {
   const [loading, setLoading] = useState(true);
   const [enabled, setEnabled] = useState(false);
-  const [baseUrl, setBaseUrl] = useState("https://api.deepseek.com");
-  const [model, setModel] = useState("deepseek-chat");
+  const [providerSearch, setProviderSearch] = useState("");
+  const [protocol, setProtocol] = useState(DEFAULT_PROVIDER.protocol);
+  const [baseUrl, setBaseUrl] = useState(DEFAULT_PROVIDER.baseUrl);
+  const [model, setModel] = useState(DEFAULT_PROVIDER.defaultModel);
   const [apiKey, setApiKey] = useState("");
   const [hasApiKey, setHasApiKey] = useState(false);
   const [apiKeyMasked, setApiKeyMasked] = useState("");
@@ -54,13 +41,41 @@ export default function AiAdviceSettingsPanel({
     ok: boolean;
     msg: string;
   } | null>(null);
+  const baseUrlInput = useRef<HTMLInputElement>(null);
+  const selectedProvider = findLlmProvider(baseUrl, protocol);
+  const query = providerSearch.trim().toLowerCase();
+  const visibleProviders = LLM_PROVIDERS.filter(
+    ({ id, name }) => id.includes(query) || name.toLowerCase().includes(query),
+  );
+  const connection = { protocol, baseUrl: baseUrl.trim(), model: model.trim() };
+  const enteredKey = apiKey.trim();
+  const canConnect = Boolean(
+    connection.baseUrl && connection.model && (enteredKey || hasApiKey),
+  );
 
   function applySettings(s: QuitAdviceSettings) {
     setEnabled(s.enabled);
+    setProtocol(s.protocol);
     if (s.baseUrl) setBaseUrl(s.baseUrl);
     if (s.model) setModel(s.model);
     setHasApiKey(s.hasApiKey);
     setApiKeyMasked(s.apiKeyMasked || "");
+  }
+
+  function selectProvider(provider: LlmProvider) {
+    setProtocol(provider.protocol);
+    setBaseUrl(provider.baseUrl);
+    setModel(provider.defaultModel);
+    setTestResult(null);
+  }
+
+  function selectCustomProvider() {
+    if (selectedProvider) {
+      setBaseUrl("");
+      setModel("");
+      setTestResult(null);
+    }
+    baseUrlInput.current?.focus();
   }
 
   useEffect(() => {
@@ -84,7 +99,7 @@ export default function AiAdviceSettingsPanel({
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
-    if (enabled && (!baseUrl.trim() || !model.trim() || (!apiKey.trim() && !hasApiKey))) {
+    if (enabled && !canConnect) {
       onNotify("开启 AI 劝告需填写接口地址、模型名称和 API Key", true);
       return;
     }
@@ -92,9 +107,8 @@ export default function AiAdviceSettingsPanel({
     try {
       const saved = await saveAdviceSettings({
         enabled,
-        baseUrl: baseUrl.trim(),
-        model: model.trim(),
-        ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+        ...connection,
+        ...(enteredKey ? { apiKey: enteredKey } : {}),
       });
       applySettings(saved);
       setApiKey("");
@@ -116,8 +130,7 @@ export default function AiAdviceSettingsPanel({
     try {
       const saved = await saveAdviceSettings({
         enabled: false,
-        baseUrl: baseUrl.trim(),
-        model: model.trim(),
+        ...connection,
         clearApiKey: true,
       });
       applySettings(saved);
@@ -133,7 +146,7 @@ export default function AiAdviceSettingsPanel({
   }
 
   async function handleTest() {
-    if (!baseUrl.trim() || !model.trim() || (!apiKey.trim() && !hasApiKey)) {
+    if (!canConnect) {
       onNotify("请先填写接口地址、模型名称和 API Key", true);
       return;
     }
@@ -141,9 +154,8 @@ export default function AiAdviceSettingsPanel({
     setTestResult(null);
     try {
       const res = await testAdviceSettings({
-        baseUrl: baseUrl.trim(),
-        model: model.trim(),
-        ...(apiKey.trim() ? { apiKey: apiKey.trim() } : {}),
+        ...connection,
+        ...(enteredKey ? { apiKey: enteredKey } : {}),
       });
       setTestResult({
         ok: true,
@@ -168,7 +180,9 @@ export default function AiAdviceSettingsPanel({
       <div className="settings-row">
         <span>
           启用大模型实时生成劝告
-          <small>结合你的戒烟天数、省钱数和诱发场景生成；未启用时使用精选库</small>
+          <small>
+            结合你的戒烟天数、省钱数和诱发场景生成；未启用时使用精选库
+          </small>
         </span>
         <LiquidToggle
           checked={enabled}
@@ -180,41 +194,119 @@ export default function AiAdviceSettingsPanel({
       <form className="settings-field-group" onSubmit={handleSave}>
         {enabled && (
           <>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-              {MODEL_PRESETS.map((preset) => (
+            <div className="llm-provider-picker">
+              <div className="llm-provider-toolbar">
+                <label>
+                  模型供应商
+                  <input
+                    type="search"
+                    placeholder="搜索名称或 ID"
+                    value={providerSearch}
+                    onChange={(e) => setProviderSearch(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") e.preventDefault();
+                    }}
+                  />
+                </label>
                 <button
-                  key={preset.label}
                   type="button"
-                  className={`button small secondary`}
-                  onClick={() => {
-                    setBaseUrl(preset.baseUrl);
-                    setModel(preset.model);
-                  }}
+                  className="llm-provider-option"
+                  aria-pressed={!selectedProvider}
+                  onClick={selectCustomProvider}
                 >
-                  {preset.label}
+                  自定义接口
                 </button>
-              ))}
+              </div>
+              <div
+                className="llm-provider-grid"
+                role="group"
+                aria-label="供应商预设"
+              >
+                {visibleProviders.map((provider) => (
+                  <button
+                    key={provider.id}
+                    type="button"
+                    className="llm-provider-option"
+                    aria-pressed={selectedProvider?.id === provider.id}
+                    onClick={() => selectProvider(provider)}
+                  >
+                    <strong>{provider.name}</strong>
+                    <small>{provider.hint}</small>
+                  </button>
+                ))}
+              </div>
+              {!visibleProviders.length && (
+                <p className="llm-provider-empty" role="status">
+                  没有匹配的供应商
+                </p>
+              )}
             </div>
             <label>
-              模型 API 地址（OpenAI 兼容）
-              <input
-                type="url"
-                placeholder="https://api.deepseek.com"
-                value={baseUrl}
-                onChange={(e) => setBaseUrl(e.target.value)}
-                required={enabled}
-              />
+              接口协议
+              <select
+                value={protocol}
+                onChange={(e) => {
+                  setProtocol(e.target.value as QuitAdviceProtocol);
+                  setTestResult(null);
+                }}
+              >
+                <option value="openai">OpenAI 兼容</option>
+                <option value="anthropic">Anthropic 原生</option>
+              </select>
             </label>
             <label>
-              模型名称 Model
+              模型 API 地址
               <input
-                type="text"
-                placeholder="deepseek-chat"
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
+                ref={baseUrlInput}
+                type="url"
+                placeholder="https://"
+                value={baseUrl}
+                onChange={(e) => {
+                  setBaseUrl(e.target.value);
+                  setTestResult(null);
+                }}
                 required={enabled}
               />
             </label>
+            <div className="llm-model-field">
+              <label>
+                模型名称
+                <input
+                  type="text"
+                  value={model}
+                  onChange={(e) => {
+                    setModel(e.target.value);
+                    setTestResult(null);
+                  }}
+                  required={enabled}
+                />
+              </label>
+              {selectedProvider && (
+                <div
+                  className="llm-model-options"
+                  role="group"
+                  aria-label="推荐模型"
+                >
+                  {selectedProvider.models.map((name) => (
+                    <button
+                      key={name}
+                      type="button"
+                      className="llm-model-option"
+                      aria-pressed={model === name}
+                      onClick={() => {
+                        setModel(name);
+                        setTestResult(null);
+                      }}
+                    >
+                      {name}
+                      {selectedProvider.legacyModels?.includes(name) && (
+                        <small>旧型号</small>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             <label>
               API Key{" "}
               {hasApiKey && (
@@ -224,12 +316,13 @@ export default function AiAdviceSettingsPanel({
                 type="password"
                 autoComplete="off"
                 placeholder={
-                  hasApiKey
-                    ? "留空保持当前密钥，输入新 Key 可覆盖"
-                    : "sk-..."
+                  hasApiKey ? "留空保持当前密钥，输入新 Key 可覆盖" : "sk-..."
                 }
                 value={apiKey}
-                onChange={(e) => setApiKey(e.target.value)}
+                onChange={(e) => {
+                  setApiKey(e.target.value);
+                  setTestResult(null);
+                }}
               />
             </label>
           </>
@@ -263,7 +356,7 @@ export default function AiAdviceSettingsPanel({
           <button
             type="submit"
             className="button primary"
-            disabled={saving || loading}
+            disabled={saving || testing || loading}
           >
             {saving ? (
               <LoaderCircle className="spin" size={13} />

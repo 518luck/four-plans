@@ -42,7 +42,8 @@ import { exportQuitState, loadQuitState, quitRoute } from "./quit";
 import { sendDueQuitFollowups } from "./quitCoach";
 import {
   loadAdviceConfig,
-  normalizeChatEndpoint,
+  normalizeAdviceEndpoint,
+  parseAdviceProtocol,
   requestAiAdvice,
   saveAdviceConfig,
   toPublicAdviceSettings,
@@ -1325,11 +1326,13 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (request.method === "PUT") {
       const body = await input(request, [
         "enabled",
+        "protocol",
         "baseUrl",
         "model",
         "apiKey",
         "clearApiKey",
       ]);
+      const protocol = parseAdviceProtocol(body.protocol);
       const current = await loadAdviceConfig(db);
       const enabled = boolean(body.enabled);
       const baseUrl = text(body.baseUrl, "").trim();
@@ -1338,20 +1341,21 @@ async function api(request: Request, env: Env): Promise<Response> {
         body.apiKey !== undefined ? text(body.apiKey, "").trim() : "";
       const clearApiKey = body.clearApiKey === true;
       const apiKey = clearApiKey ? "" : newApiKey || current.apiKey;
-      if (baseUrl) normalizeChatEndpoint(baseUrl);
+      if (baseUrl) normalizeAdviceEndpoint(baseUrl, protocol);
       if (enabled) {
         if (!baseUrl) bad("开启 AI 劝告时请填写模型 API 地址");
         if (!model) bad("开启 AI 劝告时请填写模型名称");
         if (!apiKey) bad("开启 AI 劝告时请填写 API Key");
       }
-      const next = { enabled, baseUrl, model, apiKey };
+      const next = { enabled, protocol, baseUrl, model, apiKey };
       await saveAdviceConfig(db, next, stamp);
       return json(toPublicAdviceSettings(next));
     }
   }
   if (path === "/api/settings/advice/test" && request.method === "POST") {
-    const body = await input(request, ["baseUrl", "model", "apiKey"]);
+    const body = await input(request, ["protocol", "baseUrl", "model", "apiKey"]);
     const current = await loadAdviceConfig(db);
+    const protocol = parseAdviceProtocol(body.protocol, current.protocol);
     const baseUrl = text(body.baseUrl, current.baseUrl).trim();
     const model = text(body.model, current.model).trim();
     const apiKey = text(body.apiKey, "").trim() || current.apiKey;
@@ -1360,7 +1364,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (!apiKey) bad("请先填写 API Key");
     const state = await loadQuitState(db, now);
     const advice = await requestAiAdvice(
-      { enabled: true, baseUrl, model, apiKey },
+      { enabled: true, protocol, baseUrl, model, apiKey },
       state,
       now,
     );

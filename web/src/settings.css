@@ -206,7 +206,7 @@
 
 .settings-section .settings-field-group input,
 .settings-section .settings-field-group select {
-  background: var(--surface);
+  background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: 8px;
   font-size: 13.5px;
@@ -217,6 +217,89 @@
 
 .settings-section .settings-field-group select {
   padding-right: 32px;
+}
+
+.llm-provider-picker,
+.llm-model-field {
+  max-width: 480px;
+}
+
+.llm-provider-toolbar {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.llm-provider-toolbar label {
+  flex: 1;
+  min-width: 0;
+}
+
+.llm-provider-toolbar button {
+  min-height: 36px;
+  white-space: nowrap;
+}
+
+.llm-provider-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 3px 6px;
+}
+
+.llm-provider-option,
+.llm-model-option {
+  display: flex;
+  align-items: center;
+  gap: 2px 8px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  font-size: 12px;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.llm-provider-option {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  min-height: 34px;
+  padding: 5px 8px;
+}
+
+.llm-provider-option small,
+.llm-model-option small {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.llm-provider-option:hover,
+.llm-model-option:hover,
+.llm-provider-option[aria-pressed="true"],
+.llm-model-option[aria-pressed="true"] {
+  background: var(--surface-muted);
+}
+
+.llm-provider-option[aria-pressed="true"],
+.llm-model-option[aria-pressed="true"] {
+  border-color: var(--muted);
+}
+
+.llm-provider-empty {
+  padding: 7px 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.llm-model-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+
+.llm-model-option {
+  padding: 4px 8px;
+  border-color: var(--border);
 }
 
 .settings-section .settings-reminder-actions {
