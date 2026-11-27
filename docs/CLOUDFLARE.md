@@ -1,6 +1,6 @@
 # Cloudflare 部署
 
-项目使用一个 Worker 同时提供前端静态资源和 `/api/*` 接口，D1 保存数据。本地 Go/SQLite 后端仍可独立运行。云端创建了新的数据库，没有导入本地测试账号和计划。
+项目使用一个 Worker 同时提供前端静态资源和 `/api/*` 接口，D1 保存数据（本地开发通过 Wrangler 模拟运行时和本地 D1）。云端创建了独立的生产数据库，不会导入本地测试账号和计划。
 
 ## 自动部署
 
@@ -24,9 +24,8 @@ Worker Secret 保存在 Cloudflare，常规发布会保留，无需放进 Action
 pnpm install --frozen-lockfile
 pnpm --dir cloudflare exec wrangler login
 pnpm check
-pnpm test
 pnpm --dir web build
-pnpm test:cloudflare
+pnpm test
 pnpm --dir cloudflare run deploy
 pnpm --dir cloudflare exec wrangler secret put BOOTSTRAP_TOKEN
 node scripts/verify-cloudflare.mjs
@@ -34,7 +33,7 @@ node scripts/verify-cloudflare.mjs
 
 最后一个 Wrangler 命令交互输入随机初始化密钥，不要使用账号密码作为初始化密钥。访问线上页面，输入初始化密钥、昵称和自行设置的密码，创建自己的空间。不要把初始化密钥写入代码、提交记录、工单或截图。
 
-`pnpm deploy:cloudflare` 可用于后续手动发布，复用 D1，不清空历史数据。迁移文件已执行后不要修改，应添加新的迁移文件。对生产数据做变更前可使用 D1 导出，并将备份保存在仓库之外；应用内 JSON 导出不含回收站，也不提供整库恢复。
+`pnpm deploy` 可用于后续手动发布，复用 D1，不清空历史数据。迁移文件已执行后不要修改，应添加新的迁移文件。对生产数据做变更前可使用 D1 导出，并将备份保存在仓库之外；应用内 JSON 导出不含回收站，也不提供整库恢复。
 
 ## 云端行为与验证
 

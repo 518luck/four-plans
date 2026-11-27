@@ -50,7 +50,6 @@
 
 - Node.js 22.12 或更高版本
 - pnpm 12.3.4
-- Go 1.27 或更高版本
 
 ### 启动开发环境
 
@@ -61,9 +60,9 @@ pnpm install
 pnpm dev
 ```
 
-打开 [http://127.0.0.1:5178](http://127.0.0.1:5178)。首次使用时创建个人账号，之后使用同一账号登录。项目没有预置账号或默认密码。
+打开 [http://127.0.0.1:5178](http://127.0.0.1:5178)。首次使用时需要输入初始化密钥创建个人账号（未配置 `cloudflare/.dev.vars` 或 `BOOTSTRAP_TOKEN` 时默认使用 `local-dev-key`），之后使用同一账号登录。
 
-开发模式会构建并启动 Go API 与 Vite。修改前端会自动刷新；修改 Go 代码后重新运行 `pnpm dev`。按 Ctrl+C 可同时停止开发服务。
+开发模式会自动应用本地 D1 迁移，并同时启动 Wrangler 本地运行时（端口 `8792`）与 Vite；修改前端或 Worker 代码都会热更新。按 Ctrl+C 可同时停止开发服务。
 
 ### 在手机或其他电脑上试用
 
@@ -77,49 +76,44 @@ HOST=0.0.0.0 pnpm dev
 
 ## 常用命令
 
-| 命令                     | 说明                                        |
-| ------------------------ | ------------------------------------------- |
-| `pnpm dev`               | 启动开发 API 和 Vite，前端修改后自动刷新    |
-| `pnpm check`             | 检查 TypeScript 并运行 Go vet               |
-| `pnpm test`              | 运行前端状态和 Go 测试                      |
-| `pnpm build`             | 构建前端和 Go 服务                          |
-| `pnpm start`             | 启动构建后的本地服务                        |
-| `pnpm test:cloudflare`   | 在 Workers 运行时验证云端接口与 D1 数据行为 |
-| `pnpm deploy:cloudflare` | 构建前端、应用 D1 迁移并部署 Worker         |
+| 命令         | 说明                                        |
+| ------------ | ------------------------------------------- |
+| `pnpm dev`   | 启动本地 Workers + D1 运行时与 Vite         |
+| `pnpm check` | 检查前端与 Worker 的 TypeScript 类型        |
+| `pnpm test`  | 运行前端状态测试和 Workers/D1 集成测试      |
+| `pnpm build` | 构建前端生产产物                            |
+| `pnpm start` | 通过 Wrangler 在本地运行构建后的完整服务    |
+| `pnpm deploy`| 构建前端、应用远端 D1 迁移并部署 Worker     |
 
-运行 `pnpm start` 前先执行 `pnpm build`，然后打开 [http://127.0.0.1:8788](http://127.0.0.1:8788)。
+运行 `pnpm start` 前先执行 `pnpm build`，然后打开 [http://127.0.0.1:8792](http://127.0.0.1:8792)。
 
 ## 配置与数据
 
-可将 `.env.example` 复制为 `.env`。不配置时，服务仅监听本机地址，使用项目目录中的默认数据库。
+可将 `.env.example` 复制为 `.env`。不配置时，服务仅监听本机地址，使用 Wrangler 在 `cloudflare/.wrangler` 中维护的本地 D1 数据。
 
-| 变量            | 默认值           | 用途                                                  |
-| --------------- | ---------------- | ----------------------------------------------------- |
-| `HOST`          | `127.0.0.1`      | 服务监听地址；局域网开发时可设为 `0.0.0.0`            |
-| `DATA_PATH`     | `.data/plans.db` | SQLite 数据库文件路径                                 |
-| `PORT`          | `8788`           | `pnpm start` 使用的服务端口；开发 API 固定使用 `8788` |
-| `COOKIE_SECURE` | `false`          | 通过 HTTPS 提供服务时设为 `true`                      |
+| 变量              | 默认值          | 用途                                                  |
+| ----------------- | --------------- | ----------------------------------------------------- |
+| `HOST`            | `127.0.0.1`     | 服务监听地址；局域网开发时可设为 `0.0.0.0`            |
+| `PORT`            | `8792`          | `pnpm start` 使用的服务端口；开发接口固定使用 `8792`  |
+| `BOOTSTRAP_TOKEN` | `local-dev-key` | 首次本地初始化账号的密钥                              |
 
-账号、计划和每日语录缓存保存在 SQLite 中。可从界面导出 JSON 备份。不要提交 `.env`、`.data` 或包含个人计划的导出文件。
+账号、计划和每日语录缓存保存在 D1（本地保存在 `cloudflare/.wrangler`，线上保存在 Cloudflare D1）。可从界面导出 JSON 备份。不要提交 `.env`、`cloudflare/.dev.vars` 或包含个人计划的导出文件。
 
-多设备访问同一份数据时，需要连接同一个后端。云端版本使用 Cloudflare D1；分别在多台电脑启动本地服务会使用各自的 SQLite 数据库。本地和云端数据独立，不会自动迁移或合并。
+多设备访问同一份数据时，需要连接同一个云端部署实例。本地开发数据与线上 Cloudflare D1 互相独立，不会自动迁移或合并。
 
 每日鼓励语只请求固定的「鼓励」分类，不会上传用户名、计划内容或完成记录；请求失败时使用内置文案。
 
 ## 技术栈
 
 - 前端：React、TypeScript、Vite、Motion、Three.js
-- 本地后端：Go、Gin、SQLite
-- 云端后端：Cloudflare Workers、TypeScript、D1
+- 后端与存储：Cloudflare Workers、TypeScript、D1
 
 ## 部署说明
 
 访问地址：[四格计划](https://four-plans.zhangluck598.workers.dev)。云端首次使用需要初始化密钥，由空间所有者创建账号；之后只允许该账号登录，没有开放注册。账号、计划、完成记录和语录缓存保存在 D1，重新部署不会清空数据库。
 
-推送到 `main` 会触发 [Cloudflare 工作流](https://github.com/518luck/four-plans/actions/workflows/cloudflare.yml)：先检查类型、运行 Go 与 Workers/D1 测试、构建前端，再应用新增迁移、发布并验证公网服务。Pull Request 只执行检查；也可手动运行工作流。修改本地文件后需要提交并推送到 GitHub，才会触发部署。
-
-本次提醒升级包含数据库迁移：新增独立提醒日期，并保留已有提醒状态。旧周／月计划此前只存有周一／月初日期，原先选择的具体日期无法还原；升级后请在编辑计划中重新确认这类计划的提醒日期。Cloudflare 部署会先应用 `0004`、`0005` 迁移，本地 Go 服务启动时自动升级 SQLite。
+推送到 `main` 会触发 [Cloudflare 工作流](https://github.com/518luck/four-plans/actions/workflows/cloudflare.yml)：先检查类型、构建前端并运行前端与 Workers/D1 测试，再应用新增迁移、发布并验证公网服务。Pull Request 只执行检查；也可手动运行工作流。修改本地文件后需要提交并推送到 GitHub，才会触发部署。
 
 配置和首次部署步骤见 [Cloudflare 部署文档](docs/CLOUDFLARE.md)。令牌只保存在 GitHub Actions Secret；账号 ID 和数据库 ID 不是凭据。不要提交部署令牌、初始化密钥或个人数据。
 
-资源面板在本地显示 Go 已分配堆与 SQLite 文件占用，云端显示实际 D1 存储。Workers 不提供进程已用内存读数，因此显示「暂不可读取」及运行上限，不把上限当成实际用量。
+资源面板显示实际 D1 存储。Workers 不提供进程已用内存读数，因此显示「暂不可读取」及运行上限，不把上限当成实际用量。

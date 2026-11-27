@@ -5,15 +5,12 @@
   "packageManager": "pnpm@12.3.4",
   "scripts": {
     "dev": "node --env-file-if-exists=.env scripts/dev.mjs",
-    "build": "pnpm --dir web build && node scripts/go.mjs build",
-    "test": "pnpm --dir web test && node scripts/go.mjs test",
-    "check": "pnpm --dir web check && pnpm --dir cloudflare check && node scripts/go.mjs vet",
-    "format": "prettier --write package.json pnpm-workspace.yaml web/package.json web/index.html web/vite.config.ts web/tsconfig.json web/src scripts README.md",
+    "build": "pnpm --dir web build",
+    "test": "pnpm --dir web test && pnpm --dir cloudflare test",
+    "check": "pnpm --dir web check && pnpm --dir cloudflare check",
+    "format": "prettier --write package.json pnpm-workspace.yaml web/package.json web/index.html web/vite.config.ts web/tsconfig.json web/src cloudflare/package.json cloudflare/tsconfig.json cloudflare/src scripts README.md",
     "start": "node --env-file-if-exists=.env scripts/start.mjs",
-    "check:cloudflare": "pnpm --dir cloudflare check",
-    "test:cloudflare": "pnpm --dir cloudflare test",
-    "dev:cloudflare": "pnpm --dir cloudflare dev",
-    "deploy:cloudflare": "pnpm --dir web build && pnpm --dir cloudflare run deploy"
+    "deploy": "pnpm --dir web build && pnpm --dir cloudflare run deploy"
   },
   "devDependencies": {
     "prettier": "3.9.10"

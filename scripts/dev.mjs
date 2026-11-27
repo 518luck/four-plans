@@ -1,29 +1,32 @@
 import { spawn } from "node:child_process";
+import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { root, binary, runGo } from "./go.mjs";
+import {
+  root,
+  applyLocalMigrations,
+  wranglerDevArgs,
+} from "./wrangler.mjs";
 
-await runGo(["build", "-tags=nomsgpack", "-p=4", "-o", binary, "./cmd/server"]);
-const env = {
-  ...process.env,
-  HOST: process.env.HOST || "127.0.0.1",
-  PORT: "8788",
-  DATA_PATH: process.env.DATA_PATH || path.join(root, ".data/plans.db"),
-  STATIC_DIR: path.join(root, "web/dist"),
-};
+const host = process.env.HOST || "127.0.0.1";
+
+await mkdir(path.join(root, "web/dist"), { recursive: true });
+await applyLocalMigrations();
+
 const children = [
-  spawn(binary, [], {
+  spawn("pnpm", wranglerDevArgs(host, 8792), {
     cwd: root,
-    env,
+    env: process.env,
     stdio: "inherit",
     detached: process.platform !== "win32",
   }),
   spawn("pnpm", ["--dir", "web", "dev"], {
     cwd: root,
-    env,
+    env: { ...process.env, HOST: host },
     stdio: "inherit",
     detached: process.platform !== "win32",
   }),
 ];
+
 function signalChildren(signal) {
   for (const child of children) {
     if (!child.pid) continue;
@@ -35,6 +38,7 @@ function signalChildren(signal) {
     }
   }
 }
+
 let stopping = false;
 function stop(code = 0) {
   if (stopping) return;
@@ -46,6 +50,7 @@ function stop(code = 0) {
     process.exit(code);
   }, 2000).unref();
 }
+
 for (const child of children) {
   child.on("error", (error) => {
     console.error(error.message);
@@ -55,5 +60,6 @@ for (const child of children) {
     if (!stopping) stop(code || 0);
   });
 }
+
 process.on("SIGINT", () => stop());
 process.on("SIGTERM", () => stop());
