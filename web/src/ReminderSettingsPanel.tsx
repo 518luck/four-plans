@@ -13,6 +13,10 @@ export default function ReminderSettingsPanel({
   onNotify: (msg: string) => void;
 }) {
   const [enabled, setEnabled] = useState(initialSettings.enabled);
+  const [quitFollowupEnabled, setQuitFollowupEnabled] = useState(
+    initialSettings.quitFollowupEnabled ?? false,
+  );
+  const usesWebhook = enabled || quitFollowupEnabled;
   const [webhookUrl, setWebhookUrl] = useState(initialSettings.webhookUrl);
   const [webhookSecret, setWebhookSecret] = useState(
     initialSettings.webhookSecret ?? "",
@@ -29,7 +33,7 @@ export default function ReminderSettingsPanel({
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
-    if (enabled && !webhookUrl.trim()) {
+    if (usesWebhook && !webhookUrl.trim()) {
       onNotify("开启提醒时需填写飞书 Webhook 地址");
       return;
     }
@@ -42,6 +46,7 @@ export default function ReminderSettingsPanel({
           webhookUrl: webhookUrl.trim(),
           webhookSecret: webhookSecret.trim(),
           defaultAdvance,
+          quitFollowupEnabled,
         }),
       });
       onSaved(saved);
@@ -98,21 +103,31 @@ export default function ReminderSettingsPanel({
           ariaLabel="启用飞书定时提醒"
         />
       </div>
+      <div className="settings-row">
+        <span>戒烟 15 分钟回访推送到飞书</span>
+        <LiquidToggle
+          checked={quitFollowupEnabled}
+          onChange={setQuitFollowupEnabled}
+          ariaLabel="戒烟 15 分钟回访推送到飞书"
+        />
+      </div>
       <form className="settings-field-group" onSubmit={handleSave}>
         {enabled && (
+          <label>
+            默认提前提醒偏好
+            <select
+              value={defaultAdvance}
+              onChange={(e) => setDefaultAdvance(Number(e.target.value))}
+            >
+              <option value={0}>准时提醒</option>
+              <option value={5}>提前 5 分钟</option>
+              <option value={15}>提前 15 分钟</option>
+              <option value={30}>提前 30 分钟</option>
+            </select>
+          </label>
+        )}
+        {usesWebhook && (
           <>
-            <label>
-              默认提前提醒偏好
-              <select
-                value={defaultAdvance}
-                onChange={(e) => setDefaultAdvance(Number(e.target.value))}
-              >
-                <option value={0}>准时提醒</option>
-                <option value={5}>提前 5 分钟</option>
-                <option value={15}>提前 15 分钟</option>
-                <option value={30}>提前 30 分钟</option>
-              </select>
-            </label>
             <label>
               飞书自定义机器人 Webhook 地址
               <input
@@ -120,7 +135,7 @@ export default function ReminderSettingsPanel({
                 placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
                 value={webhookUrl}
                 onChange={(e) => setWebhookUrl(e.target.value)}
-                required={enabled}
+                required
               />
             </label>
             <label>
@@ -135,7 +150,7 @@ export default function ReminderSettingsPanel({
           </>
         )}
         <div className="settings-reminder-actions">
-          {enabled && (
+          {usesWebhook && (
             <button
               type="button"
               className="button secondary"
@@ -159,7 +174,7 @@ export default function ReminderSettingsPanel({
             保存设置
           </button>
         </div>
-        {enabled && testResult && (
+        {usesWebhook && testResult && (
           <div
             className={`reminder-test-status ${testResult.ok ? "success" : "error"}`}
           >

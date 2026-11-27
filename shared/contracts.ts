@@ -49,6 +49,7 @@ export interface ReminderSettings {
   webhookUrl: string;
   webhookSecret?: string;
   defaultAdvance: number;
+  quitFollowupEnabled?: boolean;
 }
 export interface Board {
   date: string;
@@ -181,6 +182,79 @@ export interface QuitWarningsResponse {
   items: QuitWarningItem[];
   totalPoolSize: number;
   fetchedAt: string;
+}
+export type QuitCoachTriageKind = "urgent" | "medication" | "action";
+export type QuitCoachStrategyFeedback = "helped" | "did_not_help" | "not_tried";
+export interface QuitCoachBaseline {
+  motivation?: string;
+  rewardGoal?: string;
+  dependencyNote?: string;
+}
+export interface QuitCoachStrategyStat {
+  strategyKey: string;
+  title: string;
+  helpedCount: number;
+  didNotHelpCount: number;
+  easedCount: number;
+  totalFeedbackCount: number;
+}
+export interface QuitCoachEpisode {
+  episodeId: string;
+  startedAt: string;
+  startedAtMs: number;
+  triggerKey: string | null;
+  strategyKey: string;
+  strategyTitle: string;
+  strategyAction: string;
+  followupDueAt: string;
+  followupDueAtMs: number;
+  followupDone: boolean;
+  cravingEased: boolean | null;
+  strategyFeedback: QuitCoachStrategyFeedback | null;
+  smoked1h: boolean | null;
+  smoked24h: boolean | null;
+  effectiveSmoked1h: boolean | null;
+  effectiveSmoked24h: boolean | null;
+  window1hClosed: boolean;
+  window24hClosed: boolean;
+}
+export interface QuitCoachWindowStats {
+  maturedCount: number;
+  confirmedCount: number;
+  smokeFreeCount: number;
+  smokedCount: number;
+  unknownCount: number;
+  coverageRate: number | null;
+  smokeFreeRate: number | null;
+}
+export interface QuitCoachFollowupStats {
+  dueCount: number;
+  answeredCount: number;
+  easedCount: number;
+  coverageRate: number | null;
+}
+export interface QuitCoachState {
+  generation: string;
+  baseline: QuitCoachBaseline;
+  contextSinceMs: number;
+  pendingFollowups: QuitCoachEpisode[];
+  recentEpisodes: QuitCoachEpisode[];
+  recentTriggerStats: QuitTriggerStat[];
+  strategyStats: QuitCoachStrategyStat[];
+  followupStats: QuitCoachFollowupStats;
+  outcome1h: QuitCoachWindowStats;
+  outcome24h: QuitCoachWindowStats;
+  serverNow: string;
+}
+export interface QuitCoachRescueResponse {
+  kind: QuitCoachTriageKind;
+  reused?: boolean;
+  generation?: string;
+  title: string;
+  message: string;
+  actionSteps?: string[];
+  references?: Array<{ title: string; url: string }>;
+  episode?: QuitCoachEpisode;
 }
 export interface QuitState {
   profile: QuitProfile | null;

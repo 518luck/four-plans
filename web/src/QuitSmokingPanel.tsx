@@ -35,6 +35,7 @@ import {
   type QuitState,
 } from "./api";
 import QuitAdviceCard from "./QuitAdviceCard";
+import QuitCoachPanel from "./QuitCoachPanel";
 import QuitWarningGallery from "./QuitWarningGallery";
 import "./quit-smoking.css";
 
@@ -304,6 +305,7 @@ export default function QuitSmokingPanel({
   const [showAllMilestones, setShowAllMilestones] = useState(false);
   const [eventFilter, setEventFilter] = useState<"all" | QuitEventKind>("all");
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
+  const [coachRefreshVersion, setCoachRefreshVersion] = useState(0);
 
   // 档案表单状态
   const [startPreset, setStartPreset] = useState<StartPreset>("now");
@@ -475,6 +477,7 @@ export default function QuitSmokingPanel({
           : {}),
       });
       syncServerClock(next);
+      if (kind === "relapse") setCoachRefreshVersion((value) => value + 1);
       setEventComposer(null);
       onNotify(
         kind === "craving"
@@ -493,6 +496,7 @@ export default function QuitSmokingPanel({
     try {
       const next = await deleteQuitEvent(id);
       syncServerClock(next);
+      setCoachRefreshVersion((value) => value + 1);
       setConfirmDeleteId(null);
       onNotify("记录已删除");
     } catch (err) {
@@ -511,6 +515,7 @@ export default function QuitSmokingPanel({
     try {
       const next = await resetQuitState();
       syncServerClock(next);
+      setCoachRefreshVersion((value) => value + 1);
       setShowResetConfirm(false);
       setShowSettings(false);
       setEventComposer(null);
@@ -648,6 +653,13 @@ export default function QuitSmokingPanel({
           </div>
         )}
       </header>
+
+      <QuitCoachPanel
+        triggerPresets={TRIGGER_PRESETS}
+        refreshVersion={coachRefreshVersion}
+        onNotify={onNotify}
+        onUnauthorized={onUnauthorized}
+      />
 
       {loading ? (
         <div className="quit-loading" role="status">

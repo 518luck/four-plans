@@ -1105,3 +1105,136 @@
     border-left: 0 !important;
   }
 }
+
+.quit-coach {
+  display: grid;
+  gap: 14px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--border);
+}
+
+.quit-coach-entry,
+.quit-coach-entry-action,
+.quit-coach-context,
+.quit-coach-fields,
+.quit-coach-row-heading,
+.quit-coach-references,
+.quit-coach-clear {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.quit-coach-entry-action {
+  flex-wrap: nowrap;
+}
+
+.quit-coach-context {
+  flex: 1 1 340px;
+}
+
+.quit-coach-context select {
+  width: auto;
+}
+
+.quit-coach-context input {
+  flex: 1 1 200px;
+  min-width: 0;
+}
+
+.quit-coach-action {
+  display: grid;
+  gap: 5px;
+  padding: 2px 0 2px 12px;
+  border-left: 2px solid var(--accent);
+}
+
+.quit-coach-action.is-urgent,
+.quit-coach-action.is-medication {
+  border-left-color: #c17025;
+}
+
+.quit-coach-action p {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.quit-coach-action small,
+.quit-coach-countdown,
+.quit-coach-row-heading time,
+.quit-coach-clear,
+.quit-coach-stat span {
+  color: var(--secondary);
+  font-size: 12px;
+}
+
+.quit-coach-countdown time {
+  font-variant-numeric: tabular-nums;
+}
+
+.quit-coach-references a {
+  color: var(--foreground);
+  font-size: 13px;
+  text-underline-offset: 3px;
+}
+
+.quit-coach-followup,
+.quit-coach-stats,
+.quit-coach-memory {
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}
+
+.quit-coach-followup {
+  display: grid;
+  gap: 10px;
+}
+
+.quit-coach-fields {
+  align-items: flex-end;
+}
+
+.quit-coach-fields label {
+  display: grid;
+  flex: 1 1 135px;
+  min-width: 0;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.quit-coach-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 212px), 1fr));
+  gap: 12px 20px;
+}
+
+.quit-coach-stat {
+  display: grid;
+  gap: 6px;
+}
+
+.quit-coach-stat > div:first-child {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.quit-coach-memory summary {
+  width: fit-content;
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.quit-coach-memory .quit-coach-fields,
+.quit-coach-clear {
+  margin-top: 12px;
+}
+
+@media (max-width: 540px) {
+  .quit-coach-context select {
+    flex: 1 1 auto;
+  }
+}

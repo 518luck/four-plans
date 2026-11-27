@@ -39,6 +39,7 @@ import {
   sessionCookie,
 } from "./auth";
 import { exportQuitState, loadQuitState, quitRoute } from "./quit";
+import { sendDueQuitFollowups } from "./quitCoach";
 import {
   loadAdviceConfig,
   normalizeChatEndpoint,
@@ -148,7 +149,7 @@ async function loadReminderSettings(db: DB): Promise<ReminderSettings> {
   const rows = (
     await db
       .prepare(
-        "SELECT key, value FROM settings WHERE key IN ('reminder_enabled', 'feishu_webhook_url', 'feishu_webhook_secret', 'default_reminder_advance')",
+        "SELECT key, value FROM settings WHERE key IN ('reminder_enabled', 'feishu_webhook_url', 'feishu_webhook_secret', 'default_reminder_advance', 'quit_followup_enabled')",
       )
       .all<Row>()
   ).results;
@@ -157,11 +158,13 @@ async function loadReminderSettings(db: DB): Promise<ReminderSettings> {
     webhookUrl: "",
     webhookSecret: "",
     defaultAdvance: 0,
+    quitFollowupEnabled: false,
   };
   for (const row of rows) {
     const k = String(row.key),
       v = String(row.value);
     if (k === "reminder_enabled") settings.enabled = v === "true";
+    if (k === "quit_followup_enabled") settings.quitFollowupEnabled = v === "true";
     if (k === "feishu_webhook_url") settings.webhookUrl = v;
     if (k === "feishu_webhook_secret") settings.webhookSecret = v;
     if (k === "default_reminder_advance")
@@ -196,12 +199,20 @@ async function saveReminderSettings(
         "INSERT INTO settings(key, value, updated_at) VALUES('default_reminder_advance', ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
       )
       .bind(String(settings.defaultAdvance), now),
+    db
+      .prepare(
+        "INSERT INTO settings(key, value, updated_at) VALUES('quit_followup_enabled', ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
+      )
+      .bind(String(settings.quitFollowupEnabled ?? false), now),
   ];
   await db.batch(statements);
 }
 
-async function checkAndSendReminders(db: DB, now: Date): Promise<void> {
-  const settings = await loadReminderSettings(db);
+async function checkAndSendReminders(
+  db: DB,
+  now: Date,
+  settings: ReminderSettings,
+): Promise<void> {
   if (!settings.enabled || !settings.webhookUrl) return;
   const currentDate = beijingDate(now);
   const rows = (
@@ -267,6 +278,22 @@ async function checkAndSendReminders(db: DB, now: Date): Promise<void> {
       console.error("send feishu reminder failed", e);
     }
   }
+}
+
+async function checkAndSendQuitFollowups(
+  db: DB,
+  now: Date,
+  settings: ReminderSettings,
+): Promise<void> {
+  if (settings.quitFollowupEnabled !== true || !settings.webhookUrl.trim()) return;
+  await sendDueQuitFollowups(db, now.getTime(), () =>
+    sendFeishuNotification(
+      settings.webhookUrl,
+      settings.webhookSecret || "",
+      "四格计划 · 提醒",
+      "你有一条待确认的戒烟回访",
+    ),
+  );
 }
 
 async function currentUser(
@@ -1218,19 +1245,26 @@ async function api(request: Request, env: Env): Promise<Response> {
         "webhookUrl",
         "webhookSecret",
         "defaultAdvance",
+        "quitFollowupEnabled",
       ]);
       const webhookUrl = text(body.webhookUrl, "").trim();
       const webhookSecret = text(body.webhookSecret, "").trim();
       const enabled = boolean(body.enabled);
+      const quitFollowupEnabled =
+        body.quitFollowupEnabled === undefined
+          ? ((await loadReminderSettings(db)).quitFollowupEnabled ?? false)
+          : boolean(body.quitFollowupEnabled);
       const defaultAdvance =
         body.defaultAdvance !== undefined ? Number(body.defaultAdvance) : 0;
-      if (enabled && !webhookUrl) bad("开启提醒需填写飞书机器人 Webhook 地址");
+      if ((enabled || quitFollowupEnabled) && !webhookUrl)
+        bad("开启提醒需填写飞书机器人 Webhook 地址");
       if (defaultAdvance < 0 || defaultAdvance > 120) bad("提前时间无效");
       const settings: ReminderSettings = {
         enabled,
         webhookUrl,
         webhookSecret,
         defaultAdvance,
+        quitFollowupEnabled,
       };
       await saveReminderSettings(db, settings, stamp);
       return json(settings);
@@ -1385,6 +1419,11 @@ export default {
     return response;
   },
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
-    await checkAndSendReminders(env.DB, new Date(env.TEST_NOW || Date.now()));
+    const now = new Date(env.TEST_NOW || Date.now());
+    const settings = await loadReminderSettings(env.DB);
+    await Promise.all([
+      checkAndSendReminders(env.DB, now, settings),
+      checkAndSendQuitFollowups(env.DB, now, settings),
+    ]);
   },
 } satisfies ExportedHandler<Env>;

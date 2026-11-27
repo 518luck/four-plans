@@ -2655,3 +2655,38 @@ summary {
     scroll-behavior: auto !important;
   }
 }
+
+.eye-tracker {
+  display: inline-grid;
+  place-items: center;
+  width: 44px;
+  height: 34px;
+  flex: none;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+
+.eye-tracker-gaze {
+  display: flex;
+  gap: 5px;
+}
+
+.eye-tracker-gaze i {
+  width: 6px;
+  height: 8px;
+  border-radius: 1.5px;
+  background: currentColor;
+  transition: transform 90ms ease-in-out;
+}
+
+.eye-tracker-gaze.is-blinking i {
+  transform: scaleY(0.15);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .eye-tracker-gaze i {
+    transition: none;
+  }
+}

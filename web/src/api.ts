@@ -22,12 +22,25 @@ export type {
   QuitWarningItem,
   QuitWarningMode,
   QuitWarningsResponse,
+  QuitCoachBaseline,
+  QuitCoachEpisode,
+  QuitCoachFollowupStats,
+  QuitCoachRescueResponse,
+  QuitCoachState,
+  QuitCoachStrategyFeedback,
+  QuitCoachStrategyStat,
+  QuitCoachTriageKind,
+  QuitCoachWindowStats,
   QuitState,
 } from "../../shared/contracts";
 import type {
   QuitAdvice,
   QuitAdviceFavorite,
   QuitAdviceSettings,
+  QuitCoachBaseline,
+  QuitCoachRescueResponse,
+  QuitCoachState,
+  QuitCoachStrategyFeedback,
   QuitEventKind,
   QuitWarningMode,
   QuitWarningsResponse,
@@ -112,6 +125,42 @@ export async function checkinRecurring(
 
 export async function getQuitState(): Promise<QuitState> {
   return request<QuitState>("/api/quit");
+}
+
+export function getQuitCoachState() {
+  return request<QuitCoachState>("/api/quit/coach");
+}
+
+export function requestQuitRescue(input: { triggerKey?: string; message?: string }) {
+  return request<QuitCoachRescueResponse>("/api/quit/coach/episodes", {
+    method: "POST",
+    body: jsonBody(input),
+  });
+}
+
+export function submitCoachEpisodeFeedback(
+  episodeId: string,
+  input: { generation: string; smoked1h?: boolean; smoked24h?: boolean } &
+    (
+      | { cravingEased: boolean; strategyFeedback: QuitCoachStrategyFeedback }
+      | { cravingEased?: never; strategyFeedback?: never }
+    ),
+) {
+  return request<QuitCoachState>(`/api/quit/coach/episodes/${episodeId}`, {
+    method: "PATCH",
+    body: jsonBody(input),
+  });
+}
+
+export function saveQuitCoachBaseline(generation: string, baseline: QuitCoachBaseline) {
+  return request<QuitCoachState>("/api/quit/coach/baseline", {
+    method: "PUT",
+    body: jsonBody({ generation, baseline }),
+  });
+}
+
+export function clearQuitCoachMemory() {
+  return request<QuitCoachState>("/api/quit/coach/memory", { method: "DELETE" });
 }
 
 export async function saveQuitProfile(input: {

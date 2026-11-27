@@ -21,6 +21,11 @@ import {
   loadAdviceFavorites,
 } from "./quitAdvice";
 import { pickQuitWarnings, proxyQuitWarningImage } from "./quitWarnings";
+import {
+  loadQuitCoachState,
+  quitCoachRoute,
+  resetQuitCoachMemory,
+} from "./quitCoach";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 
@@ -134,7 +139,11 @@ export async function loadQuitState(
 }
 
 export async function exportQuitState(db: DB, now: Date) {
-  return loadQuitState(db, now, true);
+  const [quit, coach] = await Promise.all([
+    loadQuitState(db, now, true),
+    loadQuitCoachState(db, now, true),
+  ]);
+  return { ...quit, coach };
 }
 
 export async function quitRoute(
@@ -145,6 +154,10 @@ export async function quitRoute(
 ): Promise<Response> {
   const stamp = now.toISOString();
 
+  if (subpath === "/coach" || subpath.startsWith("/coach/")) {
+    return quitCoachRoute(request, db, now, subpath);
+  }
+
   if (subpath === "" && request.method === "GET") {
     return Response.json(await loadQuitState(db, now));
   }
@@ -153,6 +166,7 @@ export async function quitRoute(
     await db.batch([
       db.prepare("DELETE FROM quit_events WHERE user_id=1"),
       db.prepare("DELETE FROM quit_profiles WHERE user_id=1"),
+      ...resetQuitCoachMemory(db, now.getTime()),
     ]);
     return Response.json(await loadQuitState(db, now));
   }

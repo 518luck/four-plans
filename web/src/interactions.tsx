@@ -8,7 +8,7 @@ import {
   type ReactNode,
   type WheelEvent,
 } from "react";
-import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
+import { animate, motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
 
 const JELLY_SPRING = {
   type: "spring",
@@ -23,6 +23,62 @@ const DIGIT_SPRING = {
   damping: 28,
   mass: 0.8,
 } as const;
+
+export function EyeTrackerMascot() {
+  const eyes = useRef<HTMLSpanElement>(null);
+  const reduced = useReducedMotion();
+  const gazeX = useSpring(0, { stiffness: 260, damping: 25 });
+  const gazeY = useSpring(0, { stiffness: 260, damping: 25 });
+  const [blinking, setBlinking] = useState(false);
+
+  useEffect(() => {
+    if (reduced) return;
+    function look(event: globalThis.PointerEvent) {
+      const bounds = eyes.current?.getBoundingClientRect();
+      if (!bounds || event.pointerType === "touch") return;
+      const dx = event.clientX - (bounds.left + bounds.width / 2);
+      const dy = event.clientY - (bounds.top + bounds.height / 2);
+      const angle = Math.atan2(dy, dx);
+      const distance = Math.min(Math.hypot(dx, dy) / 48, 1);
+      gazeX.set(Math.cos(angle) * distance * 4);
+      gazeY.set(Math.sin(angle) * distance * 3);
+    }
+    function center() {
+      gazeX.set(0);
+      gazeY.set(0);
+    }
+    let timer: number;
+    function queueBlink() {
+      timer = window.setTimeout(() => {
+        setBlinking(true);
+        timer = window.setTimeout(() => {
+          setBlinking(false);
+          queueBlink();
+        }, 140);
+      }, 3200 + Math.random() * 2800);
+    }
+    queueBlink();
+    window.addEventListener("pointermove", look, { passive: true });
+    document.documentElement.addEventListener("pointerleave", center);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("pointermove", look);
+      document.documentElement.removeEventListener("pointerleave", center);
+    };
+  }, [gazeX, gazeY, reduced]);
+
+  return (
+    <span ref={eyes} className="eye-tracker" aria-hidden="true">
+      <motion.span
+        className={`eye-tracker-gaze${!reduced && blinking ? " is-blinking" : ""}`}
+        style={reduced ? undefined : { x: gazeX, y: gazeY }}
+      >
+        <i />
+        <i />
+      </motion.span>
+    </span>
+  );
+}
 
 /** Bencho Check key 风格复选框：中心墨水扩散填充 + 对勾路径绘制 */
 export function CheckKey({
