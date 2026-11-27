@@ -12,6 +12,7 @@ import {
 } from "react";
 import {
   CalendarX,
+  CigaretteOff,
   Repeat2,
   CalendarDays,
   Check,
@@ -80,6 +81,10 @@ import { BoardUpdates } from "./boardUpdates";
 import StarSea from "./StarSea";
 import RecurringPanel from "./RecurringPanel";
 import ReschedulePanel from "./ReschedulePanel";
+import {
+  clearQuitWarningCache,
+  warmQuitWarnings,
+} from "./quitWarningCache";
 
 const definitions = {
   today: {
@@ -121,6 +126,7 @@ const definitions = {
 } as const;
 const order: Bucket[] = ["today", "three", "week", "month"];
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
+const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 type Theme = "light" | "dark";
 type ThemeMode = "light" | "dark" | "system";
@@ -891,7 +897,7 @@ function TaskRow({
 export default function App() {
   const reduceMotion = useReducedMotion();
   const [view, setView] = useState<
-    "board" | "statistics" | "recurring" | "reschedule" | "settings"
+    "board" | "statistics" | "recurring" | "reschedule" | "quit" | "settings"
   >("board");
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -1007,6 +1013,7 @@ export default function App() {
   const [showTrash, setShowTrash] = useState(false);
   const [purge, setPurge] = useState<Task | null>(null);
   const [showRules, setShowRules] = useState(false);
+  const [adviceConfigVersion, setAdviceConfigVersion] = useState(0);
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
   const [autoRipple, setAutoRipple] = useState(() => {
     try {
@@ -1054,6 +1061,14 @@ export default function App() {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
+  useEffect(() => {
+    if (!session?.user) return;
+    const timer = window.setTimeout(() => {
+      void warmQuitWarnings("warning");
+      void warmQuitWarnings("recovery");
+    }, 1000);
+    return () => window.clearTimeout(timer);
+  }, [session?.user?.username]);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   function revealExpandedCard() {
     window.clearTimeout(revealTimer.current);
@@ -1364,6 +1379,7 @@ export default function App() {
       ++sequence.current;
       setSession({ configured: true, user: null });
       clearBoard();
+      clearQuitWarningCache();
       setEditor(null);
       setExpandedBucket(null);
       endDrag();
@@ -1561,6 +1577,7 @@ export default function App() {
               ["statistics", "计划统计", ChartColumnIncreasing],
               ["recurring", "持久计划", Repeat2],
               ["reschedule", "待重新安排", RotateCcw],
+              ["quit", "戒烟追踪", CigaretteOff],
               ["settings", "个人设置", Settings2],
             ] as const
           ).map(([key, label, Icon]) => {
@@ -1637,9 +1654,11 @@ export default function App() {
                   ? "持久计划"
                   : view === "reschedule"
                     ? "待重新安排"
-                    : view === "settings"
-                      ? "个人设置"
-                      : "计划总览"}
+                    : view === "quit"
+                      ? "戒烟追踪"
+                      : view === "settings"
+                        ? "个人设置"
+                        : "计划总览"}
             </strong>
           </div>
           <div className="header-actions">
@@ -1649,6 +1668,13 @@ export default function App() {
               onClick={() => setView("recurring")}
             >
               <Repeat2 size={16} />
+            </button>
+            <button
+              className="icon-button mobile-utility"
+              aria-label="打开戒烟追踪"
+              onClick={() => setView("quit")}
+            >
+              <CigaretteOff size={16} />
             </button>
             <button
               className="icon-button mobile-utility"
@@ -1757,6 +1783,26 @@ export default function App() {
             onBackToBoard={() => setView("board")}
             onScheduledToday={setAnchor}
           />
+        ) : view === "quit" ? (
+          <Suspense
+            fallback={
+              <div className="statistics-loading" role="status">
+                <LoaderCircle className="spin" size={22} />
+                正在打开戒烟追踪…
+              </div>
+            }
+          >
+            <QuitSmokingPanel
+              onNotify={(msg, isError) => notify(msg, isError)}
+              onOpenSettings={() => setView("settings")}
+              adviceConfigVersion={adviceConfigVersion}
+              onUnauthorized={() => {
+                setSession({ configured: true, user: null });
+                clearBoard();
+                notify("登录已过期，请重新登录", true);
+              }}
+            />
+          </Suspense>
         ) : view === "settings" ? (
           <Suspense
             fallback={
@@ -1778,6 +1824,7 @@ export default function App() {
                 boardUpdates.current.setReminderSettings(newSettings);
                 displayBoard();
               }}
+              onAdviceChanged={() => setAdviceConfigVersion((v) => v + 1)}
               onNotify={(msg, isError) => notify(msg, isError)}
               onUnauthorized={() => {
                 setSession({ configured: true, user: null });

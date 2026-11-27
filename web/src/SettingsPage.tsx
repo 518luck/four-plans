@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import {
   Activity,
   Bell,
+  Bot,
   KeyRound,
   SlidersHorizontal,
 } from "lucide-react";
@@ -9,6 +10,7 @@ import type { ReminderSettings } from "./api";
 import { LiquidToggle } from "./interactions";
 import PasswordSettingsPanel from "./PasswordSettingsPanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";
+import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import ResourcePanel from "./ResourcePanel";
 import "./settings.css";
 
@@ -21,6 +23,7 @@ interface Props {
   loadingBoard: boolean;
   onReloadBoard: () => void;
   onReminderSaved: (settings: ReminderSettings) => void;
+  onAdviceChanged: () => void;
   onNotify: (msg: string, error?: boolean) => void;
   onUnauthorized: () => void;
 }
@@ -28,6 +31,7 @@ interface Props {
 const SECTIONS = [
   { id: "appearance", label: "外观与体验", icon: SlidersHorizontal },
   { id: "security", label: "账号密码", icon: KeyRound },
+  { id: "ai-advice", label: "AI 动态劝告", icon: Bot },
   { id: "reminders", label: "飞书提醒", icon: Bell },
   { id: "resources", label: "资源用量", icon: Activity },
 ] as const;
@@ -44,6 +48,7 @@ export default function SettingsPage({
   loadingBoard,
   onReloadBoard,
   onReminderSaved,
+  onAdviceChanged,
   onNotify,
   onUnauthorized,
 }: Props) {
@@ -63,7 +68,7 @@ export default function SettingsPage({
             个人设置<span className="heading-dot">.</span>
           </h1>
           <p className="settings-heading-sub">
-            管理外观偏好、账号密码、飞书提醒与运行资源状态。
+            管理外观偏好、账号密码、AI 劝告模型、飞书提醒与运行资源状态。
           </p>
         </div>
 
@@ -147,6 +152,23 @@ export default function SettingsPage({
             </div>
             <PasswordSettingsPanel
               onNotify={onNotify}
+              onUnauthorized={onUnauthorized}
+            />
+          </section>
+
+          {/* AI 动态戒烟劝告 */}
+          <section
+            id="settings-sec-ai-advice"
+            className="settings-section"
+            aria-label="AI 动态戒烟劝告"
+          >
+            <div className="settings-section-head">
+              <h2>AI 动态戒烟劝告</h2>
+              <p>接入 OpenAI 兼容大模型，结合戒烟天数与省钱数据实时生成劝告。</p>
+            </div>
+            <AiAdviceSettingsPanel
+              onNotify={onNotify}
+              onChanged={onAdviceChanged}
               onUnauthorized={onUnauthorized}
             />
           </section>

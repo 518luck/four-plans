@@ -2443,6 +2443,209 @@ summary {
     font-size: 9px;
   }
 }
+/* =======================================================
+   Bencho 精密刻度尺滑窗选择器 (RulerSlider)
+   ======================================================= */
+.bencho-ruler {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.bencho-ruler-readout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+}
+
+.bencho-ruler-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: 8px;
+  cursor: text;
+  transition: background-color 0.15s ease;
+}
+
+.bencho-ruler-value:hover {
+  background: var(--surface-muted);
+}
+
+.bencho-ruler-value .rolling-number {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.8px;
+  line-height: 1.15;
+  color: var(--foreground);
+}
+
+.bencho-ruler-value .rolling-col {
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 16%,
+    #000 84%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 16%,
+    #000 84%,
+    transparent 100%
+  );
+}
+
+.rolling-track {
+  transition: filter 0.12s ease;
+}
+
+.rolling-track.is-blurring {
+  filter: blur(1.8px);
+}
+
+.bencho-ruler-prefix,
+.bencho-ruler-unit {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.bencho-ruler-input {
+  width: 110px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 650;
+  padding: 3px 8px;
+  border-radius: 8px;
+}
+
+.bencho-ruler-viewport {
+  position: relative;
+  height: 46px;
+  overflow: hidden;
+  cursor: grab;
+  outline: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 18%,
+    #000 82%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 18%,
+    #000 82%,
+    transparent 100%
+  );
+}
+
+.bencho-ruler.is-dragging .bencho-ruler-viewport {
+  cursor: grabbing;
+}
+
+.bencho-ruler-viewport:focus-visible {
+  box-shadow: 0 0 0 2px var(--foreground);
+  border-radius: 8px;
+}
+
+.bencho-ruler-strip {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  height: 40px;
+  will-change: transform;
+}
+
+.bencho-ruler-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.bencho-ruler-tick i {
+  display: block;
+  width: 1px;
+  height: 9px;
+  margin-top: 6px;
+  background: var(--border);
+  border-radius: 1px;
+  transition:
+    height 0.14s ease,
+    margin-top 0.14s ease,
+    background-color 0.14s ease,
+    opacity 0.14s ease;
+}
+
+.bencho-ruler-tick.is-mid i {
+  height: 13px;
+  margin-top: 4px;
+  background: var(--muted);
+  opacity: 0.65;
+}
+
+.bencho-ruler-tick.is-major i {
+  width: 1.5px;
+  height: 18px;
+  margin-top: 1px;
+  background: var(--secondary);
+}
+
+.bencho-ruler-tick.is-near i {
+  background: var(--secondary);
+  opacity: 0.9;
+}
+
+.bencho-ruler-tick.is-active i {
+  background: var(--foreground);
+  opacity: 1;
+}
+
+.bencho-ruler-tick span {
+  margin-top: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.bencho-ruler-needle {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 2px;
+  height: 24px;
+  transform: translateX(-50%);
+  background: #ef4444;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2;
+  transition:
+    height 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.bencho-ruler.is-dragging .bencho-ruler-needle {
+  height: 27px;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.35);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

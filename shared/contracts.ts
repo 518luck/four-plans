@@ -115,3 +115,80 @@ export interface DailyQuote {
   source: string;
   fallback: boolean;
 }
+export type QuitEventKind = "craving" | "relapse";
+export interface QuitProfile {
+  startedAt: string;
+  initialStartedAt: string;
+  cigarettesPerDay: number;
+  pricePerPack: number;
+  cigarettesPerPack: number;
+  longestStreakSeconds: number;
+  relapseCount: number;
+  updatedAt: string;
+}
+export interface QuitEvent {
+  id: string;
+  kind: QuitEventKind;
+  triggerTag: string;
+  notes: string;
+  streakSeconds: number;
+  occurredAt: string;
+  createdAt: string;
+}
+export interface QuitTriggerStat {
+  tag: string;
+  cravingCount: number;
+  relapseCount: number;
+  totalCount: number;
+}
+export interface QuitAdvice {
+  id: string;
+  text: string;
+  category: string;
+  source: "ai" | "builtin";
+  model?: string;
+  fallbackReason?: string;
+  createdAt: string;
+}
+export interface QuitAdviceFavorite {
+  id: string;
+  text: string;
+  category: string;
+  source: "ai" | "builtin" | "custom";
+  createdAt: string;
+}
+export interface QuitAdviceSettings {
+  enabled: boolean;
+  baseUrl: string;
+  model: string;
+  hasApiKey: boolean;
+  apiKeyMasked?: string;
+}
+export interface QuitWarningItem {
+  id: string;
+  title: string;
+  category: string;
+  summary: string;
+  detail: string;
+  imageUrl: string;
+  sourceUrl: string;
+  credit: string;
+  license: string;
+}
+export type QuitWarningMode = "warning" | "recovery";
+export interface QuitWarningsResponse {
+  mode: QuitWarningMode;
+  items: QuitWarningItem[];
+  totalPoolSize: number;
+  fetchedAt: string;
+}
+export interface QuitState {
+  profile: QuitProfile | null;
+  events: QuitEvent[];
+  cravingCount: number;
+  relapseCount: number;
+  triggerStats: QuitTriggerStat[];
+  favorites: QuitAdviceFavorite[];
+  aiEnabled: boolean;
+  serverNow: string;
+}

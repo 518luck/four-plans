@@ -1,0 +1,1107 @@
+/* =======================================================
+   戒烟追踪专属界面样式 (Quit Smoking Panel)
+   主次分明：仅保留单一核心主面板，其余全部平铺去框化
+   ======================================================= */
+
+.quit-page {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 0 60px;
+  box-sizing: border-box;
+}
+
+.quit-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.quit-heading h1 {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.8px;
+  line-height: 1.35;
+  margin: 0;
+  color: var(--foreground);
+}
+
+.quit-heading-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.quit-loading,
+.quit-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 64px 20px;
+  text-align: center;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+}
+
+/* =======================================================
+   第二优先级：极简清醒劝告引语条（去卡片、零框嵌套）
+   ======================================================= */
+.quit-advice-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* 戒烟真实好处 4 列收益条（零边框，纯细竖线组织，与下方面板实时联动） */
+.quit-benefits-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-bottom: 22px;
+  border-bottom: 1px solid var(--border);
+}
+
+.quit-benefit-col {
+  padding: 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quit-benefit-col:first-child {
+  padding-left: 0;
+}
+
+.quit-benefit-col:last-child {
+  padding-right: 0;
+}
+
+.quit-benefit-col + .quit-benefit-col {
+  border-left: 1px solid var(--border);
+}
+
+.quit-benefit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.quit-benefit-head strong {
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--foreground);
+}
+
+.quit-benefit-done {
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
+.quit-benefit-col p {
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--secondary);
+  margin: 0;
+}
+
+.quit-advice-quote {
+  border-left: 2.5px solid var(--foreground);
+  padding: 2px 0 2px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quit-advice-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.quit-advice-badges {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.quit-advice-source {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.quit-advice-hint {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.quit-advice-actions {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.quit-advice-actions .quit-link-btn,
+.quit-text-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--secondary);
+  background: transparent;
+  padding: 2px 0;
+  transition: color 0.15s ease;
+}
+
+.quit-text-action:hover,
+.quit-text-action.is-active {
+  color: var(--foreground);
+  font-weight: 600;
+}
+
+.quit-text-action:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.quit-advice-text {
+  font-size: 15px;
+  line-height: 1.7;
+  font-weight: 500;
+  color: var(--foreground);
+  margin: 0;
+}
+
+.quit-advice-text.is-muted {
+  color: var(--muted);
+}
+
+.quit-advice-favorites {
+  overflow: hidden;
+  padding: 14px 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.quit-advice-custom-form {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  max-width: 560px;
+}
+
+.quit-advice-custom-form input {
+  flex: 1;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 8px 12px;
+  font-size: 13px;
+}
+
+.quit-favorites-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.quit-favorite-item {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.quit-favorite-item:last-child {
+  border-bottom: 0;
+}
+
+.quit-favorite-content {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  flex: 1;
+}
+
+.quit-favorite-tag {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.quit-favorite-content p {
+  font-size: 13px;
+  line-height: 1.6;
+  color: var(--foreground);
+  word-break: break-word;
+  margin: 0;
+}
+
+/* =======================================================
+   第一优先级：核心设定表单 / 无烟计时主面板（唯一主焦点卡）
+   ======================================================= */
+.quit-form-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 26px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+}
+
+.quit-form-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.quit-form-header h2 {
+  font-size: 20px;
+  font-weight: 650;
+  color: var(--foreground);
+  margin: 0;
+}
+
+.quit-form-header p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  color: var(--muted);
+  line-height: 1.5;
+}
+
+.quit-start-motivation {
+  display: inline-block;
+  margin-top: 7px;
+  padding: 0;
+  text-align: left;
+  background: transparent;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--secondary);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.quit-start-motivation:hover {
+  color: var(--foreground);
+}
+
+.quit-rulers-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.quit-form-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--secondary);
+}
+
+.quit-field-label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.quit-trigger-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.quit-chip {
+  padding: 7px 13px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid var(--border);
+  background: var(--surface-muted);
+  color: var(--secondary);
+  transition: all 0.15s ease;
+}
+
+.quit-chip:hover {
+  border-color: var(--muted);
+  color: var(--foreground);
+}
+
+.quit-chip.is-selected {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
+.quit-custom-number {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 220px;
+}
+
+.quit-custom-number input {
+  padding: 9px 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.quit-custom-number span {
+  font-size: 13px;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.quit-pack-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.quit-pack-note strong {
+  color: var(--foreground);
+  font-weight: 650;
+}
+
+.quit-link-btn {
+  font-size: 12px;
+  color: var(--secondary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.quit-link-btn:hover {
+  color: var(--foreground);
+}
+
+.quit-inline-datetime {
+  margin-top: 4px;
+  max-width: 280px;
+}
+
+.quit-inline-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.quit-relapse-notice {
+  border-left: 2.5px solid var(--foreground);
+  padding: 4px 0 4px 12px;
+  font-size: 13px;
+  color: var(--secondary);
+  line-height: 1.5;
+}
+
+.quit-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.quit-form-footer-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-left: auto;
+}
+
+/* 融合型主计时面板（唯一核心卡片：Hero + 下一里程碑 + 4 项数据条） */
+.quit-hero-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 28px 30px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.quit-hero-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 28px;
+  flex-wrap: wrap;
+}
+
+.quit-hero-main {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  flex: 1;
+  min-width: 280px;
+}
+
+.quit-hero-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.quit-timer-display {
+  display: flex;
+  align-items: baseline;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.quit-timer-unit {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+}
+
+.quit-timer-unit strong {
+  font-size: 42px;
+  font-weight: 700;
+  letter-spacing: -1.2px;
+  line-height: 1.1;
+  color: var(--foreground);
+}
+
+.quit-timer-unit > span {
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.quit-hero-meta {
+  font-size: 12.5px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
+.quit-hero-next {
+  min-width: 240px;
+  flex: 0 1 320px;
+  padding-left: 24px;
+  border-left: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.quit-hero-next-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.quit-hero-next strong {
+  font-size: 15px;
+  color: var(--foreground);
+}
+
+.quit-progress-track {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+}
+
+.quit-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.quit-metric-sub {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.quit-metrics-row {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-top: 20px;
+  border-top: 1px solid var(--border);
+}
+
+.quit-metric-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 0 16px;
+}
+
+.quit-metric-col:first-child {
+  padding-left: 0;
+}
+
+.quit-metric-col + .quit-metric-col {
+  border-left: 1px solid var(--border);
+}
+
+.quit-metric-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  font-weight: 500;
+}
+
+.quit-metric-value {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+/* =======================================================
+   第三优先级：平铺内容分区（彻底去外层白盒与内部小盒）
+   ======================================================= */
+.quit-flat-section {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding-top: 8px;
+}
+
+.quit-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  box-sizing: border-box;
+  min-height: 52px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--border);
+}
+
+.quit-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.quit-section-title h2 {
+  font-size: 16px;
+  font-weight: 650;
+  color: var(--foreground);
+  margin: 0;
+}
+
+.quit-section-count {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+/* 里程碑：平铺 2 列列表（靠细分隔线与进度条呈现，不再堆 15 个方框） */
+.quit-milestones-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 32px;
+}
+
+.quit-milestone-item {
+  padding: 12px 0 14px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.quit-milestone-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.quit-milestone-top strong {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.quit-milestone-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+
+.quit-milestone-item.is-done .quit-milestone-status {
+  color: var(--foreground);
+}
+
+.quit-milestone-desc {
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.5;
+  margin: 0;
+}
+
+/* 触发原因统计 & 日志双栏（与上方里程碑保持严格等宽两列与齐平分割线） */
+.quit-bottom-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+  align-items: start;
+}
+
+.quit-trigger-list {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.quit-trigger-row {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.quit-trigger-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.quit-trigger-meta strong {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.quit-trigger-meta span {
+  font-size: 12px;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.quit-events-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.quit-event-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.quit-event-item:last-child {
+  border-bottom: 0;
+}
+
+.quit-event-body {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
+
+.quit-event-tags {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.quit-event-kind {
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+}
+
+.quit-event-kind.is-craving {
+  background: var(--accent);
+  color: var(--accent-contrast);
+  border-color: var(--accent);
+}
+
+.quit-event-kind.is-relapse {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+
+.quit-event-trigger {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.quit-event-time {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.quit-event-notes {
+  font-size: 13px;
+  color: var(--secondary);
+  line-height: 1.5;
+  word-break: break-word;
+  margin: 0;
+}
+
+.quit-event-streak {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.quit-event-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.quit-sub-empty {
+  padding: 24px 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* =======================================================
+   肺部病变医学警示图集（平铺标题 + 单层卡片，无外部大框）
+   ======================================================= */
+.quit-warning-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.quit-warning-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 36px 20px;
+  text-align: center;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.quit-warning-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.quit-warning-card {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  padding: 0;
+  border-radius: 14px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  overflow: hidden;
+  cursor: pointer;
+  transition:
+    border-color 0.16s ease,
+    transform 0.16s ease;
+}
+
+.quit-warning-card:hover {
+  border-color: var(--foreground);
+  transform: translateY(-2px);
+}
+
+.quit-warning-media {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.quit-warning-media img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition:
+    transform 0.25s ease,
+    filter 0.2s ease;
+}
+
+.quit-warning-card:hover .quit-warning-media:not(.is-masked) img {
+  transform: scale(1.04);
+}
+
+.quit-warning-media.is-masked img {
+  filter: blur(18px) brightness(0.75);
+  transform: scale(1.08);
+}
+
+.quit-warning-zoom-tip {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  background: rgba(15, 15, 15, 0.72);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+}
+
+.quit-warning-card:hover .quit-warning-zoom-tip {
+  opacity: 1;
+}
+
+.quit-warning-mask-tip {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: #ffffff;
+  background: rgba(0, 0, 0, 0.25);
+}
+
+.quit-warning-body {
+  padding: 14px 15px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1;
+}
+
+.quit-warning-cat {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.quit-warning-body strong {
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--foreground);
+  line-height: 1.35;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.quit-warning-body p {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--secondary);
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.quit-warning-modal {
+  width: min(92vw, 720px);
+  max-height: 90dvh;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 22px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.28);
+}
+
+.quit-warning-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.quit-warning-modal-tag {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+
+.quit-warning-modal-head h3 {
+  font-size: 20px;
+  font-weight: 650;
+  color: var(--foreground);
+  margin: 0;
+}
+
+.quit-warning-modal-img {
+  width: 100%;
+  max-height: 460px;
+  border-radius: 12px;
+  background: #111111;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.quit-warning-modal-img img {
+  max-width: 100%;
+  max-height: 460px;
+  object-fit: contain;
+  display: block;
+}
+
+.quit-warning-modal-detail {
+  font-size: 13.5px;
+  line-height: 1.7;
+  color: var(--foreground);
+  white-space: pre-line;
+  margin: 0;
+}
+
+.quit-warning-modal-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.quit-warning-modal-foot a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 960px) {
+  .quit-benefits-strip,
+  .quit-metrics-row {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 0;
+  }
+
+  .quit-benefit-col:nth-child(odd),
+  .quit-metric-col:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .quit-hero-next {
+    padding-left: 0;
+    padding-top: 16px;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+    flex: 1 1 100%;
+  }
+
+  .quit-bottom-grid {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .quit-warning-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 640px) {
+  .quit-page {
+    padding: 24px 0 40px;
+    gap: 20px;
+  }
+
+  .quit-hero-panel,
+  .quit-form-card {
+    padding: 18px;
+  }
+
+  .quit-timer-unit strong {
+    font-size: 30px;
+  }
+
+  .quit-benefits-strip,
+  .quit-rulers-grid,
+  .quit-milestones-grid,
+  .quit-warning-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .quit-benefit-col {
+    padding: 0;
+    border-left: 0 !important;
+  }
+}

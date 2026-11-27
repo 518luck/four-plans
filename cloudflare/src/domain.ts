@@ -3,6 +3,9 @@ import type {
   RecurringPlan,
   PlanStatistics,
   DayDetail,
+  QuitProfile,
+  QuitEvent,
+  QuitEventKind,
 } from "../../shared/contracts";
 export type Row = Record<string, unknown>;
 export class HttpError extends Error {
@@ -30,6 +33,35 @@ export function integer(value: unknown): number {
 export function boolean(value: unknown): boolean {
   if (typeof value !== "boolean") bad("提交的数据格式不正确");
   return value as boolean;
+}
+export function parseTimestamp(value: unknown, label: string): string {
+  const raw = text(value).trim();
+  const ms = Date.parse(raw);
+  if (!raw || !Number.isFinite(ms)) bad(`请选择有效的${label}`);
+  return new Date(ms).toISOString();
+}
+export function quitProfileFromRow(row: Row): QuitProfile {
+  return {
+    startedAt: String(row.started_at),
+    initialStartedAt: String(row.initial_started_at),
+    cigarettesPerDay: Number(row.cigarettes_per_day),
+    pricePerPack: Number(row.price_per_pack),
+    cigarettesPerPack: Number(row.cigarettes_per_pack),
+    longestStreakSeconds: Number(row.longest_streak_seconds || 0),
+    relapseCount: Number(row.relapse_count || 0),
+    updatedAt: String(row.updated_at),
+  };
+}
+export function quitEventFromRow(row: Row): QuitEvent {
+  return {
+    id: String(row.id),
+    kind: row.kind as QuitEventKind,
+    triggerTag: String(row.trigger_tag || ""),
+    notes: String(row.notes || ""),
+    streakSeconds: Number(row.streak_seconds || 0),
+    occurredAt: String(row.occurred_at),
+    createdAt: String(row.created_at),
+  };
 }
 export function parseDate(date: string): Date {
   const result = new Date(`${date}T00:00:00Z`);

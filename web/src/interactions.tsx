@@ -4,9 +4,11 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type PointerEvent,
   type ReactNode,
+  type WheelEvent,
 } from "react";
-import { motion, useReducedMotion } from "motion/react";
+import { animate, motion, useMotionValue, useReducedMotion } from "motion/react";
 
 const JELLY_SPRING = {
   type: "spring",
@@ -464,6 +466,317 @@ export function ProgressRing({
           </>
         )}
       </span>
+    </div>
+  );
+}
+
+/** Bencho Time scrubber 风格刻度尺滑窗：60/120fps 连续跟手拖拽、惯性回弹磁吸与数字模糊翻滚 */
+export function RulerSlider({
+  value,
+  min,
+  max,
+  step = 1,
+  majorStep = 5,
+  tickGap = 10,
+  unit = "",
+  prefix = "",
+  ariaLabel,
+  onChange,
+}: {
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  majorStep?: number;
+  tickGap?: number;
+  unit?: string;
+  prefix?: string;
+  ariaLabel: string;
+  onChange: (next: number) => void;
+}) {
+  const reduced = useReducedMotion();
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [dragging, setDragging] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
+
+  const clampAndSnap = (raw: number) => {
+    const clamped = Math.min(max, Math.max(min, raw));
+    const snapped = Math.round((clamped - min) / step) * step + min;
+    return Number(Math.min(max, Math.max(min, snapped)).toFixed(2));
+  };
+
+  const displayValue = clampAndSnap(value);
+  const totalSteps = Math.round((max - min) / step);
+  const currentIndex = Math.round((displayValue - min) / step);
+  const minX = -(totalSteps * tickGap);
+  const maxX = 0;
+
+  const stripX = useMotionValue(-(currentIndex * tickGap));
+  const animStopRef = useRef<{ stop: () => void } | null>(null);
+  const draggingRef = useRef(false);
+  const wheelSnapTimerRef = useRef<number | undefined>(undefined);
+  const lastCommittedValueRef = useRef(displayValue);
+  lastCommittedValueRef.current = displayValue;
+
+  const dragMetaRef = useRef<{
+    startPointerX: number;
+    startStripX: number;
+    lastPointerX: number;
+    lastTime: number;
+    velocityX: number;
+    moved: boolean;
+  } | null>(null);
+
+  const springToIndex = (idx: number, velocity = 0) => {
+    animStopRef.current?.stop();
+    const clampedIdx = Math.min(totalSteps, Math.max(0, idx));
+    const targetX = -(clampedIdx * tickGap);
+    if (reduced) {
+      stripX.set(targetX);
+      return;
+    }
+    animStopRef.current = animate(stripX, targetX, {
+      type: "spring",
+      stiffness: 420,
+      damping: 32,
+      mass: 0.7,
+      velocity,
+    });
+  };
+
+  // 非拖拽状态下，如果外部数值变更（点击刻度/键盘/手动输入），平滑弹簧滑动到新位置
+  useEffect(() => {
+    if (draggingRef.current) return;
+    springToIndex(currentIndex);
+  }, [currentIndex, tickGap]);
+
+  useEffect(() => {
+    return () => {
+      animStopRef.current?.stop();
+      window.clearTimeout(wheelSnapTimerRef.current);
+    };
+  }, []);
+
+  const commitValueFromX = (rawX: number) => {
+    const clampedX = Math.min(maxX, Math.max(minX, rawX));
+    const idx = Math.round(-clampedX / tickGap);
+    const next = clampAndSnap(min + idx * step);
+    if (next !== lastCommittedValueRef.current) {
+      lastCommittedValueRef.current = next;
+      onChange(next);
+    }
+  };
+
+  const applyRubberBand = (rawX: number) => {
+    if (rawX > maxX) return maxX + (rawX - maxX) * 0.25;
+    if (rawX < minX) return minX + (rawX - minX) * 0.25;
+    return rawX;
+  };
+
+  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    animStopRef.current?.stop();
+    window.clearTimeout(wheelSnapTimerRef.current);
+    draggingRef.current = true;
+    setDragging(true);
+    const now = performance.now();
+    dragMetaRef.current = {
+      startPointerX: event.clientX,
+      startStripX: stripX.get(),
+      lastPointerX: event.clientX,
+      lastTime: now,
+      velocityX: 0,
+      moved: false,
+    };
+  };
+
+  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const meta = dragMetaRef.current;
+    if (!meta) return;
+    const dx = event.clientX - meta.startPointerX;
+    if (Math.abs(dx) > 3) meta.moved = true;
+
+    const now = performance.now();
+    const dt = Math.max(4, now - meta.lastTime);
+    const instVelocity = ((event.clientX - meta.lastPointerX) / dt) * 1000;
+    // 平滑低通滤波速度，防止松手瞬间噪声甩飞
+    meta.velocityX = meta.velocityX * 0.55 + instVelocity * 0.45;
+    meta.lastPointerX = event.clientX;
+    meta.lastTime = now;
+
+    const nextRawX = meta.startStripX + dx;
+    stripX.set(applyRubberBand(nextRawX));
+    commitValueFromX(nextRawX);
+  };
+
+  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
+    const meta = dragMetaRef.current;
+    dragMetaRef.current = null;
+    draggingRef.current = false;
+    setDragging(false);
+    if (!meta) return;
+
+    // 单击刻度位置：丝滑弹簧跳转到该刻度
+    if (!meta.moved && trackRef.current) {
+      const rect = trackRef.current.getBoundingClientRect();
+      const centerX = rect.left + rect.width / 2;
+      const dx = event.clientX - centerX;
+      const stepDelta = Math.round(dx / tickGap);
+      if (stepDelta !== 0) {
+        const targetIdx = Math.min(
+          totalSteps,
+          Math.max(0, currentIndex + stepDelta),
+        );
+        const nextVal = clampAndSnap(min + targetIdx * step);
+        if (nextVal !== lastCommittedValueRef.current) {
+          onChange(nextVal);
+        }
+        springToIndex(targetIdx);
+        return;
+      }
+    }
+
+    // 惯性外推落点并磁吸至最近整数刻度
+    const currentX = stripX.get();
+    const staleMs = performance.now() - meta.lastTime;
+    const v = staleMs > 70 ? 0 : meta.velocityX;
+    const projectedX = currentX + v * 0.12;
+    const clampedProjected = Math.min(maxX, Math.max(minX, projectedX));
+    const targetIdx = Math.round(-clampedProjected / tickGap);
+    const nextVal = clampAndSnap(min + targetIdx * step);
+    if (nextVal !== lastCommittedValueRef.current) {
+      onChange(nextVal);
+    }
+    springToIndex(targetIdx, v);
+  };
+
+  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
+    const delta =
+      Math.abs(event.deltaX) > Math.abs(event.deltaY)
+        ? event.deltaX
+        : event.deltaY;
+    if (Math.abs(delta) < 1) return;
+    animStopRef.current?.stop();
+    const nextRawX = Math.min(maxX, Math.max(minX, stripX.get() - delta * 0.65));
+    stripX.set(nextRawX);
+    commitValueFromX(nextRawX);
+
+    window.clearTimeout(wheelSnapTimerRef.current);
+    wheelSnapTimerRef.current = window.setTimeout(() => {
+      const idx = Math.round(-stripX.get() / tickGap);
+      springToIndex(idx);
+    }, 95);
+  };
+
+  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
+      event.preventDefault();
+      onChange(clampAndSnap(displayValue - step));
+    } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
+      event.preventDefault();
+      onChange(clampAndSnap(displayValue + step));
+    } else if (event.key === "PageDown") {
+      event.preventDefault();
+      onChange(clampAndSnap(displayValue - majorStep));
+    } else if (event.key === "PageUp") {
+      event.preventDefault();
+      onChange(clampAndSnap(displayValue + majorStep));
+    }
+  };
+
+  const commitDraft = () => {
+    setEditing(false);
+    const num = Number(draft);
+    if (Number.isFinite(num) && num >= 0) {
+      onChange(Math.min(10000, Math.max(0, Math.round(num * 10) / 10)));
+    }
+  };
+
+  const ticks = [];
+  const halfMajor = majorStep / 2;
+  for (let i = 0; i <= totalSteps; i++) {
+    const val = Number((min + i * step).toFixed(2));
+    const isMajor =
+      Math.abs(val % majorStep) < 1e-6 || val === min || val === max;
+    const isMid =
+      !isMajor && halfMajor >= step && Math.abs(val % halfMajor) < 1e-6;
+    const dist = Math.abs(i - currentIndex);
+    ticks.push({ i, val, isMajor, isMid, near: dist <= 3, active: dist === 0 });
+  }
+
+  return (
+    <div className={`bencho-ruler${dragging ? " is-dragging" : ""}`}>
+      <div className="bencho-ruler-readout">
+        {editing ? (
+          <input
+            type="number"
+            className="bencho-ruler-input"
+            aria-label={ariaLabel}
+            autoFocus
+            value={draft}
+            min={0}
+            max={10000}
+            step={step}
+            onChange={(e) => setDraft(e.target.value)}
+            onBlur={commitDraft}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commitDraft();
+              } else if (e.key === "Escape") {
+                setEditing(false);
+              }
+            }}
+          />
+        ) : (
+          <button
+            type="button"
+            className="bencho-ruler-value"
+            title="点击直接输入数值，或左右拖动下方刻度尺"
+            onClick={() => {
+              setDraft(String(value));
+              setEditing(true);
+            }}
+          >
+            {prefix && <small className="bencho-ruler-prefix">{prefix}</small>}
+            <RollingNumber value={value} motionBlur />
+            {unit && <small className="bencho-ruler-unit">{unit}</small>}
+          </button>
+        )}
+      </div>
+
+      <div
+        ref={trackRef}
+        className="bencho-ruler-viewport"
+        role="slider"
+        tabIndex={0}
+        aria-label={ariaLabel}
+        aria-valuemin={min}
+        aria-valuemax={max}
+        aria-valuenow={value}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
+        onWheel={handleWheel}
+        onKeyDown={handleKeyDown}
+      >
+        <motion.div className="bencho-ruler-strip" style={{ x: stripX }}>
+          {ticks.map((tick) => (
+            <div
+              key={tick.i}
+              className={`bencho-ruler-tick${tick.isMajor ? " is-major" : tick.isMid ? " is-mid" : ""}${tick.near ? " is-near" : ""}${tick.active ? " is-active" : ""}`}
+              style={{ left: `${tick.i * tickGap}px` }}
+            >
+              <i />
+              {tick.isMajor && <span>{tick.val}</span>}
+            </div>
+          ))}
+        </motion.div>
+        <span className="bencho-ruler-needle" aria-hidden="true" />
+      </div>
     </div>
   );
 }

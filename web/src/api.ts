@@ -12,8 +12,28 @@ export type {
   RecurringDayStatus,
   RecurringRecord,
   RecurringHistory,
+  QuitEventKind,
+  QuitProfile,
+  QuitEvent,
+  QuitTriggerStat,
+  QuitAdvice,
+  QuitAdviceFavorite,
+  QuitAdviceSettings,
+  QuitWarningItem,
+  QuitWarningMode,
+  QuitWarningsResponse,
+  QuitState,
 } from "../../shared/contracts";
-import type { RecurringHistory } from "../../shared/contracts";
+import type {
+  QuitAdvice,
+  QuitAdviceFavorite,
+  QuitAdviceSettings,
+  QuitEventKind,
+  QuitWarningMode,
+  QuitWarningsResponse,
+  QuitState,
+  RecurringHistory,
+} from "../../shared/contracts";
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -88,4 +108,124 @@ export async function checkinRecurring(
     method: "POST",
     body: jsonBody({ date, done }),
   });
+}
+
+export async function getQuitState(): Promise<QuitState> {
+  return request<QuitState>("/api/quit");
+}
+
+export async function saveQuitProfile(input: {
+  startedAt: string;
+  cigarettesPerDay: number;
+  pricePerPack: number;
+  cigarettesPerPack: number;
+}): Promise<QuitState> {
+  return request<QuitState>("/api/quit/profile", {
+    method: "PUT",
+    body: jsonBody(input),
+  });
+}
+
+export async function createQuitEvent(input: {
+  kind: QuitEventKind;
+  triggerTag: string;
+  notes: string;
+  occurredAt?: string;
+}): Promise<QuitState> {
+  return request<QuitState>("/api/quit/events", {
+    method: "POST",
+    body: jsonBody(input),
+  });
+}
+
+export async function deleteQuitEvent(id: string): Promise<QuitState> {
+  return request<QuitState>(`/api/quit/events/${id}`, {
+    method: "DELETE",
+  });
+}
+
+export async function resetQuitState(): Promise<QuitState> {
+  return request<QuitState>("/api/quit", {
+    method: "DELETE",
+  });
+}
+
+export async function fetchQuitAdvice(
+  excludeText = "",
+): Promise<QuitAdvice> {
+  return request<QuitAdvice>("/api/quit/advice", {
+    method: "POST",
+    body: jsonBody(excludeText ? { excludeText } : {}),
+  });
+}
+
+export async function addQuitAdviceFavorite(input: {
+  text: string;
+  category?: string;
+  source?: "ai" | "builtin" | "custom";
+}): Promise<{ favorites: QuitAdviceFavorite[] }> {
+  return request<{ favorites: QuitAdviceFavorite[] }>(
+    "/api/quit/advice/favorites",
+    {
+      method: "POST",
+      body: jsonBody(input),
+    },
+  );
+}
+
+export async function deleteQuitAdviceFavorite(
+  id: string,
+): Promise<{ favorites: QuitAdviceFavorite[] }> {
+  return request<{ favorites: QuitAdviceFavorite[] }>(
+    `/api/quit/advice/favorites/${id}`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+export async function getAdviceSettings(): Promise<QuitAdviceSettings> {
+  return request<QuitAdviceSettings>("/api/settings/advice");
+}
+
+export async function saveAdviceSettings(input: {
+  enabled: boolean;
+  baseUrl: string;
+  model: string;
+  apiKey?: string;
+  clearApiKey?: boolean;
+}): Promise<QuitAdviceSettings> {
+  return request<QuitAdviceSettings>("/api/settings/advice", {
+    method: "PUT",
+    body: jsonBody(input),
+  });
+}
+
+export async function testAdviceSettings(input: {
+  baseUrl?: string;
+  model?: string;
+  apiKey?: string;
+}): Promise<{ status: string; advice: QuitAdvice }> {
+  return request<{ status: string; advice: QuitAdvice }>(
+    "/api/settings/advice/test",
+    {
+      method: "POST",
+      body: jsonBody(input),
+    },
+  );
+}
+
+export async function getQuitWarnings(
+  limit = 4,
+  excludeIds: string[] = [],
+  mode: QuitWarningMode = "warning",
+): Promise<QuitWarningsResponse> {
+  const params = new URLSearchParams({
+    limit: String(limit),
+    mode,
+  });
+  if (excludeIds.length > 0) {
+    params.set("exclude", excludeIds.join(","));
+  }
+  return request<QuitWarningsResponse>(`/api/quit/warnings?${params.toString()}`);
 }

@@ -38,6 +38,14 @@ import {
   cookieToken,
   sessionCookie,
 } from "./auth";
+import { exportQuitState, loadQuitState, quitRoute } from "./quit";
+import {
+  loadAdviceConfig,
+  normalizeChatEndpoint,
+  requestAiAdvice,
+  saveAdviceConfig,
+  toPublicAdviceSettings,
+} from "./quitAdvice";
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -1276,6 +1284,57 @@ async function api(request: Request, env: Env): Promise<Response> {
     const tasks = await readTasks(db);
     return json(dayDetail(tasks, date));
   }
+  if (path === "/api/settings/advice") {
+    if (request.method === "GET") {
+      return json(toPublicAdviceSettings(await loadAdviceConfig(db)));
+    }
+    if (request.method === "PUT") {
+      const body = await input(request, [
+        "enabled",
+        "baseUrl",
+        "model",
+        "apiKey",
+        "clearApiKey",
+      ]);
+      const current = await loadAdviceConfig(db);
+      const enabled = boolean(body.enabled);
+      const baseUrl = text(body.baseUrl, "").trim();
+      const model = text(body.model, "").trim();
+      const newApiKey =
+        body.apiKey !== undefined ? text(body.apiKey, "").trim() : "";
+      const clearApiKey = body.clearApiKey === true;
+      const apiKey = clearApiKey ? "" : newApiKey || current.apiKey;
+      if (baseUrl) normalizeChatEndpoint(baseUrl);
+      if (enabled) {
+        if (!baseUrl) bad("开启 AI 劝告时请填写模型 API 地址");
+        if (!model) bad("开启 AI 劝告时请填写模型名称");
+        if (!apiKey) bad("开启 AI 劝告时请填写 API Key");
+      }
+      const next = { enabled, baseUrl, model, apiKey };
+      await saveAdviceConfig(db, next, stamp);
+      return json(toPublicAdviceSettings(next));
+    }
+  }
+  if (path === "/api/settings/advice/test" && request.method === "POST") {
+    const body = await input(request, ["baseUrl", "model", "apiKey"]);
+    const current = await loadAdviceConfig(db);
+    const baseUrl = text(body.baseUrl, current.baseUrl).trim();
+    const model = text(body.model, current.model).trim();
+    const apiKey = text(body.apiKey, "").trim() || current.apiKey;
+    if (!baseUrl) bad("请先填写模型 API 地址");
+    if (!model) bad("请先填写模型名称");
+    if (!apiKey) bad("请先填写 API Key");
+    const state = await loadQuitState(db, now);
+    const advice = await requestAiAdvice(
+      { enabled: true, baseUrl, model, apiKey },
+      state,
+      now,
+    );
+    return json({ status: "ok", advice });
+  }
+  if (path === "/api/quit" || path.startsWith("/api/quit/")) {
+    return quitRoute(request, db, now, path.slice("/api/quit".length));
+  }
   if (path === "/api/export" && request.method === "GET") {
     await generate(db, now);
     const response = json({
@@ -1283,6 +1342,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       exportedAt: stamp,
       tasks: (await readTasks(db)).filter((t) => !t.deletedAt),
       recurringPlans: await goals(db, now),
+      quit: await exportQuitState(db, now),
     });
     response.headers.set(
       "Content-Disposition",
@@ -1316,7 +1376,9 @@ export default {
         );
       }
     }
-    response.headers.set("Cache-Control", "no-store");
+    if (!response.headers.has("Cache-Control")) {
+      response.headers.set("Cache-Control", "no-store");
+    }
     response.headers.set("X-Content-Type-Options", "nosniff");
     response.headers.set("X-Frame-Options", "DENY");
     response.headers.set("Referrer-Policy", "same-origin");
