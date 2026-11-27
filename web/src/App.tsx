@@ -6,7 +6,6 @@ import {
   useId,
   useRef,
   useState,
-  type CSSProperties,
   type FormEvent,
   type PointerEvent,
   type ReactNode,
@@ -31,6 +30,7 @@ import {
   X,
   Bell,
   Monitor,
+  Settings2,
 } from "lucide-react";
 import {
   ArrowDownToLine,
@@ -51,7 +51,18 @@ import {
   Target,
   Trash2,
 } from "./icons";
-import { LayoutGroup, motion, useReducedMotion } from "motion/react";
+import {
+  AnimatePresence,
+  LayoutGroup,
+  motion,
+  useReducedMotion,
+} from "motion/react";
+import {
+  CheckKey,
+  HoldToConfirmButton,
+  ProgressRing,
+  RollingNumber,
+} from "./interactions";
 import {
   ApiError,
   addDays,
@@ -67,10 +78,8 @@ import {
 } from "./api";
 import { BoardUpdates } from "./boardUpdates";
 import StarSea from "./StarSea";
-import ResourcePanel from "./ResourcePanel";
 import RecurringPanel from "./RecurringPanel";
 import ReschedulePanel from "./ReschedulePanel";
-import ReminderSettingsPanel from "./ReminderSettingsPanel";
 
 const definitions = {
   today: {
@@ -112,6 +121,7 @@ const definitions = {
 } as const;
 const order: Bucket[] = ["today", "three", "week", "month"];
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
+const SettingsPage = lazy(() => import("./SettingsPage"));
 type Theme = "light" | "dark";
 type ThemeMode = "light" | "dark" | "system";
 
@@ -124,6 +134,8 @@ function ThemeToggle({
   onChange: (mode: ThemeMode) => void;
   floating?: boolean;
 }) {
+  const reduced = useReducedMotion();
+  const pillId = useId();
   const options: {
     mode: ThemeMode;
     label: string;
@@ -154,6 +166,17 @@ function ThemeToggle({
             title={item.label}
             onClick={() => onChange(item.mode)}
           >
+            {isActive && (
+              <motion.span
+                layoutId={pillId}
+                className="theme-toggle-pill"
+                transition={
+                  reduced
+                    ? { duration: 0 }
+                    : { type: "spring", stiffness: 460, damping: 28 }
+                }
+              />
+            )}
             <Icon size={14} className="theme-toggle-icon" />
           </button>
         );
@@ -207,6 +230,7 @@ function Modal({
   const close = useRef(onClose);
   close.current = onClose;
   const id = useId();
+  const reduced = useReducedMotion();
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const overflow = document.body.style.overflow;
@@ -254,12 +278,19 @@ function Modal({
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div
+      <motion.div
         ref={panel}
         className={`modal ${wide ? "wide" : ""}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={id}
+        initial={reduced ? false : { opacity: 0, scale: 0.96, y: 10 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={
+          reduced
+            ? { duration: 0 }
+            : { type: "spring", stiffness: 420, damping: 32 }
+        }
       >
         <header className="modal-header">
           <h2 id={id}>{title}</h2>
@@ -272,7 +303,7 @@ function Modal({
           </button>
         </header>
         {children}
-      </div>
+      </motion.div>
     </div>
   );
 }
@@ -388,11 +419,11 @@ function AuthScreen({
                 autoComplete={hasAccount ? "current-password" : "new-password"}
                 type={visible ? "text" : "password"}
                 required
-                minLength={8}
+                minLength={1}
                 maxLength={72}
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                placeholder={hasAccount ? "输入密码" : "设置至少 8 位的密码"}
+                placeholder={hasAccount ? "输入密码" : "设置密码（1–72 位）"}
               />
               <button
                 type="button"
@@ -733,15 +764,12 @@ function TaskRow({
       <span className="task-grip" aria-hidden="true" title="拖到任意计划格">
         <GripVertical size={15} />
       </span>
-      <button
-        className="task-check"
-        aria-label={`${task.done ? "撤销完成" : "完成"}：${task.title}`}
-        aria-pressed={task.done}
+      <CheckKey
+        checked={task.done}
         disabled={busy}
+        ariaLabel={`${task.done ? "撤销完成" : "完成"}：${task.title}`}
         onClick={onToggle}
-      >
-        {task.done && <Check size={14} strokeWidth={3} />}
-      </button>
+      />
       <div className="task-body">
         <button className="task-title" onClick={onEdit}>
           {task.title}
@@ -863,7 +891,7 @@ function TaskRow({
 export default function App() {
   const reduceMotion = useReducedMotion();
   const [view, setView] = useState<
-    "board" | "statistics" | "recurring" | "reschedule"
+    "board" | "statistics" | "recurring" | "reschedule" | "settings"
   >("board");
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -979,7 +1007,6 @@ export default function App() {
   const [showTrash, setShowTrash] = useState(false);
   const [purge, setPurge] = useState<Task | null>(null);
   const [showRules, setShowRules] = useState(false);
-  const [showSettings, setShowSettings] = useState(false);
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
   const [autoRipple, setAutoRipple] = useState(() => {
     try {
@@ -1342,7 +1369,6 @@ export default function App() {
       endDrag();
       setRemove(null);
       setShowTrash(false);
-      setShowSettings(false);
       setDailyQuote(null);
       setPurge(null);
       setView("board");
@@ -1529,38 +1555,39 @@ export default function App() {
         <Brand />
         <div className="sidebar-section-label">我的空间</div>
         <nav aria-label="主导航">
-          <button
-            className={`nav-item${view === "board" ? " active" : ""}`}
-            onClick={() => setView("board")}
-          >
-            <LayoutGrid size={18} />
-            计划总览
-            {view === "board" && <span className="nav-active-dot" />}
-          </button>
-          <button
-            className={`nav-item${view === "statistics" ? " active" : ""}`}
-            onClick={() => setView("statistics")}
-          >
-            <ChartColumnIncreasing size={18} />
-            计划统计
-            {view === "statistics" && <span className="nav-active-dot" />}
-          </button>
-          <button
-            className={`nav-item${view === "recurring" ? " active" : ""}`}
-            onClick={() => setView("recurring")}
-          >
-            <Repeat2 size={18} />
-            持久计划
-            {view === "recurring" && <span className="nav-active-dot" />}
-          </button>
-          <button
-            className={`nav-item${view === "reschedule" ? " active" : ""}`}
-            onClick={() => setView("reschedule")}
-          >
-            <RotateCcw size={18} />
-            待重新安排
-            {view === "reschedule" && <span className="nav-active-dot" />}
-          </button>
+          {(
+            [
+              ["board", "计划总览", LayoutGrid],
+              ["statistics", "计划统计", ChartColumnIncreasing],
+              ["recurring", "持久计划", Repeat2],
+              ["reschedule", "待重新安排", RotateCcw],
+              ["settings", "个人设置", Settings2],
+            ] as const
+          ).map(([key, label, Icon]) => {
+            const active = view === key;
+            return (
+              <button
+                key={key}
+                className={`nav-item${active ? " active" : ""}`}
+                onClick={() => setView(key)}
+              >
+                {active && (
+                  <motion.span
+                    layoutId="sidebar-active-pill"
+                    className="nav-active-pill"
+                    transition={
+                      reduceMotion
+                        ? { duration: 0 }
+                        : { type: "spring", stiffness: 460, damping: 32 }
+                    }
+                  />
+                )}
+                <Icon size={18} />
+                {label}
+                {active && <span className="nav-active-dot" />}
+              </button>
+            );
+          })}
           <button className="nav-item" onClick={() => setShowTrash(true)}>
             <Trash2 size={18} />
             回收站
@@ -1579,7 +1606,7 @@ export default function App() {
             <button
               className="profile-open"
               aria-label="打开个人设置"
-              onClick={() => setShowSettings(true)}
+              onClick={() => setView("settings")}
             >
               <span className="avatar">{username?.slice(0, 1)}</span>
               <div>
@@ -1610,7 +1637,9 @@ export default function App() {
                   ? "持久计划"
                   : view === "reschedule"
                     ? "待重新安排"
-                    : "计划总览"}
+                    : view === "settings"
+                      ? "个人设置"
+                      : "计划总览"}
             </strong>
           </div>
           <div className="header-actions">
@@ -1620,6 +1649,13 @@ export default function App() {
               onClick={() => setView("recurring")}
             >
               <Repeat2 size={16} />
+            </button>
+            <button
+              className="icon-button mobile-utility"
+              aria-label="打开个人设置"
+              onClick={() => setView("settings")}
+            >
+              <Settings2 size={16} />
             </button>
             <div
               className={`sync-status ${sync}`}
@@ -1721,11 +1757,39 @@ export default function App() {
             onBackToBoard={() => setView("board")}
             onScheduledToday={setAnchor}
           />
+        ) : view === "settings" ? (
+          <Suspense
+            fallback={
+              <div className="statistics-loading" role="status">
+                <LoaderCircle className="spin" size={22} />
+                正在打开个人设置…
+              </div>
+            }
+          >
+            <SettingsPage
+              username={username}
+              themeToggle={themeToggle()}
+              autoRipple={autoRipple}
+              onChangeAutoRipple={setAutoRipple}
+              reminderSettings={board?.reminderSettings}
+              loadingBoard={sync === "loading"}
+              onReloadBoard={() => void loadBoard()}
+              onReminderSaved={(newSettings) => {
+                boardUpdates.current.setReminderSettings(newSettings);
+                displayBoard();
+              }}
+              onNotify={(msg, isError) => notify(msg, isError)}
+              onUnauthorized={() => {
+                setSession({ configured: true, user: null });
+                clearBoard();
+                notify("登录已过期，请重新登录", true);
+              }}
+            />
+          </Suspense>
         ) : (
           <>
             <section className="heading-row">
               <div>
-                <div className="eyebrow">YOUR PLANS, AT A GLANCE</div>
                 <h1>
                   让每一天，都有方向<span className="heading-dot">.</span>
                 </h1>
@@ -1819,19 +1883,11 @@ export default function App() {
                     {anchor === today() ? "今日进度" : "当日进度"}
                   </span>
                   <strong>
-                    {completedToday}
+                    <RollingNumber value={completedToday} />
                     <small> / {todayTasks.length} 项</small>
                   </strong>
                 </div>
-                <div
-                  className="progress-ring"
-                  style={{ "--progress": `${ratio}%` } as CSSProperties}
-                >
-                  <span>
-                    {ratio}
-                    <small>%</small>
-                  </span>
-                </div>
+                <ProgressRing progress={ratio} />
               </div>
               <div className="overview-divider second" />
               <div className="day-date">
@@ -2296,10 +2352,11 @@ export default function App() {
             >
               取消
             </button>
-            <button
-              className="button danger"
+            <HoldToConfirmButton
+              label="长按永久删除"
+              holdingLabel="继续按住删除…"
               disabled={busy}
-              onClick={async () => {
+              onConfirm={async () => {
                 if (
                   await mutate(
                     () =>
@@ -2312,74 +2369,7 @@ export default function App() {
                 )
                   setPurge(null);
               }}
-            >
-              确认永久删除
-            </button>
-          </div>
-        </Modal>
-      )}
-      {showSettings && (
-        <Modal title="个人设置" onClose={() => setShowSettings(false)}>
-          <div className="settings-panel">
-            <div className="settings-profile">
-              <span className="avatar">{username?.slice(0, 1)}</span>
-              <div>
-                <strong>{username}</strong>
-                <small>个人计划空间</small>
-              </div>
-            </div>
-            <div className="settings-row">
-              <span>外观主题</span>
-              {themeToggle()}
-            </div>
-            <label className="settings-row">
-              <span>
-                自动播放热力图波纹<small>每 10 秒一次</small>
-              </span>
-              <input
-                type="checkbox"
-                checked={autoRipple}
-                onChange={(e) => setAutoRipple(e.target.checked)}
-              />
-            </label>
-            <div className="settings-row">
-              <span>
-                鼓励语录<small>万象 · 每天一句</small>
-              </span>
-              <a
-                href="https://api.vsaa.cn/detail/19"
-                target="_blank"
-                rel="noreferrer"
-              >
-                来源
-              </a>
-            </div>
-            {board?.reminderSettings ? (
-              <ReminderSettingsPanel
-                initialSettings={board.reminderSettings}
-                onSaved={(newSettings) => {
-                  boardUpdates.current.setReminderSettings(newSettings);
-                  displayBoard();
-                }}
-                onNotify={(msg) => notify(msg)}
-              />
-            ) : (
-              <div className="reminder-settings-section" role="status">
-                <p>
-                  {sync === "loading"
-                    ? "正在读取飞书提醒设置…"
-                    : "暂时无法读取飞书提醒设置，请重试。"}
-                </p>
-                <button
-                  className="button secondary"
-                  disabled={sync === "loading"}
-                  onClick={() => void loadBoard()}
-                >
-                  重新读取设置
-                </button>
-              </div>
-            )}
-            <ResourcePanel />
+            />
           </div>
         </Modal>
       )}
@@ -2417,15 +2407,37 @@ export default function App() {
           </div>
         </Modal>
       )}
-      {toast && (
-        <div className={`toast ${toast.error ? "error" : ""}`} role="status">
-          {toast.error ? <CloudOff size={17} /> : <CircleCheck size={17} />}
-          {toast.text}
-          <button onClick={() => setToast(null)} aria-label="关闭提示">
-            <X size={14} />
-          </button>
-        </div>
-      )}
+      <AnimatePresence>
+        {toast && (
+          <motion.div
+            key={toast.text}
+            className={`toast ${toast.error ? "error" : ""}`}
+            role="status"
+            initial={
+              reduceMotion
+                ? false
+                : { opacity: 0, y: 14, scale: 0.96, x: "-50%" }
+            }
+            animate={{ opacity: 1, y: 0, scale: 1, x: "-50%" }}
+            exit={
+              reduceMotion
+                ? undefined
+                : { opacity: 0, y: 10, scale: 0.96, x: "-50%" }
+            }
+            transition={
+              reduceMotion
+                ? { duration: 0 }
+                : { type: "spring", stiffness: 440, damping: 30 }
+            }
+          >
+            {toast.error ? <CloudOff size={17} /> : <CircleCheck size={17} />}
+            {toast.text}
+            <button onClick={() => setToast(null)} aria-label="关闭提示">
+              <X size={14} />
+            </button>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 }

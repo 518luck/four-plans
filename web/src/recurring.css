@@ -6,7 +6,7 @@
 }
 .recurring-heading {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   margin: 0 0 25px;
@@ -16,7 +16,7 @@
   font-weight: 650;
   letter-spacing: -0.8px;
   line-height: 1.35;
-  margin: 6px 0 0;
+  margin: 0;
 }
 .recurring-heading p {
   margin: 8px 0 0;
@@ -977,26 +977,6 @@
   }
 }
 
-.settings-panel {
-  padding: 22px 25px 25px;
-}
-.settings-profile {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding-bottom: 24px;
-  margin-bottom: 4px;
-  border-bottom: 1px solid var(--border);
-}
-.settings-profile strong {
-  font-size: 16px;
-}
-.settings-profile small {
-  display: block;
-  color: var(--muted);
-  font-size: 11px;
-  margin-top: 5px;
-}
 .settings-row {
   display: flex;
   align-items: center;
@@ -1038,33 +1018,6 @@
 .settings-row input[type="checkbox"]:checked::after {
   background: var(--background);
   transform: translateX(15px);
-}
-.settings-panel .resource-panel {
-  display: block;
-  margin: 24px 0 0;
-  padding: 20px;
-}
-.settings-panel .resource-panel dl {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-}
-.settings-panel .resource-panel dl > div + div {
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-.settings-panel .resource-panel header strong {
-  font-size: 13px;
-}
-.settings-panel .resource-panel dd {
-  font-size: 24px;
-}
-.settings-panel .resource-panel dt,
-.settings-panel .resource-panel small,
-.settings-panel .resource-cloud-status,
-.settings-panel .resource-update {
-  font-size: 11px;
 }
 .profile-open {
   padding: 0;
@@ -1108,9 +1061,6 @@
   .profile-open strong {
     font-size: 12px;
   }
-  .settings-panel .resource-panel {
-    display: block;
-  }
 }
 @media (max-width: 480px) {
   .recurring-heading {
@@ -1133,9 +1083,6 @@
   }
   .recurring-editor-footer {
     flex-wrap: wrap;
-  }
-  .settings-panel .resource-panel dl {
-    gap: 14px;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1169,12 +1116,6 @@
   }
 }
 
-@media (max-width: 480px) {
-  .settings-panel {
-    padding: 20px;
-  }
-}
-
 .reminder-settings-section {
   padding: 10px 0;
   border-bottom: 1px solid var(--border);
@@ -1191,12 +1132,9 @@
 .settings-field-group {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin: 10px 0;
-  padding: 14px;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  border-radius: 9px;
+  gap: 14px;
+  margin: 12px 0 0;
+  padding: 0;
 }
 .settings-field-group label {
   font-size: 11px;

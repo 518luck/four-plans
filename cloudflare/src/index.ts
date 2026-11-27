@@ -33,6 +33,7 @@ import {
   passwordHash,
   verifyPassword,
   credentials,
+  validatePasswordInput,
   input,
   cookieToken,
   sessionCookie,
@@ -1069,6 +1070,31 @@ async function api(request: Request, env: Env): Promise<Response> {
       status: 204,
       headers: { "Set-Cookie": sessionCookie("", request, true) },
     });
+  }
+  if (path === "/api/account/password" && request.method === "PUT") {
+    const body = await input(request, ["currentPassword", "newPassword"]);
+    const currentPassword = text(body.currentPassword);
+    const newPassword = validatePasswordInput(body.newPassword, "新密码");
+    const owner = await db
+      .prepare("SELECT password_hash FROM users WHERE id=1")
+      .first<Row>();
+    if (
+      !owner ||
+      !(await verifyPassword(currentPassword, String(owner.password_hash)))
+    ) {
+      throw new HttpError(401, "当前密码不正确", "credentials");
+    }
+    const nextHash = await passwordHash(newPassword);
+    const currentTokenHash = await hash(cookieToken(request));
+    await db.batch([
+      db
+        .prepare("UPDATE users SET password_hash=? WHERE id=1")
+        .bind(nextHash),
+      db
+        .prepare("DELETE FROM sessions WHERE user_id=1 AND token_hash<>?")
+        .bind(currentTokenHash),
+    ]);
+    return json({ status: "ok" });
   }
   if (path === "/api/tasks" && request.method === "POST")
     return taskRoute(request, db, now);

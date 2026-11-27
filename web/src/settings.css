@@ -1,0 +1,354 @@
+/* =======================================================
+   个人设置页面样式 (Settings Page)
+   参考 GitHub / Vercel Settings：无卡片套娃，左目录 + 右平铺分割线布局
+   ======================================================= */
+
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  max-width: 1200px;
+  margin: 0 auto;
+  padding: 32px 0 60px;
+  box-sizing: border-box;
+}
+
+.settings-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 20px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.settings-heading h1 {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.8px;
+  line-height: 1.35;
+  margin: 0;
+  color: var(--foreground);
+}
+
+.settings-heading-sub {
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.settings-user-meta {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.settings-user-meta strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--foreground);
+  line-height: 1.25;
+}
+
+.settings-user-meta small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-top: 2px;
+}
+
+/* 主体双栏：左侧极简锚点目录 + 右侧平铺设置流 */
+.settings-shell {
+  display: flex;
+  align-items: flex-start;
+  gap: 48px;
+  padding-top: 32px;
+}
+
+.settings-nav {
+  position: sticky;
+  top: 24px;
+  width: 196px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.settings-nav-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted);
+  text-align: left;
+  background: transparent;
+  transition:
+    color 0.15s ease,
+    background-color 0.15s ease;
+}
+
+.settings-nav-item:hover {
+  color: var(--foreground);
+  background: var(--surface-muted);
+}
+
+.settings-nav-item.is-active {
+  color: var(--foreground);
+  font-weight: 600;
+  background: var(--surface-muted);
+}
+
+.settings-nav-item.is-active::before {
+  content: "";
+  position: absolute;
+  left: -4px;
+  top: 7px;
+  bottom: 7px;
+  width: 3px;
+  border-radius: 3px;
+  background: var(--foreground);
+}
+
+/* 右侧单列平铺区：彻底取消白盒子包装 */
+.settings-content {
+  flex: 1;
+  min-width: 0;
+  max-width: 820px;
+}
+
+.settings-section {
+  scroll-margin-top: 24px;
+  padding: 0 0 34px;
+  margin-bottom: 34px;
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-section.is-last {
+  border-bottom: 0;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+
+.settings-section-head {
+  margin-bottom: 18px;
+}
+
+.settings-section-head h2 {
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.3px;
+  color: var(--foreground);
+  margin: 0;
+}
+
+.settings-section-head p {
+  font-size: 13px;
+  color: var(--muted);
+  margin: 5px 0 0;
+  line-height: 1.5;
+}
+
+.settings-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.settings-section .settings-row {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--border);
+  font-size: 13.5px;
+}
+
+.settings-section .settings-list .settings-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 2px;
+}
+
+/* 子组件已由 settings-section-head 提供大标题，隐藏子组件内部重复小标题 */
+.settings-section .reminder-settings-section {
+  padding: 0;
+  border-bottom: 0;
+}
+
+.settings-section .reminder-settings-section > .settings-section-title {
+  display: none;
+}
+
+.settings-section .reminder-settings-section > .settings-row {
+  padding: 10px 0 14px;
+  border-bottom: 0;
+}
+
+/* 表单字段：直接落在背景上，限制舒适的桌面最大宽度，无任何嵌套方框 */
+.settings-section .settings-field-group {
+  margin: 4px 0 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  gap: 16px;
+}
+
+.settings-section .settings-field-group label {
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--foreground);
+  gap: 7px;
+  max-width: 480px;
+}
+
+.settings-section .settings-field-group input,
+.settings-section .settings-field-group select {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  font-size: 13.5px;
+  padding: 9px 12px;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.settings-section .settings-field-group select {
+  padding-right: 32px;
+}
+
+.settings-section .settings-reminder-actions {
+  margin-top: 6px;
+}
+
+.settings-reminder-fallback {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  font-size: 13px;
+  color: var(--muted);
+}
+
+/* 资源用量在设置页内去掉外边框与白底盒子，改为横排纯分割线指标 */
+.settings-section .resource-panel {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+
+.settings-section .resource-panel header {
+  padding-bottom: 12px;
+}
+
+.settings-section .resource-panel header strong {
+  font-size: 13px;
+  color: var(--secondary);
+}
+
+.settings-section .resource-panel header > span {
+  font-size: 10px;
+}
+
+.settings-section .resource-panel dl {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 28px;
+  margin-top: 6px;
+  padding: 18px 0;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+}
+
+.settings-section .resource-panel dl > div + div {
+  margin: 0;
+  padding: 0 0 0 28px;
+  border-top: 0;
+  border-left: 1px solid var(--border);
+}
+
+.settings-section .resource-panel dt {
+  font-size: 12px;
+}
+
+.settings-section .resource-panel dd {
+  font-size: 26px;
+  margin: 8px 0 4px;
+}
+
+.settings-section .resource-panel small,
+.settings-section .resource-panel .resource-cloud-status,
+.settings-section .resource-panel .resource-update {
+  font-size: 11.5px;
+}
+
+@media (max-width: 900px) {
+  .settings-shell {
+    flex-direction: column;
+    gap: 24px;
+    padding-top: 20px;
+  }
+
+  .settings-nav {
+    position: static;
+    width: 100%;
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 6px;
+    border-bottom: 1px solid var(--border);
+    gap: 6px;
+  }
+
+  .settings-nav-item {
+    width: auto;
+    white-space: nowrap;
+    padding: 7px 12px;
+  }
+
+  .settings-nav-item.is-active::before {
+    left: 12px;
+    right: 12px;
+    top: auto;
+    bottom: -7px;
+    width: auto;
+    height: 2px;
+  }
+
+  .settings-content {
+    max-width: 100%;
+  }
+
+  .settings-section .resource-panel {
+    display: block;
+  }
+}
+
+@media (max-width: 640px) {
+  .settings-page {
+    padding: 16px 0 48px;
+  }
+
+  .settings-section {
+    padding: 0 0 26px;
+    margin-bottom: 26px;
+  }
+
+  .settings-section .settings-field-group label {
+    max-width: 100%;
+  }
+
+  .settings-section .resource-panel dl {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .settings-section .resource-panel dl > div + div {
+    padding: 16px 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--border);
+  }
+}

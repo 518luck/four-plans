@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Bell, Check, LoaderCircle, Send } from "lucide-react";
 import { jsonBody, request, type ReminderSettings } from "./api";
+import { LiquidToggle } from "./interactions";
 
 export default function ReminderSettingsPanel({
   initialSettings,
@@ -87,16 +88,16 @@ export default function ReminderSettingsPanel({
         <Bell size={15} />
         <span>飞书机器人提醒偏好</span>
       </div>
-      <label className="settings-row">
+      <div className="settings-row">
         <span>
           启用飞书定时提醒<small>到达设定时间后推送到飞书自定义机器人</small>
         </span>
-        <input
-          type="checkbox"
+        <LiquidToggle
           checked={enabled}
-          onChange={(e) => setEnabled(e.target.checked)}
+          onChange={setEnabled}
+          ariaLabel="启用飞书定时提醒"
         />
-      </label>
+      </div>
       <form className="settings-field-group" onSubmit={handleSave}>
         {enabled && (
           <>

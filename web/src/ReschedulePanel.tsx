@@ -10,6 +10,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { today, type Task, type Bucket } from "./api";
+import { JellyTabs } from "./interactions";
 import "./reschedule.css";
 
 const bucketNames: Record<Bucket, string> = {
@@ -84,7 +85,6 @@ export default function ReschedulePanel({
       {/* 头部标题与类别切换 */}
       <header className="reschedule-heading">
         <div className="reschedule-heading-main">
-          <div className="eyebrow">REVISIT & RESCHEDULE</div>
           <h1>待重新安排</h1>
           <p className="reschedule-subtitle">
             {tab === "overdue"
@@ -95,29 +95,16 @@ export default function ReschedulePanel({
           </p>
         </div>
 
-        <div className="reschedule-filter-tabs" role="tablist">
-          <button
-            type="button"
-            className={`filter-tab ${tab === "all" ? "is-active" : ""}`}
-            onClick={() => setTab("all")}
-          >
-            全部 <span className="tab-count">{totalCount}</span>
-          </button>
-          <button
-            type="button"
-            className={`filter-tab ${tab === "overdue" ? "is-active" : ""}`}
-            onClick={() => setTab("overdue")}
-          >
-            未按时完成 <span className="tab-count">{carryovers.length}</span>
-          </button>
-          <button
-            type="button"
-            className={`filter-tab ${tab === "cancelled" ? "is-active" : ""}`}
-            onClick={() => setTab("cancelled")}
-          >
-            已取消计划 <span className="tab-count">{cancelled.length}</span>
-          </button>
-        </div>
+        <JellyTabs
+          ariaLabel="待重新安排计划筛选"
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: "all", label: "全部", count: totalCount },
+            { value: "overdue", label: "未按时完成", count: carryovers.length },
+            { value: "cancelled", label: "已取消计划", count: cancelled.length },
+          ]}
+        />
       </header>
 
       {/* 列表主体 */}

@@ -22,6 +22,7 @@ import {
   LoaderCircle,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import { JellyTabs, RollingNumber } from "./interactions";
 import {
   request,
   addDays,
@@ -352,7 +353,6 @@ export default function StatisticsPanel({
       aria-label="计划统计"
     >
       <div className="statistics-heading">
-        <div className="eyebrow">DATA & INSIGHTS</div>
         <h1>
           计划统计<span className="heading-dot">.</span>
         </h1>
@@ -730,26 +730,31 @@ function StatisticsContent({
   const metrics = [
     {
       value: number.format(statistics.totalPlans),
+      suffix: "",
       label: "计划总数",
       hint: "所有日期的现有计划，不包含回收站。",
     },
     {
       value: number.format(statistics.completedPlans),
+      suffix: "",
       label: "已完成计划",
       hint: `当前已完成且未删除的计划。${statistics.estimatedCompletions > 0 ? `其中 ${statistics.estimatedCompletions} 项旧记录的完成日期按最后修改时间估算。` : ""}`,
     },
     {
-      value: `${statistics.completionRate}%`,
+      value: statistics.completionRate,
+      suffix: "%",
       label: "完成率",
       hint: "已完成计划占现有计划的比例。",
     },
     {
-      value: `${statistics.longestStreak} 天`,
+      value: statistics.longestStreak,
+      suffix: " 天",
       label: "最长连续完成",
       hint: "按实际完成日期计算，连续每天至少完成一项计划。",
     },
     {
-      value: `${statistics.currentStreak} 天`,
+      value: statistics.currentStreak,
+      suffix: " 天",
       label: "当前连续完成",
       hint: "今天尚未完成时沿用截至昨天的连续记录；中断一天后归零。",
     },
@@ -760,7 +765,9 @@ function StatisticsContent({
         {metrics.map((metric) => (
           <div key={metric.label} title={metric.hint}>
             <dt>{metric.label}</dt>
-            <dd>{metric.value}</dd>
+            <dd>
+              <RollingNumber value={metric.value} suffix={metric.suffix} />
+            </dd>
           </div>
         ))}
       </dl>
@@ -775,24 +782,15 @@ function StatisticsContent({
           </div>
           <div className="activity-controls">
             {yearControl}
-            <div
-              className="activity-modes"
-              role="group"
-              aria-label="活动统计方式"
-            >
-              {modes.map((item) => (
-                <button
-                  key={item.value}
-                  aria-pressed={mode === item.value}
-                  onClick={() => {
-                    setMode(item.value);
-                    setTooltip(null);
-                  }}
-                >
-                  {item.label}
-                </button>
-              ))}
-            </div>
+            <JellyTabs
+              items={modes}
+              value={mode}
+              ariaLabel="活动统计方式"
+              onChange={(nextMode) => {
+                setMode(nextMode);
+                setTooltip(null);
+              }}
+            />
           </div>
         </header>
         <div

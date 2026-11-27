@@ -65,12 +65,22 @@ export async function verifyPassword(
     parts[3],
   );
 }
+export function validatePasswordInput(
+  password: unknown,
+  label = "密码",
+): string {
+  const value = text(password);
+  const bytes = encoder.encode(value).length;
+  if (bytes < 1 || bytes > 72) {
+    bad(`${label}需要 1–72 个字节`);
+  }
+  return value;
+}
 export function credentials(input: Record<string, unknown>) {
   const username = text(input.username).trim(),
-    password = text(input.password),
-    bytes = encoder.encode(password).length;
-  if (!username || [...username].length > 32 || bytes < 8 || bytes > 72)
-    bad("昵称需要 1–32 个字，密码需要 8–72 个字节");
+    password = validatePasswordInput(input.password);
+  if (!username || [...username].length > 32)
+    bad("昵称需要 1–32 个字");
   return { username, password };
 }
 export async function input(

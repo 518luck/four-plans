@@ -73,6 +73,43 @@ test("private setup, secure sessions, CSRF and persistent login limits", async (
     ).status,
     200,
   );
+  assert.equal(
+    (
+      await f.send("PUT", "/api/account/password", {
+        currentPassword: "wrong",
+        newPassword: "123",
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await f.send("PUT", "/api/account/password", {
+        currentPassword: "test-password-42",
+        newPassword: "123",
+      })
+    ).status,
+    200,
+  );
+  assert.equal((await f.send("POST", "/api/logout")).status, 204);
+  assert.equal(
+    (
+      await f.send("POST", "/api/login", {
+        username: "测试空间",
+        password: "test-password-42",
+      })
+    ).status,
+    401,
+  );
+  assert.equal(
+    (
+      await f.send("POST", "/api/login", {
+        username: "测试空间",
+        password: "123",
+      })
+    ).status,
+    200,
+  );
 });
 test("focus, task versions, actual completion time, moving and trash lifecycle", async (t) => {
   const f = await fixture(t);

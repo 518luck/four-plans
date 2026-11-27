@@ -9,6 +9,7 @@ import {
   type CSSProperties,
 } from "react";
 import { motion, useReducedMotion } from "motion/react";
+import { HoldToConfirmButton, JellyTabs } from "./interactions";
 import {
   Plus,
   Pencil,
@@ -173,7 +174,6 @@ export default function RecurringPanel({
     >
       <header className="recurring-heading">
         <div>
-          <div className="eyebrow">ONE GOAL, EVERY DAY</div>
           <h1>持久计划</h1>
         </div>
         <button
@@ -218,45 +218,33 @@ export default function RecurringPanel({
               <div className="layer-title-group">
                 <div className="layer-title-row">
                   <h2>持久任务列表</h2>
-                  <div
-                    className="recurring-filter-tabs"
-                    role="tablist"
-                    aria-label="目标状态过滤"
-                  >
-                    <button
-                      type="button"
-                      className={`filter-tab ${filterTab === "all" ? "is-active" : ""}`}
-                      onClick={() => setFilterTab("all")}
-                    >
-                      全部 <span className="tab-count">{plans.length}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`filter-tab ${filterTab === "active" ? "is-active" : ""}`}
-                      onClick={() => setFilterTab("active")}
-                    >
-                      进行中{" "}
-                      <span className="tab-count">{activePlans.length}</span>
-                    </button>
-                    <button
-                      type="button"
-                      className={`filter-tab ${filterTab === "paused" ? "is-active" : ""}`}
-                      onClick={() => setFilterTab("paused")}
-                    >
-                      已暂停{" "}
-                      <span className="tab-count">{pausedPlans.length}</span>
-                    </button>
-                    {endedPlans.length > 0 && (
-                      <button
-                        type="button"
-                        className={`filter-tab ${filterTab === "ended" ? "is-active" : ""}`}
-                        onClick={() => setFilterTab("ended")}
-                      >
-                        已结束{" "}
-                        <span className="tab-count">{endedPlans.length}</span>
-                      </button>
-                    )}
-                  </div>
+                  <JellyTabs
+                    ariaLabel="目标状态过滤"
+                    value={filterTab}
+                    onChange={setFilterTab}
+                    items={[
+                      { value: "all", label: "全部", count: plans.length },
+                      {
+                        value: "active",
+                        label: "进行中",
+                        count: activePlans.length,
+                      },
+                      {
+                        value: "paused",
+                        label: "已暂停",
+                        count: pausedPlans.length,
+                      },
+                      ...(endedPlans.length > 0
+                        ? [
+                            {
+                              value: "ended" as const,
+                              label: "已结束",
+                              count: endedPlans.length,
+                            },
+                          ]
+                        : []),
+                    ]}
+                  />
                 </div>
                 <span className="layer-subtitle">
                   {filterTab === "active"
@@ -475,16 +463,16 @@ export default function RecurringPanel({
                         >
                           取消
                         </button>
-                        <button
+                        <HoldToConfirmButton
                           className="button primary"
+                          label="长按确认停止"
+                          holdingLabel="继续按住停止…"
                           disabled={busy}
-                          onClick={async () => {
+                          onConfirm={async () => {
                             if (await onSave(plan, { status: "stopped" }))
                               setStopping(null);
                           }}
-                        >
-                          确认停止
-                        </button>
+                        />
                       </div>
                     )}
                   </article>
