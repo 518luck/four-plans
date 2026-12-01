@@ -1,0 +1,84 @@
+.account-profile-summary {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+}
+.avatar.account-profile-avatar {
+  width: 58px;
+  height: 58px;
+  font-size: 21px;
+  font-weight: 600;
+  color: var(--foreground);
+}
+.account-profile-details strong {
+  display: block;
+  font-size: 16px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.account-profile-details p {
+  margin: 3px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.account-profile-details p span {
+  margin-inline-start: 3px;
+}
+.account-profile-bio {
+  margin: 14px 0 0;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.account-profile-security {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding-top: 16px;
+  font-size: 13px;
+  border-top: 1px solid var(--border);
+  margin-top: 18px;
+}
+.account-profile-photo {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin-bottom: 22px;
+}
+.account-profile-field-title {
+  font-size: 12px;
+  color: var(--secondary);
+}
+.account-profile-photo-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 5px;
+}
+.account-profile-remove {
+  color: var(--muted);
+  font-size: 12px;
+}
+.account-profile-remove:hover {
+  color: var(--foreground);
+  text-decoration: underline;
+}
+.account-profile-form textarea {
+  min-height: 80px;
+}
+@media (max-width: 440px) {
+  .account-profile-summary {
+    gap: 10px;
+  }
+  .account-profile-summary .account-profile-avatar {
+    width: 46px;
+    height: 46px;
+    font-size: 18px;
+  }
+}

@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
-import { Check, LoaderCircle } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { ApiError, jsonBody, request } from "./api";
+import Modal from "./Modal";
 
 export default function PasswordSettingsPanel({
   onNotify,
@@ -9,95 +10,132 @@ export default function PasswordSettingsPanel({
   onNotify: (msg: string, error?: boolean) => void;
   onUnauthorized: () => void;
 }) {
-  const [currentPassword, setCurrentPassword] = useState("");
-  const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
 
-  async function handleSubmit(event: FormEvent) {
+  function close() {
+    if (!saving) setOpen(false);
+  }
+
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!currentPassword) {
-      onNotify("请输入当前密码", true);
+    if (saving) return;
+    const form = new FormData(event.currentTarget);
+    const currentPassword = String(form.get("currentPassword") ?? "");
+    const newPassword = String(form.get("newPassword") ?? "");
+    if (newPassword !== form.get("confirmPassword")) {
+      setError("两次输入的新密码不一致");
       return;
     }
-    if (!newPassword) {
-      onNotify("请输入新密码", true);
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      onNotify("两次输入的新密码不一致", true);
-      return;
-    }
+    setError("");
     setSaving(true);
     try {
       await request<{ status: string }>("/api/account/password", {
         method: "PUT",
         body: jsonBody({ currentPassword, newPassword }),
       });
-      setCurrentPassword("");
-      setNewPassword("");
-      setConfirmPassword("");
+      setOpen(false);
       onNotify("密码已修改");
     } catch (err) {
-      if (err instanceof ApiError && err.status === 401 && err.message === "请先登录") {
+      if (
+        err instanceof ApiError &&
+        err.status === 401 &&
+        err.message === "请先登录"
+      ) {
         onUnauthorized();
         return;
       }
-      onNotify(err instanceof Error ? err.message : "修改密码失败", true);
+      setError(err instanceof Error ? err.message : "修改密码失败");
     } finally {
       setSaving(false);
     }
   }
 
   return (
-    <form className="settings-field-group" onSubmit={handleSubmit}>
-      <label>
-        当前密码
-        <input
-          type="password"
-          autoComplete="current-password"
-          placeholder="输入当前密码"
-          value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)}
-          required
-        />
-      </label>
-      <label>
-        新密码
-        <input
-          type="password"
-          autoComplete="new-password"
-          placeholder="输入新密码（1–72 位）"
-          minLength={1}
-          maxLength={72}
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-          required
-        />
-      </label>
-      <label>
-        确认新密码
-        <input
-          type="password"
-          autoComplete="new-password"
-          placeholder="再次输入新密码"
-          minLength={1}
-          maxLength={72}
-          value={confirmPassword}
-          onChange={(e) => setConfirmPassword(e.target.value)}
-          required
-        />
-      </label>
-      <div className="settings-reminder-actions">
-        <button type="submit" className="button primary" disabled={saving}>
-          {saving ? (
-            <LoaderCircle className="spin" size={13} />
-          ) : (
-            <Check size={13} />
-          )}
-          修改密码
-        </button>
-      </div>
-    </form>
+    <>
+      <button
+        type="button"
+        className="button secondary"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setError("");
+          setOpen(true);
+        }}
+      >
+        修改密码
+      </button>
+      {open && (
+        <Modal title="修改密码" onClose={close}>
+          <form
+            className="editor-form"
+            onSubmit={handleSubmit}
+            onChange={() => setError("")}
+          >
+            <label>
+              当前密码
+              <input
+                type="password"
+                name="currentPassword"
+                data-autofocus
+                autoComplete="current-password"
+                disabled={saving}
+                required
+              />
+            </label>
+            <label>
+              新密码
+              <input
+                type="password"
+                name="newPassword"
+                autoComplete="new-password"
+                placeholder="1–72 个字节"
+                minLength={1}
+                maxLength={72}
+                disabled={saving}
+                required
+              />
+            </label>
+            <label>
+              确认新密码
+              <input
+                type="password"
+                name="confirmPassword"
+                autoComplete="new-password"
+                minLength={1}
+                maxLength={72}
+                disabled={saving}
+                required
+              />
+            </label>
+            {error && (
+              <p className="form-error" role="alert">
+                {error}
+              </p>
+            )}
+            <div className="modal-footer">
+              <button
+                type="button"
+                className="button secondary"
+                disabled={saving}
+                onClick={close}
+              >
+                取消
+              </button>
+              <button
+                type="submit"
+                className="button primary"
+                disabled={saving}
+              >
+                {saving && (
+                  <LoaderCircle className="spin" size={15} aria-hidden="true" />
+                )}
+                {saving ? "正在保存" : "保存密码"}
+              </button>
+            </div>
+          </form>
+        </Modal>
+      )}
+    </>
   );
 }

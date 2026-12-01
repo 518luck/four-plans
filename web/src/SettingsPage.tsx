@@ -4,13 +4,14 @@ import {
   Bell,
   Bot,
   Cpu,
-  KeyRound,
+  UserRound,
   MessageCircle,
   SlidersHorizontal,
 } from "lucide-react";
 import type { ReminderSettings } from "./api";
 import { LiquidToggle } from "./interactions";
-import PasswordSettingsPanel from "./PasswordSettingsPanel";
+import type { AccountUser } from "../../shared/contracts";
+import AccountProfilePanel from "./AccountProfilePanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
@@ -20,7 +21,8 @@ import ResourcePanel from "./ResourcePanel";
 import "./settings.css";
 
 interface Props {
-  username?: string | null;
+  user: AccountUser;
+  onProfileSaved: (user: AccountUser) => void;
   mascotSettings: MascotSettingsState;
   targetSection?: SettingsSectionId;
   onSectionOpened: () => void;
@@ -37,8 +39,8 @@ interface Props {
 }
 
 const SECTIONS = [
+  { id: "profile", label: "个人资料", icon: UserRound },
   { id: "appearance", label: "外观与体验", icon: SlidersHorizontal },
-  { id: "security", label: "账号密码", icon: KeyRound },
   { id: "llm-providers", label: "模型供应商", icon: Cpu },
   { id: "mascot-chat", label: "AI 聊天设置", icon: MessageCircle },
   { id: "ai-advice", label: "AI 动态劝告", icon: Bot },
@@ -50,7 +52,8 @@ export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
 
 /** 极简平铺分栏式个人设置页（参考 GitHub / Vercel Settings 布局） */
 export default function SettingsPage({
-  username,
+  user,
+  onProfileSaved,
   mascotSettings,
   targetSection,
   onSectionOpened,
@@ -66,7 +69,7 @@ export default function SettingsPage({
   onUnauthorized,
 }: Props) {
   const [activeSection, setActiveSection] =
-    useState<SettingsSectionId>("appearance");
+    useState<SettingsSectionId>("profile");
   const { providers, setProviders, providerLoadError, reload } = mascotSettings;
 
   useEffect(() => {
@@ -87,23 +90,9 @@ export default function SettingsPage({
   return (
     <div className="settings-page">
       <header className="settings-heading">
-        <div>
-          <h1>
-            个人设置<span className="heading-dot">.</span>
-          </h1>
-          <p className="settings-heading-sub">
-            管理外观偏好、账号密码、模型供应商、AI
-            劝告、飞书提醒与运行资源状态。
-          </p>
-        </div>
-
-        <div className="settings-user-meta">
-          <span className="avatar">{username?.slice(0, 1) || "U"}</span>
-          <div>
-            <strong>{username || "用户"}</strong>
-            <small>个人计划空间</small>
-          </div>
-        </div>
+        <h1>
+          个人设置<span className="heading-dot">.</span>
+        </h1>
       </header>
 
       <div className="settings-shell">
@@ -125,6 +114,22 @@ export default function SettingsPage({
         </nav>
 
         <div className="settings-content">
+          <section
+            id="settings-sec-profile"
+            className="settings-section"
+            aria-labelledby="account-profile-title"
+          >
+            <div className="settings-section-head">
+              <h2 id="account-profile-title">个人资料</h2>
+            </div>
+            <AccountProfilePanel
+              user={user}
+              onSaved={onProfileSaved}
+              onNotify={onNotify}
+              onUnauthorized={onUnauthorized}
+            />
+          </section>
+
           {/* 外观与体验 */}
           <section
             id="settings-sec-appearance"
@@ -163,22 +168,6 @@ export default function SettingsPage({
                 </a>
               </div>
             </div>
-          </section>
-
-          {/* 账号密码 */}
-          <section
-            id="settings-sec-security"
-            className="settings-section"
-            aria-label="账号密码"
-          >
-            <div className="settings-section-head">
-              <h2>账号密码</h2>
-              <p>修改当前登录密码，支持 1–72 位任意长度字符。</p>
-            </div>
-            <PasswordSettingsPanel
-              onNotify={onNotify}
-              onUnauthorized={onUnauthorized}
-            />
           </section>
 
           <section

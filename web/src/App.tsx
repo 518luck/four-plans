@@ -67,7 +67,6 @@ import {
   HoldToConfirmButton,
   ProgressRing,
   RollingNumber,
-  isInOpenSelect,
   type BoopFaceActivity,
   type BoopFaceCueKind,
   type BoopFaceUpdate,
@@ -85,6 +84,9 @@ import {
   type Task,
   type DailyQuote,
 } from "./api";
+import type { AccountUser } from "../../shared/contracts";
+import AccountAvatar from "./AccountAvatar";
+import Modal from "./Modal";
 import { BoardUpdates } from "./boardUpdates";
 import BoardChatInput from "./BoardChatInput";
 import StarSea from "./StarSea";
@@ -263,106 +265,12 @@ function Brand({
   );
 }
 
-function Modal({
-  title,
-  onClose,
-  children,
-  wide = false,
-}: {
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-  wide?: boolean;
-}) {
-  const panel = useRef<HTMLDivElement>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  const id = useId();
-  const reduced = useReducedMotion();
-  useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
-    const overflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const timer = window.setTimeout(() => {
-      const first =
-        panel.current?.querySelector<HTMLElement>(
-          'input[name="title"], input[name="username"]',
-        ) ||
-        panel.current?.querySelector<HTMLElement>(
-          "input, textarea, select, button",
-        );
-      first?.focus();
-    }, 0);
-    const handle = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isInOpenSelect(event.target))
-        close.current();
-      if (event.key !== "Tab") return;
-      const items = Array.from(
-        panel.current?.querySelectorAll<HTMLElement>(
-          'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex="0"]',
-        ) || [],
-      );
-      const first = items[0],
-        last = items[items.length - 1];
-      if (event.shiftKey && document.activeElement === first) {
-        event.preventDefault();
-        last?.focus();
-      } else if (!event.shiftKey && document.activeElement === last) {
-        event.preventDefault();
-        first?.focus();
-      }
-    };
-    document.addEventListener("keydown", handle);
-    return () => {
-      clearTimeout(timer);
-      document.body.style.overflow = overflow;
-      document.removeEventListener("keydown", handle);
-      previous?.focus();
-    };
-  }, []);
-  return (
-    <div
-      className="modal-backdrop"
-      onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose();
-      }}
-    >
-      <motion.div
-        ref={panel}
-        className={`modal ${wide ? "wide" : ""}`}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={id}
-        initial={reduced ? false : { opacity: 0, scale: 0.96, y: 10 }}
-        animate={{ opacity: 1, scale: 1, y: 0 }}
-        transition={
-          reduced
-            ? { duration: 0 }
-            : { type: "spring", stiffness: 420, damping: 32 }
-        }
-      >
-        <header className="modal-header">
-          <h2 id={id}>{title}</h2>
-          <button
-            className="icon-button"
-            onClick={onClose}
-            aria-label="关闭弹窗"
-          >
-            <X size={20} />
-          </button>
-        </header>
-        {children}
-      </motion.div>
-    </div>
-  );
-}
-
 function AuthScreen({
   configured,
   onSuccess,
 }: {
   configured: boolean;
-  onSuccess: (username: string) => void;
+  onSuccess: (user: AccountUser) => void;
 }) {
   const [username, setUsername] = useState(configured ? "" : "我的计划");
   const [password, setPassword] = useState("");
@@ -376,7 +284,7 @@ function AuthScreen({
     setBusy(true);
     setError("");
     try {
-      const user = await request<{ username: string }>(
+      const user = await request<AccountUser>(
         hasAccount ? "/api/login" : "/api/setup",
         {
           method: "POST",
@@ -387,7 +295,7 @@ function AuthScreen({
           }),
         },
       );
-      onSuccess(user.username);
+      onSuccess(user);
     } catch (error) {
       if (error instanceof ApiError && error.status === 409)
         setHasAccount(true);
@@ -447,7 +355,7 @@ function AuthScreen({
               : "先设置一个个人账号，保存你的计划。"}
           </p>
           <label>
-            昵称
+            登录账号
             <input
               name="username"
               autoComplete="username"
@@ -455,7 +363,7 @@ function AuthScreen({
               maxLength={32}
               value={username}
               onChange={(event) => setUsername(event.target.value)}
-              placeholder="输入你的昵称"
+              placeholder="输入登录账号"
             />
           </label>
           <label>
@@ -621,6 +529,7 @@ function TaskEditor({
             : "希望达成的成果"}
           <input
             name="title"
+            data-autofocus
             placeholder={
               bucket === "today"
                 ? "例如：画出首页草图"
@@ -1553,9 +1462,7 @@ export default function App() {
         <AuthScreen
           key={String(session.configured)}
           configured={session.configured}
-          onSuccess={(username) =>
-            setSession({ configured: true, user: { username } })
-          }
+          onSuccess={(user) => setSession({ configured: true, user })}
         />
         {toast && (
           <div className={`toast ${toast.error ? "error" : ""}`} role="status">
@@ -1771,11 +1678,11 @@ export default function App() {
             <button
               className="profile-open"
               aria-label="打开个人设置"
-              onClick={() => navigate("settings")}
+              onClick={() => openSettingsSection("profile")}
             >
-              <span className="avatar">{username?.slice(0, 1)}</span>
+              <AccountAvatar user={session.user} />
               <div>
-                <strong>{username}</strong>
+                <strong>{session.user.displayName || session.user.username}</strong>
                 <small>个人计划空间</small>
               </div>
             </button>
@@ -1990,7 +1897,14 @@ export default function App() {
             }
           >
             <SettingsPage
-              username={username}
+              user={session.user}
+              onProfileSaved={(user) =>
+                setSession((current) =>
+                  current?.user?.username === user.username
+                    ? { ...current, user }
+                    : current,
+                )
+              }
               mascotSettings={mascotSettings}
               targetSection={settingsTarget}
               onSectionOpened={clearSettingsTarget}

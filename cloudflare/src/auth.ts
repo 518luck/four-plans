@@ -80,7 +80,7 @@ export function credentials(input: Record<string, unknown>) {
   const username = text(input.username).trim(),
     password = validatePasswordInput(input.password);
   if (!username || [...username].length > 32)
-    bad("昵称需要 1–32 个字");
+    bad("登录账号需要 1–32 个字");
   return { username, password };
 }
 export async function readBoundedJson(

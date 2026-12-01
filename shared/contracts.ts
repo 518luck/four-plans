@@ -63,9 +63,18 @@ export interface Board {
   recurringPlans: RecurringPlan[];
   reminderSettings?: ReminderSettings;
 }
+export const MAX_AVATAR_BYTES = 64 * 1024;
+export interface AccountProfile {
+  displayName: string;
+  bio: string;
+  avatar: string;
+}
+export interface AccountUser extends AccountProfile {
+  username: string;
+}
 export interface Session {
   configured: boolean;
-  user: { username: string } | null;
+  user: AccountUser | null;
 }
 export interface RecurringPlan {
   id: string;

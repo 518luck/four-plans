@@ -39,6 +39,7 @@ import {
   cookieToken,
   sessionCookie,
 } from "./auth";
+import { loadAccountUser, saveAccountProfile } from "./accountProfile";
 import { generateRecurringTasks } from "./recurringTasks";
 import { exportQuitState, quitRoute } from "./quit";
 import { sendDueQuitFollowups } from "./quitCoach";
@@ -999,7 +1000,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       username = await currentUser(db, request, stamp);
     return json({
       configured: !!owner,
-      user: username ? { username } : null,
+      user: username ? await loadAccountUser(db, username) : null,
     });
   }
   if (path === "/api/setup" && request.method === "POST") {
@@ -1027,7 +1028,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       .run();
     if (!result.meta.changes)
       throw new HttpError(409, "账号已经设置，请直接登录", "configured");
-    const response = json({ username }, 201);
+    const response = json(await loadAccountUser(db, username), 201);
     response.headers.set("Set-Cookie", await newSession(db, request, now));
     return response;
   }
@@ -1060,18 +1061,20 @@ async function api(request: Request, env: Env): Promise<Response> {
         )
         .bind(ip, new Date(now.getTime() + 900000).toISOString(), stamp, stamp)
         .run();
-      throw new HttpError(401, "昵称或密码不正确", "credentials");
+      throw new HttpError(401, "登录账号或密码不正确", "credentials");
     }
     await db
       .prepare("DELETE FROM login_attempts WHERE ip_hash=?")
       .bind(ip)
       .run();
-    const response = json({ username });
+    const response = json(await loadAccountUser(db, username));
     response.headers.set("Set-Cookie", await newSession(db, request, now));
     return response;
   }
-  if (!(await currentUser(db, request, stamp)))
-    throw new HttpError(401, "请先登录", "unauthorized");
+  const username = await currentUser(db, request, stamp);
+  if (!username) throw new HttpError(401, "请先登录", "unauthorized");
+  if (path === "/api/account/profile" && request.method === "PUT")
+    return json(await saveAccountProfile(db, username, request, stamp));
   if (path === "/api/logout" && request.method === "POST") {
     await db
       .prepare("DELETE FROM sessions WHERE token_hash=?")
