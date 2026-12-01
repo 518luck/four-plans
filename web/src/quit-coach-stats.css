@@ -1,0 +1,42 @@
+.coach-stats > summary small,
+.coach-stats dd {
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-stats dl {
+  display: grid;
+  gap: 10px;
+  margin: 0;
+  padding-block: 0 12px;
+}
+
+.coach-stats dl > div {
+  display: grid;
+  grid-template-columns: 8rem minmax(0, 1fr);
+  gap: 4px 12px;
+}
+
+.coach-stats dt {
+  color: var(--foreground);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.coach-stats dt,
+.coach-stats dd {
+  margin: 0;
+  line-height: 1.6;
+}
+
+.coach-stats dd p {
+  margin: 0;
+}
+
+@media (max-width: 540px) {
+  .coach-stats dl > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

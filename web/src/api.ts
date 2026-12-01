@@ -156,11 +156,18 @@ export async function getQuitState(): Promise<QuitState> {
   return request<QuitState>("/api/quit");
 }
 
-export function getQuitCoachState() {
-  return request<QuitCoachState>("/api/quit/coach");
+export function getQuitCoachState(signal: AbortSignal) {
+  return request<QuitCoachState>("/api/quit/coach", {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]),
+  });
 }
 
-export function requestQuitRescue(input: { triggerKey?: string; message?: string }) {
+export function requestQuitRescue(
+  input: { triggerKey?: string; message?: string } & (
+    | { replaceEpisodeId: string; currentStrategyKey: string }
+    | { replaceEpisodeId?: never; currentStrategyKey?: never }
+  ),
+) {
   return request<QuitCoachRescueResponse>("/api/quit/coach/episodes", {
     method: "POST",
     body: jsonBody(input),

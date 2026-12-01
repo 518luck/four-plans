@@ -144,6 +144,75 @@ test("parallel one-tap rescue works without a profile and returns one unmodified
   assert.equal(due.pendingFollowups[0].episodeId, created.episode.episodeId);
 });
 
+test("new rescues show five distinct actions without feedback, even after eight days away", async (t) => {
+  const f = await setup(t);
+  const seen = new Set();
+  for (const offset of [
+    0,
+    8 * day,
+    8 * day + 15 * minute,
+    8 * day + 30 * minute,
+    8 * day + 45 * minute,
+  ]) {
+    await f.now(at(offset));
+    const card = await rescue(f, { triggerKey: "压力" });
+    assert.ok(!seen.has(card.episode.strategyKey), card.episode.strategyTitle);
+    seen.add(card.episode.strategyKey);
+    assert.deepEqual((await rescue(f, {}, 200)).episode, card.episode);
+  }
+});
+
+test("replacing a rescue action is idempotent and keeps its episode, deadline, and followup", async (t) => {
+  const f = await setup(t);
+  const first = await rescue(f, { triggerKey: "压力" });
+  const replace = (card) => ({
+    triggerKey: "压力",
+    replaceEpisodeId: first.episode.episodeId,
+    currentStrategyKey: card.episode.strategyKey,
+  });
+  let card = first;
+  const seen = new Set([first.episode.strategyKey]);
+  await f.now(at(7 * minute));
+  for (let i = 0; i < 4; i++) {
+    const request = replace(card);
+    card = await rescue(f, request, 200);
+    assert.ok(!seen.has(card.episode.strategyKey), card.episode.strategyTitle);
+    seen.add(card.episode.strategyKey);
+    assert.equal(card.episode.episodeId, first.episode.episodeId);
+    assert.equal(card.episode.startedAtMs, first.episode.startedAtMs);
+    assert.equal(card.episode.followupDueAtMs, first.episode.followupDueAtMs);
+    assert.equal(card.message, card.episode.strategyAction);
+    assert.deepEqual((await rescue(f, request, 200)).episode, card.episode);
+  }
+  assert.deepEqual((await rescue(f, {}, 200)).episode, card.episode);
+
+  const request = replace(card);
+  for (const [message, kind] of [
+    ["现在胸口疼，呼吸困难", "urgent"],
+    ["戒烟药一次吃几毫克？", "medication"],
+  ]) {
+    const result = await rescue(f, { ...request, message }, 200);
+    assert.equal(result.kind, kind);
+    assert.equal(result.episode, undefined);
+  }
+  assert.deepEqual((await coach(f)).recentEpisodes, [card.episode]);
+
+  await f.now(at(15 * minute));
+  await rescue(f, request, 409);
+  const due = await coach(f);
+  assert.deepEqual(due.pendingFollowups, [card.episode]);
+  assert.deepEqual(due.recentEpisodes, [card.episode]);
+  const saved = await patch(f, card, helped);
+  assert.equal(saved.followupStats.answeredCount, 1);
+  assert.deepEqual(
+    saved.strategyStats.map(({ strategyKey, helpedCount }) => [
+      strategyKey,
+      helpedCount,
+    ]),
+    [[card.episode.strategyKey, 1]],
+  );
+});
+
 test("the action pool stays under 100 characters and ranking uses matching feedback, global feedback, and recent rejections", async (t) => {
   const f = await setup(t);
   const cards = [];
@@ -187,7 +256,7 @@ test("the action pool stays under 100 characters and ranking uses matching feedb
   await f.now(at(8 * day));
   assert.equal(
     (await rescue(f, { triggerKey: "饭后" })).episode.strategyKey,
-    keys[0],
+    keys[2],
   );
 });
 

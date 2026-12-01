@@ -45,6 +45,7 @@ const QUICK_ACTIONS: Record<string, { title: string; action: string }> = {
       "先把手里的烟放下，去刷牙或嚼无糖口香糖。留出五分钟，做一件和抽烟无关的小事。",
   },
 };
+const STRATEGY_KEYS = Object.keys(QUICK_ACTIONS);
 
 const AHA_REFERENCE = {
   title: "美国心脏协会 · 心脏病发作警示信号",
@@ -397,11 +398,12 @@ async function chooseStrategy(
 ): Promise<string> {
   const { results } = await db
     .prepare(
-      `SELECT strategy_key, SUM(CASE WHEN strategy_feedback='helped' AND trigger_key=? THEN 1 ELSE 0 END) AS matching_helped,
-       SUM(strategy_feedback='helped') AS helped,
-       MAX(CASE WHEN strategy_feedback='did_not_help' THEN started_at_ms END) AS last_rejected
-     FROM quit_coach_episodes WHERE user_id=1 AND started_at_ms BETWEEN ? AND ?
-       AND strategy_feedback IS NOT NULL GROUP BY strategy_key`,
+      `SELECT strategy_key,
+       COUNT(*) FILTER (WHERE started_at_ms>=?2 AND strategy_feedback='helped' AND trigger_key=?1) AS matching_helped,
+       COUNT(*) FILTER (WHERE started_at_ms>=?2 AND strategy_feedback='helped') AS helped,
+       MAX(started_at_ms) FILTER (WHERE started_at_ms>=?2 AND strategy_feedback='did_not_help') AS last_rejected,
+       MAX(started_at_ms) AS last_shown
+     FROM quit_coach_episodes WHERE user_id=1 AND started_at_ms<=?3 GROUP BY strategy_key`,
     )
     .bind(trigger, since, nowMs)
     .all<{
@@ -409,16 +411,18 @@ async function chooseStrategy(
       matching_helped: number;
       helped: number;
       last_rejected: number | null;
+      last_shown: number;
     }>();
   const stats = new Map(results.map((row) => [row.strategy_key, row]));
-  return Object.keys(QUICK_ACTIONS).sort((a, b) => {
+  return [...STRATEGY_KEYS].sort((a, b) => {
     const first = stats.get(a);
     const second = stats.get(b);
     // If every action has been rejected, try the least recently rejected one.
     return (
       (first?.last_rejected ?? -1) - (second?.last_rejected ?? -1) ||
       (second?.matching_helped ?? 0) - (first?.matching_helped ?? 0) ||
-      (second?.helped ?? 0) - (first?.helped ?? 0)
+      (second?.helped ?? 0) - (first?.helped ?? 0) ||
+      (first?.last_shown ?? -1) - (second?.last_shown ?? -1)
     );
   })[0];
 }
@@ -430,53 +434,81 @@ function limitedText(value: unknown, limit: number, label: string): string {
 }
 
 async function rescue(db: DB, now: Date, request: Request): Promise<Response> {
-  const body = await input(request, ["triggerKey", "message"]);
+  const body = await input(request, [
+    "triggerKey",
+    "message",
+    "replaceEpisodeId",
+    "currentStrategyKey",
+  ]);
   const trigger = limitedText(body.triggerKey, 32, "触发原因") || null;
   const message = limitedText(body.message, 500, "说明");
   const safetyResponse = triage([trigger, message].filter(Boolean).join("。"));
   if (safetyResponse) return Response.json(safetyResponse);
 
+  const targetId =
+    body.replaceEpisodeId === undefined ? null : text(body.replaceEpisodeId);
+  if ((targetId !== null) !== (body.currentStrategyKey !== undefined))
+    bad("更换动作时需要提供救急记录和当前动作");
+
   const nowMs = now.getTime();
   const state = await ensureState(db);
-  const strategy = await chooseStrategy(
-    db,
-    trigger,
-    Math.max(nowMs - WEEK_MS, state.context_since_ms),
-    nowMs,
-  );
-  const episodeId = randomToken(12);
   const pending =
     "user_id=1 AND followup_due_at_ms>? AND strategy_feedback IS NULL";
-  // The generation check and unanswered-episode check are part of the insert.
-  // Read the winning episode in the same transaction as the conditional write.
-  const [inserted, current] = await db.batch<EpisodeRow>([
-    db
+  let write: D1PreparedStatement;
+  if (targetId !== null) {
+    const currentKey = text(body.currentStrategyKey);
+    const index = STRATEGY_KEYS.indexOf(currentKey);
+    if (index < 0) bad("当前救急动作无效");
+    const nextKey = STRATEGY_KEYS[(index + 1) % STRATEGY_KEYS.length];
+    write = db
+      .prepare(
+        `UPDATE quit_coach_episodes SET strategy_key=?, trigger_key=COALESCE(?, trigger_key)
+         WHERE ${pending} AND episode_id=? AND strategy_key=?`,
+      )
+      .bind(nextKey, trigger, nowMs, targetId, currentKey);
+  } else {
+    const strategy = await chooseStrategy(
+      db,
+      trigger,
+      Math.max(nowMs - WEEK_MS, state.context_since_ms),
+      nowMs,
+    );
+    write = db
       .prepare(
         `INSERT INTO quit_coach_episodes(user_id, episode_id, started_at_ms, trigger_key, strategy_key, followup_due_at_ms)
        SELECT 1, ?, ?, ?, ?, ? FROM quit_coach_state WHERE user_id=1 AND generation=?
          AND NOT EXISTS(SELECT 1 FROM quit_coach_episodes WHERE ${pending})`,
       )
       .bind(
-        episodeId,
+        randomToken(12),
         nowMs,
         trigger,
         strategy,
         nowMs + FOLLOWUP_MS,
         state.generation,
         nowMs,
-      ),
+      );
+  }
+  // Return the winning card in the same transaction as the conditional write.
+  const [changed, current] = await db.batch<EpisodeRow>([
+    write,
     db
       .prepare(
         `${episodeSelect} WHERE ${pending}
          AND EXISTS(SELECT 1 FROM quit_coach_state WHERE user_id=1 AND generation=?)
+         AND (?3 IS NULL OR episode.episode_id=?3)
        ORDER BY episode.started_at_ms DESC LIMIT 1`,
       )
-      .bind(nowMs, state.generation),
+      .bind(nowMs, state.generation, targetId),
   ]);
   const row = current.results[0];
-  if (!row) return memoryConflict();
+  if (!row) {
+    if (targetId !== null)
+      throw new HttpError(409, "这次救急已结束，请重新获取动作", "conflict");
+    return memoryConflict();
+  }
   const episode = episodeFromRow(row, nowMs);
-  const reused = !inserted.meta.changes;
+  const reused = targetId !== null || !changed.meta.changes;
   const response: QuitCoachRescueResponse = {
     kind: "action",
     reused,

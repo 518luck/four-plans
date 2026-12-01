@@ -1,43 +1,38 @@
-import { useEffect, useState, type FormEvent } from "react";
-import { LoaderCircle } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Bookmark, ChevronDown, LoaderCircle, Wind } from "lucide-react";
 import {
   ApiError,
   clearQuitCoachMemory,
   getQuitCoachState,
   requestQuitRescue,
   saveQuitCoachBaseline,
-  submitCoachEpisodeFeedback,
   type QuitCoachEpisode,
   type QuitCoachRescueResponse,
   type QuitCoachState,
-  type QuitCoachStrategyFeedback,
-  type QuitCoachWindowStats,
 } from "./api";
-import { EyeTrackerMascot, HoldToConfirmButton } from "./interactions";
+import { HoldToConfirmButton, type BoopFaceUpdate } from "./interactions";
+import QuitCoachFollowups, { pendingSmokingWindows } from "./QuitCoachFollowups";
+import QuitCoachStats from "./QuitCoachStats";
 
+const EMPTY_DETAILS = { triggerKey: "", message: "" };
 const HOUR_MS = 3_600_000;
-const DAY_MS = 24 * HOUR_MS;
+const OUTCOME_DURATIONS = [HOUR_MS, 24 * HOUR_MS];
 const BASELINE_FIELDS = [
-  ["motivation", "核心动机"],
-  ["rewardGoal", "奖励目标"],
-  ["dependencyNote", "依赖备注"],
+  ["motivation", "我为什么想戒烟"],
+  ["rewardGoal", "想给自己的奖励"],
+  ["dependencyNote", "想记住的吸烟习惯"],
 ] as const;
-const OUTCOME_WINDOWS = [
-  {
-    name: "smoked1h",
-    effective: "effectiveSmoked1h",
-    closed: "window1hClosed",
-    label: "第 1 小时",
-    duration: HOUR_MS,
-  },
-  {
-    name: "smoked24h",
-    effective: "effectiveSmoked24h",
-    closed: "window24hClosed",
-    label: "前 24 小时",
-    duration: DAY_MS,
-  },
-] as const;
+
+function coachSnapshot(state: QuitCoachState) {
+  const serverMs = Date.parse(state.serverNow);
+  return {
+    state,
+    clockOffset: serverMs - Date.now(),
+    card: state.recentEpisodes.find(
+      (episode) => !episode.followupDone && episode.followupDueAtMs > serverMs,
+    ),
+  };
+}
 
 function RescueCountdown({
   dueAt,
@@ -68,7 +63,7 @@ function RescueCountdown({
     <span className="quit-coach-countdown" aria-live="off">
       {seconds ? (
         <>
-          15 分钟回访 · <time dateTime={`PT${seconds}S`}>{time}</time>
+          距离回访还有 <time dateTime={`PT${seconds}S`}>{time}</time>
         </>
       ) : (
         "15 分钟回访已到期"
@@ -77,207 +72,70 @@ function RescueCountdown({
   );
 }
 
-function CoachStat({
-  label,
-  coverage,
-  children,
-}: {
-  label: string;
-  coverage: number | null;
-  children: string;
-}) {
-  const pct = Math.round((coverage ?? 0) * 100);
-  return (
-    <div className="quit-coach-stat">
-      <div>
-        <strong>{label}</strong>
-        <span>{coverage === null ? "覆盖率 —" : `覆盖率 ${pct}%`}</span>
-      </div>
-      <div className="quit-progress-track" aria-hidden="true">
-        <div className="quit-progress-fill" style={{ width: `${pct}%` }} />
-      </div>
-      <span>{children}</span>
-    </div>
-  );
-}
-
-function outcomeSummary(stats: QuitCoachWindowStats): string {
-  const rate =
-    stats.smokeFreeRate === null
-      ? "—"
-      : `${Math.round(stats.smokeFreeRate * 100)}%`;
-  return `没抽 ${stats.smokeFreeCount} · 已抽 ${stats.smokedCount} · 待确认 ${stats.unknownCount} · 未吸率 ${rate}`;
-}
-
-function FollowupForm({
-  episode,
-  generation,
-  busy,
-  onSave,
-}: {
-  episode: QuitCoachEpisode;
-  generation: string;
-  busy: boolean;
-  onSave: (operation: () => Promise<QuitCoachState>) => void;
-}) {
-  const dueWindows = OUTCOME_WINDOWS.filter(
-    (window) => episode[window.effective] === null && episode[window.closed],
-  );
-
-  function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = new FormData(event.currentTarget);
-    const smoked1h = form.get("smoked1h");
-    const smoked24h = form.get("smoked24h");
-    const strategyFeedback = form.get(
-      "strategyFeedback",
-    ) as QuitCoachStrategyFeedback | null;
-    if (!strategyFeedback && !smoked1h && !smoked24h) return;
-    const reports = {
-      generation,
-      ...(smoked1h ? { smoked1h: smoked1h === "yes" } : {}),
-      ...(smoked24h ? { smoked24h: smoked24h === "yes" } : {}),
-    };
-    onSave(() =>
-      submitCoachEpisodeFeedback(
-        episode.episodeId,
-        strategyFeedback
-          ? {
-              ...reports,
-              strategyFeedback,
-              cravingEased: form.get("cravingEased") === "yes",
-            }
-          : reports,
-      ),
-    );
-  }
-
-  return (
-    <form className="quit-coach-followup" onSubmit={submit}>
-      <div className="quit-coach-row-heading">
-        <strong>
-          {episode.followupDone ? "确认吸烟结果" : "15 分钟回访"} ·{" "}
-          {episode.strategyTitle}
-        </strong>
-        <time dateTime={episode.startedAt}>
-          {new Intl.DateTimeFormat("zh-CN", {
-            timeZone: "Asia/Shanghai",
-            month: "numeric",
-            day: "numeric",
-            hour: "2-digit",
-            minute: "2-digit",
-          }).format(episode.startedAtMs)}
-        </time>
-      </div>
-      <div className="quit-coach-fields">
-        {!episode.followupDone && (
-          <>
-            <label>
-              烟瘾缓解了吗？
-              <select name="cravingEased" defaultValue="" required>
-                <option value="" disabled>
-                  请选择
-                </option>
-                <option value="yes">有缓解</option>
-                <option value="no">没有缓解</option>
-              </select>
-            </label>
-            <label>
-              动作有帮助吗？
-              <select name="strategyFeedback" defaultValue="" required>
-                <option value="" disabled>
-                  请选择
-                </option>
-                <option value="helped">有帮助</option>
-                <option value="did_not_help">没帮助</option>
-                <option value="not_tried">没试过</option>
-              </select>
-            </label>
-          </>
-        )}
-        {dueWindows.map(({ name, label }) => (
-          <label key={name}>
-            {label}抽烟了吗？
-            <select
-              name={name}
-              defaultValue=""
-              required={episode.followupDone && dueWindows.length === 1}
-            >
-              <option value="">待确认</option>
-              <option value="no">没抽</option>
-              <option value="yes">抽了</option>
-            </select>
-          </label>
-        ))}
-        <button
-          type="submit"
-          className="button small secondary"
-          disabled={busy}
-        >
-          保存回访
-        </button>
-      </div>
-    </form>
-  );
-}
-
 export default function QuitCoachPanel({
   triggerPresets,
   refreshVersion,
+  onMascotChange,
   onNotify,
   onUnauthorized,
 }: {
   triggerPresets: readonly string[];
   refreshVersion: number;
+  onMascotChange: (update: BoopFaceUpdate) => void;
   onNotify: (message: string, error?: boolean) => void;
   onUnauthorized: () => void;
 }) {
   const [snapshot, setSnapshot] = useState<{
-    state: QuitCoachState;
+    state?: QuitCoachState;
     clockOffset: number;
-  }>();
-  const [response, setResponse] = useState<QuitCoachRescueResponse>();
-  const [busy, setBusy] = useState(false);
+    card?: QuitCoachEpisode;
+  }>({ clockOffset: 0 });
+  const [guidance, setGuidance] = useState<QuitCoachRescueResponse>();
+  const [operation, setOperation] = useState<"rescue" | "save">();
   const [reload, setReload] = useState(0);
+  const [rescueDetails, setRescueDetails] = useState(EMPTY_DETAILS);
+  const [detailsOpen, setDetailsOpen] = useState(false);
   const [readError, setReadError] = useState("");
-  const state = snapshot?.state;
-  const clockOffset = snapshot?.clockOffset ?? 0;
+  const pendingRead = useRef<AbortController | null>(null);
+  const busy = operation !== undefined;
+  const { state, clockOffset, card } = snapshot;
   const serverMs = state ? Date.parse(state.serverNow) : 0;
+  const activeEpisode =
+    card &&
+    !card.followupDone &&
+    card.followupDueAtMs > Date.now() + clockOffset
+      ? card
+      : undefined;
 
   useEffect(() => {
-    if (busy) return;
-    let active = true;
-    void getQuitCoachState()
+    const read = new AbortController();
+    pendingRead.current = read;
+    void getQuitCoachState(read.signal)
       .then((next) => {
-        if (!active) return;
+        if (read.signal.aborted) return;
         setReadError("");
-        setSnapshot({
-          state: next,
-          clockOffset: Date.parse(next.serverNow) - Date.now(),
-        });
+        setSnapshot(coachSnapshot(next));
       })
       .catch((error: unknown) => {
-        if (!active) return;
+        if (read.signal.aborted) return;
         if (error instanceof ApiError && error.status === 401) onUnauthorized();
-        else
+        else {
           setReadError(
             error instanceof Error ? error.message : "暂时无法读取回访",
           );
+          onMascotChange({ action: "failure" });
+        }
       });
-    return () => {
-      active = false;
-    };
-  }, [busy, reload, refreshVersion, onUnauthorized]);
+    return () => read.abort();
+  }, [reload, refreshVersion, onMascotChange, onUnauthorized]);
 
   useEffect(() => {
-    if (!state) return;
-    let next = Infinity;
-    for (const episode of state.recentEpisodes) {
-      if (!episode.followupDone && episode.followupDueAtMs > serverMs) {
+    let next = card?.followupDueAtMs ?? Infinity;
+    for (const episode of state?.recentEpisodes ?? []) {
+      if (!episode.followupDone && episode.followupDueAtMs > serverMs)
         next = Math.min(next, episode.followupDueAtMs);
-      }
-      for (const window of OUTCOME_WINDOWS) {
-        const end = episode.startedAtMs + window.duration;
+      for (const duration of OUTCOME_DURATIONS) {
+        const end = episode.startedAtMs + duration;
         // Coverage also changes when an already-confirmed episode matures.
         if (end > serverMs) next = Math.min(next, end);
       }
@@ -296,136 +154,225 @@ export default function QuitCoachPanel({
       window.clearTimeout(timer);
       document.removeEventListener("visibilitychange", refreshOnReturn);
     };
-  }, [state, clockOffset, serverMs]);
+  }, [state, card, clockOffset, serverMs]);
 
-  async function run(operation: () => Promise<void>) {
-    setBusy(true);
+  useEffect(() => {
+    if (operation !== "rescue") return;
+    onMascotChange({ waiting: true });
+    return () => onMascotChange({ waiting: false });
+  }, [operation, onMascotChange]);
+
+  useEffect(() => () => onMascotChange({ typing: false }), [onMascotChange]);
+
+  async function run(kind: "rescue" | "save", task: () => Promise<void>) {
+    setOperation(kind);
     try {
-      await operation();
+      await task();
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
-      else
+      else {
+        if (error instanceof ApiError && error.status === 409)
+          setReload((value) => value + 1);
+        onMascotChange({ action: "failure" });
         onNotify(
           error instanceof Error ? error.message : "暂时无法保存回访",
           true,
         );
+      }
     } finally {
-      setBusy(false);
+      setOperation(undefined);
     }
   }
 
   function save(operation: () => Promise<QuitCoachState>, notice: string) {
-    return run(async () => {
+    return run("save", async () => {
       const next = await operation();
-      setSnapshot({
-        state: next,
-        clockOffset: Date.parse(next.serverNow) - Date.now(),
-      });
+      pendingRead.current?.abort();
+      setReadError("");
+      setSnapshot(coachSnapshot(next));
+      onMascotChange({ action: "success" });
       onNotify(notice);
     });
   }
 
   function rescue(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const formElement = event.currentTarget;
-    const form = new FormData(formElement);
-    void run(async () => {
-      setResponse(
-        await requestQuitRescue({
-          triggerKey: String(form.get("triggerKey") ?? ""),
-          message: String(form.get("message") ?? ""),
-        }),
+    if (busy) return;
+    void run("rescue", async () => {
+      const next = await requestQuitRescue(
+        activeEpisode
+          ? {
+              ...rescueDetails,
+              replaceEpisodeId: activeEpisode.episodeId,
+              currentStrategyKey: activeEpisode.strategyKey,
+            }
+          : rescueDetails,
       );
-      const message = formElement.elements.namedItem("message");
-      if (message instanceof HTMLInputElement) message.value = "";
+      if (next.kind === "action") {
+        setSnapshot((current) => ({ ...current, card: next.episode }));
+        setGuidance(undefined);
+        setReload((value) => value + 1);
+      } else {
+        setGuidance(next);
+      }
+      onMascotChange({
+        action:
+          next.kind === "urgent" || next.kind === "medication"
+            ? "wary"
+            : "affirm",
+      });
+      setRescueDetails(EMPTY_DETAILS);
+      setDetailsOpen(false);
+      onMascotChange({ typing: false });
     });
   }
 
-  const responseEpisode =
-    response?.kind === "action" &&
-    (!state || response.generation === state.generation)
-      ? response.episode
-      : undefined;
-  const activeEpisode =
-    state?.recentEpisodes.find(
-      (episode) => episode.episodeId === responseEpisode?.episodeId,
-    ) ??
-    responseEpisode ??
-    state?.recentEpisodes.find(
-      (episode) => !episode.followupDone && episode.followupDueAtMs > serverMs,
-    );
-  const guidance =
-    response && response.kind !== "action" ? response : undefined;
   const followups = new Map(
     state?.pendingFollowups.map((episode) => [episode.episodeId, episode]),
   );
   for (const episode of state?.recentEpisodes ?? []) {
-    if (
-      OUTCOME_WINDOWS.some(
-        (window) =>
-          episode[window.effective] === null && episode[window.closed],
-      )
-    )
-      followups.set(episode.episodeId, episode);
+    const { due1h, due24h } = pendingSmokingWindows(episode);
+    if (due1h || due24h) followups.set(episode.episodeId, episode);
   }
+
+  const rescueButton = (
+    <button type="submit" className="button primary" disabled={busy}>
+      {operation === "rescue" && (
+        <LoaderCircle size={16} className="spin" aria-hidden="true" />
+      )}
+      {operation === "rescue"
+        ? "正在获取建议"
+        : activeEpisode
+          ? "换个方法"
+          : "帮我缓一缓"}
+    </button>
+  );
 
   return (
     <section className="quit-coach" aria-label="戒烟救急与回访">
-      <form className="quit-coach-entry" onSubmit={rescue}>
-        <div className="quit-coach-entry-action">
-          <EyeTrackerMascot />
-          <button type="submit" className="button primary" disabled={busy}>
-            {busy && (
-              <LoaderCircle size={15} className="spin" aria-hidden="true" />
+      <div
+        className={`quit-coach-workspace${followups.size ? " has-followups" : ""}`}
+      >
+        <div className="quit-coach-rescue">
+          <form className="quit-coach-entry" onSubmit={rescue}>
+            <div className="quit-rescue-intro">
+              <span className="quit-rescue-icon" aria-hidden="true">
+                <Wind size={24} strokeWidth={1.7} />
+              </span>
+              <div>
+                <h2>现在想抽烟？</h2>
+                <p>先试个小动作，15 分钟后再看看。</p>
+              </div>
+            </div>
+            <div className="quit-rescue-controls">
+              {!detailsOpen && rescueButton}
+              <button
+                type="button"
+                className="quit-rescue-disclosure"
+                aria-expanded={detailsOpen}
+                aria-controls="quit-rescue-details"
+                disabled={busy}
+                onClick={() => setDetailsOpen(!detailsOpen)}
+              >
+                {detailsOpen
+                  ? "收起补充情况"
+                  : rescueDetails.triggerKey || rescueDetails.message.trim()
+                    ? "已补充情况"
+                    : "补充情况"}{" "}
+                <ChevronDown size={15} aria-hidden="true" />
+              </button>
+            </div>
+            <fieldset
+              id="quit-rescue-details"
+              className="quit-rescue-details"
+              hidden={!detailsOpen}
+              disabled={busy}
+              aria-label="补充情况（可选）"
+            >
+              <label>
+                触发原因（可选）
+                <select
+                  name="triggerKey"
+                  value={rescueDetails.triggerKey}
+                  onChange={(event) =>
+                    setRescueDetails({
+                      ...rescueDetails,
+                      triggerKey: event.currentTarget.value,
+                    })
+                  }
+                >
+                  <option value="">选择原因</option>
+                  {triggerPresets.map((trigger) => (
+                    <option key={trigger}>{trigger}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                补充说明（可选）
+                <input
+                  name="message"
+                  value={rescueDetails.message}
+                  placeholder="说说刚刚发生了什么"
+                  maxLength={500}
+                  onFocus={(event) =>
+                    onMascotChange({
+                      typing: event.currentTarget.value.trim() !== "",
+                    })
+                  }
+                  onChange={(event) => {
+                    const message = event.currentTarget.value;
+                    setRescueDetails({ ...rescueDetails, message });
+                    onMascotChange({ typing: message.trim() !== "" });
+                  }}
+                  onBlur={() => onMascotChange({ typing: false })}
+                />
+              </label>
+            </fieldset>
+            {detailsOpen && rescueButton}
+          </form>
+          {guidance ? (
+            <div
+              className={`quit-coach-action is-${guidance.kind}`}
+              role="alert"
+            >
+              <strong>{guidance.title}</strong>
+              <p>{guidance.message}</p>
+              <div className="quit-coach-references">
+                {guidance.references?.map(({ url, title }) => (
+                  <a key={url} href={url} target="_blank" rel="noreferrer">
+                    {title}
+                  </a>
+                ))}
+              </div>
+            </div>
+          ) : activeEpisode ? (
+            <div className="quit-coach-action" role="status">
+              <div className="quit-coach-row-heading">
+                <strong>{activeEpisode.strategyTitle}</strong>
+                <RescueCountdown
+                  dueAt={activeEpisode.followupDueAtMs}
+                  clockOffset={clockOffset}
+                />
+              </div>
+              <p>{activeEpisode.strategyAction}</p>
+              {state?.baseline.motivation && (
+                <small>我的戒烟动机 · {state.baseline.motivation}</small>
+              )}
+            </div>
+          ) : null}
+        </div>
+        {state && (
+          <QuitCoachFollowups
+            key={state.generation}
+            episodes={[...followups.values()].sort(
+              (a, b) => b.startedAtMs - a.startedAtMs,
             )}
-            现在很想抽 · 一键救急
-          </button>
-        </div>
-        <div className="quit-coach-context">
-          <select name="triggerKey" aria-label="触发原因" defaultValue="">
-            <option value="">触发原因（可选）</option>
-            {triggerPresets.map((trigger) => (
-              <option key={trigger}>{trigger}</option>
-            ))}
-          </select>
-          <input
-            name="message"
-            aria-label="补充说明（可选）"
-            placeholder="补充一句现在的情况（可选）"
-            maxLength={500}
-            readOnly={busy}
+            generation={state.generation}
+            busy={busy}
+            onSave={(operation) => void save(operation, "回访已保存")}
           />
-        </div>
-      </form>
-
-      {guidance ? (
-        <div className={`quit-coach-action is-${guidance.kind}`} role="alert">
-          <strong>{guidance.title}</strong>
-          <p>{guidance.message}</p>
-          <div className="quit-coach-references">
-            {guidance.references?.map(({ url, title }) => (
-              <a key={url} href={url} target="_blank" rel="noreferrer">
-                {title}
-              </a>
-            ))}
-          </div>
-        </div>
-      ) : activeEpisode && !activeEpisode.followupDone ? (
-        <div className="quit-coach-action" role="status">
-          <div className="quit-coach-row-heading">
-            <strong>{activeEpisode.strategyTitle}</strong>
-            <RescueCountdown
-              dueAt={activeEpisode.followupDueAtMs}
-              clockOffset={clockOffset}
-            />
-          </div>
-          <p>{activeEpisode.strategyAction}</p>
-          {state?.baseline.motivation && (
-            <small>我的戒烟动机 · {state.baseline.motivation}</small>
-          )}
-        </div>
-      ) : null}
-
+        )}
+      </div>
       {readError && (
         <div className="quit-coach-row-heading" role="alert">
           <span>{readError}</span>
@@ -440,40 +387,18 @@ export default function QuitCoachPanel({
       )}
 
       {state && (
-        <>
-          {[...followups.values()].map((episode) => (
-            <FollowupForm
-              key={episode.episodeId}
-              episode={episode}
-              generation={state.generation}
-              busy={busy}
-              onSave={(operation) => void save(operation, "回访已保存")}
-            />
-          ))}
-          {state.recentEpisodes.length > 0 && (
-            <div className="quit-coach-stats" aria-label="戒烟回访统计">
-              <CoachStat
-                label="15 分钟回访"
-                coverage={state.followupStats.coverageRate}
-              >
-                {`已答 ${state.followupStats.answeredCount}/${state.followupStats.dueCount} · 缓解 ${state.followupStats.easedCount}`}
-              </CoachStat>
-              <CoachStat
-                label="1 小时结局"
-                coverage={state.outcome1h.coverageRate}
-              >
-                {outcomeSummary(state.outcome1h)}
-              </CoachStat>
-              <CoachStat
-                label="24 小时结局"
-                coverage={state.outcome24h.coverageRate}
-              >
-                {outcomeSummary(state.outcome24h)}
-              </CoachStat>
-            </div>
-          )}
+        <div className="quit-coach-extras">
+          {state.recentEpisodes.length > 0 && <QuitCoachStats state={state} />}
           <details className="quit-coach-memory">
-            <summary>基线与记忆</summary>
+            <summary>
+              <Bookmark size={16} aria-hidden="true" />
+              戒烟备忘
+              <ChevronDown
+                className="quit-coach-memory-chevron"
+                size={15}
+                aria-hidden="true"
+              />
+            </summary>
             <form
               className="quit-coach-fields"
               key={JSON.stringify([state.generation, state.baseline])}
@@ -488,7 +413,7 @@ export default function QuitCoachPanel({
                 );
                 void save(
                   () => saveQuitCoachBaseline(state.generation, baseline),
-                  "基线已保存",
+                  "戒烟备忘已保存",
                 );
               }}
             >
@@ -507,11 +432,11 @@ export default function QuitCoachPanel({
                 className="button small secondary"
                 disabled={busy}
               >
-                保存基线
+                保存备忘
               </button>
             </form>
             <div className="quit-coach-clear">
-              <span>清除基线与教练回访，并重新开始统计触发原因。</span>
+              <span>清除戒烟备忘和回访记录后，触发原因会重新统计。</span>
               <HoldToConfirmButton
                 label="长按清除记忆"
                 disabled={busy}
@@ -519,14 +444,14 @@ export default function QuitCoachPanel({
                 onConfirm={() =>
                   save(async () => {
                     const next = await clearQuitCoachMemory();
-                    setResponse(undefined);
+                    setGuidance(undefined);
                     return next;
                   }, "教练记忆已清除")
                 }
               />
             </div>
           </details>
-        </>
+        </div>
       )}
     </section>
   );

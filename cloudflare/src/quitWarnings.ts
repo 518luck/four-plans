@@ -151,7 +151,6 @@ interface WikimediaPage {
 
 async function fetchSourceSpec(
   spec: WarningSourceSpec,
-  fetchFn: typeof fetch,
 ): Promise<QuitWarningItem[]> {
   const params = new URLSearchParams({
     action: "query",
@@ -169,7 +168,7 @@ async function fetchSourceSpec(
     params.set("titles", spec.query);
   }
 
-  const response = await fetchFn(`${WIKIMEDIA_API}?${params.toString()}`, {
+  const response = await fetch(`${WIKIMEDIA_API}?${params.toString()}`, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
     signal: AbortSignal.timeout(8000),
   });
@@ -234,20 +233,15 @@ function shuffle<T>(arr: T[]): T[] {
 }
 
 /** 从 Wikimedia Commons 获取真实医学图库池（按风险警示/健康恢复区分内存短缓存） */
-export async function loadWarningPool(
-  mode: QuitWarningMode = "warning",
-  fetchFn: typeof fetch = fetch,
-  nowMs = Date.now(),
-): Promise<CachedPool> {
+async function loadWarningPool(mode: QuitWarningMode): Promise<CachedPool> {
+  const nowMs = Date.now();
   const existing = memoryCacheByMode[mode];
   if (existing && existing.items.length > 0 && nowMs - existing.fetchedAt < CACHE_TTL_MS) {
     return existing;
   }
 
   const specs = mode === "recovery" ? RECOVERY_SOURCE_SPECS : WARNING_SOURCE_SPECS;
-  const settled = await Promise.allSettled(
-    specs.map((spec) => fetchSourceSpec(spec, fetchFn)),
-  );
+  const settled = await Promise.allSettled(specs.map(fetchSourceSpec));
   const deduped = new Map<string, QuitWarningItem>();
   for (const result of settled) {
     if (result.status !== "fulfilled") continue;
@@ -275,24 +269,16 @@ export async function loadWarningPool(
   return next;
 }
 
-/** 测试辅助：清理内存缓存 */
-export function clearWarningPoolCache(): void {
-  delete memoryCacheByMode.warning;
-  delete memoryCacheByMode.recovery;
-}
-
 /** 按类别尽量分散抽取不重复的一组警示/恢复图片 */
 export async function pickQuitWarnings(options: {
   mode?: QuitWarningMode;
   limit?: number;
   excludeIds?: string[];
-  fetchFn?: typeof fetch;
-  nowMs?: number;
 }): Promise<QuitWarningsResponse> {
   const mode: QuitWarningMode = options.mode === "recovery" ? "recovery" : "warning";
   const limit = Math.min(8, Math.max(1, options.limit ?? 4));
   const excludeSet = new Set(options.excludeIds || []);
-  const pool = await loadWarningPool(mode, options.fetchFn, options.nowMs);
+  const pool = await loadWarningPool(mode);
 
   let candidates = pool.items.filter((item) => !excludeSet.has(item.id));
   if (candidates.length < limit) {
@@ -328,7 +314,6 @@ export async function pickQuitWarnings(options: {
 /** 严格限制白名单域名的边缘图片代理，加速国内访问 Wikimedia 图像 */
 export async function proxyQuitWarningImage(
   rawUrl: string | null,
-  fetchFn: typeof fetch = fetch,
 ): Promise<Response> {
   if (!rawUrl) {
     throw new HttpError(400, "缺少图片地址");
@@ -343,7 +328,7 @@ export async function proxyQuitWarningImage(
     throw new HttpError(403, "仅允许代理 Wikimedia 医学图库图片", "forbidden_host");
   }
 
-  const upstream = await fetchFn(parsed.toString(), {
+  const upstream = await fetch(parsed.toString(), {
     headers: { "User-Agent": USER_AGENT },
     signal: AbortSignal.timeout(10000),
   });

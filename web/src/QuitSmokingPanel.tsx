@@ -20,6 +20,7 @@ import {
   JellyTabs,
   RollingNumber,
   RulerSlider,
+  type BoopFaceUpdate,
 } from "./interactions";
 import {
   ApiError,
@@ -280,11 +281,13 @@ function formatCigarettesNumber(count: number): string {
 
 export default function QuitSmokingPanel({
   onNotify,
+  onMascotChange,
   onUnauthorized,
   onOpenSettings,
   adviceConfigVersion = 0,
 }: {
   onNotify: (msg: string, error?: boolean) => void;
+  onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
   onOpenSettings?: () => void;
   adviceConfigVersion?: number;
@@ -356,6 +359,7 @@ export default function QuitSmokingPanel({
       return;
     }
     const msg = err instanceof Error ? err.message : fallback;
+    onMascotChange({ action: "failure" });
     onNotify(msg, true);
   }
 
@@ -379,6 +383,7 @@ export default function QuitSmokingPanel({
         return;
       }
       setLoadError(err instanceof Error ? err.message : "暂时无法读取戒烟数据");
+      onMascotChange({ action: "failure" });
     } finally {
       setLoading(false);
     }
@@ -454,6 +459,7 @@ export default function QuitSmokingPanel({
       });
       syncServerClock(next);
       setShowSettings(false);
+      onMascotChange({ action: "success" });
       onNotify(state?.profile ? "戒烟设定已更新" : "已开启戒烟追踪，加油！");
     } catch (err) {
       handleError(err, "保存设定失败");
@@ -478,6 +484,7 @@ export default function QuitSmokingPanel({
       });
       syncServerClock(next);
       if (kind === "relapse") setCoachRefreshVersion((value) => value + 1);
+      onMascotChange({ action: "success" });
       setEventComposer(null);
       onNotify(
         kind === "craving"
@@ -657,6 +664,7 @@ export default function QuitSmokingPanel({
       <QuitCoachPanel
         triggerPresets={TRIGGER_PRESETS}
         refreshVersion={coachRefreshVersion}
+        onMascotChange={onMascotChange}
         onNotify={onNotify}
         onUnauthorized={onUnauthorized}
       />

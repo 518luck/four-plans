@@ -1,0 +1,204 @@
+.coach-followups {
+  width: 100%;
+  min-width: 0;
+  padding: clamp(16px, 2vw, 24px);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+}
+
+.coach-followups form {
+  max-width: 38rem;
+}
+
+.coach-followup-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 16px;
+  margin-block-end: 14px;
+}
+
+.coach-followup-header h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.coach-followup-header p,
+.coach-followup-history time,
+.coach-followup-submit p {
+  margin: 3px 0 0;
+  color: var(--secondary);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.coach-followup-history {
+  min-width: 0;
+  font-size: 12px;
+}
+
+.coach-followup-history[open] {
+  flex-basis: 100%;
+}
+
+.coach-followups summary {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: fit-content;
+  padding: 4px 0;
+  color: var(--secondary);
+  font-size: 12px;
+  cursor: pointer;
+  list-style: none;
+}
+
+.coach-followups summary::-webkit-details-marker {
+  display: none;
+}
+
+.coach-followups details[open] > summary svg {
+  transform: rotate(180deg);
+}
+
+.coach-followup-outcomes {
+  grid-column: 1 / -1;
+  min-width: 0;
+}
+
+.coach-followup-outcomes .coach-followup-fields {
+  margin-block-start: 6px;
+}
+
+.coach-followup-history ul {
+  display: grid;
+  max-height: 10rem;
+  overflow: auto;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  overscroll-behavior: contain;
+}
+
+.coach-followup-history li + li {
+  border-block-start: 1px solid var(--border);
+}
+
+.coach-followup-history button {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  width: 100%;
+  padding: 7px 6px;
+  text-align: start;
+  font-size: 13px;
+}
+
+.coach-followup-history button:hover {
+  background: var(--surface-muted);
+}
+
+.coach-followup-history time {
+  flex-shrink: 0;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.coach-followup-fields,
+.coach-question {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.coach-followup-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 12px 20px;
+}
+
+.coach-question legend {
+  margin-block-end: 5px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.coach-choices {
+  display: inline-flex;
+  max-width: 100%;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--surface-muted);
+}
+
+.coach-choices label {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 30px;
+  padding: 3px 10px;
+  border-radius: 6px;
+  color: var(--secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.coach-choices label:hover {
+  color: var(--foreground);
+}
+
+.coach-choices label:has(:checked) {
+  background: var(--surface);
+  box-shadow:
+    inset 0 0 0 1px var(--border),
+    0 1px 3px var(--focus-shadow);
+  color: var(--foreground);
+  font-weight: 650;
+}
+
+.coach-choices input[type="radio"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+
+.coach-choices label:has(:focus-visible) {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+.coach-followup-submit {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+  margin-block-start: 12px;
+}
+
+@media (max-width: 600px) {
+  .coach-followup-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (pointer: coarse), (max-width: 600px) {
+  .coach-choices label,
+  .coach-followups summary,
+  .coach-followup-history button,
+  .coach-followup-submit button {
+    min-height: 44px;
+  }
+}

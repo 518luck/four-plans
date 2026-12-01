@@ -1036,6 +1036,10 @@ export default function App() {
       };
     });
   }, []);
+  const updateMascot = useCallback(
+    (update: BoopFaceUpdate) => updateMascotActivity("quit", update),
+    [updateMascotActivity],
+  );
   const updateAiChatMascot = useCallback(
     (update: BoopFaceUpdate) => updateMascotActivity("aiChat", update),
     [updateMascotActivity],
@@ -1970,6 +1974,7 @@ export default function App() {
           >
             <QuitSmokingPanel
               onNotify={notify}
+              onMascotChange={updateMascot}
               onOpenSettings={() => navigate("settings")}
               adviceConfigVersion={adviceConfigVersion}
               onUnauthorized={handleSessionExpired}
