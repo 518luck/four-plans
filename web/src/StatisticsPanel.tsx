@@ -567,26 +567,6 @@ function StatisticsContent({
   }, [statistics.end, mode, weeks.length, statistics.days.length]);
   useEffect(() => {
     setRipple(null);
-  }, [mode, statistics.end, reduceMotion]);
-  useEffect(() => {
-    if (reduceMotion || !weeks.length) return;
-    // Start inside the visible chart, including the latest dates on mobile.
-    const element = scroller.current;
-    const column = element
-      ? Math.max(
-          0,
-          Math.min(
-            weeks.length - 1,
-            Math.floor(
-              (element.scrollLeft + element.clientWidth / 2) /
-                (element.scrollWidth / weeks.length),
-            ),
-          ),
-        )
-      : Math.floor(weeks.length / 2);
-    setRipple({ column, row: 3, serial: ++rippleSerial.current });
-  }, [statistics.end, weeks.length, reduceMotion]);
-  useEffect(() => {
     if (!autoRipple || reduceMotion || !weeks.length) return;
     const play = () => {
       const element = scroller.current;
@@ -619,6 +599,7 @@ function StatisticsContent({
       }
       timer = window.setInterval(play, 10000);
     };
+    play();
     visibility();
     document.addEventListener("visibilitychange", visibility);
     return () => {
@@ -1057,11 +1038,12 @@ function DayRecordCard({
   onNavigateToDay?: (date: string) => void;
   onRetry: () => void;
 }) {
-  const isViewingToday = date === today();
+  const todayDate = today();
+  const isViewingToday = date === todayDate;
   const canJumpToToday =
     !isViewingToday &&
-    (!maxDate || today() <= maxDate) &&
-    (!minDate || today() >= minDate);
+    (!maxDate || todayDate <= maxDate) &&
+    (!minDate || todayDate >= minDate);
   const canJumpToLatest =
     !isViewingToday && !canJumpToToday && maxDate && date !== maxDate;
 
@@ -1080,11 +1062,9 @@ function DayRecordCard({
               <span className="activity-day-badge-today">今天</span>
             )}
           </div>
-          {detail && !loading && !error && (
+          {detail && detail.total > 0 && !loading && !error && (
             <p className="activity-day-meta">
-              {detail.total === 0
-                ? "当天无计划记录"
-                : `共 ${detail.total} 项 · ${detail.completed.length} 项已完成 · ${detail.uncompleted.length} 项未完成 · 完成率 ${detail.rate}%`}
+              共 {detail.total} 项 · 完成率 {detail.rate}%
             </p>
           )}
         </div>
@@ -1162,131 +1142,95 @@ function DayRecordCard({
         </div>
       ) : (
         <div className="activity-day-grid">
-          {/* Completed Tasks */}
-          <div className="activity-day-col">
-            <div className="activity-day-col-header">
-              <span
-                className="activity-col-dot dot-completed"
-                aria-hidden="true"
-              />
-              <h4>已完成</h4>
-              <span className="activity-col-count">
-                {detail.completed.length}
-              </span>
-            </div>
-            <div className="activity-day-task-list">
-              {detail.completed.length === 0 ? (
-                <div className="activity-day-list-empty">暂无已完成计划</div>
-              ) : (
-                detail.completed.map((task) => {
-                  const compTime = formatTime(task.completedAt);
-                  return (
-                    <div key={task.id} className="activity-day-task-item done">
-                      <CircleCheck
-                        size={16}
-                        className="task-status-icon done"
-                        aria-hidden="true"
-                      />
-                      <div className="activity-day-task-content">
-                        <div className="activity-day-task-header">
-                          <span className="activity-day-task-title">
-                            {task.priority && (
-                              <Star
-                                size={12}
-                                className="task-priority-star"
-                                fill="currentColor"
-                                aria-label="高优先级"
-                              />
-                            )}
-                            {task.title}
-                          </span>
-                          <div className="activity-day-task-badges">
-                            <span
-                              className={`task-bucket-badge bucket-${task.bucket}`}
-                            >
-                              {bucketLabels[task.bucket] || task.bucket}
-                            </span>
-                            {compTime && (
-                              <span className="task-time-badge">
-                                {compTime} 完成
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        {task.notes && (
-                          <p className="activity-day-task-notes">
-                            {task.notes}
-                          </p>
-                        )}
-                      </div>
-                    </div>
-                  );
-                })
-              )}
-            </div>
-          </div>
-
-          {/* Uncompleted Tasks */}
-          <div className="activity-day-col">
-            <div className="activity-day-col-header">
-              <span
-                className="activity-col-dot dot-uncompleted"
-                aria-hidden="true"
-              />
-              <h4>未完成</h4>
-              <span className="activity-col-count">
-                {detail.uncompleted.length}
-              </span>
-            </div>
-            <div className="activity-day-task-list">
-              {detail.uncompleted.length === 0 ? (
-                <div className="activity-day-list-empty">全部计划均已完成</div>
-              ) : (
-                detail.uncompleted.map((task) => (
-                  <div key={task.id} className="activity-day-task-item pending">
-                    <Circle
-                      size={16}
-                      className="task-status-icon pending"
-                      aria-hidden="true"
-                    />
-                    <div className="activity-day-task-content">
-                      <div className="activity-day-task-header">
-                        <span className="activity-day-task-title">
-                          {task.priority && (
-                            <Star
-                              size={12}
-                              className="task-priority-star"
-                              fill="currentColor"
-                              aria-label="高优先级"
-                            />
-                          )}
-                          {task.title}
-                        </span>
-                        <div className="activity-day-task-badges">
-                          <span
-                            className={`task-bucket-badge bucket-${task.bucket}`}
-                          >
-                            {bucketLabels[task.bucket] || task.bucket}
-                          </span>
-                          {task.reminderTime && (
-                            <span className="task-time-badge reminder">
-                              <Bell size={10} aria-hidden="true" />{" "}
-                              {task.reminderTime}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                      {task.notes && (
-                        <p className="activity-day-task-notes">{task.notes}</p>
-                      )}
-                    </div>
-                  </div>
-                ))
-              )}
-            </div>
-          </div>
+          <DayTaskColumn tasks={detail.completed} completed />
+          <DayTaskColumn tasks={detail.uncompleted} completed={false} />
         </div>
       )}
     </section>
+  );
+}
+
+function DayTaskColumn({
+  tasks,
+  completed,
+}: {
+  tasks: DayDetail["completed"];
+  completed: boolean;
+}) {
+  const label = completed ? "已完成" : "未完成";
+  const status = completed ? "done" : "pending";
+  const Icon = completed ? CircleCheck : Circle;
+  return (
+    <div className="activity-day-col">
+      <div className="activity-day-col-header">
+        <span
+          className={`activity-col-dot dot-${completed ? "completed" : "uncompleted"}`}
+          aria-hidden="true"
+        />
+        <h4>{label}</h4>
+        <span className="activity-col-count">{tasks.length}</span>
+      </div>
+      <div className="activity-day-task-list">
+        {tasks.length === 0 && (
+          <div className="activity-day-list-empty">
+            {completed ? "暂无已完成计划" : "全部计划均已完成"}
+          </div>
+        )}
+        {tasks.map((task) => {
+          const time = completed
+            ? formatTime(task.completedAt)
+            : task.reminderTime;
+          return (
+            <div key={task.id} className={`activity-day-task-item ${status}`}>
+              <Icon
+                size={16}
+                className={`task-status-icon ${status}`}
+                aria-hidden="true"
+              />
+              <div className="activity-day-task-content">
+                <div className="activity-day-task-header">
+                  <span className="activity-day-task-title">
+                    {task.priority && (
+                      <Star
+                        size={12}
+                        className="task-priority-star"
+                        fill="currentColor"
+                        aria-label="高优先级"
+                      />
+                    )}
+                    {task.title}
+                  </span>
+                  <div className="activity-day-task-badges">
+                    <span className={`task-bucket-badge bucket-${task.bucket}`}>
+                      {bucketLabels[task.bucket] || task.bucket}
+                    </span>
+                    {time && (
+                      <span
+                        className={
+                          completed
+                            ? "task-time-badge"
+                            : "task-time-badge reminder"
+                        }
+                      >
+                        {completed ? (
+                          `${time} 完成`
+                        ) : (
+                          <>
+                            <Bell size={10} aria-hidden="true" /> {time}
+                          </>
+                        )}
+                      </span>
+                    )}
+                  </div>
+                </div>
+                {task.notes && (
+                  <p className="activity-day-task-notes">{task.notes}</p>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }

@@ -85,37 +85,6 @@
   font-size: 11px;
   margin-top: 8px;
 }
-.activity-modes {
-  display: flex;
-  gap: 2px;
-  flex-shrink: 0;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: 9px;
-  background: var(--surface-muted);
-}
-.activity-modes button {
-  padding: 5px 9px;
-  font-size: 11px;
-  color: var(--muted);
-  border-radius: 5px;
-  border: 1px solid transparent;
-  white-space: nowrap;
-  transition:
-    background-color 0.15s,
-    color 0.15s,
-    border-color 0.15s;
-}
-.activity-modes button:hover {
-  color: var(--foreground);
-  background: var(--surface-muted);
-}
-.activity-modes button[aria-pressed="true"] {
-  color: var(--foreground);
-  background: var(--surface);
-  border-color: var(--border);
-  font-weight: 500;
-}
 .activity-scroller {
   overflow-x: auto;
   padding: 4px 3px 8px;
@@ -137,8 +106,7 @@
   flex-direction: column;
   gap: 4px;
 }
-.heatmap-cell,
-.heatmap-legend i {
+.heatmap-cell {
   display: block;
   padding: 0;
   aspect-ratio: 1;
@@ -258,31 +226,6 @@ button.heatmap-cell:hover {
   font-size: 10px;
   color: var(--muted);
 }
-.heatmap-legend {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-.heatmap-legend span {
-  margin: 0 3px;
-}
-.heatmap-legend i {
-  width: 11px;
-  height: 11px;
-}
-.activity-empty-note {
-  margin: 20px 0 0;
-  color: var(--muted);
-  font-size: 11px;
-  text-align: center;
-  line-height: 1.8;
-}
-.statistics-explanation {
-  font-size: 10px;
-  color: var(--muted);
-  line-height: 1.9;
-  margin: 17px 4px 0;
-}
 .statistics-unavailable {
   display: flex;
   align-items: center;
@@ -328,18 +271,9 @@ button.heatmap-cell:hover {
     gap: 16px;
     margin-bottom: 20px;
   }
-  .activity-modes {
-    align-self: stretch;
-  }
-  .activity-modes button {
-    flex: 1;
-  }
   .activity-footer {
     align-items: flex-start;
     flex-direction: column;
-  }
-  .heatmap-legend {
-    align-self: flex-end;
   }
 }
 
@@ -463,12 +397,6 @@ button.heatmap-cell:hover {
   }
   .activity-year-option {
     min-height: 40px;
-  }
-  .activity-modes {
-    flex-grow: 1;
-  }
-  .activity-modes button {
-    min-height: 28px;
   }
 }
 

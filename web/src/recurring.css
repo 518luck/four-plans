@@ -18,12 +18,6 @@
   line-height: 1.35;
   margin: 0;
 }
-.recurring-heading p {
-  margin: 8px 0 0;
-  font-size: 13px;
-  color: var(--muted);
-  line-height: 1.5;
-}
 .recurring-heading .button {
   display: flex;
   align-items: center;
@@ -66,42 +60,6 @@
   font-weight: 600;
   margin: 0;
 }
-.recurring-filter-tabs {
-  display: inline-flex;
-  align-items: center;
-  background: var(--surface-muted);
-  border: 1px solid var(--border);
-  padding: 2px;
-  border-radius: 8px;
-  gap: 2px;
-}
-.filter-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  font-size: 11px;
-  font-weight: 500;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-.filter-tab:hover {
-  color: var(--foreground);
-}
-.filter-tab.is-active {
-  background: var(--surface);
-  color: var(--foreground);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
-  font-weight: 600;
-}
-.filter-tab .tab-count {
-  font-size: 10px;
-  opacity: 0.7;
-}
 .layer-subtitle {
   font-size: 12px;
   color: var(--muted);
@@ -140,8 +98,7 @@
 /* =======================================================
    上下横轨跑道布局 (上下结构：上方卡片横轨，下方全宽打卡墙)
    ======================================================= */
-.recurring-layout-container,
-.recurring-layout-container.mode-track {
+.recurring-layout-container {
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -764,70 +721,58 @@
 }
 
 /* 1. 做完的：纯正翡翠绿实色方块 */
-.punch-wall-card .heatmap-cell.completed,
-.punch-wall-card .heatmap-cell[data-status="completed"] {
+.punch-wall-card .heatmap-cell.completed {
   background: #10b981;
   border-color: #10b981;
   cursor: pointer;
 }
-:root[data-theme="dark"] .punch-wall-card .heatmap-cell.completed,
-:root[data-theme="dark"]
-  .punch-wall-card
-  .heatmap-cell[data-status="completed"] {
+:root[data-theme="dark"] .punch-wall-card .heatmap-cell.completed {
   background: #059669;
   border-color: #059669;
 }
-.punch-wall-card .heatmap-cell.completed:hover,
-.punch-wall-card .heatmap-cell[data-status="completed"]:hover {
+.punch-wall-card .heatmap-cell.completed:hover {
   transform: scale(1.22);
   box-shadow: 0 0 0 2px var(--foreground);
   z-index: 3;
 }
 
 /* 2. 没做完的（漏打卡）：纯正鲜红实色方块 */
-.punch-wall-card .heatmap-cell.missed,
-.punch-wall-card .heatmap-cell[data-status="missed"] {
+.punch-wall-card .heatmap-cell.missed {
   background: #ef4444;
   border-color: #ef4444;
   cursor: pointer;
 }
-:root[data-theme="dark"] .punch-wall-card .heatmap-cell.missed,
-:root[data-theme="dark"] .punch-wall-card .heatmap-cell[data-status="missed"] {
+:root[data-theme="dark"] .punch-wall-card .heatmap-cell.missed {
   background: #dc2626;
   border-color: #dc2626;
 }
-.punch-wall-card .heatmap-cell.missed:hover,
-.punch-wall-card .heatmap-cell[data-status="missed"]:hover {
+.punch-wall-card .heatmap-cell.missed:hover {
   transform: scale(1.22);
   box-shadow: 0 0 0 2px var(--foreground);
   z-index: 3;
 }
 
 /* 3. 今日待打卡：对比高亮边框 */
-.punch-wall-card .heatmap-cell.pending,
-.punch-wall-card .heatmap-cell[data-status="pending"] {
+.punch-wall-card .heatmap-cell.pending {
   background: var(--surface);
   border: 2px solid var(--foreground);
   cursor: pointer;
 }
-.punch-wall-card .heatmap-cell.pending:hover,
-.punch-wall-card .heatmap-cell[data-status="pending"]:hover {
+.punch-wall-card .heatmap-cell.pending:hover {
   transform: scale(1.22);
   box-shadow: 0 0 0 2px var(--foreground);
   z-index: 3;
 }
 
 /* 4. 未开始（未来天） */
-.punch-wall-card .heatmap-cell.upcoming,
-.punch-wall-card .heatmap-cell[data-status="upcoming"] {
+.punch-wall-card .heatmap-cell.upcoming {
   background: var(--surface-muted);
   opacity: 0.55;
   cursor: default;
 }
 
 /* 5. 暂停中 */
-.punch-wall-card .heatmap-cell.paused,
-.punch-wall-card .heatmap-cell[data-status="paused"] {
+.punch-wall-card .heatmap-cell.paused {
   background: repeating-linear-gradient(
     45deg,
     var(--surface-muted),

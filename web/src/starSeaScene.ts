@@ -1,7 +1,6 @@
 import {
   BufferAttribute,
   BufferGeometry,
-  Color,
   OrthographicCamera,
   Points,
   Scene,
@@ -10,15 +9,7 @@ import {
   WebGLRenderer,
 } from "three";
 
-export interface StarSeaScene {
-  setTheme(theme: "light" | "dark"): void;
-  dispose(): void;
-}
-
-export function createStarSea(
-  host: HTMLDivElement,
-  theme: "light" | "dark",
-): StarSeaScene | null {
+export function createStarSea(host: HTMLDivElement) {
   const canvas = document.createElement("canvas");
   const context = canvas.getContext("webgl2", {
     alpha: true,
@@ -26,7 +17,7 @@ export function createStarSea(
     depth: false,
     powerPreference: "low-power",
   });
-  if (!context) return null;
+  if (!context) return;
   let renderer: WebGLRenderer;
   try {
     renderer = new WebGLRenderer({
@@ -36,7 +27,7 @@ export function createStarSea(
       depth: false,
     });
   } catch {
-    return null;
+    return;
   }
   renderer.setClearColor(0x000000, 0);
   const scene = new Scene();
@@ -70,7 +61,6 @@ export function createStarSea(
       uTime: { value: 0 },
       uPixelRatio: { value: 1 },
       uResolution: { value: new Vector2(1, 1) },
-      uColor: { value: new Color(theme === "dark" ? "#ffffff" : "#171717") },
     },
     vertexShader: `
       attribute vec3 aDetails;
@@ -97,7 +87,6 @@ export function createStarSea(
       }
     `,
     fragmentShader: `
-      uniform vec3 uColor;
       varying float vBrightness;
       varying float vGlow;
       void main() {
@@ -106,7 +95,7 @@ export function createStarSea(
         float halo = exp(-distanceToCenter * 7.0) * vGlow * 0.5;
         float alpha = (core + halo) * vBrightness;
         if (alpha < 0.01) discard;
-        gl_FragColor = vec4(uColor, alpha);
+        gl_FragColor = vec4(vec3(1.0), alpha);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }
@@ -115,7 +104,6 @@ export function createStarSea(
   const points = new Points(geometry, material);
   // Positions are normalized in the shader, so the CPU bounds do not describe them.
   points.frustumCulled = false;
-  points.visible = theme === "dark";
   scene.add(points);
   host.append(canvas);
   let frame = 0;
@@ -196,36 +184,20 @@ export function createStarSea(
   host.classList.add("is-ready");
   syncAnimation();
 
-  function updateVisuals(nextTheme: "light" | "dark") {
-    if (nextTheme === "dark") {
-      material.uniforms.uColor.value.set("#ffffff");
-      points.visible = true;
-    } else {
-      points.visible = false;
-    }
-    render();
-  }
-  updateVisuals(theme);
-
-  return {
-    setTheme(nextTheme) {
-      updateVisuals(nextTheme);
-    },
-    dispose() {
-      disposed = true;
-      cancelAnimationFrame(frame);
-      resizeObserver.disconnect();
-      intersectionObserver.disconnect();
-      document.removeEventListener("visibilitychange", syncAnimation);
-      reducedMotion.removeEventListener("change", syncAnimation);
-      canvas.removeEventListener("webglcontextlost", onContextLost);
-      canvas.removeEventListener("webglcontextrestored", onContextRestored);
-      geometry.dispose();
-      material.dispose();
-      renderer.dispose();
-      renderer.forceContextLoss();
-      canvas.remove();
-      host.classList.remove("is-ready");
-    },
+  return () => {
+    disposed = true;
+    cancelAnimationFrame(frame);
+    resizeObserver.disconnect();
+    intersectionObserver.disconnect();
+    document.removeEventListener("visibilitychange", syncAnimation);
+    reducedMotion.removeEventListener("change", syncAnimation);
+    canvas.removeEventListener("webglcontextlost", onContextLost);
+    canvas.removeEventListener("webglcontextrestored", onContextRestored);
+    geometry.dispose();
+    material.dispose();
+    renderer.dispose();
+    renderer.forceContextLoss();
+    canvas.remove();
+    host.classList.remove("is-ready");
   };
 }

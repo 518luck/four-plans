@@ -1,45 +1,30 @@
 import { useEffect, useRef, useState } from "react";
-import type { StarSeaScene } from "./starSeaScene";
 
 /** Decorative only: the overview remains usable while WebGL loads or is unavailable. */
 export default function StarSea({ theme }: { theme: "light" | "dark" }) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const sceneRef = useRef<StarSeaScene | null>(null);
-  const themeRef = useRef(theme);
-  themeRef.current = theme;
-
   useEffect(() => {
     const host = hostRef.current;
-    if (!host) return;
-    let disposed = false;
-    // Keep the renderer out of the initial application bundle.
+    if (theme !== "dark" || !host) return;
+    let active = true;
+    let dispose: (() => void) | undefined;
     void import("./starSeaScene")
       .then(({ createStarSea }) => {
-        if (disposed) return;
-        sceneRef.current = createStarSea(host, themeRef.current);
+        if (active) dispose = createStarSea(host);
       })
       .catch(() => {
-        // The CSS star field stays visible if the optional renderer cannot load.
+        // The CSS star field stays visible if WebGL cannot load.
       });
     return () => {
-      disposed = true;
-      sceneRef.current?.dispose();
-      sceneRef.current = null;
+      active = false;
+      dispose?.();
     };
-  }, []);
-
-  useEffect(() => {
-    sceneRef.current?.setTheme(theme);
   }, [theme]);
 
-  return (
-    <>
-      {/* Three.js canvas (StarSea): active in dark mode */}
-      <div ref={hostRef} className="star-sea" aria-hidden="true" />
-
-      {/* 3D 空间波形场 (Three.js Wave Field): active in light mode */}
-      {theme === "light" && <WaveField3D />}
-    </>
+  return theme === "dark" ? (
+    <div ref={hostRef} className="star-sea" aria-hidden="true" />
+  ) : (
+    <WaveField3D />
   );
 }
 
@@ -57,7 +42,7 @@ function WaveField3D() {
     let disposeScene: (() => void) | undefined;
 
     const loadingScene = import("three").then((THREE) => {
-      if (disposed || !mount) return;
+      if (disposed) return;
 
       const width = mount.clientWidth || 1000;
       const height = mount.clientHeight || 140;
@@ -216,12 +201,15 @@ function WaveField3D() {
       }
 
       const startTime = performance.now();
+      const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
+      let visible = false;
       let firstFrameRendered = false;
 
       const animate = () => {
-        if (disposed) return;
-        const now = performance.now();
-        const elapsed = now - startTime;
+        if (disposed || !visible || document.hidden) return;
+        const elapsed = reducedMotion.matches
+          ? 900
+          : performance.now() - startTime;
         const t = elapsed * 0.0016;
 
         // Smooth intro ease: wave swells gently from 0 to full amplitude
@@ -279,18 +267,20 @@ function WaveField3D() {
 
         if (!firstFrameRendered) {
           firstFrameRendered = true;
-          requestAnimationFrame(() => {
-            if (!disposed) setLoaded(true);
-          });
+          setLoaded(true);
         }
 
-        animId = requestAnimationFrame(animate);
+        if (!reducedMotion.matches) animId = requestAnimationFrame(animate);
       };
 
+      const syncAnimation = () => {
+        cancelAnimationFrame(animId);
+        animate();
+      };
       const onResize = () => {
-        if (!mount) return;
         const w = mount.clientWidth;
         const h = mount.clientHeight;
+        if (!w || !h) return;
         const newAspect = w / h;
         camera.aspect = newAspect;
         camera.updateProjectionMatrix();
@@ -298,12 +288,24 @@ function WaveField3D() {
 
         totalWidth = calcTotalWidth(newAspect);
         computeBaseGrid(totalWidth);
+        syncAnimation();
       };
 
-      window.addEventListener("resize", onResize);
+      const resizeObserver = new ResizeObserver(onResize);
+      resizeObserver.observe(mount);
+      const intersectionObserver = new IntersectionObserver(([entry]) => {
+        visible = entry.isIntersecting;
+        syncAnimation();
+      });
+      intersectionObserver.observe(mount);
+      document.addEventListener("visibilitychange", syncAnimation);
+      reducedMotion.addEventListener("change", syncAnimation);
 
       disposeScene = () => {
-        window.removeEventListener("resize", onResize);
+        resizeObserver.disconnect();
+        intersectionObserver.disconnect();
+        document.removeEventListener("visibilitychange", syncAnimation);
+        reducedMotion.removeEventListener("change", syncAnimation);
         if (parentCard) {
           parentCard.removeEventListener(
             "mousemove",
@@ -322,7 +324,6 @@ function WaveField3D() {
         renderer.dispose();
         renderer.forceContextLoss();
       };
-      animate();
     });
     void loadingScene.catch(() => {
       // Keep the static background if the optional WebGL scene is unavailable.
@@ -342,12 +343,18 @@ function WaveField3D() {
   }, []);
 
   return (
-    <div
-      className={`wavefield-container ${loaded ? "is-loaded" : ""}`}
-      aria-hidden="true"
-    >
-      <div className="wavefield-ambient" />
-      <div ref={mountRef} className="wavefield-mount" />
-    </div>
+    <>
+      <div
+        className={`star-sea${loaded ? " is-ready" : ""}`}
+        aria-hidden="true"
+      />
+      <div
+        className={`wavefield-container ${loaded ? "is-loaded" : ""}`}
+        aria-hidden="true"
+      >
+        <div className="wavefield-ambient" />
+        <div ref={mountRef} className="wavefield-mount" />
+      </div>
+    </>
   );
 }

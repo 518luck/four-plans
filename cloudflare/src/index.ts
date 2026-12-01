@@ -721,7 +721,6 @@ async function getRecurringHistory(
   now: Date,
 ): Promise<RecurringHistory> {
   const today = beijingDate(now);
-  await generate(db, now);
 
   const planRow = await db
     .prepare("SELECT * FROM recurring_plans WHERE id=? AND user_id=1")
@@ -764,20 +763,19 @@ async function getRecurringHistory(
   const end = String(planRow.end_date);
   const records: RecurringRecord[] = [];
 
-  let cur = start;
-  while (cur <= end) {
-    let revStatus = String(planRow.status);
-    let revEnd = end;
-    for (const rev of revRows) {
-      if (String(rev.effective_date) <= cur) {
-        revStatus = String(rev.status);
-        revEnd = String(rev.end_date);
-      }
+  let nextRevision = 0;
+  let revStatus = String(planRow.status);
+  let revEnd = end;
+  for (let cur = start; cur <= end; cur = addDays(cur, 1)) {
+    while (
+      nextRevision < revRows.length &&
+      String(revRows[nextRevision].effective_date) <= cur
+    ) {
+      const revision = revRows[nextRevision++];
+      revStatus = String(revision.status);
+      revEnd = String(revision.end_date);
     }
-    if (revStatus === "stopped" || cur > revEnd) {
-      cur = addDays(cur, 1);
-      continue;
-    }
+    if (revStatus === "stopped" || cur > revEnd) continue;
 
     const t = tasksByDate.get(cur);
     let status: RecurringDayStatus;
@@ -801,8 +799,6 @@ async function getRecurringHistory(
       version: t?.version,
       completedAt: t?.completedAt,
     });
-
-    cur = addDays(cur, 1);
   }
 
   let completedDays = 0;
@@ -1165,6 +1161,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     /^\/api\/recurring\/([a-f0-9]{24})\/records$/,
   );
   if (recordsMatch && request.method === "GET") {
+    await generate(db, now);
     return json(await getRecurringHistory(db, recordsMatch[1], now));
   }
   const checkinMatch = path.match(

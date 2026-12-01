@@ -39,6 +39,25 @@ import {
 } from "./api";
 import "./recurring.css";
 
+function showScrollbarOnScroll(el: HTMLDivElement | null) {
+  if (!el) return;
+  let timer: number | undefined;
+  const onScroll = () => {
+    el.classList.add("is-scrolling");
+    window.clearTimeout(timer);
+    timer = window.setTimeout(() => {
+      el.classList.remove("is-scrolling");
+    }, 900);
+  };
+
+  el.addEventListener("scroll", onScroll, { passive: true });
+  return () => {
+    el.removeEventListener("scroll", onScroll);
+    window.clearTimeout(timer);
+    el.classList.remove("is-scrolling");
+  };
+}
+
 export default function RecurringPanel({
   plans,
   busy,
@@ -78,31 +97,11 @@ export default function RecurringPanel({
       }
     };
 
+    const cleanupScrollbar = showScrollbarOnScroll(el);
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => {
+      cleanupScrollbar?.();
       el.removeEventListener("wheel", onWheel);
-    };
-  }, [plans]);
-
-  // 滚动时自动添加 is-scrolling 类，滑动停止 900ms 后自动移除并平滑淡出，实现滑动时显示、平常隐形的滚动条
-  useEffect(() => {
-    const el = listRef.current;
-    if (!el) return;
-
-    let timer: number | undefined;
-    const onScroll = () => {
-      el.classList.add("is-scrolling");
-      if (timer) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        el.classList.remove("is-scrolling");
-      }, 900);
-    };
-
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      el.removeEventListener("scroll", onScroll);
-      if (timer) window.clearTimeout(timer);
-      el.classList.remove("is-scrolling");
     };
   }, [plans]);
 
@@ -147,13 +146,9 @@ export default function RecurringPanel({
     return [...activePlans, ...pausedPlans, ...endedPlans];
   }, [filterTab, activePlans, pausedPlans, endedPlans]);
 
-  // 智能默认选中：优先选中用户点击的目标；若未指定，优先选中第一个进行中的活跃目标，绝不默认选中已结束目标
   const effectiveSelectedPlan =
-    plans?.find((p) => p.id === selectedPlanId) ||
-    activePlans[0] ||
-    pausedPlans[0] ||
-    endedPlans[0] ||
-    null;
+    filteredPlans.find((plan) => plan.id === selectedPlanId) ??
+    filteredPlans[0];
 
   const statusLabel = (plan: RecurringPlan) => {
     if (plan.end < date) return "已到期";
@@ -498,23 +493,6 @@ export default function RecurringPanel({
 // 模块级打卡记录缓存，实现切换计划时 0ms 无缝呈现与数据无感刷新
 const recurringRecordsCache = new Map<string, RecurringHistory>();
 
-// 根据计划起止日期精确计算周数列数，确保骨架屏与真实日历列数与尺寸 100% 吻合
-function computeWeeksCount(start: string, end: string): number {
-  try {
-    const s = new Date(`${start}T12:00:00Z`);
-    const e = new Date(`${end}T12:00:00Z`);
-    const startDayOfWeek = (s.getUTCDay() + 6) % 7; // Mon=0, Sun=6
-    const totalDays = Math.max(
-      1,
-      Math.round((e.getTime() - s.getTime()) / 86400000) + 1,
-    );
-    const totalCells = startDayOfWeek + totalDays;
-    return Math.ceil(totalCells / 7);
-  } catch {
-    return 6;
-  }
-}
-
 function PunchInWallSection({
   plan,
   onReloadBoard,
@@ -522,10 +500,8 @@ function PunchInWallSection({
   plan: RecurringPlan;
   onReloadBoard?: () => void;
 }) {
-  const [historyState, setHistoryState] = useState<RecurringHistory | null>(
-    () => {
-      return recurringRecordsCache.get(plan.id) ?? null;
-    },
+  const [history, setHistory] = useState<RecurringHistory | null>(
+    () => recurringRecordsCache.get(plan.id) ?? null,
   );
   const [isFetching, setIsFetching] = useState(false);
   const [checkingDate, setCheckingDate] = useState<string | null>(null);
@@ -544,36 +520,6 @@ function PunchInWallSection({
   const todayDate = today();
   const isPlanEnded = plan.end < todayDate || plan.status === "stopped";
 
-  const scrollerRef = useRef<HTMLDivElement>(null);
-
-  // 滚动时自动添加 is-scrolling 类，滑动停止 900ms 后自动移除并平滑淡出
-  useEffect(() => {
-    const el = scrollerRef.current;
-    if (!el) return;
-
-    let timer: number | undefined;
-    const onScroll = () => {
-      el.classList.add("is-scrolling");
-      if (timer) window.clearTimeout(timer);
-      timer = window.setTimeout(() => {
-        el.classList.remove("is-scrolling");
-      }, 900);
-    };
-
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      el.removeEventListener("scroll", onScroll);
-      if (timer) window.clearTimeout(timer);
-      el.classList.remove("is-scrolling");
-    };
-  }, [historyState?.planId]);
-
-  // 若当前 state 属于当前 plan，或者缓存中有当前 plan，立即使用；避免任何消失与抖动
-  const history =
-    (historyState?.planId === plan.id ? historyState : null) ??
-    recurringRecordsCache.get(plan.id) ??
-    null;
-
   const remainingDays = Math.max(
     0,
     history ? history.totalDays - history.passedDays : 0,
@@ -583,13 +529,6 @@ function PunchInWallSection({
     setTooltip(null);
     setError("");
 
-    const cached = recurringRecordsCache.get(plan.id);
-    if (cached) {
-      setHistoryState(cached);
-    } else {
-      setHistoryState(null);
-    }
-
     let active = true;
     const requestId = ++historyRequest.current;
     setIsFetching(true);
@@ -597,7 +536,7 @@ function PunchInWallSection({
       .then((res) => {
         if (!active || requestId !== historyRequest.current) return;
         recurringRecordsCache.set(plan.id, res);
-        setHistoryState(res);
+        setHistory(res);
       })
       .catch((err) => {
         if (active && requestId === historyRequest.current)
@@ -632,7 +571,7 @@ function PunchInWallSection({
     try {
       const updated = await checkinRecurring(plan.id, record.date, nextDone);
       recurringRecordsCache.set(plan.id, updated);
-      setHistoryState(updated);
+      setHistory(updated);
       onReloadBoard?.();
     } catch (err) {
       setError(err instanceof Error ? err.message : "打卡失败，请重试");
@@ -642,12 +581,10 @@ function PunchInWallSection({
     }
   };
 
-  const skeletonWeeksCount = useMemo(
-    () => computeWeeksCount(plan.start, plan.end),
-    [plan.start, plan.end],
-  );
   const totalPlanDays =
     Math.round((Date.parse(plan.end) - Date.parse(plan.start)) / 86400000) + 1;
+  const weekOffset = (new Date(plan.start).getUTCDay() + 6) % 7;
+  const skeletonWeeksCount = Math.ceil((weekOffset + totalPlanDays) / 7);
 
   // Build calendar matrix (Monday..Sunday rows, weeks columns)
   const calendarWeeks = (() => {
@@ -655,18 +592,14 @@ function PunchInWallSection({
     const records = new Map(
       history.records.map((record) => [record.date, record]),
     );
-    const startUtc = new Date(`${plan.start}T12:00:00Z`);
-    // 0 is Mon, 6 is Sun
-    const startDayOfWeek = (startUtc.getUTCDay() + 6) % 7;
-
     // Inactive revision periods may be absent from history. Preserve their
     // calendar positions rather than shifting subsequent dates to another day.
     const allDays = Array.from(
-      { length: startDayOfWeek + totalPlanDays },
+      { length: weekOffset + totalPlanDays },
       (_, index): RecurringRecord | null =>
-        index < startDayOfWeek
+        index < weekOffset
           ? null
-          : (records.get(addDays(plan.start, index - startDayOfWeek)) ?? null),
+          : (records.get(addDays(plan.start, index - weekOffset)) ?? null),
     );
     const trailingCount = (7 - (allDays.length % 7)) % 7;
     for (let i = 0; i < trailingCount; i++) {
@@ -688,9 +621,8 @@ function PunchInWallSection({
   })();
 
   const months = calendarWeeks.flatMap((week) => {
-    const offset = (new Date(`${plan.start}T12:00:00Z`).getUTCDay() + 6) % 7;
     const date = Array.from({ length: 7 }, (_, row) => {
-      const dayOffset = week.weekIndex * 7 + row - offset;
+      const dayOffset = week.weekIndex * 7 + row - weekOffset;
       return dayOffset < 0 || dayOffset >= totalPlanDays
         ? ""
         : addDays(plan.start, dayOffset);
@@ -710,6 +642,61 @@ function PunchInWallSection({
       ? Math.round((history.completedDays / history.passedDays) * 100)
       : 0
     : 0;
+
+  const metrics = [
+    {
+      label: "达成率",
+      value: `${completionRate}%`,
+      detail: history && `已过 ${history.passedDays} / ${history.totalDays} 天`,
+    },
+    {
+      label: "已打卡天数",
+      value: history?.completedDays,
+      detail: isPlanEnded
+        ? "全周期已结项"
+        : remainingDays
+          ? `剩余 ${remainingDays} 天`
+          : "今日最后一天",
+    },
+    {
+      label: "漏打卡天数",
+      value: history?.missedDays,
+      detail: isPlanEnded
+        ? "历史遗留未打卡"
+        : history?.missedDays
+          ? "点击格子可随时补卡"
+          : "全勤无遗漏",
+      highlight: Boolean(history?.missedDays),
+    },
+    {
+      label: isPlanEnded ? "最终连续" : "当前连续",
+      value: history?.currentStreak,
+      detail: isPlanEnded
+        ? "周期收官连续天数"
+        : history?.currentStreak
+          ? "保持每日好势头"
+          : "今日打卡重启连续",
+      icon: (
+        <Flame
+          size={15}
+          className="metric-icon streak-flame"
+          style={history ? undefined : { opacity: 0.25 }}
+        />
+      ),
+    },
+    {
+      label: "最长连续",
+      value: history?.longestStreak,
+      detail: "历史最高纪录",
+      icon: (
+        <Trophy
+          size={14}
+          className="metric-icon streak-trophy"
+          style={history ? undefined : { opacity: 0.25 }}
+        />
+      ),
+    },
+  ];
 
   const showCellTooltip = (
     button: HTMLButtonElement,
@@ -827,7 +814,7 @@ function PunchInWallSection({
           </div>
         </header>
 
-        {history && error && (
+        {error && (
           <div className="punch-wall-loading" role="alert">
             <p>{error}</p>
             <button
@@ -839,69 +826,38 @@ function PunchInWallSection({
           </div>
         )}
 
+        {(history || !error) && (
+          <div className={`punch-wall-metrics${history ? "" : " skeleton"}`}>
+            {metrics.map((metric) => (
+              <div
+                key={metric.label}
+                className={`metric-box${metric.highlight ? " has-missed" : ""}`}
+              >
+                <span className="metric-value">
+                  {history ? (
+                    metric.value
+                  ) : (
+                    <span className="metric-skeleton-val" />
+                  )}
+                  {metric.icon}
+                </span>
+                <span className="metric-label">{metric.label}</span>
+                <span className="metric-sub">
+                  {history ? (
+                    metric.detail
+                  ) : (
+                    <span className="metric-skeleton-sub" />
+                  )}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
         {history ? (
           <>
-            {/* 指标统计栏 */}
-            <div className="punch-wall-metrics">
-              <div className="metric-box">
-                <span className="metric-value">{completionRate}%</span>
-                <span className="metric-label">达成率</span>
-                <span className="metric-sub">
-                  已过 {history.passedDays} / {history.totalDays} 天
-                </span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-value">{history.completedDays}</span>
-                <span className="metric-label">已打卡天数</span>
-                <span className="metric-sub">
-                  {isPlanEnded
-                    ? "全周期已结项"
-                    : remainingDays > 0
-                      ? `剩余 ${remainingDays} 天`
-                      : "今日最后一天"}
-                </span>
-              </div>
-              <div
-                className={`metric-box ${history.missedDays > 0 ? "has-missed" : ""}`}
-              >
-                <span className="metric-value">{history.missedDays}</span>
-                <span className="metric-label">漏打卡天数</span>
-                <span className="metric-sub">
-                  {isPlanEnded
-                    ? "历史遗留未打卡"
-                    : history.missedDays > 0
-                      ? "点击格子可随时补卡"
-                      : "全勤无遗漏"}
-                </span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-value">
-                  {history.currentStreak}
-                  <Flame size={15} className="metric-icon streak-flame" />
-                </span>
-                <span className="metric-label">
-                  {isPlanEnded ? "最终连续" : "当前连续"}
-                </span>
-                <span className="metric-sub">
-                  {isPlanEnded
-                    ? "周期收官连续天数"
-                    : history.currentStreak > 0
-                      ? "保持每日好势头"
-                      : "今日打卡重启连续"}
-                </span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-value">
-                  {history.longestStreak}
-                  <Trophy size={14} className="metric-icon streak-trophy" />
-                </span>
-                <span className="metric-label">最长连续</span>
-                <span className="metric-sub">历史最高纪录</span>
-              </div>
-            </div>
-
             {/* 打卡热力日历网格 */}
-            <div ref={scrollerRef} className="activity-scroller">
+            <div ref={showScrollbarOnScroll} className="activity-scroller">
               <div
                 className="activity-calendar"
                 style={
@@ -940,8 +896,6 @@ function PunchInWallSection({
                             key={day.date}
                             type="button"
                             className={`heatmap-cell ${day.status} ${isToday ? "is-today" : ""} ${isChecking ? "is-checking" : ""}`}
-                            data-status={day.status}
-                            data-today={isToday ? "true" : undefined}
                             ref={(button) => {
                               if (button) cells.current.set(day.date, button);
                               else cells.current.delete(day.date);
@@ -1007,129 +961,9 @@ function PunchInWallSection({
                 </div>
               </div>
             )}
-
-            {/* 图例与操作提示 */}
-            <footer className="punch-wall-footer">
-              <div className="punch-legend">
-                <span className="legend-item">
-                  <i
-                    className="heatmap-cell completed"
-                    data-status="completed"
-                  />
-                  已打卡
-                </span>
-                <span className="legend-item">
-                  <i className="heatmap-cell missed" data-status="missed" />
-                  漏打卡（可补卡）
-                </span>
-                <span className="legend-item">
-                  <i
-                    className="heatmap-cell pending is-today"
-                    data-status="pending"
-                  />
-                  今日待打卡
-                </span>
-                <span className="legend-item">
-                  <i className="heatmap-cell upcoming" data-status="upcoming" />
-                  未开始
-                </span>
-                {history.records.some((r) => r.status === "paused") && (
-                  <span className="legend-item">
-                    <i className="heatmap-cell paused" data-status="paused" />
-                    暂停中
-                  </span>
-                )}
-              </div>
-
-              <div className="punch-tip">
-                <AlertCircle size={13} />
-                <span>
-                  {isPlanEnded ? (
-                    <>
-                      提示：该计划已<strong>结项归档</strong>
-                      ，仍可补齐历史活动日期的打卡；暂停或停止期间不可打卡。
-                    </>
-                  ) : (
-                    <>
-                      提示：点击任意<strong>漏打卡</strong>日期可立即补卡；点击
-                      <strong>已打卡</strong>日期可取消。
-                    </>
-                  )}
-                </span>
-              </div>
-            </footer>
           </>
-        ) : error ? (
-          <div className="punch-wall-loading" role="alert">
-            <p>{error}</p>
-            <button
-              className="button secondary"
-              onClick={() => setRetry((n) => n + 1)}
-            >
-              重新读取
-            </button>
-          </div>
         ) : (
-          <>
-            {/* 等高精密骨架屏：结构、网格列数与真实内容 1:1 吻合，彻底杜绝布局抖动 */}
-            <div className="punch-wall-metrics skeleton">
-              <div className="metric-box">
-                <span className="metric-value">
-                  <span className="metric-skeleton-val" />
-                </span>
-                <span className="metric-label">达成率</span>
-                <span className="metric-sub">
-                  <span className="metric-skeleton-sub" />
-                </span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-value">
-                  <span className="metric-skeleton-val" />
-                </span>
-                <span className="metric-label">已打卡天数</span>
-                <span className="metric-sub">
-                  <span className="metric-skeleton-sub" />
-                </span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-value">
-                  <span className="metric-skeleton-val" />
-                </span>
-                <span className="metric-label">漏打卡天数</span>
-                <span className="metric-sub">
-                  <span className="metric-skeleton-sub" />
-                </span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-value">
-                  <span className="metric-skeleton-val" />
-                  <Flame
-                    size={15}
-                    className="metric-icon streak-flame"
-                    style={{ opacity: 0.25 }}
-                  />
-                </span>
-                <span className="metric-label">当前连续</span>
-                <span className="metric-sub">
-                  <span className="metric-skeleton-sub" />
-                </span>
-              </div>
-              <div className="metric-box">
-                <span className="metric-value">
-                  <span className="metric-skeleton-val" />
-                  <Trophy
-                    size={14}
-                    className="metric-icon streak-trophy"
-                    style={{ opacity: 0.25 }}
-                  />
-                </span>
-                <span className="metric-label">最长连续</span>
-                <span className="metric-sub">
-                  <span className="metric-skeleton-sub" />
-                </span>
-              </div>
-            </div>
-
+          !error && (
             <div className="activity-scroller">
               <div
                 className="activity-calendar"
@@ -1162,38 +996,62 @@ function PunchInWallSection({
                 </div>
               </div>
             </div>
+          )
+        )}
+        {(history || !error) && (
+          <footer className="punch-wall-footer">
+            <div className="punch-legend">
+              <span className="legend-item">
+                <i className="heatmap-cell completed" />
+                已打卡
+              </span>
+              <span className="legend-item">
+                <i className="heatmap-cell missed" />
+                漏打卡（可补卡）
+              </span>
+              <span className="legend-item">
+                <i className="heatmap-cell pending is-today" />
+                今日待打卡
+              </span>
+              <span className="legend-item">
+                <i className="heatmap-cell upcoming" />
+                未开始
+              </span>
+              {history?.records.some((r) => r.status === "paused") && (
+                <span className="legend-item">
+                  <i className="heatmap-cell paused" />
+                  暂停中
+                </span>
+              )}
+            </div>
 
-            <footer className="punch-wall-footer">
-              <div className="punch-legend">
-                <span className="legend-item">
-                  <i
-                    className="heatmap-cell completed"
-                    data-status="completed"
-                  />
-                  已打卡
-                </span>
-                <span className="legend-item">
-                  <i className="heatmap-cell missed" data-status="missed" />
-                  漏打卡（可补卡）
-                </span>
-                <span className="legend-item">
-                  <i
-                    className="heatmap-cell pending is-today"
-                    data-status="pending"
-                  />
-                  今日待打卡
-                </span>
-                <span className="legend-item">
-                  <i className="heatmap-cell upcoming" data-status="upcoming" />
-                  未开始
-                </span>
-              </div>
-              <div className="punch-tip">
-                <LoaderCircle size={13} className="spin" />
-                <span>正在加载打卡记录…</span>
-              </div>
-            </footer>
-          </>
+            <div className="punch-tip">
+              {!history ? (
+                <>
+                  <LoaderCircle size={13} className="spin" />
+                  <span>正在加载打卡记录…</span>
+                </>
+              ) : (
+                <>
+                  <AlertCircle size={13} />
+                  <span>
+                    {isPlanEnded ? (
+                      <>
+                        提示：该计划已<strong>结项归档</strong>
+                        ，仍可补齐历史活动日期的打卡；暂停或停止期间不可打卡。
+                      </>
+                    ) : (
+                      <>
+                        提示：点击任意<strong>漏打卡</strong>
+                        日期可立即补卡；点击
+                        <strong>已打卡</strong>日期可取消。
+                      </>
+                    )}
+                  </span>
+                </>
+              )}
+            </div>
+          </footer>
         )}
       </div>
     </section>

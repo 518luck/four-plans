@@ -3,6 +3,14 @@ import type { Board, ReminderSettings, Task } from "../../shared/contracts";
 const buckets = ["today", "three", "week", "month"] as const;
 type PendingUpdate = { task: Task; change: Partial<Task>; date: string };
 
+function changesPlacement(task: Task, change: Partial<Task>) {
+  return (
+    (change.bucket !== undefined && change.bucket !== task.bucket) ||
+    (change.date !== undefined && change.date !== task.date) ||
+    change.cancelledAt !== undefined
+  );
+}
+
 function findTask(board: Board, id: string): Task | undefined {
   return [
     ...buckets.flatMap((bucket) => board.buckets[bucket]),
@@ -90,15 +98,7 @@ export class BoardUpdates {
     if (!pending || !this.board || !serverTask) return;
     const current = findTask(this.board, id);
     if (current && current.version > serverTask.version) return;
-    if (
-      pending &&
-      ((pending.change.bucket !== undefined &&
-        pending.change.bucket !== pending.task.bucket) ||
-        (pending.change.date !== undefined &&
-          pending.change.date !== pending.task.date) ||
-        pending.change.cancelledAt !== undefined)
-    )
-      return;
+    if (changesPlacement(pending.task, pending.change)) return;
     // Preserve the displayed projection until the authoritative board is read.
     // Raw PATCH responses can still contain the task's original bucket/date.
     const { bucket: _bucket, date: _date, ...fields } = serverTask;
@@ -120,12 +120,7 @@ export class BoardUpdates {
       if (date !== result.date) continue;
       // Date/bucket/cancellation changes may move tasks outside visible ranges or
       // into different tabs. Keep their placement authoritative, without guessing.
-      if (
-        (change.bucket !== undefined && change.bucket !== task.bucket) ||
-        (change.date !== undefined && change.date !== task.date) ||
-        change.cancelledAt !== undefined
-      )
-        continue;
+      if (changesPlacement(task, change)) continue;
       result = applyUpdate(result, task.id, change);
     }
     return result;
