@@ -94,6 +94,7 @@ import RecurringPanel from "./RecurringPanel";
 import PlanReviewPanel from "./PlanReviewPanel";
 import type { SettingsSectionId } from "./SettingsPage";
 import { useMascotSettings } from "./useMascotSettings";
+import { useMascotSkin } from "./useMascotSkin";
 import {
   clearQuitWarningCache,
   warmQuitWarnings,
@@ -883,6 +884,7 @@ export default function App() {
     return () => mql.removeEventListener("change", handler);
   }, []);
   const theme: Theme = themeMode === "system" ? systemTheme : themeMode;
+  const { skin, selectSkin } = useMascotSkin(theme);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.themeMode = themeMode;
@@ -1645,6 +1647,7 @@ export default function App() {
               <BoopFaceMascot
                 ref={mascotCue}
                 size={48}
+                skin={skin}
                 waiting={mascot.aiChat.waiting || mascot.quit.waiting}
                 typing={mascot.aiChat.typing || mascot.quit.typing}
                 feedback={mascot.feedback}
@@ -1902,6 +1905,9 @@ export default function App() {
               targetSection={settingsTarget}
               onSectionOpened={clearSettingsTarget}
               themeToggle={themeToggle()}
+              theme={theme}
+              skin={skin}
+              onChangeSkin={selectSkin}
               autoRipple={autoRipple}
               onChangeAutoRipple={setAutoRipple}
               reminderSettings={board?.reminderSettings}

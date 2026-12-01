@@ -22,6 +22,7 @@ import type {
   BoopFace,
   BoopFaceAction,
   BoopFaceMotion,
+  BoopFaceSkin,
   BoopFaceWakeOn,
 } from "boopface";
 
@@ -30,6 +31,7 @@ declare module "react" {
     interface IntrinsicElements {
       "boop-face": DetailedHTMLProps<HTMLAttributes<BoopFace>, BoopFace> & {
         size?: string;
+        skin?: string;
         "auto-sleep"?: string;
         "wake-on"?: BoopFaceWakeOn;
         motion?: BoopFaceMotion;
@@ -58,12 +60,6 @@ export function isInOpenSelect(target: EventTarget | null): boolean {
     CSS.supports("selector(select:open)") &&
     target.closest("select:open") !== null
   );
-}
-
-function boopFaceColor() {
-  return document.documentElement.dataset.theme === "dark"
-    ? "#23262e"
-    : "#08090b";
 }
 
 const BOOP_FACE_CUES = {
@@ -140,17 +136,18 @@ export type BoopFaceUpdate = BoopFaceActivity & { action?: BoopFaceAction };
 export function BoopFaceMascot({
   ref,
   size,
+  skin,
   waiting = false,
   feedback,
   typing = false,
 }: BoopFaceState & {
   size: number;
+  skin: BoopFaceSkin | null;
   ref?: Ref<(kind: BoopFaceCueKind) => void>;
 }) {
   const avatarRef = useRef<BoopFace>(null);
   const playedFeedback = useRef<number>(undefined);
   const playingFeedback = useRef<Promise<void> | undefined>(undefined);
-  const [color, setColor] = useState(boopFaceColor);
   const [schedule] = useState(createBoopFaceScheduler);
   const activity = waiting ? "waiting" : typing ? "typing" : null;
   const canGreet = activity === null;
@@ -174,16 +171,6 @@ export function BoopFaceMascot({
   useLayoutEffect(() => {
     // React assigns JSX props to matching DOM properties, and BoopFace's view is read-only.
     avatarRef.current?.setAttribute("view", "3d");
-  }, []);
-
-  useEffect(() => {
-    const updateColor = () => setColor(boopFaceColor());
-    const observer = new MutationObserver(updateColor);
-    observer.observe(document.documentElement, {
-      attributeFilter: ["data-theme"],
-    });
-    updateColor();
-    return () => observer.disconnect();
   }, []);
 
   useEffect(() => {
@@ -234,7 +221,8 @@ export function BoopFaceMascot({
     <boop-face
       ref={avatarRef}
       size={String(size)}
-      color={color}
+      color="#08090b"
+      skin={skin ?? undefined}
       auto-sleep="30000"
       wake-on="activity"
       motion="auto"

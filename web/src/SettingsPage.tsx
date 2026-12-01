@@ -16,6 +16,8 @@ import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
 import MascotSettingsPanel from "./MascotSettingsPanel";
+import MascotSkinPicker from "./MascotSkinPicker";
+import type { BoopFaceSkin } from "boopface";
 import type { MascotSettingsState } from "./useMascotSettings";
 import ResourcePanel from "./ResourcePanel";
 import "./settings.css";
@@ -27,6 +29,9 @@ interface Props {
   targetSection?: SettingsSectionId;
   onSectionOpened: () => void;
   themeToggle: ReactNode;
+  theme: "light" | "dark";
+  skin: BoopFaceSkin | null;
+  onChangeSkin: (skin: BoopFaceSkin | null) => void;
   autoRipple: boolean;
   onChangeAutoRipple: (checked: boolean) => void;
   reminderSettings?: ReminderSettings | null;
@@ -58,6 +63,9 @@ export default function SettingsPage({
   targetSection,
   onSectionOpened,
   themeToggle,
+  theme,
+  skin,
+  onChangeSkin,
   autoRipple,
   onChangeAutoRipple,
   reminderSettings,
@@ -138,13 +146,18 @@ export default function SettingsPage({
           >
             <div className="settings-section-head">
               <h2>外观与体验</h2>
-              <p>切换界面明暗主题、热力图动效与首页鼓励语录来源。</p>
+              <p>选择界面主题和玩偶皮肤，调整热力图动效，查看鼓励语录来源。</p>
             </div>
             <div className="settings-list">
               <div className="settings-row">
                 <span>外观主题</span>
                 {themeToggle}
               </div>
+              <MascotSkinPicker
+                theme={theme}
+                value={skin}
+                onChange={onChangeSkin}
+              />
               <div className="settings-row">
                 <span>
                   自动播放热力图波纹<small>每 10 秒一次</small>
