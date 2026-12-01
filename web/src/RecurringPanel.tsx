@@ -199,7 +199,7 @@ export default function RecurringPanel({
         </div>
       ) : !plans.length && editing === undefined ? (
         <div className="recurring-empty">
-          <Repeat2 size={28} />
+          <Repeat2 className="spin" size={28} />
           <h2>从一个小目标开始</h2>
           <button className="button secondary" onClick={() => setEditing(null)}>
             新建持久计划
