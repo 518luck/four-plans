@@ -1,0 +1,463 @@
+import type {
+  LlmProviderConfig,
+  QuitAdviceModelOption,
+  QuitAdviceModelsResponse,
+  QuitAdviceProtocol,
+} from "../../shared/contracts";
+import { isOpenAiReasoningModel, sameLlmOrigin } from "../../shared/llmEndpoint.mjs";
+import { randomToken } from "./auth";
+import { bad, boolean, HttpError, text } from "./domain";
+
+type DB = Pick<D1Database, "prepare">;
+export type StoredLlmProvider = Omit<
+  LlmProviderConfig,
+  "hasApiKey" | "apiKeyMasked"
+> & {
+  apiKey: string;
+};
+type LlmConnection = Pick<StoredLlmProvider, "protocol" | "baseUrl" | "apiKey">;
+
+export async function loadLlmProviders(db: DB): Promise<StoredLlmProvider[]> {
+  const value = await db
+    .prepare("SELECT value FROM settings WHERE key = 'llm_providers'")
+    .first<string>("value");
+  return value ? JSON.parse(value) : [];
+}
+
+export async function requireLlmProvider(
+  db: DB,
+  { providerId, model }: { providerId: string; model: string },
+) {
+  if (!providerId || !model) bad("请先选择一个已配置的模型");
+  if (model.length > 256 || /[\s\p{Cc}]/u.test(model))
+    bad("模型 ID 格式不正确");
+  const provider = (await loadLlmProviders(db)).find(
+    ({ id }) => id === providerId,
+  );
+  if (!provider?.apiKey || !provider.baseUrl)
+    throw new HttpError(400, "请选择已配置 API Key 的模型供应商");
+  return provider;
+}
+
+export function toPublicLlmProvider({
+  apiKey,
+  ...provider
+}: StoredLlmProvider): LlmProviderConfig {
+  return {
+    ...provider,
+    hasApiKey: Boolean(apiKey),
+    apiKeyMasked: apiKey ? maskApiKey(apiKey) : undefined,
+  };
+}
+
+export async function saveLlmProvider(
+  db: DB,
+  input: Record<string, unknown>,
+  stamp: string,
+) {
+  const id = input.id === undefined ? randomToken(16) : text(input.id).trim();
+  const name = text(input.name).trim();
+  const protocol = parseProtocol(input.protocol);
+  const baseUrl = text(input.baseUrl, "").trim();
+  const defaultModel = text(input.defaultModel, "").trim();
+  const apiKey = text(input.apiKey, "").trim();
+  const clearApiKey =
+    input.clearApiKey === undefined ? false : boolean(input.clearApiKey);
+  if (!/^[a-zA-Z0-9_-]+$/.test(id)) bad("供应商 ID 格式不正确");
+  if (!name) bad("请填写供应商名称");
+  if (!baseUrl) bad("请填写模型 API 地址");
+  normalizeAdviceEndpoint(baseUrl, protocol);
+
+  const items = input.models ?? [];
+  if (!Array.isArray(items)) bad("模型列表格式不正确");
+  const models = normalizeModelOptions(items as unknown[]);
+  if (defaultModel && !models.some((model) => model.id === defaultModel)) {
+    models.unshift({ id: defaultModel });
+  }
+
+  const entry: StoredLlmProvider = {
+    id,
+    name,
+    protocol,
+    baseUrl,
+    defaultModel,
+    models,
+    apiKey: clearApiKey ? "" : apiKey,
+  };
+  let keySourceUrl: string | null = null;
+  if (input.id !== undefined && !apiKey && !clearApiKey) {
+    const saved = (await loadLlmProviders(db)).find((item) => item.id === id);
+    if (saved && sameLlmOrigin(saved.baseUrl, baseUrl))
+      keySourceUrl = saved.baseUrl;
+  }
+  // Only retain a key if its endpoint still matches the one we checked.
+  const value = await db
+    .prepare(
+      `INSERT INTO settings(key, value, updated_at)
+     VALUES ('llm_providers', json_array(json(?1)), ?2)
+     ON CONFLICT(key) DO UPDATE SET
+       value = COALESCE(
+         (SELECT json_set(settings.value, '$[' || entry.key || ']',
+            json_set(json(?1), '$.apiKey',
+              CASE WHEN json_extract(entry.value, '$.baseUrl') = ?3
+                THEN json_extract(entry.value, '$.apiKey')
+                ELSE json_extract(?1, '$.apiKey')
+              END))
+          FROM json_each(settings.value) AS entry
+          WHERE json_extract(entry.value, '$.id') = ?4),
+         json_insert(settings.value, '$[#]', json(?1))
+       ),
+       updated_at = excluded.updated_at
+     RETURNING value`,
+    )
+    .bind(JSON.stringify(entry), stamp, keySourceUrl, id)
+    .first<string>("value");
+  const providers: StoredLlmProvider[] = JSON.parse(value!);
+  return {
+    provider: toPublicLlmProvider(
+      providers.find((provider) => provider.id === id)!,
+    ),
+    providers: providers.map(toPublicLlmProvider),
+  };
+}
+
+export async function deleteLlmProvider(
+  db: DB,
+  id: string,
+): Promise<StoredLlmProvider[]> {
+  const value = await db
+    .prepare(
+      `UPDATE settings SET
+       value = (SELECT json_group_array(json(entry.value)) FROM json_each(settings.value) AS entry
+                WHERE json_extract(entry.value, '$.id') != ?),
+       updated_at = ?
+     WHERE key = 'llm_providers'
+     RETURNING value`,
+    )
+    .bind(id, new Date().toISOString())
+    .first<string>("value");
+  return value ? JSON.parse(value) : [];
+}
+
+export async function resolveLlmConnection(
+  db: DB,
+  input: Record<string, unknown>,
+) {
+  const providerId = text(input.providerId, "").trim();
+  const saved = providerId
+    ? (await loadLlmProviders(db)).find(
+        (provider) => provider.id === providerId,
+      )
+    : undefined;
+  if (providerId && !saved)
+    throw new HttpError(404, "模型供应商配置不存在", "not_found");
+
+  const protocol = parseProtocol(input.protocol, saved?.protocol);
+  const baseUrl = text(input.baseUrl, saved?.baseUrl ?? "").trim();
+  if (!baseUrl) bad("请先填写模型 API 地址");
+  parseEndpointUrl(baseUrl);
+  const apiKey =
+    text(input.apiKey, "").trim() ||
+    (saved && sameLlmOrigin(saved.baseUrl, baseUrl) ? saved.apiKey : "");
+  if (!apiKey) bad("请先填写 API Key");
+  return {
+    protocol,
+    baseUrl,
+    apiKey,
+    model: text(input.model, "").trim() || saved?.defaultModel || "",
+  };
+}
+
+export async function testLlmProvider(
+  connection: LlmConnection & { model: string },
+) {
+  const { model } = connection;
+  if (!model) bad("请先填写默认模型");
+  return requestLlmText(connection, model, {
+    system: "你正在参与模型连通性测试。",
+    user: "请用一句简短的话回复。",
+    maxTokens: 64,
+  });
+}
+
+function maskApiKey(key: string): string {
+  if (!key) return "";
+  if (key.length <= 8) return "****";
+  return `${key.slice(0, 3)}****${key.slice(-4)}`;
+}
+
+const OPENAI_VERSIONED_PATH = /\/(?:v\d+(?:beta)?|openai)$/;
+const ANTHROPIC_VERSIONED_PATH = /\/v\d+$/;
+
+function parseEndpointUrl(rawUrl: string): URL {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl.trim());
+  } catch {
+    throw new HttpError(400, "请填写有效的模型 API 地址");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new HttpError(400, "模型 API 地址仅支持 http 或 https");
+  }
+  return parsed;
+}
+
+function normalizeEndpoint(
+  path: string,
+  suffix: string,
+  versionedPath: RegExp,
+): string {
+  return path.endsWith(suffix)
+    ? path
+    : `${path}${versionedPath.test(path) ? "" : "/v1"}${suffix}`;
+}
+
+export function normalizeAdviceEndpoint(
+  rawUrl: string,
+  protocol: QuitAdviceProtocol,
+): string {
+  const url = parseEndpointUrl(rawUrl);
+  const path = url.pathname.replace(/\/+$/, "");
+  url.pathname =
+    protocol === "anthropic"
+      ? normalizeEndpoint(path, "/messages", ANTHROPIC_VERSIONED_PATH)
+      : normalizeEndpoint(path, "/chat/completions", OPENAI_VERSIONED_PATH);
+  return url.toString();
+}
+
+function normalizeModelsEndpoint(rawUrl: string, protocol: QuitAdviceProtocol) {
+  const url = parseEndpointUrl(rawUrl);
+  const originalPath = url.pathname.replace(/\/+$/, "");
+  const path = originalPath.replace(/\/(?:chat\/completions|messages)$/, "");
+  url.pathname = normalizeEndpoint(
+    path,
+    "/models",
+    protocol === "anthropic" ? ANTHROPIC_VERSIONED_PATH : OPENAI_VERSIONED_PATH,
+  );
+  const fallbackPath =
+    protocol === "openai" &&
+    !originalPath.includes("/chat/completions") &&
+    url.pathname === `${path}/v1/models`
+      ? `${path}/models`
+      : undefined;
+  return { url, fallbackPath };
+}
+
+function llmHeaders(protocol: QuitAdviceProtocol, apiKey: string): Headers {
+  const headers = new Headers();
+  if (protocol === "anthropic") {
+    headers.set("x-api-key", apiKey);
+    headers.set("anthropic-version", "2023-06-01");
+  } else {
+    headers.set("Authorization", `Bearer ${apiKey}`);
+  }
+  return headers;
+}
+
+export async function fetchAiModels(
+  db: DB,
+  input: Record<string, unknown>,
+): Promise<QuitAdviceModelsResponse> {
+  const { protocol, baseUrl, apiKey } = await resolveLlmConnection(db, input);
+  const { url, fallbackPath } = normalizeModelsEndpoint(baseUrl, protocol);
+  const signal = AbortSignal.timeout(8000);
+  try {
+    const options = { headers: llmHeaders(protocol, apiKey), signal };
+    let response = await fetch(url, options);
+    if (response.status === 404 && fallbackPath) {
+      void response.body?.cancel().catch(() => {});
+      url.pathname = fallbackPath;
+      response = await fetch(url, options);
+    }
+    if (!response.ok) {
+      const status = response.status;
+      const detail =
+        status === 401 || status === 403
+          ? "，请检查 API Key 和访问权限"
+          : status === 404
+            ? "，请确认供应商支持模型列表接口"
+            : "";
+      throw new HttpError(
+        400,
+        `模型列表接口返回错误（HTTP ${status}）${detail}`,
+        "ai_failed",
+      );
+    }
+
+    const data = (await response.json()) as
+      { data?: unknown } | unknown[] | null;
+    const items = Array.isArray(data) ? data : data?.data;
+    if (!Array.isArray(items)) {
+      throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed");
+    }
+    return { models: normalizeModelOptions(items, 200) };
+  } catch (error) {
+    if (error instanceof HttpError) throw error;
+    if (signal.aborted) {
+      throw new HttpError(400, "拉取模型列表超时，请稍后重试", "ai_failed");
+    }
+    if (error instanceof SyntaxError) {
+      throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed");
+    }
+    throw new HttpError(
+      400,
+      "无法连接模型列表接口，请检查模型 API 地址",
+      "ai_failed",
+    );
+  }
+}
+
+function parseProtocol(
+  value: unknown,
+  fallback: QuitAdviceProtocol = "openai",
+): QuitAdviceProtocol {
+  if (value === undefined) return fallback;
+  if (value === "openai" || value === "anthropic") return value;
+  throw new HttpError(400, "请选择有效的模型接口协议");
+}
+
+function normalizeModelOptions(
+  items: unknown[],
+  max = Infinity,
+): QuitAdviceModelOption[] {
+  const models: QuitAdviceModelOption[] = [];
+  const seen = new Set<string>();
+  for (const item of items as ({
+    id?: unknown;
+    label?: unknown;
+    display_name?: unknown;
+    name?: unknown;
+  } | null)[]) {
+    const id = typeof item?.id === "string" ? item.id.trim() : "";
+    if (!id || seen.has(id)) continue;
+    const label = [item?.label, item?.display_name, item?.name]
+      .map((value) => (typeof value === "string" ? value.trim() : ""))
+      .find((value) => value && value !== id);
+    models.push(label ? { id, label } : { id });
+    seen.add(id);
+    if (models.length === max) break;
+  }
+  return models;
+}
+
+function joinTextBlocks(content: unknown): string {
+  if (!Array.isArray(content)) return "";
+  return content
+    .map((block: { type?: unknown; text?: unknown } | null) =>
+      block?.type === "text" && typeof block.text === "string"
+        ? block.text
+        : "",
+    )
+    .join("");
+}
+
+export function requestLlmText(
+  provider: LlmConnection,
+  model: string,
+  {
+    user,
+    ...options
+  }: {
+    system: string;
+    user: string;
+    maxTokens: number;
+    temperature?: number;
+  },
+): Promise<string> {
+  return requestLlmMessages(provider, model, {
+    ...options,
+    messages: [{ role: "user", content: user }],
+  });
+}
+
+export async function requestLlmMessages(
+  provider: LlmConnection,
+  model: string,
+  {
+    system,
+    messages,
+    maxTokens,
+    temperature,
+    timeoutMs,
+    signal: clientSignal,
+  }: {
+    system: string;
+    messages: { role: "user" | "assistant"; content: string }[];
+    maxTokens: number;
+    temperature?: number;
+    timeoutMs?: number;
+    signal?: AbortSignal;
+  },
+): Promise<string> {
+  const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
+  const anthropic = provider.protocol === "anthropic";
+  const reasoningModel = !anthropic && isOpenAiReasoningModel(model);
+  const body = anthropic
+    ? { model, max_tokens: maxTokens, system, messages }
+    : {
+        model,
+        ...(reasoningModel
+          // Completion tokens include both reasoning and the visible reply.
+          ? { max_completion_tokens: maxTokens + 2048, reasoning_effort: "low" }
+          : { max_tokens: maxTokens, temperature }),
+        messages: [
+          { role: reasoningModel ? "developer" : "system", content: system },
+          ...messages,
+        ],
+      };
+  const headers = llmHeaders(provider.protocol, provider.apiKey);
+  headers.set("Content-Type", "application/json");
+  const timeout = AbortSignal.timeout(
+    timeoutMs ?? (reasoningModel ? 45_000 : 8_000),
+  );
+  const signal = clientSignal
+    ? AbortSignal.any([clientSignal, timeout])
+    : timeout;
+  let response: Response;
+  try {
+    response = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(body),
+      signal,
+    });
+  } catch {
+    if (clientSignal?.aborted)
+      throw new HttpError(499, "已停止生成", "cancelled");
+    throw new HttpError(
+      400,
+      timeout.aborted
+        ? "模型请求超时，请稍后重试"
+        : "无法连接模型接口，请检查模型 API 地址",
+      "ai_failed",
+    );
+  }
+
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new HttpError(
+      400,
+      `模型接口返回错误（HTTP ${response.status}）`,
+      "ai_failed",
+    );
+  }
+
+  const data = (await response.json().catch(() => null)) as {
+    content?: unknown;
+    choices?: Array<{ message?: { content?: unknown } }>;
+  } | null;
+  if (clientSignal?.aborted)
+    throw new HttpError(499, "已停止生成", "cancelled");
+  if (timeout.aborted)
+    throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
+  const content = anthropic
+    ? data?.content
+    : data?.choices?.[0]?.message?.content;
+  const reply = (
+    !anthropic && typeof content === "string"
+      ? content
+      : joinTextBlocks(content)
+  ).trim();
+  if (!reply) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+  return reply;
+}

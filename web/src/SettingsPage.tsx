@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Activity,
   Bell,
   Bot,
+  Cpu,
   KeyRound,
+  MessageCircle,
   SlidersHorizontal,
 } from "lucide-react";
 import type { ReminderSettings } from "./api";
@@ -11,11 +13,17 @@ import { LiquidToggle } from "./interactions";
 import PasswordSettingsPanel from "./PasswordSettingsPanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
+import LlmProvidersPanel from "./LlmProvidersPanel";
+import MascotSettingsPanel from "./MascotSettingsPanel";
+import type { MascotSettingsState } from "./useMascotSettings";
 import ResourcePanel from "./ResourcePanel";
 import "./settings.css";
 
 interface Props {
   username?: string | null;
+  mascotSettings: MascotSettingsState;
+  targetSection?: SettingsSectionId;
+  onSectionOpened: () => void;
   themeToggle: ReactNode;
   autoRipple: boolean;
   onChangeAutoRipple: (checked: boolean) => void;
@@ -31,16 +39,21 @@ interface Props {
 const SECTIONS = [
   { id: "appearance", label: "外观与体验", icon: SlidersHorizontal },
   { id: "security", label: "账号密码", icon: KeyRound },
+  { id: "llm-providers", label: "模型供应商", icon: Cpu },
+  { id: "mascot-chat", label: "AI 聊天设置", icon: MessageCircle },
   { id: "ai-advice", label: "AI 动态劝告", icon: Bot },
   { id: "reminders", label: "飞书提醒", icon: Bell },
   { id: "resources", label: "资源用量", icon: Activity },
 ] as const;
 
-type SectionId = (typeof SECTIONS)[number]["id"];
+export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
 
 /** 极简平铺分栏式个人设置页（参考 GitHub / Vercel Settings 布局） */
 export default function SettingsPage({
   username,
+  mascotSettings,
+  targetSection,
+  onSectionOpened,
   themeToggle,
   autoRipple,
   onChangeAutoRipple,
@@ -52,9 +65,20 @@ export default function SettingsPage({
   onNotify,
   onUnauthorized,
 }: Props) {
-  const [activeSection, setActiveSection] = useState<SectionId>("appearance");
+  const [activeSection, setActiveSection] =
+    useState<SettingsSectionId>("appearance");
+  const { providers, setProviders, providerLoadError, reload } = mascotSettings;
 
-  function jumpTo(id: SectionId) {
+  useEffect(() => {
+    if (!targetSection) return;
+    const frame = requestAnimationFrame(() => {
+      jumpTo(targetSection);
+      onSectionOpened();
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [targetSection, onSectionOpened]);
+
+  function jumpTo(id: SettingsSectionId) {
     setActiveSection(id);
     const el = document.getElementById(`settings-sec-${id}`);
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -68,7 +92,8 @@ export default function SettingsPage({
             个人设置<span className="heading-dot">.</span>
           </h1>
           <p className="settings-heading-sub">
-            管理外观偏好、账号密码、AI 劝告模型、飞书提醒与运行资源状态。
+            管理外观偏好、账号密码、模型供应商、AI
+            劝告、飞书提醒与运行资源状态。
           </p>
         </div>
 
@@ -156,7 +181,55 @@ export default function SettingsPage({
             />
           </section>
 
-          {/* AI 动态戒烟劝告 */}
+          <section
+            id="settings-sec-llm-providers"
+            className="settings-section"
+            aria-labelledby="settings-llm-title"
+          >
+            <div className="settings-section-head">
+              <h2 id="settings-llm-title">模型供应商</h2>
+              <p>配置可供 AI 功能选用的模型和 API Key。</p>
+            </div>
+            {providers !== null ? (
+              <LlmProvidersPanel
+                providers={providers}
+                onChange={(next) => {
+                  setProviders(next);
+                  onAdviceChanged();
+                }}
+                onNotify={onNotify}
+                onUnauthorized={onUnauthorized}
+              />
+            ) : (
+              <div className="settings-reminder-fallback" role="status">
+                <p>{providerLoadError || "正在读取模型供应商…"}</p>
+                {providerLoadError && (
+                  <button
+                    type="button"
+                    className="button secondary"
+                    onClick={reload}
+                  >
+                    重新读取
+                  </button>
+                )}
+              </div>
+            )}
+          </section>
+
+          <section
+            id="settings-sec-mascot-chat"
+            className="settings-section"
+            aria-labelledby="settings-mascot-title"
+          >
+            <div className="settings-section-head">
+              <h2 id="settings-mascot-title">AI 聊天设置</h2>
+            </div>
+            <MascotSettingsPanel
+              config={mascotSettings}
+              onOpenProviders={() => jumpTo("llm-providers")}
+            />
+          </section>
+
           <section
             id="settings-sec-ai-advice"
             className="settings-section"
@@ -164,9 +237,10 @@ export default function SettingsPage({
           >
             <div className="settings-section-head">
               <h2>AI 动态戒烟劝告</h2>
-              <p>支持 OpenAI 兼容和 Anthropic Messages 接口。</p>
             </div>
             <AiAdviceSettingsPanel
+              providers={providers}
+              onOpenProviders={() => jumpTo("llm-providers")}
               onNotify={onNotify}
               onChanged={onAdviceChanged}
               onUnauthorized={onUnauthorized}
@@ -187,7 +261,8 @@ export default function SettingsPage({
               <ReminderSettingsPanel
                 initialSettings={reminderSettings}
                 onSaved={onReminderSaved}
-                onNotify={(msg) => onNotify(msg)}
+                onNotify={onNotify}
+                onUnauthorized={onUnauthorized}
               />
             ) : (
               <div className="settings-reminder-fallback" role="status">

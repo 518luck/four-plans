@@ -160,25 +160,26 @@
   flex-direction: column;
 }
 
-.settings-section .settings-row {
+.settings-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
   padding: 15px 0;
   border-bottom: 1px solid var(--border);
   font-size: 13.5px;
 }
 
+.settings-row small {
+  display: block;
+  color: var(--muted);
+  margin-top: 6px;
+  font-size: 11px;
+}
+
 .settings-section .settings-list .settings-row:last-child {
   border-bottom: 0;
   padding-bottom: 2px;
-}
-
-/* 子组件已由 settings-section-head 提供大标题，隐藏子组件内部重复小标题 */
-.settings-section .reminder-settings-section {
-  padding: 0;
-  border-bottom: 0;
-}
-
-.settings-section .reminder-settings-section > .settings-section-title {
-  display: none;
 }
 
 .settings-section .reminder-settings-section > .settings-row {
@@ -188,6 +189,8 @@
 
 /* 表单字段：直接落在背景上，限制舒适的桌面最大宽度，无任何嵌套方框 */
 .settings-section .settings-field-group {
+  display: flex;
+  flex-direction: column;
   margin: 4px 0 0;
   padding: 0;
   background: transparent;
@@ -197,6 +200,8 @@
 }
 
 .settings-section .settings-field-group label {
+  display: flex;
+  flex-direction: column;
   font-size: 12.5px;
   font-weight: 500;
   color: var(--foreground);
@@ -217,34 +222,89 @@
 
 .settings-section .settings-field-group select {
   padding-right: 32px;
+  background-position: right 10px center;
 }
 
-.llm-provider-picker,
-.llm-model-field {
-  max-width: 480px;
+.settings-reminder-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 6px;
+}
+.settings-reminder-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  padding: 8px 14px;
+  border-radius: 7px;
+}
+.reminder-test-status {
+  font-size: 11px;
+  line-height: 1.4;
+  margin-top: 6px;
+  padding: 6px 10px;
+  border-radius: 6px;
+}
+.reminder-test-status.success {
+  background: rgba(16, 185, 129, 0.1);
+  color: #10b981;
+}
+.reminder-test-status.error {
+  background: rgba(239, 68, 68, 0.1);
+  color: #ef4444;
+}
+
+.llm-config-layout {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  align-items: start;
+  gap: 24px;
+}
+
+.llm-connection-fields,
+.llm-advice-fields {
+  min-width: 0;
+}
+
+.settings-section .llm-connection-fields label {
+  max-width: none;
+}
+
+.settings-section .llm-advice-toggle {
+  padding: 0 0 14px;
+  border-bottom: 0;
+}
+
+.llm-connection-fields .settings-reminder-actions,
+.llm-advice-fields .settings-reminder-actions {
+  flex-wrap: wrap;
 }
 
 .llm-provider-toolbar {
   display: flex;
-  align-items: flex-end;
   gap: 8px;
-  margin-bottom: 6px;
 }
 
-.llm-provider-toolbar label {
-  flex: 1;
+.llm-provider-toolbar input,
+.llm-model-input label {
   min-width: 0;
+  flex: 1;
 }
 
-.llm-provider-toolbar button {
-  min-height: 36px;
+.llm-provider-option.llm-custom-provider {
+  flex: 0 0 auto;
+  justify-content: center;
+  border-color: var(--border);
   white-space: nowrap;
 }
 
-.llm-provider-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px 6px;
+.llm-provider-list {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  max-height: 372px;
+  overflow-y: auto;
 }
 
 .llm-provider-option,
@@ -266,6 +326,29 @@
   padding: 5px 8px;
 }
 
+.llm-provider-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.llm-provider-status {
+  flex: 0 0 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+
+.llm-provider-status.is-configured {
+  background: #10b981;
+}
+
+.llm-provider-option small {
+  margin-left: auto;
+}
+
 .llm-provider-option small,
 .llm-model-option small {
   font-size: 11px;
@@ -284,26 +367,47 @@
   border-color: var(--muted);
 }
 
-.llm-provider-empty {
-  padding: 7px 0;
+.llm-hint {
   color: var(--muted);
+  font-size: 13px;
+}
+
+.llm-model-input {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+.llm-model-input .button {
+  flex: 0 0 auto;
+  min-height: 38px;
+  padding: 6px 10px;
+  border-radius: 8px;
   font-size: 12px;
 }
 
 .llm-model-options {
   display: flex;
+  align-content: flex-start;
   flex-wrap: wrap;
   gap: 5px;
-  margin-top: 6px;
+  margin-top: 8px;
+  max-height: 112px;
+  overflow-y: auto;
 }
 
 .llm-model-option {
+  flex-wrap: wrap;
+  max-width: 100%;
   padding: 4px 8px;
   border-color: var(--border);
+  overflow-wrap: anywhere;
 }
 
-.settings-section .settings-reminder-actions {
-  margin-top: 6px;
+.llm-connection-fields .reminder-test-status,
+.llm-advice-fields .reminder-test-status {
+  margin: 0;
+  overflow-wrap: anywhere;
 }
 
 .settings-reminder-fallback {
@@ -313,60 +417,6 @@
   gap: 12px;
   font-size: 13px;
   color: var(--muted);
-}
-
-/* 资源用量在设置页内去掉外边框与白底盒子，改为横排纯分割线指标 */
-.settings-section .resource-panel {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-}
-
-.settings-section .resource-panel header {
-  padding-bottom: 12px;
-}
-
-.settings-section .resource-panel header strong {
-  font-size: 13px;
-  color: var(--secondary);
-}
-
-.settings-section .resource-panel header > span {
-  font-size: 10px;
-}
-
-.settings-section .resource-panel dl {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 28px;
-  margin-top: 6px;
-  padding: 18px 0;
-  border-top: 1px solid var(--border);
-  border-bottom: 1px solid var(--border);
-}
-
-.settings-section .resource-panel dl > div + div {
-  margin: 0;
-  padding: 0 0 0 28px;
-  border-top: 0;
-  border-left: 1px solid var(--border);
-}
-
-.settings-section .resource-panel dt {
-  font-size: 12px;
-}
-
-.settings-section .resource-panel dd {
-  font-size: 26px;
-  margin: 8px 0 4px;
-}
-
-.settings-section .resource-panel small,
-.settings-section .resource-panel .resource-cloud-status,
-.settings-section .resource-panel .resource-update {
-  font-size: 11.5px;
 }
 
 @media (max-width: 900px) {
@@ -402,11 +452,19 @@
   }
 
   .settings-content {
+    align-self: stretch;
     max-width: 100%;
   }
+}
 
-  .settings-section .resource-panel {
-    display: block;
+@media (max-width: 760px) {
+  .llm-config-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .llm-provider-list {
+    max-height: 184px;
   }
 }
 
@@ -422,16 +480,5 @@
 
   .settings-section .settings-field-group label {
     max-width: 100%;
-  }
-
-  .settings-section .resource-panel dl {
-    grid-template-columns: 1fr;
-    gap: 16px;
-  }
-
-  .settings-section .resource-panel dl > div + div {
-    padding: 16px 0 0;
-    border-left: 0;
-    border-top: 1px solid var(--border);
   }
 }

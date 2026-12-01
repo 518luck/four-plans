@@ -35,19 +35,39 @@ import {
   credentials,
   validatePasswordInput,
   input,
+  readBoundedJson,
   cookieToken,
   sessionCookie,
 } from "./auth";
-import { exportQuitState, loadQuitState, quitRoute } from "./quit";
+import { generateRecurringTasks } from "./recurringTasks";
+import { exportQuitState, quitRoute } from "./quit";
 import { sendDueQuitFollowups } from "./quitCoach";
 import {
-  loadAdviceConfig,
-  normalizeAdviceEndpoint,
-  parseAdviceProtocol,
-  requestAiAdvice,
-  saveAdviceConfig,
-  toPublicAdviceSettings,
+  deleteLlmProvider,
+  fetchAiModels,
+  loadLlmProviders,
+  resolveLlmConnection,
+  saveLlmProvider,
+  testLlmProvider,
+  toPublicLlmProvider,
+} from "./llm";
+import {
+  loadAdviceSettings,
+  requestAdviceWithBinding,
+  saveAdviceSettings,
 } from "./quitAdvice";
+import {
+  loadMascotSettings,
+  saveMascotSettings,
+} from "./assistant";
+import {
+  cancelAiChatSend,
+  deleteAiChatSession,
+  getAiChatSession,
+  listAiChatSessions,
+  sendAiChatMessage,
+  updateAiChatSession,
+} from "./aiChat";
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
@@ -354,30 +374,6 @@ async function goals(db: DB, now?: Date): Promise<RecurringPlan[]> {
       .all<Row>()
   ).results.map(goalFromRow);
 }
-async function generate(db: DB, now: Date): Promise<void> {
-  const today = beijingDate(now),
-    stamp = now.toISOString();
-  // A single D1 transaction covers all missing occurrences and cursors. The trigger creates
-  // its task only on the first occurrence insert; deleted tasks can never be recreated.
-  await db.batch([
-    db
-      .prepare(
-        `WITH RECURSIVE days(plan_id,day) AS (
-  SELECT id,CASE WHEN generated_until='' THEN start_date ELSE date(generated_until,'+1 day') END FROM recurring_plans WHERE user_id=1 AND start_date<=? AND generated_until<?
-  UNION ALL SELECT plan_id,date(day,'+1 day') FROM days WHERE day<?
- ) INSERT OR IGNORE INTO recurring_occurrences(plan_id,scheduled_date,task_id,created_at)
- SELECT d.plan_id,d.day,lower(hex(randomblob(12))),? FROM days d
- JOIN recurring_revisions r ON r.plan_id=d.plan_id AND r.effective_date=(SELECT MAX(effective_date) FROM recurring_revisions WHERE plan_id=d.plan_id AND effective_date<=d.day)
- WHERE d.day<=? AND r.status='active' AND d.day<=r.end_date`,
-      )
-      .bind(today, today, today, stamp, today),
-    db
-      .prepare(
-        "UPDATE recurring_plans SET generated_until=? WHERE user_id=1 AND start_date<=? AND generated_until<?",
-      )
-      .bind(today, today, today),
-  ]);
-}
 async function findTask(db: DB, id: string): Promise<Task> {
   const row = await db
     .prepare(
@@ -552,7 +548,7 @@ async function goalRoute(
 ): Promise<Response> {
   const today = beijingDate(now),
     stamp = now.toISOString();
-  await generate(db, now);
+  await generateRecurringTasks(db, now);
   if (request.method === "GET" && !id) return json(await goals(db, now));
   if (request.method === "POST" && !id) {
     const body = await input(request, ["title", "notes", "start", "end"]);
@@ -588,7 +584,7 @@ async function goalRoute(
         stamp,
       )
       .run();
-    await generate(db, now);
+    await generateRecurringTasks(db, now);
     return json(goal, 201);
   }
   if (request.method === "PATCH" && id) {
@@ -709,7 +705,7 @@ async function goalRoute(
     }
     const [result] = await db.batch(statements);
     if (!result.meta.changes) conflict();
-    if (resuming) await generate(db, now);
+    if (resuming) await generateRecurringTasks(db, now);
     return json(goal);
   }
   throw new HttpError(404, "接口不存在", "not_found");
@@ -886,7 +882,7 @@ async function recurringCheckinRoute(
     bad("该日期不在有效打卡周期内");
   }
 
-  await generate(db, now);
+  await generateRecurringTasks(db, now);
   const occurrence = await db
     .prepare(
       "SELECT task_id FROM recurring_occurrences WHERE plan_id=? AND scheduled_date=?",
@@ -949,26 +945,10 @@ async function quote(db: DB, env: Env, now: Date): Promise<Response> {
       { signal: AbortSignal.timeout(3000) },
     );
     if (!response.ok) throw new Error("unavailable");
-    const reader = response.body!.getReader();
-    let size = 0;
-    const parts: Uint8Array[] = [];
-    for (;;) {
-      const next = await reader.read();
-      if (next.done) break;
-      size += next.value.byteLength;
-      if (size > 16384) {
-        await reader.cancel();
-        throw new Error("too large");
-      }
-      parts.push(next.value);
-    }
-    const content = new Uint8Array(size);
-    let offset = 0;
-    for (const part of parts) {
-      content.set(part, offset);
-      offset += part.length;
-    }
-    const body = JSON.parse(new TextDecoder().decode(content));
+    const body = (await readBoundedJson(response)) as {
+      text?: unknown[];
+      author?: unknown[];
+    };
     const value =
       typeof body.text?.[0] === "string"
         ? body.text[0].trim().replace(/\s+/g, " ")
@@ -1019,7 +999,6 @@ async function api(request: Request, env: Env): Promise<Response> {
       username = await currentUser(db, request, stamp);
     return json({
       configured: !!owner,
-      bootstrapRequired: !owner,
       user: username ? { username } : null,
     });
   }
@@ -1161,7 +1140,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     /^\/api\/recurring\/([a-f0-9]{24})\/records$/,
   );
   if (recordsMatch && request.method === "GET") {
-    await generate(db, now);
+    await generateRecurringTasks(db, now);
     return json(await getRecurringHistory(db, recordsMatch[1], now));
   }
   const checkinMatch = path.match(
@@ -1195,7 +1174,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (path === "/api/board" && request.method === "GET") {
     const date = url.searchParams.get("date") || beijingDate(now),
       bounds = periods(date);
-    await generate(db, now);
+    await generateRecurringTasks(db, now);
     const tasks = await readTasks(db);
     const buckets: Record<Task["bucket"], Task[]> = {
         today: [],
@@ -1304,7 +1283,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       )
         bad("请选择有效年份");
     }
-    await generate(db, now);
+    await generateRecurringTasks(db, now);
     return json(statistics(await readTasks(db), now, year));
   }
   if (path === "/api/statistics/day" && request.method === "GET") {
@@ -1312,58 +1291,137 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
       bad("日期格式无效，请输入 YYYY-MM-DD");
     }
-    await generate(db, now);
+    await generateRecurringTasks(db, now);
     const tasks = await readTasks(db);
     return json(dayDetail(tasks, date));
   }
-  if (path === "/api/settings/advice") {
+  if (path === "/api/assistant/settings") {
+    if (request.method === "GET") return json(await loadMascotSettings(db));
+    if (request.method === "PUT") {
+      const body = await input(request, ["providerId", "model", "persona"]);
+      return json(await saveMascotSettings(db, body, stamp));
+    }
+  }
+  if (path === "/api/chat/sessions" && request.method === "GET")
+    return json(await listAiChatSessions(db, url.searchParams.get("cursor")));
+  const chatSession = path.match(/^\/api\/chat\/sessions\/([a-f0-9]{24})$/);
+  if (chatSession) {
+    const id = chatSession[1];
+    if (request.method === "GET") return json(await getAiChatSession(db, id));
+    if (request.method === "PATCH") {
+      const body = await input(request, [
+        "title",
+        "persona",
+        "providerId",
+        "model",
+        "includeContext",
+      ]);
+      return json(await updateAiChatSession(db, id, body, stamp));
+    }
+    if (request.method === "DELETE") {
+      await deleteAiChatSession(db, id);
+      return new Response(null, { status: 204 });
+    }
+  }
+  if (path === "/api/chat/send" && request.method === "POST") {
+    const body = await input(
+      request,
+      ["sessionId", "requestId", "content", "persona", "providerId", "model", "includeContext"],
+      64 * 1024,
+    );
+    return json(await sendAiChatMessage(db, body, now, request.signal));
+  }
+  const chatSend = path.match(/^\/api\/chat\/send\/([a-f0-9]{32})$/);
+  if (chatSend && request.method === "DELETE") {
+    await cancelAiChatSend(db, chatSend[1], now);
+    return new Response(null, { status: 204 });
+  }
+  if (path === "/api/settings/llm-providers") {
     if (request.method === "GET") {
-      return json(toPublicAdviceSettings(await loadAdviceConfig(db)));
+      return json({
+        providers: (await loadLlmProviders(db)).map(toPublicLlmProvider),
+      });
     }
     if (request.method === "PUT") {
-      const body = await input(request, [
-        "enabled",
-        "protocol",
-        "baseUrl",
-        "model",
-        "apiKey",
-        "clearApiKey",
-      ]);
-      const protocol = parseAdviceProtocol(body.protocol);
-      const current = await loadAdviceConfig(db);
-      const enabled = boolean(body.enabled);
-      const baseUrl = text(body.baseUrl, "").trim();
-      const model = text(body.model, "").trim();
-      const newApiKey =
-        body.apiKey !== undefined ? text(body.apiKey, "").trim() : "";
-      const clearApiKey = body.clearApiKey === true;
-      const apiKey = clearApiKey ? "" : newApiKey || current.apiKey;
-      if (baseUrl) normalizeAdviceEndpoint(baseUrl, protocol);
-      if (enabled) {
-        if (!baseUrl) bad("开启 AI 劝告时请填写模型 API 地址");
-        if (!model) bad("开启 AI 劝告时请填写模型名称");
-        if (!apiKey) bad("开启 AI 劝告时请填写 API Key");
-      }
-      const next = { enabled, protocol, baseUrl, model, apiKey };
-      await saveAdviceConfig(db, next, stamp);
-      return json(toPublicAdviceSettings(next));
+      const body = await input(
+        request,
+        [
+          "id",
+          "name",
+          "protocol",
+          "baseUrl",
+          "defaultModel",
+          "models",
+          "apiKey",
+          "clearApiKey",
+        ],
+        128 * 1024,
+      );
+      return json(await saveLlmProvider(db, body, stamp));
+    }
+  }
+  const providerMatch = path.match(
+    /^\/api\/settings\/llm-providers\/([a-zA-Z0-9_-]+)$/,
+  );
+  if (providerMatch && request.method === "DELETE") {
+    const providers = await deleteLlmProvider(db, providerMatch[1]);
+    return json({ providers: providers.map(toPublicLlmProvider) });
+  }
+  if (
+    path === "/api/settings/llm-providers/models" &&
+    request.method === "POST"
+  ) {
+    const body = await input(request, [
+      "providerId",
+      "protocol",
+      "baseUrl",
+      "apiKey",
+    ]);
+    return json(await fetchAiModels(db, body));
+  }
+  if (
+    path === "/api/settings/llm-providers/test" &&
+    request.method === "POST"
+  ) {
+    const body = await input(request, [
+      "providerId",
+      "protocol",
+      "baseUrl",
+      "model",
+      "apiKey",
+    ]);
+    const reply = await testLlmProvider(await resolveLlmConnection(db, body));
+    return json({ status: "ok", reply });
+  }
+  if (path === "/api/settings/advice") {
+    if (request.method === "GET") return json(await loadAdviceSettings(db));
+    if (request.method === "PUT") {
+      const body = await input(request, ["enabled", "providerId", "model"]);
+      return json(
+        await saveAdviceSettings(
+          db,
+          {
+            enabled: boolean(body.enabled),
+            providerId: text(body.providerId, "").trim(),
+            model: text(body.model, "").trim(),
+          },
+          stamp,
+        ),
+      );
     }
   }
   if (path === "/api/settings/advice/test" && request.method === "POST") {
-    const body = await input(request, ["protocol", "baseUrl", "model", "apiKey"]);
-    const current = await loadAdviceConfig(db);
-    const protocol = parseAdviceProtocol(body.protocol, current.protocol);
-    const baseUrl = text(body.baseUrl, current.baseUrl).trim();
-    const model = text(body.model, current.model).trim();
-    const apiKey = text(body.apiKey, "").trim() || current.apiKey;
-    if (!baseUrl) bad("请先填写模型 API 地址");
-    if (!model) bad("请先填写模型名称");
-    if (!apiKey) bad("请先填写 API Key");
-    const state = await loadQuitState(db, now);
-    const advice = await requestAiAdvice(
-      { enabled: true, protocol, baseUrl, model, apiKey },
-      state,
+    const body = await input(request, ["providerId", "model"]);
+    const current = await loadAdviceSettings(db);
+    const providerId = text(body.providerId, current.providerId).trim();
+    const model = text(
+      body.model,
+      providerId === current.providerId ? current.model : "",
+    ).trim();
+    const advice = await requestAdviceWithBinding(
+      db,
       now,
+      { providerId, model },
     );
     return json({ status: "ok", advice });
   }
@@ -1371,7 +1429,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     return quitRoute(request, db, now, path.slice("/api/quit".length));
   }
   if (path === "/api/export" && request.method === "GET") {
-    await generate(db, now);
+    await generateRecurringTasks(db, now);
     const response = json({
       formatVersion: 2,
       exportedAt: stamp,

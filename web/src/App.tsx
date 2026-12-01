@@ -13,6 +13,7 @@ import {
 import {
   CalendarX,
   CigaretteOff,
+  FolderOpen,
   Repeat2,
   CalendarDays,
   Check,
@@ -31,6 +32,7 @@ import {
   X,
   Bell,
   Monitor,
+  MessageCircle,
   Settings2,
 } from "lucide-react";
 import {
@@ -47,6 +49,7 @@ import {
   Moon,
   Pencil,
   Plus,
+  RecurringNavIcon,
   RotateCcw,
   Sun,
   Target,
@@ -59,10 +62,15 @@ import {
   useReducedMotion,
 } from "motion/react";
 import {
+  BoopFaceMascot,
   CheckKey,
   HoldToConfirmButton,
   ProgressRing,
   RollingNumber,
+  isInOpenSelect,
+  type BoopFaceActivity,
+  type BoopFaceCueKind,
+  type BoopFaceUpdate,
 } from "./interactions";
 import {
   ApiError,
@@ -78,9 +86,14 @@ import {
   type DailyQuote,
 } from "./api";
 import { BoardUpdates } from "./boardUpdates";
+import BoardChatInput from "./BoardChatInput";
 import StarSea from "./StarSea";
 import RecurringPanel from "./RecurringPanel";
-import ReschedulePanel from "./ReschedulePanel";
+import PlanReviewPanel from "./PlanReviewPanel";
+import type { AiChatMessage } from "../../shared/contracts";
+import MascotReplyBubble from "./MascotReplyBubble";
+import type { SettingsSectionId } from "./SettingsPage";
+import { useMascotSettings } from "./useMascotSettings";
 import {
   clearQuitWarningCache,
   warmQuitWarnings,
@@ -94,7 +107,6 @@ const definitions = {
     hint: "写下可以直接开始的行动",
     action: "添加今天的行动",
     icon: Focus,
-    number: "01",
   },
   three: {
     title: "三天计划",
@@ -103,7 +115,6 @@ const definitions = {
     hint: "放入近期行动，准备好后移到今天",
     action: "添加近期行动",
     icon: Clock3,
-    number: "02",
   },
   week: {
     title: "周计划",
@@ -112,7 +123,6 @@ const definitions = {
     hint: "写下 1–3 个希望达成的成果",
     action: "添加本周成果",
     icon: Flag,
-    number: "03",
   },
   month: {
     title: "月计划",
@@ -121,13 +131,23 @@ const definitions = {
     hint: "确定 1–3 个最重要的目标",
     action: "添加本月目标",
     icon: Target,
-    number: "04",
   },
 } as const;
 const order: Bucket[] = ["today", "three", "week", "month"];
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
+const AiChatPage = lazy(() => import("./AiChatPage"));
+const navigation = [
+  ["chat", "AI 聊天", MessageCircle],
+  ["board", "计划总览", LayoutGrid],
+  ["statistics", "计划统计", ChartColumnIncreasing],
+  ["recurring", "持久计划", RecurringNavIcon],
+  ["review", "计划整理", FolderOpen],
+  ["quit", "戒烟追踪", CigaretteOff],
+  ["settings", "个人设置", Settings2],
+] as const;
+type View = (typeof navigation)[number][0];
 type Theme = "light" | "dark";
 type ThemeMode = "light" | "dark" | "system";
 
@@ -204,19 +224,41 @@ function moveDate(task: Task, bucket: Bucket, anchor: string): string {
     : addDays(anchor, 1);
 }
 
-function Brand({ compact = false }: { compact?: boolean }) {
+function Brand({
+  mascot,
+  onResetView,
+}: {
+  mascot?: ReactNode;
+  onResetView?: () => void;
+}) {
+  const copy = (
+    <>
+      <strong>四格计划</strong>
+      <small>把计划落在今天</small>
+    </>
+  );
   return (
     <div className="brand">
-      <span className="brand-mark" aria-hidden="true">
-        <i />
-        <i />
-        <i />
-        <i />
-      </span>
-      <div>
-        <strong>四格计划</strong>
-        {!compact && <small>把计划落在今天</small>}
-      </div>
+      {mascot ?? (
+        <span className="brand-mark" aria-hidden="true">
+          <i />
+          <i />
+          <i />
+          <i />
+        </span>
+      )}
+      {onResetView ? (
+        <button
+          type="button"
+          className="brand-copy brand-home-btn"
+          title="回到今日计划总览"
+          onClick={onResetView}
+        >
+          {copy}
+        </button>
+      ) : (
+        <div className="brand-copy">{copy}</div>
+      )}
     </div>
   );
 }
@@ -252,7 +294,8 @@ function Modal({
       first?.focus();
     }, 0);
     const handle = (event: KeyboardEvent) => {
-      if (event.key === "Escape") close.current();
+      if (event.key === "Escape" && !isInOpenSelect(event.target))
+        close.current();
       if (event.key !== "Tab") return;
       const items = Array.from(
         panel.current?.querySelectorAll<HTMLElement>(
@@ -316,11 +359,9 @@ function Modal({
 
 function AuthScreen({
   configured,
-  bootstrapRequired = false,
   onSuccess,
 }: {
   configured: boolean;
-  bootstrapRequired?: boolean;
   onSuccess: (username: string) => void;
 }) {
   const [username, setUsername] = useState(configured ? "" : "我的计划");
@@ -342,7 +383,7 @@ function AuthScreen({
           body: jsonBody({
             username,
             password,
-            ...(!hasAccount && bootstrapRequired ? { accessKey } : {}),
+            ...(!hasAccount ? { accessKey } : {}),
           }),
         },
       );
@@ -440,7 +481,7 @@ function AuthScreen({
               </button>
             </div>
           </label>
-          {!hasAccount && bootstrapRequired && (
+          {!hasAccount && (
             <label>
               初始化密钥
               <input
@@ -896,11 +937,18 @@ function TaskRow({
 
 export default function App() {
   const reduceMotion = useReducedMotion();
-  const [view, setView] = useState<
-    "board" | "statistics" | "recurring" | "reschedule" | "quit" | "settings"
-  >("board");
+  const [view, setView] = useState<View>(() =>
+    location.hash === "#chat" ? "chat" : "board",
+  );
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
+    if (view === "chat" || location.hash === "#chat") {
+      history.replaceState(
+        null,
+        "",
+        view === "chat" ? "#chat" : location.pathname + location.search,
+      );
+    }
   }, [view]);
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     try {
@@ -958,6 +1006,40 @@ export default function App() {
   );
   const [session, setSession] = useState<Session | null>(null);
   const [initialError, setInitialError] = useState("");
+  const [mascot, setMascot] = useState<{
+    quit: BoopFaceActivity;
+    aiChat: BoopFaceActivity;
+    feedback?: { id: number; action: NonNullable<BoopFaceUpdate["action"]> };
+  }>({ quit: {}, aiChat: {} });
+  const [mascotReply, setMascotReply] = useState<AiChatMessage | null>(null);
+  const dismissMascotReply = useCallback(() => setMascotReply(null), []);
+  const [settingsTarget, setSettingsTarget] = useState<SettingsSectionId>();
+  const clearSettingsTarget = useCallback(() => setSettingsTarget(undefined), []);
+  const mascotCue = useRef<((kind: BoopFaceCueKind) => void) | null>(null);
+  const welcomedUser = useRef<string>(undefined);
+  const updateMascotActivity = useCallback((source: "quit" | "aiChat", update: BoopFaceUpdate) => {
+    setMascot((current) => {
+      const activity = current[source];
+      const {
+        waiting = activity.waiting,
+        typing = activity.typing,
+        action,
+      } = update;
+      if (!action && waiting === activity.waiting && typing === activity.typing)
+        return current;
+      return {
+        ...current,
+        [source]: { waiting, typing },
+        feedback: action
+          ? { id: (current.feedback?.id ?? 0) + 1, action }
+          : current.feedback,
+      };
+    });
+  }, []);
+  const updateAiChatMascot = useCallback(
+    (update: BoopFaceUpdate) => updateMascotActivity("aiChat", update),
+    [updateMascotActivity],
+  );
   const [anchor, setAnchor] = useState(today);
   const [board, setBoard] = useState<Board | null>(null);
   const boardUpdates = useRef(new BoardUpdates());
@@ -982,12 +1064,12 @@ export default function App() {
   );
   const boardRef = useRef<Board | null>(null);
   boardRef.current = board;
-  function displayBoard() {
+  const displayBoard = useCallback(() => {
     const next = boardUpdates.current.snapshot();
     boardRef.current = next;
     setBoard(next);
-  }
-  function clearBoard() {
+  }, []);
+  const clearBoard = useCallback(() => {
     ++sessionGeneration.current;
     ++sequence.current;
     boardUpdates.current.clear();
@@ -995,8 +1077,12 @@ export default function App() {
     setUpdatingTaskIds(new Set());
     busyRef.current = false;
     setBusy(false);
+    welcomedUser.current = undefined;
+    setMascot({ quit: {}, aiChat: {} });
+    setMascotReply(null);
+    setSettingsTarget(undefined);
     displayBoard();
-  }
+  }, [displayBoard]);
   const pointerDragRef = useRef<{
     task: Task;
     pointerId: number;
@@ -1010,7 +1096,6 @@ export default function App() {
   const [draggedTask, setDraggedTask] = useState<Task | null>(null);
   const [dropBucket, setDropBucket] = useState<Bucket | null>(null);
   const [remove, setRemove] = useState<Task | null>(null);
-  const [showTrash, setShowTrash] = useState(false);
   const [purge, setPurge] = useState<Task | null>(null);
   const [showRules, setShowRules] = useState(false);
   const [adviceConfigVersion, setAdviceConfigVersion] = useState(0);
@@ -1050,6 +1135,11 @@ export default function App() {
       error ? 6500 : 3500,
     );
   }, []);
+  const handleSessionExpired = useCallback(() => {
+    setSession({ configured: true, user: null });
+    clearBoard();
+    notify("登录已过期，请重新登录", true);
+  }, [clearBoard, notify]);
   const bootstrap = useCallback(async () => {
     setInitialError("");
     try {
@@ -1137,6 +1227,29 @@ export default function App() {
     };
   }, [draggedTask]);
   const username = session?.user?.username;
+  const mascotSettings = useMascotSettings(
+    username,
+    view === "board" || view === "settings" || view === "chat",
+    handleSessionExpired,
+    sessionGeneration,
+  );
+  useEffect(() => {
+    if (!username) return;
+    let wasHidden = document.hidden;
+    function welcome() {
+      welcomedUser.current = username;
+      mascotCue.current?.("welcome");
+    }
+    if (!wasHidden && welcomedUser.current !== username) welcome();
+    function handleVisibilityChange() {
+      const isHidden = document.hidden;
+      if (wasHidden && !isHidden) welcome();
+      wasHidden = isHidden;
+    }
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () =>
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+  }, [username]);
   const quoteDate = today();
   useEffect(() => {
     if (!username) {
@@ -1182,14 +1295,12 @@ export default function App() {
     } catch (error) {
       if (current !== sequence.current)
         return lastBoardSequence.current > current;
-      if (error instanceof ApiError && error.status === 401) {
-        setSession({ configured: true, user: null });
-        clearBoard();
-        notify("登录已过期，请重新登录", true);
-      } else setSync("offline");
+      if (error instanceof ApiError && error.status === 401)
+        handleSessionExpired();
+      else setSync("offline");
       return false;
     }
-  }, [anchor, username, notify]);
+  }, [anchor, displayBoard, handleSessionExpired, username]);
   const loadBoardRef = useRef(loadBoard);
   loadBoardRef.current = loadBoard;
 
@@ -1267,7 +1378,8 @@ export default function App() {
   ): Promise<boolean> {
     if (updatingTaskIdsRef.current.has(task.id)) return false;
 
-    if (change.done === true) {
+    if (change.done === true && !task.done) {
+      mascotCue.current?.("task_done");
       const words = [
         "又向前走了一步。",
         "今天的努力，已经留下了记录。",
@@ -1357,6 +1469,25 @@ export default function App() {
     setDraggedTask(null);
     setDropBucket(null);
   }
+  function navigate(nextView: View) {
+    if (nextView === view) return;
+    setView(nextView);
+    mascotCue.current?.(
+      nextView === "board"
+        ? "restore_view"
+        : nextView === "quit"
+          ? "quit_enter"
+          : "tab_switch",
+    );
+  }
+  function resetView() {
+    const date = today();
+    if (view === "board" && expandedBucket === null && anchor === date) return;
+    setView("board");
+    setExpandedBucket(null);
+    setAnchor(date);
+    mascotCue.current?.("restore_view");
+  }
   async function exportPlans() {
     try {
       const data = await request<unknown>("/api/export");
@@ -1384,7 +1515,6 @@ export default function App() {
       setExpandedBucket(null);
       endDrag();
       setRemove(null);
-      setShowTrash(false);
       setDailyQuote(null);
       setPurge(null);
       setView("board");
@@ -1419,7 +1549,6 @@ export default function App() {
         <AuthScreen
           key={String(session.configured)}
           configured={session.configured}
-          bootstrapRequired={session.bootstrapRequired}
           onSuccess={(username) =>
             setSession({ configured: true, user: { username } })
           }
@@ -1440,10 +1569,6 @@ export default function App() {
   const ratio = todayTasks.length
     ? Math.round((completedToday / todayTasks.length) * 100)
     : 0;
-  const carryovers = currentBoard?.carryovers || [];
-  const cancelled = currentBoard?.cancelled || [];
-  const rescheduleCount = carryovers.length + cancelled.length;
-  const trash = currentBoard?.trash || [];
   const syncIcon =
     sync === "offline" ? (
       <CloudOff size={14} />
@@ -1565,50 +1690,69 @@ export default function App() {
     );
   };
 
+  function openSettingsSection(section: SettingsSectionId) {
+    setSettingsTarget(section);
+    navigate("settings");
+  }
+
+  function navButton(
+    [key, label, Icon]: (typeof navigation)[number],
+    className = "",
+  ) {
+    const active = view === key;
+    return (
+      <button
+        key={key}
+        className={`nav-item${className ? ` ${className}` : ""}${active ? " active" : ""}`}
+        aria-current={active ? "page" : undefined}
+        onClick={() => navigate(key)}
+      >
+        {active && (
+          <motion.span
+            layoutId="sidebar-active-pill"
+            className="nav-active-pill"
+            transition={
+              reduceMotion
+                ? { duration: 0 }
+                : { type: "spring", stiffness: 460, damping: 32 }
+            }
+          />
+        )}
+        <Icon size={18} />
+        {label}
+        {active && <span className="nav-active-dot" />}
+      </button>
+    );
+  }
+
   return (
-    <div className="app-shell">
+    <div className={view === "chat" ? "app-shell is-ai-chat" : "app-shell"}>
       <aside className="sidebar">
-        <Brand />
+        <Brand
+          mascot={
+            <div className="mascot-reply-anchor" aria-live="polite">
+              <BoopFaceMascot
+                ref={mascotCue}
+                size={48}
+                waiting={mascot.aiChat.waiting || mascot.quit.waiting}
+                typing={mascot.aiChat.typing || mascot.quit.typing}
+                feedback={mascot.feedback}
+              />
+              {view === "board" && mascotReply && (
+                <MascotReplyBubble
+                  key={mascotReply.id}
+                  text={mascotReply.content}
+                  onDismiss={dismissMascotReply}
+                />
+              )}
+            </div>
+          }
+          onResetView={resetView}
+        />
+        {navButton(navigation[0], "sidebar-chat-entry")}
         <div className="sidebar-section-label">我的空间</div>
         <nav aria-label="主导航">
-          {(
-            [
-              ["board", "计划总览", LayoutGrid],
-              ["statistics", "计划统计", ChartColumnIncreasing],
-              ["recurring", "持久计划", Repeat2],
-              ["reschedule", "待重新安排", RotateCcw],
-              ["quit", "戒烟追踪", CigaretteOff],
-              ["settings", "个人设置", Settings2],
-            ] as const
-          ).map(([key, label, Icon]) => {
-            const active = view === key;
-            return (
-              <button
-                key={key}
-                className={`nav-item${active ? " active" : ""}`}
-                onClick={() => setView(key)}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="sidebar-active-pill"
-                    className="nav-active-pill"
-                    transition={
-                      reduceMotion
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 460, damping: 32 }
-                    }
-                  />
-                )}
-                <Icon size={18} />
-                {label}
-                {active && <span className="nav-active-dot" />}
-              </button>
-            );
-          })}
-          <button className="nav-item" onClick={() => setShowTrash(true)}>
-            <Trash2 size={18} />
-            回收站
-          </button>
+          {navigation.slice(1).map((item) => navButton(item))}
         </nav>
         <div className="sidebar-bottom">
           <button className="nav-item" onClick={() => setShowRules(true)}>
@@ -1623,7 +1767,7 @@ export default function App() {
             <button
               className="profile-open"
               aria-label="打开个人设置"
-              onClick={() => setView("settings")}
+              onClick={() => navigate("settings")}
             >
               <span className="avatar">{username?.slice(0, 1)}</span>
               <div>
@@ -1647,39 +1791,43 @@ export default function App() {
             <LayoutGrid size={14} />
             <span>我的空间</span>
             <ChevronRight size={13} />
-            <strong>
-              {view === "statistics"
-                ? "计划统计"
-                : view === "recurring"
-                  ? "持久计划"
-                  : view === "reschedule"
-                    ? "待重新安排"
-                    : view === "quit"
-                      ? "戒烟追踪"
-                      : view === "settings"
-                        ? "个人设置"
-                        : "计划总览"}
-            </strong>
+            <strong>{navigation.find(([key]) => key === view)?.[1]}</strong>
           </div>
           <div className="header-actions">
             <button
               className="icon-button mobile-utility"
-              aria-label="打开持久计划"
-              onClick={() => setView("recurring")}
+              aria-label="打开 AI 聊天"
+              aria-current={view === "chat" ? "page" : undefined}
+              onClick={() => navigate("chat")}
             >
-              <Repeat2 size={16} />
+              <MessageCircle size={16} />
+            </button>
+            <button
+              className="icon-button mobile-utility"
+              aria-label="打开计划统计"
+              aria-current={view === "statistics" ? "page" : undefined}
+              onClick={() => navigate("statistics")}
+            >
+              <ChartColumnIncreasing size={16} />
+            </button>
+            <button
+              className="icon-button mobile-utility"
+              aria-label="打开持久计划"
+              onClick={() => navigate("recurring")}
+            >
+              <RecurringNavIcon size={16} />
             </button>
             <button
               className="icon-button mobile-utility"
               aria-label="打开戒烟追踪"
-              onClick={() => setView("quit")}
+              onClick={() => navigate("quit")}
             >
               <CigaretteOff size={16} />
             </button>
             <button
               className="icon-button mobile-utility"
               aria-label="打开个人设置"
-              onClick={() => setView("settings")}
+              onClick={() => navigate("settings")}
             >
               <Settings2 size={16} />
             </button>
@@ -1704,10 +1852,11 @@ export default function App() {
             </div>
             <button
               className="icon-button mobile-utility"
-              aria-label="打开回收站"
-              onClick={() => setShowTrash(true)}
+              aria-label="打开计划整理"
+              aria-current={view === "review" ? "page" : undefined}
+              onClick={() => navigate("review")}
             >
-              <Trash2 size={16} />
+              <FolderOpen size={16} />
             </button>
             <button
               className="icon-button mobile-utility"
@@ -1725,7 +1874,22 @@ export default function App() {
             </button>
           </div>
         </header>
-        {view === "recurring" ? (
+        {view === "chat" ? (
+          <Suspense
+            fallback={
+              <div className="statistics-loading" role="status">
+                正在打开 AI 聊天…
+              </div>
+            }
+          >
+            <AiChatPage
+              config={mascotSettings}
+              onOpenProviders={() => openSettingsSection("llm-providers")}
+              onMascotChange={updateAiChatMascot}
+              onUnauthorized={handleSessionExpired}
+            />
+          </Suspense>
+        ) : view === "recurring" ? (
           <RecurringPanel
             plans={board?.recurringPlans}
             busy={busy}
@@ -1767,20 +1931,32 @@ export default function App() {
               onRetry={() => void loadBoard()}
               onNavigateToDay={(targetDate) => {
                 setAnchor(targetDate);
-                setView("board");
+                navigate("board");
               }}
             />
           </Suspense>
-        ) : view === "reschedule" ? (
-          <ReschedulePanel
-            carryovers={carryovers}
-            cancelled={cancelled}
+        ) : view === "review" ? (
+          <PlanReviewPanel
+            board={currentBoard}
+            offline={sync === "offline"}
+            onRetry={() => void loadBoard()}
+            onRestore={(task) =>
+              void mutate(
+                () =>
+                  request(`/api/trash/${task.id}/restore`, {
+                    method: "POST",
+                    body: jsonBody({ version: task.version }),
+                  }),
+                "计划已恢复",
+              )
+            }
+            onPurge={setPurge}
             busy={busy}
             updatingTaskIds={updatingTaskIds}
             onUpdate={update}
             onOpenEditor={setEditor}
-            onDelete={(task: Task) => setRemove(task)}
-            onBackToBoard={() => setView("board")}
+            onDelete={setRemove}
+            onBackToBoard={() => navigate("board")}
             onScheduledToday={setAnchor}
           />
         ) : view === "quit" ? (
@@ -1793,14 +1969,10 @@ export default function App() {
             }
           >
             <QuitSmokingPanel
-              onNotify={(msg, isError) => notify(msg, isError)}
-              onOpenSettings={() => setView("settings")}
+              onNotify={notify}
+              onOpenSettings={() => navigate("settings")}
               adviceConfigVersion={adviceConfigVersion}
-              onUnauthorized={() => {
-                setSession({ configured: true, user: null });
-                clearBoard();
-                notify("登录已过期，请重新登录", true);
-              }}
+              onUnauthorized={handleSessionExpired}
             />
           </Suspense>
         ) : view === "settings" ? (
@@ -1814,6 +1986,9 @@ export default function App() {
           >
             <SettingsPage
               username={username}
+              mascotSettings={mascotSettings}
+              targetSection={settingsTarget}
+              onSectionOpened={clearSettingsTarget}
               themeToggle={themeToggle()}
               autoRipple={autoRipple}
               onChangeAutoRipple={setAutoRipple}
@@ -1826,11 +2001,7 @@ export default function App() {
               }}
               onAdviceChanged={() => setAdviceConfigVersion((v) => v + 1)}
               onNotify={(msg, isError) => notify(msg, isError)}
-              onUnauthorized={() => {
-                setSession({ configured: true, user: null });
-                clearBoard();
-                notify("登录已过期，请重新登录", true);
-              }}
+              onUnauthorized={handleSessionExpired}
             />
           </Suspense>
         ) : (
@@ -1840,7 +2011,22 @@ export default function App() {
                 <h1>
                   让每一天，都有方向<span className="heading-dot">.</span>
                 </h1>
-                <p>看清今天的重点，也记得远处的目标。</p>
+                {dailyQuote?.date === quoteDate && anchor === quoteDate && (
+                  <p className="daily-quote">
+                    {dailyQuote.text}
+                    {!dailyQuote.fallback && (
+                      <a
+                        className="quote-credit"
+                        href="https://api.vsaa.cn/detail/19"
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        {dailyQuote.author ? `${dailyQuote.author} · ` : ""}
+                        万象语录
+                      </a>
+                    )}
+                  </p>
+                )}
               </div>
               <div className="date-controls">
                 <button
@@ -1948,44 +2134,6 @@ export default function App() {
                 </p>
               </div>
             </section>
-            {dailyQuote?.date === quoteDate && anchor === quoteDate && (
-              <div className="daily-quote">
-                <p>{dailyQuote.text}</p>
-                {!dailyQuote.fallback && (
-                  <a
-                    className="quote-credit"
-                    href="https://api.vsaa.cn/detail/19"
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {dailyQuote.author ? `${dailyQuote.author} · ` : ""}万象语录
-                  </a>
-                )}
-              </div>
-            )}
-            <div className="board-toolbar">
-              <span>
-                <i className="legend-dot" />
-                四个时间尺度，一份清晰的计划
-              </span>
-              <div className="board-toolbar-actions">
-                <button
-                  className="review-button"
-                  onClick={() => setView("statistics")}
-                >
-                  <ChartColumnIncreasing size={14} />
-                  计划统计
-                </button>
-                <button
-                  className="review-button"
-                  onClick={() => setView("reschedule")}
-                >
-                  <RotateCcw size={14} />
-                  待重新安排
-                  {rescheduleCount > 0 && <b>{rescheduleCount}</b>}
-                </button>
-              </div>
-            </div>
             <LayoutGroup>
               <motion.section
                 ref={boardGrid}
@@ -2067,11 +2215,12 @@ export default function App() {
                                 ? "还原四宫格"
                                 : "放大这一格"
                             }
-                            onClick={() =>
-                              setExpandedBucket((current) =>
-                                current === bucket ? null : bucket,
-                              )
-                            }
+                            onClick={() => {
+                              if (expandedBucket === bucket) {
+                                setExpandedBucket(null);
+                                mascotCue.current?.("restore_view");
+                              } else setExpandedBucket(bucket);
+                            }}
                             disabled={!!draggedTask}
                           >
                             {expandedBucket === bucket ? (
@@ -2153,27 +2302,6 @@ export default function App() {
                           </div>
                         )}
                       </motion.div>
-                      <motion.footer
-                        layout={!reduceMotion}
-                        layoutDependency={expandedBucket}
-                        className="card-footer"
-                      >
-                        <motion.div
-                          className="card-footer-content"
-                          layout={reduceMotion ? false : "position"}
-                          layoutDependency={expandedBucket}
-                        >
-                          <button
-                            className="add-task-button"
-                            onClick={() => setEditor({ bucket })}
-                            disabled={busy || !currentBoard}
-                          >
-                            <Plus size={16} />
-                            {definition.action}
-                          </button>
-                          <span>{definition.number}</span>
-                        </motion.div>
-                      </motion.footer>
                     </motion.article>
                   );
                 })}
@@ -2190,6 +2318,12 @@ export default function App() {
                 </button>
               </motion.footer>
             </LayoutGroup>
+            <BoardChatInput
+              config={mascotSettings}
+              onReply={setMascotReply}
+              onMascotChange={updateAiChatMascot}
+              onUnauthorized={handleSessionExpired}
+            />
           </>
         )}
       </main>
@@ -2258,7 +2392,7 @@ export default function App() {
           <div className="delete-copy">
             <p>「{remove.title}」将从计划列表中移除，保留在回收站。</p>
             <small>
-              可在回收站恢复；如果只是晚一点做，也可以编辑计划日期。
+              如果想晚点做，可以改期。移除后，可在「计划整理」的回收站恢复。
             </small>
           </div>
           <div className="modal-footer">
@@ -2288,95 +2422,6 @@ export default function App() {
             >
               移入回收站
             </button>
-          </div>
-        </Modal>
-      )}
-      {showTrash && !purge && (
-        <Modal
-          title={`回收站${trash.length ? ` · ${trash.length}` : ""}`}
-          wide
-          onClose={() => {
-            if (!busy) setShowTrash(false);
-          }}
-        >
-          <p className="review-intro">
-            已删除的计划会保留在这里，不会自动清理。恢复时保留原日期和完成状态，过期未完成的计划会回到“待重新安排”。永久删除后无法恢复。
-          </p>
-          <div className="review-list trash-list">
-            {!currentBoard ? (
-              <div className="review-empty">
-                <p>
-                  {sync === "offline"
-                    ? "暂时无法读取回收站，请重新连接。"
-                    : "正在读取回收站…"}
-                </p>
-                {sync === "offline" && (
-                  <button
-                    className="button secondary"
-                    onClick={() => void loadBoard()}
-                  >
-                    重新连接
-                  </button>
-                )}
-              </div>
-            ) : trash.length ? (
-              trash.map((task) => (
-                <div className="review-item" key={task.id}>
-                  <div>
-                    <span className={`bucket-chip ${task.bucket}`}>
-                      {definitions[task.bucket].title}
-                    </span>
-                    <small>
-                      {task.date} · {task.done ? "已完成" : "未完成"}
-                    </small>
-                    <h3>{task.title}</h3>
-                    {task.notes && <p className="trash-notes">{task.notes}</p>}
-                    <p>
-                      删除于{" "}
-                      {new Date(task.deletedAt!).toLocaleString("zh-CN", {
-                        timeZone: "Asia/Shanghai",
-                        hour12: false,
-                      })}
-                    </p>
-                  </div>
-                  <div className="review-actions">
-                    <button
-                      className="button small secondary"
-                      disabled={busy}
-                      onClick={() =>
-                        void mutate(
-                          () =>
-                            request(`/api/trash/${task.id}/restore`, {
-                              method: "POST",
-                              body: jsonBody({ version: task.version }),
-                            }),
-                          !task.done &&
-                            task.date < currentBoard.periods[task.bucket].start
-                            ? "已恢复，可在待重新安排中处理"
-                            : "已恢复到原日期",
-                        )
-                      }
-                    >
-                      <RotateCcw size={14} />
-                      恢复
-                    </button>
-                    <button
-                      className="button small danger"
-                      disabled={busy}
-                      onClick={() => setPurge(task)}
-                    >
-                      永久删除
-                    </button>
-                  </div>
-                </div>
-              ))
-            ) : (
-              <div className="review-empty">
-                <Trash2 size={35} />
-                <h3>回收站是空的</h3>
-                <p>移除的计划会出现在这里，随时可以恢复。</p>
-              </div>
-            )}
           </div>
         </Modal>
       )}

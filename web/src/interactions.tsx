@@ -1,14 +1,42 @@
 import {
   useEffect,
   useId,
+  useImperativeHandle,
+  useLayoutEffect,
   useRef,
   useState,
+  type DetailedHTMLProps,
   type KeyboardEvent,
   type PointerEvent,
-  type ReactNode,
+  type Ref,
   type WheelEvent,
 } from "react";
-import { animate, motion, useMotionValue, useReducedMotion, useSpring } from "motion/react";
+import {
+  animate,
+  motion,
+  useMotionValue,
+  useReducedMotion,
+} from "motion/react";
+import "boopface";
+import type {
+  BoopFace,
+  BoopFaceAction,
+  BoopFaceMotion,
+  BoopFaceWakeOn,
+} from "boopface";
+
+declare module "react" {
+  namespace JSX {
+    interface IntrinsicElements {
+      "boop-face": DetailedHTMLProps<HTMLAttributes<BoopFace>, BoopFace> & {
+        size?: string;
+        "auto-sleep"?: string;
+        "wake-on"?: BoopFaceWakeOn;
+        motion?: BoopFaceMotion;
+      };
+    }
+  }
+}
 
 const JELLY_SPRING = {
   type: "spring",
@@ -24,59 +52,210 @@ const DIGIT_SPRING = {
   mass: 0.8,
 } as const;
 
-export function EyeTrackerMascot() {
-  const eyes = useRef<HTMLSpanElement>(null);
-  const reduced = useReducedMotion();
-  const gazeX = useSpring(0, { stiffness: 260, damping: 25 });
-  const gazeY = useSpring(0, { stiffness: 260, damping: 25 });
-  const [blinking, setBlinking] = useState(false);
+export function isInOpenSelect(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    CSS.supports("selector(select:open)") &&
+    target.closest("select:open") !== null
+  );
+}
 
-  useEffect(() => {
-    if (reduced) return;
-    function look(event: globalThis.PointerEvent) {
-      const bounds = eyes.current?.getBoundingClientRect();
-      if (!bounds || event.pointerType === "touch") return;
-      const dx = event.clientX - (bounds.left + bounds.width / 2);
-      const dy = event.clientY - (bounds.top + bounds.height / 2);
-      const angle = Math.atan2(dy, dx);
-      const distance = Math.min(Math.hypot(dx, dy) / 48, 1);
-      gazeX.set(Math.cos(angle) * distance * 4);
-      gazeY.set(Math.sin(angle) * distance * 3);
-    }
-    function center() {
-      gazeX.set(0);
-      gazeY.set(0);
-    }
-    let timer: number;
-    function queueBlink() {
-      timer = window.setTimeout(() => {
-        setBlinking(true);
-        timer = window.setTimeout(() => {
-          setBlinking(false);
-          queueBlink();
-        }, 140);
-      }, 3200 + Math.random() * 2800);
-    }
-    queueBlink();
-    window.addEventListener("pointermove", look, { passive: true });
-    document.documentElement.addEventListener("pointerleave", center);
-    return () => {
-      window.clearTimeout(timer);
-      window.removeEventListener("pointermove", look);
-      document.documentElement.removeEventListener("pointerleave", center);
-    };
-  }, [gazeX, gazeY, reduced]);
+function boopFaceColor() {
+  return document.documentElement.dataset.theme === "dark"
+    ? "#23262e"
+    : "#08090b";
+}
+
+const BOOP_FACE_CUES = {
+  welcome: { probability: 0.65, actions: ["bow", "wink", "bounce"] },
+  quit_enter: { probability: 0.45, actions: ["affirm", "observe", "love", "wink"] },
+  tab_switch: { probability: 0.25, actions: ["inspect", "think", "ponder"] },
+  task_done: { probability: 0.35, actions: ["success", "smug-bounce", "bounce", "wink"] },
+  restore_view: { probability: 0.5, actions: ["affirm", "bow", "smug", "wink"] },
+  greet: { probability: 1, actions: ["wink", "love", "bounce", "smug-bounce", "bow"] },
+} as const satisfies Record<
+  string,
+  { probability: number; actions: readonly BoopFaceAction[] }
+>;
+
+export type BoopFaceCueKind = Exclude<keyof typeof BOOP_FACE_CUES, "greet">;
+
+type BoopFacePlayback =
+  | { kind: BoopFaceCueKind | "greet" }
+  | { kind: "feedback"; action: BoopFaceAction };
+
+const BOOP_FACE_COOLDOWN_MS = 28_000;
+
+export function createBoopFaceScheduler(
+  now = () => performance.now(),
+  random = Math.random,
+) {
+  let lastPlayedAt = -Infinity;
+  let recentActions: BoopFaceAction[] = [];
 
   return (
-    <span ref={eyes} className="eye-tracker" aria-hidden="true">
-      <motion.span
-        className={`eye-tracker-gaze${!reduced && blinking ? " is-blinking" : ""}`}
-        style={reduced ? undefined : { x: gazeX, y: gazeY }}
-      >
-        <i />
-        <i />
-      </motion.span>
-    </span>
+    cue: BoopFacePlayback,
+    play: (action: BoopFaceAction) => void,
+    allowed = true,
+  ) => {
+    const time = now();
+    let action: BoopFaceAction;
+    if (cue.kind === "feedback") {
+      action = cue.action;
+    } else {
+      if (!allowed) return;
+      const { probability, actions } = BOOP_FACE_CUES[cue.kind];
+      if (
+        cue.kind !== "greet" &&
+        (time - lastPlayedAt < BOOP_FACE_COOLDOWN_MS || random() >= probability)
+      ) {
+        return;
+      }
+
+      const pool: readonly BoopFaceAction[] = actions;
+      const fresh = pool.filter((candidate) => !recentActions.includes(candidate));
+      const choices = fresh.length
+        ? fresh
+        : pool.filter((candidate) => candidate !== recentActions[0]);
+      action = choices[Math.floor(random() * choices.length)];
+    }
+
+    play(action);
+    lastPlayedAt = time;
+    recentActions = [action, ...recentActions].slice(0, 3);
+  };
+}
+
+export type BoopFaceActivity = {
+  waiting?: boolean;
+  typing?: boolean;
+};
+
+type BoopFaceState = BoopFaceActivity & {
+  feedback?: { id: number; action: BoopFaceAction };
+};
+
+export type BoopFaceUpdate = BoopFaceActivity & { action?: BoopFaceAction };
+
+export function BoopFaceMascot({
+  ref,
+  size,
+  waiting = false,
+  feedback,
+  typing = false,
+}: BoopFaceState & {
+  size: number;
+  ref?: Ref<(kind: BoopFaceCueKind) => void>;
+}) {
+  const avatarRef = useRef<BoopFace>(null);
+  const playedFeedback = useRef<number>(undefined);
+  const playingFeedback = useRef<Promise<void> | undefined>(undefined);
+  const [color, setColor] = useState(boopFaceColor);
+  const [schedule] = useState(createBoopFaceScheduler);
+  const activity = waiting ? "waiting" : typing ? "typing" : null;
+  const canGreet = activity === null;
+
+  useImperativeHandle(
+    ref,
+    () => (kind: BoopFaceCueKind) => {
+      const avatar = avatarRef.current;
+      if (!avatar) return;
+      schedule(
+        { kind },
+        (action) => void avatar.play(action),
+        canGreet &&
+          !playingFeedback.current &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+      );
+    },
+    [canGreet, schedule],
+  );
+
+  useLayoutEffect(() => {
+    // React assigns JSX props to matching DOM properties, and BoopFace's view is read-only.
+    avatarRef.current?.setAttribute("view", "3d");
+  }, []);
+
+  useEffect(() => {
+    const updateColor = () => setColor(boopFaceColor());
+    const observer = new MutationObserver(updateColor);
+    observer.observe(document.documentElement, {
+      attributeFilter: ["data-theme"],
+    });
+    updateColor();
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const avatar = avatarRef.current;
+    if (!avatar) return;
+    let active = true;
+    let stopActivity: (() => void) | undefined;
+
+    function resumeActivity() {
+      if (!active || !avatar) return;
+      if (activity === "waiting") {
+        schedule({ kind: "feedback", action: "waiting-bloom" }, () => {
+          void avatar.startWaiting({ variant: "bloom" });
+        });
+        stopActivity = () => avatar.stopWaiting();
+      } else if (activity === "typing") {
+        schedule({ kind: "feedback", action: "input" }, () => {
+          void avatar.input(true);
+        });
+        stopActivity = () => void avatar.input(false);
+      }
+    }
+
+    if (feedback && playedFeedback.current !== feedback.id) {
+      playedFeedback.current = feedback.id;
+      schedule({ kind: "feedback", action: feedback.action }, (action) => {
+        const playback = Promise.resolve(avatar.play(action)).then(() => {
+          if (playingFeedback.current === playback) {
+            playingFeedback.current = undefined;
+          }
+        });
+        playingFeedback.current = playback;
+      });
+    }
+    if (playingFeedback.current) {
+      void playingFeedback.current.then(resumeActivity);
+    } else {
+      resumeActivity();
+    }
+
+    return () => {
+      active = false;
+      stopActivity?.();
+    };
+  }, [activity, feedback, schedule]);
+
+  return (
+    <boop-face
+      ref={avatarRef}
+      size={String(size)}
+      color={color}
+      auto-sleep="30000"
+      wake-on="activity"
+      motion="auto"
+      role="button"
+      tabIndex={0}
+      title="点一下和 BoopFace 打招呼"
+      aria-label="和 BoopFace 打招呼"
+      aria-disabled={!canGreet}
+      onClick={({ currentTarget: avatar }) => {
+        schedule(
+          { kind: "greet" },
+          (action) => void avatar.play(action),
+          canGreet && !playingFeedback.current,
+        );
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== "Enter" && event.key !== " ") return;
+        event.preventDefault();
+        if (!event.repeat) event.currentTarget.click();
+      }}
+    />
   );
 }
 
@@ -471,13 +650,7 @@ export function LiquidToggle({
 }
 
 /** 平滑 SVG 进度环 + 滚动百分比 */
-export function ProgressRing({
-  progress,
-  children,
-}: {
-  progress: number;
-  children?: ReactNode;
-}) {
+export function ProgressRing({ progress }: { progress: number }) {
   const reduced = useReducedMotion();
   const clamped = Math.max(0, Math.min(100, progress));
   const radius = 21;
@@ -515,12 +688,8 @@ export function ProgressRing({
         />
       </svg>
       <span className="progress-ring-center">
-        {children ?? (
-          <>
-            <RollingNumber value={clamped} />
-            <small>%</small>
-          </>
-        )}
+        <RollingNumber value={clamped} />
+        <small>%</small>
       </span>
     </div>
   );

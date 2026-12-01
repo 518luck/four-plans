@@ -6,12 +6,10 @@ import "./resources.css";
 type ResourceUsage = {
   memory: {
     usedBytes: number | null;
-    source: "worker_unavailable";
     limitBytes?: number;
   };
-  storage: { usedBytes: number | null; source: "d1" };
+  storage: { usedBytes: number | null };
   cloudflareConnected: boolean;
-  updatedAt: string;
 };
 function bytes(value: number | null | undefined) {
   if (value === null || value === undefined) return "—";
@@ -25,17 +23,17 @@ function bytes(value: number | null | undefined) {
 
 export default function ResourcePanel() {
   const [usage, setUsage] = useState<ResourceUsage | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
+  const [status, setStatus] = useState<"loading" | "ready" | "failed">(
+    "loading",
+  );
   const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     const controller = new AbortController();
-    let active = true;
     let pending = false;
     const load = async () => {
       if (pending || document.hidden) return;
       pending = true;
-      setLoading(true);
+      setStatus("loading");
       try {
         const result = await request<ResourceUsage>("/api/resources", {
           signal: AbortSignal.any([
@@ -43,15 +41,14 @@ export default function ResourcePanel() {
             AbortSignal.timeout(8000),
           ]),
         });
-        if (active) {
+        if (!controller.signal.aborted) {
           setUsage(result);
-          setFailed(false);
+          setStatus("ready");
         }
       } catch {
-        if (active) setFailed(true);
+        if (!controller.signal.aborted) setStatus("failed");
       } finally {
         pending = false;
-        if (active) setLoading(false);
       }
     };
     void load();
@@ -59,12 +56,13 @@ export default function ResourcePanel() {
     const visible = () => void load();
     document.addEventListener("visibilitychange", visible);
     return () => {
-      active = false;
       controller.abort();
       clearInterval(interval);
       document.removeEventListener("visibilitychange", visible);
     };
   }, [refresh]);
+  const loading = status === "loading";
+  const connected = status === "ready" && usage?.cloudflareConnected;
   return (
     <section className="resource-panel" aria-label="资源用量">
       <header>
@@ -102,17 +100,17 @@ export default function ResourcePanel() {
         </div>
       </dl>
       <p className="resource-cloud-status">
-        {usage?.cloudflareConnected ? (
-          <Cloud size={12} />
-        ) : (
-          <CloudOff size={12} />
-        )}
-        {usage?.cloudflareConnected ? "Workers + D1 已连接" : "正在连接 Workers"}
+        {connected ? <Cloud size={12} /> : <CloudOff size={12} />}
+        {loading
+          ? "正在读取连接状态"
+          : connected
+            ? "Workers + D1 已连接"
+            : "暂时无法确认连接"}
       </p>
       <p className="resource-update" role="status">
         {loading
           ? "正在读取…"
-          : failed
+          : status === "failed"
             ? "读取失败，可点击刷新"
             : "每 30 秒更新"}
       </p>

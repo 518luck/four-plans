@@ -16,7 +16,7 @@ test("private setup, secure sessions, CSRF and persistent login limits", async (
     403,
   );
   const session = await (await f.send("GET", "/api/session")).json();
-  assert.equal(session.bootstrapRequired, true);
+  assert.deepEqual(session, { configured: false, user: null });
   await f.setup();
   assert.equal(
     (

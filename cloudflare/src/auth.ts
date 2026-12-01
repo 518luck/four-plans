@@ -83,28 +83,23 @@ export function credentials(input: Record<string, unknown>) {
     bad("昵称需要 1–32 个字");
   return { username, password };
 }
-export async function input(
-  request: Request,
-  allowed: string[],
-): Promise<Record<string, unknown>> {
-  if (
-    request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !==
-    "application/json"
-  )
-    throw new HttpError(415, "请使用 JSON 提交数据");
-  const reader = request.body?.getReader();
-  if (!reader) bad("提交的数据格式不正确");
+export async function readBoundedJson(
+  source: Request | Response,
+  maxBytes = 16384,
+): Promise<unknown> {
+  const reader = source.body?.getReader();
+  if (!reader) throw new HttpError(400, "提交的数据格式不正确");
   let size = 0;
   const chunks: Uint8Array[] = [];
   for (;;) {
-    const { value, done } = await reader!.read();
+    const { value, done } = await reader.read();
     if (done) break;
-    size += value!.byteLength;
-    if (size > 16384) {
-      await reader!.cancel();
+    size += value.byteLength;
+    if (size > maxBytes) {
+      await reader.cancel();
       throw new HttpError(413, "提交的数据过大");
     }
-    chunks.push(value!);
+    chunks.push(value);
   }
   const bytes = new Uint8Array(size);
   let offset = 0;
@@ -112,12 +107,24 @@ export async function input(
     bytes.set(chunk, offset);
     offset += chunk.length;
   }
-  let body: unknown;
   try {
-    body = JSON.parse(new TextDecoder().decode(bytes));
+    return JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    bad("提交的数据格式不正确");
+    throw new HttpError(400, "提交的数据格式不正确");
   }
+}
+
+export async function input(
+  request: Request,
+  allowed: string[],
+  maxBytes?: number,
+): Promise<Record<string, unknown>> {
+  if (
+    request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !==
+    "application/json"
+  )
+    throw new HttpError(415, "请使用 JSON 提交数据");
+  const body = await readBoundedJson(request, maxBytes);
   if (
     !body ||
     typeof body !== "object" ||

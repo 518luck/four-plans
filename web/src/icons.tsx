@@ -111,3 +111,70 @@ export const RotateCcw = animatedIcon(RotateCcwIcon, Static.RotateCcw);
 export const Sun = animatedIcon(SunIcon, Static.Sun);
 export const Target = animatedIcon(TargetIcon, Static.Target);
 export const Trash2 = animatedIcon(Trash2Icon, Static.Trash2);
+
+const arrowTrack =
+  "M5 8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Z";
+
+export function RecurringNavIcon({ size = 24 }: { size?: number }) {
+  const ref = useRef<SVGSVGElement>(null);
+  useEffect(() => {
+    const icon = ref.current;
+    const button = icon?.closest("button");
+    if (!icon || !button) return;
+
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    let travel = 0;
+    const advance = () => {
+      if (
+        reducedMotion.matches ||
+        button.disabled ||
+        icon.getAnimations({ subtree: true }).length
+      )
+        return;
+      travel += 50;
+      icon.style.setProperty("--arrow-travel", String(travel));
+    };
+    button.addEventListener("pointerenter", advance);
+    button.addEventListener("pointerdown", advance);
+    button.addEventListener("focus", advance);
+    return () => {
+      button.removeEventListener("pointerenter", advance);
+      button.removeEventListener("pointerdown", advance);
+      button.removeEventListener("focus", advance);
+    };
+  }, []);
+  return (
+    <svg
+      ref={ref}
+      className="recurring-nav-icon"
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      {/* Each dash ends at an arrowhead. Both advance half of the same track. */}
+      <path
+        d={arrowTrack}
+        pathLength="100"
+        strokeDasharray="34 16"
+        style={{ strokeDashoffset: "calc(34 - var(--arrow-travel, 0))" }}
+      />
+      {[0, 50].map((start) => (
+        <path
+          key={start}
+          d="m-3-3 3 3-3 3"
+          style={{
+            offsetPath: `path('${arrowTrack}')`,
+            offsetAnchor: "0px 0px",
+            offsetDistance: `calc((${start} + var(--arrow-travel, 0)) * 1%)`,
+          }}
+        />
+      ))}
+    </svg>
+  );
+}

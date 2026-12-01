@@ -1,15 +1,10 @@
-import type {
-  QuitEventKind,
-  QuitState,
-  QuitTriggerStat,
-} from "../../shared/contracts";
+import type { QuitState } from "../../shared/contracts";
 import { input, randomToken } from "./auth";
 import {
   bad,
   HttpError,
   parseTimestamp,
   quitEventFromRow,
-  quitProfileFromRow,
   text,
   type Row,
 } from "./domain";
@@ -17,9 +12,10 @@ import {
   addAdviceFavorite,
   deleteAdviceFavorite,
   generateQuitAdvice,
-  loadAdviceConfig,
+  isQuitAdviceEnabled,
   loadAdviceFavorites,
 } from "./quitAdvice";
+import { loadQuitSummary } from "./quitSummary";
 import { pickQuitWarnings, proxyQuitWarningImage } from "./quitWarnings";
 import {
   loadQuitCoachState,
@@ -66,74 +62,24 @@ function validateProfileInput(body: Record<string, unknown>, now: Date) {
   return { startedAt, cigarettesPerDay, pricePerPack, cigarettesPerPack };
 }
 
-export async function loadQuitState(
+async function loadQuitState(
   db: DB,
   now: Date,
   full = false,
 ): Promise<QuitState> {
-  const profileRow = await db
-    .prepare("SELECT * FROM quit_profiles WHERE user_id=1")
-    .first<Row>();
-  const eventRows = (
-    await db
-      .prepare(
-        `SELECT * FROM quit_events WHERE user_id=1 ORDER BY occurred_at DESC, created_at DESC${full ? "" : " LIMIT 200"}`,
-      )
-      .all<Row>()
-  ).results;
-  const statRows = (
-    await db
-      .prepare(
-        "SELECT kind, trigger_tag, COUNT(*) AS count FROM quit_events WHERE user_id=1 GROUP BY kind, trigger_tag",
-      )
-      .all<Row>()
-  ).results;
-
-  let cravingCount = 0;
-  let relapseEventsCount = 0;
-  const triggerMap = new Map<string, QuitTriggerStat>();
-
-  for (const row of statRows) {
-    const kind = String(row.kind) as QuitEventKind;
-    const count = Number(row.count || 0);
-    if (kind === "craving") cravingCount += count;
-    else if (kind === "relapse") relapseEventsCount += count;
-
-    const tag = String(row.trigger_tag || "").trim() || "未标注场景";
-    const entry = triggerMap.get(tag) || {
-      tag,
-      cravingCount: 0,
-      relapseCount: 0,
-      totalCount: 0,
-    };
-    if (kind === "craving") entry.cravingCount += count;
-    else if (kind === "relapse") entry.relapseCount += count;
-    entry.totalCount += count;
-    triggerMap.set(tag, entry);
-  }
-
-  const profile = profileRow ? quitProfileFromRow(profileRow) : null;
-  const triggerStats = [...triggerMap.values()].sort(
-    (a, b) => b.totalCount - a.totalCount || a.tag.localeCompare(b.tag, "zh-CN"),
-  );
-  const [favorites, adviceConfig] = await Promise.all([
+  const [summary, { results: events }, favorites, aiEnabled] = await Promise.all([
+    loadQuitSummary(db),
+    db.prepare(
+      `SELECT * FROM quit_events WHERE user_id=1 ORDER BY occurred_at DESC, created_at DESC${full ? "" : " LIMIT 200"}`,
+    ).all<Row>(),
     loadAdviceFavorites(db),
-    loadAdviceConfig(db),
+    isQuitAdviceEnabled(db),
   ]);
-
   return {
-    profile,
-    events: eventRows.map(quitEventFromRow),
-    cravingCount,
-    relapseCount: profile ? profile.relapseCount : relapseEventsCount,
-    triggerStats,
+    ...summary,
+    events: events.map(quitEventFromRow),
     favorites,
-    aiEnabled: Boolean(
-      adviceConfig.enabled &&
-        adviceConfig.baseUrl &&
-        adviceConfig.model &&
-        adviceConfig.apiKey,
-    ),
+    aiEnabled,
     serverNow: now.toISOString(),
   };
 }
@@ -174,8 +120,7 @@ export async function quitRoute(
   if (subpath === "/advice" && request.method === "POST") {
     const body = await input(request, ["excludeText"]);
     const excludeText = text(body.excludeText, "").trim();
-    const state = await loadQuitState(db, now);
-    return Response.json(await generateQuitAdvice(db, state, now, excludeText));
+    return Response.json(await generateQuitAdvice(db, now, excludeText));
   }
 
   if (subpath === "/advice/favorites" && request.method === "POST") {

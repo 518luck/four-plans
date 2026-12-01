@@ -3,25 +3,32 @@ import { readFile, readdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
+import { unstable_splitSqlQuery as splitSqlQuery } from "wrangler";
 export const origin = "https://local.test";
 const migrationDir = new URL("../migrations/", import.meta.url);
-const sql = (
-  await Promise.all(
-    (await readdir(migrationDir))
-      .filter((name) => name.endsWith(".sql"))
-      .sort()
-      .map((name) => readFile(new URL(name, migrationDir), "utf8")),
-  )
-).join("\n");
+const migrations = await Promise.all(
+  (await readdir(migrationDir))
+    .filter((name) => name.endsWith(".sql"))
+    .sort()
+    .map((name) => readFile(new URL(name, migrationDir), "utf8")),
+);
+export async function applyMigration(db, sql) {
+  const statements = splitSqlQuery(sql).map((statement) =>
+    db.prepare(statement),
+  );
+  await db.batch(statements);
+}
 export async function fixture(t, overrides = {}) {
   const persist = await mkdtemp(path.join(tmpdir(), "four-plans-d1-"));
   const options = {
     modules: true,
+    cf: false,
     scriptPath: path.resolve(
       import.meta.dirname,
       "../.wrangler/test-worker/index.js",
     ),
     compatibilityDate: "2026-10-01",
+    compatibilityFlags: ["enable_request_signal"],
     d1Databases: { DB: "fixture" },
     d1Persist: persist,
     bindings: {
@@ -38,10 +45,7 @@ export async function fixture(t, overrides = {}) {
     await rm(persist, { recursive: true, force: true });
   });
   let db = await mf.getD1Database("DB");
-  const statements = sql
-    .replace(/--[^\n]*/g, "")
-    .match(/CREATE\s+TRIGGER[\s\S]*?END;|(?:CREATE|ALTER|UPDATE)[\s\S]*?;/g);
-  for (const statement of statements) await db.prepare(statement).run();
+  for (const migration of migrations) await applyMigration(db, migration);
   let cookie = "";
   const send = async (method, url, body, extraHeaders = {}) => {
     const response = await mf.dispatchFetch(origin + url, {

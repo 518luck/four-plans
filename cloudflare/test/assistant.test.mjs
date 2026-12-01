@@ -1,0 +1,227 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fixture } from "./fixture.mjs";
+
+const settingsPath = "/api/assistant/settings";
+const chatPath = "/api/chat/send";
+const providersPath = "/api/settings/llm-providers";
+const question = { content: "聊聊我的计划" };
+const unbound = { providerId: "", model: "", persona: "quit_coach" };
+
+async function json(f, method, path, body, status = 200) {
+  const response = await f.send(method, path, body);
+  assert.equal(response.status, status, await response.clone().text());
+  return response.json();
+}
+
+async function addProvider(f, protocol, apiKey = "fixture-api-key") {
+  const { provider } = await json(f, "PUT", providersPath, {
+    id: protocol,
+    name: protocol,
+    protocol,
+    apiKey,
+    baseUrl: "https://" + protocol + ".local.test",
+    defaultModel: "fixture-model",
+  });
+  return provider;
+}
+
+test("chat preferences require login and roles can be saved without a binding", async (t) => {
+  const f = await fixture(t);
+  await json(f, "GET", settingsPath, undefined, 401);
+  await json(f, "PUT", settingsPath, unbound, 401);
+
+  await f.setup();
+  assert.deepEqual(await json(f, "GET", settingsPath), unbound);
+
+  for (const persona of [
+    "strict_coach",
+    "warm_cheer",
+    "general",
+    "quit_coach",
+  ]) {
+    const settings = { ...unbound, persona };
+    assert.deepEqual(await json(f, "PUT", settingsPath, settings), settings);
+    assert.deepEqual(await json(f, "GET", settingsPath), settings);
+  }
+  const value = await f.db
+    .prepare("SELECT value FROM settings WHERE key = 'mascot_chat_settings'")
+    .first("value");
+  assert.deepEqual(JSON.parse(value), unbound);
+
+  for (const settings of [
+    { ...unbound, persona: "toString" },
+    { ...unbound, providerId: "openai" },
+    { ...unbound, model: "fixture-model" },
+    { ...unbound, providerId: "missing", model: "fixture-model" },
+  ]) {
+    await json(f, "PUT", settingsPath, settings, 400);
+  }
+  await addProvider(f, "openai", "");
+  const binding = { ...unbound, providerId: "openai", model: "fixture-model" };
+  await json(f, "PUT", settingsPath, binding, 400);
+  await addProvider(f, "openai");
+  await json(
+    f,
+    "PUT",
+    settingsPath,
+    { ...binding, model: "invalid model" },
+    400,
+  );
+  await json(f, "PUT", settingsPath, binding);
+  await json(f, "DELETE", providersPath + "/openai");
+  const missingKey = await json(f, "POST", chatPath, question, 400);
+  assert.match(missingKey.error, /API Key/);
+});
+
+test("chat prompts use the selected provider protocol and only the relevant planning and quit summary", async (t) => {
+  const requests = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      requests.push({
+        url: new URL(request.url),
+        headers: request.headers,
+        body: await request.json(),
+      });
+      return Response.json(
+        request.url.endsWith("/messages")
+          ? {
+              content: [
+                { type: "thinking", thinking: "hidden" },
+                { type: "text", text: "现在先缓一缓。" },
+              ],
+            }
+          : {
+              choices: [{ message: { content: "今天已经完成了一项。" } }],
+            },
+      );
+    },
+  });
+  await f.setup();
+  await f.create("today", "2026-10-13", "最重要的汇报", true);
+  const done = await f.create("three", "2026-10-14", "完成了的复盘");
+  const deleted = await f.create("today", "2026-10-13", "已删除任务");
+  const cancelled = await f.create("today", "2026-10-13", "已取消任务");
+  await f.create("today", "2026-10-12", "昨天的任务");
+  await f.create("three", "2026-10-16", "三天范围以外");
+  await f.db.batch([
+    f.db.prepare("UPDATE tasks SET done = 1 WHERE id = ?").bind(done.id),
+    f.db
+      .prepare("UPDATE tasks SET deleted_at = updated_at WHERE id = ?")
+      .bind(deleted.id),
+    f.db
+      .prepare("UPDATE tasks SET cancelled_at = updated_at WHERE id = ?")
+      .bind(cancelled.id),
+  ]);
+  await json(f, "PUT", "/api/quit/profile", {
+    startedAt: "2026-10-10T00:00:00Z",
+    cigarettesPerDay: 20,
+    cigarettesPerPack: 20,
+    pricePerPack: 24,
+  });
+  await json(
+    f,
+    "POST",
+    "/api/quit/events",
+    {
+      kind: "craving",
+      triggerTag: "饭后",
+      notes: "上下文不应包含事件笔记",
+      occurredAt: "2026-10-13T00:00:00Z",
+    },
+    201,
+  );
+
+  for (const [protocol, persona, reply] of [
+    ["openai", "strict_coach", "今天已经完成了一项。"],
+    ["anthropic", "quit_coach", "现在先缓一缓。"],
+  ]) {
+    await addProvider(f, protocol);
+    await json(f, "PUT", settingsPath, {
+      providerId: protocol,
+      model: "fixture-model",
+      persona,
+    });
+    const response = await json(f, "POST", chatPath, {
+      ...question,
+      providerId: protocol,
+      model: "fixture-model",
+    });
+    const { url, headers, body } = requests.at(-1);
+    assert.equal(response.assistantMessage.content, reply);
+    assert.equal(response.session.persona, persona);
+    assert.equal(body.model, "fixture-model");
+    const system =
+      protocol === "openai" ? body.messages[0].content : body.system;
+    assert.match(system, /未完成 · "最重要的汇报"/);
+    assert.match(system, /已完成 · "完成了的复盘"/);
+    assert.doesNotMatch(
+      system,
+      /已删除任务|已取消任务|昨天的任务|三天范围以外|事件笔记/,
+    );
+    assert.ok(system.includes("3 天 1 小时，约少抽 61 支，省下 73.0 元"));
+    assert.match(system, /"饭后"（1 次）/);
+    if (protocol === "openai") {
+      assert.equal(url.pathname, "/v1/chat/completions");
+      assert.equal(headers.get("authorization"), "Bearer fixture-api-key");
+      assert.equal(body.messages[0].role, "system");
+      assert.match(system, /励志监督者/);
+      assert.deepEqual(body.messages.slice(1), [{ role: "user", ...question }]);
+    } else {
+      assert.equal(url.pathname, "/v1/messages");
+      assert.equal(headers.get("x-api-key"), "fixture-api-key");
+      assert.match(system, /戒烟监督者/);
+      assert.deepEqual(body.messages, [{ role: "user", ...question }]);
+    }
+  }
+});
+
+test("chat projects the same tasks as the board and generates today's recurring tasks on first read", async (t) => {
+  let system;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      system = (await request.json()).messages[0].content;
+      return Response.json({ choices: [{ message: { content: "回复" } }] });
+    },
+  });
+  await f.setup();
+  await addProvider(f, "openai");
+  await json(f, "PUT", settingsPath, {
+    providerId: "openai",
+    model: "fixture-model",
+    persona: "general",
+  });
+  await f.create("week", "2026-10-12", "周目标收尾");
+  await f.create("three", "2026-10-14", "三天任务收尾");
+  await json(
+    f,
+    "POST",
+    "/api/recurring",
+    {
+      title: "每日步行",
+      start: "2026-10-16",
+      end: "2026-10-19",
+    },
+    201,
+  );
+
+  await f.now("2026-10-16T01:00:00Z");
+  await json(f, "POST", chatPath, question);
+  const { buckets } = await f.board("2026-10-16");
+  assert.deepEqual(buckets.today.map(({ title }) => title).sort(), [
+    "三天任务收尾",
+    "每日步行",
+  ]);
+  assert.deepEqual(
+    buckets.three.map(({ title }) => title),
+    ["周目标收尾"],
+  );
+  for (const [bucket, label] of [
+    ["today", "今日"],
+    ["three", "三天"],
+  ]) {
+    for (const { title } of buckets[bucket]) {
+      assert.ok(system.includes(`- ${label} · 未完成 · "${title}"`), title);
+    }
+  }
+});

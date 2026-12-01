@@ -1,16 +1,18 @@
 import { useState, type FormEvent } from "react";
-import { Bell, Check, LoaderCircle, Send } from "lucide-react";
-import { jsonBody, request, type ReminderSettings } from "./api";
+import { Check, LoaderCircle, Send } from "lucide-react";
+import { ApiError, jsonBody, request, type ReminderSettings } from "./api";
 import { LiquidToggle } from "./interactions";
 
 export default function ReminderSettingsPanel({
   initialSettings,
   onSaved,
   onNotify,
+  onUnauthorized,
 }: {
   initialSettings: ReminderSettings;
   onSaved: (settings: ReminderSettings) => void;
-  onNotify: (msg: string) => void;
+  onNotify: (msg: string, error?: boolean) => void;
+  onUnauthorized: () => void;
 }) {
   const [enabled, setEnabled] = useState(initialSettings.enabled);
   const [quitFollowupEnabled, setQuitFollowupEnabled] = useState(
@@ -34,7 +36,7 @@ export default function ReminderSettingsPanel({
   async function handleSave(event: FormEvent) {
     event.preventDefault();
     if (usesWebhook && !webhookUrl.trim()) {
-      onNotify("开启提醒时需填写飞书 Webhook 地址");
+      onNotify("开启提醒时需填写飞书 Webhook 地址", true);
       return;
     }
     setSaving(true);
@@ -52,7 +54,8 @@ export default function ReminderSettingsPanel({
       onSaved(saved);
       onNotify("飞书提醒偏好已保存");
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "保存设置失败");
+      if (err instanceof ApiError && err.status === 401) onUnauthorized();
+      else onNotify(err instanceof Error ? err.message : "保存设置失败", true);
     } finally {
       setSaving(false);
     }
@@ -60,7 +63,7 @@ export default function ReminderSettingsPanel({
 
   async function testWebhook() {
     if (!webhookUrl.trim()) {
-      onNotify("请先输入飞书 Webhook 地址");
+      onNotify("请先输入飞书 Webhook 地址", true);
       return;
     }
     setTesting(true);
@@ -78,6 +81,10 @@ export default function ReminderSettingsPanel({
       );
       setTestResult({ ok: true, msg: res.message || "测试消息发送成功！" });
     } catch (err) {
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorized();
+        return;
+      }
       setTestResult({
         ok: false,
         msg: err instanceof Error ? err.message : "发送失败，请检查配置",
@@ -89,10 +96,6 @@ export default function ReminderSettingsPanel({
 
   return (
     <div className="reminder-settings-section">
-      <div className="settings-section-title">
-        <Bell size={15} />
-        <span>飞书机器人提醒偏好</span>
-      </div>
       <div className="settings-row">
         <span>
           启用飞书定时提醒<small>到达设定时间后推送到飞书自定义机器人</small>

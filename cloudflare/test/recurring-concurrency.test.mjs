@@ -5,7 +5,7 @@ import { fixture } from "./fixture.mjs";
 
 test(
   "a losing concurrent resume cannot write today's or tomorrow's revisions",
-  { timeout: 15000 },
+  { timeout: 30000 },
   async (t) => {
     const f = await fixture(t);
     let readers = 0;

@@ -4,6 +4,7 @@
   "account_id": "82416f760d0bb34c6649cdc0561d9167",
   "main": "src/index.ts",
   "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["enable_request_signal"],
   "workers_dev": true,
   "preview_urls": false,
   "assets": {

@@ -1,22 +1,19 @@
 import type {
   QuitAdvice,
   QuitAdviceFavorite,
-  QuitAdviceProtocol,
   QuitAdviceSettings,
-  QuitState,
 } from "../../shared/contracts";
+import { loadQuitSummary, type QuitSummary } from "./quitSummary";
 import { randomToken } from "./auth";
 import { bad, HttpError, text, type Row } from "./domain";
+import {
+  loadLlmProviders,
+  requestLlmText,
+  type StoredLlmProvider,
+} from "./llm";
 
-type DB = Pick<D1Database, "prepare" | "batch">;
-
-type StoredAdviceConfig = {
-  enabled: boolean;
-  protocol: QuitAdviceProtocol;
-  baseUrl: string;
-  model: string;
-  apiKey: string;
-};
+type DB = Pick<D1Database, "prepare">;
+type AdviceBinding = Pick<QuitAdviceSettings, "providerId" | "model">;
 
 const BUILTIN_ADVICE: { category: string; text: string }[] = [
   {
@@ -85,125 +82,49 @@ const BUILTIN_ADVICE: { category: string; text: string }[] = [
   },
 ];
 
-function maskApiKey(key: string): string {
-  if (!key) return "";
-  if (key.length <= 8) return "****";
-  return `${key.slice(0, 3)}****${key.slice(-4)}`;
+export async function loadAdviceSettings(db: DB): Promise<QuitAdviceSettings> {
+  const value = await db
+    .prepare("SELECT value FROM settings WHERE key = 'quit_advice_settings'")
+    .first<string>("value");
+  return value
+    ? JSON.parse(value)
+    : { enabled: false, providerId: "", model: "" };
 }
 
-function normalizeEndpoint(
-  rawUrl: string,
-  suffix: string,
-  versionedPath: RegExp,
-): string {
-  let parsed: URL;
-  try {
-    parsed = new URL(rawUrl.trim());
-  } catch {
-    throw new HttpError(400, "请填写有效的模型 API 地址");
-  }
-  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
-    throw new HttpError(400, "模型 API 地址仅支持 http 或 https");
-  }
-  const path = parsed.pathname.replace(/\/+$/, "");
-  parsed.pathname = path.endsWith(suffix)
-    ? path
-    : `${path}${versionedPath.test(path) ? "" : "/v1"}${suffix}`;
-  return parsed.toString();
+async function resolveAdviceBinding(db: DB, binding: AdviceBinding) {
+  if (!binding.providerId) return null;
+  const providers = await loadLlmProviders(db);
+  const provider = providers.find(({ id }) => id === binding.providerId);
+  if (!provider?.apiKey || !provider.baseUrl) return null;
+  const model = binding.model || provider.defaultModel;
+  return model ? { provider, model } : null;
 }
 
-function normalizeOpenAiEndpoint(rawUrl: string): string {
-  return normalizeEndpoint(
-    rawUrl,
-    "/chat/completions",
-    /\/(?:v\d+(?:beta)?|openai)$/,
-  );
-}
-
-function normalizeAnthropicEndpoint(rawUrl: string): string {
-  return normalizeEndpoint(rawUrl, "/messages", /\/v\d+$/);
-}
-
-export function normalizeAdviceEndpoint(
-  rawUrl: string,
-  protocol: QuitAdviceProtocol,
-): string {
-  return protocol === "anthropic"
-    ? normalizeAnthropicEndpoint(rawUrl)
-    : normalizeOpenAiEndpoint(rawUrl);
-}
-
-export function parseAdviceProtocol(
-  value: unknown,
-  fallback: QuitAdviceProtocol = "openai",
-): QuitAdviceProtocol {
-  if (value === undefined) return fallback;
-  if (value === "openai" || value === "anthropic") return value;
-  throw new HttpError(400, "请选择有效的模型接口协议");
-}
-
-export async function loadAdviceConfig(db: DB): Promise<StoredAdviceConfig> {
-  const rows = (
-    await db
-      .prepare(
-        "SELECT key, value FROM settings WHERE key IN ('quit_ai_enabled', 'quit_ai_protocol', 'quit_ai_base_url', 'quit_ai_model', 'quit_ai_api_key')",
-      )
-      .all<Row>()
-  ).results;
-  const config: StoredAdviceConfig = {
-    enabled: false,
-    protocol: "openai",
-    baseUrl: "",
-    model: "",
-    apiKey: "",
-  };
-  for (const row of rows) {
-    const k = String(row.key);
-    const v = String(row.value);
-    if (k === "quit_ai_enabled") config.enabled = v === "true";
-    if (k === "quit_ai_protocol")
-      config.protocol = v === "anthropic" ? v : "openai";
-    if (k === "quit_ai_base_url") config.baseUrl = v;
-    if (k === "quit_ai_model") config.model = v;
-    if (k === "quit_ai_api_key") config.apiKey = v;
-  }
-  return config;
-}
-
-export function toPublicAdviceSettings(
-  config: StoredAdviceConfig,
-): QuitAdviceSettings {
-  return {
-    enabled: config.enabled,
-    protocol: config.protocol,
-    baseUrl: config.baseUrl,
-    model: config.model,
-    hasApiKey: !!config.apiKey,
-    apiKeyMasked: config.apiKey ? maskApiKey(config.apiKey) : undefined,
-  };
-}
-
-export async function saveAdviceConfig(
+export async function saveAdviceSettings(
   db: DB,
-  config: StoredAdviceConfig,
+  settings: QuitAdviceSettings,
   stamp: string,
-): Promise<void> {
-  const settings = {
-    quit_ai_enabled: config.enabled ? "true" : "false",
-    quit_ai_protocol: config.protocol,
-    quit_ai_base_url: config.baseUrl,
-    quit_ai_model: config.model,
-    quit_ai_api_key: config.apiKey,
-  };
-  await db.batch(
-    Object.entries(settings).map(([key, value]) =>
-      db
-        .prepare(
-          "INSERT INTO settings(key, value, updated_at) VALUES(?, ?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at",
-        )
-        .bind(key, value, stamp),
-    ),
-  );
+) {
+  if (settings.enabled && !(await resolveAdviceBinding(db, settings))) {
+    bad("请选择已配置 API Key 的模型供应商，并填写模型");
+  }
+  await db
+    .prepare(
+      `INSERT INTO settings(key, value, updated_at) VALUES('quit_advice_settings', ?, ?)
+       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+    )
+    .bind(JSON.stringify(settings), stamp)
+    .run();
+  return settings;
+}
+
+async function loadEnabledBinding(db: DB) {
+  const settings = await loadAdviceSettings(db);
+  return settings.enabled ? resolveAdviceBinding(db, settings) : null;
+}
+
+export async function isQuitAdviceEnabled(db: DB): Promise<boolean> {
+  return Boolean(await loadEnabledBinding(db));
 }
 
 export async function loadAdviceFavorites(
@@ -283,7 +204,7 @@ function formatDurationPrompt(totalSeconds: number): string {
   return `${minutes} 分钟`;
 }
 
-function buildAdvicePrompt(state: QuitState, now: Date, excludeText: string): string {
+function buildAdvicePrompt(state: QuitSummary, now: Date, excludeText: string): string {
   const parts: string[] = [];
   if (state.profile) {
     const elapsedSeconds = Math.max(
@@ -337,74 +258,19 @@ function pickBuiltinAdvice(
 const SYSTEM_PROMPT =
   "你是一个克制、真诚、懂烟瘾心理的戒烟陪伴顾问。请根据用户当前真实的戒烟数据，写一段 45 到 85 字的中文戒烟劝告。要求：口吻真诚清醒、不空洞说教、不仅能稳住当下冲动，也要让人直观感受到戒烟后身体恢复/省钱/生活变轻松的真实好处。只输出正文句子本身，不要加引号、序号或任何前缀标题。";
 
-function joinAdviceTextBlocks(content: unknown): string {
-  if (!Array.isArray(content)) return "";
-  return content
-    .map((block: { type?: unknown; text?: unknown } | null) =>
-      block?.type === "text" && typeof block.text === "string"
-        ? block.text
-        : "",
-    )
-    .join("");
-}
-
-export async function requestAiAdvice(
-  config: StoredAdviceConfig,
-  state: QuitState,
+async function requestAiAdvice(
+  { provider, model }: { provider: StoredLlmProvider; model: string },
+  state: QuitSummary,
   now: Date,
   excludeText = "",
 ): Promise<QuitAdvice> {
-  const endpoint = normalizeAdviceEndpoint(config.baseUrl, config.protocol);
-  const anthropic = config.protocol === "anthropic";
-  const userMessage = {
-    role: "user",
-    content: buildAdvicePrompt(state, now, excludeText),
-  };
-  const body = { model: config.model, max_tokens: 180 };
-  const headers = new Headers({ "Content-Type": "application/json" });
-  if (anthropic) {
-    headers.set("x-api-key", config.apiKey);
-    headers.set("anthropic-version", "2023-06-01");
-  } else {
-    headers.set("Authorization", `Bearer ${config.apiKey}`);
-  }
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers,
-    body: JSON.stringify(
-      anthropic
-        ? { ...body, system: SYSTEM_PROMPT, messages: [userMessage] }
-        : {
-            ...body,
-            temperature: 0.9,
-            messages: [{ role: "system", content: SYSTEM_PROMPT }, userMessage],
-          },
-    ),
-    signal: AbortSignal.timeout(8000),
+  const reply = await requestLlmText(provider, model, {
+    system: SYSTEM_PROMPT,
+    user: buildAdvicePrompt(state, now, excludeText),
+    maxTokens: 180,
+    temperature: 0.9,
   });
-
-  if (!response.ok) {
-    const errBody = await response.text().catch(() => "");
-    throw new HttpError(
-      400,
-      `模型接口返回错误 (HTTP ${response.status})${errBody ? `: ${errBody.slice(0, 120)}` : ""}`,
-      "ai_failed",
-    );
-  }
-
-  const data = (await response.json().catch(() => null)) as {
-    content?: unknown;
-    choices?: Array<{ message?: { content?: unknown } }>;
-  } | null;
-  const content = anthropic
-    ? data?.content
-    : data?.choices?.[0]?.message?.content;
-  const rawContent =
-    !anthropic && typeof content === "string"
-      ? content
-      : joinAdviceTextBlocks(content);
-  const cleaned = rawContent
-    .trim()
+  const cleaned = reply
     .replace(/^["“「]+|["”」]+$/g, "")
     .replace(/\s+/g, " ")
     .trim();
@@ -417,23 +283,32 @@ export async function requestAiAdvice(
     text: cleaned,
     category: "AI 定制劝告",
     source: "ai",
-    model: config.model,
+    model,
     createdAt: now.toISOString(),
   };
 }
 
+export async function requestAdviceWithBinding(
+  db: DB,
+  now: Date,
+  binding: AdviceBinding,
+): Promise<QuitAdvice> {
+  const target = await resolveAdviceBinding(db, binding);
+  if (!target)
+    throw new HttpError(400, "请选择已配置 API Key 的模型供应商，并填写模型");
+  return requestAiAdvice(target, await loadQuitSummary(db), now);
+}
+
 export async function generateQuitAdvice(
   db: DB,
-  state: QuitState,
   now: Date,
   excludeText = "",
 ): Promise<QuitAdvice> {
-  const config = await loadAdviceConfig(db);
-  if (!config.enabled || !config.baseUrl || !config.model || !config.apiKey) {
-    return pickBuiltinAdvice(excludeText, now);
-  }
+  const target = await loadEnabledBinding(db);
+  if (!target) return pickBuiltinAdvice(excludeText, now);
+  const state = await loadQuitSummary(db);
   try {
-    return await requestAiAdvice(config, state, now, excludeText);
+    return await requestAiAdvice(target, state, now, excludeText);
   } catch (err) {
     console.error(
       "quit advice ai failed",

@@ -2,187 +2,348 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
 
-test("quit advice settings, AI generation with context, fallback and favorites", async (t) => {
-  const aiRequests = [];
-  let aiStatus = 200;
-  let aiReply = "坚持无烟第 2 天，你省下的烟钱足够买一顿好饭，深呼吸撑过这 10 分钟。";
+const providersPath = "/api/settings/llm-providers";
+const settingsPath = "/api/settings/advice";
+const advicePath = "/api/quit/advice";
+const deepseek = {
+  id: "deepseek",
+  name: "DeepSeek",
+  protocol: "openai",
+  baseUrl: "https://api.deepseek.com",
+  defaultModel: "deepseek-chat",
+  apiKey: "sk-secret-1234567890",
+};
+const anthropic = {
+  id: "anthropic",
+  name: "Anthropic",
+  protocol: "anthropic",
+  baseUrl: "https://api.anthropic.com",
+  defaultModel: "claude-sonnet",
+  apiKey: "sk-ant-test-key",
+};
 
+async function json(f, method, path, body, status = 200) {
+  const response = await f.send(method, path, body);
+  assert.equal(response.status, status, await response.clone().text());
+  return response.json();
+}
+
+test("LLM provider CRUD requires login and keeps multiple configurations with masked keys", async (t) => {
+  const f = await fixture(t);
+  for (const [method, path] of [
+    ["GET", providersPath],
+    ["PUT", providersPath],
+    ["DELETE", `${providersPath}/deepseek`],
+    ["POST", `${providersPath}/models`],
+    ["POST", `${providersPath}/test`],
+  ]) {
+    assert.equal((await f.send(method, path)).status, 401);
+  }
+  await f.setup();
+  assert.deepEqual(await json(f, "GET", providersPath), { providers: [] });
+
+  const models = [
+    { id: "deepseek-chat" },
+    { id: "deepseek-reasoner", label: "DeepSeek Reasoner" },
+  ];
+  const { provider: first, providers } = await json(f, "PUT", providersPath, {
+    ...deepseek,
+    models,
+  });
+  assert.deepEqual(first, {
+    id: deepseek.id,
+    name: deepseek.name,
+    protocol: deepseek.protocol,
+    baseUrl: deepseek.baseUrl,
+    defaultModel: deepseek.defaultModel,
+    models,
+    hasApiKey: true,
+    apiKeyMasked: "sk-****7890",
+  });
+  assert.deepEqual(providers, [first]);
+
+  const { id: _id, ...custom } = anthropic;
+  const { provider: second } = await json(f, "PUT", providersPath, custom);
+  assert.ok(second.id && second.id !== first.id);
+  assert.equal(second.hasApiKey, true);
+  assert.equal(second.apiKeyMasked, "sk-****-key");
+  assert.equal(second.apiKey, undefined);
+  assert.deepEqual(second.models, [{ id: custom.defaultModel }]);
+
+  const { apiKey: _key, ...existingProvider } = deepseek;
+  const renamed = {
+    ...existingProvider,
+    name: "DeepSeek 备用",
+    defaultModel: "deepseek-reasoner",
+    models,
+  };
+  const edited = await json(f, "PUT", providersPath, renamed);
+  assert.deepEqual(edited.provider, {
+    ...first,
+    name: renamed.name,
+    defaultModel: renamed.defaultModel,
+  });
+  assert.deepEqual(await json(f, "GET", providersPath), {
+    providers: [edited.provider, second],
+  });
+  const stored = await f.db
+    .prepare("SELECT value FROM settings WHERE key = 'llm_providers'")
+    .first("value");
+  assert.deepEqual(JSON.parse(stored), [
+    { ...renamed, apiKey: deepseek.apiKey },
+    { ...custom, id: second.id, models: second.models },
+  ]);
+
+  const replaced = await json(f, "PUT", providersPath, {
+    ...renamed,
+    apiKey: "replacement-4321",
+  });
+  assert.equal(replaced.provider.apiKeyMasked, "rep****4321");
+  const cleared = await json(f, "PUT", providersPath, {
+    ...renamed,
+    clearApiKey: true,
+  });
+  assert.equal(cleared.provider.hasApiKey, false);
+  assert.equal(cleared.provider.apiKeyMasked, undefined);
+  assert.deepEqual(cleared.providers, [cleared.provider, second]);
+  assert.deepEqual(await json(f, "DELETE", `${providersPath}/${first.id}`), {
+    providers: [second],
+  });
+  assert.deepEqual(await json(f, "DELETE", `${providersPath}/${second.id}`), {
+    providers: [],
+  });
+  assert.deepEqual(await json(f, "GET", providersPath), { providers: [] });
+});
+
+test("provider keys remain bound to their HTTP origin across drafts and saves", async (t) => {
+  const requests = [];
   const f = await fixture(t, {
-    unsafeTriggerHandlers: true,
     outboundService: async (request) => {
-      aiRequests.push({
-        url: request.url,
-        auth: request.headers.get("Authorization"),
-        body: await request.json(),
-      });
-      if (aiStatus !== 200) {
-        return new Response("upstream error", { status: aiStatus });
+      requests.push(request);
+      return Response.json({ data: [] });
+    },
+  });
+  await f.setup();
+  const { apiKey, ...fields } = deepseek;
+  await json(f, "PUT", providersPath, deepseek);
+  const sameOriginUrl = "https://API.DEEPSEEK.COM:443/proxy/v1";
+  const sameOrigin = await json(f, "PUT", providersPath, {
+    ...fields,
+    baseUrl: sameOriginUrl,
+  });
+  assert.equal(sameOrigin.provider.hasApiKey, true);
+  await json(f, "POST", `${providersPath}/models`, {
+    providerId: fields.id,
+    baseUrl: fields.baseUrl,
+  });
+  assert.equal(requests[0].headers.get("Authorization"), `Bearer ${apiKey}`);
+
+  const otherUrl = "https://models.example.com/v1";
+  for (const baseUrl of [
+    otherUrl,
+    "http://api.deepseek.com",
+    "https://api.deepseek.com:8443",
+  ]) {
+    for (const route of ["models", "test"]) {
+      const result = await json(
+        f,
+        "POST",
+        `${providersPath}/${route}`,
+        {
+          providerId: fields.id,
+          baseUrl,
+        },
+        400,
+      );
+      assert.match(result.error, /API Key/);
+    }
+  }
+  assert.equal(requests.length, 1);
+  await json(f, "POST", `${providersPath}/models`, {
+    providerId: fields.id,
+    baseUrl: otherUrl,
+    apiKey: "new-fixture-key",
+  });
+  assert.equal(
+    requests.at(-1).headers.get("Authorization"),
+    "Bearer new-fixture-key",
+  );
+  const moved = await json(f, "PUT", providersPath, {
+    ...fields,
+    baseUrl: otherUrl,
+  });
+  assert.equal(moved.provider.hasApiKey, false);
+  const back = await json(f, "PUT", providersPath, fields);
+  assert.equal(back.provider.hasApiKey, false);
+  const replaced = await json(f, "PUT", providersPath, {
+    ...fields,
+    baseUrl: otherUrl,
+    apiKey: "new-fixture-key",
+  });
+  assert.equal(replaced.provider.apiKeyMasked, "new****-key");
+
+  // An existing draft may contain a key without a service URL.
+  await f.db
+    .prepare(
+      "UPDATE settings SET value = json_set(value, '$[0].baseUrl', '') WHERE key = 'llm_providers'",
+    )
+    .run();
+  const unbound = await json(
+    f,
+    "POST",
+    `${providersPath}/models`,
+    { providerId: fields.id, baseUrl: otherUrl },
+    400,
+  );
+  assert.match(unbound.error, /API Key/);
+  const newlyBound = await json(f, "PUT", providersPath, {
+    ...fields,
+    baseUrl: otherUrl,
+  });
+  assert.equal(newlyBound.provider.hasApiKey, false);
+});
+
+test("model discovery supports Gemini, DeepSeek fallback and Anthropic with saved keys", async (t) => {
+  const requests = [];
+  const gemini = "https://generativelanguage.googleapis.com/v1beta/openai";
+  const deepseekModels = [{ id: "deepseek-chat", label: "DeepSeek Chat" }];
+  const claudeModels = [{ id: "claude-sonnet", label: "Claude Sonnet" }];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      requests.push(request);
+      if (request.url === `${deepseek.baseUrl}/v1/models`) {
+        return new Response(null, { status: 404 });
+      }
+      if (request.url === `${deepseek.baseUrl}/models`) {
+        return Response.json([{ id: "deepseek-chat", name: "DeepSeek Chat" }]);
+      }
+      if (request.url === `${anthropic.baseUrl}/v1/models`) {
+        return Response.json({
+          data: [
+            {
+              id: "claude-sonnet",
+              display_name: "Claude Sonnet",
+              name: "Sonnet",
+            },
+          ],
+        });
       }
       return Response.json({
-        choices: [{ message: { content: aiReply } }],
+        data: [
+          { id: " gemini-flash ", name: "Gemini Flash" },
+          { id: "gemini-flash" },
+          { id: "gemini-pro", name: "gemini-pro" },
+          { id: "  " },
+          { id: 12 },
+          null,
+          ...Array.from({ length: 200 }, (_, i) => ({
+            id: `gemini-${i}`,
+            name: `Gemini model ${i} – published model description ${"x".repeat(60)}`,
+          })),
+        ],
       });
     },
   });
-
-  assert.equal((await f.send("GET", "/api/settings/advice")).status, 401);
-  assert.equal((await f.send("POST", "/api/quit/advice", {})).status, 401);
-
   await f.setup();
+  await json(f, "PUT", providersPath, deepseek);
+  await json(f, "PUT", providersPath, anthropic);
 
-  // Initial settings are disabled with no key.
-  let r = await f.send("GET", "/api/settings/advice");
-  assert.equal(r.status, 200);
-  let settings = await r.json();
-  assert.equal(settings.enabled, false);
-  assert.equal(settings.protocol, "openai");
-  assert.equal(settings.hasApiKey, false);
-
-  // Builtin fallback works when AI is disabled and respects excludeText.
-  r = await f.send("POST", "/api/quit/advice", {});
-  assert.equal(r.status, 200);
-  const builtin1 = await r.json();
-  assert.equal(builtin1.source, "builtin");
-  assert.ok(builtin1.text.length > 0);
-
-  r = await f.send("POST", "/api/quit/advice", { excludeText: builtin1.text });
-  assert.equal(r.status, 200);
-  const builtin2 = await r.json();
-  assert.equal(builtin2.source, "builtin");
-  assert.notEqual(builtin2.text, builtin1.text);
-
-  // Validation rejects enabled without key/url/model.
-  r = await f.send("PUT", "/api/settings/advice", {
-    enabled: true,
-    baseUrl: "https://api.deepseek.com",
-    model: "deepseek-chat",
+  const path = `${providersPath}/models`;
+  const { models } = await json(f, "POST", path, {
+    baseUrl: `${gemini}/chat/completions/?route=default`,
+    apiKey: "gemini-test-key",
   });
-  assert.equal(r.status, 400);
-
-  // Save AI settings and verify key is masked in responses.
-  r = await f.send("PUT", "/api/settings/advice", {
-    enabled: true,
-    baseUrl: "https://api.deepseek.com",
-    model: "deepseek-chat",
-    apiKey: "sk-secret-1234567890",
+  assert.equal(models.length, 200);
+  assert.deepEqual(models.slice(0, 2), [
+    { id: "gemini-flash", label: "Gemini Flash" },
+    { id: "gemini-pro" },
+  ]);
+  assert.equal(models.at(-1).id, "gemini-197");
+  assert.ok(JSON.stringify(models).length > 16384);
+  const { provider } = await json(f, "PUT", providersPath, {
+    id: "gemini",
+    name: "Google Gemini",
+    baseUrl: gemini,
+    apiKey: "gemini-test-key",
+    defaultModel: "gemini-pro",
+    models,
   });
-  assert.equal(r.status, 200);
-  settings = await r.json();
-  assert.equal(settings.enabled, true);
-  assert.equal(settings.hasApiKey, true);
-  assert.equal(settings.apiKeyMasked, "sk-****7890");
+  assert.deepEqual(provider.models, models);
 
-  // Updating model without resending apiKey preserves existing key.
-  r = await f.send("PUT", "/api/settings/advice", {
-    enabled: true,
-    baseUrl: "https://api.deepseek.com",
-    model: "deepseek-reasoner",
+  assert.deepEqual(await json(f, "POST", path, { providerId: deepseek.id }), {
+    models: deepseekModels,
   });
-  assert.equal(r.status, 200);
-  settings = await r.json();
-  assert.equal(settings.model, "deepseek-reasoner");
-  assert.equal(settings.hasApiKey, true);
-
-  // Create quit profile + craving event so prompt carries live quit stats.
-  await f.send("PUT", "/api/quit/profile", {
-    startedAt: "2026-10-11T01:00:00Z",
-    cigarettesPerDay: 20,
-    pricePerPack: 25,
-    cigarettesPerPack: 20,
+  assert.deepEqual(await json(f, "POST", path, { providerId: anthropic.id }), {
+    models: claudeModels,
   });
-  await f.send("POST", "/api/quit/events", {
-    kind: "craving",
-    triggerTag: "饭后习惯",
-    notes: "",
-  });
-
-  // Test connection endpoint hits OpenAI-compatible chat/completions URL.
-  r = await f.send("POST", "/api/settings/advice/test", {});
-  assert.equal(r.status, 200, await r.clone().text());
-  const testRes = await r.json();
-  assert.equal(testRes.advice.source, "ai");
-  assert.equal(testRes.advice.text, aiReply);
-  assert.equal(aiRequests[0].url, "https://api.deepseek.com/v1/chat/completions");
-  assert.equal(aiRequests[0].auth, "Bearer sk-secret-1234567890");
-  assert.equal(aiRequests[0].body.model, "deepseek-reasoner");
-  const promptText = aiRequests[0].body.messages[1].content;
-  assert.match(promptText, /2 天/);
-  assert.match(promptText, /饭后习惯/);
-
-  // Generating advice calls AI with excludeText and returns AI source.
-  aiReply = "别被饭后那口惯性骗了，你已经扛住 1 次烟瘾，继续保持。";
-  r = await f.send("POST", "/api/quit/advice", {
-    excludeText: "旧的劝告",
-  });
-  assert.equal(r.status, 200);
-  const aiAdvice = await r.json();
-  assert.equal(aiAdvice.source, "ai");
-  assert.equal(aiAdvice.text, aiReply);
-  assert.match(aiRequests[1].body.messages[1].content, /旧的劝告/);
-
-  // Upstream AI failure gracefully falls back to builtin advice.
-  aiStatus = 500;
-  r = await f.send("POST", "/api/quit/advice", {});
-  assert.equal(r.status, 200);
-  const fallback = await r.json();
-  assert.equal(fallback.source, "builtin");
-  assert.ok(fallback.fallbackReason);
-
-  // Favorites add, deduplicate, reflect in GET /api/quit, and delete.
-  r = await f.send("POST", "/api/quit/advice/favorites", {
-    text: aiAdvice.text,
-    category: aiAdvice.category,
-    source: "ai",
-  });
-  assert.equal(r.status, 201);
-  let favRes = await r.json();
-  assert.equal(favRes.favorites.length, 1);
-
-  // Duplicate favorite text is ignored cleanly.
-  r = await f.send("POST", "/api/quit/advice/favorites", {
-    text: aiAdvice.text,
-    category: aiAdvice.category,
-    source: "ai",
-  });
-  assert.equal(r.status, 201);
-  favRes = await r.json();
-  assert.equal(favRes.favorites.length, 1);
-
-  r = await f.send("GET", "/api/quit");
-  assert.equal(r.status, 200);
-  const quitState = await r.json();
-  assert.equal(quitState.aiEnabled, true);
-  assert.equal(quitState.favorites.length, 1);
-
-  const favId = favRes.favorites[0].id;
-  r = await f.send("DELETE", `/api/quit/advice/favorites/${favId}`);
-  assert.equal(r.status, 200);
-  assert.equal((await r.json()).favorites.length, 0);
-  assert.equal(
-    (await f.send("DELETE", `/api/quit/advice/favorites/${favId}`)).status,
-    404,
+  assert.deepEqual(
+    await json(f, "POST", path, {
+      providerId: anthropic.id,
+      baseUrl: `${anthropic.baseUrl}/v1/messages`,
+      apiKey: "new-claude-key",
+    }),
+    { models: claudeModels },
   );
+  assert.deepEqual(
+    requests.map(({ url, method }) => [url, method]),
+    [
+      [`${gemini}/models?route=default`, "GET"],
+      [`${deepseek.baseUrl}/v1/models`, "GET"],
+      [`${deepseek.baseUrl}/models`, "GET"],
+      [`${anthropic.baseUrl}/v1/models`, "GET"],
+      [`${anthropic.baseUrl}/v1/models`, "GET"],
+    ],
+  );
+  assert.equal(
+    requests[0].headers.get("Authorization"),
+    "Bearer gemini-test-key",
+  );
+  for (const request of requests.slice(1, 3)) {
+    assert.equal(
+      request.headers.get("Authorization"),
+      `Bearer ${deepseek.apiKey}`,
+    );
+  }
+  for (const [i, key] of [anthropic.apiKey, "new-claude-key"].entries()) {
+    const { headers } = requests[i + 3];
+    assert.equal(headers.get("x-api-key"), key);
+    assert.equal(headers.get("anthropic-version"), "2023-06-01");
+    assert.equal(headers.get("Authorization"), null);
+  }
 });
 
-test("Gemini uses the OpenAI-compatible path and reads text content blocks", async (t) => {
-  const aiRequests = [];
+test("provider connection tests validate nonempty text and use the requested protocol", async (t) => {
+  const requests = [];
+  const gemini = "https://generativelanguage.googleapis.com/v1beta/openai";
+  let empty = false;
   const f = await fixture(t, {
     outboundService: async (request) => {
-      aiRequests.push({
+      requests.push({
         url: request.url,
-        auth: request.headers.get("Authorization"),
+        headers: request.headers,
         body: await request.json(),
       });
+      if (new URL(request.url).pathname.endsWith("/messages")) {
+        return Response.json({
+          content: [
+            { type: "thinking", thinking: "ignore" },
+            { type: "text", text: "  连通了。  " },
+          ],
+        });
+      }
       return Response.json({
         choices: [
           {
             message: {
-              content: [
-                { type: "text", text: "  “先停下来，" },
-                { type: "reasoning", text: "不属于劝告正文" },
-                null,
-                { type: "text", text: 123 },
-                { type: "text", text: "\n喝杯水再决定。”  " },
-              ],
+              content: empty
+                ? "  "
+                : [
+                    { type: "text", text: "  连接" },
+                    { type: "reasoning", text: "ignore" },
+                    null,
+                    { type: "text", text: 123 },
+                    { type: "text", text: "正常。  " },
+                  ],
             },
           },
         ],
@@ -190,116 +351,305 @@ test("Gemini uses the OpenAI-compatible path and reads text content blocks", asy
     },
   });
   await f.setup();
+  await json(f, "PUT", providersPath, anthropic);
+  const path = `${providersPath}/test`;
+  const invalid = await json(f, "POST", path, { protocol: "unknown" }, 400);
+  assert.match(invalid.error, /协议/);
+  assert.match(
+    (await json(f, "POST", path, { providerId: "missing" }, 404)).error,
+    /不存在/,
+  );
+  assert.match(
+    (await json(f, "POST", path, { baseUrl: gemini, apiKey: "draft-key" }, 400))
+      .error,
+    /默认模型/,
+  );
 
-  const baseUrl = "https://generativelanguage.googleapis.com/v1beta/openai";
-  const endpoint = `${baseUrl}/chat/completions`;
-  for (const [url, expected] of [
-    [baseUrl, endpoint],
+  const endpoint = `${gemini}/chat/completions`;
+  for (const [baseUrl, expected] of [
+    [gemini, endpoint],
     [`${endpoint}?route=default`, `${endpoint}?route=default`],
   ]) {
-    const response = await f.send("POST", "/api/settings/advice/test", {
-      baseUrl: url,
-      model: "gemini-2.5-flash",
-      apiKey: "gemini-test-key",
-    });
-    assert.equal(response.status, 200, await response.clone().text());
-    const { advice } = await response.json();
-    assert.equal(advice.source, "ai");
-    assert.equal(advice.text, "先停下来， 喝杯水再决定。");
-    const request = aiRequests.at(-1);
+    assert.deepEqual(
+      await json(f, "POST", path, {
+        baseUrl,
+        model: "gemini-flash",
+        apiKey: "draft-key",
+      }),
+      {
+        status: "ok",
+        reply: "连接正常。",
+      },
+    );
+    const request = requests.at(-1);
     assert.equal(request.url, expected);
-    assert.equal(request.auth, "Bearer gemini-test-key");
-    assert.equal(request.body.model, "gemini-2.5-flash");
+    assert.equal(request.headers.get("Authorization"), "Bearer draft-key");
+    assert.equal(request.body.model, "gemini-flash");
+    assert.deepEqual(
+      request.body.messages.map(({ role }) => role),
+      ["system", "user"],
+    );
   }
+
+  await json(f, "POST", path, {
+    baseUrl: "https://models.example.com",
+    model: "o3",
+    apiKey: "fixture-key",
+  });
+  assert.equal(requests.at(-1).body.max_completion_tokens, 64 + 2048);
+  assert.equal(requests.at(-1).body.reasoning_effort, "low");
+
+  assert.deepEqual(await json(f, "POST", path, { providerId: anthropic.id }), {
+    status: "ok",
+    reply: "连通了。",
+  });
+  const request = requests.at(-1);
+  assert.equal(request.url, `${anthropic.baseUrl}/v1/messages`);
+  assert.equal(request.headers.get("x-api-key"), anthropic.apiKey);
+  assert.equal(request.headers.get("anthropic-version"), "2023-06-01");
+  assert.equal(request.body.model, anthropic.defaultModel);
+  assert.match(request.body.system, /连通性测试/);
+  assert.equal(request.body.max_tokens, 64);
+  assert.equal(Object.hasOwn(request.body, "temperature"), false);
+
+  empty = true;
+  const response = await json(
+    f,
+    "POST",
+    path,
+    { baseUrl: gemini, model: "gemini-flash", apiKey: "draft-key" },
+    400,
+  );
+  assert.equal(response.code, "ai_empty");
 });
 
-test("Anthropic settings persist and test and generation use the Messages protocol", async (t) => {
-  const aiRequests = [];
+test("model discovery validates connection fields and reports upstream errors", async (t) => {
+  const requests = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
-      aiRequests.push({
-        url: request.url,
-        method: request.method,
-        headers: request.headers,
-        body: await request.json(),
-      });
-      return Response.json({
-        content: [
-          { type: "text", text: " 「按自己的节奏慢慢来，" },
-          { type: "thinking", thinking: "不属于劝告正文" },
-          { type: "text", text: "先深呼吸几次。」 " },
-        ],
+      requests.push(request.url);
+      return new Response("upstream error", {
+        status: new URL(request.url).pathname.startsWith("/proxy") ? 404 : 401,
       });
     },
   });
   await f.setup();
 
-  const config = {
-    protocol: "anthropic",
-    baseUrl: "https://api.anthropic.com/v1",
-    model: "claude-sonnet-4-5",
-    apiKey: "sk-ant-test-key",
-  };
-  const settingsPath = "/api/settings/advice";
-  const testPath = `${settingsPath}/test`;
-  for (const [method, path] of [
-    ["PUT", settingsPath],
-    ["POST", testPath],
+  const url = "https://models.example.com";
+  for (const [draft, message] of [
+    [{ apiKey: "test-key" }, /模型 API 地址/],
+    [{ baseUrl: url }, /API Key/],
+    [{ baseUrl: url, apiKey: "test-key" }, /HTTP 401.*检查 API Key/],
+    [
+      { baseUrl: `${url}/proxy/v1`, apiKey: "test-key" },
+      /HTTP 404.*支持模型列表/,
+    ],
   ]) {
-    const invalid = await f.send(method, path, { protocol: "unknown" });
-    assert.equal(invalid.status, 400);
-    assert.match((await invalid.json()).error, /协议/);
+    const response = await json(
+      f,
+      "POST",
+      `${providersPath}/models`,
+      draft,
+      400,
+    );
+    assert.match(response.error, message);
   }
+  assert.deepEqual(requests, [`${url}/v1/models`, `${url}/proxy/v1/models`]);
+});
 
-  // The draft protocol takes precedence over the default OpenAI settings.
-  const proxy = "https://api.minimaxi.com/anthropic";
-  let response = await f.send("POST", testPath, { ...config, baseUrl: proxy });
-  assert.equal(response.status, 200, await response.clone().text());
-  assert.equal((await response.json()).advice.source, "ai");
-  assert.equal(aiRequests[0].url, `${proxy}/v1/messages`);
-  response = await f.send("GET", settingsPath);
-  assert.equal((await response.json()).protocol, "openai");
-
-  response = await f.send("PUT", settingsPath, { ...config, enabled: true });
-  assert.equal(response.status, 200, await response.clone().text());
-  const saved = await response.json();
-  assert.equal(saved.protocol, "anthropic");
-  assert.equal(saved.apiKeyMasked, "sk-****-key");
-  assert.equal(saved.apiKey, undefined);
-  response = await f.send("GET", settingsPath);
-  assert.deepEqual(await response.json(), saved);
-
-  response = await f.send("POST", testPath, {});
-  assert.equal(response.status, 200, await response.clone().text());
-  const tested = await response.json();
-  assert.equal(tested.status, "ok");
-  assert.equal(tested.advice.source, "ai");
-  assert.equal(tested.advice.text, "按自己的节奏慢慢来，先深呼吸几次。");
-
-  response = await f.send("POST", "/api/quit/advice", {
-    excludeText: "上一条劝告",
+test("quit advice binds configured providers and models, falls back and keeps favorites", async (t) => {
+  const requests = [];
+  let upstreamStatus = 200;
+  const reply = "先停下来， 喝杯水再决定。";
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      requests.push({
+        url: request.url,
+        headers: request.headers,
+        body: await request.json(),
+      });
+      if (upstreamStatus !== 200)
+        return new Response("upstream error", { status: upstreamStatus });
+      if (request.headers.has("x-api-key")) {
+        return Response.json({
+          content: [
+            { type: "text", text: "  「先停下来，" },
+            { type: "thinking", thinking: "ignore" },
+            { type: "text", text: "\n喝杯水再决定。」  " },
+          ],
+        });
+      }
+      return Response.json({ choices: [{ message: { content: reply } }] });
+    },
   });
-  assert.equal(response.status, 200, await response.clone().text());
-  const generated = await response.json();
-  assert.equal(generated.source, "ai");
-  assert.equal(generated.text, tested.advice.text);
-  assert.equal(generated.model, config.model);
-
-  assert.equal(aiRequests.length, 3);
-  assert.equal(aiRequests[1].url, `${config.baseUrl}/messages`);
-  assert.equal(aiRequests[2].url, `${config.baseUrl}/messages`);
-  for (const { method, headers, body } of aiRequests) {
-    assert.equal(method, "POST");
-    assert.equal(headers.get("Content-Type"), "application/json");
-    assert.equal(headers.get("x-api-key"), config.apiKey);
-    assert.equal(headers.get("anthropic-version"), "2023-06-01");
-    assert.equal(headers.get("Authorization"), null);
-    assert.equal(body.model, config.model);
-    assert.equal(body.max_tokens, 180);
-    assert.equal(Object.hasOwn(body, "temperature"), false);
-    assert.match(body.system, /戒烟陪伴顾问/);
-    assert.equal(body.messages.length, 1);
-    assert.equal(body.messages[0].role, "user");
+  for (const [method, path] of [
+    ["GET", settingsPath],
+    ["PUT", settingsPath],
+    ["POST", `${settingsPath}/test`],
+    ["POST", advicePath],
+  ]) {
+    assert.equal((await f.send(method, path)).status, 401);
   }
-  assert.match(aiRequests[2].body.messages[0].content, /上一条劝告/);
+  await f.setup();
+  assert.deepEqual(await json(f, "GET", settingsPath), {
+    enabled: false,
+    providerId: "",
+    model: "",
+  });
+  const builtin = await json(f, "POST", advicePath, {});
+  assert.equal(builtin.source, "builtin");
+  const nextBuiltin = await json(f, "POST", advicePath, {
+    excludeText: builtin.text,
+  });
+  assert.equal(nextBuiltin.source, "builtin");
+  assert.notEqual(nextBuiltin.text, builtin.text);
+
+  await json(
+    f,
+    "PUT",
+    settingsPath,
+    { enabled: true, providerId: deepseek.id },
+    400,
+  );
+  await json(f, "POST", `${settingsPath}/test`, {}, 400);
+  const { apiKey, ...unkeyed } = deepseek;
+  await json(f, "PUT", providersPath, unkeyed);
+  await json(
+    f,
+    "PUT",
+    settingsPath,
+    { enabled: true, providerId: deepseek.id },
+    400,
+  );
+  await json(f, "PUT", providersPath, { ...deepseek, defaultModel: "" });
+  await json(
+    f,
+    "PUT",
+    settingsPath,
+    { enabled: true, providerId: deepseek.id },
+    400,
+  );
+  await json(f, "PUT", providersPath, anthropic);
+
+  const binding = {
+    enabled: true,
+    providerId: deepseek.id,
+    model: "deepseek-reasoner",
+  };
+  assert.deepEqual(await json(f, "PUT", settingsPath, binding), binding);
+  assert.deepEqual(await json(f, "GET", settingsPath), binding);
+  const stored = await f.db
+    .prepare("SELECT value FROM settings WHERE key = 'quit_advice_settings'")
+    .first("value");
+  assert.deepEqual(JSON.parse(stored), binding);
+  await json(f, "PUT", "/api/quit/profile", {
+    startedAt: "2026-10-11T01:00:00Z",
+    cigarettesPerDay: 20,
+    pricePerPack: 25,
+    cigarettesPerPack: 20,
+  });
+  await json(
+    f,
+    "POST",
+    "/api/quit/events",
+    { kind: "craving", triggerTag: "饭后习惯" },
+    201,
+  );
+
+  const preview = await json(f, "POST", `${settingsPath}/test`, {});
+  assert.equal(preview.status, "ok");
+  assert.equal(preview.advice.text, reply);
+  const chat = requests.at(-1);
+  assert.equal(chat.url, `${deepseek.baseUrl}/v1/chat/completions`);
+  assert.equal(chat.headers.get("Authorization"), `Bearer ${apiKey}`);
+  assert.equal(chat.body.model, binding.model);
+  assert.equal(chat.body.temperature, 0.9);
+  assert.match(chat.body.messages[1].content, /2 天/);
+  assert.match(chat.body.messages[1].content, /饭后习惯/);
+
+  const { advice: draft } = await json(f, "POST", `${settingsPath}/test`, {
+    providerId: anthropic.id,
+  });
+  assert.equal(draft.model, anthropic.defaultModel);
+  assert.equal(draft.text, reply);
+  assert.deepEqual(await json(f, "GET", settingsPath), binding);
+
+  for (const model of ["o3", "openai/o4-mini-2025-04-16"]) {
+    await json(f, "POST", `${settingsPath}/test`, {
+      providerId: deepseek.id,
+      model,
+    });
+    const { body } = requests.at(-1);
+    assert.equal(body.max_completion_tokens, 180 + 2048);
+    assert.equal(body.reasoning_effort, "low");
+    assert.equal(Object.hasOwn(body, "max_tokens"), false);
+    assert.equal(Object.hasOwn(body, "temperature"), false);
+    assert.equal(body.messages[0].role, "developer");
+  }
+
+  const liveOpenAi = await json(f, "POST", advicePath, {
+    excludeText: "旧的劝告",
+  });
+  assert.equal(liveOpenAi.source, "ai");
+  assert.equal(liveOpenAi.model, binding.model);
+  assert.match(requests.at(-1).body.messages[1].content, /旧的劝告/);
+
+  await json(f, "PUT", settingsPath, {
+    enabled: true,
+    providerId: anthropic.id,
+    model: "",
+  });
+  const live = await json(f, "POST", advicePath, { excludeText: "上一条劝告" });
+  assert.equal(live.source, "ai");
+  assert.equal(live.model, anthropic.defaultModel);
+  assert.equal(live.text, reply);
+  const messages = requests.at(-1);
+  assert.equal(messages.url, `${anthropic.baseUrl}/v1/messages`);
+  assert.equal(messages.headers.get("x-api-key"), anthropic.apiKey);
+  assert.equal(messages.headers.get("Authorization"), null);
+  assert.equal(messages.body.max_tokens, 180);
+  assert.equal(Object.hasOwn(messages.body, "temperature"), false);
+  assert.match(messages.body.system, /戒烟陪伴顾问/);
+  assert.match(messages.body.messages[0].content, /上一条劝告/);
+
+  upstreamStatus = 500;
+  const failed = await json(f, "POST", advicePath, {});
+  assert.equal(failed.source, "builtin");
+  assert.ok(failed.fallbackReason);
+  assert.equal(
+    (await json(f, "POST", `${settingsPath}/test`, {}, 400)).code,
+    "ai_failed",
+  );
+
+  const favorite = {
+    text: live.text,
+    category: live.category,
+    source: live.source,
+  };
+  const { favorites } = await json(
+    f,
+    "POST",
+    `${advicePath}/favorites`,
+    favorite,
+    201,
+  );
+  assert.equal(favorites.length, 1);
+  assert.deepEqual(
+    (await json(f, "POST", `${advicePath}/favorites`, favorite, 201)).favorites,
+    favorites,
+  );
+  const quitState = await json(f, "GET", "/api/quit");
+  assert.equal(quitState.aiEnabled, true);
+  assert.deepEqual(quitState.favorites, favorites);
+  const favoritePath = `${advicePath}/favorites/${favorites[0].id}`;
+  assert.deepEqual((await json(f, "DELETE", favoritePath)).favorites, []);
+  assert.equal((await f.send("DELETE", favoritePath)).status, 404);
+
+  const count = requests.length;
+  await json(f, "PUT", providersPath, { ...anthropic, clearApiKey: true });
+  assert.equal((await json(f, "POST", advicePath, {})).source, "builtin");
+  await json(f, "DELETE", `${providersPath}/${anthropic.id}`);
+  assert.equal((await json(f, "POST", advicePath, {})).source, "builtin");
+  assert.equal((await json(f, "GET", "/api/quit")).aiEnabled, false);
+  assert.equal(requests.length, count);
 });

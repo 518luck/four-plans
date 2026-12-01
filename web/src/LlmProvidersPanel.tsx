@@ -1,0 +1,417 @@
+import { useState, type FormEvent } from "react";
+import { Plus, RefreshCw } from "lucide-react";
+import { sameLlmOrigin } from "../../shared/llmEndpoint.mts";
+import {
+  ApiError,
+  deleteLlmProvider,
+  fetchLlmModels,
+  saveLlmProvider,
+  testLlmProvider,
+  type LlmProviderConfig,
+  type QuitAdviceModelOption,
+  type QuitAdviceProtocol,
+} from "./api";
+import {
+  LLM_PROTOCOL_LABELS,
+  LLM_PROVIDERS,
+  isConfiguredProvider,
+  type LlmProviderPreset,
+} from "./llmProviders";
+
+type PendingAction = "models" | "test" | "save" | "delete";
+type PanelProps = {
+  providers: LlmProviderConfig[];
+  onChange: (providers: LlmProviderConfig[]) => void;
+  onNotify: (msg: string, error?: boolean) => void;
+  onUnauthorized: () => void;
+};
+
+export default function LlmProvidersPanel({
+  providers,
+  onChange,
+  onNotify,
+  onUnauthorized,
+}: PanelProps) {
+  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [search, setSearch] = useState("");
+  const [pending, setPending] = useState<PendingAction | null>(null);
+  const activeId =
+    selectedId ??
+    providers.find(isConfiguredProvider)?.id ??
+    LLM_PROVIDERS[0].id;
+  const saved = providers.find((provider) => provider.id === activeId);
+  const preset = LLM_PROVIDERS.find((item) => item.id === activeId);
+  const savedById = new Map(
+    providers.map((provider) => [provider.id, provider]),
+  );
+  const options = [
+    ...providers,
+    ...LLM_PROVIDERS.filter(({ id }) => !savedById.has(id)),
+  ];
+  const query = search.trim().toLowerCase();
+  const visible = options.filter(
+    ({ id, name }) =>
+      id.toLowerCase().includes(query) || name.toLowerCase().includes(query),
+  );
+
+  return (
+    <div className="llm-config-layout">
+      <div className="settings-field-group llm-provider-picker">
+        <div className="llm-provider-toolbar">
+          <input
+            type="search"
+            aria-label="搜索供应商"
+            placeholder="搜索名称或 ID"
+            value={search}
+            onChange={(event) => setSearch(event.target.value)}
+          />
+          <button
+            type="button"
+            className="llm-provider-option llm-custom-provider"
+            aria-pressed={!activeId}
+            disabled={Boolean(pending)}
+            onClick={() => setSelectedId("")}
+          >
+            <Plus size={14} aria-hidden="true" /> 自定义
+          </button>
+        </div>
+        <div
+          className="llm-provider-list"
+          role="group"
+          aria-label="模型供应商列表"
+        >
+          {visible.map(({ id, name, protocol }) => {
+            const configured = savedById.get(id);
+            const ready = configured && isConfiguredProvider(configured);
+            const status = ready
+              ? "已配置"
+              : configured?.baseUrl
+                ? "未设置 API Key"
+                : "未设置模型 API 地址";
+            return (
+              <button
+                key={id}
+                type="button"
+                className="llm-provider-option"
+                aria-pressed={activeId === id}
+                disabled={Boolean(pending)}
+                onClick={() => setSelectedId(id)}
+              >
+                <span className="llm-provider-name">
+                  <strong>{name}</strong>
+                  {configured && (
+                    <span
+                      className={`llm-provider-status${ready ? " is-configured" : ""}`}
+                      role="img"
+                      aria-label={status}
+                      title={status}
+                    />
+                  )}
+                </span>
+                <small>{LLM_PROTOCOL_LABELS[protocol]}</small>
+              </button>
+            );
+          })}
+          {!visible.length && (
+            <p className="llm-hint" role="status">
+              没有匹配的供应商
+            </p>
+          )}
+        </div>
+      </div>
+
+      <LlmProviderForm
+        key={activeId}
+        saved={saved}
+        preset={preset}
+        pending={pending}
+        setPending={setPending}
+        onNotify={onNotify}
+        onUnauthorized={onUnauthorized}
+        onSaved={({ provider, providers: next }) => {
+          setSelectedId(provider.id);
+          if (
+            query &&
+            !provider.name.toLowerCase().includes(query) &&
+            !provider.id.toLowerCase().includes(query)
+          ) {
+            setSearch("");
+          }
+          onChange(next);
+        }}
+        onDeleted={(next) => {
+          setSelectedId(preset?.id ?? null);
+          onChange(next);
+        }}
+      />
+    </div>
+  );
+}
+
+function createDraft(saved?: LlmProviderConfig, preset?: LlmProviderPreset) {
+  return {
+    name: saved?.name ?? preset?.name ?? "",
+    protocol: saved?.protocol ?? preset?.protocol ?? "openai",
+    baseUrl: saved?.baseUrl ?? preset?.baseUrl ?? "",
+    defaultModel: saved?.defaultModel ?? preset?.defaultModel ?? "",
+    models:
+      saved?.models ??
+      preset?.models.map<QuitAdviceModelOption>((id) => ({ id })) ??
+      [],
+    apiKey: "",
+  };
+}
+
+function LlmProviderForm({
+  saved,
+  preset,
+  pending,
+  setPending,
+  onNotify,
+  onUnauthorized,
+  onSaved,
+  onDeleted,
+}: Pick<PanelProps, "onNotify" | "onUnauthorized"> & {
+  saved?: LlmProviderConfig;
+  preset?: LlmProviderPreset;
+  pending: PendingAction | null;
+  setPending: (action: PendingAction | null) => void;
+  onSaved: (result: {
+    provider: LlmProviderConfig;
+    providers: LlmProviderConfig[];
+  }) => void;
+  onDeleted: (providers: LlmProviderConfig[]) => void;
+}) {
+  const [draft, setDraft] = useState(() => createDraft(saved, preset));
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
+    null,
+  );
+  const baseUrl = draft.baseUrl.trim();
+  const defaultModel = draft.defaultModel.trim();
+  const apiKey = draft.apiKey.trim() || undefined;
+  const connection = {
+    providerId: saved?.id,
+    protocol: draft.protocol,
+    baseUrl,
+    apiKey,
+  };
+  const reuseKey = Boolean(
+    saved?.hasApiKey && sameLlmOrigin(saved.baseUrl, baseUrl),
+  );
+  const canConnect = Boolean(baseUrl && (apiKey || reuseKey));
+
+  function edit(input: Partial<typeof draft>) {
+    setDraft({ ...draft, ...input });
+    setResult(null);
+  }
+
+  async function run(action: PendingAction, perform: () => Promise<void>) {
+    setPending(action);
+    setResult(null);
+    try {
+      await perform();
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) {
+        onUnauthorized();
+      } else {
+        setResult({
+          ok: false,
+          text: error instanceof Error ? error.message : "操作失败，请重试",
+        });
+      }
+    } finally {
+      setPending(null);
+    }
+  }
+
+  function handleSave(event: FormEvent) {
+    event.preventDefault();
+    void run("save", async () => {
+      const response = await saveLlmProvider({
+        id: saved?.id ?? preset?.id,
+        name: draft.name,
+        protocol: draft.protocol,
+        baseUrl,
+        defaultModel,
+        models: draft.models,
+        apiKey,
+      });
+      setDraft(createDraft(response.provider));
+      onSaved(response);
+      onNotify("模型供应商已保存");
+    });
+  }
+
+  function handleDelete() {
+    if (!saved) return;
+    void run("delete", async () => {
+      const { providers } = await deleteLlmProvider(saved.id);
+      setDraft(createDraft(undefined, preset));
+      onDeleted(providers);
+      onNotify("已删除供应商配置");
+    });
+  }
+
+  return (
+    <form className="llm-connection-form" onSubmit={handleSave}>
+      <fieldset
+        className="settings-field-group llm-connection-fields"
+        disabled={Boolean(pending)}
+      >
+        <label>
+          名称
+          <input
+            value={draft.name}
+            placeholder="为供应商命名"
+            onChange={(event) => edit({ name: event.target.value })}
+            required
+          />
+        </label>
+        <label>
+          接口协议
+          <select
+            value={draft.protocol}
+            onChange={(event) =>
+              edit({
+                protocol: event.target.value as QuitAdviceProtocol,
+                models: [],
+              })
+            }
+          >
+            {Object.entries(LLM_PROTOCOL_LABELS).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          模型 API 地址
+          <input
+            type="url"
+            value={draft.baseUrl}
+            placeholder="https://"
+            onChange={(event) =>
+              edit({ baseUrl: event.target.value, models: [] })
+            }
+            required
+          />
+        </label>
+        <label>
+          <span>
+            API Key{" "}
+            {reuseKey && (
+              <span className="optional">已存 {saved?.apiKeyMasked}</span>
+            )}
+          </span>
+          <input
+            type="password"
+            autoComplete="off"
+            placeholder={reuseKey ? "留空保留已存 Key" : "输入 API Key"}
+            value={draft.apiKey}
+            onChange={(event) => edit({ apiKey: event.target.value })}
+          />
+          {saved?.hasApiKey && !reuseKey && (
+            <small>
+              服务地址已变更。请填写新地址的 API Key，留空保存会清除原密钥。
+            </small>
+          )}
+        </label>
+        <div>
+          <div className="llm-model-input">
+            <label>
+              默认模型
+              <input
+                placeholder="输入模型 ID"
+                value={draft.defaultModel}
+                onChange={(event) => edit({ defaultModel: event.target.value })}
+              />
+            </label>
+            <button
+              type="button"
+              className="button secondary"
+              disabled={!canConnect}
+              onClick={() =>
+                void run("models", async () => {
+                  const { models } = await fetchLlmModels(connection);
+                  edit({
+                    models,
+                    defaultModel: defaultModel || models[0]?.id || "",
+                  });
+                  if (!models.length) {
+                    setResult({
+                      ok: true,
+                      text: "接口暂未返回可用模型，可手动填写模型 ID。",
+                    });
+                  }
+                })
+              }
+            >
+              <RefreshCw size={13} aria-hidden="true" />
+              {pending === "models" ? "拉取中…" : "拉取模型"}
+            </button>
+          </div>
+          {draft.models.length > 0 && (
+            <div
+              className="llm-model-options"
+              role="group"
+              aria-label="可选模型"
+            >
+              {draft.models.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="llm-model-option"
+                  aria-pressed={defaultModel === id}
+                  title={id}
+                  onClick={() => edit({ defaultModel: id })}
+                >
+                  {id}
+                  {label && <small>{label}</small>}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="settings-reminder-actions">
+          <button
+            type="button"
+            className="button secondary"
+            disabled={!canConnect || !defaultModel}
+            onClick={() =>
+              void run("test", async () => {
+                const { reply } = await testLlmProvider({
+                  ...connection,
+                  model: defaultModel,
+                });
+                setResult({ ok: true, text: `连接成功。模型回复：${reply}` });
+              })
+            }
+          >
+            {pending === "test" ? "测试中…" : "测试连通"}
+          </button>
+          <button type="submit" className="button primary">
+            {pending === "save" ? "保存中…" : "保存供应商"}
+          </button>
+          {saved && (
+            <button
+              type="button"
+              className="button secondary"
+              onClick={handleDelete}
+            >
+              {pending === "delete" ? "删除中…" : "删除配置"}
+            </button>
+          )}
+        </div>
+        {result && (
+          <p
+            className={`reminder-test-status ${result.ok ? "success" : "error"}`}
+            role={result.ok ? "status" : "alert"}
+          >
+            {result.text}
+          </p>
+        )}
+      </fieldset>
+    </form>
+  );
+}

@@ -1,0 +1,47 @@
+.ai-chat-markdown > * + * {
+  margin-top: 12px;
+}
+
+.ai-chat-markdown h3,
+.ai-chat-markdown h4 {
+  margin-bottom: 0;
+  font-size: 1.08em;
+  line-height: 1.4;
+}
+
+.ai-chat-markdown ul,
+.ai-chat-markdown ol {
+  margin-bottom: 0;
+  padding-left: 26px;
+}
+
+.ai-chat-markdown code {
+  font-family: ui-monospace, monospace;
+  font-size: 0.88em;
+}
+
+.ai-chat-markdown :not(pre) > code {
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: var(--surface-muted);
+}
+
+.ai-chat-code {
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-muted);
+}
+
+.ai-chat-code > div {
+  padding: 5px 12px;
+  border-bottom: 1px solid var(--border);
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.ai-chat-code pre {
+  overflow: auto;
+  margin: 0;
+  padding: 12px;
+}

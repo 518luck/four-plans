@@ -922,48 +922,6 @@
   }
 }
 
-.settings-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 20px 0;
-  border-bottom: 1px solid var(--border);
-  font-size: 13px;
-}
-.settings-row small {
-  display: block;
-  color: var(--muted);
-  margin-top: 6px;
-  font-size: 11px;
-}
-.settings-row input[type="checkbox"] {
-  appearance: none;
-  width: 36px;
-  height: 21px;
-  background: var(--border);
-  border: 0;
-  padding: 3px;
-  border-radius: 14px;
-  flex-shrink: 0;
-  cursor: pointer;
-}
-.settings-row input[type="checkbox"]::after {
-  content: "";
-  display: block;
-  width: 15px;
-  height: 15px;
-  border-radius: 50%;
-  background: var(--surface);
-  transition: transform 0.2s;
-}
-.settings-row input[type="checkbox"]:checked {
-  background: var(--foreground);
-}
-.settings-row input[type="checkbox"]:checked::after {
-  background: var(--background);
-  transform: translateX(15px);
-}
 .profile-open {
   padding: 0;
   display: flex;
@@ -979,16 +937,6 @@
   gap: 4px;
   align-items: center;
   margin-top: 6px;
-}
-.quote-credit {
-  display: block;
-  font-size: 9px;
-  color: var(--muted);
-  margin-top: 6px;
-  text-decoration: none;
-}
-.quote-credit:hover {
-  color: var(--foreground);
 }
 .day-date p {
   overflow-wrap: anywhere;
@@ -1015,9 +963,6 @@
   .recurring-heading h1 {
     font-size: 24px;
   }
-  .recurring-heading .eyebrow {
-    font-size: 8px;
-  }
   .recurring-card,
   .recurring-editor {
     padding: 20px;
@@ -1031,100 +976,9 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .recurring-progress-track i,
-  .settings-row input[type="checkbox"]::after {
+  .recurring-progress-track i {
     transition: none;
   }
-}
-
-.daily-quote {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 17px 2px 0;
-}
-.daily-quote p {
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--secondary);
-}
-.daily-quote .quote-credit {
-  flex-shrink: 0;
-  margin: 0;
-}
-@media (max-width: 600px) {
-  .daily-quote {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 5px;
-  }
-}
-
-.reminder-settings-section {
-  padding: 10px 0;
-  border-bottom: 1px solid var(--border);
-}
-.settings-section-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--foreground);
-  margin: 12px 0 8px;
-}
-.settings-field-group {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  margin: 12px 0 0;
-  padding: 0;
-}
-.settings-field-group label {
-  font-size: 11px;
-  color: var(--muted);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-.settings-field-group input {
-  font-size: 12px;
-  padding: 8px 10px;
-}
-.settings-field-group select {
-  font-size: 12px;
-  padding: 8px 30px 8px 10px;
-  background-position: right 10px center;
-}
-.settings-reminder-actions {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-top: 6px;
-}
-.settings-reminder-actions button {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 12px;
-  padding: 8px 14px;
-  border-radius: 7px;
-}
-.reminder-test-status {
-  font-size: 11px;
-  line-height: 1.4;
-  margin-top: 6px;
-  padding: 6px 10px;
-  border-radius: 6px;
-}
-.reminder-test-status.success {
-  background: rgba(16, 185, 129, 0.1);
-  color: #10b981;
-}
-.reminder-test-status.error {
-  background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
 }
 
 .reminder-editor-group {

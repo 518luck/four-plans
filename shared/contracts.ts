@@ -65,7 +65,6 @@ export interface Board {
 }
 export interface Session {
   configured: boolean;
-  bootstrapRequired?: boolean;
   user: { username: string } | null;
 }
 export interface RecurringPlan {
@@ -161,12 +160,79 @@ export interface QuitAdviceFavorite {
 export type QuitAdviceProtocol = "openai" | "anthropic";
 export interface QuitAdviceSettings {
   enabled: boolean;
+  providerId: string;
+  model: string;
+}
+export interface QuitAdviceModelOption {
+  id: string;
+  label?: string;
+}
+export interface QuitAdviceModelsResponse {
+  models: QuitAdviceModelOption[];
+}
+export interface LlmProviderConfig {
+  id: string;
+  name: string;
   protocol: QuitAdviceProtocol;
   baseUrl: string;
-  model: string;
+  defaultModel: string;
+  models: QuitAdviceModelOption[];
   hasApiKey: boolean;
   apiKeyMasked?: string;
 }
+export const CHAT_PERSONA_LABELS = {
+  quit_coach: "戒烟监督者",
+  strict_coach: "励志监督者",
+  warm_cheer: "可爱鼓励者",
+  general: "通用助手",
+} as const;
+export type MascotPersonaId = keyof typeof CHAT_PERSONA_LABELS;
+export interface MascotChatSettings {
+  providerId: string;
+  model: string;
+  persona: MascotPersonaId;
+}
+export interface AiChatSessionSummary {
+  id: string;
+  title: string;
+  persona: MascotPersonaId;
+  providerId: string;
+  model: string;
+  includeContext: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+export interface AiChatSessionPage {
+  sessions: AiChatSessionSummary[];
+  nextCursor: string | null;
+}
+export interface AiChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  id: string;
+  model: string;
+  createdAt: string;
+}
+export interface AiChatSessionDetail {
+  session: AiChatSessionSummary;
+  messages: AiChatMessage[];
+}
+export interface AiChatSendResponse {
+  session: AiChatSessionSummary;
+  userMessage: AiChatMessage;
+  assistantMessage: AiChatMessage;
+}
+export type AiChatSessionPatch = Partial<
+  Pick<
+    AiChatSessionSummary,
+    "title" | "persona" | "providerId" | "model" | "includeContext"
+  >
+>;
+export type AiChatSendInput = Omit<AiChatSessionPatch, "title"> & {
+  sessionId?: string;
+  requestId?: string;
+  content: string;
+};
 export interface QuitWarningItem {
   id: string;
   title: string;

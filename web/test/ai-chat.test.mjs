@@ -1,0 +1,128 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { getChatModels } from "../src/aiChatModels.ts";
+import { isConfiguredProvider } from "../src/llmProviders.ts";
+import { ApiError, cancelAiChatSend, listAiChatSessions } from "../src/api.ts";
+
+const provider = (id) => ({
+  id,
+  name: id,
+  defaultModel: id + "-default",
+  models: [{ id: id + "-default" }],
+});
+const available = [provider("first"), provider("preferred")];
+const preferred = { providerId: "preferred", model: "manual-id" };
+const missing = { providerId: "removed", model: "other" };
+
+test("model menus shorten matching provider prefixes while preserving full bindings", () => {
+  const providers = [
+    {
+      ...provider("deepseek"),
+      name: "DeepSeek",
+      models: [
+        { id: "deepseek-v4.1-flash", label: "DeepSeek-V4.1-Flash" },
+        { id: "deepseek-v4-pro", label: "DeepSeek V4-Pro" },
+        { id: "custom-1", label: "DeepSeeker Plus" },
+        { id: "custom-2", label: "My DeepSeek V4" },
+        { id: "DEEPSEEK-myModel" },
+      ],
+    },
+    {
+      ...provider("router"),
+      name: "OpenRouter",
+      models: [{ id: "deepseek/deepseek-v4-pro", label: "DeepSeek V4-Pro" }],
+    },
+  ];
+  const binding = { providerId: "deepseek", model: "deepseek-v4.1-flash" };
+  const result = getChatModels(providers, null, binding);
+  assert.deepEqual(
+    result.groups.map(({ models }) => models.map(({ label }) => label)),
+    [
+      ["V4.1-Flash", "V4-Pro", "DeepSeeker Plus", "My DeepSeek V4", "myModel"],
+      ["DeepSeek V4-Pro"],
+    ],
+  );
+  assert.deepEqual(result.selected, binding);
+  assert.deepEqual(result.options.at(-1), {
+    providerId: "router",
+    model: "deepseek/deepseek-v4-pro",
+  });
+});
+
+test("new chats wait for preferences and respect manually entered model IDs", () => {
+  assert.equal(getChatModels(available, null, null).selected, undefined);
+  assert.deepEqual(
+    getChatModels(available, preferred, null).selected,
+    preferred,
+  );
+  const unbound = { providerId: "", model: "" };
+  assert.deepEqual(getChatModels(available, unbound, null).selected, {
+    providerId: "first",
+    model: "first-default",
+  });
+});
+
+test("a missing binding leaves models available for explicit selection only", () => {
+  const history = getChatModels(available, preferred, missing);
+  assert.equal(history.selected, undefined);
+  assert.ok(history.options.length > 0);
+  assert.equal(getChatModels(available, missing, null).selected, undefined);
+  const replacement = history.options[0];
+  assert.deepEqual(
+    getChatModels(available, missing, replacement).selected,
+    replacement,
+  );
+});
+
+test("migrated provider drafts stay out of model selection until configured", () => {
+  const draft = { ...provider("draft"), hasApiKey: true, baseUrl: "" };
+  const ready = {
+    ...provider("ready"),
+    hasApiKey: true,
+    baseUrl: "https://example.test",
+  };
+  const models = getChatModels(
+    [draft, ready].filter(isConfiguredProvider),
+    { providerId: "", model: "" },
+    null,
+  );
+  assert.deepEqual(models.options, [
+    { providerId: ready.id, model: ready.defaultModel },
+  ]);
+});
+
+test("history requests preserve the opaque cursor, including on retry", async (t) => {
+  const cursor = "a/+b==";
+  const paths = [];
+  t.mock.method(globalThis, "fetch", async (path) => {
+    const url = new URL(path, "https://example.test");
+    paths.push(url.searchParams.get("cursor"));
+    if (paths.length === 2)
+      return Response.json({ error: "稍后重试" }, { status: 503 });
+    return Response.json({
+      sessions: [],
+      nextCursor: paths.length === 1 ? cursor : null,
+    });
+  });
+  const first = await listAiChatSessions();
+  await assert.rejects(() => listAiChatSessions(first.nextCursor), ApiError);
+  assert.equal((await listAiChatSessions(first.nextCursor)).nextCursor, null);
+  assert.deepEqual(paths, [null, cursor, cursor]);
+});
+
+test("stopping distinguishes a committed reply from a cancelled send and network errors", async (t) => {
+  const statuses = [409, 204, 503];
+  t.mock.method(globalThis, "fetch", async (_path, { method }) => {
+    assert.equal(method, "DELETE");
+    const status = statuses.shift();
+    return status === 204
+      ? new Response(null, { status })
+      : Response.json({ error: "请求状态" }, { status });
+  });
+  assert.equal(await cancelAiChatSend("request"), "completed");
+  assert.equal(await cancelAiChatSend("request"), "cancelled");
+  await assert.rejects(
+    () => cancelAiChatSend("request"),
+    (error) => error instanceof ApiError && error.status === 503,
+  );
+});

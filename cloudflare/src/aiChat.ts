@@ -1,0 +1,333 @@
+import { CHAT_PERSONA_LABELS } from "../../shared/contracts";
+import type {
+  AiChatMessage,
+  AiChatSendResponse,
+  AiChatSessionDetail,
+  AiChatSessionPage,
+  AiChatSessionSummary,
+} from "../../shared/contracts";
+import { randomToken } from "./auth";
+import { bad, boolean, HttpError, text } from "./domain";
+import { requireLlmProvider, requestLlmMessages } from "./llm";
+import {
+  buildAssistantContext,
+  loadMascotSettings,
+  CHAT_PERSONA_PROMPTS,
+} from "./assistant";
+
+type DB = Pick<D1Database, "prepare" | "batch">;
+type SessionRow = Omit<AiChatSessionSummary, "includeContext"> & {
+  includeContext: number;
+};
+
+const SESSION_COLUMNS = `id, title, persona, provider_id AS providerId, model,
+  include_context AS includeContext, created_at AS createdAt, updated_at AS updatedAt`;
+const SESSION_FILTER = "id = ? AND user_id = 1";
+const FINISHED_SENDS = `SELECT id, 'cancelled' AS state FROM ai_chat_cancelled_sends
+  UNION ALL SELECT id, 'already_completed' AS state FROM ai_chat_messages`;
+const SEND_PENDING = `NOT EXISTS (SELECT 1 FROM (${FINISHED_SENDS}) WHERE id = ?)`;
+
+function sessionSummary(row: SessionRow): AiChatSessionSummary {
+  return { ...row, includeContext: Boolean(row.includeContext) };
+}
+
+function missingSession(): never {
+  throw new HttpError(404, "聊天会话不存在", "not_found");
+}
+
+async function requireSession(
+  db: DB,
+  id: string,
+): Promise<AiChatSessionSummary> {
+  const row = await db
+    .prepare(
+      `SELECT ${SESSION_COLUMNS} FROM ai_chat_sessions WHERE ${SESSION_FILTER}`,
+    )
+    .bind(id)
+    .first<SessionRow>();
+  return row ? sessionSummary(row) : missingSession();
+}
+
+function boundedText(value: unknown, max: number, label: string) {
+  const result = text(value).trim();
+  if (!result || [...result].length > max) bad(`${label}需为 1–${max} 字`);
+  return result;
+}
+
+function chatOptions(body: Record<string, unknown>) {
+  const persona = body.persona === undefined ? null : text(body.persona);
+  if (persona !== null && !Object.hasOwn(CHAT_PERSONA_PROMPTS, persona))
+    bad("请选择有效的助手角色");
+  return {
+    persona: persona as AiChatSessionSummary["persona"] | null,
+    providerId:
+      body.providerId === undefined ? null : text(body.providerId).trim(),
+    model: body.model === undefined ? null : text(body.model).trim(),
+    includeContext:
+      body.includeContext === undefined ? null : boolean(body.includeContext),
+  };
+}
+
+export async function listAiChatSessions(
+  db: DB,
+  cursor: string | null,
+): Promise<AiChatSessionPage> {
+  const pageSize = 100;
+  const position = cursor?.match(
+    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)~([1-9]\d*)$/,
+  );
+  if (
+    cursor !== null &&
+    (!position || !Number.isSafeInteger(Number(position[2])))
+  )
+    bad("聊天历史游标无效");
+  const boundary = position ? "AND (updated_at, rowid) < (?, ?)" : "";
+  const parameters = position ? [position[1], Number(position[2])] : [];
+  const { results } = await db
+    .prepare(
+      `SELECT ${SESSION_COLUMNS}, rowid AS rowNumber FROM ai_chat_sessions
+       WHERE user_id = 1 ${boundary} ORDER BY updated_at DESC, rowid DESC LIMIT ?`,
+    )
+    .bind(...parameters, pageSize + 1)
+    .all<SessionRow & { rowNumber: number }>();
+  const last = results[pageSize - 1];
+  return {
+    sessions: results
+      .slice(0, pageSize)
+      .map(({ rowNumber, ...row }) => sessionSummary(row)),
+    nextCursor:
+      results.length > pageSize ? `${last.updatedAt}~${last.rowNumber}` : null,
+  };
+}
+
+export async function getAiChatSession(
+  db: DB,
+  id: string,
+): Promise<AiChatSessionDetail> {
+  const session = await requireSession(db, id);
+  const { results: messages } = await db
+    .prepare(
+      `SELECT id, role, content, model, created_at AS createdAt
+      FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at, rowid`,
+    )
+    .bind(id)
+    .all<AiChatMessage>();
+  return { session, messages };
+}
+
+export async function updateAiChatSession(
+  db: DB,
+  id: string,
+  body: Record<string, unknown>,
+  stamp: string,
+): Promise<AiChatSessionSummary> {
+  const title =
+    body.title === undefined ? null : boundedText(body.title, 80, "标题");
+  const { persona, providerId, model, includeContext } = chatOptions(body);
+  if (providerId !== null || model !== null) {
+    const session = await requireSession(db, id);
+    const binding = {
+      providerId: providerId ?? session.providerId,
+      model: model ?? session.model,
+    };
+    if (binding.providerId || binding.model)
+      await requireLlmProvider(db, binding);
+  }
+  const row = await db
+    .prepare(
+      `UPDATE ai_chat_sessions SET
+      title = COALESCE(?, title), persona = COALESCE(?, persona),
+      provider_id = COALESCE(?, provider_id), model = COALESCE(?, model),
+      include_context = COALESCE(?, include_context), updated_at = MAX(updated_at, ?)
+      WHERE ${SESSION_FILTER} RETURNING ${SESSION_COLUMNS}`,
+    )
+    .bind(
+      title,
+      persona,
+      providerId,
+      model,
+      includeContext === null ? null : Number(includeContext),
+      stamp,
+      id,
+    )
+    .first<SessionRow>();
+  return row ? sessionSummary(row) : missingSession();
+}
+
+export async function deleteAiChatSession(db: DB, id: string): Promise<void> {
+  const result = await db
+    .prepare(`DELETE FROM ai_chat_sessions WHERE ${SESSION_FILTER}`)
+    .bind(id)
+    .run();
+  if (!result.meta.changes) missingSession();
+}
+
+export async function cancelAiChatSend(
+  db: DB,
+  id: string,
+  now: Date,
+): Promise<void> {
+  const expiresAt = new Date(now.getTime() + 120_000).toISOString();
+  const [, stopped] = await db.batch([
+    db
+      .prepare("DELETE FROM ai_chat_cancelled_sends WHERE expires_at <= ?")
+      .bind(now.toISOString()),
+    db
+      .prepare(
+        `INSERT INTO ai_chat_cancelled_sends (id, expires_at)
+         SELECT ?1, ?2 WHERE NOT EXISTS (SELECT 1 FROM ai_chat_messages WHERE id = ?1)
+         ON CONFLICT(id) DO UPDATE SET expires_at = excluded.expires_at
+         RETURNING id`,
+      )
+      .bind(id, expiresAt),
+  ]);
+  if (!stopped.results.length)
+    throw new HttpError(409, "回复已生成", "already_completed");
+}
+
+function cancelledSend(): never {
+  throw new HttpError(499, "已停止生成", "cancelled");
+}
+
+async function requirePendingSend(db: DB, requestId: string | null) {
+  if (!requestId) return;
+  const state = await db
+    .prepare(`SELECT state FROM (${FINISHED_SENDS}) WHERE id = ?`)
+    .bind(requestId)
+    .first<string>("state");
+  if (state === "cancelled") cancelledSend();
+  if (state === "already_completed")
+    throw new HttpError(409, "回复已生成", "already_completed");
+}
+
+export async function sendAiChatMessage(
+  db: DB,
+  body: Record<string, unknown>,
+  now: Date,
+  signal?: AbortSignal,
+): Promise<AiChatSendResponse> {
+  const content = boundedText(body.content, 4000, "消息");
+  const requestId = body.requestId === undefined ? null : text(body.requestId);
+  if (requestId !== null && !/^[a-f0-9]{32}$/.test(requestId))
+    bad("聊天请求 ID 格式不正确");
+  const options = chatOptions(body);
+  const current =
+    body.sessionId === undefined
+      ? null
+      : await requireSession(db, text(body.sessionId));
+  const defaults =
+    !current && !options.providerId && !options.model
+      ? await loadMascotSettings(db)
+      : current;
+  const providerId = options.providerId || defaults?.providerId || "";
+  const model = options.model || defaults?.model || "";
+  const persona =
+    options.persona ??
+    defaults?.persona ??
+    (await loadMascotSettings(db)).persona;
+  const includeContext =
+    options.includeContext ?? current?.includeContext ?? true;
+  const provider = await requireLlmProvider(db, { providerId, model });
+  const history = current
+    ? (
+        await db
+          .prepare(
+            `SELECT role, content FROM ai_chat_messages
+        WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 24`,
+          )
+          .bind(current.id)
+          .all<Pick<AiChatMessage, "role" | "content">>()
+      ).results.reverse()
+    : [];
+  const system = [
+    `你是四格计划的 AI 助手，当前角色是${CHAT_PERSONA_LABELS[persona]}。${CHAT_PERSONA_PROMPTS[persona]}`,
+    "用自然、专业的语言帮助用户深入讨论。按问题需要展开，用 Markdown 段落、标题或列表组织较长回复。不要编造用户记录或替用户做医学诊断。",
+  ];
+  if (includeContext) system.push(await buildAssistantContext(db, now));
+  await requirePendingSend(db, requestId);
+  const reply = await requestLlmMessages(provider, model, {
+    system: system.join("\n"),
+    messages: [...history, { role: "user", content }],
+    maxTokens: 2048,
+    timeoutMs: 45000,
+    signal,
+  });
+  if (signal?.aborted) cancelledSend();
+
+  const id = current?.id ?? randomToken(12);
+  const stamp = now.toISOString();
+  const userMessage: AiChatMessage = {
+    id: randomToken(12),
+    role: "user",
+    content,
+    model: "",
+    createdAt: stamp,
+  };
+  const assistantMessage: AiChatMessage = {
+    // Inserting the reply last marks this request as completed in the same transaction.
+    id: requestId ?? randomToken(12),
+    role: "assistant",
+    content: reply,
+    model,
+    createdAt: stamp,
+  };
+  const firstSentence = content.split(/[\n。！？!?]|\.(?=\s)/, 1)[0].trim();
+  const title = [...(firstSentence || content)].slice(0, 24).join("");
+  const saveSession = current
+    ? db
+        .prepare(
+          `UPDATE ai_chat_sessions SET persona = ?, provider_id = ?,
+        model = ?, include_context = ?, updated_at = MAX(updated_at, ?)
+        WHERE ${SESSION_FILTER} AND ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
+        )
+        .bind(
+          persona,
+          providerId,
+          model,
+          Number(includeContext),
+          stamp,
+          id,
+          requestId,
+        )
+    : db
+        .prepare(
+          `INSERT INTO ai_chat_sessions
+        (id, title, persona, provider_id, model, include_context, created_at, updated_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
+        )
+        .bind(
+          id,
+          title,
+          persona,
+          providerId,
+          model,
+          Number(includeContext),
+          stamp,
+          stamp,
+          requestId,
+        );
+  const saveMessages = [userMessage, assistantMessage].map((message) =>
+    db
+      .prepare(
+        `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at)
+      SELECT ?, id, ?, ?, ?, ? FROM ai_chat_sessions
+      WHERE ${SESSION_FILTER} AND ${SEND_PENDING}`,
+      )
+      .bind(
+        message.id,
+        message.role,
+        message.content,
+        message.model,
+        message.createdAt,
+        id,
+        requestId,
+      ),
+  );
+  const [saved] = await db.batch<SessionRow>([saveSession, ...saveMessages]);
+  const row = saved.results[0];
+  if (!row) {
+    await requirePendingSend(db, requestId);
+    return missingSession();
+  }
+  return { session: sessionSummary(row), userMessage, assistantMessage };
+}

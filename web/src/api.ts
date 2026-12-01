@@ -16,8 +16,12 @@ export type {
   QuitProfile,
   QuitEvent,
   QuitTriggerStat,
+  LlmProviderConfig,
+  MascotChatSettings,
   QuitAdvice,
   QuitAdviceFavorite,
+  QuitAdviceModelOption,
+  QuitAdviceModelsResponse,
   QuitAdviceProtocol,
   QuitAdviceSettings,
   QuitWarningItem,
@@ -35,8 +39,17 @@ export type {
   QuitState,
 } from "../../shared/contracts";
 import type {
+  AiChatSendInput,
+  AiChatSendResponse,
+  AiChatSessionDetail,
+  AiChatSessionPage,
+  AiChatSessionPatch,
+  AiChatSessionSummary,
+  LlmProviderConfig,
+  MascotChatSettings,
   QuitAdvice,
   QuitAdviceFavorite,
+  QuitAdviceModelsResponse,
   QuitAdviceProtocol,
   QuitAdviceSettings,
   QuitCoachBaseline,
@@ -49,6 +62,20 @@ import type {
   QuitState,
   RecurringHistory,
 } from "../../shared/contracts";
+import { isOpenAiReasoningModel } from "../../shared/llmEndpoint.mts";
+
+const DEFAULT_TIMEOUT_MS = 12_000;
+const CHAT_TIMEOUT_MS = 55_000;
+
+// An omitted model can resolve to the user's saved reasoning model on the Worker.
+function llmTestSignal(model?: string, protocol?: QuitAdviceProtocol) {
+  const mayUseReasoning =
+    protocol !== "anthropic" && (!model || isOpenAiReasoningModel(model));
+  return AbortSignal.timeout(
+    mayUseReasoning ? CHAT_TIMEOUT_MS : DEFAULT_TIMEOUT_MS,
+  );
+}
+
 export class ApiError extends Error {
   status: number;
   constructor(message: string, status: number) {
@@ -64,7 +91,7 @@ export async function request<T>(
   try {
     response = await fetch(url, {
       credentials: "same-origin",
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
       ...options,
       headers: { "Content-Type": "application/json", ...options.headers },
     });
@@ -206,6 +233,7 @@ export async function fetchQuitAdvice(
 ): Promise<QuitAdvice> {
   return request<QuitAdvice>("/api/quit/advice", {
     method: "POST",
+    signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
     body: jsonBody(excludeText ? { excludeText } : {}),
   });
 }
@@ -239,30 +267,135 @@ export async function getAdviceSettings(): Promise<QuitAdviceSettings> {
   return request<QuitAdviceSettings>("/api/settings/advice");
 }
 
-export async function saveAdviceSettings(input: {
-  enabled: boolean;
-  protocol: QuitAdviceProtocol;
-  baseUrl: string;
-  model: string;
-  apiKey?: string;
-  clearApiKey?: boolean;
-}): Promise<QuitAdviceSettings> {
+export function saveAdviceSettings(input: QuitAdviceSettings) {
   return request<QuitAdviceSettings>("/api/settings/advice", {
     method: "PUT",
     body: jsonBody(input),
   });
 }
 
-export async function testAdviceSettings(input: {
-  protocol?: QuitAdviceProtocol;
-  baseUrl?: string;
-  model?: string;
-  apiKey?: string;
-}): Promise<{ status: string; advice: QuitAdvice }> {
-  return request<{ status: string; advice: QuitAdvice }>(
+export function testAdviceSettings(
+  input: Partial<Pick<QuitAdviceSettings, "providerId" | "model">>,
+) {
+  return request<{ status: "ok"; advice: QuitAdvice }>(
     "/api/settings/advice/test",
     {
       method: "POST",
+      signal: llmTestSignal(input.model),
+      body: jsonBody(input),
+    },
+  );
+}
+
+const LLM_PROVIDERS_PATH = "/api/settings/llm-providers";
+
+export function getLlmProviders() {
+  return request<{ providers: LlmProviderConfig[] }>(LLM_PROVIDERS_PATH);
+}
+
+export function getMascotSettings() {
+  return request<MascotChatSettings>("/api/assistant/settings");
+}
+
+export function saveMascotSettings(settings: MascotChatSettings) {
+  return request<MascotChatSettings>("/api/assistant/settings", {
+    method: "PUT",
+    body: jsonBody(settings),
+  });
+}
+
+const AI_CHAT_SESSIONS_PATH = "/api/chat/sessions";
+
+export function listAiChatSessions(cursor?: string) {
+  const query = cursor ? "?" + new URLSearchParams({ cursor }) : "";
+  return request<AiChatSessionPage>(AI_CHAT_SESSIONS_PATH + query);
+}
+
+export function getAiChatSession(id: string) {
+  return request<AiChatSessionDetail>(
+    `${AI_CHAT_SESSIONS_PATH}/${encodeURIComponent(id)}`,
+  );
+}
+
+export function updateAiChatSession(id: string, patch: AiChatSessionPatch) {
+  return request<AiChatSessionSummary>(
+    `${AI_CHAT_SESSIONS_PATH}/${encodeURIComponent(id)}`,
+    { method: "PATCH", body: jsonBody(patch) },
+  );
+}
+
+export function deleteAiChatSession(id: string) {
+  return request<void>(
+    `${AI_CHAT_SESSIONS_PATH}/${encodeURIComponent(id)}`,
+    { method: "DELETE" },
+  );
+}
+
+export function sendAiChatMessage(input: AiChatSendInput, signal: AbortSignal) {
+  return request<AiChatSendResponse>("/api/chat/send", {
+    method: "POST",
+    body: jsonBody(input),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]),
+  });
+}
+
+export async function cancelAiChatSend(requestId: string) {
+  try {
+    await request<void>(`/api/chat/send/${encodeURIComponent(requestId)}`, {
+      method: "DELETE",
+    });
+    return "cancelled";
+  } catch (cause) {
+    if (cause instanceof ApiError && cause.status === 409) return "completed";
+    throw cause;
+  }
+}
+
+export function saveLlmProvider(
+  input: Omit<LlmProviderConfig, "id" | "hasApiKey" | "apiKeyMasked"> & {
+    id?: string;
+    apiKey?: string;
+    clearApiKey?: boolean;
+  },
+) {
+  return request<{
+    provider: LlmProviderConfig;
+    providers: LlmProviderConfig[];
+  }>(LLM_PROVIDERS_PATH, {
+    method: "PUT",
+    body: jsonBody(input),
+  });
+}
+
+export function deleteLlmProvider(id: string) {
+  return request<{ providers: LlmProviderConfig[] }>(
+    `${LLM_PROVIDERS_PATH}/${encodeURIComponent(id)}`,
+    {
+      method: "DELETE",
+    },
+  );
+}
+
+type LlmConnectionInput = {
+  providerId?: string;
+  protocol: QuitAdviceProtocol;
+  baseUrl: string;
+  apiKey?: string;
+};
+
+export function fetchLlmModels(input: LlmConnectionInput) {
+  return request<QuitAdviceModelsResponse>(`${LLM_PROVIDERS_PATH}/models`, {
+    method: "POST",
+    body: jsonBody(input),
+  });
+}
+
+export function testLlmProvider(input: LlmConnectionInput & { model: string }) {
+  return request<{ status: "ok"; reply: string }>(
+    `${LLM_PROVIDERS_PATH}/test`,
+    {
+      method: "POST",
+      signal: llmTestSignal(input.model, input.protocol),
       body: jsonBody(input),
     },
   );
