@@ -12,11 +12,13 @@ import type { MascotSettingsState } from "./useMascotSettings";
 
 export default function BoardChatInput({
   config,
+  mascotName,
   replyAnchor,
   onMascotChange,
   onUnauthorized,
 }: {
   config: MascotSettingsState;
+  mascotName: string;
   replyAnchor: HTMLDivElement | null;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
@@ -132,7 +134,7 @@ export default function BoardChatInput({
   return (
     <form
       className="board-chat-input"
-      aria-label="向 AI 提问"
+      aria-label={`向${mascotName}提问`}
       onSubmit={(event) => {
         event.preventDefault();
         void send();
@@ -142,6 +144,7 @@ export default function BoardChatInput({
         replyAnchor &&
         createPortal(
           <MascotReplyBubble
+            name={mascotName}
             text={reply}
             pending={pending}
             onDismiss={dismissReply}
@@ -203,9 +206,9 @@ export default function BoardChatInput({
         <ChatMessageInput
           ref={input}
           enterKeyHint="send"
-          aria-label="给 AI 的消息"
+          aria-label={`给${mascotName}的消息`}
           aria-describedby={notice || status ? noticeId : undefined}
-          placeholder="询问四格助手"
+          placeholder={`询问${mascotName}`}
           value={draft}
           readOnly={pending}
           onChange={(event) => {

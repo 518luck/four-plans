@@ -136,12 +136,14 @@ export type BoopFaceUpdate = BoopFaceActivity & { action?: BoopFaceAction };
 export function BoopFaceMascot({
   ref,
   size,
+  name,
   skin,
   waiting = false,
   feedback,
   typing = false,
 }: BoopFaceState & {
   size: number;
+  name: string;
   skin: BoopFaceSkin | null;
   ref?: Ref<(kind: BoopFaceCueKind) => void>;
 }) {
@@ -228,8 +230,8 @@ export function BoopFaceMascot({
       motion="auto"
       role="button"
       tabIndex={0}
-      title="点一下和 BoopFace 打招呼"
-      aria-label="和 BoopFace 打招呼"
+      title={`和${name}打招呼`}
+      aria-label={`和${name}打招呼`}
       aria-disabled={!canGreet}
       onClick={({ currentTarget: avatar }) => {
         schedule(

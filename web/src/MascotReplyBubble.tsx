@@ -3,10 +3,12 @@ import ChatMarkdown from "./ChatMarkdown";
 import "./mascot-chat.css";
 
 export default function MascotReplyBubble({
+  name,
   text,
   pending,
   onDismiss,
 }: {
+  name: string;
   text: string;
   pending: boolean;
   onDismiss: () => void;
@@ -43,7 +45,7 @@ export default function MascotReplyBubble({
   return (
     <aside
       className="mascot-chat"
-      aria-label="AI 回复"
+      aria-label={`${name}的回复`}
       aria-busy={pending}
       ref={bubble}
     >

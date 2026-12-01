@@ -17,7 +17,7 @@ import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
 import MascotSettingsPanel from "./MascotSettingsPanel";
 import MascotSkinPicker from "./MascotSkinPicker";
-import type { BoopFaceSkin } from "boopface";
+import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 import type { MascotSettingsState } from "./useMascotSettings";
 import ResourcePanel from "./ResourcePanel";
 import "./settings.css";
@@ -29,9 +29,8 @@ interface Props {
   targetSection?: SettingsSectionId;
   onSectionOpened: () => void;
   themeToggle: ReactNode;
-  theme: "light" | "dark";
-  skin: BoopFaceSkin | null;
-  onChangeSkin: (skin: BoopFaceSkin | null) => void;
+  theme: MascotTheme;
+  mascotAppearance: MascotAppearance;
   autoRipple: boolean;
   onChangeAutoRipple: (checked: boolean) => void;
   reminderSettings?: ReminderSettings | null;
@@ -64,8 +63,7 @@ export default function SettingsPage({
   onSectionOpened,
   themeToggle,
   theme,
-  skin,
-  onChangeSkin,
+  mascotAppearance,
   autoRipple,
   onChangeAutoRipple,
   reminderSettings,
@@ -146,7 +144,7 @@ export default function SettingsPage({
           >
             <div className="settings-section-head">
               <h2>外观与体验</h2>
-              <p>选择界面主题和玩偶皮肤，调整热力图动效，查看鼓励语录来源。</p>
+              <p>设置界面主题、皮肤和热力图动效，查看鼓励语录来源。</p>
             </div>
             <div className="settings-list">
               <div className="settings-row">
@@ -155,8 +153,7 @@ export default function SettingsPage({
               </div>
               <MascotSkinPicker
                 theme={theme}
-                value={skin}
-                onChange={onChangeSkin}
+                appearance={mascotAppearance}
               />
               <div className="settings-row">
                 <span>
