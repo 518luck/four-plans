@@ -27,7 +27,7 @@ export default function PlanReviewPanel({
     <div className="reschedule-panel">
       <header className="reschedule-heading">
         <div className="reschedule-heading-main">
-          <h1>计划整理</h1>
+          <h1>改期与回收站</h1>
           <p className="reschedule-subtitle">
             {section === "reschedule"
               ? "把未按时完成或已取消的计划放入今天，也可以另选日期。"
@@ -35,7 +35,7 @@ export default function PlanReviewPanel({
           </p>
         </div>
         <JellyTabs
-          ariaLabel="计划整理"
+          ariaLabel="改期与回收站"
           value={section}
           onChange={setSection}
           items={[

@@ -143,7 +143,7 @@ const navigation = [
   ["board", "计划总览", LayoutGrid],
   ["statistics", "计划统计", ChartColumnIncreasing],
   ["recurring", "持久计划", RecurringNavIcon],
-  ["review", "计划整理", FolderOpen],
+  ["review", "改期与回收站", FolderOpen],
   ["quit", "戒烟追踪", CigaretteOff],
   ["settings", "个人设置", Settings2],
 ] as const;
@@ -1856,7 +1856,7 @@ export default function App() {
             </div>
             <button
               className="icon-button mobile-utility"
-              aria-label="打开计划整理"
+              aria-label="打开改期与回收站"
               aria-current={view === "review" ? "page" : undefined}
               onClick={() => navigate("review")}
             >
@@ -2397,7 +2397,7 @@ export default function App() {
           <div className="delete-copy">
             <p>「{remove.title}」将从计划列表中移除，保留在回收站。</p>
             <small>
-              如果想晚点做，可以改期。移除后，可在「计划整理」的回收站恢复。
+              如果想晚点做，可以改期。移除后，可到「改期与回收站」恢复这项计划。
             </small>
           </div>
           <div className="modal-footer">
