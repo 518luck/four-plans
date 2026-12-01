@@ -351,6 +351,83 @@ function joinTextBlocks(content: unknown): string {
     .join("");
 }
 
+function readModelStream(
+  body: ReadableStream,
+  anthropic: boolean,
+  signal: AbortSignal,
+  onDelta: (text: string) => void,
+): Promise<string> {
+  signal.throwIfAborted();
+  const source = EventSource.from(body);
+  return new Promise((resolve, reject) => {
+    let reply = "";
+    function close() {
+      signal.removeEventListener("abort", fail);
+      source.close();
+    }
+    function fail() {
+      close();
+      reject(new HttpError(400, "模型回复流中断，请重试", "ai_failed"));
+    }
+    function finish() {
+      close();
+      resolve(reply);
+    }
+    function receive(event: Event) {
+      if (
+        !(event instanceof MessageEvent) ||
+        source.readyState === EventSource.CLOSED
+      )
+        return;
+      if (!anthropic && event.data === "[DONE]") return finish();
+      try {
+        const data = JSON.parse(event.data) as {
+          type?: string;
+          error?: unknown;
+          content_block?: { type?: string; text?: string };
+          delta?: { type?: string; text?: string };
+          choices?: { delta?: { content?: unknown } }[];
+        };
+        if (data.error || data.type === "error") return fail();
+        let delta: unknown;
+        if (anthropic) {
+          if (data.type === "message_stop") return finish();
+          if (
+            data.type === "content_block_start" &&
+            data.content_block?.type === "text"
+          ) {
+            delta = data.content_block.text;
+          } else if (
+            data.type === "content_block_delta" &&
+            data.delta?.type === "text_delta"
+          ) {
+            delta = data.delta.text;
+          }
+        } else {
+          const content = data.choices?.[0]?.delta?.content;
+          delta =
+            typeof content === "string" ? content : joinTextBlocks(content);
+        }
+        if (typeof delta === "string" && delta) {
+          reply += delta;
+          onDelta(delta);
+        }
+      } catch {
+        fail();
+      }
+    }
+    source.addEventListener("message", receive);
+    if (anthropic) {
+      source.addEventListener("content_block_start", receive);
+      source.addEventListener("content_block_delta", receive);
+      source.addEventListener("message_stop", receive);
+    }
+    // The provider's error event and a transport EOF before the stop marker both fail the turn.
+    source.addEventListener("error", fail);
+    signal.addEventListener("abort", fail, { once: true });
+  });
+}
+
 export function requestLlmText(
   provider: LlmConnection,
   model: string,
@@ -380,6 +457,7 @@ export async function requestLlmMessages(
     temperature,
     timeoutMs,
     signal: clientSignal,
+    onDelta,
   }: {
     system: string;
     messages: { role: "user" | "assistant"; content: string }[];
@@ -387,6 +465,7 @@ export async function requestLlmMessages(
     temperature?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
+    onDelta?: (text: string) => void;
   },
 ): Promise<string> {
   const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
@@ -397,8 +476,8 @@ export async function requestLlmMessages(
     : {
         model,
         ...(reasoningModel
-          // Completion tokens include both reasoning and the visible reply.
-          ? { max_completion_tokens: maxTokens + 2048, reasoning_effort: "low" }
+          ? // Completion tokens include both reasoning and the visible reply.
+            { max_completion_tokens: maxTokens + 2048, reasoning_effort: "low" }
           : { max_tokens: maxTokens, temperature }),
         messages: [
           { role: reasoningModel ? "developer" : "system", content: system },
@@ -407,6 +486,7 @@ export async function requestLlmMessages(
       };
   const headers = llmHeaders(provider.protocol, provider.apiKey);
   headers.set("Content-Type", "application/json");
+  if (onDelta) headers.set("Accept", "text/event-stream");
   const timeout = AbortSignal.timeout(
     timeoutMs ?? (reasoningModel ? 45_000 : 8_000),
   );
@@ -418,7 +498,7 @@ export async function requestLlmMessages(
     response = await fetch(endpoint, {
       method: "POST",
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify(onDelta ? { ...body, stream: true } : body),
       signal,
     });
   } catch {
@@ -442,22 +522,33 @@ export async function requestLlmMessages(
     );
   }
 
-  const data = (await response.json().catch(() => null)) as {
-    content?: unknown;
-    choices?: Array<{ message?: { content?: unknown } }>;
-  } | null;
-  if (clientSignal?.aborted)
-    throw new HttpError(499, "已停止生成", "cancelled");
-  if (timeout.aborted)
-    throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
-  const content = anthropic
-    ? data?.content
-    : data?.choices?.[0]?.message?.content;
-  const reply = (
-    !anthropic && typeof content === "string"
-      ? content
-      : joinTextBlocks(content)
-  ).trim();
+  let reply = "";
+  try {
+    if (onDelta) {
+      if (response.body)
+        reply = (
+          await readModelStream(response.body, anthropic, signal, onDelta)
+        ).trim();
+    } else {
+      const data = (await response.json().catch(() => null)) as {
+        content?: unknown;
+        choices?: Array<{ message?: { content?: unknown } }>;
+      } | null;
+      const content = anthropic
+        ? data?.content
+        : data?.choices?.[0]?.message?.content;
+      reply = (
+        !anthropic && typeof content === "string"
+          ? content
+          : joinTextBlocks(content)
+      ).trim();
+    }
+  } finally {
+    if (clientSignal?.aborted)
+      throw new HttpError(499, "已停止生成", "cancelled");
+    if (timeout.aborted)
+      throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
+  }
   if (!reply) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
   return reply;
 }

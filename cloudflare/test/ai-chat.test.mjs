@@ -28,6 +28,124 @@ function completion(content) {
   return Response.json({ choices: [{ message: { content } }] });
 }
 
+async function* chatEvents(response) {
+  assert.equal(response.status, 200);
+  assert.match(response.headers.get("Content-Type"), /^application\/x-ndjson/);
+  let pending = "";
+  for await (const chunk of response.body.pipeThrough(
+    new TextDecoderStream(),
+  )) {
+    const lines = (pending + chunk).split("\n");
+    pending = lines.pop();
+    for (const line of lines) yield JSON.parse(line);
+  }
+  assert.equal(pending, "");
+}
+
+test(
+  "chat streams text before upstream completion and commits only successful turns",
+  { timeout: 30000 },
+  async (t) => {
+    const acceptStream = { Accept: "application/x-ndjson" };
+    const encoder = new TextEncoder();
+    let upstream;
+    const f = await fixture(t, {
+      outboundService: async (request) => {
+        assert.equal((await request.json()).stream, true);
+        return new Response(
+          new ReadableStream({
+            start(controller) {
+              upstream = controller;
+              write({ choices: [{ delta: { content: "第一段。" } }] });
+            },
+          }),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
+      },
+    });
+    function write(event) {
+      upstream.enqueue(
+        encoder.encode(
+          "data: " +
+            (event === "[DONE]" ? event : JSON.stringify(event)) +
+            "\n\n",
+        ),
+      );
+    }
+    function finish() {
+      write({ choices: [{ delta: {}, finish_reason: "stop" }] });
+      write("[DONE]");
+      upstream.close();
+    }
+    await f.setup();
+    await addProvider(f);
+    const input = { ...binding, content: "请给个建议", includeContext: false };
+    const send = async (body) =>
+      chatEvents(await f.send("POST", sendPath, body, acceptStream));
+    const invalid = await f.send(
+      "POST",
+      sendPath,
+      { ...input, content: "" },
+      acceptStream,
+    );
+    assert.equal(invalid.status, 400);
+    assert.match((await invalid.json()).error, /消息/);
+
+    const stream = await send(input);
+    assert.deepEqual((await stream.next()).value, {
+      type: "delta",
+      text: "第一段。",
+    });
+    assert.deepEqual((await json(f, "GET", sessions)).sessions, []);
+    write({ choices: [{ delta: { content: "\n第二段。" } }] });
+    finish();
+    assert.deepEqual((await stream.next()).value, {
+      type: "delta",
+      text: "\n第二段。",
+    });
+    const done = (await stream.next()).value;
+    assert.equal(done.type, "done");
+    assert.equal(done.result.assistantMessage.content, "第一段。\n第二段。");
+    assert.equal((await stream.next()).done, true);
+    const { session, userMessage, assistantMessage } = done.result;
+    const history = () => json(f, "GET", sessions + "/" + session.id);
+    assert.deepEqual((await history()).messages, [
+      userMessage,
+      assistantMessage,
+    ]);
+
+    const failed = await send({ sessionId: session.id, content: "后续提问" });
+    assert.equal((await failed.next()).value.type, "delta");
+    write({ error: { message: "上游已中断" } });
+    upstream.close();
+    assert.equal((await failed.next()).value.type, "error");
+    assert.equal((await failed.next()).done, true);
+    assert.deepEqual((await history()).messages, [
+      userMessage,
+      assistantMessage,
+    ]);
+
+    const requestId = "e".repeat(32);
+    const stopped = await send({
+      sessionId: session.id,
+      content: "停止这条",
+      requestId,
+    });
+    assert.equal((await stopped.next()).value.type, "delta");
+    await json(f, "DELETE", sendPath + "/" + requestId, undefined, 204);
+    finish();
+    const stop = (await stopped.next()).value;
+    assert.equal(stop.type, "error");
+    assert.equal(stop.status, 499);
+    assert.equal(stop.code, "cancelled");
+    assert.equal((await stopped.next()).done, true);
+    assert.deepEqual((await history()).messages, [
+      userMessage,
+      assistantMessage,
+    ]);
+  },
+);
+
 test("chat endpoints require login and validate session settings and sends", async (t) => {
   const f = await fixture(t);
   for (const [method, path, body] of [

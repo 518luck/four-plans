@@ -1,4 +1,5 @@
 import type {
+  AiChatStreamEvent,
   Task,
   RecurringPlan,
   DailyQuote,
@@ -87,6 +88,61 @@ const defaultQuotes = [
 ];
 function json(data: unknown, status = 200): Response {
   return Response.json(data, { status });
+}
+function apiError(error: unknown): HttpError {
+  if (error instanceof HttpError) return error;
+  console.error(
+    "API failed",
+    error instanceof Error ? error.message : "unknown",
+  );
+  return new HttpError(500, "暂时无法保存，请稍后重试", "internal");
+}
+
+function streamAiChatSend(
+  db: DB,
+  body: Record<string, unknown>,
+  now: Date,
+  requestSignal: AbortSignal,
+): Promise<Response> {
+  const disconnect = new AbortController();
+  const signal = AbortSignal.any([requestSignal, disconnect.signal]);
+  const encoder = new TextEncoder();
+  return new Promise((resolve, reject) => {
+    let output: ReadableStreamDefaultController<Uint8Array> | undefined;
+    function emit(event: AiChatStreamEvent) {
+      if (disconnect.signal.aborted) return;
+      // Keep normal HTTP errors until the first event commits the response.
+      if (!output) {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            output = controller;
+          },
+          cancel() {
+            disconnect.abort();
+          },
+        });
+        resolve(
+          new Response(stream, {
+            headers: { "Content-Type": "application/x-ndjson; charset=utf-8" },
+          }),
+        );
+      }
+      output!.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+    }
+
+    void sendAiChatMessage(db, body, now, signal, (text) =>
+      emit({ type: "delta", text }),
+    )
+      .then((result) => emit({ type: "done", result }))
+      .catch((cause) => {
+        if (!output) return reject(cause);
+        const { status, message: error, code } = apiError(cause);
+        emit({ type: "error", status, error, code });
+      })
+      .finally(() => {
+        if (!disconnect.signal.aborted) output?.close();
+      });
+  });
 }
 function conflict(): never {
   throw new HttpError(409, "计划已在其他窗口更新，请刷新后重试", "conflict");
@@ -1332,6 +1388,8 @@ async function api(request: Request, env: Env): Promise<Response> {
       ["sessionId", "requestId", "content", "persona", "providerId", "model", "includeContext"],
       64 * 1024,
     );
+    if (request.headers.get("Accept")?.includes("application/x-ndjson"))
+      return streamAiChatSend(db, body, now, request.signal);
     return json(await sendAiChatMessage(db, body, now, request.signal));
   }
   const chatSend = path.match(/^\/api\/chat\/send\/([a-f0-9]{32})$/);
@@ -1456,21 +1514,11 @@ export default {
     try {
       response = await api(request, env);
     } catch (error) {
-      if (error instanceof HttpError)
-        response = json(
-          { error: error.message, code: error.code },
-          error.status,
-        );
-      else {
-        console.error(
-          "API failed",
-          error instanceof Error ? error.message : "unknown",
-        );
-        response = json(
-          { error: "暂时无法保存，请稍后重试", code: "internal" },
-          500,
-        );
-      }
+      const failure = apiError(error);
+      response = json(
+        { error: failure.message, code: failure.code },
+        failure.status,
+      );
     }
     if (!response.headers.has("Cache-Control")) {
       response.headers.set("Cache-Control", "no-store");

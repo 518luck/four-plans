@@ -205,6 +205,7 @@ export async function sendAiChatMessage(
   body: Record<string, unknown>,
   now: Date,
   signal?: AbortSignal,
+  onDelta?: (text: string) => void,
 ): Promise<AiChatSendResponse> {
   const content = boundedText(body.content, 4000, "消息");
   const requestId = body.requestId === undefined ? null : text(body.requestId);
@@ -251,6 +252,7 @@ export async function sendAiChatMessage(
     maxTokens: 2048,
     timeoutMs: 45000,
     signal,
+    onDelta,
   });
   if (signal?.aborted) cancelledSend();
 

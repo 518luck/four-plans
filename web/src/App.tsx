@@ -92,8 +92,6 @@ import BoardChatInput from "./BoardChatInput";
 import StarSea from "./StarSea";
 import RecurringPanel from "./RecurringPanel";
 import PlanReviewPanel from "./PlanReviewPanel";
-import type { AiChatMessage } from "../../shared/contracts";
-import MascotReplyBubble from "./MascotReplyBubble";
 import type { SettingsSectionId } from "./SettingsPage";
 import { useMascotSettings } from "./useMascotSettings";
 import {
@@ -920,8 +918,7 @@ export default function App() {
     aiChat: BoopFaceActivity;
     feedback?: { id: number; action: NonNullable<BoopFaceUpdate["action"]> };
   }>({ quit: {}, aiChat: {} });
-  const [mascotReply, setMascotReply] = useState<AiChatMessage | null>(null);
-  const dismissMascotReply = useCallback(() => setMascotReply(null), []);
+  const [replyAnchor, setReplyAnchor] = useState<HTMLDivElement | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsSectionId>();
   const clearSettingsTarget = useCallback(() => setSettingsTarget(undefined), []);
   const mascotCue = useRef<((kind: BoopFaceCueKind) => void) | null>(null);
@@ -992,7 +989,6 @@ export default function App() {
     setBusy(false);
     welcomedUser.current = undefined;
     setMascot({ quit: {}, aiChat: {} });
-    setMascotReply(null);
     setSettingsTarget(undefined);
     displayBoard();
   }, [displayBoard]);
@@ -1641,7 +1637,11 @@ export default function App() {
       <aside className="sidebar">
         <Brand
           mascot={
-            <div className="mascot-reply-anchor" aria-live="polite">
+            <div
+              className="mascot-reply-anchor"
+              ref={setReplyAnchor}
+              aria-live="polite"
+            >
               <BoopFaceMascot
                 ref={mascotCue}
                 size={48}
@@ -1649,13 +1649,6 @@ export default function App() {
                 typing={mascot.aiChat.typing || mascot.quit.typing}
                 feedback={mascot.feedback}
               />
-              {view === "board" && mascotReply && (
-                <MascotReplyBubble
-                  key={mascotReply.id}
-                  text={mascotReply.content}
-                  onDismiss={dismissMascotReply}
-                />
-              )}
             </div>
           }
           onResetView={resetView}
@@ -2239,7 +2232,7 @@ export default function App() {
             </LayoutGroup>
             <BoardChatInput
               config={mascotSettings}
-              onReply={setMascotReply}
+              replyAnchor={replyAnchor}
               onMascotChange={updateAiChatMascot}
               onUnauthorized={handleSessionExpired}
             />

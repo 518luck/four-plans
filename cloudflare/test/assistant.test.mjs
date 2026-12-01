@@ -26,6 +26,103 @@ async function addProvider(f, protocol, apiKey = "fixture-api-key") {
   return provider;
 }
 
+test("streaming chat decodes fragmented provider events and forwards only visible text", async (t) => {
+  let wire;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      assert.equal((await request.json()).stream, true);
+      const encoder = new TextEncoder();
+      const bytes = encoder.encode(wire);
+      // Split in the middle of a Chinese character as well as an SSE field.
+      const split = encoder.encode(wire.slice(0, wire.indexOf("你好"))).length + 1;
+      return new Response(
+        new ReadableStream({
+          start(controller) {
+            for (const chunk of [
+              bytes.slice(0, 2),
+              bytes.slice(2, split),
+              bytes.slice(split),
+            ]) {
+              controller.enqueue(chunk);
+            }
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  await f.setup();
+
+  const send = async (protocol, events) => {
+    wire = events;
+    return f.send(
+      "POST",
+      chatPath,
+      {
+        ...question,
+        providerId: protocol,
+        model: "fixture-model",
+        includeContext: false,
+      },
+      { Accept: "application/x-ndjson" },
+    );
+  };
+  const openai =
+    [
+      ": keep-alive",
+      'data: {"choices":[{"delta":{"reasoning_content":"内部思考"}}]}',
+      'data: {"choices":[\r\ndata: {"delta":{"content":"你好"}}]}',
+      'data: {"choices":[{"delta":{"content":"！"}}]}',
+      "data: [DONE]",
+    ].join("\r\n\r\n") + "\r\n\r\n";
+  const anthropic =
+    [
+      'event: ping\ndata: {"type":"ping"}',
+      'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"内部思考"}}',
+      'event: content_block_start\ndata: {"type":"content_block_start","content_block":{"type":"text","text":"你好"}}',
+      'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"！"}}',
+      'event: message_stop\ndata: {"type":"message_stop"}',
+    ].join("\n\n") + "\n\n";
+  for (const [protocol, events] of [
+    ["openai", openai],
+    ["anthropic", anthropic],
+  ]) {
+    await addProvider(f, protocol);
+    const response = await send(protocol, events);
+    assert.equal(response.status, 200);
+    const frames = (await response.text())
+      .trimEnd()
+      .split("\n")
+      .map(JSON.parse);
+    assert.deepEqual(frames.slice(0, -1), [
+      { type: "delta", text: "你好" },
+      { type: "delta", text: "！" },
+    ]);
+    assert.equal(frames.at(-1).result.assistantMessage.content, "你好！");
+  }
+
+  for (const ending of [
+    "",
+    'event: error\ndata: {"type":"error","error":{"message":"上游内部信息"}}\n\n',
+    "event: content_block_delta\ndata: {broken\n\n",
+  ]) {
+    const response = await send(
+      "anthropic",
+      anthropic.slice(0, anthropic.indexOf("event: message_stop")) + ending,
+    );
+    const frames = (await response.text())
+      .trimEnd()
+      .split("\n")
+      .map(JSON.parse);
+    assert.deepEqual(
+      frames.map(({ type }) => type),
+      ["delta", "delta", "error"],
+    );
+    assert.equal(frames.at(-1).code, "ai_failed");
+  }
+});
+
 test("chat preferences require login and roles can be saved without a binding", async (t) => {
   const f = await fixture(t);
   await json(f, "GET", settingsPath, undefined, 401);

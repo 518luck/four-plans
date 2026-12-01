@@ -2,7 +2,12 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getChatModels } from "../src/aiChatModels.ts";
 import { isConfiguredProvider } from "../src/llmProviders.ts";
-import { ApiError, cancelAiChatSend, listAiChatSessions } from "../src/api.ts";
+import {
+  ApiError,
+  cancelAiChatSend,
+  listAiChatSessions,
+  sendAiChatMessage,
+} from "../src/api.ts";
 
 const provider = (id) => ({
   id,
@@ -125,4 +130,77 @@ test("stopping distinguishes a committed reply from a cancelled send and network
     () => cancelAiChatSend("request"),
     (error) => error instanceof ApiError && error.status === 503,
   );
+});
+
+test("chat emits text before completion across split UTF-8 bytes and event boundaries", async (t) => {
+  const encoder = new TextEncoder();
+  const received = Promise.withResolvers();
+  const { readable, writable } = new TransformStream();
+  const writer = writable.getWriter();
+  t.mock.method(globalThis, "fetch", async (_path, options) => {
+    assert.equal(options.headers.Accept, "application/x-ndjson");
+    return new Response(readable);
+  });
+  const deltas = [];
+  const pending = sendAiChatMessage(
+    { content: "提问" },
+    new AbortController().signal,
+    (text) => {
+      deltas.push(text);
+      received.resolve(text);
+    },
+  );
+  const first = encoder.encode(
+    JSON.stringify({ type: "delta", text: "你好" }) + "\n",
+  );
+  const split = first.indexOf(encoder.encode("你")[0]) + 1;
+  await writer.write(first.slice(0, split));
+  assert.deepEqual(deltas, []);
+  await writer.write(first.slice(split));
+  assert.equal(await received.promise, "你好");
+
+  const result = {
+    session: { id: "chat" },
+    assistantMessage: { content: "你好！" },
+  };
+  await writer.write(
+    encoder.encode(
+      [
+        JSON.stringify({ type: "delta", text: "！" }),
+        JSON.stringify({ type: "done", result }),
+      ].join("\n"),
+    ),
+  );
+  await writer.close();
+  assert.deepEqual(await pending, result);
+  assert.deepEqual(deltas, ["你好", "！"]);
+});
+
+test("a stream error or unfinished reply rejects instead of completing the chat", async (t) => {
+  const delta = JSON.stringify({ type: "delta", text: "部分回复" }) + "\n";
+  const error = JSON.stringify({
+    type: "error",
+    error: "模型暂不可用",
+    status: 503,
+  });
+  const bodies = [delta + error, delta];
+  t.mock.method(globalThis, "fetch", async () => new Response(bodies.shift()));
+  for (const [status, message] of [
+    [503, "模型暂不可用"],
+    [502, "回复传输中断，请重试"],
+  ]) {
+    const deltas = [];
+    await assert.rejects(
+      sendAiChatMessage(
+        { content: "提问" },
+        new AbortController().signal,
+        (text) => deltas.push(text),
+      ),
+      (cause) =>
+        cause instanceof ApiError &&
+        cause.status === status &&
+        cause.message === message,
+    );
+    assert.deepEqual(deltas, ["部分回复"]);
+  }
 });

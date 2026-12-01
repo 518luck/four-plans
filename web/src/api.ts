@@ -41,6 +41,7 @@ export type {
 import type {
   AiChatSendInput,
   AiChatSendResponse,
+  AiChatStreamEvent,
   AiChatSessionDetail,
   AiChatSessionPage,
   AiChatSessionPatch,
@@ -86,6 +87,7 @@ export class ApiError extends Error {
 export async function request<T>(
   url: string,
   options: RequestInit = {},
+  readSuccess?: (response: Response) => Promise<T>,
 ): Promise<T> {
   let response: Response;
   try {
@@ -99,6 +101,7 @@ export async function request<T>(
     throw new ApiError("暂时连接不上，请检查服务是否启动后重试", 0);
   }
   if (response.status === 204) return undefined as T;
+  if (response.ok && readSuccess) return readSuccess(response);
   let body: { error?: string };
   try {
     body = await response.json();
@@ -338,12 +341,57 @@ export function deleteAiChatSession(id: string) {
   );
 }
 
-export function sendAiChatMessage(input: AiChatSendInput, signal: AbortSignal) {
-  return request<AiChatSendResponse>("/api/chat/send", {
-    method: "POST",
-    body: jsonBody(input),
-    signal: AbortSignal.any([signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]),
-  });
+async function readChatStream(
+  response: Response,
+  onDelta: (text: string) => void,
+) {
+  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+  if (!reader) throw new ApiError("没有收到回复，请重试", 502);
+  let buffer = "";
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      const lines = (buffer + (value ?? "")).split("\n");
+      buffer = done ? "" : lines.pop()!;
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        const event: AiChatStreamEvent = JSON.parse(line);
+        switch (event.type) {
+          case "delta":
+            onDelta(event.text);
+            break;
+          case "done":
+            return event.result;
+          case "error":
+            throw new ApiError(event.error, event.status);
+        }
+      }
+      if (done) throw new ApiError("回复传输中断，请重试", 502);
+    }
+  } catch (cause) {
+    if (cause instanceof ApiError) throw cause;
+    throw new ApiError("回复传输中断，请重试", 502);
+  } finally {
+    void reader.cancel().catch(() => {});
+    reader.releaseLock();
+  }
+}
+
+export function sendAiChatMessage(
+  input: AiChatSendInput,
+  signal: AbortSignal,
+  onDelta?: (text: string) => void,
+) {
+  return request<AiChatSendResponse>(
+    "/api/chat/send",
+    {
+      method: "POST",
+      headers: onDelta ? { Accept: "application/x-ndjson" } : undefined,
+      body: jsonBody(input),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]),
+    },
+    onDelta ? (response) => readChatStream(response, onDelta) : undefined,
+  );
 }
 
 export async function cancelAiChatSend(requestId: string) {

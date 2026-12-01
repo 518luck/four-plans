@@ -1,6 +1,7 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { ChevronDown, Plus } from "lucide-react";
-import type { AiChatMessage } from "../../shared/contracts";
+import MascotReplyBubble from "./MascotReplyBubble";
 import { getChatModels } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
 import { ApiError, sendAiChatMessage } from "./api";
@@ -11,12 +12,12 @@ import type { MascotSettingsState } from "./useMascotSettings";
 
 export default function BoardChatInput({
   config,
-  onReply,
+  replyAnchor,
   onMascotChange,
   onUnauthorized,
 }: {
   config: MascotSettingsState;
-  onReply: (reply: AiChatMessage | null) => void;
+  replyAnchor: HTMLDivElement | null;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
 }) {
@@ -26,6 +27,8 @@ export default function BoardChatInput({
   const [language, setLanguage] = useState("zh-CN");
   const [sessionId, setSessionId] = useState<string>();
   const [pending, setPending] = useState(false);
+  const [reply, setReply] = useState<string | null>(null);
+  const dismissReply = useCallback(() => setReply(null), []);
   const [error, setError] = useState("");
   const dictation = useChatDictation((text) => {
     setDraft((current) => {
@@ -73,10 +76,9 @@ export default function BoardChatInput({
   useEffect(
     () => () => {
       request.current?.abort();
-      onReply(null);
       onMascotChange({ typing: false, waiting: false });
     },
-    [onReply, onMascotChange],
+    [onMascotChange],
   );
 
   async function send() {
@@ -89,7 +91,7 @@ export default function BoardChatInput({
     request.current = controller;
     setPending(true);
     setError("");
-    onReply(null);
+    setReply("");
     try {
       const result = await sendAiChatMessage(
         {
@@ -99,14 +101,21 @@ export default function BoardChatInput({
             : { ...selected, persona: config.settings?.persona }),
         },
         controller.signal,
+        (delta) => {
+          if (!controller.signal.aborted)
+            setReply((text) => (text === null ? null : text + delta));
+        },
       );
       if (controller.signal.aborted) return;
       setSessionId(result.session.id);
       setDraft("");
-      onReply(result.assistantMessage);
+      setReply((text) =>
+        text === null ? null : result.assistantMessage.content,
+      );
       onMascotChange({ action: "affirm" });
     } catch (cause) {
       if (controller.signal.aborted) return;
+      setReply(null);
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else {
         setError((cause as Error).message);
@@ -129,6 +138,16 @@ export default function BoardChatInput({
         void send();
       }}
     >
+      {reply &&
+        replyAnchor &&
+        createPortal(
+          <MascotReplyBubble
+            text={reply}
+            pending={pending}
+            onDismiss={dismissReply}
+          />,
+          replyAnchor,
+        )}
       {notice ? (
         <p className="board-chat-notice" id={noticeId} role="alert">
           {notice}{" "}

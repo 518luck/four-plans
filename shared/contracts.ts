@@ -231,6 +231,10 @@ export interface AiChatSendResponse {
   userMessage: AiChatMessage;
   assistantMessage: AiChatMessage;
 }
+export type AiChatStreamEvent =
+  | { type: "delta"; text: string }
+  | { type: "done"; result: AiChatSendResponse }
+  | { type: "error"; status: number; error: string; code?: string };
 export type AiChatSessionPatch = Partial<
   Pick<
     AiChatSessionSummary,
