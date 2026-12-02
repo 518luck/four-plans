@@ -18,7 +18,6 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  ChevronLeft,
   ChevronRight,
   CircleCheck,
   CloudOff,
@@ -36,7 +35,6 @@ import {
   Settings2,
 } from "lucide-react";
 import {
-  ArrowDownToLine,
   ChartColumnIncreasing,
   ArrowRight,
   BookOpen,
@@ -49,7 +47,7 @@ import {
   Moon,
   Pencil,
   Plus,
-  RecurringNavIcon,
+  RecurringIcon,
   RotateCcw,
   Sun,
   Target,
@@ -135,6 +133,7 @@ const definitions = {
   },
 } as const;
 const order: Bucket[] = ["today", "three", "week", "month"];
+const PlanPicker = lazy(() => import("./PlanPicker"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
@@ -143,8 +142,8 @@ const navigation = [
   ["chat", "AI 聊天", MessageCircle],
   ["board", "计划总览", LayoutGrid],
   ["statistics", "计划统计", ChartColumnIncreasing],
-  ["recurring", "持久计划", RecurringNavIcon],
-  ["review", "改期与回收站", FolderOpen],
+  ["recurring", "持久计划", RecurringIcon],
+  ["review", "找回计划", FolderOpen],
   ["quit", "戒烟追踪", CigaretteOff],
   ["settings", "个人设置", Settings2],
 ] as const;
@@ -223,6 +222,14 @@ function moveDate(task: Task, bucket: Bucket, anchor: string): string {
   return task.date > anchor && task.date <= addDays(anchor, 2)
     ? task.date
     : addDays(anchor, 1);
+}
+
+function scheduledDateLabel(task: Task, anchor: string) {
+  if (task.bucket === "today") {
+    if (task.date === addDays(anchor, 1)) return "明天";
+    if (task.date === addDays(anchor, 2)) return "后天";
+  }
+  return dateLabel(task.date);
 }
 
 function Brand({
@@ -545,27 +552,23 @@ function TaskEditor({
             autoFocus
           />
         </label>
-        <label>
-          {bucket === "week"
-            ? "所属周（选择这一周的任意一天）"
-            : bucket === "month"
-              ? "所属月（选择这个月的任意一天）"
-              : "计划日期"}
-          <input
-            type="date"
-            value={date}
-            onChange={(event) => {
-              setDate(event.target.value);
-              setReminderDate(event.target.value);
-            }}
-            required
-            min="0001-01-01"
-            max="9999-12-31"
-          />
-        </label>
+        <PlanPicker
+          label={
+            bucket === "week"
+              ? "所属周（选择这一周的任意一天）"
+              : bucket === "month"
+                ? "所属月（选择这个月的任意一天）"
+                : "计划日期"
+          }
+          value={date}
+          onChange={(next) => {
+            setDate(next);
+            setReminderDate(next);
+          }}
+        />
         {bucket === "three" && (
           <p className="field-hint">
-            三天格显示当前看板日期起的三天；更远的行动会在日期临近时出现。
+            三天格显示今天、明天和后天的计划，更远的行动会在日期临近时出现。
           </p>
         )}
         <label>
@@ -601,27 +604,18 @@ function TaskEditor({
           </label>
           {hasReminder && (
             <div className="reminder-inputs">
-              <label>
-                提醒日期
-                <input
-                  type="date"
-                  value={reminderDate}
-                  onChange={(event) => setReminderDate(event.target.value)}
-                  required
-                  min="0001-01-01"
-                  max="9999-12-31"
-                />
-              </label>
-              <label>
-                提醒时间
-                <input
-                  type="time"
-                  value={reminderTime}
-                  onChange={(event) => setReminderTime(event.target.value)}
-                  required
-                />
-              </label>
-              <label>
+              <PlanPicker
+                label="提醒日期"
+                value={reminderDate}
+                onChange={setReminderDate}
+              />
+              <PlanPicker
+                label="提醒时间"
+                type="time"
+                value={reminderTime}
+                onChange={setReminderTime}
+              />
+              <label className="reminder-preference">
                 提醒偏好
                 <select
                   value={reminderAdvance}
@@ -678,6 +672,8 @@ function TaskEditor({
 
 function TaskRow({
   task,
+  bucket,
+  anchor,
   busy,
   isUpdating,
   onToggle,
@@ -693,6 +689,8 @@ function TaskRow({
   onPointerCancel,
 }: {
   task: Task;
+  bucket: Bucket;
+  anchor: string;
   busy: boolean;
   isUpdating?: boolean;
   onToggle: () => void;
@@ -707,9 +705,10 @@ function TaskRow({
   onPointerUp: (event: PointerEvent<HTMLDivElement>) => void;
   onPointerCancel: () => void;
 }) {
+  const priority = bucket === "today" && task.priority;
   return (
     <div
-      className={`task-row ${task.done ? "done" : ""} ${task.priority ? "priority" : ""} ${dragging ? "dragging" : ""} ${isUpdating ? "is-updating" : ""}`}
+      className={`task-row ${task.done ? "done" : ""} ${priority ? "priority" : ""} ${dragging ? "dragging" : ""} ${isUpdating ? "is-updating" : ""}`}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -748,7 +747,7 @@ function TaskRow({
               撤销完成
             </button>
           )}
-          {task.priority && (
+          {priority && (
             <span className="focus-tag">
               <Star size={11} fill="currentColor" />
               先做这个
@@ -770,23 +769,22 @@ function TaskRow({
               {task.reminderAdvance ? ` (-${task.reminderAdvance}m)` : ""}
             </span>
           )}
-          {task.bucket === "three" && (
-            <span>
+          {bucket === "three" && (
+            <span title={task.date}>
               <CalendarDays size={11} />
-              {dateLabel(task.date)}
+              {scheduledDateLabel(task, anchor)}
             </span>
           )}
-          {!task.done &&
-            (task.bucket === "week" || task.bucket === "month") && (
-              <button
-                className="inline-action"
-                disabled={busy}
-                onClick={onBreakdown}
-              >
-                拆成今日行动
-                <ArrowRight size={12} />
-              </button>
-            )}
+          {!task.done && (bucket === "week" || bucket === "month") && (
+            <button
+              className="inline-action"
+              disabled={busy}
+              onClick={onBreakdown}
+            >
+              拆成今日行动
+              <ArrowRight size={12} />
+            </button>
+          )}
         </div>
       </div>
       <div className="task-actions">
@@ -796,7 +794,7 @@ function TaskRow({
           </span>
         ) : (
           <>
-            {task.bucket === "today" && !task.done && (
+            {bucket === "today" && !task.done && (
               <button
                 className={`icon-button ${task.priority ? "selected-star" : ""}`}
                 aria-label={`${task.priority ? "取消优先" : "设为优先"}：${task.title}`}
@@ -952,7 +950,7 @@ export default function App() {
     (update: BoopFaceUpdate) => updateMascotActivity("aiChat", update),
     [updateMascotActivity],
   );
-  const [anchor, setAnchor] = useState(today);
+  const anchor = today();
   const [board, setBoard] = useState<Board | null>(null);
   const boardUpdates = useRef(new BoardUpdates());
   const sessionGeneration = useRef(0);
@@ -967,7 +965,6 @@ export default function App() {
   const busyRef = useRef(false);
   const sequence = useRef(0);
   const lastBoardSequence = useRef(0);
-  const realDate = useRef(today());
   const [editor, setEditor] = useState<Editor | null>(null);
   const draggedTaskRef = useRef<Task | null>(null);
   const updatingTaskIdsRef = useRef<Set<string>>(new Set());
@@ -996,6 +993,7 @@ export default function App() {
   }, [displayBoard]);
   const pointerDragRef = useRef<{
     task: Task;
+    sourceBucket: Bucket;
     pointerId: number;
     startX: number;
     startY: number;
@@ -1004,7 +1002,10 @@ export default function App() {
   } | null>(null);
   const dragPositionRef = useRef({ x: 0, y: 0 });
   const [dragPosition, setDragPosition] = useState({ x: 0, y: 0 });
-  const [draggedTask, setDraggedTask] = useState<Task | null>(null);
+  const [activeDrag, setActiveDrag] = useState<{
+    task: Task;
+    sourceBucket: Bucket;
+  } | null>(null);
   const [dropBucket, setDropBucket] = useState<Bucket | null>(null);
   const [remove, setRemove] = useState<Task | null>(null);
   const [purge, setPurge] = useState<Task | null>(null);
@@ -1110,7 +1111,7 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [expandedBucket, reduceMotion]);
   useEffect(() => {
-    if (!draggedTask) return;
+    if (!activeDrag) return;
     let frame: number;
     const cancel = (event: KeyboardEvent) => {
       if (event.key === "Escape") endDrag();
@@ -1126,7 +1127,9 @@ export default function App() {
           .elementFromPoint(x, y)
           ?.closest<HTMLElement>("[data-plan-bucket]")?.dataset.planBucket as
           Bucket | undefined;
-        setDropBucket(bucket && bucket !== draggedTask.bucket ? bucket : null);
+        setDropBucket(
+          bucket && bucket !== activeDrag.sourceBucket ? bucket : null,
+        );
       }
       frame = requestAnimationFrame(scroll);
     };
@@ -1136,11 +1139,10 @@ export default function App() {
       window.removeEventListener("keydown", cancel);
       window.removeEventListener("blur", endDrag);
     };
-  }, [draggedTask]);
+  }, [activeDrag]);
   const username = session?.user?.username;
   const mascotSettings = useMascotSettings(
     username,
-    view === "board" || view === "settings" || view === "chat",
     handleSessionExpired,
     sessionGeneration,
   );
@@ -1161,7 +1163,6 @@ export default function App() {
     return () =>
       document.removeEventListener("visibilitychange", handleVisibilityChange);
   }, [username]);
-  const quoteDate = today();
   useEffect(() => {
     if (!username) {
       setDailyQuote(null);
@@ -1178,7 +1179,7 @@ export default function App() {
       .catch(() => {
         if (active)
           setDailyQuote({
-            date: quoteDate,
+            date: anchor,
             text: "每天向前一点，也是一种坚持。",
             author: "",
             source: "内置文案",
@@ -1189,13 +1190,13 @@ export default function App() {
       active = false;
       controller.abort();
     };
-  }, [username, quoteDate]);
+  }, [username, anchor]);
 
   const loadBoard = useCallback(async () => {
     if (!username) return false;
     const current = ++sequence.current;
     try {
-      const data = await request<Board>(`/api/board?date=${anchor}`);
+      const data = await request<Board>(`/api/board?date=${today()}`);
       if (current !== sequence.current)
         return lastBoardSequence.current > current;
       lastBoardSequence.current = current;
@@ -1211,7 +1212,7 @@ export default function App() {
       else setSync("offline");
       return false;
     }
-  }, [anchor, displayBoard, handleSessionExpired, username]);
+  }, [displayBoard, handleSessionExpired, username]);
   const loadBoardRef = useRef(loadBoard);
   loadBoardRef.current = loadBoard;
 
@@ -1220,14 +1221,8 @@ export default function App() {
     setSync("loading");
     void loadBoard();
     const refresh = () => {
-      if (draggedTaskRef.current) return;
-      const date = today();
-      if (!busyRef.current && date !== realDate.current) {
-        if (anchor === realDate.current) setAnchor(date);
-        realDate.current = date;
-        if (anchor !== date) return;
-      }
       if (
+        !draggedTaskRef.current &&
         !busyRef.current &&
         updatingTaskIdsRef.current.size === 0 &&
         document.visibilityState === "visible"
@@ -1243,7 +1238,7 @@ export default function App() {
       window.removeEventListener("focus", refresh);
       document.removeEventListener("visibilitychange", refresh);
     };
-  }, [anchor, loadBoard, username]);
+  }, [loadBoard, username]);
 
   async function mutate(
     operation: () => Promise<unknown>,
@@ -1286,6 +1281,7 @@ export default function App() {
     task: Task,
     change: Partial<Task>,
     message: string,
+    displayedIn: Bucket = task.bucket,
   ): Promise<boolean> {
     if (updatingTaskIdsRef.current.has(task.id)) return false;
 
@@ -1297,7 +1293,7 @@ export default function App() {
         "小小的完成，也值得肯定。",
       ];
       message = `已完成 · ${words[(boardRef.current?.statistics.completedPlans || 0) % words.length]}`;
-      const targetBucket = change.bucket || task.bucket;
+      const targetBucket = change.bucket || displayedIn;
       setCompletedExpanded((exp) =>
         exp[targetBucket] ? exp : { ...exp, [targetBucket]: true },
       );
@@ -1364,7 +1360,7 @@ export default function App() {
     return saved;
   }
   async function moveTask(task: Task, bucket: Bucket, date: string) {
-    if (task.bucket === bucket) return false;
+    if (task.bucket === bucket && task.date === date) return false;
     const saved = await update(
       task,
       { bucket, date, priority: false },
@@ -1377,7 +1373,7 @@ export default function App() {
   function endDrag() {
     pointerDragRef.current = null;
     draggedTaskRef.current = null;
-    setDraggedTask(null);
+    setActiveDrag(null);
     setDropBucket(null);
   }
   function navigate(nextView: View) {
@@ -1392,28 +1388,10 @@ export default function App() {
     );
   }
   function resetView() {
-    const date = today();
-    if (view === "board" && expandedBucket === null && anchor === date) return;
+    if (view === "board" && expandedBucket === null) return;
     setView("board");
     setExpandedBucket(null);
-    setAnchor(date);
     mascotCue.current?.("restore_view");
-  }
-  async function exportPlans() {
-    try {
-      const data = await request<unknown>("/api/export");
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
-      );
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `四格计划-${today()}.json`;
-      link.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      notify("计划已导出");
-    } catch (error) {
-      notify((error as Error).message, true);
-    }
   }
   async function logout() {
     try {
@@ -1486,12 +1464,14 @@ export default function App() {
     ) : (
       <LoaderCircle className="spin" size={14} />
     );
-  const row = (task: Task) => {
+  const row = (task: Task, bucket: Bucket) => {
     const isTaskUpdating = updatingTaskIds.has(task.id);
     return (
       <TaskRow
         key={task.id}
         task={task}
+        bucket={bucket}
+        anchor={anchor}
         busy={busy || isTaskUpdating}
         isUpdating={isTaskUpdating}
         onToggle={() =>
@@ -1499,6 +1479,7 @@ export default function App() {
             task,
             { done: !task.done },
             task.done ? "已恢复为未完成" : "又完成了一步",
+            bucket,
           )
         }
         onFocus={() =>
@@ -1523,7 +1504,7 @@ export default function App() {
           )
         }
         onBreakdown={() => setEditor({ bucket: "today", source: task })}
-        dragging={draggedTask?.id === task.id}
+        dragging={activeDrag?.task.id === task.id}
         onPointerDown={(event) => {
           const target = event.target as HTMLElement;
           if (
@@ -1540,6 +1521,7 @@ export default function App() {
           event.currentTarget.setPointerCapture(event.pointerId);
           pointerDragRef.current = {
             task,
+            sourceBucket: bucket,
             pointerId: event.pointerId,
             startX: event.clientX,
             startY: event.clientY,
@@ -1562,7 +1544,7 @@ export default function App() {
           if (!drag.active) {
             drag.active = true;
             draggedTaskRef.current = drag.task;
-            setDraggedTask(drag.task);
+            setActiveDrag(drag);
           }
           dragPositionRef.current = { x: event.clientX, y: event.clientY };
           setDragPosition(dragPositionRef.current);
@@ -1570,7 +1552,7 @@ export default function App() {
             .elementFromPoint(event.clientX, event.clientY)
             ?.closest<HTMLElement>("[data-plan-bucket]")?.dataset.planBucket as
             Bucket | undefined;
-          setDropBucket(bucket && bucket !== drag.task.bucket ? bucket : null);
+          setDropBucket(bucket && bucket !== drag.sourceBucket ? bucket : null);
         }}
         onPointerUp={(event) => {
           const drag = pointerDragRef.current;
@@ -1583,7 +1565,7 @@ export default function App() {
           if (
             drag.active &&
             bucket &&
-            bucket !== drag.task.bucket &&
+            bucket !== drag.sourceBucket &&
             !busyRef.current &&
             !updatingTaskIdsRef.current.has(drag.task.id) &&
             currentBoard
@@ -1667,10 +1649,6 @@ export default function App() {
             <BookOpen size={17} />
             使用规则
           </button>
-          <button className="nav-item" onClick={() => void exportPlans()}>
-            <ArrowDownToLine size={17} />
-            导出计划
-          </button>
           <div className="user-profile">
             <button
               className="profile-open"
@@ -1723,7 +1701,7 @@ export default function App() {
               aria-label="打开持久计划"
               onClick={() => navigate("recurring")}
             >
-              <RecurringNavIcon size={16} />
+              <RecurringIcon size={16} />
             </button>
             <button
               className="icon-button mobile-utility"
@@ -1760,7 +1738,7 @@ export default function App() {
             </div>
             <button
               className="icon-button mobile-utility"
-              aria-label="打开改期与回收站"
+              aria-label="打开找回计划"
               aria-current={view === "review" ? "page" : undefined}
               onClick={() => navigate("review")}
             >
@@ -1772,13 +1750,6 @@ export default function App() {
               onClick={() => setShowRules(true)}
             >
               <BookOpen size={16} />
-            </button>
-            <button
-              className="icon-button mobile-utility"
-              aria-label="导出全部计划"
-              onClick={() => void exportPlans()}
-            >
-              <ArrowDownToLine size={16} />
             </button>
           </div>
         </header>
@@ -1837,10 +1808,7 @@ export default function App() {
               autoRipple={autoRipple}
               loading={sync === "loading"}
               onRetry={() => void loadBoard()}
-              onNavigateToDay={(targetDate) => {
-                setAnchor(targetDate);
-                navigate("board");
-              }}
+              onOpenToday={() => navigate("board")}
             />
           </Suspense>
         ) : view === "review" ? (
@@ -1865,7 +1833,6 @@ export default function App() {
             onOpenEditor={setEditor}
             onDelete={setRemove}
             onBackToBoard={() => navigate("board")}
-            onScheduledToday={setAnchor}
           />
         ) : view === "quit" ? (
           <Suspense
@@ -1877,9 +1844,11 @@ export default function App() {
             }
           >
             <QuitSmokingPanel
+              replyAnchor={replyAnchor}
+              mascotName={mascotAppearance.name}
               onNotify={notify}
               onMascotChange={updateMascot}
-              onOpenSettings={() => navigate("settings")}
+              onOpenSettings={() => openSettingsSection("ai-advice")}
               adviceConfigVersion={adviceConfigVersion}
               onUnauthorized={handleSessionExpired}
             />
@@ -1929,7 +1898,7 @@ export default function App() {
                 <h1>
                   让每一天，都有方向<span className="heading-dot">.</span>
                 </h1>
-                {dailyQuote?.date === quoteDate && anchor === quoteDate && (
+                {dailyQuote?.date === anchor && (
                   <p className="daily-quote">
                     {dailyQuote.text}
                     {!dailyQuote.fallback && (
@@ -1944,47 +1913,6 @@ export default function App() {
                       </a>
                     )}
                   </p>
-                )}
-              </div>
-              <div className="date-controls">
-                <button
-                  className="icon-button"
-                  aria-label="前一天"
-                  disabled={busy}
-                  onClick={() => setAnchor(addDays(anchor, -1))}
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <label className="date-picker">
-                  <CalendarDays size={16} />
-                  <input
-                    aria-label="查看日期"
-                    type="date"
-                    value={anchor}
-                    disabled={busy}
-                    min="0001-01-01"
-                    max="9999-12-31"
-                    onChange={(event) => {
-                      if (event.target.value) setAnchor(event.target.value);
-                    }}
-                  />
-                </label>
-                <button
-                  className="icon-button"
-                  aria-label="后一天"
-                  disabled={busy}
-                  onClick={() => setAnchor(addDays(anchor, 1))}
-                >
-                  <ChevronRight size={18} />
-                </button>
-                {anchor !== today() && (
-                  <button
-                    className="today-button"
-                    disabled={busy}
-                    onClick={() => setAnchor(today())}
-                  >
-                    回到今天
-                  </button>
                 )}
               </div>
             </section>
@@ -2002,7 +1930,7 @@ export default function App() {
               <div className="focus-summary">
                 <div>
                   <span className="overview-label">
-                    {anchor === today() ? "今天" : "这一天"}，先做这个
+                    今天，先做这个
                   </span>
                   {focusTask ? (
                     <button
@@ -2031,7 +1959,7 @@ export default function App() {
               <div className="day-progress">
                 <div>
                   <span className="overview-label">
-                    {anchor === today() ? "今日进度" : "当日进度"}
+                    今日进度
                   </span>
                   <strong>
                     <RollingNumber value={completedToday} />
@@ -2088,7 +2016,7 @@ export default function App() {
                       onLayoutAnimationComplete={() => {
                         if (expandedBucket === bucket) revealExpandedCard();
                       }}
-                      className={`plan-card ${bucket} ${expandedBucket === bucket ? "is-expanded" : expandedBucket ? "is-condensed" : ""} ${draggedTask && draggedTask.bucket !== bucket ? "drop-ready" : ""} ${dropBucket === bucket ? "drop-active" : ""}`}
+                      className={`plan-card ${bucket} ${expandedBucket === bucket ? "is-expanded" : expandedBucket ? "is-condensed" : ""} ${activeDrag && activeDrag.sourceBucket !== bucket ? "drop-ready" : ""} ${dropBucket === bucket ? "drop-active" : ""}`}
                       key={bucket}
                       data-plan-bucket={bucket}
                     >
@@ -2139,7 +2067,7 @@ export default function App() {
                                 mascotCue.current?.("restore_view");
                               } else setExpandedBucket(bucket);
                             }}
-                            disabled={!!draggedTask}
+                            disabled={!!activeDrag}
                           >
                             {expandedBucket === bucket ? (
                               <Minimize2 size={16} />
@@ -2176,7 +2104,9 @@ export default function App() {
                             <strong>正在读取计划</strong>
                           </div>
                         ) : pending.length ? (
-                          <div className="task-list">{pending.map(row)}</div>
+                          <div className="task-list">
+                            {pending.map((task) => row(task, bucket))}
+                          </div>
                         ) : (
                           <div className="empty-state">
                             <span className="empty-illustration">
@@ -2215,7 +2145,7 @@ export default function App() {
                               id={`completed-${bucket}`}
                               hidden={!completedExpanded[bucket]}
                             >
-                              {completed.map(row)}
+                              {completed.map((task) => row(task, bucket))}
                             </div>
                           </div>
                         )}
@@ -2224,29 +2154,20 @@ export default function App() {
                   );
                 })}
               </motion.section>
-              <motion.footer
-                layout={reduceMotion ? false : "position"}
-                layoutDependency={expandedBucket}
-                className="page-footer"
-              >
-                <span>每天重选 · 三天滚动 · 周一开启新一周</span>
-                <button onClick={() => setShowRules(true)}>
-                  怎样使用四格
-                  <ArrowRight size={12} />
-                </button>
-              </motion.footer>
             </LayoutGroup>
-            <BoardChatInput
-              config={mascotSettings}
-              mascotName={mascotAppearance.name}
-              replyAnchor={replyAnchor}
-              onMascotChange={updateAiChatMascot}
-              onUnauthorized={handleSessionExpired}
-            />
           </>
         )}
+        {view !== "chat" && (
+          <BoardChatInput
+            config={mascotSettings}
+            mascotName={mascotAppearance.name}
+            replyAnchor={replyAnchor}
+            onMascotChange={updateAiChatMascot}
+            onUnauthorized={handleSessionExpired}
+          />
+        )}
       </main>
-      {draggedTask && (
+      {activeDrag && (
         <div
           className="drag-preview"
           aria-hidden="true"
@@ -2262,44 +2183,46 @@ export default function App() {
           }}
         >
           <GripVertical size={16} />
-          <span>{draggedTask.title}</span>
+          <span>{activeDrag.task.title}</span>
         </div>
       )}
       {editor && (
-        <TaskEditor
-          editor={editor}
-          anchor={anchor}
-          defaultReminderAdvance={board?.reminderSettings?.defaultAdvance ?? 0}
-          busy={busy}
-          onClose={() => setEditor(null)}
-          onCancel={
-            editor.task && !editor.task.done
-              ? () => {
-                  void update(
-                    editor.task!,
-                    { cancelledAt: new Date().toISOString() },
-                    "计划已取消",
-                  );
-                }
-              : undefined
-          }
-          onSave={(input) =>
-            editor.task
-              ? update(
-                  editor.task,
-                  editor.reschedule ? { ...input, cancelledAt: "" } : input,
-                  "计划已更新",
-                )
-              : mutate(
-                  () =>
-                    request("/api/tasks", {
-                      method: "POST",
-                      body: jsonBody(input),
-                    }),
-                  "计划已添加",
-                )
-          }
-        />
+        <Suspense fallback={null}>
+          <TaskEditor
+            editor={editor}
+            anchor={anchor}
+            defaultReminderAdvance={board?.reminderSettings?.defaultAdvance ?? 0}
+            busy={busy}
+            onClose={() => setEditor(null)}
+            onCancel={
+              editor.task && !editor.task.done
+                ? () => {
+                    void update(
+                      editor.task!,
+                      { cancelledAt: new Date().toISOString() },
+                      "计划已取消",
+                    );
+                  }
+                : undefined
+            }
+            onSave={(input) =>
+              editor.task
+                ? update(
+                    editor.task,
+                    editor.reschedule ? { ...input, cancelledAt: "" } : input,
+                    "计划已更新",
+                  )
+                : mutate(
+                    () =>
+                      request("/api/tasks", {
+                        method: "POST",
+                        body: jsonBody(input),
+                      }),
+                    "计划已添加",
+                  )
+            }
+          />
+        </Suspense>
       )}
       {remove && (
         <Modal
@@ -2311,7 +2234,7 @@ export default function App() {
           <div className="delete-copy">
             <p>「{remove.title}」将从计划列表中移除，保留在回收站。</p>
             <small>
-              如果想晚点做，可以改期。移除后，可到「改期与回收站」恢复这项计划。
+              如果想晚点做，可以改期。移除后，可到「找回计划」里的回收站恢复。
             </small>
           </div>
           <div className="modal-footer">

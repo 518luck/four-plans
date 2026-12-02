@@ -17,32 +17,27 @@
   line-height: 1.45;
   overflow-wrap: anywhere;
 }
-.account-profile-details p {
+.account-profile-account {
   margin: 3px 0 0;
   color: var(--muted);
   font-size: 12px;
   overflow-wrap: anywhere;
 }
-.account-profile-details p span {
+.account-profile-account span {
   margin-inline-start: 3px;
 }
 .account-profile-bio {
-  margin: 14px 0 0;
+  margin: 6px 0 0;
   color: var(--secondary);
   font-size: 13px;
   line-height: 1.65;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.account-profile-security {
+.account-profile-actions {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  padding-top: 16px;
-  font-size: 13px;
-  border-top: 1px solid var(--border);
-  margin-top: 18px;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 .account-profile-photo {
   display: flex;
@@ -72,9 +67,13 @@
 .account-profile-form textarea {
   min-height: 80px;
 }
-@media (max-width: 440px) {
+@media (max-width: 540px) {
   .account-profile-summary {
+    grid-template-columns: auto minmax(0, 1fr);
     gap: 10px;
+  }
+  .account-profile-actions {
+    grid-column: 2;
   }
   .account-profile-summary .account-profile-avatar {
     width: 46px;

@@ -7,7 +7,6 @@ import {
   Calendar,
   CheckCircle2,
   Bell,
-  ArrowRight,
 } from "lucide-react";
 import { today, type Task, type Bucket } from "./api";
 import PlanBucketTag from "./PlanBucketTag";
@@ -27,7 +26,6 @@ export interface RescheduleActions {
   }) => void;
   onDelete: (task: Task) => void;
   onBackToBoard: () => void;
-  onScheduledToday: (date: string) => void;
 }
 
 export default function ReschedulePanel({
@@ -39,7 +37,6 @@ export default function ReschedulePanel({
   onOpenEditor,
   onDelete,
   onBackToBoard,
-  onScheduledToday,
 }: RescheduleActions & { carryovers: Task[]; cancelled: Task[] }) {
   const [filter, setFilter] = useState("all");
   const totalCount = carryovers.length + cancelled.length;
@@ -52,12 +49,11 @@ export default function ReschedulePanel({
 
   const handleContinueToday = async (task: Task) => {
     const date = today();
-    const saved = await onUpdate(
+    await onUpdate(
       task,
       { bucket: "today", date, cancelledAt: "" },
       task.cancelledAt ? "已重新激活并安排到今天" : "已重新选入今天继续执行",
     );
-    if (saved) onScheduledToday(date);
   };
 
   const handleCancelTask = async (task: Task) => {
@@ -83,7 +79,7 @@ export default function ReschedulePanel({
         </select>
       )}
       {displayList.length === 0 ? (
-        <div className="reschedule-empty">
+        <div className="plan-empty-state">
           <CheckCircle2 size={40} className="empty-icon" />
           <h3>
             {totalCount === 0
@@ -94,11 +90,10 @@ export default function ReschedulePanel({
           </h3>
           <button
             type="button"
-            className="button secondary back-board-btn"
+            className="button secondary"
             onClick={onBackToBoard}
           >
             返回计划总览
-            <ArrowRight size={14} />
           </button>
         </div>
       ) : (

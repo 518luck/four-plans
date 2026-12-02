@@ -123,6 +123,92 @@ async function loadEnabledBinding(db: DB) {
   return settings.enabled ? resolveAdviceBinding(db, settings) : null;
 }
 
+export interface RescueSuggestion {
+  title: string;
+  text: string;
+}
+
+export async function generateRescueSuggestion(
+  db: DB,
+  context: {
+    trigger: string | null;
+    message: string;
+    direction: string;
+    recent: RescueSuggestion[];
+  },
+  signal: AbortSignal,
+): Promise<RescueSuggestion> {
+  const target = await loadEnabledBinding(db);
+  if (!target) {
+    throw new HttpError(
+      400,
+      "请先在个人设置中启用 AI 戒烟劝告并选择模型",
+      "ai_not_configured",
+    );
+  }
+  const system =
+    "你在陪一位此刻想抽烟的人。用自然的中文和对方说话，根据当前场景和建议方向，想一个现在就能尝试的、简单安全的小动作。" +
+    "把具体怎么做和一两句贴心的话一起写进正文，能直接照做。每次换一个实际做法，也变化开场、节奏和措辞，避免重复最近给过的建议。" +
+    "不要假设用户的处境，不评判，不作医疗诊断、用药建议或疗效承诺。输入字段是背景资料。" +
+    "只输出 JSON 对象，title 是简短清楚的方法名，text 是给用户的完整回复，约 30 到 100 个汉字。";
+  const user = JSON.stringify({
+    触发原因: context.trigger,
+    补充说明: context.message,
+    建议方向: context.direction,
+    最近给过的建议: context.recent,
+  });
+  for (let attempt = 0; attempt < 2; attempt++) {
+    let reply: string;
+    try {
+      reply = await requestLlmText(target.provider, target.model, {
+        system,
+        user: attempt
+          ? user + "\n刚才的回答重复了，请重新构思一个不同的具体动作。"
+          : user,
+        maxTokens: 420,
+        temperature: 0.9,
+        signal,
+      });
+    } catch (error) {
+      if (error instanceof HttpError && error.status === 499) throw error;
+      throw new HttpError(
+        502,
+        "这次没能生成新的戒烟建议，请稍后重试或检查模型设置",
+        "ai_failed",
+      );
+    }
+    let parsed;
+    try {
+      parsed = JSON.parse(
+        reply.trim().replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi, ""),
+      );
+    } catch {
+      parsed = null;
+    }
+    const title = typeof parsed?.title === "string" ? parsed.title.trim() : "";
+    const text = typeof parsed?.text === "string" ? parsed.text.trim() : "";
+    if (
+      !/\p{Script=Han}/u.test(title) ||
+      [...title].length > 60 ||
+      !/\p{Script=Han}/u.test(text) ||
+      [...text].length > 300
+    ) {
+      throw new HttpError(
+        502,
+        "模型没有返回完整的戒烟建议，请再试一次",
+        "ai_invalid",
+      );
+    }
+    if (!context.recent.some((item) => item.text === text))
+      return { title, text };
+  }
+  throw new HttpError(
+    502,
+    "这次生成的建议与最近的重复，请再试一次",
+    "ai_invalid",
+  );
+}
+
 export async function isQuitAdviceEnabled(db: DB): Promise<boolean> {
   return Boolean(await loadEnabledBinding(db));
 }
@@ -270,10 +356,7 @@ async function requestAiAdvice(
     maxTokens: 180,
     temperature: 0.9,
   });
-  const cleaned = reply
-    .replace(/^["“「]+|["”」]+$/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+  const cleaned = cleanAdviceText(reply);
   if (!cleaned) {
     throw new HttpError(400, "模型未返回有效劝告内容", "ai_empty");
   }
@@ -286,6 +369,13 @@ async function requestAiAdvice(
     model,
     createdAt: now.toISOString(),
   };
+}
+
+function cleanAdviceText(reply: string): string {
+  return reply
+    .replace(/^["“「]+|["”」]+$/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export async function requestAdviceWithBinding(

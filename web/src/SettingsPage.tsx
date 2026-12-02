@@ -8,7 +8,8 @@ import {
   MessageCircle,
   SlidersHorizontal,
 } from "lucide-react";
-import type { ReminderSettings } from "./api";
+import { request, today, type ReminderSettings } from "./api";
+import { ArrowDownToLine } from "./icons";
 import { LiquidToggle } from "./interactions";
 import type { AccountUser } from "../../shared/contracts";
 import AccountProfilePanel from "./AccountProfilePanel";
@@ -93,6 +94,23 @@ export default function SettingsPage({
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
+  async function exportPlans() {
+    try {
+      const data = await request<unknown>("/api/export");
+      const url = URL.createObjectURL(
+        new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }),
+      );
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `四格计划-${today()}.json`;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      onNotify("计划已导出");
+    } catch (error) {
+      onNotify((error as Error).message, true);
+    }
+  }
+
   return (
     <div className="settings-page">
       <header className="settings-heading">
@@ -134,6 +152,21 @@ export default function SettingsPage({
               onNotify={onNotify}
               onUnauthorized={onUnauthorized}
             />
+            <div className="settings-list">
+              <div className="settings-row">
+                <span>
+                  计划数据<small>JSON 格式</small>
+                </span>
+                <button
+                  type="button"
+                  className="button secondary small"
+                  onClick={exportPlans}
+                >
+                  <ArrowDownToLine size={14} />
+                  导出计划
+                </button>
+              </div>
+            </div>
           </section>
 
           {/* 外观与体验 */}

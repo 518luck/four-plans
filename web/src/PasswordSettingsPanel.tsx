@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { LoaderCircle } from "lucide-react";
+import { KeyRound, LoaderCircle } from "lucide-react";
 import { ApiError, jsonBody, request } from "./api";
 import Modal from "./Modal";
 
@@ -56,14 +56,14 @@ export default function PasswordSettingsPanel({
     <>
       <button
         type="button"
-        className="button secondary"
+        className="button secondary small"
         aria-haspopup="dialog"
         onClick={() => {
           setError("");
           setOpen(true);
         }}
       >
-        修改密码
+        <KeyRound size={14} aria-hidden="true" /> 修改密码
       </button>
       {open && (
         <Modal title="修改密码" onClose={close}>

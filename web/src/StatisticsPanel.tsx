@@ -290,13 +290,13 @@ export default function StatisticsPanel({
   autoRipple,
   loading,
   onRetry,
-  onNavigateToDay,
+  onOpenToday,
 }: {
   statistics?: PlanStatistics;
   autoRipple: boolean;
   loading: boolean;
   onRetry: () => void;
-  onNavigateToDay?: (date: string) => void;
+  onOpenToday: () => void;
 }) {
   const reduceMotion = useReducedMotion();
   const [year, setYear] = useState("recent");
@@ -395,7 +395,7 @@ export default function StatisticsPanel({
             rangeLabel={
               shownYear === "recent" ? "最近 365 天" : `${shownYear} 年`
             }
-            onNavigateToDay={onNavigateToDay}
+            onOpenToday={onOpenToday}
           />
         </>
       )}
@@ -408,13 +408,13 @@ function StatisticsContent({
   autoRipple,
   yearControl,
   rangeLabel,
-  onNavigateToDay,
+  onOpenToday,
 }: {
   statistics: PlanStatistics;
   autoRipple: boolean;
   yearControl: React.ReactNode;
   rangeLabel: string;
-  onNavigateToDay?: (date: string) => void;
+  onOpenToday: () => void;
 }) {
   const reduceMotion = useReducedMotion();
   const [mode, setMode] = useState<Mode>("daily");
@@ -1006,7 +1006,7 @@ function StatisticsContent({
         onPrevDay={handlePrevDay}
         onNextDay={handleNextDay}
         onToday={handleToday}
-        onNavigateToDay={onNavigateToDay}
+        onOpenToday={onOpenToday}
         onRetry={handleRetry}
       />
     </>
@@ -1023,7 +1023,7 @@ function DayRecordCard({
   onPrevDay,
   onNextDay,
   onToday,
-  onNavigateToDay,
+  onOpenToday,
   onRetry,
 }: {
   date: string;
@@ -1035,7 +1035,7 @@ function DayRecordCard({
   onPrevDay: () => void;
   onNextDay: () => void;
   onToday: () => void;
-  onNavigateToDay?: (date: string) => void;
+  onOpenToday: () => void;
   onRetry: () => void;
 }) {
   const todayDate = today();
@@ -1107,13 +1107,12 @@ function DayRecordCard({
               <ChevronRight size={14} />
             </button>
           </div>
-          {onNavigateToDay && (
+          {isViewingToday && (
             <button
               className="activity-day-go-btn"
-              onClick={() => onNavigateToDay(date)}
-              title="跳转到该日计划四象限看板"
+              onClick={onOpenToday}
             >
-              前往该日计划
+              查看今天的计划
               <ArrowRight size={13} />
             </button>
           )}

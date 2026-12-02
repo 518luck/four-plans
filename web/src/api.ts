@@ -79,9 +79,11 @@ function llmTestSignal(model?: string, protocol?: QuitAdviceProtocol) {
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 export async function request<T>(
@@ -102,14 +104,18 @@ export async function request<T>(
   }
   if (response.status === 204) return undefined as T;
   if (response.ok && readSuccess) return readSuccess(response);
-  let body: { error?: string };
+  let body: { error?: string; code?: string };
   try {
     body = await response.json();
   } catch {
     throw new ApiError("服务返回异常，请稍后重试", response.status);
   }
   if (!response.ok)
-    throw new ApiError(body.error || "操作未完成，请稍后重试", response.status);
+    throw new ApiError(
+      body.error || "操作未完成，请稍后重试",
+      response.status,
+      body.code,
+    );
   return body as T;
 }
 export const jsonBody = (value: unknown) => JSON.stringify(value);
@@ -165,21 +171,25 @@ export function getQuitCoachState(signal: AbortSignal) {
   });
 }
 
-export function requestQuitRescue(
-  input: { triggerKey?: string; message?: string } & (
-    | { replaceEpisodeId: string; currentStrategyKey: string }
-    | { replaceEpisodeId?: never; currentStrategyKey?: never }
-  ),
-) {
+export function requestQuitRescue(input?: {
+  replaceEpisodeId: string;
+  currentStrategyKey: string;
+}) {
   return request<QuitCoachRescueResponse>("/api/quit/coach/episodes", {
     method: "POST",
-    body: jsonBody(input),
+    signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
+    body: jsonBody(input ?? {}),
   });
 }
 
-export function submitCoachEpisodeFeedback(
+export function updateQuitCoachEpisode(
   episodeId: string,
-  input: { generation: string; smoked1h?: boolean; smoked24h?: boolean } &
+  input: {
+    generation: string;
+    triggerKey?: string;
+    smoked1h?: boolean;
+    smoked24h?: boolean;
+  } &
     (
       | { cravingEased: boolean; strategyFeedback: QuitCoachStrategyFeedback }
       | { cravingEased?: never; strategyFeedback?: never }

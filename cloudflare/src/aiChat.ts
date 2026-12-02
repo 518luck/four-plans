@@ -1,4 +1,5 @@
 import { CHAT_PERSONA_LABELS } from "../../shared/contracts";
+import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import type {
   AiChatMessage,
   AiChatSendResponse,
@@ -229,6 +230,12 @@ export async function sendAiChatMessage(
   const includeContext =
     options.includeContext ?? current?.includeContext ?? true;
   const provider = await requireLlmProvider(db, { providerId, model });
+  const reasoningEffort = getReasoningOptions(
+    provider.protocol,
+    model,
+  )?.levels.find((level) => level === body.reasoningEffort);
+  if (body.reasoningEffort !== undefined && !reasoningEffort)
+    bad("当前模型不支持所选思考强度");
   const history = current
     ? (
         await db
@@ -250,6 +257,7 @@ export async function sendAiChatMessage(
     system: system.join("\n"),
     messages: [...history, { role: "user", content }],
     maxTokens: 2048,
+    reasoningEffort,
     timeoutMs: 45000,
     signal,
     onDelta,

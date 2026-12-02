@@ -10,8 +10,8 @@ import {
 } from "react";
 import { motion, useReducedMotion } from "motion/react";
 import { HoldToConfirmButton, JellyTabs } from "./interactions";
+import { RecurringIcon } from "./icons";
 import {
-  Plus,
   Pencil,
   Repeat2,
   Pause,
@@ -161,24 +161,25 @@ export default function RecurringPanel({
     return "进行中";
   };
 
+  const createButton = editing === undefined && (
+    <button
+      type="button"
+      className="button secondary"
+      disabled={busy}
+      onClick={() => setEditing(null)}
+    >
+      新建持久计划
+    </button>
+  );
+
   return (
     <motion.section
-      className="recurring-page"
+      className="plan-page"
       initial={reduced ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
     >
       <header className="recurring-heading">
-        <div>
-          <h1>持久计划</h1>
-        </div>
-        <button
-          className="button primary"
-          disabled={busy || !plans}
-          onClick={() => setEditing(null)}
-        >
-          <Plus size={16} />
-          新建目标
-        </button>
+        <h1>持久计划</h1>
       </header>
 
       {editing !== undefined && (
@@ -194,17 +195,17 @@ export default function RecurringPanel({
       )}
 
       {!plans ? (
-        <div className="recurring-empty">
+        <div className="plan-empty-state">
           {loading ? "正在读取目标…" : "暂时无法读取目标，请返回计划后重试。"}
         </div>
-      ) : !plans.length && editing === undefined ? (
-        <div className="recurring-empty">
-          <Repeat2 className="spin" size={28} />
-          <h2>从一个小目标开始</h2>
-          <button className="button secondary" onClick={() => setEditing(null)}>
-            新建持久计划
-          </button>
-        </div>
+      ) : !plans.length ? (
+        editing === undefined && (
+          <div className="plan-empty-state">
+            <RecurringIcon size={28} />
+            <h2>从一个小目标开始</h2>
+            {createButton}
+          </div>
+        )
       ) : (
         <div className="recurring-layout-container">
           {/* 目标列表 */}
@@ -213,6 +214,7 @@ export default function RecurringPanel({
               <div className="layer-title-group">
                 <div className="layer-title-row">
                   <h2>持久任务列表</h2>
+                  {createButton}
                   <JellyTabs
                     ariaLabel="目标状态过滤"
                     value={filterTab}

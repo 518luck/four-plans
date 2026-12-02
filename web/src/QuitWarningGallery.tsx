@@ -245,7 +245,7 @@ export default function QuitWarningGallery({
   return (
     <>
       <section className="quit-flat-section" aria-label="肺部恢复与警示图集">
-        <div className="quit-section-header">
+        <div className="quit-section-header quit-warning-header">
           <div className="quit-section-title">
             {isRecovery ? (
               <HeartPulse size={16} />
@@ -282,16 +282,17 @@ export default function QuitWarningGallery({
               )}
               换一批
             </button>
-            {!isRecovery && (
-              <button
-                type="button"
-                className="button small secondary"
-                onClick={() => setMasked((v) => !v)}
-              >
-                {masked ? <Eye size={13} /> : <EyeOff size={13} />}
-                {masked ? "显示图片" : "柔焦遮挡"}
-              </button>
-            )}
+            <button
+              type="button"
+              className="button small secondary quit-warning-mask"
+              disabled={isRecovery}
+              aria-pressed={isMasked}
+              title={isRecovery ? "柔焦遮挡仅用于病变警示图片" : undefined}
+              onClick={() => setMasked((v) => !v)}
+            >
+              <EyeOff size={13} aria-hidden="true" />
+              柔焦遮挡
+            </button>
           </div>
         </div>
 

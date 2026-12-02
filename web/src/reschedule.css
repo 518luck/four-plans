@@ -4,13 +4,7 @@
    ======================================================= */
 
 .reschedule-panel {
-  display: flex;
-  flex-direction: column;
   gap: 28px;
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 32px 0 60px;
-  box-sizing: border-box;
 }
 
 /* 顶部标题区与分类切换控制器 */
@@ -48,6 +42,7 @@
 .reschedule-content {
   display: flex;
   flex-direction: column;
+  flex: 1;
   gap: 16px;
 }
 
@@ -273,47 +268,12 @@
 /* =======================================================
    空状态展示
    ======================================================= */
-.reschedule-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  padding: 80px 32px;
-  background: var(--surface);
-  border: 1px dashed var(--border);
-  border-radius: 16px;
-  text-align: center;
-}
-
-.reschedule-empty .empty-icon {
+.plan-empty-state .empty-icon {
   color: #16a34a;
-  margin-bottom: 18px;
 }
 
-.reschedule-empty .trash-icon {
+.plan-empty-state .trash-icon {
   color: var(--muted);
-}
-
-.reschedule-empty h3 {
-  margin: 0 0 10px;
-  font-size: 18px;
-  font-weight: 650;
-  color: var(--foreground);
-}
-
-.reschedule-empty p {
-  margin: 0 0 24px;
-  font-size: 13px;
-  color: var(--muted);
-  max-width: 420px;
-  line-height: 1.6;
-}
-
-.reschedule-empty .back-board-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
 }
 
 /* =======================================================

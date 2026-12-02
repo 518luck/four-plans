@@ -1,29 +1,59 @@
-import { useEffect, useLayoutEffect, useRef } from "react";
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import { createPortal } from "react-dom";
+import {
+  AnimatePresence,
+  motion,
+  useIsPresent,
+  useReducedMotion,
+} from "motion/react";
 import ChatMarkdown from "./ChatMarkdown";
 import "./mascot-chat.css";
+
+export function MascotReplyPortal({
+  anchor,
+  children,
+}: {
+  anchor: HTMLElement | null;
+  children: ReactNode;
+}) {
+  return (
+    anchor &&
+    createPortal(<AnimatePresence>{children}</AnimatePresence>, anchor)
+  );
+}
 
 export default function MascotReplyBubble({
   name,
   text,
   pending,
   onDismiss,
+  children,
 }: {
   name: string;
   text: string;
   pending: boolean;
   onDismiss: () => void;
+  children?: ReactNode;
 }) {
   const bubble = useRef<HTMLElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const followReply = useRef(true);
+  const interactive = Boolean(children);
+  const present = useIsPresent();
+  const reduced = useReducedMotion();
+
+  useEffect(() => {
+    if (interactive) viewport.current?.focus({ preventScroll: true });
+  }, [interactive]);
 
   useLayoutEffect(() => {
     const element = viewport.current;
-    if (element && followReply.current)
+    if (element && !interactive && followReply.current)
       element.scrollTop = element.scrollHeight;
-  }, [text]);
+  }, [text, interactive]);
 
   useEffect(() => {
+    if (!present) return;
     function dismissOutside(event: PointerEvent) {
       if (
         event.target instanceof Node &&
@@ -40,12 +70,30 @@ export default function MascotReplyBubble({
       document.removeEventListener("pointerdown", dismissOutside);
       document.removeEventListener("keydown", dismissOnEscape);
     };
-  }, [onDismiss]);
+  }, [onDismiss, present]);
 
   return (
-    <aside
+    <motion.aside
       className="mascot-chat"
+      initial={reduced ? false : { opacity: 0, scale: 0.94 }}
+      animate={{ opacity: 1, scale: 1 }}
+      transition={{
+        type: "tween",
+        duration: reduced ? 0 : 0.2,
+        ease: "easeOut",
+      }}
+      exit={{
+        opacity: 0,
+        scale: 0.94,
+        transition: {
+          type: "tween",
+          duration: reduced ? 0 : 0.14,
+          ease: "easeIn",
+        },
+      }}
+      inert={!present}
       aria-label={`${name}的回复`}
+      role={interactive ? "dialog" : undefined}
       aria-busy={pending}
       ref={bubble}
     >
@@ -62,7 +110,8 @@ export default function MascotReplyBubble({
         }}
       >
         <ChatMarkdown text={text} />
+        {children}
       </div>
-    </aside>
+    </motion.aside>
   );
 }

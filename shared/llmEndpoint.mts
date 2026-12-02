@@ -1,5 +1,92 @@
+import type { QuitAdviceProtocol, ReasoningEffort } from "./contracts";
+
+interface ReasoningOptions {
+  levels: readonly ReasoningEffort[];
+  defaultLevel: ReasoningEffort;
+}
+
+function openAiReasoningOptions(model: string): ReasoningOptions | undefined {
+  // Pin known Chat Completions model families; "chat-latest", Codex and Pro variants have different capabilities.
+  const id = model.replace(/^openai\//, "").replace(/-\d{4}-\d{2}-\d{2}$/, "");
+  switch (id) {
+    case "o1":
+    case "o3":
+    case "o3-mini":
+    case "o4-mini":
+      // Four Plans already sends low effort for these models.
+      return { levels: ["low", "medium", "high"], defaultLevel: "low" };
+    case "gpt-5":
+    case "gpt-5-mini":
+    case "gpt-5-nano":
+      return {
+        levels: ["minimal", "low", "medium", "high"],
+        defaultLevel: "medium",
+      };
+    case "gpt-5.1":
+      return {
+        levels: ["none", "low", "medium", "high"],
+        defaultLevel: "none",
+      };
+    case "gpt-5.2":
+    case "gpt-5.4":
+    case "gpt-5.4-mini":
+    case "gpt-5.4-nano":
+    case "gpt-5.5":
+      return {
+        levels: ["none", "low", "medium", "high", "xhigh"],
+        defaultLevel: id === "gpt-5.5" ? "medium" : "none",
+      };
+    case "gpt-5.6":
+    case "gpt-6-sol":
+    case "gpt-6-luna":
+    case "gpt-6.1-terra":
+      return {
+        levels: ["none", "low", "medium", "high", "xhigh", "max"],
+        defaultLevel: "medium",
+      };
+    case "gpt-6-astra":
+    case "gpt-6.1-sol":
+    case "gpt-6.2-astra":
+    case "gpt-6.2-sol":
+      return {
+        levels: ["low", "medium", "high", "xhigh", "max"],
+        defaultLevel: "medium",
+      };
+  }
+}
+
+export function getReasoningOptions(
+  protocol: QuitAdviceProtocol,
+  model: string,
+): ReasoningOptions | undefined {
+  // https://api-docs.deepseek.com/guides/thinking_mode/
+  if (
+    [
+      "deepseek-flash",
+      "deepseek-v4-pro",
+      "deepseek-v4-flash",
+      "deepseek-v4-flash-vision-exp",
+    ].includes(model)
+  ) {
+    return { levels: ["none", "low", "high", "max"], defaultLevel: "high" };
+  }
+  if (protocol === "openai") return openAiReasoningOptions(model);
+  // https://platform.claude.com/docs/en/build-with-claude/effort
+  if (
+    ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"].includes(model)
+  ) {
+    return {
+      levels: ["low", "medium", "high", "xhigh", "max"],
+      defaultLevel: model === "claude-sonnet-5-5" ? "high" : "medium",
+    };
+  }
+}
+
 export function isOpenAiReasoningModel(model: string): boolean {
-  return /^(?:openai\/)?o\d+(?:-|$)/.test(model);
+  return (
+    /^(?:openai\/)?o\d+(?:-|$)/.test(model) ||
+    openAiReasoningOptions(model) !== undefined
+  );
 }
 
 export function sameLlmOrigin(first: string, second: string): boolean {

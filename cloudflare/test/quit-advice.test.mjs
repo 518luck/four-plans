@@ -457,6 +457,179 @@ test("model discovery validates connection fields and reports upstream errors", 
   assert.deepEqual(requests, [`${url}/v1/models`, `${url}/proxy/v1/models`]);
 });
 
+test("rescue generates and retains the model's concrete action, including when a different method is requested", async (t) => {
+  const path = "/api/quit/coach/episodes";
+  const requests = [];
+  const firstReply = {
+    title: "把烟盒收起来",
+    text: "把烟盒放进抽屉，再拿起水杯慢慢喝三口。饭后这会儿难熬，你可以先做这一件事。",
+  };
+  const nextReply = {
+    title: "走到门边数脚步",
+    text: "从座位走到门口，边走边慢慢数十步，再走回来。我们先一起过完这一小段。",
+  };
+  const thirdReply = {
+    title: "整理一下钥匙",
+    text: "把钥匙从口袋里拿出来，按大小重新排一次。就让双手先忙这一小会儿。",
+  };
+  // The first replacement repeats a previous action. The next completion supplies a different one.
+  const outputs = [firstReply, firstReply, nextReply, thirdReply];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      requests.push({ url: request.url, body: await request.json() });
+      const reply = outputs[requests.length - 1];
+      return Response.json({
+        choices: [{ message: { content: JSON.stringify(reply) } }],
+      });
+    },
+  });
+  await f.setup();
+  await json(f, "PUT", providersPath, deepseek);
+  const binding = {
+    enabled: true,
+    providerId: deepseek.id,
+    model: "test-rescue",
+  };
+  await json(f, "PUT", settingsPath, binding);
+
+  for (const [message, kind] of [
+    ["现在胸口疼", "urgent"],
+    ["戒烟药该吃多少？", "medication"],
+  ]) {
+    const card = await json(f, "POST", path, { message });
+    assert.equal(card.kind, kind);
+    assert.equal(card.comfort, undefined);
+  }
+  assert.equal(requests.length, 0);
+
+  const details = { triggerKey: "饭后", message: "同事都出去抽烟了" };
+  const first = await json(f, "POST", path, details, 201);
+  function checkAction(card, generated) {
+    assert.equal(card.kind, "action");
+    assert.deepEqual(card.comfort, { source: "ai", text: generated.text });
+    assert.equal(card.title, generated.title);
+    assert.equal(card.episode.strategyTitle, generated.title);
+    assert.equal(card.message, generated.text);
+    assert.equal(card.episode.strategyAction, generated.text);
+    assert.deepEqual(card.actionSteps, [generated.text]);
+  }
+  checkAction(first, firstReply);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, deepseek.baseUrl + "/v1/chat/completions");
+  assert.equal(requests[0].body.model, binding.model);
+  for (const value of Object.values(details)) {
+    assert.ok(requests[0].body.messages[1].content.includes(value));
+  }
+  const reused = await json(f, "POST", path, {});
+  checkAction(reused, firstReply);
+  assert.equal(reused.episode.episodeId, first.episode.episodeId);
+  assert.equal(requests.length, 1);
+
+  const replace = {
+    replaceEpisodeId: first.episode.episodeId,
+    currentStrategyKey: first.episode.strategyKey,
+  };
+  const changed = await json(f, "POST", path, replace);
+  checkAction(changed, nextReply);
+  assert.equal(changed.episode.episodeId, first.episode.episodeId);
+  assert.equal(changed.episode.followupDueAt, first.episode.followupDueAt);
+  assert.equal(requests.length, 3);
+  assert.ok(requests[1].body.messages[1].content.includes(firstReply.text));
+  const retry = await json(f, "POST", path, replace);
+  checkAction(retry, nextReply);
+  assert.equal(requests.length, 3);
+
+  const third = await json(f, "POST", path, {
+    replaceEpisodeId: changed.episode.episodeId,
+    currentStrategyKey: changed.episode.strategyKey,
+  });
+  checkAction(third, thirdReply);
+  assert.equal(requests.length, 4);
+  const context = requests[3].body.messages[1].content;
+  assert.ok(context.includes(firstReply.text));
+  assert.ok(context.includes(nextReply.text));
+
+  await f.now(third.episode.followupDueAt);
+  const state = await json(f, "GET", "/api/quit/coach");
+  assert.deepEqual(state.pendingFollowups, [third.episode]);
+  const followedUp = await json(
+    f,
+    "PATCH",
+    path + "/" + changed.episode.episodeId,
+    {
+      generation: changed.generation,
+      cravingEased: true,
+      strategyFeedback: "helped",
+    },
+  );
+  assert.equal(followedUp.recentEpisodes[0].strategyAction, thirdReply.text);
+  assert.equal(followedUp.followupStats.answeredCount, 1);
+  assert.equal(requests.length, 4);
+});
+
+test("unavailable or invalid rescue generation returns an error and leaves the episode unchanged", async (t) => {
+  const path = "/api/quit/coach/episodes";
+  let calls = 0;
+  let upstream = () => new Response(null, { status: 503 });
+  const f = await fixture(t, {
+    outboundService: () => {
+      calls++;
+      return upstream();
+    },
+  });
+  await f.setup();
+  const readEpisodes = async () =>
+    (await json(f, "GET", "/api/quit/coach")).recentEpisodes;
+  const unconfigured = await json(f, "POST", path, {}, 400);
+  assert.equal(unconfigured.code, "ai_not_configured");
+  assert.deepEqual(await readEpisodes(), []);
+  assert.equal(calls, 0);
+  await json(f, "PUT", providersPath, deepseek);
+  await json(f, "PUT", settingsPath, {
+    enabled: true,
+    providerId: deepseek.id,
+    model: "test-rescue",
+  });
+
+  const unavailable = await json(f, "POST", path, {}, 502);
+  assert.equal(unavailable.comfort, undefined);
+  assert.deepEqual(await readEpisodes(), []);
+
+  const generated = {
+    title: "换个位置",
+    text: "走到门边，把口袋里的烟放进柜子，再坐到另一张椅子上。先给自己留一点空间。",
+  };
+  const completion = (content) =>
+    Response.json({ choices: [{ message: { content } }] });
+  upstream = () => completion(JSON.stringify(generated));
+  const current = await json(f, "POST", path, { triggerKey: "工作间隙" }, 201);
+  const replace = {
+    replaceEpisodeId: current.episode.episodeId,
+    currentStrategyKey: current.episode.strategyKey,
+    triggerKey: "另一个场景",
+  };
+  for (const invalid of [
+    "只有安慰，没有结构化动作。",
+    JSON.stringify({ title: "换个位置", text: "" }),
+  ]) {
+    upstream = () => completion(invalid);
+    const failed = await json(f, "POST", path, replace, 502);
+    assert.equal(failed.comfort, undefined);
+    assert.deepEqual(await readEpisodes(), [current.episode]);
+  }
+  upstream = () => completion(JSON.stringify(generated));
+  const repeated = await json(f, "POST", path, replace, 502);
+  assert.equal(repeated.code, "ai_invalid");
+  assert.deepEqual(await readEpisodes(), [current.episode]);
+  await f.now(current.episode.followupDueAt);
+  await json(f, "DELETE", providersPath + "/" + deepseek.id);
+  await json(f, "POST", path, {}, 400);
+  const state = await json(f, "GET", "/api/quit/coach");
+  assert.deepEqual(state.pendingFollowups, [current.episode]);
+  assert.deepEqual(state.recentEpisodes, [current.episode]);
+  assert.equal(calls, 6);
+});
+
 test("quit advice binds configured providers and models, falls back and keeps favorites", async (t) => {
   const requests = [];
   let upstreamStatus = 200;

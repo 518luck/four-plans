@@ -32,7 +32,7 @@ const errors: Partial<Record<SpeechRecognitionErrorCode, string>> = {
 };
 
 export function useChatDictation(
-  onText: (text: string) => void,
+  onText: (text: string, lang: string) => void,
   onError: (message: string) => void,
 ) {
   const browser = window as SpeechWindow;
@@ -77,7 +77,7 @@ export function useChatDictation(
         const text = result[0]?.transcript;
         if (result.isFinal && text?.trim()) {
           heardSpeech = true;
-          onText(text);
+          onText(text, lang);
         }
       }
     };

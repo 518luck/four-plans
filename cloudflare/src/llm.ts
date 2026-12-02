@@ -3,8 +3,13 @@ import type {
   QuitAdviceModelOption,
   QuitAdviceModelsResponse,
   QuitAdviceProtocol,
+  ReasoningEffort,
 } from "../../shared/contracts";
-import { isOpenAiReasoningModel, sameLlmOrigin } from "../../shared/llmEndpoint.mjs";
+import {
+  getReasoningOptions,
+  isOpenAiReasoningModel,
+  sameLlmOrigin,
+} from "../../shared/llmEndpoint.mjs";
 import { randomToken } from "./auth";
 import { bad, boolean, HttpError, text } from "./domain";
 
@@ -439,6 +444,8 @@ export function requestLlmText(
     user: string;
     maxTokens: number;
     temperature?: number;
+    timeoutMs?: number;
+    signal?: AbortSignal;
   },
 ): Promise<string> {
   return requestLlmMessages(provider, model, {
@@ -455,6 +462,7 @@ export async function requestLlmMessages(
     messages,
     maxTokens,
     temperature,
+    reasoningEffort,
     timeoutMs,
     signal: clientSignal,
     onDelta,
@@ -463,6 +471,7 @@ export async function requestLlmMessages(
     messages: { role: "user" | "assistant"; content: string }[];
     maxTokens: number;
     temperature?: number;
+    reasoningEffort?: ReasoningEffort;
     timeoutMs?: number;
     signal?: AbortSignal;
     onDelta?: (text: string) => void;
@@ -471,14 +480,25 @@ export async function requestLlmMessages(
   const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
   const anthropic = provider.protocol === "anthropic";
   const reasoningModel = !anthropic && isOpenAiReasoningModel(model);
+  const effort =
+    reasoningEffort ??
+    getReasoningOptions(provider.protocol, model)?.defaultLevel ??
+    (reasoningModel ? "low" : undefined);
+  const effortParams =
+    model.startsWith("deepseek-") && effort === "none"
+      ? { thinking: { type: "disabled" } }
+      : anthropic && effort
+        ? { output_config: { effort } }
+        : { reasoning_effort: effort };
   const body = anthropic
-    ? { model, max_tokens: maxTokens, system, messages }
+    ? { model, max_tokens: maxTokens, system, messages, ...effortParams }
     : {
         model,
         ...(reasoningModel
           ? // Completion tokens include both reasoning and the visible reply.
-            { max_completion_tokens: maxTokens + 2048, reasoning_effort: "low" }
+            { max_completion_tokens: maxTokens + 2048 }
           : { max_tokens: maxTokens, temperature }),
+        ...effortParams,
         messages: [
           { role: reasoningModel ? "developer" : "system", content: system },
           ...messages,

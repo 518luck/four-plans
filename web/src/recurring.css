@@ -1,14 +1,4 @@
-.recurring-page {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 32px 0 60px;
-  box-sizing: border-box;
-}
 .recurring-heading {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
   margin: 0 0 25px;
 }
 .recurring-heading h1 {
@@ -17,11 +7,6 @@
   letter-spacing: -0.8px;
   line-height: 1.35;
   margin: 0;
-}
-.recurring-heading .button {
-  display: flex;
-  align-items: center;
-  gap: 7px;
 }
 
 /* 基础布局容器 */
@@ -141,8 +126,7 @@
   margin-top: 6px;
 }
 
-.recurring-editor,
-.recurring-empty {
+.recurring-editor {
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 14px;
@@ -386,18 +370,6 @@
 .recurring-card footer button:hover {
   color: var(--foreground);
   background: var(--surface-muted);
-}
-.recurring-empty {
-  display: flex;
-  align-items: center;
-  flex-direction: column;
-  gap: 20px;
-  padding: 70px 24px;
-  color: var(--muted);
-}
-.recurring-empty h2 {
-  font-size: 17px;
-  color: var(--foreground);
 }
 .recurring-editor {
   margin-bottom: 24px;
@@ -942,9 +914,6 @@
   overflow-wrap: anywhere;
 }
 @media (max-width: 900px) {
-  .recurring-page {
-    margin: 0 auto;
-  }
   .recurring-list {
     grid-template-columns: 1fr;
   }
@@ -957,7 +926,6 @@
 }
 @media (max-width: 480px) {
   .recurring-heading {
-    align-items: flex-start;
     margin: 0 0 20px;
   }
   .recurring-heading h1 {
@@ -993,25 +961,30 @@
 }
 .reminder-inputs {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
   gap: 12px;
   margin-top: 12px;
 }
-.reminder-inputs label {
-  font-size: 11px;
-  color: var(--muted);
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
+.editor-form > .plan-picker-field {
+  margin-bottom: 13px;
 }
-.reminder-inputs input[type="time"] {
-  padding: 8px 10px;
-  font-size: 13px;
+.plan-picker-field,
+.reminder-preference {
+  display: grid;
+  min-width: 0;
+  gap: 7px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--secondary);
 }
-.reminder-inputs select {
-  padding: 8px 30px 8px 10px;
+.reminder-preference {
+  grid-column: 1 / -1;
+}
+.editor-form .reminder-preference select {
+  margin: 0;
+  height: 40px;
+  padding: 0 32px 0 12px;
   background-position: right 10px center;
-  font-size: 13px;
 }
 
 .task-meta .task-reminder-tag {

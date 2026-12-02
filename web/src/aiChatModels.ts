@@ -3,7 +3,7 @@ import type {
   MascotChatSettings,
 } from "../../shared/contracts";
 
-type Binding = Pick<MascotChatSettings, "providerId" | "model">;
+export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
 
 function modelLabel(providerName: string, name: string) {
   const provider = providerName.trim();
@@ -17,7 +17,7 @@ function modelLabel(providerName: string, name: string) {
 export function getChatModels(
   available: LlmProviderConfig[],
   preferred: MascotChatSettings | null,
-  explicit: Partial<Binding> | null,
+  explicit: Partial<ChatModelBinding> | null,
 ) {
   const groups = available
     .map((provider) => {
@@ -47,7 +47,7 @@ export function getChatModels(
     provider.models.map(({ id }) => ({ providerId: provider.id, model: id })),
   );
   const binding = explicit ?? preferred;
-  let selected: Binding | undefined;
+  let selected: ChatModelBinding | undefined;
   if (binding?.providerId || binding?.model) {
     selected = options.find(
       ({ providerId, model }) =>

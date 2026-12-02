@@ -104,7 +104,10 @@ export default function AiAdviceSettingsPanel({
       <div className="settings-row llm-advice-toggle">
         <span>
           启用大模型实时生成劝告
-          <small>结合戒烟天数和诱发场景生成。关闭时使用精选劝告。</small>
+          <small>
+            开启后，「帮我缓一缓」会请 AI
+            给出当下能做的事。关闭时，日常劝告使用精选内容。
+          </small>
         </span>
         <LiquidToggle
           checked={settings.enabled}

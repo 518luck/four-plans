@@ -1385,7 +1385,16 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (path === "/api/chat/send" && request.method === "POST") {
     const body = await input(
       request,
-      ["sessionId", "requestId", "content", "persona", "providerId", "model", "includeContext"],
+      [
+        "sessionId",
+        "requestId",
+        "content",
+        "persona",
+        "providerId",
+        "model",
+        "includeContext",
+        "reasoningEffort",
+      ],
       64 * 1024,
     );
     if (request.headers.get("Accept")?.includes("application/x-ndjson"))

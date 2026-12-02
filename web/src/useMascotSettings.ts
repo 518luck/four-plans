@@ -14,7 +14,6 @@ import {
 
 export function useMascotSettings(
   username: string | undefined,
-  enabled: boolean,
   onUnauthorized: () => void,
   sessionGeneration: RefObject<number>,
 ) {
@@ -39,7 +38,7 @@ export function useMascotSettings(
   }, [username]);
 
   useEffect(() => {
-    if (!username || !enabled || providers !== null) return;
+    if (!username || providers !== null) return;
     let active = true;
     setProviderLoadError("");
     void getLlmProviders()
@@ -54,10 +53,10 @@ export function useMascotSettings(
     return () => {
       active = false;
     };
-  }, [username, enabled, providers, reloadCount, onUnauthorized]);
+  }, [username, providers, reloadCount, onUnauthorized]);
 
   useEffect(() => {
-    if (!username || !enabled || settings !== null) return;
+    if (!username || settings !== null) return;
     let active = true;
     setSettingsLoadError("");
     void getMascotSettings()
@@ -72,7 +71,7 @@ export function useMascotSettings(
     return () => {
       active = false;
     };
-  }, [username, enabled, settings, reloadCount, onUnauthorized]);
+  }, [username, settings, reloadCount, onUnauthorized]);
 
   async function save(next: MascotChatSettings) {
     if (saving) return;

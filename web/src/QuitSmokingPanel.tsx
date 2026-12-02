@@ -280,12 +280,16 @@ function formatCigarettesNumber(count: number): string {
 }
 
 export default function QuitSmokingPanel({
+  replyAnchor,
+  mascotName,
   onNotify,
   onMascotChange,
   onUnauthorized,
   onOpenSettings,
   adviceConfigVersion = 0,
 }: {
+  replyAnchor: HTMLDivElement | null;
+  mascotName: string;
   onNotify: (msg: string, error?: boolean) => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
@@ -609,59 +613,64 @@ export default function QuitSmokingPanel({
       transition={{ duration: 0.2, type: "tween" }}
       aria-label="戒烟追踪"
     >
-      <header className="quit-heading">
-        <div>
-          <h1>
-            戒烟追踪<span className="heading-dot">.</span>
-          </h1>
-        </div>
-        {profile && (
-          <div className="quit-heading-actions">
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={openSettings}
-            >
-              <SlidersHorizontal size={15} />
-              编辑设定
-            </button>
-            <button
-              type="button"
-              className="button primary"
-              disabled={busy}
-              onClick={() => openEventComposer("craving")}
-            >
-              <ShieldCheck size={15} />
-              扛住了一次烟瘾
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => openEventComposer("relapse")}
-            >
-              <RotateCcw size={15} />
-              记录复吸
-            </button>
-            <button
-              type="button"
-              className="button secondary"
-              disabled={busy}
-              onClick={() => {
-                setShowSettings(false);
-                setEventComposer(null);
-                setShowResetConfirm((v) => !v);
-              }}
-            >
-              <Trash2 size={15} />
-              重置
-            </button>
-          </div>
-        )}
-      </header>
-
       <QuitCoachPanel
+        renderHeader={(rescueAction) => (
+          <header className="quit-heading">
+            <h1>
+              戒烟追踪<span className="heading-dot">.</span>
+            </h1>
+            <div className="quit-heading-actions">
+              {rescueAction}
+              {profile && (
+                <div className="quit-record-actions">
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={openSettings}
+                  >
+                    <SlidersHorizontal size={15} />
+                    编辑设定
+                  </button>
+                  <button
+                    type="button"
+                    className="button primary"
+                    disabled={busy}
+                    onClick={() => openEventComposer("craving")}
+                  >
+                    <ShieldCheck size={15} />
+                    扛住了一次烟瘾
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() => openEventComposer("relapse")}
+                  >
+                    <RotateCcw size={15} />
+                    记录复吸
+                  </button>
+                  <button
+                    type="button"
+                    className="button secondary"
+                    disabled={busy}
+                    onClick={() => {
+                      setShowSettings(false);
+                      setEventComposer(null);
+                      setShowResetConfirm((v) => !v);
+                    }}
+                  >
+                    <Trash2 size={15} />
+                    重置
+                  </button>
+                </div>
+              )}
+            </div>
+          </header>
+        )}
+        onOpenSettings={onOpenSettings}
+        replyAnchor={replyAnchor}
+        mascotName={mascotName}
         triggerPresets={TRIGGER_PRESETS}
         refreshVersion={coachRefreshVersion}
         onMascotChange={onMascotChange}
@@ -696,7 +705,10 @@ export default function QuitSmokingPanel({
             onNotify={onNotify}
             onUnauthorized={onUnauthorized}
           />
-          <section className="quit-benefits-strip" aria-label="戒烟带来的真实好处">
+          <section
+            className="quit-benefits-strip"
+            aria-label="戒烟带来的真实好处"
+          >
             <div className="quit-benefit-col">
               <div className="quit-benefit-head">
                 <strong>48 小时 · 呼吸变清</strong>
@@ -704,7 +716,10 @@ export default function QuitSmokingPanel({
                   <span className="quit-benefit-done">已解锁</span>
                 )}
               </div>
-              <p>口鼻烟臭消散、晨起不再干苦，味觉和嗅觉苏醒，省约 ¥{twoDaySavedEstimate.toLocaleString()}</p>
+              <p>
+                口鼻烟臭消散、晨起不再干苦，味觉和嗅觉苏醒，省约 ¥
+                {twoDaySavedEstimate.toLocaleString()}
+              </p>
             </div>
             <div className="quit-benefit-col">
               <div className="quit-benefit-head">
@@ -713,7 +728,10 @@ export default function QuitSmokingPanel({
                   <span className="quit-benefit-done">已解锁</span>
                 )}
               </div>
-              <p>支气管纤毛重长并清扫黏液，咳嗽变少、睡眠更沉，多出 ¥{monthSavedEstimate.toLocaleString()} 可买新装备</p>
+              <p>
+                支气管纤毛重长并清扫黏液，咳嗽变少、睡眠更沉，多出 ¥
+                {monthSavedEstimate.toLocaleString()} 可买新装备
+              </p>
             </div>
             <div className="quit-benefit-col">
               <div className="quit-benefit-head">
@@ -722,7 +740,10 @@ export default function QuitSmokingPanel({
                   <span className="quit-benefit-done">已解锁</span>
                 )}
               </div>
-              <p>呼吸深度与肺活量提升、下午精力更稳，省约 ¥{quarterSavedEstimate.toLocaleString()} 够去一次短途旅行</p>
+              <p>
+                呼吸深度与肺活量提升、下午精力更稳，省约 ¥
+                {quarterSavedEstimate.toLocaleString()} 够去一次短途旅行
+              </p>
             </div>
             <div className="quit-benefit-col">
               <div className="quit-benefit-head">
@@ -731,12 +752,20 @@ export default function QuitSmokingPanel({
                   <span className="quit-benefit-done">已解锁</span>
                 )}
               </div>
-              <p>少吸 {annualCigsEstimate.toLocaleString()} 支烟、心血管负担减半，实打实留下 ¥{annualSavedEstimate.toLocaleString()}</p>
+              <p>
+                少吸 {annualCigsEstimate.toLocaleString()}{" "}
+                支烟、心血管负担减半，实打实留下 ¥
+                {annualSavedEstimate.toLocaleString()}
+              </p>
             </div>
           </section>
           <QuitWarningGallery onUnauthorized={onUnauthorized} />
           {profile && showResetConfirm && (
-            <div className="quit-form-card" role="region" aria-label="确认重置戒烟记录">
+            <div
+              className="quit-form-card"
+              role="region"
+              aria-label="确认重置戒烟记录"
+            >
               <div className="quit-form-header">
                 <div>
                   <h2>重置全部戒烟记录？</h2>
@@ -770,7 +799,9 @@ export default function QuitSmokingPanel({
             <form className="quit-form-card" onSubmit={handleSaveProfile}>
               <div className="quit-form-header">
                 <div>
-                  <h2>{profile ? "调整戒烟估算设定" : "开始记录你的无烟时间"}</h2>
+                  <h2>
+                    {profile ? "调整戒烟估算设定" : "开始记录你的无烟时间"}
+                  </h2>
                   {profile ? (
                     <p>大致选择抽烟习惯与价位即可，保存后实时更新。</p>
                   ) : (
@@ -779,7 +810,9 @@ export default function QuitSmokingPanel({
                       className="quit-start-motivation"
                       title="点击切换下一句激励语"
                       onClick={() =>
-                        setMotivationIndex((idx) => pickNextMotivationIndex(idx))
+                        setMotivationIndex((idx) =>
+                          pickNextMotivationIndex(idx),
+                        )
                       }
                     >
                       <AnimatePresence mode="wait" initial={false}>
@@ -852,7 +885,9 @@ export default function QuitSmokingPanel({
                 </div>
 
                 <div className="quit-form-field">
-                  <span className="quit-field-label">平时买的烟大概什么价位？</span>
+                  <span className="quit-field-label">
+                    平时买的烟大概什么价位？
+                  </span>
                   <RulerSlider
                     ariaLabel="每包香烟价格"
                     value={Math.max(0, Number(pricePerPack) || 23)}
@@ -871,8 +906,10 @@ export default function QuitSmokingPanel({
               <div className="quit-form-footer">
                 <div className="quit-pack-note">
                   <span>
-                    一年约省 <strong>¥{annualSavedEstimate.toLocaleString()}</strong> · 少抽{" "}
-                    <strong>{annualCigsEstimate.toLocaleString()}</strong> 支 · 按 {cigarettesPerPack} 支/包折算
+                    一年约省{" "}
+                    <strong>¥{annualSavedEstimate.toLocaleString()}</strong> ·
+                    少抽 <strong>{annualCigsEstimate.toLocaleString()}</strong>{" "}
+                    支 · 按 {cigarettesPerPack} 支/包折算
                   </span>
                   <button
                     type="button"
@@ -998,7 +1035,9 @@ export default function QuitSmokingPanel({
                 <span>
                   发生时间：
                   <strong>
-                    {useCustomEventTime ? "使用自定义时间" : "就刚才（当前时间）"}
+                    {useCustomEventTime
+                      ? "使用自定义时间"
+                      : "就刚才（当前时间）"}
                   </strong>
                 </span>
                 <button
@@ -1052,7 +1091,10 @@ export default function QuitSmokingPanel({
 
           {profile && (
             <>
-              <section className="quit-hero-panel" aria-label="实时无烟时长与指标">
+              <section
+                className="quit-hero-panel"
+                aria-label="实时无烟时长与指标"
+              >
                 <div className="quit-hero-top">
                   <div className="quit-hero-main">
                     <span className="quit-hero-status">
@@ -1092,8 +1134,8 @@ export default function QuitSmokingPanel({
                       </div>
                     </div>
                     <p className="quit-hero-meta">
-                      本轮开始于 {formatBeijingTime(profile.startedAt)} · 按日均约{" "}
-                      {profile.cigarettesPerDay} 支、每包约 ¥
+                      本轮开始于 {formatBeijingTime(profile.startedAt)} ·
+                      按日均约 {profile.cigarettesPerDay} 支、每包约 ¥
                       {profile.pricePerPack} 估算
                     </p>
                   </div>
@@ -1177,7 +1219,10 @@ export default function QuitSmokingPanel({
                 </div>
               </section>
 
-              <section className="quit-flat-section" aria-label="健康恢复里程碑">
+              <section
+                className="quit-flat-section"
+                aria-label="健康恢复里程碑"
+              >
                 <div className="quit-section-header">
                   <div className="quit-section-title">
                     <HeartPulse size={16} />
@@ -1238,7 +1283,10 @@ export default function QuitSmokingPanel({
               </section>
 
               <div className="quit-bottom-grid">
-                <section className="quit-flat-section" aria-label="触发原因统计">
+                <section
+                  className="quit-flat-section"
+                  aria-label="触发原因统计"
+                >
                   <div className="quit-section-header">
                     <div className="quit-section-title">
                       <Activity size={16} />
@@ -1281,7 +1329,10 @@ export default function QuitSmokingPanel({
                   )}
                 </section>
 
-                <section className="quit-flat-section" aria-label="烟瘾与复吸日志">
+                <section
+                  className="quit-flat-section"
+                  aria-label="烟瘾与复吸日志"
+                >
                   <div className="quit-section-header">
                     <div className="quit-section-title">
                       <Timer size={16} />

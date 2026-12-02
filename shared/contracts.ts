@@ -241,7 +241,10 @@ export type AiChatSessionPatch = Partial<
     "title" | "persona" | "providerId" | "model" | "includeContext"
   >
 >;
+export type ReasoningEffort =
+  "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
 export type AiChatSendInput = Omit<AiChatSessionPatch, "title"> & {
+  reasoningEffort?: ReasoningEffort;
   sessionId?: string;
   requestId?: string;
   content: string;
@@ -327,16 +330,25 @@ export interface QuitCoachState {
   outcome24h: QuitCoachWindowStats;
   serverNow: string;
 }
-export interface QuitCoachRescueResponse {
-  kind: QuitCoachTriageKind;
-  reused?: boolean;
-  generation?: string;
+export interface QuitCoachComfort {
+  text: string;
+  source: "ai";
+}
+export type QuitCoachRescueResponse = {
   title: string;
   message: string;
-  actionSteps?: string[];
   references?: Array<{ title: string; url: string }>;
-  episode?: QuitCoachEpisode;
-}
+} & (
+  | {
+      kind: "action";
+      episode: QuitCoachEpisode;
+      generation: string;
+      reused: boolean;
+      actionSteps: string[];
+      comfort: QuitCoachComfort;
+    }
+  | { kind: Exclude<QuitCoachTriageKind, "action"> }
+);
 export interface QuitState {
   profile: QuitProfile | null;
   events: QuitEvent[];

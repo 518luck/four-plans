@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { fixture, origin } from "./fixture.mjs";
+import { applyMigration, fixture, origin } from "./fixture.mjs";
 
 const coachPath = "/api/quit/coach";
 const episodesPath = `${coachPath}/episodes`;
@@ -18,9 +19,43 @@ async function send(f, method, path, body, status = 200) {
   return response.json();
 }
 
-async function setup(t, options) {
-  const f = await fixture(t, options);
+async function setup(t, options = {}) {
+  const baseUrl = "https://rescue-model.test";
+  let modelCalls = 0;
+  const f = await fixture(t, {
+    ...options,
+    outboundService: async (request) => {
+      if (new URL(request.url).origin !== baseUrl) {
+        assert.ok(
+          options.outboundService,
+          `Unexpected request to ${request.url}`,
+        );
+        return options.outboundService(request);
+      }
+      modelCalls++;
+      const content = JSON.stringify({
+        title: `收好烟盒，第${modelCalls}次练习`,
+        text: `把手边的烟收进抽屉，慢慢喝三口水。这是第${modelCalls}次练习，可以按自己的节奏来。`,
+      });
+      return Response.json({
+        choices: [{ message: { content } }],
+      });
+    },
+  });
   await f.setup();
+  await send(f, "PUT", "/api/settings/llm-providers", {
+    id: "rescue-test",
+    name: "救急测试模型",
+    protocol: "openai",
+    baseUrl,
+    apiKey: "fixture-key",
+    defaultModel: "test-rescue",
+  });
+  await send(f, "PUT", "/api/settings/advice", {
+    enabled: true,
+    providerId: "rescue-test",
+    model: "test-rescue",
+  });
   return f;
 }
 
@@ -172,6 +207,7 @@ test("replacing a rescue action is idempotent and keeps its episode, deadline, a
   });
   let card = first;
   const seen = new Set([first.episode.strategyKey]);
+  const comfortTexts = new Set([first.comfort.text]);
   await f.now(at(7 * minute));
   for (let i = 0; i < 4; i++) {
     const request = replace(card);
@@ -182,8 +218,10 @@ test("replacing a rescue action is idempotent and keeps its episode, deadline, a
     assert.equal(card.episode.startedAtMs, first.episode.startedAtMs);
     assert.equal(card.episode.followupDueAtMs, first.episode.followupDueAtMs);
     assert.equal(card.message, card.episode.strategyAction);
+    comfortTexts.add(card.comfort.text);
     assert.deepEqual((await rescue(f, request, 200)).episode, card.episode);
   }
+  assert.equal(comfortTexts.size, 5);
   assert.deepEqual((await rescue(f, {}, 200)).episode, card.episode);
 
   const request = replace(card);
@@ -213,17 +251,65 @@ test("replacing a rescue action is idempotent and keeps its episode, deadline, a
   );
 });
 
-test("the action pool stays under 100 characters and ranking uses matching feedback, global feedback, and recent rejections", async (t) => {
+test("attaching a trigger updates only the requested rescue and leaves its action and followup intact", async (t) => {
+  const f = await setup(t);
+  const earlier = await rescue(f, { triggerKey: "饭后" });
+  await f.now(at(15 * minute));
+  const card = await rescue(f);
+  const expected = { ...card.episode, triggerKey: "压力" };
+  const saved = await patch(f, card, { triggerKey: " 压力 " });
+  assert.deepEqual(saved.recentEpisodes, [expected, earlier.episode]);
+  assert.deepEqual(saved.pendingFollowups, [earlier.episode]);
+  assert.equal(saved.generation, card.generation);
+  assert.deepEqual(
+    (await patch(f, card, { triggerKey: "压力" })).recentEpisodes,
+    saved.recentEpisodes,
+  );
+  assert.deepEqual((await rescue(f, {}, 200)).episode, expected);
+  assert.deepEqual(saved.recentTriggerStats, []);
+  assert.deepEqual((await send(f, "GET", "/api/quit")).events, []);
+
+  for (const triggerKey of [" ", null, false, "烟".repeat(33)]) {
+    await patch(f, card, { triggerKey }, 400);
+  }
+  assert.equal(
+    (
+      await f.send(
+        "PATCH",
+        `${episodesPath}/${card.episode.episodeId}`,
+        { generation: card.generation, triggerKey: "无聊" },
+        { Cookie: "" },
+      )
+    ).status,
+    401,
+  );
+  await send(
+    f,
+    "PATCH",
+    `${episodesPath}/${"0".repeat(24)}`,
+    { generation: card.generation, triggerKey: "无聊" },
+    404,
+  );
+  assert.deepEqual((await coach(f)).recentEpisodes, saved.recentEpisodes);
+
+  const followedUp = await patch(f, card, helped);
+  assert.equal(followedUp.recentEpisodes[0].triggerKey, "压力");
+  await send(f, "DELETE", `${coachPath}/memory`);
+  await patch(f, card, { triggerKey: "无聊" }, 409);
+  assert.deepEqual((await coach(f)).recentEpisodes, []);
+});
+
+test("generated actions retain their strategy ranking by matching feedback, global feedback, and recent rejections", async (t) => {
   const f = await setup(t);
   const cards = [];
   for (let index = 0; index < 5; index++) {
     const offset = index * 15 * minute;
     await f.now(at(offset));
     const card = await rescue(f, { triggerKey: "压力" });
-    assert.ok([...card.episode.strategyAction].length <= 100);
     assert.equal(card.actionSteps.join(""), card.episode.strategyAction);
-    assert.match(card.episode.strategyAction, /五分钟/);
+    assert.equal(card.comfort.text, card.episode.strategyAction);
     cards.push(card);
+    if (index === 1) await patch(f, card, { triggerKey: "饭后" });
     await f.now(at(offset + 15 * minute));
     await patch(f, card, rejected);
   }
@@ -233,12 +319,6 @@ test("the action pool stays under 100 characters and ranking uses matching feedb
   // Give the first card one local success and the second two global successes.
   await patch(f, cards[0], helped);
   await patch(f, cards[1], helped);
-  await f.db
-    .prepare(
-      "UPDATE quit_coach_episodes SET trigger_key='饭后' WHERE strategy_key=?",
-    )
-    .bind(keys[1])
-    .run();
   const global = await rescue(f, { triggerKey: "饭后" });
   assert.equal(global.episode.strategyKey, keys[1]);
   await f.now(at(90 * minute));
@@ -555,6 +635,61 @@ test("scheduled followups are opt-in, generic, atomically claimed, and never ret
       (episode) => episode.episodeId === failed.episode.episodeId,
     ),
   );
+});
+
+test("migration preserves past actions, and an active pre-AI episode only gains a new suggestion after model success", async (t) => {
+  const f = await setup(t);
+  await coach(f);
+  await f.db
+    .prepare("ALTER TABLE quit_coach_episodes DROP COLUMN suggestions_json")
+    .run();
+  const insert = f.db.prepare(
+    `INSERT INTO quit_coach_episodes(user_id, episode_id, started_at_ms, strategy_key, followup_due_at_ms)
+     VALUES (1, ?, ?, ?, ?)`,
+  );
+  const pastId = "a".repeat(24);
+  const activeId = "b".repeat(24);
+  await f.db.batch([
+    insert.bind(pastId, startMs - hour, "water_break", startMs - 45 * minute),
+    insert.bind(activeId, startMs, "change_location", startMs + 15 * minute),
+  ]);
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0012_quit_coach_suggestions.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+
+  const state = await coach(f);
+  const [active, past] = state.recentEpisodes;
+  assert.equal(past.episodeId, pastId);
+  assert.equal(past.strategyTitle, "倒杯水，给自己五分钟");
+  assert.equal(
+    past.strategyAction,
+    "设五分钟计时，倒一杯水，到无烟的地方慢慢喝几口。等计时结束，再决定接下来要做什么。",
+  );
+  assert.deepEqual(state.pendingFollowups, [past]);
+  assert.equal(active.episodeId, activeId);
+  assert.equal(active.strategyTitle, "换个地方待五分钟");
+  await send(f, "PUT", "/api/settings/advice", { enabled: false });
+  assert.equal((await rescue(f, {}, 400)).code, "ai_not_configured");
+  assert.deepEqual((await coach(f)).recentEpisodes, [active, past]);
+
+  await send(f, "PUT", "/api/settings/advice", {
+    enabled: true,
+    providerId: "rescue-test",
+    model: "test-rescue",
+  });
+  const refreshed = await rescue(f, {}, 200);
+  assert.equal(refreshed.episode.episodeId, activeId);
+  assert.equal(refreshed.episode.followupDueAtMs, active.followupDueAtMs);
+  assert.notEqual(refreshed.episode.strategyAction, active.strategyAction);
+  assert.deepEqual(refreshed.comfort, {
+    source: "ai",
+    text: refreshed.episode.strategyAction,
+  });
+  assert.deepEqual((await coach(f)).recentEpisodes, [refreshed.episode, past]);
 });
 
 test("export includes the complete quit event and coach episode histories beyond the 200-row screen limits", async (t) => {

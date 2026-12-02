@@ -28,6 +28,76 @@ function completion(content) {
   return Response.json({ choices: [{ message: { content } }] });
 }
 
+test("reasoning effort applies to one turn in the selected model's protocol", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      calls.push(await request.json());
+      return new URL(request.url).pathname.endsWith("/messages")
+        ? Response.json({ content: [{ type: "text", text: "ok" }] })
+        : completion("ok");
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    id: "native",
+    name: "Native",
+    protocol: "anthropic",
+    apiKey: "fixture-key",
+    baseUrl: "https://native.local.test",
+  });
+  const input = {
+    content: "hello",
+    includeContext: false,
+    providerId: binding.providerId,
+  };
+  const send = (patch, status) =>
+    json(f, "POST", sendPath, { ...input, ...patch }, status);
+  const first = await send({ model: "o3", reasoningEffort: "high" });
+  assert.equal(calls.at(-1).reasoning_effort, "high");
+  const sessionId = first.session.id;
+  await send({ sessionId });
+  assert.equal(calls.at(-1).reasoning_effort, "low");
+  await send({ sessionId, model: "gpt-5.4", reasoningEffort: "xhigh" });
+  assert.equal(calls.at(-1).reasoning_effort, "xhigh");
+  assert.ok(calls.at(-1).max_completion_tokens);
+  assert.equal(calls.at(-1).max_tokens, undefined);
+  await send({ sessionId, model: "deepseek-flash", reasoningEffort: "none" });
+  assert.deepEqual(calls.at(-1).thinking, { type: "disabled" });
+  assert.equal(calls.at(-1).reasoning_effort, undefined);
+  await send({ sessionId, reasoningEffort: "max" });
+  assert.equal(calls.at(-1).reasoning_effort, "max");
+  await send({ sessionId });
+  assert.equal(calls.at(-1).reasoning_effort, "high");
+  assert.equal(calls.at(-1).thinking, undefined);
+  await send({
+    sessionId,
+    providerId: "native",
+    model: "claude-sonnet-5-5",
+    reasoningEffort: "low",
+  });
+  assert.deepEqual(calls.at(-1).output_config, { effort: "low" });
+  assert.equal(calls.at(-1).reasoning_effort, undefined);
+  await send({ sessionId, providerId: "native" });
+  assert.deepEqual(calls.at(-1).output_config, { effort: "high" });
+  await send({ model: "gpt-4o-mini" });
+  assert.equal(calls.at(-1).reasoning_effort, undefined);
+  assert.equal(calls.at(-1).max_tokens, 2048);
+  assert.equal(calls.at(-1).messages[0].role, "system");
+  const count = calls.length;
+  for (const patch of [
+    { model: "gpt-4o-mini", reasoningEffort: "low" },
+    { model: "gpt-5-chat-latest", reasoningEffort: "low" },
+    { model: "gpt-6.2-sol", reasoningEffort: "none" },
+    { model: "deepseek-flash", reasoningEffort: "medium" },
+    { model: "o3", reasoningEffort: null },
+    { providerId: "native", model: "o3", reasoningEffort: "low" },
+  ])
+    await send({ ...patch, sessionId }, 400);
+  assert.equal(calls.length, count);
+});
+
 async function* chatEvents(response) {
   assert.equal(response.status, 200);
   assert.match(response.headers.get("Content-Type"), /^application\/x-ndjson/);
@@ -42,6 +112,42 @@ async function* chatEvents(response) {
   assert.equal(pending, "");
 }
 
+test("board and chat page sends use the same model defaults across transports", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body);
+      if (!body.stream) return completion("ok");
+      return new Response(
+        'data: {"choices":[{"delta":{"content":"ok"}}]}\n\ndata: [DONE]\n\n',
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  const input = {
+    ...binding,
+    model: "gpt-5.4",
+    content: "hello",
+    includeContext: false,
+  };
+  await json(f, "POST", sendPath, input);
+  const stream = await f.send("POST", sendPath, input, {
+    Accept: "application/x-ndjson",
+  });
+  const events = await Array.fromAsync(chatEvents(stream));
+  assert.equal(events.at(-1).type, "done");
+
+  const [chat, board] = calls;
+  assert.equal(chat.reasoning_effort, "none");
+  assert.equal(chat.max_completion_tokens, 4096);
+  assert.equal(chat.max_tokens, undefined);
+  assert.equal(chat.messages[0].role, "developer");
+  assert.deepEqual(board, { ...chat, stream: true });
+});
+
 test(
   "chat streams text before upstream completion and commits only successful turns",
   { timeout: 30000 },
@@ -49,9 +155,11 @@ test(
     const acceptStream = { Accept: "application/x-ndjson" };
     const encoder = new TextEncoder();
     let upstream;
+    let sentBody;
     const f = await fixture(t, {
       outboundService: async (request) => {
-        assert.equal((await request.json()).stream, true);
+        sentBody = await request.json();
+        assert.equal(sentBody.stream, true);
         return new Response(
           new ReadableStream({
             start(controller) {
@@ -91,11 +199,16 @@ test(
     assert.equal(invalid.status, 400);
     assert.match((await invalid.json()).error, /消息/);
 
-    const stream = await send(input);
+    const stream = await send({
+      ...input,
+      model: "deepseek-flash",
+      reasoningEffort: "max",
+    });
     assert.deepEqual((await stream.next()).value, {
       type: "delta",
       text: "第一段。",
     });
+    assert.equal(sentBody.reasoning_effort, "max");
     assert.deepEqual((await json(f, "GET", sessions)).sessions, []);
     write({ choices: [{ delta: { content: "\n第二段。" } }] });
     finish();

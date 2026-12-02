@@ -246,26 +246,25 @@ export default function AccountProfilePanel(props: ProfileProps) {
         <AccountAvatar user={user} className="account-profile-avatar" />
         <div className="account-profile-details">
           <strong>{user.displayName || user.username}</strong>
-          <p>
+          <p className="account-profile-account">
             登录账号 <span>{user.username}</span>
           </p>
+          {user.bio && <p className="account-profile-bio">{user.bio}</p>}
         </div>
-        <button
-          type="button"
-          className="button secondary small"
-          aria-haspopup="dialog"
-          onClick={() => setEditing(true)}
-        >
-          <Pencil size={14} aria-hidden="true" /> 编辑资料
-        </button>
-      </div>
-      {user.bio && <p className="account-profile-bio">{user.bio}</p>}
-      <div className="account-profile-security">
-        <span>登录密码</span>
-        <PasswordSettingsPanel
-          onNotify={onNotify}
-          onUnauthorized={onUnauthorized}
-        />
+        <div className="account-profile-actions">
+          <button
+            type="button"
+            className="button secondary small"
+            aria-haspopup="dialog"
+            onClick={() => setEditing(true)}
+          >
+            <Pencil size={14} aria-hidden="true" /> 编辑资料
+          </button>
+          <PasswordSettingsPanel
+            onNotify={onNotify}
+            onUnauthorized={onUnauthorized}
+          />
+        </div>
       </div>
       {editing && (
         <ProfileEditor {...props} onClose={() => setEditing(false)} />

@@ -11,41 +11,24 @@ import type {
 } from "../../shared/contracts";
 import { input, randomToken } from "./auth";
 import { bad, boolean, HttpError, text } from "./domain";
+import { generateRescueSuggestion, type RescueSuggestion } from "./quitAdvice";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 const FOLLOWUP_MS = 15 * 60_000;
 const HOUR_MS = 60 * 60_000;
 const DAY_MS = 24 * HOUR_MS;
 const WEEK_MS = 7 * DAY_MS;
-// Based on https://smokefree.gov/challenges-when-quitting/cravings-triggers/how-manage-cravings
-const QUICK_ACTIONS: Record<string, { title: string; action: string }> = {
-  change_location: {
-    title: "换个地方待五分钟",
-    action:
-      "把烟和打火机放远，离开常抽烟的位置，去一个无烟的地方待五分钟。烟瘾还在时，就再等五分钟。",
-  },
-  water_break: {
-    title: "倒杯水，给自己五分钟",
-    action:
-      "设五分钟计时，倒一杯水，到无烟的地方慢慢喝几口。等计时结束，再决定接下来要做什么。",
-  },
-  keep_hands_busy: {
-    title: "让双手忙五分钟",
-    action:
-      "把烟放到够不着的地方，选手边一件小事，比如叠衣服或整理桌面，专心做五分钟。",
-  },
-  ask_for_company: {
-    title: "找人聊五分钟",
-    action:
-      "给信任的人发一句「我现在有点想抽烟，可以陪我聊五分钟吗？」等回复时先离开抽烟的地方。",
-  },
-  change_routine: {
-    title: "用五分钟换个习惯",
-    action:
-      "先把手里的烟放下，去刷牙或嚼无糖口香糖。留出五分钟，做一件和抽烟无关的小事。",
-  },
+// Categories keep feedback comparable across individually generated actions.
+const STRATEGY_DIRECTIONS: Record<string, string> = {
+  change_location: "改变周围环境",
+  water_break: "暂停片刻，留意感官体验",
+  keep_hands_busy: "找一件动手的小事",
+  ask_for_company: "寻求陪伴和支持",
+  change_routine: "改变习惯中的一个环节",
 };
-const STRATEGY_KEYS = Object.keys(QUICK_ACTIONS);
+const STRATEGY_KEYS = Object.keys(STRATEGY_DIRECTIONS);
+const RECENT_SUGGESTIONS = 8;
+type StoredSuggestion = RescueSuggestion & { source: "ai" | "builtin" };
 
 const AHA_REFERENCE = {
   title: "美国心脏协会 · 心脏病发作警示信号",
@@ -185,6 +168,7 @@ interface EpisodeRow {
   started_at_ms: number;
   trigger_key: string | null;
   strategy_key: string;
+  suggestions_json: string;
   followup_due_at_ms: number;
   craving_eased: number | null;
   strategy_feedback: QuitCoachStrategyFeedback | null;
@@ -246,7 +230,8 @@ function selfReport(value: number | null): boolean | null {
 }
 
 function episodeFromRow(row: EpisodeRow, nowMs: number): QuitCoachEpisode {
-  const strategy = QUICK_ACTIONS[row.strategy_key];
+  const suggestions: StoredSuggestion[] = JSON.parse(row.suggestions_json);
+  const latest = suggestions.at(-1);
   const smoked1h = selfReport(row.smoked_1h);
   const smoked24h = selfReport(row.smoked_24h);
   const effectiveSmoked1h = row.relapse_1h ? true : smoked1h;
@@ -258,8 +243,8 @@ function episodeFromRow(row: EpisodeRow, nowMs: number): QuitCoachEpisode {
     startedAtMs: row.started_at_ms,
     triggerKey: row.trigger_key,
     strategyKey: row.strategy_key,
-    strategyTitle: strategy.title,
-    strategyAction: strategy.action,
+    strategyTitle: latest?.title ?? STRATEGY_DIRECTIONS[row.strategy_key],
+    strategyAction: latest?.text ?? "",
     followupDueAt: new Date(row.followup_due_at_ms).toISOString(),
     followupDueAtMs: row.followup_due_at_ms,
     followupDone: row.strategy_feedback !== null,
@@ -318,7 +303,7 @@ function summarizeStrategies(
     if (!episode.strategyFeedback) continue;
     const entry = stats.get(episode.strategyKey) ?? {
       strategyKey: episode.strategyKey,
-      title: episode.strategyTitle,
+      title: STRATEGY_DIRECTIONS[episode.strategyKey],
       helpedCount: 0,
       didNotHelpCount: 0,
       easedCount: 0,
@@ -450,75 +435,128 @@ async function rescue(db: DB, now: Date, request: Request): Promise<Response> {
   if ((targetId !== null) !== (body.currentStrategyKey !== undefined))
     bad("更换动作时需要提供救急记录和当前动作");
 
+  const currentKey = targetId !== null ? text(body.currentStrategyKey) : null;
+  if (currentKey !== null && !STRATEGY_KEYS.includes(currentKey))
+    bad("当前救急动作无效");
+
   const nowMs = now.getTime();
   const state = await ensureState(db);
   const pending =
     "user_id=1 AND followup_due_at_ms>? AND strategy_feedback IS NULL";
-  let write: D1PreparedStatement;
-  if (targetId !== null) {
-    const currentKey = text(body.currentStrategyKey);
-    const index = STRATEGY_KEYS.indexOf(currentKey);
-    if (index < 0) bad("当前救急动作无效");
-    const nextKey = STRATEGY_KEYS[(index + 1) % STRATEGY_KEYS.length];
-    write = db
-      .prepare(
-        `UPDATE quit_coach_episodes SET strategy_key=?, trigger_key=COALESCE(?, trigger_key)
-         WHERE ${pending} AND episode_id=? AND strategy_key=?`,
-      )
-      .bind(nextKey, trigger, nowMs, targetId, currentKey);
-  } else {
-    const strategy = await chooseStrategy(
-      db,
-      trigger,
-      Math.max(nowMs - WEEK_MS, state.context_since_ms),
-      nowMs,
-    );
-    write = db
-      .prepare(
-        `INSERT INTO quit_coach_episodes(user_id, episode_id, started_at_ms, trigger_key, strategy_key, followup_due_at_ms)
-       SELECT 1, ?, ?, ?, ?, ? FROM quit_coach_state WHERE user_id=1 AND generation=?
-         AND NOT EXISTS(SELECT 1 FROM quit_coach_episodes WHERE ${pending})`,
-      )
-      .bind(
-        randomToken(12),
-        nowMs,
+  const currentQuery = db
+    .prepare(
+      `${episodeSelect} WHERE ${pending}
+       AND EXISTS(SELECT 1 FROM quit_coach_state WHERE user_id=1 AND generation=?)
+       AND (?3 IS NULL OR episode.episode_id=?3)
+     ORDER BY episode.started_at_ms DESC LIMIT 1`,
+    )
+    .bind(nowMs, state.generation, targetId);
+  const current = await currentQuery.first<EpisodeRow>();
+  if (targetId !== null && !current)
+    throw new HttpError(409, "这次救急已结束，请重新获取动作", "conflict");
+
+  function respond(row: EpisodeRow, reused: boolean) {
+    const episode = episodeFromRow(row, nowMs);
+    const response: QuitCoachRescueResponse = {
+      kind: "action",
+      reused,
+      generation: state.generation,
+      title: episode.strategyTitle,
+      message: episode.strategyAction,
+      actionSteps: [episode.strategyAction],
+      episode,
+      comfort: { text: episode.strategyAction, source: "ai" },
+    };
+    return Response.json(response, { status: reused ? 200 : 201 });
+  }
+  const history: StoredSuggestion[] = current
+    ? JSON.parse(current.suggestions_json)
+    : [];
+  // A retry reuses the accepted AI answer; migrated episodes still get a new one.
+  if (
+    current &&
+    history.at(-1)?.source === "ai" &&
+    (currentKey === null || current.strategy_key !== currentKey)
+  ) {
+    return respond(current, true);
+  }
+  const nextKey = current
+    ? currentKey === current.strategy_key
+      ? STRATEGY_KEYS[
+          (STRATEGY_KEYS.indexOf(currentKey) + 1) % STRATEGY_KEYS.length
+        ]
+      : current.strategy_key
+    : await chooseStrategy(
+        db,
         trigger,
-        strategy,
-        nowMs + FOLLOWUP_MS,
-        state.generation,
+        Math.max(nowMs - WEEK_MS, state.context_since_ms),
         nowMs,
       );
-  }
-  // Return the winning card in the same transaction as the conditional write.
-  const [changed, current] = await db.batch<EpisodeRow>([
-    write,
-    db
-      .prepare(
-        `${episodeSelect} WHERE ${pending}
-         AND EXISTS(SELECT 1 FROM quit_coach_state WHERE user_id=1 AND generation=?)
-         AND (?3 IS NULL OR episode.episode_id=?3)
-       ORDER BY episode.started_at_ms DESC LIMIT 1`,
-      )
-      .bind(nowMs, state.generation, targetId),
-  ]);
-  const row = current.results[0];
+  const { results } = await db
+    .prepare(
+      `SELECT suggestions_json FROM quit_coach_episodes
+     WHERE user_id=1 AND suggestions_json!='[]'
+     ORDER BY started_at_ms DESC, episode_id DESC LIMIT ?`,
+    )
+    .bind(RECENT_SUGGESTIONS)
+    .all<{ suggestions_json: string }>();
+  const recent = results
+    .flatMap(({ suggestions_json }) =>
+      (JSON.parse(suggestions_json) as StoredSuggestion[]).reverse(),
+    )
+    .slice(0, RECENT_SUGGESTIONS)
+    .map(({ title, text }) => ({ title, text }));
+  const suggestion = await generateRescueSuggestion(
+    db,
+    {
+      trigger: trigger ?? current?.trigger_key ?? null,
+      message,
+      direction: STRATEGY_DIRECTIONS[nextKey],
+      recent,
+    },
+    request.signal,
+  );
+
+  history.push({ ...suggestion, source: "ai" });
+  const nextHistory = JSON.stringify(history.slice(-RECENT_SUGGESTIONS));
+  const write = current
+    ? db
+        .prepare(
+          `UPDATE quit_coach_episodes SET strategy_key=?, trigger_key=COALESCE(?, trigger_key), suggestions_json=?
+     WHERE ${pending} AND episode_id=? AND suggestions_json=?`,
+        )
+        .bind(
+          nextKey,
+          trigger,
+          nextHistory,
+          nowMs,
+          current.episode_id,
+          current.suggestions_json,
+        )
+    : db
+        .prepare(
+          `INSERT INTO quit_coach_episodes(user_id, episode_id, started_at_ms, trigger_key, strategy_key, suggestions_json, followup_due_at_ms)
+     SELECT 1, ?, ?, ?, ?, ?, ? FROM quit_coach_state WHERE user_id=1 AND generation=?
+       AND NOT EXISTS(SELECT 1 FROM quit_coach_episodes WHERE ${pending})`,
+        )
+        .bind(
+          randomToken(12),
+          nowMs,
+          trigger,
+          nextKey,
+          nextHistory,
+          nowMs + FOLLOWUP_MS,
+          state.generation,
+          nowMs,
+        );
+  const [changed, result] = await db.batch<EpisodeRow>([write, currentQuery]);
+  const row = result.results[0];
   if (!row) {
     if (targetId !== null)
       throw new HttpError(409, "这次救急已结束，请重新获取动作", "conflict");
     return memoryConflict();
   }
-  const episode = episodeFromRow(row, nowMs);
-  const reused = targetId !== null || !changed.meta.changes;
-  const response: QuitCoachRescueResponse = {
-    kind: "action",
-    reused,
-    generation: state.generation,
-    title: episode.strategyTitle,
-    message: episode.strategyAction,
-    actionSteps: [episode.strategyAction],
-    episode,
-  };
-  return Response.json(response, { status: reused ? 200 : 201 });
+  return respond(row, !!current || !changed.meta.changes);
 }
 
 async function updateEpisode(
@@ -529,6 +567,7 @@ async function updateEpisode(
 ): Promise<QuitCoachState> {
   const body = await input(request, [
     "generation",
+    "triggerKey",
     "cravingEased",
     "strategyFeedback",
     "smoked1h",
@@ -547,6 +586,12 @@ async function updateEpisode(
     if ((await ensureState(db)).generation !== generation) memoryConflict();
     throw new HttpError(404, "这条回访已被移除", "not_found");
   }
+
+  const trigger =
+    body.triggerKey === undefined
+      ? null
+      : limitedText(body.triggerKey, 32, "触发原因");
+  if (trigger === "") bad("请选择触发原因");
 
   let eased: boolean | null = null;
   let feedback: QuitCoachStrategyFeedback | null = null;
@@ -571,17 +616,24 @@ async function updateEpisode(
     bad("满 1 小时后才能确认这段时间没抽");
   if (smoked24h === false && nowMs < row.started_at_ms + DAY_MS)
     bad("满 24 小时后才能确认这段时间没抽");
-  if (feedback === null && smoked1h === null && smoked24h === null)
+  if (
+    trigger === null &&
+    feedback === null &&
+    smoked1h === null &&
+    smoked24h === null
+  )
     bad("请填写回访反馈");
 
   const result = await db
     .prepare(
-      `UPDATE quit_coach_episodes SET craving_eased=COALESCE(?, craving_eased),
-       strategy_feedback=COALESCE(?, strategy_feedback), smoked_1h=COALESCE(?, smoked_1h),
-       smoked_24h=COALESCE(?, smoked_24h) WHERE user_id=1 AND episode_id=?
+      `UPDATE quit_coach_episodes SET trigger_key=COALESCE(?, trigger_key),
+       craving_eased=COALESCE(?, craving_eased), strategy_feedback=COALESCE(?, strategy_feedback),
+       smoked_1h=COALESCE(?, smoked_1h), smoked_24h=COALESCE(?, smoked_24h)
+       WHERE user_id=1 AND episode_id=?
        AND EXISTS(SELECT 1 FROM quit_coach_state WHERE user_id=1 AND generation=?)`,
     )
     .bind(
+      trigger,
       eased === null ? null : Number(eased),
       feedback,
       smoked1h === null ? null : Number(smoked1h),

@@ -24,10 +24,10 @@ export default function PlanReviewPanel({
   const [section, setSection] = useState<"reschedule" | "trash">("reschedule");
 
   return (
-    <div className="reschedule-panel">
+    <div className="plan-page reschedule-panel">
       <header className="reschedule-heading">
         <div className="reschedule-heading-main">
-          <h1>改期与回收站</h1>
+          <h1>找回计划</h1>
           <p className="reschedule-subtitle">
             {section === "reschedule"
               ? "把未按时完成或已取消的计划放入今天，也可以另选日期。"
@@ -35,7 +35,7 @@ export default function PlanReviewPanel({
           </p>
         </div>
         <JellyTabs
-          ariaLabel="改期与回收站"
+          ariaLabel="找回计划"
           value={section}
           onChange={setSection}
           items={[
@@ -51,7 +51,7 @@ export default function PlanReviewPanel({
         />
       </header>
       {!board ? (
-        <div className="reschedule-empty" role="status">
+        <div className="plan-empty-state" role="status">
           <p>{offline ? "暂时无法读取计划。" : "正在读取计划…"}</p>
           {offline && (
             <button className="button secondary" onClick={onRetry}>

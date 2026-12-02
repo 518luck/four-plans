@@ -2,6 +2,15 @@
   margin-top: 12px;
 }
 
+.ai-chat-markdown p {
+  white-space: pre-line;
+}
+
+.ai-chat-markdown img {
+  max-width: 100%;
+  height: auto;
+}
+
 .ai-chat-markdown h3,
 .ai-chat-markdown h4 {
   margin-bottom: 0;

@@ -17,7 +17,7 @@ export default function TrashPlanList({
 }: TrashPlanListProps) {
   if (!tasks.length) {
     return (
-      <div className="reschedule-empty">
+      <div className="plan-empty-state">
         <Trash2 size={40} className="empty-icon trash-icon" />
         <h3>回收站是空的</h3>
         <p>移入回收站的计划会出现在这里。</p>

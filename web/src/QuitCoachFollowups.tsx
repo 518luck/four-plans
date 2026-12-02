@@ -1,7 +1,7 @@
-import { useRef, useState, type FormEvent } from "react";
-import { ChevronDown } from "lucide-react";
+import { useId, useRef, useState, type FormEvent } from "react";
+import { ChevronDown, Timer } from "lucide-react";
 import {
-  submitCoachEpisodeFeedback,
+  updateQuitCoachEpisode,
   type QuitCoachEpisode,
   type QuitCoachState,
   type QuitCoachStrategyFeedback,
@@ -95,6 +95,7 @@ export default function QuitCoachFollowups({
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [attemptedId, setAttemptedId] = useState<string>();
   const history = useRef<HTMLDetailsElement>(null);
+  const validationId = useId();
   const episode =
     episodes.find((item) => item.episodeId === selectedId) ?? episodes[0];
   if (!episode) return null;
@@ -107,12 +108,17 @@ export default function QuitCoachFollowups({
   const reportedWindows =
     Number(Boolean(smoked1h)) + Number(Boolean(smoked24h));
   let validation = "";
-  if (!episode.followupDone && (!draft.cravingEased || !draft.strategyFeedback))
-    validation = "请同时回答烟瘾是否缓解、动作是否有帮助。";
+  if (!episode.followupDone && !draft.cravingEased)
+    validation = draft.strategyFeedback
+      ? "请选择烟瘾是否缓解。"
+      : "请回答烟瘾是否缓解，以及动作是否有帮助。";
+  else if (!episode.followupDone && !draft.strategyFeedback)
+    validation = "请选择动作是否有帮助。";
   else if (episode.followupDone && !smoked1h && !smoked24h)
     validation = "请至少确认一个时间段是否抽烟。";
   else if (smoked1h === "yes" && smoked24h === "no")
     validation = "前 1 小时已经抽烟，前 24 小时的回答也需包含这次记录。";
+  const showValidation = attemptedId === id && Boolean(validation);
 
   function edit(patch: Partial<Draft>) {
     setSelectedId(id);
@@ -143,7 +149,7 @@ export default function QuitCoachFollowups({
           }
         : reports;
     onSave(async () => {
-      const state = await submitCoachEpisodeFeedback(id, answers);
+      const state = await updateQuitCoachEpisode(id, answers);
       setAttemptedId(undefined);
       setDrafts((current) => {
         const next = { ...current };
@@ -155,7 +161,7 @@ export default function QuitCoachFollowups({
   }
 
   const smokingQuestions = (
-    <>
+    <div className="coach-question-list">
       {due1h && (
         <Choices
           name="smoked1h"
@@ -174,14 +180,17 @@ export default function QuitCoachFollowups({
           onChange={(smoked24h) => edit({ smoked24h })}
         />
       )}
-    </>
+    </div>
   );
 
   return (
     <section className="coach-followups" aria-label="待回访">
       <header className="coach-followup-header">
-        <div>
-          <h3>{episode.followupDone ? "吸烟情况回访" : "15 分钟回访"}</h3>
+        <div className="coach-followup-heading">
+          <h3>
+            <Timer size={20} strokeWidth={1.8} aria-hidden="true" />
+            {episode.followupDone ? "吸烟情况回访" : "15 分钟回访"}
+          </h3>
           <p>
             {episode.strategyTitle} ·{" "}
             <time dateTime={episode.startedAt}>
@@ -229,7 +238,7 @@ export default function QuitCoachFollowups({
           disabled={busy}
         >
           {!episode.followupDone && (
-            <>
+            <div className="coach-question-list is-feedback">
               <Choices
                 name="cravingEased"
                 question="烟瘾缓解了吗？"
@@ -244,7 +253,7 @@ export default function QuitCoachFollowups({
                 value={draft.strategyFeedback}
                 onChange={(strategyFeedback) => edit({ strategyFeedback })}
               />
-            </>
+            </div>
           )}
           {episode.followupDone
             ? smokingQuestions
@@ -272,21 +281,24 @@ export default function QuitCoachFollowups({
                       : "（可选）"}
                     <ChevronDown size={14} aria-hidden="true" />
                   </summary>
-                  <div className="coach-followup-fields">
-                    {smokingQuestions}
-                  </div>
+                  {smokingQuestions}
                 </details>
               )}
         </fieldset>
         <div className="coach-followup-submit">
+          {showValidation && (
+            <p id={validationId} role="alert">
+              {validation}
+            </p>
+          )}
           <button
             type="submit"
-            className="button small secondary"
+            className="button small coach-followup-save"
+            aria-describedby={showValidation ? validationId : undefined}
             disabled={busy}
           >
             保存回访
           </button>
-          {attemptedId === id && validation && <p role="alert">{validation}</p>}
         </div>
       </form>
     </section>

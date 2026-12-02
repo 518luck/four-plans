@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Bookmark, ChevronDown, LoaderCircle, Wind } from "lucide-react";
 import {
   ApiError,
@@ -6,15 +6,18 @@ import {
   getQuitCoachState,
   requestQuitRescue,
   saveQuitCoachBaseline,
+  updateQuitCoachEpisode,
   type QuitCoachEpisode,
   type QuitCoachRescueResponse,
   type QuitCoachState,
 } from "./api";
 import { HoldToConfirmButton, type BoopFaceUpdate } from "./interactions";
-import QuitCoachFollowups, { pendingSmokingWindows } from "./QuitCoachFollowups";
+import MascotReplyBubble, { MascotReplyPortal } from "./MascotReplyBubble";
+import QuitCoachFollowups, {
+  pendingSmokingWindows,
+} from "./QuitCoachFollowups";
 import QuitCoachStats from "./QuitCoachStats";
 
-const EMPTY_DETAILS = { triggerKey: "", message: "" };
 const HOUR_MS = 3_600_000;
 const OUTCOME_DURATIONS = [HOUR_MS, 24 * HOUR_MS];
 const BASELINE_FIELDS = [
@@ -34,51 +37,21 @@ function coachSnapshot(state: QuitCoachState) {
   };
 }
 
-function RescueCountdown({
-  dueAt,
-  clockOffset,
-}: {
-  dueAt: number;
-  clockOffset: number;
-}) {
-  const remainingSeconds = () =>
-    Math.max(0, Math.ceil((dueAt - Date.now() - clockOffset) / 1000));
-  const [seconds, setSeconds] = useState(remainingSeconds);
-  useEffect(() => {
-    const tick = () => {
-      const left = Math.max(
-        0,
-        Math.ceil((dueAt - Date.now() - clockOffset) / 1000),
-      );
-      setSeconds(left);
-      if (!left) window.clearInterval(timer);
-    };
-    const timer = window.setInterval(tick, 1000);
-    tick();
-    return () => window.clearInterval(timer);
-  }, [dueAt, clockOffset]);
-
-  const time = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  return (
-    <span className="quit-coach-countdown" aria-live="off">
-      {seconds ? (
-        <>
-          距离回访还有 <time dateTime={`PT${seconds}S`}>{time}</time>
-        </>
-      ) : (
-        "15 分钟回访已到期"
-      )}
-    </span>
-  );
-}
-
 export default function QuitCoachPanel({
+  renderHeader,
+  replyAnchor,
+  onOpenSettings,
+  mascotName,
   triggerPresets,
   refreshVersion,
   onMascotChange,
   onNotify,
   onUnauthorized,
 }: {
+  renderHeader: (action: ReactNode) => ReactNode;
+  replyAnchor: HTMLDivElement | null;
+  onOpenSettings?: () => void;
+  mascotName: string;
   triggerPresets: readonly string[];
   refreshVersion: number;
   onMascotChange: (update: BoopFaceUpdate) => void;
@@ -90,13 +63,14 @@ export default function QuitCoachPanel({
     clockOffset: number;
     card?: QuitCoachEpisode;
   }>({ clockOffset: 0 });
-  const [guidance, setGuidance] = useState<QuitCoachRescueResponse>();
+  const [reply, setReply] = useState<QuitCoachRescueResponse>();
+  const [reasonDismissed, setReasonDismissed] = useState(false);
   const [operation, setOperation] = useState<"rescue" | "save">();
   const [reload, setReload] = useState(0);
-  const [rescueDetails, setRescueDetails] = useState(EMPTY_DETAILS);
-  const [detailsOpen, setDetailsOpen] = useState(false);
   const [readError, setReadError] = useState("");
+  const [rescueError, setRescueError] = useState<Error>();
   const pendingRead = useRef<AbortController | null>(null);
+  const rescueButton = useRef<HTMLButtonElement>(null);
   const busy = operation !== undefined;
   const { state, clockOffset, card } = snapshot;
   const serverMs = state ? Date.parse(state.serverNow) : 0;
@@ -162,8 +136,6 @@ export default function QuitCoachPanel({
     return () => onMascotChange({ waiting: false });
   }, [operation, onMascotChange]);
 
-  useEffect(() => () => onMascotChange({ typing: false }), [onMascotChange]);
-
   async function run(kind: "rescue" | "save", task: () => Promise<void>) {
     setOperation(kind);
     try {
@@ -171,13 +143,24 @@ export default function QuitCoachPanel({
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
       else {
-        if (error instanceof ApiError && error.status === 409)
+        if (
+          error instanceof ApiError &&
+          (error.status === 409 || error.status === 404)
+        ) {
+          setReply(undefined);
           setReload((value) => value + 1);
+        }
         onMascotChange({ action: "failure" });
-        onNotify(
-          error instanceof Error ? error.message : "暂时无法保存回访",
-          true,
-        );
+        if (kind === "rescue") {
+          setRescueError(
+            error instanceof Error ? error : new Error("获取建议失败，请重试"),
+          );
+        } else {
+          onNotify(
+            error instanceof Error ? error.message : "暂时无法保存回访",
+            true,
+          );
+        }
       }
     } finally {
       setOperation(undefined);
@@ -195,37 +178,56 @@ export default function QuitCoachPanel({
     });
   }
 
-  function rescue(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  function rescue() {
     if (busy) return;
+    setRescueError(undefined);
+    setReply(undefined);
+    setReasonDismissed(false);
     void run("rescue", async () => {
       const next = await requestQuitRescue(
         activeEpisode
           ? {
-              ...rescueDetails,
               replaceEpisodeId: activeEpisode.episodeId,
               currentStrategyKey: activeEpisode.strategyKey,
             }
-          : rescueDetails,
+          : undefined,
       );
       if (next.kind === "action") {
         setSnapshot((current) => ({ ...current, card: next.episode }));
-        setGuidance(undefined);
         setReload((value) => value + 1);
-      } else {
-        setGuidance(next);
       }
+      setReply(next);
       onMascotChange({
         action:
           next.kind === "urgent" || next.kind === "medication"
             ? "wary"
             : "affirm",
       });
-      setRescueDetails(EMPTY_DETAILS);
-      setDetailsOpen(false);
-      onMascotChange({ typing: false });
     });
   }
+
+  function recordTrigger(triggerKey: string) {
+    if (busy || reply?.kind !== "action") return;
+    const { episode, generation } = reply;
+    void save(async () => {
+      const next = await updateQuitCoachEpisode(episode.episodeId, {
+        generation,
+        triggerKey,
+      });
+      setReasonDismissed(true);
+      return next;
+    }, "已记下这次的原因");
+  }
+
+  const choosingReason =
+    reply?.kind === "action" && !reply.episode.triggerKey && !reasonDismissed;
+  useEffect(() => {
+    if (!choosingReason) return;
+    return () => {
+      if (document.activeElement === document.body)
+        rescueButton.current?.focus({ preventScroll: true });
+    };
+  }, [choosingReason]);
 
   const followups = new Map(
     state?.pendingFollowups.map((episode) => [episode.episodeId, episode]),
@@ -235,132 +237,105 @@ export default function QuitCoachPanel({
     if (due1h || due24h) followups.set(episode.episodeId, episode);
   }
 
-  const rescueButton = (
-    <button type="submit" className="button primary" disabled={busy}>
-      {operation === "rescue" && (
-        <LoaderCircle size={16} className="spin" aria-hidden="true" />
-      )}
-      {operation === "rescue"
-        ? "正在获取建议"
-        : activeEpisode
-          ? "换个方法"
-          : "帮我缓一缓"}
-    </button>
-  );
+  const guidance = reply?.kind !== "action" ? reply : undefined;
+
+  const needsSettings =
+    rescueError instanceof ApiError && rescueError.code === "ai_not_configured";
 
   return (
-    <section className="quit-coach" aria-label="戒烟救急与回访">
-      <div
-        className={`quit-coach-workspace${followups.size ? " has-followups" : ""}`}
-      >
-        <div className="quit-coach-rescue">
-          <form className="quit-coach-entry" onSubmit={rescue}>
-            <div className="quit-rescue-intro">
-              <span className="quit-rescue-icon" aria-hidden="true">
-                <Wind size={24} strokeWidth={1.7} />
-              </span>
-              <div>
-                <h2>现在想抽烟？</h2>
-                <p>先试个小动作，15 分钟后再看看。</p>
-              </div>
-            </div>
-            <div className="quit-rescue-controls">
-              {!detailsOpen && rescueButton}
+    <>
+      {renderHeader(
+        <button
+          ref={rescueButton}
+          type="button"
+          className="button quit-rescue-button"
+          disabled={busy}
+          onClick={rescue}
+        >
+          {operation === "rescue" ? (
+            <LoaderCircle size={16} className="spin" aria-hidden="true" />
+          ) : (
+            <Wind size={16} aria-hidden="true" />
+          )}
+          {operation === "rescue"
+            ? "正在获取建议"
+            : activeEpisode
+              ? "换个方法"
+              : "帮我缓一缓"}
+        </button>,
+      )}
+      <section className="quit-coach" aria-label="戒烟救急与回访">
+        {rescueError && (
+          <div className="quit-coach-row-heading quit-coach-error" role="alert">
+            <span>{rescueError.message}</span>
+            {needsSettings && onOpenSettings ? (
               <button
                 type="button"
-                className="quit-rescue-disclosure"
-                aria-expanded={detailsOpen}
-                aria-controls="quit-rescue-details"
-                disabled={busy}
-                onClick={() => setDetailsOpen(!detailsOpen)}
+                className="button small secondary"
+                onClick={onOpenSettings}
               >
-                {detailsOpen
-                  ? "收起补充情况"
-                  : rescueDetails.triggerKey || rescueDetails.message.trim()
-                    ? "已补充情况"
-                    : "补充情况"}{" "}
-                <ChevronDown size={15} aria-hidden="true" />
+                模型设置
               </button>
+            ) : (
+              <button
+                type="button"
+                className="button small secondary"
+                disabled={busy}
+                onClick={rescue}
+              >
+                重试
+              </button>
+            )}
+          </div>
+        )}
+        {guidance && (
+          <div className="quit-coach-guidance" role="alert">
+            <strong>{guidance.title}</strong>
+            <p>{guidance.message}</p>
+            <div className="quit-coach-references">
+              {guidance.references?.map(({ url, title }) => (
+                <a key={url} href={url} target="_blank" rel="noreferrer">
+                  {title}
+                </a>
+              ))}
             </div>
-            <fieldset
-              id="quit-rescue-details"
-              className="quit-rescue-details"
-              hidden={!detailsOpen}
-              disabled={busy}
-              aria-label="补充情况（可选）"
+          </div>
+        )}
+        <MascotReplyPortal anchor={replyAnchor}>
+          {reply?.kind === "action" && (
+            <MascotReplyBubble
+              name={mascotName}
+              text={reply.comfort.text}
+              pending={false}
+              onDismiss={() => setReply(undefined)}
             >
-              <label>
-                触发原因（可选）
-                <select
-                  name="triggerKey"
-                  value={rescueDetails.triggerKey}
-                  onChange={(event) =>
-                    setRescueDetails({
-                      ...rescueDetails,
-                      triggerKey: event.currentTarget.value,
-                    })
-                  }
-                >
-                  <option value="">选择原因</option>
-                  {triggerPresets.map((trigger) => (
-                    <option key={trigger}>{trigger}</option>
-                  ))}
-                </select>
-              </label>
-              <label>
-                补充说明（可选）
-                <input
-                  name="message"
-                  value={rescueDetails.message}
-                  placeholder="说说刚刚发生了什么"
-                  maxLength={500}
-                  onFocus={(event) =>
-                    onMascotChange({
-                      typing: event.currentTarget.value.trim() !== "",
-                    })
-                  }
-                  onChange={(event) => {
-                    const message = event.currentTarget.value;
-                    setRescueDetails({ ...rescueDetails, message });
-                    onMascotChange({ typing: message.trim() !== "" });
-                  }}
-                  onBlur={() => onMascotChange({ typing: false })}
-                />
-              </label>
-            </fieldset>
-            {detailsOpen && rescueButton}
-          </form>
-          {guidance ? (
-            <div
-              className={`quit-coach-action is-${guidance.kind}`}
-              role="alert"
-            >
-              <strong>{guidance.title}</strong>
-              <p>{guidance.message}</p>
-              <div className="quit-coach-references">
-                {guidance.references?.map(({ url, title }) => (
-                  <a key={url} href={url} target="_blank" rel="noreferrer">
-                    {title}
-                  </a>
-                ))}
-              </div>
-            </div>
-          ) : activeEpisode ? (
-            <div className="quit-coach-action" role="status">
-              <div className="quit-coach-row-heading">
-                <strong>{activeEpisode.strategyTitle}</strong>
-                <RescueCountdown
-                  dueAt={activeEpisode.followupDueAtMs}
-                  clockOffset={clockOffset}
-                />
-              </div>
-              <p>{activeEpisode.strategyAction}</p>
-              {state?.baseline.motivation && (
-                <small>我的戒烟动机 · {state.baseline.motivation}</small>
+              {choosingReason && (
+                <fieldset className="quit-rescue-reasons" disabled={busy}>
+                  <legend>刚才是什么让你想抽烟？</legend>
+                  <div className="quit-trigger-chips">
+                    {triggerPresets.map((trigger) => (
+                      <button
+                        type="button"
+                        className="quit-chip"
+                        key={trigger}
+                        onClick={() => recordTrigger(trigger)}
+                      >
+                        {trigger}
+                      </button>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    className="quit-rescue-skip"
+                    onClick={() => setReasonDismissed(true)}
+                  >
+                    跳过
+                  </button>
+                </fieldset>
               )}
-            </div>
-          ) : null}
-        </div>
+            </MascotReplyBubble>
+          )}
+        </MascotReplyPortal>
         {state && (
           <QuitCoachFollowups
             key={state.generation}
@@ -372,87 +347,86 @@ export default function QuitCoachPanel({
             onSave={(operation) => void save(operation, "回访已保存")}
           />
         )}
-      </div>
-      {readError && (
-        <div className="quit-coach-row-heading" role="alert">
-          <span>{readError}</span>
-          <button
-            type="button"
-            className="button small secondary"
-            onClick={() => setReload((value) => value + 1)}
-          >
-            重新读取
-          </button>
-        </div>
-      )}
-
-      {state && (
-        <div className="quit-coach-extras">
-          {state.recentEpisodes.length > 0 && <QuitCoachStats state={state} />}
-          <details className="quit-coach-memory">
-            <summary>
-              <Bookmark size={16} aria-hidden="true" />
-              戒烟备忘
-              <ChevronDown
-                className="quit-coach-memory-chevron"
-                size={15}
-                aria-hidden="true"
-              />
-            </summary>
-            <form
-              className="quit-coach-fields"
-              key={JSON.stringify([state.generation, state.baseline])}
-              onSubmit={(event) => {
-                event.preventDefault();
-                const form = new FormData(event.currentTarget);
-                const baseline = Object.fromEntries(
-                  BASELINE_FIELDS.map(([name]) => [
-                    name,
-                    String(form.get(name) ?? ""),
-                  ]),
-                );
-                void save(
-                  () => saveQuitCoachBaseline(state.generation, baseline),
-                  "戒烟备忘已保存",
-                );
-              }}
-            >
-              {BASELINE_FIELDS.map(([name, label]) => (
-                <label key={name}>
-                  {label}
-                  <input
-                    name={name}
-                    maxLength={200}
-                    defaultValue={state.baseline[name]}
-                  />
-                </label>
-              ))}
-              <button
-                type="submit"
-                className="button small secondary"
-                disabled={busy}
+        {state && (
+          <div className="quit-coach-extras">
+            {state.recentEpisodes.length > 0 && (
+              <QuitCoachStats state={state} />
+            )}
+            <details className="quit-coach-memory">
+              <summary>
+                <span className="coach-extra-icon">
+                  <Bookmark size={17} aria-hidden="true" />
+                </span>
+                <span>戒烟备忘</span>
+                <ChevronDown size={15} aria-hidden="true" />
+              </summary>
+              <form
+                className="quit-coach-fields"
+                key={JSON.stringify([state.generation, state.baseline])}
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  const form = new FormData(event.currentTarget);
+                  const baseline = Object.fromEntries(
+                    BASELINE_FIELDS.map(([name]) => [
+                      name,
+                      String(form.get(name) ?? ""),
+                    ]),
+                  );
+                  void save(
+                    () => saveQuitCoachBaseline(state.generation, baseline),
+                    "戒烟备忘已保存",
+                  );
+                }}
               >
-                保存备忘
-              </button>
-            </form>
-            <div className="quit-coach-clear">
-              <span>清除戒烟备忘和回访记录后，触发原因会重新统计。</span>
-              <HoldToConfirmButton
-                label="长按清除记忆"
-                disabled={busy}
-                className="button small danger"
-                onConfirm={() =>
-                  save(async () => {
-                    const next = await clearQuitCoachMemory();
-                    setGuidance(undefined);
-                    return next;
-                  }, "教练记忆已清除")
-                }
-              />
-            </div>
-          </details>
-        </div>
-      )}
-    </section>
+                {BASELINE_FIELDS.map(([name, label]) => (
+                  <label key={name}>
+                    {label}
+                    <input
+                      name={name}
+                      maxLength={200}
+                      defaultValue={state.baseline[name]}
+                    />
+                  </label>
+                ))}
+                <button
+                  type="submit"
+                  className="button small secondary"
+                  disabled={busy}
+                >
+                  保存备忘
+                </button>
+              </form>
+              <div className="quit-coach-clear">
+                <span>清除戒烟备忘和回访记录后，触发原因会重新统计。</span>
+                <HoldToConfirmButton
+                  label="长按清除记忆"
+                  disabled={busy}
+                  className="button small danger"
+                  onConfirm={() =>
+                    save(async () => {
+                      const next = await clearQuitCoachMemory();
+                      setReply(undefined);
+                      return next;
+                    }, "教练记忆已清除")
+                  }
+                />
+              </div>
+            </details>
+          </div>
+        )}
+        {readError && (
+          <div className="quit-coach-row-heading" role="alert">
+            <span>{readError}</span>
+            <button
+              type="button"
+              className="button small secondary"
+              onClick={() => setReload((value) => value + 1)}
+            >
+              重新读取
+            </button>
+          </div>
+        )}
+      </section>
+    </>
   );
 }

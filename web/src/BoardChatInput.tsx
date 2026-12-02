@@ -1,14 +1,26 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { ChevronDown, Plus } from "lucide-react";
-import MascotReplyBubble from "./MascotReplyBubble";
-import { getChatModels } from "./aiChatModels";
+import { ChevronsRight, MessageCircle, Plus } from "lucide-react";
+import type { ReasoningEffort } from "../../shared/contracts";
+import { getReasoningOptions } from "../../shared/llmEndpoint.mts";
+import BoardChatModelSelect from "./BoardChatModelSelect";
+import MascotReplyBubble, { MascotReplyPortal } from "./MascotReplyBubble";
+import { getChatModels, type ChatModelBinding } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
 import { ApiError, sendAiChatMessage } from "./api";
 import { ChatMessageInput } from "./ChatMessageInput";
 import type { BoopFaceUpdate } from "./interactions";
 import { useChatDictation } from "./useChatDictation";
 import type { MascotSettingsState } from "./useMascotSettings";
+
+const effortLabels: Record<ReasoningEffort, string> = {
+  none: "即时",
+  minimal: "极低",
+  low: "轻度",
+  medium: "标准",
+  high: "深度",
+  xhigh: "超高",
+  max: "最高",
+};
 
 export default function BoardChatInput({
   config,
@@ -24,15 +36,19 @@ export default function BoardChatInput({
   onUnauthorized: () => void;
 }) {
   const noticeId = useId();
+  const controlsId = useId();
   const input = useRef<HTMLTextAreaElement>(null);
+  const [collapsed, setCollapsed] = useState(false);
+  const toggleLabel = `${collapsed ? "展开" : "收起"}询问${mascotName}`;
   const [draft, setDraft] = useState("");
-  const [language, setLanguage] = useState("zh-CN");
+  const [chosenModel, setChosenModel] = useState<ChatModelBinding | null>(null);
+  const [preferredEffort, setPreferredEffort] = useState<ReasoningEffort>();
   const [sessionId, setSessionId] = useState<string>();
   const [pending, setPending] = useState(false);
   const [reply, setReply] = useState<string | null>(null);
   const dismissReply = useCallback(() => setReply(null), []);
   const [error, setError] = useState("");
-  const dictation = useChatDictation((text) => {
+  const dictation = useChatDictation((text, language) => {
     setDraft((current) => {
       const space =
         language === "en-US" && current && !/\s$/.test(current) ? " " : "";
@@ -41,13 +57,29 @@ export default function BoardChatInput({
   }, setError);
   const request = useRef<AbortController | null>(null);
   const message = draft.trim();
-  const { selected } = getChatModels(config.available, config.settings, null);
-  const configError = config.providerLoadError || config.settingsLoadError;
+  const { groups, selected } = getChatModels(
+    config.available,
+    config.settings,
+    chosenModel,
+  );
+  const provider = groups.find(({ id }) => id === selected?.providerId);
+  const reasoning =
+    selected && provider
+      ? getReasoningOptions(provider.protocol, selected.model)
+      : undefined;
+  const effortOverride = reasoning?.levels.find(
+    (level) => level === preferredEffort,
+  );
+  const configError =
+    config.providerLoadError || (!chosenModel && config.settingsLoadError);
   const loadingModel =
-    !sessionId && !configError && (!config.providers || !config.settings);
+    !configError && (!config.providers || (!chosenModel && !config.settings));
   const modelNotice =
-    !sessionId && !loadingModel && !selected
-      ? configError || "请先在个人设置中配置可用的聊天模型。"
+    !loadingModel && !selected
+      ? configError ||
+        (groups.length
+          ? "请选择聊天模型。"
+          : "请先在个人设置中配置可用的聊天模型。")
       : "";
   const canSend = Boolean(
     message &&
@@ -56,7 +88,7 @@ export default function BoardChatInput({
     !loadingModel &&
     !modelNotice,
   );
-  const typing = Boolean(message) && !pending;
+  const typing = Boolean(message) && !pending && !collapsed;
   const notice = error || (message && modelNotice);
   const status = dictation.listening
     ? "正在听写…"
@@ -65,11 +97,6 @@ export default function BoardChatInput({
       : message && loadingModel
         ? "正在加载模型…"
         : "";
-
-  function toggleDictation() {
-    if (dictation.listening) dictation.stop();
-    else dictation.start(language);
-  }
 
   useEffect(() => {
     onMascotChange({ typing, waiting: pending });
@@ -84,7 +111,7 @@ export default function BoardChatInput({
   );
 
   async function send() {
-    if (!canSend || request.current) return;
+    if (!canSend || !selected || request.current) return;
     if ([...message].length > 4000) {
       setError("消息需为 1–4000 字");
       return;
@@ -98,9 +125,10 @@ export default function BoardChatInput({
       const result = await sendAiChatMessage(
         {
           content: message,
-          ...(sessionId
-            ? { sessionId }
-            : { ...selected, persona: config.settings?.persona }),
+          sessionId,
+          ...selected,
+          reasoningEffort: effortOverride,
+          persona: sessionId ? undefined : config.settings?.persona,
         },
         controller.signal,
         (delta) => {
@@ -110,6 +138,10 @@ export default function BoardChatInput({
       );
       if (controller.signal.aborted) return;
       setSessionId(result.session.id);
+      setChosenModel({
+        providerId: result.session.providerId,
+        model: result.session.model,
+      });
       setDraft("");
       setReply((text) =>
         text === null ? null : result.assistantMessage.content,
@@ -134,25 +166,30 @@ export default function BoardChatInput({
   return (
     <form
       className="board-chat-input"
+      data-collapsed={collapsed}
       aria-label={`向${mascotName}提问`}
       onSubmit={(event) => {
         event.preventDefault();
         void send();
       }}
     >
-      {reply &&
-        replyAnchor &&
-        createPortal(
+      <MascotReplyPortal anchor={replyAnchor}>
+        {reply && (
           <MascotReplyBubble
             name={mascotName}
             text={reply}
             pending={pending}
             onDismiss={dismissReply}
-          />,
-          replyAnchor,
+          />
         )}
+      </MascotReplyPortal>
       {notice ? (
-        <p className="board-chat-notice" id={noticeId} role="alert">
+        <p
+          className="board-chat-notice"
+          hidden={collapsed}
+          id={noticeId}
+          role="alert"
+        >
           {notice}{" "}
           {modelNotice && configError && (
             <button type="button" onClick={config.reload}>
@@ -161,87 +198,137 @@ export default function BoardChatInput({
           )}
         </p>
       ) : status ? (
-        <p className="board-chat-notice" id={noticeId} role="status">
+        <p
+          className="board-chat-notice"
+          hidden={collapsed}
+          id={noticeId}
+          role="status"
+        >
           {status}
         </p>
       ) : null}
       <div className="board-chat-bar">
-        <label
-          className="board-chat-tool board-chat-select"
-          title="更多输入选项"
-        >
-          <Plus size={21} aria-hidden="true" />
-          <select
-            aria-label="更多输入选项"
-            disabled={pending}
-            value=""
+        <div className="board-chat-controls" id={controlsId} inert={collapsed}>
+          <label
+            className="board-chat-tool board-chat-select"
+            title="更多输入选项"
+          >
+            <Plus size={21} aria-hidden="true" />
+            <select
+              aria-label="更多输入选项"
+              disabled={pending}
+              value=""
+              onChange={(event) => {
+                const prompt = event.target.value;
+                if (prompt === "stop-dictation") {
+                  dictation.stop();
+                  return;
+                }
+                if (prompt === "zh-CN" || prompt === "en-US") {
+                  dictation.start(prompt);
+                  return;
+                }
+                setDraft((current) =>
+                  current ? current + "\n" + prompt : prompt,
+                );
+                setError("");
+                input.current?.focus({ preventScroll: true });
+              }}
+            >
+              <option value="" disabled>
+                更多输入选项
+              </option>
+              {dictation.listening ? (
+                <option value="stop-dictation">结束听写</option>
+              ) : (
+                <optgroup label="语音听写">
+                  <option value="zh-CN">中文听写</option>
+                  <option value="en-US">英文听写</option>
+                </optgroup>
+              )}
+              <optgroup label="快捷提问" disabled={dictation.listening}>
+                {chatScenes.map(({ title, prompt }) => (
+                  <option key={title} value={prompt}>
+                    {title}
+                  </option>
+                ))}
+              </optgroup>
+            </select>
+          </label>
+          <ChatMessageInput
+            ref={input}
+            enterKeyHint="send"
+            aria-label={`给${mascotName}的消息`}
+            aria-describedby={notice || status ? noticeId : undefined}
+            placeholder={`询问${mascotName}`}
+            value={draft}
+            readOnly={pending}
             onChange={(event) => {
-              const prompt = event.target.value;
-              if (prompt === "dictation") {
-                toggleDictation();
-                return;
-              }
-              setDraft((current) =>
-                current ? current + "\n" + prompt : prompt,
-              );
+              setDraft(event.target.value);
               setError("");
-              input.current?.focus({ preventScroll: true });
             }}
-          >
-            <option value="" disabled>
-              更多输入选项
-            </option>
-            <option value="dictation">
-              {dictation.listening ? "结束听写" : "开始听写"}
-            </option>
-            <optgroup label="快捷提问" disabled={dictation.listening}>
-              {chatScenes.map(({ title, prompt }) => (
-                <option key={title} value={prompt}>
-                  {title}
-                </option>
-              ))}
-            </optgroup>
-          </select>
-        </label>
-        <ChatMessageInput
-          ref={input}
-          enterKeyHint="send"
-          aria-label={`给${mascotName}的消息`}
-          aria-describedby={notice || status ? noticeId : undefined}
-          placeholder={`询问${mascotName}`}
-          value={draft}
-          readOnly={pending}
-          onChange={(event) => {
-            setDraft(event.target.value);
-            setError("");
+          />
+          <BoardChatModelSelect
+            groups={groups}
+            selected={selected}
+            effortOptions={
+              reasoning?.levels.map((value) => ({
+                value,
+                label: effortLabels[value],
+              })) ?? []
+            }
+            effort={effortOverride ?? reasoning?.defaultLevel}
+            onEffortChange={setPreferredEffort}
+            disabled={pending || loadingModel || !groups.length}
+            placeholder={
+              loadingModel
+                ? "加载模型…"
+                : groups.length
+                  ? "选择模型"
+                  : "暂无模型"
+            }
+            onChange={(binding) => {
+              setChosenModel(binding);
+              setError("");
+            }}
+          />
+          {message && !pending && !dictation.listening && (
+            <button
+              type="submit"
+              className="board-chat-send"
+              aria-label="发送消息"
+              disabled={!canSend}
+            >
+              发送
+            </button>
+          )}
+        </div>
+        <button
+          type="button"
+          className="board-chat-toggle"
+          aria-controls={controlsId}
+          aria-expanded={!collapsed}
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          onClick={() => {
+            setCollapsed(!collapsed);
+            if (collapsed) {
+              requestAnimationFrame(() =>
+                input.current?.focus({ preventScroll: true }),
+              );
+            } else if (dictation.listening) {
+              dictation.stop();
+            }
           }}
-        />
-        <label
-          className="board-chat-tool board-chat-select board-chat-language"
-          title="听写语言"
         >
-          <span aria-hidden="true">{language === "zh-CN" ? "中" : "英"}</span>
-          <ChevronDown size={13} aria-hidden="true" />
-          <select
-            aria-label="听写语言"
-            value={language}
-            disabled={pending || dictation.listening}
-            onChange={(event) => setLanguage(event.target.value)}
-          >
-            <option value="zh-CN">中文（普通话）</option>
-            <option value="en-US">English (US)</option>
-          </select>
-        </label>
-        {message && !pending && !dictation.listening && (
-          <button
-            type="submit"
-            className="board-chat-send"
-            aria-label="发送消息"
-            disabled={!canSend}
-          >
-            发送
-          </button>
-        )}
+          <span aria-hidden="true">
+            {collapsed ? (
+              <MessageCircle size={21} />
+            ) : (
+              <ChevronsRight size={18} />
+            )}
+          </span>
+        </button>
       </div>
     </form>
   );

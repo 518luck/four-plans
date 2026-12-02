@@ -115,7 +115,7 @@ export const Trash2 = animatedIcon(Trash2Icon, Static.Trash2);
 const arrowTrack =
   "M5 8a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3Z";
 
-export function RecurringNavIcon({ size = 24 }: { size?: number }) {
+export function RecurringIcon({ size = 24 }: { size?: number }) {
   const ref = useRef<SVGSVGElement>(null);
   useEffect(() => {
     const icon = ref.current;
@@ -146,7 +146,7 @@ export function RecurringNavIcon({ size = 24 }: { size?: number }) {
   return (
     <svg
       ref={ref}
-      className="recurring-nav-icon"
+      className="recurring-icon"
       width={size}
       height={size}
       viewBox="0 0 24 24"
