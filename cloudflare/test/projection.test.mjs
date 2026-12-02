@@ -2,6 +2,40 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
 
+test("a scheduled single-day task previews in Three, becomes Today, then carries over", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const task = await f.create("today", "2026-10-16", "周五寄出样品");
+  const scheduled = { id: task.id, bucket: "today", date: task.date };
+
+  for (const [date, placement] of [
+    ["2026-10-13", null],
+    ["2026-10-14", "three"],
+    ["2026-10-15", "three"],
+    ["2026-10-16", "today"],
+    ["2026-10-17", "carryover"],
+  ]) {
+    await f.now(`${date}T00:05:00+08:00`);
+    const board = await (await f.send("GET", "/api/board")).json();
+    assert.equal(board.date, date);
+    for (const [bucket, tasks] of Object.entries({
+      ...board.buckets,
+      carryover: board.carryovers,
+    })) {
+      assert.deepEqual(
+        tasks.map(({ id, bucket, date }) => ({ id, bucket, date })),
+        bucket === placement ? [scheduled] : [],
+        `${date} ${bucket}`,
+      );
+    }
+    const details = await (await f.send("GET", "/api/statistics/day")).json();
+    assert.deepEqual(
+      details.uncompleted.map(({ id }) => id),
+      placement === "today" ? [task.id] : [],
+    );
+  }
+});
+
 for (const [bucket, date] of [
   ["week", "2026-10-18"],
   ["month", "2026-10-31"],

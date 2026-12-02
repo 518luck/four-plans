@@ -278,6 +278,8 @@ export function projectTask(
   switch (task.bucket) {
     case "today":
       if (task.date === date) return { task, placement: "today" };
+      if (!task.recurringId && date < task.date && task.date <= bounds.three.end)
+        return { task, placement: "three" };
       break;
     case "three":
       end = addDays(task.date, 2);
