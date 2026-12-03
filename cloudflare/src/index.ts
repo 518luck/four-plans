@@ -1,3 +1,5 @@
+import { loadSpeechBinding, saveSpeechBinding, synthesizeSpeech } from "./speech";
+import { reminderAt } from "../../shared/planConversation.mjs";
 import type {
   AiChatStreamEvent,
   Task,
@@ -303,15 +305,8 @@ async function checkAndSendReminders(
   ).results;
   const tasks = rows.map(taskFromRow);
   for (const task of tasks) {
-    if (!task.reminderTime) continue;
-    const taskDate = new Date(
-      `${task.reminderDate}T${task.reminderTime}:00+08:00`,
-    );
-    if (isNaN(taskDate.getTime())) continue;
-    const triggerTime = new Date(
-      taskDate.getTime() - (task.reminderAdvance || 0) * 60000,
-    );
-    if (now.getTime() < triggerTime.getTime()) continue;
+    const due = reminderAt(task);
+    if (!Number.isFinite(due) || now.getTime() < due) continue;
 
     const priorityTag = task.priority ? " · 今日重点" : "";
     const advanceText =
@@ -1354,10 +1349,21 @@ async function api(request: Request, env: Env): Promise<Response> {
     const tasks = await readTasks(db);
     return json(dayDetail(tasks, date));
   }
+  if (path === "/api/assistant/speech/settings") {
+    if (request.method === "GET") return json(await loadSpeechBinding(db));
+    if (request.method === "PUT") {
+      const body = await input(request, ["providerId", "model", "voice"]);
+      return json(await saveSpeechBinding(db, body, stamp));
+    }
+  }
+  if (path === "/api/assistant/speech" && request.method === "POST") {
+    const body = await input(request, ["text", "preview"], 32 * 1024);
+    return synthesizeSpeech(db, body, request.signal);
+  }
   if (path === "/api/assistant/settings") {
     if (request.method === "GET") return json(await loadMascotSettings(db));
     if (request.method === "PUT") {
-      const body = await input(request, ["providerId", "model", "persona"]);
+      const body = await input(request, ["providerId", "model", "persona", "personality"]);
       return json(await saveMascotSettings(db, body, stamp));
     }
   }
@@ -1394,6 +1400,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         "model",
         "includeContext",
         "reasoningEffort",
+        "opening",
       ],
       64 * 1024,
     );

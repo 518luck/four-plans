@@ -1,3 +1,4 @@
+import { modelKind, speechModels } from "../../shared/modelCatalog.mts";
 import type {
   LlmProviderConfig,
   QuitAdviceProtocol,
@@ -5,6 +6,22 @@ import type {
 
 export function isConfiguredProvider(provider: LlmProviderConfig): boolean {
   return Boolean(provider.baseUrl && provider.hasApiKey);
+}
+
+export function isTextProvider(provider: LlmProviderConfig) {
+  return (
+    isConfiguredProvider(provider) &&
+    (provider.models.some((m) => modelKind(m) === "text") ||
+      (!provider.models.length && !speechModels(provider).length) ||
+      Boolean(
+        provider.defaultModel &&
+        modelKind(
+          provider.models.find((m) => m.id === provider.defaultModel) ?? {
+            id: provider.defaultModel,
+          },
+        ) === "text",
+      ))
+  );
 }
 
 export interface LlmProviderPreset {
@@ -37,6 +54,14 @@ export const LLM_PROVIDERS: readonly LlmProviderPreset[] = [
     baseUrl: "https://api.openai.com/v1",
     defaultModel: "gpt-4o-mini",
     models: ["gpt-4o-mini", "gpt-4.1-mini"],
+  },
+  {
+    id: "siliconflow",
+    name: "硅基流动 (SiliconFlow)",
+    protocol: "openai",
+    baseUrl: "https://api.siliconflow.cn/v1",
+    defaultModel: "",
+    models: [],
   },
   {
     id: "anthropic",

@@ -1,3 +1,4 @@
+import { modelKind } from "../../shared/modelCatalog.mts";
 import type {
   LlmProviderConfig,
   MascotChatSettings,
@@ -22,13 +23,20 @@ export function getChatModels(
   const groups = available
     .map((provider) => {
       const models = new Map(
-        provider.models.map(({ id, label }) => [id, label]),
+        provider.models
+          .filter((model) => modelKind(model) === "text")
+          .map(({ id, label }) => [id, label]),
       );
       // A saved binding can use a model ID entered by hand.
       for (const binding of [preferred, explicit]) {
         if (
           binding?.providerId === provider.id &&
           binding.model &&
+          modelKind(
+            provider.models.find((m) => m.id === binding.model) ?? {
+              id: binding.model,
+            },
+          ) === "text" &&
           !models.has(binding.model)
         ) {
           models.set(binding.model, undefined);
@@ -57,7 +65,9 @@ export function getChatModels(
     const first = groups[0];
     selected = {
       providerId: first.id,
-      model: first.defaultModel || first.models[0].id,
+      model:
+        first.models.find((m) => m.id === first.defaultModel)?.id ??
+        first.models[0].id,
     };
   }
   return { groups, options, selected };

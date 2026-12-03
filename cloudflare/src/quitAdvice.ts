@@ -1,3 +1,4 @@
+import { modelKind } from "../../shared/modelCatalog.mjs";
 import type {
   QuitAdvice,
   QuitAdviceFavorite,
@@ -97,7 +98,11 @@ async function resolveAdviceBinding(db: DB, binding: AdviceBinding) {
   const provider = providers.find(({ id }) => id === binding.providerId);
   if (!provider?.apiKey || !provider.baseUrl) return null;
   const model = binding.model || provider.defaultModel;
-  return model ? { provider, model } : null;
+  return model &&
+    modelKind(provider.models.find((m) => m.id === model) ?? { id: model }) ===
+      "text"
+    ? { provider, model }
+    : null;
 }
 
 export async function saveAdviceSettings(
@@ -290,7 +295,11 @@ function formatDurationPrompt(totalSeconds: number): string {
   return `${minutes} 分钟`;
 }
 
-function buildAdvicePrompt(state: QuitSummary, now: Date, excludeText: string): string {
+function buildAdvicePrompt(
+  state: QuitSummary,
+  now: Date,
+  excludeText: string,
+): string {
   const parts: string[] = [];
   if (state.profile) {
     const elapsedSeconds = Math.max(
@@ -305,7 +314,9 @@ function buildAdvicePrompt(state: QuitSummary, now: Date, excludeText: string): 
     parts.push(`本轮已持续无烟：${formatDurationPrompt(elapsedSeconds)}`);
     parts.push(`大约少抽香烟：${Math.round(avoidedCigs)} 支`);
     parts.push(`大约省下金额：约 ${savedMoney.toFixed(1)} 元`);
-    parts.push(`累计扛住烟瘾：${state.cravingCount} 次，复吸记录：${state.relapseCount} 次`);
+    parts.push(
+      `累计扛住烟瘾：${state.cravingCount} 次，复吸记录：${state.relapseCount} 次`,
+    );
     if (state.triggerStats.length > 0) {
       const topTriggers = state.triggerStats
         .slice(0, 2)
@@ -317,7 +328,9 @@ function buildAdvicePrompt(state: QuitSummary, now: Date, excludeText: string): 
     parts.push("用户正准备开启戒烟计划，处于迈出第一步前的犹豫或决心期。");
   }
   if (excludeText) {
-    parts.push(`上一条刚看过的内容（请换完全不同的角度，不要重复类似句式）：${excludeText}`);
+    parts.push(
+      `上一条刚看过的内容（请换完全不同的角度，不要重复类似句式）：${excludeText}`,
+    );
   }
   return parts.join("\n");
 }

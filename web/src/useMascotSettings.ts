@@ -1,5 +1,5 @@
 import { useEffect, useState, type RefObject } from "react";
-import { isConfiguredProvider } from "./llmProviders";
+import { isTextProvider } from "./llmProviders";
 import type {
   LlmProviderConfig,
   MascotChatSettings,
@@ -21,7 +21,10 @@ export function useMascotSettings(
   const [settings, setSettings] = useState<MascotChatSettings | null>(null);
   const [providerLoadError, setProviderLoadError] = useState("");
   const [settingsLoadError, setSettingsLoadError] = useState("");
-  const [saveError, setSaveError] = useState("");
+  const [saveError, setSaveError] = useState<{
+    field: "chat" | "personality";
+    message: string;
+  } | null>(null);
   const [pendingSettings, setPendingSettings] =
     useState<MascotChatSettings | null>(null);
   const [reloadCount, setReloadCount] = useState(0);
@@ -33,7 +36,7 @@ export function useMascotSettings(
     setSettings(null);
     setProviderLoadError("");
     setSettingsLoadError("");
-    setSaveError("");
+    setSaveError(null);
     setPendingSettings(null);
   }, [username]);
 
@@ -77,20 +80,25 @@ export function useMascotSettings(
     if (saving) return;
     const generation = sessionGeneration.current;
     setPendingSettings(next);
-    setSaveError("");
+    setSaveError(null);
     try {
       const saved = await saveMascotSettings(next);
       if (generation === sessionGeneration.current) setSettings(saved);
     } catch (error) {
       if (generation !== sessionGeneration.current) return;
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
-      else setSaveError((error as Error).message);
+      else
+        setSaveError({
+          field:
+            next.personality !== settings?.personality ? "personality" : "chat",
+          message: (error as Error).message,
+        });
     } finally {
       if (generation === sessionGeneration.current) setPendingSettings(null);
     }
   }
 
-  const available = providers?.filter(isConfiguredProvider) ?? [];
+  const available = providers?.filter(isTextProvider) ?? [];
   const bound = Boolean(
     settings?.model && available.some(({ id }) => id === settings.providerId),
   );
@@ -99,7 +107,7 @@ export function useMascotSettings(
     if (!settings || persona === settings.persona) return;
     const binding =
       providers !== null && !bound ? { providerId: "", model: "" } : settings;
-    void save({ ...binding, persona });
+    void save({ ...settings, ...binding, persona });
   }
 
   return {
@@ -113,6 +121,7 @@ export function useMascotSettings(
     saving,
     selectedPersona:
       pendingSettings?.persona ?? settings?.persona ?? "quit_coach",
+    selectedPersonality: pendingSettings?.personality ?? settings?.personality,
     reload: () => setReloadCount((count) => count + 1),
     save,
     changePersona,

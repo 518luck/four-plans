@@ -2,7 +2,7 @@
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  padding: 4px 9px;
+  padding: 8px 10px;
   border: 1px solid var(--border);
   border-radius: 9px;
   background: var(--surface);
@@ -14,12 +14,16 @@
   background: var(--surface-muted);
 }
 
-.skin-setting > div:first-child {
+.skin-setting-summary {
+  display: flex;
+  align-items: center;
+  gap: 12px;
   min-width: 0;
   overflow-wrap: anywhere;
 }
 
-.skin-setting boop-face {
+.skin-setting-summary boop-face {
+  flex: none;
   pointer-events: none;
 }
 
@@ -226,7 +230,7 @@
   color: var(--accent-contrast);
 }
 
-:root[data-theme="dark"] .skin-setting-trigger boop-face:not([skin]) {
+:root[data-theme="dark"] .skin-setting-summary boop-face:not([skin]) {
   background: #888;
   border-radius: 25%;
 }

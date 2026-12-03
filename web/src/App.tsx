@@ -48,7 +48,6 @@ import {
   Pencil,
   Plus,
   RecurringIcon,
-  RotateCcw,
   Sun,
   Target,
   Trash2,
@@ -91,6 +90,7 @@ import StarSea from "./StarSea";
 import RecurringPanel from "./RecurringPanel";
 import PlanReviewPanel from "./PlanReviewPanel";
 import type { SettingsSectionId } from "./SettingsPage";
+import { useSpeechSettings } from "./useSpeechSettings";
 import { useMascotSettings } from "./useMascotSettings";
 import { useMascotAppearance } from "./useMascotAppearance";
 import {
@@ -736,17 +736,6 @@ function TaskRow({
         )}
         {task.notes && <p className="task-notes">{task.notes}</p>}
         <div className="task-meta">
-          {task.done && (
-            <button
-              className="inline-action undo-completion"
-              aria-label={`撤销完成并恢复任务：${task.title}`}
-              disabled={busy}
-              onClick={onToggle}
-            >
-              <RotateCcw size={12} />
-              撤销完成
-            </button>
-          )}
           {priority && (
             <span className="focus-tag">
               <Star size={11} fill="currentColor" />
@@ -883,6 +872,7 @@ export default function App() {
   }, []);
   const theme: Theme = themeMode === "system" ? systemTheme : themeMode;
   const mascotAppearance = useMascotAppearance();
+  const [mascotSpeaking, setMascotSpeaking] = useState(false);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     document.documentElement.dataset.themeMode = themeMode;
@@ -1141,6 +1131,11 @@ export default function App() {
     };
   }, [activeDrag]);
   const username = session?.user?.username;
+  const speechSettings = useSpeechSettings(
+    username,
+    handleSessionExpired,
+    sessionGeneration,
+  );
   const mascotSettings = useMascotSettings(
     username,
     handleSessionExpired,
@@ -1631,6 +1626,7 @@ export default function App() {
                 size={48}
                 name={mascotAppearance.name}
                 skin={mascotAppearance.skins[theme]}
+                speaking={mascotSpeaking}
                 waiting={mascot.aiChat.waiting || mascot.quit.waiting}
                 typing={mascot.aiChat.typing || mascot.quit.typing}
                 feedback={mascot.feedback}
@@ -1872,6 +1868,7 @@ export default function App() {
                 )
               }
               mascotSettings={mascotSettings}
+              speechSettings={speechSettings}
               targetSection={settingsTarget}
               onSectionOpened={clearSettingsTarget}
               themeToggle={themeToggle()}
@@ -2118,11 +2115,7 @@ export default function App() {
                                 ? "这一格的计划都完成了"
                                 : definition.empty}
                             </strong>
-                            <p>
-                              {completed.length
-                                ? "需要继续做？可在下方撤销完成。"
-                                : definition.hint}
-                            </p>
+                            {!completed.length && <p>{definition.hint}</p>}
                           </div>
                         )}
                         {completed.length > 0 && (
@@ -2159,6 +2152,20 @@ export default function App() {
         )}
         {view !== "chat" && (
           <BoardChatInput
+            key={session.user.username}
+            board={currentBoard}
+            onOverview={view === "board"}
+            username={session.user.username}
+            allowOpening={
+              mascotAppearance.proactive && sync === "synced" &&
+              !busy && !editor && !remove && !purge && !showRules && !activeDrag
+            }
+            speechBinding={
+              mascotAppearance.readAloud && mascotSettings.providers?.some(
+                p => p.protocol === "openai" && p.hasApiKey && p.id === speechSettings.binding?.providerId
+              ) ? speechSettings.binding : null
+            }
+            onSpeaking={setMascotSpeaking}
             config={mascotSettings}
             mascotName={mascotAppearance.name}
             replyAnchor={replyAnchor}

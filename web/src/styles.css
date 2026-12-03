@@ -1440,11 +1440,6 @@ summary {
 .inline-action:hover {
   text-decoration: underline;
 }
-.undo-completion {
-  font-size: 11px;
-  padding: 5px 0;
-  gap: 5px;
-}
 .task-actions {
   display: flex;
   opacity: 0;

@@ -590,3 +590,259 @@ test("chat sends only the latest 24 messages and persists nothing on upstream fa
   );
   assert.deepEqual(await json(f, "GET", path), before);
 });
+
+test("接话复核计划，首轮完整保存，同一请求重试后能接着聊", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      calls.push(await request.json());
+      return completion("你最想先写哪部分？");
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  const date = "2026-10-13";
+  const task = await f.create("today", date, "整理周报", true);
+  const opening = {
+    kind: "focus",
+    taskId: task.id,
+    version: task.version,
+    date,
+  };
+  const input = {
+    ...binding,
+    content: "先写个提纲",
+    requestId: "f".repeat(32),
+    opening,
+  };
+  const send = (body, status) => json(f, "POST", sendPath, body, status);
+  const stale = await send(
+    { ...input, opening: { ...opening, version: task.version + 1 } },
+    409,
+  );
+  assert.equal(stale.code, "opening_changed");
+  assert.equal(
+    (await f.db.prepare("SELECT COUNT(*) n FROM ai_chat_sessions").first()).n,
+    0,
+  );
+  assert.equal(calls.length, 0);
+  const first = await send(input);
+  const { session, messages } = await json(
+    f,
+    "GET",
+    sessions + "/" + first.session.id,
+  );
+  assert.equal(session.title, task.title);
+  assert.equal(session.includeContext, false);
+  assert.deepEqual(
+    messages.map((m) => m.role),
+    ["assistant", "user", "assistant"],
+  );
+  assert.match(messages[0].content, /整理周报/);
+  assert.deepEqual(
+    calls[0].messages.slice(-2).map((m) => m.content),
+    [messages[0].content, input.content],
+  );
+  await json(f, "PATCH", "/api/tasks/" + task.id, {
+    version: task.version,
+    done: true,
+  });
+  assert.deepEqual(await send(input), first);
+  assert.equal(calls.length, 1);
+  await send({ ...binding, content: "先写成果", sessionId: session.id });
+  assert.deepEqual(
+    calls
+      .at(-1)
+      .messages.slice(-4)
+      .map((m) => m.content),
+    [...messages.map((m) => m.content), "先写成果"],
+  );
+  assert.equal(
+    (await send({ ...input, requestId: "d".repeat(32) }, 409)).code,
+    "opening_changed",
+  );
+});
+
+test("按计划设定的提前量发起话题，未到点时不能开启提醒对话", async (t) => {
+  const f = await fixture(t, {
+    outboundService: async () => completion("好。"),
+  });
+  await f.setup();
+  await addProvider(f);
+  const date = "2026-10-13";
+  const task = await json(
+    f,
+    "POST",
+    "/api/tasks",
+    {
+      bucket: "week",
+      date,
+      title: "联系客户",
+      reminderTime: "09:15",
+      reminderAdvance: 15,
+    },
+    201,
+  );
+  const input = {
+    ...binding,
+    content: "我现在有空",
+    opening: { kind: "reminder", taskId: task.id, version: task.version, date },
+  };
+  await f.now(date + "T00:59:59Z");
+  assert.equal(
+    (await json(f, "POST", sendPath, input, 409)).code,
+    "opening_changed",
+  );
+  await f.now(date + "T01:00:00Z");
+  const { session } = await json(f, "POST", sendPath, input);
+  assert.match(
+    (await json(f, "GET", sessions + "/" + session.id)).messages[0].content,
+    /09:15/,
+  );
+});
+
+test("Anthropic gets the real opener and failed first replies leave no chat behind", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      calls.push(await request.json());
+      return calls.length === 1
+        ? new Response("unavailable", { status: 503 })
+        : Response.json({
+            content: [{ type: "text", text: "先写第一句吧。" }],
+          });
+    },
+  });
+  await f.setup();
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    id: "native",
+    name: "测试",
+    protocol: "anthropic",
+    baseUrl: "https://native.test",
+    apiKey: "fixture-key",
+  });
+  const date = "2026-10-13";
+  const task = await f.create("today", date, "起草邀请", true);
+  const input = {
+    providerId: "native",
+    model: "claude-sonnet-5-5",
+    requestId: "b".repeat(32),
+    content: "怎么开头？",
+    opening: { kind: "focus", taskId: task.id, version: task.version, date },
+  };
+  assert.equal((await f.send("POST", sendPath, input)).ok, false);
+  assert.equal((await json(f, "GET", sessions)).sessions.length, 0);
+  const { session } = await json(f, "POST", sendPath, input);
+  const { messages } = await json(f, "GET", sessions + "/" + session.id);
+  assert.equal(calls[1].messages[0].role, "user");
+  assert.deepEqual(
+    calls[1].messages.slice(-2),
+    messages.slice(0, 2).map(({ role, content }) => ({ role, content })),
+  );
+});
+
+test("没有计划也可以接闲聊，开场与后续回复保存在同一会话", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      calls.push(await request.json());
+      return completion("哪一句最容易跟着哼出来？");
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  const input = {
+    ...binding,
+    content: "我最近在循环一首老歌",
+    requestId: "8".repeat(32),
+  };
+  const send = (body, status) => json(f, "POST", sendPath, body, status);
+  await send(
+    { ...input, opening: { kind: "smallTalk", lineId: "unknown" } },
+    400,
+  );
+  assert.equal((await json(f, "GET", sessions)).sessions.length, 0);
+  const first = await send({
+    ...input,
+    opening: { kind: "smallTalk", lineId: "song" },
+  });
+  const { session, messages } = await json(
+    f,
+    "GET",
+    sessions + "/" + first.session.id,
+  );
+  assert.equal(session.title, "最近在听的歌");
+  assert.equal(session.includeContext, false);
+  assert.deepEqual(
+    messages.map((m) => m.role),
+    ["assistant", "user", "assistant"],
+  );
+  assert.match(messages[0].content, /听完还想再放一遍/);
+  assert.match(calls[0].messages[0].content, /主动发起的闲聊/);
+  assert.deepEqual(
+    calls[0].messages.slice(-2).map((m) => m.content),
+    [messages[0].content, input.content],
+  );
+  await send({ ...binding, sessionId: session.id, content: "副歌那句" });
+  assert.deepEqual(
+    calls[1].messages.slice(-4).map((m) => m.content),
+    [...messages.map((m) => m.content), "副歌那句"],
+  );
+});
+
+test("性格随设置保存，续聊使用新语气并保留看到的原始开场", async (t) => {
+  const prompts = [];
+  const f = await fixture(t, {
+    outboundService: async (req) => {
+      const body = await req.json();
+      prompts.push(body.messages);
+      return completion("好。");
+    },
+  });
+  await f.setup();
+  const path = "/api/assistant/settings";
+  const old = { providerId: "", model: "", persona: "general" };
+  await f.db
+    .prepare(
+      "INSERT OR REPLACE INTO settings(key,value,updated_at) VALUES('mascot_chat_settings',?,?)",
+    )
+    .bind(JSON.stringify(old), new Date().toISOString())
+    .run();
+  assert.deepEqual(await json(f, "GET", path), {
+    ...old,
+    personality: "easygoing",
+  });
+  await json(f, "PUT", path, { ...old, personality: "chatty" });
+  await json(f, "PUT", path, { ...old, personality: "toString" }, 400);
+  assert.equal((await json(f, "PUT", path, old)).personality, "chatty");
+  await addProvider(f);
+  const send = (body) => json(f, "POST", sendPath, { ...binding, ...body });
+  const first = await send({
+    content: "讲讲今天的事",
+    opening: { kind: "smallTalk", lineId: "last-check", personality: "chatty" },
+  });
+  assert.match(prompts[0][0].content, /聊天性格是「话痨」/);
+  assert.match(prompts[0].at(-2).content, /整张清单/);
+  await json(f, "PUT", path, { ...old, personality: "quiet" });
+  await send({ sessionId: first.session.id, content: "然后呢" });
+  assert.match(prompts[1][0].content, /聊天性格是「沉默寡言」/);
+  assert.match(prompts[1][0].content, /通用助手/);
+  assert.equal(prompts[1][1].content, prompts[0].at(-2).content);
+  await send({
+    content: "好",
+    opening: { kind: "smallTalk", lineId: "song", personality: "cheerful" },
+  });
+  assert.match(prompts[2].at(-2).content, /心情变亮/);
+  assert.match(prompts[2][0].content, /沉默寡言/);
+  await json(
+    f,
+    "POST",
+    sendPath,
+    {
+      ...binding,
+      content: "你好",
+      opening: { kind: "smallTalk", lineId: "song", personality: "invalid" },
+    },
+    400,
+  );
+});

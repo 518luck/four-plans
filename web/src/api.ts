@@ -373,7 +373,7 @@ async function readChatStream(
           case "done":
             return event.result;
           case "error":
-            throw new ApiError(event.error, event.status);
+            throw new ApiError(event.error, event.status, event.code);
         }
       }
       if (done) throw new ApiError("回复传输中断，请重试", 502);

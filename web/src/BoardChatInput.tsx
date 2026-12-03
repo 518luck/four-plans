@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { ChevronsRight, MessageCircle, Plus } from "lucide-react";
-import type { ReasoningEffort } from "../../shared/contracts";
+import type { Board, ReasoningEffort, SpeechBinding } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mts";
 import BoardChatModelSelect from "./BoardChatModelSelect";
 import MascotReplyBubble, { MascotReplyPortal } from "./MascotReplyBubble";
@@ -9,6 +9,8 @@ import { chatScenes } from "./aiChatScenes";
 import { ApiError, sendAiChatMessage } from "./api";
 import { ChatMessageInput } from "./ChatMessageInput";
 import type { BoopFaceUpdate } from "./interactions";
+import { usePlanOpening, type PlanTopic } from "./usePlanOpening";
+import { speakMascot } from "./mascotSpeech";
 import { useChatDictation } from "./useChatDictation";
 import type { MascotSettingsState } from "./useMascotSettings";
 
@@ -23,12 +25,24 @@ const effortLabels: Record<ReasoningEffort, string> = {
 };
 
 export default function BoardChatInput({
+  board,
+  onOverview,
+  allowOpening,
+  username,
+  speechBinding,
+  onSpeaking,
   config,
   mascotName,
   replyAnchor,
   onMascotChange,
   onUnauthorized,
 }: {
+  board: Board | null;
+  onOverview: boolean;
+  allowOpening: boolean;
+  username: string;
+  speechBinding?: SpeechBinding | null;
+  onSpeaking: (active: boolean) => void;
   config: MascotSettingsState;
   mascotName: string;
   replyAnchor: HTMLDivElement | null;
@@ -44,6 +58,10 @@ export default function BoardChatInput({
   const [chosenModel, setChosenModel] = useState<ChatModelBinding | null>(null);
   const [preferredEffort, setPreferredEffort] = useState<ReasoningEffort>();
   const [sessionId, setSessionId] = useState<string>();
+  const [topic, setTopic] = useState<
+    (PlanTopic & { sessionId?: string }) | null
+  >(null);
+  const firstSend = useRef<{ content: string; id: string } | null>(null);
   const [pending, setPending] = useState(false);
   const [reply, setReply] = useState<string | null>(null);
   const dismissReply = useCallback(() => setReply(null), []);
@@ -88,19 +106,68 @@ export default function BoardChatInput({
     !loadingModel &&
     !modelNotice,
   );
+  const { offer, dismiss: dismissOffer } = usePlanOpening(
+    board,
+    Boolean(
+      onOverview &&
+      allowOpening &&
+      config.settings &&
+      board &&
+      !topic &&
+      !draft &&
+      !dictation.listening &&
+      !pending &&
+      reply === null &&
+      !error,
+    ),
+    username,
+    config.settings?.personality,
+  );
+  const [speechError, setSpeechError] = useState("");
+  const speech =
+    onOverview && speechBinding
+      ? offer?.text || (!pending ? reply : null)
+      : null;
+  useEffect(() => {
+    setSpeechError("");
+    if (!speech || !speechBinding || document.hidden || !document.hasFocus()) return;
+    return speakMascot(speech, { model: speechBinding.model, onSpeaking, onError: setSpeechError });
+  }, [speech, speechBinding, onSpeaking]);
+
+  const leaveTopic = useCallback(() => {
+    request.current?.abort();
+    request.current = null;
+    firstSend.current = null;
+    setPending(false);
+    setTopic(null);
+    setReply(null);
+    setError("");
+  }, []);
+  useEffect(() => {
+    if (!onOverview && topic) leaveTopic();
+  }, [onOverview, topic, leaveTopic]);
+
+  function engage() {
+    if (!offer) return;
+    setTopic(offer);
+    dismissOffer();
+    setCollapsed(false);
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  }
+
   const typing = Boolean(message) && !pending && !collapsed;
-  const notice = error || (message && modelNotice);
+  const visibleReply = reply?.trimStart() ? reply : null;
+  const thinking = pending && reply !== null && !visibleReply;
+  const notice = error || ((message || topic) && modelNotice);
   const status = dictation.listening
     ? "正在听写…"
-    : pending
-      ? "正在回复…"
-      : message && loadingModel
-        ? "正在加载模型…"
-        : "";
+    : message && loadingModel
+      ? "正在加载模型…"
+      : "";
 
   useEffect(() => {
-    onMascotChange({ typing, waiting: pending });
-  }, [typing, pending, onMascotChange]);
+    onMascotChange({ typing, waiting: thinking });
+  }, [typing, thinking, onMascotChange]);
 
   useEffect(
     () => () => {
@@ -116,6 +183,13 @@ export default function BoardChatInput({
       setError("消息需为 1–4000 字");
       return;
     }
+    const targetSession = topic ? topic.sessionId : sessionId;
+    if (topic && !targetSession && firstSend.current?.content !== message) {
+      firstSend.current = {
+        content: message,
+        id: crypto.randomUUID().replaceAll("-", ""),
+      };
+    }
     const controller = new AbortController();
     request.current = controller;
     setPending(true);
@@ -125,10 +199,13 @@ export default function BoardChatInput({
       const result = await sendAiChatMessage(
         {
           content: message,
-          sessionId,
+          sessionId: targetSession,
+          opening: topic && !targetSession ? topic.opening : undefined,
+          requestId:
+            topic && !targetSession ? firstSend.current?.id : undefined,
           ...selected,
           reasoningEffort: effortOverride,
-          persona: sessionId ? undefined : config.settings?.persona,
+          persona: targetSession ? undefined : config.settings?.persona,
         },
         controller.signal,
         (delta) => {
@@ -137,7 +214,10 @@ export default function BoardChatInput({
         },
       );
       if (controller.signal.aborted) return;
-      setSessionId(result.session.id);
+      if (topic) {
+        setTopic({ ...topic, sessionId: result.session.id });
+        firstSend.current = null;
+      } else setSessionId(result.session.id);
       setChosenModel({
         providerId: result.session.providerId,
         model: result.session.model,
@@ -146,7 +226,7 @@ export default function BoardChatInput({
       setReply((text) =>
         text === null ? null : result.assistantMessage.content,
       );
-      onMascotChange({ action: "affirm" });
+      if (!onOverview || !speechBinding) onMascotChange({ action: "affirm" });
     } catch (cause) {
       if (controller.signal.aborted) return;
       setReply(null);
@@ -174,15 +254,57 @@ export default function BoardChatInput({
       }}
     >
       <MascotReplyPortal anchor={replyAnchor}>
-        {reply && (
+        {thinking && (
+          <span
+            key="thinking"
+            className="mascot-thinking"
+            role="status"
+            aria-label={`${mascotName}正在思考`}
+          >
+            <i />
+            <i />
+            <i />
+          </span>
+        )}
+        {offer && (
           <MascotReplyBubble
+            key="opening"
+            opening
             name={mascotName}
-            text={reply}
+            text={offer.text}
+            pending={false}
+            speechError={speechError}
+            onDismiss={dismissOffer}
+          >
+            <div className="mascot-opening-actions">
+              <button type="button" onClick={engage}>
+                接着聊
+              </button>
+              <button type="button" onClick={dismissOffer}>
+                先不聊
+              </button>
+            </div>
+          </MascotReplyBubble>
+        )}
+        {visibleReply && (
+          <MascotReplyBubble
+            key="reply"
+            name={mascotName}
+            text={visibleReply}
             pending={pending}
+            speechError={speechError}
             onDismiss={dismissReply}
           />
         )}
       </MascotReplyPortal>
+      {topic && onOverview && (
+        <div className="board-chat-notice board-chat-topic" hidden={collapsed}>
+          <span>正在聊「{topic.title}」</span>
+          <button type="button" onClick={leaveTopic}>
+            退出话题
+          </button>
+        </div>
+      )}
       {notice ? (
         <p
           className="board-chat-notice"
@@ -260,8 +382,9 @@ export default function BoardChatInput({
             enterKeyHint="send"
             aria-label={`给${mascotName}的消息`}
             aria-describedby={notice || status ? noticeId : undefined}
-            placeholder={`询问${mascotName}`}
-            value={draft}
+            placeholder={pending ? "" : `询问${mascotName}`}
+            // Keep the draft available for retry while the submitted text leaves the field.
+            value={pending ? "" : draft}
             readOnly={pending}
             onChange={(event) => {
               setDraft(event.target.value);

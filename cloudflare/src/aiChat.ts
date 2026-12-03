@@ -1,3 +1,14 @@
+import {
+  openingText,
+  reminderAt,
+  smallTalkLines,
+  smallTalkText,
+} from "../../shared/planConversation.mjs";
+import {
+  defaultPersonality,
+  isPersonality,
+  personalityProfile,
+} from "../../shared/mascotPersonalities.mjs";
 import { CHAT_PERSONA_LABELS } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import type {
@@ -8,7 +19,16 @@ import type {
   AiChatSessionSummary,
 } from "../../shared/contracts";
 import { randomToken } from "./auth";
-import { bad, boolean, HttpError, text } from "./domain";
+import {
+  bad,
+  beijingDate,
+  boolean,
+  HttpError,
+  projectTask,
+  taskFromRow,
+  text,
+  type Row,
+} from "./domain";
 import { requireLlmProvider, requestLlmMessages } from "./llm";
 import {
   buildAssistantContext,
@@ -201,6 +221,82 @@ async function requirePendingSend(db: DB, requestId: string | null) {
     throw new HttpError(409, "回复已生成", "already_completed");
 }
 
+// If the first reply was saved before the connection broke, resume that topic.
+async function completedOpening(db: DB, requestId: string, content: string) {
+  const id = await db
+    .prepare(
+      "SELECT session_id FROM ai_chat_messages WHERE id = ? AND role = 'assistant'",
+    )
+    .bind(requestId)
+    .first<string>("session_id");
+  if (!id) return null;
+  const { session, messages } = await getAiChatSession(db, id);
+  const [opener, userMessage, assistantMessage] = messages;
+  if (
+    opener?.role !== "assistant" ||
+    userMessage?.role !== "user" ||
+    userMessage.content !== content ||
+    assistantMessage?.id !== requestId
+  )
+    throw new HttpError(409, "聊天请求已使用", "already_completed");
+  return { session, userMessage, assistantMessage };
+}
+
+async function resolveOpening(db: DB, value: unknown, now: Date) {
+  if (!value || typeof value !== "object") return bad("无效的对话话题");
+  const {
+    kind,
+    lineId,
+    taskId,
+    date,
+    version,
+    personality = defaultPersonality,
+  } = value as Record<string, unknown>;
+  if (!isPersonality(personality)) return bad("无效的开场性格");
+  if (kind === "smallTalk") {
+    const line = smallTalkLines.find((line) => line.id === lineId);
+    if (!line) return bad("无效的闲聊话题");
+    return { kind, title: line.title, text: smallTalkText(line, personality) };
+  }
+  if (
+    (kind !== "focus" && kind !== "reminder") ||
+    typeof taskId !== "string" ||
+    typeof date !== "string" ||
+    !Number.isSafeInteger(version)
+  )
+    return bad("无效的对话话题");
+  const row = await db
+    .prepare(
+      "SELECT * FROM tasks WHERE user_id = 1 AND id = ? AND deleted_at IS NULL",
+    )
+    .bind(taskId)
+    .first<Row>();
+  const task = row && taskFromRow(row);
+  const due = task && reminderAt(task);
+  if (
+    !task ||
+    task.done ||
+    task.cancelledAt ||
+    task.version !== version ||
+    date !== beijingDate(now) ||
+    (kind === "focus" &&
+      (!task.priority || projectTask(task, date).placement !== "today")) ||
+    (kind === "reminder" &&
+      !(due && due <= now.getTime() && beijingDate(new Date(due)) === date))
+  ) {
+    throw new HttpError(
+      409,
+      "计划已更新。可以退出这个话题，再按当前计划提问。",
+      "opening_changed",
+    );
+  }
+  return {
+    kind,
+    title: task.title,
+    text: openingText(kind, task, personality),
+  };
+}
+
 export async function sendAiChatMessage(
   db: DB,
   body: Record<string, unknown>,
@@ -217,18 +313,24 @@ export async function sendAiChatMessage(
     body.sessionId === undefined
       ? null
       : await requireSession(db, text(body.sessionId));
+  if (current && body.opening !== undefined) bad("已有会话无法添加新的开场");
+  if (body.opening !== undefined && requestId) {
+    const completed = await completedOpening(db, requestId, content);
+    if (completed) return completed;
+  }
+  const opening =
+    body.opening === undefined
+      ? null
+      : await resolveOpening(db, body.opening, now);
+  const settings = await loadMascotSettings(db);
+  const profile = personalityProfile(settings.personality);
   const defaults =
-    !current && !options.providerId && !options.model
-      ? await loadMascotSettings(db)
-      : current;
+    current ?? (!options.providerId && !options.model ? settings : null);
   const providerId = options.providerId || defaults?.providerId || "";
   const model = options.model || defaults?.model || "";
-  const persona =
-    options.persona ??
-    defaults?.persona ??
-    (await loadMascotSettings(db)).persona;
+  const persona = options.persona ?? current?.persona ?? settings.persona;
   const includeContext =
-    options.includeContext ?? current?.includeContext ?? true;
+    options.includeContext ?? current?.includeContext ?? !opening;
   const provider = await requireLlmProvider(db, { providerId, model });
   const reasoningEffort = getReasoningOptions(
     provider.protocol,
@@ -249,8 +351,21 @@ export async function sendAiChatMessage(
     : [];
   const system = [
     `你是四格计划的 AI 助手，当前角色是${CHAT_PERSONA_LABELS[persona]}。${CHAT_PERSONA_PROMPTS[persona]}`,
+    `用户为你选的聊天性格是「${profile.label}」。用这种口吻回应：${profile.voice}`,
     "用自然、专业的语言帮助用户深入讨论。按问题需要展开，用 Markdown 段落、标题或列表组织较长回复。不要编造用户记录或替用户做医学诊断。",
   ];
+  if (opening) {
+    history.push({ role: "assistant", content: opening.text });
+    system.push(
+      opening.kind === "smallTalk"
+        ? "这是你主动发起的闲聊。接住对方刚说的具体内容，按所选性格的节奏自然回应；对方主动求建议时再给建议。"
+        : "用户正在接你刚刚发起的计划话题。顺着对方的意思回应，给出一个具体的下一步；对方想稍后再聊时就自然收住。",
+    );
+  }
+  // Anthropic requires the first message to have the user role.
+  if (provider.protocol === "anthropic" && history[0]?.role === "assistant") {
+    history.unshift({ role: "user", content: "请延续以下对话。" });
+  }
   if (includeContext) system.push(await buildAssistantContext(db, now));
   await requirePendingSend(db, requestId);
   const reply = await requestLlmMessages(provider, model, {
@@ -282,7 +397,9 @@ export async function sendAiChatMessage(
     createdAt: stamp,
   };
   const firstSentence = content.split(/[\n。！？!?]|\.(?=\s)/, 1)[0].trim();
-  const title = [...(firstSentence || content)].slice(0, 24).join("");
+  const title = [...(opening?.title || firstSentence || content)]
+    .slice(0, 24)
+    .join("");
   const saveSession = current
     ? db
         .prepare(
@@ -316,7 +433,16 @@ export async function sendAiChatMessage(
           stamp,
           requestId,
         );
-  const saveMessages = [userMessage, assistantMessage].map((message) =>
+  const messages = [userMessage, assistantMessage];
+  if (opening)
+    messages.unshift({
+      id: randomToken(12),
+      role: "assistant",
+      content: opening.text,
+      model: "",
+      createdAt: stamp,
+    });
+  const saveMessages = messages.map((message) =>
     db
       .prepare(
         `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at)
@@ -336,6 +462,10 @@ export async function sendAiChatMessage(
   const [saved] = await db.batch<SessionRow>([saveSession, ...saveMessages]);
   const row = saved.results[0];
   if (!row) {
+    if (opening && requestId) {
+      const completed = await completedOpening(db, requestId, content);
+      if (completed) return completed;
+    }
     await requirePendingSend(db, requestId);
     return missingSession();
   }

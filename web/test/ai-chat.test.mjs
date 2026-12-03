@@ -204,3 +204,26 @@ test("a stream error or unfinished reply rejects instead of completing the chat"
     assert.deepEqual(deltas, ["部分回复"]);
   }
 });
+
+test("chat menus exclude speech and transcription, including stale preferences", () => {
+  const mixed = {
+    ...provider("openai"),
+    protocol: "openai",
+    models: [
+      { id: "chat" },
+      { id: "tts-1" },
+      { id: "voice-alias", kind: "speech" },
+      { id: "whisper-1" },
+    ],
+    defaultModel: "tts-1",
+  };
+  const unbound = { providerId: "", model: "" };
+  const menu = getChatModels([mixed], unbound, null);
+  assert.deepEqual(menu.options, [{ providerId: "openai", model: "chat" }]);
+  assert.deepEqual(menu.selected, menu.options[0]);
+  assert.equal(
+    getChatModels([mixed], { providerId: "openai", model: "voice-alias" }, null)
+      .selected,
+    undefined,
+  );
+});

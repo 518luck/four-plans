@@ -330,11 +330,14 @@ export default function MascotSkinPicker({ theme, appearance }: Props) {
   const value = appearance.skins[theme];
   return (
     <div className="settings-row skin-setting">
-      <div>
-        {appearance.name}的皮肤
-        <small>
-          {theme === "dark" ? "深色模式" : "浅色模式"} · {skinTitle(value)}
-        </small>
+      <div className="skin-setting-summary">
+        <Preview skin={value} size={44} />
+        <div>
+          <strong>{appearance.name}</strong>
+          <small>
+            {theme === "dark" ? "深色模式" : "浅色模式"} · {skinTitle(value)}
+          </small>
+        </div>
       </div>
       <button
         type="button"
@@ -342,8 +345,7 @@ export default function MascotSkinPicker({ theme, appearance }: Props) {
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        <Preview skin={value} size={28} />
-        更换皮肤
+        名字与皮肤
         <ChevronRight size={14} aria-hidden="true" />
       </button>
       {open && (

@@ -1,3 +1,4 @@
+import { modelKind } from "../../shared/modelCatalog.mjs";
 import type {
   LlmProviderConfig,
   QuitAdviceModelOption,
@@ -32,6 +33,7 @@ export async function loadLlmProviders(db: DB): Promise<StoredLlmProvider[]> {
 export async function requireLlmProvider(
   db: DB,
   { providerId, model }: { providerId: string; model: string },
+  kind: "text" | "speech" = "text",
 ) {
   if (!providerId || !model) bad("请先选择一个已配置的模型");
   if (model.length > 256 || /[\s\p{Cc}]/u.test(model))
@@ -41,6 +43,15 @@ export async function requireLlmProvider(
   );
   if (!provider?.apiKey || !provider.baseUrl)
     throw new HttpError(400, "请选择已配置 API Key 的模型供应商");
+  const entry = provider.models.find((option) => option.id === model);
+  const actualKind = modelKind(entry ?? { id: model });
+  if (kind === "text" && actualKind !== "text") bad("请选择文本模型");
+  if (
+    kind === "speech" &&
+    (actualKind === "other" ||
+      (model === provider.defaultModel && actualKind === "text"))
+  )
+    bad("请选择语音合成模型");
   return provider;
 }
 
@@ -50,6 +61,14 @@ export function toPublicLlmProvider({
 }: StoredLlmProvider): LlmProviderConfig {
   return {
     ...provider,
+    defaultModel:
+      modelKind(
+        provider.models.find((m) => m.id === provider.defaultModel) ?? {
+          id: provider.defaultModel,
+        },
+      ) === "text"
+        ? provider.defaultModel
+        : (provider.models.find((m) => modelKind(m) === "text")?.id ?? ""),
     hasApiKey: Boolean(apiKey),
     apiKeyMasked: apiKey ? maskApiKey(apiKey) : undefined,
   };
@@ -80,6 +99,13 @@ export async function saveLlmProvider(
     models.unshift({ id: defaultModel });
   }
 
+  if (
+    defaultModel &&
+    modelKind(models.find((m) => m.id === defaultModel)!) !== "text"
+  )
+    bad("默认聊天模型需为文本模型");
+  if (protocol !== "openai" && models.some((m) => modelKind(m) === "speech"))
+    bad("语音合成需要 OpenAI 兼容接口");
   const entry: StoredLlmProvider = {
     id,
     name,
@@ -230,6 +256,15 @@ export function normalizeAdviceEndpoint(
   return url.toString();
 }
 
+export function speechEndpoint(baseUrl: string) {
+  const url = parseEndpointUrl(baseUrl);
+  const path = url.pathname.replace(/\/+$/, "");
+  url.pathname = path.endsWith("/chat/completions")
+    ? path.replace(/\/chat\/completions$/, "/audio/speech")
+    : normalizeEndpoint(path, "/audio/speech", OPENAI_VERSIONED_PATH);
+  return url.toString();
+}
+
 function normalizeModelsEndpoint(rawUrl: string, protocol: QuitAdviceProtocol) {
   const url = parseEndpointUrl(rawUrl);
   const originalPath = url.pathname.replace(/\/+$/, "");
@@ -330,6 +365,9 @@ function normalizeModelOptions(
   for (const item of items as ({
     id?: unknown;
     label?: unknown;
+    kind?: unknown;
+    type?: unknown;
+    sub_type?: unknown;
     display_name?: unknown;
     name?: unknown;
   } | null)[]) {
@@ -338,7 +376,20 @@ function normalizeModelOptions(
     const label = [item?.label, item?.display_name, item?.name]
       .map((value) => (typeof value === "string" ? value.trim() : ""))
       .find((value) => value && value !== id);
-    models.push(label ? { id, label } : { id });
+    const option: QuitAdviceModelOption = label ? { id, label } : { id };
+    const modality = String(item?.sub_type ?? item?.type ?? "").toLowerCase();
+    if (
+      item?.kind === "other" ||
+      ["speech-to-text", "asr", "embedding", "rerank"].includes(modality)
+    )
+      option.kind = "other";
+    else if (
+      item?.kind === "speech" ||
+      ["tts", "text-to-speech"].includes(modality) ||
+      modelKind(option) === "speech"
+    )
+      option.kind = "speech";
+    models.push(option);
     seen.add(id);
     if (models.length === max) break;
   }

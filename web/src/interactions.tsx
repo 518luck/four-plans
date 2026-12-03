@@ -139,9 +139,11 @@ export function BoopFaceMascot({
   name,
   skin,
   waiting = false,
+  speaking = false,
   feedback,
   typing = false,
 }: BoopFaceState & {
+  speaking?: boolean;
   size: number;
   name: string;
   skin: BoopFaceSkin | null;
@@ -151,7 +153,7 @@ export function BoopFaceMascot({
   const playedFeedback = useRef<number>(undefined);
   const playingFeedback = useRef<Promise<void> | undefined>(undefined);
   const [schedule] = useState(createBoopFaceScheduler);
-  const activity = waiting ? "waiting" : typing ? "typing" : null;
+  const activity = speaking ? "speaking" : waiting ? "waiting" : typing ? "typing" : null;
   const canGreet = activity === null;
 
   useImperativeHandle(
@@ -183,7 +185,11 @@ export function BoopFaceMascot({
 
     function resumeActivity() {
       if (!active || !avatar) return;
-      if (activity === "waiting") {
+      if (activity === "speaking") {
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        void avatar.startSpeaking();
+        stopActivity = () => { avatar.reset(); };
+      } else if (activity === "waiting") {
         schedule({ kind: "feedback", action: "waiting-bloom" }, () => {
           void avatar.startWaiting({ variant: "bloom" });
         });
@@ -207,7 +213,7 @@ export function BoopFaceMascot({
         playingFeedback.current = playback;
       });
     }
-    if (playingFeedback.current) {
+    if (activity !== "speaking" && playingFeedback.current) {
       void playingFeedback.current.then(resumeActivity);
     } else {
       resumeActivity();

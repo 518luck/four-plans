@@ -1,3 +1,4 @@
+import { modelKind } from "../../shared/modelCatalog.mts";
 import { useId } from "react";
 import type { LlmProviderConfig } from "../../shared/contracts";
 import { LLM_PROTOCOL_LABELS } from "./llmProviders";
@@ -59,9 +60,11 @@ export default function LlmBindingFields({
             }
           />
           <datalist id={modelList}>
-            {provider.models.map(({ id, label }) => (
-              <option key={id} value={id} label={label} />
-            ))}
+            {provider.models
+              .filter((m) => modelKind(m) === "text")
+              .map(({ id, label }) => (
+                <option key={id} value={id} label={label} />
+              ))}
           </datalist>
         </label>
       )}

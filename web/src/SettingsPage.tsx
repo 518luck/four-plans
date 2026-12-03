@@ -7,6 +7,7 @@ import {
   UserRound,
   MessageCircle,
   SlidersHorizontal,
+  Smile,
 } from "lucide-react";
 import { request, today, type ReminderSettings } from "./api";
 import { ArrowDownToLine } from "./icons";
@@ -17,13 +18,15 @@ import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
 import MascotSettingsPanel from "./MascotSettingsPanel";
-import MascotSkinPicker from "./MascotSkinPicker";
+import ChatSettingsPanel from "./ChatSettingsPanel";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 import type { MascotSettingsState } from "./useMascotSettings";
 import ResourcePanel from "./ResourcePanel";
+import type { SpeechSettingsState } from "./useSpeechSettings";
 import "./settings.css";
 
 interface Props {
+  speechSettings: SpeechSettingsState;
   user: AccountUser;
   onProfileSaved: (user: AccountUser) => void;
   mascotSettings: MascotSettingsState;
@@ -46,6 +49,7 @@ interface Props {
 const SECTIONS = [
   { id: "profile", label: "个人资料", icon: UserRound },
   { id: "appearance", label: "外观与体验", icon: SlidersHorizontal },
+  { id: "mascot", label: "玩偶设置", icon: Smile },
   { id: "llm-providers", label: "模型供应商", icon: Cpu },
   { id: "mascot-chat", label: "AI 聊天设置", icon: MessageCircle },
   { id: "ai-advice", label: "AI 动态劝告", icon: Bot },
@@ -60,6 +64,7 @@ export default function SettingsPage({
   user,
   onProfileSaved,
   mascotSettings,
+  speechSettings,
   targetSection,
   onSectionOpened,
   themeToggle,
@@ -75,6 +80,7 @@ export default function SettingsPage({
   onNotify,
   onUnauthorized,
 }: Props) {
+  const [providerKind, setProviderKind] = useState<"text" | "speech">("text");
   const [activeSection, setActiveSection] =
     useState<SettingsSectionId>("profile");
   const { providers, setProviders, providerLoadError, reload } = mascotSettings;
@@ -87,6 +93,11 @@ export default function SettingsPage({
     });
     return () => cancelAnimationFrame(frame);
   }, [targetSection, onSectionOpened]);
+
+  function openProviders(kind: "text" | "speech") {
+    setProviderKind(kind);
+    jumpTo("llm-providers");
+  }
 
   function jumpTo(id: SettingsSectionId) {
     setActiveSection(id);
@@ -128,6 +139,7 @@ export default function SettingsPage({
                 key={id}
                 type="button"
                 className={`settings-nav-item${active ? " is-active" : ""}`}
+                aria-current={active ? "location" : undefined}
                 onClick={() => jumpTo(id)}
               >
                 <Icon size={15} />
@@ -177,17 +189,13 @@ export default function SettingsPage({
           >
             <div className="settings-section-head">
               <h2>外观与体验</h2>
-              <p>设置界面主题、皮肤和热力图动效，查看鼓励语录来源。</p>
+              <p>设置界面主题和热力图动效，查看鼓励语录来源。</p>
             </div>
             <div className="settings-list">
               <div className="settings-row">
                 <span>外观主题</span>
                 {themeToggle}
               </div>
-              <MascotSkinPicker
-                theme={theme}
-                appearance={mascotAppearance}
-              />
               <div className="settings-row">
                 <span>
                   自动播放热力图波纹<small>每 10 秒一次</small>
@@ -214,6 +222,23 @@ export default function SettingsPage({
           </section>
 
           <section
+            id="settings-sec-mascot"
+            className="settings-section"
+            aria-labelledby="settings-mascot-title"
+          >
+            <div className="settings-section-head">
+              <h2 id="settings-mascot-title">玩偶设置</h2>
+            </div>
+            <MascotSettingsPanel
+              speechSettings={speechSettings}
+              onOpenProviders={() => openProviders("speech")}
+              appearance={mascotAppearance}
+              theme={theme}
+              config={mascotSettings}
+            />
+          </section>
+
+          <section
             id="settings-sec-llm-providers"
             className="settings-section"
             aria-labelledby="settings-llm-title"
@@ -224,6 +249,8 @@ export default function SettingsPage({
             </div>
             {providers !== null ? (
               <LlmProvidersPanel
+                kind={providerKind}
+                onKindChange={setProviderKind}
                 providers={providers}
                 onChange={(next) => {
                   setProviders(next);
@@ -251,14 +278,14 @@ export default function SettingsPage({
           <section
             id="settings-sec-mascot-chat"
             className="settings-section"
-            aria-labelledby="settings-mascot-title"
+            aria-labelledby="settings-chat-title"
           >
             <div className="settings-section-head">
-              <h2 id="settings-mascot-title">AI 聊天设置</h2>
+              <h2 id="settings-chat-title">AI 聊天设置</h2>
             </div>
-            <MascotSettingsPanel
+            <ChatSettingsPanel
               config={mascotSettings}
-              onOpenProviders={() => jumpTo("llm-providers")}
+              onOpenProviders={() => openProviders("text")}
             />
           </section>
 
@@ -272,7 +299,7 @@ export default function SettingsPage({
             </div>
             <AiAdviceSettingsPanel
               providers={providers}
-              onOpenProviders={() => jumpTo("llm-providers")}
+              onOpenProviders={() => openProviders("text")}
               onNotify={onNotify}
               onChanged={onAdviceChanged}
               onUnauthorized={onUnauthorized}

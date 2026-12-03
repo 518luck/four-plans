@@ -1,0 +1,126 @@
+import type { SpeechBinding } from "../../shared/contracts";
+import { speechCharacterLimit } from "../../shared/modelCatalog.mjs";
+import { bad, HttpError, text } from "./domain";
+import { requireLlmProvider, speechEndpoint } from "./llm";
+
+type DB = Pick<D1Database, "prepare">;
+
+export async function loadSpeechBinding(db: DB): Promise<SpeechBinding | null> {
+  const value = await db
+    .prepare("SELECT value FROM settings WHERE key = 'mascot_speech'")
+    .first<string>("value");
+  return value ? JSON.parse(value) : null;
+}
+
+function readBinding(input: unknown): SpeechBinding {
+  if (!input || typeof input !== "object") return bad("请先配置朗读声音");
+  const body = input as Record<string, unknown>;
+  const voice = text(body.voice, "").trim();
+  if (!voice || voice.length > 256 || /[\s\p{Cc}]/u.test(voice))
+    return bad("请填写有效的音色 ID");
+  return {
+    providerId: text(body.providerId, "").trim(),
+    model: text(body.model, "").trim(),
+    voice,
+  };
+}
+
+async function speechProvider(db: DB, binding: SpeechBinding) {
+  const provider = await requireLlmProvider(db, binding, "speech");
+  if (provider.protocol !== "openai")
+    return bad("请选择支持 OpenAI 兼容语音合成接口的供应商");
+  return provider;
+}
+
+export async function saveSpeechBinding(
+  db: DB,
+  body: Record<string, unknown>,
+  stamp: string,
+) {
+  const binding = readBinding(body);
+  await speechProvider(db, binding);
+  await db
+    .prepare(
+      "INSERT INTO settings(key, value, updated_at) VALUES('mascot_speech', ?, ?) " +
+        "ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at",
+    )
+    .bind(JSON.stringify(binding), stamp)
+    .run();
+  return binding;
+}
+
+export async function synthesizeSpeech(
+  db: DB,
+  body: Record<string, unknown>,
+  clientSignal: AbortSignal,
+) {
+  const input = text(body.text, "").trim();
+  if (!input) return bad("请输入朗读文本");
+  const binding =
+    body.preview === undefined
+      ? await loadSpeechBinding(db)
+      : readBinding(body.preview);
+  if (!binding) return bad("请先在玩偶设置里配置朗读声音");
+  const format = binding.model === "glm-tts" ? "wav" : "mp3";
+  const limit = speechCharacterLimit(binding.model);
+  if ([...input].length > limit)
+    return bad(`${binding.model} 每段朗读最多 ${limit} 字`);
+  const provider = await speechProvider(db, binding);
+  const timeout = AbortSignal.timeout(45_000);
+  let response: Response;
+  try {
+    response = await fetch(speechEndpoint(provider.baseUrl), {
+      method: "POST",
+      redirect: "manual",
+      headers: {
+        Authorization: `Bearer ${provider.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: binding.model,
+        voice: binding.voice,
+        input,
+        response_format: format,
+      }),
+      signal: AbortSignal.any([clientSignal, timeout]),
+    });
+  } catch {
+    if (clientSignal.aborted)
+      throw new HttpError(499, "朗读已停止", "cancelled");
+    throw new HttpError(
+      502,
+      timeout.aborted
+        ? "语音合成超时，请重试"
+        : "无法连接语音供应商，请检查 API 地址",
+    );
+  }
+  const type = response.headers
+    .get("Content-Type")
+    ?.split(";")[0]
+    .trim()
+    .toLowerCase();
+  if (
+    !response.ok ||
+    !response.body ||
+    !(type?.startsWith("audio/") || type === "application/octet-stream")
+  ) {
+    void response.body?.cancel().catch(() => {});
+    throw new HttpError(
+      502,
+      response.ok
+        ? "供应商没有返回音频，请确认支持语音合成"
+        : `语音合成失败（HTTP ${response.status}），请检查供应商、语音模型和音色`,
+    );
+  }
+  return new Response(response.body, {
+    headers: {
+      "Content-Type":
+        type === "application/octet-stream"
+          ? format === "wav"
+            ? "audio/wav"
+            : "audio/mpeg"
+          : type,
+      "Cache-Control": "no-store",
+    },
+  });
+}

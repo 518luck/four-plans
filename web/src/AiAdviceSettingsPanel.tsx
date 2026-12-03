@@ -9,7 +9,7 @@ import {
 } from "./api";
 import { LiquidToggle } from "./interactions";
 import LlmBindingFields from "./LlmBindingFields";
-import { isConfiguredProvider } from "./llmProviders";
+import { isTextProvider } from "./llmProviders";
 
 export default function AiAdviceSettingsPanel({
   providers,
@@ -28,7 +28,7 @@ export default function AiAdviceSettingsPanel({
   const [loadError, setLoadError] = useState("");
   const [pending, setPending] = useState<"save" | "test" | null>(null);
   const [preview, setPreview] = useState("");
-  const available = providers?.filter(isConfiguredProvider) ?? [];
+  const available = providers?.filter(isTextProvider) ?? [];
   const provider = available.find(({ id }) => id === settings?.providerId);
   const canGenerate = Boolean(
     provider && (settings?.model.trim() || provider.defaultModel),

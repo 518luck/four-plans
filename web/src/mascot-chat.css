@@ -3,8 +3,47 @@
   flex: none;
 }
 
-.sidebar:has(.mascot-chat) {
+.sidebar:has(.mascot-chat, .mascot-thinking) {
   z-index: 45;
+}
+
+.mascot-thinking {
+  position: absolute;
+  inset-inline-start: 76%;
+  inset-block-end: calc(100% + 1px);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 12px 12px 12px 4px;
+  background: var(--surface-muted);
+  color: var(--secondary);
+  pointer-events: none;
+}
+
+.mascot-thinking > i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-thinking > i {
+    animation: mascot-thinking-dot 1.2s ease-in-out infinite;
+  }
+  .mascot-thinking > i:nth-child(2) {
+    animation-delay: 140ms;
+  }
+  .mascot-thinking > i:nth-child(3) {
+    animation-delay: 280ms;
+  }
+}
+
+@keyframes mascot-thinking-dot {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.5; }
+  30% { transform: translateY(-2px); opacity: 1; }
 }
 
 .sidebar:has(.mascot-chat) .brand-copy {
@@ -68,9 +107,16 @@
 }
 
 @media (max-width: 900px) {
-  .sidebar:has(.mascot-chat) {
+  .sidebar:has(.mascot-chat, .mascot-thinking) {
     position: sticky;
     top: 0;
+  }
+
+  .mascot-thinking {
+    inset-block-end: calc(100% - 6px);
+    inset-inline-start: auto;
+    inset-inline-end: -5px;
+    padding: 4px 6px;
   }
 
   .mascot-chat {
@@ -99,6 +145,21 @@
   margin-bottom: 16px;
 }
 
+.mascot-personality-preview {
+  max-width: 480px;
+  margin-top: 8px;
+  color: var(--secondary);
+  font-size: 13px;
+}
+
+.mascot-personality-preview p {
+  margin: 0 0 4px;
+}
+
+.mascot-personality-preview small {
+  color: var(--muted);
+}
+
 .settings-section .mascot-chat-error {
   margin: 8px 0 0;
   padding: 8px 16px 0 0;
@@ -108,4 +169,26 @@
 
 :root[data-theme="dark"] .settings-section .mascot-chat-error {
   color: #ffacac;
+}
+
+.mascot-opening-actions {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.mascot-opening-actions button {
+  padding: 3px 10px;
+  border-radius: 8px;
+  background: var(--surface-muted);
+}
+
+.mascot-opening-actions button:first-child {
+  background: var(--foreground);
+  color: var(--surface);
+}
+
+.board-chat-topic span {
+  overflow-wrap: anywhere;
+  margin-inline-end: 10px;
 }

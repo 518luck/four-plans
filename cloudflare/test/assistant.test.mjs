@@ -6,7 +6,7 @@ const settingsPath = "/api/assistant/settings";
 const chatPath = "/api/chat/send";
 const providersPath = "/api/settings/llm-providers";
 const question = { content: "聊聊我的计划" };
-const unbound = { providerId: "", model: "", persona: "quit_coach" };
+const unbound = { providerId: "", model: "", persona: "quit_coach", personality: "easygoing" };
 
 async function json(f, method, path, body, status = 200) {
   const response = await f.send(method, path, body);

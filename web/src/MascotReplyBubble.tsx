@@ -28,7 +28,11 @@ export default function MascotReplyBubble({
   pending,
   onDismiss,
   children,
+  speechError,
+  opening = false,
 }: {
+  speechError?: string;
+  opening?: boolean;
   name: string;
   text: string;
   pending: boolean;
@@ -43,8 +47,9 @@ export default function MascotReplyBubble({
   const reduced = useReducedMotion();
 
   useEffect(() => {
-    if (interactive) viewport.current?.focus({ preventScroll: true });
-  }, [interactive]);
+    if (interactive && !opening)
+      viewport.current?.focus({ preventScroll: true });
+  }, [interactive, opening]);
 
   useLayoutEffect(() => {
     const element = viewport.current;
@@ -92,7 +97,7 @@ export default function MascotReplyBubble({
         },
       }}
       inert={!present}
-      aria-label={`${name}的回复`}
+      aria-label={opening ? `${name}想聊聊` : `${name}的回复`}
       role={interactive ? "dialog" : undefined}
       aria-busy={pending}
       ref={bubble}
@@ -109,7 +114,8 @@ export default function MascotReplyBubble({
             2;
         }}
       >
-        <ChatMarkdown text={text} />
+        {opening ? text : <ChatMarkdown text={text} />}
+        {speechError && <small role="status">{speechError}</small>}
         {children}
       </div>
     </motion.aside>

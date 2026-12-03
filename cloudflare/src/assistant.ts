@@ -3,6 +3,10 @@ import type {
   MascotPersonaId,
 } from "../../shared/contracts";
 import {
+  defaultPersonality,
+  isPersonality,
+} from "../../shared/mascotPersonalities.mjs";
+import {
   addDays,
   bad,
   beijingDate,
@@ -33,9 +37,15 @@ export async function loadMascotSettings(db: DB): Promise<MascotChatSettings> {
   const value = await db
     .prepare("SELECT value FROM settings WHERE key = 'mascot_chat_settings'")
     .first<string>("value");
-  return value
+  const settings = value
     ? JSON.parse(value)
     : { providerId: "", model: "", persona: "quit_coach" };
+  return {
+    ...settings,
+    personality: isPersonality(settings.personality)
+      ? settings.personality
+      : defaultPersonality,
+  };
 }
 
 export async function saveMascotSettings(
@@ -46,12 +56,21 @@ export async function saveMascotSettings(
   const persona = text(body.persona);
   if (!Object.hasOwn(CHAT_PERSONA_PROMPTS, persona))
     bad("请选择有效的助手角色");
+  const current = await loadMascotSettings(db);
+  const personality =
+    body.personality === undefined ? current.personality : body.personality;
+  if (!isPersonality(personality)) return bad("请选择有效的聊天性格");
   const settings = {
     providerId: text(body.providerId, "").trim(),
     model: text(body.model, "").trim(),
     persona: persona as MascotPersonaId,
+    personality,
   };
-  if (settings.providerId || settings.model)
+  if (
+    (settings.providerId || settings.model) &&
+    (settings.providerId !== current.providerId ||
+      settings.model !== current.model)
+  )
     await requireLlmProvider(db, settings);
   await db
     .prepare(

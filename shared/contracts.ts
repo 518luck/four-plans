@@ -1,3 +1,5 @@
+import type { MascotPersonalityId } from "./mascotPersonalities.mjs";
+
 export type Bucket = "today" | "three" | "week" | "month";
 export interface Task {
   id: string;
@@ -173,6 +175,7 @@ export interface QuitAdviceSettings {
   model: string;
 }
 export interface QuitAdviceModelOption {
+  kind?: "speech" | "other";
   id: string;
   label?: string;
 }
@@ -196,10 +199,16 @@ export const CHAT_PERSONA_LABELS = {
   general: "通用助手",
 } as const;
 export type MascotPersonaId = keyof typeof CHAT_PERSONA_LABELS;
+export interface SpeechBinding {
+  providerId: string;
+  model: string;
+  voice: string;
+}
 export interface MascotChatSettings {
   providerId: string;
   model: string;
   persona: MascotPersonaId;
+  personality: MascotPersonalityId;
 }
 export interface AiChatSessionSummary {
   id: string;
@@ -243,7 +252,18 @@ export type AiChatSessionPatch = Partial<
 >;
 export type ReasoningEffort =
   "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export interface PlanOpening {
+  kind: "focus" | "reminder";
+  taskId: string;
+  version: number;
+  personality?: MascotPersonalityId;
+  date: string;
+}
+export type ConversationOpening =
+  | PlanOpening
+  | { kind: "smallTalk"; lineId: string; personality?: MascotPersonalityId };
 export type AiChatSendInput = Omit<AiChatSessionPatch, "title"> & {
+  opening?: ConversationOpening;
   reasoningEffort?: ReasoningEffort;
   sessionId?: string;
   requestId?: string;

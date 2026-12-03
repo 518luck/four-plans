@@ -1,142 +1,121 @@
-import { useState } from "react";
+import MascotSpeechPanel from "./MascotSpeechPanel";
+import type { SpeechSettingsState } from "./useSpeechSettings";
 import {
-  CHAT_PERSONA_LABELS,
-  type MascotPersonaId,
-} from "../../shared/contracts";
-import LlmBindingFields from "./LlmBindingFields";
+  conversationPaces,
+  defaultPersonality,
+  isPersonality,
+  personalities,
+  personalityProfile,
+} from "../../shared/mascotPersonalities.mts";
+import {
+  smallTalkLines,
+  smallTalkText,
+} from "../../shared/planConversation.mts";
+import { LiquidToggle } from "./interactions";
+import MascotSkinPicker from "./MascotSkinPicker";
+import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 import type { MascotSettingsState } from "./useMascotSettings";
 
-function MascotBindingForm({
-  config,
-  onOpenProviders,
-}: {
-  config: MascotSettingsState;
-  onOpenProviders: () => void;
-}) {
-  const {
-    settings,
-    available,
-    providers,
-    providerLoadError,
-    settingsLoadError,
-  } = config;
-  const [binding, setBinding] = useState({
-    providerId: settings?.providerId ?? "",
-    model: settings?.model ?? "",
-  });
-  const selected = available.find(({ id }) => id === binding.providerId);
-  const model = binding.model.trim() || selected?.defaultModel || "";
-
-  if (!settings || providers === null) {
-    const error = settingsLoadError || providerLoadError;
-    return (
-      <div className="mascot-binding-status" role="status">
-        <p>{error || "正在读取 AI 聊天设置…"}</p>
-        {error && (
-          <button
-            type="button"
-            className="button secondary"
-            onClick={config.reload}
-          >
-            重新读取
-          </button>
-        )}
-      </div>
-    );
-  }
-
-  if (available.length === 0) {
-    return (
-      <div className="mascot-binding-status">
-        <p>配置带 API Key 的模型供应商后，即可选择聊天模型。</p>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={onOpenProviders}
-        >
-          去配置模型供应商
-        </button>
-      </div>
-    );
-  }
-
-  const valid = Boolean(selected && model) || !binding.providerId;
-  const changed =
-    binding.providerId !== settings.providerId || model !== settings.model;
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (valid && changed)
-          void config.save({
-            ...settings,
-            providerId: binding.providerId,
-            model,
-          });
-      }}
-    >
-      <fieldset className="settings-field-group" disabled={config.saving}>
-        <LlmBindingFields
-          providers={available}
-          binding={binding}
-          onChange={setBinding}
-          allowUnbound
-        />
-        <div className="settings-reminder-actions">
-          <button
-            type="submit"
-            className="button primary"
-            disabled={!valid || !changed}
-          >
-            {config.saving ? "保存中…" : "保存模型绑定"}
-          </button>
-        </div>
-      </fieldset>
-    </form>
-  );
-}
-
 export default function MascotSettingsPanel({
-  config,
+  speechSettings,
   onOpenProviders,
+  appearance,
+  theme,
+  config,
 }: {
-  config: MascotSettingsState;
+  speechSettings: SpeechSettingsState;
   onOpenProviders: () => void;
+  appearance: MascotAppearance;
+  theme: MascotTheme;
+  config: MascotSettingsState;
 }) {
+  const selected = config.selectedPersonality ?? defaultPersonality;
+  const profile = personalityProfile(selected);
+  const pace = conversationPaces[profile.pace];
+  const example = smallTalkLines.find(
+    (line) =>
+      line.scene === "any" &&
+      (selected === defaultPersonality || profile.lines[line.id]),
+  );
   return (
     <>
-      <fieldset className="settings-field-group mascot-persona-field">
-        <label>
-          默认身份
-          <select
-            aria-label="默认身份"
-            value={config.selectedPersona}
-            disabled={!config.settings || config.saving}
-            onChange={(event) =>
-              config.changePersona(event.target.value as MascotPersonaId)
-            }
+      <MascotSkinPicker theme={theme} appearance={appearance} />
+      <fieldset className="settings-field-group mascot-conversation-field">
+        <div className="mascot-personality">
+          <label>
+            聊天性格
+            <select
+              aria-label="聊天性格"
+              value={selected}
+              disabled={!config.settings || config.saving}
+              aria-describedby="mascot-personality-preview"
+              onChange={({ target }) => {
+                if (config.settings && isPersonality(target.value))
+                  void config.save({
+                    ...config.settings,
+                    personality: target.value,
+                  });
+              }}
+            >
+              {Object.entries(personalities).map(([id, preset]) => (
+                <option key={id} value={id}>
+                  {preset.label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <div
+            id="mascot-personality-preview"
+            className="mascot-personality-preview"
           >
-            {Object.entries(CHAT_PERSONA_LABELS).map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+            {example && <p>「{smallTalkText(example, selected)}」</p>}
+            <small>{pace.description}</small>
+          </div>
+        </div>
+        {config.settingsLoadError && (
+          <div className="settings-reminder-fallback" role="status">
+            <p>{config.settingsLoadError}</p>
+            <button
+              type="button"
+              className="button secondary small"
+              onClick={config.reload}
+            >
+              重新读取
+            </button>
+          </div>
+        )}
+        {config.saveError?.field === "personality" && (
+          <p className="mascot-chat-error" role="alert">
+            {config.saveError.message}
+          </p>
+        )}
       </fieldset>
-      <MascotBindingForm
-        key={JSON.stringify([
-          config.settings?.providerId,
-          config.settings?.model,
-        ])}
-        config={config}
+      <div className="settings-list">
+        <div className="settings-row">
+          <span>
+            主动聊天
+            <small>
+              总览空闲时，{appearance.name}
+              会聊聊今日重点，也会找你闲聊。计划提醒到点时会优先提醒。
+            </small>
+          </span>
+          <LiquidToggle
+            checked={appearance.proactive}
+            ariaLabel="主动聊天"
+            onChange={(value) =>
+              appearance.setConversationPreference("proactive", value)
+            }
+          />
+        </div>
+      </div>
+      <MascotSpeechPanel
+        speech={speechSettings}
+        providers={config.providers}
+        providerError={config.providerLoadError}
+        onReloadProviders={config.reload}
+        appearance={appearance}
         onOpenProviders={onOpenProviders}
       />
-      {config.saveError && (
-        <p className="mascot-chat-error" role="alert">
-          {config.saveError}
-        </p>
-      )}
     </>
   );
 }
