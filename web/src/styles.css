@@ -954,6 +954,18 @@ summary {
   line-height: 1.5;
   overflow-wrap: anywhere;
 }
+.quote-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  max-width: 100%;
+  margin-inline-start: 2px;
+  vertical-align: middle;
+}
+.quote-refresh {
+  width: 24px;
+  height: 24px;
+}
 .quote-credit {
   display: inline-block;
   margin-inline-start: 8px;

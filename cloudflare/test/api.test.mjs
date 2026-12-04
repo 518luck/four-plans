@@ -508,6 +508,50 @@ test("historic leap-year statistics, resource truth and cached quote fallback", 
   );
 });
 
+test("refreshing the daily quote updates the cache and skips identical quotes", async (t) => {
+  const first = "认真做好今天的事。";
+  const second = "慢慢走，也会到达。";
+  const texts = [first, second, second];
+  let fetches = 0;
+  const f = await fixture(t, {
+    bindings: {
+      BOOTSTRAP_TOKEN: "fixture-init-key",
+      TEST_NOW: "2026-10-13T01:00:00Z",
+      QUOTE_URL: "https://quotes.test/encouragement",
+    },
+    outboundService: () => {
+      const text = texts[fetches++];
+      return text
+        ? Response.json({ text: [text], author: ["语录作者"] })
+        : new Response(null, { status: 503 });
+    },
+  });
+  assert.equal(
+    (await f.send("POST", "/api/quote", { text: first })).status,
+    401,
+  );
+  await f.setup();
+  const read = async () => (await f.send("GET", "/api/quote")).json();
+  const refresh = async (text) => {
+    const response = await f.send("POST", "/api/quote", { text });
+    assert.equal(response.status, 200);
+    return response.json();
+  };
+  assert.equal((await read()).text, first);
+  const refreshed = await refresh(first);
+  assert.equal(refreshed.text, second);
+  assert.equal(refreshed.author, "语录作者");
+  assert.deepEqual(await read(), refreshed);
+  assert.equal(fetches, 2);
+  const fallback = await refresh(second);
+  assert.notEqual(fallback.text, second);
+  assert.equal(fallback.fallback, true);
+  assert.equal(fallback.author, "");
+  const nextFallback = await refresh(fallback.text);
+  assert.notEqual(nextFallback.text, fallback.text);
+  assert.deepEqual(await read(), nextFallback);
+});
+
 test("reminder settings and task reminder flow", async (t) => {
   const f = await fixture(t);
   await f.setup();

@@ -27,6 +27,7 @@ import {
   MoveRight,
   LoaderCircle,
   LogOut,
+  RotateCw,
   Star,
   X,
   Bell,
@@ -1005,6 +1006,7 @@ export default function App() {
   const [showRules, setShowRules] = useState(false);
   const [adviceConfigVersion, setAdviceConfigVersion] = useState(0);
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
+  const [refreshingQuote, setRefreshingQuote] = useState(false);
   const [autoRipple, setAutoRipple] = useState(() => {
     try {
       return localStorage.getItem("four-plans-auto-ripple") !== "off";
@@ -1182,6 +1184,29 @@ export default function App() {
       controller.abort();
     };
   }, [username, anchor]);
+
+  async function refreshQuote() {
+    if (dailyQuote?.date !== anchor || refreshingQuote) return;
+    const generation = sessionGeneration.current;
+    setRefreshingQuote(true);
+    try {
+      const quote = await request<DailyQuote>("/api/quote", {
+        method: "POST",
+        body: jsonBody({ text: dailyQuote.text }),
+        signal: AbortSignal.timeout(8000),
+      });
+      if (generation === sessionGeneration.current) setDailyQuote(quote);
+    } catch (error) {
+      if (generation !== sessionGeneration.current) return;
+      if (error instanceof ApiError && error.status === 401) {
+        handleSessionExpired();
+      } else {
+        notify("暂时无法刷新语录，请稍后重试", true);
+      }
+    } finally {
+      setRefreshingQuote(false);
+    }
+  }
 
   const loadBoard = useCallback(async () => {
     if (!username) return false;
@@ -1871,18 +1896,34 @@ export default function App() {
                   </h1>
                   {dailyQuote?.date === anchor && (
                     <p className="daily-quote">
-                      {dailyQuote.text}
-                      {!dailyQuote.fallback && (
-                        <a
-                          className="quote-credit"
-                          href="https://api.vsaa.cn/detail/19"
-                          target="_blank"
-                          rel="noreferrer"
+                      <span aria-live="polite">{dailyQuote.text}</span>
+                      <span className="quote-actions">
+                        <button
+                          type="button"
+                          className="icon-button quote-refresh"
+                          aria-label="刷新语录"
+                          title="刷新语录"
+                          disabled={refreshingQuote}
+                          onClick={() => void refreshQuote()}
                         >
-                          {dailyQuote.author ? `${dailyQuote.author} · ` : ""}
-                          万象语录
-                        </a>
-                      )}
+                          <RotateCw
+                            size={12}
+                            className={refreshingQuote ? "spin" : undefined}
+                            aria-hidden="true"
+                          />
+                        </button>
+                        {!dailyQuote.fallback && (
+                          <a
+                            className="quote-credit"
+                            href="https://api.vsaa.cn/detail/19"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {dailyQuote.author ? `${dailyQuote.author} · ` : ""}
+                            万象语录
+                          </a>
+                        )}
+                      </span>
                     </p>
                   )}
                 </div>

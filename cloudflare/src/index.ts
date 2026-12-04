@@ -976,22 +976,37 @@ async function recurringCheckinRoute(
   const history = await getRecurringHistory(db, planId, now);
   return json(history);
 }
-async function quote(db: DB, env: Env, now: Date): Promise<Response> {
+async function quote(
+  db: DB,
+  env: Env,
+  now: Date,
+  previous?: string,
+): Promise<Response> {
   const date = beijingDate(now);
-  const saved = await db
-    .prepare("SELECT * FROM daily_quotes WHERE date=?")
-    .bind(date)
-    .first<Row>();
-  if (saved) return json({ ...saved, fallback: !!saved.fallback });
+  if (previous === undefined) {
+    const saved = await db
+      .prepare("SELECT * FROM daily_quotes WHERE date=?")
+      .bind(date)
+      .first<Row>();
+    if (saved) return json({ ...saved, fallback: !!saved.fallback });
+  }
+  const fallbackIndex =
+    (Math.floor(
+      (Date.parse(date) - Date.parse(date.slice(0, 4) + "-01-01")) / 86400000,
+    ) +
+      1) %
+    defaultQuotes.length;
+  const previousFallbackIndex = defaultQuotes.findIndex(
+    (text) => text === previous,
+  );
   const q: DailyQuote = {
     date,
-    text: defaultQuotes[
-      (Math.floor(
-        (Date.parse(date) - Date.parse(date.slice(0, 4) + "-01-01")) / 86400000,
-      ) +
-        1) %
-        defaultQuotes.length
-    ],
+    text:
+      defaultQuotes[
+        previousFallbackIndex < 0
+          ? fallbackIndex
+          : (previousFallbackIndex + 1) % defaultQuotes.length
+      ],
     author: "",
     source: "内置文案",
     fallback: true,
@@ -1011,7 +1026,7 @@ async function quote(db: DB, env: Env, now: Date): Promise<Response> {
       typeof body.text?.[0] === "string"
         ? body.text[0].trim().replace(/\s+/g, " ")
         : "";
-    if (value && [...value].length <= 160) {
+    if (value && value !== previous && [...value].length <= 160) {
       q.text = value;
       q.author =
         typeof body.author?.[0] === "string" && [...body.author[0]].length <= 80
@@ -1023,16 +1038,28 @@ async function quote(db: DB, env: Env, now: Date): Promise<Response> {
   } catch {
     /* A failed upstream never blocks using plans. */
   }
-  await db
+  const written = await db
     .prepare(
-      "INSERT OR IGNORE INTO daily_quotes(date,text,author,source,fallback) VALUES(?,?,?,?,?)",
+      `INSERT INTO daily_quotes(date,text,author,source,fallback) VALUES(?,?,?,?,?)
+       ON CONFLICT(date) DO UPDATE SET text=excluded.text, author=excluded.author,
+         source=excluded.source, fallback=excluded.fallback WHERE ?
+       RETURNING *`,
     )
-    .bind(date, q.text, q.author, q.source, q.fallback ? 1 : 0)
-    .run();
-  const winner = await db
-    .prepare("SELECT * FROM daily_quotes WHERE date=?")
-    .bind(date)
+    .bind(
+      date,
+      q.text,
+      q.author,
+      q.source,
+      Number(q.fallback),
+      Number(previous !== undefined),
+    )
     .first<Row>();
+  const winner =
+    written ??
+    (await db
+      .prepare("SELECT * FROM daily_quotes WHERE date=?")
+      .bind(date)
+      .first<Row>());
   return json(winner ? { ...winner, fallback: !!winner.fallback } : q);
 }
 async function api(request: Request, env: Env): Promise<Response> {
@@ -1209,8 +1236,15 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (checkinMatch && request.method === "POST") {
     return recurringCheckinRoute(request, db, now, checkinMatch[1]);
   }
-  if (path === "/api/quote" && request.method === "GET")
-    return quote(db, env, now);
+  if (path === "/api/quote") {
+    if (request.method === "GET") return quote(db, env, now);
+    if (request.method === "POST") {
+      const body = await input(request, ["text"], 2048);
+      const previous = text(body.text);
+      if (!previous || [...previous].length > 160) bad("当前语录无效");
+      return quote(db, env, now, previous);
+    }
+  }
   if (path === "/api/resources" && request.method === "GET") {
     const result = await db
       .prepare("SELECT COUNT(*) AS count FROM sqlite_schema")
