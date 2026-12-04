@@ -1,6 +1,17 @@
-import { useCallback, useEffect, useId, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { ChevronsRight, MessageCircle, Plus } from "lucide-react";
-import type { Board, ReasoningEffort, SpeechBinding } from "../../shared/contracts";
+import type {
+  Board,
+  ReasoningEffort,
+  SpeechBinding,
+} from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mts";
 import BoardChatModelSelect from "./BoardChatModelSelect";
 import MascotReplyBubble, { MascotReplyPortal } from "./MascotReplyBubble";
@@ -28,6 +39,7 @@ export default function BoardChatInput({
   board,
   onOverview,
   allowOpening,
+  openingBlocked,
   username,
   speechBinding,
   onSpeaking,
@@ -40,6 +52,7 @@ export default function BoardChatInput({
   board: Board | null;
   onOverview: boolean;
   allowOpening: boolean;
+  openingBlocked: boolean;
   username: string;
   speechBinding?: SpeechBinding | null;
   onSpeaking: (active: boolean) => void;
@@ -108,31 +121,42 @@ export default function BoardChatInput({
     !modelNotice,
   );
   const composing = Boolean(draft || dictation.listening);
-  const { offer, dismiss: dismissOffer } = usePlanOpening(
+  const { offer, dismiss: dismissOffer } = usePlanOpening({
     board,
-    Boolean(
-      onOverview &&
-      allowOpening &&
-      config.settings &&
-      board &&
-      !topic &&
-      !pending &&
-      reply === null &&
-      (!error || composing),
-    ),
+    enabled: onOverview && allowOpening,
+    blocked:
+      openingBlocked ||
+      !replyAnchor ||
+      (!config.settings && !config.settingsLoadError) ||
+      Boolean(topic || pending || reply !== null || error),
     username,
-    config.settings?.personality,
+    personality: config.settings?.personality,
+    personalityOverrides: config.settings?.personalityOverrides,
+    mascotPersona: config.settings?.mascotPersona,
+    smallTalkEnabled: config.bound,
     composing,
-  );
+  });
   const [speechError, setSpeechError] = useState("");
   const speech =
     onOverview && speechBinding
       ? offer?.text || (!pending ? reply : null)
       : null;
+  const pauseSpeech = useEffectEvent(() => composing || openingBlocked);
   useEffect(() => {
     setSpeechError("");
-    if (!speech || !speechBinding || document.hidden || !document.hasFocus()) return;
-    return speakMascot(speech, { model: speechBinding.model, onSpeaking, onError: setSpeechError });
+    if (
+      !speech ||
+      !speechBinding ||
+      pauseSpeech() ||
+      document.hidden ||
+      !document.hasFocus()
+    )
+      return;
+    return speakMascot(speech, {
+      model: speechBinding.model,
+      onSpeaking,
+      onError: setSpeechError,
+    });
   }, [speech, speechBinding, onSpeaking]);
 
   const leaveTopic = useCallback(() => {
@@ -205,7 +229,7 @@ export default function BoardChatInput({
             activeTopic && !targetSession ? firstSend.current?.id : undefined,
           ...selected,
           reasoningEffort: effortOverride,
-          persona: targetSession ? undefined : config.settings?.persona,
+          persona: config.settings?.mascotPersona ?? config.settings?.persona,
         },
         controller.signal,
         (delta) => {

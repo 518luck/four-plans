@@ -1,16 +1,11 @@
 import MascotSpeechPanel from "./MascotSpeechPanel";
 import type { SpeechSettingsState } from "./useSpeechSettings";
 import {
-  conversationPaces,
   defaultPersonality,
   isPersonality,
   personalities,
-  personalityProfile,
+  personalityTuning,
 } from "../../shared/mascotPersonalities.mts";
-import {
-  smallTalkLines,
-  smallTalkText,
-} from "../../shared/planConversation.mts";
 import { LiquidToggle } from "./interactions";
 import MascotSkinPicker from "./MascotSkinPicker";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
@@ -23,6 +18,8 @@ export default function MascotSettingsPanel({
   appearance,
   theme,
   config,
+  testing,
+  onTestingChange,
 }: {
   speechSettings: SpeechSettingsState;
   voicePicker?: { providerId: string; revision: number };
@@ -30,48 +27,66 @@ export default function MascotSettingsPanel({
   appearance: MascotAppearance;
   theme: MascotTheme;
   config: MascotSettingsState;
+  testing: boolean;
+  onTestingChange: (open: boolean) => void;
 }) {
   const selected = config.selectedPersonality ?? defaultPersonality;
-  const profile = personalityProfile(selected);
-  const pace = conversationPaces[profile.pace];
-  const example = smallTalkLines.find(
-    (line) =>
-      line.scene === "any" &&
-      (selected === defaultPersonality || profile.lines[line.id]),
+  const tuning = personalityTuning(
+    selected,
+    config.settings?.personalityOverrides,
   );
+  const [min, max] = tuning.pauseMinutes;
+  const unit = Number.isInteger(min) && Number.isInteger(max) ? "分钟" : "秒";
+  const format = (minutes: number) =>
+    unit === "分钟" ? minutes : Math.round(minutes * 60);
+  const interval = min === max ? format(min) : `${format(min)}–${format(max)}`;
+
   return (
     <>
       <MascotSkinPicker theme={theme} appearance={appearance} />
       <fieldset className="settings-field-group mascot-conversation-field">
-        <div className="mascot-personality">
-          <label>
-            聊天性格
-            <select
-              aria-label="聊天性格"
-              value={selected}
-              disabled={!config.settings || config.saving}
-              aria-describedby="mascot-personality-preview"
-              onChange={({ target }) => {
-                if (config.settings && isPersonality(target.value))
-                  void config.save({
-                    ...config.settings,
-                    personality: target.value,
-                  });
-              }}
+        <div className="mascot-personality-row">
+          <div className="mascot-personality">
+            <label>
+              聊天性格
+              <select
+                aria-label="聊天性格"
+                value={selected}
+                disabled={!config.settings || config.saving}
+                aria-describedby="mascot-personality-preview"
+                onChange={({ target }) => {
+                  if (config.settings && isPersonality(target.value))
+                    void config.save({ personality: target.value }, "personality");
+                }}
+              >
+                {Object.entries(personalities).map(([id, preset]) => (
+                  <option key={id} value={id}>
+                    {preset.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <div
+              id="mascot-personality-preview"
+              className="mascot-personality-preview"
             >
-              {Object.entries(personalities).map(([id, preset]) => (
-                <option key={id} value={id}>
-                  {preset.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <div
-            id="mascot-personality-preview"
-            className="mascot-personality-preview"
-          >
-            {example && <p>「{smallTalkText(example, selected)}」</p>}
-            <small>{pace.description}</small>
+              <small>
+                每 {interval} {unit}可能搭话，操作触发概率{" "}
+                {Math.round(tuning.smallTalkChance * 100)}%
+              </small>
+              {!config.bound && (
+                <p>配置聊天模型后，多云会按性格生成日常搭话。</p>
+              )}
+            </div>
+          </div>
+          <div className="mascot-personality-test-switch">
+            <span>测试</span>
+            <LiquidToggle
+              checked={testing}
+              ariaLabel="性格测试"
+              disabled={!config.settings || config.saving}
+              onChange={onTestingChange}
+            />
           </div>
         </div>
         {config.settingsLoadError && (
@@ -86,7 +101,7 @@ export default function MascotSettingsPanel({
             </button>
           </div>
         )}
-        {config.saveError?.field === "personality" && (
+        {!testing && config.saveError?.field === "personality" && (
           <p className="mascot-chat-error" role="alert">
             {config.saveError.message}
           </p>
@@ -97,8 +112,8 @@ export default function MascotSettingsPanel({
           <span>
             主动聊天
             <small>
-              总览空闲时，{appearance.name}
-              会聊聊今日重点，也会找你闲聊。计划提醒到点时会优先提醒。
+              登录后进入总览时，{appearance.name}
+              会先打个招呼。之后会按聊天性格设定的节奏，或在你操作计划时搭话。到点的计划提醒优先。
             </small>
           </span>
           <LiquidToggle

@@ -33,6 +33,7 @@ import {
   Bell,
   Monitor,
   Settings2,
+  Smile,
 } from "lucide-react";
 import {
   ChartColumnIncreasing,
@@ -81,6 +82,7 @@ import {
   type DailyQuote,
 } from "./api";
 import type { AccountUser } from "../../shared/contracts";
+import { personalities } from "../../shared/mascotPersonalities.mts";
 import AccountAvatar from "./AccountAvatar";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import SidebarQuickRail, {
@@ -95,6 +97,8 @@ import SidebarWidget, {
 import Modal from "./Modal";
 import { BoardUpdates } from "./boardUpdates";
 import BoardChatInput from "./BoardChatInput";
+import MascotRolePicker from "./MascotRolePicker";
+import MascotPersonalityTester from "./MascotPersonalityTester";
 import StarSea from "./StarSea";
 import RecurringPanel from "./RecurringPanel";
 import PlanReviewPanel from "./PlanReviewPanel";
@@ -102,6 +106,7 @@ import type { SettingsSectionId } from "./SettingsPage";
 import { useSpeechSettings } from "./useSpeechSettings";
 import { useMascotSettings } from "./useMascotSettings";
 import { useMascotAppearance } from "./useMascotAppearance";
+import { resetPlanWelcome } from "./usePlanOpening";
 import {
   clearQuitWarningCache,
   warmQuitWarnings,
@@ -233,11 +238,11 @@ function scheduledDateLabel(task: Task, anchor: string) {
 
 function Brand({
   mascot,
-  mascotName,
+  mascotControl,
   onResetView,
 }: {
   mascot?: ReactNode;
-  mascotName?: string;
+  mascotControl?: ReactNode;
   onResetView?: () => void;
 }) {
   const copy = (
@@ -256,11 +261,7 @@ function Brand({
           <i />
         </span>
       )}
-      {mascotName && (
-        <strong className="brand-mascot-name" title={mascotName}>
-          {mascotName}
-        </strong>
-      )}
+      {mascotControl}
       {onResetView ? (
         <button
           type="button"
@@ -965,6 +966,7 @@ export default function App() {
   const sequence = useRef(0);
   const lastBoardSequence = useRef(0);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [personalityTesting, setPersonalityTesting] = useState(false);
   const draggedTaskRef = useRef<Task | null>(null);
   const updatingTaskIdsRef = useRef<Set<string>>(new Set());
   const [updatingTaskIds, setUpdatingTaskIds] = useState<Set<string>>(
@@ -987,6 +989,7 @@ export default function App() {
     setBusy(false);
     setMascot({ quit: {}, aiChat: {} });
     setSettingsTarget(undefined);
+    setPersonalityTesting(false);
     displayBoard();
   }, [displayBoard]);
   const pointerDragRef = useRef<{
@@ -1463,7 +1466,10 @@ export default function App() {
         <AuthScreen
           key={String(session.configured)}
           configured={session.configured}
-          onSuccess={(user) => setSession({ configured: true, user })}
+          onSuccess={(user) => {
+            resetPlanWelcome(user.username);
+            setSession({ configured: true, user });
+          }}
         />
         {toast && (
           <div className={`toast ${toast.error ? "error" : ""}`} role="status">
@@ -1642,7 +1648,9 @@ export default function App() {
       />
       <div className="workspace-masthead">
         <Brand
-          mascotName={mascotAppearance.name}
+          mascotControl={
+            <MascotRolePicker name={mascotAppearance.name} config={mascotSettings} />
+          }
           mascot={
             <div
               className="mascot-reply-anchor"
@@ -1779,7 +1787,6 @@ export default function App() {
               <AiChatPage
                 config={mascotSettings}
                 mascotName={mascotAppearance.name}
-                mascotSkin={mascotAppearance.skins[theme]}
                 onOpenOverview={resetView}
                 onOpenProviders={() => openSettingsSection("llm-providers")}
                 onMascotChange={updateAiChatMascot}
@@ -1890,6 +1897,8 @@ export default function App() {
                   )
                 }
                 mascotSettings={mascotSettings}
+                personalityTesting={personalityTesting}
+                onPersonalityTestingChange={setPersonalityTesting}
                 speechSettings={speechSettings}
                 navigationContainer={settingsNavigation}
                 targetSection={settingsTarget}
@@ -2193,13 +2202,18 @@ export default function App() {
           {view !== "chat" && (
             <BoardChatInput
               key={session.user.username}
-              board={currentBoard}
+              board={sync === "synced" ? currentBoard : null}
               onOverview={view === "board"}
               username={session.user.username}
-              allowOpening={
-                mascotAppearance.proactive && sync === "synced" &&
-                !busy && !editor && !remove && !purge && !showRules && !activeDrag
-              }
+              allowOpening={mascotAppearance.proactive}
+              openingBlocked={Boolean(
+                busy ||
+                editor ||
+                remove ||
+                purge ||
+                showRules ||
+                activeDrag,
+              )}
               speechBinding={
                 mascotAppearance.readAloud && mascotSettings.providers?.some(
                   p => p.protocol === "openai" && p.hasApiKey && p.id === speechSettings.binding?.providerId
@@ -2215,6 +2229,39 @@ export default function App() {
           )}
         </main>
       </div>
+      {mascotSettings.settings && (
+        <div className="mascot-personality-dock">
+          <button
+            type="button"
+            className="button secondary mascot-personality-shortcut"
+            aria-label="调整聊天性格"
+            aria-haspopup="dialog"
+            aria-expanded={personalityTesting}
+            aria-controls="mascot-personality-tester"
+            title="调整聊天性格"
+            disabled={mascotSettings.saving}
+            onClick={() => setPersonalityTesting((open) => !open)}
+          >
+            <Smile size={17} aria-hidden="true" />
+            <span>
+              {personalities[mascotSettings.settings.personality].label}
+            </span>
+          </button>
+          <MascotPersonalityTester
+            open={personalityTesting}
+            settings={mascotSettings.settings}
+            voice={speechSettings.binding ?? null}
+            saving={mascotSettings.saving}
+            error={
+              mascotSettings.saveError?.field === "personality"
+                ? mascotSettings.saveError.message
+                : undefined
+            }
+            onClose={() => setPersonalityTesting(false)}
+            onSave={(settings) => mascotSettings.save(settings, "personality")}
+          />
+        </div>
+      )}
       {activeDrag && (
         <div
           className="drag-preview"

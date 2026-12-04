@@ -5,9 +5,8 @@ import type {
   Task,
 } from "./contracts";
 import {
-  conversationPaces,
   defaultPersonality,
-  personalityProfile,
+  personalityTuning,
   type ConversationPace,
   type MascotPersonalityId,
 } from "./mascotPersonalities.mts";
@@ -24,12 +23,12 @@ export function reminderAt(task: Task) {
 
 export function openingText(
   kind: PlanOpening["kind"],
-  task: Task,
+  task: Pick<Task, "title" | "reminderTime">,
   personality = defaultPersonality,
+  tuning = personalityTuning(personality),
 ) {
-  return personalityProfile(personality)[kind].replace(
-    /\{title\}|\{time\}/g,
-    (token) => (token === "{title}" ? task.title : (task.reminderTime ?? "")),
+  return tuning[kind].replace(/\{title\}|\{time\}/g, (token) =>
+    token === "{title}" ? task.title : (task.reminderTime ?? ""),
   );
 }
 
@@ -37,20 +36,28 @@ export interface SeenTopics {
   date: string;
   focus: boolean;
   taskIds: string[];
-  smallTalkIds?: string[];
+  recentSmallTalk?: string[];
+  mentionedFinishing?: boolean;
   lastOpeningAt?: number;
   pauseFraction?: number;
 }
 
-function within([min, max]: readonly [number, number], fraction: number) {
-  return min + (max - min) * fraction;
+export function socialOpeningDelay(pace: ConversationPace, fraction: number) {
+  const [min, max] = pace.pauseMinutes;
+  return Math.round((min + (max - min) * fraction) * 60_000);
 }
 
-export function sampleIdleTiming(pace: ConversationPace, random = Math.random) {
-  return {
-    waitMs: within(pace.idleSeconds, random()) * 1000,
-    allowSmallTalk: random() < pace.smallTalkChance,
-  };
+export function socialOpeningReady(
+  pace: ConversationPace,
+  seen: SeenTopics,
+  now: number,
+  afterInteraction = false,
+) {
+  const pause = socialOpeningDelay(
+    pace,
+    afterInteraction ? 0 : (seen.pauseFraction ?? 0.5),
+  );
+  return seen.lastOpeningAt === undefined || now - seen.lastOpeningAt >= pause;
 }
 
 export function rememberOpening(
@@ -61,79 +68,19 @@ export function rememberOpening(
 ): SeenTopics {
   const timing = { lastOpeningAt: now, pauseFraction };
   if (opening.kind === "smallTalk") {
-    const earlier = (seen.smallTalkIds ?? []).filter(
-      (id) => id !== opening.lineId,
-    );
+    if (!("text" in opening)) return { ...seen, ...timing };
     return {
       ...seen,
       ...timing,
-      smallTalkIds: [...earlier, opening.lineId],
+      recentSmallTalk: [...(seen.recentSmallTalk ?? []), opening.text].slice(
+        -6,
+      ),
+      mentionedFinishing:
+        seen.mentionedFinishing || opening.scene === "finished",
     };
   }
-  return {
-    ...seen,
-    ...timing,
-    focus: seen.focus || opening.kind === "focus",
-    taskIds: [...seen.taskIds, opening.taskId],
-  };
-}
-
-export const smallTalkLines = [
-  {
-    id: "after-work",
-    scene: "finished",
-    title: "收工以后",
-    text: "忙完一件事之后，你最喜欢怎么歇一会儿？",
-  },
-  {
-    id: "last-check",
-    scene: "finished",
-    title: "打完最后一个勾",
-    text: "打完最后一个勾的那一下，还挺解压的。",
-  },
-  {
-    id: "soundtrack",
-    scene: "finished",
-    title: "收工的背景音乐",
-    text: "要给收工这一刻配首背景音乐，你会选哪首？",
-  },
-  {
-    id: "unwind",
-    scene: "finished",
-    title: "收工后的小休息",
-    text: "接下来想出门转转，还是找个舒服的地方坐一会儿？",
-  },
-  {
-    id: "song",
-    scene: "any",
-    title: "最近在听的歌",
-    text: "最近有没有哪首歌，你听完还想再放一遍？",
-  },
-  {
-    id: "snack",
-    scene: "any",
-    title: "歇一会儿",
-    text: "要是手边现在能多一样东西，你会选一杯喝的，还是一点零食？",
-  },
-  {
-    id: "small-joy",
-    scene: "any",
-    title: "顺心的小事",
-    text: "今天有没有哪件小事，让你觉得「嗯，还不错」？",
-  },
-  {
-    id: "quiet",
-    scene: "any",
-    title: "偷个闲",
-    text: "我挺喜欢「偷个闲」这个说法。明明是歇一会儿，听起来像赚到了。",
-  },
-] as const;
-
-export function smallTalkText(
-  line: (typeof smallTalkLines)[number],
-  personality = defaultPersonality,
-) {
-  return personalityProfile(personality).lines[line.id] ?? line.text;
+  if (opening.kind === "focus") return { ...seen, ...timing, focus: true };
+  return { ...seen, ...timing, taskIds: [...seen.taskIds, opening.taskId] };
 }
 
 export interface ConversationTopic {
@@ -142,16 +89,57 @@ export interface ConversationTopic {
   text: string;
 }
 
+export function welcomeTopic(
+  personality = defaultPersonality,
+  tuning = personalityTuning(personality),
+): ConversationTopic {
+  return {
+    opening: {
+      kind: "smallTalk",
+      lineId: "welcome",
+      ...(personality === defaultPersonality ? {} : { personality }),
+    },
+    title: "打个招呼",
+    text: tuning.welcome,
+  };
+}
+
+export const welcomeOpening = welcomeTopic();
+
+export function scanReminderWindow(
+  board: Board | null,
+  seen: SeenTopics,
+  since: number,
+  now: number,
+  canShow: boolean,
+  personality = defaultPersonality,
+  tuning = personalityTuning(personality),
+) {
+  if (!board || !canShow) return { topic: null, checkedThrough: since };
+  const startOfDay = Date.parse(`${board.date}T00:00:00+08:00`);
+  const dayWindowStart = Math.max(since, startOfDay - 1);
+  const topic = chooseOpening(
+    board,
+    seen,
+    dayWindowStart,
+    now,
+    false,
+    personality,
+    tuning,
+  );
+  // Keep the window until all due reminders in it have been shown.
+  return { topic, checkedThrough: topic ? dayWindowStart : now };
+}
+
 export function chooseOpening(
   board: Board,
   seen: SeenTopics,
   since: number,
   now: number,
-  idle: { allowSmallTalk: boolean } | null,
+  allowFocus: boolean,
   personality: MascotPersonalityId = defaultPersonality,
+  tuning = personalityTuning(personality),
 ): ConversationTopic | null {
-  const profile = personalityProfile(personality);
-  const pace = conversationPaces[profile.pace];
   const style = personality === defaultPersonality ? {} : { personality };
   const available = (task: Task) =>
     !task.done &&
@@ -166,7 +154,7 @@ export function chooseOpening(
     return available(task) && since < due && due <= now;
   });
   const focus =
-    idle &&
+    allowFocus &&
     !seen.focus &&
     board.buckets.today.find((task) => task.priority && available(task));
   const task = reminder || focus;
@@ -181,40 +169,9 @@ export function chooseOpening(
     return {
       opening,
       title: task.title,
-      text: openingText(opening.kind, task, personality),
+      text: openingText(opening.kind, task, personality, tuning),
     };
   }
 
-  if (
-    !idle?.allowSmallTalk ||
-    (seen.lastOpeningAt !== undefined &&
-      now - seen.lastOpeningAt <
-        within(pace.pauseMinutes, seen.pauseFraction ?? 0.5) * 60_000)
-  )
-    return null;
-  const tasks = board.buckets.today;
-  const used = seen.smallTalkIds ?? [];
-  // A finished board can start a conversation about wrapping up once, then move on.
-  const mentionedFinishing = smallTalkLines.some(
-    (line) => line.scene === "finished" && used.includes(line.id),
-  );
-  const scene =
-    tasks.length && tasks.every((task) => task.done) && !mentionedFinishing
-      ? "finished"
-      : "any";
-  const choices = smallTalkLines.filter(
-    (line) =>
-      line.scene === scene &&
-      (personality === defaultPersonality || profile.lines[line.id]),
-  );
-  const fresh = choices.filter((line) => !used.includes(line.id));
-  const line = fresh.length
-    ? fresh[Math.floor(Math.random() * fresh.length)]
-    : choices.sort((a, b) => used.indexOf(a.id) - used.indexOf(b.id))[0];
-  if (!line) return null;
-  return {
-    opening: { kind: "smallTalk", lineId: line.id, ...style },
-    title: line.title,
-    text: smallTalkText(line, personality),
-  };
+  return null;
 }

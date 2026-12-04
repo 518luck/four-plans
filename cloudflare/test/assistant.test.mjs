@@ -171,6 +171,27 @@ test("chat preferences require login and roles can be saved without a binding", 
   assert.match(missingKey.error, /API Key/);
 });
 
+test("independent assistant settings updates preserve fields saved elsewhere", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  await addProvider(f, "openai");
+  const binding = { providerId: "openai", model: "fixture-model" };
+  await json(f, "PUT", settingsPath, binding);
+  await json(f, "PUT", settingsPath, { personality: "chatty" });
+  await json(f, "PUT", settingsPath, { persona: "general" });
+
+  const preferences = { ...binding, persona: "general", personality: "chatty" };
+  assert.deepEqual(
+    await json(f, "PUT", settingsPath, { mascotPersona: "warm_cheer" }),
+    { ...preferences, mascotPersona: "warm_cheer" },
+  );
+  assert.deepEqual(
+    await json(f, "PUT", settingsPath, { mascotPersona: "" }),
+    preferences,
+  );
+  assert.deepEqual(await json(f, "GET", settingsPath), preferences);
+});
+
 test("chat prompts use the selected provider protocol and only the relevant planning and quit summary", async (t) => {
   const requests = [];
   const f = await fixture(t, {

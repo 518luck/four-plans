@@ -9,13 +9,6 @@
   overflow-y: auto;
 }
 
-.ai-chat-history-title.ai-chat-diary-entry {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
 .mascot-diary-inner {
   width: min(
     var(--workspace-content-width),

@@ -1,8 +1,4 @@
 import { useState } from "react";
-import {
-  CHAT_PERSONA_LABELS,
-  type MascotPersonaId,
-} from "../../shared/contracts";
 import LlmBindingFields from "./LlmBindingFields";
 import type { MascotSettingsState } from "./useMascotSettings";
 
@@ -69,7 +65,6 @@ function ChatBindingForm({
         event.preventDefault();
         if (valid && changed)
           void config.save({
-            ...settings,
             providerId: binding.providerId,
             model,
           });
@@ -111,18 +106,31 @@ export default function ChatSettingsPanel({
           <select
             aria-label="默认身份"
             value={config.selectedPersona}
-            disabled={!config.settings || config.saving}
-            onChange={(event) =>
-              config.changePersona(event.target.value as MascotPersonaId)
-            }
+            disabled={!config.settings || !config.roles || config.saving}
+            onChange={(event) => config.changePersona(event.target.value)}
           >
-            {Object.entries(CHAT_PERSONA_LABELS).map(([id, name]) => (
+            {!config.roles && (
+              <option value={config.selectedPersona}>正在读取角色…</option>
+            )}
+            {config.roles?.map(({ id, name }) => (
               <option key={id} value={id}>
                 {name}
               </option>
             ))}
           </select>
         </label>
+        {config.roleLoadError && (
+          <p role="alert" className="mascot-chat-error">
+            {config.roleLoadError}{" "}
+            <button
+              type="button"
+              className="button secondary small"
+              onClick={config.reload}
+            >
+              重新读取
+            </button>
+          </p>
+        )}
       </fieldset>
       <ChatBindingForm
         key={JSON.stringify([

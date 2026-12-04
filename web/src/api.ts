@@ -39,6 +39,8 @@ export type {
   QuitState,
 } from "../../shared/contracts";
 import type {
+  AiChatRole,
+  AiChatRoleInput,
   AiChatSendInput,
   AiChatSendResponse,
   AiChatStreamEvent,
@@ -47,6 +49,8 @@ import type {
   AiChatSessionPatch,
   AiChatSessionSummary,
   AiChatSpace,
+  GeneratedSmallTalk,
+  SmallTalkScene,
   LlmProviderConfig,
   MascotChatSettings,
   QuitAdvice,
@@ -64,6 +68,7 @@ import type {
   QuitState,
   RecurringHistory,
 } from "../../shared/contracts";
+import type { MascotPersonalityId } from "../../shared/mascotPersonalities.mts";
 import { isOpenAiReasoningModel } from "../../shared/llmEndpoint.mts";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
@@ -318,14 +323,41 @@ export function getMascotSettings() {
   return request<MascotChatSettings>("/api/assistant/settings");
 }
 
-export function saveMascotSettings(settings: MascotChatSettings) {
+export function saveMascotSettings(settings: Partial<MascotChatSettings>) {
   return request<MascotChatSettings>("/api/assistant/settings", {
     method: "PUT",
     body: jsonBody(settings),
   });
 }
 
+export function generateMascotSmallTalk(
+  input: {
+    scene: SmallTalkScene;
+    recent?: string[];
+    preview?: { id: MascotPersonalityId; voice: string; guide: string };
+  },
+  signal: AbortSignal,
+) {
+  return request<GeneratedSmallTalk>("/api/assistant/small-talk", {
+    method: "POST",
+    body: jsonBody(input),
+    signal,
+  });
+}
+
 const AI_CHAT_SESSIONS_PATH = "/api/chat/sessions";
+const AI_CHAT_ROLES_PATH = "/api/chat/roles";
+
+export function listAiChatRoles(signal?: AbortSignal) {
+  return request<{ roles: AiChatRole[] }>(AI_CHAT_ROLES_PATH, { signal });
+}
+
+export function saveAiChatRole(role: AiChatRoleInput, id?: string) {
+  return request<AiChatRole>(id ? `${AI_CHAT_ROLES_PATH}/${encodeURIComponent(id)}` : AI_CHAT_ROLES_PATH, {
+    method: id ? "PUT" : "POST",
+    body: jsonBody(role),
+  });
+}
 
 export function listAiChatSessions(space: AiChatSpace, cursor?: string) {
   const query = new URLSearchParams({ space });

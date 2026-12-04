@@ -1,4 +1,7 @@
-import type { MascotPersonalityId } from "./mascotPersonalities.mjs";
+import type {
+  MascotPersonalityId,
+  PersonalityOverrides,
+} from "./mascotPersonalities.mjs";
 
 export type Bucket = "today" | "three" | "week" | "month";
 export interface Task {
@@ -196,13 +199,14 @@ export interface LlmProviderConfig {
   hasApiKey: boolean;
   apiKeyMasked?: string;
 }
-export const CHAT_PERSONA_LABELS = {
-  quit_coach: "戒烟监督者",
-  strict_coach: "励志监督者",
-  warm_cheer: "可爱鼓励者",
-  general: "通用助手",
-} as const;
-export type MascotPersonaId = keyof typeof CHAT_PERSONA_LABELS;
+export interface AiChatRoleInput {
+  name: string;
+  instructions: string;
+}
+export interface AiChatRole extends AiChatRoleInput {
+  id: string;
+}
+export const AI_CHAT_ROLE_LIMITS = { name: 40, instructions: 4000 } as const;
 export interface SpeechBinding {
   providerId: string;
   model: string;
@@ -211,8 +215,10 @@ export interface SpeechBinding {
 export interface MascotChatSettings {
   providerId: string;
   model: string;
-  persona: MascotPersonaId;
+  persona: string;
+  mascotPersona?: string;
   personality: MascotPersonalityId;
+  personalityOverrides?: PersonalityOverrides;
 }
 export type AiChatSpace = "chat" | "mascot";
 export const MASCOT_DIARY_LIMIT = 16_000;
@@ -235,7 +241,7 @@ export interface MascotDiaryCard {
 export interface AiChatSessionSummary {
   id: string;
   title: string;
-  persona: MascotPersonaId;
+  persona: string;
   providerId: string;
   model: string;
   space: AiChatSpace;
@@ -282,9 +288,17 @@ export interface PlanOpening {
   personality?: MascotPersonalityId;
   date: string;
 }
+export type SmallTalkScene = "timed" | "operation" | "finished";
+export interface GeneratedSmallTalk {
+  kind: "smallTalk";
+  scene: SmallTalkScene;
+  text: string;
+  proof: string;
+}
 export type ConversationOpening =
   | PlanOpening
-  | { kind: "smallTalk"; lineId: string; personality?: MascotPersonalityId };
+  | { kind: "smallTalk"; lineId: "welcome"; personality?: MascotPersonalityId }
+  | GeneratedSmallTalk;
 export type AiChatSendInput = Omit<AiChatSessionPatch, "title"> & {
   space?: AiChatSpace;
   opening?: ConversationOpening;

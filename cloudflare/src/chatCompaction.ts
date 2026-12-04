@@ -1,4 +1,5 @@
 import { estimateTextTokens } from "@earendil-works/pi-ai/utils/estimate";
+import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { AiChatMessage } from "../../shared/contracts";
 import type { ChatModelLimits } from "./chatAgent";
 import { HttpError } from "./domain";
@@ -28,6 +29,36 @@ function messageTokens(text: string) {
   // Pi's average characters-per-token estimate is less conservative for Chinese.
   const otherText = text.replace(/\p{Script=Han}/gu, "");
   return 4 + text.length - otherText.length + estimateTextTokens(otherText);
+}
+
+export function chatInputBudget(limits: ChatModelLimits) {
+  return Number.isFinite(limits.inputTokens) ? limits.inputTokens : contextBudget;
+}
+
+export function chatTextTokens(
+  system: string,
+  prompt: string,
+  history: TextMessage[] = [],
+) {
+  return (
+    messageTokens(system) +
+    messageTokens(prompt) +
+    64 +
+    history.reduce((total, message) => total + messageTokens(message.content), 0)
+  );
+}
+
+export function fitChatTools(tools: AgentTool[], tokenBudget: number) {
+  let tokens = 0;
+  const selected: AgentTool[] = [];
+  for (const tool of tools) {
+    const { name, description, parameters } = tool;
+    const size = messageTokens(JSON.stringify({ name, description, parameters }));
+    if (tokens + size > tokenBudget) continue;
+    selected.push(tool);
+    tokens += size;
+  }
+  return { tools: selected, tokens };
 }
 
 function fitHistory(rows: HistoryRow[], budget: number) {
@@ -81,8 +112,7 @@ export async function loadChatContext(
   sessionId: string,
   provider: StoredLlmProvider,
   model: string,
-  system: string,
-  prompt: string,
+  fixedTokens: number,
   limits: ChatModelLimits,
   signal?: AbortSignal,
 ): Promise<ChatContext> {
@@ -100,8 +130,7 @@ export async function loadChatContext(
   if (!checkpoint) return { history: [], summary: "" };
 
   const knownWindow = Number.isFinite(limits.inputTokens);
-  const fixedTokens = messageTokens(system) + messageTokens(prompt) + 64;
-  const inputBudget = knownWindow ? limits.inputTokens : contextBudget;
+  const inputBudget = chatInputBudget(limits);
   const budget = inputBudget - fixedTokens - messageTokens(checkpoint.summary);
   const recent = await loadRecentHistory(
     db,

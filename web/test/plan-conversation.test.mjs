@@ -4,9 +4,11 @@ import {
   chooseOpening,
   rememberOpening,
   reminderAt,
-  sampleIdleTiming,
-  smallTalkLines,
-  smallTalkText,
+  scanReminderWindow,
+  socialOpeningDelay,
+  socialOpeningReady,
+  welcomeOpening,
+  welcomeTopic,
 } from "../../shared/planConversation.mts";
 
 import {
@@ -17,8 +19,6 @@ import {
 const date = "2026-10-13";
 const now = Date.parse(date + "T12:00:00+08:00");
 const seen = { date, focus: false, taskIds: [] };
-const socialIdle = { allowSmallTalk: true };
-const quietIdle = { allowSmallTalk: false };
 const focus = { title: "整理周报", id: "a", date, priority: true, version: 3 };
 const reminder = {
   title: "看样稿",
@@ -35,56 +35,75 @@ const choose = (tasks, idle, previous = seen, since = now - 1000) =>
     previous,
     since,
     now,
-    idle ? socialIdle : null,
+    idle,
   );
 
-test("each personality can choose a shorter wait, a longer wait, or a quiet pause", () => {
+test("deliberate interactions can bring forward a greeting after the minimum pause", () => {
   for (const pace of Object.values(conversationPaces)) {
-    const sample = (when, whether) => {
-      const draws = [when, whether];
-      return sampleIdleTiming(pace, () => draws.shift());
-    };
-    const early = sample(0.1, 0);
-    const late = sample(0.9, 0);
-    assert.ok(pace.idleSeconds[0] * 1000 <= early.waitMs);
-    assert.ok(early.waitMs < late.waitMs);
-    assert.ok(late.waitMs <= pace.idleSeconds[1] * 1000);
-    assert.equal(late.allowSmallTalk, true);
-    assert.deepEqual(sample(0.9, 0.99), { ...late, allowSmallTalk: false });
+    const [min, max] = pace.pauseMinutes.map((minutes) => minutes * 60_000);
+    const previous = { ...seen, lastOpeningAt: now, pauseFraction: 1 };
+    assert.equal(
+      socialOpeningReady(pace, previous, now + min - 1, true),
+      false,
+    );
+    assert.equal(socialOpeningReady(pace, previous, now + min, true), true);
+    assert.equal(socialOpeningReady(pace, previous, now + min), false);
+    assert.equal(socialOpeningReady(pace, previous, now + max), true);
   }
+  const custom = { pauseMinutes: [2 / 60, 8 / 60], smallTalkChance: 1 };
+  assert.equal(socialOpeningDelay(custom, 0.5), 5_000);
 });
 
-test("a quiet pause skips casual chat but can still bring up a focus or a due reminder", () => {
-  const check = (tasks) =>
-    chooseOpening(
-      { date, buckets: { today: tasks }, carryovers: [] },
-      seen,
-      now - 1000,
-      now,
-      quietIdle,
+test("the login welcome remains a replyable opening", () => {
+  assert.equal(welcomeOpening.opening.lineId, "welcome");
+  assert.equal(welcomeTopic("chatty").opening.personality, "chatty");
+  assert.equal(
+    rememberOpening(seen, welcomeOpening.opening, now).lastOpeningAt,
+    now,
+  );
+});
+
+test("generated topics keep the last six lines and only mark the finished scene once", () => {
+  let record = rememberOpening(
+    seen,
+    {
+      kind: "smallTalk",
+      scene: "finished",
+      text: "今天收工了。",
+      proof: "",
+    },
+    now,
+  );
+  for (let i = 0; i < 8; i++) {
+    record = rememberOpening(
+      record,
+      {
+        kind: "smallTalk",
+        scene: "timed",
+        text: `生成的搭话 ${i}`,
+        proof: "",
+      },
+      now + i,
     );
-  assert.equal(check([]), null);
-  assert.equal(check([focus]).opening.kind, "focus");
-  assert.equal(check([focus, reminder]).opening.kind, "reminder");
+  }
+  assert.equal(record.mentionedFinishing, true);
+  assert.equal(record.recentSmallTalk.length, 6);
+  assert.equal(record.recentSmallTalk[0], "生成的搭话 2");
 });
 
 test("each invitation picks its own spacing, which survives reloading its record", () => {
-  const opening = choose([], true).opening;
-  const early = rememberOpening(seen, opening, now, 0.1);
-  const late = rememberOpening(seen, opening, now, 0.9);
-  const [min, max] = conversationPaces.balanced.pauseMinutes;
-  const at = now + ((min + max) / 2) * 60_000;
-  const board = { date, buckets: { today: [] }, carryovers: [] };
-  const next = (record) =>
-    chooseOpening(
-      board,
-      JSON.parse(JSON.stringify(record)),
-      at - 1000,
-      at,
-      socialIdle,
-    );
-  assert.equal(next(early).opening.kind, "smallTalk");
-  assert.equal(next(late), null);
+  const early = rememberOpening(seen, welcomeOpening.opening, now, 0.1);
+  const late = rememberOpening(seen, welcomeOpening.opening, now, 0.9);
+  const pace = conversationPaces.balanced;
+  const at = now + socialOpeningDelay(pace, 0.5);
+  assert.equal(
+    socialOpeningReady(pace, JSON.parse(JSON.stringify(early)), at),
+    true,
+  );
+  assert.equal(
+    socialOpeningReady(pace, JSON.parse(JSON.stringify(late)), at),
+    false,
+  );
 });
 
 test("idle suggests an unfinished focus once and keeps its exact version", () => {
@@ -97,65 +116,14 @@ test("idle suggests an unfinished focus once and keeps its exact version", () =>
     date,
   });
   assert.match(topic.text, /整理周报/);
-  assert.equal(
-    choose([focus], true, { ...seen, focus: true }).opening.kind,
-    "smallTalk",
-  );
+  assert.equal(choose([focus], true, { ...seen, focus: true }), null);
   for (const change of [
     { priority: false },
     { done: true },
     { cancelledAt: date },
     { deletedAt: date },
   ])
-    assert.equal(
-      choose([{ ...focus, ...change }], true).opening.kind,
-      "smallTalk",
-    );
-});
-
-test("idle small talk fits an empty or finished day and can also be a simple remark", () => {
-  for (const [tasks, scene] of [
-    [[], "any"],
-    [[{ ...focus, done: true }], "finished"],
-    [[{ ...focus, priority: false }], "any"],
-  ]) {
-    assert.equal(choose(tasks, false), null);
-    const { opening, text } = choose(tasks, true);
-    assert.equal(opening.kind, "smallTalk");
-    assert.ok(
-      smallTalkLines.some(
-        (line) =>
-          line.id === opening.lineId &&
-          line.scene === scene &&
-          line.text === text,
-      ),
-    );
-    assert.ok(
-      smallTalkLines.some(
-        (line) => line.scene === scene && !line.text.endsWith("？"),
-      ),
-    );
-  }
-});
-
-test("social invitations give the user space and never delay focus or due reminders", () => {
-  const first = choose([], true).opening;
-  const recent = {
-    ...seen,
-    smallTalkIds: [first.lineId],
-    lastOpeningAt: now - 1,
-  };
-  assert.equal(choose([], true, recent), null);
-  const later = {
-    ...recent,
-    lastOpeningAt: now - conversationPaces.balanced.pauseMinutes[1] * 60_000,
-  };
-  const second = choose([], true, later).opening;
-  assert.notEqual(second.lineId, first.lineId);
-  const previous = { ...later, smallTalkIds: [first.lineId, second.lineId] };
-  assert.equal(choose([], true, previous).opening.kind, "smallTalk");
-  assert.equal(choose([focus], true, recent).opening.kind, "focus");
-  assert.equal(choose([reminder], false, recent).opening.kind, "reminder");
+    assert.equal(choose([{ ...focus, ...change }], true), null);
 });
 
 test("due reminders use Shanghai time, advance and the scheduled day, and win over idle", () => {
@@ -166,93 +134,131 @@ test("due reminders use Shanghai time, advance and the scheduled day, and win ov
   assert.equal(choose([{ ...reminder, done: true }], false), null);
 });
 
-test("all personalities can reopen throughout the same day, rotating topics after the pool is exhausted", () => {
-  for (const [id, preset] of Object.entries(personalities)) {
-    const pace = conversationPaces[preset.pace];
-    for (const tasks of [[], [{ ...focus, done: true }]]) {
-      const board = { date, buckets: { today: tasks }, carryovers: [] };
-      let previous = seen;
-      for (let n = 0; n < 12; n++) {
-        const at = now + n * pace.pauseMinutes[1] * 60_000;
-        const topic = chooseOpening(
-          board,
-          previous,
-          at - 1000,
-          at,
-          socialIdle,
-          id,
-        );
-        assert.equal(topic?.opening.kind, "smallTalk", id);
-        const line = smallTalkLines.find(
-          (line) => line.id === topic.opening.lineId,
-        );
-        assert.equal(topic.text, smallTalkText(line, id));
-        if (id !== "easygoing") assert.notEqual(topic.text, line.text);
-        const scene = n === 0 && tasks.length ? "finished" : "any";
-        assert.equal(line.scene, scene);
-        const eligible = smallTalkLines.filter(
-          (item) =>
-            item.scene === scene &&
-            (id === "easygoing" || preset.lines[item.id]),
-        );
-        const recent = previous.smallTalkIds ?? [];
-        const fresh = eligible.filter((item) => !recent.includes(item.id));
-        if (fresh.length) assert.ok(fresh.includes(line));
-        else
-          assert.equal(
-            line.id,
-            recent.find((key) => eligible.some((item) => item.id === key)),
-          );
-        assert.notEqual(line.id, recent.at(-1));
-        previous = rememberOpening(previous, topic.opening, at);
-        assert.equal(
-          new Set(previous.smallTalkIds).size,
-          previous.smallTalkIds.length,
-        );
-      }
-      const lastOpeningAt = now - pace.pauseMinutes[0] * 60_000;
-      assert.equal(
-        chooseOpening(
-          board,
-          { ...seen, lastOpeningAt: lastOpeningAt + 1, pauseFraction: 0 },
-          now - 1000,
-          now,
-          socialIdle,
-          id,
-        ),
-        null,
-      );
-      assert.equal(
-        chooseOpening(
-          board,
-          { ...seen, lastOpeningAt, pauseFraction: 0 },
-          now - 1000,
-          now,
-          socialIdle,
-          id,
-        )?.opening.kind,
-        "smallTalk",
-      );
-    }
+test("a task introduced as today's focus still gets its scheduled reminder", () => {
+  const task = { ...reminder, priority: true };
+  const board = { date, buckets: { today: [task] }, carryovers: [] };
+  const before = now - 1_000;
+  const first = chooseOpening(board, seen, before - 1_000, before, true);
+  assert.equal(first.opening.kind, "focus");
+
+  const afterFocus = rememberOpening(seen, first.opening, before);
+  const { topic } = scanReminderWindow(board, afterFocus, before, now, true);
+  assert.equal(topic.opening.kind, "reminder");
+  assert.equal(topic.opening.taskId, first.opening.taskId);
+
+  const afterReminder = rememberOpening(afterFocus, topic.opening, now);
+  assert.equal(scanReminderWindow(board, afterReminder, before, now, true).topic, null);
+});
+
+test("reminder windows stay open during blocking or missing board data and drain all due tasks", () => {
+  const second = { ...reminder, id: "c" };
+  const board = {
+    date,
+    buckets: { today: [reminder, second] },
+    carryovers: [],
+  };
+  const since = now - 1000;
+  const blocked = scanReminderWindow(board, seen, since, now, false);
+  assert.deepEqual(blocked, { topic: null, checkedThrough: since });
+  const unavailable = scanReminderWindow(
+    null,
+    seen,
+    blocked.checkedThrough,
+    now + 1000,
+    true,
+  );
+  assert.deepEqual(unavailable, { topic: null, checkedThrough: since });
+
+  const first = scanReminderWindow(
+    board,
+    seen,
+    unavailable.checkedThrough,
+    now + 2000,
+    true,
+  );
+  assert.equal(first.topic.opening.taskId, "b");
+  const afterFirst = rememberOpening(seen, first.topic.opening, now + 2000);
+  const queued = scanReminderWindow(
+    board,
+    afterFirst,
+    first.checkedThrough,
+    now + 3000,
+    false,
+  );
+  assert.deepEqual(queued, { topic: null, checkedThrough: since });
+  const next = scanReminderWindow(
+    board,
+    afterFirst,
+    queued.checkedThrough,
+    now + 5000,
+    true,
+  );
+  assert.equal(next.topic.opening.taskId, "c");
+  const afterSecond = rememberOpening(
+    afterFirst,
+    next.topic.opening,
+    now + 5000,
+  );
+  assert.deepEqual(
+    scanReminderWindow(
+      board,
+      afterSecond,
+      next.checkedThrough,
+      now + 6000,
+      true,
+    ),
+    {
+      topic: null,
+      checkedThrough: now + 6000,
+    },
+  );
+});
+
+test("a deferred reminder window does not replay yesterday's reminders after midnight", () => {
+  const midnight = Date.parse(date + "T00:00:00+08:00");
+  const yesterday = {
+    ...reminder,
+    reminderDate: "2026-10-12",
+    reminderTime: "23:59",
+    reminderAdvance: 0,
+  };
+  const today = {
+    ...reminder,
+    id: "c",
+    reminderTime: "00:00",
+    reminderAdvance: 0,
+  };
+  const board = { date, buckets: { today: [today] }, carryovers: [yesterday] };
+  const since = midnight - 120_000;
+  const result = scanReminderWindow(board, seen, since, midnight + 1000, true);
+  assert.equal(result.topic.opening.taskId, "c");
+  assert.equal(result.checkedThrough, midnight - 1);
+  assert.equal(
+    scanReminderWindow(
+      board,
+      { ...seen, taskIds: ["c"] },
+      since,
+      midnight + 1000,
+      true,
+    ).topic,
+    null,
+  );
+});
+
+test("each personality uses its own plan templates", () => {
+  for (const id of Object.keys(personalities)) {
     const board = {
       date,
       buckets: { today: [focus, reminder] },
       carryovers: [],
     };
-    const due = chooseOpening(
-      board,
-      { ...seen, lastOpeningAt: now },
-      now - 1000,
-      now,
-      null,
-      id,
-    );
+    const due = chooseOpening(board, seen, now - 1000, now, false, id);
     assert.equal(due.opening.kind, "reminder");
     assert.ok(
       due.text.includes(reminder.title) &&
         due.text.includes(reminder.reminderTime),
     );
-    const starred = chooseOpening(board, seen, now, now, socialIdle, id);
+    const starred = chooseOpening(board, seen, now, now, true, id);
     assert.equal(starred.opening.kind, "focus");
     assert.ok(starred.text.includes(focus.title));
   }

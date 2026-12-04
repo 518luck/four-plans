@@ -3,24 +3,23 @@ import {
   ArrowUp,
   BookOpen,
   Check,
-  ChevronDown,
   Copy,
   LoaderCircle,
   PanelLeft,
   Pencil,
   Plus,
+  Plug,
   Square,
   Trash2,
+  UsersRound,
   X,
 } from "lucide-react";
-import type { BoopFaceSkin } from "boopface";
-import {
-  CHAT_PERSONA_LABELS,
-  type AiChatMessage,
-  type AiChatSessionDetail,
-  type AiChatSessionPatch,
-  type AiChatSessionSummary,
-  type MascotPersonaId,
+import type {
+  AiChatMessage,
+  AiChatSessionDetail,
+  AiChatSessionPatch,
+  AiChatSessionSummary,
+  AiChatSpace,
 } from "../../shared/contracts";
 import {
   ApiError,
@@ -33,6 +32,8 @@ import {
 import ChatMarkdown from "./ChatMarkdown";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import MascotDiary from "./MascotDiary";
+import McpConfigPanel from "./McpConfigPanel";
+import AiChatRolesPanel from "./AiChatRolesPanel";
 import { ChatMessageInput } from "./ChatMessageInput";
 import { getChatModels } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
@@ -48,7 +49,6 @@ type HistoryAction =
 export default function AiChatPage({
   config,
   mascotName,
-  mascotSkin,
   onOpenOverview,
   onOpenProviders,
   onMascotChange,
@@ -56,22 +56,26 @@ export default function AiChatPage({
 }: {
   config: MascotSettingsState;
   mascotName: string;
-  mascotSkin: BoopFaceSkin | null;
   onOpenOverview: () => void;
   onOpenProviders: () => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
 }) {
   const historyId = useId();
-  const mascotHistoryId = useId();
+  const historyListId = useId();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [mascotHistoryOpen, setMascotHistoryOpen] = useState(true);
-  const [diaryView, setDiaryView] = useState<"unopened" | "open" | "closed">(
-    "unopened",
+  const [historySpace, setHistorySpace] = useState<AiChatSpace>("chat");
+  const [section, setSection] = useState<"chat" | "diary" | "mcp" | "roles">(
+    "chat",
   );
-  const showDiary = diaryView === "open";
+  const [diaryOpened, setDiaryOpened] = useState(false);
+  const showDiary = section === "diary";
+  const showMcp = section === "mcp";
+  const showRoles = section === "roles";
+  const { roles, roleLoadError } = config;
   const chatHistory = useChatHistory("chat", onUnauthorized);
   const mascotHistory = useChatHistory("mascot", onUnauthorized);
+  const showingMascotHistory = historySpace === "mascot";
   const [detail, setDetail] = useState<AiChatSessionDetail | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [newOptions, setNewOptions] = useState<AiChatSessionPatch>({});
@@ -139,10 +143,11 @@ export default function AiChatPage({
 
   useEffect(() => {
     onMascotChange({
-      typing: Boolean(draft.trim()) && !pending && !loadingId,
+      typing:
+        section === "chat" && Boolean(draft.trim()) && !pending && !loadingId,
       waiting: Boolean(pending),
     });
-  }, [draft, pending, loadingId, onMascotChange]);
+  }, [draft, pending, loadingId, onMascotChange, section]);
 
   useEffect(() => {
     const viewport = scroll.current;
@@ -173,18 +178,19 @@ export default function AiChatPage({
     setHistoryAction(null);
   }
 
-  function newChat() {
-    closeDiary();
+  function newChat(role?: string) {
+    setSection("chat");
+    setHistorySpace("chat");
     selection.current++;
     setLoadingId(null);
     setDetail(null);
-    setNewOptions({});
+    setNewOptions(role ? { persona: role } : {});
     clearComposer();
     setDrawerOpen(false);
   }
 
   async function openSession(id: string) {
-    closeDiary();
+    setSection("chat");
     setDrawerOpen(false);
     if (id === session?.id && !loadingId) return;
     const request = ++selection.current;
@@ -198,10 +204,6 @@ export default function AiChatPage({
     } finally {
       if (request === selection.current) setLoadingId(null);
     }
-  }
-
-  function closeDiary() {
-    setDiaryView((view) => (view === "open" ? "closed" : view));
   }
 
   async function saveSession(id: string, patch: AiChatSessionPatch) {
@@ -335,17 +337,15 @@ export default function AiChatPage({
       className="ai-chat-select ai-chat-role"
       aria-label="输入栏助手角色"
       value={persona ?? ""}
-      disabled={busy}
-      onChange={(event) =>
-        changeOptions({ persona: event.target.value as MascotPersonaId })
-      }
+      disabled={busy || !roles}
+      onChange={(event) => changeOptions({ persona: event.target.value })}
     >
-      {!persona && (
-        <option value="" disabled>
-          默认身份
+      {!roles?.some(({ id }) => id === persona) && (
+        <option value={persona ?? ""} disabled>
+          {roleLoadError ? "角色读取失败" : "默认身份"}
         </option>
       )}
-      {Object.entries(CHAT_PERSONA_LABELS).map(([id, name]) => (
+      {roles?.map(({ id, name }) => (
         <option key={id} value={id}>
           {name}
         </option>
@@ -407,7 +407,11 @@ export default function AiChatPage({
     emptyLabel: string,
   ) {
     return (
-      <div className="ai-chat-history-list">
+      <div
+        id={historyListId}
+        key={historySpace}
+        className="ai-chat-history-list"
+      >
         {!history.loading &&
           !history.error &&
           history.sessions.length === 0 && <p>{emptyLabel}</p>}
@@ -474,14 +478,18 @@ export default function AiChatPage({
             ) : (
               <div
                 className="ai-chat-history-row"
-                data-current={(loadingId ?? session?.id) === id}
+                data-current={
+                  section === "chat" && (loadingId ?? session?.id) === id
+                }
               >
                 <button
                   type="button"
                   className="ai-chat-history-title"
                   title={title}
                   aria-current={
-                    (loadingId ?? session?.id) === id ? "true" : undefined
+                    section === "chat" && (loadingId ?? session?.id) === id
+                      ? "true"
+                      : undefined
                   }
                   disabled={Boolean(pending) || saving}
                   onClick={() => void openSession(id)}
@@ -555,13 +563,21 @@ export default function AiChatPage({
         <button
           type="button"
           className="ai-chat-scrim"
-          aria-label="关闭聊天历史抽屉"
+          aria-label="关闭聊天侧栏"
           onClick={() => setDrawerOpen(false)}
         />
       )}
       <header className="ai-chat-topbar workspace-header">
         <WorkspaceBreadcrumb
-          page={showDiary ? "日记" : "AI 聊天"}
+          page={
+            showRoles
+              ? "角色管理"
+              : showMcp
+                ? "MCP 配置"
+                : showDiary
+                  ? "日记"
+                  : "AI 聊天"
+          }
           onOpenOverview={onOpenOverview}
         />
         <button
@@ -569,17 +585,17 @@ export default function AiChatPage({
           className="icon-button ai-chat-drawer-toggle"
           aria-controls={historyId}
           aria-expanded={drawerOpen}
-          aria-label={drawerOpen ? "收起聊天历史" : "展开聊天历史"}
-          title={drawerOpen ? "收起聊天历史" : "展开聊天历史"}
+          aria-label={drawerOpen ? "收起聊天侧栏" : "展开聊天侧栏"}
+          title={drawerOpen ? "收起聊天侧栏" : "展开聊天侧栏"}
           onClick={() => setDrawerOpen((open) => !open)}
         >
           <PanelLeft size={19} />
         </button>
-        {showDiary ? (
+        {section !== "chat" ? (
           <button
             type="button"
             className="button secondary small"
-            onClick={closeDiary}
+            onClick={() => setSection("chat")}
           >
             返回聊天
           </button>
@@ -595,69 +611,92 @@ export default function AiChatPage({
       <aside
         id={historyId}
         className="ai-chat-history"
-        aria-label="聊天历史"
+        aria-label="聊天侧栏"
         data-drawer-open={drawerOpen}
       >
-        <button
-          type="button"
-          className="ai-chat-new"
-          disabled={Boolean(pending) || saving}
-          onClick={newChat}
-        >
-          <Plus size={17} /> 新聊天
-        </button>
-        <section
-          className="ai-chat-mascot-space"
-          aria-label={`${mascotName}聊天空间`}
-        >
+        <div className="ai-chat-sidebar-top">
           <button
             type="button"
-            className="ai-chat-mascot-toggle"
-            aria-expanded={mascotHistoryOpen}
-            aria-controls={mascotHistoryId}
-            onClick={() => setMascotHistoryOpen((open) => !open)}
+            className="ai-chat-new"
+            disabled={Boolean(pending) || saving}
+            onClick={() => newChat()}
           >
-            <boop-face
-              skin={mascotSkin ?? undefined}
-              size="18"
-              color="#08090b"
-              motion="reduce"
-              wake-on="manual"
-              aria-hidden="true"
-            />
-            <span>{mascotName}聊天</span>
-            <ChevronDown size={14} aria-hidden="true" />
+            <Plus size={16} aria-hidden="true" /> 新聊天
           </button>
-          <div
-            id={mascotHistoryId}
-            className="ai-chat-mascot-list"
-            hidden={!mascotHistoryOpen}
+          <button
+            type="button"
+            className="ai-chat-sidebar-entry"
+            aria-current={showDiary ? "page" : undefined}
+            onClick={() => {
+              setDiaryOpened(true);
+              setSection("diary");
+              setDrawerOpen(false);
+            }}
           >
-            <div className="ai-chat-history-row" data-current={showDiary}>
-              <button
-                type="button"
-                className="ai-chat-history-title ai-chat-diary-entry"
-                aria-current={showDiary ? "page" : undefined}
-                onClick={() => {
-                  setDiaryView("open");
-                  setDrawerOpen(false);
-                }}
-              >
-                <BookOpen size={15} aria-hidden="true" /> 日记
-              </button>
-            </div>
-            {renderHistory(
-              mascotHistory,
-              `和${mascotName}聊过后，对话会出现在这里。`,
-            )}
+            <BookOpen size={15} aria-hidden="true" /> 日记
+          </button>
+        </div>
+        <section className="ai-chat-history-section" aria-label="历史对话">
+          <h2>历史对话</h2>
+          <div
+            className="ai-chat-history-filter"
+            role="group"
+            aria-label="聊天记录类型"
+          >
+            <button
+              type="button"
+              aria-pressed={!showingMascotHistory}
+              aria-controls={historyListId}
+              onClick={() => setHistorySpace("chat")}
+            >
+              AI 聊天
+            </button>
+            <button
+              type="button"
+              title={`${mascotName}聊天`}
+              aria-pressed={showingMascotHistory}
+              aria-controls={historyListId}
+              onClick={() => setHistorySpace("mascot")}
+            >
+              {mascotName}聊天
+            </button>
           </div>
+          {renderHistory(
+            showingMascotHistory ? mascotHistory : chatHistory,
+            showingMascotHistory ? `暂无${mascotName}对话` : "暂无历史对话",
+          )}
         </section>
-        <h2>历史对话</h2>
-        {renderHistory(chatHistory, "暂无历史对话")}
+        <nav className="ai-chat-sidebar-tools" aria-label="聊天配置">
+          <button
+            type="button"
+            className="ai-chat-sidebar-entry"
+            aria-controls="ai-chat-roles"
+            aria-current={showRoles ? "page" : undefined}
+            disabled={busy}
+            onClick={() => {
+              setSection("roles");
+              setDrawerOpen(false);
+            }}
+          >
+            <UsersRound size={15} aria-hidden="true" /> 角色管理
+          </button>
+          <button
+            type="button"
+            className="ai-chat-sidebar-entry"
+            aria-controls="ai-chat-mcp"
+            aria-current={showMcp ? "page" : undefined}
+            onClick={() => {
+              setSection("mcp");
+              setDrawerOpen(false);
+            }}
+          >
+            <Plug size={15} aria-hidden="true" /> MCP 配置
+          </button>
+        </nav>
       </aside>
 
       <div className="ai-chat-main">
-        {diaryView !== "unopened" && (
+        {diaryOpened && (
           <div className="mascot-diary-wrap" hidden={!showDiary}>
             <MascotDiary
               active={showDiary}
@@ -666,8 +705,18 @@ export default function AiChatPage({
             />
           </div>
         )}
+        <McpConfigPanel visible={showMcp} onUnauthorized={onUnauthorized} />
+        <AiChatRolesPanel
+          visible={showRoles}
+          roles={roles}
+          loadError={roleLoadError}
+          onRetry={config.reload}
+          onSave={config.saveRole}
+          onUse={newChat}
+          onUnauthorized={onUnauthorized}
+        />
         <div
-          hidden={showDiary}
+          hidden={section !== "chat"}
           className={isEmpty ? "ai-chat-stage is-empty" : "ai-chat-stage"}
         >
           {!isEmpty && (

@@ -519,10 +519,6 @@ summary {
     display: none;
   }
 
-  .workspace-masthead .brand-mascot-name {
-    display: block;
-  }
-
   .workspace > .main-content {
     grid-area: 2 / 2;
     overflow-y: auto;
@@ -557,16 +553,6 @@ summary {
   display: block;
   width: 48px;
   height: 48px;
-}
-.brand-mascot-name {
-  display: none;
-  max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-size: 12px;
-  font-weight: 650;
-  line-height: 1.2;
 }
 .brand-home-btn {
   padding: 0;

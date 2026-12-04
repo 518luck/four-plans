@@ -2,26 +2,40 @@ import {
   useCallback,
   useEffect,
   useEffectEvent,
+  useMemo,
   useRef,
   useState,
 } from "react";
-import type { Board } from "../../shared/contracts";
+import type { Board, GeneratedSmallTalk } from "../../shared/contracts";
 import {
-  conversationPaces,
-  personalityProfile,
   defaultPersonality,
+  personalityTuning,
   type MascotPersonalityId,
+  type PersonalityOverrides,
 } from "../../shared/mascotPersonalities.mts";
 import {
   chooseOpening,
   rememberOpening,
-  sampleIdleTiming,
+  scanReminderWindow,
+  socialOpeningReady,
+  welcomeTopic,
   type SeenTopics,
 } from "../../shared/planConversation.mts";
-import { today } from "./api";
+import { generateMascotSmallTalk, today } from "./api";
 
 export type PlanTopic = NonNullable<ReturnType<typeof chooseOpening>>;
 const offerLifetime = 30_000;
+const interactionWindow = 2_500;
+
+function welcomeKey(username: string) {
+  return "four-plans-mascot-welcomed-" + username;
+}
+
+export function resetPlanWelcome(username: string) {
+  try {
+    sessionStorage.removeItem(welcomeKey(username));
+  } catch {}
+}
 
 function readSeen(
   key: string,
@@ -46,52 +60,170 @@ function readSeen(
         date,
         focus: false,
         taskIds: [],
+        recentSmallTalk: previous?.recentSmallTalk,
         lastOpeningAt: previous?.lastOpeningAt,
         pauseFraction: previous?.pauseFraction,
       };
 }
 
-export function usePlanOpening(
-  board: Board | null,
-  enabled: boolean,
-  username: string,
-  personality: MascotPersonalityId = defaultPersonality,
-  composing: boolean,
-) {
-  const pace = conversationPaces[personalityProfile(personality).pace];
+export function usePlanOpening({
+  board,
+  enabled,
+  username,
+  personality = defaultPersonality,
+  personalityOverrides,
+  mascotPersona,
+  smallTalkEnabled,
+  blocked,
+  composing,
+}: {
+  board: Board | null;
+  enabled: boolean;
+  username: string;
+  personality?: MascotPersonalityId;
+  personalityOverrides?: PersonalityOverrides;
+  mascotPersona?: string;
+  smallTalkEnabled: boolean;
+  blocked: boolean;
+  composing: boolean;
+}) {
+  const tuning = useMemo(
+    () => personalityTuning(personality, personalityOverrides),
+    [personality, personalityOverrides],
+  );
   const [offer, setOffer] = useState<PlanTopic | null>(null);
   const seen = useRef<SeenTopics | null>(null);
+  const welcomed = useRef(false);
+  const generating = useRef<AbortController | null>(null);
+  const generated = useRef<{
+    date: string;
+    opening: GeneratedSmallTalk;
+  } | null>(null);
+  const lastAttemptAt = useRef(0);
+  const reminderCheckedThrough = useRef<number | null>(null);
   const dismiss = useCallback(() => setOffer(null), []);
-  const hasOpenOffer = useEffectEvent(() => offer !== null);
+  const clearGeneration = useCallback(() => {
+    generating.current?.abort();
+    generating.current = null;
+    generated.current = null;
+  }, []);
   const check = useEffectEvent(
-    (
-      since: number,
-      now: number,
-      idle: ReturnType<typeof sampleIdleTiming> | null,
-    ) => {
+    (since: number, now: number, enteredAt: number, interactionAt: number) => {
       if (
-        !board ||
-        offer ||
+        blocked ||
         composing ||
-        board.date !== today() ||
         !document.hasFocus() ||
         document.activeElement?.matches(
           "input, textarea, select, [contenteditable=true]",
         ) ||
         document.querySelector(":popover-open, dialog[open]")
-      )
-        return;
+      ) {
+        clearGeneration();
+        return since;
+      }
+      const date = today();
+      const currentBoard = board?.date === date ? board : null;
       const key = "four-plans-conversation-" + username;
-      const previous = readSeen(key, board.date, seen.current);
-      const topic = chooseOpening(
-        board,
+      const previous = readSeen(key, date, seen.current);
+      const reminder = scanReminderWindow(
+        currentBoard,
         previous,
         since,
         now,
-        idle,
+        offer?.opening.kind !== "reminder",
         personality,
+        tuning,
       );
-      if (!topic) return;
+      let topic = reminder.topic;
+      // A due reminder can take over a greeting the user hasn't replied to.
+      if (offer && !topic) return reminder.checkedThrough;
+      if (!topic) {
+        if (!welcomed.current) {
+          try {
+            welcomed.current =
+              sessionStorage.getItem(welcomeKey(username)) === "yes";
+          } catch {}
+        }
+        if (!welcomed.current) {
+          topic = welcomeTopic(personality, tuning);
+          welcomed.current = true;
+          try {
+            sessionStorage.setItem(welcomeKey(username), "yes");
+          } catch {}
+        } else if (currentBoard) {
+          const timing = {
+            ...previous,
+            lastOpeningAt: previous.lastOpeningAt ?? enteredAt,
+          };
+          const afterInteraction = now - interactionAt <= interactionWindow;
+          if (socialOpeningReady(tuning, timing, now, afterInteraction)) {
+            topic = chooseOpening(
+              currentBoard,
+              timing,
+              now,
+              now,
+              true,
+              personality,
+              tuning,
+            );
+          }
+          const ready = generated.current;
+          if (!topic && smallTalkEnabled && ready?.date === date) {
+            topic = {
+              opening: ready.opening,
+              title: "随口聊聊",
+              text: ready.opening.text,
+            };
+          }
+          if (
+            !topic &&
+            smallTalkEnabled &&
+            !generating.current &&
+            socialOpeningReady(
+              tuning,
+              {
+                ...timing,
+                lastOpeningAt: Math.max(
+                  timing.lastOpeningAt,
+                  lastAttemptAt.current,
+                ),
+              },
+              now,
+              afterInteraction,
+            )
+          ) {
+            const tasks = currentBoard.buckets.today;
+            const scene =
+              tasks.length &&
+              tasks.every((task) => task.done) &&
+              !previous.mentionedFinishing
+                ? "finished"
+                : afterInteraction
+                  ? "operation"
+                  : "timed";
+            const controller = new AbortController();
+            generating.current = controller;
+            lastAttemptAt.current = now;
+            void generateMascotSmallTalk(
+              { scene, recent: previous.recentSmallTalk },
+              controller.signal,
+            )
+              .then((opening) => {
+                if (!controller.signal.aborted)
+                  generated.current = { date, opening };
+              })
+              .catch(() => {
+                // A missed casual greeting waits for the next regular interval.
+              })
+              .finally(() => {
+                if (generating.current === controller)
+                  generating.current = null;
+              });
+          }
+        }
+      }
+      if (!topic) return reminder.checkedThrough;
+      clearGeneration();
       seen.current = rememberOpening(previous, topic.opening, now);
       try {
         localStorage.setItem(key, JSON.stringify(seen.current));
@@ -99,72 +231,75 @@ export function usePlanOpening(
         /* Keep the record in memory for this visit. */
       }
       setOffer(topic);
-      return true;
+      return reminder.checkedThrough;
     },
   );
 
   useEffect(() => {
     if (!enabled) {
+      reminderCheckedThrough.current = null;
       dismiss();
       return;
     }
-    let lastCheck = Date.now();
-    let lastActivity = lastCheck;
-    let idleTiming: ReturnType<typeof sampleIdleTiming> | null = null;
-    let offeredDuringIdle = false;
-    function activity() {
-      lastActivity = Date.now();
-      idleTiming = null;
-      if (!hasOpenOffer()) offeredDuringIdle = false;
+    const enteredAt = Date.now();
+    reminderCheckedThrough.current ??= enteredAt;
+    let lastTick = enteredAt;
+    let interactionAt = -Infinity;
+    function activity(event: MouseEvent) {
+      if (
+        event.isTrusted &&
+        event.target instanceof Element &&
+        event.target.closest(
+          ".plan-card button, .day-overview button, .sidebar button, .mascot-reply-anchor boop-face",
+        ) &&
+        Math.random() < tuning.smallTalkChance
+      ) {
+        interactionAt = Date.now();
+      }
     }
     function reset() {
-      activity();
-      lastCheck = lastActivity;
+      interactionAt = -Infinity;
+      lastTick = Date.now();
+      reminderCheckedThrough.current = lastTick;
+      clearGeneration();
       dismiss();
     }
-    const events = [
-      "pointerdown",
-      "pointermove",
-      "keydown",
-      "scroll",
-      "focusin",
-    ];
-    events.forEach((name) => window.addEventListener(name, activity, true));
+    window.addEventListener("click", activity, true);
     window.addEventListener("blur", reset);
     window.addEventListener("focus", reset);
     document.addEventListener("visibilitychange", reset);
     const timer = window.setInterval(() => {
       const now = Date.now();
       // A suspended tab can miss an entire reminder window.
-      if (!document.hidden && now - lastCheck <= 5_000) {
-        // Keep the same decision throughout this pause, including a decision to stay quiet.
-        idleTiming ??= sampleIdleTiming(pace);
-        if (
-          check(
-            lastCheck,
-            now,
-            !offeredDuringIdle && now - lastActivity >= idleTiming.waitMs
-              ? idleTiming
-              : null,
-          )
-        )
-          offeredDuringIdle = true;
+      if (!document.hidden && now - lastTick <= 5_000) {
+        reminderCheckedThrough.current = check(
+          reminderCheckedThrough.current ?? lastTick,
+          now,
+          enteredAt,
+          interactionAt,
+        );
       } else {
-        lastActivity = now;
-        idleTiming = null;
+        reminderCheckedThrough.current = now;
       }
-      lastCheck = now;
+      lastTick = now;
     }, 1000);
     return () => {
       clearInterval(timer);
-      events.forEach((name) =>
-        window.removeEventListener(name, activity, true),
-      );
+      clearGeneration();
+      window.removeEventListener("click", activity, true);
       window.removeEventListener("blur", reset);
       window.removeEventListener("focus", reset);
       document.removeEventListener("visibilitychange", reset);
     };
-  }, [enabled, dismiss, username, pace]);
+  }, [
+    enabled,
+    dismiss,
+    username,
+    tuning,
+    smallTalkEnabled,
+    clearGeneration,
+    mascotPersona,
+  ]);
 
   useEffect(() => {
     if (!offer || composing) return;

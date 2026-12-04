@@ -36,6 +36,8 @@ interface Props {
   user: AccountUser;
   onProfileSaved: (user: AccountUser) => void;
   mascotSettings: MascotSettingsState;
+  personalityTesting: boolean;
+  onPersonalityTestingChange: (open: boolean) => void;
   navigationContainer: HTMLElement | null;
   targetSection?: SettingsSectionId;
   onSectionOpened: () => void;
@@ -72,6 +74,8 @@ export default function SettingsPage({
   user,
   onProfileSaved,
   mascotSettings,
+  personalityTesting,
+  onPersonalityTestingChange,
   speechSettings,
   navigationContainer,
   targetSection,
@@ -276,6 +280,8 @@ export default function SettingsPage({
               appearance={mascotAppearance}
               theme={theme}
               config={mascotSettings}
+              testing={personalityTesting}
+              onTestingChange={onPersonalityTestingChange}
             />
           </section>
 

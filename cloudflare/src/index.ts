@@ -71,6 +71,10 @@ import {
   loadMascotSettings,
   saveMascotSettings,
 } from "./assistant";
+import { generateSmallTalk } from "./mascotSmallTalk";
+import { mcpConfigMaxBytes } from "../../shared/mcpConfig.mjs";
+import { loadMcpConfig, saveMcpConfig } from "./mcpConfig";
+import { listAiChatRoles, saveAiChatRole } from "./aiChatRoles";
 import {
   cancelAiChatSend,
   deleteAiChatSession,
@@ -111,6 +115,7 @@ function streamAiChatSend(
   db: DB,
   body: Record<string, unknown>,
   now: Date,
+  sessionToken: string,
   requestSignal: AbortSignal,
 ): Promise<Response> {
   const disconnect = new AbortController();
@@ -139,7 +144,7 @@ function streamAiChatSend(
       output!.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
     }
 
-    void sendAiChatMessage(db, body, now, signal, (text) =>
+    void sendAiChatMessage(db, body, now, sessionToken, signal, (text) =>
       emit({ type: "delta", text }),
     )
       .then((result) => emit({ type: "done", result }))
@@ -1427,9 +1432,43 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (path === "/api/assistant/settings") {
     if (request.method === "GET") return json(await loadMascotSettings(db));
     if (request.method === "PUT") {
-      const body = await input(request, ["providerId", "model", "persona", "personality"]);
+      const body = await input(
+        request,
+        [
+          "providerId",
+          "model",
+          "persona",
+          "mascotPersona",
+          "personality",
+          "personalityOverrides",
+        ],
+        256 * 1024,
+      );
       return json(await saveMascotSettings(db, body, stamp));
     }
+  }
+  if (path === "/api/assistant/small-talk" && request.method === "POST") {
+    const body = await input(request, ["scene", "recent", "preview"]);
+    return json(await generateSmallTalk(db, body, cookieToken(request), now, request.signal));
+  }
+  if (path === "/api/settings/mcp") {
+    if (request.method === "GET") return json(await loadMcpConfig(db));
+    if (request.method === "PUT") {
+      const body = await input(request, ["mcpServers", "$schema"], mcpConfigMaxBytes);
+      return json(await saveMcpConfig(db, body, stamp));
+    }
+  }
+  if (path === "/api/chat/roles") {
+    if (request.method === "GET") return json(await listAiChatRoles(db));
+    if (request.method === "POST") {
+      const body = await input(request, ["name", "instructions"], 32 * 1024);
+      return json(await saveAiChatRole(db, body), 201);
+    }
+  }
+  const chatRole = path.match(/^\/api\/chat\/roles\/([a-z0-9_]+)$/);
+  if (chatRole && request.method === "PUT") {
+    const body = await input(request, ["name", "instructions"], 32 * 1024);
+    return json(await saveAiChatRole(db, body, chatRole[1]));
   }
   if (path === "/api/chat/sessions" && request.method === "GET")
     return json(
@@ -1476,8 +1515,8 @@ async function api(request: Request, env: Env): Promise<Response> {
       64 * 1024,
     );
     if (request.headers.get("Accept")?.includes("application/x-ndjson"))
-      return streamAiChatSend(db, body, now, request.signal);
-    return json(await sendAiChatMessage(db, body, now, request.signal));
+      return streamAiChatSend(db, body, now, cookieToken(request), request.signal);
+    return json(await sendAiChatMessage(db, body, now, cookieToken(request), request.signal));
   }
   const chatSend = path.match(/^\/api\/chat\/send\/([a-f0-9]{32})$/);
   if (chatSend && request.method === "DELETE") {
