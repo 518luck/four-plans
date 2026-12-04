@@ -64,6 +64,7 @@ export interface Board {
   statistics: PlanStatistics;
   recurringPlans: RecurringPlan[];
   reminderSettings?: ReminderSettings;
+  nextReminder?: { title: string; at: string };
 }
 export const MAX_AVATAR_BYTES = 64 * 1024;
 export interface AccountProfile {

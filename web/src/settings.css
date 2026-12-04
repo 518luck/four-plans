@@ -135,6 +135,13 @@
   font-size: 11px;
 }
 
+.settings-row .sidebar-widget-select {
+  width: auto;
+  max-width: 54%;
+  padding-block: 7px;
+  font-size: 13px;
+}
+
 .settings-section .settings-list .settings-row:last-child {
   border-bottom: 0;
   padding-bottom: 2px;

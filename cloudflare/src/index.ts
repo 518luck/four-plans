@@ -8,6 +8,7 @@ import {
 import { reminderAt } from "../../shared/planConversation.mjs";
 import type {
   AiChatStreamEvent,
+  Board,
   Task,
   RecurringPlan,
   DailyQuote,
@@ -1279,6 +1280,9 @@ async function api(request: Request, env: Env): Promise<Response> {
       carryovers: Task[] = [],
       cancelled: Task[] = [],
       trash: Task[] = [];
+    let nextReminder: Board["nextReminder"];
+    let nextReminderTime = Infinity;
+    const nowTime = now.getTime();
     for (const task of tasks) {
       if (task.deletedAt) {
         trash.push(task);
@@ -1287,6 +1291,13 @@ async function api(request: Request, env: Env): Promise<Response> {
       if (task.cancelledAt) {
         cancelled.push(task);
         continue;
+      }
+      if (!task.done && !task.remindedAt) {
+        const time = reminderAt(task);
+        if (time >= nowTime && time < nextReminderTime) {
+          nextReminderTime = time;
+          nextReminder = { title: task.title, at: new Date(time).toISOString() };
+        }
       }
       const projected = projectTask(task, date, bounds);
       if (projected.placement === "carryover") carryovers.push(projected.task);
@@ -1303,6 +1314,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       recurringPlans: await goals(db, now),
       statistics: statistics(tasks, now),
       reminderSettings: await loadReminderSettings(db),
+      nextReminder,
       syncedAt: stamp,
     });
   }

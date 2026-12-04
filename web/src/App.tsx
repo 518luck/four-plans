@@ -88,6 +88,10 @@ import SidebarQuickRail, {
   workspaceNavigation,
   type View,
 } from "./SidebarQuickRail";
+import SidebarWidget, {
+  isSidebarWidgetId,
+  type SidebarWidgetId,
+} from "./SidebarWidget";
 import Modal from "./Modal";
 import { BoardUpdates } from "./boardUpdates";
 import BoardChatInput from "./BoardChatInput";
@@ -1007,6 +1011,19 @@ export default function App() {
   const [adviceConfigVersion, setAdviceConfigVersion] = useState(0);
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
   const [refreshingQuote, setRefreshingQuote] = useState(false);
+  const [sidebarWidget, setSidebarWidget] = useState<SidebarWidgetId>(() => {
+    try {
+      const saved = localStorage.getItem("four-plans-sidebar-widget");
+      if (isSidebarWidgetId(saved)) return saved;
+    } catch {}
+    return "week";
+  });
+  function changeSidebarWidget(widget: SidebarWidgetId) {
+    setSidebarWidget(widget);
+    try {
+      localStorage.setItem("four-plans-sidebar-widget", widget);
+    } catch {}
+  }
   const [autoRipple, setAutoRipple] = useState(() => {
     try {
       return localStorage.getItem("four-plans-auto-ripple") !== "off";
@@ -1667,6 +1684,13 @@ export default function App() {
       </div>
       <div className="workspace">
         <aside className="sidebar">
+          {view === "board" && (
+            <SidebarWidget
+              kind={sidebarWidget}
+              date={anchor}
+              board={currentBoard}
+            />
+          )}
           <div className="sidebar-section-label">
             {view === "settings" ? "个人设置" : "我的空间"}
           </div>
@@ -1875,6 +1899,8 @@ export default function App() {
                 mascotAppearance={mascotAppearance}
                 autoRipple={autoRipple}
                 onChangeAutoRipple={setAutoRipple}
+                sidebarWidget={sidebarWidget}
+                onChangeSidebarWidget={changeSidebarWidget}
                 reminderSettings={board?.reminderSettings}
                 loadingBoard={sync === "loading"}
                 onReloadBoard={() => void loadBoard()}

@@ -611,6 +611,47 @@ test("reminder settings and task reminder flow", async (t) => {
   assert.equal(updated.reminderAdvance, 5);
 });
 
+test("board returns the next pending reminder by trigger time across all plans", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const later = await f.send("POST", "/api/tasks", {
+    title: "稍后提醒",
+    bucket: "today",
+    date: "2026-10-13",
+    reminderTime: "10:15",
+  });
+  assert.equal(later.status, 201);
+
+  const early = await f.send("POST", "/api/tasks", {
+    title: "远期计划的提前提醒",
+    bucket: "today",
+    date: "2026-10-25",
+    reminderDate: "2026-10-13",
+    reminderTime: "10:30",
+    reminderAdvance: 30,
+  });
+  assert.equal(early.status, 201);
+  const task = await early.json();
+
+  const board = await f.board();
+  assert.ok(!Object.values(board.buckets).flat().some(({ id }) => id === task.id));
+  assert.deepEqual(board.nextReminder, {
+    title: "远期计划的提前提醒",
+    at: "2026-10-13T02:00:00.000Z",
+  });
+  const completion = await f.send("PATCH", `/api/tasks/${task.id}`, {
+    version: task.version,
+    done: true,
+  });
+  assert.equal(completion.status, 200);
+  assert.deepEqual((await f.board()).nextReminder, {
+    title: "稍后提醒",
+    at: "2026-10-13T02:15:00.000Z",
+  });
+  await f.now("2026-10-13T02:16:00Z");
+  assert.equal((await f.board()).nextReminder, undefined);
+});
+
 test("day statistics detail endpoint", async (t) => {
   const f = await fixture(t);
   await f.setup();

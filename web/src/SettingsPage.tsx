@@ -20,6 +20,11 @@ import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
 import MascotSettingsPanel from "./MascotSettingsPanel";
 import ChatSettingsPanel from "./ChatSettingsPanel";
+import {
+  isSidebarWidgetId,
+  sidebarWidgetOptions,
+  type SidebarWidgetId,
+} from "./SidebarWidget";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 import type { MascotSettingsState } from "./useMascotSettings";
 import ResourcePanel from "./ResourcePanel";
@@ -39,6 +44,8 @@ interface Props {
   mascotAppearance: MascotAppearance;
   autoRipple: boolean;
   onChangeAutoRipple: (checked: boolean) => void;
+  sidebarWidget: SidebarWidgetId;
+  onChangeSidebarWidget: (widget: SidebarWidgetId) => void;
   reminderSettings?: ReminderSettings | null;
   loadingBoard: boolean;
   onReloadBoard: () => void;
@@ -74,6 +81,8 @@ export default function SettingsPage({
   mascotAppearance,
   autoRipple,
   onChangeAutoRipple,
+  sidebarWidget,
+  onChangeSidebarWidget,
   reminderSettings,
   loadingBoard,
   onReloadBoard,
@@ -207,6 +216,26 @@ export default function SettingsPage({
                 <span>外观主题</span>
                 {themeToggle}
               </div>
+              <label className="settings-row">
+                <span>计划总览侧栏组件</span>
+                <select
+                  className="sidebar-widget-select"
+                  value={sidebarWidget}
+                  onChange={(event) => {
+                    const widget = event.currentTarget.value;
+                    if (isSidebarWidgetId(widget))
+                      onChangeSidebarWidget(widget);
+                  }}
+                >
+                  {Object.entries(sidebarWidgetOptions).map(
+                    ([value, label]) => (
+                      <option key={value} value={value}>
+                        {label}
+                      </option>
+                    ),
+                  )}
+                </select>
+              </label>
               <div className="settings-row">
                 <span>
                   自动播放热力图波纹<small>每 10 秒一次</small>

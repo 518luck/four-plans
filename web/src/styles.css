@@ -537,6 +537,7 @@ summary {
   }
 }
 .sidebar {
+  position: relative;
   grid-area: 2 / 1;
   width: var(--sidebar-width);
   border-right: 1px solid var(--sidebar-edge);
@@ -585,6 +586,113 @@ summary {
   font-size: 10px;
   letter-spacing: 1.5px;
   margin: 0 10px 8px;
+}
+.sidebar-widget {
+  --sidebar-widget-accent: var(--workspace-selection-foreground, var(--accent));
+  position: absolute;
+  inset-block-start: 11px;
+  inset-inline-end: 16px;
+  inline-size: min(134px, calc(100% - 66px));
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+.sidebar-week-month {
+  display: block;
+  margin: 0 0 4px 2px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.sidebar-week-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+}
+.sidebar-week-weekday {
+  font-size: 10px;
+  line-height: 15px;
+}
+.sidebar-week-weekday,
+.sidebar-week-date.is-outside-month {
+  color: var(--muted);
+}
+.sidebar-week-date {
+  display: grid;
+  place-items: center;
+  inline-size: 18px;
+  block-size: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  line-height: 1;
+}
+.sidebar-week-date[aria-current="date"] {
+  background: var(--sidebar-widget-accent);
+  color: var(--accent-contrast);
+  font-weight: 650;
+}
+.sidebar-widget-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 15px;
+}
+.sidebar-widget-label strong {
+  color: var(--sidebar-widget-accent);
+  font-weight: 650;
+}
+.sidebar-reminder {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 6px;
+  margin-block-start: 5px;
+}
+.sidebar-reminder time {
+  color: var(--sidebar-widget-accent);
+  font-size: 25px;
+  font-weight: 600;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+}
+.sidebar-reminder strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 550;
+}
+.sidebar-activity {
+  margin-block-start: 5px;
+}
+.sidebar-activity-day {
+  display: grid;
+  grid-template-rows: 16px 13px;
+  align-items: end;
+  justify-items: center;
+  gap: 2px;
+  color: var(--muted);
+  font-size: 10px;
+  line-height: 13px;
+}
+.sidebar-activity-day[aria-current="date"] {
+  color: var(--sidebar-widget-accent);
+  font-weight: 650;
+}
+.sidebar-activity-bar {
+  width: 10px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--sidebar-edge);
+}
+.sidebar-activity-bar.has-activity {
+  background: color-mix(
+    in srgb,
+    var(--sidebar-widget-accent) 56%,
+    transparent
+  );
 }
 .sidebar-quick-rail {
   --rail-selection: var(--surface);
@@ -967,8 +1075,6 @@ summary {
   height: 24px;
 }
 .quote-credit {
-  display: inline-block;
-  margin-inline-start: 8px;
   font-size: 10px;
   color: var(--muted);
   text-decoration: none;
