@@ -1,52 +1,41 @@
-/* =======================================================
-   个人设置页面样式 (Settings Page)
-   参考 GitHub / Vercel Settings：无卡片套娃，左目录 + 右平铺分割线布局
-   ======================================================= */
-
 .settings-page {
-  display: flex;
-  flex-direction: column;
-  max-width: 1200px;
+  max-width: var(--workspace-content-width);
   margin: 0 auto;
-  padding: 32px 0 60px;
-  box-sizing: border-box;
+  padding: var(--workspace-section-top) 0 42px;
 }
 
 .settings-heading {
-  padding-bottom: 24px;
-  border-bottom: 1px solid var(--border);
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--sidebar-edge);
 }
 
 .settings-heading h1 {
-  font-size: 28px;
+  margin: 0;
+  color: var(--foreground);
+  font-size: 24px;
   font-weight: 650;
   letter-spacing: -0.8px;
   line-height: 1.35;
-  margin: 0;
-  color: var(--foreground);
 }
 
-/* 主体双栏：左侧极简锚点目录 + 右侧平铺设置流 */
 .settings-shell {
-  display: flex;
-  align-items: flex-start;
-  gap: 48px;
-  padding-top: 32px;
+  padding-top: 20px;
 }
 
 .settings-nav {
-  position: sticky;
-  top: 24px;
-  width: 196px;
-  flex-shrink: 0;
   display: flex;
   flex-direction: column;
   gap: 4px;
 }
 
+.settings-nav-inline {
+  display: none;
+}
+
 .settings-nav-item {
   position: relative;
   display: flex;
+  flex-shrink: 0;
   align-items: center;
   gap: 10px;
   width: 100%;
@@ -67,6 +56,10 @@
   background: var(--surface-muted);
 }
 
+.settings-nav-item:focus-visible {
+  outline-offset: -2px;
+}
+
 .settings-nav-item.is-active {
   color: var(--foreground);
   font-weight: 600;
@@ -76,7 +69,7 @@
 .settings-nav-item.is-active::before {
   content: "";
   position: absolute;
-  left: -4px;
+  left: 3px;
   top: 7px;
   bottom: 7px;
   width: 3px;
@@ -84,25 +77,21 @@
   background: var(--foreground);
 }
 
-/* 右侧单列平铺区：彻底取消白盒子包装 */
 .settings-content {
   container: settings-content / inline-size;
-  flex: 1;
-  min-width: 0;
-  max-width: 820px;
 }
 
 .settings-section {
   scroll-margin-top: 24px;
-  padding: 0 0 34px;
-  margin-bottom: 34px;
-  border-bottom: 1px solid var(--border);
+  padding-bottom: 22px;
+  margin-bottom: 22px;
+  border-bottom: 1px solid var(--sidebar-edge);
 }
 
 .settings-section.is-last {
-  border-bottom: 0;
   margin-bottom: 0;
   padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .settings-section-head {
@@ -110,17 +99,17 @@
 }
 
 .settings-section-head h2 {
+  margin: 0;
+  color: var(--foreground);
   font-size: 17px;
   font-weight: 650;
   letter-spacing: -0.3px;
-  color: var(--foreground);
-  margin: 0;
 }
 
 .settings-section-head p {
-  font-size: 13px;
-  color: var(--muted);
   margin: 5px 0 0;
+  color: var(--muted);
+  font-size: 13px;
   line-height: 1.5;
 }
 
@@ -135,7 +124,7 @@
   justify-content: space-between;
   gap: 14px;
   padding: 15px 0;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--sidebar-edge);
   font-size: 13.5px;
 }
 
@@ -181,7 +170,7 @@
 .settings-section .mascot-conversation-field {
   margin: 0;
   padding-block: 18px;
-  border-bottom: 1px solid var(--border);
+  border-bottom: 1px solid var(--sidebar-edge);
 }
 
 .settings-section .settings-field-group input,
@@ -461,19 +450,12 @@
 }
 
 @media (max-width: 900px) {
-  .settings-shell {
-    flex-direction: column;
-    gap: 24px;
-    padding-top: 20px;
-  }
-
-  .settings-nav {
-    position: static;
-    width: 100%;
-    flex-direction: row;
+  .settings-nav-inline {
+    display: flex;
     overflow-x: auto;
     padding-bottom: 6px;
-    border-bottom: 1px solid var(--border);
+    margin-bottom: 24px;
+    border-bottom: 1px solid var(--sidebar-edge);
     gap: 6px;
   }
 
@@ -487,14 +469,9 @@
     left: 12px;
     right: 12px;
     top: auto;
-    bottom: -7px;
+    bottom: -5px;
     width: auto;
     height: 2px;
-  }
-
-  .settings-content {
-    align-self: stretch;
-    max-width: 100%;
   }
 }
 
@@ -515,7 +492,7 @@
   }
 
   .settings-section {
-    padding: 0 0 26px;
+    padding-bottom: 26px;
     margin-bottom: 26px;
   }
 
@@ -526,7 +503,7 @@
 
 .mascot-speech-section {
   margin-top: 20px;
-  border-top: 1px solid var(--border);
+  border-top: 1px solid var(--sidebar-edge);
   padding-top: 20px;
 }
 .speech-header {
@@ -561,7 +538,7 @@
 .speech-config {
   margin-top: 14px;
   padding: 14px 16px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--sidebar-edge);
   border-radius: 10px;
   background: var(--surface);
 }

@@ -1,7 +1,9 @@
 import { useEffect, useId, useRef, useState } from "react";
 import {
   ArrowUp,
+  BookOpen,
   Check,
+  ChevronDown,
   Copy,
   LoaderCircle,
   PanelLeft,
@@ -11,6 +13,7 @@ import {
   Trash2,
   X,
 } from "lucide-react";
+import type { BoopFaceSkin } from "boopface";
 import {
   CHAT_PERSONA_LABELS,
   type AiChatMessage,
@@ -24,43 +27,51 @@ import {
   cancelAiChatSend,
   deleteAiChatSession,
   getAiChatSession,
-  listAiChatSessions,
   sendAiChatMessage,
   updateAiChatSession,
 } from "./api";
 import ChatMarkdown from "./ChatMarkdown";
+import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
+import MascotDiary from "./MascotDiary";
 import { ChatMessageInput } from "./ChatMessageInput";
 import { getChatModels } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
 import type { BoopFaceUpdate } from "./interactions";
+import { useChatHistory } from "./useChatHistory";
 import type { MascotSettingsState } from "./useMascotSettings";
 import "./ai-chat.css";
 
-const narrow = "(max-width: 900px)";
 type HistoryAction =
   | { id: string; kind: "rename"; title: string }
   | { id: string; kind: "delete" };
 
 export default function AiChatPage({
   config,
+  mascotName,
+  mascotSkin,
+  onOpenOverview,
   onOpenProviders,
   onMascotChange,
   onUnauthorized,
 }: {
   config: MascotSettingsState;
+  mascotName: string;
+  mascotSkin: BoopFaceSkin | null;
+  onOpenOverview: () => void;
   onOpenProviders: () => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
 }) {
   const historyId = useId();
-  const [drawerOpen, setDrawerOpen] = useState(
-    () => !window.matchMedia(narrow).matches,
+  const mascotHistoryId = useId();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [mascotHistoryOpen, setMascotHistoryOpen] = useState(true);
+  const [diaryView, setDiaryView] = useState<"unopened" | "open" | "closed">(
+    "unopened",
   );
-  const [sessions, setSessions] = useState<AiChatSessionSummary[]>([]);
-  const [historyLoading, setHistoryLoading] = useState(true);
-  const [historyError, setHistoryError] = useState("");
-  const [historyPage, setHistoryPage] = useState<{ cursor?: string }>({});
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const showDiary = diaryView === "open";
+  const chatHistory = useChatHistory("chat", onUnauthorized);
+  const mascotHistory = useChatHistory("mascot", onUnauthorized);
   const [detail, setDetail] = useState<AiChatSessionDetail | null>(null);
   const [loadingId, setLoadingId] = useState<string | null>(null);
   const [newOptions, setNewOptions] = useState<AiChatSessionPatch>({});
@@ -115,35 +126,6 @@ export default function AiChatPage({
     model: string;
   }) => providerId + ":" + model;
 
-  useEffect(() => {
-    let active = true;
-    setHistoryLoading(true);
-    setHistoryError("");
-    void listAiChatSessions(historyPage.cursor)
-      .then((page) => {
-        if (!active) return;
-        setSessions((current) => {
-          const known = new Set(current.map(({ id }) => id));
-          return [
-            ...current,
-            ...page.sessions.filter(({ id }) => !known.has(id)),
-          ];
-        });
-        setNextCursor(page.nextCursor);
-      })
-      .catch((cause: Error) => {
-        if (!active) return;
-        if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-        else setHistoryError(cause.message);
-      })
-      .finally(() => {
-        if (active) setHistoryLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [historyPage, onUnauthorized]);
-
   useEffect(
     () => () => {
       selection.current++;
@@ -173,10 +155,8 @@ export default function AiChatPage({
   }
 
   function applySession(saved: AiChatSessionSummary) {
-    setSessions((items) => [
-      saved,
-      ...items.filter(({ id }) => id !== saved.id),
-    ]);
+    const history = saved.space === "mascot" ? mascotHistory : chatHistory;
+    history.save(saved);
     setDetail((current) =>
       current?.session.id === saved.id
         ? { ...current, session: saved }
@@ -193,21 +173,19 @@ export default function AiChatPage({
     setHistoryAction(null);
   }
 
-  function closeNarrowDrawer() {
-    if (window.matchMedia(narrow).matches) setDrawerOpen(false);
-  }
-
   function newChat() {
+    closeDiary();
     selection.current++;
     setLoadingId(null);
     setDetail(null);
     setNewOptions({});
     clearComposer();
-    closeNarrowDrawer();
+    setDrawerOpen(false);
   }
 
   async function openSession(id: string) {
-    closeNarrowDrawer();
+    closeDiary();
+    setDrawerOpen(false);
     if (id === session?.id && !loadingId) return;
     const request = ++selection.current;
     setLoadingId(id);
@@ -220,6 +198,10 @@ export default function AiChatPage({
     } finally {
       if (request === selection.current) setLoadingId(null);
     }
+  }
+
+  function closeDiary() {
+    setDiaryView((view) => (view === "open" ? "closed" : view));
   }
 
   async function saveSession(id: string, patch: AiChatSessionPatch) {
@@ -240,12 +222,15 @@ export default function AiChatPage({
     else setNewOptions((value) => ({ ...value, ...patch }));
   }
 
-  async function removeSession(id: string) {
+  async function removeSession(
+    id: string,
+    history: ReturnType<typeof useChatHistory>,
+  ) {
     setSaving(true);
     setError("");
     try {
       await deleteAiChatSession(id);
-      setSessions((items) => items.filter((item) => item.id !== id));
+      history.remove(id);
       setHistoryAction(null);
       if (session?.id === id) newChat();
     } catch (cause) {
@@ -345,79 +330,222 @@ export default function AiChatPage({
     }
   }
 
-  function roleSelect(label: string) {
-    return (
-      <select
-        className="ai-chat-select ai-chat-role"
-        aria-label={label}
-        value={persona ?? ""}
-        disabled={busy}
-        onChange={(event) =>
-          changeOptions({ persona: event.target.value as MascotPersonaId })
-        }
-      >
-        {!persona && (
-          <option value="" disabled>
-            默认身份
-          </option>
-        )}
-        {Object.entries(CHAT_PERSONA_LABELS).map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
-    );
-  }
+  const roleSelect = (
+    <select
+      className="ai-chat-select ai-chat-role"
+      aria-label="输入栏助手角色"
+      value={persona ?? ""}
+      disabled={busy}
+      onChange={(event) =>
+        changeOptions({ persona: event.target.value as MascotPersonaId })
+      }
+    >
+      {!persona && (
+        <option value="" disabled>
+          默认身份
+        </option>
+      )}
+      {Object.entries(CHAT_PERSONA_LABELS).map(([id, name]) => (
+        <option key={id} value={id}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
 
-  function modelSelect(label: string) {
+  const modelSelect = (
+    <select
+      className="ai-chat-select ai-chat-model"
+      aria-label="输入栏模型"
+      disabled={busy || modelsLoading || modelOptions.length === 0}
+      value={selected ? bindingValue(selected) : ""}
+      title={
+        selectedModel && selectedProvider
+          ? `${selectedProvider.name} · ${selectedModel.id}`
+          : undefined
+      }
+      onChange={(event) => {
+        const binding = modelOptions.find(
+          (item) => bindingValue(item) === event.target.value,
+        );
+        if (binding) changeOptions(binding);
+      }}
+    >
+      <button type="button">
+        <span className="ai-chat-model-value">
+          {selectedProvider && selectedModel
+            ? `${selectedProvider.name} · ${selectedModel.label}`
+            : modelsLoading
+              ? "加载模型…"
+              : "选择模型"}
+        </span>
+      </button>
+      {!selected && (
+        <option value="" disabled>
+          {modelsLoading ? "加载模型…" : "选择模型"}
+        </option>
+      )}
+      {modelGroups.map((provider) => (
+        <optgroup key={provider.id} label={provider.name}>
+          <legend>{provider.name}</legend>
+          {provider.models.map(({ id, label }) => (
+            <option
+              key={id}
+              value={bindingValue({ providerId: provider.id, model: id })}
+              title={id}
+            >
+              {label}
+            </option>
+          ))}
+        </optgroup>
+      ))}
+    </select>
+  );
+
+  function renderHistory(
+    history: ReturnType<typeof useChatHistory>,
+    emptyLabel: string,
+  ) {
     return (
-      <select
-        className="ai-chat-select ai-chat-model"
-        aria-label={label}
-        disabled={busy || modelsLoading || modelOptions.length === 0}
-        value={selected ? bindingValue(selected) : ""}
-        title={
-          selectedModel && selectedProvider
-            ? `${selectedProvider.name} · ${selectedModel.id}`
-            : undefined
-        }
-        onChange={(event) => {
-          const binding = modelOptions.find(
-            (item) => bindingValue(item) === event.target.value,
-          );
-          if (binding) changeOptions(binding);
-        }}
-      >
-        <button type="button">
-          <span className="ai-chat-model-value">
-            {selectedProvider && selectedModel
-              ? `${selectedProvider.name} · ${selectedModel.label}`
-              : modelsLoading
-                ? "加载模型…"
-                : "选择模型"}
-          </span>
-        </button>
-        {!selected && (
-          <option value="" disabled>
-            {modelsLoading ? "加载模型…" : "选择模型"}
-          </option>
-        )}
-        {modelGroups.map((provider) => (
-          <optgroup key={provider.id} label={provider.name}>
-            <legend>{provider.name}</legend>
-            {provider.models.map(({ id, label }) => (
-              <option
-                key={id}
-                value={bindingValue({ providerId: provider.id, model: id })}
-                title={id}
+      <div className="ai-chat-history-list">
+        {!history.loading &&
+          !history.error &&
+          history.sessions.length === 0 && <p>{emptyLabel}</p>}
+        {history.sessions.map(({ id, title }) => (
+          <div key={id} className="ai-chat-history-item">
+            {historyAction?.id === id && historyAction.kind === "rename" ? (
+              <form
+                className="ai-chat-rename"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  void saveSession(id, { title: historyAction.title });
+                }}
               >
-                {label}
-              </option>
-            ))}
-          </optgroup>
+                <input
+                  aria-label="会话标题"
+                  autoFocus
+                  required
+                  maxLength={80}
+                  value={historyAction.title}
+                  onFocus={(event) => event.currentTarget.select()}
+                  onChange={(event) =>
+                    setHistoryAction({
+                      id,
+                      kind: "rename",
+                      title: event.target.value,
+                    })
+                  }
+                />
+                <button
+                  className="icon-button"
+                  aria-label="保存标题"
+                  disabled={saving || !historyAction.title.trim()}
+                >
+                  <Check size={15} />
+                </button>
+                <button
+                  type="button"
+                  className="icon-button"
+                  aria-label="取消重命名"
+                  disabled={saving}
+                  onClick={() => setHistoryAction(null)}
+                >
+                  <X size={15} />
+                </button>
+              </form>
+            ) : historyAction?.id === id && historyAction.kind === "delete" ? (
+              <div className="ai-chat-confirm">
+                <span>删除这条对话？</span>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => void removeSession(id, history)}
+                >
+                  删除
+                </button>
+                <button
+                  type="button"
+                  disabled={saving}
+                  onClick={() => setHistoryAction(null)}
+                >
+                  取消
+                </button>
+              </div>
+            ) : (
+              <div
+                className="ai-chat-history-row"
+                data-current={(loadingId ?? session?.id) === id}
+              >
+                <button
+                  type="button"
+                  className="ai-chat-history-title"
+                  title={title}
+                  aria-current={
+                    (loadingId ?? session?.id) === id ? "true" : undefined
+                  }
+                  disabled={Boolean(pending) || saving}
+                  onClick={() => void openSession(id)}
+                >
+                  {title}
+                </button>
+                <div className="ai-chat-history-actions">
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={"重命名：" + title}
+                    title="重命名"
+                    disabled={busy}
+                    onClick={() => {
+                      setError("");
+                      setHistoryAction({ id, kind: "rename", title });
+                    }}
+                  >
+                    <Pencil size={13} />
+                  </button>
+                  <button
+                    type="button"
+                    className="icon-button"
+                    aria-label={"删除：" + title}
+                    title="删除"
+                    disabled={busy}
+                    onClick={() => {
+                      setError("");
+                      setHistoryAction({ id, kind: "delete" });
+                    }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </div>
+              </div>
+            )}
+            {historyAction?.id === id && error && <p role="alert">{error}</p>}
+          </div>
         ))}
-      </select>
+        {history.loading ? (
+          <p role="status">正在加载历史…</p>
+        ) : history.error ? (
+          <p role="alert">
+            {history.error}{" "}
+            <button
+              type="button"
+              className="ai-chat-link"
+              onClick={history.retry}
+            >
+              重试
+            </button>
+          </p>
+        ) : (
+          history.nextCursor && (
+            <button
+              type="button"
+              className="ai-chat-link ai-chat-history-more"
+              onClick={history.loadMore}
+            >
+              加载更早的对话
+            </button>
+          )
+        )}
+      </div>
     );
   }
 
@@ -431,11 +559,44 @@ export default function AiChatPage({
           onClick={() => setDrawerOpen(false)}
         />
       )}
+      <header className="ai-chat-topbar workspace-header">
+        <WorkspaceBreadcrumb
+          page={showDiary ? "日记" : "AI 聊天"}
+          onOpenOverview={onOpenOverview}
+        />
+        <button
+          type="button"
+          className="icon-button ai-chat-drawer-toggle"
+          aria-controls={historyId}
+          aria-expanded={drawerOpen}
+          aria-label={drawerOpen ? "收起聊天历史" : "展开聊天历史"}
+          title={drawerOpen ? "收起聊天历史" : "展开聊天历史"}
+          onClick={() => setDrawerOpen((open) => !open)}
+        >
+          <PanelLeft size={19} />
+        </button>
+        {showDiary ? (
+          <button
+            type="button"
+            className="button secondary small"
+            onClick={closeDiary}
+          >
+            返回聊天
+          </button>
+        ) : (
+          session && (
+            <span className="ai-chat-top-title" title={session.title}>
+              {session.title}
+            </span>
+          )
+        )}
+      </header>
+
       <aside
         id={historyId}
         className="ai-chat-history"
         aria-label="聊天历史"
-        hidden={!drawerOpen}
+        data-drawer-open={drawerOpen}
       >
         <button
           type="button"
@@ -445,172 +606,70 @@ export default function AiChatPage({
         >
           <Plus size={17} /> 新聊天
         </button>
-        <h2>历史对话</h2>
-        <div className="ai-chat-history-list">
-          {!historyLoading && !historyError && sessions.length === 0 && (
-            <p>暂无历史对话</p>
-          )}
-          {sessions.map(({ id, title }) => (
-            <div key={id} className="ai-chat-history-item">
-              {historyAction?.id === id && historyAction.kind === "rename" ? (
-                <form
-                  className="ai-chat-rename"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    void saveSession(id, { title: historyAction.title });
-                  }}
-                >
-                  <input
-                    aria-label="会话标题"
-                    autoFocus
-                    required
-                    maxLength={80}
-                    value={historyAction.title}
-                    onFocus={(event) => event.currentTarget.select()}
-                    onChange={(event) =>
-                      setHistoryAction({
-                        id,
-                        kind: "rename",
-                        title: event.target.value,
-                      })
-                    }
-                  />
-                  <button
-                    className="icon-button"
-                    aria-label="保存标题"
-                    disabled={saving || !historyAction.title.trim()}
-                  >
-                    <Check size={15} />
-                  </button>
-                  <button
-                    type="button"
-                    className="icon-button"
-                    aria-label="取消重命名"
-                    disabled={saving}
-                    onClick={() => setHistoryAction(null)}
-                  >
-                    <X size={15} />
-                  </button>
-                </form>
-              ) : historyAction?.id === id &&
-                historyAction.kind === "delete" ? (
-                <div className="ai-chat-confirm">
-                  <span>删除这条对话？</span>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => void removeSession(id)}
-                  >
-                    删除
-                  </button>
-                  <button
-                    type="button"
-                    disabled={saving}
-                    onClick={() => setHistoryAction(null)}
-                  >
-                    取消
-                  </button>
-                </div>
-              ) : (
-                <div
-                  className="ai-chat-history-row"
-                  data-current={(loadingId ?? session?.id) === id}
-                >
-                  <button
-                    type="button"
-                    className="ai-chat-history-title"
-                    title={title}
-                    aria-current={
-                      (loadingId ?? session?.id) === id ? "true" : undefined
-                    }
-                    disabled={Boolean(pending) || saving}
-                    onClick={() => void openSession(id)}
-                  >
-                    {title}
-                  </button>
-                  <div className="ai-chat-history-actions">
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={"重命名：" + title}
-                      title="重命名"
-                      disabled={busy}
-                      onClick={() => {
-                        setError("");
-                        setHistoryAction({ id, kind: "rename", title });
-                      }}
-                    >
-                      <Pencil size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      className="icon-button"
-                      aria-label={"删除：" + title}
-                      title="删除"
-                      disabled={busy}
-                      onClick={() => {
-                        setError("");
-                        setHistoryAction({ id, kind: "delete" });
-                      }}
-                    >
-                      <Trash2 size={13} />
-                    </button>
-                  </div>
-                </div>
-              )}
-              {historyAction?.id === id && error && <p role="alert">{error}</p>}
+        <section
+          className="ai-chat-mascot-space"
+          aria-label={`${mascotName}聊天空间`}
+        >
+          <button
+            type="button"
+            className="ai-chat-mascot-toggle"
+            aria-expanded={mascotHistoryOpen}
+            aria-controls={mascotHistoryId}
+            onClick={() => setMascotHistoryOpen((open) => !open)}
+          >
+            <boop-face
+              skin={mascotSkin ?? undefined}
+              size="18"
+              color="#08090b"
+              motion="reduce"
+              wake-on="manual"
+              aria-hidden="true"
+            />
+            <span>{mascotName}聊天</span>
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          <div
+            id={mascotHistoryId}
+            className="ai-chat-mascot-list"
+            hidden={!mascotHistoryOpen}
+          >
+            <div className="ai-chat-history-row" data-current={showDiary}>
+              <button
+                type="button"
+                className="ai-chat-history-title ai-chat-diary-entry"
+                aria-current={showDiary ? "page" : undefined}
+                onClick={() => {
+                  setDiaryView("open");
+                  setDrawerOpen(false);
+                }}
+              >
+                <BookOpen size={15} aria-hidden="true" /> 日记
+              </button>
             </div>
-          ))}
-          {historyLoading ? (
-            <p role="status">正在加载历史…</p>
-          ) : historyError ? (
-            <p role="alert">
-              {historyError}{" "}
-              <button
-                type="button"
-                className="ai-chat-link"
-                onClick={() => setHistoryPage({ ...historyPage })}
-              >
-                重试
-              </button>
-            </p>
-          ) : (
-            nextCursor && (
-              <button
-                type="button"
-                className="ai-chat-link ai-chat-history-more"
-                onClick={() => setHistoryPage({ cursor: nextCursor })}
-              >
-                加载更早的对话
-              </button>
-            )
-          )}
-        </div>
+            {renderHistory(
+              mascotHistory,
+              `和${mascotName}聊过后，对话会出现在这里。`,
+            )}
+          </div>
+        </section>
+        <h2>历史对话</h2>
+        {renderHistory(chatHistory, "暂无历史对话")}
       </aside>
 
       <div className="ai-chat-main">
-        <header className="ai-chat-topbar">
-          <button
-            type="button"
-            className="icon-button ai-chat-drawer-toggle"
-            aria-controls={historyId}
-            aria-expanded={drawerOpen}
-            aria-label={drawerOpen ? "收起聊天历史" : "展开聊天历史"}
-            title={drawerOpen ? "收起聊天历史" : "展开聊天历史"}
-            onClick={() => setDrawerOpen((open) => !open)}
-          >
-            <PanelLeft size={19} />
-          </button>
-          {roleSelect("当前助手角色")}
-          {session && (
-            <span className="ai-chat-top-title" title={session.title}>
-              {session.title}
-            </span>
-          )}
-          {modelSelect("聊天模型")}
-        </header>
-
-        <div className={isEmpty ? "ai-chat-stage is-empty" : "ai-chat-stage"}>
+        {diaryView !== "unopened" && (
+          <div className="mascot-diary-wrap" hidden={!showDiary}>
+            <MascotDiary
+              active={showDiary}
+              mascotName={mascotName}
+              onUnauthorized={onUnauthorized}
+            />
+          </div>
+        )}
+        <div
+          hidden={showDiary}
+          className={isEmpty ? "ai-chat-stage is-empty" : "ai-chat-stage"}
+        >
           {!isEmpty && (
             <div className="ai-chat-scroll" ref={scroll}>
               <div className="ai-chat-thread" aria-label="对话消息">
@@ -749,7 +808,7 @@ export default function AiChatPage({
                 }}
               />
               <div className="ai-chat-composer-bar">
-                {roleSelect("输入栏助手角色")}
+                {roleSelect}
                 <button
                   type="button"
                   className="ai-chat-context"
@@ -762,7 +821,7 @@ export default function AiChatPage({
                   <span className="ai-chat-context-dot" />{" "}
                   结合我的计划与戒烟情况
                 </button>
-                {modelSelect("输入栏模型")}
+                {modelSelect}
                 {pending ? (
                   <button
                     type="button"

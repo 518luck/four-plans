@@ -16,5 +16,5 @@
   document.documentElement.dataset.themeMode = saved || "system";
   document
     .querySelector('meta[name="theme-color"]')
-    ?.setAttribute("content", theme === "dark" ? "#0a0a0a" : "#fafafa");
+    ?.setAttribute("content", theme === "dark" ? "#232628" : "#fafafa");
 })();

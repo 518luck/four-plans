@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import {
+  BotMessageSquare,
   CalendarX,
   CigaretteOff,
   FolderOpen,
@@ -18,7 +19,6 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  ChevronRight,
   CircleCheck,
   CloudOff,
   Eye,
@@ -31,7 +31,6 @@ import {
   X,
   Bell,
   Monitor,
-  MessageCircle,
   Settings2,
 } from "lucide-react";
 import {
@@ -65,7 +64,6 @@ import {
   ProgressRing,
   RollingNumber,
   type BoopFaceActivity,
-  type BoopFaceCueKind,
   type BoopFaceUpdate,
 } from "./interactions";
 import {
@@ -83,6 +81,12 @@ import {
 } from "./api";
 import type { AccountUser } from "../../shared/contracts";
 import AccountAvatar from "./AccountAvatar";
+import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
+import SidebarQuickRail, {
+  navigation,
+  workspaceNavigation,
+  type View,
+} from "./SidebarQuickRail";
 import Modal from "./Modal";
 import { BoardUpdates } from "./boardUpdates";
 import BoardChatInput from "./BoardChatInput";
@@ -138,16 +142,6 @@ const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
-const navigation = [
-  ["chat", "AI 聊天", MessageCircle],
-  ["board", "计划总览", LayoutGrid],
-  ["statistics", "计划统计", ChartColumnIncreasing],
-  ["recurring", "持久计划", RecurringIcon],
-  ["review", "找回计划", FolderOpen],
-  ["quit", "戒烟追踪", CigaretteOff],
-  ["settings", "个人设置", Settings2],
-] as const;
-type View = (typeof navigation)[number][0];
 type Theme = "light" | "dark";
 type ThemeMode = "light" | "dark" | "system";
 
@@ -234,9 +228,11 @@ function scheduledDateLabel(task: Task, anchor: string) {
 
 function Brand({
   mascot,
+  mascotName,
   onResetView,
 }: {
   mascot?: ReactNode;
+  mascotName?: string;
   onResetView?: () => void;
 }) {
   const copy = (
@@ -254,6 +250,11 @@ function Brand({
           <i />
           <i />
         </span>
+      )}
+      {mascotName && (
+        <strong className="brand-mascot-name" title={mascotName}>
+          {mascotName}
+        </strong>
       )}
       {onResetView ? (
         <button
@@ -832,10 +833,12 @@ function TaskRow({
 
 export default function App() {
   const reduceMotion = useReducedMotion();
+  const mainContent = useRef<HTMLElement>(null);
   const [view, setView] = useState<View>(() =>
     location.hash === "#chat" ? "chat" : "board",
   );
   useEffect(() => {
+    mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
     if (view === "chat" || location.hash === "#chat") {
       history.replaceState(
@@ -878,7 +881,7 @@ export default function App() {
     document.documentElement.dataset.themeMode = themeMode;
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "dark" ? "#0a0a0a" : "#fafafa");
+      ?.setAttribute("content", theme === "dark" ? "#232628" : "#fafafa");
     try {
       localStorage.setItem("four-plans-theme", themeMode);
     } catch {
@@ -909,10 +912,11 @@ export default function App() {
     feedback?: { id: number; action: NonNullable<BoopFaceUpdate["action"]> };
   }>({ quit: {}, aiChat: {} });
   const [replyAnchor, setReplyAnchor] = useState<HTMLDivElement | null>(null);
+  const [settingsNavigation, setSettingsNavigation] =
+    useState<HTMLElement | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsSectionId>();
   const clearSettingsTarget = useCallback(() => setSettingsTarget(undefined), []);
-  const mascotCue = useRef<((kind: BoopFaceCueKind) => void) | null>(null);
-  const welcomedUser = useRef<string>(undefined);
+  const playTaskDoneMascot = useRef<(() => void) | null>(null);
   const updateMascotActivity = useCallback((source: "quit" | "aiChat", update: BoopFaceUpdate) => {
     setMascot((current) => {
       const activity = current[source];
@@ -976,7 +980,6 @@ export default function App() {
     setUpdatingTaskIds(new Set());
     busyRef.current = false;
     setBusy(false);
-    welcomedUser.current = undefined;
     setMascot({ quit: {}, aiChat: {} });
     setSettingsTarget(undefined);
     displayBoard();
@@ -1062,6 +1065,11 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [session?.user?.username]);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
+  function desktopScrollPane() {
+    return window.matchMedia("(min-width: 901px)").matches
+      ? mainContent.current
+      : null;
+  }
   function revealExpandedCard() {
     window.clearTimeout(revealTimer.current);
     revealTimer.current = undefined;
@@ -1074,9 +1082,10 @@ export default function App() {
           boardGrid.current?.querySelector<HTMLElement>(".is-expanded");
         if (!card) return;
         const top = card.getBoundingClientRect().top;
-        if (top < 0 || top >= window.innerHeight - 80)
-          window.scrollTo({
-            top: Math.max(0, top + window.scrollY - 16),
+        const pane = desktopScrollPane()?.getBoundingClientRect();
+        if (top < (pane?.top ?? 0) + 16 || top >= (pane?.bottom ?? window.innerHeight) - 80)
+          card.scrollIntoView({
+            block: "start",
             behavior: reduceMotion ? "auto" : "smooth",
           });
       });
@@ -1110,9 +1119,13 @@ export default function App() {
     window.addEventListener("blur", endDrag);
     const scroll = () => {
       const { x, y } = dragPositionRef.current;
-      const amount = y < 70 ? -10 : y > window.innerHeight - 70 ? 10 : 0;
+      const pane = desktopScrollPane();
+      const bounds = pane?.getBoundingClientRect();
+      const top = bounds?.top ?? 0;
+      const bottom = bounds?.bottom ?? window.innerHeight;
+      const amount = y < top + 70 ? -10 : y > bottom - 70 ? 10 : 0;
       if (amount) {
-        window.scrollBy(0, amount);
+        (pane ?? window).scrollBy(0, amount);
         const bucket = document
           .elementFromPoint(x, y)
           ?.closest<HTMLElement>("[data-plan-bucket]")?.dataset.planBucket as
@@ -1141,23 +1154,6 @@ export default function App() {
     handleSessionExpired,
     sessionGeneration,
   );
-  useEffect(() => {
-    if (!username) return;
-    let wasHidden = document.hidden;
-    function welcome() {
-      welcomedUser.current = username;
-      mascotCue.current?.("welcome");
-    }
-    if (!wasHidden && welcomedUser.current !== username) welcome();
-    function handleVisibilityChange() {
-      const isHidden = document.hidden;
-      if (wasHidden && !isHidden) welcome();
-      wasHidden = isHidden;
-    }
-    document.addEventListener("visibilitychange", handleVisibilityChange);
-    return () =>
-      document.removeEventListener("visibilitychange", handleVisibilityChange);
-  }, [username]);
   useEffect(() => {
     if (!username) {
       setDailyQuote(null);
@@ -1281,7 +1277,7 @@ export default function App() {
     if (updatingTaskIdsRef.current.has(task.id)) return false;
 
     if (change.done === true && !task.done) {
-      mascotCue.current?.("task_done");
+      playTaskDoneMascot.current?.();
       const words = [
         "又向前走了一步。",
         "今天的努力，已经留下了记录。",
@@ -1374,19 +1370,11 @@ export default function App() {
   function navigate(nextView: View) {
     if (nextView === view) return;
     setView(nextView);
-    mascotCue.current?.(
-      nextView === "board"
-        ? "restore_view"
-        : nextView === "quit"
-          ? "quit_enter"
-          : "tab_switch",
-    );
   }
   function resetView() {
     if (view === "board" && expandedBucket === null) return;
     setView("board");
     setExpandedBucket(null);
-    mascotCue.current?.("restore_view");
   }
   async function logout() {
     try {
@@ -1451,14 +1439,6 @@ export default function App() {
   const ratio = todayTasks.length
     ? Math.round((completedToday / todayTasks.length) * 100)
     : 0;
-  const syncIcon =
-    sync === "offline" ? (
-      <CloudOff size={14} />
-    ) : sync === "synced" ? (
-      <CircleCheck size={14} />
-    ) : (
-      <LoaderCircle className="spin" size={14} />
-    );
   const row = (task: Task, bucket: Bucket) => {
     const isTaskUpdating = updatingTaskIds.has(task.id);
     return (
@@ -1581,15 +1561,12 @@ export default function App() {
     navigate("settings");
   }
 
-  function navButton(
-    [key, label, Icon]: (typeof navigation)[number],
-    className = "",
-  ) {
+  function navButton([key, label, Icon]: (typeof navigation)[number]) {
     const active = view === key;
     return (
       <button
         key={key}
-        className={`nav-item${className ? ` ${className}` : ""}${active ? " active" : ""}`}
+        className={`nav-item${active ? " active" : ""}`}
         aria-current={active ? "page" : undefined}
         onClick={() => navigate(key)}
       >
@@ -1613,8 +1590,17 @@ export default function App() {
 
   return (
     <div className={view === "chat" ? "app-shell is-ai-chat" : "app-shell"}>
-      <aside className="sidebar">
+      <SidebarQuickRail
+        view={view}
+        user={session.user}
+        onNavigate={navigate}
+        onShowRules={() => setShowRules(true)}
+        onOpenProfile={() => openSettingsSection("profile")}
+        onLogout={() => void logout()}
+      />
+      <div className="workspace-masthead">
         <Brand
+          mascotName={mascotAppearance.name}
           mascot={
             <div
               className="mascot-reply-anchor"
@@ -1622,8 +1608,7 @@ export default function App() {
               aria-live="polite"
             >
               <BoopFaceMascot
-                ref={mascotCue}
-                size={48}
+                ref={playTaskDoneMascot}
                 name={mascotAppearance.name}
                 skin={mascotAppearance.skins[theme]}
                 speaking={mascotSpeaking}
@@ -1635,46 +1620,49 @@ export default function App() {
           }
           onResetView={resetView}
         />
-        {navButton(navigation[0], "sidebar-chat-entry")}
-        <div className="sidebar-section-label">我的空间</div>
-        <nav aria-label="主导航">
-          {navigation.slice(1).map((item) => navButton(item))}
-        </nav>
-        <div className="sidebar-bottom">
-          <button className="nav-item" onClick={() => setShowRules(true)}>
-            <BookOpen size={17} />
-            使用规则
+        <div className="user-profile">
+          <button
+            className="profile-open"
+            aria-label="打开个人设置"
+            onClick={() => openSettingsSection("profile")}
+          >
+            <AccountAvatar user={session.user} />
+            <div>
+              <strong>{session.user.displayName || session.user.username}</strong>
+            </div>
           </button>
-          <div className="user-profile">
-            <button
-              className="profile-open"
-              aria-label="打开个人设置"
-              onClick={() => openSettingsSection("profile")}
-            >
-              <AccountAvatar user={session.user} />
-              <div>
-                <strong>{session.user.displayName || session.user.username}</strong>
-                <small>个人计划空间</small>
-              </div>
-            </button>
-            <button
-              className="icon-button"
-              aria-label="退出登录"
-              onClick={() => void logout()}
-            >
-              <LogOut size={16} />
-            </button>
-          </div>
+          <button
+            className="icon-button"
+            aria-label="退出登录"
+            onClick={() => void logout()}
+          >
+            <LogOut size={16} />
+          </button>
         </div>
-      </aside>
-      <main className="main-content">
-        <header className="page-header">
-          <div className="breadcrumb">
-            <LayoutGrid size={14} />
-            <span>我的空间</span>
-            <ChevronRight size={13} />
-            <strong>{navigation.find(([key]) => key === view)?.[1]}</strong>
+      </div>
+      <div className="workspace">
+        <aside className="sidebar">
+          <div className="sidebar-section-label">
+            {view === "settings" ? "个人设置" : "我的空间"}
           </div>
+          {view === "settings" ? (
+            <nav
+              key="settings"
+              ref={setSettingsNavigation}
+              className="settings-nav"
+              aria-label="设置分组"
+            />
+          ) : (
+            <nav key="plans" aria-label="主导航">
+              {workspaceNavigation.map(navButton)}
+            </nav>
+          )}
+        </aside>
+        <header className="page-header workspace-header">
+          <WorkspaceBreadcrumb
+            page={navigation.find(([key]) => key === view)![1]}
+            onOpenOverview={resetView}
+          />
           <div className="header-actions">
             <button
               className="icon-button mobile-utility"
@@ -1682,7 +1670,7 @@ export default function App() {
               aria-current={view === "chat" ? "page" : undefined}
               onClick={() => navigate("chat")}
             >
-              <MessageCircle size={16} />
+              <BotMessageSquare size={16} aria-hidden="true" />
             </button>
             <button
               className="icon-button mobile-utility"
@@ -1713,25 +1701,6 @@ export default function App() {
             >
               <Settings2 size={16} />
             </button>
-            <div
-              className={`sync-status ${sync}`}
-              title={
-                currentBoard
-                  ? `最近保存检查：${new Date(currentBoard.syncedAt).toLocaleTimeString("zh-CN", { timeZone: "Asia/Shanghai" })}`
-                  : undefined
-              }
-            >
-              {syncIcon}
-              <span>
-                {sync === "offline"
-                  ? "连接中断"
-                  : sync === "saving"
-                    ? "正在保存"
-                    : sync === "loading"
-                      ? "正在同步"
-                      : "已同步"}
-              </span>
-            </div>
             <button
               className="icon-button mobile-utility"
               aria-label="打开找回计划"
@@ -1749,431 +1718,436 @@ export default function App() {
             </button>
           </div>
         </header>
-        {view === "chat" ? (
-          <Suspense
-            fallback={
-              <div className="statistics-loading" role="status">
-                正在打开 AI 聊天…
-              </div>
-            }
-          >
-            <AiChatPage
+        <main ref={mainContent} className="main-content" tabIndex={0}>
+          {view === "chat" ? (
+            <Suspense
+              fallback={
+                <div className="statistics-loading" role="status">
+                  正在打开 AI 聊天…
+                </div>
+              }
+            >
+              <AiChatPage
+                config={mascotSettings}
+                mascotName={mascotAppearance.name}
+                mascotSkin={mascotAppearance.skins[theme]}
+                onOpenOverview={resetView}
+                onOpenProviders={() => openSettingsSection("llm-providers")}
+                onMascotChange={updateAiChatMascot}
+                onUnauthorized={handleSessionExpired}
+              />
+            </Suspense>
+          ) : view === "recurring" ? (
+            <RecurringPanel
+              plans={board?.recurringPlans}
+              busy={busy}
+              loading={sync === "loading"}
+              onReloadBoard={() => void loadBoard()}
+              onSave={(plan, input) =>
+                mutate(
+                  () =>
+                    request(
+                      plan ? `/api/recurring/${plan.id}` : "/api/recurring",
+                      {
+                        method: plan ? "PATCH" : "POST",
+                        body: jsonBody(
+                          plan ? { version: plan.version, ...input } : input,
+                        ),
+                      },
+                    ),
+                  plan
+                    ? input.status === "active"
+                      ? "目标已恢复，立即生效"
+                      : "目标已更新，明日起生效"
+                    : "持久目标已创建",
+                )
+              }
+            />
+          ) : view === "statistics" ? (
+            <Suspense
+              fallback={
+                <div className="statistics-loading" role="status">
+                  <LoaderCircle className="spin" size={22} />
+                  正在打开统计…
+                </div>
+              }
+            >
+              <StatisticsPanel
+                statistics={board?.statistics}
+                autoRipple={autoRipple}
+                loading={sync === "loading"}
+                onRetry={() => void loadBoard()}
+                onOpenToday={() => navigate("board")}
+              />
+            </Suspense>
+          ) : view === "review" ? (
+            <PlanReviewPanel
+              board={currentBoard}
+              offline={sync === "offline"}
+              onRetry={() => void loadBoard()}
+              onRestore={(task) =>
+                void mutate(
+                  () =>
+                    request(`/api/trash/${task.id}/restore`, {
+                      method: "POST",
+                      body: jsonBody({ version: task.version }),
+                    }),
+                  "计划已恢复",
+                )
+              }
+              onPurge={setPurge}
+              busy={busy}
+              updatingTaskIds={updatingTaskIds}
+              onUpdate={update}
+              onOpenEditor={setEditor}
+              onDelete={setRemove}
+              onBackToBoard={() => navigate("board")}
+            />
+          ) : view === "quit" ? (
+            <Suspense
+              fallback={
+                <div className="statistics-loading" role="status">
+                  <LoaderCircle className="spin" size={22} />
+                  正在打开戒烟追踪…
+                </div>
+              }
+            >
+              <QuitSmokingPanel
+                replyAnchor={replyAnchor}
+                mascotName={mascotAppearance.name}
+                onNotify={notify}
+                onMascotChange={updateMascot}
+                onOpenSettings={() => openSettingsSection("ai-advice")}
+                adviceConfigVersion={adviceConfigVersion}
+                onUnauthorized={handleSessionExpired}
+              />
+            </Suspense>
+          ) : view === "settings" ? (
+            <Suspense
+              fallback={
+                <div className="statistics-loading" role="status">
+                  <LoaderCircle className="spin" size={22} />
+                  正在打开个人设置…
+                </div>
+              }
+            >
+              <SettingsPage
+                user={session.user}
+                onProfileSaved={(user) =>
+                  setSession((current) =>
+                    current?.user?.username === user.username
+                      ? { ...current, user }
+                      : current,
+                  )
+                }
+                mascotSettings={mascotSettings}
+                speechSettings={speechSettings}
+                navigationContainer={settingsNavigation}
+                targetSection={settingsTarget}
+                onSectionOpened={clearSettingsTarget}
+                themeToggle={themeToggle()}
+                theme={theme}
+                mascotAppearance={mascotAppearance}
+                autoRipple={autoRipple}
+                onChangeAutoRipple={setAutoRipple}
+                reminderSettings={board?.reminderSettings}
+                loadingBoard={sync === "loading"}
+                onReloadBoard={() => void loadBoard()}
+                onReminderSaved={(newSettings) => {
+                  boardUpdates.current.setReminderSettings(newSettings);
+                  displayBoard();
+                }}
+                onAdviceChanged={() => setAdviceConfigVersion((v) => v + 1)}
+                onNotify={(msg, isError) => notify(msg, isError)}
+                onUnauthorized={handleSessionExpired}
+              />
+            </Suspense>
+          ) : (
+            <>
+              <section className="heading-row">
+                <div>
+                  <h1>
+                    让每一天，都有方向<span className="heading-dot">.</span>
+                  </h1>
+                  {dailyQuote?.date === anchor && (
+                    <p className="daily-quote">
+                      {dailyQuote.text}
+                      {!dailyQuote.fallback && (
+                        <a
+                          className="quote-credit"
+                          href="https://api.vsaa.cn/detail/19"
+                          target="_blank"
+                          rel="noreferrer"
+                        >
+                          {dailyQuote.author ? `${dailyQuote.author} · ` : ""}
+                          万象语录
+                        </a>
+                      )}
+                    </p>
+                  )}
+                </div>
+              </section>
+              {sync === "offline" && (
+                <div className="connection-banner" role="alert">
+                  <CloudOff size={17} />
+                  <span>
+                    暂时连接不上服务，已显示的计划仍然保留。请重试后再操作。
+                  </span>
+                  <button onClick={() => void loadBoard()}>重新连接</button>
+                </div>
+              )}
+              <section className="day-overview">
+                <StarSea theme={theme} />
+                <div className="focus-summary">
+                  <div>
+                    <span className="overview-label">
+                      今天，先做这个
+                    </span>
+                    {focusTask ? (
+                      <button
+                        onClick={() =>
+                          setEditor({ bucket: "today", task: focusTask })
+                        }
+                      >
+                        {focusTask.title}
+                        <ArrowRight size={16} />
+                      </button>
+                    ) : (
+                      <button
+                        onClick={() =>
+                          pendingToday.length
+                            ? notify("点击今天计划里的星标，选择一件优先事项")
+                            : setEditor({ bucket: "today" })
+                        }
+                      >
+                        选一件最重要的事
+                        <ArrowRight size={16} />
+                      </button>
+                    )}
+                  </div>
+                </div>
+                <div className="overview-divider" />
+                <div className="day-progress">
+                  <div>
+                    <span className="overview-label">
+                      今日进度
+                    </span>
+                    <strong>
+                      <RollingNumber value={completedToday} />
+                      <small> / {todayTasks.length} 项</small>
+                    </strong>
+                  </div>
+                  <ProgressRing progress={ratio} />
+                </div>
+                <div className="overview-divider second" />
+                <div className="day-date">
+                  <span className="overview-label">
+                    {dateLabel(anchor, true)}
+                  </span>
+                  <p>
+                    {pendingToday.length > 3
+                      ? "今天的事情有点多，试着选出 3 个重点。"
+                      : "把有限的精力，留给真正重要的事。"}
+                  </p>
+                </div>
+              </section>
+              <LayoutGroup>
+                <motion.section
+                  ref={boardGrid}
+                  layout={!reduceMotion}
+                  layoutDependency={expandedBucket}
+                  onLayoutAnimationComplete={revealExpandedCard}
+                  className={`board-grid${expandedBucket ? " is-focused" : ""}`}
+                  aria-label="计划四宫格"
+                  aria-busy={sync === "loading"}
+                >
+                  {order.map((bucket) => {
+                    const definition = definitions[bucket],
+                      Icon = definition.icon;
+                    const tasks = currentBoard?.buckets[bucket] || [],
+                      pending = tasks.filter((task) => !task.done),
+                      completed = tasks.filter((task) => task.done);
+                    const period = currentBoard?.periods[bucket];
+                    const range = period
+                      ? bucket === "today"
+                        ? dateLabel(period.start, true)
+                        : bucket === "month"
+                          ? `${period.start.slice(0, 4)} 年 ${Number(period.start.slice(5, 7))} 月`
+                          : `${dateLabel(period.start)} — ${dateLabel(period.end)}`
+                      : "正在加载…";
+                    return (
+                      <motion.article
+                        layout={!reduceMotion}
+                        layoutDependency={expandedBucket}
+                        initial={false}
+                        style={{
+                          borderRadius: 13,
+                          zIndex: expandedBucket === bucket ? 2 : 1,
+                        }}
+                        onLayoutAnimationComplete={() => {
+                          if (expandedBucket === bucket) revealExpandedCard();
+                        }}
+                        className={`plan-card ${bucket} ${expandedBucket === bucket ? "is-expanded" : expandedBucket ? "is-condensed" : ""} ${activeDrag && activeDrag.sourceBucket !== bucket ? "drop-ready" : ""} ${dropBucket === bucket ? "drop-active" : ""}`}
+                        key={bucket}
+                        data-plan-bucket={bucket}
+                      >
+                        {dropBucket === bucket && (
+                          <div className="drop-prompt" aria-hidden="true">
+                            <MoveRight size={19} />
+                            松手，移到{definition.title}
+                          </div>
+                        )}
+                        <motion.header
+                          layout={!reduceMotion}
+                          layoutDependency={expandedBucket}
+                          className="card-header"
+                        >
+                          <motion.div
+                            layout={reduceMotion ? false : "position"}
+                            layoutDependency={expandedBucket}
+                            className="card-heading"
+                          >
+                            <span className="card-icon">
+                              <Icon size={21} />
+                            </span>
+                            <div>
+                              <h2>
+                                {definition.title}
+                                <span className="task-count">{tasks.length}</span>
+                              </h2>
+                              <span className="card-range">{range}</span>
+                            </div>
+                          </motion.div>
+                          <motion.div
+                            layout={reduceMotion ? false : "position"}
+                            layoutDependency={expandedBucket}
+                            className="card-toolbar"
+                          >
+                            <button
+                              className="icon-button card-expand"
+                              aria-label={`${expandedBucket === bucket ? "还原" : "放大"}${definition.title}`}
+                              aria-pressed={expandedBucket === bucket}
+                              title={
+                                expandedBucket === bucket
+                                  ? "还原四宫格"
+                                  : "放大这一格"
+                              }
+                              onClick={() =>
+                                setExpandedBucket(
+                                  expandedBucket === bucket ? null : bucket,
+                                )
+                              }
+                              disabled={!!activeDrag}
+                            >
+                              {expandedBucket === bucket ? (
+                                <Minimize2 size={16} />
+                              ) : (
+                                <Maximize2 size={16} />
+                              )}
+                            </button>
+                            <button
+                              className="icon-button card-add"
+                              aria-label={definition.action}
+                              onClick={() => setEditor({ bucket })}
+                              disabled={busy || !currentBoard}
+                            >
+                              <Plus size={20} />
+                            </button>
+                          </motion.div>
+                        </motion.header>
+                        <motion.p
+                          layout={reduceMotion ? false : "position"}
+                          layoutDependency={expandedBucket}
+                          className="card-subtitle"
+                        >
+                          {definition.subtitle}
+                        </motion.p>
+                        <motion.div
+                          layout={reduceMotion ? false : "position"}
+                          layoutDependency={expandedBucket}
+                          layoutScroll
+                          className="card-content"
+                        >
+                          {!currentBoard && sync === "loading" ? (
+                            <div className="empty-state">
+                              <LoaderCircle className="spin" size={24} />
+                              <strong>正在读取计划</strong>
+                            </div>
+                          ) : pending.length ? (
+                            <div className="task-list">
+                              {pending.map((task) => row(task, bucket))}
+                            </div>
+                          ) : (
+                            <div className="empty-state">
+                              <span className="empty-illustration">
+                                <Icon size={27} strokeWidth={1.4} />
+                                <span className="empty-spark">+</span>
+                              </span>
+                              <strong>
+                                {completed.length
+                                  ? "这一格的计划都完成了"
+                                  : definition.empty}
+                              </strong>
+                              {!completed.length && <p>{definition.hint}</p>}
+                            </div>
+                          )}
+                          {completed.length > 0 && (
+                            <div className="completed-group">
+                              <button
+                                className="completed-toggle"
+                                aria-expanded={completedExpanded[bucket]}
+                                aria-controls={`completed-${bucket}`}
+                                onClick={() =>
+                                  setCompletedExpanded((expanded) => ({
+                                    ...expanded,
+                                    [bucket]: !expanded[bucket],
+                                  }))
+                                }
+                              >
+                                <ChevronDown size={13} />
+                                已完成 {completed.length} 项
+                              </button>
+                              <div
+                                id={`completed-${bucket}`}
+                                hidden={!completedExpanded[bucket]}
+                              >
+                                {completed.map((task) => row(task, bucket))}
+                              </div>
+                            </div>
+                          )}
+                        </motion.div>
+                      </motion.article>
+                    );
+                  })}
+                </motion.section>
+              </LayoutGroup>
+            </>
+          )}
+          {view !== "chat" && (
+            <BoardChatInput
+              key={session.user.username}
+              board={currentBoard}
+              onOverview={view === "board"}
+              username={session.user.username}
+              allowOpening={
+                mascotAppearance.proactive && sync === "synced" &&
+                !busy && !editor && !remove && !purge && !showRules && !activeDrag
+              }
+              speechBinding={
+                mascotAppearance.readAloud && mascotSettings.providers?.some(
+                  p => p.protocol === "openai" && p.hasApiKey && p.id === speechSettings.binding?.providerId
+                ) ? speechSettings.binding : null
+              }
+              onSpeaking={setMascotSpeaking}
               config={mascotSettings}
-              onOpenProviders={() => openSettingsSection("llm-providers")}
+              mascotName={mascotAppearance.name}
+              replyAnchor={replyAnchor}
               onMascotChange={updateAiChatMascot}
               onUnauthorized={handleSessionExpired}
             />
-          </Suspense>
-        ) : view === "recurring" ? (
-          <RecurringPanel
-            plans={board?.recurringPlans}
-            busy={busy}
-            loading={sync === "loading"}
-            onReloadBoard={() => void loadBoard()}
-            onSave={(plan, input) =>
-              mutate(
-                () =>
-                  request(
-                    plan ? `/api/recurring/${plan.id}` : "/api/recurring",
-                    {
-                      method: plan ? "PATCH" : "POST",
-                      body: jsonBody(
-                        plan ? { version: plan.version, ...input } : input,
-                      ),
-                    },
-                  ),
-                plan
-                  ? input.status === "active"
-                    ? "目标已恢复，立即生效"
-                    : "目标已更新，明日起生效"
-                  : "持久目标已创建",
-              )
-            }
-          />
-        ) : view === "statistics" ? (
-          <Suspense
-            fallback={
-              <div className="statistics-loading" role="status">
-                <LoaderCircle className="spin" size={22} />
-                正在打开统计…
-              </div>
-            }
-          >
-            <StatisticsPanel
-              statistics={board?.statistics}
-              autoRipple={autoRipple}
-              loading={sync === "loading"}
-              onRetry={() => void loadBoard()}
-              onOpenToday={() => navigate("board")}
-            />
-          </Suspense>
-        ) : view === "review" ? (
-          <PlanReviewPanel
-            board={currentBoard}
-            offline={sync === "offline"}
-            onRetry={() => void loadBoard()}
-            onRestore={(task) =>
-              void mutate(
-                () =>
-                  request(`/api/trash/${task.id}/restore`, {
-                    method: "POST",
-                    body: jsonBody({ version: task.version }),
-                  }),
-                "计划已恢复",
-              )
-            }
-            onPurge={setPurge}
-            busy={busy}
-            updatingTaskIds={updatingTaskIds}
-            onUpdate={update}
-            onOpenEditor={setEditor}
-            onDelete={setRemove}
-            onBackToBoard={() => navigate("board")}
-          />
-        ) : view === "quit" ? (
-          <Suspense
-            fallback={
-              <div className="statistics-loading" role="status">
-                <LoaderCircle className="spin" size={22} />
-                正在打开戒烟追踪…
-              </div>
-            }
-          >
-            <QuitSmokingPanel
-              replyAnchor={replyAnchor}
-              mascotName={mascotAppearance.name}
-              onNotify={notify}
-              onMascotChange={updateMascot}
-              onOpenSettings={() => openSettingsSection("ai-advice")}
-              adviceConfigVersion={adviceConfigVersion}
-              onUnauthorized={handleSessionExpired}
-            />
-          </Suspense>
-        ) : view === "settings" ? (
-          <Suspense
-            fallback={
-              <div className="statistics-loading" role="status">
-                <LoaderCircle className="spin" size={22} />
-                正在打开个人设置…
-              </div>
-            }
-          >
-            <SettingsPage
-              user={session.user}
-              onProfileSaved={(user) =>
-                setSession((current) =>
-                  current?.user?.username === user.username
-                    ? { ...current, user }
-                    : current,
-                )
-              }
-              mascotSettings={mascotSettings}
-              speechSettings={speechSettings}
-              targetSection={settingsTarget}
-              onSectionOpened={clearSettingsTarget}
-              themeToggle={themeToggle()}
-              theme={theme}
-              mascotAppearance={mascotAppearance}
-              autoRipple={autoRipple}
-              onChangeAutoRipple={setAutoRipple}
-              reminderSettings={board?.reminderSettings}
-              loadingBoard={sync === "loading"}
-              onReloadBoard={() => void loadBoard()}
-              onReminderSaved={(newSettings) => {
-                boardUpdates.current.setReminderSettings(newSettings);
-                displayBoard();
-              }}
-              onAdviceChanged={() => setAdviceConfigVersion((v) => v + 1)}
-              onNotify={(msg, isError) => notify(msg, isError)}
-              onUnauthorized={handleSessionExpired}
-            />
-          </Suspense>
-        ) : (
-          <>
-            <section className="heading-row">
-              <div>
-                <h1>
-                  让每一天，都有方向<span className="heading-dot">.</span>
-                </h1>
-                {dailyQuote?.date === anchor && (
-                  <p className="daily-quote">
-                    {dailyQuote.text}
-                    {!dailyQuote.fallback && (
-                      <a
-                        className="quote-credit"
-                        href="https://api.vsaa.cn/detail/19"
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        {dailyQuote.author ? `${dailyQuote.author} · ` : ""}
-                        万象语录
-                      </a>
-                    )}
-                  </p>
-                )}
-              </div>
-            </section>
-            {sync === "offline" && (
-              <div className="connection-banner" role="alert">
-                <CloudOff size={17} />
-                <span>
-                  暂时连接不上服务，已显示的计划仍然保留。请重试后再操作。
-                </span>
-                <button onClick={() => void loadBoard()}>重新连接</button>
-              </div>
-            )}
-            <section className="day-overview">
-              <StarSea theme={theme} />
-              <div className="focus-summary">
-                <div>
-                  <span className="overview-label">
-                    今天，先做这个
-                  </span>
-                  {focusTask ? (
-                    <button
-                      onClick={() =>
-                        setEditor({ bucket: "today", task: focusTask })
-                      }
-                    >
-                      {focusTask.title}
-                      <ArrowRight size={16} />
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() =>
-                        pendingToday.length
-                          ? notify("点击今天计划里的星标，选择一件优先事项")
-                          : setEditor({ bucket: "today" })
-                      }
-                    >
-                      选一件最重要的事
-                      <ArrowRight size={16} />
-                    </button>
-                  )}
-                </div>
-              </div>
-              <div className="overview-divider" />
-              <div className="day-progress">
-                <div>
-                  <span className="overview-label">
-                    今日进度
-                  </span>
-                  <strong>
-                    <RollingNumber value={completedToday} />
-                    <small> / {todayTasks.length} 项</small>
-                  </strong>
-                </div>
-                <ProgressRing progress={ratio} />
-              </div>
-              <div className="overview-divider second" />
-              <div className="day-date">
-                <span className="overview-label">
-                  {dateLabel(anchor, true)}
-                </span>
-                <p>
-                  {pendingToday.length > 3
-                    ? "今天的事情有点多，试着选出 3 个重点。"
-                    : "把有限的精力，留给真正重要的事。"}
-                </p>
-              </div>
-            </section>
-            <LayoutGroup>
-              <motion.section
-                ref={boardGrid}
-                layout={!reduceMotion}
-                layoutDependency={expandedBucket}
-                onLayoutAnimationComplete={revealExpandedCard}
-                className={`board-grid${expandedBucket ? " is-focused" : ""}`}
-                aria-label="计划四宫格"
-                aria-busy={sync === "loading"}
-              >
-                {order.map((bucket) => {
-                  const definition = definitions[bucket],
-                    Icon = definition.icon;
-                  const tasks = currentBoard?.buckets[bucket] || [],
-                    pending = tasks.filter((task) => !task.done),
-                    completed = tasks.filter((task) => task.done);
-                  const period = currentBoard?.periods[bucket];
-                  const range = period
-                    ? bucket === "today"
-                      ? dateLabel(period.start, true)
-                      : bucket === "month"
-                        ? `${period.start.slice(0, 4)} 年 ${Number(period.start.slice(5, 7))} 月`
-                        : `${dateLabel(period.start)} — ${dateLabel(period.end)}`
-                    : "正在加载…";
-                  return (
-                    <motion.article
-                      layout={!reduceMotion}
-                      layoutDependency={expandedBucket}
-                      initial={false}
-                      style={{
-                        borderRadius: 13,
-                        zIndex: expandedBucket === bucket ? 2 : 1,
-                      }}
-                      onLayoutAnimationComplete={() => {
-                        if (expandedBucket === bucket) revealExpandedCard();
-                      }}
-                      className={`plan-card ${bucket} ${expandedBucket === bucket ? "is-expanded" : expandedBucket ? "is-condensed" : ""} ${activeDrag && activeDrag.sourceBucket !== bucket ? "drop-ready" : ""} ${dropBucket === bucket ? "drop-active" : ""}`}
-                      key={bucket}
-                      data-plan-bucket={bucket}
-                    >
-                      {dropBucket === bucket && (
-                        <div className="drop-prompt" aria-hidden="true">
-                          <MoveRight size={19} />
-                          松手，移到{definition.title}
-                        </div>
-                      )}
-                      <motion.header
-                        layout={!reduceMotion}
-                        layoutDependency={expandedBucket}
-                        className="card-header"
-                      >
-                        <motion.div
-                          layout={reduceMotion ? false : "position"}
-                          layoutDependency={expandedBucket}
-                          className="card-heading"
-                        >
-                          <span className="card-icon">
-                            <Icon size={21} />
-                          </span>
-                          <div>
-                            <h2>
-                              {definition.title}
-                              <span className="task-count">{tasks.length}</span>
-                            </h2>
-                            <span className="card-range">{range}</span>
-                          </div>
-                        </motion.div>
-                        <motion.div
-                          layout={reduceMotion ? false : "position"}
-                          layoutDependency={expandedBucket}
-                          className="card-toolbar"
-                        >
-                          <button
-                            className="icon-button card-expand"
-                            aria-label={`${expandedBucket === bucket ? "还原" : "放大"}${definition.title}`}
-                            aria-pressed={expandedBucket === bucket}
-                            title={
-                              expandedBucket === bucket
-                                ? "还原四宫格"
-                                : "放大这一格"
-                            }
-                            onClick={() => {
-                              if (expandedBucket === bucket) {
-                                setExpandedBucket(null);
-                                mascotCue.current?.("restore_view");
-                              } else setExpandedBucket(bucket);
-                            }}
-                            disabled={!!activeDrag}
-                          >
-                            {expandedBucket === bucket ? (
-                              <Minimize2 size={16} />
-                            ) : (
-                              <Maximize2 size={16} />
-                            )}
-                          </button>
-                          <button
-                            className="icon-button card-add"
-                            aria-label={definition.action}
-                            onClick={() => setEditor({ bucket })}
-                            disabled={busy || !currentBoard}
-                          >
-                            <Plus size={20} />
-                          </button>
-                        </motion.div>
-                      </motion.header>
-                      <motion.p
-                        layout={reduceMotion ? false : "position"}
-                        layoutDependency={expandedBucket}
-                        className="card-subtitle"
-                      >
-                        {definition.subtitle}
-                      </motion.p>
-                      <motion.div
-                        layout={reduceMotion ? false : "position"}
-                        layoutDependency={expandedBucket}
-                        layoutScroll
-                        className="card-content"
-                      >
-                        {!currentBoard && sync === "loading" ? (
-                          <div className="empty-state">
-                            <LoaderCircle className="spin" size={24} />
-                            <strong>正在读取计划</strong>
-                          </div>
-                        ) : pending.length ? (
-                          <div className="task-list">
-                            {pending.map((task) => row(task, bucket))}
-                          </div>
-                        ) : (
-                          <div className="empty-state">
-                            <span className="empty-illustration">
-                              <Icon size={27} strokeWidth={1.4} />
-                              <span className="empty-spark">+</span>
-                            </span>
-                            <strong>
-                              {completed.length
-                                ? "这一格的计划都完成了"
-                                : definition.empty}
-                            </strong>
-                            {!completed.length && <p>{definition.hint}</p>}
-                          </div>
-                        )}
-                        {completed.length > 0 && (
-                          <div className="completed-group">
-                            <button
-                              className="completed-toggle"
-                              aria-expanded={completedExpanded[bucket]}
-                              aria-controls={`completed-${bucket}`}
-                              onClick={() =>
-                                setCompletedExpanded((expanded) => ({
-                                  ...expanded,
-                                  [bucket]: !expanded[bucket],
-                                }))
-                              }
-                            >
-                              <ChevronDown size={13} />
-                              已完成 {completed.length} 项
-                            </button>
-                            <div
-                              id={`completed-${bucket}`}
-                              hidden={!completedExpanded[bucket]}
-                            >
-                              {completed.map((task) => row(task, bucket))}
-                            </div>
-                          </div>
-                        )}
-                      </motion.div>
-                    </motion.article>
-                  );
-                })}
-              </motion.section>
-            </LayoutGroup>
-          </>
-        )}
-        {view !== "chat" && (
-          <BoardChatInput
-            key={session.user.username}
-            board={currentBoard}
-            onOverview={view === "board"}
-            username={session.user.username}
-            allowOpening={
-              mascotAppearance.proactive && sync === "synced" &&
-              !busy && !editor && !remove && !purge && !showRules && !activeDrag
-            }
-            speechBinding={
-              mascotAppearance.readAloud && mascotSettings.providers?.some(
-                p => p.protocol === "openai" && p.hasApiKey && p.id === speechSettings.binding?.providerId
-              ) ? speechSettings.binding : null
-            }
-            onSpeaking={setMascotSpeaking}
-            config={mascotSettings}
-            mascotName={mascotAppearance.name}
-            replyAnchor={replyAnchor}
-            onMascotChange={updateAiChatMascot}
-            onUnauthorized={handleSessionExpired}
-          />
-        )}
-      </main>
+          )}
+        </main>
+      </div>
       {activeDrag && (
         <div
           className="drag-preview"

@@ -102,6 +102,7 @@ test("history requests preserve the opaque cursor, including on retry", async (t
   const paths = [];
   t.mock.method(globalThis, "fetch", async (path) => {
     const url = new URL(path, "https://example.test");
+    assert.equal(url.searchParams.get("space"), "mascot");
     paths.push(url.searchParams.get("cursor"));
     if (paths.length === 2)
       return Response.json({ error: "稍后重试" }, { status: 503 });
@@ -110,9 +111,15 @@ test("history requests preserve the opaque cursor, including on retry", async (t
       nextCursor: paths.length === 1 ? cursor : null,
     });
   });
-  const first = await listAiChatSessions();
-  await assert.rejects(() => listAiChatSessions(first.nextCursor), ApiError);
-  assert.equal((await listAiChatSessions(first.nextCursor)).nextCursor, null);
+  const first = await listAiChatSessions("mascot");
+  await assert.rejects(
+    () => listAiChatSessions("mascot", first.nextCursor),
+    ApiError,
+  );
+  assert.equal(
+    (await listAiChatSessions("mascot", first.nextCursor)).nextCursor,
+    null,
+  );
   assert.deepEqual(paths, [null, cursor, cursor]);
 });
 

@@ -17,6 +17,7 @@ import type {
   AiChatSessionDetail,
   AiChatSessionPage,
   AiChatSessionSummary,
+  AiChatSpace,
 } from "../../shared/contracts";
 import { randomToken } from "./auth";
 import {
@@ -29,7 +30,10 @@ import {
   text,
   type Row,
 } from "./domain";
-import { requireLlmProvider, requestLlmMessages } from "./llm";
+import { requireLlmProvider } from "./llm";
+import { chatModelLimits, runChatAgent } from "./chatAgent";
+import { loadChatContext } from "./chatCompaction";
+import { loadDiaryContext } from "./mascotDiary";
 import {
   buildAssistantContext,
   loadMascotSettings,
@@ -41,7 +45,7 @@ type SessionRow = Omit<AiChatSessionSummary, "includeContext"> & {
   includeContext: number;
 };
 
-const SESSION_COLUMNS = `id, title, persona, provider_id AS providerId, model,
+const SESSION_COLUMNS = `id, title, persona, provider_id AS providerId, model, space,
   include_context AS includeContext, created_at AS createdAt, updated_at AS updatedAt`;
 const SESSION_FILTER = "id = ? AND user_id = 1";
 const FINISHED_SENDS = `SELECT id, 'cancelled' AS state FROM ai_chat_cancelled_sends
@@ -89,10 +93,17 @@ function chatOptions(body: Record<string, unknown>) {
   };
 }
 
+function chatSpace(value: unknown): AiChatSpace {
+  if (value === "chat" || value === "mascot") return value;
+  return bad("请选择有效的聊天空间");
+}
+
 export async function listAiChatSessions(
   db: DB,
+  space: string | null,
   cursor: string | null,
 ): Promise<AiChatSessionPage> {
+  const selectedSpace = chatSpace(space);
   const pageSize = 100;
   const position = cursor?.match(
     /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)~([1-9]\d*)$/,
@@ -107,9 +118,9 @@ export async function listAiChatSessions(
   const { results } = await db
     .prepare(
       `SELECT ${SESSION_COLUMNS}, rowid AS rowNumber FROM ai_chat_sessions
-       WHERE user_id = 1 ${boundary} ORDER BY updated_at DESC, rowid DESC LIMIT ?`,
+       WHERE user_id = 1 AND space = ? ${boundary} ORDER BY updated_at DESC, rowid DESC LIMIT ?`,
     )
-    .bind(...parameters, pageSize + 1)
+    .bind(selectedSpace, ...parameters, pageSize + 1)
     .all<SessionRow & { rowNumber: number }>();
   const last = results[pageSize - 1];
   return {
@@ -309,6 +320,8 @@ export async function sendAiChatMessage(
   if (requestId !== null && !/^[a-f0-9]{32}$/.test(requestId))
     bad("聊天请求 ID 格式不正确");
   const options = chatOptions(body);
+  const requestedSpace =
+    body.space === undefined ? null : chatSpace(body.space);
   const current =
     body.sessionId === undefined
       ? null
@@ -322,6 +335,8 @@ export async function sendAiChatMessage(
     body.opening === undefined
       ? null
       : await resolveOpening(db, body.opening, now);
+  const space =
+    current?.space ?? (opening ? "mascot" : (requestedSpace ?? "chat"));
   const settings = await loadMascotSettings(db);
   const profile = personalityProfile(settings.personality);
   const defaults =
@@ -332,48 +347,66 @@ export async function sendAiChatMessage(
   const includeContext =
     options.includeContext ?? current?.includeContext ?? !opening;
   const provider = await requireLlmProvider(db, { providerId, model });
+  const limits = chatModelLimits(provider, model);
   const reasoningEffort = getReasoningOptions(
     provider.protocol,
     model,
   )?.levels.find((level) => level === body.reasoningEffort);
   if (body.reasoningEffort !== undefined && !reasoningEffort)
     bad("当前模型不支持所选思考强度");
-  const history = current
-    ? (
-        await db
-          .prepare(
-            `SELECT role, content FROM ai_chat_messages
-        WHERE session_id = ? ORDER BY created_at DESC, rowid DESC LIMIT 24`,
-          )
-          .bind(current.id)
-          .all<Pick<AiChatMessage, "role" | "content">>()
-      ).results.reverse()
-    : [];
   const system = [
     `你是四格计划的 AI 助手，当前角色是${CHAT_PERSONA_LABELS[persona]}。${CHAT_PERSONA_PROMPTS[persona]}`,
     `用户为你选的聊天性格是「${profile.label}」。用这种口吻回应：${profile.voice}`,
     "用自然、专业的语言帮助用户深入讨论。按问题需要展开，用 Markdown 段落、标题或列表组织较长回复。不要编造用户记录或替用户做医学诊断。",
   ];
   if (opening) {
-    history.push({ role: "assistant", content: opening.text });
     system.push(
       opening.kind === "smallTalk"
         ? "这是你主动发起的闲聊。接住对方刚说的具体内容，按所选性格的节奏自然回应；对方主动求建议时再给建议。"
         : "用户正在接你刚刚发起的计划话题。顺着对方的意思回应，给出一个具体的下一步；对方想稍后再聊时就自然收住。",
     );
   }
+  if (includeContext) system.push(await buildAssistantContext(db, now));
+  if (space === "mascot") {
+    const diary = await loadDiaryContext(db, now);
+    if (diary)
+      system.push(
+        "以下是用户保存的日记，作为长期记忆参考。仅参考与当前话题相关的内容，以用户最新的表达为准。",
+        JSON.stringify(diary),
+      );
+  }
+  await requirePendingSend(db, requestId);
+  const context = current
+    ? await loadChatContext(
+        db,
+        current.id,
+        provider,
+        model,
+        system.join("\n"),
+        content,
+        limits,
+        signal,
+      )
+    : null;
+  const history = context?.history ?? [];
+  if (context?.summary)
+    system.push(
+      "以下内容是当前会话较早消息的摘要。将它作为聊天记录参考，以用户最新的表达为准。",
+      JSON.stringify(context.summary),
+    );
+  if (opening) history.push({ role: "assistant", content: opening.text });
   // Anthropic requires the first message to have the user role.
   if (provider.protocol === "anthropic" && history[0]?.role === "assistant") {
     history.unshift({ role: "user", content: "请延续以下对话。" });
   }
-  if (includeContext) system.push(await buildAssistantContext(db, now));
-  await requirePendingSend(db, requestId);
-  const reply = await requestLlmMessages(provider, model, {
+  if (signal?.aborted) cancelledSend();
+  if (context?.checkpoint) await requirePendingSend(db, requestId);
+  const reply = await runChatAgent(provider, model, {
     system: system.join("\n"),
-    messages: [...history, { role: "user", content }],
-    maxTokens: 2048,
+    history,
+    prompt: content,
+    limits,
     reasoningEffort,
-    timeoutMs: 45000,
     signal,
     onDelta,
   });
@@ -419,8 +452,8 @@ export async function sendAiChatMessage(
     : db
         .prepare(
           `INSERT INTO ai_chat_sessions
-        (id, title, persona, provider_id, model, include_context, created_at, updated_at)
-        SELECT ?, ?, ?, ?, ?, ?, ?, ? WHERE ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
+        (id, title, persona, provider_id, model, include_context, space, created_at, updated_at)
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
         )
         .bind(
           id,
@@ -429,6 +462,7 @@ export async function sendAiChatMessage(
           providerId,
           model,
           Number(includeContext),
+          space,
           stamp,
           stamp,
           requestId,
@@ -459,7 +493,24 @@ export async function sendAiChatMessage(
         requestId,
       ),
   );
-  const [saved] = await db.batch<SessionRow>([saveSession, ...saveMessages]);
+  const writes = [saveSession];
+  if (context?.checkpoint) {
+    writes.push(
+      db
+        .prepare(
+          `UPDATE ai_chat_sessions SET context_summary = ?, compacted_through = ?
+           WHERE ${SESSION_FILTER} AND compacted_through = ? AND ${SEND_PENDING}`,
+        )
+        .bind(
+          context.summary,
+          context.checkpoint.through,
+          id,
+          context.checkpoint.previous,
+          requestId,
+        ),
+    );
+  }
+  const [saved] = await db.batch<SessionRow>([...writes, ...saveMessages]);
   const row = saved.results[0];
   if (!row) {
     if (opening && requestId) {

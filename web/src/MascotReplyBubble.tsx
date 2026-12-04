@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, type ReactNode } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   AnimatePresence,
@@ -27,6 +33,7 @@ export default function MascotReplyBubble({
   text,
   pending,
   onDismiss,
+  keepOpenWithin,
   children,
   speechError,
   opening = false,
@@ -37,6 +44,7 @@ export default function MascotReplyBubble({
   text: string;
   pending: boolean;
   onDismiss: () => void;
+  keepOpenWithin?: RefObject<HTMLElement | null>;
   children?: ReactNode;
 }) {
   const bubble = useRef<HTMLElement>(null);
@@ -62,7 +70,8 @@ export default function MascotReplyBubble({
     function dismissOutside(event: PointerEvent) {
       if (
         event.target instanceof Node &&
-        !bubble.current?.contains(event.target)
+        !bubble.current?.contains(event.target) &&
+        !keepOpenWithin?.current?.contains(event.target)
       )
         onDismiss();
     }
@@ -75,7 +84,7 @@ export default function MascotReplyBubble({
       document.removeEventListener("pointerdown", dismissOutside);
       document.removeEventListener("keydown", dismissOnEscape);
     };
-  }, [onDismiss, present]);
+  }, [onDismiss, keepOpenWithin, present]);
 
   return (
     <motion.aside
@@ -99,6 +108,7 @@ export default function MascotReplyBubble({
       inert={!present}
       aria-label={opening ? `${name}想聊聊` : `${name}的回复`}
       role={interactive ? "dialog" : undefined}
+      aria-live={opening ? "polite" : undefined}
       aria-busy={pending}
       ref={bubble}
     >

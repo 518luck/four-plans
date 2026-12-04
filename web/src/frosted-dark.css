@@ -1,0 +1,27 @@
+:root[data-theme="dark"] {
+  --frosted-canvas: #232628;
+  --frosted-rail: #191c1e;
+  --frosted-frame: #2b2e30;
+
+  /* 需要实色的面板用 surface，磨砂面板用 glass 叠在背景上。 */
+  --frosted-surface: #292d30;
+  --frosted-glass: rgb(211 222 227 / 3%);
+  --frosted-glass-highlight: #dce9fa09;
+  --frosted-selection-reflection: #a3d7d31f;
+  --frosted-border: #c9dbdc19;
+  --frosted-control-track: #24292c;
+  --frosted-control-border: #788b97;
+
+  --frosted-foreground: #f0f3f6;
+  --frosted-secondary: #c3ced6;
+  --frosted-accent: #a6cfc8;
+  --frosted-checked-start: #56716f;
+  --frosted-checked-end: #344e50;
+
+  --frosted-panel-background:
+    linear-gradient(148deg, var(--frosted-glass-highlight), transparent 70%),
+    var(--frosted-glass);
+  --frosted-selection-background:
+    linear-gradient(105deg, var(--frosted-glass-highlight), var(--frosted-selection-reflection)),
+    var(--frosted-surface);
+}

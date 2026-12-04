@@ -56,6 +56,7 @@ export function usePlanOpening(
   enabled: boolean,
   username: string,
   personality: MascotPersonalityId = defaultPersonality,
+  composing: boolean,
 ) {
   const pace = conversationPaces[personalityProfile(personality).pace];
   const [offer, setOffer] = useState<PlanTopic | null>(null);
@@ -71,6 +72,7 @@ export function usePlanOpening(
       if (
         !board ||
         offer ||
+        composing ||
         board.date !== today() ||
         !document.hasFocus() ||
         document.activeElement?.matches(
@@ -165,9 +167,9 @@ export function usePlanOpening(
   }, [enabled, dismiss, username, pace]);
 
   useEffect(() => {
-    if (!offer) return;
+    if (!offer || composing) return;
     const timer = window.setTimeout(dismiss, offerLifetime);
     return () => clearTimeout(timer);
-  }, [offer, dismiss]);
+  }, [offer, composing, dismiss]);
   return { offer: enabled ? offer : null, dismiss };
 }

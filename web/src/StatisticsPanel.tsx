@@ -8,6 +8,7 @@ import {
   type CSSProperties,
 } from "react";
 import {
+  Activity,
   CalendarDays,
   CalendarCheck,
   Check,
@@ -20,6 +21,9 @@ import {
   Bell,
   ArrowRight,
   LoaderCircle,
+  ListTodo,
+  Percent,
+  Trophy,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { JellyTabs, RollingNumber } from "./interactions";
@@ -713,39 +717,47 @@ function StatisticsContent({
       value: number.format(statistics.totalPlans),
       suffix: "",
       label: "计划总数",
+      icon: ListTodo,
       hint: "所有日期的现有计划，不包含回收站。",
     },
     {
       value: number.format(statistics.completedPlans),
       suffix: "",
       label: "已完成计划",
+      icon: CircleCheck,
       hint: `当前已完成且未删除的计划。${statistics.estimatedCompletions > 0 ? `其中 ${statistics.estimatedCompletions} 项旧记录的完成日期按最后修改时间估算。` : ""}`,
     },
     {
       value: statistics.completionRate,
       suffix: "%",
       label: "完成率",
+      icon: Percent,
       hint: "已完成计划占现有计划的比例。",
     },
     {
       value: statistics.longestStreak,
       suffix: " 天",
       label: "最长连续完成",
+      icon: Trophy,
       hint: "按实际完成日期计算，连续每天至少完成一项计划。",
     },
     {
       value: statistics.currentStreak,
       suffix: " 天",
       label: "当前连续完成",
+      icon: Activity,
       hint: "今天尚未完成时沿用截至昨天的连续记录；中断一天后归零。",
     },
   ];
   return (
     <>
       <dl className="statistics-metrics" aria-label="计划统计指标">
-        {metrics.map((metric) => (
+        {metrics.map(({ icon: Icon, ...metric }) => (
           <div key={metric.label} title={metric.hint}>
-            <dt>{metric.label}</dt>
+            <dt>
+              {metric.label}
+              <Icon size={15} aria-hidden="true" />
+            </dt>
             <dd>
               <RollingNumber value={metric.value} suffix={metric.suffix} />
             </dd>

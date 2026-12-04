@@ -63,21 +63,15 @@ export function isInOpenSelect(target: EventTarget | null): boolean {
 }
 
 const BOOP_FACE_CUES = {
-  welcome: { probability: 0.65, actions: ["bow", "wink", "bounce"] },
-  quit_enter: { probability: 0.45, actions: ["affirm", "observe", "love", "wink"] },
-  tab_switch: { probability: 0.25, actions: ["inspect", "think", "ponder"] },
   task_done: { probability: 0.35, actions: ["success", "smug-bounce", "bounce", "wink"] },
-  restore_view: { probability: 0.5, actions: ["affirm", "bow", "smug", "wink"] },
   greet: { probability: 1, actions: ["wink", "love", "bounce", "smug-bounce", "bow"] },
 } as const satisfies Record<
   string,
   { probability: number; actions: readonly BoopFaceAction[] }
 >;
 
-export type BoopFaceCueKind = Exclude<keyof typeof BOOP_FACE_CUES, "greet">;
-
 type BoopFacePlayback =
-  | { kind: BoopFaceCueKind | "greet" }
+  | { kind: keyof typeof BOOP_FACE_CUES }
   | { kind: "feedback"; action: BoopFaceAction };
 
 const BOOP_FACE_COOLDOWN_MS = 28_000;
@@ -135,7 +129,6 @@ export type BoopFaceUpdate = BoopFaceActivity & { action?: BoopFaceAction };
 
 export function BoopFaceMascot({
   ref,
-  size,
   name,
   skin,
   waiting = false,
@@ -144,10 +137,9 @@ export function BoopFaceMascot({
   typing = false,
 }: BoopFaceState & {
   speaking?: boolean;
-  size: number;
   name: string;
   skin: BoopFaceSkin | null;
-  ref?: Ref<(kind: BoopFaceCueKind) => void>;
+  ref?: Ref<() => void>;
 }) {
   const avatarRef = useRef<BoopFace>(null);
   const playedFeedback = useRef<number>(undefined);
@@ -158,11 +150,11 @@ export function BoopFaceMascot({
 
   useImperativeHandle(
     ref,
-    () => (kind: BoopFaceCueKind) => {
+    () => () => {
       const avatar = avatarRef.current;
       if (!avatar) return;
       schedule(
-        { kind },
+        { kind: "task_done" },
         (action) => void avatar.play(action),
         canGreet &&
           !playingFeedback.current &&
@@ -173,8 +165,12 @@ export function BoopFaceMascot({
   );
 
   useLayoutEffect(() => {
+    const avatar = avatarRef.current;
+    if (!avatar) return;
     // React assigns JSX props to matching DOM properties, and BoopFace's view is read-only.
-    avatarRef.current?.setAttribute("view", "3d");
+    avatar.setAttribute("view", "3d");
+    avatar.setPointerFollow(false);
+    avatar.setIdleGaze(false);
   }, []);
 
   useEffect(() => {
@@ -228,11 +224,8 @@ export function BoopFaceMascot({
   return (
     <boop-face
       ref={avatarRef}
-      size={String(size)}
       color="#08090b"
       skin={skin ?? undefined}
-      auto-sleep="30000"
-      wake-on="activity"
       motion="auto"
       role="button"
       tabIndex={0}

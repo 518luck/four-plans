@@ -1,4 +1,10 @@
 import { loadSpeechBinding, saveSpeechBinding, synthesizeSpeech } from "./speech";
+import {
+  diaryDate,
+  listMascotDiary,
+  loadMascotDiary,
+  saveMascotDiary,
+} from "./mascotDiary";
 import { reminderAt } from "../../shared/planConversation.mjs";
 import type {
   AiChatStreamEvent,
@@ -1360,6 +1366,18 @@ async function api(request: Request, env: Env): Promise<Response> {
     const body = await input(request, ["text", "preview"], 32 * 1024);
     return synthesizeSpeech(db, body, request.signal);
   }
+  if (path === "/api/assistant/diary") {
+    const month = url.searchParams.get("month");
+    if (month !== null && request.method === "GET")
+      return json(await listMascotDiary(db, month, now));
+    const date = diaryDate(url.searchParams.get("date"), now);
+    if (request.method === "GET")
+      return json(await loadMascotDiary(db, date));
+    if (request.method === "PUT") {
+      const body = await input(request, ["content", "version"], 128 * 1024);
+      return json(await saveMascotDiary(db, date, body));
+    }
+  }
   if (path === "/api/assistant/settings") {
     if (request.method === "GET") return json(await loadMascotSettings(db));
     if (request.method === "PUT") {
@@ -1368,7 +1386,13 @@ async function api(request: Request, env: Env): Promise<Response> {
     }
   }
   if (path === "/api/chat/sessions" && request.method === "GET")
-    return json(await listAiChatSessions(db, url.searchParams.get("cursor")));
+    return json(
+      await listAiChatSessions(
+        db,
+        url.searchParams.get("space"),
+        url.searchParams.get("cursor"),
+      ),
+    );
   const chatSession = path.match(/^\/api\/chat\/sessions\/([a-f0-9]{24})$/);
   if (chatSession) {
     const id = chatSession[1];
@@ -1401,6 +1425,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         "includeContext",
         "reasoningEffort",
         "opening",
+        "space",
       ],
       64 * 1024,
     );

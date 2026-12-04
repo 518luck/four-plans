@@ -51,6 +51,7 @@ export default function BoardChatInput({
 }) {
   const noticeId = useId();
   const controlsId = useId();
+  const composer = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const toggleLabel = `${collapsed ? "展开" : "收起"}询问${mascotName}`;
@@ -106,6 +107,7 @@ export default function BoardChatInput({
     !loadingModel &&
     !modelNotice,
   );
+  const composing = Boolean(draft || dictation.listening);
   const { offer, dismiss: dismissOffer } = usePlanOpening(
     board,
     Boolean(
@@ -114,14 +116,13 @@ export default function BoardChatInput({
       config.settings &&
       board &&
       !topic &&
-      !draft &&
-      !dictation.listening &&
       !pending &&
       reply === null &&
-      !error,
+      (!error || composing),
     ),
     username,
     config.settings?.personality,
+    composing,
   );
   const [speechError, setSpeechError] = useState("");
   const speech =
@@ -146,14 +147,6 @@ export default function BoardChatInput({
   useEffect(() => {
     if (!onOverview && topic) leaveTopic();
   }, [onOverview, topic, leaveTopic]);
-
-  function engage() {
-    if (!offer) return;
-    setTopic(offer);
-    dismissOffer();
-    setCollapsed(false);
-    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
-  }
 
   const typing = Boolean(message) && !pending && !collapsed;
   const visibleReply = reply?.trimStart() ? reply : null;
@@ -183,8 +176,9 @@ export default function BoardChatInput({
       setError("消息需为 1–4000 字");
       return;
     }
-    const targetSession = topic ? topic.sessionId : sessionId;
-    if (topic && !targetSession && firstSend.current?.content !== message) {
+    const activeTopic = topic ?? offer;
+    const targetSession = activeTopic ? topic?.sessionId : sessionId;
+    if (activeTopic && !targetSession && firstSend.current?.content !== message) {
       firstSend.current = {
         content: message,
         id: crypto.randomUUID().replaceAll("-", ""),
@@ -192,6 +186,10 @@ export default function BoardChatInput({
     }
     const controller = new AbortController();
     request.current = controller;
+    if (offer) {
+      setTopic(offer);
+      dismissOffer();
+    }
     setPending(true);
     setError("");
     setReply("");
@@ -200,9 +198,11 @@ export default function BoardChatInput({
         {
           content: message,
           sessionId: targetSession,
-          opening: topic && !targetSession ? topic.opening : undefined,
+          space: targetSession ? undefined : "mascot",
+          opening:
+            activeTopic && !targetSession ? activeTopic.opening : undefined,
           requestId:
-            topic && !targetSession ? firstSend.current?.id : undefined,
+            activeTopic && !targetSession ? firstSend.current?.id : undefined,
           ...selected,
           reasoningEffort: effortOverride,
           persona: targetSession ? undefined : config.settings?.persona,
@@ -214,8 +214,8 @@ export default function BoardChatInput({
         },
       );
       if (controller.signal.aborted) return;
-      if (topic) {
-        setTopic({ ...topic, sessionId: result.session.id });
+      if (activeTopic) {
+        setTopic({ ...activeTopic, sessionId: result.session.id });
         firstSend.current = null;
       } else setSessionId(result.session.id);
       setChosenModel({
@@ -245,6 +245,7 @@ export default function BoardChatInput({
 
   return (
     <form
+      ref={composer}
       className="board-chat-input"
       data-collapsed={collapsed}
       aria-label={`向${mascotName}提问`}
@@ -275,16 +276,8 @@ export default function BoardChatInput({
             pending={false}
             speechError={speechError}
             onDismiss={dismissOffer}
-          >
-            <div className="mascot-opening-actions">
-              <button type="button" onClick={engage}>
-                接着聊
-              </button>
-              <button type="button" onClick={dismissOffer}>
-                先不聊
-              </button>
-            </div>
-          </MascotReplyBubble>
+            keepOpenWithin={composer}
+          />
         )}
         {visibleReply && (
           <MascotReplyBubble

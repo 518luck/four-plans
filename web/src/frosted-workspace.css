@@ -1,0 +1,88 @@
+:root:not([data-theme="dark"]) .app-shell {
+  --workspace-frame-background: #dbe4ec;
+  --workspace-background: #f5f8fb;
+  --sidebar-edge: #d4dee7;
+  --workspace-selection-foreground: #28566d;
+}
+
+:root:not([data-theme="dark"]) .sidebar-quick-rail {
+  --rail-selection: #f5faff;
+}
+
+:root:not([data-theme="dark"])
+  :is(.sidebar .nav-item.active, .quick-rail-button[aria-current="page"]) {
+  color: var(--workspace-selection-foreground);
+}
+
+:root:not([data-theme="dark"]) .nav-active-pill {
+  background: #dfeaf2;
+}
+
+:root:not([data-theme="dark"]) .nav-active-dot {
+  background: var(--workspace-selection-foreground);
+}
+
+:root[data-theme="dark"] .app-shell {
+  --sidebar-edge: var(--frosted-border);
+  --workspace-frame-background: var(--frosted-frame);
+}
+
+:root[data-theme="dark"] .sidebar .nav-item.active {
+  color: var(--foreground);
+}
+
+:root[data-theme="dark"] .nav-active-pill {
+  background: var(--frosted-selection-background);
+  box-shadow: inset 0 1px var(--frosted-glass-highlight);
+}
+
+:root[data-theme="dark"] .nav-active-dot {
+  background: var(--frosted-accent);
+}
+
+:root[data-theme="dark"] .sidebar-quick-rail {
+  --rail-selection: var(--frosted-selection-background);
+}
+
+:root[data-theme="dark"] .day-overview,
+:root[data-theme="dark"] .plan-card:not(.drop-active) {
+  background: var(--frosted-panel-background);
+}
+
+:root[data-theme="dark"]
+  :is(.day-overview, .plan-card:not(.drop-ready, .is-expanded)) {
+  border-color: var(--frosted-border);
+}
+
+:root[data-theme="dark"] .overview-divider {
+  background: var(--frosted-border);
+}
+
+:root[data-theme="dark"] .plan-card:not(.drop-active) {
+  box-shadow: 0 9px 20px -15px #0b121b8c;
+}
+
+:root[data-theme="dark"] .task-check:not(.is-checked, :hover) {
+  background: var(--frosted-control-track);
+  border-color: var(--frosted-control-border);
+}
+
+:root[data-theme="dark"] .task-row.done .task-check {
+  color: var(--foreground);
+  border-color: var(--frosted-checked-start);
+}
+
+:root[data-theme="dark"] .check-key-fill {
+  background: linear-gradient(
+    var(--frosted-checked-start),
+    var(--frosted-checked-end)
+  );
+}
+
+:root[data-theme="dark"] .board-chat-bar {
+  border-color: var(--frosted-border);
+  background: color-mix(in srgb, var(--surface) 85%, transparent);
+  box-shadow:
+    inset 0 1px var(--frosted-glass-highlight),
+    0 8px 24px -10px #0b121b8c;
+}

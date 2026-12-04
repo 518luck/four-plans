@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   Activity,
   Bell,
@@ -30,6 +31,7 @@ interface Props {
   user: AccountUser;
   onProfileSaved: (user: AccountUser) => void;
   mascotSettings: MascotSettingsState;
+  navigationContainer: HTMLElement | null;
   targetSection?: SettingsSectionId;
   onSectionOpened: () => void;
   themeToggle: ReactNode;
@@ -59,12 +61,12 @@ const SECTIONS = [
 
 export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
 
-/** 极简平铺分栏式个人设置页（参考 GitHub / Vercel Settings 布局） */
 export default function SettingsPage({
   user,
   onProfileSaved,
   mascotSettings,
   speechSettings,
+  navigationContainer,
   targetSection,
   onSectionOpened,
   themeToggle,
@@ -126,6 +128,22 @@ export default function SettingsPage({
     }
   }
 
+  const navigationItems = SECTIONS.map(({ id, label, icon: Icon }) => {
+    const active = activeSection === id;
+    return (
+      <button
+        key={id}
+        type="button"
+        className={`settings-nav-item${active ? " is-active" : ""}`}
+        aria-current={active ? "location" : undefined}
+        onClick={() => jumpTo(id)}
+      >
+        <Icon size={15} aria-hidden="true" />
+        <span>{label}</span>
+      </button>
+    );
+  });
+
   return (
     <div className="settings-page">
       <header className="settings-heading">
@@ -134,23 +152,12 @@ export default function SettingsPage({
         </h1>
       </header>
 
+      {navigationContainer &&
+        createPortal(navigationItems, navigationContainer)}
+
       <div className="settings-shell">
-        <nav className="settings-nav" aria-label="设置分组">
-          {SECTIONS.map(({ id, label, icon: Icon }) => {
-            const active = activeSection === id;
-            return (
-              <button
-                key={id}
-                type="button"
-                className={`settings-nav-item${active ? " is-active" : ""}`}
-                aria-current={active ? "location" : undefined}
-                onClick={() => jumpTo(id)}
-              >
-                <Icon size={15} />
-                <span>{label}</span>
-              </button>
-            );
-          })}
+        <nav className="settings-nav-inline" aria-label="设置分组">
+          {navigationItems}
         </nav>
 
         <div className="settings-content">

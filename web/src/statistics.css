@@ -1,7 +1,7 @@
 .statistics-page {
-  max-width: 1200px;
+  max-width: var(--workspace-content-width);
   margin: 0 auto;
-  padding: 32px 0 60px;
+  padding: var(--workspace-section-top) 0 42px;
   --activity-0: var(--surface-muted);
   --activity-1: #dedede;
   --activity-2: #a3a3a3;
@@ -9,16 +9,17 @@
   --activity-4: #171717;
 }
 :root[data-theme="dark"] .statistics-page {
-  --activity-1: #333333;
+  --activity-0: #323639;
+  --activity-1: #494e51;
   --activity-2: #666666;
   --activity-3: #a3a3a3;
   --activity-4: #ededed;
 }
 .statistics-heading {
-  margin: 0 0 25px;
+  margin: 0 0 16px;
 }
 .statistics-heading h1 {
-  font-size: 28px;
+  font-size: 24px;
   font-weight: 650;
   letter-spacing: -0.8px;
   line-height: 1.35;
@@ -26,7 +27,7 @@
   color: var(--foreground);
 }
 .statistics-heading p {
-  margin: 8px 0 0;
+  margin: 5px 0 0;
   font-size: 13px;
   color: var(--muted);
   line-height: 1.5;
@@ -34,38 +35,44 @@
 .statistics-metrics {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr));
-  margin: 0 0 30px;
-  padding: 24px 0;
-  border: 1px solid var(--border);
-  border-radius: 15px;
-  background: var(--surface);
+  gap: 12px;
+  margin: 0 0 14px;
 }
 .statistics-metrics > div {
   display: flex;
   flex-direction: column;
-  padding: 0 12px;
-  text-align: center;
-  border-right: 1px solid var(--border);
-}
-.statistics-metrics > div:last-child {
-  border-right: 0;
+  min-width: 0;
+  padding: 12px clamp(9px, 1vw, 14px);
+  border: 1px solid var(--sidebar-edge);
+  border-radius: 10px;
+  background: var(--surface);
 }
 .statistics-metrics dd {
-  order: 1;
-  margin: 0 0 9px;
-  font-size: 21px;
-  font-weight: 550;
+  margin: 7px 0 0;
+  font-size: clamp(21px, 2vw, 30px);
+  line-height: 1.18;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
 .statistics-metrics dt {
-  order: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 4px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
+}
+.statistics-metrics dt svg {
+  color: var(--accent);
+  flex-shrink: 0;
+}
+:root[data-theme="dark"] .statistics-metrics > div {
+  background: var(--frosted-panel-background);
 }
 .activity-card {
   position: relative;
-  padding: 26px 25px 22px;
-  border: 1px solid var(--border);
+  padding: 16px;
+  border: 1px solid var(--sidebar-edge);
   border-radius: 15px;
   background: var(--surface);
 }
@@ -74,7 +81,7 @@
   align-items: center;
   justify-content: space-between;
   gap: 15px;
-  margin-bottom: 26px;
+  margin-bottom: 14px;
 }
 .activity-heading h2 {
   font-size: 14px;
@@ -83,7 +90,7 @@
 .activity-heading p {
   color: var(--muted);
   font-size: 11px;
-  margin-top: 8px;
+  margin-top: 4px;
 }
 .activity-scroller {
   overflow-x: auto;
@@ -222,7 +229,7 @@ button.heatmap-cell:hover {
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin-top: 20px;
+  margin-top: 11px;
   font-size: 10px;
   color: var(--muted);
 }
@@ -248,19 +255,10 @@ button.heatmap-cell:hover {
   }
   .statistics-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    padding: 0;
-  }
-  .statistics-metrics > div {
-    padding: 20px 8px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border);
-  }
-  .statistics-metrics > div:nth-child(odd):not(:last-child) {
-    border-right: 1px solid var(--border);
+    gap: 8px;
   }
   .statistics-metrics > div:last-child {
     grid-column: 1/-1;
-    border-bottom: 0;
   }
   .activity-card {
     padding: 20px 17px;
@@ -409,9 +407,9 @@ button.heatmap-cell:hover {
 
 /* Day Record Card */
 .activity-day-card {
-  margin-top: 24px;
-  padding: 24px 25px;
-  border: 1px solid var(--border);
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid var(--sidebar-edge);
   border-radius: 15px;
   background: var(--surface);
   transition: border-color 0.2s;
@@ -423,7 +421,7 @@ button.heatmap-cell:hover {
   justify-content: space-between;
   gap: 16px;
   flex-wrap: wrap;
-  padding-bottom: 20px;
+  padding-bottom: 12px;
   border-bottom: 1px solid var(--border);
 }
 

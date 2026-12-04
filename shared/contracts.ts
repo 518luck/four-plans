@@ -213,12 +213,31 @@ export interface MascotChatSettings {
   persona: MascotPersonaId;
   personality: MascotPersonalityId;
 }
+export type AiChatSpace = "chat" | "mascot";
+export const MASCOT_DIARY_LIMIT = 16_000;
+
+export interface MascotNote {
+  content: string;
+  version: number;
+}
+
+export interface MascotDiaryDay {
+  note: MascotNote;
+  activities: string[];
+}
+
+export interface MascotDiaryCard {
+  date: string;
+  preview: string;
+}
+
 export interface AiChatSessionSummary {
   id: string;
   title: string;
   persona: MascotPersonaId;
   providerId: string;
   model: string;
+  space: AiChatSpace;
   includeContext: boolean;
   createdAt: string;
   updatedAt: string;
@@ -266,6 +285,7 @@ export type ConversationOpening =
   | PlanOpening
   | { kind: "smallTalk"; lineId: string; personality?: MascotPersonalityId };
 export type AiChatSendInput = Omit<AiChatSessionPatch, "title"> & {
+  space?: AiChatSpace;
   opening?: ConversationOpening;
   reasoningEffort?: ReasoningEffort;
   sessionId?: string;

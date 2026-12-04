@@ -3,6 +3,8 @@ import { test } from "node:test";
 import { fixture } from "./fixture.mjs";
 
 const sessions = "/api/chat/sessions";
+const chatHistory = sessions + "?space=chat";
+const mascotHistory = sessions + "?space=mascot";
 const sendPath = "/api/chat/send";
 const missingId = "0".repeat(24);
 const binding = { providerId: "fixture", model: "chat-model" };
@@ -209,7 +211,7 @@ test(
       text: "第一段。",
     });
     assert.equal(sentBody.reasoning_effort, "max");
-    assert.deepEqual((await json(f, "GET", sessions)).sessions, []);
+    assert.deepEqual((await json(f, "GET", chatHistory)).sessions, []);
     write({ choices: [{ delta: { content: "\n第二段。" } }] });
     finish();
     assert.deepEqual((await stream.next()).value, {
@@ -262,7 +264,7 @@ test(
 test("chat endpoints require login and validate session settings and sends", async (t) => {
   const f = await fixture(t);
   for (const [method, path, body] of [
-    ["GET", sessions],
+    ["GET", chatHistory],
     ["GET", sessions + "/" + missingId],
     ["PATCH", sessions + "/" + missingId, { title: "新标题" }],
     ["DELETE", sessions + "/" + missingId],
@@ -272,7 +274,7 @@ test("chat endpoints require login and validate session settings and sends", asy
     await json(f, method, path, body, 401);
   }
   await f.setup();
-  assert.deepEqual(await json(f, "GET", sessions), {
+  assert.deepEqual(await json(f, "GET", chatHistory), {
     sessions: [],
     nextCursor: null,
   });
@@ -301,7 +303,7 @@ test("chat endpoints require login and validate session settings and sends", asy
   ]) {
     await json(f, "POST", sendPath, { content: "你好", ...fields }, 400);
   }
-  assert.deepEqual(await json(f, "GET", sessions), {
+  assert.deepEqual(await json(f, "GET", chatHistory), {
     sessions: [],
     nextCursor: null,
   });
@@ -342,7 +344,7 @@ test(
       reply.resolve();
     }
     assert.equal((await pending).code, "cancelled");
-    assert.deepEqual(await json(f, "GET", sessions), {
+    assert.deepEqual(await json(f, "GET", chatHistory), {
       sessions: [],
       nextCursor: null,
     });
@@ -402,7 +404,7 @@ test("history retrieves every session across timestamp ties even if the cursor s
     )
     .bind(stamp)
     .run();
-  const first = await json(f, "GET", sessions);
+  const first = await json(f, "GET", chatHistory);
   assert.equal(first.sessions.length, 100);
   assert.equal(first.sessions[0].title, "对话 103");
   assert.equal(first.sessions.at(-1).title, "对话 4");
@@ -417,14 +419,14 @@ test("history retrieves every session across timestamp ties even if the cursor s
   const next = await json(
     f,
     "GET",
-    sessions + "?cursor=" + encodeURIComponent(first.nextCursor),
+    chatHistory + "&cursor=" + encodeURIComponent(first.nextCursor),
   );
   assert.deepEqual(
     next.sessions.map(({ title }) => title),
     ["对话 3", "对话 2", "对话 1"],
   );
   assert.equal(next.nextCursor, null);
-  await json(f, "GET", sessions + "?cursor=invalid", undefined, 400);
+  await json(f, "GET", chatHistory + "&cursor=invalid", undefined, 400);
 });
 
 test("chat saves ordered turns, shares context and personas, and supports rename and cascade delete", async (t) => {
@@ -498,7 +500,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
     { role: "assistant", content: first.assistantMessage.content },
     { role: "user", content: followUp },
   ]);
-  assert.deepEqual(await json(f, "GET", sessions), {
+  assert.deepEqual(await json(f, "GET", chatHistory), {
     sessions: [second.session],
     nextCursor: null,
   });
@@ -513,7 +515,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   });
   await json(f, "DELETE", path, undefined, 204);
   await json(f, "GET", path, undefined, 404);
-  assert.deepEqual(await json(f, "GET", sessions), {
+  assert.deepEqual(await json(f, "GET", chatHistory), {
     sessions: [],
     nextCursor: null,
   });
@@ -525,12 +527,17 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   );
 });
 
-test("chat sends only the latest 24 messages and persists nothing on upstream failure", async (t) => {
+test("chat compacts older turns, reuses its summary, and leaves the full history readable", async (t) => {
   let fail = false;
   let sent;
+  const summaries = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
       sent = await request.json();
+      if (sent.messages[0].content.startsWith("压缩当前聊天的历史")) {
+        summaries.push(JSON.parse(sent.messages[1].content));
+        return completion(`较早聊天摘要 ${summaries.length}`);
+      }
       return fail
         ? new Response("Unavailable", { status: 503 })
         : completion("收到。");
@@ -548,7 +555,7 @@ test("chat sends only the latest 24 messages and persists nothing on upstream fa
     400,
   );
   assert.match(unavailable.error, /HTTP 503/);
-  assert.deepEqual(await json(f, "GET", sessions), {
+  assert.deepEqual(await json(f, "GET", chatHistory), {
     sessions: [],
     nextCursor: null,
   });
@@ -570,12 +577,42 @@ test("chat sends only the latest 24 messages and persists nothing on upstream fa
       content: `第 ${index} 条`,
     });
   }
-  assert.equal(sent.messages.length, 26);
-  assert.deepEqual(sent.messages[1], { role: "user", content: "第 1 条" });
+  assert.equal(summaries.length, 1);
+  assert.equal(summaries[0].previousSummary, "");
+  assert.deepEqual(summaries[0].messages[0], {
+    role: "user",
+    content: "第 0 条",
+  });
+  assert.equal(summaries[0].messages.length, 14);
+  assert.match(sent.messages[0].content, /较早聊天摘要 1/);
+  assert.equal(sent.messages.length, 14);
+  assert.deepEqual(sent.messages[1], { role: "user", content: "第 7 条" });
   assert.deepEqual(sent.messages.at(-1), { role: "user", content: "第 13 条" });
   const path = sessions + "/" + session.id;
+  assert.equal((await json(f, "GET", path)).messages.length, 28);
+
+  await json(f, "POST", sendPath, { sessionId: session.id, content: "继续" });
+  assert.equal(summaries.length, 1);
+  assert.match(sent.messages[0].content, /较早聊天摘要 1/);
+  await json(f, "POST", sendPath, { ...options, content: "新会话" });
+  assert.doesNotMatch(sent.messages[0].content, /较早聊天摘要/);
+
+  for (let index = 15; index <= 20; index++) {
+    await json(f, "POST", sendPath, {
+      sessionId: session.id,
+      content: `第 ${index} 条`,
+    });
+  }
+  assert.equal(summaries.length, 2);
+  assert.equal(summaries[1].previousSummary, "较早聊天摘要 1");
+  assert.deepEqual(summaries[1].messages[0], {
+    role: "user",
+    content: "第 7 条",
+  });
+  assert.match(sent.messages[0].content, /较早聊天摘要 2/);
   const before = await json(f, "GET", path);
-  assert.equal(before.messages.length, 28);
+  assert.equal(before.messages.length, 42);
+  assert.equal(before.messages[0].content, "第 0 条");
   fail = true;
   await json(
     f,
@@ -589,6 +626,133 @@ test("chat sends only the latest 24 messages and persists nothing on upstream fa
     400,
   );
   assert.deepEqual(await json(f, "GET", path), before);
+});
+
+test("token budget compacts short message lists and failed attempts do not advance the checkpoint", async (t) => {
+  let failSummary = true;
+  let failReply = false;
+  let summaryAttempts = 0;
+  let mainPrompt;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
+        summaryAttempts++;
+        assert.doesNotMatch(JSON.stringify(body), /私人日记只供多云读取/);
+        assert.doesNotMatch(body.messages[1].content, /当前请求/);
+        return failSummary
+          ? new Response("Unavailable", { status: 503 })
+          : completion("已压缩较早聊天。");
+      }
+      mainPrompt = body.messages[0].content;
+      return failReply
+        ? new Response("Unavailable", { status: 503 })
+        : completion("x".repeat(5000));
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  await json(f, "PUT", "/api/assistant/diary", {
+    content: "私人日记只供多云读取",
+    version: 0,
+  });
+  const { session } = await json(f, "POST", sendPath, {
+    ...binding,
+    space: "mascot",
+    includeContext: false,
+    content: "y".repeat(3900),
+  });
+  for (let index = 0; index < 4; index++) {
+    await json(f, "POST", sendPath, {
+      sessionId: session.id,
+      content: "z".repeat(3900),
+    });
+  }
+  assert.equal(summaryAttempts, 0);
+  const turn = { sessionId: session.id, content: "当前请求" };
+  const readCheckpoint = () =>
+    f.db
+      .prepare("SELECT compacted_through FROM ai_chat_sessions WHERE id = ?")
+      .bind(session.id)
+      .first("compacted_through");
+  await json(f, "POST", sendPath, turn);
+  assert.equal(summaryAttempts, 1);
+  assert.equal(await readCheckpoint(), "");
+  assert.match(mainPrompt, /私人日记只供多云读取/);
+
+  failSummary = false;
+  failReply = true;
+  await json(f, "POST", sendPath, turn, 400);
+  assert.equal(summaryAttempts, 2);
+  assert.equal(await readCheckpoint(), "");
+
+  failReply = false;
+  await json(f, "POST", sendPath, turn);
+  assert.equal(summaryAttempts, 3);
+  assert.ok(await readCheckpoint());
+  assert.match(mainPrompt, /已压缩较早聊天/);
+  assert.match(mainPrompt, /私人日记只供多云读取/);
+  assert.equal(
+    (await json(f, "GET", sessions + "/" + session.id)).messages.length,
+    14,
+  );
+});
+
+test("chat uses the selected model window instead of the fixed message count", async (t) => {
+  const requests = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body);
+      if (body.messages[0].content.startsWith("压缩当前聊天的历史"))
+        return completion("较早约定的摘要。 ");
+      return completion("收到。");
+    },
+  });
+  await f.setup();
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    id: binding.providerId,
+    name: "不同窗口的模型",
+    protocol: "openai",
+    apiKey: "fixture-key",
+    baseUrl: "https://chat.local.test",
+    defaultModel: "large-window",
+    models: [
+      { id: "large-window", contextWindow: 64_000, maxOutputTokens: 8_000 },
+      { id: "small-window", contextWindow: 4_096, maxOutputTokens: 600 },
+    ],
+  });
+  const original = "最早的消息" + "a".repeat(1000);
+  const { session } = await json(f, "POST", sendPath, {
+    providerId: binding.providerId,
+    model: "large-window",
+    includeContext: false,
+    content: original,
+  });
+  for (let index = 1; index <= 16; index++) {
+    await json(f, "POST", sendPath, {
+      sessionId: session.id,
+      content: `第 ${index} 条` + "b".repeat(1000),
+    });
+  }
+  assert.equal(requests.length, 17);
+  assert.equal(requests.at(-1).messages[1].content, original);
+  assert.ok(requests.at(-1).messages.length > 26);
+
+  await json(f, "POST", sendPath, {
+    sessionId: session.id,
+    model: "small-window",
+    content: "用窗口更小的模型继续",
+  });
+  assert.equal(requests.length, 19);
+  const [summary, reply] = requests.slice(-2);
+  assert.match(summary.messages[0].content, /^压缩当前聊天的历史/);
+  assert.equal(summary.model, "small-window");
+  assert.equal(JSON.parse(summary.messages[1].content).messages[0].content, original);
+  assert.match(reply.messages[0].content, /较早约定的摘要/);
+  assert.ok(reply.messages.some(({ content }) => content.startsWith("第 16 条")));
+  assert.equal(reply.max_tokens, 600);
+  assert.equal((await json(f, "GET", sessions + "/" + session.id)).messages.length, 36);
 });
 
 test("接话复核计划，首轮完整保存，同一请求重试后能接着聊", async (t) => {
@@ -633,6 +797,7 @@ test("接话复核计划，首轮完整保存，同一请求重试后能接着�
     sessions + "/" + first.session.id,
   );
   assert.equal(session.title, task.title);
+  assert.equal(session.space, "mascot");
   assert.equal(session.includeContext, false);
   assert.deepEqual(
     messages.map((m) => m.role),
@@ -661,6 +826,55 @@ test("接话复核计划，首轮完整保存，同一请求重试后能接着�
     (await send({ ...input, requestId: "d".repeat(32) }, 409)).code,
     "opening_changed",
   );
+});
+
+test("chat space persists with the session and filters both sides of history pagination", async (t) => {
+  const f = await fixture(t, { outboundService: () => completion("收到") });
+  await f.setup();
+  await addProvider(f);
+  const ordinary = await json(f, "POST", sendPath, {
+    ...binding,
+    content: "普通问题",
+  });
+  const mascot = await json(f, "POST", sendPath, {
+    ...binding,
+    space: "mascot",
+    content: "在总览问多云",
+  });
+  assert.equal(ordinary.session.space, "chat");
+  assert.equal(mascot.session.space, "mascot");
+  const continued = await json(f, "POST", sendPath, {
+    sessionId: mascot.session.id,
+    content: "继续聊",
+  });
+  assert.equal(continued.session.space, "mascot");
+  await f.db
+    .prepare(
+      `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n < 100)
+     INSERT INTO ai_chat_sessions (id,title,space,created_at,updated_at)
+     SELECT printf('%024x',n), printf('玩偶对话 %d',n), 'mascot', ?1, ?1 FROM seq`,
+    )
+    .bind("2026-10-13T01:00:01.000Z")
+    .run();
+  const first = await json(f, "GET", mascotHistory);
+  assert.equal(first.sessions.length, 100);
+  assert.ok(first.sessions.every((session) => session.space === "mascot"));
+  const next = await json(
+    f,
+    "GET",
+    mascotHistory + "&cursor=" + encodeURIComponent(first.nextCursor),
+  );
+  assert.deepEqual(
+    next.sessions.map(({ id }) => id),
+    [mascot.session.id],
+  );
+  const chat = await json(f, "GET", chatHistory);
+  assert.deepEqual(
+    chat.sessions.map(({ id }) => id),
+    [ordinary.session.id],
+  );
+  await json(f, "GET", sessions, undefined, 400);
+  await json(f, "GET", sessions + "?space=wrong", undefined, 400);
 });
 
 test("按计划设定的提前量发起话题，未到点时不能开启提醒对话", async (t) => {
@@ -731,7 +945,7 @@ test("Anthropic gets the real opener and failed first replies leave no chat behi
     opening: { kind: "focus", taskId: task.id, version: task.version, date },
   };
   assert.equal((await f.send("POST", sendPath, input)).ok, false);
-  assert.equal((await json(f, "GET", sessions)).sessions.length, 0);
+  assert.equal((await json(f, "GET", mascotHistory)).sessions.length, 0);
   const { session } = await json(f, "POST", sendPath, input);
   const { messages } = await json(f, "GET", sessions + "/" + session.id);
   assert.equal(calls[1].messages[0].role, "user");
@@ -761,7 +975,7 @@ test("没有计划也可以接闲聊，开场与后续回复保存在同一会�
     { ...input, opening: { kind: "smallTalk", lineId: "unknown" } },
     400,
   );
-  assert.equal((await json(f, "GET", sessions)).sessions.length, 0);
+  assert.equal((await json(f, "GET", mascotHistory)).sessions.length, 0);
   const first = await send({
     ...input,
     opening: { kind: "smallTalk", lineId: "song" },

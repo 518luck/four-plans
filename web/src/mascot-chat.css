@@ -3,7 +3,7 @@
   flex: none;
 }
 
-.sidebar:has(.mascot-chat, .mascot-thinking) {
+.workspace-masthead:has(.mascot-chat, .mascot-thinking) {
   z-index: 45;
 }
 
@@ -46,14 +46,14 @@
   30% { transform: translateY(-2px); opacity: 1; }
 }
 
-.sidebar:has(.mascot-chat) .brand-copy {
+.workspace-masthead:has(.mascot-chat) .brand-copy {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .sidebar .brand-copy {
+  .workspace-masthead .brand-copy {
     transition: opacity 160ms ease-out, visibility 160ms linear;
   }
 }
@@ -107,7 +107,7 @@
 }
 
 @media (max-width: 900px) {
-  .sidebar:has(.mascot-chat, .mascot-thinking) {
+  .workspace-masthead:has(.mascot-chat, .mascot-thinking) {
     position: sticky;
     top: 0;
   }
@@ -169,23 +169,6 @@
 
 :root[data-theme="dark"] .settings-section .mascot-chat-error {
   color: #ffacac;
-}
-
-.mascot-opening-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 8px;
-}
-
-.mascot-opening-actions button {
-  padding: 3px 10px;
-  border-radius: 8px;
-  background: var(--surface-muted);
-}
-
-.mascot-opening-actions button:first-child {
-  background: var(--foreground);
-  color: var(--surface);
 }
 
 .board-chat-topic span {

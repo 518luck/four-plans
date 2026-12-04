@@ -46,6 +46,7 @@ import type {
   AiChatSessionPage,
   AiChatSessionPatch,
   AiChatSessionSummary,
+  AiChatSpace,
   LlmProviderConfig,
   MascotChatSettings,
   QuitAdvice,
@@ -326,9 +327,10 @@ export function saveMascotSettings(settings: MascotChatSettings) {
 
 const AI_CHAT_SESSIONS_PATH = "/api/chat/sessions";
 
-export function listAiChatSessions(cursor?: string) {
-  const query = cursor ? "?" + new URLSearchParams({ cursor }) : "";
-  return request<AiChatSessionPage>(AI_CHAT_SESSIONS_PATH + query);
+export function listAiChatSessions(space: AiChatSpace, cursor?: string) {
+  const query = new URLSearchParams({ space });
+  if (cursor) query.set("cursor", cursor);
+  return request<AiChatSessionPage>(AI_CHAT_SESSIONS_PATH + "?" + query);
 }
 
 export function getAiChatSession(id: string) {
