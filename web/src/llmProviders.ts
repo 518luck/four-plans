@@ -1,4 +1,9 @@
-import { modelKind, speechModels } from "../../shared/modelCatalog.mts";
+import {
+  DOUBAO_SPEECH_ID,
+  DOUBAO_SPEECH_ORIGIN,
+  modelKind,
+  speechModels,
+} from "../../shared/modelCatalog.mts";
 import type {
   LlmProviderConfig,
   QuitAdviceProtocol,
@@ -10,6 +15,7 @@ export function isConfiguredProvider(provider: LlmProviderConfig): boolean {
 
 export function isTextProvider(provider: LlmProviderConfig) {
   return (
+    provider.id !== DOUBAO_SPEECH_ID &&
     isConfiguredProvider(provider) &&
     (provider.models.some((m) => modelKind(m) === "text") ||
       (!provider.models.length && !speechModels(provider).length) ||
@@ -119,7 +125,7 @@ export const LLM_PROVIDERS: readonly LlmProviderPreset[] = [
     id: "minimax",
     name: "MiniMax",
     protocol: "openai",
-    baseUrl: "https://api.minimaxi.com/v1",
+    baseUrl: "https://api.minimax.cn/v1",
     defaultModel: "MiniMax-M1",
     models: ["MiniMax-M1", "MiniMax-M3.1-Flash"],
   },
@@ -154,6 +160,14 @@ export const LLM_PROVIDERS: readonly LlmProviderPreset[] = [
     baseUrl: "https://ark.cn-beijing.volces.com/api/v3",
     defaultModel: "doubao-1-5-lite-32k-250115",
     models: ["doubao-1-5-lite-32k-250115", "doubao-seed-1-6-250615"],
+  },
+  {
+    id: DOUBAO_SPEECH_ID,
+    name: "豆包语音（火山引擎）",
+    protocol: "openai",
+    baseUrl: DOUBAO_SPEECH_ORIGIN,
+    defaultModel: "",
+    models: [],
   },
   {
     id: "qianfan",

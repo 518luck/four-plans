@@ -1,4 +1,4 @@
-import { modelKind } from "../../shared/modelCatalog.mjs";
+import { DOUBAO_SPEECH_ID, modelKind } from "../../shared/modelCatalog.mjs";
 import type {
   QuitAdvice,
   QuitAdviceFavorite,
@@ -96,7 +96,12 @@ async function resolveAdviceBinding(db: DB, binding: AdviceBinding) {
   if (!binding.providerId) return null;
   const providers = await loadLlmProviders(db);
   const provider = providers.find(({ id }) => id === binding.providerId);
-  if (!provider?.apiKey || !provider.baseUrl) return null;
+  if (
+    !provider?.apiKey ||
+    !provider.baseUrl ||
+    provider.id === DOUBAO_SPEECH_ID
+  )
+    return null;
   const model = binding.model || provider.defaultModel;
   return model &&
     modelKind(provider.models.find((m) => m.id === model) ?? { id: model }) ===

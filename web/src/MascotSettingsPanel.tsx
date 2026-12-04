@@ -18,12 +18,14 @@ import type { MascotSettingsState } from "./useMascotSettings";
 
 export default function MascotSettingsPanel({
   speechSettings,
+  voicePicker,
   onOpenProviders,
   appearance,
   theme,
   config,
 }: {
   speechSettings: SpeechSettingsState;
+  voicePicker?: { providerId: string; revision: number };
   onOpenProviders: () => void;
   appearance: MascotAppearance;
   theme: MascotTheme;
@@ -109,6 +111,8 @@ export default function MascotSettingsPanel({
         </div>
       </div>
       <MascotSpeechPanel
+        key={voicePicker?.revision}
+        initialProviderId={voicePicker?.providerId}
         speech={speechSettings}
         providers={config.providers}
         providerError={config.providerLoadError}

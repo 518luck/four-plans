@@ -83,6 +83,10 @@ export default function SettingsPage({
   const [providerKind, setProviderKind] = useState<"text" | "speech">("text");
   const [activeSection, setActiveSection] =
     useState<SettingsSectionId>("profile");
+  const [voicePicker, setVoicePicker] = useState<{
+    providerId: string;
+    revision: number;
+  }>();
   const { providers, setProviders, providerLoadError, reload } = mascotSettings;
 
   useEffect(() => {
@@ -231,6 +235,7 @@ export default function SettingsPage({
             </div>
             <MascotSettingsPanel
               speechSettings={speechSettings}
+              voicePicker={voicePicker}
               onOpenProviders={() => openProviders("speech")}
               appearance={mascotAppearance}
               theme={theme}
@@ -252,6 +257,21 @@ export default function SettingsPage({
                 kind={providerKind}
                 onKindChange={setProviderKind}
                 providers={providers}
+                onPickVoice={(providerId) => {
+                  setVoicePicker((current) => ({
+                    providerId,
+                    revision: (current?.revision ?? 0) + 1,
+                  }));
+                  setActiveSection("mascot");
+                  requestAnimationFrame(() => {
+                    const picker = document.getElementById("speech-provider");
+                    picker?.focus({ preventScroll: true });
+                    picker?.scrollIntoView({
+                      behavior: "smooth",
+                      block: "center",
+                    });
+                  });
+                }}
                 onChange={(next) => {
                   setProviders(next);
                   onAdviceChanged();

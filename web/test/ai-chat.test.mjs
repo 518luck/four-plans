@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getChatModels } from "../src/aiChatModels.ts";
 import { isConfiguredProvider } from "../src/llmProviders.ts";
+import { speechModels } from "../../shared/modelCatalog.mts";
 import {
   ApiError,
   cancelAiChatSend,
@@ -113,6 +114,23 @@ test("history requests preserve the opaque cursor, including on retry", async (t
   await assert.rejects(() => listAiChatSessions(first.nextCursor), ApiError);
   assert.equal((await listAiChatSessions(first.nextCursor)).nextCursor, null);
   assert.deepEqual(paths, [null, cursor, cursor]);
+});
+
+test("native speech presets are built in only at the matching provider endpoint", () => {
+  const model = { id: "speech-2.8-turbo", label: "我的音色模型" };
+  const provider = { id: "minimax", protocol: "openai", models: [model] };
+  const native = speechModels({
+    ...provider,
+    baseUrl: "https://api.minimax.cn/v1",
+  });
+  assert.deepEqual(native.find(({ id }) => id === model.id), {
+    ...model,
+    builtIn: true,
+  });
+  assert.deepEqual(
+    speechModels({ ...provider, baseUrl: "https://proxy.example.test/v1" }),
+    [{ ...model, builtIn: false }],
+  );
 });
 
 test("stopping distinguishes a committed reply from a cancelled send and network errors", async (t) => {

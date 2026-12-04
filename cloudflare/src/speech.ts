@@ -1,7 +1,11 @@
 import type { SpeechBinding } from "../../shared/contracts";
-import { speechCharacterLimit } from "../../shared/modelCatalog.mjs";
+import {
+  nativeSpeechApi,
+  speechCharacterLimit,
+} from "../../shared/modelCatalog.mjs";
 import { bad, HttpError, text } from "./domain";
 import { requireLlmProvider, speechEndpoint } from "./llm";
+import { requestNativeSpeech } from "./nativeSpeech";
 
 type DB = Pick<D1Database, "prepare">;
 
@@ -16,7 +20,7 @@ function readBinding(input: unknown): SpeechBinding {
   if (!input || typeof input !== "object") return bad("请先配置朗读声音");
   const body = input as Record<string, unknown>;
   const voice = text(body.voice, "").trim();
-  if (!voice || voice.length > 256 || /[\s\p{Cc}]/u.test(voice))
+  if (!voice || voice.length > 256 || /\p{Cc}/u.test(voice))
     return bad("请填写有效的音色 ID");
   return {
     providerId: text(body.providerId, "").trim(),
@@ -27,8 +31,7 @@ function readBinding(input: unknown): SpeechBinding {
 
 async function speechProvider(db: DB, binding: SpeechBinding) {
   const provider = await requireLlmProvider(db, binding, "speech");
-  if (provider.protocol !== "openai")
-    return bad("请选择支持 OpenAI 兼容语音合成接口的供应商");
+  if (provider.protocol !== "openai") return bad("请选择支持语音合成的供应商");
   return provider;
 }
 
@@ -61,32 +64,39 @@ export async function synthesizeSpeech(
       ? await loadSpeechBinding(db)
       : readBinding(body.preview);
   if (!binding) return bad("请先在玩偶设置里配置朗读声音");
-  const format = binding.model === "glm-tts" ? "wav" : "mp3";
   const limit = speechCharacterLimit(binding.model);
   if ([...input].length > limit)
     return bad(`${binding.model} 每段朗读最多 ${limit} 字`);
   const provider = await speechProvider(db, binding);
+  const api = nativeSpeechApi(provider);
+  const format = api === "qwen" || binding.model === "glm-tts" ? "wav" : "mp3";
   const timeout = AbortSignal.timeout(45_000);
+  const signal = AbortSignal.any([clientSignal, timeout]);
   let response: Response;
   try {
-    response = await fetch(speechEndpoint(provider.baseUrl), {
-      method: "POST",
-      redirect: "manual",
-      headers: {
-        Authorization: `Bearer ${provider.apiKey}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-        model: binding.model,
-        voice: binding.voice,
-        input,
-        response_format: format,
-      }),
-      signal: AbortSignal.any([clientSignal, timeout]),
-    });
-  } catch {
+    response = api
+      ? await requestNativeSpeech(api, provider, binding, input, signal)
+      : await fetch(speechEndpoint(provider.baseUrl), {
+          method: "POST",
+          redirect: "manual",
+          headers: {
+            Authorization: `Bearer ${provider.apiKey}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            model: binding.model,
+            voice: binding.voice,
+            input,
+            response_format: format,
+          }),
+          signal,
+        });
+  } catch (error) {
     if (clientSignal.aborted)
       throw new HttpError(499, "朗读已停止", "cancelled");
+    if (error instanceof HttpError) throw error;
+    if (error instanceof SyntaxError)
+      throw new HttpError(502, "语音供应商返回的音频格式不正确");
     throw new HttpError(
       502,
       timeout.aborted

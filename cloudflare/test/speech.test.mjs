@@ -11,6 +11,180 @@ const binding = {
   voice: "reader:soft",
 };
 
+test("native voice previews decode Doubao, MiniMax and Qwen responses without changing the saved voice", async (t) => {
+  const audio = Uint8Array.of(73, 68, 51, 32);
+  const calls = [];
+  const signedUrl =
+    "http://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/voice.wav?Signature=fixture";
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const url = new URL(request.url);
+      calls.push({
+        url: request.url,
+        method: request.method,
+        authorization: request.headers.get("Authorization"),
+        key: request.headers.get("X-Api-Key"),
+        body: request.method === "POST" ? await request.json() : null,
+      });
+      if (url.hostname.endsWith(".volces.com")) {
+        return new Response(
+          [
+            { event: "ready" },
+            { event: "audio", audio: "SUQ=" },
+            { event: "audio", audio: "MyA=" },
+            { event: "final", reason: "TTS_STREAM_FINAL_REASON_CLOSED" },
+          ]
+            .map(JSON.stringify)
+            .join("\n"),
+        );
+      }
+      if (url.hostname === "api.minimaxi.com") {
+        return Response.json({
+          base_resp: { status_code: 0 },
+          data: { audio: "49443320" },
+        });
+      }
+      if (url.hostname === "dashscope.aliyuncs.com") {
+        const unsafe = calls.at(-1).body.input.voice === "unexpected";
+        return Response.json({
+          output: {
+            audio: { url: unsafe ? "https://other.test/file" : signedUrl },
+          },
+        });
+      }
+      return new Response(audio, {
+        headers: { "Content-Type": "application/octet-stream" },
+      });
+    },
+  });
+  await f.setup();
+  const providers = [
+    [
+      "doubao-voice",
+      "https://voice.cn-beijing.volces.com",
+      "",
+      "doubao-seed-tts-3.0",
+      "multi_female_tuanzi_v3_uranus_bigtts",
+      "audio/mpeg",
+    ],
+    [
+      "minimax",
+      "https://api.minimaxi.com/v1",
+      "MiniMax-M2.7",
+      "speech-2.8-turbo",
+      "Chinese (Mandarin)_Warm_Bestie",
+      "audio/mpeg",
+    ],
+    [
+      "qwen",
+      "https://dashscope.aliyuncs.com/compatible-mode/v1",
+      "qwen-plus",
+      "qwen3-tts-flash",
+      "Cherry",
+      "audio/wav",
+    ],
+  ];
+  for (const [
+    providerId,
+    baseUrl,
+    defaultModel,
+    model,
+    voice,
+    type,
+  ] of providers) {
+    const response = await f.send("PUT", providerPath, {
+      id: providerId,
+      name: providerId,
+      baseUrl,
+      defaultModel,
+      apiKey: `${providerId}-key`,
+    });
+    assert.equal(response.status, 200);
+    const preview = { providerId, model, voice };
+    const sample = await f.send("POST", speechPath, { text: "你好", preview });
+    assert.equal(
+      sample.status,
+      200,
+      sample.ok ? undefined : await sample.text(),
+    );
+    assert.equal(sample.headers.get("content-type"), type);
+    assert.deepEqual(new Uint8Array(await sample.arrayBuffer()), audio);
+    assert.equal(await (await f.send("GET", settingsPath)).json(), null);
+    assert.equal(
+      (
+        await f.send("PUT", "/api/assistant/settings", {
+          providerId,
+          model,
+          persona: "general",
+        })
+      ).status,
+      400,
+    );
+  }
+  const [doubao, minimax, qwen, download] = calls;
+  assert.deepEqual(doubao, {
+    url: "https://voice.cn-beijing.volces.com/api/v3/text-to-speech/multi_female_tuanzi_v3_uranus_bigtts/streaming",
+    method: "POST",
+    authorization: null,
+    key: "doubao-voice-key",
+    body: {
+      model_id: "doubao-seed-tts-3.0",
+      text: "你好",
+      output_format: { format: "mp3", sample_rate: 24000 },
+      enable_markdown_filter: true,
+    },
+  });
+  assert.equal(minimax.url, "https://api.minimaxi.com/v1/t2a_v2");
+  assert.equal(minimax.authorization, "Bearer minimax-key");
+  assert.equal(
+    minimax.body.voice_setting.voice_id,
+    "Chinese (Mandarin)_Warm_Bestie",
+  );
+  assert.equal(minimax.body.output_format, "hex");
+  assert.equal(
+    qwen.url,
+    "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
+  );
+  assert.equal(qwen.authorization, "Bearer qwen-key");
+  assert.deepEqual(qwen.body, {
+    model: "qwen3-tts-flash",
+    input: { text: "你好", voice: "Cherry" },
+  });
+  assert.deepEqual(download, {
+    url: signedUrl.replace("http:", "https:"),
+    method: "GET",
+    authorization: null,
+    key: null,
+    body: null,
+  });
+
+  const selected = {
+    providerId: "qwen",
+    model: "qwen3-tts-flash",
+    voice: "Serena",
+  };
+  assert.deepEqual(
+    await (await f.send("PUT", settingsPath, selected)).json(),
+    selected,
+  );
+  assert.equal(
+    (await f.send("POST", speechPath, { text: "好".repeat(601) })).status,
+    400,
+  );
+  assert.equal(
+    (await f.send("POST", speechPath, { text: "再见" })).status,
+    200,
+  );
+  assert.equal(calls.at(-2).body.input.voice, "Serena");
+  const invalid = await f.send("POST", speechPath, {
+    text: "再见",
+    preview: { ...selected, voice: "unexpected" },
+  });
+  assert.equal(invalid.status, 502);
+  assert.equal(calls.at(-1).url, qwen.url);
+  assert.deepEqual(await (await f.send("GET", settingsPath)).json(), selected);
+});
+
 test("speech uses its own saved binding and the current provider credentials; preview does not replace it", async (t) => {
   const calls = [];
   const bytes = new Uint8Array([73, 68, 51, 0]);

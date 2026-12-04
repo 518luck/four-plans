@@ -178,6 +178,9 @@ export interface QuitAdviceModelOption {
   kind?: "speech" | "other";
   id: string;
   label?: string;
+  contextWindow?: number;
+  inputTokenLimit?: number;
+  maxOutputTokens?: number;
 }
 export interface QuitAdviceModelsResponse {
   models: QuitAdviceModelOption[];

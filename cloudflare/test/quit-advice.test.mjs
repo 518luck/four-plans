@@ -206,8 +206,18 @@ test("provider keys remain bound to their HTTP origin across drafts and saves", 
 test("model discovery supports Gemini, DeepSeek fallback and Anthropic with saved keys", async (t) => {
   const requests = [];
   const gemini = "https://generativelanguage.googleapis.com/v1beta/openai";
-  const deepseekModels = [{ id: "deepseek-chat", label: "DeepSeek Chat" }];
-  const claudeModels = [{ id: "claude-sonnet", label: "Claude Sonnet" }];
+  const deepseekModels = [{
+    id: "deepseek-chat",
+    label: "DeepSeek Chat",
+    contextWindow: 1_000_000,
+    maxOutputTokens: 384_000,
+  }];
+  const claudeModels = [{
+    id: "claude-sonnet",
+    label: "Claude Sonnet",
+    inputTokenLimit: 200_000,
+    maxOutputTokens: 64_000,
+  }];
   const f = await fixture(t, {
     outboundService: async (request) => {
       requests.push(request);
@@ -215,7 +225,12 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
         return new Response(null, { status: 404 });
       }
       if (request.url === `${deepseek.baseUrl}/models`) {
-        return Response.json([{ id: "deepseek-chat", name: "DeepSeek Chat" }]);
+        return Response.json([{
+          id: "deepseek-chat",
+          name: "DeepSeek Chat",
+          context_window: 1_000_000,
+          max_output_tokens: 384_000,
+        }]);
       }
       if (request.url === `${anthropic.baseUrl}/v1/models`) {
         return Response.json({
@@ -224,6 +239,8 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
               id: "claude-sonnet",
               display_name: "Claude Sonnet",
               name: "Sonnet",
+              max_input_tokens: 200_000,
+              max_tokens: 64_000,
             },
           ],
         });
@@ -232,7 +249,7 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
         data: [
           { id: " gemini-flash ", name: "Gemini Flash" },
           { id: "gemini-flash" },
-          { id: "gemini-pro", name: "gemini-pro" },
+          { id: "gemini-pro", name: "gemini-pro", context_window: 0, max_output_tokens: -1 },
           { id: "  " },
           { id: 12 },
           null,
@@ -273,6 +290,12 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
   assert.deepEqual(await json(f, "POST", path, { providerId: deepseek.id }), {
     models: deepseekModels,
   });
+  const saved = await json(f, "PUT", providersPath, {
+    ...deepseek,
+    defaultModel: deepseekModels[0].id,
+    models: deepseekModels,
+  });
+  assert.deepEqual(saved.provider.models, deepseekModels);
   assert.deepEqual(await json(f, "POST", path, { providerId: anthropic.id }), {
     models: claudeModels,
   });

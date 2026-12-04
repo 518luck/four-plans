@@ -1,4 +1,8 @@
-import { modelKind } from "../../shared/modelCatalog.mjs";
+import {
+  DOUBAO_SPEECH_ID,
+  modelKind,
+  nativeSpeechApi,
+} from "../../shared/modelCatalog.mjs";
 import type {
   LlmProviderConfig,
   QuitAdviceModelOption,
@@ -45,7 +49,11 @@ export async function requireLlmProvider(
     throw new HttpError(400, "请选择已配置 API Key 的模型供应商");
   const entry = provider.models.find((option) => option.id === model);
   const actualKind = modelKind(entry ?? { id: model });
-  if (kind === "text" && actualKind !== "text") bad("请选择文本模型");
+  if (
+    kind === "text" &&
+    (actualKind !== "text" || provider.id === DOUBAO_SPEECH_ID)
+  )
+    bad("请选择文本模型");
   if (
     kind === "speech" &&
     (actualKind === "other" ||
@@ -91,10 +99,17 @@ export async function saveLlmProvider(
   if (!name) bad("请填写供应商名称");
   if (!baseUrl) bad("请填写模型 API 地址");
   normalizeAdviceEndpoint(baseUrl, protocol);
+  if (
+    id === DOUBAO_SPEECH_ID &&
+    (protocol !== "openai" ||
+      defaultModel ||
+      nativeSpeechApi({ id, baseUrl }) !== "doubao")
+  )
+    bad("豆包语音需使用官方语音地址及语音模型");
 
   const items = input.models ?? [];
   if (!Array.isArray(items)) bad("模型列表格式不正确");
-  const models = normalizeModelOptions(items as unknown[]);
+  const models = normalizeModelOptions(items as unknown[], protocol);
   if (defaultModel && !models.some((model) => model.id === defaultModel)) {
     models.unshift({ id: defaultModel });
   }
@@ -182,6 +197,7 @@ export async function resolveLlmConnection(
     : undefined;
   if (providerId && !saved)
     throw new HttpError(404, "模型供应商配置不存在", "not_found");
+  if (providerId === DOUBAO_SPEECH_ID) bad("请在玩偶设置中试听豆包语音");
 
   const protocol = parseProtocol(input.protocol, saved?.protocol);
   const baseUrl = text(input.baseUrl, saved?.baseUrl ?? "").trim();
@@ -330,7 +346,7 @@ export async function fetchAiModels(
     if (!Array.isArray(items)) {
       throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed");
     }
-    return { models: normalizeModelOptions(items, 200) };
+    return { models: normalizeModelOptions(items, protocol, 200) };
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if (signal.aborted) {
@@ -358,6 +374,7 @@ function parseProtocol(
 
 function normalizeModelOptions(
   items: unknown[],
+  protocol: QuitAdviceProtocol,
   max = Infinity,
 ): QuitAdviceModelOption[] {
   const models: QuitAdviceModelOption[] = [];
@@ -370,6 +387,15 @@ function normalizeModelOptions(
     sub_type?: unknown;
     display_name?: unknown;
     name?: unknown;
+    contextWindow?: unknown;
+    context_window?: unknown;
+    context_length?: unknown;
+    inputTokenLimit?: unknown;
+    max_input_tokens?: unknown;
+    maxOutputTokens?: unknown;
+    max_output_tokens?: unknown;
+    max_tokens?: unknown;
+    top_provider?: { max_completion_tokens?: unknown };
   } | null)[]) {
     const id = typeof item?.id === "string" ? item.id.trim() : "";
     if (!id || seen.has(id)) continue;
@@ -389,11 +415,38 @@ function normalizeModelOptions(
       modelKind(option) === "speech"
     )
       option.kind = "speech";
+    if (modelKind(option) === "text") {
+      const contextWindow = positiveTokenLimit(
+        item?.contextWindow,
+        item?.context_window,
+        item?.context_length,
+      );
+      const inputTokenLimit = positiveTokenLimit(
+        item?.inputTokenLimit,
+        item?.max_input_tokens,
+      );
+      const maxOutputTokens = positiveTokenLimit(
+        item?.maxOutputTokens,
+        item?.max_output_tokens,
+        protocol === "anthropic" ? item?.max_tokens : undefined,
+        item?.top_provider?.max_completion_tokens,
+      );
+      if (contextWindow !== undefined) option.contextWindow = contextWindow;
+      if (inputTokenLimit !== undefined) option.inputTokenLimit = inputTokenLimit;
+      if (maxOutputTokens !== undefined) option.maxOutputTokens = maxOutputTokens;
+    }
     models.push(option);
     seen.add(id);
     if (models.length === max) break;
   }
   return models;
+}
+
+function positiveTokenLimit(...values: unknown[]): number | undefined {
+  return values.find(
+    (value): value is number =>
+      typeof value === "number" && Number.isSafeInteger(value) && value > 0,
+  );
 }
 
 function joinTextBlocks(content: unknown): string {
@@ -494,6 +547,7 @@ export function requestLlmText(
     system: string;
     user: string;
     maxTokens: number;
+    maxOutputTokens?: number;
     temperature?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
@@ -512,6 +566,7 @@ export async function requestLlmMessages(
     system,
     messages,
     maxTokens,
+    maxOutputTokens,
     temperature,
     reasoningEffort,
     timeoutMs,
@@ -521,6 +576,7 @@ export async function requestLlmMessages(
     system: string;
     messages: { role: "user" | "assistant"; content: string }[];
     maxTokens: number;
+    maxOutputTokens?: number;
     temperature?: number;
     reasoningEffort?: ReasoningEffort;
     timeoutMs?: number;
@@ -531,6 +587,12 @@ export async function requestLlmMessages(
   const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
   const anthropic = provider.protocol === "anthropic";
   const reasoningModel = !anthropic && isOpenAiReasoningModel(model);
+  const outputTokens = llmOutputTokens(
+    provider.protocol,
+    model,
+    maxTokens,
+    maxOutputTokens,
+  );
   const effort =
     reasoningEffort ??
     getReasoningOptions(provider.protocol, model)?.defaultLevel ??
@@ -542,13 +604,12 @@ export async function requestLlmMessages(
         ? { output_config: { effort } }
         : { reasoning_effort: effort };
   const body = anthropic
-    ? { model, max_tokens: maxTokens, system, messages, ...effortParams }
+    ? { model, max_tokens: outputTokens, system, messages, ...effortParams }
     : {
         model,
         ...(reasoningModel
-          ? // Completion tokens include both reasoning and the visible reply.
-            { max_completion_tokens: maxTokens + 2048 }
-          : { max_tokens: maxTokens, temperature }),
+          ? { max_completion_tokens: outputTokens }
+          : { max_tokens: outputTokens, temperature }),
         ...effortParams,
         messages: [
           { role: reasoningModel ? "developer" : "system", content: system },
@@ -622,4 +683,16 @@ export async function requestLlmMessages(
   }
   if (!reply) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
   return reply;
+}
+
+export function llmOutputTokens(
+  protocol: QuitAdviceProtocol,
+  model: string,
+  maxTokens: number,
+  maxOutputTokens = Infinity,
+) {
+  // Completion tokens include both reasoning and the visible reply.
+  const reasoningTokens =
+    protocol === "openai" && isOpenAiReasoningModel(model) ? 2048 : 0;
+  return Math.min(maxOutputTokens, maxTokens + reasoningTokens);
 }

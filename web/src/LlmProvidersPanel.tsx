@@ -1,7 +1,8 @@
 import {
+  DOUBAO_SPEECH_ID,
   modelKind,
+  nativeSpeechApi,
   speechModels,
-  speechPresets,
 } from "../../shared/modelCatalog.mts";
 import { useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
@@ -23,12 +24,22 @@ import {
   type LlmProviderPreset,
 } from "./llmProviders";
 
+const compactTokenCount = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+});
+
+function formatTokens(tokens: number) {
+  return compactTokenCount.format(tokens).toLowerCase();
+}
+
 type PendingAction = "models" | "test" | "save" | "delete";
 type PanelProps = {
   kind: "text" | "speech";
   onKindChange: (kind: "text" | "speech") => void;
   providers: LlmProviderConfig[];
   onChange: (providers: LlmProviderConfig[]) => void;
+  onPickVoice: (providerId: string) => void;
   onNotify: (msg: string, error?: boolean) => void;
   onUnauthorized: () => void;
 };
@@ -38,6 +49,7 @@ export default function LlmProvidersPanel({
   onKindChange,
   providers,
   onChange,
+  onPickVoice,
   onNotify,
   onUnauthorized,
 }: PanelProps) {
@@ -51,14 +63,16 @@ export default function LlmProvidersPanel({
     ...providers,
     ...LLM_PROVIDERS.filter(({ id }) => !savedById.has(id)),
   ];
-  const eligible = options.filter(
-    (provider) =>
-      kind === "text" ||
-      (provider.protocol === "openai" &&
-        (speechPresets.some((p) => p.provider === provider.id) ||
+  const eligible = options.filter((provider) =>
+    kind === "text"
+      ? provider.id !== DOUBAO_SPEECH_ID
+      : provider.protocol === "openai" &&
+        (speechModels({
+          ...provider,
+          models: "hasApiKey" in provider ? provider.models : [],
+        }).length ||
           ("hasApiKey" in provider &&
-            (speechModels(provider).length ||
-              !LLM_PROVIDERS.some((p) => p.id === provider.id))))),
+            !LLM_PROVIDERS.some((p) => p.id === provider.id))),
   );
   const activeId =
     selectedId === ""
@@ -119,7 +133,7 @@ export default function LlmProvidersPanel({
             role="group"
             aria-label="模型供应商列表"
           >
-            {visible.map(({ id, name, protocol }) => {
+            {visible.map(({ id, name, protocol, baseUrl }) => {
               const configured = savedById.get(id);
               const ready = configured && isConfiguredProvider(configured);
               const status = ready
@@ -147,7 +161,11 @@ export default function LlmProvidersPanel({
                       />
                     )}
                   </span>
-                  <small>{LLM_PROTOCOL_LABELS[protocol]}</small>
+                  <small>
+                    {kind === "speech" && nativeSpeechApi({ id, baseUrl })
+                      ? "原生语音"
+                      : LLM_PROTOCOL_LABELS[protocol]}
+                  </small>
                 </button>
               );
             })}
@@ -167,6 +185,7 @@ export default function LlmProvidersPanel({
           pending={pending}
           setPending={setPending}
           onNotify={onNotify}
+          onPickVoice={onPickVoice}
           onUnauthorized={onUnauthorized}
           onSaved={({ provider, providers: next }) => {
             setSelectedId(provider.id);
@@ -210,10 +229,11 @@ function LlmProviderForm({
   pending,
   setPending,
   onNotify,
+  onPickVoice,
   onUnauthorized,
   onSaved,
   onDeleted,
-}: Pick<PanelProps, "onNotify" | "onUnauthorized"> & {
+}: Pick<PanelProps, "onNotify" | "onUnauthorized" | "onPickVoice"> & {
   kind: "text" | "speech";
   saved?: LlmProviderConfig;
   preset?: LlmProviderPreset;
@@ -229,14 +249,27 @@ function LlmProviderForm({
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
     null,
   );
+  const [modelSearch, setModelSearch] = useState({ text: "", speech: "" });
   const [speechId, setSpeechId] = useState("");
   const catalog = {
     id: saved?.id ?? preset?.id ?? "",
     protocol: draft.protocol,
+    baseUrl: draft.baseUrl.trim(),
     models: draft.models,
   };
+  const nativeApi = kind === "speech" ? nativeSpeechApi(catalog) : undefined;
   const textOptions = draft.models.filter((m) => modelKind(m) === "text");
   const speechOptions = speechModels(catalog);
+  const modelQuery = modelSearch[kind].trim().toLowerCase();
+  function matchesModel({ id, label }: QuitAdviceModelOption) {
+    return (
+      id.toLowerCase().includes(modelQuery) ||
+      label?.toLowerCase().includes(modelQuery)
+    );
+  }
+  const visibleTextOptions = textOptions.filter(matchesModel);
+  const visibleSpeechOptions = speechOptions.filter(matchesModel);
+  const hasModels = (kind === "text" ? textOptions : speechOptions).length > 0;
   const customId = speechId.trim();
   function addSpeech() {
     edit({
@@ -249,6 +282,9 @@ function LlmProviderForm({
   }
   const baseUrl = draft.baseUrl.trim();
   const defaultModel = draft.defaultModel.trim();
+  const maxOutputTokens = textOptions.find(
+    ({ id }) => id === defaultModel,
+  )?.maxOutputTokens;
   const apiKey = draft.apiKey.trim() || undefined;
   const connection = {
     providerId: saved?.id,
@@ -352,189 +388,268 @@ function LlmProviderForm({
         className="settings-field-group llm-connection-fields"
         disabled={Boolean(pending)}
       >
-        <label>
-          名称
-          <input
-            value={draft.name}
-            placeholder="为供应商命名"
-            onChange={(event) => edit({ name: event.target.value })}
-            required
-          />
-        </label>
-        <label>
-          接口协议
-          <select
-            value={draft.protocol}
-            disabled={kind === "speech"}
-            onChange={(event) =>
-              edit({
-                protocol: event.target.value as QuitAdviceProtocol,
-                models: [],
-              })
-            }
-          >
-            {Object.entries(LLM_PROTOCOL_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          模型 API 地址
-          <input
-            type="url"
-            value={draft.baseUrl}
-            placeholder="https://"
-            onChange={(event) =>
-              edit({ baseUrl: event.target.value, models: [] })
-            }
-            required
-          />
-        </label>
-        <label>
-          <span>
-            API Key{" "}
-            {reuseKey && (
-              <span className="optional">已存 {saved?.apiKeyMasked}</span>
+        <div className="llm-provider-details">
+          <label>
+            名称
+            <input
+              value={draft.name}
+              placeholder="为供应商命名"
+              onChange={(event) => edit({ name: event.target.value })}
+              required
+            />
+          </label>
+          <label>
+            接口协议
+            <select
+              value={nativeApi ?? draft.protocol}
+              disabled={kind === "speech"}
+              onChange={(event) =>
+                edit({
+                  protocol: event.target.value as QuitAdviceProtocol,
+                  models: [],
+                })
+              }
+            >
+              {Object.entries(LLM_PROTOCOL_LABELS).map(([value, label]) => (
+                <option key={value} value={value}>
+                  {label}
+                </option>
+              ))}
+              {nativeApi && <option value={nativeApi}>原生语音</option>}
+            </select>
+          </label>
+          <label>
+            模型 API 地址
+            <input
+              type="url"
+              value={draft.baseUrl}
+              readOnly={catalog.id === DOUBAO_SPEECH_ID}
+              placeholder="https://"
+              onChange={(event) =>
+                edit({ baseUrl: event.target.value, models: [] })
+              }
+              required
+            />
+          </label>
+          <label>
+            <span>
+              API Key{" "}
+              {reuseKey && (
+                <span className="optional">已存 {saved?.apiKeyMasked}</span>
+              )}
+            </span>
+            <input
+              className="llm-api-key-input"
+              type="text"
+              autoComplete="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-describedby={
+                nativeApi === "doubao" || nativeApi === "qwen"
+                  ? "llm-voice-key-hint"
+                  : undefined
+              }
+              placeholder={reuseKey ? "留空保留已存 Key" : "输入 API Key"}
+              value={draft.apiKey}
+              onChange={(event) => edit({ apiKey: event.target.value })}
+            />
+            {saved?.hasApiKey && !reuseKey && (
+              <small>
+                服务地址已变更。请填写新地址的 API Key，留空保存会清除原密钥。
+              </small>
             )}
-          </span>
-          <input
-            type="password"
-            autoComplete="off"
-            placeholder={reuseKey ? "留空保留已存 Key" : "输入 API Key"}
-            value={draft.apiKey}
-            onChange={(event) => edit({ apiKey: event.target.value })}
-          />
-          {saved?.hasApiKey && !reuseKey && (
-            <small>
-              服务地址已变更。请填写新地址的 API Key，留空保存会清除原密钥。
-            </small>
+          </label>
+          {nativeApi === "doubao" && (
+            <p className="llm-hint" id="llm-voice-key-hint">
+              请填写豆包语音控制台的 API Key，并开通语音合成 3.0。
+            </p>
           )}
-        </label>
-        {kind === "text" ? (
-          <div>
-            <div className="llm-model-input">
-              <label>
-                默认文本模型
-                <input
-                  placeholder="输入模型 ID"
-                  value={draft.defaultModel}
-                  onChange={(event) =>
-                    edit({ defaultModel: event.target.value })
-                  }
-                />
-              </label>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={!canConnect}
-                onClick={refreshModels}
-              >
-                <RefreshCw size={13} aria-hidden="true" />
-                {pending === "models" ? "拉取中…" : "拉取模型"}
-              </button>
-            </div>
-            {textOptions.length > 0 && (
-              <div
-                className="llm-model-options"
-                role="group"
-                aria-label="可选模型"
-              >
-                {textOptions.map(({ id, label }) => (
-                  <button
-                    key={id}
-                    type="button"
-                    className="llm-model-option"
-                    aria-pressed={defaultModel === id}
-                    title={id}
-                    onClick={() => edit({ defaultModel: id })}
-                  >
-                    {id}
-                    {label && <small>{label}</small>}
-                  </button>
-                ))}
+          {nativeApi === "qwen" && (
+            <p className="llm-hint" id="llm-voice-key-hint">
+              语音合成使用百炼北京地域的 API Key。
+            </p>
+          )}
+          {kind === "text" && (
+            <>
+              <div className="llm-model-input">
+                <label>
+                  默认文本模型
+                  <input
+                    placeholder="输入模型 ID"
+                    value={draft.defaultModel}
+                    onChange={(event) =>
+                      edit({ defaultModel: event.target.value })
+                    }
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={!canConnect}
+                  onClick={refreshModels}
+                >
+                  <RefreshCw size={13} aria-hidden="true" />
+                  {pending === "models" ? "拉取中…" : "拉取模型"}
+                </button>
               </div>
-            )}
-          </div>
-        ) : (
-          <div>
+              {maxOutputTokens !== undefined && (
+                <p
+                  className="llm-hint"
+                  role="status"
+                  title={`${maxOutputTokens.toLocaleString("zh-CN")} tokens`}
+                >
+                  最大输出 {formatTokens(maxOutputTokens)} tokens
+                </p>
+              )}
+            </>
+          )}
+        </div>
+        <div className="llm-model-panel">
+          {kind === "speech" && (
             <div className="speech-provider-label">
               <strong>可用语音模型</strong>
-              <button
-                className="button secondary small"
-                type="button"
-                disabled={!canConnect}
-                onClick={refreshModels}
-              >
-                <RefreshCw size={13} aria-hidden="true" />{" "}
-                {pending === "models" ? "拉取中…" : "拉取模型"}
-              </button>
+              {!nativeApi && (
+                <button
+                  className="button secondary small"
+                  type="button"
+                  disabled={!canConnect}
+                  onClick={refreshModels}
+                >
+                  <RefreshCw size={13} aria-hidden="true" />{" "}
+                  {pending === "models" ? "拉取中…" : "拉取模型"}
+                </button>
+              )}
             </div>
-            {speechOptions.length > 0 && (
-              <ul className="speech-model-list" aria-label="可用语音模型">
-                {speechOptions.map((m) => (
-                  <li key={m.id}>
-                    {m.id}
-                    {!speechPresets.some(
-                      (p) => p.provider === catalog.id && p.id === m.id,
-                    ) && (
-                      <button
-                        type="button"
-                        aria-label={`移除 ${m.id}`}
-                        onClick={() =>
-                          edit({
-                            models: draft.models.filter(
-                              (item) => item.id !== m.id,
-                            ),
-                          })
-                        }
-                      >
-                        ×
-                      </button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {catalog.id === "openai" && (
-              <p className="llm-hint">
-                OpenAI 计划于 2027 年 1 月 6 日下线这三个内置语音模型。
-              </p>
-            )}
-            <div className="llm-model-input">
-              <label>
-                添加语音模型
-                <input
-                  value={speechId}
-                  placeholder="输入语音合成模型 ID"
-                  onChange={(e) => setSpeechId(e.target.value)}
-                />
-              </label>
-              <button
-                type="button"
-                className="button secondary"
-                disabled={
-                  !customId ||
-                  /\s/u.test(customId) ||
-                  customId === defaultModel ||
-                  modelKind(
-                    draft.models.find((m) => m.id === customId) ?? {
-                      id: customId,
-                    },
-                  ) === "other" ||
-                  speechOptions.some((m) => m.id === customId)
-                }
-                onClick={addSpeech}
-              >
-                添加模型
-              </button>
+          )}
+          <input
+            type="search"
+            aria-label="搜索模型"
+            placeholder="搜索模型名称或 ID"
+            autoComplete="off"
+            value={modelSearch[kind]}
+            onChange={(event) =>
+              setModelSearch({ ...modelSearch, [kind]: event.target.value })
+            }
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+              }
+            }}
+          />
+          {kind === "text" && visibleTextOptions.length > 0 && (
+            <div
+              key={modelQuery}
+              className="llm-model-options"
+              role="group"
+              aria-label="可选模型"
+            >
+              {visibleTextOptions.map(
+                ({ id, label, contextWindow, inputTokenLimit }) => {
+                  const windowTokens = contextWindow ?? inputTokenLimit;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      className="llm-model-option"
+                      aria-pressed={defaultModel === id}
+                      title={id}
+                      onClick={() => edit({ defaultModel: id })}
+                    >
+                      <span className="llm-model-name">
+                        <span>{id}</span>
+                        {label && <small>{label}</small>}
+                      </span>
+                      {windowTokens !== undefined && (
+                        <small
+                          className="llm-model-window"
+                          title={`${windowTokens.toLocaleString("zh-CN")} tokens`}
+                        >
+                          {contextWindow === undefined ? "最大输入" : "上下文"}{" "}
+                          {formatTokens(windowTokens)} tokens
+                        </small>
+                      )}
+                    </button>
+                  );
+                },
+              )}
             </div>
-            <p className="llm-hint">
-              保存供应商后，可在「玩偶设置 → 语音朗读」选择模型和音色并试听。
+          )}
+          {kind === "speech" && visibleSpeechOptions.length > 0 && (
+            <ul
+              key={modelQuery}
+              className="speech-model-list"
+              aria-label="可用语音模型"
+            >
+              {visibleSpeechOptions.map((m) => (
+                <li key={m.id}>
+                  {m.id}
+                  {m.label && <small>{m.label}</small>}
+                  {!m.builtIn && (
+                    <button
+                      type="button"
+                      aria-label={`移除 ${m.id}`}
+                      onClick={() =>
+                        edit({
+                          models: draft.models.filter(
+                            (item) => item.id !== m.id,
+                          ),
+                        })
+                      }
+                    >
+                      ×
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+          {(kind === "text" ? visibleTextOptions : visibleSpeechOptions)
+            .length === 0 && (
+            <p className="llm-hint" role="status">
+              {hasModels ? "没有匹配的模型" : "暂无可选模型"}
             </p>
-          </div>
-        )}
+          )}
+          {kind === "speech" && (
+            <>
+              {catalog.id === "openai" && (
+                <p className="llm-hint">
+                  OpenAI 计划于 2027 年 1 月 6 日下线这三个内置语音模型。
+                </p>
+              )}
+              <div className="llm-model-input">
+                <label>
+                  添加语音模型
+                  <input
+                    value={speechId}
+                    placeholder="输入语音合成模型 ID"
+                    onChange={(e) => setSpeechId(e.target.value)}
+                  />
+                </label>
+                <button
+                  type="button"
+                  className="button secondary"
+                  disabled={
+                    !customId ||
+                    /\s/u.test(customId) ||
+                    customId === defaultModel ||
+                    modelKind(
+                      draft.models.find((m) => m.id === customId) ?? {
+                        id: customId,
+                      },
+                    ) === "other" ||
+                    speechOptions.some((m) => m.id === customId)
+                  }
+                  onClick={addSpeech}
+                >
+                  添加模型
+                </button>
+              </div>
+              <p className="llm-hint">
+                保存供应商后，可在「玩偶设置 → 语音朗读」选择模型和音色并试听。
+              </p>
+            </>
+          )}
+        </div>
         <div className="settings-reminder-actions">
           {kind === "text" && (
             <button
@@ -561,6 +676,18 @@ function LlmProviderForm({
           >
             {pending === "save" ? "保存中…" : "保存供应商"}
           </button>
+          {kind === "speech" &&
+            saved &&
+            isConfiguredProvider(saved) &&
+            speechModels(saved).length > 0 && (
+              <button
+                type="button"
+                className="button secondary"
+                onClick={() => onPickVoice(saved.id)}
+              >
+                选择音色试听
+              </button>
+            )}
           {saved && (
             <button
               type="button"

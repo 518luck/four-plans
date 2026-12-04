@@ -15,6 +15,7 @@ export default function MascotSpeechPanel({
   onReloadProviders,
   appearance,
   onOpenProviders,
+  initialProviderId,
 }: {
   speech: SpeechSettingsState;
   providers: LlmProviderConfig[] | null;
@@ -22,8 +23,8 @@ export default function MascotSpeechPanel({
   onReloadProviders: () => void;
   appearance: MascotAppearance;
   onOpenProviders: () => void;
+  initialProviderId?: string;
 }) {
-  const [draft, setDraft] = useState<SpeechBinding | null>(null);
   const [saving, setSaving] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [error, setError] = useState("");
@@ -39,7 +40,6 @@ export default function MascotSpeechPanel({
         (speechModels(p).length > 0 || p.id === saved?.providerId),
     ) ?? [];
   const savedProvider = choices.find((p) => p.id === saved?.providerId);
-  const selected = choices.find((p) => p.id === draft?.providerId);
   function modelsFor(provider?: LlmProviderConfig) {
     if (!provider) return [];
     const options = speechModels(provider);
@@ -47,7 +47,7 @@ export default function MascotSpeechPanel({
       saved?.providerId === provider.id &&
       !options.some((m) => m.id === saved.model)
     )
-      options.push({ id: saved.model });
+      options.push({ id: saved.model, builtIn: false });
     return options;
   }
   function initialBinding(provider?: LlmProviderConfig) {
@@ -55,16 +55,28 @@ export default function MascotSpeechPanel({
     return {
       providerId: provider?.id ?? "",
       model,
-      voice: voicesFor(model)[0] ?? "",
+      voice: voicesFor(model)[0]?.id ?? "",
     };
   }
+  const [draft, setDraft] = useState<SpeechBinding | null>(() => {
+    if (!initialProviderId) return null;
+    if (saved?.providerId === initialProviderId) return saved;
+    return initialBinding(choices.find((p) => p.id === initialProviderId));
+  });
+  const selected = choices.find((p) => p.id === draft?.providerId);
   const voices = voicesFor(draft?.model ?? "");
+  const selectedVoice = voices.find(({ id }) => id === draft?.voice);
   const loading = saved === undefined || providers === null;
   const loadError = speech.loadError || providerError;
   const valid = Boolean(selected && draft?.model.trim() && draft.voice.trim());
   const summary =
     saved && savedProvider
-      ? [savedProvider.name, saved.model, saved.voice].join(" · ")
+      ? [
+          savedProvider.name,
+          saved.model,
+          voicesFor(saved.model).find(({ id }) => id === saved.voice)?.label ??
+            saved.voice,
+        ].join(" · ")
       : saved
         ? "原供应商不可用，请重新配置声音。"
         : "选择语音供应商、模型和音色后，即可开启朗读。";
@@ -192,9 +204,7 @@ export default function MascotSpeechPanel({
                     </option>
                   ))}
                 </select>
-                <small>
-                  使用供应商已保存的 API Key，需支持 /audio/speech 接口。
-                </small>
+                <small>使用模型供应商中已保存的 API Key。</small>
                 <div className="speech-fields">
                   <label>
                     <span id="speech-model-label">语音模型</span>
@@ -207,7 +217,7 @@ export default function MascotSpeechPanel({
                         edit({
                           ...draft,
                           model: e.target.value,
-                          voice: voicesFor(e.target.value)[0] ?? "",
+                          voice: voicesFor(e.target.value)[0]?.id ?? "",
                         })
                       }
                     >
@@ -226,16 +236,14 @@ export default function MascotSpeechPanel({
                     {voices.length > 0 ? (
                       <select
                         aria-labelledby="speech-voice-label"
-                        value={voices.includes(draft.voice) ? draft.voice : ""}
+                        value={selectedVoice?.id ?? ""}
                         onChange={(e) =>
                           edit({ ...draft, voice: e.target.value })
                         }
                       >
-                        {voices.map((v) => (
-                          <option key={v} value={v}>
-                            {v.startsWith(draft.model + ":")
-                              ? v.slice(draft.model.length + 1)
-                              : v}
+                        {voices.map(({ id, label }) => (
+                          <option key={id} value={id}>
+                            {label}
                           </option>
                         ))}
                         <option value="">自定义音色</option>
@@ -253,7 +261,7 @@ export default function MascotSpeechPanel({
                       />
                     )}
                   </label>
-                  {voices.length > 0 && !voices.includes(draft.voice) && (
+                  {voices.length > 0 && !selectedVoice && (
                     <label>
                       自定义音色 ID
                       <input
