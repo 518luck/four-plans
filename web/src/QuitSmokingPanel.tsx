@@ -611,6 +611,177 @@ export default function QuitSmokingPanel({
   const monthSavedEstimate = Math.round(dailySavedEstimate * 30);
   const quarterSavedEstimate = Math.round(dailySavedEstimate * 90);
 
+  const profileForm = (
+    <form className="quit-form-card" onSubmit={handleSaveProfile}>
+      <div className="quit-form-header">
+        <div>
+          <h2>
+            {profile ? "调整戒烟估算设定" : "开始记录你的无烟时间"}
+          </h2>
+          {profile ? (
+            <p>大致选择抽烟习惯与价位即可，保存后实时更新。</p>
+          ) : (
+            <button
+              type="button"
+              className="quit-start-motivation"
+              title="点击切换下一句激励语"
+              onClick={() =>
+                setMotivationIndex((idx) =>
+                  pickNextMotivationIndex(idx),
+                )
+              }
+            >
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.span
+                  key={motivationIndex}
+                  initial={reduceMotion ? false : { opacity: 0, y: 3 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={
+                    reduceMotion ? undefined : { opacity: 0, y: -3 }
+                  }
+                  transition={{ duration: 0.18 }}
+                >
+                  {START_MOTIVATIONS[motivationIndex]}
+                </motion.span>
+              </AnimatePresence>
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="quit-form-field">
+        <span className="quit-field-label">从什么时候开始戒烟？</span>
+        <div className="quit-trigger-chips">
+          {(
+            [
+              ["now", "就从现在"],
+              ["today_morning", "今天 08:00"],
+              ["yesterday", "昨天此时"],
+              ["three_days", "3 天前"],
+              ["custom", "自定义时间"],
+            ] as [StartPreset, string][]
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              className={`quit-chip ${startPreset === key ? "is-selected" : ""}`}
+              onClick={() => setStartPreset(key)}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        {startPreset === "custom" && (
+          <div className="quit-inline-datetime">
+            <input
+              type="datetime-local"
+              aria-label="自定义开始戒烟时间"
+              required
+              value={startedInput}
+              onChange={(e) => setStartedInput(e.target.value)}
+            />
+          </div>
+        )}
+      </div>
+
+      <div className="quit-rulers-grid">
+        <div className="quit-form-field">
+          <span className="quit-field-label">平时一天大概抽多少？</span>
+          <RulerSlider
+            ariaLabel="原日均抽烟支数"
+            value={Math.max(1, Number(cigarettesPerDay) || 20)}
+            min={1}
+            max={60}
+            step={1}
+            majorStep={10}
+            tickGap={9}
+            unit="支 / 天"
+            onChange={(next) => setCigarettesPerDay(String(next))}
+          />
+        </div>
+
+        <div className="quit-form-field">
+          <span className="quit-field-label">
+            平时买的烟大概什么价位？
+          </span>
+          <RulerSlider
+            ariaLabel="每包香烟价格"
+            value={Math.max(0, Number(pricePerPack) || 23)}
+            min={5}
+            max={200}
+            step={1}
+            majorStep={20}
+            tickGap={7}
+            prefix="¥"
+            unit="/ 包"
+            onChange={(next) => setPricePerPack(String(next))}
+          />
+        </div>
+      </div>
+
+      <div className="quit-form-footer">
+        <div className="quit-pack-note">
+          <span>
+            一年约省{" "}
+            <strong>¥{annualSavedEstimate.toLocaleString()}</strong> ·
+            少抽 <strong>{annualCigsEstimate.toLocaleString()}</strong>{" "}
+            支 · 按 {cigarettesPerPack} 支/包折算
+          </span>
+          <button
+            type="button"
+            className="quit-link-btn"
+            onClick={() => setShowCustomPackSize((v) => !v)}
+          >
+            {showCustomPackSize ? "收起" : "改每包支数"}
+          </button>
+          {showCustomPackSize && (
+            <div className="quit-custom-number">
+              <input
+                type="number"
+                aria-label="自定义每包支数"
+                min={1}
+                max={100}
+                step={1}
+                required
+                value={cigarettesPerPack}
+                onChange={(e) => setCigarettesPerPack(e.target.value)}
+              />
+              <span>支 / 包</span>
+            </div>
+          )}
+        </div>
+        <div className="quit-form-footer-actions">
+          {profile && (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={busy}
+              onClick={() => setShowSettings(false)}
+            >
+              取消
+            </button>
+          )}
+          <button
+            type="submit"
+            className="button primary"
+            disabled={busy}
+          >
+            {busy ? (
+              <LoaderCircle size={15} className="spin" />
+            ) : (
+              <Check size={15} />
+            )}
+            {profile
+              ? "保存设定"
+              : startPreset === "now"
+                ? "就从现在开始戒烟"
+                : "开启无烟计时"}
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+
   return (
     <motion.section
       className="quit-page"
@@ -803,176 +974,7 @@ export default function QuitSmokingPanel({
             </div>
           )}
 
-          {(!profile || showSettings) && (
-            <form className="quit-form-card" onSubmit={handleSaveProfile}>
-              <div className="quit-form-header">
-                <div>
-                  <h2>
-                    {profile ? "调整戒烟估算设定" : "开始记录你的无烟时间"}
-                  </h2>
-                  {profile ? (
-                    <p>大致选择抽烟习惯与价位即可，保存后实时更新。</p>
-                  ) : (
-                    <button
-                      type="button"
-                      className="quit-start-motivation"
-                      title="点击切换下一句激励语"
-                      onClick={() =>
-                        setMotivationIndex((idx) =>
-                          pickNextMotivationIndex(idx),
-                        )
-                      }
-                    >
-                      <AnimatePresence mode="wait" initial={false}>
-                        <motion.span
-                          key={motivationIndex}
-                          initial={reduceMotion ? false : { opacity: 0, y: 3 }}
-                          animate={{ opacity: 1, y: 0 }}
-                          exit={
-                            reduceMotion ? undefined : { opacity: 0, y: -3 }
-                          }
-                          transition={{ duration: 0.18 }}
-                        >
-                          {START_MOTIVATIONS[motivationIndex]}
-                        </motion.span>
-                      </AnimatePresence>
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <div className="quit-form-field">
-                <span className="quit-field-label">从什么时候开始戒烟？</span>
-                <div className="quit-trigger-chips">
-                  {(
-                    [
-                      ["now", "就从现在"],
-                      ["today_morning", "今天 08:00"],
-                      ["yesterday", "昨天此时"],
-                      ["three_days", "3 天前"],
-                      ["custom", "自定义时间"],
-                    ] as [StartPreset, string][]
-                  ).map(([key, label]) => (
-                    <button
-                      key={key}
-                      type="button"
-                      className={`quit-chip ${startPreset === key ? "is-selected" : ""}`}
-                      onClick={() => setStartPreset(key)}
-                    >
-                      {label}
-                    </button>
-                  ))}
-                </div>
-                {startPreset === "custom" && (
-                  <div className="quit-inline-datetime">
-                    <input
-                      type="datetime-local"
-                      aria-label="自定义开始戒烟时间"
-                      required
-                      value={startedInput}
-                      onChange={(e) => setStartedInput(e.target.value)}
-                    />
-                  </div>
-                )}
-              </div>
-
-              <div className="quit-rulers-grid">
-                <div className="quit-form-field">
-                  <span className="quit-field-label">平时一天大概抽多少？</span>
-                  <RulerSlider
-                    ariaLabel="原日均抽烟支数"
-                    value={Math.max(1, Number(cigarettesPerDay) || 20)}
-                    min={1}
-                    max={60}
-                    step={1}
-                    majorStep={10}
-                    tickGap={9}
-                    unit="支 / 天"
-                    onChange={(next) => setCigarettesPerDay(String(next))}
-                  />
-                </div>
-
-                <div className="quit-form-field">
-                  <span className="quit-field-label">
-                    平时买的烟大概什么价位？
-                  </span>
-                  <RulerSlider
-                    ariaLabel="每包香烟价格"
-                    value={Math.max(0, Number(pricePerPack) || 23)}
-                    min={5}
-                    max={200}
-                    step={1}
-                    majorStep={20}
-                    tickGap={7}
-                    prefix="¥"
-                    unit="/ 包"
-                    onChange={(next) => setPricePerPack(String(next))}
-                  />
-                </div>
-              </div>
-
-              <div className="quit-form-footer">
-                <div className="quit-pack-note">
-                  <span>
-                    一年约省{" "}
-                    <strong>¥{annualSavedEstimate.toLocaleString()}</strong> ·
-                    少抽 <strong>{annualCigsEstimate.toLocaleString()}</strong>{" "}
-                    支 · 按 {cigarettesPerPack} 支/包折算
-                  </span>
-                  <button
-                    type="button"
-                    className="quit-link-btn"
-                    onClick={() => setShowCustomPackSize((v) => !v)}
-                  >
-                    {showCustomPackSize ? "收起" : "改每包支数"}
-                  </button>
-                  {showCustomPackSize && (
-                    <div className="quit-custom-number">
-                      <input
-                        type="number"
-                        aria-label="自定义每包支数"
-                        min={1}
-                        max={100}
-                        step={1}
-                        required
-                        value={cigarettesPerPack}
-                        onChange={(e) => setCigarettesPerPack(e.target.value)}
-                      />
-                      <span>支 / 包</span>
-                    </div>
-                  )}
-                </div>
-                <div className="quit-form-footer-actions">
-                  {profile && (
-                    <button
-                      type="button"
-                      className="button secondary"
-                      disabled={busy}
-                      onClick={() => setShowSettings(false)}
-                    >
-                      取消
-                    </button>
-                  )}
-                  <button
-                    type="submit"
-                    className="button primary"
-                    disabled={busy}
-                  >
-                    {busy ? (
-                      <LoaderCircle size={15} className="spin" />
-                    ) : (
-                      <Check size={15} />
-                    )}
-                    {profile
-                      ? "保存设定"
-                      : startPreset === "now"
-                        ? "就从现在开始戒烟"
-                        : "开启无烟计时"}
-                  </button>
-                </div>
-              </div>
-            </form>
-          )}
+          {!profile && profileForm}
 
           {profile && eventComposer && (
             <form className="quit-form-card" onSubmit={handleSubmitEvent}>
@@ -1226,6 +1228,8 @@ export default function QuitSmokingPanel({
                   </div>
                 </div>
               </section>
+
+              {showSettings && profileForm}
 
               <section
                 className="quit-flat-section"
