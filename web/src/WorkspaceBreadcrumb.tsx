@@ -2,9 +2,13 @@ import { ChevronRight } from "lucide-react";
 
 export default function WorkspaceBreadcrumb({
   page,
+  parent,
+  onOpenParent,
   onOpenOverview,
 }: {
   page: string;
+  parent?: string;
+  onOpenParent?: () => void;
   onOpenOverview: () => void;
 }) {
   return (
@@ -20,6 +24,18 @@ export default function WorkspaceBreadcrumb({
       </button>
       <span>四格计划</span>
       <ChevronRight size={13} aria-hidden="true" />
+      {parent && (
+        <>
+          <button
+            type="button"
+            className="breadcrumb-parent"
+            onClick={onOpenParent}
+          >
+            {parent}
+          </button>
+          <ChevronRight size={13} aria-hidden="true" />
+        </>
+      )}
       <strong>{page}</strong>
     </div>
   );

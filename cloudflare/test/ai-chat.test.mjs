@@ -106,13 +106,82 @@ test("the mascot role applies to its chat and generated small talk independently
   assert.ok(prompts[2].includes(role.instructions));
   assert.match(prompts[2], /话痨/);
 
-  const reset = await json(f, "PUT", path, { ...preferences, mascotPersona: "" });
-  assert.equal(reset.mascotPersona, undefined);
-  const resumed = await json(f, "POST", sendPath, {
-    ...message, sessionId: mascot.session.id, persona: reset.persona,
+  const reset = await json(f, "PUT", path, {
+    ...preferences,
+    persona: role.id,
+    mascotPersona: "",
   });
-  assert.equal(resumed.session.persona, "general");
-  assert.match(prompts[3], /通用助手/);
+  assert.equal(reset.mascotPersona, undefined);
+  const resumed = await json(f, "POST", sendPath, { ...message, space: "mascot" });
+  assert.equal(resumed.session.persona, role.id);
+  assert.ok(prompts[3].includes(role.instructions));
+  await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
+  assert.ok(prompts[4].includes(role.instructions));
+});
+
+test("the mascot only inherits the quit role when a quit profile exists", async (t) => {
+  let messages;
+  const relevantReply = "会议在下午三点。";
+  const offTopicReply = relevantReply + "顺便问一句，想聊聊戒烟或者烟瘾吗？";
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      messages = (await request.json()).messages;
+      return completion(
+        messages.at(-1).content === "会议几点开始？" ? offTopicReply : relevantReply,
+      );
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  await json(f, "PUT", "/api/assistant/settings", {
+    ...binding,
+    persona: "quit_coach",
+  });
+  await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
+  assert.match(messages[0].content, /通用助手/);
+  assert.doesNotMatch(messages[0].content, /戒烟监督者/);
+
+  const content = "你刚说会议是几点？";
+  const request = { content, space: "mascot", includeContext: true };
+  const first = await json(f, "POST", sendPath, {
+    ...request,
+    content: "会议几点开始？",
+  });
+  const { session } = await json(f, "POST", sendPath, request);
+
+  assert.equal(session.persona, "general");
+  assert.equal(messages.at(-1).content, content);
+  assert.match(messages[0].content, /通用助手/);
+  assert.match(messages[0].content, /今日 \/ 三天任务/);
+  assert.match(messages[0].content, /助手此前的回复不能作为依据/);
+  assert.doesNotMatch(messages[0].content, /戒烟监督者|尚未设置戒烟起点|本轮无烟/);
+  assert.equal(
+    messages.find(({ role }) => role === "assistant")?.content,
+    relevantReply,
+  );
+  const savedReply = await f.db
+    .prepare("SELECT content FROM ai_chat_messages WHERE id = ?")
+    .bind(first.assistantMessage.id)
+    .first("content");
+  assert.equal(savedReply, offTopicReply);
+
+  await json(f, "PUT", "/api/assistant/settings", { mascotPersona: "quit_coach" });
+  const explicit = await json(f, "POST", sendPath, request);
+  assert.equal(explicit.session.persona, "quit_coach");
+  assert.match(messages[0].content, /遇到天气、日常问候等请求，直接按通用助手回应/);
+
+  await json(f, "PUT", "/api/assistant/settings", { mascotPersona: "" });
+  await json(f, "PUT", "/api/quit/profile", {
+    startedAt: "2026-10-10T00:00:00Z",
+    cigarettesPerDay: 20,
+    cigarettesPerPack: 20,
+    pricePerPack: 24,
+  });
+  const tracked = await json(f, "POST", sendPath, { ...request, content: "我的戒烟进度怎么样？" });
+  assert.equal(tracked.session.persona, "quit_coach");
+  assert.match(messages[0].content, /本轮无烟/);
+  await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
+  assert.match(messages[0].content, /戒烟监督者/);
 });
 
 test("created chat roles are private and supply the instructions for new and ongoing chats", async (t) => {
@@ -124,7 +193,11 @@ test("created chat roles are private and supply the instructions for new and ong
       return completion("已使用角色指令。");
     },
   });
-  const input = { name: "写作教练", instructions: "先给一个具体修改，再解释原因。" };
+  const input = {
+    name: "写作教练",
+    description: "适合检查文章结构和措辞。",
+    instructions: "先给一个具体修改，再解释原因。",
+  };
   await json(f, "GET", rolesPath, undefined, 401);
   await json(f, "POST", rolesPath, input, 401);
   await f.setup();
@@ -138,9 +211,12 @@ test("created chat roles are private and supply the instructions for new and ong
     ["general", "通用助手"],
   ]);
   assert.ok(originalRoles.every(({ instructions }) => instructions.length > 0));
+  assert.ok(originalRoles.every(({ description }) => description.length > 0));
   await json(f, "POST", rolesPath, { ...input, instructions: " " }, 400);
+  await json(f, "POST", rolesPath, { ...input, description: "字".repeat(161) }, 400);
   const role = await json(f, "POST", rolesPath, input, 201);
   assert.match(role.id, /^custom_[a-f0-9]{24}$/);
+  assert.equal(role.description, input.description);
   assert.deepEqual(await json(f, "GET", rolesPath), { roles: [...originalRoles, role] });
 
   const message = { ...binding, content: "帮我润色一段文字", includeContext: false };
@@ -149,10 +225,15 @@ test("created chat roles are private and supply the instructions for new and ong
   const first = await json(f, "POST", sendPath, { ...message, persona: role.id });
   assert.equal(first.session.persona, role.id);
   assert.ok(systems[0].includes(input.name) && systems[0].includes(input.instructions));
+  assert.ok(systems[0].includes(input.description));
 
   const instructions = "直接给出改写后的文本。";
-  const edited = await json(f, "PUT", `${rolesPath}/${role.id}`, { ...input, instructions });
+  const edited = await json(f, "PUT", `${rolesPath}/${role.id}`, {
+    name: input.name,
+    instructions,
+  });
   assert.equal(edited.id, role.id);
+  assert.equal(edited.description, input.description);
   const sessionPath = `${sessions}/${first.session.id}`;
   await json(f, "PATCH", sessionPath, { persona: "general" });
   await json(f, "PATCH", sessionPath, { persona: `custom_${missingId}` }, 400);
@@ -179,7 +260,11 @@ test("existing conversations and the default identity use the editable original 
   assert.equal(existing.session.persona, persona);
   assert.match(systems[0], /帮你抓住重点，把行动落到今天。/);
 
-  const change = { name: "行动教练", instructions: "给一条可在十分钟内完成的建议。" };
+  const change = {
+    name: "行动教练",
+    description: "用于梳理今天可落实的行动。",
+    instructions: "给一条可在十分钟内完成的建议。",
+  };
   assert.deepEqual(await json(f, "PUT", `/api/chat/roles/${persona}`, change), { id: persona, ...change });
   const continued = await json(f, "POST", sendPath, { sessionId: existing.session.id, content: "接着聊" });
   assert.equal(continued.session.persona, persona);
@@ -187,6 +272,7 @@ test("existing conversations and the default identity use the editable original 
   assert.equal(fresh.session.persona, persona);
   for (const system of systems.slice(1)) {
     assert.ok(system.includes(change.name) && system.includes(change.instructions));
+    assert.ok(system.includes(change.description));
     assert.ok(!system.includes("帮你抓住重点，把行动落到今天。"));
   }
 });
@@ -1114,6 +1200,79 @@ test("Anthropic gets the real opener and failed first replies leave no chat behi
     calls[1].messages.slice(-2),
     messages.slice(0, 2).map(({ role, content }) => ({ role, content })),
   );
+});
+
+test("主动搭话使用供应商的输出预算并接收返回的文案", async (t) => {
+  const line = "要是想理一理今天的安排，我在这儿";
+  const calls = [];
+  const modelLookups = [];
+  let modelInfo = { max_tokens: 64000 };
+  let redirectLookup = false;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const url = new URL(request.url);
+      if (request.method === "GET") {
+        modelLookups.push(url.pathname);
+        if (redirectLookup && url.pathname.endsWith("/claude-haiku-5-5"))
+          return Response.redirect(new URL("/models/renamed", url), 302);
+        return Response.json(modelInfo);
+      }
+      calls.push(await request.json());
+      return Response.json(
+        url.hostname === "native.test"
+          ? { stop_reason: "max_tokens", content: [{ type: "text", text: line }] }
+          : { choices: [{ finish_reason: "length", message: { content: line } }] },
+      );
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  const settingsPath = "/api/assistant/settings";
+  await json(f, "PUT", settingsPath, { ...binding, model: "deepseek-flash" });
+  const generate = (status = 200) =>
+    json(f, "POST", "/api/assistant/small-talk", { scene: "timed" }, status);
+
+  assert.equal((await generate()).text, line);
+  assert.deepEqual(calls[0].thinking, { type: "disabled" });
+  assert.ok(!Object.hasOwn(calls[0], "max_tokens"));
+  assert.ok(!Object.hasOwn(calls[0], "max_completion_tokens"));
+
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    id: "native",
+    name: "Anthropic 测试供应商",
+    protocol: "anthropic",
+    baseUrl: "https://native.test/claude/v1/messages",
+    apiKey: "fixture-key",
+    models: [
+      { id: "claude-sonnet-5-5", maxOutputTokens: 32000 },
+      { id: "claude-haiku-5-5" },
+    ],
+  });
+  await json(f, "PUT", settingsPath, {
+    providerId: "native",
+    model: "claude-sonnet-5-5",
+  });
+  assert.equal((await generate()).text, line);
+  assert.equal(calls[1].max_tokens, 32000);
+  assert.deepEqual(modelLookups, []);
+
+  await json(f, "PUT", settingsPath, {
+    providerId: "native",
+    model: "claude-haiku-5-5",
+  });
+  assert.equal((await generate()).text, line);
+  assert.deepEqual(modelLookups, ["/claude/v1/models/claude-haiku-5-5"]);
+  assert.equal(calls[2].max_tokens, 64000);
+
+  modelInfo = {};
+  assert.equal((await generate(502)).code, "ai_failed");
+  assert.equal(calls.length, 3);
+
+  modelLookups.length = 0;
+  redirectLookup = true;
+  assert.match((await generate(502)).error, /HTTP 302/);
+  assert.deepEqual(modelLookups, ["/claude/v1/models/claude-haiku-5-5"]);
+  assert.equal(calls.length, 3);
 });
 
 test("没有计划也可以接闲聊，开场与后续回复保存在同一会话", async (t) => {

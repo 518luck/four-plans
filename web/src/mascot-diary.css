@@ -9,13 +9,21 @@
   overflow-y: auto;
 }
 
+.mascot-diary-inner,
+.personal-diary-inner {
+  margin: 0 auto;
+  padding: var(--workspace-section-top) 0 34px;
+}
+
 .mascot-diary-inner {
   width: min(
     var(--workspace-content-width),
     calc(100% - 2 * var(--workspace-gutter))
   );
-  margin: 0 auto;
-  padding: var(--workspace-section-top) 0 34px;
+}
+
+.personal-diary-inner {
+  max-width: var(--workspace-content-width);
 }
 
 .diary-wall-heading,

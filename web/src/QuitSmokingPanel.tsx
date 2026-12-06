@@ -37,6 +37,7 @@ import {
 } from "./api";
 import QuitAdviceCard from "./QuitAdviceCard";
 import QuitCoachPanel from "./QuitCoachPanel";
+import type { QuitView } from "./SidebarQuickRail";
 import QuitWarningGallery from "./QuitWarningGallery";
 import "./quit-smoking.css";
 
@@ -280,6 +281,8 @@ function formatCigarettesNumber(count: number): string {
 }
 
 export default function QuitSmokingPanel({
+  view,
+  title,
   replyAnchor,
   mascotName,
   onNotify,
@@ -288,6 +291,8 @@ export default function QuitSmokingPanel({
   onOpenSettings,
   adviceConfigVersion = 0,
 }: {
+  view: QuitView;
+  title: string;
   replyAnchor: HTMLDivElement | null;
   mascotName: string;
   onNotify: (msg: string, error?: boolean) => void;
@@ -296,6 +301,7 @@ export default function QuitSmokingPanel({
   onOpenSettings?: () => void;
   adviceConfigVersion?: number;
 }) {
+  const showTracking = view === "quit";
   const reduceMotion = useReducedMotion();
   const [state, setState] = useState<QuitState | null>(null);
   const [loading, setLoading] = useState(true);
@@ -327,7 +333,7 @@ export default function QuitSmokingPanel({
 
   // 未开启戒烟计时停留在页面时，每 5 分钟轮换一句开始激励语
   useEffect(() => {
-    if (state?.profile) return;
+    if (!showTracking || state?.profile) return;
     const timer = window.setInterval(
       () => {
         if (!document.hidden) {
@@ -337,7 +343,7 @@ export default function QuitSmokingPanel({
       5 * 60 * 1000,
     );
     return () => window.clearInterval(timer);
-  }, [state?.profile]);
+  }, [showTracking, state?.profile]);
 
   // 事件表单状态
   const [triggerTag, setTriggerTag] = useState("压力焦虑");
@@ -398,7 +404,7 @@ export default function QuitSmokingPanel({
   }, []);
 
   useEffect(() => {
-    if (!state?.profile) return;
+    if (!showTracking || !state?.profile) return;
     let timer: number | undefined;
     const tick = () => setNowMs(Date.now() + clockOffsetMs);
     const start = () => {
@@ -413,7 +419,7 @@ export default function QuitSmokingPanel({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", start);
     };
-  }, [state?.profile, clockOffsetMs]);
+  }, [showTracking, state?.profile, clockOffsetMs]);
 
   function openSettings() {
     if (state?.profile) {
@@ -611,13 +617,15 @@ export default function QuitSmokingPanel({
       initial={reduceMotion ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2, type: "tween" }}
-      aria-label="戒烟追踪"
+      aria-label={title}
     >
       <QuitCoachPanel
+        view={view}
+        title={title}
         renderHeader={(rescueAction) => (
           <header className="quit-heading">
             <h1>
-              戒烟追踪<span className="heading-dot">.</span>
+              {title}<span className="heading-dot">.</span>
             </h1>
             <div className="quit-heading-actions">
               {rescueAction}
@@ -678,7 +686,7 @@ export default function QuitSmokingPanel({
         onUnauthorized={onUnauthorized}
       />
 
-      {loading ? (
+      {!showTracking ? null : loading ? (
         <div className="quit-loading" role="status">
           <LoaderCircle size={22} className="spin" />
           <span>正在读取戒烟记录…</span>
@@ -770,7 +778,7 @@ export default function QuitSmokingPanel({
                 <div>
                   <h2>重置全部戒烟记录？</h2>
                   <p>
-                    将清空戒烟设定、历史最长无烟记录、烟瘾与复吸日志，以及教练基线和回访。
+                    将清空戒烟设定、历史最长无烟记录、烟瘾与复吸日志，以及回访记录。
                   </p>
                 </div>
               </div>

@@ -1,18 +1,24 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
-import {
-  MASCOT_DIARY_LIMIT,
-  type MascotDiaryDay,
-} from "../../shared/contracts";
+import { DIARY_NOTE_LIMIT, type DiaryNote } from "../../shared/contracts";
 import { addDays, ApiError, dateLabel, jsonBody, request, today } from "./api";
 import DiaryWall from "./DiaryWall";
 import "./mascot-diary.css";
 
-function useDiaryNote(date: string | null, onUnauthorized: () => void) {
-  const path = date ? `/api/assistant/diary?date=${date}` : null;
+type DiaryDay = {
+  note: DiaryNote;
+  activities?: string[];
+};
+
+function useDiaryNote(
+  endpoint: string,
+  date: string | null,
+  onUnauthorized: () => void,
+) {
+  const path = date ? `${endpoint}?date=${date}` : null;
   const [loaded, setLoaded] = useState<{
     path: string;
-    value?: MascotDiaryDay;
+    value?: DiaryDay;
   }>();
   const current = loaded?.path === path ? loaded : undefined;
   const document = current?.value;
@@ -32,7 +38,7 @@ function useDiaryNote(date: string | null, onUnauthorized: () => void) {
     setLoading(true);
     setLoaded(undefined);
     setError("");
-    void request<MascotDiaryDay>(path, { signal })
+    void request<DiaryDay>(path, { signal })
       .then((value) => {
         if (signal.aborted) return;
         setLoaded({ path, value });
@@ -87,19 +93,20 @@ function useDiaryNote(date: string | null, onUnauthorized: () => void) {
 
 type Props = {
   active: boolean;
-  mascotName: string;
   onUnauthorized: () => void;
-};
+} & ({ kind: "personal" } | { kind: "mascot"; mascotName: string });
 
-export default function MascotDiary({
-  active,
-  mascotName,
-  onUnauthorized,
-}: Props) {
+export default function DiaryPage(props: Props) {
+  const { active, onUnauthorized } = props;
+  const personal = props.kind === "personal";
+  const title = personal ? "我的日记" : `${props.mascotName}日记`;
+  const endpoint = personal ? "/api/diary" : "/api/assistant/diary";
+  const listLabel = personal ? "日记列表" : "便签";
   const currentDay = today();
   const [date, setDate] = useState<string | null>(null);
   const [month, setMonth] = useState(currentDay.slice(0, 7));
-  const editor = useDiaryNote(date, onUnauthorized);
+  const editor = useDiaryNote(endpoint, date, onUnauthorized);
+  const activities = editor.document?.activities ?? [];
   const wasActive = useRef(active);
   const refreshDiary = useEffectEvent(() => {
     if (date && !editor.dirty && !editor.saving) editor.reload();
@@ -116,13 +123,14 @@ export default function MascotDiary({
   }
 
   return (
-    <section className="mascot-diary" aria-label={`${mascotName}日记`}>
-      <div className="mascot-diary-inner">
+    <section className="mascot-diary" aria-label={title}>
+      <div className={personal ? "personal-diary-inner" : "mascot-diary-inner"}>
         <header className="diary-wall-heading">
-          <h1>{mascotName}日记</h1>
+          <h1>{title}</h1>
         </header>
         {!date ? (
           <DiaryWall
+            endpoint={endpoint}
             month={month}
             today={currentDay}
             active={active}
@@ -139,7 +147,7 @@ export default function MascotDiary({
               onClick={() => setDate(null)}
             >
               <ArrowLeft size={15} />{" "}
-              {editor.dirty ? "放弃修改并返回便签" : "返回便签"}
+              {editor.dirty ? `放弃修改并返回${listLabel}` : `返回${listLabel}`}
             </button>
             <form
               className="mascot-diary-card diary-paper-editor"
@@ -151,7 +159,9 @@ export default function MascotDiary({
               <header className="mascot-diary-header">
                 <div>
                   <h2>{dateLabel(date, true)}</h2>
-                  <p>保存后，{mascotName}会在聊天时参考这篇日记。</p>
+                  {!personal && (
+                    <p>保存后，{props.mascotName}会在聊天时参考这篇日记。</p>
+                  )}
                 </div>
                 <div className="mascot-diary-date">
                   <button
@@ -198,7 +208,7 @@ export default function MascotDiary({
                     placeholder="这一天还没有记录。可以从这里写一笔。"
                     rows={9}
                     readOnly={editor.saving}
-                    maxLength={MASCOT_DIARY_LIMIT}
+                    maxLength={DIARY_NOTE_LIMIT}
                     onChange={(event) => editor.edit(event.target.value)}
                   />
                   <div className="mascot-diary-actions">
@@ -221,11 +231,11 @@ export default function MascotDiary({
                     )}
                   </div>
                   {editor.document.note.version > 0 &&
-                    editor.document.activities.length > 0 && (
+                    activities.length > 0 && (
                       <details className="mascot-diary-activities">
                         <summary>当天自动记录</summary>
                         <ul>
-                          {editor.document.activities.map((activity, index) => (
+                          {activities.map((activity, index) => (
                             <li key={index}>{activity}</li>
                           ))}
                         </ul>

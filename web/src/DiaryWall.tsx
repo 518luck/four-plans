@@ -7,7 +7,7 @@ import {
   PenLine,
   Plus,
 } from "lucide-react";
-import type { MascotDiaryCard } from "../../shared/contracts";
+import type { DiaryCard } from "../../shared/contracts";
 import { ApiError, request } from "./api";
 
 const weekday = new Intl.DateTimeFormat("zh-CN", {
@@ -22,6 +22,7 @@ function shiftMonth(month: string, offset: number) {
 }
 
 type Props = {
+  endpoint: "/api/diary" | "/api/assistant/diary";
   month: string;
   today: string;
   active: boolean;
@@ -31,6 +32,7 @@ type Props = {
 };
 
 export default function DiaryWall({
+  endpoint,
   month,
   today,
   active,
@@ -38,9 +40,10 @@ export default function DiaryWall({
   onOpen,
   onUnauthorized,
 }: Props) {
+  const personal = endpoint === "/api/diary";
   const [page, setPage] = useState<{
     month: string;
-    cards: MascotDiaryCard[];
+    cards: DiaryCard[];
   }>();
   const entries = page?.month === month ? page.cards : undefined;
   const [error, setError] = useState("");
@@ -49,7 +52,7 @@ export default function DiaryWall({
     if (!active) return;
     const controller = new AbortController();
     setError("");
-    void request<MascotDiaryCard[]>(`/api/assistant/diary?month=${month}`, {
+    void request<DiaryCard[]>(`${endpoint}?month=${month}`, {
       signal: controller.signal,
     })
       .then((cards) => {
@@ -61,7 +64,7 @@ export default function DiaryWall({
         else setError(cause.message);
       });
     return () => controller.abort();
-  }, [active, month, onUnauthorized, revision]);
+  }, [active, endpoint, month, onUnauthorized, revision]);
 
   const currentMonth = today.slice(0, 7);
   const openNew = () => onOpen(month === currentMonth ? today : month + "-01");
@@ -120,16 +123,21 @@ export default function DiaryWall({
         </p>
       ) : !entries ? (
         <p className="mascot-diary-status" role="status">
-          正在读取便签…
+          正在读取{personal ? "日记" : "便签"}…
         </p>
       ) : entries.length === 0 ? (
         <div className="diary-empty">
           <PenLine size={24} strokeWidth={1.4} aria-hidden="true" />
-          <p>这个月还没有便签</p>
-          <span>完成计划或和玩偶聊天后，当天的活动会出现在这里。</span>
+          <p>这个月还没有{personal ? "日记" : "便签"}</p>
+          {!personal && (
+            <span>完成计划或和玩偶聊天后，当天的活动会出现在这里。</span>
+          )}
         </div>
       ) : (
-        <ul className="diary-wall" aria-label="每日记忆便签">
+        <ul
+          className="diary-wall"
+          aria-label={personal ? "日记列表" : "每日记忆便签"}
+        >
           {entries.map(({ date, preview }) => {
             const day = date.slice(-2);
             return (
@@ -153,7 +161,7 @@ export default function DiaryWall({
                     className="diary-slip-preview"
                     id={`diary-preview-${date}`}
                   >
-                    {preview.replace(/^- /gm, "• ")}
+                    {personal ? preview : preview.replace(/^- /gm, "• ")}
                   </span>
                   <ArrowUpRight
                     className="diary-slip-open"

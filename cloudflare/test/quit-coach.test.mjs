@@ -467,32 +467,17 @@ test("memory clear isolates old trigger history and both resets reject stale gen
     201,
   );
   const previous = await rescue(f, { triggerKey: "咖啡" });
-  const baseline = {
-    motivation: "  家人  ",
-    rewardGoal: " 一次短途旅行 ",
-    dependencyNote: "饭后最容易想抽",
-  };
-  const put = (generation, status = 200) =>
-    send(f, "PUT", `${coachPath}/baseline`, { generation, baseline }, status);
-  const remembered = await put(previous.generation);
-  assert.deepEqual(remembered.baseline, {
-    motivation: "家人",
-    rewardGoal: "一次短途旅行",
-    dependencyNote: "饭后最容易想抽",
-  });
-  assert.equal(remembered.recentTriggerStats[0].tag, "咖啡");
+  assert.equal((await coach(f)).recentTriggerStats[0].tag, "咖啡");
 
   await f.now(at(15 * minute));
   await patch(f, previous, helped);
   const cleared = await send(f, "DELETE", `${coachPath}/memory`);
   assert.notEqual(cleared.generation, previous.generation);
   assert.equal(cleared.contextSinceMs, startMs + 15 * minute);
-  assert.deepEqual(cleared.baseline, {});
   assert.deepEqual(cleared.recentEpisodes, []);
   assert.deepEqual(cleared.recentTriggerStats, []);
   assert.deepEqual(cleared.strategyStats, []);
   assert.equal((await send(f, "GET", "/api/quit")).events.length, 1);
-  await put(previous.generation, 409);
   await patch(f, previous, helped, 409);
 
   // The lower bound includes events at the reset time.
@@ -509,7 +494,6 @@ test("memory clear isolates old trigger history and both resets reject stale gen
   );
 
   const newCard = await rescue(f);
-  await put(newCard.generation);
   await f.now(at(hour));
   const reset = await send(f, "DELETE", "/api/quit");
   assert.equal(reset.profile, null);
@@ -518,8 +502,6 @@ test("memory clear isolates old trigger history and both resets reject stale gen
   assert.notEqual(next.generation, cleared.generation);
   assert.equal(next.contextSinceMs, startMs + hour);
   assert.deepEqual(next.recentEpisodes, []);
-  assert.deepEqual(next.baseline, {});
-  await put(cleared.generation, 409);
   await patch(f, newCard, helped, 409);
 });
 

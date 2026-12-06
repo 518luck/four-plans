@@ -862,6 +862,34 @@ summary {
   overflow-anchor: none;
   padding: 0 var(--workspace-gutter) 20px;
 }
+.mobile-other-navigation {
+  display: none;
+}
+.quit-nav-children {
+  margin: 0 0 5px 17px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--sidebar-edge);
+}
+.quit-nav-children .nav-item {
+  font-size: 12px;
+  gap: 8px;
+}
+.quit-nav-children .nav-item > svg {
+  width: 15px;
+  height: 15px;
+}
+.breadcrumb-parent {
+  color: inherit;
+  padding: 3px 4px;
+  border-radius: 4px;
+}
+.breadcrumb-parent:hover {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.personal-diary-wrap[hidden] {
+  display: none;
+}
 .app-shell:not(.is-ai-chat) .workspace > .main-content,
 .plan-page {
   display: flex;
@@ -2578,9 +2606,25 @@ summary {
   .mobile-utility {
     display: inline-flex;
   }
-  .mobile-utility[aria-current="page"] {
+  .mobile-utility[aria-current] {
     background: var(--surface-muted);
     color: var(--foreground);
+  }
+  .mobile-other-navigation {
+    display: flex;
+    align-items: flex-start;
+    flex-wrap: wrap;
+    gap: 6px;
+    padding-block: 10px 0;
+  }
+  .mobile-other-navigation .nav-item {
+    width: auto;
+  }
+  .mobile-other-navigation .nav-item.active {
+    background: var(--accent);
+  }
+  .mobile-other-navigation .quit-nav-children {
+    margin-inline-start: 10px;
   }
   .header-actions {
     display: flex;

@@ -1,11 +1,12 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
-import { Plus } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
+import { Plus, UserRound } from "lucide-react";
 import {
   AI_CHAT_ROLE_LIMITS,
   type AiChatRole,
   type AiChatRoleInput,
 } from "../../shared/contracts";
 import { ApiError } from "./api";
+import Modal from "./Modal";
 
 export default function AiChatRolesPanel({
   visible,
@@ -14,6 +15,7 @@ export default function AiChatRolesPanel({
   onRetry,
   onSave,
   onUse,
+  canStartChat,
   onUnauthorized,
 }: {
   visible: boolean;
@@ -22,25 +24,34 @@ export default function AiChatRolesPanel({
   onRetry: () => void;
   onSave: (input: AiChatRoleInput, id?: string) => Promise<AiChatRole>;
   onUse: (id: string) => void;
+  canStartChat: boolean;
   onUnauthorized: () => void;
 }) {
+  const headingId = useId();
   const [draft, setDraft] = useState<
-    (AiChatRoleInput & { id?: string }) | null
+    | (Pick<AiChatRole, "name" | "description" | "instructions"> & {
+        id?: string;
+      })
+    | null
   >(null);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  const editing = draft !== null;
-
-  useEffect(() => {
-    if (visible && !editing) heading.current?.focus({ preventScroll: true });
-  }, [visible, editing]);
+  const groups = [
+    {
+      name: "我的角色",
+      items: roles?.filter(({ id }) => id.startsWith("custom_")),
+    },
+    {
+      name: "系统角色",
+      items: roles?.filter(({ id }) => !id.startsWith("custom_")),
+    },
+  ];
 
   function edit(role?: AiChatRole) {
     setError("");
     setStatus("");
-    setDraft(role ?? { name: "", instructions: "" });
+    setDraft(role ?? { name: "", description: "", instructions: "" });
   }
 
   function closeEditor() {
@@ -54,8 +65,8 @@ export default function AiChatRolesPanel({
     setSaving(true);
     setError("");
     try {
-      const { id, name, instructions } = draft;
-      const role = await onSave({ name, instructions }, id);
+      const { id, name, description, instructions } = draft;
+      const role = await onSave({ name, description, instructions }, id);
       closeEditor();
       setStatus(`已保存「${role.name}」`);
     } catch (cause) {
@@ -67,39 +78,34 @@ export default function AiChatRolesPanel({
   }
 
   return (
-    <section
-      id="ai-chat-roles"
-      className="ai-chat-roles"
-      aria-labelledby="ai-chat-roles-title"
-      hidden={!visible}
-    >
-      <div className="ai-chat-roles-content">
-        <header className="ai-chat-roles-heading">
-          <h1 id="ai-chat-roles-title" ref={heading} tabIndex={-1}>
-            角色管理
-          </h1>
-          <button
-            type="button"
-            className="button primary small"
-            onClick={() => edit()}
-            disabled={!roles || editing}
-          >
-            <Plus size={14} aria-hidden="true" /> 创建角色
-          </button>
-        </header>
-        {draft && (
-          <form
-            className="ai-chat-role-form"
-            onSubmit={(event) => void save(event)}
-          >
-            <h2>{draft.id ? "编辑角色" : "创建角色"}</h2>
+    <section aria-labelledby={headingId}>
+      <header className="ai-chat-catalog-heading">
+        <h2 id={headingId}>角色</h2>
+        <button
+          type="button"
+          className="button primary small"
+          onClick={() => edit()}
+          disabled={!roles || saving}
+        >
+          <Plus size={14} aria-hidden="true" /> 创建角色
+        </button>
+      </header>
+      {visible && draft && (
+        <Modal
+          title={draft.id ? "编辑角色" : "创建角色"}
+          onClose={() => {
+            if (!saving) closeEditor();
+          }}
+          wide
+        >
+          <form className="editor-form" onSubmit={(event) => void save(event)}>
             <label>
               角色名称
               <input
-                autoFocus
+                data-autofocus
                 required
                 maxLength={AI_CHAT_ROLE_LIMITS.name}
-                placeholder="例如：写作教练"
+                placeholder="例如「写作教练」"
                 value={draft.name}
                 disabled={saving}
                 onChange={({ target }) =>
@@ -108,10 +114,23 @@ export default function AiChatRolesPanel({
               />
             </label>
             <label>
+              角色说明（可选）
+              <textarea
+                rows={2}
+                maxLength={AI_CHAT_ROLE_LIMITS.description}
+                placeholder="写一句简介，用于列表和角色提示词。"
+                value={draft.description}
+                disabled={saving}
+                onChange={({ target }) =>
+                  setDraft({ ...draft, description: target.value })
+                }
+              />
+            </label>
+            <label>
               角色指令
               <textarea
                 required
-                rows={5}
+                rows={7}
                 maxLength={AI_CHAT_ROLE_LIMITS.instructions}
                 placeholder="写下角色要做什么，以及你希望它怎么回答。"
                 value={draft.instructions}
@@ -145,62 +164,69 @@ export default function AiChatRolesPanel({
               </button>
             </footer>
           </form>
-        )}
-        {status && (
-          <p className="ai-chat-role-muted" role="status">
-            {status}
-          </p>
-        )}
-        {loadError ? (
-          <p className="ai-chat-role-error" role="alert">
-            {loadError}{" "}
-            <button type="button" className="ai-chat-link" onClick={onRetry}>
-              重试
-            </button>
-          </p>
-        ) : !roles ? (
-          <p className="ai-chat-role-muted" role="status">
-            正在加载角色…
-          </p>
-        ) : roles.length ? (
-          <ul className="ai-chat-role-list">
-            {roles.map((role) => (
-              <li key={role.id} className="ai-chat-role-item">
-                <div>
-                  <h2>{role.name}</h2>
-                  <p>{role.instructions}</p>
-                </div>
-                <div className="ai-chat-role-actions">
-                  <button
-                    type="button"
-                    className="button secondary small"
-                    onClick={() => edit(role)}
-                    disabled={Boolean(draft)}
-                    aria-label={`编辑角色：${role.name}`}
-                  >
-                    编辑
-                  </button>
-                  <button
-                    type="button"
-                    className="button secondary small"
-                    onClick={() => onUse(role.id)}
-                    disabled={Boolean(draft)}
-                    aria-label={`与${role.name}开始聊天`}
-                  >
-                    开始聊天
-                  </button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          !draft && (
-            <p className="ai-chat-role-muted">
-              还没有角色。创建后可以在聊天输入框中切换。
-            </p>
-          )
-        )}
-      </div>
+        </Modal>
+      )}
+      {status && (
+        <p className="ai-chat-catalog-message" role="status">
+          {status}
+        </p>
+      )}
+      {loadError ? (
+        <p className="ai-chat-role-error" role="alert">
+          {loadError}{" "}
+          <button type="button" className="ai-chat-link" onClick={onRetry}>
+            重试
+          </button>
+        </p>
+      ) : !roles ? (
+        <p className="ai-chat-catalog-message" role="status">
+          正在加载角色…
+        </p>
+      ) : roles.length ? (
+        groups.map(({ name, items }) => {
+          if (!items?.length) return null;
+          return (
+            <div key={name} className="ai-chat-role-group">
+              <h3>{name}</h3>
+              <ul className="ai-chat-catalog" aria-label={name}>
+                {items.map((role) => (
+                  <li key={role.id} className="ai-chat-catalog-row">
+                    <span className="ai-chat-catalog-icon">
+                      <UserRound size={16} aria-hidden="true" />
+                    </span>
+                    <div>
+                      <h4>{role.name}</h4>
+                      <p>{role.description || role.instructions}</p>
+                    </div>
+                    <div className="ai-chat-catalog-actions">
+                      <button
+                        type="button"
+                        className="button secondary small"
+                        onClick={() => edit(role)}
+                        disabled={saving}
+                        aria-label={`编辑角色：${role.name}`}
+                      >
+                        编辑
+                      </button>
+                      <button
+                        type="button"
+                        className="button secondary small"
+                        onClick={() => onUse(role.id)}
+                        disabled={!canStartChat || saving}
+                        aria-label={`使用${role.name}开始聊天`}
+                      >
+                        开始聊天
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          );
+        })
+      ) : (
+        <p className="ai-chat-catalog-message">还没有角色。</p>
+      )}
     </section>
   );
 }

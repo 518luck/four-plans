@@ -135,6 +135,19 @@
   font-size: 11px;
 }
 
+.mascot-role-row {
+  flex-wrap: wrap;
+}
+
+.mascot-role-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  flex: 1 1 290px;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+}
+
 .settings-row .sidebar-widget-select {
   width: auto;
   max-width: 54%;

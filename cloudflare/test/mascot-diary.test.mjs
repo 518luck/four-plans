@@ -33,12 +33,12 @@ test("diary groups completed plans and saved mascot conversations by Shanghai da
     done: true,
   });
   await json("POST", send, { ...model, content: "普通聊天" });
-  const { session } = await json("POST", send, {
+  await json("POST", send, {
     ...model,
     space: "mascot",
     content: "讨论周报结构",
   });
-  await json("POST", send, { sessionId: session.id, content: "再补一段" });
+  await json("POST", send, { ...model, space: "mascot", content: "再补一段" });
   const record = await json("GET", diary);
   assert.deepEqual(record.activities, [
     "聊了「讨论周报结构」",
@@ -65,9 +65,9 @@ test("diary groups completed plans and saved mascot conversations by Shanghai da
   assert.ok(updated.activities.includes("完成了「发送周报」"));
 
   await f.now("2026-10-13T16:00:00.000Z");
-  await json("POST", send, { sessionId: session.id, content: "新的一天" });
+  await json("POST", send, { ...model, space: "mascot", content: "新的一天" });
   assert.deepEqual((await json("GET", diary)).activities, [
-    "聊了「讨论周报结构」",
+    "聊了「新的一天」",
   ]);
   const month = diary + "?month=2026-10";
   await json("PUT", diary + "?date=2026-09-30", {
@@ -80,7 +80,7 @@ test("diary groups completed plans and saved mascot conversations by Shanghai da
     content: longEntry,
   });
   assert.deepEqual(await json("GET", month), [
-    { date: "2026-10-14", preview: "- 聊了「讨论周报结构」" },
+    { date: "2026-10-14", preview: "- 聊了「新的一天」" },
     { date: "2026-10-13", preview: edited.content },
     { date: "2026-10-01", preview: longEntry.slice(0, 360) },
   ]);
@@ -128,6 +128,7 @@ test("saved diaries from different dates become mascot memory, and edits and cle
     version: 0,
   });
   await json("PUT", diary, { content: "我上午最专注。", version: 0 });
+  await json("PUT", "/api/diary", { content: "自己的日记正文", version: 0 });
   const { session } = await json("POST", send, {
     ...model,
     content: "你好",
@@ -136,6 +137,7 @@ test("saved diaries from different dates become mascot memory, and edits and cle
   });
   assert.match(prompts.at(-1), /我上午最专注/);
   assert.match(prompts.at(-1), /2025-09-01.*我喜欢用纸笔写提纲/);
+  assert.doesNotMatch(prompts.at(-1), /自己的日记正文/);
   await json("POST", send, {
     ...model,
     content: "普通聊天",
@@ -143,6 +145,7 @@ test("saved diaries from different dates become mascot memory, and edits and cle
   });
   assert.doesNotMatch(prompts.at(-1), /我上午最专注/);
   assert.doesNotMatch(prompts.at(-1), /我喜欢用纸笔写提纲/);
+  assert.doesNotMatch(prompts.at(-1), /自己的日记正文/);
   await json("PUT", diary, { content: "我晚上最专注。", version: 1 });
   await json("POST", send, { sessionId: session.id, content: "继续聊" });
   assert.match(prompts.at(-1), /我晚上最专注/);

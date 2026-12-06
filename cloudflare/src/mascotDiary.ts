@@ -1,28 +1,14 @@
 import {
-  MASCOT_DIARY_LIMIT,
-  type MascotDiaryCard,
+  DIARY_NOTE_LIMIT,
+  type DiaryCard,
   type MascotDiaryDay,
-  type MascotNote,
+  type DiaryNote,
 } from "../../shared/contracts";
-import {
-  addDays,
-  bad,
-  beijingDate,
-  HttpError,
-  parseDate,
-  text,
-} from "./domain";
+import { diaryMonthRange } from "./diaryNotes";
+import { addDays, beijingDate } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
 const diaryContextLimit = 4_000;
-
-export function diaryDate(value: string | null, now: Date) {
-  const today = beijingDate(now);
-  const date = value ?? today;
-  parseDate(date);
-  if (date > today) bad("请选择今天或更早的日期");
-  return date;
-}
 
 export async function loadDiaryContext(db: DB, now: Date) {
   const { results } = await db
@@ -49,7 +35,7 @@ async function loadDiaryDays(db: DB, first: string, last: string) {
         "SELECT note_key AS date, content, version FROM mascot_notes WHERE note_key BETWEEN ? AND ?",
       )
       .bind(first, last)
-      .all<MascotNote & { date: string }>(),
+      .all<DiaryNote & { date: string }>(),
     db
       .prepare(
         `SELECT date(completed_at, '+8 hours') AS day, 'task' AS kind, title, completed_at AS happened_at
@@ -86,7 +72,7 @@ async function loadDiaryDays(db: DB, first: string, last: string) {
       note.content = activities
         .map((item) => `- ${item}`)
         .join("\n")
-        .slice(0, MASCOT_DIARY_LIMIT);
+        .slice(0, DIARY_NOTE_LIMIT);
   }
   return days;
 }
@@ -105,54 +91,13 @@ export async function listMascotDiary(
   db: DB,
   month: string,
   now: Date,
-): Promise<MascotDiaryCard[]> {
-  const first = diaryDate(`${month}-01`, now);
-  const last = parseDate(first);
-  last.setUTCMonth(last.getUTCMonth() + 1, 0);
-  const through = beijingDate(now);
-  const end = last.toISOString().slice(0, 10);
-  const days = await loadDiaryDays(db, first, end < through ? end : through);
+): Promise<DiaryCard[]> {
+  const [first, last] = diaryMonthRange(month, now);
+  const days = await loadDiaryDays(db, first, last);
   return [...days]
     .sort(([a], [b]) => b.localeCompare(a))
     .flatMap(([date, { note }]) => {
       const content = note.content.trim();
       return content ? [{ date, preview: content.slice(0, 360) }] : [];
     });
-}
-
-export async function saveMascotDiary(
-  db: DB,
-  date: string,
-  body: Record<string, unknown>,
-) {
-  const content = text(body.content);
-  const version = body.version;
-  if (
-    typeof version !== "number" ||
-    !Number.isSafeInteger(version) ||
-    version < 0
-  )
-    return bad("缺少有效版本，请重新读取");
-  if (content.length > MASCOT_DIARY_LIMIT)
-    return bad(`内容最多 ${MASCOT_DIARY_LIMIT} 字`);
-  const statement =
-    version === 0
-      ? db
-          .prepare(
-            "INSERT INTO mascot_notes(note_key, content) VALUES(?, ?) ON CONFLICT(note_key) DO NOTHING RETURNING content, version",
-          )
-          .bind(date, content)
-      : db
-          .prepare(
-            "UPDATE mascot_notes SET content = ?, version = version + 1 WHERE note_key = ? AND version = ? RETURNING content, version",
-          )
-          .bind(content, date, version);
-  const saved = await statement.first<MascotNote>();
-  if (!saved)
-    throw new HttpError(
-      409,
-      "这段内容已在别处修改，请重新读取后再保存",
-      "note_changed",
-    );
-  return saved;
 }

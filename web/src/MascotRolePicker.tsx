@@ -11,9 +11,10 @@ export default function MascotRolePicker({
 }) {
   const id = useId();
   const selected = config.selectedMascotPersona;
-  const selectedName = config.roles?.find(
-    (role) => role.id === (selected || config.selectedPersona),
-  )?.name;
+  const followDefault = "跟随 AI 聊天默认角色";
+  const selectedName = selected
+    ? config.roles?.find((role) => role.id === selected)?.name
+    : config.settings && followDefault;
   const loadError = config.settingsLoadError || config.roleLoadError;
 
   return (
@@ -63,7 +64,7 @@ export default function MascotRolePicker({
         ) : !config.settings || !config.roles ? (
           <p role="status">正在读取角色…</p>
         ) : (
-          [{ id: "", name: "跟随聊天默认身份" }, ...config.roles].map(
+          [{ id: "", name: followDefault }, ...config.roles].map(
             (role) => (
               <button
                 key={role.id}

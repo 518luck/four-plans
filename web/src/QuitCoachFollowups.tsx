@@ -80,6 +80,52 @@ export function pendingSmokingWindows(episode: QuitCoachEpisode) {
   };
 }
 
+export function QuitCoachHistory({
+  episodes,
+}: {
+  episodes: readonly QuitCoachEpisode[];
+}) {
+  const answered = episodes.filter((episode) => episode.followupDone);
+  if (answered.length === 0) return null;
+
+  return (
+    <section className="quit-followup-history" aria-label="已回访">
+      <h2>已回访</h2>
+      <ul>
+        {answered.map((episode) => {
+          const feedback = strategyChoices.find(
+            ([id]) => id === episode.strategyFeedback,
+          )?.[1];
+          return (
+            <li key={episode.episodeId}>
+              <div>
+                <strong>{episode.strategyTitle}</strong>
+                <time dateTime={episode.startedAt}>
+                  {time.format(episode.startedAtMs)}
+                </time>
+              </div>
+              <div>
+                {episode.cravingEased !== null && (
+                  <span>
+                    {episode.cravingEased ? "烟瘾有缓解" : "烟瘾没缓解"}
+                  </span>
+                )}
+                {feedback && (
+                  <span>
+                    {episode.strategyFeedback === "not_tried"
+                      ? "未尝试动作"
+                      : `动作${feedback}`}
+                  </span>
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export default function QuitCoachFollowups({
   episodes,
   generation,
@@ -187,10 +233,10 @@ export default function QuitCoachFollowups({
     <section className="coach-followups" aria-label="待回访">
       <header className="coach-followup-header">
         <div className="coach-followup-heading">
-          <h3>
+          <h2>
             <Timer size={20} strokeWidth={1.8} aria-hidden="true" />
             {episode.followupDone ? "吸烟情况回访" : "15 分钟回访"}
-          </h3>
+          </h2>
           <p>
             {episode.strategyTitle} ·{" "}
             <time dateTime={episode.startedAt}>

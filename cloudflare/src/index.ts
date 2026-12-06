@@ -1,11 +1,13 @@
 import { loadSpeechBinding, saveSpeechBinding, synthesizeSpeech } from "./speech";
+import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
 import {
   diaryDate,
-  listMascotDiary,
-  loadMascotDiary,
-  saveMascotDiary,
-} from "./mascotDiary";
+  listPersonalDiary,
+  loadPersonalDiary,
+  saveDiaryNote,
+} from "./diaryNotes";
 import { reminderAt } from "../../shared/planConversation.mjs";
+import { AI_CHAT_SKILL_FILE_MAX_BYTES } from "../../shared/contracts";
 import type {
   AiChatStreamEvent,
   Board,
@@ -72,9 +74,11 @@ import {
   saveMascotSettings,
 } from "./assistant";
 import { generateSmallTalk } from "./mascotSmallTalk";
+import { loadMascotConversation } from "./mascotConversation";
 import { mcpConfigMaxBytes } from "../../shared/mcpConfig.mjs";
 import { loadMcpConfig, saveMcpConfig } from "./mcpConfig";
 import { listAiChatRoles, saveAiChatRole } from "./aiChatRoles";
+import { createAiChatSkill, importAiChatSkill, listAiChatSkills } from "./aiChatSkills";
 import {
   cancelAiChatSend,
   deleteAiChatSession,
@@ -1417,16 +1421,21 @@ async function api(request: Request, env: Env): Promise<Response> {
     const body = await input(request, ["text", "preview"], 32 * 1024);
     return synthesizeSpeech(db, body, request.signal);
   }
-  if (path === "/api/assistant/diary") {
+  if (path === "/api/diary" || path === "/api/assistant/diary") {
+    const personal = path === "/api/diary";
     const month = url.searchParams.get("month");
-    if (month !== null && request.method === "GET")
-      return json(await listMascotDiary(db, month, now));
+    if (request.method === "GET" && month !== null)
+      return json(
+        await (personal ? listPersonalDiary : listMascotDiary)(db, month, now),
+      );
     const date = diaryDate(url.searchParams.get("date"), now);
     if (request.method === "GET")
-      return json(await loadMascotDiary(db, date));
+      return json(await (personal ? loadPersonalDiary : loadMascotDiary)(db, date));
     if (request.method === "PUT") {
       const body = await input(request, ["content", "version"], 128 * 1024);
-      return json(await saveMascotDiary(db, date, body));
+      return json(
+        await saveDiaryNote(db, personal ? "personal" : "mascot", date, body),
+      );
     }
   }
   if (path === "/api/assistant/settings") {
@@ -1447,6 +1456,8 @@ async function api(request: Request, env: Env): Promise<Response> {
       return json(await saveMascotSettings(db, body, stamp));
     }
   }
+  if (path === "/api/assistant/conversation" && request.method === "GET")
+    return json(await loadMascotConversation(db, now));
   if (path === "/api/assistant/small-talk" && request.method === "POST") {
     const body = await input(request, ["scene", "recent", "preview"]);
     return json(await generateSmallTalk(db, body, cookieToken(request), now, request.signal));
@@ -1461,14 +1472,38 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (path === "/api/chat/roles") {
     if (request.method === "GET") return json(await listAiChatRoles(db));
     if (request.method === "POST") {
-      const body = await input(request, ["name", "instructions"], 32 * 1024);
+      const body = await input(
+        request,
+        ["name", "description", "instructions"],
+        32 * 1024,
+      );
       return json(await saveAiChatRole(db, body), 201);
     }
   }
   const chatRole = path.match(/^\/api\/chat\/roles\/([a-z0-9_]+)$/);
   if (chatRole && request.method === "PUT") {
-    const body = await input(request, ["name", "instructions"], 32 * 1024);
+    const body = await input(
+      request,
+      ["name", "description", "instructions"],
+      32 * 1024,
+    );
     return json(await saveAiChatRole(db, body, chatRole[1]));
+  }
+  if (path === "/api/chat/skills") {
+    if (request.method === "GET") return json({ skills: await listAiChatSkills(db) });
+    const maxBytes = 6 * AI_CHAT_SKILL_FILE_MAX_BYTES + 128;
+    if (request.method === "POST") {
+      const body = await input(
+        request,
+        ["name", "description", "instructions"],
+        maxBytes,
+      );
+      return json(await createAiChatSkill(db, body), 201);
+    }
+    if (request.method === "PUT") {
+      const body = await input(request, ["markdown"], maxBytes);
+      return json(await importAiChatSkill(db, body.markdown));
+    }
   }
   if (path === "/api/chat/sessions" && request.method === "GET")
     return json(

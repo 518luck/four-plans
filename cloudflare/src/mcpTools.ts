@@ -3,9 +3,8 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import type { McpConfig } from "../../shared/mcpConfig.mjs";
+import { mcpAllowedTools, type McpConfig } from "../../shared/mcpConfig.mjs";
 
-const knownWeatherEndpoint = "https://pianam.cn/weather-mcp/mcp";
 const discoveryTimeout = 4_000;
 const callTimeout = 12_000;
 const closeTimeout = 1_000;
@@ -13,16 +12,11 @@ const closeTimeout = 1_000;
 export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
   const connections = await Promise.all(
     Object.entries(config.mcpServers).map(async ([name, server]) => {
-      if (!("url" in server) || server.type === "sse" || signal?.aborted)
+      if (!("url" in server) || server.type === "sse" || server.enabled === false || signal?.aborted)
         return;
-      const url = new URL(server.url);
-      const isPublicWeather =
-        url.href === knownWeatherEndpoint &&
-        !Object.keys(server.headers ?? {}).length;
-      const allowedTools = new Set(
-        server.allowedTools ?? (isPublicWeather ? ["query_weather"] : []),
-      );
+      const allowedTools = new Set(mcpAllowedTools(server));
       if (!allowedTools.size) return;
+      const url = new URL(server.url);
       const client = new Client({ name: "four-plans", version: "1.0.0" });
       const transport = new StreamableHTTPClientTransport(url, {
         requestInit: { headers: server.headers, redirect: "manual" },

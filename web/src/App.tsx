@@ -13,7 +13,7 @@ import {
 import {
   BotMessageSquare,
   CalendarX,
-  CigaretteOff,
+  Ellipsis,
   FolderOpen,
   Repeat2,
   CalendarDays,
@@ -86,7 +86,11 @@ import { personalities } from "../../shared/mascotPersonalities.mts";
 import AccountAvatar from "./AccountAvatar";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import SidebarQuickRail, {
+  isOtherView,
+  isQuitView,
   navigation,
+  otherNavigation,
+  quitFollowupsNavigation,
   workspaceNavigation,
   type View,
 } from "./SidebarQuickRail";
@@ -98,11 +102,13 @@ import Modal from "./Modal";
 import { BoardUpdates } from "./boardUpdates";
 import BoardChatInput from "./BoardChatInput";
 import MascotRolePicker from "./MascotRolePicker";
+import MascotSettingsPanel from "./MascotSettingsPanel";
 import MascotPersonalityTester from "./MascotPersonalityTester";
 import StarSea from "./StarSea";
 import RecurringPanel from "./RecurringPanel";
 import PlanReviewPanel from "./PlanReviewPanel";
-import type { SettingsSectionId } from "./SettingsPage";
+import type { ChatDestination } from "./AiChatPage";
+import type { SettingsTarget } from "./SettingsPage";
 import { useSpeechSettings } from "./useSpeechSettings";
 import { useMascotSettings } from "./useMascotSettings";
 import { useMascotAppearance } from "./useMascotAppearance";
@@ -150,6 +156,7 @@ const order: Bucket[] = ["today", "three", "week", "month"];
 const PlanPicker = lazy(() => import("./PlanPicker"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
+const DiaryPage = lazy(() => import("./DiaryPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
 type Theme = "light" | "dark";
@@ -843,6 +850,9 @@ export default function App() {
   const [view, setView] = useState<View>(() =>
     location.hash === "#chat" ? "chat" : "board",
   );
+  const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
+  const inOther = isOtherView(view);
+  const pageTitle = navigation.find(([key]) => key === view)![1];
   useEffect(() => {
     mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -881,6 +891,8 @@ export default function App() {
   }, []);
   const theme: Theme = themeMode === "system" ? systemTheme : themeMode;
   const mascotAppearance = useMascotAppearance();
+  const [chatDestination, setChatDestination] =
+    useState<ChatDestination | null>(null);
   const [mascotSpeaking, setMascotSpeaking] = useState(false);
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
@@ -920,7 +932,7 @@ export default function App() {
   const [replyAnchor, setReplyAnchor] = useState<HTMLDivElement | null>(null);
   const [settingsNavigation, setSettingsNavigation] =
     useState<HTMLElement | null>(null);
-  const [settingsTarget, setSettingsTarget] = useState<SettingsSectionId>();
+  const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>();
   const clearSettingsTarget = useCallback(() => setSettingsTarget(undefined), []);
   const playTaskDoneMascot = useRef<(() => void) | null>(null);
   const updateMascotActivity = useCallback((source: "quit" | "aiChat", update: BoopFaceUpdate) => {
@@ -1413,6 +1425,8 @@ export default function App() {
     setDropBucket(null);
   }
   function navigate(nextView: View) {
+    if (nextView === "chat") setChatDestination({ section: "chat" });
+    if (nextView === "diary") setPersonalDiaryOpened(true);
     if (nextView === view) return;
     setView(nextView);
   }
@@ -1604,21 +1618,28 @@ export default function App() {
     );
   };
 
-  function openSettingsSection(section: SettingsSectionId) {
-    setSettingsTarget(section);
+  function openSettingsSection(
+    section: SettingsTarget["section"],
+    providerKind?: SettingsTarget["providerKind"],
+  ) {
+    setSettingsTarget({ section, providerKind });
     navigate("settings");
   }
 
-  function navButton([key, label, Icon]: (typeof navigation)[number]) {
+  function navButton(
+    [key, label, Icon]: (typeof navigation)[number],
+    mobile = false,
+  ) {
     const active = view === key;
     return (
       <button
         key={key}
+        type="button"
         className={`nav-item${active ? " active" : ""}`}
         aria-current={active ? "page" : undefined}
         onClick={() => navigate(key)}
       >
-        {active && (
+        {active && !mobile && (
           <motion.span
             layoutId="sidebar-active-pill"
             className="nav-active-pill"
@@ -1629,10 +1650,27 @@ export default function App() {
             }
           />
         )}
-        <Icon size={18} />
+        <Icon size={mobile ? 16 : 18} aria-hidden="true" />
         {label}
-        {active && <span className="nav-active-dot" />}
+        {active && !mobile && <span className="nav-active-dot" />}
       </button>
+    );
+  }
+
+  function otherNavItems(mobile = false) {
+    return otherNavigation.map((item) =>
+      item[0] === "quit" ? (
+        <div key={item[0]} className="quit-nav-group">
+          {navButton(item, mobile)}
+          <div
+            className="quit-nav-children"
+            role="group"
+            aria-label="戒烟追踪子菜单"
+          >
+            {navButton(quitFollowupsNavigation, mobile)}
+          </div>
+        </div>
+      ) : navButton(item, mobile),
     );
   }
 
@@ -1665,6 +1703,11 @@ export default function App() {
                 waiting={mascot.aiChat.waiting || mascot.quit.waiting}
                 typing={mascot.aiChat.typing || mascot.quit.typing}
                 feedback={mascot.feedback}
+                onOpenAssistant={
+                  view === "chat"
+                    ? () => setChatDestination({ section: "mascot" })
+                    : undefined
+                }
               />
             </div>
           }
@@ -1700,7 +1743,7 @@ export default function App() {
             />
           )}
           <div className="sidebar-section-label">
-            {view === "settings" ? "个人设置" : "我的空间"}
+            {view === "settings" ? "个人设置" : inOther ? "其他" : "我的空间"}
           </div>
           {view === "settings" ? (
             <nav
@@ -1709,15 +1752,21 @@ export default function App() {
               className="settings-nav"
               aria-label="设置分组"
             />
+          ) : inOther ? (
+            <nav key="other" aria-label="其他分组">
+              {otherNavItems()}
+            </nav>
           ) : (
             <nav key="plans" aria-label="主导航">
-              {workspaceNavigation.map(navButton)}
+              {workspaceNavigation.map((item) => navButton(item))}
             </nav>
           )}
         </aside>
         <header className="page-header workspace-header">
           <WorkspaceBreadcrumb
-            page={navigation.find(([key]) => key === view)![1]}
+            page={pageTitle}
+            parent={isQuitView(view) && view !== "quit" ? "戒烟追踪" : undefined}
+            onOpenParent={() => navigate("quit")}
             onOpenOverview={resetView}
           />
           <div className="header-actions">
@@ -1746,10 +1795,11 @@ export default function App() {
             </button>
             <button
               className="icon-button mobile-utility"
-              aria-label="打开戒烟追踪"
-              onClick={() => navigate("quit")}
+              aria-label="打开其他"
+              aria-current={inOther ? "true" : undefined}
+              onClick={() => navigate(inOther ? view : "quit")}
             >
-              <CigaretteOff size={16} />
+              <Ellipsis size={16} aria-hidden="true" />
             </button>
             <button
               className="icon-button mobile-utility"
@@ -1776,7 +1826,29 @@ export default function App() {
           </div>
         </header>
         <main ref={mainContent} className="main-content" tabIndex={0}>
-          {view === "chat" ? (
+          {inOther && (
+            <nav className="mobile-other-navigation" aria-label="其他分组">
+              {otherNavItems(true)}
+            </nav>
+          )}
+          {personalDiaryOpened && (
+            <div className="personal-diary-wrap" hidden={view !== "diary"}>
+              <Suspense
+                fallback={
+                  <div className="statistics-loading" role="status">
+                    正在打开我的日记…
+                  </div>
+                }
+              >
+                <DiaryPage
+                  kind="personal"
+                  active={view === "diary"}
+                  onUnauthorized={handleSessionExpired}
+                />
+              </Suspense>
+            </div>
+          )}
+          {view === "diary" ? null : view === "chat" ? (
             <Suspense
               fallback={
                 <div className="statistics-loading" role="status">
@@ -1787,6 +1859,23 @@ export default function App() {
               <AiChatPage
                 config={mascotSettings}
                 mascotName={mascotAppearance.name}
+                destination={chatDestination}
+                onDestinationOpened={() => setChatDestination(null)}
+                assistantSettings={(voiceProviderId, onManageRoles) => (
+                  <MascotSettingsPanel
+                    speechSettings={speechSettings}
+                    voiceProviderId={voiceProviderId}
+                    onManageRoles={onManageRoles}
+                    onOpenProviders={() =>
+                      openSettingsSection("llm-providers", "speech")
+                    }
+                    appearance={mascotAppearance}
+                    theme={theme}
+                    config={mascotSettings}
+                    testing={personalityTesting}
+                    onTestingChange={setPersonalityTesting}
+                  />
+                )}
                 onOpenOverview={resetView}
                 onOpenProviders={() => openSettingsSection("llm-providers")}
                 onMascotChange={updateAiChatMascot}
@@ -1859,16 +1948,18 @@ export default function App() {
               onDelete={setRemove}
               onBackToBoard={() => navigate("board")}
             />
-          ) : view === "quit" ? (
+          ) : isQuitView(view) ? (
             <Suspense
               fallback={
                 <div className="statistics-loading" role="status">
                   <LoaderCircle className="spin" size={22} />
-                  正在打开戒烟追踪…
+                  正在打开{pageTitle}…
                 </div>
               }
             >
               <QuitSmokingPanel
+                view={view}
+                title={pageTitle}
                 replyAnchor={replyAnchor}
                 mascotName={mascotAppearance.name}
                 onNotify={notify}
@@ -1897,15 +1988,17 @@ export default function App() {
                   )
                 }
                 mascotSettings={mascotSettings}
-                personalityTesting={personalityTesting}
-                onPersonalityTestingChange={setPersonalityTesting}
-                speechSettings={speechSettings}
+                onPickVoice={(voiceProviderId) => {
+                  setChatDestination({
+                    section: "assistant-config",
+                    voiceProviderId,
+                  });
+                  setView("chat");
+                }}
                 navigationContainer={settingsNavigation}
-                targetSection={settingsTarget}
+                target={settingsTarget}
                 onSectionOpened={clearSettingsTarget}
                 themeToggle={themeToggle()}
-                theme={theme}
-                mascotAppearance={mascotAppearance}
                 autoRipple={autoRipple}
                 onChangeAutoRipple={setAutoRipple}
                 sidebarWidget={sidebarWidget}
@@ -2199,7 +2292,7 @@ export default function App() {
               </LayoutGroup>
             </>
           )}
-          {view !== "chat" && (
+          {view !== "chat" && view !== "diary" && (
             <BoardChatInput
               key={session.user.username}
               board={sync === "synced" ? currentBoard : null}

@@ -95,6 +95,70 @@ const RECOVERY_SOURCE_SPECS: WarningSourceSpec[] = [
     type: "category",
     query: "Category:Pulmonary_alveoli",
   },
+  {
+    category: "认识肺部结构",
+    tag: "肺叶与胸膜",
+    summary: "从肺叶、肺段到胸膜，看看双肺在胸腔里的结构。",
+    detailNote:
+      "右肺有三个肺叶，左肺有两个肺叶。肺叶还可划分为肺段，每个肺段都有通向它的支气管分支。",
+    type: "titles",
+    query: [
+      "File:2312 Gross Anatomy of the Lungs.jpg",
+      "File:2313 The Lung Pleurea.jpg",
+      "File:Human Lungs (NIH BioArt 231 - 630887).png",
+      "File:3d model of lungs airways ribs.jpg",
+      "File:Bronchopulmonary segments.png",
+      "File:Lung structure normal.jpg",
+    ].join("|"),
+  },
+  {
+    category: "空气经过的路径",
+    tag: "气管与支气管",
+    summary: "从鼻腔到肺部，看看空气经过哪些通道。",
+    detailNote:
+      "气管分成通往左右肺的两条主支气管。支气管在肺内继续分叉，形成更细的气道。",
+    type: "titles",
+    query: [
+      "File:Respiratory system zh.svg",
+      "File:2301 Major Respiratory Organs.jpg",
+      "File:3D Medical Animation Bronchus Description.jpg",
+      "File:3D Medical Animation Bronchial Airways terminating ends.jpg",
+      "File:Arbor bronchialis.PNG",
+      "File:Bronchi (PSF).jpg",
+    ].join("|"),
+  },
+  {
+    category: "吸气和呼气",
+    tag: "胸廓与横膈膜",
+    summary: "看看吸气和呼气时，胸廓和横膈膜怎么动。",
+    detailNote:
+      "平静吸气时，横膈膜收缩下移，胸腔容积增大。平静呼气时，横膈膜放松，肺的弹性回缩让空气排出。",
+    type: "titles",
+    query: [
+      "File:2316 Inspiration and Expiration.jpg",
+      "File:3D Medical Animation Diaphragm Structure.jpg",
+      "File:Lung and diaphragm.jpg",
+      "File:Breathing at rest.jpg",
+      "File:Muscles involved in forceful breathing in and out.jpg",
+      "File:Ribcage during inhalation.jpg",
+    ].join("|"),
+  },
+  {
+    category: "氧气怎样进入血液",
+    tag: "肺循环与气体交换",
+    summary: "顺着肺血管和肺泡，了解血液怎么带走氧气。",
+    detailNote:
+      "血液经肺动脉到达肺泡周围的毛细血管，在这里吸收氧气并释放二氧化碳，再经肺静脉回到心脏。",
+    type: "titles",
+    query: [
+      "File:2119 Pulmonary Circuit.jpg",
+      "File:Pulmonary Blood Circulation.png",
+      "File:Illu pulmonary circuit.jpg",
+      "File:An annotated diagram of an alveolus.svg",
+      "File:Gas exchange.jpg",
+      "File:Circulation of blood in lungs-extract.jpg",
+    ].join("|"),
+  },
 ];
 
 interface CachedPool {
@@ -209,7 +273,7 @@ async function fetchSourceSpec(
       category: spec.tag,
       summary: spec.summary,
       detail: rawDesc
-        ? `${spec.detailNote}\n\n原始病理档案注记：${rawDesc}`
+        ? `${spec.detailNote}\n\nWikimedia 图档说明：${rawDesc}`
         : spec.detailNote,
       imageUrl: buildProxyUrl(rawImgUrl),
       sourceUrl:

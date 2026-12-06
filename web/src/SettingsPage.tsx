@@ -8,7 +8,6 @@ import {
   UserRound,
   MessageCircle,
   SlidersHorizontal,
-  Smile,
 } from "lucide-react";
 import { request, today, type ReminderSettings } from "./api";
 import { ArrowDownToLine } from "./icons";
@@ -18,32 +17,25 @@ import AccountProfilePanel from "./AccountProfilePanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
-import MascotSettingsPanel from "./MascotSettingsPanel";
 import ChatSettingsPanel from "./ChatSettingsPanel";
 import {
   isSidebarWidgetId,
   sidebarWidgetOptions,
   type SidebarWidgetId,
 } from "./SidebarWidget";
-import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 import type { MascotSettingsState } from "./useMascotSettings";
 import ResourcePanel from "./ResourcePanel";
-import type { SpeechSettingsState } from "./useSpeechSettings";
 import "./settings.css";
 
 interface Props {
-  speechSettings: SpeechSettingsState;
   user: AccountUser;
   onProfileSaved: (user: AccountUser) => void;
   mascotSettings: MascotSettingsState;
-  personalityTesting: boolean;
-  onPersonalityTestingChange: (open: boolean) => void;
+  onPickVoice: (providerId: string) => void;
   navigationContainer: HTMLElement | null;
-  targetSection?: SettingsSectionId;
+  target?: SettingsTarget;
   onSectionOpened: () => void;
   themeToggle: ReactNode;
-  theme: MascotTheme;
-  mascotAppearance: MascotAppearance;
   autoRipple: boolean;
   onChangeAutoRipple: (checked: boolean) => void;
   sidebarWidget: SidebarWidgetId;
@@ -60,7 +52,6 @@ interface Props {
 const SECTIONS = [
   { id: "profile", label: "个人资料", icon: UserRound },
   { id: "appearance", label: "外观与体验", icon: SlidersHorizontal },
-  { id: "mascot", label: "玩偶设置", icon: Smile },
   { id: "llm-providers", label: "模型供应商", icon: Cpu },
   { id: "mascot-chat", label: "AI 聊天设置", icon: MessageCircle },
   { id: "ai-advice", label: "AI 动态劝告", icon: Bot },
@@ -69,20 +60,20 @@ const SECTIONS = [
 ] as const;
 
 export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
+export type SettingsTarget = {
+  section: SettingsSectionId;
+  providerKind?: "text" | "speech";
+};
 
 export default function SettingsPage({
   user,
   onProfileSaved,
   mascotSettings,
-  personalityTesting,
-  onPersonalityTestingChange,
-  speechSettings,
+  onPickVoice,
   navigationContainer,
-  targetSection,
+  target,
   onSectionOpened,
   themeToggle,
-  theme,
-  mascotAppearance,
   autoRipple,
   onChangeAutoRipple,
   sidebarWidget,
@@ -98,20 +89,17 @@ export default function SettingsPage({
   const [providerKind, setProviderKind] = useState<"text" | "speech">("text");
   const [activeSection, setActiveSection] =
     useState<SettingsSectionId>("profile");
-  const [voicePicker, setVoicePicker] = useState<{
-    providerId: string;
-    revision: number;
-  }>();
   const { providers, setProviders, providerLoadError, reload } = mascotSettings;
 
   useEffect(() => {
-    if (!targetSection) return;
+    if (!target) return;
     const frame = requestAnimationFrame(() => {
-      jumpTo(targetSection);
+      if (target.providerKind) setProviderKind(target.providerKind);
+      jumpTo(target.section);
       onSectionOpened();
     });
     return () => cancelAnimationFrame(frame);
-  }, [targetSection, onSectionOpened]);
+  }, [target, onSectionOpened]);
 
   function openProviders(kind: "text" | "speech") {
     setProviderKind(kind);
@@ -266,26 +254,6 @@ export default function SettingsPage({
           </section>
 
           <section
-            id="settings-sec-mascot"
-            className="settings-section"
-            aria-labelledby="settings-mascot-title"
-          >
-            <div className="settings-section-head">
-              <h2 id="settings-mascot-title">玩偶设置</h2>
-            </div>
-            <MascotSettingsPanel
-              speechSettings={speechSettings}
-              voicePicker={voicePicker}
-              onOpenProviders={() => openProviders("speech")}
-              appearance={mascotAppearance}
-              theme={theme}
-              config={mascotSettings}
-              testing={personalityTesting}
-              onTestingChange={onPersonalityTestingChange}
-            />
-          </section>
-
-          <section
             id="settings-sec-llm-providers"
             className="settings-section"
             aria-labelledby="settings-llm-title"
@@ -299,21 +267,7 @@ export default function SettingsPage({
                 kind={providerKind}
                 onKindChange={setProviderKind}
                 providers={providers}
-                onPickVoice={(providerId) => {
-                  setVoicePicker((current) => ({
-                    providerId,
-                    revision: (current?.revision ?? 0) + 1,
-                  }));
-                  setActiveSection("mascot");
-                  requestAnimationFrame(() => {
-                    const picker = document.getElementById("speech-provider");
-                    picker?.focus({ preventScroll: true });
-                    picker?.scrollIntoView({
-                      behavior: "smooth",
-                      block: "center",
-                    });
-                  });
-                }}
+                onPickVoice={onPickVoice}
                 onChange={(next) => {
                   setProviders(next);
                   onAdviceChanged();

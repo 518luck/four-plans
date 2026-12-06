@@ -71,9 +71,8 @@ export default function BoardChatInput({
   const [draft, setDraft] = useState("");
   const [chosenModel, setChosenModel] = useState<ChatModelBinding | null>(null);
   const [preferredEffort, setPreferredEffort] = useState<ReasoningEffort>();
-  const [sessionId, setSessionId] = useState<string>();
   const [topic, setTopic] = useState<
-    (PlanTopic & { sessionId?: string }) | null
+    (PlanTopic & { replied?: boolean }) | null
   >(null);
   const firstSend = useRef<{ content: string; id: string } | null>(null);
   const [pending, setPending] = useState(false);
@@ -201,8 +200,8 @@ export default function BoardChatInput({
       return;
     }
     const activeTopic = topic ?? offer;
-    const targetSession = activeTopic ? topic?.sessionId : sessionId;
-    if (activeTopic && !targetSession && firstSend.current?.content !== message) {
+    const opening = activeTopic && !topic?.replied ? activeTopic.opening : undefined;
+    if (opening && firstSend.current?.content !== message) {
       firstSend.current = {
         content: message,
         id: crypto.randomUUID().replaceAll("-", ""),
@@ -221,15 +220,11 @@ export default function BoardChatInput({
       const result = await sendAiChatMessage(
         {
           content: message,
-          sessionId: targetSession,
-          space: targetSession ? undefined : "mascot",
-          opening:
-            activeTopic && !targetSession ? activeTopic.opening : undefined,
-          requestId:
-            activeTopic && !targetSession ? firstSend.current?.id : undefined,
+          space: "mascot",
+          opening,
+          requestId: opening ? firstSend.current?.id : undefined,
           ...selected,
           reasoningEffort: effortOverride,
-          persona: config.settings?.mascotPersona ?? config.settings?.persona,
         },
         controller.signal,
         (delta) => {
@@ -239,9 +234,9 @@ export default function BoardChatInput({
       );
       if (controller.signal.aborted) return;
       if (activeTopic) {
-        setTopic({ ...activeTopic, sessionId: result.session.id });
+        setTopic({ ...activeTopic, replied: true });
         firstSend.current = null;
-      } else setSessionId(result.session.id);
+      }
       setChosenModel({
         providerId: result.session.providerId,
         model: result.session.model,

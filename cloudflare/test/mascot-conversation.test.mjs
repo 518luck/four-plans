@@ -1,0 +1,113 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { fixture } from "./fixture.mjs";
+
+test("one mascot conversation per Shanghai day shares history, diary and proactive replies", async (t) => {
+  const prompts = [];
+  const models = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const { model, messages } = await request.json();
+      prompts.push(messages);
+      models.push(model);
+      return Response.json({
+        choices: [{ message: { content: "好，记下了。" } }],
+      });
+    },
+  });
+  const conversation = "/api/assistant/conversation";
+  async function json(method, path, body, status = 200) {
+    const result = await f.send(method, path, body);
+    assert.equal(result.status, status, await result.clone().text());
+    return result.json();
+  }
+  await json("GET", conversation, undefined, 401);
+  await f.setup();
+  assert.deepEqual(await json("GET", conversation), {
+    date: "2026-10-13",
+    messages: [],
+  });
+  const binding = { providerId: "fixture", model: "fixture-model" };
+  await json("PUT", "/api/settings/llm-providers", {
+    id: binding.providerId,
+    name: "测试模型",
+    protocol: "openai",
+    baseUrl: "https://chat.test/v1",
+    defaultModel: binding.model,
+    apiKey: "test-key",
+  });
+  await json("PUT", "/api/assistant/settings", binding);
+  await json("PUT", "/api/assistant/diary", {
+    content: "保留日记里的蓝色便签。",
+    version: 0,
+  });
+  await f.create("today", "2026-10-13", "今天的项目计划");
+
+  const pastId = "1".repeat(24);
+  const earlier = "2026-10-13T00:10:00.000Z";
+  await f.db.batch([
+    f.db
+      .prepare(
+        `INSERT INTO ai_chat_sessions
+          (id, title, space, provider_id, model, created_at, updated_at)
+         VALUES (?, '已有多云对话', 'mascot', ?, 'old-model', ?, ?)`,
+      )
+      .bind(pastId, binding.providerId, earlier, earlier),
+    f.db
+      .prepare(
+        `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at)
+                  VALUES (?, ?, 'user', '已经确认会议时间', '', ?)`,
+      )
+      .bind("2".repeat(24), pastId, earlier),
+  ]);
+
+  const send = (input) =>
+    json("POST", "/api/chat/send", {
+      ...binding,
+      space: "mascot",
+      ...input,
+    });
+  const first = await json("POST", "/api/chat/send", {
+    sessionId: pastId,
+    content: "继续准备会议",
+  });
+  assert.notEqual(first.session.id, pastId);
+  assert.equal(first.session.model, binding.model);
+  assert.equal(models[0], binding.model);
+  assert.ok(prompts[0].some(({ content }) => content === "已经确认会议时间"));
+  assert.match(prompts[0][0].content, /蓝色便签/);
+  assert.match(prompts[0][0].content, /今天的项目计划/);
+
+  const opening = {
+    content: "好，继续聊",
+    requestId: "a".repeat(32),
+    opening: { kind: "smallTalk", lineId: "welcome" },
+  };
+  const second = await send(opening);
+  assert.equal(second.session.id, first.session.id);
+  assert.deepEqual(await send(opening), second);
+  assert.equal(prompts.length, 2);
+  assert.doesNotMatch(prompts[1][0].content, /今天的项目计划/);
+
+  const direct = await send({ content: "今天还有哪些计划？" });
+  assert.equal(direct.session.id, first.session.id);
+  assert.match(prompts[2][0].content, /今天的项目计划/);
+
+  const today = await json("GET", conversation);
+  assert.equal(today.messages.length, 8);
+  assert.deepEqual(
+    today.messages
+      .filter(({ role }) => role === "user")
+      .map(({ content }) => content),
+    ["已经确认会议时间", "继续准备会议", "好，继续聊", "今天还有哪些计划？"],
+  );
+  await f.now("2026-10-13T16:00:00.000Z");
+  assert.deepEqual(await json("GET", conversation), {
+    date: "2026-10-14",
+    messages: [],
+  });
+  const next = await send({ content: "换一天再聊" });
+  assert.notEqual(next.session.id, first.session.id);
+  assert.match(prompts[3][0].content, /蓝色便签/);
+  assert.ok(!prompts[3].some(({ content }) => content === "继续准备会议"));
+});

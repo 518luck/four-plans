@@ -27,7 +27,6 @@ export type {
   QuitWarningItem,
   QuitWarningMode,
   QuitWarningsResponse,
-  QuitCoachBaseline,
   QuitCoachEpisode,
   QuitCoachFollowupStats,
   QuitCoachRescueResponse,
@@ -41,6 +40,8 @@ export type {
 import type {
   AiChatRole,
   AiChatRoleInput,
+  AiChatSkillInput,
+  AiChatSkillSummary,
   AiChatSendInput,
   AiChatSendResponse,
   AiChatStreamEvent,
@@ -49,6 +50,7 @@ import type {
   AiChatSessionPatch,
   AiChatSessionSummary,
   AiChatSpace,
+  MascotConversation,
   GeneratedSmallTalk,
   SmallTalkScene,
   LlmProviderConfig,
@@ -58,7 +60,6 @@ import type {
   QuitAdviceModelsResponse,
   QuitAdviceProtocol,
   QuitAdviceSettings,
-  QuitCoachBaseline,
   QuitCoachRescueResponse,
   QuitCoachState,
   QuitCoachStrategyFeedback,
@@ -207,17 +208,6 @@ export function updateQuitCoachEpisode(
   });
 }
 
-export function saveQuitCoachBaseline(generation: string, baseline: QuitCoachBaseline) {
-  return request<QuitCoachState>("/api/quit/coach/baseline", {
-    method: "PUT",
-    body: jsonBody({ generation, baseline }),
-  });
-}
-
-export function clearQuitCoachMemory() {
-  return request<QuitCoachState>("/api/quit/coach/memory", { method: "DELETE" });
-}
-
 export async function saveQuitProfile(input: {
   startedAt: string;
   cigarettesPerDay: number;
@@ -347,15 +337,37 @@ export function generateMascotSmallTalk(
 
 const AI_CHAT_SESSIONS_PATH = "/api/chat/sessions";
 const AI_CHAT_ROLES_PATH = "/api/chat/roles";
+const AI_CHAT_SKILLS_PATH = "/api/chat/skills";
 
 export function listAiChatRoles(signal?: AbortSignal) {
   return request<{ roles: AiChatRole[] }>(AI_CHAT_ROLES_PATH, { signal });
 }
 
 export function saveAiChatRole(role: AiChatRoleInput, id?: string) {
-  return request<AiChatRole>(id ? `${AI_CHAT_ROLES_PATH}/${encodeURIComponent(id)}` : AI_CHAT_ROLES_PATH, {
-    method: id ? "PUT" : "POST",
-    body: jsonBody(role),
+  return request<AiChatRole>(
+    id ? `${AI_CHAT_ROLES_PATH}/${encodeURIComponent(id)}` : AI_CHAT_ROLES_PATH,
+    {
+      method: id ? "PUT" : "POST",
+      body: jsonBody(role),
+    },
+  );
+}
+
+export function listAiChatSkills(signal?: AbortSignal) {
+  return request<{ skills: AiChatSkillSummary[] }>(AI_CHAT_SKILLS_PATH, { signal });
+}
+
+export function createAiChatSkill(skill: AiChatSkillInput) {
+  return request<AiChatSkillSummary>(AI_CHAT_SKILLS_PATH, {
+    method: "POST",
+    body: jsonBody(skill),
+  });
+}
+
+export function importAiChatSkill(markdown: string) {
+  return request<AiChatSkillSummary>(AI_CHAT_SKILLS_PATH, {
+    method: "PUT",
+    body: jsonBody({ markdown }),
   });
 }
 
@@ -369,6 +381,10 @@ export function getAiChatSession(id: string) {
   return request<AiChatSessionDetail>(
     `${AI_CHAT_SESSIONS_PATH}/${encodeURIComponent(id)}`,
   );
+}
+
+export function getMascotConversation(signal: AbortSignal) {
+  return request<MascotConversation>("/api/assistant/conversation", { signal });
 }
 
 export function updateAiChatSession(id: string, patch: AiChatSessionPatch) {

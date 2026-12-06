@@ -3,7 +3,8 @@ import { test } from "node:test";
 import { fixture } from "./fixture.mjs";
 
 const weatherUrl = "https://pianam.cn/weather-mcp/mcp";
-const weatherTool = "mcp__weather__query_weather";
+const weatherTool = "mcp__weather__weather_query_weather";
+const weatherRemoteTool = "weather.query_weather";
 const weatherArguments = { city: "上海", days: 1 };
 const weatherResult = "上海，阴，6–12°C。";
 const chatModel = "deepseek-flash";
@@ -167,6 +168,11 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
           return completion([{ content: "截断前已经生成了正文。" }], "length");
         if (message.content === "你好")
           return completion([{ content: "你好！" }], "stop");
+        if (message.content === "今天什么天气？") {
+          assert.match(body.messages[0].content, /缺少城市等必填参数时，先向用户确认/);
+          assert.ok(body.tools.some(({ function: tool }) => tool.name === weatherTool));
+          return completion([{ content: "你想查哪个城市的天气？" }], "stop");
+        }
         return completion(
           [
             { role: "assistant", reasoning_content: "需要查询上海天气。" },
@@ -214,9 +220,13 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
               request.url === weatherUrl
                 ? [
                     {
-                      name: "query_weather",
+                      name: weatherRemoteTool,
                       description: weatherDescription,
                       inputSchema: weatherSchema,
+                    },
+                    {
+                      name: "weather.unapproved_extra_tool",
+                      inputSchema: { type: "object" },
                     },
                   ]
                 : [
@@ -278,7 +288,7 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
     },
   });
   assert.equal(config.status, 200);
-  const send = (content, headers) =>
+  const send = (content, headers, space = "chat") =>
     f.send(
       "POST",
       "/api/chat/send",
@@ -287,12 +297,15 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
         providerId: "fixture",
         model: chatModel,
         includeContext: false,
+        space,
       },
       headers,
     );
-  const weather = await send("上海今天天气怎么样？", {
-    Accept: "application/x-ndjson",
-  });
+  const weather = await send(
+    "上海今天天气怎么样？",
+    { Accept: "application/x-ndjson" },
+    "mascot",
+  );
   assert.equal(weather.status, 200, await weather.clone().text());
   const events = (await weather.text())
     .trim()
@@ -316,7 +329,7 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
   assert.ok(discovery.some(({ header }) => header === "example"));
   assert.equal(requests[0].tool_choice, "auto");
   assert.deepEqual(calls, [
-    { url: weatherUrl, name: "query_weather", arguments: weatherArguments },
+    { url: weatherUrl, name: weatherRemoteTool, arguments: weatherArguments },
   ]);
   const [assistant, tool] = requests[1].messages.slice(-2);
   assert.equal(assistant.reasoning_content, "需要查询上海天气。");
@@ -333,6 +346,13 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
   assert.equal(calls.length, 1);
   assert.deepEqual(unapprovedRequests, []);
   assert.deepEqual(terminated, ["weather-session", "weather-session"]);
+
+  await t.test("mascot weather queries with no city ask for the required parameter", async () => {
+    const result = await send("今天什么天气？", undefined, "mascot");
+    assert.equal(result.status, 200, await result.clone().text());
+    assert.equal((await result.json()).assistantMessage.content, "你想查哪个城市的天气？");
+    assert.equal(calls.length, 1);
+  });
 
   await t.test(
     "a text-only model retries once with the original text request",
@@ -388,19 +408,21 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
   );
 
   await t.test(
-    "an explicit empty list turns off even the preset weather tool",
+    "a disabled server or empty allowlist turns off the preset weather tool",
     async () => {
-      const result = await f.send("PUT", "/api/settings/mcp", {
-        mcpServers: { weather: { url: weatherUrl, allowedTools: [] } },
-      });
-      assert.equal(result.status, 200);
-      const discoveries = discovery.length;
-      assert.equal(
-        (await send("你好", { Accept: "application/x-ndjson" })).status,
-        200,
-      );
-      assert.equal(discovery.length, discoveries);
-      assert.equal(requests.at(-1).tools, undefined);
+      for (const option of [{ enabled: false }, { allowedTools: [] }]) {
+        const result = await f.send("PUT", "/api/settings/mcp", {
+          mcpServers: { weather: { url: weatherUrl, ...option } },
+        });
+        assert.equal(result.status, 200);
+        const discoveries = discovery.length;
+        assert.equal(
+          (await send("你好", { Accept: "application/x-ndjson" })).status,
+          200,
+        );
+        assert.equal(discovery.length, discoveries);
+        assert.equal(requests.at(-1).tools, undefined);
+      }
     },
   );
 });

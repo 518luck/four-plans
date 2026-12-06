@@ -202,11 +202,25 @@ export interface LlmProviderConfig {
 export interface AiChatRoleInput {
   name: string;
   instructions: string;
+  description?: string;
 }
 export interface AiChatRole extends AiChatRoleInput {
   id: string;
+  description: string;
 }
-export const AI_CHAT_ROLE_LIMITS = { name: 40, instructions: 4000 } as const;
+export const AI_CHAT_ROLE_LIMITS = {
+  name: 40,
+  description: 160,
+  instructions: 4000,
+} as const;
+export interface AiChatSkillSummary {
+  name: string;
+  description: string;
+}
+export interface AiChatSkillInput extends AiChatSkillSummary {
+  instructions: string;
+}
+export const AI_CHAT_SKILL_FILE_MAX_BYTES = 64 * 1024;
 export interface SpeechBinding {
   providerId: string;
   model: string;
@@ -221,19 +235,19 @@ export interface MascotChatSettings {
   personalityOverrides?: PersonalityOverrides;
 }
 export type AiChatSpace = "chat" | "mascot";
-export const MASCOT_DIARY_LIMIT = 16_000;
+export const DIARY_NOTE_LIMIT = 16_000;
 
-export interface MascotNote {
+export interface DiaryNote {
   content: string;
   version: number;
 }
 
 export interface MascotDiaryDay {
-  note: MascotNote;
+  note: DiaryNote;
   activities: string[];
 }
 
-export interface MascotDiaryCard {
+export interface DiaryCard {
   date: string;
   preview: string;
 }
@@ -262,6 +276,10 @@ export interface AiChatMessage {
 }
 export interface AiChatSessionDetail {
   session: AiChatSessionSummary;
+  messages: AiChatMessage[];
+}
+export interface MascotConversation {
+  date: string;
   messages: AiChatMessage[];
 }
 export interface AiChatSendResponse {

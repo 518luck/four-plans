@@ -234,16 +234,17 @@ export default function QuitAdviceCard({
             </button>
             <button
               type="button"
-              className="quit-text-action"
+              className="icon-button quote-refresh"
               disabled={loading}
+              aria-label="换一条"
+              title="换一条"
               onClick={() => void loadAdvice(currentTextRef.current)}
             >
               {loading ? (
-                <LoaderCircle size={12} className="spin" />
+                <LoaderCircle size={12} className="spin" aria-hidden="true" />
               ) : (
-                <RefreshCw size={12} />
+                <RefreshCw size={12} aria-hidden="true" />
               )}
-              换一条
             </button>
             <button
               type="button"

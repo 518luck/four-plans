@@ -209,8 +209,6 @@ export async function buildAssistantContext(
     lines.push(
       `本轮无烟：${Math.floor(hours / 24)} 天 ${Math.floor(hours % 24)} 小时，约少抽 ${Math.round(avoided)} 支，省下 ${saved.toFixed(1)} 元。`,
     );
-  } else {
-    lines.push("尚未设置戒烟起点。");
   }
   if (quit.triggerStats.length > 0) {
     const triggers = quit.triggerStats

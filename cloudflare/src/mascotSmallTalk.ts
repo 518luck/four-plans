@@ -8,16 +8,17 @@ import {
   personalityLimits,
   personalityTuning,
 } from "../../shared/mascotPersonalities.mjs";
+import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { loadMascotSettings } from "./assistant";
 import { equal } from "./auth";
 import { bad, HttpError } from "./domain";
 import { requestLlmText, requireLlmProvider } from "./llm";
-import { requireAiChatRole } from "./aiChatRoles";
+import { resolveMascotRole } from "./aiChatRoles";
 
 const scenes = {
-  timed: "用户正在浏览计划，到了适合搭话的时间。",
-  operation: "用户刚在计划界面做了一个操作，具体操作未知。",
-  finished: "用户做完了今天的计划，可以简短回应这个进展。",
+  timed: "用户停留在计划总览。简单打招呼，或问用户现在是否想一起梳理计划。",
+  operation: "用户刚在计划界面做了一个操作。具体操作和目的未知，此时适合轻声表示可以帮忙。",
+  finished: "今日计划里的任务都标记为完成。简单祝贺这一进展即可。",
 } satisfies Record<SmallTalkScene, string>;
 
 async function smallTalkProof(
@@ -105,19 +106,16 @@ export async function generateSmallTalk(
     tuning = { ...tuning, voice, smallTalkGuide: guide };
   }
   const provider = await requireLlmProvider(db, settings);
-  const role = settings.mascotPersona
-    ? await requireAiChatRole(db, settings.mascotPersona)
-    : null;
+  const { role } = await resolveMascotRole(db, settings);
   const spec = provider.models.find(({ id }) => id === settings.model);
   const text = (
     await requestLlmText(provider, settings.model, {
       system: [
-        "你是四格计划的陪伴玩偶。用自然的简体中文主动搭一句话，只输出一句短话，可问一个轻松的问题。",
-        "依据场景自然起话题。避免套话、连续追问、编造用户经历或声称知道未提供的具体操作。",
+        "你是四格计划的陪伴玩偶。只输出一句简短、自然的口语。",
+        "用户还没开口，搭话要轻一点。只提场景明确给出的事实。时间只用来选择合适的问候。不要猜测用户的习惯、作息或操作意图，也不要追问无关的二选一问题。",
         "近期搭话仅用于避重。换一个话题或角度，不要改写近期说过的句子。",
-        `当前性格是「${personalities[personality].label}」。${tuning.voice}`,
-        role &&
-          `当前角色是「${role.name}」。参考其中适合主动搭话的语气和话题：${role.instructions}`,
+        `只参考以下性格的语气，保持一句话：「${personalities[personality].label}」。${tuning.voice}`,
+        `当前角色是「${role.name}」。只参考其中适合主动搭话的语气，话题以场景为准：${role.instructions}`,
         tuning.smallTalkGuide &&
           `用户偏好的搭话方向是 ${tuning.smallTalkGuide}`,
       ]
@@ -132,8 +130,9 @@ export async function generateSmallTalk(
         }),
         近期搭话: recent ?? [],
       }),
-      maxTokens: 96,
       maxOutputTokens: spec?.maxOutputTokens,
+      reasoningEffort: getReasoningOptions(provider.protocol, settings.model)
+        ?.levels[0],
       timeoutMs: 15_000,
       signal,
     })

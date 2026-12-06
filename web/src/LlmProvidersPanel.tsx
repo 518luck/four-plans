@@ -645,7 +645,7 @@ function LlmProviderForm({
                 </button>
               </div>
               <p className="llm-hint">
-                保存供应商后，可在「玩偶设置 → 语音朗读」选择模型和音色并试听。
+                保存供应商后，可在「助手配置 → 语音朗读」选择模型和音色并试听。
               </p>
             </>
           )}

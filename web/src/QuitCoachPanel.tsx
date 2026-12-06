@@ -1,31 +1,25 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Bookmark, ChevronDown, LoaderCircle, Wind } from "lucide-react";
+import { LoaderCircle, Wind } from "lucide-react";
 import {
   ApiError,
-  clearQuitCoachMemory,
   getQuitCoachState,
   requestQuitRescue,
-  saveQuitCoachBaseline,
   updateQuitCoachEpisode,
   type QuitCoachEpisode,
   type QuitCoachRescueResponse,
   type QuitCoachState,
 } from "./api";
-import { HoldToConfirmButton, type BoopFaceUpdate } from "./interactions";
+import type { BoopFaceUpdate } from "./interactions";
 import MascotReplyBubble, { MascotReplyPortal } from "./MascotReplyBubble";
 import QuitCoachFollowups, {
+  QuitCoachHistory,
   pendingSmokingWindows,
 } from "./QuitCoachFollowups";
 import QuitCoachStats from "./QuitCoachStats";
+import type { QuitView } from "./SidebarQuickRail";
 
 const HOUR_MS = 3_600_000;
 const OUTCOME_DURATIONS = [HOUR_MS, 24 * HOUR_MS];
-const BASELINE_FIELDS = [
-  ["motivation", "我为什么想戒烟"],
-  ["rewardGoal", "想给自己的奖励"],
-  ["dependencyNote", "想记住的吸烟习惯"],
-] as const;
-
 function coachSnapshot(state: QuitCoachState) {
   const serverMs = Date.parse(state.serverNow);
   return {
@@ -38,6 +32,8 @@ function coachSnapshot(state: QuitCoachState) {
 }
 
 export default function QuitCoachPanel({
+  view,
+  title,
   renderHeader,
   replyAnchor,
   onOpenSettings,
@@ -48,6 +44,8 @@ export default function QuitCoachPanel({
   onNotify,
   onUnauthorized,
 }: {
+  view: QuitView;
+  title: string;
   renderHeader: (action: ReactNode) => ReactNode;
   replyAnchor: HTMLDivElement | null;
   onOpenSettings?: () => void;
@@ -58,6 +56,7 @@ export default function QuitCoachPanel({
   onNotify: (message: string, error?: boolean) => void;
   onUnauthorized: () => void;
 }) {
+  const showTracking = view === "quit";
   const [snapshot, setSnapshot] = useState<{
     state?: QuitCoachState;
     clockOffset: number;
@@ -244,27 +243,37 @@ export default function QuitCoachPanel({
 
   return (
     <>
-      {renderHeader(
-        <button
-          ref={rescueButton}
-          type="button"
-          className="button quit-rescue-button"
-          disabled={busy}
-          onClick={rescue}
-        >
-          {operation === "rescue" ? (
-            <LoaderCircle size={16} className="spin" aria-hidden="true" />
-          ) : (
-            <Wind size={16} aria-hidden="true" />
-          )}
-          {operation === "rescue"
-            ? "正在获取建议"
-            : activeEpisode
-              ? "换个方法"
-              : "帮我缓一缓"}
-        </button>,
+      {!showTracking ? (
+        <header className="quit-heading">
+          <h1>{title}</h1>
+        </header>
+      ) : (
+        renderHeader(
+          <button
+            ref={rescueButton}
+            type="button"
+            className="button quit-rescue-button"
+            disabled={busy}
+            onClick={rescue}
+          >
+            {operation === "rescue" ? (
+              <LoaderCircle size={16} className="spin" aria-hidden="true" />
+            ) : (
+              <Wind size={16} aria-hidden="true" />
+            )}
+            {operation === "rescue"
+              ? "正在获取建议"
+              : activeEpisode
+                ? "换个方法"
+                : "帮我缓一缓"}
+          </button>,
+        )
       )}
-      <section className="quit-coach" aria-label="戒烟救急与回访">
+      <section
+        className="quit-coach"
+        aria-label="戒烟救急"
+        hidden={!showTracking || (!rescueError && !reply)}
+      >
         {rescueError && (
           <div className="quit-coach-row-heading quit-coach-error" role="alert">
             <span>{rescueError.message}</span>
@@ -302,7 +311,7 @@ export default function QuitCoachPanel({
           </div>
         )}
         <MascotReplyPortal anchor={replyAnchor}>
-          {reply?.kind === "action" && (
+          {showTracking && reply?.kind === "action" && (
             <MascotReplyBubble
               name={mascotName}
               text={reply.comfort.text}
@@ -336,97 +345,56 @@ export default function QuitCoachPanel({
             </MascotReplyBubble>
           )}
         </MascotReplyPortal>
-        {state && (
-          <QuitCoachFollowups
-            key={state.generation}
-            episodes={[...followups.values()].sort(
-              (a, b) => b.startedAtMs - a.startedAtMs,
-            )}
-            generation={state.generation}
-            busy={busy}
-            onSave={(operation) => void save(operation, "回访已保存")}
-          />
-        )}
-        {state && (
-          <div className="quit-coach-extras">
-            {state.recentEpisodes.length > 0 && (
-              <QuitCoachStats state={state} />
-            )}
-            <details className="quit-coach-memory">
-              <summary>
-                <span className="coach-extra-icon">
-                  <Bookmark size={17} aria-hidden="true" />
-                </span>
-                <span>戒烟备忘</span>
-                <ChevronDown size={15} aria-hidden="true" />
-              </summary>
-              <form
-                className="quit-coach-fields"
-                key={JSON.stringify([state.generation, state.baseline])}
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  const form = new FormData(event.currentTarget);
-                  const baseline = Object.fromEntries(
-                    BASELINE_FIELDS.map(([name]) => [
-                      name,
-                      String(form.get(name) ?? ""),
-                    ]),
-                  );
-                  void save(
-                    () => saveQuitCoachBaseline(state.generation, baseline),
-                    "戒烟备忘已保存",
-                  );
-                }}
-              >
-                {BASELINE_FIELDS.map(([name, label]) => (
-                  <label key={name}>
-                    {label}
-                    <input
-                      name={name}
-                      maxLength={200}
-                      defaultValue={state.baseline[name]}
-                    />
-                  </label>
-                ))}
-                <button
-                  type="submit"
-                  className="button small secondary"
-                  disabled={busy}
-                >
-                  保存备忘
-                </button>
-              </form>
-              <div className="quit-coach-clear">
-                <span>清除戒烟备忘和回访记录后，触发原因会重新统计。</span>
-                <HoldToConfirmButton
-                  label="长按清除记忆"
-                  disabled={busy}
-                  className="button small danger"
-                  onConfirm={() =>
-                    save(async () => {
-                      const next = await clearQuitCoachMemory();
-                      setReply(undefined);
-                      return next;
-                    }, "教练记忆已清除")
-                  }
-                />
-              </div>
-            </details>
-          </div>
-        )}
-        {readError && (
-          <div className="quit-coach-row-heading" role="alert">
-            <span>{readError}</span>
-            <button
-              type="button"
-              className="button small secondary"
-              onClick={() => setReload((value) => value + 1)}
-            >
-              重新读取
-            </button>
-          </div>
-        )}
       </section>
+      {!showTracking && !state && !readError && (
+        <div className="quit-loading" role="status">
+          <LoaderCircle size={22} className="spin" aria-hidden="true" />
+          正在读取{title}…
+        </div>
+      )}
+      {state && (
+        <section
+          className="quit-coach"
+          aria-label="戒烟回访"
+          hidden={showTracking}
+        >
+          {followups.size > 0 ? (
+            <QuitCoachFollowups
+              key={state.generation}
+              episodes={[...followups.values()].sort(
+                (a, b) => b.startedAtMs - a.startedAtMs,
+              )}
+              generation={state.generation}
+              busy={busy}
+              onSave={(operation) => void save(operation, "回访已保存")}
+            />
+          ) : (
+            <p className="quit-followup-status">
+              {state.recentEpisodes.length > 0
+                ? "暂无待回访"
+                : "还没有回访记录"}
+            </p>
+          )}
+          {state.recentEpisodes.length > 0 && (
+            <div className="quit-coach-extras">
+              <QuitCoachStats state={state} />
+            </div>
+          )}
+          <QuitCoachHistory episodes={state.recentEpisodes} />
+        </section>
+      )}
+      {readError && (
+        <div className="quit-coach-row-heading" role="alert">
+          <span>{readError}</span>
+          <button
+            type="button"
+            className="button small secondary"
+            onClick={() => setReload((value) => value + 1)}
+          >
+            重新读取
+          </button>
+        </div>
+      )}
     </>
   );
 }

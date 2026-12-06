@@ -1,8 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
-  Eye,
-  EyeOff,
   HeartPulse,
   LoaderCircle,
   Maximize2,
@@ -27,7 +25,6 @@ import {
   WARNING_ROTATE_MS,
 } from "./quitWarningCache";
 
-const BLUR_STORAGE_KEY = "four-plans-quit-warning-blur";
 const MODE_STORAGE_KEY = "four-plans-quit-gallery-mode";
 
 /** 肺部正向修复与病变警示双视角图集：带预热缓存、5 分钟同步轮换与无闪烁切换 */
@@ -45,14 +42,6 @@ export default function QuitWarningGallery({
       return "warning";
     }
   });
-  const [masked, setMasked] = useState(() => {
-    try {
-      return localStorage.getItem(BLUR_STORAGE_KEY) === "1";
-    } catch {
-      return false;
-    }
-  });
-
   const [batch, setBatch] = useState(() => getInitialWarningBatch(mode));
   const [refreshing, setRefreshing] = useState(false);
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
@@ -72,12 +61,6 @@ export default function QuitWarningGallery({
       mountedRef.current = false;
     };
   }, []);
-
-  useEffect(() => {
-    try {
-      localStorage.setItem(BLUR_STORAGE_KEY, masked ? "1" : "0");
-    } catch {}
-  }, [masked]);
 
   useEffect(() => {
     try {
@@ -240,7 +223,6 @@ export default function QuitWarningGallery({
   }, [active]);
 
   const isRecovery = mode === "recovery";
-  const isMasked = !isRecovery && masked;
 
   return (
     <>
@@ -273,25 +255,15 @@ export default function QuitWarningGallery({
               type="button"
               className="button small secondary"
               disabled={refreshing}
+              aria-label="换一批"
+              title="换一批"
               onClick={() => void switchBatch(mode, true)}
             >
               {refreshing ? (
-                <LoaderCircle className="spin" size={13} />
+                <LoaderCircle className="spin" size={13} aria-hidden="true" />
               ) : (
-                <RefreshCw size={13} />
+                <RefreshCw size={13} aria-hidden="true" />
               )}
-              换一批
-            </button>
-            <button
-              type="button"
-              className="button small secondary quit-warning-mask"
-              disabled={isRecovery}
-              aria-pressed={isMasked}
-              title={isRecovery ? "柔焦遮挡仅用于病变警示图片" : undefined}
-              onClick={() => setMasked((v) => !v)}
-            >
-              <EyeOff size={13} aria-hidden="true" />
-              柔焦遮挡
             </button>
           </div>
         </div>
@@ -304,30 +276,25 @@ export default function QuitWarningGallery({
               className="quit-warning-card"
               onClick={() => setActive(item)}
             >
-              <div
-                className={`quit-warning-media${isMasked ? " is-masked" : ""}`}
-              >
+              <div className="quit-warning-media">
                 {failedIds[item.id] ? (
-                  <span className="quit-warning-mask-tip">图片暂时加载失败</span>
+                  <span className="quit-warning-image-error">
+                    图片暂时加载失败
+                  </span>
                 ) : (
-                  <img
-                    src={item.imageUrl}
-                    alt={item.title}
-                    onError={() =>
-                      setFailedIds((prev) => ({ ...prev, [item.id]: true }))
-                    }
-                  />
+                  <>
+                    <img
+                      src={item.imageUrl}
+                      alt={item.title}
+                      onError={() =>
+                        setFailedIds((prev) => ({ ...prev, [item.id]: true }))
+                      }
+                    />
+                    <span className="quit-warning-zoom-tip" aria-hidden="true">
+                      <Maximize2 size={13} />
+                    </span>
+                  </>
                 )}
-                {isMasked && !failedIds[item.id] ? (
-                  <span className="quit-warning-mask-tip">
-                    <Eye size={14} />
-                    点击查看警示实图
-                  </span>
-                ) : !failedIds[item.id] ? (
-                  <span className="quit-warning-zoom-tip" aria-hidden="true">
-                    <Maximize2 size={13} />
-                  </span>
-                ) : null}
               </div>
               <div className="quit-warning-body">
                 <span className="quit-warning-cat">{item.category}</span>

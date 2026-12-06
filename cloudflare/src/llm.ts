@@ -449,6 +449,33 @@ function positiveTokenLimit(...values: unknown[]): number | undefined {
   );
 }
 
+async function fetchAnthropicOutputLimit(
+  baseUrl: string,
+  model: string,
+  headers: Headers,
+  signal: AbortSignal,
+) {
+  const { url } = normalizeModelsEndpoint(baseUrl, "anthropic");
+  url.pathname += `/${encodeURIComponent(model)}`;
+  const response = await fetch(url, { headers, signal, redirect: "manual" });
+  if (!response.ok) {
+    void response.body?.cancel().catch(() => {});
+    throw new HttpError(
+      502,
+      `无法读取 Claude 模型的输出上限（HTTP ${response.status}）`,
+      "ai_failed",
+    );
+  }
+  const data = (await response.json().catch(() => null)) as {
+    max_tokens?: unknown;
+    max_output_tokens?: unknown;
+  } | null;
+  const limit = positiveTokenLimit(data?.max_tokens, data?.max_output_tokens);
+  if (limit === undefined)
+    throw new HttpError(502, "供应商未提供 Claude 模型的输出上限", "ai_failed");
+  return limit;
+}
+
 function joinTextBlocks(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
@@ -546,8 +573,9 @@ export function requestLlmText(
   }: {
     system: string;
     user: string;
-    maxTokens: number;
+    maxTokens?: number;
     maxOutputTokens?: number;
+    reasoningEffort?: ReasoningEffort;
     temperature?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
@@ -575,7 +603,7 @@ export async function requestLlmMessages(
   }: {
     system: string;
     messages: { role: "user" | "assistant"; content: string }[];
-    maxTokens: number;
+    maxTokens?: number;
     maxOutputTokens?: number;
     temperature?: number;
     reasoningEffort?: ReasoningEffort;
@@ -587,12 +615,10 @@ export async function requestLlmMessages(
   const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
   const anthropic = provider.protocol === "anthropic";
   const reasoningModel = !anthropic && isOpenAiReasoningModel(model);
-  const outputTokens = llmOutputTokens(
-    provider.protocol,
-    model,
-    maxTokens,
-    maxOutputTokens,
-  );
+  const outputTokens =
+    maxTokens === undefined
+      ? undefined
+      : llmOutputTokens(provider.protocol, model, maxTokens, maxOutputTokens);
   const effort =
     reasoningEffort ??
     getReasoningOptions(provider.protocol, model)?.defaultLevel ??
@@ -603,19 +629,6 @@ export async function requestLlmMessages(
       : anthropic && effort
         ? { output_config: { effort } }
         : { reasoning_effort: effort };
-  const body = anthropic
-    ? { model, max_tokens: outputTokens, system, messages, ...effortParams }
-    : {
-        model,
-        ...(reasoningModel
-          ? { max_completion_tokens: outputTokens }
-          : { max_tokens: outputTokens, temperature }),
-        ...effortParams,
-        messages: [
-          { role: reasoningModel ? "developer" : "system", content: system },
-          ...messages,
-        ],
-      };
   const headers = llmHeaders(provider.protocol, provider.apiKey);
   headers.set("Content-Type", "application/json");
   if (onDelta) headers.set("Accept", "text/event-stream");
@@ -627,15 +640,43 @@ export async function requestLlmMessages(
     : timeout;
   let response: Response;
   try {
+    const body = anthropic
+      ? {
+          model,
+          max_tokens:
+            outputTokens ??
+            maxOutputTokens ??
+            (await fetchAnthropicOutputLimit(
+              provider.baseUrl,
+              model,
+              headers,
+              signal,
+            )),
+          system,
+          messages,
+          ...effortParams,
+        }
+      : {
+          model,
+          ...(reasoningModel
+            ? { max_completion_tokens: outputTokens }
+            : { max_tokens: outputTokens, temperature }),
+          ...effortParams,
+          messages: [
+            { role: reasoningModel ? "developer" : "system", content: system },
+            ...messages,
+          ],
+        };
     response = await fetch(endpoint, {
       method: "POST",
       headers,
       body: JSON.stringify(onDelta ? { ...body, stream: true } : body),
       signal,
     });
-  } catch {
+  } catch (error) {
     if (clientSignal?.aborted)
       throw new HttpError(499, "已停止生成", "cancelled");
+    if (error instanceof HttpError && !timeout.aborted) throw error;
     throw new HttpError(
       400,
       timeout.aborted

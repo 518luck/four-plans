@@ -188,6 +188,7 @@ export default function MascotSpeechPanel({
                 </div>
                 <select
                   id="speech-provider"
+                  autoFocus={Boolean(initialProviderId)}
                   value={selected?.id ?? ""}
                   onChange={(e) =>
                     edit(

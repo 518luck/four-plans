@@ -3,6 +3,7 @@ interface RemoteMcpServer {
   url: string;
   headers?: Record<string, string>;
   allowedTools?: string[];
+  enabled?: boolean;
 }
 
 interface LocalMcpServer {
@@ -18,6 +19,22 @@ export interface McpConfig {
 }
 
 export const mcpConfigMaxBytes = 64 * 1024;
+
+const publicWeatherEndpoints = new Set([
+  "https://pianam.cn/weather-mcp/mcp",
+  "https://mcp.pianam.cn/weather-mcp/mcp",
+]);
+
+export function mcpAllowedTools(server: RemoteMcpServer): readonly string[] {
+  if (server.allowedTools !== undefined) return server.allowedTools;
+  if (
+    publicWeatherEndpoints.has(new URL(server.url).href) &&
+    !Object.keys(server.headers ?? {}).length
+  ) {
+    return ["weather.query_weather"];
+  }
+  return [];
+}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -61,7 +78,8 @@ export function validateMcpConfig(value: unknown): McpConfig {
       );
     if (!isObject(server))
       throw new Error(`「${name}」的配置必须是 JSON 对象。`);
-    const { type, url, headers, command, args, env, allowedTools } = server;
+    const { type, url, headers, command, args, env, allowedTools, enabled } =
+      server;
     if (type === "stdio" || (type === undefined && command !== undefined)) {
       if (
         typeof command !== "string" ||
@@ -116,14 +134,17 @@ export function validateMcpConfig(value: unknown): McpConfig {
           ))
       )
         throw new Error(`「${name}」的 allowedTools 必须是工具名称数组。`);
+      if (enabled !== undefined && typeof enabled !== "boolean")
+        throw new Error(`「${name}」的 enabled 必须是布尔值。`);
       if (
         Object.keys(server).some(
-          (key) => !["type", "url", "headers", "allowedTools"].includes(key),
+          (key) =>
+            !["type", "url", "headers", "allowedTools", "enabled"].includes(
+              key,
+            ),
         )
       )
-        throw new Error(
-          `「${name}」的远程配置只支持 type、url、headers 和 allowedTools。`,
-        );
+        throw new Error(`「${name}」的远程配置字段不受支持。`);
     }
   }
   return value as unknown as McpConfig;

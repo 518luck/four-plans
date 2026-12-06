@@ -1,3 +1,4 @@
+import AiChatRoleOptions from "./AiChatRoleOptions";
 import MascotSpeechPanel from "./MascotSpeechPanel";
 import type { SpeechSettingsState } from "./useSpeechSettings";
 import {
@@ -10,10 +11,12 @@ import { LiquidToggle } from "./interactions";
 import MascotSkinPicker from "./MascotSkinPicker";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 import type { MascotSettingsState } from "./useMascotSettings";
+import "./settings.css";
 
 export default function MascotSettingsPanel({
   speechSettings,
-  voicePicker,
+  voiceProviderId,
+  onManageRoles,
   onOpenProviders,
   appearance,
   theme,
@@ -22,7 +25,8 @@ export default function MascotSettingsPanel({
   onTestingChange,
 }: {
   speechSettings: SpeechSettingsState;
-  voicePicker?: { providerId: string; revision: number };
+  voiceProviderId?: string;
+  onManageRoles: () => void;
   onOpenProviders: () => void;
   appearance: MascotAppearance;
   theme: MascotTheme;
@@ -40,6 +44,9 @@ export default function MascotSettingsPanel({
   const format = (minutes: number) =>
     unit === "分钟" ? minutes : Math.round(minutes * 60);
   const interval = min === max ? format(min) : `${format(min)}–${format(max)}`;
+  const defaultRoleName = config.roles?.find(
+    ({ id }) => id === config.selectedPersona,
+  )?.name;
 
   return (
     <>
@@ -108,6 +115,40 @@ export default function MascotSettingsPanel({
         )}
       </fieldset>
       <div className="settings-list">
+        <div className="settings-row mascot-role-row">
+          <label htmlFor="mascot-role">
+            助手角色
+            {!config.selectedMascotPersona &&
+              config.selectedPersona === "quit_coach" && (
+                <small>有戒烟档案时跟随该角色，否则使用通用助手。</small>
+              )}
+          </label>
+          <div className="mascot-role-controls">
+            <select
+              id="mascot-role"
+              value={config.selectedMascotPersona}
+              disabled={!config.settings || !config.roles || config.saving}
+              onChange={({ target }) => config.changeMascotPersona(target.value)}
+            >
+              <option value="">
+                {defaultRoleName
+                  ? `跟随 AI 聊天默认角色（${defaultRoleName}）`
+                  : "跟随 AI 聊天默认角色"}
+              </option>
+              <AiChatRoleOptions roles={config.roles} />
+            </select>
+            <button
+              className="button secondary small"
+              type="button"
+              onClick={onManageRoles}
+            >
+              管理角色与技能
+            </button>
+          </div>
+        </div>
+        {config.saveError?.field === "mascotRole" && (
+          <p className="mascot-chat-error" role="alert">{config.saveError.message}</p>
+        )}
         <div className="settings-row">
           <span>
             主动聊天
@@ -126,8 +167,7 @@ export default function MascotSettingsPanel({
         </div>
       </div>
       <MascotSpeechPanel
-        key={voicePicker?.revision}
-        initialProviderId={voicePicker?.providerId}
+        initialProviderId={voiceProviderId}
         speech={speechSettings}
         providers={config.providers}
         providerError={config.providerLoadError}

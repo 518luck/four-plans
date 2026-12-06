@@ -82,6 +82,7 @@ export async function runChatAgent(
   modelId: string,
   {
     system,
+    systemWithTools,
     history,
     prompt,
     limits,
@@ -91,6 +92,7 @@ export async function runChatAgent(
     tools = [],
   }: {
     system: string;
+    systemWithTools: string;
     history: TextMessage[];
     prompt: string;
     limits: ChatModelLimits;
@@ -126,14 +128,11 @@ export async function runChatAgent(
     stopReason: "stop",
     timestamp,
   });
-  const messages: Message[] = [
-    { role: "system", content: system, timestamp },
-    ...history.map((message) =>
-      message.role === "assistant"
-        ? assistant(message.content)
-        : { role: "user" as const, content: message.content, timestamp },
-    ),
-  ];
+  const messages: Message[] = history.map((message) =>
+    message.role === "assistant"
+      ? assistant(message.content)
+      : { role: "user", content: message.content, timestamp },
+  );
 
   let failure: unknown;
   // Keep text-only requests compatible with providers that use the existing adapter.
@@ -297,7 +296,17 @@ export async function runChatAgent(
   const run = (withTools: boolean) =>
     runAgentLoop(
       [{ role: "user", content: prompt, timestamp }],
-      { messages, tools: withTools ? tools : [] },
+      {
+        messages: [
+          {
+            role: "system",
+            content: withTools ? systemWithTools : system,
+            timestamp,
+          },
+          ...messages,
+        ],
+        tools: withTools ? tools : [],
+      },
       { model, convertToLlm: (messages) => messages },
       (event) => {
         if (

@@ -1,8 +1,11 @@
 import { useId, useRef } from "react";
 import {
+  BookOpen,
   BotMessageSquare,
   CigaretteOff,
   CircleHelp,
+  ClipboardList,
+  Ellipsis,
   FolderOpen,
   LogOut,
   Settings2,
@@ -13,22 +16,46 @@ import type { AccountUser } from "../../shared/contracts";
 import AccountAvatar from "./AccountAvatar";
 import { ChartColumnIncreasing, LayoutGrid, RecurringIcon } from "./icons";
 
-export const navigation = [
-  ["chat", "AI 聊天", BotMessageSquare],
+const chat = ["chat", "AI 聊天", BotMessageSquare] as const;
+const settings = ["settings", "个人设置", Settings2] as const;
+export const workspaceNavigation = [
   ["board", "计划总览", LayoutGrid],
   ["statistics", "计划统计", ChartColumnIncreasing],
   ["recurring", "持久计划", RecurringIcon],
   ["review", "找回计划", FolderOpen],
+] as const;
+export const otherNavigation = [
   ["quit", "戒烟追踪", CigaretteOff],
-  ["settings", "个人设置", Settings2],
+  ["diary", "我的日记", BookOpen],
+] as const;
+export const quitFollowupsNavigation = [
+  "quit-followups",
+  "回访记录",
+  ClipboardList,
+] as const;
+export const navigation = [
+  chat,
+  ...workspaceNavigation,
+  ...otherNavigation,
+  quitFollowupsNavigation,
+  settings,
 ] as const;
 export type View = (typeof navigation)[number][0];
-const shortcutNavigation = ["board", "chat", "settings"].flatMap((view) =>
-  navigation.filter(([key]) => key === view),
-);
-export const workspaceNavigation = navigation.filter(
-  ([key]) => key !== "chat" && key !== "settings",
-);
+export type QuitView = "quit" | (typeof quitFollowupsNavigation)[0];
+
+export function isQuitView(view: View): view is QuitView {
+  return view === "quit" || view === quitFollowupsNavigation[0];
+}
+
+export function isOtherView(view: View) {
+  return isQuitView(view) || view === "diary";
+}
+const shortcutNavigation = [
+  workspaceNavigation[0],
+  chat,
+  ["other", "其他", Ellipsis],
+  settings,
+] as const;
 
 export default function SidebarQuickRail({
   view,
@@ -50,31 +77,37 @@ export default function SidebarQuickRail({
   const accountPopover = useRef<HTMLDivElement>(null);
   return (
     <nav className="sidebar-quick-rail" aria-label="快捷导航">
-      {shortcutNavigation.map(([key, label, Icon]) => (
-        <button
-          key={key}
-          type="button"
-          className="quick-rail-button"
-          aria-label={label}
-          aria-current={view === key ? "page" : undefined}
-          title={label}
-          onClick={() => onNavigate(key)}
-        >
-          {view === key && (
-            <motion.span
-              aria-hidden="true"
-              className="quick-rail-pill"
-              layoutId={reduced ? undefined : "quick-rail-active-pill"}
-              transition={{
-                type: "tween",
-                duration: 0.22,
-                ease: "easeOut",
-              }}
-            />
-          )}
-          <Icon size={19} aria-hidden="true" />
-        </button>
-      ))}
+      {shortcutNavigation.map(([key, label, Icon]) => {
+        const active = key === "other" ? isOtherView(view) : view === key;
+        const destination = key === "other" ? (active ? view : "quit") : key;
+        return (
+          <button
+            key={key}
+            type="button"
+            className="quick-rail-button"
+            aria-label={label}
+            aria-current={
+              active ? (key === "other" ? "true" : "page") : undefined
+            }
+            title={label}
+            onClick={() => onNavigate(destination)}
+          >
+            {active && (
+              <motion.span
+                aria-hidden="true"
+                className="quick-rail-pill"
+                layoutId={reduced ? undefined : "quick-rail-active-pill"}
+                transition={{
+                  type: "tween",
+                  duration: 0.22,
+                  ease: "easeOut",
+                }}
+              />
+            )}
+            <Icon size={19} aria-hidden="true" />
+          </button>
+        );
+      })}
       <div className="quick-rail-tools">
         <button
           type="button"

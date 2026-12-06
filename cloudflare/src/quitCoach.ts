@@ -646,40 +646,6 @@ async function updateEpisode(
   return loadQuitCoachState(db, now);
 }
 
-async function saveBaseline(
-  db: DB,
-  now: Date,
-  request: Request,
-): Promise<QuitCoachState> {
-  const body = await input(request, ["generation", "baseline"]);
-  const generation = text(body.generation);
-  const raw = body.baseline;
-  if (!raw || typeof raw !== "object" || Array.isArray(raw))
-    bad("请填写基线设定");
-  const baseline: QuitCoachBaseline = {};
-  const fields = {
-    motivation: "核心动机",
-    rewardGoal: "奖励目标",
-    dependencyNote: "依赖备注",
-  } as const;
-  for (const key of Object.keys(fields) as (keyof QuitCoachBaseline)[]) {
-    const value = limitedText(
-      (raw as Record<string, unknown>)[key],
-      200,
-      fields[key],
-    );
-    if (value) baseline[key] = value;
-  }
-  const result = await db
-    .prepare(
-      "UPDATE quit_coach_state SET baseline_json=? WHERE user_id=1 AND generation=?",
-    )
-    .bind(JSON.stringify(baseline), generation)
-    .run();
-  if (!result.meta.changes) memoryConflict();
-  return loadQuitCoachState(db, now);
-}
-
 export async function quitCoachRoute(
   request: Request,
   db: DB,
@@ -694,9 +660,6 @@ export async function quitCoachRoute(
   const episode = path.match(/^\/coach\/episodes\/([a-f0-9]{24})$/);
   if (episode && request.method === "PATCH") {
     return Response.json(await updateEpisode(db, now, request, episode[1]));
-  }
-  if (path === "/coach/baseline" && request.method === "PUT") {
-    return Response.json(await saveBaseline(db, now, request));
   }
   if (path === "/coach/memory" && request.method === "DELETE") {
     await db.batch(resetQuitCoachMemory(db, now.getTime()));

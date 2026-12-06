@@ -1,17 +1,20 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUp,
   BookOpen,
   Check,
+  ChevronDown,
   Copy,
+  Ellipsis,
   LoaderCircle,
+  MessageCircle,
   PanelLeft,
   Pencil,
   Plus,
-  Plug,
+  Settings2,
+  Smile,
   Square,
   Trash2,
-  UsersRound,
   X,
 } from "lucide-react";
 import type {
@@ -20,20 +23,23 @@ import type {
   AiChatSessionPatch,
   AiChatSessionSummary,
   AiChatSpace,
+  MascotConversation,
 } from "../../shared/contracts";
 import {
   ApiError,
   cancelAiChatSend,
   deleteAiChatSession,
   getAiChatSession,
+  getMascotConversation,
   sendAiChatMessage,
+  today,
   updateAiChatSession,
 } from "./api";
+import AiChatRoleOptions from "./AiChatRoleOptions";
 import ChatMarkdown from "./ChatMarkdown";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
-import MascotDiary from "./MascotDiary";
-import McpConfigPanel from "./McpConfigPanel";
-import AiChatRolesPanel from "./AiChatRolesPanel";
+import DiaryPage from "./DiaryPage";
+import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
 import { ChatMessageInput } from "./ChatMessageInput";
 import { getChatModels } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
@@ -46,9 +52,26 @@ type HistoryAction =
   | { id: string; kind: "rename"; title: string }
   | { id: string; kind: "delete" };
 
+type ChatSection = "chat" | "mascot" | "diary" | "assistant-config" | "more";
+
+export type ChatDestination =
+  | { section: "chat" | "mascot" }
+  | { section: "assistant-config"; voiceProviderId: string };
+
+const emptyConversation = {
+  detail: null as AiChatSessionDetail | null,
+  options: {} as AiChatSessionPatch,
+  draft: "",
+  sendError: "",
+  notice: "",
+};
+
 export default function AiChatPage({
   config,
   mascotName,
+  assistantSettings,
+  destination,
+  onDestinationOpened,
   onOpenOverview,
   onOpenProviders,
   onMascotChange,
@@ -56,34 +79,53 @@ export default function AiChatPage({
 }: {
   config: MascotSettingsState;
   mascotName: string;
+  assistantSettings: (
+    voiceProviderId: string | undefined,
+    onManageRoles: () => void,
+  ) => ReactNode;
+  destination: ChatDestination | null;
+  onDestinationOpened: () => void;
   onOpenOverview: () => void;
   onOpenProviders: () => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
 }) {
   const historyId = useId();
-  const historyListId = useId();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [historySpace, setHistorySpace] = useState<AiChatSpace>("chat");
-  const [section, setSection] = useState<"chat" | "diary" | "mcp" | "roles">(
-    "chat",
-  );
+  const [section, setSection] = useState<ChatSection>("chat");
+  const [moreTab, setMoreTab] = useState<ChatMoreTab>("mcp");
+  const [voiceProviderId, setVoiceProviderId] = useState<string>();
+  const assistantGroup = useRef<HTMLDetailsElement>(null);
   const [diaryOpened, setDiaryOpened] = useState(false);
+  const inConversation = section === "chat" || section === "mascot";
+  const space = section === "mascot" ? "mascot" : "chat";
   const showDiary = section === "diary";
-  const showMcp = section === "mcp";
-  const showRoles = section === "roles";
   const { roles, roleLoadError } = config;
   const chatHistory = useChatHistory("chat", onUnauthorized);
-  const mascotHistory = useChatHistory("mascot", onUnauthorized);
-  const showingMascotHistory = historySpace === "mascot";
-  const [detail, setDetail] = useState<AiChatSessionDetail | null>(null);
-  const [loadingId, setLoadingId] = useState<string | null>(null);
-  const [newOptions, setNewOptions] = useState<AiChatSessionPatch>({});
-  const [draft, setDraft] = useState("");
-  const [pending, setPending] = useState("");
+  const [mascotConversation, setMascotConversation] =
+    useState<MascotConversation>();
+  const [mascotLoadError, setMascotLoadError] = useState("");
+  const [mascotReload, setMascotReload] = useState(0);
+  const [conversations, setConversations] = useState({
+    chat: emptyConversation,
+    mascot: emptyConversation,
+  });
+  const {
+    detail,
+    options: newOptions,
+    draft,
+    sendError,
+    notice,
+  } = conversations[space];
+  const [chatLoadingId, setChatLoadingId] = useState<string | null>(null);
+  const loadingId = space === "chat" ? chatLoadingId : null;
+  const [pendingSend, setPendingSend] = useState<{
+    space: AiChatSpace;
+    content: string;
+  } | null>(null);
+  const pending = pendingSend?.space === space ? pendingSend.content : "";
+  const waitingForMascot = pendingSend?.space === "mascot";
   const [stopping, setStopping] = useState(false);
-  const [sendError, setSendError] = useState("");
-  const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
   const [historyAction, setHistoryAction] = useState<HistoryAction | null>(
     null,
@@ -101,8 +143,11 @@ export default function AiChatPage({
   const options = session ?? newOptions;
   const persona = options.persona ?? config.settings?.persona;
   const includeContext = options.includeContext ?? true;
-  const busy = Boolean(pending || loadingId || saving || stopping);
-  const isEmpty = !detail && !pending && !loadingId;
+  const busy = Boolean(pendingSend || chatLoadingId || saving || stopping);
+  const isEmpty = space === "chat" && !detail && !pending && !loadingId;
+  const messages =
+    (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
+    [];
 
   const explicitBinding =
     session || (newOptions.providerId ? newOptions : null);
@@ -142,67 +187,177 @@ export default function AiChatPage({
   );
 
   useEffect(() => {
+    if (!destination) return;
+    if (destination.section !== "chat" && assistantGroup.current)
+      assistantGroup.current.open = true;
+    setVoiceProviderId(
+      destination.section === "assistant-config"
+        ? destination.voiceProviderId
+        : undefined,
+    );
+    setSection(destination.section);
+    setDrawerOpen(false);
+    onDestinationOpened();
+  }, [destination, onDestinationOpened]);
+
+  useEffect(() => {
+    if (section !== "mascot" || waitingForMascot) return;
+    let day = today();
+    let load: AbortController | undefined;
+    function refresh() {
+      const current = today();
+      if (current !== day) {
+        day = current;
+        setMascotConversation(undefined);
+      }
+      load?.abort();
+      const request = new AbortController();
+      load = request;
+      setMascotLoadError("");
+      void getMascotConversation(request.signal)
+        .then((conversation) => {
+          if (!request.signal.aborted) setMascotConversation(conversation);
+        })
+        .catch((cause: Error) => {
+          if (request.signal.aborted) return;
+          if (cause instanceof ApiError && cause.status === 401)
+            onUnauthorized();
+          else setMascotLoadError(cause.message);
+        });
+    }
+    refresh();
+    const timer = window.setInterval(() => {
+      if (day !== today()) refresh();
+    }, 30_000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      load?.abort();
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [mascotReload, onUnauthorized, section, waitingForMascot]);
+
+  useEffect(() => {
     onMascotChange({
-      typing:
-        section === "chat" && Boolean(draft.trim()) && !pending && !loadingId,
-      waiting: Boolean(pending),
+      typing: inConversation && Boolean(draft.trim()) && !pending && !loadingId,
+      waiting: Boolean(pendingSend),
     });
-  }, [draft, pending, loadingId, onMascotChange, section]);
+  }, [draft, pending, pendingSend, loadingId, onMascotChange, inConversation]);
 
   useEffect(() => {
     const viewport = scroll.current;
     if (viewport) viewport.scrollTop = viewport.scrollHeight;
-  }, [session?.id, detail?.messages.length, pending]);
+  }, [
+    session?.id,
+    messages.length,
+    mascotConversation?.date,
+    pending,
+    inConversation,
+  ]);
 
-  function report(cause: unknown, show = setError) {
+  function patchConversation(
+    patch: Partial<typeof emptyConversation>,
+    target: AiChatSpace = space,
+  ) {
+    setConversations((current) => ({
+      ...current,
+      [target]: { ...current[target], ...patch },
+    }));
+  }
+
+  function openSection(next: ChatSection) {
+    setSection(next);
+    if (next !== "assistant-config") setVoiceProviderId(undefined);
+    setDrawerOpen(false);
+    if (next === "diary") setDiaryOpened(true);
+  }
+
+  function openRoleCatalog() {
+    setMoreTab("skills");
+    openSection("more");
+  }
+
+  function report(cause: unknown, show: (message: string) => void = setError) {
     if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
     else show((cause as Error).message);
   }
 
   function applySession(saved: AiChatSessionSummary) {
-    const history = saved.space === "mascot" ? mascotHistory : chatHistory;
-    history.save(saved);
-    setDetail((current) =>
-      current?.session.id === saved.id
-        ? { ...current, session: saved }
-        : current,
-    );
+    chatHistory.save(saved);
+    setConversations((current) => {
+      const conversation = current[saved.space];
+      if (conversation.detail?.session.id !== saved.id) return current;
+      return {
+        ...current,
+        [saved.space]: {
+          ...conversation,
+          detail: { ...conversation.detail, session: saved },
+        },
+      };
+    });
   }
 
   function clearComposer() {
-    setDraft("");
-    setNotice("");
-    setSendError("");
     setError("");
     setCopied("");
     setHistoryAction(null);
   }
 
-  function newChat(role?: string) {
-    setSection("chat");
-    setHistorySpace("chat");
-    selection.current++;
-    setLoadingId(null);
-    setDetail(null);
-    setNewOptions(role ? { persona: role } : {});
+  function continueInChat() {
+    if (busy) return;
+    if (!messages.length) return;
+    let firstMessage = messages.length - 1;
+    while (firstMessage > 0 && messages[firstMessage].role !== "user")
+      firstMessage--;
+    const lastTurn = messages.slice(
+      messages[firstMessage].role === "user" ? firstMessage : -1,
+    );
+    const excerpt = lastTurn
+      .map(
+        ({ role, content }) => `${role === "user" ? "我" : mascotName}：${content}`,
+      )
+      .join("\n\n");
+    const context = `接着聊我和${mascotName}今天讨论的内容：\n${excerpt}`;
+    const existingDraft = conversations.chat.draft;
+    const nextDraft = existingDraft
+      ? `${existingDraft}\n\n${context}`
+      : context;
+    if ([...nextDraft].length > 4000) {
+      setError(
+        "带入的内容和已有草稿超过 4000 字。可以复制需要的片段到 AI 聊天。",
+      );
+      return;
+    }
+    patchConversation({ ...emptyConversation, draft: nextDraft }, "chat");
     clearComposer();
-    setDrawerOpen(false);
+    openSection("chat");
+  }
+
+  function newChat(role?: string) {
+    selection.current++;
+    setChatLoadingId(null);
+    patchConversation(
+      { ...emptyConversation, options: role ? { persona: role } : {} },
+      "chat",
+    );
+    clearComposer();
+    openSection("chat");
   }
 
   async function openSession(id: string) {
-    setSection("chat");
-    setDrawerOpen(false);
-    if (id === session?.id && !loadingId) return;
+    openSection("chat");
+    if (id === conversations.chat.detail?.session.id && !chatLoadingId) return;
     const request = ++selection.current;
-    setLoadingId(id);
+    setChatLoadingId(id);
     clearComposer();
     try {
       const loaded = await getAiChatSession(id);
-      if (request === selection.current) setDetail(loaded);
+      if (request === selection.current)
+        patchConversation({ ...emptyConversation, detail: loaded }, "chat");
     } catch (cause) {
       if (request === selection.current) report(cause);
     } finally {
-      if (request === selection.current) setLoadingId(null);
+      if (request === selection.current) setChatLoadingId(null);
     }
   }
 
@@ -221,20 +376,19 @@ export default function AiChatPage({
 
   function changeOptions(patch: AiChatSessionPatch) {
     if (session) void saveSession(session.id, patch);
-    else setNewOptions((value) => ({ ...value, ...patch }));
+    else patchConversation({ options: { ...newOptions, ...patch } });
   }
 
-  async function removeSession(
-    id: string,
-    history: ReturnType<typeof useChatHistory>,
-  ) {
+  async function removeSession(id: string) {
     setSaving(true);
     setError("");
     try {
       await deleteAiChatSession(id);
-      history.remove(id);
+      chatHistory.remove(id);
       setHistoryAction(null);
-      if (session?.id === id) newChat();
+      if (conversations.chat.detail?.session.id === id) {
+        patchConversation(emptyConversation, "chat");
+      }
     } catch (cause) {
       report(cause);
     } finally {
@@ -257,46 +411,49 @@ export default function AiChatPage({
     };
     sendRequest.current = request;
     setError("");
-    setSendError("");
-    setNotice("");
-    setDraft("");
-    setPending(content);
+    patchConversation({ draft: "", notice: "", sendError: "" });
+    setPendingSend({ space, content });
     try {
       const result = await sendAiChatMessage(
         {
-          sessionId: session?.id,
+          sessionId: space === "chat" ? session?.id : undefined,
+          space,
           requestId: request.id,
           content,
-          persona,
+          persona: space === "chat" ? persona : undefined,
           includeContext,
           ...selected,
         },
         request.controller.signal,
       );
       if (sendRequest.current !== request) return;
-      applySession(result.session);
-      setDetail({
-        session: result.session,
-        messages: [
-          ...(detail?.messages ?? []),
-          result.userMessage,
-          result.assistantMessage,
-        ],
-      });
+      if (space === "chat") {
+        applySession(result.session);
+        patchConversation({
+          detail: {
+            session: result.session,
+            messages: [
+              ...messages,
+              result.userMessage,
+              result.assistantMessage,
+            ],
+          },
+        });
+      }
       onMascotChange({ waiting: false, action: "affirm" });
     } catch (cause) {
       if (sendRequest.current !== request) return;
-      setDraft(content);
+      patchConversation({ draft: content });
       if (cause instanceof ApiError && cause.status === 499) {
-        setNotice("已停止生成");
+        patchConversation({ notice: "已停止生成" });
       } else {
-        report(cause, setSendError);
+        report(cause, (sendError) => patchConversation({ sendError }));
         onMascotChange({ waiting: false, action: "failure" });
       }
     } finally {
       if (sendRequest.current === request) {
         sendRequest.current = null;
-        setPending("");
+        setPendingSend(null);
         setStopping(false);
       }
     }
@@ -312,10 +469,9 @@ export default function AiChatPage({
       if (sendRequest.current !== request || outcome === "completed") return;
       sendRequest.current = null;
       request.controller.abort();
-      setDraft(pending);
-      setPending("");
+      patchConversation({ draft: pending, notice: "已停止生成" });
+      setPendingSend(null);
       setStopping(false);
-      setNotice("已停止生成");
     } catch (cause) {
       if (sendRequest.current !== request) return;
       setStopping(false);
@@ -338,18 +494,18 @@ export default function AiChatPage({
       aria-label="输入栏助手角色"
       value={persona ?? ""}
       disabled={busy || !roles}
-      onChange={(event) => changeOptions({ persona: event.target.value })}
+      onChange={({ target }) => {
+        if (target.value === "__manage_roles") openRoleCatalog();
+        else changeOptions({ persona: target.value });
+      }}
     >
       {!roles?.some(({ id }) => id === persona) && (
         <option value={persona ?? ""} disabled>
           {roleLoadError ? "角色读取失败" : "默认身份"}
         </option>
       )}
-      {roles?.map(({ id, name }) => (
-        <option key={id} value={id}>
-          {name}
-        </option>
-      ))}
+      <AiChatRoleOptions roles={roles} />
+      <option value="__manage_roles">管理角色与技能…</option>
     </select>
   );
 
@@ -402,19 +558,15 @@ export default function AiChatPage({
     </select>
   );
 
-  function renderHistory(
-    history: ReturnType<typeof useChatHistory>,
-    emptyLabel: string,
-  ) {
+  function renderHistory() {
+    const history = chatHistory;
+    const currentId = chatLoadingId ?? conversations.chat.detail?.session.id;
+    const active = section === "chat";
     return (
-      <div
-        id={historyListId}
-        key={historySpace}
-        className="ai-chat-history-list"
-      >
+      <div className="ai-chat-history-list">
         {!history.loading &&
           !history.error &&
-          history.sessions.length === 0 && <p>{emptyLabel}</p>}
+          history.sessions.length === 0 && <p>暂无历史对话</p>}
         {history.sessions.map(({ id, title }) => (
           <div key={id} className="ai-chat-history-item">
             {historyAction?.id === id && historyAction.kind === "rename" ? (
@@ -463,7 +615,7 @@ export default function AiChatPage({
                 <button
                   type="button"
                   disabled={saving}
-                  onClick={() => void removeSession(id, history)}
+                  onClick={() => void removeSession(id)}
                 >
                   删除
                 </button>
@@ -478,20 +630,14 @@ export default function AiChatPage({
             ) : (
               <div
                 className="ai-chat-history-row"
-                data-current={
-                  section === "chat" && (loadingId ?? session?.id) === id
-                }
+                data-current={active && currentId === id}
               >
                 <button
                   type="button"
                   className="ai-chat-history-title"
                   title={title}
-                  aria-current={
-                    section === "chat" && (loadingId ?? session?.id) === id
-                      ? "true"
-                      : undefined
-                  }
-                  disabled={Boolean(pending) || saving}
+                  aria-current={active && currentId === id ? "true" : undefined}
+                  disabled={Boolean(pendingSend) || saving}
                   onClick={() => void openSession(id)}
                 >
                   {title}
@@ -557,6 +703,19 @@ export default function AiChatPage({
     );
   }
 
+  const pageLabel: Record<ChatSection, string> = {
+    chat: "AI 聊天",
+    mascot: `${mascotName}对话`,
+    diary: "日记",
+    "assistant-config": "助手配置",
+    more: "更多",
+  };
+  const assistantLinks = [
+    { id: "mascot", icon: MessageCircle },
+    { id: "diary", icon: BookOpen },
+    { id: "assistant-config", icon: Settings2 },
+  ] as const;
+
   return (
     <section className="ai-chat" aria-label="AI 聊天工作区">
       {drawerOpen && (
@@ -569,15 +728,7 @@ export default function AiChatPage({
       )}
       <header className="ai-chat-topbar workspace-header">
         <WorkspaceBreadcrumb
-          page={
-            showRoles
-              ? "角色管理"
-              : showMcp
-                ? "MCP 配置"
-                : showDiary
-                  ? "日记"
-                  : "AI 聊天"
-          }
+          page={pageLabel[section]}
           onOpenOverview={onOpenOverview}
         />
         <button
@@ -595,7 +746,7 @@ export default function AiChatPage({
           <button
             type="button"
             className="button secondary small"
-            onClick={() => setSection("chat")}
+            onClick={() => openSection("chat")}
           >
             返回聊天
           </button>
@@ -618,117 +769,124 @@ export default function AiChatPage({
           <button
             type="button"
             className="ai-chat-new"
-            disabled={Boolean(pending) || saving}
+            disabled={Boolean(pendingSend) || saving}
             onClick={() => newChat()}
           >
             <Plus size={16} aria-hidden="true" /> 新聊天
           </button>
+          <details className="ai-chat-assistant-group" ref={assistantGroup}>
+            <summary className="ai-chat-sidebar-entry">
+              <Smile size={15} aria-hidden="true" /> 助手
+              <ChevronDown
+                className="ai-chat-assistant-chevron"
+                size={13}
+                aria-hidden="true"
+              />
+            </summary>
+            <div className="ai-chat-assistant-links">
+              {assistantLinks.map(({ id, icon: Icon }) => (
+                <button
+                  key={id}
+                  type="button"
+                  className="ai-chat-sidebar-entry"
+                  aria-current={section === id ? "page" : undefined}
+                  onClick={() => openSection(id)}
+                >
+                  <Icon size={14} aria-hidden="true" /> {pageLabel[id]}
+                </button>
+              ))}
+            </div>
+          </details>
           <button
             type="button"
             className="ai-chat-sidebar-entry"
-            aria-current={showDiary ? "page" : undefined}
-            onClick={() => {
-              setDiaryOpened(true);
-              setSection("diary");
-              setDrawerOpen(false);
-            }}
+            aria-current={section === "more" ? "page" : undefined}
+            onClick={() => openSection("more")}
           >
-            <BookOpen size={15} aria-hidden="true" /> 日记
+            <Ellipsis size={16} aria-hidden="true" /> 更多
           </button>
         </div>
-        <section className="ai-chat-history-section" aria-label="历史对话">
+        <section className="ai-chat-history-section" aria-label="AI 聊天历史">
           <h2>历史对话</h2>
-          <div
-            className="ai-chat-history-filter"
-            role="group"
-            aria-label="聊天记录类型"
-          >
-            <button
-              type="button"
-              aria-pressed={!showingMascotHistory}
-              aria-controls={historyListId}
-              onClick={() => setHistorySpace("chat")}
-            >
-              AI 聊天
-            </button>
-            <button
-              type="button"
-              title={`${mascotName}聊天`}
-              aria-pressed={showingMascotHistory}
-              aria-controls={historyListId}
-              onClick={() => setHistorySpace("mascot")}
-            >
-              {mascotName}聊天
-            </button>
-          </div>
-          {renderHistory(
-            showingMascotHistory ? mascotHistory : chatHistory,
-            showingMascotHistory ? `暂无${mascotName}对话` : "暂无历史对话",
-          )}
+          {renderHistory()}
         </section>
-        <nav className="ai-chat-sidebar-tools" aria-label="聊天配置">
-          <button
-            type="button"
-            className="ai-chat-sidebar-entry"
-            aria-controls="ai-chat-roles"
-            aria-current={showRoles ? "page" : undefined}
-            disabled={busy}
-            onClick={() => {
-              setSection("roles");
-              setDrawerOpen(false);
-            }}
-          >
-            <UsersRound size={15} aria-hidden="true" /> 角色管理
-          </button>
-          <button
-            type="button"
-            className="ai-chat-sidebar-entry"
-            aria-controls="ai-chat-mcp"
-            aria-current={showMcp ? "page" : undefined}
-            onClick={() => {
-              setSection("mcp");
-              setDrawerOpen(false);
-            }}
-          >
-            <Plug size={15} aria-hidden="true" /> MCP 配置
-          </button>
-        </nav>
       </aside>
 
       <div className="ai-chat-main">
+        {section === "assistant-config" && (
+          <section className="ai-chat-section-page" aria-label="助手配置">
+            <h1>助手配置</h1>
+            <div className="settings-section is-last">
+              {assistantSettings(voiceProviderId, openRoleCatalog)}
+            </div>
+          </section>
+        )}
         {diaryOpened && (
           <div className="mascot-diary-wrap" hidden={!showDiary}>
-            <MascotDiary
+            <DiaryPage
+              kind="mascot"
               active={showDiary}
               mascotName={mascotName}
               onUnauthorized={onUnauthorized}
             />
           </div>
         )}
-        <McpConfigPanel visible={showMcp} onUnauthorized={onUnauthorized} />
-        <AiChatRolesPanel
-          visible={showRoles}
-          roles={roles}
-          loadError={roleLoadError}
-          onRetry={config.reload}
-          onSave={config.saveRole}
-          onUse={newChat}
+        <ChatMorePanel
+          visible={section === "more"}
+          tab={moreTab}
+          onTabChange={setMoreTab}
+          config={config}
+          onUseRole={newChat}
+          canStartChat={!busy}
           onUnauthorized={onUnauthorized}
         />
         <div
-          hidden={section !== "chat"}
+          hidden={!inConversation}
           className={isEmpty ? "ai-chat-stage is-empty" : "ai-chat-stage"}
         >
           {!isEmpty && (
             <div className="ai-chat-scroll" ref={scroll}>
-              <div className="ai-chat-thread" aria-label="对话消息">
-                {loadingId ? (
+              <div className="ai-chat-thread" role="region" aria-label="对话消息">
+                {space === "mascot" && (
+                  <header className="mascot-chat-day">
+                    <h1>{pageLabel.mascot}</h1>
+                    {mascotConversation && (
+                      <time dateTime={mascotConversation.date}>
+                        今天 ·{" "}
+                        {mascotConversation.date.slice(5).replace("-", " 月 ")}{" "}
+                        日
+                      </time>
+                    )}
+                  </header>
+                )}
+                {mascotLoadError && space === "mascot" && (
+                  <p className="ai-chat-notice" role="alert">
+                    {mascotLoadError}{" "}
+                    <button
+                      type="button"
+                      className="ai-chat-link"
+                      onClick={() => setMascotReload((value) => value + 1)}
+                    >
+                      重试
+                    </button>
+                  </p>
+                )}
+                {loadingId ||
+                (space === "mascot" &&
+                  !mascotConversation &&
+                  !mascotLoadError) ? (
                   <p className="ai-chat-wait" role="status">
                     <LoaderCircle className="spin" size={16} /> 正在打开对话…
                   </p>
                 ) : (
                   <>
-                    {detail?.messages.map((message) =>
+                    {space === "mascot" &&
+                      mascotConversation &&
+                      !messages.length &&
+                      !pending && (
+                        <p className="mascot-chat-empty">今天想聊些什么？</p>
+                      )}
+                    {messages.map((message) =>
                       message.role === "user" ? (
                         <div className="ai-chat-user" key={message.id}>
                           {message.content}
@@ -837,6 +995,18 @@ export default function AiChatPage({
                 {notice}
               </p>
             )}
+            {space === "mascot" && messages.length > 0 && (
+              <p className="ai-chat-notice">
+                <button
+                  type="button"
+                  className="ai-chat-link"
+                  disabled={busy}
+                  onClick={continueInChat}
+                >
+                  在 AI 聊天中继续
+                </button>
+              </p>
+            )}
             <form
               className="ai-chat-composer"
               onSubmit={(event) => {
@@ -849,27 +1019,32 @@ export default function AiChatPage({
                 value={draft}
                 readOnly={Boolean(pending || loadingId)}
                 aria-label="聊天消息"
-                placeholder="问我任何问题，或者一起理清今天的计划"
+                placeholder={
+                  space === "mascot"
+                    ? `跟${mascotName}说句话`
+                    : "问我任何问题，或者一起理清今天的计划"
+                }
                 onChange={(event) => {
-                  setDraft(event.target.value);
-                  setNotice("");
+                  patchConversation({ draft: event.target.value, notice: "" });
                   setError("");
                 }}
               />
               <div className="ai-chat-composer-bar">
-                {roleSelect}
-                <button
-                  type="button"
-                  className="ai-chat-context"
-                  aria-pressed={includeContext}
-                  disabled={busy}
-                  onClick={() =>
-                    changeOptions({ includeContext: !includeContext })
-                  }
-                >
-                  <span className="ai-chat-context-dot" />{" "}
-                  结合我的计划与戒烟情况
-                </button>
+                {space === "chat" && roleSelect}
+                {space === "chat" && (
+                  <button
+                    type="button"
+                    className="ai-chat-context"
+                    aria-pressed={includeContext}
+                    disabled={busy}
+                    onClick={() =>
+                      changeOptions({ includeContext: !includeContext })
+                    }
+                  >
+                    <span className="ai-chat-context-dot" />{" "}
+                    结合我的计划与戒烟情况
+                  </button>
+                )}
                 {modelSelect}
                 {pending ? (
                   <button

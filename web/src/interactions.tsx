@@ -135,11 +135,13 @@ export function BoopFaceMascot({
   speaking = false,
   feedback,
   typing = false,
+  onOpenAssistant,
 }: BoopFaceState & {
   speaking?: boolean;
   name: string;
   skin: BoopFaceSkin | null;
   ref?: Ref<() => void>;
+  onOpenAssistant?: () => void;
 }) {
   const avatarRef = useRef<BoopFace>(null);
   const playedFeedback = useRef<number>(undefined);
@@ -229,10 +231,14 @@ export function BoopFaceMascot({
       motion="auto"
       role="button"
       tabIndex={0}
-      title={`和${name}打招呼`}
-      aria-label={`和${name}打招呼`}
-      aria-disabled={!canGreet}
+      title={onOpenAssistant ? `打开${name}助手` : `和${name}打招呼`}
+      aria-label={onOpenAssistant ? `打开${name}助手` : `和${name}打招呼`}
+      aria-disabled={!onOpenAssistant && !canGreet}
       onClick={({ currentTarget: avatar }) => {
+        if (onOpenAssistant) {
+          onOpenAssistant();
+          return;
+        }
         schedule(
           { kind: "greet" },
           (action) => void avatar.play(action),
