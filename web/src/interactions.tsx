@@ -8,6 +8,7 @@ import {
   type DetailedHTMLProps,
   type KeyboardEvent,
   type PointerEvent,
+  type ReactNode,
   type Ref,
   type WheelEvent,
 } from "react";
@@ -347,12 +348,14 @@ export function JellyTabs<T extends string>({
   onChange,
   ariaLabel,
   className = "",
+  activeIndicator,
 }: {
   items: JellyTabItem<T>[];
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
   className?: string;
+  activeIndicator?: ReactNode;
 }) {
   const reduced = useReducedMotion();
   const pillId = useId();
@@ -374,7 +377,9 @@ export function JellyTabs<T extends string>({
                 layoutId={pillId}
                 className="jelly-tab-pill"
                 transition={reduced ? { duration: 0 } : JELLY_SPRING}
-              />
+              >
+                {activeIndicator}
+              </motion.span>
             )}
             <span className="jelly-tab-label">
               {item.label}

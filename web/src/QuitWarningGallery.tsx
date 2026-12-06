@@ -2,11 +2,10 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   AlertTriangle,
   HeartPulse,
-  LoaderCircle,
   Maximize2,
-  RefreshCw,
   X,
 } from "lucide-react";
+import { useReducedMotion } from "motion/react";
 import { JellyTabs } from "./interactions";
 import {
   ApiError,
@@ -21,11 +20,13 @@ import {
   prefetchNextWarningBatch,
   preloadWarningImages,
   setCurrentWarningBatch,
+  WARNING_BATCH_SIZE,
   WARNING_PREFETCH_AT_MS,
   WARNING_ROTATE_MS,
 } from "./quitWarningCache";
 
 const MODE_STORAGE_KEY = "four-plans-quit-gallery-mode";
+const CARD_SLIDE_MS = 6000;
 
 /** 肺部正向修复与病变警示双视角图集：带预热缓存、5 分钟同步轮换与无闪烁切换 */
 export default function QuitWarningGallery({
@@ -33,6 +34,7 @@ export default function QuitWarningGallery({
 }: {
   onUnauthorized?: () => void;
 }) {
+  const reducedMotion = useReducedMotion();
   const [mode, setMode] = useState<QuitWarningMode>(() => {
     try {
       return localStorage.getItem(MODE_STORAGE_KEY) === "recovery"
@@ -43,9 +45,13 @@ export default function QuitWarningGallery({
     }
   });
   const [batch, setBatch] = useState(() => getInitialWarningBatch(mode));
-  const [refreshing, setRefreshing] = useState(false);
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [active, setActive] = useState<QuitWarningItem | null>(null);
+  const [pageVisible, setPageVisible] = useState(() => !document.hidden);
+  const playing = pageVisible && !active;
+  const rotation = useRef({ mode, remainingMs: WARNING_ROTATE_MS });
+  const batchRequest = useRef(0);
+  const carousel = useRef<HTMLDivElement>(null);
 
   const batchRef = useRef(batch);
   batchRef.current = batch;
@@ -68,8 +74,21 @@ export default function QuitWarningGallery({
     } catch {}
   }, [mode]);
 
+  useEffect(() => {
+    const updateVisibility = () => setPageVisible(!document.hidden);
+    document.addEventListener("visibilitychange", updateVisibility);
+    return () =>
+      document.removeEventListener("visibilitychange", updateVisibility);
+  }, []);
+
   const switchBatch = useCallback(
-    async (targetMode: QuitWarningMode, isManual = false) => {
+    async (targetMode: QuitWarningMode) => {
+      if (modeRef.current !== targetMode) return;
+      const requestId = ++batchRequest.current;
+      const isCurrent = () =>
+        mountedRef.current &&
+        requestId === batchRequest.current &&
+        modeRef.current === targetMode;
       const ready = getPrefetchedWarningBatch(targetMode);
       if (ready && ready.items.length > 0) {
         clearPrefetchedWarningBatch(targetMode);
@@ -78,140 +97,137 @@ export default function QuitWarningGallery({
           ready.items,
           ready.totalPoolSize,
         );
-        if (modeRef.current === targetMode) {
-          setBatch(updated);
-          setFailedIds({});
-        }
+        setBatch(updated);
+        setFailedIds({});
         return;
       }
-
-      if (isManual) setRefreshing(true);
 
       try {
         const excludeIds =
           batchRef.current.mode === targetMode
             ? batchRef.current.items.map((item) => item.id)
             : [];
-        const res = await getQuitWarnings(4, excludeIds, targetMode);
-        if (!mountedRef.current || res.items.length === 0) return;
+        const res = await getQuitWarnings(
+          WARNING_BATCH_SIZE,
+          excludeIds,
+          targetMode,
+        );
+        if (!isCurrent() || res.items.length === 0) return;
         await preloadWarningImages(res.items);
-        if (!mountedRef.current) return;
+        if (!isCurrent()) return;
         clearPrefetchedWarningBatch(targetMode);
         const updated = setCurrentWarningBatch(
           targetMode,
           res.items,
           res.totalPoolSize,
         );
-        if (modeRef.current === targetMode) {
-          setBatch(updated);
-          setFailedIds({});
-        }
+        setBatch(updated);
+        setFailedIds({});
       } catch (err) {
-        if (!mountedRef.current) return;
+        if (!isCurrent()) return;
         if (err instanceof ApiError && err.status === 401) {
           onUnauthorizedRef.current?.();
-        }
-      } finally {
-        if (mountedRef.current) {
-          setRefreshing(false);
         }
       }
     },
     [],
   );
 
-  // 切换模式时立刻读取该模式的缓存批，并按需静默预备
-  const handleModeChange = (nextMode: QuitWarningMode) => {
-    setMode(nextMode);
-    const cached = getInitialWarningBatch(nextMode);
-    setBatch(cached);
-    setFailedIds({});
-  };
+  const handleModeChange = useCallback(
+    (nextMode: QuitWarningMode) => {
+      if (nextMode === modeRef.current) return;
+      modeRef.current = nextMode;
+      ++batchRequest.current;
+      setMode(nextMode);
+      setFailedIds({});
+      if (getPrefetchedWarningBatch(nextMode)) {
+        void switchBatch(nextMode);
+      } else {
+        setBatch(getInitialWarningBatch(nextMode));
+      }
+    },
+    [switchBatch],
+  );
 
   useEffect(() => {
-    if (batch.isPlaceholder) {
-      void prefetchNextWarningBatch(
-        mode,
-        batch.items.map((x) => x.id),
-        () => onUnauthorizedRef.current?.(),
-      ).then(() => {
-        const next = getPrefetchedWarningBatch(mode);
-        if (mountedRef.current && next && modeRef.current === mode) {
-          setBatch((prev) =>
-            prev.mode === mode
-              ? { ...prev, totalPoolSize: next.totalPoolSize }
-              : prev,
-          );
-        }
-      });
-      return;
-    }
-    if (Date.now() - batch.switchedAt >= WARNING_ROTATE_MS) {
-      void switchBatch(mode, false);
+    if (
+      batch.isPlaceholder ||
+      Date.now() - batch.switchedAt >= WARNING_ROTATE_MS
+    ) {
+      void switchBatch(mode);
     }
   }, [mode, batch.isPlaceholder, batch.switchedAt, switchBatch]);
 
-  // 页面可见且未打开大图预览时：第 4 分钟提前预加载，第 5 分钟无缝切换
+  // 计时独立于图片缓存。页面回到前台或关闭预览后，接着走完剩余时间。
   useEffect(() => {
-    let prefetchTimer: number | undefined;
-    let switchTimer: number | undefined;
+    if (rotation.current.mode !== mode) {
+      rotation.current = { mode, remainingMs: WARNING_ROTATE_MS };
+    }
+    if (!playing) return;
 
-    const clearTimers = () => {
+    const countdown = rotation.current;
+    const startedAt = performance.now();
+    const nextMode = mode === "recovery" ? "warning" : "recovery";
+    const prefetchTimer = window.setTimeout(
+      () => {
+        void prefetchNextWarningBatch(
+          nextMode,
+          getInitialWarningBatch(nextMode).items.map((item) => item.id),
+          () => onUnauthorizedRef.current?.(),
+        );
+      },
+      Math.max(
+        0,
+        countdown.remainingMs - (WARNING_ROTATE_MS - WARNING_PREFETCH_AT_MS),
+      ),
+    );
+    const switchTimer = window.setTimeout(() => {
+      if (!document.hidden) handleModeChange(nextMode);
+    }, countdown.remainingMs);
+
+    return () => {
       window.clearTimeout(prefetchTimer);
       window.clearTimeout(switchTimer);
+      countdown.remainingMs = Math.max(
+        0,
+        countdown.remainingMs - (performance.now() - startedAt),
+      );
     };
+  }, [handleModeChange, mode, playing]);
 
-    const scheduleTimers = () => {
-      clearTimers();
-      if (!batch.items.length || !batch.switchedAt || document.hidden || active) {
-        return;
-      }
-      const elapsed = Date.now() - batch.switchedAt;
+  useEffect(() => {
+    carousel.current?.scrollTo({ left: 0, behavior: "instant" });
+  }, [batch]);
 
-      if (!getPrefetchedWarningBatch(mode)) {
-        const prefetchWait = Math.max(0, WARNING_PREFETCH_AT_MS - elapsed);
-        prefetchTimer = window.setTimeout(() => {
-          if (!document.hidden && !active) {
-            void prefetchNextWarningBatch(
-              mode,
-              batchRef.current.items.map((x) => x.id),
-              () => onUnauthorizedRef.current?.(),
-            );
-          }
-        }, prefetchWait);
-      }
+  useEffect(() => {
+    if (!playing || reducedMotion) return;
 
-      const switchWait = Math.max(0, WARNING_ROTATE_MS - elapsed);
-      switchTimer = window.setTimeout(() => {
-        if (!document.hidden && !active) {
-          void switchBatch(mode, false);
-        }
-      }, switchWait);
-    };
-
-    const onVisibility = () => {
-      if (document.hidden) {
-        clearTimers();
-        return;
-      }
+    const canHover = window.matchMedia("(hover: hover)");
+    const timer = window.setInterval(() => {
+      const track = carousel.current;
       if (
-        !active &&
-        batch.switchedAt > 0 &&
-        Date.now() - batch.switchedAt >= WARNING_ROTATE_MS
+        !track ||
+        document.hidden ||
+        track.contains(document.activeElement) ||
+        (canHover.matches && track.matches(":hover"))
       ) {
-        void switchBatch(mode, false);
         return;
       }
-      scheduleTimers();
-    };
+      const [first, second] = track.children;
+      const end = track.scrollWidth - track.clientWidth;
+      if (!second || end <= 1) return;
 
-    scheduleTimers();
-    document.addEventListener("visibilitychange", onVisibility);
-    return () => {
-      clearTimers();
-      document.removeEventListener("visibilitychange", onVisibility);
-    };
-  }, [active, batch, mode, switchBatch]);
+      const step =
+        second.getBoundingClientRect().left - first.getBoundingClientRect().left;
+      const atEnd = track.scrollLeft >= end - 1;
+      track.scrollTo({
+        left: atEnd ? 0 : Math.min(end, track.scrollLeft + step),
+        behavior: "smooth",
+      });
+    }, CARD_SLIDE_MS);
+
+    return () => window.clearInterval(timer);
+  }, [batch, playing, reducedMotion]);
 
   useEffect(() => {
     if (!active) return;
@@ -237,8 +253,8 @@ export default function QuitWarningGallery({
             <h2>{isRecovery ? "肺部修复与健康图景" : "肺部损伤与病变警示"}</h2>
             <span className="quit-section-count">
               {batch.totalPoolSize > 0
-                ? `Wikimedia 医学档案库 · 共 ${batch.totalPoolSize} 张 · 每 5 分钟切换`
-                : "Wikimedia 医学档案库 · 每 5 分钟切换"}
+                ? `Wikimedia 医学档案库 · 共 ${batch.totalPoolSize} 张 · 每 5 分钟切换分类`
+                : "Wikimedia 医学档案库 · 每 5 分钟切换分类"}
             </span>
           </div>
           <div className="quit-warning-actions">
@@ -246,29 +262,28 @@ export default function QuitWarningGallery({
               ariaLabel="图集视角切换"
               value={mode}
               onChange={handleModeChange}
+              activeIndicator={
+                <span
+                  aria-hidden="true"
+                  className="quit-warning-tab-progress"
+                  data-paused={!playing}
+                  style={{ animationDuration: `${WARNING_ROTATE_MS}ms` }}
+                />
+              }
               items={[
                 { value: "recovery", label: "健康与修复" },
                 { value: "warning", label: "病变警示" },
               ]}
             />
-            <button
-              type="button"
-              className="button small secondary"
-              disabled={refreshing}
-              aria-label="换一批"
-              title="换一批"
-              onClick={() => void switchBatch(mode, true)}
-            >
-              {refreshing ? (
-                <LoaderCircle className="spin" size={13} aria-hidden="true" />
-              ) : (
-                <RefreshCw size={13} aria-hidden="true" />
-              )}
-            </button>
           </div>
         </div>
 
-        <div className="quit-warning-grid">
+        <div
+          className="quit-warning-carousel"
+          ref={carousel}
+          role="region"
+          aria-label="图集图片"
+        >
           {batch.items.map((item) => (
             <button
               key={item.id}

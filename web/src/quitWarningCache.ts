@@ -6,8 +6,12 @@ import {
 
 export const WARNING_ROTATE_MS = 5 * 60 * 1000;
 export const WARNING_PREFETCH_AT_MS = 4 * 60 * 1000;
+export const WARNING_BATCH_SIZE = 8;
 
-const STORAGE_KEY_PREFIX = "four-plans-quit-warnings-v2-";
+const STORAGE_KEYS: Record<QuitWarningMode, string> = {
+  warning: "four-plans-quit-warnings-v4-warning",
+  recovery: "four-plans-quit-warnings-v4-recovery",
+};
 
 function proxyUrl(rawUrl: string): string {
   return `/api/quit/warning-image?url=${encodeURIComponent(rawUrl)}`;
@@ -182,7 +186,7 @@ function writeStorage(state: WarningBatchState): void {
   if (state.isPlaceholder) return;
   try {
     localStorage.setItem(
-      `${STORAGE_KEY_PREFIX}${state.mode}`,
+      STORAGE_KEYS[state.mode],
       JSON.stringify({
         items: state.items,
         totalPoolSize: state.totalPoolSize,
@@ -194,7 +198,7 @@ function writeStorage(state: WarningBatchState): void {
 
 function readStorage(mode: QuitWarningMode): WarningBatchState | null {
   try {
-    const raw = localStorage.getItem(`${STORAGE_KEY_PREFIX}${mode}`);
+    const raw = localStorage.getItem(STORAGE_KEYS[mode]);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<WarningBatchState>;
     if (
@@ -270,7 +274,7 @@ export function warmQuitWarnings(
   const task = (async () => {
     try {
       const excludeIds = existing?.items.map((x) => x.id) || [];
-      const res = await getQuitWarnings(4, excludeIds, mode);
+      const res = await getQuitWarnings(WARNING_BATCH_SIZE, excludeIds, mode);
       if (res.items.length === 0) return null;
       await preloadWarningImages(res.items);
       return setCurrentWarningBatch(mode, res.items, res.totalPoolSize, Date.now());
@@ -303,7 +307,7 @@ export function prefetchNextWarningBatch(
 
   const task = (async () => {
     try {
-      const res = await getQuitWarnings(4, excludeIds, mode);
+      const res = await getQuitWarnings(WARNING_BATCH_SIZE, excludeIds, mode);
       if (res.items.length === 0) return;
       await preloadWarningImages(res.items);
       memoryPrefetchedByMode[mode] = {
@@ -338,7 +342,7 @@ export function clearQuitWarningCache(): void {
   delete prefetchByMode.warning;
   delete prefetchByMode.recovery;
   try {
-    localStorage.removeItem(`${STORAGE_KEY_PREFIX}warning`);
-    localStorage.removeItem(`${STORAGE_KEY_PREFIX}recovery`);
+    localStorage.removeItem(STORAGE_KEYS.warning);
+    localStorage.removeItem(STORAGE_KEYS.recovery);
   } catch {}
 }

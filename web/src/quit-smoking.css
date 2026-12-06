@@ -857,10 +857,36 @@
   flex-wrap: wrap;
 }
 
-.quit-warning-grid {
+.quit-warning-tab-progress {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--accent) 32%, transparent);
+  transform: scaleX(0);
+  transform-origin: left center;
+  animation: quit-warning-tab-fill linear forwards;
+}
+
+.quit-warning-tab-progress[data-paused="true"] {
+  animation-play-state: paused;
+}
+
+@keyframes quit-warning-tab-fill {
+  to {
+    transform: scaleX(1);
+  }
+}
+
+.quit-warning-carousel {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-auto-flow: column;
+  grid-auto-columns: calc((100% - 48px) / 4);
   gap: 16px;
+  padding-block: 2px 4px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
 }
 
 .quit-warning-card {
@@ -868,6 +894,8 @@
   flex-direction: column;
   text-align: left;
   padding: 0;
+  min-width: 0;
+  scroll-snap-align: start;
   border-radius: 14px;
   border: 1px solid var(--border);
   background: var(--surface);
@@ -876,6 +904,10 @@
   transition:
     border-color 0.16s ease,
     transform 0.16s ease;
+}
+
+.quit-warning-card:focus-visible {
+  outline-offset: -2px;
 }
 
 .quit-warning-card:hover {
@@ -1075,8 +1107,8 @@
     gap: 24px;
   }
 
-  .quit-warning-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .quit-warning-carousel {
+    grid-auto-columns: calc((100% - 16px) / 2);
   }
 }
 
@@ -1106,9 +1138,12 @@
 
   .quit-benefits-strip,
   .quit-rulers-grid,
-  .quit-milestones-grid,
-  .quit-warning-grid {
+  .quit-milestones-grid {
     grid-template-columns: 1fr;
+  }
+
+  .quit-warning-carousel {
+    grid-auto-columns: 100%;
   }
 
   .quit-benefit-col {
