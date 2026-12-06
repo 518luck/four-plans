@@ -1,10 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  AlertTriangle,
-  HeartPulse,
-  Maximize2,
-  X,
-} from "lucide-react";
+import { AlertTriangle, HeartPulse, X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
 import { JellyTabs } from "./interactions";
 import {
@@ -26,7 +21,7 @@ import {
 } from "./quitWarningCache";
 
 const MODE_STORAGE_KEY = "four-plans-quit-gallery-mode";
-const CARD_SLIDE_MS = 6000;
+const CARD_SCROLL_PIXELS_PER_SECOND = 36;
 
 /** 肺部正向修复与病变警示双视角图集：带预热缓存、5 分钟同步轮换与无闪烁切换 */
 export default function QuitWarningGallery({
@@ -49,6 +44,7 @@ export default function QuitWarningGallery({
   const [active, setActive] = useState<QuitWarningItem | null>(null);
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const playing = pageVisible && !active;
+  const loopingCards = !reducedMotion && batch.items.length >= 4;
   const rotation = useRef({ mode, remainingMs: WARNING_ROTATE_MS });
   const batchRequest = useRef(0);
   const carousel = useRef<HTMLDivElement>(null);
@@ -81,57 +77,54 @@ export default function QuitWarningGallery({
       document.removeEventListener("visibilitychange", updateVisibility);
   }, []);
 
-  const switchBatch = useCallback(
-    async (targetMode: QuitWarningMode) => {
-      if (modeRef.current !== targetMode) return;
-      const requestId = ++batchRequest.current;
-      const isCurrent = () =>
-        mountedRef.current &&
-        requestId === batchRequest.current &&
-        modeRef.current === targetMode;
-      const ready = getPrefetchedWarningBatch(targetMode);
-      if (ready && ready.items.length > 0) {
-        clearPrefetchedWarningBatch(targetMode);
-        const updated = setCurrentWarningBatch(
-          targetMode,
-          ready.items,
-          ready.totalPoolSize,
-        );
-        setBatch(updated);
-        setFailedIds({});
-        return;
-      }
+  const switchBatch = useCallback(async (targetMode: QuitWarningMode) => {
+    if (modeRef.current !== targetMode) return;
+    const requestId = ++batchRequest.current;
+    const isCurrent = () =>
+      mountedRef.current &&
+      requestId === batchRequest.current &&
+      modeRef.current === targetMode;
+    const ready = getPrefetchedWarningBatch(targetMode);
+    if (ready && ready.items.length > 0) {
+      clearPrefetchedWarningBatch(targetMode);
+      const updated = setCurrentWarningBatch(
+        targetMode,
+        ready.items,
+        ready.totalPoolSize,
+      );
+      setBatch(updated);
+      setFailedIds({});
+      return;
+    }
 
-      try {
-        const excludeIds =
-          batchRef.current.mode === targetMode
-            ? batchRef.current.items.map((item) => item.id)
-            : [];
-        const res = await getQuitWarnings(
-          WARNING_BATCH_SIZE,
-          excludeIds,
-          targetMode,
-        );
-        if (!isCurrent() || res.items.length === 0) return;
-        await preloadWarningImages(res.items);
-        if (!isCurrent()) return;
-        clearPrefetchedWarningBatch(targetMode);
-        const updated = setCurrentWarningBatch(
-          targetMode,
-          res.items,
-          res.totalPoolSize,
-        );
-        setBatch(updated);
-        setFailedIds({});
-      } catch (err) {
-        if (!isCurrent()) return;
-        if (err instanceof ApiError && err.status === 401) {
-          onUnauthorizedRef.current?.();
-        }
+    try {
+      const excludeIds =
+        batchRef.current.mode === targetMode
+          ? batchRef.current.items.map((item) => item.id)
+          : [];
+      const res = await getQuitWarnings(
+        WARNING_BATCH_SIZE,
+        excludeIds,
+        targetMode,
+      );
+      if (!isCurrent() || res.items.length === 0) return;
+      await preloadWarningImages(res.items);
+      if (!isCurrent()) return;
+      clearPrefetchedWarningBatch(targetMode);
+      const updated = setCurrentWarningBatch(
+        targetMode,
+        res.items,
+        res.totalPoolSize,
+      );
+      setBatch(updated);
+      setFailedIds({});
+    } catch (err) {
+      if (!isCurrent()) return;
+      if (err instanceof ApiError && err.status === 401) {
+        onUnauthorizedRef.current?.();
       }
-    },
-    [],
-  );
+    }
+  }, []);
 
   const handleModeChange = useCallback(
     (nextMode: QuitWarningMode) => {
@@ -200,34 +193,73 @@ export default function QuitWarningGallery({
   }, [batch]);
 
   useEffect(() => {
-    if (!playing || reducedMotion) return;
+    const track = carousel.current;
+    if (!track || !playing || !loopingCards) return;
 
+    const first = track.firstElementChild;
+    const repeat = track.children[batch.items.length];
+    if (!first || !repeat) return;
     const canHover = window.matchMedia("(hover: hover)");
-    const timer = window.setInterval(() => {
-      const track = carousel.current;
+    let loopWidth = 0;
+    let frame = 0;
+    let lastFrame = 0;
+    let lastScroll = track.scrollLeft;
+    let position = lastScroll;
+    let resumeAfter = 0;
+
+    const measureLoop = () => {
+      loopWidth =
+        repeat.getBoundingClientRect().left -
+        first.getBoundingClientRect().left;
+    };
+
+    const slide = (now: number) => {
+      frame = window.requestAnimationFrame(slide);
+      const elapsed = lastFrame ? Math.min(now - lastFrame, 50) : 0;
+      lastFrame = now;
+      // Retain the fractional position between frames, even if scrollLeft rounds.
+      const currentScroll = track.scrollLeft;
+      if (currentScroll !== lastScroll) {
+        lastScroll = currentScroll;
+        position = currentScroll;
+        resumeAfter = now + 800;
+      }
       if (
-        !track ||
         document.hidden ||
+        loopWidth <= 0 ||
+        now < resumeAfter ||
         track.contains(document.activeElement) ||
         (canHover.matches && track.matches(":hover"))
       ) {
         return;
       }
-      const [first, second] = track.children;
-      const end = track.scrollWidth - track.clientWidth;
-      if (!second || end <= 1) return;
 
-      const step =
-        second.getBoundingClientRect().left - first.getBoundingClientRect().left;
-      const atEnd = track.scrollLeft >= end - 1;
-      track.scrollTo({
-        left: atEnd ? 0 : Math.min(end, track.scrollLeft + step),
-        behavior: "smooth",
-      });
-    }, CARD_SLIDE_MS);
+      position += (CARD_SCROLL_PIXELS_PER_SECOND * elapsed) / 1000;
+      position = ((position % loopWidth) + loopWidth) % loopWidth;
+      track.scrollLeft = position;
+      lastScroll = track.scrollLeft;
+    };
 
-    return () => window.clearInterval(timer);
-  }, [batch, playing, reducedMotion]);
+    const resize = new ResizeObserver(measureLoop);
+    resize.observe(track);
+    measureLoop();
+    const visibility = new IntersectionObserver(([entry]) => {
+      window.cancelAnimationFrame(frame);
+      lastFrame = 0;
+      if (entry.isIntersecting) frame = window.requestAnimationFrame(slide);
+    });
+    visibility.observe(track);
+    const pauseForPointer = () => {
+      resumeAfter = performance.now() + 800;
+    };
+    track.addEventListener("pointerdown", pauseForPointer);
+    return () => {
+      window.cancelAnimationFrame(frame);
+      visibility.disconnect();
+      resize.disconnect();
+      track.removeEventListener("pointerdown", pauseForPointer);
+    };
+  }, [batch, loopingCards, playing]);
 
   useEffect(() => {
     if (!active) return;
@@ -239,6 +271,7 @@ export default function QuitWarningGallery({
   }, [active]);
 
   const isRecovery = mode === "recovery";
+  const cards = loopingCards ? [...batch.items, ...batch.items] : batch.items;
 
   return (
     <>
@@ -281,23 +314,30 @@ export default function QuitWarningGallery({
         <div
           className="quit-warning-carousel"
           ref={carousel}
+          data-looping={loopingCards}
           role="region"
           aria-label="图集图片"
         >
-          {batch.items.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              className="quit-warning-card"
-              onClick={() => setActive(item)}
-            >
-              <div className="quit-warning-media">
-                {failedIds[item.id] ? (
-                  <span className="quit-warning-image-error">
-                    图片暂时加载失败
-                  </span>
-                ) : (
-                  <>
+          {cards.map((item, index) => {
+            const repeated = index >= batch.items.length;
+            return (
+              <button
+                key={repeated ? `${item.id}-repeat` : item.id}
+                type="button"
+                className="quit-warning-card"
+                aria-hidden={repeated || undefined}
+                tabIndex={repeated ? -1 : undefined}
+                onMouseDown={
+                  repeated ? (event) => event.preventDefault() : undefined
+                }
+                onClick={() => setActive(item)}
+              >
+                <div className="quit-warning-media">
+                  {failedIds[item.id] ? (
+                    <span className="quit-warning-image-error">
+                      图片暂时加载失败
+                    </span>
+                  ) : (
                     <img
                       src={item.imageUrl}
                       alt={item.title}
@@ -305,19 +345,16 @@ export default function QuitWarningGallery({
                         setFailedIds((prev) => ({ ...prev, [item.id]: true }))
                       }
                     />
-                    <span className="quit-warning-zoom-tip" aria-hidden="true">
-                      <Maximize2 size={13} />
-                    </span>
-                  </>
-                )}
-              </div>
-              <div className="quit-warning-body">
-                <span className="quit-warning-cat">{item.category}</span>
-                <strong>{item.title}</strong>
-                <p>{item.summary}</p>
-              </div>
-            </button>
-          ))}
+                  )}
+                </div>
+                <div className="quit-warning-body">
+                  <span className="quit-warning-cat">{item.category}</span>
+                  <strong>{item.title}</strong>
+                  <p>{item.summary}</p>
+                </div>
+              </button>
+            );
+          })}
         </div>
       </section>
 

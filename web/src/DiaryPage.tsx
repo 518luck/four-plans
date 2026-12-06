@@ -1,9 +1,19 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useEffectEvent,
+  useRef,
+  useState,
+} from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight } from "lucide-react";
 import { DIARY_NOTE_LIMIT, type DiaryNote } from "../../shared/contracts";
 import { addDays, ApiError, dateLabel, jsonBody, request, today } from "./api";
+import DiaryGallery from "./DiaryGallery";
 import DiaryWall from "./DiaryWall";
 import "./mascot-diary.css";
+
+const DiaryMarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 
 type DiaryDay = {
   note: DiaryNote;
@@ -57,7 +67,14 @@ function useDiaryNote(
   }, [path, revision, onUnauthorized]);
 
   async function save() {
-    if (!path || !document || saving || draft === document.note.content) return;
+    if (
+      !path ||
+      !document ||
+      saving ||
+      draft === document.note.content ||
+      draft.length > DIARY_NOTE_LIMIT
+    )
+      return;
     setSaving(true);
     setError("");
     try {
@@ -105,7 +122,10 @@ export default function DiaryPage(props: Props) {
   const currentDay = today();
   const [date, setDate] = useState<string | null>(null);
   const [month, setMonth] = useState(currentDay.slice(0, 7));
+  const [galleryMonth, setGalleryMonth] = useState<string | null>(null);
+  const [editorReset, setEditorReset] = useState(0);
   const editor = useDiaryNote(endpoint, date, onUnauthorized);
+  const overLimit = editor.draft.length > DIARY_NOTE_LIMIT;
   const activities = editor.document?.activities ?? [];
   const wasActive = useRef(active);
   const refreshDiary = useEffectEvent(() => {
@@ -129,15 +149,26 @@ export default function DiaryPage(props: Props) {
           <h1>{title}</h1>
         </header>
         {!date ? (
-          <DiaryWall
-            endpoint={endpoint}
-            month={month}
-            today={currentDay}
-            active={active}
-            onMonth={setMonth}
-            onOpen={changeDate}
-            onUnauthorized={onUnauthorized}
-          />
+          personal ? (
+            <DiaryGallery
+              key={galleryMonth ?? "all"}
+              month={galleryMonth}
+              today={currentDay}
+              active={active}
+              onMonth={setGalleryMonth}
+              onOpen={changeDate}
+              onUnauthorized={onUnauthorized}
+            />
+          ) : (
+            <DiaryWall
+              month={month}
+              today={currentDay}
+              active={active}
+              onMonth={setMonth}
+              onOpen={changeDate}
+              onUnauthorized={onUnauthorized}
+            />
+          )
         ) : (
           <>
             <button
@@ -202,20 +233,44 @@ export default function DiaryPage(props: Props) {
                 </p>
               ) : editor.document ? (
                 <>
-                  <textarea
-                    value={editor.draft}
-                    aria-label="日记正文"
-                    placeholder="这一天还没有记录。可以从这里写一笔。"
-                    rows={9}
-                    readOnly={editor.saving}
-                    maxLength={DIARY_NOTE_LIMIT}
-                    onChange={(event) => editor.edit(event.target.value)}
-                  />
+                  {personal ? (
+                    <Suspense
+                      fallback={
+                        <p className="mascot-diary-status" role="status">
+                          正在打开编辑器…
+                        </p>
+                      }
+                    >
+                      <DiaryMarkdownEditor
+                        key={`${date}:${editorReset}`}
+                        markdown={editor.document.note.content}
+                        readOnly={editor.saving}
+                        onChange={editor.edit}
+                      />
+                    </Suspense>
+                  ) : (
+                    <textarea
+                      value={editor.draft}
+                      aria-label="日记正文"
+                      placeholder="这一天还没有记录。可以从这里写一笔。"
+                      rows={9}
+                      readOnly={editor.saving}
+                      maxLength={DIARY_NOTE_LIMIT}
+                      onChange={(event) => editor.edit(event.target.value)}
+                    />
+                  )}
+                  {overLimit && (
+                    <p className="mascot-diary-status" role="alert">
+                      正文最多 {DIARY_NOTE_LIMIT.toLocaleString("zh-CN")}{" "}
+                      字，当前 {editor.draft.length.toLocaleString("zh-CN")}{" "}
+                      字。
+                    </p>
+                  )}
                   <div className="mascot-diary-actions">
                     <button
                       type="submit"
                       className="button primary"
-                      disabled={!editor.dirty || editor.saving}
+                      disabled={!editor.dirty || editor.saving || overLimit}
                     >
                       {editor.saving ? "保存中…" : "保存日记"}
                     </button>
@@ -224,7 +279,10 @@ export default function DiaryPage(props: Props) {
                         type="button"
                         className="button secondary"
                         disabled={editor.saving}
-                        onClick={editor.cancel}
+                        onClick={() => {
+                          editor.cancel();
+                          if (personal) setEditorReset((value) => value + 1);
+                        }}
                       >
                         撤销修改
                       </button>

@@ -889,6 +889,11 @@
   scrollbar-color: var(--border) transparent;
 }
 
+.quit-warning-carousel[data-looping="true"] {
+  scroll-snap-type: none;
+  scrollbar-width: none;
+}
+
 .quit-warning-card {
   display: flex;
   flex-direction: column;
@@ -933,26 +938,6 @@
 
 .quit-warning-card:hover .quit-warning-media img {
   transform: scale(1.04);
-}
-
-.quit-warning-zoom-tip {
-  position: absolute;
-  right: 10px;
-  bottom: 10px;
-  width: 26px;
-  height: 26px;
-  border-radius: 8px;
-  background: rgba(15, 15, 15, 0.72);
-  color: #ffffff;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-
-.quit-warning-card:hover .quit-warning-zoom-tip {
-  opacity: 1;
 }
 
 .quit-warning-image-error {

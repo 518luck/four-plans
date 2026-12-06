@@ -1,9 +1,17 @@
 import {
   DIARY_NOTE_LIMIT,
   type DiaryCard,
+  type DiaryCardPage,
   type DiaryNote,
 } from "../../shared/contracts";
-import { bad, beijingDate, HttpError, parseDate, text } from "./domain";
+import {
+  addDays,
+  bad,
+  beijingDate,
+  HttpError,
+  parseDate,
+  text,
+} from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
 
@@ -34,18 +42,48 @@ export async function loadPersonalDiary(db: DB, date: string) {
   return { note: note ?? { content: "", version: 0 } };
 }
 
-export async function listPersonalDiary(db: DB, month: string, now: Date) {
-  const [first, last] = diaryMonthRange(month, now);
+async function readPersonalDiaryCards(
+  db: DB,
+  first: string,
+  last: string,
+  limit: number,
+) {
   const { results } = await db
     .prepare(
       `SELECT note_key AS date, substr(trim(content, char(9, 10, 13, 32)), 1, 360) AS preview
        FROM personal_diary_entries
        WHERE note_key BETWEEN ? AND ? AND trim(content, char(9, 10, 13, 32)) <> ''
-       ORDER BY note_key DESC`,
+       ORDER BY note_key DESC LIMIT ?`,
     )
-    .bind(first, last)
+    .bind(first, last, limit)
     .all<DiaryCard>();
   return results;
+}
+
+export async function listPersonalDiary(db: DB, month: string, now: Date) {
+  const [first, last] = diaryMonthRange(month, now);
+  return readPersonalDiaryCards(db, first, last, 31);
+}
+
+export async function listPersonalDiaryPage(
+  db: DB,
+  before: string | null,
+  now: Date,
+): Promise<DiaryCardPage> {
+  const pageSize = 30;
+  const last =
+    before === null ? beijingDate(now) : addDays(diaryDate(before, now), -1);
+  const rows = await readPersonalDiaryCards(
+    db,
+    "0001-01-01",
+    last,
+    pageSize + 1,
+  );
+  const cards = rows.slice(0, pageSize);
+  return {
+    cards,
+    nextBefore: rows.length > pageSize ? cards.at(-1)!.date : null,
+  };
 }
 
 export async function saveDiaryNote(

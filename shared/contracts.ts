@@ -252,6 +252,11 @@ export interface DiaryCard {
   preview: string;
 }
 
+export interface DiaryCardPage {
+  cards: DiaryCard[];
+  nextBefore: string | null;
+}
+
 export interface AiChatSessionSummary {
   id: string;
   title: string;

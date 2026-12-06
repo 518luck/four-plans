@@ -3,6 +3,7 @@ import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
 import {
   diaryDate,
   listPersonalDiary,
+  listPersonalDiaryPage,
   loadPersonalDiary,
   saveDiaryNote,
 } from "./diaryNotes";
@@ -1420,6 +1421,11 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (path === "/api/assistant/speech" && request.method === "POST") {
     const body = await input(request, ["text", "preview"], 32 * 1024);
     return synthesizeSpeech(db, body, request.signal);
+  }
+  if (path === "/api/diary/entries" && request.method === "GET") {
+    return json(
+      await listPersonalDiaryPage(db, url.searchParams.get("before"), now),
+    );
   }
   if (path === "/api/diary" || path === "/api/assistant/diary") {
     const personal = path === "/api/diary";
