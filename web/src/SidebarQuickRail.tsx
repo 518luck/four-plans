@@ -8,8 +8,11 @@ import {
   Ellipsis,
   FolderOpen,
   LogOut,
+  MapPinned,
+  PiggyBank,
   Settings2,
   UserRound,
+  Wallet,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import type { AccountUser } from "../../shared/contracts";
@@ -27,6 +30,11 @@ export const workspaceNavigation = [
 export const otherNavigation = [
   ["quit", "戒烟追踪", CigaretteOff],
   ["diary", "我的日记", BookOpen],
+] as const;
+export const otherNavigationPlaceholders = [
+  ["人生地图", MapPinned],
+  ["攒钱", PiggyBank],
+  ["工资", Wallet],
 ] as const;
 export const quitFollowupsNavigation = [
   "quit-followups",

@@ -90,6 +90,7 @@ import SidebarQuickRail, {
   isQuitView,
   navigation,
   otherNavigation,
+  otherNavigationPlaceholders,
   quitFollowupsNavigation,
   workspaceNavigation,
   type View,
@@ -1658,19 +1659,29 @@ export default function App() {
   }
 
   function otherNavItems(mobile = false) {
-    return otherNavigation.map((item) =>
-      item[0] === "quit" ? (
-        <div key={item[0]} className="quit-nav-group">
-          {navButton(item, mobile)}
-          <div
-            className="quit-nav-children"
-            role="group"
-            aria-label="戒烟追踪子菜单"
-          >
-            {navButton(quitFollowupsNavigation, mobile)}
-          </div>
-        </div>
-      ) : navButton(item, mobile),
+    return (
+      <>
+        {otherNavigation.map((item) =>
+          item[0] === "quit" ? (
+            <div key={item[0]} className="quit-nav-group">
+              {navButton(item, mobile)}
+              <div
+                className="quit-nav-children"
+                role="group"
+                aria-label="戒烟追踪子菜单"
+              >
+                {navButton(quitFollowupsNavigation, mobile)}
+              </div>
+            </div>
+          ) : navButton(item, mobile),
+        )}
+        {otherNavigationPlaceholders.map(([label, Icon]) => (
+          <button key={label} type="button" className="nav-item" disabled>
+            <Icon size={mobile ? 16 : 18} aria-hidden="true" />
+            {label}
+          </button>
+        ))}
+      </>
     );
   }
 

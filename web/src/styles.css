@@ -802,9 +802,13 @@ summary {
   white-space: nowrap;
   z-index: 0;
 }
-.nav-item:hover {
+.nav-item:enabled:hover {
   background: var(--surface-muted);
   color: var(--foreground);
+}
+.nav-item:disabled {
+  opacity: 0.72;
+  cursor: default;
 }
 .nav-item.active {
   color: var(--accent-contrast);
