@@ -11,17 +11,40 @@
   height: auto;
 }
 
-.ai-chat-markdown h3,
-.ai-chat-markdown h4 {
+.ai-chat-markdown :is(h1, h2, h3, h4, h5, h6) {
   margin-bottom: 0;
   font-size: 1.08em;
+  font-weight: 650;
   line-height: 1.4;
 }
 
-.ai-chat-markdown ul,
-.ai-chat-markdown ol {
+.ai-chat-markdown :is(h1, h2) {
+  font-size: 1.18em;
+}
+
+.ai-chat-markdown a {
+  text-decoration: underline;
+}
+
+.ai-chat-markdown :is(ul, ol) {
+  list-style-type: revert;
   margin-bottom: 0;
-  padding-left: 26px;
+  padding-inline-start: 26px;
+}
+
+.ai-chat-markdown li:has(> input[type="checkbox"]:first-child) {
+  list-style-type: none;
+}
+
+.ai-chat-markdown blockquote {
+  padding-inline-start: 0.7em;
+  border-inline-start: 2px solid var(--border);
+  color: var(--muted);
+}
+
+.ai-chat-markdown :is(th, td) {
+  padding: 4px 8px;
+  border: 1px solid var(--border);
 }
 
 .ai-chat-markdown code {

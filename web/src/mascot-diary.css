@@ -177,6 +177,7 @@ button.diary-gallery-caption::after {
 .diary-markdown :is(h1, h2, h3, h4, h5, h6) {
   margin: 0.85em 0 0.3em;
   color: var(--foreground);
+  font-weight: 650;
   line-height: 1.25;
 }
 
@@ -198,7 +199,21 @@ button.diary-gallery-caption::after {
 }
 
 .diary-markdown :is(ul, ol) {
+  list-style-type: revert;
   padding-inline-start: 1.5em;
+}
+
+.diary-gallery-preview li:has(> input[type="checkbox"]:first-child) {
+  list-style-type: none;
+}
+
+.diary-gallery-preview :is(th, td) {
+  padding: 2px 5px;
+  border: 1px solid var(--border);
+}
+
+.diary-markdown a {
+  text-decoration: underline;
 }
 
 .diary-markdown blockquote {
