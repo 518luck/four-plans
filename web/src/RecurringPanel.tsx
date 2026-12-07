@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useState,
   useEffect,
   useCallback,
@@ -38,6 +40,8 @@ import {
   type RecurringDayStatus,
 } from "./api";
 import "./recurring.css";
+
+const DatePicker = lazy(() => import("./DatePicker"));
 
 function showScrollbarOnScroll(el: HTMLDivElement | null) {
   if (!el) return;
@@ -183,15 +187,17 @@ export default function RecurringPanel({
       </header>
 
       {editing !== undefined && (
-        <RecurringEditor
-          key={editing?.id || "new"}
-          plan={editing}
-          busy={busy}
-          onCancel={() => setEditing(undefined)}
-          onSave={async (input) => {
-            if (await onSave(editing, input)) setEditing(undefined);
-          }}
-        />
+        <Suspense fallback={null}>
+          <RecurringEditor
+            key={editing?.id || "new"}
+            plan={editing}
+            busy={busy}
+            onCancel={() => setEditing(undefined)}
+            onSave={async (input) => {
+              if (await onSave(editing, input)) setEditing(undefined);
+            }}
+          />
+        </Suspense>
       )}
 
       {!plans ? (
@@ -1088,16 +1094,10 @@ function RecurringEditor({
       : end;
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const values = new FormData(event.currentTarget);
-    const startValue = String(values.get("start") || start);
-    const deadline =
-      mode === "days"
-        ? addDays(startValue, Number(values.get("days")) - 1)
-        : String(values.get("end"));
     await onSave(
       plan
-        ? { title, notes, end: deadline }
-        : { title, notes, start: startValue, end: deadline },
+        ? { title, notes, end: selectedEnd }
+        : { title, notes, start, end: selectedEnd },
     );
   }
   return (
@@ -1126,24 +1126,13 @@ function RecurringEditor({
           />
         </label>
         <div className="recurring-form-row">
-          <label>
-            开始日期
-            <input
-              type="date"
-              name="start"
-              required
-              min={today()}
-              max="9999-12-31"
-              disabled={!!plan}
-              value={start}
-              onInput={(e) => {
-                if (e.currentTarget.value) setStart(e.currentTarget.value);
-              }}
-              onChange={(e) => {
-                if (e.target.value) setStart(e.target.value);
-              }}
-            />
-          </label>
+          <DatePicker
+            label="开始日期"
+            min={today()}
+            disabled={busy || Boolean(plan)}
+            value={start}
+            onChange={setStart}
+          />
           <label>
             持续方式
             <select
@@ -1169,7 +1158,6 @@ function RecurringEditor({
             坚持天数
             <input
               type="number"
-              name="days"
               required
               min={1}
               max={3651}
@@ -1179,19 +1167,14 @@ function RecurringEditor({
             />
           </label>
         ) : (
-          <label>
-            截止日期
-            <input
-              type="date"
-              name="end"
-              required
-              min={plan ? addDays(today(), 1) : start}
-              max={addDays(start, 3650)}
-              value={end}
-              onInput={(e) => setEnd(e.currentTarget.value)}
-              onChange={(e) => setEnd(e.target.value)}
-            />
-          </label>
+          <DatePicker
+            label="截止日期"
+            min={plan ? addDays(today(), 1) : start}
+            max={addDays(start, 3650)}
+            value={end}
+            disabled={busy}
+            onChange={setEnd}
+          />
         )}
         <div className="recurring-editor-footer">
           <span>截至 {selectedEnd}（含当天）</span>

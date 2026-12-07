@@ -36,6 +36,7 @@ import {
   type QuitState,
 } from "./api";
 import QuitAdviceCard from "./QuitAdviceCard";
+import DatePicker from "./DatePicker";
 import QuitCoachPanel from "./QuitCoachPanel";
 import type { QuitView } from "./SidebarQuickRail";
 import QuitWarningGallery from "./QuitWarningGallery";
@@ -673,12 +674,13 @@ export default function QuitSmokingPanel({
         </div>
         {startPreset === "custom" && (
           <div className="quit-inline-datetime">
-            <input
-              type="datetime-local"
-              aria-label="自定义开始戒烟时间"
-              required
+            <DatePicker
+              type="datetime"
+              label="自定义开始戒烟时间"
+              hideLabel
               value={startedInput}
-              onChange={(e) => setStartedInput(e.target.value)}
+              disabled={busy}
+              onChange={setStartedInput}
             />
           </div>
         )}
@@ -1059,12 +1061,13 @@ export default function QuitSmokingPanel({
                 </button>
                 {useCustomEventTime && (
                   <div className="quit-inline-datetime">
-                    <input
-                      type="datetime-local"
-                      aria-label="事件发生时间"
-                      required
+                    <DatePicker
+                      type="datetime"
+                      label="事件发生时间"
+                      hideLabel
                       value={occurredInput}
-                      onChange={(e) => setOccurredInput(e.target.value)}
+                      disabled={busy}
+                      onChange={setOccurredInput}
                     />
                   </div>
                 )}

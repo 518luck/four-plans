@@ -153,7 +153,7 @@ const definitions = {
   },
 } as const;
 const order: Bucket[] = ["today", "three", "week", "month"];
-const PlanPicker = lazy(() => import("./PlanPicker"));
+const DatePicker = lazy(() => import("./DatePicker"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
@@ -566,7 +566,7 @@ function TaskEditor({
             autoFocus
           />
         </label>
-        <PlanPicker
+        <DatePicker
           label={
             bucket === "week"
               ? "所属周（选择这一周的任意一天）"
@@ -618,12 +618,12 @@ function TaskEditor({
           </label>
           {hasReminder && (
             <div className="reminder-inputs">
-              <PlanPicker
+              <DatePicker
                 label="提醒日期"
                 value={reminderDate}
                 onChange={setReminderDate}
               />
-              <PlanPicker
+              <DatePicker
                 label="提醒时间"
                 type="time"
                 value={reminderTime}

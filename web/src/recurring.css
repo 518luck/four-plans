@@ -392,6 +392,13 @@
   margin-bottom: 18px;
   color: var(--secondary);
 }
+.recurring-editor .date-picker-field {
+  margin-bottom: 18px;
+  gap: 9px;
+}
+.recurring-editor .date-picker-field label {
+  margin: 0;
+}
 .recurring-form-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -965,10 +972,9 @@
   gap: 12px;
   margin-top: 12px;
 }
-.editor-form > .plan-picker-field {
+.editor-form > .date-picker-field {
   margin-bottom: 13px;
 }
-.plan-picker-field,
 .reminder-preference {
   display: grid;
   min-width: 0;
