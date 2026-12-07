@@ -1,5 +1,4 @@
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
 import {
   NativeSelect,
   NativeSelectOption,
@@ -351,7 +350,7 @@ export default function BoardChatInput({
       ) : null}
       <div className="board-chat-bar">
         <div className="board-chat-controls" id={controlsId} inert={collapsed}>
-          <Label
+          <div
             className="board-chat-tool board-chat-select"
             title="更多输入选项"
           >
@@ -405,7 +404,7 @@ export default function BoardChatInput({
                 ))}
               </NativeSelectOptGroup>
             </NativeSelect>
-          </Label>
+          </div>
           <ChatMessageInput
             ref={input}
             enterKeyHint="send"
