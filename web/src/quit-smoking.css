@@ -498,6 +498,14 @@
   min-width: 280px;
 }
 
+.quit-hero-status-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
 .quit-hero-status {
   display: inline-flex;
   align-items: center;

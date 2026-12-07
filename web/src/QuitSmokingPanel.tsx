@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   Activity,
   Check,
@@ -312,6 +319,9 @@ export default function QuitSmokingPanel({
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   const [showSettings, setShowSettings] = useState(false);
+  const profileFormId = useId();
+  const profileFormHeading = useRef<HTMLHeadingElement>(null);
+  const editSettingsButton = useRef<HTMLButtonElement>(null);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const [eventComposer, setEventComposer] = useState<QuitEventKind | null>(
     null,
@@ -438,6 +448,17 @@ export default function QuitSmokingPanel({
     setEventComposer(null);
     setShowResetConfirm(false);
     setShowSettings(true);
+  }
+
+  useEffect(() => {
+    if (showTracking && showSettings) {
+      profileFormHeading.current?.focus();
+    }
+  }, [showTracking, showSettings]);
+
+  function closeSettings() {
+    setShowSettings(false);
+    editSettingsButton.current?.focus();
   }
 
   function openEventComposer(kind: QuitEventKind) {
@@ -612,11 +633,18 @@ export default function QuitSmokingPanel({
   const monthSavedEstimate = Math.round(dailySavedEstimate * 30);
   const quarterSavedEstimate = Math.round(dailySavedEstimate * 90);
 
-  const profileForm = (
-    <form className="quit-form-card" onSubmit={handleSaveProfile}>
+  const profileForm = (!profile || showSettings) && (
+    <form
+      id={profileFormId}
+      className="quit-form-card"
+      onSubmit={handleSaveProfile}
+    >
       <div className="quit-form-header">
         <div>
-          <h2>
+          <h2
+            ref={profile ? profileFormHeading : undefined}
+            tabIndex={profile ? -1 : undefined}
+          >
             {profile ? "调整戒烟估算设定" : "开始记录你的无烟时间"}
           </h2>
           {profile ? (
@@ -758,7 +786,7 @@ export default function QuitSmokingPanel({
               type="button"
               className="button secondary"
               disabled={busy}
-              onClick={() => setShowSettings(false)}
+              onClick={closeSettings}
             >
               取消
             </button>
@@ -804,15 +832,6 @@ export default function QuitSmokingPanel({
               {rescueAction}
               {profile && (
                 <div className="quit-record-actions">
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={busy}
-                    onClick={openSettings}
-                  >
-                    <SlidersHorizontal size={15} />
-                    编辑设定
-                  </button>
                   <button
                     type="button"
                     className="button primary"
@@ -1110,10 +1129,24 @@ export default function QuitSmokingPanel({
               >
                 <div className="quit-hero-top">
                   <div className="quit-hero-main">
-                    <span className="quit-hero-status">
-                      <Wind size={13} />
-                      持续无烟中
-                    </span>
+                    <div className="quit-hero-status-row">
+                      <span className="quit-hero-status">
+                        <Wind size={13} />
+                        持续无烟中
+                      </span>
+                      <button
+                        ref={editSettingsButton}
+                        type="button"
+                        className="button small secondary"
+                        disabled={busy}
+                        aria-expanded={showSettings}
+                        aria-controls={showSettings ? profileFormId : undefined}
+                        onClick={showSettings ? closeSettings : openSettings}
+                      >
+                        <SlidersHorizontal size={13} aria-hidden="true" />
+                        编辑设定
+                      </button>
+                    </div>
                     <div className="quit-timer-display">
                       <div className="quit-timer-unit">
                         <strong>
