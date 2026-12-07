@@ -237,45 +237,17 @@ button.diary-gallery-caption::after {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-rows:
-    [date controls] auto [writing] minmax(0, 1fr)
+    [controls] auto [writing] minmax(0, 1fr)
     [feedback] auto;
   height: 100%;
 }
 
 .diary-dialog-header {
   grid-column: 1;
-  grid-row: date;
+  grid-row: controls;
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 6px 10px;
-  padding: 12px 8px 12px var(--diary-gutter);
-}
-
-.diary-dialog-header h2 {
-  margin: 0;
-  font-size: 15px;
-  font-weight: 650;
-}
-
-.diary-dialog-header .mascot-diary-date {
-  flex-wrap: nowrap;
-}
-
-.diary-dialog-header .date-picker-field {
-  width: 128px;
-}
-
-.diary-dialog-header [data-slot="input-group"] {
-  height: 34px;
-  border-color: transparent;
-  background: transparent;
-}
-
-.diary-dialog-header
-  [data-slot="input-group"]:not([data-disabled="true"]):hover {
-  background: var(--surface-muted);
+  padding: 12px 0 12px calc(var(--diary-gutter) - 8px);
 }
 
 .diary-dialog-controls {
@@ -284,28 +256,7 @@ button.diary-gallery-caption::after {
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 6px;
   padding-inline: 8px var(--diary-gutter);
-}
-
-.diary-dialog-date-label {
-  color: var(--muted);
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.diary-dialog-controls [data-slot="button"] {
-  min-height: 32px;
-  padding: 5px 10px;
-  font-size: 13px;
-  white-space: nowrap;
-}
-
-.diary-dialog-controls [data-slot="button"]:disabled {
-  background: var(--surface-muted);
-  color: var(--muted);
-  box-shadow: none;
-  opacity: 1;
 }
 
 .diary-dialog-saving {
@@ -644,40 +595,8 @@ button.diary-gallery-caption::after {
     border-radius: var(--theme-radius-xl, 14px);
   }
 
-  .diary-dialog-form {
-    grid-template-columns: minmax(0, 1fr) auto;
-    grid-template-rows:
-      [date] auto [controls] auto [writing] minmax(0, 1fr)
-      [feedback] auto;
-  }
-
   .diary-dialog-header {
-    grid-column: 1 / -1;
-    gap: 4px 6px;
-    padding: 8px var(--diary-gutter) 2px;
-  }
-
-  .diary-dialog-header h2 {
-    font-size: 14px;
-  }
-
-  .diary-dialog-header .date-picker-field {
-    width: 128px;
-  }
-
-  .diary-dialog-header [data-slot="input-group"] {
-    padding-inline: 7px;
-  }
-
-  .mdxeditor.diary-markdown-editor .diary-markdown-toolbar {
-    grid-column: 1;
-    justify-self: start;
-    margin-inline-start: var(--diary-gutter);
-  }
-
-  .diary-dialog-controls {
-    grid-column: 2;
-    padding-block: 2px;
+    padding-block: 8px;
   }
 
   .mascot-diary-inner {
