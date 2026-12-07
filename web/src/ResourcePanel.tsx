@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { CloudOff, Cloud, Cpu, Database, RotateCw } from "lucide-react";
 import { request } from "./api";
@@ -68,7 +69,8 @@ export default function ResourcePanel() {
       <header>
         <strong>资源用量</strong>
         <span>Cloudflare</span>
-        <button
+        <Button
+          variant="ghost"
           type="button"
           disabled={loading}
           aria-label="刷新资源用量"
@@ -76,7 +78,7 @@ export default function ResourcePanel() {
           onClick={() => setRefresh((value) => value + 1)}
         >
           <RotateCw size={12} className={loading ? "spin" : undefined} />
-        </button>
+        </Button>
       </header>
       <dl>
         <div title="Workers 无法直接读取当前内存占用；显示未知值。128 MiB 是实例上限，不是已用量。">

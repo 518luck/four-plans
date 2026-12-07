@@ -1,3 +1,4 @@
+import { NativeSelectOption } from "@/components/ui/native-select";
 import type { AiChatRole } from "../../shared/contracts";
 
 export default function AiChatRoleOptions({
@@ -6,8 +7,8 @@ export default function AiChatRoleOptions({
   roles: AiChatRole[] | null;
 }) {
   return roles?.map(({ id, name }) => (
-    <option key={id} value={id}>
+    <NativeSelectOption key={id} value={id}>
       {name}
-    </option>
+    </NativeSelectOption>
   ));
 }

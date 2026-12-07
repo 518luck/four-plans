@@ -1,0 +1,122 @@
+/* The default palette uses the component's own radius and shadow. */
+:root,
+.theme-sample {
+  --theme-radius: initial;
+  --theme-shadow: initial;
+  --theme-radius-sm: calc(var(--theme-radius) * 0.6);
+  --theme-radius-md: calc(var(--theme-radius) * 0.8);
+  --theme-radius-lg: var(--theme-radius);
+  --theme-radius-xl: calc(var(--theme-radius) * 1.4);
+  --theme-radius-2xl: calc(var(--theme-radius) * 1.8);
+  --theme-radius-3xl: calc(var(--theme-radius) * 2.2);
+  --theme-radius-4xl: calc(var(--theme-radius) * 2.6);
+}
+
+:is(:root, .theme-sample)[data-palette="base-vega"] {
+  --theme-radius: 10px;
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+  --surface: #ffffff;
+  --surface-muted: #f5f5f5;
+  --muted: #737373;
+  --secondary: #404040;
+  --border: #e5e5e5;
+  --accent: #171717;
+  --accent-contrast: #fafafa;
+}
+
+:is(:root, .theme-sample)[data-palette="base-vega"][data-theme="dark"] {
+  --background: #0a0a0a;
+  --foreground: #fafafa;
+  --surface: #171717;
+  --surface-muted: #262626;
+  --muted: #a1a1a1;
+  --secondary: #d4d4d4;
+  --border: #333333;
+  --accent: #e5e5e5;
+  --accent-contrast: #171717;
+}
+
+:is(:root, .theme-sample)[data-palette="doom-64"] {
+  --theme-radius: 0px;
+  --theme-shadow: 0 2px 4px rgb(0 0 0 / 40%);
+  --background: #cccccc;
+  --foreground: #1f1f1f;
+  --surface: #b0b0b0;
+  --surface-muted: #b8b8b8;
+  --muted: #444444;
+  --secondary: #3a4820;
+  --border: #8b8b8b;
+  --accent: #a31919;
+  --accent-contrast: #ffffff;
+}
+
+:is(:root, .theme-sample)[data-palette="doom-64"][data-theme="dark"] {
+  --theme-shadow: 0 2px 5px rgb(0 0 0 / 60%);
+  --background: #1a1a1a;
+  --foreground: #e0e0e0;
+  --surface: #2a2a2a;
+  --surface-muted: #252525;
+  --muted: #a6ad9b;
+  --secondary: #a2ba87;
+  --border: #4a4a4a;
+  --accent: #f3534d;
+  --accent-contrast: #1a1a1a;
+}
+
+:is(:root, .theme-sample):is(
+  [data-palette="base-vega"],
+  [data-palette="doom-64"]
+) {
+  --accent-hover: color-mix(in srgb, var(--accent) 85%, var(--foreground));
+  --focus-ring: var(--accent);
+  --focus-shadow: color-mix(in srgb, var(--accent) 18%, transparent);
+  --scrollbar: var(--border);
+  --theme-frame: var(--surface-muted);
+  --theme-workspace: var(--background);
+  --theme-navigation-border: var(--border);
+  --theme-navigation-foreground: var(--accent);
+  --theme-navigation-highlight: color-mix(
+    in srgb,
+    var(--accent) 10%,
+    var(--surface)
+  );
+  --theme-rail-selection: var(--surface);
+}
+
+:root[data-theme="dark"]:is(
+    [data-palette="base-vega"],
+    [data-palette="doom-64"]
+  ) {
+  --frosted-frame: var(--surface);
+  --frosted-glass-highlight: color-mix(
+    in srgb,
+    var(--foreground) 4%,
+    transparent
+  );
+  --frosted-selection-reflection: color-mix(
+    in srgb,
+    var(--accent) 12%,
+    transparent
+  );
+  --frosted-border: var(--border);
+  --frosted-accent: var(--accent);
+  --frosted-control-track: var(--surface-muted);
+  --frosted-control-border: var(--muted);
+  --frosted-checked-start: color-mix(
+    in srgb,
+    var(--accent) 40%,
+    var(--background)
+  );
+  --frosted-checked-end: color-mix(
+    in srgb,
+    var(--accent) 24%,
+    var(--background)
+  );
+  --frosted-panel-background: var(--surface);
+  --frosted-selection-background: color-mix(
+    in srgb,
+    var(--accent) 15%,
+    var(--surface)
+  );
+}

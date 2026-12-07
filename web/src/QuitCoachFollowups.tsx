@@ -1,3 +1,12 @@
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { FieldSet, FieldLegend } from "@/components/ui/field";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
+import { Label } from "@/components/ui/label";
+import { Button } from "@/components/ui/button";
 import { useId, useRef, useState, type FormEvent } from "react";
 import { ChevronDown, Timer } from "lucide-react";
 import {
@@ -52,24 +61,28 @@ function Choices<T extends string>({
   value?: T;
   onChange: (value: T) => void;
 }) {
+  const idPrefix = useId();
   return (
-    <fieldset className="coach-question">
-      <legend>{question}</legend>
-      <div className="coach-choices">
-        {options.map(([id, label]) => (
-          <label key={id}>
-            <input
-              type="radio"
-              name={name}
-              value={id}
-              checked={value === id}
-              onChange={() => onChange(id)}
-            />
+    <FieldSet className="coach-question">
+      <FieldLegend variant="label">{question}</FieldLegend>
+      <RadioGroup
+        className="coach-choices"
+        name={name}
+        aria-label={question}
+        value={value ?? null}
+        onValueChange={(next) => {
+          const option = options.find(([id]) => id === next);
+          if (option) onChange(option[0]);
+        }}
+      >
+        {options.map(([id, label], index) => (
+          <Label key={id} htmlFor={`${idPrefix}-${index}`}>
+            <RadioGroupItem id={`${idPrefix}-${index}`} value={id} />
             {label}
-          </label>
+          </Label>
         ))}
-      </div>
-    </fieldset>
+      </RadioGroup>
+    </FieldSet>
   );
 }
 
@@ -140,7 +153,8 @@ export default function QuitCoachFollowups({
   const [selectedId, setSelectedId] = useState<string>();
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
   const [attemptedId, setAttemptedId] = useState<string>();
-  const history = useRef<HTMLDetailsElement>(null);
+  const history = useRef<HTMLButtonElement>(null);
+  const [otherEpisodesOpen, setOtherEpisodesOpen] = useState(false);
   const validationId = useId();
   const episode =
     episodes.find((item) => item.episodeId === selectedId) ?? episodes[0];
@@ -245,40 +259,48 @@ export default function QuitCoachFollowups({
           </p>
         </div>
         {episodes.length > 1 && (
-          <details className="coach-followup-history" ref={history}>
-            <summary>
+          <Collapsible
+            className="coach-followup-history"
+            open={otherEpisodesOpen}
+            onOpenChange={setOtherEpisodesOpen}
+          >
+            <CollapsibleTrigger
+              ref={history}
+              render={<Button variant="ghost" />}
+            >
               其他待回访（{episodes.length - 1}）
               <ChevronDown size={14} aria-hidden="true" />
-            </summary>
-            <ul>
-              {episodes
-                .filter((item) => item.episodeId !== id)
-                .map((item) => (
-                  <li key={item.episodeId}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedId(item.episodeId);
-                        setAttemptedId(undefined);
-                        if (history.current) {
-                          history.current.open = false;
-                          history.current.querySelector("summary")?.focus();
-                        }
-                      }}
-                    >
-                      <span>{item.strategyTitle}</span>
-                      <time dateTime={item.startedAt}>
-                        {time.format(item.startedAtMs)}
-                      </time>
-                    </button>
-                  </li>
-                ))}
-            </ul>
-          </details>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <ul>
+                {episodes
+                  .filter((item) => item.episodeId !== id)
+                  .map((item) => (
+                    <li key={item.episodeId}>
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        onClick={() => {
+                          setSelectedId(item.episodeId);
+                          setAttemptedId(undefined);
+                          setOtherEpisodesOpen(false);
+                          history.current?.focus();
+                        }}
+                      >
+                        <span>{item.strategyTitle}</span>
+                        <time dateTime={item.startedAt}>
+                          {time.format(item.startedAtMs)}
+                        </time>
+                      </Button>
+                    </li>
+                  ))}
+              </ul>
+            </CollapsibleContent>
+          </Collapsible>
         )}
       </header>
       <form onSubmit={submit}>
-        <fieldset
+        <FieldSet
           className="coach-followup-fields"
           aria-label="本次回访"
           disabled={busy}
@@ -304,12 +326,11 @@ export default function QuitCoachFollowups({
           {episode.followupDone
             ? smokingQuestions
             : (due1h || due24h) && (
-                <details
+                <Collapsible
                   className="coach-followup-outcomes"
                   key={id}
                   open={Boolean(draft.outcomesOpen)}
-                  onToggle={(event) => {
-                    const open = event.currentTarget.open;
+                  onOpenChange={(open) => {
                     setDrafts((current) =>
                       Boolean(current[id]?.outcomesOpen) === open
                         ? current
@@ -320,31 +341,32 @@ export default function QuitCoachFollowups({
                     );
                   }}
                 >
-                  <summary>
+                  <CollapsibleTrigger render={<Button variant="ghost" />}>
                     补记吸烟情况
                     {reportedWindows
                       ? `（已选 ${reportedWindows} 项）`
                       : "（可选）"}
                     <ChevronDown size={14} aria-hidden="true" />
-                  </summary>
-                  {smokingQuestions}
-                </details>
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>{smokingQuestions}</CollapsibleContent>
+                </Collapsible>
               )}
-        </fieldset>
+        </FieldSet>
         <div className="coach-followup-submit">
           {showValidation && (
             <p id={validationId} role="alert">
               {validation}
             </p>
           )}
-          <button
+          <Button
+            size="sm"
             type="submit"
-            className="button small coach-followup-save"
+            className="coach-followup-save"
             aria-describedby={showValidation ? validationId : undefined}
             disabled={busy}
           >
             保存回访
-          </button>
+          </Button>
         </div>
       </form>
     </section>

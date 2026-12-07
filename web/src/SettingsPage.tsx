@@ -1,4 +1,11 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   Activity,
@@ -11,7 +18,6 @@ import {
 } from "lucide-react";
 import { request, today, type ReminderSettings } from "./api";
 import { ArrowDownToLine } from "./icons";
-import { LiquidToggle } from "./interactions";
 import type { AccountUser } from "../../shared/contracts";
 import AccountProfilePanel from "./AccountProfilePanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";
@@ -24,6 +30,8 @@ import {
   type SidebarWidgetId,
 } from "./SidebarWidget";
 import type { MascotSettingsState } from "./useMascotSettings";
+import type { useThemePreferences } from "./useThemePreferences";
+import ThemeSettings from "./ThemeSettings";
 import ResourcePanel from "./ResourcePanel";
 import "./settings.css";
 
@@ -35,7 +43,7 @@ interface Props {
   navigationContainer: HTMLElement | null;
   target?: SettingsTarget;
   onSectionOpened: () => void;
-  themeToggle: ReactNode;
+  appearance: ReturnType<typeof useThemePreferences>;
   autoRipple: boolean;
   onChangeAutoRipple: (checked: boolean) => void;
   sidebarWidget: SidebarWidgetId;
@@ -73,7 +81,7 @@ export default function SettingsPage({
   navigationContainer,
   target,
   onSectionOpened,
-  themeToggle,
+  appearance,
   autoRipple,
   onChangeAutoRipple,
   sidebarWidget,
@@ -132,7 +140,8 @@ export default function SettingsPage({
   const navigationItems = SECTIONS.map(({ id, label, icon: Icon }) => {
     const active = activeSection === id;
     return (
-      <button
+      <Button
+        variant="ghost"
         key={id}
         type="button"
         className={`settings-nav-item${active ? " is-active" : ""}`}
@@ -141,7 +150,7 @@ export default function SettingsPage({
       >
         <Icon size={15} aria-hidden="true" />
         <span>{label}</span>
-      </button>
+      </Button>
     );
   });
 
@@ -181,14 +190,15 @@ export default function SettingsPage({
                 <span>
                   计划数据<small>JSON 格式</small>
                 </span>
-                <button
+                <Button
+                  variant="outline"
+                  size="sm"
                   type="button"
-                  className="button secondary small"
                   onClick={exportPlans}
                 >
                   <ArrowDownToLine size={14} />
                   导出计划
-                </button>
+                </Button>
               </div>
             </div>
           </section>
@@ -201,16 +211,12 @@ export default function SettingsPage({
           >
             <div className="settings-section-head">
               <h2>外观与体验</h2>
-              <p>设置界面主题和热力图动效，查看鼓励语录来源。</p>
             </div>
+            <ThemeSettings {...appearance} />
             <div className="settings-list">
-              <div className="settings-row">
-                <span>外观主题</span>
-                {themeToggle}
-              </div>
-              <label className="settings-row">
+              <Label className="settings-row">
                 <span>计划总览侧栏组件</span>
-                <select
+                <NativeSelect
                   className="sidebar-widget-select"
                   value={sidebarWidget}
                   onChange={(event) => {
@@ -221,21 +227,21 @@ export default function SettingsPage({
                 >
                   {Object.entries(sidebarWidgetOptions).map(
                     ([value, label]) => (
-                      <option key={value} value={value}>
+                      <NativeSelectOption key={value} value={value}>
                         {label}
-                      </option>
+                      </NativeSelectOption>
                     ),
                   )}
-                </select>
-              </label>
+                </NativeSelect>
+              </Label>
               <div className="settings-row">
                 <span>
                   自动播放热力图波纹<small>每 10 秒一次</small>
                 </span>
-                <LiquidToggle
+                <Switch
                   checked={autoRipple}
-                  onChange={onChangeAutoRipple}
-                  ariaLabel="自动播放热力图波纹"
+                  onCheckedChange={onChangeAutoRipple}
+                  aria-label="自动播放热力图波纹"
                 />
               </div>
               <div className="settings-row">
@@ -279,13 +285,9 @@ export default function SettingsPage({
               <div className="settings-reminder-fallback" role="status">
                 <p>{providerLoadError || "正在读取模型供应商…"}</p>
                 {providerLoadError && (
-                  <button
-                    type="button"
-                    className="button secondary"
-                    onClick={reload}
-                  >
+                  <Button variant="outline" type="button" onClick={reload}>
                     重新读取
-                  </button>
+                  </Button>
                 )}
               </div>
             )}
@@ -346,14 +348,14 @@ export default function SettingsPage({
                     ? "正在读取飞书提醒设置…"
                     : "暂时无法读取飞书提醒设置，请重试。"}
                 </p>
-                <button
+                <Button
+                  variant="outline"
                   type="button"
-                  className="button secondary"
                   disabled={loadingBoard}
                   onClick={onReloadBoard}
                 >
                   重新读取设置
-                </button>
+                </Button>
               </div>
             )}
           </section>

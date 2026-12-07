@@ -1,4 +1,12 @@
-import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   Bookmark,
   LoaderCircle,
@@ -211,16 +219,18 @@ export default function QuitAdviceCard({
           </div>
           <div className="quit-advice-actions">
             {!aiEnabled && onOpenSettings && (
-              <button
+              <Button
+                variant="ghost"
                 type="button"
                 className="quit-link-btn"
                 onClick={onOpenSettings}
               >
                 <SlidersHorizontal size={12} />
                 模型设置
-              </button>
+              </Button>
             )}
-            <button
+            <Button
+              variant="ghost"
               type="button"
               className={`quit-text-action${matchedFavorite ? " is-active" : ""}`}
               disabled={!advice || favBusy}
@@ -231,10 +241,12 @@ export default function QuitAdviceCard({
                 fill={matchedFavorite ? "currentColor" : "none"}
               />
               {matchedFavorite ? "已收藏" : "收藏"}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
               type="button"
-              className="icon-button quote-refresh"
+              className="quote-refresh"
               disabled={loading}
               aria-label="换一条"
               title="换一条"
@@ -245,15 +257,16 @@ export default function QuitAdviceCard({
               ) : (
                 <RefreshCw size={12} aria-hidden="true" />
               )}
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="ghost"
               type="button"
               className={`quit-text-action${showFavorites ? " is-active" : ""}`}
               onClick={() => setShowFavorites((v) => !v)}
             >
               <Bookmark size={12} />
               收藏夹 ({favorites.length})
-            </button>
+            </Button>
           </div>
         </div>
 
@@ -296,21 +309,21 @@ export default function QuitAdviceCard({
               className="quit-advice-custom-form"
               onSubmit={(e) => void handleAddCustom(e)}
             >
-              <input
+              <Input
                 type="text"
                 maxLength={300}
                 placeholder="写一句提醒自己的话并收藏，例如：绝对不抽第一口"
                 value={customText}
                 onChange={(e) => setCustomText(e.target.value)}
               />
-              <button
+              <Button
+                size="sm"
                 type="submit"
-                className="button small primary"
                 disabled={favBusy || !customText.trim()}
               >
                 <Plus size={13} />
                 添加收藏
-              </button>
+              </Button>
             </form>
 
             {!favorites.length ? (
@@ -332,16 +345,18 @@ export default function QuitAdviceCard({
                       </span>
                       <p>{item.text}</p>
                     </div>
-                    <button
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
                       type="button"
-                      className="icon-button danger-hover"
+                      className="danger-hover"
                       disabled={favBusy}
                       aria-label="取消收藏"
                       title="取消收藏"
                       onClick={() => void handleRemoveFavorite(item.id)}
                     >
                       <Trash2 size={14} />
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </div>

@@ -1,3 +1,7 @@
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useId, useState, type FormEvent } from "react";
 import { Plus, UserRound } from "lucide-react";
 import {
@@ -81,14 +85,14 @@ export default function AiChatRolesPanel({
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
         <h2 id={headingId}>角色</h2>
-        <button
+        <Button
+          size="sm"
           type="button"
-          className="button primary small"
           onClick={() => edit()}
           disabled={!roles || saving}
         >
           <Plus size={14} aria-hidden="true" /> 创建角色
-        </button>
+        </Button>
       </header>
       {visible && draft && (
         <Modal
@@ -99,9 +103,9 @@ export default function AiChatRolesPanel({
           wide
         >
           <form className="editor-form" onSubmit={(event) => void save(event)}>
-            <label>
+            <Label>
               角色名称
-              <input
+              <Input
                 data-autofocus
                 required
                 maxLength={AI_CHAT_ROLE_LIMITS.name}
@@ -112,10 +116,10 @@ export default function AiChatRolesPanel({
                   setDraft({ ...draft, name: target.value })
                 }
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               角色说明（可选）
-              <textarea
+              <Textarea
                 rows={2}
                 maxLength={AI_CHAT_ROLE_LIMITS.description}
                 placeholder="写一句简介，用于列表和角色提示词。"
@@ -125,10 +129,10 @@ export default function AiChatRolesPanel({
                   setDraft({ ...draft, description: target.value })
                 }
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               角色指令
-              <textarea
+              <Textarea
                 required
                 rows={7}
                 maxLength={AI_CHAT_ROLE_LIMITS.instructions}
@@ -139,29 +143,31 @@ export default function AiChatRolesPanel({
                   setDraft({ ...draft, instructions: target.value })
                 }
               />
-            </label>
+            </Label>
             {error && (
               <p className="ai-chat-role-error" role="alert">
                 {error}
               </p>
             )}
             <footer className="ai-chat-role-actions">
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 type="button"
-                className="button secondary small"
                 onClick={closeEditor}
                 disabled={saving}
               >
                 取消
-              </button>
-              <button
-                className="button primary small"
+              </Button>
+              <Button
+                size="sm"
+                type="submit"
                 disabled={
                   saving || !draft.name.trim() || !draft.instructions.trim()
                 }
               >
                 {saving ? "正在保存…" : "保存角色"}
-              </button>
+              </Button>
             </footer>
           </form>
         </Modal>
@@ -174,9 +180,14 @@ export default function AiChatRolesPanel({
       {loadError ? (
         <p className="ai-chat-role-error" role="alert">
           {loadError}{" "}
-          <button type="button" className="ai-chat-link" onClick={onRetry}>
+          <Button
+            variant="ghost"
+            type="button"
+            className="ai-chat-link"
+            onClick={onRetry}
+          >
             重试
-          </button>
+          </Button>
         </p>
       ) : !roles ? (
         <p className="ai-chat-catalog-message" role="status">
@@ -199,24 +210,26 @@ export default function AiChatRolesPanel({
                       <p>{role.description || role.instructions}</p>
                     </div>
                     <div className="ai-chat-catalog-actions">
-                      <button
+                      <Button
+                        variant="outline"
+                        size="sm"
                         type="button"
-                        className="button secondary small"
                         onClick={() => edit(role)}
                         disabled={saving}
                         aria-label={`编辑角色：${role.name}`}
                       >
                         编辑
-                      </button>
-                      <button
+                      </Button>
+                      <Button
+                        variant="outline"
+                        size="sm"
                         type="button"
-                        className="button secondary small"
                         onClick={() => onUse(role.id)}
                         disabled={!canStartChat || saving}
                         aria-label={`使用${role.name}开始聊天`}
                       >
                         开始聊天
-                      </button>
+                      </Button>
                     </div>
                   </li>
                 ))}

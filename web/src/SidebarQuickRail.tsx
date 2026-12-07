@@ -1,4 +1,12 @@
-import { useId, useRef } from "react";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   BookOpen,
   BotMessageSquare,
@@ -78,57 +86,45 @@ export function MobileWorkspaceNavigation({
   onNavigate: (view: View) => void;
   onShowRules: () => void;
 }) {
-  const id = useId();
-  const popover = useRef<HTMLElement>(null);
-
   return (
-    <>
-      <button
-        type="button"
-        className="mobile-navigation-toggle"
-        popoverTarget={id}
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            variant="ghost"
+            className="mobile-navigation-toggle"
+            aria-label="主导航"
+          />
+        }
       >
-        <Menu size={18} aria-hidden="true" /> 导航
-      </button>
-      <nav
-        id={id}
-        ref={popover}
-        className="mobile-navigation"
-        popover="auto"
+        <Menu data-icon="inline-start" /> 导航
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="start"
+        className="min-w-44"
         aria-label="主导航"
       >
-        {mobileNavigation.map(([key, label, Icon]) => {
-          const active = key === "other" ? isOtherView(view) : view === key;
-          const destination = key === "other" ? (active ? view : "quit") : key;
-          return (
-            <button
-              key={key}
-              type="button"
-              className="nav-item"
-              aria-current={
-                active ? (key === "other" ? "true" : "page") : undefined
-              }
-              onClick={() => {
-                popover.current?.hidePopover();
-                onNavigate(destination);
-              }}
-            >
-              <Icon size={18} aria-hidden="true" /> {label}
-            </button>
-          );
-        })}
-        <button
-          type="button"
-          className="nav-item"
-          onClick={() => {
-            popover.current?.hidePopover();
-            onShowRules();
-          }}
-        >
-          <CircleHelp size={18} aria-hidden="true" /> 使用规则
-        </button>
-      </nav>
-    </>
+        <DropdownMenuGroup>
+          {mobileNavigation.map(([key, label, Icon]) => {
+            const active = key === "other" ? isOtherView(view) : view === key;
+            const destination =
+              key === "other" ? (active ? view : "quit") : key;
+            return (
+              <DropdownMenuItem
+                key={key}
+                aria-current={active ? "page" : undefined}
+                onClick={() => onNavigate(destination)}
+              >
+                <Icon /> {label}
+              </DropdownMenuItem>
+            );
+          })}
+          <DropdownMenuItem onClick={onShowRules}>
+            <CircleHelp /> 使用规则
+          </DropdownMenuItem>
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -148,15 +144,14 @@ export default function SidebarQuickRail({
   onLogout: () => void;
 }) {
   const reduced = useReducedMotion();
-  const accountId = useId();
-  const accountPopover = useRef<HTMLDivElement>(null);
   return (
     <nav className="sidebar-quick-rail" aria-label="快捷导航">
       {shortcutNavigation.map(([key, label, Icon]) => {
         const active = key === "other" ? isOtherView(view) : view === key;
         const destination = key === "other" ? (active ? view : "quit") : key;
         return (
-          <button
+          <Button
+            variant="ghost"
             key={key}
             type="button"
             className="quick-rail-button"
@@ -180,11 +175,12 @@ export default function SidebarQuickRail({
               />
             )}
             <Icon size={19} aria-hidden="true" />
-          </button>
+          </Button>
         );
       })}
       <div className="quick-rail-tools">
-        <button
+        <Button
+          variant="ghost"
           type="button"
           className="quick-rail-button quick-rail-help"
           aria-label="查看使用规则"
@@ -192,49 +188,34 @@ export default function SidebarQuickRail({
           onClick={onShowRules}
         >
           <CircleHelp size={19} aria-hidden="true" />
-        </button>
-        <button
-          type="button"
-          className="quick-rail-button quick-rail-account"
-          aria-label="账号"
-          title={user.displayName || user.username}
-          aria-haspopup="dialog"
-          popoverTarget={accountId}
-        >
-          <AccountAvatar user={user} />
-        </button>
-        <div
-          ref={accountPopover}
-          id={accountId}
-          className="quick-rail-account-popover"
-          popover="auto"
-          role="dialog"
-          aria-label="账号操作"
-          onToggle={(event) => {
-            if (event.newState === "open")
-              event.currentTarget.querySelector("button")?.focus();
-          }}
-        >
-          <strong>{user.displayName || user.username}</strong>
-          <button
-            type="button"
-            onClick={() => {
-              accountPopover.current?.hidePopover();
-              onOpenProfile();
-            }}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button
+                variant="ghost"
+                className="quick-rail-button quick-rail-account"
+                aria-label="账号"
+                title={user.displayName || user.username}
+              />
+            }
           >
-            <UserRound size={15} aria-hidden="true" /> 个人资料
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              accountPopover.current?.hidePopover();
-              onLogout();
-            }}
-          >
-            <LogOut size={15} aria-hidden="true" /> 退出登录
-          </button>
-        </div>
+            <AccountAvatar user={user} />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="right" align="end" aria-label="账号操作">
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>
+                {user.displayName || user.username}
+              </DropdownMenuLabel>
+              <DropdownMenuItem onClick={onOpenProfile}>
+                <UserRound /> 个人资料
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={onLogout}>
+                <LogOut /> 退出登录
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </div>
     </nav>
   );

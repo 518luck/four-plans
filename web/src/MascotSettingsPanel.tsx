@@ -1,3 +1,10 @@
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
 import AiChatRoleOptions from "./AiChatRoleOptions";
 import MascotSpeechPanel from "./MascotSpeechPanel";
 import type { SpeechSettingsState } from "./useSpeechSettings";
@@ -7,7 +14,6 @@ import {
   personalities,
   personalityTuning,
 } from "../../shared/mascotPersonalities.mts";
-import { LiquidToggle } from "./interactions";
 import MascotSkinPicker from "./MascotSkinPicker";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 import type { MascotSettingsState } from "./useMascotSettings";
@@ -54,25 +60,28 @@ export default function MascotSettingsPanel({
       <fieldset className="settings-field-group mascot-conversation-field">
         <div className="mascot-personality-row">
           <div className="mascot-personality">
-            <label>
+            <Label>
               聊天性格
-              <select
+              <NativeSelect
                 aria-label="聊天性格"
                 value={selected}
                 disabled={!config.settings || config.saving}
                 aria-describedby="mascot-personality-preview"
                 onChange={({ target }) => {
                   if (config.settings && isPersonality(target.value))
-                    void config.save({ personality: target.value }, "personality");
+                    void config.save(
+                      { personality: target.value },
+                      "personality",
+                    );
                 }}
               >
                 {Object.entries(personalities).map(([id, preset]) => (
-                  <option key={id} value={id}>
+                  <NativeSelectOption key={id} value={id}>
                     {preset.label}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </select>
-            </label>
+              </NativeSelect>
+            </Label>
             <div
               id="mascot-personality-preview"
               className="mascot-personality-preview"
@@ -88,24 +97,25 @@ export default function MascotSettingsPanel({
           </div>
           <div className="mascot-personality-test-switch">
             <span>测试</span>
-            <LiquidToggle
+            <Switch
               checked={testing}
-              ariaLabel="性格测试"
+              aria-label="性格测试"
               disabled={!config.settings || config.saving}
-              onChange={onTestingChange}
+              onCheckedChange={onTestingChange}
             />
           </div>
         </div>
         {config.settingsLoadError && (
           <div className="settings-reminder-fallback" role="status">
             <p>{config.settingsLoadError}</p>
-            <button
+            <Button
+              variant="outline"
+              size="sm"
               type="button"
-              className="button secondary small"
               onClick={config.reload}
             >
               重新读取
-            </button>
+            </Button>
           </div>
         )}
         {!testing && config.saveError?.field === "personality" && (
@@ -116,38 +126,43 @@ export default function MascotSettingsPanel({
       </fieldset>
       <div className="settings-list">
         <div className="settings-row mascot-role-row">
-          <label htmlFor="mascot-role">
+          <Label htmlFor="mascot-role">
             助手角色
             {!config.selectedMascotPersona &&
               config.selectedPersona === "quit_coach" && (
                 <small>有戒烟档案时跟随该角色，否则使用通用助手。</small>
               )}
-          </label>
+          </Label>
           <div className="mascot-role-controls">
-            <select
+            <NativeSelect
               id="mascot-role"
               value={config.selectedMascotPersona}
               disabled={!config.settings || !config.roles || config.saving}
-              onChange={({ target }) => config.changeMascotPersona(target.value)}
+              onChange={({ target }) =>
+                config.changeMascotPersona(target.value)
+              }
             >
-              <option value="">
+              <NativeSelectOption value="">
                 {defaultRoleName
                   ? `跟随 AI 聊天默认角色（${defaultRoleName}）`
                   : "跟随 AI 聊天默认角色"}
-              </option>
+              </NativeSelectOption>
               <AiChatRoleOptions roles={config.roles} />
-            </select>
-            <button
-              className="button secondary small"
+            </NativeSelect>
+            <Button
+              variant="outline"
+              size="sm"
               type="button"
               onClick={onManageRoles}
             >
               管理角色与技能
-            </button>
+            </Button>
           </div>
         </div>
         {config.saveError?.field === "mascotRole" && (
-          <p className="mascot-chat-error" role="alert">{config.saveError.message}</p>
+          <p className="mascot-chat-error" role="alert">
+            {config.saveError.message}
+          </p>
         )}
         <div className="settings-row">
           <span>
@@ -157,10 +172,10 @@ export default function MascotSettingsPanel({
               会先打个招呼。之后会按聊天性格设定的节奏，或在你操作计划时搭话。到点的计划提醒优先。
             </small>
           </span>
-          <LiquidToggle
+          <Switch
             checked={appearance.proactive}
-            ariaLabel="主动聊天"
-            onChange={(value) =>
+            aria-label="主动聊天"
+            onCheckedChange={(value) =>
               appearance.setConversationPreference("proactive", value)
             }
           />

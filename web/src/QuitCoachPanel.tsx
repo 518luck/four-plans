@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { LoaderCircle, Wind } from "lucide-react";
 import {
@@ -249,10 +250,10 @@ export default function QuitCoachPanel({
         </header>
       ) : (
         renderHeader(
-          <button
+          <Button
             ref={rescueButton}
             type="button"
-            className="button quit-rescue-button"
+            className="quit-rescue-button"
             disabled={busy}
             onClick={rescue}
           >
@@ -266,7 +267,7 @@ export default function QuitCoachPanel({
               : activeEpisode
                 ? "换个方法"
                 : "帮我缓一缓"}
-          </button>,
+          </Button>,
         )
       )}
       <section
@@ -278,22 +279,24 @@ export default function QuitCoachPanel({
           <div className="quit-coach-row-heading quit-coach-error" role="alert">
             <span>{rescueError.message}</span>
             {needsSettings && onOpenSettings ? (
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 type="button"
-                className="button small secondary"
                 onClick={onOpenSettings}
               >
                 模型设置
-              </button>
+              </Button>
             ) : (
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 type="button"
-                className="button small secondary"
                 disabled={busy}
                 onClick={rescue}
               >
                 重试
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -323,23 +326,25 @@ export default function QuitCoachPanel({
                   <legend>刚才是什么让你想抽烟？</legend>
                   <div className="quit-trigger-chips">
                     {triggerPresets.map((trigger) => (
-                      <button
+                      <Button
+                        variant="ghost"
                         type="button"
                         className="quit-chip"
                         key={trigger}
                         onClick={() => recordTrigger(trigger)}
                       >
                         {trigger}
-                      </button>
+                      </Button>
                     ))}
                   </div>
-                  <button
+                  <Button
+                    variant="ghost"
                     type="button"
                     className="quit-rescue-skip"
                     onClick={() => setReasonDismissed(true)}
                   >
                     跳过
-                  </button>
+                  </Button>
                 </fieldset>
               )}
             </MascotReplyBubble>
@@ -386,13 +391,14 @@ export default function QuitCoachPanel({
       {readError && (
         <div className="quit-coach-row-heading" role="alert">
           <span>{readError}</span>
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             type="button"
-            className="button small secondary"
             onClick={() => setReload((value) => value + 1)}
           >
             重新读取
-          </button>
+          </Button>
         </div>
       )}
     </>

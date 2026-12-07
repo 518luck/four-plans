@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
@@ -69,15 +70,16 @@ export default function DiaryWall({
     <>
       <div className="diary-wall-toolbar">
         <div className="diary-month-nav">
-          <button
+          <Button
+            variant="ghost"
+            size="icon-sm"
             type="button"
-            className="icon-button"
             aria-label="上个月"
             disabled={month === "0001-01"}
             onClick={() => onMonth(shiftMonth(month, -1))}
           >
             <ChevronLeft size={16} />
-          </button>
+          </Button>
           <DatePicker
             type="month"
             label="日记月份"
@@ -86,30 +88,32 @@ export default function DiaryWall({
             max={currentMonth}
             onChange={onMonth}
           />
-          <button
+          <Button
+            variant="ghost"
+            size="icon-sm"
             type="button"
-            className="icon-button"
             aria-label="下个月"
             disabled={month >= currentMonth}
             onClick={() => onMonth(shiftMonth(month, 1))}
           >
             <ChevronRight size={16} />
-          </button>
+          </Button>
         </div>
-        <button type="button" className="button secondary" onClick={openNew}>
+        <Button variant="outline" type="button" onClick={openNew}>
           <Plus size={15} /> 写日记
-        </button>
+        </Button>
       </div>
       {error ? (
         <p className="mascot-diary-status" role="alert">
           {error}{" "}
-          <button
+          <Button
+            variant="ghost"
             type="button"
             className="ai-chat-link"
             onClick={() => setRevision(revision + 1)}
           >
             重新读取
-          </button>
+          </Button>
         </p>
       ) : !entries ? (
         <p className="mascot-diary-status" role="status">
@@ -127,7 +131,8 @@ export default function DiaryWall({
             const day = date.slice(-2);
             return (
               <li key={date}>
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   className="diary-slip"
                   data-paper={Number(day) % 4}
@@ -153,7 +158,7 @@ export default function DiaryWall({
                     size={15}
                     aria-hidden="true"
                   />
-                </button>
+                </Button>
               </li>
             );
           })}

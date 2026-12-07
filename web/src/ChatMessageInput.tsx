@@ -1,8 +1,9 @@
+import { Textarea } from "@/components/ui/textarea";
 import type { ComponentProps } from "react";
 
 export function ChatMessageInput(props: ComponentProps<"textarea">) {
   return (
-    <textarea
+    <Textarea
       rows={1}
       {...props}
       onKeyDown={(event) => {

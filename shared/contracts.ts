@@ -242,6 +242,11 @@ export interface DiaryNote {
   version: number;
 }
 
+export interface PersonalDiaryNote {
+  content: string;
+  version: string | null;
+}
+
 export interface MascotDiaryDay {
   note: DiaryNote;
   activities: string[];

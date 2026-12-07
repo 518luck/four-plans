@@ -1,9 +1,42 @@
+import { Progress, ProgressValue } from "@/components/ui/progress";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardFooter,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import {
+  Field,
+  FieldDescription,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import { toast } from "@/components/ui/toast";
+import { Checkbox } from "@/components/ui/checkbox";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import ConfirmDialog from "./ConfirmDialog";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Textarea } from "@/components/ui/textarea";
 import {
   useCallback,
   lazy,
   Suspense,
   useEffect,
-  useId,
   useRef,
   useState,
   type FormEvent,
@@ -16,7 +49,6 @@ import {
   CalendarDays,
   Check,
   ChevronDown,
-  CircleCheck,
   CloudOff,
   Eye,
   EyeOff,
@@ -26,7 +58,6 @@ import {
   LogOut,
   RotateCw,
   Star,
-  X,
   Bell,
   Monitor,
   Smile,
@@ -46,17 +77,9 @@ import {
   Target,
   Trash2,
 } from "./icons";
-import {
-  AnimatePresence,
-  LayoutGroup,
-  motion,
-  useReducedMotion,
-} from "motion/react";
+import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import {
   BoopFaceMascot,
-  CheckKey,
-  HoldToConfirmButton,
-  ProgressRing,
   RollingNumber,
   type BoopFaceActivity,
   type BoopFaceUpdate,
@@ -107,11 +130,13 @@ import type { SettingsTarget } from "./SettingsPage";
 import { useSpeechSettings } from "./useSpeechSettings";
 import { useMascotSettings } from "./useMascotSettings";
 import { useMascotAppearance } from "./useMascotAppearance";
-import { resetPlanWelcome } from "./usePlanOpening";
 import {
-  clearQuitWarningCache,
-  warmQuitWarnings,
-} from "./quitWarningCache";
+  useThemePreferences,
+  type ThemeMode,
+  type ThemePalette,
+} from "./useThemePreferences";
+import { resetPlanWelcome } from "./usePlanOpening";
+import { clearQuitWarningCache, warmQuitWarnings } from "./quitWarningCache";
 
 const definitions = {
   today: {
@@ -148,74 +173,57 @@ const definitions = {
   },
 } as const;
 const order: Bucket[] = ["today", "three", "week", "month"];
+// Motion needs a pixel value to correct the radius during layout animation.
+const planCardRadius: Record<ThemePalette, number> = {
+  "four-plans": 13,
+  "base-vega": 14,
+  "doom-64": 0,
+};
 const DatePicker = lazy(() => import("./DatePicker"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
-type Theme = "light" | "dark";
-type ThemeMode = "light" | "dark" | "system";
 
 function ThemeToggle({
   mode,
   onChange,
-  floating = false,
 }: {
   mode: ThemeMode;
   onChange: (mode: ThemeMode) => void;
-  floating?: boolean;
 }) {
-  const reduced = useReducedMotion();
-  const pillId = useId();
-  const options: {
-    mode: ThemeMode;
-    label: string;
-    icon: React.ComponentType<{ size?: number | string; className?: string }>;
-  }[] = [
+  const options = [
     { mode: "light", label: "浅色模式", icon: Sun },
     { mode: "dark", label: "深色模式", icon: Moon },
     { mode: "system", label: "根据系统", icon: Monitor },
-  ];
+  ] as const;
 
   return (
-    <div
-      role="radiogroup"
+    <ToggleGroup
       aria-label="外观主题"
-      className={`theme-toggle-group${floating ? " floating-theme-toggle" : ""}`}
+      className="floating-theme-toggle"
+      value={[mode]}
+      onValueChange={([next]) => {
+        const selected = options.find((item) => item.mode === next);
+        if (selected) onChange(selected.mode);
+      }}
     >
-      {options.map((item) => {
-        const Icon = item.icon;
-        const isActive = mode === item.mode;
-        return (
-          <button
-            key={item.mode}
-            type="button"
-            role="radio"
-            aria-checked={isActive}
-            className={`theme-toggle-btn${isActive ? " is-active" : ""}`}
-            aria-label={item.label}
-            title={item.label}
-            onClick={() => onChange(item.mode)}
-          >
-            {isActive && (
-              <motion.span
-                layoutId={pillId}
-                className="theme-toggle-pill"
-                transition={
-                  reduced
-                    ? { duration: 0 }
-                    : { type: "spring", stiffness: 460, damping: 28 }
-                }
-              />
-            )}
-            <Icon size={14} className="theme-toggle-icon" />
-          </button>
-        );
-      })}
-    </div>
+      {options.map(({ mode: value, label, icon: Icon }) => (
+        <ToggleGroupItem
+          key={value}
+          size="sm"
+          value={value}
+          aria-label={label}
+          title={label}
+        >
+          <Icon />
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }
+
 type Editor = {
   bucket: Bucket;
   task?: Task;
@@ -265,14 +273,15 @@ function Brand({
       )}
       {mascotControl}
       {onResetView ? (
-        <button
+        <Button
+          variant="ghost"
           type="button"
           className="brand-copy brand-home-btn"
           title="回到今日计划总览"
           onClick={onResetView}
         >
           {copy}
-        </button>
+        </Button>
       ) : (
         <div className="brand-copy">{copy}</div>
       )}
@@ -359,81 +368,107 @@ function AuthScreen({
         <span className="auth-foot">少量重点 · 每天重选 · 稳步向前</span>
       </section>
       <section className="auth-form-area">
-        <form className="auth-form" onSubmit={submit}>
-          <span className="form-symbol">
-            <LayoutGrid size={25} />
-          </span>
-          <h2>{hasAccount ? "欢迎回来" : "开启你的四格计划"}</h2>
-          <p>
-            {hasAccount
-              ? "登录后，继续推进你的计划。"
-              : "先设置一个个人账号，保存你的计划。"}
-          </p>
-          <label>
-            登录账号
-            <input
-              name="username"
-              autoComplete="username"
-              required
-              maxLength={32}
-              value={username}
-              onChange={(event) => setUsername(event.target.value)}
-              placeholder="输入登录账号"
-            />
-          </label>
-          <label>
-            密码
-            <div className="password-field">
-              <input
-                name="password"
-                autoComplete={hasAccount ? "current-password" : "new-password"}
-                type={visible ? "text" : "password"}
-                required
-                minLength={1}
-                maxLength={72}
-                value={password}
-                onChange={(event) => setPassword(event.target.value)}
-                placeholder={hasAccount ? "输入密码" : "设置密码（1–72 位）"}
-              />
-              <button
-                type="button"
-                aria-label={visible ? "隐藏密码" : "显示密码"}
-                onClick={() => setVisible(!visible)}
-              >
-                {visible ? <EyeOff size={18} /> : <Eye size={18} />}
-              </button>
-            </div>
-          </label>
-          {!hasAccount && (
-            <label>
-              初始化密钥
-              <input
-                type="password"
-                autoComplete="off"
-                required
-                value={accessKey}
-                onChange={(event) => setAccessKey(event.target.value)}
-                placeholder="由部署者提供，只在首次创建账号时使用"
-              />
-            </label>
-          )}
-          {error && (
-            <p className="form-error" role="alert">
-              {error}
-            </p>
-          )}
-          <button className="button primary auth-submit" disabled={busy}>
-            {busy ? (
-              <LoaderCircle className="spin" size={18} />
-            ) : (
-              <ArrowRight size={18} />
-            )}
-            {hasAccount ? "登录我的计划" : "创建账号，开始计划"}
-          </button>
-          <small className="auth-note">
-            同一个账号，在连接到同一服务的设备上使用。
-          </small>
-        </form>
+        <Card className="auth-form">
+          <CardHeader>
+            <span className="form-symbol">
+              <LayoutGrid />
+            </span>
+            <CardTitle role="heading" aria-level={2}>
+              {hasAccount ? "欢迎回来" : "开启你的四格计划"}
+            </CardTitle>
+            <CardDescription>
+              {hasAccount
+                ? "登录后，继续推进你的计划。"
+                : "先设置一个个人账号，保存你的计划。"}
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form id="account-auth" onSubmit={submit}>
+              <FieldGroup>
+                <Field>
+                  <FieldLabel htmlFor="auth-username">登录账号</FieldLabel>
+                  <Input
+                    id="auth-username"
+                    name="username"
+                    autoComplete="username"
+                    required
+                    maxLength={32}
+                    value={username}
+                    onChange={(event) => setUsername(event.target.value)}
+                    placeholder="输入登录账号"
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="auth-password">密码</FieldLabel>
+                  <InputGroup>
+                    <InputGroupInput
+                      id="auth-password"
+                      name="password"
+                      autoComplete={
+                        hasAccount ? "current-password" : "new-password"
+                      }
+                      type={visible ? "text" : "password"}
+                      required
+                      minLength={1}
+                      maxLength={72}
+                      value={password}
+                      onChange={(event) => setPassword(event.target.value)}
+                      placeholder={
+                        hasAccount ? "输入密码" : "设置密码（1–72 位）"
+                      }
+                    />
+                    <InputGroupAddon align="inline-end">
+                      <InputGroupButton
+                        size="icon-sm"
+                        aria-label={visible ? "隐藏密码" : "显示密码"}
+                        onClick={() => setVisible(!visible)}
+                      >
+                        {visible ? <EyeOff /> : <Eye />}
+                      </InputGroupButton>
+                    </InputGroupAddon>
+                  </InputGroup>
+                </Field>
+                {!hasAccount && (
+                  <Field>
+                    <FieldLabel htmlFor="auth-setup-key">初始化密钥</FieldLabel>
+                    <Input
+                      id="auth-setup-key"
+                      type="password"
+                      autoComplete="off"
+                      required
+                      value={accessKey}
+                      onChange={(event) => setAccessKey(event.target.value)}
+                      placeholder="由部署者提供，只在首次创建账号时使用"
+                    />
+                  </Field>
+                )}
+                {error && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )}
+              </FieldGroup>
+            </form>
+          </CardContent>
+          <CardFooter className="flex-col gap-2">
+            <Button
+              form="account-auth"
+              type="submit"
+              className="w-full"
+              disabled={busy}
+            >
+              {busy ? (
+                <LoaderCircle className="spin" data-icon="inline-start" />
+              ) : (
+                <ArrowRight data-icon="inline-start" />
+              )}
+              {hasAccount ? "登录我的计划" : "创建账号，开始计划"}
+            </Button>
+            <small className="auth-note">
+              同一个账号，在连接到同一服务的设备上使用。
+            </small>
+          </CardFooter>
+        </Card>
       </section>
     </div>
   );
@@ -525,127 +560,137 @@ function TaskEditor({
             <span>正在推进：{editor.source.title}</span>
           </div>
         )}
-        <label>
-          放在哪一格
-          <select
-            value={bucket}
-            onChange={(event) => setBucket(event.target.value as Bucket)}
-          >
-            {order.map((value) => (
-              <option key={value} value={value}>
-                {definitions[value].title}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label>
-          {bucket === "today" || bucket === "three"
-            ? "具体行动"
-            : "希望达成的成果"}
-          <input
-            name="title"
-            data-autofocus
-            placeholder={
-              bucket === "today"
-                ? "例如：画出首页草图"
-                : bucket === "three"
-                  ? "例如：整理首页设计参考"
-                  : bucket === "week"
-                    ? "例如：完成作品集首页"
-                    : "例如：完成个人作品集"
+        <FieldGroup className="gap-4">
+          <Field>
+            <FieldLabel htmlFor="plan-bucket">放在哪一格</FieldLabel>
+            <NativeSelect
+              id="plan-bucket"
+              value={bucket}
+              onChange={(event) => setBucket(event.target.value as Bucket)}
+            >
+              {order.map((value) => (
+                <NativeSelectOption key={value} value={value}>
+                  {definitions[value].title}
+                </NativeSelectOption>
+              ))}
+            </NativeSelect>
+          </Field>
+          <Field>
+            <FieldLabel htmlFor="plan-title">
+              {bucket === "today" || bucket === "three"
+                ? "具体行动"
+                : "希望达成的成果"}
+            </FieldLabel>
+            <Input
+              id="plan-title"
+              name="title"
+              data-autofocus
+              placeholder={
+                bucket === "today"
+                  ? "例如：画出首页草图"
+                  : bucket === "three"
+                    ? "例如：整理首页设计参考"
+                    : bucket === "week"
+                      ? "例如：完成作品集首页"
+                      : "例如：完成个人作品集"
+              }
+              value={title}
+              onChange={(event) => setTitle(event.target.value)}
+              required
+              maxLength={160}
+              autoFocus
+            />
+          </Field>
+          <DatePicker
+            label={
+              bucket === "week"
+                ? "所属周（选择这一周的任意一天）"
+                : bucket === "month"
+                  ? "所属月（选择这个月的任意一天）"
+                  : "计划日期"
             }
-            value={title}
-            onChange={(event) => setTitle(event.target.value)}
-            required
-            maxLength={160}
-            autoFocus
+            value={date}
+            onChange={(next) => {
+              setDate(next);
+              setReminderDate(next);
+            }}
           />
-        </label>
-        <DatePicker
-          label={
-            bucket === "week"
-              ? "所属周（选择这一周的任意一天）"
-              : bucket === "month"
-                ? "所属月（选择这个月的任意一天）"
-                : "计划日期"
-          }
-          value={date}
-          onChange={(next) => {
-            setDate(next);
-            setReminderDate(next);
-          }}
-        />
-        {bucket === "three" && (
-          <p className="field-hint">
-            三天格显示今天、明天和后天的计划，更远的行动会在日期临近时出现。
-          </p>
-        )}
-        <label>
-          备注 <span className="optional">可选</span>
-          <textarea
-            rows={2}
-            value={notes}
-            onChange={(event) => setNotes(event.target.value)}
-            maxLength={1000}
-            placeholder="补充下一步、完成标准或目标关联…"
-          />
-        </label>
-        {bucket === "today" && (
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={priority}
-              onChange={(event) => setPriority(event.target.checked)}
-            />
-            <Star size={16} />
-            设为这一天的优先事项
-          </label>
-        )}
-        <div className="reminder-editor-group">
-          <label className="checkbox-label">
-            <input
-              type="checkbox"
-              checked={hasReminder}
-              onChange={(event) => setHasReminder(event.target.checked)}
-            />
-            <Bell size={16} />
-            设置飞书提醒
-          </label>
-          {hasReminder && (
-            <div className="reminder-inputs">
-              <DatePicker
-                label="提醒日期"
-                value={reminderDate}
-                onChange={setReminderDate}
-              />
-              <DatePicker
-                label="提醒时间"
-                type="time"
-                value={reminderTime}
-                onChange={setReminderTime}
-              />
-              <label className="reminder-preference">
-                提醒偏好
-                <select
-                  value={reminderAdvance}
-                  onChange={(event) =>
-                    setReminderAdvance(Number(event.target.value))
-                  }
-                >
-                  <option value={0}>准时提醒</option>
-                  <option value={5}>提前 5 分钟</option>
-                  <option value={15}>提前 15 分钟</option>
-                  <option value={30}>提前 30 分钟</option>
-                </select>
-              </label>
-            </div>
+          {bucket === "three" && (
+            <FieldDescription>
+              三天格显示今天、明天和后天的计划，更远的行动会在日期临近时出现。
+            </FieldDescription>
           )}
-        </div>
+          <Field>
+            <FieldLabel htmlFor="plan-notes">
+              备注 <span className="optional">可选</span>
+            </FieldLabel>
+            <Textarea
+              id="plan-notes"
+              rows={2}
+              value={notes}
+              onChange={(event) => setNotes(event.target.value)}
+              maxLength={1000}
+              placeholder="补充下一步、完成标准或目标关联…"
+            />
+          </Field>
+          {bucket === "today" && (
+            <Label className="checkbox-label">
+              <Checkbox checked={priority} onCheckedChange={setPriority} />
+              <Star size={16} />
+              设为这一天的优先事项
+            </Label>
+          )}
+          <div className="reminder-editor-group">
+            <Label className="checkbox-label">
+              <Checkbox
+                checked={hasReminder}
+                onCheckedChange={setHasReminder}
+              />
+              <Bell size={16} />
+              设置飞书提醒
+            </Label>
+            {hasReminder && (
+              <div className="reminder-inputs">
+                <DatePicker
+                  label="提醒日期"
+                  value={reminderDate}
+                  onChange={setReminderDate}
+                />
+                <DatePicker
+                  label="提醒时间"
+                  type="time"
+                  value={reminderTime}
+                  onChange={setReminderTime}
+                />
+                <Label className="reminder-preference">
+                  提醒偏好
+                  <NativeSelect
+                    value={reminderAdvance}
+                    onChange={(event) =>
+                      setReminderAdvance(Number(event.target.value))
+                    }
+                  >
+                    <NativeSelectOption value={0}>准时提醒</NativeSelectOption>
+                    <NativeSelectOption value={5}>
+                      提前 5 分钟
+                    </NativeSelectOption>
+                    <NativeSelectOption value={15}>
+                      提前 15 分钟
+                    </NativeSelectOption>
+                    <NativeSelectOption value={30}>
+                      提前 30 分钟
+                    </NativeSelectOption>
+                  </NativeSelect>
+                </Label>
+              </div>
+            )}
+          </div>
+        </FieldGroup>
         <div className="modal-footer">
           {editor.task && !editor.task.done && onCancel && (
-            <button
+            <Button
+              variant="outline"
               type="button"
-              className="button secondary"
               style={{ marginRight: "auto" }}
               disabled={busy}
               onClick={() => {
@@ -655,24 +700,24 @@ function TaskEditor({
             >
               <CalendarX size={15} />
               取消此计划
-            </button>
+            </Button>
           )}
-          <button
+          <Button
+            variant="outline"
             type="button"
-            className="button secondary"
             disabled={busy}
             onClick={onClose}
           >
             取消
-          </button>
-          <button className="button primary" disabled={busy || !title.trim()}>
+          </Button>
+          <Button type="submit" disabled={busy || !title.trim()}>
             {busy ? (
               <LoaderCircle className="spin" size={17} />
             ) : (
               <Check size={17} />
             )}
             保存计划
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -727,16 +772,17 @@ function TaskRow({
       <span className="task-grip" aria-hidden="true" title="拖到任意计划格">
         <GripVertical size={15} />
       </span>
-      <CheckKey
+      <Checkbox
+        className="task-check"
         checked={task.done}
         disabled={busy}
-        ariaLabel={`${task.done ? "撤销完成" : "完成"}：${task.title}`}
-        onClick={onToggle}
+        aria-label={`${task.done ? "撤销完成" : "完成"}：${task.title}`}
+        onCheckedChange={onToggle}
       />
       <div className="task-body">
-        <button className="task-title" onClick={onEdit}>
+        <Button variant="ghost" className="task-title" onClick={onEdit}>
           {task.title}
-        </button>
+        </Button>
         {task.recurringId && (
           <span className="task-recurring">
             <Repeat2 size={11} />
@@ -774,14 +820,15 @@ function TaskRow({
             </span>
           )}
           {!task.done && (bucket === "week" || bucket === "month") && (
-            <button
+            <Button
+              variant="ghost"
               className="inline-action"
               disabled={busy}
               onClick={onBreakdown}
             >
               拆成今日行动
               <ArrowRight size={12} />
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -793,8 +840,10 @@ function TaskRow({
         ) : (
           <>
             {bucket === "today" && !task.done && (
-              <button
-                className={`icon-button ${task.priority ? "selected-star" : ""}`}
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className={`${task.priority ? "selected-star" : ""}`}
                 aria-label={`${task.priority ? "取消优先" : "设为优先"}：${task.title}`}
                 disabled={busy}
                 onClick={onFocus}
@@ -803,35 +852,40 @@ function TaskRow({
                   size={15}
                   fill={task.priority ? "currentColor" : "none"}
                 />
-              </button>
+              </Button>
             )}
             {!task.done && onCancel && (
-              <button
-                className="icon-button cancel-hover"
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                className="cancel-hover"
                 aria-label={`取消计划：${task.title}`}
                 title="取消计划"
                 disabled={busy}
                 onClick={onCancel}
               >
                 <CalendarX size={14} />
-              </button>
+              </Button>
             )}
-            <button
-              className="icon-button"
+            <Button
+              variant="ghost"
+              size="icon-sm"
               aria-label={`编辑：${task.title}`}
               disabled={busy}
               onClick={onEdit}
             >
               <Pencil size={14} />
-            </button>
-            <button
-              className="icon-button danger-hover"
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="danger-hover"
               aria-label={`移除：${task.title}`}
               disabled={busy}
               onClick={onDelete}
             >
               <Trash2 size={14} />
-            </button>
+            </Button>
           </>
         )}
       </div>
@@ -859,63 +913,14 @@ export default function App() {
       );
     }
   }, [view]);
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
-    try {
-      const saved = localStorage.getItem("four-plans-theme");
-      if (saved === "light" || saved === "dark" || saved === "system") {
-        return saved;
-      }
-    } catch {
-      // Ignore
-    }
-    return "system";
-  });
-  const [systemTheme, setSystemTheme] = useState<Theme>(() =>
-    typeof window !== "undefined" &&
-    window.matchMedia("(prefers-color-scheme: dark)").matches
-      ? "dark"
-      : "light",
-  );
-  useEffect(() => {
-    const mql = window.matchMedia("(prefers-color-scheme: dark)");
-    const handler = (e: MediaQueryListEvent) => {
-      setSystemTheme(e.matches ? "dark" : "light");
-    };
-    mql.addEventListener("change", handler);
-    return () => mql.removeEventListener("change", handler);
-  }, []);
-  const theme: Theme = themeMode === "system" ? systemTheme : themeMode;
+  const appearance = useThemePreferences();
+  const { theme } = appearance;
   const mascotAppearance = useMascotAppearance();
   const [chatDestination, setChatDestination] =
     useState<ChatDestination | null>(null);
   const [mascotSpeaking, setMascotSpeaking] = useState(false);
-  useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.dataset.themeMode = themeMode;
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute("content", theme === "dark" ? "#232628" : "#fafafa");
-    try {
-      localStorage.setItem("four-plans-theme", themeMode);
-    } catch {
-      // The current page can still switch themes without saving a preference.
-    }
-  }, [theme, themeMode]);
-  useEffect(() => {
-    const syncTheme = (event: StorageEvent) => {
-      if (
-        event.key === "four-plans-theme" &&
-        (event.newValue === "light" ||
-          event.newValue === "dark" ||
-          event.newValue === "system")
-      )
-        setThemeMode(event.newValue);
-    };
-    window.addEventListener("storage", syncTheme);
-    return () => window.removeEventListener("storage", syncTheme);
-  }, []);
-  const themeToggle = (floating = false) => (
-    <ThemeToggle mode={themeMode} onChange={setThemeMode} floating={floating} />
+  const themeToggle = (
+    <ThemeToggle mode={appearance.mode} onChange={appearance.setMode} />
   );
   const [session, setSession] = useState<Session | null>(null);
   const [initialError, setInitialError] = useState("");
@@ -928,27 +933,37 @@ export default function App() {
   const [settingsNavigation, setSettingsNavigation] =
     useState<HTMLElement | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>();
-  const clearSettingsTarget = useCallback(() => setSettingsTarget(undefined), []);
+  const clearSettingsTarget = useCallback(
+    () => setSettingsTarget(undefined),
+    [],
+  );
   const playTaskDoneMascot = useRef<(() => void) | null>(null);
-  const updateMascotActivity = useCallback((source: "quit" | "aiChat", update: BoopFaceUpdate) => {
-    setMascot((current) => {
-      const activity = current[source];
-      const {
-        waiting = activity.waiting,
-        typing = activity.typing,
-        action,
-      } = update;
-      if (!action && waiting === activity.waiting && typing === activity.typing)
-        return current;
-      return {
-        ...current,
-        [source]: { waiting, typing },
-        feedback: action
-          ? { id: (current.feedback?.id ?? 0) + 1, action }
-          : current.feedback,
-      };
-    });
-  }, []);
+  const updateMascotActivity = useCallback(
+    (source: "quit" | "aiChat", update: BoopFaceUpdate) => {
+      setMascot((current) => {
+        const activity = current[source];
+        const {
+          waiting = activity.waiting,
+          typing = activity.typing,
+          action,
+        } = update;
+        if (
+          !action &&
+          waiting === activity.waiting &&
+          typing === activity.typing
+        )
+          return current;
+        return {
+          ...current,
+          [source]: { waiting, typing },
+          feedback: action
+            ? { id: (current.feedback?.id ?? 0) + 1, action }
+            : current.feedback,
+        };
+      });
+    },
+    [],
+  );
   const updateMascot = useCallback(
     (update: BoopFaceUpdate) => updateMascotActivity("quit", update),
     [updateMascotActivity],
@@ -1057,17 +1072,12 @@ export default function App() {
   const [completedExpanded, setCompletedExpanded] = useState<
     Record<Bucket, boolean>
   >({ today: true, three: true, week: true, month: true });
-  const [toast, setToast] = useState<{ text: string; error?: boolean } | null>(
-    null,
-  );
-  const toastTimer = useRef<number | undefined>(undefined);
   const notify = useCallback((text: string, error = false) => {
-    clearTimeout(toastTimer.current);
-    setToast({ text, error });
-    toastTimer.current = window.setTimeout(
-      () => setToast(null),
-      error ? 6500 : 3500,
-    );
+    toast.add({
+      title: text,
+      type: error ? "error" : "success",
+      timeout: error ? 6500 : 3500,
+    });
   }, []);
   const handleSessionExpired = useCallback(() => {
     setSession({ configured: true, user: null });
@@ -1093,7 +1103,6 @@ export default function App() {
     }, 1000);
     return () => window.clearTimeout(timer);
   }, [session?.user?.username]);
-  useEffect(() => () => clearTimeout(toastTimer.current), []);
   function desktopScrollPane() {
     return window.matchMedia("(width > 900px)").matches
       ? mainContent.current
@@ -1112,7 +1121,10 @@ export default function App() {
         if (!card) return;
         const top = card.getBoundingClientRect().top;
         const pane = desktopScrollPane()?.getBoundingClientRect();
-        if (top < (pane?.top ?? 0) + 16 || top >= (pane?.bottom ?? window.innerHeight) - 80)
+        if (
+          top < (pane?.top ?? 0) + 16 ||
+          top >= (pane?.bottom ?? window.innerHeight) - 80
+        )
           card.scrollIntoView({
             block: "start",
             behavior: reduceMotion ? "auto" : "smooth",
@@ -1451,14 +1463,12 @@ export default function App() {
   if (!session)
     return (
       <div className="loading-page">
-        {themeToggle(true)}
+        {themeToggle}
         <Brand />
         {initialError ? (
           <>
             <p role="alert">{initialError}</p>
-            <button className="button primary" onClick={() => void bootstrap()}>
-              重新连接
-            </button>
+            <Button onClick={() => void bootstrap()}>重新连接</Button>
           </>
         ) : (
           <>
@@ -1471,7 +1481,7 @@ export default function App() {
   if (!session.user)
     return (
       <>
-        {themeToggle(true)}
+        {themeToggle}
         <AuthScreen
           key={String(session.configured)}
           configured={session.configured}
@@ -1480,11 +1490,6 @@ export default function App() {
             setSession({ configured: true, user });
           }}
         />
-        {toast && (
-          <div className={`toast ${toast.error ? "error" : ""}`} role="status">
-            {toast.text}
-          </div>
-        )}
       </>
     );
 
@@ -1545,7 +1550,9 @@ export default function App() {
             !currentBoard ||
             !event.isPrimary ||
             event.button !== 0 ||
-            target.closest("button, input, textarea, select, a") ||
+            target.closest(
+              'button, input, textarea, select, a, [role="checkbox"]',
+            ) ||
             (event.pointerType !== "mouse" && !target.closest(".task-grip"))
           )
             return;
@@ -1627,7 +1634,8 @@ export default function App() {
   ) {
     const active = view === key;
     return (
-      <button
+      <Button
+        variant="ghost"
         key={key}
         type="button"
         className={`nav-item${active ? " active" : ""}`}
@@ -1648,7 +1656,7 @@ export default function App() {
         <Icon size={mobile ? 16 : 18} aria-hidden="true" />
         {label}
         {active && !mobile && <span className="nav-active-dot" />}
-      </button>
+      </Button>
     );
   }
 
@@ -1667,13 +1675,21 @@ export default function App() {
                 {navButton(quitFollowupsNavigation, mobile)}
               </div>
             </div>
-          ) : navButton(item, mobile),
+          ) : (
+            navButton(item, mobile)
+          ),
         )}
         {otherNavigationPlaceholders.map(([label, Icon]) => (
-          <button key={label} type="button" className="nav-item" disabled>
+          <Button
+            variant="ghost"
+            key={label}
+            type="button"
+            className="nav-item"
+            disabled
+          >
             <Icon size={mobile ? 16 : 18} aria-hidden="true" />
             {label}
-          </button>
+          </Button>
         ))}
       </>
     );
@@ -1692,7 +1708,10 @@ export default function App() {
       <div className="workspace-masthead">
         <Brand
           mascotControl={
-            <MascotRolePicker name={mascotAppearance.name} config={mascotSettings} />
+            <MascotRolePicker
+              name={mascotAppearance.name}
+              config={mascotSettings}
+            />
           }
           mascot={
             <div
@@ -1719,23 +1738,27 @@ export default function App() {
           onResetView={resetView}
         />
         <div className="user-profile">
-          <button
+          <Button
+            variant="ghost"
             className="profile-open"
             aria-label="打开个人设置"
             onClick={() => openSettingsSection("profile")}
           >
             <AccountAvatar user={session.user} />
             <div>
-              <strong>{session.user.displayName || session.user.username}</strong>
+              <strong>
+                {session.user.displayName || session.user.username}
+              </strong>
             </div>
-          </button>
-          <button
-            className="icon-button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
             aria-label="退出登录"
             onClick={() => void logout()}
           >
             <LogOut size={16} />
-          </button>
+          </Button>
         </div>
       </div>
       <div className="workspace">
@@ -1770,7 +1793,9 @@ export default function App() {
         <header className="page-header workspace-header">
           <WorkspaceBreadcrumb
             page={pageTitle}
-            parent={isQuitView(view) && view !== "quit" ? "戒烟追踪" : undefined}
+            parent={
+              isQuitView(view) && view !== "quit" ? "戒烟追踪" : undefined
+            }
             onOpenParent={() => navigate("quit")}
             onOpenOverview={resetView}
           />
@@ -1953,7 +1978,7 @@ export default function App() {
                 navigationContainer={settingsNavigation}
                 target={settingsTarget}
                 onSectionOpened={clearSettingsTarget}
-                themeToggle={themeToggle()}
+                appearance={appearance}
                 autoRipple={autoRipple}
                 onChangeAutoRipple={setAutoRipple}
                 sidebarWidget={sidebarWidget}
@@ -1981,9 +2006,11 @@ export default function App() {
                     <p className="daily-quote">
                       <span aria-live="polite">{dailyQuote.text}</span>
                       <span className="quote-actions">
-                        <button
+                        <Button
+                          variant="ghost"
+                          size="icon-sm"
                           type="button"
-                          className="icon-button quote-refresh"
+                          className="quote-refresh"
                           aria-label="刷新语录"
                           title="刷新语录"
                           disabled={refreshingQuote}
@@ -1994,7 +2021,7 @@ export default function App() {
                             className={refreshingQuote ? "spin" : undefined}
                             aria-hidden="true"
                           />
-                        </button>
+                        </Button>
                         {!dailyQuote.fallback && (
                           <a
                             className="quote-credit"
@@ -2017,27 +2044,29 @@ export default function App() {
                   <span>
                     暂时连接不上服务，已显示的计划仍然保留。请重试后再操作。
                   </span>
-                  <button onClick={() => void loadBoard()}>重新连接</button>
+                  <Button variant="ghost" onClick={() => void loadBoard()}>
+                    重新连接
+                  </Button>
                 </div>
               )}
               <section className="day-overview">
                 <StarSea theme={theme} />
                 <div className="focus-summary">
                   <div>
-                    <span className="overview-label">
-                      今天，先做这个
-                    </span>
+                    <span className="overview-label">今天，先做这个</span>
                     {focusTask ? (
-                      <button
+                      <Button
+                        variant="ghost"
                         onClick={() =>
                           setEditor({ bucket: "today", task: focusTask })
                         }
                       >
                         <span>{focusTask.title}</span>
                         <ArrowRight size={16} />
-                      </button>
+                      </Button>
                     ) : (
-                      <button
+                      <Button
+                        variant="ghost"
                         onClick={() =>
                           pendingToday.length
                             ? notify("点击今天计划里的星标，选择一件优先事项")
@@ -2046,22 +2075,26 @@ export default function App() {
                       >
                         <span>选一件最重要的事</span>
                         <ArrowRight size={16} />
-                      </button>
+                      </Button>
                     )}
                   </div>
                 </div>
                 <div className="overview-divider" />
                 <div className="day-progress">
                   <div>
-                    <span className="overview-label">
-                      今日进度
-                    </span>
+                    <span className="overview-label">今日进度</span>
                     <strong>
                       <RollingNumber value={completedToday} />
                       <small> / {todayTasks.length} 项</small>
                     </strong>
                   </div>
-                  <ProgressRing progress={ratio} />
+                  <Progress
+                    className="w-20 shrink-0 gap-1"
+                    value={ratio}
+                    aria-label="今日计划完成率"
+                  >
+                    <ProgressValue />
+                  </Progress>
                 </div>
                 <div className="overview-divider second" />
                 <div className="day-date">
@@ -2105,7 +2138,8 @@ export default function App() {
                         layoutDependency={expandedBucket}
                         initial={false}
                         style={{
-                          borderRadius: 13,
+                          borderRadius:
+                            planCardRadius[appearance.palettes[theme]],
                           zIndex: expandedBucket === bucket ? 2 : 1,
                         }}
                         onLayoutAnimationComplete={() => {
@@ -2137,7 +2171,9 @@ export default function App() {
                             <div>
                               <h2>
                                 {definition.title}
-                                <span className="task-count">{tasks.length}</span>
+                                <span className="task-count">
+                                  {tasks.length}
+                                </span>
                               </h2>
                               <span className="card-range">{range}</span>
                             </div>
@@ -2147,8 +2183,10 @@ export default function App() {
                             layoutDependency={expandedBucket}
                             className="card-toolbar"
                           >
-                            <button
-                              className="icon-button card-expand"
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="card-expand"
                               aria-label={`${expandedBucket === bucket ? "还原" : "放大"}${definition.title}`}
                               aria-pressed={expandedBucket === bucket}
                               title={
@@ -2168,15 +2206,17 @@ export default function App() {
                               ) : (
                                 <Maximize2 size={16} />
                               )}
-                            </button>
-                            <button
-                              className="icon-button card-add"
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="icon-sm"
+                              className="card-add"
                               aria-label={definition.action}
                               onClick={() => setEditor({ bucket })}
                               disabled={busy || !currentBoard}
                             >
                               <Plus size={20} />
-                            </button>
+                            </Button>
                           </motion.div>
                         </motion.header>
                         <motion.p
@@ -2217,7 +2257,8 @@ export default function App() {
                           )}
                           {completed.length > 0 && (
                             <div className="completed-group">
-                              <button
+                              <Button
+                                variant="ghost"
                                 className="completed-toggle"
                                 aria-expanded={completedExpanded[bucket]}
                                 aria-controls={`completed-${bucket}`}
@@ -2230,7 +2271,7 @@ export default function App() {
                               >
                                 <ChevronDown size={13} />
                                 已完成 {completed.length} 项
-                              </button>
+                              </Button>
                               <div
                                 id={`completed-${bucket}`}
                                 hidden={!completedExpanded[bucket]}
@@ -2255,17 +2296,18 @@ export default function App() {
               username={session.user.username}
               allowOpening={mascotAppearance.proactive}
               openingBlocked={Boolean(
-                busy ||
-                editor ||
-                remove ||
-                purge ||
-                showRules ||
-                activeDrag,
+                busy || editor || remove || purge || showRules || activeDrag,
               )}
               speechBinding={
-                mascotAppearance.readAloud && mascotSettings.providers?.some(
-                  p => p.protocol === "openai" && p.hasApiKey && p.id === speechSettings.binding?.providerId
-                ) ? speechSettings.binding : null
+                mascotAppearance.readAloud &&
+                mascotSettings.providers?.some(
+                  (p) =>
+                    p.protocol === "openai" &&
+                    p.hasApiKey &&
+                    p.id === speechSettings.binding?.providerId,
+                )
+                  ? speechSettings.binding
+                  : null
               }
               onSpeaking={setMascotSpeaking}
               config={mascotSettings}
@@ -2279,9 +2321,10 @@ export default function App() {
       </div>
       {mascotSettings.settings && (
         <div className="mascot-personality-dock">
-          <button
+          <Button
+            variant="outline"
             type="button"
-            className="button secondary mascot-personality-shortcut"
+            className="mascot-personality-shortcut"
             aria-label="调整聊天性格"
             aria-haspopup="dialog"
             aria-expanded={personalityTesting}
@@ -2294,7 +2337,7 @@ export default function App() {
             <span>
               {personalities[mascotSettings.settings.personality].label}
             </span>
-          </button>
+          </Button>
           <MascotPersonalityTester
             open={personalityTesting}
             settings={mascotSettings.settings}
@@ -2334,7 +2377,9 @@ export default function App() {
           <TaskEditor
             editor={editor}
             anchor={anchor}
-            defaultReminderAdvance={board?.reminderSettings?.defaultAdvance ?? 0}
+            defaultReminderAdvance={
+              board?.reminderSettings?.defaultAdvance ?? 0
+            }
             busy={busy}
             onClose={() => setEditor(null)}
             onCancel={
@@ -2381,15 +2426,15 @@ export default function App() {
             </small>
           </div>
           <div className="modal-footer">
-            <button
-              className="button secondary"
+            <Button
+              variant="outline"
               disabled={busy}
               onClick={() => setRemove(null)}
             >
               保留计划
-            </button>
-            <button
-              className="button danger"
+            </Button>
+            <Button
+              variant="destructive"
               disabled={busy}
               onClick={async () => {
                 if (
@@ -2406,49 +2451,31 @@ export default function App() {
               }}
             >
               移入回收站
-            </button>
+            </Button>
           </div>
         </Modal>
       )}
       {purge && (
-        <Modal
+        <ConfirmDialog
           title="永久删除这项计划？"
-          onClose={() => {
-            if (!busy) setPurge(null);
+          description={`「${purge.title}」的标题、备注和计划记录将被永久删除，无法从回收站恢复。`}
+          action="永久删除"
+          busy={busy}
+          onCancel={() => setPurge(null)}
+          onConfirm={async () => {
+            if (
+              await mutate(
+                () =>
+                  request(`/api/trash/${purge.id}`, {
+                    method: "DELETE",
+                    body: jsonBody({ version: purge.version }),
+                  }),
+                "计划已永久删除",
+              )
+            )
+              setPurge(null);
           }}
-        >
-          <div className="delete-copy">
-            <p>「{purge.title}」的标题、备注和计划记录将被永久删除。</p>
-            <small>此操作无法撤销，删除后不能从回收站恢复。</small>
-          </div>
-          <div className="modal-footer">
-            <button
-              className="button secondary"
-              disabled={busy}
-              onClick={() => setPurge(null)}
-            >
-              取消
-            </button>
-            <HoldToConfirmButton
-              label="长按永久删除"
-              holdingLabel="继续按住删除…"
-              disabled={busy}
-              onConfirm={async () => {
-                if (
-                  await mutate(
-                    () =>
-                      request(`/api/trash/${purge.id}`, {
-                        method: "DELETE",
-                        body: jsonBody({ version: purge.version }),
-                      }),
-                    "计划已永久删除",
-                  )
-                )
-                  setPurge(null);
-              }}
-            />
-          </div>
-        </Modal>
+        />
       )}
       {showRules && (
         <Modal
@@ -2484,37 +2511,6 @@ export default function App() {
           </div>
         </Modal>
       )}
-      <AnimatePresence>
-        {toast && (
-          <motion.div
-            key={toast.text}
-            className={`toast ${toast.error ? "error" : ""}`}
-            role="status"
-            initial={
-              reduceMotion
-                ? false
-                : { opacity: 0, y: 14, scale: 0.96, x: "-50%" }
-            }
-            animate={{ opacity: 1, y: 0, scale: 1, x: "-50%" }}
-            exit={
-              reduceMotion
-                ? undefined
-                : { opacity: 0, y: 10, scale: 0.96, x: "-50%" }
-            }
-            transition={
-              reduceMotion
-                ? { duration: 0 }
-                : { type: "spring", stiffness: 440, damping: 30 }
-            }
-          >
-            {toast.error ? <CloudOff size={17} /> : <CircleCheck size={17} />}
-            {toast.text}
-            <button onClick={() => setToast(null)} aria-label="关闭提示">
-              <X size={14} />
-            </button>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

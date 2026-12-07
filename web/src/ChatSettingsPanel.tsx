@@ -1,3 +1,9 @@
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import { useState } from "react";
 import LlmBindingFields from "./LlmBindingFields";
 import type { MascotSettingsState } from "./useMascotSettings";
@@ -29,13 +35,9 @@ function ChatBindingForm({
       <div className="mascot-binding-status" role="status">
         <p>{error || "正在读取 AI 聊天设置…"}</p>
         {error && (
-          <button
-            type="button"
-            className="button secondary"
-            onClick={config.reload}
-          >
+          <Button variant="outline" type="button" onClick={config.reload}>
             重新读取
-          </button>
+          </Button>
         )}
       </div>
     );
@@ -45,13 +47,9 @@ function ChatBindingForm({
     return (
       <div className="mascot-binding-status">
         <p>配置带 API Key 的模型供应商后，即可选择聊天模型。</p>
-        <button
-          type="button"
-          className="button secondary"
-          onClick={onOpenProviders}
-        >
+        <Button variant="outline" type="button" onClick={onOpenProviders}>
           去配置模型供应商
-        </button>
+        </Button>
       </div>
     );
   }
@@ -78,13 +76,9 @@ function ChatBindingForm({
           allowUnbound
         />
         <div className="settings-reminder-actions">
-          <button
-            type="submit"
-            className="button primary"
-            disabled={!valid || !changed}
-          >
+          <Button type="submit" disabled={!valid || !changed}>
             {config.saving ? "保存中…" : "保存模型绑定"}
-          </button>
+          </Button>
         </div>
       </fieldset>
     </form>
@@ -101,34 +95,37 @@ export default function ChatSettingsPanel({
   return (
     <>
       <fieldset className="settings-field-group mascot-persona-field">
-        <label>
+        <Label>
           默认身份
-          <select
+          <NativeSelect
             aria-label="默认身份"
             value={config.selectedPersona}
             disabled={!config.settings || !config.roles || config.saving}
             onChange={(event) => config.changePersona(event.target.value)}
           >
             {!config.roles && (
-              <option value={config.selectedPersona}>正在读取角色…</option>
+              <NativeSelectOption value={config.selectedPersona}>
+                正在读取角色…
+              </NativeSelectOption>
             )}
             {config.roles?.map(({ id, name }) => (
-              <option key={id} value={id}>
+              <NativeSelectOption key={id} value={id}>
                 {name}
-              </option>
+              </NativeSelectOption>
             ))}
-          </select>
-        </label>
+          </NativeSelect>
+        </Label>
         {config.roleLoadError && (
           <p role="alert" className="mascot-chat-error">
             {config.roleLoadError}{" "}
-            <button
+            <Button
+              variant="outline"
+              size="sm"
               type="button"
-              className="button secondary small"
               onClick={config.reload}
             >
               重新读取
-            </button>
+            </Button>
           </p>
         )}
       </fieldset>

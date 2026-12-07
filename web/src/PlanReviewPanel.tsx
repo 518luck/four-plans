@@ -1,6 +1,7 @@
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import type { Board, Task } from "./api";
-import { JellyTabs } from "./interactions";
+import { FilterToggleGroup } from "./interactions";
 import ReschedulePanel, { type RescheduleActions } from "./ReschedulePanel";
 import TrashPlanList from "./TrashPlanList";
 import "./reschedule.css";
@@ -34,7 +35,7 @@ export default function PlanReviewPanel({
               : "已删除的计划会一直保留。恢复时保留原日期和状态，永久删除后无法找回。"}
           </p>
         </div>
-        <JellyTabs
+        <FilterToggleGroup
           ariaLabel="找回计划"
           value={section}
           onChange={setSection}
@@ -54,9 +55,9 @@ export default function PlanReviewPanel({
         <div className="plan-empty-state" role="status">
           <p>{offline ? "暂时无法读取计划。" : "正在读取计划…"}</p>
           {offline && (
-            <button className="button secondary" onClick={onRetry}>
+            <Button variant="outline" onClick={onRetry}>
               重新连接
-            </button>
+            </Button>
           )}
         </div>
       ) : section === "trash" ? (

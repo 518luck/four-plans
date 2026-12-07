@@ -1,3 +1,4 @@
+import { Toaster } from "@/components/ui/toast";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import { MotionConfig } from "motion/react";
@@ -5,6 +6,7 @@ import App from "./App";
 import "./frosted-dark.css";
 import "./styles.css";
 import "./frosted-workspace.css";
+import "./theme-palettes.css";
 
 // Reuse the root when Vite replaces the entry module during local previews.
 const appRoot =
@@ -18,7 +20,9 @@ appRoot.render(
       reducedMotion="user"
       transition={{ type: "spring", stiffness: 320, damping: 32, mass: 0.9 }}
     >
-      <App />
+      <Toaster limit={1}>
+        <App />
+      </Toaster>
     </MotionConfig>
   </React.StrictMode>,
 );

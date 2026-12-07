@@ -94,7 +94,7 @@
   padding: 14px 15px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--theme-radius-lg, 12px);
   background: var(--surface);
   color: var(--secondary);
   font-size: 12px;
@@ -115,12 +115,14 @@
 .diary-gallery-create > svg {
   box-sizing: content-box;
   padding: 11px;
-  border-radius: 12px;
+  border-radius: var(--theme-radius-lg, 12px);
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
   color: var(--accent);
 }
 
 .diary-gallery-caption {
+  height: auto;
+  white-space: normal;
   display: grid;
   gap: 2px;
   width: 100%;
@@ -131,11 +133,16 @@
   font-weight: 600;
 }
 
+button.diary-gallery-caption {
+  /* Keep the click target positioned relative to the whole card when pressed. */
+  translate: none;
+}
+
 button.diary-gallery-caption::after {
   position: absolute;
   inset: 0;
   content: "";
-  border-radius: 12px;
+  border-radius: var(--theme-radius-lg, 12px);
 }
 
 .diary-gallery-caption:focus-visible {
@@ -210,6 +217,8 @@ button.diary-gallery-caption::after {
 }
 
 .diary-dialog {
+  display: block;
+  --diary-gutter: 24px;
   width: min(760px, calc(100% - 32px));
   height: min(590px, calc(100dvh - 32px));
   max-width: none;
@@ -218,74 +227,124 @@ button.diary-gallery-caption::after {
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 18px;
-  background: var(--surface);
+  border-radius: var(--theme-radius-2xl, 18px);
+  background: var(--background);
   color: var(--foreground);
   box-shadow: 0 24px 72px #0006;
 }
 
-.diary-dialog::backdrop {
-  background: color-mix(in srgb, var(--backdrop) 68%, transparent);
-  backdrop-filter: blur(2px);
-}
-
 .diary-dialog-form {
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  grid-template-rows:
+    [date controls] auto [writing] minmax(0, 1fr)
+    [feedback] auto;
   height: 100%;
 }
 
 .diary-dialog-header {
+  grid-column: 1;
+  grid-row: date;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 8px 14px;
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--border);
+  gap: 6px 10px;
+  padding: 12px 8px 12px var(--diary-gutter);
 }
 
 .diary-dialog-header h2 {
   margin: 0;
-  font-size: 16px;
+  font-size: 15px;
   font-weight: 650;
 }
 
-.diary-dialog-close {
-  margin-inline-start: 3px;
+.diary-dialog-header .mascot-diary-date {
+  flex-wrap: nowrap;
 }
 
-.diary-dialog-body {
+.diary-dialog-header .date-picker-field {
+  width: 128px;
+}
+
+.diary-dialog-header [data-slot="input-group"] {
+  height: 34px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.diary-dialog-header
+  [data-slot="input-group"]:not([data-disabled="true"]):hover {
+  background: var(--surface-muted);
+}
+
+.diary-dialog-controls {
+  grid-row: controls;
+  grid-column: 3;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  padding-inline: 8px var(--diary-gutter);
+}
+
+.diary-dialog-date-label {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.diary-dialog-controls [data-slot="button"] {
+  min-height: 32px;
+  padding: 5px 10px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.diary-dialog-controls [data-slot="button"]:disabled {
+  background: var(--surface-muted);
+  color: var(--muted);
+  box-shadow: none;
+  opacity: 1;
+}
+
+.diary-dialog-saving {
+  color: var(--muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+/* Place the editor's own toolbar and writing area in the dialog grid. */
+.diary-dialog-body,
+.diary-dialog-body > .mdxeditor.diary-markdown-editor {
+  display: contents;
+}
+
+.diary-dialog-body .mdxeditor-diff-source-wrapper {
+  grid-row: writing;
+  grid-column: 1 / -1;
+  min-width: 0;
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
-  background: var(--background);
 }
 
 .diary-dialog-body > .mascot-diary-status {
-  margin: 18px;
+  grid-row: writing;
+  grid-column: 1 / -1;
+  margin: 18px var(--diary-gutter);
 }
 
 .diary-dialog-footer {
-  padding: 10px 18px;
-  border-top: 1px solid var(--border);
-}
-
-.diary-dialog-footer .mascot-diary-actions {
-  justify-content: flex-end;
-  margin: 0;
-}
-
-.diary-dialog-discard {
-  margin: 0 auto 0 0;
-  color: var(--secondary);
-  font-size: 13px;
+  grid-row: feedback;
+  grid-column: 1 / -1;
+  padding: 10px var(--diary-gutter);
 }
 
 .mdxeditor.diary-markdown-editor {
   --basePageBg: var(--background);
-  --baseBase: var(--surface-muted);
+  --baseBase: transparent;
   --baseBgSubtle: var(--surface-muted);
   --baseBg: var(--surface-muted);
   --baseBgHover: var(--surface);
@@ -298,25 +357,44 @@ button.diary-gallery-caption::after {
   --accentBgHover: var(--surface);
   --accentBgActive: color-mix(in srgb, var(--accent) 20%, var(--surface));
   --accentText: var(--accent);
-  min-height: 100%;
-  background: var(--background);
   color: var(--foreground);
 }
 
-.diary-markdown-editor .diary-markdown-toolbar {
-  padding: 5px 18px;
-  border-bottom: 1px solid var(--border);
-  border-radius: 0;
+.mdxeditor.diary-markdown-editor .diary-markdown-toolbar {
+  grid-row: controls;
+  grid-column: 2;
+  align-self: center;
+  position: static;
+  overflow: visible;
+  padding: 0;
+  background: transparent;
+}
+
+.mdxeditor.diary-markdown-editor .diary-markdown-toolbar button svg {
+  width: 18px;
+  height: 18px;
   color: var(--muted);
-  font-size: 12px;
+}
+
+.mdxeditor.diary-markdown-editor
+  .diary-markdown-toolbar
+  button[data-state="on"] {
+  background: var(--surface-muted);
+}
+
+.mdxeditor.diary-markdown-editor
+  .diary-markdown-toolbar
+  button[data-state="on"]
+  svg {
+  color: var(--foreground);
 }
 
 .diary-markdown-editor .diary-markdown-body {
   min-height: 318px;
-  padding: 18px 22px;
+  padding: 20px var(--diary-gutter) 28px;
   color: var(--foreground);
   font-size: 15px;
-  line-height: 1.7;
+  line-height: 1.75;
 }
 
 .diary-markdown-editor .mdxeditor-root-contenteditable > div {
@@ -363,7 +441,8 @@ button.diary-gallery-caption::after {
   padding: 13px 13px 23px;
   text-align: start;
   color: #29312e;
-  border-radius: 3px 3px 9px 3px;
+  border-radius: var(--theme-radius-sm, 3px) var(--theme-radius-sm, 3px)
+    var(--theme-radius-md, 9px) var(--theme-radius-sm, 3px);
   background:
     linear-gradient(160deg, #ffffff30, transparent 62%, #514a3f09), var(--paper);
   box-shadow:
@@ -454,7 +533,7 @@ button.diary-gallery-caption::after {
   padding: 48px 18px;
   text-align: center;
   border: 1px dashed var(--border);
-  border-radius: 12px;
+  border-radius: var(--theme-radius-lg, 12px);
   color: var(--muted);
 }
 .diary-empty p {
@@ -473,7 +552,7 @@ button.diary-gallery-caption::after {
 .mascot-diary-card {
   padding: 22px;
   border: 1px solid var(--border);
-  border-radius: 14px;
+  border-radius: var(--theme-radius-xl, 14px);
   background: var(--surface);
 }
 
@@ -513,7 +592,7 @@ button.diary-gallery-caption::after {
 
 .mascot-diary-card textarea {
   border: 1px solid var(--border);
-  border-radius: 8px;
+  border-radius: var(--theme-radius-md, 8px);
   background: var(--background);
   color: var(--foreground);
 }
@@ -553,22 +632,52 @@ button.diary-gallery-caption::after {
   line-height: 1.6;
 }
 
-.mascot-diary-activities summary {
+.mascot-diary-activities [data-slot="collapsible-trigger"] {
   cursor: pointer;
 }
 
 @media (max-width: 540px) {
   .diary-dialog {
+    --diary-gutter: 14px;
     width: calc(100% - 20px);
     height: min(590px, calc(100dvh - 20px));
-    border-radius: 14px;
+    border-radius: var(--theme-radius-xl, 14px);
   }
-  .diary-dialog-header,
-  .diary-dialog-footer {
-    padding-inline: 12px;
+
+  .diary-dialog-form {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-rows:
+      [date] auto [controls] auto [writing] minmax(0, 1fr)
+      [feedback] auto;
   }
-  .diary-markdown-editor .diary-markdown-body {
-    padding-inline: 14px;
+
+  .diary-dialog-header {
+    grid-column: 1 / -1;
+    gap: 4px 6px;
+    padding: 8px var(--diary-gutter) 2px;
+  }
+
+  .diary-dialog-header h2 {
+    font-size: 14px;
+  }
+
+  .diary-dialog-header .date-picker-field {
+    width: 128px;
+  }
+
+  .diary-dialog-header [data-slot="input-group"] {
+    padding-inline: 7px;
+  }
+
+  .mdxeditor.diary-markdown-editor .diary-markdown-toolbar {
+    grid-column: 1;
+    justify-self: start;
+    margin-inline-start: var(--diary-gutter);
+  }
+
+  .diary-dialog-controls {
+    grid-column: 2;
+    padding-block: 2px;
   }
 
   .mascot-diary-inner {

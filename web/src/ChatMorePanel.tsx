@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Plug, Sparkles } from "lucide-react";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
@@ -29,82 +29,52 @@ export default function ChatMorePanel({
   canStartChat: boolean;
   onUnauthorized: () => void;
 }) {
-  const id = useId();
-
   return (
     <section
       className="ai-chat-section-page"
       hidden={!visible}
-      aria-labelledby={id}
+      aria-label="更多"
     >
-      <h1 id={id}>更多</h1>
-      <div className="ai-chat-more-tabs" role="tablist" aria-label="扩展配置">
-        {tabs.map(({ id: key, name, icon: Icon }, index) => (
-          <button
-            key={key}
-            type="button"
-            id={`${id}-tab-${key}`}
-            role="tab"
-            aria-selected={tab === key}
-            aria-controls={`${id}-panel-${key}`}
-            tabIndex={tab === key ? 0 : -1}
-            onClick={() => onTabChange(key)}
-            onKeyDown={(event) => {
-              const nextIndex =
-                event.key === "Home"
-                  ? 0
-                  : event.key === "End"
-                    ? tabs.length - 1
-                    : event.key === "ArrowLeft"
-                      ? (index + tabs.length - 1) % tabs.length
-                      : event.key === "ArrowRight"
-                        ? (index + 1) % tabs.length
-                        : -1;
-              if (nextIndex < 0) return;
-              event.preventDefault();
-              const next = tabs[nextIndex].id;
-              onTabChange(next);
-              document.getElementById(`${id}-tab-${next}`)?.focus();
-            }}
-          >
-            <Icon size={15} aria-hidden="true" /> {name}
-          </button>
-        ))}
-      </div>
-      <div
-        id={`${id}-panel-mcp`}
-        role="tabpanel"
-        aria-labelledby={`${id}-tab-mcp`}
-        hidden={tab !== "mcp"}
+      <h1>更多</h1>
+      <Tabs
+        value={tab}
+        onValueChange={(next) => {
+          const selected = tabs.find(({ id }) => id === next);
+          if (selected) onTabChange(selected.id);
+        }}
       >
-        <McpConfigPanel
-          visible={visible && tab === "mcp"}
-          onUnauthorized={onUnauthorized}
-        />
-      </div>
-      <div
-        id={`${id}-panel-skills`}
-        role="tabpanel"
-        aria-labelledby={`${id}-tab-skills`}
-        hidden={tab !== "skills"}
-      >
-        <div className="ai-chat-skill-catalogs">
-          <AiChatRolesPanel
-            visible={visible && tab === "skills"}
-            roles={config.roles}
-            loadError={config.roleLoadError}
-            onRetry={config.reload}
-            onSave={config.saveRole}
-            onUse={onUseRole}
-            canStartChat={canStartChat}
+        <TabsList className="ai-chat-more-tabs" aria-label="扩展配置">
+          {tabs.map(({ id, name, icon: Icon }) => (
+            <TabsTrigger key={id} value={id}>
+              <Icon /> {name}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent value="mcp" keepMounted>
+          <McpConfigPanel
+            visible={visible && tab === "mcp"}
             onUnauthorized={onUnauthorized}
           />
-          <AiChatSkillsPanel
-            visible={visible && tab === "skills"}
-            onUnauthorized={onUnauthorized}
-          />
-        </div>
-      </div>
+        </TabsContent>
+        <TabsContent value="skills" keepMounted>
+          <div className="ai-chat-skill-catalogs">
+            <AiChatRolesPanel
+              visible={visible && tab === "skills"}
+              roles={config.roles}
+              loadError={config.roleLoadError}
+              onRetry={config.reload}
+              onSave={config.saveRole}
+              onUse={onUseRole}
+              canStartChat={canStartChat}
+              onUnauthorized={onUnauthorized}
+            />
+            <AiChatSkillsPanel
+              visible={visible && tab === "skills"}
+              onUnauthorized={onUnauthorized}
+            />
+          </div>
+        </TabsContent>
+      </Tabs>
     </section>
   );
 }

@@ -1,4 +1,4 @@
-:root[data-theme="dark"] {
+:is(:root, .theme-sample)[data-theme="dark"] {
   --frosted-canvas: #232628;
   --frosted-rail: #191c1e;
   --frosted-frame: #2b2e30;
@@ -22,6 +22,10 @@
     linear-gradient(148deg, var(--frosted-glass-highlight), transparent 70%),
     var(--frosted-glass);
   --frosted-selection-background:
-    linear-gradient(105deg, var(--frosted-glass-highlight), var(--frosted-selection-reflection)),
+    linear-gradient(
+      105deg,
+      var(--frosted-glass-highlight),
+      var(--frosted-selection-reflection)
+    ),
     var(--frosted-surface);
 }

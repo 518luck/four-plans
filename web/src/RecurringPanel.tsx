@@ -1,3 +1,13 @@
+import { Progress } from "@/components/ui/progress";
+import ConfirmDialog from "./ConfirmDialog";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
 import {
   lazy,
   Suspense,
@@ -11,7 +21,7 @@ import {
   type CSSProperties,
 } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { HoldToConfirmButton, JellyTabs } from "./interactions";
+import { FilterToggleGroup } from "./interactions";
 import { RecurringIcon } from "./icons";
 import {
   Pencil,
@@ -166,14 +176,14 @@ export default function RecurringPanel({
   };
 
   const createButton = editing === undefined && (
-    <button
+    <Button
+      variant="outline"
       type="button"
-      className="button secondary"
       disabled={busy}
       onClick={() => setEditing(null)}
     >
       新建持久计划
-    </button>
+    </Button>
   );
 
   return (
@@ -221,7 +231,7 @@ export default function RecurringPanel({
                 <div className="layer-title-row">
                   <h2>持久任务列表</h2>
                   {createButton}
-                  <JellyTabs
+                  <FilterToggleGroup
                     ariaLabel="目标状态过滤"
                     value={filterTab}
                     onChange={setFilterTab}
@@ -263,7 +273,8 @@ export default function RecurringPanel({
 
               <div className="recurring-view-controls">
                 <div className="track-scroll-arrows">
-                  <button
+                  <Button
+                    variant="ghost"
                     type="button"
                     className="track-arrow-btn"
                     onClick={() => handleScrollTrack("left")}
@@ -271,8 +282,9 @@ export default function RecurringPanel({
                     aria-label="向左滚动目标列表"
                   >
                     <ChevronLeft size={13} />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="ghost"
                     type="button"
                     className="track-arrow-btn"
                     onClick={() => handleScrollTrack("right")}
@@ -280,7 +292,7 @@ export default function RecurringPanel({
                     aria-label="向右滚动目标列表"
                   >
                     <ChevronRight size={13} />
-                  </button>
+                  </Button>
                 </div>
               </div>
             </div>
@@ -311,18 +323,14 @@ export default function RecurringPanel({
                   <article
                     className={`recurring-card ${isSelected ? "is-selected" : ""} ${isEnded ? "is-ended" : ""}`}
                     key={plan.id}
-                    onClick={() => setSelectedPlanId(plan.id)}
-                    role="button"
-                    tabIndex={0}
-                    aria-pressed={isSelected}
-                    onKeyDown={(e) => {
-                      if (e.target !== e.currentTarget) return;
-                      if (e.key === "Enter" || e.key === " ") {
-                        e.preventDefault();
-                        setSelectedPlanId(plan.id);
-                      }
-                    }}
                   >
+                    <Button
+                      variant="link"
+                      className="absolute inset-0 size-full"
+                      aria-label={`查看${plan.title}`}
+                      aria-pressed={isSelected}
+                      onClick={() => setSelectedPlanId(plan.id)}
+                    />
                     <header>
                       <span className="recurring-symbol">
                         <Repeat2 size={18} />
@@ -380,30 +388,25 @@ export default function RecurringPanel({
                       </span>
                     </div>
 
-                    {/* 双段进度条：展示已完成与漏卡对比 */}
-                    <div
-                      className="recurring-progress-track dual"
-                      role="progressbar"
+                    <Progress
+                      value={Math.min(completed, totalDays)}
+                      max={totalDays}
                       aria-label="目标进度"
-                      aria-valuemin={0}
-                      aria-valuemax={totalDays}
-                      aria-valuenow={Math.min(completed, totalDays)}
-                      aria-valuetext={`已完成 ${completed} 天，漏打卡 ${missed} 天`}
-                    >
-                      <i
-                        className="progress-completed-bar"
-                        style={{ width: `${completedPercent}%` }}
-                        title={`已完成 ${completed} 天`}
-                      />
-                      <i
-                        className="progress-missed-bar"
-                        style={{ width: `${missedPercent}%` }}
-                        title={`漏打卡 ${missed} 天`}
-                      />
-                    </div>
+                      getAriaValueText={() =>
+                        `已完成 ${completed} 天，漏打卡 ${missed} 天`
+                      }
+                      trackSupplement={
+                        <span
+                          aria-hidden="true"
+                          className="h-full bg-muted-foreground/40"
+                          style={{ width: `${missedPercent}%` }}
+                        />
+                      }
+                    />
 
                     <footer>
-                      <button
+                      <Button
+                        variant="ghost"
                         disabled={busy}
                         onClick={(e) => {
                           e.stopPropagation();
@@ -412,9 +415,10 @@ export default function RecurringPanel({
                       >
                         <Pencil size={14} />
                         修改
-                      </button>
+                      </Button>
                       {!isEnded && plan.end >= date && (
-                        <button
+                        <Button
+                          variant="ghost"
                           disabled={busy}
                           title={
                             plan.status === "paused"
@@ -435,10 +439,11 @@ export default function RecurringPanel({
                             <Pause size={14} />
                           )}{" "}
                           {plan.status === "paused" ? "恢复" : "暂停"}
-                        </button>
+                        </Button>
                       )}
                       {!isEnded && (
-                        <button
+                        <Button
+                          variant="ghost"
                           disabled={busy}
                           onClick={(e) => {
                             e.stopPropagation();
@@ -447,36 +452,22 @@ export default function RecurringPanel({
                         >
                           <Square size={13} />
                           停止
-                        </button>
+                        </Button>
                       )}
                     </footer>
 
                     {stopping === plan.id && (
-                      <div
-                        className="recurring-confirm"
-                        role="group"
-                        aria-label="确认停止目标"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        <p>停止生成任务，保留历史记录？</p>
-                        <button
-                          className="button secondary"
-                          disabled={busy}
-                          onClick={() => setStopping(null)}
-                        >
-                          取消
-                        </button>
-                        <HoldToConfirmButton
-                          className="button primary"
-                          label="长按确认停止"
-                          holdingLabel="继续按住停止…"
-                          disabled={busy}
-                          onConfirm={async () => {
-                            if (await onSave(plan, { status: "stopped" }))
-                              setStopping(null);
-                          }}
-                        />
-                      </div>
+                      <ConfirmDialog
+                        title="停止这项持久计划？"
+                        description="停止生成后续任务，保留历史记录。"
+                        action="停止计划"
+                        busy={busy}
+                        onCancel={() => setStopping(null)}
+                        onConfirm={async () => {
+                          if (await onSave(plan, { status: "stopped" }))
+                            setStopping(null);
+                        }}
+                      />
                     )}
                   </article>
                 );
@@ -825,12 +816,9 @@ function PunchInWallSection({
         {error && (
           <div className="punch-wall-loading" role="alert">
             <p>{error}</p>
-            <button
-              className="button secondary"
-              onClick={() => setRetry((n) => n + 1)}
-            >
+            <Button variant="outline" onClick={() => setRetry((n) => n + 1)}>
               重新读取
-            </button>
+            </Button>
           </div>
         )}
 
@@ -900,7 +888,8 @@ function PunchInWallSection({
                           day.status === "pending";
 
                         return (
-                          <button
+                          <Button
+                            variant="ghost"
                             key={day.date}
                             type="button"
                             className={`heatmap-cell ${day.status} ${isToday ? "is-today" : ""} ${isChecking ? "is-checking" : ""}`}
@@ -1104,9 +1093,9 @@ function RecurringEditor({
     <form className="recurring-editor" onSubmit={(event) => void submit(event)}>
       <h2>{plan ? "修改目标 · 明日起生效" : "新建持久目标"}</h2>
       <fieldset disabled={busy}>
-        <label>
+        <Label>
           目标
-          <input
+          <Input
             autoFocus
             name="title"
             required
@@ -1115,16 +1104,16 @@ function RecurringEditor({
             onChange={(e) => setTitle(e.target.value)}
             placeholder="例如：每天读书 30 分钟"
           />
-        </label>
-        <label>
+        </Label>
+        <Label>
           备注
-          <textarea
+          <Textarea
             maxLength={1000}
             rows={2}
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
           />
-        </label>
+        </Label>
         <div className="recurring-form-row">
           <DatePicker
             label="开始日期"
@@ -1133,9 +1122,9 @@ function RecurringEditor({
             value={start}
             onChange={setStart}
           />
-          <label>
+          <Label>
             持续方式
-            <select
+            <NativeSelect
               value={mode}
               onChange={(e) => {
                 if (e.target.value === "days")
@@ -1148,15 +1137,15 @@ function RecurringEditor({
                 setMode(e.target.value);
               }}
             >
-              <option value="days">坚持多少天</option>
-              <option value="date">坚持到某天</option>
-            </select>
-          </label>
+              <NativeSelectOption value="days">坚持多少天</NativeSelectOption>
+              <NativeSelectOption value="date">坚持到某天</NativeSelectOption>
+            </NativeSelect>
+          </Label>
         </div>
         {mode === "days" ? (
-          <label>
+          <Label>
             坚持天数
-            <input
+            <Input
               type="number"
               required
               min={1}
@@ -1165,7 +1154,7 @@ function RecurringEditor({
               value={days || ""}
               onChange={(e) => setDays(Number(e.target.value))}
             />
-          </label>
+          </Label>
         ) : (
           <DatePicker
             label="截止日期"
@@ -1179,16 +1168,10 @@ function RecurringEditor({
         <div className="recurring-editor-footer">
           <span>截至 {selectedEnd}（含当天）</span>
           <div>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={onCancel}
-            >
+            <Button variant="outline" type="button" onClick={onCancel}>
               取消
-            </button>
-            <button className="button primary" type="submit">
-              {busy ? "正在保存…" : "保存目标"}
-            </button>
+            </Button>
+            <Button type="submit">{busy ? "正在保存…" : "保存目标"}</Button>
           </div>
         </div>
       </fieldset>

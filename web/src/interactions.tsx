@@ -1,23 +1,21 @@
+import { Button } from "@/components/ui/button";
+import { createBoopFaceScheduler } from "./boopFaceScheduler";
+import { Badge } from "@/components/ui/badge";
+import { Slider } from "@/components/ui/slider";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { cn } from "cn";
+import { Input } from "@/components/ui/input";
 import {
   useEffect,
-  useId,
   useImperativeHandle,
   useLayoutEffect,
   useRef,
   useState,
   type DetailedHTMLProps,
-  type KeyboardEvent,
-  type PointerEvent,
   type ReactNode,
   type Ref,
-  type WheelEvent,
 } from "react";
-import {
-  animate,
-  motion,
-  useMotionValue,
-  useReducedMotion,
-} from "motion/react";
+import { motion, useReducedMotion } from "motion/react";
 import "boopface";
 import type {
   BoopFace,
@@ -41,13 +39,6 @@ declare module "react" {
   }
 }
 
-const JELLY_SPRING = {
-  type: "spring",
-  stiffness: 460,
-  damping: 26,
-  mass: 0.85,
-} as const;
-
 const DIGIT_SPRING = {
   type: "spring",
   stiffness: 340,
@@ -61,60 +52,6 @@ export function isInOpenSelect(target: EventTarget | null): boolean {
     CSS.supports("selector(select:open)") &&
     target.closest("select:open") !== null
   );
-}
-
-const BOOP_FACE_CUES = {
-  task_done: { probability: 0.35, actions: ["success", "smug-bounce", "bounce", "wink"] },
-  greet: { probability: 1, actions: ["wink", "love", "bounce", "smug-bounce", "bow"] },
-} as const satisfies Record<
-  string,
-  { probability: number; actions: readonly BoopFaceAction[] }
->;
-
-type BoopFacePlayback =
-  | { kind: keyof typeof BOOP_FACE_CUES }
-  | { kind: "feedback"; action: BoopFaceAction };
-
-const BOOP_FACE_COOLDOWN_MS = 28_000;
-
-export function createBoopFaceScheduler(
-  now = () => performance.now(),
-  random = Math.random,
-) {
-  let lastPlayedAt = -Infinity;
-  let recentActions: BoopFaceAction[] = [];
-
-  return (
-    cue: BoopFacePlayback,
-    play: (action: BoopFaceAction) => void,
-    allowed = true,
-  ) => {
-    const time = now();
-    let action: BoopFaceAction;
-    if (cue.kind === "feedback") {
-      action = cue.action;
-    } else {
-      if (!allowed) return;
-      const { probability, actions } = BOOP_FACE_CUES[cue.kind];
-      if (
-        cue.kind !== "greet" &&
-        (time - lastPlayedAt < BOOP_FACE_COOLDOWN_MS || random() >= probability)
-      ) {
-        return;
-      }
-
-      const pool: readonly BoopFaceAction[] = actions;
-      const fresh = pool.filter((candidate) => !recentActions.includes(candidate));
-      const choices = fresh.length
-        ? fresh
-        : pool.filter((candidate) => candidate !== recentActions[0]);
-      action = choices[Math.floor(random() * choices.length)];
-    }
-
-    play(action);
-    lastPlayedAt = time;
-    recentActions = [action, ...recentActions].slice(0, 3);
-  };
 }
 
 export type BoopFaceActivity = {
@@ -148,7 +85,13 @@ export function BoopFaceMascot({
   const playedFeedback = useRef<number>(undefined);
   const playingFeedback = useRef<Promise<void> | undefined>(undefined);
   const [schedule] = useState(createBoopFaceScheduler);
-  const activity = speaking ? "speaking" : waiting ? "waiting" : typing ? "typing" : null;
+  const activity = speaking
+    ? "speaking"
+    : waiting
+      ? "waiting"
+      : typing
+        ? "typing"
+        : null;
   const canGreet = activity === null;
 
   useImperativeHandle(
@@ -185,9 +128,12 @@ export function BoopFaceMascot({
     function resumeActivity() {
       if (!active || !avatar) return;
       if (activity === "speaking") {
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
+          return;
         void avatar.startSpeaking();
-        stopActivity = () => { avatar.reset(); };
+        stopActivity = () => {
+          avatar.reset();
+        };
       } else if (activity === "waiting") {
         schedule({ kind: "feedback", action: "waiting-bloom" }, () => {
           void avatar.startWaiting({ variant: "bloom" });
@@ -225,172 +171,83 @@ export function BoopFaceMascot({
   }, [activity, feedback, schedule]);
 
   return (
-    <boop-face
-      ref={avatarRef}
-      color="#08090b"
-      skin={skin ?? undefined}
-      motion="auto"
-      role="button"
-      tabIndex={0}
+    <Button
+      variant="ghost"
+      className="size-auto p-0"
       title={onOpenAssistant ? `打开${name}助手` : `和${name}打招呼`}
       aria-label={onOpenAssistant ? `打开${name}助手` : `和${name}打招呼`}
       aria-disabled={!onOpenAssistant && !canGreet}
-      onClick={({ currentTarget: avatar }) => {
+      onClick={() => {
         if (onOpenAssistant) {
           onOpenAssistant();
           return;
         }
+        const avatar = avatarRef.current;
+        if (!avatar) return;
         schedule(
           { kind: "greet" },
           (action) => void avatar.play(action),
           canGreet && !playingFeedback.current,
         );
       }}
-      onKeyDown={(event) => {
-        if (event.key !== "Enter" && event.key !== " ") return;
-        event.preventDefault();
-        if (!event.repeat) event.currentTarget.click();
-      }}
-    />
-  );
-}
-
-/** Bencho Check key 风格复选框：中心墨水扩散填充 + 对勾路径绘制 */
-export function CheckKey({
-  checked,
-  disabled,
-  ariaLabel,
-  onClick,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  ariaLabel: string;
-  onClick: () => void;
-}) {
-  const reduced = useReducedMotion();
-  return (
-    <motion.button
-      type="button"
-      className={`task-check check-key${checked ? " is-checked" : ""}`}
-      aria-label={ariaLabel}
-      aria-pressed={checked}
-      disabled={disabled}
-      onClick={onClick}
-      whileTap={reduced ? undefined : { scale: 0.88 }}
-      animate={
-        reduced
-          ? undefined
-          : checked
-            ? { scale: [1, 1.14, 1] }
-            : { scale: 1 }
-      }
-      transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
     >
-      <motion.span
-        className="check-key-fill"
+      <boop-face
+        ref={avatarRef}
+        color="#08090b"
+        skin={skin ?? undefined}
+        motion="auto"
         aria-hidden="true"
-        initial={false}
-        animate={{
-          scale: checked ? 1 : 0,
-          opacity: checked ? 1 : 0,
-        }}
-        transition={
-          reduced
-            ? { duration: 0 }
-            : { type: "spring", stiffness: 520, damping: 28 }
-        }
       />
-      <svg
-        className="check-key-mark"
-        viewBox="0 0 16 16"
-        fill="none"
-        aria-hidden="true"
-      >
-        <motion.path
-          d="M3.5 8.3L6.6 11.4L12.6 5.2"
-          stroke="currentColor"
-          strokeWidth="2.1"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          initial={false}
-          animate={{
-            pathLength: checked ? 1 : 0,
-            opacity: checked ? 1 : 0,
-          }}
-          transition={
-            reduced
-              ? { duration: 0 }
-              : {
-                  pathLength: {
-                    duration: 0.2,
-                    delay: checked ? 0.05 : 0,
-                    ease: "easeOut",
-                  },
-                  opacity: { duration: 0.1 },
-                }
-          }
-        />
-      </svg>
-    </motion.button>
+    </Button>
   );
 }
 
-export type JellyTabItem<T extends string> = {
+type FilterOption<T extends string> = {
   value: T;
   label: string;
   count?: number;
 };
 
-/** Bencho Jelly tabs 风格分段切换器：共享弹性药丸背景指示器 */
-export function JellyTabs<T extends string>({
+export function FilterToggleGroup<T extends string>({
   items,
   value,
   onChange,
   ariaLabel,
-  className = "",
+  className,
   activeIndicator,
 }: {
-  items: JellyTabItem<T>[];
+  items: FilterOption<T>[];
   value: T;
   onChange: (value: T) => void;
   ariaLabel: string;
   className?: string;
   activeIndicator?: ReactNode;
 }) {
-  const reduced = useReducedMotion();
-  const pillId = useId();
   return (
-    <div className={`jelly-tabs ${className}`} role="tablist" aria-label={ariaLabel}>
-      {items.map((item) => {
-        const active = item.value === value;
-        return (
-          <button
-            key={item.value}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            className={`jelly-tab${active ? " is-active" : ""}`}
-            onClick={() => onChange(item.value)}
-          >
-            {active && (
-              <motion.span
-                layoutId={pillId}
-                className="jelly-tab-pill"
-                transition={reduced ? { duration: 0 } : JELLY_SPRING}
-              >
-                {activeIndicator}
-              </motion.span>
-            )}
-            <span className="jelly-tab-label">
-              {item.label}
-              {item.count !== undefined && (
-                <span className="jelly-tab-count">{item.count}</span>
-              )}
-            </span>
-          </button>
-        );
-      })}
-    </div>
+    <ToggleGroup
+      aria-label={ariaLabel}
+      className={cn("max-w-full flex-wrap", className)}
+      value={[value]}
+      onValueChange={([next]) => {
+        const selected = items.find((item) => item.value === next);
+        if (selected) onChange(selected.value);
+      }}
+    >
+      {items.map((item) => (
+        <ToggleGroupItem
+          className="relative"
+          size="sm"
+          key={item.value}
+          value={item.value}
+        >
+          {item.label}
+          {item.count !== undefined && (
+            <Badge variant="secondary">{item.count}</Badge>
+          )}
+          {item.value === value && activeIndicator}
+        </ToggleGroupItem>
+      ))}
+    </ToggleGroup>
   );
 }
 
@@ -466,7 +323,10 @@ export function RollingNumber({
 
   const chars = [...text];
   return (
-    <span className={`rolling-number ${className}`} aria-label={`${prefix}${text}${suffix}`}>
+    <span
+      className={`rolling-number ${className}`}
+      aria-label={`${prefix}${text}${suffix}`}
+    >
       {prefix && (
         <span className="rolling-affix" aria-hidden="true">
           {prefix}
@@ -476,7 +336,11 @@ export function RollingNumber({
         const digit = Number(char);
         if (!/^\d$/.test(char)) {
           return (
-            <span key={`sep-${index}-${char}`} className="rolling-sep" aria-hidden="true">
+            <span
+              key={`sep-${index}-${char}`}
+              className="rolling-sep"
+              aria-hidden="true"
+            >
               {char}
             </span>
           );
@@ -500,211 +364,14 @@ export function RollingNumber({
   );
 }
 
-/** Bencho Hold to delete 风格长按确认按钮：蓄力填充后触发危险操作 */
-export function HoldToConfirmButton({
-  label,
-  holdingLabel = "继续按住…",
-  onConfirm,
-  durationMs = 750,
-  disabled = false,
-  className = "button danger",
-}: {
-  label: string;
-  holdingLabel?: string;
-  onConfirm: () => void | Promise<void>;
-  durationMs?: number;
-  disabled?: boolean;
-  className?: string;
-}) {
-  const reduced = useReducedMotion();
-  const [progress, setProgress] = useState(0);
-  const [holding, setHolding] = useState(false);
-  const frameRef = useRef<number | null>(null);
-  const triggeredRef = useRef(false);
-  const onConfirmRef = useRef(onConfirm);
-  onConfirmRef.current = onConfirm;
-
-  const stopHold = () => {
-    if (frameRef.current !== null) {
-      cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
-    }
-    setHolding(false);
-    setProgress(0);
-  };
-
-  useEffect(() => () => {
-    if (frameRef.current !== null) cancelAnimationFrame(frameRef.current);
-  }, []);
-
-  const startHold = () => {
-    if (disabled || frameRef.current !== null) return;
-    triggeredRef.current = false;
-    setHolding(true);
-    const start = performance.now();
-    const effectiveDuration = reduced ? 200 : durationMs;
-
-    const tick = (now: number) => {
-      const next = Math.min(1, (now - start) / effectiveDuration);
-      setProgress(next);
-      if (next >= 1) {
-        frameRef.current = null;
-        setHolding(false);
-        setProgress(0);
-        if (!triggeredRef.current) {
-          triggeredRef.current = true;
-          void onConfirmRef.current();
-        }
-        return;
-      }
-      frameRef.current = requestAnimationFrame(tick);
-    };
-    frameRef.current = requestAnimationFrame(tick);
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if ((event.key === "Enter" || event.key === " ") && !event.repeat) {
-      event.preventDefault();
-      startHold();
-    }
-  };
-
-  const handleKeyUp = (event: KeyboardEvent<HTMLButtonElement>) => {
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      stopHold();
-    }
-  };
-
-  return (
-    <button
-      type="button"
-      className={`${className} hold-confirm-btn${holding ? " is-holding" : ""}`}
-      disabled={disabled}
-      aria-label={`${label}（长按确认）`}
-      onPointerDown={(e) => {
-        if (e.button !== 0) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
-        startHold();
-      }}
-      onPointerUp={stopHold}
-      onPointerCancel={stopHold}
-      onLostPointerCapture={stopHold}
-      onKeyDown={handleKeyDown}
-      onKeyUp={handleKeyUp}
-      onBlur={stopHold}
-    >
-      <span
-        className="hold-confirm-fill"
-        aria-hidden="true"
-        style={{ transform: `scaleX(${progress})` }}
-      />
-      <span className="hold-confirm-label">
-        {holding ? holdingLabel : label}
-      </span>
-    </button>
-  );
-}
-
-/** Bencho Liquid toggle 风格果冻弹性开关 */
-export function LiquidToggle({
-  checked,
-  onChange,
-  ariaLabel,
-  disabled = false,
-}: {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  ariaLabel: string;
-  disabled?: boolean;
-}) {
-  const reduced = useReducedMotion();
-  return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={ariaLabel}
-      disabled={disabled}
-      className={`liquid-toggle${checked ? " is-checked" : ""}`}
-      onClick={() => onChange(!checked)}
-    >
-      <motion.span
-        className="liquid-toggle-thumb"
-        aria-hidden="true"
-        layout={!reduced}
-        animate={
-          reduced
-            ? undefined
-            : {
-                scaleX: checked ? [1, 1.24, 1] : [1, 1.24, 1],
-              }
-        }
-        transition={{
-          layout: { type: "spring", stiffness: 500, damping: 30 },
-          scaleX: { duration: 0.24 },
-        }}
-      />
-    </button>
-  );
-}
-
-/** 平滑 SVG 进度环 + 滚动百分比 */
-export function ProgressRing({ progress }: { progress: number }) {
-  const reduced = useReducedMotion();
-  const clamped = Math.max(0, Math.min(100, progress));
-  const radius = 21;
-  const circumference = 2 * Math.PI * radius;
-  const dashOffset = circumference * (1 - clamped / 100);
-
-  return (
-    <div className="progress-ring-svg-wrap">
-      <svg className="progress-ring-svg" viewBox="0 0 49 49" aria-hidden="true">
-        <circle
-          className="progress-ring-track"
-          cx="24.5"
-          cy="24.5"
-          r={radius}
-          strokeWidth="4"
-          fill="none"
-        />
-        <motion.circle
-          className="progress-ring-value"
-          cx="24.5"
-          cy="24.5"
-          r={radius}
-          strokeWidth="4"
-          fill="none"
-          strokeLinecap="round"
-          strokeDasharray={circumference}
-          initial={false}
-          animate={{ strokeDashoffset: dashOffset }}
-          transition={
-            reduced
-              ? { duration: 0 }
-              : { type: "spring", stiffness: 260, damping: 28 }
-          }
-          transform="rotate(-90 24.5 24.5)"
-        />
-      </svg>
-      <span className="progress-ring-center">
-        <RollingNumber value={clamped} />
-        <small>%</small>
-      </span>
-    </div>
-  );
-}
-
-/** Bencho Time scrubber 风格刻度尺滑窗：60/120fps 连续跟手拖拽、惯性回弹磁吸与数字模糊翻滚 */
-export function RulerSlider({
+export function NumericSlider({
   value,
   min,
   max,
   step = 1,
   majorStep = 5,
-  tickGap = 10,
-  unit = "",
-  prefix = "",
+  unit,
+  prefix,
   ariaLabel,
   onChange,
 }: {
@@ -713,295 +380,59 @@ export function RulerSlider({
   max: number;
   step?: number;
   majorStep?: number;
-  tickGap?: number;
-  unit?: string;
+  unit: string;
   prefix?: string;
   ariaLabel: string;
   onChange: (next: number) => void;
 }) {
-  const reduced = useReducedMotion();
-  const trackRef = useRef<HTMLDivElement>(null);
-  const [dragging, setDragging] = useState(false);
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useState<string | null>(null);
 
-  const clampAndSnap = (raw: number) => {
-    const clamped = Math.min(max, Math.max(min, raw));
-    const snapped = Math.round((clamped - min) / step) * step + min;
-    return Number(Math.min(max, Math.max(min, snapped)).toFixed(2));
-  };
-
-  const displayValue = clampAndSnap(value);
-  const totalSteps = Math.round((max - min) / step);
-  const currentIndex = Math.round((displayValue - min) / step);
-  const minX = -(totalSteps * tickGap);
-  const maxX = 0;
-
-  const stripX = useMotionValue(-(currentIndex * tickGap));
-  const animStopRef = useRef<{ stop: () => void } | null>(null);
-  const draggingRef = useRef(false);
-  const wheelSnapTimerRef = useRef<number | undefined>(undefined);
-  const lastCommittedValueRef = useRef(displayValue);
-  lastCommittedValueRef.current = displayValue;
-
-  const dragMetaRef = useRef<{
-    startPointerX: number;
-    startStripX: number;
-    lastPointerX: number;
-    lastTime: number;
-    velocityX: number;
-    moved: boolean;
-  } | null>(null);
-
-  const springToIndex = (idx: number, velocity = 0) => {
-    animStopRef.current?.stop();
-    const clampedIdx = Math.min(totalSteps, Math.max(0, idx));
-    const targetX = -(clampedIdx * tickGap);
-    if (reduced) {
-      stripX.set(targetX);
-      return;
+  function commit() {
+    if (draft === null) return;
+    const next = Number(draft);
+    if (draft.trim() && Number.isFinite(next) && next >= 0 && next <= 10000) {
+      onChange(Math.round(next * 10) / 10);
     }
-    animStopRef.current = animate(stripX, targetX, {
-      type: "spring",
-      stiffness: 420,
-      damping: 32,
-      mass: 0.7,
-      velocity,
-    });
-  };
-
-  // 非拖拽状态下，如果外部数值变更（点击刻度/键盘/手动输入），平滑弹簧滑动到新位置
-  useEffect(() => {
-    if (draggingRef.current) return;
-    springToIndex(currentIndex);
-  }, [currentIndex, tickGap]);
-
-  useEffect(() => {
-    return () => {
-      animStopRef.current?.stop();
-      window.clearTimeout(wheelSnapTimerRef.current);
-    };
-  }, []);
-
-  const commitValueFromX = (rawX: number) => {
-    const clampedX = Math.min(maxX, Math.max(minX, rawX));
-    const idx = Math.round(-clampedX / tickGap);
-    const next = clampAndSnap(min + idx * step);
-    if (next !== lastCommittedValueRef.current) {
-      lastCommittedValueRef.current = next;
-      onChange(next);
-    }
-  };
-
-  const applyRubberBand = (rawX: number) => {
-    if (rawX > maxX) return maxX + (rawX - maxX) * 0.25;
-    if (rawX < minX) return minX + (rawX - minX) * 0.25;
-    return rawX;
-  };
-
-  const handlePointerDown = (event: PointerEvent<HTMLDivElement>) => {
-    if (event.button !== 0) return;
-    event.currentTarget.setPointerCapture(event.pointerId);
-    animStopRef.current?.stop();
-    window.clearTimeout(wheelSnapTimerRef.current);
-    draggingRef.current = true;
-    setDragging(true);
-    const now = performance.now();
-    dragMetaRef.current = {
-      startPointerX: event.clientX,
-      startStripX: stripX.get(),
-      lastPointerX: event.clientX,
-      lastTime: now,
-      velocityX: 0,
-      moved: false,
-    };
-  };
-
-  const handlePointerMove = (event: PointerEvent<HTMLDivElement>) => {
-    const meta = dragMetaRef.current;
-    if (!meta) return;
-    const dx = event.clientX - meta.startPointerX;
-    if (Math.abs(dx) > 3) meta.moved = true;
-
-    const now = performance.now();
-    const dt = Math.max(4, now - meta.lastTime);
-    const instVelocity = ((event.clientX - meta.lastPointerX) / dt) * 1000;
-    // 平滑低通滤波速度，防止松手瞬间噪声甩飞
-    meta.velocityX = meta.velocityX * 0.55 + instVelocity * 0.45;
-    meta.lastPointerX = event.clientX;
-    meta.lastTime = now;
-
-    const nextRawX = meta.startStripX + dx;
-    stripX.set(applyRubberBand(nextRawX));
-    commitValueFromX(nextRawX);
-  };
-
-  const endDrag = (event: PointerEvent<HTMLDivElement>) => {
-    const meta = dragMetaRef.current;
-    dragMetaRef.current = null;
-    draggingRef.current = false;
-    setDragging(false);
-    if (!meta) return;
-
-    // 单击刻度位置：丝滑弹簧跳转到该刻度
-    if (!meta.moved && trackRef.current) {
-      const rect = trackRef.current.getBoundingClientRect();
-      const centerX = rect.left + rect.width / 2;
-      const dx = event.clientX - centerX;
-      const stepDelta = Math.round(dx / tickGap);
-      if (stepDelta !== 0) {
-        const targetIdx = Math.min(
-          totalSteps,
-          Math.max(0, currentIndex + stepDelta),
-        );
-        const nextVal = clampAndSnap(min + targetIdx * step);
-        if (nextVal !== lastCommittedValueRef.current) {
-          onChange(nextVal);
-        }
-        springToIndex(targetIdx);
-        return;
-      }
-    }
-
-    // 惯性外推落点并磁吸至最近整数刻度
-    const currentX = stripX.get();
-    const staleMs = performance.now() - meta.lastTime;
-    const v = staleMs > 70 ? 0 : meta.velocityX;
-    const projectedX = currentX + v * 0.12;
-    const clampedProjected = Math.min(maxX, Math.max(minX, projectedX));
-    const targetIdx = Math.round(-clampedProjected / tickGap);
-    const nextVal = clampAndSnap(min + targetIdx * step);
-    if (nextVal !== lastCommittedValueRef.current) {
-      onChange(nextVal);
-    }
-    springToIndex(targetIdx, v);
-  };
-
-  const handleWheel = (event: WheelEvent<HTMLDivElement>) => {
-    const delta =
-      Math.abs(event.deltaX) > Math.abs(event.deltaY)
-        ? event.deltaX
-        : event.deltaY;
-    if (Math.abs(delta) < 1) return;
-    animStopRef.current?.stop();
-    const nextRawX = Math.min(maxX, Math.max(minX, stripX.get() - delta * 0.65));
-    stripX.set(nextRawX);
-    commitValueFromX(nextRawX);
-
-    window.clearTimeout(wheelSnapTimerRef.current);
-    wheelSnapTimerRef.current = window.setTimeout(() => {
-      const idx = Math.round(-stripX.get() / tickGap);
-      springToIndex(idx);
-    }, 95);
-  };
-
-  const handleKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "ArrowLeft" || event.key === "ArrowDown") {
-      event.preventDefault();
-      onChange(clampAndSnap(displayValue - step));
-    } else if (event.key === "ArrowRight" || event.key === "ArrowUp") {
-      event.preventDefault();
-      onChange(clampAndSnap(displayValue + step));
-    } else if (event.key === "PageDown") {
-      event.preventDefault();
-      onChange(clampAndSnap(displayValue - majorStep));
-    } else if (event.key === "PageUp") {
-      event.preventDefault();
-      onChange(clampAndSnap(displayValue + majorStep));
-    }
-  };
-
-  const commitDraft = () => {
-    setEditing(false);
-    const num = Number(draft);
-    if (Number.isFinite(num) && num >= 0) {
-      onChange(Math.min(10000, Math.max(0, Math.round(num * 10) / 10)));
-    }
-  };
-
-  const ticks = [];
-  const halfMajor = majorStep / 2;
-  for (let i = 0; i <= totalSteps; i++) {
-    const val = Number((min + i * step).toFixed(2));
-    const isMajor =
-      Math.abs(val % majorStep) < 1e-6 || val === min || val === max;
-    const isMid =
-      !isMajor && halfMajor >= step && Math.abs(val % halfMajor) < 1e-6;
-    const dist = Math.abs(i - currentIndex);
-    ticks.push({ i, val, isMajor, isMid, near: dist <= 3, active: dist === 0 });
+    setDraft(null);
   }
 
   return (
-    <div className={`bencho-ruler${dragging ? " is-dragging" : ""}`}>
-      <div className="bencho-ruler-readout">
-        {editing ? (
-          <input
-            type="number"
-            className="bencho-ruler-input"
-            aria-label={ariaLabel}
-            autoFocus
-            value={draft}
-            min={0}
-            max={10000}
-            step={step}
-            onChange={(e) => setDraft(e.target.value)}
-            onBlur={commitDraft}
-            onKeyDown={(e) => {
-              if (e.key === "Enter") {
-                e.preventDefault();
-                commitDraft();
-              } else if (e.key === "Escape") {
-                setEditing(false);
-              }
-            }}
-          />
-        ) : (
-          <button
-            type="button"
-            className="bencho-ruler-value"
-            title="点击直接输入数值，或左右拖动下方刻度尺"
-            onClick={() => {
-              setDraft(String(value));
-              setEditing(true);
-            }}
-          >
-            {prefix && <small className="bencho-ruler-prefix">{prefix}</small>}
-            <RollingNumber value={value} motionBlur />
-            {unit && <small className="bencho-ruler-unit">{unit}</small>}
-          </button>
-        )}
+    <div className="grid gap-3">
+      <div className="flex items-center gap-2">
+        {prefix && <span aria-hidden="true">{prefix}</span>}
+        <Input
+          type="number"
+          className="w-24"
+          aria-label={ariaLabel}
+          min={0}
+          max={10000}
+          step={step}
+          value={draft ?? value}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={commit}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setDraft(null);
+            if (event.key === "Enter") {
+              event.preventDefault();
+              commit();
+            }
+          }}
+        />
+        <span>{unit}</span>
       </div>
-
-      <div
-        ref={trackRef}
-        className="bencho-ruler-viewport"
-        role="slider"
-        tabIndex={0}
+      <Slider
         aria-label={ariaLabel}
-        aria-valuemin={min}
-        aria-valuemax={max}
-        aria-valuenow={value}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={endDrag}
-        onPointerCancel={endDrag}
-        onWheel={handleWheel}
-        onKeyDown={handleKeyDown}
-      >
-        <motion.div className="bencho-ruler-strip" style={{ x: stripX }}>
-          {ticks.map((tick) => (
-            <div
-              key={tick.i}
-              className={`bencho-ruler-tick${tick.isMajor ? " is-major" : tick.isMid ? " is-mid" : ""}${tick.near ? " is-near" : ""}${tick.active ? " is-active" : ""}`}
-              style={{ left: `${tick.i * tickGap}px` }}
-            >
-              <i />
-              {tick.isMajor && <span>{tick.val}</span>}
-            </div>
-          ))}
-        </motion.div>
-        <span className="bencho-ruler-needle" aria-hidden="true" />
-      </div>
+        min={min}
+        max={max}
+        step={step}
+        largeStep={majorStep}
+        value={Math.max(min, Math.min(max, value))}
+        onValueChange={(next) => {
+          if (typeof next !== "number") return;
+          setDraft(null);
+          onChange(next);
+        }}
+      />
     </div>
   );
 }

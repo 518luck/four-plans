@@ -1,7 +1,10 @@
+import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertTriangle, HeartPulse, X } from "lucide-react";
 import { useReducedMotion } from "motion/react";
-import { JellyTabs } from "./interactions";
+import { FilterToggleGroup } from "./interactions";
 import {
   ApiError,
   getQuitWarnings,
@@ -261,15 +264,6 @@ export default function QuitWarningGallery({
     };
   }, [batch, loopingCards, playing]);
 
-  useEffect(() => {
-    if (!active) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setActive(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [active]);
-
   const isRecovery = mode === "recovery";
   const cards = loopingCards ? [...batch.items, ...batch.items] : batch.items;
 
@@ -291,7 +285,7 @@ export default function QuitWarningGallery({
             </span>
           </div>
           <div className="quit-warning-actions">
-            <JellyTabs
+            <FilterToggleGroup
               ariaLabel="图集视角切换"
               value={mode}
               onChange={handleModeChange}
@@ -321,7 +315,8 @@ export default function QuitWarningGallery({
           {cards.map((item, index) => {
             const repeated = index >= batch.items.length;
             return (
-              <button
+              <Button
+                variant="ghost"
                 key={repeated ? `${item.id}-repeat` : item.id}
                 type="button"
                 className="quit-warning-card"
@@ -348,43 +343,40 @@ export default function QuitWarningGallery({
                   )}
                 </div>
                 <div className="quit-warning-body">
-                  <span className="quit-warning-cat">{item.category}</span>
+                  <Badge variant="secondary">{item.category}</Badge>
                   <strong>{item.title}</strong>
                   <p>{item.summary}</p>
                 </div>
-              </button>
+              </Button>
             );
           })}
         </div>
       </section>
 
       {active && (
-        <div
-          className="modal-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-label={active.title}
-          onClick={() => setActive(null)}
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setActive(null);
+          }}
         >
-          <div
-            className="quit-warning-modal"
-            onClick={(e) => e.stopPropagation()}
-          >
+          <DialogContent className="quit-warning-modal" showCloseButton={false}>
             <header className="quit-warning-modal-head">
               <div>
                 <span className="quit-warning-modal-tag">
                   {active.category}
                 </span>
-                <h3>{active.title}</h3>
+                <DialogTitle>{active.title}</DialogTitle>
               </div>
-              <button
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 type="button"
-                className="icon-button"
                 aria-label="关闭大图预览"
                 onClick={() => setActive(null)}
               >
                 <X size={18} />
-              </button>
+              </Button>
             </header>
             <div className="quit-warning-modal-img">
               <img src={active.imageUrl} alt={active.title} />
@@ -398,8 +390,8 @@ export default function QuitWarningGallery({
                 查看 Wikimedia 原始档案
               </a>
             </footer>
-          </div>
-        </div>
+          </DialogContent>
+        </Dialog>
       )}
     </>
   );

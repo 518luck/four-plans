@@ -1,3 +1,8 @@
+import { Progress } from "@/components/ui/progress";
+import ConfirmDialog from "./ConfirmDialog";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   useEffect,
   useId,
@@ -23,10 +28,9 @@ import {
 } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
-  HoldToConfirmButton,
-  JellyTabs,
+  FilterToggleGroup,
   RollingNumber,
-  RulerSlider,
+  NumericSlider,
   type BoopFaceUpdate,
 } from "./interactions";
 import {
@@ -48,6 +52,8 @@ import QuitCoachPanel from "./QuitCoachPanel";
 import type { QuitView } from "./SidebarQuickRail";
 import QuitWarningGallery from "./QuitWarningGallery";
 import "./quit-smoking.css";
+
+const MotionButton = motion.create(Button);
 
 const TRIGGER_PRESETS = [
   "压力焦虑",
@@ -113,11 +119,7 @@ function pickNextMotivationIndex(current?: number): number {
 }
 
 type StartPreset =
-  | "now"
-  | "today_morning"
-  | "yesterday"
-  | "three_days"
-  | "custom";
+  "now" | "today_morning" | "yesterday" | "three_days" | "custom";
 
 const HEALTH_MILESTONES = [
   {
@@ -166,7 +168,8 @@ const HEALTH_MILESTONES = [
     id: "72h",
     seconds: 72 * 3600,
     title: "72 小时 · 呼吸变得更顺畅",
-    description: "支气管开始舒张，体内尼古丁基本代谢完毕，生理戒断高峰逐步过去。",
+    description:
+      "支气管开始舒张，体内尼古丁基本代谢完毕，生理戒断高峰逐步过去。",
   },
   {
     id: "5d",
@@ -650,14 +653,13 @@ export default function QuitSmokingPanel({
           {profile ? (
             <p>大致选择抽烟习惯与价位即可，保存后实时更新。</p>
           ) : (
-            <button
+            <Button
+              variant="ghost"
               type="button"
               className="quit-start-motivation"
               title="点击切换下一句激励语"
               onClick={() =>
-                setMotivationIndex((idx) =>
-                  pickNextMotivationIndex(idx),
-                )
+                setMotivationIndex((idx) => pickNextMotivationIndex(idx))
               }
             >
               <AnimatePresence mode="wait" initial={false}>
@@ -665,15 +667,13 @@ export default function QuitSmokingPanel({
                   key={motivationIndex}
                   initial={reduceMotion ? false : { opacity: 0, y: 3 }}
                   animate={{ opacity: 1, y: 0 }}
-                  exit={
-                    reduceMotion ? undefined : { opacity: 0, y: -3 }
-                  }
+                  exit={reduceMotion ? undefined : { opacity: 0, y: -3 }}
                   transition={{ duration: 0.18 }}
                 >
                   {START_MOTIVATIONS[motivationIndex]}
                 </motion.span>
               </AnimatePresence>
-            </button>
+            </Button>
           )}
         </div>
       </div>
@@ -690,14 +690,15 @@ export default function QuitSmokingPanel({
               ["custom", "自定义时间"],
             ] as [StartPreset, string][]
           ).map(([key, label]) => (
-            <button
+            <Button
+              variant="ghost"
               key={key}
               type="button"
               className={`quit-chip ${startPreset === key ? "is-selected" : ""}`}
               onClick={() => setStartPreset(key)}
             >
               {label}
-            </button>
+            </Button>
           ))}
         </div>
         {startPreset === "custom" && (
@@ -717,31 +718,27 @@ export default function QuitSmokingPanel({
       <div className="quit-rulers-grid">
         <div className="quit-form-field">
           <span className="quit-field-label">平时一天大概抽多少？</span>
-          <RulerSlider
+          <NumericSlider
             ariaLabel="原日均抽烟支数"
             value={Math.max(1, Number(cigarettesPerDay) || 20)}
             min={1}
             max={60}
             step={1}
             majorStep={10}
-            tickGap={9}
             unit="支 / 天"
             onChange={(next) => setCigarettesPerDay(String(next))}
           />
         </div>
 
         <div className="quit-form-field">
-          <span className="quit-field-label">
-            平时买的烟大概什么价位？
-          </span>
-          <RulerSlider
+          <span className="quit-field-label">平时买的烟大概什么价位？</span>
+          <NumericSlider
             ariaLabel="每包香烟价格"
             value={Math.max(0, Number(pricePerPack) || 23)}
             min={5}
             max={200}
             step={1}
             majorStep={20}
-            tickGap={7}
             prefix="¥"
             unit="/ 包"
             onChange={(next) => setPricePerPack(String(next))}
@@ -752,21 +749,21 @@ export default function QuitSmokingPanel({
       <div className="quit-form-footer">
         <div className="quit-pack-note">
           <span>
-            一年约省{" "}
-            <strong>¥{annualSavedEstimate.toLocaleString()}</strong> ·
-            少抽 <strong>{annualCigsEstimate.toLocaleString()}</strong>{" "}
-            支 · 按 {cigarettesPerPack} 支/包折算
+            一年约省 <strong>¥{annualSavedEstimate.toLocaleString()}</strong> ·
+            少抽 <strong>{annualCigsEstimate.toLocaleString()}</strong> 支 · 按{" "}
+            {cigarettesPerPack} 支/包折算
           </span>
-          <button
+          <Button
+            variant="ghost"
             type="button"
             className="quit-link-btn"
             onClick={() => setShowCustomPackSize((v) => !v)}
           >
             {showCustomPackSize ? "收起" : "改每包支数"}
-          </button>
+          </Button>
           {showCustomPackSize && (
             <div className="quit-custom-number">
-              <input
+              <Input
                 type="number"
                 aria-label="自定义每包支数"
                 min={1}
@@ -782,20 +779,16 @@ export default function QuitSmokingPanel({
         </div>
         <div className="quit-form-footer-actions">
           {profile && (
-            <button
+            <Button
+              variant="outline"
               type="button"
-              className="button secondary"
               disabled={busy}
               onClick={closeSettings}
             >
               取消
-            </button>
+            </Button>
           )}
-          <button
-            type="submit"
-            className="button primary"
-            disabled={busy}
-          >
+          <Button type="submit" disabled={busy}>
             {busy ? (
               <LoaderCircle size={15} className="spin" />
             ) : (
@@ -806,7 +799,7 @@ export default function QuitSmokingPanel({
               : startPreset === "now"
                 ? "就从现在开始戒烟"
                 : "开启无烟计时"}
-          </button>
+          </Button>
         </div>
       </div>
     </form>
@@ -826,33 +819,33 @@ export default function QuitSmokingPanel({
         renderHeader={(rescueAction) => (
           <header className="quit-heading">
             <h1>
-              {title}<span className="heading-dot">.</span>
+              {title}
+              <span className="heading-dot">.</span>
             </h1>
             <div className="quit-heading-actions">
               {rescueAction}
               {profile && (
                 <div className="quit-record-actions">
-                  <button
+                  <Button
                     type="button"
-                    className="button primary"
                     disabled={busy}
                     onClick={() => openEventComposer("craving")}
                   >
                     <ShieldCheck size={15} />
                     扛住了一次烟瘾
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="outline"
                     type="button"
-                    className="button secondary"
                     disabled={busy}
                     onClick={() => openEventComposer("relapse")}
                   >
                     <RotateCcw size={15} />
                     记录复吸
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="outline"
                     type="button"
-                    className="button secondary"
                     disabled={busy}
                     onClick={() => {
                       setShowSettings(false);
@@ -862,7 +855,7 @@ export default function QuitSmokingPanel({
                   >
                     <Trash2 size={15} />
                     重置
-                  </button>
+                  </Button>
                 </div>
               )}
             </div>
@@ -886,13 +879,9 @@ export default function QuitSmokingPanel({
       ) : loadError ? (
         <div className="quit-empty" role="alert">
           <p>{loadError}</p>
-          <button
-            type="button"
-            className="button secondary"
-            onClick={() => void load()}
-          >
+          <Button variant="outline" type="button" onClick={() => void load()}>
             重新读取
-          </button>
+          </Button>
         </div>
       ) : (
         <>
@@ -961,38 +950,14 @@ export default function QuitSmokingPanel({
           </section>
           <QuitWarningGallery onUnauthorized={onUnauthorized} />
           {profile && showResetConfirm && (
-            <div
-              className="quit-form-card"
-              role="region"
-              aria-label="确认重置戒烟记录"
-            >
-              <div className="quit-form-header">
-                <div>
-                  <h2>重置全部戒烟记录？</h2>
-                  <p>
-                    将清空戒烟设定、历史最长无烟记录、烟瘾与复吸日志，以及回访记录。
-                  </p>
-                </div>
-              </div>
-              <div className="quit-form-footer">
-                <div className="quit-form-footer-actions">
-                  <button
-                    type="button"
-                    className="button secondary"
-                    disabled={busy}
-                    onClick={() => setShowResetConfirm(false)}
-                  >
-                    取消
-                  </button>
-                  <HoldToConfirmButton
-                    label="长按确认清空重置"
-                    holdingLabel="继续按住清空…"
-                    disabled={busy}
-                    onConfirm={handleResetAll}
-                  />
-                </div>
-              </div>
-            </div>
+            <ConfirmDialog
+              title="重置全部戒烟记录？"
+              description="将清空戒烟设定、历史最长无烟记录、烟瘾与复吸日志，以及回访记录。"
+              action="清空并重置"
+              busy={busy}
+              onCancel={() => setShowResetConfirm(false)}
+              onConfirm={handleResetAll}
+            />
           )}
 
           {!profile && profileForm}
@@ -1026,17 +991,18 @@ export default function QuitSmokingPanel({
                 <span className="quit-field-label">触发原因（点击即选）</span>
                 <div className="quit-trigger-chips">
                   {TRIGGER_PRESETS.map((preset) => (
-                    <button
+                    <Button
+                      variant="ghost"
                       key={preset}
                       type="button"
                       className={`quit-chip ${triggerTag === preset ? "is-selected" : ""}`}
                       onClick={() => setTriggerTag(preset)}
                     >
                       {preset}
-                    </button>
+                    </Button>
                   ))}
                 </div>
-                <input
+                <Input
                   type="text"
                   maxLength={32}
                   placeholder="也可输入其他触发场景，如：加班、开车…"
@@ -1046,9 +1012,9 @@ export default function QuitSmokingPanel({
               </div>
 
               <div className="quit-form-field">
-                <label className="quit-form-field">
+                <Label className="quit-form-field">
                   备注说明 <span className="optional">可选</span>
-                  <input
+                  <Input
                     type="text"
                     maxLength={500}
                     placeholder={
@@ -1059,7 +1025,7 @@ export default function QuitSmokingPanel({
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
                   />
-                </label>
+                </Label>
               </div>
 
               <div className="quit-inline-toggle">
@@ -1071,13 +1037,14 @@ export default function QuitSmokingPanel({
                       : "就刚才（当前时间）"}
                   </strong>
                 </span>
-                <button
+                <Button
+                  variant="outline"
+                  size="sm"
                   type="button"
-                  className="button small secondary"
                   onClick={() => setUseCustomEventTime((v) => !v)}
                 >
                   {useCustomEventTime ? "改回当前时间" : "补记其他时间"}
-                </button>
+                </Button>
                 {useCustomEventTime && (
                   <div className="quit-inline-datetime">
                     <DatePicker
@@ -1094,19 +1061,15 @@ export default function QuitSmokingPanel({
 
               <div className="quit-form-footer">
                 <div className="quit-form-footer-actions">
-                  <button
+                  <Button
+                    variant="outline"
                     type="button"
-                    className="button secondary"
                     disabled={busy}
                     onClick={() => setEventComposer(null)}
                   >
                     取消
-                  </button>
-                  <button
-                    type="submit"
-                    className="button primary"
-                    disabled={busy}
-                  >
+                  </Button>
+                  <Button type="submit" disabled={busy}>
                     {busy ? (
                       <LoaderCircle size={15} className="spin" />
                     ) : (
@@ -1115,7 +1078,7 @@ export default function QuitSmokingPanel({
                     {eventComposer === "craving"
                       ? "保存这次胜利"
                       : "确认记录并重置"}
-                  </button>
+                  </Button>
                 </div>
               </div>
             </form>
@@ -1134,10 +1097,11 @@ export default function QuitSmokingPanel({
                         <Wind size={13} />
                         持续无烟中
                       </span>
-                      <button
+                      <Button
+                        variant="outline"
+                        size="sm"
                         ref={editSettingsButton}
                         type="button"
-                        className="button small secondary"
                         disabled={busy}
                         aria-expanded={showSettings}
                         aria-controls={showSettings ? profileFormId : undefined}
@@ -1145,7 +1109,7 @@ export default function QuitSmokingPanel({
                       >
                         <SlidersHorizontal size={13} aria-hidden="true" />
                         编辑设定
-                      </button>
+                      </Button>
                     </div>
                     <div className="quit-timer-display">
                       <div className="quit-timer-unit">
@@ -1200,12 +1164,10 @@ export default function QuitSmokingPanel({
                         ? nextMilestone.title
                         : "已完成全部 1 年阶段恢复目标"}
                     </strong>
-                    <div className="quit-progress-track">
-                      <div
-                        className="quit-progress-fill"
-                        style={{ width: `${nextMilestoneProgress}%` }}
-                      />
-                    </div>
+                    <Progress
+                      value={nextMilestoneProgress}
+                      aria-label={"下一阶段目标进度"}
+                    />
                     <small className="quit-metric-sub">
                       {nextMilestone
                         ? `进度 ${nextMilestoneProgress}% · 还差 ${formatDurationShort(
@@ -1279,15 +1241,16 @@ export default function QuitSmokingPanel({
                       已达成 {achievedCount} / {HEALTH_MILESTONES.length}
                     </span>
                   </div>
-                  <button
+                  <Button
+                    variant="outline"
+                    size="sm"
                     type="button"
-                    className="button small secondary"
                     onClick={() => setShowAllMilestones((v) => !v)}
                   >
                     {showAllMilestones
                       ? "仅看近期阶段"
                       : `查看全部 ${HEALTH_MILESTONES.length} 项`}
-                  </button>
+                  </Button>
                 </div>
 
                 <div className="quit-milestones-grid">
@@ -1318,12 +1281,7 @@ export default function QuitSmokingPanel({
                         <p className="quit-milestone-desc">
                           {milestone.description}
                         </p>
-                        <div className="quit-progress-track">
-                          <div
-                            className="quit-progress-fill"
-                            style={{ width: `${pct}%` }}
-                          />
-                        </div>
+                        <Progress value={pct} aria-label={milestone.title} />
                       </article>
                     );
                   })}
@@ -1364,12 +1322,7 @@ export default function QuitSmokingPanel({
                                 {item.relapseCount} ({pct}%)
                               </span>
                             </div>
-                            <div className="quit-progress-track">
-                              <div
-                                className="quit-progress-fill"
-                                style={{ width: `${pct}%` }}
-                              />
-                            </div>
+                            <Progress value={pct} aria-label={item.tag} />
                           </div>
                         );
                       })}
@@ -1386,7 +1339,7 @@ export default function QuitSmokingPanel({
                       <Timer size={16} />
                       <h2>烟瘾与复吸日志</h2>
                     </div>
-                    <JellyTabs
+                    <FilterToggleGroup
                       ariaLabel="烟瘾与复吸记录筛选"
                       value={eventFilter}
                       onChange={setEventFilter}
@@ -1455,30 +1408,34 @@ export default function QuitSmokingPanel({
                                   }
                                   transition={{ duration: 0.14 }}
                                 >
-                                  <button
+                                  <Button
+                                    variant="destructive"
+                                    size="sm"
                                     type="button"
-                                    className="button small danger"
                                     disabled={busy}
                                     onClick={() =>
                                       void handleDeleteEvent(item.id)
                                     }
                                   >
                                     确认删除
-                                  </button>
-                                  <button
+                                  </Button>
+                                  <Button
+                                    variant="outline"
+                                    size="sm"
                                     type="button"
-                                    className="button small secondary"
                                     disabled={busy}
                                     onClick={() => setConfirmDeleteId(null)}
                                   >
                                     取消
-                                  </button>
+                                  </Button>
                                 </motion.div>
                               ) : (
-                                <motion.button
+                                <MotionButton
+                                  variant="ghost"
+                                  size="icon-sm"
                                   key="delete"
                                   type="button"
-                                  className="icon-button danger-hover"
+                                  className="danger-hover"
                                   disabled={busy}
                                   aria-label="删除记录"
                                   title="删除这条记录"
@@ -1493,7 +1450,7 @@ export default function QuitSmokingPanel({
                                   transition={{ duration: 0.12 }}
                                 >
                                   <Trash2 size={14} />
-                                </motion.button>
+                                </MotionButton>
                               )}
                             </AnimatePresence>
                           </div>

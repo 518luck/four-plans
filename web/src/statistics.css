@@ -45,7 +45,7 @@
   min-width: 0;
   padding: 12px clamp(9px, 1vw, 14px);
   border: 1px solid var(--sidebar-edge);
-  border-radius: 10px;
+  border-radius: var(--theme-radius-lg, 10px);
   background: var(--surface);
 }
 .statistics-metrics dd {
@@ -74,7 +74,7 @@
   position: relative;
   padding: 16px;
   border: 1px solid var(--sidebar-edge);
-  border-radius: 15px;
+  border-radius: var(--theme-radius-xl, 15px);
   background: var(--surface);
 }
 .activity-heading {
@@ -115,6 +115,7 @@
   gap: 4px;
 }
 .heatmap-cell {
+  height: auto;
   display: block;
   padding: 0;
   aspect-ratio: 1;
@@ -211,7 +212,7 @@ button.heatmap-cell:hover {
   padding: 11px 13px;
   color: var(--accent-contrast);
   background: var(--accent);
-  border-radius: 10px;
+  border-radius: var(--theme-radius-lg, 10px);
   pointer-events: none;
   box-shadow: 0 5px 18px #00000024;
   font-size: 11px;
@@ -279,10 +280,6 @@ button.heatmap-cell:hover {
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.activity-year-picker {
-  position: relative;
-  flex-shrink: 0;
-}
 .activity-year-trigger {
   display: flex;
   align-items: center;
@@ -292,7 +289,7 @@ button.heatmap-cell:hover {
   padding: 0 10px;
   color: var(--secondary);
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--theme-radius-md, 9px);
   background: var(--surface);
   white-space: nowrap;
   transition:
@@ -309,57 +306,6 @@ button.heatmap-cell:hover {
   color: var(--muted);
   flex-shrink: 0;
 }
-.activity-year-chevron {
-  margin-left: 3px;
-  transition: transform 0.15s;
-}
-.activity-year-trigger[aria-expanded="true"] .activity-year-chevron {
-  transform: rotate(180deg);
-}
-.activity-year-menu {
-  position: absolute;
-  z-index: 30;
-  right: 0;
-  top: calc(100% + 7px);
-  min-width: 166px;
-  max-height: 280px;
-  overflow-y: auto;
-  padding: 4px;
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  background: var(--surface);
-  box-shadow: 0 8px 24px #00000026;
-  scrollbar-width: thin;
-  scrollbar-color: var(--scrollbar) transparent;
-}
-.activity-year-option {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 20px;
-  width: 100%;
-  min-height: 34px;
-  padding: 8px 10px;
-  border-radius: 6px;
-  color: var(--secondary);
-  font-size: 11px;
-  text-align: left;
-  white-space: nowrap;
-}
-.activity-year-menu[data-side="top"] {
-  top: auto;
-  bottom: calc(100% + 7px);
-}
-.activity-year-option:hover,
-.activity-year-option:focus-visible,
-.activity-year-option[aria-selected="true"] {
-  background: var(--surface-muted);
-  color: var(--foreground);
-}
-.activity-year-option:focus-visible {
-  outline: 1px solid var(--focus-ring);
-  outline-offset: -1px;
-}
 .activity-year-error {
   display: flex;
   justify-content: center;
@@ -372,11 +318,6 @@ button.heatmap-cell:hover {
 .activity-year-error button {
   text-decoration: underline;
 }
-@media (prefers-reduced-motion: reduce) {
-  .activity-year-chevron {
-    transition: none;
-  }
-}
 @container statistics-content (max-width: 570px) {
   .activity-controls {
     width: 100%;
@@ -385,13 +326,6 @@ button.heatmap-cell:hover {
   }
   .activity-year-trigger {
     height: 36px;
-  }
-  .activity-year-menu {
-    left: 0;
-    right: auto;
-  }
-  .activity-year-option {
-    min-height: 40px;
   }
 }
 
@@ -407,7 +341,7 @@ button.heatmap-cell:hover {
   margin-top: 14px;
   padding: 16px;
   border: 1px solid var(--sidebar-edge);
-  border-radius: 15px;
+  border-radius: var(--theme-radius-xl, 15px);
   background: var(--surface);
   transition: border-color 0.2s;
 }
@@ -449,7 +383,7 @@ button.heatmap-cell:hover {
   display: inline-flex;
   align-items: center;
   padding: 2px 7px;
-  border-radius: 10px;
+  border-radius: var(--theme-radius-lg, 10px);
   font-size: 10px;
   font-weight: 500;
   background: rgba(59, 130, 246, 0.12);
@@ -479,11 +413,11 @@ button.heatmap-cell:hover {
   gap: 4px;
   padding: 3px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--theme-radius-md, 9px);
   background: var(--surface-muted);
 }
 
-.activity-day-nav-group .icon-button.small {
+.activity-day-nav-group [data-slot="button"] {
   width: 26px;
   height: 26px;
   padding: 0;
@@ -491,7 +425,7 @@ button.heatmap-cell:hover {
   align-items: center;
   justify-content: center;
   color: var(--muted);
-  border-radius: 6px;
+  border-radius: var(--theme-radius-sm, 6px);
   border: none;
   background: transparent;
   cursor: pointer;
@@ -500,7 +434,7 @@ button.heatmap-cell:hover {
     color 0.15s;
 }
 
-.activity-day-nav-group .icon-button.small:hover {
+.activity-day-nav-group [data-slot="button"]:hover {
   background: var(--surface);
   color: var(--foreground);
 }
@@ -508,7 +442,7 @@ button.heatmap-cell:hover {
 .activity-day-today-btn {
   font-size: 11px;
   padding: 3px 8px;
-  border-radius: 6px;
+  border-radius: var(--theme-radius-sm, 6px);
   color: var(--secondary);
   background: transparent;
   border: none;
@@ -531,7 +465,7 @@ button.heatmap-cell:hover {
   padding: 6px 12px;
   font-size: 12px;
   font-weight: 500;
-  border-radius: 8px;
+  border-radius: var(--theme-radius-md, 8px);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--foreground);
@@ -651,7 +585,7 @@ button.heatmap-cell:hover {
   color: var(--muted);
   font-weight: 500;
   padding: 1px 6px;
-  border-radius: 8px;
+  border-radius: var(--theme-radius-md, 8px);
   background: var(--surface-muted);
 }
 
@@ -667,7 +601,7 @@ button.heatmap-cell:hover {
   color: var(--muted);
   text-align: center;
   background: var(--surface-muted);
-  border-radius: 8px;
+  border-radius: var(--theme-radius-md, 8px);
   border: 1px dashed var(--border);
 }
 
@@ -676,7 +610,7 @@ button.heatmap-cell:hover {
   align-items: flex-start;
   gap: 10px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--theme-radius-lg, 10px);
   border: 1px solid var(--border);
   background: var(--surface);
   transition:
@@ -754,7 +688,7 @@ button.heatmap-cell:hover {
 .task-bucket-badge {
   font-size: 10px;
   padding: 1px 6px;
-  border-radius: 4px;
+  border-radius: var(--theme-radius-sm, 4px);
   font-weight: 500;
   white-space: nowrap;
 }

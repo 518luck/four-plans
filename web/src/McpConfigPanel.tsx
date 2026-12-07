@@ -1,3 +1,13 @@
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
+import { Input } from "@/components/ui/input";
 import { useEffect, useMemo, useState } from "react";
 import { Plug, Plus } from "lucide-react";
 import {
@@ -7,7 +17,6 @@ import {
 } from "../../shared/mcpConfig.mts";
 import { ApiError, jsonBody, request } from "./api";
 import Modal from "./Modal";
-import { LiquidToggle } from "./interactions";
 
 const endpoint = "/api/settings/mcp";
 const example = JSON.stringify(
@@ -182,9 +191,9 @@ export default function McpConfigPanel({
               <h2 id="mcp-config-title">MCP 服务</h2>
               <p>连接 AI 聊天可按需调用的外部工具。</p>
             </div>
-            <button
+            <Button
+              size="sm"
               type="button"
-              className="button primary small"
               disabled={baseline === undefined || saving}
               onClick={() => {
                 try {
@@ -197,7 +206,7 @@ export default function McpConfigPanel({
               }}
             >
               <Plus size={14} aria-hidden="true" /> 添加服务
-            </button>
+            </Button>
           </header>
           {servers?.length ? (
             <ul className="ai-chat-catalog">
@@ -225,11 +234,11 @@ export default function McpConfigPanel({
                     </div>
                     <div className="ai-chat-catalog-actions">
                       {supported && !needsAuthorization && (
-                        <LiquidToggle
+                        <Switch
                           checked={server.enabled !== false}
-                          ariaLabel={`启用${name}`}
+                          aria-label={`启用${name}`}
                           disabled={saving}
-                          onChange={(enabled) => {
+                          onCheckedChange={(enabled) => {
                             try {
                               updateServer(name, { ...server, enabled });
                             } catch (cause) {
@@ -241,9 +250,10 @@ export default function McpConfigPanel({
                           }}
                         />
                       )}
-                      <button
+                      <Button
+                        variant="outline"
+                        size="sm"
                         type="button"
-                        className="button secondary small"
                         aria-label={`${needsAuthorization ? "配置授权工具" : "编辑"}${name}`}
                         disabled={saving}
                         onClick={() => {
@@ -256,7 +266,7 @@ export default function McpConfigPanel({
                         }}
                       >
                         {needsAuthorization ? "配置授权工具" : "编辑"}
-                      </button>
+                      </Button>
                     </div>
                   </li>
                 );
@@ -269,22 +279,24 @@ export default function McpConfigPanel({
               </p>
             )
           )}
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             type="button"
-            className="button secondary small mcp-config-json-toggle"
+            className="mcp-config-json-toggle"
             aria-controls="mcp-config-json"
             aria-expanded={showJson}
             onClick={() => setShowJson((open) => !open)}
           >
             {showJson ? "收起 JSON" : "编辑完整 JSON"}
-          </button>
-          <label
+          </Button>
+          <Label
             className="mcp-config-label"
             id="mcp-config-json"
             hidden={!showJson}
           >
             <span>MCP 配置 JSON</span>
-            <textarea
+            <Textarea
               value={draft}
               onChange={({ target }) => {
                 setDraft(target.value);
@@ -297,7 +309,7 @@ export default function McpConfigPanel({
               autoComplete="off"
               autoCapitalize="off"
             />
-          </label>
+          </Label>
           <p id="mcp-config-hint" className="mcp-config-hint">
             聊天支持 Streamable HTTP。请在 <code>allowedTools</code>{" "}
             中只列出你信任且允许自动调用的只读工具。未授权工具的自定义服务仅保存配置。
@@ -308,10 +320,14 @@ export default function McpConfigPanel({
               或 stdio，当前仅保存配置，聊天运行时不会连接。
             </p>
           )}
-          <details className="mcp-config-example">
-            <summary>查看格式示例</summary>
-            <pre>{example}</pre>
-          </details>
+          <Collapsible className="mcp-config-example">
+            <CollapsibleTrigger render={<Button variant="ghost" />}>
+              查看格式示例
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <pre>{example}</pre>
+            </CollapsibleContent>
+          </Collapsible>
           <footer className="mcp-config-footer">
             <span
               className={
@@ -323,23 +339,24 @@ export default function McpConfigPanel({
                 (baseline === undefined ? "正在读取配置…" : "")}
             </span>
             {baseline === undefined && feedback?.error ? (
-              <button
-                className="button secondary small"
+              <Button
+                variant="outline"
+                size="sm"
                 type="button"
                 onClick={() => setReload((value) => value + 1)}
               >
                 重试
-              </button>
+              </Button>
             ) : (
-              <button
-                className="button primary small"
+              <Button
+                size="sm"
                 type="submit"
                 disabled={
                   baseline === undefined || saving || draft === baseline
                 }
               >
                 {saving ? "正在保存…" : "保存配置"}
-              </button>
+              </Button>
             )}
           </footer>
         </div>
@@ -362,9 +379,9 @@ export default function McpConfigPanel({
               }
             }}
           >
-            <label>
+            <Label>
               服务配置 JSON
-              <textarea
+              <Textarea
                 data-autofocus
                 rows={8}
                 required
@@ -374,7 +391,7 @@ export default function McpConfigPanel({
                   setEditing({ ...editing, value: target.value })
                 }
               />
-            </label>
+            </Label>
             {editing.needsAuthorization && (
               <p className="mcp-config-hint">
                 在 <code>allowedTools</code> 数组中填写允许调用的只读工具名称。
@@ -386,16 +403,17 @@ export default function McpConfigPanel({
               </p>
             )}
             <footer className="ai-chat-role-actions">
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 type="button"
-                className="button secondary small"
                 onClick={() => setEditing(null)}
               >
                 取消
-              </button>
-              <button className="button primary small" type="submit">
+              </Button>
+              <Button size="sm" type="submit">
                 更新草稿
-              </button>
+              </Button>
             </footer>
           </form>
         </Modal>
@@ -409,9 +427,9 @@ export default function McpConfigPanel({
               addServer();
             }}
           >
-            <label>
+            <Label>
               服务名称
-              <input
+              <Input
                 data-autofocus
                 required
                 maxLength={80}
@@ -421,10 +439,10 @@ export default function McpConfigPanel({
                   setNewServer({ ...newServer, name: target.value })
                 }
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               服务地址
-              <input
+              <Input
                 type="url"
                 required
                 placeholder="https://example.com/mcp"
@@ -433,33 +451,34 @@ export default function McpConfigPanel({
                   setNewServer({ ...newServer, url: target.value })
                 }
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               允许自动调用的工具（可选）
-              <input
+              <Input
                 placeholder="多个工具用逗号分隔"
                 value={newServer.allowedTools}
                 onChange={({ target }) =>
                   setNewServer({ ...newServer, allowedTools: target.value })
                 }
               />
-            </label>
+            </Label>
             {addError && (
               <p className="mcp-config-error" role="alert">
                 {addError}
               </p>
             )}
             <div className="modal-footer">
-              <button
-                className="button secondary small"
+              <Button
+                variant="outline"
+                size="sm"
                 type="button"
                 onClick={() => setNewServer(null)}
               >
                 取消
-              </button>
-              <button className="button primary small" type="submit">
+              </Button>
+              <Button size="sm" type="submit">
                 添加到配置
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>

@@ -1,3 +1,5 @@
+import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
 import { useEffect, useState, type FormEvent } from "react";
 import {
   ApiError,
@@ -7,7 +9,6 @@ import {
   type LlmProviderConfig,
   type QuitAdviceSettings,
 } from "./api";
-import { LiquidToggle } from "./interactions";
 import LlmBindingFields from "./LlmBindingFields";
 import { isTextProvider } from "./llmProviders";
 
@@ -109,11 +110,11 @@ export default function AiAdviceSettingsPanel({
             给出当下能做的事。关闭时，日常劝告使用精选内容。
           </small>
         </span>
-        <LiquidToggle
+        <Switch
           checked={settings.enabled}
           disabled={Boolean(pending)}
-          onChange={(enabled) => edit({ ...settings, enabled })}
-          ariaLabel="启用大模型实时生成劝告"
+          onCheckedChange={(enabled) => edit({ ...settings, enabled })}
+          aria-label="启用大模型实时生成劝告"
         />
       </div>
       <fieldset
@@ -128,13 +129,9 @@ export default function AiAdviceSettingsPanel({
           ) : available.length === 0 ? (
             <div className="settings-reminder-fallback">
               <p>请先保存一个带 API Key 的模型供应商。</p>
-              <button
-                type="button"
-                className="button secondary"
-                onClick={onOpenProviders}
-              >
+              <Button variant="outline" type="button" onClick={onOpenProviders}>
                 去配置模型供应商
-              </button>
+              </Button>
             </div>
           ) : (
             <LlmBindingFields
@@ -145,22 +142,18 @@ export default function AiAdviceSettingsPanel({
           ))}
         <div className="settings-reminder-actions">
           {settings.enabled && (
-            <button
+            <Button
+              variant="outline"
               type="button"
-              className="button secondary"
               disabled={!canGenerate}
               onClick={() => void run("test")}
             >
               {pending === "test" ? "生成中…" : "测试生成"}
-            </button>
+            </Button>
           )}
-          <button
-            type="submit"
-            className="button primary"
-            disabled={settings.enabled && !canGenerate}
-          >
+          <Button type="submit" disabled={settings.enabled && !canGenerate}>
             {pending === "save" ? "保存中…" : "保存设置"}
-          </button>
+          </Button>
         </div>
         {canGenerate && preview && (
           <p className="reminder-test-status success" role="status">

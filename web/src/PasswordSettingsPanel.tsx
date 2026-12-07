@@ -1,3 +1,6 @@
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Input } from "@/components/ui/input";
 import { useState, type FormEvent } from "react";
 import { KeyRound, LoaderCircle } from "lucide-react";
 import { ApiError, jsonBody, request } from "./api";
@@ -54,9 +57,10 @@ export default function PasswordSettingsPanel({
 
   return (
     <>
-      <button
+      <Button
+        variant="outline"
+        size="sm"
         type="button"
-        className="button secondary small"
         aria-haspopup="dialog"
         onClick={() => {
           setError("");
@@ -64,7 +68,7 @@ export default function PasswordSettingsPanel({
         }}
       >
         <KeyRound size={14} aria-hidden="true" /> 修改密码
-      </button>
+      </Button>
       {open && (
         <Modal title="修改密码" onClose={close}>
           <form
@@ -72,9 +76,9 @@ export default function PasswordSettingsPanel({
             onSubmit={handleSubmit}
             onChange={() => setError("")}
           >
-            <label>
+            <Label>
               当前密码
-              <input
+              <Input
                 type="password"
                 name="currentPassword"
                 data-autofocus
@@ -82,10 +86,10 @@ export default function PasswordSettingsPanel({
                 disabled={saving}
                 required
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               新密码
-              <input
+              <Input
                 type="password"
                 name="newPassword"
                 autoComplete="new-password"
@@ -95,10 +99,10 @@ export default function PasswordSettingsPanel({
                 disabled={saving}
                 required
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               确认新密码
-              <input
+              <Input
                 type="password"
                 name="confirmPassword"
                 autoComplete="new-password"
@@ -107,31 +111,27 @@ export default function PasswordSettingsPanel({
                 disabled={saving}
                 required
               />
-            </label>
+            </Label>
             {error && (
               <p className="form-error" role="alert">
                 {error}
               </p>
             )}
             <div className="modal-footer">
-              <button
+              <Button
+                variant="outline"
                 type="button"
-                className="button secondary"
                 disabled={saving}
                 onClick={close}
               >
                 取消
-              </button>
-              <button
-                type="submit"
-                className="button primary"
-                disabled={saving}
-              >
+              </Button>
+              <Button type="submit" disabled={saving}>
                 {saving && (
                   <LoaderCircle className="spin" size={15} aria-hidden="true" />
                 )}
                 {saving ? "正在保存" : "保存密码"}
-              </button>
+              </Button>
             </div>
           </form>
         </Modal>

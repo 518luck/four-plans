@@ -1,3 +1,10 @@
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+  NativeSelectOptGroup,
+} from "@/components/ui/native-select";
 import {
   useCallback,
   useEffect,
@@ -200,7 +207,8 @@ export default function BoardChatInput({
       return;
     }
     const activeTopic = topic ?? offer;
-    const opening = activeTopic && !topic?.replied ? activeTopic.opening : undefined;
+    const opening =
+      activeTopic && !topic?.replied ? activeTopic.opening : undefined;
     if (opening && firstSend.current?.content !== message) {
       firstSend.current = {
         content: message,
@@ -312,9 +320,9 @@ export default function BoardChatInput({
       {topic && onOverview && (
         <div className="board-chat-notice board-chat-topic" hidden={collapsed}>
           <span>正在聊「{topic.title}」</span>
-          <button type="button" onClick={leaveTopic}>
+          <Button variant="ghost" type="button" onClick={leaveTopic}>
             退出话题
-          </button>
+          </Button>
         </div>
       )}
       {notice ? (
@@ -326,9 +334,9 @@ export default function BoardChatInput({
         >
           {notice}{" "}
           {modelNotice && configError && (
-            <button type="button" onClick={config.reload}>
+            <Button variant="ghost" type="button" onClick={config.reload}>
               重试
-            </button>
+            </Button>
           )}
         </p>
       ) : status ? (
@@ -343,12 +351,12 @@ export default function BoardChatInput({
       ) : null}
       <div className="board-chat-bar">
         <div className="board-chat-controls" id={controlsId} inert={collapsed}>
-          <label
+          <Label
             className="board-chat-tool board-chat-select"
             title="更多输入选项"
           >
             <Plus size={21} aria-hidden="true" />
-            <select
+            <NativeSelect
               aria-label="更多输入选项"
               disabled={pending}
               value=""
@@ -369,26 +377,35 @@ export default function BoardChatInput({
                 input.current?.focus({ preventScroll: true });
               }}
             >
-              <option value="" disabled>
+              <NativeSelectOption value="" disabled>
                 更多输入选项
-              </option>
+              </NativeSelectOption>
               {dictation.listening ? (
-                <option value="stop-dictation">结束听写</option>
+                <NativeSelectOption value="stop-dictation">
+                  结束听写
+                </NativeSelectOption>
               ) : (
-                <optgroup label="语音听写">
-                  <option value="zh-CN">中文听写</option>
-                  <option value="en-US">英文听写</option>
-                </optgroup>
+                <NativeSelectOptGroup label="语音听写">
+                  <NativeSelectOption value="zh-CN">
+                    中文听写
+                  </NativeSelectOption>
+                  <NativeSelectOption value="en-US">
+                    英文听写
+                  </NativeSelectOption>
+                </NativeSelectOptGroup>
               )}
-              <optgroup label="快捷提问" disabled={dictation.listening}>
+              <NativeSelectOptGroup
+                label="快捷提问"
+                disabled={dictation.listening}
+              >
                 {chatScenes.map(({ title, prompt }) => (
-                  <option key={title} value={prompt}>
+                  <NativeSelectOption key={title} value={prompt}>
                     {title}
-                  </option>
+                  </NativeSelectOption>
                 ))}
-              </optgroup>
-            </select>
-          </label>
+              </NativeSelectOptGroup>
+            </NativeSelect>
+          </Label>
           <ChatMessageInput
             ref={input}
             enterKeyHint="send"
@@ -428,17 +445,19 @@ export default function BoardChatInput({
             }}
           />
           {message && !pending && !dictation.listening && (
-            <button
+            <Button
+              variant="ghost"
               type="submit"
               className="board-chat-send"
               aria-label="发送消息"
               disabled={!canSend}
             >
               发送
-            </button>
+            </Button>
           )}
         </div>
-        <button
+        <Button
+          variant="ghost"
           type="button"
           className="board-chat-toggle"
           aria-controls={controlsId}
@@ -463,7 +482,7 @@ export default function BoardChatInput({
               <ChevronsRight size={18} />
             )}
           </span>
-        </button>
+        </Button>
       </div>
     </form>
   );

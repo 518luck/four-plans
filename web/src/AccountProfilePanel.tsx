@@ -1,3 +1,7 @@
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { useRef, useState, type ChangeEvent, type FormEvent } from "react";
 import { ImagePlus, Pencil } from "lucide-react";
 import { MAX_AVATAR_BYTES, type AccountUser } from "../../shared/contracts";
@@ -151,24 +155,26 @@ function ProfileEditor({
           <div>
             <span className="account-profile-field-title">头像</span>
             <div className="account-profile-photo-actions">
-              <input
+              <Input
                 ref={fileInput}
                 type="file"
                 accept={imageTypes.join(",")}
                 onChange={selectImage}
                 hidden
               />
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 type="button"
-                className="button secondary small"
                 disabled={saving || preparing}
                 onClick={() => fileInput.current?.click()}
               >
                 <ImagePlus size={15} aria-hidden="true" />
                 {preparing ? "正在处理…" : "选择图片"}
-              </button>
+              </Button>
               {avatar && (
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   className="account-profile-remove"
                   disabled={saving || preparing}
@@ -178,14 +184,14 @@ function ProfileEditor({
                   }}
                 >
                   移除头像
-                </button>
+                </Button>
               )}
             </div>
           </div>
         </div>
-        <label>
+        <Label>
           昵称
-          <input
+          <Input
             name="displayName"
             data-autofocus
             autoComplete="nickname"
@@ -197,10 +203,10 @@ function ProfileEditor({
               setError("");
             }}
           />
-        </label>
-        <label>
+        </Label>
+        <Label>
           个人简介 <span className="optional">可选</span>
-          <textarea
+          <Textarea
             value={bio}
             rows={3}
             disabled={saving}
@@ -209,28 +215,27 @@ function ProfileEditor({
               setError("");
             }}
           />
-        </label>
+        </Label>
         {(validation || error) && (
           <p className="form-error" role="alert">
             {validation || error}
           </p>
         )}
         <div className="modal-footer">
-          <button
-            className="button secondary"
+          <Button
+            variant="outline"
             type="button"
             disabled={saving}
             onClick={onClose}
           >
             取消
-          </button>
-          <button
-            className="button primary"
+          </Button>
+          <Button
             type="submit"
             disabled={saving || preparing || !!validation || !changed}
           >
             {saving ? "保存中…" : "保存资料"}
-          </button>
+          </Button>
         </div>
       </form>
     </Modal>
@@ -252,14 +257,15 @@ export default function AccountProfilePanel(props: ProfileProps) {
           {user.bio && <p className="account-profile-bio">{user.bio}</p>}
         </div>
         <div className="account-profile-actions">
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             type="button"
-            className="button secondary small"
             aria-haspopup="dialog"
             onClick={() => setEditing(true)}
           >
             <Pencil size={14} aria-hidden="true" /> 编辑资料
-          </button>
+          </Button>
           <PasswordSettingsPanel
             onNotify={onNotify}
             onUnauthorized={onUnauthorized}

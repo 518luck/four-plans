@@ -1,8 +1,15 @@
+import { Switch } from "@/components/ui/switch";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
 import { speechModels, voicesFor } from "../../shared/modelCatalog.mts";
 import { useEffect, useRef, useState } from "react";
 import { AudioLines, Play, Square } from "lucide-react";
 import type { LlmProviderConfig, SpeechBinding } from "../../shared/contracts";
-import { LiquidToggle } from "./interactions";
 import { isConfiguredProvider } from "./llmProviders";
 import { speakMascot } from "./mascotSpeech";
 import type { MascotAppearance } from "./useMascotAppearance";
@@ -118,15 +125,16 @@ export default function MascotSpeechPanel({
 
   const sample = draft ?? saved;
   const sampleButton = sample && (
-    <button
-      className="button secondary small"
+    <Button
+      variant="outline"
+      size="sm"
       type="button"
       disabled={saving || (draft ? !valid : !savedProvider)}
       onClick={() => preview(sample)}
     >
       {playing ? <Square size={13} /> : <Play size={13} />}
       {playing ? "停止试听" : "试听"}
-    </button>
+    </Button>
   );
   return (
     <section
@@ -141,11 +149,11 @@ export default function MascotSpeechPanel({
           <h3 id="mascot-speech-title">语音朗读</h3>
           <p>在总览朗读玩偶的开场和回复，点击页面可打断。</p>
         </div>
-        <LiquidToggle
-          ariaLabel="自动朗读"
+        <Switch
+          aria-label="自动朗读"
           checked={Boolean(savedProvider && appearance.readAloud)}
           disabled={!savedProvider}
-          onChange={(value) =>
+          onCheckedChange={(value) =>
             appearance.setConversationPreference("readAloud", value)
           }
         />
@@ -153,13 +161,14 @@ export default function MascotSpeechPanel({
       {loadError ? (
         <div className="speech-controls" role="status">
           {loadError}
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             type="button"
-            className="button secondary small"
             onClick={speech.loadError ? speech.reload : onReloadProviders}
           >
             重新读取
-          </button>
+          </Button>
         </div>
       ) : loading ? (
         <p role="status">正在读取语音配置…</p>
@@ -174,8 +183,9 @@ export default function MascotSpeechPanel({
             >
               <fieldset className="settings-field-group" disabled={saving}>
                 <div className="speech-provider-label">
-                  <label htmlFor="speech-provider">语音供应商</label>
-                  <button
+                  <Label htmlFor="speech-provider">语音供应商</Label>
+                  <Button
+                    variant="ghost"
                     className="speech-link"
                     type="button"
                     onClick={() => {
@@ -184,9 +194,9 @@ export default function MascotSpeechPanel({
                     }}
                   >
                     管理供应商
-                  </button>
+                  </Button>
                 </div>
-                <select
+                <NativeSelect
                   id="speech-provider"
                   autoFocus={Boolean(initialProviderId)}
                   value={selected?.id ?? ""}
@@ -198,18 +208,20 @@ export default function MascotSpeechPanel({
                     )
                   }
                 >
-                  <option value="">选择支持语音合成的供应商</option>
+                  <NativeSelectOption value="">
+                    选择支持语音合成的供应商
+                  </NativeSelectOption>
                   {choices.map((p) => (
-                    <option key={p.id} value={p.id}>
+                    <NativeSelectOption key={p.id} value={p.id}>
                       {p.name}
-                    </option>
+                    </NativeSelectOption>
                   ))}
-                </select>
+                </NativeSelect>
                 <small>使用模型供应商中已保存的 API Key。</small>
                 <div className="speech-fields">
-                  <label>
+                  <Label>
                     <span id="speech-model-label">语音模型</span>
-                    <select
+                    <NativeSelect
                       aria-labelledby="speech-model-label"
                       required
                       disabled={!selected}
@@ -222,20 +234,20 @@ export default function MascotSpeechPanel({
                         })
                       }
                     >
-                      <option value="" disabled>
+                      <NativeSelectOption value="" disabled>
                         选择语音模型
-                      </option>
+                      </NativeSelectOption>
                       {modelsFor(selected).map((m) => (
-                        <option key={m.id} value={m.id}>
+                        <NativeSelectOption key={m.id} value={m.id}>
                           {m.label || m.id}
-                        </option>
+                        </NativeSelectOption>
                       ))}
-                    </select>
-                  </label>
-                  <label>
+                    </NativeSelect>
+                  </Label>
+                  <Label>
                     <span id="speech-voice-label">音色</span>
                     {voices.length > 0 ? (
-                      <select
+                      <NativeSelect
                         aria-labelledby="speech-voice-label"
                         value={selectedVoice?.id ?? ""}
                         onChange={(e) =>
@@ -243,14 +255,16 @@ export default function MascotSpeechPanel({
                         }
                       >
                         {voices.map(({ id, label }) => (
-                          <option key={id} value={id}>
+                          <NativeSelectOption key={id} value={id}>
                             {label}
-                          </option>
+                          </NativeSelectOption>
                         ))}
-                        <option value="">自定义音色</option>
-                      </select>
+                        <NativeSelectOption value="">
+                          自定义音色
+                        </NativeSelectOption>
+                      </NativeSelect>
                     ) : (
-                      <input
+                      <Input
                         aria-labelledby="speech-voice-label"
                         required
                         disabled={!selected}
@@ -261,11 +275,11 @@ export default function MascotSpeechPanel({
                         }
                       />
                     )}
-                  </label>
+                  </Label>
                   {voices.length > 0 && !selectedVoice && (
-                    <label>
+                    <Label>
                       自定义音色 ID
-                      <input
+                      <Input
                         autoFocus
                         required
                         value={draft.voice}
@@ -273,27 +287,24 @@ export default function MascotSpeechPanel({
                           edit({ ...draft, voice: e.target.value })
                         }
                       />
-                    </label>
+                    </Label>
                   )}
                 </div>
               </fieldset>
               <div className="speech-controls">
-                <button
-                  className="button primary small"
-                  type="submit"
-                  disabled={!valid || saving}
-                >
+                <Button size="sm" type="submit" disabled={!valid || saving}>
                   {saving ? "保存中…" : "保存声音"}
-                </button>
+                </Button>
                 {sampleButton}
-                <button
+                <Button
+                  variant="ghost"
                   className="speech-link"
                   type="button"
                   disabled={saving}
                   onClick={() => edit(null)}
                 >
                   取消
-                </button>
+                </Button>
               </div>
             </form>
           ) : (
@@ -304,8 +315,9 @@ export default function MascotSpeechPanel({
               </span>
               <div className="speech-controls">
                 {savedProvider && sampleButton}
-                <button
-                  className="button secondary small"
+                <Button
+                  variant="outline"
+                  size="sm"
                   type="button"
                   onClick={() =>
                     edit(
@@ -317,7 +329,7 @@ export default function MascotSpeechPanel({
                   }
                 >
                   {saved ? "编辑声音" : "配置声音"}
-                </button>
+                </Button>
               </div>
             </div>
           )}

@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
@@ -109,6 +110,17 @@ export default function DiaryGallery({
   const groups = groupCards(page?.cards ?? [], today, month);
   const empty = page?.cards.length === 0 && !error;
   const writeDate = month && month !== currentMonth ? `${month}-01` : today;
+
+  function changeMonth(value: string | null) {
+    const nextMonth = value || null;
+    if (nextMonth === month) return;
+    setPage(undefined);
+    setQuery({});
+    setLoading(true);
+    setError("");
+    onMonth(nextMonth);
+  }
+
   return (
     <>
       <div className="diary-wall-toolbar">
@@ -121,26 +133,22 @@ export default function DiaryGallery({
             required={false}
             value={month ?? ""}
             max={currentMonth}
-            onChange={onMonth}
+            onChange={changeMonth}
           />
           {month && (
-            <button
+            <Button
+              variant="outline"
               type="button"
-              className="button secondary"
-              onClick={() => onMonth(null)}
+              onClick={() => changeMonth(null)}
             >
               全部日记
-            </button>
+            </Button>
           )}
         </div>
         {!empty && (
-          <button
-            type="button"
-            className="button primary"
-            onClick={() => onOpen(writeDate)}
-          >
+          <Button type="button" onClick={() => onOpen(writeDate)}>
             <Plus size={16} /> 写日记
-          </button>
+          </Button>
         )}
       </div>
       {loading && !page && (
@@ -164,14 +172,15 @@ export default function DiaryGallery({
               >
                 <Plus size={22} strokeWidth={1.7} />
               </div>
-              <button
+              <Button
+                variant="ghost"
                 type="button"
                 className="diary-gallery-caption"
                 onClick={() => onOpen(writeDate)}
               >
                 {month ? "写日记" : "写第一篇日记"}
                 <time dateTime={writeDate}>{dateLabel(writeDate, true)}</time>
-              </button>
+              </Button>
             </li>
             <li>
               <div
@@ -204,7 +213,8 @@ export default function DiaryGallery({
                   <div className="diary-gallery-preview diary-markdown" inert>
                     <Markdown options={previewOptions}>{preview}</Markdown>
                   </div>
-                  <button
+                  <Button
+                    variant="ghost"
                     type="button"
                     className="diary-gallery-caption"
                     onClick={() => onOpen(date)}
@@ -216,7 +226,7 @@ export default function DiaryGallery({
                       {date === today ? "今天 · " : ""}
                       {dateLabel(date, true)}
                     </time>
-                  </button>
+                  </Button>
                 </li>
               );
             })}
@@ -226,24 +236,26 @@ export default function DiaryGallery({
       {error && (
         <p className="mascot-diary-status" role="alert">
           {error}{" "}
-          <button
+          <Button
+            variant="ghost"
             type="button"
             className="ai-chat-link"
             onClick={() => setQuery({ ...query })}
           >
             重新读取
-          </button>
+          </Button>
         </p>
       )}
       {page?.nextBefore && !error && (
-        <button
+        <Button
+          variant="outline"
           type="button"
-          className="button secondary diary-gallery-more"
+          className="diary-gallery-more"
           disabled={loading}
           onClick={() => setQuery({ before: page.nextBefore ?? undefined })}
         >
           {loading ? "正在读取…" : "查看更早的日记"}
-        </button>
+        </Button>
       )}
     </>
   );

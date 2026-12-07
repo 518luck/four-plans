@@ -1,13 +1,13 @@
 .coach-stats {
   container: coach-stats / inline-size;
 }
-.coach-stats > summary small {
+.coach-stats > [data-slot="collapsible-trigger"] small {
   color: var(--secondary);
   font-size: 12px;
   font-weight: 400;
   font-variant-numeric: tabular-nums;
 }
-.coach-stats > summary > .coach-extra-icon {
+.coach-stats > [data-slot="collapsible-trigger"] > .coach-extra-icon {
   margin-inline-end: 0;
   color: var(--coach-blue);
   background: color-mix(in srgb, var(--coach-blue) 12%, transparent);
@@ -19,7 +19,7 @@
   margin: 0 16px 16px;
   overflow: hidden;
   border: 1px solid var(--coach-hairline);
-  border-radius: 14px;
+  border-radius: var(--theme-radius-xl, 14px);
   background: var(--coach-hairline);
 }
 .coach-stat-metric {
@@ -51,19 +51,6 @@
   font-weight: 650;
   letter-spacing: -0.04em;
 }
-.coach-stat-track {
-  height: 4px;
-  margin: 9px 0;
-  overflow: hidden;
-  border-radius: 4px;
-  background: var(--coach-hairline);
-}
-.coach-stat-track > span {
-  display: block;
-  height: 100%;
-  border-radius: inherit;
-  background: var(--coach-blue);
-}
 .coach-stat-metric p {
   margin: 0;
   color: var(--secondary);
@@ -94,7 +81,6 @@
   .coach-stat-reading strong {
     font-size: 20px;
   }
-  .coach-stat-track,
   .coach-stat-metric p {
     grid-column: 1 / -1;
   }

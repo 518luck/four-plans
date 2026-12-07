@@ -1,26 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
-import { registerHooks } from "node:module";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
-import { transformWithOxc } from "vite";
-
-// Node strips TypeScript types but needs the project's JSX transform for this file.
-const source = new URL("../src/interactions.tsx", import.meta.url);
-const { code } = await transformWithOxc(
-  await readFile(source, "utf8"),
-  fileURLToPath(source),
-);
-const hook = registerHooks({
-  load(url, context, nextLoad) {
-    if (url === source.href) {
-      return { format: "module", source: code, shortCircuit: true };
-    }
-    return nextLoad(url, context);
-  },
-});
-const { createBoopFaceScheduler } = await import(source.href);
-hook.deregister();
+import { createBoopFaceScheduler } from "../src/boopFaceScheduler.ts";
 
 test("greetings respond immediately and avoid the last three actions", () => {
   const actions = [];
@@ -45,7 +25,13 @@ test("task completion avoids the last three actions", () => {
     schedule({ kind: "task_done" }, (action) => actions.push(action));
     now += 28_000;
   }
-  assert.deepEqual(actions, ["success", "smug-bounce", "bounce", "wink", "success"]);
+  assert.deepEqual(actions, [
+    "success",
+    "smug-bounce",
+    "bounce",
+    "wink",
+    "success",
+  ]);
 });
 
 test("task completion respects the cooldown after an expression", () => {

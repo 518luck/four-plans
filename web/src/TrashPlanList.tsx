@@ -1,3 +1,4 @@
+import { Button } from "@/components/ui/button";
 import { RotateCcw, Trash2 } from "./icons";
 import type { Task } from "./api";
 import PlanBucketTag from "./PlanBucketTag";
@@ -50,23 +51,25 @@ export default function TrashPlanList({
             )}
           </div>
           <div className="card-actions">
-            <button
+            <Button
+              variant="outline"
+              size="sm"
               type="button"
-              className="button small secondary"
               disabled={busy}
               onClick={() => onRestore(task)}
             >
               <RotateCcw size={14} />
               恢复
-            </button>
-            <button
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
               type="button"
-              className="button small danger"
               disabled={busy}
               onClick={() => onPurge(task)}
             >
               永久删除
-            </button>
+            </Button>
           </div>
         </article>
       ))}

@@ -4,7 +4,7 @@
   gap: 8px;
   padding: 8px 10px;
   border: 1px solid var(--border);
-  border-radius: 9px;
+  border-radius: var(--theme-radius-md, 9px);
   background: var(--surface);
   font-size: 12px;
   white-space: nowrap;
@@ -28,6 +28,7 @@
 }
 
 .skin-gallery {
+  display: block;
   width: min(580px, calc(100vw - 24px));
   max-width: none;
   max-height: calc(100dvh - 24px);
@@ -35,14 +36,10 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 18px;
+  border-radius: var(--theme-radius-2xl, 18px);
   background: var(--surface);
   color: var(--foreground);
   box-shadow: 0 20px 70px #0003;
-}
-
-.skin-gallery::backdrop {
-  background: var(--backdrop);
 }
 
 .skin-gallery-content {
@@ -98,7 +95,7 @@
   gap: 5px;
   min-height: 28px;
   padding-inline: 11px;
-  border-radius: 6px;
+  border-radius: var(--theme-radius-sm, 6px);
   color: var(--muted);
 }
 
@@ -169,6 +166,8 @@
 }
 
 .skin-gallery-card {
+  height: auto;
+  white-space: normal;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -177,7 +176,7 @@
   padding: 0 0 8px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 11px;
+  border-radius: var(--theme-radius-lg, 11px);
   background: var(--background);
   font-size: 12px;
   line-height: 1.35;

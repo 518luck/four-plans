@@ -36,8 +36,11 @@ const plugins = [
   toolbarPlugin({
     toolbarClassName: "diary-markdown-toolbar",
     toolbarContents: () => (
-      <DiffSourceToggleWrapper options={["rich-text", "source"]}>
-        <span>行首输入 # 后按空格，即可创建标题</span>
+      <DiffSourceToggleWrapper
+        options={["rich-text", "source"]}
+        SourceToolbar={false}
+      >
+        {null}
       </DiffSourceToggleWrapper>
     ),
   }),
@@ -46,7 +49,7 @@ const plugins = [
 type Props = {
   markdown: string;
   readOnly: boolean;
-  dialog: HTMLDialogElement | null;
+  dialog: HTMLElement | null;
   onChange: (markdown: string) => void;
 };
 

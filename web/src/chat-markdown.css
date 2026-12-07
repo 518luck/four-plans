@@ -31,14 +31,14 @@
 
 .ai-chat-markdown :not(pre) > code {
   padding: 2px 5px;
-  border-radius: 4px;
+  border-radius: var(--theme-radius-sm, 4px);
   background: var(--surface-muted);
 }
 
 .ai-chat-code {
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: 12px;
+  border-radius: var(--theme-radius-lg, 12px);
   background: var(--surface-muted);
 }
 

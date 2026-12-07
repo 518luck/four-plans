@@ -1,3 +1,8 @@
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import {
   CalendarX,
@@ -67,16 +72,22 @@ export default function ReschedulePanel({
   return (
     <section className="reschedule-content" aria-label="待重新安排">
       {totalCount > 0 && (
-        <select
+        <NativeSelect
           className="reschedule-filter"
           aria-label="待重新安排计划筛选"
           value={filter}
           onChange={(event) => setFilter(event.target.value)}
         >
-          <option value="all">全部（{totalCount}）</option>
-          <option value="overdue">未按时完成（{carryovers.length}）</option>
-          <option value="cancelled">已取消计划（{cancelled.length}）</option>
-        </select>
+          <NativeSelectOption value="all">
+            全部（{totalCount}）
+          </NativeSelectOption>
+          <NativeSelectOption value="overdue">
+            未按时完成（{carryovers.length}）
+          </NativeSelectOption>
+          <NativeSelectOption value="cancelled">
+            已取消计划（{cancelled.length}）
+          </NativeSelectOption>
+        </NativeSelect>
       )}
       {displayList.length === 0 ? (
         <div className="plan-empty-state">
@@ -88,13 +99,9 @@ export default function ReschedulePanel({
                 ? "没有未按时完成的计划"
                 : "没有已取消的计划"}
           </h3>
-          <button
-            type="button"
-            className="button secondary"
-            onClick={onBackToBoard}
-          >
+          <Button variant="outline" type="button" onClick={onBackToBoard}>
             返回计划总览
-          </button>
+          </Button>
         </div>
       ) : (
         <div className="reschedule-list">
@@ -136,20 +143,21 @@ export default function ReschedulePanel({
                 </div>
 
                 <div className="card-actions">
-                  <button
+                  <Button
+                    size="sm"
                     type="button"
-                    className="button small primary"
                     disabled={busy || isUpdating}
                     onClick={() => void handleContinueToday(task)}
                     title="选入今天行动清单继续执行"
                   >
                     <CalendarPlus size={14} />
                     {isCancelled ? "重新放入今天" : "放入今天继续"}
-                  </button>
+                  </Button>
 
-                  <button
+                  <Button
+                    variant="outline"
+                    size="sm"
                     type="button"
-                    className="button small secondary"
                     disabled={busy || isUpdating}
                     onClick={() =>
                       onOpenEditor({
@@ -162,31 +170,35 @@ export default function ReschedulePanel({
                   >
                     <Calendar size={14} />
                     改期
-                  </button>
+                  </Button>
 
                   {!isCancelled && (
-                    <button
+                    <Button
+                      variant="outline"
+                      size="sm"
                       type="button"
-                      className="button small secondary cancel-action-btn"
+                      className="cancel-action-btn"
                       disabled={busy || isUpdating}
                       onClick={() => void handleCancelTask(task)}
                       title="取消此计划，移入已取消分类"
                     >
                       <CalendarX size={14} />
                       取消计划
-                    </button>
+                    </Button>
                   )}
 
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
                     type="button"
-                    className="icon-button danger-hover"
+                    className="danger-hover"
                     disabled={busy || isUpdating}
                     onClick={() => onDelete(task)}
                     title="移入回收站"
                     aria-label={`移除计划：${task.title}`}
                   >
                     <Trash2 size={15} />
-                  </button>
+                  </Button>
                 </div>
               </article>
             );

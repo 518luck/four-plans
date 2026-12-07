@@ -1,3 +1,10 @@
+import { Progress } from "@/components/ui/progress";
+import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import type { ReactNode } from "react";
 import { ChartNoAxesColumn, ChevronDown } from "lucide-react";
 import type { QuitCoachState, QuitCoachWindowStats } from "./api";
@@ -27,9 +34,9 @@ function Metric({
           <strong>{rate === null ? "—" : percent.format(rate)}</strong>
           <span>{label}</span>
         </div>
-        <div className="coach-stat-track" aria-hidden="true">
-          <span style={{ width: `${(rate ?? 0) * 100}%` }} />
-        </div>
+        {rate !== null && (
+          <Progress value={rate * 100} aria-label={`${title}${label}`} />
+        )}
         {children}
       </dd>
     </div>
@@ -74,8 +81,8 @@ export default function QuitCoachStats({ state }: { state: QuitCoachState }) {
   const { answeredCount, dueCount, easedCount, coverageRate } =
     state.followupStats;
   return (
-    <details className="coach-stats">
-      <summary>
+    <Collapsible className="coach-stats">
+      <CollapsibleTrigger render={<Button variant="ghost" />}>
         <span className="coach-extra-icon">
           <ChartNoAxesColumn size={16} aria-hidden="true" />
         </span>
@@ -86,26 +93,28 @@ export default function QuitCoachStats({ state }: { state: QuitCoachState }) {
           </small>
         )}
         <ChevronDown size={15} aria-hidden="true" />
-      </summary>
-      <dl className="coach-stat-metrics">
-        <Metric title="15 分钟回访" label="回访率" rate={coverageRate}>
-          {coverageRate === null ? (
-            <p>还没有到回访时间的记录。</p>
-          ) : (
-            <>
-              <p>
-                已回访 {answeredCount}/{dueCount} 次，待回访{" "}
-                {dueCount - answeredCount} 次
-              </p>
-              {answeredCount > 0 && (
-                <p>已回访的记录中，{easedCount} 次烟瘾有所缓解。</p>
-              )}
-            </>
-          )}
-        </Metric>
-        <SmokingWindow hours={1} stats={state.outcome1h} />
-        <SmokingWindow hours={24} stats={state.outcome24h} />
-      </dl>
-    </details>
+      </CollapsibleTrigger>
+      <CollapsibleContent>
+        <dl className="coach-stat-metrics">
+          <Metric title="15 分钟回访" label="回访率" rate={coverageRate}>
+            {coverageRate === null ? (
+              <p>还没有到回访时间的记录。</p>
+            ) : (
+              <>
+                <p>
+                  已回访 {answeredCount}/{dueCount} 次，待回访{" "}
+                  {dueCount - answeredCount} 次
+                </p>
+                {answeredCount > 0 && (
+                  <p>已回访的记录中，{easedCount} 次烟瘾有所缓解。</p>
+                )}
+              </>
+            )}
+          </Metric>
+          <SmokingWindow hours={1} stats={state.outcome1h} />
+          <SmokingWindow hours={24} stats={state.outcome24h} />
+        </dl>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

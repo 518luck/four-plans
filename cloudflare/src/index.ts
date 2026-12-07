@@ -5,7 +5,9 @@ import {
   listPersonalDiary,
   listPersonalDiaryPage,
   loadPersonalDiary,
-  saveDiaryNote,
+  movePersonalDiary,
+  saveMascotDiaryNote,
+  savePersonalDiary,
 } from "./diaryNotes";
 import { reminderAt } from "../../shared/planConversation.mjs";
 import { AI_CHAT_SKILL_FILE_MAX_BYTES } from "../../shared/contracts";
@@ -1437,10 +1439,19 @@ async function api(request: Request, env: Env): Promise<Response> {
     const date = diaryDate(url.searchParams.get("date"), now);
     if (request.method === "GET")
       return json(await (personal ? loadPersonalDiary : loadMascotDiary)(db, date));
+    if (personal && request.method === "PATCH") {
+      const body = await input(
+        request,
+        ["content", "version", "targetDate"],
+        128 * 1024,
+      );
+      const targetDate = diaryDate(text(body.targetDate), now);
+      return json(await movePersonalDiary(db, date, targetDate, body));
+    }
     if (request.method === "PUT") {
       const body = await input(request, ["content", "version"], 128 * 1024);
       return json(
-        await saveDiaryNote(db, personal ? "personal" : "mascot", date, body),
+        await (personal ? savePersonalDiary : saveMascotDiaryNote)(db, date, body),
       );
     }
   }

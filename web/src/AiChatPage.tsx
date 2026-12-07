@@ -1,3 +1,32 @@
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
+import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
+import {
+  Message,
+  MessageContent,
+  MessageFooter,
+} from "@/components/ui/message";
+import {
+  MessageScroller,
+  MessageScrollerButton,
+  MessageScrollerContent,
+  MessageScrollerItem,
+  MessageScrollerProvider,
+  MessageScrollerViewport,
+} from "@/components/ui/message-scroller";
+import { Spinner } from "@/components/ui/spinner";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  NativeSelect,
+  NativeSelectOption,
+  NativeSelectOptGroup,
+} from "@/components/ui/native-select";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   ArrowUp,
@@ -6,7 +35,6 @@ import {
   ChevronDown,
   Copy,
   Ellipsis,
-  LoaderCircle,
   MessageCircle,
   PanelLeft,
   Pencil,
@@ -95,7 +123,7 @@ export default function AiChatPage({
   const [section, setSection] = useState<ChatSection>("chat");
   const [moreTab, setMoreTab] = useState<ChatMoreTab>("mcp");
   const [voiceProviderId, setVoiceProviderId] = useState<string>();
-  const assistantGroup = useRef<HTMLDetailsElement>(null);
+  const [assistantOpen, setAssistantOpen] = useState(false);
   const [diaryOpened, setDiaryOpened] = useState(false);
   const inConversation = section === "chat" || section === "mascot";
   const space = section === "mascot" ? "mascot" : "chat";
@@ -137,7 +165,6 @@ export default function AiChatPage({
     controller: AbortController;
   } | null>(null);
   const selection = useRef(0);
-  const scroll = useRef<HTMLDivElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
   const session = detail?.session;
   const options = session ?? newOptions;
@@ -188,8 +215,7 @@ export default function AiChatPage({
 
   useEffect(() => {
     if (!destination) return;
-    if (destination.section !== "chat" && assistantGroup.current)
-      assistantGroup.current.open = true;
+    if (destination.section !== "chat") setAssistantOpen(true);
     setVoiceProviderId(
       destination.section === "assistant-config"
         ? destination.voiceProviderId
@@ -243,17 +269,6 @@ export default function AiChatPage({
       waiting: Boolean(pendingSend),
     });
   }, [draft, pending, pendingSend, loadingId, onMascotChange, inConversation]);
-
-  useEffect(() => {
-    const viewport = scroll.current;
-    if (viewport) viewport.scrollTop = viewport.scrollHeight;
-  }, [
-    session?.id,
-    messages.length,
-    mascotConversation?.date,
-    pending,
-    inConversation,
-  ]);
 
   function patchConversation(
     patch: Partial<typeof emptyConversation>,
@@ -314,7 +329,8 @@ export default function AiChatPage({
     );
     const excerpt = lastTurn
       .map(
-        ({ role, content }) => `${role === "user" ? "我" : mascotName}：${content}`,
+        ({ role, content }) =>
+          `${role === "user" ? "我" : mascotName}：${content}`,
       )
       .join("\n\n");
     const context = `接着聊我和${mascotName}今天讨论的内容：\n${excerpt}`;
@@ -489,7 +505,7 @@ export default function AiChatPage({
   }
 
   const roleSelect = (
-    <select
+    <NativeSelect
       className="ai-chat-select ai-chat-role"
       aria-label="输入栏助手角色"
       value={persona ?? ""}
@@ -500,17 +516,19 @@ export default function AiChatPage({
       }}
     >
       {!roles?.some(({ id }) => id === persona) && (
-        <option value={persona ?? ""} disabled>
+        <NativeSelectOption value={persona ?? ""} disabled>
           {roleLoadError ? "角色读取失败" : "默认身份"}
-        </option>
+        </NativeSelectOption>
       )}
       <AiChatRoleOptions roles={roles} />
-      <option value="__manage_roles">管理角色与技能…</option>
-    </select>
+      <NativeSelectOption value="__manage_roles">
+        管理角色与技能…
+      </NativeSelectOption>
+    </NativeSelect>
   );
 
   const modelSelect = (
-    <select
+    <NativeSelect
       className="ai-chat-select ai-chat-model"
       aria-label="输入栏模型"
       disabled={busy || modelsLoading || modelOptions.length === 0}
@@ -527,7 +545,7 @@ export default function AiChatPage({
         if (binding) changeOptions(binding);
       }}
     >
-      <button type="button">
+      <Button variant="ghost" type="button">
         <span className="ai-chat-model-value">
           {selectedProvider && selectedModel
             ? `${selectedProvider.name} · ${selectedModel.label}`
@@ -535,27 +553,27 @@ export default function AiChatPage({
               ? "加载模型…"
               : "选择模型"}
         </span>
-      </button>
+      </Button>
       {!selected && (
-        <option value="" disabled>
+        <NativeSelectOption value="" disabled>
           {modelsLoading ? "加载模型…" : "选择模型"}
-        </option>
+        </NativeSelectOption>
       )}
       {modelGroups.map((provider) => (
-        <optgroup key={provider.id} label={provider.name}>
+        <NativeSelectOptGroup key={provider.id} label={provider.name}>
           <legend>{provider.name}</legend>
           {provider.models.map(({ id, label }) => (
-            <option
+            <NativeSelectOption
               key={id}
               value={bindingValue({ providerId: provider.id, model: id })}
               title={id}
             >
               {label}
-            </option>
+            </NativeSelectOption>
           ))}
-        </optgroup>
+        </NativeSelectOptGroup>
       ))}
-    </select>
+    </NativeSelect>
   );
 
   function renderHistory() {
@@ -577,7 +595,7 @@ export default function AiChatPage({
                   void saveSession(id, { title: historyAction.title });
                 }}
               >
-                <input
+                <Input
                   aria-label="会话标题"
                   autoFocus
                   required
@@ -592,47 +610,53 @@ export default function AiChatPage({
                     })
                   }
                 />
-                <button
-                  className="icon-button"
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  type="submit"
                   aria-label="保存标题"
                   disabled={saving || !historyAction.title.trim()}
                 >
                   <Check size={15} />
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
                   type="button"
-                  className="icon-button"
                   aria-label="取消重命名"
                   disabled={saving}
                   onClick={() => setHistoryAction(null)}
                 >
                   <X size={15} />
-                </button>
+                </Button>
               </form>
             ) : historyAction?.id === id && historyAction.kind === "delete" ? (
               <div className="ai-chat-confirm">
                 <span>删除这条对话？</span>
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   disabled={saving}
                   onClick={() => void removeSession(id)}
                 >
                   删除
-                </button>
-                <button
+                </Button>
+                <Button
+                  variant="ghost"
                   type="button"
                   disabled={saving}
                   onClick={() => setHistoryAction(null)}
                 >
                   取消
-                </button>
+                </Button>
               </div>
             ) : (
               <div
                 className="ai-chat-history-row"
                 data-current={active && currentId === id}
               >
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   className="ai-chat-history-title"
                   title={title}
@@ -641,11 +665,12 @@ export default function AiChatPage({
                   onClick={() => void openSession(id)}
                 >
                   {title}
-                </button>
+                </Button>
                 <div className="ai-chat-history-actions">
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
                     type="button"
-                    className="icon-button"
                     aria-label={"重命名：" + title}
                     title="重命名"
                     disabled={busy}
@@ -655,10 +680,11 @@ export default function AiChatPage({
                     }}
                   >
                     <Pencil size={13} />
-                  </button>
-                  <button
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
                     type="button"
-                    className="icon-button"
                     aria-label={"删除：" + title}
                     title="删除"
                     disabled={busy}
@@ -668,7 +694,7 @@ export default function AiChatPage({
                     }}
                   >
                     <Trash2 size={13} />
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -680,23 +706,25 @@ export default function AiChatPage({
         ) : history.error ? (
           <p role="alert">
             {history.error}{" "}
-            <button
+            <Button
+              variant="ghost"
               type="button"
               className="ai-chat-link"
               onClick={history.retry}
             >
               重试
-            </button>
+            </Button>
           </p>
         ) : (
           history.nextCursor && (
-            <button
+            <Button
+              variant="ghost"
               type="button"
               className="ai-chat-link ai-chat-history-more"
               onClick={history.loadMore}
             >
               加载更早的对话
-            </button>
+            </Button>
           )
         )}
       </div>
@@ -719,7 +747,8 @@ export default function AiChatPage({
   return (
     <section className="ai-chat" aria-label="AI 聊天工作区">
       {drawerOpen && (
-        <button
+        <Button
+          variant="ghost"
           type="button"
           className="ai-chat-scrim"
           aria-label="关闭聊天侧栏"
@@ -731,9 +760,11 @@ export default function AiChatPage({
           page={pageLabel[section]}
           onOpenOverview={onOpenOverview}
         />
-        <button
+        <Button
+          variant="ghost"
+          size="icon-sm"
           type="button"
-          className="icon-button ai-chat-drawer-toggle"
+          className="ai-chat-drawer-toggle"
           aria-controls={historyId}
           aria-expanded={drawerOpen}
           aria-label={drawerOpen ? "收起聊天侧栏" : "展开聊天侧栏"}
@@ -741,15 +772,16 @@ export default function AiChatPage({
           onClick={() => setDrawerOpen((open) => !open)}
         >
           <PanelLeft size={19} />
-        </button>
+        </Button>
         {section !== "chat" ? (
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             type="button"
-            className="button secondary small"
             onClick={() => openSection("chat")}
           >
             返回聊天
-          </button>
+          </Button>
         ) : (
           session && (
             <span className="ai-chat-top-title" title={session.title}>
@@ -766,26 +798,36 @@ export default function AiChatPage({
         data-drawer-open={drawerOpen}
       >
         <div className="ai-chat-sidebar-top">
-          <button
+          <Button
+            variant="ghost"
             type="button"
             className="ai-chat-new"
             disabled={Boolean(pendingSend) || saving}
             onClick={() => newChat()}
           >
             <Plus size={16} aria-hidden="true" /> 新聊天
-          </button>
-          <details className="ai-chat-assistant-group" ref={assistantGroup}>
-            <summary className="ai-chat-sidebar-entry">
+          </Button>
+          <Collapsible
+            className="ai-chat-assistant-group"
+            open={assistantOpen}
+            onOpenChange={setAssistantOpen}
+          >
+            <CollapsibleTrigger
+              render={
+                <Button variant="ghost" className="ai-chat-sidebar-entry" />
+              }
+            >
               <Smile size={15} aria-hidden="true" /> 助手
               <ChevronDown
                 className="ai-chat-assistant-chevron"
                 size={13}
                 aria-hidden="true"
               />
-            </summary>
-            <div className="ai-chat-assistant-links">
+            </CollapsibleTrigger>
+            <CollapsibleContent className="ai-chat-assistant-links">
               {assistantLinks.map(({ id, icon: Icon }) => (
-                <button
+                <Button
+                  variant="ghost"
                   key={id}
                   type="button"
                   className="ai-chat-sidebar-entry"
@@ -793,18 +835,19 @@ export default function AiChatPage({
                   onClick={() => openSection(id)}
                 >
                   <Icon size={14} aria-hidden="true" /> {pageLabel[id]}
-                </button>
+                </Button>
               ))}
-            </div>
-          </details>
-          <button
+            </CollapsibleContent>
+          </Collapsible>
+          <Button
+            variant="ghost"
             type="button"
             className="ai-chat-sidebar-entry"
             aria-current={section === "more" ? "page" : undefined}
             onClick={() => openSection("more")}
           >
             <Ellipsis size={16} aria-hidden="true" /> 更多
-          </button>
+          </Button>
         </div>
         <section className="ai-chat-history-section" aria-label="AI 聊天历史">
           <h2>历史对话</h2>
@@ -845,95 +888,155 @@ export default function AiChatPage({
           className={isEmpty ? "ai-chat-stage is-empty" : "ai-chat-stage"}
         >
           {!isEmpty && (
-            <div className="ai-chat-scroll" ref={scroll}>
-              <div className="ai-chat-thread" role="region" aria-label="对话消息">
-                {space === "mascot" && (
-                  <header className="mascot-chat-day">
-                    <h1>{pageLabel.mascot}</h1>
-                    {mascotConversation && (
-                      <time dateTime={mascotConversation.date}>
-                        今天 ·{" "}
-                        {mascotConversation.date.slice(5).replace("-", " 月 ")}{" "}
-                        日
-                      </time>
+            <MessageScrollerProvider
+              key={`${space}:${session?.id ?? mascotConversation?.date ?? "new"}`}
+              autoScroll
+            >
+              <MessageScroller className="ai-chat-scroll">
+                <MessageScrollerViewport>
+                  <MessageScrollerContent
+                    className="ai-chat-thread"
+                    aria-label="对话消息"
+                  >
+                    {space === "mascot" && (
+                      <MessageScrollerItem>
+                        <header className="mascot-chat-day">
+                          <h1>{pageLabel.mascot}</h1>
+                          {mascotConversation && (
+                            <time dateTime={mascotConversation.date}>
+                              今天 ·{" "}
+                              {mascotConversation.date
+                                .slice(5)
+                                .replace("-", " 月 ")}{" "}
+                              日
+                            </time>
+                          )}
+                        </header>
+                      </MessageScrollerItem>
                     )}
-                  </header>
-                )}
-                {mascotLoadError && space === "mascot" && (
-                  <p className="ai-chat-notice" role="alert">
-                    {mascotLoadError}{" "}
-                    <button
-                      type="button"
-                      className="ai-chat-link"
-                      onClick={() => setMascotReload((value) => value + 1)}
-                    >
-                      重试
-                    </button>
-                  </p>
-                )}
-                {loadingId ||
-                (space === "mascot" &&
-                  !mascotConversation &&
-                  !mascotLoadError) ? (
-                  <p className="ai-chat-wait" role="status">
-                    <LoaderCircle className="spin" size={16} /> 正在打开对话…
-                  </p>
-                ) : (
-                  <>
-                    {space === "mascot" &&
-                      mascotConversation &&
-                      !messages.length &&
-                      !pending && (
-                        <p className="mascot-chat-empty">今天想聊些什么？</p>
-                      )}
-                    {messages.map((message) =>
-                      message.role === "user" ? (
-                        <div className="ai-chat-user" key={message.id}>
-                          {message.content}
-                        </div>
-                      ) : (
-                        <article
-                          className="ai-chat-assistant"
-                          key={message.id}
-                          aria-label="助手回复"
-                        >
-                          <ChatMarkdown text={message.content} />
-                          <footer>
-                            <button
-                              type="button"
-                              className="icon-button"
-                              aria-label={
-                                copied === message.id ? "已复制" : "复制回复"
+                    {mascotLoadError && space === "mascot" && (
+                      <MessageScrollerItem>
+                        <Alert variant="destructive">
+                          <AlertDescription>
+                            {mascotLoadError}
+                            <Button
+                              variant="link"
+                              onClick={() =>
+                                setMascotReload((value) => value + 1)
                               }
-                              title={
-                                copied === message.id ? "已复制" : "复制回复"
-                              }
-                              onClick={() => void copy(message)}
                             >
-                              {copied === message.id ? (
-                                <Check size={15} />
-                              ) : (
-                                <Copy size={15} />
-                              )}
-                            </button>
-                            <span>{message.model}</span>
-                          </footer>
-                        </article>
-                      ),
+                              重试
+                            </Button>
+                          </AlertDescription>
+                        </Alert>
+                      </MessageScrollerItem>
                     )}
-                    {pending && (
-                      <>
-                        <div className="ai-chat-user">{pending}</div>
+                    {loadingId ||
+                    (space === "mascot" &&
+                      !mascotConversation &&
+                      !mascotLoadError) ? (
+                      <MessageScrollerItem>
                         <p className="ai-chat-wait" role="status">
-                          <LoaderCircle className="spin" size={17} />{" "}
-                          正在生成回复…
+                          <Spinner /> 正在打开对话…
                         </p>
+                      </MessageScrollerItem>
+                    ) : (
+                      <>
+                        {space === "mascot" &&
+                          mascotConversation &&
+                          !messages.length &&
+                          !pending && (
+                            <MessageScrollerItem>
+                              <Empty>
+                                <EmptyHeader>
+                                  <EmptyTitle>今天想聊些什么？</EmptyTitle>
+                                </EmptyHeader>
+                              </Empty>
+                            </MessageScrollerItem>
+                          )}
+                        {messages.map((message) => (
+                          <MessageScrollerItem
+                            key={message.id}
+                            messageId={message.id}
+                            scrollAnchor={message.role === "user"}
+                          >
+                            {message.role === "user" ? (
+                              <Message align="end">
+                                <MessageContent>
+                                  <Bubble align="end" variant="muted">
+                                    <BubbleContent className="whitespace-pre-wrap">
+                                      {message.content}
+                                    </BubbleContent>
+                                  </Bubble>
+                                </MessageContent>
+                              </Message>
+                            ) : (
+                              <Message aria-label="助手回复">
+                                <MessageContent className="w-full max-w-full">
+                                  <Bubble variant="ghost">
+                                    <BubbleContent>
+                                      <ChatMarkdown text={message.content} />
+                                    </BubbleContent>
+                                  </Bubble>
+                                  <MessageFooter>
+                                    <Button
+                                      variant="ghost"
+                                      size="icon-xs"
+                                      aria-label={
+                                        copied === message.id
+                                          ? "已复制"
+                                          : "复制回复"
+                                      }
+                                      title={
+                                        copied === message.id
+                                          ? "已复制"
+                                          : "复制回复"
+                                      }
+                                      onClick={() => void copy(message)}
+                                    >
+                                      {copied === message.id ? (
+                                        <Check />
+                                      ) : (
+                                        <Copy />
+                                      )}
+                                    </Button>
+                                    <span>{message.model}</span>
+                                  </MessageFooter>
+                                </MessageContent>
+                              </Message>
+                            )}
+                          </MessageScrollerItem>
+                        ))}
+                        {pending && (
+                          <>
+                            <MessageScrollerItem
+                              messageId="pending"
+                              scrollAnchor
+                            >
+                              <Message align="end">
+                                <MessageContent>
+                                  <Bubble align="end" variant="muted">
+                                    <BubbleContent className="whitespace-pre-wrap">
+                                      {pending}
+                                    </BubbleContent>
+                                  </Bubble>
+                                </MessageContent>
+                              </Message>
+                            </MessageScrollerItem>
+                            <MessageScrollerItem>
+                              <p className="ai-chat-wait" role="status">
+                                <Spinner /> 正在生成回复…
+                              </p>
+                            </MessageScrollerItem>
+                          </>
+                        )}
                       </>
                     )}
-                  </>
-                )}
-              </div>
-            </div>
+                  </MessageScrollerContent>
+                </MessageScrollerViewport>
+                <MessageScrollerButton aria-label="滚动到最新消息" />
+              </MessageScroller>
+            </MessageScrollerProvider>
           )}
 
           <div className="ai-chat-compose-area">
@@ -941,13 +1044,14 @@ export default function AiChatPage({
             {modelLoadError ? (
               <p className="ai-chat-notice" role="alert">
                 {modelLoadError}{" "}
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   className="ai-chat-link"
                   onClick={config.reload}
                 >
                   重试
-                </button>
+                </Button>
               </p>
             ) : (
               !modelsLoading &&
@@ -961,13 +1065,14 @@ export default function AiChatPage({
                         : "为已有供应商添加可用模型后，就可以开始聊天。"}
                   </p>
                   {!modelOptions.length && (
-                    <button
+                    <Button
+                      variant="ghost"
                       type="button"
                       className="ai-chat-link"
                       onClick={onOpenProviders}
                     >
                       去配置模型供应商
-                    </button>
+                    </Button>
                   )}
                 </div>
               )
@@ -980,14 +1085,15 @@ export default function AiChatPage({
             {sendError && (
               <p className="ai-chat-notice" role="alert">
                 {sendError}{" "}
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   className="ai-chat-link"
                   disabled={!draft.trim() || !selected || busy}
                   onClick={() => void send(draft)}
                 >
                   重试
-                </button>
+                </Button>
               </p>
             )}
             {notice && (
@@ -997,14 +1103,15 @@ export default function AiChatPage({
             )}
             {space === "mascot" && messages.length > 0 && (
               <p className="ai-chat-notice">
-                <button
+                <Button
+                  variant="ghost"
                   type="button"
                   className="ai-chat-link"
                   disabled={busy}
                   onClick={continueInChat}
                 >
                   在 AI 聊天中继续
-                </button>
+                </Button>
               </p>
             )}
             <form
@@ -1032,7 +1139,8 @@ export default function AiChatPage({
               <div className="ai-chat-composer-bar">
                 {space === "chat" && roleSelect}
                 {space === "chat" && (
-                  <button
+                  <Button
+                    variant="ghost"
                     type="button"
                     className="ai-chat-context"
                     aria-pressed={includeContext}
@@ -1043,11 +1151,12 @@ export default function AiChatPage({
                   >
                     <span className="ai-chat-context-dot" />{" "}
                     结合我的计划与戒烟情况
-                  </button>
+                  </Button>
                 )}
                 {modelSelect}
                 {pending ? (
-                  <button
+                  <Button
+                    variant="ghost"
                     type="button"
                     className="ai-chat-send"
                     aria-label="停止生成"
@@ -1060,9 +1169,10 @@ export default function AiChatPage({
                     }}
                   >
                     <Square size={14} fill="currentColor" />
-                  </button>
+                  </Button>
                 ) : (
-                  <button
+                  <Button
+                    variant="ghost"
                     type="submit"
                     className="ai-chat-send"
                     aria-label="发送消息"
@@ -1070,14 +1180,15 @@ export default function AiChatPage({
                     disabled={!draft.trim() || !selected || busy}
                   >
                     <ArrowUp size={19} />
-                  </button>
+                  </Button>
                 )}
               </div>
             </form>
             {isEmpty && (
               <div className="ai-chat-scenes" aria-label="快捷场景">
                 {chatScenes.map(({ title, hint, prompt, Icon }) => (
-                  <button
+                  <Button
+                    variant="ghost"
                     key={title}
                     type="button"
                     disabled={!selected || busy}
@@ -1088,7 +1199,7 @@ export default function AiChatPage({
                       <strong>{title}</strong>
                       <small>{hint}</small>
                     </span>
-                  </button>
+                  </Button>
                 ))}
               </div>
             )}

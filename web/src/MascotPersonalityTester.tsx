@@ -1,3 +1,13 @@
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import { Slider } from "@/components/ui/slider";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { useEffect, useRef, useState } from "react";
 import { Minus } from "lucide-react";
 import type {
@@ -246,310 +256,326 @@ export default function MascotPersonalityTester({
   }
 
   return (
-    <section
-      className="mascot-tester-window"
-      id="mascot-personality-tester"
-      role="dialog"
-      aria-labelledby="mascot-tester-title"
-      hidden={!open}
-      onKeyDown={(event) => {
-        if (event.key === "Escape" && !isInOpenSelect(event.target)) {
-          event.stopPropagation();
+    <Sheet
+      open={open}
+      modal={false}
+      onOpenChange={(next, details) => {
+        if (
+          !next &&
+          !(
+            details.reason === "escape-key" &&
+            isInOpenSelect(details.event.target)
+          )
+        )
           collapse();
-        }
       }}
     >
-      <header className="mascot-tester-header">
-        <h2 id="mascot-tester-title">性格调试</h2>
-        <button
-          className="icon-button"
-          type="button"
-          aria-label="收起性格调试"
-          title="收起"
-          disabled={saving}
-          onClick={collapse}
-        >
-          <Minus size={17} aria-hidden="true" />
-        </button>
-      </header>
-      <form
-        className="mascot-tester"
-        onSubmit={(event) => {
-          event.preventDefault();
-          void save();
-        }}
+      <SheetContent
+        side="right"
+        showCloseButton={false}
+        className="mascot-tester-window"
+        id="mascot-personality-tester"
       >
-        <div ref={body} className="mascot-tester-body" inert={saving}>
-          <section className="mascot-tester-section">
-            <label>
-              聊天性格
-              <select
-                ref={select}
-                aria-label="聊天性格"
-                value={personality}
-                disabled={saving}
-                onChange={({ target }) => {
-                  if (!isPersonality(target.value)) return;
-                  clearTest();
-                  setSaved(false);
-                  setSelection(target.value);
-                }}
-              >
-                {Object.entries(personalities).map(([id, preset]) => (
-                  <option key={id} value={id}>
-                    {preset.label}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <p className="mascot-tester-hint">
-              保存后切换到所选性格，调整按性格保存。
-            </p>
-          </section>
-          <section className="mascot-tester-section">
-            <h3>主动聊天频率</h3>
-            <div className="mascot-tester-grid">
-              {(["最短间隔（秒）", "最长间隔（秒）"] as const).map(
-                (label, index) => (
-                  <label key={label}>
-                    {label}
-                    <input
-                      type="number"
-                      min={minPauseSeconds}
-                      max={maxPauseSeconds}
-                      step={1}
-                      required
-                      value={seconds(draft.pauseMinutes[index]) || ""}
-                      onChange={({ target }) => {
-                        const pauseMinutes: [number, number] = [
-                          ...draft.pauseMinutes,
-                        ];
-                        pauseMinutes[index] =
-                          Math.round(target.valueAsNumber) / 60;
-                        edit({ pauseMinutes });
-                      }}
-                    />
-                  </label>
-                ),
-              )}
-            </div>
-            <label className="mascot-tester-probability">
-              <span>
-                操作触发概率{" "}
-                <output>{Math.round(draft.smallTalkChance * 100)}%</output>
-              </span>
-              <input
-                type="range"
-                min={0}
-                max={100}
-                value={Math.round(draft.smallTalkChance * 100)}
-                onChange={({ target }) =>
-                  edit({ smallTalkChance: target.valueAsNumber / 100 })
-                }
-              />
-            </label>
-            <p className="mascot-tester-hint">
-              定时搭话在区间内随机等待，操作搭话从最短间隔后开始判定。
-            </p>
-            {!validInterval(draft) && (
-              <p className="mascot-tester-error" role="status">
-                间隔需在 {minPauseSeconds}–{maxPauseSeconds}{" "}
-                秒之间，且最短间隔不能超过最长间隔。
-              </p>
-            )}
-          </section>
-          <section className="mascot-tester-section">
-            <h3>场景测试</h3>
-            <div className="mascot-tester-actions">
-              <select
-                aria-label="测试场景"
-                value={scene}
-                onChange={({ target }) => {
-                  clearTest();
-                  setScene(target.value as Scene);
-                }}
-              >
-                {Object.entries(scenes).map(([id, label]) => (
-                  <option key={id} value={id}>
-                    {label}
-                  </option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="button secondary small"
-                disabled={!valid || generating}
-                onClick={() => runTest(false)}
-              >
-                立即测试
-              </button>
-              {scene === "timed" && (
-                <button
-                  type="button"
-                  className="button secondary small"
-                  disabled={!valid || generating}
-                  onClick={countdown ? clearTest : () => runTest(true)}
+        <header className="mascot-tester-header">
+          <SheetTitle>性格调试</SheetTitle>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            type="button"
+            aria-label="收起性格调试"
+            title="收起"
+            disabled={saving}
+            onClick={collapse}
+          >
+            <Minus size={17} aria-hidden="true" />
+          </Button>
+        </header>
+        <form
+          className="mascot-tester"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void save();
+          }}
+        >
+          <div ref={body} className="mascot-tester-body" inert={saving}>
+            <section className="mascot-tester-section">
+              <Label>
+                聊天性格
+                <NativeSelect
+                  ref={select}
+                  aria-label="聊天性格"
+                  value={personality}
+                  disabled={saving}
+                  onChange={({ target }) => {
+                    if (!isPersonality(target.value)) return;
+                    clearTest();
+                    setSaved(false);
+                    setSelection(target.value);
+                  }}
                 >
-                  {countdown ? "停止计时" : "开始计时"}
-                </button>
-              )}
-            </div>
-            {generating && (
-              <p className="mascot-tester-hint" role="status">
-                正在生成搭话…
+                  {Object.entries(personalities).map(([id, preset]) => (
+                    <NativeSelectOption key={id} value={id}>
+                      {preset.label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+              </Label>
+              <p className="mascot-tester-hint">
+                保存后切换到所选性格，调整按性格保存。
               </p>
-            )}
-            {testError && (
-              <p className="mascot-tester-error" role="alert">
-                {testError}
-              </p>
-            )}
-            {countdown && (
-              <p className="mascot-tester-hint">预计 {remaining} 秒后搭话</p>
-            )}
-            {result && (
-              <div className="mascot-tester-result">
-                <div role="status">
-                  <p>{result.text ?? "这次没有触发搭话。"}</p>
-                  {result.detail && <small>{result.detail}</small>}
-                </div>
-                {voice && result.text && (
-                  <button
-                    type="button"
-                    className="button secondary small"
-                    onClick={() => {
-                      if (!result.text) return;
-                      if (playing) {
-                        stop.current?.();
-                        return;
-                      }
-                      setSpeechError("");
-                      setPlaying(true);
-                      stop.current = speakMascot(result.text, {
-                        preview: voice,
-                        onEnd: () => setPlaying(false),
-                        onError: setSpeechError,
-                      });
-                    }}
-                  >
-                    {playing ? "停止试听" : "试听"}
-                  </button>
+            </section>
+            <section className="mascot-tester-section">
+              <h3>主动聊天频率</h3>
+              <div className="mascot-tester-grid">
+                {(["最短间隔（秒）", "最长间隔（秒）"] as const).map(
+                  (label, index) => (
+                    <Label key={label}>
+                      {label}
+                      <Input
+                        type="number"
+                        min={minPauseSeconds}
+                        max={maxPauseSeconds}
+                        step={1}
+                        required
+                        value={seconds(draft.pauseMinutes[index]) || ""}
+                        onChange={({ target }) => {
+                          const pauseMinutes: [number, number] = [
+                            ...draft.pauseMinutes,
+                          ];
+                          pauseMinutes[index] =
+                            Math.round(target.valueAsNumber) / 60;
+                          edit({ pauseMinutes });
+                        }}
+                      />
+                    </Label>
+                  ),
                 )}
               </div>
-            )}
-            {speechError && (
-              <p className="mascot-tester-error" role="alert">
-                {speechError}
-              </p>
-            )}
-          </section>
-          <section className="mascot-tester-section">
-            <h3>话术与回复口吻</h3>
-            <label>
-              AI 回复口吻
-              <textarea
-                rows={2}
-                required
-                maxLength={voiceLength}
-                value={draft.voice}
-                onChange={({ target }) => edit({ voice: target.value })}
-              />
-            </label>
-            {(["welcome", "focus", "reminder"] as const).map((key) => (
-              <label key={key}>
-                {scenes[key]}
-                <input
-                  required
-                  maxLength={lineLength}
-                  value={draft[key]}
-                  onChange={({ target }) => edit({ [key]: target.value })}
+              <Label className="mascot-tester-probability">
+                <span>
+                  操作触发概率{" "}
+                  <output>{Math.round(draft.smallTalkChance * 100)}%</output>
+                </span>
+                <Slider
+                  aria-label="操作触发概率"
+                  aria-valuetext={`${Math.round(draft.smallTalkChance * 100)}%`}
+                  min={0}
+                  max={100}
+                  value={Math.round(draft.smallTalkChance * 100)}
+                  onValueChange={(value) => {
+                    if (typeof value === "number")
+                      edit({ smallTalkChance: value / 100 });
+                  }}
                 />
-              </label>
-            ))}
-            <p className="mascot-tester-hint">
-              <code>{"{title}"}</code> 会替换为计划名称，<code>{"{time}"}</code>{" "}
-              会替换为提醒时间。
+              </Label>
+              <p className="mascot-tester-hint">
+                定时搭话在区间内随机等待，操作搭话从最短间隔后开始判定。
+              </p>
+              {!validInterval(draft) && (
+                <p className="mascot-tester-error" role="status">
+                  间隔需在 {minPauseSeconds}–{maxPauseSeconds}{" "}
+                  秒之间，且最短间隔不能超过最长间隔。
+                </p>
+              )}
+            </section>
+            <section className="mascot-tester-section">
+              <h3>场景测试</h3>
+              <div className="mascot-tester-actions">
+                <NativeSelect
+                  aria-label="测试场景"
+                  value={scene}
+                  onChange={({ target }) => {
+                    clearTest();
+                    setScene(target.value as Scene);
+                  }}
+                >
+                  {Object.entries(scenes).map(([id, label]) => (
+                    <NativeSelectOption key={id} value={id}>
+                      {label}
+                    </NativeSelectOption>
+                  ))}
+                </NativeSelect>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  disabled={!valid || generating}
+                  onClick={() => runTest(false)}
+                >
+                  立即测试
+                </Button>
+                {scene === "timed" && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    disabled={!valid || generating}
+                    onClick={countdown ? clearTest : () => runTest(true)}
+                  >
+                    {countdown ? "停止计时" : "开始计时"}
+                  </Button>
+                )}
+              </div>
+              {generating && (
+                <p className="mascot-tester-hint" role="status">
+                  正在生成搭话…
+                </p>
+              )}
+              {testError && (
+                <p className="mascot-tester-error" role="alert">
+                  {testError}
+                </p>
+              )}
+              {countdown && (
+                <p className="mascot-tester-hint">预计 {remaining} 秒后搭话</p>
+              )}
+              {result && (
+                <div className="mascot-tester-result">
+                  <div role="status">
+                    <p>{result.text ?? "这次没有触发搭话。"}</p>
+                    {result.detail && <small>{result.detail}</small>}
+                  </div>
+                  {voice && result.text && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      type="button"
+                      onClick={() => {
+                        if (!result.text) return;
+                        if (playing) {
+                          stop.current?.();
+                          return;
+                        }
+                        setSpeechError("");
+                        setPlaying(true);
+                        stop.current = speakMascot(result.text, {
+                          preview: voice,
+                          onEnd: () => setPlaying(false),
+                          onError: setSpeechError,
+                        });
+                      }}
+                    >
+                      {playing ? "停止试听" : "试听"}
+                    </Button>
+                  )}
+                </div>
+              )}
+              {speechError && (
+                <p className="mascot-tester-error" role="alert">
+                  {speechError}
+                </p>
+              )}
+            </section>
+            <section className="mascot-tester-section">
+              <h3>话术与回复口吻</h3>
+              <Label>
+                AI 回复口吻
+                <Textarea
+                  rows={2}
+                  required
+                  maxLength={voiceLength}
+                  value={draft.voice}
+                  onChange={({ target }) => edit({ voice: target.value })}
+                />
+              </Label>
+              {(["welcome", "focus", "reminder"] as const).map((key) => (
+                <Label key={key}>
+                  {scenes[key]}
+                  <Input
+                    required
+                    maxLength={lineLength}
+                    value={draft[key]}
+                    onChange={({ target }) => edit({ [key]: target.value })}
+                  />
+                </Label>
+              ))}
+              <p className="mascot-tester-hint">
+                <code>{"{title}"}</code> 会替换为计划名称，
+                <code>{"{time}"}</code> 会替换为提醒时间。
+              </p>
+            </section>
+            <section className="mascot-tester-section">
+              <h3>日常搭话</h3>
+              <Label>
+                搭话偏好
+                <Textarea
+                  rows={2}
+                  maxLength={voiceLength}
+                  placeholder="例如：聊聊当下的小事，语气轻松，少用反问。"
+                  value={draft.smallTalkGuide ?? ""}
+                  onChange={({ target }) =>
+                    edit({
+                      smallTalkGuide: target.value.trim()
+                        ? target.value
+                        : undefined,
+                    })
+                  }
+                />
+              </Label>
+              <p className="mascot-tester-hint">
+                模型会结合性格、时间和当下场景生成搭话。留空时按性格自由发挥。
+              </p>
+            </section>
+          </div>
+          {error && (
+            <p
+              role="alert"
+              className="mascot-tester-error mascot-tester-save-error"
+            >
+              {error}
             </p>
-          </section>
-          <section className="mascot-tester-section">
-            <h3>日常搭话</h3>
-            <label>
-              搭话偏好
-              <textarea
-                rows={2}
-                maxLength={voiceLength}
-                placeholder="例如：聊聊当下的小事，语气轻松，少用反问。"
-                value={draft.smallTalkGuide ?? ""}
-                onChange={({ target }) =>
-                  edit({
-                    smallTalkGuide: target.value.trim()
-                      ? target.value
-                      : undefined,
-                  })
-                }
-              />
-            </label>
-            <p className="mascot-tester-hint">
-              模型会结合性格、时间和当下场景生成搭话。留空时按性格自由发挥。
+          )}
+          {isPersonality(invalidPersonality) && (
+            <p
+              role="status"
+              className="mascot-tester-error mascot-tester-save-error"
+            >
+              请先检查「{personalities[invalidPersonality].label}
+              」的间隔和必填话术。
             </p>
-          </section>
-        </div>
-        {error && (
-          <p
-            role="alert"
-            className="mascot-tester-error mascot-tester-save-error"
-          >
-            {error}
-          </p>
-        )}
-        {isPersonality(invalidPersonality) && (
-          <p
-            role="status"
-            className="mascot-tester-error mascot-tester-save-error"
-          >
-            请先检查「{personalities[invalidPersonality].label}
-            」的间隔和必填话术。
-          </p>
-        )}
-        <footer className="mascot-tester-footer">
-          <button
-            className="button secondary small"
-            type="button"
-            disabled={saving}
-            onClick={() => {
-              clearTest();
-              setSaved(false);
-              setEdits({ ...edits, [personality]: null });
-            }}
-          >
-            恢复默认
-          </button>
-          <span role="status" className="mascot-tester-save-status">
-            {saved && !saving ? "已保存" : ""}
-          </span>
-          <button
-            className="button secondary small"
-            type="button"
-            disabled={saving}
-            onClick={() => {
-              clearTest();
-              setEdits({});
-              setSelection(undefined);
-              setSaved(false);
-              collapse();
-            }}
-          >
-            取消
-          </button>
-          <button
-            className="button primary small"
-            type="submit"
-            disabled={!valid || Boolean(invalidPersonality) || saving}
-          >
-            {saving ? "正在保存…" : "保存调整"}
-          </button>
-        </footer>
-      </form>
-    </section>
+          )}
+          <footer className="mascot-tester-footer">
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                clearTest();
+                setSaved(false);
+                setEdits({ ...edits, [personality]: null });
+              }}
+            >
+              恢复默认
+            </Button>
+            <span role="status" className="mascot-tester-save-status">
+              {saved && !saving ? "已保存" : ""}
+            </span>
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                clearTest();
+                setEdits({});
+                setSelection(undefined);
+                setSaved(false);
+                collapse();
+              }}
+            >
+              取消
+            </Button>
+            <Button
+              size="sm"
+              type="submit"
+              disabled={!valid || Boolean(invalidPersonality) || saving}
+            >
+              {saving ? "正在保存…" : "保存调整"}
+            </Button>
+          </footer>
+        </form>
+      </SheetContent>
+    </Sheet>
   );
 }

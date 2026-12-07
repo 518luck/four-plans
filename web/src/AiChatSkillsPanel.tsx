@@ -1,3 +1,7 @@
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { Textarea } from "@/components/ui/textarea";
 import { useEffect, useId, useRef, useState } from "react";
 import { Plus, Sparkles, Upload } from "lucide-react";
 import {
@@ -94,7 +98,7 @@ export default function AiChatSkillsPanel({
           <h2 id={headingId}>技能</h2>
           <p>聊天时按需读取技能指令。再次导入同名技能会更新它。</p>
         </div>
-        <input
+        <Input
           ref={fileInput}
           type="file"
           accept=".md,text/markdown"
@@ -106,18 +110,19 @@ export default function AiChatSkillsPanel({
           }}
         />
         <div className="ai-chat-catalog-actions">
-          <button
+          <Button
+            variant="outline"
+            size="sm"
             type="button"
-            className="button secondary small"
             onClick={() => fileInput.current?.click()}
             disabled={Boolean(saving) || skills === null}
           >
             <Upload size={14} aria-hidden="true" />
             {saving === "导入" ? "正在导入…" : "导入 SKILL.md"}
-          </button>
-          <button
+          </Button>
+          <Button
+            size="sm"
             type="button"
-            className="button primary small"
             onClick={() => {
               setError("");
               setDraft({ name: "", description: "", instructions: "" });
@@ -125,7 +130,7 @@ export default function AiChatSkillsPanel({
             disabled={Boolean(saving) || skills === null}
           >
             <Plus size={14} aria-hidden="true" /> 创建技能
-          </button>
+          </Button>
         </div>
       </header>
       {visible && draft && (
@@ -138,9 +143,9 @@ export default function AiChatSkillsPanel({
                 void saveSkill("创建", () => createAiChatSkill(draft));
             }}
           >
-            <label>
+            <Label>
               技能名称
-              <input
+              <Input
                 data-autofocus
                 required
                 autoCapitalize="none"
@@ -152,10 +157,10 @@ export default function AiChatSkillsPanel({
                 }
                 disabled={Boolean(saving)}
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               技能描述
-              <textarea
+              <Textarea
                 required
                 rows={2}
                 placeholder="写明技能做什么、什么时候适合使用。"
@@ -165,10 +170,10 @@ export default function AiChatSkillsPanel({
                 }
                 disabled={Boolean(saving)}
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               技能指令（Markdown）
-              <textarea
+              <Textarea
                 required
                 rows={7}
                 placeholder="写下执行步骤、输出要求或示例。"
@@ -178,23 +183,25 @@ export default function AiChatSkillsPanel({
                 }
                 disabled={Boolean(saving)}
               />
-            </label>
+            </Label>
             {error && (
               <p className="ai-chat-role-error" role="alert">
                 {error}
               </p>
             )}
             <footer className="ai-chat-role-actions">
-              <button
+              <Button
+                variant="outline"
+                size="sm"
                 type="button"
-                className="button secondary small"
                 onClick={closeEditor}
                 disabled={Boolean(saving)}
               >
                 取消
-              </button>
-              <button
-                className="button primary small"
+              </Button>
+              <Button
+                size="sm"
+                type="submit"
                 disabled={
                   Boolean(saving) ||
                   !draft.name.trim() ||
@@ -203,7 +210,7 @@ export default function AiChatSkillsPanel({
                 }
               >
                 {saving === "创建" ? "正在保存…" : "保存技能"}
-              </button>
+              </Button>
             </footer>
           </form>
         </Modal>
@@ -221,13 +228,14 @@ export default function AiChatSkillsPanel({
       {loadError ? (
         <p className="ai-chat-role-error" role="alert">
           {loadError}{" "}
-          <button
+          <Button
+            variant="ghost"
             type="button"
             className="ai-chat-link"
             onClick={() => setAttempt((count) => count + 1)}
           >
             重试
-          </button>
+          </Button>
         </p>
       ) : !skills ? (
         <p className="ai-chat-catalog-message" role="status">

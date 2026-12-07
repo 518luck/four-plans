@@ -1,7 +1,14 @@
+import { Switch } from "@/components/ui/switch";
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 import { useState, type FormEvent } from "react";
 import { Check, LoaderCircle, Send } from "lucide-react";
 import { ApiError, jsonBody, request, type ReminderSettings } from "./api";
-import { LiquidToggle } from "./interactions";
 
 export default function ReminderSettingsPanel({
   initialSettings,
@@ -100,63 +107,63 @@ export default function ReminderSettingsPanel({
         <span>
           启用飞书定时提醒<small>到达设定时间后推送到飞书自定义机器人</small>
         </span>
-        <LiquidToggle
+        <Switch
           checked={enabled}
-          onChange={setEnabled}
-          ariaLabel="启用飞书定时提醒"
+          onCheckedChange={setEnabled}
+          aria-label="启用飞书定时提醒"
         />
       </div>
       <div className="settings-row">
         <span>戒烟 15 分钟回访推送到飞书</span>
-        <LiquidToggle
+        <Switch
           checked={quitFollowupEnabled}
-          onChange={setQuitFollowupEnabled}
-          ariaLabel="戒烟 15 分钟回访推送到飞书"
+          onCheckedChange={setQuitFollowupEnabled}
+          aria-label="戒烟 15 分钟回访推送到飞书"
         />
       </div>
       <form className="settings-field-group" onSubmit={handleSave}>
         {enabled && (
-          <label>
+          <Label>
             默认提前提醒偏好
-            <select
+            <NativeSelect
               value={defaultAdvance}
               onChange={(e) => setDefaultAdvance(Number(e.target.value))}
             >
-              <option value={0}>准时提醒</option>
-              <option value={5}>提前 5 分钟</option>
-              <option value={15}>提前 15 分钟</option>
-              <option value={30}>提前 30 分钟</option>
-            </select>
-          </label>
+              <NativeSelectOption value={0}>准时提醒</NativeSelectOption>
+              <NativeSelectOption value={5}>提前 5 分钟</NativeSelectOption>
+              <NativeSelectOption value={15}>提前 15 分钟</NativeSelectOption>
+              <NativeSelectOption value={30}>提前 30 分钟</NativeSelectOption>
+            </NativeSelect>
+          </Label>
         )}
         {usesWebhook && (
           <>
-            <label>
+            <Label>
               飞书自定义机器人 Webhook 地址
-              <input
+              <Input
                 type="url"
                 placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
                 value={webhookUrl}
                 onChange={(e) => setWebhookUrl(e.target.value)}
                 required
               />
-            </label>
-            <label>
+            </Label>
+            <Label>
               签名密钥 Secret <span className="optional">可选</span>
-              <input
+              <Input
                 type="password"
                 placeholder="若机器人开启了安全设置中的签名校验请填写"
                 value={webhookSecret}
                 onChange={(e) => setWebhookSecret(e.target.value)}
               />
-            </label>
+            </Label>
           </>
         )}
         <div className="settings-reminder-actions">
           {usesWebhook && (
-            <button
+            <Button
+              variant="outline"
               type="button"
-              className="button secondary"
               disabled={testing || !webhookUrl.trim()}
               onClick={testWebhook}
             >
@@ -166,16 +173,16 @@ export default function ReminderSettingsPanel({
                 <Send size={13} />
               )}
               发送测试消息
-            </button>
+            </Button>
           )}
-          <button type="submit" className="button primary" disabled={saving}>
+          <Button type="submit" disabled={saving}>
             {saving ? (
               <LoaderCircle className="spin" size={13} />
             ) : (
               <Check size={13} />
             )}
             保存设置
-          </button>
+          </Button>
         </div>
         {usesWebhook && testResult && (
           <div

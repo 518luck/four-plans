@@ -1,3 +1,9 @@
+import { Label } from "@/components/ui/label";
+import {
+  NativeSelect,
+  NativeSelectOption,
+} from "@/components/ui/native-select";
+import { Input } from "@/components/ui/input";
 import { modelKind } from "../../shared/modelCatalog.mts";
 import { useId } from "react";
 import type { LlmProviderConfig } from "../../shared/contracts";
@@ -20,9 +26,9 @@ export default function LlmBindingFields({
   const provider = providers.find(({ id }) => id === binding.providerId);
   return (
     <>
-      <label>
+      <Label>
         已配供应商
-        <select
+        <NativeSelect
           value={provider?.id ?? ""}
           onChange={(event) => {
             const next = providers.find(({ id }) => id === event.target.value);
@@ -33,25 +39,25 @@ export default function LlmBindingFields({
           }}
           required={!allowUnbound}
         >
-          <option value="" disabled={!allowUnbound}>
+          <NativeSelectOption value="" disabled={!allowUnbound}>
             {allowUnbound ? "未绑定模型供应商" : "选择模型供应商"}
-          </option>
+          </NativeSelectOption>
           {providers.map(({ id, name, protocol }) => (
-            <option key={id} value={id}>
+            <NativeSelectOption key={id} value={id}>
               {name} · {LLM_PROTOCOL_LABELS[protocol]}
-            </option>
+            </NativeSelectOption>
           ))}
-        </select>
-      </label>
+        </NativeSelect>
+      </Label>
       {binding.providerId && !provider && (
         <p className="llm-hint" role="status">
           当前绑定的供应商不可用，请重新选择。
         </p>
       )}
       {provider && (
-        <label>
+        <Label>
           选用模型
-          <input
+          <Input
             list={modelList}
             value={binding.model}
             placeholder={provider.defaultModel || "输入模型 ID"}
@@ -63,10 +69,10 @@ export default function LlmBindingFields({
             {provider.models
               .filter((m) => modelKind(m) === "text")
               .map(({ id, label }) => (
-                <option key={id} value={id} label={label} />
+                <NativeSelectOption key={id} value={id} label={label} />
               ))}
           </datalist>
-        </label>
+        </Label>
       )}
     </>
   );

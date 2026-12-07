@@ -1,4 +1,11 @@
-import { ChevronRight } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import {
+  Breadcrumb,
+  BreadcrumbItem,
+  BreadcrumbList,
+  BreadcrumbPage,
+  BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb";
 
 export default function WorkspaceBreadcrumb({
   page,
@@ -12,31 +19,34 @@ export default function WorkspaceBreadcrumb({
   onOpenOverview: () => void;
 }) {
   return (
-    <div className="breadcrumb">
-      <button
-        type="button"
-        className="breadcrumb-home"
-        aria-label="四格计划，返回计划总览"
-        title="返回计划总览"
-        onClick={onOpenOverview}
-      >
-        <img src="/favicon.svg" alt="" width={18} height={18} />
-      </button>
-      <span>四格计划</span>
-      <ChevronRight size={13} aria-hidden="true" />
-      {parent && (
-        <>
-          <button
-            type="button"
-            className="breadcrumb-parent"
-            onClick={onOpenParent}
+    <Breadcrumb aria-label="当前位置">
+      <BreadcrumbList className="breadcrumb">
+        <BreadcrumbItem>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={onOpenOverview}
+            aria-label="四格计划，返回计划总览"
           >
-            {parent}
-          </button>
-          <ChevronRight size={13} aria-hidden="true" />
-        </>
-      )}
-      <strong>{page}</strong>
-    </div>
+            <img src="/favicon.svg" alt="" width={18} height={18} />
+            四格计划
+          </Button>
+        </BreadcrumbItem>
+        <BreadcrumbSeparator />
+        {parent && (
+          <>
+            <BreadcrumbItem>
+              <Button variant="ghost" size="sm" onClick={onOpenParent}>
+                {parent}
+              </Button>
+            </BreadcrumbItem>
+            <BreadcrumbSeparator />
+          </>
+        )}
+        <BreadcrumbItem>
+          <BreadcrumbPage>{page}</BreadcrumbPage>
+        </BreadcrumbItem>
+      </BreadcrumbList>
+    </Breadcrumb>
   );
 }

@@ -128,7 +128,7 @@ test("saved diaries from different dates become mascot memory, and edits and cle
     version: 0,
   });
   await json("PUT", diary, { content: "我上午最专注。", version: 0 });
-  await json("PUT", "/api/diary", { content: "自己的日记正文", version: 0 });
+  await json("PUT", "/api/diary", { content: "自己的日记正文", version: null });
   const { session } = await json("POST", send, {
     ...model,
     content: "你好",
