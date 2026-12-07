@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
 import type { DiaryCard, DiaryCardPage } from "../../shared/contracts";
 import { addDays, ApiError, dateLabel, request } from "./api";
+import DatePicker from "./DatePicker";
 
 const previewOptions: MarkdownToJSX.Options = {
   forceWrapper: true,
@@ -112,21 +113,16 @@ export default function DiaryGallery({
     <>
       <div className="diary-wall-toolbar">
         <div className="diary-month-nav">
-          <label className="diary-month-picker button secondary">
-            <CalendarDays size={15} aria-hidden="true" />
-            {month ? monthLabel(month) : "按月查看"}
-            <input
-              type="month"
-              aria-label="按月查看日记"
-              value={month ?? ""}
-              min="0001-01"
-              max={currentMonth}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (event.target.validity.valid) onMonth(value || null);
-              }}
-            />
-          </label>
+          <DatePicker
+            type="month"
+            label="按月查看日记"
+            hideLabel
+            placeholder="按月查看"
+            required={false}
+            value={month ?? ""}
+            max={currentMonth}
+            onChange={onMonth}
+          />
           {month && (
             <button
               type="button"

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import {
   ArrowUpRight,
-  CalendarDays,
   ChevronLeft,
   ChevronRight,
   PenLine,
@@ -9,6 +8,7 @@ import {
 } from "lucide-react";
 import type { DiaryCard } from "../../shared/contracts";
 import { ApiError, request } from "./api";
+import DatePicker from "./DatePicker";
 
 const weekday = new Intl.DateTimeFormat("zh-CN", {
   weekday: "long",
@@ -78,21 +78,14 @@ export default function DiaryWall({
           >
             <ChevronLeft size={16} />
           </button>
-          <label className="diary-month-picker">
-            <CalendarDays size={15} aria-hidden="true" />
-            {month.slice(0, 4)} 年 {Number(month.slice(5))} 月
-            <input
-              type="month"
-              aria-label="日记月份"
-              value={month}
-              min="0001-01"
-              max={currentMonth}
-              onChange={(event) => {
-                const value = event.target.value;
-                if (value && event.target.validity.valid) onMonth(value);
-              }}
-            />
-          </label>
+          <DatePicker
+            type="month"
+            label="日记月份"
+            hideLabel
+            value={month}
+            max={currentMonth}
+            onChange={onMonth}
+          />
           <button
             type="button"
             className="icon-button"

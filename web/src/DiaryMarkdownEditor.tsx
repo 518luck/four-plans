@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   DiffSourceToggleWrapper,
   MDXEditor,
@@ -45,14 +46,25 @@ const plugins = [
 type Props = {
   markdown: string;
   readOnly: boolean;
+  dialog: HTMLDialogElement | null;
   onChange: (markdown: string) => void;
 };
 
 export default function DiaryMarkdownEditor({
   markdown,
   readOnly,
+  dialog,
   onChange,
 }: Props) {
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => {
+      dialog
+        ?.querySelector<HTMLElement>(".diary-markdown-body")
+        ?.focus({ preventScroll: true });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [dialog]);
+
   return (
     <MDXEditor
       className="diary-markdown-editor"
@@ -63,6 +75,7 @@ export default function DiaryMarkdownEditor({
       }}
       placeholder="这一天还没有记录。可以从这里写一笔。"
       readOnly={readOnly}
+      overlayContainer={dialog}
       suppressHtmlProcessing
       translation={(key, fallback) => translations[key] ?? fallback}
       plugins={plugins}
