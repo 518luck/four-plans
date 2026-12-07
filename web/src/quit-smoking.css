@@ -4,6 +4,7 @@
    ======================================================= */
 
 .quit-page {
+  container: quit-content / inline-size;
   display: flex;
   flex-direction: column;
   gap: 20px;
@@ -495,7 +496,7 @@
   flex-direction: column;
   gap: 10px;
   flex: 1;
-  min-width: 280px;
+  min-width: min(280px, 100%);
 }
 
 .quit-hero-status-row {
@@ -551,7 +552,7 @@
 }
 
 .quit-hero-next {
-  min-width: 240px;
+  min-width: min(240px, 100%);
   flex: 0 1 320px;
   padding-left: 24px;
   border-left: 1px solid var(--border);
@@ -1074,7 +1075,7 @@
   text-underline-offset: 3px;
 }
 
-@media (max-width: 960px) {
+@container quit-content (max-width: 760px) {
   .quit-benefits-strip,
   .quit-metrics-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1119,7 +1120,9 @@
     padding: 24px 0 40px;
     gap: 20px;
   }
+}
 
+@container quit-content (max-width: 590px) {
   .quit-hero-panel,
   .quit-form-card {
     padding: 18px;
@@ -1127,6 +1130,9 @@
 
   .quit-timer-unit strong {
     font-size: 30px;
+  }
+  .quit-timer-display {
+    gap: 8px 12px;
   }
 
   .quit-benefits-strip,

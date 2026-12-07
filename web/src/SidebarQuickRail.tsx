@@ -9,6 +9,7 @@ import {
   FolderOpen,
   LogOut,
   MapPinned,
+  Menu,
   PiggyBank,
   Settings2,
   UserRound,
@@ -20,6 +21,7 @@ import AccountAvatar from "./AccountAvatar";
 import { ChartColumnIncreasing, LayoutGrid, RecurringIcon } from "./icons";
 
 const chat = ["chat", "AI 聊天", BotMessageSquare] as const;
+const other = ["other", "其他", Ellipsis] as const;
 const settings = ["settings", "个人设置", Settings2] as const;
 export const workspaceNavigation = [
   ["board", "计划总览", LayoutGrid],
@@ -61,9 +63,74 @@ export function isOtherView(view: View) {
 const shortcutNavigation = [
   workspaceNavigation[0],
   chat,
-  ["other", "其他", Ellipsis],
+  other,
   settings,
 ] as const;
+
+const mobileNavigation = [...workspaceNavigation, chat, other, settings];
+
+export function MobileWorkspaceNavigation({
+  view,
+  onNavigate,
+  onShowRules,
+}: {
+  view: View;
+  onNavigate: (view: View) => void;
+  onShowRules: () => void;
+}) {
+  const id = useId();
+  const popover = useRef<HTMLElement>(null);
+
+  return (
+    <>
+      <button
+        type="button"
+        className="mobile-navigation-toggle"
+        popoverTarget={id}
+      >
+        <Menu size={18} aria-hidden="true" /> 导航
+      </button>
+      <nav
+        id={id}
+        ref={popover}
+        className="mobile-navigation"
+        popover="auto"
+        aria-label="主导航"
+      >
+        {mobileNavigation.map(([key, label, Icon]) => {
+          const active = key === "other" ? isOtherView(view) : view === key;
+          const destination = key === "other" ? (active ? view : "quit") : key;
+          return (
+            <button
+              key={key}
+              type="button"
+              className="nav-item"
+              aria-current={
+                active ? (key === "other" ? "true" : "page") : undefined
+              }
+              onClick={() => {
+                popover.current?.hidePopover();
+                onNavigate(destination);
+              }}
+            >
+              <Icon size={18} aria-hidden="true" /> {label}
+            </button>
+          );
+        })}
+        <button
+          type="button"
+          className="nav-item"
+          onClick={() => {
+            popover.current?.hidePopover();
+            onShowRules();
+          }}
+        >
+          <CircleHelp size={18} aria-hidden="true" /> 使用规则
+        </button>
+      </nav>
+    </>
+  );
+}
 
 export default function SidebarQuickRail({
   view,

@@ -481,6 +481,7 @@
 
   .settings-nav-item {
     width: auto;
+    min-height: 44px;
     white-space: nowrap;
     padding: 7px 12px;
   }

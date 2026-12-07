@@ -11,10 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import {
-  BotMessageSquare,
   CalendarX,
-  Ellipsis,
-  FolderOpen,
   Repeat2,
   CalendarDays,
   Check,
@@ -32,13 +29,10 @@ import {
   X,
   Bell,
   Monitor,
-  Settings2,
   Smile,
 } from "lucide-react";
 import {
-  ChartColumnIncreasing,
   ArrowRight,
-  BookOpen,
   Clock3,
   Flag,
   Focus,
@@ -48,7 +42,6 @@ import {
   Moon,
   Pencil,
   Plus,
-  RecurringIcon,
   Sun,
   Target,
   Trash2,
@@ -86,6 +79,7 @@ import { personalities } from "../../shared/mascotPersonalities.mts";
 import AccountAvatar from "./AccountAvatar";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import SidebarQuickRail, {
+  MobileWorkspaceNavigation,
   isOtherView,
   isQuitView,
   navigation,
@@ -1101,7 +1095,7 @@ export default function App() {
   }, [session?.user?.username]);
   useEffect(() => () => clearTimeout(toastTimer.current), []);
   function desktopScrollPane() {
-    return window.matchMedia("(min-width: 901px)").matches
+    return window.matchMedia("(width > 900px)").matches
       ? mainContent.current
       : null;
   }
@@ -1780,61 +1774,11 @@ export default function App() {
             onOpenParent={() => navigate("quit")}
             onOpenOverview={resetView}
           />
-          <div className="header-actions">
-            <button
-              className="icon-button mobile-utility"
-              aria-label="打开 AI 聊天"
-              aria-current={view === "chat" ? "page" : undefined}
-              onClick={() => navigate("chat")}
-            >
-              <BotMessageSquare size={16} aria-hidden="true" />
-            </button>
-            <button
-              className="icon-button mobile-utility"
-              aria-label="打开计划统计"
-              aria-current={view === "statistics" ? "page" : undefined}
-              onClick={() => navigate("statistics")}
-            >
-              <ChartColumnIncreasing size={16} />
-            </button>
-            <button
-              className="icon-button mobile-utility"
-              aria-label="打开持久计划"
-              onClick={() => navigate("recurring")}
-            >
-              <RecurringIcon size={16} />
-            </button>
-            <button
-              className="icon-button mobile-utility"
-              aria-label="打开其他"
-              aria-current={inOther ? "true" : undefined}
-              onClick={() => navigate(inOther ? view : "quit")}
-            >
-              <Ellipsis size={16} aria-hidden="true" />
-            </button>
-            <button
-              className="icon-button mobile-utility"
-              aria-label="打开个人设置"
-              onClick={() => navigate("settings")}
-            >
-              <Settings2 size={16} />
-            </button>
-            <button
-              className="icon-button mobile-utility"
-              aria-label="打开找回计划"
-              aria-current={view === "review" ? "page" : undefined}
-              onClick={() => navigate("review")}
-            >
-              <FolderOpen size={16} />
-            </button>
-            <button
-              className="icon-button mobile-utility"
-              aria-label="查看使用规则"
-              onClick={() => setShowRules(true)}
-            >
-              <BookOpen size={16} />
-            </button>
-          </div>
+          <MobileWorkspaceNavigation
+            view={view}
+            onNavigate={navigate}
+            onShowRules={() => setShowRules(true)}
+          />
         </header>
         <main ref={mainContent} className="main-content" tabIndex={0}>
           {inOther && (
@@ -2089,7 +2033,7 @@ export default function App() {
                           setEditor({ bucket: "today", task: focusTask })
                         }
                       >
-                        {focusTask.title}
+                        <span>{focusTask.title}</span>
                         <ArrowRight size={16} />
                       </button>
                     ) : (
@@ -2100,7 +2044,7 @@ export default function App() {
                             : setEditor({ bucket: "today" })
                         }
                       >
-                        选一件最重要的事
+                        <span>选一件最重要的事</span>
                         <ArrowRight size={16} />
                       </button>
                     )}

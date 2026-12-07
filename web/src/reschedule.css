@@ -4,6 +4,7 @@
    ======================================================= */
 
 .reschedule-panel {
+  container: review-content / inline-size;
   gap: 28px;
 }
 
@@ -279,7 +280,7 @@
 /* =======================================================
    响应式适配
    ======================================================= */
-@media (max-width: 860px) {
+@container review-content (max-width: 680px) {
   .reschedule-card {
     flex-direction: column;
     align-items: stretch;

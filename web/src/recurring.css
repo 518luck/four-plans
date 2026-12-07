@@ -105,9 +105,8 @@
   overscroll-behavior-x: contain;
 }
 .recurring-layout-container .recurring-card {
-  flex: 0 0 276px;
-  width: 276px;
-  max-width: 276px;
+  flex: 0 0 min(276px, 100%);
+  min-width: 0;
   padding: 15px 17px;
   box-sizing: border-box;
 }
@@ -948,6 +947,9 @@
   }
   .recurring-editor-footer {
     flex-wrap: wrap;
+  }
+  .punch-wall-metrics > .metric-box:last-child {
+    grid-column: 1 / -1;
   }
 }
 @media (prefers-reduced-motion: reduce) {

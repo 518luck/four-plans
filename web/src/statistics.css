@@ -1,4 +1,5 @@
 .statistics-page {
+  container: statistics-content / inline-size;
   max-width: var(--workspace-content-width);
   margin: 0 auto;
   padding: var(--workspace-section-top) 0 42px;
@@ -247,12 +248,8 @@ button.heatmap-cell:hover {
   .statistics-page {
     padding-top: 22px;
   }
-  .statistics-heading {
-    margin-top: 0;
-  }
-  .statistics-heading h1 {
-    font-size: 24px;
-  }
+}
+@container statistics-content (max-width: 570px) {
   .statistics-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
@@ -380,7 +377,7 @@ button.heatmap-cell:hover {
     transition: none;
   }
 }
-@media (max-width: 620px) {
+@container statistics-content (max-width: 570px) {
   .activity-controls {
     width: 100%;
     justify-content: flex-start;
@@ -610,7 +607,7 @@ button.heatmap-cell:hover {
   padding-top: 20px;
 }
 
-@media (max-width: 768px) {
+@container statistics-content (max-width: 640px) {
   .activity-day-grid {
     grid-template-columns: 1fr;
     gap: 20px;

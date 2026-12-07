@@ -209,10 +209,14 @@
   }
 
   .mascot-chat {
-    inset-block-start: calc(100% + 10px);
+    inset-block-start: calc(100% + var(--workspace-header-height) + 16px);
     inset-inline-start: 0;
     transform-origin: 20px top;
-    max-width: min(376px, calc(100vw - 50px));
+    max-width: min(376px, calc(100vw - 2 * var(--workspace-gutter)));
+  }
+
+  .mascot-reply-text {
+    max-height: min(420px, 45dvh);
   }
 
   .mascot-chat::before {

@@ -517,7 +517,7 @@
   flex-shrink: 0;
 }
 
-@media (min-width: 901px) {
+@media (width > 900px) {
   .ai-chat-topbar {
     padding-inline-start: var(--workspace-header-start);
   }
@@ -849,6 +849,8 @@
 
   .ai-chat-topbar .ai-chat-drawer-toggle {
     display: inline-flex;
+    width: 44px;
+    height: 44px;
   }
 
   .ai-chat-topbar .breadcrumb,
