@@ -1,4 +1,9 @@
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import {
   useCallback,
@@ -49,7 +54,6 @@ export default function QuitAdviceCard({
   const [advice, setAdvice] = useState<QuitAdvice | null>(null);
   const [loading, setLoading] = useState(true);
   const [favBusy, setFavBusy] = useState(false);
-  const [showFavorites, setShowFavorites] = useState(false);
   const [customText, setCustomText] = useState("");
   const lastLoadedAt = useRef(0);
   const currentTextRef = useRef("");
@@ -202,7 +206,10 @@ export default function QuitAdviceCard({
   }
 
   return (
-    <section className="quit-advice-strip" aria-label="戒烟劝告">
+    <Collapsible
+      className="quit-advice-strip"
+      render={<section aria-label="戒烟劝告" />}
+    >
       <div className="quit-advice-quote">
         <div className="quit-advice-top">
           <div className="quit-advice-badges">
@@ -258,15 +265,14 @@ export default function QuitAdviceCard({
                 <RefreshCw size={12} aria-hidden="true" />
               )}
             </Button>
-            <Button
-              variant="ghost"
+            <CollapsibleTrigger
+              render={<Button variant="ghost" />}
               type="button"
-              className={`quit-text-action${showFavorites ? " is-active" : ""}`}
-              onClick={() => setShowFavorites((v) => !v)}
+              className="quit-text-action"
             >
               <Bookmark size={12} />
               收藏夹 ({favorites.length})
-            </Button>
+            </CollapsibleTrigger>
           </div>
         </div>
 
@@ -296,74 +302,66 @@ export default function QuitAdviceCard({
         </AnimatePresence>
       </div>
 
-      <AnimatePresence initial={false}>
-        {showFavorites && (
-          <motion.div
-            className="quit-advice-favorites"
-            initial={reduced ? false : { opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: "auto" }}
-            exit={reduced ? undefined : { opacity: 0, height: 0 }}
-            transition={{ duration: 0.2 }}
+      <CollapsibleContent className="quit-advice-favorites-panel">
+        <div className="quit-advice-favorites">
+          <form
+            className="quit-advice-custom-form"
+            onSubmit={(e) => void handleAddCustom(e)}
           >
-            <form
-              className="quit-advice-custom-form"
-              onSubmit={(e) => void handleAddCustom(e)}
+            <Input
+              type="text"
+              maxLength={300}
+              placeholder="写一句提醒自己的话并收藏，例如：绝对不抽第一口"
+              value={customText}
+              onChange={(e) => setCustomText(e.target.value)}
+            />
+            <Button
+              size="sm"
+              type="submit"
+              disabled={favBusy || !customText.trim()}
             >
-              <Input
-                type="text"
-                maxLength={300}
-                placeholder="写一句提醒自己的话并收藏，例如：绝对不抽第一口"
-                value={customText}
-                onChange={(e) => setCustomText(e.target.value)}
-              />
-              <Button
-                size="sm"
-                type="submit"
-                disabled={favBusy || !customText.trim()}
-              >
-                <Plus size={13} />
-                添加收藏
-              </Button>
-            </form>
+              <Plus size={13} />
+              添加收藏
+            </Button>
+          </form>
 
-            {!favorites.length ? (
-              <div className="quit-sub-empty">
-                还没有收藏的劝告，刷到触动自己的句子点「收藏」就会留在这里。
-              </div>
-            ) : (
-              <div className="quit-favorites-list">
-                {favorites.map((item) => (
-                  <div key={item.id} className="quit-favorite-item">
-                    <div className="quit-favorite-content">
-                      <span className="quit-favorite-tag">
-                        {item.category ||
-                          (item.source === "ai"
-                            ? "AI 定制"
-                            : item.source === "custom"
-                              ? "写给自己"
-                              : "精选")}
-                      </span>
-                      <p>{item.text}</p>
-                    </div>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      type="button"
-                      className="danger-hover"
-                      disabled={favBusy}
-                      aria-label="取消收藏"
-                      title="取消收藏"
-                      onClick={() => void handleRemoveFavorite(item.id)}
-                    >
-                      <Trash2 size={14} />
-                    </Button>
+          {!favorites.length ? (
+            <div className="quit-sub-empty">
+              还没有收藏的劝告，刷到触动自己的句子点「收藏」就会留在这里。
+            </div>
+          ) : (
+            <div className="quit-favorites-list">
+              {favorites.map((item) => (
+                <div key={item.id} className="quit-favorite-item">
+                  <div className="quit-favorite-content">
+                    <span className="quit-favorite-tag">
+                      {item.category ||
+                        (item.source === "ai"
+                          ? "AI 定制"
+                          : item.source === "custom"
+                            ? "写给自己"
+                            : "精选")}
+                    </span>
+                    <p>{item.text}</p>
                   </div>
-                ))}
-              </div>
-            )}
-          </motion.div>
-        )}
-      </AnimatePresence>
-    </section>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    type="button"
+                    className="danger-hover"
+                    disabled={favBusy}
+                    aria-label="取消收藏"
+                    title="取消收藏"
+                    onClick={() => void handleRemoveFavorite(item.id)}
+                  >
+                    <Trash2 size={14} />
+                  </Button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

@@ -8,8 +8,6 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: var(--workspace-content-width);
-  margin: 0 auto;
   padding: var(--workspace-section-top) 0 42px;
   box-sizing: border-box;
 }
@@ -77,9 +75,6 @@
    第二优先级：极简清醒劝告引语条（去卡片、零框嵌套）
    ======================================================= */
 .quit-advice-strip {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
   padding-bottom: 22px;
   border-bottom: 1px solid var(--border);
 }
@@ -198,7 +193,8 @@
 }
 
 .quit-text-action:hover,
-.quit-text-action.is-active {
+.quit-text-action.is-active,
+.quit-text-action[aria-expanded="true"] {
   color: var(--foreground);
   font-weight: 600;
 }
@@ -220,9 +216,28 @@
   color: var(--muted);
 }
 
-.quit-advice-favorites {
+.quit-advice-favorites-panel {
+  height: var(--collapsible-panel-height);
   overflow: hidden;
-  padding: 14px 0 0 18px;
+  transition:
+    height 0.2s ease,
+    opacity 0.2s ease;
+}
+
+.quit-advice-favorites-panel[data-starting-style],
+.quit-advice-favorites-panel[data-ending-style] {
+  height: 0;
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .quit-advice-favorites-panel {
+    transition: none;
+  }
+}
+
+.quit-advice-favorites {
+  padding: 28px 0 0 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
@@ -297,6 +312,20 @@
   gap: 22px;
 }
 
+.modal.quit-form-dialog {
+  container: quit-content / inline-size;
+  width: 560px;
+}
+
+.modal.quit-form-dialog.wide {
+  width: 740px;
+}
+
+.quit-form-dialog .quit-form-card {
+  background: transparent;
+  border: 0;
+}
+
 .quit-form-header {
   display: flex;
   align-items: flex-start;
@@ -340,6 +369,218 @@
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 20px;
+}
+
+.bencho-ruler {
+  background: var(--background);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 14px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  user-select: none;
+  touch-action: pan-y;
+}
+
+.bencho-ruler-readout {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 36px;
+}
+
+.bencho-ruler-value {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 4px;
+  background: transparent;
+  padding: 2px 8px;
+  border-radius: 8px;
+  transition: background-color 0.15s ease;
+}
+
+.bencho-ruler-value:not(:disabled) {
+  cursor: text;
+}
+
+.bencho-ruler-value:hover {
+  background: var(--surface-muted);
+}
+
+.bencho-ruler-value .rolling-number {
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.8px;
+  line-height: 1.15;
+  color: var(--foreground);
+}
+
+.bencho-ruler-value .rolling-col {
+  -webkit-mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 16%,
+    #000 84%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    180deg,
+    transparent 0%,
+    #000 16%,
+    #000 84%,
+    transparent 100%
+  );
+}
+
+.bencho-ruler-value .rolling-track {
+  transition: filter 0.12s ease;
+}
+
+.bencho-ruler-value .rolling-track.is-blurring {
+  filter: blur(1.8px);
+}
+
+.bencho-ruler-prefix,
+.bencho-ruler-unit {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.bencho-ruler-input {
+  width: 110px;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 650;
+  padding: 3px 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--foreground);
+}
+
+.bencho-ruler-input:focus {
+  border-color: var(--muted);
+  outline: none;
+  box-shadow: 0 0 0 3px var(--focus-shadow);
+}
+
+.bencho-ruler-viewport {
+  position: relative;
+  height: 46px;
+  overflow: hidden;
+  cursor: grab;
+  outline: none;
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 18%,
+    #000 82%,
+    transparent 100%
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    #000 18%,
+    #000 82%,
+    transparent 100%
+  );
+}
+
+.bencho-ruler.is-dragging .bencho-ruler-viewport {
+  cursor: grabbing;
+}
+
+.bencho-ruler-viewport:focus-visible {
+  box-shadow: 0 0 0 2px var(--foreground);
+  border-radius: 8px;
+}
+
+.bencho-ruler-strip {
+  position: absolute;
+  left: 50%;
+  top: 4px;
+  height: 40px;
+  will-change: transform;
+}
+
+.bencho-ruler-tick {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.bencho-ruler-tick i {
+  display: block;
+  width: 1px;
+  height: 9px;
+  margin-top: 6px;
+  background: var(--border);
+  border-radius: 1px;
+  transition:
+    height 0.14s ease,
+    margin-top 0.14s ease,
+    background-color 0.14s ease,
+    opacity 0.14s ease;
+}
+
+.bencho-ruler-tick.is-mid i {
+  height: 13px;
+  margin-top: 4px;
+  background: var(--muted);
+  opacity: 0.65;
+}
+
+.bencho-ruler-tick.is-major i {
+  width: 1.5px;
+  height: 18px;
+  margin-top: 1px;
+  background: var(--secondary);
+}
+
+.bencho-ruler-tick.is-near i {
+  background: var(--secondary);
+  opacity: 0.9;
+}
+
+.bencho-ruler-tick.is-active i {
+  background: var(--foreground);
+  opacity: 1;
+}
+
+.bencho-ruler-tick span {
+  margin-top: 5px;
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.bencho-ruler-needle {
+  position: absolute;
+  left: 50%;
+  top: 2px;
+  width: 2px;
+  height: 24px;
+  transform: translateX(-50%);
+  background: #ef4444;
+  border-radius: 2px;
+  pointer-events: none;
+  z-index: 2;
+  transition:
+    height 0.14s ease,
+    box-shadow 0.14s ease;
+}
+
+.bencho-ruler.is-dragging .bencho-ruler-needle {
+  height: 27px;
+  box-shadow: 0 0 8px rgba(239, 68, 68, 0.35);
 }
 
 .quit-form-field {
@@ -661,7 +902,16 @@
 }
 
 /* 里程碑：平铺 2 列列表（靠细分隔线与进度条呈现，不再堆 15 个方框） */
+.quit-milestone-toggle [data-icon="inline-end"] {
+  transition: transform 180ms ease-out;
+}
+
+.quit-milestone-toggle[aria-expanded="true"] [data-icon="inline-end"] {
+  transform: rotate(180deg);
+}
+
 .quit-milestones-grid {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 14px 32px;
@@ -856,19 +1106,8 @@
   inset: 0;
   border-radius: inherit;
   background: color-mix(in srgb, var(--accent) 32%, transparent);
-  transform: scaleX(0);
   transform-origin: left center;
-  animation: quit-warning-tab-fill linear forwards;
-}
-
-.quit-warning-tab-progress[data-paused="true"] {
-  animation-play-state: paused;
-}
-
-@keyframes quit-warning-tab-fill {
-  to {
-    transform: scaleX(1);
-  }
+  pointer-events: none;
 }
 
 .quit-warning-carousel {

@@ -4,8 +4,7 @@ import {
   type QuitWarningMode,
 } from "./api";
 
-export const WARNING_ROTATE_MS = 5 * 60 * 1000;
-export const WARNING_PREFETCH_AT_MS = 4 * 60 * 1000;
+export const WARNING_BATCH_FRESH_MS = 5 * 60 * 1000;
 export const WARNING_BATCH_SIZE = 8;
 
 const STORAGE_KEYS: Record<QuitWarningMode, string> = {
@@ -264,7 +263,7 @@ export function warmQuitWarnings(
   if (existing && !existing.isPlaceholder) {
     memoryCurrentByMode[mode] = existing;
     void preloadWarningImages(existing.items);
-    if (Date.now() - existing.switchedAt < WARNING_ROTATE_MS) {
+    if (Date.now() - existing.switchedAt < WARNING_BATCH_FRESH_MS) {
       return Promise.resolve(existing);
     }
   }

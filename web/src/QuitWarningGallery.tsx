@@ -18,44 +18,68 @@ import {
   prefetchNextWarningBatch,
   preloadWarningImages,
   setCurrentWarningBatch,
+  WARNING_BATCH_FRESH_MS,
   WARNING_BATCH_SIZE,
-  WARNING_PREFETCH_AT_MS,
-  WARNING_ROTATE_MS,
 } from "./quitWarningCache";
 
 const MODE_STORAGE_KEY = "four-plans-quit-gallery-mode";
+const ROTATION_STORAGE_KEY = "four-plans-quit-gallery-rotation";
 const CARD_SCROLL_PIXELS_PER_SECOND = 36;
+const ROTATION_MINUTES = 1;
+const ROTATION_MS = ROTATION_MINUTES * 60 * 1000;
+const PREFETCH_LEAD_MS = ROTATION_MS / 2;
 
-/** 肺部正向修复与病变警示双视角图集：带预热缓存、5 分钟同步轮换与无闪烁切换 */
+type GalleryRotation = { mode: QuitWarningMode; deadline: number };
+
+function getInitialRotation(): GalleryRotation {
+  let mode: QuitWarningMode = "warning";
+  try {
+    if (localStorage.getItem(MODE_STORAGE_KEY) === "recovery")
+      mode = "recovery";
+    const saved = JSON.parse(
+      sessionStorage.getItem(ROTATION_STORAGE_KEY) ?? "null",
+    ) as Partial<GalleryRotation> | null;
+    if (
+      (saved?.mode === "warning" || saved?.mode === "recovery") &&
+      typeof saved.deadline === "number" &&
+      Number.isFinite(saved.deadline)
+    ) {
+      return { mode: saved.mode, deadline: saved.deadline };
+    }
+  } catch {}
+  return { mode, deadline: Date.now() + ROTATION_MS };
+}
+
+function getRotationProgress(remainingMs: number) {
+  return Math.min(1, Math.max(0, 1 - remainingMs / ROTATION_MS));
+}
+
+/** 肺部正向修复与病变警示图集，定时轮换并提前加载下一类图片。 */
 export default function QuitWarningGallery({
   onUnauthorized,
 }: {
   onUnauthorized?: () => void;
 }) {
   const reducedMotion = useReducedMotion();
-  const [mode, setMode] = useState<QuitWarningMode>(() => {
-    try {
-      return localStorage.getItem(MODE_STORAGE_KEY) === "recovery"
-        ? "recovery"
-        : "warning";
-    } catch {
-      return "warning";
-    }
-  });
+  const [rotation, setRotation] = useState(getInitialRotation);
+  const { mode, deadline } = rotation;
+  const rotationRef = useRef(rotation);
   const [batch, setBatch] = useState(() => getInitialWarningBatch(mode));
   const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [active, setActive] = useState<QuitWarningItem | null>(null);
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
+  const [rotationProgress, setRotationProgress] = useState(() =>
+    getRotationProgress(deadline - Date.now()),
+  );
   const playing = pageVisible && !active;
   const loopingCards = !reducedMotion && batch.items.length >= 4;
-  const rotation = useRef({ mode, remainingMs: WARNING_ROTATE_MS });
   const batchRequest = useRef(0);
   const carousel = useRef<HTMLDivElement>(null);
+  const previewOpenedWithPointer = useRef(false);
+  const previewOpenedAt = useRef<number | null>(null);
 
   const batchRef = useRef(batch);
   batchRef.current = batch;
-  const modeRef = useRef(mode);
-  modeRef.current = mode;
   const onUnauthorizedRef = useRef(onUnauthorized);
   onUnauthorizedRef.current = onUnauthorized;
   const mountedRef = useRef(true);
@@ -69,9 +93,10 @@ export default function QuitWarningGallery({
 
   useEffect(() => {
     try {
+      sessionStorage.setItem(ROTATION_STORAGE_KEY, JSON.stringify(rotation));
       localStorage.setItem(MODE_STORAGE_KEY, mode);
     } catch {}
-  }, [mode]);
+  }, [mode, rotation]);
 
   useEffect(() => {
     const updateVisibility = () => setPageVisible(!document.hidden);
@@ -81,12 +106,12 @@ export default function QuitWarningGallery({
   }, []);
 
   const switchBatch = useCallback(async (targetMode: QuitWarningMode) => {
-    if (modeRef.current !== targetMode) return;
+    if (rotationRef.current.mode !== targetMode) return;
     const requestId = ++batchRequest.current;
     const isCurrent = () =>
       mountedRef.current &&
       requestId === batchRequest.current &&
-      modeRef.current === targetMode;
+      rotationRef.current.mode === targetMode;
     const ready = getPrefetchedWarningBatch(targetMode);
     if (ready && ready.items.length > 0) {
       clearPrefetchedWarningBatch(targetMode);
@@ -129,12 +154,20 @@ export default function QuitWarningGallery({
     }
   }, []);
 
+  const updateRotationState = useCallback((next: GalleryRotation) => {
+    rotationRef.current = next;
+    setRotation(next);
+  }, []);
+
   const handleModeChange = useCallback(
     (nextMode: QuitWarningMode) => {
-      if (nextMode === modeRef.current) return;
-      modeRef.current = nextMode;
+      if (nextMode === rotationRef.current.mode) return;
       ++batchRequest.current;
-      setMode(nextMode);
+      updateRotationState({
+        mode: nextMode,
+        deadline: Date.now() + ROTATION_MS,
+      });
+      setRotationProgress(0);
       setFailedIds({});
       if (getPrefetchedWarningBatch(nextMode)) {
         void switchBatch(nextMode);
@@ -142,54 +175,61 @@ export default function QuitWarningGallery({
         setBatch(getInitialWarningBatch(nextMode));
       }
     },
-    [switchBatch],
+    [switchBatch, updateRotationState],
   );
 
   useEffect(() => {
     if (
       batch.isPlaceholder ||
-      Date.now() - batch.switchedAt >= WARNING_ROTATE_MS
+      Date.now() - batch.switchedAt >= WARNING_BATCH_FRESH_MS
     ) {
       void switchBatch(mode);
     }
   }, [mode, batch.isPlaceholder, batch.switchedAt, switchBatch]);
 
-  // 计时独立于图片缓存。页面回到前台或关闭预览后，接着走完剩余时间。
+  // 切到后台或离开戒烟页都保留本轮截止时间，回来时立即检查。
   useEffect(() => {
-    if (rotation.current.mode !== mode) {
-      rotation.current = { mode, remainingMs: WARNING_ROTATE_MS };
-    }
-    if (!playing) return;
+    if (active) return;
 
-    const countdown = rotation.current;
-    const startedAt = performance.now();
+    const latestDeadline = Date.now() + ROTATION_MS;
+    if (deadline > latestDeadline) {
+      updateRotationState({ mode, deadline: latestDeadline });
+      return;
+    }
+
     const nextMode = mode === "recovery" ? "warning" : "recovery";
-    const prefetchTimer = window.setTimeout(
-      () => {
+    let timer: number;
+    let prefetchStarted = false;
+
+    const updateRotation = () => {
+      window.clearTimeout(timer);
+      if (document.hidden) return;
+
+      const remainingMs = deadline - Date.now();
+      if (remainingMs <= 0) {
+        handleModeChange(nextMode);
+        return;
+      }
+
+      setRotationProgress(getRotationProgress(remainingMs));
+      if (!prefetchStarted && remainingMs <= PREFETCH_LEAD_MS) {
+        prefetchStarted = true;
         void prefetchNextWarningBatch(
           nextMode,
           getInitialWarningBatch(nextMode).items.map((item) => item.id),
           () => onUnauthorizedRef.current?.(),
         );
-      },
-      Math.max(
-        0,
-        countdown.remainingMs - (WARNING_ROTATE_MS - WARNING_PREFETCH_AT_MS),
-      ),
-    );
-    const switchTimer = window.setTimeout(() => {
-      if (!document.hidden) handleModeChange(nextMode);
-    }, countdown.remainingMs);
+      }
+      timer = window.setTimeout(updateRotation, Math.min(1000, remainingMs));
+    };
+    document.addEventListener("visibilitychange", updateRotation);
+    updateRotation();
 
     return () => {
-      window.clearTimeout(prefetchTimer);
-      window.clearTimeout(switchTimer);
-      countdown.remainingMs = Math.max(
-        0,
-        countdown.remainingMs - (performance.now() - startedAt),
-      );
+      document.removeEventListener("visibilitychange", updateRotation);
+      window.clearTimeout(timer);
     };
-  }, [handleModeChange, mode, playing]);
+  }, [active, deadline, handleModeChange, mode, updateRotationState]);
 
   useEffect(() => {
     carousel.current?.scrollTo({ left: 0, behavior: "instant" });
@@ -209,6 +249,7 @@ export default function QuitWarningGallery({
     let lastScroll = track.scrollLeft;
     let position = lastScroll;
     let resumeAfter = 0;
+    let hovering = false;
 
     const measureLoop = () => {
       loopWidth =
@@ -227,12 +268,17 @@ export default function QuitWarningGallery({
         position = currentScroll;
         resumeAfter = now + 800;
       }
+      const focused = document.activeElement;
+      const keyboardFocus =
+        !previewOpenedWithPointer.current &&
+        focused?.matches(":focus-visible") &&
+        track.contains(focused);
       if (
         document.hidden ||
         loopWidth <= 0 ||
         now < resumeAfter ||
-        track.contains(document.activeElement) ||
-        (canHover.matches && track.matches(":hover"))
+        keyboardFocus ||
+        hovering
       ) {
         return;
       }
@@ -255,17 +301,46 @@ export default function QuitWarningGallery({
     const pauseForPointer = () => {
       resumeAfter = performance.now() + 800;
     };
+    // A stationary pointer over the track after closing a preview shouldn't pause it again.
+    const updateHover = (event: PointerEvent) => {
+      hovering = canHover.matches && event.pointerType !== "touch";
+    };
+    const clearHover = () => {
+      hovering = false;
+    };
+    const restoreKeyboardPause = (event: KeyboardEvent) => {
+      if (event.key === "Tab") previewOpenedWithPointer.current = false;
+    };
     track.addEventListener("pointerdown", pauseForPointer);
+    track.addEventListener("pointermove", updateHover);
+    track.addEventListener("pointerleave", clearHover);
+    document.addEventListener("keydown", restoreKeyboardPause, true);
     return () => {
       window.cancelAnimationFrame(frame);
       visibility.disconnect();
       resize.disconnect();
       track.removeEventListener("pointerdown", pauseForPointer);
+      track.removeEventListener("pointermove", updateHover);
+      track.removeEventListener("pointerleave", clearHover);
+      document.removeEventListener("keydown", restoreKeyboardPause, true);
     };
   }, [batch, loopingCards, playing]);
 
   const isRecovery = mode === "recovery";
   const cards = loopingCards ? [...batch.items, ...batch.items] : batch.items;
+
+  function closePreview() {
+    if (previewOpenedAt.current !== null) {
+      const pausedMs = Date.now() - previewOpenedAt.current;
+      const current = rotationRef.current;
+      updateRotationState({
+        ...current,
+        deadline: current.deadline + pausedMs,
+      });
+      previewOpenedAt.current = null;
+    }
+    setActive(null);
+  }
 
   return (
     <>
@@ -279,9 +354,9 @@ export default function QuitWarningGallery({
             )}
             <h2>{isRecovery ? "肺部修复与健康图景" : "肺部损伤与病变警示"}</h2>
             <span className="quit-section-count">
-              {batch.totalPoolSize > 0
-                ? `Wikimedia 医学档案库 · 共 ${batch.totalPoolSize} 张 · 每 5 分钟切换分类`
-                : "Wikimedia 医学档案库 · 每 5 分钟切换分类"}
+              Wikimedia 医学档案库
+              {batch.totalPoolSize > 0 && ` · 共 ${batch.totalPoolSize} 张`}
+              {` · 每 ${ROTATION_MINUTES} 分钟切换分类`}
             </span>
           </div>
           <div className="quit-warning-actions">
@@ -293,8 +368,7 @@ export default function QuitWarningGallery({
                 <span
                   aria-hidden="true"
                   className="quit-warning-tab-progress"
-                  data-paused={!playing}
-                  style={{ animationDuration: `${WARNING_ROTATE_MS}ms` }}
+                  style={{ transform: `scaleX(${rotationProgress})` }}
                 />
               }
               items={[
@@ -325,7 +399,11 @@ export default function QuitWarningGallery({
                 onMouseDown={
                   repeated ? (event) => event.preventDefault() : undefined
                 }
-                onClick={() => setActive(item)}
+                onClick={(event) => {
+                  previewOpenedWithPointer.current = event.detail > 0;
+                  previewOpenedAt.current = Date.now();
+                  setActive(item);
+                }}
               >
                 <div className="quit-warning-media">
                   {failedIds[item.id] ? (
@@ -357,7 +435,7 @@ export default function QuitWarningGallery({
         <Dialog
           open
           onOpenChange={(open) => {
-            if (!open) setActive(null);
+            if (!open) closePreview();
           }}
         >
           <DialogContent className="quit-warning-modal" showCloseButton={false}>
@@ -373,7 +451,7 @@ export default function QuitWarningGallery({
                 size="icon-sm"
                 type="button"
                 aria-label="关闭大图预览"
-                onClick={() => setActive(null)}
+                onClick={closePreview}
               >
                 <X size={18} />
               </Button>
