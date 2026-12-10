@@ -26,8 +26,11 @@
   font-weight: 550;
 }
 
+.theme-settings-toolbar [data-slot="native-select-wrapper"] {
+  width: fit-content;
+}
+
 .theme-settings-toolbar select {
-  width: auto;
   padding-block: 7px;
   font-size: 13px;
 }

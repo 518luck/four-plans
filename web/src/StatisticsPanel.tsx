@@ -1,3 +1,5 @@
+import { addDays, beijingDate } from "../../shared/planDates.mts";
+import { timeLabel } from "./dateLabels";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,7 +27,6 @@ import {
   ChevronRight,
   CircleCheck,
   Circle,
-  Star,
   Bell,
   ArrowRight,
   LoaderCircle,
@@ -34,55 +35,19 @@ import {
   Trophy,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { FilterToggleGroup, RollingNumber } from "./interactions";
+import { RollingNumber } from "./interactions";
 import {
   request,
-  addDays,
-  today,
   type ActivityDay,
   type PlanStatistics,
   type DayDetail,
-  type Bucket,
 } from "./api";
+import PlanBucketTag from "./PlanBucketTag";
+import TaskNotePreview from "./TaskNotePreview";
 import "./statistics.css";
 
-const bucketLabels: Record<Bucket, string> = {
-  today: "今天计划",
-  three: "三天计划",
-  week: "周计划",
-  month: "月计划",
-};
-
-function formatTime(isoString?: string): string {
-  if (!isoString) return "";
-  try {
-    const d = new Date(isoString);
-    if (!Number.isFinite(d.getTime())) return "";
-    return new Intl.DateTimeFormat("zh-CN", {
-      timeZone: "Asia/Shanghai",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(d);
-  } catch {
-    return "";
-  }
-}
-
-type Mode = "daily" | "weekly" | "cumulative";
 const RIPPLE_DURATION = 1000;
 const RIPPLE_STEP = 32;
-type Week = {
-  start: string;
-  end: string;
-  count: number;
-  days: (ActivityDay | null)[];
-};
-const modes: { value: Mode; label: string }[] = [
-  { value: "daily", label: "每天" },
-  { value: "weekly", label: "每周" },
-  { value: "cumulative", label: "累计总量" },
-];
 const number = new Intl.NumberFormat("zh-CN");
 const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "UTC",
@@ -108,25 +73,18 @@ function level(value: number, maximum: number) {
     ? 0
     : Math.max(1, Math.min(4, Math.ceil((value / Math.max(maximum, 1)) * 4)));
 }
-function makeWeeks(days: ActivityDay[]): Week[] {
+function makeWeeks(days: ActivityDay[]) {
   if (!days.length) return [];
   const offset = (new Date(`${days[0].date}T12:00:00Z`).getUTCDay() + 6) % 7;
-  const first = addDays(days[0].date, -offset);
   return Array.from(
     { length: Math.ceil((offset + days.length) / 7) },
-    (_, column) => {
-      const values = Array.from(
+    (_, column) => ({
+      start: days[Math.max(0, column * 7 - offset)].date,
+      days: Array.from(
         { length: 7 },
         (_, row) => days[column * 7 + row - offset] || null,
-      );
-      const valid = values.filter((day): day is ActivityDay => !!day);
-      return {
-        start: valid[0]?.date || addDays(first, column * 7),
-        end: valid.at(-1)?.date || addDays(first, column * 7 + 6),
-        count: valid.reduce((sum, day) => sum + day.count, 0),
-        days: values,
-      };
-    },
+      ),
+    }),
   );
 }
 
@@ -212,7 +170,7 @@ export default function StatisticsPanel({
     let active = true;
     setYearError("");
     void request<PlanStatistics>(`/api/statistics?year=${year}`, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+      signal: controller.signal,
     })
       .then((data) => {
         if (active) setHistorical({ year, data });
@@ -249,12 +207,6 @@ export default function StatisticsPanel({
       transition={{ duration: 0.22, type: "tween" }}
       aria-label="计划统计"
     >
-      <div className="statistics-heading">
-        <h1>
-          计划统计<span className="heading-dot">.</span>
-        </h1>
-        <p>每一份完成，都在积累进步。</p>
-      </div>
       {!data ? (
         <div className="statistics-unavailable" role="status">
           {yearControl}
@@ -316,7 +268,6 @@ function StatisticsContent({
   onOpenToday: () => void;
 }) {
   const reduceMotion = useReducedMotion();
-  const [mode, setMode] = useState<Mode>("daily");
   const [ripple, setRipple] = useState<{
     column: number;
     row: number;
@@ -326,7 +277,7 @@ function StatisticsContent({
   const lastInteraction = useRef(0);
   const [activeIndex, setActiveIndex] = useState(statistics.days.length - 1);
   const [selectedDate, setSelectedDate] = useState<string>(
-    () => statistics.end || today(),
+    () => statistics.end || beijingDate(),
   );
   const [dayDetail, setDayDetail] = useState<DayDetail | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
@@ -363,7 +314,7 @@ function StatisticsContent({
     setDayLoading(true);
     setDayError("");
     void request<DayDetail>(`/api/statistics/day?date=${selectedDate}`, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12000)]),
+      signal: controller.signal,
     })
       .then((data) => {
         if (active) {
@@ -385,13 +336,11 @@ function StatisticsContent({
   }, [selectedDate, reloadToken, statistics]);
 
   useEffect(() => {
-    if (mode === "daily") {
-      const idx = statistics.days.findIndex((d) => d.date === selectedDate);
-      if (idx >= 0) {
-        setActiveIndex(idx);
-      }
+    const index = statistics.days.findIndex((day) => day.date === selectedDate);
+    if (index >= 0) {
+      setActiveIndex(index);
     }
-  }, [selectedDate, mode, statistics.days]);
+  }, [selectedDate, statistics.days]);
 
   const handlePrevDay = () => {
     setSelectedDate((prev) => {
@@ -410,7 +359,7 @@ function StatisticsContent({
   };
 
   const handleToday = () => {
-    const currentToday = today();
+    const currentToday = beijingDate();
     if (
       (!statistics.start || currentToday >= statistics.start) &&
       (!statistics.end || currentToday <= statistics.end)
@@ -427,7 +376,6 @@ function StatisticsContent({
   };
 
   const [tooltip, setTooltip] = useState<{
-    kind: "day" | "week";
     index: number;
     x: number;
     y: number;
@@ -437,13 +385,8 @@ function StatisticsContent({
   const cells = useRef<(HTMLButtonElement | null)[]>([]);
   const tooltipId = useId();
   const weeks = useMemo(() => makeWeeks(statistics.days), [statistics.days]);
-  const maxDaily = Math.max(
-    1,
-    ...statistics.days.map((day) =>
-      mode === "cumulative" ? day.cumulative : day.count,
-    ),
-  );
-  const maxWeekly = Math.max(1, ...weeks.map((week) => week.count));
+  const firstWeekOffset = weeks[0]?.days.findIndex((day) => day !== null) ?? 0;
+  const maxDaily = Math.max(1, ...statistics.days.map((day) => day.count));
   const inRangeCount = statistics.days.reduce((sum, day) => sum + day.count, 0);
   const activeDays = statistics.days.filter((day) => day.count > 0).length;
   const months = weeks.flatMap((week, index) => {
@@ -453,9 +396,7 @@ function StatisticsContent({
     return day ? [{ index, label: `${Number(day.date.slice(5, 7))}月` }] : [];
   });
   useEffect(() => {
-    setActiveIndex(
-      mode === "weekly" ? weeks.length - 1 : statistics.days.length - 1,
-    );
+    setActiveIndex(statistics.days.length - 1);
     setTooltip(null);
     const element = scroller.current;
     if (element)
@@ -463,7 +404,7 @@ function StatisticsContent({
         0,
         element.scrollWidth - element.clientWidth,
       );
-  }, [statistics.end, mode, weeks.length, statistics.days.length]);
+  }, [statistics.end, weeks.length, statistics.days.length]);
   useEffect(() => {
     setRipple(null);
     if (!autoRipple || reduceMotion || !weeks.length) return;
@@ -505,7 +446,7 @@ function StatisticsContent({
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", visibility);
     };
-  }, [autoRipple, reduceMotion, weeks.length, statistics.end, mode]);
+  }, [autoRipple, reduceMotion, weeks.length, statistics.end]);
   useEffect(() => {
     if (!ripple) return;
     const farthest = Math.hypot(
@@ -523,16 +464,11 @@ function StatisticsContent({
     window.addEventListener("resize", hide);
     return () => window.removeEventListener("resize", hide);
   }, []);
-  function showTooltip(
-    button: HTMLButtonElement,
-    kind: "day" | "week",
-    index: number,
-  ) {
+  function showTooltip(button: HTMLButtonElement, index: number) {
     const parent = card.current?.getBoundingClientRect();
     if (!parent) return;
     const bounds = button.getBoundingClientRect();
     setTooltip({
-      kind,
       index,
       x: Math.max(
         112,
@@ -545,10 +481,10 @@ function StatisticsContent({
     });
   }
   function keyboard(event: KeyboardEvent<HTMLButtonElement>, index: number) {
-    const total = mode === "weekly" ? weeks.length : statistics.days.length;
+    const total = statistics.days.length;
     const steps: Record<string, number> = {
-      ArrowLeft: mode === "weekly" ? -1 : -7,
-      ArrowRight: mode === "weekly" ? 1 : 7,
+      ArrowLeft: -7,
+      ArrowRight: 7,
       ArrowUp: -1,
       ArrowDown: 1,
     };
@@ -568,28 +504,8 @@ function StatisticsContent({
     event.preventDefault();
     const next = Math.max(0, Math.min(total - 1, target));
     setActiveIndex(next);
-    if (mode === "daily") {
-      const day = statistics.days[next];
-      if (day) setSelectedDate(day.date);
-    }
+    setSelectedDate(statistics.days[next].date);
     cells.current[next]?.focus();
-  }
-  function activate(
-    button: HTMLButtonElement,
-    kind: "day" | "week",
-    index: number,
-    column: number,
-    row: number,
-    date?: string,
-  ) {
-    lastInteraction.current = Date.now();
-    setActiveIndex(index);
-    showTooltip(button, kind, index);
-    if (date) {
-      setSelectedDate(date);
-    }
-    if (!reduceMotion)
-      setRipple({ column, row, serial: ++rippleSerial.current });
   }
   function rippleRing(column: number, row: number) {
     if (!ripple || reduceMotion) return null;
@@ -604,9 +520,7 @@ function StatisticsContent({
       />
     );
   }
-  const tooltipDay =
-    tooltip?.kind === "day" ? statistics.days[tooltip.index] : null;
-  const tooltipWeek = tooltip?.kind === "week" ? weeks[tooltip.index] : null;
+  const tooltipDay = tooltip ? statistics.days[tooltip.index] : undefined;
   const metrics = [
     {
       value: number.format(statistics.totalPlans),
@@ -668,18 +582,7 @@ function StatisticsContent({
               {number.format(activeDays)} 个活跃日
             </p>
           </div>
-          <div className="activity-controls">
-            {yearControl}
-            <FilterToggleGroup
-              items={modes}
-              value={mode}
-              ariaLabel="活动统计方式"
-              onChange={(nextMode) => {
-                setMode(nextMode);
-                setTooltip(null);
-              }}
-            />
-          </div>
+          {yearControl}
         </header>
         <div
           className="activity-scroller"
@@ -688,14 +591,10 @@ function StatisticsContent({
             const element = document.activeElement;
             if (
               element instanceof HTMLButtonElement &&
-              element.dataset.activityKind &&
+              element.dataset.activityIndex !== undefined &&
               scroller.current?.contains(element)
             )
-              showTooltip(
-                element,
-                element.dataset.activityKind as "day" | "week",
-                Number(element.dataset.activityIndex),
-              );
+              showTooltip(element, Number(element.dataset.activityIndex));
             else setTooltip(null);
           }}
         >
@@ -711,152 +610,68 @@ function StatisticsContent({
             <div
               className="heatmap-columns"
               role="group"
-              aria-label={
-                mode === "weekly"
-                  ? "按周完成活动，可用方向键查看"
-                  : "按天完成热力图，左右方向键切换周，上下方向键切换天"
-              }
+              aria-label="按天完成热力图，左右方向键切换周，上下方向键切换天"
             >
               {weeks.map((week, column) => (
                 <div className="heatmap-week" key={week.start}>
-                  {mode === "weekly" ? (
-                    <Button
-                      variant="ghost"
-                      className="heatmap-week-bar"
-                      ref={(element) => {
-                        cells.current[column] = element;
-                      }}
-                      tabIndex={activeIndex === column ? 0 : -1}
-                      data-activity-kind="week"
-                      data-activity-index={column}
-                      aria-label={`${longDate(week.start)}至${longDate(week.end)}，完成${week.count}项计划`}
-                      aria-describedby={
-                        tooltip?.kind === "week" && tooltip.index === column
-                          ? tooltipId
-                          : undefined
-                      }
-                      onPointerEnter={(event) =>
-                        showTooltip(event.currentTarget, "week", column)
-                      }
-                      onPointerLeave={(event) => {
-                        if (document.activeElement !== event.currentTarget)
-                          setTooltip(null);
-                      }}
-                      onFocus={(event) => {
-                        setActiveIndex(column);
-                        showTooltip(event.currentTarget, "week", column);
-                      }}
-                      onBlur={() => setTooltip(null)}
-                      onKeyDown={(event) => keyboard(event, column)}
-                      onClick={(event) => {
-                        const bounds =
-                          event.currentTarget.getBoundingClientRect();
-                        const row =
-                          event.detail === 0
-                            ? 3
-                            : Math.max(
-                                0,
-                                Math.min(
-                                  6,
-                                  Math.floor(
-                                    (event.clientY - bounds.top) /
-                                      (bounds.height / 7),
-                                  ),
-                                ),
-                              );
-                        activate(
-                          event.currentTarget,
-                          "week",
-                          column,
-                          column,
-                          row,
-                        );
-                      }}
-                    >
-                      {Array.from({ length: 7 }, (_, row) => (
+                  {week.days.map((day, row) => {
+                    if (!day)
+                      return (
                         <span
                           key={row}
-                          className="heatmap-cell"
-                          data-level={
-                            row >= 7 - Math.ceil((week.count / maxWeekly) * 7)
-                              ? level(week.count, maxWeekly)
-                              : 0
-                          }
-                        >
-                          {rippleRing(column, row)}
-                        </span>
-                      ))}
-                    </Button>
-                  ) : (
-                    week.days.map((day, row) => {
-                      if (!day)
-                        return (
-                          <span
-                            key={row}
-                            className="heatmap-cell outside-range"
-                            aria-hidden="true"
-                          />
-                        );
-                      const index =
-                        column * 7 +
-                        row -
-                        ((new Date(
-                          `${statistics.start}T12:00:00Z`,
-                        ).getUTCDay() +
-                          6) %
-                          7);
-                      const value =
-                        mode === "cumulative" ? day.cumulative : day.count;
-                      return (
-                        <Button
-                          variant="ghost"
-                          key={day.date}
-                          className="heatmap-cell"
-                          data-level={level(value, maxDaily)}
-                          ref={(element) => {
-                            cells.current[index] = element;
-                          }}
-                          tabIndex={activeIndex === index ? 0 : -1}
-                          data-activity-kind="day"
-                          data-activity-index={index}
-                          aria-label={`${longDate(day.date)}，${mode === "cumulative" ? "截至当天累计完成" : "完成"}${value}项计划`}
-                          aria-describedby={
-                            tooltip?.kind === "day" && tooltip.index === index
-                              ? tooltipId
-                              : undefined
-                          }
-                          onPointerEnter={(event) =>
-                            showTooltip(event.currentTarget, "day", index)
-                          }
-                          onPointerLeave={(event) => {
-                            if (document.activeElement !== event.currentTarget)
-                              setTooltip(null);
-                          }}
-                          onFocus={(event) => {
-                            setActiveIndex(index);
-                            showTooltip(event.currentTarget, "day", index);
-                          }}
-                          onBlur={() => setTooltip(null)}
-                          data-selected={
-                            day.date === selectedDate ? "true" : undefined
-                          }
-                          onKeyDown={(event) => keyboard(event, index)}
-                          onClick={(event) =>
-                            activate(
-                              event.currentTarget,
-                              "day",
-                              index,
+                          className="heatmap-cell outside-range"
+                          aria-hidden="true"
+                        />
+                      );
+                    const index = column * 7 + row - firstWeekOffset;
+                    return (
+                      <Button
+                        variant="ghost"
+                        key={day.date}
+                        className="heatmap-cell"
+                        data-level={level(day.count, maxDaily)}
+                        ref={(element) => {
+                          cells.current[index] = element;
+                        }}
+                        tabIndex={activeIndex === index ? 0 : -1}
+                        data-activity-index={index}
+                        aria-label={`${longDate(day.date)}，完成${day.count}项计划`}
+                        aria-describedby={
+                          tooltip?.index === index ? tooltipId : undefined
+                        }
+                        onPointerEnter={(event) =>
+                          showTooltip(event.currentTarget, index)
+                        }
+                        onPointerLeave={(event) => {
+                          if (document.activeElement !== event.currentTarget)
+                            setTooltip(null);
+                        }}
+                        onFocus={(event) => {
+                          setActiveIndex(index);
+                          showTooltip(event.currentTarget, index);
+                        }}
+                        onBlur={() => setTooltip(null)}
+                        data-selected={
+                          day.date === selectedDate ? "true" : undefined
+                        }
+                        onKeyDown={(event) => keyboard(event, index)}
+                        onClick={(event) => {
+                          lastInteraction.current = Date.now();
+                          setActiveIndex(index);
+                          showTooltip(event.currentTarget, index);
+                          setSelectedDate(day.date);
+                          if (!reduceMotion)
+                            setRipple({
                               column,
                               row,
-                              day.date,
-                            )
-                          }
-                        >
-                          {rippleRing(column, row)}
-                        </Button>
-                      );
-                    })
-                  )}
+                              serial: ++rippleSerial.current,
+                            });
+                        }}
+                      >
+                        {rippleRing(column, row)}
+                      </Button>
+                    );
+                  })}
                 </div>
               ))}
             </div>
@@ -874,29 +689,15 @@ function StatisticsContent({
             </div>
           </div>
         </div>
-        {tooltip && (tooltipDay || tooltipWeek) && (
+        {tooltip && tooltipDay && (
           <div
             className="activity-tooltip"
             role="tooltip"
             id={tooltipId}
             style={{ left: tooltip.x, top: tooltip.y }}
           >
-            <strong>
-              {tooltipDay
-                ? longDate(tooltipDay.date)
-                : `${longDate(tooltipWeek!.start)} — ${longDate(tooltipWeek!.end)}`}
-            </strong>
-            <span>
-              {mode === "cumulative" ? "截至当天累计完成" : "完成"}{" "}
-              {number.format(
-                tooltipDay
-                  ? mode === "cumulative"
-                    ? tooltipDay.cumulative
-                    : tooltipDay.count
-                  : tooltipWeek!.count,
-              )}{" "}
-              项计划
-            </span>
+            <strong>{longDate(tooltipDay.date)}</strong>
+            <span>完成 {number.format(tooltipDay.count)} 项计划</span>
           </div>
         )}
         <footer className="activity-footer">
@@ -947,7 +748,7 @@ function DayRecordCard({
   onOpenToday: () => void;
   onRetry: () => void;
 }) {
-  const todayDate = today();
+  const todayDate = beijingDate();
   const isViewingToday = date === todayDate;
   const canJumpToToday =
     !isViewingToday &&
@@ -1093,7 +894,7 @@ function DayTaskColumn({
         )}
         {tasks.map((task) => {
           const time = completed
-            ? formatTime(task.completedAt)
+            ? timeLabel(task.completedAt)
             : task.reminderTime;
           return (
             <div key={task.id} className={`activity-day-task-item ${status}`}>
@@ -1105,20 +906,12 @@ function DayTaskColumn({
               <div className="activity-day-task-content">
                 <div className="activity-day-task-header">
                   <span className="activity-day-task-title">
-                    {task.priority && (
-                      <Star
-                        size={12}
-                        className="task-priority-star"
-                        fill="currentColor"
-                        aria-label="高优先级"
-                      />
-                    )}
-                    {task.title}
+                    <span className="truncate" title={task.title}>
+                      {task.title}
+                    </span>
                   </span>
                   <div className="activity-day-task-badges">
-                    <span className={`task-bucket-badge bucket-${task.bucket}`}>
-                      {bucketLabels[task.bucket] || task.bucket}
-                    </span>
+                    <PlanBucketTag bucket={task.bucket} />
                     {time && (
                       <span
                         className={
@@ -1139,7 +932,10 @@ function DayTaskColumn({
                   </div>
                 </div>
                 {task.notes && (
-                  <p className="activity-day-task-notes">{task.notes}</p>
+                  <TaskNotePreview
+                    notes={task.notes}
+                    className="activity-day-task-notes"
+                  />
                 )}
               </div>
             </div>

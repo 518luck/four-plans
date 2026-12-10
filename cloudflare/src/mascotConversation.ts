@@ -1,6 +1,6 @@
 import type { AiChatMessage, MascotConversation } from "../../shared/contracts";
 import { hash } from "./auth";
-import { addDays, beijingDate } from "./domain";
+import { beijingDate } from "../../shared/planDates.mjs";
 
 type DB = Pick<D1Database, "prepare">;
 
@@ -13,28 +13,16 @@ export async function loadMascotConversation(
   now: Date,
 ): Promise<MascotConversation> {
   const date = beijingDate(now);
-  return { date, messages: await dayMessages(db, date) };
-}
-
-export async function dayMessages(
-  db: DB,
-  date: string,
-  excludeSession = "",
-  limit = -1,
-) {
-  const start = new Date(`${date}T00:00:00+08:00`).toISOString();
-  const end = new Date(`${addDays(date, 1)}T00:00:00+08:00`).toISOString();
-  const { results } = await db
+  const { results: messages } = await db
     .prepare(
       `SELECT message.id, message.role, message.content, message.model,
               message.created_at AS createdAt
        FROM ai_chat_sessions AS session
        JOIN ai_chat_messages AS message ON session.id = message.session_id
-       WHERE session.user_id = 1 AND session.space = 'mascot' AND session.id <> ?
-         AND message.created_at >= ? AND message.created_at < ?
-       ORDER BY message.created_at DESC, message.rowid DESC LIMIT ?`,
+       WHERE session.user_id = 1 AND session.space = 'mascot' AND session.id = ?
+       ORDER BY message.created_at, message.rowid`,
     )
-    .bind(excludeSession, start, end, limit)
+    .bind(await mascotSessionId(date))
     .all<AiChatMessage>();
-  return results.reverse();
+  return { date, messages };
 }

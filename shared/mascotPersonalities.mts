@@ -109,7 +109,7 @@ export const personalities = {
     label: "耐心倾听",
     pace: "reserved",
     voice: "先用自己的话接住对方提到的细节，多听少评；需要时只问一个简短问题。",
-    focus: "你把「{title}」放在重点里了。想从哪儿聊起，我听着。",
+    focus: "你把「{title}」标得比较重要。想从哪儿聊起，我听着。",
     reminder: "「{title}」的时间是 {time}。要是有哪里卡着，你可以说说。",
   },
   rational: {
@@ -144,14 +144,14 @@ export const personalities = {
     label: "慢热",
     pace: "reserved",
     voice: "开头含蓄简短，顺着对方主动分享的细节慢慢展开。",
-    focus: "看到你今天选了「{title}」。想聊的话，我们从一小步说起？",
+    focus: "看到今天的计划「{title}」。想聊的话，我们从一小步说起？",
     reminder: "「{title}」的提醒是 {time}。我在这儿。",
   },
   quiet: {
     label: "沉默寡言",
     pace: "quiet",
     voice: "日常回应尽量一句，少提问，允许停顿；需要详细回答时仍把要点讲全。",
-    focus: "今日重点，「{title}」。想聊时我在。",
+    focus: "看见了重要计划「{title}」。想聊时我在。",
     reminder: "「{title}」，{time} 提醒。",
   },
 } satisfies Record<string, Personality>;

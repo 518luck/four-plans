@@ -1,3 +1,4 @@
+import { beijingDate } from "../../shared/planDates.mts";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -60,7 +61,6 @@ import {
   getAiChatSession,
   getMascotConversation,
   sendAiChatMessage,
-  today,
   updateAiChatSession,
 } from "./api";
 import AiChatRoleOptions from "./AiChatRoleOptions";
@@ -228,10 +228,10 @@ export default function AiChatPage({
 
   useEffect(() => {
     if (section !== "mascot" || waitingForMascot) return;
-    let day = today();
+    let day = beijingDate();
     let load: AbortController | undefined;
     function refresh() {
-      const current = today();
+      const current = beijingDate();
       if (current !== day) {
         day = current;
         setMascotConversation(undefined);
@@ -253,7 +253,7 @@ export default function AiChatPage({
     }
     refresh();
     const timer = window.setInterval(() => {
-      if (day !== today()) refresh();
+      if (day !== beijingDate()) refresh();
     }, 30_000);
     window.addEventListener("focus", refresh);
     return () => {

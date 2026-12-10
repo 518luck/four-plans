@@ -1,47 +1,47 @@
+import { addDays, inclusiveDays } from "../../shared/planDates.mts";
+import { dateLabel } from "./dateLabels";
 import { Progress } from "@/components/ui/progress";
 import ConfirmDialog from "./ConfirmDialog";
+import RecurringPlanEditor from "./RecurringPlanEditor";
+import TaskNotePreview from "./TaskNotePreview";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import {
-  lazy,
-  Suspense,
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import {
   useState,
   useEffect,
-  useCallback,
-  useMemo,
   useRef,
-  type FormEvent,
   type KeyboardEvent,
   type CSSProperties,
+  type Ref,
 } from "react";
 import { motion, useReducedMotion } from "motion/react";
-import { FilterToggleGroup } from "./interactions";
+import { cn } from "cn";
 import { RecurringIcon } from "./icons";
 import {
-  Pencil,
+  Plus,
+  FileText,
   Repeat2,
-  Pause,
-  Play,
-  Square,
+  Trash2,
   ChevronLeft,
   ChevronRight,
-  Check,
-  Flame,
-  Trophy,
-  AlertCircle,
+  ChevronDown,
+  X,
   LoaderCircle,
-  CalendarCheck,
 } from "lucide-react";
 import {
-  addDays,
-  today,
-  dateLabel,
   getRecurringRecords,
   checkinRecurring,
   type RecurringPlan,
@@ -50,8 +50,6 @@ import {
   type RecurringDayStatus,
 } from "./api";
 import "./recurring.css";
-
-const DatePicker = lazy(() => import("./DatePicker"));
 
 function showScrollbarOnScroll(el: HTMLDivElement | null) {
   if (!el) return;
@@ -72,29 +70,41 @@ function showScrollbarOnScroll(el: HTMLDivElement | null) {
   };
 }
 
-export default function RecurringPanel({
-  plans,
-  busy,
-  loading,
-  onSave,
-  onReloadBoard,
-}: {
-  plans?: RecurringPlan[];
+export interface RecurringPlanActions {
   busy: boolean;
-  loading: boolean;
   onSave: (
     plan: RecurringPlan | null,
     input: Record<string, unknown>,
   ) => Promise<boolean>;
+  onDelete: (plan: RecurringPlan) => Promise<boolean>;
   onReloadBoard?: () => void;
+}
+
+type RecurringDetailView = "records" | "plan";
+
+export default function RecurringPanel({
+  plans,
+  recurringDate,
+  loading = false,
+  busy,
+  onSave,
+  onDelete,
+  onReloadBoard,
+}: RecurringPlanActions & {
+  plans?: RecurringPlan[];
+  recurringDate: string;
+  loading?: boolean;
 }) {
   const reduced = useReducedMotion();
-  const [editing, setEditing] = useState<RecurringPlan | null | undefined>(
-    undefined,
-  );
-  const [stopping, setStopping] = useState<string | null>(null);
-  const [selectedPlanId, setSelectedPlanId] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [detail, setDetail] = useState<{
+    id: string;
+    view: RecurringDetailView;
+    draft: RecurringPlan | null;
+  } | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
+  const requestEditorClose = useRef<() => void>(null);
   const listRef = useRef<HTMLDivElement>(null);
 
   // 通过原生非 passive 事件监听彻底阻止滚轮导致的页面向下滚动，并将垂直滚轮转化为横轨滚动
@@ -125,89 +135,72 @@ export default function RecurringPanel({
     listRef.current.scrollBy({ left: offset, behavior: "smooth" });
   };
 
-  const date = today();
+  const deletingPlan = plans?.find((plan) => plan.id === deleting);
 
-  const isPlanEnded = useCallback(
-    (p: RecurringPlan) => {
-      return p.end < date || p.status === "stopped";
-    },
-    [date],
-  );
-
-  const activePlans = useMemo(
-    () => plans?.filter((p) => !isPlanEnded(p) && p.status !== "paused") || [],
-    [plans, isPlanEnded],
-  );
-
-  const pausedPlans = useMemo(
-    () => plans?.filter((p) => !isPlanEnded(p) && p.status === "paused") || [],
-    [plans, isPlanEnded],
-  );
-
-  const endedPlans = useMemo(
-    () => plans?.filter((p) => isPlanEnded(p)) || [],
-    [plans, isPlanEnded],
-  );
-
-  const [filterTab, setFilterTab] = useState<
-    "all" | "active" | "paused" | "ended"
-  >("all");
-
-  const filteredPlans = useMemo(() => {
-    if (filterTab === "active") return activePlans;
-    if (filterTab === "paused") return pausedPlans;
-    if (filterTab === "ended") return endedPlans;
-    return [...activePlans, ...pausedPlans, ...endedPlans];
-  }, [filterTab, activePlans, pausedPlans, endedPlans]);
-
-  const effectiveSelectedPlan =
-    filteredPlans.find((plan) => plan.id === selectedPlanId) ??
-    filteredPlans[0];
+  function openDetail(plan: RecurringPlan, view: RecurringDetailView) {
+    setDetail({ id: plan.id, view, draft: view === "plan" ? plan : null });
+  }
 
   const statusLabel = (plan: RecurringPlan) => {
-    if (plan.end < date) return "已到期";
-    if (plan.status === "stopped")
-      return plan.effectiveDate > date ? "明日起停止" : "已停止";
-    if (plan.status === "paused")
-      return plan.effectiveDate > date ? "明日起暂停" : "已暂停";
-    if (plan.start > date) return "尚未开始";
-    if (plan.effectiveDate > date) return "明日起更新";
+    if (plan.start > recurringDate) return "尚未开始";
+    if (plan.effectiveDate > recurringDate) return "明日起更新";
     return "进行中";
   };
-
-  const createButton = editing === undefined && (
-    <Button
-      variant="outline"
-      type="button"
-      disabled={busy}
-      onClick={() => setEditing(null)}
-    >
-      新建持久计划
-    </Button>
-  );
 
   return (
     <motion.section
       className="plan-page"
+      aria-label="持久计划"
       initial={reduced ? false : { opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
     >
-      <header className="recurring-heading">
-        <h1>持久计划</h1>
-      </header>
+      {plans && (
+        <header className="recurring-page-actions">
+          {plans.length > 1 && (
+            <div className="track-scroll-arrows">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                type="button"
+                onClick={() => handleScrollTrack("left")}
+                title="向左滚动计划列表"
+                aria-label="向左滚动计划列表"
+              >
+                <ChevronLeft aria-hidden="true" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                type="button"
+                onClick={() => handleScrollTrack("right")}
+                title="向右滚动计划列表"
+                aria-label="向右滚动计划列表"
+              >
+                <ChevronRight aria-hidden="true" />
+              </Button>
+            </div>
+          )}
+          <Button
+            variant="outline"
+            size="sm"
+            type="button"
+            aria-label="新建持久计划"
+            disabled={busy}
+            onClick={() => setCreating(true)}
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            新建
+          </Button>
+        </header>
+      )}
 
-      {editing !== undefined && (
-        <Suspense fallback={null}>
-          <RecurringEditor
-            key={editing?.id || "new"}
-            plan={editing}
-            busy={busy}
-            onCancel={() => setEditing(undefined)}
-            onSave={async (input) => {
-              if (await onSave(editing, input)) setEditing(undefined);
-            }}
-          />
-        </Suspense>
+      {creating && (
+        <RecurringPlanEditor
+          plan={null}
+          busy={busy}
+          onClose={() => setCreating(false)}
+          onSave={(input) => onSave(null, input)}
+        />
       )}
 
       {!plans ? (
@@ -215,154 +208,69 @@ export default function RecurringPanel({
           {loading ? "正在读取目标…" : "暂时无法读取目标，请返回计划后重试。"}
         </div>
       ) : !plans.length ? (
-        editing === undefined && (
-          <div className="plan-empty-state">
-            <RecurringIcon size={28} />
-            <h2>从一个小目标开始</h2>
-            {createButton}
-          </div>
-        )
+        <div className="plan-empty-state">
+          <RecurringIcon size={28} />
+          <h2>暂无进行中的持久计划</h2>
+        </div>
       ) : (
-        <div className="recurring-layout-container">
-          {/* 目标列表 */}
-          <section className="recurring-layer-top" aria-label="持久任务有哪些">
-            <div className="recurring-layer-header">
-              <div className="layer-title-group">
-                <div className="layer-title-row">
-                  <h2>持久任务列表</h2>
-                  {createButton}
-                  <FilterToggleGroup
-                    ariaLabel="目标状态过滤"
-                    value={filterTab}
-                    onChange={setFilterTab}
-                    items={[
-                      { value: "all", label: "全部", count: plans.length },
-                      {
-                        value: "active",
-                        label: "进行中",
-                        count: activePlans.length,
-                      },
-                      {
-                        value: "paused",
-                        label: "已暂停",
-                        count: pausedPlans.length,
-                      },
-                      ...(endedPlans.length > 0
-                        ? [
-                            {
-                              value: "ended" as const,
-                              label: "已结束",
-                              count: endedPlans.length,
-                            },
-                          ]
-                        : []),
-                    ]}
-                  />
-                </div>
-                <span className="layer-subtitle">
-                  {filterTab === "active"
-                    ? `展示进行中的 ${activePlans.length} 个目标`
-                    : filterTab === "paused"
-                      ? `展示已暂停的 ${pausedPlans.length} 个目标，暂停期间不生成每日任务`
-                      : filterTab === "ended"
-                        ? `展示已到期或停止的 ${endedPlans.length} 个历史归档目标`
-                        : `共 ${plans.length} 个目标（${activePlans.length} 进行中，${pausedPlans.length} 已暂停，${endedPlans.length} 已到期/停止）`}
-                  {" · 点击卡片联动下方打卡墙"}
-                </span>
-              </div>
+        <section aria-label="持久计划列表">
+          <div ref={listRef} className="recurring-list">
+            {plans.map((plan) => {
+              const status = statusLabel(plan);
+              const open = detail?.id === plan.id;
+              const draft = open ? detail.draft : null;
+              const totalDays = inclusiveDays(plan.start, plan.end);
+              const completed = plan.completed || 0;
+              const missed = plan.missed || 0;
+              const completedPercent = Math.min(
+                100,
+                (completed * 100) / totalDays,
+              );
+              const missedPercent = Math.min(
+                100 - completedPercent,
+                (missed * 100) / totalDays,
+              );
 
-              <div className="recurring-view-controls">
-                <div className="track-scroll-arrows">
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    className="track-arrow-btn"
-                    onClick={() => handleScrollTrack("left")}
-                    title="向左滚动目标列表"
-                    aria-label="向左滚动目标列表"
-                  >
-                    <ChevronLeft size={13} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    className="track-arrow-btn"
-                    onClick={() => handleScrollTrack("right")}
-                    title="向右滚动目标列表"
-                    aria-label="向右滚动目标列表"
-                  >
-                    <ChevronRight size={13} />
-                  </Button>
-                </div>
-              </div>
-            </div>
-
-            <div ref={listRef} className="recurring-list">
-              {filteredPlans.length === 0 && (
-                <p className="recurring-filter-empty">当前分类暂无目标</p>
-              )}
-              {filteredPlans.map((plan) => {
-                const isSelected = effectiveSelectedPlan?.id === plan.id;
-                const isEnded = isPlanEnded(plan);
-                const totalDays =
-                  Math.round(
-                    (Date.parse(plan.end) - Date.parse(plan.start)) / 86400000,
-                  ) + 1;
-                const completed = plan.completed || 0;
-                const missed = plan.missed || 0;
-                const completedPercent = Math.min(
-                  100,
-                  (completed * 100) / totalDays,
-                );
-                const missedPercent = Math.min(
-                  100 - completedPercent,
-                  (missed * 100) / totalDays,
-                );
-
-                return (
-                  <article
-                    className={`recurring-card ${isSelected ? "is-selected" : ""} ${isEnded ? "is-ended" : ""}`}
-                    key={plan.id}
-                  >
-                    <Button
-                      variant="link"
-                      className="absolute inset-0 size-full"
-                      aria-label={`查看${plan.title}`}
-                      aria-pressed={isSelected}
-                      onClick={() => setSelectedPlanId(plan.id)}
+              return (
+                <Dialog
+                  key={plan.id}
+                  open={open}
+                  onOpenChange={(nextOpen, event) => {
+                    if (nextOpen) openDetail(plan, "records");
+                    else if (busy || requestEditorClose.current) {
+                      event.cancel();
+                      if (!busy) requestEditorClose.current?.();
+                    } else setDetail(null);
+                  }}
+                >
+                  <article className="recurring-card">
+                    <DialogTrigger
+                      render={
+                        <Button
+                          variant="link"
+                          className="absolute inset-0 size-full"
+                        />
+                      }
+                      aria-label={`查看详情：${plan.title}`}
                     />
                     <header>
                       <span className="recurring-symbol">
                         <Repeat2 size={18} />
                       </span>
                       <div className="recurring-card-header-main">
-                        <div className="recurring-card-title-row">
-                          <h2>{plan.title}</h2>
-                          {isSelected && (
-                            <span className="selected-indicator-pill">
-                              <Check size={11} strokeWidth={2.5} />
-                              当前查看
-                            </span>
-                          )}
-                        </div>
-                        <span
-                          className={`recurring-status ${isEnded ? "ended" : ""}`}
-                        >
-                          {statusLabel(plan)}
-                        </span>
+                        <h2>{plan.title}</h2>
+                        <span className="recurring-status">{status}</span>
                       </div>
                     </header>
 
-                    {plan.notes && (
-                      <p className="recurring-notes">{plan.notes}</p>
-                    )}
-                    {!isEnded && plan.status === "paused" && (
-                      <p className="recurring-schedule-hint">
-                        {plan.effectiveDate > date
-                          ? "今天的任务保留，明日起暂停生成。"
-                          : "暂停期间不生成今日任务，恢复后立即继续。"}
-                      </p>
-                    )}
+                    <div className="recurring-notes">
+                      {plan.notes && (
+                        <TaskNotePreview
+                          notes={plan.notes}
+                          className="m-0 truncate"
+                        />
+                      )}
+                    </div>
 
                     <div className="recurring-dates">
                       {plan.start.replaceAll("-", "/")} —{" "}
@@ -408,95 +316,180 @@ export default function RecurringPanel({
                       <Button
                         variant="ghost"
                         disabled={busy}
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          setEditing(plan);
-                        }}
+                        aria-label={`计划内容：${plan.title}`}
+                        onClick={() => openDetail(plan, "plan")}
                       >
-                        <Pencil size={14} />
-                        修改
+                        <FileText data-icon="inline-start" aria-hidden="true" />
+                        计划内容
                       </Button>
-                      {!isEnded && plan.end >= date && (
-                        <Button
-                          variant="ghost"
-                          disabled={busy}
-                          title={
-                            plan.status === "paused"
-                              ? "立即恢复，并补齐今天的每日任务"
-                              : "从明天起暂停生成每日任务"
-                          }
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            void onSave(plan, {
-                              status:
-                                plan.status === "paused" ? "active" : "paused",
-                            });
-                          }}
-                        >
-                          {plan.status === "paused" ? (
-                            <Play size={14} />
-                          ) : (
-                            <Pause size={14} />
-                          )}{" "}
-                          {plan.status === "paused" ? "恢复" : "暂停"}
-                        </Button>
-                      )}
-                      {!isEnded && (
-                        <Button
-                          variant="ghost"
-                          disabled={busy}
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setStopping(plan.id);
-                          }}
-                        >
-                          <Square size={13} />
-                          停止
-                        </Button>
-                      )}
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        className="ml-auto"
+                        aria-label={`删除持久计划：${plan.title}`}
+                        disabled={busy}
+                        onClick={() => setDeleting(plan.id)}
+                      >
+                        <Trash2 data-icon="inline-start" aria-hidden="true" />
+                        删除
+                      </Button>
                     </footer>
-
-                    {stopping === plan.id && (
-                      <ConfirmDialog
-                        title="停止这项持久计划？"
-                        description="停止生成后续任务，保留历史记录。"
-                        action="停止计划"
-                        busy={busy}
-                        onCancel={() => setStopping(null)}
-                        onConfirm={async () => {
-                          if (await onSave(plan, { status: "stopped" }))
-                            setStopping(null);
-                        }}
-                      />
-                    )}
                   </article>
-                );
-              })}
-            </div>
-          </section>
+                  <RecurringPlanDetails
+                    editorRef={requestEditorClose}
+                    plan={plan}
+                    draft={draft}
+                    view={open ? detail.view : "records"}
+                    totalDays={totalDays}
+                    todayDate={recurringDate}
+                    busy={busy}
+                    onViewChange={(view) =>
+                      setDetail({
+                        id: plan.id,
+                        view,
+                        draft: draft ?? (view === "plan" ? plan : null),
+                      })
+                    }
+                    onClose={() => setDetail(null)}
+                    onSave={onSave}
+                    onReloadBoard={onReloadBoard}
+                  />
+                </Dialog>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
-          {/* 下层：选中任务的打卡墙 / 活跃墙 */}
-          {effectiveSelectedPlan && (
-            <PunchInWallSection
-              key={effectiveSelectedPlan.id}
-              plan={effectiveSelectedPlan}
-              onReloadBoard={onReloadBoard}
-            />
-          )}
-        </div>
+      {deletingPlan && (
+        <ConfirmDialog
+          title={`删除「${deletingPlan.title}」？`}
+          description="这项持久计划、它生成的每日任务和打卡记录都会永久删除。"
+          action="永久删除"
+          busy={busy}
+          onCancel={() => setDeleting(null)}
+          onConfirm={async () => {
+            if (!(await onDelete(deletingPlan))) return;
+            recurringRecordsCache.delete(deletingPlan.id);
+            setDetail((current) =>
+              current?.id === deletingPlan.id ? null : current,
+            );
+            setDeleting(null);
+          }}
+        />
       )}
     </motion.section>
   );
 }
 
-// 模块级打卡记录缓存，实现切换计划时 0ms 无缝呈现与数据无感刷新
+function RecurringPlanDetails({
+  editorRef,
+  plan,
+  draft,
+  view,
+  totalDays,
+  todayDate,
+  busy,
+  onViewChange,
+  onClose,
+  onSave,
+  onReloadBoard,
+}: {
+  editorRef: Ref<() => void>;
+  plan: RecurringPlan;
+  draft: RecurringPlan | null;
+  view: RecurringDetailView;
+  totalDays: number;
+  todayDate: string;
+  busy: boolean;
+  onViewChange: (view: RecurringDetailView) => void;
+  onClose: () => void;
+  onSave: RecurringPlanActions["onSave"];
+  onReloadBoard?: () => void;
+}) {
+  const [dialog, setDialog] = useState<HTMLDivElement | null>(null);
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+
+  return (
+    <DialogContent
+      ref={setDialog}
+      className="diary-dialog recurring-detail"
+      showCloseButton={false}
+    >
+      <Tabs
+        value={view}
+        className="h-full min-h-0 gap-0"
+        onValueChange={(value) => {
+          if (value === "records" || value === "plan") onViewChange(value);
+        }}
+      >
+        <DialogHeader className="recurring-detail-header">
+          <DialogTitle className="truncate text-sm">{plan.title}</DialogTitle>
+          <TabsList className="recurring-detail-tabs" aria-label="持久计划详情">
+            <TabsTrigger value="records">打卡记录</TabsTrigger>
+            <TabsTrigger value="plan">计划内容</TabsTrigger>
+          </TabsList>
+          <div ref={setToolbar} hidden={view !== "plan"} />
+          <DialogClose
+            render={
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={busy ? "正在保存计划" : "关闭详情"}
+                disabled={busy}
+              />
+            }
+          >
+            {busy ? (
+              <LoaderCircle className="spin" aria-hidden="true" />
+            ) : (
+              <X aria-hidden="true" />
+            )}
+          </DialogClose>
+        </DialogHeader>
+        <TabsContent value="records" className="recurring-detail-body">
+          <PunchInWallSection
+            plan={plan}
+            totalDays={totalDays}
+            todayDate={todayDate}
+            onReloadBoard={onReloadBoard}
+          />
+        </TabsContent>
+        <TabsContent value="plan" className="min-h-0" keepMounted>
+          {draft && (
+            <RecurringPlanEditor
+              ref={editorRef}
+              plan={draft}
+              embeddedDialog={dialog}
+              toolbarContainer={toolbar}
+              busy={busy}
+              onClose={onClose}
+              onSave={async (input) => {
+                const saved = await onSave(draft, input);
+                if (!saved) onViewChange("plan");
+                return saved;
+              }}
+            />
+          )}
+        </TabsContent>
+      </Tabs>
+    </DialogContent>
+  );
+}
+
+// 重新打开详情时先显示上次读取的记录，再同步最新数据。
 const recurringRecordsCache = new Map<string, RecurringHistory>();
+const weekdays = ["一", "二", "三", "四", "五", "六", "日"];
 
 function PunchInWallSection({
   plan,
+  totalDays,
+  todayDate,
   onReloadBoard,
 }: {
   plan: RecurringPlan;
+  totalDays: number;
+  todayDate: string;
   onReloadBoard?: () => void;
 }) {
   const [history, setHistory] = useState<RecurringHistory | null>(
@@ -510,19 +503,12 @@ function PunchInWallSection({
   const historyRequest = useRef(0);
   const checking = useRef(false);
   const cells = useRef(new Map<string, HTMLButtonElement>());
+  const wall = useRef<HTMLDivElement>(null);
   const [tooltip, setTooltip] = useState<{
     record: RecurringRecord;
     x: number;
     y: number;
   } | null>(null);
-
-  const todayDate = today();
-  const isPlanEnded = plan.end < todayDate || plan.status === "stopped";
-
-  const remainingDays = Math.max(
-    0,
-    history ? history.totalDays - history.passedDays : 0,
-  );
 
   useEffect(() => {
     setTooltip(null);
@@ -554,11 +540,7 @@ function PunchInWallSection({
   }, [plan, todayDate, retry]);
 
   const handleCheckin = async (record: RecurringRecord) => {
-    if (
-      checking.current ||
-      record.status === "upcoming" ||
-      record.status === "paused"
-    ) {
+    if (checking.current || record.status === "upcoming") {
       return;
     }
     checking.current = true;
@@ -580,132 +562,47 @@ function PunchInWallSection({
     }
   };
 
-  const totalPlanDays =
-    Math.round((Date.parse(plan.end) - Date.parse(plan.start)) / 86400000) + 1;
   const weekOffset = (new Date(plan.start).getUTCDay() + 6) % 7;
-  const skeletonWeeksCount = Math.ceil((weekOffset + totalPlanDays) / 7);
-
-  // Build calendar matrix (Monday..Sunday rows, weeks columns)
-  const calendarWeeks = (() => {
-    if (!history) return [];
-    const records = new Map(
-      history.records.map((record) => [record.date, record]),
-    );
-    // Inactive revision periods may be absent from history. Preserve their
-    // calendar positions rather than shifting subsequent dates to another day.
-    const allDays = Array.from(
-      { length: weekOffset + totalPlanDays },
-      (_, index): RecurringRecord | null =>
-        index < weekOffset
-          ? null
-          : (records.get(addDays(plan.start, index - weekOffset)) ?? null),
-    );
-    const trailingCount = (7 - (allDays.length % 7)) % 7;
-    for (let i = 0; i < trailingCount; i++) {
-      allDays.push(null);
-    }
-
-    const weeks: {
-      weekIndex: number;
-      days: (RecurringRecord | null)[];
-    }[] = [];
-
-    for (let i = 0; i < allDays.length; i += 7) {
-      weeks.push({
-        weekIndex: i / 7,
-        days: allDays.slice(i, i + 7),
-      });
-    }
-    return weeks;
-  })();
-
-  const months = calendarWeeks.flatMap((week) => {
-    const date = Array.from({ length: 7 }, (_, row) => {
-      const dayOffset = week.weekIndex * 7 + row - weekOffset;
-      return dayOffset < 0 || dayOffset >= totalPlanDays
-        ? ""
-        : addDays(plan.start, dayOffset);
-    }).find(
-      (date) =>
-        date &&
-        date <= plan.end &&
-        (date.endsWith("-01") || date === plan.start),
-    );
-    return date
-      ? [{ index: week.weekIndex, label: `${Number(date.slice(5, 7))}月` }]
-      : [];
-  });
-
-  const completionRate = history
-    ? history.passedDays > 0
-      ? Math.round((history.completedDays / history.passedDays) * 100)
-      : 0
+  const weekCount = Math.ceil((weekOffset + totalDays) / 7);
+  const showDates = weekCount <= 6;
+  const records = new Map(
+    history?.records.map((record) => [record.date, record]),
+  );
+  const calendarWeeks = Array.from({ length: weekCount }, (_, week) =>
+    weekdays.map((_, weekday) => {
+      const offset = week * 7 + weekday - weekOffset;
+      return offset >= 0 && offset < totalDays
+        ? addDays(plan.start, offset)
+        : null;
+    }),
+  );
+  const completionRate = history?.passedDays
+    ? Math.round((history.completedDays / history.passedDays) * 100)
     : 0;
 
   const metrics = [
+    { label: "达成率", value: `${completionRate}%` },
+    { label: "已打卡", value: history?.completedDays },
     {
-      label: "达成率",
-      value: `${completionRate}%`,
-      detail: history && `已过 ${history.passedDays} / ${history.totalDays} 天`,
-    },
-    {
-      label: "已打卡天数",
-      value: history?.completedDays,
-      detail: isPlanEnded
-        ? "全周期已结项"
-        : remainingDays
-          ? `剩余 ${remainingDays} 天`
-          : "今日最后一天",
-    },
-    {
-      label: "漏打卡天数",
+      label: "漏打卡",
       value: history?.missedDays,
-      detail: isPlanEnded
-        ? "历史遗留未打卡"
-        : history?.missedDays
-          ? "点击格子可随时补卡"
-          : "全勤无遗漏",
       highlight: Boolean(history?.missedDays),
     },
-    {
-      label: isPlanEnded ? "最终连续" : "当前连续",
-      value: history?.currentStreak,
-      detail: isPlanEnded
-        ? "周期收官连续天数"
-        : history?.currentStreak
-          ? "保持每日好势头"
-          : "今日打卡重启连续",
-      icon: (
-        <Flame
-          size={15}
-          className="metric-icon streak-flame"
-          style={history ? undefined : { opacity: 0.25 }}
-        />
-      ),
-    },
-    {
-      label: "最长连续",
-      value: history?.longestStreak,
-      detail: "历史最高纪录",
-      icon: (
-        <Trophy
-          size={14}
-          className="metric-icon streak-trophy"
-          style={history ? undefined : { opacity: 0.25 }}
-        />
-      ),
-    },
+    { label: "当前连续", value: history?.currentStreak },
+    { label: "最长连续", value: history?.longestStreak },
   ];
 
   const showCellTooltip = (
     button: HTMLButtonElement,
     record: RecurringRecord,
   ) => {
+    const area = wall.current?.getBoundingClientRect();
+    if (!area) return;
     const rect = button.getBoundingClientRect();
     setTooltip({
       record,
-      x: rect.left + rect.width / 2,
-      y: rect.top - 8,
+      x: rect.left + rect.width / 2 - area.left,
+      y: rect.top - area.top - 8,
     });
   };
 
@@ -727,11 +624,13 @@ function PunchInWallSection({
       setTooltip(null);
       return;
     }
+    const horizontalStep = showDates ? 1 : 7;
+    const verticalStep = showDates ? 7 : 1;
     const steps: Record<string, number> = {
-      ArrowLeft: -7,
-      ArrowRight: 7,
-      ArrowUp: -1,
-      ArrowDown: 1,
+      ArrowLeft: -horizontalStep,
+      ArrowRight: horizontalStep,
+      ArrowUp: -verticalStep,
+      ArrowDown: verticalStep,
     };
     let target: string;
     if (event.key === "Home") target = history.records[0].date;
@@ -766,8 +665,6 @@ function PunchInWallSection({
         return "今日待打卡";
       case "upcoming":
         return "未开始";
-      case "paused":
-        return "暂停期";
     }
   };
 
@@ -776,41 +673,48 @@ function PunchInWallSection({
     if (record.status === "completed") return "点击取消打卡";
     if (record.status === "pending") return "点击完成今日打卡";
     if (record.status === "upcoming") return "未来日期，暂不可打卡";
-    if (record.status === "paused") return "该日期处于暂停状态";
     return "";
   };
 
   return (
-    <section className="recurring-layer-bottom" aria-label="打卡墙">
-      <div className="punch-wall-card">
-        {/* 打卡墙头部 */}
-        <header className="punch-wall-header">
-          <div className="punch-wall-title-area">
-            <span className="punch-wall-badge">
-              <CalendarCheck size={14} />
-              打卡活跃墙
-            </span>
-            <div className="punch-wall-title-row">
-              <h3>{plan.title}</h3>
-              <span className="punch-wall-date-range">
-                {plan.start.replaceAll("-", "/")} —{" "}
-                {plan.end.replaceAll("-", "/")}
-                {history && ` · 共 ${history.totalDays} 天`}
-              </span>
-              {isPlanEnded && (
-                <span className="punch-wall-ended-pill">已到期结项</span>
-              )}
-              {isFetching && history && (
-                <span
-                  className="punch-wall-syncing"
-                  title="正在静默校验最新打卡记录"
-                >
-                  <LoaderCircle size={12} className="spin" />
-                  <span className="syncing-text">更新中</span>
-                </span>
-              )}
+    <div className="punch-wall-card" ref={wall}>
+      {(history || !error) && (
+        <dl className="punch-wall-metrics" aria-label="打卡统计">
+          {metrics.map((metric, index) => (
+            <div
+              key={metric.label}
+              className={cn("punch-metric", metric.highlight && "has-missed")}
+            >
+              <dt>{metric.label}</dt>
+              <dd>
+                {history ? (
+                  <>
+                    <strong>{metric.value}</strong>
+                    {index !== 0 && <span>天</span>}
+                  </>
+                ) : (
+                  <span className="metric-skeleton-val" aria-hidden="true" />
+                )}
+              </dd>
             </div>
-          </div>
+          ))}
+        </dl>
+      )}
+
+      <section className="punch-calendar-panel" aria-label="打卡记录">
+        <header className="punch-calendar-header">
+          <h3>打卡记录</h3>
+          {isFetching && (
+            <span className="punch-wall-syncing" role="status">
+              <LoaderCircle size={13} className="spin" aria-hidden="true" />
+              {history ? "更新中" : "加载中"}
+            </span>
+          )}
+          {!isFetching && history && (
+            <span>
+              已过 {history.passedDays} / {history.totalDays} 天
+            </span>
+          )}
         </header>
 
         {error && (
@@ -823,83 +727,65 @@ function PunchInWallSection({
         )}
 
         {(history || !error) && (
-          <div className={`punch-wall-metrics${history ? "" : " skeleton"}`}>
-            {metrics.map((metric) => (
-              <div
-                key={metric.label}
-                className={`metric-box${metric.highlight ? " has-missed" : ""}`}
-              >
-                <span className="metric-value">
-                  {history ? (
-                    metric.value
-                  ) : (
-                    <span className="metric-skeleton-val" />
-                  )}
-                  {metric.icon}
-                </span>
-                <span className="metric-label">{metric.label}</span>
-                <span className="metric-sub">
-                  {history ? (
-                    metric.detail
-                  ) : (
-                    <span className="metric-skeleton-sub" />
-                  )}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-
-        {history ? (
           <>
-            {/* 打卡热力日历网格 */}
-            <div ref={showScrollbarOnScroll} className="activity-scroller">
+            <div
+              className="punch-calendar-scroll"
+              onScroll={handleCellMouseLeave}
+            >
               <div
-                className="activity-calendar"
-                style={
-                  {
-                    "--activity-weeks": calendarWeeks.length,
-                  } as CSSProperties
-                }
+                className={cn("punch-calendar", showDates && "show-dates")}
+                style={{ "--punch-weeks": weekCount } as CSSProperties}
+                role="group"
+                aria-label="按天打卡记录，使用方向键移动"
+                aria-hidden={!history}
               >
-                <div
-                  className="heatmap-columns"
-                  role="group"
-                  aria-label="按天完成热力图，左右方向键切换周，上下方向键切换天"
-                >
-                  {calendarWeeks.map((week) => (
-                    <div className="heatmap-week" key={week.weekIndex}>
-                      {week.days.map((day, dayIndex) => {
+                <div className="punch-weekdays" aria-hidden="true">
+                  {weekdays.map((weekday) => (
+                    <span key={weekday}>{weekday}</span>
+                  ))}
+                </div>
+                <div className="punch-weeks">
+                  {calendarWeeks.map((week, index) => (
+                    <div className="punch-week" key={index}>
+                      {week.map((date, dayIndex) => {
+                        const day = date ? records.get(date) : undefined;
+                        // 无记录的日期保留位置，避免计划调整后星期错位。
                         if (!day) {
                           return (
                             <span
-                              key={`outside-${dayIndex}`}
-                              className="heatmap-cell outside-range"
+                              key={date ?? dayIndex}
+                              className={cn(
+                                "punch-day",
+                                !history && date && "skeleton-cell",
+                              )}
                               aria-hidden="true"
                             />
                           );
                         }
 
-                        const isToday = day.date === todayDate;
-                        const isChecking = checkingDate === day.date;
-                        const isClickable =
-                          day.status === "completed" ||
-                          day.status === "missed" ||
-                          day.status === "pending";
-
+                        const dayOfMonth = Number(day.date.slice(8));
+                        const label =
+                          day.date === plan.start || dayOfMonth === 1
+                            ? `${Number(day.date.slice(5, 7))}/${dayOfMonth}`
+                            : dayOfMonth;
                         return (
                           <Button
                             variant="ghost"
                             key={day.date}
                             type="button"
-                            className={`heatmap-cell ${day.status} ${isToday ? "is-today" : ""} ${isChecking ? "is-checking" : ""}`}
+                            className="punch-day"
+                            data-status={day.status}
+                            data-today={day.date === todayDate || undefined}
+                            data-checking={
+                              checkingDate === day.date || undefined
+                            }
                             ref={(button) => {
                               if (button) cells.current.set(day.date, button);
                               else cells.current.delete(day.date);
                             }}
                             tabIndex={day.date === focusDate ? 0 : -1}
                             aria-disabled={
-                              !isClickable || checkingDate !== null
+                              day.status === "upcoming" || checkingDate !== null
                             }
                             onClick={() => void handleCheckin(day)}
                             onKeyDown={(event) =>
@@ -910,271 +796,95 @@ function PunchInWallSection({
                               showCellTooltip(event.currentTarget, day);
                             }}
                             onBlur={handleCellMouseLeave}
-                            onMouseEnter={(e) =>
-                              showCellTooltip(e.currentTarget, day)
+                            onMouseEnter={(event) =>
+                              showCellTooltip(event.currentTarget, day)
                             }
                             onMouseLeave={handleCellMouseLeave}
                             aria-label={`${day.date}，${statusName(day.status)}`}
-                          />
+                          >
+                            {showDates && label}
+                          </Button>
                         );
                       })}
                     </div>
                   ))}
                 </div>
-                <div className="heatmap-months" aria-hidden="true">
-                  {months.map((month) => (
-                    <span
-                      key={month.index}
-                      style={{
-                        gridColumn: `${month.index + 1} / span ${Math.min(2, calendarWeeks.length - month.index)}`,
-                      }}
-                    >
-                      {month.label}
-                    </span>
-                  ))}
-                </div>
+                {!showDates && (
+                  <div className="punch-months" aria-hidden="true">
+                    {calendarWeeks.map((week, index) => {
+                      const start =
+                        week.find((date) => date?.endsWith("-01")) ??
+                        week.find((date) => date === plan.start);
+                      return (
+                        start && (
+                          <span key={start} style={{ gridColumn: index + 1 }}>
+                            {Number(start.slice(5, 7))}月
+                          </span>
+                        )
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             </div>
 
-            {/* 浮动提示框 */}
-            {tooltip && (
-              <div
-                className="punch-tooltip"
-                style={{
-                  left: tooltip.x,
-                  top: tooltip.y,
-                }}
-              >
-                <div className="tooltip-date">
-                  {dateLabel(tooltip.record.date, true)}
-                </div>
-                <div className="tooltip-status-row">
-                  <span className={`status-pill ${tooltip.record.status}`}>
-                    {statusName(tooltip.record.status)}
+            {history && (
+              <footer className="punch-wall-footer">
+                <div className="punch-legend">
+                  <span>
+                    <i className="punch-swatch" data-status="completed" />
+                    已打卡
                   </span>
-                  <span className="action-hint">
-                    {actionHint(tooltip.record)}
+                  <span>
+                    <i className="punch-swatch" data-status="missed" />
+                    漏打卡
+                  </span>
+                  <span>
+                    <i className="punch-swatch" data-status="pending" />
+                    今日待打卡
+                  </span>
+                  <span>
+                    <i className="punch-swatch" data-status="upcoming" />
+                    未开始
                   </span>
                 </div>
-              </div>
+              </footer>
             )}
           </>
-        ) : (
-          !error && (
-            <div className="activity-scroller">
-              <div
-                className="activity-calendar"
-                style={
-                  {
-                    "--activity-weeks": skeletonWeeksCount,
-                  } as CSSProperties
-                }
-              >
-                <div className="heatmap-columns skeleton" aria-hidden="true">
-                  {Array.from({ length: skeletonWeeksCount }).map((_, wIdx) => (
-                    <div className="heatmap-week" key={wIdx}>
-                      {Array.from({ length: 7 }).map((_, dIdx) => (
-                        <span
-                          key={dIdx}
-                          className="heatmap-cell skeleton-cell"
-                          aria-hidden="true"
-                        />
-                      ))}
-                    </div>
-                  ))}
-                </div>
-                <div
-                  className="heatmap-months skeleton-months"
-                  aria-hidden="true"
-                >
-                  <span style={{ gridColumn: "1 / span 2" }}>
-                    {Number(plan.start.slice(5, 7))}月
-                  </span>
-                </div>
-              </div>
-            </div>
-          )
         )}
-        {(history || !error) && (
-          <footer className="punch-wall-footer">
-            <div className="punch-legend">
-              <span className="legend-item">
-                <i className="heatmap-cell completed" />
-                已打卡
-              </span>
-              <span className="legend-item">
-                <i className="heatmap-cell missed" />
-                漏打卡（可补卡）
-              </span>
-              <span className="legend-item">
-                <i className="heatmap-cell pending is-today" />
-                今日待打卡
-              </span>
-              <span className="legend-item">
-                <i className="heatmap-cell upcoming" />
-                未开始
-              </span>
-              {history?.records.some((r) => r.status === "paused") && (
-                <span className="legend-item">
-                  <i className="heatmap-cell paused" />
-                  暂停中
-                </span>
-              )}
-            </div>
+      </section>
 
-            <div className="punch-tip">
-              {!history ? (
-                <>
-                  <LoaderCircle size={13} className="spin" />
-                  <span>正在加载打卡记录…</span>
-                </>
-              ) : (
-                <>
-                  <AlertCircle size={13} />
-                  <span>
-                    {isPlanEnded ? (
-                      <>
-                        提示：该计划已<strong>结项归档</strong>
-                        ，仍可补齐历史活动日期的打卡；暂停或停止期间不可打卡。
-                      </>
-                    ) : (
-                      <>
-                        提示：点击任意<strong>漏打卡</strong>
-                        日期可立即补卡；点击
-                        <strong>已打卡</strong>日期可取消。
-                      </>
-                    )}
-                  </span>
-                </>
-              )}
-            </div>
-          </footer>
-        )}
-      </div>
-    </section>
-  );
-}
+      {tooltip && (
+        <div
+          className="punch-tooltip"
+          aria-hidden="true"
+          style={{
+            left: `clamp(5.5rem, ${tooltip.x}px, 100% - 5.5rem)`,
+            top: tooltip.y,
+          }}
+        >
+          <strong>{dateLabel(tooltip.record.date, true)}</strong>
+          <span>
+            {statusName(tooltip.record.status)} · {actionHint(tooltip.record)}
+          </span>
+        </div>
+      )}
 
-function RecurringEditor({
-  plan,
-  busy,
-  onCancel,
-  onSave,
-}: {
-  plan: RecurringPlan | null;
-  busy: boolean;
-  onCancel: () => void;
-  onSave: (input: Record<string, unknown>) => Promise<void>;
-}) {
-  const [title, setTitle] = useState(plan?.title || "");
-  const [notes, setNotes] = useState(plan?.notes || "");
-  const [start, setStart] = useState(plan?.start || today());
-  const [mode, setMode] = useState("days");
-  const [days, setDays] = useState(
-    plan
-      ? Math.round((Date.parse(plan.end) - Date.parse(plan.start)) / 86400000) +
-          1
-      : 30,
-  );
-  const [end, setEnd] = useState(plan?.end || addDays(today(), 29));
-  const selectedEnd =
-    mode === "days" && Number.isInteger(days) && days >= 1 && days <= 3651
-      ? addDays(start, days - 1)
-      : end;
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    await onSave(
-      plan
-        ? { title, notes, end: selectedEnd }
-        : { title, notes, start, end: selectedEnd },
-    );
-  }
-  return (
-    <form className="recurring-editor" onSubmit={(event) => void submit(event)}>
-      <h2>{plan ? "修改目标 · 明日起生效" : "新建持久目标"}</h2>
-      <fieldset disabled={busy}>
-        <Label>
-          目标
-          <Input
-            autoFocus
-            name="title"
-            required
-            maxLength={160}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-            placeholder="例如：每天读书 30 分钟"
-          />
-        </Label>
-        <Label>
-          备注
-          <Textarea
-            maxLength={1000}
-            rows={2}
-            value={notes}
-            onChange={(e) => setNotes(e.target.value)}
-          />
-        </Label>
-        <div className="recurring-form-row">
-          <DatePicker
-            label="开始日期"
-            min={today()}
-            disabled={busy || Boolean(plan)}
-            value={start}
-            onChange={setStart}
-          />
-          <Label>
-            持续方式
-            <NativeSelect
-              value={mode}
-              onChange={(e) => {
-                if (e.target.value === "days")
-                  setDays(
-                    Math.round(
-                      (Date.parse(end) - Date.parse(start)) / 86400000,
-                    ) + 1,
-                  );
-                else setEnd(selectedEnd);
-                setMode(e.target.value);
-              }}
-            >
-              <NativeSelectOption value="days">坚持多少天</NativeSelectOption>
-              <NativeSelectOption value="date">坚持到某天</NativeSelectOption>
-            </NativeSelect>
-          </Label>
-        </div>
-        {mode === "days" ? (
-          <Label>
-            坚持天数
-            <Input
-              type="number"
-              required
-              min={1}
-              max={3651}
-              step={1}
-              value={days || ""}
-              onChange={(e) => setDays(Number(e.target.value))}
-            />
-          </Label>
-        ) : (
-          <DatePicker
-            label="截止日期"
-            min={plan ? addDays(today(), 1) : start}
-            max={addDays(start, 3650)}
-            value={end}
-            disabled={busy}
-            onChange={setEnd}
-          />
-        )}
-        <div className="recurring-editor-footer">
-          <span>截至 {selectedEnd}（含当天）</span>
-          <div>
-            <Button variant="outline" type="button" onClick={onCancel}>
-              取消
-            </Button>
-            <Button type="submit">{busy ? "正在保存…" : "保存目标"}</Button>
-          </div>
-        </div>
-      </fieldset>
-    </form>
+      {plan.notes.trim() && (
+        <Collapsible className="punch-notes">
+          <CollapsibleTrigger
+            render={
+              <Button variant="ghost" className="w-full justify-between" />
+            }
+          >
+            计划说明
+            <ChevronDown data-icon="inline-end" aria-hidden="true" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <TaskNotePreview notes={plan.notes} className="punch-wall-notes" />
+          </CollapsibleContent>
+        </Collapsible>
+      )}
+    </div>
   );
 }

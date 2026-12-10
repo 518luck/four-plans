@@ -1,0 +1,41 @@
+.task-editor-form {
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+}
+
+.task-editor-form .diary-markdown-toolbar {
+  grid-column: 3;
+}
+
+.task-editor-header {
+  min-width: 0;
+  padding-inline-start: var(--diary-gutter);
+}
+
+.task-editor-controls {
+  grid-column: 4;
+  gap: 4px;
+}
+
+.task-editor-controls [aria-pressed="true"],
+.task-editor-controls [data-configured] {
+  background: var(--surface-muted);
+}
+
+@media (max-width: 440px) {
+  .task-editor-controls {
+    gap: 2px;
+    padding-inline-start: 4px;
+  }
+}
+
+@media (max-width: 360px) {
+  .task-editor-controls {
+    gap: 0;
+    padding-inline: 0 8px;
+  }
+
+  .task-editor-controls > button {
+    width: 28px;
+    padding-inline: 0;
+  }
+}

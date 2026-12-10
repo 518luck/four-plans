@@ -1,3 +1,4 @@
+import { beijingDate } from "../../shared/planDates.mts";
 import {
   useCallback,
   useEffect,
@@ -21,7 +22,7 @@ import {
   welcomeTopic,
   type SeenTopics,
 } from "../../shared/planConversation.mts";
-import { generateMascotSmallTalk, today } from "./api";
+import { generateMascotSmallTalk } from "./api";
 
 export type PlanTopic = NonNullable<ReturnType<typeof chooseOpening>>;
 const offerLifetime = 30_000;
@@ -121,7 +122,7 @@ export function usePlanOpening({
         clearGeneration();
         return since;
       }
-      const date = today();
+      const date = beijingDate();
       const currentBoard = board?.date === date ? board : null;
       const key = "four-plans-conversation-" + username;
       const previous = readSeen(key, date, seen.current);

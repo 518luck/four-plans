@@ -1,3 +1,4 @@
+import { beijingDate } from "../../shared/planDates.mts";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -16,7 +17,7 @@ import {
   MessageCircle,
   SlidersHorizontal,
 } from "lucide-react";
-import { request, today, type ReminderSettings } from "./api";
+import { request, type ReminderSettings } from "./api";
 import { ArrowDownToLine } from "./icons";
 import type { AccountUser } from "../../shared/contracts";
 import AccountProfilePanel from "./AccountProfilePanel";
@@ -128,7 +129,7 @@ export default function SettingsPage({
       );
       const link = document.createElement("a");
       link.href = url;
-      link.download = `四格计划-${today()}.json`;
+      link.download = `四格计划-${beijingDate()}.json`;
       link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       onNotify("计划已导出");

@@ -10,7 +10,7 @@ const task = (id, extra = {}) => ({
   bucket: "today",
   date,
   done: false,
-  priority: false,
+  importance: 1,
   version: 1,
   createdAt: `${date}T01:00:00Z`,
   updatedAt: `${date}T01:00:00Z`,
@@ -19,17 +19,10 @@ const task = (id, extra = {}) => ({
 function board(tasks = [], extra = {}) {
   return {
     date,
-    periods: {
-      today: { start: date, end: date },
-      three: { start: date, end: "2026-10-20" },
-      week: { start: "2026-10-12", end: date },
-      month: { start: "2026-10-01", end: "2026-10-31" },
-    },
     buckets: { today: tasks, three: [], week: [], month: [] },
-    carryovers: [],
-    cancelled: [],
     trash: [],
     recurringPlans: [],
+    endedRecurringPlans: [],
     syncedAt: `${date}T01:00:00Z`,
     statistics: {
       totalPlans: tasks.length,
@@ -95,13 +88,12 @@ test("refresh rebases pending changes without counting a server-confirmed comple
   assert.equal(updates.snapshot().statistics.completedPlans, 1);
 });
 
-test("rescheduling a carryover uses authoritative placement without duplicating it", () => {
+test("rescheduling a trashed plan uses authoritative placement without duplicating it", () => {
   const overdue = task("overdue", { bucket: "three", date: "2026-10-10" });
-  const updates = fixture([], { carryovers: [overdue] });
+  const updates = fixture([], { trash: [overdue] });
   updates.begin(overdue, {
     bucket: "three",
     date: "2026-10-19",
-    cancelledAt: "",
   });
   assert.equal(updates.snapshot().buckets.three.length, 0);
   const moved = { ...overdue, date: "2026-10-19", version: 2 };
@@ -109,7 +101,7 @@ test("rescheduling a carryover uses authoritative placement without duplicating 
   const authoritative = board();
   authoritative.buckets.three = [moved];
   updates.replace(authoritative);
-  assert.equal(updates.snapshot().carryovers.length, 0);
+  assert.equal(updates.snapshot().trash.length, 0);
   assert.deepEqual(updates.snapshot().buckets.three, [moved]);
 });
 
@@ -122,60 +114,96 @@ test("moving a today task to tomorrow removes it as soon as the saved board arri
   assert.equal(updates.snapshot().buckets.today.length, 0);
 });
 
-test("canonical PATCH buckets cannot corrupt a displayed automatic promotion", () => {
-  const promoted = task("a");
-  const updates = fixture([promoted]);
-  updates.begin(promoted, { done: true });
-  updates.finish("a", {
-    ...promoted,
-    bucket: "three",
-    date: "2026-10-16",
-    done: true,
-    version: 2,
-  });
+test("moving a task waits for the board to confirm its new bucket", () => {
+  const original = task("a");
+  const updates = fixture([original]);
+  const moved = { ...original, bucket: "three", version: 2 };
+  updates.begin(original, { bucket: "three" });
+  assert.equal(find(updates, "a").bucket, "today");
+  updates.finish("a", moved);
   assert.equal(find(updates, "a").bucket, "today");
   const canonical = board([]);
-  canonical.buckets.three = [
-    {
-      ...promoted,
-      bucket: "three",
-      date: "2026-10-16",
-      done: true,
-      version: 2,
-    },
-  ];
+  canonical.buckets.three = [moved];
   updates.replace(canonical);
   assert.equal(updates.snapshot().buckets.today.length, 0);
-  assert.equal(updates.snapshot().buckets.three[0].done, true);
+  assert.deepEqual(updates.snapshot().buckets.three, [moved]);
 });
 
-test("cancelling a plan avoids optimistic updates until confirmed by the server", () => {
-  const a = task("a");
-  const updates = fixture([a]);
-  updates.begin(a, { cancelledAt: `${date}T02:00:00Z` });
-  assert.equal(updates.snapshot().buckets.today.length, 1);
-  assert.equal(updates.snapshot().cancelled.length, 0);
-  assert.equal(updates.snapshot().statistics.totalPlans, 1);
-  const cancelled = { ...a, cancelledAt: `${date}T02:00:00Z`, version: 2 };
-  updates.finish("a", cancelled);
-  assert.equal(updates.snapshot().buckets.today.length, 1);
-  const authoritative = board([]);
-  authoritative.cancelled = [cancelled];
-  updates.replace(authoritative);
-  assert.equal(updates.snapshot().buckets.today.length, 0);
-  assert.equal(updates.snapshot().cancelled.length, 1);
-});
-
-test("a failed priority change preserves the prior focus without mutating confirmed data", () => {
-  const a = task("a", { priority: true }),
+test("an optimistic importance change sorts the task without changing other ratings and rolls back on failure", () => {
+  const a = task("a", { importance: 3 }),
     b = task("b");
   const updates = fixture([a, b]);
-  updates.begin(b, { priority: true, bucket: b.bucket, date: b.date });
-  assert.equal(find(updates, "a").priority, false);
+  updates.begin(b, { importance: 5 });
+  assert.deepEqual(
+    updates.snapshot().buckets.today.map((task) => task.id),
+    ["b", "a"],
+  );
+  assert.equal(find(updates, "a").importance, 3);
   updates.finish("b");
-  assert.equal(find(updates, "a").priority, true);
-  assert.equal(find(updates, "b").priority, false);
-  assert.equal(a.priority, true);
+  assert.deepEqual(
+    updates.snapshot().buckets.today.map((task) => task.id),
+    ["a", "b"],
+  );
+  assert.equal(find(updates, "b").importance, 1);
+});
+
+test("saving a task without a reminder clears the previous optional fields before the next refresh", () => {
+  const saved = task("a", { version: 2, reminderAdvance: 0 });
+  const original = {
+    ...saved,
+    version: 1,
+    reminderDate: date,
+    reminderTime: "09:00",
+    remindedAt: `${date}T01:00:00Z`,
+  };
+  const updates = fixture([original]);
+  updates.begin(original, { reminderTime: "" });
+  updates.finish("a", saved);
+  assert.deepEqual(find(updates, "a"), saved);
+});
+
+test("the sidebar drops a cancelled, moved or completed reminder even if the refresh fails", () => {
+  const original = task("a", { reminderTime: "11:00", reminderDate: date });
+  const nextReminder = {
+    taskId: original.id,
+    title: original.title,
+    at: `${date}T03:00:00.000Z`,
+  };
+  for (const change of [
+    { reminderTime: "" },
+    { done: true },
+    { reminderTime: "12:00" },
+    { date: "2026-10-19", reminderDate: "2026-10-19" },
+  ]) {
+    const updates = fixture([original], { nextReminder });
+    updates.begin(original, change);
+    updates.finish(original.id, { ...original, ...change, version: 2 });
+    assert.equal(updates.snapshot().nextReminder, undefined);
+  }
+});
+
+test("the sidebar keeps unrelated reminders, rolls back failures and reflects a renamed task", () => {
+  const original = task("a", { reminderTime: "11:00" });
+  const sameTitle = { ...original, id: "b" };
+  const nextReminder = {
+    taskId: original.id,
+    title: original.title,
+    at: `${date}T03:00:00.000Z`,
+  };
+  const updates = fixture([original, sameTitle], { nextReminder });
+  updates.begin(sameTitle, { done: true });
+  updates.finish("b", { ...sameTitle, done: true, version: 2 });
+  assert.deepEqual(updates.snapshot().nextReminder, nextReminder);
+  updates.begin(original, { done: true });
+  assert.equal(updates.snapshot().nextReminder, undefined);
+  updates.finish("a");
+  assert.deepEqual(updates.snapshot().nextReminder, nextReminder);
+  updates.begin(original, { title: "更新标题" });
+  updates.finish("a", { ...original, title: "更新标题", version: 2 });
+  assert.deepEqual(updates.snapshot().nextReminder, {
+    ...nextReminder,
+    title: "更新标题",
+  });
 });
 
 test("pending changes from another date do not leak into the current view", () => {
@@ -210,13 +238,13 @@ test("a late PATCH cannot overwrite a newer confirmed version", () => {
   const updates = fixture([a]);
   updates.begin(a, { done: true });
   updates.replace(
-    board([{ ...a, title: "newer title", version: 3, priority: true }]),
+    board([{ ...a, title: "newer title", version: 3, importance: 4 }]),
   );
   updates.finish("a", { ...a, title: "old title", done: true, version: 2 });
   assert.equal(find(updates, "a").version, 3);
   assert.equal(find(updates, "a").title, "newer title");
   assert.equal(find(updates, "a").done, false);
-  assert.equal(find(updates, "a").priority, true);
+  assert.equal(find(updates, "a").importance, 4);
 });
 
 test("a late PATCH cannot change a newly opened session after clear", () => {

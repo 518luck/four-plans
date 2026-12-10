@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { fixture, origin } from "./fixture.mjs";
+import { applyMigration, fixture, origin } from "./fixture.mjs";
 
 async function reminders(t, outbound) {
   const notifications = [];
@@ -56,19 +56,71 @@ async function reminders(t, outbound) {
   };
 }
 
-test("week and month reminders retain the chosen day instead of the period start", async (t) => {
+test("each reminder keeps its effective day and uses the board's exact bucket name", async (t) => {
   const f = await reminders(t);
-  for (const [bucket, normalized] of [
-    ["week", "2026-10-12"],
-    ["month", "2026-10-01"],
-  ]) {
+  for (const bucket of ["today", "three", "week", "month"]) {
     const task = await f.create({ bucket });
-    assert.equal(task.date, normalized);
+    assert.equal(task.date, "2026-10-13");
     assert.equal(task.reminderDate, "2026-10-13");
   }
   await f.trigger();
   await f.trigger();
-  assert.equal(f.notifications.length, 2);
+  assert.deepEqual(
+    f.notifications
+      .map(({ content }) =>
+        content.post.zh_cn.content[0][0].text.split("\n").at(-1),
+      )
+      .sort(),
+    [
+      "📌 类别：今天计划",
+      "📌 类别：三天计划",
+      "📌 类别：周计划",
+      "📌 类别：月计划",
+    ].sort(),
+  );
+});
+
+test("expired plans no longer appear in upcoming reminders or send notifications", async (t) => {
+  const f = await reminders(t);
+  const expired = await f.create({
+    bucket: "week",
+    date: "2026-10-06",
+    reminderDate: "2026-10-13",
+  });
+  const board = await f.board();
+  assert.equal(board.trash[0].id, expired.id);
+  assert.equal(board.nextReminder, undefined);
+  await f.trigger();
+  assert.equal(f.notifications.length, 0);
+  const restored = await f.send("POST", `/api/trash/${expired.id}/restore`, {
+    version: expired.version,
+    bucket: "today",
+  });
+  assert.equal(restored.status, 204);
+  await f.trigger();
+  assert.equal(f.notifications.length, 1);
+});
+
+test("reminder defaults reject the same invalid advances as individual tasks", async (t) => {
+  const f = await reminders(t);
+  for (const minutes of [-1, 0.5, 121, "无效"]) {
+    const settings = await f.send("PUT", "/api/settings/reminder", {
+      enabled: false,
+      defaultAdvance: minutes,
+    });
+    assert.equal(settings.status, 400, String(minutes));
+    const task = await f.send("POST", "/api/tasks", {
+      title: "提前提醒",
+      bucket: "today",
+      date: "2026-10-13",
+      reminderTime: "09:00",
+      reminderAdvance: minutes,
+    });
+    assert.equal(task.status, 400, String(minutes));
+  }
+  const { reminderSettings } = await f.board();
+  assert.equal(reminderSettings.enabled, true);
+  assert.equal(reminderSettings.defaultAdvance, 0);
 });
 
 test("reminder date can change independently, survive edits and follow rescheduling", async (t) => {
@@ -83,7 +135,7 @@ test("reminder date can change independently, survive edits and follow reschedul
     bucket: "today",
     date: "2026-10-13",
     reminderDate: "2026-10-13",
-    priority: true,
+    importance: 4,
   });
   assert.ok(
     task.remindedAt,
@@ -96,10 +148,9 @@ test("reminder date can change independently, survive edits and follow reschedul
     date: "2026-10-12",
     reminderDate: "2026-10-13",
   });
-  // A plan-date change with no explicit reminder date follows the requested day,
-  // even if it normalizes back to the same week.
+  // Without an explicit reminder date, rescheduling moves the reminder too.
   task = await f.patch(task, { date: "2026-10-16" });
-  assert.equal(task.date, "2026-10-12");
+  assert.equal(task.date, "2026-10-16");
   assert.equal(task.reminderDate, "2026-10-16");
   assert.ok(!task.remindedAt);
   task = await f.patch(task, { reminderTime: "" });
@@ -175,11 +226,7 @@ test("reminder-date migration preserves existing dates and delivered state", asy
     new URL("../migrations/0004_add_reminder_date.sql", import.meta.url),
     "utf8",
   );
-  for (const sql of migration
-    .split(";")
-    .map((s) => s.trim())
-    .filter(Boolean))
-    await f.db.prepare(sql).run();
+  await applyMigration(f.db, migration);
   const after = await f.db
     .prepare("SELECT * FROM tasks WHERE id=?")
     .bind(task.id)

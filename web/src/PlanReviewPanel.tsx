@@ -1,56 +1,53 @@
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
-import type { Board, Task } from "./api";
-import { FilterToggleGroup } from "./interactions";
-import ReschedulePanel, { type RescheduleActions } from "./ReschedulePanel";
+import type {
+  Board,
+  Bucket,
+  PlanPurgeTarget,
+  RecurringPlan,
+  Task,
+} from "./api";
+import ConfirmDialog from "./ConfirmDialog";
+import type { RecurringPlanActions } from "./RecurringPanel";
+import RecurringPlanEditor from "./RecurringPlanEditor";
+import RecurringRestoreDialog from "./RecurringRestoreDialog";
 import TrashPlanList from "./TrashPlanList";
-import "./reschedule.css";
+import "./trash.css";
 
-interface PlanReviewPanelProps extends RescheduleActions {
+interface PlanReviewPanelProps {
   board: Board | null;
   offline: boolean;
   onRetry: () => void;
-  onRestore: (task: Task) => void;
+  onEdit: (task: Task) => void;
+  onRestore: (task: Task, bucket?: Bucket) => void;
+  onRestoreRecurring: (
+    plan: RecurringPlan,
+    schedule: Pick<RecurringPlan, "start" | "end">,
+  ) => Promise<boolean>;
   onPurge: (task: Task) => void;
+  onPurgeSelected: (items: PlanPurgeTarget[]) => Promise<boolean>;
+  recurringActions: RecurringPlanActions;
 }
 
 export default function PlanReviewPanel({
   board,
   offline,
   onRetry,
+  onEdit,
   onRestore,
+  onRestoreRecurring,
   onPurge,
-  ...rescheduleActions
+  onPurgeSelected,
+  recurringActions,
 }: PlanReviewPanelProps) {
-  const [section, setSection] = useState<"reschedule" | "trash">("reschedule");
+  const [editing, setEditing] = useState<RecurringPlan | null>(null);
+  const [restoring, setRestoring] = useState<RecurringPlan | null>(null);
+  const [purging, setPurging] = useState<RecurringPlan | null>(null);
+  const { busy, onSave } = recurringActions;
 
   return (
-    <div className="plan-page reschedule-panel">
-      <header className="reschedule-heading">
-        <div className="reschedule-heading-main">
-          <h1>找回计划</h1>
-          <p className="reschedule-subtitle">
-            {section === "reschedule"
-              ? "把未按时完成或已取消的计划放入今天，也可以另选日期。"
-              : "已删除的计划会一直保留。恢复时保留原日期和状态，永久删除后无法找回。"}
-          </p>
-        </div>
-        <FilterToggleGroup
-          ariaLabel="找回计划"
-          value={section}
-          onChange={setSection}
-          items={[
-            {
-              value: "reschedule",
-              label: "待重新安排",
-              count: board
-                ? board.carryovers.length + board.cancelled.length
-                : undefined,
-            },
-            { value: "trash", label: "回收站", count: board?.trash.length },
-          ]}
-        />
-      </header>
+    <div className="plan-page trash-page gap-4">
+      <h1>回收站</h1>
       {!board ? (
         <div className="plan-empty-state" role="status">
           <p>{offline ? "暂时无法读取计划。" : "正在读取计划…"}</p>
@@ -60,18 +57,52 @@ export default function PlanReviewPanel({
             </Button>
           )}
         </div>
-      ) : section === "trash" ? (
+      ) : (
         <TrashPlanList
-          tasks={board.trash}
-          busy={rescheduleActions.busy}
+          board={board}
+          busy={busy}
+          onEdit={onEdit}
           onRestore={onRestore}
           onPurge={onPurge}
+          onPurgeSelected={onPurgeSelected}
+          onEditRecurring={setEditing}
+          onRestoreRecurring={setRestoring}
+          onPurgeRecurring={setPurging}
         />
-      ) : (
-        <ReschedulePanel
-          carryovers={board.carryovers}
-          cancelled={board.cancelled}
-          {...rescheduleActions}
+      )}
+      {editing && (
+        <RecurringPlanEditor
+          key={editing.id}
+          plan={editing}
+          fromTrash
+          busy={busy}
+          onClose={() => setEditing(null)}
+          onSave={(input) => onSave(editing, input)}
+        />
+      )}
+      {purging && (
+        <ConfirmDialog
+          title="永久删除这项持久计划？"
+          description={`「${purging.title}」及其生成的每日任务和打卡记录将被永久删除。`}
+          action="永久删除"
+          busy={busy}
+          onCancel={() => setPurging(null)}
+          onConfirm={async () => {
+            if (await onPurgeSelected([{ source: "recurring", plan: purging }]))
+              setPurging(null);
+          }}
+        />
+      )}
+      {restoring && (
+        <RecurringRestoreDialog
+          key={restoring.id}
+          plan={restoring}
+          busy={busy}
+          onClose={() => setRestoring(null)}
+          onRestore={async (schedule) => {
+            if (await onRestoreRecurring(restoring, schedule))
+              setRestoring(null);
+          }}
         />
       )}
     </div>

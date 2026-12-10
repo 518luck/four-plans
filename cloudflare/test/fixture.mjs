@@ -18,7 +18,11 @@ export async function applyMigration(db, sql) {
   );
   await db.batch(statements);
 }
-export async function fixture(t, overrides = {}) {
+export async function fixture(
+  t,
+  overrides = {},
+  migrationCount = migrations.length,
+) {
   const persist = await mkdtemp(path.join(tmpdir(), "four-plans-d1-"));
   const options = {
     modules: true,
@@ -45,7 +49,8 @@ export async function fixture(t, overrides = {}) {
     await rm(persist, { recursive: true, force: true });
   });
   let db = await mf.getD1Database("DB");
-  for (const migration of migrations) await applyMigration(db, migration);
+  for (const migration of migrations.slice(0, migrationCount))
+    await applyMigration(db, migration);
   let cookie = "";
   const send = async (method, url, body, extraHeaders = {}) => {
     const response = await mf.dispatchFetch(origin + url, {
@@ -82,12 +87,12 @@ export async function fixture(t, overrides = {}) {
     assert.equal(r.status, 200, await r.clone().text());
     return r.json();
   };
-  const create = async (bucket, date, title, priority = false) => {
+  const create = async (bucket, date, title, importance) => {
     const r = await send("POST", "/api/tasks", {
       bucket,
       date,
       title,
-      priority,
+      importance,
     });
     assert.equal(r.status, 201, await r.clone().text());
     return r.json();

@@ -1,13 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { reminderAt } from "../../shared/planDates.mts";
 import {
   chooseOpening,
   rememberOpening,
-  reminderAt,
   scanReminderWindow,
   socialOpeningDelay,
   socialOpeningReady,
-  welcomeOpening,
   welcomeTopic,
 } from "../../shared/planConversation.mts";
 
@@ -16,10 +15,11 @@ import {
   personalities,
 } from "../../shared/mascotPersonalities.mts";
 
+const welcomeOpening = welcomeTopic();
 const date = "2026-10-13";
 const now = Date.parse(date + "T12:00:00+08:00");
 const seen = { date, focus: false, taskIds: [] };
-const focus = { title: "整理周报", id: "a", date, priority: true, version: 3 };
+const focus = { title: "整理周报", id: "a", date, importance: 5, version: 3 };
 const reminder = {
   title: "看样稿",
   id: "b",
@@ -31,7 +31,7 @@ const reminder = {
 };
 const choose = (tasks, idle, previous = seen, since = now - 1000) =>
   chooseOpening(
-    { date, buckets: { today: tasks }, carryovers: [] },
+    { date, buckets: { today: tasks }, trash: [] },
     previous,
     since,
     now,
@@ -118,9 +118,8 @@ test("idle suggests an unfinished focus once and keeps its exact version", () =>
   assert.match(topic.text, /整理周报/);
   assert.equal(choose([focus], true, { ...seen, focus: true }), null);
   for (const change of [
-    { priority: false },
+    { importance: 1 },
     { done: true },
-    { cancelledAt: date },
     { deletedAt: date },
   ])
     assert.equal(choose([{ ...focus, ...change }], true), null);
@@ -134,9 +133,14 @@ test("due reminders use Shanghai time, advance and the scheduled day, and win ov
   assert.equal(choose([{ ...reminder, done: true }], false), null);
 });
 
+test("an overdue plan in the trash cannot start a reminder conversation", () => {
+  const board = { date, buckets: { today: [] }, trash: [reminder] };
+  assert.equal(chooseOpening(board, seen, now - 1000, now, false), null);
+});
+
 test("a task introduced as today's focus still gets its scheduled reminder", () => {
-  const task = { ...reminder, priority: true };
-  const board = { date, buckets: { today: [task] }, carryovers: [] };
+  const task = { ...reminder, importance: 4 };
+  const board = { date, buckets: { today: [task] }, trash: [] };
   const before = now - 1_000;
   const first = chooseOpening(board, seen, before - 1_000, before, true);
   assert.equal(first.opening.kind, "focus");
@@ -155,7 +159,7 @@ test("reminder windows stay open during blocking or missing board data and drain
   const board = {
     date,
     buckets: { today: [reminder, second] },
-    carryovers: [],
+    trash: [],
   };
   const since = now - 1000;
   const blocked = scanReminderWindow(board, seen, since, now, false);
@@ -228,7 +232,7 @@ test("a deferred reminder window does not replay yesterday's reminders after mid
     reminderTime: "00:00",
     reminderAdvance: 0,
   };
-  const board = { date, buckets: { today: [today] }, carryovers: [yesterday] };
+  const board = { date, buckets: { today: [today] }, trash: [yesterday] };
   const since = midnight - 120_000;
   const result = scanReminderWindow(board, seen, since, midnight + 1000, true);
   assert.equal(result.topic.opening.taskId, "c");
@@ -250,7 +254,7 @@ test("each personality uses its own plan templates", () => {
     const board = {
       date,
       buckets: { today: [focus, reminder] },
-      carryovers: [],
+      trash: [],
     };
     const due = chooseOpening(board, seen, now - 1000, now, false, id);
     assert.equal(due.opening.kind, "reminder");

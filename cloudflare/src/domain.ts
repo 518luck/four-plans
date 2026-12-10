@@ -1,5 +1,19 @@
+import {
+  PLAN_BUCKETS,
+  RECURRING_MAX_DAYS,
+  TASK_IMPORTANCE_LEVELS,
+  TASK_NOTES_LIMIT,
+  TASK_TITLE_LIMIT,
+} from "../../shared/contracts";
+import {
+  addDays,
+  beijingDate,
+  inclusiveDays,
+  taskDeadline,
+} from "../../shared/planDates.mjs";
 import type {
   Task,
+  TaskImportance,
   RecurringPlan,
   PlanStatistics,
   DayDetail,
@@ -20,19 +34,40 @@ export class HttpError extends Error {
 export const bad = (message: string): never => {
   throw new HttpError(400, message);
 };
+export function conflict(): never {
+  throw new HttpError(409, "计划已在其他窗口更新，请刷新后重试", "conflict");
+}
+
 export function text(value: unknown, fallback?: string): string {
   if (value === undefined && fallback !== undefined) return fallback;
-  if (typeof value !== "string") bad("提交的数据格式不正确");
-  return value as string;
+  if (typeof value !== "string") return bad("提交的数据格式不正确");
+  return value;
 }
 export function integer(value: unknown): number {
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)
-    bad("缺少有效版本，请刷新页面");
-  return value as number;
+    return bad("缺少有效版本，请刷新页面");
+  return value;
 }
 export function boolean(value: unknown): boolean {
-  if (typeof value !== "boolean") bad("提交的数据格式不正确");
-  return value as boolean;
+  if (typeof value !== "boolean") return bad("提交的数据格式不正确");
+  return value;
+}
+export function taskImportance(value: unknown): TaskImportance {
+  return (
+    TASK_IMPORTANCE_LEVELS.find((level) => level === value) ??
+    bad("重要程度需要是 1 至 5 星")
+  );
+}
+export function reminderAdvance(value: unknown): number {
+  if (value === undefined) return 0;
+  if (
+    typeof value !== "number" ||
+    !Number.isInteger(value) ||
+    value < 0 ||
+    value > 120
+  )
+    return bad("提醒提前时间无效");
+  return value;
 }
 export function parseTimestamp(value: unknown, label: string): string {
   const raw = text(value).trim();
@@ -74,54 +109,17 @@ export function parseDate(date: string): Date {
     bad("请选择有效的日期");
   return result;
 }
-export function addDays(date: string, amount: number): string {
-  const result = parseDate(date);
-  result.setUTCDate(result.getUTCDate() + amount);
-  return result.toISOString().slice(0, 10);
-}
-export function lastDayOfMonth(date: string): string {
-  const [y, m] = date.split("-").map(Number);
-  const nextMonth = new Date(Date.UTC(y, m, 0));
-  return nextMonth.toISOString().slice(0, 10);
-}
-export function beijingDate(now: Date): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
-  return ["year", "month", "day"]
-    .map((type) =>
-      parts
-        .find((part) => part.type === type)!
-        .value.padStart(type === "year" ? 4 : 2, "0"),
-    )
-    .join("-");
-}
-export function periods(date: string) {
-  const day = parseDate(date),
-    monday = addDays(date, -((day.getUTCDay() + 6) % 7));
-  const month = date.slice(0, 7) + "-01",
-    next = parseDate(month);
-  next.setUTCMonth(next.getUTCMonth() + 1);
-  next.setUTCDate(0);
-  return {
-    today: { start: date, end: date },
-    three: { start: date, end: addDays(date, 2) },
-    week: { start: monday, end: addDays(monday, 6) },
-    month: { start: month, end: next.toISOString().slice(0, 10) },
-  };
-}
 export function taskFromRow(row: Row): Task {
   return {
     id: String(row.id),
     title: String(row.title),
     notes: String(row.notes),
+    tagIds: JSON.parse(String(row.tag_ids)) as string[],
     bucket: row.bucket as Task["bucket"],
     date: String(row.scheduled_date),
+    deadline: row.deadline ? String(row.deadline) : undefined,
     done: !!row.done,
-    priority: !!row.priority,
+    importance: Number(row.importance) as TaskImportance,
     version: Number(row.version),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -133,7 +131,6 @@ export function taskFromRow(row: Row): Task {
     reminderTime: row.reminder_time ? String(row.reminder_time) : undefined,
     reminderAdvance: row.reminder_advance ? Number(row.reminder_advance) : 0,
     remindedAt: row.reminded_at ? String(row.reminded_at) : undefined,
-    cancelledAt: row.cancelled_at ? String(row.cancelled_at) : undefined,
   };
 }
 export function goalFromRow(row: Row): RecurringPlan {
@@ -143,7 +140,7 @@ export function goalFromRow(row: Row): RecurringPlan {
     notes: String(row.notes),
     start: String(row.start_date),
     end: String(row.end_date),
-    status: row.status as RecurringPlan["status"],
+    status: row.status === "active" ? "active" : "stopped",
     effectiveDate: String(row.effective_date),
     version: Number(row.version),
     createdAt: String(row.created_at),
@@ -153,9 +150,15 @@ export function goalFromRow(row: Row): RecurringPlan {
     missed: row.missed !== undefined ? Number(row.missed || 0) : undefined,
   };
 }
+function validatePlanText(plan: Pick<Task, "title" | "notes">, label: string) {
+  plan.title = plan.title.trim();
+  plan.notes = plan.notes.trim();
+  if (!plan.title || [...plan.title].length > TASK_TITLE_LIMIT)
+    bad(`${label}需要 1–${TASK_TITLE_LIMIT} 个字`);
+  if ([...plan.notes].length > TASK_NOTES_LIMIT)
+    bad(`备注最多 ${TASK_NOTES_LIMIT} 个字`);
+}
 export function validateTask(task: Task): void {
-  task.title = task.title.trim();
-  task.notes = task.notes.trim();
   if (task.reminderTime) {
     task.reminderDate ||= task.date;
     parseDate(task.reminderDate);
@@ -163,38 +166,21 @@ export function validateTask(task: Task): void {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(task.reminderTime)) {
       bad("提醒时间格式无效，请输入 HH:mm");
     }
-    if (
-      task.reminderAdvance !== undefined &&
-      (!Number.isInteger(task.reminderAdvance) ||
-        task.reminderAdvance < 0 ||
-        task.reminderAdvance > 120)
-    ) {
-      bad("提醒提前时间无效");
-    }
   } else {
     task.reminderAdvance = 0;
     task.reminderDate = undefined;
   }
-  if (!task.title || [...task.title].length > 160)
-    bad("计划标题需要 1–160 个字");
-  if ([...task.notes].length > 1000) bad("备注最多 1000 个字");
-  const bounds = periods(task.date);
-  if (!(task.bucket in bounds)) bad("计划类型无效");
-  if (task.bucket === "week" || task.bucket === "month")
-    task.date = bounds[task.bucket].start;
-  if (task.bucket !== "today" || task.done) task.priority = false;
+  validatePlanText(task, "计划标题");
+  parseDate(task.date);
+  if (!Object.hasOwn(PLAN_BUCKETS, task.bucket)) bad("计划类型无效");
 }
 export function validateGoal(plan: RecurringPlan): void {
-  plan.title = plan.title.trim();
-  plan.notes = plan.notes.trim();
-  if (!plan.title || [...plan.title].length > 160) bad("目标需要 1–160 个字");
-  if ([...plan.notes].length > 1000) bad("备注最多 1000 个字");
-  const span =
-    (parseDate(plan.end).getTime() - parseDate(plan.start).getTime()) /
-    86400000;
-  if (span < 0 || span > 3650) bad("持续时间需要在 1–3651 天之间");
-  if (!["active", "paused", "stopped"].includes(plan.status))
-    bad("目标状态无效");
+  validatePlanText(plan, "目标");
+  parseDate(plan.start);
+  parseDate(plan.end);
+  const days = inclusiveDays(plan.start, plan.end);
+  if (days < 1 || days > RECURRING_MAX_DAYS)
+    bad(`持续时间需要在 1–${RECURRING_MAX_DAYS} 天之间`);
 }
 export function statistics(tasks: Task[], now: Date, year = 0): PlanStatistics {
   const actualToday = beijingDate(now);
@@ -220,7 +206,7 @@ export function statistics(tasks: Task[], now: Date, year = 0): PlanStatistics {
   const counts = new Map<string, number>();
   let earliestYear = Number(actualToday.slice(0, 4));
   for (const task of tasks) {
-    if (task.deletedAt || task.cancelledAt) continue;
+    if (task.deletedAt) continue;
     result.totalPlans++;
     earliestYear = Math.min(earliestYear, Number(task.date.slice(0, 4)));
     if (!task.done) continue;
@@ -238,13 +224,11 @@ export function statistics(tasks: Task[], now: Date, year = 0): PlanStatistics {
     ? Math.round((result.completedPlans * 100) / result.totalPlans)
     : 0;
   let previous = "",
-    run = 0,
-    cumulative = 0;
+    run = 0;
   for (const date of [...counts.keys()].sort()) {
     run = previous === addDays(date, -1) ? run + 1 : 1;
     result.longestStreak = Math.max(result.longestStreak, run);
     previous = date;
-    if (date < start) cumulative += counts.get(date)!;
   }
   let cursor = counts.has(actualToday) ? actualToday : addDays(actualToday, -1);
   while (counts.has(cursor)) {
@@ -253,87 +237,37 @@ export function statistics(tasks: Task[], now: Date, year = 0): PlanStatistics {
   }
   for (let date = start; date <= end; date = addDays(date, 1)) {
     const count = counts.get(date) || 0;
-    cumulative += count;
-    result.days.push({ date, count, cumulative });
+    result.days.push({ date, count });
   }
   for (let y = Number(actualToday.slice(0, 4)); y >= earliestYear; y--)
     result.years.push(y);
   return result;
 }
 
-/** Apply exactly one promotion step for both the board and daily details. */
-export function projectTask(
+/** A preview changes the column only. The task retains its saved bucket and date. */
+export function taskPlacement(
   task: Task,
   date: string,
-  bounds = periods(date),
-): { task: Task; placement: Task["bucket"] | "carryover" | null } {
-  const timestampDate = (value: string) =>
-    Number.isFinite(Date.parse(value)) ? beijingDate(new Date(value)) : "";
-  const usesOperationDate = task.bucket === "week" || task.bucket === "month";
-  const createdDate = usesOperationDate ? timestampDate(task.createdAt) : "";
-  const activeToday =
-    usesOperationDate &&
-    (createdDate === date || timestampDate(task.updatedAt) === date);
-  let end = task.date;
-  switch (task.bucket) {
-    case "today":
-      if (task.date === date) return { task, placement: "today" };
-      if (!task.recurringId && date < task.date && task.date <= bounds.three.end)
-        return { task, placement: "three" };
-      break;
-    case "three":
-      end = addDays(task.date, 2);
-      if (date === end && !task.done)
-        return { task: { ...task, bucket: "today", date }, placement: "today" };
-      if (
-        (task.date <= date && date <= end) ||
-        (task.date >= bounds.three.start && task.date <= bounds.three.end)
-      )
-        return { task, placement: "three" };
-      break;
-    case "week": {
-      const friday = addDays(task.date, 4);
-      end = addDays(task.date, 6);
-      if (
-        !task.done &&
-        !activeToday &&
-        date >= friday &&
-        date <= end &&
-        (createdDate < friday || date > createdDate)
-      )
-        return {
-          task: { ...task, bucket: "three", date: friday },
-          placement: "three",
-        };
-      if (
-        (task.date <= date && date <= end) ||
-        (task.date >= bounds.week.start && task.date <= bounds.week.end)
-      )
-        return { task, placement: "week" };
-      break;
-    }
-    case "month":
-      end = lastDayOfMonth(task.date);
-      if (!task.done && !activeToday && date >= addDays(end, -6) && date <= end)
-        return {
-          task: { ...task, bucket: "week", date: bounds.week.start },
-          placement: "week",
-        };
-      if (
-        (task.date <= date && date <= end) ||
-        (task.date >= bounds.month.start && task.date <= bounds.month.end)
-      )
-        return { task, placement: "month" };
-      break;
+  recurringDate = date,
+): Task["bucket"] | "trash" | null {
+  if (task.deletedAt) return "trash";
+  if (task.bucket === "today" && task.recurringId)
+    return task.date === recurringDate ? "today" : null;
+  if (date < task.date) {
+    const preview = task.bucket === "today" || task.bucket === "three";
+    return preview && inclusiveDays(date, task.date) <= PLAN_BUCKETS.three.days
+      ? "three"
+      : null;
   }
-  return {
-    task,
-    placement:
-      date > end && !task.done && !task.recurringId ? "carryover" : null,
-  };
+  if (date <= taskDeadline(task)) return task.bucket;
+  return !task.done && !task.recurringId ? "trash" : null;
 }
 
-export function dayDetail(tasks: Task[], date: string): DayDetail {
+export function dayDetail(
+  tasks: Task[],
+  date: string,
+  recurringDate = date,
+): DayDetail {
   const result: DayDetail = {
     date,
     completed: [],
@@ -342,10 +276,8 @@ export function dayDetail(tasks: Task[], date: string): DayDetail {
     rate: 0,
   };
 
-  const bounds = periods(date);
-
   for (const task of tasks) {
-    if (task.deletedAt || task.cancelledAt) continue;
+    if (task.deletedAt) continue;
 
     let compDate = "";
     if (task.done) {
@@ -360,12 +292,11 @@ export function dayDetail(tasks: Task[], date: string): DayDetail {
       continue;
     }
 
-    if (!task.done || compDate > date) {
-      // Reconstruct unfinished placement when completion happened later.
-      const projected = projectTask({ ...task, done: false }, date, bounds);
-      if (projected.placement === "today")
-        result.uncompleted.push({ ...projected.task, done: task.done });
-    }
+    if (
+      (!task.done || compDate > date) &&
+      taskPlacement(task, date, recurringDate) === "today"
+    )
+      result.uncompleted.push(task);
   }
 
   result.total = result.completed.length + result.uncompleted.length;

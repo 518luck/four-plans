@@ -1,8 +1,4 @@
-import {
-  openingText,
-  reminderAt,
-  welcomeTopic,
-} from "../../shared/planConversation.mjs";
+import { openingText, welcomeTopic } from "../../shared/planConversation.mjs";
 import {
   defaultPersonality,
   isPersonality,
@@ -20,12 +16,12 @@ import type {
   AiChatSpace,
 } from "../../shared/contracts";
 import { randomToken } from "./auth";
+import { beijingDate, reminderAt } from "../../shared/planDates.mjs";
 import {
   bad,
-  beijingDate,
   boolean,
   HttpError,
-  projectTask,
+  taskPlacement,
   taskFromRow,
   text,
   type Row,
@@ -41,12 +37,12 @@ import {
   chatTextTokens,
   fitChatTools,
   loadChatContext,
-  messageTokens,
 } from "./chatCompaction";
 import { loadDiaryContext } from "./mascotDiary";
-import { dayMessages, mascotSessionId } from "./mascotConversation";
+import { mascotSessionId } from "./mascotConversation";
 import { verifySmallTalk } from "./mascotSmallTalk";
 import { buildAssistantContext, loadMascotSettings } from "./assistant";
+import { loadRecurringSchedule } from "./recurringTasks";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 const toolInstructions =
@@ -73,10 +69,7 @@ function missingSession(): never {
   throw new HttpError(404, "聊天会话不存在", "not_found");
 }
 
-async function findSession(
-  db: DB,
-  id: string,
-) {
+async function findSession(db: DB, id: string) {
   const row = await db
     .prepare(
       `SELECT ${SESSION_COLUMNS} FROM ai_chat_sessions WHERE ${SESSION_FILTER}`,
@@ -320,16 +313,21 @@ async function resolveOpening(
     .first<Row>();
   const task = row && taskFromRow(row);
   const due = task && reminderAt(task);
+  const recurringDate =
+    kind === "focus" && task?.recurringId
+      ? (await loadRecurringSchedule(db, now)).date
+      : date;
   if (
     !task ||
     task.done ||
-    task.cancelledAt ||
     task.version !== version ||
     date !== beijingDate(now) ||
     (kind === "focus" &&
-      (!task.priority || projectTask(task, date).placement !== "today")) ||
+      (task.importance <= 1 ||
+        taskPlacement(task, date, recurringDate) !== "today")) ||
     (kind === "reminder" &&
-      !(due && due <= now.getTime() && beijingDate(new Date(due)) === date))
+      (taskPlacement(task, date) === "trash" ||
+        !(due && due <= now.getTime() && beijingDate(new Date(due)) === date)))
   ) {
     throw new HttpError(
       409,
@@ -381,10 +379,14 @@ export async function sendAiChatMessage(
           sessionToken,
         );
   const space =
-    requestedSession?.space ?? (opening ? "mascot" : (requestedSpace ?? "chat"));
-  const date = beijingDate(now);
-  const dailyId = space === "mascot" ? await mascotSessionId(date) : null;
-  const current = dailyId ? await findSession(db, dailyId) : requestedSession;
+    requestedSession?.space ??
+    (opening ? "mascot" : (requestedSpace ?? "chat"));
+  const dailyId =
+    space === "mascot" ? await mascotSessionId(beijingDate(now)) : null;
+  const current =
+    dailyId && dailyId !== requestedSession?.id
+      ? await findSession(db, dailyId)
+      : requestedSession;
   const profile = personalityProfile(settings.personality);
   const tuning = personalityTuning(
     settings.personality,
@@ -459,27 +461,13 @@ export async function sendAiChatMessage(
     if (signal?.aborted) cancelledSend();
     const inputBudget = chatInputBudget(limits);
     const skills = await prepareChatSkills(db, inputBudget);
-    const earlier = [];
-    if (dailyId) {
-      // Include today's messages from before the conversation was unified.
-      let budget = Math.min(
-        Math.floor(inputBudget / 4),
-        inputBudget - chatTextTokens(system.join("\n"), content),
-      );
-      const messages = await dayMessages(db, date, dailyId, 24);
-      for (const message of messages.reverse()) {
-        budget -= messageTokens(message.content);
-        if (budget < 0) break;
-        earlier.unshift(message);
-      }
-    }
     const openingHistory = opening
       ? [{ role: "assistant" as const, content: opening.text }]
       : [];
     const toolPromptTokens = chatTextTokens(
       [...system, toolInstructions].join("\n"),
       content,
-      [...earlier, ...openingHistory],
+      openingHistory,
     );
     const fitted = fitChatTools(
       skills ? [skills.tool, ...mcp.tools] : mcp.tools,
@@ -494,12 +482,12 @@ export async function sendAiChatMessage(
           model,
           fitted.tools.length
             ? toolPromptTokens + fitted.tokens
-            : chatTextTokens(system.join("\n"), content, [...earlier, ...openingHistory]),
+            : chatTextTokens(system.join("\n"), content, openingHistory),
           limits,
           signal,
         )
       : null;
-    let history = [...earlier, ...(context?.history ?? []), ...openingHistory];
+    let history = [...(context?.history ?? []), ...openingHistory];
     if (
       useGeneralRole &&
       !quitTopic.test(content) &&

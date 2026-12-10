@@ -36,7 +36,7 @@ const scenes = {
   timed: "定时搭话",
   operation: "操作后搭话",
   finished: "计划做完后",
-  focus: "今日重点",
+  focus: "重要计划",
   reminder: "到点提醒",
 } as const;
 type Scene = keyof typeof scenes;

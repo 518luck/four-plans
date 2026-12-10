@@ -56,7 +56,7 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
     f.db
       .prepare(
         `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at)
-                  VALUES (?, ?, 'user', '已经确认会议时间', '', ?)`,
+                  VALUES (?, ?, 'user', '独立会话的消息', '', ?)`,
       )
       .bind("2".repeat(24), pastId, earlier),
   ]);
@@ -67,14 +67,19 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
       space: "mascot",
       ...input,
     });
+  const started = await send({ content: "已经确认会议时间" });
+  assert.notEqual(started.session.id, pastId);
   const first = await json("POST", "/api/chat/send", {
-    sessionId: pastId,
+    sessionId: started.session.id,
     content: "继续准备会议",
   });
-  assert.notEqual(first.session.id, pastId);
+  assert.equal(first.session.id, started.session.id);
   assert.equal(first.session.model, binding.model);
   assert.equal(models[0], binding.model);
-  assert.ok(prompts[0].some(({ content }) => content === "已经确认会议时间"));
+  assert.ok(prompts[1].some(({ content }) => content === "已经确认会议时间"));
+  assert.ok(!prompts[1].some(({ content }) => content === "独立会话的消息"));
+  const archived = await json("GET", `/api/chat/sessions/${pastId}`);
+  assert.equal(archived.messages[0].content, "独立会话的消息");
   assert.match(prompts[0][0].content, /蓝色便签/);
   assert.match(prompts[0][0].content, /今天的项目计划/);
 
@@ -86,15 +91,15 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
   const second = await send(opening);
   assert.equal(second.session.id, first.session.id);
   assert.deepEqual(await send(opening), second);
-  assert.equal(prompts.length, 2);
-  assert.doesNotMatch(prompts[1][0].content, /今天的项目计划/);
+  assert.equal(prompts.length, 3);
+  assert.doesNotMatch(prompts[2][0].content, /今天的项目计划/);
 
   const direct = await send({ content: "今天还有哪些计划？" });
   assert.equal(direct.session.id, first.session.id);
-  assert.match(prompts[2][0].content, /今天的项目计划/);
+  assert.match(prompts[3][0].content, /今天的项目计划/);
 
   const today = await json("GET", conversation);
-  assert.equal(today.messages.length, 8);
+  assert.equal(today.messages.length, 9);
   assert.deepEqual(
     today.messages
       .filter(({ role }) => role === "user")
@@ -106,8 +111,11 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
     date: "2026-10-14",
     messages: [],
   });
-  const next = await send({ content: "换一天再聊" });
+  const next = await send({
+    sessionId: first.session.id,
+    content: "换一天再聊",
+  });
   assert.notEqual(next.session.id, first.session.id);
-  assert.match(prompts[3][0].content, /蓝色便签/);
-  assert.ok(!prompts[3].some(({ content }) => content === "继续准备会议"));
+  assert.match(prompts[4][0].content, /蓝色便签/);
+  assert.ok(!prompts[4].some(({ content }) => content === "继续准备会议"));
 });

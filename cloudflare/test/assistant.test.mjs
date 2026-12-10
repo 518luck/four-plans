@@ -216,10 +216,9 @@ test("chat prompts use the selected provider protocol and only the relevant plan
     },
   });
   await f.setup();
-  await f.create("today", "2026-10-13", "最重要的汇报", true);
+  await f.create("today", "2026-10-13", "最重要的汇报", 5);
   const done = await f.create("three", "2026-10-14", "完成了的复盘");
   const deleted = await f.create("today", "2026-10-13", "已删除任务");
-  const cancelled = await f.create("today", "2026-10-13", "已取消任务");
   await f.create("today", "2026-10-12", "昨天的任务");
   await f.create("three", "2026-10-16", "三天范围以外");
   await f.db.batch([
@@ -227,9 +226,6 @@ test("chat prompts use the selected provider protocol and only the relevant plan
     f.db
       .prepare("UPDATE tasks SET deleted_at = updated_at WHERE id = ?")
       .bind(deleted.id),
-    f.db
-      .prepare("UPDATE tasks SET cancelled_at = updated_at WHERE id = ?")
-      .bind(cancelled.id),
   ]);
   await json(f, "PUT", "/api/quit/profile", {
     startedAt: "2026-10-10T00:00:00Z",
@@ -273,10 +269,7 @@ test("chat prompts use the selected provider protocol and only the relevant plan
       protocol === "openai" ? body.messages[0].content : body.system;
     assert.match(system, /未完成 · "最重要的汇报"/);
     assert.match(system, /已完成 · "完成了的复盘"/);
-    assert.doesNotMatch(
-      system,
-      /已删除任务|已取消任务|昨天的任务|三天范围以外|事件笔记/,
-    );
+    assert.doesNotMatch(system, /已删除任务|昨天的任务|三天范围以外|事件笔记/);
     assert.ok(system.includes("3 天 1 小时，约少抽 61 支，省下 73.0 元"));
     assert.match(system, /"饭后"（1 次）/);
     if (protocol === "openai") {
@@ -311,6 +304,14 @@ test("chat projects the same tasks as the board and generates today's recurring 
   });
   await f.create("week", "2026-10-12", "周目标收尾");
   await f.create("three", "2026-10-14", "三天任务收尾");
+  await f.create("three", "2026-10-15", "近期任务");
+  await f.create("today", "2026-10-18", "后天寄出样品");
+  await f.create("today", "2026-10-19", "下周提交");
+  const extended = await f.create("three", "2026-10-12", "延长的三天计划");
+  await json(f, "PATCH", `/api/tasks/${extended.id}`, {
+    version: extended.version,
+    deadline: "2026-10-17",
+  });
   await json(
     f,
     "POST",
@@ -326,14 +327,16 @@ test("chat projects the same tasks as the board and generates today's recurring 
   await f.now("2026-10-16T01:00:00Z");
   await json(f, "POST", chatPath, question);
   const { buckets } = await f.board("2026-10-16");
-  assert.deepEqual(buckets.today.map(({ title }) => title).sort(), [
+  assert.deepEqual(buckets.today.map(({ title }) => title), ["每日步行"]);
+  assert.deepEqual(buckets.three.map(({ title }) => title).sort(), [
     "三天任务收尾",
-    "每日步行",
+    "后天寄出样品",
+    "延长的三天计划",
+    "近期任务",
   ]);
-  assert.deepEqual(
-    buckets.three.map(({ title }) => title),
-    ["周目标收尾"],
-  );
+  assert.deepEqual(buckets.week.map(({ title }) => title), ["周目标收尾"]);
+  assert.ok(!system.includes("周目标收尾"));
+  assert.ok(!system.includes("下周提交"));
   for (const [bucket, label] of [
     ["today", "今日"],
     ["three", "三天"],
@@ -342,4 +345,12 @@ test("chat projects the same tasks as the board and generates today's recurring 
       assert.ok(system.includes(`- ${label} · 未完成 · "${title}"`), title);
     }
   }
+
+  await f.create("today", "2026-10-16", "昨日普通任务");
+  await f.create("today", "2026-10-17", "今日普通任务");
+  await f.now("2026-10-17T07:30:00+08:00");
+  await json(f, "POST", chatPath, question);
+  assert.match(system, /今日 · 未完成 · "今日普通任务"/);
+  assert.doesNotMatch(system, /昨日普通任务/);
+  assert.equal(system.match(/今日 · 未完成 · "每日步行"/g)?.length, 1);
 });

@@ -68,6 +68,8 @@ import type {
   QuitWarningsResponse,
   QuitState,
   RecurringHistory,
+  RecurringPlan,
+  Task,
 } from "../../shared/contracts";
 import type { MascotPersonalityId } from "../../shared/mascotPersonalities.mts";
 import { isOpenAiReasoningModel } from "../../shared/llmEndpoint.mts";
@@ -129,29 +131,41 @@ export async function request<T>(
   return body as T;
 }
 export const jsonBody = (value: unknown) => JSON.stringify(value);
-export function today(): string {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Shanghai",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  return ["year", "month", "day"]
-    .map((type) => parts.find((part) => part.type === type)?.value)
-    .join("-");
+
+export type PlanPurgeTarget =
+  | { source: "task"; plan: Pick<Task, "id" | "version" | "recurringId"> }
+  | { source: "recurring"; plan: Pick<RecurringPlan, "id" | "version"> };
+
+export function purgeTrashPlan({ source, plan }: PlanPurgeTarget) {
+  const resource = source === "task" ? "trash" : "trash/recurring";
+  return request<void>(`/api/${resource}/${plan.id}`, {
+    method: "DELETE",
+    body: jsonBody({ version: plan.version }),
+  });
 }
-export function addDays(date: string, amount: number): string {
-  const value = new Date(`${date}T12:00:00Z`);
-  value.setUTCDate(value.getUTCDate() + amount);
-  return value.toISOString().slice(0, 10);
-}
-export function dateLabel(date: string, weekday = false): string {
-  return new Intl.DateTimeFormat("zh-CN", {
-    timeZone: "UTC",
-    month: "long",
-    day: "numeric",
-    ...(weekday ? { weekday: "long" as const } : {}),
-  }).format(new Date(`${date}T12:00:00Z`));
+
+export async function purgeSelectedTrash(items: PlanPurgeTarget[]) {
+  const recurringIds = new Set(
+    items
+      .filter(({ source }) => source === "recurring")
+      .map(({ plan }) => plan.id),
+  );
+  // Deleting a recurring plan already removes all its generated tasks.
+  const targets = items.filter(
+    (item) =>
+      item.source === "recurring" ||
+      !item.plan.recurringId ||
+      !recurringIds.has(item.plan.recurringId),
+  );
+  const results = await Promise.allSettled(targets.map(purgeTrashPlan));
+  const failed = results.filter((result) => result.status === "rejected");
+  if (!failed.length) return;
+  const unauthorized = failed.find(
+    ({ reason }) => reason instanceof ApiError && reason.status === 401,
+  );
+  if (unauthorized) throw unauthorized.reason;
+  if (failed.length === results.length) throw failed[0].reason;
+  throw new Error("部分计划未能删除，请检查回收站后重试。");
 }
 
 export async function getRecurringRecords(

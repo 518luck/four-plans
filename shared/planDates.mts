@@ -1,3 +1,5 @@
+import { PLAN_BUCKETS, type Task } from "./contracts.ts";
+
 const calendar = new Intl.DateTimeFormat("en-CA", {
   timeZone: "Asia/Shanghai",
   year: "numeric",
@@ -21,4 +23,27 @@ export function addDays(date: string, days: number): string {
   const result = new Date(date);
   result.setUTCDate(result.getUTCDate() + days);
   return result.toISOString().slice(0, 10);
+}
+
+export function inclusiveDays(start: string, end: string): number {
+  return (Date.parse(end) - Date.parse(start)) / 86_400_000 + 1;
+}
+
+export function taskDeadline({
+  bucket,
+  date,
+  deadline,
+}: Pick<Task, "bucket" | "date" | "deadline">): string {
+  if (bucket === "today") return date;
+  return deadline ?? addDays(date, PLAN_BUCKETS[bucket].days - 1);
+}
+
+export function reminderAt(task: Task) {
+  if (!task.reminderTime) return NaN;
+  return (
+    Date.parse(
+      `${task.reminderDate || task.date}T${task.reminderTime}:00+08:00`,
+    ) -
+    (task.reminderAdvance ?? 0) * 60_000
+  );
 }

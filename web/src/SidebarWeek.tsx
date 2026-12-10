@@ -1,4 +1,5 @@
-import { addDays, dateLabel } from "./api";
+import { addDays } from "../../shared/planDates.mts";
+import { dateLabel } from "./dateLabels";
 
 export const sidebarWeekdays = ["一", "二", "三", "四", "五", "六", "日"];
 

@@ -3,16 +3,39 @@ import type {
   PersonalityOverrides,
 } from "./mascotPersonalities.mjs";
 
-export type Bucket = "today" | "three" | "week" | "month";
+export const PLAN_BUCKETS = {
+  today: { name: "今天计划", days: 1 },
+  three: { name: "三天计划", days: 3 },
+  week: { name: "周计划", days: 7 },
+  month: { name: "月计划", days: 30 },
+} as const;
+export type Bucket = keyof typeof PLAN_BUCKETS;
+export const BUCKET_ORDER = Object.keys(PLAN_BUCKETS) as readonly Bucket[];
+export const TASK_TITLE_LIMIT = 160;
+export const TASK_NOTES_LIMIT = 1000;
+export const TASK_TAG_NAME_LIMIT = 40;
+export const RECURRING_MAX_DAYS = 3651;
+export const TASK_IMPORTANCE_LEVELS = [1, 2, 3, 4, 5] as const;
+export type TaskImportance = (typeof TASK_IMPORTANCE_LEVELS)[number];
+export const DEFAULT_TASK_IMPORTANCE = 1;
+export interface TaskTag {
+  id: string;
+  name: string;
+  color: string;
+  description: string;
+  createdAt: string | null;
+}
 export interface Task {
   id: string;
   recurringId?: string;
   title: string;
   notes: string;
+  tagIds: string[];
   bucket: Bucket;
   date: string;
+  deadline?: string;
   done: boolean;
-  priority: boolean;
+  importance: TaskImportance;
   version: number;
   createdAt: string;
   updatedAt: string;
@@ -23,12 +46,16 @@ export interface Task {
   reminderTime?: string;
   reminderAdvance?: number;
   remindedAt?: string;
-  cancelledAt?: string;
+}
+export interface TaskTagRelation extends Pick<
+  Task,
+  "id" | "title" | "date" | "tagIds"
+> {
+  status: "pending" | "done" | "trash";
 }
 export interface ActivityDay {
   date: string;
   count: number;
-  cumulative: number;
 }
 export interface PlanStatistics {
   totalPlans: number;
@@ -52,22 +79,24 @@ export interface DayDetail {
 export interface ReminderSettings {
   enabled: boolean;
   webhookUrl: string;
-  webhookSecret?: string;
+  webhookSecret: string;
   defaultAdvance: number;
-  quitFollowupEnabled?: boolean;
+  quitFollowupEnabled: boolean;
 }
 export interface Board {
   date: string;
-  periods: Record<Bucket, { start: string; end: string }>;
+  recurringDate: string;
+  recurringCutoffTime: string;
   buckets: Record<Bucket, Task[]>;
-  carryovers: Task[];
-  cancelled: Task[];
   trash: Task[];
+  taskTags: TaskTag[];
+  taskTagRelations?: TaskTagRelation[];
   syncedAt: string;
   statistics: PlanStatistics;
   recurringPlans: RecurringPlan[];
-  reminderSettings?: ReminderSettings;
-  nextReminder?: { title: string; at: string };
+  endedRecurringPlans: RecurringPlan[];
+  reminderSettings: ReminderSettings;
+  nextReminder?: { taskId: string; title: string; at: string };
 }
 export const MAX_AVATAR_BYTES = 64 * 1024;
 export interface AccountProfile {
@@ -88,7 +117,7 @@ export interface RecurringPlan {
   notes: string;
   start: string;
   end: string;
-  status: "active" | "paused" | "stopped";
+  status: "active" | "stopped";
   effectiveDate: string;
   version: number;
   generated: number;
@@ -98,11 +127,7 @@ export interface RecurringPlan {
   updatedAt: string;
 }
 export type RecurringDayStatus =
-  | "completed"
-  | "missed"
-  | "pending"
-  | "upcoming"
-  | "paused";
+  "completed" | "missed" | "pending" | "upcoming";
 
 export interface RecurringRecord {
   date: string;

@@ -1,9 +1,6 @@
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import ReminderAdvanceSelect from "./ReminderAdvanceSelect";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { useState, type FormEvent } from "react";
@@ -23,12 +20,12 @@ export default function ReminderSettingsPanel({
 }) {
   const [enabled, setEnabled] = useState(initialSettings.enabled);
   const [quitFollowupEnabled, setQuitFollowupEnabled] = useState(
-    initialSettings.quitFollowupEnabled ?? false,
+    initialSettings.quitFollowupEnabled,
   );
   const usesWebhook = enabled || quitFollowupEnabled;
   const [webhookUrl, setWebhookUrl] = useState(initialSettings.webhookUrl);
   const [webhookSecret, setWebhookSecret] = useState(
-    initialSettings.webhookSecret ?? "",
+    initialSettings.webhookSecret,
   );
   const [defaultAdvance, setDefaultAdvance] = useState(
     initialSettings.defaultAdvance,
@@ -125,15 +122,10 @@ export default function ReminderSettingsPanel({
         {enabled && (
           <Label>
             默认提前提醒偏好
-            <NativeSelect
+            <ReminderAdvanceSelect
               value={defaultAdvance}
-              onChange={(e) => setDefaultAdvance(Number(e.target.value))}
-            >
-              <NativeSelectOption value={0}>准时提醒</NativeSelectOption>
-              <NativeSelectOption value={5}>提前 5 分钟</NativeSelectOption>
-              <NativeSelectOption value={15}>提前 15 分钟</NativeSelectOption>
-              <NativeSelectOption value={30}>提前 30 分钟</NativeSelectOption>
-            </NativeSelect>
+              onChange={setDefaultAdvance}
+            />
           </Label>
         )}
         {usesWebhook && (

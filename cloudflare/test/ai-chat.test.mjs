@@ -1013,7 +1013,7 @@ test("接话复核计划，首轮完整保存，同一请求重试后能接着�
   await f.setup();
   await addProvider(f);
   const date = "2026-10-13";
-  const task = await f.create("today", date, "整理周报", true);
+  const task = await f.create("today", date, "整理周报", 5);
   const opening = {
     kind: "focus",
     taskId: task.id,
@@ -1160,6 +1160,34 @@ test("按计划设定的提前量发起话题，未到点时不能开启提醒�
     (await json(f, "GET", sessions + "/" + session.id)).messages[0].content,
     /09:15/,
   );
+  const overdue = await json(
+    f,
+    "POST",
+    "/api/tasks",
+    {
+      bucket: "today",
+      date: "2026-10-12",
+      title: "已过期",
+      reminderDate: date,
+      reminderTime: "09:00",
+    },
+    201,
+  );
+  const stale = await json(
+    f,
+    "POST",
+    sendPath,
+    {
+      ...input,
+      opening: {
+        ...input.opening,
+        taskId: overdue.id,
+        version: overdue.version,
+      },
+    },
+    409,
+  );
+  assert.equal(stale.code, "opening_changed");
 });
 
 test("Anthropic gets the real opener and failed first replies leave no chat behind", async (t) => {
@@ -1183,7 +1211,7 @@ test("Anthropic gets the real opener and failed first replies leave no chat behi
     apiKey: "fixture-key",
   });
   const date = "2026-10-13";
-  const task = await f.create("today", date, "起草邀请", true);
+  const task = await f.create("today", date, "起草邀请", 5);
   const input = {
     providerId: "native",
     model: "claude-sonnet-5-5",

@@ -1,10 +1,11 @@
+import { beijingDate } from "../../shared/planDates.mts";
 import { useId, useLayoutEffect, useRef, useState } from "react";
 import { DateTime } from "luxon";
 import { zhCN } from "react-day-picker/locale";
 import { CalendarDays } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import {
   InputGroup,
@@ -17,7 +18,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { today } from "./api";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 
 const zone = "Asia/Shanghai";
 const formats = {
@@ -35,7 +36,6 @@ type CalendarType = keyof typeof formats;
 
 type Props = {
   label: string;
-  type?: CalendarType | "time";
   value: string;
   onChange: (value: string) => void;
   min?: string;
@@ -44,10 +44,17 @@ type Props = {
   hideLabel?: boolean;
   placeholder?: string;
   required?: boolean;
-};
+} & (
+  | { type: "time"; onValidityChange?: never }
+  | { type?: CalendarType; onValidityChange?: (valid: boolean) => void }
+);
 
 function inRange(date: string, min?: string, max?: string) {
   return (!min || date >= min) && (!max || date <= max);
+}
+
+function clampDateTime(date: string, min?: string, max?: string) {
+  return min && date < min ? min : max && date > max ? max : date;
 }
 
 function parse(text: string, type: CalendarType) {
@@ -71,7 +78,7 @@ function MonthPicker({
   max?: string;
   choose: (month: string) => void;
 }) {
-  const [year, setYear] = useState(() => (value || today()).slice(0, 4));
+  const [year, setYear] = useState(() => (value || beijingDate()).slice(0, 4));
   const validYear = /^\d{1,4}$/.test(year) && Number(year) >= 1;
   return (
     <>
@@ -102,6 +109,96 @@ function MonthPicker({
         })}
       </div>
     </>
+  );
+}
+
+function TimeColumn({
+  label,
+  value,
+  optionCount,
+  disabled,
+  isOptionDisabled,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  optionCount: number;
+  disabled: boolean;
+  isOptionDisabled: (value: string) => boolean;
+  onChange: (value: string) => void;
+}) {
+  const list = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const container = list.current;
+    const option = container?.querySelector<HTMLButtonElement>(
+      '[aria-pressed="true"]',
+    );
+    if (container && option) {
+      container.scrollTop =
+        option.offsetTop - (container.clientHeight - option.offsetHeight) / 2;
+    }
+  }, [value]);
+
+  return (
+    <div className="min-w-0">
+      <div className="py-1 text-center text-xs text-muted-foreground">
+        {label}
+      </div>
+      <ToggleGroup
+        ref={list}
+        aria-label={label}
+        size="sm"
+        orientation="vertical"
+        loopFocus={false}
+        disabled={disabled}
+        value={value ? [value] : []}
+        onValueChange={([next]) => {
+          if (next) onChange(next);
+        }}
+        onKeyDown={(event) => {
+          const { key } = event;
+          if (
+            !["ArrowUp", "ArrowDown", "Home", "End"].includes(key) ||
+            event.altKey ||
+            event.ctrlKey ||
+            event.metaKey ||
+            event.shiftKey
+          ) {
+            return;
+          }
+
+          const options = Array.from(
+            event.currentTarget.querySelectorAll<HTMLButtonElement>(
+              "button:enabled",
+            ),
+          );
+          const index = options.findIndex((option) => option === event.target);
+          if (index < 0) return;
+
+          event.preventDefault();
+          event.preventBaseUIHandler();
+          if (key === "Home") options[0]?.focus();
+          else if (key === "End") options.at(-1)?.focus();
+          else options[index + (key === "ArrowDown" ? 1 : -1)]?.focus();
+        }}
+        className="relative h-32 w-full items-stretch gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain p-1 min-[440px]:h-64"
+      >
+        {Array.from({ length: optionCount }, (_, index) => {
+          const option = String(index).padStart(2, "0");
+          return (
+            <ToggleGroupItem
+              key={option}
+              value={option}
+              disabled={isOptionDisabled(option)}
+              className="min-w-0 px-0 tabular-nums"
+            >
+              {option}
+            </ToggleGroupItem>
+          );
+        })}
+      </ToggleGroup>
+    </div>
   );
 }
 
@@ -152,6 +249,7 @@ function CalendarField({
   placeholder,
   required = true,
   onChange,
+  onValidityChange,
 }: Props & { id: string; type: CalendarType }) {
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
@@ -169,23 +267,26 @@ function CalendarField({
       : parsed && !inRange(parsed, min, max)
         ? "请选择可用范围内的日期"
         : "";
+  const valid = !error && (!required || Boolean(parsed));
   useLayoutEffect(() => {
     input.current?.setCustomValidity(error);
-  }, [error]);
+    onValidityChange?.(valid);
+  }, [error, onValidityChange, valid]);
   const selected = value ? DateTime.fromISO(value, { zone }) : undefined;
-  const currentDay = today();
+  const currentDay = beijingDate();
   const start = min ? DateTime.fromISO(min, { zone }) : undefined;
   const end = max ? DateTime.fromISO(max, { zone }) : undefined;
+  const selectedDate = value.slice(0, 10);
+  const hours = value.slice(11, 13);
+  const minutes = value.slice(14, 16);
 
   function selectDay(day?: Date) {
     if (!day) return;
     const date = DateTime.fromJSDate(day, { zone }).toFormat("yyyy-MM-dd");
     if (type === "datetime") {
       const time = value.slice(11, 16) || "00:00";
-      const next = `${date}T${time}`;
-      const bounded = min && next < min ? min : max && next > max ? max : next;
       setDraft(undefined);
-      onChange(bounded);
+      onChange(clampDateTime(`${date}T${time}`, min, max));
     } else {
       choose(date);
     }
@@ -195,6 +296,12 @@ function CalendarField({
     setDraft(undefined);
     onChange(next);
     setOpen(false);
+  }
+
+  function changeTime(nextHours: string, nextMinutes: string) {
+    const next = `${selectedDate}T${nextHours}:${nextMinutes}`;
+    setDraft(undefined);
+    onChange(clampDateTime(next, min, max));
   }
 
   return (
@@ -250,8 +357,8 @@ function CalendarField({
           </InputGroupAddon>
         </InputGroup>
         <PopoverContent
-          align="start"
-          className="w-fit max-w-[calc(100vw-2rem)] gap-2 p-2"
+          align={type === "datetime" ? "end" : "start"}
+          className="max-h-(--available-height) w-fit max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto p-2"
           aria-label={label}
           initialFocus={false}
         >
@@ -259,37 +366,63 @@ function CalendarField({
             <MonthPicker value={value} min={min} max={max} choose={choose} />
           ) : (
             <>
-              <Calendar
-                mode="single"
-                timeZone={zone}
-                locale={zhCN}
-                selected={selected?.toJSDate()}
-                defaultMonth={selected?.toJSDate()}
-                startMonth={start?.toJSDate()}
-                endMonth={end?.toJSDate()}
-                disabled={[
-                  ...(start
-                    ? [{ before: start.startOf("day").toJSDate() }]
-                    : []),
-                  ...(end ? [{ after: end.startOf("day").toJSDate() }] : []),
-                ]}
-                onSelect={selectDay}
-              />
-              {type === "datetime" ? (
-                <Input
-                  type="time"
-                  aria-label="时间"
-                  value={value.slice(11, 16)}
-                  disabled={!selected}
-                  onChange={(event) => {
-                    const time = event.target.value;
-                    const next = `${value.slice(0, 10)}T${time}`;
-                    if (time && inRange(next, min, max)) {
-                      setDraft(undefined);
-                      onChange(next);
-                    }
-                  }}
+              <div className="flex flex-col min-[440px]:flex-row">
+                <Calendar
+                  className="mx-auto shrink-0"
+                  mode="single"
+                  timeZone={zone}
+                  locale={zhCN}
+                  selected={selected?.toJSDate()}
+                  defaultMonth={selected?.toJSDate()}
+                  startMonth={start?.toJSDate()}
+                  endMonth={end?.toJSDate()}
+                  disabled={[
+                    ...(start
+                      ? [{ before: start.startOf("day").toJSDate() }]
+                      : []),
+                    ...(end ? [{ after: end.startOf("day").toJSDate() }] : []),
+                  ]}
+                  onSelect={selectDay}
                 />
+                {type === "datetime" && (
+                  <FieldGroup className="grid grid-cols-2 gap-2 border-t border-border p-2 min-[440px]:w-32 min-[440px]:border-t-0 min-[440px]:border-l">
+                    <TimeColumn
+                      label="小时"
+                      value={hours}
+                      optionCount={24}
+                      disabled={!selected?.isValid}
+                      isOptionDisabled={(option) =>
+                        !clampDateTime(
+                          `${selectedDate}T${option}:${minutes}`,
+                          min,
+                          max,
+                        ).startsWith(`${selectedDate}T${option}:`)
+                      }
+                      onChange={(next) => changeTime(next, minutes)}
+                    />
+                    <TimeColumn
+                      label="分钟"
+                      value={minutes}
+                      optionCount={60}
+                      disabled={!selected?.isValid}
+                      isOptionDisabled={(option) =>
+                        !inRange(`${selectedDate}T${hours}:${option}`, min, max)
+                      }
+                      onChange={(next) => changeTime(hours, next)}
+                    />
+                  </FieldGroup>
+                )}
+              </div>
+              {type === "datetime" ? (
+                <div className="flex justify-end border-t border-border pt-2">
+                  <Button
+                    size="sm"
+                    type="button"
+                    onClick={() => setOpen(false)}
+                  >
+                    完成
+                  </Button>
+                </div>
               ) : (
                 <Button
                   variant="ghost"

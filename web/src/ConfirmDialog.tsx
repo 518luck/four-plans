@@ -18,7 +18,7 @@ export default function ConfirmDialog({
   onConfirm,
 }: {
   title: string;
-  description: string;
+  description?: string;
   action: string;
   busy: boolean;
   onCancel: () => void;
@@ -31,10 +31,16 @@ export default function ConfirmDialog({
         if (!open && !busy) onCancel();
       }}
     >
-      <AlertDialogContent onClick={(event) => event.stopPropagation()}>
+      <AlertDialogContent
+        size={description ? "default" : "sm"}
+        className="data-[size=sm]:w-[calc(100%-2rem)]"
+        onClick={(event) => event.stopPropagation()}
+      >
         <AlertDialogHeader>
-          <AlertDialogTitle>{title}</AlertDialogTitle>
-          <AlertDialogDescription>{description}</AlertDialogDescription>
+          <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
+          {description && (
+            <AlertDialogDescription>{description}</AlertDialogDescription>
+          )}
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel disabled={busy}>取消</AlertDialogCancel>

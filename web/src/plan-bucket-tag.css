@@ -1,0 +1,58 @@
+.bucket-tag {
+  font-size: 11px;
+  white-space: nowrap;
+  font-weight: 600;
+  padding: 3px 9px;
+  border-radius: var(--theme-radius-sm, 6px);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--foreground);
+}
+
+.bucket-tag.today {
+  color: #16a34a;
+  border-color: #bbf7d0;
+  background: #f0fdf4;
+}
+
+.bucket-tag.three {
+  color: #2563eb;
+  border-color: #bfdbfe;
+  background: #eff6ff;
+}
+
+.bucket-tag.week {
+  color: #9333ea;
+  border-color: #e9d5ff;
+  background: #faf5ff;
+}
+
+.bucket-tag.month {
+  color: #ea580c;
+  border-color: #fed7aa;
+  background: #fff7ed;
+}
+
+:root[data-theme="dark"] .bucket-tag.today {
+  color: #4ade80;
+  border-color: #14532d;
+  background: #052e16;
+}
+
+:root[data-theme="dark"] .bucket-tag.three {
+  color: #60a5fa;
+  border-color: #1e3a8a;
+  background: #082f49;
+}
+
+:root[data-theme="dark"] .bucket-tag.week {
+  color: #c084fc;
+  border-color: #581c87;
+  background: #2e1065;
+}
+
+:root[data-theme="dark"] .bucket-tag.month {
+  color: #fb923c;
+  border-color: #7c2d12;
+  background: #431407;
+}

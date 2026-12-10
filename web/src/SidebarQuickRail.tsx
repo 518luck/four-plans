@@ -20,6 +20,7 @@ import {
   Menu,
   PiggyBank,
   Settings2,
+  Tags,
   UserRound,
   Wallet,
 } from "lucide-react";
@@ -35,7 +36,8 @@ export const workspaceNavigation = [
   ["board", "计划总览", LayoutGrid],
   ["statistics", "计划统计", ChartColumnIncreasing],
   ["recurring", "持久计划", RecurringIcon],
-  ["review", "找回计划", FolderOpen],
+  ["review", "回收站", FolderOpen],
+  ["tags", "标签管理", Tags],
 ] as const;
 export const otherNavigation = [
   ["quit", "戒烟追踪", CigaretteOff],

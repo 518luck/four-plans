@@ -4,7 +4,7 @@ import worker from "../.wrangler/test-worker/index.js";
 import { fixture } from "./fixture.mjs";
 
 test(
-  "a losing concurrent resume cannot write today's or tomorrow's revisions",
+  "competing edits write only the winning next-day revision",
   { timeout: 30000 },
   async (t) => {
     const f = await fixture(t);
@@ -84,24 +84,17 @@ test(
       end: "2026-10-20",
     });
     assert.equal(created.status, 201);
-    let plan = await created.json();
-    const paused = await send("PATCH", `/api/recurring/${plan.id}`, {
-      version: plan.version,
-      status: "paused",
-    });
-    assert.equal(paused.status, 200);
-    plan = await paused.json();
+    const plan = await created.json();
     env.TEST_NOW = "2026-10-15T01:00:00Z";
     synchronize = true;
     const contents = [
-      { title: "Resume A", notes: "Notes A", end: "2026-10-21" },
-      { title: "Resume B", notes: "Notes B", end: "2026-10-22" },
+      { title: "Edit A", notes: "Notes A", end: "2026-10-21" },
+      { title: "Edit B", notes: "Notes B", end: "2026-10-22" },
     ];
     const responses = await Promise.all(
       contents.map((content) =>
         send("PATCH", `/api/recurring/${plan.id}`, {
           version: plan.version,
-          status: "active",
           ...content,
         }),
       ),
@@ -123,10 +116,14 @@ test(
       )
       .bind(plan.id)
       .first();
-    assert.equal(today.title, "Original");
-    assert.equal(today.notes, "Today's notes");
-    assert.equal(today.end_date, "2026-10-20");
-    assert.equal(today.status, "active");
+    assert.equal(today, null);
+    const taskToday = await f.db
+      .prepare(
+        "SELECT title,notes FROM tasks WHERE recurring_id=? AND scheduled_date='2026-10-15'",
+      )
+      .bind(plan.id)
+      .first();
+    assert.deepEqual(taskToday, { title: "Original", notes: "Today's notes" });
     const tomorrow = await f.db
       .prepare(
         "SELECT * FROM recurring_revisions WHERE plan_id=? AND effective_date='2026-10-16'",

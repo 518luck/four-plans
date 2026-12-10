@@ -1,54 +1,74 @@
-import type { Board, ReminderSettings, Task } from "../../shared/contracts";
+import {
+  BUCKET_ORDER,
+  type Board,
+  type ReminderSettings,
+  type Task,
+  type TaskTag,
+} from "../../shared/contracts.ts";
+import { reminderAt } from "../../shared/planDates.mts";
 
-const buckets = ["today", "three", "week", "month"] as const;
-type PendingUpdate = { task: Task; change: Partial<Task>; date: string };
+type PendingUpdate = { change: Partial<Task>; date: string };
 
 function changesPlacement(task: Task, change: Partial<Task>) {
   return (
     (change.bucket !== undefined && change.bucket !== task.bucket) ||
-    (change.date !== undefined && change.date !== task.date) ||
-    change.cancelledAt !== undefined
+    (change.date !== undefined && change.date !== task.date)
   );
 }
 
 function findTask(board: Board, id: string): Task | undefined {
-  return [
-    ...buckets.flatMap((bucket) => board.buckets[bucket]),
-    ...board.carryovers,
-    ...board.cancelled,
-  ].find((task) => task.id === id);
+  for (const bucket of BUCKET_ORDER) {
+    const task = board.buckets[bucket].find((item) => item.id === id);
+    if (task) return task;
+  }
+  return board.trash.find((task) => task.id === id);
 }
 
-function applyUpdate(board: Board, id: string, change: Partial<Task>): Board {
-  const task = findTask(board, id);
-  if (!task) return board;
+function optimisticTask(task: Task, change: Partial<Task>): Task {
   const next = { ...task, ...change };
   if (change.done === true && !task.done && !change.completedAt) {
     next.completedAt = new Date().toISOString();
   } else if (change.done === false) {
     next.completedAt = undefined;
   }
-  if (next.done || next.cancelledAt || next.bucket !== "today") {
-    next.priority = false;
-  }
-  const replace = (list: Task[]) =>
-    list.flatMap((item) => {
-      if (item.id === id) return next.cancelledAt ? [] : [next];
-      return [
-        change.priority === true &&
-        next.bucket === "today" &&
-        item.date === next.date
-          ? { ...item, priority: false }
-          : item,
-      ];
-    });
-  const nextBuckets = { ...board.buckets };
-  for (const bucket of buckets)
-    nextBuckets[bucket] = replace(board.buckets[bucket]);
-  const cancelled = board.cancelled.filter((item) => item.id !== id);
-  if (next.cancelledAt) cancelled.unshift(next);
+  return next;
+}
 
-  const counted = (item: Task) => !item.cancelledAt && !item.deletedAt;
+function updateNextReminder(
+  current: Board["nextReminder"],
+  next: Task,
+): Board["nextReminder"] {
+  if (current?.taskId !== next.id) return current;
+  // Only the server knows which off-board task might be next.
+  if (
+    next.done ||
+    next.deletedAt ||
+    next.remindedAt ||
+    reminderAt(next) !== Date.parse(current.at)
+  )
+    return undefined;
+  return { ...current, title: next.title };
+}
+
+function replaceTask(board: Board, task: Task, next: Task): Board {
+  const nextReminder = updateNextReminder(board.nextReminder, next);
+  if (changesPlacement(task, next)) return { ...board, nextReminder };
+  const replace = (list: Task[]) =>
+    list.map((item) => (item === task ? next : item));
+  const nextBuckets = { ...board.buckets };
+  for (const bucket of BUCKET_ORDER) {
+    const list = board.buckets[bucket];
+    if (!list.includes(task)) continue;
+    nextBuckets[bucket] = replace(list).sort(
+      (a, b) =>
+        Number(a.done) - Number(b.done) ||
+        b.importance - a.importance ||
+        a.createdAt.localeCompare(b.createdAt) ||
+        a.id.localeCompare(b.id),
+    );
+    break;
+  }
+  const counted = (item: Task) => !item.deletedAt;
   const completed = (item: Task) => counted(item) && item.done;
   const statistics = {
     ...board.statistics,
@@ -66,9 +86,9 @@ function applyUpdate(board: Board, id: string, change: Partial<Task>): Board {
     : 0;
   return {
     ...board,
+    nextReminder,
     buckets: nextBuckets,
-    carryovers: replace(board.carryovers),
-    cancelled,
+    trash: board.trash.includes(task) ? replace(board.trash) : board.trash,
     statistics,
   };
 }
@@ -89,39 +109,38 @@ export class BoardUpdates {
 
   begin(task: Task, change: Partial<Task>): void {
     if (!this.board) return;
-    this.pending.set(task.id, { task, change, date: this.board.date });
+    this.pending.set(task.id, { change, date: this.board.date });
   }
 
   finish(id: string, serverTask?: Task): void {
-    const pending = this.pending.get(id);
-    this.pending.delete(id);
-    if (!pending || !this.board || !serverTask) return;
+    if (!this.pending.delete(id) || !this.board || !serverTask) return;
     const current = findTask(this.board, id);
-    if (current && current.version > serverTask.version) return;
-    if (changesPlacement(pending.task, pending.change)) return;
-    // Preserve the displayed projection until the authoritative board is read.
-    // Raw PATCH responses can still contain the task's original bucket/date.
-    const { bucket: _bucket, date: _date, ...fields } = serverTask;
-    this.board = applyUpdate(this.board, id, {
-      ...fields,
-      cancelledAt: serverTask.cancelledAt || "",
-      completedAt: serverTask.completedAt,
-    });
+    if (!current || current.version > serverTask.version) return;
+    // PATCH returns a complete task. Omitted fields have been cleared.
+    this.board = replaceTask(this.board, current, serverTask);
   }
 
   setReminderSettings(settings: ReminderSettings): void {
     if (this.board) this.board = { ...this.board, reminderSettings: settings };
   }
 
+  setTaskTag(tag: TaskTag): void {
+    if (!this.board) return;
+    const taskTags = [...this.board.taskTags];
+    const index = taskTags.findIndex((item) => item.id === tag.id);
+    if (index === -1) taskTags.push(tag);
+    else taskTags[index] = tag;
+    this.board = { ...this.board, taskTags };
+  }
+
   snapshot(): Board | null {
     let result = this.board;
     if (!result) return null;
-    for (const { task, change, date } of this.pending.values()) {
+    for (const [id, { change, date }] of this.pending) {
       if (date !== result.date) continue;
-      // Date/bucket/cancellation changes may move tasks outside visible ranges or
-      // into different tabs. Keep their placement authoritative, without guessing.
-      if (changesPlacement(task, change)) continue;
-      result = applyUpdate(result, task.id, change);
+      const task = findTask(result, id);
+      if (!task || changesPlacement(task, change)) continue;
+      result = replaceTask(result, task, optimisticTask(task, change));
     }
     return result;
   }

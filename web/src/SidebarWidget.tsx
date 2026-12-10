@@ -1,6 +1,6 @@
-import { DateTime } from "luxon";
+import { beijingDate } from "../../shared/planDates.mts";
+import { dateLabel, timeLabel } from "./dateLabels";
 import type { Board } from "../../shared/contracts";
-import { dateLabel } from "./api";
 import SidebarWeek, { sidebarWeekDates, sidebarWeekdays } from "./SidebarWeek";
 
 export const sidebarWidgetOptions = {
@@ -24,8 +24,7 @@ function SidebarReminder({
   date: string;
   reminder: NonNullable<Board["nextReminder"]>;
 }) {
-  const time = DateTime.fromISO(reminder.at, { zone: "Asia/Shanghai" });
-  const reminderDate = time.toFormat("yyyy-MM-dd");
+  const reminderDate = beijingDate(new Date(reminder.at));
 
   return (
     <section className="sidebar-widget" aria-label="下一条提醒">
@@ -34,7 +33,7 @@ function SidebarReminder({
         <span>{reminderDate === date ? "今天" : dateLabel(reminderDate)}</span>
       </p>
       <div className="sidebar-reminder">
-        <time dateTime={reminder.at}>{time.toFormat("HH:mm")}</time>
+        <time dateTime={reminder.at}>{timeLabel(reminder.at)}</time>
         <strong title={reminder.title}>{reminder.title}</strong>
       </div>
     </section>

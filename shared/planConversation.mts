@@ -1,3 +1,4 @@
+import { reminderAt } from "./planDates.mts";
 import type {
   Board,
   ConversationOpening,
@@ -10,16 +11,6 @@ import {
   type ConversationPace,
   type MascotPersonalityId,
 } from "./mascotPersonalities.mts";
-
-export function reminderAt(task: Task) {
-  if (!task.reminderTime) return NaN;
-  return (
-    Date.parse(
-      `${task.reminderDate || task.date}T${task.reminderTime}:00+08:00`,
-    ) -
-    (task.reminderAdvance ?? 0) * 60_000
-  );
-}
 
 export function openingText(
   kind: PlanOpening["kind"],
@@ -83,7 +74,7 @@ export function rememberOpening(
   return { ...seen, ...timing, taskIds: [...seen.taskIds, opening.taskId] };
 }
 
-export interface ConversationTopic {
+interface ConversationTopic {
   opening: ConversationOpening;
   title: string;
   text: string;
@@ -103,8 +94,6 @@ export function welcomeTopic(
     text: tuning.welcome,
   };
 }
-
-export const welcomeOpening = welcomeTopic();
 
 export function scanReminderWindow(
   board: Board | null,
@@ -144,19 +133,15 @@ export function chooseOpening(
   const available = (task: Task) =>
     !task.done &&
     !task.deletedAt &&
-    !task.cancelledAt &&
     !seen.taskIds.includes(task.id);
-  const reminder = [
-    ...Object.values(board.buckets).flat(),
-    ...board.carryovers,
-  ].find((task) => {
+  const reminder = Object.values(board.buckets).flat().find((task) => {
     const due = reminderAt(task);
     return available(task) && since < due && due <= now;
   });
   const focus =
     allowFocus &&
     !seen.focus &&
-    board.buckets.today.find((task) => task.priority && available(task));
+    board.buckets.today.find((task) => task.importance > 1 && available(task));
   const task = reminder || focus;
   if (task) {
     const opening: PlanOpening = {
