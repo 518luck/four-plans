@@ -79,7 +79,7 @@ export default function McpConfigPanel({
     const controller = new AbortController();
     setFeedback(undefined);
     void request<McpConfig>(endpoint, {
-      signal: AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]),
+      signal: controller.signal,
     })
       .then((config) => {
         if (controller.signal.aborted) return;

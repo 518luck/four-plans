@@ -7,6 +7,7 @@ import {
   ApiError,
   cancelAiChatSend,
   listAiChatSessions,
+  request,
   sendAiChatMessage,
 } from "../src/api.ts";
 
@@ -19,6 +20,47 @@ const provider = (id) => ({
 const available = [provider("first"), provider("preferred")];
 const preferred = { providerId: "preferred", model: "manual-id" };
 const missing = { providerId: "removed", model: "other" };
+
+test("requests keep their deadline and caller cancellation, including the chat timeout", async (t) => {
+  const deadlines = [];
+  const signals = [];
+  t.mock.method(AbortSignal, "timeout", (ms) => {
+    const controller = new AbortController();
+    deadlines.push({ ms, controller });
+    return controller.signal;
+  });
+  t.mock.method(globalThis, "fetch", async (_path, { signal }) => {
+    signals.push(signal);
+    return new Promise((_, reject) => {
+      signal.addEventListener("abort", () => reject(signal.reason), {
+        once: true,
+      });
+    });
+  });
+
+  const caller = new AbortController();
+  const failure = { name: "Error", status: 0 };
+  const diary = assert.rejects(
+    request("/api/diary/entries", { signal: caller.signal }),
+    failure,
+  );
+  const chat = assert.rejects(
+    sendAiChatMessage({ content: "计划" }, caller.signal),
+    failure,
+  );
+
+  assert.deepEqual(
+    deadlines.map(({ ms }) => ms),
+    [12_000, 55_000],
+  );
+  deadlines[0].controller.abort();
+  assert.equal(signals[0].aborted, true);
+  assert.equal(caller.signal.aborted, false);
+  assert.equal(signals[1].aborted, false);
+  caller.abort();
+  assert.equal(signals[1].aborted, true);
+  await Promise.all([diary, chat]);
+});
 
 test("model menus shorten matching provider prefixes while preserving full bindings", () => {
   const providers = [

@@ -52,7 +52,8 @@ export function speakMascot(
         "/api/assistant/speech",
         {
           method: "POST",
-          signal: AbortSignal.any([signal, AbortSignal.timeout(50_000)]),
+          signal,
+          timeoutMs: 50_000,
           body: JSON.stringify({ text: chunks[index++], preview }),
         },
         (response) => response.blob(),

@@ -37,10 +37,8 @@ export default function ResourcePanel() {
       setStatus("loading");
       try {
         const result = await request<ResourceUsage>("/api/resources", {
-          signal: AbortSignal.any([
-            controller.signal,
-            AbortSignal.timeout(8000),
-          ]),
+          signal: controller.signal,
+          timeoutMs: 8000,
         });
         if (!controller.signal.aborted) {
           setUsage(result);

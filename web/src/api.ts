@@ -76,12 +76,10 @@ const DEFAULT_TIMEOUT_MS = 12_000;
 const CHAT_TIMEOUT_MS = 55_000;
 
 // An omitted model can resolve to the user's saved reasoning model on the Worker.
-function llmTestSignal(model?: string, protocol?: QuitAdviceProtocol) {
+function llmTestTimeout(model?: string, protocol?: QuitAdviceProtocol) {
   const mayUseReasoning =
     protocol !== "anthropic" && (!model || isOpenAiReasoningModel(model));
-  return AbortSignal.timeout(
-    mayUseReasoning ? CHAT_TIMEOUT_MS : DEFAULT_TIMEOUT_MS,
-  );
+  return mayUseReasoning ? CHAT_TIMEOUT_MS : DEFAULT_TIMEOUT_MS;
 }
 
 export class ApiError extends Error {
@@ -95,15 +93,20 @@ export class ApiError extends Error {
 }
 export async function request<T>(
   url: string,
-  options: RequestInit = {},
+  {
+    signal,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    ...options
+  }: RequestInit & { timeoutMs?: number } = {},
   readSuccess?: (response: Response) => Promise<T>,
 ): Promise<T> {
   let response: Response;
   try {
+    const timeout = AbortSignal.timeout(timeoutMs);
     response = await fetch(url, {
       credentials: "same-origin",
-      signal: AbortSignal.timeout(DEFAULT_TIMEOUT_MS),
       ...options,
+      signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: { "Content-Type": "application/json", ...options.headers },
     });
   } catch {
@@ -173,9 +176,7 @@ export async function getQuitState(): Promise<QuitState> {
 }
 
 export function getQuitCoachState(signal: AbortSignal) {
-  return request<QuitCoachState>("/api/quit/coach", {
-    signal: AbortSignal.any([signal, AbortSignal.timeout(DEFAULT_TIMEOUT_MS)]),
-  });
+  return request<QuitCoachState>("/api/quit/coach", { signal });
 }
 
 export function requestQuitRescue(input?: {
@@ -184,7 +185,7 @@ export function requestQuitRescue(input?: {
 }) {
   return request<QuitCoachRescueResponse>("/api/quit/coach/episodes", {
     method: "POST",
-    signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
+    timeoutMs: CHAT_TIMEOUT_MS,
     body: jsonBody(input ?? {}),
   });
 }
@@ -196,11 +197,10 @@ export function updateQuitCoachEpisode(
     triggerKey?: string;
     smoked1h?: boolean;
     smoked24h?: boolean;
-  } &
-    (
-      | { cravingEased: boolean; strategyFeedback: QuitCoachStrategyFeedback }
-      | { cravingEased?: never; strategyFeedback?: never }
-    ),
+  } & (
+    | { cravingEased: boolean; strategyFeedback: QuitCoachStrategyFeedback }
+    | { cravingEased?: never; strategyFeedback?: never }
+  ),
 ) {
   return request<QuitCoachState>(`/api/quit/coach/episodes/${episodeId}`, {
     method: "PATCH",
@@ -244,12 +244,10 @@ export async function resetQuitState(): Promise<QuitState> {
   });
 }
 
-export async function fetchQuitAdvice(
-  excludeText = "",
-): Promise<QuitAdvice> {
+export async function fetchQuitAdvice(excludeText = ""): Promise<QuitAdvice> {
   return request<QuitAdvice>("/api/quit/advice", {
     method: "POST",
-    signal: AbortSignal.timeout(CHAT_TIMEOUT_MS),
+    timeoutMs: CHAT_TIMEOUT_MS,
     body: jsonBody(excludeText ? { excludeText } : {}),
   });
 }
@@ -297,7 +295,7 @@ export function testAdviceSettings(
     "/api/settings/advice/test",
     {
       method: "POST",
-      signal: llmTestSignal(input.model),
+      timeoutMs: llmTestTimeout(input.model),
       body: jsonBody(input),
     },
   );
@@ -354,7 +352,9 @@ export function saveAiChatRole(role: AiChatRoleInput, id?: string) {
 }
 
 export function listAiChatSkills(signal?: AbortSignal) {
-  return request<{ skills: AiChatSkillSummary[] }>(AI_CHAT_SKILLS_PATH, { signal });
+  return request<{ skills: AiChatSkillSummary[] }>(AI_CHAT_SKILLS_PATH, {
+    signal,
+  });
 }
 
 export function createAiChatSkill(skill: AiChatSkillInput) {
@@ -395,17 +395,18 @@ export function updateAiChatSession(id: string, patch: AiChatSessionPatch) {
 }
 
 export function deleteAiChatSession(id: string) {
-  return request<void>(
-    `${AI_CHAT_SESSIONS_PATH}/${encodeURIComponent(id)}`,
-    { method: "DELETE" },
-  );
+  return request<void>(`${AI_CHAT_SESSIONS_PATH}/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+  });
 }
 
 async function readChatStream(
   response: Response,
   onDelta: (text: string) => void,
 ) {
-  const reader = response.body?.pipeThrough(new TextDecoderStream()).getReader();
+  const reader = response.body
+    ?.pipeThrough(new TextDecoderStream())
+    .getReader();
   if (!reader) throw new ApiError("没有收到回复，请重试", 502);
   let buffer = "";
   try {
@@ -448,7 +449,8 @@ export function sendAiChatMessage(
       method: "POST",
       headers: onDelta ? { Accept: "application/x-ndjson" } : undefined,
       body: jsonBody(input),
-      signal: AbortSignal.any([signal, AbortSignal.timeout(CHAT_TIMEOUT_MS)]),
+      signal,
+      timeoutMs: CHAT_TIMEOUT_MS,
     },
     onDelta ? (response) => readChatStream(response, onDelta) : undefined,
   );
@@ -510,7 +512,7 @@ export function testLlmProvider(input: LlmConnectionInput & { model: string }) {
     `${LLM_PROVIDERS_PATH}/test`,
     {
       method: "POST",
-      signal: llmTestSignal(input.model, input.protocol),
+      timeoutMs: llmTestTimeout(input.model, input.protocol),
       body: jsonBody(input),
     },
   );
@@ -528,5 +530,7 @@ export async function getQuitWarnings(
   if (excludeIds.length > 0) {
     params.set("exclude", excludeIds.join(","));
   }
-  return request<QuitWarningsResponse>(`/api/quit/warnings?${params.toString()}`);
+  return request<QuitWarningsResponse>(
+    `/api/quit/warnings?${params.toString()}`,
+  );
 }
