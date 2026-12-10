@@ -2,297 +2,241 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { fixture } from "./fixture.mjs";
 
-test("personal diary saves and lists authenticated entries independently of the mascot diary", async (t) => {
+const diary = "/api/diary";
+const gallery = diary + "/entries";
+const mascotDiary = "/api/assistant/diary";
+const today = "2026-10-13";
+const entryPath = (note) => diary + "/" + note.id;
+const newRequestId = () => crypto.randomUUID().replaceAll("-", "");
+
+async function json(f, method, path, data, status = 200) {
+  const response = await f.send(method, path, data);
+  assert.equal(response.status, status, await response.clone().text());
+  return response.json();
+}
+
+function create(f, date, content) {
+  return json(
+    f,
+    "POST",
+    diary,
+    { date, content, requestId: newRequestId() },
+    201,
+  );
+}
+
+test("personal diary saves and edits multiple entries on the same date independently", async (t) => {
   const f = await fixture(t);
-  const diary = "/api/diary";
-  const mascotDiary = "/api/assistant/diary";
-  const day = diary + "?date=2026-10-13";
-  const month = diary + "?month=2026-10";
-  assert.equal((await f.send("GET", day)).status, 401);
+  assert.equal((await f.send("GET", gallery)).status, 401);
+  assert.equal((await f.send("GET", diary + "/1")).status, 401);
   assert.equal(
-    (await f.send("PUT", day, { content: "日记", version: null })).status,
+    (await f.send("POST", diary, { date: today, content: "日记" })).status,
+    401,
+  );
+  assert.equal(
+    (await f.send("PUT", diary + "/1", { date: today, content: "日记" }))
+      .status,
     401,
   );
   await f.setup();
 
-  async function json(method, path, data, status = 200) {
-    const response = await f.send(method, path, data);
-    assert.equal(response.status, status, await response.clone().text());
-    return response.json();
-  }
-
-  await json("PUT", mascotDiary, { content: "玩偶日记", version: 0 });
-  assert.deepEqual(await json("GET", day), {
-    note: { content: "", version: null },
+  await json(f, "PUT", mascotDiary, { content: "玩偶日记", version: 0 });
+  assert.deepEqual(await json(f, "GET", gallery), {
+    cards: [],
+    nextBefore: null,
   });
-  assert.deepEqual(await json("GET", month), []);
 
-  const draft = { content: "第一版日记", version: null };
-  const saved = await json("PUT", day, draft);
-  assert.equal(saved.content, draft.content);
-  assert.match(saved.version, /^[0-9a-f]{32}$/);
-  assert.equal((await json("PUT", day, draft, 409)).code, "note_changed");
-  const updated = await json("PUT", day, {
-    content: "修改后",
+  const markdown =
+    "# 第一篇日记\n\n- [测试链接][ref]\n\n[ref]: https://example.com/\n\n";
+  const first = await create(f, today, markdown);
+  const second = await create(f, today, "第二篇日记");
+  assert.equal(first.date, today);
+  assert.equal(first.content, markdown);
+  assert.ok(Number.isSafeInteger(first.id));
+  assert.match(first.version, /^[0-9a-f]{32}$/);
+  assert.notEqual(first.id, second.id);
+
+  const updated = await json(f, "PUT", entryPath(first), {
+    date: today,
+    content: "第一篇日记已修改",
+    version: first.version,
+  });
+  assert.equal(updated.id, first.id);
+  assert.notEqual(updated.version, first.version);
+  assert.deepEqual(await json(f, "GET", entryPath(first)), { note: updated });
+  assert.deepEqual(await json(f, "GET", entryPath(second)), { note: second });
+  assert.deepEqual(await json(f, "GET", gallery + "?month=2026-10"), {
+    cards: [
+      { id: second.id, date: today, preview: second.content },
+      { id: first.id, date: today, preview: updated.content },
+    ],
+    nextBefore: null,
+  });
+  assert.equal((await json(f, "GET", mascotDiary)).note.content, "玩偶日记");
+});
+
+test("retrying the same diary creation returns the original entry without overwriting edits", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const draft = {
+    date: today,
+    content: "同一份草稿",
+    requestId: newRequestId(),
+  };
+  const [saved, retried] = await Promise.all([
+    json(f, "POST", diary, draft, 201),
+    json(f, "POST", diary, draft, 201),
+  ]);
+  assert.deepEqual(retried, saved);
+
+  const separate = await create(f, draft.date, draft.content);
+  assert.notEqual(separate.id, saved.id);
+  const updated = await json(f, "PUT", entryPath(saved), {
+    date: draft.date,
+    content: "已编辑",
     version: saved.version,
   });
-  assert.notEqual(updated.version, saved.version);
-  await json("PUT", diary + "?date=2026-10-12", {
-    content: "更早的记录",
-    version: null,
-  });
-  await json("PUT", diary + "?date=2026-09-30", {
-    content: "上个月的记录",
-    version: null,
-  });
-
-  assert.deepEqual(await json("GET", day), {
-    note: updated,
-  });
-  assert.deepEqual(await json("GET", month), [
-    { date: "2026-10-13", preview: "修改后" },
-    { date: "2026-10-12", preview: "更早的记录" },
-  ]);
-  assert.equal((await json("GET", mascotDiary)).note.content, "玩偶日记");
-  await json("GET", diary + "?date=2026-10-14", undefined, 400);
+  assert.deepEqual(await json(f, "POST", diary, draft, 201), updated);
+  const { cards } = await json(f, "GET", gallery);
+  assert.deepEqual(
+    cards.map(({ id }) => id),
+    [separate.id, saved.id],
+  );
+  await json(f, "POST", diary, { ...draft, requestId: "invalid" }, 400);
 });
 
-test("the personal diary gallery pages across months without repeating cards", async (t) => {
+test("personal diary pages across same-date entries and applies the month filter", async (t) => {
   const f = await fixture(t);
-  const gallery = "/api/diary/entries";
-  assert.equal((await f.send("GET", gallery)).status, 401);
   await f.setup();
 
-  const dates = Array.from({ length: 35 }, (_, index) =>
-    new Date(Date.UTC(2026, 9, 13 - index)).toISOString().slice(0, 10),
-  );
+  const dates = [
+    "2026-09-30",
+    "2026-10-12",
+    ...Array.from({ length: 33 }, () => today),
+  ];
   await f.db.batch(
-    dates.map((date) =>
+    dates.map((date, index) =>
       f.db
         .prepare(
-          "INSERT INTO personal_diary_entries(note_key, content) VALUES(?, ?)",
+          "INSERT INTO personal_diary_entries(id, date, content) VALUES (?, ?, ?)",
         )
-        .bind(date, `# ${date}\n\n今天的记录`),
+        .bind(index + 1, date, `# 第 ${index + 1} 篇\n\n今天的记录`),
     ),
   );
-  await f.db
-    .prepare(
-      "UPDATE personal_diary_entries SET content = '   ' WHERE note_key = ?",
-    )
-    .bind(dates[1])
-    .run();
-
-  const visible = dates.filter((date) => date !== dates[1]);
-  const first = await (await f.send("GET", gallery)).json();
+  const newestIds = dates.map((_, index) => index + 1).reverse();
+  const first = await json(f, "GET", gallery);
   assert.deepEqual(
-    first.cards.map(({ date }) => date),
-    visible.slice(0, 30),
+    first.cards.map(({ id }) => id),
+    newestIds.slice(0, 30),
   );
-  assert.equal(first.cards[0].preview, `# ${dates[0]}\n\n今天的记录`);
-  assert.equal(first.nextBefore, visible[29]);
-  const second = await (
-    await f.send("GET", `${gallery}?before=${first.nextBefore}`)
-  ).json();
+  assert.equal(first.cards[0].preview, "# 第 35 篇\n\n今天的记录");
+  assert.equal(first.cards.at(-1).date, today);
+  assert.equal(first.nextBefore, today + ":6");
+  const second = await json(f, "GET", gallery + "?before=" + first.nextBefore);
   assert.deepEqual(
-    second.cards.map(({ date }) => date),
-    visible.slice(30),
+    second.cards.map(({ id }) => id),
+    newestIds.slice(30),
   );
   assert.equal(second.nextBefore, null);
-  assert.equal(
-    (await f.send("GET", `${gallery}?before=2026-10-14`)).status,
-    400,
+
+  const filtered = await json(f, "GET", gallery + "?month=2026-10");
+  assert.deepEqual(filtered, first);
+  const remaining = await json(
+    f,
+    "GET",
+    gallery + "?month=2026-10&before=" + filtered.nextBefore,
   );
+  assert.deepEqual(
+    remaining.cards.map(({ id }) => id),
+    [5, 4, 3, 2],
+  );
+  assert.equal(remaining.nextBefore, null);
+  const september = await json(f, "GET", gallery + "?month=2026-09");
+  assert.deepEqual(
+    september.cards.map(({ id }) => id),
+    [1],
+  );
+  await json(f, "GET", gallery + "?before=2026-10-13", undefined, 400);
 });
 
-test("changing a personal diary date moves the current draft without overwriting another day", async (t) => {
+test("changing a diary date keeps its identity even when that date already has an entry", async (t) => {
   const f = await fixture(t);
-  const diary = "/api/diary";
-  const at = (date) => `${diary}?date=${date}`;
-  const originalDate = "2026-10-13";
-  const occupiedDate = "2026-10-12";
-  const targetDate = "2026-09-30";
-  assert.equal(
-    (
-      await f.send("PATCH", at(originalDate), {
-        content: "日记",
-        version: null,
-        targetDate,
-      })
-    ).status,
-    401,
-  );
   await f.setup();
-
-  async function json(method, path, data, status = 200) {
-    const response = await f.send(method, path, data);
-    assert.equal(response.status, status, await response.clone().text());
-    return response.json();
-  }
-
-  const original = await json("PUT", at(originalDate), {
-    content: "原来的日记",
-    version: null,
-  });
-  const occupied = await json("PUT", at(occupiedDate), {
-    content: "目标日期已有的日记",
-    version: null,
-  });
-  const draft = { content: "修改后的日记", version: original.version };
-  assert.equal(
-    (
-      await json(
-        "PATCH",
-        at(originalDate),
-        { ...draft, targetDate: occupiedDate },
-        409,
-      )
-    ).code,
-    "diary_date_taken",
-  );
-  assert.deepEqual(await json("GET", at(originalDate)), { note: original });
-  assert.deepEqual(await json("GET", at(occupiedDate)), { note: occupied });
+  const target = "2026-09-30";
+  const original = await create(f, today, "原来的日记");
+  const existing = await create(f, target, "目标日期已有的日记");
+  const edit = { content: "修改后的日记", version: original.version };
   await json(
-    "PATCH",
-    at(originalDate),
-    { ...draft, targetDate: originalDate },
+    f,
+    "PUT",
+    entryPath(original),
+    { ...edit, date: "2026-10-14" },
     400,
   );
-  await json(
-    "PATCH",
-    at(originalDate),
-    { ...draft, targetDate: "2026-10-14" },
-    400,
-  );
-
-  const moved = await json("PATCH", at(originalDate), { ...draft, targetDate });
-  assert.equal(moved.content, draft.content);
+  const moved = await json(f, "PUT", entryPath(original), {
+    ...edit,
+    date: target,
+  });
+  assert.equal(moved.id, original.id);
+  assert.equal(moved.date, target);
+  assert.equal(moved.content, edit.content);
   assert.notEqual(moved.version, original.version);
-  const empty = { note: { content: "", version: null } };
-  assert.deepEqual(await json("GET", at(originalDate)), empty);
-  assert.deepEqual(await json("GET", at(targetDate)), { note: moved });
-  assert.deepEqual(await json("GET", diary + "?month=2026-10"), [
-    { date: occupiedDate, preview: occupied.content },
-  ]);
-  assert.deepEqual(await json("GET", diary + "?month=2026-09"), [
-    { date: targetDate, preview: moved.content },
-  ]);
-  assert.equal(
-    (
-      await json(
-        "PATCH",
-        at(originalDate),
-        { ...draft, targetDate: "2026-10-11" },
-        409,
-      )
-    ).code,
-    "note_changed",
-  );
-
-  const newDraft = { content: "还没有保存的新日记", version: null };
-  const newDate = "2026-10-10";
-  assert.equal(
-    (
-      await json(
-        "PATCH",
-        at(originalDate),
-        { ...newDraft, targetDate: occupiedDate },
-        409,
-      )
-    ).code,
-    "diary_date_taken",
-  );
-  const created = await json("PATCH", at(originalDate), {
-    ...newDraft,
-    targetDate: newDate,
+  assert.deepEqual(await json(f, "GET", entryPath(existing)), {
+    note: existing,
   });
-  assert.equal(created.content, newDraft.content);
-  assert.match(created.version, /^[0-9a-f]{32}$/);
-  assert.deepEqual(await json("GET", at(originalDate)), empty);
-  assert.deepEqual(await json("GET", at(newDate)), { note: created });
+
+  const after = await create(f, today, "原日期的新日记");
+  const stale = await json(
+    f,
+    "PUT",
+    entryPath(original),
+    { ...edit, date: today },
+    409,
+  );
+  assert.equal(stale.code, "note_changed");
+  assert.deepEqual(await json(f, "GET", entryPath(original)), { note: moved });
+  assert.deepEqual(await json(f, "GET", entryPath(after)), { note: after });
+  const september = await json(f, "GET", gallery + "?month=2026-09");
+  assert.deepEqual(
+    september.cards.map(({ id }) => id),
+    [existing.id, original.id],
+  );
 });
 
-test("a stale editor cannot overwrite or move a new diary at the original date", async (t) => {
+test("blank drafts create no diary and cleared entries stay out of the gallery", async (t) => {
   const f = await fixture(t);
   await f.setup();
-  const source = "/api/diary?date=2026-10-10";
-  const original = await (
-    await f.send("PUT", source, { content: "原日记", version: null })
-  ).json();
-  const move = await f.send("PATCH", source, {
-    ...original,
-    targetDate: "2026-10-09",
+  const blank = " \r\n\t\u3000\u00A0 ";
+  await json(
+    f,
+    "POST",
+    diary,
+    { date: today, content: blank, requestId: newRequestId() },
+    400,
+  );
+  await json(
+    f,
+    "POST",
+    diary,
+    { date: "2026-10-14", content: "未来日记", requestId: newRequestId() },
+    400,
+  );
+  assert.deepEqual(await json(f, "GET", gallery), {
+    cards: [],
+    nextBefore: null,
   });
-  assert.equal(move.status, 200, await move.clone().text());
-  const replacement = await f.send("PUT", source, {
-    content: "原日期上的新日记",
-    version: null,
+
+  const original = await create(f, today, "稍后清空");
+  const kept = await create(f, today, "保留的日记");
+  await json(f, "PUT", entryPath(original), {
+    content: blank,
+    date: today,
+    version: original.version,
   });
-  assert.equal(replacement.status, 200, await replacement.clone().text());
-  const newNote = await replacement.json();
-  assert.notEqual(newNote.version, original.version);
-
-  const staleEdit = { content: "旧窗口的草稿", version: original.version };
-  const staleSave = await f.send("PUT", source, staleEdit);
-  assert.equal(staleSave.status, 409);
-  assert.equal((await staleSave.json()).code, "note_changed");
-  const staleMove = await f.send("PATCH", source, {
-    ...staleEdit,
-    targetDate: "2026-10-08",
-  });
-  assert.equal(staleMove.status, 409);
-  assert.equal((await staleMove.json()).code, "note_changed");
-  assert.deepEqual(await (await f.send("GET", source)).json(), {
-    note: newNote,
-  });
-});
-
-test("an existing diary and an unsaved draft can move onto cleared dates", async (t) => {
-  const f = await fixture(t);
-  await f.setup();
-  const at = (date) => `/api/diary?date=${date}`;
-
-  for (const { source, target, saved } of [
-    { source: "2026-10-12", target: "2026-10-11", saved: true },
-    { source: "2026-10-10", target: "2026-10-09", saved: false },
-  ]) {
-    const earlier = await (
-      await f.send("PUT", at(target), { content: "稍后清空", version: null })
-    ).json();
-    const clear = await f.send("PUT", at(target), {
-      content: " \r\n\t ",
-      version: earlier.version,
-    });
-    assert.equal(clear.status, 200, await clear.clone().text());
-    const cleared = await clear.json();
-
-    let draft = { content: "要移动的日记", version: null };
-    if (saved) {
-      const save = await f.send("PUT", at(source), draft);
-      assert.equal(save.status, 200, await save.clone().text());
-      draft = await save.json();
-    }
-    const move = await f.send("PATCH", at(source), {
-      ...draft,
-      targetDate: target,
-    });
-    assert.equal(move.status, 200, await move.clone().text());
-    const moved = await move.json();
-    assert.equal(moved.content, draft.content);
-    assert.notEqual(moved.version, cleared.version);
-    assert.deepEqual(await (await f.send("GET", at(source))).json(), {
-      note: { content: "", version: null },
-    });
-    assert.deepEqual(await (await f.send("GET", at(target))).json(), {
-      note: moved,
-    });
-
-    const staleTargetSave = await f.send("PUT", at(target), {
-      content: "清空前打开的草稿",
-      version: cleared.version,
-    });
-    assert.equal(staleTargetSave.status, 409);
-    assert.deepEqual(await (await f.send("GET", at(target))).json(), {
-      note: moved,
-    });
-  }
+  const visible = await json(f, "GET", gallery);
+  assert.deepEqual(
+    visible.cards.map(({ id }) => id),
+    [kept.id],
+  );
+  await json(f, "GET", diary + "/9999", undefined, 404);
 });

@@ -1,11 +1,10 @@
 import { loadSpeechBinding, saveSpeechBinding, synthesizeSpeech } from "./speech";
 import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
 import {
+  createPersonalDiary,
   diaryDate,
-  listPersonalDiary,
   listPersonalDiaryPage,
   loadPersonalDiary,
-  movePersonalDiary,
   saveMascotDiaryNote,
   savePersonalDiary,
 } from "./diaryNotes";
@@ -1426,33 +1425,47 @@ async function api(request: Request, env: Env): Promise<Response> {
   }
   if (path === "/api/diary/entries" && request.method === "GET") {
     return json(
-      await listPersonalDiaryPage(db, url.searchParams.get("before"), now),
+      await listPersonalDiaryPage(
+        db,
+        url.searchParams.get("before"),
+        url.searchParams.get("month"),
+        now,
+      ),
     );
   }
-  if (path === "/api/diary" || path === "/api/assistant/diary") {
-    const personal = path === "/api/diary";
-    const month = url.searchParams.get("month");
-    if (request.method === "GET" && month !== null)
-      return json(
-        await (personal ? listPersonalDiary : listMascotDiary)(db, month, now),
-      );
-    const date = diaryDate(url.searchParams.get("date"), now);
-    if (request.method === "GET")
-      return json(await (personal ? loadPersonalDiary : loadMascotDiary)(db, date));
-    if (personal && request.method === "PATCH") {
+  if (path === "/api/diary" && request.method === "POST") {
+    const body = await input(
+      request,
+      ["content", "date", "requestId"],
+      128 * 1024,
+    );
+    const date = diaryDate(text(body.date), now);
+    return json(await createPersonalDiary(db, date, body), 201);
+  }
+  const entry = /^\/api\/diary\/(\d+)$/.exec(path);
+  if (entry) {
+    const id = Number(entry[1]);
+    if (!Number.isSafeInteger(id) || id < 1) bad("日记编号无效");
+    if (request.method === "GET") return json(await loadPersonalDiary(db, id));
+    if (request.method === "PUT") {
       const body = await input(
         request,
-        ["content", "version", "targetDate"],
+        ["content", "date", "version"],
         128 * 1024,
       );
-      const targetDate = diaryDate(text(body.targetDate), now);
-      return json(await movePersonalDiary(db, date, targetDate, body));
+      const date = diaryDate(text(body.date), now);
+      return json(await savePersonalDiary(db, id, date, body));
     }
+  }
+  if (path === "/api/assistant/diary") {
+    const month = url.searchParams.get("month");
+    if (request.method === "GET" && month !== null)
+      return json(await listMascotDiary(db, month, now));
+    const date = diaryDate(url.searchParams.get("date"), now);
+    if (request.method === "GET") return json(await loadMascotDiary(db, date));
     if (request.method === "PUT") {
       const body = await input(request, ["content", "version"], 128 * 1024);
-      return json(
-        await (personal ? savePersonalDiary : saveMascotDiaryNote)(db, date, body),
-      );
+      return json(await saveMascotDiaryNote(db, date, body));
     }
   }
   if (path === "/api/assistant/settings") {

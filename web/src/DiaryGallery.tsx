@@ -1,9 +1,11 @@
+import { addDays } from "../../shared/planDates.mts";
+import { dateLabel } from "./dateLabels";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { Plus } from "lucide-react";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
-import type { DiaryCard, DiaryCardPage } from "../../shared/contracts";
-import { addDays, ApiError, dateLabel, request } from "./api";
+import type { DiaryCardPage, PersonalDiaryCard } from "../../shared/contracts";
+import { ApiError, request } from "./api";
 import DatePicker from "./DatePicker";
 
 const previewOptions: MarkdownToJSX.Options = {
@@ -17,20 +19,19 @@ const previewOptions: MarkdownToJSX.Options = {
     return next();
   },
 };
-const titleOptions: MarkdownToJSX.Options = {
-  ...previewOptions,
-  forceInline: true,
-  wrapper: "span",
-};
 const sampleNote = "# 今天的记录\n\n- 记下一件完成的小事\n- 留一个想法给明天";
 
 function monthLabel(month: string) {
   return `${Number(month.slice(0, 4))} 年 ${Number(month.slice(5))} 月`;
 }
 
-function groupCards(cards: DiaryCard[], today: string, month: string | null) {
+function groupCards(
+  cards: PersonalDiaryCard[],
+  today: string,
+  month: string | null,
+) {
   const recent = addDays(today, -6);
-  const groups = new Map<string, DiaryCard[]>();
+  const groups = new Map<string, PersonalDiaryCard[]>();
   for (const card of cards) {
     const label =
       !month && card.date >= recent
@@ -48,7 +49,8 @@ type Props = {
   month: string | null;
   active: boolean;
   onMonth: (month: string | null) => void;
-  onOpen: (date: string) => void;
+  onOpen: (card: PersonalDiaryCard) => void;
+  onWrite: () => void;
   onUnauthorized: () => void;
 };
 
@@ -58,42 +60,33 @@ export default function DiaryGallery({
   active,
   onMonth,
   onOpen,
+  onWrite,
   onUnauthorized,
 }: Props) {
   const [page, setPage] = useState<DiaryCardPage>();
-  const [query, setQuery] = useState<{ before?: string }>({});
+  const [query, setQuery] = useState<{ before?: string; keep: number }>({
+    keep: 0,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
     if (!active) return;
     const controller = new AbortController();
     const { signal } = controller;
-    const { before } = query;
+    const { before, keep } = query;
     setError("");
     setLoading(true);
 
-    const load = month
-      ? request<DiaryCard[]>(`/api/diary?month=${month}`, { signal }).then(
-          (cards) => ({ cards, nextBefore: null }),
-        )
-      : request<DiaryCardPage>(
-          before ? `/api/diary/entries?before=${before}` : "/api/diary/entries",
-          { signal },
-        );
-    void load
+    const params = new URLSearchParams();
+    if (month) params.set("month", month);
+    if (before) params.set("before", before);
+    void request<DiaryCardPage>(`/api/diary/entries?${params}`, { signal })
       .then((result) => {
         if (signal.aborted) return;
-        setPage((previous) =>
-          before && previous
-            ? {
-                cards: [
-                  ...previous.cards.filter((card) => card.date >= before),
-                  ...result.cards,
-                ],
-                nextBefore: result.nextBefore,
-              }
-            : result,
-        );
+        setPage((previous) => ({
+          cards: [...(previous?.cards.slice(0, keep) ?? []), ...result.cards],
+          nextBefore: result.nextBefore,
+        }));
       })
       .catch((cause: Error) => {
         if (signal.aborted) return;
@@ -109,13 +102,12 @@ export default function DiaryGallery({
   const currentMonth = today.slice(0, 7);
   const groups = groupCards(page?.cards ?? [], today, month);
   const empty = page?.cards.length === 0 && !error;
-  const writeDate = month && month !== currentMonth ? `${month}-01` : today;
 
   function changeMonth(value: string | null) {
     const nextMonth = value || null;
     if (nextMonth === month) return;
     setPage(undefined);
-    setQuery({});
+    setQuery({ keep: 0 });
     setLoading(true);
     setError("");
     onMonth(nextMonth);
@@ -145,11 +137,9 @@ export default function DiaryGallery({
             </Button>
           )}
         </div>
-        {!empty && (
-          <Button type="button" onClick={() => onOpen(writeDate)}>
-            <Plus size={16} /> 写日记
-          </Button>
-        )}
+        <Button type="button" onClick={onWrite}>
+          <Plus data-icon="inline-start" /> 写日记
+        </Button>
       </div>
       {loading && !page && (
         <p className="mascot-diary-status" role="status">
@@ -165,23 +155,6 @@ export default function DiaryGallery({
             {month ? monthLabel(month) : "最近 7 天"}
           </h2>
           <ul className="diary-gallery-grid">
-            <li className="diary-gallery-card">
-              <div
-                className="diary-gallery-preview diary-gallery-create"
-                aria-hidden="true"
-              >
-                <Plus size={22} strokeWidth={1.7} />
-              </div>
-              <Button
-                variant="ghost"
-                type="button"
-                className="diary-gallery-caption"
-                onClick={() => onOpen(writeDate)}
-              >
-                {month ? "写日记" : "写第一篇日记"}
-                <time dateTime={writeDate}>{dateLabel(writeDate, true)}</time>
-              </Button>
-            </li>
             <li>
               <div
                 className="diary-gallery-preview diary-markdown"
@@ -203,25 +176,25 @@ export default function DiaryGallery({
         <section className="diary-gallery-group" key={label} aria-label={label}>
           <h2>{label}</h2>
           <ul className="diary-gallery-grid">
-            {cards.map(({ date, preview }) => {
-              const title = preview
-                .split("\n", 1)[0]
-                .replace(/^#{1,6}\s+/, "")
-                .replace(/\s+#+\s*$/, "");
+            {cards.map((card) => {
+              const { id, date, preview } = card;
+              const previewId = `diary-preview-${id}`;
               return (
-                <li key={date} className="diary-gallery-card">
-                  <div className="diary-gallery-preview diary-markdown" inert>
+                <li key={id} className="diary-gallery-card">
+                  <div
+                    id={previewId}
+                    className="diary-gallery-preview diary-markdown"
+                    inert
+                  >
                     <Markdown options={previewOptions}>{preview}</Markdown>
                   </div>
                   <Button
                     variant="ghost"
                     type="button"
                     className="diary-gallery-caption"
-                    onClick={() => onOpen(date)}
+                    aria-describedby={previewId}
+                    onClick={() => onOpen(card)}
                   >
-                    <Markdown options={titleOptions}>
-                      {title || "日记"}
-                    </Markdown>
                     <time dateTime={date} title={date}>
                       {date === today ? "今天 · " : ""}
                       {dateLabel(date, true)}
@@ -252,7 +225,12 @@ export default function DiaryGallery({
           type="button"
           className="diary-gallery-more"
           disabled={loading}
-          onClick={() => setQuery({ before: page.nextBefore ?? undefined })}
+          onClick={() =>
+            setQuery({
+              before: page.nextBefore ?? undefined,
+              keep: page.cards.length,
+            })
+          }
         >
           {loading ? "正在读取…" : "查看更早的日记"}
         </Button>

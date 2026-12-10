@@ -22,10 +22,6 @@
   );
 }
 
-.personal-diary-inner {
-  max-width: var(--workspace-content-width);
-}
-
 .diary-wall-heading,
 .diary-wall-toolbar {
   display: flex;
@@ -104,20 +100,6 @@
 .diary-gallery-card:is(:hover, :focus-within) .diary-gallery-preview {
   border-color: var(--focus-ring);
   background: var(--surface-muted);
-}
-
-.diary-gallery-create {
-  display: grid;
-  place-items: center;
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-}
-
-.diary-gallery-create > svg {
-  box-sizing: content-box;
-  padding: 11px;
-  border-radius: var(--theme-radius-lg, 12px);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-  color: var(--accent);
 }
 
 .diary-gallery-caption {
@@ -240,7 +222,6 @@ button.diary-gallery-caption::after {
   max-height: none;
   margin: auto;
   padding: 0;
-  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--theme-radius-2xl, 18px);
   background: var(--background);
@@ -252,9 +233,18 @@ button.diary-gallery-caption::after {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-rows:
-    [controls] auto [writing] minmax(0, 1fr)
+    [controls] auto [schedule] auto [writing] minmax(0, 1fr)
     [feedback] auto;
   height: 100%;
+  /* Editor tooltips are portaled beside the form. */
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.diary-dialog-schedule {
+  grid-column: 1 / -1;
+  grid-row: schedule;
+  padding: 0 var(--diary-gutter) 12px;
 }
 
 .diary-dialog-header {
@@ -282,18 +272,32 @@ button.diary-gallery-caption::after {
 
 /* Place the editor's own toolbar and writing area in the dialog grid. */
 .diary-dialog-body,
-.diary-dialog-body > .mdxeditor.diary-markdown-editor {
+.diary-dialog-body > .diary-markdown-editor {
   display: contents;
 }
 
-.diary-dialog-body .mdxeditor-diff-source-wrapper {
+.diary-dialog-body .diary-markdown-content {
+  display: flex;
+  flex-direction: column;
   grid-row: writing;
   grid-column: 1 / -1;
   min-width: 0;
+  min-height: 0;
   overflow: auto;
+}
+
+.diary-dialog-body .diary-markdown-content,
+.diary-markdown-source .cm-scroller {
   overscroll-behavior: contain;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
+}
+
+.diary-markdown-fallback {
+  padding: 10px var(--diary-gutter);
+  background: var(--surface-muted);
+  color: var(--secondary);
+  font-size: 13px;
 }
 
 .diary-dialog-body > .mascot-diary-status {
@@ -308,82 +312,186 @@ button.diary-gallery-caption::after {
   padding: 10px var(--diary-gutter);
 }
 
-.mdxeditor.diary-markdown-editor {
-  --basePageBg: var(--background);
-  --baseBase: transparent;
-  --baseBgSubtle: var(--surface-muted);
-  --baseBg: var(--surface-muted);
-  --baseBgHover: var(--surface);
-  --baseBgActive: var(--surface);
-  --baseBorder: var(--border);
-  --baseText: var(--secondary);
-  --baseTextContrast: var(--foreground);
-  --baseLine: var(--border);
-  --accentBg: var(--surface);
-  --accentBgHover: var(--surface);
-  --accentBgActive: color-mix(in srgb, var(--accent) 20%, var(--surface));
-  --accentText: var(--accent);
-  color: var(--foreground);
-}
-
-.mdxeditor.diary-markdown-editor .diary-markdown-toolbar {
+.diary-markdown-toolbar {
   grid-row: controls;
   grid-column: 2;
   align-self: center;
-  position: static;
-  overflow: visible;
-  padding: 0;
-  background: transparent;
 }
 
-.mdxeditor.diary-markdown-editor .diary-markdown-toolbar button svg {
-  width: 18px;
-  height: 18px;
-  color: var(--muted);
+/* Stretch through Crepe's mount wrappers while the content area handles scrolling. */
+.diary-markdown-body:not([hidden]),
+.diary-markdown-body > div,
+.diary-markdown-body .milkdown {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
 }
 
-.mdxeditor.diary-markdown-editor
-  .diary-markdown-toolbar
-  button[data-state="on"] {
-  background: var(--surface-muted);
+.diary-markdown-body .milkdown {
+  --crepe-color-background: var(--background);
+  --crepe-color-on-background: var(--foreground);
+  --crepe-color-surface: var(--surface);
+  --crepe-color-surface-low: var(--surface-muted);
+  --crepe-color-on-surface: var(--foreground);
+  --crepe-color-on-surface-variant: var(--muted);
+  --crepe-color-outline: var(--border);
+  --crepe-color-primary: var(--accent);
+  --crepe-color-secondary: var(--surface-muted);
+  --crepe-color-on-secondary: var(--foreground);
+  --crepe-color-inverse: var(--surface);
+  --crepe-color-on-inverse: var(--foreground);
+  --crepe-color-inline-code: var(--foreground);
+  --crepe-color-hover: var(--surface-muted);
+  --crepe-color-selected: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  --crepe-color-inline-area: var(--surface-muted);
+  --crepe-font-title: inherit;
+  --crepe-font-default: inherit;
+  --crepe-base-font-size: 15px;
 }
 
-.mdxeditor.diary-markdown-editor
-  .diary-markdown-toolbar
-  button[data-state="on"]
-  svg {
-  color: var(--foreground);
-}
-
-.diary-markdown-editor .diary-markdown-body {
-  min-height: 318px;
-  padding: 20px var(--diary-gutter) 28px;
-  color: var(--foreground);
-  font-size: 15px;
+.diary-markdown-body .milkdown .ProseMirror {
+  flex: 1 0 auto;
+  padding: 0 var(--diary-gutter) 28px;
+  overflow-wrap: anywhere;
   line-height: 1.75;
 }
 
-.diary-markdown-editor .mdxeditor-root-contenteditable > div {
-  color: var(--muted);
+/* Crepe can insert a virtual cursor before the first content block. */
+.diary-markdown-body
+  .milkdown
+  .ProseMirror
+  > :nth-child(1 of :not(.prosemirror-virtual-cursor, .ProseMirror-widget)) {
+  margin-top: 0;
 }
 
-.diary-markdown-editor .cm-sourceView .cm-editor {
-  min-height: 318px;
+.diary-markdown-body .milkdown .ProseMirror :is(h1, h2, h3, h4, h5, h6) {
+  font-weight: 650;
+}
+
+.diary-markdown-body .ProseMirror a[href]:not([href=""]) img {
+  cursor: pointer;
+}
+
+.diary-markdown-body .milkdown-link-preview:has(.link-display[href^="#"]) {
+  display: none;
+}
+
+.diary-markdown-body
+  .milkdown-code-block
+  .tools
+  .tools-button-group
+  .preview-toggle-button {
+  opacity: 1;
+}
+
+.diary-markdown-body .diary-mermaid-diagram {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin-inline: auto;
+  padding: 12px;
+  border-radius: 6px;
+  background: white;
+}
+
+.diary-markdown-body [data-diary-alert] {
+  margin-block: 0.75em;
+  border-inline-start: 3px solid var(--diary-alert-color);
+  border-radius: 4px;
+  padding: 0.45em 0.85em;
+  background: color-mix(in srgb, var(--diary-alert-color) 7%, transparent);
+}
+
+.diary-markdown-body [data-diary-alert="NOTE"] {
+  --diary-alert-color: light-dark(#0969da, #79c0ff);
+}
+
+.diary-markdown-body [data-diary-alert="TIP"] {
+  --diary-alert-color: light-dark(#1a7f37, #56d364);
+}
+
+.diary-markdown-body [data-diary-alert="IMPORTANT"] {
+  --diary-alert-color: light-dark(#8250df, #d2a8ff);
+}
+
+.diary-markdown-body [data-diary-alert="WARNING"] {
+  --diary-alert-color: light-dark(#825700, #e3b341);
+}
+
+.diary-markdown-body [data-diary-alert="CAUTION"] {
+  --diary-alert-color: light-dark(#cf222e, #ff7b72);
+}
+
+.diary-markdown-body [data-diary-alert-title] {
+  color: var(--diary-alert-color);
+  font-weight: 650;
+}
+
+.diary-markdown-body kbd {
+  padding: 0.1em 0.35em;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface-muted);
+}
+
+.diary-markdown-body details {
+  margin: 0.5em 0;
+  padding: 0.45em 0.75em;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.diary-markdown-body details > summary {
+  margin: -0.45em -0.75em 0;
+  padding: 0.45em 0.75em;
+  cursor: pointer;
+}
+
+.diary-markdown-body details:not([open]) > summary {
+  margin-bottom: -0.45em;
+}
+
+.diary-markdown-body summary > p {
+  display: inline;
+}
+
+.diary-markdown-body .ProseMirror :is([data-diary-source], [data-type="html"]) {
+  padding: 0.15em 0.35em;
+  border-radius: 4px;
+  background: var(--surface-muted);
+  color: var(--secondary);
+  font-family: var(--crepe-font-code);
+  font-size: 0.9em;
+  white-space: pre-wrap;
+}
+
+.diary-markdown-body .ProseMirror pre[data-diary-source] {
+  padding: 0.5em 0.75em;
+  border: 1px solid var(--border);
+}
+
+.diary-markdown-source {
+  flex: 1;
+  min-height: 0;
+}
+
+.diary-markdown-source .cm-editor {
+  height: 100%;
   background: var(--background);
   color: var(--foreground);
 }
 
-.diary-markdown-editor .cm-editor .cm-gutters {
+.diary-markdown-source .cm-gutters {
   border-color: var(--border);
   background: var(--surface-muted);
   color: var(--muted);
 }
 
-.diary-markdown-editor .cm-editor :is(.cm-activeLine, .cm-activeLineGutter) {
+.diary-markdown-source :is(.cm-activeLine, .cm-activeLineGutter) {
   background: var(--surface);
 }
 
-.diary-markdown-editor .cm-editor .cm-cursor {
+.diary-markdown-source .cm-cursor {
   border-color: var(--foreground);
 }
 

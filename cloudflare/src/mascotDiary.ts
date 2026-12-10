@@ -5,7 +5,7 @@ import {
   type DiaryNote,
 } from "../../shared/contracts";
 import { diaryMonthRange } from "./diaryNotes";
-import { addDays, beijingDate } from "./domain";
+import { addDays, beijingDate } from "../../shared/planDates.mjs";
 
 type DB = Pick<D1Database, "prepare">;
 const diaryContextLimit = 4_000;

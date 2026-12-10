@@ -243,8 +243,10 @@ export interface DiaryNote {
 }
 
 export interface PersonalDiaryNote {
+  id: number;
+  date: string;
   content: string;
-  version: string | null;
+  version: string;
 }
 
 export interface MascotDiaryDay {
@@ -257,8 +259,12 @@ export interface DiaryCard {
   preview: string;
 }
 
+export interface PersonalDiaryCard extends DiaryCard {
+  id: number;
+}
+
 export interface DiaryCardPage {
-  cards: DiaryCard[];
+  cards: PersonalDiaryCard[];
   nextBefore: string | null;
 }
 

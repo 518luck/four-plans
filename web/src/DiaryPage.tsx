@@ -1,3 +1,5 @@
+import { addDays, beijingDate } from "../../shared/planDates.mts";
+import { dateLabel } from "./dateLabels";
 import {
   Collapsible,
   CollapsibleContent,
@@ -5,12 +7,6 @@ import {
 } from "@/components/ui/collapsible";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import {
-  Popover,
-  PopoverContent,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import {
   lazy,
@@ -20,22 +16,16 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  ArrowLeft,
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  X,
-} from "lucide-react";
-import { DateTime } from "luxon";
-import { zhCN } from "react-day-picker/locale";
+import { ArrowLeft, ChevronLeft, ChevronRight, X } from "lucide-react";
 import {
   DIARY_NOTE_LIMIT,
   type DiaryNote,
+  type PersonalDiaryCard,
   type PersonalDiaryNote,
 } from "../../shared/contracts";
-import { addDays, ApiError, dateLabel, jsonBody, request, today } from "./api";
+import { ApiError, jsonBody, request } from "./api";
 import DatePicker from "./DatePicker";
+import DiaryDatePicker from "./DiaryDatePicker";
 import DiaryGallery from "./DiaryGallery";
 import DiaryWall from "./DiaryWall";
 import "./mascot-diary.css";
@@ -47,76 +37,95 @@ type DiaryDay = {
   activities?: string[];
 };
 
-function useDiaryNote(
-  endpoint: string,
-  date: string | null,
-  onUnauthorized: () => void,
-) {
-  const path = date ? `${endpoint}?date=${date}` : null;
+type DiaryDraft = { date: string; content: string };
+
+function useDiaryNote(path: string | null, onUnauthorized: () => void) {
   const [loaded, setLoaded] = useState<{
     path: string;
+    revision: number;
     value?: DiaryDay;
   }>();
-  const current = loaded?.path === path ? loaded : undefined;
-  const document = current?.value;
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<Error>();
   const [saving, setSaving] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const pendingCreation = useRef<(DiaryDraft & { requestId: string }) | null>(
+    null,
+  );
   const [revision, setRevision] = useState(0);
+  const current =
+    loaded?.path === path && loaded.revision === revision ? loaded : undefined;
+  const document = current?.value;
 
   useEffect(() => {
     if (!path) {
       setLoaded(undefined);
+      setError(undefined);
       return;
     }
+    if (current) return;
     const controller = new AbortController();
     const { signal } = controller;
-    setLoading(true);
-    setLoaded(undefined);
     setError(undefined);
     void request<DiaryDay>(path, { signal })
       .then((value) => {
         if (signal.aborted) return;
-        setLoaded({ path, value });
+        setLoaded({ path, revision, value });
         setDraft(value.note.content);
       })
       .catch((cause: Error) => {
         if (signal.aborted) return;
-        setLoaded({ path });
+        setLoaded({ path, revision });
         if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
         else setError(cause);
-      })
-      .finally(() => {
-        if (!signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [path, revision, onUnauthorized]);
+  }, [path, revision, current, onUnauthorized]);
 
-  async function save(targetDate?: string) {
-    if (
-      !path ||
-      !document ||
-      saving ||
-      (!targetDate && draft === document.note.content) ||
-      draft.length > DIARY_NOTE_LIMIT
-    )
-      return;
+  async function save(
+    url: string,
+    date: string | undefined,
+    creating: boolean,
+  ) {
+    if (saving || draft.length > DIARY_NOTE_LIMIT) return false;
     setSaving(true);
     setError(undefined);
     try {
-      await request(path, {
-        method: targetDate ? "PATCH" : "PUT",
-        body: jsonBody({
+      let version = document?.note.version;
+      if (creating && date) {
+        // Retry the original creation. Edits after a failed response use PUT.
+        const submitted = (pendingCreation.current ??= {
+          date,
           content: draft,
-          version: document.note.version,
-          targetDate,
-        }),
+          requestId: Array.from(
+            crypto.getRandomValues(new Uint8Array(16)),
+            (byte) => byte.toString(16).padStart(2, "0"),
+          ).join(""),
+        });
+        const saved = await request<PersonalDiaryNote>(url, {
+          method: "POST",
+          body: jsonBody(submitted),
+        });
+        if (saved.content === draft && saved.date === date) return true;
+        if (
+          saved.content !== submitted.content ||
+          saved.date !== submitted.date
+        )
+          throw new ApiError(
+            "这篇日记已在别处修改，请打开已保存的日记核对",
+            409,
+          );
+        url = `/api/diary/${saved.id}`;
+        version = saved.version;
+      }
+      await request(url, {
+        method: "PUT",
+        body: jsonBody({ content: draft, version, date }),
       });
       return true;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError(cause as Error);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -125,11 +134,14 @@ function useDiaryNote(
   return {
     document,
     draft,
-    error: current ? error : undefined,
+    error: !path || current ? error : undefined,
     saving,
-    loading: loading || !current,
-    dirty: Boolean(document && draft !== document.note.content),
+    loading: !current,
     edit: setDraft,
+    startDraft: () => {
+      pendingCreation.current = null;
+      setDraft("");
+    },
     save,
     reload: () => setRevision((value) => value + 1),
     cancel: () => {
@@ -137,64 +149,6 @@ function useDiaryNote(
       setError(undefined);
     },
   };
-}
-
-function DiaryDatePicker({
-  date,
-  today,
-  disabled,
-  onChange,
-}: {
-  date: string;
-  today: string;
-  disabled: boolean;
-  onChange: (date: string) => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const zone = "Asia/Shanghai";
-  const selected = DateTime.fromISO(date, { zone }).toJSDate();
-  const end = DateTime.fromISO(today, { zone }).toJSDate();
-  return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="sm"
-            type="button"
-            disabled={disabled}
-            focusableWhenDisabled
-            aria-label={`修改日记日期，当前为 ${date}`}
-          />
-        }
-      >
-        {dateLabel(date, true)}
-        <CalendarDays data-icon="inline-end" aria-hidden="true" />
-      </PopoverTrigger>
-      <PopoverContent
-        align="start"
-        className="w-fit max-w-[calc(100vw-2rem)] p-0"
-        aria-label="修改日记日期"
-      >
-        <Calendar
-          mode="single"
-          required
-          captionLayout="dropdown"
-          timeZone={zone}
-          locale={zhCN}
-          selected={selected}
-          defaultMonth={selected}
-          startMonth={DateTime.fromISO("0001-01-01", { zone }).toJSDate()}
-          endMonth={end}
-          disabled={{ after: end }}
-          onSelect={(day) => {
-            setOpen(false);
-            onChange(DateTime.fromJSDate(day, { zone }).toFormat("yyyy-MM-dd"));
-          }}
-        />
-      </PopoverContent>
-    </Popover>
-  );
 }
 
 type Props = {
@@ -206,79 +160,91 @@ export default function DiaryPage(props: Props) {
   const { active, onUnauthorized } = props;
   const personal = props.kind === "personal";
   const title = personal ? "我的日记" : `${props.mascotName}日记`;
-  const endpoint = personal ? "/api/diary" : "/api/assistant/diary";
-  const currentDay = today();
-  const [date, setDate] = useState<string | null>(null);
+  const currentDay = beijingDate();
+  const [selectedDate, setDate] = useState<string | null>(null);
+  const [entry, setEntry] = useState<PersonalDiaryCard | "new" | null>(null);
   const [month, setMonth] = useState(currentDay.slice(0, 7));
   const [galleryMonth, setGalleryMonth] = useState<string | null>(null);
   const [galleryRevision, setGalleryRevision] = useState(0);
   const dialog = useRef<HTMLDivElement>(null);
-  const editor = useDiaryNote(endpoint, date, onUnauthorized);
+  const creating = entry === "new";
+  const savedEntry = creating ? null : entry;
+  const path = personal
+    ? savedEntry && `/api/diary/${savedEntry.id}`
+    : selectedDate && `/api/assistant/diary?date=${selectedDate}`;
+  const editor = useDiaryNote(path, onUnauthorized);
+  const note = editor.document?.note;
+  const savedDate = note && "date" in note ? note.date : undefined;
+  const date = selectedDate ?? savedDate ?? savedEntry?.date ?? null;
+  const dirty = creating
+    ? Boolean(editor.draft.trim())
+    : Boolean(
+        note &&
+        (editor.draft !== note.content || (savedDate && date !== savedDate)),
+      );
+  const loading = !creating && editor.loading;
+  const canEdit = !loading && (creating || Boolean(note));
   const overLimit = editor.draft.length > DIARY_NOTE_LIMIT;
   const activities = editor.document?.activities ?? [];
   const wasActive = useRef(active);
   const refreshDiary = useEffectEvent(() => {
-    if (date && !editor.dirty && !editor.saving) editor.reload();
+    if (path && !dirty && !editor.saving) editor.reload();
   });
   useEffect(() => {
     if (active && !wasActive.current) refreshDiary();
     wasActive.current = active;
   }, [active]);
-  const showDialog = personal && active && date !== null;
-  function changeDate(value: string) {
-    if (!value || value > currentDay || editor.dirty || editor.saving) return;
+  const showDialog = personal && active && entry !== null;
+  function changeMascotDate(value: string) {
+    if (!value || value > currentDay || dirty || editor.saving) return;
     setDate(value);
-    if (!personal) setMonth(value.slice(0, 7));
+    setMonth(value.slice(0, 7));
+  }
+
+  function openDiary(nextEntry: PersonalDiaryCard | "new") {
+    setEntry(nextEntry);
+    setDate(nextEntry === "new" ? beijingDate() : null);
+    editor.startDraft();
   }
 
   function closeEditor() {
+    setEntry(null);
     setDate(null);
   }
 
-  const canEdit = !editor.loading && Boolean(editor.document);
-  const canMove =
-    canEdit && editor.draft.trim().length > 0 && !overLimit && !editor.saving;
-
-  async function moveDiary(targetDate: string) {
-    if (
-      !canMove ||
-      targetDate === date ||
-      targetDate > currentDay ||
-      !(await editor.save(targetDate))
-    )
-      return;
-    setDate(targetDate);
-    setGalleryRevision((value) => value + 1);
-    setGalleryMonth((value) => value && targetDate.slice(0, 7));
-  }
-
   async function saveAndClose() {
-    if (!(await editor.save())) return;
-    if (personal) setGalleryRevision((value) => value + 1);
+    const url = creating ? "/api/diary" : path;
+    if (!url || !date || !canEdit || !dirty) return;
+    if (!(await editor.save(url, personal ? date : undefined, creating)))
+      return;
+    if (personal) {
+      setGalleryRevision((value) => value + 1);
+      setGalleryMonth((value) => value && date.slice(0, 7));
+    }
     closeEditor();
   }
 
   function requestClose() {
     if (editor.saving) return;
-    if (editor.dirty) void saveAndClose();
+    if (dirty) void saveAndClose();
     else closeEditor();
   }
 
   const noteError = editor.error && (
     <p className="mascot-diary-status" role="alert">
       {editor.error.message}{" "}
-      {!(
-        editor.error instanceof ApiError &&
-        editor.error.code === "diary_date_taken"
-      ) && (
+      {!creating && (
         <Button
           variant="ghost"
           type="button"
           className="ai-chat-link"
           disabled={editor.saving}
-          onClick={editor.reload}
+          onClick={() => {
+            if (personal) setDate(null);
+            editor.reload();
+          }}
         >
-          {editor.dirty ? "放弃草稿并重新读取" : "重新读取"}
+          {dirty ? "放弃草稿并重新读取" : "重新读取"}
         </Button>
       )}
     </p>
@@ -303,8 +269,8 @@ export default function DiaryPage(props: Props) {
             <DiaryDatePicker
               date={date}
               today={currentDay}
-              disabled={!canMove}
-              onChange={moveDiary}
+              disabled={!canEdit || editor.saving}
+              onChange={setDate}
             />
           </>
         ) : (
@@ -319,10 +285,8 @@ export default function DiaryPage(props: Props) {
                 size="icon-sm"
                 type="button"
                 aria-label="前一天"
-                disabled={
-                  editor.dirty || editor.saving || date === "0001-01-01"
-                }
-                onClick={() => changeDate(addDays(date, -1))}
+                disabled={dirty || editor.saving || date === "0001-01-01"}
+                onClick={() => changeMascotDate(addDays(date, -1))}
               >
                 <ChevronLeft size={16} />
               </Button>
@@ -331,16 +295,16 @@ export default function DiaryPage(props: Props) {
                 hideLabel
                 value={date}
                 max={currentDay}
-                disabled={editor.dirty || editor.saving}
-                onChange={changeDate}
+                disabled={dirty || editor.saving}
+                onChange={changeMascotDate}
               />
               <Button
                 variant="ghost"
                 size="icon-sm"
                 type="button"
                 aria-label="后一天"
-                disabled={editor.dirty || editor.saving || date >= currentDay}
-                onClick={() => changeDate(addDays(date, 1))}
+                disabled={dirty || editor.saving || date >= currentDay}
+                onClick={() => changeMascotDate(addDays(date, 1))}
               >
                 <ChevronRight size={16} />
               </Button>
@@ -349,11 +313,11 @@ export default function DiaryPage(props: Props) {
         )}
       </header>
       <div className={personal ? "diary-dialog-body" : undefined}>
-        {editor.loading ? (
+        {loading ? (
           <p className="mascot-diary-status" role="status">
             正在读取日记…
           </p>
-        ) : editor.document ? (
+        ) : canEdit ? (
           personal ? (
             <Suspense
               fallback={
@@ -363,8 +327,8 @@ export default function DiaryPage(props: Props) {
               }
             >
               <DiaryMarkdownEditor
-                key={date}
-                markdown={editor.document.note.content}
+                key={savedEntry?.id ?? "new"}
+                markdown={note?.content ?? ""}
                 readOnly={editor.saving}
                 dialog={dialog.current}
                 onChange={editor.edit}
@@ -382,7 +346,7 @@ export default function DiaryPage(props: Props) {
             />
           )
         ) : null}
-        {personal && !editor.document && noteError}
+        {personal && !canEdit && noteError}
       </div>
       {personal && (
         <div className="diary-dialog-controls">
@@ -391,7 +355,7 @@ export default function DiaryPage(props: Props) {
             size="icon-sm"
             type="button"
             aria-label="关闭日记"
-            title={editor.dirty ? "保存并关闭" : "关闭日记"}
+            title={dirty ? "保存并关闭" : "关闭日记"}
             disabled={editor.saving}
             onClick={requestClose}
           >
@@ -399,43 +363,42 @@ export default function DiaryPage(props: Props) {
           </Button>
         </div>
       )}
-      {canEdit &&
-        (!personal || overLimit || noteError || editor.saving) && (
-          <footer className={personal ? "diary-dialog-footer" : undefined}>
-            {overLimit && (
-              <p className="mascot-diary-status" role="alert">
-                正文最多 {DIARY_NOTE_LIMIT.toLocaleString("zh-CN")} 字，当前{" "}
-                {editor.draft.length.toLocaleString("zh-CN")} 字。
-              </p>
-            )}
-            {personal && noteError}
-            {personal && editor.saving && (
-              <span className="diary-dialog-saving" role="status">
-                保存中…
-              </span>
-            )}
-            {!personal && (
-              <div className="mascot-diary-actions">
-                {editor.dirty && (
-                  <Button
-                    variant="outline"
-                    type="button"
-                    disabled={editor.saving}
-                    onClick={editor.cancel}
-                  >
-                    撤销修改
-                  </Button>
-                )}
+      {canEdit && (!personal || overLimit || noteError || editor.saving) && (
+        <footer className={personal ? "diary-dialog-footer" : undefined}>
+          {overLimit && (
+            <p className="mascot-diary-status" role="alert">
+              正文最多 {DIARY_NOTE_LIMIT.toLocaleString("zh-CN")} 字，当前{" "}
+              {editor.draft.length.toLocaleString("zh-CN")} 字。
+            </p>
+          )}
+          {personal && noteError}
+          {personal && editor.saving && (
+            <span className="diary-dialog-saving" role="status">
+              保存中…
+            </span>
+          )}
+          {!personal && (
+            <div className="mascot-diary-actions">
+              {dirty && (
                 <Button
-                  type="submit"
-                  disabled={!editor.dirty || editor.saving || overLimit}
+                  variant="outline"
+                  type="button"
+                  disabled={editor.saving}
+                  onClick={editor.cancel}
                 >
-                  {editor.saving ? "保存中…" : "保存日记"}
+                  撤销修改
                 </Button>
-              </div>
-            )}
-          </footer>
-        )}
+              )}
+              <Button
+                type="submit"
+                disabled={!dirty || editor.saving || overLimit}
+              >
+                {editor.saving ? "保存中…" : "保存日记"}
+              </Button>
+            </div>
+          )}
+        </footer>
+      )}
       {editor.document &&
         Boolean(editor.document.note.version) &&
         activities.length > 0 && (
@@ -470,7 +433,8 @@ export default function DiaryPage(props: Props) {
               today={currentDay}
               active={active}
               onMonth={setGalleryMonth}
-              onOpen={changeDate}
+              onOpen={openDiary}
+              onWrite={() => openDiary("new")}
               onUnauthorized={onUnauthorized}
             />
             <Dialog
@@ -498,7 +462,7 @@ export default function DiaryPage(props: Props) {
               onClick={closeEditor}
             >
               <ArrowLeft size={15} />{" "}
-              {editor.dirty ? "放弃修改并返回便签" : "返回便签"}
+              {dirty ? "放弃修改并返回便签" : "返回便签"}
             </Button>
             {noteForm}
           </>
@@ -508,7 +472,7 @@ export default function DiaryPage(props: Props) {
             today={currentDay}
             active={active}
             onMonth={setMonth}
-            onOpen={changeDate}
+            onOpen={changeMascotDate}
             onUnauthorized={onUnauthorized}
           />
         )}

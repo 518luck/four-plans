@@ -1,24 +1,21 @@
 import {
   DIARY_NOTE_LIMIT,
-  type DiaryCard,
   type DiaryCardPage,
   type DiaryNote,
+  type PersonalDiaryCard,
   type PersonalDiaryNote,
 } from "../../shared/contracts";
-import {
-  addDays,
-  bad,
-  beijingDate,
-  HttpError,
-  parseDate,
-  text,
-} from "./domain";
+import { beijingDate } from "../../shared/planDates.mjs";
+import { bad, HttpError, parseDate, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
 
-const trimmedDiaryContent = "trim(content, char(9, 10, 13, 32))";
-const occupiedPersonalDate = `SELECT 1 FROM personal_diary_entries
-  WHERE note_key = ? AND ${trimmedDiaryContent} <> ''`;
+// SQLite trims only the characters listed here. Match JavaScript String.prototype.trim().
+const trimmedDiaryContent = `trim(content, char(
+  0x09, 0x0A, 0x0B, 0x0C, 0x0D, 0x20, 0xA0, 0x1680,
+  0x2000, 0x2001, 0x2002, 0x2003, 0x2004, 0x2005, 0x2006, 0x2007,
+  0x2008, 0x2009, 0x200A, 0x2028, 0x2029, 0x202F, 0x205F, 0x3000, 0xFEFF
+))`;
 const newPersonalVersion = "lower(hex(randomblob(16)))";
 
 export function diaryDate(value: string | null, now: Date) {
@@ -38,57 +35,56 @@ export function diaryMonthRange(month: string, now: Date) {
   return [first, end < through ? end : through] as const;
 }
 
-export async function loadPersonalDiary(db: DB, date: string) {
+export async function loadPersonalDiary(db: DB, id: number) {
   const note = await db
     .prepare(
-      "SELECT content, version FROM personal_diary_entries WHERE note_key = ?",
+      "SELECT id, date, content, version FROM personal_diary_entries WHERE id = ?",
     )
-    .bind(date)
+    .bind(id)
     .first<PersonalDiaryNote>();
-  return { note: note ?? { content: "", version: null } };
+  if (!note) throw new HttpError(404, "日记不存在", "not_found");
+  return { note };
 }
 
-async function readPersonalDiaryCards(
-  db: DB,
-  first: string,
-  last: string,
-  limit: number,
-) {
-  const { results } = await db
-    .prepare(
-      `SELECT note_key AS date, substr(${trimmedDiaryContent}, 1, 360) AS preview
-       FROM personal_diary_entries
-       WHERE note_key BETWEEN ? AND ? AND ${trimmedDiaryContent} <> ''
-       ORDER BY note_key DESC LIMIT ?`,
-    )
-    .bind(first, last, limit)
-    .all<DiaryCard>();
-  return results;
-}
-
-export async function listPersonalDiary(db: DB, month: string, now: Date) {
-  const [first, last] = diaryMonthRange(month, now);
-  return readPersonalDiaryCards(db, first, last, 31);
+function readDiaryCursor(before: string | null, now: Date) {
+  if (before === null) return { date: null, id: null };
+  const match = /^(\d{4}-\d{2}-\d{2}):(\d+)$/.exec(before);
+  if (!match) return bad("日记分页位置无效");
+  const id = Number(match[2]);
+  if (!Number.isSafeInteger(id) || id < 1) return bad("日记分页位置无效");
+  return { date: diaryDate(match[1], now), id };
 }
 
 export async function listPersonalDiaryPage(
   db: DB,
   before: string | null,
+  month: string | null,
   now: Date,
 ): Promise<DiaryCardPage> {
   const pageSize = 30;
-  const last =
-    before === null ? beijingDate(now) : addDays(diaryDate(before, now), -1);
-  const rows = await readPersonalDiaryCards(
-    db,
-    "0001-01-01",
-    last,
-    pageSize + 1,
-  );
-  const cards = rows.slice(0, pageSize);
+  const [first, last] =
+    month === null
+      ? ["0001-01-01", beijingDate(now)]
+      : diaryMonthRange(month, now);
+  const cursor = readDiaryCursor(before, now);
+  const { results } = await db
+    .prepare(
+      `SELECT id, date, substr(${trimmedDiaryContent}, 1, 360) AS preview
+       FROM personal_diary_entries
+       WHERE date BETWEEN ? AND ? AND ${trimmedDiaryContent} <> ''
+       AND (? IS NULL OR (date, id) < (?, ?))
+       ORDER BY date DESC, id DESC LIMIT ?`,
+    )
+    .bind(first, last, cursor.id, cursor.date, cursor.id, pageSize + 1)
+    .all<PersonalDiaryCard>();
+  const cards = results.slice(0, pageSize);
+  const lastCard = cards.at(-1);
   return {
     cards,
-    nextBefore: rows.length > pageSize ? cards.at(-1)!.date : null,
+    nextBefore:
+      lastCard && results.length > pageSize
+        ? `${lastCard.date}:${lastCard.id}`
+        : null,
   };
 }
 
@@ -97,17 +93,6 @@ function readDiaryContent(body: Record<string, unknown>) {
   if (content.length > DIARY_NOTE_LIMIT)
     return bad(`内容最多 ${DIARY_NOTE_LIMIT} 字`);
   return content;
-}
-
-function readPersonalDiaryDraft(body: Record<string, unknown>) {
-  const content = readDiaryContent(body);
-  const version = body.version;
-  if (
-    version !== null &&
-    (typeof version !== "string" || !/^[0-9a-f]{32}$/.test(version))
-  )
-    return bad("缺少有效版本，请重新读取");
-  return { content, version };
 }
 
 function diaryChanged(): never {
@@ -148,72 +133,48 @@ export async function saveMascotDiaryNote(
   return saved;
 }
 
-export async function savePersonalDiary(
+export async function createPersonalDiary(
   db: DB,
   date: string,
   body: Record<string, unknown>,
 ) {
-  const { content, version } = readPersonalDiaryDraft(body);
-  const statement =
-    version === null
-      ? db
-          .prepare(
-            `INSERT INTO personal_diary_entries(note_key, content) VALUES(?, ?)
-       ON CONFLICT(note_key) DO NOTHING RETURNING content, version`,
-          )
-          .bind(date, content)
-      : db
-          .prepare(
-            `UPDATE personal_diary_entries SET content = ?, version = ${newPersonalVersion}
-       WHERE note_key = ? AND version = ? RETURNING content, version`,
-          )
-          .bind(content, date, version);
-  const saved = await statement.first<PersonalDiaryNote>();
-  if (!saved) diaryChanged();
-  return saved;
+  const content = readDiaryContent(body);
+  if (!content.trim()) return bad("请先填写日记正文");
+  const requestId = text(body.requestId);
+  if (!/^[0-9a-f]{32}$/.test(requestId)) return bad("日记提交编号无效");
+  const created = await db
+    .prepare(
+      `INSERT INTO personal_diary_entries(date, content, create_request_id) VALUES(?, ?, ?)
+       ON CONFLICT(create_request_id) DO NOTHING RETURNING id, date, content, version`,
+    )
+    .bind(date, content, requestId)
+    .first<PersonalDiaryNote>();
+  if (created) return created;
+  return db
+    .prepare(
+      "SELECT id, date, content, version FROM personal_diary_entries WHERE create_request_id = ?",
+    )
+    .bind(requestId)
+    .first<PersonalDiaryNote>();
 }
 
-export async function movePersonalDiary(
+export async function savePersonalDiary(
   db: DB,
+  id: number,
   date: string,
-  targetDate: string,
   body: Record<string, unknown>,
 ) {
-  const { content, version } = readPersonalDiaryDraft(body);
-  if (date === targetDate) bad("请选择不同的日期");
-  if (!content.trim()) bad("请先填写日记正文");
-
-  const statement =
-    version === null
-      ? db
-          .prepare(
-            `INSERT OR REPLACE INTO personal_diary_entries(note_key, content)
-             SELECT ?, ? WHERE NOT EXISTS (SELECT 1 FROM personal_diary_entries WHERE note_key = ?)
-             AND NOT EXISTS (${occupiedPersonalDate})
-             RETURNING content, version`,
-          )
-          .bind(targetDate, content, date, targetDate)
-      : db
-          .prepare(
-            `UPDATE OR REPLACE personal_diary_entries SET note_key = ?, content = ?, version = ${newPersonalVersion}
-             WHERE note_key = ? AND version = ?
-             AND NOT EXISTS (${occupiedPersonalDate})
-             RETURNING content, version`,
-          )
-          .bind(targetDate, content, date, version, targetDate);
-  const saved = await statement.first<PersonalDiaryNote>();
-  if (!saved) {
-    const occupied = await db
-      .prepare(occupiedPersonalDate)
-      .bind(targetDate)
-      .first();
-    if (occupied)
-      throw new HttpError(
-        409,
-        "目标日期已有日记，请选择其他日期",
-        "diary_date_taken",
-      );
-    diaryChanged();
-  }
+  const content = readDiaryContent(body);
+  const version = body.version;
+  if (typeof version !== "string" || !/^[0-9a-f]{32}$/.test(version))
+    return bad("缺少有效版本，请重新读取");
+  const saved = await db
+    .prepare(
+      `UPDATE personal_diary_entries SET date = ?, content = ?, version = ${newPersonalVersion}
+       WHERE id = ? AND version = ? RETURNING id, date, content, version`,
+    )
+    .bind(date, content, id, version)
+    .first<PersonalDiaryNote>();
+  if (!saved) diaryChanged();
   return saved;
 }
