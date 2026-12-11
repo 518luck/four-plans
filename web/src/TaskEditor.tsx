@@ -3,10 +3,6 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
 import ReminderAdvanceSelect from "./ReminderAdvanceSelect";
 import {
   Popover,
@@ -17,7 +13,6 @@ import {
 import { Bell, LoaderCircle, X } from "lucide-react";
 import { lazy, Suspense, useId, useRef, useState } from "react";
 import {
-  BUCKET_ORDER,
   DEFAULT_TASK_IMPORTANCE,
   PLAN_BUCKETS,
   TASK_TITLE_LIMIT,
@@ -51,7 +46,7 @@ type TaskInput = Pick<
 
 export default function TaskEditor({
   task,
-  bucket: initialBucket,
+  bucket,
   anchor,
   fromTrash = false,
   defaultReminderAdvance,
@@ -72,10 +67,7 @@ export default function TaskEditor({
   onSave: (input: TaskInput) => Promise<boolean>;
   onSaveTag: (draft: TaskTagDraft) => Promise<TaskTag>;
 }) {
-  const [initialDate] = useState(task?.date ?? anchor);
-  const [bucket, setBucket] = useState(initialBucket);
-  const [date, setDate] = useState(initialDate);
-  const [dateValid, setDateValid] = useState(true);
+  const [date] = useState(task?.date ?? anchor);
   const [initialMarkdown] = useState(() =>
     joinTaskMarkdown(task?.title ?? "", task?.notes ?? ""),
   );
@@ -102,7 +94,6 @@ export default function TaskEditor({
   const [saveError, setSaveError] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const handledEscape = useRef<KeyboardEvent | null>(null);
-  const bucketId = useId();
   const advanceId = useId();
   const locked = busy || saving || savingTag;
   const { title, notes } =
@@ -117,7 +108,6 @@ export default function TaskEditor({
   const invalidReminder = hasReminder && !reminderValid;
   const validationError =
     lengthError ||
-    (!dateValid && "请输入有效的计划日期。") ||
     (invalidReminder ? "请输入有效的提醒时间，或关闭飞书提醒。" : "");
   const feedback = validationError || (saveError ? "计划未保存，请重试。" : "");
   const closeError = title ? validationError : "请在第一行填写计划标题。";
@@ -126,9 +116,6 @@ export default function TaskEditor({
     tagIds.length !== initialTagIds.length ||
     !tagIds.every((id) => initialTagIds.includes(id));
   const dirty =
-    bucket !== initialBucket ||
-    date !== initialDate ||
-    !dateValid ||
     markdown !== initialMarkdown ||
     tagsChanged ||
     importance !== initialImportance ||
@@ -137,20 +124,6 @@ export default function TaskEditor({
       (reminder !== initialReminder ||
         reminderAdvance !== initialReminderAdvance ||
         invalidReminder));
-
-  function changeDate(next: string) {
-    if (next === date) return;
-    setDate(next);
-    setReminder((current) => next + current.slice(10));
-  }
-
-  function changeBucket(next: Bucket) {
-    // Match dragging unless the user already chose a different start date.
-    const defaultDate = (value: Bucket) =>
-      value === initialBucket ? initialDate : anchor;
-    if (date === defaultDate(bucket)) changeDate(defaultDate(next));
-    setBucket(next);
-  }
 
   function requestClose() {
     if (locked) return;
@@ -237,35 +210,6 @@ export default function TaskEditor({
             onChange={setTagIds}
             onSaveTag={saveTag}
           />
-          {!fromTrash && (
-            <FieldGroup className="diary-dialog-schedule grid grid-cols-[2fr_3fr] gap-3 sm:grid-cols-2">
-              <Field>
-                <FieldLabel htmlFor={bucketId}>计划格</FieldLabel>
-                <NativeSelect
-                  id={bucketId}
-                  className="w-full"
-                  value={bucket}
-                  disabled={locked}
-                  onChange={(event) =>
-                    changeBucket(event.target.value as Bucket)
-                  }
-                >
-                  {BUCKET_ORDER.map((value) => (
-                    <NativeSelectOption key={value} value={value}>
-                      {PLAN_BUCKETS[value].name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
-              </Field>
-              <DatePicker
-                label="计划日期"
-                value={date}
-                disabled={locked || Boolean(task?.recurringId)}
-                onChange={changeDate}
-                onValidityChange={setDateValid}
-              />
-            </FieldGroup>
-          )}
           <div className="diary-dialog-body">
             <Suspense
               fallback={
