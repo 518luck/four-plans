@@ -19,45 +19,52 @@ import { Slider } from "@/components/ui/slider";
 import type { ReasoningEffort } from "../../shared/contracts";
 import type { ChatModelBinding, getChatModels } from "./aiChatModels";
 
+const effortLabels: Record<ReasoningEffort, string> = {
+  none: "即时",
+  minimal: "极低",
+  low: "轻度",
+  medium: "标准",
+  high: "深度",
+  xhigh: "超高",
+  max: "最高",
+};
+
 interface Props {
-  groups: ReturnType<typeof getChatModels>["groups"];
-  selected: ChatModelBinding | undefined;
+  models: ReturnType<typeof getChatModels>;
   disabled: boolean;
-  placeholder: string;
+  loading: boolean;
   onChange: (binding: ChatModelBinding) => void;
-  effortOptions: readonly { value: ReasoningEffort; label: string }[];
-  effort: ReasoningEffort | undefined;
   onEffortChange: (value: ReasoningEffort) => void;
 }
 
-export default function BoardChatModelSelect({
-  groups,
-  selected,
+export default function ChatModelSelect({
+  models: { groups, selected, reasoning, effortOverride },
   disabled,
-  placeholder,
+  loading,
   onChange,
-  effortOptions,
-  effort,
   onEffortChange,
 }: Props) {
   const [open, setOpen] = useState(false);
   const provider = groups.find(({ id }) => id === selected?.providerId);
   const model = provider?.models.find(({ id }) => id === selected?.model);
-  const index = Math.max(
-    0,
-    effortOptions.findIndex((option) => option.value === effort),
-  );
-  const level = effortOptions[index]?.label ?? "模型默认";
+  const effort = effortOverride ?? reasoning?.defaultLevel;
+  const level = effort ? effortLabels[effort] : "模型默认";
+  const placeholder = loading
+    ? "加载模型…"
+    : groups.length
+      ? "选择模型"
+      : "暂无模型";
+  const unavailable = disabled || loading || !groups.length;
 
   return (
-    <Popover open={open && !disabled} onOpenChange={setOpen}>
+    <Popover open={open && !unavailable} onOpenChange={setOpen}>
       <PopoverTrigger
         render={
           <Button
             variant="ghost"
             size="sm"
-            className="board-chat-model"
-            disabled={disabled}
+            className="chat-model"
+            disabled={unavailable}
             aria-label={`思考强度：${level}`}
           />
         }
@@ -67,16 +74,16 @@ export default function BoardChatModelSelect({
       </PopoverTrigger>
       <PopoverContent side="top" align="end">
         <PopoverTitle>{level}</PopoverTitle>
-        {effortOptions.length > 1 && (
+        {reasoning && effort && reasoning.levels.length > 1 && (
           <Slider
             aria-label="思考强度"
             aria-valuetext={level}
             min={0}
-            max={effortOptions.length - 1}
-            value={index}
+            max={reasoning.levels.length - 1}
+            value={reasoning.levels.indexOf(effort)}
             onValueChange={(next) => {
               if (typeof next === "number")
-                onEffortChange(effortOptions[next].value);
+                onEffortChange(reasoning.levels[next]);
             }}
           />
         )}
@@ -120,11 +127,6 @@ export default function BoardChatModelSelect({
                 ))}
               </DropdownMenuGroup>
             ))}
-            {!groups.length && (
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>{placeholder}</DropdownMenuLabel>
-              </DropdownMenuGroup>
-            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </PopoverContent>

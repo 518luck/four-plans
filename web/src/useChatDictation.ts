@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 // The DOM library types the result events but omits the recognition constructor.
 interface DictationRecognizer {
@@ -32,8 +32,9 @@ const errors: Partial<Record<SpeechRecognitionErrorCode, string>> = {
 };
 
 export function useChatDictation(
-  onText: (text: string, lang: string) => void,
+  updateDraft: (update: (draft: string) => string) => void,
   onError: (message: string) => void,
+  scope?: string,
 ) {
   const browser = window as SpeechWindow;
   const Recognition =
@@ -41,14 +42,15 @@ export function useChatDictation(
   const active = useRef<DictationRecognizer | null>(null);
   const [listening, setListening] = useState(false);
 
-  useEffect(
-    () => () => {
-      const recognition = active.current;
-      active.current = null;
-      recognition?.abort();
-    },
-    [],
-  );
+  const cancel = useCallback(() => {
+    const recognition = active.current;
+    if (!recognition) return;
+    active.current = null;
+    recognition.abort();
+    setListening(false);
+  }, []);
+
+  useEffect(() => cancel, [cancel, scope]);
 
   function start(lang = "zh-CN") {
     if (active.current) return;
@@ -77,7 +79,11 @@ export function useChatDictation(
         const text = result[0]?.transcript;
         if (result.isFinal && text?.trim()) {
           heardSpeech = true;
-          onText(text, lang);
+          updateDraft((draft) => {
+            const space =
+              lang === "en-US" && draft && !/\s$/.test(draft) ? " " : "";
+            return draft + space + text.trim();
+          });
         }
       }
     };
@@ -102,5 +108,5 @@ export function useChatDictation(
     active.current?.stop();
   }
 
-  return { listening, start, stop };
+  return { listening, start, stop, cancel };
 }

@@ -275,19 +275,6 @@
   }
 }
 
-/* Reserve equal space on both sides so the chat bar stays centered beside the shortcut. */
-@media (width > 900px) {
-  .app-shell:has(.mascot-personality-shortcut) .board-chat-input {
-    --chat-clearance: 280px;
-  }
-}
-
-@media (650px < width <= 900px) {
-  .app-shell:has(.mascot-personality-shortcut) .board-chat-input {
-    --chat-clearance: 136px;
-  }
-}
-
 @media (max-width: 650px) {
   .app-shell:has(.mascot-personality-shortcut) .board-chat-input {
     --chat-offset: calc(62px + env(safe-area-inset-bottom));

@@ -2,9 +2,12 @@
 
 [聊天页](../../web/src/AiChatPage.tsx)和[看板输入框](../../web/src/BoardChatInput.tsx)通过 [sendAiChatMessage](../../web/src/api.ts) 请求 `POST /api/chat/send`。Worker 使用 D1 的 `ai_chat_sessions` 存储会话设置与摘要，`ai_chat_messages` 保存完整消息。
 
-## 看板输入框
+## 对话输入栏
 
-[BoardChatInput](../../web/src/BoardChatInput.tsx) 的「＋」菜单提供中英文听写、快捷提问和收起输入框。右侧麦克风直接启动[中文听写](../../web/src/useChatDictation.ts)，听写期间可点方块结束。草稿有非空内容且听写结束后，右侧按钮变为发送。收起输入框会结束听写并保留草稿，点气泡展开时焦点回到输入框。[模型和思考强度](../../web/src/BoardChatModelSelect.tsx) 沿用看板自己的选择。
+- 聊天页复用看板的[单行输入框](../../web/src/ChatMessageInput.tsx)和[模型与思考强度选择器](../../web/src/ChatModelSelect.tsx)。「＋」提供中英文[听写](../../web/src/useChatDictation.ts)和快捷提问。回车发送，Shift + 回车换行，输入法选词时不发送。
+- 看板保留窄版布局、文字发送按钮和右侧双箭头。收起时结束听写并保留草稿，展开时焦点回到输入框。
+- 聊天页右侧依次按状态显示麦克风、发送或停止按钮。普通聊天的「＋」还提供助手角色和上下文开关。切换会话或离开聊天区时取消听写，迟到的结果不会写入新草稿。
+- 看板、普通聊天和多云对话分别保留当前选择。[getChatModels](../../web/src/aiChatModels.ts) 仅在用户调过思考强度且当前模型支持该档位时随消息传入 `reasoningEffort`，不改写默认配置。
 
 ## 会话与上下文
 

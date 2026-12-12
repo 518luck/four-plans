@@ -110,6 +110,36 @@ test("model menus shorten matching provider prefixes while preserving full bindi
   });
 });
 
+test("chat only overrides reasoning effort for supported levels of the selected model", () => {
+  const providers = [
+    {
+      ...provider("chat"),
+      protocol: "openai",
+      models: [{ id: "deepseek-flash" }, { id: "gpt-4o-mini" }],
+    },
+  ];
+  const binding = { providerId: "chat", model: "deepseek-flash" };
+  const initial = getChatModels(providers, binding, null);
+  assert.equal(initial.reasoning.defaultLevel, "high");
+  assert.equal(initial.effortOverride, undefined);
+  assert.equal(
+    getChatModels(providers, binding, null, "max").effortOverride,
+    "max",
+  );
+  assert.equal(
+    getChatModels(providers, binding, null, "medium").effortOverride,
+    undefined,
+  );
+  const switched = getChatModels(
+    providers,
+    binding,
+    { providerId: "chat", model: "gpt-4o-mini" },
+    "max",
+  );
+  assert.equal(switched.reasoning, undefined);
+  assert.equal(switched.effortOverride, undefined);
+});
+
 test("new chats wait for preferences and respect manually entered model IDs", () => {
   assert.equal(getChatModels(available, null, null).selected, undefined);
   assert.deepEqual(

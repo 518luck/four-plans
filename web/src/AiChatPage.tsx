@@ -24,15 +24,16 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import SelectField from "./SelectField";
+  DropdownMenuCheckboxItem,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -51,6 +52,7 @@ import {
   Copy,
   Ellipsis,
   MessageCircle,
+  Mic,
   PanelLeft,
   Pencil,
   Plus,
@@ -67,6 +69,7 @@ import type {
   AiChatSessionSummary,
   AiChatSpace,
   MascotConversation,
+  ReasoningEffort,
 } from "../../shared/contracts";
 import {
   ApiError,
@@ -83,10 +86,12 @@ import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import DiaryPage from "./DiaryPage";
 import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
 import { ChatMessageInput } from "./ChatMessageInput";
+import ChatModelSelect from "./ChatModelSelect";
 import { getChatModels } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
 import { createChatStream, type ChatReply } from "./chatStream";
 import type { BoopFaceUpdate } from "./interactions";
+import { useChatDictation } from "./useChatDictation";
 import { useChatHistory } from "./useChatHistory";
 import { useChatReply } from "./useChatReply";
 import type { MascotSettingsState } from "./useMascotSettings";
@@ -105,6 +110,7 @@ export type ChatDestination =
 const emptyConversation = {
   detail: null as AiChatSessionDetail | null,
   options: {} as AiChatSessionPatch,
+  preferredEffort: undefined as ReasoningEffort | undefined,
   draft: "",
   sendError: "",
   notice: "",
@@ -218,6 +224,7 @@ export default function AiChatPage({
   const {
     detail,
     options: newOptions,
+    preferredEffort,
     draft,
     sendError,
     notice,
@@ -245,6 +252,20 @@ export default function AiChatPage({
   } | null>(null);
   const selection = useRef(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const dictation = useChatDictation(
+    (update) => {
+      setConversations((current) => ({
+        ...current,
+        [space]: {
+          ...current[space],
+          draft: update(current[space].draft),
+          notice: "",
+        },
+      }));
+    },
+    setError,
+    section,
+  );
   const session = detail?.session;
   const options = session ?? newOptions;
   const draftPersona = roles?.find(
@@ -253,6 +274,7 @@ export default function AiChatPage({
   const persona = session?.persona ?? draftPersona ?? config.settings?.persona;
   const includeContext = options.includeContext ?? true;
   const busy = Boolean(pendingSend || chatLoadingId || saving || stopping);
+  const micLabel = dictation.listening ? "结束听写" : "中文听写";
   const isEmpty = space === "chat" && !detail && !pending && !loadingId;
   const messages =
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
@@ -267,29 +289,19 @@ export default function AiChatPage({
 
   const explicitBinding =
     session || (newOptions.providerId ? newOptions : null);
-  const {
-    groups: modelGroups,
-    options: modelOptions,
-    selected,
-  } = getChatModels(config.available, config.settings, explicitBinding);
-  const selectedProvider = modelGroups.find(
-    ({ id }) => id === selected?.providerId,
+  const models = getChatModels(
+    config.available,
+    config.settings,
+    explicitBinding,
+    preferredEffort,
   );
-  const selectedModel = selectedProvider?.models.find(
-    ({ id }) => id === selected?.model,
-  );
+  const { options: modelOptions, selected, effortOverride } = models;
+  const canSend = Boolean(selected && !busy && !dictation.listening);
   const modelLoadError =
     config.providerLoadError || (!explicitBinding && config.settingsLoadError);
   const modelsLoading =
     !modelLoadError &&
     (config.providers === null || (!explicitBinding && !config.settings));
-  const bindingValue = ({
-    providerId,
-    model,
-  }: {
-    providerId: string;
-    model: string;
-  }) => providerId + ":" + model;
 
   useEffect(
     () => () => {
@@ -402,6 +414,7 @@ export default function AiChatPage({
   }
 
   function clearComposer() {
+    dictation.cancel();
     setError("");
     setCopied("");
     setHistoryAction(null);
@@ -492,6 +505,7 @@ export default function AiChatPage({
       chatHistory.remove(id);
       setHistoryAction(null);
       if (conversations.chat.detail?.session.id === id) {
+        if (space === "chat") dictation.cancel();
         patchConversation(emptyConversation, "chat");
       }
     } catch (cause) {
@@ -503,7 +517,7 @@ export default function AiChatPage({
 
   async function send(value: string) {
     const content = value.trim();
-    if (!content || !selected || sendRequest.current || busy) return;
+    if (!content || !canSend || sendRequest.current) return;
     if ([...content].length > 4000) {
       setError("消息需为 1–4000 字");
       return;
@@ -529,6 +543,7 @@ export default function AiChatPage({
           persona: space === "chat" && !session ? draftPersona : undefined,
           includeContext,
           ...selected,
+          reasoningEffort: effortOverride,
         },
         request.controller.signal,
         reply.append,
@@ -600,75 +615,53 @@ export default function AiChatPage({
     }
   }
 
-  const roleSelect = (
-    <SelectField
-      className="ai-chat-select w-fit"
-      aria-label="输入栏助手角色"
-      value={persona ?? ""}
-      disabled={busy || !roles}
-      items={[
-        ...(!roles?.some(({ id }) => id === persona)
-          ? [
-              {
-                value: persona ?? "",
-                label: roleLoadError ? "角色读取失败" : "默认身份",
-                disabled: true,
-              },
-            ]
-          : []),
-        ...chatRoleOptions(roles ?? [], persona),
-        { value: "__manage_roles", label: "管理角色…" },
-      ]}
-      onValueChange={(value) => {
-        if (value === "__manage_roles") openRoleCatalog();
-        else changeOptions({ persona: value });
-      }}
-    />
-  );
-
-  const modelSelect = (
-    <Select
-      disabled={busy || modelsLoading || modelOptions.length === 0}
-      value={selected ? bindingValue(selected) : null}
-      onValueChange={(value) => {
-        const binding = modelOptions.find(
-          (item) => bindingValue(item) === value,
-        );
-        if (binding) changeOptions(binding);
-      }}
-    >
-      <SelectTrigger
-        className="ai-chat-select ai-chat-model"
-        aria-label="输入栏模型"
-        title={
-          selectedModel && selectedProvider
-            ? `${selectedProvider.name} · ${selectedModel.id}`
-            : undefined
-        }
-      >
-        <SelectValue placeholder={modelsLoading ? "加载模型…" : "选择模型"}>
-          {selectedProvider && selectedModel
-            ? `${selectedProvider.name} · ${selectedModel.label}`
-            : undefined}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {modelGroups.map((provider) => (
-          <SelectGroup key={provider.id}>
-            <SelectLabel>{provider.name}</SelectLabel>
-            {provider.models.map(({ id, label }) => (
-              <SelectItem
-                key={id}
-                value={bindingValue({ providerId: provider.id, model: id })}
-                title={id}
+  const roleOptions = chatRoleOptions(roles ?? [], persona);
+  const roleLabel =
+    roleOptions.find(({ value }) => value === persona)?.label ??
+    (roleLoadError ? "角色读取失败" : "默认身份");
+  const chatOptions = space === "chat" && (
+    <>
+      <DropdownMenuGroup>
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger disabled={!roles} aria-label="输入栏助手角色">
+            助手角色
+            <span className="max-w-28 truncate">{roleLabel}</span>
+          </DropdownMenuSubTrigger>
+          <DropdownMenuSubContent className="max-w-[calc(100vw-1.5rem)]">
+            <DropdownMenuGroup>
+              <DropdownMenuRadioGroup
+                value={persona ?? ""}
+                onValueChange={(value) => changeOptions({ persona: value })}
               >
-                {label}
-              </SelectItem>
-            ))}
-          </SelectGroup>
-        ))}
-      </SelectContent>
-    </Select>
+                {roleOptions.map(({ value, label, disabled }) => (
+                  <DropdownMenuRadioItem
+                    key={value}
+                    value={value}
+                    disabled={disabled}
+                    closeOnClick
+                  >
+                    {label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuItem onClick={openRoleCatalog}>
+                管理角色…
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        <DropdownMenuCheckboxItem
+          checked={includeContext}
+          closeOnClick
+          onCheckedChange={(checked) =>
+            changeOptions({ includeContext: checked })
+          }
+        >
+          结合我的计划与戒烟情况
+        </DropdownMenuCheckboxItem>
+      </DropdownMenuGroup>
+      <DropdownMenuSeparator />
+    </>
   );
 
   function renderHistory() {
@@ -1165,7 +1158,7 @@ export default function AiChatPage({
                   variant="ghost"
                   type="button"
                   className="ai-chat-link"
-                  disabled={!draft.trim() || !selected || busy}
+                  disabled={!draft.trim() || !canSend}
                   onClick={() => void send(draft)}
                 >
                   重试
@@ -1190,8 +1183,13 @@ export default function AiChatPage({
                 </Button>
               </p>
             )}
+            {dictation.listening && (
+              <p className="ai-chat-notice" role="status">
+                正在听写…
+              </p>
+            )}
             <form
-              className="ai-chat-composer"
+              className="chat-bar ai-chat-composer"
               onSubmit={(event) => {
                 event.preventDefault();
                 void send(draft);
@@ -1201,40 +1199,33 @@ export default function AiChatPage({
                 ref={textarea}
                 value={draft}
                 readOnly={Boolean(pending || loadingId)}
-                aria-label="聊天消息"
+                disabled={busy}
+                label="聊天消息"
                 placeholder={
-                  space === "mascot"
-                    ? `跟${mascotName}说句话`
-                    : "问我任何问题，或者一起理清今天的计划"
+                  space === "mascot" ? `询问${mascotName}` : "询问 AI"
                 }
-                onChange={(event) => {
-                  patchConversation({ draft: event.target.value, notice: "" });
+                onChange={(text) => {
+                  patchConversation({ draft: text, notice: "" });
                   setError("");
                 }}
-              />
-              <div className="ai-chat-composer-bar">
-                {space === "chat" && roleSelect}
-                {space === "chat" && (
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    className="ai-chat-context"
-                    aria-pressed={includeContext}
-                    disabled={busy}
-                    onClick={() =>
-                      changeOptions({ includeContext: !includeContext })
-                    }
-                  >
-                    <span className="ai-chat-context-dot" />{" "}
-                    结合我的计划与戒烟情况
-                  </Button>
-                )}
-                {modelSelect}
+                dictation={dictation}
+                menu={chatOptions}
+              >
+                <ChatModelSelect
+                  models={models}
+                  disabled={busy}
+                  loading={modelsLoading}
+                  onChange={changeOptions}
+                  onEffortChange={(preferredEffort) =>
+                    patchConversation({ preferredEffort })
+                  }
+                />
                 {pending ? (
                   <Button
-                    variant="ghost"
+                    variant="default"
+                    size="icon-lg"
                     type="button"
-                    className="ai-chat-send"
+                    className="chat-tool"
                     aria-label="停止生成"
                     title="停止生成"
                     disabled={stopping}
@@ -1244,21 +1235,45 @@ export default function AiChatPage({
                       textarea.current?.focus();
                     }}
                   >
-                    <Square size={14} fill="currentColor" />
+                    <Square fill="currentColor" />
+                  </Button>
+                ) : dictation.listening || !draft.trim() ? (
+                  <Button
+                    variant="ghost"
+                    size="icon-lg"
+                    type="button"
+                    className="chat-tool"
+                    aria-label={micLabel}
+                    title={micLabel}
+                    aria-pressed={dictation.listening}
+                    disabled={busy && !dictation.listening}
+                    onClick={(event) => {
+                      // Stopping dictation can turn this button into a submitter during the click.
+                      event.preventDefault();
+                      if (dictation.listening) dictation.stop();
+                      else dictation.start();
+                    }}
+                  >
+                    {dictation.listening ? (
+                      <Square fill="currentColor" />
+                    ) : (
+                      <Mic />
+                    )}
                   </Button>
                 ) : (
                   <Button
-                    variant="ghost"
+                    variant="default"
+                    size="icon-lg"
                     type="submit"
-                    className="ai-chat-send"
+                    className="chat-tool"
                     aria-label="发送消息"
                     title="发送消息"
-                    disabled={!draft.trim() || !selected || busy}
+                    disabled={!canSend}
                   >
-                    <ArrowUp size={19} />
+                    <ArrowUp />
                   </Button>
                 )}
-              </div>
+              </ChatMessageInput>
             </form>
             {isEmpty && (
               <div className="ai-chat-scenes" aria-label="快捷场景">
@@ -1267,7 +1282,7 @@ export default function AiChatPage({
                     variant="ghost"
                     key={title}
                     type="button"
-                    disabled={!selected || busy}
+                    disabled={!canSend}
                     onClick={() => void send(prompt)}
                   >
                     <Icon size={17} />

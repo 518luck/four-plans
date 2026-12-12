@@ -1,7 +1,9 @@
 import { modelKind } from "../../shared/modelCatalog.mts";
+import { getReasoningOptions } from "../../shared/llmEndpoint.mts";
 import type {
   LlmProviderConfig,
   MascotChatSettings,
+  ReasoningEffort,
 } from "../../shared/contracts";
 
 export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
@@ -19,6 +21,7 @@ export function getChatModels(
   available: LlmProviderConfig[],
   preferred: MascotChatSettings | null,
   explicit: Partial<ChatModelBinding> | null,
+  preferredEffort?: ReasoningEffort,
 ) {
   const groups = available
     .map((provider) => {
@@ -70,5 +73,13 @@ export function getChatModels(
         first.models[0].id,
     };
   }
-  return { groups, options, selected };
+  const provider = groups.find(({ id }) => id === selected?.providerId);
+  const reasoning =
+    selected && provider
+      ? getReasoningOptions(provider.protocol, selected.model)
+      : undefined;
+  const effortOverride = reasoning?.levels.find(
+    (level) => level === preferredEffort,
+  );
+  return { groups, options, selected, reasoning, effortOverride };
 }
