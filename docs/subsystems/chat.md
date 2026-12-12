@@ -79,7 +79,7 @@ console.log(result.text);
 
 [聊天页](../../web/src/AiChatPage.tsx)进入「更多」时记住入口。普通聊天沿用输入栏的会话、草稿或默认角色。助手对话、日记和助手配置使用助手单独选定的角色，跟随默认时以[每日对话](#多云对话的助手信息)返回的角色为准。切换标签和搜索不改变选择。角色页只管理角色，新对话从侧栏「新聊天」创建。
 
-- [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。接口只接受开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的工具均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用看板的持久计划补齐规则，只返回今天和三天计划中的前六条。
+- [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。接口只接受开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的工具均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用[看板](board.md)的持久计划补齐规则和格内排序，先列今天计划，再列三天计划，合计最多六条。
 - [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置。[JSON 编辑器](../../web/src/McpJsonEditor.tsx)只展示连接信息，`enabled` 和 `allowedTools` 由卡片管理。[应用完整配置](../../web/src/mcpConnections.ts)时，连接信息不变的同名服务保留开关和工具选择。切换标签或保存失败时保留草稿。点击「保存配置」才通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。
   - 首次加载、应用 JSON、启用服务或点击「刷新工具」后，页面通过 `POST /api/settings/mcp/discover` 提交已启用的 Streamable HTTP 连接。[discoverMcpTools](../../cloudflare/src/mcpTools.ts) 在登录和配置校验后通过 MCP 客户端读取各服务的 `tools/list`，自动合并分页并关闭会话。发现过程不调用工具、不写库。单个服务失败时显示错误，其他服务仍可用。SSE 和 stdio 仅保存配置。
   - [工具清单](../../web/src/McpToolPicker.tsx)显示名称、说明和勾选状态。更改勾选或搜索不会重新连接。服务不再提供的工具或已改为可写的工具可在卡片中移除授权。[聊天运行时](../../cloudflare/src/mcpTools.ts)只连接已启用且有授权的服务，实时清单与[有效授权](../../shared/mcpConfig.mts)取交集，并排除标明 `readOnlyHint: false` 的工具。

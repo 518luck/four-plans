@@ -36,11 +36,13 @@ const taskFields = [
   "reminderAdvance",
 ];
 
+export const taskOrder = "done, importance DESC, created_at, id";
+
 export async function readTasks(db: DB): Promise<Task[]> {
   return (
     await db
       .prepare(
-        "SELECT * FROM tasks WHERE user_id=1 ORDER BY deleted_at DESC,done,importance DESC,created_at,id",
+        `SELECT * FROM tasks WHERE user_id=1 ORDER BY deleted_at DESC, ${taskOrder}`,
       )
       .all<Row>()
   ).results.map(taskFromRow);

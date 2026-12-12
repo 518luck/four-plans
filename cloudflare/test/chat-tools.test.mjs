@@ -153,6 +153,33 @@ test("built-in tools only read records on demand and disappear from the next tur
   );
 });
 
+test("read_plans takes the first six tasks in board order when importance ties", async (t) => {
+  let plans;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      const last = body.messages.at(-1);
+      if (last.role === "user") return completion("", body, ["read_plans"]);
+      plans = last.content;
+      return completion("已查看", body);
+    },
+  });
+  await setup(f);
+  await f.create("today", "2026-10-14", "先安排的明日计划");
+  await f.now("2026-10-13T01:01:00Z");
+  await f.create("today", "2026-10-13", "今日重点");
+  for (let i = 1; i <= 5; i++)
+    await f.create("three", "2026-10-13", `三天计划${i}`);
+
+  const { today, three } = (await f.board()).buckets;
+  assert.equal(three[0].title, "先安排的明日计划");
+  await json(f, "POST", sendPath, { ...binding, content: "查看计划" });
+  assert.deepEqual(
+    [...plans.matchAll(/"([^"]+)"/g)].map((match) => match[1]),
+    [...today, ...three].slice(0, 6).map(({ title }) => title),
+  );
+});
+
 test("changing tools, MCP or skills never changes the other sources or the role", async (t) => {
   const requests = [];
   let discovery = 0;
