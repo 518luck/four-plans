@@ -782,6 +782,7 @@
 .ai-chat-composer {
   --chat-radius: var(--theme-radius-4xl, 33px);
   --chat-padding: 10px;
+  align-content: center;
   border: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
   background: var(--surface);
   box-shadow: var(--theme-shadow, 0 4px 16px rgb(0 0 0 / 9%));

@@ -249,6 +249,7 @@ export default function AiChatPage({
   } | null>(null);
   const selection = useRef(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const composerBeforeSend = useRef<DOMRect | null>(null);
   const dictation = useChatDictation(
     (update) => {
       setConversations((current) => ({
@@ -299,6 +300,28 @@ export default function AiChatPage({
   const modelsLoading =
     !modelLoadError &&
     (config.providers === null || (!explicitBinding && !config.settings));
+
+  useLayoutEffect(() => {
+    const from = composerBeforeSend.current;
+    composerBeforeSend.current = null;
+    const form = textarea.current?.form;
+    if (!from || !form || isEmpty || section !== "chat") return;
+
+    // The composer is bottom-aligned. Resize the box without scaling its controls.
+    const to = form.getBoundingClientRect();
+    const animation = form.animate(
+      {
+        translate: [
+          `${from.left - to.left}px ${from.bottom - to.bottom}px`,
+          "0 0",
+        ],
+        width: [`${from.width}px`, `${to.width}px`],
+        height: [`${from.height}px`, `${to.height}px`],
+      },
+      { duration: 320, easing: "cubic-bezier(0.32, 0, 0.16, 1)" },
+    );
+    return () => animation.cancel();
+  }, [isEmpty, section]);
 
   useEffect(
     () => () => {
@@ -526,6 +549,13 @@ export default function AiChatPage({
       controller: new AbortController(),
     };
     sendRequest.current = request;
+    if (
+      isEmpty &&
+      !window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      composerBeforeSend.current =
+        textarea.current?.form?.getBoundingClientRect() ?? null;
+    }
     setError("");
     patchConversation({ draft: "", notice: "", sendError: "" });
     const reply = createChatStream();
