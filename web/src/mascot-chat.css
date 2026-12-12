@@ -38,6 +38,15 @@
   background: var(--surface-muted);
 }
 
+.mascot-role-menu {
+  padding: var(--spacing-menu-inset);
+  border-radius: var(--radius-menu);
+}
+
+.mascot-role-menu > :is([data-slot="popover-title"], p) {
+  padding: 6px 8px;
+}
+
 .mascot-role-option {
   display: flex;
   align-items: center;
@@ -46,7 +55,7 @@
   width: 100%;
   min-height: 34px;
   padding: 6px 8px;
-  border-radius: var(--theme-radius-md, 7px);
+  border-radius: var(--radius-menu-item);
   font-size: 13px;
   text-align: start;
 }
@@ -125,6 +134,7 @@
 }
 
 .mascot-chat {
+  --bubble-radius: var(--theme-radius-xl, 14px);
   position: absolute;
   z-index: 1;
   inset-block-start: 0;
@@ -132,7 +142,7 @@
   width: max-content;
   max-width: min(376px, calc(100vw - 100px));
   border: 1px solid var(--border);
-  border-radius: var(--theme-radius-xl, 14px);
+  border-radius: var(--bubble-radius);
   background: var(--surface);
   color: var(--foreground);
   box-shadow: 0 8px 24px color-mix(in srgb, #000 12%, transparent);
@@ -161,7 +171,7 @@
   overscroll-behavior: contain;
   overflow-wrap: anywhere;
   padding: 10px 14px;
-  border-radius: inherit;
+  border-radius: max(0px, var(--bubble-radius) - 1px);
 }
 
 .mascot-reply-text .ai-chat-markdown > :first-child {

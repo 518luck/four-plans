@@ -779,7 +779,7 @@ function DayRecordCard({
           )}
         </div>
         <div className="activity-day-actions">
-          <div className="activity-day-nav-group">
+          <div className="segmented-control activity-day-nav-group">
             <Button
               variant="ghost"
               size="icon-sm"

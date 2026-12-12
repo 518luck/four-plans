@@ -84,6 +84,7 @@ function MonthPicker({
     <>
       <Input
         type="number"
+        className="rounded-(--radius-picker-item)"
         aria-label="年份"
         min={min ? Number(min.slice(0, 4)) : 1}
         max={max ? Number(max.slice(0, 4)) : 9999}
@@ -99,6 +100,7 @@ function MonthPicker({
               key={month}
               variant={key === value ? "default" : "ghost"}
               size="sm"
+              className="rounded-(--radius-picker-item)"
               aria-pressed={key === value}
               disabled={!validYear || !inRange(key, min, max)}
               onClick={() => choose(key)}
@@ -182,7 +184,7 @@ function TimeColumn({
           else if (key === "End") options.at(-1)?.focus();
           else options[index + (key === "ArrowDown" ? 1 : -1)]?.focus();
         }}
-        className="relative h-32 w-full items-stretch gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain p-1 min-[440px]:h-64"
+        className="relative h-32 w-full items-stretch gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain rounded-(--radius-menu) p-(--spacing-menu-inset) min-[440px]:h-64"
       >
         {Array.from({ length: optionCount }, (_, index) => {
           const option = String(index).padStart(2, "0");
@@ -191,7 +193,7 @@ function TimeColumn({
               key={option}
               value={option}
               disabled={isOptionDisabled(option)}
-              className="min-w-0 px-0 tabular-nums"
+              className="min-w-0 rounded-(--radius-menu-item) px-0 tabular-nums"
             >
               {option}
             </ToggleGroupItem>
@@ -358,7 +360,7 @@ function CalendarField({
         </InputGroup>
         <PopoverContent
           align={type === "datetime" ? "end" : "start"}
-          className="max-h-(--available-height) w-fit max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto p-2"
+          className="max-h-(--available-height) w-fit max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto rounded-(--radius-menu) p-(--spacing-picker-inset)"
           aria-label={label}
           initialFocus={false}
         >
@@ -418,6 +420,7 @@ function CalendarField({
                   <Button
                     size="sm"
                     type="button"
+                    className="rounded-(--radius-picker-item)"
                     onClick={() => setOpen(false)}
                   >
                     完成
@@ -427,6 +430,7 @@ function CalendarField({
                 <Button
                   variant="ghost"
                   size="sm"
+                  className="rounded-(--radius-picker-item)"
                   disabled={!inRange(currentDay, min, max)}
                   onClick={() => choose(currentDay)}
                 >

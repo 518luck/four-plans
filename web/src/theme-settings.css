@@ -42,9 +42,11 @@
 }
 
 .theme-settings-card {
-  padding: 12px;
+  --preview-radius: var(--theme-radius-xl, 14px);
+  --preview-padding: 12px;
+  padding: var(--preview-padding);
   border: 1px solid var(--border);
-  border-radius: var(--theme-radius-xl, 14px);
+  border-radius: var(--preview-radius);
   background: var(--surface);
   box-shadow: var(--theme-shadow, none);
 }
@@ -54,13 +56,18 @@
 }
 
 .theme-preview-button {
+  --heading-radius: max(
+    0px,
+    var(--preview-radius) - var(--preview-padding) - 1px
+  );
   height: auto;
   justify-content: stretch;
   display: grid;
   width: 100%;
   gap: 10px;
   padding: 0;
-  border-radius: var(--theme-radius-md, 8px);
+  border-radius: var(--heading-radius) var(--heading-radius) var(--radius-md)
+    var(--radius-md);
   color: var(--foreground);
   text-align: left;
 }
@@ -96,7 +103,7 @@
   height: 114px;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--theme-radius-md, 8px);
+  border-radius: max(0px, var(--radius-md) - 1px);
   background: var(--theme-workspace);
 }
 
@@ -197,6 +204,7 @@
 .theme-palette-option {
   height: auto;
   padding: 0;
+  border-radius: 50%;
   position: relative;
   display: grid;
   cursor: pointer;

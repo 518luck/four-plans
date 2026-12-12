@@ -37,12 +37,15 @@
 .recurring-card {
   background: var(--surface);
   border: 1px solid var(--border);
-  border-radius: var(--theme-radius-lg, 12px);
+  border-radius: var(--radius-lg);
   padding: 18px 20px;
   cursor: pointer;
   position: relative;
   transition: border-color 0.2s cubic-bezier(0.4, 0, 0.2, 1);
   outline: none;
+}
+.recurring-card > [data-slot="dialog-trigger"] {
+  border-radius: max(0px, var(--radius-lg) - 1px);
 }
 .recurring-card:hover {
   border-color: var(--secondary);
@@ -255,9 +258,10 @@
 
 .punch-calendar-panel,
 .punch-notes {
+  --panel-radius: var(--theme-radius-lg, 11px);
   min-width: 0;
   border: 1px solid var(--border);
-  border-radius: var(--theme-radius-lg, 11px);
+  border-radius: var(--panel-radius);
 }
 
 .punch-calendar-panel {
@@ -542,6 +546,7 @@
 .punch-notes [data-slot="collapsible-trigger"] {
   height: 42px;
   padding-inline: 14px;
+  border-radius: max(0px, var(--panel-radius) - 1px);
 }
 
 .punch-notes [aria-expanded="true"] svg {

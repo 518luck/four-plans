@@ -198,7 +198,7 @@ function Gallery({
           </header>
           <div className="skin-gallery-target">
             <div
-              className="theme-toggle-group"
+              className="segmented-control shrink-0 gap-0.5"
               role="group"
               aria-label="设置哪种主题的皮肤"
             >

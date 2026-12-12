@@ -49,7 +49,7 @@ export default function MascotRolePicker({
       <PopoverContent
         side="right"
         align="start"
-        className="w-56 gap-1"
+        className="mascot-role-menu w-56 gap-1"
         aria-label={`${name}角色`}
       >
         <PopoverTitle>{name}角色</PopoverTitle>

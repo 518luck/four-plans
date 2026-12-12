@@ -98,7 +98,11 @@ export default function LlmProvidersPanel({
 
   return (
     <>
-      <div className="model-kind-switch" role="group" aria-label="模型类型">
+      <div
+        className="segmented-control model-kind-switch"
+        role="group"
+        aria-label="模型类型"
+      >
         {(["text", "speech"] as const).map((type) => (
           <Button
             variant="ghost"

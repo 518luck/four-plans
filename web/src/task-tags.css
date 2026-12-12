@@ -27,6 +27,10 @@
   height: 19px;
 }
 
+.task-tag-card > button .task-tag-glyph {
+  border-radius: max(0px, var(--radius-md) - 1px);
+}
+
 .task-tag-collection {
   display: flex;
   flex-direction: column;
@@ -208,9 +212,9 @@
 .task-tag-popover {
   width: 11rem;
   max-height: var(--available-height);
-  padding: 4px;
+  padding: var(--spacing-menu-inset);
   overflow: hidden;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-menu);
 }
 
 .task-tag-popover [cmdk-root] {
@@ -221,12 +225,12 @@
 
 .task-tag-popover [data-slot="input-group"].task-tag-search {
   align-self: center;
-  width: calc(100% - 8px);
+  width: calc(100% - var(--spacing-picker-inset));
   height: 32px;
   flex-shrink: 0;
-  margin-block: 4px 0;
+  margin-block: var(--spacing-menu-inset) 0;
   border-color: color-mix(in srgb, var(--border) 55%, transparent);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-picker-item);
   background: color-mix(in srgb, var(--border) 30%, transparent);
   box-shadow: none;
 }
@@ -261,7 +265,7 @@
 }
 
 .task-tag-group {
-  padding: 4px;
+  padding: var(--spacing-menu-inset);
 }
 
 .task-tag-group:empty,
@@ -284,8 +288,8 @@
   min-height: 32px;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px;
-  border-radius: var(--radius-sm);
+  padding: var(--spacing-menu-inset) 8px;
+  border-radius: var(--radius-picker-item);
   cursor: pointer;
   user-select: none;
 }
@@ -333,7 +337,10 @@
   height: 28px;
   flex: none;
   place-items: center;
-  border-radius: var(--radius-md);
+  border-radius: max(
+    0px,
+    var(--radius-picker-item) - var(--spacing-menu-inset)
+  );
   background: color-mix(in srgb, var(--muted) 15%, transparent);
 }
 

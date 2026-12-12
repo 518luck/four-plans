@@ -186,11 +186,13 @@
 }
 
 .coach-choices {
+  --choice-radius: var(--theme-radius-lg, 11px);
+  --choice-padding: 3px;
   display: grid;
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  padding: 3px;
-  border-radius: var(--theme-radius-lg, 11px);
+  padding: var(--choice-padding);
+  border-radius: var(--choice-radius);
   background: var(--coach-inset, var(--surface-muted));
 }
 
@@ -200,7 +202,7 @@
   place-items: center;
   min-height: 31px;
   padding: 3px;
-  border-radius: var(--theme-radius-md, 8px);
+  border-radius: max(0px, var(--choice-radius) - var(--choice-padding));
   color: var(--secondary);
   font-size: 12px;
   text-align: center;

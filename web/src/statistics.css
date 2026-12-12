@@ -365,13 +365,7 @@ button.heatmap-cell:hover {
 }
 
 .activity-day-nav-group {
-  display: flex;
-  align-items: center;
   gap: 4px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--theme-radius-md, 9px);
-  background: var(--surface-muted);
 }
 
 .activity-day-nav-group [data-slot="button"] {
@@ -382,7 +376,6 @@ button.heatmap-cell:hover {
   align-items: center;
   justify-content: center;
   color: var(--muted);
-  border-radius: var(--theme-radius-sm, 6px);
   border: none;
   background: transparent;
   cursor: pointer;
@@ -399,7 +392,6 @@ button.heatmap-cell:hover {
 .activity-day-today-btn {
   font-size: 11px;
   padding: 3px 8px;
-  border-radius: var(--theme-radius-sm, 6px);
   color: var(--secondary);
   background: transparent;
   border: none;

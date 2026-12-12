@@ -139,7 +139,7 @@ export default function DiaryDatePicker({
         aria-label="选择日记日期"
       >
         <Calendar
-          className="p-2.5 [--cell-size:--spacing(7)]"
+          className="p-(--calendar-padding) [--calendar-padding:--spacing(2.5)] [--cell-size:--spacing(7)] [&_nav>button]:rounded-[max(0px,var(--radius-lg)-var(--calendar-padding)-1px)]"
           mode="single"
           required
           captionLayout="dropdown"

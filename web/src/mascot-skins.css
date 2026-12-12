@@ -36,7 +36,7 @@
   padding: 0;
   overflow: hidden;
   border: 1px solid var(--border);
-  border-radius: var(--theme-radius-2xl, 18px);
+  border-radius: var(--radius-2xl);
   background: var(--surface);
   color: var(--foreground);
   box-shadow: 0 20px 70px #0003;
@@ -95,7 +95,6 @@
   gap: 5px;
   min-height: 28px;
   padding-inline: 11px;
-  border-radius: var(--theme-radius-sm, 6px);
   color: var(--muted);
 }
 
@@ -251,8 +250,14 @@
 
 @media (max-width: 520px) {
   .skin-gallery-content {
-    padding: 14px;
+    --gallery-padding: 14px;
+    padding: var(--gallery-padding);
     gap: 12px;
+  }
+
+  .skin-gallery-header > :last-child,
+  .skin-gallery-pager button {
+    border-radius: max(0px, var(--radius-2xl) - var(--gallery-padding) - 1px);
   }
 
   .skin-gallery-filters {

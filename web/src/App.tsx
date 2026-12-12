@@ -386,7 +386,10 @@ function AuthScreen({
                         hasAccount ? "输入密码" : "设置密码（1–72 位）"
                       }
                     />
-                    <InputGroupAddon align="inline-end">
+                    <InputGroupAddon
+                      align="inline-end"
+                      className="[--action-inset:--spacing(0.5)]"
+                    >
                       <InputGroupButton
                         size="icon-sm"
                         aria-label={visible ? "隐藏密码" : "显示密码"}

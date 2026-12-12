@@ -32,7 +32,17 @@
   --radius-2xl: var(--theme-radius-2xl, 18px);
 }
 
+/* Concentric corners use the distance between the two border boxes. */
 :root {
+  --spacing-menu-inset: var(--spacing);
+  --radius-menu: var(--radius-lg);
+  --radius-menu-item: max(0px, var(--radius-menu) - var(--spacing-menu-inset));
+  /* Date and tag pickers leave two menu insets around their controls. */
+  --spacing-picker-inset: calc(2 * var(--spacing-menu-inset));
+  --radius-picker-item: max(
+    0px,
+    var(--radius-menu) - var(--spacing-picker-inset)
+  );
   font-family:
     Inter,
     -apple-system,
@@ -195,11 +205,13 @@ summary {
   gap: 11px;
 }
 .brand-mark {
+  --mark-radius: 12px;
+  --mark-padding: 9px;
   height: 38px;
   width: 38px;
-  border-radius: 12px;
+  border-radius: var(--mark-radius);
   background: var(--accent);
-  padding: 9px;
+  padding: var(--mark-padding);
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 3px;
@@ -207,7 +219,7 @@ summary {
 }
 .brand-mark i {
   background: var(--accent-contrast);
-  border-radius: 2px;
+  border-radius: max(0px, var(--mark-radius) - var(--mark-padding));
 }
 .brand-mark i:nth-child(2),
 .brand-mark i:nth-child(3) {
@@ -535,7 +547,7 @@ summary {
   height: 36px;
   flex: none;
   padding: 0;
-  border-radius: var(--theme-radius-md, 8px);
+  border-radius: var(--radius-md);
   background: color-mix(in srgb, var(--foreground) 5%, transparent);
 }
 .quick-rail-button:hover {
@@ -551,7 +563,7 @@ summary {
   position: absolute;
   inset: 0;
   z-index: -1;
-  border-radius: inherit;
+  border-radius: max(0px, var(--radius-md) - 1px);
   background: var(--rail-selection);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 36%, transparent);
   pointer-events: none;
@@ -587,6 +599,7 @@ summary {
   }
 }
 .nav-item {
+  --nav-radius: var(--theme-radius-md, 9px);
   position: relative;
   width: 100%;
   display: flex;
@@ -595,7 +608,7 @@ summary {
   gap: 11px;
   text-align: left;
   padding: 9px 10px;
-  border-radius: var(--theme-radius-md, 9px);
+  border-radius: var(--nav-radius);
   font-size: 13px;
   color: var(--muted);
   margin-bottom: 3px;
@@ -621,7 +634,7 @@ summary {
 .nav-active-pill {
   position: absolute;
   inset: 0;
-  border-radius: var(--theme-radius-md, 9px);
+  border-radius: max(0px, var(--nav-radius) - 1px);
   background: var(--accent);
   z-index: -1;
 }
@@ -753,15 +766,22 @@ summary {
   font-size: 10px;
   color: var(--muted);
 }
-.theme-toggle-group {
+.segmented-control {
+  --segment-radius: var(--theme-radius-md, 9px);
+  --segment-padding: 3px;
+  --segment-border: 1px;
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
-  border: 1px solid var(--border);
-  border-radius: var(--theme-radius-md, 9px);
+  padding: var(--segment-padding);
+  border: var(--segment-border) solid var(--border);
+  border-radius: var(--segment-radius);
   background: var(--surface-muted);
-  flex-shrink: 0;
+}
+.segmented-control > button {
+  border-radius: max(
+    0px,
+    var(--segment-radius) - var(--segment-padding) - var(--segment-border)
+  );
 }
 .floating-theme-toggle {
   position: fixed;
@@ -855,7 +875,6 @@ summary {
   inset: 0;
   overflow: hidden;
   pointer-events: none;
-  border-radius: inherit;
   z-index: 0;
   opacity: 0;
   transition: opacity 0.8s cubic-bezier(0.16, 1, 0.3, 1);
@@ -1019,6 +1038,12 @@ summary {
   margin: auto auto var(--chat-offset);
 }
 .board-chat-bar {
+  --chat-radius: var(--theme-radius-4xl, 26px);
+  --chat-padding: 7px;
+  --chat-control-radius: max(
+    0px,
+    var(--chat-radius) - var(--chat-padding) - 1px
+  );
   position: relative;
   left: 0;
   width: min(100%, var(--chat-width));
@@ -1026,11 +1051,11 @@ summary {
   display: flex;
   align-items: center;
   min-height: var(--chat-ball);
-  padding: 7px;
+  padding: var(--chat-padding);
   overflow: clip;
   pointer-events: auto;
   border: 1px solid light-dark(rgb(0 0 0 / 8%), rgb(255 255 255 / 12%));
-  border-radius: var(--theme-radius-4xl, 26px);
+  border-radius: var(--chat-radius);
   background: light-dark(rgb(255 255 255 / 24%), rgb(33 33 33 / 32%));
   backdrop-filter: blur(7px);
   color: var(--foreground);
@@ -1069,7 +1094,7 @@ summary {
   width: calc(var(--chat-ball) - 2px);
   height: auto;
   padding: 0;
-  border-radius: inherit;
+  border-radius: max(0px, var(--chat-radius) - 1px);
   color: var(--muted);
 }
 .board-chat-toggle:hover {
@@ -1121,7 +1146,7 @@ summary {
   width: 36px;
   height: 36px;
   padding: 0;
-  border-radius: 50%;
+  border-radius: var(--chat-control-radius);
 }
 .board-chat-tool:hover,
 .board-chat-send:hover:enabled {
@@ -1155,7 +1180,7 @@ summary {
   flex: none;
   height: 36px;
   padding: 0 10px;
-  border-radius: var(--theme-radius-md, 999px);
+  border-radius: var(--chat-control-radius);
   color: inherit;
   font-size: 14px;
 }
@@ -2108,10 +2133,10 @@ summary {
     font-size: 16px;
   }
   .brand-mark {
+    --mark-radius: 10px;
+    --mark-padding: 8px;
     width: 32px;
     height: 32px;
-    border-radius: 10px;
-    padding: 8px;
   }
   .user-profile .avatar {
     width: 28px;

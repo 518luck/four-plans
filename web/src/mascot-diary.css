@@ -216,6 +216,7 @@ button.diary-gallery-caption::after {
 .diary-dialog {
   display: block;
   --diary-gutter: 24px;
+  --diary-radius: var(--theme-radius-2xl, 18px);
   width: min(760px, calc(100% - 32px));
   height: min(590px, calc(100dvh - 32px));
   max-width: none;
@@ -223,13 +224,14 @@ button.diary-gallery-caption::after {
   margin: auto;
   padding: 0;
   border: 1px solid var(--border);
-  border-radius: var(--theme-radius-2xl, 18px);
+  border-radius: var(--diary-radius);
   background: var(--background);
   color: var(--foreground);
   box-shadow: 0 24px 72px #0006;
 }
 
 .diary-dialog-form {
+  --form-radius: max(0px, var(--diary-radius) - 1px);
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto auto;
   grid-template-rows:
@@ -238,7 +240,7 @@ button.diary-gallery-caption::after {
   height: 100%;
   /* Editor tooltips are portaled beside the form. */
   overflow: hidden;
-  border-radius: inherit;
+  border-radius: var(--form-radius);
 }
 
 .diary-dialog-schedule {
@@ -248,11 +250,20 @@ button.diary-gallery-caption::after {
 }
 
 .diary-dialog-header {
+  --header-start: calc(var(--diary-gutter) - 8px);
+  --header-padding: 12px;
   grid-column: 1;
   grid-row: controls;
   display: flex;
   align-items: center;
-  padding: 12px 0 12px calc(var(--diary-gutter) - 8px);
+  padding: var(--header-padding) 0 var(--header-padding) var(--header-start);
+}
+
+.diary-dialog-header > [data-slot="popover-trigger"] {
+  border-radius: max(
+    0px,
+    var(--form-radius) - min(var(--header-padding), var(--header-start))
+  );
 }
 
 .diary-dialog-controls {
@@ -713,13 +724,13 @@ button.diary-gallery-caption::after {
 @media (max-width: 540px) {
   .diary-dialog {
     --diary-gutter: 14px;
+    --diary-radius: var(--theme-radius-xl, 14px);
     width: calc(100% - 20px);
     height: min(590px, calc(100dvh - 20px));
-    border-radius: var(--theme-radius-xl, 14px);
   }
 
   .diary-dialog-header {
-    padding-block: 8px;
+    --header-padding: 8px;
   }
 
   .mascot-diary-inner {

@@ -164,14 +164,17 @@
 .ai-chat-history-row,
 .ai-chat-rename,
 .ai-chat-confirm {
+  --history-radius: var(--theme-radius-md, 7px);
+  --action-inset: 4px;
   display: flex;
   align-items: center;
   min-height: 34px;
-  border-radius: var(--theme-radius-md, 7px);
+  border-radius: var(--history-radius);
 }
 
 .ai-chat-history-title {
   display: block;
+  border-radius: inherit;
   padding: 7px 4px 7px 8px;
   flex: 1;
   min-width: 0;
@@ -188,8 +191,13 @@
 
 .ai-chat-history-actions {
   display: flex;
-  padding-right: 3px;
+  padding-right: var(--action-inset);
   opacity: 0;
+}
+
+.ai-chat-history-actions button,
+.ai-chat-confirm button {
+  border-radius: max(0px, var(--history-radius) - var(--action-inset));
 }
 
 .ai-chat-history-row:hover .ai-chat-history-actions,
@@ -211,7 +219,8 @@
 }
 
 .ai-chat-confirm {
-  padding: 4px 6px;
+  padding: var(--action-inset);
+  padding-inline-start: 6px;
   gap: 2px;
   background: var(--surface-muted);
   font-size: 11px;
@@ -223,7 +232,6 @@
 
 .ai-chat-confirm button {
   padding: 5px;
-  border-radius: var(--theme-radius-sm, 6px);
 }
 
 .ai-chat-confirm button:hover {
@@ -331,6 +339,7 @@
 .ai-chat-catalog {
   margin: 0;
   padding: 0;
+  overflow: clip;
   border: 1px solid var(--sidebar-edge);
   border-radius: var(--theme-radius-lg, 12px);
   background: var(--surface);
@@ -557,11 +566,19 @@
 }
 
 .ai-chat-select select,
+.ai-chat-context,
+.ai-chat-send {
+  border-radius: max(
+    0px,
+    var(--composer-radius) - var(--composer-padding) - 1px
+  );
+}
+
+.ai-chat-select select,
 .ai-chat-context {
   min-width: 0;
   height: 33px;
   border: 1px solid var(--border);
-  border-radius: 999px;
   background-color: var(--surface);
   font-size: 12px;
   color: var(--secondary);
@@ -692,9 +709,11 @@
 }
 
 .ai-chat-composer {
-  padding: 11px 12px 12px;
+  --composer-radius: var(--theme-radius-3xl, 22px);
+  --composer-padding: 12px;
+  padding: 11px var(--composer-padding) var(--composer-padding);
   border: 1px solid var(--border);
-  border-radius: var(--theme-radius-3xl, 22px);
+  border-radius: var(--composer-radius);
   background: var(--surface);
   box-shadow: 0 5px 24px color-mix(in srgb, var(--foreground) 6%, transparent);
 }
@@ -761,7 +780,6 @@
   height: 35px;
   flex: 0 0 35px;
   place-items: center;
-  border-radius: 50%;
   background: var(--accent);
   color: var(--accent-contrast);
 }
