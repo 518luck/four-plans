@@ -1,10 +1,5 @@
 import { useRef, useState, type CSSProperties } from "react";
-import {
-  ChevronRight,
-  Infinity as InfinityIcon,
-  RotateCcw,
-  Zap,
-} from "lucide-react";
+import { ChevronRight, RotateCcw, Zap } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -62,6 +57,7 @@ export default function ChatModelSelect({
   const levels = reasoning?.levels;
   const adjustable = levels && levels.length > 1 && effort !== undefined;
   const index = adjustable ? levels.indexOf(effort) : 0;
+  const atMax = adjustable && index === levels.length - 1;
 
   function selectModel(binding: ChatModelBinding) {
     if (
@@ -82,6 +78,7 @@ export default function ChatModelSelect({
             variant="ghost"
             size="sm"
             className="chat-model"
+            data-at-max={atMax}
             disabled={unavailable}
             aria-label={`${name}，思考强度：${level}`}
             title={`${name} · ${level}`}
@@ -110,19 +107,9 @@ export default function ChatModelSelect({
         align="end"
         sideOffset={3}
         className="chat-model-panel"
+        data-at-max={atMax}
       >
         <div className="chat-model-header">
-          {adjustable && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="最快响应"
-              title="最快响应"
-              onClick={() => onEffortChange(levels[0])}
-            >
-              <Zap fill="currentColor" />
-            </Button>
-          )}
           <PopoverTitle>{level}</PopoverTitle>
           {adjustable && (
             <Button
@@ -198,28 +185,18 @@ export default function ChatModelSelect({
           </DropdownMenu>
         </div>
         {adjustable && (
-          <div className="chat-model-strength">
-            <Slider
-              aria-label="思考强度"
-              aria-valuetext={level}
-              style={{ "--steps": levels.length - 1 } as CSSProperties}
-              min={0}
-              max={levels.length - 1}
-              value={index}
-              onValueChange={(next) => {
-                if (typeof next === "number") onEffortChange(levels[next]);
-              }}
-            />
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              aria-label="最高思考强度"
-              title="最高思考强度"
-              onClick={() => onEffortChange(levels[levels.length - 1])}
-            >
-              <InfinityIcon />
-            </Button>
-          </div>
+          <Slider
+            className="chat-model-strength"
+            aria-label="思考强度"
+            aria-valuetext={level}
+            style={{ "--steps": levels.length - 1 } as CSSProperties}
+            min={0}
+            max={levels.length - 1}
+            value={index}
+            onValueChange={(next) => {
+              if (typeof next === "number") onEffortChange(levels[next]);
+            }}
+          />
         )}
       </PopoverContent>
     </Popover>
