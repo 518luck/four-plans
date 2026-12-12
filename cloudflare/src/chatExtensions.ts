@@ -52,5 +52,5 @@ export async function prepareChatExtensions(
     return { tools, tokens, systemWithTools: [system, ...prompts].join("\n") };
   }
 
-  return { context: builtIns.context, fit, close: mcp.close };
+  return { fit, close: mcp.close };
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { completion } from "./chat-fixture.mjs";
 import { fixture } from "./fixture.mjs";
 
 const sessions = "/api/chat/sessions";
@@ -68,10 +69,6 @@ async function addProvider(f) {
   });
 }
 
-function completion(content) {
-  return Response.json({ choices: [{ message: { content } }] });
-}
-
 test("the mascot role applies to its chat and generated small talk independently of the chat default", async (t) => {
   const prompts = [];
   const f = await fixture(t, {
@@ -125,9 +122,11 @@ test("the mascot only inherits the quit role when a quit profile exists", async 
   const offTopicReply = relevantReply + "顺便问一句，想聊聊戒烟或者烟瘾吗？";
   const f = await fixture(t, {
     outboundService: async (request) => {
-      messages = (await request.json()).messages;
+      const body = await request.json();
+      messages = body.messages;
       return completion(
         messages.at(-1).content === "会议几点开始？" ? offTopicReply : relevantReply,
+        body,
       );
     },
   });
@@ -152,7 +151,7 @@ test("the mascot only inherits the quit role when a quit profile exists", async 
   assert.equal(session.persona, "general");
   assert.equal(messages.at(-1).content, content);
   assert.match(messages[0].content, /通用助手/);
-  assert.match(messages[0].content, /今日 \/ 三天任务/);
+  assert.doesNotMatch(messages[0].content, /今日 \/ 三天任务/);
   assert.match(messages[0].content, /助手此前的回复不能作为依据/);
   assert.doesNotMatch(messages[0].content, /戒烟监督者|尚未设置戒烟起点|本轮无烟/);
   assert.equal(
@@ -179,7 +178,7 @@ test("the mascot only inherits the quit role when a quit profile exists", async 
   });
   const tracked = await json(f, "POST", sendPath, { ...request, content: "我的戒烟进度怎么样？" });
   assert.equal(tracked.session.persona, "quit_coach");
-  assert.match(messages[0].content, /本轮无烟/);
+  assert.doesNotMatch(messages[0].content, /本轮无烟/);
   await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
   assert.match(messages[0].content, /戒烟监督者/);
 });
@@ -683,7 +682,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
       assert.equal(new URL(request.url).pathname, "/v1/chat/completions");
       assert.equal(request.headers.get("authorization"), "Bearer fixture-key");
       upstream.push(await request.json());
-      return completion("这是 **具体建议**");
+      return completion("这是 **具体建议**", upstream.at(-1));
     },
   });
   await f.setup();
@@ -713,8 +712,11 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   assert.equal(first.assistantMessage.model, binding.model);
   assert.equal(upstream[0].max_tokens, 2048);
   assert.match(upstream[0].messages[0].content, /可爱鼓励者/);
-  assert.match(upstream[0].messages[0].content, /准备汇报/);
-  assert.match(upstream[0].messages[0].content, /本轮无烟/);
+  assert.deepEqual(upstream[0].tools.map((tool) => tool.function.name), [
+    "read_plans",
+    "read_quit_summary",
+  ]);
+  assert.doesNotMatch(upstream[0].messages[0].content, /准备汇报|本轮无烟/);
   assert.doesNotMatch(upstream[0].messages[0].content, /方括号情绪标签/);
 
   const patched = await json(f, "PATCH", path, {
@@ -740,6 +742,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   assert.deepEqual(second.session, patched);
   const [system, ...conversation] = upstream[1].messages;
   assert.equal(upstream[1].model, "second-model");
+  assert.equal(upstream[1].tools, undefined);
   assert.match(system.content, /戒烟监督者/);
   assert.doesNotMatch(system.content, /准备汇报|本轮无烟/);
   assert.deepEqual(conversation, [
@@ -894,7 +897,7 @@ test("token budget compacts short message lists and failed attempts do not advan
       mainPrompt = body.messages[0].content;
       return failReply
         ? new Response("Unavailable", { status: 503 })
-        : completion("x".repeat(5000));
+        : completion("x".repeat(5000), body);
     },
   });
   await f.setup();
@@ -1007,7 +1010,7 @@ test("接话复核计划，首轮完整保存，同一请求重试后能接着�
   const f = await fixture(t, {
     outboundService: async (request) => {
       calls.push(await request.json());
-      return completion("你最想先写哪部分？");
+      return completion("你最想先写哪部分？", calls.at(-1));
     },
   });
   await f.setup();
@@ -1076,7 +1079,9 @@ test("接话复核计划，首轮完整保存，同一请求重试后能接着�
 });
 
 test("chat space persists with the session and filters both sides of history pagination", async (t) => {
-  const f = await fixture(t, { outboundService: () => completion("收到") });
+  const f = await fixture(t, {
+    outboundService: async (request) => completion("收到", await request.json()),
+  });
   await f.setup();
   await addProvider(f);
   const ordinary = await json(f, "POST", sendPath, {
@@ -1308,9 +1313,12 @@ test("没有计划也可以接闲聊，开场与后续回复保存在同一会�
   const f = await fixture(t, {
     outboundService: async (request) => {
       calls.push(await request.json());
-      return completion(calls.length === 1
-        ? "有些老歌隔了很久再听，还是记得第一句。"
-        : "哪一句最容易跟着哼出来？");
+      return completion(
+        calls.length === 1
+          ? "有些老歌隔了很久再听，还是记得第一句。"
+          : "哪一句最容易跟着哼出来？",
+        calls.at(-1),
+      );
     },
   });
   await f.setup();
@@ -1368,7 +1376,7 @@ test("性格随设置保存，续聊使用新语气并保留看到的原始开�
     outboundService: async (req) => {
       const body = await req.json();
       prompts.push(body.messages);
-      return completion("好。");
+      return completion("好。", body);
     },
   });
   await f.setup();

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { completion } from "./chat-fixture.mjs";
 import { fixture } from "./fixture.mjs";
 
 const toolsPath = "/api/chat/tools";
@@ -16,29 +17,6 @@ async function json(f, method, path, body, expected = 200) {
   return response.json();
 }
 
-function stream(tool) {
-  const delta = tool
-    ? {
-        tool_calls: [
-          {
-            index: 0,
-            id: "query",
-            type: "function",
-            function: { name: tool, arguments: "{}" },
-          },
-        ],
-      }
-    : { content: "已回复" };
-  const chunk = {
-    id: "reply",
-    model,
-    choices: [{ index: 0, delta, finish_reason: tool ? "tool_calls" : "stop" }],
-  };
-  return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
-    headers: { "Content-Type": "text/event-stream" },
-  });
-}
-
 async function setup(f) {
   await f.setup();
   await json(f, "PUT", "/api/settings/llm-providers", {
@@ -51,22 +29,23 @@ async function setup(f) {
   });
 }
 
-test("built-in tools independently attach, load on demand or stay off, subject to the conversation switch", async (t) => {
+test("built-in tools only read records on demand and disappear from the next turn when off", async (t) => {
   const requests = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
       const body = await request.json();
       requests.push(body);
-      if (!body.tools?.length)
-        return Response.json({ choices: [{ message: { content: "已回复" } }] });
-      if (body.messages.at(-1).content === "纯文本")
+      if (body.tools?.length && body.messages.at(-1).content === "纯文本")
         return Response.json(
           { error: { message: "Tool calling is not supported" } },
           { status: 400 },
         );
-      return stream(
-        body.messages.at(-1).role === "user" ? names(body)[0] : undefined,
-      );
+      const last = body.messages.at(-1);
+      const tools =
+        last.role === "user" && last.content === "查看记录"
+          ? names(body).slice(0, 1)
+          : [];
+      return completion("已回复", body, tools);
     },
   });
   const modes = async () =>
@@ -95,9 +74,10 @@ test("built-in tools independently attach, load on demand or stay off, subject t
     400,
   );
   assert.deepEqual(await modes(), [
-    ["read_plans", "context"],
-    ["read_quit_summary", "context"],
+    ["read_plans", "on_demand"],
+    ["read_quit_summary", "on_demand"],
   ]);
+  await set("read_plans", "context", 400);
   await f.create("today", "2026-10-13", "准备项目说明");
   await json(f, "PUT", "/api/quit/profile", {
     startedAt: "2026-10-10T00:00:00Z",
@@ -105,36 +85,49 @@ test("built-in tools independently attach, load on demand or stay off, subject t
     cigarettesPerPack: 20,
     pricePerPack: 24,
   });
-  const { session } = await send();
-  assert.match(requests[0].messages[0].content, /准备项目说明/);
-  assert.match(requests[0].messages[0].content, /本轮无烟：/);
-  assert.deepEqual(names(requests[0]), []);
-  await set("read_quit_summary", "off");
-  await set("read_plans", "on_demand");
+  const { session } = await send({ content: "你好" });
+  assert.equal(requests.length, 1);
+  assert.deepEqual(names(requests[0]), ["read_plans", "read_quit_summary"]);
+  assert.doesNotMatch(JSON.stringify(requests[0]), /准备项目说明|本轮无烟：/);
+
+  // Existing preferences keep off, while a previously attached record becomes on-demand.
+  await f.db
+    .prepare(
+      "INSERT INTO settings(key, value, updated_at) VALUES ('chat_tool_modes', ?, ?)",
+    )
+    .bind(
+      JSON.stringify({ read_plans: "context", read_quit_summary: "off" }),
+      "2026-10-13T01:00:00Z",
+    )
+    .run();
   assert.deepEqual(await modes(), [
     ["read_plans", "on_demand"],
     ["read_quit_summary", "off"],
   ]);
   await send({ sessionId: session.id });
   assert.deepEqual(names(requests[1]), ["read_plans"]);
-  assert.doesNotMatch(JSON.stringify(requests[1]), /准备项目说明|本轮无烟：/);
+  assert.doesNotMatch(
+    JSON.stringify(requests[1]),
+    /准备项目说明|本轮无烟|read_quit_summary/,
+  );
   assert.equal(requests[2].messages.at(-1).role, "tool");
   assert.match(requests[2].messages.at(-1).content, /准备项目说明/);
   assert.doesNotMatch(JSON.stringify(requests[2]), /本轮无烟：/);
 
-  await set("read_plans", "context");
+  await set("read_plans", "off");
   await set("read_quit_summary", "on_demand");
   await send({ space: "mascot", includeContext: true });
   assert.deepEqual(names(requests[3]), ["read_quit_summary"]);
-  assert.match(requests[3].messages[0].content, /准备项目说明/);
-  assert.doesNotMatch(JSON.stringify(requests[3]), /本轮无烟：/);
+  assert.doesNotMatch(
+    JSON.stringify(requests[3]),
+    /准备项目说明|read_plans|本轮无烟：/,
+  );
   assert.match(requests[4].messages.at(-1).content, /本轮无烟：/);
   assert.doesNotMatch(requests[4].messages.at(-1).content, /准备项目说明/);
   await send({ includeContext: false });
   assert.deepEqual(names(requests[5]), []);
   assert.doesNotMatch(JSON.stringify(requests[5]), /本轮无烟：|准备项目说明/);
 
-  await set("read_plans", "off");
   await send({ content: "纯文本" });
   assert.deepEqual(names(requests[6]), ["read_quit_summary"]);
   assert.deepEqual(names(requests[7]), []);
@@ -143,9 +136,21 @@ test("built-in tools independently attach, load on demand or stay off, subject t
     /本轮无烟：|准备项目说明|read_quit_summary/,
   );
   await set("read_quit_summary", "off");
-  await send();
+  await send({ sessionId: session.id });
   assert.deepEqual(names(requests[8]), []);
-  assert.doesNotMatch(JSON.stringify(requests[8]), /本轮无烟：|准备项目说明/);
+  const noRecords =
+    /本轮无烟|准备项目说明|read_plans|read_quit_summary|查询个人记录|今日 \/ 三天任务/;
+  assert.doesNotMatch(JSON.stringify(requests[8]), noRecords);
+  await send({ space: "mascot" });
+  assert.deepEqual(names(requests[9]), []);
+  assert.doesNotMatch(JSON.stringify(requests[9]), noRecords);
+  await set("read_plans", "on_demand");
+  await send({ sessionId: session.id, content: "你好" });
+  assert.deepEqual(names(requests[10]), ["read_plans"]);
+  assert.doesNotMatch(
+    JSON.stringify(requests[10]),
+    /准备项目说明|read_quit_summary/,
+  );
 });
 
 test("changing tools, MCP or skills never changes the other sources or the role", async (t) => {
@@ -156,7 +161,7 @@ test("changing tools, MCP or skills never changes the other sources or the role"
       const body = await request.json();
       if (new URL(request.url).hostname === "chat.local.test") {
         requests.push(body);
-        return stream();
+        return completion("已回复", body);
       }
       if (body.method === "notifications/initialized")
         return new Response(null, { status: 202 });
@@ -195,7 +200,7 @@ test("changing tools, MCP or skills never changes the other sources or the role"
       },
     });
   await configure(true);
-  await json(f, "PATCH", toolsPath, { name: "read_plans", mode: "on_demand" });
+  await json(f, "PATCH", toolsPath, { name: "read_quit_summary", mode: "off" });
   for (const name of ["weekly-review", "daily-review"])
     await json(
       f,

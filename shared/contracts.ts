@@ -238,7 +238,7 @@ export const AI_CHAT_ROLE_LIMITS = {
   description: 160,
   instructions: 4000,
 } as const;
-export type AiChatToolMode = "context" | "on_demand" | "off";
+export type AiChatToolMode = "on_demand" | "off";
 export interface AiChatTool {
   name: string;
   label: string;

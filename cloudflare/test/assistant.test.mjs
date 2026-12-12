@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { completion } from "./chat-fixture.mjs";
 import { fixture } from "./fixture.mjs";
 
 const settingsPath = "/api/assistant/settings";
@@ -192,27 +193,59 @@ test("independent assistant settings updates preserve fields saved elsewhere", a
   assert.deepEqual(await json(f, "GET", settingsPath), preferences);
 });
 
-test("chat prompts use the selected provider protocol and only the relevant planning and quit summary", async (t) => {
+function anthropicReply(model, tools) {
+  const blocks = tools.length
+    ? tools.map((name, index) => ({
+        type: "tool_use",
+        id: `call_${index}`,
+        name,
+        input: {},
+      }))
+    : [{ type: "text", text: "现在先缓一缓。" }];
+  const events = [
+    {
+      type: "message_start",
+      message: {
+        id: "reply",
+        model,
+        usage: { input_tokens: 1, output_tokens: 0 },
+      },
+    },
+    ...blocks.flatMap((content_block, index) => [
+      { type: "content_block_start", index, content_block },
+      { type: "content_block_stop", index },
+    ]),
+    {
+      type: "message_delta",
+      delta: { stop_reason: tools.length ? "tool_use" : "end_turn" },
+    },
+    { type: "message_stop" },
+  ];
+  return new Response(
+    events
+      .map(
+        (event) => `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`,
+      )
+      .join(""),
+    { headers: { "Content-Type": "text/event-stream" } },
+  );
+}
+
+test("both provider protocols only receive the relevant plan and quit data after tool calls", async (t) => {
   const requests = [];
+  const tools = ["read_plans", "read_quit_summary"];
   const f = await fixture(t, {
     outboundService: async (request) => {
+      const body = await request.json();
       requests.push({
         url: new URL(request.url),
         headers: request.headers,
-        body: await request.json(),
+        body,
       });
-      return Response.json(
-        request.url.endsWith("/messages")
-          ? {
-              content: [
-                { type: "thinking", thinking: "hidden" },
-                { type: "text", text: "现在先缓一缓。" },
-              ],
-            }
-          : {
-              choices: [{ message: { content: "今天已经完成了一项。" } }],
-            },
-      );
+      const calls = requests.length === 1 ? tools : [];
+      return request.url.endsWith("/messages")
+        ? anthropicReply(body.model, calls)
+        : completion("今天已经完成了一项。", body, calls);
     },
   });
   await f.setup();
@@ -261,17 +294,37 @@ test("chat prompts use the selected provider protocol and only the relevant plan
       providerId: protocol,
       model: "fixture-model",
     });
-    const { url, headers, body } = requests.at(-1);
+    assert.equal(requests.length, 2);
+    const [{ url, headers, body }, { body: followUp }] = requests.splice(0);
     assert.equal(response.assistantMessage.content, reply);
     assert.equal(response.session.persona, persona);
     assert.equal(body.model, "fixture-model");
     const system =
-      protocol === "openai" ? body.messages[0].content : body.system;
-    assert.match(system, /未完成 · "最重要的汇报"/);
-    assert.match(system, /已完成 · "完成了的复盘"/);
-    assert.doesNotMatch(system, /已删除任务|昨天的任务|三天范围以外|事件笔记/);
-    assert.ok(system.includes("3 天 1 小时，约少抽 61 支，省下 73.0 元"));
-    assert.match(system, /"饭后"（1 次）/);
+      protocol === "openai" ? body.messages[0].content : body.system[0].text;
+    assert.deepEqual(
+      body.tools.map((tool) => (tool.function ?? tool).name),
+      tools,
+    );
+    assert.doesNotMatch(
+      JSON.stringify(body),
+      /最重要的汇报|完成了的复盘|本轮无烟：|饭后/,
+    );
+    const results =
+      protocol === "openai"
+        ? followUp.messages
+            .filter(({ role }) => role === "tool")
+            .map(({ content }) => content)
+        : followUp.messages.at(-1).content.map((block) => block.content);
+    assert.equal(results.length, 2);
+    const [plans, quit] = results;
+    assert.match(plans, /未完成 · "最重要的汇报"/);
+    assert.match(plans, /已完成 · "完成了的复盘"/);
+    assert.doesNotMatch(
+      JSON.stringify(followUp),
+      /已删除任务|昨天的任务|三天范围以外|事件笔记/,
+    );
+    assert.ok(quit.includes("3 天 1 小时，约少抽 61 支，省下 73.0 元"));
+    assert.match(quit, /"饭后"（1 次）/);
     if (protocol === "openai") {
       assert.equal(url.pathname, "/v1/chat/completions");
       assert.equal(headers.get("authorization"), "Bearer fixture-api-key");
@@ -288,11 +341,15 @@ test("chat prompts use the selected provider protocol and only the relevant plan
 });
 
 test("chat projects the same tasks as the board and generates today's recurring tasks on first read", async (t) => {
-  let system;
+  let plans;
   const f = await fixture(t, {
     outboundService: async (request) => {
-      system = (await request.json()).messages[0].content;
-      return Response.json({ choices: [{ message: { content: "回复" } }] });
+      const body = await request.json();
+      const last = body.messages.at(-1);
+      if (last.role === "user" && last.content === question.content)
+        return completion("", body, ["read_plans"]);
+      if (last.role === "tool") plans = last.content;
+      return completion("回复", body);
     },
   });
   await f.setup();
@@ -325,24 +382,35 @@ test("chat projects the same tasks as the board and generates today's recurring 
   );
 
   await f.now("2026-10-16T01:00:00Z");
+  const occurrences = () =>
+    f.db.prepare("SELECT COUNT(*) AS n FROM recurring_occurrences").first("n");
+  await json(f, "POST", chatPath, { content: "你好" });
+  assert.equal(await occurrences(), 0);
   await json(f, "POST", chatPath, question);
+  assert.equal(await occurrences(), 1);
   const { buckets } = await f.board("2026-10-16");
-  assert.deepEqual(buckets.today.map(({ title }) => title), ["每日步行"]);
+  assert.deepEqual(
+    buckets.today.map(({ title }) => title),
+    ["每日步行"],
+  );
   assert.deepEqual(buckets.three.map(({ title }) => title).sort(), [
     "三天任务收尾",
     "后天寄出样品",
     "延长的三天计划",
     "近期任务",
   ]);
-  assert.deepEqual(buckets.week.map(({ title }) => title), ["周目标收尾"]);
-  assert.ok(!system.includes("周目标收尾"));
-  assert.ok(!system.includes("下周提交"));
+  assert.deepEqual(
+    buckets.week.map(({ title }) => title),
+    ["周目标收尾"],
+  );
+  assert.ok(!plans.includes("周目标收尾"));
+  assert.ok(!plans.includes("下周提交"));
   for (const [bucket, label] of [
     ["today", "今日"],
     ["three", "三天"],
   ]) {
     for (const { title } of buckets[bucket]) {
-      assert.ok(system.includes(`- ${label} · 未完成 · "${title}"`), title);
+      assert.ok(plans.includes(`- ${label} · 未完成 · "${title}"`), title);
     }
   }
 
@@ -350,7 +418,7 @@ test("chat projects the same tasks as the board and generates today's recurring 
   await f.create("today", "2026-10-17", "今日普通任务");
   await f.now("2026-10-17T07:30:00+08:00");
   await json(f, "POST", chatPath, question);
-  assert.match(system, /今日 · 未完成 · "今日普通任务"/);
-  assert.doesNotMatch(system, /昨日普通任务/);
-  assert.equal(system.match(/今日 · 未完成 · "每日步行"/g)?.length, 1);
+  assert.match(plans, /今日 · 未完成 · "今日普通任务"/);
+  assert.doesNotMatch(plans, /昨日普通任务/);
+  assert.equal(plans.match(/今日 · 未完成 · "每日步行"/g)?.length, 1);
 });

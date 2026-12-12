@@ -454,7 +454,6 @@ export async function sendAiChatMessage(
   });
   const { reply, context } = await (async () => {
     if (signal?.aborted) cancelledSend();
-    if (extensions.context) system.push(extensions.context);
     const openingHistory = opening
       ? [{ role: "assistant" as const, content: opening.text }]
       : [];

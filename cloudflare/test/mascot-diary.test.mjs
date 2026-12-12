@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { completion } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
 const diary = "/api/assistant/diary";
@@ -9,8 +10,8 @@ const model = { providerId: "test", model: "test-model" };
 
 test("diary groups completed plans and saved mascot conversations by Shanghai date, and keeps user edits", async (t) => {
   const f = await fixture(t, {
-    outboundService: () =>
-      Response.json({ choices: [{ message: { content: "可以。" } }] }),
+    outboundService: async (request) =>
+      completion("可以。", await request.json()),
   });
   assert.equal((await f.send("GET", diary)).status, 401);
   await f.setup();
@@ -104,8 +105,9 @@ test("saved diaries from different dates become mascot memory, and edits and cle
   const prompts = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
-      prompts.push((await request.json()).messages[0].content);
-      return Response.json({ choices: [{ message: { content: "好。" } }] });
+      const body = await request.json();
+      prompts.push(body.messages[0].content);
+      return completion("好。", body);
     },
   });
   await f.setup();

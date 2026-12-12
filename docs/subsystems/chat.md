@@ -12,7 +12,7 @@
 
 [更多](../../web/src/ChatMorePanel.tsx) 分别挂载工具、MCP、技能和角色。切换标签保留未提交的 MCP 草稿。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。
 
-- [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。通过 `GET /api/chat/tools` 读取，`PATCH` 一次只改一个已注册工具的模式，保存在 `settings.chat_tool_modes`。默认 `context` 直接附上摘要，`on_demand` 仅在模型调用对应工具时读取，`off` 不提供该项。若本轮 `includeContext` 为假，两项均不加载。计划沿用看板的持久计划补齐规则，只返回今天和三天计划中的前六条。
+- [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。接口只接受开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的工具均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用看板的持久计划补齐规则，只返回今天和三天计划中的前六条。
 - [MCP](../../cloudflare/src/mcpTools.ts) 单独从 [mcp_config](../../cloudflare/src/mcpConfig.ts) 读取服务。仅连接已启用、有授权列表的 Streamable HTTP 服务，只暴露获准且未声明为可写的工具。单个服务连接失败时，其他来源仍可用。
 - [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
 
