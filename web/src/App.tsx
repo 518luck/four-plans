@@ -121,6 +121,7 @@ import type { ChatDestination } from "./AiChatPage";
 import type { SettingsTarget } from "./SettingsPage";
 import { useSpeechSettings } from "./useSpeechSettings";
 import { useMascotSettings } from "./useMascotSettings";
+import { useScheduledChatNotices } from "./useScheduledChatNotices";
 import { useMascotAppearance } from "./useMascotAppearance";
 import {
   useThemePreferences,
@@ -709,6 +710,11 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [expandedBucket, reduceMotion]);
   const username = session?.user?.username;
+  const openScheduledChat = useCallback((taskId: string) => {
+    setChatDestination({ section: "schedule", taskId });
+    setView("chat");
+  }, []);
+  useScheduledChatNotices(username, openScheduledChat, handleSessionExpired);
   const speechSettings = useSpeechSettings(
     username,
     handleSessionExpired,

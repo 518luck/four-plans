@@ -10,6 +10,7 @@ import {
   runScheduledTasks,
   saveDiarySchedule,
 } from "./scheduledTasks";
+import { scheduledChatRoute } from "./scheduledChatRoutes";
 import {
   createPersonalDiary,
   diaryDate,
@@ -191,7 +192,7 @@ function streamAiChatSend(
       output!.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
     }
 
-    void sendAiChatMessage(db, body, now, sessionToken, signal, (text) =>
+    void sendAiChatMessage(db, body, now, { sessionToken }, signal, (text) =>
       emit({ type: "delta", text }),
     )
       .then((result) => emit({ type: "done", result }))
@@ -709,6 +710,11 @@ async function api(request: Request, env: Env): Promise<Response> {
     await input(request, []);
     return json(await runDiaryTask(db, now, "manual"));
   }
+  if (
+    path === "/api/scheduled-tasks" ||
+    path.startsWith("/api/scheduled-tasks/")
+  )
+    return scheduledChatRoute(request, db, now, url);
   if (path === "/api/assistant/diary") {
     const month = url.searchParams.get("month");
     if (request.method === "GET" && month !== null)
@@ -889,7 +895,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         db,
         body,
         now,
-        cookieToken(request),
+        { sessionToken: cookieToken(request) },
         request.signal,
       ),
     );

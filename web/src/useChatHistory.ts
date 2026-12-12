@@ -19,7 +19,10 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
   const [sessions, setSessions] = useState<AiChatSessionSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [request, setRequest] = useState<{ cursor?: string }>({});
+  const [request, setRequest] = useState<{
+    cursor?: string;
+    refresh?: boolean;
+  }>({});
   const [nextCursor, setNextCursor] = useState<string | null>(null);
 
   useEffect(() => {
@@ -29,7 +32,11 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
     void listAiChatSessions(space, request.cursor)
       .then((page) => {
         if (!active) return;
-        setSessions((current) => mergeChatSessions(current, page.sessions));
+        setSessions((current) =>
+          request.refresh
+            ? mergeChatSessions(page.sessions, current)
+            : mergeChatSessions(current, page.sessions),
+        );
         setNextCursor(page.nextCursor);
       })
       .catch((cause: Error) => {
@@ -50,6 +57,7 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
     loading,
     error,
     nextCursor,
+    refresh: () => setRequest({ refresh: true }),
     retry: () => setRequest({ ...request }),
     loadMore: () => {
       if (nextCursor) setRequest({ cursor: nextCursor });

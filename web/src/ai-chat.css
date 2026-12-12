@@ -605,31 +605,6 @@
   margin-left: auto;
 }
 
-.diary-schedule-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 12px;
-  width: 100%;
-}
-
-.diary-schedule-controls [data-slot="field-label"],
-.diary-schedule-controls input {
-  flex: none;
-}
-
-.diary-schedule-controls input {
-  width: 132px;
-}
-
-.diary-schedule-controls [data-slot="field"] {
-  flex-wrap: wrap;
-}
-
-.diary-schedule-controls .ai-chat-catalog-actions {
-  flex-wrap: wrap;
-  justify-content: space-between;
-}
-
 .ai-chat-catalog-note {
   display: flex;
   gap: 7px;

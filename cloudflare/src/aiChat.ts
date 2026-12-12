@@ -8,6 +8,7 @@ import type {
 } from "../../shared/contracts";
 import { randomToken } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
+import { beijingTime } from "../../shared/chatSchedule.mjs";
 import { bad, boolean, HttpError, text } from "./domain";
 import { requireLlmProvider } from "./llm";
 import { createChatModel } from "./chatModel";
@@ -258,7 +259,7 @@ export async function sendAiChatMessage(
   db: DB,
   body: Record<string, unknown>,
   now: Date,
-  sessionToken: string,
+  source: { sessionToken: string } | { scheduledTask: string },
   signal?: AbortSignal,
   onDelta?: (text: string) => void,
 ): Promise<AiChatSendResponse> {
@@ -281,14 +282,14 @@ export async function sendAiChatMessage(
   }
   const settings = await loadMascotSettings(db);
   const opening =
-    body.opening === undefined
+    body.opening === undefined || !("sessionToken" in source)
       ? null
       : await resolveOpening(
           db,
           body.opening,
           now,
           settings.personalityOverrides,
-          sessionToken,
+          source.sessionToken,
         );
   const space =
     requestedSession?.space ??
@@ -317,20 +318,26 @@ export async function sendAiChatMessage(
   const provider = await requireLlmProvider(db, { providerId, model });
   const chatModel = createChatModel(provider, model, body.reasoningEffort);
   await requirePendingSend(db, requestId);
+  const extensions = chatExtensions(db, {
+    ...identity,
+    sessionId: current?.id,
+    settings,
+    space,
+    opening,
+    includeContext,
+    now,
+  });
+  if ("scheduledTask" in source) {
+    extensions.push(() => ({
+      system: `这条消息由用户设置的定时任务发送。当前北京时间为 ${beijingDate(now)} ${beijingTime(now)}。直接执行本次请求并报告结果，如有未完成的部分请说明原因。`,
+    }));
+  }
   const { reply, context } = await runChatAgent({
     model: chatModel,
     prompt: content,
     signal,
     onDelta,
-    extensions: chatExtensions(db, {
-      ...identity,
-      sessionId: current?.id,
-      settings,
-      space,
-      opening,
-      includeContext,
-      now,
-    }),
+    extensions,
     history: opening ? [{ role: "assistant", content: opening.text }] : [],
     loadContext: current
       ? async (fixedTokens, filterHistory) => {
@@ -367,9 +374,10 @@ export async function sendAiChatMessage(
     createdAt: stamp,
   };
   const firstSentence = content.split(/[\n。！？!?]|\.(?=\s)/, 1)[0].trim();
-  const title = [...(opening?.title || firstSentence || content)]
-    .slice(0, 24)
-    .join("");
+  const title =
+    "scheduledTask" in source
+      ? source.scheduledTask
+      : [...(opening?.title || firstSentence || content)].slice(0, 24).join("");
   const saveSession = current
     ? db
         .prepare(

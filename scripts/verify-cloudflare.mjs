@@ -7,6 +7,7 @@ for (const [path, expected] of [
   ["/api/board", 401],
   ["/api/life-map", 401],
   ["/api/savings", 401],
+  ["/api/scheduled-tasks", 401],
   ["/api/quote", 401],
   ["/api/resources", 401],
 ]) {

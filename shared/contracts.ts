@@ -308,6 +308,61 @@ export interface MascotDiarySchedule {
   state: "idle" | "ai" | "fallback" | "saved";
 }
 
+export type ChatSchedule = { time: string } & (
+  | { repeat: "once"; date: string }
+  | { repeat: "daily" | "weekdays" }
+  | { repeat: "weekly"; weekdays: number[] }
+  | { repeat: "monthly"; day: number }
+);
+
+export interface ScheduledChatInput {
+  name: string;
+  prompt: string;
+  schedule: ChatSchedule;
+  notification: "important" | "always" | "off";
+  newChat: boolean;
+  providerId: string;
+  model: string;
+  reasoningEffort?: ReasoningEffort;
+}
+
+export interface ScheduledChat extends ScheduledChatInput {
+  id: string;
+  state: "active" | "paused" | "completed";
+  nextRunAt: string | null;
+  lastRunId: string | null;
+  lastStatus: ScheduledChatRun["status"] | null;
+}
+
+export interface ScheduledChatRun {
+  id: string;
+  startedAt: string;
+  scheduledAt: string | null;
+  status: "running" | "succeeded" | "failed";
+  model: string;
+  reasoningEffort: ReasoningEffort | null;
+  sessionId: string | null;
+  result: string | null;
+  error: string | null;
+}
+
+export interface ScheduledChatHistory {
+  runs: ScheduledChatRun[];
+  nextBefore: number | null;
+}
+
+export interface ScheduledTaskList {
+  tasks: ScheduledChat[];
+  diary: MascotDiarySchedule;
+}
+
+export interface ScheduledChatNotice {
+  taskId: string;
+  name: string;
+  status: "succeeded" | "failed";
+  preview: string;
+}
+
 export interface DiaryCard {
   date: string;
   preview: string;

@@ -33,6 +33,7 @@
 ## 会话与上下文
 
 - [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。
+- [定时聊天](scheduled-tasks.md#定时聊天)同样调用 `sendAiChatMessage`。新会话以任务名称为标题，用户消息保留任务说明原文。点「打开聊天」重新读取会话，使用 `MessageScroller` 定位到选中轮次的任务说明和回复，后续可直接发消息。
 - `includeContext` 控制这一轮能否使用内置的计划和戒烟记录。多云还会单独读取[已保存的多云日记](diary.md)。跨天后从新的会话读取聊天历史。
 - [loadChatContext](../../cloudflare/src/chatCompaction.ts) 按模型的输入预算选取近期消息，按 JSON 转义后的长度估算可压缩的旧消息。摘要失败时保留原有进度，继续使用旧摘要和近期原文。
 - 多云没有戒烟档案、从默认戒烟教练切换为通用助手时，[角色扩展](../../cloudflare/src/aiChatRoles.ts)会核对当前问题和当天会话中的用户原话。用户未主动提及时，生成摘要和回复都要过滤助手先前主动给出的戒烟建议，包括旧摘要中的相关句子。聊天原文保持不变。
@@ -81,9 +82,9 @@ console.log(result.text);
 
 侧栏「助手」和 MCP 配置中的格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。[性格调试](../../web/src/MascotPersonalityTester.tsx)从右下角快捷按钮或「助手配置」的「性格测试」打开，面板始终定位在快捷按钮旁。选择测试场景时，按一次 Esc 只关闭选项列表。「沉默寡言」只提供到点提醒测试和回复、提醒文案调整。
 
-从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色和[定时任务](scheduled-tasks.md)五个标签。标签栏和各页内容沿用[工作区](../../web/src/ai-chat.css)的宽度与边距，与计划总览对齐。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时任务由 Worker 运行，不占用单轮聊天的工具次数。
+从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色和[定时任务](scheduled-tasks.md)五个标签。标签栏和各页内容沿用[工作区](../../web/src/ai-chat.css)的宽度与边距，与计划总览对齐。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时聊天的每次执行都使用普通聊天单轮的工具额度。
 
-五页共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，MCP 编辑和保存始终使用完整配置。
+工具、MCP、技能和角色共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。定时任务使用带运行详情的列表。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，MCP 编辑和保存始终使用完整配置。
 
 点击[角色卡片](../../web/src/AiChatRolesPanel.tsx)打开编辑弹窗。右上角的开关独立控制启停。当前角色名旁显示「已选中」，停用后显示「已选中 · 已停用」。
 

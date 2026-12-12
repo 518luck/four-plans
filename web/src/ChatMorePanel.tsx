@@ -19,7 +19,9 @@ import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import AiChatToolsPanel from "./AiChatToolsPanel";
 import McpConfigPanel from "./McpConfigPanel";
-import ScheduledTasksPanel from "./ScheduledTasksPanel";
+import ScheduledTasksPanel, {
+  type ScheduleNavigation,
+} from "./ScheduledTasksPanel";
 import type { MascotSettingsState } from "./useMascotSettings";
 
 const tabs = [
@@ -38,7 +40,7 @@ export default function ChatMorePanel({
   onTabChange,
   config,
   mascotName,
-  onOpenDiary,
+  schedule,
   selectedRoleId,
   onUnauthorized,
 }: {
@@ -47,7 +49,7 @@ export default function ChatMorePanel({
   onTabChange: (tab: ChatMoreTab) => void;
   config: MascotSettingsState;
   mascotName: string;
-  onOpenDiary: () => void;
+  schedule: ScheduleNavigation;
   selectedRoleId?: string;
   onUnauthorized: () => void;
 }) {
@@ -70,9 +72,41 @@ export default function ChatMorePanel({
     setSearches((current) => ({ ...current, [tab]: value }));
   }
 
+  const searchField = (
+    <InputGroup className="ai-chat-catalog-search">
+      <InputGroupInput
+        ref={searchInput}
+        type="search"
+        aria-label={searchLabel}
+        placeholder={`${searchLabel}…`}
+        value={searches[tab]}
+        onChange={(event) => setSearch(event.target.value)}
+      />
+      <InputGroupAddon>
+        <Search aria-hidden="true" />
+      </InputGroupAddon>
+      {searches[tab] && (
+        <InputGroupAddon align="inline-end">
+          <InputGroupButton
+            size="icon-xs"
+            aria-label="清空搜索"
+            title="清空搜索"
+            onClick={() => {
+              setSearch("");
+              searchInput.current?.focus();
+            }}
+          >
+            <X aria-hidden="true" />
+          </InputGroupButton>
+        </InputGroupAddon>
+      )}
+    </InputGroup>
+  );
+
   return (
     <section
       className="ai-chat-section-page ai-chat-more-page"
+      data-tab={tab}
       hidden={!visible}
       aria-label="更多"
     >
@@ -95,34 +129,7 @@ export default function ChatMorePanel({
               </TabsTrigger>
             ))}
           </TabsList>
-          <InputGroup className="ai-chat-catalog-search">
-            <InputGroupInput
-              ref={searchInput}
-              type="search"
-              aria-label={searchLabel}
-              placeholder={`${searchLabel}…`}
-              value={searches[tab]}
-              onChange={(event) => setSearch(event.target.value)}
-            />
-            <InputGroupAddon>
-              <Search aria-hidden="true" />
-            </InputGroupAddon>
-            {searches[tab] && (
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  size="icon-xs"
-                  aria-label="清空搜索"
-                  title="清空搜索"
-                  onClick={() => {
-                    setSearch("");
-                    searchInput.current?.focus();
-                  }}
-                >
-                  <X aria-hidden="true" />
-                </InputGroupButton>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
+          {tab !== "schedule" && searchField}
         </div>
         <TabsContent value="tools" keepMounted>
           <AiChatToolsPanel
@@ -163,8 +170,10 @@ export default function ChatMorePanel({
             visible={visible && tab === "schedule"}
             search={searches.schedule}
             mascotName={mascotName}
-            modelReady={config.bound}
-            onOpenDiary={onOpenDiary}
+            config={config}
+            navigation={schedule}
+            searchField={tab === "schedule" && searchField}
+            clearSearch={() => setSearch("")}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>
