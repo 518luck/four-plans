@@ -874,13 +874,6 @@
   height: 24px;
 }
 
-.ai-chat-composer .chat-model {
-  height: 44px;
-  gap: 9px;
-  border-radius: var(--chat-control-radius);
-  font-size: 15px;
-}
-
 .ai-chat-scenes {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -1027,11 +1020,6 @@
 
   .ai-chat-composer textarea {
     font-size: 16px;
-  }
-
-  .ai-chat-composer .chat-model {
-    gap: 4px;
-    font-size: 14px;
   }
 
   .ai-chat-scenes {

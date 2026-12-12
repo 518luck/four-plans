@@ -67,22 +67,24 @@ export function getChatModels(
   const options = groups.flatMap((provider) =>
     provider.models.map(({ id }) => ({ providerId: provider.id, model: id })),
   );
-  const binding = explicit ?? preferred;
-  let selected: ChatModelBinding | undefined;
-  if (binding?.providerId || binding?.model) {
-    selected = options.find(
+  const findModel = (binding: Partial<ChatModelBinding>) =>
+    options.find(
       ({ providerId, model }) =>
         providerId === binding.providerId && model === binding.model,
     );
-  } else if (!explicit && preferred && groups.length) {
+  let defaultModel: ChatModelBinding | undefined;
+  if (preferred?.providerId || preferred?.model) {
+    defaultModel = findModel(preferred);
+  } else if (preferred && groups.length) {
     const first = groups[0];
-    selected = {
+    defaultModel = {
       providerId: first.id,
       model:
         first.models.find((m) => m.id === first.defaultModel)?.id ??
         first.models[0].id,
     };
   }
+  const selected = explicit ? findModel(explicit) : defaultModel;
   const provider = groups.find(({ id }) => id === selected?.providerId);
   const reasoning =
     selected && provider
@@ -95,6 +97,7 @@ export function getChatModels(
   return {
     groups,
     options,
+    defaultModel,
     selected,
     providerName: provider?.name,
     selectedLabel: provider?.models.find(({ id }) => id === selected?.model)

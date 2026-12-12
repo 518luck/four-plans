@@ -159,6 +159,23 @@ test("new chats wait for preferences and respect manually entered model IDs", ()
   });
 });
 
+test("the model menu can restore the new chat default after switching models", () => {
+  const first = { providerId: "first", model: "first-default" };
+  const switched = getChatModels(available, preferred, first);
+  assert.deepEqual(switched.selected, first);
+  assert.deepEqual(switched.defaultModel, preferred);
+  const unbound = { providerId: "", model: "" };
+  assert.deepEqual(
+    getChatModels(available, unbound, preferred).defaultModel,
+    first,
+  );
+  assert.equal(
+    getChatModels(available, missing, first).defaultModel,
+    undefined,
+  );
+  assert.equal(getChatModels(available, null, first).defaultModel, undefined);
+});
+
 test("a missing binding leaves models available for explicit selection only", () => {
   const history = getChatModels(available, preferred, missing);
   assert.equal(history.selected, undefined);
