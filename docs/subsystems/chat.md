@@ -53,8 +53,14 @@ console.log(result.text);
 2. 生成成功后，Worker 批量写入会话、适用的摘要进度和本轮消息。若有主动开场，连同开场一起保存。传入的 `requestId` 作为回复 ID，避免重试重复写入。已保存的多云开场可由 `completedOpening` 取回。
 3. 聊天页停止生成时，`cancelAiChatSend` 用请求 ID 记录取消。取消先完成则迟到回复不能写入。回复已保存时取消接口返回 409，前端保留已完成的发送结果。
 
+## 流式显示
+
+普通聊天、多云对话和看板气泡均请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
+
+[ChatMarkdown](../../web/src/ChatMarkdown.tsx) 仅在预览时补齐未闭合的 Markdown，只让新增文字淡入。聊天页保留同一条回复，由 `MessageScroller` 跟随内容增长，向上翻阅时暂停跟随。收到 `done` 后以服务端保存的原文为准，复制和朗读也使用原文。停止成功、报错或断流会撤下预览并保留输入。
+
 ## 验证
 
 独立验证可在项目根目录运行 `node --test cloudflare/test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
 
-运行 `make test`，重点看[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[工具模式和来源隔离](../../cloudflare/test/chat-tools.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。
+运行 `make test`，重点看[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[增量显示与追赶](../../web/test/chat-stream.test.mjs)、[流式 Markdown](../../web/test/chat-markdown.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[工具模式和来源隔离](../../cloudflare/test/chat-tools.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。

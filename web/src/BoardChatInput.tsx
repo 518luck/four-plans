@@ -23,6 +23,7 @@ import BoardChatModelSelect from "./BoardChatModelSelect";
 import MascotReplyBubble, { MascotReplyPortal } from "./MascotReplyBubble";
 import { getChatModels, type ChatModelBinding } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
+import { createChatStream, type ChatReply } from "./chatStream";
 import { ApiError, sendAiChatMessage } from "./api";
 import { ChatMessageInput } from "./ChatMessageInput";
 import type { BoopFaceUpdate } from "./interactions";
@@ -82,7 +83,7 @@ export default function BoardChatInput({
   >(null);
   const firstSend = useRef<{ content: string; id: string } | null>(null);
   const [pending, setPending] = useState(false);
-  const [reply, setReply] = useState<string | null>(null);
+  const [reply, setReply] = useState<ChatReply | null>(null);
   const dismissReply = useCallback(() => setReply(null), []);
   const [error, setError] = useState("");
   const dictation = useChatDictation((text, language) => {
@@ -144,7 +145,7 @@ export default function BoardChatInput({
   const [speechError, setSpeechError] = useState("");
   const speech =
     onOverview && speechBinding
-      ? offer?.text || (!pending ? reply : null)
+      ? offer?.text || (!pending && typeof reply === "string" ? reply : null)
       : null;
   const pauseSpeech = useEffectEvent(() => composing || openingBlocked);
   useEffect(() => {
@@ -178,8 +179,7 @@ export default function BoardChatInput({
   }, [onOverview, topic, leaveTopic]);
 
   const typing = Boolean(message) && !pending && !collapsed;
-  const visibleReply = reply?.trimStart() ? reply : null;
-  const thinking = pending && reply !== null && !visibleReply;
+  const thinking = pending && reply === "";
   const notice = error || ((message || topic) && modelNotice);
   const status = dictation.listening
     ? "正在听写…"
@@ -223,6 +223,7 @@ export default function BoardChatInput({
     setPending(true);
     setError("");
     setReply("");
+    const stream = createChatStream();
     try {
       const result = await sendAiChatMessage(
         {
@@ -235,8 +236,8 @@ export default function BoardChatInput({
         },
         controller.signal,
         (delta) => {
-          if (!controller.signal.aborted)
-            setReply((text) => (text === null ? null : text + delta));
+          if (controller.signal.aborted) return;
+          if (stream.append(delta)) setReply(stream);
         },
       );
       if (controller.signal.aborted) return;
@@ -305,11 +306,11 @@ export default function BoardChatInput({
             keepOpenWithin={composer}
           />
         )}
-        {visibleReply && (
+        {reply && (
           <MascotReplyBubble
             key="reply"
             name={mascotName}
-            text={visibleReply}
+            text={reply}
             pending={pending}
             speechError={speechError}
             onDismiss={dismissReply}

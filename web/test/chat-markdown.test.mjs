@@ -1,25 +1,32 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { test } from "node:test";
+import { after, before, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 
-test("chat Markdown renders the syntax sample and keeps raw HTML as text", async (t) => {
-  const vite = await createServer({
+let vite;
+let ChatMarkdown;
+before(async () => {
+  vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
   });
-  t.after(() => vite.close());
-  const { default: ChatMarkdown } = await vite.ssrLoadModule(
-    "/src/ChatMarkdown.tsx",
-  );
+  ChatMarkdown = (await vite.ssrLoadModule("/src/ChatMarkdown.tsx")).default;
+});
+after(() => vite?.close());
+
+function render(text, props) {
+  return renderToStaticMarkup(createElement(ChatMarkdown, { text, ...props }));
+}
+
+test("chat Markdown renders the syntax sample and keeps raw HTML as text", async () => {
   const text = await readFile(
     new URL("./fixtures/markdown-syntax.md", import.meta.url),
     "utf8",
   );
-  const html = renderToStaticMarkup(createElement(ChatMarkdown, { text }));
+  const html = render(text);
 
   assert.match(html, /<h[1-6][^>]*>Markdown 语法样例<\/h[1-6]>/);
   assert.match(html, /<h[1-6][^>]*>下划线式标题<\/h[1-6]>/);
@@ -68,4 +75,43 @@ test("chat Markdown renders the syntax sample and keeps raw HTML as text", async
   assert.match(html, /<a href="#note"><sup>note<\/sup><\/a>/);
   assert.match(html, /id="note">note: 脚注说明。/);
   assert.match(html, /&lt;b&gt;原文 HTML&lt;\/b&gt;/);
+  const lastFrame = render(text, {
+    additions: [
+      { start: 0, time: 0 },
+      { start: 4, time: 16 },
+    ],
+  });
+  assert.equal(lastFrame.replace(/<\/?span\b[^>]*>/g, ""), html);
+});
+
+test("incomplete Chinese emphasis, links and code do not flash their delimiters", () => {
+  const preview = (text) => render(text, { streaming: true });
+  const text = "先挑一件**十分钟内**能完成的小事。";
+  for (let end = 1; end <= text.length; end++) {
+    const prefix = text.slice(0, end);
+    const html = preview(prefix);
+    assert.equal(html.replace(/<[^>]+>/g, ""), prefix.replaceAll("*", ""));
+  }
+  assert.match(preview("先挑一件**十分钟"), /<strong>十分钟<\/strong>/);
+  assert.doesNotMatch(preview("看[计划](https://exam"), /<a |https|\[/);
+  assert.match(preview("运行 `slice("), /<code>slice\(<\/code>/);
+  assert.doesNotMatch(preview("示例\n\n```ts\nfoo()\n``"), /`/);
+  assert.doesNotMatch(preview("| 计划 | 时间 |\n| --- |"), /\||---/);
+  assert.match(render("保留 *"), /保留 \*/);
+});
+
+test("only the new part of a reply fades, preserving Markdown and escaped HTML", () => {
+  const text = "完成。\n\n**完成。**\n\n```ts\nrun()\n```\n\n<b>原文</b>";
+  const html = render(text, {
+    streaming: true,
+    additions: [{ start: text.indexOf("**"), time: 0 }],
+  });
+  assert.match(html, /<p>完成。<\/p>/);
+  assert.match(
+    html,
+    /<strong><span class="ai-chat-addition"[^>]*>完成。<\/span>/,
+  );
+  assert.match(html, /<code[^>]*><span [^>]*>run\(\)<\/span>/);
+  assert.match(html, /&lt;b&gt;原文&lt;\/b&gt;/);
+  assert.doesNotMatch(render(text), /ai-chat-addition/);
 });

@@ -13,6 +13,8 @@ import {
   useReducedMotion,
 } from "motion/react";
 import ChatMarkdown from "./ChatMarkdown";
+import type { ChatReply } from "./chatStream";
+import { useChatReply } from "./useChatReply";
 import "./mascot-chat.css";
 
 export function MascotReplyPortal({
@@ -41,7 +43,7 @@ export default function MascotReplyBubble({
   speechError?: string;
   opening?: boolean;
   name: string;
-  text: string;
+  text: ChatReply;
   pending: boolean;
   onDismiss: () => void;
   keepOpenWithin?: RefObject<HTMLElement | null>;
@@ -53,6 +55,7 @@ export default function MascotReplyBubble({
   const interactive = Boolean(children);
   const present = useIsPresent();
   const reduced = useReducedMotion();
+  const frame = useChatReply(text);
 
   useEffect(() => {
     if (interactive && !opening)
@@ -63,7 +66,7 @@ export default function MascotReplyBubble({
     const element = viewport.current;
     if (element && !interactive && followReply.current)
       element.scrollTop = element.scrollHeight;
-  }, [text, interactive]);
+  }, [frame.text, interactive]);
 
   useEffect(() => {
     if (!present) return;
@@ -124,7 +127,7 @@ export default function MascotReplyBubble({
             2;
         }}
       >
-        {opening ? text : <ChatMarkdown text={text} />}
+        {opening ? frame.text : <ChatMarkdown {...frame} />}
         {speechError && <small role="status">{speechError}</small>}
         {children}
       </div>

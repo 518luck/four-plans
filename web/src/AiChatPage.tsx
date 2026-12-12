@@ -14,6 +14,8 @@ import {
   MessageScrollerItem,
   MessageScrollerProvider,
   MessageScrollerViewport,
+  useMessageScroller,
+  useMessageScrollerScrollable,
 } from "@/components/ui/message-scroller";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -28,7 +30,14 @@ import {
 } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import {
   ArrowUp,
   BookOpen,
@@ -71,8 +80,10 @@ import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
 import { ChatMessageInput } from "./ChatMessageInput";
 import { getChatModels } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
+import { createChatStream, type ChatReply } from "./chatStream";
 import type { BoopFaceUpdate } from "./interactions";
 import { useChatHistory } from "./useChatHistory";
+import { useChatReply } from "./useChatReply";
 import type { MascotSettingsState } from "./useMascotSettings";
 import "./ai-chat.css";
 
@@ -93,6 +104,67 @@ const emptyConversation = {
   sendError: "",
   notice: "",
 };
+
+// Removing a cancelled turn leaves its reserved space behind. Clear it when
+// the reader is at the end, without pulling them away from earlier messages.
+function InterruptedTurn() {
+  const { scrollToEnd } = useMessageScroller();
+  const { end: canScrollDown } = useMessageScrollerScrollable();
+  useLayoutEffect(() => {
+    if (!canScrollDown) scrollToEnd();
+  }, [canScrollDown, scrollToEnd]);
+  return null;
+}
+
+function AssistantReply({
+  reply,
+  children,
+}: {
+  reply: ChatReply;
+  children?: ReactNode;
+}) {
+  const frame = useChatReply(reply);
+  const content = useRef<HTMLDivElement>(null);
+  const previousHeight = useRef(0);
+
+  // Ease the new line into view without restarting a scroll animation on every token.
+  useLayoutEffect(() => {
+    const element = content.current;
+    if (!element || !frame.additions?.length) return;
+    const height = element.offsetHeight;
+    const previous = previousHeight.current;
+    if (previous && height > previous) {
+      element.animate(
+        { marginBottom: [previous - height + "px", "0px"] },
+        { duration: 160, easing: "ease-out", composite: "add" },
+      );
+    }
+    previousHeight.current = height;
+  }, [frame.additions, frame.streaming]);
+
+  return (
+    <Message
+      aria-label="助手回复"
+      aria-busy={frame.streaming}
+      className={frame.additions?.length ? "overflow-clip" : undefined}
+    >
+      <MessageContent ref={content} className="self-start">
+        <Bubble variant="ghost" className="w-full">
+          <BubbleContent className="w-full">
+            {frame.text ? (
+              <ChatMarkdown {...frame} />
+            ) : (
+              <p className="ai-chat-wait" role="status">
+                <Spinner /> 正在生成回复…
+              </p>
+            )}
+          </BubbleContent>
+        </Bubble>
+        {!frame.streaming && children}
+      </MessageContent>
+    </Message>
+  );
+}
 
 export default function AiChatPage({
   config,
@@ -150,8 +222,10 @@ export default function AiChatPage({
   const [pendingSend, setPendingSend] = useState<{
     space: AiChatSpace;
     content: string;
+    id: string;
+    reply: ReturnType<typeof createChatStream>;
   } | null>(null);
-  const pending = pendingSend?.space === space ? pendingSend.content : "";
+  const pending = pendingSend?.space === space ? pendingSend : null;
   const waitingForMascot = pendingSend?.space === "mascot";
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
@@ -178,6 +252,13 @@ export default function AiChatPage({
   const messages =
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
+  const thread = pending
+    ? [
+        ...messages,
+        { role: "user" as const, id: "pending", content: pending.content },
+        { role: "assistant" as const, id: pending.id, content: pending.reply },
+      ]
+    : messages;
 
   const explicitBinding =
     session || (newOptions.providerId ? newOptions : null);
@@ -431,7 +512,8 @@ export default function AiChatPage({
     sendRequest.current = request;
     setError("");
     patchConversation({ draft: "", notice: "", sendError: "" });
-    setPendingSend({ space, content });
+    const reply = createChatStream();
+    setPendingSend({ space, content, id: request.id, reply });
     try {
       const result = await sendAiChatMessage(
         {
@@ -444,19 +526,25 @@ export default function AiChatPage({
           ...selected,
         },
         request.controller.signal,
+        reply.append,
       );
       if (sendRequest.current !== request) return;
+      const turn = [result.userMessage, result.assistantMessage];
       if (space === "chat") {
         applySession(result.session);
         patchConversation({
           detail: {
             session: result.session,
-            messages: [
-              ...messages,
-              result.userMessage,
-              result.assistantMessage,
-            ],
+            messages: [...messages, ...turn],
           },
+        });
+      } else {
+        // Keep the completed turn visible while the daily conversation refreshes.
+        const date = beijingDate(new Date(result.userMessage.createdAt));
+        setMascotConversation({
+          date,
+          messages:
+            mascotConversation?.date === date ? [...messages, ...turn] : turn,
         });
       }
       onMascotChange({ waiting: false, action: "affirm" });
@@ -480,7 +568,7 @@ export default function AiChatPage({
 
   async function stop() {
     const request = sendRequest.current;
-    if (!request || stopping) return;
+    if (!request || !pending || stopping) return;
     setStopping(true);
     setError("");
     try {
@@ -488,7 +576,7 @@ export default function AiChatPage({
       if (sendRequest.current !== request || outcome === "completed") return;
       sendRequest.current = null;
       request.controller.abort();
-      patchConversation({ draft: pending, notice: "已停止生成" });
+      patchConversation({ draft: pending.content, notice: "已停止生成" });
       setPendingSend(null);
       setStopping(false);
     } catch (cause) {
@@ -524,9 +612,7 @@ export default function AiChatPage({
         </NativeSelectOption>
       )}
       <AiChatRoleOptions roles={roles} selected={persona} />
-      <NativeSelectOption value="__manage_roles">
-        管理角色…
-      </NativeSelectOption>
+      <NativeSelectOption value="__manage_roles">管理角色…</NativeSelectOption>
     </NativeSelect>
   );
 
@@ -892,7 +978,11 @@ export default function AiChatPage({
         >
           {!isEmpty && (
             <MessageScrollerProvider
-              key={`${space}:${session?.id ?? mascotConversation?.date ?? "new"}`}
+              key={
+                space === "mascot"
+                  ? `mascot:${mascotConversation?.date}`
+                  : (loadingId ?? "chat")
+              }
               autoScroll
             >
               <MessageScroller className="ai-chat-scroll">
@@ -937,6 +1027,7 @@ export default function AiChatPage({
                     {loadingId ||
                     (space === "mascot" &&
                       !mascotConversation &&
+                      !pending &&
                       !mascotLoadError) ? (
                       <MessageScrollerItem>
                         <p className="ai-chat-wait" role="status">
@@ -957,9 +1048,13 @@ export default function AiChatPage({
                               </Empty>
                             </MessageScrollerItem>
                           )}
-                        {messages.map((message) => (
+                        {thread.map((message, index) => (
                           <MessageScrollerItem
-                            key={message.id}
+                            key={
+                              message.role === "user"
+                                ? `user-${index}`
+                                : message.id
+                            }
                             messageId={message.id}
                             scrollAnchor={message.role === "user"}
                           >
@@ -974,13 +1069,8 @@ export default function AiChatPage({
                                 </MessageContent>
                               </Message>
                             ) : (
-                              <Message aria-label="助手回复">
-                                <MessageContent className="w-full max-w-full">
-                                  <Bubble variant="ghost">
-                                    <BubbleContent>
-                                      <ChatMarkdown text={message.content} />
-                                    </BubbleContent>
-                                  </Bubble>
+                              <AssistantReply reply={message.content}>
+                                {"model" in message && (
                                   <MessageFooter>
                                     <Button
                                       variant="ghost"
@@ -1005,38 +1095,16 @@ export default function AiChatPage({
                                     </Button>
                                     <span>{message.model}</span>
                                   </MessageFooter>
-                                </MessageContent>
-                              </Message>
+                                )}
+                              </AssistantReply>
                             )}
                           </MessageScrollerItem>
                         ))}
-                        {pending && (
-                          <>
-                            <MessageScrollerItem
-                              messageId="pending"
-                              scrollAnchor
-                            >
-                              <Message align="end">
-                                <MessageContent>
-                                  <Bubble align="end" variant="muted">
-                                    <BubbleContent className="whitespace-pre-wrap">
-                                      {pending}
-                                    </BubbleContent>
-                                  </Bubble>
-                                </MessageContent>
-                              </Message>
-                            </MessageScrollerItem>
-                            <MessageScrollerItem>
-                              <p className="ai-chat-wait" role="status">
-                                <Spinner /> 正在生成回复…
-                              </p>
-                            </MessageScrollerItem>
-                          </>
-                        )}
                       </>
                     )}
                   </MessageScrollerContent>
                 </MessageScrollerViewport>
+                {(notice || sendError) && <InterruptedTurn />}
                 <MessageScrollerButton aria-label="滚动到最新消息" />
               </MessageScroller>
             </MessageScrollerProvider>
