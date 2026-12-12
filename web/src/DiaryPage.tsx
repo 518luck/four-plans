@@ -16,10 +16,10 @@ import {
   useRef,
   useState,
 } from "react";
-import { ArrowLeft, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, X } from "lucide-react";
 import {
   DIARY_NOTE_LIMIT,
-  type DiaryNote,
+  type MascotDiaryDay,
   type PersonalDiaryCard,
   type PersonalDiaryNote,
 } from "../../shared/contracts";
@@ -32,10 +32,13 @@ import "./mascot-diary.css";
 
 const DiaryMarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 
-type DiaryDay = {
-  note: DiaryNote | PersonalDiaryNote;
-  activities?: string[];
-};
+type DiaryDay =
+  | MascotDiaryDay
+  | {
+      note: PersonalDiaryNote;
+      activities?: never;
+      generated?: never;
+    };
 
 type DiaryDraft = { date: string; content: string };
 
@@ -154,7 +157,10 @@ function useDiaryNote(path: string | null, onUnauthorized: () => void) {
 type Props = {
   active: boolean;
   onUnauthorized: () => void;
-} & ({ kind: "personal" } | { kind: "mascot"; mascotName: string });
+} & (
+  | { kind: "personal" }
+  | { kind: "mascot"; mascotName: string; onSchedule: () => void }
+);
 
 export default function DiaryPage(props: Props) {
   const { active, onUnauthorized } = props;
@@ -184,6 +190,7 @@ export default function DiaryPage(props: Props) {
       );
   const loading = !creating && editor.loading;
   const canEdit = !loading && (creating || Boolean(note));
+  const canSave = dirty || editor.document?.generated;
   const overLimit = editor.draft.length > DIARY_NOTE_LIMIT;
   const activities = editor.document?.activities ?? [];
   const wasActive = useRef(active);
@@ -214,7 +221,7 @@ export default function DiaryPage(props: Props) {
 
   async function saveAndClose() {
     const url = creating ? "/api/diary" : path;
-    if (!url || !date || !canEdit || !dirty) return;
+    if (!url || !date || !canEdit || !canSave) return;
     if (!(await editor.save(url, personal ? date : undefined, creating)))
       return;
     if (personal) {
@@ -277,7 +284,10 @@ export default function DiaryPage(props: Props) {
           <>
             <div>
               <h2>{dateLabel(date, true)}</h2>
-              <p>保存后，{props.mascotName}会在聊天时参考这篇日记。</p>
+              <p>
+                {editor.document?.generated && "这是自动生成的便签。"}
+                保存后，{props.mascotName}会在聊天时参考这篇日记。
+              </p>
             </div>
             <div className="mascot-diary-date">
               <Button
@@ -391,7 +401,7 @@ export default function DiaryPage(props: Props) {
               )}
               <Button
                 type="submit"
-                disabled={!dirty || editor.saving || overLimit}
+                disabled={!canSave || editor.saving || overLimit}
               >
                 {editor.saving ? "保存中…" : "保存日记"}
               </Button>
@@ -400,7 +410,7 @@ export default function DiaryPage(props: Props) {
         </footer>
       )}
       {editor.document &&
-        Boolean(editor.document.note.version) &&
+        (Boolean(editor.document.note.version) || editor.document.generated) &&
         activities.length > 0 && (
           <Collapsible className="mascot-diary-activities">
             <CollapsibleTrigger render={<Button variant="ghost" />}>
@@ -424,6 +434,16 @@ export default function DiaryPage(props: Props) {
       <div className={personal ? "personal-diary-inner" : "mascot-diary-inner"}>
         <header className="diary-wall-heading">
           <h1>{title}</h1>
+          {!personal && !date && (
+            <Button
+              variant="ghost"
+              size="sm"
+              type="button"
+              onClick={props.onSchedule}
+            >
+              <Clock3 data-icon="inline-start" /> 定时任务
+            </Button>
+          )}
         </header>
         {personal ? (
           <>

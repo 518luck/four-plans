@@ -123,7 +123,9 @@ export default function DiaryWall({
         <div className="diary-empty">
           <PenLine size={24} strokeWidth={1.4} aria-hidden="true" />
           <p>这个月还没有便签</p>
-          <span>完成计划或和玩偶聊天后，当天的活动会出现在这里。</span>
+          <span>
+            完成计划或聊天后，这里会留下记录。也可以在「定时任务」里开启每日日记。
+          </span>
         </div>
       ) : (
         <ul className="diary-wall" aria-label="每日记忆便签">

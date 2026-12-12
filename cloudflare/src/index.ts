@@ -5,6 +5,12 @@ import {
 } from "./speech";
 import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
 import {
+  getDiarySchedule,
+  runDiaryTask,
+  runScheduledTasks,
+  saveDiarySchedule,
+} from "./scheduledTasks";
+import {
   createPersonalDiary,
   diaryDate,
   listPersonalDiaryPage,
@@ -41,7 +47,6 @@ import {
 import {
   loadReminderSettings,
   saveReminderSettings,
-  sendScheduledReminders,
   sendTestReminder,
 } from "./reminders";
 import {
@@ -661,6 +666,20 @@ async function api(request: Request, env: Env): Promise<Response> {
       return json(await savePersonalDiary(db, id, date, body));
     }
   }
+  if (path === "/api/scheduled-tasks/mascot-diary") {
+    if (request.method === "GET") return json(await getDiarySchedule(db, now));
+    if (request.method === "PUT") {
+      const body = await input(request, ["enabled", "time"]);
+      return json(await saveDiarySchedule(db, now, body));
+    }
+  }
+  if (
+    path === "/api/scheduled-tasks/mascot-diary/run" &&
+    request.method === "POST"
+  ) {
+    await input(request, []);
+    return json(await runDiaryTask(db, now, "manual"));
+  }
   if (path === "/api/assistant/diary") {
     const month = url.searchParams.get("month");
     if (request.method === "GET" && month !== null)
@@ -969,6 +988,6 @@ export default {
   },
   async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
     const now = new Date(env.TEST_NOW || Date.now());
-    await sendScheduledReminders(env.DB, now);
+    await runScheduledTasks(env.DB, now);
   },
 } satisfies ExportedHandler<Env>;

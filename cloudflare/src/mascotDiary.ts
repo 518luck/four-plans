@@ -42,13 +42,19 @@ export async function diaryExtension(db: DB, now: Date) {
 async function loadDiaryDays(db: DB, first: string, last: string) {
   const start = new Date(`${first}T00:00:00+08:00`).toISOString();
   const end = new Date(`${addDays(last, 1)}T00:00:00+08:00`).toISOString();
-  const [notes, events] = await Promise.all([
+  const [notes, drafts, events] = await Promise.all([
     db
       .prepare(
         "SELECT note_key AS date, content, version FROM mascot_notes WHERE note_key BETWEEN ? AND ?",
       )
       .bind(first, last)
       .all<DiaryNote & { date: string }>(),
+    db
+      .prepare(
+        "SELECT date, content, quiet FROM mascot_diary_drafts WHERE date BETWEEN ? AND ?",
+      )
+      .bind(first, last)
+      .all<{ date: string; content: string; quiet: number }>(),
     db
       .prepare(
         `SELECT date(completed_at, '+8 hours') AS day, 'task' AS kind, title, completed_at AS happened_at
@@ -68,9 +74,11 @@ async function loadDiaryDays(db: DB, first: string, last: string) {
       .all<{ day: string; kind: "task" | "chat"; title: string }>(),
   ]);
   const days = new Map<string, MascotDiaryDay>();
+  const chatted = new Set<string>();
   for (const { date, content, version } of notes.results)
     days.set(date, { note: { content, version }, activities: [] });
   for (const { day, kind, title } of events.results) {
+    if (kind === "chat") chatted.add(day);
     const entry: MascotDiaryDay = days.get(day) ?? {
       note: { content: "", version: 0 },
       activities: [],
@@ -86,6 +94,16 @@ async function loadDiaryDays(db: DB, first: string, last: string) {
         .map((item) => `- ${item}`)
         .join("\n")
         .slice(0, DIARY_NOTE_LIMIT);
+  }
+  for (const { date, content, quiet } of drafts.results) {
+    const entry = days.get(date);
+    // A later conversation supersedes a note about not chatting today.
+    if (entry?.note.version || (quiet && chatted.has(date))) continue;
+    days.set(date, {
+      note: { content, version: 0 },
+      generated: true,
+      activities: entry?.activities ?? [],
+    });
   }
   return days;
 }

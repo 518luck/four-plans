@@ -5,12 +5,21 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plug, Search, Sparkles, UserRound, Wrench, X } from "lucide-react";
+import {
+  Clock3,
+  Plug,
+  Search,
+  Sparkles,
+  UserRound,
+  Wrench,
+  X,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import AiChatToolsPanel from "./AiChatToolsPanel";
 import McpConfigPanel from "./McpConfigPanel";
+import ScheduledTasksPanel from "./ScheduledTasksPanel";
 import type { MascotSettingsState } from "./useMascotSettings";
 
 const tabs = [
@@ -18,6 +27,7 @@ const tabs = [
   { id: "mcp", name: "MCP", icon: Plug },
   { id: "skills", name: "技能", icon: Sparkles },
   { id: "roles", name: "角色", icon: UserRound },
+  { id: "schedule", name: "定时任务", icon: Clock3 },
 ] as const;
 
 export type ChatMoreTab = (typeof tabs)[number]["id"];
@@ -27,6 +37,8 @@ export default function ChatMorePanel({
   tab,
   onTabChange,
   config,
+  mascotName,
+  onOpenDiary,
   selectedRoleId,
   onUnauthorized,
 }: {
@@ -34,6 +46,8 @@ export default function ChatMorePanel({
   tab: ChatMoreTab;
   onTabChange: (tab: ChatMoreTab) => void;
   config: MascotSettingsState;
+  mascotName: string;
+  onOpenDiary: () => void;
   selectedRoleId?: string;
   onUnauthorized: () => void;
 }) {
@@ -43,6 +57,7 @@ export default function ChatMorePanel({
     mcp: "",
     skills: "",
     roles: "",
+    schedule: "",
   });
   const searchLabel =
     tab === "mcp"
@@ -138,6 +153,16 @@ export default function ChatMorePanel({
             onSave={config.saveRole}
             onToggle={config.setRoleEnabled}
             selectedRoleId={selectedRoleId}
+            onUnauthorized={onUnauthorized}
+          />
+        </TabsContent>
+        <TabsContent value="schedule" keepMounted>
+          <ScheduledTasksPanel
+            visible={visible && tab === "schedule"}
+            search={searches.schedule}
+            mascotName={mascotName}
+            modelReady={config.bound}
+            onOpenDiary={onOpenDiary}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>

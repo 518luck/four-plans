@@ -1006,6 +1006,10 @@ export default function AiChatPage({
               kind="mascot"
               active={showDiary}
               mascotName={mascotName}
+              onSchedule={() => {
+                setMoreTab("schedule");
+                openSection("more");
+              }}
               onUnauthorized={onUnauthorized}
             />
           </div>
@@ -1015,6 +1019,8 @@ export default function AiChatPage({
           tab={moreTab}
           onTabChange={setMoreTab}
           config={config}
+          mascotName={mascotName}
+          onOpenDiary={() => openSection("diary")}
           selectedRoleId={
             viewingMascotRoles
               ? (config.settings?.mascotPersona ?? mascotConversation?.persona)

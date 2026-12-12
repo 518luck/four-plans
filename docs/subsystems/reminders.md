@@ -6,7 +6,7 @@
 
 1. [validateTask](../../cloudflare/src/domain.ts) 在有提醒时间时将缺省的提醒日设为计划日。[updateTask](../../cloudflare/src/tasks.ts) 在计划改期且未另传提醒日时同步改期。提醒日期、时间或提前量变更会清除已发送标记。
 2. [reminderAt](../../shared/planDates.mts) 从北京时间的提醒时刻减去提前分钟数，允许跨午夜。[pendingReminderAt](../../cloudflare/src/reminders.ts) 排除无提醒时间、已完成、已提醒或在回收站的任务。[看板](../../cloudflare/src/board.ts) 从所有候选任务中选择尚未到期的最近一条，显示它不代表已开启飞书发送。
-3. [Wrangler 配置](../../cloudflare/wrangler.jsonc) 每分钟触发 [scheduled](../../cloudflare/src/index.ts)。[sendScheduledReminders](../../cloudflare/src/reminders.ts) 分别检查两种开关和 Webhook。计划提醒扫描提醒日为今天或明天且已到触发时刻的任务。
+3. [定时任务](scheduled-tasks.md)每分钟调用 [sendScheduledReminders](../../cloudflare/src/reminders.ts)，分别检查两种开关和 Webhook。计划提醒扫描提醒日为今天或明天且已到触发时刻的任务。
 
 ## 两种发送结果
 

@@ -288,6 +288,14 @@ export interface PersonalDiaryNote {
 export interface MascotDiaryDay {
   note: DiaryNote;
   activities: string[];
+  generated?: boolean;
+}
+
+export interface MascotDiarySchedule {
+  enabled: boolean;
+  time: string;
+  date: string;
+  state: "idle" | "ai" | "fallback" | "saved";
 }
 
 export interface DiaryCard {

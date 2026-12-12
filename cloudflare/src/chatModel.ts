@@ -8,7 +8,7 @@ import { llmOutputTokens, requestLlmText, type StoredLlmProvider } from "./llm";
 
 const replyTokens = 2048;
 
-function chatModelLimits(provider: StoredLlmProvider, modelId: string) {
+export function chatModelLimits(provider: StoredLlmProvider, modelId: string) {
   const spec = provider.models.find(({ id }) => id === modelId);
   const contextWindow = spec?.contextWindow;
   const maxOutputTokens = Math.min(

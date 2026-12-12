@@ -469,6 +469,31 @@
   margin-left: auto;
 }
 
+.diary-schedule-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  width: 100%;
+}
+
+.diary-schedule-controls [data-slot="field-label"],
+.diary-schedule-controls input {
+  flex: none;
+}
+
+.diary-schedule-controls input {
+  width: 132px;
+}
+
+.diary-schedule-controls [data-slot="field"] {
+  flex-wrap: wrap;
+}
+
+.diary-schedule-controls .ai-chat-catalog-actions {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
 .ai-chat-catalog-note {
   display: flex;
   gap: 7px;
@@ -559,11 +584,7 @@
   overflow-wrap: anywhere;
 }
 
-@container chat-more (max-width: 620px) {
-  .ai-chat-more-page [role="tabpanel"] {
-    padding-top: 18px;
-  }
-
+@container chat-more (max-width: 760px) {
   .ai-chat-catalog-bar {
     flex-direction: column;
     gap: 12px;
@@ -585,6 +606,12 @@
     flex: 1;
     padding-inline: 2px;
     gap: 4px;
+  }
+}
+
+@container chat-more (max-width: 620px) {
+  .ai-chat-more-page [role="tabpanel"] {
+    padding-top: 18px;
   }
 
   .ai-chat-catalog-heading {
@@ -618,6 +645,12 @@
   .mcp-config-help {
     flex-wrap: wrap;
     gap: 6px;
+  }
+}
+
+@container chat-more (max-width: 390px) {
+  .ai-chat-more-tabs button svg {
+    display: none;
   }
 }
 

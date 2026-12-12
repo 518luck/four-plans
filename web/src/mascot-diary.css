@@ -589,7 +589,7 @@ button.diary-gallery-caption::after {
   flex-direction: column;
   gap: 8px;
   width: 100%;
-  height: 164px;
+  height: 180px;
   padding: 13px 13px 23px;
   text-align: start;
   color: #29312e;
