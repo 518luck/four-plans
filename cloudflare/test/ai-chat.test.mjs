@@ -766,6 +766,77 @@ test("a committed send wins a later cancellation and a retry saves no duplicates
   );
 });
 
+test("pinning an older chat preserves recency, including across a schema upgrade", async (t) => {
+  const f = await fixture(t, {}, 36);
+  const old = "a".repeat(24);
+  const recent = "b".repeat(24);
+  for (const [id, date] of [
+    [old, "2026-10-10"],
+    [recent, "2026-10-12"],
+  ]) {
+    await f.db
+      .prepare(
+        "INSERT INTO ai_chat_sessions (id,title,created_at,updated_at) VALUES (?1,?1,?2,?2)",
+      )
+      .bind(id, date + "T09:00:00.000Z")
+      .run();
+  }
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0037_ai_chat_session_pinned.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const path = sessions + "/" + old;
+  await json(f, "PATCH", path, { pinned: true }, 401);
+  await f.setup();
+  const list = async () => (await json(f, "GET", chatHistory)).sessions;
+  const [newer, older] = await list();
+  assert.equal(older.id, old);
+  assert.equal(older.pinned, false);
+  await json(f, "PATCH", path, { pinned: 1 }, 400);
+  await json(f, "PATCH", path, { pinned: "false" }, 400);
+  await json(f, "PATCH", sessions + "/" + missingId, { pinned: true }, 404);
+  const pinned = await json(f, "PATCH", path, { pinned: true });
+  assert.deepEqual(pinned, { ...older, pinned: true });
+  assert.deepEqual((await json(f, "GET", path)).session, pinned);
+  assert.deepEqual(await list(), [pinned, newer]);
+  assert.deepEqual(await json(f, "PATCH", path, { pinned: false }), older);
+  assert.deepEqual(await list(), [newer, older]);
+});
+
+test("history pages can cross from older pins into newer unpinned sessions", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  await f.db
+    .prepare(
+      `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n < 103)
+     INSERT INTO ai_chat_sessions (id,title,pinned,created_at,updated_at)
+     SELECT printf('%024x',n), printf('对话 %d',n), n <= 101, ?1,
+            CASE WHEN n <= 101 THEN ?1 ELSE ?2 END FROM seq`,
+    )
+    .bind("2026-10-10T00:00:00.000Z", "2026-10-11T00:00:00.000Z")
+    .run();
+  const first = await json(f, "GET", chatHistory);
+  assert.equal(first.sessions.length, 100);
+  assert.ok(first.sessions.every(({ pinned }) => pinned));
+  const next = await json(
+    f,
+    "GET",
+    chatHistory + "&cursor=" + encodeURIComponent(first.nextCursor),
+  );
+  assert.deepEqual(
+    next.sessions.map(({ title }) => title),
+    ["对话 1", "对话 103", "对话 102"],
+  );
+  assert.equal(
+    new Set([...first.sessions, ...next.sessions].map(({ id }) => id)).size,
+    103,
+  );
+  assert.equal(next.nextCursor, null);
+});
+
 test("history retrieves every session across timestamp ties even if the cursor session is deleted", async (t) => {
   const f = await fixture(t);
   await f.setup();
@@ -847,6 +918,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   assert.doesNotMatch(upstream[0].messages[0].content, /准备汇报|本轮无烟/);
   assert.doesNotMatch(upstream[0].messages[0].content, /方括号情绪标签/);
 
+  await json(f, "PATCH", path, { pinned: true });
   const patched = await json(f, "PATCH", path, {
     title: "  汇报计划  ",
     persona: "quit_coach",
@@ -854,6 +926,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
     model: "second-model",
   });
   assert.equal(patched.title, "汇报计划");
+  assert.equal(patched.pinned, true);
   for (const fields of [
     { title: " " },
     { title: "字".repeat(81) },

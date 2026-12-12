@@ -807,6 +807,7 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (request.method === "PATCH") {
       const body = await input(request, [
         "title",
+        "pinned",
         "persona",
         "providerId",
         "model",

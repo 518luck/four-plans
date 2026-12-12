@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getChatModels } from "../src/aiChatModels.ts";
 import { chatRoleOptions } from "../src/aiChatRoles.ts";
+import { mergeChatSessions } from "../src/useChatHistory.ts";
 import { isConfiguredProvider } from "../src/llmProviders.ts";
 import { speechModels } from "../../shared/modelCatalog.mts";
 import {
@@ -204,6 +205,35 @@ test("migrated provider drafts stay out of model selection until configured", ()
   );
   assert.deepEqual(models.options, [
     { providerId: ready.id, model: ready.defaultModel },
+  ]);
+});
+
+test("history keeps pins above new replies and restores unpinned chats to their date across pages", () => {
+  const pin = {
+    id: "pin",
+    pinned: true,
+    updatedAt: "2026-10-01T08:00:00.000Z",
+  };
+  const chat = {
+    id: "chat",
+    pinned: false,
+    updatedAt: "2026-10-03T08:00:00.000Z",
+  };
+  const reply = {
+    ...chat,
+    title: "新消息",
+    updatedAt: "2026-10-04T08:00:00.000Z",
+  };
+  const saved = mergeChatSessions([reply], [pin, chat]);
+  assert.deepEqual(saved, [pin, reply]);
+  const unpinned = { ...pin, pinned: false };
+  const current = mergeChatSessions([unpinned], saved);
+  assert.deepEqual(current, [reply, unpinned]);
+  const earlier = { ...chat, id: "earlier" };
+  assert.deepEqual(mergeChatSessions(current, [earlier, pin]), [
+    reply,
+    earlier,
+    unpinned,
   ]);
 });
 

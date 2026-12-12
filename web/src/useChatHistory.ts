@@ -1,6 +1,19 @@
 import { useEffect, useState } from "react";
 import type { AiChatSessionSummary, AiChatSpace } from "../../shared/contracts";
-import { ApiError, listAiChatSessions } from "./api";
+import { ApiError, listAiChatSessions } from "./api.ts";
+
+// A saved session takes precedence over an older copy on a later page.
+export function mergeChatSessions(
+  first: AiChatSessionSummary[],
+  rest: AiChatSessionSummary[],
+) {
+  const known = new Set(first.map(({ id }) => id));
+  return [...first, ...rest.filter(({ id }) => !known.has(id))].sort(
+    (a, b) =>
+      Number(b.pinned) - Number(a.pinned) ||
+      b.updatedAt.localeCompare(a.updatedAt),
+  );
+}
 
 export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
   const [sessions, setSessions] = useState<AiChatSessionSummary[]>([]);
@@ -16,13 +29,7 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
     void listAiChatSessions(space, request.cursor)
       .then((page) => {
         if (!active) return;
-        setSessions((current) => {
-          const known = new Set(current.map(({ id }) => id));
-          return [
-            ...current,
-            ...page.sessions.filter(({ id }) => !known.has(id)),
-          ];
-        });
+        setSessions((current) => mergeChatSessions(current, page.sessions));
         setNextCursor(page.nextCursor);
       })
       .catch((cause: Error) => {
@@ -48,10 +55,7 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
       if (nextCursor) setRequest({ cursor: nextCursor });
     },
     save: (session: AiChatSessionSummary) =>
-      setSessions((current) => [
-        session,
-        ...current.filter(({ id }) => id !== session.id),
-      ]),
+      setSessions((current) => mergeChatSessions([session], current)),
     remove: (id: string) =>
       setSessions((current) => current.filter((item) => item.id !== id)),
   };

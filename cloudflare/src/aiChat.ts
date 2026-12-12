@@ -20,11 +20,12 @@ import { mascotSessionId } from "./mascotConversation";
 import { loadMascotSettings } from "./assistant";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
-type SessionRow = Omit<AiChatSessionSummary, "includeContext"> & {
+type SessionRow = Omit<AiChatSessionSummary, "includeContext" | "pinned"> & {
   includeContext: number;
+  pinned: number;
 };
 
-const SESSION_COLUMNS = `id, title, persona, provider_id AS providerId, model, space,
+const SESSION_COLUMNS = `id, title, pinned, persona, provider_id AS providerId, model, space,
   include_context AS includeContext, created_at AS createdAt, updated_at AS updatedAt`;
 const SESSION_FILTER = "id = ? AND user_id = 1";
 const FINISHED_SENDS = `SELECT id, 'cancelled' AS state FROM ai_chat_cancelled_sends
@@ -32,7 +33,11 @@ const FINISHED_SENDS = `SELECT id, 'cancelled' AS state FROM ai_chat_cancelled_s
 const SEND_PENDING = `NOT EXISTS (SELECT 1 FROM (${FINISHED_SENDS}) WHERE id = ?)`;
 
 function sessionSummary(row: SessionRow): AiChatSessionSummary {
-  return { ...row, includeContext: Boolean(row.includeContext) };
+  return {
+    ...row,
+    pinned: Boolean(row.pinned),
+    includeContext: Boolean(row.includeContext),
+  };
 }
 
 function missingSession(): never {
@@ -83,19 +88,24 @@ export async function listAiChatSessions(
   const selectedSpace = chatSpace(space);
   const pageSize = 100;
   const position = cursor?.match(
-    /^(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)~([1-9]\d*)$/,
+    /^([01])~(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)~([1-9]\d*)$/,
   );
   if (
     cursor !== null &&
-    (!position || !Number.isSafeInteger(Number(position[2])))
+    (!position || !Number.isSafeInteger(Number(position[3])))
   )
     bad("聊天历史游标无效");
-  const boundary = position ? "AND (updated_at, rowid) < (?, ?)" : "";
-  const parameters = position ? [position[1], Number(position[2])] : [];
+  const boundary = position
+    ? "AND (pinned, updated_at, rowid) < (?, ?, ?)"
+    : "";
+  const parameters = position
+    ? [Number(position[1]), position[2], Number(position[3])]
+    : [];
   const { results } = await db
     .prepare(
       `SELECT ${SESSION_COLUMNS}, rowid AS rowNumber FROM ai_chat_sessions
-       WHERE user_id = 1 AND space = ? ${boundary} ORDER BY updated_at DESC, rowid DESC LIMIT ?`,
+       WHERE user_id = 1 AND space = ? ${boundary}
+       ORDER BY pinned DESC, updated_at DESC, rowid DESC LIMIT ?`,
     )
     .bind(selectedSpace, ...parameters, pageSize + 1)
     .all<SessionRow & { rowNumber: number }>();
@@ -105,7 +115,9 @@ export async function listAiChatSessions(
       .slice(0, pageSize)
       .map(({ rowNumber, ...row }) => sessionSummary(row)),
     nextCursor:
-      results.length > pageSize ? `${last.updatedAt}~${last.rowNumber}` : null,
+      results.length > pageSize
+        ? `${last.pinned}~${last.updatedAt}~${last.rowNumber}`
+        : null,
   };
 }
 
@@ -132,6 +144,9 @@ export async function updateAiChatSession(
 ): Promise<AiChatSessionSummary> {
   const title =
     body.title === undefined ? null : boundedText(body.title, 80, "标题");
+  const pinned =
+    body.pinned === undefined ? null : Number(boolean(body.pinned));
+  const pinOnly = pinned !== null && Object.keys(body).length === 1;
   const { persona, providerId, model, includeContext } = chatOptions(body);
   if (persona !== null) await requireAiChatRole(db, persona);
   if (providerId !== null || model !== null) {
@@ -148,7 +163,8 @@ export async function updateAiChatSession(
       `UPDATE ai_chat_sessions SET
       title = COALESCE(?, title), persona = COALESCE(?, persona),
       provider_id = COALESCE(?, provider_id), model = COALESCE(?, model),
-      include_context = COALESCE(?, include_context), updated_at = MAX(updated_at, ?)
+      include_context = COALESCE(?, include_context), pinned = COALESCE(?, pinned),
+      updated_at = CASE WHEN ? THEN updated_at ELSE MAX(updated_at, ?) END
       WHERE ${SESSION_FILTER} RETURNING ${SESSION_COLUMNS}`,
     )
     .bind(
@@ -157,6 +173,8 @@ export async function updateAiChatSession(
       providerId,
       model,
       includeContext === null ? null : Number(includeContext),
+      pinned,
+      Number(pinOnly),
       stamp,
       id,
     )

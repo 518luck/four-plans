@@ -53,11 +53,9 @@ import {
   Ellipsis,
   Mic,
   PanelLeft,
-  Pencil,
   Plus,
   Smile,
   Square,
-  Trash2,
   X,
 } from "lucide-react";
 import type {
@@ -80,6 +78,7 @@ import {
 } from "./api";
 import { chatRoleOptions } from "./aiChatRoles";
 import ChatMarkdown from "./ChatMarkdown";
+import ChatHistoryActions from "./ChatHistoryActions";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import DiaryPage from "./DiaryPage";
 import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
@@ -98,7 +97,7 @@ import "./ai-chat.css";
 
 type HistoryAction =
   | { id: string; kind: "rename"; title: string }
-  | { id: string; kind: "delete" };
+  | { id: string; kind: "pin" | "delete" };
 
 type ChatSection = "chat" | "mascot" | "diary" | "assistant-config" | "more";
 
@@ -720,11 +719,11 @@ export default function AiChatPage({
     const currentId = chatLoadingId ?? conversations.chat.detail?.session.id;
     const active = section === "chat";
     return (
-      <div className="ai-chat-history-list">
+      <CollapsibleContent className="ai-chat-history-list" keepMounted>
         {!history.loading &&
           !history.error &&
           history.sessions.length === 0 && <p>暂无历史对话</p>}
-        {history.sessions.map(({ id, title }) => (
+        {history.sessions.map(({ id, title, pinned }) => (
           <div key={id} className="ai-chat-history-item">
             {historyAction?.id === id && historyAction.kind === "rename" ? (
               <form
@@ -805,36 +804,23 @@ export default function AiChatPage({
                 >
                   {title}
                 </Button>
-                <div className="ai-chat-history-actions">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    type="button"
-                    aria-label={"重命名：" + title}
-                    title="重命名"
-                    disabled={busy}
-                    onClick={() => {
-                      setError("");
-                      setHistoryAction({ id, kind: "rename", title });
-                    }}
-                  >
-                    <Pencil size={13} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    type="button"
-                    aria-label={"删除：" + title}
-                    title="删除"
-                    disabled={busy}
-                    onClick={() => {
-                      setError("");
-                      setHistoryAction({ id, kind: "delete" });
-                    }}
-                  >
-                    <Trash2 size={13} />
-                  </Button>
-                </div>
+                <ChatHistoryActions
+                  title={title}
+                  pinned={pinned}
+                  disabled={busy}
+                  onPin={() => {
+                    setHistoryAction({ id, kind: "pin" });
+                    void saveSession(id, { pinned: !pinned });
+                  }}
+                  onRename={() => {
+                    setError("");
+                    setHistoryAction({ id, kind: "rename", title });
+                  }}
+                  onDelete={() => {
+                    setError("");
+                    setHistoryAction({ id, kind: "delete" });
+                  }}
+                />
               </div>
             )}
             {historyAction?.id === id && error && <p role="alert">{error}</p>}
@@ -866,7 +852,7 @@ export default function AiChatPage({
             </Button>
           )
         )}
-      </div>
+      </CollapsibleContent>
     );
   }
 
@@ -985,10 +971,18 @@ export default function AiChatPage({
             <Ellipsis size={16} aria-hidden="true" /> 更多
           </Button>
         </div>
-        <section className="ai-chat-history-section" aria-label="AI 聊天历史">
-          <h2>历史对话</h2>
+        <Collapsible
+          defaultOpen
+          className="ai-chat-history-section"
+          render={<section aria-label="AI 聊天历史" />}
+        >
+          <h2>
+            <CollapsibleTrigger className="ai-chat-history-toggle">
+              最近 <ChevronDown size={13} aria-hidden="true" />
+            </CollapsibleTrigger>
+          </h2>
           {renderHistory()}
-        </section>
+        </Collapsible>
       </aside>
 
       <div className="ai-chat-main">

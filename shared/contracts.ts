@@ -315,6 +315,7 @@ export interface DiaryCardPage {
 export interface AiChatSessionSummary {
   id: string;
   title: string;
+  pinned: boolean;
   persona: string;
   providerId: string;
   model: string;
@@ -355,7 +356,7 @@ export type AiChatStreamEvent =
 export type AiChatSessionPatch = Partial<
   Pick<
     AiChatSessionSummary,
-    "title" | "persona" | "providerId" | "model" | "includeContext"
+    "title" | "pinned" | "persona" | "providerId" | "model" | "includeContext"
   >
 >;
 export type ReasoningEffort =
@@ -378,7 +379,7 @@ export type ConversationOpening =
   | PlanOpening
   | { kind: "smallTalk"; lineId: "welcome"; personality?: MascotPersonalityId }
   | GeneratedSmallTalk;
-export type AiChatSendInput = Omit<AiChatSessionPatch, "title"> & {
+export type AiChatSendInput = Omit<AiChatSessionPatch, "title" | "pinned"> & {
   space?: AiChatSpace;
   opening?: ConversationOpening;
   reasoningEffort?: ReasoningEffort;
