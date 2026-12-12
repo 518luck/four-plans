@@ -167,6 +167,10 @@
   border-radius: var(--history-radius);
 }
 
+.ai-chat-history-row button {
+  background-color: transparent;
+}
+
 .ai-chat-history-title {
   display: block;
   border-radius: inherit;
@@ -187,6 +191,7 @@
 .ai-chat-history-actions {
   display: flex;
   padding-right: var(--action-inset);
+  color: var(--secondary);
   opacity: 0;
 }
 
