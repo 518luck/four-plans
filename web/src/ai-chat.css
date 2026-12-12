@@ -286,7 +286,7 @@
   width: 100%;
   max-width: calc(900px + 2 * var(--workspace-gutter));
   margin-inline: auto;
-  /* 让卡片和保存栏的滚动区域避开右下角的性格快捷按钮。 */
+  /* 让卡片的滚动区域避开右下角的性格快捷按钮。 */
   padding-block: 14px calc(62px + env(safe-area-inset-bottom));
 }
 
@@ -638,29 +638,18 @@
 
 .ai-chat-catalog + :is(.ai-chat-catalog-note, .ai-chat-catalog-message),
 .ai-chat-role-group + .ai-chat-catalog-message,
-.mcp-config-help,
 .mcp-config-example {
   margin-top: 14px;
 }
 
-.mcp-config {
-  display: flex;
-  flex-direction: column;
-  max-height: 100%;
-}
-
-.mcp-config-body {
-  overflow-y: auto;
-  scrollbar-width: thin;
-}
-
-.mcp-config .ai-chat-catalog {
-  align-items: start;
+.modal:has(.mcp-tool-picker) .modal-header h2 {
+  overflow-wrap: anywhere;
 }
 
 .mcp-tool-picker {
-  width: 100%;
-  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
 }
 
 .mcp-tool-heading {
@@ -668,7 +657,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-bottom: 6px;
   font-size: 12px;
   color: var(--muted);
 }
@@ -679,8 +667,9 @@
 }
 
 .mcp-tool-picker ul {
-  max-height: min(32dvh, 260px);
+  max-height: min(48dvh, 440px);
   overflow-y: auto;
+  overscroll-behavior: contain;
   scrollbar-width: thin;
   margin: 0;
   padding: 0;
@@ -723,34 +712,16 @@
 }
 
 .mcp-tool-description {
-  display: -webkit-box;
-  overflow: hidden;
+  display: block;
   margin-top: 3px;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
   font-weight: 400;
   color: var(--muted);
 }
 
-.mcp-config .mcp-tool-error {
-  color: var(--destructive);
-}
-
-.mcp-config .mcp-tool-loading {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .mcp-unavailable {
-  margin-top: 8px;
   display: grid;
   justify-items: start;
   gap: 6px;
-}
-
-.mcp-unavailable p {
-  display: block;
 }
 
 .mcp-config-label {
@@ -773,27 +744,12 @@
   resize: vertical;
 }
 
-.mcp-config-help,
-.mcp-config-footer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
 .mcp-config-example pre {
   overflow-x: auto;
   margin-block: 8px;
   padding: 14px;
   border-radius: var(--theme-radius-lg, 12px);
   background: var(--surface-muted);
-}
-
-.mcp-config-footer {
-  flex-shrink: 0;
-  margin-top: 12px;
-  padding-top: 14px;
-  border-top: 1px solid var(--sidebar-edge);
 }
 
 .ai-chat-catalog-error {
@@ -853,11 +809,6 @@
   .ai-chat-catalog {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-  }
-
-  .mcp-config-help {
-    flex-wrap: wrap;
-    gap: 6px;
   }
 }
 

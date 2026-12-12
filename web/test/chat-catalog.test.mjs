@@ -59,6 +59,46 @@ test("role cards show the saved selection beside the name and keep editing separ
   }
 });
 
+test("MCP cards show the full tool count even when search matches just one tool", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: Card } = await vite.ssrLoadModule("/src/McpServerCard.tsx");
+  const config = {
+    mcpServers: {
+      notes: { url: "https://notes.test/mcp", allowedTools: ["read_note"] },
+    },
+  };
+  const render = (catalog, search = "") => {
+    const [entry] = searchMcpServers(config, search, { notes: catalog });
+    return renderToStaticMarkup(createElement(Card, { entry, saving: false }));
+  };
+  const html = render(
+    {
+      tools: [
+        { name: "read_note", description: "按编号检索笔记" },
+        { name: "edit_note", readOnlyHint: false },
+      ],
+    },
+    "编号",
+  );
+  assert.match(html, /2 个工具/);
+  assert.match(html, /aria-label="查看 notes 的工具详情"/);
+  assert.match(html, /role="switch"[^>]*aria-label="启用notes"/);
+  assert.doesNotMatch(
+    html,
+    /read_note|edit_note|检索笔记|role="checkbox"|已选|notes\.test/,
+  );
+  assert.match(render({ tools: [] }), /0 个工具/);
+  const failed = render({ tools: [], error: "未能连接" });
+  assert.match(failed, /读取工具失败/);
+  assert.doesNotMatch(failed, /0 个工具/);
+  config.mcpServers.notes.enabled = false;
+  assert.match(render(undefined), /已停用/);
+});
+
 test("MCP search includes effective authorizations and leaves the full draft intact", () => {
   const draft = {
     mcpServers: {
