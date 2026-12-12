@@ -1,10 +1,7 @@
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 import { Input } from "@/components/ui/input";
 import { speechModels, voicesFor } from "../../shared/modelCatalog.mts";
 import { useEffect, useRef, useState } from "react";
@@ -196,73 +193,58 @@ export default function MascotSpeechPanel({
                     管理供应商
                   </Button>
                 </div>
-                <NativeSelect
+                <SelectField
                   id="speech-provider"
                   autoFocus={Boolean(initialProviderId)}
                   value={selected?.id ?? ""}
-                  onChange={(e) =>
-                    edit(
-                      initialBinding(
-                        choices.find((p) => p.id === e.target.value),
-                      ),
-                    )
+                  items={[
+                    { value: "", label: "选择支持语音合成的供应商" },
+                    ...choices.map((p) => ({ value: p.id, label: p.name })),
+                  ]}
+                  onValueChange={(value) =>
+                    edit(initialBinding(choices.find((p) => p.id === value)))
                   }
-                >
-                  <NativeSelectOption value="">
-                    选择支持语音合成的供应商
-                  </NativeSelectOption>
-                  {choices.map((p) => (
-                    <NativeSelectOption key={p.id} value={p.id}>
-                      {p.name}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                />
                 <small>使用模型供应商中已保存的 API Key。</small>
                 <div className="speech-fields">
                   <Label>
                     <span id="speech-model-label">语音模型</span>
-                    <NativeSelect
+                    <SelectField
                       aria-labelledby="speech-model-label"
                       required
                       disabled={!selected}
                       value={draft.model}
-                      onChange={(e) =>
+                      items={[
+                        { value: "", label: "选择语音模型", disabled: true },
+                        ...modelsFor(selected).map((m) => ({
+                          value: m.id,
+                          label: m.label || m.id,
+                        })),
+                      ]}
+                      onValueChange={(model) =>
                         edit({
                           ...draft,
-                          model: e.target.value,
-                          voice: voicesFor(e.target.value)[0]?.id ?? "",
+                          model,
+                          voice: voicesFor(model)[0]?.id ?? "",
                         })
                       }
-                    >
-                      <NativeSelectOption value="" disabled>
-                        选择语音模型
-                      </NativeSelectOption>
-                      {modelsFor(selected).map((m) => (
-                        <NativeSelectOption key={m.id} value={m.id}>
-                          {m.label || m.id}
-                        </NativeSelectOption>
-                      ))}
-                    </NativeSelect>
+                    />
                   </Label>
                   <Label>
                     <span id="speech-voice-label">音色</span>
                     {voices.length > 0 ? (
-                      <NativeSelect
+                      <SelectField
                         aria-labelledby="speech-voice-label"
                         value={selectedVoice?.id ?? ""}
-                        onChange={(e) =>
-                          edit({ ...draft, voice: e.target.value })
-                        }
-                      >
-                        {voices.map(({ id, label }) => (
-                          <NativeSelectOption key={id} value={id}>
-                            {label}
-                          </NativeSelectOption>
-                        ))}
-                        <NativeSelectOption value="">
-                          自定义音色
-                        </NativeSelectOption>
-                      </NativeSelect>
+                        items={[
+                          ...voices.map(({ id, label }) => ({
+                            value: id,
+                            label,
+                          })),
+                          { value: "", label: "自定义音色" },
+                        ]}
+                        onValueChange={(voice) => edit({ ...draft, voice })}
+                      />
                     ) : (
                       <Input
                         aria-labelledby="speech-voice-label"

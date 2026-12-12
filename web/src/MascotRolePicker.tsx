@@ -20,7 +20,7 @@ export default function MascotRolePicker({
   const options = chatRoleOptions(config.roles ?? [], selected);
   const followDefault = "跟随 AI 聊天默认角色";
   const selectedName = selected
-    ? options.find((role) => role.id === selected)?.name
+    ? options.find((role) => role.value === selected)?.label
     : config.settings && followDefault;
   const loadError = config.settingsLoadError || config.roleLoadError;
 
@@ -69,22 +69,25 @@ export default function MascotRolePicker({
         ) : !config.settings || !config.roles ? (
           <p role="status">正在读取角色…</p>
         ) : (
-          [{ id: "", name: followDefault, enabled: true }, ...options].map(
-            (role) => (
-              <Button
-                variant="ghost"
-                key={role.id}
-                type="button"
-                className="mascot-role-option"
-                aria-pressed={selected === role.id}
-                disabled={config.saving || !role.enabled}
-                onClick={() => config.changeMascotPersona(role.id)}
-              >
-                <span>{role.name}</span>
-                {selected === role.id && <Check size={14} aria-hidden="true" />}
-              </Button>
-            ),
-          )
+          [
+            { value: "", label: followDefault, disabled: false },
+            ...options,
+          ].map((role) => (
+            <Button
+              variant="ghost"
+              key={role.value}
+              type="button"
+              className="mascot-role-option"
+              aria-pressed={selected === role.value}
+              disabled={config.saving || role.disabled}
+              onClick={() => config.changeMascotPersona(role.value)}
+            >
+              <span>{role.label}</span>
+              {selected === role.value && (
+                <Check size={14} aria-hidden="true" />
+              )}
+            </Button>
+          ))
         )}
         {config.saveError?.field === "mascotRole" && (
           <p className="mascot-chat-error" role="alert">

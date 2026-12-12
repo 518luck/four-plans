@@ -147,7 +147,7 @@
 }
 
 .skin-gallery-search input,
-.skin-gallery-filters select {
+.skin-gallery-filters [data-slot="select-trigger"] {
   height: 36px;
   padding-block: 0;
   font-size: 13px;

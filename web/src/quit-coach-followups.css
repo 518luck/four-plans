@@ -105,14 +105,7 @@
   color: var(--foreground);
 }
 
-.coach-followups
-  [data-slot="collapsible"][data-open]
-  > [data-slot="collapsible-trigger"]
-  svg {
-  transform: rotate(180deg);
-}
-
-.coach-followup-history[data-open] {
+.coach-followup-history:has(> [data-slot="collapsible-content"]) {
   flex-basis: 100%;
 }
 
@@ -296,7 +289,7 @@
   .coach-followup-history {
     align-self: stretch;
   }
-  .coach-followup-history[data-open] {
+  .coach-followup-history:has(> [data-slot="collapsible-content"]) {
     flex-basis: auto;
   }
 }

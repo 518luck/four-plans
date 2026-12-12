@@ -302,7 +302,7 @@ export default function QuitAdviceCard({
         </AnimatePresence>
       </div>
 
-      <CollapsibleContent className="quit-advice-favorites-panel">
+      <CollapsibleContent>
         <div className="quit-advice-favorites">
           <form
             className="quit-advice-custom-form"

@@ -5,6 +5,11 @@ import ConfirmDialog from "./ConfirmDialog";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
   Dialog,
   DialogClose,
   DialogContent,
@@ -788,25 +793,28 @@ export default function QuitSmokingPanel({
       )}
 
       <div className="quit-form-footer">
-        <div className="quit-pack-note">
-          <span>
-            一年约省 <strong>¥{annualSavedEstimate.toLocaleString()}</strong> ·
-            少抽 <strong>{annualCigsEstimate.toLocaleString()}</strong> 支 · 按{" "}
-            {cigarettesPerPack} 支/包折算
-          </span>
-          <Button
-            variant="ghost"
-            type="button"
-            className="quit-link-btn"
-            onClick={() => setShowCustomPackSize((v) => !v)}
-          >
-            {showCustomPackSize ? "收起" : "改每包支数"}
-          </Button>
-          {showCustomPackSize && (
+        <Collapsible
+          open={showCustomPackSize}
+          onOpenChange={setShowCustomPackSize}
+        >
+          <div className="quit-pack-note">
+            <span>
+              一年约省 <strong>¥{annualSavedEstimate.toLocaleString()}</strong>{" "}
+              · 少抽 <strong>{annualCigsEstimate.toLocaleString()}</strong> 支 ·
+              按 {cigarettesPerPack} 支/包折算
+            </span>
+            <CollapsibleTrigger
+              render={<Button variant="ghost" className="quit-link-btn" />}
+            >
+              {showCustomPackSize ? "收起" : "改每包支数"}
+            </CollapsibleTrigger>
+          </div>
+          <CollapsibleContent>
             <div className="quit-custom-number">
               <Input
                 type="number"
                 aria-label="自定义每包支数"
+                disabled={!showCustomPackSize}
                 min={1}
                 max={100}
                 step={1}
@@ -816,8 +824,8 @@ export default function QuitSmokingPanel({
               />
               <span>支 / 包</span>
             </div>
-          )}
-        </div>
+          </CollapsibleContent>
+        </Collapsible>
         <div className="quit-form-footer-actions">
           {profile && (
             <DialogClose disabled={busy} render={<Button variant="outline" />}>
@@ -1349,7 +1357,6 @@ export default function QuitSmokingPanel({
                     variant="outline"
                     size="sm"
                     type="button"
-                    className="quit-milestone-toggle"
                     aria-expanded={showAllMilestones}
                     aria-controls={milestonesId}
                     onClick={() => {

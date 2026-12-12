@@ -1,11 +1,8 @@
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 import { Input } from "@/components/ui/input";
 import { modelKind } from "../../shared/modelCatalog.mts";
-import { useId } from "react";
+import { Autocomplete } from "@base-ui/react/autocomplete";
 import type { LlmProviderConfig } from "../../shared/contracts";
 import { LLM_PROTOCOL_LABELS } from "./llmProviders";
 
@@ -22,32 +19,33 @@ export default function LlmBindingFields({
   onChange: (binding: ModelBinding) => void;
   allowUnbound?: boolean;
 }) {
-  const modelList = useId();
   const provider = providers.find(({ id }) => id === binding.providerId);
   return (
     <>
       <Label>
         已配供应商
-        <NativeSelect
+        <SelectField
           value={provider?.id ?? ""}
-          onChange={(event) => {
-            const next = providers.find(({ id }) => id === event.target.value);
+          items={[
+            {
+              value: "",
+              label: allowUnbound ? "未绑定模型供应商" : "选择模型供应商",
+              disabled: !allowUnbound,
+            },
+            ...providers.map(({ id, name, protocol }) => ({
+              value: id,
+              label: `${name} · ${LLM_PROTOCOL_LABELS[protocol]}`,
+            })),
+          ]}
+          onValueChange={(value) => {
+            const next = providers.find(({ id }) => id === value);
             onChange({
               providerId: next?.id ?? "",
               model: next?.defaultModel ?? "",
             });
           }}
           required={!allowUnbound}
-        >
-          <NativeSelectOption value="" disabled={!allowUnbound}>
-            {allowUnbound ? "未绑定模型供应商" : "选择模型供应商"}
-          </NativeSelectOption>
-          {providers.map(({ id, name, protocol }) => (
-            <NativeSelectOption key={id} value={id}>
-              {name} · {LLM_PROTOCOL_LABELS[protocol]}
-            </NativeSelectOption>
-          ))}
-        </NativeSelect>
+        />
       </Label>
       {binding.providerId && !provider && (
         <p className="llm-hint" role="status">
@@ -57,21 +55,49 @@ export default function LlmBindingFields({
       {provider && (
         <Label>
           选用模型
-          <Input
-            list={modelList}
+          <Autocomplete.Root
+            items={provider.models.filter((m) => modelKind(m) === "text")}
+            openOnInputClick
             value={binding.model}
-            placeholder={provider.defaultModel || "输入模型 ID"}
-            onChange={(event) =>
-              onChange({ ...binding, model: event.target.value })
+            onValueChange={(model) => onChange({ ...binding, model })}
+            itemToStringValue={(model) => model.id}
+            filter={(model, query) =>
+              `${model.id} ${model.label ?? ""}`
+                .toLowerCase()
+                .includes(query.toLowerCase())
             }
-          />
-          <datalist id={modelList}>
-            {provider.models
-              .filter((m) => modelKind(m) === "text")
-              .map(({ id, label }) => (
-                <NativeSelectOption key={id} value={id} label={label} />
-              ))}
-          </datalist>
+          >
+            <Autocomplete.Input
+              render={<Input />}
+              placeholder={provider.defaultModel || "输入模型 ID"}
+            />
+            <Autocomplete.Portal>
+              <Autocomplete.Positioner
+                align="start"
+                sideOffset={4}
+                className="isolate z-50"
+              >
+                <Autocomplete.Popup className="popup-motion w-(--anchor-width) rounded-(--radius-menu) bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10 data-empty:hidden">
+                  <Autocomplete.List className="max-h-[min(20rem,var(--available-height))] overflow-y-auto p-(--spacing-menu-inset)">
+                    {(model) => (
+                      <Autocomplete.Item
+                        key={model.id}
+                        value={model}
+                        className="cursor-default rounded-(--radius-menu-item) px-2 py-1.5 text-sm wrap-anywhere data-highlighted:bg-accent data-highlighted:text-accent-foreground"
+                      >
+                        {model.id}
+                        {model.label && model.label !== model.id && (
+                          <span className="ml-2 text-muted-foreground">
+                            {model.label}
+                          </span>
+                        )}
+                      </Autocomplete.Item>
+                    )}
+                  </Autocomplete.List>
+                </Autocomplete.Popup>
+              </Autocomplete.Positioner>
+            </Autocomplete.Portal>
+          </Autocomplete.Root>
         </Label>
       )}
     </>

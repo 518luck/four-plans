@@ -1,11 +1,8 @@
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 import { useState } from "react";
-import AiChatRoleOptions from "./AiChatRoleOptions";
+import { chatRoleOptions } from "./aiChatRoles";
 import LlmBindingFields from "./LlmBindingFields";
 import type { MascotSettingsState } from "./useMascotSettings";
 
@@ -98,22 +95,17 @@ export default function ChatSettingsPanel({
       <fieldset className="settings-field-group mascot-persona-field">
         <Label>
           默认身份
-          <NativeSelect
+          <SelectField
             aria-label="默认身份"
             value={config.selectedPersona}
             disabled={!config.settings || !config.roles || config.saving}
-            onChange={(event) => config.changePersona(event.target.value)}
-          >
-            {!config.roles && (
-              <NativeSelectOption value={config.selectedPersona}>
-                正在读取角色…
-              </NativeSelectOption>
-            )}
-            <AiChatRoleOptions
-              roles={config.roles}
-              selected={config.selectedPersona}
-            />
-          </NativeSelect>
+            items={
+              config.roles
+                ? chatRoleOptions(config.roles, config.selectedPersona)
+                : [{ value: config.selectedPersona, label: "正在读取角色…" }]
+            }
+            onValueChange={config.changePersona}
+          />
         </Label>
         {config.roleLoadError && (
           <p role="alert" className="mascot-chat-error">

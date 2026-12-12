@@ -216,26 +216,6 @@
   color: var(--muted);
 }
 
-.quit-advice-favorites-panel {
-  height: var(--collapsible-panel-height);
-  overflow: hidden;
-  transition:
-    height 0.2s ease,
-    opacity 0.2s ease;
-}
-
-.quit-advice-favorites-panel[data-starting-style],
-.quit-advice-favorites-panel[data-ending-style] {
-  height: 0;
-  opacity: 0;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .quit-advice-favorites-panel {
-    transition: none;
-  }
-}
-
 .quit-advice-favorites {
   padding: 28px 0 0 18px;
   display: flex;
@@ -628,6 +608,7 @@
 
 .quit-custom-number {
   display: flex;
+  padding-top: 10px;
   align-items: center;
   gap: 8px;
   max-width: 220px;
@@ -902,14 +883,6 @@
 }
 
 /* 里程碑：平铺 2 列列表（靠细分隔线与进度条呈现，不再堆 15 个方框） */
-.quit-milestone-toggle [data-icon="inline-end"] {
-  transition: transform 180ms ease-out;
-}
-
-.quit-milestone-toggle[aria-expanded="true"] [data-icon="inline-end"] {
-  transform: rotate(180deg);
-}
-
 .quit-milestones-grid {
   position: relative;
   display: grid;
@@ -1404,12 +1377,7 @@
 .quit-coach-extras [data-slot="collapsible-trigger"]:hover {
   color: var(--foreground);
 }
-.quit-coach-extras
-  [data-slot="collapsible"][data-open]
-  > [data-slot="collapsible-trigger"]
-  > svg:last-child {
-  transform: rotate(180deg);
-}
+
 .quit-rescue-reasons {
   min-width: 0;
   margin: 12px 0 0;

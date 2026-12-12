@@ -34,6 +34,10 @@
 
 /* Concentric corners use the distance between the two border boxes. */
 :root {
+  --disclosure-transition: 200ms ease-out;
+  --popup-transition:
+    translate var(--disclosure-transition), scale var(--disclosure-transition),
+    opacity var(--disclosure-transition);
   --spacing-menu-inset: var(--spacing);
   --radius-menu: var(--radius-lg);
   --radius-menu-item: max(0px, var(--radius-menu) - var(--spacing-menu-inset));
@@ -131,17 +135,74 @@ html::-webkit-scrollbar-thumb:hover,
 body::-webkit-scrollbar-thumb:hover {
   background-color: var(--muted);
 }
-button:not(:disabled),
-select:not(:disabled) {
+button:not(:disabled) {
   cursor: pointer;
 }
 a {
   color: inherit;
 }
-[data-slot="native-select-wrapper"] {
-  width: 100%;
-  min-width: 0;
+/* Base UI 在开合期间测量内容高度，展开完成后恢复自适应高度。 */
+[data-slot="collapsible-content"] {
+  height: var(--collapsible-panel-height);
+  overflow: hidden;
+  transition:
+    height var(--disclosure-transition),
+    opacity var(--disclosure-transition);
 }
+
+[data-slot="collapsible-content"]:is(
+  [data-starting-style],
+  [data-ending-style]
+) {
+  height: 0;
+  opacity: 0;
+}
+
+[aria-expanded] > .lucide-chevron-down {
+  transition: rotate var(--disclosure-transition);
+}
+
+[aria-expanded="true"] > .lucide-chevron-down {
+  rotate: 180deg;
+}
+
+[data-slot="collapsible-trigger"][aria-expanded="false"]
+  > .lucide-chevron-down {
+  rotate: -90deg;
+}
+
+[data-slot="collapsible-trigger"][aria-expanded="true"] > .lucide-chevron-down {
+  rotate: 0deg;
+}
+
+/* 浮层以避让屏幕边缘后的实际方向为准，收起时沿原路返回触发器。 */
+.popup-motion {
+  transform-origin: var(--transform-origin);
+  transition: var(--popup-transition);
+}
+
+.popup-motion[data-side="bottom"] {
+  --popup-offset: 0 -4px;
+}
+
+.popup-motion[data-side="top"] {
+  --popup-offset: 0 4px;
+}
+
+.popup-motion:is([data-side="left"], [data-side="inline-start"]) {
+  --popup-offset: 4px 0;
+}
+
+.popup-motion:is([data-side="right"], [data-side="inline-end"]) {
+  --popup-offset: -4px 0;
+}
+
+.popup-motion:is([data-starting-style], [data-ending-style]) {
+  opacity: 0;
+  translate: var(--popup-offset);
+  scale: 0.98;
+}
+
 h1,
 h2,
 h3,
@@ -1152,23 +1213,6 @@ summary {
 .board-chat-send:hover:enabled {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
-.board-chat-select {
-  position: relative;
-}
-.board-chat-select [data-slot="native-select-wrapper"] {
-  position: absolute;
-  inset: 0;
-}
-.board-chat-select select {
-  display: block;
-  height: 100%;
-  padding: 0;
-  opacity: 0;
-}
-.board-chat-select [data-slot="native-select-icon"] {
-  display: none;
-}
-.board-chat-select:has(select:focus-visible),
 .board-chat-bar button:focus-visible {
   outline: 2px solid var(--secondary);
   outline-offset: 1px;
@@ -1611,13 +1655,6 @@ summary {
   cursor: pointer;
   padding: 7px 5px;
 }
-.completed-toggle svg {
-  transition: transform 0.15s;
-  transform: rotate(-90deg);
-}
-.completed-toggle[aria-expanded="true"] svg {
-  transform: rotate(0);
-}
 .connection-banner {
   display: flex;
   align-items: center;
@@ -1693,7 +1730,7 @@ summary {
 }
 .editor-form label input,
 .editor-form label textarea,
-.editor-form label select,
+.editor-form label [data-slot="select-trigger"],
 .auth-form label > input {
   margin-top: 7px;
   font-size: 13px;

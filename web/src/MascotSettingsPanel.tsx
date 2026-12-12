@@ -1,11 +1,7 @@
 import { Switch } from "@/components/ui/switch";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 import { Button } from "@/components/ui/button";
-import AiChatRoleOptions from "./AiChatRoleOptions";
 import { chatRoleOptions } from "./aiChatRoles";
 import MascotSpeechPanel from "./MascotSpeechPanel";
 import type { SpeechSettingsState } from "./useSpeechSettings";
@@ -54,7 +50,7 @@ export default function MascotSettingsPanel({
   const defaultRole = chatRoleOptions(
     config.roles ?? [],
     config.selectedPersona,
-  ).find(({ id }) => id === config.selectedPersona);
+  ).find(({ value }) => value === config.selectedPersona);
   const generalRole = config.roles?.find(
     ({ id, enabled }) => id === "general" && enabled,
   );
@@ -67,25 +63,20 @@ export default function MascotSettingsPanel({
           <div className="mascot-personality">
             <Label>
               聊天性格
-              <NativeSelect
+              <SelectField
                 aria-label="聊天性格"
                 value={selected}
                 disabled={!config.settings || config.saving}
                 aria-describedby="mascot-personality-preview"
-                onChange={({ target }) => {
-                  if (config.settings && isPersonality(target.value))
-                    void config.save(
-                      { personality: target.value },
-                      "personality",
-                    );
+                items={Object.entries(personalities).map(([value, preset]) => ({
+                  value,
+                  label: preset.label,
+                }))}
+                onValueChange={(personality) => {
+                  if (config.settings && isPersonality(personality))
+                    void config.save({ personality }, "personality");
                 }}
-              >
-                {Object.entries(personalities).map(([id, preset]) => (
-                  <NativeSelectOption key={id} value={id}>
-                    {preset.label}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
+              />
             </Label>
             <div
               id="mascot-personality-preview"
@@ -134,8 +125,8 @@ export default function MascotSettingsPanel({
           <Label htmlFor="mascot-role">
             助手角色
             {!config.selectedMascotPersona &&
-              defaultRole?.enabled &&
-              defaultRole.id === "quit_coach" && (
+              defaultRole?.value === "quit_coach" &&
+              !defaultRole.disabled && (
                 <small>
                   有戒烟档案时跟随该角色，否则
                   {generalRole ? `使用${generalRole.name}` : "不使用角色"}。
@@ -143,24 +134,24 @@ export default function MascotSettingsPanel({
               )}
           </Label>
           <div className="mascot-role-controls">
-            <NativeSelect
+            <SelectField
               id="mascot-role"
               value={config.selectedMascotPersona}
               disabled={!config.settings || !config.roles || config.saving}
-              onChange={({ target }) =>
-                config.changeMascotPersona(target.value)
-              }
-            >
-              <NativeSelectOption value="">
-                {defaultRole
-                  ? `跟随 AI 聊天默认角色 · ${defaultRole.name}`
-                  : "跟随 AI 聊天默认角色"}
-              </NativeSelectOption>
-              <AiChatRoleOptions
-                roles={config.roles}
-                selected={config.selectedMascotPersona}
-              />
-            </NativeSelect>
+              onValueChange={config.changeMascotPersona}
+              items={[
+                {
+                  value: "",
+                  label: defaultRole
+                    ? `跟随 AI 聊天默认角色 · ${defaultRole.label}`
+                    : "跟随 AI 聊天默认角色",
+                },
+                ...chatRoleOptions(
+                  config.roles ?? [],
+                  config.selectedMascotPersona,
+                ),
+              ]}
+            />
             <Button
               variant="outline"
               size="sm"

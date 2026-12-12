@@ -2,10 +2,7 @@ import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 import { useRef, useState } from "react";
 import {
   Check,
@@ -236,22 +233,22 @@ function Gallery({
                 }}
               />
             </Label>
-            <NativeSelect
+            <SelectField
               aria-label="皮肤系列"
               value={series}
-              onChange={(event) => {
-                setSeries(event.target.value);
+              items={[
+                { value: "", label: "全部系列" },
+                { value: "featured", label: "官方精选" },
+                ...SKIN_SERIES.map(({ id, title }) => ({
+                  value: id,
+                  label: title,
+                })),
+              ]}
+              onValueChange={(value) => {
+                setSeries(value);
                 setPage(0);
               }}
-            >
-              <NativeSelectOption value="">全部系列</NativeSelectOption>
-              <NativeSelectOption value="featured">官方精选</NativeSelectOption>
-              {SKIN_SERIES.map(({ id, title }) => (
-                <NativeSelectOption key={id} value={id}>
-                  {title}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
+            />
           </div>
           <div className="skin-gallery-grid" data-preview-theme={target}>
             {results

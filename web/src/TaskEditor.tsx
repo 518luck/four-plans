@@ -11,7 +11,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Bell, LoaderCircle, X } from "lucide-react";
-import { lazy, Suspense, useId, useRef, useState } from "react";
+import { lazy, Suspense, useId, useState } from "react";
 import {
   DEFAULT_TASK_IMPORTANCE,
   PLAN_BUCKETS,
@@ -93,7 +93,6 @@ export default function TaskEditor({
   const [savingTag, setSavingTag] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [confirmDiscard, setConfirmDiscard] = useState(false);
-  const handledEscape = useRef<KeyboardEvent | null>(null);
   const advanceId = useId();
   const locked = busy || saving || savingTag;
   const { title, notes } =
@@ -171,12 +170,6 @@ export default function TaskEditor({
       onOpenChange={(open, details) => {
         if (open) return;
         details.cancel();
-        if (
-          details.reason === "escape-key" &&
-          details.event === handledEscape.current
-        ) {
-          return;
-        }
         requestClose();
       }}
     >
@@ -184,14 +177,6 @@ export default function TaskEditor({
         ref={setDialog}
         className="diary-dialog"
         showCloseButton={false}
-        onKeyDownCapture={(event) => {
-          if (event.key === "Escape") {
-            // The slash menu handles Escape before the event reaches the editor.
-            handledEscape.current = event.defaultPrevented
-              ? event.nativeEvent
-              : null;
-          }
-        }}
       >
         <div className="diary-dialog-form task-editor-form">
           <header className="diary-dialog-header task-editor-header">

@@ -1,9 +1,13 @@
 import { Button } from "@/components/ui/button";
 import {
-  NativeSelect,
-  NativeSelectOption,
-  NativeSelectOptGroup,
-} from "@/components/ui/native-select";
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   useCallback,
   useEffect,
@@ -199,6 +203,10 @@ export default function BoardChatInput({
     [onMascotChange],
   );
 
+  function focusInput() {
+    requestAnimationFrame(() => input.current?.focus({ preventScroll: true }));
+  }
+
   async function send() {
     if (!canSend || !selected || request.current) return;
     if ([...message].length > 4000) {
@@ -351,61 +359,59 @@ export default function BoardChatInput({
       ) : null}
       <div className="board-chat-bar">
         <div className="board-chat-controls" id={controlsId} inert={collapsed}>
-          <div
-            className="board-chat-tool board-chat-select"
-            title="更多输入选项"
-          >
-            <Plus size={21} aria-hidden="true" />
-            <NativeSelect
-              aria-label="更多输入选项"
-              disabled={pending}
-              value=""
-              onChange={(event) => {
-                const prompt = event.target.value;
-                if (prompt === "stop-dictation") {
-                  dictation.stop();
-                  return;
-                }
-                if (prompt === "zh-CN" || prompt === "en-US") {
-                  dictation.start(prompt);
-                  return;
-                }
-                setDraft((current) =>
-                  current ? current + "\n" + prompt : prompt,
-                );
-                setError("");
-                input.current?.focus({ preventScroll: true });
-              }}
+          <DropdownMenu modal={false}>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  className="board-chat-tool"
+                  aria-label="更多输入选项"
+                  title="更多输入选项"
+                  disabled={pending}
+                />
+              }
             >
-              <NativeSelectOption value="" disabled>
-                更多输入选项
-              </NativeSelectOption>
-              {dictation.listening ? (
-                <NativeSelectOption value="stop-dictation">
-                  结束听写
-                </NativeSelectOption>
-              ) : (
-                <NativeSelectOptGroup label="语音听写">
-                  <NativeSelectOption value="zh-CN">
-                    中文听写
-                  </NativeSelectOption>
-                  <NativeSelectOption value="en-US">
-                    英文听写
-                  </NativeSelectOption>
-                </NativeSelectOptGroup>
-              )}
-              <NativeSelectOptGroup
-                label="快捷提问"
-                disabled={dictation.listening}
-              >
+              <Plus size={21} aria-hidden="true" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent side="top" className="w-max">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>语音听写</DropdownMenuLabel>
+                {dictation.listening ? (
+                  <DropdownMenuItem onClick={dictation.stop}>
+                    结束听写
+                  </DropdownMenuItem>
+                ) : (
+                  <>
+                    <DropdownMenuItem onClick={() => dictation.start("zh-CN")}>
+                      中文听写
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => dictation.start("en-US")}>
+                      英文听写
+                    </DropdownMenuItem>
+                  </>
+                )}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>快捷提问</DropdownMenuLabel>
                 {chatScenes.map(({ title, prompt }) => (
-                  <NativeSelectOption key={title} value={prompt}>
+                  <DropdownMenuItem
+                    key={title}
+                    disabled={dictation.listening}
+                    onClick={() => {
+                      setDraft((current) =>
+                        current ? current + "\n" + prompt : prompt,
+                      );
+                      setError("");
+                      focusInput();
+                    }}
+                  >
                     {title}
-                  </NativeSelectOption>
+                  </DropdownMenuItem>
                 ))}
-              </NativeSelectOptGroup>
-            </NativeSelect>
-          </div>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <ChatMessageInput
             ref={input}
             enterKeyHint="send"
@@ -467,9 +473,7 @@ export default function BoardChatInput({
           onClick={() => {
             setCollapsed(!collapsed);
             if (collapsed) {
-              requestAnimationFrame(() =>
-                input.current?.focus({ preventScroll: true }),
-              );
+              focusInput();
             } else if (dictation.listening) {
               dictation.stop();
             }

@@ -2,10 +2,7 @@ import { beijingDate } from "../../shared/planDates.mts";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -217,23 +214,17 @@ export default function SettingsPage({
             <div className="settings-list">
               <Label className="settings-row">
                 <span>计划总览侧栏组件</span>
-                <NativeSelect
+                <SelectField
                   className="sidebar-widget-select"
                   value={sidebarWidget}
-                  onChange={(event) => {
-                    const widget = event.currentTarget.value;
+                  items={Object.entries(sidebarWidgetOptions).map(
+                    ([value, label]) => ({ value, label }),
+                  )}
+                  onValueChange={(widget) => {
                     if (isSidebarWidgetId(widget))
                       onChangeSidebarWidget(widget);
                   }}
-                >
-                  {Object.entries(sidebarWidgetOptions).map(
-                    ([value, label]) => (
-                      <NativeSelectOption key={value} value={value}>
-                        {label}
-                      </NativeSelectOption>
-                    ),
-                  )}
-                </NativeSelect>
+                />
               </Label>
               <div className="settings-row">
                 <span>

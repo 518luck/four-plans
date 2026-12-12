@@ -232,7 +232,9 @@ export default function McpConfigPanel({
                       </p>
                       {needsAuthorization && <p>尚未授权工具</p>}
                       {allowed.length > 0 && (
-                        <p title={allowed.join("、")}>已授权 · {allowed.join("、")}</p>
+                        <p title={allowed.join("、")}>
+                          已授权 · {allowed.join("、")}
+                        </p>
                       )}
                     </div>
                     <div className="ai-chat-catalog-actions">
@@ -282,37 +284,37 @@ export default function McpConfigPanel({
               </p>
             )
           )}
-          <Button
-            variant="outline"
-            size="sm"
-            type="button"
-            className="mcp-config-json-toggle"
-            aria-controls="mcp-config-json"
-            aria-expanded={showJson}
-            onClick={() => setShowJson((open) => !open)}
-          >
-            {showJson ? "收起 JSON" : "编辑完整 JSON"}
-          </Button>
-          <Label
-            className="mcp-config-label"
-            id="mcp-config-json"
-            hidden={!showJson}
-          >
-            <span>MCP 配置 JSON</span>
-            <Textarea
-              value={draft}
-              onChange={({ target }) => {
-                setDraft(target.value);
-                setFeedback(undefined);
-              }}
-              placeholder={example}
-              disabled={baseline === undefined || saving}
-              aria-describedby="mcp-config-hint"
-              spellCheck={false}
-              autoComplete="off"
-              autoCapitalize="off"
-            />
-          </Label>
+          <Collapsible open={showJson} onOpenChange={setShowJson}>
+            <CollapsibleTrigger
+              render={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="mcp-config-json-toggle"
+                />
+              }
+            >
+              {showJson ? "收起 JSON" : "编辑完整 JSON"}
+            </CollapsibleTrigger>
+            <CollapsibleContent keepMounted id="mcp-config-json">
+              <Label className="mcp-config-label">
+                <span>MCP 配置 JSON</span>
+                <Textarea
+                  value={draft}
+                  onChange={({ target }) => {
+                    setDraft(target.value);
+                    setFeedback(undefined);
+                  }}
+                  placeholder={example}
+                  disabled={baseline === undefined || saving}
+                  aria-describedby="mcp-config-hint"
+                  spellCheck={false}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                />
+              </Label>
+            </CollapsibleContent>
+          </Collapsible>
           <p id="mcp-config-hint" className="mcp-config-hint">
             聊天支持 Streamable HTTP。请在 <code>allowedTools</code>{" "}
             中只列出你信任且允许自动调用的只读工具。未授权工具的自定义服务仅保存配置。

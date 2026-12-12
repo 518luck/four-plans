@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -95,7 +95,7 @@ export default function BoardChatModelSelect({
             <span className="min-w-0 flex-1 truncate text-left">
               {model?.label ?? placeholder}
             </span>
-            <ChevronRight data-icon="inline-end" />
+            <ChevronDown data-icon="inline-end" />
           </DropdownMenuTrigger>
           <DropdownMenuContent
             align="end"

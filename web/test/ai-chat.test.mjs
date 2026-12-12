@@ -25,9 +25,11 @@ const missing = { providerId: "removed", model: "other" };
 test("role menus only show disabled roles when identifying a saved selection", () => {
   const active = { id: "general", name: "通用助手", enabled: true };
   const off = { id: "custom_1", name: "旅行伙伴", enabled: false };
-  assert.deepEqual(chatRoleOptions([active, off]), [active]);
+  assert.deepEqual(chatRoleOptions([active, off]), [
+    { value: active.id, label: active.name, disabled: false },
+  ]);
   assert.deepEqual(chatRoleOptions([off], off.id), [
-    { ...off, name: "旅行伙伴（已停用）" },
+    { value: off.id, label: "旅行伙伴（已停用）", disabled: true },
   ]);
   assert.deepEqual(chatRoleOptions([off]), []);
 });

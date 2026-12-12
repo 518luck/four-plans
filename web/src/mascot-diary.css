@@ -445,6 +445,48 @@ button.diary-gallery-caption::after {
   background: var(--surface-muted);
 }
 
+/* Crepe 的代码语言列表常驻定位容器，斜杠菜单和表格操作通过 display 开合。 */
+.diary-markdown-body .language-picker {
+  transition: var(--popup-transition);
+  transform-origin: top left;
+}
+
+.diary-markdown-body .milkdown-code-block .tools .language-button .expand-icon {
+  transition: transform var(--disclosure-transition);
+}
+
+.diary-markdown-body :is(.milkdown-slash-menu, .cell-handle .button-group) {
+  transition:
+    var(--popup-transition),
+    display var(--disclosure-transition) allow-discrete;
+}
+
+/* 手柄上的文字选择会触发表格重绘，打断行列菜单的收起动画。 */
+.diary-markdown-body .ProseMirror .cell-handle[draggable] {
+  user-select: none;
+}
+
+.diary-markdown-body .cell-handle .button-group {
+  --popup-offset: 0 4px;
+}
+
+.diary-markdown-body .language-button[data-expanded="false"] + .language-picker,
+.diary-markdown-body
+  :is(.milkdown-slash-menu, .cell-handle .button-group)[data-show="false"] {
+  pointer-events: none;
+  opacity: 0;
+  translate: var(--popup-offset, 0 -4px);
+  scale: 0.98;
+}
+
+@starting-style {
+  .diary-markdown-body :is(.milkdown-slash-menu, .cell-handle .button-group) {
+    opacity: 0;
+    translate: var(--popup-offset, 0 -4px);
+    scale: 0.98;
+  }
+}
+
 .diary-markdown-body details {
   margin: 0.5em 0;
   padding: 0.45em 0.75em;
@@ -460,6 +502,31 @@ button.diary-gallery-caption::after {
 
 .diary-markdown-body details:not([open]) > summary {
   margin-bottom: -0.45em;
+}
+
+@supports (interpolate-size: allow-keywords) and
+  selector(details::details-content) {
+  @media (prefers-reduced-motion: no-preference) {
+    .diary-markdown-body details > summary {
+      transition: margin-bottom var(--disclosure-transition);
+    }
+
+    .diary-markdown-body details::details-content {
+      interpolate-size: allow-keywords;
+      overflow: clip;
+      height: 0;
+      opacity: 0;
+      transition:
+        height var(--disclosure-transition),
+        opacity var(--disclosure-transition),
+        content-visibility var(--disclosure-transition) allow-discrete;
+    }
+
+    .diary-markdown-body details[open]::details-content {
+      height: auto;
+      opacity: 1;
+    }
+  }
 }
 
 .diary-markdown-body summary > p {

@@ -1,15 +1,17 @@
-import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useEffect, useRef, useState } from "react";
-import { Minus } from "lucide-react";
+import { Minus, Smile } from "lucide-react";
 import type {
   MascotChatSettings,
   SmallTalkScene,
@@ -27,7 +29,6 @@ import {
   openingText,
   socialOpeningDelay,
 } from "../../shared/planConversation.mts";
-import { isInOpenSelect } from "./interactions";
 import { speakMascot } from "./mascotSpeech";
 import { generateMascotSmallTalk } from "./api";
 
@@ -68,7 +69,7 @@ export default function MascotPersonalityTester({
   settings,
   voice,
   onSave,
-  onClose,
+  onOpenChange,
   saving,
   error,
 }: {
@@ -78,7 +79,7 @@ export default function MascotPersonalityTester({
   onSave: (
     settings: Pick<MascotChatSettings, "personality" | "personalityOverrides">,
   ) => Promise<boolean>;
-  onClose: () => void;
+  onOpenChange: (open: boolean) => void;
   saving: boolean;
   error?: string;
 }) {
@@ -112,9 +113,7 @@ export default function MascotPersonalityTester({
   const generation = useRef<AbortController | null>(null);
   const recent = useRef<string[]>([]);
   const stop = useRef<(() => void) | null>(null);
-  const body = useRef<HTMLDivElement>(null);
-  const select = useRef<HTMLSelectElement>(null);
-  const opener = useRef<HTMLElement | null>(null);
+  const select = useRef<HTMLButtonElement>(null);
   useEffect(
     () => () => {
       stop.current?.();
@@ -124,14 +123,7 @@ export default function MascotPersonalityTester({
   );
 
   useEffect(() => {
-    if (open) {
-      opener.current =
-        document.activeElement instanceof HTMLElement
-          ? document.activeElement
-          : null;
-      body.current?.scrollTo({ top: 0 });
-      select.current?.focus({ preventScroll: true });
-    } else {
+    if (!open) {
       stop.current?.();
       generation.current?.abort();
       setCountdown(null);
@@ -170,12 +162,6 @@ export default function MascotPersonalityTester({
     clearTest();
     setSaved(false);
     setEdits({ ...edits, [personality]: { ...draft, ...changes } });
-  }
-
-  function collapse() {
-    if (saving) return;
-    opener.current?.focus({ preventScroll: true });
-    onClose();
   }
 
   async function save() {
@@ -256,28 +242,35 @@ export default function MascotPersonalityTester({
   }
 
   return (
-    <Sheet
+    <Popover
       open={open}
-      modal={false}
-      onOpenChange={(next, details) => {
-        if (
-          !next &&
-          !(
-            details.reason === "escape-key" &&
-            isInOpenSelect(details.event.target)
-          )
-        )
-          collapse();
+      onOpenChange={(next) => {
+        if (!saving) onOpenChange(next);
       }}
     >
-      <SheetContent
-        side="right"
-        showCloseButton={false}
-        className="mascot-tester-window"
-        id="mascot-personality-tester"
+      <PopoverTrigger
+        render={
+          <Button
+            variant="outline"
+            className="mascot-personality-shortcut"
+            aria-label="调整聊天性格"
+            title="调整聊天性格"
+            disabled={saving}
+          />
+        }
+      >
+        <Smile size={17} aria-hidden="true" />
+        <span>{personalities[settings.personality].label}</span>
+      </PopoverTrigger>
+      <PopoverContent
+        side="top"
+        align="end"
+        sideOffset={12}
+        initialFocus={select}
+        className="mascot-tester-window gap-0 p-0"
       >
         <header className="mascot-tester-header">
-          <SheetTitle>性格调试</SheetTitle>
+          <PopoverTitle>性格调试</PopoverTitle>
           <Button
             variant="ghost"
             size="icon-sm"
@@ -285,7 +278,7 @@ export default function MascotPersonalityTester({
             aria-label="收起性格调试"
             title="收起"
             disabled={saving}
-            onClick={collapse}
+            onClick={() => onOpenChange(false)}
           >
             <Minus size={17} aria-hidden="true" />
           </Button>
@@ -297,28 +290,25 @@ export default function MascotPersonalityTester({
             void save();
           }}
         >
-          <div ref={body} className="mascot-tester-body" inert={saving}>
+          <div className="mascot-tester-body" inert={saving}>
             <section className="mascot-tester-section">
               <Label>
                 聊天性格
-                <NativeSelect
+                <SelectField
                   ref={select}
                   aria-label="聊天性格"
                   value={personality}
                   disabled={saving}
-                  onChange={({ target }) => {
-                    if (!isPersonality(target.value)) return;
+                  items={Object.entries(personalities).map(
+                    ([value, preset]) => ({ value, label: preset.label }),
+                  )}
+                  onValueChange={(value) => {
+                    if (!isPersonality(value)) return;
                     clearTest();
                     setSaved(false);
-                    setSelection(target.value);
+                    setSelection(value);
                   }}
-                >
-                  {Object.entries(personalities).map(([id, preset]) => (
-                    <NativeSelectOption key={id} value={id}>
-                      {preset.label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                />
               </Label>
               <p className="mascot-tester-hint">
                 保存后切换到所选性格，调整按性格保存。
@@ -381,20 +371,18 @@ export default function MascotPersonalityTester({
             <section className="mascot-tester-section">
               <h3>场景测试</h3>
               <div className="mascot-tester-actions">
-                <NativeSelect
+                <SelectField
                   aria-label="测试场景"
                   value={scene}
-                  onChange={({ target }) => {
+                  items={Object.entries(scenes).map(([value, label]) => ({
+                    value,
+                    label,
+                  }))}
+                  onValueChange={(value) => {
                     clearTest();
-                    setScene(target.value as Scene);
+                    setScene(value as Scene);
                   }}
-                >
-                  {Object.entries(scenes).map(([id, label]) => (
-                    <NativeSelectOption key={id} value={id}>
-                      {label}
-                    </NativeSelectOption>
-                  ))}
-                </NativeSelect>
+                />
                 <Button
                   variant="outline"
                   size="sm"
@@ -561,7 +549,7 @@ export default function MascotPersonalityTester({
                 setEdits({});
                 setSelection(undefined);
                 setSaved(false);
-                collapse();
+                onOpenChange(false);
               }}
             >
               取消
@@ -575,7 +563,7 @@ export default function MascotPersonalityTester({
             </Button>
           </footer>
         </form>
-      </SheetContent>
-    </Sheet>
+      </PopoverContent>
+    </Popover>
   );
 }

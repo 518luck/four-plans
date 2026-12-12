@@ -5,14 +5,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import SelectField from "./SelectField";
 import { Children, isValidElement, useState } from "react";
 import { CalendarDays } from "lucide-react";
 import { DateTime } from "luxon";
@@ -64,39 +57,21 @@ function DiaryCalendarSelect({
   const month = DateTime.fromJSDate(months[0].date, { zone: diaryTimeZone });
   const isMonth = part === "month";
   return (
-    <Select
-      items={options}
+    <SelectField
+      items={options ?? []}
       value={isMonth ? month.month - 1 : month.year}
       disabled={disabled}
+      size="sm"
+      className="w-fit shrink-0 gap-1 border-0 px-1 font-medium shadow-none hover:bg-muted aria-expanded:bg-muted dark:bg-transparent dark:hover:bg-muted dark:aria-expanded:bg-muted"
+      contentClassName="max-h-[min(16rem,var(--available-height))] min-w-24"
+      aria-label={label}
       onValueChange={(value) => {
-        if (value === null) return;
         const nextMonth = month.set(
           isMonth ? { month: value + 1 } : { year: value },
         );
         goToMonth(nextMonth.toJSDate());
       }}
-    >
-      <SelectTrigger
-        size="sm"
-        className="shrink-0 gap-1 border-0 px-1 font-medium shadow-none hover:bg-muted aria-expanded:bg-muted dark:bg-transparent dark:hover:bg-muted dark:aria-expanded:bg-muted"
-        aria-label={label}
-      >
-        <SelectValue />
-      </SelectTrigger>
-      <SelectContent
-        align="start"
-        alignItemWithTrigger={false}
-        className="max-h-[min(16rem,var(--available-height))] min-w-24"
-      >
-        <SelectGroup>
-          {options?.map(({ value, label, disabled }) => (
-            <SelectItem key={value} value={value} disabled={disabled}>
-              {label}
-            </SelectItem>
-          ))}
-        </SelectGroup>
-      </SelectContent>
-    </Select>
+    />
   );
 }
 

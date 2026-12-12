@@ -2,14 +2,7 @@ import { addDays, inclusiveDays } from "../../shared/planDates.mts";
 import { useId, useState } from "react";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import SelectField from "./SelectField";
 import { RECURRING_MAX_DAYS } from "../../shared/contracts";
 import DatePicker from "./DatePicker";
 
@@ -93,27 +86,13 @@ export default function RecurringScheduleFields({
       />
       <Field>
         <FieldLabel htmlFor={modeId}>持续方式</FieldLabel>
-        <Select
+        <SelectField
+          id={modeId}
           items={durationModes}
           value={schedule.mode}
           disabled={busy}
-          onValueChange={(value) => {
-            if (value !== null) schedule.changeMode(value);
-          }}
-        >
-          <SelectTrigger id={modeId} className="w-full">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent align="start" alignItemWithTrigger={false}>
-            <SelectGroup>
-              {durationModes.map(({ value, label }) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+          onValueChange={schedule.changeMode}
+        />
       </Field>
       {schedule.mode === "days" ? (
         <Field data-invalid={!schedule.daysValid}>

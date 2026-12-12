@@ -1,10 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 import {
   DOUBAO_SPEECH_ID,
   modelKind,
@@ -414,27 +411,19 @@ function LlmProviderForm({
           </Label>
           <Label>
             接口协议
-            <NativeSelect
+            <SelectField
               value={nativeApi ?? draft.protocol}
               disabled={kind === "speech"}
-              onChange={(event) =>
-                edit({
-                  protocol: event.target.value as QuitAdviceProtocol,
-                  models: [],
-                })
+              items={[
+                ...Object.entries(LLM_PROTOCOL_LABELS).map(
+                  ([value, label]) => ({ value, label }),
+                ),
+                ...(nativeApi ? [{ value: nativeApi, label: "原生语音" }] : []),
+              ]}
+              onValueChange={(value) =>
+                edit({ protocol: value as QuitAdviceProtocol, models: [] })
               }
-            >
-              {Object.entries(LLM_PROTOCOL_LABELS).map(([value, label]) => (
-                <NativeSelectOption key={value} value={value}>
-                  {label}
-                </NativeSelectOption>
-              ))}
-              {nativeApi && (
-                <NativeSelectOption value={nativeApi}>
-                  原生语音
-                </NativeSelectOption>
-              )}
-            </NativeSelect>
+            />
           </Label>
           <Label>
             模型 API 地址

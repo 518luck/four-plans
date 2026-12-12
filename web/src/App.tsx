@@ -21,6 +21,11 @@ import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import ConfirmDialog from "./ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import {
   useCallback,
@@ -43,7 +48,6 @@ import {
   LogOut,
   RotateCw,
   Monitor,
-  Smile,
 } from "lucide-react";
 import {
   ArrowRight,
@@ -83,7 +87,6 @@ import {
   type AccountUser,
   type TaskTag,
 } from "../../shared/contracts";
-import { personalities } from "../../shared/mascotPersonalities.mts";
 import AccountAvatar from "./AccountAvatar";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import SidebarQuickRail, {
@@ -1755,29 +1758,34 @@ export default function App() {
                             </div>
                           )}
                           {completed.length > 0 && (
-                            <div className="completed-group">
-                              <Button
-                                variant="ghost"
-                                className="completed-toggle"
-                                aria-expanded={completedExpanded[bucket]}
-                                aria-controls={`completed-${bucket}`}
-                                onClick={() =>
-                                  setCompletedExpanded((expanded) => ({
-                                    ...expanded,
-                                    [bucket]: !expanded[bucket],
-                                  }))
+                            <Collapsible
+                              className="completed-group"
+                              open={completedExpanded[bucket]}
+                              onOpenChange={(open) =>
+                                setCompletedExpanded((expanded) => ({
+                                  ...expanded,
+                                  [bucket]: open,
+                                }))
+                              }
+                            >
+                              <CollapsibleTrigger
+                                render={
+                                  <Button
+                                    variant="ghost"
+                                    className="completed-toggle"
+                                  />
                                 }
                               >
                                 <ChevronDown size={13} />
                                 已完成 {completed.length} 项
-                              </Button>
-                              <div
+                              </CollapsibleTrigger>
+                              <CollapsibleContent
+                                keepMounted
                                 id={`completed-${bucket}`}
-                                hidden={!completedExpanded[bucket]}
                               >
                                 {completed.map((task) => row(task, bucket))}
-                              </div>
-                            </div>
+                              </CollapsibleContent>
+                            </Collapsible>
                           )}
                         </motion.div>
                       </motion.article>
@@ -1820,23 +1828,6 @@ export default function App() {
       </div>
       {mascotSettings.settings && (
         <div className="mascot-personality-dock">
-          <Button
-            variant="outline"
-            type="button"
-            className="mascot-personality-shortcut"
-            aria-label="调整聊天性格"
-            aria-haspopup="dialog"
-            aria-expanded={personalityTesting}
-            aria-controls="mascot-personality-tester"
-            title="调整聊天性格"
-            disabled={mascotSettings.saving}
-            onClick={() => setPersonalityTesting((open) => !open)}
-          >
-            <Smile size={17} aria-hidden="true" />
-            <span>
-              {personalities[mascotSettings.settings.personality].label}
-            </span>
-          </Button>
           <MascotPersonalityTester
             open={personalityTesting}
             settings={mascotSettings.settings}
@@ -1847,7 +1838,7 @@ export default function App() {
                 ? mascotSettings.saveError.message
                 : undefined
             }
-            onClose={() => setPersonalityTesting(false)}
+            onOpenChange={setPersonalityTesting}
             onSave={(settings) => mascotSettings.save(settings, "personality")}
           />
         </div>

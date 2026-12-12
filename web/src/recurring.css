@@ -549,10 +549,6 @@
   border-radius: max(0px, var(--panel-radius) - 1px);
 }
 
-.punch-notes [aria-expanded="true"] svg {
-  transform: rotate(180deg);
-}
-
 .punch-wall-notes {
   padding: 2px 14px 14px;
   color: var(--secondary);

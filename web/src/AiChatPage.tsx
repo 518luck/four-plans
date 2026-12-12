@@ -24,10 +24,15 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import {
-  NativeSelect,
-  NativeSelectOption,
-  NativeSelectOptGroup,
-} from "@/components/ui/native-select";
+  Select,
+  SelectContent,
+  SelectGroup,
+  SelectItem,
+  SelectLabel,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import SelectField from "./SelectField";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -72,7 +77,7 @@ import {
   sendAiChatMessage,
   updateAiChatSession,
 } from "./api";
-import AiChatRoleOptions from "./AiChatRoleOptions";
+import { chatRoleOptions } from "./aiChatRoles";
 import ChatMarkdown from "./ChatMarkdown";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import DiaryPage from "./DiaryPage";
@@ -596,73 +601,74 @@ export default function AiChatPage({
   }
 
   const roleSelect = (
-    <NativeSelect
-      className="ai-chat-select ai-chat-role"
+    <SelectField
+      className="ai-chat-select w-fit"
       aria-label="输入栏助手角色"
       value={persona ?? ""}
       disabled={busy || !roles}
-      onChange={({ target }) => {
-        if (target.value === "__manage_roles") openRoleCatalog();
-        else changeOptions({ persona: target.value });
+      items={[
+        ...(!roles?.some(({ id }) => id === persona)
+          ? [
+              {
+                value: persona ?? "",
+                label: roleLoadError ? "角色读取失败" : "默认身份",
+                disabled: true,
+              },
+            ]
+          : []),
+        ...chatRoleOptions(roles ?? [], persona),
+        { value: "__manage_roles", label: "管理角色…" },
+      ]}
+      onValueChange={(value) => {
+        if (value === "__manage_roles") openRoleCatalog();
+        else changeOptions({ persona: value });
       }}
-    >
-      {!roles?.some(({ id }) => id === persona) && (
-        <NativeSelectOption value={persona ?? ""} disabled>
-          {roleLoadError ? "角色读取失败" : "默认身份"}
-        </NativeSelectOption>
-      )}
-      <AiChatRoleOptions roles={roles} selected={persona} />
-      <NativeSelectOption value="__manage_roles">管理角色…</NativeSelectOption>
-    </NativeSelect>
+    />
   );
 
   const modelSelect = (
-    <NativeSelect
-      className="ai-chat-select ai-chat-model"
-      aria-label="输入栏模型"
+    <Select
       disabled={busy || modelsLoading || modelOptions.length === 0}
-      value={selected ? bindingValue(selected) : ""}
-      title={
-        selectedModel && selectedProvider
-          ? `${selectedProvider.name} · ${selectedModel.id}`
-          : undefined
-      }
-      onChange={(event) => {
+      value={selected ? bindingValue(selected) : null}
+      onValueChange={(value) => {
         const binding = modelOptions.find(
-          (item) => bindingValue(item) === event.target.value,
+          (item) => bindingValue(item) === value,
         );
         if (binding) changeOptions(binding);
       }}
     >
-      <Button variant="ghost" type="button">
-        <span className="ai-chat-model-value">
+      <SelectTrigger
+        className="ai-chat-select ai-chat-model"
+        aria-label="输入栏模型"
+        title={
+          selectedModel && selectedProvider
+            ? `${selectedProvider.name} · ${selectedModel.id}`
+            : undefined
+        }
+      >
+        <SelectValue placeholder={modelsLoading ? "加载模型…" : "选择模型"}>
           {selectedProvider && selectedModel
             ? `${selectedProvider.name} · ${selectedModel.label}`
-            : modelsLoading
-              ? "加载模型…"
-              : "选择模型"}
-        </span>
-      </Button>
-      {!selected && (
-        <NativeSelectOption value="" disabled>
-          {modelsLoading ? "加载模型…" : "选择模型"}
-        </NativeSelectOption>
-      )}
-      {modelGroups.map((provider) => (
-        <NativeSelectOptGroup key={provider.id} label={provider.name}>
-          <legend>{provider.name}</legend>
-          {provider.models.map(({ id, label }) => (
-            <NativeSelectOption
-              key={id}
-              value={bindingValue({ providerId: provider.id, model: id })}
-              title={id}
-            >
-              {label}
-            </NativeSelectOption>
-          ))}
-        </NativeSelectOptGroup>
-      ))}
-    </NativeSelect>
+            : undefined}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent>
+        {modelGroups.map((provider) => (
+          <SelectGroup key={provider.id}>
+            <SelectLabel>{provider.name}</SelectLabel>
+            {provider.models.map(({ id, label }) => (
+              <SelectItem
+                key={id}
+                value={bindingValue({ providerId: provider.id, model: id })}
+                title={id}
+              >
+                {label}
+              </SelectItem>
+            ))}
+          </SelectGroup>
+        ))}
+      </SelectContent>
+    </Select>
   );
 
   function renderHistory() {
@@ -834,16 +840,18 @@ export default function AiChatPage({
   ] as const;
 
   return (
-    <section className="ai-chat" aria-label="AI 聊天工作区">
-      {drawerOpen && (
-        <Button
-          variant="ghost"
-          type="button"
-          className="ai-chat-scrim"
-          aria-label="关闭聊天侧栏"
-          onClick={() => setDrawerOpen(false)}
-        />
-      )}
+    <section
+      className="ai-chat"
+      aria-label="AI 聊天工作区"
+      data-drawer-open={drawerOpen}
+    >
+      <Button
+        variant="ghost"
+        type="button"
+        className="ai-chat-scrim"
+        aria-label="关闭聊天侧栏"
+        onClick={() => setDrawerOpen(false)}
+      />
       <header className="ai-chat-topbar workspace-header">
         <WorkspaceBreadcrumb
           page={pageLabel[section]}
@@ -880,12 +888,7 @@ export default function AiChatPage({
         )}
       </header>
 
-      <aside
-        id={historyId}
-        className="ai-chat-history"
-        aria-label="聊天侧栏"
-        data-drawer-open={drawerOpen}
-      >
+      <aside id={historyId} className="ai-chat-history" aria-label="聊天侧栏">
         <div className="ai-chat-sidebar-top">
           <Button
             variant="ghost"
@@ -913,19 +916,21 @@ export default function AiChatPage({
                 aria-hidden="true"
               />
             </CollapsibleTrigger>
-            <CollapsibleContent className="ai-chat-assistant-links">
-              {assistantLinks.map(({ id, icon: Icon }) => (
-                <Button
-                  variant="ghost"
-                  key={id}
-                  type="button"
-                  className="ai-chat-sidebar-entry"
-                  aria-current={section === id ? "page" : undefined}
-                  onClick={() => openSection(id)}
-                >
-                  <Icon size={14} aria-hidden="true" /> {pageLabel[id]}
-                </Button>
-              ))}
+            <CollapsibleContent>
+              <div className="ai-chat-assistant-links">
+                {assistantLinks.map(({ id, icon: Icon }) => (
+                  <Button
+                    variant="ghost"
+                    key={id}
+                    type="button"
+                    className="ai-chat-sidebar-entry"
+                    aria-current={section === id ? "page" : undefined}
+                    onClick={() => openSection(id)}
+                  >
+                    <Icon size={14} aria-hidden="true" /> {pageLabel[id]}
+                  </Button>
+                ))}
+              </div>
             </CollapsibleContent>
           </Collapsible>
           <Button

@@ -23,14 +23,7 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import SelectField from "./SelectField";
 import {
   Table,
   TableBody,
@@ -186,32 +179,17 @@ export default function TrashPlanList({
             }}
           />
         </InputGroup>
-        <Select
+        <SelectField
           items={planTypes}
           value={type}
+          aria-label="按计划类型筛选"
+          className="w-fit min-w-26"
+          contentClassName="min-w-0"
           onValueChange={(value) => {
-            if (value === null) return;
             setType(value);
             changePage(1);
           }}
-        >
-          <SelectTrigger aria-label="按计划类型筛选" className="min-w-26">
-            <SelectValue />
-          </SelectTrigger>
-          <SelectContent
-            align="start"
-            alignItemWithTrigger={false}
-            className="min-w-0"
-          >
-            <SelectGroup>
-              {planTypes.map(({ value, label }) => (
-                <SelectItem key={value} value={value}>
-                  {label}
-                </SelectItem>
-              ))}
-            </SelectGroup>
-          </SelectContent>
-        </Select>
+        />
         {selectedRows.length > 0 && (
           <Button
             type="button"

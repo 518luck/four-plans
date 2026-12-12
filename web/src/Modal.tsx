@@ -9,7 +9,6 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { cn } from "cn";
-import { isInOpenSelect } from "./interactions";
 
 export default function Modal({
   title,
@@ -26,16 +25,8 @@ export default function Modal({
   return (
     <Dialog
       open
-      onOpenChange={(open, details) => {
-        if (
-          !open &&
-          !(
-            details.reason === "escape-key" &&
-            isInOpenSelect(details.event.target)
-          )
-        ) {
-          onClose();
-        }
+      onOpenChange={(open) => {
+        if (!open) onClose();
       }}
     >
       <DialogContent

@@ -52,14 +52,6 @@ const DIGIT_SPRING = {
   mass: 0.8,
 } as const;
 
-export function isInOpenSelect(target: EventTarget | null): boolean {
-  return (
-    target instanceof Element &&
-    CSS.supports("selector(select:open)") &&
-    target.closest("select:open") !== null
-  );
-}
-
 export type BoopFaceActivity = {
   waiting?: boolean;
   typing?: boolean;

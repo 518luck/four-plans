@@ -152,7 +152,7 @@
   max-width: 54%;
 }
 
-.sidebar-widget-select select {
+.sidebar-widget-select {
   padding-block: 7px;
   font-size: 13px;
 }
@@ -196,7 +196,7 @@
 }
 
 .settings-section .settings-field-group input,
-.settings-section .settings-field-group select {
+.settings-section .settings-field-group [data-slot="select-trigger"] {
   background-color: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--theme-radius-md, 8px);
@@ -204,11 +204,6 @@
   padding: 9px 12px;
   width: 100%;
   box-sizing: border-box;
-}
-
-.settings-section .settings-field-group select {
-  padding-right: 32px;
-  background-position: right 10px center;
 }
 
 .settings-reminder-actions {

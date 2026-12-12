@@ -1,9 +1,6 @@
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Label } from "@/components/ui/label";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 import { Button } from "@/components/ui/button";
 import type { MouseEvent } from "react";
 import { flushSync } from "react-dom";
@@ -60,15 +57,16 @@ export default function ThemeSettings({
       <div className="theme-settings-toolbar">
         <Label>
           外观模式
-          <NativeSelect
+          <SelectField
             value={mode === "system" ? "system" : "custom"}
-            onChange={(event) =>
-              setMode(event.target.value === "system" ? "system" : theme)
+            onValueChange={(next) =>
+              setMode(next === "system" ? "system" : theme)
             }
-          >
-            <NativeSelectOption value="system">跟随系统</NativeSelectOption>
-            <NativeSelectOption value="custom">自定义</NativeSelectOption>
-          </NativeSelect>
+            items={[
+              { value: "system", label: "跟随系统" },
+              { value: "custom", label: "自定义" },
+            ]}
+          />
         </Label>
         <Button variant="outline" size="sm" type="button" onClick={reset}>
           恢复默认

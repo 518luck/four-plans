@@ -22,6 +22,7 @@ import {
   useRef,
   useState,
   type ClipboardEvent,
+  type KeyboardEvent,
   type MouseEvent,
 } from "react";
 import { createPortal } from "react-dom";
@@ -90,9 +91,51 @@ function scrollToDiaryAnchor(editor: HTMLElement, fragment: string) {
     scrollArea.getBoundingClientRect().top;
 }
 
+// Crepe 关闭语言选择器时立即卸载列表。仅在打开期间观察这个容器，
+// 让已移除的列表以不可交互状态完成容器的收起过渡。
+function animateLanguageMenu(picker: Element) {
+  const observer = new MutationObserver((changes) => {
+    for (const change of changes) {
+      const list = change.removedNodes[0];
+      if (!(list instanceof HTMLElement) || list.inert) continue;
+      observer.disconnect();
+      list.inert = true;
+      picker.append(list);
+      const animations = picker.getAnimations();
+      void Promise.allSettled(
+        animations.map((animation) => animation.finished),
+      ).then(() => list.remove());
+    }
+  });
+  observer.observe(picker, { childList: true });
+}
+
+function handleEditorKeyDown(event: KeyboardEvent<HTMLDivElement>) {
+  if (event.key !== "Escape" || event.nativeEvent.isComposing) return;
+  // 斜杠菜单会在 window 的捕获阶段先处理 Escape。
+  if (event.defaultPrevented) {
+    event.stopPropagation();
+    return;
+  }
+  const trigger = event.currentTarget.querySelector<HTMLButtonElement>(
+    '.language-button[data-expanded="true"]',
+  );
+  if (trigger) {
+    event.preventDefault();
+    event.stopPropagation();
+    trigger.click();
+    trigger.focus({ preventScroll: true });
+  }
+}
+
 function handleDiaryEditorClick(event: MouseEvent<HTMLDivElement>) {
   const { target } = event;
   if (!(target instanceof Element)) return;
+  const language = target.closest('.language-button[data-expanded="false"]');
+  if (language?.nextElementSibling) {
+    animateLanguageMenu(language.nextElementSibling);
+    return;
+  }
   if (target.closest("button.preview-toggle-button")) {
     // The editor's preview button sits inside the diary form.
     event.preventDefault();
@@ -450,6 +493,7 @@ export default function DiaryMarkdownEditor({
           className="diary-markdown-body"
           hidden={mode !== "rich-text"}
           onClickCapture={handleDiaryEditorClick}
+          onKeyDownCapture={handleEditorKeyDown}
           onPasteCapture={pasteDiary}
         />
         <div

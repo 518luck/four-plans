@@ -8,6 +8,8 @@
 | 写入 | `POST /api/diary` 新建，`PUT /api/diary/{id}` 按版本令牌编辑              | `PUT /api/assistant/diary?date=…`，版本 0 首次保存，之后按整数版本更新 |
 | 浏览 | [日记列表](../../web/src/DiaryGallery.tsx)按日期、ID 倒序分页，可按月筛选 | [日记墙](../../web/src/DiaryWall.tsx)按月显示，有活动的日期可展示预览  |
 
+日记和[计划编辑器](../../web/src/TaskEditor.tsx)共用 Markdown 菜单的开合动画。按 Esc 时优先收起斜杠菜单或代码语言列表，保留编辑窗口和草稿。语言列表在收起时立即停止交互，动画结束后移除。
+
 ## 保存与冲突
 
 - [createPersonalDiary](../../cloudflare/src/diaryNotes.ts) 拒绝空白新稿。[创建请求唯一索引](../../cloudflare/migrations/0026_personal_diary_create_request.sql) 让相同 `requestId` 的重试取回已保存的条目。若首次提交未收到响应、重试前又修改了草稿，前端先核对首次提交，再按 ID 和版本更新。

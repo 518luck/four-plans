@@ -1,7 +1,4 @@
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import SelectField from "./SelectField";
 
 export default function ReminderAdvanceSelect({
   id,
@@ -15,18 +12,18 @@ export default function ReminderAdvanceSelect({
   onChange: (minutes: number) => void;
 }) {
   return (
-    <NativeSelect
+    <SelectField
       id={id}
       value={value}
       disabled={disabled}
-      onChange={(event) => onChange(Number(event.target.value))}
-    >
-      <NativeSelectOption value={0}>准时提醒</NativeSelectOption>
-      {[5, 15, 30].map((minutes) => (
-        <NativeSelectOption key={minutes} value={minutes}>
-          提前 {minutes} 分钟
-        </NativeSelectOption>
-      ))}
-    </NativeSelect>
+      onValueChange={onChange}
+      items={[
+        { value: 0, label: "准时提醒" },
+        ...[5, 15, 30].map((minutes) => ({
+          value: minutes,
+          label: `提前 ${minutes} 分钟`,
+        })),
+      ]}
+    />
   );
 }
