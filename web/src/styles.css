@@ -1066,13 +1066,21 @@ summary {
 }
 .day-date {
   flex: 1;
+  min-width: 0;
+}
+.day-date .overview-label span {
+  margin-left: 0.6em;
+  padding-left: 0.6em;
+  border-left: 1px solid var(--border);
+  white-space: nowrap;
+  color: var(--accent);
+  font-weight: 500;
 }
 .day-date p {
-  font-size: 10px;
-  color: var(--muted);
-  line-height: 1.9;
-  margin-top: 9px;
-  max-width: 210px;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  margin-top: 8px;
 }
 
 .statistics-loading {
@@ -2024,12 +2032,6 @@ summary {
     gap: 20px;
     padding: 14px 16px;
   }
-  .day-date {
-    display: none;
-  }
-  .overview-divider {
-    display: none;
-  }
   .day-progress {
     flex: 0.8;
     max-width: 185px;
@@ -2233,6 +2235,9 @@ summary {
   }
   .overview-divider {
     height: 35px;
+  }
+  .day-date p {
+    font-size: 12px;
   }
   .board-grid {
     --board-card-height: 270px;

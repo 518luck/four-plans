@@ -1088,6 +1088,7 @@ export default function App() {
   };
   const taskTagsById = new Map(board?.taskTags.map((tag) => [tag.id, tag]));
   const todayTasks = currentBoard?.buckets.today || [];
+  const todayFocus = todayTasks.find((task) => !task.done);
   const completedToday = todayTasks.filter((task) => task.done).length;
   const ratio = todayTasks.length
     ? Math.round((completedToday / todayTasks.length) * 100)
@@ -1600,8 +1601,20 @@ export default function App() {
                 <div className="day-date">
                   <span className="overview-label">
                     {dateLabel(anchor, true)}
+                    {todayFocus && <span>今日重点</span>}
                   </span>
-                  <p>把有限的精力，留给真正重要的事。</p>
+                  {currentBoard && (
+                    <p
+                      className="truncate"
+                      title={todayFocus?.title}
+                      aria-live="polite"
+                    >
+                      {todayFocus?.title ??
+                        (todayTasks.length
+                          ? "今日计划已全部完成"
+                          : "今天暂无计划")}
+                    </p>
+                  )}
                 </div>
               </section>
               <LayoutGroup>

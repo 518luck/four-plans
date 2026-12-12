@@ -10,6 +10,8 @@
 - 普通任务若属于「今天计划」或「三天计划」，且在查询日之后一两天开始，会预先显示在三天格，原始 `bucket` 和 `date` 保持不变。过期的普通任务若未完成就显示在回收站，已完成则从看板隐藏。
 - 手动删除写入 `deletedAt`。[statistics](../../cloudflare/src/domain.ts) 排除手动删除的任务，但仅因逾期进入回收站的任务仍计入总数。热力图按 `completedAt` 归日，同文件的 `dayDetail` 按查询日的「今天计划」计算未完成项。
 
+看板顶部「今日重点」与「今日进度」共用当天的 `buckets.today`。[App.tsx](../../web/src/App.tsx) 的 `todayFocus` 取第一项未完成任务，沿用 [readTasks](../../cloudflare/src/tasks.ts) 和 [BoardUpdates](../../web/src/boardUpdates.ts) 的星级降序及同星级顺序。勾选、改星和失败回滚时，重点随列表更新。看板加载后区分暂无计划和全部完成。
+
 ## 写入与刷新
 
 1. [App.tsx](../../web/src/App.tsx) 的 `update` 提交任务版本和改动。[BoardUpdates](../../web/src/boardUpdates.ts) 将待确认改动叠加到已确认数据上。勾选和星级立即显示，换格或改期则等待服务器返回新看板后再定位。
@@ -18,5 +20,7 @@
 4. [restoreTrashTask 与 purgeTrashTask](../../cloudflare/src/tasks.ts) 先确认任务仍在回收站。普通计划恢复到所选格，以今天重新起算。永久删除会移除任务行。[批量删除](../../web/src/api.ts) 排除已由持久计划整体删除的打卡项，并报告部分失败。
 
 ## 验证
+
+在桌面和手机上给「今天计划」添加两项不同星级的任务。确认顶部显示高星项，调整星级后跟随列表首项。勾选重点后检查下一项，全部勾选后再撤销一项，确认重点恢复。
 
 运行 `make test`，重点看[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)和[批量删除](../../web/test/trash-purge.test.mjs)。

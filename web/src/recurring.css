@@ -607,9 +607,6 @@
   min-width: 0;
   text-align: left;
 }
-.day-date p {
-  overflow-wrap: anywhere;
-}
 @media (max-width: 900px) {
   .profile-open {
     gap: 9px;
