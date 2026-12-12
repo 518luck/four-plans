@@ -61,7 +61,7 @@ export default function ChatMorePanel({
   });
   const searchLabel =
     tab === "mcp"
-      ? "搜索 MCP 服务"
+      ? "搜索 MCP 服务或工具"
       : `搜索${tabs.find(({ id }) => id === tab)?.name}`;
 
   function setSearch(value: string) {

@@ -1,9 +1,5 @@
 import { Badge } from "@/components/ui/badge";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
+import { Button } from "@/components/ui/button";
 import {
   Empty,
   EmptyDescription,
@@ -11,49 +7,22 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { Field, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
-import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
-import { Input } from "@/components/ui/input";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import { Braces, Plug, RefreshCw, ShieldCheck } from "lucide-react";
 import {
-  Braces,
-  ChevronDown,
-  Info,
-  Pencil,
-  Plug,
-  Plus,
-  ShieldCheck,
-} from "lucide-react";
-import { parseMcpConfig, type McpConfig } from "../../shared/mcpConfig.mts";
+  type McpConfig,
+  type McpDiscovery,
+  type RemoteMcpServer,
+} from "../../shared/mcpConfig.mts";
 import { ApiError, jsonBody, request } from "./api";
 import { searchMcpServers } from "./chatCatalog";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
-import Modal from "./Modal";
+import { mcpDiscoveryBody } from "./mcpConnections";
+import McpJsonEditor from "./McpJsonEditor";
+import McpToolPicker from "./McpToolPicker";
 
 const endpoint = "/api/settings/mcp";
-const example = JSON.stringify(
-  {
-    mcpServers: {
-      weather: { type: "http", url: "https://weather.example.com/mcp" },
-      notes: {
-        type: "http",
-        url: "https://notes.example.com/mcp",
-        allowedTools: ["search_notes"],
-      },
-    },
-  },
-  null,
-  2,
-);
-
-interface NewServer {
-  name: string;
-  url: string;
-  allowedTools: string;
-}
 
 export default function McpConfigPanel({
   visible,
@@ -64,43 +33,29 @@ export default function McpConfigPanel({
   search: string;
   onUnauthorized: () => void;
 }) {
-  const [draft, setDraft] = useState("");
-  const [baseline, setBaseline] = useState<string>();
+  const [draft, setDraft] = useState<McpConfig>();
+  const [baseline, setBaseline] = useState("");
   const [feedback, setFeedback] = useState<{ error: boolean; text: string }>();
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
-  const [newServer, setNewServer] = useState<NewServer | null>(null);
-  const [addError, setAddError] = useState("");
-  const [editing, setEditing] = useState<{
-    name: string;
-    value: string;
-    needsAuthorization: boolean;
-  } | null>(null);
-  const [editError, setEditError] = useState("");
-  const [showJson, setShowJson] = useState(false);
-  const parsed = useMemo(() => {
-    if (!draft) return undefined;
-    try {
-      return parseMcpConfig(draft);
-    } catch {
-      return undefined;
-    }
-  }, [draft]);
-  const servers = parsed && searchMcpServers(parsed, search);
-  const dirty = baseline !== undefined && draft !== baseline;
+  const [editing, setEditing] = useState(false);
+  const [catalog, setCatalog] = useState<McpDiscovery>();
+  const [discoveryError, setDiscoveryError] = useState("");
+  const [refresh, setRefresh] = useState(0);
+  const discoveryBody = draft && mcpDiscoveryBody(draft);
+  const discovering = discoveryBody && !catalog && !discoveryError;
+  const servers = draft && searchMcpServers(draft, search, catalog);
+  const dirty = draft && jsonBody(draft) !== baseline;
 
   useEffect(() => {
-    if (!visible || baseline !== undefined) return;
+    if (!visible || baseline) return;
     const controller = new AbortController();
     setFeedback(undefined);
-    void request<McpConfig>(endpoint, {
-      signal: controller.signal,
-    })
+    void request<McpConfig>(endpoint, { signal: controller.signal })
       .then((config) => {
         if (controller.signal.aborted) return;
-        const text = JSON.stringify(config, null, 2);
-        setDraft(text);
-        setBaseline(text);
+        setDraft(config);
+        setBaseline(jsonBody(config));
       })
       .catch((error: Error) => {
         if (controller.signal.aborted) return;
@@ -110,19 +65,38 @@ export default function McpConfigPanel({
     return () => controller.abort();
   }, [visible, baseline, reload, onUnauthorized]);
 
+  useEffect(() => {
+    setCatalog(undefined);
+    setDiscoveryError("");
+    if (!discoveryBody) return;
+    const controller = new AbortController();
+    void request<McpDiscovery>(`${endpoint}/discover`, {
+      method: "POST",
+      body: discoveryBody,
+      signal: controller.signal,
+    })
+      .then((result) => {
+        if (!controller.signal.aborted) setCatalog(result);
+      })
+      .catch((error: Error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) onUnauthorized();
+        else setDiscoveryError(error.message);
+      });
+    return () => controller.abort();
+  }, [discoveryBody, refresh, onUnauthorized]);
+
   async function save() {
     if (saving || !dirty) return;
     setSaving(true);
     setFeedback(undefined);
     try {
-      const config = parseMcpConfig(draft);
       const saved = await request<McpConfig>(endpoint, {
         method: "PUT",
-        body: jsonBody(config),
+        body: jsonBody(draft),
       });
-      const text = JSON.stringify(saved, null, 2);
-      setDraft(text);
-      setBaseline(text);
+      setDraft(saved);
+      setBaseline(jsonBody(saved));
       setFeedback({
         error: false,
         text: `已保存 ${Object.keys(saved.mcpServers).length} 个服务的配置`,
@@ -135,53 +109,9 @@ export default function McpConfigPanel({
     }
   }
 
-  function addServer() {
-    if (!newServer) return;
-    try {
-      const config = parseMcpConfig(draft);
-      const name = newServer.name.trim();
-      if (Object.hasOwn(config.mcpServers, name))
-        throw new Error("这个服务名称已存在，请换一个名称。");
-      const allowedTools = newServer.allowedTools
-        .split(/[,，]/)
-        .map((name) => name.trim())
-        .filter(Boolean);
-      const next = JSON.stringify(
-        {
-          ...config,
-          mcpServers: {
-            ...config.mcpServers,
-            [name]: {
-              type: "http",
-              url: newServer.url.trim(),
-              ...(allowedTools.length && { allowedTools }),
-            },
-          },
-        },
-        null,
-        2,
-      );
-      parseMcpConfig(next);
-      setDraft(next);
-      setFeedback(undefined);
-      setNewServer(null);
-    } catch (error) {
-      setAddError((error as Error).message);
-    }
-  }
-
-  function updateServer(name: string, value: McpConfig["mcpServers"][string]) {
-    if (!parsed) return;
-    const next = JSON.stringify(
-      {
-        ...parsed,
-        mcpServers: { ...parsed.mcpServers, [name]: value },
-      },
-      null,
-      2,
-    );
-    parseMcpConfig(next);
-    setDraft(next);
+  function updateServer(name: string, server: RemoteMcpServer) {
+    if (!draft) return;
+    setDraft({ ...draft, mcpServers: { ...draft.mcpServers, [name]: server } });
     setFeedback(undefined);
   }
 
@@ -198,141 +128,93 @@ export default function McpConfigPanel({
         }}
       >
         <div className="mcp-config-body">
-          <Collapsible open={showJson} onOpenChange={setShowJson}>
-            <header className="ai-chat-catalog-heading">
-              <h1 id="mcp-config-title">MCP 服务</h1>
-              <p>通过 Streamable HTTP 连接外部服务，供助手按需调用。</p>
-              <div className="ai-chat-catalog-actions">
-                <CollapsibleTrigger
-                  render={<Button type="button" variant="outline" size="sm" />}
-                  disabled={baseline === undefined}
-                >
-                  <Braces data-icon="inline-start" aria-hidden="true" />
-                  {showJson ? "收起 JSON" : "编辑 JSON"}
-                </CollapsibleTrigger>
-                <Button
-                  size="sm"
-                  type="button"
-                  disabled={baseline === undefined || saving}
-                  onClick={() => {
-                    try {
-                      parseMcpConfig(draft);
-                      setAddError("");
-                      setNewServer({ name: "", url: "", allowedTools: "" });
-                    } catch (error) {
-                      setFeedback({
-                        error: true,
-                        text: (error as Error).message,
-                      });
-                    }
-                  }}
-                >
-                  <Plus data-icon="inline-start" aria-hidden="true" /> 添加服务
-                </Button>
-              </div>
-            </header>
-            <CollapsibleContent keepMounted id="mcp-config-json">
-              <Field className="mcp-config-label">
-                <FieldLabel htmlFor="mcp-config-source">
-                  完整配置 JSON
-                </FieldLabel>
-                <Textarea
-                  id="mcp-config-source"
-                  value={draft}
-                  onChange={({ target }) => {
-                    setDraft(target.value);
-                    setFeedback(undefined);
-                  }}
-                  placeholder={example}
-                  disabled={baseline === undefined || saving}
-                  aria-describedby="mcp-config-hint"
-                  spellCheck={false}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                />
-              </Field>
-            </CollapsibleContent>
-          </Collapsible>
+          <header className="ai-chat-catalog-heading">
+            <h1 id="mcp-config-title">MCP 服务</h1>
+            <p>启用 Streamable HTTP 服务后，自动读取工具清单。</p>
+            <Button
+              type="button"
+              size="sm"
+              disabled={!draft || saving}
+              onClick={() => setEditing(true)}
+            >
+              <Braces data-icon="inline-start" aria-hidden="true" />
+              编辑 JSON
+            </Button>
+          </header>
           {servers?.length ? (
             <ul className="ai-chat-catalog" aria-label="MCP 服务列表">
-              {servers.map(({ name, server, protocol, url, allowed }) => {
-                const needsAuthorization =
-                  protocol === "HTTP" && !allowed.length;
-                return (
-                  <ChatCatalogCard
-                    key={name}
-                    icon={<Plug size={19} aria-hidden="true" />}
-                    title={
-                      <h2>
-                        {name}
-                        <Badge variant="outline">{protocol}</Badge>
-                      </h2>
-                    }
-                    toggle={
-                      allowed.length > 0 &&
-                      "url" in server && (
-                        <Switch
-                          checked={server.enabled !== false}
-                          aria-label={`启用${name}`}
-                          disabled={saving}
-                          onCheckedChange={(enabled) => {
-                            try {
-                              updateServer(name, { ...server, enabled });
-                            } catch (cause) {
-                              setFeedback({
-                                error: true,
-                                text: (cause as Error).message,
-                              });
+              {servers.map(
+                ({
+                  name,
+                  server,
+                  protocol,
+                  url,
+                  allowed,
+                  catalog,
+                  matches,
+                }) => {
+                  const supported = "url" in server && server.type !== "sse";
+                  return (
+                    <ChatCatalogCard
+                      key={name}
+                      icon={<Plug size={19} aria-hidden="true" />}
+                      title={
+                        <h2>
+                          {name}
+                          <Badge variant="outline">{protocol}</Badge>
+                        </h2>
+                      }
+                      toggle={
+                        supported && (
+                          <Switch
+                            checked={server.enabled !== false}
+                            aria-label={`启用${name}`}
+                            disabled={saving}
+                            onCheckedChange={(enabled) =>
+                              updateServer(name, { ...server, enabled })
                             }
-                          }}
-                        />
-                      )
-                    }
-                    footer={
-                      <>
-                        {allowed.length > 0 && (
-                          <p
-                            className="mcp-config-tools"
-                            title={allowed.join("、")}
-                          >
-                            <ShieldCheck size={14} aria-hidden="true" />
-                            已授权 <code>{allowed.join("、")}</code>
-                          </p>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          type="button"
-                          aria-label={`${needsAuthorization ? "配置授权工具" : "编辑"}${name}`}
-                          disabled={saving}
-                          onClick={() => {
-                            setEditError("");
-                            setEditing({
-                              name,
-                              value: JSON.stringify(server, null, 2),
-                              needsAuthorization,
-                            });
-                          }}
-                        >
-                          <Pencil data-icon="inline-start" aria-hidden="true" />
-                          {needsAuthorization ? "配置授权工具" : "编辑"}
-                        </Button>
-                      </>
-                    }
-                  >
-                    {url && <p title={url}>{url}</p>}
-                    {protocol !== "HTTP" && (
-                      <p>仅保存配置，聊天时不会连接此服务。</p>
-                    )}
-                    {needsAuthorization && <p>尚未授权工具，仅保存配置。</p>}
-                  </ChatCatalogCard>
-                );
-              })}
+                          />
+                        )
+                      }
+                      footer={
+                        !supported ? (
+                          <p>仅保存配置，聊天时不会连接此服务。</p>
+                        ) : server.enabled === false ? (
+                          <p>服务已停用，已保留工具选择。</p>
+                        ) : (
+                          <McpToolPicker
+                            name={name}
+                            catalog={
+                              discoveryError
+                                ? { tools: [], error: discoveryError }
+                                : catalog
+                            }
+                            matches={matches}
+                            allowed={allowed}
+                            saving={saving}
+                            onChange={(allowedTools) =>
+                              updateServer(name, { ...server, allowedTools })
+                            }
+                          />
+                        )
+                      }
+                    >
+                      {url && <p title={url}>{url}</p>}
+                    </ChatCatalogCard>
+                  );
+                },
+              )}
             </ul>
-          ) : parsed && Object.keys(parsed.mcpServers).length ? (
-            <ChatCatalogNoResults />
+          ) : draft && Object.keys(draft.mcpServers).length ? (
+            discovering ? (
+              <p className="ai-chat-catalog-message" role="status">
+                正在读取工具…
+              </p>
+            ) : (
+              <ChatCatalogNoResults />
+            )
           ) : (
-            servers && (
+            draft && (
               <Empty className="border">
                 <EmptyHeader>
                   <EmptyMedia variant="icon">
@@ -340,33 +222,32 @@ export default function McpConfigPanel({
                   </EmptyMedia>
                   <EmptyTitle>还没有 MCP 服务</EmptyTitle>
                   <EmptyDescription>
-                    添加远程服务，或粘贴已有的 JSON 配置。
+                    点击「编辑 JSON」粘贴服务配置，系统会自动读取工具列表。
                   </EmptyDescription>
                 </EmptyHeader>
               </Empty>
             )
           )}
-          <Collapsible className="mcp-config-example">
+          {discoveryBody && (
             <div className="mcp-config-help">
-              <p id="mcp-config-hint" className="ai-chat-catalog-note">
-                <Info size={15} aria-hidden="true" />
-                <span>
-                  <code>allowedTools</code> 只填写允许自动调用的可信只读工具。
-                </span>
+              <p className="ai-chat-catalog-note">
+                <ShieldCheck size={15} aria-hidden="true" />
+                只勾选你信任的只读工具，保存后助手才能调用。
               </p>
-              <CollapsibleTrigger
-                render={<Button type="button" size="sm" variant="ghost" />}
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                disabled={saving || !!discovering}
+                onClick={() => setRefresh((value) => value + 1)}
               >
-                查看格式示例
-                <ChevronDown data-icon="inline-end" aria-hidden="true" />
-              </CollapsibleTrigger>
+                <RefreshCw data-icon="inline-start" aria-hidden="true" />
+                刷新工具
+              </Button>
             </div>
-            <CollapsibleContent>
-              <pre>{example}</pre>
-            </CollapsibleContent>
-          </Collapsible>
+          )}
         </div>
-        {(dirty || feedback || baseline === undefined) && (
+        {(dirty || feedback || !draft) && (
           <footer className="mcp-config-footer">
             <span
               className={
@@ -374,10 +255,9 @@ export default function McpConfigPanel({
               }
               role={feedback?.error ? "alert" : "status"}
             >
-              {feedback?.text ??
-                (baseline === undefined ? "正在读取配置…" : "有未保存的修改")}
+              {feedback?.text ?? (!draft ? "正在读取配置…" : "有未保存的修改")}
             </span>
-            {baseline === undefined && feedback?.error && (
+            {!draft && feedback?.error && (
               <Button
                 variant="outline"
                 size="sm"
@@ -395,128 +275,17 @@ export default function McpConfigPanel({
           </footer>
         )}
       </form>
-      {visible && editing && (
-        <Modal title={`编辑 ${editing.name}`} onClose={() => setEditing(null)}>
-          <form
-            className="editor-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              try {
-                updateServer(editing.name, JSON.parse(editing.value));
-                setEditing(null);
-              } catch (cause) {
-                setEditError(
-                  cause instanceof SyntaxError
-                    ? "JSON 格式有误，请检查括号、引号和逗号。"
-                    : (cause as Error).message,
-                );
-              }
-            }}
-          >
-            <Label>
-              服务配置 JSON
-              <Textarea
-                className="mcp-server-json"
-                data-autofocus
-                rows={8}
-                required
-                spellCheck={false}
-                value={editing.value}
-                onChange={({ target }) =>
-                  setEditing({ ...editing, value: target.value })
-                }
-              />
-            </Label>
-            {editing.needsAuthorization && (
-              <p className="mcp-config-hint">
-                在 <code>allowedTools</code> 数组中填写允许调用的只读工具名称。
-              </p>
-            )}
-            {editError && (
-              <p className="ai-chat-catalog-error" role="alert">
-                {editError}
-              </p>
-            )}
-            <footer className="modal-footer">
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={() => setEditing(null)}
-              >
-                取消
-              </Button>
-              <Button size="sm" type="submit">
-                更新草稿
-              </Button>
-            </footer>
-          </form>
-        </Modal>
-      )}
-      {visible && newServer && (
-        <Modal title="添加远程 MCP 服务" onClose={() => setNewServer(null)}>
-          <form
-            className="editor-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              addServer();
-            }}
-          >
-            <Label>
-              服务名称
-              <Input
-                data-autofocus
-                required
-                maxLength={80}
-                placeholder="例如 weather"
-                value={newServer.name}
-                onChange={({ target }) =>
-                  setNewServer({ ...newServer, name: target.value })
-                }
-              />
-            </Label>
-            <Label>
-              服务地址
-              <Input
-                type="url"
-                required
-                placeholder="https://example.com/mcp"
-                value={newServer.url}
-                onChange={({ target }) =>
-                  setNewServer({ ...newServer, url: target.value })
-                }
-              />
-            </Label>
-            <Label>
-              允许自动调用的工具（可选）
-              <Input
-                placeholder="多个工具用逗号分隔"
-                value={newServer.allowedTools}
-                onChange={({ target }) =>
-                  setNewServer({ ...newServer, allowedTools: target.value })
-                }
-              />
-            </Label>
-            {addError && (
-              <p className="ai-chat-catalog-error" role="alert">
-                {addError}
-              </p>
-            )}
-            <div className="modal-footer">
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={() => setNewServer(null)}
-              >
-                取消
-              </Button>
-              <Button size="sm" type="submit">
-                添加到配置
-              </Button>
-            </div>
-          </form>
-        </Modal>
+      {visible && editing && draft && (
+        <McpJsonEditor
+          config={draft}
+          onClose={() => setEditing(false)}
+          onApply={(config) => {
+            setDraft(config);
+            setEditing(false);
+            setFeedback(undefined);
+            setRefresh((value) => value + 1);
+          }}
+        />
       )}
     </>
   );

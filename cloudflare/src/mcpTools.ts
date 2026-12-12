@@ -3,66 +3,108 @@ import {
   Client,
   StreamableHTTPClientTransport,
 } from "@modelcontextprotocol/client";
-import { mcpAllowedTools, type McpConfig } from "../../shared/mcpConfig.mjs";
+import {
+  isActiveMcpServer,
+  mcpAllowedTools,
+  type McpConfig,
+  type McpDiscovery,
+  type RemoteMcpServer,
+} from "../../shared/mcpConfig.mjs";
 
 const discoveryTimeout = 4_000;
 const callTimeout = 12_000;
 const closeTimeout = 1_000;
 
+async function openMcpServer(server: RemoteMcpServer, signal?: AbortSignal) {
+  const url = new URL(server.url);
+  const client = new Client({ name: "four-plans", version: "1.0.0" });
+  const transport = new StreamableHTTPClientTransport(url, {
+    requestInit: { headers: server.headers, redirect: "manual" },
+    fetch: (input, init) => {
+      if (init?.method !== "DELETE") return fetch(input, init);
+      const timeout = AbortSignal.timeout(closeTimeout);
+      return fetch(input, {
+        ...init,
+        signal: init.signal ? AbortSignal.any([timeout, init.signal]) : timeout,
+      });
+    },
+  });
+  const close = () =>
+    transport
+      .terminateSession()
+      .catch(() => {})
+      .finally(() => client.close());
+  const discoverySignal = AbortSignal.any([
+    AbortSignal.timeout(discoveryTimeout),
+    ...(signal ? [signal] : []),
+  ]);
+  try {
+    await client.connect(transport, { signal: discoverySignal });
+    const { tools } = await client.listTools(undefined, {
+      signal: discoverySignal,
+    });
+    return { client, close, tools };
+  } catch (cause) {
+    await close().catch(() => {});
+    throw cause;
+  }
+}
+
+export async function discoverMcpTools(
+  config: McpConfig,
+  signal?: AbortSignal,
+): Promise<McpDiscovery> {
+  const entries = await Promise.all(
+    Object.entries(config.mcpServers).map(async ([name, server]) => {
+      if (!isActiveMcpServer(server) || signal?.aborted) return;
+      try {
+        const connection = await openMcpServer(server, signal);
+        try {
+          const tools = connection.tools.map(
+            ({ name, title, description, annotations }) => ({
+              name,
+              title: title ?? annotations?.title,
+              description,
+              readOnlyHint: annotations?.readOnlyHint,
+            }),
+          );
+          return [name, { tools }] as const;
+        } finally {
+          await connection.close();
+        }
+      } catch {
+        return [
+          name,
+          {
+            tools: [],
+            error: "读取工具失败，请检查服务地址和认证信息后重试。",
+          },
+        ] as const;
+      }
+    }),
+  );
+  return Object.fromEntries(entries.filter((entry) => entry !== undefined));
+}
+
 export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
   const connections = await Promise.all(
     Object.entries(config.mcpServers).map(async ([name, server]) => {
-      if (
-        !("url" in server) ||
-        server.type === "sse" ||
-        server.enabled === false ||
-        signal?.aborted
-      )
-        return;
+      if (!isActiveMcpServer(server) || signal?.aborted) return;
       const allowedTools = new Set(mcpAllowedTools(server));
       if (!allowedTools.size) return;
-      const url = new URL(server.url);
-      const client = new Client({ name: "four-plans", version: "1.0.0" });
-      const transport = new StreamableHTTPClientTransport(url, {
-        requestInit: { headers: server.headers, redirect: "manual" },
-        fetch: (input, init) => {
-          if (init?.method !== "DELETE") return fetch(input, init);
-          const timeout = AbortSignal.timeout(closeTimeout);
-          return fetch(input, {
-            ...init,
-            signal: init.signal
-              ? AbortSignal.any([timeout, init.signal])
-              : timeout,
-          });
-        },
-      });
-      const close = () =>
-        transport
-          .terminateSession()
-          .catch(() => {})
-          .finally(() => client.close());
-      const discoverySignal = AbortSignal.any([
-        AbortSignal.timeout(discoveryTimeout),
-        ...(signal ? [signal] : []),
-      ]);
-      try {
-        await client.connect(transport, { signal: discoverySignal });
-        const { tools } = await client.listTools(undefined, {
-          signal: discoverySignal,
-        });
-        return {
-          name,
-          client,
-          close,
-          tools: tools.filter(
-            (tool) =>
-              allowedTools.has(tool.name) &&
-              tool.annotations?.readOnlyHint !== false,
-          ),
-        };
-      } catch {
-        await close().catch(() => {});
-      }
+      const connection = await openMcpServer(server, signal).catch(
+        () => undefined,
+      );
+      if (!connection) return;
+      return {
+        ...connection,
+        name,
+        tools: connection.tools.filter(
+          (tool) =>
+            allowedTools.has(tool.name) &&
+            tool.annotations?.readOnlyHint !== false,
+        ),
+      };
     }),
   );
 

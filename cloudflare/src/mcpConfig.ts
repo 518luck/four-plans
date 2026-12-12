@@ -10,17 +10,15 @@ export async function loadMcpConfig(db: DB): Promise<McpConfig> {
   return value ? validateMcpConfig(JSON.parse(value)) : { mcpServers: {} };
 }
 
-export async function saveMcpConfig(
-  db: DB,
-  input: Record<string, unknown>,
-  stamp: string,
-) {
-  let config: McpConfig;
+export function readMcpConfig(input: Record<string, unknown>) {
   try {
-    config = validateMcpConfig(input);
+    return validateMcpConfig(input);
   } catch (error) {
     return bad((error as Error).message);
   }
+}
+
+export async function saveMcpConfig(db: DB, config: McpConfig, stamp: string) {
   await db
     .prepare(
       "INSERT INTO settings(key, value, updated_at) VALUES('mcp_config', ?, ?) " +

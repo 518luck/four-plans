@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
+import {
+  applyMcpConnections,
+  mcpConnections,
+  mcpDiscoveryBody,
+} from "../src/mcpConnections.ts";
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
 
 test("catalog search matches any visible field and ignores case and surrounding spaces", () => {
@@ -39,4 +44,93 @@ test("MCP search includes effective authorizations and leaves the full draft int
   assert.deepEqual(names("private"), []);
   assert.deepEqual(names(""), Object.keys(draft.mcpServers));
   assert.deepEqual(config, draft);
+});
+
+test("MCP JSON contains only connection settings, with permissions bound to the same service", () => {
+  const notes = {
+    url: "https://example.com/notes",
+    headers: { "X-Space": "one", "X-Key": "key" },
+  };
+  const disabled = { ...notes, enabled: false, allowedTools: ["get_note"] };
+  const local = { command: "notes", args: ["--stdio"] };
+  const saved = {
+    $schema: "https://example.com/schema",
+    mcpServers: { notes: disabled, local },
+  };
+  const json = mcpConnections(saved);
+  assert.deepEqual(json, {
+    $schema: saved.$schema,
+    mcpServers: { notes, local },
+  });
+  assert.deepEqual(applyMcpConnections(JSON.stringify(json), saved), saved);
+  assert.equal(mcpDiscoveryBody(saved), undefined);
+  const changed = (name, connection) =>
+    applyMcpConnections(
+      JSON.stringify({ mcpServers: { [name]: connection } }),
+      saved,
+    ).mcpServers[name];
+  assert.deepEqual(
+    changed("notes", {
+      ...notes,
+      headers: { "X-Key": "key", "X-Space": "one" },
+    }),
+    disabled,
+  );
+  assert.deepEqual(changed("other", notes), notes);
+  for (const server of [
+    { ...notes, url: "https://other.test/mcp" },
+    { ...notes, headers: { "X-Key": "different" } },
+    { ...notes, type: "sse" },
+  ])
+    assert.deepEqual(changed("notes", server), server);
+  assert.deepEqual(
+    changed("other", { ...notes, allowedTools: ["write"] }),
+    notes,
+  );
+});
+
+test("MCP discovers enabled HTTP services without leaking permissions or contacting other transports", () => {
+  const active = {
+    url: "https://notes.test/mcp",
+    headers: { "X-Space": "team" },
+  };
+  const config = {
+    mcpServers: {
+      active: { ...active, allowedTools: [], enabled: true },
+      disabled: { url: "https://off.test/mcp", enabled: false },
+      events: { type: "sse", url: "https://events.test/sse" },
+      local: { command: "mcp" },
+    },
+  };
+  assert.deepEqual(JSON.parse(mcpDiscoveryBody(config)), {
+    mcpServers: { active },
+  });
+  const catalog = {
+    active: {
+      tools: [
+        {
+          name: "lookup",
+          title: "查阅资料",
+          description: "在知识库中查找内容",
+        },
+        { name: "summary", description: "生成摘要" },
+      ],
+    },
+  };
+  for (const search of [" LOOKUP ", "查阅", "知识库"]) {
+    const results = searchMcpServers(config, search, catalog);
+    assert.deepEqual(
+      results.map(({ name }) => name),
+      ["active"],
+    );
+    assert.deepEqual(results[0].allowed, []);
+    assert.deepEqual(results[0].matches, [catalog.active.tools[0]]);
+    assert.equal(results[0].catalog.tools.length, 2);
+  }
+  assert.equal(
+    searchMcpServers(config, "active", catalog)[0].matches,
+    undefined,
+  );
+  config.mcpServers.active.allowedTools.push("removed_tool");
+  assert.deepEqual(searchMcpServers(config, "removed_tool", catalog), []);
 });

@@ -1,4 +1,4 @@
-interface RemoteMcpServer {
+export interface RemoteMcpServer {
   type?: "http" | "sse" | "streamable-http";
   url: string;
   headers?: Record<string, string>;
@@ -16,6 +16,27 @@ interface LocalMcpServer {
 export interface McpConfig {
   $schema?: string;
   mcpServers: Record<string, RemoteMcpServer | LocalMcpServer>;
+}
+
+export interface McpToolSummary {
+  name: string;
+  title?: string;
+  description?: string;
+  readOnlyHint?: boolean;
+}
+
+export type McpDiscovery = Record<
+  string,
+  {
+    tools: McpToolSummary[];
+    error?: string;
+  }
+>;
+
+export function isActiveMcpServer(
+  server: McpConfig["mcpServers"][string],
+): server is RemoteMcpServer {
+  return "url" in server && server.type !== "sse" && server.enabled !== false;
 }
 
 export const mcpConfigMaxBytes = 64 * 1024;

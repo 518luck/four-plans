@@ -101,7 +101,8 @@ import { loadMascotSettings, saveMascotSettings } from "./assistant";
 import { generateSmallTalk } from "./mascotSmallTalk";
 import { loadMascotConversation } from "./mascotConversation";
 import { mcpConfigMaxBytes } from "../../shared/mcpConfig.mjs";
-import { loadMcpConfig, saveMcpConfig } from "./mcpConfig";
+import { loadMcpConfig, readMcpConfig, saveMcpConfig } from "./mcpConfig";
+import { discoverMcpTools } from "./mcpTools";
 import {
   listAiChatRoles,
   saveAiChatRole,
@@ -723,16 +724,20 @@ async function api(request: Request, env: Env): Promise<Response> {
       ),
     );
   }
-  if (path === "/api/settings/mcp") {
-    if (request.method === "GET") return json(await loadMcpConfig(db));
-    if (request.method === "PUT") {
-      const body = await input(
-        request,
-        ["mcpServers", "$schema"],
-        mcpConfigMaxBytes,
-      );
-      return json(await saveMcpConfig(db, body, stamp));
-    }
+  if (path === "/api/settings/mcp" && request.method === "GET")
+    return json(await loadMcpConfig(db));
+  if (
+    (path === "/api/settings/mcp" && request.method === "PUT") ||
+    (path === "/api/settings/mcp/discover" && request.method === "POST")
+  ) {
+    const config = readMcpConfig(
+      await input(request, ["mcpServers", "$schema"], mcpConfigMaxBytes),
+    );
+    return json(
+      request.method === "POST"
+        ? await discoverMcpTools(config, request.signal)
+        : await saveMcpConfig(db, config, stamp),
+    );
   }
   if (path === "/api/chat/tools") {
     if (request.method === "GET")

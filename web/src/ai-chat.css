@@ -507,6 +507,7 @@
 
 .ai-chat-catalog + :is(.ai-chat-catalog-note, .ai-chat-catalog-message),
 .ai-chat-role-group + .ai-chat-catalog-message,
+.mcp-config-help,
 .mcp-config-example {
   margin-top: 14px;
 }
@@ -522,37 +523,123 @@
   scrollbar-width: thin;
 }
 
-.mcp-config-tools svg {
-  display: inline;
-  vertical-align: -2px;
-  margin-inline-end: 5px;
-  color: var(--accent);
+.mcp-config .ai-chat-catalog {
+  align-items: start;
 }
 
-.mcp-config-tools code {
-  color: var(--secondary);
+.mcp-tool-picker {
+  width: 100%;
+  min-width: 0;
+}
+
+.mcp-tool-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
   font-size: 12px;
+  color: var(--muted);
+}
+
+.mcp-tool-heading > :first-child {
+  font-weight: 600;
+  color: var(--secondary);
+}
+
+.mcp-tool-picker ul {
+  max-height: min(32dvh, 260px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.mcp-tool-picker label {
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 6px;
+  border-radius: var(--theme-radius-md, 8px);
+  cursor: pointer;
+}
+
+.mcp-tool-picker label:is(:hover, :focus-within) {
+  background: var(--surface-muted);
+}
+
+.mcp-tool-picker label:has([aria-disabled="true"], [data-disabled]) {
+  cursor: default;
+  color: var(--muted);
+}
+
+.mcp-tool-picker [role="checkbox"] {
+  margin-block: 2px;
+}
+
+.mcp-tool-detail {
+  min-width: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.mcp-tool-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+}
+
+.mcp-tool-description {
+  display: -webkit-box;
+  overflow: hidden;
+  margin-top: 3px;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+.mcp-config .mcp-tool-error {
+  color: var(--destructive);
+}
+
+.mcp-config .mcp-tool-loading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.mcp-unavailable {
+  margin-top: 8px;
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+}
+
+.mcp-unavailable p {
+  display: block;
 }
 
 .mcp-config-label {
   gap: 8px;
-  padding: 3px 4px 18px;
 }
 
 .mcp-config-label textarea,
-.mcp-server-json,
 .mcp-config-example pre {
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   font-size: 13px;
   line-height: 1.6;
   tab-size: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
 }
 
 .mcp-config-label textarea {
   min-height: 220px;
   height: min(38dvh, 380px);
   resize: vertical;
-  white-space: pre;
 }
 
 .mcp-config-help,
@@ -565,10 +652,10 @@
 
 .mcp-config-example pre {
   overflow-x: auto;
-  margin: 8px 0 0;
-  padding: 16px;
+  margin-block: 8px;
+  padding: 14px;
   border-radius: var(--theme-radius-lg, 12px);
-  background: var(--surface);
+  background: var(--surface-muted);
 }
 
 .mcp-config-footer {
@@ -635,11 +722,6 @@
   .ai-chat-catalog {
     grid-template-columns: minmax(0, 1fr);
     gap: 12px;
-  }
-
-  .mcp-config-label textarea {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
   }
 
   .mcp-config-help {

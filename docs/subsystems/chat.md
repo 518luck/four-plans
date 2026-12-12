@@ -62,16 +62,18 @@ console.log(result.text);
 
 [聊天页](../../web/src/AiChatPage.tsx)侧栏展开「助手」后，用纯文字列出助手对话、日记和助手配置，文字与「助手」左对齐。在这些子页或「更多」中点[主导航](../../web/src/SidebarQuickRail.tsx)的「AI 聊天」可切回原会话并保留草稿。顶栏只在普通聊天中显示会话标题，手机端保留侧栏开关。
 
-侧栏「助手」、MCP 的 JSON 编辑区和格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。[性格调试](../../web/src/MascotPersonalityTester.tsx)从右下角快捷按钮或「助手配置」的测试开关打开，面板始终定位在快捷按钮旁。选择测试场景时，按一次 Esc 只关闭选项列表。
+侧栏「助手」和 MCP 配置中的格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。[性格调试](../../web/src/MascotPersonalityTester.tsx)从右下角快捷按钮或「助手配置」的测试开关打开，面板始终定位在快捷按钮旁。选择测试场景时，按一次 Esc 只关闭选项列表。
 
 从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色和[定时任务](scheduled-tasks.md)五个标签。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时任务由 Worker 运行，不占用单轮聊天的工具次数。
 
-五页共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址和实际授权的工具名。筛选只影响显示，MCP 编辑和保存始终使用完整草稿。
+五页共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，MCP 编辑和保存始终使用完整草稿。
 
 [角色卡片](../../web/src/AiChatRolesPanel.tsx)在「编辑」左侧用「已选中」标记一个角色，停用已保存的选择时同时标明「已停用」。[聊天页](../../web/src/AiChatPage.tsx)进入「更多」时记住入口。普通聊天沿用输入栏的会话、草稿或默认角色。助手对话、日记和助手配置使用助手单独选定的角色，跟随默认时以[每日对话](#多云对话的助手信息)返回的角色为准。切换标签和搜索不改变选择。角色页只管理角色，新对话从侧栏「新聊天」创建。
 
 - [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。接口只接受开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的工具均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用看板的持久计划补齐规则，只返回今天和三天计划中的前六条。
-- [MCP 配置页](../../web/src/McpConfigPanel.tsx)的服务列表和 JSON 编辑器共用草稿。草稿与已保存配置不同时显示「保存配置」，点击后通过 `PUT /api/settings/mcp` 提交。切换标签或保存失败时保留草稿。[聊天运行时](../../cloudflare/src/mcpTools.ts)从 [mcp_config](../../cloudflare/src/mcpConfig.ts) 读取服务。仅连接已启用、有授权列表的 Streamable HTTP 服务，只暴露获准且未声明为可写的工具。单个服务连接失败时，其他来源仍可用。
+- [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置。[JSON 编辑器](../../web/src/McpJsonEditor.tsx)只展示连接信息，`enabled` 和 `allowedTools` 由卡片管理。[应用完整配置](../../web/src/mcpConnections.ts)时，连接信息不变的同名服务保留开关和工具选择。切换标签或保存失败时保留草稿。点击「保存配置」才通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。
+  - 首次加载、应用 JSON、启用服务或点击「刷新工具」后，页面通过 `POST /api/settings/mcp/discover` 提交已启用的 Streamable HTTP 连接。[discoverMcpTools](../../cloudflare/src/mcpTools.ts) 在登录和配置校验后通过 MCP 客户端读取各服务的 `tools/list`，自动合并分页并关闭会话。发现过程不调用工具、不写库。单个服务失败时显示错误，其他服务仍可用。SSE 和 stdio 仅保存配置。
+  - [工具清单](../../web/src/McpToolPicker.tsx)显示名称、说明和勾选状态。更改勾选或搜索不会重新连接。服务不再提供的工具或已改为可写的工具可在卡片中移除授权。[聊天运行时](../../cloudflare/src/mcpTools.ts)只连接已启用且有授权的服务，实时清单与[有效授权](../../shared/mcpConfig.mts)取交集，并排除标明 `readOnlyHint: false` 的工具。
 - [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
@@ -97,7 +99,7 @@ console.log(result.text);
 
 点面板里的模型名，确认列表与面板不会同时出现，当前模型带勾。按 Esc 退回强度面板。切换到无可调档位的模型，再选「默认」，检查模型和滑块。
 
-在桌面和手机上打开「更多」，用点击和方向键切换五个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。筛选并修改 MCP 开关，切换标签再返回，确认搜索词和草稿仍在。展开「编辑 JSON」后检查保存栏是否可用，保存并刷新后核对开关和被筛掉的服务。
+在桌面和手机上打开「更多」，用点击和方向键切换五个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。用「编辑 JSON」应用只含服务地址的配置，检查[工具发现](../../cloudflare/test/mcp-config.test.mjs)能列出工具、标识不可选项。按说明搜索并勾选工具，切换标签再返回，确认搜索词和草稿仍在。保存并刷新后核对开关、工具选择和被筛掉的服务。
 
 在多云对话中切换角色、模型和思考强度，核对助手信息与下一轮发送的选择。输入草稿后从小窗进入「助手配置」，切回对话检查草稿。缩窄窗口，点右上角按钮查看同样的信息，用 Esc 关闭。
 
