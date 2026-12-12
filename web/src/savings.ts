@@ -12,6 +12,16 @@ export function parseCents(value: string): number | null {
   return cents <= SAVINGS_MAX_CENTS ? cents : null;
 }
 
+export function readAmount(value: string, allowZero = false) {
+  const amountCents = parseCents(value);
+  if (amountCents === null || (!allowZero && amountCents === 0)) {
+    return {
+      error: `请输入 ${allowZero ? "0" : "0.01"} 至 999,999,999.99 元，最多两位小数`,
+    };
+  }
+  return { amountCents };
+}
+
 const yuan = new Intl.NumberFormat("zh-CN", {
   style: "currency",
   currency: "CNY",

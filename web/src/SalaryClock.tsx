@@ -112,11 +112,15 @@ export default function SalaryClock({
             工资时钟
           </h2>
         </CardTitle>
-        {current && salaryCents > 0 && (
+        {(current || !paid) && (
           <CardAction>
-            <Button size="sm" variant="ghost" onClick={onSetup}>
-              <Settings2 data-icon="inline-start" />
-              {salary ? "工资设置" : "设置月薪"}
+            <Button
+              size="sm"
+              variant={salaryCents ? "ghost" : "outline"}
+              onClick={current ? onSetup : () => onRecord("")}
+            >
+              {salaryCents > 0 && <Settings2 data-icon="inline-start" />}
+              {!current ? "补记工资" : salary ? "工资设置" : "设置月薪"}
             </Button>
           </CardAction>
         )}
@@ -173,22 +177,11 @@ export default function SalaryClock({
             </div>
           </>
         ) : (
-          <div className="my-auto flex flex-col items-start gap-3">
-            <p className="text-lg font-medium">
-              {current ? "每一秒，赚了多少钱？" : "这个月还没有工资记录"}
-            </p>
-            <p className="text-sm text-secondary-foreground">
-              {current
-                ? "填写到手月薪和发薪日，查看每天、每小时、每分钟和每秒的收入。"
-                : "补记实际到账的工资，就能查看这个月的收入拆解。"}
-            </p>
-            <Button
-              variant="outline"
-              onClick={current ? onSetup : () => onRecord("")}
-            >
-              {current ? "设置月薪" : "补记工资"}
-            </Button>
-          </div>
+          <p className="text-sm text-secondary-foreground">
+            {current
+              ? "设置月薪和发薪日，查看每秒收入。"
+              : "补记实发工资，查看这个月的收入拆解。"}
+          </p>
         )}
       </CardContent>
     </Card>

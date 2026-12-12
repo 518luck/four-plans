@@ -1,22 +1,5 @@
-import { useState } from "react";
-import {
-  Banknote,
-  BookOpen,
-  Bus,
-  ChevronRight,
-  Clapperboard,
-  Gift,
-  HeartPulse,
-  House,
-  Package,
-  ReceiptText,
-  ShoppingBag,
-  Store,
-  UsersRound,
-  Utensils,
-  Zap,
-  type LucideIcon,
-} from "lucide-react";
+import { useRef, useState } from "react";
+import { ChevronRight, Plus, ReceiptText } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,31 +9,13 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import type { SavingsEntry } from "../../shared/contracts";
+import SavingsQuickEntry, { CategoryIcon } from "./SavingsQuickEntry";
 import SelectField from "./SelectField";
 import { dateLabel } from "./dateLabels";
 import { groupByDay, money } from "./savings";
 
-const icons: Partial<Record<SavingsEntry["category"], LucideIcon>> = {
-  餐饮: Utensils,
-  交通: Bus,
-  购物: ShoppingBag,
-  房租: House,
-  水电: Zap,
-  日用: Store,
-  娱乐: Clapperboard,
-  医疗: HeartPulse,
-  学习: BookOpen,
-  人情: UsersRound,
-  红包: Gift,
-};
 const filters = [
   { value: "all", label: "全部收支" },
   { value: "fixed", label: "固定支出" },
@@ -61,27 +26,47 @@ const filters = [
 export default function SavingsLedger({
   entries,
   today,
-  onAdd,
+  defaultDate,
+  onSaved,
+  onUnauthorized,
   onEdit,
 }: {
   entries: SavingsEntry[];
   today: string;
-  onAdd: () => void;
+  defaultDate: string;
+  onSaved: (month: string) => void;
+  onUnauthorized: () => void;
   onEdit: (item: SavingsEntry) => void;
 }) {
+  const amountRef = useRef<HTMLInputElement>(null);
+  const [pickedDate, setPickedDate] = useState("");
+  const date = pickedDate || defaultDate;
   const [filter, setFilter] =
     useState<(typeof filters)[number]["value"]>("all");
-  const days = groupByDay(
-    entries.filter((e) => filter === "all" || e.kind === filter),
-  );
+  const visible = entries.filter((e) => filter === "all" || e.kind === filter);
+  const days = groupByDay(visible);
+  function focusEntry() {
+    amountRef.current?.focus();
+  }
+
   return (
-    <Card size="sm" className="min-w-0">
+    <Card size="sm" className="savings-ledger min-w-0">
       <CardHeader className="items-center">
-        <CardTitle>
-          <h2 className="savings-section-title">
-            <ReceiptText aria-hidden="true" />
-            收支明细
+        <CardTitle className="flex items-center gap-2">
+          <h2>
+            <button
+              type="button"
+              className="savings-section-title"
+              onClick={focusEntry}
+              title="点击输入金额"
+            >
+              <ReceiptText aria-hidden="true" />
+              收支明细
+            </button>
           </h2>
+          <span role="status" className="savings-income text-xs">
+            {visible.length > 0 && `已记 ${visible.length} 笔`}
+          </span>
         </CardTitle>
         <CardAction>
           <SelectField
@@ -94,6 +79,18 @@ export default function SavingsLedger({
         </CardAction>
       </CardHeader>
       <CardContent>
+        <SavingsQuickEntry
+          amountRef={amountRef}
+          date={date}
+          today={today}
+          onDateChange={setPickedDate}
+          onUnauthorized={onUnauthorized}
+          onSaved={(kind) => {
+            if (filter !== "all" && filter !== kind) setFilter("all");
+            setPickedDate("");
+            onSaved(date.slice(0, 7));
+          }}
+        />
         {days.length === 0 &&
           (entries.length ? (
             <Empty className="px-1 py-6">
@@ -109,18 +106,13 @@ export default function SavingsLedger({
               </Button>
             </Empty>
           ) : (
-            <Empty className="px-1 py-6">
-              <EmptyHeader>
-                <EmptyMedia variant="icon">
-                  <ReceiptText />
-                </EmptyMedia>
-                <EmptyTitle>这个月还没有收支</EmptyTitle>
-                <EmptyDescription>
-                  记下第一笔，看看钱花到了哪里。
-                </EmptyDescription>
-              </EmptyHeader>
-              <Button variant="outline" size="sm" onClick={onAdd}>
-                记第一笔
+            <Empty className="p-0">
+              <Button
+                variant="ghost"
+                className="savings-first w-full"
+                onClick={focusEntry}
+              >
+                这个月还没有记录，点此记第一笔
               </Button>
             </Empty>
           ))}
@@ -131,15 +123,25 @@ export default function SavingsLedger({
                 {date === today && "今天 · "}
                 {dateLabel(date, true)}
               </h3>
-              <div className="flex flex-wrap gap-x-3">
+              <div className="ml-auto flex flex-wrap gap-x-3">
                 {day.income > 0 && <span>收入 {money(day.income)}</span>}
                 {day.expense > 0 && <span>支出 {money(day.expense)}</span>}
               </div>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label={dateLabel(date) + "记一笔"}
+                title={"记在" + dateLabel(date)}
+                onClick={() => {
+                  setPickedDate(date);
+                  focusEntry();
+                }}
+              >
+                <Plus />
+              </Button>
             </div>
             {day.entries.map((item) => {
               const income = item.kind === "income";
-              const Icon =
-                icons[item.category] ?? (income ? Banknote : Package);
               return (
                 <button
                   key={item.id}
@@ -148,7 +150,7 @@ export default function SavingsLedger({
                   onClick={() => onEdit(item)}
                 >
                   <span className="savings-icon" data-kind={item.kind}>
-                    <Icon size={17} aria-hidden="true" />
+                    <CategoryIcon category={item.category} />
                   </span>
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">

@@ -7,6 +7,7 @@ import {
   money,
   parseCents,
   paydayDate,
+  readAmount,
   salaryRates,
   secondsToday,
   shiftMonth,
@@ -32,6 +33,17 @@ test("amounts use exact cents and reject overprecision, exponent notation and ou
   assert.equal(money(-220), "-¥2.20");
   assert.equal(money(0.25, 6), "¥0.002500");
   assert.equal(money(0.000001, 6), "<¥0.000001");
+});
+
+test("quick entry and editing require positive amounts while a deposit may have a zero balance", () => {
+  assert.deepEqual(readAmount("16"), { amountCents: 1600 });
+  assert.deepEqual(readAmount("0.01"), { amountCents: 1 });
+  assert.deepEqual(readAmount("0", true), { amountCents: 0 });
+  for (const value of ["", "0.00", "1.234", "-1", "1000000000"]) {
+    const result = readAmount(value);
+    assert.match(result.error, /0\.01/);
+    assert.equal(result.amountCents, undefined);
+  }
 });
 
 const salary = { amountCents: 864000, payday: 31 };
