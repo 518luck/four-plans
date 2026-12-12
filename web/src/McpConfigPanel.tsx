@@ -205,7 +205,7 @@ export default function McpConfigPanel({
                 }
               }}
             >
-              <Plus size={14} aria-hidden="true" /> 添加服务
+              <Plus data-icon="inline-start" aria-hidden="true" /> 添加服务
             </Button>
           </header>
           {servers?.length ? (
@@ -213,8 +213,8 @@ export default function McpConfigPanel({
               {servers.map(([name, server]) => {
                 const remote = "url" in server;
                 const supported = remote && server.type !== "sse";
-                const needsAuthorization =
-                  supported && mcpAllowedTools(server).length === 0;
+                const allowed = supported ? mcpAllowedTools(server) : [];
+                const needsAuthorization = supported && !allowed.length;
                 return (
                   <li key={name} className="ai-chat-catalog-row">
                     <span className="ai-chat-catalog-icon">
@@ -231,6 +231,9 @@ export default function McpConfigPanel({
                         {remote ? ` · ${server.url}` : ""}
                       </p>
                       {needsAuthorization && <p>尚未授权工具</p>}
+                      {allowed.length > 0 && (
+                        <p title={allowed.join("、")}>已授权 · {allowed.join("、")}</p>
+                      )}
                     </div>
                     <div className="ai-chat-catalog-actions">
                       {supported && !needsAuthorization && (

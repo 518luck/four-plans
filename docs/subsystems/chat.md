@@ -5,8 +5,18 @@
 ## 会话与上下文
 
 - [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。
-- `includeContext` 控制是否由 [buildAssistantContext](../../cloudflare/src/assistant.ts) 加入今天、三天计划及戒烟摘要。多云还会单独读取[已保存的多云日记](diary.md)。跨天后从新的会话读取聊天历史。
-- [loadChatContext](../../cloudflare/src/chatCompaction.ts) 根据输入预算选取历史和摘要，为工具声明预留空间。压缩请求出现供应商错误时可继续使用旧摘要和近期原文。[runChatAgent](../../cloudflare/src/chatAgent.ts) 处理模型及工具调用，结束时释放 [MCP 连接](../../cloudflare/src/mcpTools.ts)。
+- `includeContext` 控制这一轮能否使用内置的计划和戒烟记录。多云还会单独读取[已保存的多云日记](diary.md)。跨天后从新的会话读取聊天历史。
+- [loadChatContext](../../cloudflare/src/chatCompaction.ts) 根据输入预算选取历史和摘要，为工具声明预留空间。压缩请求出现供应商错误时可继续使用旧摘要和近期原文。
+
+## 更多与聊天能力
+
+[更多](../../web/src/ChatMorePanel.tsx) 分别挂载工具、MCP、技能和角色。切换标签保留未提交的 MCP 草稿。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。
+
+- [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。通过 `GET /api/chat/tools` 读取，`PATCH` 一次只改一个已注册工具的模式，保存在 `settings.chat_tool_modes`。默认 `context` 直接附上摘要，`on_demand` 仅在模型调用对应工具时读取，`off` 不提供该项。若本轮 `includeContext` 为假，两项均不加载。计划沿用看板的持久计划补齐规则，只返回今天和三天计划中的前六条。
+- [MCP](../../cloudflare/src/mcpTools.ts) 单独从 [mcp_config](../../cloudflare/src/mcpConfig.ts) 读取服务。仅连接已启用、有授权列表的 Streamable HTTP 服务，只暴露获准且未声明为可写的工具。单个服务连接失败时，其他来源仍可用。
+- [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
+
+[prepareChatExtensions](../../cloudflare/src/chatExtensions.ts) 逐轮收集各来源的工具和说明。历史压缩前预留空间，压缩后再按实际剩余预算选择工具。只在选中该来源的工具时附上一次对应说明。[runChatAgent](../../cloudflare/src/chatAgent.ts) 在模型明确拒绝工具且尚未回复或调用时重试纯文本，不会把按需记录改为直接附上。请求结束或出错时均关闭 MCP 连接。
 
 ## 回复何时生效
 
@@ -16,4 +26,4 @@
 
 ## 验证
 
-运行 `make test`，重点看[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。
+运行 `make test`，重点看[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[工具模式和来源隔离](../../cloudflare/test/chat-tools.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。

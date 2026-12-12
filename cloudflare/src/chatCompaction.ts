@@ -1,5 +1,4 @@
 import { estimateTextTokens } from "@earendil-works/pi-ai/utils/estimate";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { AiChatMessage } from "../../shared/contracts";
 import type { ChatModelLimits } from "./chatAgent";
 import { HttpError } from "./domain";
@@ -38,7 +37,7 @@ export function chatInputBudget(limits: ChatModelLimits) {
 export function chatTextTokens(
   system: string,
   prompt: string,
-  history: TextMessage[] = [],
+  history: Pick<TextMessage, "content">[] = [],
 ) {
   return (
     messageTokens(system) +
@@ -46,25 +45,6 @@ export function chatTextTokens(
     64 +
     history.reduce((total, message) => total + messageTokens(message.content), 0)
   );
-}
-
-export function fitChatTools(
-  tools: AgentTool[],
-  tokenBudget: number,
-  contextualTool?: { tool: AgentTool; prompt: string } | null,
-) {
-  let tokens = 0;
-  const selected: AgentTool[] = [];
-  for (const tool of tools) {
-    const { name, description, parameters } = tool;
-    const size =
-      messageTokens(JSON.stringify({ name, description, parameters })) +
-      (contextualTool?.tool === tool ? messageTokens(contextualTool.prompt) : 0);
-    if (tokens + size > tokenBudget) continue;
-    selected.push(tool);
-    tokens += size;
-  }
-  return { tools: selected, tokens };
 }
 
 function fitHistory(rows: HistoryRow[], budget: number) {

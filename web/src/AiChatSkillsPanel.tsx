@@ -2,7 +2,15 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { useEffect, useId, useRef, useState } from "react";
+import { Switch } from "@/components/ui/switch";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { useId, useRef, useState } from "react";
 import { Plus, Sparkles, Upload } from "lucide-react";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
@@ -14,8 +22,12 @@ import {
   createAiChatSkill,
   importAiChatSkill,
   listAiChatSkills,
+  setAiChatSkillEnabled,
 } from "./api";
 import Modal from "./Modal";
+import { useChatCatalog } from "./useChatCatalog";
+
+type SkillAction = "创建" | "导入" | "启用" | "停用";
 
 export default function AiChatSkillsPanel({
   visible,
@@ -26,33 +38,19 @@ export default function AiChatSkillsPanel({
 }) {
   const headingId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
-  const [skills, setSkills] = useState<AiChatSkillSummary[] | null>(null);
-  const [loadError, setLoadError] = useState("");
+  const {
+    items: skills,
+    setItems: setSkills,
+    loadError,
+    retry,
+  } = useChatCatalog(visible, listAiChatSkills, onUnauthorized);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [draft, setDraft] = useState<AiChatSkillInput | null>(null);
-  const [saving, setSaving] = useState<"创建" | "导入" | null>(null);
-  const [attempt, setAttempt] = useState(0);
-
-  useEffect(() => {
-    if (!visible || skills !== null) return;
-    const controller = new AbortController();
-    setLoadError("");
-    void listAiChatSkills(controller.signal).then(
-      ({ skills }) => {
-        if (!controller.signal.aborted) setSkills(skills);
-      },
-      (error: Error) => {
-        if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status === 401) onUnauthorized();
-        else setLoadError(error.message);
-      },
-    );
-    return () => controller.abort();
-  }, [visible, skills, attempt, onUnauthorized]);
+  const [saving, setSaving] = useState<SkillAction | null>(null);
 
   async function saveSkill(
-    action: "创建" | "导入",
+    action: SkillAction,
     save: () => Promise<AiChatSkillSummary>,
   ) {
     setStatus("");
@@ -60,12 +58,15 @@ export default function AiChatSkillsPanel({
     setSaving(action);
     try {
       const saved = await save();
-      setSkills((skills) =>
-        [
-          ...(skills ?? []).filter(({ name }) => name !== saved.name),
-          saved,
-        ].sort((left, right) => left.name.localeCompare(right.name)),
-      );
+      setSkills((skills) => {
+        if (skills?.some(({ name }) => name === saved.name))
+          return skills.map((skill) =>
+            skill.name === saved.name ? saved : skill,
+          );
+        return [...(skills ?? []), saved].sort((left, right) =>
+          left.name.localeCompare(right.name),
+        );
+      });
       setDraft(null);
       setStatus(`已${action}「${saved.name}」`);
     } catch (error) {
@@ -96,7 +97,9 @@ export default function AiChatSkillsPanel({
       <header className="ai-chat-catalog-heading">
         <div>
           <h2 id={headingId}>技能</h2>
-          <p>聊天时按需读取技能指令。再次导入同名技能会更新它。</p>
+          <p>
+            助手按需读取已启用的技能。导入同名技能会更新内容并保留开关状态。
+          </p>
         </div>
         <Input
           ref={fileInput}
@@ -117,7 +120,7 @@ export default function AiChatSkillsPanel({
             onClick={() => fileInput.current?.click()}
             disabled={Boolean(saving) || skills === null}
           >
-            <Upload size={14} aria-hidden="true" />
+            <Upload data-icon="inline-start" aria-hidden="true" />
             {saving === "导入" ? "正在导入…" : "导入 SKILL.md"}
           </Button>
           <Button
@@ -129,7 +132,7 @@ export default function AiChatSkillsPanel({
             }}
             disabled={Boolean(saving) || skills === null}
           >
-            <Plus size={14} aria-hidden="true" /> 创建技能
+            <Plus data-icon="inline-start" aria-hidden="true" /> 创建技能
           </Button>
         </div>
       </header>
@@ -215,11 +218,6 @@ export default function AiChatSkillsPanel({
           </form>
         </Modal>
       )}
-      {status && (
-        <p className="ai-chat-catalog-message" role="status">
-          {status}
-        </p>
-      )}
       {!draft && error && (
         <p className="ai-chat-role-error" role="alert">
           {error}
@@ -232,7 +230,7 @@ export default function AiChatSkillsPanel({
             variant="ghost"
             type="button"
             className="ai-chat-link"
-            onClick={() => setAttempt((count) => count + 1)}
+            onClick={retry}
           >
             重试
           </Button>
@@ -243,7 +241,7 @@ export default function AiChatSkillsPanel({
         </p>
       ) : skills.length ? (
         <ul className="ai-chat-catalog" aria-label="技能列表">
-          {skills.map(({ name, description }) => (
+          {skills.map(({ name, description, enabled }) => (
             <li className="ai-chat-catalog-row" key={name}>
               <span className="ai-chat-catalog-icon">
                 <Sparkles size={16} aria-hidden="true" />
@@ -252,11 +250,37 @@ export default function AiChatSkillsPanel({
                 <h3 title={name}>{name}</h3>
                 <p title={description}>{description}</p>
               </div>
+              <Switch
+                checked={enabled}
+                disabled={Boolean(saving)}
+                aria-label={`启用技能：${name}`}
+                onCheckedChange={(value) =>
+                  void saveSkill(value ? "启用" : "停用", () =>
+                    setAiChatSkillEnabled(name, value),
+                  )
+                }
+              />
             </li>
           ))}
         </ul>
       ) : (
-        <p className="ai-chat-catalog-message">还没有技能。</p>
+        <Empty className="border">
+          <EmptyHeader>
+            <EmptyMedia variant="icon">
+              <Sparkles />
+            </EmptyMedia>
+            <EmptyTitle>还没有技能</EmptyTitle>
+            <EmptyDescription>
+              导入 SKILL.md
+              或创建一项技能，让助手按你的方法完成周报、复盘等任务。
+            </EmptyDescription>
+          </EmptyHeader>
+        </Empty>
+      )}
+      {status && (
+        <p className="ai-chat-catalog-message" role="status">
+          {status}
+        </p>
       )}
     </section>
   );

@@ -1,13 +1,16 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plug, Sparkles } from "lucide-react";
+import { Plug, Sparkles, UserRound, Wrench } from "lucide-react";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
+import AiChatToolsPanel from "./AiChatToolsPanel";
 import McpConfigPanel from "./McpConfigPanel";
 import type { MascotSettingsState } from "./useMascotSettings";
 
 const tabs = [
-  { id: "mcp", name: "MCP 配置", icon: Plug },
-  { id: "skills", name: "角色与技能", icon: Sparkles },
+  { id: "tools", name: "工具", icon: Wrench },
+  { id: "mcp", name: "MCP", icon: Plug },
+  { id: "skills", name: "技能", icon: Sparkles },
+  { id: "roles", name: "角色", icon: UserRound },
 ] as const;
 
 export type ChatMoreTab = (typeof tabs)[number]["id"];
@@ -31,7 +34,7 @@ export default function ChatMorePanel({
 }) {
   return (
     <section
-      className="ai-chat-section-page"
+      className="ai-chat-section-page ai-chat-more-page"
       hidden={!visible}
       aria-label="更多"
     >
@@ -43,13 +46,23 @@ export default function ChatMorePanel({
           if (selected) onTabChange(selected.id);
         }}
       >
-        <TabsList className="ai-chat-more-tabs" aria-label="扩展配置">
+        <TabsList
+          variant="line"
+          className="ai-chat-more-tabs"
+          aria-label="扩展配置"
+        >
           {tabs.map(({ id, name, icon: Icon }) => (
             <TabsTrigger key={id} value={id}>
-              <Icon /> {name}
+              <Icon aria-hidden="true" /> {name}
             </TabsTrigger>
           ))}
         </TabsList>
+        <TabsContent value="tools" keepMounted>
+          <AiChatToolsPanel
+            visible={visible && tab === "tools"}
+            onUnauthorized={onUnauthorized}
+          />
+        </TabsContent>
         <TabsContent value="mcp" keepMounted>
           <McpConfigPanel
             visible={visible && tab === "mcp"}
@@ -57,22 +70,22 @@ export default function ChatMorePanel({
           />
         </TabsContent>
         <TabsContent value="skills" keepMounted>
-          <div className="ai-chat-skill-catalogs">
-            <AiChatRolesPanel
-              visible={visible && tab === "skills"}
-              roles={config.roles}
-              loadError={config.roleLoadError}
-              onRetry={config.reload}
-              onSave={config.saveRole}
-              onUse={onUseRole}
-              canStartChat={canStartChat}
-              onUnauthorized={onUnauthorized}
-            />
-            <AiChatSkillsPanel
-              visible={visible && tab === "skills"}
-              onUnauthorized={onUnauthorized}
-            />
-          </div>
+          <AiChatSkillsPanel
+            visible={visible && tab === "skills"}
+            onUnauthorized={onUnauthorized}
+          />
+        </TabsContent>
+        <TabsContent value="roles" keepMounted>
+          <AiChatRolesPanel
+            visible={visible && tab === "roles"}
+            roles={config.roles}
+            loadError={config.roleLoadError}
+            onRetry={config.reload}
+            onSave={config.saveRole}
+            onUse={onUseRole}
+            canStartChat={canStartChat}
+            onUnauthorized={onUnauthorized}
+          />
         </TabsContent>
       </Tabs>
     </section>

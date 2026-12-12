@@ -121,7 +121,7 @@ export default function AiChatPage({
   const historyId = useId();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [section, setSection] = useState<ChatSection>("chat");
-  const [moreTab, setMoreTab] = useState<ChatMoreTab>("mcp");
+  const [moreTab, setMoreTab] = useState<ChatMoreTab>("tools");
   const [voiceProviderId, setVoiceProviderId] = useState<string>();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [diaryOpened, setDiaryOpened] = useState(false);
@@ -288,7 +288,7 @@ export default function AiChatPage({
   }
 
   function openRoleCatalog() {
-    setMoreTab("skills");
+    setMoreTab("roles");
     openSection("more");
   }
 
@@ -522,7 +522,7 @@ export default function AiChatPage({
       )}
       <AiChatRoleOptions roles={roles} />
       <NativeSelectOption value="__manage_roles">
-        管理角色与技能…
+        管理角色…
       </NativeSelectOption>
     </NativeSelect>
   );

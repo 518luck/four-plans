@@ -2,12 +2,18 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { isMap, parseDocument, stringify } from "yaml";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
+  type AiChatSkillMetadata,
   type AiChatSkillSummary,
 } from "../../shared/contracts";
 import { messageTokens } from "./chatCompaction";
-import { bad, HttpError, text } from "./domain";
+import { bad, boolean, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
+type SkillRow = AiChatSkillMetadata & { enabled: number };
+
+function skillSummary(row: SkillRow): AiChatSkillSummary {
+  return { ...row, enabled: Boolean(row.enabled) };
+}
 
 function splitSkillMarkdown(markdown: string) {
   const start = /^\uFEFF?---[ \t]*\r?\n/.exec(markdown);
@@ -24,10 +30,25 @@ function splitSkillMarkdown(markdown: string) {
 export async function listAiChatSkills(db: DB) {
   const { results } = await db
     .prepare(
-      "SELECT name, description FROM ai_chat_skills WHERE user_id = 1 ORDER BY name",
+      "SELECT name, description, enabled FROM ai_chat_skills WHERE user_id = 1 ORDER BY name",
     )
-    .all<AiChatSkillSummary>();
-  return results;
+    .all<SkillRow>();
+  return results.map(skillSummary);
+}
+
+export async function setAiChatSkillEnabled(
+  db: DB,
+  body: Record<string, unknown>,
+) {
+  const row = await db
+    .prepare(
+      `UPDATE ai_chat_skills SET enabled = ? WHERE user_id = 1 AND name = ?
+       RETURNING name, description, enabled`,
+    )
+    .bind(Number(boolean(body.enabled)), text(body.name))
+    .first<SkillRow>();
+  if (!row) throw new HttpError(404, "找不到这项技能", "not_found");
+  return skillSummary(row);
 }
 
 export function createAiChatSkill(db: DB, body: Record<string, unknown>) {
@@ -75,27 +96,32 @@ async function saveSkillMarkdown(db: DB, markdown: string, replace: boolean) {
     .prepare(
       `INSERT INTO ai_chat_skills (name, description, markdown) VALUES (?, ?, ?)
        ON CONFLICT(user_id, name) DO UPDATE SET description = excluded.description,
-       markdown = excluded.markdown WHERE ? RETURNING name, description`,
+       markdown = excluded.markdown WHERE ? RETURNING name, description, enabled`,
     )
     .bind(name, description, markdown, Number(replace))
-    .first<AiChatSkillSummary>();
+    .first<SkillRow>();
   if (!skill)
     throw new HttpError(409, "同名技能已存在，请换一个名称", "skill_exists");
-  return skill;
+  return skillSummary(skill);
 }
 
 export async function prepareChatSkills(db: DB, inputBudget: number) {
   const guide =
     "以下是可用的 Agent Skills。根据名称和描述判断是否适用于当前请求。适用时，先调用 load_skill 读取对应的完整指令，再按指令处理当前任务。";
-  const catalog: AiChatSkillSummary[] = [];
+  const catalog: AiChatSkillMetadata[] = [];
   let remaining = Math.floor(inputBudget / 4) - messageTokens(guide);
-  for (const skill of await listAiChatSkills(db)) {
+  const { results } = await db
+    .prepare(
+      "SELECT name, description FROM ai_chat_skills WHERE user_id = 1 AND enabled = 1 ORDER BY name",
+    )
+    .all<AiChatSkillMetadata>();
+  for (const skill of results) {
     const size = messageTokens(JSON.stringify(skill));
     if (size > remaining) continue;
     catalog.push(skill);
     remaining -= size;
   }
-  if (!catalog.length) return null;
+  if (!catalog.length) return { tools: [], prompt: "" };
 
   const available = new Set(catalog.map(({ name }) => name));
   const tool: AgentTool = {
@@ -114,7 +140,7 @@ export async function prepareChatSkills(db: DB, inputBudget: number) {
         throw new Error("请使用技能目录中的名称");
       const markdown = await db
         .prepare(
-          "SELECT markdown FROM ai_chat_skills WHERE user_id = 1 AND name = ?",
+          "SELECT markdown FROM ai_chat_skills WHERE user_id = 1 AND name = ? AND enabled = 1",
         )
         .bind(name)
         .first<string>("markdown");
@@ -130,5 +156,5 @@ export async function prepareChatSkills(db: DB, inputBudget: number) {
       };
     },
   };
-  return { tool, prompt: `${guide}\n${JSON.stringify(catalog)}` };
+  return { tools: [tool], prompt: `${guide}\n${JSON.stringify(catalog)}` };
 }

@@ -238,11 +238,21 @@ export const AI_CHAT_ROLE_LIMITS = {
   description: 160,
   instructions: 4000,
 } as const;
-export interface AiChatSkillSummary {
+export type AiChatToolMode = "context" | "on_demand" | "off";
+export interface AiChatTool {
+  name: string;
+  label: string;
+  description: string;
+  mode: AiChatToolMode;
+}
+export interface AiChatSkillMetadata {
   name: string;
   description: string;
 }
-export interface AiChatSkillInput extends AiChatSkillSummary {
+export interface AiChatSkillSummary extends AiChatSkillMetadata {
+  enabled: boolean;
+}
+export interface AiChatSkillInput extends AiChatSkillMetadata {
   instructions: string;
 }
 export const AI_CHAT_SKILL_FILE_MAX_BYTES = 64 * 1024;

@@ -155,7 +155,7 @@ export default function MascotSettingsPanel({
               type="button"
               onClick={onManageRoles}
             >
-              管理角色与技能
+              管理角色
             </Button>
           </div>
         </div>

@@ -84,14 +84,17 @@ export default function AiChatRolesPanel({
   return (
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
-        <h2 id={headingId}>角色</h2>
+        <div>
+          <h2 id={headingId}>角色</h2>
+          <p>设置助手的身份和回答方式。切换角色会保留工具、MCP 和技能配置。</p>
+        </div>
         <Button
           size="sm"
           type="button"
           onClick={() => edit()}
           disabled={!roles || saving}
         >
-          <Plus size={14} aria-hidden="true" /> 创建角色
+          <Plus data-icon="inline-start" aria-hidden="true" /> 创建角色
         </Button>
       </header>
       {visible && draft && (

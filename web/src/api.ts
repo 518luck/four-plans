@@ -42,6 +42,8 @@ import type {
   AiChatRoleInput,
   AiChatSkillInput,
   AiChatSkillSummary,
+  AiChatTool,
+  AiChatToolMode,
   AiChatSendInput,
   AiChatSendResponse,
   AiChatStreamEvent,
@@ -350,6 +352,22 @@ export function generateMascotSmallTalk(
 const AI_CHAT_SESSIONS_PATH = "/api/chat/sessions";
 const AI_CHAT_ROLES_PATH = "/api/chat/roles";
 const AI_CHAT_SKILLS_PATH = "/api/chat/skills";
+const AI_CHAT_TOOLS_PATH = "/api/chat/tools";
+
+export async function listChatTools(signal: AbortSignal) {
+  const { tools } = await request<{ tools: AiChatTool[] }>(AI_CHAT_TOOLS_PATH, {
+    signal,
+  });
+  return tools;
+}
+
+export async function setChatToolMode(name: string, mode: AiChatToolMode) {
+  const { tools } = await request<{ tools: AiChatTool[] }>(AI_CHAT_TOOLS_PATH, {
+    method: "PATCH",
+    body: jsonBody({ name, mode }),
+  });
+  return tools;
+}
 
 export function listAiChatRoles(signal?: AbortSignal) {
   return request<{ roles: AiChatRole[] }>(AI_CHAT_ROLES_PATH, { signal });
@@ -365,9 +383,18 @@ export function saveAiChatRole(role: AiChatRoleInput, id?: string) {
   );
 }
 
-export function listAiChatSkills(signal?: AbortSignal) {
-  return request<{ skills: AiChatSkillSummary[] }>(AI_CHAT_SKILLS_PATH, {
-    signal,
+export async function listAiChatSkills(signal: AbortSignal) {
+  const { skills } = await request<{ skills: AiChatSkillSummary[] }>(
+    AI_CHAT_SKILLS_PATH,
+    { signal },
+  );
+  return skills;
+}
+
+export function setAiChatSkillEnabled(name: string, enabled: boolean) {
+  return request<AiChatSkillSummary>(AI_CHAT_SKILLS_PATH, {
+    method: "PATCH",
+    body: jsonBody({ name, enabled }),
   });
 }
 

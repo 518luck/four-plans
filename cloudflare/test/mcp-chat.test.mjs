@@ -105,6 +105,23 @@ test("MCP declarations share the model's input budget with chat history", async 
     );
   }
   assert.equal(requests.length, 3);
+
+  // An oversized MCP tool must not leave its instructions in a built-in-only turn.
+  const enabled = await f.send("PATCH", "/api/chat/tools", {
+    name: "read_plans",
+    mode: "on_demand",
+  });
+  assert.equal(enabled.status, 200);
+  const turn = await f.send("POST", "/api/chat/send", {
+    ...prompt,
+    includeContext: true,
+  });
+  assert.equal(turn.status, 200, await turn.clone().text());
+  assert.deepEqual(
+    requests.at(-1).tools.map(({ function: tool }) => tool.name),
+    ["read_plans"],
+  );
+  assert.doesNotMatch(requests.at(-1).messages[0].content, /MCP|load_skill/);
 });
 
 test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) => {

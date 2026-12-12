@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { fixture } from "./fixture.mjs";
+import { applyMigration, fixture } from "./fixture.mjs";
 
 const skillsPath = "/api/chat/skills";
 
@@ -41,6 +42,7 @@ test("SKILL.md import validates YAML, preserves Markdown and lists only metadata
   assert.deepEqual(imported, {
     name: "weekly-review",
     description: "把工作记录整理成周报。 适合回顾周目标。",
+    enabled: true,
   });
   const stored = () =>
     f.db.prepare("SELECT markdown FROM ai_chat_skills").first("markdown");
@@ -73,6 +75,7 @@ test("creating a skill saves reusable SKILL.md and preserves an existing skill w
   assert.deepEqual(created, {
     name: input.name,
     description: input.description,
+    enabled: true,
   });
   const stored = () =>
     f.db.prepare("SELECT markdown FROM ai_chat_skills").first("markdown");
@@ -91,6 +94,44 @@ test("creating a skill saves reusable SKILL.md and preserves an existing skill w
   assert.equal(await stored(), markdown);
   assert.deepEqual(await json(f, "PUT", skillsPath, { markdown }), created);
   assert.deepEqual(await json(f, "GET", skillsPath), { skills: [created] });
+});
+
+test("existing skills stay enabled on upgrade and imports keep each switch", async (t) => {
+  const f = await fixture(t, {}, 33);
+  const markdown = "---\nname: notes\ndescription: 做笔记\n---\n记下要点";
+  await f.db
+    .prepare(
+      "INSERT INTO ai_chat_skills(name,description,markdown) VALUES('notes','做笔记',?)",
+    )
+    .bind(markdown)
+    .run();
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0034_ai_chat_skill_enabled.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const change = (body, status) => json(f, "PATCH", skillsPath, body, status);
+  const off = { name: "notes", enabled: false };
+  await change(off, 401);
+  await f.setup();
+  const { skills } = await json(f, "GET", skillsPath);
+  assert.deepEqual(skills, [
+    { name: "notes", description: "做笔记", enabled: true },
+  ]);
+  await change({ name: "missing", enabled: true }, 404);
+  await change({ name: "notes", enabled: "false" }, 400);
+  assert.deepEqual(await change(off), { ...skills[0], enabled: false });
+  const updated = await json(f, "PUT", skillsPath, {
+    markdown: markdown.replace("做笔记", "整理要点"),
+  });
+  assert.deepEqual(updated, { ...off, description: "整理要点" });
+  assert.deepEqual(await json(f, "GET", skillsPath), { skills: [updated] });
+  assert.deepEqual(await change({ name: "notes", enabled: true }), {
+    ...updated,
+    enabled: true,
+  });
 });
 
 test("the model sees the directory first and only receives the requested skill body", async (t) => {
@@ -225,4 +266,11 @@ test("the model sees the directory first and only receives the requested skill b
   assert.ok(!requests[3].tools?.length);
   assert.ok(requests[3].messages[0].content.includes(role.instructions));
   assert.ok(!requests[3].messages[0].content.includes("weekly-review"));
+
+  await json(f, "PATCH", skillsPath, { name: "weekly-review", enabled: false });
+  await send("尝试读取已停用的周报技能");
+  assert.match(requests[4].messages[0].content, /meeting-notes/);
+  assert.doesNotMatch(requests[4].messages[0].content, /weekly-review/);
+  assert.match(requests[5].messages.at(-1).content, /请使用技能目录中的名称/);
+  assert.doesNotMatch(JSON.stringify(requests[5]), /先归纳交付/);
 });

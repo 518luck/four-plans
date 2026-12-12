@@ -98,10 +98,12 @@ import { loadMascotConversation } from "./mascotConversation";
 import { mcpConfigMaxBytes } from "../../shared/mcpConfig.mjs";
 import { loadMcpConfig, saveMcpConfig } from "./mcpConfig";
 import { listAiChatRoles, saveAiChatRole } from "./aiChatRoles";
+import { listChatTools, setChatToolMode } from "./chatTools";
 import {
   createAiChatSkill,
   importAiChatSkill,
   listAiChatSkills,
+  setAiChatSkillEnabled,
 } from "./aiChatSkills";
 import {
   cancelAiChatSend,
@@ -709,6 +711,14 @@ async function api(request: Request, env: Env): Promise<Response> {
       return json(await saveMcpConfig(db, body, stamp));
     }
   }
+  if (path === "/api/chat/tools") {
+    if (request.method === "GET")
+      return json({ tools: await listChatTools(db) });
+    if (request.method === "PATCH") {
+      const body = await input(request, ["name", "mode"]);
+      return json({ tools: await setChatToolMode(db, body, stamp) });
+    }
+  }
   if (path === "/api/chat/roles") {
     if (request.method === "GET") return json(await listAiChatRoles(db));
     if (request.method === "POST") {
@@ -732,6 +742,10 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (path === "/api/chat/skills") {
     if (request.method === "GET")
       return json({ skills: await listAiChatSkills(db) });
+    if (request.method === "PATCH") {
+      const body = await input(request, ["name", "enabled"]);
+      return json(await setAiChatSkillEnabled(db, body));
+    }
     const maxBytes = 6 * AI_CHAT_SKILL_FILE_MAX_BYTES + 128;
     if (request.method === "POST") {
       const body = await input(
