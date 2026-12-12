@@ -82,6 +82,7 @@ import {
   saveRecurringCutoffTime,
   updateRecurringPlan,
 } from "./recurringTasks";
+import { savingsRoute } from "./savings";
 import { exportQuitState, quitRoute } from "./quit";
 import {
   deleteLlmProvider,
@@ -947,6 +948,9 @@ async function api(request: Request, env: Env): Promise<Response> {
       model,
     });
     return json({ status: "ok", advice });
+  }
+  if (path === "/api/savings" || path.startsWith("/api/savings/")) {
+    return savingsRoute(request, db, now, url);
   }
   if (path === "/api/quit" || path.startsWith("/api/quit/")) {
     return quitRoute(request, db, now, path.slice("/api/quit".length));

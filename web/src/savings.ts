@@ -1,0 +1,131 @@
+import {
+  SAVINGS_MAX_CENTS,
+  type SavingsAsset,
+  type SavingsEntry,
+  type SavingsState,
+} from "../../shared/contracts.ts";
+
+export function parseCents(value: string): number | null {
+  const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
+  if (!match) return null;
+  const cents = Number(match[1] + (match[2] ?? "").padEnd(2, "0"));
+  return cents <= SAVINGS_MAX_CENTS ? cents : null;
+}
+
+const yuan = new Intl.NumberFormat("zh-CN", {
+  style: "currency",
+  currency: "CNY",
+  minimumFractionDigits: 2,
+  maximumFractionDigits: 2,
+});
+
+export function money(cents: number, precision = 2) {
+  if (precision === 2) return yuan.format(cents / 100);
+  const amount = cents / 100;
+  if (amount > 0 && amount < 10 ** -precision)
+    return `<¥${(10 ** -precision).toFixed(precision)}`;
+  return (
+    "¥" +
+    amount.toLocaleString("zh-CN", {
+      minimumFractionDigits: precision,
+      maximumFractionDigits: precision,
+    })
+  );
+}
+
+export function shiftMonth(month: string, step: number) {
+  const date = new Date(month + "-01");
+  date.setUTCMonth(date.getUTCMonth() + step);
+  return date.toISOString().slice(0, 7);
+}
+
+export function daysInMonth(month: string) {
+  const date = new Date(month + "-01");
+  date.setUTCMonth(date.getUTCMonth() + 1, 0);
+  return date.getUTCDate();
+}
+
+export function paydayDate(month: string, payday: number) {
+  const day = Math.min(payday, daysInMonth(month));
+  return month + "-" + String(day).padStart(2, "0");
+}
+
+export function salaryRates(cents: number, days: number) {
+  const daily = cents / days;
+  return {
+    daily,
+    hourly: daily / 24,
+    minute: daily / 1440,
+    second: daily / 86400,
+  };
+}
+
+export function secondsToday(now: number, today: string) {
+  const elapsed = Math.floor(
+    (now - Date.parse(today + "T00:00:00+08:00")) / 1000,
+  );
+  return Math.min(86400, Math.max(0, elapsed));
+}
+
+export function assetTotals(assets: SavingsAsset[]) {
+  const totals = { fixed: 0, liquid: 0 };
+  for (const asset of assets) totals[asset.kind] += asset.amountCents;
+  return { ...totals, total: totals.fixed + totals.liquid };
+}
+
+export function summarizeMonth(
+  { month, entries, salary }: SavingsState,
+  today: string,
+) {
+  const current = month === today.slice(0, 7);
+  const days = daysInMonth(month);
+  const elapsedDays = current ? Number(today.slice(-2)) : days;
+  const categories = new Map<string, number>();
+  const totals = { fixed: 0, variable: 0, income: 0 };
+  let todayExpense = 0;
+  let paid = 0;
+  const paydays = new Set<string>();
+  for (const entry of entries) {
+    const { amountCents, kind, category, date } = entry;
+    totals[kind] += amountCents;
+    if (kind !== "income") {
+      if (date === today) todayExpense += amountCents;
+      categories.set(category, (categories.get(category) ?? 0) + amountCents);
+    } else if (category === "工资") {
+      paid += amountCents;
+      paydays.add(date);
+    }
+  }
+  const expense = totals.fixed + totals.variable;
+  return {
+    ...totals,
+    expense,
+    todayExpense,
+    balance: totals.income - expense,
+    elapsedDays,
+    average: Math.round(expense / elapsedDays),
+    categories: [...categories].sort((a, b) => b[1] - a[1]),
+    current,
+    days,
+    paid,
+    paydays: [...paydays].sort(),
+    // A changed salary setting must never rewrite a past month's income.
+    salaryCents: paid || (current ? salary?.amountCents : 0) || 0,
+  };
+}
+
+export type MonthSummary = ReturnType<typeof summarizeMonth>;
+
+export function groupByDay(entries: SavingsEntry[]) {
+  const days = new Map<
+    string,
+    { entries: SavingsEntry[]; income: number; expense: number }
+  >();
+  for (const entry of entries) {
+    const day = days.get(entry.date) ?? { entries: [], income: 0, expense: 0 };
+    day.entries.push(entry);
+    day[entry.kind === "income" ? "income" : "expense"] += entry.amountCents;
+    days.set(entry.date, day);
+  }
+  return [...days];
+}

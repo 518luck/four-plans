@@ -42,10 +42,10 @@ export const workspaceNavigation = [
 export const otherNavigation = [
   ["quit", "戒烟追踪", CigaretteOff],
   ["diary", "我的日记", BookOpen],
+  ["savings", "攒钱", PiggyBank],
 ] as const;
 export const otherNavigationPlaceholders = [
   ["人生地图", MapPinned],
-  ["攒钱", PiggyBank],
   ["工资", Wallet],
 ] as const;
 export const quitFollowupsNavigation = [
@@ -68,7 +68,7 @@ export function isQuitView(view: View): view is QuitView {
 }
 
 export function isOtherView(view: View) {
-  return isQuitView(view) || view === "diary";
+  return isQuitView(view) || view === "diary" || view === "savings";
 }
 const shortcutNavigation = [
   workspaceNavigation[0],

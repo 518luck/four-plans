@@ -1,0 +1,219 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { readFile } from "node:fs/promises";
+import { applyMigration, fixture } from "./fixture.mjs";
+
+const base = "/api/savings";
+const entry = {
+  date: "2026-10-13",
+  kind: "variable",
+  category: "餐饮",
+  amountCents: 1799,
+  note: "午饭",
+};
+const asset = { name: "活期卡", kind: "liquid", amountCents: 93000 };
+const salary = { amountCents: 900000, payday: 31 };
+
+async function read(f, month) {
+  const response = await f.send("GET", base + (month ? "?month=" + month : ""));
+  assert.equal(response.status, 200, await response.clone().text());
+  assert.equal(response.headers.get("Cache-Control"), "no-store");
+  return response.json();
+}
+async function write(f, method, path, body, expected = 204) {
+  const response = await f.send(method, base + path, body);
+  assert.equal(
+    response.status,
+    expected,
+    method + " " + path + " " + (await response.text()),
+  );
+}
+
+test("savings requires a session and keeps the ledger separate from deposits, salary settings and plan exports", async (t) => {
+  const f = await fixture(t);
+  assert.equal((await f.send("GET", base)).status, 401);
+  await write(f, "POST", "/entries", entry, 401);
+  await write(f, "POST", "/assets", asset, 401);
+  await write(f, "POST", "/salary", salary, 401);
+  await f.setup();
+  assert.deepEqual(await read(f), {
+    month: "2026-10",
+    entries: [],
+    assets: [],
+    salary: null,
+  });
+  await write(f, "POST", "/salary", salary);
+  await write(f, "POST", "/salary", salary, 409);
+  await write(f, "POST", "/assets", asset);
+  await write(f, "POST", "/assets", {
+    name: "  一年定期  ",
+    kind: "fixed",
+    amountCents: 400000,
+  });
+  const configured = await read(f);
+  assert.equal(configured.entries.length, 0);
+  assert.equal(configured.salary.payday, 31);
+  assert.equal(configured.salary.amountCents, 900000);
+  assert.deepEqual(
+    configured.assets.map((a) => a.name),
+    ["一年定期", "活期卡"],
+  );
+  const pay = {
+    date: "2026-10-10",
+    kind: "income",
+    category: "工资",
+    amountCents: 928888,
+  };
+  await write(f, "POST", "/entries", pay);
+  await write(f, "PUT", "/salary", {
+    ...salary,
+    payday: 5,
+    version: configured.salary.version,
+  });
+  await write(
+    f,
+    "DELETE",
+    "/salary",
+    { version: configured.salary.version },
+    409,
+  );
+  const changed = await read(f);
+  assert.equal(changed.salary.payday, 5);
+  assert.equal(changed.entries[0].note, "");
+  assert.equal(changed.entries[0].amountCents, pay.amountCents);
+  assert.equal(changed.entries[0].date, pay.date);
+  assert.deepEqual(changed.assets, configured.assets);
+  const card = changed.assets[1];
+  await write(f, "PUT", "/assets/" + card.id, {
+    ...asset,
+    amountCents: 0,
+    version: card.version,
+  });
+  await write(
+    f,
+    "DELETE",
+    "/assets/" + card.id,
+    { version: card.version },
+    409,
+  );
+  const current = await read(f);
+  assert.equal(current.assets[1].amountCents, 0);
+  await write(f, "DELETE", "/salary", { version: current.salary.version });
+  await write(f, "DELETE", "/assets/" + card.id, {
+    version: current.assets[1].version,
+  });
+  const final = await read(f);
+  assert.equal(final.salary, null);
+  assert.equal(final.assets.length, 1);
+  assert.deepEqual(final.entries, changed.entries);
+  const previous = await read(f, "2026-09");
+  assert.deepEqual(previous.assets, final.assets);
+  assert.deepEqual(previous.entries, []);
+  const exported = await (await f.send("GET", "/api/export")).json();
+  assert.ok(!("savings" in exported));
+  assert.ok(!JSON.stringify(exported).includes("一年定期"));
+});
+
+test("daily entries persist, sort newest first, move between months and reject stale edits", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  await write(f, "POST", "/entries", entry);
+  await write(f, "POST", "/entries", {
+    ...entry,
+    date: "2026-10-01",
+    kind: "fixed",
+    category: "房租",
+    amountCents: 200000,
+  });
+  await write(f, "POST", "/entries", { ...entry, note: "  晚饭  " });
+  const { entries } = await read(f);
+  assert.deepEqual(
+    entries.map((e) => [e.date, e.kind, e.note]),
+    [
+      ["2026-10-13", "variable", "晚饭"],
+      ["2026-10-13", "variable", "午饭"],
+      ["2026-10-01", "fixed", "午饭"],
+    ],
+  );
+  const path = "/entries/" + entries[1].id;
+  const corrected = {
+    ...entry,
+    version: entries[1].version,
+    date: "2026-09-30",
+    amountCents: 1,
+  };
+  await write(f, "PUT", path, corrected);
+  await write(f, "PUT", path, corrected, 409);
+  await write(f, "DELETE", path, { version: corrected.version }, 409);
+  assert.equal((await read(f)).entries.length, 2);
+  const september = (await read(f, "2026-09")).entries;
+  assert.equal(september.length, 1);
+  assert.equal(september[0].id, entries[1].id);
+  assert.equal(september[0].amountCents, 1);
+  await write(f, "DELETE", path, { version: september[0].version });
+  assert.deepEqual((await read(f, "2026-09")).entries, []);
+  await f.now("2026-10-31T15:59:59Z");
+  await write(f, "POST", "/entries", { ...entry, date: "2026-11-01" }, 400);
+  assert.equal((await read(f)).entries.length, 2);
+  await f.now("2026-10-31T16:00:00Z");
+  await write(f, "POST", "/entries", { ...entry, date: "2026-11-01" });
+  assert.equal((await read(f)).entries.length, 1);
+  assert.equal((await read(f, "2026-10")).entries.length, 2);
+});
+
+test("reject invalid dates, fractional cents, mismatched income and expense types or invalid settings", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  for (const month of ["2026-00", "2026-11", "2026-1", "0000-02", ""]) {
+    assert.equal((await f.send("GET", base + "?month=" + month)).status, 400);
+  }
+  for (const patch of [
+    { date: "2026-02-29" },
+    { date: "2026-10-14" },
+    { date: undefined },
+    { amountCents: "99" },
+    { amountCents: 1.2 },
+    { amountCents: 0 },
+    { amountCents: 100000000000 },
+    { category: "工资" },
+    { kind: "income" },
+    { kind: "credit" },
+    { category: "" },
+    { note: "x".repeat(81) },
+    { version: "bogus" },
+  ])
+    await write(f, "POST", "/entries", { ...entry, ...patch }, 400);
+  for (const patch of [
+    { kind: "other" },
+    { name: " " },
+    { name: "x".repeat(33) },
+    { amountCents: -1 },
+  ])
+    await write(f, "POST", "/assets", { ...asset, ...patch }, 400);
+  for (const payday of [0, 32, 1.5, "15", undefined])
+    await write(f, "POST", "/salary", { ...salary, payday }, 400);
+  await write(f, "POST", "/salary", { ...salary, amountCents: 0 }, 400);
+  assert.deepEqual(await read(f), {
+    month: "2026-10",
+    entries: [],
+    assets: [],
+    salary: null,
+  });
+});
+
+test("adding the savings tables preserves an existing account and its plans", async (t) => {
+  const f = await fixture(t, {}, 37);
+  await f.setup();
+  const task = await f.create("today", "2026-10-13", "原有计划", 3);
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0038_savings.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  await write(f, "POST", "/entries", entry);
+  assert.equal((await read(f)).entries.length, 1);
+  const board = await f.board();
+  assert.equal(board.buckets.today[0].id, task.id);
+});

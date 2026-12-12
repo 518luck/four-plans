@@ -1,0 +1,353 @@
+import { useState, type FormEvent } from "react";
+import { Trash2 } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import {
+  Field,
+  FieldDescription,
+  FieldError,
+  FieldGroup,
+  FieldLabel,
+} from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import {
+  EXPENSE_CATEGORIES,
+  INCOME_CATEGORIES,
+  SAVINGS_NAME_LIMIT,
+  SAVINGS_NOTE_LIMIT,
+  type SavingsAsset,
+  type SavingsEntry,
+  type SavingsSalary,
+} from "../../shared/contracts";
+import { ApiError, jsonBody, request } from "./api";
+import ConfirmDialog from "./ConfirmDialog";
+import DatePicker from "./DatePicker";
+import Modal from "./Modal";
+import SelectField from "./SelectField";
+import { money, parseCents } from "./savings";
+
+export type SavingsEditorTarget =
+  | { type: "entries"; item?: SavingsEntry; date: string; salaryCents?: number }
+  | { type: "assets"; item?: SavingsAsset }
+  | { type: "salary"; item?: SavingsSalary };
+
+const expenseOptions = EXPENSE_CATEGORIES.map((value) => ({
+  value,
+  label: value,
+}));
+const incomeOptions = INCOME_CATEGORIES.map((value) => ({
+  value,
+  label: value,
+}));
+
+export default function SavingsEditor({
+  target,
+  today,
+  onClose,
+  onSaved,
+  onConflict,
+  onUnauthorized,
+}: {
+  target: SavingsEditorTarget;
+  today: string;
+  onClose: () => void;
+  onSaved: (message: string, month?: string) => void;
+  onConflict: () => void;
+  onUnauthorized: () => void;
+}) {
+  const { type, item } = target;
+  const preset = type === "entries" && target.salaryCents !== undefined;
+  const entry = type === "entries" ? item : undefined;
+  const asset = type === "assets" ? item : undefined;
+  const initial =
+    item?.amountCents ?? (type === "entries" ? target.salaryCents : undefined);
+  const [amount, setAmount] = useState(
+    initial === undefined || (preset && initial === 0)
+      ? ""
+      : (initial / 100).toFixed(2),
+  );
+  const [date, setDate] = useState(type === "entries" ? target.date : "");
+  const [income, setIncome] = useState(
+    Boolean(preset || entry?.kind === "income"),
+  );
+  const [fixed, setFixed] = useState(
+    entry?.kind === "fixed" || asset?.kind === "fixed",
+  );
+  const [category, setCategory] = useState<SavingsEntry["category"]>(
+    entry?.category ?? (preset ? "工资" : "餐饮"),
+  );
+  const [note, setNote] = useState(entry?.note ?? "");
+  const [name, setName] = useState(asset?.name ?? "");
+  const [payday, setPayday] = useState(
+    type === "salary" && item ? String(item.payday) : "",
+  );
+  const [saving, setSaving] = useState(false);
+  const [confirm, setConfirm] = useState(false);
+  const [error, setError] = useState("");
+  const [amountError, setAmountError] = useState("");
+  const label =
+    type === "salary" ? "工资设置" : type === "assets" ? "存款" : "收支";
+  const title =
+    type === "salary"
+      ? label
+      : item
+        ? "编辑" + label
+        : type === "assets"
+          ? "添加存款"
+          : preset
+            ? "记录工资"
+            : "记一笔";
+  const path =
+    "/api/savings/" + type + (item && "id" in item ? "/" + item.id : "");
+
+  async function submit(remove: boolean) {
+    if (saving) return;
+    const amountCents = parseCents(amount);
+    if (
+      !remove &&
+      (amountCents === null || (type !== "assets" && amountCents === 0))
+    ) {
+      setAmountError(
+        `请输入${type === "assets" ? "0" : "0.01"} 至 999,999,999.99 元，最多两位小数`,
+      );
+      return;
+    }
+    setError("");
+    setSaving(true);
+    try {
+      const fields =
+        type === "salary"
+          ? { payday: Number(payday) }
+          : type === "assets"
+            ? { name, kind: fixed ? "fixed" : "liquid" }
+            : {
+                category,
+                note,
+                date,
+                kind: income ? "income" : fixed ? "fixed" : "variable",
+              };
+      await request<void>(path, {
+        method: remove ? "DELETE" : item ? "PUT" : "POST",
+        body: jsonBody({
+          version: item?.version,
+          ...(!remove && { ...fields, amountCents }),
+        }),
+      });
+      onSaved(
+        remove ? `已删除${label}` : `${label}已保存`,
+        !remove && type === "entries" ? date.slice(0, 7) : undefined,
+      );
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401)
+        return onUnauthorized();
+      if (cause instanceof ApiError && cause.status === 409) onConflict();
+      setError((cause as Error).message);
+      setSaving(false);
+      setConfirm(false);
+    }
+  }
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    void submit(false);
+  }
+
+  return (
+    <Modal
+      title={title}
+      onClose={() => {
+        if (!saving) onClose();
+      }}
+    >
+      <form className="editor-form savings-editor" onSubmit={handleSubmit}>
+        <fieldset disabled={saving}>
+          <FieldGroup className="gap-4">
+            {type === "entries" && (
+              <ToggleGroup
+                variant="outline"
+                spacing={0}
+                className="w-full"
+                aria-label="收支类型"
+                value={[income ? "income" : "expense"]}
+                onValueChange={([value]) => {
+                  if (!value) return;
+                  setIncome(value === "income");
+                  setCategory(value === "income" ? "工资" : "餐饮");
+                }}
+              >
+                <ToggleGroupItem className="flex-1" value="expense">
+                  支出
+                </ToggleGroupItem>
+                <ToggleGroupItem className="flex-1" value="income">
+                  收入
+                </ToggleGroupItem>
+              </ToggleGroup>
+            )}
+            {type === "assets" && (
+              <Field>
+                <FieldLabel htmlFor="savings-name">存款名称</FieldLabel>
+                <Input
+                  id="savings-name"
+                  data-autofocus
+                  value={name}
+                  placeholder="工行定期、日常账户等"
+                  maxLength={SAVINGS_NAME_LIMIT}
+                  required
+                  onChange={(e) => setName(e.target.value)}
+                />
+              </Field>
+            )}
+            <Field data-invalid={!!amountError}>
+              <FieldLabel htmlFor="savings-amount">
+                {type === "salary"
+                  ? "到手月薪"
+                  : type === "assets"
+                    ? "当前余额"
+                    : "金额"}
+                （元）
+              </FieldLabel>
+              <Input
+                id="savings-amount"
+                data-autofocus={type !== "assets" || undefined}
+                value={amount}
+                placeholder="0.00"
+                autoComplete="off"
+                inputMode="decimal"
+                required
+                aria-invalid={!!amountError}
+                onChange={(e) => {
+                  setAmount(e.target.value);
+                  setAmountError("");
+                }}
+              />
+              {amountError && <FieldError>{amountError}</FieldError>}
+            </Field>
+            {type === "entries" && (
+              <FieldGroup className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-3 max-[370px]:grid-cols-1">
+                <Field>
+                  <FieldLabel htmlFor="savings-category">分类</FieldLabel>
+                  <SelectField<SavingsEntry["category"]>
+                    id="savings-category"
+                    items={income ? incomeOptions : expenseOptions}
+                    value={category}
+                    onValueChange={setCategory}
+                    disabled={saving}
+                  />
+                </Field>
+                <DatePicker
+                  label={income && category === "工资" ? "实际发薪日" : "日期"}
+                  value={date}
+                  max={today}
+                  onChange={setDate}
+                  disabled={saving}
+                />
+              </FieldGroup>
+            )}
+            {(type === "assets" || (type === "entries" && !income)) && (
+              <ToggleGroup
+                variant="outline"
+                spacing={0}
+                className="w-full"
+                aria-label={type === "assets" ? "存款类型" : "支出类型"}
+                value={[fixed ? "fixed" : "flexible"]}
+                onValueChange={([value]) => {
+                  if (value) setFixed(value === "fixed");
+                }}
+              >
+                <ToggleGroupItem className="flex-1" value="flexible">
+                  {type === "assets" ? "灵活存款" : "非固定支出"}
+                </ToggleGroupItem>
+                <ToggleGroupItem className="flex-1" value="fixed">
+                  {type === "assets" ? "固定积蓄" : "固定支出"}
+                </ToggleGroupItem>
+              </ToggleGroup>
+            )}
+            {type === "entries" && (
+              <Field>
+                <FieldLabel htmlFor="savings-note">备注（选填）</FieldLabel>
+                <Input
+                  id="savings-note"
+                  value={note}
+                  maxLength={SAVINGS_NOTE_LIMIT}
+                  onChange={(e) => setNote(e.target.value)}
+                  placeholder={income ? "写下收入来源" : "店名、用途等"}
+                />
+              </Field>
+            )}
+            {type === "assets" && (
+              <FieldDescription>
+                只记录当前余额，收支明细不会自动改变这笔存款。
+              </FieldDescription>
+            )}
+            {type === "salary" && (
+              <Field>
+                <FieldLabel htmlFor="savings-payday">
+                  每月发薪日（号）
+                </FieldLabel>
+                <Input
+                  id="savings-payday"
+                  type="number"
+                  min={1}
+                  max={31}
+                  inputMode="numeric"
+                  placeholder="1–31"
+                  required
+                  value={payday}
+                  onChange={(e) => setPayday(e.target.value)}
+                />
+                <FieldDescription>
+                  当月没有这一天时，按月末计算。设置仅用于估算，实际到账后再记一笔工资。
+                </FieldDescription>
+              </Field>
+            )}
+            {error && (
+              <Alert variant="destructive">
+                <AlertDescription>{error}</AlertDescription>
+              </Alert>
+            )}
+          </FieldGroup>
+        </fieldset>
+        <footer className="modal-footer">
+          {item && (
+            <Button
+              className="mr-auto"
+              variant="destructive"
+              type="button"
+              disabled={saving}
+              onClick={() => setConfirm(true)}
+            >
+              <Trash2 data-icon="inline-start" />
+              删除
+            </Button>
+          )}
+          <Button
+            variant="outline"
+            type="button"
+            disabled={saving}
+            onClick={onClose}
+          >
+            取消
+          </Button>
+          <Button type="submit" disabled={saving}>
+            {saving ? "保存中…" : "保存"}
+          </Button>
+        </footer>
+      </form>
+      {confirm && item && (
+        <ConfirmDialog
+          title={`删除${label}？`}
+          description={
+            type === "salary"
+              ? "删除设置后，已记录的工资仍会保留。"
+              : `${entry ? entry.date + " " + entry.category : asset?.name} · ${money(item.amountCents)}，删除后无法恢复。`
+          }
+          action="确认删除"
+          busy={saving}
+          onCancel={() => setConfirm(false)}
+          onConfirm={() => submit(true)}
+        />
+      )}
+    </Modal>
+  );
+}

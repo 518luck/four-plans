@@ -4,7 +4,7 @@
 
 ## 自动部署
 
-仓库 `518luck/four-plans` 的 `main` 分支推送触发 `.github/workflows/cloudflare.yml`。检查通过后才会部署；Pull Request 不部署、不读取部署令牌。部署按顺序执行 D1 新增迁移和 Worker 发布，随后检查首页、健康接口、匿名会话，以及未登录访问计划、语录和资源接口均被拒绝。
+仓库 `518luck/four-plans` 的 `main` 分支推送触发 `.github/workflows/cloudflare.yml`。检查通过后才会部署；Pull Request 不部署、不读取部署令牌。部署按顺序执行 D1 新增迁移和 Worker 发布，随后检查首页、健康接口、匿名会话，以及未登录访问计划、攒钱、语录和资源接口均被拒绝。
 
 仓库配置：
 

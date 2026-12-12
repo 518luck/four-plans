@@ -1,0 +1,125 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import {
+  assetTotals,
+  daysInMonth,
+  groupByDay,
+  money,
+  parseCents,
+  paydayDate,
+  salaryRates,
+  secondsToday,
+  shiftMonth,
+  summarizeMonth,
+} from "../src/savings.ts";
+
+test("amounts use exact cents and reject overprecision, exponent notation and out-of-range values", () => {
+  for (const [value, expected] of [
+    [" 0.29 ", 29],
+    ["0", 0],
+    ["0.1", 10],
+    ["00021.05", 2105],
+    ["999999999.99", 99999999999],
+    ["1000000000", null],
+    ["2.011", null],
+    ["", null],
+    ["-1", null],
+    ["1e3", null],
+    ["6.", null],
+  ])
+    assert.equal(parseCents(value), expected);
+  assert.equal(money(123456), "¥1,234.56");
+  assert.equal(money(-220), "-¥2.20");
+  assert.equal(money(0.25, 6), "¥0.002500");
+  assert.equal(money(0.000001, 6), "<¥0.000001");
+});
+
+const salary = { amountCents: 864000, payday: 31 };
+const entries = [
+  { date: "2028-02-04", kind: "income", category: "工资", amountCents: 400000 },
+  { date: "2028-02-04", kind: "income", category: "奖金", amountCents: 50 },
+  { date: "2028-02-04", kind: "variable", category: "餐饮", amountCents: 11 },
+  { date: "2028-02-02", kind: "variable", category: "餐饮", amountCents: 21 },
+  { date: "2028-02-01", kind: "income", category: "工资", amountCents: 180000 },
+  { date: "2028-02-01", kind: "fixed", category: "房租", amountCents: 2899 },
+];
+const state = { month: "2028-02", entries, salary, assets: [] };
+
+test("monthly cash flow, daily amounts and categories count all expenses and only posted income", () => {
+  const result = summarizeMonth(state, "2028-02-04");
+  assert.equal(result.income, 580050);
+  assert.equal(result.expense, 2931);
+  assert.equal(result.balance, 577119);
+  assert.equal(result.fixed, 2899);
+  assert.equal(result.variable, 32);
+  assert.equal(result.todayExpense, 11);
+  assert.equal(result.elapsedDays, 4);
+  assert.equal(result.average, 733);
+  assert.deepEqual(result.categories, [
+    ["房租", 2899],
+    ["餐饮", 32],
+  ]);
+  assert.equal(result.salaryCents, 580000);
+  assert.deepEqual(result.paydays, ["2028-02-01", "2028-02-04"]);
+  const days = groupByDay(entries);
+  assert.deepEqual(
+    days.map(([date, d]) => [date, d.expense, d.income]),
+    [
+      ["2028-02-04", 11, 400050],
+      ["2028-02-02", 21, 0],
+      ["2028-02-01", 2899, 180000],
+    ],
+  );
+  assert.deepEqual(days[0][1].entries, entries.slice(0, 3));
+  assert.equal(summarizeMonth(state, "2028-03-01").average, 101);
+});
+
+test("a salary estimate is only for the current clock, never an automatic income or a past-month estimate", () => {
+  const empty = { ...state, entries: [] };
+  const summary = summarizeMonth(empty, "2028-02-16");
+  assert.equal(summary.salaryCents, salary.amountCents);
+  assert.equal(summary.income, 0);
+  assert.equal(summary.balance, 0);
+  assert.equal(summary.average, 0);
+  assert.equal(summarizeMonth(empty, "2028-03-01").salaryCents, 0);
+  assert.equal(
+    summarizeMonth({ ...empty, salary: null }, "2028-02-16").salaryCents,
+    0,
+  );
+  const assets = [
+    { kind: "fixed", amountCents: 2199 },
+    { kind: "liquid", amountCents: 590 },
+    { kind: "liquid", amountCents: 211 },
+  ];
+  assert.deepEqual(assetTotals(assets), {
+    fixed: 2199,
+    liquid: 801,
+    total: 3000,
+  });
+  assert.equal(
+    summarizeMonth({ ...state, assets, entries: [entries[2]] }, "2028-02-04")
+      .balance,
+    -11,
+  );
+});
+
+test("clock uses full calendar days, rolls over at Beijing midnight and handles short months", () => {
+  assert.equal(shiftMonth("2027-12", 1), "2028-01");
+  assert.equal(shiftMonth("2028-01", -1), "2027-12");
+  assert.equal(daysInMonth("2028-02"), 29);
+  assert.equal(paydayDate("2028-02", 31), "2028-02-29");
+  assert.equal(paydayDate("2027-02", 30), "2027-02-28");
+  assert.equal(paydayDate("2027-04", 31), "2027-04-30");
+  assert.equal(paydayDate("2027-03", 5), "2027-03-05");
+  const rates = salaryRates(29 * 86400, 29);
+  assert.deepEqual(rates, {
+    daily: 86400,
+    hourly: 3600,
+    minute: 60,
+    second: 1,
+  });
+  const midnight = Date.parse("2028-02-29T16:00:00Z");
+  assert.equal(secondsToday(midnight - 1, "2028-02-29"), 86399);
+  assert.equal(secondsToday(midnight, "2028-03-01"), 0);
+  assert.equal(secondsToday(midnight + 1000, "2028-03-01"), 1);
+});

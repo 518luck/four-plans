@@ -497,3 +497,60 @@ export interface QuitState {
   aiEnabled: boolean;
   serverNow: string;
 }
+
+export const EXPENSE_CATEGORIES = [
+  "餐饮",
+  "交通",
+  "购物",
+  "房租",
+  "水电",
+  "日用",
+  "娱乐",
+  "医疗",
+  "学习",
+  "人情",
+  "其他支出",
+] as const;
+export const INCOME_CATEGORIES = [
+  "工资",
+  "奖金",
+  "兼职",
+  "理财",
+  "红包",
+  "其他收入",
+] as const;
+export const SAVINGS_MAX_CENTS = 99_999_999_999;
+export const SAVINGS_NOTE_LIMIT = 80;
+export const SAVINGS_NAME_LIMIT = 32;
+
+export interface SavingsEntry {
+  id: number;
+  version: string;
+  date: string;
+  kind: "fixed" | "variable" | "income";
+  amountCents: number;
+  category:
+    (typeof EXPENSE_CATEGORIES)[number] | (typeof INCOME_CATEGORIES)[number];
+  note: string;
+}
+
+export interface SavingsAsset {
+  id: number;
+  version: string;
+  name: string;
+  kind: "fixed" | "liquid";
+  amountCents: number;
+}
+
+export interface SavingsSalary {
+  version: string;
+  amountCents: number;
+  payday: number;
+}
+
+export interface SavingsState {
+  month: string;
+  entries: SavingsEntry[];
+  assets: SavingsAsset[];
+  salary: SavingsSalary | null;
+}

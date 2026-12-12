@@ -170,6 +170,7 @@ const TaskEditor = lazy(() => import("./TaskEditor"));
 const TaskTagManagement = lazy(() => import("./TaskTagManagement"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
+const SavingsPage = lazy(() => import("./SavingsPage"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
@@ -453,7 +454,11 @@ export default function App() {
   const reduceMotion = useReducedMotion();
   const mainContent = useRef<HTMLElement>(null);
   const [view, setView] = useState<View>(() =>
-    location.hash === "#chat" ? "chat" : "board",
+    location.hash === "#chat"
+      ? "chat"
+      : location.hash === "#savings"
+        ? "savings"
+        : "board",
   );
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
   const inOther = isOtherView(view);
@@ -461,11 +466,12 @@ export default function App() {
   useEffect(() => {
     mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
-    if (view === "chat" || location.hash === "#chat") {
+    const linked = view === "chat" || view === "savings";
+    if (linked || location.hash === "#chat" || location.hash === "#savings") {
       history.replaceState(
         null,
         "",
-        view === "chat" ? "#chat" : location.pathname + location.search,
+        linked ? `#${view}` : location.pathname + location.search,
       );
     }
   }, [view]);
@@ -1459,6 +1465,19 @@ export default function App() {
                 }
               />
             </Suspense>
+          ) : view === "savings" ? (
+            <Suspense
+              fallback={
+                <div className="statistics-loading" role="status">
+                  正在打开攒钱…
+                </div>
+              }
+            >
+              <SavingsPage
+                onUnauthorized={handleSessionExpired}
+                onNotify={notify}
+              />
+            </Suspense>
           ) : isQuitView(view) ? (
             <Suspense
               fallback={
@@ -1809,7 +1828,7 @@ export default function App() {
               </LayoutGroup>
             </>
           )}
-          {view !== "chat" && view !== "diary" && (
+          {view !== "chat" && view !== "diary" && view !== "savings" && (
             <BoardChatInput
               key={session.user.username}
               board={sync === "synced" ? currentBoard : null}
@@ -1840,7 +1859,7 @@ export default function App() {
           )}
         </main>
       </div>
-      {mascotSettings.settings && (
+      {view !== "savings" && mascotSettings.settings && (
         <div className="mascot-personality-dock">
           <MascotPersonalityTester
             open={personalityTesting}
