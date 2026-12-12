@@ -18,12 +18,14 @@ import { SearchX } from "lucide-react";
 import type { ReactNode } from "react";
 
 export function ChatCatalogCard({
+  trigger,
   icon,
   title,
   toggle,
   children,
   footer,
 }: {
+  trigger?: ReactNode;
   icon: ReactNode;
   title: ReactNode;
   toggle?: ReactNode;
@@ -32,7 +34,11 @@ export function ChatCatalogCard({
 }) {
   return (
     <li>
-      <Card size="sm" className="ai-chat-catalog-card h-full gap-3 ring-0">
+      <Card
+        size="sm"
+        className="ai-chat-catalog-card relative h-full gap-3 ring-0"
+      >
+        {trigger}
         <CardHeader className="flex items-center justify-between gap-3">
           <CardTitle className="flex min-w-0 items-center gap-3 wrap-anywhere">
             <span className="ai-chat-catalog-icon">{icon}</span>

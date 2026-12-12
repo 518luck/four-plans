@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useId, useState, type FormEvent } from "react";
-import { Check, Pencil, Plus } from "lucide-react";
+import { Check, Plus } from "lucide-react";
 import {
   AI_CHAT_ROLE_LIMITS,
   type AiChatRole,
@@ -223,14 +223,43 @@ export default function AiChatRolesPanel({
                 {items.map((role) => (
                   <ChatCatalogCard
                     key={role.id}
+                    trigger={
+                      <Button
+                        variant="link"
+                        type="button"
+                        className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+                        aria-label={`编辑角色：${role.name}`}
+                        aria-haspopup="dialog"
+                        title={role.description || role.instructions}
+                        onClick={() => edit(role)}
+                        disabled={saving}
+                      />
+                    }
                     icon={
-                      <Avatar aria-hidden="true" size="lg">
+                      <Avatar
+                        aria-hidden="true"
+                        size="lg"
+                        className="pointer-events-none"
+                      >
                         <AvatarFallback>
                           {Array.from(role.name)[0]}
                         </AvatarFallback>
                       </Avatar>
                     }
-                    title={<h3>{role.name}</h3>}
+                    title={
+                      <h3>
+                        {role.name}
+                        {role.id === selectedRoleId && (
+                          <Badge variant={role.enabled ? "default" : "outline"}>
+                            <Check
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />
+                            {role.enabled ? "已选中" : "已选中 · 已停用"}
+                          </Badge>
+                        )}
+                      </h3>
+                    }
                     toggle={
                       <Switch
                         checked={role.enabled}
@@ -244,37 +273,8 @@ export default function AiChatRolesPanel({
                         }
                       />
                     }
-                    footer={
-                      <>
-                        {role.id === selectedRoleId && (
-                          <Badge
-                            className="ms-auto"
-                            variant={role.enabled ? "default" : "outline"}
-                          >
-                            <Check
-                              data-icon="inline-start"
-                              aria-hidden="true"
-                            />
-                            {role.enabled ? "已选中" : "已选中 · 已停用"}
-                          </Badge>
-                        )}
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          type="button"
-                          onClick={() => edit(role)}
-                          disabled={saving}
-                          aria-label={`编辑角色：${role.name}`}
-                        >
-                          <Pencil data-icon="inline-start" aria-hidden="true" />
-                          编辑
-                        </Button>
-                      </>
-                    }
                   >
-                    <p title={role.description || role.instructions}>
-                      {role.description || role.instructions}
-                    </p>
+                    <p>{role.description || role.instructions}</p>
                   </ChatCatalogCard>
                 ))}
               </ul>

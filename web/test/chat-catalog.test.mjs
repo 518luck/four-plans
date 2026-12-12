@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import { test } from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
 import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
 import {
   applyMcpConnections,
@@ -15,6 +19,44 @@ test("catalog search matches any visible field and ignores case and surrounding 
   }
   assert.equal(matchesCatalog("戒烟", ...tool), false);
   assert.equal(matchesCatalog(".*", ...tool), false);
+});
+
+test("role cards show the saved selection beside the name and keep editing separate from the switch", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: Roles } = await vite.ssrLoadModule(
+    "/src/AiChatRolesPanel.tsx",
+  );
+  const role = {
+    id: "custom_writer",
+    name: "写作教练",
+    description: "润色文章",
+    instructions: "保留作者的语气。",
+  };
+  for (const enabled of [true, false]) {
+    const html = renderToStaticMarkup(
+      createElement(Roles, {
+        visible: true,
+        search: "",
+        selectedRoleId: role.id,
+        roles: [{ ...role, enabled }],
+      }),
+    );
+    const heading = html.match(/<h3[^>]*>(.*?)<\/h3>/s)?.[1];
+    assert.equal(
+      heading?.replace(/<[^>]+>/g, ""),
+      enabled ? "写作教练已选中" : "写作教练已选中 · 已停用",
+    );
+    assert.match(
+      html,
+      /<button[^>]*aria-label="编辑角色：写作教练"[^>]*><\/button>/,
+    );
+    assert.match(html, /role="switch"[^>]*aria-label="启用角色：写作教练"/);
+    assert.doesNotMatch(html, /data-slot="card-footer"/);
+  }
 });
 
 test("MCP search includes effective authorizations and leaves the full draft intact", () => {
