@@ -16,7 +16,14 @@ import {
   useRef,
   useState,
 } from "react";
-import { ChevronsRight, MessageCircle, Plus } from "lucide-react";
+import {
+  ArrowUp,
+  ChevronsRight,
+  MessageCircle,
+  Mic,
+  Plus,
+  Square,
+} from "lucide-react";
 import type {
   Board,
   ReasoningEffort,
@@ -77,8 +84,9 @@ export default function BoardChatInput({
   const controlsId = useId();
   const composer = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const expandButton = useRef<HTMLButtonElement>(null);
   const [collapsed, setCollapsed] = useState(false);
-  const toggleLabel = `${collapsed ? "展开" : "收起"}询问${mascotName}`;
+  const expandLabel = `展开询问${mascotName}`;
   const [draft, setDraft] = useState("");
   const [chosenModel, setChosenModel] = useState<ChatModelBinding | null>(null);
   const [preferredEffort, setPreferredEffort] = useState<ReasoningEffort>();
@@ -98,6 +106,7 @@ export default function BoardChatInput({
     });
   }, setError);
   const request = useRef<AbortController | null>(null);
+  const micLabel = dictation.listening ? "结束听写" : "中文听写";
   const message = draft.trim();
   const { groups, selected } = getChatModels(
     config.available,
@@ -364,16 +373,20 @@ export default function BoardChatInput({
               render={
                 <Button
                   variant="ghost"
+                  size="icon-lg"
                   className="board-chat-tool"
                   aria-label="更多输入选项"
                   title="更多输入选项"
-                  disabled={pending}
                 />
               }
             >
-              <Plus size={21} aria-hidden="true" />
+              <Plus aria-hidden="true" />
             </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" className="w-max">
+            <DropdownMenuContent
+              side="top"
+              className="w-max"
+              finalFocus={collapsed ? expandButton : undefined}
+            >
               <DropdownMenuGroup>
                 <DropdownMenuLabel>语音听写</DropdownMenuLabel>
                 {dictation.listening ? (
@@ -382,10 +395,16 @@ export default function BoardChatInput({
                   </DropdownMenuItem>
                 ) : (
                   <>
-                    <DropdownMenuItem onClick={() => dictation.start("zh-CN")}>
+                    <DropdownMenuItem
+                      disabled={pending}
+                      onClick={() => dictation.start("zh-CN")}
+                    >
                       中文听写
                     </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => dictation.start("en-US")}>
+                    <DropdownMenuItem
+                      disabled={pending}
+                      onClick={() => dictation.start("en-US")}
+                    >
                       英文听写
                     </DropdownMenuItem>
                   </>
@@ -397,7 +416,7 @@ export default function BoardChatInput({
                 {chatScenes.map(({ title, prompt }) => (
                   <DropdownMenuItem
                     key={title}
-                    disabled={dictation.listening}
+                    disabled={pending || dictation.listening}
                     onClick={() => {
                       setDraft((current) =>
                         current ? current + "\n" + prompt : prompt,
@@ -409,6 +428,18 @@ export default function BoardChatInput({
                     {title}
                   </DropdownMenuItem>
                 ))}
+              </DropdownMenuGroup>
+              <DropdownMenuSeparator />
+              <DropdownMenuGroup>
+                <DropdownMenuItem
+                  onClick={() => {
+                    if (dictation.listening) dictation.stop();
+                    setCollapsed(true);
+                  }}
+                >
+                  <ChevronsRight aria-hidden="true" />
+                  收起输入框
+                </DropdownMenuItem>
               </DropdownMenuGroup>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -450,43 +481,55 @@ export default function BoardChatInput({
               setError("");
             }}
           />
-          {message && !pending && !dictation.listening && (
+          {message && !pending && !dictation.listening ? (
             <Button
-              variant="ghost"
+              size="icon-lg"
               type="submit"
-              className="board-chat-send"
+              className="board-chat-tool"
               aria-label="发送消息"
+              title="发送消息"
               disabled={!canSend}
             >
-              发送
+              <ArrowUp />
+            </Button>
+          ) : (
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              type="button"
+              className="board-chat-tool"
+              aria-label={micLabel}
+              title={micLabel}
+              disabled={pending}
+              onClick={(event) => {
+                // Ending dictation can turn this button into a submitter during the click.
+                event.preventDefault();
+                if (dictation.listening) dictation.stop();
+                else dictation.start();
+              }}
+            >
+              {dictation.listening ? <Square fill="currentColor" /> : <Mic />}
             </Button>
           )}
         </div>
-        <Button
-          variant="ghost"
-          type="button"
-          className="board-chat-toggle"
-          aria-controls={controlsId}
-          aria-expanded={!collapsed}
-          aria-label={toggleLabel}
-          title={toggleLabel}
-          onClick={() => {
-            setCollapsed(!collapsed);
-            if (collapsed) {
+        {collapsed && (
+          <Button
+            ref={expandButton}
+            variant="ghost"
+            type="button"
+            className="board-chat-toggle"
+            aria-controls={controlsId}
+            aria-expanded={false}
+            aria-label={expandLabel}
+            title={expandLabel}
+            onClick={() => {
+              setCollapsed(false);
               focusInput();
-            } else if (dictation.listening) {
-              dictation.stop();
-            }
-          }}
-        >
-          <span aria-hidden="true">
-            {collapsed ? (
-              <MessageCircle size={21} />
-            ) : (
-              <ChevronsRight size={18} />
-            )}
-          </span>
-        </Button>
+            }}
+          >
+            <MessageCircle aria-hidden="true" />
+          </Button>
+        )}
       </div>
     </form>
   );

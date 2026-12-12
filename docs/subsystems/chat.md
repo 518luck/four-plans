@@ -2,6 +2,10 @@
 
 [聊天页](../../web/src/AiChatPage.tsx)和[看板输入框](../../web/src/BoardChatInput.tsx)通过 [sendAiChatMessage](../../web/src/api.ts) 请求 `POST /api/chat/send`。Worker 使用 D1 的 `ai_chat_sessions` 存储会话设置与摘要，`ai_chat_messages` 保存完整消息。
 
+## 看板输入框
+
+[BoardChatInput](../../web/src/BoardChatInput.tsx) 的「＋」菜单提供中英文听写、快捷提问和收起输入框。右侧麦克风直接启动[中文听写](../../web/src/useChatDictation.ts)，听写期间可点方块结束。草稿有非空内容且听写结束后，右侧按钮变为发送。收起输入框会结束听写并保留草稿，点气泡展开时焦点回到输入框。[模型和思考强度](../../web/src/BoardChatModelSelect.tsx) 沿用看板自己的选择。
+
 ## 会话与上下文
 
 - [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。
