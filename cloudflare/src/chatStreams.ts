@@ -14,7 +14,7 @@ import {
   getReasoningOptions,
   isOpenAiReasoningModel,
 } from "../../shared/llmEndpoint.mjs";
-import { assistantMessage, type TextMessage } from "./agent/loop";
+import { assistantMessage, maxToolCalls, type TextMessage } from "./agent/loop";
 import { HttpError } from "./domain";
 import {
   llmOutputTokens,
@@ -133,7 +133,11 @@ export function createChatStreams(
   const reasoningModel = isOpenAiReasoningModel(modelId);
   const deepSeek = modelId.startsWith("deepseek-");
   const streamWithTools: StreamFn = (_model, context, options) => {
-    const toolChoice = ++modelRequests > 3 ? "none" : "auto";
+    modelRequests++;
+    const calls = context.messages.filter(
+      (message) => message.role === "toolResult",
+    ).length;
+    const toolChoice = calls >= maxToolCalls ? "none" : "auto";
     const streamOptions: StreamOptions = {
       apiKey: provider.apiKey,
       cacheRetention: "none",

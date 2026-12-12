@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { messageTokens } from "../src/agent/context.ts";
 import { completion } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
@@ -1551,5 +1552,133 @@ test("性格随设置保存，续聊使用新语气并保留看到的原始开�
       opening: { kind: "smallTalk", lineId: "welcome", personality: "invalid" },
     },
     400,
+  );
+});
+
+test("the general mascot filters unsolicited smoking advice before compaction and when reusing a summary", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body.messages);
+      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
+        const input = JSON.parse(body.messages[1].content);
+        return completion(
+          input.messages.some((m) => m.content.includes("聊聊戒烟"))
+            ? "会议在三点。聊聊戒烟。"
+            : "会议在三点。",
+        );
+      }
+      return completion("会议在三点。顺便聊聊戒烟吗？", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  await json(f, "PUT", "/api/assistant/settings", {
+    ...binding,
+    persona: "quit_coach",
+  });
+  const turn = {
+    content: "会议是什么时间？",
+    space: "mascot",
+    includeContext: false,
+  };
+  const { session } = await json(f, "POST", sendPath, turn);
+  assert.equal(session.persona, "general");
+  const insert = f.db.prepare(
+    "INSERT INTO ai_chat_messages (id,session_id,role,content,model,created_at) VALUES (?,?,?,?,?,?)",
+  );
+  const addTurns = (prefix) =>
+    f.db.batch(
+      Array.from({ length: 24 }, (_, i) =>
+        insert.bind(
+          prefix + i,
+          session.id,
+          i % 2 ? "assistant" : "user",
+          "会议细节" + i,
+          i % 2 ? binding.model : "",
+          "2026-10-13T01:00:01Z",
+        ),
+      ),
+    );
+  await addTurns("extra");
+  await json(f, "POST", sendPath, turn);
+  const compact = JSON.parse(calls.at(-2)[1].content);
+  assert.equal(compact.messages[1].content, "会议在三点。");
+  assert.doesNotMatch(calls.at(-1)[0].content, /聊聊戒烟/);
+  const saved = await json(f, "GET", sessions + "/" + session.id);
+  assert.match(saved.messages[1].content, /聊聊戒烟/);
+  const restoreOldSummary = () =>
+    f.db
+      .prepare("UPDATE ai_chat_sessions SET context_summary = ? WHERE id=?")
+      .bind("会议在三点。助手建议聊聊戒烟。", session.id)
+      .run();
+  await restoreOldSummary();
+  await json(f, "POST", sendPath, turn);
+  const prompt = calls.at(-1)[0].content;
+  assert.match(prompt, /会议在三点/);
+  assert.doesNotMatch(prompt, /聊聊戒烟/);
+  await addTurns("neutral");
+  await json(f, "POST", sendPath, turn);
+  assert.equal(
+    JSON.parse(calls.at(-2)[1].content).previousSummary,
+    "会议在三点。",
+  );
+  await restoreOldSummary();
+  await json(f, "POST", sendPath, { ...turn, content: "我想聊聊戒烟" });
+  assert.match(calls.at(-1)[0].content, /助手建议聊聊戒烟/);
+  await addTurns("later");
+  await json(f, "POST", sendPath, turn);
+  const next = JSON.parse(calls.at(-2)[1].content);
+  assert.ok(
+    next.messages.some(
+      (m) => m.role === "user" && m.content === "我想聊聊戒烟",
+    ),
+  );
+  assert.match(calls.at(-1)[0].content, /聊聊戒烟/);
+  await json(f, "POST", sendPath, turn);
+  assert.match(calls.at(-1)[0].content, /聊聊戒烟/);
+});
+
+test("compaction respects the input budget after escaping old messages", async (t) => {
+  const requests = [];
+  const quoteText = '"'.repeat(1450);
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body.messages);
+      return completion(requests.length === 1 ? quoteText : "好。", body);
+    },
+  });
+  await f.setup();
+  const limit = 800;
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    id: binding.providerId,
+    name: "测试模型",
+    protocol: "openai",
+    baseUrl: "https://chat.test/v1",
+    defaultModel: binding.model,
+    apiKey: "fixture",
+    models: [{ id: binding.model, inputTokenLimit: limit }],
+  });
+  const { session } = await json(f, "POST", sendPath, {
+    ...binding,
+    includeContext: false,
+    content: "举个例子。",
+  });
+  await json(f, "POST", sendPath, { sessionId: session.id, content: "继续。" });
+  assert.ok(
+    requests.some((messages) =>
+      messages[0].content.startsWith("压缩当前聊天的历史"),
+    ),
+  );
+  for (const messages of requests) {
+    const total = messages.reduce((n, m) => n + messageTokens(m.content), 64);
+    assert.ok(total <= limit, `estimated ${total} exceeds ${limit}`);
+  }
+  assert.equal(requests.at(-1).at(-1).content, "继续。");
+  assert.equal(
+    (await json(f, "GET", sessions + "/" + session.id)).messages[1].content,
+    quoteText,
   );
 });

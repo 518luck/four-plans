@@ -5,7 +5,7 @@ import {
   type AiChatSkillMetadata,
   type AiChatSkillSummary,
 } from "../../shared/contracts";
-import { messageTokens } from "./agent/extensions";
+import { messageTokens } from "./agent/context";
 import { bad, boolean, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;

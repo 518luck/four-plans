@@ -17,7 +17,7 @@
 
 ## 多云记忆
 
-[loadDiaryDays](../../cloudflare/src/mascotDiary.ts) 在没有已保存版本时，用当日完成计划和多云聊天生成预览。保存后以用户正文为准，保存空白也不会重新生成预览。[聊天扩展](../../cloudflare/src/chatExtensions.ts) 只为多云接入 [diaryExtension](../../cloudflare/src/mascotDiary.ts)。它通过 `loadDiaryContext` 读取近期已保存的非空多云日记。普通聊天不加载这项记忆，个人日记和未保存的预览也不会进入其中。
+[loadDiaryDays](../../cloudflare/src/mascotDiary.ts) 在没有已保存版本时，用当日完成计划和多云聊天生成预览。保存后以用户正文为准，保存空白也不会重新生成预览。[聊天扩展](../../cloudflare/src/chatExtensions.ts) 只为多云接入 [diaryExtension](../../cloudflare/src/mascotDiary.ts)。它通过 `loadDiaryContext` 按日期从新到旧读取最多 30 篇已保存的非空多云日记，合计最多 4,000 字符。[聊天上下文](chat.md#会话与上下文)空间不足时优先保留较新的内容，必要时省略日记，已保存的正文保持不变。普通聊天不加载这项记忆，个人日记和未保存的预览也不会进入其中。
 
 ## 验证
 

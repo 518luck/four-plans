@@ -1,5 +1,5 @@
-import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { contentText, type Model } from "@earendil-works/pi-ai";
+import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
+import type { Model } from "@earendil-works/pi-ai";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { runAgent, type TextMessage } from "./agent/loop";
 import { chatTimeout, createChatStreams } from "./chatStreams";
@@ -38,6 +38,7 @@ type ChatRequest = {
   system: string;
   systemWithoutTools: string;
   tools: AgentTool[];
+  transformContext: AgentLoopConfig["transformContext"];
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
 };
@@ -103,6 +104,7 @@ export function createChatModel(
     system,
     systemWithoutTools,
     tools,
+    transformContext,
     signal,
     onDelta,
   }: ChatRequest) {
@@ -123,6 +125,7 @@ export function createChatModel(
         onDelta,
         system: withTools ? system : systemWithoutTools,
         tools: withTools ? tools : [],
+        transformContext: withTools ? transformContext : undefined,
         signal: tools.length ? toolRunSignal : signal,
         stream: withTools ? streams.streamWithTools : streams.streamText,
       });
@@ -148,11 +151,7 @@ export function createChatModel(
     )
       throw new HttpError(400, "模型未返回有效文本", "ai_empty");
     const text = result.text.trim();
-    if (
-      !text ||
-      (reply.stopReason === "length" && !contentText(reply.content).trim())
-    )
-      throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+    if (!text) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
     if (reply.stopReason === "length") {
       const notice = "\n\n（已达到输出上限，回复可能不完整。）";
       onDelta?.(notice);

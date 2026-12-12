@@ -249,3 +249,97 @@ test("changing tools, MCP or skills never changes the other sources or the role"
     role,
   );
 });
+
+test("tool allowance permits a final answer but stops repeated calls even if the provider ignores none", async (t) => {
+  const choices = [];
+  let ignoreLimit = true;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      choices.push(body.tool_choice);
+      const call = choices.length <= 3 || (ignoreLimit && choices.length <= 5);
+      return completion("结束", body, call ? ["read_plans"] : []);
+    },
+  });
+  await setup(f);
+  const turn = { ...binding, content: "查计划" };
+  const error = await json(f, "POST", sendPath, turn, 400);
+  assert.match(error.error, /工具.*上限/);
+  assert.deepEqual(choices, ["auto", "auto", "auto", "none"]);
+  assert.equal(
+    await f.db.prepare("SELECT COUNT(*) AS n FROM ai_chat_messages").first("n"),
+    0,
+  );
+  choices.length = 0;
+  ignoreLimit = false;
+  const success = await json(f, "POST", sendPath, turn);
+  assert.equal(success.assistantMessage.content, "结束");
+  assert.deepEqual(choices, ["auto", "auto", "auto", "none"]);
+});
+
+test("a tool preamble alone cannot complete a streamed or JSON send", async (t) => {
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      if (body.messages.at(-1).role === "tool") return completion("", body);
+      const delta = {
+        content: "我先查一下。",
+        tool_calls: [
+          {
+            index: 0,
+            id: "call_1",
+            type: "function",
+            function: { name: "read_plans", arguments: "{}" },
+          },
+        ],
+      };
+      const chunk = {
+        id: "reply",
+        model,
+        choices: [{ index: 0, delta, finish_reason: "tool_calls" }],
+      };
+      return new Response(
+        `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`,
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  await setup(f);
+  const body = { ...binding, content: "查计划" };
+  const stream = await f.send("POST", sendPath, body, {
+    Accept: "application/x-ndjson",
+  });
+  const events = (await stream.text())
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  assert.equal(events[0].text, "我先查一下。");
+  assert.equal(events.at(-1).type, "error");
+  assert.equal(events.at(-1).code, "ai_empty");
+  assert.equal((await json(f, "POST", sendPath, body, 400)).code, "ai_empty");
+  assert.equal(
+    await f.db.prepare("SELECT COUNT(*) AS n FROM ai_chat_sessions").first("n"),
+    0,
+  );
+});
+
+test("a local skill setup failure prevents MCP discovery and model requests", async (t) => {
+  const outgoing = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      outgoing.push(request.url);
+      return new Response(null, { status: 503 });
+    },
+  });
+  await setup(f);
+  await json(f, "PUT", "/api/settings/mcp", {
+    mcpServers: {
+      notes: { url: "https://notes.local.test/mcp", allowedTools: ["lookup"] },
+    },
+  });
+  await f.db
+    .prepare("ALTER TABLE ai_chat_skills RENAME TO unavailable_test_skills")
+    .run();
+  await json(f, "POST", sendPath, { ...binding, content: "你好" }, 500);
+  assert.deepEqual(outgoing, []);
+});

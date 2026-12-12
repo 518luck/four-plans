@@ -10,7 +10,8 @@
 
 - [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。
 - `includeContext` 控制这一轮能否使用内置的计划和戒烟记录。多云还会单独读取[已保存的多云日记](diary.md)。跨天后从新的会话读取聊天历史。
-- [loadChatContext](../../cloudflare/src/chatCompaction.ts) 根据输入预算选取历史和摘要，为工具声明预留空间。压缩请求出现供应商错误时可继续使用旧摘要和近期原文。
+- [loadChatContext](../../cloudflare/src/chatCompaction.ts) 按模型的输入预算选取近期消息，按 JSON 转义后的长度估算可压缩的旧消息。摘要失败时保留原有进度，继续使用旧摘要和近期原文。
+- 多云没有戒烟档案、从默认戒烟教练切换为通用助手时，[角色扩展](../../cloudflare/src/aiChatRoles.ts)会核对当前问题和当天会话中的用户原话。用户未主动提及时，生成摘要和回复都要过滤助手先前主动给出的戒烟建议，包括旧摘要中的相关句子。聊天原文保持不变。
 
 ## Pi 循环与扩展
 
@@ -19,8 +20,8 @@
 四格计划每次发送时分三步接入业务。
 
 1. [sendAiChatMessage](../../cloudflare/src/aiChat.ts) 校验会话和[主动开场](../../cloudflare/src/chatOpening.ts)，选择角色与模型，传入历史加载函数。成功后由它提交消息和摘要进度。
-2. [chatExtensions](../../cloudflare/src/chatExtensions.ts) 按场景选择本轮的身份、角色、性格、开场、日记、技能、内置工具和 MCP。[withExtensions](../../cloudflare/src/agent/extensions.ts) 并行加载，按注册顺序合并。加载失败、生成失败或正常完成时，都会清理已返回的扩展资源。
-3. [runChatAgent](../../cloudflare/src/chatAgent.ts) 先为工具预留空间，再按实际历史和摘要重算预算。[模型适配](../../cloudflare/src/chatModel.ts) 负责模型限制、思考强度、摘要请求和[供应商流](../../cloudflare/src/chatStreams.ts)。仅当供应商首次请求明确拒绝工具，且尚未输出或调用工具时，才去掉工具及其说明重试一次。
+2. [chatExtensions](../../cloudflare/src/chatExtensions.ts) 按场景选择本轮的身份、角色、性格、开场、日记、技能、内置工具和 MCP。[withExtensions](../../cloudflare/src/agent/extensions.ts) 并行准备本地扩展，成功后才进入 `connect` 阶段连接 MCP。发现同名工具时终止本轮。每条退出路径都会清理已取得的资源。
+3. [runChatAgent](../../cloudflare/src/chatAgent.ts) 为工具预留空间，再根据实际历史选择能放入请求的工具。[上下文预算](../../cloudflare/src/agent/context.ts)优先保留本轮问题与必要指令，用剩余空间依次容纳摘要和日记。每批工具返回后重新估算，空间不足时先缩短可选内容，再移除最早的完整对话。问题、指令和工具结果仍然超限时返回错误，保留用户原文。[模型适配](../../cloudflare/src/chatModel.ts) 负责模型限制、思考强度、摘要请求和[供应商流](../../cloudflare/src/chatStreams.ts)。仅当供应商首次请求明确拒绝工具，且尚未输出或调用工具时，才去掉工具及其说明重试一次。
 
 新增能力时，在对应业务模块实现 `ExtensionSource`，再在 `chatExtensions` 中按需加入。下面的示例只为当前一轮添加一条指令。使用 Node.js 24 在 `cloudflare/` 目录可直接运行，模拟模型无需密钥。
 
@@ -40,7 +41,9 @@ const result = await withExtensions(
 console.log(result.text);
 ```
 
-扩展按需返回 `system`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。历史变换只影响本轮模型输入。只有该来源至少一个工具进入请求时才附带一次对应说明。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
+扩展按需返回 `system`、`context`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。`system` 是必要指令，`context` 的 `text` 会按剩余空间裁剪，再用 JSON 引用并附上 `instruction`。`transformHistory` 接收和返回 `{ history, summary }`，同时用于压缩和生成回复。只有该来源至少一个工具进入请求时才附带一次对应说明。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
+
+一次用户发送最多触发 3 次工具调用，内置工具、技能读取和 MCP 共用额度。并行调用逐项计数，超出余额的整批都不执行。额度用完后允许模型继续给出文字答案，若仍申请工具则报错。
 
 ## 更多与聊天能力
 
@@ -55,7 +58,7 @@ console.log(result.text);
 
 ## 回复何时生效
 
-1. 默认返回 JSON。请求 NDJSON 时，[streamAiChatSend](../../cloudflare/src/index.ts) 在首个事件前保留 HTTP 错误。开始传输后，前端 `readChatStream` 逐段显示 `delta`，收到 `done` 才确认成功，收到 `error` 或提前断流则报错。
+1. 默认返回 JSON。请求 NDJSON 时，[streamAiChatSend](../../cloudflare/src/index.ts) 在首个事件前保留 HTTP 错误。开始传输后，前端 `readChatStream` 逐段显示 `delta`，收到 `done` 才确认成功，收到 `error` 或提前断流则报错。Worker 对每条模型消息只补发尚未推送的结尾。工具调用前的开场白不能代替最终答案，最后一条回复为空时返回 `ai_empty`，本轮消息和摘要进度都不写入。
 2. 生成成功后，Worker 批量写入会话、适用的摘要进度和本轮消息。若有主动开场，连同开场一起保存。传入的 `requestId` 作为回复 ID，避免重试重复写入。已保存的多云开场可由 `completedOpening` 取回。
 3. 聊天页停止生成时，`cancelAiChatSend` 用请求 ID 记录取消。取消先完成则迟到回复不能写入。回复已保存时取消接口返回 409，前端保留已完成的发送结果。
 

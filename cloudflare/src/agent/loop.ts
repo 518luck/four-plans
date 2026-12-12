@@ -1,6 +1,7 @@
 import {
   runAgentLoop,
   type AgentTool,
+  type AgentLoopConfig,
   type StreamFn,
 } from "@earendil-works/pi-agent-core";
 import {
@@ -10,6 +11,17 @@ import {
   type Message,
   type Model,
 } from "@earendil-works/pi-ai";
+
+export class AgentError extends Error {}
+
+export const maxToolCalls = 3;
+
+export function checkToolNames(tools: AgentTool[], names = new Set<string>()) {
+  for (const { name } of tools) {
+    if (names.has(name)) throw new AgentError(`工具名称重复：${name}`);
+    names.add(name);
+  }
+}
 
 export type TextMessage = { role: "user" | "assistant"; content: string };
 
@@ -43,6 +55,7 @@ export async function runAgent({
   history = [],
   system,
   tools = [],
+  transformContext,
   signal,
   onDelta,
 }: {
@@ -52,9 +65,11 @@ export async function runAgent({
   history?: TextMessage[];
   system?: string;
   tools?: AgentTool[];
+  transformContext?: AgentLoopConfig["transformContext"];
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
 }) {
+  checkToolNames(tools);
   const timestamp = Date.now();
   const messages: Message[] = history.map(({ role, content }) =>
     role === "assistant"
@@ -63,24 +78,49 @@ export async function runAgent({
   );
   if (system) messages.unshift({ role: "system", content: system, timestamp });
 
-  let visible = "";
+  let calls = 0;
+  let completed = "";
+  let streamed = "";
   const output = await runAgentLoop(
     [{ role: "user", content: prompt, timestamp }],
     { messages, tools },
-    { model, convertToLlm: (items) => items },
+    { model, transformContext, convertToLlm: (items) => items },
     (event) => {
-      if (event.type !== "message_update") return;
-      const update = event.assistantMessageEvent;
-      if (update.type === "text_delta") {
-        visible += update.delta;
-        onDelta?.(update.delta);
+      if (event.type === "message_update") {
+        const update = event.assistantMessageEvent;
+        if (update.type === "text_delta") {
+          streamed += update.delta;
+          onDelta?.(update.delta);
+        }
       }
+      if (event.type !== "message_end" || event.message.role !== "assistant")
+        return;
+      const { content, stopReason } = event.message;
+      if (stopReason === "error" || stopReason === "aborted") return;
+
+      // Pi emits message_end before dispatching the batch, including parallel calls.
+      calls += content.filter((block) => block.type === "toolCall").length;
+      if (calls > maxToolCalls)
+        throw new AgentError("本轮工具调用已达上限，请缩小问题范围后重试");
+
+      // Some providers deliver the complete text only at the end of a message.
+      const full = contentText(content, "");
+      if (full.length > streamed.length && full.startsWith(streamed))
+        onDelta?.(full.slice(streamed.length));
+      completed += full;
+      streamed = "";
     },
     signal,
     stream,
   );
   const last = output.at(-1);
   const reply = last?.role === "assistant" ? last : undefined;
-  const text = visible || (reply && contentText(reply.content)) || "";
-  return { reply, text };
+  // A preamble from an earlier tool turn cannot stand in for the answer.
+  if (
+    reply &&
+    (reply.stopReason === "stop" || reply.stopReason === "length") &&
+    !contentText(reply.content).trim()
+  )
+    return { reply, text: "" };
+  return { reply, text: completed + streamed };
 }

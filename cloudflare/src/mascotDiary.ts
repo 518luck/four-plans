@@ -30,10 +30,11 @@ export async function diaryExtension(db: DB, now: Date) {
   const diary = await loadDiaryContext(db, now);
   return diary
     ? {
-        system: [
-          "以下是用户保存的日记，作为长期记忆参考。仅参考与当前话题相关的内容，以用户最新的表达为准。",
-          JSON.stringify(diary),
-        ].join("\n"),
+        context: {
+          instruction:
+            "以下是用户保存的日记，作为长期记忆参考。仅参考与当前话题相关的内容，以用户最新的表达为准。",
+          text: diary,
+        },
       }
     : {};
 }

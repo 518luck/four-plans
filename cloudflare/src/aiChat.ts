@@ -306,6 +306,7 @@ export async function sendAiChatMessage(
     onDelta,
     extensions: chatExtensions(db, {
       ...identity,
+      sessionId: current?.id,
       settings,
       space,
       opening,
@@ -314,12 +315,13 @@ export async function sendAiChatMessage(
     }),
     history: opening ? [{ role: "assistant", content: opening.text }] : [],
     loadContext: current
-      ? async (fixedTokens) => {
+      ? async (fixedTokens, filterHistory) => {
           const context = await loadChatContext(
             db,
             current.id,
             chatModel,
             fixedTokens,
+            filterHistory,
             signal,
           );
           if (context.checkpoint) await requirePendingSend(db, requestId);

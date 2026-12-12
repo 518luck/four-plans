@@ -2,14 +2,24 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   contentText,
+  createAssistantMessageEventStream,
   createFauxCore,
   fauxAssistantMessage,
+  fauxText,
   fauxToolCall,
   getCurrentSystemPrompt,
   getCurrentTools,
 } from "@earendil-works/pi-ai";
 import { withExtensions } from "../src/agent/extensions.ts";
 import { runAgent } from "../src/agent/loop.ts";
+
+const lookup = {
+  name: "lookup",
+  label: "查询",
+  description: "查看编号",
+  parameters: { type: "object", properties: {} },
+  execute: async () => ({ content: [{ type: "text", text: "42" }] }),
+};
 
 function scriptedModel(...replies) {
   const faux = createFauxCore({});
@@ -45,13 +55,6 @@ test("extensions supply history, instructions and a callable tool for only one t
     fauxAssistantMessage("编号为 42。"),
     fauxAssistantMessage("再见"),
   );
-  const tool = {
-    name: "lookup",
-    label: "查询",
-    description: "查看编号",
-    parameters: { type: "object", properties: {} },
-    execute: async () => ({ content: [{ type: "text", text: "42" }] }),
-  };
   const turn = { prompt: "查编号", inputBudget: 2048 };
   const deltas = [];
   let closed = 0;
@@ -59,11 +62,14 @@ test("extensions supply history, instructions and a callable tool for only one t
     [
       () => ({
         system: "简短回复",
-        transformHistory: (history) => history.slice(-1),
+        transformHistory: ({ history, summary }) => ({
+          history: history.slice(-1),
+          summary,
+        }),
       }),
       async () => ({
         system: "当前项目 A",
-        tools: [tool],
+        tools: [lookup],
         toolPrompt: "用工具查询",
         close: () => {
           closed++;
@@ -168,4 +174,166 @@ test("extensions release resources on setup and model errors, preserving the ori
     /model failed/,
   );
   assert.deepEqual(closed, ["closed", "closed"]);
+});
+
+test("duplicate tool names are rejected before dispatch and acquired resources close", async () => {
+  const tools = [lookup, { ...lookup, description: "查询天气" }];
+  const { provider, requests } = scriptedModel(
+    fauxAssistantMessage("不应调用"),
+  );
+  let closed = 0;
+  const load = (tool) => () => ({
+    tools: [tool],
+    close: () => {
+      closed++;
+    },
+  });
+  for (const second of [load(tools[1]), { connect: load(tools[1]) }]) {
+    await assert.rejects(
+      withExtensions(
+        [load(tools[0]), second],
+        { prompt: "查编号", inputBudget: 2048 },
+        async (ext) => ext.prepare(),
+      ),
+      /lookup/,
+    );
+  }
+  assert.equal(closed, 4);
+  await assert.rejects(
+    runAgent({ ...provider, prompt: "查编号", tools }),
+    /lookup/,
+  );
+  assert.equal(requests.length, 0);
+});
+
+test("the last message may carry all or just the rest of the answer after a tool", async () => {
+  for (const prefix of ["", "编号"]) {
+    const { provider } = scriptedModel(
+      fauxAssistantMessage([fauxText("我来查。"), fauxToolCall("lookup", {})], {
+        stopReason: "toolUse",
+      }),
+    );
+    const chunks = [];
+    let first = true;
+    const stream = (...args) => {
+      if (first) {
+        first = false;
+        return provider.stream(...args);
+      }
+      const output = createAssistantMessageEventStream();
+      if (prefix) {
+        const partial = fauxAssistantMessage(prefix, { stopReason: "pending" });
+        output.push({ type: "start", partial });
+        output.push({
+          type: "text_delta",
+          contentIndex: 0,
+          delta: prefix,
+          partial,
+        });
+      }
+      output.push({
+        type: "done",
+        reason: "stop",
+        message: fauxAssistantMessage("编号为 42。"),
+      });
+      return output;
+    };
+    const reply = await runAgent({
+      model: provider.model,
+      stream,
+      prompt: "查编号",
+      tools: [lookup],
+      onDelta: (t) => chunks.push(t),
+    });
+    assert.equal(reply.text, "我来查。编号为 42。");
+    assert.equal(chunks.join(""), reply.text);
+  }
+});
+
+test("a parallel tool batch that exceeds the remaining allowance never starts", async () => {
+  const pair = () =>
+    fauxAssistantMessage(
+      [fauxToolCall("lookup", {}), fauxToolCall("lookup", {})],
+      { stopReason: "toolUse" },
+    );
+  const { provider, requests } = scriptedModel(
+    pair(),
+    pair(),
+    fauxAssistantMessage("结束"),
+  );
+  let calls = 0;
+  const counted = {
+    ...lookup,
+    execute: () => {
+      calls++;
+      return lookup.execute();
+    },
+  };
+  await assert.rejects(
+    runAgent({ ...provider, prompt: "查编号", tools: [counted] }),
+    /工具.*上限/,
+  );
+  assert.equal(calls, 2);
+  assert.equal(requests.length, 2);
+});
+
+test("unusable local instructions do not start remote extensions", async () => {
+  let connections = 0;
+  await assert.rejects(
+    withExtensions(
+      [
+        {
+          connect: () => {
+            connections++;
+            return {};
+          },
+        },
+        () => ({ system: "超".repeat(512) }),
+      ],
+      { prompt: "你好", inputBudget: 512 },
+      async () => assert.fail("must not run"),
+    ),
+    /输入上限/,
+  );
+  assert.equal(connections, 0);
+});
+
+test("tool results displace old history before the current question, and fail if too large on their own", async () => {
+  const turn = { prompt: "查编号", inputBudget: 512 };
+  const original = [
+    { role: "user", content: "旧".repeat(300) },
+    { role: "assistant", content: "记下了。" },
+  ];
+  for (const size of [150, 600]) {
+    const { provider, requests } = scriptedModel(
+      fauxAssistantMessage(fauxToolCall("lookup", {}), {
+        stopReason: "toolUse",
+      }),
+      fauxAssistantMessage("完成"),
+    );
+    const tool = {
+      ...lookup,
+      execute: async () => ({
+        content: [{ type: "text", text: "新".repeat(size) }],
+      }),
+    };
+    const result = withExtensions(
+      [() => ({ system: "回答问题", tools: [tool] })],
+      turn,
+      async (ext) => runAgent({ ...provider, ...ext.prepare(original) }),
+    );
+    if (size > turn.inputBudget) {
+      await assert.rejects(result, /工具.*输入上限/);
+      assert.equal(requests.length, 1);
+    } else {
+      assert.equal((await result).text, "完成");
+      assert.equal(requests[0].filter((m) => m.role === "user").length, 2);
+      assert.deepEqual(
+        requests[1].filter((m) => m.role === "user").map((m) => m.content),
+        [turn.prompt],
+      );
+      assert.equal(contentText(requests[1].at(-1).content), "新".repeat(size));
+    }
+    assert.equal(original.length, 2);
+  }
 });

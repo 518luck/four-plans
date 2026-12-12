@@ -1,4 +1,5 @@
-import { messageTokens } from "./agent/extensions";
+import { chatTextTokens, messageTokens } from "./agent/context";
+import type { HistoryFilter } from "./agent/extensions";
 import type { TextMessage } from "./agent/loop";
 import type { ChatModel } from "./chatModel";
 import { HttpError } from "./domain";
@@ -77,6 +78,7 @@ export async function loadChatContext(
   sessionId: string,
   model: Pick<ChatModel, "inputTokens" | "summarize">,
   fixedTokens: number,
+  filterHistory: HistoryFilter,
   signal?: AbortSignal,
 ): Promise<ChatContext> {
   const checkpoint = await db
@@ -147,28 +149,48 @@ export async function loadChatContext(
   const batchBudget = knownWindow
     ? Math.min(32_000, Math.floor(inputBudget * 0.8))
     : 8_000;
-  const batch = fitHistory(
-    older,
-    batchBudget -
-      messageTokens(checkpoint.summary) -
-      messageTokens(compactionPrompt),
+  // JSON string escaping can more than double the size of a turn.
+  const header = JSON.stringify({
+    previousSummary: checkpoint.summary,
+    messages: [],
+  });
+  let batchSpace = Math.min(
+    batchBudget,
+    inputBudget - chatTextTokens(compactionPrompt, header),
   );
+  const batch: HistoryRow[] = [];
+  for (const row of older) {
+    batchSpace -= messageTokens(
+      JSON.stringify({ role: row.role, content: row.content }),
+    );
+    if (batchSpace < 0) break;
+    batch.push(row);
+  }
   if (!knownWindow && batch.length === 0 && older[0]) batch.push(older[0]);
   const last = batch.at(-1);
   if (!last) return fallback;
 
+  // Filter model input only. Advance the checkpoint by the original source rows.
+  const input = filterHistory({
+    summary: checkpoint.summary,
+    history: batch.map(({ role, content }) => ({ role, content })),
+  });
+  const payload = JSON.stringify({
+    previousSummary: input.summary,
+    messages: input.history,
+  });
+  if (chatTextTokens(compactionPrompt, payload) > inputBudget) return fallback;
   try {
-    const summary = (
-      await model.summarize(
-        compactionPrompt,
-        JSON.stringify({
-          previousSummary: checkpoint.summary,
-          messages: batch.map(({ role, content }) => ({ role, content })),
-        }),
-        summaryBudget,
-        signal,
-      )
-    ).slice(0, summaryBudget * 3);
+    const summary = input.history.length
+      ? (
+          await model.summarize(
+            compactionPrompt,
+            payload,
+            summaryBudget,
+            signal,
+          )
+        ).slice(0, summaryBudget * 3)
+      : input.summary;
     const remaining = knownWindow
       ? recent.filter(({ position }) => position > last.position)
       : retained;

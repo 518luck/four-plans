@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import { messageTokens } from "../src/agent/context.ts";
 import { completion } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
@@ -204,4 +205,79 @@ test("old memory becomes a dated diary without overwriting today's or yesterday'
     { note_key: yesterday, content: "昨天的日记" },
     { note_key: available, content: "原有长期记忆" },
   ]);
+});
+
+test("a small context window keeps the latest diary text without overrunning the prompt or changing the note", async (t) => {
+  const requests = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body);
+      if (body.tools?.length && body.messages.at(-1).role === "user")
+        return completion("", body, ["read_plans"]);
+      return completion("好。", body);
+    },
+  });
+  await f.setup();
+  const limit = 800;
+  const provider = await f.send("PUT", "/api/settings/llm-providers", {
+    id: model.providerId,
+    name: "测试模型",
+    protocol: "openai",
+    baseUrl: "https://chat.test/v1",
+    defaultModel: model.model,
+    apiKey: "fixture",
+    models: [{ id: model.model, inputTokenLimit: limit }],
+  });
+  assert.equal(provider.status, 200);
+  const content = "最近的会面。" + '记录"\n'.repeat(600) + "很早的细节。";
+  assert.equal(
+    (await f.send("PUT", diary, { content, version: 0 })).status,
+    200,
+  );
+  const opts = { ...model, space: "mascot", includeContext: false };
+  const question = "你好";
+  const answer = await f.send("POST", send, { ...opts, content: question });
+  assert.equal(answer.status, 200, await answer.clone().text());
+  const { messages } = requests[0];
+  assert.equal(messages.at(-1).content, question);
+  assert.match(messages[0].content, /最近的会面/);
+  assert.doesNotMatch(messages[0].content, /很早的细节/);
+  assert.ok(
+    messages.reduce((n, m) => n + messageTokens(m.content), 64) <= limit,
+  );
+  const memory = messages[0].content.split("以用户最新的表达为准。\n").at(-1);
+  assert.match(JSON.parse(memory), /最近的会面/);
+  assert.equal(
+    (await (await f.send("GET", diary)).json()).note.content,
+    content,
+  );
+  const tooLong = await f.send("POST", send, {
+    ...opts,
+    content: "问".repeat(limit),
+  });
+  assert.equal(tooLong.status, 400);
+  assert.equal(requests.length, 1);
+  const lookup = await f.send("POST", send, {
+    ...opts,
+    includeContext: true,
+    content: "看一下计划",
+  });
+  assert.equal(lookup.status, 200, await lookup.clone().text());
+  assert.equal(requests.length, 3);
+  assert.equal(requests.at(-1).messages.at(-1).role, "tool");
+  for (const request of requests.slice(1)) {
+    const toolsCost = request.tools.reduce(
+      (n, tool) => n + messageTokens(JSON.stringify(tool.function)),
+      0,
+    );
+    const total = request.messages.reduce(
+      (n, m) =>
+        n +
+        messageTokens(m.content ?? "") +
+        (m.tool_calls ? messageTokens(JSON.stringify(m.tool_calls)) : 0),
+      64 + toolsCost,
+    );
+    assert.ok(total <= limit, `estimated ${total} exceeds ${limit}`);
+  }
 });

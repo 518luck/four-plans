@@ -142,11 +142,34 @@ const quitTopic =
   /戒烟|烟瘾|抽烟|吸烟|香烟|复吸|\b(?:smok(?:e|es|ing)|cigarettes?|nicotine)\b/i;
 const sentences = new Intl.Segmenter("zh", { granularity: "sentence" });
 
-export function roleExtension(
+function withoutQuitTopic(text: string) {
+  if (!quitTopic.test(text)) return text;
+  return Array.from(sentences.segment(text), ({ segment }) => segment)
+    .filter((sentence) => !quitTopic.test(sentence))
+    .join("")
+    .trim();
+}
+
+// The user may have raised the topic in a turn that is now in the summary.
+async function userRaisedQuitTopic(db: DB, sessionId: string) {
+  const { results } = await db
+    .prepare(
+      `SELECT content FROM ai_chat_messages WHERE session_id = ? AND role = 'user'
+        AND (content LIKE '%烟%' OR content LIKE '%复吸%' OR content LIKE '%smok%'
+          OR content LIKE '%cigarette%' OR content LIKE '%nicotine%')`,
+    )
+    .bind(sessionId)
+    .all<{ content: string }>();
+  return results.some(({ content }) => quitTopic.test(content));
+}
+
+export async function roleExtension(
+  db: DB,
   role: AiChatRole,
   useGeneralRole: boolean,
   prompt: string,
-): AgentExtension {
+  sessionId?: string,
+): Promise<AgentExtension> {
   const extension: AgentExtension = {};
   if (role.enabled) {
     const details = role.description
@@ -162,28 +185,19 @@ export function roleExtension(
   }
 
   // A previous assistant's smoking advice is not evidence that the user smokes.
-  if (useGeneralRole && !quitTopic.test(prompt)) {
-    extension.transformHistory = (history) => {
-      if (
-        history.some(
-          (message) =>
-            message.role === "user" && quitTopic.test(message.content),
-        )
-      )
-        return history;
-      return history.flatMap((message) => {
-        if (message.role !== "assistant" || !quitTopic.test(message.content))
-          return [message];
-        const relevant = Array.from(
-          sentences.segment(message.content),
-          ({ segment }) => segment,
-        )
-          .filter((sentence) => !quitTopic.test(sentence))
-          .join("")
-          .trim();
-        return relevant ? [{ ...message, content: relevant }] : [];
-      });
-    };
-  }
+  if (
+    !useGeneralRole ||
+    quitTopic.test(prompt) ||
+    (sessionId && (await userRaisedQuitTopic(db, sessionId)))
+  )
+    return extension;
+  extension.transformHistory = ({ history, summary }) => ({
+    summary: withoutQuitTopic(summary),
+    history: history.flatMap((message) => {
+      if (message.role === "user") return [message];
+      const content = withoutQuitTopic(message.content);
+      return content ? [{ ...message, content }] : [];
+    }),
+  });
   return extension;
 }

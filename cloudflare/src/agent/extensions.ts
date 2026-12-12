@@ -1,10 +1,19 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { estimateTextTokens } from "@earendil-works/pi-ai/utils/estimate";
-import type { TextMessage } from "./loop.ts";
+import {
+  chatTextTokens,
+  messageTokens,
+  prepareContext,
+  type ContextText,
+} from "./context.ts";
+import { AgentError, checkToolNames, type TextMessage } from "./loop.ts";
+
+type History = { history: TextMessage[]; summary: string };
+export type HistoryFilter = (input: History) => History;
 
 export interface AgentExtension {
   system?: string;
-  transformHistory?: (history: TextMessage[]) => TextMessage[];
+  context?: ContextText;
+  transformHistory?: HistoryFilter;
   tools?: AgentTool[];
   // Tool instructions only belong on requests that actually expose these tools.
   toolPrompt?: string;
@@ -15,52 +24,46 @@ interface Turn {
   prompt: string;
   inputBudget: number;
   signal?: AbortSignal;
+  prepareHistory?: (history: TextMessage[]) => TextMessage[];
 }
 
-export type ExtensionSource = (
+type PrepareExtension = (
   turn: Turn,
 ) => AgentExtension | Promise<AgentExtension>;
 
-export function messageTokens(text: string) {
-  // Pi's average characters-per-token estimate is less conservative for Chinese.
-  const otherText = text.replace(/\p{Script=Han}/gu, "");
-  return 4 + text.length - otherText.length + estimateTextTokens(otherText);
-}
+// Local preparation runs in parallel. Outbound connections require a successful setup.
+export type ExtensionSource = PrepareExtension | { connect: PrepareExtension };
 
-function chatTextTokens(
-  system: string,
-  prompt: string,
-  history: TextMessage[],
-) {
-  return (
-    messageTokens(system) +
-    messageTokens(prompt) +
-    64 +
-    history.reduce(
-      (total, message) => total + messageTokens(message.content),
-      0,
-    )
-  );
-}
-
-function compose(
+function requiredSystem(
   extensions: AgentExtension[],
-  { prompt, inputBudget, signal }: Turn,
+  { prompt, inputBudget }: Turn,
 ) {
   const baseSystem = extensions
     .map((ext) => ext.system)
     .filter(Boolean)
     .join("\n");
+  if (chatTextTokens(baseSystem, prompt) > inputBudget)
+    throw new AgentError(
+      "消息和角色指令超出模型的输入上限，请缩短内容或换用更大窗口的模型",
+    );
+  return baseSystem;
+}
+
+function compose(
+  extensions: AgentExtension[],
+  baseSystem: string,
+  { prompt, inputBudget, signal, prepareHistory }: Turn,
+) {
   const candidates = extensions.flatMap(
     ({ tools, toolPrompt }) =>
       tools?.map((tool) => ({ tool, prompt: toolPrompt })) ?? [],
   );
 
   // Reserve each source's instructions only when one of its tools fits.
-  function fit(system: string, history: TextMessage[]) {
+  function fit(history: TextMessage[]) {
     const tools: AgentTool[] = [];
     const prompts = new Set<string>();
-    let tokens = chatTextTokens(system, prompt, history);
+    let tokens = chatTextTokens(baseSystem, prompt, history);
     for (const { tool, prompt } of candidates) {
       const { name, description, parameters } = tool;
       const size =
@@ -71,34 +74,43 @@ function compose(
       tools.push(tool);
       if (prompt) prompts.add(prompt);
     }
-    return {
-      tools,
-      tokens,
-      systemWithTools: [system, ...prompts].filter(Boolean).join("\n"),
-    };
+    return { tools, tokens, prompts };
   }
 
-  function prepare(history: TextMessage[] = [], extraSystem?: string) {
+  const filterHistory: HistoryFilter = (input) => {
     for (const ext of extensions) {
-      if (ext.transformHistory) history = ext.transformHistory(history);
+      if (ext.transformHistory) input = ext.transformHistory(input);
     }
-    const systemWithoutTools = [baseSystem, extraSystem]
-      .filter(Boolean)
-      .join("\n");
-    const { tools, systemWithTools } = fit(systemWithoutTools, history);
+    return input;
+  };
+
+  function prepare(history: TextMessage[] = [], summary?: ContextText) {
+    const filtered = filterHistory({ history, summary: summary?.text ?? "" });
+    history = prepareHistory?.(filtered.history) ?? filtered.history;
+    const { tools, tokens, prompts } = fit(history);
+    const contexts = extensions.flatMap((ext) =>
+      ext.context ? [ext.context] : [],
+    );
+    if (summary) contexts.unshift({ ...summary, text: filtered.summary });
+
     return {
       prompt,
       signal,
-      history,
       tools,
-      system: systemWithTools,
-      systemWithoutTools,
+      ...prepareContext(
+        baseSystem,
+        prompts,
+        contexts,
+        history,
+        inputBudget - tokens,
+      ),
     };
   }
 
   // Reserve room for tools before loading history, then fit again with the final messages.
   return {
-    reserve: (history: TextMessage[]) => fit(baseSystem, history).tokens,
+    reserve: (history: TextMessage[]) => fit(history).tokens,
+    filterHistory,
     prepare,
   };
 }
@@ -109,8 +121,9 @@ export async function withExtensions<T>(
   turn: Turn,
   run: (context: ReturnType<typeof compose>) => Promise<T>,
 ): Promise<T> {
+  const local = sources.filter((source) => typeof source === "function");
   const results = await Promise.allSettled(
-    sources.map(async (load) => load(turn)),
+    local.map(async (load) => load(turn)),
   );
   const active = results.flatMap((result) =>
     result.status === "fulfilled" ? [result.value] : [],
@@ -118,7 +131,17 @@ export async function withExtensions<T>(
   try {
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
-    return await run(compose(active, turn));
+    let system = requiredSystem(active, turn);
+    const names = new Set<string>();
+    for (const ext of active) checkToolNames(ext.tools ?? [], names);
+    for (const source of sources) {
+      if (typeof source === "function" || turn.signal?.aborted) continue;
+      const ext = await source.connect(turn);
+      active.push(ext);
+      if (ext.system) system = requiredSystem(active, turn);
+      checkToolNames(ext.tools ?? [], names);
+    }
+    return await run(compose(active, system, turn));
   } finally {
     await Promise.allSettled(active.map(async (ext) => ext.close?.()));
   }
