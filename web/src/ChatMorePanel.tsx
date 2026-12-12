@@ -1,5 +1,12 @@
+import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Plug, Sparkles, UserRound, Wrench } from "lucide-react";
+import { Plug, Search, Sparkles, UserRound, Wrench, X } from "lucide-react";
+import { useRef, useState } from "react";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import AiChatToolsPanel from "./AiChatToolsPanel";
@@ -32,6 +39,22 @@ export default function ChatMorePanel({
   canStartChat: boolean;
   onUnauthorized: () => void;
 }) {
+  const searchInput = useRef<HTMLInputElement>(null);
+  const [searches, setSearches] = useState({
+    tools: "",
+    mcp: "",
+    skills: "",
+    roles: "",
+  });
+  const searchLabel =
+    tab === "mcp"
+      ? "搜索 MCP 服务"
+      : `搜索${tabs.find(({ id }) => id === tab)?.name}`;
+
+  function setSearch(value: string) {
+    setSearches((current) => ({ ...current, [tab]: value }));
+  }
+
   return (
     <section
       className="ai-chat-section-page ai-chat-more-page"
@@ -45,38 +68,72 @@ export default function ChatMorePanel({
           if (selected) onTabChange(selected.id);
         }}
       >
-        <TabsList
-          variant="line"
-          className="ai-chat-more-tabs"
-          aria-label="扩展配置"
-        >
-          {tabs.map(({ id, name, icon: Icon }) => (
-            <TabsTrigger key={id} value={id}>
-              <Icon aria-hidden="true" /> {name}
-            </TabsTrigger>
-          ))}
-        </TabsList>
+        <div className="ai-chat-catalog-bar">
+          <TabsList
+            variant="line"
+            className="ai-chat-more-tabs"
+            aria-label="扩展配置"
+          >
+            {tabs.map(({ id, name, icon: Icon }) => (
+              <TabsTrigger key={id} value={id}>
+                <Icon aria-hidden="true" /> {name}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+          <InputGroup className="ai-chat-catalog-search">
+            <InputGroupInput
+              ref={searchInput}
+              type="search"
+              aria-label={searchLabel}
+              placeholder={`${searchLabel}…`}
+              value={searches[tab]}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            <InputGroupAddon>
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            {searches[tab] && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label="清空搜索"
+                  title="清空搜索"
+                  onClick={() => {
+                    setSearch("");
+                    searchInput.current?.focus();
+                  }}
+                >
+                  <X aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
+            )}
+          </InputGroup>
+        </div>
         <TabsContent value="tools" keepMounted>
           <AiChatToolsPanel
             visible={visible && tab === "tools"}
+            search={searches.tools}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>
         <TabsContent value="mcp" keepMounted>
           <McpConfigPanel
             visible={visible && tab === "mcp"}
+            search={searches.mcp}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>
         <TabsContent value="skills" keepMounted>
           <AiChatSkillsPanel
             visible={visible && tab === "skills"}
+            search={searches.skills}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>
         <TabsContent value="roles" keepMounted>
           <AiChatRolesPanel
             visible={visible && tab === "roles"}
+            search={searches.roles}
             roles={config.roles}
             loadError={config.roleLoadError}
             onRetry={config.reload}

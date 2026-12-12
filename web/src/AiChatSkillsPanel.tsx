@@ -24,6 +24,8 @@ import {
   listAiChatSkills,
   setAiChatSkillEnabled,
 } from "./api";
+import { matchesCatalog } from "./chatCatalog";
+import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import Modal from "./Modal";
 import { useChatCatalog } from "./useChatCatalog";
 
@@ -31,9 +33,11 @@ type SkillAction = "创建" | "导入" | "启用" | "停用";
 
 export default function AiChatSkillsPanel({
   visible,
+  search,
   onUnauthorized,
 }: {
   visible: boolean;
+  search: string;
   onUnauthorized: () => void;
 }) {
   const headingId = useId();
@@ -48,6 +52,9 @@ export default function AiChatSkillsPanel({
   const [status, setStatus] = useState("");
   const [draft, setDraft] = useState<AiChatSkillInput | null>(null);
   const [saving, setSaving] = useState<SkillAction | null>(null);
+  const matches = skills?.filter(({ name, description }) =>
+    matchesCatalog(search, name, description),
+  );
 
   async function saveSkill(
     action: SkillAction,
@@ -238,30 +245,32 @@ export default function AiChatSkillsPanel({
         <p className="ai-chat-catalog-message" role="status">
           正在加载技能…
         </p>
-      ) : skills.length ? (
+      ) : matches?.length ? (
         <ul className="ai-chat-catalog" aria-label="技能列表">
-          {skills.map(({ name, description, enabled }) => (
-            <li className="ai-chat-catalog-row" key={name}>
-              <span className="ai-chat-catalog-icon">
-                <Sparkles size={19} aria-hidden="true" />
-              </span>
-              <div className="ai-chat-catalog-detail">
-                <h2 title={name}>{name}</h2>
-                <p title={description}>{description}</p>
-              </div>
-              <Switch
-                checked={enabled}
-                disabled={Boolean(saving)}
-                aria-label={`启用技能：${name}`}
-                onCheckedChange={(value) =>
-                  void saveSkill(value ? "启用" : "停用", () =>
-                    setAiChatSkillEnabled(name, value),
-                  )
-                }
-              />
-            </li>
+          {matches.map(({ name, description, enabled }) => (
+            <ChatCatalogCard
+              key={name}
+              icon={<Sparkles size={19} aria-hidden="true" />}
+              title={<h2>{name}</h2>}
+              toggle={
+                <Switch
+                  checked={enabled}
+                  disabled={Boolean(saving)}
+                  aria-label={`启用技能：${name}`}
+                  onCheckedChange={(value) =>
+                    void saveSkill(value ? "启用" : "停用", () =>
+                      setAiChatSkillEnabled(name, value),
+                    )
+                  }
+                />
+              }
+            >
+              <p title={description}>{description}</p>
+            </ChatCatalogCard>
           ))}
         </ul>
+      ) : skills.length ? (
+        <ChatCatalogNoResults />
       ) : (
         <Empty className="border">
           <EmptyHeader>

@@ -11,6 +11,8 @@ import {
 import { useId, useState } from "react";
 import type { AiChatToolMode } from "../../shared/contracts";
 import { ApiError, listChatTools, setChatToolMode } from "./api";
+import { matchesCatalog } from "./chatCatalog";
+import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import { useChatCatalog } from "./useChatCatalog";
 
 const toolIcons: Record<string, LucideIcon> = {
@@ -20,9 +22,11 @@ const toolIcons: Record<string, LucideIcon> = {
 
 export default function AiChatToolsPanel({
   visible,
+  search,
   onUnauthorized,
 }: {
   visible: boolean;
+  search: string;
   onUnauthorized: () => void;
 }) {
   const headingId = useId();
@@ -34,6 +38,9 @@ export default function AiChatToolsPanel({
   } = useChatCatalog(visible, listChatTools, onUnauthorized);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const matches = tools?.filter(({ name, label, description }) =>
+    matchesCatalog(search, name, label, description),
+  );
 
   async function changeMode(name: string, mode: AiChatToolMode) {
     setSaving(true);
@@ -76,32 +83,35 @@ export default function AiChatToolsPanel({
           正在加载工具…
         </p>
       )}
-      {tools && (
+      {matches?.length ? (
         <>
           <ul className="ai-chat-catalog" aria-label="内置工具列表">
-            {tools.map(({ name, label, description, mode }) => {
+            {matches.map(({ name, label, description, mode }) => {
               const Icon = toolIcons[name] ?? Wrench;
               return (
-                <li key={name} className="ai-chat-catalog-row ai-chat-tool-row">
-                  <span className="ai-chat-catalog-icon">
-                    <Icon size={19} aria-hidden="true" />
-                  </span>
-                  <div className="ai-chat-catalog-detail">
-                    <h2>
-                      {label} <code>{name}</code>
-                    </h2>
-                    <p id={`${headingId}-${name}`}>{description}</p>
-                  </div>
-                  <Switch
-                    aria-label={label}
-                    aria-describedby={`${headingId}-${name}`}
-                    checked={mode === "on_demand"}
-                    disabled={saving}
-                    onCheckedChange={(checked) =>
-                      void changeMode(name, checked ? "on_demand" : "off")
-                    }
-                  />
-                </li>
+                <ChatCatalogCard
+                  key={name}
+                  icon={<Icon size={19} aria-hidden="true" />}
+                  title={
+                    <>
+                      <h2>{label}</h2>
+                      <code>{name}</code>
+                    </>
+                  }
+                  toggle={
+                    <Switch
+                      aria-label={label}
+                      aria-describedby={`${headingId}-${name}`}
+                      checked={mode === "on_demand"}
+                      disabled={saving}
+                      onCheckedChange={(checked) =>
+                        void changeMode(name, checked ? "on_demand" : "off")
+                      }
+                    />
+                  }
+                >
+                  <p id={`${headingId}-${name}`}>{description}</p>
+                </ChatCatalogCard>
               );
             })}
           </ul>
@@ -110,6 +120,8 @@ export default function AiChatToolsPanel({
             普通聊天和多云共用这些设置。修改会自动保存，从下一条消息起生效。
           </p>
         </>
+      ) : (
+        matches && <ChatCatalogNoResults />
       )}
     </section>
   );

@@ -27,12 +27,10 @@ import {
   Plus,
   ShieldCheck,
 } from "lucide-react";
-import {
-  mcpAllowedTools,
-  parseMcpConfig,
-  type McpConfig,
-} from "../../shared/mcpConfig.mts";
+import { parseMcpConfig, type McpConfig } from "../../shared/mcpConfig.mts";
 import { ApiError, jsonBody, request } from "./api";
+import { searchMcpServers } from "./chatCatalog";
+import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import Modal from "./Modal";
 
 const endpoint = "/api/settings/mcp";
@@ -59,9 +57,11 @@ interface NewServer {
 
 export default function McpConfigPanel({
   visible,
+  search,
   onUnauthorized,
 }: {
   visible: boolean;
+  search: string;
   onUnauthorized: () => void;
 }) {
   const [draft, setDraft] = useState("");
@@ -86,7 +86,7 @@ export default function McpConfigPanel({
       return undefined;
     }
   }, [draft]);
-  const servers = parsed && Object.entries(parsed.mcpServers);
+  const servers = parsed && searchMcpServers(parsed, search);
   const dirty = baseline !== undefined && draft !== baseline;
 
   useEffect(() => {
@@ -255,77 +255,82 @@ export default function McpConfigPanel({
           </Collapsible>
           {servers?.length ? (
             <ul className="ai-chat-catalog" aria-label="MCP 服务列表">
-              {servers.map(([name, server]) => {
-                const remote = "url" in server;
-                const supported = remote && server.type !== "sse";
-                const allowed = supported ? mcpAllowedTools(server) : [];
-                const needsAuthorization = supported && !allowed.length;
+              {servers.map(({ name, server, protocol, url, allowed }) => {
+                const needsAuthorization =
+                  protocol === "HTTP" && !allowed.length;
                 return (
-                  <li key={name} className="ai-chat-catalog-row">
-                    <span className="ai-chat-catalog-icon">
-                      <Plug size={19} aria-hidden="true" />
-                    </span>
-                    <div className="ai-chat-catalog-detail">
+                  <ChatCatalogCard
+                    key={name}
+                    icon={<Plug size={19} aria-hidden="true" />}
+                    title={
                       <h2>
                         {name}
-                        <Badge variant="outline">
-                          {supported ? "HTTP" : remote ? "SSE" : "stdio"}
-                        </Badge>
+                        <Badge variant="outline">{protocol}</Badge>
                       </h2>
-                      {remote && <p title={server.url}>{server.url}</p>}
-                      {!supported && <p>仅保存配置，聊天时不会连接此服务。</p>}
-                      {needsAuthorization && <p>尚未授权工具，仅保存配置。</p>}
-                      {allowed.length > 0 && (
-                        <p
-                          className="mcp-config-tools"
-                          title={allowed.join("、")}
-                        >
-                          <ShieldCheck size={14} aria-hidden="true" />
-                          已授权 <code>{allowed.join("、")}</code>
-                        </p>
-                      )}
-                    </div>
-                    <div className="ai-chat-catalog-actions">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        aria-label={`${needsAuthorization ? "配置授权工具" : "编辑"}${name}`}
-                        disabled={saving}
-                        onClick={() => {
-                          setEditError("");
-                          setEditing({
-                            name,
-                            value: JSON.stringify(server, null, 2),
-                            needsAuthorization,
-                          });
-                        }}
-                      >
-                        <Pencil data-icon="inline-start" aria-hidden="true" />
-                        {needsAuthorization ? "配置授权工具" : "编辑"}
-                      </Button>
-                    </div>
-                    {supported && !needsAuthorization && (
-                      <Switch
-                        checked={server.enabled !== false}
-                        aria-label={`启用${name}`}
-                        disabled={saving}
-                        onCheckedChange={(enabled) => {
-                          try {
-                            updateServer(name, { ...server, enabled });
-                          } catch (cause) {
-                            setFeedback({
-                              error: true,
-                              text: (cause as Error).message,
+                    }
+                    toggle={
+                      allowed.length > 0 &&
+                      "url" in server && (
+                        <Switch
+                          checked={server.enabled !== false}
+                          aria-label={`启用${name}`}
+                          disabled={saving}
+                          onCheckedChange={(enabled) => {
+                            try {
+                              updateServer(name, { ...server, enabled });
+                            } catch (cause) {
+                              setFeedback({
+                                error: true,
+                                text: (cause as Error).message,
+                              });
+                            }
+                          }}
+                        />
+                      )
+                    }
+                    footer={
+                      <>
+                        {allowed.length > 0 && (
+                          <p
+                            className="mcp-config-tools"
+                            title={allowed.join("、")}
+                          >
+                            <ShieldCheck size={14} aria-hidden="true" />
+                            已授权 <code>{allowed.join("、")}</code>
+                          </p>
+                        )}
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          aria-label={`${needsAuthorization ? "配置授权工具" : "编辑"}${name}`}
+                          disabled={saving}
+                          onClick={() => {
+                            setEditError("");
+                            setEditing({
+                              name,
+                              value: JSON.stringify(server, null, 2),
+                              needsAuthorization,
                             });
-                          }
-                        }}
-                      />
+                          }}
+                        >
+                          <Pencil data-icon="inline-start" aria-hidden="true" />
+                          {needsAuthorization ? "配置授权工具" : "编辑"}
+                        </Button>
+                      </>
+                    }
+                  >
+                    {url && <p title={url}>{url}</p>}
+                    {protocol !== "HTTP" && (
+                      <p>仅保存配置，聊天时不会连接此服务。</p>
                     )}
-                  </li>
+                    {needsAuthorization && <p>尚未授权工具，仅保存配置。</p>}
+                  </ChatCatalogCard>
                 );
               })}
             </ul>
+          ) : parsed && Object.keys(parsed.mcpServers).length ? (
+            <ChatCatalogNoResults />
           ) : (
             servers && (
               <Empty className="border">

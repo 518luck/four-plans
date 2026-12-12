@@ -12,10 +12,13 @@ import {
   type AiChatRoleInput,
 } from "../../shared/contracts";
 import { ApiError } from "./api";
+import { matchesCatalog } from "./chatCatalog";
+import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import Modal from "./Modal";
 
 export default function AiChatRolesPanel({
   visible,
+  search,
   roles,
   loadError,
   onRetry,
@@ -26,6 +29,7 @@ export default function AiChatRolesPanel({
   onUnauthorized,
 }: {
   visible: boolean;
+  search: string;
   roles: AiChatRole[] | null;
   loadError: string;
   onRetry: () => void;
@@ -45,14 +49,17 @@ export default function AiChatRolesPanel({
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  const matches = roles?.filter(({ name, description, instructions }) =>
+    matchesCatalog(search, name, description || instructions),
+  );
   const groups = [
     {
       name: "我的角色",
-      items: roles?.filter(({ id }) => id.startsWith("custom_")),
+      items: matches?.filter(({ id }) => id.startsWith("custom_")),
     },
     {
       name: "系统角色",
-      items: roles?.filter(({ id }) => !id.startsWith("custom_")),
+      items: matches?.filter(({ id }) => !id.startsWith("custom_")),
     },
   ];
 
@@ -207,7 +214,7 @@ export default function AiChatRolesPanel({
         <p className="ai-chat-catalog-message" role="status">
           正在加载角色…
         </p>
-      ) : roles.length ? (
+      ) : matches?.length ? (
         groups.map(({ name, items }) => {
           if (!items?.length) return null;
           return (
@@ -215,60 +222,70 @@ export default function AiChatRolesPanel({
               <h2>{name}</h2>
               <ul className="ai-chat-catalog" aria-label={name}>
                 {items.map((role) => (
-                  <li key={role.id} className="ai-chat-catalog-row">
-                    <Avatar aria-hidden="true" size="lg">
-                      <AvatarFallback>
-                        {Array.from(role.name)[0]}
-                      </AvatarFallback>
-                    </Avatar>
-                    <div className="ai-chat-catalog-detail">
-                      <h3>{role.name}</h3>
-                      <p>{role.description || role.instructions}</p>
-                    </div>
-                    <div className="ai-chat-catalog-actions">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        type="button"
-                        onClick={() => edit(role)}
+                  <ChatCatalogCard
+                    key={role.id}
+                    icon={
+                      <Avatar aria-hidden="true" size="lg">
+                        <AvatarFallback>
+                          {Array.from(role.name)[0]}
+                        </AvatarFallback>
+                      </Avatar>
+                    }
+                    title={<h3>{role.name}</h3>}
+                    toggle={
+                      <Switch
+                        checked={role.enabled}
                         disabled={saving}
-                        aria-label={`编辑角色：${role.name}`}
-                      >
-                        <Pencil data-icon="inline-start" aria-hidden="true" />
-                        编辑
-                      </Button>
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        type="button"
-                        onClick={() => onUse(role.id)}
-                        disabled={!role.enabled || !canStartChat || saving}
-                        aria-label={`使用${role.name}开始聊天`}
-                      >
-                        <MessageCircle
-                          data-icon="inline-start"
-                          aria-hidden="true"
-                        />
-                        开始聊天
-                      </Button>
-                    </div>
-                    <Switch
-                      checked={role.enabled}
-                      disabled={saving}
-                      aria-label={`启用角色：${role.name}`}
-                      onCheckedChange={(enabled) =>
-                        void save(
-                          enabled ? "启用" : "停用",
-                          onToggle(role.id, enabled),
-                        )
-                      }
-                    />
-                  </li>
+                        aria-label={`启用角色：${role.name}`}
+                        onCheckedChange={(enabled) =>
+                          void save(
+                            enabled ? "启用" : "停用",
+                            onToggle(role.id, enabled),
+                          )
+                        }
+                      />
+                    }
+                    footer={
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          type="button"
+                          onClick={() => edit(role)}
+                          disabled={saving}
+                          aria-label={`编辑角色：${role.name}`}
+                        >
+                          <Pencil data-icon="inline-start" aria-hidden="true" />
+                          编辑
+                        </Button>
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          type="button"
+                          onClick={() => onUse(role.id)}
+                          disabled={!role.enabled || !canStartChat || saving}
+                          aria-label={`使用${role.name}开始聊天`}
+                        >
+                          <MessageCircle
+                            data-icon="inline-start"
+                            aria-hidden="true"
+                          />
+                          开始聊天
+                        </Button>
+                      </>
+                    }
+                  >
+                    <p title={role.description || role.instructions}>
+                      {role.description || role.instructions}
+                    </p>
+                  </ChatCatalogCard>
                 ))}
               </ul>
             </div>
           );
         })
+      ) : roles.length ? (
+        <ChatCatalogNoResults />
       ) : (
         <p className="ai-chat-catalog-message">还没有角色。</p>
       )}
