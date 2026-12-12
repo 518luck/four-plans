@@ -17,6 +17,8 @@
 
 开发、测试和审查遵循[代码规范](docs/code-standards.md)。
 
+**下拉框统一使用[项目组件](docs/subsystems/README.md#共用的折叠区和下拉框)。** 桌面和手机端都不要使用原生 `<select>`、`<datalist>` 或 `NativeSelect`。验收时实际展开菜单，检查浮层样式、选中状态和键盘操作。
+
 ## 自动提交与部署
 
 除非用户另有要求，完成修改后在项目根目录依次运行 [Makefile](Makefile) 中的 `make setup`、`make check`、`make build` 和 `make test`。全部通过后，自动提交本次任务的改动并推送到 `origin/main`。跟踪该提交的 [Cloudflare 工作流](.github/workflows/cloudflare.yml)，确认生产部署和线上验证均通过。
