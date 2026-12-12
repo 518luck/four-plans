@@ -1,0 +1,19 @@
+# 持久计划与每日打卡
+
+[持久计划面板](../../web/src/RecurringPanel.tsx) 按目标展示进度和打卡墙。[recurringTasks.ts](../../cloudflare/src/recurringTasks.ts) 管理目标与每日记录，[看板](board.md) 展示生成的任务。
+
+## 生成日与打卡日
+
+- `generateRecurringTasks` 按北京时间自然日补齐任务，最多生成到今天。创建目标、读取看板、统计、打卡记录和导出等路径都会触发补齐，不依赖页面一直打开。
+- `loadRecurringSchedule` 按用户设置的换日时间确定打卡日，默认北京时间 08:00。早上 07:59 可能已生成今天的任务，但当天看板的打卡项仍指向昨天。换日后，过去应打卡而没有完成记录的日期计为漏打，即使任务已删除。
+
+## 状态与约束
+
+1. `recurring_plans` 保存当前目标及生成进度。修改进行中的目标前先补齐已到日期的任务，再按版本更新。成功时由 [D1 触发器](../../cloudflare/migrations/0001_initial.sql) 保存次日生效的 `recurring_revisions`，已生成的任务保留原内容。版本冲突返回 409。
+2. 补齐时按每一天有效的规则写入 `recurring_occurrences` 并推进 `generated_until`。同一目标、同一计划日只有一条记录，首次插入才触发 `recurring_task_insert` 创建任务。
+3. `checkInRecurringPlan` 按目标和原计划日找到任务。未来日期不能打卡。打卡可恢复软删除的任务，永久删除后保留生成记录，重试返回 409 和 `purged`。
+4. [loadBoard](../../cloudflare/src/board.ts) 将已停止或结束日早于打卡日的目标放入回收站。`restoreRecurringPlan` 用新起止日重启目标，保留旧记录。永久删除整个目标时，`deleteRecurringPlan` 一并清除任务、生成记录和规则版本。
+
+## 验证
+
+运行 `pnpm --dir cloudflare test`，重点看[换日与漏打](../../cloudflare/test/projection.test.mjs)、[并发修改](../../cloudflare/test/recurring-concurrency.test.mjs)和[补齐、打卡、恢复与永久删除](../../cloudflare/test/api.test.mjs)。

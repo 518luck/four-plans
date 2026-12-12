@@ -62,7 +62,7 @@
 
 效果示例：[preview-task-alignment.jpg](preview-task-alignment.jpg)
 
-桌面示例：[preview-desktop.jpg](preview-desktop.jpg)
+桌面示例见[更新后的计划总览](preview-overview-current.jpg)。
 
 手机示例：[preview-mobile.jpg](preview-mobile.jpg)
 

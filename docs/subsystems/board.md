@@ -1,0 +1,22 @@
+# 计划看板、回收站与统计
+
+[Task 和 Board](../../shared/contracts.ts) 分别表示保存的任务和某天的看板。D1 的 `tasks` 保存任务本身，显示在哪一格由查询日期和任务状态共同决定。
+
+## 读取与归类
+
+[App.tsx](../../web/src/App.tsx) 的 `loadBoard` 请求 `GET /api/board`。[Worker 的 loadBoard](../../cloudflare/src/board.ts) 补齐[持久计划](recurring.md)的每日任务，再读取任务，按 [taskPlacement](../../cloudflare/src/domain.ts) 分配到四格、回收站或隐藏。标签管理页通过 `tagRelations=1` 获取关联任务。
+
+- [taskDeadline](../../shared/planDates.mts) 按北京时间的日历日期计算，首尾都计入。今天、三天、周、月的默认期限依次为 1、3、7、30 天。未完成的多日任务可以设置独立截止日。
+- 普通任务若属于「今天计划」或「三天计划」，且在查询日之后一两天开始，会预先显示在三天格，原始 `bucket` 和 `date` 保持不变。过期的普通任务若未完成就显示在回收站，已完成则从看板隐藏。
+- 手动删除写入 `deletedAt`。[statistics](../../cloudflare/src/domain.ts) 排除手动删除的任务，但仅因逾期进入回收站的任务仍计入总数。热力图按 `completedAt` 归日，同文件的 `dayDetail` 按查询日的「今天计划」计算未完成项。
+
+## 写入与刷新
+
+1. [App.tsx](../../web/src/App.tsx) 的 `update` 提交任务版本和改动。[BoardUpdates](../../web/src/boardUpdates.ts) 将待确认改动叠加到已确认数据上。勾选和星级立即显示，换格或改期则等待服务器返回新看板后再定位。
+2. [updateTask](../../cloudflare/src/tasks.ts) 校验版本，成功时递增版本并返回完整任务，冲突返回 409。移动时若未同时指定新截止日，就恢复目标格默认期限。[deleteTaskTags](../../cloudflare/src/taskTags.ts) 从所有关联任务中移除选定的标签并递增任务版本，包括回收站里的任务。
+3. 前端按任务 ID 确认结果，失败只撤销该项改动，再刷新位置、统计和[下一条提醒](reminders.md)。保存成功但刷新失败时单独提示。
+4. [restoreTrashTask 与 purgeTrashTask](../../cloudflare/src/tasks.ts) 先确认任务仍在回收站。普通计划恢复到所选格，以今天重新起算。永久删除会移除任务行。[批量删除](../../web/src/api.ts) 排除已由持久计划整体删除的打卡项，并报告部分失败。
+
+## 验证
+
+运行 `make test`，重点看[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)和[批量删除](../../web/test/trash-purge.test.mjs)。

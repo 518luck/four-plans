@@ -8,3 +8,7 @@ web/dist/
 *.tsbuildinfo
 cloudflare/.wrangler/
 cloudflare/.dev.vars
+
+# 界面和 API 导出的个人数据
+四格计划-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].json
+four-plans.json

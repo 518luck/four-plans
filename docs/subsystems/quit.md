@@ -1,0 +1,19 @@
+# 戒烟记录与教练回访
+
+[QuitSmokingPanel](../../web/src/QuitSmokingPanel.tsx) 通过 [quitRoute](../../cloudflare/src/quit.ts) 管理个人设定和事件。[QuitCoachPanel](../../web/src/QuitCoachPanel.tsx) 单独通过 `/api/quit/coach` 管理救急动作和反馈。
+
+## 记录与统计
+
+- 记录事件前须有 `quit_profiles` 设定。抵抗烟瘾只增加一条 `quit_events` 事件。复吸会在同一批写入中记录事件、更新最长时长、累计复吸次数，并从发生时刻开始新周期。
+- [loadQuitSummary](../../cloudflare/src/quitSummary.ts) 从事件汇总触发场景，有设定时从设定读取累计复吸次数。删除单条事件会改变事件统计，但不会回滚设定里的周期或累计次数。
+- 面板最多返回最近 200 条事件和最近 200 条救急记录。[exportQuitState](../../cloudflare/src/quit.ts) 读取完整历史。
+
+## 救急与回访
+
+1. [quitCoach.ts](../../cloudflare/src/quitCoach.ts) 的 `rescue` 可以在未填写设定时使用。生成动作前先检查是否需要直接返回提示。普通重复请求复用尚未到回访时间且未反馈的已生成动作。更换动作保留记录 ID 和原回访时间，[生成](../../cloudflare/src/quitAdvice.ts)失败不会覆盖原动作。
+2. 回访在创建后 15 分钟到期，未反馈的记录列入待回访列表。[飞书回访](reminders.md)可独立开启。`episodeFromRow` 按救急开始后的 1 小时和 24 小时窗口核对复吸事件，窗口内的复吸记录优先于用户自报。
+3. `resetQuitCoachMemory` 清除救急记录并更新 `generation`，旧页面提交的反馈返回 409。重置整个戒烟模块时还会删除设定和事件。
+
+## 验证
+
+运行 `pnpm --dir cloudflare test`，重点看[事件和导出](../../cloudflare/test/quit-smoking.test.mjs)、[救急生成失败](../../cloudflare/test/quit-advice.test.mjs)和[回访、时间窗口与重置](../../cloudflare/test/quit-coach.test.mjs)。
