@@ -45,6 +45,7 @@ function groupCards(
 }
 
 type Props = {
+  title: string;
   today: string;
   month: string | null;
   active: boolean;
@@ -55,6 +56,7 @@ type Props = {
 };
 
 export default function DiaryGallery({
+  title,
   today,
   month,
   active,
@@ -115,8 +117,9 @@ export default function DiaryGallery({
 
   return (
     <>
-      <div className="diary-wall-toolbar">
-        <div className="diary-month-nav">
+      <header className="diary-wall-heading">
+        <h1>{title}</h1>
+        <div className="diary-gallery-actions">
           <DatePicker
             type="month"
             label="按月查看日记"
@@ -131,16 +134,19 @@ export default function DiaryGallery({
             <Button
               variant="outline"
               type="button"
+              aria-label="全部日记"
               onClick={() => changeMonth(null)}
             >
-              全部日记
+              <span>
+                全部<span className="max-[350px]:hidden">日记</span>
+              </span>
             </Button>
           )}
+          <Button type="button" onClick={onWrite}>
+            <Plus data-icon="inline-start" /> 写日记
+          </Button>
         </div>
-        <Button type="button" onClick={onWrite}>
-          <Plus data-icon="inline-start" /> 写日记
-        </Button>
-      </div>
+      </header>
       {loading && !page && (
         <p className="mascot-diary-status" role="status">
           正在读取日记…

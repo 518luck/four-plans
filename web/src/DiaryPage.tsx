@@ -432,23 +432,26 @@ export default function DiaryPage(props: Props) {
   return (
     <section className="mascot-diary" aria-label={title}>
       <div className={personal ? "personal-diary-inner" : "mascot-diary-inner"}>
-        <header className="diary-wall-heading">
-          <h1>{title}</h1>
-          {!personal && !date && (
-            <Button
-              variant="ghost"
-              size="sm"
-              type="button"
-              onClick={props.onSchedule}
-            >
-              <Clock3 data-icon="inline-start" /> 定时任务
-            </Button>
-          )}
-        </header>
+        {!personal && (
+          <header className="diary-wall-heading">
+            <h1>{title}</h1>
+            {!date && (
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                onClick={props.onSchedule}
+              >
+                <Clock3 data-icon="inline-start" /> 定时任务
+              </Button>
+            )}
+          </header>
+        )}
         {personal ? (
           <>
             <DiaryGallery
               key={galleryRevision}
+              title={title}
               month={galleryMonth}
               today={currentDay}
               active={active}

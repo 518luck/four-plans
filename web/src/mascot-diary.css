@@ -47,15 +47,22 @@
 .diary-wall-toolbar {
   margin-bottom: 16px;
 }
+.diary-gallery-actions,
 .diary-month-nav,
 .diary-wall-back {
   display: inline-flex;
   align-items: center;
   gap: 8px;
 }
+.diary-gallery-actions {
+  margin-inline-start: auto;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
 .diary-month-nav {
   gap: 2px;
 }
+.diary-gallery-actions .date-picker-field,
 .diary-month-nav .date-picker-field,
 .mascot-diary-date .date-picker-field {
   width: 142px;
