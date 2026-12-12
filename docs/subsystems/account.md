@@ -11,4 +11,4 @@
 
 ## 验证
 
-运行 `make test`，重点看[初始化、登录限制与改密](../../cloudflare/test/api.test.mjs)、[资料独立保存](../../cloudflare/test/account-profile.test.mjs)和[退出后的迟到响应](../../web/test/board-updates.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[初始化、登录限制与改密](../../cloudflare/test/api.test.mjs)、[资料独立保存](../../cloudflare/test/account-profile.test.mjs)和[退出后的迟到响应](../../web/test/board-updates.test.mjs)。

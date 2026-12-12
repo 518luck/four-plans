@@ -16,4 +16,4 @@
 
 ## 验证
 
-运行 `pnpm --dir cloudflare test`，重点看[换日与漏打](../../cloudflare/test/projection.test.mjs)、[并发修改](../../cloudflare/test/recurring-concurrency.test.mjs)和[补齐、打卡、恢复与永久删除](../../cloudflare/test/api.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[换日与漏打](../../cloudflare/test/projection.test.mjs)、[并发修改](../../cloudflare/test/recurring-concurrency.test.mjs)和[补齐、打卡、恢复与永久删除](../../cloudflare/test/api.test.mjs)。

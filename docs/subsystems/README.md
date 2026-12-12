@@ -15,11 +15,13 @@
 | 攒钱          | [收支、工资时钟与存款](savings.md)                  |
 | 运行与部署    | [Cloudflare 部署、迁移和线上验证](../CLOUDFLARE.md) |
 
+各设计页的「验证」列出可选的回归用例和手动场景。按[分级测试](../code-standards.md#分级测试)选择本次受影响的部分，覆盖相关调用方。
+
 ## 共用的折叠区和下拉框
 
 - 页内折叠区使用 [Collapsible](../../web/src/components/ui/collapsible.tsx)。面板负责按实际内容高度过渡，间距放在面板内部，避免开合时相邻内容跳动。需要保留编辑状态的内容可用 `keepMounted`。
 - 普通单选使用 [SelectField](../../web/src/SelectField.tsx)，分组选择使用 [Select](../../web/src/components/ui/select.tsx)。[操作菜单](../../web/src/components/ui/dropdown-menu.tsx)、[弹出面板](../../web/src/components/ui/popover.tsx)和[模型自动补全](../../web/src/LlmBindingFields.tsx)共享 [styles.css](../../web/src/styles.css) 的 `popup-motion`，由 Base UI 提供实际弹出方向和开合状态。
-- `make test` 会[检查前端 JSX 中的原生下拉框](../../web/test/dropdowns.test.mjs)。在 AI 聊天输入栏分别展开角色和模型菜单，确认选中项有标记，方向键可移动焦点，回车选中，Esc 关闭并保留原值。
+- [下拉框测试](../../web/test/dropdowns.test.mjs)检查前端 JSX 中的原生下拉框。在 AI 聊天输入栏分别展开角色和模型菜单，确认选中项有标记，方向键可移动焦点，回车选中，Esc 关闭并保留原值。
 - 在聊天侧栏连续切换「助手」，检查箭头和下方「更多」的位置。再从看板底部打开「更多输入选项」，在计划编辑器的「飞书提醒」内打开「提前提醒」，确认按 Esc 只关闭最内层。开启系统「减少动态效果」后重复操作，开合应立即完成。
 
 ## 已有方案和验证记录

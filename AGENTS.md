@@ -19,7 +19,9 @@
 
 ## 自动提交与部署
 
-除非用户另有要求，完成修改后在项目根目录依次运行 [Makefile](Makefile) 中的 `make setup`、`make check`、`make build` 和 `make test`。全部通过后，自动提交本次任务的改动并推送到 `origin/main`。跟踪该提交的 [Cloudflare 工作流](.github/workflows/cloudflare.yml)，确认生产部署和线上验证均通过。
+除非用户另有要求，本地按[分级测试](docs/code-standards.md#分级测试)验证本次改动及其影响范围。登录、权限、数据库迁移、核心架构改动或影响范围不明时，执行本地全量回归。验证后有新改动，只重跑受影响的检查。
+
+本地必需检查通过后，自动提交本次任务的改动并推送到 `origin/main`。跟踪该提交的 [Cloudflare 工作流](.github/workflows/cloudflare.yml)，确认 GitHub Actions 的一次全量测试、生产部署和线上验证均通过。
 
 任一步骤失败时，主动排查、修复并重新验证。无法解决时，说明阻塞原因和发布状态，不跳过检查或强制推送。
 

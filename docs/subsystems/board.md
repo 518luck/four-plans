@@ -23,4 +23,4 @@
 
 在桌面和手机上给「今天计划」添加两项不同星级的任务。确认顶部显示高星项，调整星级后跟随列表首项。勾选重点后检查下一项，全部勾选后再撤销一项，确认重点恢复。
 
-运行 `make test`，重点看[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)和[批量删除](../../web/test/trash-purge.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)和[批量删除](../../web/test/trash-purge.test.mjs)。

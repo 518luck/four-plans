@@ -21,6 +21,6 @@
 
 ## 验证
 
-运行 `make test`。用[定时日记测试](../../cloudflare/test/diary-schedule.test.mjs)验证旧库升级、跨天、聊天中断与重逢、并发去重、模型失败和手动清空。用[提醒测试](../../cloudflare/test/reminder-dates.test.mjs)与[回访测试](../../cloudflare/test/quit-coach.test.mjs)确认原有触发路径。
+按[分级测试](../code-standards.md#分级测试)选择受影响的场景。用[定时日记测试](../../cloudflare/test/diary-schedule.test.mjs)验证旧库升级、跨天、聊天中断与重逢、并发去重、模型失败和手动清空。用[提醒测试](../../cloudflare/test/reminder-dates.test.mjs)与[回访测试](../../cloudflare/test/quit-coach.test.mjs)确认原有触发路径。
 
 使用隔离账号和模拟模型，在桌面和手机上改时间、保存并刷新，核对开关和时间。点「今天写一篇」后打开日记，确认能保存原文、编辑或清空，重复打开不会产生新便签。
