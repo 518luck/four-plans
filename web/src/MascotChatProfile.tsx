@@ -1,12 +1,26 @@
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import type { BoopFaceSkin } from "boopface";
 import {
   Box,
   Brain,
   ChevronDown,
+  Coffee,
+  Ear,
+  Feather,
+  Flame,
+  Glasses,
+  Heart,
+  Laugh,
+  Leaf,
+  MessagesSquare,
+  Moon,
   PanelRight,
+  Scale,
   Smile,
+  Sun,
+  Telescope,
+  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -23,6 +37,7 @@ import {
   DropdownMenuContent,
   DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuTrigger,
@@ -35,6 +50,7 @@ import {
 import {
   isPersonality,
   personalities,
+  type MascotPersonalityId,
 } from "../../shared/mascotPersonalities.mts";
 import { effortLabels } from "./aiChatModels";
 import { chatRoleOptions } from "./aiChatRoles";
@@ -45,7 +61,34 @@ import {
 import { MascotPreview } from "./MascotSkinPicker";
 import type { MascotSettingsState } from "./useMascotSettings";
 
+const personalityIcons: Record<MascotPersonalityId, LucideIcon> = {
+  easygoing: Leaf,
+  chatty: MessagesSquare,
+  quiet: Moon,
+  cheerful: Sun,
+  playful: Laugh,
+  curious: Telescope,
+  energetic: Flame,
+  gentle: Heart,
+  listener: Ear,
+  rational: Scale,
+  direct: Zap,
+  dry: Glasses,
+  dreamy: Feather,
+  shy: Coffee,
+};
+
+const personalityChoices = Object.keys(personalities)
+  .filter(isPersonality)
+  .map((value) => ({
+    value,
+    label: personalities[value].label,
+    Icon: personalityIcons[value],
+  }));
+
 function ProfileMenu({
+  anchor,
+  compact,
   label,
   icon: Icon,
   value,
@@ -53,6 +96,8 @@ function ProfileMenu({
   disabled,
   children,
 }: {
+  anchor?: RefObject<HTMLDivElement | null>;
+  compact?: boolean;
   label: string;
   icon?: LucideIcon;
   value: string;
@@ -65,7 +110,12 @@ function ProfileMenu({
       <DropdownMenuTrigger
         disabled={disabled}
         render={
-          <Button variant="ghost" size="sm" className="mascot-profile-choice" />
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mascot-profile-choice"
+            data-compact={compact}
+          />
         }
         aria-label={`${label}：${value}`}
         aria-description={detail}
@@ -86,11 +136,13 @@ function ProfileMenu({
             </small>
           )}
         </span>
-        <ChevronDown data-icon="inline-end" />
+        {!compact && <ChevronDown data-icon="inline-end" />}
       </DropdownMenuTrigger>
       <DropdownMenuContent
+        anchor={anchor}
         align="end"
-        className="chat-model-list"
+        sideOffset={8}
+        className="mascot-profile-menu"
         aria-label={label}
       >
         {children}
@@ -121,6 +173,11 @@ export default function MascotChatProfile({
     noSsr: true,
   });
   const [expanded, setExpanded] = useState(true);
+  const card = useRef<HTMLDivElement>(null);
+  // On short screens anchor to the button so the menu can flip above it.
+  const anchor = useMediaQuery("(min-height: 520px)", { noSsr: true })
+    ? card
+    : undefined;
   const { models, loading: modelsLoading, disabled: busy } = modelPicker;
   const {
     selectedPersonality: personality,
@@ -165,15 +222,17 @@ export default function MascotChatProfile({
     <>
       <CardHeader className="grid-cols-[auto_minmax(0,1fr)] items-center gap-x-3">
         <div className="row-span-2 pointer-events-none">
-          <MascotPreview skin={skin} size={42} />
+          <MascotPreview skin={skin} size={56} />
         </div>
         <CardTitle className="truncate" title={name}>
           {name}
         </CardTitle>
         <CardDescription>
           <ProfileMenu
+            anchor={anchor}
             label="助手角色"
             value={roleLabel}
+            detail={customRole ? "回复口吻跟随角色" : undefined}
             disabled={settingsDisabled || !config.roles}
           >
             <DropdownMenuGroup>
@@ -199,43 +258,42 @@ export default function MascotChatProfile({
           </ProfileMenu>
         </CardDescription>
       </CardHeader>
-      <CardContent className="gap-0">
+      <CardContent className="mascot-profile-controls flex-row flex-wrap gap-2">
         {role && personality && (
           <ProfileMenu
+            anchor={anchor}
+            compact
             label="性格"
             icon={Smile}
             value={personalities[personality].label}
-            detail={customRole ? "回复口吻跟随角色" : undefined}
             disabled={settingsDisabled}
           >
             <DropdownMenuGroup>
+              <DropdownMenuLabel className="max-[900px]:sr-only">
+                选择性格
+              </DropdownMenuLabel>
               <DropdownMenuRadioGroup
+                className="mascot-personalities"
                 value={personality}
                 onValueChange={(next) => {
                   if (isPersonality(next))
                     void config.save({ personality: next }, "personality");
                 }}
               >
-                {Object.entries(personalities).map(([value, preset]) => (
+                {personalityChoices.map(({ value, label, Icon }) => (
                   <DropdownMenuRadioItem key={value} value={value} closeOnClick>
-                    {preset.label}
+                    <Icon aria-hidden="true" />
+                    {label}
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
             </DropdownMenuGroup>
           </ProfileMenu>
         )}
-        <ProfileMenu
-          label="模型"
-          icon={Box}
-          value={modelLabel}
-          detail={models.providerName}
-          disabled={busy || modelsLoading || !models.groups.length}
-        >
-          <ChatModelMenuItems models={models} onChange={modelPicker.onChange} />
-        </ProfileMenu>
         {models.selected && (
           <ProfileMenu
+            anchor={anchor}
+            compact
             label="思考"
             icon={Brain}
             value={models.effortLabel}
@@ -263,9 +321,19 @@ export default function MascotChatProfile({
             </DropdownMenuGroup>
           </ProfileMenu>
         )}
+        <ProfileMenu
+          anchor={anchor}
+          label="模型"
+          icon={Box}
+          value={modelLabel}
+          detail={models.providerName}
+          disabled={busy || modelsLoading || !models.groups.length}
+        >
+          <ChatModelMenuItems models={models} onChange={modelPicker.onChange} />
+        </ProfileMenu>
         {(saveError?.field === "mascotRole" ||
           saveError?.field === "personality") && (
-          <Alert variant="destructive" className="mt-1 px-2 py-1">
+          <Alert variant="destructive" className="px-2 py-1">
             <AlertDescription>{saveError.message}</AlertDescription>
           </Alert>
         )}
@@ -279,6 +347,7 @@ export default function MascotChatProfile({
         {trigger}
         {expanded && (
           <Card
+            ref={card}
             id={id}
             role="region"
             aria-label="助手信息"
@@ -294,10 +363,11 @@ export default function MascotChatProfile({
     <Popover>
       <PopoverTrigger render={trigger} />
       <PopoverContent
+        ref={card}
         render={<Card size="sm" />}
         align="end"
         aria-label="助手信息"
-        className="mascot-chat-profile w-64 max-w-[calc(100vw-2rem)] rounded-xl px-0"
+        className="mascot-chat-profile px-0"
       >
         {content}
       </PopoverContent>

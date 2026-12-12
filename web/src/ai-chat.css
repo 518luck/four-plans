@@ -930,39 +930,64 @@
   text-align: center;
 }
 
+.ai-chat,
+.mascot-chat-profile,
+.mascot-profile-menu {
+  --mascot-profile-width: min(296px, 100vw - 2rem);
+}
+
+.mascot-chat-profile,
+.mascot-profile-menu {
+  width: min(var(--mascot-profile-width), var(--available-width, 100%));
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  scrollbar-width: thin;
+  border-radius: var(--radius-xl);
+  background: var(--surface);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--foreground) 8%, transparent),
+    0 6px 20px rgb(0 0 0 / 8%);
+}
+
 .mascot-chat-profile {
   max-height: var(
     --available-height,
     calc(100% - var(--workspace-header-height) - 100px)
   );
-  overflow-y: auto;
-  overflow-wrap: anywhere;
-  scrollbar-width: thin;
 }
 
-/* Keep the card inside the free space next to the centered thread. */
+/* Leave space for the open desktop card without narrowing the message column. */
 .ai-chat-topbar > .mascot-chat-profile {
   position: absolute;
   inset-block-start: calc(var(--workspace-header-height) + 16px);
   inset-inline-end: 20px;
-  width: min(
-    240px,
-    (100% - var(--sidebar-width) - var(--chat-width)) / 2 - 36px
-  );
   z-index: 1;
+}
+
+.ai-chat:has(.ai-chat-topbar > .mascot-chat-profile)
+  :is(.ai-chat-thread, .ai-chat-compose-area) {
+  margin-inline-end: max(
+    var(--mascot-profile-width) + 40px,
+    (100% - var(--chat-width)) / 2
+  );
 }
 
 .mascot-chat-profile > * {
   flex-shrink: 0;
 }
 
+.mascot-chat-profile [data-slot="card-title"] {
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .mascot-profile-choice {
   justify-content: flex-start;
+  min-width: 0;
   gap: 5px;
-  margin-inline: -8px;
-  min-height: 36px;
   height: auto;
-  padding: 6px 7px;
+  min-height: 38px;
+  padding: 7px 9px;
   white-space: normal;
   font-size: 13px;
   line-height: 1.4;
@@ -983,30 +1008,95 @@
   align-items: center;
   flex-shrink: 0;
   gap: 5px;
-  color: var(--muted);
+  color: var(--secondary);
 }
 
 .mascot-profile-value {
   min-width: 0;
   margin-inline-start: auto;
   text-align: end;
-  overflow-wrap: anywhere;
 }
 
 .mascot-chat-profile [data-slot="card-description"] .mascot-profile-choice {
+  margin-inline: -8px;
   max-width: calc(100% + 16px);
-  padding-block: 2px;
+  padding: 2px 7px;
   min-height: 26px;
+  font-size: 14px;
 }
 
 .mascot-chat-profile [data-slot="card-description"] .mascot-profile-value {
   text-align: start;
 }
 
-.mascot-profile-value small {
+.mascot-profile-value small,
+.mascot-profile-menu small {
   display: block;
   color: var(--muted);
   font-size: 12px;
+}
+
+.mascot-profile-controls .mascot-profile-choice {
+  flex-basis: 100%;
+}
+
+.mascot-profile-controls .mascot-profile-choice[data-compact] {
+  flex: 1;
+  padding-inline: 8px;
+}
+
+.mascot-profile-menu {
+  max-height: min(400px, var(--available-height));
+  padding: 8px;
+}
+
+@media (max-width: 900px) and (min-height: 520px) {
+  .mascot-profile-menu {
+    max-height: min(
+      400px,
+      var(--available-height),
+      max(120px, var(--available-height) - 120px)
+    );
+  }
+}
+
+.mascot-profile-menu [data-slot="dropdown-menu-label"] {
+  color: var(--muted);
+}
+
+.mascot-profile-menu [role^="menuitem"] {
+  min-height: 36px;
+  padding-inline-start: 10px;
+  font-size: 13px;
+  border-radius: 10px;
+}
+
+.mascot-personalities {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  padding: 4px;
+}
+
+.mascot-profile-controls .mascot-profile-choice,
+.mascot-personalities [role="menuitemradio"] {
+  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+  transition: background-color 120ms ease;
+}
+
+.mascot-profile-controls
+  .mascot-profile-choice:is(:hover, [aria-expanded="true"]),
+.mascot-profile-menu [role^="menuitem"][data-highlighted] {
+  background: color-mix(in srgb, var(--foreground) 10%, transparent);
+}
+
+.mascot-profile-menu [aria-checked="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+}
+
+.mascot-profile-menu [aria-checked="true"][data-highlighted] {
+  background: color-mix(in srgb, var(--accent) 21%, transparent);
 }
 
 .ai-chat-wait {
