@@ -1,4 +1,6 @@
 import type { AiChatMessage, MascotConversation } from "../../shared/contracts";
+import { resolveMascotRole } from "./aiChatRoles";
+import { loadMascotSettings } from "./assistant";
 import { hash } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
 
@@ -13,7 +15,7 @@ export async function loadMascotConversation(
   now: Date,
 ): Promise<MascotConversation> {
   const date = beijingDate(now);
-  const { results: messages } = await db
+  const history = db
     .prepare(
       `SELECT message.id, message.role, message.content, message.model,
               message.created_at AS createdAt
@@ -24,5 +26,9 @@ export async function loadMascotConversation(
     )
     .bind(await mascotSessionId(date))
     .all<AiChatMessage>();
-  return { date, messages };
+  const [{ results: messages }, { role }] = await Promise.all([
+    history,
+    loadMascotSettings(db).then((settings) => resolveMascotRole(db, settings)),
+  ]);
+  return { date, persona: role.id, messages };
 }

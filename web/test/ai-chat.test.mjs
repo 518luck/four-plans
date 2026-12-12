@@ -104,6 +104,11 @@ test("model menus shorten matching provider prefixes while preserving full bindi
     ],
   );
   assert.deepEqual(result.selected, binding);
+  assert.equal(result.providerName, "DeepSeek");
+  assert.equal(result.selectedLabel, "V4.1-Flash");
+  const switched = getChatModels(providers, binding, result.options.at(-1));
+  assert.equal(switched.providerName, "OpenRouter");
+  assert.equal(switched.selectedLabel, "DeepSeek V4-Pro");
   assert.deepEqual(result.options.at(-1), {
     providerId: "router",
     model: "deepseek/deepseek-v4-pro",
@@ -121,11 +126,11 @@ test("chat only overrides reasoning effort for supported levels of the selected 
   const binding = { providerId: "chat", model: "deepseek-flash" };
   const initial = getChatModels(providers, binding, null);
   assert.equal(initial.reasoning.defaultLevel, "high");
+  assert.equal(initial.effortLabel, "深度");
   assert.equal(initial.effortOverride, undefined);
-  assert.equal(
-    getChatModels(providers, binding, null, "max").effortOverride,
-    "max",
-  );
+  const highest = getChatModels(providers, binding, null, "max");
+  assert.equal(highest.effortOverride, "max");
+  assert.equal(highest.effortLabel, "最高");
   assert.equal(
     getChatModels(providers, binding, null, "medium").effortOverride,
     undefined,
@@ -137,6 +142,7 @@ test("chat only overrides reasoning effort for supported levels of the selected 
     "max",
   );
   assert.equal(switched.reasoning, undefined);
+  assert.equal(switched.effortLabel, "模型默认");
   assert.equal(switched.effortOverride, undefined);
 });
 
@@ -156,6 +162,8 @@ test("new chats wait for preferences and respect manually entered model IDs", ()
 test("a missing binding leaves models available for explicit selection only", () => {
   const history = getChatModels(available, preferred, missing);
   assert.equal(history.selected, undefined);
+  assert.equal(history.selectedLabel, undefined);
+  assert.equal(history.providerName, undefined);
   assert.ok(history.options.length > 0);
   assert.equal(getChatModels(available, missing, null).selected, undefined);
   const replacement = history.options[0];

@@ -332,6 +332,7 @@ export interface AiChatSessionDetail {
 }
 export interface MascotConversation {
   date: string;
+  persona: string;
   messages: AiChatMessage[];
 }
 export interface AiChatSendResponse {

@@ -70,7 +70,13 @@ function pageOf(skin: BoopFaceSkin | null) {
   return Math.floor(catalog.findIndex(({ id }) => id === skin) / pageSize);
 }
 
-function Preview({ skin, size }: { skin: BoopFaceSkin | null; size: number }) {
+export function MascotPreview({
+  skin,
+  size,
+}: {
+  skin: BoopFaceSkin | null;
+  size: number;
+}) {
   return (
     <boop-face
       skin={skin ?? undefined}
@@ -263,7 +269,7 @@ function Gallery({
                   onClick={() => appearance.selectSkin(target, skin.id)}
                 >
                   <span className="skin-gallery-stage">
-                    <Preview skin={skin.id} size={46} />
+                    <MascotPreview skin={skin.id} size={46} />
                   </span>
                   <span>{skin.title}</span>
                   {skin.id && <small>#{skin.id}</small>}
@@ -339,7 +345,7 @@ export default function MascotSkinPicker({ theme, appearance }: Props) {
   return (
     <div className="settings-row skin-setting">
       <div className="skin-setting-summary">
-        <Preview skin={value} size={44} />
+        <MascotPreview skin={value} size={44} />
         <div>
           <strong>{appearance.name}</strong>
           <small>

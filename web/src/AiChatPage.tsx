@@ -1,4 +1,5 @@
 import { beijingDate } from "../../shared/planDates.mts";
+import type { BoopFaceSkin } from "boopface";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Empty, EmptyHeader, EmptyTitle } from "@/components/ui/empty";
@@ -84,6 +85,7 @@ import DiaryPage from "./DiaryPage";
 import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
 import { ChatMessageInput } from "./ChatMessageInput";
 import ChatModelSelect from "./ChatModelSelect";
+import MascotChatProfile from "./MascotChatProfile";
 import { getChatModels } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
 import { createChatStream, type ChatReply } from "./chatStream";
@@ -177,6 +179,7 @@ function AssistantReply({
 export default function AiChatPage({
   config,
   mascotName,
+  mascotSkin,
   assistantSettings,
   destination,
   onDestinationOpened,
@@ -187,6 +190,7 @@ export default function AiChatPage({
 }: {
   config: MascotSettingsState;
   mascotName: string;
+  mascotSkin: BoopFaceSkin | null;
   assistantSettings: (
     voiceProviderId: string | undefined,
     onManageRoles: () => void,
@@ -269,7 +273,10 @@ export default function AiChatPage({
   const draftPersona = roles?.find(
     ({ id, enabled }) => enabled && id === newOptions.persona,
   )?.id;
-  const persona = session?.persona ?? draftPersona ?? config.settings?.persona;
+  const persona =
+    space === "mascot"
+      ? mascotConversation?.persona
+      : (session?.persona ?? draftPersona ?? config.settings?.persona);
   const includeContext = options.includeContext ?? true;
   const busy = Boolean(pendingSend || chatLoadingId || saving || stopping);
   const micLabel = dictation.listening ? "结束听写" : "中文听写";
@@ -382,7 +389,13 @@ export default function AiChatPage({
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
     };
-  }, [mascotReload, onUnauthorized, section, waitingForMascot]);
+  }, [
+    config.settings?.mascotPersona,
+    mascotReload,
+    onUnauthorized,
+    section,
+    waitingForMascot,
+  ]);
 
   useEffect(() => {
     onMascotChange({
@@ -590,6 +603,7 @@ export default function AiChatPage({
         const date = beijingDate(new Date(result.userMessage.createdAt));
         setMascotConversation({
           date,
+          persona: result.session.persona,
           messages:
             mascotConversation?.date === date ? [...messages, ...turn] : turn,
         });
@@ -643,9 +657,9 @@ export default function AiChatPage({
   }
 
   const roleOptions = chatRoleOptions(roles ?? [], persona);
+  const role = roleOptions.find(({ value }) => value === persona);
   const roleLabel =
-    roleOptions.find(({ value }) => value === persona)?.label ??
-    (roleLoadError ? "角色读取失败" : "默认身份");
+    role?.label ?? (roleLoadError ? "角色读取失败" : "默认身份");
   const chatOptions = space === "chat" && (
     <>
       <DropdownMenuGroup>
@@ -890,6 +904,19 @@ export default function AiChatPage({
           <span className="ai-chat-top-title" title={session.title}>
             {session.title}
           </span>
+        )}
+        {section === "mascot" && (
+          <MascotChatProfile
+            name={mascotName}
+            skin={mascotSkin}
+            role={role}
+            roleError={Boolean(roleLoadError || mascotLoadError)}
+            personality={config.settings?.personality}
+            models={models}
+            modelsLoading={modelsLoading}
+            modelError={Boolean(modelLoadError)}
+            onConfigure={() => openSection("assistant-config")}
+          />
         )}
       </header>
 

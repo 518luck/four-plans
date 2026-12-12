@@ -8,6 +8,16 @@ import type {
 
 export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
 
+const effortLabels: Record<ReasoningEffort, string> = {
+  none: "即时",
+  minimal: "极低",
+  low: "轻度",
+  medium: "标准",
+  high: "深度",
+  xhigh: "超高",
+  max: "最高",
+};
+
 function modelLabel(providerName: string, name: string) {
   const provider = providerName.trim();
   if (!provider || !name.toLowerCase().startsWith(provider.toLowerCase()))
@@ -81,5 +91,17 @@ export function getChatModels(
   const effortOverride = reasoning?.levels.find(
     (level) => level === preferredEffort,
   );
-  return { groups, options, selected, reasoning, effortOverride };
+  const effort = effortOverride ?? reasoning?.defaultLevel;
+  return {
+    groups,
+    options,
+    selected,
+    providerName: provider?.name,
+    selectedLabel: provider?.models.find(({ id }) => id === selected?.model)
+      ?.label,
+    reasoning,
+    effortOverride,
+    effort,
+    effortLabel: effort ? effortLabels[effort] : "模型默认",
+  };
 }

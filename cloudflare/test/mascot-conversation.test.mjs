@@ -22,6 +22,7 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
   await f.setup();
   assert.deepEqual(await json("GET", conversation), {
     date: "2026-10-13",
+    persona: "general",
     messages: [],
   });
   const binding = { providerId: "fixture", model: "fixture-model" };
@@ -114,9 +115,14 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
       .map(({ content }) => content),
     ["已经确认会议时间", "继续准备会议", "好，继续聊", "今天还有哪些计划？"],
   );
+  await json("PUT", "/api/assistant/settings", { mascotPersona: "warm_cheer" });
+  const updated = await json("GET", conversation);
+  assert.equal(updated.persona, "warm_cheer");
+  assert.deepEqual(updated.messages, today.messages);
   await f.now("2026-10-13T16:00:00.000Z");
   assert.deepEqual(await json("GET", conversation), {
     date: "2026-10-14",
+    persona: "warm_cheer",
     messages: [],
   });
   const next = await send({
@@ -124,6 +130,7 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
     content: "换一天再聊",
   });
   assert.notEqual(next.session.id, first.session.id);
+  assert.equal(next.session.persona, updated.persona);
   assert.match(requests[4].messages[0].content, /蓝色便签/);
   assert.ok(
     !requests[4].messages.some(({ content }) => content === "继续准备会议"),

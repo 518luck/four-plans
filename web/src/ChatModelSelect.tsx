@@ -19,16 +19,6 @@ import { Slider } from "@/components/ui/slider";
 import type { ReasoningEffort } from "../../shared/contracts";
 import type { ChatModelBinding, getChatModels } from "./aiChatModels";
 
-const effortLabels: Record<ReasoningEffort, string> = {
-  none: "即时",
-  minimal: "极低",
-  low: "轻度",
-  medium: "标准",
-  high: "深度",
-  xhigh: "超高",
-  max: "最高",
-};
-
 interface Props {
   models: ReturnType<typeof getChatModels>;
   disabled: boolean;
@@ -38,17 +28,20 @@ interface Props {
 }
 
 export default function ChatModelSelect({
-  models: { groups, selected, reasoning, effortOverride },
+  models: {
+    groups,
+    selected,
+    selectedLabel,
+    reasoning,
+    effort,
+    effortLabel: level,
+  },
   disabled,
   loading,
   onChange,
   onEffortChange,
 }: Props) {
   const [open, setOpen] = useState(false);
-  const provider = groups.find(({ id }) => id === selected?.providerId);
-  const model = provider?.models.find(({ id }) => id === selected?.model);
-  const effort = effortOverride ?? reasoning?.defaultLevel;
-  const level = effort ? effortLabels[effort] : "模型默认";
   const placeholder = loading
     ? "加载模型…"
     : groups.length
@@ -100,7 +93,7 @@ export default function ChatModelSelect({
           >
             模型
             <span className="min-w-0 flex-1 truncate text-left">
-              {model?.label ?? placeholder}
+              {selectedLabel ?? placeholder}
             </span>
             <ChevronDown data-icon="inline-end" />
           </DropdownMenuTrigger>
@@ -114,6 +107,7 @@ export default function ChatModelSelect({
                 {group.models.map(({ id, label }) => (
                   <DropdownMenuItem
                     key={id}
+                    className="wrap-anywhere"
                     title={`${group.name} · ${id}`}
                     onClick={() => {
                       onChange({ providerId: group.id, model: id });

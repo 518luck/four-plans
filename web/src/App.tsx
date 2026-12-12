@@ -1353,6 +1353,7 @@ export default function App() {
               <AiChatPage
                 config={mascotSettings}
                 mascotName={mascotAppearance.name}
+                mascotSkin={mascotAppearance.skins[theme]}
                 destination={chatDestination}
                 onDestinationOpened={() => setChatDestination(null)}
                 assistantSettings={(voiceProviderId, onManageRoles) => (

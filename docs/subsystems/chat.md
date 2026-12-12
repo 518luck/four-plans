@@ -10,6 +10,13 @@
 - 聊天页右侧依次按状态显示麦克风、发送或停止按钮。普通聊天的「＋」还提供助手角色和上下文开关。切换会话或离开聊天区时取消听写，迟到的结果不会写入新草稿。
 - 看板、普通聊天和多云对话分别保留当前选择。[getChatModels](../../web/src/aiChatModels.ts) 仅在用户调过思考强度且当前模型支持该档位时随消息传入 `reasoningEffort`，不改写默认配置。
 
+## 多云对话的助手信息
+
+[助手信息](../../web/src/MascotChatProfile.tsx)只在多云对话中显示。窗口至少 1440 × 520 像素时，卡片默认展开在消息列右侧的留白里，可用顶栏按钮收起。空间不足时，同一按钮打开[弹出面板](../../web/src/components/ui/popover.tsx)。点「助手配置」进入已有配置页，保留多云的草稿和模型选择。
+
+- [每日对话](../../cloudflare/src/mascotConversation.ts)的 `GET /api/assistant/conversation` 响应包含 `persona`，用发送消息时的 [resolveMascotRole](../../cloudflare/src/aiChatRoles.ts) 按当前配置解析。即使今天尚未发言或中途换了角色，也能显示下一轮的选择。前端按角色 ID 查名称和停用标记。启用自定义角色时，[聊天扩展](../../cloudflare/src/chatExtensions.ts)跳过性格指令，卡片显示「跟随角色」。
+- 模型、供应商和思考强度与输入栏共用 [getChatModels](../../web/src/aiChatModels.ts) 的结果。尚未选定模型时显示状态，隐藏思考强度。小窗本身不写入配置。
+
 ## 会话与上下文
 
 - [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。
@@ -81,6 +88,8 @@ console.log(result.text);
 在宽屏和手机上分别用回车、发送按钮和快捷场景发出首条消息，检查输入框下移时按钮不变形，多行草稿清空后输入框平滑收回单行高度。发送途中停止生成，确认草稿恢复。开启「减少动态效果」后重试，输入框应直接就位。
 
 在桌面和手机上打开「更多」，用点击和方向键切换四个标签，检查每页只有一个可见主标题。修改 MCP 开关，切换标签再返回，确认草稿仍在。展开「编辑 JSON」后检查保存栏是否可用，保存并刷新后核对开关状态。
+
+在多云对话中切换角色、模型和思考强度，核对助手信息与下一轮发送的选择。输入草稿后从小窗进入「助手配置」，切回对话检查草稿。缩窄窗口，点右上角按钮查看同样的信息，用 Esc 关闭。
 
 独立验证可在项目根目录运行 `node --test cloudflare/test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
 
