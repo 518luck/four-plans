@@ -665,6 +665,14 @@ export default function AiChatPage({
     }
   }
 
+  const modelPicker = {
+    models,
+    disabled: busy,
+    loading: modelsLoading,
+    onChange: changeOptions,
+    onEffortChange: (preferredEffort?: ReasoningEffort) =>
+      patchConversation({ preferredEffort }),
+  };
   const roleOptions = chatRoleOptions(roles ?? [], persona);
   const role = roleOptions.find(({ value }) => value === persona);
   const roleLabel =
@@ -907,11 +915,9 @@ export default function AiChatPage({
             skin={mascotSkin}
             role={role}
             roleError={Boolean(roleLoadError || mascotLoadError)}
-            personality={config.settings?.personality}
-            models={models}
-            modelsLoading={modelsLoading}
+            config={config}
+            modelPicker={modelPicker}
             modelError={Boolean(modelLoadError)}
-            onConfigure={() => openSection("assistant-config")}
           />
         )}
       </header>
@@ -1263,15 +1269,7 @@ export default function AiChatPage({
                 dictation={dictation}
                 menu={chatOptions}
               >
-                <ChatModelSelect
-                  models={models}
-                  disabled={busy}
-                  loading={modelsLoading}
-                  onChange={changeOptions}
-                  onEffortChange={(preferredEffort) =>
-                    patchConversation({ preferredEffort })
-                  }
-                />
+                <ChatModelSelect {...modelPicker} />
                 {pending ? (
                   <Button
                     variant="default"

@@ -8,7 +8,7 @@ import type {
 
 export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
 
-const effortLabels: Record<ReasoningEffort, string> = {
+export const effortLabels: Record<ReasoningEffort, string> = {
   none: "即时",
   minimal: "极低",
   low: "轻度",

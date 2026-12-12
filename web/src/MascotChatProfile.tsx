@@ -1,59 +1,142 @@
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import type { BoopFaceSkin } from "boopface";
-import { Box, Brain, PanelRight, SlidersHorizontal, Smile } from "lucide-react";
+import {
+  Box,
+  Brain,
+  ChevronDown,
+  PanelRight,
+  Smile,
+  type LucideIcon,
+} from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
   CardDescription,
-  CardFooter,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Popover,
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
 import {
+  isPersonality,
   personalities,
-  type MascotPersonalityId,
 } from "../../shared/mascotPersonalities.mts";
-import type { getChatModels } from "./aiChatModels";
-import type { chatRoleOptions } from "./aiChatRoles";
+import { effortLabels } from "./aiChatModels";
+import { chatRoleOptions } from "./aiChatRoles";
+import {
+  ChatModelMenuItems,
+  type ChatModelSelectProps,
+} from "./ChatModelSelect";
 import { MascotPreview } from "./MascotSkinPicker";
+import type { MascotSettingsState } from "./useMascotSettings";
+
+function ProfileMenu({
+  label,
+  icon: Icon,
+  value,
+  detail,
+  disabled,
+  children,
+}: {
+  label: string;
+  icon?: LucideIcon;
+  value: string;
+  detail?: string;
+  disabled: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
+        disabled={disabled}
+        render={
+          <Button variant="ghost" size="sm" className="mascot-profile-choice" />
+        }
+        aria-label={`${label}：${value}`}
+        aria-description={detail}
+      >
+        {Icon && (
+          <span className="mascot-profile-label">
+            <Icon data-icon="inline-start" />
+            {label}
+          </span>
+        )}
+        <span className="mascot-profile-value">
+          <span className="line-clamp-2" title={value}>
+            {value}
+          </span>
+          {detail && (
+            <small className="truncate" title={detail}>
+              {detail}
+            </small>
+          )}
+        </span>
+        <ChevronDown data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="chat-model-list"
+        aria-label={label}
+      >
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 export default function MascotChatProfile({
   name,
   skin,
   role,
   roleError,
-  personality,
-  models,
-  modelsLoading,
+  config,
+  modelPicker,
   modelError,
-  onConfigure,
 }: {
   name: string;
   skin: BoopFaceSkin | null;
   role?: ReturnType<typeof chatRoleOptions>[number];
   roleError: boolean;
-  personality?: MascotPersonalityId;
-  models: ReturnType<typeof getChatModels>;
-  modelsLoading: boolean;
+  config: MascotSettingsState;
+  modelPicker: ChatModelSelectProps;
   modelError: boolean;
-  onConfigure: () => void;
 }) {
   const id = useId();
   const wide = useMediaQuery("(min-width: 1440px) and (min-height: 520px)", {
     noSsr: true,
   });
   const [expanded, setExpanded] = useState(true);
+  const { models, loading: modelsLoading, disabled: busy } = modelPicker;
+  const {
+    selectedPersonality: personality,
+    selectedMascotPersona,
+    saveError,
+  } = config;
+  const settingsDisabled = busy || config.saving || !config.settings;
+  const roleOptions = chatRoleOptions(
+    config.roles ?? [],
+    selectedMascotPersona,
+  );
   const roleLabel = roleError
     ? "角色读取失败"
     : (role?.label ?? "正在读取角色…");
   const customRole = role?.value.startsWith("custom_") && !role.disabled;
+  const { reasoning } = models;
   const modelLabel =
     models.selectedLabel ??
     (modelError
@@ -87,54 +170,105 @@ export default function MascotChatProfile({
         <CardTitle className="truncate" title={name}>
           {name}
         </CardTitle>
-        <CardDescription className="text-balance">
-          <span className="sr-only">角色</span>
-          {roleLabel}
+        <CardDescription>
+          <ProfileMenu
+            label="助手角色"
+            value={roleLabel}
+            disabled={settingsDisabled || !config.roles}
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuRadioGroup
+                value={selectedMascotPersona}
+                onValueChange={config.changeMascotPersona}
+              >
+                <DropdownMenuRadioItem value="" closeOnClick>
+                  跟随 AI 聊天默认角色
+                </DropdownMenuRadioItem>
+                {roleOptions.map(({ value, label, disabled }) => (
+                  <DropdownMenuRadioItem
+                    key={value}
+                    value={value}
+                    disabled={disabled}
+                    closeOnClick
+                  >
+                    {label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+          </ProfileMenu>
         </CardDescription>
       </CardHeader>
-      <CardContent>
-        <dl>
-          {role && personality && (
-            <>
-              <dt>
-                <Smile />
-                性格
-              </dt>
-              <dd>
-                {customRole ? "跟随角色" : personalities[personality].label}
-              </dd>
-            </>
-          )}
-          <dt>
-            <Box />
-            模型
-          </dt>
-          <dd title={models.selected?.model}>
-            {modelLabel}
-            {models.providerName && <small>{models.providerName}</small>}
-          </dd>
-          {models.selected && (
-            <>
-              <dt>
-                <Brain />
-                思考
-              </dt>
-              <dd>{models.effortLabel}</dd>
-            </>
-          )}
-        </dl>
-      </CardContent>
-      <CardFooter>
-        <Button
-          className="w-full"
-          variant="outline"
-          size="sm"
-          onClick={onConfigure}
+      <CardContent className="gap-0">
+        {role && personality && (
+          <ProfileMenu
+            label="性格"
+            icon={Smile}
+            value={customRole ? "跟随角色" : personalities[personality].label}
+            disabled={settingsDisabled || Boolean(customRole)}
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuRadioGroup
+                value={personality}
+                onValueChange={(next) => {
+                  if (isPersonality(next))
+                    void config.save({ personality: next }, "personality");
+                }}
+              >
+                {Object.entries(personalities).map(([value, preset]) => (
+                  <DropdownMenuRadioItem key={value} value={value} closeOnClick>
+                    {preset.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuGroup>
+          </ProfileMenu>
+        )}
+        <ProfileMenu
+          label="模型"
+          icon={Box}
+          value={modelLabel}
+          detail={models.providerName}
+          disabled={busy || modelsLoading || !models.groups.length}
         >
-          <SlidersHorizontal data-icon="inline-start" />
-          助手配置
-        </Button>
-      </CardFooter>
+          <ChatModelMenuItems models={models} onChange={modelPicker.onChange} />
+        </ProfileMenu>
+        {models.selected && (
+          <ProfileMenu
+            label="思考"
+            icon={Brain}
+            value={models.effortLabel}
+            disabled={busy || !reasoning || reasoning.levels.length < 2}
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuRadioGroup value={models.effort}>
+                {reasoning?.levels.map((level) => (
+                  <DropdownMenuRadioItem
+                    key={level}
+                    value={level}
+                    closeOnClick
+                    onClick={() => modelPicker.onEffortChange(level)}
+                  >
+                    {effortLabels[level]}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+              <DropdownMenuItem
+                disabled={!models.effortOverride}
+                onClick={() => modelPicker.onEffortChange(undefined)}
+              >
+                恢复模型默认
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+          </ProfileMenu>
+        )}
+        {(saveError?.field === "mascotRole" ||
+          saveError?.field === "personality") && (
+          <Alert variant="destructive" className="mt-1 px-2 py-1">
+            <AlertDescription>{saveError.message}</AlertDescription>
+          </Alert>
+        )}
+      </CardContent>
     </>
   );
 

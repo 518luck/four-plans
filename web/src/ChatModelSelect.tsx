@@ -21,7 +21,7 @@ import { Slider } from "@/components/ui/slider";
 import type { ReasoningEffort } from "../../shared/contracts";
 import type { ChatModelBinding, getChatModels } from "./aiChatModels";
 
-interface Props {
+export interface ChatModelSelectProps {
   models: ReturnType<typeof getChatModels>;
   disabled: boolean;
   loading: boolean;
@@ -30,21 +30,21 @@ interface Props {
 }
 
 export default function ChatModelSelect({
-  models: {
+  models,
+  disabled,
+  loading,
+  onChange,
+  onEffortChange,
+}: ChatModelSelectProps) {
+  const {
     groups,
-    defaultModel,
     selected,
     selectedLabel,
     reasoning,
     effort,
     effortOverride,
     effortLabel: level,
-  },
-  disabled,
-  loading,
-  onChange,
-  onEffortChange,
-}: Props) {
+  } = models;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const placeholder = loading
@@ -145,42 +145,7 @@ export default function ChatModelSelect({
               className="chat-model-list"
               aria-label="选择模型"
             >
-              <DropdownMenuGroup>
-                <DropdownMenuLabel>选择模型</DropdownMenuLabel>
-                {defaultModel && (
-                  <DropdownMenuItem onClick={() => selectModel(defaultModel)}>
-                    <span>
-                      默认<small>新聊天使用的模型</small>
-                    </span>
-                  </DropdownMenuItem>
-                )}
-              </DropdownMenuGroup>
-              {groups.map((group) => (
-                <DropdownMenuGroup key={group.id}>
-                  {groups.length > 1 && (
-                    <DropdownMenuLabel>{group.name}</DropdownMenuLabel>
-                  )}
-                  <DropdownMenuRadioGroup
-                    value={
-                      group.id === selected?.providerId ? selected.model : null
-                    }
-                  >
-                    {group.models.map(({ id, label }) => (
-                      <DropdownMenuRadioItem
-                        key={id}
-                        value={id}
-                        title={`${group.name} · ${id}`}
-                        closeOnClick
-                        onClick={() =>
-                          selectModel({ providerId: group.id, model: id })
-                        }
-                      >
-                        {label}
-                      </DropdownMenuRadioItem>
-                    ))}
-                  </DropdownMenuRadioGroup>
-                </DropdownMenuGroup>
-              ))}
+              <ChatModelMenuItems models={models} onChange={selectModel} />
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
@@ -200,5 +165,47 @@ export default function ChatModelSelect({
         )}
       </PopoverContent>
     </Popover>
+  );
+}
+
+export function ChatModelMenuItems({
+  models: { groups, defaultModel, selected },
+  onChange,
+}: Pick<ChatModelSelectProps, "models" | "onChange">) {
+  return (
+    <>
+      <DropdownMenuGroup>
+        <DropdownMenuLabel>选择模型</DropdownMenuLabel>
+        {defaultModel && (
+          <DropdownMenuItem onClick={() => onChange(defaultModel)}>
+            <span>
+              默认<small>新聊天使用的模型</small>
+            </span>
+          </DropdownMenuItem>
+        )}
+      </DropdownMenuGroup>
+      {groups.map((group) => (
+        <DropdownMenuGroup key={group.id}>
+          {groups.length > 1 && (
+            <DropdownMenuLabel>{group.name}</DropdownMenuLabel>
+          )}
+          <DropdownMenuRadioGroup
+            value={group.id === selected?.providerId ? selected.model : null}
+          >
+            {group.models.map(({ id, label }) => (
+              <DropdownMenuRadioItem
+                key={id}
+                value={id}
+                title={`${group.name} · ${id}`}
+                closeOnClick
+                onClick={() => onChange({ providerId: group.id, model: id })}
+              >
+                {label}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </DropdownMenuGroup>
+      ))}
+    </>
   );
 }
