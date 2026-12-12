@@ -42,12 +42,10 @@ export const workspaceNavigation = [
 export const otherNavigation = [
   ["quit", "戒烟追踪", CigaretteOff],
   ["diary", "我的日记", BookOpen],
+  ["life-map", "人生地图", MapPinned],
   ["savings", "攒钱", PiggyBank],
 ] as const;
-export const otherNavigationPlaceholders = [
-  ["人生地图", MapPinned],
-  ["工资", Wallet],
-] as const;
+export const otherNavigationPlaceholders = [["工资", Wallet]] as const;
 export const quitFollowupsNavigation = [
   "quit-followups",
   "回访记录",
@@ -68,7 +66,10 @@ export function isQuitView(view: View): view is QuitView {
 }
 
 export function isOtherView(view: View) {
-  return isQuitView(view) || view === "diary" || view === "savings";
+  return (
+    view === quitFollowupsNavigation[0] ||
+    otherNavigation.some(([key]) => key === view)
+  );
 }
 const shortcutNavigation = [
   workspaceNavigation[0],

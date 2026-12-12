@@ -172,6 +172,7 @@ const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const SavingsPage = lazy(() => import("./SavingsPage"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
+const LifeMapPage = lazy(() => import("./LifeMapPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
 
@@ -450,24 +451,25 @@ function AuthScreen({
   );
 }
 
+const linkedViews: readonly View[] = ["chat", "life-map", "savings"];
+
+function linkedView() {
+  return linkedViews.find((view) => location.hash === `#${view}`);
+}
+
 export default function App() {
   const reduceMotion = useReducedMotion();
   const mainContent = useRef<HTMLElement>(null);
-  const [view, setView] = useState<View>(() =>
-    location.hash === "#chat"
-      ? "chat"
-      : location.hash === "#savings"
-        ? "savings"
-        : "board",
-  );
+  const [view, setView] = useState<View>(() => linkedView() ?? "board");
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
   const inOther = isOtherView(view);
+  const hideMascot = view === "savings" || view === "life-map";
   const pageTitle = navigation.find(([key]) => key === view)![1];
   useEffect(() => {
     mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
-    const linked = view === "chat" || view === "savings";
-    if (linked || location.hash === "#chat" || location.hash === "#savings") {
+    const linked = linkedViews.includes(view);
+    if (linked || linkedView()) {
       history.replaceState(
         null,
         "",
@@ -1465,6 +1467,20 @@ export default function App() {
                 }
               />
             </Suspense>
+          ) : view === "life-map" ? (
+            <Suspense
+              fallback={
+                <div className="statistics-loading" role="status">
+                  正在展开人生地图…
+                </div>
+              }
+            >
+              <LifeMapPage
+                board={currentBoard}
+                onUnauthorized={handleSessionExpired}
+                onNotify={notify}
+              />
+            </Suspense>
           ) : view === "savings" ? (
             <Suspense
               fallback={
@@ -1828,7 +1844,7 @@ export default function App() {
               </LayoutGroup>
             </>
           )}
-          {view !== "chat" && view !== "diary" && view !== "savings" && (
+          {view !== "chat" && view !== "diary" && !hideMascot && (
             <BoardChatInput
               key={session.user.username}
               board={sync === "synced" ? currentBoard : null}
@@ -1859,7 +1875,7 @@ export default function App() {
           )}
         </main>
       </div>
-      {view !== "savings" && mascotSettings.settings && (
+      {!hideMascot && mascotSettings.settings && (
         <div className="mascot-personality-dock">
           <MascotPersonalityTester
             open={personalityTesting}

@@ -322,6 +322,27 @@ export interface DiaryCardPage {
   nextBefore: string | null;
 }
 
+export const LIFE_MAP_SCENES = ["jade", "moon", "atlas"] as const;
+export type LifeMapScene = (typeof LIFE_MAP_SCENES)[number];
+export interface MapPoint {
+  x: number;
+  y: number;
+}
+export interface LifeMapFlag extends MapPoint {
+  id: number;
+  title: string;
+  completedOn: string | null;
+  taskId: string | null;
+  taskTitle: string | null;
+  diaryId: number | null;
+  diaryDate: string | null;
+  version: number;
+}
+export interface LifeMap {
+  scene: LifeMapScene;
+  flags: LifeMapFlag[];
+}
+
 export interface AiChatSessionSummary {
   id: string;
   title: string;

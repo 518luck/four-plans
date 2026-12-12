@@ -1,0 +1,269 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import { applyMigration, fixture } from "./fixture.mjs";
+
+const map = "/api/life-map";
+const flags = map + "/flags";
+const today = "2026-10-13";
+const place = { title: "从山脚到山顶", x: 0.25, y: 0.55 };
+
+async function json(f, method, path, body, expected = 200) {
+  const response = await f.send(method, path, body);
+  assert.equal(response.status, expected, await response.clone().text());
+  if (expected !== 204) return response.json();
+}
+
+function diary(f, content) {
+  return json(
+    f,
+    "POST",
+    "/api/diary",
+    {
+      date: today,
+      content,
+      requestId: crypto.randomUUID().replaceAll("-", ""),
+    },
+    201,
+  );
+}
+
+test("the private map persists its scene, route order and flag edits, rejecting stale edits and deletes", async (t) => {
+  const f = await fixture(t);
+  for (const [method, path] of [
+    ["GET", map],
+    ["PUT", map + "/scene"],
+    ["POST", flags],
+    ["PATCH", flags + "/1"],
+    ["DELETE", flags + "/1"],
+  ])
+    await json(f, method, path, undefined, 401);
+  await f.setup();
+  assert.deepEqual(await json(f, "GET", map), { scene: "jade", flags: [] });
+  const first = await json(f, "POST", flags, place, 201);
+  const last = await json(
+    f,
+    "POST",
+    flags,
+    { ...place, title: "去看海", x: 0, y: 1 },
+    201,
+  );
+  const path = flags + "/" + first.id;
+  const changes = { title: "登顶", x: 0.872, completedOn: "2026-10-12" };
+  const edited = await json(f, "PATCH", path, {
+    ...changes,
+    version: first.version,
+  });
+  assert.deepEqual(edited, {
+    ...first,
+    ...changes,
+    version: first.version + 1,
+  });
+  await json(f, "PATCH", path, { version: first.version, y: 0.3 }, 409);
+  await json(f, "DELETE", path, { version: first.version }, 409);
+  for (const scene of ["moon", "atlas"]) {
+    await json(f, "PUT", map + "/scene", { scene });
+    assert.deepEqual(await json(f, "GET", map), {
+      scene,
+      flags: [edited, last],
+    });
+  }
+  const reopened = await json(f, "PATCH", path, {
+    completedOn: null,
+    version: edited.version,
+  });
+  assert.equal(reopened.completedOn, null);
+  await json(f, "DELETE", path, { version: reopened.version }, 204);
+  assert.deepEqual((await json(f, "GET", map)).flags, [last]);
+});
+
+test("only valid points, titles, completion dates and existing references can be saved", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  await json(f, "PUT", map + "/scene", { scene: "other" }, 400);
+  for (const invalid of [
+    { title: "  " },
+    { title: "山".repeat(161) },
+    { x: -0.01 },
+    { y: 1.02 },
+    { x: null },
+    { y: "0.8" },
+    { x: undefined },
+    { completedOn: "2026-02-29" },
+    { completedOn: "2026-10-14" },
+    { taskId: "missing" },
+    { completedOn: today, diaryId: 99 },
+    { completedOn: today, diaryId: "1" },
+  ])
+    await json(f, "POST", flags, { ...place, ...invalid }, 400);
+  await json(f, "PATCH", flags + "/42", { version: 1 }, 404);
+  assert.deepEqual(await json(f, "GET", map), { scene: "jade", flags: [] });
+});
+
+test("a completed flag cites a specific personal diary by id and never copies its content", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const first = await diary(f, "窗外的朝霞");
+  const second = await diary(f, "山顶的晚霞");
+  const created = await json(f, "POST", flags, place, 201);
+  const path = flags + "/" + created.id;
+  const cite = { diaryId: second.id, version: created.version };
+  await json(f, "PATCH", path, cite, 400);
+  const linked = await json(f, "PATCH", path, { ...cite, completedOn: today });
+  assert.equal(linked.diaryDate, today);
+  assert.equal(linked.diaryId, second.id);
+  const moved = await json(f, "PUT", "/api/diary/" + second.id, {
+    date: "2026-10-11",
+    content: "换了一天",
+    version: second.version,
+  });
+  const current = await json(f, "GET", map);
+  assert.deepEqual(current.flags, [{ ...linked, diaryDate: moved.date }]);
+  assert.deepEqual((await json(f, "GET", "/api/export")).lifeMap, current);
+  const switched = await json(f, "PATCH", path, {
+    diaryId: first.id,
+    version: linked.version,
+  });
+  assert.equal(switched.diaryId, first.id);
+  await json(f, "PUT", "/api/diary/" + first.id, {
+    date: today,
+    version: first.version,
+    content: " \n　",
+  });
+  assert.equal((await json(f, "GET", map)).flags[0].diaryId, null);
+  await json(
+    f,
+    "PATCH",
+    path,
+    { diaryId: first.id, version: switched.version },
+    400,
+  );
+  const recited = await json(f, "PATCH", path, {
+    diaryId: second.id,
+    version: switched.version,
+  });
+  const unlinked = await json(f, "PATCH", path, {
+    diaryId: null,
+    version: recited.version,
+  });
+  assert.equal(unlinked.diaryId, null);
+  await json(f, "DELETE", path, { version: unlinked.version }, 204);
+  assert.deepEqual(
+    (await json(f, "GET", "/api/diary/" + second.id)).note,
+    moved,
+  );
+});
+
+test("existing plans drive linked flags across Beijing midnight, reopening and trash without changing the plan", async (t) => {
+  const f = await fixture(t, {}, 38);
+  await f.setup();
+  const plan = await f.create("week", today, "攀登一座山");
+  const note = await diary(f, "登山记录");
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0039_life_map.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const task = "/api/tasks/" + plan.id;
+  const original = await json(
+    f,
+    "POST",
+    flags,
+    { ...place, taskId: plan.id },
+    201,
+  );
+  assert.equal(original.taskTitle, plan.title);
+  assert.equal(original.completedOn, null);
+  const path = flags + "/" + original.id;
+  await json(
+    f,
+    "PATCH",
+    path,
+    { completedOn: today, version: original.version },
+    400,
+  );
+  await f.now("2026-10-13T16:00:00Z");
+  const done = await json(f, "PATCH", task, {
+    version: plan.version,
+    done: true,
+  });
+  const [reached] = (await json(f, "GET", map)).flags;
+  assert.equal(reached.completedOn, "2026-10-14");
+  await json(f, "PATCH", path, { x: 0.8, version: original.version }, 409);
+  await json(f, "PATCH", path, { diaryId: note.id, version: reached.version });
+  const undo = await json(f, "PATCH", task, {
+    version: done.version,
+    done: false,
+  });
+  const [pending] = (await json(f, "GET", map)).flags;
+  assert.equal(pending.completedOn, null);
+  assert.equal(pending.diaryId, note.id);
+  const redone = await json(f, "PATCH", task, {
+    version: undo.version,
+    done: true,
+  });
+  const other = await json(
+    f,
+    "POST",
+    flags,
+    { ...place, taskId: plan.id },
+    201,
+  );
+  assert.equal(other.completedOn, "2026-10-14");
+  await json(
+    f,
+    "DELETE",
+    flags + "/" + other.id,
+    { version: other.version },
+    204,
+  );
+  await json(f, "DELETE", task, { version: redone.version }, 204);
+  const [kept] = (await json(f, "GET", map)).flags;
+  assert.equal(kept.taskId, null);
+  assert.equal(kept.completedOn, "2026-10-14");
+  assert.equal(kept.diaryId, note.id);
+});
+
+test("a flag follows just the chosen daily check-in and can become a manual milestone", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const plan = await json(
+    f,
+    "POST",
+    "/api/recurring",
+    {
+      title: "晨跑",
+      start: today,
+      end: "2026-10-17",
+    },
+    201,
+  );
+  const task = (await f.board()).buckets.today.find(
+    (item) => item.recurringId === plan.id,
+  );
+  const original = await json(
+    f,
+    "POST",
+    flags,
+    { ...place, taskId: task.id },
+    201,
+  );
+  const check = (date, done) =>
+    json(f, "POST", `/api/recurring/${plan.id}/checkin`, { date, done });
+  await f.now("2026-10-14T01:00:00Z");
+  await check("2026-10-14", true);
+  assert.deepEqual((await json(f, "GET", map)).flags, [original]);
+  await check(today, true);
+  const [reached] = (await json(f, "GET", map)).flags;
+  assert.equal(reached.completedOn, "2026-10-14");
+  const manual = await json(f, "PATCH", flags + "/" + reached.id, {
+    taskId: null,
+    version: reached.version,
+  });
+  assert.equal(manual.completedOn, reached.completedOn);
+  assert.equal(manual.taskId, null);
+  await check(today, false);
+  assert.deepEqual((await json(f, "GET", map)).flags, [manual]);
+});

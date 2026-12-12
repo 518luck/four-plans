@@ -19,6 +19,12 @@ import {
   savePersonalDiary,
 } from "./diaryNotes";
 import {
+  deleteLifeMapFlag,
+  loadLifeMap,
+  saveLifeMapFlag,
+  saveLifeMapScene,
+} from "./lifeMap";
+import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   type AiChatStreamEvent,
   type DailyQuote,
@@ -635,6 +641,26 @@ async function api(request: Request, env: Env): Promise<Response> {
     const body = await input(request, ["text", "preview"], 32 * 1024);
     return synthesizeSpeech(db, body, request.signal);
   }
+  if (path === "/api/life-map" && request.method === "GET")
+    return json(await loadLifeMap(db));
+  if (path === "/api/life-map/scene" && request.method === "PUT") {
+    const { scene } = await input(request, ["scene"]);
+    return json(await saveLifeMapScene(db, scene, stamp));
+  }
+  if (path === "/api/life-map/flags" && request.method === "POST")
+    return json(await saveLifeMapFlag(db, request, now), 201);
+  const flag = /^\/api\/life-map\/flags\/(\d+)$/.exec(path);
+  if (flag) {
+    const id = Number(flag[1]);
+    if (!Number.isSafeInteger(id) || id < 1) bad("小旗编号无效");
+    if (request.method === "PATCH")
+      return json(await saveLifeMapFlag(db, request, now, id));
+    if (request.method === "DELETE") {
+      const { version } = await input(request, ["version"]);
+      await deleteLifeMapFlag(db, id, integer(version));
+      return new Response(null, { status: 204 });
+    }
+  }
   if (path === "/api/diary/entries" && request.method === "GET") {
     return json(
       await listPersonalDiaryPage(
@@ -975,6 +1001,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       exportedAt: stamp,
       tasks: (await readTasks(db)).filter((t) => !t.deletedAt),
       taskTags: await listTaskTags(db),
+      lifeMap: await loadLifeMap(db),
       recurringPlans: await listRecurringPlans(db, schedule.date),
       quit: await exportQuitState(db, now),
     });

@@ -1,7 +1,7 @@
 import { addDays } from "../../shared/planDates.mts";
 import { dateLabel } from "./dateLabels";
 import { Button } from "@/components/ui/button";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Plus } from "lucide-react";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
 import type { DiaryCardPage, PersonalDiaryCard } from "../../shared/contracts";
@@ -20,6 +20,10 @@ const previewOptions: MarkdownToJSX.Options = {
   },
 };
 const sampleNote = "# 今天的记录\n\n- 记下一件完成的小事\n- 留一个想法给明天";
+
+export function DiaryPreview({ content }: { content: string }) {
+  return <Markdown options={previewOptions}>{content}</Markdown>;
+}
 
 function monthLabel(month: string) {
   return `${Number(month.slice(0, 4))} 年 ${Number(month.slice(5))} 月`;
@@ -45,7 +49,8 @@ function groupCards(
 }
 
 type Props = {
-  title: string;
+  title?: string;
+  forReference?: boolean;
   today: string;
   month: string | null;
   active: boolean;
@@ -57,6 +62,7 @@ type Props = {
 
 export default function DiaryGallery({
   title,
+  forReference,
   today,
   month,
   active,
@@ -65,6 +71,7 @@ export default function DiaryGallery({
   onWrite,
   onUnauthorized,
 }: Props) {
+  const previewPrefix = useId();
   const [page, setPage] = useState<DiaryCardPage>();
   const [query, setQuery] = useState<{ before?: string; keep: number }>({
     keep: 0,
@@ -118,7 +125,7 @@ export default function DiaryGallery({
   return (
     <>
       <header className="diary-wall-heading">
-        <h1>{title}</h1>
+        {title && <h1>{title}</h1>}
         <div className="diary-gallery-actions">
           <DatePicker
             type="month"
@@ -152,7 +159,14 @@ export default function DiaryGallery({
           正在读取日记…
         </p>
       )}
-      {empty && (
+      {empty && forReference && (
+        <p className="mascot-diary-status">
+          {month
+            ? "这个月还没有日记。"
+            : "还没有日记，写下达成目标的这一天吧。"}
+        </p>
+      )}
+      {empty && !forReference && (
         <section
           className="diary-gallery-group"
           aria-labelledby="diary-empty-heading"
@@ -166,7 +180,7 @@ export default function DiaryGallery({
                 className="diary-gallery-preview diary-markdown"
                 aria-hidden="true"
               >
-                <Markdown options={previewOptions}>{sampleNote}</Markdown>
+                <DiaryPreview content={sampleNote} />
               </div>
               <div className="diary-gallery-caption">
                 <span>Markdown 排版示例</span>
@@ -184,7 +198,7 @@ export default function DiaryGallery({
           <ul className="diary-gallery-grid">
             {cards.map((card) => {
               const { id, date, preview } = card;
-              const previewId = `diary-preview-${id}`;
+              const previewId = `${previewPrefix}-${id}`;
               return (
                 <li key={id} className="diary-gallery-card">
                   <div
@@ -192,7 +206,7 @@ export default function DiaryGallery({
                     className="diary-gallery-preview diary-markdown"
                     inert
                   >
-                    <Markdown options={previewOptions}>{preview}</Markdown>
+                    <DiaryPreview content={preview} />
                   </div>
                   <Button
                     variant="ghost"

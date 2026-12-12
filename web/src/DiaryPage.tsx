@@ -19,6 +19,7 @@ import {
 import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, X } from "lucide-react";
 import {
   DIARY_NOTE_LIMIT,
+  type DiaryNote,
   type MascotDiaryDay,
   type PersonalDiaryCard,
   type PersonalDiaryNote,
@@ -26,7 +27,7 @@ import {
 import { ApiError, jsonBody, request } from "./api";
 import DatePicker from "./DatePicker";
 import DiaryDatePicker from "./DiaryDatePicker";
-import DiaryGallery from "./DiaryGallery";
+import DiaryGallery, { DiaryPreview } from "./DiaryGallery";
 import DiaryWall from "./DiaryWall";
 import "./mascot-diary.css";
 
@@ -108,7 +109,7 @@ function useDiaryNote(path: string | null, onUnauthorized: () => void) {
           method: "POST",
           body: jsonBody(submitted),
         });
-        if (saved.content === draft && saved.date === date) return true;
+        if (saved.content === draft && saved.date === date) return saved;
         if (
           saved.content !== submitted.content ||
           saved.date !== submitted.date
@@ -120,11 +121,10 @@ function useDiaryNote(path: string | null, onUnauthorized: () => void) {
         url = `/api/diary/${saved.id}`;
         version = saved.version;
       }
-      await request(url, {
+      return await request<DiaryNote | PersonalDiaryNote>(url, {
         method: "PUT",
         body: jsonBody({ content: draft, version, date }),
       });
-      return true;
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError(cause as Error);
@@ -154,21 +154,58 @@ function useDiaryNote(path: string | null, onUnauthorized: () => void) {
   };
 }
 
+export function DiaryExcerpt({
+  id,
+  onUnauthorized,
+}: {
+  id: number;
+  onUnauthorized: () => void;
+}) {
+  const { document, loading, error } = useDiaryNote(
+    `/api/diary/${id}`,
+    onUnauthorized,
+  );
+  if (loading) return "正在读取日记…";
+  if (error) return error.message;
+  const content = document?.note.content.trim();
+  return content ? (
+    <DiaryPreview content={content.slice(0, 360)} />
+  ) : (
+    "日记已清空"
+  );
+}
+
 type Props = {
   active: boolean;
   onUnauthorized: () => void;
 } & (
   | { kind: "personal" }
+  | {
+      kind: "entry";
+      id?: number;
+      date: string;
+      onClose: (saved?: PersonalDiaryNote) => void;
+    }
   | { kind: "mascot"; mascotName: string; onSchedule: () => void }
 );
 
 export default function DiaryPage(props: Props) {
   const { active, onUnauthorized } = props;
-  const personal = props.kind === "personal";
+  const personal = props.kind !== "mascot";
   const title = personal ? "我的日记" : `${props.mascotName}日记`;
   const currentDay = beijingDate();
-  const [selectedDate, setDate] = useState<string | null>(null);
-  const [entry, setEntry] = useState<PersonalDiaryCard | "new" | null>(null);
+  const [selectedDate, setDate] = useState<string | null>(
+    props.kind === "entry" && !props.id ? props.date : null,
+  );
+  const [entry, setEntry] = useState<
+    Pick<PersonalDiaryCard, "id" | "date"> | "new" | null
+  >(
+    props.kind === "entry"
+      ? props.id
+        ? { id: props.id, date: props.date }
+        : "new"
+      : null,
+  );
   const [month, setMonth] = useState(currentDay.slice(0, 7));
   const [galleryMonth, setGalleryMonth] = useState<string | null>(null);
   const [galleryRevision, setGalleryRevision] = useState(0);
@@ -214,7 +251,11 @@ export default function DiaryPage(props: Props) {
     editor.startDraft();
   }
 
-  function closeEditor() {
+  function closeEditor(saved?: PersonalDiaryNote) {
+    if (props.kind === "entry") {
+      props.onClose(saved);
+      return;
+    }
     setEntry(null);
     setDate(null);
   }
@@ -222,13 +263,13 @@ export default function DiaryPage(props: Props) {
   async function saveAndClose() {
     const url = creating ? "/api/diary" : path;
     if (!url || !date || !canEdit || !canSave) return;
-    if (!(await editor.save(url, personal ? date : undefined, creating)))
-      return;
+    const saved = await editor.save(url, personal ? date : undefined, creating);
+    if (!saved) return;
     if (personal) {
       setGalleryRevision((value) => value + 1);
       setGalleryMonth((value) => value && date.slice(0, 7));
     }
-    closeEditor();
+    closeEditor("id" in saved ? saved : undefined);
   }
 
   function requestClose() {
@@ -429,6 +470,24 @@ export default function DiaryPage(props: Props) {
     </form>
   );
 
+  const personalDialog = (
+    <Dialog
+      open={showDialog}
+      onOpenChange={(open) => {
+        if (!open) requestClose();
+      }}
+    >
+      <DialogContent
+        ref={dialog}
+        className="diary-dialog"
+        showCloseButton={false}
+      >
+        {noteForm}
+      </DialogContent>
+    </Dialog>
+  );
+  if (props.kind === "entry") return personalDialog;
+
   return (
     <section className="mascot-diary" aria-label={title}>
       <div className={personal ? "personal-diary-inner" : "mascot-diary-inner"}>
@@ -460,20 +519,7 @@ export default function DiaryPage(props: Props) {
               onWrite={() => openDiary("new")}
               onUnauthorized={onUnauthorized}
             />
-            <Dialog
-              open={showDialog}
-              onOpenChange={(open) => {
-                if (!open) requestClose();
-              }}
-            >
-              <DialogContent
-                ref={dialog}
-                className="diary-dialog"
-                showCloseButton={false}
-              >
-                {noteForm}
-              </DialogContent>
-            </Dialog>
+            {personalDialog}
           </>
         ) : date ? (
           <>
@@ -482,7 +528,7 @@ export default function DiaryPage(props: Props) {
               type="button"
               className="diary-wall-back"
               disabled={editor.saving}
-              onClick={closeEditor}
+              onClick={() => closeEditor()}
             >
               <ArrowLeft size={15} />{" "}
               {dirty ? "放弃修改并返回便签" : "返回便签"}
