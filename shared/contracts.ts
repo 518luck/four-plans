@@ -256,6 +256,16 @@ export interface AiChatSkillSummary extends AiChatSkillMetadata {
 export interface AiChatSkillInput extends AiChatSkillMetadata {
   instructions: string;
 }
+export interface ClawHubSkill {
+  owner: string;
+  slug: string;
+  displayName: string;
+  summary: string;
+}
+export interface AiChatSkillPreview {
+  name: string;
+  markdown: string;
+}
 export const AI_CHAT_SKILL_FILE_MAX_BYTES = 64 * 1024;
 export interface SpeechBinding {
   providerId: string;

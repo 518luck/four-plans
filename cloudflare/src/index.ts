@@ -110,6 +110,7 @@ import {
   setAiChatRoleEnabled,
 } from "./aiChatRoles";
 import { listChatTools, setChatToolMode } from "./chatTools";
+import { discoverSkills, previewSkill } from "./clawHub";
 import {
   createAiChatSkill,
   importAiChatSkill,
@@ -772,6 +773,17 @@ async function api(request: Request, env: Env): Promise<Response> {
     );
     return json(await saveAiChatRole(db, body, chatRole[1]));
   }
+  if (path === "/api/chat/skills/discover" && request.method === "GET") {
+    const result = await discoverSkills(
+      url.searchParams.get("q") ?? "",
+      request.signal,
+    );
+    return Response.json(result, {
+      headers: { "Cache-Control": "private, max-age=60" },
+    });
+  }
+  if (path === "/api/chat/skills/preview" && request.method === "GET")
+    return json(await previewSkill(url.searchParams, request.signal));
   if (path === "/api/chat/skills") {
     if (request.method === "GET")
       return json({ skills: await listAiChatSkills(db) });

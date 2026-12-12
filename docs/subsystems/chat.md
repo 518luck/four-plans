@@ -84,6 +84,8 @@ console.log(result.text);
   - 首次加载、应用 JSON、启用服务或点击「刷新工具」后，页面通过 `POST /api/settings/mcp/discover` 提交已启用的 Streamable HTTP 连接。[discoverMcpTools](../../cloudflare/src/mcpTools.ts) 在登录和配置校验后通过 MCP 客户端读取各服务的 `tools/list`，自动合并分页并关闭会话。发现过程不调用工具、不写库。单个服务失败时显示错误，其他服务仍可用。SSE 和 stdio 仅保存配置。
   - [工具清单](../../web/src/McpToolPicker.tsx)显示名称、说明和勾选状态。更改勾选或搜索不会重新连接。服务不再提供的工具或已改为可写的工具可在卡片中移除授权。[聊天运行时](../../cloudflare/src/mcpTools.ts)只连接已启用且有授权的服务，实时清单与[有效授权](../../shared/mcpConfig.mts)取交集，并排除标明 `readOnlyHint: false` 的工具。
 - [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
+  - 从[技能页](../../web/src/AiChatSkillsPanel.tsx)打开[发现技能](../../web/src/SkillDiscovery.tsx)时，`GET /api/chat/skills/discover` 默认按下载量展示热门技能。提交关键词后才传入 `q` 搜索，本地筛选词不外发。[Worker](../../cloudflare/src/clawHub.ts) 登录校验后只访问 [ClawHub 公开接口](https://docs.openclaw.ai/clawhub/http-api)，请求排除可疑条目，只列出 ClawHub 托管的结果。浏览器可私有缓存列表 60 秒。
+  - `GET /api/chat/skills/preview` 按 `owner` 和 `slug` 读取单个 `SKILL.md`。预览和写入共用 `parseSkillMarkdown` 校验大小、YAML 和正文。页面用纯文本展示原文，按文件中的名称提示同名覆盖。确认时通过原有 `PUT /api/chat/skills` 保存预览的原文，不再下载，不安装附带文件。搜索、预览、取消和读取失败都不写库。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
 ## 回复何时生效
@@ -113,6 +115,8 @@ console.log(result.text);
 在多云对话中输入草稿，从小窗切换角色、性格、模型和思考强度，检查草稿和输入栏。反向从输入栏修改模型和强度，核对小窗和下一轮发送的选择。验证保存角色或性格失败时的提示和回滚，刷新后核对已保存的值。缩窄窗口，点右上角按钮展开小窗，确认选完一项可以继续操作，用 Esc 依次关闭菜单和小窗。
 
 分别从普通聊天和多云进入「更多 → 角色」，检查标记跟随各自的选择。筛掉选中角色时，其他卡片不应出现标记。清空搜索后检查原标记恢复。点头像、角色名、标记、说明和留白，或用 Tab 聚焦卡片后按回车或空格，确认打开对应角色的编辑弹窗。单独操作开关应只切换启停状态。修改角色名称、停用和重新启用后再核对标记。
+
+在桌面与手机上打开「技能 → 发现技能」，检查热门列表、中文搜索、来源链接和预览。返回列表后核对搜索词，导入后停用并再次导入同名技能，刷新后应保持停用。用[在线技能测试](../../cloudflare/test/clawhub.test.mjs)验证登录、作者区分、只读预览、限流、文件超限和无效内容。
 
 独立验证可在项目根目录运行 `node --test cloudflare/test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
 

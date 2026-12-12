@@ -11,7 +11,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { useId, useRef, useState } from "react";
-import { Plus, Sparkles, Upload } from "lucide-react";
+import { Compass, Plus, Sparkles, Upload } from "lucide-react";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   type AiChatSkillInput,
@@ -27,6 +27,7 @@ import {
 import { matchesCatalog } from "./chatCatalog";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import Modal from "./Modal";
+import SkillDiscovery from "./SkillDiscovery";
 import { useChatCatalog } from "./useChatCatalog";
 
 type SkillAction = "创建" | "导入" | "启用" | "停用";
@@ -51,10 +52,24 @@ export default function AiChatSkillsPanel({
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [draft, setDraft] = useState<AiChatSkillInput | null>(null);
+  const [discovering, setDiscovering] = useState(false);
   const [saving, setSaving] = useState<SkillAction | null>(null);
   const matches = skills?.filter(({ name, description }) =>
     matchesCatalog(search, name, description),
   );
+
+  function applySkill(action: SkillAction, saved: AiChatSkillSummary) {
+    setSkills((skills) => {
+      if (skills?.some(({ name }) => name === saved.name))
+        return skills.map((skill) =>
+          skill.name === saved.name ? saved : skill,
+        );
+      return [...(skills ?? []), saved].sort((left, right) =>
+        left.name.localeCompare(right.name),
+      );
+    });
+    setStatus(`已${action}「${saved.name}」`);
+  }
 
   async function saveSkill(
     action: SkillAction,
@@ -64,18 +79,8 @@ export default function AiChatSkillsPanel({
     setError("");
     setSaving(action);
     try {
-      const saved = await save();
-      setSkills((skills) => {
-        if (skills?.some(({ name }) => name === saved.name))
-          return skills.map((skill) =>
-            skill.name === saved.name ? saved : skill,
-          );
-        return [...(skills ?? []), saved].sort((left, right) =>
-          left.name.localeCompare(right.name),
-        );
-      });
+      applySkill(action, await save());
       setDraft(null);
-      setStatus(`已${action}「${saved.name}」`);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
       else setError((error as Error).message);
@@ -117,7 +122,7 @@ export default function AiChatSkillsPanel({
             if (file && !saving) importFile(file);
           }}
         />
-        <div className="ai-chat-catalog-actions">
+        <div className="ai-chat-catalog-actions skill-actions">
           <Button
             variant="outline"
             size="sm"
@@ -129,6 +134,7 @@ export default function AiChatSkillsPanel({
             {saving === "导入" ? "正在导入…" : "导入 SKILL.md"}
           </Button>
           <Button
+            variant="outline"
             size="sm"
             type="button"
             onClick={() => {
@@ -139,8 +145,31 @@ export default function AiChatSkillsPanel({
           >
             <Plus data-icon="inline-start" aria-hidden="true" /> 创建技能
           </Button>
+          <Button
+            size="sm"
+            type="button"
+            onClick={() => {
+              setError("");
+              setStatus("");
+              setDiscovering(true);
+            }}
+            disabled={Boolean(saving) || skills === null}
+          >
+            <Compass data-icon="inline-start" aria-hidden="true" /> 发现技能
+          </Button>
         </div>
       </header>
+      {visible && discovering && skills && (
+        <SkillDiscovery
+          skills={skills}
+          onClose={() => setDiscovering(false)}
+          onUnauthorized={onUnauthorized}
+          onImported={(saved) => {
+            applySkill("导入", saved);
+            setDiscovering(false);
+          }}
+        />
+      )}
       {visible && draft && (
         <Modal title="创建技能" onClose={closeEditor} wide>
           <form
@@ -279,8 +308,7 @@ export default function AiChatSkillsPanel({
             </EmptyMedia>
             <EmptyTitle>还没有技能</EmptyTitle>
             <EmptyDescription>
-              导入 SKILL.md
-              或创建一项技能，让助手按你的方法完成周报、复盘等任务。
+              点「发现技能」在线查找并导入，也可以上传 SKILL.md 或自己创建。
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

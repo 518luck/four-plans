@@ -397,6 +397,121 @@
   gap: 8px;
 }
 
+@container chat-more (max-width: 460px) {
+  .ai-chat-catalog-heading .ai-chat-catalog-actions.skill-actions {
+    grid-area: 3 / 1 / 4 / -1;
+    flex-wrap: wrap;
+    margin-top: 6px;
+  }
+}
+
+@container chat-more (max-width: 345px) {
+  .skill-actions svg {
+    display: none;
+  }
+}
+
+.skill-discovery {
+  padding: 20px clamp(16px, 4vw, 25px);
+  overflow-wrap: anywhere;
+}
+
+.skill-discovery h3,
+.skill-results h4 {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.skill-source {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.skill-source:hover {
+  color: var(--accent);
+  text-decoration: underline;
+}
+
+.skill-source svg {
+  display: inline;
+  width: 12px;
+  height: 12px;
+  vertical-align: -1px;
+}
+
+.skill-results-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 20px;
+  margin-bottom: 10px;
+}
+
+.skill-results,
+.skill-discovery pre {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.skill-results {
+  height: min(52dvh, 440px);
+}
+
+.skill-results:not(:has(ul)) {
+  display: grid;
+  align-items: center;
+}
+
+.skill-results li {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding-block: 14px;
+  border-top: 1px solid var(--border);
+}
+
+.skill-results li > div {
+  min-width: 0;
+  flex: 1;
+}
+
+.skill-results li p {
+  margin-top: 5px;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.skill-loading {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  padding-block: 40px;
+  color: var(--muted);
+}
+
+.skill-discovery pre {
+  margin-block: 14px;
+  max-height: min(44dvh, 380px);
+  background: var(--surface-muted);
+  border-radius: var(--theme-radius-md, 8px);
+  padding: 14px;
+  white-space: pre-wrap;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.skill-discovery > :is(.ai-chat-catalog-message, [data-slot="alert"]) {
+  margin-top: 10px;
+}
+
 .ai-chat-role-group + .ai-chat-role-group {
   margin-top: 24px;
 }

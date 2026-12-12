@@ -64,7 +64,7 @@ export function importAiChatSkill(db: DB, value: unknown) {
   return saveSkillMarkdown(db, text(value), true);
 }
 
-async function saveSkillMarkdown(db: DB, markdown: string, replace: boolean) {
+export function parseSkillMarkdown(markdown: string): AiChatSkillMetadata {
   if (
     new TextEncoder().encode(markdown).byteLength > AI_CHAT_SKILL_FILE_MAX_BYTES
   )
@@ -92,6 +92,11 @@ async function saveSkillMarkdown(db: DB, markdown: string, replace: boolean) {
     return bad("description 须为 1–1024 个字符，请填写技能用途和适用场景");
   if (!instructions.trim()) return bad("请在 YAML 元数据区之后填写技能指令");
 
+  return { name, description };
+}
+
+async function saveSkillMarkdown(db: DB, markdown: string, replace: boolean) {
+  const { name, description } = parseSkillMarkdown(markdown);
   const skill = await db
     .prepare(
       `INSERT INTO ai_chat_skills (name, description, markdown) VALUES (?, ?, ?)

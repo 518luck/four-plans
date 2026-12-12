@@ -41,7 +41,9 @@ import type {
   AiChatRole,
   AiChatRoleInput,
   AiChatSkillInput,
+  AiChatSkillPreview,
   AiChatSkillSummary,
+  ClawHubSkill,
   AiChatTool,
   AiChatToolMode,
   AiChatSendInput,
@@ -399,6 +401,24 @@ export async function listAiChatSkills(signal: AbortSignal) {
     { signal },
   );
   return skills;
+}
+
+export async function discoverSkills(q: string, signal: AbortSignal) {
+  const { skills } = await request<{ skills: ClawHubSkill[] }>(
+    `${AI_CHAT_SKILLS_PATH}/discover?${new URLSearchParams({ q })}`,
+    { signal },
+  );
+  return skills;
+}
+
+export function previewSkill(
+  { owner, slug }: ClawHubSkill,
+  signal: AbortSignal,
+) {
+  return request<AiChatSkillPreview>(
+    `${AI_CHAT_SKILLS_PATH}/preview?${new URLSearchParams({ owner, slug })}`,
+    { signal },
+  );
 }
 
 export function setAiChatSkillEnabled(name: string, enabled: boolean) {
