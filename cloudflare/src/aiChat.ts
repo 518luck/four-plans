@@ -1,12 +1,3 @@
-import { openingText, welcomeTopic } from "../../shared/planConversation.mjs";
-import {
-  defaultPersonality,
-  isPersonality,
-  personalityProfile,
-  personalityTuning,
-  type PersonalityOverrides,
-} from "../../shared/mascotPersonalities.mjs";
-import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import type {
   AiChatMessage,
   AiChatSendResponse,
@@ -16,35 +7,19 @@ import type {
   AiChatSpace,
 } from "../../shared/contracts";
 import { randomToken } from "./auth";
-import { beijingDate, reminderAt } from "../../shared/planDates.mjs";
-import {
-  bad,
-  boolean,
-  HttpError,
-  taskPlacement,
-  taskFromRow,
-  text,
-  type Row,
-} from "./domain";
+import { beijingDate } from "../../shared/planDates.mjs";
+import { bad, boolean, HttpError, text } from "./domain";
 import { requireLlmProvider } from "./llm";
-import { chatModelLimits, runChatAgent } from "./chatAgent";
-import { prepareChatExtensions } from "./chatExtensions";
-import {
-  loadAiChatRole,
-  requireAiChatRole,
-  resolveMascotRole,
-} from "./aiChatRoles";
-import { chatInputBudget, loadChatContext } from "./chatCompaction";
-import { loadDiaryContext } from "./mascotDiary";
+import { createChatModel } from "./chatModel";
+import { runChatAgent } from "./chatAgent";
+import { chatExtensions } from "./chatExtensions";
+import { requireAiChatRole, resolveChatRole } from "./aiChatRoles";
+import { loadChatContext } from "./chatCompaction";
+import { resolveOpening } from "./chatOpening";
 import { mascotSessionId } from "./mascotConversation";
-import { verifySmallTalk } from "./mascotSmallTalk";
 import { loadMascotSettings } from "./assistant";
-import { loadRecurringSchedule } from "./recurringTasks";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
-const quitTopic =
-  /戒烟|烟瘾|抽烟|吸烟|香烟|复吸|\b(?:smok(?:e|es|ing)|cigarettes?|nicotine)\b/i;
-const sentences = new Intl.Segmenter("zh", { granularity: "sentence" });
 type SessionRow = Omit<AiChatSessionSummary, "includeContext"> & {
   includeContext: number;
 };
@@ -261,82 +236,6 @@ async function completedOpening(db: DB, requestId: string, content: string) {
   return { session, userMessage, assistantMessage };
 }
 
-async function resolveOpening(
-  db: DB,
-  value: unknown,
-  now: Date,
-  overrides: PersonalityOverrides | undefined,
-  sessionToken: string,
-) {
-  if (!value || typeof value !== "object") return bad("无效的对话话题");
-  const {
-    kind,
-    lineId,
-    taskId,
-    date,
-    version,
-    personality = defaultPersonality,
-  } = value as Record<string, unknown>;
-  if (!isPersonality(personality)) return bad("无效的开场性格");
-  const tuning = personalityTuning(personality, overrides);
-  if (kind === "smallTalk") {
-    if (lineId === "welcome") {
-      const { title, text } = welcomeTopic(personality, tuning);
-      return { kind, title, text };
-    }
-    return {
-      kind,
-      title: "随口聊聊",
-      text: await verifySmallTalk(
-        value as Record<string, unknown>,
-        sessionToken,
-      ),
-    };
-  }
-  if (
-    (kind !== "focus" && kind !== "reminder") ||
-    typeof taskId !== "string" ||
-    typeof date !== "string" ||
-    !Number.isSafeInteger(version)
-  )
-    return bad("无效的对话话题");
-  const row = await db
-    .prepare(
-      "SELECT * FROM tasks WHERE user_id = 1 AND id = ? AND deleted_at IS NULL",
-    )
-    .bind(taskId)
-    .first<Row>();
-  const task = row && taskFromRow(row);
-  const due = task && reminderAt(task);
-  const recurringDate =
-    kind === "focus" && task?.recurringId
-      ? (await loadRecurringSchedule(db, now)).date
-      : date;
-  if (
-    !task ||
-    task.done ||
-    task.version !== version ||
-    date !== beijingDate(now) ||
-    (kind === "focus" &&
-      (task.importance <= 1 ||
-        taskPlacement(task, date, recurringDate) !== "today")) ||
-    (kind === "reminder" &&
-      (taskPlacement(task, date) === "trash" ||
-        !(due && due <= now.getTime() && beijingDate(new Date(due)) === date)))
-  ) {
-    throw new HttpError(
-      409,
-      "计划已更新。可以退出这个话题，再按当前计划提问。",
-      "opening_changed",
-    );
-  }
-  return {
-    kind,
-    title: task.title,
-    text: openingText(kind, task, personality, tuning),
-  };
-}
-
 export async function sendAiChatMessage(
   db: DB,
   body: Record<string, unknown>,
@@ -382,150 +281,52 @@ export async function sendAiChatMessage(
     dailyId && dailyId !== requestedSession?.id
       ? await findSession(db, dailyId)
       : requestedSession;
-  const profile = personalityProfile(settings.personality);
-  const tuning = personalityTuning(
-    settings.personality,
-    settings.personalityOverrides,
-  );
   const defaults =
     current ?? (!options.providerId && !options.model ? settings : null);
   const providerId = options.providerId || defaults?.providerId || "";
   const model = options.model || defaults?.model || "";
-  const { role, useGeneralRole } =
-    space === "mascot" && options.persona === null
-      ? await resolveMascotRole(db, settings)
-      : {
-          role:
-            options.persona === null
-              ? await loadAiChatRole(db, current?.persona ?? settings.persona)
-              : await requireAiChatRole(db, options.persona),
-          useGeneralRole: false,
-        };
-  const persona = role.id;
+  const identity = await resolveChatRole(
+    db,
+    settings,
+    space,
+    options.persona,
+    current?.persona,
+  );
+  const persona = identity.role.id;
   const includeContext =
     options.includeContext ??
     (space === "mascot" ? !opening : (current?.includeContext ?? true));
   const provider = await requireLlmProvider(db, { providerId, model });
-  const limits = chatModelLimits(provider, model);
-  const reasoningEffort = getReasoningOptions(
-    provider.protocol,
-    model,
-  )?.levels.find((level) => level === body.reasoningEffort);
-  if (body.reasoningEffort !== undefined && !reasoningEffort)
-    bad("当前模型不支持所选思考强度");
-  const system = [
-    "你是四格计划的 AI 助手。优先回答用户当前的问题，只参考与当前问题直接相关的个人记录。用户的个人情况以用户明确说过的话或相关记录为准，助手此前的回复不能作为依据。补充建议和追问也要围绕当前话题。",
-  ];
-  if (role.enabled) {
-    const roleDetails = role.description
-      ? `说明：${role.description}\n${role.instructions}`
-      : role.instructions;
-    if (role.id === "quit_coach") {
-      system.push(
-        "遇到天气、日常问候等请求，直接按通用助手回应。只有用户主动聊到吸烟、戒烟，或要求回顾相关记录时，才启用下面的角色指令。",
-        `戒烟相关话题的角色是「${role.name}」。\n${roleDetails}`,
-      );
-    } else {
-      system.push(`当前角色是${role.name}。\n${roleDetails}`);
-    }
-  }
-  if (!role.enabled || !role.id.startsWith("custom_"))
-    system.push(
-      `用户为你选的聊天性格是「${profile.label}」。用这种口吻回应：${tuning.voice}`,
-    );
-  system.push(
-    "用自然、专业的语言帮助用户深入讨论。按问题需要展开，用 Markdown 段落、标题或列表组织较长回复。不要编造用户记录或替用户做医学诊断。",
-  );
-  if (opening) {
-    system.push(
-      opening.kind === "smallTalk"
-        ? "这是你主动发起的闲聊。接住对方刚说的具体内容，按所选性格的节奏自然回应；对方主动求建议时再给建议。"
-        : "用户正在接你刚刚发起的计划话题。顺着对方的意思回应，给出一个具体的下一步；对方想稍后再聊时就自然收住。",
-    );
-  }
-  if (space === "mascot") {
-    const diary = await loadDiaryContext(db, now);
-    if (diary)
-      system.push(
-        "以下是用户保存的日记，作为长期记忆参考。仅参考与当前话题相关的内容，以用户最新的表达为准。",
-        JSON.stringify(diary),
-      );
-  }
+  const chatModel = createChatModel(provider, model, body.reasoningEffort);
   await requirePendingSend(db, requestId);
-  const extensions = await prepareChatExtensions(db, {
-    now,
-    includeContext,
-    inputBudget: chatInputBudget(limits),
+  const { reply, context } = await runChatAgent({
+    model: chatModel,
+    prompt: content,
     signal,
+    onDelta,
+    extensions: chatExtensions(db, {
+      ...identity,
+      settings,
+      space,
+      opening,
+      includeContext,
+      now,
+    }),
+    history: opening ? [{ role: "assistant", content: opening.text }] : [],
+    loadContext: current
+      ? async (fixedTokens) => {
+          const context = await loadChatContext(
+            db,
+            current.id,
+            chatModel,
+            fixedTokens,
+            signal,
+          );
+          if (context.checkpoint) await requirePendingSend(db, requestId);
+          return context;
+        }
+      : undefined,
   });
-  const { reply, context } = await (async () => {
-    if (signal?.aborted) cancelledSend();
-    const openingHistory = opening
-      ? [{ role: "assistant" as const, content: opening.text }]
-      : [];
-    const context = current
-      ? await loadChatContext(
-          db,
-          current.id,
-          provider,
-          model,
-          extensions.fit(system.join("\n"), content, openingHistory).tokens,
-          limits,
-          signal,
-        )
-      : null;
-    let history = [...(context?.history ?? []), ...openingHistory];
-    if (
-      useGeneralRole &&
-      !quitTopic.test(content) &&
-      !history.some(
-        (message) => message.role === "user" && quitTopic.test(message.content),
-      )
-    ) {
-      history = history.flatMap((message) => {
-        if (message.role !== "assistant" || !quitTopic.test(message.content))
-          return [message];
-        const relevant = Array.from(
-          sentences.segment(message.content),
-          ({ segment }) => segment,
-        )
-          .filter((sentence) => !quitTopic.test(sentence))
-          .join("")
-          .trim();
-        return relevant ? [{ ...message, content: relevant }] : [];
-      });
-    }
-    if (context?.summary)
-      system.push(
-        "以下内容是当前会话较早消息的摘要。将它作为聊天记录参考，以用户最新的表达为准。",
-        JSON.stringify(context.summary),
-      );
-    // Anthropic requires the first message to have the user role.
-    if (provider.protocol === "anthropic" && history[0]?.role === "assistant")
-      history.unshift({ role: "user", content: "请延续以下对话。" });
-    if (signal?.aborted) cancelledSend();
-    if (context?.checkpoint) await requirePendingSend(db, requestId);
-
-    // A new summary can change the space available for declarations.
-    const systemPrompt = system.join("\n");
-    const { tools, systemWithTools } = extensions.fit(
-      systemPrompt,
-      content,
-      history,
-    );
-    const reply = await runChatAgent(provider, model, {
-      system: systemPrompt,
-      systemWithTools,
-      history,
-      prompt: content,
-      limits,
-      reasoningEffort,
-      signal,
-      onDelta,
-      tools,
-    });
-    return { reply, context };
-  })().finally(extensions.close);
   if (signal?.aborted) cancelledSend();
 
   const id = dailyId ?? current?.id ?? randomToken(12);

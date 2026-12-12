@@ -8,6 +8,36 @@
 - `includeContext` 控制这一轮能否使用内置的计划和戒烟记录。多云还会单独读取[已保存的多云日记](diary.md)。跨天后从新的会话读取聊天历史。
 - [loadChatContext](../../cloudflare/src/chatCompaction.ts) 根据输入预算选取历史和摘要，为工具声明预留空间。压缩请求出现供应商错误时可继续使用旧摘要和近期原文。
 
+## Pi 循环与扩展
+
+[runAgent](../../cloudflare/src/agent/loop.ts) 只依赖 Pi。提供模型、流函数和用户消息即可运行。Pi 负责调用模型、执行工具、回传结果和继续生成。这个目录不读取 D1、用户配置或供应商凭据。
+
+四格计划每次发送时分三步接入业务。
+
+1. [sendAiChatMessage](../../cloudflare/src/aiChat.ts) 校验会话和[主动开场](../../cloudflare/src/chatOpening.ts)，选择角色与模型，传入历史加载函数。成功后由它提交消息和摘要进度。
+2. [chatExtensions](../../cloudflare/src/chatExtensions.ts) 按场景选择本轮的身份、角色、性格、开场、日记、技能、内置工具和 MCP。[withExtensions](../../cloudflare/src/agent/extensions.ts) 并行加载，按注册顺序合并。加载失败、生成失败或正常完成时，都会清理已返回的扩展资源。
+3. [runChatAgent](../../cloudflare/src/chatAgent.ts) 先为工具预留空间，再按实际历史和摘要重算预算。[模型适配](../../cloudflare/src/chatModel.ts) 负责模型限制、思考强度、摘要请求和[供应商流](../../cloudflare/src/chatStreams.ts)。仅当供应商首次请求明确拒绝工具，且尚未输出或调用工具时，才去掉工具及其说明重试一次。
+
+新增能力时，在对应业务模块实现 `ExtensionSource`，再在 `chatExtensions` 中按需加入。下面的示例只为当前一轮添加一条指令。使用 Node.js 24 在 `cloudflare/` 目录可直接运行，模拟模型无需密钥。
+
+```js
+import { createFauxCore, fauxAssistantMessage } from "@earendil-works/pi-ai";
+import { runAgent } from "./src/agent/loop.ts";
+import { withExtensions } from "./src/agent/extensions.ts";
+
+const model = createFauxCore({});
+model.setResponses([fauxAssistantMessage("你好！")]);
+const concise = () => ({ system: "用一句话回答。" });
+const result = await withExtensions(
+  [concise],
+  { prompt: "你好", inputBudget: 2048 },
+  (ext) => runAgent({ model: model.getModel(), stream: model.stream, ...ext.prepare() }),
+);
+console.log(result.text);
+```
+
+扩展按需返回 `system`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。历史变换只影响本轮模型输入。只有该来源至少一个工具进入请求时才附带一次对应说明。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
+
 ## 更多与聊天能力
 
 [更多](../../web/src/ChatMorePanel.tsx) 分别挂载工具、MCP、技能和角色。切换标签保留未提交的 MCP 草稿。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。
@@ -17,8 +47,6 @@
 - [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
-[prepareChatExtensions](../../cloudflare/src/chatExtensions.ts) 逐轮收集各来源的工具和说明。历史压缩前预留空间，压缩后再按实际剩余预算选择工具。只在选中该来源的工具时附上一次对应说明。[runChatAgent](../../cloudflare/src/chatAgent.ts) 在模型明确拒绝工具且尚未回复或调用时重试纯文本，不会把按需记录改为直接附上。请求结束或出错时均关闭 MCP 连接。
-
 ## 回复何时生效
 
 1. 默认返回 JSON。请求 NDJSON 时，[streamAiChatSend](../../cloudflare/src/index.ts) 在首个事件前保留 HTTP 错误。开始传输后，前端 `readChatStream` 逐段显示 `delta`，收到 `done` 才确认成功，收到 `error` 或提前断流则报错。
@@ -26,5 +54,7 @@
 3. 聊天页停止生成时，`cancelAiChatSend` 用请求 ID 记录取消。取消先完成则迟到回复不能写入。回复已保存时取消接口返回 409，前端保留已完成的发送结果。
 
 ## 验证
+
+独立验证可在项目根目录运行 `node --test cloudflare/test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
 
 运行 `make test`，重点看[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[工具模式和来源隔离](../../cloudflare/test/chat-tools.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。

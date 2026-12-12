@@ -5,7 +5,7 @@ import {
   type AiChatSkillMetadata,
   type AiChatSkillSummary,
 } from "../../shared/contracts";
-import { messageTokens } from "./chatCompaction";
+import { messageTokens } from "./agent/extensions";
 import { bad, boolean, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
@@ -121,7 +121,7 @@ export async function prepareChatSkills(db: DB, inputBudget: number) {
     catalog.push(skill);
     remaining -= size;
   }
-  if (!catalog.length) return { tools: [], prompt: "" };
+  if (!catalog.length) return { tools: [] };
 
   const available = new Set(catalog.map(({ name }) => name));
   const tool: AgentTool = {
@@ -156,5 +156,5 @@ export async function prepareChatSkills(db: DB, inputBudget: number) {
       };
     },
   };
-  return { tools: [tool], prompt: `${guide}\n${JSON.stringify(catalog)}` };
+  return { tools: [tool], toolPrompt: `${guide}\n${JSON.stringify(catalog)}` };
 }

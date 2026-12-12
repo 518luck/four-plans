@@ -10,7 +10,7 @@ import { addDays, beijingDate } from "../../shared/planDates.mjs";
 type DB = Pick<D1Database, "prepare">;
 const diaryContextLimit = 4_000;
 
-export async function loadDiaryContext(db: DB, now: Date) {
+async function loadDiaryContext(db: DB, now: Date) {
   const { results } = await db
     .prepare(
       `SELECT note_key AS date, substr(content, 1, ?1) AS content
@@ -24,6 +24,18 @@ export async function loadDiaryContext(db: DB, now: Date) {
     .map(({ date, content }) => `${date}\n${content.trim()}`)
     .join("\n\n")
     .slice(0, diaryContextLimit);
+}
+
+export async function diaryExtension(db: DB, now: Date) {
+  const diary = await loadDiaryContext(db, now);
+  return diary
+    ? {
+        system: [
+          "以下是用户保存的日记，作为长期记忆参考。仅参考与当前话题相关的内容，以用户最新的表达为准。",
+          JSON.stringify(diary),
+        ].join("\n"),
+      }
+    : {};
 }
 
 async function loadDiaryDays(db: DB, first: string, last: string) {

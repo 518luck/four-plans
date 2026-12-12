@@ -1,0 +1,172 @@
+import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { contentText, type Model } from "@earendil-works/pi-ai";
+import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
+import { runAgent, type TextMessage } from "./agent/loop";
+import { chatTimeout, createChatStreams } from "./chatStreams";
+import { bad, HttpError } from "./domain";
+import { llmOutputTokens, requestLlmText, type StoredLlmProvider } from "./llm";
+
+const replyTokens = 2048;
+
+function chatModelLimits(provider: StoredLlmProvider, modelId: string) {
+  const spec = provider.models.find(({ id }) => id === modelId);
+  const contextWindow = spec?.contextWindow;
+  const maxOutputTokens = Math.min(
+    spec?.maxOutputTokens ?? Infinity,
+    contextWindow ? Math.max(1, Math.floor(contextWindow / 4)) : Infinity,
+  );
+  const outputTokens = llmOutputTokens(
+    provider.protocol,
+    modelId,
+    replyTokens,
+    maxOutputTokens,
+  );
+  const inputTokens = Math.min(
+    spec?.inputTokenLimit ?? Infinity,
+    contextWindow === undefined ? Infinity : contextWindow - outputTokens,
+  );
+  return {
+    contextWindow: contextWindow ?? spec?.inputTokenLimit ?? 0,
+    inputTokens,
+    maxOutputTokens,
+  };
+}
+
+type ChatRequest = {
+  prompt: string;
+  history: TextMessage[];
+  system: string;
+  systemWithoutTools: string;
+  tools: AgentTool[];
+  signal?: AbortSignal;
+  onDelta?: (text: string) => void;
+};
+
+export function createChatModel(
+  provider: StoredLlmProvider,
+  modelId: string,
+  requestedEffort: unknown,
+) {
+  const limits = chatModelLimits(provider, modelId);
+  const reasoningEffort = getReasoningOptions(
+    provider.protocol,
+    modelId,
+  )?.levels.find((level) => level === requestedEffort);
+  if (requestedEffort !== undefined && !reasoningEffort)
+    bad("当前模型不支持所选思考强度");
+
+  const model: Model<"anthropic-messages" | "openai-completions"> = {
+    id: modelId,
+    name: modelId,
+    api:
+      provider.protocol === "anthropic"
+        ? "anthropic-messages"
+        : "openai-completions",
+    provider: provider.id,
+    baseUrl: provider.baseUrl,
+    reasoning: Boolean(reasoningEffort && reasoningEffort !== "none"),
+    input: ["text"],
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
+    contextWindow: limits.contextWindow,
+    maxTokens: replyTokens,
+  };
+
+  function prepareHistory(history: TextMessage[]) {
+    // Anthropic requires the first message to have the user role.
+    if (provider.protocol === "anthropic" && history[0]?.role === "assistant")
+      return [
+        { role: "user" as const, content: "请延续以下对话。" },
+        ...history,
+      ];
+    return history;
+  }
+
+  function summarize(
+    system: string,
+    user: string,
+    maxTokens: number,
+    signal?: AbortSignal,
+  ) {
+    return requestLlmText(provider, modelId, {
+      system,
+      user,
+      maxTokens,
+      signal,
+      maxOutputTokens: limits.maxOutputTokens,
+      timeoutMs: 8_000,
+    });
+  }
+
+  async function respond({
+    prompt,
+    history,
+    system,
+    systemWithoutTools,
+    tools,
+    signal,
+    onDelta,
+  }: ChatRequest) {
+    const streams = createChatStreams(
+      provider,
+      model,
+      limits.maxOutputTokens,
+      reasoningEffort,
+      Boolean(onDelta),
+    );
+    const timeout = AbortSignal.timeout(chatTimeout);
+    const toolRunSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    const run = (withTools: boolean) =>
+      runAgent({
+        model,
+        prompt,
+        history,
+        onDelta,
+        system: withTools ? system : systemWithoutTools,
+        tools: withTools ? tools : [],
+        signal: tools.length ? toolRunSignal : signal,
+        stream: withTools ? streams.streamWithTools : streams.streamText,
+      });
+    let result = await run(Boolean(tools.length));
+    if (
+      !result.text &&
+      !toolRunSignal.aborted &&
+      result.reply?.stopReason === "error" &&
+      streams.rejectedTools(result.reply.errorMessage ?? "")
+    ) {
+      result = await run(false);
+    }
+    if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
+    if (tools.length && timeout.aborted)
+      throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
+    if (streams.failure !== undefined) throw streams.failure;
+    const { reply } = result;
+    if (reply?.stopReason === "error")
+      throw new HttpError(400, "模型接口无法完成请求", "ai_failed");
+    if (
+      !reply ||
+      (reply.stopReason !== "stop" && reply.stopReason !== "length")
+    )
+      throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+    const text = result.text.trim();
+    if (
+      !text ||
+      (reply.stopReason === "length" && !contentText(reply.content).trim())
+    )
+      throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+    if (reply.stopReason === "length") {
+      const notice = "\n\n（已达到输出上限，回复可能不完整。）";
+      onDelta?.(notice);
+      return text + notice;
+    }
+    return text;
+  }
+
+  return {
+    inputTokens: limits.inputTokens,
+    prepareHistory,
+    summarize,
+    respond,
+  };
+}
+
+export type ChatModel = ReturnType<typeof createChatModel>;

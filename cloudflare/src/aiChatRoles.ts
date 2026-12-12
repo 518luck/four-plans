@@ -1,8 +1,10 @@
 import {
   AI_CHAT_ROLE_LIMITS,
   type AiChatRole,
+  type AiChatSpace,
   type MascotChatSettings,
 } from "../../shared/contracts";
+import type { AgentExtension } from "./agent/extensions";
 import { randomToken } from "./auth";
 import { bad, boolean, HttpError, text } from "./domain";
 
@@ -75,6 +77,25 @@ export async function resolveMascotRole(
   };
 }
 
+export async function resolveChatRole(
+  db: DB,
+  settings: MascotChatSettings,
+  space: AiChatSpace,
+  selected: string | null,
+  saved?: string,
+) {
+  if (selected !== null)
+    return {
+      role: await requireAiChatRole(db, selected),
+      useGeneralRole: false,
+    };
+  if (space === "mascot") return resolveMascotRole(db, settings);
+  return {
+    role: await loadAiChatRole(db, saved ?? settings.persona),
+    useGeneralRole: false,
+  };
+}
+
 export async function saveAiChatRole(
   db: DB,
   body: Record<string, unknown>,
@@ -115,4 +136,54 @@ export async function saveAiChatRole(
         .first<RoleRow>();
   if (!role) throw new HttpError(404, "找不到要编辑的角色", "not_found");
   return chatRole(role);
+}
+
+const quitTopic =
+  /戒烟|烟瘾|抽烟|吸烟|香烟|复吸|\b(?:smok(?:e|es|ing)|cigarettes?|nicotine)\b/i;
+const sentences = new Intl.Segmenter("zh", { granularity: "sentence" });
+
+export function roleExtension(
+  role: AiChatRole,
+  useGeneralRole: boolean,
+  prompt: string,
+): AgentExtension {
+  const extension: AgentExtension = {};
+  if (role.enabled) {
+    const details = role.description
+      ? `说明：${role.description}\n${role.instructions}`
+      : role.instructions;
+    extension.system =
+      role.id === "quit_coach"
+        ? [
+            "遇到天气、日常问候等请求，直接按通用助手回应。只有用户主动聊到吸烟、戒烟，或要求回顾相关记录时，才启用下面的角色指令。",
+            `戒烟相关话题的角色是「${role.name}」。\n${details}`,
+          ].join("\n")
+        : `当前角色是${role.name}。\n${details}`;
+  }
+
+  // A previous assistant's smoking advice is not evidence that the user smokes.
+  if (useGeneralRole && !quitTopic.test(prompt)) {
+    extension.transformHistory = (history) => {
+      if (
+        history.some(
+          (message) =>
+            message.role === "user" && quitTopic.test(message.content),
+        )
+      )
+        return history;
+      return history.flatMap((message) => {
+        if (message.role !== "assistant" || !quitTopic.test(message.content))
+          return [message];
+        const relevant = Array.from(
+          sentences.segment(message.content),
+          ({ segment }) => segment,
+        )
+          .filter((sentence) => !quitTopic.test(sentence))
+          .join("")
+          .trim();
+        return relevant ? [{ ...message, content: relevant }] : [];
+      });
+    };
+  }
+  return extension;
 }

@@ -1,0 +1,235 @@
+import type { StreamFn } from "@earendil-works/pi-agent-core";
+import {
+  contentText,
+  createAssistantMessageEventStream,
+  getCurrentSystemPrompt,
+  type AssistantMessage,
+  type Model,
+  type StreamOptions,
+} from "@earendil-works/pi-ai";
+import { stream as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
+import { stream as streamOpenAi } from "@earendil-works/pi-ai/api/openai-completions";
+import type { ReasoningEffort } from "../../shared/contracts";
+import {
+  getReasoningOptions,
+  isOpenAiReasoningModel,
+} from "../../shared/llmEndpoint.mjs";
+import { assistantMessage, type TextMessage } from "./agent/loop";
+import { HttpError } from "./domain";
+import {
+  llmOutputTokens,
+  normalizeAdviceEndpoint,
+  requestLlmMessages,
+  type StoredLlmProvider,
+} from "./llm";
+
+export const chatTimeout = 45_000;
+
+type ProviderToolError = { code?: string; param?: string };
+
+function canRejectTools(status: number | undefined) {
+  return status === 400 || status === 422 || status === 501;
+}
+
+function rejectsTools(message: string, error?: ProviderToolError) {
+  const code = error?.code ?? "";
+  const param = error?.param ?? "";
+  return (
+    /^(?:tools|tool_calling|tool_use|function_calling)_not_supported$/.test(
+      code,
+    ) ||
+    (/^(?:unsupported_parameter|unknown_parameter|unsupported_value)$/.test(
+      code,
+    ) &&
+      /^(?:tools?|tool_choice|functions?|function_call)\b/.test(param)) ||
+    /不支持(?:使用|启用)?(?:工具调用|函数调用)|(?:工具调用|函数调用)不受支持/.test(
+      message,
+    ) ||
+    (/\b(?:tools?|tool_choice|function calling)\b/i.test(message) &&
+      /\b(?:unsupported(?:_parameter)?|not (?:yet )?supported|does not support|unrecognized|unknown|not (?:allowed|permitted|implemented))\b/i.test(
+        message,
+      ))
+  );
+}
+
+export function createChatStreams(
+  provider: StoredLlmProvider,
+  model: Model<"anthropic-messages" | "openai-completions">,
+  maxOutputTokens: number,
+  reasoningEffort: ReasoningEffort | undefined,
+  streaming: boolean,
+) {
+  const modelId = model.id;
+  let failure: unknown;
+  const streamText: StreamFn = (activeModel, context, options) => {
+    // A text retry supersedes the rejected tool request.
+    failure = undefined;
+    const assistant = (text: string) => assistantMessage(activeModel, text);
+    const stream = createAssistantMessageEventStream();
+    const pending: AssistantMessage = {
+      ...assistant(""),
+      stopReason: "pending",
+    };
+    const conversation = context.messages.flatMap((message): TextMessage[] =>
+      message.role === "user" || message.role === "assistant"
+        ? [{ role: message.role, content: contentText(message.content) }]
+        : [],
+    );
+    let streamedText = "";
+    stream.push({ type: "start", partial: { ...pending, content: [] } });
+    if (streaming)
+      stream.push({ type: "text_start", contentIndex: 0, partial: pending });
+    void requestLlmMessages(provider, activeModel.id, {
+      system: getCurrentSystemPrompt(context.messages),
+      messages: conversation,
+      maxTokens: activeModel.maxTokens,
+      maxOutputTokens,
+      reasoningEffort,
+      timeoutMs: chatTimeout,
+      signal: options?.signal,
+      onDelta: streaming
+        ? (delta) => {
+            streamedText += delta;
+            stream.push({
+              type: "text_delta",
+              contentIndex: 0,
+              delta,
+              partial: { ...assistant(streamedText), stopReason: "pending" },
+            });
+          }
+        : undefined,
+    }).then(
+      (reply) => {
+        const message = assistant(reply);
+        if (streaming)
+          stream.push({
+            type: "text_end",
+            contentIndex: 0,
+            content: reply,
+            partial: message,
+          });
+        stream.push({ type: "done", reason: "stop", message });
+      },
+      (error: unknown) => {
+        failure = error;
+        const reason = options?.signal?.aborted ? "aborted" : "error";
+        stream.push({
+          type: "error",
+          reason,
+          error: { ...pending, stopReason: reason },
+        });
+      },
+    );
+    return stream;
+  };
+
+  let modelRequests = 0;
+  let providerErrorStatus: number | undefined;
+  let providerToolError: ProviderToolError | undefined;
+  const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
+  const effort =
+    reasoningEffort ??
+    getReasoningOptions(provider.protocol, modelId)?.defaultLevel;
+  const reasoningModel = isOpenAiReasoningModel(modelId);
+  const deepSeek = modelId.startsWith("deepseek-");
+  const streamWithTools: StreamFn = (_model, context, options) => {
+    const toolChoice = ++modelRequests > 3 ? "none" : "auto";
+    const streamOptions: StreamOptions = {
+      apiKey: provider.apiKey,
+      cacheRetention: "none",
+      maxRetries: 0,
+      maxTokens: llmOutputTokens(
+        provider.protocol,
+        modelId,
+        model.maxTokens,
+        maxOutputTokens,
+      ),
+      signal: options?.signal,
+      // Preserve the configured endpoint, including when it already contains the API path.
+      fetch: async (input, init) => {
+        const response = await fetch(
+          input instanceof Request ? new Request(endpoint, input) : endpoint,
+          init,
+        );
+        if (modelRequests === 1 && canRejectTools(response.status)) {
+          const body = await response
+            .clone()
+            .json<{ error?: ProviderToolError }>()
+            .catch(() => null);
+          providerToolError = body?.error;
+        }
+        return response;
+      },
+      onResponse: ({ status }) => {
+        if (status >= 400) {
+          providerErrorStatus = status;
+          failure = new HttpError(
+            400,
+            `模型接口返回错误（HTTP ${status}）`,
+            "ai_failed",
+          );
+        }
+      },
+    };
+
+    if (provider.protocol === "anthropic")
+      return streamAnthropic(
+        { ...model, api: "anthropic-messages", compat: undefined },
+        context,
+        {
+          ...streamOptions,
+          toolChoice,
+          onPayload: (payload) =>
+            effort
+              ? { ...(payload as object), output_config: { effort } }
+              : undefined,
+        },
+      );
+
+    return streamOpenAi(
+      {
+        ...model,
+        api: "openai-completions",
+        reasoning:
+          deepSeek || Boolean(effort && effort !== "none") || reasoningModel,
+        compat: {
+          maxTokensField: reasoningModel
+            ? "max_completion_tokens"
+            : "max_tokens",
+          supportsDeveloperRole: reasoningModel,
+          supportsStore: false,
+          supportsUsageInStreaming: false,
+          ...(deepSeek && {
+            thinkingFormat: "deepseek",
+            requiresReasoningContentOnAssistantMessages: true,
+          }),
+        },
+      },
+      context,
+      {
+        ...streamOptions,
+        toolChoice,
+        reasoningEffort: effort === "none" ? undefined : effort,
+        onPayload: (payload) =>
+          effort === "none" && reasoningModel
+            ? { ...(payload as object), reasoning_effort: "none" }
+            : undefined,
+      },
+    );
+  };
+
+  return {
+    streamText,
+    streamWithTools,
+    rejectedTools(message: string) {
+      return (
+        modelRequests === 1 &&
+        canRejectTools(providerErrorStatus) &&
+        rejectsTools(message, providerToolError)
+      );
+    },
+    get failure() {
+      return failure;
+    },
+  };
+}
