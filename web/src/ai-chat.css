@@ -621,9 +621,10 @@
 }
 
 .ai-chat-stage.is-empty .ai-chat-compose-area {
+  /* Scale from 640px at a 1440px viewport to 1440px at 2080px. */
   width: min(
     calc(100% - 2 * var(--workspace-gutter)),
-    clamp(var(--chat-width), 90%, 1440px)
+    clamp(640px, 125vw - 1160px, 1440px)
   );
   margin-block: auto;
   padding-block: 30px 64px;
