@@ -108,7 +108,7 @@
   display: grid;
   gap: 2px;
   margin: 2px 0 4px 17px;
-  padding-inline-start: 7px;
+  padding-inline-start: 6px;
   border-inline-start: 1px solid var(--sidebar-edge);
 }
 

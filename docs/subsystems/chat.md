@@ -51,7 +51,7 @@ console.log(result.text);
 
 ## 更多与聊天能力
 
-在「更多」或「助手」的子页点[主导航](../../web/src/SidebarQuickRail.tsx)的「AI 聊天」，[聊天页](../../web/src/AiChatPage.tsx)会切回原会话并保留草稿。顶栏只在普通聊天中显示会话标题，手机端保留侧栏开关。
+[聊天页](../../web/src/AiChatPage.tsx)侧栏展开「助手」后，用纯文字列出助手对话、日记和助手配置，文字与「助手」左对齐。在这些子页或「更多」中点[主导航](../../web/src/SidebarQuickRail.tsx)的「AI 聊天」可切回原会话并保留草稿。顶栏只在普通聊天中显示会话标题，手机端保留侧栏开关。
 
 侧栏「助手」、MCP 的 JSON 编辑区和格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。[性格调试](../../web/src/MascotPersonalityTester.tsx)从右下角快捷按钮或「助手配置」的测试开关打开，面板始终定位在快捷按钮旁。选择测试场景时，按一次 Esc 只关闭选项列表。
 

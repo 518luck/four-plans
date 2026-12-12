@@ -46,17 +46,14 @@ import {
 } from "react";
 import {
   ArrowUp,
-  BookOpen,
   Check,
   ChevronDown,
   Copy,
   Ellipsis,
-  MessageCircle,
   Mic,
   PanelLeft,
   Pencil,
   Plus,
-  Settings2,
   Smile,
   Square,
   Trash2,
@@ -826,11 +823,7 @@ export default function AiChatPage({
     "assistant-config": "助手配置",
     more: "更多",
   };
-  const assistantLinks = [
-    { id: "mascot", icon: MessageCircle },
-    { id: "diary", icon: BookOpen },
-    { id: "assistant-config", icon: Settings2 },
-  ] as const;
+  const assistantLinks = ["mascot", "diary", "assistant-config"] as const;
 
   return (
     <section
@@ -900,7 +893,7 @@ export default function AiChatPage({
             </CollapsibleTrigger>
             <CollapsibleContent>
               <div className="ai-chat-assistant-links">
-                {assistantLinks.map(({ id, icon: Icon }) => (
+                {assistantLinks.map((id) => (
                   <Button
                     variant="ghost"
                     key={id}
@@ -909,7 +902,7 @@ export default function AiChatPage({
                     aria-current={section === id ? "page" : undefined}
                     onClick={() => openSection(id)}
                   >
-                    <Icon size={14} aria-hidden="true" /> {pageLabel[id]}
+                    {pageLabel[id]}
                   </Button>
                 ))}
               </div>
