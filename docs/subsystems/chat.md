@@ -51,6 +51,8 @@ console.log(result.text);
 
 ## 更多与聊天能力
 
+在「更多」或「助手」的子页点[主导航](../../web/src/SidebarQuickRail.tsx)的「AI 聊天」，[聊天页](../../web/src/AiChatPage.tsx)会切回原会话并保留草稿。顶栏只在普通聊天中显示会话标题，手机端保留侧栏开关。
+
 侧栏「助手」、MCP 的 JSON 编辑区和格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。[性格调试](../../web/src/MascotPersonalityTester.tsx)从右下角快捷按钮或「助手配置」的测试开关打开，面板始终定位在快捷按钮旁。选择测试场景时，按一次 Esc 只关闭选项列表。
 
 [更多](../../web/src/ChatMorePanel.tsx) 分别挂载工具、MCP、技能和角色。切换标签保留未提交的 MCP 草稿。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。

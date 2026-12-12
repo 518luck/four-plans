@@ -863,21 +863,10 @@ export default function AiChatPage({
         >
           <PanelLeft size={19} />
         </Button>
-        {section !== "chat" ? (
-          <Button
-            variant="outline"
-            size="sm"
-            type="button"
-            onClick={() => openSection("chat")}
-          >
-            返回聊天
-          </Button>
-        ) : (
-          session && (
-            <span className="ai-chat-top-title" title={session.title}>
-              {session.title}
-            </span>
-          )
+        {section === "chat" && session && (
+          <span className="ai-chat-top-title" title={session.title}>
+            {session.title}
+          </span>
         )}
       </header>
 
