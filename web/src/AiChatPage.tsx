@@ -206,11 +206,14 @@ export default function AiChatPage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [section, setSection] = useState<ChatSection>("chat");
   const [moreTab, setMoreTab] = useState<ChatMoreTab>("tools");
+  const [roleSpace, setRoleSpace] = useState<AiChatSpace>("chat");
   const [voiceProviderId, setVoiceProviderId] = useState<string>();
   const [assistantOpen, setAssistantOpen] = useState(false);
   const [diaryOpened, setDiaryOpened] = useState(false);
   const inConversation = section === "chat" || section === "mascot";
   const space = section === "mascot" ? "mascot" : "chat";
+  const viewingMascotRoles =
+    section === "more" && moreTab === "roles" && roleSpace === "mascot";
   const showDiary = section === "diary";
   const { roles, roleLoadError } = config;
   const chatHistory = useChatHistory("chat", onUnauthorized);
@@ -354,8 +357,15 @@ export default function AiChatPage({
     onDestinationOpened();
   }, [destination, onDestinationOpened]);
 
+  // Toggling the default role can change which role the Worker assigns to the mascot.
+  const defaultRoleEnabled = roles?.find(
+    ({ id }) => id === config.settings?.persona,
+  )?.enabled;
+  const needsMascotConversation =
+    section === "mascot" ||
+    (viewingMascotRoles && !config.settings?.mascotPersona);
   useEffect(() => {
-    if (section !== "mascot" || waitingForMascot) return;
+    if (!needsMascotConversation || waitingForMascot) return;
     let day = beijingDate();
     let load: AbortController | undefined;
     function refresh() {
@@ -391,9 +401,10 @@ export default function AiChatPage({
     };
   }, [
     config.settings?.mascotPersona,
+    defaultRoleEnabled,
     mascotReload,
+    needsMascotConversation,
     onUnauthorized,
-    section,
     waitingForMascot,
   ]);
 
@@ -415,6 +426,8 @@ export default function AiChatPage({
   }
 
   function openSection(next: ChatSection) {
+    if (next === "more" && section !== "more")
+      setRoleSpace(section === "chat" ? "chat" : "mascot");
     setSection(next);
     if (next !== "assistant-config") setVoiceProviderId(undefined);
     setDrawerOpen(false);
@@ -484,13 +497,10 @@ export default function AiChatPage({
     openSection("chat");
   }
 
-  function newChat(role?: string) {
+  function newChat() {
     selection.current++;
     setChatLoadingId(null);
-    patchConversation(
-      { ...emptyConversation, options: role ? { persona: role } : {} },
-      "chat",
-    );
+    patchConversation(emptyConversation, "chat");
     clearComposer();
     openSection("chat");
   }
@@ -927,7 +937,7 @@ export default function AiChatPage({
             type="button"
             className="ai-chat-new"
             disabled={Boolean(pendingSend) || saving}
-            onClick={() => newChat()}
+            onClick={newChat}
           >
             <Plus size={16} aria-hidden="true" /> 新聊天
           </Button>
@@ -1005,8 +1015,11 @@ export default function AiChatPage({
           tab={moreTab}
           onTabChange={setMoreTab}
           config={config}
-          onUseRole={newChat}
-          canStartChat={!busy}
+          selectedRoleId={
+            viewingMascotRoles
+              ? (config.settings?.mascotPersona ?? mascotConversation?.persona)
+              : persona
+          }
           onUnauthorized={onUnauthorized}
         />
         <div

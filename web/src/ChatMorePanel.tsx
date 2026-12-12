@@ -27,16 +27,14 @@ export default function ChatMorePanel({
   tab,
   onTabChange,
   config,
-  onUseRole,
-  canStartChat,
+  selectedRoleId,
   onUnauthorized,
 }: {
   visible: boolean;
   tab: ChatMoreTab;
   onTabChange: (tab: ChatMoreTab) => void;
   config: MascotSettingsState;
-  onUseRole: (id: string) => void;
-  canStartChat: boolean;
+  selectedRoleId?: string;
   onUnauthorized: () => void;
 }) {
   const searchInput = useRef<HTMLInputElement>(null);
@@ -139,8 +137,7 @@ export default function ChatMorePanel({
             onRetry={config.reload}
             onSave={config.saveRole}
             onToggle={config.setRoleEnabled}
-            onUse={onUseRole}
-            canStartChat={canStartChat}
+            selectedRoleId={selectedRoleId}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>

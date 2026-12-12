@@ -1,11 +1,12 @@
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useId, useState, type FormEvent } from "react";
-import { MessageCircle, Pencil, Plus } from "lucide-react";
+import { Check, Pencil, Plus } from "lucide-react";
 import {
   AI_CHAT_ROLE_LIMITS,
   type AiChatRole,
@@ -24,8 +25,7 @@ export default function AiChatRolesPanel({
   onRetry,
   onSave,
   onToggle,
-  onUse,
-  canStartChat,
+  selectedRoleId,
   onUnauthorized,
 }: {
   visible: boolean;
@@ -35,8 +35,7 @@ export default function AiChatRolesPanel({
   onRetry: () => void;
   onSave: (input: AiChatRoleInput, id?: string) => Promise<AiChatRole>;
   onToggle: (id: string, enabled: boolean) => Promise<AiChatRole>;
-  onUse: (id: string) => void;
-  canStartChat: boolean;
+  selectedRoleId?: string;
   onUnauthorized: () => void;
 }) {
   const headingId = useId();
@@ -247,6 +246,18 @@ export default function AiChatRolesPanel({
                     }
                     footer={
                       <>
+                        {role.id === selectedRoleId && (
+                          <Badge
+                            className="ms-auto"
+                            variant={role.enabled ? "default" : "outline"}
+                          >
+                            <Check
+                              data-icon="inline-start"
+                              aria-hidden="true"
+                            />
+                            {role.enabled ? "已选中" : "已选中 · 已停用"}
+                          </Badge>
+                        )}
                         <Button
                           variant="ghost"
                           size="sm"
@@ -257,20 +268,6 @@ export default function AiChatRolesPanel({
                         >
                           <Pencil data-icon="inline-start" aria-hidden="true" />
                           编辑
-                        </Button>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          type="button"
-                          onClick={() => onUse(role.id)}
-                          disabled={!role.enabled || !canStartChat || saving}
-                          aria-label={`使用${role.name}开始聊天`}
-                        >
-                          <MessageCircle
-                            data-icon="inline-start"
-                            aria-hidden="true"
-                          />
-                          开始聊天
                         </Button>
                       </>
                     }
