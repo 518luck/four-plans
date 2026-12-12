@@ -38,7 +38,6 @@ export default function ChatMorePanel({
       hidden={!visible}
       aria-label="更多"
     >
-      <h1>更多</h1>
       <Tabs
         value={tab}
         onValueChange={(next) => {

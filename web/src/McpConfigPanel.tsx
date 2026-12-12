@@ -1,15 +1,32 @@
+import { Badge } from "@/components/ui/badge";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { useEffect, useMemo, useState } from "react";
-import { Plug, Plus } from "lucide-react";
+import {
+  Braces,
+  ChevronDown,
+  Info,
+  Pencil,
+  Plug,
+  Plus,
+  ShieldCheck,
+} from "lucide-react";
 import {
   mcpAllowedTools,
   parseMcpConfig,
@@ -70,9 +87,7 @@ export default function McpConfigPanel({
     }
   }, [draft]);
   const servers = parsed && Object.entries(parsed.mcpServers);
-  const unsupported = servers?.filter(
-    ([, server]) => !("url" in server) || server.type === "sse",
-  );
+  const dirty = baseline !== undefined && draft !== baseline;
 
   useEffect(() => {
     if (!visible || baseline !== undefined) return;
@@ -96,7 +111,7 @@ export default function McpConfigPanel({
   }, [visible, baseline, reload, onUnauthorized]);
 
   async function save() {
-    if (saving || baseline === undefined || draft === baseline) return;
+    if (saving || !dirty) return;
     setSaving(true);
     setFeedback(undefined);
     try {
@@ -110,7 +125,7 @@ export default function McpConfigPanel({
       setBaseline(text);
       setFeedback({
         error: false,
-        text: `已保存 ${Object.keys(saved.mcpServers).length} 个服务器配置`,
+        text: `已保存 ${Object.keys(saved.mcpServers).length} 个服务的配置`,
       });
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
@@ -148,10 +163,7 @@ export default function McpConfigPanel({
       );
       parseMcpConfig(next);
       setDraft(next);
-      setFeedback({
-        error: false,
-        text: "已添加到草稿，点击「保存配置」提交。",
-      });
+      setFeedback(undefined);
       setNewServer(null);
     } catch (error) {
       setAddError((error as Error).message);
@@ -170,7 +182,7 @@ export default function McpConfigPanel({
     );
     parseMcpConfig(next);
     setDraft(next);
-    setFeedback({ error: false, text: "已修改草稿，点击「保存配置」提交。" });
+    setFeedback(undefined);
   }
 
   return (
@@ -185,31 +197,64 @@ export default function McpConfigPanel({
           void save();
         }}
       >
-        <div>
-          <header className="ai-chat-catalog-heading">
-            <div>
-              <h2 id="mcp-config-title">MCP 服务</h2>
-              <p>连接 AI 聊天可按需调用的外部工具。</p>
-            </div>
-            <Button
-              size="sm"
-              type="button"
-              disabled={baseline === undefined || saving}
-              onClick={() => {
-                try {
-                  parseMcpConfig(draft);
-                  setAddError("");
-                  setNewServer({ name: "", url: "", allowedTools: "" });
-                } catch (error) {
-                  setFeedback({ error: true, text: (error as Error).message });
-                }
-              }}
-            >
-              <Plus data-icon="inline-start" aria-hidden="true" /> 添加服务
-            </Button>
-          </header>
+        <div className="mcp-config-body">
+          <Collapsible open={showJson} onOpenChange={setShowJson}>
+            <header className="ai-chat-catalog-heading">
+              <h1 id="mcp-config-title">MCP 服务</h1>
+              <p>通过 Streamable HTTP 连接外部服务，供助手按需调用。</p>
+              <div className="ai-chat-catalog-actions">
+                <CollapsibleTrigger
+                  render={<Button type="button" variant="outline" size="sm" />}
+                  disabled={baseline === undefined}
+                >
+                  <Braces data-icon="inline-start" aria-hidden="true" />
+                  {showJson ? "收起 JSON" : "编辑 JSON"}
+                </CollapsibleTrigger>
+                <Button
+                  size="sm"
+                  type="button"
+                  disabled={baseline === undefined || saving}
+                  onClick={() => {
+                    try {
+                      parseMcpConfig(draft);
+                      setAddError("");
+                      setNewServer({ name: "", url: "", allowedTools: "" });
+                    } catch (error) {
+                      setFeedback({
+                        error: true,
+                        text: (error as Error).message,
+                      });
+                    }
+                  }}
+                >
+                  <Plus data-icon="inline-start" aria-hidden="true" /> 添加服务
+                </Button>
+              </div>
+            </header>
+            <CollapsibleContent keepMounted id="mcp-config-json">
+              <Field className="mcp-config-label">
+                <FieldLabel htmlFor="mcp-config-source">
+                  完整配置 JSON
+                </FieldLabel>
+                <Textarea
+                  id="mcp-config-source"
+                  value={draft}
+                  onChange={({ target }) => {
+                    setDraft(target.value);
+                    setFeedback(undefined);
+                  }}
+                  placeholder={example}
+                  disabled={baseline === undefined || saving}
+                  aria-describedby="mcp-config-hint"
+                  spellCheck={false}
+                  autoComplete="off"
+                  autoCapitalize="off"
+                />
+              </Field>
+            </CollapsibleContent>
+          </Collapsible>
           {servers?.length ? (
-            <ul className="ai-chat-catalog">
+            <ul className="ai-chat-catalog" aria-label="MCP 服务列表">
               {servers.map(([name, server]) => {
                 const remote = "url" in server;
                 const supported = remote && server.type !== "sse";
@@ -218,45 +263,31 @@ export default function McpConfigPanel({
                 return (
                   <li key={name} className="ai-chat-catalog-row">
                     <span className="ai-chat-catalog-icon">
-                      <Plug size={16} aria-hidden="true" />
+                      <Plug size={19} aria-hidden="true" />
                     </span>
-                    <div>
-                      <h3>{name}</h3>
-                      <p>
-                        {supported
-                          ? "HTTP"
-                          : remote
-                            ? "SSE · 仅保存"
-                            : "stdio · 仅保存"}
-                        {remote ? ` · ${server.url}` : ""}
-                      </p>
-                      {needsAuthorization && <p>尚未授权工具</p>}
+                    <div className="ai-chat-catalog-detail">
+                      <h2>
+                        {name}
+                        <Badge variant="outline">
+                          {supported ? "HTTP" : remote ? "SSE" : "stdio"}
+                        </Badge>
+                      </h2>
+                      {remote && <p title={server.url}>{server.url}</p>}
+                      {!supported && <p>仅保存配置，聊天时不会连接此服务。</p>}
+                      {needsAuthorization && <p>尚未授权工具，仅保存配置。</p>}
                       {allowed.length > 0 && (
-                        <p title={allowed.join("、")}>
-                          已授权 · {allowed.join("、")}
+                        <p
+                          className="mcp-config-tools"
+                          title={allowed.join("、")}
+                        >
+                          <ShieldCheck size={14} aria-hidden="true" />
+                          已授权 <code>{allowed.join("、")}</code>
                         </p>
                       )}
                     </div>
                     <div className="ai-chat-catalog-actions">
-                      {supported && !needsAuthorization && (
-                        <Switch
-                          checked={server.enabled !== false}
-                          aria-label={`启用${name}`}
-                          disabled={saving}
-                          onCheckedChange={(enabled) => {
-                            try {
-                              updateServer(name, { ...server, enabled });
-                            } catch (cause) {
-                              setFeedback({
-                                error: true,
-                                text: (cause as Error).message,
-                              });
-                            }
-                          }}
-                        />
-                      )}
                       <Button
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
                         type="button"
                         aria-label={`${needsAuthorization ? "配置授权工具" : "编辑"}${name}`}
@@ -270,80 +301,78 @@ export default function McpConfigPanel({
                           });
                         }}
                       >
+                        <Pencil data-icon="inline-start" aria-hidden="true" />
                         {needsAuthorization ? "配置授权工具" : "编辑"}
                       </Button>
                     </div>
+                    {supported && !needsAuthorization && (
+                      <Switch
+                        checked={server.enabled !== false}
+                        aria-label={`启用${name}`}
+                        disabled={saving}
+                        onCheckedChange={(enabled) => {
+                          try {
+                            updateServer(name, { ...server, enabled });
+                          } catch (cause) {
+                            setFeedback({
+                              error: true,
+                              text: (cause as Error).message,
+                            });
+                          }
+                        }}
+                      />
+                    )}
                   </li>
                 );
               })}
             </ul>
           ) : (
             servers && (
-              <p className="ai-chat-catalog-message">
-                还没有 MCP 服务。可以添加服务或粘贴 JSON 配置。
-              </p>
+              <Empty className="border">
+                <EmptyHeader>
+                  <EmptyMedia variant="icon">
+                    <Plug />
+                  </EmptyMedia>
+                  <EmptyTitle>还没有 MCP 服务</EmptyTitle>
+                  <EmptyDescription>
+                    添加远程服务，或粘贴已有的 JSON 配置。
+                  </EmptyDescription>
+                </EmptyHeader>
+              </Empty>
             )
           )}
-          <Collapsible open={showJson} onOpenChange={setShowJson}>
-            <CollapsibleTrigger
-              render={
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="mcp-config-json-toggle"
-                />
-              }
-            >
-              {showJson ? "收起 JSON" : "编辑完整 JSON"}
-            </CollapsibleTrigger>
-            <CollapsibleContent keepMounted id="mcp-config-json">
-              <Label className="mcp-config-label">
-                <span>MCP 配置 JSON</span>
-                <Textarea
-                  value={draft}
-                  onChange={({ target }) => {
-                    setDraft(target.value);
-                    setFeedback(undefined);
-                  }}
-                  placeholder={example}
-                  disabled={baseline === undefined || saving}
-                  aria-describedby="mcp-config-hint"
-                  spellCheck={false}
-                  autoComplete="off"
-                  autoCapitalize="off"
-                />
-              </Label>
-            </CollapsibleContent>
-          </Collapsible>
-          <p id="mcp-config-hint" className="mcp-config-hint">
-            聊天支持 Streamable HTTP。请在 <code>allowedTools</code>{" "}
-            中只列出你信任且允许自动调用的只读工具。未授权工具的自定义服务仅保存配置。
-          </p>
-          {Boolean(unsupported?.length) && (
-            <p className="mcp-config-hint" role="status">
-              {unsupported?.map(([name]) => `「${name}」`).join("、")}使用 SSE
-              或 stdio，当前仅保存配置，聊天运行时不会连接。
-            </p>
-          )}
           <Collapsible className="mcp-config-example">
-            <CollapsibleTrigger render={<Button variant="ghost" />}>
-              查看格式示例
-            </CollapsibleTrigger>
+            <div className="mcp-config-help">
+              <p id="mcp-config-hint" className="ai-chat-catalog-note">
+                <Info size={15} aria-hidden="true" />
+                <span>
+                  <code>allowedTools</code> 只填写允许自动调用的可信只读工具。
+                </span>
+              </p>
+              <CollapsibleTrigger
+                render={<Button type="button" size="sm" variant="ghost" />}
+              >
+                查看格式示例
+                <ChevronDown data-icon="inline-end" aria-hidden="true" />
+              </CollapsibleTrigger>
+            </div>
             <CollapsibleContent>
               <pre>{example}</pre>
             </CollapsibleContent>
           </Collapsible>
+        </div>
+        {(dirty || feedback || baseline === undefined) && (
           <footer className="mcp-config-footer">
             <span
               className={
-                feedback?.error ? "mcp-config-error" : "mcp-config-hint"
+                feedback?.error ? "ai-chat-catalog-error" : "mcp-config-hint"
               }
               role={feedback?.error ? "alert" : "status"}
             >
               {feedback?.text ??
-                (baseline === undefined ? "正在读取配置…" : "")}
+                (baseline === undefined ? "正在读取配置…" : "有未保存的修改")}
             </span>
-            {baseline === undefined && feedback?.error ? (
+            {baseline === undefined && feedback?.error && (
               <Button
                 variant="outline"
                 size="sm"
@@ -352,19 +381,14 @@ export default function McpConfigPanel({
               >
                 重试
               </Button>
-            ) : (
-              <Button
-                size="sm"
-                type="submit"
-                disabled={
-                  baseline === undefined || saving || draft === baseline
-                }
-              >
+            )}
+            {dirty && (
+              <Button size="sm" type="submit" disabled={saving}>
                 {saving ? "正在保存…" : "保存配置"}
               </Button>
             )}
           </footer>
-        </div>
+        )}
       </form>
       {visible && editing && (
         <Modal title={`编辑 ${editing.name}`} onClose={() => setEditing(null)}>
@@ -387,6 +411,7 @@ export default function McpConfigPanel({
             <Label>
               服务配置 JSON
               <Textarea
+                className="mcp-server-json"
                 data-autofocus
                 rows={8}
                 required
@@ -403,11 +428,11 @@ export default function McpConfigPanel({
               </p>
             )}
             {editError && (
-              <p className="ai-chat-role-error" role="alert">
+              <p className="ai-chat-catalog-error" role="alert">
                 {editError}
               </p>
             )}
-            <footer className="ai-chat-role-actions">
+            <footer className="modal-footer">
               <Button
                 variant="outline"
                 size="sm"
@@ -468,7 +493,7 @@ export default function McpConfigPanel({
               />
             </Label>
             {addError && (
-              <p className="mcp-config-error" role="alert">
+              <p className="ai-chat-catalog-error" role="alert">
                 {addError}
               </p>
             )}

@@ -1,10 +1,11 @@
+import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useId, useState, type FormEvent } from "react";
-import { Plus, UserRound } from "lucide-react";
+import { MessageCircle, Pencil, Plus } from "lucide-react";
 import {
   AI_CHAT_ROLE_LIMITS,
   type AiChatRole,
@@ -95,12 +96,8 @@ export default function AiChatRolesPanel({
   return (
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
-        <div>
-          <h2 id={headingId}>角色</h2>
-          <p>
-            停用后，助手不再使用该角色的指令。聊天记录和工具、MCP、技能配置都会保留。
-          </p>
-        </div>
+        <h1 id={headingId}>角色</h1>
+        <p>角色决定助手的身份和回答方式。停用角色会保留聊天记录和其他配置。</p>
         <Button
           size="sm"
           type="button"
@@ -150,6 +147,7 @@ export default function AiChatRolesPanel({
               角色指令
               <Textarea
                 required
+                className="min-h-32"
                 rows={7}
                 maxLength={AI_CHAT_ROLE_LIMITS.instructions}
                 placeholder="写下角色要做什么，以及你希望它怎么回答。"
@@ -161,11 +159,11 @@ export default function AiChatRolesPanel({
               />
             </Label>
             {error && (
-              <p className="ai-chat-role-error" role="alert">
+              <p className="ai-chat-catalog-error" role="alert">
                 {error}
               </p>
             )}
-            <footer className="ai-chat-role-actions">
+            <footer className="modal-footer">
               <Button
                 variant="outline"
                 size="sm"
@@ -189,12 +187,12 @@ export default function AiChatRolesPanel({
         </Modal>
       )}
       {!draft && error && (
-        <p className="ai-chat-role-error" role="alert">
+        <p className="ai-chat-catalog-error" role="alert">
           {error}
         </p>
       )}
       {loadError ? (
-        <p className="ai-chat-role-error" role="alert">
+        <p className="ai-chat-catalog-error" role="alert">
           {loadError}{" "}
           <Button
             variant="ghost"
@@ -214,26 +212,29 @@ export default function AiChatRolesPanel({
           if (!items?.length) return null;
           return (
             <div key={name} className="ai-chat-role-group">
-              <h3>{name}</h3>
+              <h2>{name}</h2>
               <ul className="ai-chat-catalog" aria-label={name}>
                 {items.map((role) => (
                   <li key={role.id} className="ai-chat-catalog-row">
-                    <span className="ai-chat-catalog-icon">
-                      <UserRound size={16} aria-hidden="true" />
-                    </span>
-                    <div>
-                      <h4>{role.name}</h4>
+                    <Avatar aria-hidden="true" size="lg">
+                      <AvatarFallback>
+                        {Array.from(role.name)[0]}
+                      </AvatarFallback>
+                    </Avatar>
+                    <div className="ai-chat-catalog-detail">
+                      <h3>{role.name}</h3>
                       <p>{role.description || role.instructions}</p>
                     </div>
-                    <div className="ai-chat-catalog-actions justify-self-start">
+                    <div className="ai-chat-catalog-actions">
                       <Button
-                        variant="outline"
+                        variant="ghost"
                         size="sm"
                         type="button"
                         onClick={() => edit(role)}
                         disabled={saving}
                         aria-label={`编辑角色：${role.name}`}
                       >
+                        <Pencil data-icon="inline-start" aria-hidden="true" />
                         编辑
                       </Button>
                       <Button
@@ -244,21 +245,24 @@ export default function AiChatRolesPanel({
                         disabled={!role.enabled || !canStartChat || saving}
                         aria-label={`使用${role.name}开始聊天`}
                       >
+                        <MessageCircle
+                          data-icon="inline-start"
+                          aria-hidden="true"
+                        />
                         开始聊天
                       </Button>
-                      <Switch
-                        className="ml-2"
-                        checked={role.enabled}
-                        disabled={saving}
-                        aria-label={`启用角色：${role.name}`}
-                        onCheckedChange={(enabled) =>
-                          void save(
-                            enabled ? "启用" : "停用",
-                            onToggle(role.id, enabled),
-                          )
-                        }
-                      />
                     </div>
+                    <Switch
+                      checked={role.enabled}
+                      disabled={saving}
+                      aria-label={`启用角色：${role.name}`}
+                      onCheckedChange={(enabled) =>
+                        void save(
+                          enabled ? "启用" : "停用",
+                          onToggle(role.id, enabled),
+                        )
+                      }
+                    />
                   </li>
                 ))}
               </ul>

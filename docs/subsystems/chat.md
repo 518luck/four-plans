@@ -55,10 +55,10 @@ console.log(result.text);
 
 侧栏「助手」、MCP 的 JSON 编辑区和格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。[性格调试](../../web/src/MascotPersonalityTester.tsx)从右下角快捷按钮或「助手配置」的测试开关打开，面板始终定位在快捷按钮旁。选择测试场景时，按一次 Esc 只关闭选项列表。
 
-[更多](../../web/src/ChatMorePanel.tsx) 分别挂载工具、MCP、技能和角色。切换标签保留未提交的 MCP 草稿。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。
+从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能和角色四个标签。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。
 
 - [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。接口只接受开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的工具均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用看板的持久计划补齐规则，只返回今天和三天计划中的前六条。
-- [MCP](../../cloudflare/src/mcpTools.ts) 单独从 [mcp_config](../../cloudflare/src/mcpConfig.ts) 读取服务。仅连接已启用、有授权列表的 Streamable HTTP 服务，只暴露获准且未声明为可写的工具。单个服务连接失败时，其他来源仍可用。
+- [MCP 配置页](../../web/src/McpConfigPanel.tsx)的服务列表和 JSON 编辑器共用草稿。草稿与已保存配置不同时显示「保存配置」，点击后通过 `PUT /api/settings/mcp` 提交。切换标签或保存失败时保留草稿。[聊天运行时](../../cloudflare/src/mcpTools.ts)从 [mcp_config](../../cloudflare/src/mcpConfig.ts) 读取服务。仅连接已启用、有授权列表的 Streamable HTTP 服务，只暴露获准且未声明为可写的工具。单个服务连接失败时，其他来源仍可用。
 - [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
@@ -75,6 +75,8 @@ console.log(result.text);
 [ChatMarkdown](../../web/src/ChatMarkdown.tsx) 仅在预览时补齐未闭合的 Markdown，只让新增文字淡入。聊天页保留同一条回复，由 `MessageScroller` 跟随内容增长，向上翻阅时暂停跟随。收到 `done` 后以服务端保存的原文为准，复制和朗读也使用原文。停止成功、报错或断流会撤下预览并保留输入。
 
 ## 验证
+
+在桌面和手机上打开「更多」，用点击和方向键切换四个标签，检查每页只有一个可见主标题。修改 MCP 开关，切换标签再返回，确认草稿仍在。展开「编辑 JSON」后检查保存栏是否可用，保存并刷新后核对开关状态。
 
 独立验证可在项目根目录运行 `node --test cloudflare/test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
 

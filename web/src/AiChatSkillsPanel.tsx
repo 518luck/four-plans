@@ -95,12 +95,10 @@ export default function AiChatSkillsPanel({
   return (
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
-        <div>
-          <h2 id={headingId}>技能</h2>
-          <p>
-            助手按需读取已启用的技能。导入同名技能会更新内容并保留开关状态。
-          </p>
-        </div>
+        <h1 id={headingId}>技能</h1>
+        <p>
+          助手按需读取已启用的技能。导入同名技能会更新内容，保留原有开关状态。
+        </p>
         <Input
           ref={fileInput}
           type="file"
@@ -178,6 +176,7 @@ export default function AiChatSkillsPanel({
               技能指令（Markdown）
               <Textarea
                 required
+                className="min-h-32"
                 rows={7}
                 placeholder="写下执行步骤、输出要求或示例。"
                 value={draft.instructions}
@@ -188,11 +187,11 @@ export default function AiChatSkillsPanel({
               />
             </Label>
             {error && (
-              <p className="ai-chat-role-error" role="alert">
+              <p className="ai-chat-catalog-error" role="alert">
                 {error}
               </p>
             )}
-            <footer className="ai-chat-role-actions">
+            <footer className="modal-footer">
               <Button
                 variant="outline"
                 size="sm"
@@ -219,12 +218,12 @@ export default function AiChatSkillsPanel({
         </Modal>
       )}
       {!draft && error && (
-        <p className="ai-chat-role-error" role="alert">
+        <p className="ai-chat-catalog-error" role="alert">
           {error}
         </p>
       )}
       {loadError ? (
-        <p className="ai-chat-role-error" role="alert">
+        <p className="ai-chat-catalog-error" role="alert">
           {loadError}{" "}
           <Button
             variant="ghost"
@@ -244,10 +243,10 @@ export default function AiChatSkillsPanel({
           {skills.map(({ name, description, enabled }) => (
             <li className="ai-chat-catalog-row" key={name}>
               <span className="ai-chat-catalog-icon">
-                <Sparkles size={16} aria-hidden="true" />
+                <Sparkles size={19} aria-hidden="true" />
               </span>
-              <div>
-                <h3 title={name}>{name}</h3>
+              <div className="ai-chat-catalog-detail">
+                <h2 title={name}>{name}</h2>
                 <p title={description}>{description}</p>
               </div>
               <Switch

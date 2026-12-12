@@ -4,6 +4,7 @@ import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
   CigaretteOff,
+  Info,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -50,12 +51,8 @@ export default function AiChatToolsPanel({
   return (
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
-        <div>
-          <h2 id={headingId}>内置工具</h2>
-          <p>
-            开启后，AI 按需调用。关闭后，该工具和对应记录不再加入 AI 上下文。
-          </p>
-        </div>
+        <h1 id={headingId}>内置工具</h1>
+        <p>助手只会按需调用已开启的工具，读取对应的计划或戒烟记录。</p>
         {saving && (
           <span role="status" className="ai-chat-catalog-message">
             正在保存…
@@ -87,12 +84,12 @@ export default function AiChatToolsPanel({
               return (
                 <li key={name} className="ai-chat-catalog-row ai-chat-tool-row">
                   <span className="ai-chat-catalog-icon">
-                    <Icon size={16} aria-hidden="true" />
+                    <Icon size={19} aria-hidden="true" />
                   </span>
-                  <div>
-                    <h3>
+                  <div className="ai-chat-catalog-detail">
+                    <h2>
                       {label} <code>{name}</code>
-                    </h3>
+                    </h2>
                     <p id={`${headingId}-${name}`}>{description}</p>
                   </div>
                   <Switch
@@ -108,8 +105,9 @@ export default function AiChatToolsPanel({
               );
             })}
           </ul>
-          <p className="ai-chat-catalog-message ai-chat-tool-hint">
-            普通聊天和多云共用这些设置。修改会自动保存，下一条消息生效。
+          <p className="ai-chat-catalog-note">
+            <Info size={15} aria-hidden="true" />
+            普通聊天和多云共用这些设置。修改会自动保存，从下一条消息起生效。
           </p>
         </>
       )}
