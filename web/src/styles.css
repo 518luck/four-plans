@@ -1267,12 +1267,18 @@ summary {
 .chat-model:is(:hover, [aria-expanded="true"]) {
   background: transparent;
 }
+@property --chat-effort {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 0%;
+}
 .chat-model-meter {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: conic-gradient(var(--muted) var(--fill), var(--border) 0);
+  background: conic-gradient(var(--muted) var(--chat-effort), var(--border) 0);
   mask: radial-gradient(circle, transparent 3.5px, black 4px);
+  transition: --chat-effort 180ms ease-out;
 }
 .chat-model-summary {
   display: flex;
@@ -1285,15 +1291,15 @@ summary {
 .chat-model-list [data-highlighted] {
   background: color-mix(in srgb, currentColor 7%, transparent);
 }
-.chat-model-summary svg {
-  width: 13px;
-  height: 13px;
-}
 .chat-model-name {
   max-width: 132px;
 }
 .chat-model-level {
   color: var(--muted);
+}
+.chat-model-level,
+.chat-model-header [data-slot="popover-title"] {
+  transition: color 180ms ease-out;
 }
 @container (max-width: 450px) {
   .chat-model-meter {
@@ -1358,10 +1364,22 @@ summary {
   width: 11px;
   height: 11px;
 }
+@property --chat-peak {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
 .chat-model-strength {
+  --slide: 230ms cubic-bezier(0.25, 0.65, 0.28, 1);
   display: flex;
   height: 28px;
   align-items: center;
+}
+.chat-model-strength[data-sliding="true"] {
+  --slide: 135ms ease-out;
+}
+.chat-model-panel[data-starting-style] .chat-model-strength {
+  --slide: 0s;
 }
 .chat-model-strength [data-slot="slider-track"] {
   height: 24px;
@@ -1378,10 +1396,22 @@ summary {
   opacity: 0.24;
 }
 .chat-model-strength [data-slot="slider-range"] {
+  overflow: hidden;
   background:
+    linear-gradient(
+        100deg,
+        rgb(51 28 90 / var(--chat-peak)) 10%,
+        rgb(128 87 175 / var(--chat-peak)) 50%,
+        rgb(73 49 111 / var(--chat-peak)) 90%
+      )
+      center / 135% 100%,
     radial-gradient(circle at 8% 67%, #fff5 1px, transparent 1.4px),
     radial-gradient(circle at 54% 30%, #fffb 0.8px, transparent 1.3px),
-    radial-gradient(circle at 62% 80%, #fffb 1.3px, transparent 1.8px), #3285d7;
+    radial-gradient(circle at 62% 80%, #fffb 1.3px, transparent 1.8px),
+    #3285d7;
+  transition:
+    width var(--slide),
+    --chat-peak 180ms ease-out;
 }
 .chat-model-strength [data-slot="slider-thumb"] {
   width: 28px;
@@ -1391,14 +1421,16 @@ summary {
   background: white;
   box-shadow: 0 1px 4px rgb(0 0 0 / 14%);
   cursor: grab;
+  transition:
+    inset-inline-start var(--slide),
+    box-shadow 150ms ease-out;
 }
 .chat-model[data-at-max="true"] .chat-model-level,
 .chat-model-panel[data-at-max="true"] [data-slot="popover-title"] {
   color: light-dark(#6934a4, #c698ff);
 }
 .chat-model-panel[data-at-max="true"] [data-slot="slider-range"] {
-  background: linear-gradient(100deg, #331c5a 10%, #8057af 50%, #49316f 90%)
-    center / 135% 100%;
+  --chat-peak: 1;
   animation: chat-model-glow 4s ease-in-out infinite alternate;
 }
 /* Each layer repeats twice so the stars cross the track without a jump. */
@@ -1451,11 +1483,11 @@ summary {
 }
 @keyframes chat-model-twinkle {
   from {
-    opacity: 0.55;
+    opacity: calc(var(--chat-peak) * 0.55);
     transform: translateY(-2px);
   }
   to {
-    opacity: 1;
+    opacity: var(--chat-peak);
     transform: translateY(2px);
   }
 }
