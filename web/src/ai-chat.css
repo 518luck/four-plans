@@ -290,11 +290,9 @@
 
 .ai-chat-more-page {
   container: chat-more / inline-size;
-  width: 100%;
-  max-width: calc(900px + 2 * var(--workspace-gutter));
-  margin-inline: auto;
   /* 让卡片的滚动区域避开右下角的性格快捷按钮。 */
-  padding-block: 14px calc(62px + env(safe-area-inset-bottom));
+  padding-block: var(--workspace-section-top)
+    calc(62px + env(safe-area-inset-bottom));
 }
 
 .ai-chat-more-page > [data-slot="tabs"] {

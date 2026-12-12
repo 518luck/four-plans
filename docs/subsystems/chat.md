@@ -79,7 +79,7 @@ console.log(result.text);
 
 侧栏「助手」和 MCP 配置中的格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。[性格调试](../../web/src/MascotPersonalityTester.tsx)从右下角快捷按钮或「助手配置」的「性格测试」打开，面板始终定位在快捷按钮旁。选择测试场景时，按一次 Esc 只关闭选项列表。「沉默寡言」只提供到点提醒测试和回复、提醒文案调整。
 
-从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色和[定时任务](scheduled-tasks.md)五个标签。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时任务由 Worker 运行，不占用单轮聊天的工具次数。
+从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色和[定时任务](scheduled-tasks.md)五个标签。标签栏和各页内容沿用[工作区](../../web/src/ai-chat.css)的宽度与边距，与计划总览对齐。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时任务由 Worker 运行，不占用单轮聊天的工具次数。
 
 五页共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，MCP 编辑和保存始终使用完整配置。
 
