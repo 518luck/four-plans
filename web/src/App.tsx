@@ -1850,7 +1850,6 @@ export default function App() {
               board={sync === "synced" ? currentBoard : null}
               onOverview={view === "board"}
               username={session.user.username}
-              allowOpening={mascotAppearance.proactive}
               openingBlocked={Boolean(
                 busy || editor || remove || purge || showRules || activeDrag,
               )}

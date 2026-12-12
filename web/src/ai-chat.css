@@ -281,6 +281,13 @@
   letter-spacing: -0.025em;
 }
 
+.ai-chat-assistant-config {
+  width: 100%;
+  max-width: calc(680px + 2 * var(--workspace-gutter));
+  margin-inline: auto;
+  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+}
+
 .ai-chat-more-page {
   container: chat-more / inline-size;
   width: 100%;

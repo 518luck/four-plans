@@ -3,6 +3,7 @@ import type {
   SmallTalkScene,
 } from "../../shared/contracts";
 import {
+  canInitiateChat,
   isPersonality,
   personalities,
   personalityLimits,
@@ -105,6 +106,7 @@ export async function generateSmallTalk(
     personality = id;
     tuning = { ...tuning, voice, smallTalkGuide: guide };
   }
+  if (!canInitiateChat(personality)) return bad("沉默寡言不会主动搭话");
   const provider = await requireLlmProvider(db, settings);
   const { role } = await resolveMascotRole(db, settings);
   const spec = provider.models.find(({ id }) => id === settings.model);

@@ -204,8 +204,9 @@ export default function MascotChatProfile({
           <ProfileMenu
             label="性格"
             icon={Smile}
-            value={customRole ? "跟随角色" : personalities[personality].label}
-            disabled={settingsDisabled || Boolean(customRole)}
+            value={personalities[personality].label}
+            detail={customRole ? "回复口吻跟随角色" : undefined}
+            disabled={settingsDisabled}
           >
             <DropdownMenuGroup>
               <DropdownMenuRadioGroup

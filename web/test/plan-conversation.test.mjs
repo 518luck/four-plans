@@ -11,6 +11,7 @@ import {
 } from "../../shared/planConversation.mts";
 
 import {
+  canInitiateChat,
   conversationPaces,
   personalities,
 } from "../../shared/mascotPersonalities.mts";
@@ -249,7 +250,7 @@ test("a deferred reminder window does not replay yesterday's reminders after mid
   );
 });
 
-test("each personality uses its own plan templates", () => {
+test("all personalities keep reminders, only quiet skips the focus invitation", () => {
   for (const id of Object.keys(personalities)) {
     const board = {
       date,
@@ -262,7 +263,11 @@ test("each personality uses its own plan templates", () => {
       due.text.includes(reminder.title) &&
         due.text.includes(reminder.reminderTime),
     );
-    const starred = chooseOpening(board, seen, now, now, true, id);
+    const starred = chooseOpening(board, seen, now, now, canInitiateChat(id), id);
+    if (id === "quiet") {
+      assert.equal(starred, null);
+      continue;
+    }
     assert.equal(starred.opening.kind, "focus");
     assert.ok(starred.text.includes(focus.title));
   }

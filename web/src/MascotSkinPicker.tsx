@@ -356,12 +356,12 @@ export default function MascotSkinPicker({ theme, appearance }: Props) {
       <Button
         variant="ghost"
         type="button"
-        className="skin-setting-trigger"
+        size="sm"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
         名字与皮肤
-        <ChevronRight size={14} aria-hidden="true" />
+        <ChevronRight data-icon="inline-end" />
       </Button>
       {open && (
         <Gallery

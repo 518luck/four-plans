@@ -225,26 +225,6 @@
   margin-bottom: 16px;
 }
 
-.mascot-personality-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.mascot-personality {
-  flex: 1;
-  min-width: 0;
-}
-
-.mascot-personality-test-switch {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--secondary);
-  font-size: 13px;
-}
-
 .mascot-personality-dock {
   position: fixed;
   inset-inline-end: max(24px, env(safe-area-inset-right));
@@ -343,21 +323,6 @@
     width: min(440px, calc(100vw - 32px));
     max-height: min(440px, 58dvh, var(--available-height));
   }
-}
-
-.mascot-personality-preview {
-  max-width: 480px;
-  margin-top: 8px;
-  color: var(--secondary);
-  font-size: 13px;
-}
-
-.mascot-personality-preview p {
-  margin: 0 0 4px;
-}
-
-.mascot-personality-preview small {
-  color: var(--muted);
 }
 
 .mascot-tester-section {

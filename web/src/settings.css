@@ -134,19 +134,6 @@
   font-size: 11px;
 }
 
-.mascot-role-row {
-  flex-wrap: wrap;
-}
-
-.mascot-role-controls {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  flex: 1 1 290px;
-  min-width: 0;
-  align-items: center;
-  gap: 8px;
-}
-
 .settings-row .sidebar-widget-select {
   width: auto;
   max-width: 54%;
@@ -187,12 +174,6 @@
   color: var(--foreground);
   gap: 7px;
   max-width: 480px;
-}
-
-.settings-section .mascot-conversation-field {
-  margin: 0;
-  padding-block: 18px;
-  border-bottom: 1px solid var(--sidebar-edge);
 }
 
 .settings-section .settings-field-group input,
@@ -520,87 +501,16 @@
 }
 
 .mascot-speech-section {
-  margin-top: 20px;
+  padding-top: 14px;
   border-top: 1px solid var(--sidebar-edge);
-  padding-top: 20px;
 }
-.speech-header {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
-  align-items: center;
-  gap: 12px;
-}
-.speech-icon {
-  display: grid;
-  place-items: center;
-  width: 34px;
-  height: 34px;
-  border-radius: var(--theme-radius-lg, 10px);
-  background: var(--surface-muted);
-}
-.speech-header h3,
-.speech-summary strong {
-  margin: 0;
-  font-size: 13.5px;
-  font-weight: 600;
-}
-.speech-header p,
-.speech-config small,
-.mascot-speech-section > p {
-  display: block;
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-  line-height: 1.5;
-}
-.speech-config {
-  margin-top: 14px;
-  padding: 14px 16px;
-  border: 1px solid var(--sidebar-edge);
-  border-radius: var(--theme-radius-lg, 10px);
-  background: var(--surface);
-}
-.speech-summary,
-.speech-provider-label,
-.speech-controls {
+
+.speech-provider-label {
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
   gap: 8px;
-}
-.speech-summary,
-.speech-provider-label {
-  justify-content: space-between;
-}
-.speech-summary > span {
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.settings-section .speech-config .settings-field-group {
-  gap: 6px;
-  margin: 0;
-  min-width: 0;
-}
-.speech-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-  margin: 8px 0 14px;
-}
-.speech-config .speech-fields label {
-  max-width: none;
-  min-width: 0;
-}
-.speech-link {
-  color: var(--secondary);
-  font-size: 12px;
-  text-decoration: underline;
-  text-underline-offset: 3px;
-}
-@media (max-width: 540px) {
-  .speech-fields {
-    grid-template-columns: 1fr;
-  }
 }
 
 .model-kind-switch {

@@ -28,7 +28,6 @@ import type { MascotSettingsState } from "./useMascotSettings";
 export default function BoardChatInput({
   board,
   onOverview,
-  allowOpening,
   openingBlocked,
   username,
   speechBinding,
@@ -41,7 +40,6 @@ export default function BoardChatInput({
 }: {
   board: Board | null;
   onOverview: boolean;
-  allowOpening: boolean;
   openingBlocked: boolean;
   username: string;
   speechBinding?: SpeechBinding | null;
@@ -100,7 +98,7 @@ export default function BoardChatInput({
   const composing = Boolean(draft || dictation.listening);
   const { offer, dismiss: dismissOffer } = usePlanOpening({
     board,
-    enabled: onOverview && allowOpening,
+    enabled: onOverview,
     blocked:
       openingBlocked ||
       !replyAnchor ||

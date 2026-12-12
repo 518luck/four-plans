@@ -1509,6 +1509,38 @@ test("主动搭话使用供应商的输出预算并接收返回的文案", async
   assert.equal(calls.length, 3);
 });
 
+test("沉默寡言不生成主动搭话，仍能回复提问和预览其他性格", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body);
+      return completion("我在。", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  const settings = "/api/assistant/settings";
+  const smallTalk = "/api/assistant/small-talk";
+  await json(f, "PUT", settings, { ...binding, personality: "quiet" });
+  for (const scene of ["timed", "operation", "finished"]) {
+    await json(f, "POST", smallTalk, { scene }, 400);
+  }
+  assert.equal(calls.length, 0);
+  const reply = await json(f, "POST", sendPath, {
+    space: "mascot",
+    content: "在吗？",
+  });
+  assert.equal(reply.assistantMessage.content, "我在。");
+  const preview = { id: "chatty", voice: "多聊两句", guide: "" };
+  await json(f, "POST", smallTalk, { scene: "timed", preview });
+  assert.match(calls[1].messages[0].content, /话痨/);
+  assert.equal((await json(f, "GET", settings)).personality, "quiet");
+  await json(f, "PUT", settings, { personality: "gentle" });
+  await json(f, "POST", smallTalk, { scene: "operation" });
+  assert.equal(calls.length, 3);
+});
+
 test("没有计划也可以接闲聊，开场与后续回复保存在同一会话", async (t) => {
   const calls = [];
   const f = await fixture(t, {

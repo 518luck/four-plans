@@ -70,6 +70,13 @@ export const personalities = {
     reminder:
       "你给「{title}」留的时间是 {time}。开工前，要不要一起捋捋手头都有啥？",
   },
+  quiet: {
+    label: "沉默寡言",
+    pace: "quiet",
+    voice: "日常回应尽量一句，少提问，允许停顿；需要详细回答时仍把要点讲全。",
+    focus: "看见了重要计划「{title}」。想聊时我在。",
+    reminder: "「{title}」，{time} 提醒。",
+  },
   cheerful: {
     label: "开朗",
     pace: "outgoing",
@@ -147,17 +154,16 @@ export const personalities = {
     focus: "看到今天的计划「{title}」。想聊的话，我们从一小步说起？",
     reminder: "「{title}」的提醒是 {time}。我在这儿。",
   },
-  quiet: {
-    label: "沉默寡言",
-    pace: "quiet",
-    voice: "日常回应尽量一句，少提问，允许停顿；需要详细回答时仍把要点讲全。",
-    focus: "看见了重要计划「{title}」。想聊时我在。",
-    reminder: "「{title}」，{time} 提醒。",
-  },
 } satisfies Record<string, Personality>;
 
 export type MascotPersonalityId = keyof typeof personalities;
 export const defaultPersonality: MascotPersonalityId = "easygoing";
+
+// 即使保存过自定义间隔，沉默寡言也不发起闲聊。
+export function canInitiateChat(id: MascotPersonalityId) {
+  return id !== "quiet";
+}
+
 export function isPersonality(value: unknown): value is MascotPersonalityId {
   return typeof value === "string" && Object.hasOwn(personalities, value);
 }

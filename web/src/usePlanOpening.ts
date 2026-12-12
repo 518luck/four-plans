@@ -9,6 +9,7 @@ import {
 } from "react";
 import type { Board, GeneratedSmallTalk } from "../../shared/contracts";
 import {
+  canInitiateChat,
   defaultPersonality,
   personalityTuning,
   type MascotPersonalityId,
@@ -71,7 +72,7 @@ export function usePlanOpening({
   board,
   enabled,
   username,
-  personality = defaultPersonality,
+  personality,
   personalityOverrides,
   mascotPersona,
   smallTalkEnabled,
@@ -88,8 +89,14 @@ export function usePlanOpening({
   blocked: boolean;
   composing: boolean;
 }) {
+  const socialEnabled =
+    personality !== undefined && canInitiateChat(personality);
   const tuning = useMemo(
-    () => personalityTuning(personality, personalityOverrides),
+    () =>
+      personalityTuning(
+        personality ?? defaultPersonality,
+        personalityOverrides,
+      ),
     [personality, personalityOverrides],
   );
   const [offer, setOffer] = useState<PlanTopic | null>(null);
@@ -138,7 +145,7 @@ export function usePlanOpening({
       let topic = reminder.topic;
       // A due reminder can take over a greeting the user hasn't replied to.
       if (offer && !topic) return reminder.checkedThrough;
-      if (!topic) {
+      if (!topic && socialEnabled) {
         if (!welcomed.current) {
           try {
             welcomed.current =
@@ -242,6 +249,11 @@ export function usePlanOpening({
       dismiss();
       return;
     }
+    if (!socialEnabled) {
+      setOffer((current) =>
+        current?.opening.kind === "reminder" ? current : null,
+      );
+    }
     const enteredAt = Date.now();
     reminderCheckedThrough.current ??= enteredAt;
     let lastTick = enteredAt;
@@ -265,7 +277,7 @@ export function usePlanOpening({
       clearGeneration();
       dismiss();
     }
-    window.addEventListener("click", activity, true);
+    if (socialEnabled) window.addEventListener("click", activity, true);
     window.addEventListener("blur", reset);
     window.addEventListener("focus", reset);
     document.addEventListener("visibilitychange", reset);
@@ -294,6 +306,7 @@ export function usePlanOpening({
     };
   }, [
     enabled,
+    socialEnabled,
     dismiss,
     username,
     tuning,
