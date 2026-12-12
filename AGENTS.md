@@ -15,7 +15,13 @@
 
 ## 代码规范
 
-开发、测试和审查遵循[代码规范](docs/code-standards.md)。在项目根目录用 [Makefile](Makefile) 运行与 CI 对应的本地检查。
+开发、测试和审查遵循[代码规范](docs/code-standards.md)。
+
+## 自动提交与部署
+
+除非用户另有要求，完成修改后在项目根目录依次运行 [Makefile](Makefile) 中的 `make setup`、`make check`、`make build` 和 `make test`。全部通过后，自动提交本次任务的改动并推送到 `origin/main`。跟踪该提交的 [Cloudflare 工作流](.github/workflows/cloudflare.yml)，确认生产部署和线上验证均通过。
+
+任一步骤失败时，主动排查、修复并重新验证。无法解决时，说明阻塞原因和发布状态，不跳过检查或强制推送。
 
 ## 经验
 
