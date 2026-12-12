@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getChatModels } from "../src/aiChatModels.ts";
+import { chatRoleOptions } from "../src/aiChatRoles.ts";
 import { isConfiguredProvider } from "../src/llmProviders.ts";
 import { speechModels } from "../../shared/modelCatalog.mts";
 import {
@@ -20,6 +21,16 @@ const provider = (id) => ({
 const available = [provider("first"), provider("preferred")];
 const preferred = { providerId: "preferred", model: "manual-id" };
 const missing = { providerId: "removed", model: "other" };
+
+test("role menus only show disabled roles when identifying a saved selection", () => {
+  const active = { id: "general", name: "通用助手", enabled: true };
+  const off = { id: "custom_1", name: "旅行伙伴", enabled: false };
+  assert.deepEqual(chatRoleOptions([active, off]), [active]);
+  assert.deepEqual(chatRoleOptions([off], off.id), [
+    { ...off, name: "旅行伙伴（已停用）" },
+  ]);
+  assert.deepEqual(chatRoleOptions([off]), []);
+});
 
 test("requests keep their deadline and caller cancellation, including the chat timeout", async (t) => {
   const deadlines = [];

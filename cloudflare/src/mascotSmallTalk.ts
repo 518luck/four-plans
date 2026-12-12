@@ -115,7 +115,8 @@ export async function generateSmallTalk(
         "用户还没开口，搭话要轻一点。只提场景明确给出的事实。时间只用来选择合适的问候。不要猜测用户的习惯、作息或操作意图，也不要追问无关的二选一问题。",
         "近期搭话仅用于避重。换一个话题或角度，不要改写近期说过的句子。",
         `只参考以下性格的语气，保持一句话：「${personalities[personality].label}」。${tuning.voice}`,
-        `当前角色是「${role.name}」。只参考其中适合主动搭话的语气，话题以场景为准：${role.instructions}`,
+        role.enabled &&
+          `当前角色是「${role.name}」。只参考其中适合主动搭话的语气，话题以场景为准：${role.instructions}`,
         tuning.smallTalkGuide &&
           `用户偏好的搭话方向是 ${tuning.smallTalkGuide}`,
       ]

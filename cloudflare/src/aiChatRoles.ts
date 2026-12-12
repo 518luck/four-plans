@@ -4,11 +4,16 @@ import {
   type MascotChatSettings,
 } from "../../shared/contracts";
 import { randomToken } from "./auth";
-import { bad, HttpError, text } from "./domain";
+import { bad, boolean, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
-const columns = "id, name, instructions, description";
+type RoleRow = Omit<AiChatRole, "enabled"> & { enabled: number };
+const columns = "id, name, instructions, description, enabled";
 const roleFilter = "id = ? AND user_id = 1";
+
+function chatRole(row: RoleRow): AiChatRole {
+  return { ...row, enabled: Boolean(row.enabled) };
+}
 
 export async function listAiChatRoles(db: DB) {
   const { results } = await db
@@ -16,36 +21,58 @@ export async function listAiChatRoles(db: DB) {
       `SELECT ${columns} FROM ai_chat_roles WHERE user_id = 1
        ORDER BY substr(id, 1, 7) = 'custom_', rowid`,
     )
-    .all<AiChatRole>();
-  return { roles: results };
+    .all<RoleRow>();
+  return { roles: results.map(chatRole) };
 }
 
-export async function requireAiChatRole(db: DB, id: string) {
+export async function setAiChatRoleEnabled(
+  db: DB,
+  id: string,
+  enabled: unknown,
+) {
+  const row = await db
+    .prepare(
+      `UPDATE ai_chat_roles SET enabled = ? WHERE ${roleFilter} RETURNING ${columns}`,
+    )
+    .bind(Number(boolean(enabled)), id)
+    .first<RoleRow>();
+  if (!row) throw new HttpError(404, "找不到这个角色", "not_found");
+  return chatRole(row);
+}
+
+export async function loadAiChatRole(db: DB, id: string) {
   const role = await db
     .prepare(`SELECT ${columns} FROM ai_chat_roles WHERE ${roleFilter}`)
     .bind(id)
-    .first<AiChatRole>();
-  return role ?? bad("请选择有效的助手角色");
+    .first<RoleRow>();
+  return role ? chatRole(role) : bad("请选择有效的助手角色");
+}
+
+export async function requireAiChatRole(db: DB, id: string) {
+  const role = await loadAiChatRole(db, id);
+  if (!role.enabled) return bad("该角色已停用，请先在「更多」中启用");
+  return role;
 }
 
 export async function resolveMascotRole(
   db: DB,
   settings: Pick<MascotChatSettings, "persona" | "mascotPersona">,
-  override?: string | null,
 ) {
-  const explicitPersona = override ?? settings.mascotPersona;
-  const persona = explicitPersona ?? settings.persona;
+  const role = await loadAiChatRole(
+    db,
+    settings.mascotPersona ?? settings.persona,
+  );
   const useGeneralRole =
-    explicitPersona === undefined &&
-    persona === "quit_coach" &&
+    role.enabled &&
+    !settings.mascotPersona &&
+    role.id === "quit_coach" &&
     !(await db
       .prepare("SELECT 1 FROM quit_profiles WHERE user_id = 1")
       .first());
-  const role = await requireAiChatRole(
-    db,
-    useGeneralRole ? "general" : persona,
-  );
-  return { role, useGeneralRole };
+  return {
+    role: useGeneralRole ? await loadAiChatRole(db, "general") : role,
+    useGeneralRole,
+  };
 }
 
 export async function saveAiChatRole(
@@ -73,7 +100,7 @@ export async function saveAiChatRole(
            description = COALESCE(?, description) WHERE ${roleFilter} RETURNING ${columns}`,
         )
         .bind(name, instructions, description, id)
-        .first<AiChatRole>()
+        .first<RoleRow>()
     : await db
         .prepare(
           `INSERT INTO ai_chat_roles (name, instructions, description, id)
@@ -85,7 +112,7 @@ export async function saveAiChatRole(
           description ?? "",
           `custom_${randomToken(12)}`,
         )
-        .first<AiChatRole>();
+        .first<RoleRow>();
   if (!role) throw new HttpError(404, "找不到要编辑的角色", "not_found");
-  return role;
+  return chatRole(role);
 }

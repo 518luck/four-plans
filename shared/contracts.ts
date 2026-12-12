@@ -232,6 +232,7 @@ export interface AiChatRoleInput {
 export interface AiChatRole extends AiChatRoleInput {
   id: string;
   description: string;
+  enabled: boolean;
 }
 export const AI_CHAT_ROLE_LIMITS = {
   name: 40,

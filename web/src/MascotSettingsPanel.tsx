@@ -6,6 +6,7 @@ import {
 } from "@/components/ui/native-select";
 import { Button } from "@/components/ui/button";
 import AiChatRoleOptions from "./AiChatRoleOptions";
+import { chatRoleOptions } from "./aiChatRoles";
 import MascotSpeechPanel from "./MascotSpeechPanel";
 import type { SpeechSettingsState } from "./useSpeechSettings";
 import {
@@ -50,9 +51,13 @@ export default function MascotSettingsPanel({
   const format = (minutes: number) =>
     unit === "分钟" ? minutes : Math.round(minutes * 60);
   const interval = min === max ? format(min) : `${format(min)}–${format(max)}`;
-  const defaultRoleName = config.roles?.find(
-    ({ id }) => id === config.selectedPersona,
-  )?.name;
+  const defaultRole = chatRoleOptions(
+    config.roles ?? [],
+    config.selectedPersona,
+  ).find(({ id }) => id === config.selectedPersona);
+  const generalRole = config.roles?.find(
+    ({ id, enabled }) => id === "general" && enabled,
+  );
 
   return (
     <>
@@ -129,8 +134,12 @@ export default function MascotSettingsPanel({
           <Label htmlFor="mascot-role">
             助手角色
             {!config.selectedMascotPersona &&
-              config.selectedPersona === "quit_coach" && (
-                <small>有戒烟档案时跟随该角色，否则使用通用助手。</small>
+              defaultRole?.enabled &&
+              defaultRole.id === "quit_coach" && (
+                <small>
+                  有戒烟档案时跟随该角色，否则
+                  {generalRole ? `使用${generalRole.name}` : "不使用角色"}。
+                </small>
               )}
           </Label>
           <div className="mascot-role-controls">
@@ -143,11 +152,14 @@ export default function MascotSettingsPanel({
               }
             >
               <NativeSelectOption value="">
-                {defaultRoleName
-                  ? `跟随 AI 聊天默认角色（${defaultRoleName}）`
+                {defaultRole
+                  ? `跟随 AI 聊天默认角色 · ${defaultRole.name}`
                   : "跟随 AI 聊天默认角色"}
               </NativeSelectOption>
-              <AiChatRoleOptions roles={config.roles} />
+              <AiChatRoleOptions
+                roles={config.roles}
+                selected={config.selectedMascotPersona}
+              />
             </NativeSelect>
             <Button
               variant="outline"

@@ -5,6 +5,7 @@ import {
   NativeSelectOption,
 } from "@/components/ui/native-select";
 import { useState } from "react";
+import AiChatRoleOptions from "./AiChatRoleOptions";
 import LlmBindingFields from "./LlmBindingFields";
 import type { MascotSettingsState } from "./useMascotSettings";
 
@@ -108,11 +109,10 @@ export default function ChatSettingsPanel({
                 正在读取角色…
               </NativeSelectOption>
             )}
-            {config.roles?.map(({ id, name }) => (
-              <NativeSelectOption key={id} value={id}>
-                {name}
-              </NativeSelectOption>
-            ))}
+            <AiChatRoleOptions
+              roles={config.roles}
+              selected={config.selectedPersona}
+            />
           </NativeSelect>
         </Label>
         {config.roleLoadError && (

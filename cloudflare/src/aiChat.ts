@@ -29,7 +29,11 @@ import {
 import { requireLlmProvider } from "./llm";
 import { chatModelLimits, runChatAgent } from "./chatAgent";
 import { prepareChatExtensions } from "./chatExtensions";
-import { requireAiChatRole, resolveMascotRole } from "./aiChatRoles";
+import {
+  loadAiChatRole,
+  requireAiChatRole,
+  resolveMascotRole,
+} from "./aiChatRoles";
 import { chatInputBudget, loadChatContext } from "./chatCompaction";
 import { loadDiaryContext } from "./mascotDiary";
 import { mascotSessionId } from "./mascotConversation";
@@ -388,13 +392,13 @@ export async function sendAiChatMessage(
   const providerId = options.providerId || defaults?.providerId || "";
   const model = options.model || defaults?.model || "";
   const { role, useGeneralRole } =
-    space === "mascot"
-      ? await resolveMascotRole(db, settings, options.persona)
+    space === "mascot" && options.persona === null
+      ? await resolveMascotRole(db, settings)
       : {
-          role: await requireAiChatRole(
-            db,
-            options.persona ?? current?.persona ?? settings.persona,
-          ),
+          role:
+            options.persona === null
+              ? await loadAiChatRole(db, current?.persona ?? settings.persona)
+              : await requireAiChatRole(db, options.persona),
           useGeneralRole: false,
         };
   const persona = role.id;
@@ -412,18 +416,20 @@ export async function sendAiChatMessage(
   const system = [
     "你是四格计划的 AI 助手。优先回答用户当前的问题，只参考与当前问题直接相关的个人记录。用户的个人情况以用户明确说过的话或相关记录为准，助手此前的回复不能作为依据。补充建议和追问也要围绕当前话题。",
   ];
-  const roleDetails = role.description
-    ? `说明：${role.description}\n${role.instructions}`
-    : role.instructions;
-  if (role.id === "quit_coach") {
-    system.push(
-      "遇到天气、日常问候等请求，直接按通用助手回应。只有用户主动聊到吸烟、戒烟，或要求回顾相关记录时，才启用下面的角色指令。",
-      `戒烟相关话题的角色是「${role.name}」。\n${roleDetails}`,
-    );
-  } else {
-    system.push(`当前角色是${role.name}。\n${roleDetails}`);
+  if (role.enabled) {
+    const roleDetails = role.description
+      ? `说明：${role.description}\n${role.instructions}`
+      : role.instructions;
+    if (role.id === "quit_coach") {
+      system.push(
+        "遇到天气、日常问候等请求，直接按通用助手回应。只有用户主动聊到吸烟、戒烟，或要求回顾相关记录时，才启用下面的角色指令。",
+        `戒烟相关话题的角色是「${role.name}」。\n${roleDetails}`,
+      );
+    } else {
+      system.push(`当前角色是${role.name}。\n${roleDetails}`);
+    }
   }
-  if (!role.id.startsWith("custom_"))
+  if (!role.enabled || !role.id.startsWith("custom_"))
     system.push(
       `用户为你选的聊天性格是「${profile.label}」。用这种口吻回应：${tuning.voice}`,
     );

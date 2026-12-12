@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { useId, useState, type FormEvent } from "react";
 import { Plus, UserRound } from "lucide-react";
@@ -18,6 +19,7 @@ export default function AiChatRolesPanel({
   loadError,
   onRetry,
   onSave,
+  onToggle,
   onUse,
   canStartChat,
   onUnauthorized,
@@ -27,6 +29,7 @@ export default function AiChatRolesPanel({
   loadError: string;
   onRetry: () => void;
   onSave: (input: AiChatRoleInput, id?: string) => Promise<AiChatRole>;
+  onToggle: (id: string, enabled: boolean) => Promise<AiChatRole>;
   onUse: (id: string) => void;
   canStartChat: boolean;
   onUnauthorized: () => void;
@@ -63,16 +66,24 @@ export default function AiChatRolesPanel({
     setError("");
   }
 
-  async function save(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!draft || saving) return;
+    const { id, name, description, instructions } = draft;
+    void save("保存", onSave({ name, description, instructions }, id));
+  }
+
+  async function save(
+    action: "保存" | "启用" | "停用",
+    request: Promise<AiChatRole>,
+  ) {
     setSaving(true);
     setError("");
+    setStatus("");
     try {
-      const { id, name, description, instructions } = draft;
-      const role = await onSave({ name, description, instructions }, id);
+      const role = await request;
       closeEditor();
-      setStatus(`已保存「${role.name}」`);
+      setStatus(`已${action}「${role.name}」`);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);
@@ -86,7 +97,9 @@ export default function AiChatRolesPanel({
       <header className="ai-chat-catalog-heading">
         <div>
           <h2 id={headingId}>角色</h2>
-          <p>设置助手的身份和回答方式。切换角色会保留工具、MCP 和技能配置。</p>
+          <p>
+            停用后，助手不再使用该角色的指令。聊天记录和工具、MCP、技能配置都会保留。
+          </p>
         </div>
         <Button
           size="sm"
@@ -105,7 +118,7 @@ export default function AiChatRolesPanel({
           }}
           wide
         >
-          <form className="editor-form" onSubmit={(event) => void save(event)}>
+          <form className="editor-form" onSubmit={submit}>
             <Label>
               角色名称
               <Input
@@ -175,9 +188,9 @@ export default function AiChatRolesPanel({
           </form>
         </Modal>
       )}
-      {status && (
-        <p className="ai-chat-catalog-message" role="status">
-          {status}
+      {!draft && error && (
+        <p className="ai-chat-role-error" role="alert">
+          {error}
         </p>
       )}
       {loadError ? (
@@ -212,7 +225,7 @@ export default function AiChatRolesPanel({
                       <h4>{role.name}</h4>
                       <p>{role.description || role.instructions}</p>
                     </div>
-                    <div className="ai-chat-catalog-actions">
+                    <div className="ai-chat-catalog-actions justify-self-start">
                       <Button
                         variant="outline"
                         size="sm"
@@ -228,11 +241,23 @@ export default function AiChatRolesPanel({
                         size="sm"
                         type="button"
                         onClick={() => onUse(role.id)}
-                        disabled={!canStartChat || saving}
+                        disabled={!role.enabled || !canStartChat || saving}
                         aria-label={`使用${role.name}开始聊天`}
                       >
                         开始聊天
                       </Button>
+                      <Switch
+                        className="ml-2"
+                        checked={role.enabled}
+                        disabled={saving}
+                        aria-label={`启用角色：${role.name}`}
+                        onCheckedChange={(enabled) =>
+                          void save(
+                            enabled ? "启用" : "停用",
+                            onToggle(role.id, enabled),
+                          )
+                        }
+                      />
                     </div>
                   </li>
                 ))}
@@ -242,6 +267,11 @@ export default function AiChatRolesPanel({
         })
       ) : (
         <p className="ai-chat-catalog-message">还没有角色。</p>
+      )}
+      {status && (
+        <p className="ai-chat-catalog-message" role="status">
+          {status}
+        </p>
       )}
     </section>
   );

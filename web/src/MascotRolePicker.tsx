@@ -6,6 +6,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Check, ChevronDown } from "lucide-react";
+import { chatRoleOptions } from "./aiChatRoles";
 import type { MascotSettingsState } from "./useMascotSettings";
 
 export default function MascotRolePicker({
@@ -16,9 +17,10 @@ export default function MascotRolePicker({
   config: MascotSettingsState;
 }) {
   const selected = config.selectedMascotPersona;
+  const options = chatRoleOptions(config.roles ?? [], selected);
   const followDefault = "跟随 AI 聊天默认角色";
   const selectedName = selected
-    ? config.roles?.find((role) => role.id === selected)?.name
+    ? options.find((role) => role.id === selected)?.name
     : config.settings && followDefault;
   const loadError = config.settingsLoadError || config.roleLoadError;
 
@@ -67,20 +69,22 @@ export default function MascotRolePicker({
         ) : !config.settings || !config.roles ? (
           <p role="status">正在读取角色…</p>
         ) : (
-          [{ id: "", name: followDefault }, ...config.roles].map((role) => (
-            <Button
-              variant="ghost"
-              key={role.id}
-              type="button"
-              className="mascot-role-option"
-              aria-pressed={selected === role.id}
-              disabled={config.saving}
-              onClick={() => config.changeMascotPersona(role.id)}
-            >
-              <span>{role.name}</span>
-              {selected === role.id && <Check size={14} aria-hidden="true" />}
-            </Button>
-          ))
+          [{ id: "", name: followDefault, enabled: true }, ...options].map(
+            (role) => (
+              <Button
+                variant="ghost"
+                key={role.id}
+                type="button"
+                className="mascot-role-option"
+                aria-pressed={selected === role.id}
+                disabled={config.saving || !role.enabled}
+                onClick={() => config.changeMascotPersona(role.id)}
+              >
+                <span>{role.name}</span>
+                {selected === role.id && <Check size={14} aria-hidden="true" />}
+              </Button>
+            ),
+          )
         )}
         {config.saveError?.field === "mascotRole" && (
           <p className="mascot-chat-error" role="alert">

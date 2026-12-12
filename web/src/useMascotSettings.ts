@@ -13,6 +13,7 @@ import {
   listAiChatRoles,
   saveAiChatRole,
   saveMascotSettings,
+  setAiChatRoleEnabled,
 } from "./api";
 
 export function useMascotSettings(
@@ -100,13 +101,13 @@ export function useMascotSettings(
     return () => controller.abort();
   }, [username, roles, reloadCount, onUnauthorized]);
 
-  async function saveRole(input: AiChatRoleInput, id?: string) {
+  async function updateRole(request: Promise<AiChatRole>) {
     const generation = sessionGeneration.current;
-    const saved = await saveAiChatRole(input, id);
+    const saved = await request;
     if (generation === sessionGeneration.current) {
       setRoles((roles) => {
         const current = roles ?? [];
-        return id
+        return current.some(({ id }) => id === saved.id)
           ? current.map((entry) => (entry.id === saved.id ? saved : entry))
           : [...current, saved];
       });
@@ -166,7 +167,10 @@ export function useMascotSettings(
     settingsLoadError,
     roles,
     roleLoadError,
-    saveRole,
+    saveRole: (input: AiChatRoleInput, id?: string) =>
+      updateRole(saveAiChatRole(input, id)),
+    setRoleEnabled: (id: string, enabled: boolean) =>
+      updateRole(setAiChatRoleEnabled(id, enabled)),
     saveError,
     saving,
     selectedPersona:

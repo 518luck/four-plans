@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { completion } from "./chat-fixture.mjs";
-import { fixture } from "./fixture.mjs";
+import { applyMigration, fixture } from "./fixture.mjs";
 
 const sessions = "/api/chat/sessions";
 const chatHistory = sessions + "?space=chat";
@@ -215,6 +216,7 @@ test("created chat roles are private and supply the instructions for new and ong
   await json(f, "POST", rolesPath, { ...input, description: "字".repeat(161) }, 400);
   const role = await json(f, "POST", rolesPath, input, 201);
   assert.match(role.id, /^custom_[a-f0-9]{24}$/);
+  assert.equal(role.enabled, true);
   assert.equal(role.description, input.description);
   assert.deepEqual(await json(f, "GET", rolesPath), { roles: [...originalRoles, role] });
 
@@ -264,7 +266,7 @@ test("existing conversations and the default identity use the editable original 
     description: "用于梳理今天可落实的行动。",
     instructions: "给一条可在十分钟内完成的建议。",
   };
-  assert.deepEqual(await json(f, "PUT", `/api/chat/roles/${persona}`, change), { id: persona, ...change });
+  assert.deepEqual(await json(f, "PUT", `/api/chat/roles/${persona}`, change), { id: persona, ...change, enabled: true });
   const continued = await json(f, "POST", sendPath, { sessionId: existing.session.id, content: "接着聊" });
   assert.equal(continued.session.persona, persona);
   const fresh = await json(f, "POST", sendPath, { content: "开始新的对话", includeContext: false });
@@ -274,6 +276,131 @@ test("existing conversations and the default identity use the editable original 
     assert.ok(system.includes(change.description));
     assert.ok(!system.includes("帮你抓住重点，把行动落到今天。"));
   }
+});
+
+test("upgraded roles start enabled and editing preserves each switch", async (t) => {
+  const f = await fixture(t, {}, 34);
+  await f.db
+    .prepare(
+      "INSERT INTO ai_chat_roles (id, name, instructions) VALUES ('custom_old', '旧角色', '旧指令')",
+    )
+    .run();
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0035_ai_chat_role_enabled.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const path = "/api/chat/roles";
+  const toggle = (id, body, status) =>
+    json(f, "PATCH", `${path}/${id}`, body, status);
+  await toggle("general", { enabled: false }, 401);
+  await f.setup();
+  const { roles } = await json(f, "GET", path);
+  assert.equal(roles.length, 5);
+  assert.ok(roles.every((role) => role.enabled === true));
+  await toggle("general", {}, 400);
+  await toggle("general", { enabled: 0 }, 400);
+  await toggle("missing", { enabled: true }, 404);
+  const off = await toggle("custom_old", { enabled: false });
+  assert.deepEqual(off, { ...roles.at(-1), enabled: false });
+  const edit = { name: "新名称", instructions: "新指令" };
+  const edited = await json(f, "PUT", `${path}/custom_old`, edit);
+  assert.deepEqual(edited, { ...off, ...edit });
+  assert.deepEqual((await json(f, "GET", path)).roles, [
+    ...roles.slice(0, -1),
+    edited,
+  ]);
+  assert.deepEqual(await toggle("custom_old", { enabled: true }), {
+    ...edited,
+    enabled: true,
+  });
+});
+
+test("disabled roles pause saved chat and mascot instructions and cannot be selected", async (t) => {
+  const prompts = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      prompts.push(body.messages[0].content);
+      return completion("聊聊今天的计划吧。", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  const role = await json(
+    f,
+    "POST",
+    "/api/chat/roles",
+    {
+      name: "旅行伙伴",
+      description: "沿途风景",
+      instructions: "先推荐出行方式。",
+    },
+    201,
+  );
+  const settings = "/api/assistant/settings";
+  const persona = role.id;
+  await json(f, "PUT", settings, {
+    ...binding,
+    persona,
+    mascotPersona: persona,
+  });
+  const message = { content: "你好", includeContext: false };
+  const { session } = await json(f, "POST", sendPath, message);
+  const resume = { content: "继续", sessionId: session.id };
+  const toggle = (enabled) =>
+    json(f, "PATCH", `/api/chat/roles/${persona}`, { enabled });
+  await toggle(false);
+  await json(f, "PUT", settings, { persona }, 400);
+  await json(f, "PUT", settings, { mascotPersona: persona }, 400);
+  await json(f, "PATCH", `${sessions}/${session.id}`, { persona }, 400);
+  for (const space of ["chat", "mascot"])
+    await json(f, "POST", sendPath, { ...message, space, persona }, 400);
+  assert.equal(prompts.length, 1);
+  await json(f, "POST", sendPath, resume);
+  await json(f, "POST", sendPath, message);
+  await json(f, "POST", sendPath, { ...message, space: "mascot" });
+  await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
+  for (const prompt of prompts.slice(1))
+    assert.doesNotMatch(prompt, /旅行伙伴|沿途风景|先推荐出行方式/);
+  await toggle(true);
+  await json(f, "POST", sendPath, resume);
+  assert.match(prompts.at(-1), /先推荐出行方式/);
+  const detail = await json(f, "GET", `${sessions}/${session.id}`);
+  assert.equal(detail.messages.length, 6);
+  await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
+  assert.match(prompts.at(-1), /先推荐出行方式/);
+});
+
+test("the mascot skips disabled system roles even when all roles are off", async (t) => {
+  let system;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      system = body.messages[0].content;
+      return completion("你好。", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  const send = () =>
+    json(f, "POST", sendPath, {
+      ...binding,
+      space: "mascot",
+      content: "你好",
+      includeContext: false,
+    });
+  const disable = (id) =>
+    json(f, "PATCH", `/api/chat/roles/${id}`, { enabled: false });
+  await disable("general");
+  await send();
+  assert.doesNotMatch(system, /通用助手|戒烟监督者/);
+  for (const id of ["strict_coach", "warm_cheer", "quit_coach"])
+    await disable(id);
+  await send();
+  assert.doesNotMatch(system, /通用助手|戒烟监督者|当前角色/);
 });
 
 test("reasoning effort applies to one turn in the selected model's protocol", async (t) => {

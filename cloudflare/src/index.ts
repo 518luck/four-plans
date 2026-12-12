@@ -97,7 +97,11 @@ import { generateSmallTalk } from "./mascotSmallTalk";
 import { loadMascotConversation } from "./mascotConversation";
 import { mcpConfigMaxBytes } from "../../shared/mcpConfig.mjs";
 import { loadMcpConfig, saveMcpConfig } from "./mcpConfig";
-import { listAiChatRoles, saveAiChatRole } from "./aiChatRoles";
+import {
+  listAiChatRoles,
+  saveAiChatRole,
+  setAiChatRoleEnabled,
+} from "./aiChatRoles";
 import { listChatTools, setChatToolMode } from "./chatTools";
 import {
   createAiChatSkill,
@@ -731,6 +735,10 @@ async function api(request: Request, env: Env): Promise<Response> {
     }
   }
   const chatRole = path.match(/^\/api\/chat\/roles\/([a-z0-9_]+)$/);
+  if (chatRole && request.method === "PATCH") {
+    const { enabled } = await input(request, ["enabled"]);
+    return json(await setAiChatRoleEnabled(db, chatRole[1], enabled));
+  }
   if (chatRole && request.method === "PUT") {
     const body = await input(
       request,

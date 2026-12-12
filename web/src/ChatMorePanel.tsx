@@ -82,6 +82,7 @@ export default function ChatMorePanel({
             loadError={config.roleLoadError}
             onRetry={config.reload}
             onSave={config.saveRole}
+            onToggle={config.setRoleEnabled}
             onUse={onUseRole}
             canStartChat={canStartChat}
             onUnauthorized={onUnauthorized}

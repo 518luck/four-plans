@@ -168,7 +168,10 @@ export default function AiChatPage({
   const textarea = useRef<HTMLTextAreaElement>(null);
   const session = detail?.session;
   const options = session ?? newOptions;
-  const persona = options.persona ?? config.settings?.persona;
+  const draftPersona = roles?.find(
+    ({ id, enabled }) => enabled && id === newOptions.persona,
+  )?.id;
+  const persona = session?.persona ?? draftPersona ?? config.settings?.persona;
   const includeContext = options.includeContext ?? true;
   const busy = Boolean(pendingSend || chatLoadingId || saving || stopping);
   const isEmpty = space === "chat" && !detail && !pending && !loadingId;
@@ -436,7 +439,7 @@ export default function AiChatPage({
           space,
           requestId: request.id,
           content,
-          persona: space === "chat" ? persona : undefined,
+          persona: space === "chat" && !session ? draftPersona : undefined,
           includeContext,
           ...selected,
         },
@@ -520,7 +523,7 @@ export default function AiChatPage({
           {roleLoadError ? "角色读取失败" : "默认身份"}
         </NativeSelectOption>
       )}
-      <AiChatRoleOptions roles={roles} />
+      <AiChatRoleOptions roles={roles} selected={persona} />
       <NativeSelectOption value="__manage_roles">
         管理角色…
       </NativeSelectOption>

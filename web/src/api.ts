@@ -383,6 +383,16 @@ export function saveAiChatRole(role: AiChatRoleInput, id?: string) {
   );
 }
 
+export function setAiChatRoleEnabled(id: string, enabled: boolean) {
+  return request<AiChatRole>(
+    `${AI_CHAT_ROLES_PATH}/${encodeURIComponent(id)}`,
+    {
+      method: "PATCH",
+      body: jsonBody({ enabled }),
+    },
+  );
+}
+
 export async function listAiChatSkills(signal: AbortSignal) {
   const { skills } = await request<{ skills: AiChatSkillSummary[] }>(
     AI_CHAT_SKILLS_PATH,
