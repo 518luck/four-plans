@@ -520,13 +520,20 @@ summary {
   place-items: center;
   inline-size: 18px;
   block-size: 18px;
-  border-radius: 50%;
   font-size: 11px;
   line-height: 1;
 }
 .sidebar-week-date[aria-current="date"] {
-  background: var(--sidebar-widget-accent);
-  color: var(--accent-contrast);
+  align-self: center;
+  block-size: 16px;
+  border-radius: var(--theme-radius-sm, 5px);
+  background: color-mix(in srgb, var(--sidebar-widget-accent) 16%, transparent);
+  color: color-mix(
+    in srgb,
+    var(--sidebar-widget-accent) 75%,
+    var(--foreground)
+  );
+  font-variant-numeric: proportional-nums;
   font-weight: 650;
 }
 .sidebar-widget-label {
