@@ -337,14 +337,15 @@ test("blank and oversized results leave a short note without retrying or exposin
   assert.equal(requests.length, 3);
 });
 
-test("a short input budget keeps the newest quoted user message without sending distant history", async (t) => {
-  const { f, configure, run, requests, chat } = await diaryFixture(t);
+test("a short input budget keeps the newest message and still rejects repeated notes", async (t) => {
+  const { f, configure, run, requests, chat, json } = await diaryFixture(t);
   await f.setup();
   await configure();
   await chat("两周以前的事情");
   await f.now("2026-10-27T10:00:00Z");
   await configure(800);
-  await run();
+  assert.equal((await run()).state, "ai");
+  const yesterday = (await json("GET", diary)).note.content;
   assert.doesNotMatch(JSON.stringify(requests[0]), /两周以前/);
   assert.equal(
     JSON.parse(requests[0].messages.at(-1).content).距上次聊天的天数,
@@ -355,10 +356,13 @@ test("a short input budget keeps the newest quoted user message without sending 
   for (let i = 0; i < 4; i++) await chat('旧消息"\n'.repeat(90));
   await chat("最新的原话，明天要上台，我有点紧张。");
   await configure(800);
-  await run();
+  const today = await run();
   const [system, user] = requests[1].messages;
   assert.match(user.content, /最新的原话/);
   assert.ok(chatTextTokens(system.content, user.content) <= 800);
+  assert.deepEqual(JSON.parse(user.content).旧便签, []);
+  assert.equal(today.state, "fallback");
+  assert.notEqual((await json("GET", diary)).note.content, yesterday);
   await f.now("2026-10-29T10:00:00Z");
   await configure(40);
   assert.equal((await run()).state, "fallback");
