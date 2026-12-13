@@ -3138,7 +3138,20 @@ summary {
     font-size: 24px;
   }
 }
-/* 记账页上下等高，设置页随内容展开。 */
+/* 左侧表单下方留给最近记录，右侧上下等高。 */
+.savings-ledger {
+  display: flex;
+  flex-direction: column;
+}
+.savings-quick {
+  flex-shrink: 0;
+}
+.savings-recent {
+  min-height: 0;
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
 .savings-scroll {
   position: relative;
   overflow-y: auto;
@@ -3184,6 +3197,9 @@ summary {
       height: 75dvh;
     }
   }
+  .savings-dashboard > .savings-ledger {
+    grid-row: span 2;
+  }
   .savings-dashboard::before,
   .savings-dashboard::after {
     content: "";
@@ -3192,7 +3208,8 @@ summary {
     pointer-events: none;
   }
   .savings-dashboard::before {
-    inset: 50% 0 auto;
+    grid-column: 2;
+    inset: 50% 0 auto calc(var(--column-gap) / -2);
     height: 1px;
   }
   .savings-dashboard::after {
@@ -3215,7 +3232,6 @@ summary {
     max-height: 38dvh;
   }
   .savings-pending,
-  .savings-recent,
   .savings-summary {
     padding-top: 20px;
     border-top: 1px solid var(--border);

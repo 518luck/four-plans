@@ -126,18 +126,18 @@ export default function SavingsLedger({
                 onSaved(date.slice(0, 7));
               }}
             />
+            <section className="savings-recent" aria-label="最近记录">
+              <h2 className="savings-section-title">最近记录</h2>
+              {entries.length ? (
+                <div key={entries[0].id} className="savings-scroll">
+                  {entries.map((item) => renderEntry(item, true))}
+                </div>
+              ) : (
+                <p className="text-muted-foreground">所选月份暂无收支记录。</p>
+              )}
+            </section>
           </div>
           {pending}
-          <section className="savings-recent" aria-label="最近记录">
-            <h2 className="savings-section-title">最近记录</h2>
-            {entries.length ? (
-              <div key={entries[0].id} className="savings-scroll">
-                {entries.map((item) => renderEntry(item, true))}
-              </div>
-            ) : (
-              <p className="text-muted-foreground">所选月份暂无收支记录。</p>
-            )}
-          </section>
           <div className="savings-summary min-w-0">{overview}</div>
         </div>
       </TabsContent>
