@@ -1516,6 +1516,7 @@ export default function AiChatPage({
                 }
                 readOnly={Boolean(pending || loadingId)}
                 disabled={busy}
+                expandable
                 label="聊天消息"
                 placeholder={
                   space === "mascot" ? `询问${mascotName}` : "询问 AI"

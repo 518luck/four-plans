@@ -21,16 +21,23 @@ import {
   InputGroupAddon,
   InputGroupTextarea,
 } from "@/components/ui/input-group";
-import { Plus, Paperclip } from "lucide-react";
+import { Maximize2, Minimize2, Plus, Paperclip } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { importChatFile } from "./chatFileImport";
-import { useRef, useState, type ReactNode, type RefObject } from "react";
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+} from "react";
 import type { useChatDictation } from "./useChatDictation";
 
 interface Props {
   ref: RefObject<HTMLTextAreaElement | null>;
   id?: string;
   inert?: boolean;
+  expandable?: boolean;
   label: string;
   describedBy?: string;
   placeholder: string;
@@ -50,6 +57,7 @@ export function ChatMessageInput({
   ref,
   id,
   inert,
+  expandable = false,
   label,
   describedBy,
   placeholder,
@@ -66,6 +74,33 @@ export function ChatMessageInput({
 }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
+  const [layout, setLayout] = useState<"inline" | "stacked" | "expanded">(
+    "inline",
+  );
+  const expanded = layout === "expanded";
+  const toggleLabel = expanded ? "收起输入框" : "放大输入框";
+  const hasText = !!value;
+  useLayoutEffect(() => {
+    if (!expandable) return;
+    if (!hasText) {
+      setLayout("inline");
+      return;
+    }
+    // Keep the toolbar below the draft until cleared. Moving it frees up
+    // enough width to fit a wrapped line, which would otherwise toggle back.
+    const input = ref.current;
+    if (!input || layout !== "inline") return;
+    const observer = new ResizeObserver(([entry]) => {
+      if (
+        entry.contentRect.height >
+        parseFloat(getComputedStyle(input).lineHeight)
+      )
+        setLayout("stacked");
+    });
+    observer.observe(input);
+    return () => observer.disconnect();
+  }, [expandable, hasText, layout, ref]);
+
   function updateFiles(next: ChatFile[]) {
     const error = attachmentError(next);
     onError(error);
@@ -95,6 +130,7 @@ export function ChatMessageInput({
   return (
     <InputGroup
       className="chat-controls"
+      data-layout={hasText ? layout : "inline"}
       id={id}
       inert={inert}
       aria-busy={reading}
@@ -220,6 +256,23 @@ export function ChatMessageInput({
           if (!reading) event.currentTarget.form?.requestSubmit();
         }}
       />
+      {hasText && layout !== "inline" && (
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon"
+          className="chat-tool chat-expand"
+          aria-label={toggleLabel}
+          title={toggleLabel}
+          aria-expanded={expanded}
+          onClick={() => {
+            setLayout(expanded ? "stacked" : "expanded");
+            ref.current?.focus({ preventScroll: true });
+          }}
+        >
+          {expanded ? <Minimize2 /> : <Maximize2 />}
+        </Button>
+      )}
       <InputGroupAddon align="inline-end">
         {reading ? <Spinner aria-label="正在处理附件" /> : children}
       </InputGroupAddon>

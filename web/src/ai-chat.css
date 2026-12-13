@@ -1228,12 +1228,65 @@
   border-color: color-mix(in srgb, var(--focus-ring) 65%, var(--border));
 }
 
-.ai-chat-composer [data-slot="input-group-addon"] {
-  align-self: flex-end;
+.ai-chat-stage .ai-chat-compose-area:has([data-layout="expanded"]) {
+  display: flex;
+  flex-direction: column;
+  height: 90%;
+
+  &:where(.is-empty *) {
+    padding-block: 12px 15px;
+  }
+
+  h1 {
+    display: none;
+  }
+  .ai-chat-composer {
+    flex: 1;
+    min-height: 0;
+  }
 }
 
-.ai-chat-composer textarea {
-  max-height: min(22dvh, 180px);
+.ai-chat-composer .chat-controls:not([data-layout="inline"]) {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    "files files"
+    "draft draft"
+    "add actions";
+  row-gap: 0;
+
+  > [data-slot="attachment-group"] {
+    grid-area: files;
+  }
+  [data-align="inline-start"] {
+    grid-area: add;
+    justify-self: start;
+  }
+  [data-align="inline-end"] {
+    grid-area: actions;
+  }
+  textarea {
+    grid-area: draft;
+    padding: 7px 40px 5px 10px;
+    max-height: min(30dvh, 204px);
+    scrollbar-width: thin;
+    overscroll-behavior: contain;
+  }
+  .chat-expand {
+    grid-area: draft;
+    place-self: start end;
+    margin-right: 4px;
+    position: relative;
+  }
+  &[data-layout="expanded"] {
+    height: 100%;
+
+    textarea {
+      height: 100%;
+      max-height: none;
+    }
+  }
 }
 
 @media (max-width: 900px) {
