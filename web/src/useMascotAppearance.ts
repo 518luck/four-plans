@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { SKIN_NAMES, type BoopFaceSkin } from "boopface";
-import { readExpressions, type ExpressionSettings } from "./mascotExpressions";
+import {
+  readExpressions,
+  readExpressionRules,
+  type ExpressionRules,
+  type ExpressionSettings,
+} from "./mascotExpressions";
 
 export type MascotTheme = "light" | "dark";
 type Skin = BoopFaceSkin | null;
@@ -10,6 +15,7 @@ const keys = {
   light: "four-plans-mascot-skin-light",
   dark: "four-plans-mascot-skin-dark",
   name: "four-plans-mascot-name",
+  rules: "four-plans-mascot-expression-rules",
   expressions: "four-plans-mascot-expressions",
   readAloud: "four-plans-mascot-read-aloud",
 };
@@ -38,6 +44,7 @@ function readSkin(theme: MascotTheme): Skin {
 
 function readAppearance() {
   return {
+    rules: readExpressionRules(readPreference(keys.rules)),
     expressions: readExpressions(readPreference(keys.expressions)),
     readAloud: readPreference(keys.readAloud) === "on",
     name: readPreference(keys.name)?.trim() || DEFAULT_MASCOT_NAME,
@@ -76,9 +83,15 @@ export function useMascotAppearance() {
     savePreference(keys.readAloud, readAloud ? "on" : "off");
   }
 
-  function setExpressions(expressions: ExpressionSettings) {
-    setAppearance((current) => ({ ...current, expressions }));
-    savePreference(keys.expressions, JSON.stringify(expressions));
+  function setExpressions(
+    expressions: ExpressionSettings,
+    rules: ExpressionRules = appearance.rules,
+  ) {
+    setAppearance((current) => ({ ...current, expressions, rules }));
+    if (expressions !== appearance.expressions)
+      savePreference(keys.expressions, JSON.stringify(expressions));
+    if (rules !== appearance.rules)
+      savePreference(keys.rules, JSON.stringify(rules));
   }
 
   return { ...appearance, selectSkin, rename, setReadAloud, setExpressions };

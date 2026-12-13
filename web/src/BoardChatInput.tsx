@@ -160,13 +160,17 @@ export default function BoardChatInput({
       : "";
 
   useEffect(() => {
-    onMascotChange({ typing, waiting: thinking });
-  }, [typing, thinking, onMascotChange]);
+    onMascotChange({
+      typing,
+      waiting: thinking,
+      listening: dictation.listening,
+    });
+  }, [typing, thinking, dictation.listening, onMascotChange]);
 
   useEffect(
     () => () => {
       request.current?.abort();
-      onMascotChange({ typing: false, waiting: false });
+      onMascotChange({ typing: false, waiting: false, listening: false });
     },
     [onMascotChange],
   );

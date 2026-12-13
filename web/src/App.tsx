@@ -508,17 +508,19 @@ export default function App() {
         const {
           waiting = activity.waiting,
           typing = activity.typing,
+          listening = activity.listening,
           action,
         } = update;
         if (
           !action &&
           waiting === activity.waiting &&
+          listening === activity.listening &&
           typing === activity.typing
         )
           return current;
         return {
           ...current,
-          [source]: { waiting, typing },
+          [source]: { waiting, typing, listening },
           feedback: action
             ? { id: (current.feedback?.id ?? 0) + 1, action }
             : current.feedback,
@@ -1250,6 +1252,8 @@ export default function App() {
                 name={mascotAppearance.name}
                 skin={mascotAppearance.skins[theme]}
                 expressions={mascotAppearance.expressions}
+                rules={mascotAppearance.rules}
+                listening={mascot.aiChat.listening}
                 speaking={mascotSpeaking}
                 waiting={mascot.aiChat.waiting || mascot.quit.waiting}
                 typing={mascot.aiChat.typing || mascot.quit.typing}

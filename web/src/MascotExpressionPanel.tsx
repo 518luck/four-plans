@@ -7,24 +7,147 @@ import {
 } from "react";
 import { useReducedMotion } from "motion/react";
 import type { BoopFace } from "boopface";
-import { ChevronRight, Play, RotateCcw, Square } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  Play,
+  RotateCcw,
+  Square,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuCheckboxItem,
+} from "@/components/ui/dropdown-menu";
 import { Field, FieldGroup, FieldTitle } from "@/components/ui/field";
 import { Slider } from "@/components/ui/slider";
+import { Switch } from "@/components/ui/switch";
 import {
+  defaultRule,
+  expressionGroups,
   expressions,
   expressionRange,
-  playExpression,
+  sceneLabels,
+  sceneOptions,
+  startActivity,
   type Expression,
+  type ExpressionRule,
 } from "./mascotExpressions";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 
 type Props = { appearance: MascotAppearance; theme: MascotTheme };
+
+function ScenePicker({
+  item,
+  rule,
+  onChange,
+}: {
+  item: Expression;
+  rule: ExpressionRule;
+  onChange: (rule: ExpressionRule) => void;
+}) {
+  const options = sceneOptions(item);
+  if (!options.length)
+    return (
+      <span className="text-xs text-muted-foreground">
+        {item.kind === "idle"
+          ? "空闲时环顾"
+          : item.kind === "sleep"
+            ? "无操作后入睡"
+            : "点击或按键唤醒"}
+      </span>
+    );
+  const selected = rule.scenes.map((scene) => sceneLabels[scene]);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={
+          <Button
+            type="button"
+            variant="ghost"
+            size="xs"
+            className="min-w-0 px-0"
+            aria-label={item.label + "触发场景"}
+            title={selected.join("、")}
+          />
+        }
+      >
+        <span className="truncate">
+          {selected[0]}
+          {selected.length > 1 ? " +" + (selected.length - 1) : ""}
+        </span>
+        <ChevronDown data-icon="inline-end" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-48">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>触发场景 · 至少选一项</DropdownMenuLabel>
+          {options.map((scene) => {
+            const checked = rule.scenes.includes(scene);
+            return (
+              <DropdownMenuCheckboxItem
+                key={scene}
+                checked={checked}
+                disabled={checked && selected.length === 1}
+                closeOnClick={false}
+                onCheckedChange={(next) =>
+                  onChange({
+                    ...rule,
+                    scenes: next
+                      ? [...rule.scenes, scene]
+                      : rule.scenes.filter((value) => value !== scene),
+                  })
+                }
+              >
+                {sceneLabels[scene]}
+              </DropdownMenuCheckboxItem>
+            );
+          })}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function timing(item: Expression, value: number, reduced: boolean) {
+  switch (item.kind) {
+    case "hold":
+      return {
+        label: item.detail + "停留时间",
+        text: value + " 秒",
+        hint: "全程约 " + (value + item.baseMs / 1000).toFixed(1) + " 秒",
+      };
+    case "repeat":
+      return {
+        label: "播放次数",
+        text: value + " 次",
+        hint:
+          "全程约 " +
+          (((reduced ? 1 : value) * item.baseMs) / 1000).toFixed(1) +
+          " 秒",
+      };
+    case "activity":
+      return {
+        label: "播放上限",
+        text: value ? value + " 秒" : "自动",
+        hint: value ? "播放上限" : "跟随实际状态",
+      };
+    case "sleep":
+      return { label: "入睡前等待", text: value + " 秒", hint: "空闲时长" };
+    case "idle":
+      return { label: "", text: "", hint: "自然眨眼，左右看" };
+    case "wake":
+      return { label: "", text: "", hint: "预览会先入睡" };
+  }
+}
 
 function ExpressionEditor({
   appearance,
@@ -42,11 +165,9 @@ function ExpressionEditor({
   const face = useRef<BoopFace>(null);
   const action = item.value;
   const value = appearance.expressions[action] ?? item.initial;
-  const hold = item.unit === "秒";
-  const reduced = useReducedMotion();
-  const seconds = hold
-    ? value + item.baseMs / 1000
-    : ((reduced ? 1 : value) * item.baseMs) / 1000;
+  const rule = appearance.rules[action] ?? defaultRule(action);
+  const range = expressionRange(item);
+  const { label, text, hint } = timing(item, value, !!useReducedMotion());
   const previewLabel = (playing ? "停止" : "预览") + item.label;
 
   useLayoutEffect(() => {
@@ -59,26 +180,49 @@ function ExpressionEditor({
   useEffect(() => {
     if (!playing) return;
     const avatar = face.current!;
-    let active = true;
-    void playExpression(avatar, action, { [action]: value }).then(() => {
-      if (active) onStop(item);
-    });
+    let frame: number;
+    let stop: (() => void) | undefined;
+    function preview() {
+      // The skin is invisible during its first paint. Offscreen faces pause rendering.
+      if (avatar.hasAttribute("data-preparing")) {
+        const { top, bottom } = avatar.getBoundingClientRect();
+        if (top < window.innerHeight && bottom > 0) {
+          frame = requestAnimationFrame(preview);
+          return;
+        }
+      }
+      stop = startActivity(avatar, action, { [action]: value }, () =>
+        onStop(item),
+      );
+    }
+    frame = requestAnimationFrame(preview);
     return () => {
-      active = false;
-      avatar.reset();
+      cancelAnimationFrame(frame);
+      stop?.();
     };
   }, [playing, item, action, value, onStop]);
 
-  function update(next: number) {
+  function reset() {
     if (playing) onStop(item);
-    appearance.setExpressions({ ...appearance.expressions, [action]: next });
+    const settings = { ...appearance.expressions };
+    const rules = { ...appearance.rules };
+    delete settings[action];
+    delete rules[action];
+    appearance.setExpressions(settings, rules);
+  }
+
+  function configure(next: ExpressionRule) {
+    appearance.setExpressions(appearance.expressions, {
+      ...appearance.rules,
+      [action]: next,
+    });
   }
 
   return (
     <Field
       orientation="horizontal"
       aria-label={item.label}
-      className="min-w-0 flex-col gap-1 rounded-xl border border-border bg-card p-2 @min-[520px]/field-group:flex-row @min-[520px]/field-group:gap-3 @min-[520px]/field-group:px-3"
+      className="min-w-0 flex-col gap-1 rounded-xl border border-border bg-card px-3 py-2 @min-[540px]/field-group:flex-row @min-[540px]/field-group:gap-3"
     >
       <Button
         type="button"
@@ -93,6 +237,7 @@ function ExpressionEditor({
           size="64"
           skin={appearance.skins[theme] ?? undefined}
           motion="auto"
+          wake-on="manual"
           color="#08090b"
           className="pointer-events-none"
           aria-hidden="true"
@@ -108,42 +253,57 @@ function ExpressionEditor({
       <div className="w-full min-w-0 flex-1">
         <div className="flex items-center justify-between gap-1">
           <FieldTitle>{item.label}</FieldTitle>
-          <span
-            className="text-sm tabular-nums"
-            title={hold ? item.detail + "停留时间" : "播放次数"}
-          >
-            {hold && (
-              <span className="hidden text-xs text-muted-foreground @min-[520px]/field-group:inline">
-                停留{" "}
-              </span>
-            )}
-            {value} {item.unit}
-          </span>
+          <Switch
+            size="sm"
+            aria-label={"启用" + item.label}
+            checked={rule.enabled}
+            onCheckedChange={(enabled) => configure({ ...rule, enabled })}
+          />
         </div>
-        <Slider
-          className="flex h-7 items-center"
-          aria-label={
-            hold
-              ? item.label + "的" + item.detail + "停留时间"
-              : item.detail + "播放次数"
-          }
-          aria-valuetext={value + " " + item.unit}
-          {...expressionRange(item)}
-          value={value}
-          onValueChange={(next) => update(Number(next))}
-        />
-        <div className="flex h-5 items-center justify-between gap-1">
+        <div className="mt-1 flex items-center justify-between gap-1">
           <span className="text-xs text-muted-foreground tabular-nums">
-            全程约 {seconds.toFixed(1)} 秒
+            {hint}
           </span>
-          {value !== item.initial && (
+          {text && (
+            <span
+              className="shrink-0 text-xs font-medium tabular-nums"
+              title={label}
+            >
+              {item.kind === "hold" && (
+                <span className="hidden @min-[540px]/field-group:inline">
+                  停留{" "}
+                </span>
+              )}
+              {text}
+            </span>
+          )}
+        </div>
+        {range && (
+          <Slider
+            className="flex h-7 items-center"
+            aria-label={item.label + label}
+            aria-valuetext={text}
+            {...range}
+            value={value}
+            onValueChange={(next) => {
+              if (playing) onStop(item);
+              appearance.setExpressions({
+                ...appearance.expressions,
+                [action]: Number(next),
+              });
+            }}
+          />
+        )}
+        <div className="flex h-6 items-center justify-between gap-1">
+          <ScenePicker item={item} rule={rule} onChange={configure} />
+          {(value !== item.initial || appearance.rules[action]) && (
             <Button
               variant="ghost"
               size="icon-xs"
               type="button"
               aria-label={item.label + "恢复默认"}
-              title="恢复默认"
-              onClick={() => update(item.initial)}
+              title="恢复此表情的默认设置"
+              onClick={reset}
             >
               <RotateCcw />
             </Button>
@@ -158,9 +318,11 @@ export default function MascotExpressionPanel(props: Props) {
   const reduced = useReducedMotion();
   const [open, setOpen] = useState(false);
   const [playing, setPlaying] = useState<readonly Expression[]>([]);
-  const stop = useCallback((item: Expression) => {
-    setPlaying((current) => current.filter((entry) => entry !== item));
-  }, []);
+  const stop = useCallback(
+    (item: Expression) =>
+      setPlaying((current) => current.filter((entry) => entry !== item)),
+    [],
+  );
 
   return (
     <Collapsible
@@ -173,8 +335,9 @@ export default function MascotExpressionPanel(props: Props) {
     >
       <div className="flex items-center gap-2">
         <FieldTitle>表情</FieldTitle>
-        <span className="hidden text-xs text-muted-foreground @min-[420px]:inline">
-          {expressions.length} 种 · 自动保存到本机
+        <span className="text-xs text-muted-foreground">
+          {expressions.length} 种
+          <span className="hidden @min-[440px]:inline"> · 自动保存到本机</span>
         </span>
         <div className="ms-auto flex items-center gap-1">
           {open && (
@@ -204,23 +367,52 @@ export default function MascotExpressionPanel(props: Props) {
         </div>
       </div>
       <CollapsibleContent>
-        <FieldGroup className="grid grid-cols-2 gap-2 pt-2 @min-[780px]:grid-cols-3">
-          {expressions.map((item) => (
-            <ExpressionEditor
-              key={item.value}
-              {...props}
-              item={item}
-              playing={playing.includes(item)}
-              onPlay={() => setPlaying((current) => [...current, item])}
-              onStop={stop}
-            />
-          ))}
-        </FieldGroup>
-        {reduced && (
-          <p className="text-xs text-muted-foreground">
-            已开启减少动态效果，手动预览时每个动作只播放一次。
-          </p>
-        )}
+        <p className="pt-2 text-xs leading-relaxed text-muted-foreground">
+          开关控制实际触发，关闭后仍可预览。同一场景有多种表情时随机播放一种。
+          {reduced && "已开启减少动态效果，需手动预览，每个动作只播放一次。"}
+        </p>
+        {expressionGroups.map(({ label, items }) => {
+          const active = items.some((item) => playing.includes(item));
+          return (
+            <section key={label} aria-label={label} className="pt-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-sm font-medium">{label}</h3>
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  type="button"
+                  aria-label={(active ? "停止" : "预览") + label + "组"}
+                  onClick={() =>
+                    setPlaying((current) =>
+                      active
+                        ? current.filter((item) => !items.includes(item))
+                        : [...current, ...items],
+                    )
+                  }
+                >
+                  {active ? (
+                    <Square data-icon="inline-start" />
+                  ) : (
+                    <Play data-icon="inline-start" />
+                  )}
+                  {active ? "停止本组" : "预览本组"}
+                </Button>
+              </div>
+              <FieldGroup className="grid grid-cols-2 gap-2 pt-2 @min-[810px]:grid-cols-3">
+                {items.map((item) => (
+                  <ExpressionEditor
+                    key={item.value}
+                    {...props}
+                    item={item}
+                    playing={playing.includes(item)}
+                    onPlay={() => setPlaying((current) => [...current, item])}
+                    onStop={stop}
+                  />
+                ))}
+              </FieldGroup>
+            </section>
+          );
+        })}
       </CollapsibleContent>
     </Collapsible>
   );

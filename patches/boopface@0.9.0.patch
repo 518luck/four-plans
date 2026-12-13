@@ -59,7 +59,7 @@ index f6b4fcbc3da9f73d90d04419f9c69c11a5ac1e26..3a0e59aa234a716d3cd9ac4fe3db2381
    const elapsed = Math.max(0, Math.min(fx.duration, now - fx.start));
 
 diff --git a/src/boopface-core.js b/src/boopface-core.js
-index dc5da8686343d56fff07c0aa294865e6a5789370..ef5a2b300f051c4941cea19c9c523e40dc75a7da 100644
+index dc5da8686343d56fff07c0aa294865e6a5789370..fba0c687d931ed519f9f43ebbab6ee797a3f2842 100644
 --- a/src/boopface-core.js
 +++ b/src/boopface-core.js
 @@ -657,7 +657,7 @@ const BoopFace = (() => {
@@ -71,6 +71,15 @@ index dc5da8686343d56fff07c0aa294865e6a5789370..ef5a2b300f051c4941cea19c9c523e40
        if (token !== this._transitionToken) return;
        this._eyeBob = null;
        if (this._state==='happy') await this._returnToIdle(520);
+@@ -884,6 +884,8 @@ const BoopFace = (() => {
+       this._look.y = 0;
+       this._wander.x = 0;
+       this._wander.y = 0;
+       this._startBoredRoutine(performance.now());
++      // Keep play() active through the glances so a replay cannot interrupt them.
++      await this._wait(this._boredRoutine.steps.reduce((total, step) => total + step.hold, 0));
+     }
+
 diff --git a/src/boopface-failure.js b/src/boopface-failure.js
 index 1547c81b9c3a45d4a10730bdd13db51cb2d9f539..104a7ace7c08d67c378c02b779985eb5e7c98206 100644
 --- a/src/boopface-failure.js

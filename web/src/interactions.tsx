@@ -1,5 +1,11 @@
 import { Button } from "@/components/ui/button";
-import { playExpression, type ExpressionSettings } from "./mascotExpressions";
+import {
+  playExpression,
+  startActivity,
+  type ExpressionSettings,
+  type ExpressionRules,
+  type FeedbackScene,
+} from "./mascotExpressions";
 import { createBoopFaceScheduler } from "./boopFaceScheduler";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -26,7 +32,6 @@ import {
 import "boopface";
 import type {
   BoopFace,
-  BoopFaceAction,
   BoopFaceMotion,
   BoopFaceSkin,
   BoopFaceWakeOn,
@@ -56,13 +61,14 @@ const DIGIT_SPRING = {
 export type BoopFaceActivity = {
   waiting?: boolean;
   typing?: boolean;
+  listening?: boolean;
 };
 
 type BoopFaceState = BoopFaceActivity & {
-  feedback?: { id: number; action: BoopFaceAction };
+  feedback?: { id: number; action: FeedbackScene };
 };
 
-export type BoopFaceUpdate = BoopFaceActivity & { action?: BoopFaceAction };
+export type BoopFaceUpdate = BoopFaceActivity & { action?: FeedbackScene };
 
 export function BoopFaceMascot({
   ref,
@@ -70,12 +76,15 @@ export function BoopFaceMascot({
   skin,
   waiting = false,
   expressions,
+  rules,
+  listening = false,
   speaking = false,
   feedback,
   typing = false,
   onOpenAssistant,
 }: BoopFaceState & {
   expressions: ExpressionSettings;
+  rules: ExpressionRules;
   speaking?: boolean;
   name: string;
   skin: BoopFaceSkin | null;
@@ -86,29 +95,32 @@ export function BoopFaceMascot({
   const playedFeedback = useRef<number>(undefined);
   const playingFeedback = useRef<Promise<void> | undefined>(undefined);
   const [schedule] = useState(createBoopFaceScheduler);
-  const activity = speaking
-    ? "speaking"
-    : waiting
-      ? "waiting"
-      : typing
-        ? "typing"
-        : null;
+  const reduced = useReducedMotion();
+  const gaze = !reduced && rules.idle?.enabled !== false;
+  const sleep = !reduced && rules.sleep?.enabled !== false;
+  const activity = listening
+    ? "listening"
+    : speaking
+      ? "speaking"
+      : waiting
+        ? "waiting"
+        : typing
+          ? "input"
+          : null;
   const canGreet = activity === null;
 
   useImperativeHandle(
     ref,
     () => () => {
       const avatar = avatarRef.current;
-      if (!avatar) return;
+      if (!avatar || !canGreet || playingFeedback.current || reduced) return;
       schedule(
-        { kind: "task_done" },
+        "task_done",
         (action) => void playExpression(avatar, action, expressions),
-        canGreet &&
-          !playingFeedback.current &&
-          !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
+        rules,
       );
     },
-    [canGreet, schedule, expressions],
+    [canGreet, schedule, expressions, rules, reduced],
   );
 
   useLayoutEffect(() => {
@@ -117,8 +129,12 @@ export function BoopFaceMascot({
     // React assigns JSX props to matching DOM properties, and BoopFace's view is read-only.
     avatar.setAttribute("view", "3d");
     avatar.setPointerFollow(false);
-    avatar.setIdleGaze(false);
-  }, []);
+    avatar.setIdleGaze(gaze);
+  }, [gaze]);
+
+  useEffect(() => {
+    if (!sleep) avatarRef.current?.reset();
+  }, [sleep]);
 
   useEffect(() => {
     const avatar = avatarRef.current;
@@ -127,43 +143,43 @@ export function BoopFaceMascot({
     let stopActivity: (() => void) | undefined;
 
     function resumeActivity() {
-      if (!active || !avatar) return;
-      if (activity === "speaking") {
-        if (window.matchMedia("(prefers-reduced-motion: reduce)").matches)
-          return;
-        void avatar.startSpeaking();
-        stopActivity = () => {
-          avatar.reset();
-        };
-      } else if (activity === "waiting") {
-        schedule({ kind: "feedback", action: "waiting-bloom" }, () => {
-          void avatar.startWaiting({ variant: "bloom" });
-        });
-        stopActivity = () => avatar.stopWaiting();
-      } else if (activity === "typing") {
-        schedule({ kind: "feedback", action: "input" }, () => {
-          void avatar.input(true);
-        });
-        stopActivity = () => void avatar.input(false);
-      }
+      if (
+        !active ||
+        !avatar ||
+        !activity ||
+        (activity === "speaking" && reduced)
+      )
+        return;
+      schedule(
+        activity,
+        (action) => {
+          stopActivity = startActivity(avatar, action, expressions);
+        },
+        rules,
+      );
     }
 
     const newFeedback = feedback && playedFeedback.current !== feedback.id;
     if (newFeedback) {
       playedFeedback.current = feedback.id;
-      schedule({ kind: "feedback", action: feedback.action }, (action) => {
-        const playback = playExpression(avatar, action, expressions).then(
-          () => {
-            if (playingFeedback.current === playback) {
-              playingFeedback.current = undefined;
-            }
-          },
-        );
-        playingFeedback.current = playback;
-      });
+      schedule(
+        feedback.action,
+        (action) => {
+          const playback = playExpression(avatar, action, expressions).then(
+            () => {
+              if (playingFeedback.current === playback) {
+                playingFeedback.current = undefined;
+              }
+            },
+          );
+          playingFeedback.current = playback;
+        },
+        rules,
+      );
     }
     if (
       activity !== "speaking" &&
+      activity !== "listening" &&
       // A fast reply can arrive one render before the waiting flag clears.
       (activity !== "waiting" || newFeedback) &&
       playingFeedback.current
@@ -177,7 +193,7 @@ export function BoopFaceMascot({
       active = false;
       stopActivity?.();
     };
-  }, [activity, feedback, schedule, expressions]);
+  }, [activity, feedback, schedule, expressions, rules, reduced]);
 
   return (
     <Button
@@ -192,11 +208,11 @@ export function BoopFaceMascot({
           return;
         }
         const avatar = avatarRef.current;
-        if (!avatar) return;
+        if (!avatar || !canGreet || playingFeedback.current) return;
         schedule(
-          { kind: "greet" },
+          "greet",
           (action) => void playExpression(avatar, action, expressions),
-          canGreet && !playingFeedback.current,
+          rules,
         );
       }}
     >
@@ -205,6 +221,8 @@ export function BoopFaceMascot({
         color="#08090b"
         skin={skin ?? undefined}
         motion="auto"
+        auto-sleep={sleep ? String((expressions.sleep ?? 120) * 1000) : "0"}
+        wake-on={rules.wake?.enabled === false ? "manual" : "activity"}
         aria-hidden="true"
       />
     </Button>

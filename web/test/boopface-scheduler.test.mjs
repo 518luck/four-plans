@@ -9,7 +9,7 @@ test("greetings respond immediately and avoid the last three actions", () => {
     () => 0,
   );
   for (let i = 0; i < 5; i++) {
-    schedule({ kind: "greet" }, (action) => actions.push(action));
+    schedule("greet", (action) => actions.push(action));
   }
   assert.deepEqual(actions, ["wink", "love", "bounce", "smug-bounce", "wink"]);
 });
@@ -22,7 +22,7 @@ test("task completion avoids the last three actions", () => {
     () => 0,
   );
   for (let i = 0; i < 5; i++) {
-    schedule({ kind: "task_done" }, (action) => actions.push(action));
+    schedule("task_done", (action) => actions.push(action));
     now += 28_000;
   }
   assert.deepEqual(actions, [
@@ -42,14 +42,14 @@ test("task completion respects the cooldown after an expression", () => {
     () => 0,
   );
   const play = (action) => actions.push(action);
-  schedule({ kind: "task_done" }, play);
+  schedule("task_done", play);
   now = 27_999;
-  schedule({ kind: "task_done" }, play);
+  schedule("task_done", play);
   now = 28_000;
-  schedule({ kind: "task_done" }, play);
-  schedule({ kind: "greet" }, play);
+  schedule("task_done", play);
+  schedule("greet", play);
   now = 55_999;
-  schedule({ kind: "task_done" }, play);
+  schedule("task_done", play);
   assert.deepEqual(actions, ["success", "smug-bounce", "wink"]);
 });
 
@@ -61,15 +61,20 @@ test("blocked cues and missed rolls leave the next eligible cue available", () =
     () => roll,
   );
   const play = (action) => actions.push(action);
-  schedule({ kind: "task_done" }, play);
+  schedule("task_done", play);
   roll = 0;
-  schedule({ kind: "task_done" }, play, false);
-  schedule({ kind: "greet" }, play, false);
-  schedule({ kind: "task_done" }, play);
+  const disabled = Object.fromEntries(
+    ["success", "smug-bounce", "bounce", "wink", "smug"].map((action) => [
+      action,
+      { enabled: false, scenes: ["task_done"] },
+    ]),
+  );
+  schedule("task_done", play, disabled);
+  schedule("task_done", play);
   assert.deepEqual(actions, ["success"]);
 });
 
-test("feedback bypasses cooldown and priority guards and updates both history and cooldown", () => {
+test("feedback bypasses cooldown and updates both history and cooldown", () => {
   let now = 0;
   const actions = [];
   const schedule = createBoopFaceScheduler(
@@ -77,14 +82,14 @@ test("feedback bypasses cooldown and priority guards and updates both history an
     () => 0,
   );
   const play = (action) => actions.push(action);
-  schedule({ kind: "task_done" }, play);
+  schedule("task_done", play);
   now = 27_999;
-  schedule({ kind: "feedback", action: "affirm" }, play, false);
-  schedule({ kind: "feedback", action: "affirm" }, play, false);
+  schedule("affirm", play);
+  schedule("affirm", play);
   now = 28_000;
-  schedule({ kind: "task_done" }, play);
+  schedule("task_done", play);
   now = 55_999;
-  schedule({ kind: "task_done" }, play);
+  schedule("task_done", play);
   assert.deepEqual(actions, ["success", "affirm", "affirm", "smug-bounce"]);
 });
 
@@ -95,15 +100,30 @@ test("chat moods play during other activity and still suppress nearby ambient cu
     () => 0,
   );
   const play = (action) => actions.push(action);
-  for (const action of ["input", "waiting-bloom", "love", "success", "wary"]) {
-    schedule({ kind: "feedback", action }, play, false);
-    schedule({ kind: "task_done" }, play);
+  for (const scene of ["input", "waiting", "listening", "success", "wary"]) {
+    schedule(scene, play);
+    schedule("task_done", play);
   }
   assert.deepEqual(actions, [
     "input",
     "waiting-bloom",
-    "love",
+    "listening",
     "success",
     "wary",
   ]);
+});
+
+test("触发场景可以单独替换、关闭和连续播放同一项", () => {
+  const play = createBoopFaceScheduler();
+  const actions = [];
+  const receive = (action) => actions.push(action);
+  const rules = {
+    affirm: { enabled: false, scenes: ["affirm"] },
+    love: { enabled: true, scenes: ["affirm"] },
+  };
+  play("affirm", receive, rules);
+  play("affirm", receive, rules);
+  rules.love.enabled = false;
+  play("affirm", receive, rules);
+  assert.deepEqual(actions, ["love", "love"]);
 });

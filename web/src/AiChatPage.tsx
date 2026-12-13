@@ -399,7 +399,7 @@ export default function AiChatPage({
       const request = sendRequest.current;
       sendRequest.current = null;
       request?.controller.abort();
-      onMascotChange({ typing: false, waiting: false });
+      onMascotChange({ typing: false, waiting: false, listening: false });
     },
     [onMascotChange],
   );
@@ -478,8 +478,17 @@ export default function AiChatPage({
     onMascotChange({
       typing: inConversation && Boolean(draft.trim()) && !pending && !loadingId,
       waiting: Boolean(pendingSend),
+      listening: inConversation && dictation.listening,
     });
-  }, [draft, pending, pendingSend, loadingId, onMascotChange, inConversation]);
+  }, [
+    draft,
+    pending,
+    pendingSend,
+    loadingId,
+    onMascotChange,
+    inConversation,
+    dictation.listening,
+  ]);
 
   function patchConversation(
     patch: Partial<typeof emptyConversation>,
