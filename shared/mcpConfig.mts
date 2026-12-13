@@ -1,4 +1,9 @@
-export interface RemoteMcpServer {
+interface McpServerInfo {
+  displayName?: string;
+  description?: string;
+}
+
+export interface RemoteMcpServer extends McpServerInfo {
   type?: "http" | "sse" | "streamable-http";
   url: string;
   headers?: Record<string, string>;
@@ -6,7 +11,7 @@ export interface RemoteMcpServer {
   enabled?: boolean;
 }
 
-interface LocalMcpServer {
+interface LocalMcpServer extends McpServerInfo {
   type?: "stdio";
   command: string;
   args?: string[];
@@ -99,6 +104,19 @@ export function validateMcpConfig(value: unknown): McpConfig {
       );
     if (!isObject(server))
       throw new Error(`「${name}」的配置必须是 JSON 对象。`);
+    if (
+      server.displayName !== undefined &&
+      (typeof server.displayName !== "string" || !server.displayName.trim())
+    )
+      throw new Error(`「${name}」的名称不能为空。`);
+    if (
+      server.description !== undefined &&
+      typeof server.description !== "string"
+    )
+      throw new Error(`「${name}」的描述必须是字符串。`);
+    const connectionKeys = Object.keys(server).filter(
+      (key) => key !== "displayName" && key !== "description",
+    );
     const { type, url, headers, command, args, env, allowedTools, enabled } =
       server;
     if (type === "stdio" || (type === undefined && command !== undefined)) {
@@ -114,7 +132,7 @@ export function validateMcpConfig(value: unknown): McpConfig {
           `「${name}」需要 command，args 应为字符串数组，env 应为字符串字典。`,
         );
       if (
-        Object.keys(server).some(
+        connectionKeys.some(
           (key) => !["type", "command", "args", "env"].includes(key),
         )
       )
@@ -158,7 +176,7 @@ export function validateMcpConfig(value: unknown): McpConfig {
       if (enabled !== undefined && typeof enabled !== "boolean")
         throw new Error(`「${name}」的 enabled 必须是布尔值。`);
       if (
-        Object.keys(server).some(
+        connectionKeys.some(
           (key) =>
             !["type", "url", "headers", "allowedTools", "enabled"].includes(
               key,

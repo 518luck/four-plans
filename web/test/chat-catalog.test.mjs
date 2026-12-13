@@ -97,6 +97,13 @@ test("MCP cards show the full tool count even when search matches just one tool"
   assert.doesNotMatch(failed, /0 个工具/);
   config.mcpServers.notes.enabled = false;
   assert.match(render(undefined), /已停用/);
+  config.mcpServers.notes.displayName = "团队笔记";
+  config.mcpServers.notes.description = "检索会议纪要";
+  for (const search of ["团队", "纪要", "notes"]) {
+    const card = render(undefined, search);
+    assert.match(card, /aria-label="查看 团队笔记 的工具详情"/);
+    assert.match(card, /检索会议纪要/);
+  }
 });
 
 test("MCP search includes effective authorizations and leaves the full draft intact", () => {
@@ -203,6 +210,31 @@ test("editing a single MCP connection shows only that service and keeps the rest
   const disabled = edit({ notes: changed });
   assert.deepEqual(disabled.mcpServers.notes, { ...changed, enabled: false });
   assert.equal(pendingMcpConnections(disabled, {}), undefined);
+});
+
+test("MCP display fields stay with the server key and out of connection JSON and discovery", () => {
+  const info = { displayName: "天气", description: "查询城市天气" };
+  const remote = { url: "https://weather.test/mcp" };
+  const local = { command: "example" };
+  const config = {
+    mcpServers: {
+      weather: { ...remote, ...info, allowedTools: ["forecast"] },
+      local: { ...local, displayName: "本地" },
+    },
+  };
+  const source = mcpConnections(config);
+  assert.deepEqual(source.mcpServers, { weather: remote, local });
+  const single = { mcpServers: { weather: remote } };
+  assert.deepEqual(mcpConnections(config, "weather"), single);
+  assert.deepEqual(pendingMcpConnections(config, {}), single);
+  const changed = { url: "https://new.test/mcp" };
+  for (const key of ["weather", undefined]) {
+    const draft = key ? single : source;
+    draft.mcpServers.weather = changed;
+    const saved = applyMcpConnections(JSON.stringify(draft), config, key);
+    assert.deepEqual(saved.mcpServers.weather, { ...changed, ...info });
+    assert.deepEqual(saved.mcpServers.local, config.mcpServers.local);
+  }
 });
 
 test("MCP discovers enabled HTTP services without leaking permissions or contacting other transports", () => {

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Braces, RefreshCw, Search } from "lucide-react";
+import { RefreshCw, Search } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -12,35 +12,29 @@ import { Label } from "@/components/ui/label";
 import { Spinner } from "@/components/ui/spinner";
 import { isActiveMcpServer } from "../../shared/mcpConfig.mts";
 import { filterMcpTools, type McpCatalogEntry } from "./chatCatalog";
-import Modal from "./Modal";
 
 export default function McpToolPicker({
   entry,
-  hidden,
   initialSearch,
   saving,
-  saveError,
-  onClose,
+  changedServer,
+  selection,
+  setSelection,
   onRefresh,
-  onEdit,
-  onSave,
 }: {
   entry: McpCatalogEntry;
-  hidden: boolean;
   initialSearch: string;
   saving: boolean;
-  saveError: string;
-  onClose: () => void;
+  changedServer?: McpCatalogEntry["server"];
+  selection: Set<string>;
+  setSelection: (selection: Set<string>) => void;
   onRefresh: () => void;
-  onEdit: () => void;
-  onSave: (names: string[]) => void;
 }) {
-  const { name, server, url, allowed } = entry;
+  const { name } = entry;
+  const server = changedServer ?? entry.server;
   const [previous, setPrevious] = useState<McpCatalogEntry["catalog"]>();
   const [search, setSearch] = useState(initialSearch);
-  const [selection, setSelection] = useState(() => new Set(allowed));
-  if (hidden) return null;
-  const active = isActiveMcpServer(server);
+  const active = !changedServer && isActiveMcpServer(server);
   const loading = active && !entry.catalog;
   const catalog = entry.catalog ?? previous;
   const tools = catalog?.tools ?? [];
@@ -51,9 +45,6 @@ export default function McpToolPicker({
       .map((tool) => tool.name),
   );
   const unavailable = [...selection].filter((item) => !selected.has(item));
-  const dirty =
-    selection.size !== allowed.length ||
-    allowed.some((item) => !selection.has(item));
 
   function toggle(tool: string, checked: boolean) {
     const next = new Set(selection);
@@ -65,6 +56,10 @@ export default function McpToolPicker({
   function renderTools() {
     if (!("url" in server) || server.type === "sse")
       return <p>仅保存配置，聊天时不会连接此服务。</p>;
+    if (changedServer)
+      return (
+        <p className="mcp-config-hint">连接已修改，保存后需重新选择工具。</p>
+      );
     if (server.enabled === false)
       return <p>服务已停用，已保留工具选择。启用后可查看工具。</p>;
     if (!catalog) return null;
@@ -90,18 +85,6 @@ export default function McpToolPicker({
             <Search aria-hidden="true" />
           </InputGroupAddon>
         </InputGroup>
-        <div className="mcp-tool-heading">
-          <span role="status">
-            {search.trim()
-              ? `匹配 ${filtered.length} 个工具`
-              : previous && !loading
-                ? `已抓取 ${tools.length} 个工具`
-                : "工具列表"}
-          </span>
-          <span>
-            已选 {selected.size} / {tools.length}
-          </span>
-        </div>
         <ul aria-label={`${name} 的工具`}>
           {filtered.map((tool) => {
             const writable = tool.readOnlyHint === false;
@@ -162,78 +145,39 @@ export default function McpToolPicker({
     );
   }
 
-  const editable =
-    active &&
-    catalog &&
-    !catalog.error &&
-    (tools.length > 0 || allowed.length > 0 || selection.size > 0);
   return (
-    <Modal title={`${name} · 工具详情`} onClose={onClose} wide>
-      <div className="editor-form">
-        <div className="mcp-tool-picker">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {url && <p className="mcp-config-hint min-w-0">{url}</p>}
-            <div className="flex gap-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                disabled={saving}
-                onClick={onEdit}
-              >
-                <Braces data-icon="inline-start" aria-hidden="true" />
-                编辑 JSON
-              </Button>
-              {active && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  disabled={saving || loading}
-                  onClick={() => {
-                    setPrevious(entry.catalog);
-                    onRefresh();
-                  }}
-                >
-                  {loading ? (
-                    <Spinner data-icon="inline-start" aria-hidden="true" />
-                  ) : (
-                    <RefreshCw data-icon="inline-start" aria-hidden="true" />
-                  )}
-                  {loading ? "正在抓取…" : catalog?.error ? "重试" : "抓取工具"}
-                </Button>
-              )}
-            </div>
-          </div>
-          {renderTools()}
-          {saveError && (
-            <p role="alert" className="ai-chat-catalog-error">
-              {saveError}
-            </p>
+    <section className="mcp-tool-picker" aria-label="工具列表">
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <h3 className="text-sm font-medium">工具列表</h3>
+          {active && catalog && !catalog.error && (
+            <span role="status" className="mcp-config-hint">
+              {search.trim() && `匹配 ${filtered.length} 个 · `}
+              已选 {selected.size} / {tools.length}
+            </span>
           )}
         </div>
-        <footer className="modal-footer">
+        {active && (
           <Button
-            variant="outline"
             type="button"
+            variant="outline"
             size="sm"
-            disabled={saving}
-            onClick={onClose}
+            disabled={saving || loading}
+            onClick={() => {
+              setPrevious(entry.catalog);
+              onRefresh();
+            }}
           >
-            {editable ? "取消" : "关闭"}
+            {loading ? (
+              <Spinner data-icon="inline-start" aria-hidden="true" />
+            ) : (
+              <RefreshCw data-icon="inline-start" aria-hidden="true" />
+            )}
+            {loading ? "正在抓取…" : catalog?.error ? "重试" : "抓取工具"}
           </Button>
-          {editable && (
-            <Button
-              type="button"
-              size="sm"
-              disabled={!dirty || saving || loading}
-              onClick={() => onSave([...selection])}
-            >
-              {saving ? "正在保存…" : "保存选择"}
-            </Button>
-          )}
-        </footer>
+        )}
       </div>
-    </Modal>
+      {renderTools()}
+    </section>
   );
 }

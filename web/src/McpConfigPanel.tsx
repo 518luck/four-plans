@@ -9,10 +9,10 @@ import {
 } from "@/components/ui/empty";
 import { useEffect, useMemo, useState } from "react";
 import { Braces, Plug } from "lucide-react";
-import type {
-  McpConfig,
-  McpDiscovery,
-  RemoteMcpServer,
+import {
+  isActiveMcpServer,
+  type McpConfig,
+  type McpDiscovery,
 } from "../../shared/mcpConfig.mts";
 import { ApiError, jsonBody, request } from "./api";
 import { searchMcpServers } from "./chatCatalog";
@@ -20,13 +20,12 @@ import { ChatCatalogNoResults } from "./ChatCatalogCard";
 import { pendingMcpConnections } from "./mcpConnections";
 import McpJsonEditor from "./McpJsonEditor";
 import McpServerCard from "./McpServerCard";
-import McpToolPicker from "./McpToolPicker";
+import McpServerEditor from "./McpServerEditor";
 
 const endpoint = "/api/settings/mcp";
 
 type Editor =
-  | { kind: "json" }
-  | { kind: "tools" | "connection"; name: string; search: string };
+  { kind: "json" } | { kind: "server"; name: string; search: string };
 
 export default function McpConfigPanel({
   visible,
@@ -115,7 +114,7 @@ export default function McpConfigPanel({
     setEditor(next);
   }
 
-  async function save(next: McpConfig) {
+  async function save(next: McpConfig, connectionChanged = false) {
     if (saving) return;
     setSaving(true);
     setError("");
@@ -125,14 +124,16 @@ export default function McpConfigPanel({
         body: jsonBody(next),
       });
       setConfig(saved);
-      if (editor?.kind === "connection") {
-        refreshServer(editor.name);
+      if (editor?.kind !== "server") setCatalog({});
+      else if (connectionChanged) refreshServer(editor.name);
+      if (
+        editor?.kind === "server" &&
+        connectionChanged &&
+        isActiveMcpServer(saved.mcpServers[editor.name])
+      ) {
         setReload((value) => value + 1);
-        setEditor({ kind: "tools", name: editor.name, search: "" });
-      } else {
-        if (editor?.kind !== "tools") setCatalog({});
-        setEditor(undefined);
-      }
+        setEditor({ ...editor, search: "" });
+      } else setEditor(undefined);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);
@@ -141,15 +142,12 @@ export default function McpConfigPanel({
     }
   }
 
-  function updateServer(
-    name: string,
-    patch: Pick<RemoteMcpServer, "enabled" | "allowedTools">,
-  ) {
+  function toggleServer(name: string, enabled: boolean) {
     const server = config?.mcpServers[name];
     if (!config || !server || !("url" in server)) return;
     void save({
       ...config,
-      mcpServers: { ...config.mcpServers, [name]: { ...server, ...patch } },
+      mcpServers: { ...config.mcpServers, [name]: { ...server, enabled } },
     });
   }
 
@@ -203,12 +201,12 @@ export default function McpConfigPanel({
               saving={saving}
               onOpen={() =>
                 changeEditor({
-                  kind: "tools",
+                  kind: "server",
                   name: entry.name,
                   search: entry.matches ? search : "",
                 })
               }
-              onToggle={(enabled) => updateServer(entry.name, { enabled })}
+              onToggle={(enabled) => toggleServer(entry.name, enabled)}
             />
           ))}
         </ul>
@@ -235,34 +233,26 @@ export default function McpConfigPanel({
           </Empty>
         )
       )}
-      {visible && config && editor && editor.kind !== "tools" && (
+      {visible && config && editor?.kind === "json" && (
         <McpJsonEditor
           config={config}
-          serverName={editor.kind === "connection" ? editor.name : undefined}
           saving={saving}
           saveError={error}
-          onClose={() =>
-            changeEditor(
-              editor.kind === "connection"
-                ? { ...editor, kind: "tools" }
-                : undefined,
-            )
-          }
+          onClose={() => changeEditor()}
           onApply={save}
         />
       )}
-      {visible && detail && (
-        <McpToolPicker
+      {visible && config && detail && (
+        <McpServerEditor
           key={reload}
+          config={config}
           entry={detail}
           initialSearch={editor.search}
-          hidden={editor.kind === "connection"}
           saving={saving}
           saveError={error}
           onClose={() => changeEditor()}
           onRefresh={() => refreshServer(detail.name)}
-          onEdit={() => changeEditor({ ...editor, kind: "connection" })}
-          onSave={(allowedTools) => updateServer(detail.name, { allowedTools })}
+          onSave={save}
         />
       )}
     </section>

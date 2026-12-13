@@ -8,6 +8,8 @@ test("MCP configuration requires login and round-trips Claude-style JSON", async
   const config = {
     mcpServers: {
       remote: {
+        displayName: "资料库",
+        description: "按关键词检索文档",
         type: "http",
         url: "https://example.com/mcp",
         headers: { Authorization: "Bearer ${EXAMPLE_TOKEN}" },
@@ -15,6 +17,8 @@ test("MCP configuration requires login and round-trips Claude-style JSON", async
       },
       events: { type: "sse", url: "https://example.com/sse" },
       local: {
+        displayName: "本地服务",
+        description: "仅保存配置",
         command: "example-mcp",
         args: ["--stdio"],
         env: { LANG: "zh_CN" },
@@ -35,6 +39,9 @@ test("MCP configuration requires login and round-trips Claude-style JSON", async
   for (const mcpServers of [
     [],
     { invalid: { url: "file:///etc/mcp" } },
+    { invalid: { url: "https://example.com/mcp", displayName: "  " } },
+    { invalid: { url: "https://example.com/mcp", displayName: 1 } },
+    { invalid: { command: "example", description: [] } },
     { invalid: { url: "https://example.com/mcp", headers: { Accept: [] } } },
     { invalid: { url: "https://example.com/mcp", allowedTools: "lookup" } },
     { invalid: { url: "https://example.com/mcp", allowedTools: [" "] } },

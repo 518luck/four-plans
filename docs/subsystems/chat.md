@@ -122,10 +122,11 @@ console.log(result.text);
 - [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。
   - 计划和戒烟查询接受按需开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的查询均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用[看板](board.md)的持久计划补齐规则和格内排序，先列今天计划，再列三天计划，合计最多六条。
   - [自动生成标题](../../cloudflare/src/chatTitle.ts)（`generate_title`）默认开启（`auto`），关闭（`off`）保留所选模型。单独提交 `providerId` 和 `model`，校验文本模型后写入 `titleModel`。两项同时传空字符串可恢复跟随首轮实际使用的聊天模型。
-- [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示服务名、协议和工具总数，开关单独保存。保存失败时开关保持原值，弹窗保留输入供重试。
-  - [JSON 编辑器](../../web/src/McpJsonEditor.tsx)只展示连接信息。页头入口编辑全部服务。详情中的「编辑 JSON」只显示当前服务的 `mcpServers` 配置，保存时按原名[合并到完整配置](../../web/src/mcpConnections.ts)，返回该服务详情。取消编辑会恢复之前的搜索和勾选。连接信息不变的同名服务保留工具选择。单独编辑已停用的 HTTP 服务不会启用它。
+- [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示名称、协议、描述和工具总数，开关单独保存。保存失败时开关保持原值，弹窗保留输入供重试。
+  - [服务详情](../../web/src/McpServerEditor.tsx)从上到下依次展示名称、描述、当前服务的 JSON 配置和工具列表。工具读取失败时仍可编辑并保存服务。可选字段 `displayName` 和 `description` 随配置保存，供卡片展示和搜索。名称默认使用 `mcpServers` 的键，修改显示名保留工具标识和授权。
+  - 页头的[完整 JSON 编辑器](../../web/src/McpJsonEditor.tsx)可增删服务或修改标识。两个 JSON 框和发现请求都[只包含连接信息](../../web/src/mcpConnections.ts)。保存时按服务标识保留显示信息，连接不变时保留勾选。单项编辑保留其他服务和当前 HTTP 服务的停用状态。地址、协议或请求头改变后丢弃旧授权，启用中的 HTTP 服务保存后留在详情中重新抓取工具。
   - 进入 MCP 页、保存完整配置或改变启停状态时，页面通过 `POST /api/settings/mcp/discover` 读取已启用的 Streamable HTTP 服务。详情中的「抓取工具」、失败后重试和单独保存连接只刷新当前服务，保留其他服务的结果。「抓取工具」保留搜索和待保存的勾选，即使新清单不再匹配外层搜索词，详情仍保持打开。[discoverMcpTools](../../cloudflare/src/mcpTools.ts) 读取并合并 `tools/list` 分页，随后关闭会话。发现过程不调用工具、不写库。SSE 和 stdio 仅保存配置。
-  - 点击卡片打开[工具详情](../../web/src/McpToolPicker.tsx)，查看地址、名称、说明和勾选状态。按工具搜索命中的卡片保留总数，详情带入搜索词。搜索和勾选不会重新连接。「保存选择」提交该服务的授权变更，取消或关闭则放弃。已下架或改为可写的工具可在详情中移除授权。[聊天运行时](../../cloudflare/src/mcpTools.ts)只连接已启用且有授权的服务，实时清单与[有效授权](../../shared/mcpConfig.mts)取交集，并排除标明 `readOnlyHint: false` 的工具。
+  - [工具列表](../../web/src/McpToolPicker.tsx)显示工具名称、说明和勾选状态。按工具搜索命中的卡片保留总数，详情带入搜索词。搜索和勾选不会重新连接。「保存」一起提交当前服务的信息和授权变更，取消或关闭则放弃未保存的修改。已下架或改为可写的工具可在详情中移除授权。[聊天运行时](../../cloudflare/src/mcpTools.ts)只连接已启用且有授权的服务，实时清单与[有效授权](../../shared/mcpConfig.mts)取交集，并排除标明 `readOnlyHint: false` 的工具。
 - [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
   - 从[技能页](../../web/src/AiChatSkillsPanel.tsx)打开[发现技能](../../web/src/SkillDiscovery.tsx)时，`GET /api/chat/skills/discover` 默认按下载量展示热门技能。提交关键词后才传入 `q` 搜索，本地筛选词不外发。[Worker](../../cloudflare/src/clawHub.ts) 登录校验后只访问 [ClawHub 公开接口](https://docs.openclaw.ai/clawhub/http-api)，请求排除可疑条目，只列出 ClawHub 托管的结果。浏览器可私有缓存列表 60 秒。
   - `GET /api/chat/skills/preview` 按 `owner` 和 `slug` 读取单个 `SKILL.md`。预览和写入共用 `parseSkillMarkdown` 校验大小、YAML 和正文。页面用纯文本展示原文，按文件中的名称提示同名覆盖。确认时通过原有 `PUT /api/chat/skills` 保存预览的原文，不再下载，不安装附带文件。搜索、预览、取消和读取失败都不写库。
@@ -157,7 +158,9 @@ console.log(result.text);
 
 点面板里的模型名，确认列表与面板不会同时出现，当前模型带勾。按 Esc 退回强度面板。切换到无可调档位的模型，再选「默认」，检查模型和滑块。
 
-在桌面和手机上打开「更多」，用点击和方向键切换六个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。保存只含服务地址的 JSON，核对[工具发现](../../cloudflare/test/mcp-config.test.mjs)的总数。点击卡片，在详情中搜索和滚动长清单，检查可写工具不可选。分别取消和保存勾选，刷新后核对授权、开关和被筛掉的服务。用工具说明筛出一个服务，勾选后点「抓取工具」，确认只请求该服务且搜索和勾选保留。模拟抓取失败后重试。在详情点「编辑 JSON」，检查单项配置、取消返回、保存失败保留草稿，以及更换地址后重新抓取和清除旧授权。
+在桌面和手机上打开「更多」，用点击和方向键切换六个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。
+
+保存只含服务地址的 JSON，核对[工具发现](../../cloudflare/test/mcp-config.test.mjs)的总数。点击卡片，确认名称、描述、单项 JSON 和工具列表依次显示。搜索和滚动长清单，检查可写工具不可选。分别取消和保存修改，刷新后核对卡片、授权、开关和被筛掉的服务。用工具说明筛出一个服务，勾选后点「抓取工具」，确认只请求该服务且搜索和勾选保留。模拟抓取失败后重试，检查保存失败时保留草稿，更换地址后重新抓取并清除旧授权。
 
 在「更多 → 性格」检查[预设、搜索和单项恢复](../../web/test/personalities.test.mjs)。编辑未选中的性格，刷新后核对修改和原选中项。点「使用」后与助手配置、性格调试和多云对话交叉检查。分别取消和保存单项恢复，再取消和确认全部重置。用[助手设置测试](../../cloudflare/test/assistant.test.mjs)核对角色、模型和下一轮回复口吻。模拟保存失败后重试，检查手机键盘和底部操作栏不遮挡报错。
 
@@ -171,4 +174,4 @@ console.log(result.text);
 
 独立验证可在项目根目录运行 `node --test cloudflare/test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
 
-按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[增量显示与追赶](../../web/test/chat-stream.test.mjs)、[流式 Markdown](../../web/test/chat-markdown.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[工具模式和来源隔离](../../cloudflare/test/chat-tools.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[增量显示与追赶](../../web/test/chat-stream.test.mjs)、[流式 Markdown](../../web/test/chat-markdown.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[工具模式和来源隔离](../../cloudflare/test/chat-tools.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)、[服务卡片与连接编辑](../../web/test/chat-catalog.test.mjs)、[MCP 配置与发现](../../cloudflare/test/mcp-config.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。

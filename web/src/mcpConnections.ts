@@ -5,19 +5,34 @@ import {
   type McpDiscovery,
 } from "../../shared/mcpConfig.mts";
 
-// JSON 只负责连接信息，聊天授权和启停状态由服务卡片管理。
+type McpServer = McpConfig["mcpServers"][string];
+
+// 连接 JSON 和工具发现请求不包含显示信息、授权或启停状态。
 export function mcpConnections(
   config: McpConfig,
   serverName?: string,
 ): McpConfig {
   if (serverName)
     config = { mcpServers: { [serverName]: config.mcpServers[serverName] } };
-  const entries = Object.entries(config.mcpServers).map(([name, server]) => {
-    if (!("url" in server)) return [name, server] as const;
-    const { allowedTools, enabled, ...connection } = server;
-    return [name, connection] as const;
-  });
+  const entries = Object.entries(config.mcpServers).map(
+    ([name, { displayName, description, ...server }]) => {
+      if (!("url" in server)) return [name, server] as const;
+      const { allowedTools, enabled, ...connection } = server;
+      return [name, connection] as const;
+    },
+  );
   return { ...config, mcpServers: Object.fromEntries(entries) };
+}
+
+export function sameMcpConnection(previous: McpServer, server: McpServer) {
+  if (!("url" in previous) || !("url" in server)) return false;
+  const headers = Object.entries(previous.headers ?? {});
+  return (
+    server.url === previous.url &&
+    (server.type === "sse") === (previous.type === "sse") &&
+    headers.length === Object.keys(server.headers ?? {}).length &&
+    headers.every(([key, value]) => server.headers?.[key] === value)
+  );
 }
 
 export function applyMcpConnections(
@@ -41,17 +56,13 @@ export function applyMcpConnections(
     return current;
   for (const [name, server] of Object.entries(next.mcpServers)) {
     const previous = current.mcpServers[name];
-    if (!previous || !("url" in server) || !("url" in previous)) continue;
+    if (!previous) continue;
+    if (previous.displayName) server.displayName = previous.displayName;
+    if (previous.description) server.description = previous.description;
+    if (!("url" in server) || !("url" in previous)) continue;
     if (serverName && previous.enabled === false) server.enabled = false;
     // 同名服务更换地址、协议或认证信息时，不沿用上一个服务的授权。
-    const headers = Object.entries(previous.headers ?? {});
-    if (
-      server.url !== previous.url ||
-      (server.type === "sse") !== (previous.type === "sse") ||
-      headers.length !== Object.keys(server.headers ?? {}).length ||
-      headers.some(([key, value]) => server.headers?.[key] !== value)
-    )
-      continue;
+    if (!sameMcpConnection(previous, server)) continue;
     if (previous.allowedTools !== undefined)
       server.allowedTools = previous.allowedTools;
     if (previous.enabled !== undefined) server.enabled = previous.enabled;

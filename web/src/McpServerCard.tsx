@@ -25,6 +25,7 @@ export default function McpServerCard({
   onToggle: (enabled: boolean) => void;
 }) {
   const { name, server, protocol } = entry;
+  const label = server.displayName || name;
   return (
     <ChatCatalogCard
       trigger={
@@ -32,7 +33,7 @@ export default function McpServerCard({
           variant="link"
           type="button"
           className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
-          aria-label={`查看 ${name} 的工具详情`}
+          aria-label={`查看 ${label} 的工具详情`}
           aria-haspopup="dialog"
           disabled={saving}
           onClick={onOpen}
@@ -41,7 +42,7 @@ export default function McpServerCard({
       icon={<Plug size={19} aria-hidden="true" />}
       title={
         <h2>
-          {name}
+          {label}
           <Badge variant="outline">{protocol}</Badge>
         </h2>
       }
@@ -50,16 +51,19 @@ export default function McpServerCard({
         server.type !== "sse" && (
           <Switch
             checked={server.enabled !== false}
-            aria-label={`启用${name}`}
+            aria-label={`启用${label}`}
             disabled={saving}
             onCheckedChange={onToggle}
           />
         )
       }
     >
-      <div className="flex items-center justify-between">
-        <span>{toolCount(entry)}</span>
-        <ChevronRight size={16} aria-hidden="true" />
+      <div className="flex flex-col gap-2">
+        {server.description && <p>{server.description}</p>}
+        <div className="flex items-center justify-between">
+          <span>{toolCount(entry)}</span>
+          <ChevronRight size={16} aria-hidden="true" />
+        </div>
       </div>
     </ChatCatalogCard>
   );

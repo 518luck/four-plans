@@ -32,6 +32,8 @@ export function searchMcpServers(
     const serviceMatch = matchesCatalog(
       search,
       name,
+      server.displayName ?? "",
+      server.description ?? "",
       protocol,
       url,
       ...(catalog && !catalog.error ? [] : allowed),

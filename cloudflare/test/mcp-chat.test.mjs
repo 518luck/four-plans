@@ -283,7 +283,12 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
   assert.equal(provider.status, 200);
   const config = await f.send("PUT", "/api/settings/mcp", {
     mcpServers: {
-      weather: { type: "http", url: weatherUrl },
+      weather: {
+        displayName: "天气预报",
+        description: "服务卡片上的介绍",
+        type: "http",
+        url: weatherUrl,
+      },
       other: {
         type: "streamable-http",
         url: "https://other.local.test/mcp",
