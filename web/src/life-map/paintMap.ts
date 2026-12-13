@@ -126,6 +126,7 @@ export function paintMap(
     col: string,
     alpha: number,
     n: number,
+    near = false,
   ) {
     seed = n;
     const g = c.createLinearGradient(0, y - h, 0, y);
@@ -140,6 +141,15 @@ export function paintMap(
           (0.91 + 0.08 * Math.sin(t * 14 + n) + 0.1 * rand()) +
         0.12 * Math.sin(t * 6) ** 2;
       c.lineTo(x + t * w, y - h * z);
+    }
+    if (near) {
+      const base = dark ? "#353e3e" : "#ece7dc";
+      const ground = c.createLinearGradient(0, y - h, 0, y);
+      ground.addColorStop(0.48, base);
+      ground.addColorStop(1, base + "00");
+      c.globalAlpha = 1;
+      c.fillStyle = ground;
+      c.fill();
     }
     c.fillStyle = g;
     c.globalAlpha = alpha;
@@ -202,23 +212,6 @@ export function paintMap(
   c.globalAlpha = 1;
   c.fillStyle = wash;
   c.fillRect(0, 0, W, H);
-  function pine(x: number, y: number, h: number) {
-    line([x, y, x - h * 0.04, y - h * 0.73, x, y - h], ink, h * 0.045, 0.87);
-    for (let i = 1; i <= 7; i++) {
-      let u = x + (i % 2 ? 1 : -1) * h * (0.035 + 0.018 * i),
-        v = y - h + h * 0.098 * i;
-      dot(
-        u,
-        v,
-        h * (0.06 + 0.017 * i),
-        h * 0.042,
-        ink,
-        0.81,
-        (i % 2 ? -1 : 1) * 0.19,
-      );
-      dot(u - h * 0.035, v - h * 0.04, h * 0.083, h * 0.036, ink, 0.6);
-    }
-  }
   const step = 185;
   for (
     let n = Math.floor((left * S) / step) - 1;
@@ -351,17 +344,9 @@ export function paintMap(
         const pts = sampleRoad(nodes, w, H, scale);
         lanes.push({ pts, key });
         if (w > 85 && (w > 200 || key % 3 === 0)) {
-          let idx = Math.floor(pts.length * (w > 200 ? 0.71 : 0.49)),
-            [u, o] = pts[idx];
-          u = clamp(u, x + w * 0.27, end - w * 0.27);
-          let radius = Math.min(132, w * 0.46);
-          foreground.push([
-            u,
-            o - H * (w > 200 ? 0.085 : 0.05),
-            radius,
-            col,
-            key,
-          ]);
+          const [u, o] = pts[Math.floor(pts.length * (w > 200 ? 0.71 : 0.49))];
+          const radius = Math.min(162, w * 0.62);
+          foreground.push([u, o, radius, col, key]);
         }
         const peak = x + w * (0.25 + 0.48 * bend);
         hills(
@@ -427,56 +412,18 @@ export function paintMap(
       }
     }
   }
-  // Paint the near hills last to hide part of the road.
-  for (let [x, y, w, col, key] of foreground) {
-    seed = key;
-    const edge = (t: number) =>
-      y +
-      Math.pow(Math.abs(t), 5) * Math.max(0, H - y - w * 0.65) +
-      Math.pow(Math.abs(t), 1.37) * w * (t > 0 ? 0.69 : 0.9) +
-      Math.sin(t * 9) * 3 +
-      Math.cos(t * 18) * 1.1;
-    c.save();
-    c.beginPath();
-    for (let i = -36; i <= 36; i++)
-      c.lineTo(x + (w * i) / 36, edge(i / 36) + rand() * 1.8);
-    c.lineTo(x + w, H + 80);
-    c.lineTo(x - w, H + 80);
-    c.clip();
-    const g = c.createLinearGradient(0, y, 0, Math.max(y + w * 1.18, H * 0.95));
-    g.addColorStop(0, dark ? "#303d40" : "#d4d5c6");
-    g.addColorStop(0.52, dark ? "#354343" : "#e8e5d9");
-    g.addColorStop(0.77, dark ? "#354343" : "#eeeadd");
-    g.addColorStop(1, dark ? "#35434300" : "#eeeadd00");
-    c.globalAlpha = 1;
-    c.fillStyle = g;
-    c.fillRect(x - w, y - 8, w * 2, H);
-    const shade = c.createLinearGradient(0, y, 0, y + w * 0.78);
-    shade.addColorStop(0, col);
-    shade.addColorStop(1, col + "00");
-    c.globalAlpha = 0.45;
-    c.fillStyle = shade;
-    c.fillRect(x - w, y - 8, w * 2, H);
-    for (let i = 0; i < 44; i++) {
-      let t = rand() * 1.6 - 0.8,
-        u = x + w * t,
-        v = edge(t) + rand() * w * 0.28;
-      line([u, v, u - w * 0.11, v + w * 0.09], ink, 0.5 + rand() * 1.4, 0.08);
-    }
-    c.restore();
-    for (let i = 0; i < 4; i++) {
-      let t = rand() * 0.61 - 0.36;
-      pine(x + t * w, edge(t) + 4, w * (0.15 + rand() * 0.22));
-    }
-  }
-  c.restore();
-  if (
-    walker !== null &&
-    !foreground.some(([x, y, w]) => Math.abs(x - tx) < w * 0.65 && walker > y)
-  ) {
+  if (walker !== null) {
     dot(tx, walker, 4.5, 4.5, halo);
     dot(tx, walker, 3, 3, red);
   }
+  // Keep the same broken skyline as the distant hills, with a short opaque crest.
+  for (const [x, y, w, col, key] of foreground) {
+    const h = Math.min(w * 0.58, H * 0.19);
+    const foot = y + h * 0.68;
+    hills(x, foot, w, h, col, 0.36, key + 3, true);
+    hills(x + w * 0.32, foot + 6, w * 0.73, h * 0.64, ink, 0.16, key + 8);
+  }
+  c.restore();
   function markers() {
     const boxes: number[][] = [];
     for (const f of stops) {
