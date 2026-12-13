@@ -1,5 +1,4 @@
-import TemplatePicker from "./life-map/TemplatePicker";
-import { templateOptions, type Template } from "./life-map/templates";
+import type { Tool } from "./life-map/scenery";
 import { beijingDate } from "../../shared/planDates.mts";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { dateLabel } from "./dateLabels";
@@ -101,6 +100,7 @@ import SidebarQuickRail, {
   otherNavigation,
   otherNavigationPlaceholders,
   quitFollowupsNavigation,
+  sceneryNavigation,
   workspaceNavigation,
   type View,
 } from "./SidebarQuickRail";
@@ -175,6 +175,7 @@ const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const SavingsPage = lazy(() => import("./SavingsPage"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
+const SceneryLibrary = lazy(() => import("./life-map/SceneryLibrary"));
 const LifeMapPage = lazy(() => import("./LifeMapPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
@@ -451,7 +452,12 @@ function AuthScreen({
   );
 }
 
-const linkedViews: readonly View[] = ["chat", "life-map", "savings"];
+const linkedViews: readonly View[] = [
+  "chat",
+  "life-map",
+  "life-map-assets",
+  "savings",
+];
 
 function linkedView() {
   return linkedViews.find((view) => location.hash === `#${view}`);
@@ -463,9 +469,14 @@ export default function App() {
   const [view, setView] = useState<View>(() => linkedView() ?? "board");
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
   const inOther = isOtherView(view);
-  const hideMascot = view === "savings" || view === "life-map";
+  const [mapTool, setMapTool] = useState<Tool>(null);
+  const [mapOpened, setMapOpened] = useState(view === "life-map");
+  const hideMascot =
+    view === "savings" || view === "life-map" || view === "life-map-assets";
   const pageTitle = navigation.find(([key]) => key === view)![1];
   useEffect(() => {
+    if (view !== "life-map") setMapTool(null);
+    if (view !== "life-map-assets") setMapOpened(view === "life-map");
     mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
     const linked = linkedViews.includes(view);
@@ -595,22 +606,6 @@ export default function App() {
   const [adviceConfigVersion, setAdviceConfigVersion] = useState(0);
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
   const [refreshingQuote, setRefreshingQuote] = useState(false);
-  const [mapTemplate, setMapTemplate] = useState<Template>(() => {
-    try {
-      const saved = localStorage.getItem("four-plans-map-template");
-      return (
-        templateOptions.find((item) => item.value === saved)?.value ?? "auto"
-      );
-    } catch {
-      return "auto";
-    }
-  });
-  function changeMapTemplate(next: Template) {
-    setMapTemplate(next);
-    try {
-      localStorage.setItem("four-plans-map-template", next);
-    } catch {}
-  }
   const [sidebarWidget, setSidebarWidget] = useState<SidebarWidgetId>(() => {
     try {
       const saved = localStorage.getItem("four-plans-sidebar-widget");
@@ -1214,25 +1209,20 @@ export default function App() {
     return (
       <>
         {otherNavigation.map((item) =>
-          item[0] === "quit" ? (
-            <div key={item[0]} className="quit-nav-group">
+          item[0] === "quit" || item[0] === "life-map" ? (
+            <div key={item[0]} className="other-nav-group">
               {navButton(item, mobile)}
               <div
-                className="quit-nav-children"
+                className="other-nav-children"
                 role="group"
-                aria-label="戒烟追踪子菜单"
+                aria-label={item[1] + "子菜单"}
               >
-                {navButton(quitFollowupsNavigation, mobile)}
-              </div>
-            </div>
-          ) : item[0] === "life-map" && view === "life-map" ? (
-            <div key={item[0]} className="map-nav-group">
-              {navButton(item, mobile)}
-              <div className="map-nav-templates">
-                <TemplatePicker
-                  value={mapTemplate}
-                  onChange={changeMapTemplate}
-                />
+                {navButton(
+                  item[0] === "quit"
+                    ? quitFollowupsNavigation
+                    : sceneryNavigation,
+                  mobile,
+                )}
               </div>
             </div>
           ) : (
@@ -1514,7 +1504,7 @@ export default function App() {
                 }
               />
             </Suspense>
-          ) : view === "life-map" ? (
+          ) : view === "life-map" || view === "life-map-assets" ? (
             <Suspense
               fallback={
                 <div className="statistics-loading" role="status">
@@ -1522,13 +1512,29 @@ export default function App() {
                 </div>
               }
             >
-              <LifeMapPage
-                template={mapTemplate}
-                dark={theme === "dark"}
-                board={currentBoard}
-                onUnauthorized={handleSessionExpired}
-                onNotify={notify}
-              />
+              {(view === "life-map" || mapOpened) && (
+                <div hidden={view !== "life-map"}>
+                  <LifeMapPage
+                    onLibrary={() => navigate("life-map-assets")}
+                    tool={mapTool}
+                    onTool={setMapTool}
+                    username={session.user.username}
+                    dark={theme === "dark"}
+                    board={currentBoard}
+                    onUnauthorized={handleSessionExpired}
+                    onNotify={notify}
+                  />
+                </div>
+              )}
+              {view === "life-map-assets" && (
+                <SceneryLibrary
+                  onChoose={(piece) => {
+                    setMapTool(piece);
+                    navigate("life-map");
+                  }}
+                  onBack={() => navigate("life-map")}
+                />
+              )}
             </Suspense>
           ) : view === "savings" ? (
             <Suspense

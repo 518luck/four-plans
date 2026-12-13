@@ -98,22 +98,7 @@ export const scenes = {
     ],
   },
 } satisfies Record<string, Scene>;
-export type Template = "auto" | keyof typeof scenes;
-export const templateOptions: { value: Template; label: string }[] = [
-  { value: "auto", label: "自动搭配" },
-  ...(Object.keys(scenes) as (keyof typeof scenes)[]).map((value) => ({
-    value,
-    label: scenes[value].label,
-  })),
-] as const;
-
-export function routeScene(
-  choice: Template,
-  width: number,
-  slope: number,
-  key: number,
-): Scene {
-  if (choice !== "auto") return scenes[choice];
+export function routeScene(width: number, slope: number, key: number): Scene {
   if (width < 120) return scenes.rolling;
   if (Math.abs(slope) > 0.21) return key % 2 ? scenes.climb : scenes.gorge;
   return [scenes.valley, scenes.pass, scenes.loop, scenes.rolling][

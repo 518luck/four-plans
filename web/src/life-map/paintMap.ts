@@ -1,4 +1,5 @@
-import { routeScene, routeNodes, type Template } from "./templates.ts";
+import { pieces, layoutStamps, type Stamp } from "./scenery.ts";
+import { routeScene, routeNodes } from "./templates.ts";
 import type { LifeMapFlag } from "../../../shared/contracts";
 import { clamp, day, isoDate, visibleStops } from "./geometry.ts";
 
@@ -60,7 +61,7 @@ export function paintMap(
   dark: boolean,
   flags: LifeMapFlag[],
   visibleDays: number,
-  template: Template = "auto",
+  stamps: Stamp[] = [],
 ) {
   const hits: Hit[] = [];
   const S = W / span,
@@ -310,7 +311,7 @@ export function paintMap(
         if (x > W + 150) break;
         const key = p.d * 113 + f.d * 17 + j * 377;
         const col = palette[season(left + (x + w * 0.5) / S)];
-        const scene = routeScene(template, w, v / H, key);
+        const scene = routeScene(w, v / H, key);
         const pts = sampleRoad(routeNodes(scene, x, y, end, z, H), w, H, scale);
         lanes.push({ pts, key });
         for (const [px, py, r] of pts) {
@@ -347,6 +348,35 @@ export function paintMap(
     } else if (high > 64) {
       hills(cx, high + 6, radius, Math.min(h, high - 42), col, 0.4, key);
     }
+  }
+  for (const { x, y, day, scale, piece } of layoutStamps(
+    stamps,
+    flags,
+    left,
+    S,
+    H,
+  )) {
+    if (x < -60 * scale || x > W + 60 * scale) continue;
+    c.save();
+    c.translate(x, y);
+    c.scale(scale, scale);
+    c.translate(-60, -55);
+    const color = piece === "mist" ? ink : palette[season(day)];
+    const wash = c.createLinearGradient(0, 0, 0, 64);
+    wash.addColorStop(0, color);
+    wash.addColorStop(0.72, color + "ce");
+    wash.addColorStop(1, color + "00");
+    pieces[piece].layers.forEach((d, i) => {
+      c.fillStyle =
+        piece === "mist"
+          ? ink
+          : i === 2 && (piece === "forest" || piece === "pagoda")
+            ? ink
+            : wash;
+      c.globalAlpha = piece === "mist" ? 0.24 : 0.45 + i * 0.18;
+      c.fill(new Path2D(d));
+    });
+    c.restore();
   }
   // Carry the ground downslope from the road, fading in broken layers.
   for (const { pts, key } of lanes) {

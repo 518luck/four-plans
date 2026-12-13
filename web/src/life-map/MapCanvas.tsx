@@ -1,4 +1,5 @@
-import type { Template } from "./templates";
+import { layoutStamps, pieces, type Stamp, type Tool } from "./scenery";
+import SelectField from "../SelectField";
 import {
   useEffect,
   useLayoutEffect,
@@ -20,7 +21,10 @@ import { axisHeight, paintMap, type Hit } from "./paintMap";
 import { clamp, dayNumber, isoDate, mapPoint, zoomAt } from "./geometry";
 
 type Props = {
-  template: Template;
+  tool: Tool;
+  onTool: (tool: Tool) => void;
+  username: string;
+  onLibrary: () => void;
   dark: boolean;
   map: LifeMap;
   placing: LifeMapFlag | null;
@@ -35,7 +39,10 @@ function home(span: number, preview = 0) {
   return { span, left: preview - span / 3, preview };
 }
 export default function MapCanvas({
-  template,
+  tool,
+  onTool,
+  username,
+  onLibrary,
   dark,
   map: { flags },
   placing,
@@ -45,6 +52,54 @@ export default function MapCanvas({
   onPlace,
   onNotify,
 }: Props) {
+  const storageKey = "four-plans-scenery:" + username;
+  const [stamps, setStamps] = useState<Stamp[]>(() => {
+    try {
+      return JSON.parse(localStorage.getItem(storageKey) ?? "[]");
+    } catch {
+      return [];
+    }
+  });
+  const [size, setSize] = useState(1.5);
+  const [history, setHistory] = useState<Stamp[][]>([]);
+  function save(next: Stamp[], undo = false) {
+    setHistory(undo ? history.slice(0, -1) : [...history.slice(-19), stamps]);
+    setStamps(next);
+    try {
+      localStorage.setItem(storageKey, JSON.stringify(next));
+    } catch {
+      onNotify("无法保存素材，刷新后本次修改会丢失", true);
+    }
+  }
+  function decorate(day: number, y: number, flag?: number) {
+    if (!tool) return;
+    if (tool === "erase") {
+      const host = viewport.current!;
+      const S = host.clientWidth / span,
+        H = host.clientHeight - axisHeight;
+      const hit = layoutStamps(stamps, flags, base + offset.current, S, H)
+        .reverse()
+        .find(
+          (item) =>
+            (flag != null && "flag" in item && item.flag === flag) ||
+            (Math.abs((day - item.day) * S) <= 60 * item.scale &&
+              Math.abs(y * H - item.y + 23 * item.scale) <= 35 * item.scale),
+        );
+      if (hit) save(stamps.filter((_, i) => i !== hit.index));
+      return;
+    }
+    const next: Stamp =
+      flag == null
+        ? { piece: tool, size, day, y }
+        : { piece: tool, size, flag };
+    save([
+      ...stamps.filter(
+        (s) =>
+          flag == null || !("flag" in s) || s.flag !== flag || s.piece !== tool,
+      ),
+      next,
+    ]);
+  }
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLButtonElement>(null);
   const viewport = useRef<HTMLSpanElement>(null);
@@ -112,7 +167,7 @@ export default function MapCanvas({
         dark,
         flags,
         span,
-        template,
+        stamps,
       );
       buffer.current = { left, hits };
     }
@@ -127,7 +182,7 @@ export default function MapCanvas({
     }
     // Native scrolling moves the pixels. Refill while there's still room to coast.
     function scroll() {
-      if (!w) return;
+      if (!w || !host.clientWidth) return;
       const x = host.scrollLeft;
       offset.current = anchor + ((x - center) * span) / w;
       if (Math.abs(x - center) >= center - w * 2) reset();
@@ -144,7 +199,7 @@ export default function MapCanvas({
       host.removeEventListener("scroll", scroll);
       observer.disconnect();
     };
-  }, [view, base, focus, dark, flags, template]);
+  }, [view, base, focus, dark, flags, stamps]);
 
   function zoom(direction: number, ratio?: number) {
     setCursor(null);
@@ -245,6 +300,7 @@ export default function MapCanvas({
             size="sm"
             disabled={busy}
             onClick={() => {
+              onTool(null);
               if (placing) onCancel();
               else {
                 setView(home(span, preview));
@@ -263,15 +319,59 @@ export default function MapCanvas({
           </Button>
         </div>
       </header>
+      {tool && (
+        <div className="scenery-tools" role="group" aria-label="布置山景">
+          <Button size="sm" variant="outline" onClick={onLibrary}>
+            换素材
+          </Button>
+          {tool === "erase" ? (
+            <span>点击要擦除的素材</span>
+          ) : (
+            <>
+              <strong>{pieces[tool].label}</strong>
+              <SelectField
+                className="w-20"
+                size="sm"
+                aria-label="素材大小"
+                items={[
+                  { value: 1, label: "小" },
+                  { value: 1.5, label: "中" },
+                  { value: 2.2, label: "大" },
+                ]}
+                value={size}
+                onValueChange={setSize}
+              />
+              <span>点旗跟随，点空白处固定</span>
+              <Button size="sm" variant="ghost" onClick={() => onTool("erase")}>
+                擦除
+              </Button>
+            </>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={!history.length}
+            onClick={() => save(history[history.length - 1], true)}
+          >
+            撤销
+          </Button>
+          <Button size="sm" onClick={() => onTool(null)}>
+            完成布置
+          </Button>
+        </div>
+      )}
       <button
         type="button"
         ref={surface}
         className="map-surface"
         disabled={busy}
-        aria-label={placing ? "移动小旗" : "在地图上插旗"}
+        aria-label={
+          tool ? "布置地图素材" : placing ? "移动小旗" : "在地图上插旗"
+        }
         aria-description="左右键选择日期，上下键选择高度，回车确认，Esc 取消"
         onKeyDown={(e) => {
           if (e.key === "Escape") {
+            onTool(null);
             onCancel();
             setCursor(null);
             return;
@@ -295,7 +395,19 @@ export default function MapCanvas({
             setView({ ...view, left: offset.current });
         }}
         onClick={(e) => {
-          if (e.detail === 0) place(cursor ?? defaultPoint);
+          if (e.detail !== 0) return;
+          const point = cursor ?? defaultPoint;
+          if (tool)
+            decorate(
+              dayNumber(point.targetOn),
+              point.y,
+              flags.find(
+                (f) =>
+                  f.targetOn === point.targetOn &&
+                  Math.abs(f.y - point.y) < 0.04,
+              )?.id,
+            );
+          else place(point);
         }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
@@ -339,7 +451,17 @@ export default function MapCanvas({
                   y <= h.y + 5) ||
                 (Math.abs(h.bx - x) < h.w / 2 && Math.abs(h.by - y) < 13),
             );
-          if (hit && !placing) onSelect(hit.id);
+          if (tool) {
+            const rect = surface.current!.getBoundingClientRect();
+            if (y >= 0 && y < rect.height - axisHeight)
+              decorate(
+                base +
+                  offset.current +
+                  (span * (e.clientX - rect.left)) / rect.width,
+                y / (rect.height - axisHeight),
+                hit?.id,
+              );
+          } else if (hit && !placing) onSelect(hit.id);
           else place(point);
         }}
       >
@@ -364,13 +486,15 @@ export default function MapCanvas({
             hover ||
             (preview ? "预演 " : "今天 ") + isoDate(focus)}{" "}
           ·{" "}
-          {placing
-            ? "点击画卷选择新位置"
-            : hover && hover < today
-              ? "回顾"
-              : flags.length
-                ? flags.length + " 面旗"
-                : "点击今天或未来插下第一面旗"}
+          {tool
+            ? "素材保存在本机"
+            : placing
+              ? "点击画卷选择新位置"
+              : hover && hover < today
+                ? "回顾"
+                : flags.length
+                  ? flags.length + " 面旗"
+                  : "点击今天或未来插下第一面旗"}
         </span>
         <div className="map-zoom" role="group" aria-label="时间范围">
           <Button

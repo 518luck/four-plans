@@ -1,4 +1,4 @@
-import type { Template } from "./life-map/templates";
+import type { Tool } from "./life-map/scenery";
 import { useEffect, useEffectEvent, useState } from "react";
 import { BookOpen, ChevronRight, Flag, Route } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -17,7 +17,10 @@ import type { FlagChanges } from "./life-map/FlagForm";
 import "./life-map/life-map.css";
 
 type Props = {
-  template: Template;
+  onLibrary: () => void;
+  tool: Tool;
+  onTool: (tool: Tool) => void;
+  username: string;
   dark: boolean;
   board: Board | null;
   onUnauthorized: () => void;
@@ -27,7 +30,10 @@ type Props = {
 const mapPath = "/api/life-map";
 
 export default function LifeMapPage({
-  template,
+  onLibrary,
+  tool,
+  onTool,
+  username,
   dark,
   board,
   onUnauthorized,
@@ -38,6 +44,9 @@ export default function LifeMapPage({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [placing, setPlacing] = useState<LifeMapFlag | null>(null);
+  useEffect(() => {
+    if (tool) setPlacing(null);
+  }, [tool]);
   const [selection, select] = useState<number | MapPoint | null>(null);
 
   // Reuse the board's focus and periodic refreshes, leaving open drafts alone.
@@ -154,7 +163,14 @@ export default function LifeMapPage({
     <section className="life-map" aria-label="人生地图">
       {readError}
       <MapCanvas
-        template={template}
+        onLibrary={() => {
+          setPlacing(null);
+          onLibrary();
+        }}
+        tool={tool}
+        onTool={onTool}
+        username={username}
+        key={username}
         dark={dark}
         map={map}
         busy={busy}
@@ -222,6 +238,7 @@ export default function LifeMapPage({
           }}
           onMove={(flag) => {
             select(null);
+            onTool(null);
             setPlacing(flag);
           }}
           onClose={() => select(null)}

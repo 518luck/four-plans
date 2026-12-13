@@ -70,17 +70,11 @@ test("the drawing window keeps both connecting flags and only the visible group 
   assert.deepEqual(ids("2028-01-01", 30), [6]);
 });
 
-import {
-  scenes,
-  routeNodes,
-  routeScene,
-  templateOptions,
-} from "../src/life-map/templates.ts";
+import { scenes, routeNodes, routeScene } from "../src/life-map/templates.ts";
 
 test("each mountain template keeps both flag anchors and a distinct trail", () => {
   const shapes = new Set();
-  for (const [name, scene] of Object.entries(scenes)) {
-    assert.equal(routeScene(name, 300, 0.15, 11), scene);
+  for (const scene of Object.values(scenes)) {
     const nodes = routeNodes(scene, 20, 180, 320, 220, 400);
     assert.deepEqual(nodes[0], [20, 180]);
     assert.deepEqual(nodes.at(-1), [320, 220]);
@@ -92,11 +86,10 @@ test("each mountain template keeps both flag anchors and a distinct trail", () =
     assert.ok(scene.peaks.some(([, , h]) => h < 0));
   }
   assert.equal(shapes.size, 6);
-  assert.equal(templateOptions.length, 7);
 });
 test("automatic selection fits short and steep sections independently of panning", () => {
-  assert.equal(routeScene("auto", 80, 0.3, 1), scenes.rolling);
-  const scene = routeScene("auto", 300, -0.35, 1);
+  assert.equal(routeScene(80, 0.3, 1), scenes.rolling);
+  const scene = routeScene(300, -0.35, 1);
   assert.equal(scene, scenes.climb);
   const at = (x) =>
     routeNodes(scene, x, 280, x + 300, 140, 400).map(([u, y]) => [
@@ -104,4 +97,31 @@ test("automatic selection fits short and steep sections independently of panning
       y,
     ]);
   assert.deepEqual(at(-156), at(260));
+});
+
+import { layoutStamps } from "../src/life-map/scenery.ts";
+test("flag scenery follows the flag, landscape pieces stay on the timeline", () => {
+  const day = dayNumber("2026-12-14");
+  const stamps = [
+    { flag: 2, piece: "ring", size: 1 },
+    { day: day + 0.5, y: 0.3, piece: "forest", size: 1 },
+  ];
+  const flags = [{ id: 2, targetOn: "2026-12-18", y: 0.6 }];
+  const items = layoutStamps(stamps, flags, day, 30, 400);
+  assert.deepEqual(
+    items.map((i) => [i.x, i.y]),
+    [
+      [120, 240],
+      [15, 120],
+    ],
+  );
+  flags[0].targetOn = "2026-12-19";
+  assert.deepEqual(
+    layoutStamps(stamps, flags, day + 1, 20, 400).map((i) => i.x),
+    [80, -10],
+  );
+  assert.deepEqual(
+    layoutStamps(stamps, [], day, 20, 400).map((i) => i.piece),
+    ["forest"],
+  );
 });

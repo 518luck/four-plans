@@ -757,16 +757,16 @@ summary {
 .mobile-other-navigation {
   display: none;
 }
-.quit-nav-children {
+.other-nav-children {
   margin: 0 0 5px 17px;
   padding-inline-start: 6px;
   border-inline-start: 1px solid var(--sidebar-edge);
 }
-.quit-nav-children .nav-item {
+.other-nav-children .nav-item {
   font-size: 12px;
   gap: 8px;
 }
-.quit-nav-children .nav-item > svg {
+.other-nav-children .nav-item > svg {
   width: 15px;
   height: 15px;
 }
@@ -2496,7 +2496,7 @@ summary {
     gap: 4px;
     padding-block: 10px 0;
   }
-  .mobile-other-navigation :is(.quit-nav-group, .quit-nav-children) {
+  .mobile-other-navigation :is(.other-nav-group, .other-nav-children) {
     display: contents;
   }
   .mobile-other-navigation .nav-item {
