@@ -15,6 +15,7 @@ import {
   ClipboardList,
   Ellipsis,
   FolderOpen,
+  HeartPulse,
   LogOut,
   MapPinned,
   Menu,
@@ -22,7 +23,6 @@ import {
   Settings2,
   Tags,
   UserRound,
-  Wallet,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import type { AccountUser } from "../../shared/contracts";
@@ -45,7 +45,7 @@ export const otherNavigation = [
   ["life-map", "人生地图", MapPinned],
   ["savings", "攒钱", PiggyBank],
 ] as const;
-export const otherNavigationPlaceholders = [["工资", Wallet]] as const;
+export const otherNavigationPlaceholders = [["健康", HeartPulse]] as const;
 export const quitFollowupsNavigation = [
   "quit-followups",
   "回访记录",
