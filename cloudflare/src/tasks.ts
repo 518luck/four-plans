@@ -84,14 +84,14 @@ export async function restoreTrashTask(
   const result = await db
     .prepare(
       `UPDATE tasks SET bucket=?,scheduled_date=?,deadline=NULL,deleted_at=NULL,
-       reminder_date=?,reminded_at=?,updated_at=?,version=version+1
+       reminder_date=?,reminded_at=CASE WHEN ? THEN '' ELSE reminded_at END,updated_at=?,version=version+1
        WHERE id=? AND user_id=1 AND version=? AND deleted_at IS ?`,
     )
     .bind(
       bucket,
       date,
       reminderDate,
-      reminderDate === previousReminderDate ? task.remindedAt || "" : "",
+      Number(reminderDate !== previousReminderDate),
       now.toISOString(),
       id,
       version,
@@ -193,12 +193,11 @@ export async function updateTask(
   if (body.reminderAdvance !== undefined)
     task.reminderAdvance = reminderAdvance(body.reminderAdvance);
   validateTask(task);
-  if (
+  const reminderChanged =
     task.reminderTime !== original.reminderTime ||
     task.reminderDate !== original.reminderDate ||
-    task.reminderAdvance !== original.reminderAdvance
-  )
-    task.remindedAt = undefined;
+    task.reminderAdvance !== original.reminderAdvance;
+  if (reminderChanged) task.remindedAt = undefined;
   if (body.deadline !== undefined) {
     const deadline = text(body.deadline);
     parseDate(deadline);
@@ -222,7 +221,7 @@ export async function updateTask(
   task.updatedAt = stamp;
   const result = await db
     .prepare(
-      "UPDATE tasks SET title=?,notes=?,tag_ids=?,bucket=?,scheduled_date=?,deadline=?,done=?,importance=?,version=version+1,updated_at=?,completed_at=?,completion_date_estimated=?,reminder_time=?,reminder_advance=?,reminded_at=?,reminder_date=?,deleted_at=? WHERE id=? AND user_id=1 AND version=? AND deleted_at IS ?",
+      "UPDATE tasks SET title=?,notes=?,tag_ids=?,bucket=?,scheduled_date=?,deadline=?,done=?,importance=?,version=version+1,updated_at=?,completed_at=?,completion_date_estimated=?,reminder_time=?,reminder_advance=?,reminded_at=CASE WHEN ? THEN '' ELSE reminded_at END,reminder_date=?,deleted_at=? WHERE id=? AND user_id=1 AND version=? AND deleted_at IS ?",
     )
     .bind(
       task.title,
@@ -238,7 +237,7 @@ export async function updateTask(
       task.completionDateEstimated ? 1 : 0,
       task.reminderTime || "",
       task.reminderAdvance || 0,
-      task.remindedAt || "",
+      Number(reminderChanged),
       task.reminderDate || "",
       task.deletedAt ?? null,
       id,

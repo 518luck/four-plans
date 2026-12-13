@@ -1,5 +1,6 @@
-import { defaultSeason, seasons, placeStamp } from "./sceneryArt";
+import { defaultSeason, seasons } from "./sceneryArt";
 import { layoutStamps, pieces, type Stamp, type Tool } from "./scenery";
+import { updateScenery, type SceneryEdit } from "./sceneryEdit";
 import SelectField from "../SelectField";
 import {
   useEffect,
@@ -67,13 +68,40 @@ export default function MapCanvas({
   }, [tool]);
   const [size, setSize] = useState(1.5);
   const [history, setHistory] = useState<Stamp[][]>([]);
-  function save(next: Stamp[], undo = false) {
-    setHistory(undo ? history.slice(0, -1) : [...history.slice(-19), stamps]);
-    setStamps(next);
-    try {
-      localStorage.setItem(storageKey, JSON.stringify(next));
-    } catch {
-      onNotify("无法保存素材，刷新后本次修改会丢失", true);
+  useEffect(() => {
+    function sync(event: StorageEvent) {
+      if (
+        event.storageArea !== localStorage ||
+        (event.key !== storageKey && event.key !== null)
+      )
+        return;
+      const latest = localStorage.getItem(storageKey) ?? "[]";
+      if (latest === JSON.stringify(stamps)) return;
+      setStamps(JSON.parse(latest));
+      setHistory([]);
+    }
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [storageKey, stamps]);
+
+  function save(edit: SceneryEdit) {
+    const commit = () => {
+      const latest = localStorage.getItem(storageKey) ?? "[]";
+      const result = updateScenery(stamps, history, latest, edit);
+      if (result.conflict) onNotify("素材已在其他页面更新，请重新操作", true);
+      else localStorage.setItem(storageKey, JSON.stringify(result.stamps));
+      setStamps(result.stamps);
+      setHistory(result.history);
+    };
+    const failed = () => onNotify("无法保存素材，请检查浏览器存储空间", true);
+    if (navigator.locks)
+      void navigator.locks.request(storageKey, commit).catch(failed);
+    else {
+      try {
+        commit();
+      } catch {
+        failed();
+      }
     }
   }
   function decorate(day: number, y: number, flag?: number) {
@@ -90,7 +118,7 @@ export default function MapCanvas({
             (Math.abs((day - item.day) * S) <= 60 * item.scale &&
               Math.abs(y * H - item.y + 23 * item.scale) <= 35 * item.scale),
         );
-      if (hit) save(stamps.filter((_, i) => i !== hit.index));
+      if (hit) save({ type: "erase", index: hit.index });
       return;
     }
     const style = {
@@ -100,7 +128,7 @@ export default function MapCanvas({
     };
     const next: Stamp =
       flag == null ? { ...style, day, y } : { ...style, flag };
-    save(placeStamp(stamps, next));
+    save({ type: "place", stamp: next });
   }
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLButtonElement>(null);
@@ -361,7 +389,7 @@ export default function MapCanvas({
             size="sm"
             variant="ghost"
             disabled={!history.length}
-            onClick={() => save(history[history.length - 1], true)}
+            onClick={() => save({ type: "undo" })}
           >
             撤销
           </Button>

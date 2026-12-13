@@ -165,3 +165,25 @@ test("switch seasons at one flag without disturbing its trees or other anchors",
   assert.deepEqual(placeStamp(after, { ...winter, season: 1 })[0].season, 1);
   assert.equal(placeStamp(after, { ...free, y: 0.4 }).length, 5);
 });
+
+import { updateScenery } from "../src/life-map/sceneryEdit.ts";
+test("a stale tab adds to the latest layout and cannot undo or erase another tab's work", () => {
+  const tower = { piece: "pagoda", day: 5, y: 0.6, size: 1 };
+  const forest = { ...tower, piece: "forest", day: 8 };
+  const latest = JSON.stringify([tower]);
+  const saved = updateScenery([], [], latest, { type: "place", stamp: forest });
+  assert.deepEqual(saved.stamps, [tower, forest]);
+  assert.deepEqual(
+    updateScenery(saved.stamps, saved.history, JSON.stringify(saved.stamps), {
+      type: "undo",
+    }).stamps,
+    [tower],
+  );
+  for (const edit of [{ type: "erase", index: 0 }, { type: "undo" }]) {
+    assert.deepEqual(updateScenery([forest], [[]], latest, edit), {
+      stamps: [tower],
+      history: [],
+      conflict: true,
+    });
+  }
+});

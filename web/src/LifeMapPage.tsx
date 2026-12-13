@@ -1,5 +1,5 @@
 import type { Tool } from "./life-map/scenery";
-import { useEffect, useEffectEvent, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { BookOpen, ChevronRight, Flag, Route } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -52,23 +52,31 @@ export default function LifeMapPage({
   // Reuse the board's focus and periodic refreshes, leaving open drafts alone.
   const refreshLinkedFlags = useEffectEvent(() => {
     if (!board || !map) return;
-    const tasks = Object.values(board.buckets).flat();
+    const tasks = new Map(
+      Object.values(board.buckets)
+        .flat()
+        .map((task) => [task.id, task]),
+    );
     const changed = map.flags.some((flag) => {
       if (!flag.taskId) return false;
-      const task = tasks.find((item) => item.id === flag.taskId);
+      const task = tasks.get(flag.taskId);
       return (
-        task &&
-        (task.done !== !!flag.completedOn || task.title !== flag.taskTitle)
+        !task ||
+        task.done !== !!flag.completedOn ||
+        task.title !== flag.taskTitle
       );
     });
     if (changed) setRevision((n) => n + 1);
   });
   useEffect(() => {
-    if (!busy && !placing && !selection) refreshLinkedFlags();
+    if (busy || placing || selection) reading.current?.abort();
+    else refreshLinkedFlags();
   }, [board, busy, placing, selection]);
 
+  const reading = useRef<AbortController | null>(null);
   useEffect(() => {
     const controller = new AbortController();
+    reading.current = controller;
     const { signal } = controller;
     setError("");
     void request<LifeMap>(mapPath, { signal })

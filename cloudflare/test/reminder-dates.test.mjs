@@ -235,3 +235,73 @@ test("reminder-date migration preserves existing dates and delivered state", asy
   assert.equal(after.reminded_at, before.reminded_at);
   assert.equal(after.version, before.version);
 });
+
+test("overlapping ticks only deliver one copy of a plan reminder", async (t) => {
+  const entered = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  const f = await reminders(t, async (count) => {
+    if (count === 1) {
+      entered.resolve();
+      await release.promise;
+    }
+  });
+  await f.create();
+  const sending = f.trigger();
+  try {
+    await entered.promise;
+    await f.trigger();
+  } finally {
+    release.resolve();
+    await sending;
+  }
+  assert.equal(f.notifications.length, 1);
+});
+
+test("a failed delivery releases the reminder for the next tick", async (t) => {
+  const f = await reminders(t, (count) => {
+    if (count === 1) throw new Error("offline");
+  });
+  await f.create();
+  await f.trigger();
+  await f.trigger();
+  await f.trigger();
+  assert.equal(f.notifications.length, 2);
+});
+
+test("claim migration preserves delivery history", async (t) => {
+  const f = await fixture(t, {}, 49);
+  await f.setup();
+  const task = await f.create("today", "2026-10-13", "已发送");
+  await f.db
+    .prepare("UPDATE tasks SET reminded_at='2026-10-13T01:00:00Z' WHERE id=?")
+    .bind(task.id)
+    .run();
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0050_reminder_claim.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(
+    await f.db
+      .prepare("SELECT reminded_at, reminder_claimed_at FROM tasks WHERE id=?")
+      .bind(task.id)
+      .first(),
+    { reminded_at: "2026-10-13T01:00:00Z", reminder_claimed_at: null },
+  );
+});
+test("interrupted reminder claims expire", async (t) => {
+  const f = await reminders(t);
+  const task = await f.create();
+  await f.db
+    .prepare("UPDATE tasks SET reminder_claimed_at=? WHERE id=?")
+    .bind("2026-10-13T01:00:00.000Z", task.id)
+    .run();
+  await f.now("2026-10-13T01:01:00Z");
+  await f.trigger();
+  assert.equal(f.notifications.length, 0);
+  await f.now("2026-10-13T01:06:00Z");
+  await f.trigger();
+  assert.equal(f.notifications.length, 1);
+});

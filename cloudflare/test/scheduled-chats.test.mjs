@@ -426,3 +426,31 @@ test("changing chat mode starts an independent conversation and then continues t
     [template.prompt, "接着上一轮"],
   );
 });
+
+test("interrupted scheduled chats notify once except for silent and manual runs", async (t) => {
+  const { f, setup, create, tick, notices } = await scheduler(t);
+  await setup();
+  const expected = [];
+  for (const [name, notification] of [
+    ["变化", "important"],
+    ["每次", "always"],
+    ["关闭", "off"],
+    ["手动", "always"],
+  ]) {
+    const task = await create({ name, notification });
+    if (name === "变化" || name === "每次") expected.push(task.id);
+    const start = "2026-10-12T00:00:00Z";
+    await f.db
+      .prepare(
+        "INSERT INTO scheduled_chat_runs(id,task_id,started_at,scheduled_at,status,model) VALUES(?,?,?,?,'running','test')",
+      )
+      .bind(name, task.id, start, name === "手动" ? null : start)
+      .run();
+  }
+  await tick();
+  const items = await notices();
+  assert.deepEqual(items.map((i) => i.taskId).sort(), expected.sort());
+  assert.ok(items.every((i) => i.status === "failed"));
+  await tick();
+  assert.deepEqual(await notices(), []);
+});

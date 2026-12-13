@@ -199,6 +199,23 @@ async function checkAndSendReminders(
     const due = pendingReminderAt(task, currentDate);
     if (!Number.isFinite(due) || now.getTime() < due) continue;
 
+    // A terminated Worker cannot release its claim. Let a later tick recover it.
+    const stamp = now.toISOString();
+    const claimed = await db
+      .prepare(
+        `UPDATE tasks SET reminder_claimed_at=?
+       WHERE id=? AND version=? AND reminded_at='' AND done=0 AND deleted_at IS NULL
+         AND (reminder_claimed_at IS NULL OR reminder_claimed_at < ?)`,
+      )
+      .bind(
+        stamp,
+        task.id,
+        task.version,
+        new Date(now.getTime() - 5 * 60_000).toISOString(),
+      )
+      .run();
+    if (!claimed.meta.changes) continue;
+
     const advanceText =
       (task.reminderAdvance || 0) > 0
         ? `提前 ${task.reminderAdvance} 分钟提醒`
@@ -217,21 +234,32 @@ async function checkAndSendReminders(
         "四格计划 · 提醒",
         lines.join("\n"),
       );
-      await db
-        .prepare(
-          "UPDATE tasks SET reminded_at=? WHERE id=? AND reminded_at='' AND reminder_date=? AND reminder_time=? AND reminder_advance=? AND done=0 AND deleted_at IS NULL",
-        )
-        .bind(
-          now.toISOString(),
-          task.id,
-          task.reminderDate,
-          task.reminderTime,
-          task.reminderAdvance || 0,
-        )
-        .run();
     } catch (e) {
       console.error("send feishu reminder failed", e);
+      await db
+        .prepare(
+          "UPDATE tasks SET reminder_claimed_at=NULL WHERE id=? AND reminder_claimed_at=?",
+        )
+        .bind(task.id, stamp)
+        .run();
+      continue;
     }
+    await db
+      .prepare(
+        `UPDATE tasks SET reminder_claimed_at=NULL,
+         reminded_at=CASE WHEN reminder_date=? AND reminder_time=? AND reminder_advance=?
+           AND done=0 AND deleted_at IS NULL THEN ? ELSE reminded_at END
+       WHERE id=? AND reminder_claimed_at=?`,
+      )
+      .bind(
+        task.reminderDate,
+        task.reminderTime,
+        task.reminderAdvance || 0,
+        stamp,
+        task.id,
+        stamp,
+      )
+      .run();
   }
 }
 

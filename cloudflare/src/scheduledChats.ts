@@ -149,8 +149,11 @@ export async function runScheduledChat(db: DB, task: TaskRow, now: Date) {
     const importantOnly = config.notification === "important";
     await db.batch([
       db
-        .prepare(`UPDATE scheduled_chats SET session_id = ? WHERE id = ?`)
-        .bind(session.id, task.id),
+        .prepare(
+          `UPDATE scheduled_chats SET session_id = ? WHERE id = ?
+          AND EXISTS (SELECT 1 FROM scheduled_chat_runs WHERE id = ? AND status = 'running')`,
+        )
+        .bind(session.id, task.id, id),
       db
         .prepare(
           `UPDATE scheduled_chat_runs SET status = 'succeeded', message_id = ?,
@@ -158,7 +161,7 @@ export async function runScheduledChat(db: DB, task: TaskRow, now: Date) {
              SELECT 1 FROM scheduled_chat_runs prev JOIN ai_chat_messages m ON m.id = prev.message_id
              WHERE prev.id = ? AND m.content = ?
            )
-         WHERE id = ?`,
+         WHERE id = ? AND status = 'running'`,
         )
         .bind(
           assistantMessage.id,
@@ -173,7 +176,7 @@ export async function runScheduledChat(db: DB, task: TaskRow, now: Date) {
       cause instanceof HttpError ? cause.message : "运行中断，请稍后重试";
     await db
       .prepare(
-        `UPDATE scheduled_chat_runs SET status = 'failed', error = ?, notify = ? WHERE id = ?`,
+        `UPDATE scheduled_chat_runs SET status = 'failed', error = ?, notify = ? WHERE id = ? AND status = 'running'`,
       )
       .bind(message, Number(notify), id)
       .run();
@@ -187,7 +190,11 @@ export async function runDueChats(db: DB, now: Date) {
   const [, due] = await db.batch<TaskRow>([
     db
       .prepare(
-        `UPDATE scheduled_chat_runs SET status = 'failed', error = '运行中断，请重新运行'
+        `UPDATE scheduled_chat_runs SET status = 'failed', error = '运行中断，请重新运行',
+         notify = scheduled_at IS NOT NULL AND EXISTS (
+           SELECT 1 FROM scheduled_chats t WHERE t.id = scheduled_chat_runs.task_id
+           AND json_extract(t.config, '$.notification') IN ('always', 'important')
+         )
        WHERE status = 'running' AND started_at < ?`,
       )
       .bind(new Date(now.getTime() - 5 * 60_000).toISOString()),
