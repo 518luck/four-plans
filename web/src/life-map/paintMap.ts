@@ -71,7 +71,7 @@ export function paintMap(
     y: number,
     w: number,
     h: number,
-    col: string,
+    col: string | CanvasGradient,
     a = 1,
     r = 0,
   ) => {
@@ -126,7 +126,6 @@ export function paintMap(
     col: string,
     alpha: number,
     n: number,
-    near = false,
   ) {
     seed = n;
     const g = c.createLinearGradient(0, y - h, 0, y);
@@ -141,15 +140,6 @@ export function paintMap(
           (0.91 + 0.08 * Math.sin(t * 14 + n) + 0.1 * rand()) +
         0.12 * Math.sin(t * 6) ** 2;
       c.lineTo(x + t * w, y - h * z);
-    }
-    if (near) {
-      const base = dark ? "#353e3e" : "#ece7dc";
-      const ground = c.createLinearGradient(0, y - h, 0, y);
-      ground.addColorStop(0.48, base);
-      ground.addColorStop(1, base + "00");
-      c.globalAlpha = 1;
-      c.fillStyle = ground;
-      c.fill();
     }
     c.fillStyle = g;
     c.globalAlpha = alpha;
@@ -251,8 +241,7 @@ export function paintMap(
     }
   }
   function terrain() {
-    const foreground: [number, number, number, string, number][] = [],
-      lanes: { pts: number[][]; key: number }[] = [];
+    const lanes: { pts: number[][]; key: number }[] = [];
 
     for (let i = 1; i < stops.length; i++) {
       let p = stops[i - 1],
@@ -339,15 +328,55 @@ export function paintMap(
               [x + w * 0.24, y + v * 0.08],
               [x + w * 0.66, y + v * 0.72],
             );
-        } else
-          nodes.splice(1, 0, [x + 12, y + v * 0.42], [end - 7, y + v * 0.72]);
+        } else if (w > 0 && Math.abs(v) > w * 0.5) {
+          // Give steep, closely spaced flags room to turn at the valley floor.
+          const reach = Math.min(w * 0.45, Math.abs(v) * 0.22);
+          const turn = Math.min(22, Math.max(0, Math.abs(v) - w) * 0.24);
+          nodes.splice(
+            1,
+            0,
+            [x + reach + (v < 0 ? turn : 0), y + v * 0.14],
+            [end - reach - (v > 0 ? turn : 0), z - v * 0.14],
+          );
+        }
         const pts = sampleRoad(nodes, w, H, scale);
         lanes.push({ pts, key });
-        if (w > 85 && (w > 200 || key % 3 === 0)) {
-          const [u, o] = pts[Math.floor(pts.length * (w > 200 ? 0.71 : 0.49))];
-          const radius = Math.min(162, w * 0.62);
-          foreground.push([u, o, radius, col, key]);
-        }
+        if (w < 48 && Math.abs(v) < H * 0.2) continue;
+        // Position the valley sides from the actual bend, including its depth.
+        let low = pts[0];
+        for (const pt of pts) if (pt[1] > low[1]) low = pt;
+        const [u, o, r] = low;
+        const radius = clamp(w * 0.57 + Math.abs(v) * 0.46, 116, 210);
+        const foot = Math.min(H, o + r + H * 0.14);
+        const height = Math.min(H * 0.36, radius * 0.94 + Math.abs(v) * 0.36);
+        const side = u < x + w / 2 ? 1 : -1;
+        hills(
+          u + side * radius * 0.79,
+          foot,
+          radius,
+          height,
+          col,
+          0.42,
+          key + 3,
+        );
+        hills(
+          u - side * radius * 0.68,
+          foot + 8,
+          radius * 0.92,
+          height * 0.74,
+          col,
+          0.32,
+          key + 8,
+        );
+        hills(
+          u + side * radius * 0.38,
+          foot,
+          radius * 0.83,
+          height * 0.49,
+          ink,
+          0.14,
+          key + 6,
+        );
         const peak = x + w * (0.25 + 0.48 * bend);
         hills(
           peak,
@@ -360,9 +389,9 @@ export function paintMap(
         );
       }
     }
-    return { foreground, lanes };
+    return lanes;
   }
-  const { foreground, lanes } = terrain();
+  const lanes = terrain();
   let walker = null;
   // Project both road edges separately so nearby turns have a wider footprint.
   for (const { pts, key } of lanes) {
@@ -386,6 +415,9 @@ export function paintMap(
     dirt.addColorStop(0, "#b09b7e");
     dirt.addColorStop(0.55, "#c8a677");
     dirt.addColorStop(1, "#c59965");
+    // Round the shared end of each ribbon so turns cannot open a wedge at a flag.
+    const [endX, endY, radius] = pts[pts.length - 1];
+    dot(endX, endY, radius, radius * 0.49, dirt, 0.95);
     line(edges[0].concat([...edges[1]].reverse()).flat(), dirt, 1, 0.95, true);
     for (let i = 1; i < pts.length; i++) {
       let [x, y, r] = pts[i],
@@ -415,13 +447,6 @@ export function paintMap(
   if (walker !== null) {
     dot(tx, walker, 4.5, 4.5, halo);
     dot(tx, walker, 3, 3, red);
-  }
-  // Keep the same broken skyline as the distant hills, with a short opaque crest.
-  for (const [x, y, w, col, key] of foreground) {
-    const h = Math.min(w * 0.58, H * 0.19);
-    const foot = y + h * 0.68;
-    hills(x, foot, w, h, col, 0.36, key + 3, true);
-    hills(x + w * 0.32, foot + 6, w * 0.73, h * 0.64, ink, 0.16, key + 8);
   }
   c.restore();
   function markers() {
