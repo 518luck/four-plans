@@ -1,7 +1,7 @@
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ChevronRight, LoaderCircle, Wind } from "lucide-react";
+import { LoaderCircle, Wind } from "lucide-react";
 import {
   ApiError,
   getQuitCoachState,
@@ -264,15 +264,11 @@ export default function QuitCoachPanel({
             ) : (
               <Wind data-icon="inline-start" aria-hidden="true" />
             )}
-            <span>
-              {operation === "rescue"
-                ? "正在获取建议"
-                : activeEpisode
-                  ? "换个方法"
-                  : "帮我缓一缓"}
-              <small aria-hidden="true">试一个缓解烟瘾的方法</small>
-            </span>
-            <ChevronRight data-icon="inline-end" />
+            {operation === "rescue"
+              ? "正在获取建议"
+              : activeEpisode
+                ? "换个方法"
+                : "帮我缓一缓"}
           </Button>,
         )
       )}

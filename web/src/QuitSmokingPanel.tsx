@@ -1,6 +1,7 @@
 import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { timeLabel } from "./dateLabels";
 import { Progress } from "@/components/ui/progress";
+import { Separator } from "@/components/ui/separator";
 import ConfirmDialog from "./ConfirmDialog";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,6 @@ import {
   Activity,
   Check,
   ChevronDown,
-  ChevronRight,
   CigaretteOff,
   Coins,
   Flame,
@@ -1023,6 +1023,58 @@ export default function QuitSmokingPanel({
               {title}
               <span className="heading-dot">.</span>
             </h1>
+            <div
+              className="quit-heading-actions"
+              role="group"
+              aria-label="戒烟快捷操作"
+            >
+              {rescueAction}
+              {profile && (
+                <>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={busy}
+                    aria-label="扛住了一次烟瘾"
+                    onClick={() => openEventComposer("craving")}
+                  >
+                    <ShieldCheck data-icon="inline-start" />
+                    <span>
+                      扛住了
+                      <span className="quit-craving-detail">一次烟瘾</span>
+                    </span>
+                  </Button>
+                  <Separator orientation="vertical" className="my-2" />
+                  <Dialog
+                    open={eventComposer === "relapse"}
+                    onOpenChange={(open, details) => {
+                      if (busy) {
+                        details.cancel();
+                      } else if (open) {
+                        openEventComposer("relapse");
+                      } else {
+                        setEventComposer(null);
+                      }
+                    }}
+                  >
+                    <DialogTrigger
+                      disabled={busy}
+                      render={<Button variant="ghost" />}
+                    >
+                      <RotateCcw data-icon="inline-start" />
+                      记录复吸
+                    </DialogTrigger>
+                    <DialogContent
+                      className="modal quit-form-dialog"
+                      initialFocus={relapseFormHeading}
+                      showCloseButton={false}
+                    >
+                      {renderEventForm("relapse")}
+                    </DialogContent>
+                  </Dialog>
+                </>
+              )}
+            </div>
             {profile && (
               <Button
                 variant="ghost"
@@ -1039,67 +1091,6 @@ export default function QuitSmokingPanel({
                 重置
               </Button>
             )}
-            <div
-              className="quit-heading-actions"
-              role="group"
-              aria-label="戒烟快捷操作"
-            >
-              {rescueAction}
-              {profile && (
-                <>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="quit-craving-button"
-                    disabled={busy}
-                    onClick={() => openEventComposer("craving")}
-                  >
-                    <ShieldCheck data-icon="inline-start" />
-                    <span>
-                      扛住了一次烟瘾
-                      <small aria-hidden="true">记录这次烟瘾的诱因</small>
-                    </span>
-                    <ChevronRight data-icon="inline-end" />
-                  </Button>
-                  <Dialog
-                    open={eventComposer === "relapse"}
-                    onOpenChange={(open, details) => {
-                      if (busy) {
-                        details.cancel();
-                      } else if (open) {
-                        openEventComposer("relapse");
-                      } else {
-                        setEventComposer(null);
-                      }
-                    }}
-                  >
-                    <DialogTrigger
-                      disabled={busy}
-                      render={
-                        <Button
-                          variant="ghost"
-                          className="quit-relapse-button"
-                        />
-                      }
-                    >
-                      <RotateCcw data-icon="inline-start" />
-                      <span>
-                        记录复吸
-                        <small aria-hidden="true">保存后重新计时</small>
-                      </span>
-                      <ChevronRight data-icon="inline-end" />
-                    </DialogTrigger>
-                    <DialogContent
-                      className="modal quit-form-dialog"
-                      initialFocus={relapseFormHeading}
-                      showCloseButton={false}
-                    >
-                      {renderEventForm("relapse")}
-                    </DialogContent>
-                  </Dialog>
-                </>
-              )}
-            </div>
           </header>
         )}
         onOpenSettings={onOpenSettings}
