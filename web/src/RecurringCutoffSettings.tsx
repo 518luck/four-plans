@@ -1,4 +1,5 @@
-import { lazy, Suspense, useId, useState, type FormEvent } from "react";
+import LazySection from "./LazySection";
+import { lazy, useId, useState, type FormEvent } from "react";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -66,7 +67,7 @@ export default function RecurringCutoffSettings({
           <FieldGroup className="gap-3">
             <Field data-disabled={disabled}>
               <FieldLabel htmlFor={id}>次日过期时间（北京时间）</FieldLabel>
-              <Suspense fallback={<span role="status">正在加载时间…</span>}>
+              <LazySection fallback={<span role="status">正在加载时间…</span>}>
                 <DatePicker
                   type="time"
                   id={id}
@@ -75,7 +76,7 @@ export default function RecurringCutoffSettings({
                   disabled={disabled}
                   onChange={setTime}
                 />
-              </Suspense>
+              </LazySection>
             </Field>
             <Button
               type="submit"

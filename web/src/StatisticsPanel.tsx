@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import {
   useEffect,
   useId,
+  useImperativeHandle,
+  type Ref,
   useMemo,
   useRef,
   useState,
@@ -141,12 +143,14 @@ function ActivityYearPicker({
 }
 
 export default function StatisticsPanel({
+  ref,
   statistics,
   autoRipple,
   loading,
   onRetry,
   onOpenToday,
 }: {
+  ref: Ref<() => void>;
   statistics?: PlanStatistics;
   autoRipple: boolean;
   loading: boolean;
@@ -160,7 +164,9 @@ export default function StatisticsPanel({
     data: PlanStatistics;
   } | null>(null);
   const [yearError, setYearError] = useState("");
-  const [retry, setRetry] = useState(0);
+  const [refreshVersion, setRefreshVersion] = useState(0);
+  // An edit to a completed historical task can leave the entire board unchanged.
+  useImperativeHandle(ref, () => () => setRefreshVersion((n) => n + 1), []);
   useEffect(() => {
     if (year === "recent") {
       setYearError("");
@@ -182,7 +188,7 @@ export default function StatisticsPanel({
       active = false;
       controller.abort();
     };
-  }, [year, statistics, retry]);
+  }, [year, statistics, refreshVersion]);
   const data = year === "recent" ? statistics : historical?.data || statistics;
   const pendingYear =
     year !== "recent" && historical?.year !== year && !yearError;
@@ -221,7 +227,9 @@ export default function StatisticsPanel({
               <Button
                 variant="outline"
                 onClick={() =>
-                  year === "recent" ? onRetry() : setRetry((n) => n + 1)
+                  year === "recent"
+                    ? onRetry()
+                    : setRefreshVersion((n) => n + 1)
                 }
               >
                 重新读取
@@ -234,13 +242,17 @@ export default function StatisticsPanel({
           {yearError && (
             <div className="activity-year-error" role="alert">
               {yearError}
-              <Button variant="ghost" onClick={() => setRetry((n) => n + 1)}>
+              <Button
+                variant="ghost"
+                onClick={() => setRefreshVersion((n) => n + 1)}
+              >
                 重试
               </Button>
             </div>
           )}
           <StatisticsContent
             statistics={data}
+            revision={shownYear === "recent" ? refreshVersion : 0}
             autoRipple={autoRipple}
             yearControl={yearControl}
             rangeLabel={
@@ -255,12 +267,14 @@ export default function StatisticsPanel({
 }
 
 function StatisticsContent({
+  revision,
   statistics,
   autoRipple,
   yearControl,
   rangeLabel,
   onOpenToday,
 }: {
+  revision: number;
   statistics: PlanStatistics;
   autoRipple: boolean;
   yearControl: React.ReactNode;
@@ -282,8 +296,10 @@ function StatisticsContent({
   const [dayDetail, setDayDetail] = useState<DayDetail | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
   const [dayError, setDayError] = useState("");
-  const dayCache = useRef<Map<string, DayDetail>>(new Map());
-  const cachedStatistics = useRef(statistics);
+  const dayCache = useMemo(
+    () => new Map<string, DayDetail>(),
+    [statistics, revision],
+  );
   const [reloadToken, setReloadToken] = useState(0);
 
   useEffect(() => {
@@ -297,14 +313,8 @@ function StatisticsContent({
 
   useEffect(() => {
     if (!selectedDate) return;
-    // Each authoritative board refresh can include task edits that do not alter
-    // completion counts, so invalidate details even when the totals match.
-    if (cachedStatistics.current !== statistics) {
-      dayCache.current.clear();
-      cachedStatistics.current = statistics;
-    }
-    if (dayCache.current.has(selectedDate)) {
-      setDayDetail(dayCache.current.get(selectedDate)!);
+    if (dayCache.has(selectedDate)) {
+      setDayDetail(dayCache.get(selectedDate)!);
       setDayLoading(false);
       setDayError("");
       return;
@@ -318,7 +328,7 @@ function StatisticsContent({
     })
       .then((data) => {
         if (active) {
-          dayCache.current.set(selectedDate, data);
+          dayCache.set(selectedDate, data);
           setDayDetail(data);
           setDayLoading(false);
         }
@@ -333,7 +343,7 @@ function StatisticsContent({
       active = false;
       controller.abort();
     };
-  }, [selectedDate, reloadToken, statistics]);
+  }, [selectedDate, reloadToken, dayCache]);
 
   useEffect(() => {
     const index = statistics.days.findIndex((day) => day.date === selectedDate);
@@ -371,7 +381,7 @@ function StatisticsContent({
   };
 
   const handleRetry = () => {
-    dayCache.current.delete(selectedDate);
+    dayCache.delete(selectedDate);
     setReloadToken((t) => t + 1);
   };
 

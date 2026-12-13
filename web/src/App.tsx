@@ -32,7 +32,6 @@ import { Input } from "@/components/ui/input";
 import {
   useCallback,
   lazy,
-  Suspense,
   useEffect,
   useRef,
   useState,
@@ -108,6 +107,7 @@ import SidebarWidget, {
   type SidebarWidgetId,
 } from "./SidebarWidget";
 import Modal from "./Modal";
+import LazySection, { LoadFailure } from "./LazySection";
 import { BoardUpdates } from "./boardUpdates";
 import TaskRow from "./TaskRow";
 import { useTaskDrag } from "./useTaskDrag";
@@ -569,6 +569,7 @@ export default function App() {
   const busyRef = useRef(false);
   const sequence = useRef(0);
   const lastBoardSequence = useRef(0);
+  const refreshStatistics = useRef<(() => void) | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
   const currentBoard = board?.date === anchor ? board : null;
   const updatingTaskIdsRef = useRef<Set<string>>(new Set());
@@ -805,6 +806,7 @@ export default function App() {
         return lastBoardSequence.current > current;
       lastBoardSequence.current = current;
       boardUpdates.current.replace(data);
+      refreshStatistics.current?.();
       displayBoard();
       setSync(updatingTaskIdsRef.current.size ? "saving" : "synced");
       return true;
@@ -1368,7 +1370,7 @@ export default function App() {
           )}
           {personalDiaryOpened && (
             <div className="personal-diary-wrap" hidden={view !== "diary"}>
-              <Suspense
+              <LazySection
                 fallback={
                   <div className="statistics-loading" role="status">
                     正在打开我的日记…
@@ -1380,11 +1382,11 @@ export default function App() {
                   active={view === "diary"}
                   onUnauthorized={handleSessionExpired}
                 />
-              </Suspense>
+              </LazySection>
             </div>
           )}
           {view === "diary" ? null : view === "chat" ? (
-            <Suspense
+            <LazySection
               fallback={
                 <div className="statistics-loading" role="status">
                   正在打开 AI 聊天…
@@ -1398,7 +1400,7 @@ export default function App() {
                 destination={chatDestination}
                 onDestinationOpened={() => setChatDestination(null)}
                 assistantSettings={(voiceProviderId, onManageRoles) => (
-                  <Suspense
+                  <LazySection
                     fallback={<div role="status">正在打开助手配置…</div>}
                   >
                     <MascotSettingsPanel
@@ -1412,25 +1414,29 @@ export default function App() {
                       theme={theme}
                       config={mascotSettings}
                     />
-                  </Suspense>
+                  </LazySection>
                 )}
                 onOpenOverview={resetView}
                 onOpenProviders={() => openSettingsSection("llm-providers")}
                 onMascotChange={updateAiChatMascot}
                 onUnauthorized={handleSessionExpired}
               />
-            </Suspense>
+            </LazySection>
           ) : view === "recurring" ? (
-            <Suspense fallback={<div role="status">正在打开持久计划…</div>}>
+            <LazySection
+              key="recurring"
+              fallback={<div role="status">正在打开持久计划…</div>}
+            >
               <RecurringPanel
                 plans={board?.recurringPlans}
                 recurringDate={board?.recurringDate ?? anchor}
                 loading={sync === "loading"}
                 {...recurringActions}
               />
-            </Suspense>
+            </LazySection>
           ) : view === "statistics" ? (
-            <Suspense
+            <LazySection
+              key="statistics"
               fallback={
                 <div className="statistics-loading" role="status">
                   <LoaderCircle className="spin" size={22} />
@@ -1439,15 +1445,19 @@ export default function App() {
               }
             >
               <StatisticsPanel
+                ref={refreshStatistics}
                 statistics={board?.statistics}
                 autoRipple={autoRipple}
                 loading={sync === "loading"}
                 onRetry={() => void loadBoard()}
                 onOpenToday={() => navigate("board")}
               />
-            </Suspense>
+            </LazySection>
           ) : view === "review" ? (
-            <Suspense fallback={<div role="status">正在打开回收站…</div>}>
+            <LazySection
+              key="review"
+              fallback={<div role="status">正在打开回收站…</div>}
+            >
               <PlanReviewPanel
                 board={currentBoard}
                 offline={sync === "offline"}
@@ -1484,9 +1494,12 @@ export default function App() {
                 }
                 recurringActions={recurringActions}
               />
-            </Suspense>
+            </LazySection>
           ) : view === "tags" ? (
-            <Suspense fallback={<div role="status">正在打开标签管理…</div>}>
+            <LazySection
+              key="tags"
+              fallback={<div role="status">正在打开标签管理…</div>}
+            >
               <TaskTagManagement
                 tags={board?.taskTags}
                 relations={board?.taskTagRelations}
@@ -1505,37 +1518,48 @@ export default function App() {
                   )
                 }
               />
-            </Suspense>
+            </LazySection>
           ) : view === "life-map" || view === "life-map-assets" ? (
-            <Suspense
-              fallback={
-                <div className="statistics-loading" role="status">
-                  正在展开人生地图…
-                </div>
-              }
-            >
+            <>
               {(view === "life-map" || mapOpened) && (
                 <div hidden={view !== "life-map"}>
-                  <LifeMapPage
-                    username={session.user.username}
-                    dark={theme === "dark"}
-                    board={currentBoard}
-                    onUnauthorized={handleSessionExpired}
-                    onNotify={notify}
-                  />
+                  <LazySection
+                    fallback={
+                      <div className="statistics-loading" role="status">
+                        正在展开人生地图…
+                      </div>
+                    }
+                  >
+                    <LifeMapPage
+                      username={session.user.username}
+                      dark={theme === "dark"}
+                      board={currentBoard}
+                      onUnauthorized={handleSessionExpired}
+                      onNotify={notify}
+                    />
+                  </LazySection>
                 </div>
               )}
               {view === "life-map-assets" && (
-                <SceneryLibrary
-                  username={session.user.username}
-                  dark={theme === "dark"}
-                  onNotify={notify}
-                  onBack={() => navigate("life-map")}
-                />
+                <LazySection
+                  fallback={
+                    <div className="statistics-loading" role="status">
+                      正在打开素材库…
+                    </div>
+                  }
+                >
+                  <SceneryLibrary
+                    username={session.user.username}
+                    dark={theme === "dark"}
+                    onNotify={notify}
+                    onBack={() => navigate("life-map")}
+                  />
+                </LazySection>
               )}
-            </Suspense>
+            </>
           ) : view === "savings" ? (
-            <Suspense
+            <LazySection
+              key="savings"
               fallback={
                 <div className="statistics-loading" role="status">
                   正在打开攒钱…
@@ -1547,9 +1571,10 @@ export default function App() {
                 onUnauthorized={handleSessionExpired}
                 onNotify={notify}
               />
-            </Suspense>
+            </LazySection>
           ) : isQuitView(view) ? (
-            <Suspense
+            <LazySection
+              key="quit"
               fallback={
                 <div className="statistics-loading" role="status">
                   <LoaderCircle className="spin" size={22} />
@@ -1568,9 +1593,10 @@ export default function App() {
                 adviceConfigVersion={adviceConfigVersion}
                 onUnauthorized={handleSessionExpired}
               />
-            </Suspense>
+            </LazySection>
           ) : view === "settings" ? (
-            <Suspense
+            <LazySection
+              key="settings"
               fallback={
                 <div className="statistics-loading" role="status">
                   <LoaderCircle className="spin" size={22} />
@@ -1614,7 +1640,7 @@ export default function App() {
                 onNotify={(msg, isError) => notify(msg, isError)}
                 onUnauthorized={handleSessionExpired}
               />
-            </Suspense>
+            </LazySection>
           ) : (
             <>
               <section className="heading-row">
@@ -1935,7 +1961,14 @@ export default function App() {
         </div>
       )}
       {editor && (
-        <Suspense fallback={null}>
+        <LazySection
+          fallback={null}
+          failure={
+            <Modal title="计划编辑器加载失败" onClose={() => setEditor(null)}>
+              <LoadFailure />
+            </Modal>
+          }
+        >
           <TaskEditor
             task={editor.task}
             bucket={editor.bucket}
@@ -1970,7 +2003,7 @@ export default function App() {
               );
             }}
           />
-        </Suspense>
+        </LazySection>
       )}
       {remove && (
         <ConfirmDialog

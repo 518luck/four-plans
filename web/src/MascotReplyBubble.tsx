@@ -1,6 +1,6 @@
+import LazySection from "./LazySection";
 import {
   lazy,
-  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -133,9 +133,9 @@ export default function MascotReplyBubble({
         {opening ? (
           frame.text
         ) : (
-          <Suspense fallback={frame.text}>
+          <LazySection fallback={frame.text} failure={frame.text}>
             <ChatMarkdown {...frame} />
-          </Suspense>
+          </LazySection>
         )}
         {speechError && <small role="status">{speechError}</small>}
         {children}
