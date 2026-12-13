@@ -3,12 +3,16 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import { Badge } from "@/components/ui/badge";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { FieldSet, FieldLegend } from "@/components/ui/field";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { useId, useRef, useState, type FormEvent } from "react";
-import { ChevronDown, Timer } from "lucide-react";
+import { useId, useState, type FormEvent } from "react";
+import { ChevronDown } from "lucide-react";
+import Modal from "./Modal";
+import QuitCoachStats from "./QuitCoachStats";
 import {
   updateQuitCoachEpisode,
   type QuitCoachEpisode,
@@ -86,82 +90,177 @@ function Choices<T extends string>({
   );
 }
 
-export function pendingSmokingWindows(episode: QuitCoachEpisode) {
+function pendingSmokingWindows(episode: QuitCoachEpisode) {
   return {
     due1h: episode.window1hClosed && episode.effectiveSmoked1h === null,
     due24h: episode.window24hClosed && episode.effectiveSmoked24h === null,
   };
 }
 
-export function QuitCoachHistory({
-  episodes,
-}: {
-  episodes: readonly QuitCoachEpisode[];
-}) {
-  const answered = episodes.filter((episode) => episode.followupDone);
-  if (answered.length === 0) return null;
+type SaveFollowup = (operation: () => Promise<QuitCoachState>) => void;
 
-  return (
-    <section className="quit-followup-history" aria-label="已回访">
-      <h2>已回访</h2>
-      <ul>
-        {answered.map((episode) => {
+export default function QuitCoachFollowups({
+  title,
+  state,
+  busy,
+  onSave,
+}: {
+  title: string;
+  state: QuitCoachState;
+  busy: boolean;
+  onSave: SaveFollowup;
+}) {
+  const [selectedId, setSelectedId] = useState<string>();
+  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const pending = state.pendingFollowups;
+  const answered = state.recentEpisodes.filter((item) => item.followupDone);
+  const selected =
+    pending.find((item) => item.episodeId === selectedId) ??
+    answered.find((item) => item.episodeId === selectedId);
+
+  function renderList(episodes: QuitCoachEpisode[]) {
+    return (
+      <ul className="coach-episode-list">
+        {episodes.map((episode) => {
+          const { due1h, due24h } = pendingSmokingWindows(episode);
           const feedback = strategyChoices.find(
-            ([id]) => id === episode.strategyFeedback,
+            ([value]) => value === episode.strategyFeedback,
           )?.[1];
           return (
             <li key={episode.episodeId}>
-              <div>
-                <strong>{episode.strategyTitle}</strong>
+              <div className="coach-episode-info">
                 <time dateTime={episode.startedAt}>
                   {time.format(episode.startedAtMs)}
                 </time>
+                <strong>{episode.strategyTitle}</strong>
+                {episode.triggerKey && <span>{episode.triggerKey}</span>}
               </div>
-              <div>
-                {episode.cravingEased !== null && (
-                  <span>
-                    {episode.cravingEased ? "烟瘾有缓解" : "烟瘾没缓解"}
-                  </span>
-                )}
-                {feedback && (
-                  <span>
-                    {episode.strategyFeedback === "not_tried"
-                      ? "未尝试动作"
-                      : `动作${feedback}`}
-                  </span>
-                )}
-              </div>
+              {episode.followupDone && (
+                <span className="coach-episode-result">
+                  {episode.cravingEased !== null &&
+                    (episode.cravingEased ? "烟瘾有缓解 · " : "烟瘾没缓解 · ")}
+                  {feedback}
+                </span>
+              )}
+              {(!episode.followupDone || due1h || due24h) && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setSelectedId(episode.episodeId)}
+                >
+                  {episode.followupDone ? "补记吸烟情况" : "填写回访"}
+                </Button>
+              )}
             </li>
           );
         })}
       </ul>
-    </section>
+    );
+  }
+
+  return (
+    <>
+      <Tabs defaultValue="pending" className="coach-followup-tabs">
+        <header className="quit-heading">
+          <h1>{title}</h1>
+          <TabsList aria-label="回访记录">
+            <TabsTrigger value="pending">
+              待回访
+              {pending.length > 0 && (
+                <Badge className="px-1.5">{pending.length}</Badge>
+              )}
+            </TabsTrigger>
+            <TabsTrigger value="answered">已回访</TabsTrigger>
+            <TabsTrigger value="stats">回访统计</TabsTrigger>
+          </TabsList>
+        </header>
+        <TabsContent value="pending">
+          <p className="coach-followup-hint">
+            使用「帮我缓一缓」15
+            分钟后，可以在这里反馈效果。下次会优先推荐你觉得有帮助的方法。
+          </p>
+          {pending.length ? (
+            renderList(pending)
+          ) : (
+            <p className="quit-followup-status">暂无待回访</p>
+          )}
+        </TabsContent>
+        <TabsContent value="answered">
+          {answered.length ? (
+            <>
+              <p className="coach-followup-hint">
+                救急满 1 小时和 24
+                小时后，可以补记是否抽烟。补记不会重置戒烟计时。
+              </p>
+              {renderList(answered)}
+            </>
+          ) : (
+            <p className="quit-followup-status">暂无已回访记录</p>
+          )}
+        </TabsContent>
+        <TabsContent value="stats">
+          <QuitCoachStats state={state} />
+        </TabsContent>
+      </Tabs>
+      {selected && (
+        <Modal
+          title={selected.followupDone ? "补记吸烟情况" : "15 分钟回访"}
+          onClose={() => {
+            if (!busy) setSelectedId(undefined);
+          }}
+        >
+          <FollowupForm
+            episode={selected}
+            generation={state.generation}
+            busy={busy}
+            draft={drafts[selected.episodeId] ?? {}}
+            edit={(patch) =>
+              setDrafts((current) => ({
+                ...current,
+                [selected.episodeId]: {
+                  ...current[selected.episodeId],
+                  ...patch,
+                },
+              }))
+            }
+            onSave={(operation) =>
+              onSave(async () => {
+                const next = await operation();
+                setSelectedId(undefined);
+                setDrafts((current) => {
+                  const remaining = { ...current };
+                  delete remaining[selected.episodeId];
+                  return remaining;
+                });
+                return next;
+              })
+            }
+          />
+        </Modal>
+      )}
+    </>
   );
 }
 
-export default function QuitCoachFollowups({
-  episodes,
+function FollowupForm({
+  episode,
   generation,
   busy,
+  draft,
+  edit,
   onSave,
 }: {
-  episodes: readonly QuitCoachEpisode[];
+  episode: QuitCoachEpisode;
   generation: string;
   busy: boolean;
-  onSave: (operation: () => Promise<QuitCoachState>) => void;
+  draft: Draft;
+  edit: (patch: Partial<Draft>) => void;
+  onSave: SaveFollowup;
 }) {
-  const [selectedId, setSelectedId] = useState<string>();
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [attemptedId, setAttemptedId] = useState<string>();
-  const history = useRef<HTMLButtonElement>(null);
-  const [otherEpisodesOpen, setOtherEpisodesOpen] = useState(false);
+  const [attempted, setAttempted] = useState(false);
   const validationId = useId();
-  const episode =
-    episodes.find((item) => item.episodeId === selectedId) ?? episodes[0];
-  if (!episode) return null;
-
-  const id = episode.episodeId;
-  const draft = drafts[id] ?? {};
   const { due1h, due24h } = pendingSmokingWindows(episode);
   const smoked1h = due1h && draft.smoked1h;
   const smoked24h = due24h && draft.smoked24h;
@@ -178,21 +277,13 @@ export default function QuitCoachFollowups({
     validation = "请至少确认一个时间段是否抽烟。";
   else if (smoked1h === "yes" && smoked24h === "no")
     validation = "前 1 小时已经抽烟，前 24 小时的回答也需包含这次记录。";
-  const showValidation = attemptedId === id && Boolean(validation);
-
-  function edit(patch: Partial<Draft>) {
-    setSelectedId(id);
-    setDrafts((current) => ({
-      ...current,
-      [id]: { ...current[id], ...patch },
-    }));
-  }
+  const showValidation = attempted && Boolean(validation);
 
   function submit(event: FormEvent) {
     event.preventDefault();
     if (busy) return;
     if (validation) {
-      setAttemptedId(id);
+      setAttempted(true);
       return;
     }
     const reports = {
@@ -208,16 +299,7 @@ export default function QuitCoachFollowups({
             strategyFeedback: draft.strategyFeedback,
           }
         : reports;
-    onSave(async () => {
-      const state = await updateQuitCoachEpisode(id, answers);
-      setAttemptedId(undefined);
-      setDrafts((current) => {
-        const next = { ...current };
-        delete next[id];
-        return next;
-      });
-      return state;
-    });
+    onSave(() => updateQuitCoachEpisode(episode.episodeId, answers));
   }
 
   const smokingQuestions = (
@@ -244,131 +326,73 @@ export default function QuitCoachFollowups({
   );
 
   return (
-    <section className="coach-followups" aria-label="待回访">
-      <header className="coach-followup-header">
-        <div className="coach-followup-heading">
-          <h2>
-            <Timer size={20} strokeWidth={1.8} aria-hidden="true" />
-            {episode.followupDone ? "吸烟情况回访" : "15 分钟回访"}
-          </h2>
-          <p>
-            {episode.strategyTitle} ·{" "}
-            <time dateTime={episode.startedAt}>
-              {time.format(episode.startedAtMs)}
-            </time>
-          </p>
-        </div>
-        {episodes.length > 1 && (
-          <Collapsible
-            className="coach-followup-history"
-            open={otherEpisodesOpen}
-            onOpenChange={setOtherEpisodesOpen}
-          >
-            <CollapsibleTrigger
-              ref={history}
-              render={<Button variant="ghost" />}
-            >
-              其他待回访（{episodes.length - 1}）
-              <ChevronDown size={14} aria-hidden="true" />
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <ul>
-                {episodes
-                  .filter((item) => item.episodeId !== id)
-                  .map((item) => (
-                    <li key={item.episodeId}>
-                      <Button
-                        variant="ghost"
-                        type="button"
-                        onClick={() => {
-                          setSelectedId(item.episodeId);
-                          setAttemptedId(undefined);
-                          setOtherEpisodesOpen(false);
-                          history.current?.focus();
-                        }}
-                      >
-                        <span>{item.strategyTitle}</span>
-                        <time dateTime={item.startedAt}>
-                          {time.format(item.startedAtMs)}
-                        </time>
-                      </Button>
-                    </li>
-                  ))}
-              </ul>
-            </CollapsibleContent>
-          </Collapsible>
+    <form className="coach-followup-form" onSubmit={submit}>
+      <div className="coach-episode-info">
+        <time dateTime={episode.startedAt}>
+          {time.format(episode.startedAtMs)}
+        </time>
+        <strong>{episode.strategyTitle}</strong>
+        {episode.strategyAction && <span>{episode.strategyAction}</span>}
+      </div>
+      <FieldSet
+        className="coach-followup-fields"
+        aria-label="本次回访"
+        disabled={busy}
+      >
+        {!episode.followupDone && (
+          <div className="coach-question-list">
+            <Choices
+              name="cravingEased"
+              question="烟瘾缓解了吗？"
+              options={cravingChoices}
+              value={draft.cravingEased}
+              onChange={(cravingEased) => edit({ cravingEased })}
+            />
+            <Choices
+              name="strategyFeedback"
+              question="动作有帮助吗？"
+              options={strategyChoices}
+              value={draft.strategyFeedback}
+              onChange={(strategyFeedback) => edit({ strategyFeedback })}
+            />
+          </div>
         )}
-      </header>
-      <form onSubmit={submit}>
-        <FieldSet
-          className="coach-followup-fields"
-          aria-label="本次回访"
+        {episode.followupDone
+          ? smokingQuestions
+          : (due1h || due24h) && (
+              <Collapsible
+                className="coach-followup-outcomes"
+                open={Boolean(draft.outcomesOpen)}
+                onOpenChange={(open) => edit({ outcomesOpen: open })}
+              >
+                <CollapsibleTrigger
+                  render={<Button variant="ghost" size="sm" />}
+                >
+                  补记吸烟情况
+                  {reportedWindows
+                    ? `（已选 ${reportedWindows} 项）`
+                    : "（可选）"}
+                  <ChevronDown size={14} aria-hidden="true" />
+                </CollapsibleTrigger>
+                <CollapsibleContent>{smokingQuestions}</CollapsibleContent>
+              </Collapsible>
+            )}
+      </FieldSet>
+      <div className="coach-followup-submit">
+        {showValidation && (
+          <p id={validationId} role="alert">
+            {validation}
+          </p>
+        )}
+        <Button
+          size="sm"
+          type="submit"
+          aria-describedby={showValidation ? validationId : undefined}
           disabled={busy}
         >
-          {!episode.followupDone && (
-            <div className="coach-question-list is-feedback">
-              <Choices
-                name="cravingEased"
-                question="烟瘾缓解了吗？"
-                options={cravingChoices}
-                value={draft.cravingEased}
-                onChange={(cravingEased) => edit({ cravingEased })}
-              />
-              <Choices
-                name="strategyFeedback"
-                question="动作有帮助吗？"
-                options={strategyChoices}
-                value={draft.strategyFeedback}
-                onChange={(strategyFeedback) => edit({ strategyFeedback })}
-              />
-            </div>
-          )}
-          {episode.followupDone
-            ? smokingQuestions
-            : (due1h || due24h) && (
-                <Collapsible
-                  className="coach-followup-outcomes"
-                  key={id}
-                  open={Boolean(draft.outcomesOpen)}
-                  onOpenChange={(open) => {
-                    setDrafts((current) =>
-                      Boolean(current[id]?.outcomesOpen) === open
-                        ? current
-                        : {
-                            ...current,
-                            [id]: { ...current[id], outcomesOpen: open },
-                          },
-                    );
-                  }}
-                >
-                  <CollapsibleTrigger render={<Button variant="ghost" />}>
-                    补记吸烟情况
-                    {reportedWindows
-                      ? `（已选 ${reportedWindows} 项）`
-                      : "（可选）"}
-                    <ChevronDown size={14} aria-hidden="true" />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>{smokingQuestions}</CollapsibleContent>
-                </Collapsible>
-              )}
-        </FieldSet>
-        <div className="coach-followup-submit">
-          {showValidation && (
-            <p id={validationId} role="alert">
-              {validation}
-            </p>
-          )}
-          <Button
-            size="sm"
-            type="submit"
-            className="coach-followup-save"
-            aria-describedby={showValidation ? validationId : undefined}
-            disabled={busy}
-          >
-            保存回访
-          </Button>
-        </div>
-      </form>
-    </section>
+          {episode.followupDone ? "保存补记" : "保存回访"}
+        </Button>
+      </div>
+    </form>
   );
 }

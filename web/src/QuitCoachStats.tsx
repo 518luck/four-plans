@@ -1,12 +1,5 @@
 import { Progress } from "@/components/ui/progress";
-import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import type { ReactNode } from "react";
-import { ChartNoAxesColumn, ChevronDown } from "lucide-react";
 import type { QuitCoachState, QuitCoachWindowStats } from "./api";
 import "./quit-coach-stats.css";
 
@@ -81,40 +74,24 @@ export default function QuitCoachStats({ state }: { state: QuitCoachState }) {
   const { answeredCount, dueCount, easedCount, coverageRate } =
     state.followupStats;
   return (
-    <Collapsible className="coach-stats">
-      <CollapsibleTrigger render={<Button variant="ghost" />}>
-        <span className="coach-extra-icon">
-          <ChartNoAxesColumn size={16} aria-hidden="true" />
-        </span>
-        <span>回访统计</span>
-        {dueCount > 0 && (
-          <small>
-            已回访 {answeredCount}/{dueCount} 次
-          </small>
-        )}
-        <ChevronDown size={15} aria-hidden="true" />
-      </CollapsibleTrigger>
-      <CollapsibleContent>
-        <dl className="coach-stat-metrics">
-          <Metric title="15 分钟回访" label="回访率" rate={coverageRate}>
-            {coverageRate === null ? (
-              <p>还没有到回访时间的记录。</p>
-            ) : (
-              <>
-                <p>
-                  已回访 {answeredCount}/{dueCount} 次，待回访{" "}
-                  {dueCount - answeredCount} 次
-                </p>
-                {answeredCount > 0 && (
-                  <p>已回访的记录中，{easedCount} 次烟瘾有所缓解。</p>
-                )}
-              </>
+    <dl className="coach-stat-metrics">
+      <Metric title="15 分钟回访" label="回访率" rate={coverageRate}>
+        {coverageRate === null ? (
+          <p>还没有到回访时间的记录。</p>
+        ) : (
+          <>
+            <p>
+              已回访 {answeredCount}/{dueCount} 次，待回访{" "}
+              {dueCount - answeredCount} 次
+            </p>
+            {answeredCount > 0 && (
+              <p>已回访的记录中，{easedCount} 次烟瘾有所缓解。</p>
             )}
-          </Metric>
-          <SmokingWindow hours={1} stats={state.outcome1h} />
-          <SmokingWindow hours={24} stats={state.outcome24h} />
-        </dl>
-      </CollapsibleContent>
-    </Collapsible>
+          </>
+        )}
+      </Metric>
+      <SmokingWindow hours={1} stats={state.outcome1h} />
+      <SmokingWindow hours={24} stats={state.outcome24h} />
+    </dl>
   );
 }

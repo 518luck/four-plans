@@ -13,11 +13,7 @@ import {
 } from "./api";
 import type { BoopFaceUpdate } from "./interactions";
 import MascotReplyBubble, { MascotReplyPortal } from "./MascotReplyBubble";
-import QuitCoachFollowups, {
-  QuitCoachHistory,
-  pendingSmokingWindows,
-} from "./QuitCoachFollowups";
-import QuitCoachStats from "./QuitCoachStats";
+import QuitCoachFollowups from "./QuitCoachFollowups";
 import type { QuitView } from "./SidebarQuickRail";
 
 const HOUR_MS = 3_600_000;
@@ -230,14 +226,6 @@ export default function QuitCoachPanel({
     };
   }, [choosingReason]);
 
-  const followups = new Map(
-    state?.pendingFollowups.map((episode) => [episode.episodeId, episode]),
-  );
-  for (const episode of state?.recentEpisodes ?? []) {
-    const { due1h, due24h } = pendingSmokingWindows(episode);
-    if (due1h || due24h) followups.set(episode.episodeId, episode);
-  }
-
   const guidance = reply?.kind !== "action" ? reply : undefined;
 
   const needsSettings =
@@ -245,11 +233,12 @@ export default function QuitCoachPanel({
 
   return (
     <>
-      {!showTracking ? (
+      {!showTracking && !state && (
         <header className="quit-heading">
           <h1>{title}</h1>
         </header>
-      ) : (
+      )}
+      {showTracking &&
         renderHeader(
           <Button
             ref={rescueButton}
@@ -270,8 +259,7 @@ export default function QuitCoachPanel({
                 ? "换个方法"
                 : "帮我缓一缓"}
           </Button>,
-        )
-      )}
+        )}
       <section
         className="quit-coach"
         aria-label="戒烟救急"
@@ -365,29 +353,13 @@ export default function QuitCoachPanel({
           aria-label="戒烟回访"
           hidden={showTracking}
         >
-          {followups.size > 0 ? (
-            <QuitCoachFollowups
-              key={state.generation}
-              episodes={[...followups.values()].sort(
-                (a, b) => b.startedAtMs - a.startedAtMs,
-              )}
-              generation={state.generation}
-              busy={busy}
-              onSave={(operation) => void save(operation, "回访已保存")}
-            />
-          ) : (
-            <p className="quit-followup-status">
-              {state.recentEpisodes.length > 0
-                ? "暂无待回访"
-                : "还没有回访记录"}
-            </p>
-          )}
-          {state.recentEpisodes.length > 0 && (
-            <div className="quit-coach-extras">
-              <QuitCoachStats state={state} />
-            </div>
-          )}
-          <QuitCoachHistory episodes={state.recentEpisodes} />
+          <QuitCoachFollowups
+            key={state.generation}
+            title={title}
+            state={state}
+            busy={busy}
+            onSave={(operation) => void save(operation, "回访已保存")}
+          />
         </section>
       )}
       {readError && (
