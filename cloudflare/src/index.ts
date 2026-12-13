@@ -1,5 +1,8 @@
-import { readAttachment } from "./chatAttachments";
-import { maxAttachmentBytes } from "../../shared/chatAttachments.mjs";
+import { readAttachment, readImage } from "./chatAttachments";
+import {
+  maxAttachmentBytes,
+  maxMediaLength,
+} from "../../shared/chatAttachments.mjs";
 import {
   loadSpeechBinding,
   saveSpeechBinding,
@@ -872,18 +875,22 @@ async function api(
       ),
     );
   const attachment = path.match(
-    /^\/api\/chat\/sessions\/(mascot|[a-f0-9]{24})\/attachments\/([a-f0-9]{16})$/,
+    /^\/api\/chat\/sessions\/(mascot|[a-f0-9]{24})\/attachments\/([a-f0-9]{16})(?:\/pages\/([1-9]\d?))?$/,
   );
-  if (attachment && request.method === "GET")
-    return json(
-      await readAttachment(
-        db,
-        attachment[1] === "mascot"
-          ? await mascotSessionId(beijingDate(now))
-          : attachment[1],
-        attachment[2],
-      ),
-    );
+  if (attachment && request.method === "GET") {
+    const [, id, path, page] = attachment;
+    const sessionId =
+      id === "mascot" ? await mascotSessionId(beijingDate(now)) : id;
+    if (!page) return json(await readAttachment(db, sessionId, path));
+    const image = await readImage(db, sessionId, path, Number(page));
+    return new Response(Uint8Array.fromBase64(image.data), {
+      headers: {
+        "Content-Type": image.mimeType,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  }
   const trace = path.match(
     /^\/api\/chat\/sessions\/([a-f0-9]{24})\/trajectory$/,
   );
@@ -927,7 +934,7 @@ async function api(
         "opening",
         "space",
       ],
-      64 * 1024 + 6 * maxAttachmentBytes,
+      64 * 1024 + 6 * maxAttachmentBytes + maxMediaLength,
     );
     if (request.headers.get("Accept")?.includes("application/x-ndjson"))
       return streamAiChatSend(

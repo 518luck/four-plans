@@ -3,6 +3,7 @@ import {
   contentText,
   createAssistantMessageEventStream,
   getCurrentSystemPrompt,
+  getCurrentTools,
   type AssistantMessage,
   type Model,
   type StreamOptions,
@@ -139,12 +140,21 @@ export function createChatStreams(
     getReasoningOptions(provider.protocol, modelId)?.defaultLevel;
   const reasoningModel = isOpenAiReasoningModel(modelId);
   const deepSeek = modelId.startsWith("deepseek-");
-  const streamWithTools: StreamFn = (_model, context, options) => {
+  const streamPi: StreamFn = (_model, context, options) => {
     modelRequests++;
+    failure = undefined;
+    const hasImages = context.messages.some(
+      (m) =>
+        Array.isArray(m.content) && m.content.some((b) => b.type === "image"),
+    );
     const calls = context.messages.filter(
       (message) => message.role === "toolResult",
     ).length;
-    const toolChoice = calls >= maxToolCalls ? "none" : "auto";
+    const toolChoice = !getCurrentTools(context.messages).length
+      ? undefined
+      : calls >= maxToolCalls
+        ? "none"
+        : "auto";
     const streamOptions: StreamOptions = {
       apiKey: provider.apiKey,
       cacheRetention: "none",
@@ -176,7 +186,9 @@ export function createChatStreams(
           providerErrorStatus = status;
           failure = new HttpError(
             400,
-            `模型接口返回错误（HTTP ${status}）`,
+            hasImages && (status === 400 || status === 422)
+              ? "模型未接受图片，请检查图片或更换支持视觉的模型"
+              : `模型接口返回错误（HTTP ${status}）`,
             "ai_failed",
           );
         }
@@ -231,7 +243,7 @@ export function createChatStreams(
 
   return {
     streamText,
-    streamWithTools,
+    streamPi,
     rejectedTools(message: string) {
       return (
         modelRequests === 1 &&

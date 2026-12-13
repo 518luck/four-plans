@@ -8,6 +8,7 @@ import {
   contentText,
   type Api,
   type AssistantMessage,
+  type ImageContent,
   type Message,
   type Model,
 } from "@earendil-works/pi-ai";
@@ -55,6 +56,7 @@ export async function runAgent({
   model,
   stream,
   prompt,
+  images = [],
   history = [],
   system,
   tools = [],
@@ -67,6 +69,7 @@ export async function runAgent({
   model: Model<Api>;
   stream: StreamFn;
   prompt: string;
+  images?: ImageContent[];
   history?: TextMessage[];
   system?: string;
   tools?: AgentTool[];
@@ -90,7 +93,15 @@ export async function runAgent({
   let streamed = "";
   let lastInput: readonly Message[] = [];
   const output = await runAgentLoop(
-    [{ role: "user", content: prompt, timestamp }],
+    [
+      {
+        role: "user",
+        content: images.length
+          ? [{ type: "text", text: prompt }, ...images]
+          : prompt,
+        timestamp,
+      },
+    ],
     { messages, tools },
     { model, transformContext, convertToLlm: (items) => items },
     (event) => {

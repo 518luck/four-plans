@@ -1,6 +1,7 @@
 import type { ChatTrajectory } from "./chatTrajectory";
 import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
-import type { Model } from "@earendil-works/pi-ai";
+import { catalogImageInput } from "./modelWindows";
+import type { ImageContent, Model } from "@earendil-works/pi-ai";
 import type { ChatTokenCounts } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { runAgent, type TextMessage } from "./agent/loop";
@@ -37,6 +38,7 @@ export function chatModelLimits(provider: StoredLlmProvider, modelId: string) {
 
 type ChatRequest = {
   prompt: string;
+  images?: ImageContent[];
   history: TextMessage[];
   system: string;
   systemWithoutTools: string;
@@ -61,6 +63,7 @@ export function createChatModel(
   if (requestedEffort !== undefined && !reasoningEffort)
     bad("当前模型不支持所选思考强度");
 
+  const imageInput = catalogImageInput(provider.baseUrl, modelId) !== false;
   const model: Model<"anthropic-messages" | "openai-completions"> = {
     id: modelId,
     name: modelId,
@@ -71,7 +74,7 @@ export function createChatModel(
     provider: provider.id,
     baseUrl: provider.baseUrl,
     reasoning: Boolean(reasoningEffort && reasoningEffort !== "none"),
-    input: ["text"],
+    input: imageInput ? ["text", "image"] : ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: limits.contextWindow,
     maxTokens: replyTokens,
@@ -119,6 +122,7 @@ export function createChatModel(
 
   async function respond({
     prompt,
+    images = [],
     history,
     system,
     systemWithoutTools,
@@ -142,6 +146,7 @@ export function createChatModel(
       runAgent({
         model,
         prompt,
+        images,
         history,
         onDelta,
         trajectory,
@@ -159,11 +164,13 @@ export function createChatModel(
         system: withTools ? system : systemWithoutTools,
         tools: withTools ? tools : [],
         transformContext: withTools ? transformContext : undefined,
-        signal: tools.length ? toolRunSignal : signal,
-        stream: withTools ? streams.streamWithTools : streams.streamText,
+        signal: tools.length || images.length ? toolRunSignal : signal,
+        stream:
+          withTools || images.length ? streams.streamPi : streams.streamText,
       });
     let result = await run(Boolean(tools.length));
     if (
+      tools.length &&
       !result.text &&
       !toolRunSignal.aborted &&
       result.reply?.stopReason === "error" &&
@@ -173,7 +180,7 @@ export function createChatModel(
       result = await run(false);
     }
     if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
-    if (tools.length && timeout.aborted)
+    if ((tools.length || images.length) && timeout.aborted)
       throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
     if (streams.failure !== undefined) throw streams.failure;
     const { reply } = result;
@@ -198,6 +205,7 @@ export function createChatModel(
   }
 
   return {
+    imageInput,
     inputTokens: limits.inputTokens,
     prepareHistory,
     summarize,

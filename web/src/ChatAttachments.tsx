@@ -17,24 +17,133 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
-import { FileText, X } from "lucide-react";
+import {
+  FileText,
+  FileSpreadsheet,
+  X,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { useRef, useState } from "react";
 import {
   attachmentError,
+  fileKind,
   type ChatAttachment,
-  type ChatTextFile,
+  type ChatFile,
 } from "../../shared/chatAttachments.mts";
 import { request } from "./api";
+import { cn } from "cn";
 
 type Props =
   | {
-      files: ChatTextFile[];
-      onChange: (files: ChatTextFile[]) => void;
+      files: ChatFile[];
+      onChange: (files: ChatFile[]) => void;
       insertInto: string;
       onInsert: (text: string) => void;
       disabled: boolean;
     }
   | { files: ChatAttachment[]; sessionId: string };
+
+function imageSource(
+  item: ChatFile | ChatAttachment,
+  sessionId: string | undefined,
+  page: number,
+) {
+  if ("path" in item)
+    return `/api/chat/sessions/${sessionId}/attachments/${item.path}/pages/${page}`;
+  const image = item.images![page - 1];
+  return `data:${image.mimeType};base64,${image.data}`;
+}
+
+function ImagePreview({
+  file,
+  sessionId,
+  onClose,
+}: {
+  file: ChatAttachment | ChatFile;
+  sessionId?: string;
+  onClose: () => void;
+}) {
+  const [page, setPage] = useState(1);
+  const [zoom, setZoom] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const pages = "pages" in file ? file.pages : file.images!.length;
+  function go(next: number) {
+    setPage(next);
+    setZoom(false);
+    setFailed(false);
+  }
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) onClose();
+      }}
+    >
+      <DialogContent className="attachment-editor" showCloseButton={false}>
+        <DialogTitle className="sr-only">{file.name}</DialogTitle>
+        <div
+          key={page}
+          className="min-h-0 flex-1 overflow-auto overscroll-contain px-3"
+        >
+          {failed ? (
+            <p role="alert">图片加载失败，请重新打开附件。</p>
+          ) : (
+            <button
+              type="button"
+              className={
+                zoom
+                  ? "block min-h-full min-w-full cursor-zoom-out"
+                  : "block size-full cursor-zoom-in"
+              }
+              aria-label={zoom ? "适应窗口" : "放大图片"}
+              onClick={() => setZoom(!zoom)}
+            >
+              <img
+                alt={file.name}
+                className={
+                  zoom ? "mx-auto max-w-none" : "size-full object-contain"
+                }
+                src={imageSource(file, sessionId, page)}
+                onError={() => setFailed(true)}
+              />
+            </button>
+          )}
+        </div>
+        <div className="flex items-center justify-end gap-2 px-3 py-2 sm:px-5 sm:py-3">
+          {pages > 1 && (
+            <div className="mr-auto flex items-center gap-2">
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                disabled={page === 1}
+                aria-label="上一页"
+                onClick={() => go(page - 1)}
+              >
+                <ChevronLeft />
+              </Button>
+              <span aria-live="polite">
+                {page} / {pages}
+              </span>
+              <Button
+                type="button"
+                size="icon"
+                variant="ghost"
+                disabled={page === pages}
+                aria-label="下一页"
+                onClick={() => go(page + 1)}
+              >
+                <ChevronRight />
+              </Button>
+            </div>
+          )}
+          <DialogClose render={<Button />}>完成</DialogClose>
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+}
 
 export function ChatAttachments(props: Props) {
   const body = useRef<HTMLTextAreaElement>(null);
@@ -42,14 +151,22 @@ export function ChatAttachments(props: Props) {
   const [error, setError] = useState("");
   const editable = "onChange" in props;
   const disabled = editable && props.disabled;
+  const sessionId = editable ? undefined : props.sessionId;
+  const [preview, setPreview] = useState<number>();
+  const media = preview === undefined ? undefined : props.files[preview];
   async function open(index: number) {
     setError("");
+    const kind = fileKind(props.files[index].name);
+    if (kind === "image" || kind === "pdf") {
+      setPreview(index);
+      return;
+    }
     if (editable) {
       setEditor({ index, text: props.files[index].text });
       return;
     }
     try {
-      const file = await request<ChatTextFile>(
+      const file = await request<ChatFile>(
         `/api/chat/sessions/${props.sessionId}/attachments/${props.files[index].path}`,
       );
       setEditor({ index, text: file.text });
@@ -58,8 +175,9 @@ export function ChatAttachments(props: Props) {
     }
   }
   const file = editor && props.files[editor.index];
+  const canEdit = editable && file && fileKind(file.name) === "text";
   const edited =
-    editor && editable
+    editor && canEdit
       ? props.files.map((item, i) =>
           i === editor.index ? { ...item, text: editor.text } : item,
         )
@@ -74,32 +192,49 @@ export function ChatAttachments(props: Props) {
       <AttachmentGroup className="order-first max-w-full gap-2">
         {props.files.map((item, index) => {
           const draft = "text" in item;
+          const kind = fileKind(item.name);
+          const pages = draft ? item.images?.length : item.pages;
+          const compact = props.files.length === 4 && kind !== "text";
+          const Icon = kind === "table" ? FileSpreadsheet : FileText;
+          const action = draft && kind === "text" ? "编辑" : "查看";
           const name =
-            draft && item.name.startsWith("粘贴文本")
+            draft && kind === "text" && item.name.startsWith("粘贴文本")
               ? item.text.trimStart().slice(0, 48).split(/\r?\n/)[0]
               : item.name;
           return (
             <Attachment
               key={draft ? index : item.path}
               size="sm"
-              className="w-52 flex-nowrap"
+              className={cn(
+                "flex-nowrap",
+                compact ? "min-w-0 w-[154px]" : "w-52",
+              )}
             >
-              <AttachmentMedia>
-                <FileText aria-hidden="true" />
+              <AttachmentMedia variant={kind === "image" ? "image" : "icon"}>
+                {kind === "image" ? (
+                  <img
+                    alt=""
+                    loading="lazy"
+                    src={imageSource(item, sessionId, 1)}
+                  />
+                ) : (
+                  <Icon aria-hidden="true" />
+                )}
               </AttachmentMedia>
               <AttachmentContent>
                 <AttachmentTitle title={item.name}>{name}</AttachmentTitle>
                 <AttachmentDescription>
-                  {(draft
-                    ? Array.from(item.text).length
-                    : item.size
-                  ).toLocaleString()}{" "}
-                  字 · {draft ? "展开编辑" : "查看原文"}
+                  {kind === "image" && "查看图片"}
+                  {kind === "pdf" && `${pages} 页 · PDF`}
+                  {kind === "table" && "查看表格"}
+                  {kind === "word" && "查看正文"}
+                  {kind === "text" &&
+                    `${(draft ? Array.from(item.text).length : item.size).toLocaleString()} 字 · ${draft ? "展开编辑" : "查看原文"}`}
                 </AttachmentDescription>
               </AttachmentContent>
               <AttachmentTrigger
                 disabled={disabled}
-                aria-label={`${draft ? "编辑" : "查看"}附件 ${item.name}`}
+                aria-label={`${action}附件 ${item.name}`}
                 onClick={() => void open(index)}
               />
               {editable && (
@@ -121,6 +256,13 @@ export function ChatAttachments(props: Props) {
         })}
       </AttachmentGroup>
       {error && <p role="alert">{error}</p>}
+      {media && (
+        <ImagePreview
+          file={media}
+          sessionId={sessionId}
+          onClose={() => setPreview(undefined)}
+        />
+      )}
       {editor && file && (
         <Dialog
           open
@@ -137,7 +279,7 @@ export function ChatAttachments(props: Props) {
             <Textarea
               ref={body}
               aria-label="附件正文"
-              readOnly={!editable}
+              readOnly={!canEdit}
               value={editor.text}
               aria-invalid={!!validation}
               onChange={(event) =>
@@ -167,7 +309,7 @@ export function ChatAttachments(props: Props) {
                   放回输入框
                 </Button>
               )}
-              {editable && "text" in file && editor.text !== file.text ? (
+              {canEdit && "text" in file && editor.text !== file.text ? (
                 <>
                   <DialogClose render={<Button variant="ghost" />}>
                     取消

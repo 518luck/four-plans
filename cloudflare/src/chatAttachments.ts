@@ -1,32 +1,51 @@
 import {
   attachmentError,
   maxAttachments,
+  type ChatImage,
   type ChatAttachment,
-  type ChatTextFile,
+  type ChatFile,
 } from "../../shared/chatAttachments.mjs";
 import { randomToken } from "./auth";
 import { bad, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
-export type PendingFile = ChatAttachment & { text: string };
+export type PendingFile = ChatAttachment & ChatFile;
+
+function validImage({ data, mimeType }: ChatImage) {
+  try {
+    const raw = atob(data);
+    return mimeType === "image/png"
+      ? raw.startsWith("\x89PNG\r\n\x1a\n") && raw.slice(12, 16) === "IHDR"
+      : raw.startsWith("\xff\xd8\xff") && raw.endsWith("\xff\xd9");
+  } catch {
+    return false;
+  }
+}
 
 export function parseAttachments(input: unknown): PendingFile[] {
   if (input === undefined) return [];
   if (!Array.isArray(input) || input.length > maxAttachments)
     return bad("每条消息最多添加 4 个附件");
-  const files: ChatTextFile[] = input.map((file) => ({
+  const files: ChatFile[] = input.map((file) => ({
     name: text(file?.name).trim(),
     text: text(file?.text),
+    images: Array.isArray(file?.images) ? file.images : [],
   }));
   const error = attachmentError(files);
   if (error) bad(error);
-  return files.map(({ name, text }) => ({
-    name,
-    text,
-    path: randomToken(8),
-    size: Array.from(text).length,
-    lines: text.split(/\r\n?|\n/).length,
-  }));
+  return files.map(({ name, text, images }) => {
+    if (images?.some((image) => !validImage(image)))
+      return bad("附件图片格式无效");
+    return {
+      name,
+      text,
+      images,
+      path: randomToken(8),
+      size: Array.from(text).length,
+      lines: text ? text.split(/\r\n?|\n/).length : 0,
+      pages: images?.length ?? 0,
+    };
+  });
 }
 
 export function fileInfo({
@@ -34,28 +53,45 @@ export function fileInfo({
   name,
   lines,
   size,
+  pages,
 }: ChatAttachment): ChatAttachment {
-  return { path, name, lines, size };
+  return { path, name, lines, size, pages };
 }
 
-// Only a successful send inserts this fresh user message in the same batch.
 export function saveAttachments(
   db: DB,
   messageId: string,
   files: PendingFile[],
 ) {
-  return files.map((file) =>
+  return files.flatMap((file) => [
     db
       .prepare(
-        `INSERT INTO ai_chat_attachments(path,message_id,name,lines,size,content)
-    SELECT ?,id,?,?,?,? FROM ai_chat_messages WHERE id=?`,
+        `INSERT INTO ai_chat_attachments(path,message_id,name,lines,size,content,pages)
+      SELECT ?,id,?,?,?,?,? FROM ai_chat_messages WHERE id=?`,
       )
-      .bind(file.path, file.name, file.lines, file.size, file.text, messageId),
-  );
+      .bind(
+        file.path,
+        file.name,
+        file.lines,
+        file.size,
+        file.text,
+        file.pages,
+        messageId,
+      ),
+    ...(file.images ?? []).map((image, i) =>
+      db
+        .prepare(
+          `INSERT INTO ai_chat_attachment_images(path,page,mime_type,data)
+      SELECT path,?,?,? FROM ai_chat_attachments WHERE path=? AND message_id=?`,
+        )
+        .bind(i + 1, image.mimeType, image.data, file.path, messageId),
+    ),
+  ]);
 }
 
 const fromFiles = `FROM ai_chat_attachments AS file
-  JOIN ai_chat_messages AS msg ON msg.id=file.message_id`;
+  JOIN ai_chat_messages AS msg ON msg.id=file.message_id
+  JOIN ai_chat_sessions AS session ON session.id=msg.session_id`;
 
 export async function listAttachments(
   db: DB,
@@ -65,28 +101,42 @@ export async function listAttachments(
 ) {
   const { results } = await db
     .prepare(
-      `SELECT file.path,file.name,file.lines,file.size ${fromFiles}
-     WHERE msg.session_id=? ORDER BY msg.rowid DESC,file.rowid LIMIT ? OFFSET ?`,
+      `SELECT file.path,file.name,file.lines,file.size,file.pages ${fromFiles}
+     WHERE session.user_id=1 AND msg.session_id=? ORDER BY msg.rowid DESC,file.rowid LIMIT ? OFFSET ?`,
     )
     .bind(sessionId, limit, offset)
     .all<ChatAttachment>();
   return results;
 }
-
+const matchFile =
+  "WHERE session.user_id=1 AND msg.session_id=? AND file.path=?";
 export async function readAttachment(db: DB, sessionId: string, path: string) {
   const file = await db
-    .prepare(
-      `SELECT file.name,file.content AS text ${fromFiles}
-     JOIN ai_chat_sessions AS session ON session.id=msg.session_id
-     WHERE session.user_id=1 AND session.id=? AND file.path=?`,
-    )
+    .prepare(`SELECT file.name,file.content AS text ${fromFiles} ${matchFile}`)
     .bind(sessionId, path)
-    .first<ChatTextFile>();
+    .first<ChatFile>();
   if (!file) throw new HttpError(404, "当前会话中没有该附件", "not_found");
   return file;
 }
 
-// Project only metadata into chat history, never the original file contents.
+export async function readImage(
+  db: DB,
+  sessionId: string,
+  path: string,
+  page: number,
+) {
+  const image = await db
+    .prepare(
+      `SELECT img.mime_type AS mimeType,img.data ${fromFiles}
+    JOIN ai_chat_attachment_images img ON img.path=file.path ${matchFile} AND img.page=?`,
+    )
+    .bind(sessionId, path, page)
+    .first<ChatImage>();
+  if (!image)
+    throw new HttpError(404, "当前会话中没有该图片或页码", "not_found");
+  return image;
+}
+
 export const attachmentColumns = `(SELECT json_group_array(json_object(
-  'path',file.path,'name',file.name,'lines',file.lines,'size',file.size))
+  'path',file.path,'name',file.name,'lines',file.lines,'size',file.size,'pages',file.pages))
   FROM ai_chat_attachments AS file WHERE file.message_id=message.id) AS attachments_json`;

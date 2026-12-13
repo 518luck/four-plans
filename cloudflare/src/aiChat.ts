@@ -1,3 +1,4 @@
+import { fileKind } from "../../shared/chatAttachments.mjs";
 import {
   attachmentColumns,
   parseAttachments,
@@ -283,6 +284,15 @@ export async function sendAiChatMessage(
       ? "请阅读附件并根据其中的请求作答。"
       : boundedText(body.content, 4000, "消息");
   const attachments = files.map(fileInfo);
+  const images = files.flatMap((file) =>
+    fileKind(file.name) === "image"
+      ? (file.images ?? []).map(({ data, mimeType }) => ({
+          type: "image" as const,
+          data,
+          mimeType,
+        }))
+      : [],
+  );
   const prompt = files.length
     ? content + "\n本次附件清单：" + JSON.stringify(attachments)
     : content;
@@ -360,7 +370,10 @@ export async function sendAiChatMessage(
     trace,
   );
   await requirePendingSend(db, requestId);
+  if (images.length && !chatModel.imageInput)
+    bad("当前模型不支持图片，请切换到视觉模型");
   const extensions = chatExtensions(db, {
+    imageInput: chatModel.imageInput,
     ...identity,
     sessionId: current?.id,
     settings,
@@ -394,7 +407,8 @@ export async function sendAiChatMessage(
     const { reply, context } = await runChatAgent({
       model: chatModel,
       prompt,
-      requireAttachmentTools: files.length > 0,
+      images,
+      requireAttachmentTools: files.length > images.length,
       signal,
       onDelta: onDelta
         ? (text) => {

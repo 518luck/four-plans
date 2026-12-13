@@ -1,4 +1,4 @@
-import type { ChatTextFile } from "../../shared/chatAttachments.mts";
+import type { ChatFile } from "../../shared/chatAttachments.mts";
 import { Button } from "@/components/ui/button";
 import {
   useCallback,
@@ -57,7 +57,7 @@ export default function BoardChatInput({
   const input = useRef<HTMLTextAreaElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const toggleLabel = `${collapsed ? "展开" : "收起"}询问${mascotName}`;
-  const [files, setFiles] = useState<ChatTextFile[]>([]);
+  const [files, setFiles] = useState<ChatFile[]>([]);
   const [draft, setDraft] = useState("");
   const [chosenModel, setChosenModel] = useState<ChatModelBinding | null>(null);
   const [preferredEffort, setPreferredEffort] = useState<ReasoningEffort>();

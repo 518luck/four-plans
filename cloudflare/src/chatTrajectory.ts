@@ -115,7 +115,7 @@ export function createTrajectory(
     }
     if (firstEvent) addInput();
     else if (catalog.length && !tools.length && current?.state === "failed") {
-      current.error = "模型拒绝了工具调用，已改用纯文本重试";
+      current.error = "模型拒绝了工具调用，已停用工具重试";
       publish(current);
     }
     catalog = tools;

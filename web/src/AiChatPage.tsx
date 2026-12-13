@@ -1,4 +1,4 @@
-import type { ChatTextFile } from "../../shared/chatAttachments.mts";
+import type { ChatFile } from "../../shared/chatAttachments.mts";
 import { ChatAttachments } from "./ChatAttachments";
 import { beijingDate } from "../../shared/planDates.mts";
 import type { BoopFaceSkin } from "boopface";
@@ -122,7 +122,7 @@ const emptyConversation = {
   preferredEffort: undefined as ReasoningEffort | undefined,
   runMessageId: undefined as string | undefined,
   draft: "",
-  files: [] as ChatTextFile[],
+  files: [] as ChatFile[],
   sendError: "",
   notice: "",
 };
@@ -295,7 +295,7 @@ export default function AiChatPage({
   const [pendingSend, setPendingSend] = useState<{
     space: AiChatSpace;
     content: string;
-    files: ChatTextFile[];
+    files: ChatFile[];
     id: string;
     reply: ReturnType<typeof createChatStream>;
   } | null>(null);
@@ -1459,6 +1459,7 @@ export default function AiChatPage({
               }}
             >
               <ChatMessageInput
+                key={session?.id ?? space}
                 ref={textarea}
                 value={draft}
                 files={files}

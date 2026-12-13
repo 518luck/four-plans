@@ -2,9 +2,9 @@ import { ChatAttachments } from "./ChatAttachments";
 import {
   attachmentError,
   attachLongPaste,
-  maxAttachmentBytes,
-  textFileTypes,
-  type ChatTextFile,
+  maxAttachments,
+  fileTypes,
+  type ChatFile,
 } from "../../shared/chatAttachments.mts";
 import { Button } from "@/components/ui/button";
 import {
@@ -22,7 +22,9 @@ import {
   InputGroupTextarea,
 } from "@/components/ui/input-group";
 import { Plus, Paperclip } from "lucide-react";
-import { useRef, type ReactNode, type RefObject } from "react";
+import { Spinner } from "@/components/ui/spinner";
+import { importChatFile } from "./chatFileImport";
+import { useRef, useState, type ReactNode, type RefObject } from "react";
 import { chatScenes } from "./aiChatScenes";
 import type { useChatDictation } from "./useChatDictation";
 
@@ -34,8 +36,8 @@ interface Props {
   describedBy?: string;
   placeholder: string;
   value: string;
-  files: ChatTextFile[];
-  onFiles: (files: ChatTextFile[]) => void;
+  files: ChatFile[];
+  onFiles: (files: ChatFile[]) => void;
   onError: (error: string) => void;
   readOnly: boolean;
   disabled?: boolean;
@@ -64,38 +66,59 @@ export function ChatMessageInput({
   children,
 }: Props) {
   const picker = useRef<HTMLInputElement>(null);
-  function updateFiles(next: ChatTextFile[]) {
+  const [reading, setReading] = useState(false);
+  function updateFiles(next: ChatFile[]) {
     const error = attachmentError(next);
     onError(error);
     if (!error) onFiles(next);
   }
   async function addFiles(selected: File[]) {
-    if (!selected.length) return;
-    if (selected.reduce((sum, file) => sum + file.size, 0) > maxAttachmentBytes)
-      return onError("每条消息的文本附件合计不能超过 512 KB");
+    if (!selected.length || reading || disabled || readOnly) return;
+    if (selected.length + files.length > maxAttachments)
+      return onError("每条消息最多添加 4 个附件");
+    setReading(true);
+    onError("");
     try {
-      const incoming = await Promise.all(
-        selected.map(async (file) => ({
-          name: file.name,
-          text: new TextDecoder("utf-8", { fatal: true }).decode(
-            await file.arrayBuffer(),
-          ),
-        })),
-      );
-      updateFiles([...files, ...incoming]);
-    } catch {
-      onError("无法读取附件，请选择 UTF-8 文本文件");
+      const next = [...files];
+      for (const file of selected) {
+        next.push(await importChatFile(file));
+        if (!picker.current) return;
+        const error = attachmentError(next);
+        if (error) return onError(error);
+      }
+      onFiles(next);
+    } catch (error) {
+      if (picker.current) onError((error as Error).message);
+    } finally {
+      setReading(false);
     }
   }
   return (
-    <InputGroup className="chat-controls" id={id} inert={inert}>
+    <InputGroup
+      className="chat-controls"
+      id={id}
+      inert={inert}
+      aria-busy={reading}
+      onDragOver={(event) => {
+        if (event.dataTransfer.types.includes("Files")) {
+          event.preventDefault();
+          event.dataTransfer.dropEffect =
+            disabled || readOnly || reading ? "none" : "copy";
+        }
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return;
+        event.preventDefault();
+        void addFiles(Array.from(event.dataTransfer.files));
+      }}
+    >
       <input
         hidden
         ref={picker}
         type="file"
         multiple
-        accept={textFileTypes}
-        aria-label="选择文本附件"
+        accept={fileTypes}
+        aria-label="选择图片或文件"
         onChange={(event) => {
           void addFiles(Array.from(event.target.files ?? []));
           event.target.value = "";
@@ -105,7 +128,7 @@ export function ChatMessageInput({
         <ChatAttachments
           files={files}
           onChange={updateFiles}
-          disabled={disabled}
+          disabled={disabled || reading}
           insertInto={value}
           onInsert={onChange}
         />
@@ -120,7 +143,7 @@ export function ChatMessageInput({
                 className="chat-tool"
                 aria-label="更多输入选项"
                 title="更多输入选项"
-                disabled={disabled}
+                disabled={disabled || reading}
               />
             }
           >
@@ -136,7 +159,7 @@ export function ChatMessageInput({
                 onClick={() => picker.current?.click()}
               >
                 <Paperclip />
-                添加文本附件
+                添加图片或文件
               </DropdownMenuItem>
             </DropdownMenuGroup>
             <DropdownMenuSeparator />
@@ -190,7 +213,7 @@ export function ChatMessageInput({
         readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
         onPaste={(event) => {
-          if (disabled || readOnly) return;
+          if (disabled || readOnly || reading) return;
           const clipboard = event.clipboardData;
           if (clipboard.files.length) {
             event.preventDefault();
@@ -213,10 +236,12 @@ export function ChatMessageInput({
           )
             return;
           event.preventDefault();
-          event.currentTarget.form?.requestSubmit();
+          if (!reading) event.currentTarget.form?.requestSubmit();
         }}
       />
-      <InputGroupAddon align="inline-end">{children}</InputGroupAddon>
+      <InputGroupAddon align="inline-end">
+        {reading ? <Spinner aria-label="正在处理附件" /> : children}
+      </InputGroupAddon>
     </InputGroup>
   );
 }

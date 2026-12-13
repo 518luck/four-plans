@@ -1,3 +1,5 @@
+import type { ImageContent } from "@earendil-works/pi-ai";
+import { estimateTextAndImageContentTokens } from "@earendil-works/pi-ai/utils/estimate";
 import {
   withExtensions,
   type ExtensionSource,
@@ -11,6 +13,7 @@ import { HttpError } from "./domain";
 export function runChatAgent({
   model,
   prompt,
+  images = [],
   extensions = [],
   requireAttachmentTools = false,
   history = [],
@@ -20,6 +23,7 @@ export function runChatAgent({
 }: {
   model: ChatModel;
   prompt: string;
+  images?: ImageContent[];
   extensions?: ExtensionSource[];
   requireAttachmentTools?: boolean;
   history?: TextMessage[];
@@ -30,14 +34,15 @@ export function runChatAgent({
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
 }) {
-  const inputBudget = chatInputBudget(model);
+  const imageTokens = estimateTextAndImageContentTokens(images);
+  const inputBudget = chatInputBudget(model) - imageTokens;
   return withExtensions(
     extensions,
     { prompt, inputBudget, signal, prepareHistory: model.prepareHistory },
     async (ext) => {
       if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
       const context = await loadContext?.(
-        ext.reserve(history),
+        ext.reserve(history) + imageTokens,
         ext.filterHistory,
       );
       if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
@@ -61,6 +66,7 @@ export function runChatAgent({
         throw new AgentError("模型输入窗口不足以使用附件工具，请更换模型");
       const reply = await model.respond({
         ...input,
+        images,
         onDelta,
         requireAttachmentTools,
       });

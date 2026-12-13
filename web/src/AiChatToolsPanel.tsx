@@ -51,21 +51,24 @@ const toolDetails: Record<
   },
   ls: {
     Icon: Files,
-    scope: "当前会话中已发送和本次添加的文本附件，不包含正文。",
+    scope:
+      "当前会话的图片、文档、表格和文本文件，仅列出名称、标识和大小等信息。",
     condition: "会话有附件且需要查找文件时按需调用。",
     example: "这段对话里我发过哪些附件？",
   },
   grep: {
     Icon: FileSearch,
-    scope: "仅搜索当前会话中指定附件的纯文本，不区分英文大小写。",
+    scope: "搜索当前会话的文本、代码、文档文字和表格内容，不区分英文大小写。",
     condition: "需要定位关键词时调用，可根据返回的行号继续读取。",
     example: "帮我找到会议记录里提到预算的地方。",
   },
   read: {
     Icon: BookOpen,
-    scope: "只读取当前会话的文本附件，支持指定起始行和行数。",
-    condition: "需要查看原文时调用，长内容分段返回。",
-    example: "请总结附件第 10 到 30 行的内容。",
+    scope:
+      "读取当前会话的图片、PDF 页面、文字或代码行，也可按工作表和单元格范围读取数据。",
+    condition:
+      "新图片直接随问题发送。查看历史图片或 PDF 页面需使用视觉模型，长文本按行读取。",
+    example: "请解释 PDF 第 2 页的图表。",
   },
   generate_title: {
     Icon: TextCursorInput,

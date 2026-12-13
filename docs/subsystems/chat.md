@@ -5,7 +5,7 @@
 ## 对话输入栏
 
 - 看板、普通聊天和多云对话共用[消息输入框](../../web/src/ChatMessageInput.tsx)和[模型与思考强度选择器](../../web/src/ChatModelSelect.tsx)。[共用样式](../../web/src/styles.css)里的 `.chat-bar` 统一单行高度、圆角、内边距和阴影，[深色主题](../../web/src/frosted-workspace.css)也共用同一套背景和边框。各入口单独控制宽度。
-- 「＋」提供[文本附件](#文本附件)、中英文[听写](../../web/src/useChatDictation.ts)和快捷提问。回车发送，Shift + 回车换行，输入法选词时不发送。
+- 「＋」提供[图片和文件](#图片和文件)、中英文[听写](../../web/src/useChatDictation.ts)和快捷提问。回车发送，Shift + 回车换行，输入法选词时不发送。
 - [新聊天布局](../../web/src/ai-chat.css)仅在 `.ai-chat-stage.is-empty` 下按窗口宽度缩放输入栏，窄屏保留工作区两侧留白。首次发送时，[聊天页](../../web/src/AiChatPage.tsx)记下输入框的位置和尺寸，在消息出现时将它平滑移到底部并调整到与消息列等宽。后续发送、打开历史对话或开启「减少动态效果」时跳过动画。
 - 看板保留窄版布局、文字发送按钮和右侧双箭头。收起时结束听写并保留草稿，展开时焦点回到输入框。
 - 聊天页右侧依次按状态显示麦克风、发送或停止按钮。普通聊天的「＋」还提供助手角色和上下文开关。切换会话或离开聊天区时取消听写，迟到的结果不会写入新草稿。
@@ -13,13 +13,15 @@
 - [滑块和填充条](../../web/src/styles.css)同步移动到所选档位，拖动时缩短过渡时间。展开面板时直接显示当前档位。到达最后一档时，强度文字和滑条渐变为紫色，光点持续漂动。调低后恢复蓝色。开启「减少动态效果」时跳过过渡，光点保持静止。
 - 点面板里的模型名，模型列表在同一位置替换面板。「默认」使用 [getChatModels](../../web/src/aiChatModels.ts) 为新聊天解析出的模型，无法确定默认模型时隐藏该项。看板、普通聊天和多云对话分别保留当前选择，只有手动选择且当前模型支持的档位才随消息传入 `reasoningEffort`，不改写默认配置。
 
-## 文本附件
+## 图片和文件
 
-- 计划总览、普通聊天和多云对话共用[附件卡片](../../web/src/ChatAttachments.tsx)和[校验规则](../../shared/chatAttachments.mts)。粘贴非空文本达到 2,000 字或 12 行时生成 TXT 卡片。也可选择 UTF-8 的 TXT、MD、LOG、CSV、JSON。每次最多 4 个，正文合计最多 512 KiB。发送前可修改或移除。只发附件时系统补充阅读请求。
-- 编辑和查看原文共用[正文视图](../../web/src/styles.css)（`.attachment-editor`）。桌面占视口高度的 90%，手机全屏。文件名作为无障碍标题，只有正文滚动。未修改时点「完成」退出，修改后可保存或取消，Esc 放弃本次编辑。合并后不超过 4,000 字时显示「放回输入框」。已发送的附件只读。
-- 发送时浏览器把全文交给 Worker。生成期间新附件只在内存中，成功后[附件存储](../../cloudflare/src/chatAttachments.ts)与用户消息同批写入 [D1](../../cloudflare/migrations/0045_ai_chat_attachments.sql)，删除消息时级联清除。历史列表只返回元数据。点已发送的卡片通过 `GET /api/chat/sessions/:id/attachments/:path` 查看原文，`mascot` 对应当天的助手会话。
-- [文件工具](../../cloudflare/src/chatFileTools.ts)沿用 [Pi v1.7.0](https://github.com/earendil-works/pi/tree/v1.7.0/packages/coding-agent/src/core/tools) 的只读工具接口，`path` 是当前会话内的附件标识。首轮仅将文件名、标识、行数和字数附加到提问。追问时可用 `ls` 分页列出附件。Worker 取出指定文件全文后，`grep` 按不区分大小写的纯文本返回命中行号和附近片段，`read` 按行返回内容。行号从 1 开始，截断时提示续读位置，超长行可指定 `column`。模型和普通聊天轨迹可见实际返回的片段。
-- 三项工具默认按需开启，不受计划与戒烟开关影响。无附件的会话和定时任务不加载文件工具。新附件需要至少一种可用的搜索或读取工具。两项均停用、上下文放不下工具或供应商拒绝工具时，发送失败并保留草稿。
+- 计划总览、普通聊天和多云对话共用[输入框](../../web/src/ChatMessageInput.tsx)和[附件卡片](../../web/src/ChatAttachments.tsx)。支持「＋ → 添加图片或文件」、拖到输入框和粘贴截图。非空文本粘贴达到 2,000 字或 12 行时自动生成 TXT。读取期间显示进度，完成后整批加入草稿。可删除、放大图片、翻阅 PDF、查看提取内容。仅发送附件时系统补充阅读请求。
+- 文本和代码共用[正文视图](../../web/src/styles.css)（`.attachment-editor`），桌面占视口高度的 90%，手机全屏。文件名作为无障碍标题。修改后可保存或取消，Esc 放弃本次编辑。合并后不超过 4,000 字时可放回输入框。已发送的附件只读。
+- [浏览器导入](../../web/src/chatFileImport.ts)按需加载解析库。图片用浏览器解码，最长边 2,000 像素，转换为 PNG 或 JPEG，动图仅保留静帧。PDF.js 提取带页码的文字和页面图，[Vite](../../web/vite.config.ts)提供字符映射、字体和解码资源。Mammoth 提取 DOCX 正文。SheetJS 将 XLS、XLSX、CSV 和 TSV 转成带工作表名、行号和列标的文本。纯文本和代码按 UTF-8 解码。Office 文档仅上传提取内容，PDF 上传文本和分页图，均不存储原始文档。
+- [附件限制](../../shared/chatAttachments.mts)为每条消息最多 4 个文件，导入前单个文件上限 20 MiB。正文合计不超过 512 KiB。图片及 PDF 页面合计最多 40 张，Base64 编码后每张上限 1.5 MiB，合计上限 6 MiB。Worker 校验类型、大小与图片签名。发送成功后[附件](../../cloudflare/src/chatAttachments.ts)随消息同批写入 [D1](../../cloudflare/migrations/0045_ai_chat_attachments.sql)，[图像按页存储](../../cloudflare/migrations/0046_chat_attachment_images.sql)，删除消息时级联清除。历史列表只返回元数据。`GET /api/chat/sessions/:id/attachments/:path` 读取文字，追加 `/pages/:page` 按页返回图像。两者均限制在所属会话，`mascot` 对应当天的助手会话。
+- 本轮独立图片通过 [Pi 消息](../../cloudflare/src/agent/loop.ts)的图像块随提问直发。模型由 [Pi 的供应商目录](../../cloudflare/src/modelWindows.ts)按地址和 ID 判断，明确只支持文本的模型拒绝新图，未知模型交给所选接口判断。供应商拒绝工具时，仅图片和正文的请求可保留图片重试。模型输入预算按 Pi 的图片估算扣除。轨迹记录附件清单和返回文字，不写入图片数据。
+- [文件工具](../../cloudflare/src/chatFileTools.ts)沿用 [Pi v1.7.0](https://github.com/earendil-works/pi/tree/v1.7.0/packages/coding-agent/src/core/tools) 的只读工具接口，`path` 是当前会话内的标识。除独立图片外，模型先看到清单。`ls` 分页列出附件，`grep` 搜索提取文本，`read` 按行读取，行号从 1 开始，截断时提示续读位置，超长行可指定 `column`。表格可按 `sheet` 和 `range` 读取（如 B2:D10）。历史图片和 PDF 指定页（`page`）由工具返回图像块，扫描页没有 OCR 搜索。
+- 三项工具默认按需开启，独立于计划与戒烟开关。无附件的会话和定时任务不加载文件工具。新文档和文本依赖搜索或读取工具。两者都关闭、上下文不足或供应商拒绝所需工具时，发送失败并保留草稿。
 
 ## 多云对话的助手信息
 
@@ -98,7 +100,7 @@
 
 1. [sendAiChatMessage](../../cloudflare/src/aiChat.ts) 校验会话和[主动开场](../../cloudflare/src/chatOpening.ts)，选择角色与模型，传入历史加载函数。成功后由它提交消息和摘要进度。
 2. [chatExtensions](../../cloudflare/src/chatExtensions.ts) 按场景选择本轮的身份、角色、性格、开场、日记、技能、内置工具和 MCP。[withExtensions](../../cloudflare/src/agent/extensions.ts) 并行准备本地扩展，成功后才进入 `connect` 阶段连接 MCP。发现同名工具时终止本轮。每条退出路径都会清理已取得的资源。
-3. [runChatAgent](../../cloudflare/src/chatAgent.ts) 为工具预留空间，再根据实际历史选择能放入请求的工具。[上下文预算](../../cloudflare/src/agent/context.ts)优先保留本轮问题与必要指令，用剩余空间依次容纳摘要和日记。每批工具返回后重新估算，空间不足时先缩短可选内容，再移除最早的完整对话。问题、指令和工具结果仍然超限时返回错误，保留用户原文。[模型适配](../../cloudflare/src/chatModel.ts) 负责模型限制、思考强度、摘要请求和[供应商流](../../cloudflare/src/chatStreams.ts)。仅当本轮没有新附件、供应商首次请求明确拒绝工具，且尚未输出或调用工具时，才去掉工具及其说明重试一次。
+3. [runChatAgent](../../cloudflare/src/chatAgent.ts) 为工具预留空间，再根据实际历史选择能放入请求的工具。[上下文预算](../../cloudflare/src/agent/context.ts)优先保留本轮问题与必要指令，用剩余空间依次容纳摘要和日记。每批工具返回后重新估算，空间不足时先缩短可选内容，再移除最早的完整对话。问题、指令和工具结果仍然超限时返回错误，保留用户原文。[模型适配](../../cloudflare/src/chatModel.ts) 负责模型限制、思考强度、摘要请求和[供应商流](../../cloudflare/src/chatStreams.ts)。仅当本轮没有依赖工具读取的新文件、供应商首次请求明确拒绝工具，且尚未输出或调用工具时，才去掉工具及其说明重试一次。
 
 新增能力时，在对应业务模块实现 `ExtensionSource`，再在 `chatExtensions` 中按需加入。下面的示例只为当前一轮添加一条指令。使用 Node.js 24 在 `cloudflare/` 目录可直接运行，模拟模型无需密钥。
 
@@ -183,7 +185,7 @@ console.log(result.text);
 
 ## 验证
 
-[输入规则测试](../../web/test/chat-attachments.test.mjs)覆盖粘贴阈值和文件限制。[附件接口测试](../../cloudflare/test/chat-attachments.test.mjs)核对首轮请求、工具结果、续聊、跨会话隔离、取消、删除和不支持工具时的反馈。桌面与手机分别从输入栏粘贴长文和选择文件，检查编辑、移除、放回正文、失败重试、停止生成及已发送附件的原文。
+[输入规则测试](../../web/test/chat-attachments.test.mjs)覆盖粘贴阈值和文件限制。[附件接口测试](../../cloudflare/test/chat-attachments.test.mjs)核对首轮请求、工具结果、续聊、跨会话隔离、取消、删除和不支持工具时的反馈。桌面和手机分别粘贴截图与长文、拖入图片并选择多种文档，检查放大与翻页、表格行列、编辑、移除、放回正文、失败重试、停止生成及已发送附件。验证 OpenAI 和 Anthropic 的图像块，核对关闭工具时仍可直发图片，追问时仅按需传图。
 
 - [表情设置与重播](../../web/test/mascot-expressions.test.mjs)和[动作调度](../../web/test/boopface-scheduler.test.mjs)覆盖 33 项默认触发、偏好校验、停用、场景重分配、超时、取消、减少动态效果和冷却。在桌面和手机展开「配置表情」，确认 33 张卡片初始无动画实例。检查宽屏每行四张、手机每行两张。单项预览只创建一个实例，按组播放只创建该组实例，切换组、停止、播放完毕和收起重开时检查旧实例已卸载。关闭开心庆祝并调时，给爱心增加收到回复场景，刷新核对后单项重置。收起面板确认预览停止，开启「减少动态效果」后展开确认未自动播放。检查听写开始和结束、输入上限、看板等待被收到回复打断、空闲入睡及按键唤醒。
 

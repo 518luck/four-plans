@@ -18,7 +18,10 @@ const glm = {
   "glm-4.5": { contextWindow: 128_000 },
   "glm-4.5-air": { contextWindow: 128_000 },
 };
-const catalogs = new Map<string, Record<string, { contextWindow: number }>>([
+const catalogs = new Map<
+  string,
+  Record<string, { contextWindow: number; input?: readonly string[] }>
+>([
   [
     "https://api.deepseek.com",
     {
@@ -117,6 +120,13 @@ const catalogs = new Map<string, Record<string, { contextWindow: number }>>([
     },
   ],
 ]);
+
+// Use Pi's declaration only for a matching provider. Custom endpoints negotiate on send.
+export function catalogImageInput(baseUrl: string, modelId: string) {
+  return catalogs
+    .get(URL.parse(baseUrl)?.origin ?? "")
+    ?.[modelId]?.input?.includes("image");
+}
 
 export function withCatalogWindows(
   baseUrl: string,

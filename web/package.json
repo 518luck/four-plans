@@ -16,6 +16,7 @@
     "@codemirror/language": "6.13.1",
     "@codemirror/state": "6.7.6",
     "@codemirror/view": "6.44.2",
+    "@e965/xlsx": "0.20.3",
     "@lezer/highlight": "1.2.5",
     "@milkdown/crepe": "7.24.0",
     "@milkdown/kit": "7.24.0",
@@ -30,9 +31,11 @@
     "fflate": "0.8.3",
     "lucide-react": "1.55.0",
     "luxon": "^3.7.2",
+    "mammoth": "1.13.1",
     "markdown-to-jsx": "9.11.0",
     "mermaid": "12.4.1",
     "motion": "14.1.0",
+    "pdfjs-dist": "6.5.438",
     "react": "19.3.0",
     "react-colorful": "^5.9.0",
     "react-dom": "19.3.0",
@@ -51,6 +54,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "tailwindcss": "^4.3.5",
     "typescript": "7.0.2",
-    "vite": "8.3.4"
+    "vite": "8.3.4",
+    "vite-plugin-static-copy": "4.1.1"
   }
 }

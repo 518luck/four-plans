@@ -1,5 +1,8 @@
 import type { AgentLoopConfig } from "@earendil-works/pi-agent-core";
-import { estimateTextTokens } from "@earendil-works/pi-ai/utils/estimate";
+import {
+  estimateTextTokens,
+  estimateTextAndImageContentTokens,
+} from "@earendil-works/pi-ai/utils/estimate";
 import { AgentError, type TextMessage } from "./loop.ts";
 
 export type ContextText = { instruction: string; text: string };
@@ -92,8 +95,15 @@ export function prepareContext(
       let i = messages.length - 1;
       i >= 0 && messages[i].role !== "user";
       i--
-    )
-      remaining -= messageTokens(JSON.stringify(messages[i].content));
+    ) {
+      const message = messages[i];
+      if (
+        message.role === "toolResult" &&
+        message.content.some((block) => block.type === "image")
+      ) {
+        remaining -= estimateTextAndImageContentTokens(message.content);
+      } else remaining -= messageTokens(JSON.stringify(message.content));
+    }
     const fit = fitHistory(history, remaining);
     if (fit.remaining < 0)
       throw new AgentError(

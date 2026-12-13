@@ -38,6 +38,7 @@ export function chatExtensions(
     opening,
     tools,
     files,
+    imageInput,
     includeContext,
   }: {
     now: Date;
@@ -49,6 +50,7 @@ export function chatExtensions(
     opening: ChatOpening | null;
     tools: AiChatTool[];
     files?: PendingFile[];
+    imageInput: boolean;
     includeContext: boolean;
   },
 ): ExtensionSource[] {
@@ -71,7 +73,7 @@ export function chatExtensions(
   // Keep declaration order stable when the model's input window is tight.
   if (files && (files.length || sessionId))
     sources.push(({ inputBudget }) =>
-      prepareFileTools(db, sessionId, files, tools, inputBudget),
+      prepareFileTools(db, sessionId, files, tools, inputBudget, imageInput),
     );
   sources.push(({ inputBudget }) => prepareChatSkills(db, inputBudget));
   if (includeContext) sources.push(() => prepareBuiltInTools(db, now, tools));
