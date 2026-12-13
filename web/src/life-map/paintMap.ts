@@ -41,7 +41,7 @@ export function sampleRoad(
           0.54 * t * r * (r * (C[q] - A[q]) - t * (D[q] - B[q])),
       );
       const depth = clamp((o / H - 0.36) / 0.48, 0, 1);
-      let size = (1.25 + 13 * depth ** 2) * scale;
+      const size = (1.15 + 8.5 * depth ** 1.65) * scale;
       pts.push([u, o, size]);
     }
   }
@@ -259,7 +259,7 @@ export function paintMap(
         seed = p.d * 73 + j * 3518;
         return [
           a + (j + rand() * 0.28 - 0.14) * width,
-          H * (j % 2 ? 0.44 + rand() * 0.095 : 0.747 + rand() * 0.09),
+          H * (j % 2 ? 0.44 + rand() * 0.095 : 0.66 + rand() * 0.105),
         ];
       };
       for (
@@ -282,9 +282,9 @@ export function paintMap(
         ];
         if (w > 200) {
           let m = x + w * (0.42 + rand() * 0.18),
-            h = H * (0.12 + rand() * 0.08);
+            h = H * (0.08 + rand() * 0.055);
           if (Math.abs(v) < H * 0.19) {
-            const far = Math.max(0.36 * H, Math.min(y, z) - h * 1.18),
+            const far = Math.max(0.4 * H, Math.min(y, z) - h * 0.76),
               near = Math.min(H * 0.85, Math.max(y, z) + h * 0.82);
             // Leave a saddle between the inner bend and the far turn.
             hills(
@@ -309,10 +309,10 @@ export function paintMap(
               1,
               0,
               [x + w * 0.21, near],
-              [m + w * 0.14, near - 12],
-              [m - w * 0.08, far + 16],
+              [m + w * 0.08, near - h * 0.32],
+              [m - w * 0.055, far + h * 0.38],
               [m + w * 0.04, far],
-              [x + w * 0.85, far + 15],
+              [x + w * 0.84, far + (z - far) * 0.32],
             );
           } else {
             hills(
@@ -328,19 +328,19 @@ export function paintMap(
               1,
               0,
               [x + w * 0.22, y + v * 0.07],
-              [m + w * 0.12, y + v * 0.34],
-              [m - w * 0.08, y + v * 0.69],
+              [m + w * 0.06, y + v * 0.36],
+              [m - w * 0.045, y + v * 0.63],
               [x + w * 0.78, z - v * 0.1],
             );
           }
         } else if (w > 55) {
-          const s = Math.min(24, w * 0.14);
+          const s = Math.min(14, w * 0.1);
           if (Math.abs(v) < H * 0.13)
             nodes.splice(
               1,
               0,
               [x + w * 0.23, y + s * 0.56],
-              [x + w * 0.68, z - 1.6 * s],
+              [x + w * 0.68, z - s],
             );
           else if (bend < 0.54)
             nodes.splice(
@@ -421,6 +421,31 @@ export function paintMap(
     return lanes;
   }
   const lanes = terrain();
+  // Carry the ground downslope from the road, fading in broken layers.
+  for (const { pts, key } of lanes) {
+    seed = key;
+    const bank: number[] = [];
+    for (const [x, y] of pts) bank.push(x, y);
+    for (const depth of [1, 2, 3.6]) {
+      const slope = bank.slice();
+      for (let i = pts.length - 1; i >= 0; i--) {
+        const [x, y, r] = pts[i];
+        const drop =
+          r *
+          (0.5 +
+            depth *
+              (0.64 + Math.sin((x + left * S) * 0.08) * 0.16 + rand() * 0.15));
+        slope.push(x - drop * 0.38, y + drop);
+      }
+      line(
+        slope,
+        depth === 1 ? "#493c2c" : mist,
+        1,
+        depth === 1 ? 0.46 : 0.075,
+        true,
+      );
+    }
+  }
   let walker = null;
   // Project both road edges separately so nearby turns have a wider footprint.
   for (const { pts, key } of lanes) {
@@ -436,14 +461,14 @@ export function paintMap(
         dy = b[1] - a[1],
         len = Math.hypot(dx, dy * 1.8) || 1;
       for (let j = 0; j < 2; j++) {
-        let m = (j ? 1 : -1) * r * (0.95 + rand() * 0.1);
+        let m = (j ? 1 : -1) * r * (0.88 + rand() * 0.24);
         edges[j].push([x - (dy * 1.8 * m) / len, y + (dx * 0.49 * m) / len]);
       }
     }
     const dirt = c.createLinearGradient(0, H * 0.38, 0, H * 0.85);
-    dirt.addColorStop(0, "#b09b7e");
-    dirt.addColorStop(0.55, "#c8a677");
-    dirt.addColorStop(1, "#c59965");
+    dirt.addColorStop(0, dark ? "#95938a" : "#b6ab96");
+    dirt.addColorStop(0.55, dark ? "#b29e81" : "#c6ae88");
+    dirt.addColorStop(1, dark ? "#bc9b70" : "#b99365");
     // Round the shared end of each ribbon so turns cannot open a wedge at a flag.
     const [endX, endY, radius] = pts[pts.length - 1];
     dot(endX, endY, radius, radius * 0.49, dirt, 0.95);
@@ -452,6 +477,15 @@ export function paintMap(
       let [x, y, r] = pts[i],
         j = rand() < 0.5 ? 0 : 1,
         [u, v] = edges[j][i];
+      if (r > 3 && rand() < 0.45)
+        dot(
+          u,
+          v,
+          1 + rand() * r * 0.55,
+          0.4 + rand() * r * 0.18,
+          dark ? "#44483d" : "#867451",
+          0.52,
+        );
       if (rand() < 0.32)
         line([...edges[j][i - 1], u, v], "#72532e", 0.75, 0.55);
       let t = rand();
@@ -466,10 +500,28 @@ export function paintMap(
       if (rand() < 0.23) {
         const px = u + (u - x) * 0.38,
           py = v + (v - y) * 0.38;
-        dot(px, py, rand() * 2 + 0.5, rand() * 1.15 + 0.4, ink, 0.57);
-        if (rand() < 0.44)
+        dot(px, py, rand() * 2 + 0.5, rand() * 1.15 + 0.4, "#716756", 0.8);
+        if (r > 4 && rand() < 0.32) {
+          const size = Math.min(5, r * 0.38);
+          for (let k = -1; k <= 1; k++) {
+            const h = size * (0.38 + rand() * 0.62);
+            dot(
+              px + k * size * 0.7,
+              py - h * 0.55,
+              h,
+              h * 0.75,
+              dark ? "#4b594b" : "#85896a",
+              0.85,
+            );
+          }
+        } else if (rand() < 0.44)
           for (let n = -1; n < 2; n++)
-            line([px, py, px + n * 2, py - 2 - rand() * 4], ink, 0.65, 0.57);
+            line(
+              [px, py, px + n * 2, py - 2 - rand() * 4],
+              dark ? "#94a395" : "#586956",
+              0.8,
+              0.72,
+            );
       }
     }
   }
