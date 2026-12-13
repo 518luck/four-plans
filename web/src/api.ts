@@ -78,10 +78,6 @@ import type {
   RecurringPlan,
   Task,
 } from "../../shared/contracts";
-import type {
-  MascotPersonalityId,
-  PersonalityTuning,
-} from "../../shared/mascotPersonalities.mts";
 import { isOpenAiReasoningModel } from "../../shared/llmEndpoint.mts";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
@@ -346,7 +342,6 @@ export function generateMascotSmallTalk(
   input: {
     scene: SmallTalkScene;
     recent?: string[];
-    preview?: { id: MascotPersonalityId; tuning: PersonalityTuning };
   },
   signal: AbortSignal,
 ) {

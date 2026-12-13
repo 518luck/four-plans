@@ -113,7 +113,6 @@ import { useTaskDrag } from "./useTaskDrag";
 import type { TaskTagDraft } from "./TaskTagDialog";
 import BoardChatInput from "./BoardChatInput";
 import MascotSettingsPanel from "./MascotSettingsPanel";
-import MascotPersonalityTester from "./MascotPersonalityTester";
 import StarSea from "./StarSea";
 import RecurringCutoffSettings from "./RecurringCutoffSettings";
 import RecurringPanel, { type RecurringPlanActions } from "./RecurringPanel";
@@ -553,7 +552,6 @@ export default function App() {
   const sequence = useRef(0);
   const lastBoardSequence = useRef(0);
   const [editor, setEditor] = useState<Editor | null>(null);
-  const [personalityTesting, setPersonalityTesting] = useState(false);
   const currentBoard = board?.date === anchor ? board : null;
   const updatingTaskIdsRef = useRef<Set<string>>(new Set());
   const [updatingTaskIds, setUpdatingTaskIds] = useState<Set<string>>(
@@ -576,7 +574,6 @@ export default function App() {
     setBusy(false);
     setMascot({ quit: {}, aiChat: {} });
     setSettingsTarget(undefined);
-    setPersonalityTesting(false);
     displayBoard();
   }, [displayBoard]);
   const {
@@ -1395,8 +1392,6 @@ export default function App() {
                     appearance={mascotAppearance}
                     theme={theme}
                     config={mascotSettings}
-                    testing={personalityTesting}
-                    onTestingChange={setPersonalityTesting}
                   />
                 )}
                 onOpenOverview={resetView}
@@ -1894,23 +1889,6 @@ export default function App() {
           )}
         </main>
       </div>
-      {!hideMascot && mascotSettings.settings && (
-        <div className="mascot-personality-dock">
-          <MascotPersonalityTester
-            open={personalityTesting}
-            settings={mascotSettings.settings}
-            voice={speechSettings.binding ?? null}
-            saving={mascotSettings.saving}
-            error={
-              mascotSettings.saveError?.field === "personality"
-                ? mascotSettings.saveError.message
-                : undefined
-            }
-            onOpenChange={setPersonalityTesting}
-            onSave={(settings) => mascotSettings.save(settings, "personality")}
-          />
-        </div>
-      )}
       {activeDrag && (
         <div
           className="drag-preview"

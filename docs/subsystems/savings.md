@@ -1,6 +1,6 @@
 # 攒钱
 
-从「其他 → 攒钱」或 `#savings` 打开 [SavingsPage](../../web/src/SavingsPage.tsx)。[App](../../web/src/App.tsx) 在此页隐藏底部聊天输入和性格调试浮钮，避免遮挡金额。页面切换月份时取消旧请求，保留账本以外的工资设置和当前存款。
+从「其他 → 攒钱」或 `#savings` 打开 [SavingsPage](../../web/src/SavingsPage.tsx)。[App](../../web/src/App.tsx) 在此页隐藏底部聊天输入，避免遮挡金额。页面切换月份时取消旧请求，保留账本以外的工资设置和当前存款。
 
 ## 记账入口
 

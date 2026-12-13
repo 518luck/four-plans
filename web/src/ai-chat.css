@@ -311,14 +311,12 @@
   letter-spacing: -0.025em;
 }
 
-.ai-chat-assistant-config {
-  padding-bottom: calc(72px + env(safe-area-inset-bottom));
+.ai-chat-section-page {
+  padding-bottom: env(safe-area-inset-bottom);
 }
 
 .ai-chat-more-page {
   container: chat-more / inline-size;
-  /* 让卡片的滚动区域避开右下角的性格快捷按钮。 */
-  padding-bottom: calc(62px + env(safe-area-inset-bottom));
 }
 
 .ai-chat-more-page > [data-slot="tabs"] {

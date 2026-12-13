@@ -25,8 +25,6 @@ export default function MascotSettingsPanel({
   appearance,
   theme,
   config,
-  testing,
-  onTestingChange,
 }: {
   speechSettings: SpeechSettingsState;
   voiceProviderId?: string;
@@ -35,8 +33,6 @@ export default function MascotSettingsPanel({
   appearance: MascotAppearance;
   theme: MascotTheme;
   config: MascotSettingsState;
-  testing: boolean;
-  onTestingChange: (open: boolean) => void;
 }) {
   const defaultRole = chatRoleOptions(
     config.roles ?? [],
@@ -57,20 +53,9 @@ export default function MascotSettingsPanel({
       <MascotSkinPicker theme={theme} appearance={appearance} />
       <FieldGroup className="grid grid-cols-2 items-start gap-4 py-4 sm:gap-6">
         <Field className="min-w-0 gap-2" data-disabled={disabled || undefined}>
-          <div className="flex items-center justify-between">
-            <FieldLabel htmlFor="mascot-personality">聊天性格</FieldLabel>
-            <Button
-              variant="link"
-              size="xs"
-              type="button"
-              aria-haspopup="dialog"
-              aria-expanded={testing}
-              disabled={disabled}
-              onClick={() => onTestingChange(true)}
-            >
-              性格测试
-            </Button>
-          </div>
+          <FieldLabel className="min-h-6" htmlFor="mascot-personality">
+            聊天性格
+          </FieldLabel>
           <SelectField
             id="mascot-personality"
             value={config.selectedPersonality ?? defaultPersonality}
@@ -80,7 +65,7 @@ export default function MascotSettingsPanel({
               void config.save({ personality }, "personality");
             }}
           />
-          {!testing && config.saveError?.field === "personality" && (
+          {config.saveError?.field === "personality" && (
             <FieldError>{config.saveError.message}</FieldError>
           )}
         </Field>

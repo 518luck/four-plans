@@ -1140,10 +1140,7 @@ export default function AiChatPage({
 
       <div className="ai-chat-main">
         {section === "assistant-config" && (
-          <section
-            className="ai-chat-section-page ai-chat-assistant-config"
-            aria-label="助手配置"
-          >
+          <section className="ai-chat-section-page" aria-label="助手配置">
             <h1>助手配置</h1>
             <div className="settings-section is-last">
               {assistantSettings(voiceProviderId, openRoleCatalog)}
