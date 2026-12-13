@@ -26,7 +26,6 @@ import {
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import DatePicker from "./DatePicker";
-import DiaryDatePicker from "./DiaryDatePicker";
 import DiaryGallery, { DiaryPreview } from "./DiaryGallery";
 import DiaryWall from "./DiaryWall";
 import "./mascot-diary.css";
@@ -314,9 +313,11 @@ export default function DiaryPage(props: Props) {
         {personal ? (
           <>
             <DialogTitle className="sr-only">日记编辑</DialogTitle>
-            <DiaryDatePicker
-              date={date}
-              today={currentDay}
+            <DatePicker
+              button
+              label="日记日期"
+              value={date}
+              max={currentDay}
               disabled={!canEdit || editor.saving}
               onChange={setDate}
             />

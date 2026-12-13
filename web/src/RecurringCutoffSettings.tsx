@@ -10,7 +10,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import TimePicker from "./TimePicker";
+import DatePicker from "./DatePicker";
 
 export default function RecurringCutoffSettings({
   cutoffTime,
@@ -66,7 +66,8 @@ export default function RecurringCutoffSettings({
           <FieldGroup className="gap-3">
             <Field data-disabled={disabled}>
               <FieldLabel htmlFor={id}>次日过期时间（北京时间）</FieldLabel>
-              <TimePicker
+              <DatePicker
+                type="time"
                 id={id}
                 label="次日过期时间（北京时间）"
                 value={time}

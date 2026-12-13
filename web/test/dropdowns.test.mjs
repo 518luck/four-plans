@@ -20,6 +20,16 @@ test("下拉框和弹出式选择器统一使用项目组件", async () => {
     const source = await readFile(join(src, file), "utf8");
     const { program } = parseSync(file, source);
     new Visitor({
+      ImportDeclaration({ source: module }) {
+        if (
+          file !== "DatePicker.tsx" &&
+          /^(?:@rc-component\/picker|react-day-picker)(?:\/|$)/.test(
+            module.value,
+          )
+        ) {
+          violations.push(`${file} 请通过 DatePicker 使用日历和时间面板`);
+        }
+      },
       JSXOpeningElement({ name, attributes, start }) {
         let tag = name.name;
         if (["input", "Input", "InputGroupInput"].includes(tag)) {

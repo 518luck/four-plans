@@ -1,12 +1,27 @@
 import { beijingDate } from "../../shared/planDates.mts";
-import { useId, useLayoutEffect, useRef, useState } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from "react";
 import { DateTime } from "luxon";
-import { zhCN } from "react-day-picker/locale";
-import { CalendarDays } from "lucide-react";
+import { PickerPanel } from "@rc-component/picker";
+import luxon from "@rc-component/picker/generate/luxon";
+import zhCN from "@rc-component/picker/locale/zh_CN";
+import type { PanelMode } from "@rc-component/picker/interface";
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  Clock,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Calendar } from "@/components/ui/calendar";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import { Field, FieldLabel } from "@/components/ui/field";
 import {
   InputGroup,
   InputGroupAddon,
@@ -18,15 +33,19 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { TimeColumn } from "./TimePicker";
+import "./date-picker.css";
 
 const zone = "Asia/Shanghai";
+const config = { ...luxon, getNow: () => DateTime.now().setZone(zone) };
+const timeOptions = { format: "HH:mm", showSecond: false };
 const formats = {
+  time: ["HH:mm"],
   date: ["yyyy/MM/dd", "yyyy-MM-dd"],
   month: ["yyyy年MM月", "yyyy-MM", "yyyy/MM"],
   datetime: ["yyyy/MM/dd HH:mm", "yyyy-MM-dd HH:mm", "yyyy-MM-dd'T'HH:mm"],
 } as const;
 const valueFormats = {
+  time: "HH:mm",
   date: "yyyy-MM-dd",
   month: "yyyy-MM",
   datetime: "yyyy-MM-dd'T'HH:mm",
@@ -36,6 +55,8 @@ type CalendarType = keyof typeof formats;
 
 type Props = {
   type?: CalendarType;
+  id?: string;
+  button?: boolean;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -66,55 +87,30 @@ function parse(text: string, type: CalendarType) {
   return "";
 }
 
-function MonthPicker({
-  value,
-  min,
-  max,
-  choose,
-}: {
-  value: string;
-  min?: string;
-  max?: string;
-  choose: (month: string) => void;
-}) {
-  const [year, setYear] = useState(() => (value || beijingDate()).slice(0, 4));
-  const validYear = /^\d{1,4}$/.test(year) && Number(year) >= 1;
-  return (
-    <>
-      <Input
-        type="number"
-        className="rounded-(--radius-picker-item)"
-        aria-label="年份"
-        min={min ? Number(min.slice(0, 4)) : 1}
-        max={max ? Number(max.slice(0, 4)) : 9999}
-        value={year}
-        onChange={(event) => setYear(event.target.value)}
-      />
-      <div className="grid grid-cols-3 gap-1">
-        {Array.from({ length: 12 }, (_, index) => {
-          const month = index + 1;
-          const key = `${year.padStart(4, "0")}-${String(month).padStart(2, "0")}`;
-          return (
-            <Button
-              key={month}
-              variant={key === value ? "default" : "ghost"}
-              size="sm"
-              className="rounded-(--radius-picker-item)"
-              aria-pressed={key === value}
-              disabled={!validYear || !inRange(key, min, max)}
-              onClick={() => choose(key)}
-            >
-              {month}月
-            </Button>
-          );
-        })}
-      </div>
-    </>
-  );
+// RC Picker renders calendar cells in a table. Give the grid one tab stop
+// and use its actual column count for days, months and years.
+function navigateGrid(event: KeyboardEvent<HTMLDivElement>) {
+  const target = event.target as HTMLElement;
+  const table = target.closest("tbody");
+  if (!table || !(target instanceof HTMLButtonElement)) return;
+  const columns = table.rows[0].cells.length;
+  const offsets: Record<string, number> = {
+    ArrowLeft: -1,
+    ArrowRight: 1,
+    ArrowUp: -columns,
+    ArrowDown: columns,
+  };
+  const offset = offsets[event.key];
+  if (!offset) return;
+  event.preventDefault();
+  const cells = Array.from(table.querySelectorAll("button"));
+  cells[cells.indexOf(target) + offset]?.focus();
 }
 
 export default function DatePicker({
   type = "date",
+  id: fieldId,
+  button,
   label,
   value,
   min,
@@ -126,16 +122,23 @@ export default function DatePicker({
   onChange,
   onValidityChange,
 }: Props) {
-  const id = useId();
+  const autoId = useId();
+  const id = fieldId ?? autoId;
+  const picker = type === "datetime" ? "date" : type;
+  const hasTime = type === "time" || type === "datetime";
+  const [mode, setMode] = useState<PanelMode>(picker);
+  const selected = useMemo(
+    () => (value ? DateTime.fromISO(value, { zone }) : null),
+    [value],
+  );
   const input = useRef<HTMLInputElement>(null);
-  const [open, setOpen] = useState(false);
+  const popup = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState<"input" | "panel" | false>(false);
   const [draft, setDraft] = useState<{ value: string; text: string }>();
   const text =
     draft?.value === value
       ? draft.text
-      : value
-        ? DateTime.fromISO(value, { zone }).toFormat(formats[type][0])
-        : "";
+      : (selected?.toFormat(formats[type][0]) ?? "");
   const parsed = parse(text, type);
   const error =
     text && !parsed
@@ -148,173 +151,202 @@ export default function DatePicker({
     input.current?.setCustomValidity(error);
     onValidityChange?.(valid);
   }, [error, onValidityChange, valid]);
-  const selected = value ? DateTime.fromISO(value, { zone }) : undefined;
-  const currentDay = beijingDate();
-  const start = min ? DateTime.fromISO(min, { zone }) : undefined;
-  const end = max ? DateTime.fromISO(max, { zone }) : undefined;
-  const selectedDate = value.slice(0, 10);
-  const hours = value.slice(11, 13);
-  const minutes = value.slice(14, 16);
+  const today = beijingDate();
+  const shortcut = type === "month" ? today.slice(0, 7) : today;
+  const start = DateTime.fromISO(min ?? "0001-01-01", { zone });
+  const end = DateTime.fromISO(max ?? "9999-12-31", { zone });
 
-  function selectDay(day?: Date) {
-    if (!day) return;
-    const date = DateTime.fromJSDate(day, { zone }).toFormat("yyyy-MM-dd");
-    if (type === "datetime") {
-      const time = value.slice(11, 16) || "00:00";
-      setDraft(undefined);
-      onChange(clampDateTime(`${date}T${time}`, min, max));
-    } else {
-      choose(date);
+  function disabledDate(date: DateTime, { type }: { type: PanelMode }) {
+    // A month or year remains reachable if any day in it is allowed.
+    if (type === "decade") {
+      const first = Math.floor(date.year / 10) * 10;
+      return first > end.year || first + 9 < start.year;
     }
+    const unit = type === "year" || type === "month" ? type : "day";
+    return date.startOf(unit) > end || date.endOf(unit) < start;
   }
 
   function choose(next: string) {
     setDraft(undefined);
-    onChange(next);
-    setOpen(false);
+    onChange(clampDateTime(next, min, max));
+    if (!hasTime) setOpen(false);
   }
 
-  function changeTime(nextHours: string, nextMinutes: string) {
-    const next = `${selectedDate}T${nextHours}:${nextMinutes}`;
-    setDraft(undefined);
-    onChange(clampDateTime(next, min, max));
+  const timeOnly = type === "time";
+  const Icon = timeOnly ? Clock : CalendarDays;
+
+  function focusTarget() {
+    const panel = popup.current;
+    return (
+      panel?.querySelector<HTMLElement>(
+        ".rc-picker-cell-selected button:enabled",
+      ) ??
+      panel?.querySelector<HTMLElement>(
+        ".rc-picker-cell-today button:enabled",
+      ) ??
+      panel?.querySelector<HTMLElement>(
+        "tbody button:enabled, [role=option][aria-selected=true]",
+      )
+    );
+  }
+
+  function togglePanel(next: boolean) {
+    if (next) setMode(picker);
+    setOpen(next && "panel");
   }
 
   return (
-    <Field
-      className="date-picker-field"
-      data-invalid={Boolean(error)}
-      data-disabled={disabled}
-    >
-      {!hideLabel && <FieldLabel htmlFor={id}>{label}</FieldLabel>}
-      <Popover open={open && !disabled} onOpenChange={setOpen}>
-        <InputGroup data-disabled={disabled}>
-          <InputGroupInput
-            id={id}
-            ref={input}
-            aria-label={hideLabel ? label : undefined}
-            aria-invalid={Boolean(error)}
-            placeholder={placeholder ?? formats[type][0].toUpperCase()}
-            value={text}
-            disabled={disabled}
-            required={required}
-            onClick={() => setOpen(true)}
-            onChange={(event) => {
-              const text = event.target.value;
-              const next = parse(text, type);
-              const valid = Boolean(next) && inRange(next, min, max);
-              const empty = !text && !required;
-              setDraft({ value: valid || empty ? next : value, text });
-              if ((valid || empty) && next !== value) onChange(next);
-            }}
-            onBlur={() => {
-              if (!error) setDraft(undefined);
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") event.preventDefault();
-              if (event.key === "ArrowDown" && event.altKey) {
-                event.preventDefault();
-                setOpen(true);
+    <Popover open={Boolean(open) && !disabled} onOpenChange={togglePanel}>
+      {button || timeOnly ? (
+        <PopoverTrigger
+          id={id}
+          disabled={disabled}
+          aria-label={`选择${label}，当前为 ${value}`}
+          render={
+            <Button
+              type="button"
+              variant={timeOnly ? "outline" : "ghost"}
+              size={timeOnly ? "default" : "sm"}
+              className={
+                timeOnly
+                  ? "time-picker-trigger justify-between tabular-nums"
+                  : undefined
               }
-            }}
-          />
-          <InputGroupAddon align="inline-end">
-            <PopoverTrigger
-              render={
-                <InputGroupButton
-                  size="icon-xs"
-                  disabled={disabled}
-                  aria-label={`选择${label}`}
-                />
-              }
-            >
-              <CalendarDays />
-            </PopoverTrigger>
-          </InputGroupAddon>
-        </InputGroup>
-        <PopoverContent
-          align={type === "datetime" ? "end" : "start"}
-          className="max-h-(--available-height) w-fit max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto rounded-(--radius-menu) p-(--spacing-picker-inset)"
-          aria-label={label}
-          initialFocus={false}
+            />
+          }
         >
-          {type === "month" ? (
-            <MonthPicker value={value} min={min} max={max} choose={choose} />
+          {timeOnly
+            ? value
+            : selected?.setLocale("zh-CN").toFormat("yyyy年M月d日 cccc")}
+          <Icon data-icon="inline-end" aria-hidden="true" />
+        </PopoverTrigger>
+      ) : (
+        <Field
+          className="date-picker-field"
+          data-invalid={Boolean(error)}
+          data-disabled={disabled}
+        >
+          {!hideLabel && <FieldLabel htmlFor={id}>{label}</FieldLabel>}
+          <InputGroup data-disabled={disabled}>
+            <InputGroupInput
+              id={id}
+              ref={input}
+              aria-label={hideLabel ? label : undefined}
+              aria-invalid={Boolean(error)}
+              placeholder={placeholder ?? formats[type][0].toUpperCase()}
+              value={text}
+              disabled={disabled}
+              required={required}
+              onClick={() => {
+                if (open) return;
+                setMode(picker);
+                setOpen("input");
+              }}
+              onChange={(event) => {
+                const text = event.target.value;
+                const next = parse(text, type);
+                const valid = Boolean(next) && inRange(next, min, max);
+                const empty = !text && !required;
+                setDraft({ value: valid || empty ? next : value, text });
+                if ((valid || empty) && next !== value) onChange(next);
+              }}
+              onBlur={() => {
+                if (!error) setDraft(undefined);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") event.preventDefault();
+                if (event.key === "ArrowDown" && event.altKey) {
+                  event.preventDefault();
+                  if (open) focusTarget()?.focus();
+                  else togglePanel(true);
+                }
+              }}
+            />
+            <InputGroupAddon align="inline-end">
+              <PopoverTrigger
+                render={
+                  <InputGroupButton
+                    size="icon-xs"
+                    disabled={disabled}
+                    aria-label={`选择${label}`}
+                  />
+                }
+              >
+                <CalendarDays />
+              </PopoverTrigger>
+            </InputGroupAddon>
+          </InputGroup>
+        </Field>
+      )}
+      <PopoverContent
+        ref={popup}
+        align={hasTime ? "end" : "center"}
+        className="date-picker-popup max-h-(--available-height) w-fit max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto rounded-(--radius-menu) p-(--spacing-picker-inset)"
+        aria-label={label}
+        initialFocus={open === "panel" ? focusTarget : false}
+        onKeyDown={navigateGrid}
+      >
+        <PickerPanel<DateTime>
+          tabIndex={-1}
+          locale={zhCN}
+          generateConfig={config}
+          picker={picker}
+          value={selected}
+          minDate={start}
+          maxDate={end}
+          disabledDate={disabledDate}
+          showTime={type === "datetime" ? timeOptions : undefined}
+          showSecond={false}
+          prevIcon={<ChevronLeft />}
+          nextIcon={<ChevronRight />}
+          superPrevIcon={<ChevronsLeft />}
+          superNextIcon={<ChevronsRight />}
+          onPanelChange={(_, next) => setMode(next)}
+          onSelect={(date) => {
+            if (mode === picker) choose(date.toFormat(valueFormats[type]));
+          }}
+          cellRender={(date, info) => {
+            if (!DateTime.isDateTime(date)) return info.originNode;
+            return (
+              <button
+                type="button"
+                aria-label={
+                  info.type === "date"
+                    ? date.toFormat("yyyy年M月d日")
+                    : undefined
+                }
+                tabIndex={-1}
+                disabled={disabledDate(date, info)}
+              >
+                {info.originNode}
+              </button>
+            );
+          }}
+        />
+        <div className="flex justify-end border-t border-border pt-2">
+          {hasTime ? (
+            <Button
+              type="button"
+              size="sm"
+              className="rounded-(--radius-picker-item)"
+              onClick={() => setOpen(false)}
+            >
+              完成
+            </Button>
           ) : (
-            <>
-              <div className="flex flex-col min-[440px]:flex-row">
-                <Calendar
-                  className="mx-auto shrink-0"
-                  mode="single"
-                  timeZone={zone}
-                  locale={zhCN}
-                  selected={selected?.toJSDate()}
-                  defaultMonth={selected?.toJSDate()}
-                  startMonth={start?.toJSDate()}
-                  endMonth={end?.toJSDate()}
-                  disabled={[
-                    ...(start
-                      ? [{ before: start.startOf("day").toJSDate() }]
-                      : []),
-                    ...(end ? [{ after: end.startOf("day").toJSDate() }] : []),
-                  ]}
-                  onSelect={selectDay}
-                />
-                {type === "datetime" && (
-                  <FieldGroup className="grid grid-cols-2 gap-2 border-t border-border p-2 min-[440px]:w-32 min-[440px]:border-t-0 min-[440px]:border-l">
-                    <TimeColumn
-                      label="小时"
-                      value={hours}
-                      optionCount={24}
-                      disabled={!selected?.isValid}
-                      isOptionDisabled={(option) =>
-                        !clampDateTime(
-                          `${selectedDate}T${option}:${minutes}`,
-                          min,
-                          max,
-                        ).startsWith(`${selectedDate}T${option}:`)
-                      }
-                      onChange={(next) => changeTime(next, minutes)}
-                    />
-                    <TimeColumn
-                      label="分钟"
-                      value={minutes}
-                      optionCount={60}
-                      disabled={!selected?.isValid}
-                      isOptionDisabled={(option) =>
-                        !inRange(`${selectedDate}T${hours}:${option}`, min, max)
-                      }
-                      onChange={(next) => changeTime(hours, next)}
-                    />
-                  </FieldGroup>
-                )}
-              </div>
-              {type === "datetime" ? (
-                <div className="flex justify-end border-t border-border pt-2">
-                  <Button
-                    size="sm"
-                    type="button"
-                    className="rounded-(--radius-picker-item)"
-                    onClick={() => setOpen(false)}
-                  >
-                    完成
-                  </Button>
-                </div>
-              ) : (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="rounded-(--radius-picker-item)"
-                  disabled={!inRange(currentDay, min, max)}
-                  onClick={() => choose(currentDay)}
-                >
-                  今天
-                </Button>
-              )}
-            </>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="w-full rounded-(--radius-picker-item)"
+              disabled={!inRange(shortcut, min, max)}
+              onClick={() => choose(shortcut)}
+            >
+              {type === "month" ? "本月" : "今天"}
+            </Button>
           )}
-        </PopoverContent>
-      </Popover>
-    </Field>
+        </div>
+      </PopoverContent>
+    </Popover>
   );
 }

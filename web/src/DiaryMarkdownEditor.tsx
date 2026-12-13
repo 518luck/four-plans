@@ -358,6 +358,9 @@ export default function DiaryMarkdownEditor({
   useEffect(() => {
     if (readOnly) return;
     const frame = requestAnimationFrame(() => {
+      // Loading the editor can finish after a form picker has already opened.
+      if (dialog?.querySelector('[aria-haspopup][aria-expanded="true"]'))
+        return;
       if (mode === "source") {
         sourceEditor.current?.requestMeasure();
         sourceEditor.current?.focus();
@@ -368,7 +371,7 @@ export default function DiaryMarkdownEditor({
       }
     });
     return () => cancelAnimationFrame(frame);
-  }, [mode, readOnly, richStatus]);
+  }, [dialog, mode, readOnly, richStatus]);
 
   function pasteDiary(event: ClipboardEvent<HTMLDivElement>) {
     const crepe = richEditor.current;
