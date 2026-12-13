@@ -343,3 +343,35 @@ test("a local skill setup failure prevents MCP discovery and model requests", as
   await json(f, "POST", sendPath, { ...binding, content: "你好" }, 500);
   assert.deepEqual(outgoing, []);
 });
+
+test("a missing tool step report leaves a partial turn, distinct from the context estimate", async (t) => {
+  let reportFinal = true;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      const final = body.messages.at(-1).role === "tool";
+      return completion(
+        "已回复",
+        body,
+        final ? [] : ["read_plans"],
+        final === reportFinal
+          ? { prompt_tokens: 100, completion_tokens: 10 }
+          : undefined,
+      );
+    },
+  });
+  await setup(f);
+  const send = async () =>
+    (await json(f, "POST", sendPath, { ...binding, content: "查计划" }))
+      .assistantMessage.usage;
+  const completeContext = await send();
+  assert.equal(completeContext.contextTokens, 110);
+  assert.equal(completeContext.estimated, false);
+  assert.equal(completeContext.turn.partial, true);
+  assert.equal(completeContext.turn.totalTokens, 110);
+  reportFinal = false;
+  const estimated = await send();
+  assert.equal(estimated.estimated, true);
+  assert.ok(estimated.contextTokens > 110);
+  assert.deepEqual(estimated.turn, completeContext.turn);
+});

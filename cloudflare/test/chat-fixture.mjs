@@ -1,6 +1,12 @@
 // Pi requests an event stream whenever a tool is available, even for JSON chat clients.
-export function completion(content, { stream, model } = {}, toolNames = []) {
-  if (!stream) return Response.json({ choices: [{ message: { content } }] });
+export function completion(
+  content,
+  { stream, model } = {},
+  toolNames = [],
+  usage,
+) {
+  if (!stream)
+    return Response.json({ choices: [{ message: { content } }], usage });
   const delta = toolNames.length
     ? {
         tool_calls: toolNames.map((name, index) => ({
@@ -17,7 +23,13 @@ export function completion(content, { stream, model } = {}, toolNames = []) {
     model,
     choices: [{ index: 0, delta, finish_reason }],
   };
-  return new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`, {
-    headers: { "Content-Type": "text/event-stream" },
-  });
+  const trailer = usage
+    ? `data: ${JSON.stringify({ choices: [], usage })}\n\n`
+    : "";
+  return new Response(
+    `data: ${JSON.stringify(chunk)}\n\n${trailer}data: [DONE]\n\n`,
+    {
+      headers: { "Content-Type": "text/event-stream" },
+    },
+  );
 }

@@ -86,17 +86,6 @@ export default function ChatModelSelect({
           />
         }
       >
-        {adjustable && (
-          <span
-            aria-hidden="true"
-            className="chat-model-meter"
-            style={
-              {
-                "--chat-effort": `${(index / (levels.length - 1)) * 100}%`,
-              } as CSSProperties
-            }
-          />
-        )}
         <span className="chat-model-summary">
           <span className="chat-model-name truncate">{name}</span>
           {adjustable && <span className="chat-model-level">{level}</span>}

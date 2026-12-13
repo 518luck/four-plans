@@ -9,7 +9,10 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
     outboundService: async (request) => {
       const body = await request.json();
       requests.push(body);
-      return completion("好，记下了。", body);
+      return completion("好，记下了。", body, [], {
+        prompt_tokens: requests.length * 100,
+        completion_tokens: 5,
+      });
     },
   });
   const conversation = "/api/assistant/conversation";
@@ -109,6 +112,10 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
 
   const today = await json("GET", conversation);
   assert.equal(today.messages.length, 9);
+  assert.deepEqual(today.messages[1].usage, started.assistantMessage.usage);
+  assert.equal(today.messages[1].usage.contextTokens, 105);
+  assert.equal(today.messages.at(-1).usage.contextTokens, 405);
+  assert.equal(today.messages.at(-1).usage.turn.totalTokens, 405);
   assert.deepEqual(
     today.messages
       .filter(({ role }) => role === "user")

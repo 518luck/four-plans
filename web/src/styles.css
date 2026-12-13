@@ -1276,18 +1276,25 @@ summary {
 .chat-model:is(:hover, [aria-expanded="true"]) {
   background: transparent;
 }
-@property --chat-effort {
+.chat-context {
+  font-variant-numeric: tabular-nums;
+  color: var(--muted);
+  border-radius: 999px;
+  padding-inline: 6px;
+  height: 32px;
+}
+@property --chat-usage {
   syntax: "<percentage>";
   inherits: false;
   initial-value: 0%;
 }
-.chat-model-meter {
+.chat-context-ring {
   width: 12px;
   height: 12px;
   border-radius: 50%;
-  background: conic-gradient(var(--muted) var(--chat-effort), var(--border) 0);
+  background: conic-gradient(currentColor var(--chat-usage), var(--border) 0);
   mask: radial-gradient(circle, transparent 3.5px, black 4px);
-  transition: --chat-effort 180ms ease-out;
+  transition: --chat-usage 180ms ease-out;
 }
 .chat-model-summary {
   display: flex;
@@ -1311,8 +1318,14 @@ summary {
   transition: color 180ms ease-out;
 }
 @container (max-width: 450px) {
-  .chat-model-meter {
+  .chat-context-ring {
     display: none;
+  }
+  .chat-context {
+    padding-inline: 2px;
+  }
+  .chat-context + .chat-model .chat-model-summary {
+    padding-inline: 4px;
   }
   .chat-model-name {
     max-width: 80px;

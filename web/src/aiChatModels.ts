@@ -86,6 +86,9 @@ export function getChatModels(
   }
   const selected = explicit ? findModel(explicit) : defaultModel;
   const provider = groups.find(({ id }) => id === selected?.providerId);
+  const spec = available
+    .find(({ id }) => id === selected?.providerId)
+    ?.models.find(({ id }) => id === selected?.model);
   const reasoning =
     selected && provider
       ? getReasoningOptions(provider.protocol, selected.model)
@@ -99,6 +102,8 @@ export function getChatModels(
     options,
     defaultModel,
     selected,
+    contextWindow: spec?.contextWindow ?? spec?.catalogContextWindow,
+    catalogWindow: !spec?.contextWindow && !!spec?.catalogContextWindow,
     providerName: provider?.name,
     selectedLabel: provider?.models.find(({ id }) => id === selected?.model)
       ?.label,

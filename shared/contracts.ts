@@ -208,6 +208,7 @@ export interface QuitAdviceModelOption {
   id: string;
   label?: string;
   contextWindow?: number;
+  catalogContextWindow?: number;
   inputTokenLimit?: number;
   maxOutputTokens?: number;
 }
@@ -414,7 +415,20 @@ export interface AiChatSessionPage {
   sessions: AiChatSessionSummary[];
   nextCursor: string | null;
 }
+export interface ChatTokenCounts {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  totalTokens: number;
+}
+export interface ChatUsage {
+  contextTokens: number;
+  estimated: boolean;
+  turn?: ChatTokenCounts & { partial?: boolean };
+}
 export interface AiChatMessage {
+  usage?: ChatUsage;
   role: "user" | "assistant";
   content: string;
   id: string;

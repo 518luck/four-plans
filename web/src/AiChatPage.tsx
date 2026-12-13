@@ -85,6 +85,7 @@ import DiaryPage from "./DiaryPage";
 import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
 import { ChatMessageInput } from "./ChatMessageInput";
 import ChatModelSelect from "./ChatModelSelect";
+import { ChatContextMeter, TurnUsage } from "./ChatUsage";
 import MascotChatProfile from "./MascotChatProfile";
 import { getChatModels } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
@@ -1220,7 +1221,12 @@ export default function AiChatPage({
                                         <Copy />
                                       )}
                                     </Button>
-                                    <span>{message.model}</span>
+                                    <span className="truncate">
+                                      {message.model}
+                                    </span>
+                                    {message.usage && (
+                                      <TurnUsage usage={message.usage} />
+                                    )}
                                   </MessageFooter>
                                 )}
                               </AssistantReply>
@@ -1345,6 +1351,15 @@ export default function AiChatPage({
                 dictation={dictation}
                 menu={chatOptions}
               >
+                {selected &&
+                  !loadingId &&
+                  (space === "chat" || mascotConversation) && (
+                    <ChatContextMeter
+                      messages={messages}
+                      contextWindow={models.contextWindow}
+                      catalogWindow={models.catalogWindow}
+                    />
+                  )}
                 <ChatModelSelect {...modelPicker} />
                 {pending ? (
                   <Button

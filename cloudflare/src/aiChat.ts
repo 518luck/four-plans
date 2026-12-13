@@ -11,6 +11,7 @@ import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mjs";
 import { bad, boolean, HttpError, text } from "./domain";
 import { requireLlmProvider } from "./llm";
+import { readChatMessage, type ChatMessageRow } from "./chatUsage";
 import { createChatModel } from "./chatModel";
 import { runChatAgent } from "./chatAgent";
 import { chatExtensions } from "./chatExtensions";
@@ -129,12 +130,12 @@ export async function getAiChatSession(
   const session = await requireSession(db, id);
   const { results: messages } = await db
     .prepare(
-      `SELECT id, role, content, model, created_at AS createdAt
+      `SELECT id, role, content, model, usage_json, created_at AS createdAt
       FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at, rowid`,
     )
     .bind(id)
-    .all<AiChatMessage>();
-  return { session, messages };
+    .all<ChatMessageRow>();
+  return { session, messages: messages.map(readChatMessage) };
 }
 
 export async function updateAiChatSession(
@@ -369,7 +370,8 @@ export async function sendAiChatMessage(
     // Inserting the reply last marks this request as completed in the same transaction.
     id: requestId ?? randomToken(12),
     role: "assistant",
-    content: reply,
+    content: reply.text,
+    usage: reply.usage,
     model,
     createdAt: stamp,
   };
@@ -430,8 +432,8 @@ export async function sendAiChatMessage(
   const saveMessages = messages.map((message) =>
     db
       .prepare(
-        `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at)
-      SELECT ?, id, ?, ?, ?, ? FROM ai_chat_sessions
+        `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at, usage_json)
+      SELECT ?, id, ?, ?, ?, ?, ? FROM ai_chat_sessions
       WHERE ${SESSION_FILTER} AND ${SEND_PENDING}`,
       )
       .bind(
@@ -440,6 +442,7 @@ export async function sendAiChatMessage(
         message.content,
         message.model,
         message.createdAt,
+        message.usage ? JSON.stringify(message.usage) : null,
         id,
         requestId,
       ),

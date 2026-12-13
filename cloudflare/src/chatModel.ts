@@ -1,8 +1,10 @@
 import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
+import type { ChatTokenCounts } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { runAgent, type TextMessage } from "./agent/loop";
 import { chatTimeout, createChatStreams } from "./chatStreams";
+import { chatUsage } from "./chatUsage";
 import { bad, HttpError } from "./domain";
 import { llmOutputTokens, requestLlmText, type StoredLlmProvider } from "./llm";
 
@@ -82,6 +84,8 @@ export function createChatModel(
     return history;
   }
 
+  const summaries: (ChatTokenCounts | undefined)[] = [];
+
   function summarize(
     system: string,
     user: string,
@@ -95,6 +99,7 @@ export function createChatModel(
       signal,
       maxOutputTokens: limits.maxOutputTokens,
       timeoutMs: 8_000,
+      onUsage: (usage) => summaries.push(usage),
     });
   }
 
@@ -150,14 +155,17 @@ export function createChatModel(
       (reply.stopReason !== "stop" && reply.stopReason !== "length")
     )
       throw new HttpError(400, "模型未返回有效文本", "ai_empty");
-    const text = result.text.trim();
+    let text = result.text.trim();
     if (!text) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
     if (reply.stopReason === "length") {
       const notice = "\n\n（已达到输出上限，回复可能不完整。）";
       onDelta?.(notice);
-      return text + notice;
+      text += notice;
     }
-    return text;
+    return {
+      text,
+      usage: chatUsage(result.contextUsage, [...summaries, ...result.usage]),
+    };
   }
 
   return {
