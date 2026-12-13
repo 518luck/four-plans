@@ -110,7 +110,6 @@ import TaskRow from "./TaskRow";
 import { useTaskDrag } from "./useTaskDrag";
 import type { TaskTagDraft } from "./TaskTagDialog";
 import BoardChatInput from "./BoardChatInput";
-import MascotRolePicker from "./MascotRolePicker";
 import MascotSettingsPanel from "./MascotSettingsPanel";
 import MascotPersonalityTester from "./MascotPersonalityTester";
 import StarSea from "./StarSea";
@@ -223,11 +222,9 @@ type Editor = {
 
 function Brand({
   mascot,
-  mascotControl,
   onResetView,
 }: {
   mascot?: ReactNode;
-  mascotControl?: ReactNode;
   onResetView?: () => void;
 }) {
   const copy = (
@@ -246,7 +243,6 @@ function Brand({
           <i />
         </span>
       )}
-      {mascotControl}
       {onResetView ? (
         <Button
           variant="ghost"
@@ -1235,12 +1231,6 @@ export default function App() {
       />
       <div className="workspace-masthead">
         <Brand
-          mascotControl={
-            <MascotRolePicker
-              name={mascotAppearance.name}
-              config={mascotSettings}
-            />
-          }
           mascot={
             <div
               className="mascot-reply-anchor"

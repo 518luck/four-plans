@@ -420,8 +420,7 @@ summary {
   }
 
   .workspace-masthead .brand {
-    flex-direction: column;
-    gap: 2px;
+    justify-content: center;
   }
 
   .workspace-masthead .brand-copy {
