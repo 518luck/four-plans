@@ -829,9 +829,9 @@
       from 50px 0,
       hline to 100%,
       vline to 100%,
-      hline to 23px,
-      curve to 20px 30px with 18px 100% / 17px 32px,
-      curve to 42px 14% with 31px 23px / 38px 43%,
+      hline to 31px,
+      curve to 27px 24.5px with 24.5px 100% / 22px 28.5px,
+      curve to 42px 14% with 34px 19px / 38px 40%,
       curve to 50px 0 with 43.5px 4% / 46px 0,
       close
     );
