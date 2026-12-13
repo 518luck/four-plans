@@ -283,12 +283,11 @@ test("disconnecting a streaming client keeps the received prefix but never saves
   const request = { ...input, includeContext: false };
   const { session } = await (await f.send("POST", send, request)).json();
   wait = true;
-  // Use a real HTTP connection so abort closes the socket seen by workerd.
+  // Use a real HTTP connection so workerd sees the client disconnect.
   const login = await f.send("POST", "/api/login", {
     username: "测试空间",
     password: "test-password-42",
   });
-  const controller = new AbortController();
   const response = await fetch(new URL(send, await f.mf.unsafeGetDirectURL()), {
     method: "POST",
     headers: {
@@ -301,15 +300,18 @@ test("disconnecting a streaming client keeps the received prefix but never saves
       sessionId: session.id,
       requestId: "c".repeat(32),
     }),
-    signal: controller.signal,
   });
   try {
+    // Breaking out of chatEvents cancels the response stream. Aborting fetch
+    // as well can make iterator cleanup reject with AbortError.
+    let prefix = "";
     for await (const frame of chatEvents(response)) {
       if (frame.type === "delta") {
-        controller.abort();
+        prefix = frame.text;
         break;
       }
     }
+    assert.equal(prefix, "部分文字");
     const url = path(session.id);
 
     next.resolve();
