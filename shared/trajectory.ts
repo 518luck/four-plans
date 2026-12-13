@@ -46,6 +46,20 @@ export interface TraceRun {
   records: TraceRecord[];
 }
 
+export function replyThinking(run?: TraceRun) {
+  return (
+    run?.records
+      .filter(
+        (r) =>
+          r.kind === "message" &&
+          (r.state === "running" || r.state === "complete"),
+      )
+      .map((r) => r.thinking?.trim())
+      .filter(Boolean)
+      .join("\n\n") || undefined
+  );
+}
+
 export interface TracePage {
   runs: TraceRun[];
   nextCursor: string | null;

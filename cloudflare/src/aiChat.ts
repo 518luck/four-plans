@@ -5,7 +5,12 @@ import {
   fileInfo,
   saveAttachments,
 } from "./chatAttachments";
-import type { TraceFrame, TracePage, TraceRun } from "../../shared/trajectory";
+import {
+  replyThinking,
+  type TraceFrame,
+  type TracePage,
+  type TraceRun,
+} from "../../shared/trajectory";
 import { createTrajectory } from "./chatTrajectory";
 import type {
   AiChatMessage,
@@ -141,7 +146,13 @@ export async function getAiChatSession(
   const session = await requireSession(db, id);
   const { results: messages } = await db
     .prepare(
-      `SELECT id, role, content, model, usage_json, created_at AS createdAt, ${attachmentColumns}
+      `SELECT id, role, content, model, usage_json, created_at AS createdAt, ${attachmentColumns},
+        (SELECT group_concat(trim(item.value ->> '$.thinking'), char(10,10))
+         FROM ai_chat_trajectories AS t, json_each(t.records_json) AS item
+         WHERE t.assistant_message_id = message.id
+           AND item.value ->> '$.kind' = 'message'
+           AND item.value ->> '$.state' = 'complete'
+           AND trim(item.value ->> '$.thinking') <> '') AS thinking
       FROM ai_chat_messages AS message WHERE session_id = ? ORDER BY created_at, rowid`,
     )
     .bind(id)
@@ -462,6 +473,7 @@ export async function sendAiChatMessage(
       id: replyId,
       role: "assistant",
       content: reply.text,
+      thinking: replyThinking(trace?.run),
       usage: reply.usage,
       model,
       createdAt: stamp,

@@ -186,6 +186,8 @@ console.log(result.text);
 
 普通聊天、多云对话和看板气泡均请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
 
+普通聊天的当前回复通过[轨迹流](../../web/src/trajectory/stream.ts)订阅模型公开返回的思考，按步骤合并，排除失败、中断和非模型记录。收到思考时展开，正文出现后收起，手动切换优先。完成后使用 `assistantMessage.thinking`，[会话详情](../../cloudflare/src/aiChat.ts)按回复 ID 从已保存的轨迹中只提取成功模型步骤的思考。没有思考时省略该字段和折叠区。正文、复制、朗读与后续模型输入均不拼接思考。验证时在生成中切换折叠状态，检查正文出现、重新打开会话和没有轨迹的旧回复。
+
 [ChatMarkdown](../../web/src/ChatMarkdown.tsx) 仅在预览时补齐未闭合的 Markdown，只让新增文字淡入。聊天页保留同一条回复，由 `MessageScroller` 跟随内容增长，向上翻阅时暂停跟随。收到 `done` 后以服务端保存的原文为准，复制和朗读也使用原文。停止成功、报错或断流会撤下预览并保留输入。
 
 ## 验证

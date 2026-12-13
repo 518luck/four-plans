@@ -149,6 +149,7 @@ test("text-only stream separates reported thinking from chat and keeps failed se
   assert.equal(frames.at(-1).type, "done");
   const { session, assistantMessage } = frames.at(-1).result;
   assert.equal(assistantMessage.content, "回答");
+  assert.equal(assistantMessage.thinking, "公开思考");
   assert.ok(frames.some((frame) => frame.thinkingDelta === "公开思考"));
   fail = true;
   const failed = await events(
@@ -160,7 +161,10 @@ test("text-only stream separates reported thinking from chat and keeps failed se
   assert.equal(runs[0].records.at(-1).thinking, "公开思考");
   assert.equal(runs[1].state, "failed");
   assert.equal(runs[1].records.at(-1).state, "failed");
-  assert.equal((await (await f.send("GET", url)).json()).messages.length, 2);
+  const { messages } = await (await f.send("GET", url)).json();
+  assert.equal(messages.length, 2);
+  assert.equal(messages[0].thinking, undefined);
+  assert.deepEqual(messages[1], assistantMessage);
 });
 
 test("late answer after explicit cancellation leaves only an interrupted trace in the existing session", async (t) => {

@@ -14,6 +14,7 @@ import {
   deriveTrajectoryTimeline,
   trajectoryTimelineFocusIndexes,
 } from "../src/trajectory/timeline.ts";
+import { replyThinking } from "../../shared/trajectory.ts";
 import { createTraceStream } from "../src/trajectory/stream.ts";
 
 const record = (id, kind, startedAt, endedAt, extra = {}) => ({
@@ -169,6 +170,22 @@ test("history window keeps absolute turn numbers and merges live rows and system
   assert.equal(layout(history, [], 50).rows.length, 25);
   assert.equal(history.at(-1).records.length, 3);
 });
+test("chat shows only public thoughts from active and successful model steps", () => {
+  const run = {
+    records: [
+      { kind: "message", state: "failed", thinking: "重试前" },
+      { kind: "tool", state: "complete", thinking: "工具" },
+      { kind: "message", state: "complete", thinking: " " },
+    ],
+  };
+  assert.equal(replyThinking(run), undefined);
+  run.records.push(
+    { kind: "message", state: "complete", thinking: "第一步" },
+    { kind: "message", state: "running", thinking: "第二步" },
+  );
+  assert.equal(replyThinking(run), "第一步\n\n第二步");
+});
+
 test("split NDJSON, duplicate events and final text share a single live row with independent thinking", async (t) => {
   const trace = createTraceStream();
   const initial = {
@@ -219,6 +236,7 @@ test("split NDJSON, duplicate events and final text share a single live row with
     { ok: true },
   );
   const [item] = trace.snapshot()[0].records;
+  assert.equal(replyThinking(trace.snapshot()[0]), "思考");
   assert.equal(item.thinking, "思考");
   assert.equal(item.text, "回答");
   trace.receive({

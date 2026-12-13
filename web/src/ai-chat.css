@@ -1142,6 +1142,37 @@
   background: color-mix(in srgb, var(--accent) 21%, transparent);
 }
 
+.ai-chat-thinking {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.ai-chat-thinking button {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.ai-chat-thinking button:hover {
+  color: var(--foreground);
+}
+
+.ai-chat-thinking svg {
+  width: 15px;
+  height: 15px;
+}
+
+.ai-chat-thinking [data-slot="collapsible-content"] > div {
+  margin-block: 6px;
+  padding-inline-start: 14px;
+  border-inline-start: 2px solid var(--border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.7;
+}
+
 .ai-chat-wait {
   display: flex;
   align-items: center;

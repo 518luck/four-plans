@@ -484,6 +484,7 @@ export interface ChatUsage {
   timing?: { elapsedMs: number; firstTextMs?: number };
 }
 export interface AiChatMessage {
+  thinking?: string;
   attachments?: import("./chatAttachments.mjs").ChatAttachment[];
   usage?: ChatUsage;
   role: "user" | "assistant";

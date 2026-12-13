@@ -837,6 +837,13 @@ test("pinning an older chat preserves recency, including across a schema upgrade
   await applyMigration(
     f.db,
     await readFile(
+      new URL("../migrations/0044_ai_chat_trajectories.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  await applyMigration(
+    f.db,
+    await readFile(
       new URL("../migrations/0045_ai_chat_attachments.sql", import.meta.url),
       "utf8",
     ),
@@ -863,6 +870,7 @@ test("pinning an older chat preserves recency, including across a schema upgrade
   const upgraded = await json(f, "GET", path);
   assert.deepEqual(upgraded.session, pinned);
   assert.equal(upgraded.messages[0].content, "已保存的回复");
+  assert.equal(upgraded.messages[0].thinking, undefined);
   assert.equal(upgraded.messages[0].usage, undefined);
   assert.deepEqual(await list(), [pinned, newer]);
   assert.deepEqual(await json(f, "PATCH", path, { pinned: false }), older);

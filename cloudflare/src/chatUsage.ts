@@ -51,6 +51,7 @@ export function readChatMessage({
   attachments_json,
   ...message
 }: ChatMessageRow): AiChatMessage {
+  if (!message.thinking) delete message.thinking;
   if (attachments_json && attachments_json !== "[]")
     message.attachments = JSON.parse(attachments_json);
   if (usage_json) message.usage = JSON.parse(usage_json);

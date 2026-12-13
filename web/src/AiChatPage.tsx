@@ -21,7 +21,8 @@ import {
   useMessageScrollerScrollable,
 } from "@/components/ui/message-scroller";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { createTraceStream } from "./trajectory/stream";
+import { replyThinking } from "../../shared/trajectory";
+import { createTraceStream, type TraceStream } from "./trajectory/stream";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Collapsible,
@@ -49,6 +50,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type ReactNode,
 } from "react";
 import {
@@ -156,14 +158,28 @@ function InterruptedTurn() {
   return null;
 }
 
+function subscribeToHistory() {
+  return () => {};
+}
+
 function AssistantReply({
   reply,
+  trace,
+  thinking,
   children,
 }: {
   reply: ChatReply;
+  trace?: TraceStream;
+  thinking?: string;
   children?: ReactNode;
 }) {
   const frame = useChatReply(reply);
+  const thought = useSyncExternalStore(
+    trace?.subscribe ?? subscribeToHistory,
+    () => (trace ? replyThinking(trace.snapshot().at(-1)) : thinking),
+  );
+  const [expanded, setExpanded] = useState<boolean>();
+  const thinkingNow = !!trace && !frame.text;
   const content = useRef<HTMLDivElement>(null);
   const previousHeight = useRef(0);
 
@@ -189,17 +205,35 @@ function AssistantReply({
       className={frame.additions?.length ? "overflow-clip" : undefined}
     >
       <MessageContent ref={content} className="self-start">
-        <Bubble variant="ghost" className="w-full">
-          <BubbleContent className="w-full">
-            {frame.text ? (
-              <ChatMarkdown {...frame} />
-            ) : (
-              <p className="ai-chat-wait" role="status">
-                <Spinner /> 正在生成回复…
-              </p>
-            )}
-          </BubbleContent>
-        </Bubble>
+        {thought && (
+          <Collapsible
+            className="ai-chat-thinking"
+            open={expanded ?? thinkingNow}
+            onOpenChange={setExpanded}
+          >
+            <CollapsibleTrigger>
+              {thinkingNow && <Spinner />}
+              {thinkingNow ? "正在思考…" : "思考过程"}
+              <ChevronDown />
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div>{thought}</div>
+            </CollapsibleContent>
+          </Collapsible>
+        )}
+        {(frame.text || !thought) && (
+          <Bubble variant="ghost" className="w-full">
+            <BubbleContent className="w-full">
+              {frame.text ? (
+                <ChatMarkdown {...frame} />
+              ) : (
+                <p className="ai-chat-wait" role="status">
+                  <Spinner /> 正在生成回复…
+                </p>
+              )}
+            </BubbleContent>
+          </Bubble>
+        )}
         {!frame.streaming && children}
       </MessageContent>
     </Message>
@@ -1303,7 +1337,19 @@ export default function AiChatPage({
                                 </MessageContent>
                               </Message>
                             ) : (
-                              <AssistantReply reply={message.content}>
+                              <AssistantReply
+                                reply={message.content}
+                                thinking={
+                                  "model" in message
+                                    ? message.thinking
+                                    : undefined
+                                }
+                                trace={
+                                  space === "chat" && !("model" in message)
+                                    ? trace
+                                    : undefined
+                                }
+                              >
                                 {"model" in message && (
                                   <MessageFooter>
                                     <Button
