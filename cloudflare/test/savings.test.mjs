@@ -224,6 +224,19 @@ test("adding the savings tables preserves an existing account and its plans", as
       "utf8",
     ),
   );
+  await f.db
+    .prepare(
+      `INSERT INTO savings_rules(name,category,frequency,start_date,amount_cents,max_cents,version)
+    VALUES ('午饭','餐饮','daily','2027-01-01',1000,2000,'a'),('通勤','交通','daily','2027-01-01',600,NULL,'b')`,
+    )
+    .run();
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0048_savings_amount_options.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   await write(f, "POST", "/entries", entry);
   const upgraded = await read(f);
   assert.deepEqual(
@@ -231,6 +244,10 @@ test("adding the savings tables preserves an existing account and its plans", as
     ["variable", "fixed"],
   );
   assert.deepEqual(upgraded.pending, []);
+  assert.deepEqual(
+    upgraded.rules.map((r) => r.amountOptions),
+    [[600], [1000, 2000]],
+  );
   const board = await f.board();
   assert.equal(board.buckets.today[0].id, task.id);
 });
@@ -243,18 +260,19 @@ test("expense rules produce a checklist, only confirmed actuals change the ledge
     category: "餐饮",
     frequency: "daily",
     startDate: "2026-10-12",
-    amountCents: 1000,
-    maxCents: 2000,
+    amountOptions: [1000, 1550, 2000, 1000],
   };
   const rent = {
     name: "房租",
     category: "房租",
     frequency: "monthly",
     startDate: "2026-01-31",
-    amountCents: 230000,
+    amountOptions: [230000],
   };
   for (const patch of [
-    { maxCents: 900 },
+    { amountOptions: [] },
+    { amountOptions: [1000, 0] },
+    { amountOptions: [12.34] },
     { startDate: "2026-02-29" },
     { frequency: "never" },
     { category: "工资" },
@@ -268,6 +286,7 @@ test("expense rules produce a checklist, only confirmed actuals change the ledge
     await write(f, "POST", "/rules", rule);
   const { entries, rules, pending } = await read(f);
   const [commute, food, house] = rules;
+  assert.deepEqual(food.amountOptions, [1000, 1550, 2000]);
   assert.deepEqual(entries, []);
   assert.deepEqual((await read(f, "2026-02")).pending, [
     { ruleId: house.id, date: "2026-02-28" },

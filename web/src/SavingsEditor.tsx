@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Trash2 } from "lucide-react";
+import { Trash2, Plus, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,7 +26,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import DatePicker from "./DatePicker";
 import Modal from "./Modal";
 import SelectField from "./SelectField";
-import { money, readAmount, parseCents, frequencies } from "./savings";
+import { money, readAmount, readAmountOptions, frequencies } from "./savings";
 
 export type SavingsEditorTarget =
   | { type: "entries"; item: SavingsEntry; remove?: boolean }
@@ -67,10 +67,11 @@ export default function SavingsEditor({
   const [frequency, setFrequency] = useState<SavingsRule["frequency"]>(
     rule?.frequency ?? "daily",
   );
-  const [maximum, setMaximum] = useState(
-    rule?.maxCents ? (rule.maxCents / 100).toFixed(2) : "",
-  );
-  const initial = item?.amountCents ?? (preset?.salaryCents || undefined);
+  const [options, setOptions] = useState(rule?.amountOptions ?? []);
+  const initial =
+    type === "rules"
+      ? undefined
+      : (item?.amountCents ?? (preset?.salaryCents || undefined));
   const [amount, setAmount] = useState(
     initial === undefined ? "" : (initial / 100).toFixed(2),
   );
@@ -113,20 +114,25 @@ export default function SavingsEditor({
   const path =
     "/api/savings/" + type + (item && "id" in item ? "/" + item.id : "");
 
+  function addOptions() {
+    const result = readAmountOptions(options, amount);
+    if (!result) return setAmountError("请输入大于零的金额，最多两位小数");
+    setOptions(result);
+    setAmount("");
+    setAmountError("");
+  }
+
   async function submit(remove: boolean) {
     if (saving) return;
     const { amountCents, error } = readAmount(amount, type === "assets");
-    if (!remove && error) {
-      setAmountError(error);
+    const amountOptions =
+      type === "rules" ? readAmountOptions(options, amount) : undefined;
+    if (!remove && type === "rules" && !amountOptions) {
+      setAmountError("请添加有效金额，最多两位小数且大于零");
       return;
     }
-    const maxCents = maximum.trim() ? parseCents(maximum) : null;
-    if (
-      !remove &&
-      maximum.trim() &&
-      (!maxCents || maxCents <= (amountCents ?? 0))
-    ) {
-      setError("上限应大于每次金额，最多保留两位小数");
+    if (!remove && type !== "rules" && error) {
+      setAmountError(error);
       return;
     }
     setError("");
@@ -136,7 +142,7 @@ export default function SavingsEditor({
         type === "salary"
           ? { payday: Number(payday) }
           : type === "rules"
-            ? { name, frequency, startDate: date, category, maxCents }
+            ? { name, frequency, startDate: date, category, amountOptions }
             : type === "assets"
               ? { name, kind: fixed ? "fixed" : "liquid" }
               : {
@@ -153,7 +159,8 @@ export default function SavingsEditor({
         method: remove ? "DELETE" : item ? "PUT" : "POST",
         body: jsonBody({
           version: item?.version,
-          ...(!remove && { ...fields, amountCents }),
+          ...(!remove && fields),
+          ...(!remove && type !== "rules" && { amountCents }),
         }),
       });
       onSaved(
@@ -252,46 +259,81 @@ export default function SavingsEditor({
                   : type === "assets"
                     ? "当前余额"
                     : type === "rules"
-                      ? "每次金额"
+                      ? "常用金额"
                       : "金额"}
                 （元）
               </FieldLabel>
-              <Input
-                id="savings-amount"
-                data-autofocus={
-                  (type !== "assets" && type !== "rules") || undefined
-                }
-                value={amount}
-                placeholder="0.00"
-                autoComplete="off"
-                inputMode="decimal"
-                required
-                aria-invalid={!!amountError}
-                onChange={(e) => {
-                  setAmount(e.target.value);
-                  setAmountError("");
-                }}
-              />
+              <div className="flex gap-2">
+                <Input
+                  id="savings-amount"
+                  data-autofocus={
+                    (type !== "assets" && type !== "rules") || undefined
+                  }
+                  value={amount}
+                  placeholder={type === "rules" ? "例如 10、15、20" : "0.00"}
+                  autoComplete="off"
+                  inputMode="decimal"
+                  required={type !== "rules"}
+                  onKeyDown={(event) => {
+                    if (
+                      type === "rules" &&
+                      event.key === "Enter" &&
+                      !event.nativeEvent.isComposing
+                    ) {
+                      event.preventDefault();
+                      addOptions();
+                    }
+                  }}
+                  aria-invalid={!!amountError}
+                  onChange={(e) => {
+                    setAmount(e.target.value);
+                    setAmountError("");
+                  }}
+                />
+                {type === "rules" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    disabled={!amount.trim() || saving}
+                    onClick={addOptions}
+                  >
+                    <Plus data-icon="inline-start" />
+                    添加
+                  </Button>
+                )}
+              </div>
+              {type === "rules" && (
+                <>
+                  {options.length > 0 && (
+                    <div className="flex flex-wrap gap-2">
+                      {options.map((value) => (
+                        <Button
+                          key={value}
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          aria-label={"移除" + money(value)}
+                          onClick={() =>
+                            setOptions(
+                              options.filter((option) => option !== value),
+                            )
+                          }
+                        >
+                          {money(value)}
+                          <X data-icon="inline-end" />
+                        </Button>
+                      ))}
+                    </div>
+                  )}
+                  <FieldDescription>
+                    可逐个添加，也可用逗号分隔。记账时可以选择或手动输入。
+                  </FieldDescription>
+                </>
+              )}
               {amountError && <FieldError>{amountError}</FieldError>}
             </Field>
             {type === "rules" && (
               <>
-                <Field>
-                  <FieldLabel htmlFor="rule-max">
-                    金额上限（元，选填）
-                  </FieldLabel>
-                  <Input
-                    id="rule-max"
-                    value={maximum}
-                    inputMode="decimal"
-                    placeholder="固定金额留空"
-                    onChange={(e) => setMaximum(e.target.value)}
-                  />
-                  <FieldDescription>
-                    例如饭钱每天 10～20 元，每次金额填 10，上限填
-                    20。入账时填写实际金额。
-                  </FieldDescription>
-                </Field>
                 <Field>
                   <FieldLabel htmlFor="rule-frequency">重复频率</FieldLabel>
                   <SelectField

@@ -70,9 +70,11 @@ export default function SavingsLedger({
                 onSaved(date.slice(0, 7));
               }}
             />
-            {pending}
           </div>
-          <div className="savings-summary min-w-0">{overview}</div>
+          <div className="savings-summary min-w-0">
+            {pending}
+            {overview}
+          </div>
         </div>
       </TabsContent>
       <TabsContent value="settings">

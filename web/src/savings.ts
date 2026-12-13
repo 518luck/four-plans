@@ -18,6 +18,16 @@ export function parseCents(value: string): number | null {
   return cents <= SAVINGS_MAX_CENTS ? cents : null;
 }
 
+export function readAmountOptions(existing: number[], input: string) {
+  const options = new Set(existing);
+  for (const part of input.split(/[，、,\s]+/).filter(Boolean)) {
+    const value = parseCents(part);
+    if (!value) return null;
+    options.add(value);
+  }
+  return options.size ? [...options] : null;
+}
+
 export function readAmount(value: string, allowZero = false) {
   const amountCents = parseCents(value);
   if (amountCents === null || (!allowZero && amountCents === 0)) {

@@ -151,6 +151,7 @@ export default function SavingsPage({
             pending={
               <PendingExpenses
                 state={state}
+                onAdd={() => setEditor({ type: "rules" })}
                 onUnauthorized={onUnauthorized}
                 onConflict={reload}
                 onSaved={() => {

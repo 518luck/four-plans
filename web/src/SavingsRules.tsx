@@ -1,18 +1,24 @@
 import { useState } from "react";
-import { ChevronRight, Plus } from "lucide-react";
+import { ChevronRight, ChevronDown, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Input } from "@/components/ui/input";
+import {
+  InputGroup,
+  InputGroupInput,
+  InputGroupAddon,
+  InputGroupButton,
+} from "@/components/ui/input-group";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuGroup,
+} from "@/components/ui/dropdown-menu";
 import { FieldError } from "@/components/ui/field";
 import type { SavingsRule, SavingsState } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import { frequencies, money, parseCents } from "./savings";
-
-function estimate(rule: SavingsRule) {
-  return (
-    money(rule.amountCents) + (rule.maxCents ? "～" + money(rule.maxCents) : "")
-  );
-}
 
 export function SavingsRules({
   rules,
@@ -49,7 +55,9 @@ export function SavingsRules({
                 : frequencies.find((f) => f.value === rule.frequency)?.label}
             </span>
           </span>
-          <strong>{estimate(rule)}</strong>
+          <strong>
+            {rule.amountOptions.map((value) => money(value)).join("、")}
+          </strong>
           <ChevronRight size={15} />
         </button>
       ))}
@@ -59,11 +67,13 @@ export function SavingsRules({
 
 export function PendingExpenses({
   state,
+  onAdd,
   onSaved,
   onUnauthorized,
   onConflict,
 }: {
   state: SavingsState;
+  onAdd: () => void;
   onSaved: () => void;
   onUnauthorized: () => void;
   onConflict: () => void;
@@ -79,7 +89,10 @@ export function PendingExpenses({
     const key = rule.version + ":" + date;
     const values = draft[key] ?? {
       checked: false,
-      amount: rule.maxCents ? "" : (rule.amountCents / 100).toFixed(2),
+      amount:
+        rule.amountOptions.length === 1
+          ? (rule.amountOptions[0] / 100).toFixed(2)
+          : "",
     };
     return { key, rule, date, ...values };
   });
@@ -126,9 +139,8 @@ export function PendingExpenses({
       setSaving(false);
     }
   }
-  if (!rows.length) return null;
   return (
-    <section className="mt-6 flex flex-col gap-3 border-t pt-5">
+    <section>
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="savings-section-title">
           待记支出{" "}
@@ -136,41 +148,94 @@ export function PendingExpenses({
             {rows.length} 笔
           </span>
         </h2>
-        <Button size="sm" disabled={saving || !selected.length} onClick={save}>
+        <Button size="sm" variant="ghost" disabled={saving} onClick={onAdd}>
+          <Plus data-icon="inline-start" />
+          添加周期支出
+        </Button>
+      </header>
+      {!rows.length && (
+        <p className="text-muted-foreground">
+          {state.rules.length
+            ? "所选月份暂无待记支出。"
+            : "添加房租、通勤等周期支出，到期后在这里勾选入账。"}
+        </p>
+      )}
+      {rows.length > 0 && (
+        <div className="max-h-72 flex flex-col gap-3 overflow-y-auto p-1">
+          {rows.map(({ key, rule, date, amount, checked }) => (
+            <div className="flex items-center gap-3" key={key}>
+              <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
+                <Checkbox
+                  checked={checked}
+                  disabled={saving}
+                  onCheckedChange={(value) => update(key, value, amount)}
+                />
+                <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">
+                  <span className="font-medium">{rule.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {date.slice(5)} · {rule.category}
+                  </span>
+                </span>
+              </label>
+              <InputGroup className="w-36">
+                <InputGroupInput
+                  className="text-right"
+                  inputMode="decimal"
+                  placeholder="选择或输入"
+                  disabled={saving}
+                  aria-label={date + rule.name + "实际金额（元）"}
+                  value={amount}
+                  onChange={(e) => update(key, checked, e.target.value)}
+                />
+                <InputGroupAddon align="inline-end">
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      render={
+                        <InputGroupButton
+                          size="icon-xs"
+                          disabled={saving}
+                          aria-label={date + rule.name + "选择常用金额"}
+                        />
+                      }
+                    >
+                      <ChevronDown />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuGroup>
+                        {rule.amountOptions.map((value) => (
+                          <DropdownMenuItem
+                            key={value}
+                            onClick={() =>
+                              update(key, checked, (value / 100).toFixed(2))
+                            }
+                          >
+                            {money(value)}
+                          </DropdownMenuItem>
+                        ))}
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </InputGroupAddon>
+              </InputGroup>
+            </div>
+          ))}
+        </div>
+      )}
+      {error && <FieldError>{error}</FieldError>}
+      {rows.length > 0 && (
+        <Button
+          size="sm"
+          className="self-end"
+          disabled={saving || !selected.length}
+          onClick={save}
+        >
           {saving
             ? "入账中…"
             : selected.length
               ? `确认入账（${selected.length}）`
               : "确认入账"}
         </Button>
-      </header>
-      {error && <FieldError>{error}</FieldError>}
-      {rows.map(({ key, rule, date, amount, checked }) => (
-        <div className="flex items-center gap-3" key={key}>
-          <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
-            <Checkbox
-              checked={checked}
-              disabled={saving}
-              onCheckedChange={(value) => update(key, value, amount)}
-            />
-            <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">
-              <span className="font-medium">{rule.name}</span>
-              <span className="text-xs text-muted-foreground">
-                {date.slice(5)} · {rule.category} · {estimate(rule)}
-              </span>
-            </span>
-          </label>
-          <Input
-            className="w-28 text-right"
-            inputMode="decimal"
-            placeholder="实际金额"
-            disabled={saving}
-            aria-label={date + rule.name + "实际金额（元）"}
-            value={amount}
-            onChange={(e) => update(key, checked, e.target.value)}
-          />
-        </div>
-      ))}
+      )}
     </section>
   );
 }

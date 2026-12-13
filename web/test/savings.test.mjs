@@ -8,6 +8,7 @@ import {
   parseCents,
   paydayDate,
   readAmount,
+  readAmountOptions,
   salaryRates,
   secondsToday,
   shiftMonth,
@@ -134,4 +135,15 @@ test("clock uses full calendar days, rolls over at Beijing midnight and handles 
   assert.equal(secondsToday(midnight - 1, "2028-02-29"), 86399);
   assert.equal(secondsToday(midnight, "2028-03-01"), 0);
   assert.equal(secondsToday(midnight + 1000, "2028-03-01"), 1);
+});
+
+test("rule amounts accept multiple choices in cents without changing their order", () => {
+  assert.deepEqual(
+    readAmountOptions([1500], "10、15，12.35,20 10"),
+    [1500, 1000, 1235, 2000],
+  );
+  assert.deepEqual(readAmountOptions([600], ""), [600]);
+  assert.equal(readAmountOptions([], ""), null);
+  for (const invalid of ["10,0", "-1", "10.123", "12元"])
+    assert.equal(readAmountOptions([100], invalid), null);
 });

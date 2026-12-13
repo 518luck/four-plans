@@ -46,10 +46,10 @@ async function loadPending(db: DB, month: string, today: string) {
     db
       .prepare(
         `SELECT id, name, category, frequency, start_date AS startDate,
-      amount_cents AS amountCents, max_cents AS maxCents, version
+      amount_options AS amountOptions, version
       FROM savings_rules ORDER BY id DESC`,
       )
-      .all<SavingsRule>(),
+      .all<Omit<SavingsRule, "amountOptions"> & { amountOptions: string }>(),
     db
       .prepare(
         "SELECT rule_id AS ruleId, due_date AS date FROM savings_entries WHERE due_date BETWEEN ? AND ?",
@@ -58,10 +58,14 @@ async function loadPending(db: DB, month: string, today: string) {
       .all<{ ruleId: number; date: string }>(),
   ]);
   const done = new Set(posted.results.map((p) => p.ruleId + ":" + p.date));
-  const pending = dueDates(month, today, rules.results).filter(
+  const parsedRules: SavingsRule[] = rules.results.map((rule) => ({
+    ...rule,
+    amountOptions: JSON.parse(rule.amountOptions),
+  }));
+  const pending = dueDates(month, today, parsedRules).filter(
     (p) => !done.has(p.ruleId + ":" + p.date),
   );
-  return { pending, rules: rules.results };
+  return { pending, rules: parsedRules };
 }
 
 async function loadSavings(
@@ -209,8 +213,7 @@ async function saveRule(db: DB, request: Request, id?: number) {
     "category",
     "frequency",
     "startDate",
-    "amountCents",
-    "maxCents",
+    "amountOptions",
     ...(id ? ["version"] : []),
   ]);
   const name = text(body.name).trim();
@@ -223,29 +226,28 @@ async function saveRule(db: DB, request: Request, id?: number) {
     bad("请选择重复频率");
   const startDate = text(body.startDate);
   parseDate(startDate);
-  const amount = cents(body.amountCents);
-  const max = body.maxCents == null ? null : cents(body.maxCents);
-  if (max !== null && max <= amount) bad("金额上限应大于下限");
+  if (!Array.isArray(body.amountOptions) || !body.amountOptions.length)
+    return bad("请至少添加一个常用金额");
+  const options = [...new Set(body.amountOptions.map((value) => cents(value)))];
   const values = [
     name,
     category,
     frequency,
     startDate,
-    amount,
-    max,
+    JSON.stringify(options),
     randomToken(16),
   ];
   return id
     ? db
         .prepare(
           `UPDATE savings_rules SET name=?, category=?, frequency=?, start_date=?,
-       amount_cents=?, max_cents=?, version=? WHERE id=? AND version=?`,
+       amount_options=?, version=? WHERE id=? AND version=?`,
         )
         .bind(...values, id, text(body.version))
     : db
         .prepare(
           `INSERT INTO savings_rules(name, category, frequency, start_date,
-       amount_cents, max_cents, version) VALUES(?, ?, ?, ?, ?, ?, ?)`,
+       amount_options, version) VALUES(?, ?, ?, ?, ?, ?)`,
         )
         .bind(...values);
 }

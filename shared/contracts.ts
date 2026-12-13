@@ -712,8 +712,7 @@ export interface SavingsRule {
   category: (typeof EXPENSE_CATEGORIES)[number];
   frequency: "daily" | "weekdays" | "monthly";
   startDate: string;
-  amountCents: number;
-  maxCents: number | null;
+  amountOptions: number[];
 }
 
 export interface SavingsState {
