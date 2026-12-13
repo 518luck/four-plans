@@ -53,17 +53,21 @@
 }
 
 .ai-chat-new {
+  --chat-new-fill: var(--surface);
   padding: 8px 10px;
   min-height: 36px;
   border: 1px solid var(--border);
   border-radius: var(--theme-radius-md, 8px);
-  background: var(--surface);
+  background: var(--chat-new-fill);
   text-align: start;
   font-size: 13px;
   font-weight: 600;
 }
 
-.ai-chat-new:hover:enabled,
+.ai-chat-new:hover:enabled {
+  --chat-new-fill: var(--surface-muted);
+}
+
 .ai-chat-sidebar-entry:hover,
 .ai-chat-history-row:is(:hover, :focus-within, :has([aria-expanded="true"])) {
   background: var(--surface-muted);
@@ -815,9 +819,42 @@
   }
 
   .ai-chat-new {
-    /* Leave room for the curved edge below the assistant avatar. */
-    margin-inline-start: 44px;
+    /* Follow the workspace notch with a 10px gap. */
+    position: relative;
+    padding-inline-start: 44px;
     justify-content: center;
+    border: 0;
+    background: var(--border);
+    clip-path: shape(
+      from 50px 0,
+      hline to 100%,
+      vline to 100%,
+      hline to 23px,
+      curve to 20px 30px with 18px 100% / 17px 32px,
+      curve to 42px 14% with 31px 23px / 38px 43%,
+      curve to 50px 0 with 43.5px 4% / 46px 0,
+      close
+    );
+  }
+
+  .ai-chat-new::before {
+    content: "";
+    position: absolute;
+    inset: 1px;
+    z-index: -1;
+    clip-path: inherit;
+    border-radius: calc(var(--theme-radius-md, 8px) - 1px);
+    background: var(--chat-new-fill);
+    transition: background-color 150ms;
+  }
+
+  .ai-chat-new:focus-visible {
+    background: var(--focus-ring);
+    box-shadow: none;
+  }
+
+  :root[data-palette="doom-64"] .ai-chat-new {
+    clip-path: polygon(48px 0, 100% 0, 100% 100%, 12px 100%, 26px 26px);
   }
 }
 
