@@ -45,8 +45,31 @@
 }
 
 .ai-chat-sidebar-scroll {
+  grid-area: 2 / 1;
   overflow-y: auto;
   scrollbar-width: thin;
+}
+
+.ai-chat-history::before,
+.ai-chat-history::after {
+  content: "";
+  grid-area: 2 / 1;
+  align-self: start;
+  z-index: 1;
+  height: 12px;
+  pointer-events: none;
+  opacity: 0.55;
+  background: linear-gradient(
+    var(--fade-direction, to bottom),
+    var(--surface),
+    transparent
+  );
+  backdrop-filter: blur(1.5px);
+}
+
+.ai-chat-history::after {
+  align-self: end;
+  --fade-direction: to top;
 }
 
 .ai-chat-new,
