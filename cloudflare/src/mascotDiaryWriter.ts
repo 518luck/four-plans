@@ -98,6 +98,8 @@ async function composeDiary(db: DB, date: string, end: string, rhythm: Rhythm) {
     )
     .bind(date, addDays(date, -3))
     .all<{ content: string }>();
+  // Keep the full duplicate check even when the prompt has to omit older notes.
+  const promptNotes = previous.map(({ content }) => content);
   const prompt = () =>
     JSON.stringify({
       日期: date,
@@ -105,11 +107,11 @@ async function composeDiary(db: DB, date: string, end: string, rhythm: Rhythm) {
       最近连续聊天的天数: rhythm.streak,
       这段连续聊天前空了几天: rhythm.previousGap,
       用户原话从新到旧: turns,
-      旧便签: previous.map(({ content }) => content),
+      旧便签: promptNotes,
     });
   let user = prompt();
   while (chatTextTokens(system, user) > limits.inputTokens) {
-    if (previous.length) previous.pop();
+    if (promptNotes.length) promptNotes.pop();
     else if (turns.length > 1) turns.pop();
     else return;
     user = prompt();

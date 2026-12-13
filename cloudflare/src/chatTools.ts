@@ -7,6 +7,7 @@ import {
   generateRecurringTasks,
   loadRecurringSchedule,
 } from "./recurringTasks";
+import { taskOrder } from "./tasks";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 
@@ -24,7 +25,7 @@ async function readPlans(db: DB, now: Date) {
          AND ((bucket = 'today' AND scheduled_date BETWEEN ?4 AND ?3)
            OR (bucket = 'three' AND scheduled_date <= ?3
                AND (scheduled_date >= ?2 OR deadline >= ?1)))
-       ORDER BY done, importance DESC, scheduled_date, id`,
+       ORDER BY ${taskOrder}`,
     )
     .bind(
       date,
