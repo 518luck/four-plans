@@ -337,7 +337,7 @@ export default function QuitSmokingPanel({
   );
   const [eventSaveError, setEventSaveError] = useState("");
   const eventFormId = useId();
-  const relapseFormHeading = useRef<HTMLHeadingElement>(null);
+  const eventFormHeading = useRef<HTMLHeadingElement>(null);
   const [showAllMilestones, setShowAllMilestones] = useState(false);
   const milestonesId = useId();
   const milestonesPanel = useRef<HTMLDivElement>(null);
@@ -536,11 +536,7 @@ export default function QuitSmokingPanel({
           : "已记录并重新开始本轮计时，别灰心",
       );
     } catch (err) {
-      handleError(
-        err,
-        "保存记录失败",
-        kind === "relapse" ? setEventSaveError : undefined,
-      );
+      handleError(err, "保存记录失败", setEventSaveError);
     } finally {
       setBusy(false);
     }
@@ -850,36 +846,29 @@ export default function QuitSmokingPanel({
     </form>
   );
 
-  function renderEventForm(kind: QuitEventKind) {
+  function renderEventDialog(kind: QuitEventKind) {
     const isRelapse = kind === "relapse";
     const triggerId = `${eventFormId}-${kind}-trigger`;
     const notesId = `${eventFormId}-${kind}-notes`;
 
-    return (
+    const form = (
       <form className="quit-form-card" onSubmit={handleSubmitEvent}>
-        {isRelapse ? (
-          <DialogHeader className="quit-form-header">
-            <div>
-              <DialogTitle
-                ref={relapseFormHeading}
-                className="outline-none"
-                tabIndex={-1}
-              >
-                记录复吸并重新计时
-              </DialogTitle>
-              <DialogDescription>
-                偶尔反复并不代表前功尽弃，复盘触发原因会让你下一轮走得更远。
-              </DialogDescription>
-            </div>
-          </DialogHeader>
-        ) : (
-          <div className="quit-form-header">
-            <div>
-              <h2>记录一次成功扛住的烟瘾</h2>
-              <p>选个触发原因直接保存即可，不到 3 秒完成打卡。</p>
-            </div>
+        <DialogHeader className="quit-form-header">
+          <div>
+            <DialogTitle
+              ref={eventFormHeading}
+              className="outline-none"
+              tabIndex={-1}
+            >
+              {isRelapse ? "记录复吸并重新计时" : "记录一次成功扛住的烟瘾"}
+            </DialogTitle>
+            <DialogDescription>
+              {isRelapse
+                ? "偶尔反复并不代表前功尽弃，复盘触发原因会让你下一轮走得更远。"
+                : "选个触发原因直接保存即可，不到 3 秒完成打卡。"}
+            </DialogDescription>
           </div>
-        )}
+        </DialogHeader>
 
         {isRelapse && (
           <div className="quit-relapse-notice">
@@ -967,7 +956,7 @@ export default function QuitSmokingPanel({
           )}
         </div>
 
-        {isRelapse && eventSaveError && (
+        {eventSaveError && (
           <Alert variant="destructive">
             <AlertTitle>{eventSaveError}</AlertTitle>
           </Alert>
@@ -975,23 +964,9 @@ export default function QuitSmokingPanel({
 
         <div className="quit-form-footer">
           <div className="quit-form-footer-actions">
-            {isRelapse ? (
-              <DialogClose
-                disabled={busy}
-                render={<Button variant="outline" />}
-              >
-                取消
-              </DialogClose>
-            ) : (
-              <Button
-                variant="outline"
-                type="button"
-                disabled={busy}
-                onClick={() => setEventComposer(null)}
-              >
-                取消
-              </Button>
-            )}
+            <DialogClose disabled={busy} render={<Button variant="outline" />}>
+              取消
+            </DialogClose>
             <Button type="submit" disabled={busy}>
               {busy ? (
                 <LoaderCircle size={15} className="spin" />
@@ -1003,6 +978,49 @@ export default function QuitSmokingPanel({
           </div>
         </div>
       </form>
+    );
+
+    return (
+      <Dialog
+        open={eventComposer === kind}
+        onOpenChange={(open, details) => {
+          if (busy) {
+            details.cancel();
+          } else if (open) {
+            openEventComposer(kind);
+          } else {
+            setEventComposer(null);
+          }
+        }}
+      >
+        <DialogTrigger
+          disabled={busy}
+          aria-label={isRelapse ? undefined : "扛住了一次烟瘾"}
+          render={<Button variant="ghost" />}
+        >
+          {isRelapse ? (
+            <>
+              <RotateCcw data-icon="inline-start" />
+              记录复吸
+            </>
+          ) : (
+            <>
+              <ShieldCheck data-icon="inline-start" />
+              <span>
+                扛住了
+                <span className="quit-craving-detail">一次烟瘾</span>
+              </span>
+            </>
+          )}
+        </DialogTrigger>
+        <DialogContent
+          className="modal quit-form-dialog"
+          initialFocus={eventFormHeading}
+          showCloseButton={false}
+        >
+          {form}
+        </DialogContent>
+      </Dialog>
     );
   }
 
@@ -1031,47 +1049,9 @@ export default function QuitSmokingPanel({
               {rescueAction}
               {profile && (
                 <>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={busy}
-                    aria-label="扛住了一次烟瘾"
-                    onClick={() => openEventComposer("craving")}
-                  >
-                    <ShieldCheck data-icon="inline-start" />
-                    <span>
-                      扛住了
-                      <span className="quit-craving-detail">一次烟瘾</span>
-                    </span>
-                  </Button>
+                  {renderEventDialog("craving")}
                   <Separator orientation="vertical" className="my-2" />
-                  <Dialog
-                    open={eventComposer === "relapse"}
-                    onOpenChange={(open, details) => {
-                      if (busy) {
-                        details.cancel();
-                      } else if (open) {
-                        openEventComposer("relapse");
-                      } else {
-                        setEventComposer(null);
-                      }
-                    }}
-                  >
-                    <DialogTrigger
-                      disabled={busy}
-                      render={<Button variant="ghost" />}
-                    >
-                      <RotateCcw data-icon="inline-start" />
-                      记录复吸
-                    </DialogTrigger>
-                    <DialogContent
-                      className="modal quit-form-dialog"
-                      initialFocus={relapseFormHeading}
-                      showCloseButton={false}
-                    >
-                      {renderEventForm("relapse")}
-                    </DialogContent>
-                  </Dialog>
+                  {renderEventDialog("relapse")}
                 </>
               )}
             </div>
@@ -1117,7 +1097,6 @@ export default function QuitSmokingPanel({
         </div>
       ) : (
         <>
-          {profile && eventComposer === "craving" && renderEventForm("craving")}
           <QuitAdviceCard
             favorites={state?.favorites ?? []}
             aiEnabled={state?.aiEnabled ?? false}
