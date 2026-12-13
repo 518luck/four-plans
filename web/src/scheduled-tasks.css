@@ -197,20 +197,12 @@
   font-weight: 500;
   margin-bottom: 12px;
 }
-.schedule-result,
-.schedule-diary {
+.schedule-result {
   display: flex;
   flex-direction: column;
   gap: 12px;
   font-size: 14px;
   line-height: 1.7;
-}
-.schedule-diary {
-  gap: 18px;
-}
-.schedule-diary .ai-chat-catalog-actions {
-  justify-content: space-between;
-  flex-wrap: wrap;
 }
 .schedule-result .schedule-meta {
   font-size: 12px;

@@ -1,4 +1,10 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 import { ArrowUpRight, ChevronDown } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -22,12 +28,12 @@ import { formatRunTime, runPreview } from "./scheduledChatView";
 type OpenChat = (run: ScheduledChatRun) => void;
 const statuses = { running: "运行中", succeeded: "已完成", failed: "运行失败" };
 
-function RunResult({
-  run,
-  onOpenChat,
+export function ResultPreview({
+  children,
+  link,
 }: {
-  run: ScheduledChatRun;
-  onOpenChat?: OpenChat;
+  children: ReactNode;
+  link: ReactNode;
 }) {
   const body = useRef<HTMLDivElement>(null);
   const [clipped, setClipped] = useState(false);
@@ -40,8 +46,72 @@ function RunResult({
     );
     observer.observe(content);
     return () => observer.disconnect();
-  }, [run.result]);
+  }, []);
 
+  return (
+    <>
+      <div
+        className="schedule-preview"
+        ref={body}
+        data-clipped={clipped && !expanded}
+      >
+        {children}
+      </div>
+      <div className="schedule-links">
+        {clipped && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "收起" : "显示更多"}{" "}
+            <ChevronDown data-icon="inline-end" />
+          </Button>
+        )}
+        {link}
+      </div>
+    </>
+  );
+}
+
+export function HistoryItem({
+  date,
+  label,
+  preview,
+  status,
+  children,
+}: {
+  date: string;
+  label: string;
+  preview: string;
+  status: string;
+  children: ReactNode;
+}) {
+  return (
+    <Collapsible className="schedule-previous">
+      <CollapsibleTrigger render={<Button variant="ghost" />}>
+        <span className="grid min-w-0 gap-1 text-left">
+          <time dateTime={date}>{label}</time>
+          <span className="truncate text-xs text-muted-foreground">
+            {preview}
+          </span>
+        </span>
+        <span>{status}</span>
+        <ChevronDown data-icon="inline-end" />
+      </CollapsibleTrigger>
+      <CollapsibleContent>{children}</CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function RunResult({
+  run,
+  onOpenChat,
+}: {
+  run: ScheduledChatRun;
+  onOpenChat?: OpenChat;
+}) {
   return (
     <div className="schedule-result">
       <p className="schedule-meta">
@@ -57,27 +127,9 @@ function RunResult({
           <AlertDescription>运行失败，{run.error}</AlertDescription>
         </Alert>
       ) : run.result ? (
-        <>
-          <div
-            className="schedule-preview"
-            ref={body}
-            data-clipped={clipped && !expanded}
-          >
-            <ChatMarkdown text={run.result} />
-          </div>
-          <div className="schedule-links">
-            {clipped && (
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-expanded={expanded}
-                onClick={() => setExpanded(!expanded)}
-              >
-                {expanded ? "收起" : "显示更多"}{" "}
-                <ChevronDown data-icon="inline-end" />
-              </Button>
-            )}
-            {run.sessionId && (
+        <ResultPreview
+          link={
+            run.sessionId && (
               <Button
                 variant="ghost"
                 size="sm"
@@ -86,9 +138,11 @@ function RunResult({
               >
                 打开聊天 <ArrowUpRight data-icon="inline-end" />
               </Button>
-            )}
-          </div>
-        </>
+            )
+          }
+        >
+          <ChatMarkdown text={run.result} />
+        </ResultPreview>
       ) : (
         <p className="schedule-meta">这次运行的聊天已删除。</p>
       )}
@@ -178,24 +232,18 @@ export default function ScheduledRunHistory({
               <p className="schedule-meta">暂无历史运行记录</p>
             )}
             {older.map((run) => (
-              <Collapsible key={run.id} className="schedule-previous">
-                <CollapsibleTrigger render={<Button variant="ghost" />}>
-                  <span className="grid min-w-0 gap-1 text-left">
-                    <time dateTime={run.startedAt}>
-                      {formatRunTime(run.startedAt)}
-                    </time>
-                    <span className="truncate text-xs text-muted-foreground">
-                      {run.error ||
-                        (run.result ? runPreview(run.result) : "聊天已删除")}
-                    </span>
-                  </span>
-                  <span>{statuses[run.status]}</span>
-                  <ChevronDown data-icon="inline-end" />
-                </CollapsibleTrigger>
-                <CollapsibleContent>
-                  <RunResult run={run} onOpenChat={onOpenChat} />
-                </CollapsibleContent>
-              </Collapsible>
+              <HistoryItem
+                key={run.id}
+                date={run.startedAt}
+                label={formatRunTime(run.startedAt)}
+                preview={
+                  run.error ||
+                  (run.result ? runPreview(run.result) : "聊天已删除")
+                }
+                status={statuses[run.status]}
+              >
+                <RunResult run={run} onOpenChat={onOpenChat} />
+              </HistoryItem>
             ))}
           </section>
         </>

@@ -1,11 +1,30 @@
-import type { MascotDiarySchedule } from "../../shared/contracts";
+import type {
+  MascotDiaryEntry,
+  MascotDiarySchedule,
+} from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mjs";
+import { trimmedDiaryContent } from "./diaryNotes";
 import { bad, boolean, text } from "./domain";
 import { writeMascotDiary } from "./mascotDiaryWriter";
 import { sendScheduledReminders } from "./reminders";
 import { runDueChats } from "./scheduledChats";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
+
+export async function recentDiaryEntries(db: DB, now: Date) {
+  // Saving a note removes its draft. Activity previews are not task output.
+  const { results } = await db
+    .prepare(
+      `SELECT date, content, source FROM mascot_diary_drafts WHERE date <= ?1
+       UNION ALL
+       SELECT note_key AS date, content, 'saved' FROM mascot_notes
+       WHERE note_key <= ?1 AND ${trimmedDiaryContent} <> ''
+       ORDER BY date DESC LIMIT 10`,
+    )
+    .bind(beijingDate(now))
+    .all<MascotDiaryEntry>();
+  return results;
+}
 
 export async function getDiarySchedule(
   db: DB,

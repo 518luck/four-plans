@@ -309,6 +309,12 @@ export interface MascotDiarySchedule {
   state: "idle" | "ai" | "fallback" | "saved";
 }
 
+export interface MascotDiaryEntry {
+  date: string;
+  content: string;
+  source: Exclude<MascotDiarySchedule["state"], "idle">;
+}
+
 export type ChatSchedule = { time: string } & (
   | { repeat: "once"; date: string }
   | { repeat: "daily" | "weekdays" }

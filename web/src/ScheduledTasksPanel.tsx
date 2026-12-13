@@ -27,7 +27,9 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import type {
+  MascotDiarySchedule,
   ScheduledChat,
   ScheduledChatRun,
   ScheduledTaskList,
@@ -37,6 +39,7 @@ import { ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
 import ConfirmDialog from "./ConfirmDialog";
 import DiaryScheduleDetails, { diaryDescription } from "./DiaryScheduleDetails";
+import DiaryScheduleEditor, { saveDiarySchedule } from "./DiaryScheduleEditor";
 import ScheduledChatEditor from "./ScheduledChatEditor";
 import ScheduledRunHistory from "./ScheduledRunHistory";
 import {
@@ -137,7 +140,7 @@ export default function ScheduledTasksPanel({
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState("all");
-  const [editor, setEditor] = useState<"create" | ScheduledChat>();
+  const [editor, setEditor] = useState<"create" | "diary" | ScheduledChat>();
   const [deleting, setDeleting] = useState<ScheduledChat>();
   const [pending, setPending] = useState<{
     id: string;
@@ -229,15 +232,46 @@ export default function ScheduledTasksPanel({
     refresh();
   }
 
+  function updateDiary(diary: MascotDiarySchedule) {
+    setData((previous) => previous && { ...previous, diary });
+  }
+
   async function act(
-    item: ScheduledChat,
+    item: ScheduledChat | MascotDiarySchedule,
     action: NonNullable<typeof pending>["action"],
   ) {
     if (pending) return;
-    const path = `${endpoint}/${item.id}`;
-    setPending({ id: item.id, action });
+    const id = "id" in item ? item.id : "mascot-diary";
+    const path = `${endpoint}/${id}`;
+    setPending({ id, action });
     setError("");
     try {
+      if (!("id" in item)) {
+        if (action === "toggle") {
+          updateDiary(await saveDiarySchedule(!item.enabled, item.time));
+        } else if (action === "run") {
+          const diary = await request<MascotDiarySchedule>(path + "/run", {
+            method: "POST",
+            body: jsonBody({}),
+            timeoutMs: 25_000,
+          });
+          updateDiary(diary);
+          if (
+            diary.state === "saved" ||
+            (diary.date === item.date && item.state !== "idle")
+          ) {
+            toast.add({
+              id: "mascot-diary-already-written",
+              type: "info",
+              title:
+                diary.state === "saved"
+                  ? "今天的日记已保存或清空，不会覆盖。"
+                  : "今天已经写过日记了，每天只写一次。",
+            });
+          }
+        }
+        return;
+      }
       if (action === "delete") {
         await request<void>(path, { method: "DELETE" });
         setData(
@@ -446,63 +480,63 @@ export default function ScheduledTasksPanel({
                 )}
               </p>
             </div>
-            {task && (
-              <>
-                <DropdownMenu>
-                  <DropdownMenuTrigger
-                    disabled={busy}
-                    render={
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="更多任务操作"
-                        title="更多任务操作"
-                      />
-                    }
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                disabled={busy}
+                render={
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="更多任务操作"
+                    title="更多任务操作"
+                  />
+                }
+              >
+                <Ellipsis />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="min-w-40">
+                <DropdownMenuGroup>
+                  <DropdownMenuItem
+                    onClick={() => void act(task ?? data.diary, "run")}
                   >
-                    <Ellipsis />
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="min-w-40">
-                    <DropdownMenuGroup>
-                      <DropdownMenuItem onClick={() => void act(task, "run")}>
-                        <Play /> 立即运行
-                      </DropdownMenuItem>
-                      {task.state !== "completed" && (
-                        <DropdownMenuItem
-                          onClick={() => void act(task, "toggle")}
-                        >
-                          {task.state === "active" ? (
-                            <>
-                              <Pause /> 暂停任务
-                            </>
-                          ) : (
-                            <>
-                              <Play /> 恢复任务
-                            </>
-                          )}
-                        </DropdownMenuItem>
+                    <Play /> 立即运行
+                  </DropdownMenuItem>
+                  {selected.state !== "completed" && (
+                    <DropdownMenuItem
+                      onClick={() => void act(task ?? data.diary, "toggle")}
+                    >
+                      {selected.state === "active" ? (
+                        <>
+                          <Pause /> 暂停任务
+                        </>
+                      ) : (
+                        <>
+                          <Play /> 恢复任务
+                        </>
                       )}
-                      <DropdownMenuItem
-                        variant="destructive"
-                        onClick={() => setDeleting(task)}
-                      >
-                        <Trash2 /> 删除任务
-                      </DropdownMenuItem>
-                    </DropdownMenuGroup>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="编辑任务"
-                  title="编辑任务"
-                  disabled={busy}
-                  onClick={() => setEditor(task)}
-                >
-                  <Pencil />
-                </Button>
-              </>
-            )}
+                    </DropdownMenuItem>
+                  )}
+                  {task && (
+                    <DropdownMenuItem
+                      variant="destructive"
+                      onClick={() => setDeleting(task)}
+                    >
+                      <Trash2 /> 删除任务
+                    </DropdownMenuItem>
+                  )}
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="编辑任务"
+              title="编辑任务"
+              disabled={busy}
+              onClick={() => setEditor(task ?? "diary")}
+            >
+              <Pencil />
+            </Button>
             <Button
               variant="ghost"
               size="icon-sm"
@@ -547,22 +581,38 @@ export default function ScheduledTasksPanel({
                   />
                 )}
               </>
+            ) : pending?.id === selected.id &&
+              pending.action === "run" &&
+              data.diary.state === "idle" ? (
+              <p className="ai-chat-wait" role="status">
+                <Spinner /> 正在写日记…
+              </p>
             ) : (
-              <DiaryScheduleDetails
-                schedule={data.diary}
-                mascotName={mascotName}
-                modelReady={config.bound}
-                onChange={(diary) =>
-                  setData((previous) => previous && { ...previous, diary })
-                }
-                onOpenDiary={onOpenDiary}
-                onUnauthorized={onUnauthorized}
-              />
+              visible && (
+                <DiaryScheduleDetails
+                  schedule={data.diary}
+                  onOpenDiary={onOpenDiary}
+                  onUnauthorized={onUnauthorized}
+                />
+              )
             )}
           </div>
         </aside>
       )}
-      {visible && editor && (
+      {visible && data && editor === "diary" && (
+        <DiaryScheduleEditor
+          schedule={data.diary}
+          mascotName={mascotName}
+          modelReady={config.bound}
+          onSaved={(diary) => {
+            updateDiary(diary);
+            setEditor(undefined);
+          }}
+          onClose={() => setEditor(undefined)}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
+      {visible && editor && editor !== "diary" && (
         <ScheduledChatEditor
           task={editor === "create" ? undefined : editor}
           config={config}

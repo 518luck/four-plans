@@ -166,6 +166,43 @@ test("diary scheduling is private, opt-in and limited to one Beijing day even af
   assert.equal(requests.length, 3);
 });
 
+test("diary task details show recent notes across months, respect edits and omit cleared notes and activity previews", async (t) => {
+  const { f, json, configure, run, requests, chat } = await diaryFixture(t);
+  const path = schedule + "/entries";
+  const entries = () => json("GET", path);
+  await json("GET", path, undefined, 401);
+  await f.setup();
+  await configure();
+  await f.now("2026-10-30T10:00:00Z");
+  await chat("这一天只有聊天记录");
+  assert.deepEqual(await entries(), []);
+
+  await f.now("2026-10-31T15:59:59Z");
+  await run();
+  const first = {
+    date: "2026-10-31",
+    source: "ai",
+    content: "那三块地砖，我还记得呢。",
+  };
+  await f.now("2026-10-31T16:00:00Z");
+  assert.deepEqual(await entries(), [first]);
+  await run();
+  const fallback = (await json("GET", diary)).note.content;
+  assert.deepEqual(await entries(), [
+    { date: "2026-11-01", source: "fallback", content: fallback },
+    first,
+  ]);
+  const content = "改过的日记\n第二行";
+  await json("PUT", diary, { version: 0, content });
+  assert.deepEqual(await entries(), [
+    { date: "2026-11-01", source: "saved", content },
+    first,
+  ]);
+  await json("PUT", diary, { version: 1, content: "　\n" });
+  assert.deepEqual(await entries(), [first]);
+  assert.equal(requests.length, 2);
+});
+
 test("diary uses only recent mascot user messages, tracks breaks and returns, and stays out of memory until saved", async (t) => {
   const { f, json, configure, run, requests, chats, chat } =
     await diaryFixture(t);

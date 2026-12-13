@@ -1,145 +1,140 @@
-import { useId, useState } from "react";
-import { BookOpen, PenLine } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { Separator } from "@/components/ui/separator";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
-import type { MascotDiarySchedule } from "../../shared/contracts";
-import { ApiError, jsonBody, request } from "./api";
-import TimePicker from "./TimePicker";
-
-const endpoint = "/api/scheduled-tasks/mascot-diary";
-const statusText = {
-  idle: "今天还没写",
-  ai: "今天已用 AI 写过便签",
-  fallback: "今天用了一句备用问候",
-  saved: "今天已编辑，不再自动写",
-};
+import type {
+  MascotDiaryEntry,
+  MascotDiarySchedule,
+} from "../../shared/contracts";
+import { ApiError, request } from "./api";
+import { HistoryItem, ResultPreview } from "./ScheduledRunHistory";
 
 export const diaryDescription =
   "聊过的日子，记下一件小事。没聊天时，也给你留一句问候。";
 
+const sources = { ai: "AI 便签", fallback: "备用问候", saved: "已保存" };
+
 export default function DiaryScheduleDetails({
   schedule,
-  mascotName,
-  modelReady,
-  onChange,
   onOpenDiary,
   onUnauthorized,
 }: {
   schedule: MascotDiarySchedule;
-  mascotName: string;
-  modelReady: boolean;
-  onChange: (schedule: MascotDiarySchedule) => void;
   onOpenDiary: () => void;
   onUnauthorized: () => void;
 }) {
-  const id = useId();
-  const [editedTime, setEditedTime] = useState<string>();
-  const [pending, setPending] = useState<"save" | "run">();
+  const [entries, setEntries] = useState<MascotDiaryEntry[]>();
   const [error, setError] = useState("");
-  const time = editedTime ?? schedule.time;
-  const busy = Boolean(pending);
-
-  async function submit(action: "save" | "run", enabled = schedule.enabled) {
-    if (busy) return;
-    setPending(action);
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
     setError("");
-    try {
-      const result =
-        action === "save"
-          ? await request<MascotDiarySchedule>(endpoint, {
-              method: "PUT",
-              body: jsonBody({ enabled, time }),
-            })
-          : await request<MascotDiarySchedule>(endpoint + "/run", {
-              method: "POST",
-              body: jsonBody({}),
-              timeoutMs: 25_000,
-            });
-      onChange(result);
-      if (action === "save") setEditedTime(undefined);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
-    } finally {
-      setPending(undefined);
-    }
+    void request<MascotDiaryEntry[]>(
+      "/api/scheduled-tasks/mascot-diary/entries",
+      { signal },
+    )
+      .then((result) => {
+        if (!signal.aborted) setEntries(result);
+      })
+      .catch((cause: Error) => {
+        if (signal.aborted) return;
+        if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
+        else setError(cause.message);
+      });
+    return () => controller.abort();
+  }, [schedule.date, schedule.state, revision, onUnauthorized]);
+
+  if (error)
+    return (
+      <Alert variant="destructive">
+        <AlertDescription>
+          {error}
+          <Button
+            variant="link"
+            size="sm"
+            onClick={() => setRevision((n) => n + 1)}
+          >
+            重试
+          </Button>
+        </AlertDescription>
+      </Alert>
+    );
+  if (!entries)
+    return (
+      <p className="ai-chat-wait" role="status">
+        <Spinner /> 正在读取日记…
+      </p>
+    );
+
+  const [latest, ...older] = entries;
+  const cleared = schedule.state === "saved" && latest?.date !== schedule.date;
+  const link = (
+    <Button variant="ghost" size="sm" onClick={onOpenDiary}>
+      查看日记墙 <ArrowUpRight data-icon="inline-end" />
+    </Button>
+  );
+  if (!latest)
+    return (
+      <Empty>
+        <EmptyHeader>
+          <EmptyTitle>{cleared ? "今天的日记已清空" : "还没有日记"}</EmptyTitle>
+          <EmptyDescription>
+            {cleared ? "今天不会再自动写入。" : diaryDescription}
+          </EmptyDescription>
+        </EmptyHeader>
+        {link}
+      </Empty>
+    );
+
+  function preview(entry: MascotDiaryEntry) {
+    return (
+      <div className="schedule-result">
+        <ResultPreview key={entry.date} link={link}>
+          <p className="whitespace-pre-wrap">{entry.content}</p>
+        </ResultPreview>
+      </div>
+    );
   }
 
   return (
-    <section className="schedule-diary">
-      <p>{diaryDescription}</p>
-      <FieldGroup className="schedule-fields">
-        <Field orientation="horizontal">
-          <FieldLabel htmlFor={id}>自动写{mascotName}日记</FieldLabel>
-          <Switch
-            id={id}
-            checked={schedule.enabled}
-            disabled={busy}
-            onCheckedChange={(enabled) => void submit("save", enabled)}
-          />
-        </Field>
-        <Field orientation="horizontal" data-disabled={busy}>
-          <FieldLabel htmlFor={id + "-time"}>每天</FieldLabel>
-          <span>北京时间</span>
-          <TimePicker
-            id={id + "-time"}
-            label="日记执行时间（北京时间）"
-            value={time}
-            disabled={busy}
-            onChange={setEditedTime}
-          />
-          {time !== schedule.time && (
-            <Button
-              size="sm"
-              disabled={busy}
-              onClick={() => void submit("save")}
-            >
-              保存时间
-            </Button>
-          )}
-        </Field>
-      </FieldGroup>
-      {error && (
-        <p className="ai-chat-catalog-error" role="alert">
-          {error}
-        </p>
-      )}
-      <div className="ai-chat-catalog-actions">
-        <span className="ai-chat-catalog-message" role="status">
-          {pending === "run"
-            ? "正在写便签…"
-            : pending === "save"
-              ? "正在保存…"
-              : statusText[schedule.state]}
-        </span>
-        {schedule.state === "idle" ? (
-          <Button
-            variant="outline"
-            size="sm"
-            disabled={busy}
-            onClick={() => void submit("run")}
+    <>
+      {cleared && <p className="schedule-meta">今天的日记已清空。</p>}
+      <section>
+        <h3 className="schedule-meta">
+          {latest.source === "saved" ? "已保存的日记" : "上次运行"}
+          <time dateTime={latest.date}>{latest.date}</time>
+        </h3>
+        {preview(latest)}
+      </section>
+      <Separator />
+      <section>
+        <h3 className="schedule-meta">
+          {older.some((entry) => entry.source === "saved")
+            ? "历史日记"
+            : "历史运行记录"}
+        </h3>
+        {!older.length && <p className="schedule-meta">暂无历史运行记录</p>}
+        {older.map((entry) => (
+          <HistoryItem
+            key={entry.date}
+            date={entry.date}
+            label={entry.date}
+            preview={entry.content.trimStart().split("\n", 1)[0]}
+            status={sources[entry.source]}
           >
-            {pending === "run" ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <PenLine data-icon="inline-start" />
-            )}
-            今天写一篇
-          </Button>
-        ) : (
-          <Button variant="outline" size="sm" onClick={onOpenDiary}>
-            <BookOpen data-icon="inline-start" /> 查看日记
-          </Button>
-        )}
-      </div>
-      <p className="ai-chat-catalog-note">
-        {modelReady
-          ? `助手模型会参考你近 14 天发给${mascotName}的消息（最多 8 条），按当前性格写，尽量避开写过的内容。生成失败时会留下备用问候。`
-          : "还没选择聊天模型，将使用备用短句。可在「助手配置」里选择模型。"}
-        手动和定时合计每天最多写一次。你保存或清空的日记不会被覆盖。
-      </p>
-    </section>
+            {preview(entry)}
+          </HistoryItem>
+        ))}
+      </section>
+    </>
   );
 }

@@ -6,6 +6,7 @@ import {
 import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
 import {
   getDiarySchedule,
+  recentDiaryEntries,
   runDiaryTask,
   runScheduledTasks,
   saveDiarySchedule,
@@ -703,6 +704,11 @@ async function api(request: Request, env: Env): Promise<Response> {
       return json(await saveDiarySchedule(db, now, body));
     }
   }
+  if (
+    path === "/api/scheduled-tasks/mascot-diary/entries" &&
+    request.method === "GET"
+  )
+    return json(await recentDiaryEntries(db, now));
   if (
     path === "/api/scheduled-tasks/mascot-diary/run" &&
     request.method === "POST"
