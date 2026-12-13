@@ -11,12 +11,13 @@ import { groupByDay, money } from "./savings";
 
 const filters = [
   { value: "all", label: "全部收支" },
-  { value: "fixed", label: "固定支出" },
-  { value: "variable", label: "非固定支出" },
+  { value: "fixed", label: "周期支出" },
+  { value: "variable", label: "普通支出" },
   { value: "income", label: "收入" },
 ] as const;
 
 export default function SavingsLedger({
+  pending,
   overview,
   settings,
   onStartEntry,
@@ -28,6 +29,7 @@ export default function SavingsLedger({
   onEdit,
   onDelete,
 }: {
+  pending: ReactNode;
   overview: ReactNode;
   settings: ReactNode;
   onStartEntry: () => void;
@@ -68,6 +70,7 @@ export default function SavingsLedger({
                 onSaved(date.slice(0, 7));
               }}
             />
+            {pending}
           </div>
           <div className="savings-summary min-w-0">{overview}</div>
         </div>
@@ -166,7 +169,7 @@ export default function SavingsLedger({
                             <span className="font-medium">{item.category}</span>
                             {!income && (
                               <span className="text-xs text-muted-foreground">
-                                {item.kind === "fixed" ? "固定" : "非固定"}
+                                {item.kind === "fixed" ? "周期" : "普通"}
                               </span>
                             )}
                           </span>

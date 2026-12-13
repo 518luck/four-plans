@@ -5,6 +5,12 @@ import {
   type SavingsState,
 } from "../../shared/contracts.ts";
 
+export const frequencies = [
+  { value: "daily", label: "每天" },
+  { value: "weekdays", label: "周一至周五" },
+  { value: "monthly", label: "每月" },
+] as const;
+
 export function parseCents(value: string): number | null {
   const match = /^(\d+)(?:\.(\d{1,2}))?$/.exec(value.trim());
   if (!match) return null;

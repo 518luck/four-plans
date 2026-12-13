@@ -19,17 +19,19 @@ import {
   type SavingsAsset,
   type SavingsEntry,
   type SavingsSalary,
+  type SavingsRule,
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import DatePicker from "./DatePicker";
 import Modal from "./Modal";
 import SelectField from "./SelectField";
-import { money, readAmount } from "./savings";
+import { money, readAmount, parseCents, frequencies } from "./savings";
 
 export type SavingsEditorTarget =
   | { type: "entries"; item: SavingsEntry; remove?: boolean }
   | { type: "entries"; item?: undefined; date: string; salaryCents: number }
+  | { type: "rules"; item?: SavingsRule }
   | { type: "assets"; item?: SavingsAsset }
   | { type: "salary"; item?: SavingsSalary };
 
@@ -61,22 +63,32 @@ export default function SavingsEditor({
   const preset = target.type === "entries" && !target.item ? target : undefined;
   const entry = type === "entries" ? item : undefined;
   const asset = type === "assets" ? item : undefined;
+  const rule = type === "rules" ? item : undefined;
+  const [frequency, setFrequency] = useState<SavingsRule["frequency"]>(
+    rule?.frequency ?? "daily",
+  );
+  const [maximum, setMaximum] = useState(
+    rule?.maxCents ? (rule.maxCents / 100).toFixed(2) : "",
+  );
   const initial = item?.amountCents ?? (preset?.salaryCents || undefined);
   const [amount, setAmount] = useState(
     initial === undefined ? "" : (initial / 100).toFixed(2),
   );
-  const [date, setDate] = useState(entry?.date ?? preset?.date ?? "");
+  const [date, setDate] = useState(
+    rule?.startDate ??
+      entry?.date ??
+      preset?.date ??
+      (type === "rules" ? today : ""),
+  );
   const [income, setIncome] = useState(
     Boolean(preset || entry?.kind === "income"),
   );
-  const [fixed, setFixed] = useState(
-    entry?.kind === "fixed" || asset?.kind === "fixed",
-  );
+  const [fixed, setFixed] = useState(asset?.kind === "fixed");
   const [category, setCategory] = useState<SavingsEntry["category"]>(
-    entry?.category ?? (preset ? "工资" : "餐饮"),
+    rule?.category ?? entry?.category ?? (preset ? "工资" : "餐饮"),
   );
   const [note, setNote] = useState(entry?.note ?? "");
-  const [name, setName] = useState(asset?.name ?? "");
+  const [name, setName] = useState(rule?.name ?? asset?.name ?? "");
   const [payday, setPayday] = useState(
     type === "salary" && item ? String(item.payday) : "",
   );
@@ -84,16 +96,20 @@ export default function SavingsEditor({
   const [confirm, setConfirm] = useState(false);
   const [error, setError] = useState("");
   const [amountError, setAmountError] = useState("");
-  const label =
-    type === "salary" ? "工资设置" : type === "assets" ? "存款" : "收支";
+  const label = {
+    salary: "工资设置",
+    assets: "存款",
+    entries: "收支",
+    rules: "周期支出",
+  }[type];
   const title =
     type === "salary"
       ? label
       : item
         ? "编辑" + label
-        : type === "assets"
-          ? "添加存款"
-          : "记录工资";
+        : preset
+          ? "记录工资"
+          : "添加" + label;
   const path =
     "/api/savings/" + type + (item && "id" in item ? "/" + item.id : "");
 
@@ -104,20 +120,35 @@ export default function SavingsEditor({
       setAmountError(error);
       return;
     }
+    const maxCents = maximum.trim() ? parseCents(maximum) : null;
+    if (
+      !remove &&
+      maximum.trim() &&
+      (!maxCents || maxCents <= (amountCents ?? 0))
+    ) {
+      setError("上限应大于每次金额，最多保留两位小数");
+      return;
+    }
     setError("");
     setSaving(true);
     try {
       const fields =
         type === "salary"
           ? { payday: Number(payday) }
-          : type === "assets"
-            ? { name, kind: fixed ? "fixed" : "liquid" }
-            : {
-                category,
-                note,
-                date,
-                kind: income ? "income" : fixed ? "fixed" : "variable",
-              };
+          : type === "rules"
+            ? { name, frequency, startDate: date, category, maxCents }
+            : type === "assets"
+              ? { name, kind: fixed ? "fixed" : "liquid" }
+              : {
+                  category,
+                  note,
+                  date,
+                  kind: income
+                    ? "income"
+                    : entry?.kind === "fixed"
+                      ? "fixed"
+                      : "variable",
+                };
       await request<void>(path, {
         method: remove ? "DELETE" : item ? "PUT" : "POST",
         body: jsonBody({
@@ -151,7 +182,9 @@ export default function SavingsEditor({
       description={
         type === "salary"
           ? "删除设置后，已记录的工资仍会保留。"
-          : `${entry ? entry.date + " " + entry.category : asset?.name} · ${money(item.amountCents)}，删除后无法恢复。`
+          : type === "rules"
+            ? `删除「${rule?.name}」后，待记项目会移除，已入账的收支保留。`
+            : `${entry ? entry.date + " " + entry.category : asset?.name} · ${money(item.amountCents)}，删除后无法恢复。`
       }
       action="确认删除"
       busy={saving}
@@ -192,14 +225,20 @@ export default function SavingsEditor({
                 </ToggleGroupItem>
               </ToggleGroup>
             )}
-            {type === "assets" && (
+            {(type === "assets" || type === "rules") && (
               <Field>
-                <FieldLabel htmlFor="savings-name">存款名称</FieldLabel>
+                <FieldLabel htmlFor="savings-name">
+                  {type === "rules" ? "支出名称" : "存款名称"}
+                </FieldLabel>
                 <Input
                   id="savings-name"
                   data-autofocus
                   value={name}
-                  placeholder="工行定期、日常账户等"
+                  placeholder={
+                    type === "rules"
+                      ? "房租、午饭、通勤等"
+                      : "工行定期、日常账户等"
+                  }
                   maxLength={SAVINGS_NAME_LIMIT}
                   required
                   onChange={(e) => setName(e.target.value)}
@@ -212,12 +251,16 @@ export default function SavingsEditor({
                   ? "到手月薪"
                   : type === "assets"
                     ? "当前余额"
-                    : "金额"}
+                    : type === "rules"
+                      ? "每次金额"
+                      : "金额"}
                 （元）
               </FieldLabel>
               <Input
                 id="savings-amount"
-                data-autofocus={type !== "assets" || undefined}
+                data-autofocus={
+                  (type !== "assets" && type !== "rules") || undefined
+                }
                 value={amount}
                 placeholder="0.00"
                 autoComplete="off"
@@ -231,7 +274,42 @@ export default function SavingsEditor({
               />
               {amountError && <FieldError>{amountError}</FieldError>}
             </Field>
-            {type === "entries" && (
+            {type === "rules" && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="rule-max">
+                    金额上限（元，选填）
+                  </FieldLabel>
+                  <Input
+                    id="rule-max"
+                    value={maximum}
+                    inputMode="decimal"
+                    placeholder="固定金额留空"
+                    onChange={(e) => setMaximum(e.target.value)}
+                  />
+                  <FieldDescription>
+                    例如饭钱每天 10～20 元，每次金额填 10，上限填
+                    20。入账时填写实际金额。
+                  </FieldDescription>
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="rule-frequency">重复频率</FieldLabel>
+                  <SelectField
+                    id="rule-frequency"
+                    items={frequencies}
+                    value={frequency}
+                    onValueChange={setFrequency}
+                    disabled={saving}
+                  />
+                  {frequency === "monthly" && (
+                    <FieldDescription>
+                      每月按开始日期的日号列出，遇到短月取月末。
+                    </FieldDescription>
+                  )}
+                </Field>
+              </>
+            )}
+            {(type === "entries" || type === "rules") && (
               <FieldGroup className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-3 max-[370px]:grid-cols-1">
                 <Field>
                   <FieldLabel htmlFor="savings-category">分类</FieldLabel>
@@ -244,30 +322,36 @@ export default function SavingsEditor({
                   />
                 </Field>
                 <DatePicker
-                  label={income && category === "工资" ? "实际发薪日" : "日期"}
+                  label={
+                    type === "rules"
+                      ? "开始日期"
+                      : income && category === "工资"
+                        ? "实际发薪日"
+                        : "日期"
+                  }
                   value={date}
-                  max={today}
+                  max={type === "rules" ? undefined : today}
                   onChange={setDate}
                   disabled={saving}
                 />
               </FieldGroup>
             )}
-            {(type === "assets" || (type === "entries" && !income)) && (
+            {type === "assets" && (
               <ToggleGroup
                 variant="outline"
                 spacing={0}
                 className="w-full"
-                aria-label={type === "assets" ? "存款类型" : "支出类型"}
+                aria-label="存款类型"
                 value={[fixed ? "fixed" : "flexible"]}
                 onValueChange={([value]) => {
                   if (value) setFixed(value === "fixed");
                 }}
               >
                 <ToggleGroupItem className="flex-1" value="flexible">
-                  {type === "assets" ? "灵活存款" : "非固定支出"}
+                  灵活存款
                 </ToggleGroupItem>
                 <ToggleGroupItem className="flex-1" value="fixed">
-                  {type === "assets" ? "固定积蓄" : "固定支出"}
+                  固定积蓄
                 </ToggleGroupItem>
               </ToggleGroup>
             )}

@@ -6,14 +6,63 @@ import {
   SAVINGS_NOTE_LIMIT,
   type SavingsAsset,
   type SavingsEntry,
+  type SavingsRule,
   type SavingsSalary,
   type SavingsState,
 } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { input, randomToken } from "./auth";
-import { bad, HttpError, parseDate, text } from "./domain";
+import { bad, HttpError, integer, parseDate, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
+
+function dueDates(month: string, today: string, rules: SavingsRule[]) {
+  const end = parseDate(month + "-01");
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  const last = end.getUTCDate();
+  const pending: SavingsState["pending"] = [];
+  for (let day = last; day >= 1; day--) {
+    const date = month + "-" + String(day).padStart(2, "0");
+    if (date > today) continue;
+    const weekday = new Date(date).getUTCDay();
+    for (const rule of rules) {
+      if (date < rule.startDate) continue;
+      if (rule.frequency === "weekdays" && (weekday === 0 || weekday === 6))
+        continue;
+      if (
+        rule.frequency === "monthly" &&
+        day !== Math.min(last, Number(rule.startDate.slice(-2)))
+      )
+        continue;
+      pending.push({ ruleId: rule.id, date });
+    }
+  }
+  return pending;
+}
+
+async function loadPending(db: DB, month: string, today: string) {
+  const start = month + "-01";
+  const [rules, posted] = await Promise.all([
+    db
+      .prepare(
+        `SELECT id, name, category, frequency, start_date AS startDate,
+      amount_cents AS amountCents, max_cents AS maxCents, version
+      FROM savings_rules ORDER BY id DESC`,
+      )
+      .all<SavingsRule>(),
+    db
+      .prepare(
+        "SELECT rule_id AS ruleId, due_date AS date FROM savings_entries WHERE due_date BETWEEN ? AND ?",
+      )
+      .bind(start, month + "-31")
+      .all<{ ruleId: number; date: string }>(),
+  ]);
+  const done = new Set(posted.results.map((p) => p.ruleId + ":" + p.date));
+  const pending = dueDates(month, today, rules.results).filter(
+    (p) => !done.has(p.ruleId + ":" + p.date),
+  );
+  return { pending, rules: rules.results };
+}
 
 async function loadSavings(
   db: DB,
@@ -23,7 +72,7 @@ async function loadSavings(
   const start = `${month}-01`;
   parseDate(start);
   if (start > today) bad("请选择本月或更早的月份");
-  const [entries, assets, salary] = await Promise.all([
+  const [entries, assets, salary, checklist] = await Promise.all([
     db
       .prepare(
         `SELECT id, date, kind, category, note, amount_cents AS amountCents, version
@@ -43,8 +92,15 @@ async function loadSavings(
         "SELECT amount_cents AS amountCents, payday, version FROM savings_salary",
       )
       .first<SavingsSalary>(),
+    loadPending(db, month, today),
   ]);
-  return { month, entries: entries.results, assets: assets.results, salary };
+  return {
+    month,
+    ...checklist,
+    entries: entries.results,
+    assets: assets.results,
+    salary,
+  };
 }
 
 function cents(value: unknown, allowZero = false) {
@@ -103,6 +159,93 @@ async function saveEntry(
         .prepare(
           `INSERT INTO savings_entries(date, kind, category, note, amount_cents, version)
          VALUES(?, ?, ?, ?, ?, ?)`,
+        )
+        .bind(...values);
+}
+
+async function postPending(db: DB, request: Request, today: string) {
+  const { month, items } = await input(request, ["month", "items"]);
+  if (!Array.isArray(items) || !items.length) return bad("请选择待记支出");
+  const state = await loadPending(db, text(month), today);
+  const due = new Set(state.pending.map((p) => p.ruleId + ":" + p.date));
+  const rows = items.map((item) => {
+    const ruleId = integer(item?.ruleId);
+    const date = text(item.date);
+    const version = text(item.version);
+    if (
+      !due.delete(ruleId + ":" + date) ||
+      !state.rules.some((r) => r.id === ruleId && r.version === version)
+    )
+      throw new HttpError(409, "待记支出已变化，请重新核对", "conflict");
+    return {
+      ruleId,
+      date,
+      version,
+      amount: cents(item.amountCents),
+      token: randomToken(16),
+    };
+  });
+  // Only insert if every selected occurrence is still pending and its rule is unchanged.
+  return db
+    .prepare(
+      `WITH selected AS (
+    SELECT r.id, r.category, r.name, j.value ->> '$.date' AS due,
+      j.value ->> '$.amount' AS amount, j.value ->> '$.token' AS token
+    FROM json_each(?) j JOIN savings_rules r
+      ON r.id = (j.value ->> '$.ruleId') AND r.version = (j.value ->> '$.version')
+    WHERE NOT EXISTS (SELECT 1 FROM savings_entries e
+      WHERE e.rule_id = r.id AND e.due_date = (j.value ->> '$.date'))
+  )
+  INSERT INTO savings_entries(date,kind,category,note,amount_cents,version,rule_id,due_date)
+  SELECT due,'fixed',category,name,amount,token,id,due FROM selected
+  WHERE (SELECT count(*) FROM selected) = ?`,
+    )
+    .bind(JSON.stringify(rows), rows.length);
+}
+
+async function saveRule(db: DB, request: Request, id?: number) {
+  const body = await input(request, [
+    "name",
+    "category",
+    "frequency",
+    "startDate",
+    "amountCents",
+    "maxCents",
+    ...(id ? ["version"] : []),
+  ]);
+  const name = text(body.name).trim();
+  if (!name || name.length > SAVINGS_NAME_LIMIT) bad("请输入有效的支出名称");
+  const category = text(body.category);
+  if (!EXPENSE_CATEGORIES.some((value) => value === category))
+    bad("请选择支出分类");
+  const frequency = text(body.frequency);
+  if (!["daily", "weekdays", "monthly"].includes(frequency))
+    bad("请选择重复频率");
+  const startDate = text(body.startDate);
+  parseDate(startDate);
+  const amount = cents(body.amountCents);
+  const max = body.maxCents == null ? null : cents(body.maxCents);
+  if (max !== null && max <= amount) bad("金额上限应大于下限");
+  const values = [
+    name,
+    category,
+    frequency,
+    startDate,
+    amount,
+    max,
+    randomToken(16),
+  ];
+  return id
+    ? db
+        .prepare(
+          `UPDATE savings_rules SET name=?, category=?, frequency=?, start_date=?,
+       amount_cents=?, max_cents=?, version=? WHERE id=? AND version=?`,
+        )
+        .bind(...values, id, text(body.version))
+    : db
+        .prepare(
+          `INSERT INTO savings_rules(name, category, frequency, start_date,
+       amount_cents, max_cents, version) VALUES(?, ?, ?, ?, ?, ?, ?)`,
         )
         .bind(...values);
 }
@@ -175,7 +318,7 @@ export async function savingsRoute(
     return Response.json(await loadSavings(db, month, today));
   }
 
-  const match = /^\/(entries|assets)(?:\/([1-9]\d*))?$/.exec(path);
+  const match = /^\/(entries|assets|rules)(?:\/([1-9]\d*))?$/.exec(path);
   const id = match?.[2] ? Number(match[2]) : undefined;
   const salary = path === "/salary";
   const { method } = request;
@@ -186,17 +329,23 @@ export async function savingsRoute(
       ? "savings_salary"
       : match?.[1] === "entries"
         ? "savings_entries"
-        : "savings_assets";
+        : match?.[1] === "rules"
+          ? "savings_rules"
+          : "savings_assets";
     statement = db
       .prepare(`DELETE FROM ${table} WHERE id=? AND version=?`)
       .bind(id ?? 1, text(version));
+  } else if (path === "/pending" && method === "POST") {
+    statement = await postPending(db, request, today);
   } else if (salary && (method === "POST" || method === "PUT")) {
     statement = await saveSalary(db, request);
   } else if (match && (id ? method === "PUT" : method === "POST")) {
     statement =
       match[1] === "entries"
         ? await saveEntry(db, request, id, today)
-        : await saveAsset(db, request, id);
+        : match[1] === "rules"
+          ? await saveRule(db, request, id)
+          : await saveAsset(db, request, id);
   } else {
     throw new HttpError(404, "接口不存在", "not_found");
   }

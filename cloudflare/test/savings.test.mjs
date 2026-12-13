@@ -38,6 +38,8 @@ test("savings requires a session and keeps the ledger separate from deposits, sa
   await f.setup();
   assert.deepEqual(await read(f), {
     month: "2026-10",
+    pending: [],
+    rules: [],
     entries: [],
     assets: [],
     salary: null,
@@ -195,6 +197,8 @@ test("reject invalid dates, fractional cents, mismatched income and expense type
   await write(f, "POST", "/salary", { ...salary, amountCents: 0 }, 400);
   assert.deepEqual(await read(f), {
     month: "2026-10",
+    pending: [],
+    rules: [],
     entries: [],
     assets: [],
     salary: null,
@@ -212,8 +216,103 @@ test("adding the savings tables preserves an existing account and its plans", as
       "utf8",
     ),
   );
+  await write(f, "POST", "/entries", { ...entry, kind: "fixed" });
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0047_savings_rules.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   await write(f, "POST", "/entries", entry);
-  assert.equal((await read(f)).entries.length, 1);
+  const upgraded = await read(f);
+  assert.deepEqual(
+    upgraded.entries.map((e) => e.kind),
+    ["variable", "fixed"],
+  );
+  assert.deepEqual(upgraded.pending, []);
   const board = await f.board();
   assert.equal(board.buckets.today[0].id, task.id);
+});
+
+test("expense rules produce a checklist, only confirmed actuals change the ledger", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const lunch = {
+    name: "午饭",
+    category: "餐饮",
+    frequency: "daily",
+    startDate: "2026-10-12",
+    amountCents: 1000,
+    maxCents: 2000,
+  };
+  const rent = {
+    name: "房租",
+    category: "房租",
+    frequency: "monthly",
+    startDate: "2026-01-31",
+    amountCents: 230000,
+  };
+  for (const patch of [
+    { maxCents: 900 },
+    { startDate: "2026-02-29" },
+    { frequency: "never" },
+    { category: "工资" },
+  ])
+    await write(f, "POST", "/rules", { ...lunch, ...patch }, 400);
+  for (const rule of [
+    rent,
+    lunch,
+    { ...rent, name: "通勤", frequency: "weekdays", startDate: "2026-10-10" },
+  ])
+    await write(f, "POST", "/rules", rule);
+  const { entries, rules, pending } = await read(f);
+  const [commute, food, house] = rules;
+  assert.deepEqual(entries, []);
+  assert.deepEqual((await read(f, "2026-02")).pending, [
+    { ruleId: house.id, date: "2026-02-28" },
+  ]);
+  assert.deepEqual(
+    pending.map((p) => p.date),
+    ["2026-10-13", "2026-10-13", "2026-10-12", "2026-10-12"],
+  );
+  const items = [
+    { ...pending[0], version: commute.version, amountCents: 600 },
+    { ...pending[1], version: food.version, amountCents: 1750 },
+  ];
+  const month = "2026-10";
+  await write(
+    f,
+    "POST",
+    "/pending",
+    { month, items: [items[0], { ...items[1], amountCents: 0 }] },
+    400,
+  );
+  assert.equal((await read(f)).entries.length, 0);
+  await write(f, "POST", "/pending", { month, items });
+  await write(f, "POST", "/pending", { month, items }, 409);
+  const posted = await read(f);
+  assert.equal(posted.pending.length, 2);
+  assert.deepEqual(
+    posted.entries.map((e) => e.amountCents).sort((a, b) => a - b),
+    [600, 1750],
+  );
+  assert.ok(posted.entries.every((e) => e.kind === "fixed"));
+  await write(f, "PUT", "/rules/" + food.id, {
+    ...lunch,
+    name: "晚饭",
+    version: food.version,
+  });
+  await write(
+    f,
+    "POST",
+    "/pending",
+    { month, items: [{ ...items[1], date: "2026-10-12" }] },
+    409,
+  );
+  await write(f, "DELETE", "/rules/" + commute.id, {
+    version: commute.version,
+  });
+  assert.deepEqual((await read(f)).entries, posted.entries);
+  assert.equal((await read(f)).pending.length, 1);
 });

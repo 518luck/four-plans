@@ -9,6 +9,7 @@ import { ApiError, request } from "./api";
 import DatePicker from "./DatePicker";
 import SalaryClock from "./SalaryClock";
 import SavingsEditor, { type SavingsEditorTarget } from "./SavingsEditor";
+import { PendingExpenses, SavingsRules } from "./SavingsRules";
 import SavingsLedger from "./SavingsLedger";
 import {
   MonthOverview,
@@ -59,7 +60,7 @@ export default function SavingsPage({
         else setError(cause.message);
       });
     return () => controller.abort();
-  }, [month, revision, onUnauthorized]);
+  }, [month, today, revision, onUnauthorized]);
 
   function chooseMonth(next: string) {
     setSelected(next === currentMonth ? "" : next);
@@ -147,9 +148,24 @@ export default function SavingsPage({
             }
             onEdit={(item) => setEditor({ type: "entries", item })}
             onStartEntry={() => setTab("entry")}
+            pending={
+              <PendingExpenses
+                state={state}
+                onUnauthorized={onUnauthorized}
+                onConflict={reload}
+                onSaved={() => {
+                  reload();
+                  onNotify("已确认入账");
+                }}
+              />
+            }
             overview={<MonthOverview summary={summary} />}
             settings={
               <>
+                <SavingsRules
+                  rules={state.rules}
+                  onOpen={(item) => setEditor({ type: "rules", item })}
+                />
                 <SalaryClock
                   summary={summary}
                   salary={state.salary}

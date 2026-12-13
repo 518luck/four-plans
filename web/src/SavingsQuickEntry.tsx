@@ -29,13 +29,7 @@ import {
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
-import {
-  Field,
-  FieldError,
-  FieldGroup,
-  FieldLabel,
-} from "@/components/ui/field";
+import { Field, FieldError, FieldGroup } from "@/components/ui/field";
 import {
   InputGroup,
   InputGroupAddon,
@@ -264,18 +258,6 @@ export default function SavingsQuickEntry({
                 <PencilLine aria-hidden="true" />
               </InputGroupAddon>
             </InputGroup>
-            {!income && (
-              <FieldLabel className="min-w-max max-w-max cursor-pointer py-2">
-                <Checkbox
-                  checked={kind === "fixed"}
-                  onCheckedChange={(fixed) =>
-                    setKind(fixed ? "fixed" : "variable")
-                  }
-                  disabled={saving}
-                />
-                固定支出
-              </FieldLabel>
-            )}
           </Field>
           {error && (
             <Alert variant="destructive">

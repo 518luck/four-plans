@@ -705,7 +705,20 @@ export interface SavingsSalary {
   payday: number;
 }
 
+export interface SavingsRule {
+  id: number;
+  version: string;
+  name: string;
+  category: (typeof EXPENSE_CATEGORIES)[number];
+  frequency: "daily" | "weekdays" | "monthly";
+  startDate: string;
+  amountCents: number;
+  maxCents: number | null;
+}
+
 export interface SavingsState {
+  rules: SavingsRule[];
+  pending: { ruleId: number; date: string }[];
   month: string;
   entries: SavingsEntry[];
   assets: SavingsAsset[];

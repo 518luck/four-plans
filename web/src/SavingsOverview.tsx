@@ -67,8 +67,8 @@ export function MonthOverview({ summary }: { summary: MonthSummary }) {
             <span style={{ width: (variable / expense) * 100 + "%" }} />
           </div>
           <div className="savings-legend">
-            <span>固定支出 {money(fixed)}</span>
-            <span>非固定支出 {money(variable)}</span>
+            <span>周期支出 {money(fixed)}</span>
+            <span>普通支出 {money(variable)}</span>
           </div>
         </div>
       )}
