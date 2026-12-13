@@ -10,6 +10,7 @@ import {
   runScheduledTasks,
   saveDiarySchedule,
 } from "./scheduledTasks";
+import { scheduledChatRoute } from "./scheduledChatRoutes";
 import {
   createPersonalDiary,
   diaryDate,
@@ -18,6 +19,12 @@ import {
   saveMascotDiaryNote,
   savePersonalDiary,
 } from "./diaryNotes";
+import {
+  deleteLifeMapFlag,
+  loadLifeMap,
+  saveLifeMapFlag,
+  saveLifeMapScene,
+} from "./lifeMap";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   type AiChatStreamEvent,
@@ -110,6 +117,7 @@ import {
   setAiChatRoleEnabled,
 } from "./aiChatRoles";
 import { listChatTools, setChatToolMode } from "./chatTools";
+import { discoverSkills, previewSkill } from "./clawHub";
 import {
   createAiChatSkill,
   importAiChatSkill,
@@ -184,7 +192,7 @@ function streamAiChatSend(
       output!.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
     }
 
-    void sendAiChatMessage(db, body, now, sessionToken, signal, (text) =>
+    void sendAiChatMessage(db, body, now, { sessionToken }, signal, (text) =>
       emit({ type: "delta", text }),
     )
       .then((result) => emit({ type: "done", result }))
@@ -634,6 +642,26 @@ async function api(request: Request, env: Env): Promise<Response> {
     const body = await input(request, ["text", "preview"], 32 * 1024);
     return synthesizeSpeech(db, body, request.signal);
   }
+  if (path === "/api/life-map" && request.method === "GET")
+    return json(await loadLifeMap(db));
+  if (path === "/api/life-map/scene" && request.method === "PUT") {
+    const { scene } = await input(request, ["scene"]);
+    return json(await saveLifeMapScene(db, scene, stamp));
+  }
+  if (path === "/api/life-map/flags" && request.method === "POST")
+    return json(await saveLifeMapFlag(db, request, now), 201);
+  const flag = /^\/api\/life-map\/flags\/(\d+)$/.exec(path);
+  if (flag) {
+    const id = Number(flag[1]);
+    if (!Number.isSafeInteger(id) || id < 1) bad("小旗编号无效");
+    if (request.method === "PATCH")
+      return json(await saveLifeMapFlag(db, request, now, id));
+    if (request.method === "DELETE") {
+      const { version } = await input(request, ["version"]);
+      await deleteLifeMapFlag(db, id, integer(version));
+      return new Response(null, { status: 204 });
+    }
+  }
   if (path === "/api/diary/entries" && request.method === "GET") {
     return json(
       await listPersonalDiaryPage(
@@ -682,6 +710,11 @@ async function api(request: Request, env: Env): Promise<Response> {
     await input(request, []);
     return json(await runDiaryTask(db, now, "manual"));
   }
+  if (
+    path === "/api/scheduled-tasks" ||
+    path.startsWith("/api/scheduled-tasks/")
+  )
+    return scheduledChatRoute(request, db, now, url);
   if (path === "/api/assistant/diary") {
     const month = url.searchParams.get("month");
     if (request.method === "GET" && month !== null)
@@ -772,6 +805,17 @@ async function api(request: Request, env: Env): Promise<Response> {
     );
     return json(await saveAiChatRole(db, body, chatRole[1]));
   }
+  if (path === "/api/chat/skills/discover" && request.method === "GET") {
+    const result = await discoverSkills(
+      url.searchParams.get("q") ?? "",
+      request.signal,
+    );
+    return Response.json(result, {
+      headers: { "Cache-Control": "private, max-age=60" },
+    });
+  }
+  if (path === "/api/chat/skills/preview" && request.method === "GET")
+    return json(await previewSkill(url.searchParams, request.signal));
   if (path === "/api/chat/skills") {
     if (request.method === "GET")
       return json({ skills: await listAiChatSkills(db) });
@@ -851,7 +895,7 @@ async function api(request: Request, env: Env): Promise<Response> {
         db,
         body,
         now,
-        cookieToken(request),
+        { sessionToken: cookieToken(request) },
         request.signal,
       ),
     );
@@ -963,6 +1007,7 @@ async function api(request: Request, env: Env): Promise<Response> {
       exportedAt: stamp,
       tasks: (await readTasks(db)).filter((t) => !t.deletedAt),
       taskTags: await listTaskTags(db),
+      lifeMap: await loadLifeMap(db),
       recurringPlans: await listRecurringPlans(db, schedule.date),
       quit: await exportQuitState(db, now),
     });

@@ -1,252 +1,587 @@
-import { useEffect, useId, useState } from "react";
-import { BookOpen, Info, NotebookPen, PenLine } from "lucide-react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import {
+  AlarmClock,
+  CalendarDays,
+  CalendarRange,
+  Clock3,
+  Ellipsis,
+  ListFilter,
+  NotebookPen,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  Repeat2,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
-import { Switch } from "@/components/ui/switch";
-import type { MascotDiarySchedule } from "../../shared/contracts";
-import { addDays } from "../../shared/planDates.mts";
+import type {
+  ScheduledChat,
+  ScheduledChatRun,
+  ScheduledTaskList,
+} from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
-import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
+import { ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
+import ConfirmDialog from "./ConfirmDialog";
+import DiaryScheduleDetails, { diaryDescription } from "./DiaryScheduleDetails";
+import ScheduledChatEditor from "./ScheduledChatEditor";
+import ScheduledRunHistory from "./ScheduledRunHistory";
+import {
+  diaryNextRun,
+  formatRunTime,
+  nextRunLabel,
+  repeatLabel,
+  states,
+} from "./scheduledChatView";
+import type { MascotSettingsState } from "./useMascotSettings";
+import "./scheduled-tasks.css";
 
-const endpoint = "/api/scheduled-tasks/mascot-diary";
-const description = "聊过的日子，记下一件小事。没聊天时，也给你留一句问候。";
-const statusText = {
-  idle: "今天还没写",
-  ai: "今天已用 AI 写过便签",
-  fallback: "今天用了一句备用问候",
-  saved: "今天已编辑，不再自动写",
+const endpoint = "/api/scheduled-tasks";
+const icons = {
+  once: AlarmClock,
+  daily: Clock3,
+  weekdays: Repeat2,
+  weekly: CalendarDays,
+  monthly: CalendarRange,
 };
+const filters = { all: "全部任务", ...states };
+
+export type ScheduleNavigation = {
+  selectedId?: string;
+  revision: number;
+  onSelect: (id?: string) => void;
+  onOpenChat?: (run: ScheduledChatRun) => void;
+  onChatUpdated: () => void;
+  onOpenProviders: () => void;
+  onOpenDiary: () => void;
+};
+
+function listRows(data: ScheduledTaskList, mascotName: string) {
+  const next = diaryNextRun(data.diary);
+  const rows = data.tasks.map((task) => ({
+    id: task.id,
+    name: task.name,
+    prompt: task.prompt,
+    state: task.state,
+    icon: icons[task.schedule.repeat],
+    next: task.nextRunAt,
+    nextLabel: nextRunLabel(task),
+    repeat: repeatLabel(task.schedule),
+    task: task as ScheduledChat | undefined,
+  }));
+  rows.push({
+    id: "mascot-diary",
+    name: `${mascotName}日记`,
+    prompt: diaryDescription,
+    state: data.diary.enabled ? "active" : "paused",
+    icon: NotebookPen,
+    next,
+    nextLabel: !next
+      ? "已暂停"
+      : Date.parse(next) <= Date.now()
+        ? "即将运行"
+        : formatRunTime(next),
+    repeat: "每天",
+    task: undefined,
+  });
+  return rows.sort((a, b) =>
+    a.next && b.next
+      ? a.next.localeCompare(b.next)
+      : Number(Boolean(b.next)) - Number(Boolean(a.next)),
+  );
+}
 
 export default function ScheduledTasksPanel({
   visible,
   search,
+  searchField,
+  clearSearch,
   mascotName,
-  modelReady,
-  onOpenDiary,
+  config,
+  navigation,
   onUnauthorized,
 }: {
   visible: boolean;
   search: string;
+  searchField: ReactNode;
+  clearSearch: () => void;
   mascotName: string;
-  modelReady: boolean;
-  onOpenDiary: () => void;
+  config: MascotSettingsState;
+  navigation: ScheduleNavigation;
   onUnauthorized: () => void;
 }) {
   const id = useId();
-  const title = `${mascotName}日记`;
-  const [schedule, setSchedule] = useState<MascotDiarySchedule>();
-  const [editedTime, setEditedTime] = useState<string>();
-  const [pending, setPending] = useState<"save" | "run">();
-  const [error, setError] = useState("");
+  const {
+    selectedId,
+    onSelect,
+    onOpenDiary,
+    onOpenChat,
+    onOpenProviders,
+    onChatUpdated,
+  } = navigation;
+  const [data, setData] = useState<ScheduledTaskList>();
   const [revision, setRevision] = useState(0);
+  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [filter, setFilter] = useState("all");
+  const [editor, setEditor] = useState<"create" | ScheduledChat>();
+  const [deleting, setDeleting] = useState<ScheduledChat>();
+  const [pending, setPending] = useState<{
+    id: string;
+    action: "run" | "toggle" | "delete";
+  }>();
+  const details = useRef<HTMLElement>(null);
+  const rows = data ? listRows(data, mascotName) : [];
+  const selected = rows.find((item) => item.id === selectedId);
+  const task = selected?.task;
+  const busy = Boolean(pending || task?.lastStatus === "running");
+  const matches = rows.filter(
+    (row) =>
+      (filter === "all" || row.state === filter) &&
+      matchesCatalog(
+        search,
+        row.name,
+        row.prompt,
+        row.repeat,
+        row.task?.model ?? "",
+      ),
+  );
+
+  function refresh() {
+    setRevision((n) => n + 1);
+  }
 
   useEffect(() => {
-    if (!visible) return;
+    if (!visible || pending) return;
     const controller = new AbortController();
     const { signal } = controller;
-    setError("");
-    setSchedule(undefined);
-    void request<MascotDiarySchedule>(endpoint, { signal })
+    void request<ScheduledTaskList>(endpoint, { signal })
       .then((result) => {
-        if (!signal.aborted) setSchedule(result);
+        if (!signal.aborted) {
+          setData(result);
+          setLoadError("");
+        }
       })
       .catch((cause: Error) => {
         if (signal.aborted) return;
         if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-        else setError(cause.message);
+        else setLoadError(cause.message);
       });
     return () => controller.abort();
-  }, [visible, revision, onUnauthorized]);
-
-  const time = editedTime ?? schedule?.time ?? "";
-  const busy = Boolean(pending);
+  }, [visible, revision, navigation.revision, pending, onUnauthorized]);
 
   useEffect(() => {
-    if (!visible || !schedule || busy || time !== schedule.time) return;
-    // Only refresh the status. The Worker runs the task, even with this page closed.
-    const nextCheck =
-      schedule.enabled && schedule.state === "idle"
-        ? Date.parse(`${schedule.date}T${time}:00+08:00`) + 60_000
-        : Date.parse(`${addDays(schedule.date, 1)}T00:00:00+08:00`);
-    const timer = window.setTimeout(
-      () => setRevision((value) => value + 1),
-      Math.max(60_000, nextCheck - Date.now()),
+    if (!visible || pending || !data) return;
+    const running = data.tasks.some((item) => item.lastStatus === "running");
+    const timer = window.setInterval(
+      () => {
+        if (!document.hidden) refresh();
+      },
+      running ? 3000 : 30_000,
     );
-    return () => window.clearTimeout(timer);
-  }, [visible, schedule, busy, time]);
+    window.addEventListener("focus", refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, [data, pending, visible]);
 
-  async function submit(action: "save" | "run", enabled = schedule?.enabled) {
-    if (!schedule || busy) return;
-    setPending(action);
+  useEffect(() => {
+    if (visible && selected) details.current?.focus();
+  }, [visible, selected?.id]);
+
+  function closeDetails() {
+    onSelect(undefined);
+    requestAnimationFrame(() =>
+      document.getElementById(id + "-" + selectedId)?.focus(),
+    );
+  }
+
+  function saved(item: ScheduledChat) {
+    setEditor(undefined);
+    setError("");
+    clearSearch();
+    setFilter("all");
+    setData(
+      (previous) =>
+        previous && {
+          ...previous,
+          tasks: [
+            item,
+            ...previous.tasks.filter((other) => other.id !== item.id),
+          ],
+        },
+    );
+    onSelect(item.id);
+    refresh();
+  }
+
+  async function act(
+    item: ScheduledChat,
+    action: NonNullable<typeof pending>["action"],
+  ) {
+    if (pending) return;
+    const path = `${endpoint}/${item.id}`;
+    setPending({ id: item.id, action });
     setError("");
     try {
-      const result =
-        action === "save"
-          ? await request<MascotDiarySchedule>(endpoint, {
-              method: "PUT",
-              body: jsonBody({ enabled, time: time || schedule.time }),
-            })
-          : await request<MascotDiarySchedule>(endpoint + "/run", {
+      if (action === "delete") {
+        await request<void>(path, { method: "DELETE" });
+        setData(
+          (previous) =>
+            previous && {
+              ...previous,
+              tasks: previous.tasks.filter((other) => other.id !== item.id),
+            },
+        );
+        onSelect(undefined);
+        return;
+      }
+      const updated =
+        action === "run"
+          ? await request<ScheduledChat>(path + "/run", {
               method: "POST",
               body: jsonBody({}),
-              timeoutMs: 25_000,
+              timeoutMs: 70_000,
+            })
+          : await request<ScheduledChat>(path, {
+              method: "PATCH",
+              body: jsonBody({ enabled: item.state !== "active" }),
             });
-      setSchedule(result);
-      if (action === "save") setEditedTime(undefined);
+      setData(
+        (previous) =>
+          previous && {
+            ...previous,
+            tasks: previous.tasks.map((entry) =>
+              entry.id === item.id ? updated : entry,
+            ),
+          },
+      );
+      if (action === "run" && updated.lastStatus === "succeeded")
+        onChatUpdated();
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);
     } finally {
       setPending(undefined);
+      setDeleting(undefined);
     }
   }
 
   return (
-    <section aria-labelledby={id}>
-      <header className="ai-chat-catalog-heading">
-        <h1 id={id}>定时任务</h1>
-        <p>按北京时间每天执行，关掉页面也能运行。</p>
-        {pending === "save" && (
-          <span role="status" className="ai-chat-catalog-message">
-            正在保存…
-          </span>
-        )}
-      </header>
-      {error && (
+    <section
+      className="schedule-page"
+      aria-labelledby={id}
+      data-detail={Boolean(selected)}
+    >
+      {(loadError || error) && (
         <Alert variant="destructive">
           <AlertDescription>
-            {error}
-            {!schedule && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setRevision((value) => value + 1)}
-              >
-                重新读取
-              </Button>
-            )}
+            {loadError || error}
+            <Button
+              variant="link"
+              size="sm"
+              onClick={() => {
+                setError("");
+                refresh();
+              }}
+            >
+              重新读取
+            </Button>
           </AlertDescription>
         </Alert>
       )}
-      {!schedule && !error && (
-        <p className="ai-chat-catalog-message" role="status">
-          正在读取定时任务…
-        </p>
-      )}
-      {schedule &&
-        (matchesCatalog(search, title, description) ? (
-          <>
-            <ul className="ai-chat-catalog" aria-label="定时任务列表">
-              <ChatCatalogCard
-                icon={<NotebookPen size={19} aria-hidden="true" />}
-                title={<h2>{title}</h2>}
-                toggle={
-                  <Switch
-                    checked={schedule.enabled}
-                    aria-label={`自动写${title}`}
-                    aria-describedby={id + "-description"}
-                    disabled={busy || (!time && !schedule.enabled)}
-                    onCheckedChange={(enabled) => void submit("save", enabled)}
+      <div className="schedule-master">
+        <header className="schedule-toolbar">
+          <h1 id={id}>定时任务</h1>
+          <div className="schedule-search">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    data-filtered={filter !== "all"}
+                    aria-label="筛选定时任务"
+                    title="筛选定时任务"
                   />
                 }
-                footer={
-                  <div className="diary-schedule-controls">
-                    <form
-                      onSubmit={(event) => {
-                        event.preventDefault();
-                        void submit("save");
-                      }}
-                    >
-                      <FieldGroup>
-                        <Field
-                          orientation="horizontal"
-                          data-disabled={busy}
-                          data-invalid={!time}
-                        >
-                          <FieldLabel htmlFor={id + "-time"}>每天</FieldLabel>
-                          <Input
-                            id={id + "-time"}
-                            aria-label="日记执行时间（北京时间）"
-                            type="time"
-                            value={time}
-                            required
-                            aria-invalid={!time}
-                            disabled={busy}
-                            onChange={(event) =>
-                              setEditedTime(event.target.value)
-                            }
-                          />
-                          {time !== schedule.time && (
-                            <Button
-                              type="submit"
-                              size="sm"
-                              disabled={!time || busy}
-                            >
-                              保存时间
-                            </Button>
-                          )}
-                        </Field>
-                      </FieldGroup>
-                    </form>
-                    <div className="ai-chat-catalog-actions">
-                      <span className="ai-chat-catalog-message" role="status">
-                        {pending === "run"
-                          ? "正在写便签…"
-                          : statusText[schedule.state]}
-                      </span>
-                      {schedule.state === "idle" ? (
-                        <Button
-                          variant="outline"
-                          type="button"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void submit("run")}
-                        >
-                          {pending === "run" ? (
-                            <Spinner
-                              data-icon="inline-start"
-                              aria-label="正在写日记"
-                            />
-                          ) : (
-                            <PenLine data-icon="inline-start" />
-                          )}
-                          今天写一篇
-                        </Button>
-                      ) : (
-                        <Button
-                          variant="outline"
-                          type="button"
-                          size="sm"
-                          onClick={onOpenDiary}
-                        >
-                          <BookOpen data-icon="inline-start" /> 查看日记
-                        </Button>
-                      )}
-                    </div>
-                  </div>
-                }
               >
-                <p id={id + "-description"}>{description}</p>
-              </ChatCatalogCard>
-            </ul>
-            <p className="ai-chat-catalog-note">
-              <Info size={15} aria-hidden="true" />
-              <span>
-                {modelReady
-                  ? `助手模型会参考你近 14 天发给${mascotName}的消息（最多 8 条），按当前性格写，尽量避开写过的内容。生成失败时会留下备用问候。`
-                  : "还没选择聊天模型，将使用备用短句。可在「助手配置」里选择模型。"}
-                手动和定时合计每天最多写一次。你保存或清空的日记不会被覆盖。
-              </span>
-            </p>
-          </>
-        ) : (
-          <ChatCatalogNoResults />
-        ))}
+                <ListFilter />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="start" className="min-w-36">
+                <DropdownMenuGroup>
+                  <DropdownMenuRadioGroup
+                    value={filter}
+                    onValueChange={setFilter}
+                  >
+                    {Object.entries(filters).map(([value, label]) => (
+                      <DropdownMenuRadioItem
+                        key={value}
+                        value={value}
+                        closeOnClick
+                      >
+                        {label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            {searchField}
+          </div>
+          <Button
+            size="sm"
+            className="rounded-full px-4"
+            onClick={() => setEditor("create")}
+            disabled={!data}
+          >
+            <Plus data-icon="inline-start" /> 添加
+          </Button>
+        </header>
+        {!data && !loadError && (
+          <p className="ai-chat-catalog-message" role="status">
+            正在读取定时任务…
+          </p>
+        )}
+        {data &&
+          (matches.length ? (
+            <>
+              <div className="schedule-columns" aria-hidden="true">
+                <span>任务</span>
+                <span>下次运行</span>
+                <span>已安排</span>
+              </div>
+              <ul aria-label="定时任务列表" className="schedule-list">
+                {matches.map(
+                  ({
+                    id: key,
+                    icon: Icon,
+                    name,
+                    task: chat,
+                    nextLabel,
+                    repeat,
+                  }) => (
+                    <li key={key}>
+                      <Button
+                        id={id + "-" + key}
+                        variant="ghost"
+                        aria-current={key === selectedId ? "true" : undefined}
+                        onClick={() => onSelect(key)}
+                      >
+                        <span className="schedule-name">
+                          {chat?.lastStatus === "running" ? (
+                            <Spinner />
+                          ) : (
+                            <Icon aria-hidden="true" />
+                          )}
+                          <span className="truncate" title={name}>
+                            {name}
+                          </span>
+                          {chat?.lastStatus === "failed" && (
+                            <small>上次失败</small>
+                          )}
+                        </span>
+                        <span>{nextLabel}</span>
+                        <span className="truncate" title={repeat}>
+                          {repeat}
+                        </span>
+                      </Button>
+                    </li>
+                  ),
+                )}
+              </ul>
+            </>
+          ) : (
+            <ChatCatalogNoResults />
+          ))}
+      </div>
+
+      {data && selected && (
+        <aside
+          className="schedule-detail"
+          ref={details}
+          tabIndex={-1}
+          key={selected.id}
+          aria-label={`${selected.name}的任务详情`}
+          onKeyDown={(event) => {
+            if (
+              event.key === "Escape" &&
+              !event.defaultPrevented &&
+              event.currentTarget.contains(event.target as Node)
+            )
+              closeDetails();
+          }}
+        >
+          <header>
+            <selected.icon aria-hidden="true" />
+            <div>
+              <h2 title={selected.name}>{selected.name}</h2>
+              <p className="schedule-meta">
+                {states[selected.state]}
+                {selected.next && (
+                  <>
+                    {" "}
+                    · 下次运行{" "}
+                    <time
+                      dateTime={selected.next}
+                      className="whitespace-nowrap"
+                    >
+                      {formatRunTime(selected.next)}
+                    </time>
+                  </>
+                )}
+              </p>
+            </div>
+            {task && (
+              <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    disabled={busy}
+                    render={
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="更多任务操作"
+                        title="更多任务操作"
+                      />
+                    }
+                  >
+                    <Ellipsis />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end" className="min-w-40">
+                    <DropdownMenuGroup>
+                      <DropdownMenuItem onClick={() => void act(task, "run")}>
+                        <Play /> 立即运行
+                      </DropdownMenuItem>
+                      {task.state !== "completed" && (
+                        <DropdownMenuItem
+                          onClick={() => void act(task, "toggle")}
+                        >
+                          {task.state === "active" ? (
+                            <>
+                              <Pause /> 暂停任务
+                            </>
+                          ) : (
+                            <>
+                              <Play /> 恢复任务
+                            </>
+                          )}
+                        </DropdownMenuItem>
+                      )}
+                      <DropdownMenuItem
+                        variant="destructive"
+                        onClick={() => setDeleting(task)}
+                      >
+                        <Trash2 /> 删除任务
+                      </DropdownMenuItem>
+                    </DropdownMenuGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="编辑任务"
+                  title="编辑任务"
+                  disabled={busy}
+                  onClick={() => setEditor(task)}
+                >
+                  <Pencil />
+                </Button>
+              </>
+            )}
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="关闭任务详情"
+              title="关闭任务详情"
+              onClick={closeDetails}
+            >
+              <X />
+            </Button>
+          </header>
+          <div className="schedule-detail-body">
+            {task ? (
+              <>
+                <div className="schedule-quick">
+                  <span>
+                    {repeatLabel(task.schedule)} · 北京时间 {task.schedule.time}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={busy}
+                    onClick={() => void act(task, "run")}
+                  >
+                    {(pending?.id === task.id && pending.action === "run") ||
+                    task.lastStatus === "running" ? (
+                      <>
+                        <Spinner data-icon="inline-start" /> 运行中
+                      </>
+                    ) : (
+                      <>
+                        <Play data-icon="inline-start" /> 立即运行
+                      </>
+                    )}
+                  </Button>
+                </div>
+                {visible && (
+                  <ScheduledRunHistory
+                    key={`${task.lastRunId}-${task.lastStatus}-${navigation.revision}`}
+                    task={task}
+                    onOpenChat={onOpenChat}
+                    onUnauthorized={onUnauthorized}
+                  />
+                )}
+              </>
+            ) : (
+              <DiaryScheduleDetails
+                schedule={data.diary}
+                mascotName={mascotName}
+                modelReady={config.bound}
+                onChange={(diary) =>
+                  setData((previous) => previous && { ...previous, diary })
+                }
+                onOpenDiary={onOpenDiary}
+                onUnauthorized={onUnauthorized}
+              />
+            )}
+          </div>
+        </aside>
+      )}
+      {visible && editor && (
+        <ScheduledChatEditor
+          task={editor === "create" ? undefined : editor}
+          config={config}
+          onSaved={saved}
+          onClose={() => setEditor(undefined)}
+          onOpenProviders={onOpenProviders}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
+      {visible && deleting && (
+        <ConfirmDialog
+          title={`删除「${deleting.name}」？`}
+          description="任务和运行记录将被删除。已经生成的聊天会保留。"
+          busy={Boolean(pending)}
+          action="删除任务"
+          onCancel={() => setDeleting(undefined)}
+          onConfirm={() => act(deleting, "delete")}
+        />
+      )}
     </section>
   );
 }

@@ -33,7 +33,7 @@ export function MonthOverview({ summary }: { summary: MonthSummary }) {
   } = summary;
   return (
     <Card className="savings-overview" size="sm">
-      <CardContent className="flex-1 justify-between gap-5">
+      <CardContent className="flex-1 justify-between gap-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm text-secondary-foreground">
@@ -72,20 +72,18 @@ export function MonthOverview({ summary }: { summary: MonthSummary }) {
             <dd>{money(average)}</dd>
           </div>
         </dl>
-        <div>
-          <div className="savings-bar" aria-hidden="true">
-            {expense > 0 && (
-              <>
-                <span style={{ width: (fixed / expense) * 100 + "%" }} />
-                <span style={{ width: (variable / expense) * 100 + "%" }} />
-              </>
-            )}
+        {expense > 0 && (
+          <div>
+            <div className="savings-bar" aria-hidden="true">
+              <span style={{ width: (fixed / expense) * 100 + "%" }} />
+              <span style={{ width: (variable / expense) * 100 + "%" }} />
+            </div>
+            <div className="savings-legend">
+              <span>固定支出 {money(fixed)}</span>
+              <span>非固定支出 {money(variable)}</span>
+            </div>
           </div>
-          <div className="savings-legend">
-            <span>固定支出 {money(fixed)}</span>
-            <span>非固定支出 {money(variable)}</span>
-          </div>
-        </div>
+        )}
       </CardContent>
     </Card>
   );
@@ -151,47 +149,55 @@ export function SavingsAssets({
         </CardAction>
       </CardHeader>
       <CardContent>
-        <div className="flex flex-wrap items-baseline gap-2">
-          <span className="text-xs text-secondary-foreground">当前总额</span>
-          <strong className="text-2xl font-semibold tracking-tight wrap-anywhere">
-            {money(total)}
-          </strong>
-        </div>
-        <dl className="savings-assets">
-          <div>
-            <dt>
-              <Landmark />
-              固定积蓄
-            </dt>
-            <dd>{money(fixed)}</dd>
-          </div>
-          <div>
-            <dt>
-              <Wallet />
-              灵活存款
-            </dt>
-            <dd>{money(liquid)}</dd>
-          </div>
-        </dl>
-        {assets.length > 0 && (
-          <div>
-            {assets.map((asset) => (
-              <button
-                key={asset.id}
-                type="button"
-                className="savings-row"
-                onClick={() => onOpen(asset)}
-              >
-                <span className="flex-1 wrap-anywhere">{asset.name}</span>
-                <span className="text-xs text-muted-foreground">
-                  {asset.kind === "fixed" ? "固定" : "灵活"}
-                </span>
-                <strong>{money(asset.amountCents)}</strong>
-                <ChevronRight size={15} aria-hidden="true" />
-                <span className="sr-only">编辑</span>
-              </button>
-            ))}
-          </div>
+        {assets.length === 0 ? (
+          <p className="text-sm text-secondary-foreground">
+            分别记录固定积蓄和灵活存款。
+          </p>
+        ) : (
+          <>
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="text-xs text-secondary-foreground">
+                当前总额
+              </span>
+              <strong className="text-2xl font-semibold tracking-tight wrap-anywhere">
+                {money(total)}
+              </strong>
+            </div>
+            <dl className="savings-assets">
+              <div>
+                <dt>
+                  <Landmark />
+                  固定积蓄
+                </dt>
+                <dd>{money(fixed)}</dd>
+              </div>
+              <div>
+                <dt>
+                  <Wallet />
+                  灵活存款
+                </dt>
+                <dd>{money(liquid)}</dd>
+              </div>
+            </dl>
+            <div>
+              {assets.map((asset) => (
+                <button
+                  key={asset.id}
+                  type="button"
+                  className="savings-row"
+                  onClick={() => onOpen(asset)}
+                >
+                  <span className="flex-1 wrap-anywhere">{asset.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {asset.kind === "fixed" ? "固定" : "灵活"}
+                  </span>
+                  <strong>{money(asset.amountCents)}</strong>
+                  <ChevronRight size={15} aria-hidden="true" />
+                  <span className="sr-only">编辑</span>
+                </button>
+              ))}
+            </div>
+          </>
         )}
       </CardContent>
     </Card>

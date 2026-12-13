@@ -9,23 +9,48 @@
 - 看板保留窄版布局、文字发送按钮和右侧双箭头。收起时结束听写并保留草稿，展开时焦点回到输入框。
 - 聊天页右侧依次按状态显示麦克风、发送或停止按钮。普通聊天的「＋」还提供助手角色和上下文开关。切换会话或离开聊天区时取消听写，迟到的结果不会写入新草稿。
 - 输入栏显示模型名和思考强度，空间不足时优先保留强度。点击后展开强度面板，用滑块调节，回转箭头清除手动选择。没有可调档位时隐藏滑块和重置按钮。
-- 滑块到达当前模型的最后一档时，强度文字和滑条变为紫色，[滑条上的光点](../../web/src/styles.css)持续漂动。开启「减少动态效果」时光点静止。退回其他档位即恢复蓝色滑条。
+- [滑块和填充条](../../web/src/styles.css)同步移动到所选档位，拖动时缩短过渡时间。展开面板时直接显示当前档位。到达最后一档时，强度文字和滑条渐变为紫色，光点持续漂动。调低后恢复蓝色。开启「减少动态效果」时跳过过渡，光点保持静止。
 - 点面板里的模型名，模型列表在同一位置替换面板。「默认」使用 [getChatModels](../../web/src/aiChatModels.ts) 为新聊天解析出的模型，无法确定默认模型时隐藏该项。看板、普通聊天和多云对话分别保留当前选择，只有手动选择且当前模型支持的档位才随消息传入 `reasoningEffort`，不改写默认配置。
 
 ## 多云对话的助手信息
 
-[助手信息](../../web/src/MascotChatProfile.tsx)只在多云对话中显示。窗口至少 1440 × 520 像素时，卡片默认展开在消息列右侧的留白里，可用顶栏按钮收起。空间不足时，同一按钮打开[弹出面板](../../web/src/components/ui/popover.tsx)。直接点角色名、性格、模型或思考行展开选项，选择后留在当前对话。
+[工作区左上角](../../web/src/App.tsx)在助手头像下方显示当前聊天性格。标签读取 [useMascotSettings](../../web/src/useMascotSettings.ts) 的 `selectedPersonality`，设置尚未读到时不显示，切换时随选择更新，保存失败时恢复原值。在 AI 聊天中点头像可打开助手对话。更换助手角色可从对话的「助手信息」或「助手配置」进入。
 
-- [每日对话](../../cloudflare/src/mascotConversation.ts)的 `GET /api/assistant/conversation` 响应包含 `persona`，用发送消息时的 [resolveMascotRole](../../cloudflare/src/aiChatRoles.ts) 按当前配置解析。即使今天尚未发言或中途换了角色，也能显示下一轮的选择。前端按角色 ID 查名称和停用标记。启用自定义角色时，[聊天扩展](../../cloudflare/src/chatExtensions.ts)跳过性格指令，卡片显示「跟随角色」。
-- 角色和性格通过 [useMascotSettings](../../web/src/useMascotSettings.ts) 单独保存，保存失败时恢复已保存的值并在小窗提示。角色可以切回跟随 AI 聊天默认角色。自定义角色启用时性格只读。
+[助手信息](../../web/src/MascotChatProfile.tsx)只在多云对话中显示。顶栏按钮与[快捷导航](../../web/src/SidebarQuickRail.tsx)的「个人设置」使用同一图标。点击时卡片从右侧滑入，收起时向右滑出。开启「减少动态效果」后直接切换。
+
+窗口至少 1440 × 520 像素时，卡片默认展开在消息列右侧。[聊天布局](../../web/src/ai-chat.css)让消息列和输入栏同步移动，保持等宽。收起后卡片不接受点击和键盘焦点。空间不足时使用相对视口定位的[弹出面板](../../web/src/components/ui/popover.tsx)，开合时不带动页面横向滚动。
+
+性格和思考并排，模型单独一行。各菜单与卡片等宽，常规高度下沿卡片下缘展开，低于 520 像素时跟随触发按钮定位。性格按[预设顺序](../../shared/mascotPersonalities.mts)排成两列，图标和名称一起显示，选中项带底色和勾。选择后留在当前对话。
+
+- [每日对话](../../cloudflare/src/mascotConversation.ts)的 `GET /api/assistant/conversation` 响应包含 `persona`，用发送消息时的 [resolveMascotRole](../../cloudflare/src/aiChatRoles.ts) 按当前配置解析。即使今天尚未发言或中途换了角色，也能显示下一轮的选择。前端按角色 ID 查名称和停用标记。启用自定义角色时，[聊天扩展](../../cloudflare/src/chatExtensions.ts)跳过性格指令，卡片提示「回复口吻跟随角色」。
+- 角色和性格通过 [useMascotSettings](../../web/src/useMascotSettings.ts) 单独保存，保存失败时恢复已保存的值并在小窗提示。角色可以切回跟随 AI 聊天默认角色。使用自定义角色时仍可切换性格，控制总览上的搭话频率。
 - 小窗和输入栏共用[模型列表](../../web/src/ChatModelSelect.tsx)、[可用档位](../../web/src/aiChatModels.ts)及聊天页的选择状态。只修改当前多云对话的模型和思考强度，可以恢复模型默认强度。未选择模型时隐藏思考行，模型不支持调整时显示「模型默认」。
+
+## 助手配置与主动搭话
+
+[助手配置](../../web/src/MascotSettingsPanel.tsx)将聊天性格与助手角色并排显示。性格通过 `PUT /api/assistant/settings` 保存到 [mascot_chat_settings](../../cloudflare/src/assistant.ts)。总览不再读取浏览器里的主动聊天开关。
+
+- [总览](../../web/src/usePlanOpening.ts)优先检查到点的计划提醒。其余开场由[聊天性格](../../shared/mascotPersonalities.mts)决定。默认「随和」，登录后首次进入总览会问候，之后按性格的间隔和操作触发概率搭话。配置聊天模型后才能生成日常闲聊。
+- 「沉默寡言」跳过问候、重要计划开场和所有闲聊，即使以前自定义过间隔也一样。切换时撤下还没接话的普通开场，保留到点提醒和用户发起的对话。性格尚未读到时不主动搭话。[搭话接口](../../cloudflare/src/mascotSmallTalk.ts)在调用模型前检查所选性格，手动预览以测试的性格为准。
+- [语音朗读](../../web/src/MascotSpeechPanel.tsx)在一行内显示开关、音色、试听和配置入口。弹窗中可选择供应商、模型和音色，试听不保存。保存后才可在[本机](../../web/src/useMascotAppearance.ts)开启自动朗读。
 
 ## 会话与上下文
 
 - [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。
+- [定时聊天](scheduled-tasks.md#定时聊天)同样调用 `sendAiChatMessage`。新会话以任务名称为标题，用户消息保留任务说明原文。点「打开聊天」重新读取会话，使用 `MessageScroller` 定位到选中轮次的任务说明和回复，后续可直接发消息。
 - `includeContext` 控制这一轮能否使用内置的计划和戒烟记录。多云还会单独读取[已保存的多云日记](diary.md)。跨天后从新的会话读取聊天历史。
 - [loadChatContext](../../cloudflare/src/chatCompaction.ts) 按模型的输入预算选取近期消息，按 JSON 转义后的长度估算可压缩的旧消息。摘要失败时保留原有进度，继续使用旧摘要和近期原文。
 - 多云没有戒烟档案、从默认戒烟教练切换为通用助手时，[角色扩展](../../cloudflare/src/aiChatRoles.ts)会核对当前问题和当天会话中的用户原话。用户未主动提及时，生成摘要和回复都要过滤助手先前主动给出的戒烟建议，包括旧摘要中的相关句子。聊天原文保持不变。
+
+### 上下文占比和每轮用量
+
+- [Pi 循环](../../cloudflare/src/agent/loop.ts)在最后一次模型请求时保留裁剪后的输入快照，将它与最终回复交给 Pi 的 `estimateContextTokens`。按[上游计算规则](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/agent-session.ts)，优先用最近一次有效用量，之后的消息按内容估算。压缩后从包含新摘要的请求重新计算。草稿、生成中的内容、失败或停止的回复都不改变已保存的数值。
+- [输入栏](../../web/src/ChatUsage.tsx)只取当前会话最后一条已保存回复的上下文 Token 数，除以当前所选模型的窗口大小再乘 100。新会话从 0 开始，估算值标「约」。没有占比时只显示圆环，窄屏也保留这个入口。弹窗首行并排显示首字耗时和均速（tok/s），下方列出本轮 Token 数和上下文。上下文数字用 K、M 缩写，悬停可查看精确值。旧回复仅显示已知数据，完全没有数据时隐藏入口。
+- [模型窗口](../../web/src/chatContext.ts)先读已保存的 `contextWindow`。缺失时，聊天页仅对[预设供应商](../../web/src/llmProviders.ts)的官方地址自动[查询模型列表](../../cloudflare/src/llm.ts)，同一份供应商配置跨会话复用请求，按模型 ID 取结果。长列表优先保留已配置的模型。[DeepSeek](https://api-docs.deepseek.com/api/list-models) 的 `context_window`、[Mistral](https://docs.mistral.ai/api/endpoint/models) 的 `max_context_length` 和 OpenRouter 的 `context_length` 都表示窗口。[Gemini](https://ai.google.dev/api/models) 的 `inputTokenLimit` 只表示最大输入。
+- 接口不可用或没有返回完整窗口时，按官方地址与模型 ID [匹配 Pi 目录及预设资料](../../cloudflare/src/modelWindows.ts)。聊天页标「参考」，[供应商设置](../../web/src/LlmProvidersPanel.tsx)标「参考窗口」。自动获取的数值仅用于展示，不写回配置，不改变压缩预算。没有窗口时单独展示已知的最大输入。
+- [本轮用量](../../cloudflare/src/chatUsage.ts)累加本次发送中生成摘要、调用工具前后和最终回复的模型用量。工具路径使用 Pi 的统计，[纯文本路径](../../cloudflare/src/llmUsage.ts)统一 OpenAI 和 Anthropic 的输入、缓存读取、缓存写入及输出，避免重复计算缓存和推理 Token。只有部分请求上报时标「≥」，缺失时省略对应数字。点击回复下方的 Token 数或耗时可查看明细及总耗时。估算值只用于上下文。
+- [计时](../../cloudflare/src/aiChat.ts)从 Worker 开始处理本轮发送算起。流式回复首次收到非空白的可见文本时记录 `timing.firstTextMs`，忽略推理片段和工具参数。生成完成时记录 `timing.elapsedMs`，包含等待、历史摘要和工具调用。均速为本轮上报的输出 Token 总数除以总秒数。用量不完整、没有计时或总耗时为零时不显示均速。非流式回复不记录首字耗时。
+- [迁移 0041](../../cloudflare/migrations/0041_ai_chat_usage.sql)为消息增加可空的 `usage_json`。成功回复与用量在同一批次写入，发送结果、会话详情和[多云当天记录](../../cloudflare/src/mascotConversation.ts)共用 `AiChatMessage.usage`。旧消息、用户消息和主动开场白没有这个字段。
 
 ## 最近对话
 
@@ -69,21 +94,25 @@ console.log(result.text);
 
 [聊天页](../../web/src/AiChatPage.tsx)侧栏展开「助手」后，用纯文字列出助手对话、日记和助手配置，文字与「助手」左对齐。在这些子页或「更多」中点[主导航](../../web/src/SidebarQuickRail.tsx)的「AI 聊天」可切回原会话并保留草稿。顶栏只在普通聊天中显示会话标题，手机端保留侧栏开关。
 
-侧栏「助手」和 MCP 配置中的格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。[性格调试](../../web/src/MascotPersonalityTester.tsx)从右下角快捷按钮或「助手配置」的测试开关打开，面板始终定位在快捷按钮旁。选择测试场景时，按一次 Esc 只关闭选项列表。
+侧栏「助手」和 MCP 配置中的格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。[性格调试](../../web/src/MascotPersonalityTester.tsx)从右下角快捷按钮或「助手配置」的「性格测试」打开，面板始终定位在快捷按钮旁。选择测试场景时，按一次 Esc 只关闭选项列表。「沉默寡言」只提供到点提醒测试和回复、提醒文案调整。
 
-从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色和[定时任务](scheduled-tasks.md)五个标签。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时任务由 Worker 运行，不占用单轮聊天的工具次数。
+[多云日记、助手配置和「更多」](../../web/src/ai-chat.css)共用[工作区边距](README.md#工作区边距)，与计划总览对齐。
 
-五页共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，MCP 编辑和保存始终使用完整草稿。
+从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色和[定时任务](scheduled-tasks.md)五个标签。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时聊天的每次执行都使用普通聊天单轮的工具额度。
+
+工具、MCP、技能和角色共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。定时任务使用带运行详情的列表。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，MCP 编辑和保存始终使用完整配置。
 
 点击[角色卡片](../../web/src/AiChatRolesPanel.tsx)打开编辑弹窗。右上角的开关独立控制启停。当前角色名旁显示「已选中」，停用后显示「已选中 · 已停用」。
 
 [聊天页](../../web/src/AiChatPage.tsx)进入「更多」时记住入口。普通聊天沿用输入栏的会话、草稿或默认角色。助手对话、日记和助手配置使用助手单独选定的角色，跟随默认时以[每日对话](#多云对话的助手信息)返回的角色为准。切换标签和搜索不改变选择。角色页只管理角色，新对话从侧栏「新聊天」创建。
 
 - [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。接口只接受开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的工具均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用[看板](board.md)的持久计划补齐规则和格内排序，先列今天计划，再列三天计划，合计最多六条。
-- [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置。[JSON 编辑器](../../web/src/McpJsonEditor.tsx)只展示连接信息，`enabled` 和 `allowedTools` 由卡片管理。[应用完整配置](../../web/src/mcpConnections.ts)时，连接信息不变的同名服务保留开关和工具选择。切换标签或保存失败时保留草稿。点击「保存配置」才通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。
-  - 首次加载、应用 JSON、启用服务或点击「刷新工具」后，页面通过 `POST /api/settings/mcp/discover` 提交已启用的 Streamable HTTP 连接。[discoverMcpTools](../../cloudflare/src/mcpTools.ts) 在登录和配置校验后通过 MCP 客户端读取各服务的 `tools/list`，自动合并分页并关闭会话。发现过程不调用工具、不写库。单个服务失败时显示错误，其他服务仍可用。SSE 和 stdio 仅保存配置。
-  - [工具清单](../../web/src/McpToolPicker.tsx)显示名称、说明和勾选状态。更改勾选或搜索不会重新连接。服务不再提供的工具或已改为可写的工具可在卡片中移除授权。[聊天运行时](../../cloudflare/src/mcpTools.ts)只连接已启用且有授权的服务，实时清单与[有效授权](../../shared/mcpConfig.mts)取交集，并排除标明 `readOnlyHint: false` 的工具。
+- [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示服务名、协议和工具总数，开关单独保存。保存失败时开关保持原值，弹窗保留输入供重试。
+  - [JSON 编辑器](../../web/src/McpJsonEditor.tsx)只展示连接信息。点「保存并读取工具」提交[完整配置](../../web/src/mcpConnections.ts)，连接信息不变的同名服务保留开关和工具选择。进入 MCP 页、保存 JSON、改变启停状态或读取失败后重试时，页面通过 `POST /api/settings/mcp/discover` 提交已启用的 Streamable HTTP 连接。[discoverMcpTools](../../cloudflare/src/mcpTools.ts) 读取并合并各服务的 `tools/list` 分页，随后关闭会话。发现过程不调用工具、不写库。SSE 和 stdio 仅保存配置。
+  - 点击卡片打开[工具详情](../../web/src/McpToolPicker.tsx)，查看地址、名称、说明和勾选状态。按工具搜索命中的卡片保留总数，详情带入搜索词。搜索和勾选不会重新连接。「保存选择」提交该服务的授权变更，取消或关闭则放弃。已下架或改为可写的工具可在详情中移除授权。[聊天运行时](../../cloudflare/src/mcpTools.ts)只连接已启用且有授权的服务，实时清单与[有效授权](../../shared/mcpConfig.mts)取交集，并排除标明 `readOnlyHint: false` 的工具。
 - [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
+  - 从[技能页](../../web/src/AiChatSkillsPanel.tsx)打开[发现技能](../../web/src/SkillDiscovery.tsx)时，`GET /api/chat/skills/discover` 默认按下载量展示热门技能。提交关键词后才传入 `q` 搜索，本地筛选词不外发。[Worker](../../cloudflare/src/clawHub.ts) 登录校验后只访问 [ClawHub 公开接口](https://docs.openclaw.ai/clawhub/http-api)，请求排除可疑条目，只列出 ClawHub 托管的结果。浏览器可私有缓存列表 60 秒。
+  - `GET /api/chat/skills/preview` 按 `owner` 和 `slug` 读取单个 `SKILL.md`。预览和写入共用 `parseSkillMarkdown` 校验大小、YAML 和正文。页面用纯文本展示原文，按文件中的名称提示同名覆盖。确认时通过原有 `PUT /api/chat/skills` 保存预览的原文，不再下载，不安装附带文件。搜索、预览、取消和读取失败都不写库。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
 ## 回复何时生效
@@ -104,16 +133,22 @@ console.log(result.text);
 
 在宽屏和手机上分别用回车、发送按钮和快捷场景发出首条消息，检查输入框下移时按钮不变形，多行草稿清空后输入框平滑收回单行高度。发送途中停止生成，确认草稿恢复。开启「减少动态效果」后重试，输入框应直接就位。
 
-在看板和聊天页展开强度面板。拖到最右端，检查紫色光点动画和强度标签。按左方向键后应恢复蓝色，按 End 后重新出现动画。开启「减少动态效果」后确认最高档保持紫色且光点静止。手动调节和恢复默认强度后分别发送消息，核对请求中的 `reasoningEffort`。
+在桌面和手机上点击上下文圆环或百分比、回复下方的数字，检查弹窗及 Esc 关闭。验证没有历史统计的回复只显示模型窗口。切换普通聊天、多云对话和模型，核对[占比](../../web/test/chat-context.test.mjs)与当前窗口。刷新后确认每轮用量、首字耗时和均速仍在。检查[模型列表](../../cloudflare/test/quit-advice.test.mjs)返回真实窗口、只有输入上限、只含 ID 和查询失败的情况。用工具和压缩摘要分别验证本轮合计与最后一次请求用量，检查取消后历史无变化。
+
+在看板和聊天页展开强度面板。点击滑条、来回拖动、按方向键和恢复默认时，检查填充条末端始终跟随滑块中心。按 End 后检查紫色光点动画，按左方向键后应恢复蓝色。重新打开面板时滑块应停在当前档位。开启「减少动态效果」后确认切换档位立即生效，最高档保持紫色且光点静止。手动调节和恢复默认强度后分别发送消息，核对请求中的 `reasoningEffort`。
 
 点面板里的模型名，确认列表与面板不会同时出现，当前模型带勾。按 Esc 退回强度面板。切换到无可调档位的模型，再选「默认」，检查模型和滑块。
 
-在桌面和手机上打开「更多」，用点击和方向键切换五个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。用「编辑 JSON」应用只含服务地址的配置，检查[工具发现](../../cloudflare/test/mcp-config.test.mjs)能列出工具、标识不可选项。按说明搜索并勾选工具，切换标签再返回，确认搜索词和草稿仍在。保存并刷新后核对开关、工具选择和被筛掉的服务。
+在桌面和手机上打开「更多」，用点击和方向键切换五个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。保存只含服务地址的 JSON，核对[工具发现](../../cloudflare/test/mcp-config.test.mjs)的总数。点击卡片，在详情中搜索和滚动长清单，检查可写工具不可选。分别取消和保存勾选，刷新后核对授权、开关和被筛掉的服务。测试读取失败后重试和保存失败后保留选择。
 
-在多云对话中输入草稿，从小窗切换角色、性格、模型和思考强度，检查草稿和输入栏。反向从输入栏修改模型和强度，核对小窗和下一轮发送的选择。验证保存角色或性格失败时的提示和回滚，刷新后核对已保存的值。缩窄窗口，点右上角按钮展开小窗，确认选完一项可以继续操作，用 Esc 依次关闭菜单和小窗。
+在桌面和手机上检查助手配置的双列选择和单行朗读。切换「沉默寡言」后刷新并进入总览，检查没有问候、操作搭话或定时闲聊，仍能收到到点提醒。换回其他性格检查搭话恢复。配置音色后试听、开启朗读，刷新后核对，编辑再取消应保留原音色。见[开场与提醒测试](../../web/test/plan-conversation.test.mjs)和[搭话接口测试](../../cloudflare/test/ai-chat.test.mjs)。
+
+在多云对话中输入草稿，从小窗切换角色、性格、模型和思考强度，检查草稿和输入栏。反向从输入栏修改模型和强度，核对小窗和下一轮发送的选择。验证保存角色或性格失败时的提示和回滚，刷新后核对已保存的值。用深浅主题检查两列性格选项、悬停和选中状态。缩窄窗口后点右上角按钮展开小窗，滚动至最后一项并选择，检查四字名称和勾选位置。确认选完一项可以继续操作，用 Esc 依次关闭菜单和小窗。
 
 分别从普通聊天和多云进入「更多 → 角色」，检查标记跟随各自的选择。筛掉选中角色时，其他卡片不应出现标记。清空搜索后检查原标记恢复。点头像、角色名、标记、说明和留白，或用 Tab 聚焦卡片后按回车或空格，确认打开对应角色的编辑弹窗。单独操作开关应只切换启停状态。修改角色名称、停用和重新启用后再核对标记。
 
+在桌面与手机上打开「技能 → 发现技能」，检查热门列表、中文搜索、来源链接和预览。返回列表后核对搜索词，导入后停用并再次导入同名技能，刷新后应保持停用。用[在线技能测试](../../cloudflare/test/clawhub.test.mjs)验证登录、作者区分、只读预览、限流、文件超限和无效内容。
+
 独立验证可在项目根目录运行 `node --test cloudflare/test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
 
-运行 `make test`，重点看[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[增量显示与追赶](../../web/test/chat-stream.test.mjs)、[流式 Markdown](../../web/test/chat-markdown.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[工具模式和来源隔离](../../cloudflare/test/chat-tools.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[增量显示与追赶](../../web/test/chat-stream.test.mjs)、[流式 Markdown](../../web/test/chat-markdown.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[工具模式和来源隔离](../../cloudflare/test/chat-tools.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。

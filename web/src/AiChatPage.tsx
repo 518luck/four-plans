@@ -66,6 +66,7 @@ import type {
   AiChatSpace,
   MascotConversation,
   ReasoningEffort,
+  ScheduledChatRun,
 } from "../../shared/contracts";
 import {
   ApiError,
@@ -84,6 +85,7 @@ import DiaryPage from "./DiaryPage";
 import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
 import { ChatMessageInput } from "./ChatMessageInput";
 import ChatModelSelect from "./ChatModelSelect";
+import { ChatContextMeter, TurnUsage } from "./ChatUsage";
 import MascotChatProfile from "./MascotChatProfile";
 import { getChatModels } from "./aiChatModels";
 import { chatScenes } from "./aiChatScenes";
@@ -103,16 +105,37 @@ type ChatSection = "chat" | "mascot" | "diary" | "assistant-config" | "more";
 
 export type ChatDestination =
   | { section: "chat" | "mascot" }
+  | { section: "schedule"; taskId: string }
   | { section: "assistant-config"; voiceProviderId: string };
 
 const emptyConversation = {
   detail: null as AiChatSessionDetail | null,
   options: {} as AiChatSessionPatch,
   preferredEffort: undefined as ReasoningEffort | undefined,
+  runMessageId: undefined as string | undefined,
   draft: "",
   sendError: "",
   notice: "",
 };
+
+function RunPosition({ messageId }: { messageId: string }) {
+  const { scrollToMessage } = useMessageScroller();
+  useLayoutEffect(() => {
+    // Offscreen items get their actual height only after the jump.
+    const position = () =>
+      scrollToMessage(messageId, {
+        align: "start",
+        behavior: "instant",
+        scrollMargin: 20,
+      });
+    let frame = requestAnimationFrame(() => {
+      position();
+      frame = requestAnimationFrame(position);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [messageId, scrollToMessage]);
+  return null;
+}
 
 // Removing a cancelled turn leaves its reserved space behind. Clear it when
 // the reader is at the end, without pulling them away from earlier messages.
@@ -205,6 +228,8 @@ export default function AiChatPage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [section, setSection] = useState<ChatSection>("chat");
   const [moreTab, setMoreTab] = useState<ChatMoreTab>("tools");
+  const [scheduledTaskId, setScheduledTaskId] = useState<string>();
+  const [scheduleRevision, setScheduleRevision] = useState(0);
   const [roleSpace, setRoleSpace] = useState<AiChatSpace>("chat");
   const [voiceProviderId, setVoiceProviderId] = useState<string>();
   const [assistantOpen, setAssistantOpen] = useState(false);
@@ -345,13 +370,19 @@ export default function AiChatPage({
 
   useEffect(() => {
     if (!destination) return;
-    if (destination.section !== "chat") setAssistantOpen(true);
+    if (destination.section === "schedule") {
+      setScheduledTaskId(destination.taskId);
+      setScheduleRevision((n) => n + 1);
+      setMoreTab("schedule");
+    } else if (destination.section !== "chat") setAssistantOpen(true);
     setVoiceProviderId(
       destination.section === "assistant-config"
         ? destination.voiceProviderId
         : undefined,
     );
-    setSection(destination.section);
+    setSection(
+      destination.section === "schedule" ? "more" : destination.section,
+    );
     setDrawerOpen(false);
     onDestinationOpened();
   }, [destination, onDestinationOpened]);
@@ -504,16 +535,35 @@ export default function AiChatPage({
     openSection("chat");
   }
 
-  async function openSession(id: string) {
+  async function openSession(id: string, run?: ScheduledChatRun) {
     openSection("chat");
-    if (id === conversations.chat.detail?.session.id && !chatLoadingId) return;
+    const same = id === conversations.chat.detail?.session.id;
+    if (same && !run && !chatLoadingId && section === "chat") return;
     const request = ++selection.current;
     setChatLoadingId(id);
     clearComposer();
     try {
       const loaded = await getAiChatSession(id);
-      if (request === selection.current)
-        patchConversation({ ...emptyConversation, detail: loaded }, "chat");
+      if (request !== selection.current) return;
+      chatHistory.save(loaded.session);
+      const replyIndex = run
+        ? loaded.messages.findIndex((message) => message.id === run.id)
+        : -1;
+      patchConversation(
+        {
+          ...(same ? conversations.chat : emptyConversation),
+          detail: loaded,
+          runMessageId:
+            replyIndex > 0 ? loaded.messages[replyIndex - 1].id : undefined,
+          preferredEffort:
+            run && loaded.session.model === run.model
+              ? (run.reasoningEffort ?? undefined)
+              : same
+                ? conversations.chat.preferredEffort
+                : undefined,
+        },
+        "chat",
+      );
     } catch (cause) {
       if (request === selection.current) report(cause);
     } finally {
@@ -545,6 +595,7 @@ export default function AiChatPage({
     try {
       await deleteAiChatSession(id);
       chatHistory.remove(id);
+      setScheduleRevision((n) => n + 1);
       setHistoryAction(null);
       if (conversations.chat.detail?.session.id === id) {
         if (space === "chat") dictation.cancel();
@@ -579,7 +630,12 @@ export default function AiChatPage({
         textarea.current?.form?.getBoundingClientRect() ?? null;
     }
     setError("");
-    patchConversation({ draft: "", notice: "", sendError: "" });
+    patchConversation({
+      draft: "",
+      notice: "",
+      sendError: "",
+      runMessageId: undefined,
+    });
     const reply = createChatStream();
     setPendingSend({ space, content, id: request.id, reply });
     try {
@@ -993,7 +1049,10 @@ export default function AiChatPage({
 
       <div className="ai-chat-main">
         {section === "assistant-config" && (
-          <section className="ai-chat-section-page" aria-label="助手配置">
+          <section
+            className="ai-chat-section-page ai-chat-assistant-config"
+            aria-label="助手配置"
+          >
             <h1>助手配置</h1>
             <div className="settings-section is-last">
               {assistantSettings(voiceProviderId, openRoleCatalog)}
@@ -1008,6 +1067,7 @@ export default function AiChatPage({
               mascotName={mascotName}
               onSchedule={() => {
                 setMoreTab("schedule");
+                setScheduledTaskId("mascot-diary");
                 openSection("more");
               }}
               onUnauthorized={onUnauthorized}
@@ -1020,7 +1080,19 @@ export default function AiChatPage({
           onTabChange={setMoreTab}
           config={config}
           mascotName={mascotName}
-          onOpenDiary={() => openSection("diary")}
+          schedule={{
+            selectedId: scheduledTaskId,
+            revision: scheduleRevision,
+            onSelect: setScheduledTaskId,
+            onOpenDiary: () => openSection("diary"),
+            onOpenProviders,
+            onOpenChat: busy
+              ? undefined
+              : (run) => {
+                  if (run.sessionId) void openSession(run.sessionId, run);
+                },
+            onChatUpdated: chatHistory.refresh,
+          }}
           selectedRoleId={
             viewingMascotRoles
               ? (config.settings?.mascotPersona ?? mascotConversation?.persona)
@@ -1149,7 +1221,12 @@ export default function AiChatPage({
                                         <Copy />
                                       )}
                                     </Button>
-                                    <span>{message.model}</span>
+                                    <span className="truncate">
+                                      {message.model}
+                                    </span>
+                                    {message.usage && (
+                                      <TurnUsage usage={message.usage} />
+                                    )}
                                   </MessageFooter>
                                 )}
                               </AssistantReply>
@@ -1160,6 +1237,11 @@ export default function AiChatPage({
                     )}
                   </MessageScrollerContent>
                 </MessageScrollerViewport>
+                {!loadingId &&
+                  space === "chat" &&
+                  conversations.chat.runMessageId && (
+                    <RunPosition messageId={conversations.chat.runMessageId} />
+                  )}
                 {(notice || sendError) && <InterruptedTurn />}
                 <MessageScrollerButton aria-label="滚动到最新消息" />
               </MessageScroller>
@@ -1269,6 +1351,11 @@ export default function AiChatPage({
                 dictation={dictation}
                 menu={chatOptions}
               >
+                {selected &&
+                  !loadingId &&
+                  (space === "chat" || mascotConversation) && (
+                    <ChatContextMeter messages={messages} models={models} />
+                  )}
                 <ChatModelSelect {...modelPicker} />
                 {pending ? (
                   <Button

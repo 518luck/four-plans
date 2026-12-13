@@ -11,6 +11,7 @@ import {
   type Message,
   type Model,
 } from "@earendil-works/pi-ai";
+import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 
 export class AgentError extends Error {}
 
@@ -81,6 +82,7 @@ export async function runAgent({
   let calls = 0;
   let completed = "";
   let streamed = "";
+  let lastInput: readonly Message[] = [];
   const output = await runAgentLoop(
     [{ role: "user", content: prompt, timestamp }],
     { messages, tools },
@@ -111,16 +113,29 @@ export async function runAgent({
       streamed = "";
     },
     signal,
-    stream,
+    (activeModel, context, options) => {
+      lastInput = [...context.messages];
+      return stream(activeModel, context, options);
+    },
   );
   const last = output.at(-1);
   const reply = last?.role === "assistant" ? last : undefined;
+  const usage = output.flatMap((message) =>
+    message.role === "assistant" ? [message.usage] : [],
+  );
+  // Use the actual final request after any tool results and context trimming.
+  const contextUsage = estimateContextTokens(
+    reply ? [...lastInput, reply] : lastInput,
+  );
   // A preamble from an earlier tool turn cannot stand in for the answer.
-  if (
+  const emptyReply =
     reply &&
     (reply.stopReason === "stop" || reply.stopReason === "length") &&
-    !contentText(reply.content).trim()
-  )
-    return { reply, text: "" };
-  return { reply, text: completed + streamed };
+    !contentText(reply.content).trim();
+  return {
+    reply,
+    usage,
+    contextUsage,
+    text: emptyReply ? "" : completed + streamed,
+  };
 }

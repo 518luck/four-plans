@@ -15,4 +15,4 @@
 
 ## 验证
 
-运行 `pnpm --dir cloudflare test`。使用模拟出站请求的[提醒日期测试](../../cloudflare/test/reminder-dates.test.mjs)验证跨午夜、改期和过期行为，用[回访测试](../../cloudflare/test/quit-coach.test.mjs)验证独立开关、并发领取和失败处理。
+按[分级测试](../code-standards.md#分级测试)选择受影响的场景。使用模拟出站请求的[提醒日期测试](../../cloudflare/test/reminder-dates.test.mjs)验证跨午夜、改期和过期行为，用[回访测试](../../cloudflare/test/quit-coach.test.mjs)验证独立开关、并发领取和失败处理。

@@ -35,7 +35,8 @@ test("streaming chat decodes fragmented provider events and forwards only visibl
       const encoder = new TextEncoder();
       const bytes = encoder.encode(wire);
       // Split in the middle of a Chinese character as well as an SSE field.
-      const split = encoder.encode(wire.slice(0, wire.indexOf("你好"))).length + 1;
+      const split =
+        encoder.encode(wire.slice(0, wire.indexOf("你好"))).length + 1;
       return new Response(
         new ReadableStream({
           start(controller) {
@@ -79,10 +80,12 @@ test("streaming chat decodes fragmented provider events and forwards only visibl
     ].join("\r\n\r\n") + "\r\n\r\n";
   const anthropic =
     [
+      'event: message_start\ndata: {"type":"message_start","message":{"usage":{"input_tokens":10,"output_tokens":1,"cache_read_input_tokens":80,"cache_creation_input_tokens":6}}}',
       'event: ping\ndata: {"type":"ping"}',
       'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"内部思考"}}',
       'event: content_block_start\ndata: {"type":"content_block_start","content_block":{"type":"text","text":"你好"}}',
       'event: content_block_delta\ndata: {"type":"content_block_delta","delta":{"type":"text_delta","text":"！"}}',
+      'event: message_delta\ndata: {"type":"message_delta","usage":{"input_tokens":null,"output_tokens":4}}',
       'event: message_stop\ndata: {"type":"message_stop"}',
     ].join("\n\n") + "\n\n";
   for (const [protocol, events] of [
@@ -101,6 +104,20 @@ test("streaming chat decodes fragmented provider events and forwards only visibl
       { type: "delta", text: "！" },
     ]);
     assert.equal(frames.at(-1).result.assistantMessage.content, "你好！");
+    const { timing, ...counts } = frames.at(-1).result.assistantMessage.usage;
+    assert.ok(timing.firstTextMs >= 0 && timing.firstTextMs <= timing.elapsedMs);
+    if (protocol === "anthropic")
+      assert.deepEqual(counts, {
+        contextTokens: 100,
+        estimated: false,
+        turn: {
+          input: 10,
+          output: 4,
+          cacheRead: 80,
+          cacheWrite: 6,
+          totalTokens: 100,
+        },
+      });
   }
 
   for (const ending of [
@@ -245,7 +262,11 @@ test("both provider protocols only receive the relevant plan and quit data after
       const calls = requests.length === 1 ? tools : [];
       return request.url.endsWith("/messages")
         ? anthropicReply(body.model, calls)
-        : completion("今天已经完成了一项。", body, calls);
+        : completion("今天已经完成了一项。", body, calls, {
+            prompt_tokens: calls.length ? 100 : 300,
+            prompt_tokens_details: { cached_tokens: calls.length ? 0 : 100 },
+            completion_tokens: calls.length ? 3 : 12,
+          });
     },
   });
   await f.setup();
@@ -297,6 +318,23 @@ test("both provider protocols only receive the relevant plan and quit data after
     assert.equal(requests.length, 2);
     const [{ url, headers, body }, { body: followUp }] = requests.splice(0);
     assert.equal(response.assistantMessage.content, reply);
+    if (protocol === "openai") {
+      assert.deepEqual(body.stream_options, { include_usage: true });
+      const { timing, ...counts } = response.assistantMessage.usage;
+      assert.equal(timing.firstTextMs, undefined);
+      assert.ok(timing.elapsedMs >= 0);
+      assert.deepEqual(counts, {
+        contextTokens: 312,
+        estimated: false,
+        turn: {
+          input: 300,
+          output: 15,
+          cacheRead: 100,
+          cacheWrite: 0,
+          totalTokens: 415,
+        },
+      });
+    }
     assert.equal(response.session.persona, persona);
     assert.equal(body.model, "fixture-model");
     const system =

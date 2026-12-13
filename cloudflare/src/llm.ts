@@ -15,6 +15,8 @@ import {
   isOpenAiReasoningModel,
   sameLlmOrigin,
 } from "../../shared/llmEndpoint.mjs";
+import { tokenCounts, type ProviderUsage, type UsageReport } from "./llmUsage";
+import { withCatalogWindows } from "./modelWindows";
 import { randomToken } from "./auth";
 import { bad, boolean, HttpError, text } from "./domain";
 
@@ -69,6 +71,7 @@ export function toPublicLlmProvider({
 }: StoredLlmProvider): LlmProviderConfig {
   return {
     ...provider,
+    models: withCatalogWindows(provider.baseUrl, provider.models),
     defaultModel:
       modelKind(
         provider.models.find((m) => m.id === provider.defaultModel) ?? {
@@ -212,6 +215,7 @@ export async function resolveLlmConnection(
     baseUrl,
     apiKey,
     model: text(input.model, "").trim() || saved?.defaultModel || "",
+    savedModels: saved?.models,
   };
 }
 
@@ -285,6 +289,14 @@ function normalizeModelsEndpoint(rawUrl: string, protocol: QuitAdviceProtocol) {
   const url = parseEndpointUrl(rawUrl);
   const originalPath = url.pathname.replace(/\/+$/, "");
   const path = originalPath.replace(/\/(?:chat\/completions|messages)$/, "");
+  if (
+    protocol === "openai" &&
+    url.origin === "https://api.deepseek.com" &&
+    (path === "" || path === "/v1")
+  ) {
+    url.pathname = "/models";
+    return { url, fallbackPath: "/v1/models" };
+  }
   url.pathname = normalizeEndpoint(
     path,
     "/models",
@@ -314,7 +326,10 @@ export async function fetchAiModels(
   db: DB,
   input: Record<string, unknown>,
 ): Promise<QuitAdviceModelsResponse> {
-  const { protocol, baseUrl, apiKey } = await resolveLlmConnection(db, input);
+  const { protocol, baseUrl, apiKey, savedModels } = await resolveLlmConnection(
+    db,
+    input,
+  );
   const { url, fallbackPath } = normalizeModelsEndpoint(baseUrl, protocol);
   const signal = AbortSignal.timeout(8000);
   try {
@@ -341,12 +356,25 @@ export async function fetchAiModels(
     }
 
     const data = (await response.json()) as
-      { data?: unknown } | unknown[] | null;
-    const items = Array.isArray(data) ? data : data?.data;
+      { data?: unknown; models?: unknown } | unknown[] | null;
+    const items = Array.isArray(data) ? data : (data?.data ?? data?.models);
     if (!Array.isArray(items)) {
       throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed");
     }
-    return { models: normalizeModelOptions(items, protocol, 200) };
+    // Large catalogs such as OpenRouter can list a configured model past the cap.
+    const limit = 200;
+    if (items.length > limit && savedModels?.length) {
+      const configured = new Set(savedModels.map(({ id }) => id));
+      items.sort(
+        (a, b) => Number(configured.has(b?.id)) - Number(configured.has(a?.id)),
+      );
+    }
+    return {
+      models: withCatalogWindows(
+        baseUrl,
+        normalizeModelOptions(items, protocol, limit),
+      ),
+    };
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if (signal.aborted) {
@@ -386,20 +414,37 @@ function normalizeModelOptions(
     type?: unknown;
     sub_type?: unknown;
     display_name?: unknown;
+    displayName?: unknown;
     name?: unknown;
     contextWindow?: unknown;
     context_window?: unknown;
     context_length?: unknown;
+    max_context_length?: unknown;
+    max_context_tokens?: unknown;
     inputTokenLimit?: unknown;
+    outputTokenLimit?: unknown;
     max_input_tokens?: unknown;
     maxOutputTokens?: unknown;
     max_output_tokens?: unknown;
     max_tokens?: unknown;
-    top_provider?: { max_completion_tokens?: unknown };
+    top_provider?: {
+      context_length?: unknown;
+      max_completion_tokens?: unknown;
+    };
   } | null)[]) {
-    const id = typeof item?.id === "string" ? item.id.trim() : "";
+    const id =
+      typeof item?.id === "string"
+        ? item.id.trim()
+        : typeof item?.name === "string" && item.name.startsWith("models/")
+          ? item.name.slice("models/".length)
+          : "";
     if (!id || seen.has(id)) continue;
-    const label = [item?.label, item?.display_name, item?.name]
+    const label = [
+      item?.label,
+      item?.display_name,
+      item?.displayName,
+      item?.id ? item.name : undefined,
+    ]
       .map((value) => (typeof value === "string" ? value.trim() : ""))
       .find((value) => value && value !== id);
     const option: QuitAdviceModelOption = label ? { id, label } : { id };
@@ -420,6 +465,9 @@ function normalizeModelOptions(
         item?.contextWindow,
         item?.context_window,
         item?.context_length,
+        item?.max_context_length,
+        item?.max_context_tokens,
+        item?.top_provider?.context_length,
       );
       const inputTokenLimit = positiveTokenLimit(
         item?.inputTokenLimit,
@@ -427,13 +475,16 @@ function normalizeModelOptions(
       );
       const maxOutputTokens = positiveTokenLimit(
         item?.maxOutputTokens,
+        item?.outputTokenLimit,
         item?.max_output_tokens,
         protocol === "anthropic" ? item?.max_tokens : undefined,
         item?.top_provider?.max_completion_tokens,
       );
       if (contextWindow !== undefined) option.contextWindow = contextWindow;
-      if (inputTokenLimit !== undefined) option.inputTokenLimit = inputTokenLimit;
-      if (maxOutputTokens !== undefined) option.maxOutputTokens = maxOutputTokens;
+      if (inputTokenLimit !== undefined)
+        option.inputTokenLimit = inputTokenLimit;
+      if (maxOutputTokens !== undefined)
+        option.maxOutputTokens = maxOutputTokens;
     }
     models.push(option);
     seen.add(id);
@@ -492,11 +543,13 @@ function readModelStream(
   anthropic: boolean,
   signal: AbortSignal,
   onDelta: (text: string) => void,
+  onUsage?: UsageReport,
 ): Promise<string> {
   signal.throwIfAborted();
   const source = EventSource.from(body);
   return new Promise((resolve, reject) => {
     let reply = "";
+    let usage: ProviderUsage | undefined;
     function close() {
       signal.removeEventListener("abort", fail);
       source.close();
@@ -507,6 +560,7 @@ function readModelStream(
     }
     function finish() {
       close();
+      onUsage?.(tokenCounts(usage, anthropic));
       resolve(reply);
     }
     function receive(event: Event) {
@@ -522,11 +576,21 @@ function readModelStream(
           error?: unknown;
           content_block?: { type?: string; text?: string };
           delta?: { type?: string; text?: string };
-          choices?: { delta?: { content?: unknown } }[];
+          message?: { usage?: ProviderUsage };
+          usage?: ProviderUsage;
+          choices?: { delta?: { content?: unknown }; usage?: ProviderUsage }[];
         };
         if (data.error || data.type === "error") return fail();
         let delta: unknown;
         if (anthropic) {
+          // Anthropic starts with input/cache and updates cumulative output.
+          if (data.type === "message_start") usage = data.message?.usage;
+          if (data.type === "message_delta" && data.usage) {
+            const updates = Object.entries(data.usage).filter(
+              ([, value]) => value != null,
+            );
+            usage = { ...usage, ...Object.fromEntries(updates) };
+          }
           if (data.type === "message_stop") return finish();
           if (
             data.type === "content_block_start" &&
@@ -540,6 +604,7 @@ function readModelStream(
             delta = data.delta.text;
           }
         } else {
+          usage = data.usage ?? data.choices?.[0]?.usage ?? usage;
           const content = data.choices?.[0]?.delta?.content;
           delta =
             typeof content === "string" ? content : joinTextBlocks(content);
@@ -554,6 +619,8 @@ function readModelStream(
     }
     source.addEventListener("message", receive);
     if (anthropic) {
+      source.addEventListener("message_start", receive);
+      source.addEventListener("message_delta", receive);
       source.addEventListener("content_block_start", receive);
       source.addEventListener("content_block_delta", receive);
       source.addEventListener("message_stop", receive);
@@ -579,6 +646,7 @@ export function requestLlmText(
     temperature?: number;
     timeoutMs?: number;
     signal?: AbortSignal;
+    onUsage?: UsageReport;
   },
 ): Promise<string> {
   return requestLlmMessages(provider, model, {
@@ -600,6 +668,7 @@ export async function requestLlmMessages(
     timeoutMs,
     signal: clientSignal,
     onDelta,
+    onUsage,
   }: {
     system: string;
     messages: { role: "user" | "assistant"; content: string }[];
@@ -610,6 +679,7 @@ export async function requestLlmMessages(
     timeoutMs?: number;
     signal?: AbortSignal;
     onDelta?: (text: string) => void;
+    onUsage?: UsageReport;
   },
 ): Promise<string> {
   const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
@@ -658,6 +728,8 @@ export async function requestLlmMessages(
         }
       : {
           model,
+          ...(onDelta &&
+            onUsage && { stream_options: { include_usage: true } }),
           ...(reasoningModel
             ? { max_completion_tokens: outputTokens }
             : { max_tokens: outputTokens, temperature }),
@@ -700,13 +772,26 @@ export async function requestLlmMessages(
     if (onDelta) {
       if (response.body)
         reply = (
-          await readModelStream(response.body, anthropic, signal, onDelta)
+          await readModelStream(
+            response.body,
+            anthropic,
+            signal,
+            onDelta,
+            onUsage,
+          )
         ).trim();
     } else {
       const data = (await response.json().catch(() => null)) as {
         content?: unknown;
-        choices?: Array<{ message?: { content?: unknown } }>;
+        usage?: ProviderUsage;
+        choices?: Array<{
+          message?: { content?: unknown };
+          usage?: ProviderUsage;
+        }>;
       } | null;
+      onUsage?.(
+        tokenCounts(data?.usage ?? data?.choices?.[0]?.usage, anthropic),
+      );
       const content = anthropic
         ? data?.content
         : data?.choices?.[0]?.message?.content;

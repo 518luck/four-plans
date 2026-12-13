@@ -83,10 +83,10 @@ export function credentials(input: Record<string, unknown>) {
     bad("登录账号需要 1–32 个字");
   return { username, password };
 }
-export async function readBoundedJson(
+export async function readBoundedText(
   source: Request | Response,
-  maxBytes = 16384,
-): Promise<unknown> {
+  maxBytes: number,
+) {
   const reader = source.body?.getReader();
   if (!reader) throw new HttpError(400, "提交的数据格式不正确");
   let size = 0;
@@ -107,8 +107,16 @@ export async function readBoundedJson(
     bytes.set(chunk, offset);
     offset += chunk.length;
   }
+  return new TextDecoder().decode(bytes);
+}
+
+export async function readBoundedJson(
+  source: Request | Response,
+  maxBytes = 16384,
+): Promise<unknown> {
+  const value = await readBoundedText(source, maxBytes);
   try {
-    return JSON.parse(new TextDecoder().decode(bytes));
+    return JSON.parse(value);
   } catch {
     throw new HttpError(400, "提交的数据格式不正确");
   }

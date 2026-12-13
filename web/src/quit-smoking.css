@@ -330,9 +330,12 @@
 
 .quit-start-motivation {
   display: inline-block;
+  height: auto;
+  min-height: 36px;
   margin-top: 7px;
   padding: 0;
   text-align: left;
+  white-space: normal;
   background: transparent;
   font-size: 13.5px;
   line-height: 1.55;
@@ -1311,8 +1314,7 @@
   }
 
   .quit-page {
-    padding: 24px 0 40px;
-    gap: 20px;
+    padding-bottom: 40px;
   }
 }
 

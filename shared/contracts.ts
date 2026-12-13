@@ -208,6 +208,7 @@ export interface QuitAdviceModelOption {
   id: string;
   label?: string;
   contextWindow?: number;
+  catalogContextWindow?: number;
   inputTokenLimit?: number;
   maxOutputTokens?: number;
 }
@@ -256,6 +257,16 @@ export interface AiChatSkillSummary extends AiChatSkillMetadata {
 export interface AiChatSkillInput extends AiChatSkillMetadata {
   instructions: string;
 }
+export interface ClawHubSkill {
+  owner: string;
+  slug: string;
+  displayName: string;
+  summary: string;
+}
+export interface AiChatSkillPreview {
+  name: string;
+  markdown: string;
+}
 export const AI_CHAT_SKILL_FILE_MAX_BYTES = 64 * 1024;
 export interface SpeechBinding {
   providerId: string;
@@ -298,6 +309,61 @@ export interface MascotDiarySchedule {
   state: "idle" | "ai" | "fallback" | "saved";
 }
 
+export type ChatSchedule = { time: string } & (
+  | { repeat: "once"; date: string }
+  | { repeat: "daily" | "weekdays" }
+  | { repeat: "weekly"; weekdays: number[] }
+  | { repeat: "monthly"; day: number }
+);
+
+export interface ScheduledChatInput {
+  name: string;
+  prompt: string;
+  schedule: ChatSchedule;
+  notification: "important" | "always" | "off";
+  newChat: boolean;
+  providerId: string;
+  model: string;
+  reasoningEffort?: ReasoningEffort;
+}
+
+export interface ScheduledChat extends ScheduledChatInput {
+  id: string;
+  state: "active" | "paused" | "completed";
+  nextRunAt: string | null;
+  lastRunId: string | null;
+  lastStatus: ScheduledChatRun["status"] | null;
+}
+
+export interface ScheduledChatRun {
+  id: string;
+  startedAt: string;
+  scheduledAt: string | null;
+  status: "running" | "succeeded" | "failed";
+  model: string;
+  reasoningEffort: ReasoningEffort | null;
+  sessionId: string | null;
+  result: string | null;
+  error: string | null;
+}
+
+export interface ScheduledChatHistory {
+  runs: ScheduledChatRun[];
+  nextBefore: number | null;
+}
+
+export interface ScheduledTaskList {
+  tasks: ScheduledChat[];
+  diary: MascotDiarySchedule;
+}
+
+export interface ScheduledChatNotice {
+  taskId: string;
+  name: string;
+  status: "succeeded" | "failed";
+  preview: string;
+}
+
 export interface DiaryCard {
   date: string;
   preview: string;
@@ -310,6 +376,27 @@ export interface PersonalDiaryCard extends DiaryCard {
 export interface DiaryCardPage {
   cards: PersonalDiaryCard[];
   nextBefore: string | null;
+}
+
+export const LIFE_MAP_SCENES = ["jade", "moon", "atlas"] as const;
+export type LifeMapScene = (typeof LIFE_MAP_SCENES)[number];
+export interface MapPoint {
+  x: number;
+  y: number;
+}
+export interface LifeMapFlag extends MapPoint {
+  id: number;
+  title: string;
+  completedOn: string | null;
+  taskId: string | null;
+  taskTitle: string | null;
+  diaryId: number | null;
+  diaryDate: string | null;
+  version: number;
+}
+export interface LifeMap {
+  scene: LifeMapScene;
+  flags: LifeMapFlag[];
 }
 
 export interface AiChatSessionSummary {
@@ -328,7 +415,21 @@ export interface AiChatSessionPage {
   sessions: AiChatSessionSummary[];
   nextCursor: string | null;
 }
+export interface ChatTokenCounts {
+  input: number;
+  output: number;
+  cacheRead: number;
+  cacheWrite: number;
+  totalTokens: number;
+}
+export interface ChatUsage {
+  contextTokens: number;
+  estimated: boolean;
+  turn?: ChatTokenCounts & { partial?: boolean };
+  timing?: { elapsedMs: number; firstTextMs?: number };
+}
 export interface AiChatMessage {
+  usage?: ChatUsage;
   role: "user" | "assistant";
   content: string;
   id: string;

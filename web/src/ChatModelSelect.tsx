@@ -1,5 +1,5 @@
 import { useRef, useState, type CSSProperties } from "react";
-import { ChevronRight, RotateCcw, Zap } from "lucide-react";
+import { ChevronRight, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -46,6 +46,7 @@ export default function ChatModelSelect({
     effortLabel: level,
   } = models;
   const [open, setOpen] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const placeholder = loading
     ? "加载模型…"
@@ -85,19 +86,7 @@ export default function ChatModelSelect({
           />
         }
       >
-        {adjustable && (
-          <span
-            aria-hidden="true"
-            className="chat-model-meter"
-            style={
-              {
-                "--fill": `${(index / (levels.length - 1)) * 100}%`,
-              } as CSSProperties
-            }
-          />
-        )}
         <span className="chat-model-summary">
-          <Zap fill="currentColor" aria-hidden="true" />
           <span className="chat-model-name truncate">{name}</span>
           {adjustable && <span className="chat-model-level">{level}</span>}
         </span>
@@ -152,15 +141,18 @@ export default function ChatModelSelect({
         {adjustable && (
           <Slider
             className="chat-model-strength"
+            data-sliding={dragging}
             aria-label="思考强度"
             aria-valuetext={level}
             style={{ "--steps": levels.length - 1 } as CSSProperties}
             min={0}
             max={levels.length - 1}
             value={index}
-            onValueChange={(next) => {
+            onValueChange={(next, { reason }) => {
+              setDragging(reason === "drag");
               if (typeof next === "number") onEffortChange(levels[next]);
             }}
+            onValueCommitted={() => setDragging(false)}
           />
         )}
       </PopoverContent>

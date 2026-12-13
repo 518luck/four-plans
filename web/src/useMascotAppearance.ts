@@ -9,7 +9,6 @@ const keys = {
   light: "four-plans-mascot-skin-light",
   dark: "four-plans-mascot-skin-dark",
   name: "four-plans-mascot-name",
-  proactive: "four-plans-mascot-proactive",
   readAloud: "four-plans-mascot-read-aloud",
 };
 
@@ -37,7 +36,6 @@ function readSkin(theme: MascotTheme): Skin {
 
 function readAppearance() {
   return {
-    proactive: readPreference(keys.proactive) !== "off",
     readAloud: readPreference(keys.readAloud) === "on",
     name: readPreference(keys.name)?.trim() || DEFAULT_MASCOT_NAME,
     skins: { light: readSkin("light"), dark: readSkin("dark") },
@@ -70,15 +68,12 @@ export function useMascotAppearance() {
     savePreference(keys.name, name);
   }
 
-  function setConversationPreference(
-    key: "proactive" | "readAloud",
-    value: boolean,
-  ) {
-    setAppearance((current) => ({ ...current, [key]: value }));
-    savePreference(keys[key], value ? "on" : "off");
+  function setReadAloud(readAloud: boolean) {
+    setAppearance((current) => ({ ...current, readAloud }));
+    savePreference(keys.readAloud, readAloud ? "on" : "off");
   }
 
-  return { ...appearance, selectSkin, rename, setConversationPreference };
+  return { ...appearance, selectSkin, rename, setReadAloud };
 }
 
 export type MascotAppearance = ReturnType<typeof useMascotAppearance>;

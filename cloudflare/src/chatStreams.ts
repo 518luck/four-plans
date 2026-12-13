@@ -9,7 +9,7 @@ import {
 } from "@earendil-works/pi-ai";
 import { stream as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
 import { stream as streamOpenAi } from "@earendil-works/pi-ai/api/openai-completions";
-import type { ReasoningEffort } from "../../shared/contracts";
+import type { ChatTokenCounts, ReasoningEffort } from "../../shared/contracts";
 import {
   getReasoningOptions,
   isOpenAiReasoningModel,
@@ -75,6 +75,7 @@ export function createChatStreams(
         ? [{ role: message.role, content: contentText(message.content) }]
         : [],
     );
+    let usage: ChatTokenCounts | undefined;
     let streamedText = "";
     stream.push({ type: "start", partial: { ...pending, content: [] } });
     if (streaming)
@@ -87,6 +88,9 @@ export function createChatStreams(
       reasoningEffort,
       timeoutMs: chatTimeout,
       signal: options?.signal,
+      onUsage: (value) => {
+        usage = value;
+      },
       onDelta: streaming
         ? (delta) => {
             streamedText += delta;
@@ -101,6 +105,7 @@ export function createChatStreams(
     }).then(
       (reply) => {
         const message = assistant(reply);
+        if (usage) Object.assign(message.usage, usage);
         if (streaming)
           stream.push({
             type: "text_end",
@@ -202,7 +207,7 @@ export function createChatStreams(
             : "max_tokens",
           supportsDeveloperRole: reasoningModel,
           supportsStore: false,
-          supportsUsageInStreaming: false,
+          supportsUsageInStreaming: true,
           ...(deepSeek && {
             thinkingFormat: "deepseek",
             requiresReasoningContentOnAssistantMessages: true,

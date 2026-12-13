@@ -3,6 +3,7 @@ import { beijingDate } from "../../shared/planDates.mjs";
 import { bad, boolean, text } from "./domain";
 import { writeMascotDiary } from "./mascotDiaryWriter";
 import { sendScheduledReminders } from "./reminders";
+import { runDueChats } from "./scheduledChats";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 
@@ -66,5 +67,6 @@ export async function runScheduledTasks(db: DB, now: Date) {
   await Promise.all([
     sendScheduledReminders(db, now),
     runDiaryTask(db, now, "scheduled"),
+    runDueChats(db, now),
   ]);
 }

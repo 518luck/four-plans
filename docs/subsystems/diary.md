@@ -17,6 +17,8 @@
 - [createPersonalDiary](../../cloudflare/src/diaryNotes.ts) 拒绝空白新稿。[创建请求唯一索引](../../cloudflare/migrations/0026_personal_diary_create_request.sql) 让相同 `requestId` 的重试取回已保存的条目。若首次提交未收到响应、重试前又修改了草稿，前端先核对首次提交，再按 ID 和版本更新。
 - [savePersonalDiary 和 saveMascotDiaryNote](../../cloudflare/src/diaryNotes.ts) 在版本冲突时返回 409，前端保留草稿。清空已保存的正文后，该条目从列表或日记墙隐藏。
 
+[人生地图](life-map.md)通过 `DiaryGallery` 的 `forReference` 模式选择真实的个人日记，空列表隐藏排版示例。`DiaryPage` 的 `entry` 模式直接打开某篇或新建日记，保存成功后把条目交还给小旗详情。摘录和日记列表共享 `DiaryPreview`，预览不加载外部图片或启用链接。
+
 ## 多云日记预览
 
 [loadDiaryDays](../../cloudflare/src/mascotDiary.ts) 同时供按月和按日读取使用。浏览日记不会请求模型。每个日期按以下顺序决定显示内容。
@@ -31,4 +33,4 @@
 
 ## 验证
 
-运行 `make test`，重点看[同日多篇、重试与改期](../../cloudflare/test/personal-diary.test.mjs)、[多云预览与记忆](../../cloudflare/test/mascot-diary.test.mjs)、[自动便签与保存](../../cloudflare/test/diary-schedule.test.mjs)和 [Markdown 编辑](../../web/test/diary-markdown.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[同日多篇、重试与改期](../../cloudflare/test/personal-diary.test.mjs)、[多云预览与记忆](../../cloudflare/test/mascot-diary.test.mjs)、[自动便签与保存](../../cloudflare/test/diary-schedule.test.mjs)和 [Markdown 编辑](../../web/test/diary-markdown.test.mjs)。

@@ -521,7 +521,15 @@ test("board and chat page sends use the same model defaults across transports", 
   assert.equal(chat.max_completion_tokens, 4096);
   assert.equal(chat.max_tokens, undefined);
   assert.equal(chat.messages[0].role, "developer");
-  assert.deepEqual(board, { ...chat, stream: true });
+  assert.deepEqual(board, {
+    ...chat,
+    stream: true,
+    stream_options: { include_usage: true },
+  });
+  const { usage } = events.at(-1).result.assistantMessage;
+  assert.equal(usage.estimated, true);
+  assert.ok(usage.contextTokens > 0);
+  assert.equal(usage.turn, undefined);
 });
 
 test(
@@ -558,6 +566,16 @@ test(
     }
     function finish() {
       write({ choices: [{ delta: {}, finish_reason: "stop" }] });
+      write({
+        choices: [],
+        usage: {
+          prompt_tokens: 950,
+          prompt_cache_hit_tokens: 700,
+          completion_tokens: 50,
+          completion_tokens_details: { reasoning_tokens: 20 },
+          total_tokens: 1000,
+        },
+      });
       write("[DONE]");
       upstream.close();
     }
@@ -597,6 +615,21 @@ test(
     assert.equal(done.result.assistantMessage.content, "第一段。\n第二段。");
     assert.equal((await stream.next()).done, true);
     const { session, userMessage, assistantMessage } = done.result;
+    assert.equal(userMessage.usage, undefined);
+    const { timing, ...counts } = assistantMessage.usage;
+    assert.ok(timing.firstTextMs >= 0);
+    assert.ok(timing.elapsedMs >= timing.firstTextMs);
+    assert.deepEqual(counts, {
+      contextTokens: 1000,
+      estimated: false,
+      turn: {
+        input: 250,
+        output: 50,
+        cacheRead: 700,
+        cacheWrite: 0,
+        totalTokens: 1000,
+      },
+    });
     const history = () => json(f, "GET", sessions + "/" + session.id);
     assert.deepEqual((await history()).messages, [
       userMessage,
@@ -788,6 +821,19 @@ test("pinning an older chat preserves recency, including across a schema upgrade
       "utf8",
     ),
   );
+  await f.db
+    .prepare(
+      "INSERT INTO ai_chat_messages(id,session_id,role,content,created_at) VALUES('legacy',?,'assistant','已保存的回复','2026')",
+    )
+    .bind(old)
+    .run();
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0041_ai_chat_usage.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const path = sessions + "/" + old;
   await json(f, "PATCH", path, { pinned: true }, 401);
   await f.setup();
@@ -800,7 +846,10 @@ test("pinning an older chat preserves recency, including across a schema upgrade
   await json(f, "PATCH", sessions + "/" + missingId, { pinned: true }, 404);
   const pinned = await json(f, "PATCH", path, { pinned: true });
   assert.deepEqual(pinned, { ...older, pinned: true });
-  assert.deepEqual((await json(f, "GET", path)).session, pinned);
+  const upgraded = await json(f, "GET", path);
+  assert.deepEqual(upgraded.session, pinned);
+  assert.equal(upgraded.messages[0].content, "已保存的回复");
+  assert.equal(upgraded.messages[0].usage, undefined);
   assert.deepEqual(await list(), [pinned, newer]);
   assert.deepEqual(await json(f, "PATCH", path, { pinned: false }), older);
   assert.deepEqual(await list(), [newer, older]);
@@ -987,11 +1036,17 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
       sent = await request.json();
       if (sent.messages[0].content.startsWith("压缩当前聊天的历史")) {
         summaries.push(JSON.parse(sent.messages[1].content));
-        return completion(`较早聊天摘要 ${summaries.length}`);
+        return completion(`较早聊天摘要 ${summaries.length}`, {}, [], {
+          prompt_tokens: 1000,
+          completion_tokens: 100,
+        });
       }
       return fail
         ? new Response("Unavailable", { status: 503 })
-        : completion("收到。");
+        : completion("收到。", {}, [], {
+            prompt_tokens: 400,
+            completion_tokens: 50,
+          });
     },
   });
   await f.setup();
@@ -1040,7 +1095,23 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
   assert.deepEqual(sent.messages[1], { role: "user", content: "第 7 条" });
   assert.deepEqual(sent.messages.at(-1), { role: "user", content: "第 13 条" });
   const path = sessions + "/" + session.id;
-  assert.equal((await json(f, "GET", path)).messages.length, 28);
+  const history = (await json(f, "GET", path)).messages;
+  assert.equal(history.length, 28);
+  assert.equal(history.at(-3).usage.turn.totalTokens, 450);
+  const { timing, ...counts } = history.at(-1).usage;
+  assert.equal(timing.firstTextMs, undefined);
+  assert.ok(timing.elapsedMs >= 0);
+  assert.deepEqual(counts, {
+    contextTokens: 450,
+    estimated: false,
+    turn: {
+      input: 1400,
+      output: 150,
+      cacheRead: 0,
+      cacheWrite: 0,
+      totalTokens: 1550,
+    },
+  });
 
   await json(f, "POST", sendPath, { sessionId: session.id, content: "继续" });
   assert.equal(summaries.length, 1);
@@ -1509,6 +1580,38 @@ test("主动搭话使用供应商的输出预算并接收返回的文案", async
   assert.equal(calls.length, 3);
 });
 
+test("沉默寡言不生成主动搭话，仍能回复提问和预览其他性格", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body);
+      return completion("我在。", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  const settings = "/api/assistant/settings";
+  const smallTalk = "/api/assistant/small-talk";
+  await json(f, "PUT", settings, { ...binding, personality: "quiet" });
+  for (const scene of ["timed", "operation", "finished"]) {
+    await json(f, "POST", smallTalk, { scene }, 400);
+  }
+  assert.equal(calls.length, 0);
+  const reply = await json(f, "POST", sendPath, {
+    space: "mascot",
+    content: "在吗？",
+  });
+  assert.equal(reply.assistantMessage.content, "我在。");
+  const preview = { id: "chatty", voice: "多聊两句", guide: "" };
+  await json(f, "POST", smallTalk, { scene: "timed", preview });
+  assert.match(calls[1].messages[0].content, /话痨/);
+  assert.equal((await json(f, "GET", settings)).personality, "quiet");
+  await json(f, "PUT", settings, { personality: "gentle" });
+  await json(f, "POST", smallTalk, { scene: "operation" });
+  assert.equal(calls.length, 3);
+});
+
 test("没有计划也可以接闲聊，开场与后续回复保存在同一会话", async (t) => {
   const calls = [];
   const f = await fixture(t, {
@@ -1754,4 +1857,35 @@ test("compaction respects the input budget after escaping old messages", async (
     (await json(f, "GET", sessions + "/" + session.id)).messages[1].content,
     quoteText,
   );
+});
+
+test("only matching official models get a display window from Pi when the provider omitted it", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const path = "/api/settings/llm-providers";
+  const provider = {
+    id: "deepseek",
+    name: "DeepSeek",
+    protocol: "openai",
+    apiKey: "fixture-key",
+    baseUrl: "https://api.deepseek.com/v1",
+    defaultModel: "deepseek-flash",
+    models: [
+      { id: "deepseek-flash" },
+      { id: "deepseek-v4-pro", contextWindow: 32_000 },
+      { id: "unknown" },
+    ],
+  };
+  await json(f, "PUT", path, provider);
+  const [flash, pro, unknown] = (await json(f, "GET", path)).providers[0]
+    .models;
+  assert.equal(flash.catalogContextWindow, 1_000_000);
+  assert.equal(flash.contextWindow, undefined);
+  assert.deepEqual(pro, provider.models[1]);
+  assert.deepEqual(unknown, provider.models[2]);
+  const proxy = await json(f, "PUT", path, {
+    ...provider,
+    baseUrl: "https://proxy.test",
+  });
+  assert.deepEqual(proxy.provider.models, provider.models);
 });

@@ -8,8 +8,10 @@ import type {
 } from "../../shared/contracts";
 import { randomToken } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
+import { beijingTime } from "../../shared/chatSchedule.mjs";
 import { bad, boolean, HttpError, text } from "./domain";
 import { requireLlmProvider } from "./llm";
+import { readChatMessage, type ChatMessageRow } from "./chatUsage";
 import { createChatModel } from "./chatModel";
 import { runChatAgent } from "./chatAgent";
 import { chatExtensions } from "./chatExtensions";
@@ -128,12 +130,12 @@ export async function getAiChatSession(
   const session = await requireSession(db, id);
   const { results: messages } = await db
     .prepare(
-      `SELECT id, role, content, model, created_at AS createdAt
+      `SELECT id, role, content, model, usage_json, created_at AS createdAt
       FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at, rowid`,
     )
     .bind(id)
-    .all<AiChatMessage>();
-  return { session, messages };
+    .all<ChatMessageRow>();
+  return { session, messages: messages.map(readChatMessage) };
 }
 
 export async function updateAiChatSession(
@@ -258,10 +260,12 @@ export async function sendAiChatMessage(
   db: DB,
   body: Record<string, unknown>,
   now: Date,
-  sessionToken: string,
+  source: { sessionToken: string } | { scheduledTask: string },
   signal?: AbortSignal,
   onDelta?: (text: string) => void,
 ): Promise<AiChatSendResponse> {
+  const startedAt = performance.now();
+  let firstTextMs: number | undefined;
   const content = boundedText(body.content, 4000, "消息");
   const requestId = body.requestId === undefined ? null : text(body.requestId);
   if (requestId !== null && !/^[a-f0-9]{32}$/.test(requestId))
@@ -281,14 +285,14 @@ export async function sendAiChatMessage(
   }
   const settings = await loadMascotSettings(db);
   const opening =
-    body.opening === undefined
+    body.opening === undefined || !("sessionToken" in source)
       ? null
       : await resolveOpening(
           db,
           body.opening,
           now,
           settings.personalityOverrides,
-          sessionToken,
+          source.sessionToken,
         );
   const space =
     requestedSession?.space ??
@@ -317,20 +321,32 @@ export async function sendAiChatMessage(
   const provider = await requireLlmProvider(db, { providerId, model });
   const chatModel = createChatModel(provider, model, body.reasoningEffort);
   await requirePendingSend(db, requestId);
+  const extensions = chatExtensions(db, {
+    ...identity,
+    sessionId: current?.id,
+    settings,
+    space,
+    opening,
+    includeContext,
+    now,
+  });
+  if ("scheduledTask" in source) {
+    extensions.push(() => ({
+      system: `这条消息由用户设置的定时任务发送。当前北京时间为 ${beijingDate(now)} ${beijingTime(now)}。直接执行本次请求并报告结果，如有未完成的部分请说明原因。`,
+    }));
+  }
   const { reply, context } = await runChatAgent({
     model: chatModel,
     prompt: content,
     signal,
-    onDelta,
-    extensions: chatExtensions(db, {
-      ...identity,
-      sessionId: current?.id,
-      settings,
-      space,
-      opening,
-      includeContext,
-      now,
-    }),
+    onDelta: onDelta
+      ? (text) => {
+          if (firstTextMs === undefined && text.trim())
+            firstTextMs = Math.round(performance.now() - startedAt);
+          onDelta(text);
+        }
+      : undefined,
+    extensions,
     history: opening ? [{ role: "assistant", content: opening.text }] : [],
     loadContext: current
       ? async (fixedTokens, filterHistory) => {
@@ -348,6 +364,10 @@ export async function sendAiChatMessage(
       : undefined,
   });
   if (signal?.aborted) cancelledSend();
+  reply.usage.timing = {
+    elapsedMs: Math.round(performance.now() - startedAt),
+    firstTextMs,
+  };
 
   const id = dailyId ?? current?.id ?? randomToken(12);
   const stamp = now.toISOString();
@@ -362,14 +382,16 @@ export async function sendAiChatMessage(
     // Inserting the reply last marks this request as completed in the same transaction.
     id: requestId ?? randomToken(12),
     role: "assistant",
-    content: reply,
+    content: reply.text,
+    usage: reply.usage,
     model,
     createdAt: stamp,
   };
   const firstSentence = content.split(/[\n。！？!?]|\.(?=\s)/, 1)[0].trim();
-  const title = [...(opening?.title || firstSentence || content)]
-    .slice(0, 24)
-    .join("");
+  const title =
+    "scheduledTask" in source
+      ? source.scheduledTask
+      : [...(opening?.title || firstSentence || content)].slice(0, 24).join("");
   const saveSession = current
     ? db
         .prepare(
@@ -422,8 +444,8 @@ export async function sendAiChatMessage(
   const saveMessages = messages.map((message) =>
     db
       .prepare(
-        `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at)
-      SELECT ?, id, ?, ?, ?, ? FROM ai_chat_sessions
+        `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at, usage_json)
+      SELECT ?, id, ?, ?, ?, ?, ? FROM ai_chat_sessions
       WHERE ${SESSION_FILTER} AND ${SEND_PENDING}`,
       )
       .bind(
@@ -432,6 +454,7 @@ export async function sendAiChatMessage(
         message.content,
         message.model,
         message.createdAt,
+        message.usage ? JSON.stringify(message.usage) : null,
         id,
         requestId,
       ),

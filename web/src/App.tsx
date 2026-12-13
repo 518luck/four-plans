@@ -1,7 +1,9 @@
 import { beijingDate } from "../../shared/planDates.mts";
+import { personalities } from "../../shared/mascotPersonalities.mts";
 import { dateLabel } from "./dateLabels";
 import { Progress, ProgressValue } from "@/components/ui/progress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -110,7 +112,6 @@ import TaskRow from "./TaskRow";
 import { useTaskDrag } from "./useTaskDrag";
 import type { TaskTagDraft } from "./TaskTagDialog";
 import BoardChatInput from "./BoardChatInput";
-import MascotRolePicker from "./MascotRolePicker";
 import MascotSettingsPanel from "./MascotSettingsPanel";
 import MascotPersonalityTester from "./MascotPersonalityTester";
 import StarSea from "./StarSea";
@@ -121,6 +122,7 @@ import type { ChatDestination } from "./AiChatPage";
 import type { SettingsTarget } from "./SettingsPage";
 import { useSpeechSettings } from "./useSpeechSettings";
 import { useMascotSettings } from "./useMascotSettings";
+import { useScheduledChatNotices } from "./useScheduledChatNotices";
 import { useMascotAppearance } from "./useMascotAppearance";
 import {
   useThemePreferences,
@@ -172,6 +174,7 @@ const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const SavingsPage = lazy(() => import("./SavingsPage"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
+const LifeMapPage = lazy(() => import("./LifeMapPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
 
@@ -221,11 +224,9 @@ type Editor = {
 
 function Brand({
   mascot,
-  mascotControl,
   onResetView,
 }: {
   mascot?: ReactNode;
-  mascotControl?: ReactNode;
   onResetView?: () => void;
 }) {
   const copy = (
@@ -244,7 +245,6 @@ function Brand({
           <i />
         </span>
       )}
-      {mascotControl}
       {onResetView ? (
         <Button
           variant="ghost"
@@ -450,24 +450,25 @@ function AuthScreen({
   );
 }
 
+const linkedViews: readonly View[] = ["chat", "life-map", "savings"];
+
+function linkedView() {
+  return linkedViews.find((view) => location.hash === `#${view}`);
+}
+
 export default function App() {
   const reduceMotion = useReducedMotion();
   const mainContent = useRef<HTMLElement>(null);
-  const [view, setView] = useState<View>(() =>
-    location.hash === "#chat"
-      ? "chat"
-      : location.hash === "#savings"
-        ? "savings"
-        : "board",
-  );
+  const [view, setView] = useState<View>(() => linkedView() ?? "board");
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
   const inOther = isOtherView(view);
+  const hideMascot = view === "savings" || view === "life-map";
   const pageTitle = navigation.find(([key]) => key === view)![1];
   useEffect(() => {
     mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
-    const linked = view === "chat" || view === "savings";
-    if (linked || location.hash === "#chat" || location.hash === "#savings") {
+    const linked = linkedViews.includes(view);
+    if (linked || linkedView()) {
       history.replaceState(
         null,
         "",
@@ -707,6 +708,11 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [expandedBucket, reduceMotion]);
   const username = session?.user?.username;
+  const openScheduledChat = useCallback((taskId: string) => {
+    setChatDestination({ section: "schedule", taskId });
+    setView("chat");
+  }, []);
+  useScheduledChatNotices(username, openScheduledChat, handleSessionExpired);
   const speechSettings = useSpeechSettings(
     username,
     handleSessionExpired,
@@ -1227,12 +1233,6 @@ export default function App() {
       />
       <div className="workspace-masthead">
         <Brand
-          mascotControl={
-            <MascotRolePicker
-              name={mascotAppearance.name}
-              config={mascotSettings}
-            />
-          }
           mascot={
             <div
               className="mascot-reply-anchor"
@@ -1253,6 +1253,15 @@ export default function App() {
                     : undefined
                 }
               />
+              {mascotSettings.selectedPersonality && (
+                <Badge
+                  variant="secondary"
+                  className="pointer-events-none absolute top-full left-1/2 h-4.5 min-w-9 -translate-x-1/2 -translate-y-2 px-1 shadow-xs ring-1 ring-foreground/10"
+                >
+                  <span className="sr-only">当前性格：</span>
+                  {personalities[mascotSettings.selectedPersonality].label}
+                </Badge>
+              )}
             </div>
           }
           onResetView={resetView}
@@ -1463,6 +1472,20 @@ export default function App() {
                     `已删除 ${ids.length} 个标签`,
                   )
                 }
+              />
+            </Suspense>
+          ) : view === "life-map" ? (
+            <Suspense
+              fallback={
+                <div className="statistics-loading" role="status">
+                  正在展开人生地图…
+                </div>
+              }
+            >
+              <LifeMapPage
+                board={currentBoard}
+                onUnauthorized={handleSessionExpired}
+                onNotify={notify}
               />
             </Suspense>
           ) : view === "savings" ? (
@@ -1828,13 +1851,12 @@ export default function App() {
               </LayoutGroup>
             </>
           )}
-          {view !== "chat" && view !== "diary" && view !== "savings" && (
+          {view !== "chat" && view !== "diary" && !hideMascot && (
             <BoardChatInput
               key={session.user.username}
               board={sync === "synced" ? currentBoard : null}
               onOverview={view === "board"}
               username={session.user.username}
-              allowOpening={mascotAppearance.proactive}
               openingBlocked={Boolean(
                 busy || editor || remove || purge || showRules || activeDrag,
               )}
@@ -1859,7 +1881,7 @@ export default function App() {
           )}
         </main>
       </div>
-      {view !== "savings" && mascotSettings.settings && (
+      {!hideMascot && mascotSettings.settings && (
         <div className="mascot-personality-dock">
           <MascotPersonalityTester
             open={personalityTesting}

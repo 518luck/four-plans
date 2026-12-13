@@ -8,7 +8,10 @@ import { speechModels } from "../../shared/modelCatalog.mts";
 import {
   ApiError,
   cancelAiChatSend,
+  discoverSkills,
+  importAiChatSkill,
   listAiChatSessions,
+  previewSkill,
   request,
   sendAiChatMessage,
 } from "../src/api.ts";
@@ -22,6 +25,56 @@ const provider = (id) => ({
 const available = [provider("first"), provider("preferred")];
 const preferred = { providerId: "preferred", model: "manual-id" };
 const missing = { providerId: "removed", model: "other" };
+
+test("online skills use the selected publisher and import only the previewed file", async (t) => {
+  const query = "复盘 & 周报";
+  const result = {
+    owner: "team",
+    slug: "review",
+    displayName: "Review",
+    summary: "周报",
+  };
+  const markdown =
+    "---\nname: weekly-review\ndescription: 周报\n---\n总结本周。";
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    const url = new URL(path, "https://local.test");
+    calls.push([
+      options.method ?? "GET",
+      url.pathname,
+      Object.fromEntries(url.searchParams),
+      options.body,
+    ]);
+    if (url.pathname.endsWith("/discover"))
+      return Response.json({ skills: [result] });
+    if (url.pathname.endsWith("/preview"))
+      return Response.json({ name: "weekly-review", markdown });
+    return Response.json({
+      name: "weekly-review",
+      description: "周报",
+      enabled: true,
+    });
+  });
+  const { signal } = new AbortController();
+  const [skill] = await discoverSkills(query, signal);
+  const preview = await previewSkill(skill, signal);
+  assert.deepEqual(calls, [
+    ["GET", "/api/chat/skills/discover", { q: query }, undefined],
+    [
+      "GET",
+      "/api/chat/skills/preview",
+      { owner: "team", slug: "review" },
+      undefined,
+    ],
+  ]);
+  await importAiChatSkill(preview.markdown);
+  assert.deepEqual(calls[2], [
+    "PUT",
+    "/api/chat/skills",
+    {},
+    JSON.stringify({ markdown }),
+  ]);
+});
 
 test("role menus only show disabled roles when identifying a saved selection", () => {
   const active = { id: "general", name: "通用助手", enabled: true };

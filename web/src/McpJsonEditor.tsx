@@ -28,10 +28,14 @@ const example = JSON.stringify(
 
 export default function McpJsonEditor({
   config,
+  saving,
+  saveError,
   onApply,
   onClose,
 }: {
   config: McpConfig;
+  saving: boolean;
+  saveError: string;
   onApply: (config: McpConfig) => void;
   onClose: () => void;
 }) {
@@ -55,12 +59,14 @@ export default function McpJsonEditor({
         <Field className="mcp-config-label">
           <FieldLabel htmlFor="mcp-config-source">完整配置 JSON</FieldLabel>
           <p className="mcp-config-hint" id="mcp-config-description">
-            在 mcpServers 中填写所有服务。读取工具后，勾选需要的工具再保存配置。
+            在 mcpServers
+            中填写所有服务。保存后，点击服务卡片选择允许调用的工具。
           </p>
           <Textarea
             id="mcp-config-source"
             data-autofocus
             value={source}
+            readOnly={saving}
             onChange={({ target }) => {
               setSource(target.value);
               setError("");
@@ -96,13 +102,24 @@ export default function McpJsonEditor({
             <p className="mcp-config-hint">无需认证的服务可省略 headers。</p>
           </CollapsibleContent>
         </Collapsible>
+        {saveError && (
+          <p className="ai-chat-catalog-error" role="alert">
+            {saveError}
+          </p>
+        )}
         <footer className="modal-footer">
-          <Button type="button" variant="outline" size="sm" onClick={onClose}>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={onClose}
+            disabled={saving}
+          >
             取消
           </Button>
-          <Button type="submit" size="sm">
+          <Button type="submit" size="sm" disabled={saving}>
             <ListChecks data-icon="inline-start" aria-hidden="true" />
-            应用并读取工具
+            {saving ? "正在保存…" : "保存并读取工具"}
           </Button>
         </footer>
       </form>

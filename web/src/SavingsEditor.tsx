@@ -25,10 +25,11 @@ import ConfirmDialog from "./ConfirmDialog";
 import DatePicker from "./DatePicker";
 import Modal from "./Modal";
 import SelectField from "./SelectField";
-import { money, parseCents } from "./savings";
+import { money, readAmount } from "./savings";
 
 export type SavingsEditorTarget =
-  | { type: "entries"; item?: SavingsEntry; date: string; salaryCents?: number }
+  | { type: "entries"; item: SavingsEntry }
+  | { type: "entries"; item?: undefined; date: string; salaryCents: number }
   | { type: "assets"; item?: SavingsAsset }
   | { type: "salary"; item?: SavingsSalary };
 
@@ -57,17 +58,14 @@ export default function SavingsEditor({
   onUnauthorized: () => void;
 }) {
   const { type, item } = target;
-  const preset = type === "entries" && target.salaryCents !== undefined;
+  const preset = target.type === "entries" && !target.item ? target : undefined;
   const entry = type === "entries" ? item : undefined;
   const asset = type === "assets" ? item : undefined;
-  const initial =
-    item?.amountCents ?? (type === "entries" ? target.salaryCents : undefined);
+  const initial = item?.amountCents ?? (preset?.salaryCents || undefined);
   const [amount, setAmount] = useState(
-    initial === undefined || (preset && initial === 0)
-      ? ""
-      : (initial / 100).toFixed(2),
+    initial === undefined ? "" : (initial / 100).toFixed(2),
   );
-  const [date, setDate] = useState(type === "entries" ? target.date : "");
+  const [date, setDate] = useState(entry?.date ?? preset?.date ?? "");
   const [income, setIncome] = useState(
     Boolean(preset || entry?.kind === "income"),
   );
@@ -95,22 +93,15 @@ export default function SavingsEditor({
         ? "编辑" + label
         : type === "assets"
           ? "添加存款"
-          : preset
-            ? "记录工资"
-            : "记一笔";
+          : "记录工资";
   const path =
     "/api/savings/" + type + (item && "id" in item ? "/" + item.id : "");
 
   async function submit(remove: boolean) {
     if (saving) return;
-    const amountCents = parseCents(amount);
-    if (
-      !remove &&
-      (amountCents === null || (type !== "assets" && amountCents === 0))
-    ) {
-      setAmountError(
-        `请输入${type === "assets" ? "0" : "0.01"} 至 999,999,999.99 元，最多两位小数`,
-      );
+    const { amountCents, error } = readAmount(amount, type === "assets");
+    if (!remove && error) {
+      setAmountError(error);
       return;
     }
     setError("");

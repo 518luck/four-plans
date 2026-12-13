@@ -18,6 +18,7 @@ import type {
   SpeechBinding,
 } from "../../shared/contracts";
 import {
+  canInitiateChat,
   isPersonality,
   personalities,
   personalityLimits,
@@ -96,7 +97,9 @@ export default function MascotPersonalityTester({
     else delete overrides[id];
   }
   const draft = personalityTuning(personality, overrides);
-  const [scene, setScene] = useState<Scene>("welcome");
+  const social = canInitiateChat(personality);
+  const [selectedScene, setScene] = useState<Scene>("welcome");
+  const scene = social ? selectedScene : "reminder";
   const [result, setResult] = useState<{
     text?: string;
     detail?: string;
@@ -311,78 +314,84 @@ export default function MascotPersonalityTester({
                 />
               </Label>
               <p className="mascot-tester-hint">
-                保存后切换到所选性格，调整按性格保存。
+                {social
+                  ? "保存后切换到所选性格，调整按性格保存。"
+                  : "不主动搭话，仍会回复你并提醒到点的计划。"}
               </p>
             </section>
-            <section className="mascot-tester-section">
-              <h3>主动聊天频率</h3>
-              <div className="mascot-tester-grid">
-                {(["最短间隔（秒）", "最长间隔（秒）"] as const).map(
-                  (label, index) => (
-                    <Label key={label}>
-                      {label}
-                      <Input
-                        type="number"
-                        min={minPauseSeconds}
-                        max={maxPauseSeconds}
-                        step={1}
-                        required
-                        value={seconds(draft.pauseMinutes[index]) || ""}
-                        onChange={({ target }) => {
-                          const pauseMinutes: [number, number] = [
-                            ...draft.pauseMinutes,
-                          ];
-                          pauseMinutes[index] =
-                            Math.round(target.valueAsNumber) / 60;
-                          edit({ pauseMinutes });
-                        }}
-                      />
-                    </Label>
-                  ),
-                )}
-              </div>
-              <Label className="mascot-tester-probability">
-                <span>
-                  操作触发概率{" "}
-                  <output>{Math.round(draft.smallTalkChance * 100)}%</output>
-                </span>
-                <Slider
-                  aria-label="操作触发概率"
-                  aria-valuetext={`${Math.round(draft.smallTalkChance * 100)}%`}
-                  min={0}
-                  max={100}
-                  value={Math.round(draft.smallTalkChance * 100)}
-                  onValueChange={(value) => {
-                    if (typeof value === "number")
-                      edit({ smallTalkChance: value / 100 });
-                  }}
-                />
-              </Label>
-              <p className="mascot-tester-hint">
-                定时搭话在区间内随机等待，操作搭话从最短间隔后开始判定。
-              </p>
-              {!validInterval(draft) && (
-                <p className="mascot-tester-error" role="status">
-                  间隔需在 {minPauseSeconds}–{maxPauseSeconds}{" "}
-                  秒之间，且最短间隔不能超过最长间隔。
+            {social && (
+              <section className="mascot-tester-section">
+                <h3>主动聊天频率</h3>
+                <div className="mascot-tester-grid">
+                  {(["最短间隔（秒）", "最长间隔（秒）"] as const).map(
+                    (label, index) => (
+                      <Label key={label}>
+                        {label}
+                        <Input
+                          type="number"
+                          min={minPauseSeconds}
+                          max={maxPauseSeconds}
+                          step={1}
+                          required
+                          value={seconds(draft.pauseMinutes[index]) || ""}
+                          onChange={({ target }) => {
+                            const pauseMinutes: [number, number] = [
+                              ...draft.pauseMinutes,
+                            ];
+                            pauseMinutes[index] =
+                              Math.round(target.valueAsNumber) / 60;
+                            edit({ pauseMinutes });
+                          }}
+                        />
+                      </Label>
+                    ),
+                  )}
+                </div>
+                <Label className="mascot-tester-probability">
+                  <span>
+                    操作触发概率{" "}
+                    <output>{Math.round(draft.smallTalkChance * 100)}%</output>
+                  </span>
+                  <Slider
+                    aria-label="操作触发概率"
+                    aria-valuetext={`${Math.round(draft.smallTalkChance * 100)}%`}
+                    min={0}
+                    max={100}
+                    value={Math.round(draft.smallTalkChance * 100)}
+                    onValueChange={(value) => {
+                      if (typeof value === "number")
+                        edit({ smallTalkChance: value / 100 });
+                    }}
+                  />
+                </Label>
+                <p className="mascot-tester-hint">
+                  定时搭话在区间内随机等待，操作搭话从最短间隔后开始判定。
                 </p>
-              )}
-            </section>
+                {!validInterval(draft) && (
+                  <p className="mascot-tester-error" role="status">
+                    间隔需在 {minPauseSeconds}–{maxPauseSeconds}{" "}
+                    秒之间，且最短间隔不能超过最长间隔。
+                  </p>
+                )}
+              </section>
+            )}
             <section className="mascot-tester-section">
-              <h3>场景测试</h3>
+              <h3>{social ? "场景测试" : "到点提醒测试"}</h3>
               <div className="mascot-tester-actions">
-                <SelectField
-                  aria-label="测试场景"
-                  value={scene}
-                  items={Object.entries(scenes).map(([value, label]) => ({
-                    value,
-                    label,
-                  }))}
-                  onValueChange={(value) => {
-                    clearTest();
-                    setScene(value as Scene);
-                  }}
-                />
+                {social && (
+                  <SelectField
+                    aria-label="测试场景"
+                    value={scene}
+                    items={Object.entries(scenes).map(([value, label]) => ({
+                      value,
+                      label,
+                    }))}
+                    onValueChange={(value) => {
+                      clearTest();
+                      setScene(value as Scene);
+                    }}
+                  />
+                )}
                 <Button
                   variant="outline"
                   size="sm"
@@ -466,44 +475,48 @@ export default function MascotPersonalityTester({
                   onChange={({ target }) => edit({ voice: target.value })}
                 />
               </Label>
-              {(["welcome", "focus", "reminder"] as const).map((key) => (
-                <Label key={key}>
-                  {scenes[key]}
-                  <Input
-                    required
-                    maxLength={lineLength}
-                    value={draft[key]}
-                    onChange={({ target }) => edit({ [key]: target.value })}
-                  />
-                </Label>
-              ))}
+              {(["welcome", "focus", "reminder"] as const)
+                .filter((key) => social || key === "reminder")
+                .map((key) => (
+                  <Label key={key}>
+                    {scenes[key]}
+                    <Input
+                      required
+                      maxLength={lineLength}
+                      value={draft[key]}
+                      onChange={({ target }) => edit({ [key]: target.value })}
+                    />
+                  </Label>
+                ))}
               <p className="mascot-tester-hint">
                 <code>{"{title}"}</code> 会替换为计划名称，
                 <code>{"{time}"}</code> 会替换为提醒时间。
               </p>
             </section>
-            <section className="mascot-tester-section">
-              <h3>日常搭话</h3>
-              <Label>
-                搭话偏好
-                <Textarea
-                  rows={2}
-                  maxLength={voiceLength}
-                  placeholder="例如：聊聊当下的小事，语气轻松，少用反问。"
-                  value={draft.smallTalkGuide ?? ""}
-                  onChange={({ target }) =>
-                    edit({
-                      smallTalkGuide: target.value.trim()
-                        ? target.value
-                        : undefined,
-                    })
-                  }
-                />
-              </Label>
-              <p className="mascot-tester-hint">
-                模型会结合性格、时间和当下场景生成搭话。留空时按性格自由发挥。
-              </p>
-            </section>
+            {social && (
+              <section className="mascot-tester-section">
+                <h3>日常搭话</h3>
+                <Label>
+                  搭话偏好
+                  <Textarea
+                    rows={2}
+                    maxLength={voiceLength}
+                    placeholder="例如：聊聊当下的小事，语气轻松，少用反问。"
+                    value={draft.smallTalkGuide ?? ""}
+                    onChange={({ target }) =>
+                      edit({
+                        smallTalkGuide: target.value.trim()
+                          ? target.value
+                          : undefined,
+                      })
+                    }
+                  />
+                </Label>
+                <p className="mascot-tester-hint">
+                  模型会结合性格、时间和当下场景生成搭话。留空时按性格自由发挥。
+                </p>
+              </section>
+            )}
           </div>
           {error && (
             <p

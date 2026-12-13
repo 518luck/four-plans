@@ -19,8 +19,10 @@
 3. 前端按任务 ID 确认结果，失败只撤销该项改动，再刷新位置、统计和[下一条提醒](reminders.md)。保存成功但刷新失败时单独提示。
 4. [restoreTrashTask 与 purgeTrashTask](../../cloudflare/src/tasks.ts) 先确认任务仍在回收站。普通计划恢复到所选格，以今天重新起算。永久删除会移除任务行。[批量删除](../../web/src/api.ts) 排除已由持久计划整体删除的打卡项，并报告部分失败。
 
+用户可以在[人生地图](life-map.md)关联看板中的一项任务。勾选、撤销和手动删除会同步到对应小旗。单独在地图上记录目标不会新增任务或改变看板统计。
+
 ## 验证
 
 在桌面和手机上给「今天计划」添加两项不同星级的任务。确认顶部显示高星项，调整星级后跟随列表首项。勾选重点后检查下一项，全部勾选后再撤销一项，确认重点恢复。
 
-运行 `make test`，重点看[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)和[批量删除](../../web/test/trash-purge.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)和[批量删除](../../web/test/trash-purge.test.mjs)。

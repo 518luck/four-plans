@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, PiggyBank, Plus } from "lucide-react";
+import { ChartPie, ChevronLeft, ChevronRight, PiggyBank } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { SavingsState } from "../../shared/contracts";
@@ -23,6 +23,7 @@ export default function SavingsPage({
   onUnauthorized: () => void;
   onNotify: (message: string) => void;
 }) {
+  const overview = useRef<HTMLDivElement>(null);
   const assets = useRef<HTMLDivElement>(null);
   const [today, setToday] = useState(() => beijingDate());
   const [selected, setSelected] = useState("");
@@ -69,8 +70,13 @@ export default function SavingsPage({
   const state = data?.month === month ? data : undefined;
   const summary = state && summarizeMonth(state, today);
   const defaultDate = month === currentMonth ? today : paydayDate(month, 31);
-  function addEntry() {
-    setEditor({ type: "entries", date: defaultDate });
+  function refreshMonth(nextMonth?: string) {
+    if (nextMonth) chooseMonth(nextMonth);
+    reload();
+  }
+  function jumpTo(section: HTMLDivElement | null) {
+    section?.focus({ preventScroll: true });
+    section?.scrollIntoView({ block: "start" });
   }
 
   return (
@@ -114,22 +120,24 @@ export default function SavingsPage({
             </Button>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="savings-jump">
           <Button
             variant="outline"
-            className="savings-jump"
+            size="sm"
             disabled={!state || !!error}
-            onClick={() => {
-              assets.current?.focus({ preventScroll: true });
-              assets.current?.scrollIntoView({ block: "start" });
-            }}
+            onClick={() => jumpTo(overview.current)}
+          >
+            <ChartPie data-icon="inline-start" />
+            概览
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!state || !!error}
+            onClick={() => jumpTo(assets.current)}
           >
             <PiggyBank data-icon="inline-start" />
             存款
-          </Button>
-          <Button onClick={addEntry}>
-            <Plus data-icon="inline-start" />
-            记一笔
           </Button>
         </div>
       </header>
@@ -144,40 +152,42 @@ export default function SavingsPage({
         </Alert>
       ) : state && summary ? (
         <div className="savings-grid">
-          <MonthOverview summary={summary} />
-          <SalaryClock
-            summary={summary}
-            salary={state.salary}
-            today={today}
-            onSetup={() =>
-              setEditor({ type: "salary", item: state.salary ?? undefined })
-            }
-            onRecord={(date) =>
-              setEditor({
-                type: "entries",
-                date: date || defaultDate,
-                salaryCents: summary.salaryCents,
-              })
-            }
-          />
           <SavingsLedger
             key={month}
             entries={state.entries}
             today={today}
-            onAdd={addEntry}
-            onEdit={(item) =>
-              setEditor({ type: "entries", item, date: item.date })
-            }
+            defaultDate={defaultDate}
+            onSaved={refreshMonth}
+            onUnauthorized={onUnauthorized}
+            onEdit={(item) => setEditor({ type: "entries", item })}
           />
           <div
-            ref={assets}
+            ref={overview}
             tabIndex={-1}
             className="flex min-w-0 scroll-mt-4 flex-col gap-4"
           >
-            <SavingsAssets
-              assets={state.assets}
-              onOpen={(item) => setEditor({ type: "assets", item })}
+            <MonthOverview summary={summary} />
+            <SalaryClock
+              summary={summary}
+              salary={state.salary}
+              today={today}
+              onSetup={() =>
+                setEditor({ type: "salary", item: state.salary ?? undefined })
+              }
+              onRecord={(date) =>
+                setEditor({
+                  type: "entries",
+                  date: date || defaultDate,
+                  salaryCents: summary.salaryCents,
+                })
+              }
             />
+            <div ref={assets} tabIndex={-1} className="scroll-mt-4">
+              <SavingsAssets
+                assets={state.assets}
+                onOpen={(item) => setEditor({ type: "assets", item })}
+              />
+            </div>
             <SpendingCategories summary={summary} />
           </div>
         </div>
@@ -193,8 +203,7 @@ export default function SavingsPage({
           onClose={() => setEditor(undefined)}
           onSaved={(message, nextMonth) => {
             setEditor(undefined);
-            if (nextMonth) chooseMonth(nextMonth);
-            reload();
+            refreshMonth(nextMonth);
             onNotify(message);
           }}
           onConflict={reload}

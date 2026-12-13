@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
+import { LLM_PROVIDERS } from "../../web/src/llmProviders.ts";
 
 const providersPath = "/api/settings/llm-providers";
 const settingsPath = "/api/settings/advice";
@@ -56,7 +57,7 @@ test("LLM provider CRUD requires login and keeps multiple configurations with ma
     protocol: deepseek.protocol,
     baseUrl: deepseek.baseUrl,
     defaultModel: deepseek.defaultModel,
-    models,
+    models: models.map((model) => ({ ...model, catalogContextWindow: 1_000_000 })),
     hasApiKey: true,
     apiKeyMasked: "sk-****7890",
   });
@@ -221,10 +222,10 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
   const f = await fixture(t, {
     outboundService: async (request) => {
       requests.push(request);
-      if (request.url === `${deepseek.baseUrl}/v1/models`) {
+      if (request.url === `${deepseek.baseUrl}/models`) {
         return new Response(null, { status: 404 });
       }
-      if (request.url === `${deepseek.baseUrl}/models`) {
+      if (request.url === `${deepseek.baseUrl}/v1/models`) {
         return Response.json([{
           id: "deepseek-chat",
           name: "DeepSeek Chat",
@@ -311,8 +312,8 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
     requests.map(({ url, method }) => [url, method]),
     [
       [`${gemini}/models?route=default`, "GET"],
-      [`${deepseek.baseUrl}/v1/models`, "GET"],
       [`${deepseek.baseUrl}/models`, "GET"],
+      [`${deepseek.baseUrl}/v1/models`, "GET"],
       [`${anthropic.baseUrl}/v1/models`, "GET"],
       [`${anthropic.baseUrl}/v1/models`, "GET"],
     ],
@@ -333,6 +334,97 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
     assert.equal(headers.get("anthropic-version"), "2023-06-01");
     assert.equal(headers.get("Authorization"), null);
   }
+});
+
+test("preset text models have reference windows when a list returns only IDs", async (t) => {
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const preset = LLM_PROVIDERS.find(
+        ({ baseUrl }) => new URL(baseUrl).origin === new URL(request.url).origin,
+      );
+      return Response.json({ data: preset.models.map((id) => ({ id })) });
+    },
+  });
+  await f.setup();
+  for (const { baseUrl, models, protocol } of LLM_PROVIDERS) {
+    if (!models.length) continue;
+    const result = await json(f, "POST", providersPath + "/models", {
+      baseUrl,
+      protocol,
+      apiKey: "fixture-key",
+    });
+    assert.deepEqual(result.models.map(({ id }) => id), models);
+    for (const option of result.models) {
+      assert.ok(option.catalogContextWindow > 0, option.id);
+      assert.equal(option.contextWindow, undefined);
+    }
+  }
+});
+
+test("discovery distinguishes context windows from input and output limits", async (t) => {
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      if (request.url === "https://api.deepseek.com/models")
+        return Response.json({
+          data: [{ id: "deepseek-flash", context_window: 1_048_576 }],
+        });
+      if (request.url === "https://openrouter.ai/api/v1/models")
+        return Response.json({
+          data: [
+            ...Array.from({ length: 210 }, (_, i) => ({ id: "model-" + i })),
+            { id: "openai/gpt-4o-mini", context_length: 120_000 },
+          ],
+        });
+      if (request.url.includes("googleapis.com"))
+        return Response.json({
+          models: [{
+            name: "models/new-gemini",
+            displayName: "New Gemini",
+            inputTokenLimit: 32_000,
+            outputTokenLimit: 8_000,
+          }],
+        });
+      return Response.json({
+        data: [
+          { id: "mistral", max_context_length: 64_000 },
+          { id: "router", top_provider: { context_length: 16_384 } },
+          { id: "small", max_context_tokens: 0, max_input_tokens: 4_096 },
+        ],
+      });
+    },
+  });
+  await f.setup();
+  const discover = async (baseUrl) =>
+    (await json(f, "POST", providersPath + "/models", {
+      baseUrl,
+      apiKey: "fixture-key",
+    })).models;
+  assert.deepEqual(await discover(deepseek.baseUrl), [
+    { id: "deepseek-flash", contextWindow: 1_048_576 },
+  ]);
+  assert.deepEqual(await discover("https://generativelanguage.googleapis.com/v1beta"), [
+    { id: "new-gemini", label: "New Gemini", inputTokenLimit: 32_000, maxOutputTokens: 8_000 },
+  ]);
+  assert.deepEqual(await discover("https://models.test"), [
+    { id: "mistral", contextWindow: 64_000 },
+    { id: "router", contextWindow: 16_384 },
+    { id: "small", inputTokenLimit: 4_096 },
+  ]);
+  await json(f, "PUT", providersPath, {
+    id: "openrouter",
+    name: "OpenRouter",
+    baseUrl: "https://openrouter.ai/api/v1",
+    defaultModel: "openai/gpt-4o-mini",
+    apiKey: "fixture-key",
+  });
+  const { models } = await json(f, "POST", providersPath + "/models", {
+    providerId: "openrouter",
+  });
+  assert.equal(models.length, 200);
+  assert.deepEqual(models.find(({ id }) => id === "openai/gpt-4o-mini"), {
+    id: "openai/gpt-4o-mini",
+    contextWindow: 120_000,
+  });
 });
 
 test("provider connection tests validate nonempty text and use the requested protocol", async (t) => {
