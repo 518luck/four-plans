@@ -5,7 +5,6 @@ import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
-  ChevronRight,
   CigaretteOff,
   TextCursorInput,
   Wrench,
@@ -251,10 +250,7 @@ export default function AiChatToolsPanel({
                 icon={<Icon size={19} aria-hidden="true" />}
                 title={
                   <>
-                    <h2>
-                      {label}
-                      <ChevronRight size={14} aria-hidden="true" />
-                    </h2>
+                    <h2>{label}</h2>
                     <code>{name}</code>
                   </>
                 }
