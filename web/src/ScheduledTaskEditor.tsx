@@ -9,6 +9,8 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -25,9 +27,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type {
   ChatSchedule,
+  MascotDiarySchedule,
+  MascotDiarySettings,
   ScheduledChat,
   ScheduledChatInput,
 } from "../../shared/contracts";
+import { diarySchedule } from "../../shared/chatSchedule.mts";
 import { beijingDate } from "../../shared/planDates.mts";
 import { effortLabels, getChatModels } from "./aiChatModels";
 import { ApiError, jsonBody, request } from "./api";
@@ -37,6 +42,7 @@ import Modal from "./Modal";
 import {
   changeRepeat,
   dayNames,
+  diaryDescription,
   notifications,
   repeats,
 } from "./scheduledChatView";
@@ -137,41 +143,56 @@ function ScheduleFields({
   );
 }
 
-export default function ScheduledChatEditor({
+export default function ScheduledTaskEditor({
   task,
+  mascotName,
   config,
   onClose,
   onSaved,
   onOpenProviders,
   onUnauthorized,
 }: {
-  task?: ScheduledChat;
+  task?: ScheduledChat | MascotDiarySchedule;
+  mascotName: string;
   config: MascotSettingsState;
   onClose: () => void;
-  onSaved: (task: ScheduledChat) => void;
+  onSaved: (task: ScheduledChat | MascotDiarySchedule) => void;
   onOpenProviders: () => void;
   onUnauthorized: () => void;
 }) {
   const id = useId();
-  const [name, setName] = useState(task?.name ?? "");
-  const [prompt, setPrompt] = useState(task?.prompt ?? "");
-  const [schedule, setSchedule] = useState<ChatSchedule>(
-    task?.schedule ?? { repeat: "daily", time: "09:00" },
+  const diary = task && "enabled" in task ? task : undefined;
+  const chat = task && "id" in task ? task : undefined;
+  const [name, setName] = useState(
+    task?.name ?? (diary ? `${mascotName}日记` : ""),
+  );
+  const [prompt, setPrompt] = useState(
+    task?.prompt ?? (diary ? diaryDescription : ""),
+  );
+  const [schedule, setSchedule] = useState<ChatSchedule>(() =>
+    diary
+      ? diarySchedule(diary)
+      : (chat?.schedule ?? { repeat: "daily", time: "09:00" }),
   );
   const [notification, setNotification] = useState<
     ScheduledChatInput["notification"]
-  >(task?.notification ?? "important");
-  const [newChat, setNewChat] = useState(task?.newChat ?? false);
+  >(task?.notification ?? (diary ? "off" : "important"));
+  const [independent, setIndependent] = useState(
+    chat?.newChat ?? diary?.todayOnly ?? false,
+  );
   const [binding, setBinding] = useState(
-    task && { providerId: task.providerId, model: task.model },
+    task?.providerId && task.model
+      ? { providerId: task.providerId, model: task.model }
+      : undefined,
   );
   const [effort, setEffort] = useState(task?.reasoningEffort);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const followAssistant = Boolean(diary && !binding);
   const models = getChatModels(
     config.available,
-    config.settings,
-    binding ?? null,
+    diary ? null : config.settings,
+    binding ?? (diary && config.bound ? config.settings : null),
     effort,
   );
   const modelError =
@@ -181,33 +202,55 @@ export default function ScheduledChatEditor({
   const valid = Boolean(
     prompt.trim() &&
     schedule.time &&
-    models.selected &&
+    (models.selected || followAssistant) &&
     (schedule.repeat !== "weekly" || schedule.weekdays.length),
   );
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!valid || !models.selected || saving) return;
-    const input: ScheduledChatInput = {
+    if (!valid || saving) return;
+    const fields = {
       name,
       prompt,
-      schedule,
       notification,
-      newChat,
-      ...models.selected,
       reasoningEffort: models.effortOverride,
     };
     setSaving(true);
     setError("");
     try {
-      const saved = await request<ScheduledChat>(
-        task ? `/api/scheduled-tasks/${task.id}` : "/api/scheduled-tasks",
-        {
-          method: task ? "PUT" : "POST",
-          body: jsonBody(input),
-        },
-      );
-      onSaved(saved);
+      if (diary) {
+        const { time, ...rule } = schedule;
+        const input: MascotDiarySettings = {
+          ...fields,
+          ...binding,
+          time,
+          rule,
+          enabled: diary.enabled,
+          todayOnly: independent,
+        };
+        onSaved(
+          await request<MascotDiarySchedule>(
+            "/api/scheduled-tasks/mascot-diary",
+            {
+              method: "PUT",
+              body: jsonBody(input),
+            },
+          ),
+        );
+      } else if (models.selected) {
+        const input: ScheduledChatInput = {
+          ...fields,
+          ...models.selected,
+          schedule,
+          newChat: independent,
+        };
+        onSaved(
+          await request<ScheduledChat>(
+            chat ? `/api/scheduled-tasks/${chat.id}` : "/api/scheduled-tasks",
+            { method: chat ? "PUT" : "POST", body: jsonBody(input) },
+          ),
+        );
+      }
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);
@@ -248,14 +291,18 @@ export default function ScheduledChatEditor({
                 required
                 rows={4}
                 value={prompt}
-                placeholder="说明… 例如，查看今天的计划，列出最需要先做的三件事。"
+                placeholder={
+                  diary
+                    ? "说明… 例如，用两句话记下今天聊天里最开心的一件事。"
+                    : "说明… 例如，查看今天的计划，列出最需要先做的三件事。"
+                }
                 onChange={({ target }) => setPrompt(target.value)}
               />
             </Field>
           </FieldGroup>
           <ScheduleFields schedule={schedule} onChange={setSchedule} />
           <Collapsible
-            defaultOpen={Boolean(task) || (!loading && !models.selected)}
+            defaultOpen={!loading && !models.selected && !followAssistant}
           >
             <CollapsibleTrigger
               render={<Button type="button" size="sm" variant="ghost" />}
@@ -275,24 +322,34 @@ export default function ScheduledChatEditor({
                   {notification !== "off" && (
                     <FieldDescription>
                       {notification === "important"
-                        ? "首次出结果、回复变化或运行失败时，在应用内提醒。"
+                        ? diary
+                          ? "首次写入、内容变化或使用备用问候时，在应用内提醒。"
+                          : "首次出结果、回复变化或运行失败时，在应用内提醒。"
                         : "每次定时运行结束后，在应用内提醒。"}
                     </FieldDescription>
                   )}
                 </Field>
                 <Field orientation="horizontal">
                   <FieldLabel htmlFor={id + "-new"}>
-                    每次运行时都开启新聊天
+                    {diary ? "仅参考当天的对话" : "每次运行时都开启新聊天"}
                   </FieldLabel>
                   <Switch
                     id={id + "-new"}
-                    checked={newChat}
-                    onCheckedChange={setNewChat}
+                    checked={independent}
+                    onCheckedChange={setIndependent}
                   />
                   <FieldDescription>
-                    {newChat
-                      ? "每次都从空白对话开始。"
-                      : "沿用这个任务的聊天，包括你的追问。"}
+                    {diary ? (
+                      <>
+                        参考{independent ? "当天" : "近 14 天"}
+                        发给助手的消息，最多 8 条。
+                        每天最多写一次，已保存或清空的日记不会被覆盖。
+                      </>
+                    ) : independent ? (
+                      "每次都从空白对话开始。"
+                    ) : (
+                      "沿用这个任务的聊天，包括你的追问。"
+                    )}
                   </FieldDescription>
                 </Field>
                 <Field orientation="horizontal">
@@ -300,7 +357,7 @@ export default function ScheduledChatEditor({
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       id={id + "-model"}
-                      disabled={!models.groups.length || saving}
+                      disabled={(!models.groups.length && !diary) || saving}
                       render={
                         <Button
                           variant="ghost"
@@ -310,8 +367,10 @@ export default function ScheduledChatEditor({
                       }
                     >
                       <span className="truncate">
-                        {models.selectedLabel ??
-                          (loading ? "正在读取…" : "选择模型")}
+                        {followAssistant
+                          ? "跟随助手配置"
+                          : (models.selectedLabel ??
+                            (loading ? "正在读取…" : "选择模型"))}
                       </span>
                       <ChevronDown data-icon="inline-end" />
                     </DropdownMenuTrigger>
@@ -320,6 +379,18 @@ export default function ScheduledChatEditor({
                       className="chat-model-list"
                       aria-label="选择模型"
                     >
+                      {diary && (
+                        <DropdownMenuGroup>
+                          <DropdownMenuItem
+                            onClick={() => {
+                              setBinding(undefined);
+                              setEffort(undefined);
+                            }}
+                          >
+                            跟随助手配置
+                          </DropdownMenuItem>
+                        </DropdownMenuGroup>
+                      )}
                       <ChatModelMenuItems
                         models={models}
                         onChange={(value) => {
@@ -333,6 +404,13 @@ export default function ScheduledChatEditor({
                       />
                     </DropdownMenuContent>
                   </DropdownMenu>
+                  {followAssistant && !loading && !modelError && (
+                    <FieldDescription>
+                      {models.selectedLabel
+                        ? `当前使用 ${models.selectedLabel}。单独设置思考强度会固定此模型。`
+                        : "未配置助手模型，将使用备用问候。"}
+                    </FieldDescription>
+                  )}
                 </Field>
                 <Field
                   orientation="horizontal"
@@ -347,16 +425,21 @@ export default function ScheduledChatEditor({
                       {
                         value: "" as const,
                         label:
-                          models.selected && !models.reasoning
-                            ? "此模型不支持调整"
-                            : "模型默认",
+                          followAssistant && models.reasoning
+                            ? `自动（${effortLabels[models.reasoning.levels[0]]}）`
+                            : models.selected && !models.reasoning
+                              ? "此模型不支持调整"
+                              : "模型默认",
                       },
                       ...(models.reasoning?.levels.map((value) => ({
                         value,
                         label: effortLabels[value],
                       })) ?? []),
                     ]}
-                    onValueChange={(value) => setEffort(value || undefined)}
+                    onValueChange={(value) => {
+                      if (followAssistant && value) setBinding(models.selected);
+                      setEffort(value || undefined);
+                    }}
                   />
                 </Field>
               </FieldGroup>
@@ -376,7 +459,8 @@ export default function ScheduledChatEditor({
             </FieldError>
           ) : (
             !loading &&
-            !models.selected && (
+            !models.selected &&
+            !followAssistant && (
               <FieldError>
                 {models.groups.length ? (
                   "请在「高级」中重新选择可用的模型。"

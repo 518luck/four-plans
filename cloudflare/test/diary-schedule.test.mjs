@@ -405,3 +405,174 @@ test("a short input budget keeps the newest message and still rejects repeated n
   assert.equal((await run()).state, "fallback");
   assert.equal(requests.length, 2);
 });
+
+test("diary editor saves the shared task fields and uses them for automatic and manual notes", async (t) => {
+  const { f, configure, json, tick, run, state, chat, requests } =
+    await diaryFixture(t, () => "今天的小事，值得记一笔。");
+  await f.setup();
+  await configure();
+  const tasks = "/api/scheduled-tasks";
+  const notices = () => json("POST", tasks + "/notifications", {});
+  const settings = {
+    enabled: false,
+    time: "09:15",
+    rule: { repeat: "weekly", weekdays: [3, 5] },
+    name: "每周随笔",
+    prompt: "只写我今天说的开心事。",
+    notification: "important",
+    todayOnly: true,
+    providerId: binding.providerId,
+    model: "gpt-5.4",
+    reasoningEffort: "high",
+  };
+  const saved = await json("PUT", schedule, settings);
+  assert.deepEqual(saved, { ...settings, date: "2026-10-13", state: "idle" });
+  assert.deepEqual((await json("GET", tasks)).diary, saved);
+  for (const invalid of [
+    { rule: { repeat: "weekly", weekdays: [] } },
+    { rule: { repeat: "monthly", day: 0 } },
+    { rule: { repeat: "once", date: "2026-10-12" } },
+    { name: "a".repeat(81) },
+    { prompt: " " },
+    { prompt: "字".repeat(4001) },
+    { notification: "wrong" },
+    { todayOnly: "1" },
+    { providerId: "missing" },
+    { reasoningEffort: "wrong" },
+  ])
+    await json("PUT", schedule, { ...settings, ...invalid }, 400);
+  assert.deepEqual(await state(), saved);
+  await chat("不带入明天的内容");
+  await f.now("2026-10-13T03:00:00Z");
+  await json("PATCH", schedule, { enabled: true });
+  await tick();
+  assert.equal(requests.length, 0);
+  await f.now("2026-10-14T01:14:59Z");
+  await chat("看到了彩虹");
+  await tick();
+  assert.equal(requests.length, 0);
+  await f.now("2026-10-14T01:16:00Z");
+  await tick();
+  await tick();
+  assert.equal(requests.length, 1);
+  const first = requests[0];
+  assert.equal(first.model, settings.model);
+  assert.equal(first.reasoning_effort, "high");
+  assert.equal(
+    JSON.parse(first.messages.at(-1).content).写作要求,
+    settings.prompt,
+  );
+  assert.match(JSON.stringify(first), /看到了彩虹/);
+  assert.doesNotMatch(JSON.stringify(first), /不带入明天的内容/);
+  assert.equal(
+    (await json("GET", "/api/assistant/settings")).model,
+    binding.model,
+  );
+  assert.deepEqual(await notices(), [
+    {
+      taskId: "mascot-diary",
+      name: settings.name,
+      status: "succeeded",
+      preview: "今天的小事，值得记一笔。",
+    },
+  ]);
+  assert.deepEqual(await notices(), []);
+  await json("PATCH", schedule, { enabled: false });
+  await f.now("2026-10-16T03:00:00Z");
+  await tick();
+  assert.equal(requests.length, 1);
+  await run();
+  assert.equal(requests[1].model, settings.model);
+  const quietDay = JSON.parse(requests[1].messages.at(-1).content);
+  assert.deepEqual(quietDay.旧便签, []);
+  assert.deepEqual(quietDay.用户原话从新到旧, []);
+  assert.equal(quietDay.距上次聊天的天数, null);
+  assert.deepEqual(await notices(), []);
+  assert.equal((await state()).enabled, false);
+  assert.equal((await state()).prompt, settings.prompt);
+});
+
+test("diary once and monthly schedules use Beijing dates and do not notify for a cleared note", async (t) => {
+  const { f, json, tick, state } = await diaryFixture(t);
+  await f.now("2026-11-03T01:00:00Z");
+  await f.setup();
+  const save = (rule) =>
+    json("PUT", schedule, {
+      enabled: true,
+      time: "20:00",
+      rule,
+      name: "晚安",
+      prompt: "写晚安便签",
+      notification: "always",
+    });
+  await save({ repeat: "once", date: "2026-11-04" });
+  await f.now("2026-11-03T13:00:00Z");
+  await tick();
+  assert.equal((await state()).state, "idle");
+  await f.now("2026-11-04T13:00:00Z");
+  await tick();
+  assert.equal((await state()).state, "fallback");
+  await json("PUT", diary, { content: "", version: 0 });
+  assert.deepEqual(
+    await json("POST", "/api/scheduled-tasks/notifications", {}),
+    [],
+  );
+  await f.now("2026-11-05T13:00:00Z");
+  await tick();
+  assert.equal((await state()).state, "idle");
+  await save({ repeat: "monthly", day: 31 });
+  await f.now("2026-11-29T13:00:00Z");
+  await tick();
+  assert.equal((await state()).state, "idle");
+  await f.now("2026-11-30T13:00:00Z");
+  await tick();
+  assert.equal((await state()).state, "fallback");
+  assert.equal(
+    (await json("POST", "/api/scheduled-tasks/notifications", {})).length,
+    1,
+  );
+});
+
+test("adding diary notifications preserves existing drafts and daily times without sending old notices", async (t) => {
+  const f = await fixture(t, {}, 41);
+  await f.setup();
+  const config = { enabled: true, time: "12:34" };
+  await f.db
+    .prepare(
+      "INSERT INTO settings(key,value,updated_at) VALUES ('mascot_diary_schedule',?,?)",
+    )
+    .bind(JSON.stringify(config), "2026-10-12")
+    .run();
+  await f.db
+    .prepare(
+      "INSERT INTO mascot_diary_drafts(date,content,source,quiet) VALUES ('2026-10-12','之前的日记','ai',0)",
+    )
+    .run();
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL(
+        "../migrations/0042_mascot_diary_notifications.sql",
+        import.meta.url,
+      ),
+      "utf8",
+    ),
+  );
+  const get = async (method, path, body) => {
+    const r = await f.send(method, path, body);
+    assert.equal(r.status, 200, await r.clone().text());
+    return r.json();
+  };
+  assert.deepEqual(await get("GET", schedule), {
+    ...config,
+    state: "idle",
+    date: "2026-10-13",
+  });
+  assert.deepEqual(await get("GET", schedule + "/entries"), [
+    { date: "2026-10-12", content: "之前的日记", source: "ai" },
+  ]);
+  assert.deepEqual(
+    await get("POST", "/api/scheduled-tasks/notifications", {}),
+    [],
+  );
+});

@@ -302,9 +302,20 @@ export interface MascotDiaryDay {
   generated?: boolean;
 }
 
-export interface MascotDiarySchedule {
+export interface MascotDiarySettings {
   enabled: boolean;
   time: string;
+  rule?: ScheduleRule;
+  name?: string;
+  prompt?: string;
+  notification?: ScheduledChatInput["notification"];
+  todayOnly?: boolean;
+  providerId?: string;
+  model?: string;
+  reasoningEffort?: ReasoningEffort;
+}
+
+export interface MascotDiarySchedule extends MascotDiarySettings {
   date: string;
   state: "idle" | "ai" | "fallback" | "saved";
 }
@@ -315,12 +326,13 @@ export interface MascotDiaryEntry {
   source: Exclude<MascotDiarySchedule["state"], "idle">;
 }
 
-export type ChatSchedule = { time: string } & (
+export type ScheduleRule =
   | { repeat: "once"; date: string }
   | { repeat: "daily" | "weekdays" }
   | { repeat: "weekly"; weekdays: number[] }
-  | { repeat: "monthly"; day: number }
-);
+  | { repeat: "monthly"; day: number };
+
+export type ChatSchedule = { time: string } & ScheduleRule;
 
 export interface ScheduledChatInput {
   name: string;

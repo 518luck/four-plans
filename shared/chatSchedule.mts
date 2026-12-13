@@ -1,4 +1,4 @@
-import type { ChatSchedule } from "./contracts";
+import type { ChatSchedule, MascotDiarySchedule } from "./contracts";
 import { addDays, beijingDate } from "./planDates.mts";
 
 export function beijingTime(now: Date) {
@@ -43,4 +43,16 @@ export function nextChatRun(schedule: ChatSchedule, now: Date): string | null {
     return at(date).toISOString();
   }
   return null;
+}
+
+export function diarySchedule(diary: MascotDiarySchedule): ChatSchedule {
+  return { ...(diary.rule ?? { repeat: "daily" }), time: diary.time };
+}
+
+// Allow a missed run later the same day, but never backfill an earlier date.
+export function diaryNextRun(diary: MascotDiarySchedule) {
+  if (!diary.enabled) return null;
+  const day = diary.state === "idle" ? diary.date : addDays(diary.date, 1);
+  const start = Date.parse(`${day}T00:00:00+08:00`);
+  return nextChatRun(diarySchedule(diary), new Date(start - 1));
 }

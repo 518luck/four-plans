@@ -34,16 +34,16 @@ import type {
   ScheduledChatRun,
   ScheduledTaskList,
 } from "../../shared/contracts";
+import { diaryNextRun, diarySchedule } from "../../shared/chatSchedule.mts";
 import { ApiError, jsonBody, request } from "./api";
 import { ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
 import ConfirmDialog from "./ConfirmDialog";
-import DiaryScheduleDetails, { diaryDescription } from "./DiaryScheduleDetails";
-import DiaryScheduleEditor, { saveDiarySchedule } from "./DiaryScheduleEditor";
-import ScheduledChatEditor from "./ScheduledChatEditor";
+import DiaryScheduleDetails from "./DiaryScheduleDetails";
+import ScheduledTaskEditor from "./ScheduledTaskEditor";
 import ScheduledRunHistory from "./ScheduledRunHistory";
 import {
-  diaryNextRun,
+  diaryDescription,
   formatRunTime,
   nextRunLabel,
   repeatLabel,
@@ -73,7 +73,9 @@ export type ScheduleNavigation = {
 };
 
 function listRows(data: ScheduledTaskList, mascotName: string) {
-  const next = diaryNextRun(data.diary);
+  const { diary } = data;
+  const next = diaryNextRun(diary);
+  const state = !diary.enabled ? "paused" : next ? "active" : "completed";
   const rows = data.tasks.map((task) => ({
     id: task.id,
     name: task.name,
@@ -87,17 +89,17 @@ function listRows(data: ScheduledTaskList, mascotName: string) {
   }));
   rows.push({
     id: "mascot-diary",
-    name: `${mascotName}日记`,
-    prompt: diaryDescription,
-    state: data.diary.enabled ? "active" : "paused",
+    name: diary.name ?? `${mascotName}日记`,
+    prompt: diary.prompt ?? diaryDescription,
+    state,
     icon: NotebookPen,
     next,
     nextLabel: !next
-      ? "已暂停"
+      ? states[state]
       : Date.parse(next) <= Date.now()
         ? "即将运行"
         : formatRunTime(next),
-    repeat: "每天",
+    repeat: repeatLabel(diarySchedule(diary)),
     task: undefined,
   });
   return rows.sort((a, b) =>
@@ -140,7 +142,9 @@ export default function ScheduledTasksPanel({
   const [error, setError] = useState("");
   const [loadError, setLoadError] = useState("");
   const [filter, setFilter] = useState("all");
-  const [editor, setEditor] = useState<"create" | "diary" | ScheduledChat>();
+  const [editor, setEditor] = useState<
+    "create" | MascotDiarySchedule | ScheduledChat
+  >();
   const [deleting, setDeleting] = useState<ScheduledChat>();
   const [pending, setPending] = useState<{
     id: string;
@@ -159,7 +163,7 @@ export default function ScheduledTasksPanel({
         row.name,
         row.prompt,
         row.repeat,
-        row.task?.model ?? "",
+        row.task ? row.task.model : (data?.diary.model ?? ""),
       ),
   );
 
@@ -213,11 +217,15 @@ export default function ScheduledTasksPanel({
     );
   }
 
-  function saved(item: ScheduledChat) {
+  function saved(item: ScheduledChat | MascotDiarySchedule) {
     setEditor(undefined);
     setError("");
     clearSearch();
     setFilter("all");
+    if (!("id" in item)) {
+      updateDiary(item);
+      return;
+    }
     setData(
       (previous) =>
         previous && {
@@ -248,7 +256,12 @@ export default function ScheduledTasksPanel({
     try {
       if (!("id" in item)) {
         if (action === "toggle") {
-          updateDiary(await saveDiarySchedule(!item.enabled, item.time));
+          updateDiary(
+            await request<MascotDiarySchedule>(path, {
+              method: "PATCH",
+              body: jsonBody({ enabled: !item.enabled }),
+            }),
+          );
         } else if (action === "run") {
           const diary = await request<MascotDiarySchedule>(path + "/run", {
             method: "POST",
@@ -533,7 +546,7 @@ export default function ScheduledTasksPanel({
               aria-label="编辑任务"
               title="编辑任务"
               disabled={busy}
-              onClick={() => setEditor(task ?? "diary")}
+              onClick={() => setEditor(task ?? data.diary)}
             >
               <Pencil />
             </Button>
@@ -599,22 +612,10 @@ export default function ScheduledTasksPanel({
           </div>
         </aside>
       )}
-      {visible && data && editor === "diary" && (
-        <DiaryScheduleEditor
-          schedule={data.diary}
-          mascotName={mascotName}
-          modelReady={config.bound}
-          onSaved={(diary) => {
-            updateDiary(diary);
-            setEditor(undefined);
-          }}
-          onClose={() => setEditor(undefined)}
-          onUnauthorized={onUnauthorized}
-        />
-      )}
-      {visible && editor && editor !== "diary" && (
-        <ScheduledChatEditor
+      {visible && editor && (
+        <ScheduledTaskEditor
           task={editor === "create" ? undefined : editor}
+          mascotName={mascotName}
           config={config}
           onSaved={saved}
           onClose={() => setEditor(undefined)}

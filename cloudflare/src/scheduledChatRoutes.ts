@@ -1,5 +1,6 @@
 import type {
   ChatSchedule,
+  MascotDiarySettings,
   ScheduledChatInput,
   ScheduledTaskList,
 } from "../../shared/contracts";
@@ -8,7 +9,13 @@ import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { input, randomToken } from "./auth";
 import { bad, boolean, HttpError, parseDate, text } from "./domain";
 import { requireLlmProvider } from "./llm";
-import { getDiarySchedule } from "./scheduledTasks";
+import {
+  collectDiaryNotices,
+  getDiarySchedule,
+  recentDiaryEntries,
+  runDiaryTask,
+  saveDiarySchedule,
+} from "./scheduledTasks";
 import {
   chatRunHistory,
   chatTask,
@@ -60,21 +67,7 @@ function readSchedule(value: unknown): ChatSchedule {
   }
 }
 
-async function readTask(db: DB, request: Request): Promise<ScheduledChatInput> {
-  const body = await input(
-    request,
-    [
-      "name",
-      "prompt",
-      "schedule",
-      "providerId",
-      "model",
-      "reasoningEffort",
-      "notification",
-      "newChat",
-    ],
-    64 * 1024,
-  );
+function readInstructions(body: Record<string, unknown>) {
   const prompt = text(body.prompt).trim();
   if (!prompt || [...prompt].length > 4000)
     return bad("任务说明需为 1–4000 字");
@@ -83,7 +76,12 @@ async function readTask(db: DB, request: Request): Promise<ScheduledChatInput> {
     [...(prompt.split(/[\n。！？!?]/, 1)[0] || prompt)].slice(0, 24).join("");
   if ([...name].length > 80 || /[\r\n]/.test(name))
     return bad("任务名称最多 80 字，不可换行");
-  const schedule = readSchedule(body.schedule);
+  return { name, prompt };
+}
+
+function readNotification(
+  body: Record<string, unknown>,
+): ScheduledChatInput["notification"] {
   const notification =
     body.notification === undefined ? "important" : body.notification;
   if (
@@ -92,7 +90,10 @@ async function readTask(db: DB, request: Request): Promise<ScheduledChatInput> {
     notification !== "off"
   )
     return bad("请选择有效的通知方式");
-  const newChat = body.newChat === undefined ? false : boolean(body.newChat);
+  return notification;
+}
+
+async function readModel(db: DB, body: Record<string, unknown>) {
   const providerId = text(body.providerId).trim();
   const model = text(body.model).trim();
   const provider = await requireLlmProvider(db, { providerId, model });
@@ -102,15 +103,59 @@ async function readTask(db: DB, request: Request): Promise<ScheduledChatInput> {
   )?.levels.find((level) => level === body.reasoningEffort);
   if (body.reasoningEffort !== undefined && !reasoningEffort)
     return bad("当前模型不支持所选思考强度");
+  return { providerId, model, reasoningEffort };
+}
+
+const taskFields = [
+  "name",
+  "prompt",
+  "notification",
+  "providerId",
+  "model",
+  "reasoningEffort",
+];
+
+async function readTask(db: DB, request: Request): Promise<ScheduledChatInput> {
+  const body = await input(
+    request,
+    [...taskFields, "schedule", "newChat"],
+    64 * 1024,
+  );
   return {
-    name,
-    prompt,
-    schedule,
-    notification,
-    newChat,
-    providerId,
-    model,
-    reasoningEffort,
+    ...readInstructions(body),
+    schedule: readSchedule(body.schedule),
+    notification: readNotification(body),
+    newChat: body.newChat === undefined ? false : boolean(body.newChat),
+    ...(await readModel(db, body)),
+  };
+}
+
+async function readDiaryTask(
+  db: DB,
+  request: Request,
+): Promise<MascotDiarySettings> {
+  const body = await input(
+    request,
+    [...taskFields, "enabled", "time", "rule", "todayOnly"],
+    64 * 1024,
+  );
+  const pattern = body.rule === undefined ? { repeat: "daily" } : body.rule;
+  if (!pattern || typeof pattern !== "object") return bad("请选择重复方式");
+  const { time, ...rule } = readSchedule({ ...pattern, time: body.time });
+  return {
+    enabled: boolean(body.enabled),
+    time,
+    rule: body.rule === undefined ? undefined : rule,
+    ...((body.prompt !== undefined || body.name !== undefined) &&
+      readInstructions(body)),
+    notification:
+      body.notification === undefined ? undefined : readNotification(body),
+    todayOnly:
+      body.todayOnly === undefined ? undefined : boolean(body.todayOnly),
+    ...((body.providerId !== undefined ||
+      body.model !== undefined ||
+      body.reasoningEffort !== undefined) &&
+      (await readModel(db, body))),
   };
 }
 
@@ -156,7 +201,31 @@ export async function scheduledChatRoute(
   }
   if (path === "/notifications" && method === "POST") {
     await input(request, []);
-    return Response.json(await collectChatNotices(db));
+    const [chat, diary] = await Promise.all([
+      collectChatNotices(db),
+      collectDiaryNotices(db),
+    ]);
+    return Response.json([...chat, ...diary]);
+  }
+  if (path === "/mascot-diary/entries" && method === "GET")
+    return Response.json(await recentDiaryEntries(db, now));
+  if (path === "/mascot-diary/run" && method === "POST") {
+    await input(request, []);
+    return Response.json(await runDiaryTask(db, now, "manual"));
+  }
+  if (path === "/mascot-diary") {
+    if (method === "GET") return Response.json(await getDiarySchedule(db, now));
+    if (method === "PUT") {
+      const settings = await readDiaryTask(db, request);
+      return Response.json(await saveDiarySchedule(db, now, settings));
+    }
+    if (method === "PATCH") {
+      const enabled = boolean((await input(request, ["enabled"])).enabled);
+      const { date, state, ...settings } = await getDiarySchedule(db, now);
+      return Response.json(
+        await saveDiarySchedule(db, now, { ...settings, enabled }),
+      );
+    }
   }
 
   const match = /^\/([a-f0-9]{24})(?:\/(runs|run))?$/.exec(path);

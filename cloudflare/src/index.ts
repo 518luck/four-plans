@@ -4,13 +4,7 @@ import {
   synthesizeSpeech,
 } from "./speech";
 import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
-import {
-  getDiarySchedule,
-  recentDiaryEntries,
-  runDiaryTask,
-  runScheduledTasks,
-  saveDiarySchedule,
-} from "./scheduledTasks";
+import { runScheduledTasks } from "./scheduledTasks";
 import { scheduledChatRoute } from "./scheduledChatRoutes";
 import {
   createPersonalDiary,
@@ -696,25 +690,6 @@ async function api(request: Request, env: Env): Promise<Response> {
       const date = diaryDate(text(body.date), now);
       return json(await savePersonalDiary(db, id, date, body));
     }
-  }
-  if (path === "/api/scheduled-tasks/mascot-diary") {
-    if (request.method === "GET") return json(await getDiarySchedule(db, now));
-    if (request.method === "PUT") {
-      const body = await input(request, ["enabled", "time"]);
-      return json(await saveDiarySchedule(db, now, body));
-    }
-  }
-  if (
-    path === "/api/scheduled-tasks/mascot-diary/entries" &&
-    request.method === "GET"
-  )
-    return json(await recentDiaryEntries(db, now));
-  if (
-    path === "/api/scheduled-tasks/mascot-diary/run" &&
-    request.method === "POST"
-  ) {
-    await input(request, []);
-    return json(await runDiaryTask(db, now, "manual"));
   }
   if (
     path === "/api/scheduled-tasks" ||

@@ -15,10 +15,8 @@ import type {
   MascotDiarySchedule,
 } from "../../shared/contracts";
 import { ApiError, request } from "./api";
+import { diaryDescription } from "./scheduledChatView";
 import { HistoryItem, ResultPreview } from "./ScheduledRunHistory";
-
-export const diaryDescription =
-  "聊过的日子，记下一件小事。没聊天时，也给你留一句问候。";
 
 const sources = { ai: "AI 便签", fallback: "备用问候", saved: "已保存" };
 

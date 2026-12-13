@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { beijingTime, nextChatRun } from "../../shared/chatSchedule.mts";
+import {
+  beijingTime,
+  diaryNextRun,
+  nextChatRun,
+} from "../../shared/chatSchedule.mts";
 import {
   changeRepeat,
-  diaryNextRun,
   formatRunTime,
   repeatLabel,
   runPreview,
@@ -83,4 +86,35 @@ test("the editor, task list and diary use the same calendar even on devices outs
 test("run history and notifications show the opening line without Markdown heading markers", () => {
   assert.equal(runPreview("\n## **今天的计划**\n\n正文"), "今天的计划");
   assert.equal(runPreview("查看 `README.md`"), "查看 README.md");
+});
+
+test("diary list shows the next selected day including today's pending note and completed one-offs", () => {
+  const diary = {
+    enabled: true,
+    time: "21:45",
+    date: "2026-12-11",
+    state: "idle",
+  };
+  const next = (rule, extra = {}) => diaryNextRun({ ...diary, rule, ...extra });
+  assert.equal(
+    next({ repeat: "weekly", weekdays: [1, 3] }),
+    "2026-12-14T13:45:00.000Z",
+  );
+  assert.equal(
+    next({ repeat: "weekdays" }, { state: "ai" }),
+    "2026-12-14T13:45:00.000Z",
+  );
+  assert.equal(
+    next({ repeat: "monthly", day: 31 }, { date: "2027-02-01" }),
+    "2027-02-28T13:45:00.000Z",
+  );
+  assert.equal(
+    next({ repeat: "once", date: diary.date }),
+    "2026-12-11T13:45:00.000Z",
+  );
+  assert.equal(
+    next({ repeat: "once", date: diary.date }, { state: "fallback" }),
+    null,
+  );
+  assert.equal(next({ repeat: "once", date: "2026-12-10" }), null);
 });

@@ -1,11 +1,13 @@
 import type {
   ChatSchedule,
-  MascotDiarySchedule,
   ScheduledChat,
   ScheduledChatInput,
 } from "../../shared/contracts";
 import { beijingTime, weekday } from "../../shared/chatSchedule.mts";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
+
+export const diaryDescription =
+  "聊过的日子，记下一件小事。没聊天时，也给你留一句问候。";
 
 export const repeats = [
   { value: "once", label: "一次" },
@@ -91,10 +93,4 @@ export function nextRunLabel(task: ScheduledChat) {
   return Date.parse(task.nextRunAt) <= Date.now()
     ? "即将运行"
     : formatRunTime(task.nextRunAt);
-}
-
-export function diaryNextRun(diary: MascotDiarySchedule) {
-  if (!diary.enabled) return null;
-  const date = diary.state === "idle" ? diary.date : addDays(diary.date, 1);
-  return new Date(`${date}T${diary.time}:00+08:00`).toISOString();
 }
