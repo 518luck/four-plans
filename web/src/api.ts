@@ -45,7 +45,7 @@ import type {
   AiChatSkillSummary,
   ClawHubSkill,
   AiChatTool,
-  AiChatToolMode,
+  AiChatToolPatch,
   AiChatSendInput,
   AiChatSendResponse,
   AiChatStreamEvent,
@@ -366,10 +366,10 @@ export async function listChatTools(signal: AbortSignal) {
   return tools;
 }
 
-export async function setChatToolMode(name: string, mode: AiChatToolMode) {
+export async function updateChatTool(patch: AiChatToolPatch) {
   const { tools } = await request<{ tools: AiChatTool[] }>(AI_CHAT_TOOLS_PATH, {
     method: "PATCH",
-    body: jsonBody({ name, mode }),
+    body: jsonBody(patch),
   });
   return tools;
 }

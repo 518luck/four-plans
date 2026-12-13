@@ -240,13 +240,18 @@ export const AI_CHAT_ROLE_LIMITS = {
   description: 160,
   instructions: 4000,
 } as const;
-export type AiChatToolMode = "on_demand" | "off";
+export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
+export type AiChatToolMode = "on_demand" | "auto" | "off";
 export interface AiChatTool {
   name: string;
   label: string;
   description: string;
   mode: AiChatToolMode;
+  binding?: ChatModelBinding;
 }
+export type AiChatToolPatch =
+  | { name: string; mode: AiChatToolMode }
+  | ({ name: "generate_title" } & ChatModelBinding);
 export interface AiChatSkillMetadata {
   name: string;
   description: string;

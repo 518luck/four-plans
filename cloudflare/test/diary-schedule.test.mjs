@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { chatTextTokens } from "../src/agent/context.ts";
-import { completion } from "./chat-fixture.mjs";
+import { completion, disableChatTitles } from "./chat-fixture.mjs";
 import { applyMigration, fixture, origin } from "./fixture.mjs";
 
 const schedule = "/api/scheduled-tasks/mascot-diary";
@@ -208,6 +208,7 @@ test("diary uses only recent mascot user messages, tracks breaks and returns, an
   const { f, json, configure, run, requests, chats, chat } =
     await diaryFixture(t);
   await f.setup();
+  await disableChatTitles(f);
   await configure();
   await f.now("2026-10-30T15:59:00Z");
   await chat("路边有只橘猫。");

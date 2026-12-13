@@ -1,6 +1,7 @@
 import type {
   AiChatRole,
   AiChatSpace,
+  AiChatTool,
   MascotChatSettings,
 } from "../../shared/contracts";
 import { personalityTuning } from "../../shared/mascotPersonalities.mjs";
@@ -33,7 +34,7 @@ export function chatExtensions(
     sessionId,
     settings,
     opening,
-    includeContext,
+    tools,
   }: {
     now: Date;
     space: AiChatSpace;
@@ -42,7 +43,7 @@ export function chatExtensions(
     sessionId?: string;
     settings: MascotChatSettings;
     opening: ChatOpening | null;
-    includeContext: boolean;
+    tools: AiChatTool[];
   },
 ): ExtensionSource[] {
   const sources: ExtensionSource[] = [
@@ -63,7 +64,7 @@ export function chatExtensions(
 
   // Keep declaration order stable when the model's input window is tight.
   sources.push(({ inputBudget }) => prepareChatSkills(db, inputBudget));
-  if (includeContext) sources.push(() => prepareBuiltInTools(db, now));
+  if (tools.length) sources.push(() => prepareBuiltInTools(db, now, tools));
   sources.push({
     connect: async ({ signal }) =>
       connectMcpTools(await loadMcpConfig(db), signal),

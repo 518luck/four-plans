@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { disableChatTitles } from "./chat-fixture.mjs";
 import { fixture } from "./fixture.mjs";
 
 const weatherUrl = "https://pianam.cn/weather-mcp/mcp";
@@ -67,6 +68,7 @@ test("MCP declarations share the model's input budget with chat history", async 
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   const provider = await f.send("PUT", "/api/settings/llm-providers", {
     id: "fixture",
     name: "测试供应商",
@@ -269,6 +271,7 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   const provider = await f.send("PUT", "/api/settings/llm-providers", {
     id: "fixture",
     name: "测试供应商",

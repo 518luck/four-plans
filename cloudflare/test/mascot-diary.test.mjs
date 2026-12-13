@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
 import { messageTokens } from "../src/agent/context.ts";
-import { completion } from "./chat-fixture.mjs";
+import { completion, disableChatTitles } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
 const diary = "/api/assistant/diary";
@@ -112,6 +112,7 @@ test("saved diaries from different dates become mascot memory, and edits and cle
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   const json = async (method, path, data) => {
     const response = await f.send(method, path, data);
     assert.ok(response.ok, await response.clone().text());

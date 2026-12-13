@@ -111,7 +111,7 @@ import {
   saveAiChatRole,
   setAiChatRoleEnabled,
 } from "./aiChatRoles";
-import { listChatTools, setChatToolMode } from "./chatTools";
+import { listChatTools, updateChatTool } from "./chatTools";
 import { discoverSkills, previewSkill } from "./clawHub";
 import {
   createAiChatSkill,
@@ -758,8 +758,13 @@ async function api(request: Request, env: Env): Promise<Response> {
     if (request.method === "GET")
       return json({ tools: await listChatTools(db) });
     if (request.method === "PATCH") {
-      const body = await input(request, ["name", "mode"]);
-      return json({ tools: await setChatToolMode(db, body, stamp) });
+      const body = await input(request, [
+        "name",
+        "mode",
+        "providerId",
+        "model",
+      ]);
+      return json({ tools: await updateChatTool(db, body, stamp) });
     }
   }
   if (path === "/api/chat/roles") {

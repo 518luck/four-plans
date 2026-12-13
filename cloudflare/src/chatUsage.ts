@@ -9,14 +9,14 @@ export function chatUsage(
   context: ContextUsageEstimate,
   calls: (ChatTokenCounts | undefined)[],
 ): ChatUsage {
-  const usage: ChatUsage = {
+  return {
     contextTokens: context.tokens,
     estimated: context.lastUsageIndex === null || context.trailingTokens > 0,
+    turn: turnUsage(calls),
   };
-  const reported = calls.filter(
-    (call): call is ChatTokenCounts => !!call && call.totalTokens > 0,
-  );
-  if (!reported.length) return usage;
+}
+
+export function turnUsage(calls: ChatUsage["turn"][]): ChatUsage["turn"] {
   const turn = {
     input: 0,
     output: 0,
@@ -24,16 +24,21 @@ export function chatUsage(
     cacheWrite: 0,
     totalTokens: 0,
   };
-  for (const call of reported) {
+  let partial = false;
+  for (const call of calls) {
+    if (!call?.totalTokens) {
+      partial = true;
+      continue;
+    }
+    if (call.partial) partial = true;
     turn.input += call.input;
     turn.output += call.output;
     turn.cacheRead += call.cacheRead;
     turn.cacheWrite += call.cacheWrite;
     turn.totalTokens += call.totalTokens;
   }
-  usage.turn =
-    reported.length === calls.length ? turn : { ...turn, partial: true };
-  return usage;
+  if (!turn.totalTokens) return;
+  return partial ? { ...turn, partial: true } : turn;
 }
 
 export type ChatMessageRow = AiChatMessage & { usage_json: string | null };

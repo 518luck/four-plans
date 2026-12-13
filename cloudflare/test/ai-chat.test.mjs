@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { messageTokens } from "../src/agent/context.ts";
-import { completion } from "./chat-fixture.mjs";
+import { chatEvents, completion, disableChatTitles } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
 const sessions = "/api/chat/sessions";
@@ -82,6 +82,7 @@ test("the mascot role applies to its chat and generated small talk independently
   });
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
   const role = await json(f, "POST", "/api/chat/roles", {
     name: "灵感伙伴",
     instructions: "擅长发掘日常观察中的灵感。",
@@ -204,6 +205,7 @@ test("created chat roles are private and supply the instructions for new and ong
   await json(f, "POST", rolesPath, input, 401);
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
 
   const { roles: originalRoles } = await json(f, "GET", rolesPath);
   assert.deepEqual(originalRoles.map(({ id, name }) => [id, name]), [
@@ -257,6 +259,7 @@ test("existing conversations and the default identity use the editable original 
   });
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
   const persona = "strict_coach";
   await json(f, "PUT", "/api/assistant/settings", { ...binding, persona });
   const existing = await json(f, "POST", sendPath, { content: "你好", includeContext: false });
@@ -331,6 +334,7 @@ test("disabled roles pause saved chat and mascot instructions and cannot be sele
   });
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
   const role = await json(
     f,
     "POST",
@@ -417,6 +421,7 @@ test("reasoning effort applies to one turn in the selected model's protocol", as
   });
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
   await json(f, "PUT", "/api/settings/llm-providers", {
     id: "native",
     name: "Native",
@@ -475,20 +480,6 @@ test("reasoning effort applies to one turn in the selected model's protocol", as
   assert.equal(calls.length, count);
 });
 
-async function* chatEvents(response) {
-  assert.equal(response.status, 200);
-  assert.match(response.headers.get("Content-Type"), /^application\/x-ndjson/);
-  let pending = "";
-  for await (const chunk of response.body.pipeThrough(
-    new TextDecoderStream(),
-  )) {
-    const lines = (pending + chunk).split("\n");
-    pending = lines.pop();
-    for (const line of lines) yield JSON.parse(line);
-  }
-  assert.equal(pending, "");
-}
-
 test("board and chat page sends use the same model defaults across transports", async (t) => {
   const calls = [];
   const f = await fixture(t, {
@@ -504,6 +495,7 @@ test("board and chat page sends use the same model defaults across transports", 
   });
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
   const input = {
     ...binding,
     model: "gpt-5.4",
@@ -582,6 +574,7 @@ test(
     }
     await f.setup();
     await addProvider(f);
+    await disableChatTitles(f);
     const input = { ...binding, content: "请给个建议", includeContext: false };
     const send = async (body) =>
       chatEvents(await f.send("POST", sendPath, body, acceptStream));
@@ -732,6 +725,7 @@ test(
     });
     await f.setup();
     await addProvider(f);
+    await disableChatTitles(f);
     const requestId = "a".repeat(32);
     const pending = json(
       f,
@@ -775,6 +769,7 @@ test("a committed send wins a later cancellation and a retry saves no duplicates
   });
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
   const requestId = "1".repeat(32);
   const input = {
     ...binding,
@@ -936,6 +931,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   });
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
   await json(f, "PUT", "/api/assistant/settings", {
     ...binding,
     persona: "warm_cheer",
@@ -1052,6 +1048,7 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
   });
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
   const options = { ...binding, includeContext: false };
   fail = true;
   const unavailable = await json(
@@ -1175,6 +1172,7 @@ test("token budget compacts short message lists and failed attempts do not advan
   });
   await f.setup();
   await addProvider(f);
+  await disableChatTitles(f);
   await json(f, "PUT", "/api/assistant/diary", {
     content: "私人日记只供多云读取",
     version: 0,
@@ -1233,6 +1231,7 @@ test("chat uses the selected model window instead of the fixed message count", a
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   await json(f, "PUT", "/api/settings/llm-providers", {
     id: binding.providerId,
     name: "不同窗口的模型",
@@ -1831,6 +1830,7 @@ test("compaction respects the input budget after escaping old messages", async (
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   const limit = 800;
   await json(f, "PUT", "/api/settings/llm-providers", {
     id: binding.providerId,

@@ -139,6 +139,7 @@ export default function ChatMorePanel({
           <AiChatToolsPanel
             visible={visible && tab === "tools"}
             search={searches.tools}
+            config={config}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>

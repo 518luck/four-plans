@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { disableChatTitles } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
 const skillsPath = "/api/chat/skills";
@@ -185,6 +186,7 @@ test("the model sees the directory first and only receives the requested skill b
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   const instructions = "# 周报\n- 先归纳交付。\n- 再列出待跟进事项。\n";
   await json(
     f,

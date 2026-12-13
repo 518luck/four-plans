@@ -11,7 +11,9 @@ import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mjs";
 import { bad, boolean, HttpError, text } from "./domain";
 import { requireLlmProvider } from "./llm";
-import { readChatMessage, type ChatMessageRow } from "./chatUsage";
+import { readChatMessage, turnUsage, type ChatMessageRow } from "./chatUsage";
+import { generateChatTitle } from "./chatTitle";
+import { listChatTools } from "./chatTools";
 import { createChatModel } from "./chatModel";
 import { runChatAgent } from "./chatAgent";
 import { chatExtensions } from "./chatExtensions";
@@ -318,7 +320,11 @@ export async function sendAiChatMessage(
   const includeContext =
     options.includeContext ??
     (space === "mascot" ? !opening : (current?.includeContext ?? true));
-  const provider = await requireLlmProvider(db, { providerId, model });
+  const newChat = !current && space === "chat" && "sessionToken" in source;
+  const [provider, tools] = await Promise.all([
+    requireLlmProvider(db, { providerId, model }),
+    includeContext || newChat ? listChatTools(db) : [],
+  ]);
   const chatModel = createChatModel(provider, model, body.reasoningEffort);
   await requirePendingSend(db, requestId);
   const extensions = chatExtensions(db, {
@@ -327,7 +333,7 @@ export async function sendAiChatMessage(
     settings,
     space,
     opening,
-    includeContext,
+    tools: includeContext ? tools : [],
     now,
   });
   if ("scheduledTask" in source) {
@@ -335,14 +341,30 @@ export async function sendAiChatMessage(
       system: `这条消息由用户设置的定时任务发送。当前北京时间为 ${beijingDate(now)} ${beijingTime(now)}。直接执行本次请求并报告结果，如有未完成的部分请说明原因。`,
     }));
   }
+  // Start with the first visible text so the title never delays the first token.
+  const titleTool = tools.find(({ name }) => name === "generate_title");
+  function makeTitle() {
+    if (!newChat || titleTool?.mode !== "auto") return;
+    return generateChatTitle(
+      db,
+      provider,
+      model,
+      titleTool.binding,
+      content,
+      signal,
+    ).catch(() => undefined);
+  }
+  let titleRequest: ReturnType<typeof makeTitle>;
   const { reply, context } = await runChatAgent({
     model: chatModel,
     prompt: content,
     signal,
     onDelta: onDelta
       ? (text) => {
-          if (firstTextMs === undefined && text.trim())
+          if (firstTextMs === undefined && text.trim()) {
             firstTextMs = Math.round(performance.now() - startedAt);
+            titleRequest = makeTitle();
+          }
           onDelta(text);
         }
       : undefined,
@@ -364,10 +386,14 @@ export async function sendAiChatMessage(
       : undefined,
   });
   if (signal?.aborted) cancelledSend();
+  const generated = await (titleRequest ?? makeTitle());
+  if (signal?.aborted) cancelledSend();
   reply.usage.timing = {
     elapsedMs: Math.round(performance.now() - startedAt),
     firstTextMs,
   };
+  if (generated)
+    reply.usage.turn = turnUsage([reply.usage.turn, generated.usage]);
 
   const id = dailyId ?? current?.id ?? randomToken(12);
   const stamp = now.toISOString();
@@ -391,7 +417,9 @@ export async function sendAiChatMessage(
   const title =
     "scheduledTask" in source
       ? source.scheduledTask
-      : [...(opening?.title || firstSentence || content)].slice(0, 24).join("");
+      : [...(generated?.title || opening?.title || firstSentence || content)]
+          .slice(0, 24)
+          .join("");
   const saveSession = current
     ? db
         .prepare(

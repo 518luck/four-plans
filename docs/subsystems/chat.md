@@ -59,11 +59,13 @@
 - [输入栏](../../web/src/ChatUsage.tsx)只取当前会话最后一条已保存回复的上下文 Token 数，除以当前所选模型的窗口大小再乘 100。新会话从 0 开始，估算值标「约」。没有占比时只显示圆环，窄屏也保留这个入口。弹窗首行并排显示首字耗时和均速（tok/s），下方列出本轮 Token 数和上下文。上下文数字用 K、M 缩写，悬停可查看精确值。旧回复仅显示已知数据，完全没有数据时隐藏入口。
 - [模型窗口](../../web/src/chatContext.ts)先读已保存的 `contextWindow`。缺失时，聊天页仅对[预设供应商](../../web/src/llmProviders.ts)的官方地址自动[查询模型列表](../../cloudflare/src/llm.ts)，同一份供应商配置跨会话复用请求，按模型 ID 取结果。长列表优先保留已配置的模型。[DeepSeek](https://api-docs.deepseek.com/api/list-models) 的 `context_window`、[Mistral](https://docs.mistral.ai/api/endpoint/models) 的 `max_context_length` 和 OpenRouter 的 `context_length` 都表示窗口。[Gemini](https://ai.google.dev/api/models) 的 `inputTokenLimit` 只表示最大输入。
 - 接口不可用或没有返回完整窗口时，按官方地址与模型 ID [匹配 Pi 目录及预设资料](../../cloudflare/src/modelWindows.ts)。聊天页标「参考」，[供应商设置](../../web/src/LlmProvidersPanel.tsx)标「参考窗口」。自动获取的数值仅用于展示，不写回配置，不改变压缩预算。没有窗口时单独展示已知的最大输入。
-- [本轮用量](../../cloudflare/src/chatUsage.ts)累加本次发送中生成摘要、调用工具前后和最终回复的模型用量。工具路径使用 Pi 的统计，[纯文本路径](../../cloudflare/src/llmUsage.ts)统一 OpenAI 和 Anthropic 的输入、缓存读取、缓存写入及输出，避免重复计算缓存和推理 Token。只有部分请求上报时标「≥」，缺失时省略对应数字。点击回复下方的 Token 数或耗时可查看明细及总耗时。估算值只用于上下文。
-- [计时](../../cloudflare/src/aiChat.ts)从 Worker 开始处理本轮发送算起。流式回复首次收到非空白的可见文本时记录 `timing.firstTextMs`，忽略推理片段和工具参数。生成完成时记录 `timing.elapsedMs`，包含等待、历史摘要和工具调用。均速为本轮上报的输出 Token 总数除以总秒数。用量不完整、没有计时或总耗时为零时不显示均速。非流式回复不记录首字耗时。
+- [本轮用量](../../cloudflare/src/chatUsage.ts)累加本次发送中生成标题、压缩历史、调用工具前后和最终回复的模型用量。工具路径使用 Pi 的统计，[纯文本路径](../../cloudflare/src/llmUsage.ts)统一 OpenAI 和 Anthropic 的输入、缓存读取、缓存写入及输出，避免重复计算缓存和推理 Token。只有部分请求上报时标「≥」，缺失时省略对应数字。点击回复下方的 Token 数或耗时可查看明细及总耗时。估算值只用于上下文。
+- [计时](../../cloudflare/src/aiChat.ts)从 Worker 开始处理本轮发送算起。流式回复首次收到非空白的可见文本时记录 `timing.firstTextMs`，忽略推理片段和工具参数。生成完成时记录 `timing.elapsedMs`，包含等待、标题生成、历史摘要和工具调用。均速为本轮上报的输出 Token 总数除以总秒数。用量不完整、没有计时或总耗时为零时不显示均速。非流式回复不记录首字耗时。
 - [迁移 0041](../../cloudflare/migrations/0041_ai_chat_usage.sql)为消息增加可空的 `usage_json`。成功回复与用量在同一批次写入，发送结果、会话详情和[多云当天记录](../../cloudflare/src/mascotConversation.ts)共用 `AiChatMessage.usage`。旧消息、用户消息和主动开场白没有这个字段。
 
 ## 最近对话
+
+[发送消息](../../cloudflare/src/aiChat.ts)时，只有用户新建普通聊天才触发[标题生成](../../cloudflare/src/chatTitle.ts)。流式回复在首段可见文本到达时并行生成标题，非流式回复在回答成功后生成。标题请求只提供首条提问，独立于 `includeContext` 和 Pi 工具调用额度。取返回的首行，最多 24 个字。关闭、标题模型不可用、输入超限、8 秒超时或返回空白时沿用原来的首句规则。标题随首轮消息一起提交，续聊不修改。定时聊天沿用任务名，多云对话沿用原有规则。
 
 [聊天页](../../web/src/AiChatPage.tsx)在侧栏用[共用折叠区](README.md#共用的折叠区和下拉框)显示「最近」，默认展开。收起列表保留会话和草稿。[行内操作](../../web/src/ChatHistoryActions.tsx)提供图钉和「⋯」菜单，两个入口共用置顶操作。菜单里的重命名和删除沿用行内编辑和二次确认。
 
@@ -99,7 +101,7 @@ console.log(result.text);
 
 扩展按需返回 `system`、`context`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。`system` 是必要指令，`context` 的 `text` 会按剩余空间裁剪，再用 JSON 引用并附上 `instruction`。`transformHistory` 接收和返回 `{ history, summary }`，同时用于压缩和生成回复。只有该来源至少一个工具进入请求时才附带一次对应说明。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
 
-一次用户发送最多触发 3 次工具调用，内置工具、技能读取和 MCP 共用额度。并行调用逐项计数，超出余额的整批都不执行。额度用完后允许模型继续给出文字答案，若仍申请工具则报错。
+一次用户发送最多触发 3 次工具调用，记录查询、技能读取和 MCP 共用额度。并行调用逐项计数，超出余额的整批都不执行。额度用完后允许模型继续给出文字答案，若仍申请工具则报错。
 
 ## 更多与聊天能力
 
@@ -117,7 +119,9 @@ console.log(result.text);
 
 [聊天页](../../web/src/AiChatPage.tsx)进入「更多」时记住入口。普通聊天沿用输入栏的会话、草稿或默认角色。助手对话、日记和助手配置使用助手单独选定的角色，跟随默认时以[每日对话](#多云对话的助手信息)返回的角色为准。切换标签和搜索不改变选择。角色页只管理角色，新对话从侧栏「新聊天」创建。
 
-- [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。接口只接受开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的工具均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用[看板](board.md)的持久计划补齐规则和格内排序，先列今天计划，再列三天计划，合计最多六条。
+- [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。
+  - 计划和戒烟查询接受按需开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的查询均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用[看板](board.md)的持久计划补齐规则和格内排序，先列今天计划，再列三天计划，合计最多六条。
+  - [自动生成标题](../../cloudflare/src/chatTitle.ts)（`generate_title`）默认开启（`auto`），关闭（`off`）保留所选模型。单独提交 `providerId` 和 `model`，校验文本模型后写入 `titleModel`。两项同时传空字符串可恢复跟随首轮实际使用的聊天模型。
 - [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示服务名、协议和工具总数，开关单独保存。保存失败时开关保持原值，弹窗保留输入供重试。
   - [JSON 编辑器](../../web/src/McpJsonEditor.tsx)只展示连接信息。页头入口编辑全部服务。详情中的「编辑 JSON」只显示当前服务的 `mcpServers` 配置，保存时按原名[合并到完整配置](../../web/src/mcpConnections.ts)，返回该服务详情。取消编辑会恢复之前的搜索和勾选。连接信息不变的同名服务保留工具选择。单独编辑已停用的 HTTP 服务不会启用它。
   - 进入 MCP 页、保存完整配置或改变启停状态时，页面通过 `POST /api/settings/mcp/discover` 读取已启用的 Streamable HTTP 服务。详情中的「抓取工具」、失败后重试和单独保存连接只刷新当前服务，保留其他服务的结果。「抓取工具」保留搜索和待保存的勾选，即使新清单不再匹配外层搜索词，详情仍保持打开。[discoverMcpTools](../../cloudflare/src/mcpTools.ts) 读取并合并 `tools/list` 分页，随后关闭会话。发现过程不调用工具、不写库。SSE 和 stdio 仅保存配置。
@@ -140,6 +144,8 @@ console.log(result.text);
 [ChatMarkdown](../../web/src/ChatMarkdown.tsx) 仅在预览时补齐未闭合的 Markdown，只让新增文字淡入。聊天页保留同一条回复，由 `MessageScroller` 跟随内容增长，向上翻阅时暂停跟随。收到 `done` 后以服务端保存的原文为准，复制和朗读也使用原文。停止成功、报错或断流会撤下预览并保留输入。
 
 ## 验证
+
+在「更多 → 工具」切换标题模型和开关，刷新后检查选择。用先打招呼再提问的完整消息新建普通聊天，核对侧栏、顶栏和刷新后的标题。改名后继续提问，确认标题保留。[标题测试](../../cloudflare/test/chat-title.test.mjs)覆盖跟随聊天模型、独立绑定、消息范围、用量、停用、失败和取消。
 
 在桌面和手机上展开、收起「最近」，确认当前对话和草稿保留。在深浅主题下悬停标题、图钉和「⋯」，确认[历史对话行](../../web/src/ai-chat.css)底色统一。用 Tab、方向键、回车和 Esc 操作菜单，检查焦点。置顶较早的对话，刷新后取消置顶，检查排序。再试重命名、取消删除、确认删除和加载更早的对话。
 

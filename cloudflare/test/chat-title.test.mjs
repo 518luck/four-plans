@@ -1,0 +1,229 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { chatEvents, completion } from "./chat-fixture.mjs";
+import { fixture } from "./fixture.mjs";
+
+const tools = "/api/chat/tools";
+const send = "/api/chat/send";
+const sessions = "/api/chat/sessions";
+const name = "generate_title";
+const chat = { providerId: "chat", model: "chosen-model" };
+const custom = { providerId: "titles", model: "small" };
+const content = "您好！\n请帮我规划一个周末的苏州园林游览路线。";
+
+async function setup(t, respond) {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push({ host: new URL(request.url).hostname, body });
+      return respond(body, calls.length);
+    },
+  });
+  const json = async (method, path, data, status = 200) => {
+    const response = await f.send(method, path, data);
+    assert.equal(response.status, status, await response.clone().text());
+    return response.json();
+  };
+  await f.setup();
+  for (const { providerId, model } of [chat, custom]) {
+    await json("PUT", "/api/settings/llm-providers", {
+      id: providerId,
+      name: providerId,
+      protocol: "openai",
+      baseUrl: "https://" + providerId + ".test/v1",
+      apiKey: "test-key",
+      defaultModel: "default-model",
+      models: [{ id: model }, { id: "speech", kind: "speech" }],
+    });
+  }
+  const tool = async () =>
+    (await json("GET", tools)).tools.find((item) => item.name === name);
+  return { f, json, calls, tool };
+}
+
+test("首次提问默认按本轮实际模型概括完整问题，标题和回复一起保存", async (t) => {
+  const { calls, json, tool } = await setup(t, (body, index) =>
+    completion(
+      index === 2 ? "标题：“苏州园林周末游”\n说明" : "先去拙政园。",
+      body,
+      [],
+      {
+        prompt_tokens: 20,
+        completion_tokens: 5,
+      },
+    ),
+  );
+  assert.equal((await tool()).mode, "auto");
+  assert.equal((await tool()).binding, undefined);
+  const result = await json("POST", send, {
+    ...chat,
+    content,
+    includeContext: false,
+  });
+  const { session, assistantMessage } = result;
+  assert.equal(calls.length, 2);
+  const title = calls[1].body;
+  assert.equal(title.model, chat.model);
+  assert.equal(title.tools, undefined);
+  assert.match(title.messages[0].content, /标题/);
+  assert.deepEqual(title.messages.slice(1), [{ role: "user", content }]);
+  assert.equal(session.title, "苏州园林周末游");
+  assert.equal(assistantMessage.content, "先去拙政园。");
+  assert.equal(assistantMessage.usage.turn.totalTokens, 50);
+  assert.equal(assistantMessage.usage.contextTokens, 25);
+  const path = sessions + "/" + session.id;
+  assert.deepEqual((await json("GET", path)).messages, [
+    result.userMessage,
+    assistantMessage,
+  ]);
+  assert.deepEqual((await json("GET", sessions + "?space=chat")).sessions, [
+    session,
+  ]);
+
+  await json("PATCH", path, { title: "我自己的标题" });
+  const next = await json("POST", send, {
+    sessionId: session.id,
+    content: "细说第二天",
+  });
+  assert.equal(next.session.title, "我自己的标题");
+  assert.equal(calls.length, 3);
+  const mascot = await json("POST", send, {
+    ...chat,
+    content,
+    space: "mascot",
+  });
+  assert.equal(mascot.session.title, "您好");
+  assert.equal(calls.length, 4);
+  assert.deepEqual(
+    calls[3].body.tools.map((tool) => tool.function.name),
+    ["read_plans", "read_quit_summary"],
+  );
+});
+
+test("可单独选择标题模型、停用后再开启或恢复跟随，回复始终使用聊天模型", async (t) => {
+  const { f, json, calls, tool } = await setup(t, (body) =>
+    completion(body.model === "small" ? "周末游" : "正常回复", body),
+  );
+  for (const patch of [
+    { name, providerId: "missing", model: "unknown" },
+    { name, providerId: "titles", model: "speech" },
+    { name, providerId: "titles" },
+    { name, ...custom, mode: "auto" },
+    { name, mode: "on_demand" },
+    { name: "read_plans", mode: "auto" },
+    { name: "read_plans", ...custom },
+  ])
+    await json("PATCH", tools, patch, 400);
+  await json("PATCH", tools, { name, ...custom });
+  await json("PATCH", tools, { name, mode: "off" });
+  assert.deepEqual((await tool()).binding, custom);
+  const off = await json("POST", send, { ...chat, content });
+  assert.equal(off.session.title, "您好");
+  assert.equal(calls.length, 1);
+
+  await json("PATCH", tools, { name, mode: "auto" });
+  const response = await f.send(
+    "POST",
+    send,
+    { ...chat, content },
+    {
+      Accept: "application/x-ndjson",
+    },
+  );
+  const events = await Array.fromAsync(chatEvents(response));
+  assert.deepEqual(events.slice(0, -1), [{ type: "delta", text: "正常回复" }]);
+  const { result } = events.at(-1);
+  assert.equal(result.session.title, "周末游");
+  assert.equal(result.session.providerId, chat.providerId);
+  assert.equal(result.session.model, chat.model);
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].host, "titles.test");
+  assert.equal(calls[2].body.model, custom.model);
+  assert.equal(calls[2].body.tools, undefined);
+  assert.deepEqual(calls[2].body.messages.slice(1), [
+    { role: "user", content },
+  ]);
+
+  await json("PATCH", tools, { name, providerId: "", model: "" });
+  assert.equal((await tool()).binding, undefined);
+  await json("POST", send, { ...chat, content });
+  assert.equal(calls.length, 5);
+  assert.equal(calls[4].host, "chat.test");
+  assert.equal(calls[4].body.model, chat.model);
+});
+
+test("标题模型失败或返回空白时保留首句，长标题按字符截断，不影响聊天回复", async (t) => {
+  const { json, calls } = await setup(t, (body, index) => {
+    if (index === 2) return new Response(null, { status: 503 });
+    if (index === 4) return completion("  ");
+    if (index === 6) return completion("园🌳".repeat(20));
+    return completion("已回复", body);
+  });
+  for (const expected of ["您好", "您好", "园🌳".repeat(12)]) {
+    const { session, assistantMessage } = await json("POST", send, {
+      ...chat,
+      content,
+    });
+    assert.equal(assistantMessage.content, "已回复");
+    assert.equal(session.title, expected);
+    assert.equal(
+      (await json("GET", sessions + "/" + session.id)).session.title,
+      expected,
+    );
+  }
+  assert.equal(calls.length, 6);
+});
+
+test("标题模型被移除时保留原来的标题规则，不将首问改发给其他模型", async (t) => {
+  const { json, calls } = await setup(t, (body) => completion("回答", body));
+  await json("PATCH", tools, { name, ...custom });
+  await json("DELETE", "/api/settings/llm-providers/" + custom.providerId);
+  const result = await json("POST", send, { ...chat, content });
+  assert.equal(result.session.title, "您好");
+  assert.equal(calls.length, 1);
+  assert.equal(result.assistantMessage.content, "回答");
+});
+
+test(
+  "标题生成期间可收到回复，停止发送后不保存迟到的标题或消息",
+  { timeout: 15000 },
+  async (t) => {
+    const started = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const { f, json } = await setup(t, async (body, index) => {
+      if (index === 1) return completion("先看路线。", body);
+      started.resolve();
+      await finish.promise;
+      return completion("周末游");
+    });
+    const requestId = "b".repeat(32);
+    const response = await f.send(
+      "POST",
+      send,
+      { ...chat, content, requestId },
+      {
+        Accept: "application/x-ndjson",
+      },
+    );
+    const events = chatEvents(response);
+    try {
+      await started.promise;
+      assert.deepEqual((await events.next()).value, {
+        type: "delta",
+        text: "先看路线。",
+      });
+      assert.equal(
+        (await f.send("DELETE", send + "/" + requestId)).status,
+        204,
+      );
+    } finally {
+      finish.resolve();
+    }
+    assert.equal((await events.next()).value.code, "cancelled");
+    assert.deepEqual(
+      (await json("GET", sessions + "?space=chat")).sessions,
+      [],
+    );
+  },
+);

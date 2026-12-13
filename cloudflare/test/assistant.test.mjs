@@ -4,7 +4,7 @@ import {
   defaultPersonality,
   personalityTuning,
 } from "../../shared/mascotPersonalities.mts";
-import { completion } from "./chat-fixture.mjs";
+import { completion, disableChatTitles } from "./chat-fixture.mjs";
 import { fixture } from "./fixture.mjs";
 
 const settingsPath = "/api/assistant/settings";
@@ -59,6 +59,7 @@ test("streaming chat decodes fragmented provider events and forwards only visibl
     },
   });
   await f.setup();
+  await disableChatTitles(f);
 
   const send = async (protocol, events) => {
     wire = events;
@@ -224,6 +225,7 @@ test("单项恢复和全部重置都保留模型和角色，下一轮回复使�
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   await addProvider(f, "openai");
   const other = {
     providerId: "openai",
@@ -315,6 +317,7 @@ test("both provider protocols only receive the relevant plan and quit data after
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   await f.create("today", "2026-10-13", "最重要的汇报", 5);
   const done = await f.create("three", "2026-10-14", "完成了的复盘");
   const deleted = await f.create("today", "2026-10-13", "已删除任务");
@@ -436,6 +439,7 @@ test("chat projects the same tasks as the board and generates today's recurring 
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   await addProvider(f, "openai");
   await json(f, "PUT", settingsPath, {
     providerId: "openai",
@@ -519,6 +523,7 @@ test("主动搭话按性格应用三个场景、字数及避重范围，预览�
     },
   });
   await f.setup();
+  await disableChatTitles(f);
   await addProvider(f, "openai");
   const quiet = {
     ...personalityTuning("quiet"),

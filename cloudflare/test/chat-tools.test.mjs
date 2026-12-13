@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { completion } from "./chat-fixture.mjs";
+import { completion, disableChatTitles } from "./chat-fixture.mjs";
 import { fixture } from "./fixture.mjs";
 
 const toolsPath = "/api/chat/tools";
@@ -19,6 +19,7 @@ async function json(f, method, path, body, expected = 200) {
 
 async function setup(f) {
   await f.setup();
+  await disableChatTitles(f);
   await json(f, "PUT", "/api/settings/llm-providers", {
     id: binding.providerId,
     name: "测试供应商",
@@ -76,6 +77,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(await modes(), [
     ["read_plans", "on_demand"],
     ["read_quit_summary", "on_demand"],
+    ["generate_title", "off"],
   ]);
   await set("read_plans", "context", 400);
   await f.create("today", "2026-10-13", "准备项目说明");
@@ -93,7 +95,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   // Existing preferences keep off, while a previously attached record becomes on-demand.
   await f.db
     .prepare(
-      "INSERT INTO settings(key, value, updated_at) VALUES ('chat_tool_modes', ?, ?)",
+      "UPDATE settings SET value = json_patch(value, ?), updated_at = ? WHERE key = 'chat_tool_modes'",
     )
     .bind(
       JSON.stringify({ read_plans: "context", read_quit_summary: "off" }),
@@ -103,6 +105,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(await modes(), [
     ["read_plans", "on_demand"],
     ["read_quit_summary", "off"],
+    ["generate_title", "off"],
   ]);
   await send({ sessionId: session.id });
   assert.deepEqual(names(requests[1]), ["read_plans"]);

@@ -1,12 +1,13 @@
 import { modelKind } from "../../shared/modelCatalog.mts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mts";
 import type {
+  ChatModelBinding,
   LlmProviderConfig,
   MascotChatSettings,
   ReasoningEffort,
 } from "../../shared/contracts";
 
-export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
+export type { ChatModelBinding };
 
 export const effortLabels: Record<ReasoningEffort, string> = {
   none: "即时",
