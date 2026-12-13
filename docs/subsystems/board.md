@@ -7,6 +7,7 @@
 [App.tsx](../../web/src/App.tsx) 的 `loadBoard` 请求 `GET /api/board`。[Worker 的 loadBoard](../../cloudflare/src/board.ts) 补齐[持久计划](recurring.md)的每日任务，再读取任务，按 [taskPlacement](../../cloudflare/src/domain.ts) 分配到四格、回收站或隐藏。标签管理页通过 `tagRelations=1` 获取关联任务。
 
 - [taskDeadline](../../shared/planDates.mts) 按北京时间的日历日期计算，首尾都计入。今天、三天、周、月的默认期限依次为 1、3、7、30 天。未完成的多日任务可以设置独立截止日。
+- 普通任务开始后，按查询日到截止日的剩余天数分栏。剩余 8 天及以上显示在月格，4～7 天在周格，2～3 天在三天格，截止当天在今天格。只改变看板显示位置，保留原始 `bucket`、`date` 和 `deadline`。调整截止日后按新期限重新归类。
 - 普通任务若属于「今天计划」或「三天计划」，且在查询日之后一两天开始，会预先显示在三天格，原始 `bucket` 和 `date` 保持不变。过期的普通任务若未完成就显示在回收站，已完成则从看板隐藏。
 - 手动删除写入 `deletedAt`。[statistics](../../cloudflare/src/domain.ts) 排除手动删除的任务，但仅因逾期进入回收站的任务仍计入总数。热力图按 `completedAt` 归日，同文件的 `dayDetail` 按查询日的「今天计划」计算未完成项。
 

@@ -11,7 +11,7 @@ test("board and daily statistics reject invalid dates even without tasks", async
   }
 });
 
-test("custom deadlines keep three, week and month plans in their own bucket through the selected day", async (t) => {
+test("custom deadlines drive placement without changing saved tasks", async (t) => {
   const f = await fixture(t);
   await f.setup();
   const start = "2026-10-12";
@@ -50,12 +50,20 @@ test("custom deadlines keep three, week and month plans in their own bucket thro
     edited.push(await renamed.json());
   }
 
-  const onDeadline = await f.board(deadline);
-  for (const task of edited) {
-    const visible = onDeadline.buckets[task.bucket].find(
-      ({ id }) => id === task.id,
-    );
-    assert.equal(visible?.deadline, deadline);
+  for (const [date, placement] of [
+    ["2026-10-13", "month"],
+    ["2026-10-14", "week"],
+    ["2026-10-17", "week"],
+    ["2026-10-18", "three"],
+    ["2026-10-19", "three"],
+    ["2026-10-20", "today"],
+  ]) {
+    const { buckets } = await f.board(date);
+    assert.equal(Object.values(buckets).flat().length, edited.length);
+    for (const task of edited) {
+      const visible = buckets[placement].find(({ id }) => id === task.id);
+      assert.deepEqual(visible, task, date);
+    }
   }
   await f.now("2026-10-21T00:00:00+08:00");
   const after = await f.board("2026-10-21");
@@ -71,7 +79,7 @@ test("custom deadlines keep three, week and month plans in their own bucket thro
     bucket: "week",
   });
   assert.equal(restored.status, 204);
-  const lastDay = (await f.board("2026-10-27")).buckets.week;
+  const lastDay = (await f.board("2026-10-27")).buckets.today;
   const restoredTask = lastDay.find(({ id }) => id === restoring.id);
   assert.equal(restoredTask?.date, "2026-10-21");
   assert.equal(restoredTask?.deadline, undefined);
@@ -103,7 +111,7 @@ test("deadline changes respect start dates and moving a plan starts the target b
   });
   assert.equal(moved.status, 200, await moved.clone().text());
   assert.equal((await moved.json()).deadline, undefined);
-  assert.equal((await f.board("2026-10-19")).buckets.week[0]?.id, upcoming.id);
+  assert.equal((await f.board("2026-10-19")).buckets.today[0]?.id, upcoming.id);
   assert.ok(
     (await f.board("2026-10-20")).trash.some(({ id }) => id === upcoming.id),
   );
@@ -333,10 +341,9 @@ for (const date of ["2026-10-16", "2026-10-18", "2026-10-25", "2026-10-31"]) {
       expected,
     );
     assert.equal(detail.total, expected.length);
-    assert.ok(
-      detail.uncompleted.every(
-        (task) => task.bucket === "today" && task.date === date,
-      ),
+    assert.deepEqual(
+      detail.uncompleted.map((task) => task.title).sort(),
+      ["今天行动", "三天收尾"].sort(),
     );
   });
 }
@@ -391,13 +398,20 @@ for (const [bucket, lastDay, expired] of [
     assert.equal(first.date, "2026-10-30");
     assert.equal(second.date, "2026-10-31");
     let board = await f.board(lastDay);
-    assert.equal(board.buckets[bucket].length, 2);
-    assert.deepEqual(board.buckets.today, []);
+    assert.deepEqual(
+      board.buckets.today.map((task) => task.id),
+      [first.id],
+    );
+    assert.deepEqual(
+      board.buckets.three.map((task) => task.id),
+      [second.id],
+    );
+    assert.deepEqual(board.buckets.month, []);
     assert.deepEqual(board.buckets.week, []);
     assert.deepEqual(board.trash, []);
     board = await f.board(expired);
     assert.deepEqual(
-      board.buckets[bucket].map((task) => task.id),
+      board.buckets.today.map((task) => task.id),
       [second.id],
     );
     assert.deepEqual(

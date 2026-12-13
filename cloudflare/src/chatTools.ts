@@ -29,13 +29,13 @@ async function readPlans(db: DB, now: Date) {
       `SELECT * FROM tasks
        WHERE user_id = 1 AND deleted_at IS NULL
          AND ((bucket = 'today' AND scheduled_date BETWEEN ?4 AND ?3)
-           OR (bucket = 'three' AND scheduled_date <= ?3
+           OR (bucket <> 'today' AND scheduled_date <= ?3
                AND (scheduled_date >= ?2 OR deadline >= ?1)))
        ORDER BY ${taskOrder}`,
     )
     .bind(
       date,
-      addDays(date, 1 - PLAN_BUCKETS.three.days),
+      addDays(date, 1 - PLAN_BUCKETS.month.days),
       previewEnd,
       schedule.date,
     )

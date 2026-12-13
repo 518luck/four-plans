@@ -478,20 +478,16 @@ test("chat projects the same tasks as the board and generates today's recurring 
   assert.equal(await occurrences(), 1);
   const { buckets } = await f.board("2026-10-16");
   assert.deepEqual(
-    buckets.today.map(({ title }) => title),
-    ["每日步行"],
+    buckets.today.map(({ title }) => title).sort(),
+    ["三天任务收尾", "每日步行"],
   );
   assert.deepEqual(buckets.three.map(({ title }) => title).sort(), [
-    "三天任务收尾",
     "后天寄出样品",
+    "周目标收尾",
     "延长的三天计划",
     "近期任务",
   ]);
-  assert.deepEqual(
-    buckets.week.map(({ title }) => title),
-    ["周目标收尾"],
-  );
-  assert.ok(!plans.includes("周目标收尾"));
+  assert.deepEqual(buckets.week, []);
   assert.ok(!plans.includes("下周提交"));
   for (const [bucket, label] of [
     ["today", "今日"],

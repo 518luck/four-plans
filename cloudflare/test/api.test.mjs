@@ -793,11 +793,14 @@ test("day statistics detail endpoint", async (t) => {
   assert.equal(detail.total, 2);
   assert.equal(detail.rate, 50);
 
-  // The last day remains part of the three-day plan.
+  // The three-day plan is due today.
   const res14 = await f.send("GET", "/api/statistics/day?date=2026-10-14");
   assert.equal(res14.status, 200);
   const detail14 = await res14.json();
-  assert.deepEqual(detail14.uncompleted, []);
+  assert.deepEqual(
+    detail14.uncompleted.map((task) => task.title),
+    ["三天任务"],
+  );
 
   const badRes = await f.send("GET", "/api/statistics/day?date=bad-date");
   assert.equal(badRes.status, 400);
@@ -1090,7 +1093,7 @@ test("a three-day task can move to Today and change importance on its last day",
   const f = await fixture(t);
   await f.setup();
   const original = await f.create("three", "2026-10-11", "第三天收尾");
-  const displayed = (await f.board()).buckets.three.find(
+  const displayed = (await f.board()).buckets.today.find(
     (v) => v.id === original.id,
   );
   assert.equal(displayed.bucket, "three");
@@ -1109,7 +1112,7 @@ test("a three-day task can move to Today and change importance on its last day",
   assert.equal(task.date, "2026-10-13");
 });
 
-test("each week task stays in its bucket for seven days from its own start", async (t) => {
+test("week tasks move independently by remaining days across month boundaries", async (t) => {
   const f = await fixture(t);
   await f.setup();
   await f.now("2026-10-31T23:50:00+08:00");
@@ -1130,26 +1133,22 @@ test("each week task stays in its bucket for seven days from its own start", asy
   });
   assert.equal(edited.status, 200, await edited.clone().text());
   assert.equal((await edited.json()).date, first.date);
-  for (const [date, active, expired] of [
-    ["2026-10-30", [], []],
-    ["2026-10-31", [first.id], []],
-    ["2026-11-01", [first.id, second.id], []],
-    ["2026-11-06", [first.id, second.id], []],
-    ["2026-11-07", [second.id], [first.id]],
-    ["2026-11-08", [], [first.id, second.id]],
+  for (const [date, week, three, today, trash] of [
+    ["2026-10-30", [], [], [], []],
+    ["2026-10-31", [first.id], [], [], []],
+    ["2026-11-01", [first.id, second.id], [], [], []],
+    ["2026-11-04", [second.id], [first.id], [], []],
+    ["2026-11-05", [], [first.id, second.id], [], []],
+    ["2026-11-06", [], [second.id], [first.id], []],
+    ["2026-11-07", [], [], [second.id], [first.id]],
+    ["2026-11-08", [], [], [], [first.id, second.id]],
   ]) {
     const board = await f.board(date);
-    assert.deepEqual(
-      board.buckets.week.map((task) => task.id).sort(),
-      active.sort(),
-      date,
-    );
-    assert.deepEqual(
-      board.trash.map((task) => task.id).sort(),
-      expired.sort(),
-      date,
-    );
-    assert.deepEqual(board.buckets.three, [], date);
+    const ids = (tasks) => tasks.map((task) => task.id).sort();
+    assert.deepEqual(ids(board.buckets.week), week.sort(), date);
+    assert.deepEqual(ids(board.buckets.three), three.sort(), date);
+    assert.deepEqual(ids(board.buckets.today), today.sort(), date);
+    assert.deepEqual(ids(board.trash), trash.sort(), date);
   }
 });
 

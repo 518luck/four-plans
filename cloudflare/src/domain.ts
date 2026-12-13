@@ -259,8 +259,12 @@ export function taskPlacement(
       ? "three"
       : null;
   }
-  if (date <= taskDeadline(task)) return task.bucket;
-  return !task.done && !task.recurringId ? "trash" : null;
+  const remaining = inclusiveDays(date, taskDeadline(task));
+  if (remaining < 1) return !task.done && !task.recurringId ? "trash" : null;
+  if (remaining === 1) return "today";
+  if (remaining <= PLAN_BUCKETS.three.days) return "three";
+  if (remaining <= PLAN_BUCKETS.week.days) return "week";
+  return "month";
 }
 
 export function dayDetail(
