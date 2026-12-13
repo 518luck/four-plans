@@ -132,7 +132,10 @@ console.log(result.text);
 - [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
   - 从[技能页](../../web/src/AiChatSkillsPanel.tsx)进入[技能市场](../../web/src/SkillDiscovery.tsx)后，市场搜索替代本地筛选，已添加技能的筛选词不外发。前端按来源并行请求 `GET /api/chat/skills/discover`，按各自顺序[交错合并并按来源链接去重](../../web/src/skillMarket.ts)。单个来源失败可单独重试。切换来源、提交搜索或更换榜单后取消旧列表请求。浏览器可私有缓存列表 60 秒。
   - [Worker](../../cloudflare/src/skillMarket.ts) 在登录校验后按 `source` 请求公开目录。ClawHub 使用[官方接口](https://docs.openclaw.ai/clawhub/http-api)，保留非可疑条目，按分类、排序和游标翻页。skills.sh 使用官网公开的 `/api/skills/{view}/{page}` 和 `/api/search`，按页读取热门榜和趋势榜。关键词搜索分别请求最多 60 和 100 条。GitHub 通过公开仓库的文件树列出技能，前端筛选当前仓库，粘贴文件链接时直接定位文件。市场按需展示后续结果，部分常用技能有本地中文简介。
-  - `GET /api/chat/skills/preview` 根据 [SkillReference](../../shared/contracts.ts) 从 ClawHub 按作者和技能标识读取文件，或从 GitHub 按仓库、版本和路径读取。skills.sh 的仓库条目先在默认分支匹配唯一目录，再校验 YAML 名称。独立站条目只链接至 skills.sh 详情。外部请求不转发用户凭据，不跟随重定向。预览和写入共用 `parseSkillMarkdown` 校验大小、YAML 和正文。页面用纯文本展示原文，按文件中的名称提示同名覆盖。确认时通过原有 `PUT /api/chat/skills` 保存预览的原文，不再下载，不安装附带文件。搜索、预览、取消和读取失败都不写库。
+  - [在线预览](../../cloudflare/src/skillMarket.ts)通过 `GET /api/chat/skills/preview` 按 [SkillReference](../../shared/contracts.ts) 下载 ClawHub 指定作者的技能 ZIP，或从 GitHub 仓库归档中只解压所选 `SKILL.md` 所在目录。skills.sh 的 GitHub 条目先定位唯一目录，再校验 YAML 名称。独立站条目链接至详情页。外部请求不带用户凭据，不跟随重定向。GitHub 仓库归档超过 24 MB 时，可单独上传技能目录。
+  - [本地预览](../../web/src/AiChatSkillsPanel.tsx)将选中的文件夹在浏览器打包，和 ZIP、单个 Markdown 一样通过 `POST /api/chat/skills/preview` 读取。[技能包解析](../../cloudflare/src/skillPackage.ts)检查相对路径、唯一的 `SKILL.md`、大小、YAML 和正文。包内最多 256 个文件，每个不超过 1 MB，解压后合计不超过 6 MB，本地 ZIP 与 ClawHub 归档上限 6.5 MB。按 [Agent Skills 客户端指南](https://agentskills.io/client-implementation/adding-skills-support)对原目录和 `name` 不一致的情况给出提示，以 `name` 为导出目录。保留 YAML 原文和扩展字段。
+  - [技能预览和详情](../../web/src/SkillPreview.tsx)用纯文本显示文件，提示兼容性、脚本限制、工具声明与同名覆盖。搜索、预览、取消和读取失败不写库。`PUT /api/chat/skills` 重新校验确认过的正文和附件，不再下载。[saveSkill](../../cloudflare/src/aiChatSkills.ts)在 D1 同一批次内更新主表、删除旧附件并写入新附件。[迁移 0043](../../cloudflare/migrations/0043_ai_chat_skill_files.sql)按用户、技能名、相对路径保存 Base64 内容。原有单文件技能不变。`GET /api/chat/skills/package?name=...` 读取已保存的完整包，加 `download=1` 导出 ZIP。
+  - `load_skill` 默认返回正文和相对路径清单，传 `path` 则只读该技能中指定的 UTF-8 文本。每次读取都检查启用状态和当前模型预算，沿用单轮工具额度。二进制文件随包导出。脚本仅作为文件保存和查看，`allowed-tools` 不改变工具权限。当前 Worker 没有隔离的脚本执行环境。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
 ## 回复何时生效
@@ -175,7 +178,7 @@ console.log(result.text);
 
 分别从普通聊天和多云进入「更多 → 角色」，检查标记跟随各自的选择。筛掉选中角色时，其他卡片不应出现标记。清空搜索后检查原标记恢复。点头像、角色名、标记、说明和留白，或用 Tab 聚焦卡片后按回车或空格，确认打开对应角色的编辑弹窗。单独操作开关应只切换启停状态。修改角色名称、停用和重新启用后再核对标记。
 
-在桌面与手机上打开「技能 → 技能市场」，检查来源切换、榜单、分类、加载更多、中文搜索、单个来源限流重试、GitHub 仓库及文件链接。预览返回后核对搜索词，导入后停用并再次导入同名技能，刷新后应保持停用。用[市场列表测试](../../web/test/skill-market.test.mjs)、[前端请求测试](../../web/test/ai-chat.test.mjs)、[ClawHub 测试](../../cloudflare/test/clawhub.test.mjs)和[其他来源测试](../../cloudflare/test/skill-market.test.mjs)验证来源区分、分页、登录、只读预览、限流和无效内容。
+在桌面与手机上用[技能包测试](../../cloudflare/test/skill-package.test.mjs)中的目录结构验证文件夹、ZIP 和单文件预览，切换脚本、参考资料和二进制资源，导入后从详情下载并比对内容。打开「技能 → 技能市场」，检查来源切换、榜单、分类、加载更多、中文搜索、单个来源限流重试、GitHub 仓库及文件链接。预览返回后核对搜索词，导入后停用并再次导入同名技能，刷新后应保持停用。用[市场列表测试](../../web/test/skill-market.test.mjs)、[前端请求测试](../../web/test/ai-chat.test.mjs)、[ClawHub 测试](../../cloudflare/test/clawhub.test.mjs)和[其他来源测试](../../cloudflare/test/skill-market.test.mjs)验证来源区分、分页、登录、只读预览、限流和无效内容。
 
 独立验证可在项目根目录运行 `node --test cloudflare/test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
 

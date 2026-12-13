@@ -22,6 +22,8 @@ import {
 } from "./lifeMap";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
+  SKILL_PACKAGE_MAX_BYTES,
+  SKILL_ARCHIVE_MAX_BYTES,
   type AiChatStreamEvent,
   type DailyQuote,
 } from "../../shared/contracts";
@@ -61,6 +63,7 @@ import {
   validatePasswordInput,
   input,
   readBoundedJson,
+  readBoundedBytes,
   cookieToken,
   sessionCookie,
 } from "./auth";
@@ -112,10 +115,12 @@ import {
   setAiChatRoleEnabled,
 } from "./aiChatRoles";
 import { listChatTools, updateChatTool } from "./chatTools";
+import { downloadSkill, previewMarkdown, unpackSkill } from "./skillPackage";
 import { discoverSkills, previewSkill } from "./skillMarket";
 import {
   createAiChatSkill,
   importAiChatSkill,
+  getSkillPackage,
   listAiChatSkills,
   setAiChatSkillEnabled,
 } from "./aiChatSkills";
@@ -799,6 +804,20 @@ async function api(request: Request, env: Env): Promise<Response> {
   }
   if (path === "/api/chat/skills/preview" && request.method === "GET")
     return json(await previewSkill(url.searchParams, request.signal));
+  if (path === "/api/chat/skills/preview" && request.method === "POST") {
+    const zip = request.headers.get("Content-Type") === "application/zip";
+    const bytes = await readBoundedBytes(
+      request,
+      zip ? SKILL_ARCHIVE_MAX_BYTES : AI_CHAT_SKILL_FILE_MAX_BYTES,
+    );
+    return json(zip ? unpackSkill(bytes) : previewMarkdown(bytes));
+  }
+  if (path === "/api/chat/skills/package" && request.method === "GET") {
+    const skill = await getSkillPackage(db, url.searchParams.get("name") ?? "");
+    return url.searchParams.has("download")
+      ? downloadSkill(skill)
+      : json(skill);
+  }
   if (path === "/api/chat/skills") {
     if (request.method === "GET")
       return json({ skills: await listAiChatSkills(db) });
@@ -816,8 +835,12 @@ async function api(request: Request, env: Env): Promise<Response> {
       return json(await createAiChatSkill(db, body), 201);
     }
     if (request.method === "PUT") {
-      const body = await input(request, ["markdown"], maxBytes);
-      return json(await importAiChatSkill(db, body.markdown));
+      const body = await input(
+        request,
+        ["markdown", "files"],
+        maxBytes + 2 * SKILL_PACKAGE_MAX_BYTES,
+      );
+      return json(await importAiChatSkill(db, body));
     }
   }
   if (path === "/api/chat/sessions" && request.method === "GET")

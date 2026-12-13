@@ -1,3 +1,4 @@
+import { zipSync } from "fflate";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixture } from "./fixture.mjs";
@@ -34,7 +35,12 @@ test("ClawHub discovery and preview are read-only, import uses the reviewed SKIL
             null,
           ],
         });
-      return new Response(markdown);
+      return new Response(
+        zipSync({
+          "SKILL.md": Buffer.from(markdown),
+          "assets/data.txt": Buffer.from("hi"),
+        }),
+      );
     },
   });
   for (const path of [discover, preview])
@@ -69,18 +75,23 @@ test("ClawHub discovery and preview are read-only, import uses the reviewed SKIL
   const result = await search(preview);
   assert.deepEqual(result, {
     name: "weekly-review",
+    description: "整理周报",
     markdown,
+    files: [{ path: "assets/data.txt", base64: "aGk=" }],
   });
-  assert.equal(calls[2].url.pathname, "/api/v1/skills/review/file");
+  assert.equal(calls[2].url.pathname, "/api/v1/download");
   assert.equal(calls[2].url.searchParams.get("owner"), "team-b");
-  assert.equal(calls[2].url.searchParams.get("path"), "SKILL.md");
+  assert.equal(calls[2].url.searchParams.get("slug"), "review");
   for (const { url, headers } of calls) {
     assert.equal(url.origin, "https://clawhub.ai");
     assert.equal(headers.get("Cookie"), null);
     assert.equal(headers.get("Authorization"), null);
   }
   assert.deepEqual(await search(skills), { skills: [] });
-  const saved = await f.send("PUT", skills, { markdown: result.markdown });
+  const saved = await f.send("PUT", skills, {
+    markdown: result.markdown,
+    files: result.files,
+  });
   assert.deepEqual(await saved.json(), {
     name: result.name,
     description: "整理周报",
@@ -121,7 +132,12 @@ test("ClawHub rejects invalid references and handles unavailable or incompatible
     [preview, () => new Response(null, { status: 401 }), 502],
     [preview, () => Response.redirect("https://example.org/"), 502],
     [preview, () => new Response("缺少元数据"), 400],
-    [preview, () => new Response("大".repeat(22000)), 413],
+    [
+      preview,
+      () =>
+        new Response(zipSync({ "SKILL.md": new Uint8Array(1024 * 1024 + 1) })),
+      413,
+    ],
   ]) {
     respond = upstream;
     const res = await f.send("GET", path);

@@ -61,7 +61,7 @@ export async function fixture(
         ...(cookie ? { Cookie: cookie } : {}),
         ...extraHeaders,
       },
-      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+      body: body instanceof Uint8Array ? body : JSON.stringify(body),
     });
     if (response.headers.get("Set-Cookie"))
       cookie = response.headers.get("Set-Cookie").split(";")[0];

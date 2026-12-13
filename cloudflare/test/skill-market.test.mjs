@@ -1,3 +1,4 @@
+import { zipSync } from "fflate";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { fixture } from "./fixture.mjs";
@@ -36,7 +37,14 @@ test("skills.sh rankings, search, site links and GitHub preview resolve the publ
         return Response.json({
           tree: [{ type: "blob", path: "skills/work/report/SKILL.md" }],
         });
-      return new Response(markdown);
+      return new Response(
+        zipSync({
+          "skills-HEAD/skills/work/report/SKILL.md": Buffer.from(markdown),
+          "skills-HEAD/skills/work/report/references/guide.md":
+            Buffer.from("hi"),
+          "skills-HEAD/skills/work/sibling/SKILL.md": Buffer.from("ignored"),
+        }),
+      );
     },
   });
   const query = { source: "skills.sh", sort: "trending" };
@@ -58,7 +66,13 @@ test("skills.sh rankings, search, site links and GitHub preview resolve the publ
   );
   assert.equal(search.nextCursor, undefined);
   const ref = search.skills[0].reference;
-  assert.deepEqual(await read(preview(ref)), { name: "team-report", markdown });
+  assert.deepEqual(await read(preview(ref)), {
+    name: "team-report",
+    description: "周报",
+    directory: "report",
+    markdown,
+    files: [{ path: "references/guide.md", base64: "aGk=" }],
+  });
   assert.deepEqual(calls.slice(0, 2), [
     "https://skills.sh/api/skills/trending/0",
     "https://skills.sh/api/skills/trending/1",
@@ -66,7 +80,7 @@ test("skills.sh rankings, search, site links and GitHub preview resolve the publ
   assert.equal(new URL(calls[2]).searchParams.get("q"), "报告 & 周报");
   assert.deepEqual(calls.slice(3), [
     "https://api.github.com/repos/team/skills/git/trees/HEAD?recursive=1",
-    "https://raw.githubusercontent.com/team/skills/HEAD/skills/work/report/SKILL.md",
+    "https://codeload.github.com/team/skills/zip/HEAD",
   ]);
   assert.equal(
     (await f.send("GET", preview({ ...ref, slug: "wrong-report" }))).status,
@@ -90,7 +104,9 @@ test("GitHub repo, directory, raw and file links preserve ref and path, and requ
             { type: "blob", path: "skills/README.md" },
           ],
         });
-      return new Response(markdown);
+      return new Response(
+        zipSync({ ["repo-dev/" + file]: Buffer.from(markdown) }),
+      );
     },
   });
   await f.setup();
@@ -114,7 +130,7 @@ test("GitHub repo, directory, raw and file links preserve ref and path, and requ
   assert.deepEqual(calls, [
     "https://api.github.com/repos/org/repo/git/trees/HEAD?recursive=1",
     "https://api.github.com/repos/org/repo/git/trees/dev?recursive=1",
-    raw,
+    "https://codeload.github.com/org/repo/zip/dev",
   ]);
   assert.deepEqual(await (await f.send("GET", path)).json(), { skills: [] });
   assert.equal(

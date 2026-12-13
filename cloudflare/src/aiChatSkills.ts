@@ -1,30 +1,23 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { isMap, parseDocument, stringify } from "yaml";
+import { stringify } from "yaml";
 import {
-  AI_CHAT_SKILL_FILE_MAX_BYTES,
+  parseSkillMarkdown,
+  splitSkillMarkdown,
+  validateFiles,
+} from "./skillPackage";
+import {
+  type SkillFile,
   type AiChatSkillMetadata,
   type AiChatSkillSummary,
 } from "../../shared/contracts";
 import { messageTokens } from "./agent/context";
-import { bad, boolean, HttpError, text } from "./domain";
+import { boolean, HttpError, text } from "./domain";
 
-type DB = Pick<D1Database, "prepare">;
+type DB = Pick<D1Database, "prepare" | "batch">;
 type SkillRow = AiChatSkillMetadata & { enabled: number };
 
 function skillSummary(row: SkillRow): AiChatSkillSummary {
   return { ...row, enabled: Boolean(row.enabled) };
-}
-
-function splitSkillMarkdown(markdown: string) {
-  const start = /^\uFEFF?---[ \t]*\r?\n/.exec(markdown);
-  if (!start) return bad("SKILL.md 须以 YAML 元数据区开头（---）");
-  const content = markdown.slice(start[0].length);
-  const end = /^---[ \t]*(?:\r?\n|$)/m.exec(content);
-  if (!end) return bad("SKILL.md 的 YAML 元数据区缺少结束标记（---）");
-  return {
-    yaml: content.slice(0, end.index),
-    instructions: content.slice(end.index + end[0].length),
-  };
 }
 
 export async function listAiChatSkills(db: DB) {
@@ -57,62 +50,112 @@ export function createAiChatSkill(db: DB, body: Record<string, unknown>) {
     description: text(body.description).trim(),
   });
   const markdown = `---\n${metadata}---\n${text(body.instructions)}`;
-  return saveSkillMarkdown(db, markdown, false);
+  return saveSkill(db, markdown);
 }
 
-export function importAiChatSkill(db: DB, value: unknown) {
-  return saveSkillMarkdown(db, text(value), true);
+export function importAiChatSkill(db: DB, body: Record<string, unknown>) {
+  const markdown = text(body.markdown);
+  return saveSkill(
+    db,
+    markdown,
+    validateFiles(markdown, body.files === undefined ? [] : body.files),
+  );
 }
 
-export function parseSkillMarkdown(markdown: string): AiChatSkillMetadata {
-  if (
-    new TextEncoder().encode(markdown).byteLength > AI_CHAT_SKILL_FILE_MAX_BYTES
-  )
-    throw new HttpError(413, "SKILL.md 超过 64 KB");
-
-  const { yaml, instructions } = splitSkillMarkdown(markdown);
-  const document = parseDocument(yaml, { prettyErrors: false });
-  if (document.errors.length || !isMap(document.contents))
-    return bad("SKILL.md 的 YAML 元数据格式不正确");
-
-  const rawName = document.get("name");
-  const name =
-    typeof rawName === "string" ? rawName.trim().normalize("NFKC") : "";
-  if (
-    [...name].length > 64 ||
-    name !== name.toLowerCase() ||
-    !/^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(name)
-  )
-    return bad("name 须为 1–64 个字符，使用小写字母、数字或单个连字符");
-
-  const rawDescription = document.get("description");
-  const description =
-    typeof rawDescription === "string" ? rawDescription.trim() : "";
-  if (!description || [...description].length > 1024)
-    return bad("description 须为 1–1024 个字符，请填写技能用途和适用场景");
-  if (!instructions.trim()) return bad("请在 YAML 元数据区之后填写技能指令");
-
-  return { name, description };
-}
-
-async function saveSkillMarkdown(db: DB, markdown: string, replace: boolean) {
+async function saveSkill(db: DB, markdown: string, files?: SkillFile[]) {
   const { name, description } = parseSkillMarkdown(markdown);
-  const skill = await db
+  const write = db
     .prepare(
       `INSERT INTO ai_chat_skills (name, description, markdown) VALUES (?, ?, ?)
        ON CONFLICT(user_id, name) DO UPDATE SET description = excluded.description,
        markdown = excluded.markdown WHERE ? RETURNING name, description, enabled`,
     )
-    .bind(name, description, markdown, Number(replace))
-    .first<SkillRow>();
-  if (!skill)
-    throw new HttpError(409, "同名技能已存在，请换一个名称", "skill_exists");
-  return skillSummary(skill);
+    .bind(name, description, markdown, Number(files !== undefined));
+  if (files === undefined) {
+    const created = await write.first<SkillRow>();
+    if (!created)
+      throw new HttpError(409, "同名技能已存在，请换一个名称", "skill_exists");
+    return skillSummary(created);
+  }
+  const [saved] = await db.batch<SkillRow>([
+    write,
+    db
+      .prepare("DELETE FROM ai_chat_skill_files WHERE user_id=1 AND name=?")
+      .bind(name),
+    ...files.map(({ path, base64 }) =>
+      db
+        .prepare(
+          "INSERT INTO ai_chat_skill_files(user_id,name,path,base64) VALUES(1,?,?,?)",
+        )
+        .bind(name, path, base64),
+    ),
+  ]);
+  return skillSummary(saved.results[0]);
+}
+
+export async function getSkillPackage(db: DB, name: string) {
+  const [main, resources] = await db.batch([
+    db
+      .prepare("SELECT markdown FROM ai_chat_skills WHERE user_id=1 AND name=?")
+      .bind(name),
+    db
+      .prepare(
+        "SELECT path,base64 FROM ai_chat_skill_files WHERE user_id=1 AND name=? ORDER BY path",
+      )
+      .bind(name),
+  ]);
+  const markdown = (main.results[0] as { markdown: string } | undefined)
+    ?.markdown;
+  if (!markdown) throw new HttpError(404, "找不到这项技能", "not_found");
+  return {
+    ...parseSkillMarkdown(markdown),
+    markdown,
+    files: resources.results as SkillFile[],
+  };
+}
+
+async function readSkillText(db: DB, name: string, path: string) {
+  if (path === "SKILL.md") {
+    const row = await db
+      .prepare(
+        `SELECT markdown, (SELECT json_group_array(path) FROM ai_chat_skill_files f
+          WHERE f.user_id=s.user_id AND f.name=s.name) AS paths
+        FROM ai_chat_skills s WHERE user_id=1 AND name=? AND enabled=1`,
+      )
+      .bind(name)
+      .first<{ markdown: string; paths: string }>();
+    if (!row) throw new Error("这项技能已不可用");
+    const { instructions } = splitSkillMarkdown(row.markdown);
+    return row.paths === "[]"
+      ? instructions
+      : instructions +
+          "\n\n可按相对路径读取的技能文件（脚本只读）\n" +
+          row.paths;
+  }
+  const data = await db
+    .prepare(
+      `SELECT base64 FROM ai_chat_skill_files JOIN ai_chat_skills USING(user_id,name)
+     WHERE user_id=1 AND name=? AND enabled=1 AND path=?`,
+    )
+    .bind(name, path)
+    .first<string>("base64");
+  if (data == null)
+    throw new Error("找不到该文件或技能已停用，请核对包内相对路径");
+  try {
+    const content = new TextDecoder("utf-8", {
+      fatal: true,
+      ignoreBOM: false,
+    }).decode(Uint8Array.fromBase64(data));
+    if (!content.includes("\0")) return content;
+  } catch {
+    // Non-text assets remain available in the exported package.
+  }
+  throw new Error("二进制资源无法作为文本读取，可在技能详情下载完整技能包");
 }
 
 export async function prepareChatSkills(db: DB, inputBudget: number) {
   const guide =
-    "以下是可用的 Agent Skills。根据名称和描述判断是否适用于当前请求。适用时，先调用 load_skill 读取对应的完整指令，再按指令处理当前任务。";
+    "以下是可用的 Agent Skills。根据名称和描述判断是否适用于当前请求。适用时先用 load_skill 读取指令，再按需用同一工具的 path 读取包内文本。脚本只读，不能执行，技能声明不授予额外工具权限。";
   const catalog: AiChatSkillMetadata[] = [];
   let remaining = Math.floor(inputBudget / 4) - messageTokens(guide);
   const { results } = await db
@@ -132,25 +175,33 @@ export async function prepareChatSkills(db: DB, inputBudget: number) {
   const tool: AgentTool = {
     name: "load_skill",
     label: "读取技能",
-    description: "读取系统提示词技能目录中指定技能的完整 Markdown 指令。",
+    description:
+      "读取指定技能的指令与文件清单，或按相对路径读取其中一个文本文件。",
     parameters: {
       type: "object",
-      properties: { name: { type: "string", description: "目录中的技能名称" } },
+      properties: {
+        name: { type: "string", description: "目录中的技能名称" },
+        path: {
+          type: "string",
+          description: "可选的包内相对路径，省略时读取 SKILL.md",
+        },
+      },
       required: ["name"],
       additionalProperties: false,
     },
     execute: async (_id, args) => {
-      const { name } = (args ?? {}) as { name?: unknown };
+      const { name, path = "SKILL.md" } = (args ?? {}) as {
+        name?: unknown;
+        path?: unknown;
+      };
       if (typeof name !== "string" || !available.has(name))
         throw new Error("请使用技能目录中的名称");
-      const markdown = await db
-        .prepare(
-          "SELECT markdown FROM ai_chat_skills WHERE user_id = 1 AND name = ? AND enabled = 1",
-        )
-        .bind(name)
-        .first<string>("markdown");
-      if (!markdown) throw new Error("这项技能已不可用");
-      const { instructions } = splitSkillMarkdown(markdown);
+      if (typeof path !== "string") throw new Error("请使用包内相对路径");
+      const instructions = await readSkillText(
+        db,
+        name,
+        path.replace(/^\.\//, ""),
+      );
       if (messageTokens(instructions) > Math.floor(inputBudget / 2))
         throw new Error(
           "技能正文超过当前模型的读取预算，请使用更大上下文的模型",

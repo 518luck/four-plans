@@ -87,6 +87,13 @@ export async function readBoundedText(
   source: Request | Response,
   maxBytes: number,
 ) {
+  return new TextDecoder().decode(await readBoundedBytes(source, maxBytes));
+}
+
+export async function readBoundedBytes(
+  source: Request | Response,
+  maxBytes: number,
+) {
   const reader = source.body?.getReader();
   if (!reader) throw new HttpError(400, "提交的数据格式不正确");
   let size = 0;
@@ -107,7 +114,7 @@ export async function readBoundedText(
     bytes.set(chunk, offset);
     offset += chunk.length;
   }
-  return new TextDecoder().decode(bytes);
+  return bytes;
 }
 
 export async function readBoundedJson(

@@ -278,11 +278,25 @@ export interface SkillPage {
   skills: MarketSkill[];
   nextCursor?: string;
 }
-export interface AiChatSkillPreview {
-  name: string;
-  markdown: string;
+export interface SkillFile {
+  path: string;
+  base64: string;
 }
-export const AI_CHAT_SKILL_FILE_MAX_BYTES = 64 * 1024;
+export interface SkillPackage {
+  markdown: string;
+  files: SkillFile[];
+}
+export interface AiChatSkillPreview extends SkillPackage, AiChatSkillMetadata {
+  license?: string;
+  compatibility?: string;
+  allowedTools?: string;
+  metadata?: Record<string, string>;
+  directory?: string;
+}
+export const AI_CHAT_SKILL_FILE_MAX_BYTES = 1024 * 1024;
+export const SKILL_PACKAGE_MAX_BYTES = 6 * 1024 * 1024;
+export const SKILL_ARCHIVE_MAX_BYTES = SKILL_PACKAGE_MAX_BYTES + 512 * 1024;
+export const SKILL_PACKAGE_MAX_FILES = 256;
 export interface SpeechBinding {
   providerId: string;
   model: string;

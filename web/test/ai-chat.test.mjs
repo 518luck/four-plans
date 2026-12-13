@@ -28,6 +28,7 @@ const missing = { providerId: "removed", model: "other" };
 
 test("online skills use the selected publisher and import only the previewed file", async (t) => {
   const query = "复盘 & 周报";
+  const files = [{ path: "references/week.md", base64: "aGk=" }];
   const result = {
     reference: { source: "clawhub", owner: "team", slug: "review" },
     displayName: "Review",
@@ -47,7 +48,7 @@ test("online skills use the selected publisher and import only the previewed fil
     if (url.pathname.endsWith("/discover"))
       return Response.json({ skills: [result] });
     if (url.pathname.endsWith("/preview"))
-      return Response.json({ name: "weekly-review", markdown });
+      return Response.json({ name: "weekly-review", markdown, files });
     return Response.json({
       name: "weekly-review",
       description: "周报",
@@ -68,12 +69,12 @@ test("online skills use the selected publisher and import only the previewed fil
     ],
     ["GET", "/api/chat/skills/preview", result.reference, undefined],
   ]);
-  await importAiChatSkill(preview.markdown);
+  await importAiChatSkill(preview);
   assert.deepEqual(calls[2], [
     "PUT",
     "/api/chat/skills",
     {},
-    JSON.stringify({ markdown }),
+    JSON.stringify({ markdown, files }),
   ]);
 });
 

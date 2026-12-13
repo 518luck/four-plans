@@ -44,6 +44,7 @@ import type {
   AiChatSkillPreview,
   AiChatSkillSummary,
   SkillReference,
+  SkillPackage,
   SkillPage,
   AiChatTool,
   AiChatToolPatch,
@@ -417,10 +418,32 @@ export function discoverSkills(
   );
 }
 
-export function previewSkill(reference: SkillReference, signal: AbortSignal) {
+export type SkillPreviewTarget =
+  | SkillReference
+  | { source: "local"; file: File }
+  | { source: "installed"; name: string };
+
+export function skillPackageUrl(name: string) {
+  return `${AI_CHAT_SKILLS_PATH}/package?${new URLSearchParams({ name })}`;
+}
+
+export function previewSkill(target: SkillPreviewTarget, signal: AbortSignal) {
+  if (target.source === "installed")
+    return request<AiChatSkillPreview>(skillPackageUrl(target.name), {
+      signal,
+    });
+  if (target.source === "local") {
+    const zip = /\.zip$/i.test(target.file.name);
+    return request<AiChatSkillPreview>(`${AI_CHAT_SKILLS_PATH}/preview`, {
+      signal,
+      method: "POST",
+      body: target.file,
+      headers: { "Content-Type": zip ? "application/zip" : "text/markdown" },
+    });
+  }
   return request<AiChatSkillPreview>(
-    `${AI_CHAT_SKILLS_PATH}/preview?${new URLSearchParams(reference)}`,
-    { signal, timeoutMs: 20_000 },
+    `${AI_CHAT_SKILLS_PATH}/preview?${new URLSearchParams(target)}`,
+    { signal, timeoutMs: 40_000 },
   );
 }
 
@@ -438,10 +461,11 @@ export function createAiChatSkill(skill: AiChatSkillInput) {
   });
 }
 
-export function importAiChatSkill(markdown: string) {
+export function importAiChatSkill({ markdown, files }: SkillPackage) {
   return request<AiChatSkillSummary>(AI_CHAT_SKILLS_PATH, {
     method: "PUT",
-    body: jsonBody({ markdown }),
+    body: jsonBody({ markdown, files }),
+    timeoutMs: 30_000,
   });
 }
 

@@ -15,7 +15,6 @@ import {
   BookOpen,
   Clock3,
   Compass,
-  Download,
   ExternalLink,
   Flame,
   Search,
@@ -23,19 +22,13 @@ import {
 } from "lucide-react";
 import { useEffect, useEffectEvent, useState } from "react";
 import type {
-  AiChatSkillPreview,
   AiChatSkillSummary,
   MarketSkill,
   SkillPage,
 } from "../../shared/contracts";
-import {
-  ApiError,
-  discoverSkills,
-  importAiChatSkill,
-  previewSkill,
-} from "./api";
+import { ApiError, discoverSkills } from "./api";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
-import Modal from "./Modal";
+import SkillPreview from "./SkillPreview";
 import SelectField from "./SelectField";
 import {
   mergeSkills,
@@ -272,7 +265,8 @@ export default function SkillDiscovery(props: Props) {
       {selected && (
         <SkillPreview
           {...props}
-          skill={selected}
+          target={selected.reference}
+          sourceLabel={<SkillSource {...selected} />}
           onClose={() => setSelected(null)}
           onImported={(saved) => {
             props.onImported(saved);
@@ -476,116 +470,5 @@ function MarketResults({
         )
       )}
     </>
-  );
-}
-
-function SkillPreview({
-  skill,
-  skills,
-  onClose,
-  onUnauthorized,
-  onImported,
-}: Props & { skill: MarketSkill }) {
-  const [preview, setPreview] = useState<AiChatSkillPreview | null>(null);
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
-  const existing = skills.find((skill) => skill.name === preview?.name);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    const { signal } = controller;
-    void previewSkill(skill.reference, signal).then(
-      (result) => {
-        if (!signal.aborted) setPreview(result);
-      },
-      (error: Error) => {
-        if (signal.aborted) return;
-        if (error instanceof ApiError && error.status === 401) onUnauthorized();
-        else setError(error.message);
-      },
-    );
-    return () => controller.abort();
-  }, [skill, onUnauthorized]);
-
-  async function importPreview() {
-    if (!preview || saving) return;
-    setSaving(true);
-    setError("");
-    try {
-      onImported(await importAiChatSkill(preview.markdown));
-    } catch (error) {
-      if (error instanceof ApiError && error.status === 401) onUnauthorized();
-      else setError((error as Error).message);
-      setSaving(false);
-    }
-  }
-
-  return (
-    <Modal
-      title="预览技能"
-      wide
-      onClose={() => {
-        if (!saving) onClose();
-      }}
-    >
-      <div className="skill-discovery">
-        <h3>{preview?.name ?? skill.displayName}</h3>
-        <SkillSource {...skill} />
-        {preview ? (
-          <>
-            <pre aria-label="SKILL.md 原文" tabIndex={0}>
-              {preview.markdown}
-            </pre>
-            <p className="ai-chat-catalog-message">
-              仅导入 SKILL.md，不安装脚本或其他文件。请先核对来源和指令。
-            </p>
-            {existing && (
-              <Alert>
-                <AlertDescription>
-                  将覆盖同名技能「{existing.name}」的内容，保留
-                  {existing.enabled ? "启用" : "停用"}状态。
-                </AlertDescription>
-              </Alert>
-            )}
-          </>
-        ) : (
-          !error && (
-            <p className="skill-loading" role="status">
-              <Spinner aria-hidden="true" /> 正在读取 SKILL.md…
-            </p>
-          )
-        )}
-        {error && (
-          <Alert variant="destructive">
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-      </div>
-      <footer className="modal-footer">
-        <Button
-          variant="outline"
-          size="sm"
-          type="button"
-          autoFocus
-          disabled={saving}
-          onClick={onClose}
-        >
-          <ArrowLeft data-icon="inline-start" aria-hidden="true" /> 返回列表
-        </Button>
-        <Button
-          size="sm"
-          type="button"
-          disabled={!preview || saving}
-          onClick={() => void importPreview()}
-        >
-          {saving ? (
-            <Spinner data-icon="inline-start" aria-hidden="true" />
-          ) : (
-            <Download data-icon="inline-start" aria-hidden="true" />
-          )}
-          {saving ? "正在导入…" : existing ? "确认覆盖" : "导入并启用"}
-        </Button>
-      </footer>
-    </Modal>
   );
 }

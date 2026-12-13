@@ -1,10 +1,10 @@
 import {
-  AI_CHAT_SKILL_FILE_MAX_BYTES,
+  SKILL_ARCHIVE_MAX_BYTES,
   type AiChatSkillPreview,
   type SkillPage,
 } from "../../shared/contracts";
-import { parseSkillMarkdown } from "./aiChatSkills";
-import { readBoundedText } from "./auth";
+import { unpackSkill } from "./skillPackage";
+import { readBoundedBytes } from "./auth";
 import { bad, HttpError } from "./domain";
 
 const identifier = /^[a-z0-9][a-z0-9._-]{0,127}$/i;
@@ -13,7 +13,7 @@ const catalogBytes = 512 * 1024;
 async function readMarket(
   url: URL,
   signal: AbortSignal,
-  kind: "catalog" | "tree" | "file",
+  kind: "catalog" | "tree" | "archive",
 ) {
   const site =
     url.hostname === "clawhub.ai"
@@ -21,8 +21,8 @@ async function readMarket(
       : url.hostname === "skills.sh"
         ? "skills.sh"
         : "GitHub";
-  const timeout = AbortSignal.timeout(9_000);
-  const file = kind === "file";
+  const timeout = AbortSignal.timeout(kind === "archive" ? 25_000 : 9_000);
+  const archive = kind === "archive";
   try {
     const response = await fetch(url, {
       signal: AbortSignal.any([signal, timeout]),
@@ -42,7 +42,10 @@ async function readMarket(
         "rate_limit",
       );
     }
-    if ((file || kind === "tree") && [403, 404, 409].includes(response.status))
+    if (
+      (archive || kind === "tree") &&
+      [403, 404, 409].includes(response.status)
+    )
       throw new HttpError(
         404,
         kind === "tree"
@@ -51,10 +54,12 @@ async function readMarket(
         "not_found",
       );
     if (!response.ok) throw new Error();
-    return await readBoundedText(
+    return await readBoundedBytes(
       response,
-      file
-        ? AI_CHAT_SKILL_FILE_MAX_BYTES
+      archive
+        ? site === "GitHub"
+          ? 24 * 1024 * 1024
+          : SKILL_ARCHIVE_MAX_BYTES
         : kind === "tree"
           ? 4 * 1024 * 1024
           : catalogBytes,
@@ -65,8 +70,11 @@ async function readMarket(
     if (error instanceof HttpError) {
       if (error.status === 413 && kind === "tree")
         return bad("仓库目录太大，请粘贴具体的 SKILL.md 链接");
-      if (error.status === 413 && file)
-        throw new HttpError(413, "SKILL.md 超过 64 KB");
+      if (error.status === 413 && archive)
+        throw new HttpError(
+          413,
+          "在线压缩包过大，请将对应技能目录单独打包成 ZIP 导入",
+        );
       if (error.status === 429 || error.status === 404) throw error;
     }
     throw new HttpError(
@@ -77,9 +85,9 @@ async function readMarket(
   }
 }
 
-function parseCatalog(body: string, key: string) {
+function parseCatalog(body: Uint8Array, key: string) {
   try {
-    const data = JSON.parse(body);
+    const data = JSON.parse(new TextDecoder().decode(body));
     const rows: unknown = data?.[key];
     if (Array.isArray(rows)) return { data, rows };
   } catch {
@@ -100,10 +108,6 @@ function validPath(path: string) {
     !/[\\\x00-\x1f]/.test(path) &&
     !path.split("/").some((part) => part === "." || part === "..")
   );
-}
-
-function encodedPath(path: string) {
-  return path.split("/").map(encodeURIComponent).join("/");
 }
 
 async function skillPaths(repo: string, ref: string, signal: AbortSignal) {
@@ -283,19 +287,20 @@ export async function previewSkill(
   const source = params.get("source");
   const slug = params.get("slug") ?? "";
   let url: URL;
+  let path: string | undefined;
   if (source === "clawhub") {
     const owner = params.get("owner") ?? "";
     if (!identifier.test(owner) || !identifier.test(slug))
       return bad("请选择有效的 ClawHub 技能");
-    url = new URL(`https://clawhub.ai/api/v1/skills/${slug}/file`);
+    url = new URL("https://clawhub.ai/api/v1/download");
+    url.searchParams.set("slug", slug);
     url.searchParams.set("owner", owner);
-    url.searchParams.set("path", "SKILL.md");
   } else {
     const repo =
       params.get(source === "skills.sh" ? "publisher" : "repo") ?? "";
     if (!validRepo(repo)) return bad("无效的 GitHub 仓库");
     let ref = "HEAD";
-    let path: string;
+
     if (source === "skills.sh") {
       if (!identifier.test(slug)) return bad("无效的 skills.sh 技能");
       const paths = await skillPaths(repo, ref, signal);
@@ -319,13 +324,10 @@ export async function previewSkill(
       if (!identifier.test(ref) || !validPath(path))
         return bad("无效的 GitHub 技能路径");
     } else return bad("无效的技能来源");
-    url = new URL(
-      `https://raw.githubusercontent.com/${repo}/${ref}/${encodedPath(path)}`,
-    );
+    url = new URL(`https://codeload.github.com/${repo}/zip/${ref}`);
   }
-  const markdown = await readMarket(url, signal, "file");
-  const { name } = parseSkillMarkdown(markdown);
-  if (source === "skills.sh" && name !== slug)
+  const preview = unpackSkill(await readMarket(url, signal, "archive"), path);
+  if (source === "skills.sh" && preview.name !== slug)
     return bad("文件中的技能名和 skills.sh 条目不一致，请从 GitHub 核对原文");
-  return { name, markdown };
+  return preview;
 }

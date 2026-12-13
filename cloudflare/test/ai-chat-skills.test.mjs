@@ -113,6 +113,13 @@ test("existing skills stay enabled on upgrade and imports keep each switch", asy
       "utf8",
     ),
   );
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0043_ai_chat_skill_files.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const change = (body, status) => json(f, "PATCH", skillsPath, body, status);
   const off = { name: "notes", enabled: false };
   await change(off, 401);

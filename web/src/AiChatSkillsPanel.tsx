@@ -1,4 +1,11 @@
 import { Input } from "@/components/ui/input";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuGroup,
+} from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,6 +20,9 @@ import {
 import { useId, useRef, useState } from "react";
 import { Compass, Plus, Sparkles, Upload } from "lucide-react";
 import {
+  SKILL_PACKAGE_MAX_BYTES,
+  SKILL_PACKAGE_MAX_FILES,
+  SKILL_ARCHIVE_MAX_BYTES,
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   type AiChatSkillInput,
   type AiChatSkillSummary,
@@ -20,7 +30,7 @@ import {
 import {
   ApiError,
   createAiChatSkill,
-  importAiChatSkill,
+  type SkillPreviewTarget,
   listAiChatSkills,
   setAiChatSkillEnabled,
 } from "./api";
@@ -28,6 +38,7 @@ import { matchesCatalog } from "./chatCatalog";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import Modal from "./Modal";
 import SkillDiscovery from "./SkillDiscovery";
+import SkillPreview from "./SkillPreview";
 import { useChatCatalog } from "./useChatCatalog";
 
 type SkillAction = "创建" | "导入" | "启用" | "停用";
@@ -55,6 +66,7 @@ export default function AiChatSkillsPanel({
   } = useChatCatalog(visible, listAiChatSkills, onUnauthorized);
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
+  const [target, setTarget] = useState<SkillPreviewTarget | null>(null);
   const [draft, setDraft] = useState<AiChatSkillInput | null>(null);
   const [saving, setSaving] = useState<SkillAction | null>(null);
   const matches = skills?.filter(({ name, description }) =>
@@ -92,13 +104,63 @@ export default function AiChatSkillsPanel({
     }
   }
 
-  function importFile(file: File) {
-    if (file.size > AI_CHAT_SKILL_FILE_MAX_BYTES) {
-      setStatus("");
-      setError("SKILL.md 超过 64 KB");
+  function chooseFiles(folder: boolean) {
+    const input = fileInput.current;
+    if (!input) return;
+    input.webkitdirectory = folder;
+    input.accept = folder ? "" : ".md,.zip,text/markdown,application/zip";
+    input.click();
+  }
+
+  async function importFiles(files: File[], folder: boolean) {
+    setStatus("");
+    setError("");
+    if (folder) {
+      if (
+        !files.some((file) =>
+          /^[^/]+\/SKILL\.md$/.test(file.webkitRelativePath),
+        )
+      ) {
+        setError("请选择直接包含 SKILL.md 的技能文件夹");
+        return;
+      }
+      if (
+        files.length > SKILL_PACKAGE_MAX_FILES ||
+        files.reduce((size, file) => size + file.size, 0) >
+          SKILL_PACKAGE_MAX_BYTES
+      ) {
+        setError("每个技能最多 256 个文件，合计不超过 6 MB");
+        return;
+      }
+      setSaving("导入");
+      try {
+        const { zipSync } = await import("fflate");
+        const entries: Record<string, Uint8Array> = {};
+        for (const file of files)
+          entries[file.webkitRelativePath] = new Uint8Array(
+            await file.arrayBuffer(),
+          );
+        const zip = new File(
+          [zipSync(entries, { level: 0 })],
+          files[0].webkitRelativePath.split("/")[0] + ".zip",
+        );
+        setTarget({ source: "local", file: zip });
+      } catch {
+        setError("无法读取技能文件夹，请检查文件或选择 ZIP 包");
+      } finally {
+        setSaving(null);
+      }
       return;
     }
-    void saveSkill("导入", async () => importAiChatSkill(await file.text()));
+    const file = files[0];
+    const zip = /\.zip$/i.test(file.name);
+    if (
+      file.size > (zip ? SKILL_ARCHIVE_MAX_BYTES : AI_CHAT_SKILL_FILE_MAX_BYTES)
+    ) {
+      setError(zip ? "ZIP 文件不能超过 6.5 MB" : "SKILL.md 不能超过 1 MB");
+      return;
+    }
+    setTarget({ source: "local", file });
   }
 
   function closeEditor() {
@@ -121,31 +183,38 @@ export default function AiChatSkillsPanel({
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
         <h1 id={headingId}>技能</h1>
-        <p>
-          助手按需读取已启用的技能。导入同名技能会更新内容，保留原有开关状态。
-        </p>
+        <p>导入技能文件夹、ZIP 或 SKILL.md。点击名称可查看文件并下载技能包。</p>
         <Input
           ref={fileInput}
           type="file"
-          accept=".md,text/markdown"
           hidden
           onChange={({ currentTarget }) => {
-            const file = currentTarget.files?.[0];
+            const files = Array.from(currentTarget.files ?? []);
             currentTarget.value = "";
-            if (file && !saving) importFile(file);
+            if (files.length && !saving)
+              void importFiles(files, currentTarget.webkitdirectory);
           }}
         />
         <div className="ai-chat-catalog-actions skill-actions">
-          <Button
-            variant="outline"
-            size="sm"
-            type="button"
-            onClick={() => fileInput.current?.click()}
-            disabled={Boolean(saving) || skills === null}
-          >
-            <Upload data-icon="inline-start" aria-hidden="true" />
-            {saving === "导入" ? "正在导入…" : "导入 SKILL.md"}
-          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger
+              disabled={Boolean(saving) || skills === null}
+              render={<Button variant="outline" size="sm" type="button" />}
+            >
+              <Upload data-icon="inline-start" aria-hidden="true" />{" "}
+              {saving === "导入" ? "正在读取…" : "导入技能"}
+            </DropdownMenuTrigger>
+            <DropdownMenuContent className="w-auto">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={() => chooseFiles(false)}>
+                  ZIP 或 SKILL.md
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={() => chooseFiles(true)}>
+                  技能文件夹
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
           <Button
             variant="outline"
             size="sm"
@@ -172,6 +241,23 @@ export default function AiChatSkillsPanel({
           </Button>
         </div>
       </header>
+      {visible && target && skills && (
+        <SkillPreview
+          target={target}
+          skills={skills}
+          sourceLabel={
+            target.source === "local" ? (
+              <p className="ai-chat-catalog-message">{target.file.name}</p>
+            ) : undefined
+          }
+          onClose={() => setTarget(null)}
+          onUnauthorized={onUnauthorized}
+          onImported={(saved) => {
+            applySkill("导入", saved);
+            setTarget(null);
+          }}
+        />
+      )}
       {visible && draft && (
         <Modal title="创建技能" onClose={closeEditor} wide>
           <form
@@ -282,7 +368,18 @@ export default function AiChatSkillsPanel({
             <ChatCatalogCard
               key={name}
               icon={<Sparkles size={19} aria-hidden="true" />}
-              title={<h2>{name}</h2>}
+              title={
+                <Button
+                  variant="link"
+                  className="h-auto p-0"
+                  aria-label={`查看技能 ${name}`}
+                  onClick={() => setTarget({ source: "installed", name })}
+                >
+                  <span className="whitespace-normal text-left wrap-anywhere">
+                    {name}
+                  </span>
+                </Button>
+              }
               toggle={
                 <Switch
                   checked={enabled}
@@ -310,7 +407,8 @@ export default function AiChatSkillsPanel({
             </EmptyMedia>
             <EmptyTitle>还没有技能</EmptyTitle>
             <EmptyDescription>
-              点「技能市场」在线查找并导入，也可以上传 SKILL.md 或自己创建。
+              点「技能市场」在线查找并导入，也可以上传 SKILL.md、ZIP
+              包或自己创建。
             </EmptyDescription>
           </EmptyHeader>
         </Empty>
