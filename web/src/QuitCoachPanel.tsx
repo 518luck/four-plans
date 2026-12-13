@@ -1,6 +1,7 @@
+import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LoaderCircle, Wind } from "lucide-react";
+import { ChevronRight, LoaderCircle, Wind } from "lucide-react";
 import {
   ApiError,
   getQuitCoachState,
@@ -253,20 +254,25 @@ export default function QuitCoachPanel({
           <Button
             ref={rescueButton}
             type="button"
+            variant="ghost"
             className="quit-rescue-button"
             disabled={busy}
             onClick={rescue}
           >
             {operation === "rescue" ? (
-              <LoaderCircle size={16} className="spin" aria-hidden="true" />
+              <Spinner data-icon="inline-start" aria-hidden="true" />
             ) : (
-              <Wind size={16} aria-hidden="true" />
+              <Wind data-icon="inline-start" aria-hidden="true" />
             )}
-            {operation === "rescue"
-              ? "正在获取建议"
-              : activeEpisode
-                ? "换个方法"
-                : "帮我缓一缓"}
+            <span>
+              {operation === "rescue"
+                ? "正在获取建议"
+                : activeEpisode
+                  ? "换个方法"
+                  : "帮我缓一缓"}
+              <small aria-hidden="true">试一个缓解烟瘾的方法</small>
+            </span>
+            <ChevronRight data-icon="inline-end" />
           </Button>,
         )
       )}

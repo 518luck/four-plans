@@ -33,6 +33,7 @@ import {
   Activity,
   Check,
   ChevronDown,
+  ChevronRight,
   CigaretteOff,
   Coins,
   Flame,
@@ -1022,17 +1023,43 @@ export default function QuitSmokingPanel({
               {title}
               <span className="heading-dot">.</span>
             </h1>
-            <div className="quit-heading-actions">
+            {profile && (
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                disabled={busy}
+                onClick={() => {
+                  setShowSettings(false);
+                  setEventComposer(null);
+                  setShowResetConfirm((v) => !v);
+                }}
+              >
+                <Trash2 data-icon="inline-start" />
+                重置
+              </Button>
+            )}
+            <div
+              className="quit-heading-actions"
+              role="group"
+              aria-label="戒烟快捷操作"
+            >
               {rescueAction}
               {profile && (
-                <div className="quit-record-actions">
+                <>
                   <Button
                     type="button"
+                    variant="ghost"
+                    className="quit-craving-button"
                     disabled={busy}
                     onClick={() => openEventComposer("craving")}
                   >
-                    <ShieldCheck size={15} />
-                    扛住了一次烟瘾
+                    <ShieldCheck data-icon="inline-start" />
+                    <span>
+                      扛住了一次烟瘾
+                      <small aria-hidden="true">记录这次烟瘾的诱因</small>
+                    </span>
+                    <ChevronRight data-icon="inline-end" />
                   </Button>
                   <Dialog
                     open={eventComposer === "relapse"}
@@ -1048,10 +1075,19 @@ export default function QuitSmokingPanel({
                   >
                     <DialogTrigger
                       disabled={busy}
-                      render={<Button variant="outline" />}
+                      render={
+                        <Button
+                          variant="ghost"
+                          className="quit-relapse-button"
+                        />
+                      }
                     >
                       <RotateCcw data-icon="inline-start" />
-                      记录复吸
+                      <span>
+                        记录复吸
+                        <small aria-hidden="true">保存后重新计时</small>
+                      </span>
+                      <ChevronRight data-icon="inline-end" />
                     </DialogTrigger>
                     <DialogContent
                       className="modal quit-form-dialog"
@@ -1061,20 +1097,7 @@ export default function QuitSmokingPanel({
                       {renderEventForm("relapse")}
                     </DialogContent>
                   </Dialog>
-                  <Button
-                    variant="outline"
-                    type="button"
-                    disabled={busy}
-                    onClick={() => {
-                      setShowSettings(false);
-                      setEventComposer(null);
-                      setShowResetConfirm((v) => !v);
-                    }}
-                  >
-                    <Trash2 size={15} />
-                    重置
-                  </Button>
-                </div>
+                </>
               )}
             </div>
           </header>
@@ -1103,6 +1126,7 @@ export default function QuitSmokingPanel({
         </div>
       ) : (
         <>
+          {profile && eventComposer === "craving" && renderEventForm("craving")}
           <QuitAdviceCard
             favorites={state?.favorites ?? []}
             aiEnabled={state?.aiEnabled ?? false}
@@ -1181,8 +1205,6 @@ export default function QuitSmokingPanel({
           )}
 
           {!profile && profileForm}
-
-          {profile && eventComposer === "craving" && renderEventForm("craving")}
 
           {profile && (
             <>
