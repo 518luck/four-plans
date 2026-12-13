@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState } from "react";
-import { ChartPie, ChevronLeft, ChevronRight } from "lucide-react";
+import { useEffect, useState } from "react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SavingsState } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request } from "./api";
@@ -24,7 +24,7 @@ export default function SavingsPage({
   onUnauthorized: () => void;
   onNotify: (message: string) => void;
 }) {
-  const overview = useRef<HTMLDivElement>(null);
+  const [tab, setTab] = useState("entry");
   const [today, setToday] = useState(() => beijingDate());
   const [selected, setSelected] = useState("");
   const [data, setData] = useState<SavingsState>();
@@ -74,14 +74,13 @@ export default function SavingsPage({
     if (nextMonth) chooseMonth(nextMonth);
     reload();
   }
-  function jumpTo(section: HTMLDivElement | null) {
-    section?.focus({ preventScroll: true });
-    section?.scrollIntoView({ block: "start" });
-  }
-
   return (
     <section aria-label="攒钱" className="savings-page">
-      <Tabs defaultValue="entries" className="gap-0">
+      <Tabs
+        value={tab}
+        onValueChange={(value) => setTab(String(value))}
+        className="gap-0"
+      >
         <header className="savings-heading">
           <h1>攒钱</h1>
           <div className="savings-month">
@@ -121,22 +120,9 @@ export default function SavingsPage({
               </Button>
             )}
           </div>
-          <div className="savings-jump">
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={!state || !!error}
-              onClick={() => jumpTo(overview.current)}
-            >
-              <ChartPie data-icon="inline-start" />
-              概览
-            </Button>
-          </div>
-          <TabsList aria-label="攒钱视图" className="savings-tabs">
-            <TabsTrigger value="entries">收支明细</TabsTrigger>
-            <TabsTrigger value="salary">工资时钟</TabsTrigger>
-            <TabsTrigger value="assets">我的存款</TabsTrigger>
-            <TabsTrigger value="spending">支出去向</TabsTrigger>
+          <TabsList aria-label="攒钱视图">
+            <TabsTrigger value="entry">记账</TabsTrigger>
+            <TabsTrigger value="settings">设置</TabsTrigger>
           </TabsList>
         </header>
         {error ? (
@@ -149,21 +135,21 @@ export default function SavingsPage({
             </AlertDescription>
           </Alert>
         ) : state && summary ? (
-          <div className="savings-grid">
-            <div className="min-w-0">
-              <SavingsLedger
-                key={month}
-                entries={state.entries}
-                today={today}
-                defaultDate={defaultDate}
-                onSaved={refreshMonth}
-                onUnauthorized={onUnauthorized}
-                onDelete={(item) =>
-                  setEditor({ type: "entries", item, remove: true })
-                }
-                onEdit={(item) => setEditor({ type: "entries", item })}
-              />
-              <TabsContent value="salary" className="savings-panel">
+          <SavingsLedger
+            key={month}
+            entries={state.entries}
+            today={today}
+            defaultDate={defaultDate}
+            onSaved={refreshMonth}
+            onUnauthorized={onUnauthorized}
+            onDelete={(item) =>
+              setEditor({ type: "entries", item, remove: true })
+            }
+            onEdit={(item) => setEditor({ type: "entries", item })}
+            onStartEntry={() => setTab("entry")}
+            overview={<MonthOverview summary={summary} />}
+            settings={
+              <>
                 <SalaryClock
                   summary={summary}
                   salary={state.salary}
@@ -182,25 +168,14 @@ export default function SavingsPage({
                     })
                   }
                 />
-              </TabsContent>
-              <TabsContent value="assets" className="savings-panel">
                 <SavingsAssets
                   assets={state.assets}
                   onOpen={(item) => setEditor({ type: "assets", item })}
                 />
-              </TabsContent>
-              <TabsContent value="spending" className="savings-panel">
                 <SpendingCategories summary={summary} />
-              </TabsContent>
-            </div>
-            <div
-              ref={overview}
-              tabIndex={-1}
-              className="savings-summary min-w-0 scroll-mt-4"
-            >
-              <MonthOverview summary={summary} />
-            </div>
-          </div>
+              </>
+            }
+          />
         ) : (
           <div className="statistics-loading" role="status">
             正在读取账本…

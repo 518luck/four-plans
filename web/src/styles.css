@@ -2787,10 +2787,6 @@ summary {
 .savings-month .date-picker-field {
   width: 126px;
 }
-.savings-jump {
-  display: flex;
-  gap: 8px;
-}
 .savings-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(364px, 1fr);
@@ -2798,34 +2794,36 @@ summary {
   gap: clamp(32px, 5cqi, 80px);
   font-size: 14px;
 }
-.savings-ledger {
+.savings-ledger,
+.savings-details {
   container: ledger / inline-size;
 }
 .savings-summary {
   overflow-wrap: anywhere;
 }
 .savings-summary section,
-.savings-panel > section {
+.savings-details {
+  min-width: 0;
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.savings-panel {
+.savings-summary > section + section {
   margin-top: 24px;
   padding-top: 20px;
   border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
 }
-.savings-panel > section:not(.savings-details) header button,
+.savings-summary header button,
 .savings-payday button {
   color: var(--savings-green);
 }
-.savings-ledger .savings-section-title {
+.savings-details .savings-section-title {
   min-height: 32px;
 }
 .savings-first {
   color: var(--secondary);
 }
-.savings-ledger .savings-section-title:hover {
+.savings-details .savings-section-title:hover {
   color: var(--savings-green);
 }
 .savings-page [data-slot="input-group"],
@@ -3137,22 +3135,7 @@ summary {
     font-size: 24px;
   }
 }
-@container savings (width >= 840px) {
-  .savings-jump {
-    display: none;
-  }
-}
 @container savings (width < 840px) {
-  .savings-heading {
-    grid-template-columns: auto 1fr auto;
-  }
-  .savings-tabs {
-    grid-column: 1 / -1;
-    width: 100%;
-  }
-  .savings-tabs button {
-    padding-inline: 0;
-  }
   .savings-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
