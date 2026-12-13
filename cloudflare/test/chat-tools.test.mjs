@@ -77,6 +77,9 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(await modes(), [
     ["read_plans", "on_demand"],
     ["read_quit_summary", "on_demand"],
+    ["ls", "on_demand"],
+    ["grep", "on_demand"],
+    ["read", "on_demand"],
     ["generate_title", "off"],
   ]);
   await set("read_plans", "context", 400);
@@ -105,6 +108,9 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(await modes(), [
     ["read_plans", "on_demand"],
     ["read_quit_summary", "off"],
+    ["ls", "on_demand"],
+    ["grep", "on_demand"],
+    ["read", "on_demand"],
     ["generate_title", "off"],
   ]);
   await send({ sessionId: session.id });

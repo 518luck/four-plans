@@ -1,3 +1,5 @@
+import type { ChatTextFile } from "../../shared/chatAttachments.mts";
+import { ChatAttachments } from "./ChatAttachments";
 import { beijingDate } from "../../shared/planDates.mts";
 import type { BoopFaceSkin } from "boopface";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -120,6 +122,7 @@ const emptyConversation = {
   preferredEffort: undefined as ReasoningEffort | undefined,
   runMessageId: undefined as string | undefined,
   draft: "",
+  files: [] as ChatTextFile[],
   sendError: "",
   notice: "",
 };
@@ -283,6 +286,7 @@ export default function AiChatPage({
     options: newOptions,
     preferredEffort,
     draft,
+    files,
     sendError,
     notice,
   } = conversations[space];
@@ -291,6 +295,7 @@ export default function AiChatPage({
   const [pendingSend, setPendingSend] = useState<{
     space: AiChatSpace;
     content: string;
+    files: ChatTextFile[];
     id: string;
     reply: ReturnType<typeof createChatStream>;
   } | null>(null);
@@ -358,6 +363,7 @@ export default function AiChatPage({
     preferredEffort,
   );
   const { options: modelOptions, selected, effortOverride } = models;
+  const hasInput = !!draft.trim() || files.length > 0;
   const canSend = Boolean(selected && !busy && !dictation.listening);
   const modelLoadError =
     config.providerLoadError || (!explicitBinding && config.settingsLoadError);
@@ -553,7 +559,14 @@ export default function AiChatPage({
       );
       return;
     }
-    patchConversation({ ...emptyConversation, draft: nextDraft }, "chat");
+    patchConversation(
+      {
+        ...emptyConversation,
+        files: conversations.chat.files,
+        draft: nextDraft,
+      },
+      "chat",
+    );
     clearComposer();
     openSection("chat");
   }
@@ -642,7 +655,7 @@ export default function AiChatPage({
 
   async function send(value: string) {
     const content = value.trim();
-    if (!content || !canSend || sendRequest.current) return;
+    if ((!content && !files.length) || !canSend || sendRequest.current) return;
     if ([...content].length > 4000) {
       setError("消息需为 1–4000 字");
       return;
@@ -664,13 +677,14 @@ export default function AiChatPage({
     setError("");
     patchConversation({
       draft: "",
+      files: [],
       notice: "",
       sendError: "",
       runMessageId: undefined,
     });
     if (space === "chat") trace.start(request.id, content);
     const reply = createChatStream();
-    setPendingSend({ space, content, id: request.id, reply });
+    setPendingSend({ space, content, files, id: request.id, reply });
     try {
       const result = await sendAiChatMessage(
         {
@@ -678,6 +692,7 @@ export default function AiChatPage({
           space,
           requestId: request.id,
           content,
+          attachments: files.length ? files : undefined,
           persona: space === "chat" && !session ? draftPersona : undefined,
           includeContext,
           ...selected,
@@ -720,7 +735,7 @@ export default function AiChatPage({
           ? "interrupted"
           : "failed",
       );
-      patchConversation({ draft: content });
+      patchConversation({ draft: content, files });
       if (cause instanceof ApiError && cause.status === 499) {
         patchConversation({ notice: "已停止生成" });
       } else {
@@ -747,7 +762,11 @@ export default function AiChatPage({
       sendRequest.current = null;
       request.controller.abort();
       trace.finish(request.id, "interrupted");
-      patchConversation({ draft: pending.content, notice: "已停止生成" });
+      patchConversation({
+        draft: pending.content,
+        files: pending.files,
+        notice: "已停止生成",
+      });
       setPendingSend(null);
       setStopping(false);
     } catch (cause) {
@@ -1254,11 +1273,29 @@ export default function AiChatPage({
                             {message.role === "user" ? (
                               <Message align="end">
                                 <MessageContent>
-                                  <Bubble align="end" variant="muted">
-                                    <BubbleContent className="whitespace-pre-wrap">
-                                      {message.content}
-                                    </BubbleContent>
-                                  </Bubble>
+                                  {"attachments" in message &&
+                                    message.attachments && (
+                                      <ChatAttachments
+                                        files={message.attachments}
+                                        sessionId={session?.id ?? "mascot"}
+                                      />
+                                    )}
+                                  {message.id === "pending" &&
+                                    pending?.files.map((file, i) => (
+                                      <span
+                                        key={i}
+                                        className="text-sm text-muted-foreground"
+                                      >
+                                        {file.name}
+                                      </span>
+                                    ))}
+                                  {message.content && (
+                                    <Bubble align="end" variant="muted">
+                                      <BubbleContent className="whitespace-pre-wrap">
+                                        {message.content}
+                                      </BubbleContent>
+                                    </Bubble>
+                                  )}
                                 </MessageContent>
                               </Message>
                             ) : (
@@ -1375,7 +1412,7 @@ export default function AiChatPage({
                   variant="ghost"
                   type="button"
                   className="ai-chat-link"
-                  disabled={!draft.trim() || !canSend}
+                  disabled={!hasInput || !canSend}
                   onClick={() => void send(draft)}
                 >
                   重试
@@ -1415,6 +1452,11 @@ export default function AiChatPage({
               <ChatMessageInput
                 ref={textarea}
                 value={draft}
+                files={files}
+                onError={setError}
+                onFiles={(files) =>
+                  patchConversation({ files, notice: "", sendError: "" })
+                }
                 readOnly={Boolean(pending || loadingId)}
                 disabled={busy}
                 label="聊天消息"
@@ -1451,7 +1493,7 @@ export default function AiChatPage({
                   >
                     <Square fill="currentColor" />
                   </Button>
-                ) : dictation.listening || !draft.trim() ? (
+                ) : dictation.listening || !hasInput ? (
                   <Button
                     variant="ghost"
                     size="icon"

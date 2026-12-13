@@ -1,3 +1,5 @@
+import { readAttachment } from "./chatAttachments";
+import { maxAttachmentBytes } from "../../shared/chatAttachments.mjs";
 import {
   loadSpeechBinding,
   saveSpeechBinding,
@@ -105,7 +107,7 @@ import {
 } from "./quitAdvice";
 import { loadMascotSettings, saveMascotSettings } from "./assistant";
 import { generateSmallTalk } from "./mascotSmallTalk";
-import { loadMascotConversation } from "./mascotConversation";
+import { loadMascotConversation, mascotSessionId } from "./mascotConversation";
 import { mcpConfigMaxBytes } from "../../shared/mcpConfig.mjs";
 import { loadMcpConfig, readMcpConfig, saveMcpConfig } from "./mcpConfig";
 import { discoverMcpTools } from "./mcpTools";
@@ -869,6 +871,19 @@ async function api(
         url.searchParams.get("cursor"),
       ),
     );
+  const attachment = path.match(
+    /^\/api\/chat\/sessions\/(mascot|[a-f0-9]{24})\/attachments\/([a-f0-9]{16})$/,
+  );
+  if (attachment && request.method === "GET")
+    return json(
+      await readAttachment(
+        db,
+        attachment[1] === "mascot"
+          ? await mascotSessionId(beijingDate(now))
+          : attachment[1],
+        attachment[2],
+      ),
+    );
   const trace = path.match(
     /^\/api\/chat\/sessions\/([a-f0-9]{24})\/trajectory$/,
   );
@@ -902,6 +917,7 @@ async function api(
       [
         "sessionId",
         "requestId",
+        "attachments",
         "content",
         "persona",
         "providerId",
@@ -911,7 +927,7 @@ async function api(
         "opening",
         "space",
       ],
-      64 * 1024,
+      64 * 1024 + 6 * maxAttachmentBytes,
     );
     if (request.headers.get("Accept")?.includes("application/x-ndjson"))
       return streamAiChatSend(

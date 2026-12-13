@@ -1,3 +1,11 @@
+import { ChatAttachments } from "./ChatAttachments";
+import {
+  attachmentError,
+  attachLongPaste,
+  maxAttachmentBytes,
+  textFileTypes,
+  type ChatTextFile,
+} from "../../shared/chatAttachments.mts";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -13,8 +21,8 @@ import {
   InputGroupAddon,
   InputGroupTextarea,
 } from "@/components/ui/input-group";
-import { Plus } from "lucide-react";
-import type { ReactNode, RefObject } from "react";
+import { Plus, Paperclip } from "lucide-react";
+import { useRef, type ReactNode, type RefObject } from "react";
 import { chatScenes } from "./aiChatScenes";
 import type { useChatDictation } from "./useChatDictation";
 
@@ -26,6 +34,9 @@ interface Props {
   describedBy?: string;
   placeholder: string;
   value: string;
+  files: ChatTextFile[];
+  onFiles: (files: ChatTextFile[]) => void;
+  onError: (error: string) => void;
   readOnly: boolean;
   disabled?: boolean;
   onChange: (text: string) => void;
@@ -42,6 +53,9 @@ export function ChatMessageInput({
   describedBy,
   placeholder,
   value,
+  files,
+  onFiles,
+  onError,
   readOnly,
   disabled = readOnly,
   onChange,
@@ -49,8 +63,53 @@ export function ChatMessageInput({
   menu,
   children,
 }: Props) {
+  const picker = useRef<HTMLInputElement>(null);
+  function updateFiles(next: ChatTextFile[]) {
+    const error = attachmentError(next);
+    onError(error);
+    if (!error) onFiles(next);
+  }
+  async function addFiles(selected: File[]) {
+    if (!selected.length) return;
+    if (selected.reduce((sum, file) => sum + file.size, 0) > maxAttachmentBytes)
+      return onError("每条消息的文本附件合计不能超过 512 KB");
+    try {
+      const incoming = await Promise.all(
+        selected.map(async (file) => ({
+          name: file.name,
+          text: new TextDecoder("utf-8", { fatal: true }).decode(
+            await file.arrayBuffer(),
+          ),
+        })),
+      );
+      updateFiles([...files, ...incoming]);
+    } catch {
+      onError("无法读取附件，请选择 UTF-8 文本文件");
+    }
+  }
   return (
     <InputGroup className="chat-controls" id={id} inert={inert}>
+      <input
+        hidden
+        ref={picker}
+        type="file"
+        multiple
+        accept={textFileTypes}
+        aria-label="选择文本附件"
+        onChange={(event) => {
+          void addFiles(Array.from(event.target.files ?? []));
+          event.target.value = "";
+        }}
+      />
+      {!!files.length && (
+        <ChatAttachments
+          files={files}
+          onChange={updateFiles}
+          disabled={disabled}
+          insertInto={value}
+          onInsert={onChange}
+        />
+      )}
       <InputGroupAddon align="inline-start">
         <DropdownMenu modal={false}>
           <DropdownMenuTrigger
@@ -71,6 +130,16 @@ export function ChatMessageInput({
             side="top"
             className="w-max max-w-[calc(100vw-1.5rem)]"
           >
+            <DropdownMenuGroup>
+              <DropdownMenuItem
+                disabled={dictation.listening}
+                onClick={() => picker.current?.click()}
+              >
+                <Paperclip />
+                添加文本附件
+              </DropdownMenuItem>
+            </DropdownMenuGroup>
+            <DropdownMenuSeparator />
             {menu}
             <DropdownMenuGroup>
               <DropdownMenuLabel>语音听写</DropdownMenuLabel>
@@ -120,6 +189,21 @@ export function ChatMessageInput({
         value={value}
         readOnly={readOnly}
         onChange={(event) => onChange(event.target.value)}
+        onPaste={(event) => {
+          if (disabled || readOnly) return;
+          const clipboard = event.clipboardData;
+          if (clipboard.files.length) {
+            event.preventDefault();
+            void addFiles(Array.from(clipboard.files));
+            return;
+          }
+          const text = clipboard.getData("text/plain");
+          if (!attachLongPaste(text)) return;
+          event.preventDefault();
+          let i = 1;
+          while (files.some((file) => file.name === `粘贴文本 ${i}.txt`)) i++;
+          updateFiles([...files, { name: `粘贴文本 ${i}.txt`, text }]);
+        }}
         onKeyDown={(event) => {
           if (
             event.key !== "Enter" ||

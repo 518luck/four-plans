@@ -834,6 +834,13 @@ test("pinning an older chat preserves recency, including across a schema upgrade
       "utf8",
     ),
   );
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0045_ai_chat_attachments.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const path = sessions + "/" + old;
   await json(f, "PATCH", path, { pinned: true }, 401);
   await f.setup();

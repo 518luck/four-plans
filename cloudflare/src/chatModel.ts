@@ -41,6 +41,7 @@ type ChatRequest = {
   system: string;
   systemWithoutTools: string;
   tools: AgentTool[];
+  requireAttachmentTools?: boolean;
   transformContext: AgentLoopConfig["transformContext"];
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
@@ -122,6 +123,7 @@ export function createChatModel(
     system,
     systemWithoutTools,
     tools,
+    requireAttachmentTools,
     transformContext,
     signal,
     onDelta,
@@ -167,6 +169,7 @@ export function createChatModel(
       result.reply?.stopReason === "error" &&
       streams.rejectedTools(result.reply.errorMessage ?? "")
     ) {
+      if (requireAttachmentTools) bad("当前模型不支持附件工具，请更换模型");
       result = await run(false);
     }
     if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");

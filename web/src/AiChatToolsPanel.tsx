@@ -6,6 +6,9 @@ import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
   CigaretteOff,
+  Files,
+  FileSearch,
+  BookOpen,
   TextCursorInput,
   Wrench,
   type LucideIcon,
@@ -45,6 +48,24 @@ const toolDetails: Record<
       "根据本轮无烟时长和戒烟档案估算少抽的支数和节省的金额，并列出最常见的 3 个诱发场景及出现次数。",
     condition: queryCondition,
     example: "这轮戒烟我坚持了多久，省了多少钱？",
+  },
+  ls: {
+    Icon: Files,
+    scope: "当前会话中已发送和本次添加的文本附件，不包含正文。",
+    condition: "会话有附件且需要查找文件时按需调用。",
+    example: "这段对话里我发过哪些附件？",
+  },
+  grep: {
+    Icon: FileSearch,
+    scope: "仅搜索当前会话中指定附件的纯文本，不区分英文大小写。",
+    condition: "需要定位关键词时调用，可根据返回的行号继续读取。",
+    example: "帮我找到会议记录里提到预算的地方。",
+  },
+  read: {
+    Icon: BookOpen,
+    scope: "只读取当前会话的文本附件，支持指定起始行和行数。",
+    condition: "需要查看原文时调用，长内容分段返回。",
+    example: "请总结附件第 10 到 30 行的内容。",
   },
   generate_title: {
     Icon: TextCursorInput,
@@ -220,7 +241,9 @@ export default function AiChatToolsPanel({
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
         <h1 id={headingId}>内置工具</h1>
-        <p>普通聊天和多云按需查询记录。修改自动保存，从下一条消息起生效。</p>
+        <p>
+          普通聊天和多云按需查询记录与会话附件。修改自动保存，从下一条消息起生效。
+        </p>
         {!detail && savingMessage}
       </header>
       {!detail && errorMessage}

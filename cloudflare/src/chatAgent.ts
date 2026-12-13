@@ -12,6 +12,7 @@ export function runChatAgent({
   model,
   prompt,
   extensions = [],
+  requireAttachmentTools = false,
   history = [],
   loadContext,
   signal,
@@ -20,6 +21,7 @@ export function runChatAgent({
   model: ChatModel;
   prompt: string;
   extensions?: ExtensionSource[];
+  requireAttachmentTools?: boolean;
   history?: TextMessage[];
   loadContext?: (
     fixedTokens: number,
@@ -50,7 +52,18 @@ export function runChatAgent({
         [...(context?.history ?? []), ...history],
         summary,
       );
-      const reply = await model.respond({ ...input, onDelta });
+      if (
+        requireAttachmentTools &&
+        !input.tools.some(
+          (tool) => tool.name === "read" || tool.name === "grep",
+        )
+      )
+        throw new AgentError("模型输入窗口不足以使用附件工具，请更换模型");
+      const reply = await model.respond({
+        ...input,
+        onDelta,
+        requireAttachmentTools,
+      });
       return { reply, context };
     },
   ).catch((error: unknown) => {

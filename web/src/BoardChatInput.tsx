@@ -1,3 +1,4 @@
+import type { ChatTextFile } from "../../shared/chatAttachments.mts";
 import { Button } from "@/components/ui/button";
 import {
   useCallback,
@@ -56,6 +57,7 @@ export default function BoardChatInput({
   const input = useRef<HTMLTextAreaElement>(null);
   const [collapsed, setCollapsed] = useState(false);
   const toggleLabel = `${collapsed ? "展开" : "收起"}询问${mascotName}`;
+  const [files, setFiles] = useState<ChatTextFile[]>([]);
   const [draft, setDraft] = useState("");
   const [chosenModel, setChosenModel] = useState<ChatModelBinding | null>(null);
   const [preferredEffort, setPreferredEffort] = useState<ReasoningEffort>();
@@ -70,6 +72,7 @@ export default function BoardChatInput({
   const dictation = useChatDictation(setDraft, setError);
   const request = useRef<AbortController | null>(null);
   const message = draft.trim();
+  const hasInput = !!message || files.length > 0;
   const models = getChatModels(
     config.available,
     config.settings,
@@ -89,13 +92,13 @@ export default function BoardChatInput({
           : "请先在个人设置中配置可用的聊天模型。")
       : "";
   const canSend = Boolean(
-    message &&
+    hasInput &&
     !pending &&
     !dictation.listening &&
     !loadingModel &&
     !modelNotice,
   );
-  const composing = Boolean(draft || dictation.listening);
+  const composing = Boolean(draft || files.length || dictation.listening);
   const { offer, dismiss: dismissOffer } = usePlanOpening({
     board,
     enabled: onOverview,
@@ -147,12 +150,12 @@ export default function BoardChatInput({
     if (!onOverview && topic) leaveTopic();
   }, [onOverview, topic, leaveTopic]);
 
-  const typing = Boolean(message) && !pending && !collapsed;
+  const typing = hasInput && !pending && !collapsed;
   const thinking = pending && reply === "";
-  const notice = error || ((message || topic) && modelNotice);
+  const notice = error || ((hasInput || topic) && modelNotice);
   const status = dictation.listening
     ? "正在听写…"
-    : message && loadingModel
+    : hasInput && loadingModel
       ? "正在加载模型…"
       : "";
 
@@ -201,6 +204,7 @@ export default function BoardChatInput({
       const result = await sendAiChatMessage(
         {
           content: message,
+          attachments: files.length ? files : undefined,
           space: "mascot",
           opening,
           requestId: opening ? firstSend.current?.id : undefined,
@@ -223,6 +227,7 @@ export default function BoardChatInput({
         model: result.session.model,
       });
       setDraft("");
+      setFiles([]);
       setReply((text) =>
         text === null ? null : result.assistantMessage.content,
       );
@@ -329,9 +334,17 @@ export default function BoardChatInput({
           inert={collapsed}
           label={`给${mascotName}的消息`}
           describedBy={notice || status ? noticeId : undefined}
-          placeholder={pending ? "" : `询问${mascotName}`}
+          placeholder={
+            pending ? "" : files.length ? "提问" : `询问${mascotName}`
+          }
           // Keep the draft available for retry while the submitted text leaves the field.
           value={pending ? "" : draft}
+          files={pending ? [] : files}
+          onError={setError}
+          onFiles={(next) => {
+            firstSend.current = null;
+            setFiles(next);
+          }}
           readOnly={pending}
           onChange={(text) => {
             setDraft(text);
@@ -349,7 +362,7 @@ export default function BoardChatInput({
               setError("");
             }}
           />
-          {message && !pending && !dictation.listening && (
+          {hasInput && !pending && !dictation.listening && (
             <Button
               variant="ghost"
               type="submit"

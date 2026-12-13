@@ -476,6 +476,7 @@ export interface ChatUsage {
   timing?: { elapsedMs: number; firstTextMs?: number };
 }
 export interface AiChatMessage {
+  attachments?: import("./chatAttachments.mjs").ChatAttachment[];
   usage?: ChatUsage;
   role: "user" | "assistant";
   content: string;
@@ -528,6 +529,7 @@ export type ConversationOpening = PlanOpening | GeneratedSmallTalk;
 export type AiChatSendInput = Omit<AiChatSessionPatch, "title" | "pinned"> & {
   space?: AiChatSpace;
   opening?: ConversationOpening;
+  attachments?: import("./chatAttachments.mjs").ChatTextFile[];
   reasoningEffort?: ReasoningEffort;
   sessionId?: string;
   requestId?: string;

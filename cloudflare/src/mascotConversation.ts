@@ -1,3 +1,4 @@
+import { attachmentColumns } from "./chatAttachments";
 import { readChatMessage, type ChatMessageRow } from "./chatUsage";
 import type { MascotConversation } from "../../shared/contracts";
 import { resolveMascotRole } from "./aiChatRoles";
@@ -19,7 +20,7 @@ export async function loadMascotConversation(
   const history = db
     .prepare(
       `SELECT message.id, message.role, message.content, message.model, message.usage_json,
-              message.created_at AS createdAt
+              message.created_at AS createdAt, ${attachmentColumns}
        FROM ai_chat_sessions AS session
        JOIN ai_chat_messages AS message ON session.id = message.session_id
        WHERE session.user_id = 1 AND session.space = 'mascot' AND session.id = ?

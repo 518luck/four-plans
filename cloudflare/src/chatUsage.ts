@@ -41,12 +41,18 @@ export function turnUsage(calls: ChatUsage["turn"][]): ChatUsage["turn"] {
   return partial ? { ...turn, partial: true } : turn;
 }
 
-export type ChatMessageRow = AiChatMessage & { usage_json: string | null };
+export type ChatMessageRow = AiChatMessage & {
+  usage_json: string | null;
+  attachments_json: string;
+};
 
 export function readChatMessage({
   usage_json,
+  attachments_json,
   ...message
 }: ChatMessageRow): AiChatMessage {
+  if (attachments_json && attachments_json !== "[]")
+    message.attachments = JSON.parse(attachments_json);
   if (usage_json) message.usage = JSON.parse(usage_json);
   return message;
 }

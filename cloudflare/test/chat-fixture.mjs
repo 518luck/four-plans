@@ -15,7 +15,10 @@ export function completion(
           index,
           id: `call_${index}`,
           type: "function",
-          function: { name, arguments: "{}" },
+          function:
+            typeof name === "string"
+              ? { name, arguments: "{}" }
+              : { name: name.name, arguments: JSON.stringify(name.args) },
         })),
       }
     : { content };

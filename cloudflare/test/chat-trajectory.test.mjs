@@ -226,6 +226,13 @@ test("0044 preserves untraced messages and pages identical timestamps without du
       "utf8",
     ),
   );
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0045_ai_chat_attachments.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const url = path(id) + "/trajectory";
   const first = await (await f.send("GET", url)).json();
   assert.equal(first.runs.length, 12);

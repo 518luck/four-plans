@@ -1,3 +1,9 @@
+import {
+  attachmentColumns,
+  parseAttachments,
+  fileInfo,
+  saveAttachments,
+} from "./chatAttachments";
 import type { TraceFrame, TracePage, TraceRun } from "../../shared/trajectory";
 import { createTrajectory } from "./chatTrajectory";
 import type {
@@ -134,8 +140,8 @@ export async function getAiChatSession(
   const session = await requireSession(db, id);
   const { results: messages } = await db
     .prepare(
-      `SELECT id, role, content, model, usage_json, created_at AS createdAt
-      FROM ai_chat_messages WHERE session_id = ? ORDER BY created_at, rowid`,
+      `SELECT id, role, content, model, usage_json, created_at AS createdAt, ${attachmentColumns}
+      FROM ai_chat_messages AS message WHERE session_id = ? ORDER BY created_at, rowid`,
     )
     .bind(id)
     .all<ChatMessageRow>();
@@ -271,7 +277,15 @@ export async function sendAiChatMessage(
 ): Promise<AiChatSendResponse> {
   const startedAt = performance.now();
   let firstTextMs: number | undefined;
-  const content = boundedText(body.content, 4000, "消息");
+  const files = parseAttachments(body.attachments);
+  const content =
+    files.length && !text(body.content, "").trim()
+      ? "请阅读附件并根据其中的请求作答。"
+      : boundedText(body.content, 4000, "消息");
+  const attachments = files.map(fileInfo);
+  const prompt = files.length
+    ? content + "\n本次附件清单：" + JSON.stringify(attachments)
+    : content;
   const requestId = body.requestId === undefined ? null : text(body.requestId);
   if (requestId !== null && !/^[a-f0-9]{32}$/.test(requestId))
     bad("聊天请求 ID 格式不正确");
@@ -326,14 +340,14 @@ export async function sendAiChatMessage(
   const newChat = !current && space === "chat" && "sessionToken" in source;
   const [provider, tools] = await Promise.all([
     requireLlmProvider(db, { providerId, model }),
-    includeContext || newChat ? listChatTools(db) : [],
+    listChatTools(db),
   ]);
   const replyId = requestId ?? randomToken(12);
   const trace =
     space === "chat"
       ? createTrajectory(
           replyId,
-          content,
+          prompt,
           "scheduledTask" in source ? "定时任务" : "用户",
           identity.role.enabled ? identity.role.instructions : "",
           onTrace,
@@ -352,7 +366,9 @@ export async function sendAiChatMessage(
     settings,
     space,
     opening,
-    tools: includeContext ? tools : [],
+    tools,
+    includeContext,
+    files: "sessionToken" in source ? files : undefined,
     now,
   });
   if ("scheduledTask" in source) {
@@ -377,7 +393,8 @@ export async function sendAiChatMessage(
   try {
     const { reply, context } = await runChatAgent({
       model: chatModel,
-      prompt: content,
+      prompt,
+      requireAttachmentTools: files.length > 0,
       signal,
       onDelta: onDelta
         ? (text) => {
@@ -421,6 +438,7 @@ export async function sendAiChatMessage(
       id: randomToken(12),
       role: "user",
       content,
+      ...(files.length && { attachments }),
       model: "",
       createdAt: stamp,
     };
@@ -524,7 +542,7 @@ export async function sendAiChatMessage(
           ),
       );
     }
-    writes.push(...saveMessages);
+    writes.push(...saveMessages, ...saveAttachments(db, userMessage.id, files));
     if (trace)
       writes.push(
         saveTrajectory(

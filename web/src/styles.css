@@ -1163,6 +1163,23 @@ summary {
   background: transparent;
   box-shadow: none;
 }
+.chat-controls:has(> [data-slot="attachment-group"]) {
+  flex-wrap: wrap;
+}
+.chat-controls > [data-slot="attachment-group"] {
+  max-height: 130px;
+  overflow-y: auto;
+  flex-basis: 100%;
+  padding-inline: 4px;
+}
+.board-chat-bar .chat-controls > [data-slot="attachment-group"] {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+}
+.board-chat-bar
+  .chat-controls:not([inert]):has(> [data-slot="attachment-group"]) {
+  max-height: 212px;
+}
 .chat-controls [data-slot="input-group-addon"] {
   gap: 4px;
   padding: 0;

@@ -1,3 +1,5 @@
+import type { PendingFile } from "./chatAttachments";
+import { prepareFileTools } from "./chatFileTools";
 import type {
   AiChatRole,
   AiChatSpace,
@@ -35,6 +37,8 @@ export function chatExtensions(
     settings,
     opening,
     tools,
+    files,
+    includeContext,
   }: {
     now: Date;
     space: AiChatSpace;
@@ -44,6 +48,8 @@ export function chatExtensions(
     settings: MascotChatSettings;
     opening: ChatOpening | null;
     tools: AiChatTool[];
+    files?: PendingFile[];
+    includeContext: boolean;
   },
 ): ExtensionSource[] {
   const sources: ExtensionSource[] = [
@@ -63,8 +69,12 @@ export function chatExtensions(
   if (space === "mascot") sources.push(() => diaryExtension(db, now));
 
   // Keep declaration order stable when the model's input window is tight.
+  if (files && (files.length || sessionId))
+    sources.push(({ inputBudget }) =>
+      prepareFileTools(db, sessionId, files, tools, inputBudget),
+    );
   sources.push(({ inputBudget }) => prepareChatSkills(db, inputBudget));
-  if (tools.length) sources.push(() => prepareBuiltInTools(db, now, tools));
+  if (includeContext) sources.push(() => prepareBuiltInTools(db, now, tools));
   sources.push({
     connect: async ({ signal }) =>
       connectMcpTools(await loadMcpConfig(db), signal),
