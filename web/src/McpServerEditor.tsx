@@ -6,12 +6,18 @@ import { Textarea } from "@/components/ui/textarea";
 import { isActiveMcpServer, type McpConfig } from "../../shared/mcpConfig.mts";
 import type { McpCatalogEntry } from "./chatCatalog";
 import {
-  applyMcpConnections,
   mcpConnections,
+  parseMcpServerDraft,
   sameMcpConnection,
 } from "./mcpConnections";
 import McpToolPicker from "./McpToolPicker";
 import Modal from "./Modal";
+
+const example = JSON.stringify(
+  { mcpServers: { notes: { url: "https://notes.example.com/mcp" } } },
+  null,
+  2,
+);
 
 export default function McpServerEditor({
   config,
@@ -24,36 +30,44 @@ export default function McpServerEditor({
   onSave,
 }: {
   config: McpConfig;
-  entry: McpCatalogEntry;
+  entry?: McpCatalogEntry;
   initialSearch: string;
   saving: boolean;
   saveError: string;
   onClose: () => void;
-  onRefresh: () => void;
-  onSave: (config: McpConfig, connectionChanged: boolean) => void;
+  onRefresh: (name: string) => void;
+  onSave: (config: McpConfig, changedName?: string) => void;
 }) {
-  const { name, server, allowed } = entry;
-  const [displayName, setDisplayName] = useState(server.displayName || name);
-  const [description, setDescription] = useState(server.description ?? "");
+  const server = entry?.server;
+  const allowed = entry?.allowed ?? [];
+  const [displayName, setDisplayName] = useState(server?.displayName);
+  const [description, setDescription] = useState(server?.description ?? "");
   const [source, setSource] = useState(() =>
-    JSON.stringify(mcpConnections(config, name), null, 2),
+    entry ? JSON.stringify(mcpConnections(config, entry.name), null, 2) : "",
   );
   const [selection, setSelection] = useState(() => new Set(allowed));
-  const draft = useMemo(() => {
+  const draft = useMemo<{
+    name?: string;
+    server?: McpCatalogEntry["server"];
+    error?: string;
+  }>(() => {
+    if (!entry?.name && !source.trim()) return {};
     try {
-      const next = applyMcpConnections(source, config, name);
-      return { server: next.mcpServers[name] };
+      return parseMcpServerDraft(source, config, entry?.name);
     } catch (cause) {
       return { error: (cause as Error).message };
     }
-  }, [config, name, source]);
+  }, [config, entry?.name, source]);
 
-  const label = displayName.trim();
+  const name = entry?.name ?? draft.name ?? "";
+  const nameValue = displayName ?? name;
+  const label = nameValue.trim();
+  const invalidName = displayName !== undefined && !label;
   const summary = description.trim();
   const changedServer =
     draft.server &&
     draft.server !== server &&
-    !sameMcpConnection(server, draft.server)
+    (!server || !sameMcpConnection(server, draft.server))
       ? draft.server
       : undefined;
   const selectionChanged =
@@ -62,12 +76,15 @@ export default function McpServerEditor({
   const dirty =
     draft.server !== server ||
     selectionChanged ||
-    label !== (server.displayName || name) ||
-    summary !== (server.description ?? "");
+    label !== (server?.displayName || name) ||
+    summary !== (server?.description ?? "");
   const selectionPending =
     selectionChanged &&
     !changedServer &&
-    (!entry.catalog || !!entry.catalog.error);
+    (!entry?.catalog || !!entry.catalog.error);
+  const discoverAfterSave = changedServer
+    ? isActiveMcpServer(changedServer)
+    : !entry;
 
   function save() {
     if (!draft.server || !label) return;
@@ -83,22 +100,23 @@ export default function McpServerEditor({
         ...config,
         mcpServers: { ...config.mcpServers, [name]: edited },
       },
-      !!changedServer,
+      changedServer ? name : undefined,
     );
   }
 
   return (
-    <Modal title="MCP 服务详情" onClose={onClose} wide>
+    <Modal title={entry ? "编辑 MCP 服务" : "连接 MCP"} onClose={onClose} wide>
       <div className="editor-form mcp-server-editor">
         <FieldGroup className="gap-3">
-          <Field className="gap-2" data-invalid={!label}>
+          <Field className="gap-2" data-invalid={invalidName}>
             <FieldLabel htmlFor="mcp-server-name">名称</FieldLabel>
             <Input
               id="mcp-server-name"
-              value={displayName}
+              value={nameValue}
+              placeholder="默认使用 JSON 中的服务标识"
               readOnly={saving}
               required
-              aria-invalid={!label}
+              aria-invalid={invalidName}
               onChange={(event) => setDisplayName(event.target.value)}
             />
           </Field>
@@ -118,6 +136,7 @@ export default function McpServerEditor({
             <FieldLabel htmlFor="mcp-server-json">JSON 配置</FieldLabel>
             <Textarea
               id="mcp-server-json"
+              placeholder={example}
               value={source}
               readOnly={saving}
               onChange={(event) => setSource(event.target.value)}
@@ -175,7 +194,7 @@ export default function McpServerEditor({
           >
             {saving
               ? "正在保存…"
-              : changedServer && isActiveMcpServer(changedServer)
+              : discoverAfterSave
                 ? "保存并抓取工具"
                 : "保存"}
           </Button>

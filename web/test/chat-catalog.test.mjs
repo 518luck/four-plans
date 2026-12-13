@@ -8,6 +8,7 @@ import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
 import {
   applyMcpConnections,
   mcpConnections,
+  parseMcpServerDraft,
   pendingMcpConnections,
 } from "../src/mcpConnections.ts";
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
@@ -57,6 +58,20 @@ test("role cards show the saved selection beside the name and keep editing separ
     assert.match(html, /role="switch"[^>]*aria-label="启用角色：写作教练"/);
     assert.doesNotMatch(html, /data-slot="card-footer"/);
   }
+});
+
+test("MCP offers a single connection alongside batch editing", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: Panel } = await vite.ssrLoadModule("/src/McpConfigPanel.tsx");
+  const html = renderToStaticMarkup(
+    createElement(Panel, { visible: true, search: "" }),
+  );
+  assert.match(html, /连接 MCP/);
+  assert.match(html, /批量编辑/);
 });
 
 test("MCP cards show the full tool count even when search matches just one tool", async (t) => {
@@ -176,6 +191,33 @@ test("MCP JSON contains only connection settings, with permissions bound to the 
     changed("other", { ...notes, allowedTools: ["write"] }),
     notes,
   );
+});
+
+test("connecting and editing MCP use one service key and never import tool permissions", () => {
+  const notes = { url: "https://notes.test/mcp" };
+  const books = { url: "https://books.test/mcp" };
+  const saved = {
+    mcpServers: { notes: { ...notes, allowedTools: ["read_note"] } },
+  };
+  const draft = (mcpServers, name) =>
+    parseMcpServerDraft(JSON.stringify({ mcpServers }), saved, name);
+  assert.deepEqual(
+    draft({ books: { ...books, enabled: false, allowedTools: ["write"] } }),
+    { name: "books", server: books },
+  );
+  assert.throws(() => draft({ notes: books }), /「notes」已存在/);
+  for (const invalid of [{}, { notes, books }])
+    assert.throws(() => draft(invalid), /一个服务/);
+  assert.deepEqual(draft({ notes }, "notes"), {
+    name: "notes",
+    server: saved.mcpServers.notes,
+  });
+  assert.throws(() => draft({ books }, "notes"), /只能编辑「notes」/);
+  for (const name of [undefined, "notes"])
+    assert.throws(() => draft({ notes: { url: "invalid" } }, name), /地址/);
+  assert.deepEqual(saved.mcpServers, {
+    notes: { ...notes, allowedTools: ["read_note"] },
+  });
 });
 
 test("editing a single MCP connection shows only that service and keeps the rest of the configuration", () => {

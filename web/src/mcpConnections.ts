@@ -35,6 +35,29 @@ export function sameMcpConnection(previous: McpServer, server: McpServer) {
   );
 }
 
+export function parseMcpServerDraft(
+  source: string,
+  current: McpConfig,
+  name?: string,
+) {
+  if (name) {
+    const next = applyMcpConnections(source, current, name);
+    return { name, server: next.mcpServers[name] };
+  }
+  const next = mcpConnections(parseMcpConfig(source));
+  const entries = Object.entries(next.mcpServers);
+  if (entries.length !== 1 || next.$schema !== undefined)
+    throw new Error(
+      "请在 mcpServers 中填写一个服务。多个服务请用「批量编辑」。",
+    );
+  const [key, server] = entries[0];
+  if (Object.hasOwn(current.mcpServers, key))
+    throw new Error(
+      `服务标识「${key}」已存在，请更换标识或点击已有服务卡片编辑。`,
+    );
+  return { name: key, server };
+}
+
 export function applyMcpConnections(
   source: string,
   current: McpConfig,
@@ -48,7 +71,7 @@ export function applyMcpConnections(
       next.$schema !== undefined)
   )
     throw new Error(
-      `这里只能编辑「${serverName}」的连接。增删或重命名服务请在 MCP 页编辑完整配置。`,
+      `这里只能编辑「${serverName}」的连接。修改服务标识请用「批量编辑」。`,
     );
   if (
     JSON.stringify(next) === JSON.stringify(mcpConnections(current, serverName))

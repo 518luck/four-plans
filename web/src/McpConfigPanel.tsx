@@ -8,7 +8,7 @@ import {
   EmptyTitle,
 } from "@/components/ui/empty";
 import { useEffect, useMemo, useState } from "react";
-import { Braces, Plug } from "lucide-react";
+import { Braces, Plug, Plus } from "lucide-react";
 import {
   isActiveMcpServer,
   type McpConfig,
@@ -25,7 +25,7 @@ import McpServerEditor from "./McpServerEditor";
 const endpoint = "/api/settings/mcp";
 
 type Editor =
-  { kind: "json" } | { kind: "server"; name: string; search: string };
+  { kind: "json" } | { kind: "server"; name?: string; search: string };
 
 export default function McpConfigPanel({
   visible,
@@ -49,12 +49,11 @@ export default function McpConfigPanel({
   const servers = config && searchMcpServers(config, search, catalog);
   // 刷新后原搜索词可能不再匹配，详情仍应保持打开。
   const detail =
-    editor &&
-    editor.kind !== "json" &&
-    config &&
-    searchMcpServers(config, "", catalog).find(
-      ({ name }) => name === editor.name,
-    );
+    editor?.kind === "server" && editor.name && config
+      ? searchMcpServers(config, "", catalog).find(
+          ({ name }) => name === editor.name,
+        )
+      : undefined;
 
   useEffect(() => {
     if (!visible || config) return;
@@ -114,7 +113,7 @@ export default function McpConfigPanel({
     setEditor(next);
   }
 
-  async function save(next: McpConfig, connectionChanged = false) {
+  async function save(next: McpConfig, changedName?: string) {
     if (saving) return;
     setSaving(true);
     setError("");
@@ -125,14 +124,10 @@ export default function McpConfigPanel({
       });
       setConfig(saved);
       if (editor?.kind !== "server") setCatalog({});
-      else if (connectionChanged) refreshServer(editor.name);
-      if (
-        editor?.kind === "server" &&
-        connectionChanged &&
-        isActiveMcpServer(saved.mcpServers[editor.name])
-      ) {
+      else if (changedName) refreshServer(changedName);
+      if (changedName && isActiveMcpServer(saved.mcpServers[changedName])) {
         setReload((value) => value + 1);
-        setEditor({ ...editor, search: "" });
+        setEditor({ kind: "server", name: changedName, search: "" });
       } else setEditor(undefined);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
@@ -160,15 +155,27 @@ export default function McpConfigPanel({
       <header className="ai-chat-catalog-heading">
         <h1 id="mcp-config-title">MCP 服务</h1>
         <p>点击服务卡片编辑连接、抓取和选择工具。</p>
-        <Button
-          type="button"
-          size="sm"
-          disabled={!config || saving}
-          onClick={() => changeEditor({ kind: "json" })}
-        >
-          <Braces data-icon="inline-start" aria-hidden="true" />
-          编辑 JSON
-        </Button>
+        <div className="ai-chat-catalog-actions">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={!config || saving}
+            onClick={() => changeEditor({ kind: "json" })}
+          >
+            <Braces data-icon="inline-start" aria-hidden="true" />
+            批量编辑
+          </Button>
+          <Button
+            type="button"
+            size="sm"
+            disabled={!config || saving}
+            onClick={() => changeEditor({ kind: "server", search: "" })}
+          >
+            <Plus data-icon="inline-start" aria-hidden="true" />
+            连接 MCP
+          </Button>
+        </div>
       </header>
       {error && !editor && (
         <Alert variant="destructive">
@@ -227,7 +234,7 @@ export default function McpConfigPanel({
               </EmptyMedia>
               <EmptyTitle>还没有 MCP 服务</EmptyTitle>
               <EmptyDescription>
-                点击「编辑 JSON」粘贴服务配置，系统会自动读取工具列表。
+                点击「连接 MCP」粘贴单个服务的 JSON 配置。
               </EmptyDescription>
             </EmptyHeader>
           </Empty>
@@ -242,7 +249,7 @@ export default function McpConfigPanel({
           onApply={save}
         />
       )}
-      {visible && config && detail && (
+      {visible && config && editor?.kind === "server" && (
         <McpServerEditor
           key={reload}
           config={config}
@@ -251,7 +258,7 @@ export default function McpConfigPanel({
           saving={saving}
           saveError={error}
           onClose={() => changeEditor()}
-          onRefresh={() => refreshServer(detail.name)}
+          onRefresh={refreshServer}
           onSave={save}
         />
       )}

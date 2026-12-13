@@ -22,21 +22,21 @@ export default function McpToolPicker({
   setSelection,
   onRefresh,
 }: {
-  entry: McpCatalogEntry;
+  entry?: McpCatalogEntry;
   initialSearch: string;
   saving: boolean;
   changedServer?: McpCatalogEntry["server"];
   selection: Set<string>;
   setSelection: (selection: Set<string>) => void;
-  onRefresh: () => void;
+  onRefresh: (name: string) => void;
 }) {
-  const { name } = entry;
-  const server = changedServer ?? entry.server;
+  const name = entry?.name;
+  const server = changedServer ?? entry?.server;
   const [previous, setPrevious] = useState<McpCatalogEntry["catalog"]>();
   const [search, setSearch] = useState(initialSearch);
-  const active = !changedServer && isActiveMcpServer(server);
+  const active = entry && !changedServer && isActiveMcpServer(entry.server);
   const loading = active && !entry.catalog;
-  const catalog = entry.catalog ?? previous;
+  const catalog = entry?.catalog ?? previous;
   const tools = catalog?.tools ?? [];
   const filtered = search.trim() ? filterMcpTools(tools, search) : tools;
   const selected = new Set(
@@ -54,8 +54,14 @@ export default function McpToolPicker({
   }
 
   function renderTools() {
-    if (!("url" in server) || server.type === "sse")
+    if (server && (!("url" in server) || server.type === "sse"))
       return <p>仅保存配置，聊天时不会连接此服务。</p>;
+    if (!entry || !server)
+      return (
+        <p className="mcp-config-hint">
+          保存连接后，在这里勾选允许调用的工具。
+        </p>
+      );
     if (changedServer)
       return (
         <p className="mcp-config-hint">连接已修改，保存后需重新选择工具。</p>
@@ -165,7 +171,7 @@ export default function McpToolPicker({
             disabled={saving || loading}
             onClick={() => {
               setPrevious(entry.catalog);
-              onRefresh();
+              onRefresh(entry.name);
             }}
           >
             {loading ? (
