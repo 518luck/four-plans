@@ -1,3 +1,4 @@
+import SkyLayer from "./SkyLayer";
 import { useDisabledScenery } from "./useDisabledScenery";
 import {
   useEffect,
@@ -346,6 +347,14 @@ export default function MapCanvas({
           else place(point);
         }}
       >
+        <SkyLayer
+          viewport={viewport}
+          dark={dark}
+          disabled={disabledPieces}
+          offset={offset}
+          base={base}
+          span={span}
+        />
         <span ref={viewport} className="map-viewport" aria-hidden="true">
           <canvas ref={canvas} />
         </span>

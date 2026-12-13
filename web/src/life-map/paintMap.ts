@@ -1,9 +1,16 @@
 import { artwork } from "./sceneryArt.ts";
-import type { Piece } from "./scenery.ts";
+import type { Asset } from "./sky.ts";
 import { layoutScenery, season } from "./layoutScenery.ts";
 import { routeScene, routeNodes } from "./templates.ts";
 import type { LifeMapFlag } from "../../../shared/contracts";
-import { clamp, day, isoDate, visibleStops } from "./geometry.ts";
+import {
+  clamp,
+  day,
+  quarterOf,
+  quarterStart,
+  isoDate,
+  visibleStops,
+} from "./geometry.ts";
 
 export type Hit = {
   x: number;
@@ -65,7 +72,7 @@ export function paintMap(
   dark: boolean,
   flags: LifeMapFlag[],
   visibleDays: number,
-  disabled: ReadonlySet<Piece> = new Set(),
+  disabled: ReadonlySet<Asset> = new Set(),
 ) {
   const hits: Hit[] = [];
   const S = W / span,
@@ -185,15 +192,13 @@ export function paintMap(
   }
   function landscape() {
     c.clearRect(0, 0, W, H + axisHeight);
-    let dt = date(left),
-      year = dt.getUTCFullYear(),
-      q = year * 4 + Math.floor((dt.getUTCMonth() + 1) / 3);
+    const q = quarterOf(left);
     let last = -60;
     for (let i = q - 2; i <= q + Math.ceil(span / 89) + 2; i++) {
-      let d = Date.UTC(Math.floor(i / 4), (i % 4) * 3 - 1, 1) / day,
+      let d = quarterStart(i),
         k = i % 4;
       let a = X(d),
-        b = X(Date.UTC(Math.floor(i / 4), k * 3 + 2, 1) / day),
+        b = X(quarterStart(i + 1)),
         x = (a + b) / 2,
         col = palette[k];
       if (x >= 22 && x < W - 22 && x - last > 64) {
@@ -215,18 +220,6 @@ export function paintMap(
   c.lineJoin = "round";
   landscape();
   const tx = X(today);
-  dot(tx + 29, H * 0.195, 12, 12, "#ce634a", 0.8);
-  for (let i = 0; i < 3; i++) {
-    let x = tx - 24 - i * 14,
-      y = H * 0.22 + Math.sin(i) * 6 + i * 3;
-    line(
-      [x - 4, y - 2, x - 1, y - 1, x, y, x + 2, y - 3, x + 4, y - 3],
-      ink,
-      1,
-      0.78,
-    );
-  }
-
   c.save();
   c.beginPath();
   c.rect(0, 0, W, H);

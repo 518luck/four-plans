@@ -51,3 +51,11 @@ export function visibleStops(flags: LifeMapFlag[], left: number, span: number) {
     )
     .map((f) => ({ ...f, d: dayNumber(f.targetOn) }));
 }
+
+// The winter quarter starts in December of the preceding calendar year.
+export function quarterOf(d: number) {
+  const start = new Date(d * day);
+  return start.getUTCFullYear() * 4 + Math.floor((start.getUTCMonth() + 1) / 3);
+}
+export const quarterStart = (q: number) =>
+  Date.UTC(Math.floor(q / 4), (q % 4) * 3 - 1, 1) / day;

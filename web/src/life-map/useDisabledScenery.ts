@@ -1,11 +1,13 @@
 import { useEffect, useState } from "react";
-import { choices, type Piece } from "./scenery";
+import { effects, type Asset, type Effect } from "./sky";
+import { choices } from "./scenery";
 
+const assets: Asset[] = [...choices, ...(Object.keys(effects) as Effect[])];
 const changed = "life-map-scenery-change";
 const prefix = (username: string) =>
   "four-plans-scenery-off:" + encodeURIComponent(username) + ":";
 
-export function setEnabled(username: string, id: Piece, enabled: boolean) {
+export function setEnabled(username: string, id: Asset, enabled: boolean) {
   const key = prefix(username) + id;
   if (enabled) localStorage.removeItem(key);
   else localStorage.setItem(key, "1");
@@ -17,10 +19,10 @@ export function useDisabledScenery(username: string) {
   function read() {
     try {
       return new Set(
-        choices.filter((id) => localStorage.getItem(key + id) === "1"),
+        assets.filter((id) => localStorage.getItem(key + id) === "1"),
       );
     } catch {
-      return new Set<Piece>();
+      return new Set<Asset>();
     }
   }
   const [disabled, setDisabled] = useState(read);

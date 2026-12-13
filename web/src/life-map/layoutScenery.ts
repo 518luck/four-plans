@@ -1,8 +1,9 @@
-import { day as dayMs, clamp } from "./geometry.ts";
+import type { Asset } from "./sky.ts";
+import { quarterOf, quarterStart, clamp } from "./geometry.ts";
 import { seasonal, roads, rocks, plants, type Piece } from "./scenery.ts";
 
 export function season(day: number) {
-  return Math.floor(((new Date(day * dayMs).getUTCMonth() + 1) % 12) / 3);
+  return quarterOf(day) % 4;
 }
 
 type Scene = {
@@ -19,7 +20,7 @@ export function layoutScenery(
   S: number,
   H: number,
   stops: readonly { d: number; y: number }[],
-  disabled: ReadonlySet<Piece>,
+  disabled: ReadonlySet<Asset>,
   bounds: (x: number, radius: number) => number[],
 ) {
   const scenes: Scene[] = [];
@@ -31,14 +32,10 @@ export function layoutScenery(
     ids.length ? ids[Math.abs(seed) % ids.length] : undefined;
   const xAt = (d: number) => (d - left) * S;
   // Subdivide each season independently so annual views never skip a season.
-  const start = new Date(left * dayMs);
-  const first =
-    start.getUTCFullYear() * 4 + Math.floor((start.getUTCMonth() + 1) / 3);
-  const quarter = (q: number) =>
-    Date.UTC(Math.floor(q / 4), (q % 4) * 3 - 1, 1) / dayMs;
+  const first = quarterOf(left);
   for (let q = first - 1; q <= first + Math.ceil(span / 89) + 1; q++) {
-    const from = quarter(q),
-      length = quarter(q + 1) - from;
+    const from = quarterStart(q),
+      length = quarterStart(q + 1) - from;
     const count = Math.max(1, Math.round((length * S) / 172));
     const step = length / count;
     const size = Math.min(1.6, H / 280, (step * S) / 116);
