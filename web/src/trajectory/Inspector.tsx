@@ -165,6 +165,7 @@ function Usage({ value }: { value: Cell["usage"] }) {
   return (
     <Fields
       items={{
+        合计: value.totalTokens + " tok",
         输入: input + cacheRead + cacheWrite + " tok",
         缓存读取: cacheRead,
         缓存写入: cacheWrite,
@@ -189,6 +190,14 @@ interface Props {
 }
 
 function tabsFor(cell: Cell, request: boolean) {
+  if (cell.kind === "generate_title" || cell.kind === "compacted")
+    return [
+      "概述",
+      ...(cell.prompt ? ["输入"] : []),
+      cell.kind === "generate_title" ? "输出" : "原始输出",
+      "用量",
+      "计时",
+    ];
   if (request) return ["概述", "选项", "用量", "计时"];
   if (cell.kind === "system")
     return [
@@ -196,7 +205,6 @@ function tabsFor(cell: Cell, request: boolean) {
       "系统提示词",
       "工具",
     ];
-  if (cell.kind === "compacted") return ["概述", "原始输出"];
   if (cell.toolName)
     return [
       "概述",
@@ -288,6 +296,7 @@ export function Inspector({
         状态: (
           <span className={cell.isError ? css.error : undefined}>{status}</span>
         ),
+        调用: cell.kind === "generate_title" ? cell.kind : undefined,
         提供方: cell.provider,
         模型: cell.model,
         错误: cell.error,
@@ -348,17 +357,13 @@ export function Inspector({
       <Usage value={usage} />
       <h4>会话累计（已加载请求）</h4>
       <Usage value={total} />
-      {cell.titleUsage && (
-        <>
-          <h4>自动生成标题（另计）</h4>
-          <Usage value={cell.titleUsage} />
-        </>
-      )}
     </>
   );
   const timing = <Timing cell={cell} />;
   function content() {
     switch (tab) {
+      case "输入":
+        return <Payload text={cell.prompt ?? ""} />;
       case "选项":
         return options;
       case "用量":
@@ -409,6 +414,8 @@ export function Inspector({
         );
       case "预览":
         return output;
+      case "输出":
+        return <Payload text={text || cell.error || "生成中…"} plain />;
       case "原始内容":
       case "原始输出":
         return (
@@ -447,7 +454,9 @@ export function Inspector({
         return (
           <>
             {basic}
-            {request ? (
+            {cell.kind === "generate_title" || cell.kind === "compacted" ? (
+              !cell.error && <Payload text={text || "执行中…"} plain />
+            ) : request ? (
               <>
                 <h4>选项</h4>
                 {options}

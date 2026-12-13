@@ -1,5 +1,6 @@
 import type { AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
 import { contentText } from "@earendil-works/pi-ai";
+import { HttpError } from "./domain";
 import type { ChatTokenCounts } from "../../shared/contracts";
 import type {
   TraceFrame,
@@ -269,24 +270,41 @@ export function createTrajectory(
     }
   }
 
-  function compact(model: string, provider: string) {
-    // Compaction can precede the first model step or be interrupted on its own.
+  function auxiliary(
+    kind: "compacted" | "generate_title",
+    model: string,
+    provider: string,
+    prompt?: string,
+  ) {
     if (!records.length) addInput();
-    const record = add("compacted", "正在压缩上下文…", {
+    const record = add(kind, "", {
       state: "running",
       model,
       provider,
+      prompt: prompt && limited(prompt),
+      step: kind === "generate_title" ? step + 1 : step,
     });
-    return (output?: string, usage?: ChatTokenCounts) => {
+    return (
+      output: string | undefined,
+      usage: ChatTokenCounts | undefined,
+      error?: unknown,
+    ) => {
       record.endedAt = Date.now();
-      record.state = output ? "complete" : "failed";
-      record.text = output ? limited(output) : "上下文压缩失败";
+      record.state = output
+        ? "complete"
+        : error instanceof HttpError && error.status === 499
+          ? "interrupted"
+          : "failed";
+      record.text = limited(output ?? "");
+      if (!output)
+        record.error =
+          error instanceof HttpError ? error.message : "模型请求失败";
       record.usage = usage;
       publish(record);
     };
   }
 
-  function finish(state: TraceRun["state"], titleUsage?: ChatTokenCounts) {
+  function finish(state: TraceRun["state"]) {
     run.state = state;
     for (const record of records) {
       if (record.state === "running") {
@@ -304,12 +322,8 @@ export function createTrajectory(
       current.error = state === "interrupted" ? "已中断" : "未完成回复";
       publish(current);
     }
-    if (current && titleUsage) {
-      current.titleUsage = titleUsage;
-      publish(current);
-    }
     return run;
   }
-  return { run, begin, receive, thinking, compact, finish };
+  return { run, begin, receive, thinking, auxiliary, finish };
 }
 export type ChatTrajectory = ReturnType<typeof createTrajectory>;

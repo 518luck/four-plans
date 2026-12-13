@@ -389,20 +389,6 @@ export async function sendAiChatMessage(
       system: `这条消息由用户设置的定时任务发送。当前北京时间为 ${beijingDate(now)} ${beijingTime(now)}。直接执行本次请求并报告结果，如有未完成的部分请说明原因。`,
     }));
   }
-  // Start with the first visible text so the title never delays the first token.
-  const titleTool = tools.find(({ name }) => name === "generate_title");
-  function makeTitle() {
-    if (!newChat || titleTool?.mode !== "auto") return;
-    return generateChatTitle(
-      db,
-      provider,
-      model,
-      titleTool.binding,
-      content,
-      signal,
-    ).catch(() => undefined);
-  }
-  let titleRequest: ReturnType<typeof makeTitle>;
   try {
     const { reply, context } = await runChatAgent({
       model: chatModel,
@@ -414,7 +400,6 @@ export async function sendAiChatMessage(
         ? (text) => {
             if (firstTextMs === undefined && text.trim()) {
               firstTextMs = Math.round(performance.now() - startedAt);
-              titleRequest = makeTitle();
             }
             onDelta(text);
           }
@@ -437,7 +422,20 @@ export async function sendAiChatMessage(
         : undefined,
     });
     if (signal?.aborted) cancelledSend();
-    const generated = await (titleRequest ?? makeTitle());
+    const titleTool = tools.find(({ name }) => name === "generate_title");
+    const generated =
+      newChat && titleTool?.mode === "auto"
+        ? await generateChatTitle(
+            db,
+            provider,
+            model,
+            titleTool.binding,
+            content,
+            reply.text,
+            trace,
+            signal,
+          )
+        : undefined;
     if (signal?.aborted) cancelledSend();
     reply.usage.timing = {
       elapsedMs: Math.round(performance.now() - startedAt),
@@ -559,13 +557,7 @@ export async function sendAiChatMessage(
     writes.push(...saveMessages, ...saveAttachments(db, userMessage.id, files));
     if (trace)
       writes.push(
-        saveTrajectory(
-          db,
-          id,
-          stamp,
-          trace.finish("complete", generated?.usage),
-          userMessage.id,
-        ),
+        saveTrajectory(db, id, stamp, trace.finish("complete"), userMessage.id),
       );
     const [saved] = await db.batch<SessionRow>(writes);
     const row = saved.results[0];

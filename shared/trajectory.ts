@@ -2,7 +2,14 @@ import type { ChatTokenCounts } from "./contracts";
 
 export type TraceState = "running" | "complete" | "failed" | "interrupted";
 export type TraceKind =
-  "system" | "user" | "context" | "message" | "compacted" | "tool" | "subtool";
+  | "system"
+  | "user"
+  | "context"
+  | "message"
+  | "generate_title"
+  | "compacted"
+  | "tool"
+  | "subtool";
 
 export interface TraceRecord {
   id: string;
@@ -18,7 +25,6 @@ export interface TraceRecord {
   provider?: string;
   options?: Record<string, string | number | boolean>;
   usage?: ChatTokenCounts & { reasoning?: number };
-  titleUsage?: ChatTokenCounts;
   error?: string;
   thinking?: string;
   callId?: string;

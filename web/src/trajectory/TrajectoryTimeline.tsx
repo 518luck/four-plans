@@ -113,6 +113,8 @@ function timelineKindLabel(
       return t("kind.user");
     case "context":
       return t("kind.context");
+    case "generate_title":
+      return t("kind.generate_title");
     case "compacted":
       return t("kind.compacted");
     case "message":

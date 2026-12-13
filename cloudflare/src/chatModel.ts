@@ -98,11 +98,10 @@ export function createChatModel(
     maxTokens: number,
     signal?: AbortSignal,
   ) {
-    const settle = trajectory?.compact(modelId, provider.id);
-    let output: string | undefined;
+    const settle = trajectory?.auxiliary("compacted", modelId, provider.id);
     let counts: ChatTokenCounts | undefined;
     try {
-      output = await requestLlmText(provider, modelId, {
+      const output = await requestLlmText(provider, modelId, {
         system,
         user,
         maxTokens,
@@ -114,9 +113,11 @@ export function createChatModel(
           summaries.push(usage);
         },
       });
-      return output;
-    } finally {
       settle?.(output, counts);
+      return output;
+    } catch (error) {
+      settle?.(undefined, counts, error);
+      throw error;
     }
   }
 

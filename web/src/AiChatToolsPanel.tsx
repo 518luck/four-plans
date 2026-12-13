@@ -72,7 +72,7 @@ const toolDetails: Record<
   },
   generate_title: {
     Icon: TextCursorInput,
-    scope: "标题模型只读取首条提问的原文，不附带聊天回复、计划或戒烟记录。",
+    scope: "标题模型会收到首轮提问和最终回答，包括回答中引用的附件或个人记录内容。不额外发送附件、思考过程或工具结果。",
     condition:
       "开启后，新建普通聊天时会额外调用一次模型生成标题。继续聊天时不会改写标题。",
     example: "周末去杭州玩两天，怎么安排行程？",

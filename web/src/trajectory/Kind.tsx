@@ -1,4 +1,5 @@
 import {
+  Heading,
   Info,
   Minimize2,
   Settings,
@@ -15,6 +16,7 @@ const icons = {
   subtool: Wrench,
   message: Sparkles,
   context: Info,
+  generate_title: Heading,
   compacted: Minimize2,
 };
 const colors = {
@@ -24,6 +26,7 @@ const colors = {
   tool: css.toolAmber,
   subtool: css.subtoolAmber,
   message: css.assistantVioletBright,
+  generate_title: css.contextGreen,
   compacted: css.compacted,
 };
 export function Kind({ cell }: { cell: Cell }) {

@@ -294,3 +294,26 @@ test("a thousand records keep their keys through paging, folds and new live turn
     );
   }
 });
+
+test("标题独立占用模型时间线，支持搜索输入及失败原因", () => {
+  const title = record("title", "generate_title", 2400, 2550, {
+    text: "",
+    step: 3,
+    state: "failed",
+    error: "模型接口返回错误（HTTP 503）",
+    prompt: "四格计划附件功能",
+    model: "small",
+  });
+  const { turns, rows } = layout(
+    [{ ...run, records: [...run.records, title] }],
+    [],
+    50,
+  );
+  const cell = rows.at(-1);
+  assert.equal(cell.request, 3);
+  assert.equal(cell.timeSeconds, 0.15);
+  assert.equal(deriveTrajectoryTimeline(turns).spans.at(-1).lane, 1);
+  assert.match(preview(cell), /自动生成标题.*503/);
+  assert.match(searchable(cell), /四格计划附件功能/);
+  assert.match(searchable(cell), /generate_title/);
+});

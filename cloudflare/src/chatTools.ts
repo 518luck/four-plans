@@ -115,7 +115,7 @@ function catalog(value: string | null): AiChatTool[] {
   tools.push({
     name: "generate_title",
     label: "自动生成标题",
-    description: "新聊天首次提问时，额外调用一次模型，将问题概括为标题。",
+    description: "新聊天首轮回答完成后，额外调用一次模型，根据提问和回答生成标题。",
     mode: modes.generate_title === "off" ? "off" : "auto",
     binding: modes.titleModel ?? undefined,
   });

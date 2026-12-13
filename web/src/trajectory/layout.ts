@@ -33,7 +33,8 @@ export const kinds = {
   system: "系统",
   user: "用户",
   context: "上下文",
-  compacted: "已压缩",
+  compacted: "压缩",
+  generate_title: "标题",
   message: "助手",
   tool: "工具",
   subtool: "子工具",
@@ -116,7 +117,10 @@ export function layout(history: TraceRun[], live: TraceRun[], limit: number) {
       const { kind, startedAt, endedAt, state, firstTokenAt } = record;
       const legacy = record.id.startsWith("legacy-");
       const number =
-        !legacy && (kind === "message" || kind === "compacted")
+        !legacy &&
+        (kind === "message" ||
+          kind === "compacted" ||
+          kind === "generate_title")
           ? ++request
           : undefined;
       if (skip > 0) {
@@ -166,6 +170,8 @@ export function layout(history: TraceRun[], live: TraceRun[], limit: number) {
 }
 
 export function preview(record: TraceRecord) {
+  if (record.kind === "generate_title")
+    return "自动生成标题 · " + (record.error || record.text || "生成中…");
   if (record.kind === "compacted" && record.state === "complete")
     return "上下文已压缩";
   const text =
@@ -204,6 +210,8 @@ export function searchable(cell: TrajectoryCellProps) {
     cell.callId,
     cell.schema,
     cell.tools?.join(" "),
+    cell.model,
+    cell.provider,
     cell.prompt,
     cell.source,
     preview(cell),

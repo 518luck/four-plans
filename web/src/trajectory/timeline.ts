@@ -53,7 +53,8 @@ export function formatTimelineOffset(
 
 function laneFor(kind: TrajectoryCellKind): number {
   if (kind === "tool" || kind === "subtool") return 2;
-  if (kind === "message" || kind === "compacted") return 1;
+  if (kind === "message" || kind === "compacted" || kind === "generate_title")
+    return 1;
   return 0;
 }
 

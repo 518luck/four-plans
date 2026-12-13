@@ -7,7 +7,7 @@ const tools = "/api/chat/tools";
 const send = "/api/chat/send";
 const sessions = "/api/chat/sessions";
 const name = "generate_title";
-const chat = { providerId: "chat", model: "chosen-model" };
+const chat = { providerId: "chat", model: "deepseek-flash" };
 const custom = { providerId: "titles", model: "small" };
 const content = "您好！\n请帮我规划一个周末的苏州园林游览路线。";
 
@@ -67,7 +67,11 @@ test("首次提问默认按本轮实际模型概括完整问题，标题和回�
   assert.equal(title.model, chat.model);
   assert.equal(title.tools, undefined);
   assert.match(title.messages[0].content, /标题/);
-  assert.deepEqual(title.messages.slice(1), [{ role: "user", content }]);
+  assert.deepEqual(JSON.parse(title.messages[1].content), {
+    question: content,
+    answer: "先去拙政园。",
+  });
+  assert.deepEqual(title.thinking, { type: "disabled" });
   assert.equal(session.title, "苏州园林周末游");
   assert.equal(assistantMessage.content, "先去拙政园。");
   assert.equal(assistantMessage.usage.turn.totalTokens, 50);
@@ -75,7 +79,12 @@ test("首次提问默认按本轮实际模型概括完整问题，标题和回�
   const page = await json("GET", sessions + "/" + session.id + "/trajectory");
   const step = page.runs[0].records.at(-1);
   assert.equal(step.usage.totalTokens, 25);
-  assert.equal(step.titleUsage.totalTokens, 25);
+  assert.equal(step.kind, name);
+  assert.equal(step.text, session.title);
+  assert.equal(step.prompt, title.messages[1].content);
+  assert.equal(step.state, "complete");
+  assert.ok(step.endedAt >= step.startedAt);
+  assert.equal(page.runs[0].records.at(-2).usage.totalTokens, 25);
   const path = sessions + "/" + session.id;
   assert.deepEqual((await json("GET", path)).messages, [
     result.userMessage,
@@ -145,9 +154,15 @@ test("可单独选择标题模型、停用后再开启或恢复跟随，回复�
   assert.equal(calls[2].host, "titles.test");
   assert.equal(calls[2].body.model, custom.model);
   assert.equal(calls[2].body.tools, undefined);
-  assert.deepEqual(calls[2].body.messages.slice(1), [
-    { role: "user", content },
-  ]);
+  assert.deepEqual(JSON.parse(calls[2].body.messages[1].content), {
+    question: content,
+    answer: "正常回复",
+  });
+  const step = (
+    await json("GET", sessions + "/" + result.session.id + "/trajectory")
+  ).runs[0].records.at(-1);
+  assert.equal(step.provider, custom.providerId);
+  assert.equal(step.model, custom.model);
 
   await json("PATCH", tools, { name, providerId: "", model: "" });
   assert.equal((await tool()).binding, undefined);
@@ -171,6 +186,19 @@ test("标题模型失败或返回空白时保留首句，长标题按字符截�
     });
     assert.equal(assistantMessage.content, "已回复");
     assert.equal(session.title, expected);
+    const run = (await json("GET", sessions + "/" + session.id + "/trajectory"))
+      .runs[0];
+    assert.equal(run.state, "complete");
+    const step = run.records.at(-1);
+    assert.equal(step.kind, name);
+    if (calls.length === 6) assert.equal(step.text, expected);
+    else {
+      assert.equal(step.state, "failed");
+      assert.match(
+        step.error,
+        calls.length === 2 ? /HTTP 503/ : /未返回有效文本/,
+      );
+    }
     assert.equal(
       (await json("GET", sessions + "/" + session.id)).session.title,
       expected,
@@ -187,6 +215,11 @@ test("标题模型被移除时保留原来的标题规则，不将首问改发�
   assert.equal(result.session.title, "您好");
   assert.equal(calls.length, 1);
   assert.equal(result.assistantMessage.content, "回答");
+  const step = (
+    await json("GET", sessions + "/" + result.session.id + "/trajectory")
+  ).runs[0].records.at(-1);
+  assert.equal(step.state, "failed");
+  assert.match(step.error, /供应商/);
 });
 
 test(
@@ -231,3 +264,49 @@ test(
     );
   },
 );
+
+test("附件首问在工具和最终回复之后生成标题，实时轨迹与回放一致", async (t) => {
+  const question = "这个是什么东西？";
+  const answer = "这是四格计划附件功能的开发记录。";
+  const { f, json, calls } = await setup(t, (body, index) => {
+    if (index === 1) {
+      const [{ path }] = JSON.parse(
+        body.messages.at(-1).content.split("附件清单：")[1],
+      );
+      return completion("", body, [{ name: "read", args: { path } }]);
+    }
+    return completion(index === 2 ? answer : "四格计划附件功能开发记录", body);
+  });
+  const response = await f.send(
+    "POST",
+    send,
+    {
+      ...chat,
+      content: question,
+      requestId: "c".repeat(32),
+      attachments: [
+        { name: "粘贴文本.txt", text: "附件开发记录，未引用的私密内容" },
+      ],
+    },
+    { Accept: "application/x-ndjson; trajectory=1" },
+  );
+  const events = await Array.fromAsync(chatEvents(response));
+  const { session } = events.at(-1).result;
+  assert.equal(calls.length, 3);
+  assert.deepEqual(JSON.parse(calls[2].body.messages[1].content), {
+    question,
+    answer,
+  });
+  assert.doesNotMatch(JSON.stringify(calls[2].body), /私密内容/);
+  const frames = events.filter((e) => e.record?.kind === name);
+  assert.deepEqual(
+    frames.map((e) => e.record.state),
+    ["running", "complete"],
+  );
+  assert.ok(
+    events.indexOf(frames[0]) > events.findLastIndex((e) => e.type === "delta"),
+  );
+  assert.equal(session.title, "四格计划附件功能开发记录");
+  const page = await json("GET", sessions + "/" + session.id + "/trajectory");
+  assert.deepEqual(page.runs[0].records.at(-1), frames[1].record);
+});

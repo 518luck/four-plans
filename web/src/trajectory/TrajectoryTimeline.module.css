@@ -185,6 +185,8 @@
   );
 }
 
+.span[data-timeline-span="generate_title"],
+.span[data-timeline-span="compacted"],
 .span[data-timeline-span="message"] {
   --trajectory-assistant-decoding-color: color-mix(
     in srgb,
