@@ -16,7 +16,7 @@
 ## 图片和文件
 
 - 计划总览、普通聊天和多云对话共用[输入框](../../web/src/ChatMessageInput.tsx)和[附件卡片](../../web/src/ChatAttachments.tsx)。支持「＋ → 添加图片或文件」、拖到输入框和粘贴截图。非空文本粘贴达到 2,000 字或 12 行时自动生成 TXT。读取期间显示进度，完成后整批加入草稿。可删除、放大图片、翻阅 PDF、查看提取内容。仅发送附件时系统补充阅读请求。
-- 草稿和已发送的图片、PDF 共用 [ImagePreview](../../web/src/ChatAttachments.tsx)。图片在暗色遮罩上居中显示，点击切换适应窗口和原始尺寸。只有多页 PDF 显示翻页控件，翻页后恢复适应窗口。点击空白处、右上角关闭按钮或按 Esc 退出预览。
+- 草稿和已发送的图片、PDF 共用 [ImagePreview](../../web/src/ChatAttachments.tsx)。图片和 PDF 页面在不透明的纯黑背景上居中显示，点击切换适应窗口和原始尺寸。只有多页 PDF 显示翻页控件，翻页后恢复适应窗口。点击空白处、右上角关闭按钮或按 Esc 退出预览。
 - 文本和代码共用[正文视图](../../web/src/styles.css)（`.attachment-editor`），桌面占视口高度的 90%，手机全屏。文件名作为无障碍标题。修改后可保存或取消，Esc 放弃本次编辑。合并后不超过 4,000 字时可放回输入框。已发送的附件只读。
 - [浏览器导入](../../web/src/chatFileImport.ts)按需加载解析库。图片用浏览器解码，最长边 2,000 像素，转换为 PNG 或 JPEG，动图仅保留静帧。PDF.js 提取带页码的文字和页面图，[Vite](../../web/vite.config.ts)提供字符映射、字体和解码资源。Mammoth 提取 DOCX 正文。SheetJS 将 XLS、XLSX、CSV 和 TSV 转成带工作表名、行号和列标的文本。纯文本和代码按 UTF-8 解码。Office 文档仅上传提取内容，PDF 上传文本和分页图，均不存储原始文档。
 - [附件限制](../../shared/chatAttachments.mts)为每条消息最多 4 个文件，导入前单个文件上限 20 MiB。正文合计不超过 512 KiB。图片及 PDF 页面合计最多 40 张，Base64 编码后每张上限 1.5 MiB，合计上限 6 MiB。Worker 校验类型、大小与图片签名。发送成功后[附件](../../cloudflare/src/chatAttachments.ts)随消息同批写入 [D1](../../cloudflare/migrations/0045_ai_chat_attachments.sql)，[图像按页存储](../../cloudflare/migrations/0046_chat_attachment_images.sql)，删除消息时级联清除。历史列表只返回元数据。`GET /api/chat/sessions/:id/attachments/:path` 读取文字，追加 `/pages/:page` 按页返回图像。两者均限制在所属会话，`mascot` 对应当天的助手会话。

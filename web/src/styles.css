@@ -1164,7 +1164,7 @@ summary {
   box-shadow: none;
 }
 .attachment-preview-overlay {
-  --backdrop: rgb(0 0 0 / 76%);
+  --backdrop: #000;
 }
 .attachment-preview {
   display: flex;
