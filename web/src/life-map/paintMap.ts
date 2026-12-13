@@ -286,6 +286,25 @@ export function paintMap(
           if (Math.abs(v) < H * 0.19) {
             const far = Math.max(0.36 * H, Math.min(y, z) - h * 1.18),
               near = Math.min(H * 0.85, Math.max(y, z) + h * 0.82);
+            // Leave a saddle between the inner bend and the far turn.
+            hills(
+              x + w * 0.26,
+              near - 6,
+              w * 0.36,
+              clamp(near - far + H * 0.09, H * 0.16, H * 0.39),
+              col,
+              0.46,
+              key + 11,
+            );
+            hills(
+              (m + end) / 2 - w * 0.05,
+              far + H * 0.12,
+              w * 0.4,
+              H * 0.3,
+              col,
+              0.37,
+              key + 12,
+            );
             nodes.splice(
               1,
               0,
@@ -295,7 +314,16 @@ export function paintMap(
               [m + w * 0.04, far],
               [x + w * 0.85, far + 15],
             );
-          } else
+          } else {
+            hills(
+              m - w * 0.07,
+              y + v * 0.52,
+              w * 0.35,
+              H * 0.27,
+              col,
+              0.41,
+              key + 11,
+            );
             nodes.splice(
               1,
               0,
@@ -304,6 +332,7 @@ export function paintMap(
               [m - w * 0.08, y + v * 0.69],
               [x + w * 0.78, z - v * 0.1],
             );
+          }
         } else if (w > 55) {
           const s = Math.min(24, w * 0.14);
           if (Math.abs(v) < H * 0.13)
