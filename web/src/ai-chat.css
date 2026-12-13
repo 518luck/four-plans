@@ -31,12 +31,17 @@
   min-width: 0;
   min-height: 0;
   gap: 4px;
-  padding: 12px 11px 11px;
+  padding: 12px 0 11px;
   border-right: 1px solid var(--sidebar-edge);
 }
 
 .ai-chat-scrim {
   display: none;
+}
+
+.ai-chat-sidebar-top,
+.ai-chat-sidebar-scroll {
+  padding-inline: 11px;
 }
 
 .ai-chat-sidebar-top {
