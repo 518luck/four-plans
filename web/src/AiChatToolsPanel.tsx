@@ -1,7 +1,7 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import { Field, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
@@ -25,21 +25,33 @@ import SelectField from "./SelectField";
 import { useChatCatalog } from "./useChatCatalog";
 import type { MascotSettingsState } from "./useMascotSettings";
 
-const recordTools: Record<
+const queryCondition =
+  "开启后，普通聊天和多云会在需要时查询。普通聊天还需开启「结合我的计划与戒烟情况」。";
+
+const toolDetails: Record<
   string,
-  { Icon: LucideIcon; scope: string; example: string }
+  { Icon: LucideIcon; scope: string; condition: string; example: string }
 > = {
   read_plans: {
     Icon: CalendarCheck,
     scope:
       "按看板顺序先列出今天计划，再列出三天计划，合计最多 6 条。每条包含任务标题、所属计划和完成状态。",
+    condition: queryCondition,
     example: "今天还有哪些任务没完成？",
   },
   read_quit_summary: {
     Icon: CigaretteOff,
     scope:
       "根据本轮无烟时长和戒烟档案估算少抽的支数和节省的金额，并列出最常见的 3 个诱发场景及出现次数。",
+    condition: queryCondition,
     example: "这轮戒烟我坚持了多久，省了多少钱？",
+  },
+  generate_title: {
+    Icon: TextCursorInput,
+    scope: "标题模型只读取首条提问的原文，不附带聊天回复、计划或戒烟记录。",
+    condition:
+      "开启后，新建普通聊天时会额外调用一次模型生成标题。继续聊天时不会改写标题。",
+    example: "周末去杭州玩两天，怎么安排行程？",
   },
 };
 
@@ -54,7 +66,7 @@ function ToolDetails({
   children: ReactNode;
   onClose: () => void;
 }) {
-  const record = recordTools[tool.name];
+  const details = toolDetails[tool.name];
   return (
     <Modal title={tool.label} onClose={onClose}>
       <div className="flex flex-col gap-4 p-5 sm:p-6">
@@ -62,24 +74,24 @@ function ToolDetails({
           <code className="text-xs text-muted-foreground">{tool.name}</code>
           <Badge variant="secondary">{modeLabels[tool.mode]}</Badge>
         </div>
-        {record && (
+        {details && (
           <dl className="flex flex-col gap-4 text-sm">
             <div className="grid gap-1">
               <dt className="font-medium">读取范围</dt>
               <dd className="leading-relaxed text-muted-foreground">
-                {record.scope}
+                {details.scope}
               </dd>
             </div>
             <div className="grid gap-1">
               <dt className="font-medium">调用条件</dt>
               <dd className="leading-relaxed text-muted-foreground">
-                开启后，普通聊天和多云会在需要时查询。普通聊天还需开启「结合我的计划与戒烟情况」。
+                {details.condition}
               </dd>
             </div>
             <div className="grid gap-1">
               <dt className="font-medium">提问示例</dt>
               <dd className="leading-relaxed text-muted-foreground">
-                {record.example}
+                {details.example}
               </dd>
             </div>
           </dl>
@@ -143,9 +155,6 @@ function TitleModelSelect({
           if (item) onChange(item.binding);
         }}
       />
-      <FieldDescription>
-        开启后，标题模型只会收到新建普通聊天的首条提问。
-      </FieldDescription>
     </Field>
   );
 }
@@ -224,10 +233,7 @@ export default function AiChatToolsPanel({
         <ul className="ai-chat-catalog" aria-label="内置工具列表">
           {matches.map((tool) => {
             const { name, label, description, mode } = tool;
-            const record = recordTools[name];
-            const Icon =
-              record?.Icon ??
-              (name === "generate_title" ? TextCursorInput : Wrench);
+            const Icon = toolDetails[name]?.Icon ?? Wrench;
             const enabledMode =
               name === "generate_title" ? "auto" : "on_demand";
             return (
