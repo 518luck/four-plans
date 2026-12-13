@@ -4,6 +4,7 @@
 
 ## 画卷与足迹
 
+- [地图布局](../../web/src/life-map/life-map.css)沿用[工作区边距](README.md#工作区边距)，画卷保持 16∶9。窗口较矮时，向下滚动可看到画卷下缘和缩放按钮。
 - [MapArt](../../web/src/life-map/MapArt.tsx) 使用[本地底图](../../web/src/assets/life-map/)和矢量小旗。首次打开显示示意路线和宝箱，插下第一面小旗后只绘制真实足迹。切换背景只修改 `settings.life_map_scene`，默认是「青绿山河」。
 - [MapCanvas](../../web/src/life-map/MapCanvas.tsx) 用整幅画的宽高换算位置，[geometry](../../web/src/life-map/geometry.ts) 为靠边的旗杆预留显示空间。坐标在 0 到 1 之间，缩放、滚动和换设备均不改写坐标。路线按小旗 ID 升序连接，移动不重排，窄屏编号对应「我的足迹」。
 - 点击画卷插旗，或点「插旗」后用方向键选位置、回车确认、Esc 取消。点击小旗或下方目标打开[详情](../../web/src/life-map/FlagDialog.tsx)，可[编辑目标](../../web/src/life-map/FlagForm.tsx)、移动位置或确认删除。

@@ -214,11 +214,6 @@ button.heatmap-cell:hover {
   color: var(--muted);
   font-size: 12px;
 }
-@media (max-width: 620px) {
-  .statistics-page {
-    padding-top: 22px;
-  }
-}
 @container statistics-content (max-width: 570px) {
   .statistics-metrics {
     grid-template-columns: repeat(2, minmax(0, 1fr));

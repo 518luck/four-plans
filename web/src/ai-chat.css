@@ -258,41 +258,38 @@
   display: flex;
   grid-area: 2 / 2;
   flex-direction: column;
-  width: 100%;
-  max-width: calc(var(--workspace-content-width) + 2 * var(--workspace-gutter));
   min-width: 0;
   min-height: 0;
-  margin-inline: auto;
 }
 
-.ai-chat-section-page {
+.ai-chat-stage[hidden],
+.mascot-diary-wrap[hidden] {
+  display: none;
+}
+
+.ai-chat-section-page,
+.mascot-diary-wrap {
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding: calc(var(--workspace-section-top) + 12px) var(--workspace-gutter)
-    34px;
-  scrollbar-width: thin;
+  padding-top: var(--workspace-section-top);
 }
 
 .ai-chat-section-page > h1 {
-  margin: 0 0 16px;
+  margin-bottom: 16px;
   font-size: 25px;
   line-height: 1.2;
   letter-spacing: -0.025em;
 }
 
 .ai-chat-assistant-config {
-  width: 100%;
-  max-width: calc(680px + 2 * var(--workspace-gutter));
-  margin-inline: auto;
   padding-bottom: calc(72px + env(safe-area-inset-bottom));
 }
 
 .ai-chat-more-page {
   container: chat-more / inline-size;
   /* 让卡片的滚动区域避开右下角的性格快捷按钮。 */
-  padding-block: var(--workspace-section-top)
-    calc(62px + env(safe-area-inset-bottom));
+  padding-bottom: calc(62px + env(safe-area-inset-bottom));
 }
 
 .ai-chat-more-page > [data-slot="tabs"] {
@@ -858,7 +855,10 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  width: 100%;
+  max-width: calc(var(--workspace-content-width) + 2 * var(--workspace-gutter));
   min-height: 0;
+  margin-inline: auto;
 }
 
 .ai-chat-stage.is-empty {

@@ -3,12 +3,6 @@
   padding-bottom: 36px;
 }
 
-@media (width > 900px) {
-  .life-map {
-    --workspace-content-width: clamp(840px, (100dvh - 205px) * 16 / 9, 1760px);
-  }
-}
-
 .map-heading,
 .map-tools,
 .map-caption,

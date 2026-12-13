@@ -431,7 +431,6 @@ summary {
   .workspace > .main-content {
     grid-area: 2 / 2;
     overflow-y: auto;
-    scrollbar-width: thin;
     scrollbar-color: var(--scrollbar) transparent;
     outline-offset: -3px;
   }
@@ -746,7 +745,15 @@ summary {
 .main-content {
   min-width: 0;
   overflow-anchor: none;
-  padding: 0 var(--workspace-gutter) 20px;
+  padding-bottom: 20px;
+}
+/* 固定滚动条占位，切换长短页面时保持内容对齐。 */
+.main-content,
+.ai-chat-section-page,
+.mascot-diary-wrap {
+  padding-inline: var(--workspace-gutter);
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 .mobile-other-navigation {
   display: none;
@@ -773,7 +780,9 @@ summary {
   flex: 1;
   flex-direction: column;
 }
-.app-shell:not(.is-ai-chat) .workspace > .main-content > * {
+.app-shell:not(.is-ai-chat) .workspace > .main-content > *,
+.ai-chat-section-page > *,
+.mascot-diary-wrap > * {
   width: 100%;
   max-width: var(--workspace-content-width);
   margin-inline: auto;
@@ -2320,6 +2329,10 @@ summary {
   }
 }
 @media (max-width: 900px) {
+  /* 窄屏下只有聊天和回收站在工作区内滚动，其余页面由文档滚动。 */
+  html:has(.app-shell):not(:has(.is-ai-chat, .trash-page)) {
+    scrollbar-gutter: stable;
+  }
   .app-shell {
     --workspace-header-height: 52px;
     --workspace-gutter: clamp(12px, 4vw, 25px);
@@ -2460,7 +2473,7 @@ summary {
     align-items: flex-start;
     flex-direction: column;
     gap: 19px;
-    padding: 25px 0 22px;
+    padding-bottom: 22px;
   }
   .heading-row h1 {
     font-size: 26px;

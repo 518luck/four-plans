@@ -1,25 +1,10 @@
-.ai-chat-stage[hidden],
-.mascot-diary-wrap[hidden] {
-  display: none;
-}
-
-.mascot-diary-wrap {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
+.personal-diary-inner {
+  padding-top: var(--workspace-section-top);
 }
 
 .mascot-diary-inner,
 .personal-diary-inner {
-  margin: 0 auto;
-  padding: var(--workspace-section-top) 0 34px;
-}
-
-.mascot-diary-inner {
-  width: min(
-    var(--workspace-content-width),
-    calc(100% - 2 * var(--workspace-gutter))
-  );
+  padding-bottom: 34px;
 }
 
 .diary-wall-heading,
@@ -808,7 +793,7 @@ button.diary-gallery-caption::after {
   }
 
   .mascot-diary-inner {
-    padding-block: 18px;
+    padding-bottom: 18px;
   }
 
   .diary-wall-heading {
