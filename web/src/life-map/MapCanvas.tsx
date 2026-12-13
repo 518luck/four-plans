@@ -1,299 +1,347 @@
 import {
+  useEffect,
   useLayoutEffect,
+  useEffectEvent,
   useRef,
   useState,
-  type KeyboardEvent,
-  type MouseEvent,
+  type PointerEvent,
 } from "react";
 import {
-  BookOpen,
-  Check,
-  Flag,
+  ArrowLeft,
+  ArrowRight,
+  FlagTriangleRight,
   Minus,
-  MousePointerClick,
   Plus,
-  Scan,
-  Trophy,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { LifeMap, LifeMapFlag, MapPoint } from "../../../shared/contracts";
-import { mapPoint, markerPoint, pointStyle, routePath } from "./geometry";
-import { paintings } from "./MapArt";
-
-export type Placement = "new" | LifeMapFlag | null;
+import { beijingDate } from "../../../shared/planDates.mts";
+import { axisHeight, paintMap, type Hit } from "./paintMap";
+import { clamp, dayNumber, isoDate, mapPoint, zoomAt } from "./geometry";
 
 type Props = {
   map: LifeMap;
-  placing: Placement;
+  placing: LifeMapFlag | null;
   busy: boolean;
-  onCancel: () => void;
   onSelect: (id: number) => void;
+  onCancel: () => void;
   onPlace: (point: MapPoint) => void;
+  onNotify: (text: string, error?: boolean) => void;
 };
 
-const scales = [1, 1.5, 2, 3];
-
-function pointerPoint(event: MouseEvent<HTMLButtonElement>) {
-  const { left, top, width, height } =
-    event.currentTarget.getBoundingClientRect();
-  return mapPoint(
-    (event.clientX - left) / width,
-    (event.clientY - top) / height,
-  );
+function home(span: number, preview = 0) {
+  return { span, left: preview - span / 3, preview };
 }
-
 export default function MapCanvas({
-  map,
+  map: { flags },
   placing,
   busy,
-  onCancel,
   onSelect,
+  onCancel,
   onPlace,
+  onNotify,
 }: Props) {
-  const { flags, scene } = map;
-  const { image, name, start, end, Pennant, Destination } = paintings[scene];
+  const canvas = useRef<HTMLCanvasElement>(null);
+  const hits = useRef<Hit[]>([]);
+  const drag = useRef<{ start: number; left: number; moved: boolean } | null>(
+    null,
+  );
+  const [today, setToday] = useState(() => beijingDate());
+  const [view, setView] = useState(() =>
+    home(window.innerWidth < 600 ? 180 : 365),
+  );
   const [cursor, setCursor] = useState<MapPoint | null>(null);
-  const [zoom, setZoom] = useState(0);
-  const [width, setWidth] = useState(960);
-  const viewport = useRef<HTMLDivElement>(null);
-  const surface = useRef<HTMLButtonElement>(null);
-  const cursorMarker = useRef<HTMLSpanElement>(null);
-  const center = useRef({ x: 0.5, y: 0.5 });
-  const empty = flags.length === 0 && !placing;
-  const completed = flags.filter((flag) => flag.completedOn).length;
-  const points = flags.map((flag) => markerPoint(flag, width));
-  const path = empty
-    ? `M ${start.x * 1600} ${start.y * 900} C 730 730 547 295 876 386 S ${end.x * 1600 - 150} 105 ${end.x * 1600} ${end.y * 900}`
-    : routePath(points);
+  const [hover, setHover] = useState("");
+  const { span, preview } = view;
+  const base = dayNumber(today);
+  const left = base + view.left;
+  const focus = base + preview;
+
+  useEffect(() => {
+    const sync = () => setToday(beijingDate());
+    const id = setInterval(sync, 30000);
+    window.addEventListener("focus", sync);
+    return () => {
+      clearInterval(id);
+      window.removeEventListener("focus", sync);
+    };
+  }, []);
+
+  const draw = useEffectEvent(() => {
+    const el = canvas.current!;
+    const c = el.getContext("2d")!;
+
+    const w = el.clientWidth,
+      h = el.clientHeight;
+    if (!w || h <= axisHeight) return;
+    const ratio = Math.min(devicePixelRatio, 2);
+    if (
+      el.width !== Math.round(w * ratio) ||
+      el.height !== Math.round(h * ratio)
+    ) {
+      el.width = Math.round(w * ratio);
+      el.height = Math.round(h * ratio);
+    }
+    c.setTransform(ratio, 0, 0, ratio, 0, 0);
+    hits.current = paintMap(
+      c,
+      w,
+      h - axisHeight,
+      left,
+      span,
+      focus,
+      !!preview,
+      flags,
+    );
+  });
   useLayoutEffect(() => {
-    const observer = new ResizeObserver(([entry]) => {
-      if (entry.contentRect.width) setWidth(entry.contentRect.width);
-    });
-    observer.observe(surface.current!);
+    draw();
+  }, [left, span, focus, preview, flags]);
+  useLayoutEffect(() => {
+    const observer = new ResizeObserver(() => draw());
+    observer.observe(canvas.current!);
     return () => observer.disconnect();
   }, []);
 
-  useLayoutEffect(() => {
-    if (placing) {
-      setCursor(placing === "new" ? start : placing);
-      surface.current?.focus({ preventScroll: true });
-      viewport.current?.scrollIntoView({ block: "nearest" });
-    } else setCursor(null);
-  }, [placing, start]);
-
-  useLayoutEffect(() => {
-    if (cursor && surface.current?.matches(":focus-visible"))
-      cursorMarker.current?.scrollIntoView({
-        block: "nearest",
-        inline: "nearest",
-      });
-  }, [cursor]);
-
-  function changeZoom(level: number) {
-    const el = viewport.current!;
-    center.current = {
-      x: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth,
-      y: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight,
-    };
-    setZoom(level);
+  function zoom(direction: number, ratio?: number) {
+    setCursor(null);
+    setView((v) => {
+      const marker = (v.preview - v.left) / v.span;
+      const pivot = ratio ?? (marker >= 0 && marker <= 1 ? marker : 0.5);
+      return { ...v, ...zoomAt(v.left, v.span, direction, pivot) };
+    });
   }
-  useLayoutEffect(() => {
-    const el = viewport.current!;
-    el.scrollLeft = center.current.x * el.scrollWidth - el.clientWidth / 2;
-    el.scrollTop = center.current.y * el.scrollHeight - el.clientHeight / 2;
-  }, [zoom]);
+  useEffect(() => {
+    const el = canvas.current!;
+    let last = -Infinity;
+    function wheel(e: WheelEvent) {
+      if (e.ctrlKey || e.metaKey) return;
+      e.preventDefault();
+      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+        setView((v) => ({
+          ...v,
+          left: v.left + (v.span * e.deltaX) / el.clientWidth,
+        }));
+      } else if (e.deltaY && e.timeStamp - last > 220) {
+        last = e.timeStamp;
+        zoom(Math.sign(e.deltaY), e.offsetX / el.clientWidth);
+      }
+      setHover("");
+    }
+    el.addEventListener("wheel", wheel, { passive: false });
+    return () => el.removeEventListener("wheel", wheel);
+  }, []);
 
-  function moveCursor(event: KeyboardEvent) {
-    if (event.key === "Escape") {
-      setCursor(null);
-      onCancel();
+  function position(e: PointerEvent) {
+    const rect = canvas.current!.getBoundingClientRect();
+    const x = e.clientX - rect.left,
+      y = e.clientY - rect.top;
+    return {
+      x,
+      y,
+      point: mapPoint(
+        left,
+        span,
+        x / rect.width,
+        y / (rect.height - axisHeight),
+      ),
+    };
+  }
+  function place(point: MapPoint) {
+    if (point.targetOn < beijingDate()) {
+      onNotify("过去的日期只能回顾，请选择今天或未来");
       return;
     }
-    const dx =
-      Number(event.key === "ArrowRight") - Number(event.key === "ArrowLeft");
-    const dy =
-      Number(event.key === "ArrowDown") - Number(event.key === "ArrowUp");
-    if (!dx && !dy) return;
-    event.preventDefault();
-    const point = cursor ?? start;
-    setCursor(mapPoint(point.x + dx * 0.025, point.y + dy * 0.04));
+    setCursor(null);
+    setHover("");
+    onPlace(point);
   }
-
+  function pan(direction: number) {
+    setCursor(null);
+    setView({ ...view, left: view.left + (direction * span) / 2 });
+  }
+  const defaultPoint = { targetOn: isoDate(focus), y: 0.62 };
   return (
     <>
-      <div
-        className="map-frame"
-        data-scene={scene}
-        data-placing={Boolean(placing)}
-      >
-        <div className="map-viewport" ref={viewport}>
-          <div
-            className="map-canvas"
-            style={{ width: scales[zoom] * 100 + "%" }}
+      <header className="map-heading">
+        <h1>人生地图</h1>
+        <div className="map-tools">
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setCursor(null);
+              setView(home(span));
+            }}
           >
-            <img
-              className="map-painting"
-              src={image}
-              alt={name}
-              draggable={false}
-            />
-            <button
-              type="button"
-              className="map-surface"
-              ref={surface}
-              aria-label={
-                placing && placing !== "new"
-                  ? "选择小旗的新位置"
-                  : "在地图上插旗"
+            回到今天
+          </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setCursor(null);
+              setView(home(span, preview + 30));
+            }}
+          >
+            快进 30 天
+          </Button>
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              if (placing) onCancel();
+              else {
+                setView(home(span, preview));
+                place(defaultPoint);
               }
-              aria-description="用方向键选择位置，按回车确认，按 Esc 取消。"
-              disabled={busy}
-              onKeyDown={moveCursor}
-              onPointerMove={(event) => {
-                if (placing && event.pointerType === "mouse")
-                  setCursor(pointerPoint(event));
-              }}
-              onClick={(event) => {
-                onPlace(
-                  event.detail === 0 ? (cursor ?? start) : pointerPoint(event),
-                );
-                setCursor(null);
-              }}
-            />
-            <svg
-              className="map-trail"
-              viewBox="0 0 1600 900"
-              fill="none"
-              aria-hidden="true"
-            >
-              <path d={path} className="map-trail-edge" />
-              <path d={path} className="map-trail-ink" />
-            </svg>
-            {empty && (
+            }}
+          >
+            {placing ? (
+              "取消移动"
+            ) : (
               <>
-                <span
-                  className="map-treasure"
-                  style={pointStyle(end)}
-                  aria-hidden="true"
-                >
-                  <Destination />
-                </span>
-                <button
-                  type="button"
-                  className="map-pin map-first"
-                  style={pointStyle(start)}
-                  disabled={busy}
-                  onClick={() => onPlace(start)}
-                >
-                  <Pennant />
-                  <span className="map-label">
-                    <Plus /> 插下第一面小旗
-                  </span>
-                </button>
+                <FlagTriangleRight />
+                插旗
               </>
             )}
-            {flags.map((flag, i) => (
-              <button
-                key={flag.id}
-                type="button"
-                className="map-pin"
-                data-reached={Boolean(flag.completedOn)}
-                data-edge={
-                  flag.x < 0.24
-                    ? "left"
-                    : flag.x > 0.76 || (flag.y > 0.82 && flag.x > 0.5)
-                      ? "right"
-                      : undefined
-                }
-                data-bottom={flag.y > 0.82}
-                aria-label={`${flag.title}，${flag.completedOn ? flag.completedOn + " 已达成" : "待达成"}${flag.diaryId ? "，已引用日记" : ""}`}
-                title={flag.title}
-                style={pointStyle(points[i])}
-                disabled={busy || !!placing}
-                onClick={() => onSelect(flag.id)}
-              >
-                <Pennant reached={Boolean(flag.completedOn)} />
-                <span className="map-label">
-                  {flag.completedOn && <Check />}
-                  <span>{flag.title}</span>
-                  {flag.diaryId && <BookOpen />}
-                  <b>{i + 1}</b>
-                </span>
-              </button>
-            ))}
-            {cursor && (
-              <span
-                ref={cursorMarker}
-                className="map-pin map-cursor"
-                aria-hidden="true"
-                data-edge={cursor.x > 0.76 ? "right" : undefined}
-                style={pointStyle(markerPoint(cursor, width))}
-              >
-                <Pennant
-                  reached={
-                    !!placing && placing !== "new" && !!placing.completedOn
-                  }
-                />
-              </span>
-            )}
-          </div>
+          </Button>
         </div>
-      </div>
-      <div className="map-caption">
-        {placing ? (
-          <p role="status">
-            <MousePointerClick />
-            {placing === "new"
-              ? "点击画卷，选择插旗位置"
-              : "点击画卷，移动这面小旗"}
-          </p>
-        ) : empty ? (
-          <p>
-            <MousePointerClick />
-            轻点画卷插旗，达成目标后可以引用日记
-          </p>
-        ) : (
-          <div className="map-counts">
-            <span>
-              <Flag /> 待达成 <strong>{flags.length - completed}</strong>
-            </span>
-            <span>
-              <Trophy /> 已达成 <strong>{completed}</strong>
-            </span>
-            <span>
-              <BookOpen /> 已引用日记{" "}
-              <strong>{flags.filter((f) => f.diaryId).length}</strong>
-            </span>
-          </div>
+      </header>
+      <button
+        type="button"
+        className="map-surface"
+        disabled={busy}
+        aria-label={placing ? "移动小旗" : "在地图上插旗"}
+        aria-description="左右键选择日期，上下键选择高度，回车确认，Esc 取消"
+        onKeyDown={(e) => {
+          if (e.key === "Escape") {
+            onCancel();
+            setCursor(null);
+            return;
+          }
+          const dx =
+            Number(e.key === "ArrowRight") - Number(e.key === "ArrowLeft");
+          const dy =
+            Number(e.key === "ArrowDown") - Number(e.key === "ArrowUp");
+          if (!dx && !dy) return;
+          e.preventDefault();
+          const start = cursor ?? defaultPoint;
+          const d = Math.max(base, dayNumber(start.targetOn) + dx);
+          setCursor({
+            targetOn: isoDate(d),
+            y: clamp(start.y + dy * 0.05, 0.21, 0.86),
+          });
+          if (d < left || d > left + span)
+            setView({ ...view, left: d - base - span / 3 });
+        }}
+        onClick={(e) => {
+          if (e.detail === 0) place(cursor ?? defaultPoint);
+        }}
+        onPointerDown={(e) => {
+          if (e.button !== 0) return;
+          e.currentTarget.setPointerCapture(e.pointerId);
+          drag.current = { start: e.clientX, left: view.left, moved: false };
+          setCursor(null);
+        }}
+        onPointerMove={(e) => {
+          const active = drag.current;
+          if (active) {
+            const distance = e.clientX - active.start;
+            if (Math.abs(distance) > 4 || active.moved) {
+              active.moved = true;
+              setHover("");
+              setView({
+                ...view,
+                left:
+                  active.left - (distance * span) / e.currentTarget.clientWidth,
+              });
+            }
+          } else setHover(position(e).point.targetOn);
+        }}
+        onPointerLeave={() => setHover("")}
+        onPointerCancel={() => {
+          drag.current = null;
+        }}
+        onPointerUp={(e) => {
+          const active = drag.current;
+          drag.current = null;
+          if (!active || active.moved) return;
+          const { x, y, point } = position(e);
+          const hit = [...hits.current]
+            .reverse()
+            .find(
+              (h) =>
+                ((x - h.x) * h.dir >= -6 &&
+                  (x - h.x) * h.dir < 30 &&
+                  y >= h.y - 36 &&
+                  y <= h.y + 5) ||
+                (Math.abs(h.bx - x) < h.w / 2 && Math.abs(h.by - y) < 13),
+            );
+          if (hit && !placing) onSelect(hit.id);
+          else place(point);
+        }}
+      >
+        <canvas ref={canvas} aria-hidden="true" />
+        {cursor && (
+          <FlagTriangleRight
+            className="map-cursor"
+            style={{
+              left: ((dayNumber(cursor.targetOn) - left) / span) * 100 + "%",
+              top: "calc((100% - " + axisHeight + "px) * " + cursor.y + ")",
+            }}
+          />
         )}
-        <div role="group" aria-label="地图缩放" className="map-zoom">
+      </button>
+      <div className="map-caption">
+        <span role="status">
+          {cursor?.targetOn ||
+            hover ||
+            (preview ? "预演 " : "今天 ") + isoDate(focus)}{" "}
+          ·{" "}
+          {placing
+            ? "点击画卷选择新位置"
+            : hover && hover < today
+              ? "回顾"
+              : flags.length
+                ? flags.length + " 面旗"
+                : "点击今天或未来插下第一面旗"}
+        </span>
+        <div className="map-zoom" role="group" aria-label="时间范围">
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="向前浏览"
+            onClick={() => pan(-1)}
+          >
+            <ArrowLeft />
+          </Button>
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label="缩小地图"
-            disabled={zoom === 0}
-            onClick={() => changeZoom(zoom - 1)}
+            disabled={span === 365}
+            onClick={() => zoom(1)}
           >
             <Minus />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="恢复全图"
-            title="恢复全图"
-            disabled={zoom === 0}
-            onClick={() => changeZoom(0)}
-          >
-            <Scan />
-          </Button>
+          <span>{span === 365 ? "一年" : span + " 天"}</span>
           <Button
             variant="ghost"
             size="icon-sm"
             aria-label="放大地图"
-            disabled={zoom === scales.length - 1}
-            onClick={() => changeZoom(zoom + 1)}
+            disabled={span === 30}
+            onClick={() => zoom(-1)}
           >
             <Plus />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            aria-label="向后浏览"
+            onClick={() => pan(1)}
+          >
+            <ArrowRight />
           </Button>
         </div>
       </div>

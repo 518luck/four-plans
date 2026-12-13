@@ -6,7 +6,7 @@ import { applyMigration, fixture } from "./fixture.mjs";
 const map = "/api/life-map";
 const flags = map + "/flags";
 const today = "2026-10-13";
-const place = { title: "从山脚到山顶", x: 0.25, y: 0.55 };
+const place = { title: "从山脚到山顶", targetOn: today, y: 0.55 };
 
 async function json(f, method, path, body, expected = 200) {
   const response = await f.send(method, path, body);
@@ -28,28 +28,31 @@ function diary(f, content) {
   );
 }
 
-test("the private map persists its scene, route order and flag edits, rejecting stale edits and deletes", async (t) => {
+test("the private map persists target date order and flag edits, rejecting stale edits and deletes", async (t) => {
   const f = await fixture(t);
   for (const [method, path] of [
     ["GET", map],
-    ["PUT", map + "/scene"],
     ["POST", flags],
     ["PATCH", flags + "/1"],
     ["DELETE", flags + "/1"],
   ])
     await json(f, method, path, undefined, 401);
   await f.setup();
-  assert.deepEqual(await json(f, "GET", map), { scene: "jade", flags: [] });
+  assert.deepEqual(await json(f, "GET", map), { flags: [] });
   const first = await json(f, "POST", flags, place, 201);
   const last = await json(
     f,
     "POST",
     flags,
-    { ...place, title: "去看海", x: 0, y: 1 },
+    { ...place, title: "去看海", y: 1 },
     201,
   );
   const path = flags + "/" + first.id;
-  const changes = { title: "登顶", x: 0.872, completedOn: "2026-10-12" };
+  const changes = {
+    title: "登顶",
+    targetOn: "2026-11-01",
+    completedOn: "2026-10-12",
+  };
   const edited = await json(f, "PATCH", path, {
     ...changes,
     version: first.version,
@@ -61,13 +64,14 @@ test("the private map persists its scene, route order and flag edits, rejecting 
   });
   await json(f, "PATCH", path, { version: first.version, y: 0.3 }, 409);
   await json(f, "DELETE", path, { version: first.version }, 409);
-  for (const scene of ["moon", "atlas"]) {
-    await json(f, "PUT", map + "/scene", { scene });
-    assert.deepEqual(await json(f, "GET", map), {
-      scene,
-      flags: [edited, last],
-    });
-  }
+  assert.deepEqual((await json(f, "GET", map)).flags, [last, edited]);
+  await json(
+    f,
+    "PATCH",
+    path,
+    { version: edited.version, targetOn: "2026-10-12" },
+    400,
+  );
   const reopened = await json(f, "PATCH", path, {
     completedOn: null,
     version: edited.version,
@@ -80,15 +84,14 @@ test("the private map persists its scene, route order and flag edits, rejecting 
 test("only valid points, titles, completion dates and existing references can be saved", async (t) => {
   const f = await fixture(t);
   await f.setup();
-  await json(f, "PUT", map + "/scene", { scene: "other" }, 400);
   for (const invalid of [
     { title: "  " },
     { title: "山".repeat(161) },
-    { x: -0.01 },
+    { targetOn: "2026-10-12" },
     { y: 1.02 },
-    { x: null },
+    { targetOn: "2026-02-29" },
     { y: "0.8" },
-    { x: undefined },
+    { targetOn: undefined },
     { completedOn: "2026-02-29" },
     { completedOn: "2026-10-14" },
     { taskId: "missing" },
@@ -97,7 +100,7 @@ test("only valid points, titles, completion dates and existing references can be
   ])
     await json(f, "POST", flags, { ...place, ...invalid }, 400);
   await json(f, "PATCH", flags + "/42", { version: 1 }, 404);
-  assert.deepEqual(await json(f, "GET", map), { scene: "jade", flags: [] });
+  assert.deepEqual(await json(f, "GET", map), { flags: [] });
 });
 
 test("a completed flag cites a specific personal diary by id and never copies its content", async (t) => {
@@ -166,6 +169,36 @@ test("existing plans drive linked flags across Beijing midnight, reopening and t
       "utf8",
     ),
   );
+  await f.db
+    .prepare(
+      "INSERT INTO life_map_flags(title,x,y,task_id,diary_id) VALUES ('旧旗',.3,.5,?,?)",
+    )
+    .bind(plan.id, note.id)
+    .run();
+  await f.db
+    .prepare(
+      "INSERT INTO settings(key,value,updated_at) VALUES ('life_map_scene','moon',?)",
+    )
+    .bind(today)
+    .run();
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0049_life_map_timeline.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual((await json(f, "GET", map)).flags, []);
+  assert.equal(
+    await f.db
+      .prepare("SELECT value FROM settings WHERE key='life_map_scene'")
+      .first(),
+    null,
+  );
+  assert.equal(
+    (await json(f, "GET", "/api/diary/" + note.id)).note.content,
+    note.content,
+  );
   const task = "/api/tasks/" + plan.id;
   const original = await json(
     f,
@@ -191,7 +224,7 @@ test("existing plans drive linked flags across Beijing midnight, reopening and t
   });
   const [reached] = (await json(f, "GET", map)).flags;
   assert.equal(reached.completedOn, "2026-10-14");
-  await json(f, "PATCH", path, { x: 0.8, version: original.version }, 409);
+  await json(f, "PATCH", path, { y: 0.8, version: original.version }, 409);
   await json(f, "PATCH", path, { diaryId: note.id, version: reached.version });
   const undo = await json(f, "PATCH", task, {
     version: done.version,
@@ -204,11 +237,12 @@ test("existing plans drive linked flags across Beijing midnight, reopening and t
     version: undo.version,
     done: true,
   });
+  await json(f, "POST", flags, place, 400);
   const other = await json(
     f,
     "POST",
     flags,
-    { ...place, taskId: plan.id },
+    { ...place, targetOn: "2026-10-14", taskId: plan.id },
     201,
   );
   assert.equal(other.completedOn, "2026-10-14");

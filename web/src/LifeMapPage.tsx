@@ -1,32 +1,16 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import {
-  BookOpen,
-  ChevronDown,
-  ChevronRight,
-  FlagTriangleRight,
-  Route,
-  X,
-} from "lucide-react";
+import { BookOpen, ChevronRight, Flag, Route } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import {
-  LIFE_MAP_SCENES,
   type Board,
   type LifeMap,
   type LifeMapFlag,
-  type LifeMapScene,
   type MapPoint,
 } from "../../shared/contracts";
 import { ApiError, request, jsonBody } from "./api";
-import { paintings } from "./life-map/MapArt";
-import MapCanvas, { type Placement } from "./life-map/MapCanvas";
+import { byDate } from "./life-map/geometry";
+import MapCanvas from "./life-map/MapCanvas";
 import FlagDialog from "./life-map/FlagDialog";
 import type { FlagChanges } from "./life-map/FlagForm";
 import "./life-map/life-map.css";
@@ -48,7 +32,7 @@ export default function LifeMapPage({
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const [placing, setPlacing] = useState<Placement>(null);
+  const [placing, setPlacing] = useState<LifeMapFlag | null>(null);
   const [selection, select] = useState<number | MapPoint | null>(null);
 
   // Reuse the board's focus and periodic refreshes, leaving open drafts alone.
@@ -109,29 +93,11 @@ export default function LifeMapPage({
       )
     );
 
-  const { scene, flags } = map;
-  const { Pennant, image, name } = paintings[scene];
+  const { flags } = map;
   const target =
     typeof selection === "number"
       ? flags.find((item) => item.id === selection)
       : selection;
-
-  async function changeScene(value: LifeMapScene) {
-    if (busy || value === scene) return;
-    setBusy(true);
-    try {
-      await request(mapPath + "/scene", {
-        method: "PUT",
-        body: jsonBody({ scene: value }),
-      });
-      setMap({ scene: value, flags });
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else onNotify((cause as Error).message, true);
-    } finally {
-      setBusy(false);
-    }
-  }
 
   async function saveFlag(flag: LifeMapFlag | null, changes: FlagChanges) {
     const url = mapPath + "/flags" + (flag ? "/" + flag.id : "");
@@ -142,7 +108,7 @@ export default function LifeMapPage({
     const next = flag
       ? flags.map((item) => (item.id === flag.id ? saved : item))
       : [...flags, saved];
-    setMap({ scene, flags: next });
+    setMap({ flags: next.sort(byDate) });
     if (!flag) select(saved.id);
     return saved;
   }
@@ -152,16 +118,16 @@ export default function LifeMapPage({
       method: "DELETE",
       body: jsonBody({ version: flag.version }),
     });
-    setMap({ scene, flags: flags.filter((item) => item.id !== flag.id) });
+    setMap({ flags: flags.filter((item) => item.id !== flag.id) });
     select(null);
   }
 
   async function place(point: MapPoint) {
     if (busy) return;
-    if (placing && placing !== "new") {
+    if (placing) {
       setBusy(true);
       try {
-        await saveFlag(placing, { x: point.x, y: point.y });
+        await saveFlag(placing, point);
       } catch (cause) {
         if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
         else if (
@@ -181,67 +147,13 @@ export default function LifeMapPage({
 
   return (
     <section className="life-map" aria-label="人生地图">
-      <header className="map-heading">
-        <h1>人生地图</h1>
-        <div className="map-tools">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              render={
-                <Button
-                  variant="outline"
-                  disabled={busy}
-                  aria-label={`切换背景，当前为${name}`}
-                />
-              }
-            >
-              <img src={image} alt="" />
-              {name}
-              <ChevronDown data-icon="inline-end" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="min-w-52"
-              aria-label="选择地图背景"
-            >
-              <DropdownMenuRadioGroup value={scene} onValueChange={changeScene}>
-                {LIFE_MAP_SCENES.map((value) => (
-                  <DropdownMenuRadioItem key={value} value={value} closeOnClick>
-                    <img
-                      className="aspect-video w-20 rounded-sm"
-                      src={paintings[value].image}
-                      alt=""
-                    />
-                    {paintings[value].name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            disabled={busy}
-            variant={placing ? "outline" : "default"}
-            onClick={() => setPlacing(placing ? null : "new")}
-          >
-            {placing ? (
-              <>
-                <X data-icon="inline-start" />
-                取消
-              </>
-            ) : (
-              <>
-                <FlagTriangleRight data-icon="inline-start" />
-                插旗
-              </>
-            )}
-          </Button>
-        </div>
-      </header>
       {readError}
       <MapCanvas
         map={map}
         busy={busy}
         placing={placing}
         onSelect={select}
+        onNotify={onNotify}
         onCancel={() => setPlacing(null)}
         onPlace={place}
       />
@@ -252,7 +164,7 @@ export default function LifeMapPage({
             我的足迹
           </h2>
           <ol>
-            {flags.map((flag, index) => (
+            {flags.map((flag) => (
               <li key={flag.id}>
                 <Button
                   variant="ghost"
@@ -263,11 +175,15 @@ export default function LifeMapPage({
                     select(flag.id);
                   }}
                 >
-                  <Pennant reached={!!flag.completedOn} />
+                  <Flag
+                    className="map-stop-icon"
+                    data-reached={!!flag.completedOn}
+                    aria-hidden="true"
+                  />
                   <span className="map-stop-content">
                     <span>{flag.title}</span>
                     <small>
-                      第 {index + 1} 站 ·{" "}
+                      {flag.targetOn} ·{" "}
                       {flag.completedOn ? flag.completedOn + " 达成" : "待达成"}
                     </small>
                   </span>
@@ -283,7 +199,6 @@ export default function LifeMapPage({
         <FlagDialog
           target={target}
           board={board}
-          scene={scene}
           onUnauthorized={onUnauthorized}
           onSave={saveFlag}
           onRemove={removeFlag}
@@ -293,7 +208,6 @@ export default function LifeMapPage({
               ? { diaryId: note.id, diaryDate: note.date }
               : { diaryId: null, diaryDate: null };
             setMap({
-              scene,
               flags: flags.map((item) =>
                 item.diaryId === note.id ? { ...item, ...link } : item,
               ),

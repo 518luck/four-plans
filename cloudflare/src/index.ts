@@ -19,12 +19,7 @@ import {
   saveMascotDiaryNote,
   savePersonalDiary,
 } from "./diaryNotes";
-import {
-  deleteLifeMapFlag,
-  loadLifeMap,
-  saveLifeMapFlag,
-  saveLifeMapScene,
-} from "./lifeMap";
+import { deleteLifeMapFlag, loadLifeMap, saveLifeMapFlag } from "./lifeMap";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   SKILL_PACKAGE_MAX_BYTES,
@@ -663,10 +658,6 @@ async function api(
   }
   if (path === "/api/life-map" && request.method === "GET")
     return json(await loadLifeMap(db));
-  if (path === "/api/life-map/scene" && request.method === "PUT") {
-    const { scene } = await input(request, ["scene"]);
-    return json(await saveLifeMapScene(db, scene, stamp));
-  }
   if (path === "/api/life-map/flags" && request.method === "POST")
     return json(await saveLifeMapFlag(db, request, now), 201);
   const flag = /^\/api\/life-map\/flags\/(\d+)$/.exec(path);

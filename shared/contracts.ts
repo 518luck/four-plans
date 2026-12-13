@@ -433,10 +433,8 @@ export interface DiaryCardPage {
   nextBefore: string | null;
 }
 
-export const LIFE_MAP_SCENES = ["jade", "moon", "atlas"] as const;
-export type LifeMapScene = (typeof LIFE_MAP_SCENES)[number];
 export interface MapPoint {
-  x: number;
+  targetOn: string;
   y: number;
 }
 export interface LifeMapFlag extends MapPoint {
@@ -450,7 +448,6 @@ export interface LifeMapFlag extends MapPoint {
   version: number;
 }
 export interface LifeMap {
-  scene: LifeMapScene;
   flags: LifeMapFlag[];
 }
 

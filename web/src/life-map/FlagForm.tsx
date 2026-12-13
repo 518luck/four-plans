@@ -21,22 +21,29 @@ import DatePicker from "../DatePicker";
 import SelectField from "../SelectField";
 
 export type FlagChanges = Partial<
-  Pick<LifeMapFlag, "title" | "x" | "y" | "taskId" | "diaryId" | "completedOn">
+  Pick<
+    LifeMapFlag,
+    "title" | "targetOn" | "y" | "taskId" | "diaryId" | "completedOn"
+  >
 >;
 
 export default function FlagForm({
   flag,
+  targetOn,
   board,
   busy,
   onSubmit,
   onCancel,
 }: {
   flag: LifeMapFlag | null;
+  targetOn: string;
   board: Board | null;
   busy: boolean;
   onSubmit: (values: FlagChanges) => void;
   onCancel: () => void;
 }) {
+  const [target, setTarget] = useState(targetOn);
+  const [validTarget, setValidTarget] = useState(true);
   const [title, setTitle] = useState(flag?.title ?? "");
   const [taskId, setTaskId] = useState(flag?.taskId ?? "");
   const [date, setDate] = useState(flag?.completedOn ?? null);
@@ -50,16 +57,22 @@ export default function FlagForm({
     options.push({ value: flag.taskId, label: flag.taskTitle! });
   const invalid = [...title.trim()].length > TASK_TITLE_LIMIT;
   const today = beijingDate();
+  const disabled =
+    busy ||
+    invalid ||
+    !title.trim() ||
+    !validTarget ||
+    (!taskId && !!date && !validDate);
 
   return (
     <form
       className="map-flag-form"
       onSubmit={(event) => {
         event.preventDefault();
-        if (busy || invalid || !title.trim() || (!taskId && date && !validDate))
-          return;
+        if (disabled) return;
         onSubmit({
           title: title.trim(),
+          targetOn: target,
           taskId: taskId || null,
           completedOn: taskId ? undefined : date,
         });
@@ -79,6 +92,15 @@ export default function FlagForm({
           />
           {invalid && <FieldError>目标最多 {TASK_TITLE_LIMIT} 个字</FieldError>}
         </Field>
+        <DatePicker
+          label="目标日期"
+          required
+          value={target}
+          min={targetOn < today ? targetOn : today}
+          disabled={busy || targetOn < today}
+          onChange={setTarget}
+          onValidityChange={setValidTarget}
+        />
         {!!options.length && (
           <Field className="gap-2">
             <FieldLabel htmlFor="flag-task">关联看板计划（选填）</FieldLabel>
@@ -136,7 +158,7 @@ export default function FlagForm({
         >
           取消
         </Button>
-        <Button type="submit" disabled={busy || invalid || !title.trim()}>
+        <Button type="submit" disabled={disabled}>
           {busy ? "正在保存…" : flag ? "保存修改" : "插上小旗"}
         </Button>
       </DialogFooter>

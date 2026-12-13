@@ -1,9 +1,7 @@
 import {
-  LIFE_MAP_SCENES,
   TASK_TITLE_LIMIT,
   type LifeMap,
   type LifeMapFlag,
-  type LifeMapScene,
 } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { input } from "./auth";
@@ -13,33 +11,17 @@ import { bad, HttpError, integer, parseDate, text } from "./domain";
 type DB = Pick<D1Database, "prepare">;
 
 const selectFlags = `
-  SELECT f.id, f.title, f.x, f.y, f.completed_on AS completedOn, f.version,
+  SELECT f.id, f.title, f.target_on AS targetOn, f.y, f.completed_on AS completedOn, f.version,
          t.id AS taskId, t.title AS taskTitle, d.id AS diaryId, d.date AS diaryDate
   FROM life_map_flags f
   LEFT JOIN tasks t ON t.id = f.task_id
   LEFT JOIN personal_diary_entries d ON d.id = f.diary_id AND ${trimmedDiaryContent} <> ''`;
 
 export async function loadLifeMap(db: DB): Promise<LifeMap> {
-  const scene = await db
-    .prepare("SELECT value FROM settings WHERE key='life_map_scene'")
-    .first<LifeMapScene>("value");
   const flags = await db
-    .prepare(selectFlags + " ORDER BY f.id")
+    .prepare(selectFlags + " ORDER BY f.target_on, f.id")
     .all<LifeMapFlag>();
-  return { scene: scene ?? "jade", flags: flags.results };
-}
-
-export async function saveLifeMapScene(db: DB, value: unknown, stamp: string) {
-  const scene = LIFE_MAP_SCENES.find((item) => item === value);
-  if (!scene) return bad("请选择地图背景");
-  await db
-    .prepare(
-      `INSERT INTO settings(key, value, updated_at) VALUES('life_map_scene', ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
-    )
-    .bind(scene, stamp)
-    .run();
-  return { scene };
+  return { flags: flags.results };
 }
 
 function coordinate(value: unknown) {
@@ -52,7 +34,14 @@ function flagChanged(): never {
   throw new HttpError(409, "这面小旗已在别处更新，请重新读取", "conflict");
 }
 
-const flagFields = ["title", "x", "y", "completedOn", "taskId", "diaryId"];
+const flagFields = [
+  "title",
+  "targetOn",
+  "y",
+  "completedOn",
+  "taskId",
+  "diaryId",
+];
 
 export async function saveLifeMapFlag(
   db: DB,
@@ -77,7 +66,10 @@ export async function saveLifeMapFlag(
   const title = text(body.title, previous?.title ?? "").trim();
   if (!title || [...title].length > TASK_TITLE_LIMIT)
     bad(`目标需要 1–${TASK_TITLE_LIMIT} 个字`);
-  const x = coordinate(body.x === undefined ? previous?.x : body.x);
+  const targetOn = text(body.targetOn, previous?.targetOn);
+  parseDate(targetOn);
+  if (targetOn !== previous?.targetOn && targetOn < beijingDate(now))
+    bad("只能在今天或未来插旗");
   const y = coordinate(body.y === undefined ? previous?.y : body.y);
   const taskId =
     body.taskId === undefined ? (previous?.taskId ?? null) : body.taskId;
@@ -120,18 +112,18 @@ export async function saveLifeMapFlag(
     if (!entry) bad("这篇日记不存在或已清空，请重新选择");
   }
 
-  const values = [title, x, y, completedOn, taskId, diaryId];
+  const values = [title, targetOn, y, completedOn, taskId, diaryId];
   const saved = await (
     previous
       ? db
           .prepare(
-            `UPDATE life_map_flags SET title=?, x=?, y=?, completed_on=?, task_id=?,
+            `UPDATE life_map_flags SET title=?, target_on=?, y=?, completed_on=?, task_id=?,
          diary_id=?, version=version+1 WHERE id=? AND version=? RETURNING id`,
           )
           .bind(...values, previous.id, previous.version)
       : db
           .prepare(
-            `INSERT INTO life_map_flags(title, x, y, completed_on, task_id, diary_id)
+            `INSERT INTO life_map_flags(title, target_on, y, completed_on, task_id, diary_id)
          VALUES (?, ?, ?, ?, ?, ?) RETURNING id`,
           )
           .bind(...values)

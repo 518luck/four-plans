@@ -31,7 +31,6 @@ import { FieldError } from "@/components/ui/field";
 import {
   type Board,
   type LifeMapFlag,
-  type LifeMapScene,
   type MapPoint,
   type PersonalDiaryNote,
 } from "../../../shared/contracts";
@@ -40,12 +39,10 @@ import { ApiError } from "../api";
 import DiaryPage, { DiaryExcerpt } from "../DiaryPage";
 import DiaryGallery from "../DiaryGallery";
 import FlagForm, { type FlagChanges } from "./FlagForm";
-import { paintings } from "./MapArt";
 
 type Props = {
   target: LifeMapFlag | MapPoint;
   board: Board | null;
-  scene: LifeMapScene;
   onSave: (flag: LifeMapFlag | null, data: FlagChanges) => Promise<LifeMapFlag>;
   onDiarySaved: (note: PersonalDiaryNote) => void;
   onRemove: (flag: LifeMapFlag) => Promise<void>;
@@ -59,7 +56,6 @@ type Props = {
 export default function FlagDialog({
   target,
   board,
-  scene,
   onSave,
   onDiarySaved,
   onRemove,
@@ -69,7 +65,6 @@ export default function FlagDialog({
   onUnauthorized,
   onNotify,
 }: Props) {
-  const { image, Pennant } = paintings[scene];
   const flag = "id" in target ? target : null;
   const [editing, setEditing] = useState(!flag);
   const [diary, setDiary] = useState<"choose" | "write" | "read" | null>(null);
@@ -91,7 +86,7 @@ export default function FlagDialog({
     try {
       const saved = await onSave(
         flag,
-        flag ? changes : { x: target.x, y: target.y, ...changes },
+        flag ? changes : { y: target.y, ...changes },
       );
       if (!flag?.completedOn && saved.completedOn)
         onNotify("目标已达成，小旗变成了金色");
@@ -143,24 +138,10 @@ export default function FlagDialog({
             : dialog.current
         }
       >
-        <div
-          className="map-flag-banner"
-          data-scene={scene}
-          style={{
-            backgroundImage: `url(${image})`,
-            backgroundPosition: `${target.x * 100}% ${target.y * 100}%`,
-          }}
-        >
-          <span
-            style={{ left: `clamp(26px, ${target.x * 100}%, 100% - 84px)` }}
-            data-reached={!!flag?.completedOn}
-          >
-            <Pennant reached={!!flag?.completedOn} />
-          </span>
-        </div>
         <DialogHeader>
           {!editing && flag && (
             <div className="map-flag-date" data-reached={!!flag.completedOn}>
+              {flag.targetOn} 目标 ·{" "}
               {flag.completedOn ? (
                 <>
                   <Trophy />
@@ -188,6 +169,7 @@ export default function FlagDialog({
         {editing ? (
           <FlagForm
             flag={flag}
+            targetOn={target.targetOn}
             board={board}
             busy={busy}
             onCancel={() => {
