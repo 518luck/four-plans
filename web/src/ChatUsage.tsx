@@ -3,7 +3,6 @@ import { Button } from "@/components/ui/button";
 import {
   Popover,
   PopoverContent,
-  PopoverDescription,
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
@@ -26,6 +25,14 @@ import {
 import { LLM_PROVIDERS } from "./llmProviders";
 
 const format = new Intl.NumberFormat("zh-CN").format;
+const compact = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+}).format;
+const panel =
+  "w-fit max-w-[calc(100vw-1rem)] gap-2 rounded-xl px-3.5 py-3 text-[13px] tabular-nums";
+const row =
+  "flex items-center justify-between gap-6 [&_dt]:text-muted-foreground";
 type ChatModels = ReturnType<typeof getChatModels>;
 
 // Share a lookup across chats and model switches until provider settings change.
@@ -93,6 +100,7 @@ export function ChatContextMeter({
   );
   const usage = messages.at(-1)?.usage;
   const value = (estimated ? "约 " : "") + label;
+  if (tokens === undefined && !contextWindow && !inputTokenLimit) return null;
   return (
     <Popover>
       <PopoverTrigger
@@ -103,9 +111,9 @@ export function ChatContextMeter({
             size="xs"
             className="chat-context"
             aria-label={
-              percent === undefined ? "查看用量" : "上下文占用 " + value
+              percent === undefined ? "查看上下文" : "上下文占用 " + value
             }
-            title="查看上下文和本轮用量"
+            title="查看上下文和生成速度"
           />
         }
       >
@@ -118,97 +126,108 @@ export function ChatContextMeter({
             } as CSSProperties
           }
         />
-        {percent === undefined ? "用量" : value}
+        {percent !== undefined && <span>{value}</span>}
       </PopoverTrigger>
-      <PopoverContent side="top" className="w-64 gap-2 tabular-nums">
-        <PopoverTitle className="flex items-center gap-2">
-          上下文
-          {catalogWindow && (
-            <span
-              className="text-xs font-normal text-muted-foreground"
-              title="窗口来自 Pi 模型目录或预设资料"
-            >
-              参考窗口
-            </span>
+      <PopoverContent side="top" sideOffset={8} className={panel}>
+        <PopoverTitle className="sr-only">上下文与生成速度</PopoverTitle>
+        {usage && <TurnSummary usage={usage} />}
+        <dl className="grid gap-1.5">
+          {(tokens !== undefined || contextWindow) && (
+            <div className={row}>
+              <dt>{tokens === undefined ? "窗口" : "上下文"}</dt>
+              <dd>
+                {estimated && "约 "}
+                {tokens !== undefined && (
+                  <span title={format(tokens) + " tokens"}>
+                    {compact(tokens)}
+                  </span>
+                )}
+                {tokens !== undefined && contextWindow && (
+                  <span className="text-muted-foreground"> / </span>
+                )}
+                {contextWindow && (
+                  <span title={format(contextWindow) + " tokens"}>
+                    {compact(contextWindow)}
+                  </span>
+                )}
+                {(tokens === undefined || !contextWindow) && " tokens"}
+                {catalogWindow && (
+                  <span
+                    className="ml-1.5 text-xs text-muted-foreground"
+                    title="窗口来自 Pi 模型目录或预设资料"
+                  >
+                    参考
+                  </span>
+                )}
+              </dd>
+            </div>
           )}
-          {percent !== undefined && <span className="ml-auto">{value}</span>}
-        </PopoverTitle>
-        {tokens !== undefined ? (
-          <div>
-            {estimated && "约 "}
-            {format(tokens)}
-            {contextWindow && " / " + format(contextWindow)} Tokens
-          </div>
-        ) : (
-          contextWindow && <div>模型窗口 {format(contextWindow)} Tokens</div>
-        )}
-        {!contextWindow && (
-          <PopoverDescription>
-            {inputTokenLimit
-              ? "最大输入 " + format(inputTokenLimit) + " Tokens"
-              : "未获取到模型窗口"}
-          </PopoverDescription>
-        )}
-        {usage ? (
-          <>
-            <Separator />
-            <TurnSummary usage={usage} />
-          </>
-        ) : (
-          messages.length > 0 && (
-            <PopoverDescription>这条回复未记录用量</PopoverDescription>
-          )
-        )}
+          {!contextWindow && inputTokenLimit && (
+            <div className={row}>
+              <dt>最大输入</dt>
+              <dd title={format(inputTokenLimit) + " tokens"}>
+                {compact(inputTokenLimit)} tokens
+              </dd>
+            </div>
+          )}
+        </dl>
       </PopoverContent>
     </Popover>
   );
 }
 
-function turnTotal({ turn }: ChatUsage) {
-  return turn
-    ? (turn.partial ? "≥ " : "") + format(turn.totalTokens) + " Tokens"
-    : "未返回用量";
+function turnTotal(turn: NonNullable<ChatUsage["turn"]>) {
+  return (turn.partial ? "≥ " : "") + format(turn.totalTokens) + " tokens";
 }
 
 function TurnSummary({ usage }: { usage: ChatUsage }) {
-  const { timing } = usage;
+  const { timing, turn } = usage;
   const speed = outputSpeed(usage);
+  const first = timing?.firstTextMs;
   return (
     <>
-      <div className="flex justify-between font-medium">
-        本轮用量<span>{turnTotal(usage)}</span>
-      </div>
-      {timing && (
-        <dl className="flex justify-between gap-2 text-xs [&_dt]:text-muted-foreground [&_dd]:mt-1 [&_dd]:text-sm">
-          {timing.firstTextMs !== undefined && (
-            <div>
-              <dt title="从服务端开始处理到收到首段可见文字">首字</dt>
-              <dd>{formatDuration(timing.firstTextMs)}</dd>
-            </div>
-          )}
-          {speed !== undefined && (
-            <div>
-              <dt title="本轮输出 Token ÷ 总耗时，含等待和工具调用">均速</dt>
-              <dd>{speed.toFixed(1)} tok/s</dd>
-            </div>
-          )}
-          <div>
-            <dt>总耗时</dt>
-            <dd>{formatDuration(timing.elapsedMs)}</dd>
+      {(first !== undefined || speed !== undefined) && (
+        <>
+          <div className="flex items-center justify-between gap-3 whitespace-nowrap font-medium">
+            {first !== undefined && (
+              <span title="从服务端开始处理到收到首段可见文字">
+                <span className="font-normal text-muted-foreground">首字 </span>
+                {formatDuration(first)}
+              </span>
+            )}
+            {first !== undefined && speed !== undefined && (
+              <span aria-hidden="true" className="text-muted-foreground">
+                ·
+              </span>
+            )}
+            {speed !== undefined && (
+              <span title="平均输出速度，含等待和工具调用">
+                {speed.toFixed(1)}{" "}
+                <span className="font-normal text-muted-foreground">tok/s</span>
+              </span>
+            )}
           </div>
-        </dl>
+          <Separator />
+        </>
       )}
-      {usage.turn?.partial && (
-        <PopoverDescription>仅统计已上报的请求</PopoverDescription>
+      {turn && (
+        <dl className={row}>
+          <dt>本轮</dt>
+          <dd title={turn.partial ? "仅统计已上报的请求" : undefined}>
+            {turnTotal(turn)}
+          </dd>
+        </dl>
       )}
     </>
   );
 }
 
 export function TurnUsage({ usage }: { usage: ChatUsage }) {
-  const { turn } = usage;
-  const total = turnTotal(usage);
-  if (!turn && !usage.timing) return <span className="ml-2">{total}</span>;
+  const { turn, timing } = usage;
+  const summary = turn
+    ? turnTotal(turn)
+    : timing && formatDuration(timing.elapsedMs);
+  if (!summary) return null;
   return (
     <Popover>
       <PopoverTrigger
@@ -217,20 +236,19 @@ export function TurnUsage({ usage }: { usage: ChatUsage }) {
             type="button"
             variant="ghost"
             size="xs"
-            aria-label={"本轮用量 " + total}
-            title="查看本轮用量和速度"
+            aria-label={"本轮 " + summary}
+            title="查看 Token 明细和生成速度"
           />
         }
       >
-        {total}
+        {summary}
       </PopoverTrigger>
-      <PopoverContent side="top" className="w-64 gap-2 tabular-nums">
-        <PopoverTitle className="sr-only">本轮用量明细</PopoverTitle>
+      <PopoverContent side="top" sideOffset={8} className={panel}>
+        <PopoverTitle className="sr-only">本轮明细</PopoverTitle>
         <TurnSummary usage={usage} />
-        {turn && (
-          <>
-            <Separator />
-            <dl className="grid grid-cols-[1fr_auto] gap-y-1 [&_dd]:text-right [&_dt]:text-muted-foreground">
+        <dl className="grid grid-cols-[1fr_auto] gap-x-6 gap-y-1.5 [&_dd]:text-right [&_dt]:text-muted-foreground">
+          {turn && (
+            <>
               <dt>输入（未缓存）</dt>
               <dd>{format(turn.input)}</dd>
               {turn.cacheRead > 0 && (
@@ -247,9 +265,15 @@ export function TurnUsage({ usage }: { usage: ChatUsage }) {
               )}
               <dt>输出</dt>
               <dd>{format(turn.output)}</dd>
-            </dl>
-          </>
-        )}
+            </>
+          )}
+          {timing && (
+            <>
+              <dt>总耗时</dt>
+              <dd>{formatDuration(timing.elapsedMs)}</dd>
+            </>
+          )}
+        </dl>
       </PopoverContent>
     </Popover>
   );

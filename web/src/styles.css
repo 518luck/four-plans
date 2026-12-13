@@ -1280,6 +1280,7 @@ summary {
   color: var(--muted);
   border-radius: 999px;
   padding-inline: 6px;
+  min-width: 30px;
   height: 32px;
 }
 @property --chat-usage {
@@ -1288,11 +1289,14 @@ summary {
   initial-value: 0%;
 }
 .chat-context-ring {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   border-radius: 50%;
-  background: conic-gradient(currentColor var(--chat-usage), var(--border) 0);
-  mask: radial-gradient(circle, transparent 3.5px, black 4px);
+  background: conic-gradient(
+    currentColor var(--chat-usage),
+    color-mix(in srgb, currentColor 35%, transparent) 0
+  );
+  mask: radial-gradient(circle, transparent 4.5px, black 5px);
   transition: --chat-usage 180ms ease-out;
 }
 .chat-model-summary {
@@ -1317,7 +1321,7 @@ summary {
   transition: color 180ms ease-out;
 }
 @container (max-width: 450px) {
-  .chat-context-ring {
+  .chat-context-ring:not(:only-child) {
     display: none;
   }
   .chat-context {
