@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { useReducedMotion } from "motion/react";
-import type { BoopFace } from "boopface";
+import { SKINS, type BoopFace, type BoopFaceSkin } from "boopface";
 import {
   ChevronDown,
   ChevronRight,
@@ -40,6 +40,7 @@ import {
   sceneOptions,
   startActivity,
   type Expression,
+  type ExpressionAction,
   type ExpressionRule,
 } from "./mascotExpressions";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
@@ -149,27 +150,65 @@ function timing(item: Expression, value: number, reduced: boolean) {
   }
 }
 
-function ExpressionEditor({
-  appearance,
-  theme,
+// Static eye silhouettes keep the grid readable without mounting a renderer per card.
+const eyes: Partial<Record<ExpressionAction, string>> = {
+  success: "M2 9a5 5 0 0 1 10 0zm12 0a5 5 0 0 1 10 0z",
+  love: "M13 13C-3 4 9-4 13 3C17-4 29 4 13 13",
+  wink: "M2 9a5 5 0 0 1 10 0zm12-2a5 5 0 1 0 10 0a5 5 0 1 0-10 0",
+  sleep: "M2 6h10a5 4 0 0 1-10 0m12 0h10a5 4 0 0 1-10 0",
+  angry: "M2 3l10 4A5 5 0 0 1 2 3m22 0L14 7a5 5 0 0 0 10-4",
+  inspect: "M2 6h10v3H2zm12 0h10v3H14z",
+  listening: "M6 7a7 7 0 1 0 14 0a7 7 0 1 0-14 0",
+  input: "M12 0h2v14h-2z",
+};
+
+function StillFace({
+  skin,
+  action,
+}: {
+  skin: BoopFaceSkin | null;
+  action: ExpressionAction;
+}) {
+  const background = skin
+    ? `radial-gradient(ellipse at 30% 12%, ${SKINS[skin].base.join(", ")})`
+    : "#08090b";
+  return (
+    <span
+      aria-hidden="true"
+      className="relative mt-1 grid h-8 w-9 place-items-center rounded-[40%] shadow-inner"
+      style={{ background }}
+    >
+      <span
+        className="absolute -top-1.5 size-1.5 rounded-full"
+        style={{ background }}
+      />
+      <svg viewBox="0 0 26 14" className="size-6 fill-white drop-shadow-sm">
+        {eyes[action] ? (
+          <path d={eyes[action]} />
+        ) : (
+          <>
+            <ellipse cx="7" cy="7" rx="5" ry="5.5" />
+            <ellipse cx="19" cy="7" rx="5" ry="5.5" />
+          </>
+        )}
+      </svg>
+    </span>
+  );
+}
+
+function AnimatedFace({
+  skin,
   item,
-  playing,
-  onPlay,
+  value,
   onStop,
-}: Props & {
+}: {
+  skin: BoopFaceSkin | null;
   item: Expression;
-  playing: boolean;
-  onPlay: () => void;
+  value: number;
   onStop: (item: Expression) => void;
 }) {
   const face = useRef<BoopFace>(null);
   const action = item.value;
-  const value = appearance.expressions[action] ?? item.initial;
-  const rule = appearance.rules[action] ?? defaultRule(action);
-  const range = expressionRange(item);
-  const { label, text, hint } = timing(item, value, !!useReducedMotion());
-  const previewLabel = (playing ? "停止" : "预览") + item.label;
-
   useLayoutEffect(() => {
     const avatar = face.current!;
     avatar.setView("3d");
@@ -178,7 +217,6 @@ function ExpressionEditor({
   }, []);
 
   useEffect(() => {
-    if (!playing) return;
     const avatar = face.current!;
     let frame: number;
     let stop: (() => void) | undefined;
@@ -200,7 +238,44 @@ function ExpressionEditor({
       cancelAnimationFrame(frame);
       stop?.();
     };
-  }, [playing, item, action, value, onStop]);
+  }, [item, action, value, onStop]);
+
+  return (
+    <boop-face
+      ref={face}
+      size="48"
+      skin={skin ?? undefined}
+      motion="auto"
+      wake-on="manual"
+      color="#08090b"
+      className="pointer-events-none"
+      aria-hidden="true"
+    />
+  );
+}
+
+function ExpressionEditor({
+  appearance,
+  theme,
+  reduced,
+  item,
+  playing,
+  onPlay,
+  onStop,
+}: Props & {
+  reduced: boolean;
+  item: Expression;
+  playing: boolean;
+  onPlay: () => void;
+  onStop: (item: Expression) => void;
+}) {
+  const skin = appearance.skins[theme];
+  const action = item.value;
+  const value = appearance.expressions[action] ?? item.initial;
+  const rule = appearance.rules[action] ?? defaultRule(action);
+  const range = expressionRange(item);
+  const { label, text, hint } = timing(item, value, reduced);
+  const previewLabel = (playing ? "停止" : "预览") + item.label;
 
   function reset() {
     if (playing) onStop(item);
@@ -222,27 +297,22 @@ function ExpressionEditor({
     <Field
       orientation="horizontal"
       aria-label={item.label}
-      className="min-w-0 flex-col gap-1 rounded-xl border border-border bg-card px-3 py-2 @min-[540px]/field-group:flex-row @min-[540px]/field-group:gap-3"
+      className="min-w-0 flex-col gap-0 rounded-lg border border-border bg-card px-3 py-1.5 @min-[488px]/field-group:flex-row @min-[488px]/field-group:gap-2"
     >
       <Button
         type="button"
         variant="ghost"
-        className="relative size-16 p-0"
+        className="relative size-12 p-0"
         aria-label={previewLabel}
         title={previewLabel}
         onClick={() => (playing ? onStop(item) : onPlay())}
       >
-        <boop-face
-          ref={face}
-          size="64"
-          skin={appearance.skins[theme] ?? undefined}
-          motion="auto"
-          wake-on="manual"
-          color="#08090b"
-          className="pointer-events-none"
-          aria-hidden="true"
-        />
-        <span className="absolute -right-0.5 bottom-0 grid size-5 place-items-center rounded-full border border-border bg-background shadow-xs">
+        {playing ? (
+          <AnimatedFace skin={skin} item={item} value={value} onStop={onStop} />
+        ) : (
+          <StillFace skin={skin} action={action} />
+        )}
+        <span className="absolute -right-0.5 bottom-0 grid size-4 place-items-center rounded-full border border-border bg-background shadow-xs">
           {playing ? (
             <Square className="size-2.5" fill="currentColor" />
           ) : (
@@ -260,7 +330,7 @@ function ExpressionEditor({
             onCheckedChange={(enabled) => configure({ ...rule, enabled })}
           />
         </div>
-        <div className="mt-1 flex items-center justify-between gap-1">
+        <div className="flex items-center justify-between gap-1">
           <span className="text-xs text-muted-foreground tabular-nums">
             {hint}
           </span>
@@ -270,7 +340,7 @@ function ExpressionEditor({
               title={label}
             >
               {item.kind === "hold" && (
-                <span className="hidden @min-[540px]/field-group:inline">
+                <span className="hidden @min-[488px]/field-group:inline">
                   停留{" "}
                 </span>
               )}
@@ -280,7 +350,7 @@ function ExpressionEditor({
         </div>
         {range && (
           <Slider
-            className="flex h-7 items-center"
+            className="flex h-5 items-center [&_[data-slot=slider-thumb]]:size-3.5"
             aria-label={item.label + label}
             aria-valuetext={text}
             {...range}
@@ -330,7 +400,7 @@ export default function MascotExpressionPanel(props: Props) {
       open={open}
       onOpenChange={(next) => {
         setOpen(next);
-        setPlaying(next && !reduced ? expressions : []);
+        if (!next) setPlaying([]);
       }}
     >
       <div className="flex items-center gap-2">
@@ -340,19 +410,15 @@ export default function MascotExpressionPanel(props: Props) {
           <span className="hidden @min-[440px]:inline"> · 自动保存到本机</span>
         </span>
         <div className="ms-auto flex items-center gap-1">
-          {open && (
+          {playing.length > 0 && (
             <Button
               variant="link"
               type="button"
               size="sm"
-              onClick={() => setPlaying(playing.length ? [] : expressions)}
+              onClick={() => setPlaying([])}
             >
-              {playing.length ? (
-                <Square data-icon="inline-start" />
-              ) : (
-                <Play data-icon="inline-start" />
-              )}
-              {playing.length ? "停止全部" : "全部预览"}
+              <Square data-icon="inline-start" />
+              停止全部
             </Button>
           )}
           <CollapsibleTrigger
@@ -368,13 +434,13 @@ export default function MascotExpressionPanel(props: Props) {
       </div>
       <CollapsibleContent>
         <p className="pt-2 text-xs leading-relaxed text-muted-foreground">
-          开关控制实际触发，关闭后仍可预览。同一场景有多种表情时随机播放一种。
-          {reduced && "已开启减少动态效果，需手动预览，每个动作只播放一次。"}
+          点击头像预览。开关控制实际触发，同一场景随机播放一种已启用的表情。
+          {reduced && "已开启减少动态效果，每个动作只播放一次。"}
         </p>
         {expressionGroups.map(({ label, items }) => {
           const active = items.some((item) => playing.includes(item));
           return (
-            <section key={label} aria-label={label} className="pt-4">
+            <section key={label} aria-label={label} className="pt-3">
               <div className="flex items-center justify-between">
                 <h3 className="text-sm font-medium">{label}</h3>
                 <Button
@@ -386,7 +452,7 @@ export default function MascotExpressionPanel(props: Props) {
                     setPlaying((current) =>
                       active
                         ? current.filter((item) => !items.includes(item))
-                        : [...current, ...items],
+                        : items,
                     )
                   }
                 >
@@ -398,12 +464,13 @@ export default function MascotExpressionPanel(props: Props) {
                   {active ? "停止本组" : "预览本组"}
                 </Button>
               </div>
-              <FieldGroup className="grid grid-cols-2 gap-2 pt-2 @min-[810px]:grid-cols-3">
+              <FieldGroup className="grid grid-cols-2 gap-2 pt-1.5 @min-[740px]:grid-cols-3 @min-[992px]:grid-cols-4">
                 {items.map((item) => (
                   <ExpressionEditor
                     key={item.value}
                     {...props}
                     item={item}
+                    reduced={!!reduced}
                     playing={playing.includes(item)}
                     onPlay={() => setPlaying((current) => [...current, item])}
                     onStop={stop}
