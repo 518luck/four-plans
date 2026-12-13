@@ -262,11 +262,21 @@ export interface AiChatSkillSummary extends AiChatSkillMetadata {
 export interface AiChatSkillInput extends AiChatSkillMetadata {
   instructions: string;
 }
-export interface ClawHubSkill {
-  owner: string;
-  slug: string;
+export type SkillReference =
+  | { source: "clawhub"; owner: string; slug: string }
+  | { source: "skills.sh"; publisher: string; slug: string }
+  | { source: "github"; repo: string; ref: string; path: string };
+
+export interface MarketSkill {
+  reference: SkillReference;
   displayName: string;
   summary: string;
+  count?: number;
+}
+
+export interface SkillPage {
+  skills: MarketSkill[];
+  nextCursor?: string;
 }
 export interface AiChatSkillPreview {
   name: string;

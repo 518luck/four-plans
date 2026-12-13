@@ -56,6 +56,7 @@ export default function ChatMorePanel({
   selectedRoleId?: string;
   onUnauthorized: () => void;
 }) {
+  const [marketOpen, setMarketOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const [searches, setSearches] = useState({
     tools: "",
@@ -133,7 +134,9 @@ export default function ChatMorePanel({
               </TabsTrigger>
             ))}
           </TabsList>
-          {tab !== "schedule" && searchField}
+          {tab !== "schedule" &&
+            !(tab === "skills" && marketOpen) &&
+            searchField}
         </div>
         <TabsContent value="tools" keepMounted>
           <AiChatToolsPanel
@@ -154,6 +157,8 @@ export default function ChatMorePanel({
           <AiChatSkillsPanel
             visible={visible && tab === "skills"}
             search={searches.skills}
+            marketOpen={marketOpen}
+            setMarketOpen={setMarketOpen}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>

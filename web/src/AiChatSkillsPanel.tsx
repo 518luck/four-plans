@@ -35,10 +35,14 @@ type SkillAction = "创建" | "导入" | "启用" | "停用";
 export default function AiChatSkillsPanel({
   visible,
   search,
+  marketOpen,
+  setMarketOpen,
   onUnauthorized,
 }: {
   visible: boolean;
   search: string;
+  marketOpen: boolean;
+  setMarketOpen: (open: boolean) => void;
   onUnauthorized: () => void;
 }) {
   const headingId = useId();
@@ -52,7 +56,6 @@ export default function AiChatSkillsPanel({
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [draft, setDraft] = useState<AiChatSkillInput | null>(null);
-  const [discovering, setDiscovering] = useState(false);
   const [saving, setSaving] = useState<SkillAction | null>(null);
   const matches = skills?.filter(({ name, description }) =>
     matchesCatalog(search, name, description),
@@ -104,6 +107,16 @@ export default function AiChatSkillsPanel({
     setError("");
   }
 
+  if (marketOpen && skills)
+    return visible ? (
+      <SkillDiscovery
+        skills={skills}
+        onClose={() => setMarketOpen(false)}
+        onUnauthorized={onUnauthorized}
+        onImported={(saved) => applySkill("导入", saved)}
+      />
+    ) : null;
+
   return (
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
@@ -151,25 +164,14 @@ export default function AiChatSkillsPanel({
             onClick={() => {
               setError("");
               setStatus("");
-              setDiscovering(true);
+              setMarketOpen(true);
             }}
             disabled={Boolean(saving) || skills === null}
           >
-            <Compass data-icon="inline-start" aria-hidden="true" /> 发现技能
+            <Compass data-icon="inline-start" aria-hidden="true" /> 技能市场
           </Button>
         </div>
       </header>
-      {visible && discovering && skills && (
-        <SkillDiscovery
-          skills={skills}
-          onClose={() => setDiscovering(false)}
-          onUnauthorized={onUnauthorized}
-          onImported={(saved) => {
-            applySkill("导入", saved);
-            setDiscovering(false);
-          }}
-        />
-      )}
       {visible && draft && (
         <Modal title="创建技能" onClose={closeEditor} wide>
           <form
@@ -308,7 +310,7 @@ export default function AiChatSkillsPanel({
             </EmptyMedia>
             <EmptyTitle>还没有技能</EmptyTitle>
             <EmptyDescription>
-              点「发现技能」在线查找并导入，也可以上传 SKILL.md 或自己创建。
+              点「技能市场」在线查找并导入，也可以上传 SKILL.md 或自己创建。
             </EmptyDescription>
           </EmptyHeader>
         </Empty>

@@ -43,7 +43,8 @@ import type {
   AiChatSkillInput,
   AiChatSkillPreview,
   AiChatSkillSummary,
-  ClawHubSkill,
+  SkillReference,
+  SkillPage,
   AiChatTool,
   AiChatToolPatch,
   AiChatSendInput,
@@ -406,21 +407,20 @@ export async function listAiChatSkills(signal: AbortSignal) {
   return skills;
 }
 
-export async function discoverSkills(q: string, signal: AbortSignal) {
-  const { skills } = await request<{ skills: ClawHubSkill[] }>(
-    `${AI_CHAT_SKILLS_PATH}/discover?${new URLSearchParams({ q })}`,
-    { signal },
-  );
-  return skills;
-}
-
-export function previewSkill(
-  { owner, slug }: ClawHubSkill,
+export function discoverSkills(
+  params: Record<string, string>,
   signal: AbortSignal,
 ) {
-  return request<AiChatSkillPreview>(
-    `${AI_CHAT_SKILLS_PATH}/preview?${new URLSearchParams({ owner, slug })}`,
+  return request<SkillPage>(
+    `${AI_CHAT_SKILLS_PATH}/discover?${new URLSearchParams(params)}`,
     { signal },
+  );
+}
+
+export function previewSkill(reference: SkillReference, signal: AbortSignal) {
+  return request<AiChatSkillPreview>(
+    `${AI_CHAT_SKILLS_PATH}/preview?${new URLSearchParams(reference)}`,
+    { signal, timeoutMs: 20_000 },
   );
 }
 

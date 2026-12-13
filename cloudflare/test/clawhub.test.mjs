@@ -3,8 +3,8 @@ import { test } from "node:test";
 import { fixture } from "./fixture.mjs";
 
 const skills = "/api/chat/skills";
-const discover = skills + "/discover";
-const preview = skills + "/preview?owner=team-b&slug=review";
+const discover = skills + "/discover?source=clawhub";
+const preview = skills + "/preview?source=clawhub&owner=team-b&slug=review";
 
 test("ClawHub discovery and preview are read-only, import uses the reviewed SKILL.md", async (t) => {
   const markdown =
@@ -46,8 +46,7 @@ test("ClawHub discovery and preview are read-only, import uses the reviewed SKIL
     return response.json();
   };
   const entry = {
-    owner: "team-a",
-    slug: "review",
+    reference: { source: "clawhub", owner: "team-a", slug: "review" },
     displayName: "Weekly Review",
     summary: "整理周报",
   };
@@ -55,9 +54,12 @@ test("ClawHub discovery and preview are read-only, import uses the reviewed SKIL
   assert.equal(calls[0].url.searchParams.get("sort"), "downloads");
   const q = "周报 & plans";
   assert.deepEqual(
-    await search(discover + "?" + new URLSearchParams({ q: " " + q + " " })),
+    await search(discover + "&" + new URLSearchParams({ q: " " + q + " " })),
     {
-      skills: [entry, { ...entry, owner: "team-b" }],
+      skills: [
+        entry,
+        { ...entry, reference: { ...entry.reference, owner: "team-b" } },
+      ],
     },
   );
   assert.equal(calls[1].url.searchParams.get("q"), q);
@@ -102,11 +104,11 @@ test("ClawHub rejects invalid references and handles unavailable or incompatible
   });
   await f.setup();
   for (const path of [
-    discover + "?q=" + "a".repeat(101),
-    skills + "/preview?slug=review",
-    skills + "/preview?owner=team-b&slug=..",
-    skills + "/preview?owner=team-b&slug=a%2Fb",
-    skills + "/preview?owner=https://example.org&slug=review",
+    discover + "&q=" + "a".repeat(101),
+    skills + "/preview?source=clawhub&slug=review",
+    skills + "/preview?source=clawhub&owner=team-b&slug=..",
+    skills + "/preview?source=clawhub&owner=team-b&slug=a%2Fb",
+    skills + "/preview?source=clawhub&owner=https://example.org&slug=review",
   ])
     assert.equal((await f.send("GET", path)).status, 400);
   assert.equal(calls, 0);
@@ -131,4 +133,38 @@ test("ClawHub rejects invalid references and handles unavailable or incompatible
   assert.equal(unavailable.status, 429);
   assert.match((await unavailable.json()).error, /15 秒/);
   assert.deepEqual(await (await f.send("GET", skills)).json(), { skills: [] });
+});
+
+test("ClawHub keeps the sort, category and cursor across short pages", async (t) => {
+  const cursor = '{"token":"a+b&c"}';
+  const f = await fixture(t, {
+    outboundService(request) {
+      const p = new URL(request.url).searchParams;
+      assert.equal(p.get("sort"), "newest");
+      assert.equal(p.get("category"), "development");
+      assert.equal(p.get("nonSuspiciousOnly"), "true");
+      assert.ok(Number(p.get("limit")) > 12);
+      if (!p.has("cursor"))
+        return Response.json({ items: [], nextCursor: cursor });
+      assert.equal(p.get("cursor"), cursor);
+      return Response.json({
+        items: [
+          { ownerHandle: "author", slug: "review", stats: { downloads: 32 } },
+        ],
+        nextCursor: null,
+      });
+    },
+  });
+  await f.setup();
+  const path = discover + "&sort=newest&category=development";
+  const first = await (await f.send("GET", path)).json();
+  assert.deepEqual(first, { skills: [], nextCursor: cursor });
+  const next = await (
+    await f.send(
+      "GET",
+      path + "&" + new URLSearchParams({ cursor: first.nextCursor }),
+    )
+  ).json();
+  assert.equal(next.skills[0].count, 32);
+  assert.equal(next.nextCursor, undefined);
 });

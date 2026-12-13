@@ -29,8 +29,7 @@ const missing = { providerId: "removed", model: "other" };
 test("online skills use the selected publisher and import only the previewed file", async (t) => {
   const query = "复盘 & 周报";
   const result = {
-    owner: "team",
-    slug: "review",
+    reference: { source: "clawhub", owner: "team", slug: "review" },
     displayName: "Review",
     summary: "周报",
   };
@@ -56,16 +55,18 @@ test("online skills use the selected publisher and import only the previewed fil
     });
   });
   const { signal } = new AbortController();
-  const [skill] = await discoverSkills(query, signal);
-  const preview = await previewSkill(skill, signal);
+  const {
+    skills: [skill],
+  } = await discoverSkills({ source: "clawhub", q: query }, signal);
+  const preview = await previewSkill(skill.reference, signal);
   assert.deepEqual(calls, [
-    ["GET", "/api/chat/skills/discover", { q: query }, undefined],
     [
       "GET",
-      "/api/chat/skills/preview",
-      { owner: "team", slug: "review" },
+      "/api/chat/skills/discover",
+      { source: "clawhub", q: query },
       undefined,
     ],
+    ["GET", "/api/chat/skills/preview", result.reference, undefined],
   ]);
   await importAiChatSkill(preview.markdown);
   assert.deepEqual(calls[2], [

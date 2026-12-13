@@ -417,8 +417,7 @@
   overflow-wrap: anywhere;
 }
 
-.skill-discovery h3,
-.skill-results h4 {
+.skill-discovery h3 {
   font-size: 15px;
   font-weight: 600;
 }
@@ -440,53 +439,58 @@
   vertical-align: -1px;
 }
 
-.skill-results-heading {
+.skill-market {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.skill-market .ai-chat-catalog-heading {
+  margin-bottom: 0;
+}
+
+.skill-market [data-slot="input-group"] {
+  background: var(--surface);
+}
+
+.skill-filters,
+.skill-links {
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+
+.skill-filters {
   justify-content: space-between;
-  gap: 8px;
-  margin-top: 20px;
-  margin-bottom: 10px;
 }
 
-.skill-results,
-.skill-discovery pre {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
+.skill-filters [aria-pressed="true"] {
+  background: var(--foreground);
+  color: var(--background);
 }
 
-.skill-results {
-  height: min(52dvh, 440px);
+.skill-links {
+  color: var(--muted);
+  font-size: 12px;
 }
 
-.skill-results:not(:has(ul)) {
-  display: grid;
-  align-items: center;
+.skill-market .skill-source {
+  overflow-wrap: anywhere;
+  font-weight: 400;
 }
 
-.skill-results li {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding-block: 14px;
-  border-top: 1px solid var(--border);
-}
+@container chat-more (max-width: 360px) {
+  .skill-filters [data-slot="toggle-group"] {
+    width: 100%;
+  }
 
-.skill-results li > div {
-  min-width: 0;
-  flex: 1;
-}
-
-.skill-results li p {
-  margin-top: 5px;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  color: var(--secondary);
-  font-size: 13px;
-  line-height: 1.6;
+  .skill-filters [data-slot="toggle-group-item"] {
+    min-width: 0;
+    flex: 1;
+    padding-inline: 3px;
+    font-size: 12px;
+  }
 }
 
 .skill-loading {
@@ -499,6 +503,9 @@
 }
 
 .skill-discovery pre {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
   margin-block: 14px;
   max-height: min(44dvh, 380px);
   background: var(--surface-muted);
