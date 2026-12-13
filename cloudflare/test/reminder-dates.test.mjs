@@ -30,6 +30,12 @@ async function reminders(t, outbound) {
       return f.db;
     },
     notifications,
+    async claim(task, stamp) {
+      await f.db
+        .prepare("UPDATE tasks SET reminder_claimed_at=? WHERE id=?")
+        .bind(stamp, task.id)
+        .run();
+    },
     async trigger() {
       const r = await f.mf.dispatchFetch(origin + "/cdn-cgi/local/scheduled");
       assert.equal(r.status, 200, await r.text());
@@ -212,6 +218,28 @@ test("an old delivery cannot acknowledge a reminder rescheduled during its reque
   assert.equal(f.notifications.length, 2);
 });
 
+test("同一时刻领取了改期后的提醒，旧发送结束不能释放新领取", async (t) => {
+  const entered = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const f = await reminders(t, async () => {
+    entered.resolve();
+    await release.promise;
+  });
+  const task = await f.create();
+  const sending = f.trigger();
+  try {
+    await entered.promise;
+    await f.patch(task, { reminderAdvance: 5 });
+    // Another tick at the same timestamp has claimed the new schedule.
+    await f.claim(task, "2026-10-13T01:00:00.000Z");
+  } finally {
+    release.resolve();
+    await sending;
+  }
+  await f.trigger();
+  assert.equal(f.notifications.length, 1);
+});
+
 test("reminder-date migration preserves existing dates and delivered state", async (t) => {
   const f = await reminders(t);
   const task = await f.create();
@@ -294,14 +322,48 @@ test("claim migration preserves delivery history", async (t) => {
 test("interrupted reminder claims expire", async (t) => {
   const f = await reminders(t);
   const task = await f.create();
-  await f.db
-    .prepare("UPDATE tasks SET reminder_claimed_at=? WHERE id=?")
-    .bind("2026-10-13T01:00:00.000Z", task.id)
-    .run();
+  await f.claim(task, "2026-10-13T01:00:00.000Z");
   await f.now("2026-10-13T01:01:00Z");
+  await f.patch(task, { title: "只改标题，仍是同一条提醒" });
   await f.trigger();
   assert.equal(f.notifications.length, 0);
   await f.now("2026-10-13T01:06:00Z");
   await f.trigger();
   assert.equal(f.notifications.length, 1);
+});
+
+test("改期后旧领取不能挡住当天最后一分钟的新提醒", async (t) => {
+  const f = await reminders(t);
+  const task = await f.create({ reminderTime: "23:58" });
+  await f.claim(task, "2026-10-13T15:58:00.000Z");
+  await f.now("2026-10-13T15:58:30Z");
+  await f.patch(task, { reminderTime: "23:59" });
+  await f.trigger();
+  assert.equal(f.notifications.length, 0);
+  await f.now("2026-10-13T15:59:00Z");
+  await f.trigger();
+  await f.trigger();
+  assert.equal(f.notifications.length, 1);
+  assert.match(
+    f.notifications[0].content.post.zh_cn.content[0][0].text,
+    /23:59/,
+  );
+});
+
+test("跨日恢复过期任务并改变提醒日时，旧领取不阻塞新提醒", async (t) => {
+  const f = await reminders(t);
+  const task = await f.create({ reminderTime: "00:01" });
+  await f.claim(task, "2026-10-13T15:59:00.000Z");
+  await f.now("2026-10-13T16:01:00Z");
+  const restored = await f.send("POST", `/api/trash/${task.id}/restore`, {
+    version: task.version,
+    bucket: "today",
+  });
+  assert.equal(restored.status, 204);
+  await f.trigger();
+  assert.equal(f.notifications.length, 1);
+  assert.match(
+    f.notifications[0].content.post.zh_cn.content[0][0].text,
+    /2026-10-14 00:01/,
+  );
 });

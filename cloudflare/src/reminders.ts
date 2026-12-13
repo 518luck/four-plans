@@ -227,6 +227,7 @@ async function checkAndSendReminders(
     ];
     if (task.notes) lines.push(`📝 备注：${task.notes}`);
 
+    let deliveredAt = "";
     try {
       await sendFeishuNotification(
         settings.webhookUrl,
@@ -234,30 +235,25 @@ async function checkAndSendReminders(
         "四格计划 · 提醒",
         lines.join("\n"),
       );
+      deliveredAt = stamp;
     } catch (e) {
       console.error("send feishu reminder failed", e);
-      await db
-        .prepare(
-          "UPDATE tasks SET reminder_claimed_at=NULL WHERE id=? AND reminder_claimed_at=?",
-        )
-        .bind(task.id, stamp)
-        .run();
-      continue;
     }
+    // Overlapping ticks may claim different schedules at the same instant.
     await db
       .prepare(
         `UPDATE tasks SET reminder_claimed_at=NULL,
-         reminded_at=CASE WHEN reminder_date=? AND reminder_time=? AND reminder_advance=?
-           AND done=0 AND deleted_at IS NULL THEN ? ELSE reminded_at END
-       WHERE id=? AND reminder_claimed_at=?`,
+         reminded_at=CASE WHEN done=0 AND deleted_at IS NULL THEN ? ELSE reminded_at END
+       WHERE id=? AND reminder_claimed_at=?
+         AND reminder_date=? AND reminder_time=? AND reminder_advance=?`,
       )
       .bind(
+        deliveredAt,
+        task.id,
+        stamp,
         task.reminderDate,
         task.reminderTime,
         task.reminderAdvance || 0,
-        stamp,
-        task.id,
-        stamp,
       )
       .run();
   }

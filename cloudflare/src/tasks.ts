@@ -37,6 +37,7 @@ const taskFields = [
 ];
 
 export const taskOrder = "done, importance DESC, created_at, id";
+const resetReminder = "reminded_at='', reminder_claimed_at=NULL,";
 
 export async function readTasks(db: DB): Promise<Task[]> {
   return (
@@ -84,14 +85,14 @@ export async function restoreTrashTask(
   const result = await db
     .prepare(
       `UPDATE tasks SET bucket=?,scheduled_date=?,deadline=NULL,deleted_at=NULL,
-       reminder_date=?,reminded_at=CASE WHEN ? THEN '' ELSE reminded_at END,updated_at=?,version=version+1
+       reminder_date=?, ${reminderDate !== previousReminderDate ? resetReminder : ""}
+       updated_at=?,version=version+1
        WHERE id=? AND user_id=1 AND version=? AND deleted_at IS ?`,
     )
     .bind(
       bucket,
       date,
       reminderDate,
-      Number(reminderDate !== previousReminderDate),
       now.toISOString(),
       id,
       version,
@@ -221,7 +222,10 @@ export async function updateTask(
   task.updatedAt = stamp;
   const result = await db
     .prepare(
-      "UPDATE tasks SET title=?,notes=?,tag_ids=?,bucket=?,scheduled_date=?,deadline=?,done=?,importance=?,version=version+1,updated_at=?,completed_at=?,completion_date_estimated=?,reminder_time=?,reminder_advance=?,reminded_at=CASE WHEN ? THEN '' ELSE reminded_at END,reminder_date=?,deleted_at=? WHERE id=? AND user_id=1 AND version=? AND deleted_at IS ?",
+      `UPDATE tasks SET title=?,notes=?,tag_ids=?,bucket=?,scheduled_date=?,deadline=?,done=?,importance=?,
+       version=version+1,updated_at=?,completed_at=?,completion_date_estimated=?,
+       reminder_time=?,reminder_advance=?,reminder_date=?, ${reminderChanged ? resetReminder : ""}
+       deleted_at=? WHERE id=? AND user_id=1 AND version=? AND deleted_at IS ?`,
     )
     .bind(
       task.title,
@@ -237,7 +241,6 @@ export async function updateTask(
       task.completionDateEstimated ? 1 : 0,
       task.reminderTime || "",
       task.reminderAdvance || 0,
-      Number(reminderChanged),
       task.reminderDate || "",
       task.deletedAt ?? null,
       id,
