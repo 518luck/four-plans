@@ -1,11 +1,10 @@
 import { useRef, useState, type ReactNode } from "react";
-import { History, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import type { SavingsEntry } from "../../shared/contracts";
 import SavingsQuickEntry, { CategoryIcon } from "./SavingsQuickEntry";
-import Modal from "./Modal";
 import SelectField from "./SelectField";
 import { dateLabel } from "./dateLabels";
 import { groupByDay, money } from "./savings";
@@ -44,7 +43,6 @@ export default function SavingsLedger({
   onEdit: (item: SavingsEntry) => void;
   onDelete: (item: SavingsEntry) => void;
 }) {
-  const [showRecent, setShowRecent] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const [pickedDate, setPickedDate] = useState("");
   const date = pickedDate || defaultDate;
@@ -64,16 +62,19 @@ export default function SavingsLedger({
         <button
           className="savings-row min-w-0 flex-1"
           type="button"
-          onClick={() => {
-            setShowRecent(false);
-            onEdit(item);
-          }}
+          onClick={() => onEdit(item)}
         >
           <span className="savings-icon" data-kind={item.kind}>
             <CategoryIcon category={item.category} />
           </span>
-          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+          <span
+            className={
+              recent
+                ? "flex min-w-0 flex-1 items-center gap-2"
+                : "flex min-w-0 flex-1 flex-col gap-0.5"
+            }
+          >
+            <span className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-medium">{item.category}</span>
               {recent ? (
                 <time
@@ -91,7 +92,13 @@ export default function SavingsLedger({
               )}
             </span>
             {item.note && (
-              <span className="text-xs text-muted-foreground wrap-anywhere">
+              <span
+                className={
+                  recent
+                    ? "truncate text-xs text-muted-foreground"
+                    : "text-xs text-muted-foreground wrap-anywhere"
+                }
+              >
                 {item.note}
               </span>
             )}
@@ -108,10 +115,7 @@ export default function SavingsLedger({
           className="text-muted-foreground hover:text-destructive"
           title="删除收支"
           aria-label={`删除${item.category} ${money(item.amountCents)}`}
-          onClick={() => {
-            setShowRecent(false);
-            onDelete(item);
-          }}
+          onClick={() => onDelete(item)}
         >
           <Trash2 />
         </Button>
@@ -123,19 +127,8 @@ export default function SavingsLedger({
     <>
       <TabsContent value="entry" keepMounted className="savings-entry-panel">
         <div className="savings-grid savings-dashboard">
-          <div className="savings-ledger min-w-0">
+          <div className="savings-ledger flex min-w-0 flex-col">
             <SavingsQuickEntry
-              recent={
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setShowRecent(true)}
-                >
-                  <History data-icon="inline-start" />
-                  最近记录
-                </Button>
-              }
               amountRef={amountRef}
               date={date}
               today={today}
@@ -147,23 +140,22 @@ export default function SavingsLedger({
                 onSaved(date.slice(0, 7));
               }}
             />
+            <h2 className="pt-2 pb-1 text-sm font-medium">最近记录</h2>
+            <div className="savings-recent savings-scroll">
+              {entries.length ? (
+                entries.map((item) => renderEntry(item, true))
+              ) : (
+                <p className="py-2 text-muted-foreground">
+                  所选月份暂无收支记录。
+                </p>
+              )}
+            </div>
           </div>
           {pending}
           {chart}
           <div className="savings-summary min-w-0">{overview}</div>
         </div>
       </TabsContent>
-      {showRecent && (
-        <Modal title="最近记录" onClose={() => setShowRecent(false)}>
-          <div className="savings-recent overflow-y-auto p-4 text-sm">
-            {entries.length ? (
-              entries.map((item) => renderEntry(item, true))
-            ) : (
-              <p className="text-muted-foreground">所选月份暂无收支记录。</p>
-            )}
-          </div>
-        </Modal>
-      )}
       <TabsContent value="settings">
         <div className="savings-grid">
           <section className="savings-details">

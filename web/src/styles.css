@@ -3072,6 +3072,13 @@ summary {
   text-align: left;
   border-radius: var(--radius-md);
 }
+.savings-recent {
+  min-height: 36px;
+}
+.savings-recent .savings-row {
+  min-height: 36px;
+  padding-block: 6px;
+}
 .savings-row:hover {
   background: var(--surface-muted);
 }

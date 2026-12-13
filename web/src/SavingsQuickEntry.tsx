@@ -3,7 +3,6 @@ import {
   type FormEvent,
   type MouseEvent,
   type RefObject,
-  type ReactNode,
 } from "react";
 import {
   ArrowDownLeft,
@@ -75,7 +74,6 @@ export function CategoryIcon({ category }: { category: Category }) {
 }
 
 export default function SavingsQuickEntry({
-  recent,
   amountRef,
   date,
   today,
@@ -83,7 +81,6 @@ export default function SavingsQuickEntry({
   onSaved,
   onUnauthorized,
 }: {
-  recent: ReactNode;
   amountRef: RefObject<HTMLInputElement | null>;
   date: string;
   today: string;
@@ -261,7 +258,6 @@ export default function SavingsQuickEntry({
                 <PencilLine aria-hidden="true" />
               </InputGroupAddon>
             </InputGroup>
-            {recent}
           </Field>
           {error && (
             <Alert variant="destructive">
