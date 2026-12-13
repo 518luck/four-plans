@@ -1,0 +1,296 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { sendAiChatMessage } from "../src/api.ts";
+import {
+  layout,
+  folding,
+  ledger,
+  searchable,
+  matches,
+  preview,
+  withLegacy,
+} from "../src/trajectory/layout.ts";
+import {
+  deriveTrajectoryTimeline,
+  trajectoryTimelineFocusIndexes,
+} from "../src/trajectory/timeline.ts";
+import { createTraceStream } from "../src/trajectory/stream.ts";
+
+const record = (id, kind, startedAt, endedAt, extra = {}) => ({
+  id,
+  kind,
+  startedAt,
+  endedAt,
+  state: "complete",
+  step: 1,
+  text: id,
+  ...extra,
+});
+const run = {
+  id: "one",
+  state: "complete",
+  records: [
+    record("input", "user", 0),
+    record("first", "message", 100, 900, { firstTokenAt: 300 }),
+    record("a", "tool", 1000, 1600, {
+      callId: "call_a",
+      toolName: "read_plans",
+      args: '{"query":"今天"}',
+    }),
+    record("b", "tool", 1200, 1400, {
+      callId: "call_b",
+      toolName: "read_plans",
+      state: "failed",
+    }),
+    record("second", "message", 1900, 2400, { step: 2, firstTokenAt: 2000 }),
+  ],
+};
+
+test("equal spans and compressed time preserve parallel overlap and both range edges", () => {
+  const { turns, rows } = layout([run], [], 50);
+  const equal = deriveTrajectoryTimeline(turns);
+  assert.deepEqual(
+    equal.spans.map((s) => [s.start, s.end, s.lane]),
+    [
+      [0, 1, 0],
+      [1, 2, 1],
+      [2, 3, 2],
+      [3, 4, 2],
+      [4, 5, 1],
+    ],
+  );
+  const timed = deriveTrajectoryTimeline(turns, "duration");
+  assert.deepEqual(
+    timed.spans.map((s) => [s.start, s.end]),
+    [
+      [0, 0],
+      [0, 800],
+      [800, 1400],
+      [1000, 1200],
+      [1400, 1900],
+    ],
+  );
+  assert.equal(timed.spans[3].isError, true);
+  assert.deepEqual(
+    [
+      ...trajectoryTimelineFocusIndexes(
+        turns,
+        { start: 1000, end: 1400 },
+        "duration",
+      ),
+    ],
+    [2, 3, 4],
+  );
+  assert.equal(rows[1].assistantMetrics.firstTokenTime, 300);
+  assert.equal(rows[1].timeSeconds, 0.8);
+});
+test("three independent folds survive search across schema, tool names and arguments", () => {
+  const nested = record("sub", "subtool", 1100, 1150, {
+    parentCallId: "call_a",
+    toolName: "subread",
+    schema: "Deadline",
+  });
+  const { rows } = layout(
+    [],
+    [{ ...run, records: run.records.toSpliced(3, 0, nested) }],
+    50,
+  );
+  const { groups, byType } = folding(rows);
+  assert.deepEqual(byType, {
+    轮次: ["turn-one"],
+    调用: ["first"],
+    子调用: ["a"],
+  });
+  const folded = new Set(Object.values(byType).flat());
+  const index = new Map(rows.map((row) => [row.id, searchable(row)]));
+  const show = (q = "") =>
+    ledger(rows, groups, folded, matches(rows, q, index));
+  assert.equal(show().length, 2);
+  assert.deepEqual(
+    show("  Read_PLANS 今天 ").map((r) => r.key),
+    ["a"],
+  );
+  assert.deepEqual(
+    show("deadline SUBREAD").map((r) => r.key),
+    ["sub"],
+  );
+  assert.equal(show("assistant").length, 2);
+  assert.equal(show().length, 2);
+  folded.delete("turn-one");
+  assert.equal(show().length, 4);
+  folded.delete("first");
+  assert.equal(show()[3].fold, "a");
+  assert.equal(
+    preview({ ...nested, text: "# **标题**\n[链接](url)" }),
+    "标题 链接",
+  );
+  assert.equal(preview({ ...nested, text: "文".repeat(800) }).length, 513);
+});
+test("an untraced turn has text but no fabricated timing, request or tool", () => {
+  const history = withLegacy(
+    [{ id: "old", records: [], turn: 7 }],
+    [
+      { id: "x", role: "user", content: "以前的问题" },
+      { id: "old", role: "assistant", content: "以前的回复" },
+    ],
+  );
+  const { rows, turns } = layout(history, [], 50);
+  assert.deepEqual(
+    rows.map((c) => c.kind),
+    ["user", "message"],
+  );
+  assert.equal(rows[1].request, undefined);
+  assert.equal(rows[1].turn, 7);
+  assert.equal(deriveTrajectoryTimeline(turns, "duration"), null);
+});
+test("history window keeps absolute turn numbers and merges live rows and system changes by identity", () => {
+  const history = Array.from({ length: 12 }, (_, i) => ({
+    id: "r" + i,
+    turn: i + 9,
+    records: [
+      record("s" + i, "system", 0, 0, { tools: ["a"], prompt: "角色" }),
+      record("u" + i, "user", 0),
+      record("m" + i, "message", 1, 2),
+    ],
+  }));
+  const live = {
+    id: "r11",
+    records: [
+      record("new", "system", 0, 0, { tools: ["b"], prompt: "角色" }),
+      record("live", "message", 1, 2),
+    ],
+  };
+  const { rows, hasEarlier } = layout(history, [live], 4);
+  assert.equal(hasEarlier, true);
+  assert.equal(rows.length, 6);
+  assert.equal(rows.at(-1).turn, 20);
+  assert.match(rows.at(-2).changes, /新增工具 b\n移除工具 a/);
+  assert.equal(layout(history, [], 50).rows.length, 25);
+  assert.equal(history.at(-1).records.length, 3);
+});
+test("split NDJSON, duplicate events and final text share a single live row with independent thinking", async (t) => {
+  const trace = createTraceStream();
+  const initial = {
+    type: "trajectory",
+    runId: "one",
+    seq: 1,
+    record: record("m", "message", 0, undefined, {
+      text: "",
+      state: "running",
+    }),
+  };
+  const thought = {
+    type: "trajectory",
+    runId: "one",
+    seq: 2,
+    id: "m",
+    thinkingDelta: "思考",
+  };
+  const events = [
+    initial,
+    thought,
+    thought,
+    { type: "delta", text: "回答" },
+    { type: "done", result: { ok: true } },
+  ];
+  t.mock.method(globalThis, "fetch", async (_url, options) => {
+    assert.equal(options.headers.Accept, "application/x-ndjson; trajectory=1");
+    const bytes = new TextEncoder().encode(
+      events.map((e) => JSON.stringify(e)).join("\n"),
+    );
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          for (let i = 0; i < bytes.length; i += 7)
+            controller.enqueue(bytes.slice(i, i + 7));
+          controller.close();
+        },
+      }),
+    );
+  });
+  assert.deepEqual(
+    await sendAiChatMessage(
+      {},
+      new AbortController().signal,
+      trace.append,
+      trace.receive,
+    ),
+    { ok: true },
+  );
+  const [item] = trace.snapshot()[0].records;
+  assert.equal(item.thinking, "思考");
+  assert.equal(item.text, "回答");
+  trace.receive({
+    ...initial,
+    seq: 3,
+    record: { ...item, text: "完整回答", state: "complete" },
+  });
+  trace.append("回答");
+  trace.finish("one", "interrupted");
+  trace.receive({ ...initial, seq: 4 });
+  const [last] = trace.snapshot()[0].records;
+  assert.equal(last.state, "interrupted");
+  assert.equal(last.text, "完整回答");
+  assert.equal(trace.snapshot()[0].records.length, 1);
+});
+
+test("the read-only program view uses recorded schema hints and preserves source", async () => {
+  const { codeProgram } = await import("../src/trajectory/code-program.ts");
+  const tool = {
+    kind: "tool",
+    toolName: "run_code",
+    args: JSON.stringify({ code: "  x = 2\n" }),
+  };
+  const schema = JSON.stringify({
+    description: "Execute a program in `Python`",
+  });
+  assert.equal(codeProgram({ ...tool, schema }).language, "python");
+  assert.equal(codeProgram({ ...tool, schema }).source, "  x = 2\n");
+  const conflict = JSON.stringify({
+    parameters: {
+      properties: { code: { description: "Python or TypeScript" } },
+    },
+  });
+  assert.equal(codeProgram({ ...tool, schema: conflict }).language, undefined);
+  assert.equal(codeProgram({ ...tool, toolName: "read_plans" }), undefined);
+});
+
+test("a local prompt is replaced by the first server event and preflight errors leave no phantom run", () => {
+  const store = createTraceStream();
+  store.start("one", "新消息");
+  assert.equal(store.snapshot()[0].records[0].text, "新消息");
+  store.receive({
+    type: "trajectory",
+    runId: "one",
+    seq: 1,
+    record: run.records[0],
+  });
+  assert.deepEqual(store.snapshot()[0].records, [run.records[0]]);
+  store.finish("one", "complete");
+  store.start("two", "发送前报错");
+  store.finish("two", "failed");
+  assert.equal(store.snapshot().length, 1);
+});
+
+test("a thousand records keep their keys through paging, folds and new live turns", () => {
+  const runs = Array.from({ length: 201 }, (_, i) => ({
+    id: String(i),
+    records: run.records.map((record) => ({
+      ...record,
+      id: i + "-" + record.id,
+    })),
+  }));
+  for (const limit of [49, 50, 51, 100, 101, 1000, 1005]) {
+    const { rows, hasEarlier } = layout(runs, [run], limit);
+    assert.equal(rows.length, limit + 5);
+    assert.equal(hasEarlier, limit < 1005);
+    assert.equal(rows.at(-6).id, "200-second");
+    assert.equal(new Set(rows.map((r) => r.id)).size, rows.length);
+    const { groups, byType } = folding(rows);
+    const folded = ledger(rows, groups, new Set(byType.轮次), null);
+    assert.deepEqual(
+      folded.at(-1).boundaries.map((b) => b.id),
+      ["first", "second"],
+    );
+  }
+});

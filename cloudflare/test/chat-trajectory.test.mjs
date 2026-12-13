@@ -1,0 +1,335 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { fixture, applyMigration } from "./fixture.mjs";
+import { chatEvents, completion, disableChatTitles } from "./chat-fixture.mjs";
+
+const send = "/api/chat/send";
+const input = {
+  providerId: "fixture",
+  model: "fixture-model",
+  content: "查看记录",
+};
+const stream = { Accept: "application/x-ndjson; trajectory=1" };
+const path = (id) => "/api/chat/sessions/" + id;
+async function setup(t, outboundService, overrides) {
+  const f = await fixture(t, { outboundService, ...overrides });
+  await f.setup();
+  await disableChatTitles(f);
+  const response = await f.send("PUT", "/api/settings/llm-providers", {
+    id: input.providerId,
+    name: "测试供应商",
+    protocol: "openai",
+    apiKey: "fixture-key",
+    baseUrl: "https://chat.local.test",
+    defaultModel: input.model,
+  });
+  assert.equal(response.status, 200, await response.text());
+  return f;
+}
+async function events(response) {
+  const frames = [];
+  for await (const event of chatEvents(response)) frames.push(event);
+  return frames;
+}
+
+test("Pi records parallel calls once, streams before text and replays the same sanitized rows", async (t) => {
+  const calls = [];
+  const f = await setup(t, async (req) => {
+    const body = await req.json();
+    calls.push(body);
+    return completion(
+      "任务已找到",
+      body,
+      calls.length === 1 ? ["read_plans", "read_quit_summary"] : [],
+      {
+        prompt_tokens: 100,
+        completion_tokens: 30,
+        completion_tokens_details: { reasoning_tokens: 5 },
+        total_tokens: 130,
+      },
+    );
+  });
+  await f.create("today", "2026-10-13", "完成项目说明");
+  const requestId = "a".repeat(32);
+  const frames = await events(
+    await f.send("POST", send, { ...input, requestId }, stream),
+  );
+  assert.equal(frames.at(-1).type, "done", JSON.stringify(frames.at(-1)));
+  const { session, assistantMessage } = frames.at(-1).result;
+  assert.equal(assistantMessage.id, requestId);
+  assert.equal(calls.length, 2);
+  assert.equal(frames[0].type, "trajectory");
+  assert.equal(
+    frames
+      .filter((e) => e.type === "delta")
+      .map((e) => e.text)
+      .join(""),
+    assistantMessage.content,
+  );
+  const trace = frames.filter((e) => e.type === "trajectory");
+  const records = new Map();
+  for (const [i, frame] of trace.entries()) {
+    assert.equal(frame.seq, i + 1);
+    assert.equal(frame.runId, requestId);
+    records.set(frame.record.id, frame.record);
+  }
+  const rows = [...records.values()];
+  assert.deepEqual(
+    rows.map((r) => r.kind),
+    ["system", "user", "message", "tool", "tool", "message"],
+  );
+  assert.deepEqual(
+    rows.map((r) => r.step),
+    [1, 1, 1, 1, 1, 2],
+  );
+  assert.deepEqual(
+    rows.slice(3, 5).map((r) => r.toolName),
+    ["read_plans", "read_quit_summary"],
+  );
+  assert.match(rows[3].text, /完成项目说明/);
+  assert.equal(JSON.parse(rows[3].schema).name, "read_plans");
+  for (const row of rows.slice(2)) {
+    assert.equal(row.state, "complete");
+    assert.ok(row.startedAt <= row.endedAt);
+    assert.ok(
+      trace.some((f) => f.record.id === row.id && f.record.state === "running"),
+    );
+    if (row.kind === "message") {
+      assert.ok(
+        row.firstTokenAt >= row.startedAt && row.firstTokenAt <= row.endedAt,
+      );
+      assert.equal(row.usage.totalTokens, 130);
+      assert.equal(row.usage.reasoning, 5);
+    }
+  }
+  assert.doesNotMatch(
+    JSON.stringify(trace),
+    /fixture-key|chat\.local\.test|Bearer /,
+  );
+  const url = path(session.id);
+  const detail = await (await f.send("GET", url)).json();
+  assert.equal(detail.messages.length, 2);
+  assert.doesNotMatch(JSON.stringify(detail), /trajectory|call_0/);
+  const history = await (await f.send("GET", url + "/trajectory")).json();
+  assert.deepEqual(history, {
+    nextCursor: null,
+    runs: [{ id: requestId, turn: 1, state: "complete", records: rows }],
+  });
+  assert.equal(
+    (await f.send("GET", url + "/trajectory?before=bad")).status,
+    400,
+  );
+  assert.equal(
+    (await f.send("GET", url + "/trajectory", undefined, { Cookie: "" }))
+      .status,
+    401,
+  );
+  assert.equal((await f.send("DELETE", url)).status, 204);
+  assert.equal(
+    await f.db
+      .prepare("SELECT count(*) n FROM ai_chat_trajectories")
+      .first("n"),
+    0,
+  );
+  assert.equal((await f.send("GET", url + "/trajectory")).status, 404);
+});
+
+test("text-only stream separates reported thinking from chat and keeps failed sends out of messages", async (t) => {
+  let fail = false;
+  const f = await setup(t, async () => {
+    if (fail) return new Response("", { status: 400 });
+    return new Response(
+      'data: {"choices":[{"delta":{"reasoning_content":"公开思考"}}]}\n\ndata: {"choices":[{"delta":{"content":"回答"}}]}\n\ndata: [DONE]\n\n',
+      { headers: { "Content-Type": "text/event-stream" } },
+    );
+  });
+  const request = { ...input, includeContext: false };
+  const frames = await events(await f.send("POST", send, request, stream));
+  assert.equal(frames.at(-1).type, "done");
+  const { session, assistantMessage } = frames.at(-1).result;
+  assert.equal(assistantMessage.content, "回答");
+  assert.ok(frames.some((frame) => frame.thinkingDelta === "公开思考"));
+  fail = true;
+  const failed = await events(
+    await f.send("POST", send, { ...request, sessionId: session.id }, stream),
+  );
+  assert.equal(failed.at(-1).type, "error");
+  const url = path(session.id);
+  const { runs } = await (await f.send("GET", url + "/trajectory")).json();
+  assert.equal(runs[0].records.at(-1).thinking, "公开思考");
+  assert.equal(runs[1].state, "failed");
+  assert.equal(runs[1].records.at(-1).state, "failed");
+  assert.equal((await (await f.send("GET", url)).json()).messages.length, 2);
+});
+
+test("late answer after explicit cancellation leaves only an interrupted trace in the existing session", async (t) => {
+  const entered = Promise.withResolvers(),
+    release = Promise.withResolvers();
+  let wait = false;
+  const f = await setup(t, async () => {
+    if (wait) {
+      entered.resolve();
+      await release.promise;
+    }
+    return completion("已回复");
+  });
+  const request = { ...input, includeContext: false };
+  const { session } = await (await f.send("POST", send, request)).json();
+  const url = path(session.id);
+  const before = await (await f.send("GET", url)).json();
+  const requestId = "b".repeat(32);
+  wait = true;
+  const pending = f.send("POST", send, {
+    ...request,
+    sessionId: session.id,
+    requestId,
+  });
+  try {
+    await entered.promise;
+    assert.equal((await f.send("DELETE", send + "/" + requestId)).status, 204);
+  } finally {
+    release.resolve();
+  }
+  assert.equal((await pending).status, 499);
+  const { runs } = await (await f.send("GET", url + "/trajectory")).json();
+  assert.equal(runs.length, 2);
+  assert.equal(runs[1].state, "interrupted");
+  assert.equal(runs[1].records.at(-1).state, "interrupted");
+  assert.deepEqual(await (await f.send("GET", url)).json(), before);
+});
+
+test("0044 preserves untraced messages and pages identical timestamps without duplicate turns", async (t) => {
+  const f = await fixture(t, {}, 43);
+  await f.setup();
+  const id = "9".repeat(24);
+  const stamp = "2026-10-13T01:00:00.000Z";
+  await f.db
+    .prepare(
+      "INSERT INTO ai_chat_sessions(id,title,created_at,updated_at) VALUES(?,?,?,?)",
+    )
+    .bind(id, "旧会话", stamp, stamp)
+    .run();
+  await f.db.batch(
+    Array.from({ length: 26 }, (_, i) =>
+      f.db
+        .prepare(
+          "INSERT INTO ai_chat_messages(id,session_id,role,content,created_at) VALUES(?,?,?,?,?)",
+        )
+        .bind("old" + i, id, i % 2 ? "assistant" : "user", "内容", stamp),
+    ),
+  );
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0044_ai_chat_trajectories.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const url = path(id) + "/trajectory";
+  const first = await (await f.send("GET", url)).json();
+  assert.equal(first.runs.length, 12);
+  assert.equal(first.runs[0].turn, 2);
+  const older = await (
+    await f.send("GET", url + "?before=" + encodeURIComponent(first.nextCursor))
+  ).json();
+  assert.equal(older.nextCursor, null);
+  assert.deepEqual(older.runs, [
+    { id: "old1", turn: 1, state: "complete", records: [] },
+  ]);
+  assert.equal(
+    (await (await f.send("GET", path(id))).json()).messages.length,
+    26,
+  );
+});
+
+test("disconnecting a streaming client keeps the received prefix but never saves a reply", async (t) => {
+  const release = Promise.withResolvers(),
+    next = Promise.withResolvers();
+  let wait = false;
+  const f = await setup(
+    t,
+    async () => {
+      if (!wait) return completion("前一轮");
+      return new Response(
+        new ReadableStream({
+          async start(controller) {
+            const encoder = new TextEncoder();
+            controller.enqueue(
+              encoder.encode(
+                'data: {"choices":[{"delta":{"content":"部分文字"}}]}\n\n',
+              ),
+            );
+            await next.promise;
+            controller.enqueue(
+              encoder.encode(
+                'data: {"choices":[{"delta":{"content":"。"}}]}\n\n',
+              ),
+            );
+            await release.promise;
+            controller.enqueue(
+              encoder.encode(
+                'data: {"choices":[{"delta":{"content":"迟到文字"}}]}\n\ndata: [DONE]\n\n',
+              ),
+            );
+            controller.close();
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+    { unsafeDirectSockets: [{ host: "127.0.0.1", port: 0 }] },
+  );
+  const request = { ...input, includeContext: false };
+  const { session } = await (await f.send("POST", send, request)).json();
+  wait = true;
+  // Use a real HTTP connection so abort closes the socket seen by workerd.
+  const login = await f.send("POST", "/api/login", {
+    username: "测试空间",
+    password: "test-password-42",
+  });
+  const controller = new AbortController();
+  const response = await fetch(new URL(send, await f.mf.unsafeGetDirectURL()), {
+    method: "POST",
+    headers: {
+      ...stream,
+      "Content-Type": "application/json",
+      Cookie: login.headers.get("set-cookie").split(";")[0],
+    },
+    body: JSON.stringify({
+      ...request,
+      sessionId: session.id,
+      requestId: "c".repeat(32),
+    }),
+    signal: controller.signal,
+  });
+  try {
+    for await (const frame of chatEvents(response)) {
+      if (frame.type === "delta") {
+        controller.abort();
+        break;
+      }
+    }
+    const url = path(session.id);
+
+    next.resolve();
+    for (let i = 0; i < 100; i++) {
+      const { runs } = await (await f.send("GET", url + "/trajectory")).json();
+      if (runs.length === 2) {
+        assert.equal(runs[1].state, "interrupted");
+        // workerd can detect the closed socket on the next write.
+        assert.match(runs[1].records.at(-1).text, /^部分文字。?$/);
+        assert.equal(
+          (await (await f.send("GET", url)).json()).messages.length,
+          2,
+        );
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail("the interrupted prefix was not recorded");
+  } finally {
+    next.resolve();
+    release.resolve();
+  }
+});

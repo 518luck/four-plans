@@ -58,6 +58,7 @@ export function createChatStreams(
   maxOutputTokens: number,
   reasoningEffort: ReasoningEffort | undefined,
   streaming: boolean,
+  onThinking?: (text: string) => void,
 ) {
   const modelId = model.id;
   let failure: unknown;
@@ -88,6 +89,7 @@ export function createChatStreams(
       reasoningEffort,
       timeoutMs: chatTimeout,
       signal: options?.signal,
+      onThinking,
       onUsage: (value) => {
         usage = value;
       },

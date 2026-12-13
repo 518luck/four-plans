@@ -1135,6 +1135,18 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
   });
   assert.match(sent.messages[0].content, /较早聊天摘要 2/);
   const before = await json(f, "GET", path);
+  const page = await json(f, "GET", path + "/trajectory");
+  const compactions = page.runs.flatMap(({ records }) => {
+    const compaction = records.find((record) => record.kind === "compacted");
+    if (!compaction) return [];
+    assert.equal(records[0].kind, "user");
+    assert.equal(records.filter((r) => r.kind === "user").length, 1);
+    return [compaction];
+  });
+  assert.deepEqual(compactions.map((record) => record.text), [
+    "较早聊天摘要 1",
+    "较早聊天摘要 2",
+  ]);
   assert.equal(before.messages.length, 42);
   assert.equal(before.messages[0].content, "第 0 条");
   fail = true;

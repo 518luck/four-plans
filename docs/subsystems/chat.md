@@ -144,6 +144,19 @@ console.log(result.text);
 2. 生成成功后，Worker 批量写入会话、适用的摘要进度和本轮消息。若有主动开场，连同开场一起保存。传入的 `requestId` 作为回复 ID，避免重试重复写入。已保存的多云开场可由 `completedOpening` 取回。
 3. 聊天页停止生成时，`cancelAiChatSend` 用请求 ID 记录取消。取消先完成则迟到回复不能写入。回复已保存时取消接口返回 409，前端保留已完成的发送结果。
 
+## 普通聊天轨迹
+
+[还原计划](../AI-CHAT-TRAJECTORY-PLAN.md)记录 Harness 参考实现和验收样本。四格计划沿用 Pi，轨迹是普通会话的只读视图。定时普通聊天走同一保存路径。多云和看板不采集，不增加工具额度，也没有额外模型调用。
+
+- [共享契约](../../shared/trajectory.ts)用回复 ID 标识一轮，用稳定记录 ID 区分步骤和工具。普通聊天前端请求 `Accept: application/x-ndjson; trajectory=1`，由 [Worker](../../cloudflare/src/index.ts) 交错发送有序的 `trajectory`、正文 `delta` 和终态 `done` 或 `error`。轨迹也会提交 HTTP 响应头。无该参数的请求保留原格式。
+- [Pi 循环](../../cloudflare/src/agent/loop.ts)在每个模型请求开始时通知[采集器](../../cloudflare/src/chatTrajectory.ts)，按助手增量、定稿和工具执行事件更新记录。工具按本步调用 ID 配对。纯文本请求从 [SSE 解析](../../cloudflare/src/llm.ts)补充公开思考。首 token 包括正文、可见思考、工具名或参数，和整轮首段正文的 `firstTextMs` 分开。用量中的推理属于输出。压缩单列，标题用量另计，工具被拒后的纯文本重试保留失败步骤。
+- [迁移 0044](../../cloudflare/migrations/0044_ai_chat_trajectories.sql)新增按轮保存的快照。[发送与历史](../../cloudflare/src/aiChat.ts)把成功快照放在同一 D1 批次的消息写入之后，同时检查本批新增用户 ID 和回复 ID。已有会话失败或取消时，单独保存无回复引用的终止记录，不写正式消息或推进摘要。首轮失败只保留页面内存。连接中断后 Worker 通过 `waitUntil` 完成收尾，记录边界以服务端检测到中断的时刻为准。
+- `GET /api/chat/sessions/:id/trajectory?before=…` 仅允许访问当前用户的普通会话。每页最多 12 轮，按时间、成功或未提交标记、行号倒序取页，返回时改为正序。旧回复的空记录由前端关联已有问答，不推算工具和时间。删除会话级联清理。普通会话详情不携带轨迹。
+- 仅发送角色指令、工具目录、调用时定义、参数、展示文本和白名单模型选项，不序列化连接、完整系统提示或供应商请求。JSON 按敏感字段名遮盖，不能保证识别自由文本中的秘密。轨迹长文本与 JSON 通常限 24000 字符，MCP 保留送给模型的展示文本上限 16000 字符。成功 MCP 结构化结果仅发给实时客户端，[当前会话内存](../../web/src/trajectory/stream.ts)最多保留 1000 项。
+- [聊天页](../../web/src/AiChatPage.tsx)在发送时建立本地用户行，首次打开才加载[轨迹视图](../../web/src/trajectory/TrajectoryView.tsx)。[投影](../../web/src/trajectory/layout.ts)按轮去重，合并相同角色与工具目录，默认取末尾 50 个历史节点，实时增量沿用行键。搜索使用当前窗口，折叠不改变[时间线](../../web/src/trajectory/timeline.ts)的时间域。[事件表](../../web/src/trajectory/TrajectoryTable.tsx)有更早记录或超过 100 行时启用虚拟化，输入栏实测高度决定表与[详情](../../web/src/trajectory/Inspector.tsx)的底部留白。时间线和样式改编自 Harness 0.3.0-rc.1，见 [MIT 许可](../../web/public/deepseek-trajectory-LICENSE.txt)。
+
+[前端测试](../../web/test/trajectory.test.mjs)覆盖投影、折叠、分页、旧记录和流式帧。[Worker 测试](../../cloudflare/test/chat-trajectory.test.mjs)覆盖迁移、鉴权、同时间翻页、并行工具、显式取消、断流与级联删除。另见 [MCP](../../cloudflare/test/mcp-chat.test.mjs)、[标题](../../cloudflare/test/chat-title.test.mjs)、[压缩](../../cloudflare/test/ai-chat.test.mjs)与[定时聊天](../../cloudflare/test/scheduled-chats.test.mjs)。
+
 ## 流式显示
 
 普通聊天、多云对话和看板气泡均请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。

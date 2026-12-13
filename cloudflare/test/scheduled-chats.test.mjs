@@ -197,6 +197,12 @@ test("scheduled runs use the real chat agent, save model effort and history, and
   assert.deepEqual(await notices(), []);
   const sessionPath = "/api/chat/sessions/" + first.sessionId;
   const chat = await json("GET", sessionPath);
+  const trace = await json("GET", sessionPath + "/trajectory");
+  assert.equal(trace.runs[0].id, chat.messages.at(-1).id);
+  assert.equal(
+    trace.runs[0].records.find((record) => record.kind === "user").source,
+    "定时任务",
+  );
   assert.equal(chat.session.space, "chat");
   assert.equal(chat.session.title, task.name);
   assert.deepEqual(

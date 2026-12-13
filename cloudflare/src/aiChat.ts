@@ -1,3 +1,5 @@
+import type { TraceFrame, TracePage, TraceRun } from "../../shared/trajectory";
+import { createTrajectory } from "./chatTrajectory";
 import type {
   AiChatMessage,
   AiChatSendResponse,
@@ -265,6 +267,7 @@ export async function sendAiChatMessage(
   source: { sessionToken: string } | { scheduledTask: string },
   signal?: AbortSignal,
   onDelta?: (text: string) => void,
+  onTrace?: (frame: TraceFrame) => void,
 ): Promise<AiChatSendResponse> {
   const startedAt = performance.now();
   let firstTextMs: number | undefined;
@@ -325,7 +328,23 @@ export async function sendAiChatMessage(
     requireLlmProvider(db, { providerId, model }),
     includeContext || newChat ? listChatTools(db) : [],
   ]);
-  const chatModel = createChatModel(provider, model, body.reasoningEffort);
+  const replyId = requestId ?? randomToken(12);
+  const trace =
+    space === "chat"
+      ? createTrajectory(
+          replyId,
+          content,
+          "scheduledTask" in source ? "定时任务" : "用户",
+          identity.role.enabled ? identity.role.instructions : "",
+          onTrace,
+        )
+      : undefined;
+  const chatModel = createChatModel(
+    provider,
+    model,
+    body.reasoningEffort,
+    trace,
+  );
   await requirePendingSend(db, requestId);
   const extensions = chatExtensions(db, {
     ...identity,
@@ -355,90 +374,91 @@ export async function sendAiChatMessage(
     ).catch(() => undefined);
   }
   let titleRequest: ReturnType<typeof makeTitle>;
-  const { reply, context } = await runChatAgent({
-    model: chatModel,
-    prompt: content,
-    signal,
-    onDelta: onDelta
-      ? (text) => {
-          if (firstTextMs === undefined && text.trim()) {
-            firstTextMs = Math.round(performance.now() - startedAt);
-            titleRequest = makeTitle();
+  try {
+    const { reply, context } = await runChatAgent({
+      model: chatModel,
+      prompt: content,
+      signal,
+      onDelta: onDelta
+        ? (text) => {
+            if (firstTextMs === undefined && text.trim()) {
+              firstTextMs = Math.round(performance.now() - startedAt);
+              titleRequest = makeTitle();
+            }
+            onDelta(text);
           }
-          onDelta(text);
-        }
-      : undefined,
-    extensions,
-    history: opening ? [{ role: "assistant", content: opening.text }] : [],
-    loadContext: current
-      ? async (fixedTokens, filterHistory) => {
-          const context = await loadChatContext(
-            db,
-            current.id,
-            chatModel,
-            fixedTokens,
-            filterHistory,
-            signal,
-          );
-          if (context.checkpoint) await requirePendingSend(db, requestId);
-          return context;
-        }
-      : undefined,
-  });
-  if (signal?.aborted) cancelledSend();
-  const generated = await (titleRequest ?? makeTitle());
-  if (signal?.aborted) cancelledSend();
-  reply.usage.timing = {
-    elapsedMs: Math.round(performance.now() - startedAt),
-    firstTextMs,
-  };
-  if (generated)
-    reply.usage.turn = turnUsage([reply.usage.turn, generated.usage]);
+        : undefined,
+      extensions,
+      history: opening ? [{ role: "assistant", content: opening.text }] : [],
+      loadContext: current
+        ? async (fixedTokens, filterHistory) => {
+            const context = await loadChatContext(
+              db,
+              current.id,
+              chatModel,
+              fixedTokens,
+              filterHistory,
+              signal,
+            );
+            if (context.checkpoint) await requirePendingSend(db, requestId);
+            return context;
+          }
+        : undefined,
+    });
+    if (signal?.aborted) cancelledSend();
+    const generated = await (titleRequest ?? makeTitle());
+    if (signal?.aborted) cancelledSend();
+    reply.usage.timing = {
+      elapsedMs: Math.round(performance.now() - startedAt),
+      firstTextMs,
+    };
+    if (generated)
+      reply.usage.turn = turnUsage([reply.usage.turn, generated.usage]);
 
-  const id = dailyId ?? current?.id ?? randomToken(12);
-  const stamp = now.toISOString();
-  const userMessage: AiChatMessage = {
-    id: randomToken(12),
-    role: "user",
-    content,
-    model: "",
-    createdAt: stamp,
-  };
-  const assistantMessage: AiChatMessage = {
-    // Inserting the reply last marks this request as completed in the same transaction.
-    id: requestId ?? randomToken(12),
-    role: "assistant",
-    content: reply.text,
-    usage: reply.usage,
-    model,
-    createdAt: stamp,
-  };
-  const firstSentence = content.split(/[\n。！？!?]|\.(?=\s)/, 1)[0].trim();
-  const title =
-    "scheduledTask" in source
-      ? source.scheduledTask
-      : [...(generated?.title || opening?.title || firstSentence || content)]
-          .slice(0, 24)
-          .join("");
-  const saveSession = current
-    ? db
-        .prepare(
-          `UPDATE ai_chat_sessions SET persona = ?, provider_id = ?,
+    const id = dailyId ?? current?.id ?? randomToken(12);
+    const stamp = now.toISOString();
+    const userMessage: AiChatMessage = {
+      id: randomToken(12),
+      role: "user",
+      content,
+      model: "",
+      createdAt: stamp,
+    };
+    const assistantMessage: AiChatMessage = {
+      // Inserting the reply last marks this request as completed in the same transaction.
+      id: replyId,
+      role: "assistant",
+      content: reply.text,
+      usage: reply.usage,
+      model,
+      createdAt: stamp,
+    };
+    const firstSentence = content.split(/[\n。！？!?]|\.(?=\s)/, 1)[0].trim();
+    const title =
+      "scheduledTask" in source
+        ? source.scheduledTask
+        : [...(generated?.title || opening?.title || firstSentence || content)]
+            .slice(0, 24)
+            .join("");
+    const saveSession = current
+      ? db
+          .prepare(
+            `UPDATE ai_chat_sessions SET persona = ?, provider_id = ?,
         model = ?, include_context = ?, updated_at = MAX(updated_at, ?)
         WHERE ${SESSION_FILTER} AND ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
-        )
-        .bind(
-          persona,
-          providerId,
-          model,
-          Number(includeContext),
-          stamp,
-          id,
-          requestId,
-        )
-    : db
-        .prepare(
-          `INSERT INTO ai_chat_sessions
+          )
+          .bind(
+            persona,
+            providerId,
+            model,
+            Number(includeContext),
+            stamp,
+            id,
+            requestId,
+          )
+      : db
+          .prepare(
+            `INSERT INTO ai_chat_sessions
         (id, title, persona, provider_id, model, include_context, space, created_at, updated_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${SEND_PENDING}
         ON CONFLICT(id) DO UPDATE SET
@@ -447,72 +467,193 @@ export async function sendAiChatMessage(
           updated_at = MAX(ai_chat_sessions.updated_at, excluded.updated_at)
         WHERE excluded.space = 'mascot' AND ai_chat_sessions.space = 'mascot'
         RETURNING ${SESSION_COLUMNS}`,
-        )
-        .bind(
-          id,
-          title,
-          persona,
-          providerId,
-          model,
-          Number(includeContext),
-          space,
-          stamp,
-          stamp,
-          requestId,
-        );
-  const messages = [userMessage, assistantMessage];
-  if (opening)
-    messages.unshift({
-      id: randomToken(12),
-      role: "assistant",
-      content: opening.text,
-      model: "",
-      createdAt: stamp,
-    });
-  const saveMessages = messages.map((message) =>
-    db
-      .prepare(
-        `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at, usage_json)
-      SELECT ?, id, ?, ?, ?, ?, ? FROM ai_chat_sessions
-      WHERE ${SESSION_FILTER} AND ${SEND_PENDING}`,
-      )
-      .bind(
-        message.id,
-        message.role,
-        message.content,
-        message.model,
-        message.createdAt,
-        message.usage ? JSON.stringify(message.usage) : null,
-        id,
-        requestId,
-      ),
-  );
-  const writes = [saveSession];
-  if (context?.checkpoint) {
-    writes.push(
+          )
+          .bind(
+            id,
+            title,
+            persona,
+            providerId,
+            model,
+            Number(includeContext),
+            space,
+            stamp,
+            stamp,
+            requestId,
+          );
+    const messages = [userMessage, assistantMessage];
+    if (opening)
+      messages.unshift({
+        id: randomToken(12),
+        role: "assistant",
+        content: opening.text,
+        model: "",
+        createdAt: stamp,
+      });
+    const saveMessages = messages.map((message) =>
       db
         .prepare(
-          `UPDATE ai_chat_sessions SET context_summary = ?, compacted_through = ?
-           WHERE ${SESSION_FILTER} AND compacted_through = ? AND ${SEND_PENDING}`,
+          `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at, usage_json)
+      SELECT ?, id, ?, ?, ?, ?, ? FROM ai_chat_sessions
+      WHERE ${SESSION_FILTER} AND ${SEND_PENDING}`,
         )
         .bind(
-          context.summary,
-          context.checkpoint.through,
+          message.id,
+          message.role,
+          message.content,
+          message.model,
+          message.createdAt,
+          message.usage ? JSON.stringify(message.usage) : null,
           id,
-          context.checkpoint.previous,
           requestId,
         ),
     );
-  }
-  const [saved] = await db.batch<SessionRow>([...writes, ...saveMessages]);
-  const row = saved.results[0];
-  if (!row) {
-    if (opening && requestId) {
-      const completed = await completedOpening(db, requestId, content);
-      if (completed) return completed;
+    const writes = [saveSession];
+    if (context?.checkpoint) {
+      writes.push(
+        db
+          .prepare(
+            `UPDATE ai_chat_sessions SET context_summary = ?, compacted_through = ?
+           WHERE ${SESSION_FILTER} AND compacted_through = ? AND ${SEND_PENDING}`,
+          )
+          .bind(
+            context.summary,
+            context.checkpoint.through,
+            id,
+            context.checkpoint.previous,
+            requestId,
+          ),
+      );
     }
-    await requirePendingSend(db, requestId);
-    return missingSession();
+    writes.push(...saveMessages);
+    if (trace)
+      writes.push(
+        saveTrajectory(
+          db,
+          id,
+          stamp,
+          trace.finish("complete", generated?.usage),
+          userMessage.id,
+        ),
+      );
+    const [saved] = await db.batch<SessionRow>(writes);
+    const row = saved.results[0];
+    if (!row) {
+      if (opening && requestId) {
+        const completed = await completedOpening(db, requestId, content);
+        if (completed) return completed;
+      }
+      await requirePendingSend(db, requestId);
+      return missingSession();
+    }
+    return { session: sessionSummary(row), userMessage, assistantMessage };
+  } catch (error) {
+    if (trace && current && trace.run.records.length) {
+      const interrupted =
+        signal?.aborted || (error instanceof HttpError && error.status === 499);
+      const run = trace.finish(interrupted ? "interrupted" : "failed");
+      try {
+        await saveTrajectory(db, current.id, now.toISOString(), run).run();
+      } catch {
+        // A failed snapshot must not replace the original cancellation or error.
+        console.warn("未能保存中断的聊天轨迹");
+      }
+    }
+    throw error;
   }
-  return { session: sessionSummary(row), userMessage, assistantMessage };
+}
+
+// The assistant INSERT has already consumed SEND_PENDING. Check this batch's
+// fresh user ID before attaching a successful trace to a reply.
+function saveTrajectory(
+  db: DB,
+  sessionId: string,
+  stamp: string,
+  run: TraceRun,
+  userId?: string,
+) {
+  return db
+    .prepare(
+      `INSERT INTO ai_chat_trajectories
+    (session_id,run_id,assistant_message_id,started_at,state,records_json)
+    SELECT id,?2,?3,?4,?5,?6 FROM ai_chat_sessions
+    WHERE id=?1 AND user_id=1 AND space='chat'
+      AND (?7 IS NULL OR (
+        EXISTS(SELECT 1 FROM ai_chat_messages WHERE id=?7 AND session_id=?1 AND role='user')
+        AND EXISTS(SELECT 1 FROM ai_chat_messages WHERE id=?3 AND session_id=?1 AND role='assistant')
+      ))
+    ON CONFLICT(session_id,run_id) DO UPDATE SET
+      assistant_message_id=excluded.assistant_message_id, started_at=excluded.started_at,
+      state=excluded.state,records_json=excluded.records_json
+    WHERE ai_chat_trajectories.assistant_message_id IS NULL`,
+    )
+    .bind(
+      sessionId,
+      run.id,
+      userId ? run.id : null,
+      stamp,
+      run.state,
+      JSON.stringify(run.records),
+      userId ?? null,
+    );
+}
+
+export async function getChatTrajectory(
+  db: DB,
+  sessionId: string,
+  before: string | null,
+): Promise<TracePage> {
+  const session = await requireSession(db, sessionId);
+  if (session.space !== "chat") return missingSession();
+  const cursor = before?.match(
+    /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z)~([01])~([1-9]\d*)$/,
+  );
+  if (before !== null && (!cursor || !Number.isSafeInteger(Number(cursor[3]))))
+    return bad("轨迹游标无效");
+  const pageSize = 12;
+  const { results } = await db
+    .prepare(
+      `
+    WITH turns AS (
+      SELECT m.created_at AS stamp,0 AS failed,m.rowid AS position,m.id AS runId,t.id AS traceId
+      FROM ai_chat_messages m LEFT JOIN ai_chat_trajectories t ON t.assistant_message_id=m.id
+      WHERE m.session_id=?1 AND m.role='assistant'
+      UNION ALL
+      SELECT started_at,1,id,run_id,id FROM ai_chat_trajectories
+      WHERE session_id=?1 AND assistant_message_id IS NULL
+    ), page AS (
+      SELECT *, ROW_NUMBER() OVER (ORDER BY stamp,failed,position) AS turn FROM turns ${cursor ? "WHERE (stamp,failed,position) < (?2,?3,?4)" : ""}
+      ORDER BY stamp DESC,failed DESC,position DESC LIMIT ${pageSize + 1}
+    )
+    SELECT page.*,t.state,t.records_json FROM page LEFT JOIN ai_chat_trajectories t ON page.traceId=t.id
+    ORDER BY stamp DESC,failed DESC,position DESC`,
+    )
+    .bind(
+      sessionId,
+      ...(cursor ? [cursor[1], Number(cursor[2]), Number(cursor[3])] : []),
+    )
+    .all<{
+      stamp: string;
+      failed: number;
+      position: number;
+      turn: number;
+      runId: string;
+      state: TraceRun["state"] | null;
+      records_json: string | null;
+    }>();
+  const last = results[pageSize - 1];
+  return {
+    runs: results
+      .slice(0, pageSize)
+      .reverse()
+      .map((row) => ({
+        id: row.runId,
+        turn: row.turn,
+        state: row.state ?? "complete",
+        records: row.records_json ? JSON.parse(row.records_json) : [],
+      })),
+    nextCursor:
+      results.length > pageSize
+        ? `${last.stamp}~${last.failed}~${last.position}`
+        : null,
+  };
 }

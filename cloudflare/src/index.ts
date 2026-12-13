@@ -128,6 +128,7 @@ import {
   cancelAiChatSend,
   deleteAiChatSession,
   getAiChatSession,
+  getChatTrajectory,
   listAiChatSessions,
   sendAiChatMessage,
   updateAiChatSession,
@@ -165,6 +166,8 @@ function streamAiChatSend(
   now: Date,
   sessionToken: string,
   requestSignal: AbortSignal,
+  includeTrace: boolean,
+  ctx: ExecutionContext,
 ): Promise<Response> {
   const disconnect = new AbortController();
   const signal = AbortSignal.any([requestSignal, disconnect.signal]);
@@ -192,8 +195,14 @@ function streamAiChatSend(
       output!.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
     }
 
-    void sendAiChatMessage(db, body, now, { sessionToken }, signal, (text) =>
-      emit({ type: "delta", text }),
+    const sending = sendAiChatMessage(
+      db,
+      body,
+      now,
+      { sessionToken },
+      signal,
+      (text) => emit({ type: "delta", text }),
+      includeTrace ? emit : undefined,
     )
       .then((result) => emit({ type: "done", result }))
       .catch((cause) => {
@@ -204,6 +213,7 @@ function streamAiChatSend(
       .finally(() => {
         if (!disconnect.signal.aborted) output?.close();
       });
+    ctx.waitUntil(sending);
   });
 }
 async function currentUser(
@@ -326,7 +336,11 @@ async function quote(
       .first<Row>());
   return json(winner ? { ...winner, fallback: !!winner.fallback } : q);
 }
-async function api(request: Request, env: Env): Promise<Response> {
+async function api(
+  request: Request,
+  env: Env,
+  ctx: ExecutionContext,
+): Promise<Response> {
   const url = new URL(request.url),
     path = url.pathname,
     now = new Date(env.TEST_NOW || Date.now()),
@@ -733,7 +747,11 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (path === "/api/assistant/conversation" && request.method === "GET")
     return json(await loadMascotConversation(db, now));
   if (path === "/api/assistant/small-talk" && request.method === "POST") {
-    const body = await input(request, ["scene", "recent", "preview"], 64 * 1024);
+    const body = await input(
+      request,
+      ["scene", "recent", "preview"],
+      64 * 1024,
+    );
     return json(
       await generateSmallTalk(
         db,
@@ -851,6 +869,13 @@ async function api(request: Request, env: Env): Promise<Response> {
         url.searchParams.get("cursor"),
       ),
     );
+  const trace = path.match(
+    /^\/api\/chat\/sessions\/([a-f0-9]{24})\/trajectory$/,
+  );
+  if (trace && request.method === "GET")
+    return json(
+      await getChatTrajectory(db, trace[1], url.searchParams.get("before")),
+    );
   const chatSession = path.match(/^\/api\/chat\/sessions\/([a-f0-9]{24})$/);
   if (chatSession) {
     const id = chatSession[1];
@@ -895,6 +920,8 @@ async function api(request: Request, env: Env): Promise<Response> {
         now,
         cookieToken(request),
         request.signal,
+        request.headers.get("Accept")!.includes("trajectory=1"),
+        ctx,
       );
     return json(
       await sendAiChatMessage(
@@ -1026,12 +1053,16 @@ async function api(request: Request, env: Env): Promise<Response> {
   throw new HttpError(404, "接口不存在", "not_found");
 }
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx: ExecutionContext,
+  ): Promise<Response> {
     if (!new URL(request.url).pathname.startsWith("/api"))
       return env.ASSETS.fetch(request);
     let response: Response;
     try {
-      response = await api(request, env);
+      response = await api(request, env, ctx);
     } catch (error) {
       const failure = apiError(error);
       response = json(

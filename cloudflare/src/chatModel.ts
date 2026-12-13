@@ -1,3 +1,4 @@
+import type { ChatTrajectory } from "./chatTrajectory";
 import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
 import type { Model } from "@earendil-works/pi-ai";
 import type { ChatTokenCounts } from "../../shared/contracts";
@@ -49,6 +50,7 @@ export function createChatModel(
   provider: StoredLlmProvider,
   modelId: string,
   requestedEffort: unknown,
+  trajectory?: ChatTrajectory,
 ) {
   const limits = chatModelLimits(provider, modelId);
   const reasoningEffort = getReasoningOptions(
@@ -86,21 +88,32 @@ export function createChatModel(
 
   const summaries: (ChatTokenCounts | undefined)[] = [];
 
-  function summarize(
+  async function summarize(
     system: string,
     user: string,
     maxTokens: number,
     signal?: AbortSignal,
   ) {
-    return requestLlmText(provider, modelId, {
-      system,
-      user,
-      maxTokens,
-      signal,
-      maxOutputTokens: limits.maxOutputTokens,
-      timeoutMs: 8_000,
-      onUsage: (usage) => summaries.push(usage),
-    });
+    const settle = trajectory?.compact(modelId, provider.id);
+    let output: string | undefined;
+    let counts: ChatTokenCounts | undefined;
+    try {
+      output = await requestLlmText(provider, modelId, {
+        system,
+        user,
+        maxTokens,
+        signal,
+        maxOutputTokens: limits.maxOutputTokens,
+        timeoutMs: 8_000,
+        onUsage: (usage) => {
+          counts = usage;
+          summaries.push(usage);
+        },
+      });
+      return output;
+    } finally {
+      settle?.(output, counts);
+    }
   }
 
   async function respond({
@@ -119,6 +132,7 @@ export function createChatModel(
       limits.maxOutputTokens,
       reasoningEffort,
       Boolean(onDelta),
+      trajectory?.thinking,
     );
     const timeout = AbortSignal.timeout(chatTimeout);
     const toolRunSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
@@ -128,6 +142,18 @@ export function createChatModel(
         prompt,
         history,
         onDelta,
+        trajectory,
+        requestOptions: {
+          protocol: provider.protocol,
+          tools: withTools,
+          maxTokens: llmOutputTokens(
+            provider.protocol,
+            modelId,
+            replyTokens,
+            limits.maxOutputTokens,
+          ),
+          ...(reasoningEffort && { reasoningEffort }),
+        },
         system: withTools ? system : systemWithoutTools,
         tools: withTools ? tools : [],
         transformContext: withTools ? transformContext : undefined,

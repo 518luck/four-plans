@@ -498,6 +498,7 @@ export interface AiChatSendResponse {
   assistantMessage: AiChatMessage;
 }
 export type AiChatStreamEvent =
+  | import("./trajectory").TraceFrame
   | { type: "delta"; text: string }
   | { type: "done"; result: AiChatSendResponse }
   | { type: "error"; status: number; error: string; code?: string };

@@ -1,3 +1,4 @@
+import type { TraceFrame, TracePage } from "../../shared/trajectory";
 export type {
   Bucket,
   Task,
@@ -498,9 +499,26 @@ export function deleteAiChatSession(id: string) {
   });
 }
 
+export function getChatTrajectory(
+  id: string,
+  before: string | null,
+  signal: AbortSignal,
+) {
+  const query = before ? "?before=" + encodeURIComponent(before) : "";
+  return request<TracePage>(
+    AI_CHAT_SESSIONS_PATH +
+      "/" +
+      encodeURIComponent(id) +
+      "/trajectory" +
+      query,
+    { signal },
+  );
+}
+
 async function readChatStream(
   response: Response,
   onDelta: (text: string) => void,
+  onTrace?: (frame: TraceFrame) => void,
 ) {
   const reader = response.body
     ?.pipeThrough(new TextDecoderStream())
@@ -516,6 +534,9 @@ async function readChatStream(
         if (!line.trim()) continue;
         const event: AiChatStreamEvent = JSON.parse(line);
         switch (event.type) {
+          case "trajectory":
+            onTrace?.(event);
+            break;
           case "delta":
             onDelta(event.text);
             break;
@@ -540,17 +561,26 @@ export function sendAiChatMessage(
   input: AiChatSendInput,
   signal: AbortSignal,
   onDelta?: (text: string) => void,
+  onTrace?: (frame: TraceFrame) => void,
 ) {
   return request<AiChatSendResponse>(
     "/api/chat/send",
     {
       method: "POST",
-      headers: onDelta ? { Accept: "application/x-ndjson" } : undefined,
+      headers: onDelta
+        ? {
+            Accept: onTrace
+              ? "application/x-ndjson; trajectory=1"
+              : "application/x-ndjson",
+          }
+        : undefined,
       body: jsonBody(input),
       signal,
       timeoutMs: CHAT_TIMEOUT_MS,
     },
-    onDelta ? (response) => readChatStream(response, onDelta) : undefined,
+    onDelta
+      ? (response) => readChatStream(response, onDelta, onTrace)
+      : undefined,
   );
 }
 

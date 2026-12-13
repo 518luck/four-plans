@@ -13,6 +13,8 @@ import {
 } from "@earendil-works/pi-ai";
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 
+import type { ChatTrajectory } from "../chatTrajectory";
+
 export class AgentError extends Error {}
 
 export const maxToolCalls = 3;
@@ -59,6 +61,8 @@ export async function runAgent({
   transformContext,
   signal,
   onDelta,
+  trajectory,
+  requestOptions,
 }: {
   model: Model<Api>;
   stream: StreamFn;
@@ -69,6 +73,8 @@ export async function runAgent({
   transformContext?: AgentLoopConfig["transformContext"];
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
+  trajectory?: ChatTrajectory;
+  requestOptions?: Record<string, string | number | boolean>;
 }) {
   checkToolNames(tools);
   const timestamp = Date.now();
@@ -88,6 +94,7 @@ export async function runAgent({
     { messages, tools },
     { model, transformContext, convertToLlm: (items) => items },
     (event) => {
+      trajectory?.receive(event);
       if (event.type === "message_update") {
         const update = event.assistantMessageEvent;
         if (update.type === "text_delta") {
@@ -114,6 +121,12 @@ export async function runAgent({
     },
     signal,
     (activeModel, context, options) => {
+      trajectory?.begin(
+        activeModel.id,
+        activeModel.provider,
+        tools,
+        requestOptions ?? {},
+      );
       lastInput = [...context.messages];
       return stream(activeModel, context, options);
     },

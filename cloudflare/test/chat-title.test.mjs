@@ -72,6 +72,10 @@ test("首次提问默认按本轮实际模型概括完整问题，标题和回�
   assert.equal(assistantMessage.content, "先去拙政园。");
   assert.equal(assistantMessage.usage.turn.totalTokens, 50);
   assert.equal(assistantMessage.usage.contextTokens, 25);
+  const page = await json("GET", sessions + "/" + session.id + "/trajectory");
+  const step = page.runs[0].records.at(-1);
+  assert.equal(step.usage.totalTokens, 25);
+  assert.equal(step.titleUsage.totalTokens, 25);
   const path = sessions + "/" + session.id;
   assert.deepEqual((await json("GET", path)).messages, [
     result.userMessage,

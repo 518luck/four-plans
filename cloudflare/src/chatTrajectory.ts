@@ -1,0 +1,315 @@
+import type { AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
+import { contentText } from "@earendil-works/pi-ai";
+import type { ChatTokenCounts } from "../../shared/contracts";
+import type {
+  TraceFrame,
+  TraceRecord,
+  TraceRun,
+} from "../../shared/trajectory";
+
+// Only pass display data across the boundary. Never serialize a Pi message,
+// provider options, system context or an MCP connection wholesale.
+function displayJson(value: unknown) {
+  const json = JSON.stringify(value, (key, field) =>
+    /^(?:api[_-]?key|authorization|cookie|set-cookie|password|(?:access|refresh|auth)[_-]?token|(?:client[_-]?)?secret|headers|token)$/i.test(
+      key,
+    )
+      ? "[已隐藏]"
+      : field,
+  );
+  return limited(json ?? "");
+}
+function limited(text: string) {
+  return text.length > 24000 ? text.slice(0, 24000) + "…（已截断）" : text;
+}
+
+function resultText(value: unknown) {
+  if (
+    !value ||
+    typeof value !== "object" ||
+    !("content" in value) ||
+    !Array.isArray(value.content)
+  )
+    return "";
+  return limited(
+    value.content
+      .flatMap((block) => {
+        if (block?.type !== "text" || typeof block.text !== "string") return [];
+        const text = block.text;
+        if (/^\s*[\[{]/.test(text)) {
+          try {
+            const safe = displayJson(JSON.parse(text));
+            if (safe.includes("[已隐藏]")) return [safe];
+          } catch {
+            // Tool text can also be Markdown or truncated JSON.
+          }
+        }
+        return [text];
+      })
+      .join("\n"),
+  );
+}
+
+export function createTrajectory(
+  id: string,
+  prompt: string,
+  source: string,
+  role: string,
+  emit?: (event: TraceFrame) => void,
+) {
+  const records: TraceRecord[] = [];
+  const run: TraceRun = { id, state: "running", records };
+  const startedAt = Date.now();
+  let seq = 0;
+  let step = 0;
+  let current: TraceRecord | undefined;
+  let catalog: AgentTool[] = [];
+  const calls = new Map<string, TraceRecord>();
+
+  function publish(record: TraceRecord, liveResult?: string) {
+    emit?.({
+      type: "trajectory",
+      runId: id,
+      seq: ++seq,
+      record: { ...record },
+      liveResult,
+    });
+    return record;
+  }
+
+  function add(
+    kind: TraceRecord["kind"],
+    text: string,
+    fields: Partial<TraceRecord> = {},
+  ) {
+    const record: TraceRecord = {
+      id: id + "-" + records.length,
+      kind,
+      step,
+      text,
+      state: "complete",
+      startedAt: Date.now(),
+      ...fields,
+    };
+    records.push(record);
+    return publish(record);
+  }
+
+  function addInput() {
+    add("user", prompt, { id: id + "-input", source, startedAt, step: 1 });
+  }
+
+  function begin(
+    model: string,
+    provider: string,
+    tools: AgentTool[],
+    options: NonNullable<TraceRecord["options"]>,
+  ) {
+    const firstEvent = !records.length;
+    if (!step || (catalog.length && !tools.length)) {
+      add("system", step ? "工具已更新" : "初始系统提示词", {
+        tools: tools.map((tool) => tool.name),
+        prompt: role,
+        step: step + 1,
+      });
+    }
+    if (firstEvent) addInput();
+    else if (catalog.length && !tools.length && current?.state === "failed") {
+      current.error = "模型拒绝了工具调用，已改用纯文本重试";
+      publish(current);
+    }
+    catalog = tools;
+    calls.clear();
+    step++;
+    current = add("message", "", {
+      state: "running",
+      model,
+      provider,
+      options,
+    });
+  }
+
+  function thinking(delta: string) {
+    if (!current || !delta) return;
+    current.firstTokenAt ??= Date.now();
+    const chunk = delta.slice(
+      0,
+      Math.max(0, 24000 - (current.thinking?.length ?? 0)),
+    );
+    if (!chunk) return;
+    if (!current.thinking) publish(current);
+    current.thinking = (current.thinking ?? "") + chunk;
+    emit?.({
+      type: "trajectory",
+      runId: id,
+      seq: ++seq,
+      id: current.id,
+      thinkingDelta: chunk,
+    });
+  }
+
+  function receive(event: AgentEvent) {
+    if (!current) return;
+    if (event.type === "message_update") {
+      const u = event.assistantMessageEvent;
+      if (u.type === "thinking_delta") {
+        const block = u.partial.content[u.contentIndex];
+        if (block?.type === "thinking" && !block.redacted) thinking(u.delta);
+      }
+      const part =
+        u.type === "toolcall_start"
+          ? u.partial.content[u.contentIndex]
+          : undefined;
+      if (
+        ((u.type === "text_delta" || u.type === "toolcall_delta") && u.delta) ||
+        (u.type === "toolcall_start" && part?.type === "toolCall" && part.name)
+      ) {
+        if (current.firstTokenAt === undefined) {
+          current.firstTokenAt = Date.now();
+          publish(current);
+        }
+      }
+      if (u.type === "text_delta") current.text += u.delta;
+    }
+    if (event.type === "message_end" && event.message.role === "assistant") {
+      const { content, usage, stopReason } = event.message;
+      const failed = stopReason === "error" || stopReason === "aborted";
+      current.state =
+        stopReason === "aborted"
+          ? "interrupted"
+          : failed
+            ? "failed"
+            : "complete";
+      current.endedAt = Date.now();
+      current.text = limited(contentText(content, "") || current.text);
+      const thought = content
+        .flatMap((b) =>
+          b.type === "thinking" && !b.redacted ? [b.thinking] : [],
+        )
+        .join("\n");
+      if (thought) current.thinking = limited(thought);
+      if (usage?.totalTokens) {
+        const { input, output, cacheRead, cacheWrite, totalTokens, reasoning } =
+          usage;
+        current.usage = {
+          input,
+          output,
+          cacheRead,
+          cacheWrite,
+          totalTokens,
+          reasoning,
+        };
+      }
+      if (failed)
+        current.error = stopReason === "aborted" ? "已中断" : "模型请求失败";
+      publish(current);
+      if (!failed)
+        for (const b of content) {
+          if (b.type === "toolCall")
+            calls.set(b.id, {
+              id: id + "-call-" + step + "-" + calls.size,
+              step,
+              kind: "tool",
+              text: "",
+              state: "running",
+              callId: b.id,
+              toolName: b.name,
+              args: displayJson(b.arguments),
+            });
+        }
+    }
+    if (event.type === "tool_execution_start") {
+      const { toolCallId, toolName, args } = event;
+      const tool = catalog.find((item) => item.name === toolName);
+      const record = calls.get(toolCallId) ?? {
+        id: id + "-call-" + step + "-" + calls.size,
+        step,
+        kind: "tool",
+        text: "",
+        state: "running",
+        callId: toolCallId,
+        toolName,
+        args: displayJson(args),
+      };
+      record.startedAt = Date.now();
+      if (tool)
+        record.schema = displayJson({
+          name: tool.name,
+          description: tool.description,
+          parameters: tool.parameters,
+        });
+      calls.set(toolCallId, record);
+      records.push(record);
+      publish(record);
+    }
+    if (
+      event.type === "tool_execution_update" ||
+      event.type === "tool_execution_end"
+    ) {
+      const call = calls.get(event.toolCallId);
+      if (!call) return;
+      if (event.type === "tool_execution_update") {
+        call.text = resultText(event.partialResult);
+        publish(call);
+        return;
+      }
+      call.state = event.isError ? "failed" : "complete";
+      call.endedAt = Date.now();
+      call.durationMs = event.durationMs;
+      const details = event.result?.details;
+      call.text = details?.structuredOnly
+        ? displayJson(details.trajectoryResult).slice(0, 16000)
+        : resultText(event.result);
+      if (event.isError && !call.text) call.error = "工具调用失败";
+      const live = details?.trajectoryResult;
+      publish(
+        call,
+        !event.isError && live !== undefined ? displayJson(live) : undefined,
+      );
+    }
+  }
+
+  function compact(model: string, provider: string) {
+    // Compaction can precede the first model step or be interrupted on its own.
+    if (!records.length) addInput();
+    const record = add("compacted", "正在压缩上下文…", {
+      state: "running",
+      model,
+      provider,
+    });
+    return (output?: string, usage?: ChatTokenCounts) => {
+      record.endedAt = Date.now();
+      record.state = output ? "complete" : "failed";
+      record.text = output ? limited(output) : "上下文压缩失败";
+      record.usage = usage;
+      publish(record);
+    };
+  }
+
+  function finish(state: TraceRun["state"], titleUsage?: ChatTokenCounts) {
+    run.state = state;
+    for (const record of records) {
+      if (record.state === "running") {
+        record.state = state === "interrupted" ? "interrupted" : "failed";
+        record.endedAt = Date.now();
+        publish(record);
+      }
+    }
+    if (
+      state !== "complete" &&
+      current?.state === "complete" &&
+      current === records.at(-1)
+    ) {
+      current.state = state;
+      current.error = state === "interrupted" ? "已中断" : "未完成回复";
+      publish(current);
+    }
+    if (current && titleUsage) {
+      current.titleUsage = titleUsage;
+      publish(current);
+    }
+    return run;
+  }
+  return { run, begin, receive, thinking, compact, finish };
+}
+export type ChatTrajectory = ReturnType<typeof createTrajectory>;

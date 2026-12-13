@@ -1,0 +1,124 @@
+/*! Adapted from DeepSeek Harness ui-trajectory 0.3.0-rc.1, MIT. See /deepseek-trajectory-LICENSE.txt */
+.root {
+  --dsw-alias-bg-layer-1: light-dark(rgb(255, 255, 255), rgb(35, 35, 36));
+  --dsw-alias-bg-layer-2: light-dark(rgb(255, 255, 255), rgb(44, 44, 46));
+  --dsw-alias-bg-module-platform: light-dark(
+    rgb(245, 246, 247),
+    rgb(53, 54, 56)
+  );
+  --dsw-alias-border-l1: light-dark(
+    rgba(0, 0, 0, 0.04),
+    rgba(255, 255, 255, 0.06)
+  );
+  --dsw-alias-border-l2: light-dark(
+    rgba(0, 0, 0, 0.1),
+    rgba(255, 255, 255, 0.12)
+  );
+  --dsw-alias-border-l3: light-dark(
+    rgba(0, 0, 0, 0.12),
+    rgba(255, 255, 255, 0.16)
+  );
+  --dsw-alias-border-l4: light-dark(
+    rgba(0, 0, 0, 0.16),
+    rgba(255, 255, 255, 0.2)
+  );
+  --dsw-alias-brand-primary-new-colorprimary-new-color: light-dark(
+    rgb(65, 118, 230),
+    rgb(86, 134, 254)
+  );
+  --dsw-alias-interactive-bg-active: light-dark(
+    rgba(38, 49, 72, 0.1),
+    rgba(255, 255, 255, 0.14)
+  );
+  --dsw-alias-interactive-bg-hover: light-dark(
+    rgba(38, 49, 72, 0.06),
+    rgba(255, 255, 255, 0.08)
+  );
+  --dsw-alias-label-caption: light-dark(rgb(173, 178, 184), rgb(129, 133, 140));
+  --dsw-alias-label-primary: light-dark(rgb(15, 17, 21), rgb(249, 250, 251));
+  --dsw-alias-label-secondary: light-dark(
+    rgb(97, 102, 107),
+    rgb(207, 211, 214)
+  );
+  --dsw-alias-label-tertiary: light-dark(
+    rgb(129, 133, 140),
+    rgb(173, 178, 184)
+  );
+  --dsw-alias-scrollbar-bg-l2: light-dark(rgb(229, 229, 229), rgb(84, 85, 87));
+  --dsw-alias-scrollbar-hover-l2: light-dark(
+    rgb(212, 212, 212),
+    rgb(101, 103, 107)
+  );
+  --dsw-alias-state-business-primary: light-dark(
+    rgb(65, 118, 230),
+    rgb(122, 170, 255)
+  );
+  --dsw-alias-state-business-tertiary: light-dark(
+    rgb(228, 237, 253),
+    rgb(52, 65, 91)
+  );
+  --dsw-alias-state-error-primary: light-dark(
+    rgb(236, 19, 19),
+    rgb(242, 90, 90)
+  );
+  --dsw-alias-state-error-secondary: rgb(242, 90, 90);
+  --dsw-alias-state-success-primary: rgb(34, 197, 94);
+  --dsw-alias-state-success-tertiary: light-dark(
+    rgb(230, 250, 237),
+    rgb(35, 60, 44)
+  );
+  --dsw-alias-state-warn-label: rgb(221, 134, 41);
+  --dsw-alias-state-warn-tertiary: light-dark(
+    rgb(254, 245, 231),
+    rgb(39, 36, 31)
+  );
+  --dsw-alias-trajectory-accent: rgb(59, 130, 246);
+  --dsw-radius-sm: 8px;
+  --dsw-radius-xs: 4px;
+  --ds-ease-in-out: cubic-bezier(0.4, 0, 0.2, 1);
+  --dsw-font-family:
+    -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+    "Microsoft YaHei", sans-serif;
+  --ds-font-family-code:
+    "SF Mono", "JetBrains Mono", "Fira Code", Consolas, "Liberation Mono",
+    Menlo, Courier, "PingFang SC", "Microsoft YaHei";
+  --dsw-font-xs-13: 13px/20px var(--dsw-font-family);
+  --dsw-font-xxs-12: 12px/18px var(--dsw-font-family);
+  --dsw-font-xxxs-11: 11px/16px var(--dsw-font-family);
+  --dsw-focus-ring-width: 1px;
+  font: var(--dsw-font-xs-13);
+}
+/* Full-bleed, fixed-height host for the trajectory ledger. Isolation keeps the
+   sticky toolbar's z-index inside this view, so the conversation tab row
+   stacked above the view still paints its active bar over the view's top
+   edge. */
+.root {
+  --dsh-trajectory-toolbar-height: 32px;
+
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  height: 100%;
+  min-height: 0;
+  width: 100%;
+  box-sizing: border-box;
+  color: var(--dsw-alias-label-primary);
+  background: var(--dsw-alias-bg-layer-1);
+}
+
+.ledger {
+  position: relative;
+  z-index: 0;
+  isolation: isolate;
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  overflow: hidden;
+
+  /* ConversationRoot publishes the floating composer's live height. */
+  --dsh-trajectory-bottom-clearance: calc(
+    var(--dsh-composer-height, 152px) + 16px
+  );
+}

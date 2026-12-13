@@ -6,6 +6,7 @@ export type UsageReport = (counts: ChatTokenCounts | undefined) => void;
 export type ProviderUsage = {
   prompt_tokens?: number;
   completion_tokens?: number;
+  completion_tokens_details?: { reasoning_tokens?: number };
   prompt_tokens_details?: {
     cached_tokens?: number;
     cache_write_tokens?: number;
@@ -21,7 +22,7 @@ export type ProviderUsage = {
 export function tokenCounts(
   usage: ProviderUsage | undefined,
   anthropic: boolean,
-): ChatTokenCounts | undefined {
+): (ChatTokenCounts & { reasoning?: number }) | undefined {
   if (!usage) return;
   const cacheRead = anthropic
     ? (usage.cache_read_input_tokens ?? 0)
@@ -45,7 +46,14 @@ export function tokenCounts(
   const input = anthropic
     ? prompt
     : Math.max(0, prompt - cacheRead - cacheWrite);
+  const reasoning = usage.completion_tokens_details?.reasoning_tokens;
   return {
+    ...(reasoning !== undefined &&
+    Number.isSafeInteger(reasoning) &&
+    reasoning >= 0 &&
+    reasoning <= output
+      ? { reasoning }
+      : {}),
     input,
     output,
     cacheRead,

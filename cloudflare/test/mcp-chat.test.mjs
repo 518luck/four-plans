@@ -264,7 +264,10 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
           });
         case "tools/call":
           calls.push({ url: request.url, ...body.params });
-          return respond({ content: [{ type: "text", text: weatherResult }] });
+          return respond({
+            content: [{ type: "text", text: weatherResult }],
+            structuredContent: { temperature: 23, authorization: "private-data" },
+          });
         default:
           return new Response(null, { status: 400 });
       }
@@ -381,9 +384,17 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
         const start = requests.length;
         const fallback = await send(content);
         assert.equal(fallback.status, 200, await fallback.clone().text());
-        assert.equal(
-          (await fallback.json()).assistantMessage.content,
-          "纯文本回复。",
+        const answer = await fallback.json();
+        assert.equal(answer.assistantMessage.content, "纯文本回复。");
+        const page = await f.send(
+          "GET",
+          `/api/chat/sessions/${answer.session.id}/trajectory`,
+        );
+        const { records } = (await page.json()).runs[0];
+        assert.equal(records.filter((r) => r.kind === "user").length, 1);
+        assert.deepEqual(
+          records.filter((r) => r.kind === "message").map((r) => r.state),
+          ["failed", "complete"],
         );
         assert.equal(requests.length, start + 2);
         assert.ok(requests.at(-2).tools.length);
@@ -426,6 +437,26 @@ test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) =
       assert.equal((await saved.json()).messages.at(-1).content, text);
     },
   );
+
+  await t.test("only the live chat receives the masked structured MCP result", async () => {
+    const response = await send("上海今天天气怎么样？", {
+      Accept: "application/x-ndjson; trajectory=1",
+    });
+    const raw = await response.text();
+    assert.doesNotMatch(raw, /private-data|fixture-key|X-Example/);
+    const frames = raw.trim().split("\n").map((line) => JSON.parse(line));
+    const frame = frames.find((e) => e.liveResult);
+    assert.deepEqual(JSON.parse(frame.liveResult), {
+      temperature: 23,
+      authorization: "[已隐藏]",
+    });
+    assert.equal(frame.record.text, weatherResult);
+    const id = frames.at(-1).result.session.id;
+    const history = await f.send("GET", `/api/chat/sessions/${id}/trajectory`);
+    const snapshot = await history.text();
+    assert.doesNotMatch(snapshot, /private-data|temperature|liveResult/);
+    assert.match(snapshot, /call_weather/);
+  });
 
   await t.test(
     "a disabled server or empty allowlist turns off the preset weather tool",

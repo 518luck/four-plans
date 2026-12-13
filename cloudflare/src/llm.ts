@@ -544,6 +544,7 @@ function readModelStream(
   signal: AbortSignal,
   onDelta: (text: string) => void,
   onUsage?: UsageReport,
+  onThinking?: (text: string) => void,
 ): Promise<string> {
   signal.throwIfAborted();
   const source = EventSource.from(body);
@@ -575,12 +576,21 @@ function readModelStream(
           type?: string;
           error?: unknown;
           content_block?: { type?: string; text?: string };
-          delta?: { type?: string; text?: string };
+          delta?: { type?: string; text?: string; thinking?: string };
           message?: { usage?: ProviderUsage };
           usage?: ProviderUsage;
-          choices?: { delta?: { content?: unknown }; usage?: ProviderUsage }[];
+          choices?: {
+            delta?: { content?: unknown; reasoning_content?: string };
+            usage?: ProviderUsage;
+          }[];
         };
         if (data.error || data.type === "error") return fail();
+        const thinking = anthropic
+          ? data.delta?.type === "thinking_delta"
+            ? data.delta.thinking
+            : undefined
+          : data.choices?.[0]?.delta?.reasoning_content;
+        if (typeof thinking === "string" && thinking) onThinking?.(thinking);
         let delta: unknown;
         if (anthropic) {
           // Anthropic starts with input/cache and updates cumulative output.
@@ -668,6 +678,7 @@ export async function requestLlmMessages(
     timeoutMs,
     signal: clientSignal,
     onDelta,
+    onThinking,
     onUsage,
   }: {
     system: string;
@@ -679,6 +690,7 @@ export async function requestLlmMessages(
     timeoutMs?: number;
     signal?: AbortSignal;
     onDelta?: (text: string) => void;
+    onThinking?: (text: string) => void;
     onUsage?: UsageReport;
   },
 ): Promise<string> {
@@ -778,6 +790,7 @@ export async function requestLlmMessages(
             signal,
             onDelta,
             onUsage,
+            onThinking,
           )
         ).trim();
     } else {

@@ -149,7 +149,13 @@ export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
                   text: text.slice(0, 16_000) || "工具未返回文本结果。",
                 },
               ],
-              details: undefined,
+              details:
+                result.structuredContent === undefined
+                  ? undefined
+                  : {
+                      trajectoryResult: result.structuredContent,
+                      structuredOnly: !content.join("\n"),
+                    },
               isError: result.isError,
             };
           } catch {

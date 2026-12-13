@@ -18,6 +18,8 @@ import {
   useMessageScroller,
   useMessageScrollerScrollable,
 } from "@/components/ui/message-scroller";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { createTraceStream } from "./trajectory/stream";
 import { Spinner } from "@/components/ui/spinner";
 import {
   Collapsible,
@@ -38,6 +40,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  lazy,
+  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -96,6 +100,8 @@ import { useChatHistory } from "./useChatHistory";
 import { useChatReply } from "./useChatReply";
 import type { MascotSettingsState } from "./useMascotSettings";
 import "./ai-chat.css";
+
+const TrajectoryView = lazy(() => import("./trajectory/TrajectoryView"));
 
 type HistoryAction =
   | { id: string; kind: "rename"; title: string }
@@ -227,6 +233,29 @@ export default function AiChatPage({
   const historyId = useId();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [section, setSection] = useState<ChatSection>("chat");
+  const [trace, setTrace] = useState(createTraceStream);
+  const [traceOpen, setTraceOpen] = useState(false);
+  const [traceVisited, setTraceVisited] = useState(false);
+  const composer = useRef<HTMLDivElement>(null);
+  const traceVisible = section === "chat" && traceOpen;
+  function resetTrace() {
+    setTrace(createTraceStream());
+    setTraceOpen(false);
+    setTraceVisited(false);
+  }
+  useLayoutEffect(() => {
+    const el = composer.current;
+    if (!traceVisible || !el) return;
+    const measure = () =>
+      el.parentElement!.style.setProperty(
+        "--dsh-composer-height",
+        el.offsetHeight + "px",
+      );
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [traceVisible]);
   const [moreTab, setMoreTab] = useState<ChatMoreTab>("tools");
   const [scheduledTaskId, setScheduledTaskId] = useState<string>();
   const [scheduleRevision, setScheduleRevision] = useState(0);
@@ -307,7 +336,8 @@ export default function AiChatPage({
   const includeContext = options.includeContext ?? true;
   const busy = Boolean(pendingSend || chatLoadingId || saving || stopping);
   const micLabel = dictation.listening ? "结束听写" : "中文听写";
-  const isEmpty = space === "chat" && !detail && !pending && !loadingId;
+  const isEmpty =
+    !traceVisible && space === "chat" && !detail && !pending && !loadingId;
   const messages =
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
@@ -490,6 +520,7 @@ export default function AiChatPage({
   }
 
   function clearComposer() {
+    resetTrace();
     dictation.cancel();
     setError("");
     setCopied("");
@@ -598,6 +629,7 @@ export default function AiChatPage({
       setScheduleRevision((n) => n + 1);
       setHistoryAction(null);
       if (conversations.chat.detail?.session.id === id) {
+        resetTrace();
         if (space === "chat") dictation.cancel();
         patchConversation(emptyConversation, "chat");
       }
@@ -636,6 +668,7 @@ export default function AiChatPage({
       sendError: "",
       runMessageId: undefined,
     });
+    if (space === "chat") trace.start(request.id, content);
     const reply = createChatStream();
     setPendingSend({ space, content, id: request.id, reply });
     try {
@@ -651,9 +684,14 @@ export default function AiChatPage({
           reasoningEffort: effortOverride,
         },
         request.controller.signal,
-        reply.append,
+        (text) => {
+          reply.append(text);
+          if (space === "chat") trace.append(text);
+        },
+        space === "chat" ? trace.receive : undefined,
       );
       if (sendRequest.current !== request) return;
+      trace.finish(request.id, "complete");
       const turn = [result.userMessage, result.assistantMessage];
       if (space === "chat") {
         applySession(result.session);
@@ -676,6 +714,12 @@ export default function AiChatPage({
       onMascotChange({ waiting: false, action: "affirm" });
     } catch (cause) {
       if (sendRequest.current !== request) return;
+      trace.finish(
+        request.id,
+        cause instanceof ApiError && cause.status === 499
+          ? "interrupted"
+          : "failed",
+      );
       patchConversation({ draft: content });
       if (cause instanceof ApiError && cause.status === 499) {
         patchConversation({ notice: "已停止生成" });
@@ -702,6 +746,7 @@ export default function AiChatPage({
       if (sendRequest.current !== request || outcome === "completed") return;
       sendRequest.current = null;
       request.controller.abort();
+      trace.finish(request.id, "interrupted");
       patchConversation({ draft: pending.content, notice: "已停止生成" });
       setPendingSend(null);
       setStopping(false);
@@ -965,6 +1010,23 @@ export default function AiChatPage({
             {session.title}
           </span>
         )}
+        {section === "chat" && (
+          <Tabs
+            className="ai-chat-view-tabs"
+            value={traceOpen ? "trajectory" : "chat"}
+            onValueChange={(value) => {
+              setTraceOpen(value === "trajectory");
+              if (value === "trajectory") setTraceVisited(true);
+            }}
+          >
+            <TabsList variant="line" aria-label="会话视图">
+              <TabsTrigger value="chat">对话</TabsTrigger>
+              <TabsTrigger value="trajectory" disabled={!!loadingId}>
+                轨迹
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        )}
         {section === "mascot" && (
           <MascotChatProfile
             name={mascotName}
@@ -1104,6 +1166,7 @@ export default function AiChatPage({
         />
         <div
           hidden={!inConversation}
+          data-trajectory={traceVisible || undefined}
           className={isEmpty ? "ai-chat-stage is-empty" : "ai-chat-stage"}
         >
           {!isEmpty && (
@@ -1115,7 +1178,7 @@ export default function AiChatPage({
               }
               autoScroll
             >
-              <MessageScroller className="ai-chat-scroll">
+              <MessageScroller className="ai-chat-scroll" inert={traceVisible}>
                 <MessageScrollerViewport>
                   <MessageScrollerContent
                     className="ai-chat-thread"
@@ -1250,7 +1313,19 @@ export default function AiChatPage({
             </MessageScrollerProvider>
           )}
 
-          <div className="ai-chat-compose-area">
+          {traceVisited && (
+            <div className="ai-chat-trajectory" inert={!traceVisible}>
+              <Suspense fallback={<Spinner />}>
+                <TrajectoryView
+                  sessionId={conversations.chat.detail?.session.id}
+                  messages={conversations.chat.detail?.messages ?? []}
+                  stream={trace}
+                  onUnauthorized={onUnauthorized}
+                />
+              </Suspense>
+            </div>
+          )}
+          <div ref={composer} className="ai-chat-compose-area">
             {isEmpty && <h1>我们今天要做什么？</h1>}
             {modelLoadError ? (
               <p className="ai-chat-notice" role="alert">
