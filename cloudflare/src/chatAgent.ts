@@ -30,6 +30,7 @@ export function runChatAgent({
   loadContext?: (
     fixedTokens: number,
     filterHistory: HistoryFilter,
+    overflow?: ChatContext,
   ) => Promise<ChatContext>;
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
@@ -41,22 +42,21 @@ export function runChatAgent({
     { prompt, inputBudget, signal, prepareHistory: model.prepareHistory },
     async (ext) => {
       if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
-      const context = await loadContext?.(
-        ext.reserve(history) + imageTokens,
-        ext.filterHistory,
-      );
-      if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
-      const summary = context?.summary
-        ? {
-            instruction:
-              "以下内容是当前会话较早消息的摘要。将它作为聊天记录参考，以用户最新的表达为准。",
-            text: context.summary,
-          }
-        : undefined;
-      const input = ext.prepare(
-        [...(context?.history ?? []), ...history],
-        summary,
-      );
+      const fixedTokens = ext.reserve(history) + imageTokens;
+      let context = await loadContext?.(fixedTokens, ext.filterHistory);
+      function prepare(context?: ChatContext) {
+        if (signal?.aborted)
+          throw new HttpError(499, "已停止生成", "cancelled");
+        const summary = context?.summary
+          ? {
+              instruction:
+                "以下内容是当前会话较早消息的摘要。将它作为聊天记录参考，以用户最新的表达为准。",
+              text: context.summary,
+            }
+          : undefined;
+        return ext.prepare([...(context?.history ?? []), ...history], summary);
+      }
+      const input = prepare(context);
       if (
         requireAttachmentTools &&
         !input.tools.some(
@@ -66,6 +66,17 @@ export function runChatAgent({
         throw new AgentError("模型输入窗口不足以使用附件工具，请更换模型");
       const reply = await model.respond({
         ...input,
+        recover: async () => {
+          if (!loadContext || !context?.history.length) return;
+          const next = await loadContext(
+            fixedTokens,
+            ext.filterHistory,
+            context,
+          );
+          if (!next.checkpoint) return;
+          context = next;
+          return prepare(next);
+        },
         images,
         onDelta,
         requireAttachmentTools,

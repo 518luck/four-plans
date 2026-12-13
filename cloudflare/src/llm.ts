@@ -545,6 +545,7 @@ function readModelStream(
   onDelta: (text: string) => void,
   onUsage?: UsageReport,
   onThinking?: (text: string) => void,
+  onProviderError?: (message: string) => void,
 ): Promise<string> {
   signal.throwIfAborted();
   const source = EventSource.from(body);
@@ -584,7 +585,10 @@ function readModelStream(
             usage?: ProviderUsage;
           }[];
         };
-        if (data.error || data.type === "error") return fail();
+        if (data.error || data.type === "error" || event.type === "error") {
+          onProviderError?.(JSON.stringify(data.error ?? data));
+          return fail();
+        }
         const thinking = anthropic
           ? data.delta?.type === "thinking_delta"
             ? data.delta.thinking
@@ -636,7 +640,9 @@ function readModelStream(
       source.addEventListener("message_stop", receive);
     }
     // The provider's error event and a transport EOF before the stop marker both fail the turn.
-    source.addEventListener("error", fail);
+    source.addEventListener("error", (event) =>
+      event instanceof MessageEvent ? receive(event) : fail(),
+    );
     signal.addEventListener("abort", fail, { once: true });
   });
 }
@@ -680,6 +686,7 @@ export async function requestLlmMessages(
     signal: clientSignal,
     onDelta,
     onThinking,
+    onProviderError,
     onUsage,
     onOptions,
   }: {
@@ -693,6 +700,7 @@ export async function requestLlmMessages(
     signal?: AbortSignal;
     onDelta?: (text: string) => void;
     onThinking?: (text: string) => void;
+    onProviderError?: (message: string) => void;
     onUsage?: UsageReport;
     onOptions?: (options: Record<string, string | number | boolean>) => void;
   },
@@ -797,7 +805,11 @@ export async function requestLlmMessages(
   }
 
   if (!response.ok) {
-    void response.body?.cancel().catch(() => {});
+    if (onProviderError && [400, 413, 422].includes(response.status)) {
+      onProviderError(
+        `${response.status} ${await response.text().catch(() => "")}`,
+      );
+    } else void response.body?.cancel().catch(() => {});
     throw new HttpError(
       400,
       `模型接口返回错误（HTTP ${response.status}）`,
@@ -817,10 +829,12 @@ export async function requestLlmMessages(
             onDelta,
             onUsage,
             onThinking,
+            onProviderError,
           )
         ).trim();
     } else {
       const data = (await response.json().catch(() => null)) as {
+        error?: unknown;
         content?: unknown;
         usage?: ProviderUsage;
         choices?: Array<{
@@ -828,6 +842,7 @@ export async function requestLlmMessages(
           usage?: ProviderUsage;
         }>;
       } | null;
+      if (data?.error) onProviderError?.(JSON.stringify(data.error));
       onUsage?.(
         tokenCounts(data?.usage ?? data?.choices?.[0]?.usage, anthropic),
       );

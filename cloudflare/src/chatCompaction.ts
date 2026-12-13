@@ -13,7 +13,7 @@ type Checkpoint = { summary: string; through: string; position: number };
 export type ChatContext = {
   history: TextMessage[];
   summary: string;
-  checkpoint?: { previous: string; through: string };
+  checkpoint?: { previous: string; through: string; position: number };
 };
 
 const historyLimit = 24;
@@ -121,18 +121,26 @@ export async function loadChatContext(
   fixedTokens: number,
   filterHistory: HistoryFilter,
   signal?: AbortSignal,
+  overflow?: ChatContext,
 ): Promise<ChatContext> {
-  const checkpoint = await db
-    .prepare(
-      `SELECT session.context_summary AS summary, session.compacted_through AS through,
+  // Reuse this turn's uncommitted summary if preventive compaction already ran.
+  const checkpoint = overflow?.checkpoint
+    ? {
+        summary: overflow.summary,
+        through: overflow.checkpoint.previous,
+        position: overflow.checkpoint.position,
+      }
+    : await db
+        .prepare(
+          `SELECT session.context_summary AS summary, session.compacted_through AS through,
         COALESCE(boundary.rowid, 0) AS position
        FROM ai_chat_sessions AS session
        LEFT JOIN ai_chat_messages AS boundary
          ON boundary.session_id = session.id AND boundary.id = session.compacted_through
        WHERE session.id = ? AND session.user_id = 1`,
-    )
-    .bind(sessionId)
-    .first<Checkpoint>();
+        )
+        .bind(sessionId)
+        .first<Checkpoint>();
   if (!checkpoint) return { history: [], summary: "" };
 
   const knownWindow = Number.isFinite(model.inputTokens);
@@ -152,13 +160,22 @@ export async function loadChatContext(
     (total, row) => total + (row.tokens ?? messageTokens(row.content)),
     inputBudget - budget,
   );
-  if (!countExceeded && estimated <= threshold)
+  if (!overflow && !countExceeded && estimated <= threshold)
     return { history: recent.reverse(), summary: checkpoint.summary };
 
   const output = Math.min(summaryBudget, Math.floor(inputBudget / 4));
+  const recoveryBudget = overflow
+    ? Math.floor(
+        overflow.history.reduce(
+          (sum, row) => sum + messageTokens(row.content),
+          0,
+        ) / 2,
+      )
+    : Infinity;
   const retained = fitHistory(
     knownWindow ? recent : recent.slice(0, historyLimit / 2),
     Math.min(
+      recoveryBudget,
       20_000,
       Math.floor(inputBudget / 2),
       inputBudget - fixedTokens - output - 64,
@@ -174,9 +191,11 @@ export async function loadChatContext(
     summary: checkpoint.summary,
   };
   const before = retained.at(-1)?.position ?? (recent[0]?.position ?? 0) + 1;
-  const trigger = countExceeded
-    ? "历史超过 24 条（模型输入预算未知）"
-    : `预计输入超过 ${threshold} Token（输入预算 ${inputBudget}）`;
+  const trigger = overflow
+    ? "模型报告上下文溢出，应急压缩后重试一次"
+    : countExceeded
+      ? "历史超过 24 条（模型输入预算未知）"
+      : `预计输入超过 ${threshold} Token（输入预算 ${inputBudget}）`;
   let summary = checkpoint.summary;
   let position = checkpoint.position;
   let through = checkpoint.through;
@@ -200,10 +219,19 @@ export async function loadChatContext(
       while (pending.length) {
         const payload = (messages: TextMessage[]) =>
           JSON.stringify({ previousSummary: summary, messages });
+        // The configured window just proved too large. Also shrink the summary
+        // request when a single long exchange accounts for most of the history.
+        const batchBudget = overflow
+          ? Math.min(
+              inputBudget,
+              chatTextTokens(summaryPrompt, payload([])) +
+                Math.max(summaryBudget, recoveryBudget),
+            )
+          : inputBudget;
         const batch = takeBatch(
           pending,
           (messages) =>
-            chatTextTokens(summaryPrompt, payload(messages)) <= inputBudget,
+            chatTextTokens(summaryPrompt, payload(messages)) <= batchBudget,
         );
         if (!batch) return fallback;
         summary = (
@@ -229,7 +257,7 @@ export async function loadChatContext(
     return {
       history: retained.reverse(),
       summary,
-      checkpoint: { previous: checkpoint.through, through },
+      checkpoint: { previous: checkpoint.through, through, position },
     };
   } catch (error) {
     if (

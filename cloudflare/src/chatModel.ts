@@ -45,6 +45,13 @@ type ChatRequest = {
   systemWithoutTools: string;
   tools: AgentTool[];
   requireAttachmentTools?: boolean;
+  recover: () => Promise<
+    | Pick<
+        ChatRequest,
+        "history" | "system" | "systemWithoutTools" | "transformContext"
+      >
+    | undefined
+  >;
   transformContext: AgentLoopConfig["transformContext"];
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
@@ -139,6 +146,7 @@ export function createChatModel(
     systemWithoutTools,
     tools,
     requireAttachmentTools,
+    recover,
     transformContext,
     signal,
     onDelta,
@@ -153,6 +161,7 @@ export function createChatModel(
     );
     const timeout = AbortSignal.timeout(chatTimeout);
     const toolRunSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
+    let attemptedRecovery = false;
     const run = (withTools: boolean) =>
       runAgent({
         model,
@@ -161,6 +170,18 @@ export function createChatModel(
         history,
         onDelta,
         trajectory,
+        recover: async (reply) => {
+          if (attemptedRecovery || !streams.overflow(reply)) return;
+          attemptedRecovery = true;
+          trajectory?.overflow();
+          const next = await recover();
+          if (!next) return;
+          return {
+            history: next.history,
+            system: withTools ? next.system : next.systemWithoutTools,
+            transformContext: withTools ? next.transformContext : undefined,
+          };
+        },
         requestOptions: {
           protocol: provider.protocol,
           tools: withTools,
@@ -182,6 +203,7 @@ export function createChatModel(
     let result = await run(Boolean(tools.length));
     if (
       tools.length &&
+      !attemptedRecovery &&
       !result.text &&
       !toolRunSignal.aborted &&
       result.reply?.stopReason === "error" &&
@@ -193,6 +215,14 @@ export function createChatModel(
     if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
     if ((tools.length || images.length) && timeout.aborted)
       throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
+    if (result.reply && !result.text && streams.overflow(result.reply)) {
+      trajectory?.overflow();
+      throw new HttpError(
+        400,
+        "模型上下文已超限，请缩短消息或换用更大窗口的模型",
+        "ai_failed",
+      );
+    }
     if (streams.failure !== undefined) throw streams.failure;
     const { reply } = result;
     if (reply?.stopReason === "error")

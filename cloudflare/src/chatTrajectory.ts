@@ -332,6 +332,12 @@ export function createTrajectory(
     }
     return run;
   }
-  return { run, begin, receive, thinking, auxiliary, finish };
+  function overflow() {
+    if (!current || current.error === "模型上下文已超限") return;
+    current.state = "failed";
+    current.error = "模型上下文已超限";
+    publish(current);
+  }
+  return { run, begin, receive, thinking, auxiliary, finish, overflow };
 }
 export type ChatTrajectory = ReturnType<typeof createTrajectory>;

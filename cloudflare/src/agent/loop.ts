@@ -1,5 +1,7 @@
 import {
   runAgentLoop,
+  runAgentLoopContinue,
+  type AgentEventSink,
   type AgentTool,
   type AgentLoopConfig,
   type StreamFn,
@@ -65,6 +67,7 @@ export async function runAgent({
   onDelta,
   trajectory,
   requestOptions,
+  recover,
 }: {
   model: Model<Api>;
   stream: StreamFn;
@@ -77,21 +80,75 @@ export async function runAgent({
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
   trajectory?: ChatTrajectory;
+  recover?: (reply: AssistantMessage) => Promise<
+    | {
+        history: TextMessage[];
+        system: string;
+        transformContext: AgentLoopConfig["transformContext"];
+      }
+    | undefined
+  >;
   requestOptions?: Record<string, string | number | boolean>;
 }) {
   checkToolNames(tools);
   const timestamp = Date.now();
-  const messages: Message[] = history.map(({ role, content }) =>
-    role === "assistant"
-      ? assistantMessage(model, content)
-      : { role, content, timestamp },
-  );
-  if (system) messages.unshift({ role: "system", content: system, timestamp });
+  function baseMessages(history: TextMessage[], system?: string) {
+    const messages: Message[] = history.map(({ role, content }) =>
+      role === "assistant"
+        ? assistantMessage(model, content)
+        : { role, content, timestamp },
+    );
+    if (system)
+      messages.unshift({ role: "system", content: system, timestamp });
+
+    return messages;
+  }
 
   let calls = 0;
   let completed = "";
   let streamed = "";
   let lastInput: readonly Message[] = [];
+  const emit: AgentEventSink = (event) => {
+    trajectory?.receive(event);
+    if (event.type === "message_update") {
+      const update = event.assistantMessageEvent;
+      if (update.type === "text_delta") {
+        streamed += update.delta;
+        onDelta?.(update.delta);
+      }
+    }
+    if (event.type !== "message_end" || event.message.role !== "assistant")
+      return;
+    const { content, stopReason } = event.message;
+    if (stopReason === "error" || stopReason === "aborted") return;
+
+    // Pi emits message_end before dispatching the batch, including parallel calls.
+    calls += content.filter((block) => block.type === "toolCall").length;
+    if (calls > maxToolCalls)
+      throw new AgentError("本轮工具调用已达上限，请缩小问题范围后重试");
+
+    // Some providers deliver the complete text only at the end of a message.
+    const full = contentText(content, "");
+    if (full.length > streamed.length && full.startsWith(streamed))
+      onDelta?.(full.slice(streamed.length));
+    completed += full;
+    streamed = "";
+  };
+  const request: StreamFn = (activeModel, context, options) => {
+    trajectory?.begin(
+      activeModel.id,
+      activeModel.provider,
+      tools,
+      requestOptions ?? {},
+    );
+    lastInput = [...context.messages];
+    return stream(activeModel, context, options);
+  };
+  const config: AgentLoopConfig = {
+    model,
+    transformContext,
+    convertToLlm: (items) => items,
+  };
   const output = await runAgentLoop(
     [
       {
@@ -102,46 +159,40 @@ export async function runAgent({
         timestamp,
       },
     ],
-    { messages, tools },
-    { model, transformContext, convertToLlm: (items) => items },
-    (event) => {
-      trajectory?.receive(event);
-      if (event.type === "message_update") {
-        const update = event.assistantMessageEvent;
-        if (update.type === "text_delta") {
-          streamed += update.delta;
-          onDelta?.(update.delta);
-        }
-      }
-      if (event.type !== "message_end" || event.message.role !== "assistant")
-        return;
-      const { content, stopReason } = event.message;
-      if (stopReason === "error" || stopReason === "aborted") return;
-
-      // Pi emits message_end before dispatching the batch, including parallel calls.
-      calls += content.filter((block) => block.type === "toolCall").length;
-      if (calls > maxToolCalls)
-        throw new AgentError("本轮工具调用已达上限，请缩小问题范围后重试");
-
-      // Some providers deliver the complete text only at the end of a message.
-      const full = contentText(content, "");
-      if (full.length > streamed.length && full.startsWith(streamed))
-        onDelta?.(full.slice(streamed.length));
-      completed += full;
-      streamed = "";
-    },
+    { messages: baseMessages(history, system), tools },
+    config,
+    emit,
     signal,
-    (activeModel, context, options) => {
-      trajectory?.begin(
-        activeModel.id,
-        activeModel.provider,
-        tools,
-        requestOptions ?? {},
-      );
-      lastInput = [...context.messages];
-      return stream(activeModel, context, options);
-    },
+    request,
   );
+  const failed = output.at(-1);
+  if (
+    recover &&
+    failed?.role === "assistant" &&
+    !streamed &&
+    !contentText(failed.content) &&
+    !signal?.aborted
+  ) {
+    const next = await recover(failed);
+    if (next && !signal?.aborted) {
+      // Keep the current user input, tool declarations and completed tool results.
+      // Only the rejected assistant message is removed. Never replay tool execution.
+      const resumed = await runAgentLoopContinue(
+        {
+          messages: [
+            ...baseMessages(next.history, next.system),
+            ...output.slice(0, -1),
+          ],
+          tools,
+        },
+        { ...config, transformContext: next.transformContext },
+        emit,
+        signal,
+        request,
+      );
+      output.push(...resumed);
+    }
+  }
   const last = output.at(-1);
   const reply = last?.role === "assistant" ? last : undefined;
   const usage = output.flatMap((message) =>

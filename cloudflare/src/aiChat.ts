@@ -418,7 +418,8 @@ export async function sendAiChatMessage(
       extensions,
       history: opening ? [{ role: "assistant", content: opening.text }] : [],
       loadContext: current
-        ? async (fixedTokens, filterHistory) => {
+        ? async (fixedTokens, filterHistory, overflow) => {
+            if (overflow) await requirePendingSend(db, requestId);
             const context = await loadChatContext(
               db,
               current.id,
@@ -426,6 +427,7 @@ export async function sendAiChatMessage(
               fixedTokens,
               filterHistory,
               signal,
+              overflow,
             );
             if (context.checkpoint) await requirePendingSend(db, requestId);
             return context;

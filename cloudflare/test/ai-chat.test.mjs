@@ -1944,3 +1944,136 @@ test("only matching official models get a display window from Pi when the provid
   });
   assert.deepEqual(proxy.provider.models, provider.models);
 });
+
+test("上下文溢出后压缩并重试一次，失败、限流和部分输出不推进摘要", async (t) => {
+  let mode = "initial";
+  const calls = [];
+  const overflow = { error: { code: "context_length_exceeded", message: "private-provider-detail" } };
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body);
+      if (mode === "initial") return completion("已记录", body);
+      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
+        if (mode === "summary-failure") return new Response(null, { status: 503 });
+        return completion("保留旧约定", body);
+      }
+      if (mode === "rate") return Response.json(overflow, { status: 429 });
+      if (mode === "partial" || (mode === "stream" && calls.length === 1)) {
+        const prefix = mode === "partial" ? 'data: {"choices":[{"delta":{"content":"前半段"}}]}\n\n' : "";
+        return new Response(prefix + "data: " + JSON.stringify(overflow) + "\n\n", {
+          headers: { "Content-Type": "text/event-stream" },
+        });
+      }
+      if (mode === "always" || calls.length === 1)
+        return Response.json(overflow, { status: 400 });
+      return completion("继续回答", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  await disableChatTitles(f);
+  const { session } = await json(f, "POST", sendPath, {
+    ...binding, content: "旧约定".repeat(200), includeContext: false,
+  });
+  const turn = { sessionId: session.id, content: "继续" };
+  const read = () => f.db.prepare("SELECT compacted_through AS boundary, context_summary AS summary FROM ai_chat_sessions WHERE id=?").bind(session.id).first();
+  const stream = async () => Array.fromAsync(chatEvents(await f.send("POST", sendPath, turn, {
+    Accept: "application/x-ndjson",
+  })));
+  for (const [scenario, count] of [["rate", 1], ["partial", 1], ["summary-failure", 2], ["always", 3]]) {
+    mode = scenario;
+    calls.length = 0;
+    const result = mode === "partial" ? (await stream()).at(-1) : await json(f, "POST", sendPath, turn, 400);
+    assert.doesNotMatch(JSON.stringify(result), /private-provider-detail/);
+    assert.equal(calls.length, count, scenario);
+    assert.deepEqual(await read(), { boundary: "", summary: "" });
+    assert.equal((await json(f, "GET", sessions + "/" + session.id)).messages.length, 2);
+  }
+  mode = "stream";
+  calls.length = 0;
+  const events = await stream();
+  assert.equal(events.at(-1).type, "done");
+  assert.equal(events.filter(e => e.type === "delta").map(e => e.text).join(""), "继续回答");
+  assert.equal(calls.length, 3);
+  assert.equal(JSON.parse(calls[1].messages[1].content).messages.length, 2);
+  assert.match(calls[2].messages[0].content, /保留旧约定/);
+  assert.equal(calls[2].messages.length, 2);
+  assert.deepEqual(calls[2].messages.at(-1), { role: "user", content: "继续" });
+  assert.equal((await read()).summary, "保留旧约定");
+  const { runs } = await json(f, "GET", sessions + "/" + session.id + "/trajectory");
+  assert.doesNotMatch(JSON.stringify(runs), /private-provider-detail/);
+  const records = runs.find(r => r.id === events.at(-1).result.assistantMessage.id).records;
+  assert.match(records.find(r => r.kind === "compacted").compaction.trigger, /溢出/);
+  assert.equal(records.filter(r => r.kind === "user").length, 1);
+  assert.deepEqual(records.filter(r => r.kind === "message").map(r => r.state), ["failed", "complete"]);
+});
+
+test("预防压缩后仍收到 HTTP 413，继续合并本轮摘要且只提交最终边界", async (t) => {
+  const summaries = [];
+  let replies = 0;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
+        summaries.push(JSON.parse(body.messages[1].content));
+        return completion("阶段摘要" + summaries.length);
+      }
+      replies++;
+      if (replies === 2) return new Response(null, { status: 413 });
+      return completion("收到", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  await disableChatTitles(f);
+  const { session } = await json(f, "POST", sendPath, {
+    ...binding, content: "第一轮", includeContext: false,
+  });
+  const insert = f.db.prepare(
+    "INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+  );
+  await f.db.batch(Array.from({ length: 24 }, (_, i) =>
+    insert.bind("extra" + i, session.id, i % 2 ? "assistant" : "user",
+      "消息" + String(i).padStart(2, "0"), i % 2 ? binding.model : "", "2026-10-13T01:00:01Z"),
+  ));
+  await json(f, "POST", sendPath, { sessionId: session.id, content: "新问题" });
+  assert.equal(replies, 3);
+  assert.equal(summaries.length, 2);
+  assert.equal(summaries[1].previousSummary, "阶段摘要1");
+  assert.equal(summaries[1].messages[0].content, "消息12");
+  assert.equal(summaries[1].messages.length, 6);
+  const saved = await f.db.prepare("SELECT context_summary, compacted_through FROM ai_chat_sessions WHERE id=?").bind(session.id).first();
+  assert.deepEqual(saved, { context_summary: "阶段摘要2", compacted_through: "extra17" });
+});
+
+test("实际窗口小于配置时，应急摘要也分批处理超长单轮", async (t) => {
+  const batches = [];
+  const original = "约定".repeat(1800);
+  let active = false;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      if (!active) return completion("已记录", body);
+      const tokens = body.messages.reduce((sum, m) => sum + messageTokens(m.content), 64);
+      if (tokens > 2600) return Response.json({ error: { message: "prompt is too long" } }, { status: 400 });
+      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
+        batches.push(JSON.parse(body.messages[1].content));
+        return completion("摘要" + batches.length);
+      }
+      return completion("答复", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  await disableChatTitles(f);
+  const { session } = await json(f, "POST", sendPath, {
+    ...binding, content: original, includeContext: false,
+  });
+  active = true;
+  const result = await json(f, "POST", sendPath, { sessionId: session.id, content: "继续" });
+  assert.equal(result.assistantMessage.content, "答复");
+  assert.ok(batches.length > 1);
+  assert.equal(batches[1].previousSummary, "摘要1");
+  assert.equal(batches.flatMap(b => b.messages).map(m => m.content).join(""), original + "已记录");
+});

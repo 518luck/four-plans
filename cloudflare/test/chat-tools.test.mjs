@@ -413,3 +413,33 @@ test("a missing tool step report leaves a partial turn, distinct from the contex
   assert.ok(estimated.contextTokens > 110);
   assert.deepEqual(estimated.turn, completeContext.turn);
 });
+
+test("工具执行后上下文溢出，压缩历史并复用原工具结果", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body);
+      if (calls.length === 1) return completion("已保存", body);
+      if (calls.length === 2) return completion("", body, ["read_plans"]);
+      if (calls.length === 3)
+        return Response.json({ error: { message: "prompt is too long: 2049 tokens > 2048 maximum" } }, { status: 400 });
+      if (calls.length === 4) return completion("此前的约定", body);
+      return completion("根据刚才的计划继续", body);
+    },
+  });
+  await setup(f);
+  const { session } = await json(f, "POST", sendPath, {
+    ...binding, content: "旧消息".repeat(300),
+  });
+  const result = await json(f, "POST", sendPath, { sessionId: session.id, content: "查计划" });
+  assert.equal(result.assistantMessage.content, "根据刚才的计划继续");
+  assert.equal(calls.length, 5);
+  assert.equal(calls[2].messages.at(-1).role, "tool");
+  assert.match(calls[3].messages[0].content, /^压缩当前聊天的历史/);
+  assert.match(calls[4].messages[0].content, /此前的约定/);
+  assert.deepEqual(calls[4].messages.slice(1), calls[2].messages.slice(-3));
+  assert.deepEqual(names(calls[4]), names(calls[2]));
+  const { runs } = await json(f, "GET", "/api/chat/sessions/" + session.id + "/trajectory");
+  assert.equal(runs.find(r => r.id === result.assistantMessage.id).records.filter(r => r.kind === "tool").length, 1);
+});

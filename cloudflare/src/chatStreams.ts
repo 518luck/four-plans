@@ -4,6 +4,7 @@ import {
   createAssistantMessageEventStream,
   getCurrentSystemPrompt,
   getCurrentTools,
+  isContextOverflow,
   type AssistantMessage,
   type Model,
   type StreamOptions,
@@ -63,9 +64,12 @@ export function createChatStreams(
 ) {
   const modelId = model.id;
   let failure: unknown;
+  let errorMessage: string | undefined;
   const streamText: StreamFn = (activeModel, context, options) => {
     // A text retry supersedes the rejected tool request.
+    providerErrorStatus = undefined;
     failure = undefined;
+    errorMessage = undefined;
     const assistant = (text: string) => assistantMessage(activeModel, text);
     const stream = createAssistantMessageEventStream();
     const pending: AssistantMessage = {
@@ -91,6 +95,9 @@ export function createChatStreams(
       timeoutMs: chatTimeout,
       signal: options?.signal,
       onThinking,
+      onProviderError: (message) => {
+        errorMessage = message;
+      },
       onUsage: (value) => {
         usage = value;
       },
@@ -142,7 +149,9 @@ export function createChatStreams(
   const deepSeek = modelId.startsWith("deepseek-");
   const streamPi: StreamFn = (_model, context, options) => {
     modelRequests++;
+    providerErrorStatus = undefined;
     failure = undefined;
+    errorMessage = undefined;
     const hasImages = context.messages.some(
       (m) =>
         Array.isArray(m.content) && m.content.some((b) => b.type === "image"),
@@ -172,12 +181,15 @@ export function createChatStreams(
           input instanceof Request ? new Request(endpoint, input) : endpoint,
           init,
         );
-        if (modelRequests === 1 && canRejectTools(response.status)) {
+        if (response.status === 413) errorMessage = "413";
+        if (canRejectTools(response.status)) {
           const body = await response
             .clone()
             .json<{ error?: ProviderToolError }>()
             .catch(() => null);
           providerToolError = body?.error;
+          if (body?.error && response.status !== 501)
+            errorMessage = JSON.stringify(body.error);
         }
         return response;
       },
@@ -244,6 +256,14 @@ export function createChatStreams(
   return {
     streamText,
     streamPi,
+    overflow(reply: AssistantMessage) {
+      if (providerErrorStatus && ![400, 413, 422].includes(providerErrorStatus))
+        return false;
+      return isContextOverflow(
+        errorMessage ? { ...reply, errorMessage } : reply,
+        model.contextWindow,
+      );
+    },
     rejectedTools(message: string) {
       return (
         modelRequests === 1 &&
