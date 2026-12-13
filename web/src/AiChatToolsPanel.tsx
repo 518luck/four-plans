@@ -1,7 +1,7 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
+import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
@@ -11,7 +11,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { useId, useState } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type {
   AiChatTool,
   AiChatToolPatch,
@@ -44,39 +44,48 @@ const recordTools: Record<
   },
 };
 
+const modeLabels = { off: "已关闭", on_demand: "按需调用", auto: "自动调用" };
+
 function ToolDetails({
   tool,
+  children,
   onClose,
 }: {
   tool: AiChatTool;
+  children: ReactNode;
   onClose: () => void;
 }) {
-  const { scope, example } = recordTools[tool.name];
+  const record = recordTools[tool.name];
   return (
     <Modal title={tool.label} onClose={onClose}>
       <div className="flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
           <code className="text-xs text-muted-foreground">{tool.name}</code>
-          <Badge variant="secondary">
-            {tool.mode === "off" ? "已关闭" : "按需调用"}
-          </Badge>
+          <Badge variant="secondary">{modeLabels[tool.mode]}</Badge>
         </div>
-        <dl className="flex flex-col gap-4 text-sm">
-          <div className="grid gap-1">
-            <dt className="font-medium">读取范围</dt>
-            <dd className="leading-relaxed text-muted-foreground">{scope}</dd>
-          </div>
-          <div className="grid gap-1">
-            <dt className="font-medium">调用条件</dt>
-            <dd className="leading-relaxed text-muted-foreground">
-              开启后，普通聊天和多云会在需要时查询。普通聊天还需开启「结合我的计划与戒烟情况」。
-            </dd>
-          </div>
-          <div className="grid gap-1">
-            <dt className="font-medium">提问示例</dt>
-            <dd className="leading-relaxed text-muted-foreground">{example}</dd>
-          </div>
-        </dl>
+        {record && (
+          <dl className="flex flex-col gap-4 text-sm">
+            <div className="grid gap-1">
+              <dt className="font-medium">读取范围</dt>
+              <dd className="leading-relaxed text-muted-foreground">
+                {record.scope}
+              </dd>
+            </div>
+            <div className="grid gap-1">
+              <dt className="font-medium">调用条件</dt>
+              <dd className="leading-relaxed text-muted-foreground">
+                开启后，普通聊天和多云会在需要时查询。普通聊天还需开启「结合我的计划与戒烟情况」。
+              </dd>
+            </div>
+            <div className="grid gap-1">
+              <dt className="font-medium">提问示例</dt>
+              <dd className="leading-relaxed text-muted-foreground">
+                {record.example}
+              </dd>
+            </div>
+          </dl>
+        )}
+        {children}
       </div>
     </Modal>
   );
@@ -116,14 +125,10 @@ function TitleModelSelect({
   const value = binding ? binding.providerId + ":" + binding.model : "";
   const unavailable = binding && !selected;
   return (
-    <>
-      <Label htmlFor={id} className="shrink-0">
-        标题模型
-      </Label>
+    <Field>
+      <FieldLabel htmlFor={id}>标题模型</FieldLabel>
       <SelectField
         id={id}
-        size="sm"
-        className="max-w-[75%]"
         disabled={disabled || (!binding && !groups.length)}
         value={value}
         items={
@@ -139,7 +144,10 @@ function TitleModelSelect({
           if (item) onChange(item.binding);
         }}
       />
-    </>
+      <FieldDescription>
+        开启后，标题模型只会收到新建普通聊天的首条提问。
+      </FieldDescription>
+    </Field>
   );
 }
 
@@ -162,8 +170,9 @@ export default function AiChatToolsPanel({
     retry,
   } = useChatCatalog(visible, listChatTools, onUnauthorized);
   const [saving, setSaving] = useState(false);
-  const [detail, setDetail] = useState<AiChatTool>();
+  const [detailName, setDetailName] = useState<string>();
   const [error, setError] = useState("");
+  const detail = tools?.find(({ name }) => name === detailName);
   const matches = tools?.filter(({ name, label, description }) =>
     matchesCatalog(search, name, label, description),
   );
@@ -181,29 +190,32 @@ export default function AiChatToolsPanel({
     }
   }
 
+  const savingMessage = saving && (
+    <span role="status" className="ai-chat-catalog-message">
+      正在保存…
+    </span>
+  );
+  const errorMessage = (loadError || error) && (
+    <Alert variant="destructive">
+      <AlertDescription>
+        {loadError || error}
+        {loadError && (
+          <Button type="button" variant="outline" size="sm" onClick={retry}>
+            重试
+          </Button>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+
   return (
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
         <h1 id={headingId}>内置工具</h1>
         <p>普通聊天和多云按需查询记录。修改自动保存，从下一条消息起生效。</p>
-        {saving && (
-          <span role="status" className="ai-chat-catalog-message">
-            正在保存…
-          </span>
-        )}
+        {!detail && savingMessage}
       </header>
-      {(loadError || error) && (
-        <Alert variant="destructive">
-          <AlertDescription>
-            {loadError || error}
-            {loadError && (
-              <Button type="button" variant="outline" size="sm" onClick={retry}>
-                重试
-              </Button>
-            )}
-          </AlertDescription>
-        </Alert>
-      )}
+      {!detail && errorMessage}
       {!tools && !loadError && (
         <p className="ai-chat-catalog-message" role="status">
           正在加载工具…
@@ -212,7 +224,7 @@ export default function AiChatToolsPanel({
       {matches?.length ? (
         <ul className="ai-chat-catalog" aria-label="内置工具列表">
           {matches.map((tool) => {
-            const { name, label, description, mode, binding } = tool;
+            const { name, label, description, mode } = tool;
             const record = recordTools[name];
             const Icon =
               record?.Icon ??
@@ -223,24 +235,25 @@ export default function AiChatToolsPanel({
               <ChatCatalogCard
                 key={name}
                 trigger={
-                  record && (
-                    <Button
-                      type="button"
-                      variant="link"
-                      className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
-                      aria-label={`工具详情：${label}`}
-                      aria-haspopup="dialog"
-                      disabled={saving}
-                      onClick={() => setDetail(tool)}
-                    />
-                  )
+                  <Button
+                    type="button"
+                    variant="link"
+                    className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+                    aria-label={`工具详情：${label}`}
+                    aria-haspopup="dialog"
+                    disabled={saving}
+                    onClick={() => {
+                      setError("");
+                      setDetailName(name);
+                    }}
+                  />
                 }
                 icon={<Icon size={19} aria-hidden="true" />}
                 title={
                   <>
                     <h2>
                       {label}
-                      {record && <ChevronRight size={14} aria-hidden="true" />}
+                      <ChevronRight size={14} aria-hidden="true" />
                     </h2>
                     <code>{name}</code>
                   </>
@@ -256,16 +269,6 @@ export default function AiChatToolsPanel({
                     }
                   />
                 }
-                footer={
-                  name === "generate_title" && (
-                    <TitleModelSelect
-                      config={config}
-                      binding={binding}
-                      disabled={saving || mode === "off"}
-                      onChange={(next) => void save({ name, ...next })}
-                    />
-                  )
-                }
               >
                 <p id={`${headingId}-${name}`}>{description}</p>
               </ChatCatalogCard>
@@ -276,7 +279,20 @@ export default function AiChatToolsPanel({
         matches && <ChatCatalogNoResults />
       )}
       {visible && detail && (
-        <ToolDetails tool={detail} onClose={() => setDetail(undefined)} />
+        <ToolDetails tool={detail} onClose={() => setDetailName(undefined)}>
+          {detail.name === "generate_title" && (
+            <TitleModelSelect
+              config={config}
+              binding={detail.binding}
+              disabled={saving || detail.mode === "off"}
+              onChange={(next) =>
+                void save({ name: "generate_title", ...next })
+              }
+            />
+          )}
+          {savingMessage}
+          {errorMessage}
+        </ToolDetails>
       )}
     </section>
   );
