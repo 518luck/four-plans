@@ -8,7 +8,7 @@ import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
 import {
   applyMcpConnections,
   mcpConnections,
-  mcpDiscoveryBody,
+  pendingMcpConnections,
 } from "../src/mcpConnections.ts";
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
 
@@ -145,7 +145,7 @@ test("MCP JSON contains only connection settings, with permissions bound to the 
     mcpServers: { notes, local },
   });
   assert.deepEqual(applyMcpConnections(JSON.stringify(json), saved), saved);
-  assert.equal(mcpDiscoveryBody(saved), undefined);
+  assert.equal(pendingMcpConnections(saved, {}), undefined);
   const changed = (name, connection) =>
     applyMcpConnections(
       JSON.stringify({ mcpServers: { [name]: connection } }),
@@ -171,6 +171,40 @@ test("MCP JSON contains only connection settings, with permissions bound to the 
   );
 });
 
+test("editing a single MCP connection shows only that service and keeps the rest of the configuration", () => {
+  const notes = {
+    url: "https://notes.test/mcp",
+    headers: { "X-Space": "team" },
+  };
+  const other = {
+    url: "https://other.test/mcp",
+    headers: { Authorization: "private" },
+    enabled: false,
+    allowedTools: ["list"],
+  };
+  const saved = {
+    $schema: "https://example.com/schema",
+    mcpServers: { notes: { ...notes, allowedTools: ["get_note"] }, other },
+  };
+  const edit = (mcpServers) =>
+    applyMcpConnections(JSON.stringify({ mcpServers }), saved, "notes");
+  const json = mcpConnections(saved, "notes");
+  assert.deepEqual(json, { mcpServers: { notes } });
+  assert.deepEqual(edit(json.mcpServers), saved);
+  const changed = { ...notes, url: "https://updated.test/mcp" };
+  assert.deepEqual(edit({ notes: changed }), {
+    $schema: saved.$schema,
+    mcpServers: { notes: changed, other },
+  });
+  for (const invalid of [{}, { other }, { notes, other }])
+    assert.throws(() => edit(invalid), /只能编辑「notes」/);
+  assert.deepEqual(saved.mcpServers.notes.allowedTools, ["get_note"]);
+  saved.mcpServers.notes.enabled = false;
+  const disabled = edit({ notes: changed });
+  assert.deepEqual(disabled.mcpServers.notes, { ...changed, enabled: false });
+  assert.equal(pendingMcpConnections(disabled, {}), undefined);
+});
+
 test("MCP discovers enabled HTTP services without leaking permissions or contacting other transports", () => {
   const active = {
     url: "https://notes.test/mcp",
@@ -184,7 +218,7 @@ test("MCP discovers enabled HTTP services without leaking permissions or contact
       local: { command: "mcp" },
     },
   };
-  assert.deepEqual(JSON.parse(mcpDiscoveryBody(config)), {
+  assert.deepEqual(pendingMcpConnections(config, {}), {
     mcpServers: { active },
   });
   const catalog = {
@@ -215,4 +249,17 @@ test("MCP discovers enabled HTTP services without leaking permissions or contact
   );
   config.mcpServers.active.allowedTools.push("removed_tool");
   assert.deepEqual(searchMcpServers(config, "removed_tool", catalog), []);
+  assert.equal(pendingMcpConnections(config, catalog), undefined);
+  config.mcpServers.other = { url: "https://other.test/mcp" };
+  assert.deepEqual(pendingMcpConnections(config, catalog), {
+    mcpServers: { other: config.mcpServers.other },
+  });
+  const failed = { other: { tools: [], error: "读取工具失败" } };
+  assert.equal(
+    pendingMcpConnections(config, { ...catalog, ...failed }),
+    undefined,
+  );
+  assert.deepEqual(pendingMcpConnections(config, failed), {
+    mcpServers: { active },
+  });
 });

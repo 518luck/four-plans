@@ -2,10 +2,16 @@ import {
   isActiveMcpServer,
   parseMcpConfig,
   type McpConfig,
+  type McpDiscovery,
 } from "../../shared/mcpConfig.mts";
 
 // JSON 只负责连接信息，聊天授权和启停状态由服务卡片管理。
-export function mcpConnections(config: McpConfig): McpConfig {
+export function mcpConnections(
+  config: McpConfig,
+  serverName?: string,
+): McpConfig {
+  if (serverName)
+    config = { mcpServers: { [serverName]: config.mcpServers[serverName] } };
   const entries = Object.entries(config.mcpServers).map(([name, server]) => {
     if (!("url" in server)) return [name, server] as const;
     const { allowedTools, enabled, ...connection } = server;
@@ -14,13 +20,29 @@ export function mcpConnections(config: McpConfig): McpConfig {
   return { ...config, mcpServers: Object.fromEntries(entries) };
 }
 
-export function applyMcpConnections(source: string, current: McpConfig) {
+export function applyMcpConnections(
+  source: string,
+  current: McpConfig,
+  serverName?: string,
+) {
   const next = mcpConnections(parseMcpConfig(source));
-  if (JSON.stringify(next) === JSON.stringify(mcpConnections(current)))
+  if (
+    serverName &&
+    (Object.keys(next.mcpServers).length !== 1 ||
+      !Object.hasOwn(next.mcpServers, serverName) ||
+      next.$schema !== undefined)
+  )
+    throw new Error(
+      `这里只能编辑「${serverName}」的连接。增删或重命名服务请在 MCP 页编辑完整配置。`,
+    );
+  if (
+    JSON.stringify(next) === JSON.stringify(mcpConnections(current, serverName))
+  )
     return current;
   for (const [name, server] of Object.entries(next.mcpServers)) {
     const previous = current.mcpServers[name];
     if (!previous || !("url" in server) || !("url" in previous)) continue;
+    if (serverName && previous.enabled === false) server.enabled = false;
     // 同名服务更换地址、协议或认证信息时，不沿用上一个服务的授权。
     const headers = Object.entries(previous.headers ?? {});
     if (
@@ -34,15 +56,21 @@ export function applyMcpConnections(source: string, current: McpConfig) {
       server.allowedTools = previous.allowedTools;
     if (previous.enabled !== undefined) server.enabled = previous.enabled;
   }
-  return next;
+  if (!serverName) return next;
+  return {
+    ...current,
+    mcpServers: { ...current.mcpServers, ...next.mcpServers },
+  };
 }
 
-export function mcpDiscoveryBody(config: McpConfig) {
-  const active = Object.entries(config.mcpServers).filter(([, server]) =>
-    isActiveMcpServer(server),
+export function pendingMcpConnections(
+  config: McpConfig,
+  catalog: McpDiscovery,
+) {
+  const active = Object.entries(config.mcpServers).filter(
+    ([name, server]) =>
+      isActiveMcpServer(server) && !Object.hasOwn(catalog, name),
   );
   if (!active.length) return;
-  return JSON.stringify(
-    mcpConnections({ mcpServers: Object.fromEntries(active) }),
-  );
+  return mcpConnections({ mcpServers: Object.fromEntries(active) });
 }

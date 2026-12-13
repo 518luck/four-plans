@@ -7,7 +7,7 @@ import {
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Braces, Plug } from "lucide-react";
 import type {
   McpConfig,
@@ -17,14 +17,16 @@ import type {
 import { ApiError, jsonBody, request } from "./api";
 import { searchMcpServers } from "./chatCatalog";
 import { ChatCatalogNoResults } from "./ChatCatalogCard";
-import { mcpDiscoveryBody } from "./mcpConnections";
+import { pendingMcpConnections } from "./mcpConnections";
 import McpJsonEditor from "./McpJsonEditor";
 import McpServerCard from "./McpServerCard";
 import McpToolPicker from "./McpToolPicker";
 
 const endpoint = "/api/settings/mcp";
 
-type Editor = { kind: "json" } | { kind: "tools"; name: string };
+type Editor =
+  | { kind: "json" }
+  | { kind: "tools" | "connection"; name: string; search: string };
 
 export default function McpConfigPanel({
   visible,
@@ -40,15 +42,20 @@ export default function McpConfigPanel({
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
   const [editor, setEditor] = useState<Editor>();
-  const [catalog, setCatalog] = useState<McpDiscovery>();
-  const [discoveryError, setDiscoveryError] = useState("");
-  const discoveryBody = config && mcpDiscoveryBody(config);
-  const discovering = discoveryBody && !catalog && !discoveryError;
-  const servers =
-    config && searchMcpServers(config, search, catalog, discoveryError);
+  const [catalog, setCatalog] = useState<McpDiscovery>({});
+  const pending = useMemo(
+    () => visible && config && pendingMcpConnections(config, catalog),
+    [visible, config, catalog],
+  );
+  const servers = config && searchMcpServers(config, search, catalog);
+  // 刷新后原搜索词可能不再匹配，详情仍应保持打开。
   const detail =
-    editor?.kind === "tools" &&
-    servers?.find(({ name }) => name === editor.name);
+    editor &&
+    editor.kind !== "json" &&
+    config &&
+    searchMcpServers(config, "", catalog).find(
+      ({ name }) => name === editor.name,
+    );
 
   useEffect(() => {
     if (!visible || config) return;
@@ -67,26 +74,40 @@ export default function McpConfigPanel({
   }, [visible, config, reload, onUnauthorized]);
 
   useEffect(() => {
-    if (!visible) return;
-    setCatalog(undefined);
-    setDiscoveryError("");
-    if (!discoveryBody) return;
+    if (!visible) setCatalog({});
+    if (!pending) return;
     const controller = new AbortController();
     void request<McpDiscovery>(`${endpoint}/discover`, {
       method: "POST",
-      body: discoveryBody,
+      body: jsonBody(pending),
       signal: controller.signal,
     })
       .then((result) => {
-        if (!controller.signal.aborted) setCatalog(result);
+        if (!controller.signal.aborted)
+          setCatalog((current) => ({ ...current, ...result }));
       })
       .catch((cause: Error) => {
         if (controller.signal.aborted) return;
-        if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-        else setDiscoveryError(cause.message);
+        if (cause instanceof ApiError && cause.status === 401)
+          return onUnauthorized();
+        const failed = Object.fromEntries(
+          Object.keys(pending.mcpServers).map((name) => [
+            name,
+            { tools: [], error: cause.message },
+          ]),
+        );
+        setCatalog((current) => ({ ...current, ...failed }));
       });
     return () => controller.abort();
-  }, [visible, discoveryBody, reload, onUnauthorized]);
+  }, [visible, pending, onUnauthorized]);
+
+  function refreshServer(name: string) {
+    setCatalog((current) => {
+      const next = { ...current };
+      delete next[name];
+      return next;
+    });
+  }
 
   function changeEditor(next?: Editor) {
     if (saving) return;
@@ -104,8 +125,14 @@ export default function McpConfigPanel({
         body: jsonBody(next),
       });
       setConfig(saved);
-      if (editor?.kind === "json") setReload((value) => value + 1);
-      setEditor(undefined);
+      if (editor?.kind === "connection") {
+        refreshServer(editor.name);
+        setReload((value) => value + 1);
+        setEditor({ kind: "tools", name: editor.name, search: "" });
+      } else {
+        if (editor?.kind !== "tools") setCatalog({});
+        setEditor(undefined);
+      }
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);
@@ -134,7 +161,7 @@ export default function McpConfigPanel({
     >
       <header className="ai-chat-catalog-heading">
         <h1 id="mcp-config-title">MCP 服务</h1>
-        <p>点击服务卡片查看和选择工具。</p>
+        <p>点击服务卡片编辑连接、抓取和选择工具。</p>
         <Button
           type="button"
           size="sm"
@@ -174,13 +201,19 @@ export default function McpConfigPanel({
               key={entry.name}
               entry={entry}
               saving={saving}
-              onOpen={() => changeEditor({ kind: "tools", name: entry.name })}
+              onOpen={() =>
+                changeEditor({
+                  kind: "tools",
+                  name: entry.name,
+                  search: entry.matches ? search : "",
+                })
+              }
               onToggle={(enabled) => updateServer(entry.name, { enabled })}
             />
           ))}
         </ul>
       ) : config && Object.keys(config.mcpServers).length ? (
-        discovering ? (
+        pending ? (
           <p className="ai-chat-catalog-message" role="status">
             正在读取工具…
           </p>
@@ -202,23 +235,33 @@ export default function McpConfigPanel({
           </Empty>
         )
       )}
-      {visible && editor?.kind === "json" && config && (
+      {visible && config && editor && editor.kind !== "tools" && (
         <McpJsonEditor
           config={config}
+          serverName={editor.kind === "connection" ? editor.name : undefined}
           saving={saving}
           saveError={error}
-          onClose={() => changeEditor()}
+          onClose={() =>
+            changeEditor(
+              editor.kind === "connection"
+                ? { ...editor, kind: "tools" }
+                : undefined,
+            )
+          }
           onApply={save}
         />
       )}
       {visible && detail && (
         <McpToolPicker
+          key={reload}
           entry={detail}
-          initialSearch={detail.matches ? search : ""}
+          initialSearch={editor.search}
+          hidden={editor.kind === "connection"}
           saving={saving}
           saveError={error}
           onClose={() => changeEditor()}
-          onRetry={() => setReload((value) => value + 1)}
+          onRefresh={() => refreshServer(detail.name)}
+          onEdit={() => changeEditor({ ...editor, kind: "connection" })}
           onSave={(allowedTools) => updateServer(detail.name, { allowedTools })}
         />
       )}

@@ -20,7 +20,6 @@ export function searchMcpServers(
   config: McpConfig,
   search: string,
   discovery?: McpDiscovery,
-  discoveryError?: string,
 ) {
   return Object.entries(config.mcpServers).flatMap(([name, server]) => {
     const remote = "url" in server;
@@ -28,11 +27,8 @@ export function searchMcpServers(
     const protocol = supported ? "HTTP" : remote ? "SSE" : "stdio";
     const url = remote ? server.url : "";
     const allowed = supported ? mcpAllowedTools(server) : [];
-    const catalog = discoveryError
-      ? { tools: [], error: discoveryError }
-      : discovery && Object.hasOwn(discovery, name)
-        ? discovery[name]
-        : undefined;
+    const catalog =
+      discovery && Object.hasOwn(discovery, name) ? discovery[name] : undefined;
     const serviceMatch = matchesCatalog(
       search,
       name,

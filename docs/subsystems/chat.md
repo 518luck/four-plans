@@ -111,7 +111,7 @@ console.log(result.text);
 
 从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色、[定时任务](scheduled-tasks.md)和[性格](../../web/src/MascotPersonalitiesPanel.tsx)六个标签。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时聊天的每次执行都使用普通聊天单轮的工具额度。
 
-工具、MCP、技能、角色和性格共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。定时任务使用带运行详情的列表。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，MCP 编辑和保存始终使用完整配置。
+工具、MCP、技能、角色和性格共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。定时任务使用带运行详情的列表。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，保存 MCP 配置时保留被筛掉的服务。
 
 点击[角色卡片](../../web/src/AiChatRolesPanel.tsx)打开编辑弹窗。右上角的开关独立控制启停。当前角色名旁显示「已选中」，停用后显示「已选中 · 已停用」。
 
@@ -119,7 +119,8 @@ console.log(result.text);
 
 - [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。接口只接受开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的工具均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用[看板](board.md)的持久计划补齐规则和格内排序，先列今天计划，再列三天计划，合计最多六条。
 - [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示服务名、协议和工具总数，开关单独保存。保存失败时开关保持原值，弹窗保留输入供重试。
-  - [JSON 编辑器](../../web/src/McpJsonEditor.tsx)只展示连接信息。点「保存并读取工具」提交[完整配置](../../web/src/mcpConnections.ts)，连接信息不变的同名服务保留开关和工具选择。进入 MCP 页、保存 JSON、改变启停状态或读取失败后重试时，页面通过 `POST /api/settings/mcp/discover` 提交已启用的 Streamable HTTP 连接。[discoverMcpTools](../../cloudflare/src/mcpTools.ts) 读取并合并各服务的 `tools/list` 分页，随后关闭会话。发现过程不调用工具、不写库。SSE 和 stdio 仅保存配置。
+  - [JSON 编辑器](../../web/src/McpJsonEditor.tsx)只展示连接信息。页头入口编辑全部服务。详情中的「编辑 JSON」只显示当前服务的 `mcpServers` 配置，保存时按原名[合并到完整配置](../../web/src/mcpConnections.ts)，返回该服务详情。取消编辑会恢复之前的搜索和勾选。连接信息不变的同名服务保留工具选择。单独编辑已停用的 HTTP 服务不会启用它。
+  - 进入 MCP 页、保存完整配置或改变启停状态时，页面通过 `POST /api/settings/mcp/discover` 读取已启用的 Streamable HTTP 服务。详情中的「抓取工具」、失败后重试和单独保存连接只刷新当前服务，保留其他服务的结果。「抓取工具」保留搜索和待保存的勾选，即使新清单不再匹配外层搜索词，详情仍保持打开。[discoverMcpTools](../../cloudflare/src/mcpTools.ts) 读取并合并 `tools/list` 分页，随后关闭会话。发现过程不调用工具、不写库。SSE 和 stdio 仅保存配置。
   - 点击卡片打开[工具详情](../../web/src/McpToolPicker.tsx)，查看地址、名称、说明和勾选状态。按工具搜索命中的卡片保留总数，详情带入搜索词。搜索和勾选不会重新连接。「保存选择」提交该服务的授权变更，取消或关闭则放弃。已下架或改为可写的工具可在详情中移除授权。[聊天运行时](../../cloudflare/src/mcpTools.ts)只连接已启用且有授权的服务，实时清单与[有效授权](../../shared/mcpConfig.mts)取交集，并排除标明 `readOnlyHint: false` 的工具。
 - [技能](../../cloudflare/src/aiChatSkills.ts) 通过 `PATCH /api/chat/skills` 更新单项开关。[迁移 0034](../../cloudflare/migrations/0034_ai_chat_skill_enabled.sql) 将已有技能保留为启用，同名导入保留当前值。只有已启用且能放入预算的元数据会进入目录。`load_skill` 只接受本轮目录中的名称，读取正文时再次检查启用状态。
   - 从[技能页](../../web/src/AiChatSkillsPanel.tsx)打开[发现技能](../../web/src/SkillDiscovery.tsx)时，`GET /api/chat/skills/discover` 默认按下载量展示热门技能。提交关键词后才传入 `q` 搜索，本地筛选词不外发。[Worker](../../cloudflare/src/clawHub.ts) 登录校验后只访问 [ClawHub 公开接口](https://docs.openclaw.ai/clawhub/http-api)，请求排除可疑条目，只列出 ClawHub 托管的结果。浏览器可私有缓存列表 60 秒。
@@ -150,7 +151,7 @@ console.log(result.text);
 
 点面板里的模型名，确认列表与面板不会同时出现，当前模型带勾。按 Esc 退回强度面板。切换到无可调档位的模型，再选「默认」，检查模型和滑块。
 
-在桌面和手机上打开「更多」，用点击和方向键切换六个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。保存只含服务地址的 JSON，核对[工具发现](../../cloudflare/test/mcp-config.test.mjs)的总数。点击卡片，在详情中搜索和滚动长清单，检查可写工具不可选。分别取消和保存勾选，刷新后核对授权、开关和被筛掉的服务。测试读取失败后重试和保存失败后保留选择。
+在桌面和手机上打开「更多」，用点击和方向键切换六个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。保存只含服务地址的 JSON，核对[工具发现](../../cloudflare/test/mcp-config.test.mjs)的总数。点击卡片，在详情中搜索和滚动长清单，检查可写工具不可选。分别取消和保存勾选，刷新后核对授权、开关和被筛掉的服务。用工具说明筛出一个服务，勾选后点「抓取工具」，确认只请求该服务且搜索和勾选保留。模拟抓取失败后重试。在详情点「编辑 JSON」，检查单项配置、取消返回、保存失败保留草稿，以及更换地址后重新抓取和清除旧授权。
 
 在「更多 → 性格」检查[预设、搜索和单项恢复](../../web/test/personalities.test.mjs)。编辑未选中的性格，刷新后核对修改和原选中项。点「使用」后与助手配置、性格调试和多云对话交叉检查。分别取消和保存单项恢复，再取消和确认全部重置。用[助手设置测试](../../cloudflare/test/assistant.test.mjs)核对角色、模型和下一轮回复口吻。模拟保存失败后重试，检查手机键盘和底部操作栏不遮挡报错。
 

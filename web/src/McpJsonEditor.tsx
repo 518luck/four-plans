@@ -12,55 +12,63 @@ import type { McpConfig } from "../../shared/mcpConfig.mts";
 import { applyMcpConnections, mcpConnections } from "./mcpConnections";
 import Modal from "./Modal";
 
-const example = JSON.stringify(
-  {
-    mcpServers: {
-      notes: {
-        type: "http",
-        url: "https://notes.example.com/mcp",
-        headers: { Authorization: "Bearer YOUR_TOKEN" },
-      },
-    },
-  },
-  null,
-  2,
-);
-
 export default function McpJsonEditor({
   config,
+  serverName,
   saving,
   saveError,
   onApply,
   onClose,
 }: {
   config: McpConfig;
+  serverName?: string;
   saving: boolean;
   saveError: string;
   onApply: (config: McpConfig) => void;
   onClose: () => void;
 }) {
   const [source, setSource] = useState(() =>
-    JSON.stringify(mcpConnections(config), null, 2),
+    JSON.stringify(mcpConnections(config, serverName), null, 2),
   );
   const [error, setError] = useState("");
+  const example = JSON.stringify(
+    {
+      mcpServers: {
+        [serverName ?? "notes"]: {
+          type: "http",
+          url: "https://notes.example.com/mcp",
+          headers: { Authorization: "Bearer YOUR_TOKEN" },
+        },
+      },
+    },
+    null,
+    2,
+  );
   return (
-    <Modal title="编辑 MCP 配置" onClose={onClose} wide>
+    <Modal
+      title={serverName ? "编辑服务 JSON" : "编辑 MCP 配置"}
+      onClose={onClose}
+      wide
+    >
       <form
         className="editor-form"
         onSubmit={(event) => {
           event.preventDefault();
           try {
-            onApply(applyMcpConnections(source, config));
+            onApply(applyMcpConnections(source, config, serverName));
           } catch (cause) {
             setError((cause as Error).message);
           }
         }}
       >
-        <Field className="mcp-config-label">
-          <FieldLabel htmlFor="mcp-config-source">完整配置 JSON</FieldLabel>
+        <Field className="mcp-config-label" data-invalid={!!error}>
+          <FieldLabel htmlFor="mcp-config-source">
+            {serverName ? "当前服务配置" : "完整配置 JSON"}
+          </FieldLabel>
           <p className="mcp-config-hint" id="mcp-config-description">
-            在 mcpServers
-            中填写所有服务。保存后，点击服务卡片选择允许调用的工具。
+            {serverName
+              ? `只修改「${serverName}」的连接信息。更换地址、协议或认证信息后，需重新选择工具。`
+              : "在 mcpServers 中填写所有服务。保存后，点击服务卡片选择允许调用的工具。"}
           </p>
           <Textarea
             id="mcp-config-source"
