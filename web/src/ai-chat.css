@@ -30,7 +30,7 @@
   width: var(--sidebar-width);
   min-width: 0;
   min-height: 0;
-  gap: 14px;
+  gap: 4px;
   padding: 12px 11px 11px;
   border-right: 1px solid var(--sidebar-edge);
 }
@@ -42,6 +42,11 @@
 .ai-chat-sidebar-top {
   display: grid;
   gap: 4px;
+}
+
+.ai-chat-sidebar-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
 
 .ai-chat-new,
@@ -123,10 +128,8 @@
 .ai-chat-history-section {
   display: flex;
   flex-direction: column;
-  min-height: 0;
   gap: 4px;
   padding-top: 8px;
-  border-top: 1px solid var(--sidebar-edge);
 }
 
 .ai-chat-history-toggle {
@@ -142,12 +145,6 @@
 
 .ai-chat-history-toggle:hover {
   color: var(--foreground);
-}
-
-.ai-chat-history-section .ai-chat-history-list {
-  min-height: 0;
-  overflow-y: auto;
-  scrollbar-width: thin;
 }
 
 .ai-chat-history-list p {

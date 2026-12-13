@@ -1023,6 +1023,8 @@ export default function AiChatPage({
               </div>
             </CollapsibleContent>
           </Collapsible>
+        </div>
+        <div className="ai-chat-sidebar-scroll">
           <Button
             variant="ghost"
             type="button"
@@ -1032,19 +1034,19 @@ export default function AiChatPage({
           >
             <Ellipsis size={16} aria-hidden="true" /> 更多
           </Button>
+          <Collapsible
+            defaultOpen
+            className="ai-chat-history-section"
+            render={<section aria-label="AI 聊天历史" />}
+          >
+            <h2>
+              <CollapsibleTrigger className="ai-chat-history-toggle">
+                最近 <ChevronDown size={13} aria-hidden="true" />
+              </CollapsibleTrigger>
+            </h2>
+            {renderHistory()}
+          </Collapsible>
         </div>
-        <Collapsible
-          defaultOpen
-          className="ai-chat-history-section"
-          render={<section aria-label="AI 聊天历史" />}
-        >
-          <h2>
-            <CollapsibleTrigger className="ai-chat-history-toggle">
-              最近 <ChevronDown size={13} aria-hidden="true" />
-            </CollapsibleTrigger>
-          </h2>
-          {renderHistory()}
-        </Collapsible>
       </aside>
 
       <div className="ai-chat-main">

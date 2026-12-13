@@ -68,7 +68,7 @@
 
 [发送消息](../../cloudflare/src/aiChat.ts)时，只有用户新建普通聊天才触发[标题生成](../../cloudflare/src/chatTitle.ts)。流式回复在首段可见文本到达时并行生成标题，非流式回复在回答成功后生成。标题请求只提供首条提问，独立于 `includeContext` 和 Pi 工具调用额度。取返回的首行，最多 24 个字。关闭、标题模型不可用、输入超限、8 秒超时或返回空白时沿用原来的首句规则。标题随首轮消息一起提交，续聊不修改。定时聊天沿用任务名，多云对话沿用原有规则。
 
-[聊天页](../../web/src/AiChatPage.tsx)在侧栏用[共用折叠区](README.md#共用的折叠区和下拉框)显示「最近」，默认展开。收起列表保留会话和草稿。[行内操作](../../web/src/ChatHistoryActions.tsx)提供图钉和「⋯」菜单，两个入口共用置顶操作。菜单里的重命名和删除沿用行内编辑和二次确认。
+[聊天页](../../web/src/AiChatPage.tsx)侧栏顶部固定「新聊天」和「助手」。下方的「更多」、「最近」和会话列表一起滚动。「最近」使用[共用折叠区](README.md#共用的折叠区和下拉框)，默认展开。收起列表保留会话和草稿。[行内操作](../../web/src/ChatHistoryActions.tsx)提供图钉和「⋯」菜单，两个入口共用置顶操作。菜单里的重命名和删除沿用行内编辑和二次确认。
 
 [迁移 0037](../../cloudflare/migrations/0037_ai_chat_session_pinned.sql) 为已有和新建的会话默认关闭置顶。[会话接口](../../cloudflare/src/aiChat.ts)的 `updateAiChatSession` 通过 `PATCH /api/chat/sessions/:id` 接受布尔值 `pinned`，单独切换置顶时保留更新时间。`listAiChatSessions` 按空间分页，置顶状态、更新时间与行号都按降序排列，游标包含这三个值。[useChatHistory](../../web/src/useChatHistory.ts) 合并已保存的会话和下一页时按 ID 去重，按置顶状态和更新时间排序。
 
