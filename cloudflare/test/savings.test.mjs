@@ -336,6 +336,19 @@ test("expense rules produce a checklist, only confirmed actuals change the ledge
   });
   assert.deepEqual((await read(f)).entries, posted.entries);
   assert.equal((await read(f)).pending.length, 1);
+  assert.equal(posted.entries.find((e) => e.amountCents === 1750).note, "午饭");
+  await write(f, "POST", "/pending", {
+    month: "2026-02",
+    items: [
+      {
+        ruleId: house.id,
+        date: "2026-02-28",
+        version: house.version,
+        amountCents: 230000,
+      },
+    ],
+  });
+  assert.equal((await read(f, "2026-02")).entries[0].note, "");
 });
 
 test("monthly spending includes only posted expenses in the twelve months ending at the selected month", async (t) => {

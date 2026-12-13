@@ -49,7 +49,7 @@ export function SavingsRules({
           <span className="flex min-w-0 flex-1 flex-col gap-1">
             <span className="font-medium wrap-anywhere">{rule.name}</span>
             <span className="text-xs text-muted-foreground">
-              {rule.category} ·{" "}
+              {rule.name !== rule.category && rule.category + " · "}
               {rule.frequency === "monthly"
                 ? "每月" + Number(rule.startDate.slice(-2)) + "日"
                 : frequencies.find((f) => f.value === rule.frequency)?.label}
@@ -173,7 +173,8 @@ export function PendingExpenses({
                 <span className="flex min-w-0 flex-col gap-1 wrap-anywhere">
                   <span className="font-medium">{rule.name}</span>
                   <span className="text-xs text-muted-foreground">
-                    {date.slice(5)} · {rule.category}
+                    {date.slice(5)}
+                    {rule.name !== rule.category && " · " + rule.category}
                   </span>
                 </span>
               </label>

@@ -89,8 +89,10 @@ export default function SavingsEditor({
   const [category, setCategory] = useState<SavingsEntry["category"]>(
     rule?.category ?? entry?.category ?? (preset ? "工资" : "餐饮"),
   );
-  const [note, setNote] = useState(entry?.note ?? "");
-  const [name, setName] = useState(rule?.name ?? asset?.name ?? "");
+  const [note, setNote] = useState(
+    rule && rule.name !== rule.category ? rule.name : (entry?.note ?? ""),
+  );
+  const [name, setName] = useState(asset?.name ?? "");
   const [payday, setPayday] = useState(
     type === "salary" && item ? String(item.payday) : "",
   );
@@ -143,7 +145,13 @@ export default function SavingsEditor({
         type === "salary"
           ? { payday: Number(payday) }
           : type === "rules"
-            ? { name, frequency, startDate: date, category, amountOptions }
+            ? {
+                name: note.trim() || category,
+                frequency,
+                startDate: date,
+                category,
+                amountOptions,
+              }
             : type === "assets"
               ? { name, kind: fixed ? "fixed" : "liquid" }
               : {
@@ -201,6 +209,18 @@ export default function SavingsEditor({
     />
   );
   if (removeEntry) return deleteDialog;
+  const categoryField = (
+    <Field>
+      <FieldLabel htmlFor="savings-category">分类</FieldLabel>
+      <SelectField<SavingsEntry["category"]>
+        id="savings-category"
+        items={income ? incomeOptions : expenseOptions}
+        value={category}
+        onValueChange={setCategory}
+        disabled={saving}
+      />
+    </Field>
+  );
 
   return (
     <Modal
@@ -233,20 +253,15 @@ export default function SavingsEditor({
                 </ToggleGroupItem>
               </ToggleGroup>
             )}
-            {(type === "assets" || type === "rules") && (
+            {type === "rules" && categoryField}
+            {type === "assets" && (
               <Field>
-                <FieldLabel htmlFor="savings-name">
-                  {type === "rules" ? "支出名称" : "存款名称"}
-                </FieldLabel>
+                <FieldLabel htmlFor="savings-name">存款名称</FieldLabel>
                 <Input
                   id="savings-name"
                   data-autofocus
                   value={name}
-                  placeholder={
-                    type === "rules"
-                      ? "房租、午饭、通勤等"
-                      : "工行定期、日常账户等"
-                  }
+                  placeholder="工行定期、日常账户等"
                   maxLength={SAVINGS_NAME_LIMIT}
                   required
                   onChange={(e) => setName(e.target.value)}
@@ -267,9 +282,7 @@ export default function SavingsEditor({
               <div className="flex gap-2">
                 <Input
                   id="savings-amount"
-                  data-autofocus={
-                    (type !== "assets" && type !== "rules") || undefined
-                  }
+                  data-autofocus={type !== "assets" || undefined}
                   value={amount}
                   placeholder={type === "rules" ? "例如 10、15、20" : "0.00"}
                   autoComplete="off"
@@ -356,30 +369,21 @@ export default function SavingsEditor({
                     </FieldDescription>
                   )}
                 </Field>
+                <DatePicker
+                  label="开始日期"
+                  value={date}
+                  onChange={setDate}
+                  disabled={saving}
+                />
               </>
             )}
-            {(type === "entries" || type === "rules") && (
+            {type === "entries" && (
               <FieldGroup className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] gap-3 max-[370px]:grid-cols-1">
-                <Field>
-                  <FieldLabel htmlFor="savings-category">分类</FieldLabel>
-                  <SelectField<SavingsEntry["category"]>
-                    id="savings-category"
-                    items={income ? incomeOptions : expenseOptions}
-                    value={category}
-                    onValueChange={setCategory}
-                    disabled={saving}
-                  />
-                </Field>
+                {categoryField}
                 <DatePicker
-                  label={
-                    type === "rules"
-                      ? "开始日期"
-                      : income && category === "工资"
-                        ? "实际发薪日"
-                        : "日期"
-                  }
+                  label={income && category === "工资" ? "实际发薪日" : "日期"}
                   value={date}
-                  max={type === "rules" ? undefined : today}
+                  max={today}
                   onChange={setDate}
                   disabled={saving}
                 />
@@ -404,15 +408,23 @@ export default function SavingsEditor({
                 </ToggleGroupItem>
               </ToggleGroup>
             )}
-            {type === "entries" && (
+            {(type === "entries" || type === "rules") && (
               <Field>
                 <FieldLabel htmlFor="savings-note">备注（选填）</FieldLabel>
                 <Input
                   id="savings-note"
                   value={note}
-                  maxLength={SAVINGS_NOTE_LIMIT}
+                  maxLength={
+                    type === "rules" ? SAVINGS_NAME_LIMIT : SAVINGS_NOTE_LIMIT
+                  }
                   onChange={(e) => setNote(e.target.value)}
-                  placeholder={income ? "写下收入来源" : "店名、用途等"}
+                  placeholder={
+                    type === "rules"
+                      ? "例如午餐、晚餐，留空使用分类"
+                      : income
+                        ? "写下收入来源"
+                        : "店名、用途等"
+                  }
                 />
               </Field>
             )}

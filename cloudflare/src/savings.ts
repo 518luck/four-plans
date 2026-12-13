@@ -213,7 +213,7 @@ async function postPending(db: DB, request: Request, today: string) {
       WHERE e.rule_id = r.id AND e.due_date = (j.value ->> '$.date'))
   )
   INSERT INTO savings_entries(date,kind,category,note,amount_cents,version,rule_id,due_date)
-  SELECT due,'fixed',category,name,amount,token,id,due FROM selected
+  SELECT due,'fixed',category,CASE WHEN name = category THEN '' ELSE name END,amount,token,id,due FROM selected
   WHERE (SELECT count(*) FROM selected) = ?`,
     )
     .bind(JSON.stringify(rows), rows.length);
