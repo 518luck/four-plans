@@ -1,14 +1,12 @@
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SavingsState } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request } from "./api";
-import DatePicker from "./DatePicker";
 import SalaryClock from "./SalaryClock";
 import SavingsEditor, { type SavingsEditorTarget } from "./SavingsEditor";
 import { PendingExpenses, SavingsRules } from "./SavingsRules";
@@ -19,7 +17,7 @@ import {
   SavingsAssets,
   SpendingCategories,
 } from "./SavingsOverview";
-import { paydayDate, shiftMonth, summarizeMonth } from "./savings";
+import { paydayDate, summarizeMonth } from "./savings";
 
 export default function SavingsPage({
   headerContainer,
@@ -84,43 +82,6 @@ export default function SavingsPage({
   const controls = (
     <div className="savings-heading">
       {!desktop && <h1>攒钱</h1>}
-      <div className="savings-month">
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="上个月"
-          disabled={month === "0001-01"}
-          onClick={() => chooseMonth(shiftMonth(month, -1))}
-        >
-          <ChevronLeft />
-        </Button>
-        <DatePicker
-          label="账本月份"
-          type="month"
-          hideLabel
-          value={month}
-          onChange={chooseMonth}
-          max={currentMonth}
-        />
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="下个月"
-          disabled={month >= currentMonth}
-          onClick={() => chooseMonth(shiftMonth(month, 1))}
-        >
-          <ChevronRight />
-        </Button>
-        {month !== currentMonth && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => chooseMonth(currentMonth)}
-          >
-            本月
-          </Button>
-        )}
-      </div>
       <TabsList aria-label="攒钱视图" className="h-9">
         <TabsTrigger value="entry">记账</TabsTrigger>
         <TabsTrigger value="settings">设置</TabsTrigger>
@@ -176,6 +137,7 @@ export default function SavingsPage({
                 month={month}
                 today={today}
                 expenses={state.monthlyExpenses}
+                onMonthChange={chooseMonth}
               />
             }
             overview={<MonthOverview summary={summary} />}
