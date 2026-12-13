@@ -15,8 +15,8 @@ import {
   Leaf,
   MessagesSquare,
   Moon,
-  PanelRight,
   Scale,
+  Settings2,
   Smile,
   Sun,
   Telescope,
@@ -211,11 +211,13 @@ export default function MascotChatProfile({
       className="ms-auto"
       aria-label="助手信息"
       title="助手信息"
-      aria-controls={wide && expanded ? id : undefined}
-      aria-expanded={wide ? expanded : undefined}
-      onClick={wide ? () => setExpanded(!expanded) : undefined}
+      {...(wide && {
+        "aria-controls": id,
+        "aria-expanded": expanded,
+        onClick: () => setExpanded(!expanded),
+      })}
     >
-      <PanelRight />
+      <Settings2 aria-hidden="true" />
     </Button>
   );
   const content = (
@@ -345,18 +347,17 @@ export default function MascotChatProfile({
     return (
       <>
         {trigger}
-        {expanded && (
-          <Card
-            ref={card}
-            id={id}
-            role="region"
-            aria-label="助手信息"
-            size="sm"
-            className="mascot-chat-profile"
-          >
-            {content}
-          </Card>
-        )}
+        <Card
+          ref={card}
+          id={id}
+          role="region"
+          aria-label="助手信息"
+          inert={!expanded}
+          size="sm"
+          className="mascot-chat-profile"
+        >
+          {content}
+        </Card>
       </>
     );
   return (
@@ -366,6 +367,7 @@ export default function MascotChatProfile({
         ref={card}
         render={<Card size="sm" />}
         align="end"
+        positionMethod="fixed"
         aria-label="助手信息"
         className="mascot-chat-profile px-0"
       >

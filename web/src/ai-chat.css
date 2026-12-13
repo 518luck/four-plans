@@ -931,20 +931,42 @@
   );
 }
 
-/* Leave space for the open desktop card without narrowing the message column. */
+.mascot-chat-profile[inert],
+.mascot-chat-profile.popup-motion:is(
+    [data-starting-style],
+    [data-ending-style]
+  ) {
+  translate: calc(100% + 40px) 0;
+  opacity: 0;
+  scale: 1;
+}
+
 .ai-chat-topbar > .mascot-chat-profile {
   position: absolute;
   inset-block-start: calc(var(--workspace-header-height) + 16px);
   inset-inline-end: 20px;
   z-index: 1;
+  transition:
+    var(--popup-transition),
+    visibility var(--disclosure-transition);
+}
+
+.ai-chat-topbar > .mascot-chat-profile[inert] {
+  visibility: hidden;
+}
+
+/* Leave space for the open desktop card without narrowing the message column. */
+.ai-chat:has(.ai-chat-topbar > .mascot-chat-profile:not([inert])) {
+  --profile-space: calc(var(--mascot-profile-width) + 40px);
 }
 
 .ai-chat:has(.ai-chat-topbar > .mascot-chat-profile)
   :is(.ai-chat-thread, .ai-chat-compose-area) {
   margin-inline-end: max(
-    var(--mascot-profile-width) + 40px,
+    var(--profile-space, 0px),
     (100% - var(--chat-width)) / 2
   );
+  transition: margin-inline-end var(--disclosure-transition);
 }
 
 .mascot-chat-profile > * {
