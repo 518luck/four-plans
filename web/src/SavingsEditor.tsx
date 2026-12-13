@@ -28,7 +28,7 @@ import SelectField from "./SelectField";
 import { money, readAmount } from "./savings";
 
 export type SavingsEditorTarget =
-  | { type: "entries"; item: SavingsEntry }
+  | { type: "entries"; item: SavingsEntry; remove?: boolean }
   | { type: "entries"; item?: undefined; date: string; salaryCents: number }
   | { type: "assets"; item?: SavingsAsset }
   | { type: "salary"; item?: SavingsSalary };
@@ -143,6 +143,23 @@ export default function SavingsEditor({
     event.preventDefault();
     void submit(false);
   }
+
+  const removeEntry = target.type === "entries" && target.item && target.remove;
+  const deleteDialog = item && (
+    <ConfirmDialog
+      title={removeEntry && error ? error : `删除${label}？`}
+      description={
+        type === "salary"
+          ? "删除设置后，已记录的工资仍会保留。"
+          : `${entry ? entry.date + " " + entry.category : asset?.name} · ${money(item.amountCents)}，删除后无法恢复。`
+      }
+      action="确认删除"
+      busy={saving}
+      onCancel={removeEntry ? onClose : () => setConfirm(false)}
+      onConfirm={() => submit(true)}
+    />
+  );
+  if (removeEntry) return deleteDialog;
 
   return (
     <Modal
@@ -300,7 +317,7 @@ export default function SavingsEditor({
           </FieldGroup>
         </fieldset>
         <footer className="modal-footer">
-          {item && (
+          {item && !entry && (
             <Button
               className="mr-auto"
               variant="destructive"
@@ -325,20 +342,7 @@ export default function SavingsEditor({
           </Button>
         </footer>
       </form>
-      {confirm && item && (
-        <ConfirmDialog
-          title={`删除${label}？`}
-          description={
-            type === "salary"
-              ? "删除设置后，已记录的工资仍会保留。"
-              : `${entry ? entry.date + " " + entry.category : asset?.name} · ${money(item.amountCents)}，删除后无法恢复。`
-          }
-          action="确认删除"
-          busy={saving}
-          onCancel={() => setConfirm(false)}
-          onConfirm={() => submit(true)}
-        />
-      )}
+      {confirm && deleteDialog}
     </Modal>
   );
 }

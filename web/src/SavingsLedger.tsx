@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronRight, Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import type { SavingsEntry } from "../../shared/contracts";
@@ -22,6 +22,7 @@ export default function SavingsLedger({
   onSaved,
   onUnauthorized,
   onEdit,
+  onDelete,
 }: {
   entries: SavingsEntry[];
   today: string;
@@ -29,6 +30,7 @@ export default function SavingsLedger({
   onSaved: (month: string) => void;
   onUnauthorized: () => void;
   onEdit: (item: SavingsEntry) => void;
+  onDelete: (item: SavingsEntry) => void;
 }) {
   const amountRef = useRef<HTMLInputElement>(null);
   const [pickedDate, setPickedDate] = useState("");
@@ -133,37 +135,47 @@ export default function SavingsLedger({
             {day.entries.map((item) => {
               const income = item.kind === "income";
               return (
-                <button
-                  key={item.id}
-                  className="savings-row"
-                  type="button"
-                  onClick={() => onEdit(item)}
-                >
-                  <span className="savings-icon" data-kind={item.kind}>
-                    <CategoryIcon category={item.category} />
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="font-medium">{item.category}</span>
-                      {!income && (
-                        <span className="text-xs text-muted-foreground">
-                          {item.kind === "fixed" ? "固定" : "非固定"}
+                <div key={item.id} className="flex items-center gap-1">
+                  <button
+                    className="savings-row min-w-0 flex-1"
+                    type="button"
+                    onClick={() => onEdit(item)}
+                  >
+                    <span className="savings-icon" data-kind={item.kind}>
+                      <CategoryIcon category={item.category} />
+                    </span>
+                    <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <span className="font-medium">{item.category}</span>
+                        {!income && (
+                          <span className="text-xs text-muted-foreground">
+                            {item.kind === "fixed" ? "固定" : "非固定"}
+                          </span>
+                        )}
+                      </span>
+                      {item.note && (
+                        <span className="text-xs text-muted-foreground wrap-anywhere">
+                          {item.note}
                         </span>
                       )}
                     </span>
-                    {item.note && (
-                      <span className="text-xs text-muted-foreground wrap-anywhere">
-                        {item.note}
-                      </span>
-                    )}
-                  </span>
-                  <strong className={income ? "savings-income" : undefined}>
-                    {income ? "+" : "−"}
-                    {money(item.amountCents)}
-                  </strong>
-                  <ChevronRight size={15} aria-hidden="true" />
-                  <span className="sr-only">编辑</span>
-                </button>
+                    <strong className={income ? "savings-income" : undefined}>
+                      {income ? "+" : "−"}
+                      {money(item.amountCents)}
+                    </strong>
+                    <span className="sr-only">编辑</span>
+                  </button>
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    className="text-muted-foreground hover:text-destructive"
+                    title="删除收支"
+                    aria-label={`删除${item.category} ${money(item.amountCents)}`}
+                    onClick={() => onDelete(item)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </div>
               );
             })}
           </section>

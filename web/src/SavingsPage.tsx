@@ -159,6 +159,9 @@ export default function SavingsPage({
             defaultDate={defaultDate}
             onSaved={refreshMonth}
             onUnauthorized={onUnauthorized}
+            onDelete={(item) =>
+              setEditor({ type: "entries", item, remove: true })
+            }
             onEdit={(item) => setEditor({ type: "entries", item })}
           />
           <div
