@@ -814,8 +814,10 @@
     padding-inline-start: var(--workspace-header-start);
   }
 
-  .ai-chat-history {
-    padding-top: var(--workspace-sidebar-top);
+  .ai-chat-new {
+    /* Leave room for the curved edge below the assistant avatar. */
+    margin-inline-start: 44px;
+    justify-content: center;
   }
 }
 

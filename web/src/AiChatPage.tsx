@@ -53,9 +53,9 @@ import {
   Ellipsis,
   Mic,
   PanelLeft,
-  Plus,
   Smile,
   Square,
+  SquarePen,
   X,
 } from "lucide-react";
 import type {
@@ -987,7 +987,7 @@ export default function AiChatPage({
             disabled={Boolean(pendingSend) || saving}
             onClick={newChat}
           >
-            <Plus size={16} aria-hidden="true" /> 新聊天
+            <SquarePen size={16} aria-hidden="true" /> 新聊天
           </Button>
           <Collapsible
             className="ai-chat-assistant-group"
