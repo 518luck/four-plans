@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { ChartPie, ChevronLeft, ChevronRight, PiggyBank } from "lucide-react";
+import { ChartPie, ChevronLeft, ChevronRight } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SavingsState } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request } from "./api";
@@ -24,7 +25,6 @@ export default function SavingsPage({
   onNotify: (message: string) => void;
 }) {
   const overview = useRef<HTMLDivElement>(null);
-  const assets = useRef<HTMLDivElement>(null);
   const [today, setToday] = useState(() => beijingDate());
   const [selected, setSelected] = useState("");
   const [data, setData] = useState<SavingsState>();
@@ -81,124 +81,132 @@ export default function SavingsPage({
 
   return (
     <section aria-label="攒钱" className="savings-page">
-      <header className="savings-heading">
-        <h1>攒钱</h1>
-        <div className="savings-month">
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="上个月"
-            disabled={month === "0001-01"}
-            onClick={() => chooseMonth(shiftMonth(month, -1))}
-          >
-            <ChevronLeft />
-          </Button>
-          <DatePicker
-            label="账本月份"
-            type="month"
-            hideLabel
-            value={month}
-            onChange={chooseMonth}
-            max={currentMonth}
-          />
-          <Button
-            size="icon-sm"
-            variant="ghost"
-            aria-label="下个月"
-            disabled={month >= currentMonth}
-            onClick={() => chooseMonth(shiftMonth(month, 1))}
-          >
-            <ChevronRight />
-          </Button>
-          {month !== currentMonth && (
+      <Tabs defaultValue="entries" className="gap-0">
+        <header className="savings-heading">
+          <h1>攒钱</h1>
+          <div className="savings-month">
             <Button
-              size="sm"
+              size="icon-sm"
               variant="ghost"
-              onClick={() => chooseMonth(currentMonth)}
+              aria-label="上个月"
+              disabled={month === "0001-01"}
+              onClick={() => chooseMonth(shiftMonth(month, -1))}
             >
-              本月
+              <ChevronLeft />
             </Button>
-          )}
-        </div>
-        <div className="savings-jump">
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!state || !!error}
-            onClick={() => jumpTo(overview.current)}
-          >
-            <ChartPie data-icon="inline-start" />
-            概览
-          </Button>
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={!state || !!error}
-            onClick={() => jumpTo(assets.current)}
-          >
-            <PiggyBank data-icon="inline-start" />
-            存款
-          </Button>
-        </div>
-      </header>
-      {error ? (
-        <Alert variant="destructive">
-          <AlertDescription>
-            {error}
-            <Button size="sm" variant="ghost" onClick={reload}>
-              重新读取
-            </Button>
-          </AlertDescription>
-        </Alert>
-      ) : state && summary ? (
-        <div className="savings-grid">
-          <SavingsLedger
-            key={month}
-            entries={state.entries}
-            today={today}
-            defaultDate={defaultDate}
-            onSaved={refreshMonth}
-            onUnauthorized={onUnauthorized}
-            onDelete={(item) =>
-              setEditor({ type: "entries", item, remove: true })
-            }
-            onEdit={(item) => setEditor({ type: "entries", item })}
-          />
-          <div
-            ref={overview}
-            tabIndex={-1}
-            className="savings-summary min-w-0 scroll-mt-4"
-          >
-            <MonthOverview summary={summary} />
-            <SalaryClock
-              summary={summary}
-              salary={state.salary}
-              today={today}
-              onSetup={() =>
-                setEditor({ type: "salary", item: state.salary ?? undefined })
-              }
-              onRecord={(date) =>
-                setEditor({
-                  type: "entries",
-                  date: date || defaultDate,
-                  salaryCents: summary.salaryCents,
-                })
-              }
+            <DatePicker
+              label="账本月份"
+              type="month"
+              hideLabel
+              value={month}
+              onChange={chooseMonth}
+              max={currentMonth}
             />
-            <div ref={assets} tabIndex={-1} className="scroll-mt-4">
-              <SavingsAssets
-                assets={state.assets}
-                onOpen={(item) => setEditor({ type: "assets", item })}
-              />
-            </div>
-            <SpendingCategories summary={summary} />
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="下个月"
+              disabled={month >= currentMonth}
+              onClick={() => chooseMonth(shiftMonth(month, 1))}
+            >
+              <ChevronRight />
+            </Button>
+            {month !== currentMonth && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => chooseMonth(currentMonth)}
+              >
+                本月
+              </Button>
+            )}
           </div>
-        </div>
-      ) : (
-        <div className="statistics-loading" role="status">
-          正在读取账本…
-        </div>
-      )}
+          <div className="savings-jump">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={!state || !!error}
+              onClick={() => jumpTo(overview.current)}
+            >
+              <ChartPie data-icon="inline-start" />
+              概览
+            </Button>
+          </div>
+          <TabsList aria-label="攒钱视图" className="savings-tabs">
+            <TabsTrigger value="entries">收支明细</TabsTrigger>
+            <TabsTrigger value="salary">工资时钟</TabsTrigger>
+            <TabsTrigger value="assets">我的存款</TabsTrigger>
+            <TabsTrigger value="spending">支出去向</TabsTrigger>
+          </TabsList>
+        </header>
+        {error ? (
+          <Alert variant="destructive">
+            <AlertDescription>
+              {error}
+              <Button size="sm" variant="ghost" onClick={reload}>
+                重新读取
+              </Button>
+            </AlertDescription>
+          </Alert>
+        ) : state && summary ? (
+          <div className="savings-grid">
+            <div className="min-w-0">
+              <SavingsLedger
+                key={month}
+                entries={state.entries}
+                today={today}
+                defaultDate={defaultDate}
+                onSaved={refreshMonth}
+                onUnauthorized={onUnauthorized}
+                onDelete={(item) =>
+                  setEditor({ type: "entries", item, remove: true })
+                }
+                onEdit={(item) => setEditor({ type: "entries", item })}
+              />
+              <TabsContent value="salary" className="savings-panel">
+                <SalaryClock
+                  summary={summary}
+                  salary={state.salary}
+                  today={today}
+                  onSetup={() =>
+                    setEditor({
+                      type: "salary",
+                      item: state.salary ?? undefined,
+                    })
+                  }
+                  onRecord={(date) =>
+                    setEditor({
+                      type: "entries",
+                      date: date || defaultDate,
+                      salaryCents: summary.salaryCents,
+                    })
+                  }
+                />
+              </TabsContent>
+              <TabsContent value="assets" className="savings-panel">
+                <SavingsAssets
+                  assets={state.assets}
+                  onOpen={(item) => setEditor({ type: "assets", item })}
+                />
+              </TabsContent>
+              <TabsContent value="spending" className="savings-panel">
+                <SpendingCategories summary={summary} />
+              </TabsContent>
+            </div>
+            <div
+              ref={overview}
+              tabIndex={-1}
+              className="savings-summary min-w-0 scroll-mt-4"
+            >
+              <MonthOverview summary={summary} />
+            </div>
+          </div>
+        ) : (
+          <div className="statistics-loading" role="status">
+            正在读取账本…
+          </div>
+        )}
+      </Tabs>
       {editor && (
         <SavingsEditor
           target={editor}

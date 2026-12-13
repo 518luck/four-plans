@@ -77,11 +77,13 @@ export function MonthOverview({ summary }: { summary: MonthSummary }) {
 }
 
 export function SpendingCategories({ summary }: { summary: MonthSummary }) {
-  if (!summary.expense) return null;
   return (
     <section>
       <h2 className="savings-section-title">支出去向</h2>
 
+      {!summary.expense && (
+        <p className="text-muted-foreground">所选月份暂无支出。</p>
+      )}
       {summary.categories.map(([name, amount]) => {
         const percent = (amount / summary.expense) * 100;
         return (

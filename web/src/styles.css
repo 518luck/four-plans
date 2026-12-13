@@ -2769,7 +2769,7 @@ summary {
 }
 .savings-heading {
   display: grid;
-  grid-template-columns: auto 1fr auto;
+  grid-template-columns: auto auto 1fr;
   align-items: center;
   gap: 12px 24px;
   margin-bottom: 18px;
@@ -2805,18 +2805,17 @@ summary {
   overflow-wrap: anywhere;
 }
 .savings-summary section,
-.savings-details {
+.savings-panel > section {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
-.savings-details,
-.savings-summary > * + * {
+.savings-panel {
   margin-top: 24px;
   padding-top: 20px;
   border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
 }
-.savings-summary header button,
+.savings-panel > section:not(.savings-details) header button,
 .savings-payday button {
   color: var(--savings-green);
 }
@@ -3144,6 +3143,16 @@ summary {
   }
 }
 @container savings (width < 840px) {
+  .savings-heading {
+    grid-template-columns: auto 1fr auto;
+  }
+  .savings-tabs {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .savings-tabs button {
+    padding-inline: 0;
+  }
   .savings-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
