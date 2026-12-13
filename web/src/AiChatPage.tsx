@@ -94,7 +94,6 @@ import ChatModelSelect from "./ChatModelSelect";
 import { ChatContextMeter, TurnUsage } from "./ChatUsage";
 import MascotChatProfile from "./MascotChatProfile";
 import { getChatModels } from "./aiChatModels";
-import { chatScenes } from "./aiChatScenes";
 import { createChatStream, type ChatReply } from "./chatStream";
 import type { BoopFaceUpdate } from "./interactions";
 import { useChatDictation } from "./useChatDictation";
@@ -662,8 +661,8 @@ export default function AiChatPage({
     }
   }
 
-  async function send(value: string) {
-    const content = value.trim();
+  async function send() {
+    const content = draft.trim();
     if ((!content && !files.length) || !canSend || sendRequest.current) return;
     if ([...content].length > 4000) {
       setError("消息需为 1–4000 字");
@@ -1422,7 +1421,7 @@ export default function AiChatPage({
                   type="button"
                   className="ai-chat-link"
                   disabled={!hasInput || !canSend}
-                  onClick={() => void send(draft)}
+                  onClick={() => void send()}
                 >
                   重试
                 </Button>
@@ -1455,7 +1454,7 @@ export default function AiChatPage({
               className="chat-bar ai-chat-composer"
               onSubmit={(event) => {
                 event.preventDefault();
-                void send(draft);
+                void send();
               }}
             >
               <ChatMessageInput
@@ -1541,25 +1540,6 @@ export default function AiChatPage({
                 )}
               </ChatMessageInput>
             </form>
-            {isEmpty && (
-              <div className="ai-chat-scenes" aria-label="快捷场景">
-                {chatScenes.map(({ title, hint, prompt, Icon }) => (
-                  <Button
-                    variant="ghost"
-                    key={title}
-                    type="button"
-                    disabled={!canSend}
-                    onClick={() => void send(prompt)}
-                  >
-                    <Icon size={17} />
-                    <span>
-                      <strong>{title}</strong>
-                      <small>{hint}</small>
-                    </span>
-                  </Button>
-                ))}
-              </div>
-            )}
           </div>
         </div>
       </div>
