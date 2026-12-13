@@ -10,16 +10,21 @@ import {
   AttachmentTrigger,
 } from "@/components/ui/attachment";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
 import { FileText, X } from "lucide-react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
   attachmentError,
   type ChatAttachment,
   type ChatTextFile,
 } from "../../shared/chatAttachments.mts";
 import { request } from "./api";
-import Modal from "./Modal";
 
 type Props =
   | {
@@ -32,6 +37,7 @@ type Props =
   | { files: ChatAttachment[]; sessionId: string };
 
 export function ChatAttachments(props: Props) {
+  const body = useRef<HTMLTextAreaElement>(null);
   const [editor, setEditor] = useState<{ index: number; text: string }>();
   const [error, setError] = useState("");
   const editable = "onChange" in props;
@@ -116,12 +122,21 @@ export function ChatAttachments(props: Props) {
       </AttachmentGroup>
       {error && <p role="alert">{error}</p>}
       {editor && file && (
-        <Modal title={file.name} wide onClose={() => setEditor(undefined)}>
-          <div className="flex flex-col gap-3 p-5">
+        <Dialog
+          open
+          onOpenChange={(open) => {
+            if (!open) setEditor(undefined);
+          }}
+        >
+          <DialogContent
+            className="attachment-editor"
+            showCloseButton={false}
+            initialFocus={body}
+          >
+            <DialogTitle className="sr-only">{file.name}</DialogTitle>
             <Textarea
+              ref={body}
               aria-label="附件正文"
-              className="h-[48dvh] resize-none"
-              data-autofocus
               readOnly={!editable}
               value={editor.text}
               aria-invalid={!!validation}
@@ -129,43 +144,51 @@ export function ChatAttachments(props: Props) {
                 setEditor({ ...editor, text: event.target.value })
               }
             />
-            {validation && <p role="alert">{validation}</p>}
-            {editable && (
-              <div className="flex flex-wrap justify-end gap-2">
-                {Array.from(inlineText.trim()).length > 4000 ? (
-                  <p className="text-sm text-muted-foreground">
-                    合并后超过 4,000 字，请保留为附件。
-                  </p>
-                ) : (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    disabled={!!validation}
-                    onClick={() => {
-                      props.onInsert(inlineText);
-                      props.onChange(
-                        props.files.filter((_, i) => editor.index !== i),
-                      );
-                      setEditor(undefined);
-                    }}
-                  >
-                    在文本框中显示
-                  </Button>
-                )}
+            {validation && (
+              <p role="alert" className="px-4 text-destructive">
+                {validation}
+              </p>
+            )}
+            <div className="flex items-center justify-end gap-2 px-3 py-2 sm:px-5 sm:py-3">
+              {editable && Array.from(inlineText.trim()).length <= 4000 && (
                 <Button
                   type="button"
+                  variant="ghost"
+                  className="mr-auto"
                   disabled={!!validation}
                   onClick={() => {
-                    props.onChange(edited);
+                    props.onInsert(inlineText);
+                    props.onChange(
+                      props.files.filter((_, i) => editor.index !== i),
+                    );
                     setEditor(undefined);
                   }}
                 >
-                  保存修改
+                  放回输入框
                 </Button>
-              </div>
-            )}
-          </div>
-        </Modal>
+              )}
+              {editable && "text" in file && editor.text !== file.text ? (
+                <>
+                  <DialogClose render={<Button variant="ghost" />}>
+                    取消
+                  </DialogClose>
+                  <Button
+                    type="button"
+                    disabled={!!validation}
+                    onClick={() => {
+                      props.onChange(edited);
+                      setEditor(undefined);
+                    }}
+                  >
+                    保存
+                  </Button>
+                </>
+              ) : (
+                <DialogClose render={<Button />}>完成</DialogClose>
+              )}
+            </div>
+          </DialogContent>
+        </Dialog>
       )}
     </>
   );

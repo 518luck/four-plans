@@ -1163,6 +1163,43 @@ summary {
   background: transparent;
   box-shadow: none;
 }
+.attachment-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(1024px, 94vw);
+  max-width: none;
+  height: 90dvh;
+  padding: 20px 0 0;
+  overflow: hidden;
+}
+.attachment-editor textarea {
+  flex: 1;
+  field-sizing: fixed;
+  min-height: 0;
+  resize: none;
+  border: 0;
+  border-radius: 0;
+  padding: 0 28px;
+  background: transparent;
+  box-shadow: none;
+  font-size: 16px;
+  line-height: 1.65;
+  scrollbar-width: thin;
+  overscroll-behavior: contain;
+}
+@media (max-width: 640px) {
+  .attachment-editor {
+    width: 100%;
+    height: 100dvh;
+    padding-block: max(16px, env(safe-area-inset-top))
+      env(safe-area-inset-bottom);
+    border-radius: 0;
+  }
+  .attachment-editor textarea {
+    padding-inline: 16px;
+  }
+}
 .chat-controls:has(> [data-slot="attachment-group"]) {
   flex-wrap: wrap;
 }

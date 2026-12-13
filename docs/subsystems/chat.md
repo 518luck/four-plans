@@ -15,7 +15,8 @@
 
 ## 文本附件
 
-- 计划总览、普通聊天和多云对话共用[附件卡片](../../web/src/ChatAttachments.tsx)和[校验规则](../../shared/chatAttachments.mts)。粘贴非空文本达到 2,000 字或 12 行时生成 TXT 卡片。也可选择 UTF-8 的 TXT、MD、LOG、CSV、JSON。每次最多 4 个，正文合计最多 512 KiB。发送前可修改或移除，合并后不超过 4,000 字时可放回正文。只发附件时系统补充阅读请求。
+- 计划总览、普通聊天和多云对话共用[附件卡片](../../web/src/ChatAttachments.tsx)和[校验规则](../../shared/chatAttachments.mts)。粘贴非空文本达到 2,000 字或 12 行时生成 TXT 卡片。也可选择 UTF-8 的 TXT、MD、LOG、CSV、JSON。每次最多 4 个，正文合计最多 512 KiB。发送前可修改或移除。只发附件时系统补充阅读请求。
+- 编辑和查看原文共用[正文视图](../../web/src/styles.css)（`.attachment-editor`）。桌面占视口高度的 90%，手机全屏。文件名作为无障碍标题，只有正文滚动。未修改时点「完成」退出，修改后可保存或取消，Esc 放弃本次编辑。合并后不超过 4,000 字时显示「放回输入框」。已发送的附件只读。
 - 发送时浏览器把全文交给 Worker。生成期间新附件只在内存中，成功后[附件存储](../../cloudflare/src/chatAttachments.ts)与用户消息同批写入 [D1](../../cloudflare/migrations/0045_ai_chat_attachments.sql)，删除消息时级联清除。历史列表只返回元数据。点已发送的卡片通过 `GET /api/chat/sessions/:id/attachments/:path` 查看原文，`mascot` 对应当天的助手会话。
 - [文件工具](../../cloudflare/src/chatFileTools.ts)沿用 [Pi v1.7.0](https://github.com/earendil-works/pi/tree/v1.7.0/packages/coding-agent/src/core/tools) 的只读工具接口，`path` 是当前会话内的附件标识。首轮仅将文件名、标识、行数和字数附加到提问。追问时可用 `ls` 分页列出附件。Worker 取出指定文件全文后，`grep` 按不区分大小写的纯文本返回命中行号和附近片段，`read` 按行返回内容。行号从 1 开始，截断时提示续读位置，超长行可指定 `column`。模型和普通聊天轨迹可见实际返回的片段。
 - 三项工具默认按需开启，不受计划与戒烟开关影响。无附件的会话和定时任务不加载文件工具。新附件需要至少一种可用的搜索或读取工具。两项均停用、上下文放不下工具或供应商拒绝工具时，发送失败并保留草稿。
