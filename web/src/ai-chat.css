@@ -1228,6 +1228,10 @@
   border-color: color-mix(in srgb, var(--focus-ring) 65%, var(--border));
 }
 
+.ai-chat-composer [data-slot="input-group-addon"] {
+  align-self: flex-end;
+}
+
 .ai-chat-composer textarea {
   max-height: min(22dvh, 180px);
 }

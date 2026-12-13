@@ -4,7 +4,7 @@
 
 ## 对话输入栏
 
-- 看板、普通聊天和多云对话共用[消息输入框](../../web/src/ChatMessageInput.tsx)和[模型与思考强度选择器](../../web/src/ChatModelSelect.tsx)。[共用样式](../../web/src/styles.css)里的 `.chat-bar` 统一单行高度、圆角、内边距和阴影，[深色主题](../../web/src/frosted-workspace.css)也共用同一套背景和边框。各入口单独控制宽度。
+- 看板、普通聊天和多云对话共用[消息输入框](../../web/src/ChatMessageInput.tsx)和[模型与思考强度选择器](../../web/src/ChatModelSelect.tsx)。[共用样式](../../web/src/styles.css)里的 `.chat-bar` 统一单行高度、圆角、内边距和阴影，[深色主题](../../web/src/frosted-workspace.css)也共用同一套背景和边框。各入口单独控制宽度。普通聊天和多云对话中，输入栏随文字增高时，左侧加号和右侧控件保持底部对齐。
 - 「＋」提供[图片和文件](#图片和文件)和中英文[听写](../../web/src/useChatDictation.ts)。回车发送，Shift + 回车换行，输入法选词时不发送。
 - [新聊天布局](../../web/src/ai-chat.css)仅在 `.ai-chat-stage.is-empty` 下按窗口宽度缩放输入栏，窄屏保留工作区两侧留白。首次发送时，[聊天页](../../web/src/AiChatPage.tsx)记下输入框的位置和尺寸，在消息出现时将它平滑移到底部并调整到与消息列等宽。后续发送、打开历史对话或开启「减少动态效果」时跳过动画。
 - 看板保留窄版布局、文字发送按钮和右侧双箭头。收起时结束听写并保留草稿，展开时焦点回到输入框。
