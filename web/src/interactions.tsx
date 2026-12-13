@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { playExpression, type ExpressionSettings } from "./mascotExpressions";
 import { createBoopFaceScheduler } from "./boopFaceScheduler";
 import { Badge } from "@/components/ui/badge";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
@@ -68,11 +69,13 @@ export function BoopFaceMascot({
   name,
   skin,
   waiting = false,
+  expressions,
   speaking = false,
   feedback,
   typing = false,
   onOpenAssistant,
 }: BoopFaceState & {
+  expressions: ExpressionSettings;
   speaking?: boolean;
   name: string;
   skin: BoopFaceSkin | null;
@@ -99,13 +102,13 @@ export function BoopFaceMascot({
       if (!avatar) return;
       schedule(
         { kind: "task_done" },
-        (action) => void avatar.play(action),
+        (action) => void playExpression(avatar, action, expressions),
         canGreet &&
           !playingFeedback.current &&
           !window.matchMedia("(prefers-reduced-motion: reduce)").matches,
       );
     },
-    [canGreet, schedule],
+    [canGreet, schedule, expressions],
   );
 
   useLayoutEffect(() => {
@@ -145,18 +148,26 @@ export function BoopFaceMascot({
       }
     }
 
-    if (feedback && playedFeedback.current !== feedback.id) {
+    const newFeedback = feedback && playedFeedback.current !== feedback.id;
+    if (newFeedback) {
       playedFeedback.current = feedback.id;
       schedule({ kind: "feedback", action: feedback.action }, (action) => {
-        const playback = Promise.resolve(avatar.play(action)).then(() => {
-          if (playingFeedback.current === playback) {
-            playingFeedback.current = undefined;
-          }
-        });
+        const playback = playExpression(avatar, action, expressions).then(
+          () => {
+            if (playingFeedback.current === playback) {
+              playingFeedback.current = undefined;
+            }
+          },
+        );
         playingFeedback.current = playback;
       });
     }
-    if (activity !== "speaking" && playingFeedback.current) {
+    if (
+      activity !== "speaking" &&
+      // A fast reply can arrive one render before the waiting flag clears.
+      (activity !== "waiting" || newFeedback) &&
+      playingFeedback.current
+    ) {
       void playingFeedback.current.then(resumeActivity);
     } else {
       resumeActivity();
@@ -166,7 +177,7 @@ export function BoopFaceMascot({
       active = false;
       stopActivity?.();
     };
-  }, [activity, feedback, schedule]);
+  }, [activity, feedback, schedule, expressions]);
 
   return (
     <Button
@@ -184,7 +195,7 @@ export function BoopFaceMascot({
         if (!avatar) return;
         schedule(
           { kind: "greet" },
-          (action) => void avatar.play(action),
+          (action) => void playExpression(avatar, action, expressions),
           canGreet && !playingFeedback.current,
         );
       }}

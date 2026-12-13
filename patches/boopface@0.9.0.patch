@@ -1,0 +1,123 @@
+diff --git a/index.d.ts b/index.d.ts
+index fe5eac0b669ef6f80602efcf89c0c1ab72f9a261..24d3cf9faae1cc6bc553ed22020607b47dbc830c 100644
+--- a/index.d.ts
++++ b/index.d.ts
+@@ -184,6 +184,8 @@ export interface BoopFaceEventMap extends HTMLElementEventMap {
+ }
+
+ export declare class BoopFace extends HTMLElement {
++  /** Time in ms between the end of the entry and the start of the exit. */
++  expressionHolds?: Partial<Record<'success' | 'failure' | 'love' | 'wary' | 'bow' | 'smug-bounce', number>>;
+   play(action: BoopFaceAction): this | Promise<void>;
+   reset(): this;
+   sleep(): this | Promise<void>;
+diff --git a/src/boopface-actions.js b/src/boopface-actions.js
+index f6b4fcbc3da9f73d90d04419f9c69c11a5ac1e26..3a0e59aa234a716d3cd9ac4fe3db23813f323cc1 100644
+--- a/src/boopface-actions.js
++++ b/src/boopface-actions.js
+@@ -29,20 +29,19 @@ const WARNING_TIMING = Object.freeze({
+   W9: 227,
+ });
+
+-function buildWarningPhases() {
++function buildWarningPhases(hold) {
+   let cursor = 0;
+   const phases = {};
+   for (const key of ['W2', 'W4', 'W5', 'W5P', 'W6', 'W6P', 'W7', 'W8', 'W9']) {
+     phases[`${key.toLowerCase()}Start`] = cursor;
+-    cursor += WARNING_TIMING[key];
++    // W4 through W7 are the fixed movements within the alert pose.
++    cursor += key === 'W8' && hold ? Math.max(0, hold - (cursor - phases.w2End)) : WARNING_TIMING[key];
+     phases[`${key.toLowerCase()}End`] = cursor;
+   }
+   phases.duration = cursor;
+   return Object.freeze(phases);
+ }
+
+-const WARNING_PHASES = buildWarningPhases();
+-
+ function segment(t, a, b, from, to) {
+   if (t <= a) return from;
+   if (t >= b) return to;
+@@ -242,8 +241,9 @@ proto.warning = async function() {
+   if (!(await this._prepareExpression({ normalizePose: true, duration: 200, pause: WARNING_TIMING.W1 - 200 }))) return;
+
+   const token = this._transitionToken;
++  const WARNING_PHASES = buildWarningPhases(this.expressionHolds?.wary);
+   const duration = WARNING_PHASES.duration;
+-  this._warningFx = { start: performance.now(), duration };
++  this._warningFx = { start: performance.now(), duration, phases: WARNING_PHASES };
+   dispatchActionState(this, 'wary');
+
+   centerHeadTransform(this);
+@@ -299,6 +299,7 @@ proto._updateLook = function(now, dt) {
+ function drawWarning(now) {
+   const fx = this._warningFx;
+   if (!fx) return;
++  const WARNING_PHASES = fx.phases;
+
+   const elapsed = Math.max(0, Math.min(fx.duration, now - fx.start));
+
+diff --git a/src/boopface-core.js b/src/boopface-core.js
+index dc5da8686343d56fff07c0aa294865e6a5789370..ef5a2b300f051c4941cea19c9c523e40dc75a7da 100644
+--- a/src/boopface-core.js
++++ b/src/boopface-core.js
+@@ -657,7 +657,7 @@ const BoopFace = (() => {
+         {transform:'translateY(-2.4px)', offset:.42},
+         {transform:'translateY(0px)'}
+       ], 760);
+-      await this._wait(980);
++      await this._wait(fromDrag ? 980 : 220 + (this.expressionHolds?.success ?? 760));
+       if (token !== this._transitionToken) return;
+       this._eyeBob = null;
+       if (this._state==='happy') await this._returnToIdle(520);
+diff --git a/src/boopface-failure.js b/src/boopface-failure.js
+index 1547c81b9c3a45d4a10730bdd13db51cb2d9f539..104a7ace7c08d67c378c02b779985eb5e7c98206 100644
+--- a/src/boopface-failure.js
++++ b/src/boopface-failure.js
+@@ -72,7 +72,7 @@ proto.failure = async function() {
+
+   // Only after the eyes have settled, lower the head and press the eyes down inside it together.
+   const headDown = 720;
+-  const loweredHold = 720;
++  const loweredHold = this.expressionHolds?.failure ?? 720;
+   const recover = 520;
+   this._failureFx = {
+     start: performance.now(),
+diff --git a/src/boopface-love.js b/src/boopface-love.js
+index 103dbb21aa276b790c7b52cd58ff856ef5b41b13..bfc047e5ab0f9c646d3626685fa8690de255b179 100644
+--- a/src/boopface-love.js
++++ b/src/boopface-love.js
+@@ -114,6 +114,7 @@ proto.love = async function() {
+   this.noteActivity();
+   this._inputWanted = false;
+   const config = currentLoveConfig();
++  if (this.expressionHolds?.love) config.beats = this.expressionHolds.love / config.beat;
+   this.reset();
+   if (!(await this._prepareExpression({ normalizePose: true, duration: 160, pause: config.prep }))) return;
+
+diff --git a/src/boopface-new-expressions.js b/src/boopface-new-expressions.js
+index 525724f1d169c8f1ccee58522026518f496bdf90..23fb9ebebaf7def494d350ca68c2143caf05dc13 100644
+--- a/src/boopface-new-expressions.js
++++ b/src/boopface-new-expressions.js
+@@ -353,7 +353,19 @@ function createPlayer(face) {
+     return `translate(${x.toFixed(2)}px, ${y.toFixed(2)}px) rotate(${roll.toFixed(2)}deg) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+   }
+   function play(name, opts = {}) {
+-    const def = NEW_FX[name]; if (!def) return;
++    let def = NEW_FX[name]; if (!def) return;
++    const holds = face.expressionHolds;
++    if (name === 'nod' && holds?.bow) {
++      // Insert the pause at the bottom, leaving both slopes at their original speed.
++      const base = def, down = base.ms * .38, up = down + holds.bow;
++      const progress = ms => ms < down ? ms / base.ms : .52 + Math.max(0, ms - up) / base.ms;
++      def = { ...base, ms: up + base.ms * .48,
++        motion: (t, ms, flat) => base.motion(progress(ms), ms, flat),
++        post: (f, t, ms, fade) => base.post(f, progress(ms), ms, fade) };
++    } else if (name === 'smugBounce' && holds?.['smug-bounce']) {
++      const end = 260 + holds['smug-bounce'], ms = end + 360;
++      def = { ...def, ms, eyes: [def.eyes[0], [end / ms, IDLE, 320]] };
++    }
+     const now = performance.now();
+     const wasBusy = !!cur || !!rel || busy() || faces().some(f => f._state !== 'idle' || f._voiceFx || f._voiceExit || f._headMotion.style.transform || f._boredRoutine || f._waitingFx || JSON.stringify(f._toPose) !== JSON.stringify(IDLE));
+     if (cur) finish(true);

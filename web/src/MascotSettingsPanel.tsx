@@ -7,6 +7,7 @@ import {
 } from "@/components/ui/field";
 import SelectField from "./SelectField";
 import { chatRoleOptions } from "./aiChatRoles";
+import MascotExpressionPanel from "./MascotExpressionPanel";
 import MascotSpeechPanel from "./MascotSpeechPanel";
 import type { SpeechSettingsState } from "./useSpeechSettings";
 import { defaultPersonality } from "../../shared/mascotPersonalities.mts";
@@ -144,6 +145,7 @@ export default function MascotSettingsPanel({
           </Button>
         </div>
       )}
+      <MascotExpressionPanel appearance={appearance} theme={theme} />
       <MascotSpeechPanel
         initialProviderId={voiceProviderId}
         speech={speechSettings}

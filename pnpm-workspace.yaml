@@ -6,3 +6,6 @@ allowBuilds:
   esbuild: true
   protobufjs: false
   workerd: true
+
+patchedDependencies:
+  boopface@0.9.0: patches/boopface@0.9.0.patch

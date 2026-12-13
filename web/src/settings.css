@@ -500,6 +500,11 @@
   }
 }
 
+.mascot-expression-section {
+  padding-bottom: 14px;
+}
+
+.mascot-expression-section,
 .mascot-speech-section {
   padding-top: 14px;
   border-top: 1px solid var(--sidebar-edge);

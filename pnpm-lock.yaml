@@ -105,6 +105,9 @@ settings:
   autoInstallPeers: true
   excludeLinksFromLockfile: false
 
+patchedDependencies:
+  boopface@0.9.0: fb8779d364ca0e1bff80d3ab0b0e54f689be5792f0e0d0d85ba4ffa7f5293c8b
+
 importers:
 
   .:
@@ -183,8 +186,8 @@ importers:
         specifier: 3.14.10
         version: 3.14.10(react-dom@19.3.0(react@19.3.0))(react@19.3.0)
       boopface:
-        specifier: ^0.9.0
-        version: 0.9.0
+        specifier: 0.9.0
+        version: 0.9.0(patch_hash=fb8779d364ca0e1bff80d3ab0b0e54f689be5792f0e0d0d85ba4ffa7f5293c8b)
       class-variance-authority:
         specifier: ^0.7.1
         version: 0.7.1
@@ -6393,7 +6396,7 @@ snapshots:
 
   blake3-wasm@2.1.5: {}
 
-  boopface@0.9.0: {}
+  boopface@0.9.0(patch_hash=fb8779d364ca0e1bff80d3ab0b0e54f689be5792f0e0d0d85ba4ffa7f5293c8b): {}
 
   bowser@2.15.1: {}
 

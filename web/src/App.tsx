@@ -1249,6 +1249,7 @@ export default function App() {
                 ref={playTaskDoneMascot}
                 name={mascotAppearance.name}
                 skin={mascotAppearance.skins[theme]}
+                expressions={mascotAppearance.expressions}
                 speaking={mascotSpeaking}
                 waiting={mascot.aiChat.waiting || mascot.quit.waiting}
                 typing={mascot.aiChat.typing || mascot.quit.typing}
