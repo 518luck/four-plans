@@ -17,7 +17,7 @@
   grid-template-columns: 44px minmax(0, 1fr);
   height: 64px;
   overflow: hidden;
-  background: var(--dsw-alias-bg-layer-2);
+  background: var(--dsw-alias-bg-layer-1);
 }
 
 .labels {
@@ -83,8 +83,8 @@
   outline: none;
   background: linear-gradient(
     to right,
-    var(--dsw-alias-bg-layer-2) 0,
-    var(--dsw-alias-bg-layer-2) 38%,
+    var(--dsw-alias-bg-layer-1) 0,
+    var(--dsw-alias-bg-layer-1) 38%,
     transparent 100%
   );
   color: var(--dsw-alias-label-secondary);
@@ -200,7 +200,7 @@
   --trajectory-assistant-ttft-color: color-mix(
     in srgb,
     var(--trajectory-assistant-decoding-color) 54%,
-    var(--dsw-alias-bg-layer-2)
+    var(--dsw-alias-bg-layer-1)
   );
 
   background: var(--trajectory-assistant-decoding-color);
@@ -240,7 +240,7 @@
   z-index: 1;
   opacity: 1;
   box-shadow:
-    0 0 0 1px var(--dsw-alias-bg-layer-2),
+    0 0 0 1px var(--dsw-alias-bg-layer-1),
     0 0 0 2px
       color-mix(
         in srgb,
@@ -253,7 +253,7 @@
   z-index: 1;
   opacity: 1;
   box-shadow:
-    0 0 0 1px var(--dsw-alias-bg-layer-2),
+    0 0 0 1px var(--dsw-alias-bg-layer-1),
     0 0 0 2px var(--dsw-alias-state-business-primary);
 }
 

@@ -1,7 +1,7 @@
 /*! Adapted from DeepSeek Harness ui-trajectory 0.3.0-rc.1, MIT. See /deepseek-trajectory-LICENSE.txt */
 .root {
-  --dsw-alias-bg-layer-1: light-dark(rgb(255, 255, 255), rgb(35, 35, 36));
-  --dsw-alias-bg-layer-2: light-dark(rgb(255, 255, 255), rgb(44, 44, 46));
+  --dsw-alias-bg-layer-1: var(--workspace-background);
+  --dsw-alias-bg-layer-2: var(--surface);
   --dsw-alias-bg-module-platform: light-dark(
     rgb(245, 246, 247),
     rgb(53, 54, 56)
