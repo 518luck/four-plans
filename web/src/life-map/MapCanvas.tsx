@@ -44,10 +44,8 @@ export default function MapCanvas({
 }: Props) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLButtonElement>(null);
-  const buffer = useRef({ width: 0, origin: 0, shift: 0, hits: [] as Hit[] });
-  const frame = useRef(0);
-  const repaint = useRef<() => void>(null);
-
+  const viewport = useRef<HTMLSpanElement>(null);
+  const buffer = useRef({ left: 0, hits: [] as Hit[] });
   const drag = useRef<{ start: number; left: number; moved: boolean } | null>(
     null,
   );
@@ -79,16 +77,18 @@ export default function MapCanvas({
 
   useLayoutEffect(() => {
     const el = canvas.current!;
-    const host = surface.current!;
+    const host = viewport.current!;
     const c = el.getContext("2d")!;
-    function render() {
-      const w = host.clientWidth,
-        h = host.clientHeight;
-      if (!w || h <= axisHeight) return;
-      const ratio = Math.min(devicePixelRatio, 2);
-      // One screen plus a quarter-screen on each side, independent of timeline length.
-      const pad = Math.ceil(w / 4);
+    let w = 0,
+      h = 0,
+      center = 0,
+      anchor = 0;
+    function render(scroll: number) {
+      const pad = Math.ceil(w / 2);
       const width = w + 2 * pad;
+      const ratio = Math.min(devicePixelRatio, 2);
+      const left = Math.round(scroll) - pad;
+      el.style.left = left + "px";
       el.style.width = width + "px";
       if (
         el.width !== Math.round(width * ratio) ||
@@ -97,13 +97,12 @@ export default function MapCanvas({
         el.width = Math.round(width * ratio);
         el.height = Math.round(h * ratio);
       }
-      const origin = offset.current - (pad * span) / w;
       c.setTransform(ratio, 0, 0, ratio, 0, 0);
       const hits = paintMap(
         c,
         width,
         h - axisHeight,
-        base + origin,
+        base + anchor + ((left - center) * span) / w,
         (width * span) / w,
         focus,
         !!preview,
@@ -111,46 +110,37 @@ export default function MapCanvas({
         flags,
         span,
       );
-      buffer.current = { width: w, origin, shift: pad, hits };
-      el.style.transform = `translate3d(${-pad}px,0,0)`;
+      buffer.current = { left, hits };
     }
-    repaint.current = render;
-    render();
+    function reset() {
+      w = host.clientWidth;
+      h = host.clientHeight;
+      if (!w || h <= axisHeight) return;
+      anchor = offset.current;
+      center = (host.scrollWidth - w) / 2;
+      host.scrollLeft = center;
+      render(center);
+    }
+    // Native scrolling moves the pixels. Refill while there's still room to coast.
+    function scroll() {
+      if (!w) return;
+      const x = host.scrollLeft;
+      offset.current = anchor + ((x - center) * span) / w;
+      if (Math.abs(x - center) >= center - w * 2) reset();
+      else if (Math.abs(x - buffer.current.left - Math.ceil(w / 2)) >= w / 3)
+        render(x);
+    }
+    reset();
     const observer = new ResizeObserver(() => {
-      if (
-        host.clientWidth !== buffer.current.width ||
-        Math.round(host.clientHeight * Math.min(devicePixelRatio, 2)) !==
-          el.height
-      )
-        render();
+      if (w !== host.clientWidth || h !== host.clientHeight) reset();
     });
     observer.observe(host);
-    return () => observer.disconnect();
+    host.addEventListener("scroll", scroll);
+    return () => {
+      host.removeEventListener("scroll", scroll);
+      observer.disconnect();
+    };
   }, [view, base, focus, dark, flags]);
-
-  // Consume the most recent drag position or the sum of all trackpad deltas once per frame.
-  function slideTo(next: number) {
-    offset.current = next;
-    if (frame.current) return;
-    frame.current = requestAnimationFrame(() => {
-      frame.current = 0;
-      const cache = buffer.current;
-      const shift = ((offset.current - cache.origin) * cache.width) / span;
-      if (shift < 0 || shift > 2 * Math.ceil(cache.width / 4)) {
-        repaint.current!();
-        return;
-      }
-      cache.shift = shift;
-      canvas.current!.style.transform = `translate3d(${-shift}px,0,0)`;
-    });
-  }
-  useLayoutEffect(
-    () => () => {
-      cancelAnimationFrame(frame.current);
-      frame.current = 0;
-    },
-    [view],
-  );
 
   function zoom(direction: number, ratio?: number) {
     setCursor(null);
@@ -162,23 +152,34 @@ export default function MapCanvas({
   }
   const wheelTime = useRef(-Infinity);
   useEffect(() => {
-    const el = surface.current!;
+    const el = viewport.current!;
+    let lastEvent = -Infinity;
+    let horizontal = false;
+    let vertical = 0;
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || e.metaKey) return;
-      e.preventDefault();
-      if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      // Ignore diagonal drift and the vertical tail of trackpad inertia.
+      if (e.timeStamp - lastEvent >= 150) {
+        horizontal = false;
+        vertical = 0;
         setCursor(null);
-        slideTo(offset.current + (span * e.deltaX) / buffer.current.width);
-      } else if (e.deltaY && e.timeStamp - wheelTime.current > 220) {
+        setHover("");
+      }
+      lastEvent = e.timeStamp;
+      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) horizontal = true;
+      if (horizontal) return;
+      vertical += e.deltaY;
+      if (e.deltaMode === 0 && Math.abs(vertical) < 8) return;
+      vertical = 0;
+      if (e.timeStamp - wheelTime.current > 220) {
         wheelTime.current = e.timeStamp;
         zoom(
           Math.sign(e.deltaY),
           (e.clientX - el.getBoundingClientRect().left) / el.clientWidth,
         );
       }
-      setHover("");
     }
-    el.addEventListener("wheel", wheel, { passive: false });
+    el.addEventListener("wheel", wheel, { passive: true });
     return () => el.removeEventListener("wheel", wheel);
   }, [view]);
 
@@ -187,7 +188,7 @@ export default function MapCanvas({
     const x = e.clientX - rect.left,
       y = e.clientY - rect.top;
     return {
-      x: x + buffer.current.shift,
+      x: x + viewport.current!.scrollLeft - buffer.current.left,
       y,
       point: mapPoint(
         base + offset.current,
@@ -294,10 +295,11 @@ export default function MapCanvas({
         }}
         onPointerDown={(e) => {
           if (e.button !== 0) return;
-          e.currentTarget.setPointerCapture(e.pointerId);
+          if (e.pointerType !== "touch")
+            e.currentTarget.setPointerCapture(e.pointerId);
           drag.current = {
             start: e.clientX,
-            left: offset.current,
+            left: viewport.current!.scrollLeft,
             moved: false,
           };
           setCursor(null);
@@ -309,7 +311,8 @@ export default function MapCanvas({
             if (Math.abs(distance) > 4 || active.moved) {
               active.moved = true;
               setHover("");
-              slideTo(active.left - (distance * span) / buffer.current.width);
+              if (e.pointerType !== "touch")
+                viewport.current!.scrollLeft = active.left - distance;
             }
           } else setHover(position(e).point.targetOn);
         }}
@@ -336,7 +339,7 @@ export default function MapCanvas({
           else place(point);
         }}
       >
-        <span className="map-viewport" aria-hidden="true">
+        <span ref={viewport} className="map-viewport" aria-hidden="true">
           <canvas ref={canvas} />
         </span>
         {cursor && (
