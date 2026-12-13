@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from "react";
 import { Trash2, Plus, X } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -307,21 +308,27 @@ export default function SavingsEditor({
                   {options.length > 0 && (
                     <div className="flex flex-wrap gap-2">
                       {options.map((value) => (
-                        <Button
+                        <Badge
                           key={value}
-                          type="button"
-                          size="sm"
-                          variant="secondary"
-                          aria-label={"移除" + money(value)}
-                          onClick={() =>
-                            setOptions(
-                              options.filter((option) => option !== value),
-                            )
-                          }
+                          variant="outline"
+                          className="h-7 border-primary/30 bg-primary/10 pr-0.5 pl-2.5 text-sm tabular-nums"
                         >
                           {money(value)}
-                          <X data-icon="inline-end" />
-                        </Button>
+                          <Button
+                            type="button"
+                            size="icon-xs"
+                            variant="ghost"
+                            className="rounded-full hover:text-destructive"
+                            aria-label={"移除" + money(value)}
+                            onClick={() =>
+                              setOptions(
+                                options.filter((option) => option !== value),
+                              )
+                            }
+                          >
+                            <X />
+                          </Button>
+                        </Badge>
                       ))}
                     </div>
                   )}
