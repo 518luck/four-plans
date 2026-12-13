@@ -6,7 +6,7 @@ import {
   useState,
 } from "react";
 import { useReducedMotion } from "motion/react";
-import { SKINS, type BoopFace, type BoopFaceSkin } from "boopface";
+import { type BoopFace, type BoopFaceSkin } from "boopface";
 import {
   ChevronDown,
   ChevronRight,
@@ -40,7 +40,6 @@ import {
   sceneOptions,
   startActivity,
   type Expression,
-  type ExpressionAction,
   type ExpressionRule,
 } from "./mascotExpressions";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
@@ -51,10 +50,12 @@ function ScenePicker({
   item,
   rule,
   onChange,
+  onOpen,
 }: {
   item: Expression;
   rule: ExpressionRule;
   onChange: (rule: ExpressionRule) => void;
+  onOpen?: () => void;
 }) {
   const options = sceneOptions(item);
   if (!options.length)
@@ -69,7 +70,11 @@ function ScenePicker({
     );
   const selected = rule.scenes.map((scene) => sceneLabels[scene]);
   return (
-    <DropdownMenu>
+    <DropdownMenu
+      onOpenChange={(open) => {
+        if (open) onOpen?.();
+      }}
+    >
       <DropdownMenuTrigger
         render={
           <Button
@@ -150,65 +155,24 @@ function timing(item: Expression, value: number, reduced: boolean) {
   }
 }
 
-// Static eye silhouettes keep the grid readable without mounting a renderer per card.
-const eyes: Partial<Record<ExpressionAction, string>> = {
-  success: "M2 9a5 5 0 0 1 10 0zm12 0a5 5 0 0 1 10 0z",
-  love: "M13 13C-3 4 9-4 13 3C17-4 29 4 13 13",
-  wink: "M2 9a5 5 0 0 1 10 0zm12-2a5 5 0 1 0 10 0a5 5 0 1 0-10 0",
-  sleep: "M2 6h10a5 4 0 0 1-10 0m12 0h10a5 4 0 0 1-10 0",
-  angry: "M2 3l10 4A5 5 0 0 1 2 3m22 0L14 7a5 5 0 0 0 10-4",
-  inspect: "M2 6h10v3H2zm12 0h10v3H14z",
-  listening: "M6 7a7 7 0 1 0 14 0a7 7 0 1 0-14 0",
-  input: "M12 0h2v14h-2z",
+type Preview = {
+  item: Expression;
+  group?: Expression[];
 };
 
-function StillFace({
+function PreviewFace({
   skin,
-  action,
-}: {
-  skin: BoopFaceSkin | null;
-  action: ExpressionAction;
-}) {
-  const background = skin
-    ? `radial-gradient(ellipse at 30% 12%, ${SKINS[skin].base.join(", ")})`
-    : "#08090b";
-  return (
-    <span
-      aria-hidden="true"
-      className="relative mt-1 grid h-8 w-9 place-items-center rounded-[40%] shadow-inner"
-      style={{ background }}
-    >
-      <span
-        className="absolute -top-1.5 size-1.5 rounded-full"
-        style={{ background }}
-      />
-      <svg viewBox="0 0 26 14" className="size-6 fill-white drop-shadow-sm">
-        {eyes[action] ? (
-          <path d={eyes[action]} />
-        ) : (
-          <>
-            <ellipse cx="7" cy="7" rx="5" ry="5.5" />
-            <ellipse cx="19" cy="7" rx="5" ry="5.5" />
-          </>
-        )}
-      </svg>
-    </span>
-  );
-}
-
-function AnimatedFace({
-  skin,
-  item,
+  preview,
   value,
-  onStop,
+  onFinish,
 }: {
   skin: BoopFaceSkin | null;
-  item: Expression;
+  preview: Preview | null;
   value: number;
-  onStop: (item: Expression) => void;
+  onFinish: () => void;
 }) {
   const face = useRef<BoopFace>(null);
-  const action = item.value;
+
   useLayoutEffect(() => {
     const avatar = face.current!;
     avatar.setView("3d");
@@ -217,33 +181,33 @@ function AnimatedFace({
   }, []);
 
   useEffect(() => {
+    if (!preview) return;
+    const action = preview.item.value;
     const avatar = face.current!;
     let frame: number;
     let stop: (() => void) | undefined;
-    function preview() {
+    function play() {
       // The skin is invisible during its first paint. Offscreen faces pause rendering.
       if (avatar.hasAttribute("data-preparing")) {
         const { top, bottom } = avatar.getBoundingClientRect();
         if (top < window.innerHeight && bottom > 0) {
-          frame = requestAnimationFrame(preview);
+          frame = requestAnimationFrame(play);
           return;
         }
       }
-      stop = startActivity(avatar, action, { [action]: value }, () =>
-        onStop(item),
-      );
+      stop = startActivity(avatar, action, { [action]: value }, onFinish);
     }
-    frame = requestAnimationFrame(preview);
+    frame = requestAnimationFrame(play);
     return () => {
       cancelAnimationFrame(frame);
       stop?.();
     };
-  }, [item, action, value, onStop]);
+  }, [preview, value, onFinish]);
 
   return (
     <boop-face
       ref={face}
-      size="48"
+      size="96"
       skin={skin ?? undefined}
       motion="auto"
       wake-on="manual"
@@ -259,15 +223,17 @@ function ExpressionEditor({
   theme,
   reduced,
   item,
-  playing,
+  preview,
   onPlay,
   onStop,
+  onFinish,
 }: Props & {
   reduced: boolean;
   item: Expression;
-  playing: boolean;
+  preview: Preview | null;
   onPlay: () => void;
-  onStop: (item: Expression) => void;
+  onStop: () => void;
+  onFinish: () => void;
 }) {
   const skin = appearance.skins[theme];
   const action = item.value;
@@ -275,10 +241,11 @@ function ExpressionEditor({
   const rule = appearance.rules[action] ?? defaultRule(action);
   const range = expressionRange(item);
   const { label, text, hint } = timing(item, value, reduced);
+  const playing = !!preview;
   const previewLabel = (playing ? "停止" : "预览") + item.label;
 
   function reset() {
-    if (playing) onStop(item);
+    if (playing) onStop();
     const settings = { ...appearance.expressions };
     const rules = { ...appearance.rules };
     delete settings[action];
@@ -294,113 +261,121 @@ function ExpressionEditor({
   }
 
   return (
-    <Field
-      orientation="horizontal"
-      aria-label={item.label}
-      className="min-w-0 flex-col gap-0 rounded-lg border border-border bg-card px-3 py-1.5 @min-[488px]/field-group:flex-row @min-[488px]/field-group:gap-2"
-    >
-      <Button
-        type="button"
-        variant="ghost"
-        className="relative size-12 p-0"
-        aria-label={previewLabel}
-        title={previewLabel}
-        onClick={() => (playing ? onStop(item) : onPlay())}
+    <FieldGroup className="min-w-0 self-start rounded-xl border border-border bg-card p-3">
+      <Field
+        orientation="horizontal"
+        className="flex-row @min-[640px]/panel:flex-col"
       >
-        {playing ? (
-          <AnimatedFace skin={skin} item={item} value={value} onStop={onStop} />
-        ) : (
-          <StillFace skin={skin} action={action} />
-        )}
-        <span className="absolute -right-0.5 bottom-0 grid size-4 place-items-center rounded-full border border-border bg-background shadow-xs">
-          {playing ? (
-            <Square className="size-2.5" fill="currentColor" />
-          ) : (
-            <Play className="size-2.5" fill="currentColor" />
-          )}
-        </span>
-      </Button>
-      <div className="w-full min-w-0 flex-1">
-        <div className="flex items-center justify-between gap-1">
-          <FieldTitle>{item.label}</FieldTitle>
-          <Switch
-            size="sm"
-            aria-label={"启用" + item.label}
-            checked={rule.enabled}
-            onCheckedChange={(enabled) => configure({ ...rule, enabled })}
-          />
-        </div>
-        <div className="flex items-center justify-between gap-1">
-          <span className="text-xs text-muted-foreground tabular-nums">
-            {hint}
-          </span>
-          {text && (
-            <span
-              className="shrink-0 text-xs font-medium tabular-nums"
-              title={label}
-            >
-              {item.kind === "hold" && (
-                <span className="hidden @min-[488px]/field-group:inline">
-                  停留{" "}
-                </span>
-              )}
-              {text}
-            </span>
-          )}
-        </div>
-        {range && (
-          <Slider
-            className="flex h-5 items-center [&_[data-slot=slider-thumb]]:size-3.5"
-            aria-label={item.label + label}
-            aria-valuetext={text}
-            {...range}
+        <Button
+          type="button"
+          variant="ghost"
+          className="relative size-24 p-0"
+          aria-label={previewLabel}
+          onClick={playing ? onStop : onPlay}
+        >
+          <PreviewFace
+            skin={skin}
+            preview={preview}
             value={value}
-            onValueChange={(next) => {
-              if (playing) onStop(item);
-              appearance.setExpressions({
-                ...appearance.expressions,
-                [action]: Number(next),
-              });
-            }}
+            onFinish={onFinish}
           />
-        )}
-        <div className="flex h-6 items-center justify-between gap-1">
-          <ScenePicker item={item} rule={rule} onChange={configure} />
-          {(value !== item.initial || appearance.rules[action]) && (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              type="button"
-              aria-label={item.label + "恢复默认"}
-              title="恢复此表情的默认设置"
-              onClick={reset}
-            >
-              <RotateCcw />
-            </Button>
+          <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full border border-border bg-background shadow-xs">
+            {playing ? <Square /> : <Play />}
+          </span>
+        </Button>
+        <div className="flex w-full min-w-0 flex-1 flex-col gap-1">
+          <div className="flex items-center justify-between gap-1">
+            <FieldTitle>{item.label}</FieldTitle>
+            <Switch
+              size="sm"
+              aria-label={"启用" + item.label}
+              checked={rule.enabled}
+              onCheckedChange={(enabled) => configure({ ...rule, enabled })}
+            />
+          </div>
+          <div className="flex items-center justify-between gap-1">
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {hint}
+            </span>
+            {text && (
+              <span
+                className="shrink-0 text-xs font-medium tabular-nums"
+                title={label}
+              >
+                {item.kind === "hold" && (
+                  <span className="hidden @min-[240px]/field-group:inline">
+                    停留{" "}
+                  </span>
+                )}
+                {text}
+              </span>
+            )}
+          </div>
+          {range && (
+            <Slider
+              className="flex h-5 items-center [&_[data-slot=slider-thumb]]:size-3.5"
+              aria-label={item.label + label}
+              aria-valuetext={text}
+              {...range}
+              value={value}
+              onValueChange={(next) => {
+                if (playing) onStop();
+                appearance.setExpressions({
+                  ...appearance.expressions,
+                  [action]: Number(next),
+                });
+              }}
+            />
           )}
+          <div className="flex h-6 items-center justify-between gap-1">
+            <ScenePicker
+              onOpen={preview?.group ? onStop : undefined}
+              item={item}
+              rule={rule}
+              onChange={configure}
+            />
+            {(value !== item.initial || appearance.rules[action]) && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                type="button"
+                aria-label={item.label + "恢复默认"}
+                title="恢复此表情的默认设置"
+                onClick={reset}
+              >
+                <RotateCcw />
+              </Button>
+            )}
+          </div>
         </div>
-      </div>
-    </Field>
+      </Field>
+    </FieldGroup>
   );
 }
 
 export default function MascotExpressionPanel(props: Props) {
   const reduced = useReducedMotion();
-  const [open, setOpen] = useState(false);
-  const [playing, setPlaying] = useState<readonly Expression[]>([]);
-  const stop = useCallback(
-    (item: Expression) =>
-      setPlaying((current) => current.filter((entry) => entry !== item)),
-    [],
-  );
+  const [mounted, setMounted] = useState(false);
+  const [selected, setSelected] = useState(expressions[0]);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const item = preview?.item ?? selected;
+  const stop = useCallback(() => {
+    setSelected(item);
+    setPreview(null);
+  }, [item]);
+  const finish = useCallback(() => {
+    const group = preview?.group;
+    const next = group?.[group.indexOf(item) + 1];
+    if (next) setPreview({ item: next, group });
+    else stop();
+  }, [preview, item, stop]);
 
   return (
     <Collapsible
-      className="mascot-expression-section @container"
-      open={open}
-      onOpenChange={(next) => {
-        setOpen(next);
-        if (!next) setPlaying([]);
+      className="mascot-expression-section @container/panel"
+      onOpenChange={(open) => {
+        if (open) setMounted(true);
+        else stop();
       }}
     >
       <div className="flex items-center gap-2">
@@ -410,17 +385,6 @@ export default function MascotExpressionPanel(props: Props) {
           <span className="hidden @min-[440px]:inline"> · 自动保存到本机</span>
         </span>
         <div className="ms-auto flex items-center gap-1">
-          {playing.length > 0 && (
-            <Button
-              variant="link"
-              type="button"
-              size="sm"
-              onClick={() => setPlaying([])}
-            >
-              <Square data-icon="inline-start" />
-              停止全部
-            </Button>
-          )}
           <CollapsibleTrigger
             render={<Button type="button" variant="ghost" size="sm" />}
           >
@@ -432,54 +396,74 @@ export default function MascotExpressionPanel(props: Props) {
           </CollapsibleTrigger>
         </div>
       </div>
-      <CollapsibleContent>
+      <CollapsibleContent keepMounted={mounted} style={{ transition: "none" }}>
         <p className="pt-2 text-xs leading-relaxed text-muted-foreground">
-          点击头像预览。开关控制实际触发，同一场景随机播放一种已启用的表情。
+          点击表情名称预览并调整设置。停用的表情仍可预览，同一场景随机播放一种已启用的表情。
           {reduced && "已开启减少动态效果，每个动作只播放一次。"}
         </p>
-        {expressionGroups.map(({ label, items }) => {
-          const active = items.some((item) => playing.includes(item));
-          return (
-            <section key={label} aria-label={label} className="pt-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium">{label}</h3>
-                <Button
-                  variant="ghost"
-                  size="xs"
-                  type="button"
-                  aria-label={(active ? "停止" : "预览") + label + "组"}
-                  onClick={() =>
-                    setPlaying((current) =>
-                      active
-                        ? current.filter((item) => !items.includes(item))
-                        : items,
-                    )
-                  }
-                >
-                  {active ? (
-                    <Square data-icon="inline-start" />
-                  ) : (
-                    <Play data-icon="inline-start" />
-                  )}
-                  {active ? "停止本组" : "预览本组"}
-                </Button>
-              </div>
-              <FieldGroup className="grid grid-cols-2 gap-2 pt-1.5 @min-[740px]:grid-cols-3 @min-[992px]:grid-cols-4">
-                {items.map((item) => (
-                  <ExpressionEditor
-                    key={item.value}
-                    {...props}
-                    item={item}
-                    reduced={!!reduced}
-                    playing={playing.includes(item)}
-                    onPlay={() => setPlaying((current) => [...current, item])}
-                    onStop={stop}
-                  />
-                ))}
-              </FieldGroup>
-            </section>
-          );
-        })}
+        <div className="grid gap-4 pt-3 @min-[640px]:grid-cols-[15rem_minmax(0,1fr)] @min-[900px]:grid-cols-[18rem_minmax(0,1fr)]">
+          <ExpressionEditor
+            {...props}
+            reduced={!!reduced}
+            item={item}
+            preview={preview}
+            onPlay={() => setPreview({ item })}
+            onStop={stop}
+            onFinish={finish}
+          />
+          <div className="flex max-h-[42dvh] min-w-0 flex-col gap-3 overflow-y-auto px-1 pb-1 @min-[640px]:max-h-[29rem]">
+            {expressionGroups.map(({ label, items }) => {
+              const active = preview?.group === items;
+              return (
+                <section key={label} aria-label={label}>
+                  <div className="flex items-center justify-between pb-1.5">
+                    <h3 className="text-sm font-medium">{label}</h3>
+                    <Button
+                      variant="ghost"
+                      size="xs"
+                      type="button"
+                      aria-label={(active ? "停止" : "预览") + label + "组"}
+                      onClick={
+                        active
+                          ? stop
+                          : () => setPreview({ item: items[0], group: items })
+                      }
+                    >
+                      {active ? (
+                        <Square data-icon="inline-start" />
+                      ) : (
+                        <Play data-icon="inline-start" />
+                      )}
+                      {active ? "停止本组" : "预览本组"}
+                    </Button>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map((option) => {
+                      const disabled =
+                        props.appearance.rules[option.value]?.enabled === false;
+                      return (
+                        <Button
+                          key={option.value}
+                          type="button"
+                          size="sm"
+                          variant={item === option ? "default" : "outline"}
+                          aria-pressed={item === option}
+                          aria-description={
+                            disabled ? "已停用，仍可预览" : undefined
+                          }
+                          className={disabled ? "opacity-50" : undefined}
+                          onClick={() => setPreview({ item: option })}
+                        >
+                          {option.label}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </section>
+              );
+            })}
+          </div>
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );
