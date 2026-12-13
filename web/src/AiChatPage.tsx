@@ -1286,14 +1286,13 @@ export default function AiChatPage({
                                       />
                                     )}
                                   {message.id === "pending" &&
-                                    pending?.files.map((file, i) => (
-                                      <span
-                                        key={i}
-                                        className="text-sm text-muted-foreground"
-                                      >
-                                        {file.name}
-                                      </span>
-                                    ))}
+                                    pending &&
+                                    pending.files.length > 0 && (
+                                      <ChatAttachments
+                                        pending
+                                        files={pending.files}
+                                      />
+                                    )}
                                   {message.content && (
                                     <Bubble align="end" variant="muted">
                                       <BubbleContent className="whitespace-pre-wrap">

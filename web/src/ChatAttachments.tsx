@@ -42,6 +42,7 @@ type Props =
       onInsert: (text: string) => void;
       disabled: boolean;
     }
+  | { files: ChatFile[]; pending: true }
   | { files: ChatAttachment[]; sessionId: string };
 
 function imageSource(
@@ -166,11 +167,13 @@ export function ChatAttachments(props: Props) {
   const [editor, setEditor] = useState<{ index: number; text: string }>();
   const [error, setError] = useState("");
   const editable = "onChange" in props;
-  const disabled = editable && props.disabled;
-  const sessionId = editable ? undefined : props.sessionId;
+  const pending = "pending" in props;
+  const disabled = pending || (editable && props.disabled);
+  const sessionId = "sessionId" in props ? props.sessionId : undefined;
   const [preview, setPreview] = useState<number>();
   const media = preview === undefined ? undefined : props.files[preview];
   async function open(index: number) {
+    if (pending) return;
     setError("");
     const kind = fileKind(props.files[index].name);
     if (kind === "image" || kind === "pdf") {
@@ -220,6 +223,7 @@ export function ChatAttachments(props: Props) {
           return (
             <Attachment
               key={draft ? index : item.path}
+              state={pending ? "processing" : "done"}
               size="sm"
               className={cn(
                 "flex-nowrap",
@@ -240,12 +244,18 @@ export function ChatAttachments(props: Props) {
               <AttachmentContent>
                 <AttachmentTitle title={item.name}>{name}</AttachmentTitle>
                 <AttachmentDescription>
-                  {kind === "image" && "查看图片"}
-                  {kind === "pdf" && `${pages} 页 · PDF`}
-                  {kind === "table" && "查看表格"}
-                  {kind === "word" && "查看正文"}
-                  {kind === "text" &&
-                    `${(draft ? Array.from(item.text).length : item.size).toLocaleString()} 字 · ${draft ? "展开编辑" : "查看原文"}`}
+                  {pending ? (
+                    "发送中…"
+                  ) : (
+                    <>
+                      {kind === "image" && "查看图片"}
+                      {kind === "pdf" && `${pages} 页 · PDF`}
+                      {kind === "table" && "查看表格"}
+                      {kind === "word" && "查看正文"}
+                      {kind === "text" &&
+                        `${(draft ? Array.from(item.text).length : item.size).toLocaleString()} 字 · ${draft ? "展开编辑" : "查看原文"}`}
+                    </>
+                  )}
                 </AttachmentDescription>
               </AttachmentContent>
               <AttachmentTrigger
