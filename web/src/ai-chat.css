@@ -1147,42 +1147,12 @@
   font-weight: 600;
 }
 
-.ai-chat-composer {
-  --chat-radius: var(--theme-radius-4xl, 33px);
-  --chat-padding: 10px;
-  align-content: center;
-  border: 1px solid color-mix(in srgb, var(--border) 50%, transparent);
-  background: var(--surface);
-  box-shadow: var(--theme-shadow, 0 4px 16px rgb(0 0 0 / 9%));
-}
-
 .ai-chat-composer:focus-within {
   border-color: color-mix(in srgb, var(--focus-ring) 65%, var(--border));
 }
 
 .ai-chat-composer textarea {
   max-height: min(22dvh, 180px);
-  padding: 9px 0;
-  font-size: 17px;
-}
-
-.ai-chat-composer textarea::placeholder {
-  color: var(--secondary);
-}
-
-.ai-chat-composer .chat-tool {
-  width: 44px;
-  height: 44px;
-}
-
-.ai-chat-composer .chat-tool svg {
-  width: 20px;
-  height: 20px;
-}
-
-.ai-chat-composer .chat-tool .lucide-plus {
-  width: 24px;
-  height: 24px;
 }
 
 .ai-chat-scenes {
@@ -1316,15 +1286,6 @@
 
   .ai-chat-compose-area h1 {
     margin-bottom: 20px;
-  }
-
-  .ai-chat-composer {
-    --chat-radius: var(--theme-radius-4xl, 29px);
-    --chat-padding: 6px;
-  }
-
-  .ai-chat-composer textarea {
-    font-size: 16px;
   }
 
   .ai-chat-scenes {

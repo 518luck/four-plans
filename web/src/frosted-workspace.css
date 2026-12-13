@@ -80,7 +80,7 @@
   box-shadow: var(--theme-shadow, 0 9px 20px -15px #0b121b8c);
 }
 
-:root[data-theme="dark"] .board-chat-bar {
+:where(:root[data-theme="dark"]) .chat-bar {
   border-color: var(--frosted-border);
   background: color-mix(in srgb, var(--surface) 85%, transparent);
   box-shadow: var(

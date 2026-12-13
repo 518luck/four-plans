@@ -1360,7 +1360,7 @@ export default function AiChatPage({
                 {pending ? (
                   <Button
                     variant="default"
-                    size="icon-lg"
+                    size="icon"
                     type="button"
                     className="chat-tool"
                     aria-label="停止生成"
@@ -1377,7 +1377,7 @@ export default function AiChatPage({
                 ) : dictation.listening || !draft.trim() ? (
                   <Button
                     variant="ghost"
-                    size="icon-lg"
+                    size="icon"
                     type="button"
                     className="chat-tool"
                     aria-label={micLabel}
@@ -1400,7 +1400,7 @@ export default function AiChatPage({
                 ) : (
                   <Button
                     variant="default"
-                    size="icon-lg"
+                    size="icon"
                     type="submit"
                     className="chat-tool"
                     aria-label="发送消息"
