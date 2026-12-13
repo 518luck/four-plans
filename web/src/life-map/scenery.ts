@@ -5,7 +5,30 @@ import { dayNumber } from "./geometry.ts";
 // The opening at (60, 55) keeps the flag and the approach visible.
 const pine =
   "M20 56Q26 44 23 37L19 29 24 16 23 28 27 31 34 22 28 34Q31 44 24 56ZM5 29Q6 24 11 24Q12 19 17 21Q22 18 25 25L18 28ZM16 17Q16 12 22 12Q24 5 31 9Q38 7 41 15L31 14 25 17ZM28 25Q30 20 38 21Q42 16 48 22L52 24 44 26 39 25ZM11 39Q14 33 19 35Q22 31 27 36L23 38ZM27 34Q32 28 37 30L43 34 33 35Z";
+const ridge =
+  "M0 63L12 43 21 24 26 29 36 17 41 18 50 6 56 16 60 14 67 24 75 18 84 29 90 22 93 26 98 25 110 46 120 63Z";
+const rolling =
+  "M0 63Q15 48 21 38L27 36Q39 21 52 29L58 28Q67 36 79 37L87 34Q99 35 120 63Z";
+const cliffs =
+  "M0 64L14 49 26 27 31 30 37 20 42 22 51 12 57 16 62 10 69 20 75 19 82 32 87 31 98 47 120 64Z";
+const gate =
+  "M0 64L7 38 12 21 15 23 24 7 29 10 33 18 37 17 42 33 53 48 62 50 75 31 78 23 82 25 95 9 98 13 103 11 113 36 120 64Z";
+const meadow = "M0 64Q17 42 40 46T80 45Q103 38 120 64Z";
+const snowbank = "M0 64L21 48 39 41 53 45 76 36 96 45 120 64Z";
 export const pieces = {
+  blossom: { label: "春山花雨", layers: [ridge, rolling, meadow] },
+  green: { label: "夏岭听泉", layers: [ridge, cliffs, meadow] },
+  maple: { label: "秋林晚照", layers: [rolling, ridge, meadow] },
+  snow: { label: "冬山积雪", layers: [ridge, cliffs, snowbank] },
+  winding: { label: "盘山小径", layers: [ridge, cliffs, rolling] },
+  bend: { label: "绕山古道", layers: [cliffs, rolling, meadow] },
+  pass: { label: "双峰山口", layers: [ridge, gate, meadow] },
+  bridge: { label: "溪谷石桥", layers: [gate, rolling, meadow] },
+  grove: { label: "山腰松径", layers: [cliffs, rolling, meadow] },
+  grass: { label: "芳草坡", layers: [rolling, meadow] },
+  thicket: { label: "杂木林", layers: [meadow] },
+  reeds: { label: "芦苇滩", layers: [] },
+
   ring: {
     label: "环山",
     layers: [
@@ -57,7 +80,7 @@ export const pieces = {
 };
 export type Piece = keyof typeof pieces;
 export type Tool = Piece | "erase" | null;
-export type Stamp = { piece: Piece; size: number } & (
+export type Stamp = { piece: Piece; size: number; season?: number } & (
   { flag: number } | { day: number; y: number }
 );
 export const choices = Object.keys(pieces) as Piece[];

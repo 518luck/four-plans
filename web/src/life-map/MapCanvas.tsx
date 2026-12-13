@@ -1,3 +1,4 @@
+import { defaultSeason, seasons, placeStamp } from "./sceneryArt";
 import { layoutStamps, pieces, type Stamp, type Tool } from "./scenery";
 import SelectField from "../SelectField";
 import {
@@ -60,6 +61,10 @@ export default function MapCanvas({
       return [];
     }
   });
+  const [season, setSeason] = useState(-1);
+  useEffect(() => {
+    if (tool && tool !== "erase") setSeason(defaultSeason(tool));
+  }, [tool]);
   const [size, setSize] = useState(1.5);
   const [history, setHistory] = useState<Stamp[][]>([]);
   function save(next: Stamp[], undo = false) {
@@ -88,17 +93,14 @@ export default function MapCanvas({
       if (hit) save(stamps.filter((_, i) => i !== hit.index));
       return;
     }
+    const style = {
+      piece: tool,
+      size,
+      season: season < 0 ? undefined : season,
+    };
     const next: Stamp =
-      flag == null
-        ? { piece: tool, size, day, y }
-        : { piece: tool, size, flag };
-    save([
-      ...stamps.filter(
-        (s) =>
-          flag == null || !("flag" in s) || s.flag !== flag || s.piece !== tool,
-      ),
-      next,
-    ]);
+      flag == null ? { ...style, day, y } : { ...style, flag };
+    save(placeStamp(stamps, next));
   }
   const canvas = useRef<HTMLCanvasElement>(null);
   const surface = useRef<HTMLButtonElement>(null);
@@ -340,6 +342,14 @@ export default function MapCanvas({
                 ]}
                 value={size}
                 onValueChange={setSize}
+              />
+              <SelectField
+                aria-label="素材季节"
+                size="sm"
+                className="w-28"
+                items={seasons}
+                value={season}
+                onValueChange={setSeason}
               />
               <span>点旗跟随，点空白处固定</span>
               <Button size="sm" variant="ghost" onClick={() => onTool("erase")}>

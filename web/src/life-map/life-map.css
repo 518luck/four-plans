@@ -256,14 +256,14 @@
 
 .scenery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 270px), 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 178px), 1fr));
   gap: 16px;
-  margin: 24px 0;
+  margin: 10px 0 24px;
   max-width: 1120px;
 }
 .scenery-grid .scenery-art {
   width: 100%;
-  height: 136px;
+  height: 110px;
   color: light-dark(#53797b, #9ec4c8);
   background: linear-gradient(
     180deg,
@@ -278,4 +278,14 @@
   gap: 8px;
   margin-block: 10px;
   font-size: 14px;
+}
+
+@container (max-width: 550px) {
+  .scenery-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .scenery-grid .scenery-art {
+    height: 74px;
+  }
 }

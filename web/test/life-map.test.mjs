@@ -125,3 +125,43 @@ test("flag scenery follows the flag, landscape pieces stay on the timeline", () 
     ["forest"],
   );
 });
+
+import { choices } from "../src/life-map/scenery.ts";
+import {
+  artwork,
+  defaultSeason,
+  placeStamp,
+} from "../src/life-map/sceneryArt.ts";
+
+test("every scenery piece has usable vector layers for every season and theme", () => {
+  assert.equal(choices.length, 18);
+  for (const id of choices)
+    for (const dark of [true, false])
+      for (const season of [0, 1, 2, 3]) {
+        const { rock, layers } = artwork(id, season, dark);
+        assert.match(rock, /^#[0-9a-f]{6}$/);
+        assert.ok(layers.length > 0);
+        for (const layer of layers) {
+          assert.match(layer.d, /^M/);
+          assert.ok(layer.opacity > 0 && layer.opacity <= 1);
+          assert.ok(layer.fill);
+        }
+      }
+  assert.deepEqual(
+    ["blossom", "green", "maple", "snow", "grove"].map(defaultSeason),
+    [1, 2, 3, 0, -1],
+  );
+});
+test("switch seasons at one flag without disturbing its trees or other anchors", () => {
+  const first = { flag: 1, piece: "maple", size: 1.5, season: 3 };
+  const tree = { flag: 1, piece: "forest", size: 1 };
+  const other = { ...first, flag: 2 };
+  const free = { day: 20400, y: 0.6, piece: "snow", size: 1 };
+  const before = [first, tree, other, free];
+  const winter = { flag: 1, piece: "snow", size: 2.2, season: 0 };
+  const after = placeStamp(before, winter);
+  assert.deepEqual(after, [winter, tree, other, free]);
+  assert.equal(before[0], first);
+  assert.deepEqual(placeStamp(after, { ...winter, season: 1 })[0].season, 1);
+  assert.equal(placeStamp(after, { ...free, y: 0.4 }).length, 5);
+});

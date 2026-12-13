@@ -1,4 +1,5 @@
-import { pieces, layoutStamps, type Stamp } from "./scenery.ts";
+import { artwork } from "./sceneryArt.ts";
+import { layoutStamps, type Stamp } from "./scenery.ts";
 import { routeScene, routeNodes } from "./templates.ts";
 import type { LifeMapFlag } from "../../../shared/contracts";
 import { clamp, day, isoDate, visibleStops } from "./geometry.ts";
@@ -14,6 +15,8 @@ export type Hit = {
 };
 const date = (n: number) => new Date(n * day);
 const month = (n: number) => date(n).getUTCMonth();
+// Only the finite set of built-in silhouettes is cached.
+const paths = new Map<string, Path2D>();
 export const axisHeight = 54;
 
 // Sample a cubic spline and retain a half-width for each depth.
@@ -349,7 +352,7 @@ export function paintMap(
       hills(cx, high + 6, radius, Math.min(h, high - 42), col, 0.4, key);
     }
   }
-  for (const { x, y, day, scale, piece } of layoutStamps(
+  for (const { x, y, day, scale, piece, season: fixedSeason } of layoutStamps(
     stamps,
     flags,
     left,
@@ -361,21 +364,27 @@ export function paintMap(
     c.translate(x, y);
     c.scale(scale, scale);
     c.translate(-60, -55);
-    const color = piece === "mist" ? ink : palette[season(day)];
+    const { rock, layers } = artwork(piece, fixedSeason ?? season(day), dark);
     const wash = c.createLinearGradient(0, 0, 0, 64);
-    wash.addColorStop(0, color);
-    wash.addColorStop(0.72, color + "ce");
-    wash.addColorStop(1, color + "00");
-    pieces[piece].layers.forEach((d, i) => {
-      c.fillStyle =
-        piece === "mist"
-          ? ink
-          : i === 2 && (piece === "forest" || piece === "pagoda")
-            ? ink
-            : wash;
-      c.globalAlpha = piece === "mist" ? 0.24 : 0.45 + i * 0.18;
-      c.fill(new Path2D(d));
-    });
+    wash.addColorStop(0, rock);
+    wash.addColorStop(0.75, rock + "ce");
+    wash.addColorStop(1, rock + "00");
+    for (const { d, fill, opacity, transform } of layers) {
+      c.fillStyle = fill === "wash" ? wash : fill;
+      c.globalAlpha = opacity;
+      if (transform) {
+        c.save();
+        c.translate(transform[0], transform[1]);
+        c.scale(transform[2], transform[2]);
+      }
+      let path = paths.get(d);
+      if (!path) {
+        path = new Path2D(d);
+        paths.set(d, path);
+      }
+      c.fill(path);
+      if (transform) c.restore();
+    }
     c.restore();
   }
   // Carry the ground downslope from the road, fading in broken layers.
