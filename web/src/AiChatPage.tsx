@@ -709,6 +709,7 @@ export default function AiChatPage({
       controller: new AbortController(),
     };
     sendRequest.current = request;
+    setCopied("");
     if (
       isEmpty &&
       !window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -818,13 +819,33 @@ export default function AiChatPage({
     }
   }
 
-  async function copy(message: AiChatMessage) {
+  async function copy({ id, content }: Pick<AiChatMessage, "id" | "content">) {
     try {
-      await navigator.clipboard.writeText(message.content);
-      setCopied(message.id);
+      await navigator.clipboard.writeText(content);
+      setCopied(id);
     } catch {
       setError("复制失败，请选中文字手动复制");
     }
+  }
+
+  function copyButton(message: Pick<AiChatMessage, "id" | "role" | "content">) {
+    const done = copied === message.id;
+    const label = done
+      ? "已复制"
+      : message.role === "user"
+        ? "复制消息"
+        : "复制回复";
+    return (
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        aria-label={label}
+        title={label}
+        onClick={() => void copy(message)}
+      >
+        {done ? <Check /> : <Copy />}
+      </Button>
+    );
   }
 
   const modelPicker = {
@@ -1328,11 +1349,16 @@ export default function AiChatPage({
                                       />
                                     )}
                                   {message.content && (
-                                    <Bubble align="end" variant="muted">
-                                      <BubbleContent className="whitespace-pre-wrap">
-                                        {message.content}
-                                      </BubbleContent>
-                                    </Bubble>
+                                    <>
+                                      <Bubble align="end" variant="muted">
+                                        <BubbleContent className="whitespace-pre-wrap">
+                                          {message.content}
+                                        </BubbleContent>
+                                      </Bubble>
+                                      <MessageFooter className="px-0">
+                                        {copyButton(message)}
+                                      </MessageFooter>
+                                    </>
                                   )}
                                 </MessageContent>
                               </Message>
@@ -1352,27 +1378,7 @@ export default function AiChatPage({
                               >
                                 {"model" in message && (
                                   <MessageFooter>
-                                    <Button
-                                      variant="ghost"
-                                      size="icon-xs"
-                                      aria-label={
-                                        copied === message.id
-                                          ? "已复制"
-                                          : "复制回复"
-                                      }
-                                      title={
-                                        copied === message.id
-                                          ? "已复制"
-                                          : "复制回复"
-                                      }
-                                      onClick={() => void copy(message)}
-                                    >
-                                      {copied === message.id ? (
-                                        <Check />
-                                      ) : (
-                                        <Copy />
-                                      )}
-                                    </Button>
+                                    {copyButton(message)}
                                     <span className="truncate">
                                       {message.model}
                                     </span>
