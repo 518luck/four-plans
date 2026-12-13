@@ -48,9 +48,6 @@ function Payload({
   lines?: boolean;
 }) {
   const [status, setStatus] = useState("");
-  const [wrap, setWrap] = useState(
-    () => localStorage.getItem("four-plans.trajectory.wrap") === "true",
-  );
   let json: unknown;
   if (!plain && /^[\s]*[\[{]/.test(text)) {
     try {
@@ -62,17 +59,6 @@ function Payload({
   return (
     <div className={css.payload}>
       <div className={css.actions}>
-        <Button
-          size="xs"
-          variant="ghost"
-          aria-pressed={wrap}
-          onClick={() => {
-            localStorage.setItem("four-plans.trajectory.wrap", String(!wrap));
-            setWrap(!wrap);
-          }}
-        >
-          自动换行
-        </Button>
         <Button
           size="xs"
           variant="ghost"
@@ -89,7 +75,7 @@ function Payload({
           {status || "复制"}
         </Button>
       </div>
-      <div className={css.raw} data-wrap={wrap}>
+      <div className={css.raw}>
         {lines
           ? text.split(/\r?\n/).map((line, i) => (
               <span key={i} className={css.codeLine}>

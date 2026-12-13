@@ -993,18 +993,11 @@
 .actions {
   display: flex;
   justify-content: flex-end;
-  gap: 4px;
   margin-bottom: 4px;
 }
-.actions button[aria-pressed="true"] {
-  background: var(--dsw-alias-interactive-bg-active);
-}
 .raw {
-  white-space: pre;
   overflow: auto;
   font: 12px/18px var(--ds-font-family-code);
-}
-.raw[data-wrap="true"] {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
