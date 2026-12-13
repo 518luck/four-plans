@@ -16,6 +16,8 @@ import {
   setAiChatRoleEnabled,
 } from "./api";
 
+type SaveField = "chat" | "personality" | "personalityCatalog" | "mascotRole";
+
 export function useMascotSettings(
   username: string | undefined,
   onUnauthorized: () => void,
@@ -28,7 +30,7 @@ export function useMascotSettings(
   const [providerLoadError, setProviderLoadError] = useState("");
   const [settingsLoadError, setSettingsLoadError] = useState("");
   const [saveError, setSaveError] = useState<{
-    field: "chat" | "personality" | "mascotRole";
+    field: SaveField;
     message: string;
   } | null>(null);
   const [pendingSettings, setPendingSettings] =
@@ -117,7 +119,7 @@ export function useMascotSettings(
 
   async function save(
     next: Partial<MascotChatSettings>,
-    field: "chat" | "personality" | "mascotRole" = "chat",
+    field: SaveField = "chat",
   ): Promise<boolean> {
     if (saving) return false;
     const generation = sessionGeneration.current;

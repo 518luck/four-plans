@@ -12,10 +12,9 @@ import type { SpeechSettingsState } from "./useSpeechSettings";
 import {
   canInitiateChat,
   defaultPersonality,
-  isPersonality,
-  personalities,
   personalityTuning,
 } from "../../shared/mascotPersonalities.mts";
+import { personalityChoices } from "./personalityChoices";
 import MascotSkinPicker from "./MascotSkinPicker";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 import type { MascotSettingsState } from "./useMascotSettings";
@@ -95,13 +94,9 @@ export default function MascotSettingsPanel({
             value={config.selectedPersonality ?? defaultPersonality}
             disabled={disabled}
             aria-describedby="mascot-personality-preview"
-            items={Object.entries(personalities).map(([value, preset]) => ({
-              value,
-              label: preset.label,
-            }))}
+            items={personalityChoices}
             onValueChange={(personality) => {
-              if (isPersonality(personality))
-                void config.save({ personality }, "personality");
+              void config.save({ personality }, "personality");
             }}
           />
           <small

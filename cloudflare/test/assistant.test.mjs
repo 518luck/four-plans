@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import {
+  defaultPersonality,
+  personalityTuning,
+} from "../../shared/mascotPersonalities.mts";
 import { completion } from "./chat-fixture.mjs";
 import { fixture } from "./fixture.mjs";
 
@@ -208,6 +212,47 @@ test("independent assistant settings updates preserve fields saved elsewhere", a
     preferences,
   );
   assert.deepEqual(await json(f, "GET", settingsPath), preferences);
+});
+
+test("单项恢复和全部重置都保留模型和角色，下一轮回复使用默认口吻", async (t) => {
+  let system;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      system = body.messages[0].content;
+      return completion("好。", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f, "openai");
+  const other = {
+    providerId: "openai",
+    model: "fixture-model",
+    persona: "general",
+    mascotPersona: "warm_cheer",
+  };
+  const chatty = { ...personalityTuning("chatty"), voice: "多聊聊电影。" };
+  const quiet = { ...personalityTuning("quiet"), voice: "只说短句。" };
+  await json(f, "PUT", settingsPath, {
+    ...other,
+    personality: "chatty",
+    personalityOverrides: { chatty, quiet },
+  });
+  await json(f, "PUT", settingsPath, { personalityOverrides: { quiet } });
+  assert.deepEqual(await json(f, "GET", settingsPath), {
+    ...other,
+    personality: "chatty",
+    personalityOverrides: { quiet },
+  });
+  await json(f, "POST", chatPath, question);
+  assert.ok(system.includes(personalityTuning("chatty").voice));
+  assert.ok(!system.includes(chatty.voice));
+
+  const reset = { personality: defaultPersonality, personalityOverrides: {} };
+  await json(f, "PUT", settingsPath, reset);
+  assert.deepEqual(await json(f, "GET", settingsPath), { ...other, ...reset });
+  await json(f, "POST", chatPath, question);
+  assert.ok(system.includes(personalityTuning(defaultPersonality).voice));
 });
 
 function anthropicReply(model, tools) {

@@ -9,6 +9,7 @@ import {
   Clock3,
   Plug,
   Search,
+  Smile,
   Sparkles,
   UserRound,
   Wrench,
@@ -18,6 +19,7 @@ import { useRef, useState } from "react";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import AiChatToolsPanel from "./AiChatToolsPanel";
+import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
 import McpConfigPanel from "./McpConfigPanel";
 import ScheduledTasksPanel, {
   type ScheduleNavigation,
@@ -30,6 +32,7 @@ const tabs = [
   { id: "skills", name: "技能", icon: Sparkles },
   { id: "roles", name: "角色", icon: UserRound },
   { id: "schedule", name: "定时任务", icon: Clock3 },
+  { id: "personalities", name: "性格", icon: Smile },
 ] as const;
 
 export type ChatMoreTab = (typeof tabs)[number]["id"];
@@ -60,6 +63,7 @@ export default function ChatMorePanel({
     skills: "",
     roles: "",
     schedule: "",
+    personalities: "",
   });
   const searchLabel =
     tab === "mcp"
@@ -176,6 +180,14 @@ export default function ChatMorePanel({
             clearSearch={() => setSearch("")}
             onUnauthorized={onUnauthorized}
           />
+        </TabsContent>
+        <TabsContent value="personalities">
+          {visible && (
+            <MascotPersonalitiesPanel
+              search={searches.personalities}
+              config={config}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </section>

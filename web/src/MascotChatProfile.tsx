@@ -5,22 +5,8 @@ import {
   Box,
   Brain,
   ChevronDown,
-  Coffee,
-  Ear,
-  Feather,
-  Flame,
-  Glasses,
-  Heart,
-  Laugh,
-  Leaf,
-  MessagesSquare,
-  Moon,
-  Scale,
   Settings2,
   Smile,
-  Sun,
-  Telescope,
-  Zap,
   type LucideIcon,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -50,8 +36,8 @@ import {
 import {
   isPersonality,
   personalities,
-  type MascotPersonalityId,
 } from "../../shared/mascotPersonalities.mts";
+import { personalityChoices } from "./personalityChoices";
 import { effortLabels } from "./aiChatModels";
 import { chatRoleOptions } from "./aiChatRoles";
 import {
@@ -60,31 +46,6 @@ import {
 } from "./ChatModelSelect";
 import { MascotPreview } from "./MascotSkinPicker";
 import type { MascotSettingsState } from "./useMascotSettings";
-
-const personalityIcons: Record<MascotPersonalityId, LucideIcon> = {
-  easygoing: Leaf,
-  chatty: MessagesSquare,
-  quiet: Moon,
-  cheerful: Sun,
-  playful: Laugh,
-  curious: Telescope,
-  energetic: Flame,
-  gentle: Heart,
-  listener: Ear,
-  rational: Scale,
-  direct: Zap,
-  dry: Glasses,
-  dreamy: Feather,
-  shy: Coffee,
-};
-
-const personalityChoices = Object.keys(personalities)
-  .filter(isPersonality)
-  .map((value) => ({
-    value,
-    label: personalities[value].label,
-    Icon: personalityIcons[value],
-  }));
 
 function ProfileMenu({
   anchor,

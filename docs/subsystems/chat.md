@@ -34,6 +34,14 @@
 - 「沉默寡言」跳过问候、重要计划开场和所有闲聊，即使以前自定义过间隔也一样。切换时撤下还没接话的普通开场，保留到点提醒和用户发起的对话。性格尚未读到时不主动搭话。[搭话接口](../../cloudflare/src/mascotSmallTalk.ts)在调用模型前检查所选性格，手动预览以测试的性格为准。
 - [语音朗读](../../web/src/MascotSpeechPanel.tsx)在一行内显示开关、音色、试听和配置入口。弹窗中可选择供应商、模型和音色，试听不保存。保存后才可在[本机](../../web/src/useMascotAppearance.ts)开启自动朗读。
 
+## 性格设置
+
+[更多 → 性格](../../web/src/MascotPersonalitiesPanel.tsx)、助手配置、多云的助手信息和性格调试共用[预设清单](../../web/src/personalityChoices.ts)。性格页按名称、英文标识和当前回复口吻搜索。点「使用」单独保存 `personality`，失败时恢复原选择。
+
+- 点击卡片打开[性格编辑表单](../../web/src/PersonalityFields.tsx)。它和性格调试都通过 [personalityTuning](../../shared/mascotPersonalities.mts) 读取已保存的调整，未调整时填入系统默认值。可修改回复口吻、登录问候、重要计划、到点提醒、搭话偏好、间隔和操作触发概率。间隔以秒显示，保存时换算成分钟。「沉默寡言」只显示回复口吻和到点提醒。
+- 编辑卡片不切换性格。「恢复默认」先在表单中填回该性格的默认值。点「保存」才将[调整结果](../../web/src/personalityEdits.ts)写入 `personalityOverrides`。[保存接口](../../cloudflare/src/assistant.ts)整体替换这张表，恢复默认时只移除对应项，保留其他性格的修改。取消或关闭不写入，保存失败时保留草稿。
+- 「全部重置」确认后同时提交空的 `personalityOverrides` 和系统默认的 `personality`（随和）。角色、模型、对话和日记保持不变。
+
 ## 会话与上下文
 
 - [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。
@@ -98,9 +106,9 @@ console.log(result.text);
 
 [多云日记、助手配置和「更多」](../../web/src/ai-chat.css)共用[工作区边距](README.md#工作区边距)，与计划总览对齐。
 
-从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色和[定时任务](scheduled-tasks.md)五个标签。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时聊天的每次执行都使用普通聊天单轮的工具额度。
+从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，直接显示工具、MCP、技能、角色、[定时任务](scheduled-tasks.md)和[性格](../../web/src/MascotPersonalitiesPanel.tsx)六个标签。当前页使用自己的标题。输入栏和助手配置的「管理角色」直接打开角色页。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时聊天的每次执行都使用普通聊天单轮的工具额度。
 
-工具、MCP、技能和角色共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。定时任务使用带运行详情的列表。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，MCP 编辑和保存始终使用完整配置。
+工具、MCP、技能、角色和性格共用[卡片](../../web/src/ChatCatalogCard.tsx)，宽屏双列、窄屏单列。定时任务使用带运行详情的列表。搜索词按标签分别保存在页面状态中。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，MCP 编辑和保存始终使用完整配置。
 
 点击[角色卡片](../../web/src/AiChatRolesPanel.tsx)打开编辑弹窗。右上角的开关独立控制启停。当前角色名旁显示「已选中」，停用后显示「已选中 · 已停用」。
 
@@ -139,7 +147,9 @@ console.log(result.text);
 
 点面板里的模型名，确认列表与面板不会同时出现，当前模型带勾。按 Esc 退回强度面板。切换到无可调档位的模型，再选「默认」，检查模型和滑块。
 
-在桌面和手机上打开「更多」，用点击和方向键切换五个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。保存只含服务地址的 JSON，核对[工具发现](../../cloudflare/test/mcp-config.test.mjs)的总数。点击卡片，在详情中搜索和滚动长清单，检查可写工具不可选。分别取消和保存勾选，刷新后核对授权、开关和被筛掉的服务。测试读取失败后重试和保存失败后保留选择。
+在桌面和手机上打开「更多」，用点击和方向键切换六个标签，检查每页只有一个可见主标题，卡片和开关在窄屏下不溢出。用中文描述、英文标识和不存在的关键词检查[搜索结果](../../web/test/chat-catalog.test.mjs)，清空后应恢复全部卡片。保存只含服务地址的 JSON，核对[工具发现](../../cloudflare/test/mcp-config.test.mjs)的总数。点击卡片，在详情中搜索和滚动长清单，检查可写工具不可选。分别取消和保存勾选，刷新后核对授权、开关和被筛掉的服务。测试读取失败后重试和保存失败后保留选择。
+
+在「更多 → 性格」检查[预设、搜索和单项恢复](../../web/test/personalities.test.mjs)。编辑未选中的性格，刷新后核对修改和原选中项。点「使用」后与助手配置、性格调试和多云对话交叉检查。分别取消和保存单项恢复，再取消和确认全部重置。用[助手设置测试](../../cloudflare/test/assistant.test.mjs)核对角色、模型和下一轮回复口吻。模拟保存失败后重试，检查手机键盘和底部操作栏不遮挡报错。
 
 在桌面和手机上检查助手配置的双列选择和单行朗读。切换「沉默寡言」后刷新并进入总览，检查没有问候、操作搭话或定时闲聊，仍能收到到点提醒。换回其他性格检查搭话恢复。配置音色后试听、开启朗读，刷新后核对，编辑再取消应保留原音色。见[开场与提醒测试](../../web/test/plan-conversation.test.mjs)和[搭话接口测试](../../cloudflare/test/ai-chat.test.mjs)。
 

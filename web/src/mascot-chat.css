@@ -293,23 +293,6 @@
   font-size: 13px;
 }
 
-.mascot-tester-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
-}
-
-.mascot-tester .mascot-tester-probability output {
-  margin-inline-start: 6px;
-  font-variant-numeric: tabular-nums;
-  color: var(--foreground);
-}
-
-.mascot-tester .mascot-tester-probability input {
-  padding: 0;
-  accent-color: var(--accent);
-}
-
 .mascot-tester-actions,
 .mascot-tester-result {
   display: flex;
