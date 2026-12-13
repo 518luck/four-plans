@@ -9,7 +9,7 @@ import {
 } from "react";
 import type { Board, GeneratedSmallTalk } from "../../shared/contracts";
 import {
-  canInitiateChat,
+  recentSmallTalk,
   defaultPersonality,
   personalityTuning,
   type MascotPersonalityId,
@@ -89,8 +89,6 @@ export function usePlanOpening({
   blocked: boolean;
   composing: boolean;
 }) {
-  const socialEnabled =
-    personality !== undefined && canInitiateChat(personality);
   const tuning = useMemo(
     () =>
       personalityTuning(
@@ -99,6 +97,7 @@ export function usePlanOpening({
       ),
     [personality, personalityOverrides],
   );
+  const socialEnabled = personality !== undefined && tuning.proactive;
   const [offer, setOffer] = useState<PlanTopic | null>(null);
   const seen = useRef<SeenTopics | null>(null);
   const welcomed = useRef(false);
@@ -213,7 +212,13 @@ export function usePlanOpening({
             generating.current = controller;
             lastAttemptAt.current = now;
             void generateMascotSmallTalk(
-              { scene, recent: previous.recentSmallTalk },
+              {
+                scene,
+                recent: recentSmallTalk(
+                  previous.recentSmallTalk,
+                  tuning.recentCount,
+                ),
+              },
               controller.signal,
             )
               .then((opening) => {
@@ -232,7 +237,13 @@ export function usePlanOpening({
       }
       if (!topic) return reminder.checkedThrough;
       clearGeneration();
-      seen.current = rememberOpening(previous, topic.opening, now);
+      seen.current = rememberOpening(
+        previous,
+        topic.opening,
+        now,
+        Math.random(),
+        tuning.recentCount,
+      );
       try {
         localStorage.setItem(key, JSON.stringify(seen.current));
       } catch {

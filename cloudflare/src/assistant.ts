@@ -2,6 +2,8 @@ import type { MascotChatSettings } from "../../shared/contracts";
 import {
   defaultPersonality,
   isPersonality,
+  isPersonalityIcon,
+  type PersonalityTuning,
   personalityLimits,
   type PersonalityOverrides,
 } from "../../shared/mascotPersonalities.mjs";
@@ -11,60 +13,122 @@ import { requireAiChatRole } from "./aiChatRoles";
 
 type DB = Pick<D1Database, "prepare">;
 
+function tuningText(value: unknown, max: number) {
+  if (typeof value !== "string" || !value.trim() || value.length > max)
+    return bad("性格文案为空或超过长度限制");
+  return value.trim();
+}
+
+export function readPersonalityTuning(
+  value: unknown,
+): Partial<PersonalityTuning> {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return bad("性格调整格式不正确");
+  const entry = value as Record<string, unknown>;
+  const {
+    pauseMinutes,
+    smallTalkChance,
+    label,
+    icon,
+    proactive,
+    scenePrompts,
+    maxChars,
+    recentCount,
+  } = entry;
+  const {
+    minPauseSeconds,
+    maxPauseSeconds,
+    lineLength,
+    voiceLength,
+    labelLength,
+    maxSmallTalkLength,
+    maxRecentCount,
+  } = personalityLimits;
+  if (
+    !Array.isArray(pauseMinutes) ||
+    pauseMinutes.length !== 2 ||
+    !pauseMinutes.every(
+      (n) =>
+        typeof n === "number" &&
+        Number.isFinite(n) &&
+        n >= minPauseSeconds / 60 &&
+        n <= maxPauseSeconds / 60,
+    ) ||
+    pauseMinutes[0] > pauseMinutes[1]
+  )
+    return bad("主动聊天间隔不正确");
+  if (
+    typeof smallTalkChance !== "number" ||
+    !Number.isFinite(smallTalkChance) ||
+    smallTalkChance < 0 ||
+    smallTalkChance > 1
+  )
+    return bad("操作触发概率不正确");
+
+  const tuning: Partial<PersonalityTuning> = {
+    pauseMinutes: [pauseMinutes[0], pauseMinutes[1]],
+    smallTalkChance,
+    voice: tuningText(entry.voice, voiceLength),
+    welcome: tuningText(entry.welcome, lineLength),
+    focus: tuningText(entry.focus, lineLength),
+    reminder: tuningText(entry.reminder, lineLength),
+  };
+  if (label !== undefined) {
+    tuning.label = tuningText(label, labelLength);
+    if (/[\r\n]/.test(tuning.label)) return bad("性格名称不能换行");
+  }
+  if (icon !== undefined) {
+    if (!isPersonalityIcon(icon)) return bad("请选择有效的性格图标");
+    tuning.icon = icon;
+  }
+  if (proactive !== undefined) {
+    if (typeof proactive !== "boolean") return bad("主动搭话开关不正确");
+    tuning.proactive = proactive;
+  }
+  for (const key of ["smallTalkGuide", "lengthGuide", "repeatGuide"] as const) {
+    if (entry[key] !== undefined)
+      tuning[key] = tuningText(entry[key], voiceLength);
+  }
+  if (scenePrompts !== undefined) {
+    if (!scenePrompts || typeof scenePrompts !== "object")
+      return bad("搭话场景提示词不正确");
+    const prompts = scenePrompts as Record<string, unknown>;
+    tuning.scenePrompts = {
+      timed: tuningText(prompts.timed, voiceLength),
+      operation: tuningText(prompts.operation, voiceLength),
+      finished: tuningText(prompts.finished, voiceLength),
+    };
+  }
+  if (maxChars !== undefined) {
+    if (
+      typeof maxChars !== "number" ||
+      !Number.isInteger(maxChars) ||
+      maxChars < 1 ||
+      maxChars > maxSmallTalkLength
+    )
+      return bad("搭话字数上限不正确");
+    tuning.maxChars = maxChars;
+  }
+  if (recentCount !== undefined) {
+    if (
+      typeof recentCount !== "number" ||
+      !Number.isInteger(recentCount) ||
+      recentCount < 0 ||
+      recentCount > maxRecentCount
+    )
+      return bad("避重条数不正确");
+    tuning.recentCount = recentCount;
+  }
+  return tuning;
+}
+
 function readPersonalityOverrides(value: unknown): PersonalityOverrides {
   if (!value || typeof value !== "object" || Array.isArray(value))
     return bad("性格调整格式不正确");
   const overrides: PersonalityOverrides = {};
-  const { minPauseSeconds, maxPauseSeconds, lineLength, voiceLength } =
-    personalityLimits;
-  const tuningText = (value: unknown, max: number) => {
-    if (typeof value !== "string" || !value.trim() || value.length > max)
-      return bad("性格文案为空或超过长度限制");
-    return value.trim();
-  };
   for (const [id, entry] of Object.entries(value)) {
-    if (!isPersonality(id) || !entry || typeof entry !== "object")
-      return bad("请选择有效的聊天性格");
-    const {
-      pauseMinutes,
-      smallTalkChance,
-      voice,
-      welcome,
-      focus,
-      reminder,
-      smallTalkGuide,
-    } = entry as Record<string, unknown>;
-    if (
-      !Array.isArray(pauseMinutes) ||
-      pauseMinutes.length !== 2 ||
-      !pauseMinutes.every(
-        (n) =>
-          typeof n === "number" &&
-          Number.isFinite(n) &&
-          n >= minPauseSeconds / 60 &&
-          n <= maxPauseSeconds / 60,
-      ) ||
-      pauseMinutes[0] > pauseMinutes[1]
-    )
-      return bad("主动聊天间隔不正确");
-    if (
-      typeof smallTalkChance !== "number" ||
-      !Number.isFinite(smallTalkChance) ||
-      smallTalkChance < 0 ||
-      smallTalkChance > 1
-    )
-      return bad("操作触发概率不正确");
-    overrides[id] = {
-      pauseMinutes: [pauseMinutes[0], pauseMinutes[1]],
-      smallTalkChance,
-      voice: tuningText(voice, voiceLength),
-      welcome: tuningText(welcome, lineLength),
-      focus: tuningText(focus, lineLength),
-      reminder: tuningText(reminder, lineLength),
-      ...(smallTalkGuide !== undefined && {
-        smallTalkGuide: tuningText(smallTalkGuide, voiceLength),
-      }),
-    };
+    if (!isPersonality(id)) return bad("请选择有效的聊天性格");
+    overrides[id] = readPersonalityTuning(entry);
   }
   return overrides;
 }

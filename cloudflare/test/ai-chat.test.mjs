@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
+import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { messageTokens } from "../src/agent/context.ts";
 import { completion } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
@@ -1580,7 +1581,7 @@ test("主动搭话使用供应商的输出预算并接收返回的文案", async
   assert.equal(calls.length, 3);
 });
 
-test("沉默寡言不生成主动搭话，仍能回复提问和预览其他性格", async (t) => {
+test("沉默寡言默认不生成主动搭话，仍能回复提问和预览其他性格", async (t) => {
   const calls = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
@@ -1603,7 +1604,10 @@ test("沉默寡言不生成主动搭话，仍能回复提问和预览其他性�
     content: "在吗？",
   });
   assert.equal(reply.assistantMessage.content, "我在。");
-  const preview = { id: "chatty", voice: "多聊两句", guide: "" };
+  const preview = {
+    id: "chatty",
+    tuning: { ...personalityTuning("chatty"), voice: "多聊两句" },
+  };
   await json(f, "POST", smallTalk, { scene: "timed", preview });
   assert.match(calls[1].messages[0].content, /话痨/);
   assert.equal((await json(f, "GET", settings)).personality, "quiet");

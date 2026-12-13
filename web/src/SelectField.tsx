@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import type { LucideIcon } from "lucide-react";
 import { cn } from "cn";
 import {
   Select,
@@ -20,7 +21,12 @@ type SelectFieldProps<Value extends string | number> = Pick<
   | "aria-labelledby"
   | "aria-describedby"
 > & {
-  items: readonly { value: Value; label: string; disabled?: boolean }[];
+  items: readonly {
+    value: Value;
+    label: string;
+    disabled?: boolean;
+    Icon?: LucideIcon;
+  }[];
   value: Value;
   onValueChange: (value: Value) => void;
   required?: boolean;
@@ -38,6 +44,7 @@ export default function SelectField<Value extends string | number>({
   contentClassName,
   ...trigger
 }: SelectFieldProps<Value>) {
+  const SelectedIcon = items.find((item) => item.value === value)?.Icon;
   return (
     <Select
       items={items}
@@ -49,6 +56,7 @@ export default function SelectField<Value extends string | number>({
       }}
     >
       <SelectTrigger className={cn("w-full min-w-0", className)} {...trigger}>
+        {SelectedIcon && <SelectedIcon aria-hidden="true" />}
         <SelectValue />
       </SelectTrigger>
       <SelectContent className={contentClassName}>
@@ -59,6 +67,12 @@ export default function SelectField<Value extends string | number>({
               value={item.value}
               disabled={item.disabled}
             >
+              {item.Icon && (
+                <item.Icon
+                  className="mr-2 inline-block align-text-bottom"
+                  aria-hidden="true"
+                />
+              )}
               {item.label}
             </SelectItem>
           ))}

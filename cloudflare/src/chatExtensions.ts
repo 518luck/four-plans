@@ -3,10 +3,7 @@ import type {
   AiChatSpace,
   MascotChatSettings,
 } from "../../shared/contracts";
-import {
-  personalityProfile,
-  personalityTuning,
-} from "../../shared/mascotPersonalities.mjs";
+import { personalityTuning } from "../../shared/mascotPersonalities.mjs";
 import type { ExtensionSource } from "./agent/extensions";
 import { roleExtension } from "./aiChatRoles";
 import { prepareChatSkills } from "./aiChatSkills";
@@ -17,13 +14,12 @@ import { loadMcpConfig } from "./mcpConfig";
 import { connectMcpTools } from "./mcpTools";
 
 function personalityExtension(settings: MascotChatSettings) {
-  const profile = personalityProfile(settings.personality);
   const tuning = personalityTuning(
     settings.personality,
     settings.personalityOverrides,
   );
   return {
-    system: `用户为你选的聊天性格是「${profile.label}」。用这种口吻回应：${tuning.voice}`,
+    system: `用户为你选的聊天性格是「${tuning.label}」。用这种口吻回应：${tuning.voice}`,
   };
 }
 

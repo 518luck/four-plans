@@ -6,7 +6,6 @@ import {
   Brain,
   ChevronDown,
   Settings2,
-  Smile,
   type LucideIcon,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -33,10 +32,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import {
-  isPersonality,
-  personalities,
-} from "../../shared/mascotPersonalities.mts";
+import { isPersonality } from "../../shared/mascotPersonalities.mts";
 import { personalityChoices } from "./personalityChoices";
 import { effortLabels } from "./aiChatModels";
 import { chatRoleOptions } from "./aiChatRoles";
@@ -145,6 +141,8 @@ export default function MascotChatProfile({
     selectedMascotPersona,
     saveError,
   } = config;
+  const choices = personalityChoices(config.settings?.personalityOverrides);
+  const current = choices.find(({ value }) => value === personality);
   const settingsDisabled = busy || config.saving || !config.settings;
   const roleOptions = chatRoleOptions(
     config.roles ?? [],
@@ -222,13 +220,13 @@ export default function MascotChatProfile({
         </CardDescription>
       </CardHeader>
       <CardContent className="mascot-profile-controls flex-row flex-wrap gap-2">
-        {role && personality && (
+        {role && current && (
           <ProfileMenu
             anchor={anchor}
             compact
             label="性格"
-            icon={Smile}
-            value={personalities[personality].label}
+            icon={current.Icon}
+            value={current.label}
             disabled={settingsDisabled}
           >
             <DropdownMenuGroup>
@@ -243,10 +241,12 @@ export default function MascotChatProfile({
                     void config.save({ personality: next }, "personality");
                 }}
               >
-                {personalityChoices.map(({ value, label, Icon }) => (
+                {choices.map(({ value, label, Icon }) => (
                   <DropdownMenuRadioItem key={value} value={value} closeOnClick>
                     <Icon aria-hidden="true" />
-                    {label}
+                    <span className="truncate" title={label}>
+                      {label}
+                    </span>
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>

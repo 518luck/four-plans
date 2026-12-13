@@ -1,9 +1,6 @@
 import type { MascotDiarySchedule } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
-import {
-  personalityProfile,
-  personalityTuning,
-} from "../../shared/mascotPersonalities.mjs";
+import { personalityTuning } from "../../shared/mascotPersonalities.mjs";
 import { addDays, inclusiveDays } from "../../shared/planDates.mjs";
 import { chatTextTokens } from "./agent/context";
 import { loadMascotSettings } from "./assistant";
@@ -89,11 +86,11 @@ async function composeDiary(
   if (!providerId || !model) return;
   const provider = await requireLlmProvider(db, { providerId, model });
   const limits = chatModelLimits(provider, model);
-  const { voice } = personalityTuning(personality, personalityOverrides);
+  const { label, voice } = personalityTuning(personality, personalityOverrides);
   const system = [
     "你是多云。像给熟悉的朋友写日记便签那样，用「我」称呼自己，「你」称呼对方。只写一两句中文口语，约 25 至 45 字，无标题、列表或解释。",
     "按输入中的写作要求选择话题和语气。",
-    `性格是「${personalityProfile(personality).label}」，语气参考「${voice}」。`,
+    `性格是「${label}」，语气参考「${voice}」。`,
     "距上次聊天 0 天表示今天聊过。挑今天一个小细节，只有问候就接住问候。隔了几天刚聊上，可以轻轻欢迎。",
     "今天没聊，偶尔俏皮，偶尔挂念之前的小事，别每天都提没来。连聊几天后停下可以打个趣，隔得久就少打扰。没有原话时只留一句问候。",
     "遇到紧张、难过或烦心事，优先温柔地陪伴，不开玩笑、不追问结果。不要催促、责怪、打卡计数或暗示对方欠你陪伴。",

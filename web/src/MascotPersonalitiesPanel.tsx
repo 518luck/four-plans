@@ -40,13 +40,9 @@ export default function MascotPersonalitiesPanel({
   const hasChanges =
     selectedPersonality !== defaultPersonality ||
     Object.keys(overrides ?? {}).length > 0;
-  const matches = personalityChoices.filter(({ value, label }) =>
-    matchesCatalog(
-      search,
-      label,
-      value,
-      personalityTuning(value, overrides).voice,
-    ),
+  const matches = personalityChoices(overrides).filter(
+    ({ value, label, voice }) =>
+      matchesCatalog(search, label, value, personalities[value].label, voice),
   );
   const draft = editing && (editing.tuning ?? personalityTuning(editing.id));
   const error = config.saveError?.field === "personalityCatalog" && (
@@ -77,7 +73,7 @@ export default function MascotPersonalitiesPanel({
       <header className="ai-chat-catalog-heading">
         <h1 id={headingId}>性格</h1>
         <p>
-          点击卡片编辑回复口吻、搭话频率和提醒文案。使用自定义角色时，回复口吻跟随角色。
+          点击卡片编辑名称、图标、回复口吻和主动搭话规则。使用自定义角色时，回复口吻跟随角色。
         </p>
         <Button
           variant="outline"
@@ -112,7 +108,7 @@ export default function MascotPersonalitiesPanel({
         </p>
       ) : matches.length ? (
         <ul className="ai-chat-catalog" aria-label="系统性格">
-          {matches.map(({ value, label, Icon }) => (
+          {matches.map(({ value, label, Icon, voice, proactive }) => (
             <ChatCatalogCard
               key={value}
               trigger={
@@ -128,7 +124,9 @@ export default function MascotPersonalitiesPanel({
                     setFailed(undefined);
                     setEditing({
                       id: value,
-                      tuning: overrides?.[value] ?? null,
+                      tuning: overrides?.[value]
+                        ? personalityTuning(value, overrides)
+                        : null,
                     });
                   }}
                 />
@@ -136,7 +134,8 @@ export default function MascotPersonalitiesPanel({
               icon={<Icon size={20} aria-hidden="true" />}
               title={
                 <h2>
-                  {label}
+                  <span className="wrap-anywhere">{label}</span>
+                  {!proactive && <Badge variant="secondary">不主动搭话</Badge>}
                   {overrides?.[value] && (
                     <Badge variant="outline">已修改</Badge>
                   )}
@@ -165,7 +164,7 @@ export default function MascotPersonalitiesPanel({
                 )
               }
             >
-              <p>{personalityTuning(value, overrides).voice}</p>
+              <p>{voice}</p>
               {!editing && failed === value && error}
             </ChatCatalogCard>
           ))}
@@ -175,7 +174,7 @@ export default function MascotPersonalitiesPanel({
       )}
       {editing && draft && (
         <Modal
-          title={`编辑性格 · ${personalities[editing.id].label}`}
+          title={`编辑性格 · ${personalityTuning(editing.id, overrides).label}`}
           onClose={closeEditor}
           wide
         >
@@ -190,13 +189,12 @@ export default function MascotPersonalitiesPanel({
                     [editing.id]: editing.tuning,
                   }),
                 },
-                `已保存「${personalities[editing.id].label}」`,
+                `已保存「${draft.label.trim()}」`,
               );
             }}
           >
-            <div inert={saving}>
+            <div inert={saving} className="sm:min-h-128">
               <PersonalityFields
-                personality={editing.id}
                 draft={draft}
                 onChange={(changes) =>
                   setEditing({

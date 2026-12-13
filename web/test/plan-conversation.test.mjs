@@ -11,7 +11,8 @@ import {
 } from "../../shared/planConversation.mts";
 
 import {
-  canInitiateChat,
+  personalityTuning,
+  recentSmallTalk,
   conversationPaces,
   personalities,
 } from "../../shared/mascotPersonalities.mts";
@@ -250,7 +251,7 @@ test("a deferred reminder window does not replay yesterday's reminders after mid
   );
 });
 
-test("all personalities keep reminders, only quiet skips the focus invitation", () => {
+test("默认所有性格都保留到点提醒，只有沉默寡言不发起重要计划邀请", () => {
   for (const id of Object.keys(personalities)) {
     const board = {
       date,
@@ -263,7 +264,14 @@ test("all personalities keep reminders, only quiet skips the focus invitation", 
       due.text.includes(reminder.title) &&
         due.text.includes(reminder.reminderTime),
     );
-    const starred = chooseOpening(board, seen, now, now, canInitiateChat(id), id);
+    const starred = chooseOpening(
+      board,
+      seen,
+      now,
+      now,
+      personalityTuning(id).proactive,
+      id,
+    );
     if (id === "quiet") {
       assert.equal(starred, null);
       continue;
@@ -271,4 +279,58 @@ test("all personalities keep reminders, only quiet skips the focus invitation", 
     assert.equal(starred.opening.kind, "focus");
     assert.ok(starred.text.includes(focus.title));
   }
+});
+
+test("主动开关能覆盖随和和沉默寡言的默认行为，开关不影响到点提醒", () => {
+  const board = { date, buckets: { today: [focus, reminder] }, trash: [] };
+  const overrides = {
+    quiet: { proactive: true },
+    easygoing: { proactive: false },
+  };
+  for (const id of Object.keys(overrides)) {
+    const tuning = personalityTuning(id, overrides);
+    const topic = chooseOpening(
+      board,
+      seen,
+      now,
+      now,
+      tuning.proactive,
+      id,
+      tuning,
+    );
+    assert.equal(topic?.opening.kind, id === "quiet" ? "focus" : undefined);
+    assert.equal(
+      chooseOpening(board, seen, now - 1000, now, tuning.proactive, id, tuning)
+        .opening.kind,
+      "reminder",
+    );
+  }
+});
+
+test("搭话记录只保留配置的条数，设为零时不保留记录", () => {
+  let history = seen;
+  const offer = (text) => ({
+    kind: "smallTalk",
+    scene: "timed",
+    text,
+    proof: "",
+  });
+  for (let i = 0; i < 14; i++)
+    history = rememberOpening(
+      history,
+      offer("第" + i + "条"),
+      now + i,
+      0.2,
+      12,
+    );
+  assert.equal(history.recentSmallTalk.length, 12);
+  assert.deepEqual(recentSmallTalk(history.recentSmallTalk, 2), [
+    "第12条",
+    "第13条",
+  ]);
+  assert.deepEqual(recentSmallTalk(history.recentSmallTalk, 0), []);
+  assert.deepEqual(
+    rememberOpening(history, offer("不记录"), now + 15, 0.2, 0).recentSmallTalk,
+    [],
+  );
 });

@@ -10,7 +10,6 @@ import { chatRoleOptions } from "./aiChatRoles";
 import MascotSpeechPanel from "./MascotSpeechPanel";
 import type { SpeechSettingsState } from "./useSpeechSettings";
 import {
-  canInitiateChat,
   defaultPersonality,
   personalityTuning,
 } from "../../shared/mascotPersonalities.mts";
@@ -23,11 +22,12 @@ import "./settings.css";
 function chatFrequency(config: MascotSettingsState) {
   const selected = config.selectedPersonality;
   if (!selected) return;
-  if (!canInitiateChat(selected)) return "不主动搭话，照常提醒";
-  if (!config.bound) return "配置聊天模型后可闲聊";
   const {
+    proactive,
     pauseMinutes: [min, max],
   } = personalityTuning(selected, config.settings?.personalityOverrides);
+  if (!proactive) return "不主动搭话，照常提醒";
+  if (!config.bound) return "配置聊天模型后可闲聊";
   const unit = Number.isInteger(min) && Number.isInteger(max) ? "分钟" : "秒";
   const format = (minutes: number) =>
     unit === "分钟" ? minutes : Math.round(minutes * 60);
@@ -94,7 +94,7 @@ export default function MascotSettingsPanel({
             value={config.selectedPersonality ?? defaultPersonality}
             disabled={disabled}
             aria-describedby="mascot-personality-preview"
-            items={personalityChoices}
+            items={personalityChoices(config.settings?.personalityOverrides)}
             onValueChange={(personality) => {
               void config.save({ personality }, "personality");
             }}

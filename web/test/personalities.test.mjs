@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import {
   personalities,
+  personalityIconLabels,
   personalityTuning,
 } from "../../shared/mascotPersonalities.mts";
 import { applyPersonalityEdits, validTuning } from "../src/personalityEdits.ts";
@@ -52,9 +53,11 @@ test("性格页按系统顺序展示全部预设，搜索已保存的口吻不�
   const { default: Panel } = await vite.ssrLoadModule(
     "/src/MascotPersonalitiesPanel.tsx",
   );
-  const { default: Fields } = await vite.ssrLoadModule(
-    "/src/PersonalityFields.tsx",
-  );
+  const {
+    default: Fields,
+    ProactiveFields,
+    GenerationFields,
+  } = await vite.ssrLoadModule("/src/PersonalityFields.tsx");
   const render = (search, personalityOverrides) =>
     renderToStaticMarkup(
       createElement(Panel, {
@@ -76,19 +79,34 @@ test("性格页按系统顺序展示全部预设，搜索已保存的口吻不�
   for (const id of Object.keys(personalities)) {
     const draft = personalityTuning(id);
     assert.ok(html.includes(draft.voice));
-    const fields = renderToStaticMarkup(
-      createElement(Fields, { personality: id, draft }),
-    );
+    const fields = [Fields, ProactiveFields, GenerationFields]
+      .map((Component) =>
+        renderToStaticMarkup(createElement(Component, { draft })),
+      )
+      .join("");
     assert.ok(fields.includes(draft.voice) && fields.includes(draft.reminder));
-    if (id === "quiet") {
-      assert.doesNotMatch(
-        fields,
-        /登录问候|重要计划|搭话偏好|最短间隔|操作触发概率/,
-      );
-    } else {
-      assert.ok(fields.includes(draft.welcome) && fields.includes(draft.focus));
-      assert.ok(fields.includes(Math.round(draft.smallTalkChance * 100) + "%"));
-    }
+    assert.ok(fields.includes(draft.welcome) && fields.includes(draft.focus));
+    assert.ok(fields.includes(Math.round(draft.smallTalkChance * 100) + "%"));
+    assert.ok(fields.includes(`value="${draft.label}"`));
+    assert.match(fields, new RegExp(`aria-checked="${id !== "quiet"}"`));
+    assert.equal((fields.match(/aria-pressed="true"/g) ?? []).length, 1);
+    assert.ok(
+      fields.includes(`aria-label="${personalityIconLabels[draft.icon]}"`),
+    );
+    for (const prompt of Object.values(draft.scenePrompts))
+      assert.ok(fields.includes(prompt));
+    assert.ok(
+      fields.includes(draft.lengthGuide) && fields.includes(draft.repeatGuide),
+    );
+  }
+  const renamed = {
+    quiet: { label: "小星星", icon: "star", proactive: true },
+  };
+  for (const search of ["小星星", "沉默寡言", "quiet"]) {
+    const found = render(search, renamed);
+    assert.match(found, /编辑性格：小星星/);
+    assert.match(found, /lucide-star/);
+    assert.doesNotMatch(found, /不主动搭话/);
   }
   const filtered = render(" 简短结论 ", {
     direct: { ...personalityTuning("direct"), voice: "先给出简短结论。" },
@@ -98,4 +116,55 @@ test("性格页按系统顺序展示全部预设，搜索已保存的口吻不�
   assert.match(filtered, /已修改/);
   assert.doesNotMatch(filtered, /已选中/);
   assert.match(render("不存在的性格"), /没有匹配的结果/);
+});
+
+test("修改过的性格补齐系统默认值，关闭再开启保留文案，重置恢复原名称和图标", () => {
+  const defaults = personalityTuning("quiet");
+  const saved = { quiet: { voice: "多鼓励一下。" } };
+  assert.deepEqual(personalityTuning("quiet", saved), {
+    ...defaults,
+    voice: saved.quiet.voice,
+  });
+  const changed = {
+    ...defaults,
+    label: "星河",
+    icon: "star",
+    proactive: true,
+    scenePrompts: { ...defaults.scenePrompts, timed: "问一句最近听了什么。" },
+    maxChars: 500,
+    recentCount: 0,
+  };
+  const edited = applyPersonalityEdits(saved, { quiet: changed });
+  assert.deepEqual(personalityTuning("quiet", edited), changed);
+  assert.ok(validTuning(changed));
+  const muted = applyPersonalityEdits(edited, {
+    quiet: { ...changed, proactive: false },
+  });
+  assert.deepEqual(
+    personalityTuning("quiet", muted).scenePrompts,
+    changed.scenePrompts,
+  );
+  assert.deepEqual(
+    personalityTuning("quiet", applyPersonalityEdits(muted, { quiet: null })),
+    defaults,
+  );
+  assert.equal(defaults.proactive, false);
+  assert.equal(defaults.maxChars, 200);
+  assert.equal(defaults.recentCount, 6);
+  assert.ok(validTuning({ ...changed, maxChars: 1, recentCount: 12 }));
+  for (const invalid of [
+    { label: " " },
+    { label: "字".repeat(17) },
+    { icon: "not-an-icon" },
+    { scenePrompts: { ...changed.scenePrompts, finished: " " } },
+    { lengthGuide: "" },
+    { repeatGuide: " " },
+    { maxChars: 0 },
+    { maxChars: 1.5 },
+    { maxChars: 501 },
+    { recentCount: 13 },
+    { recentCount: NaN },
+    { recentCount: -1 },
+  ])
+    assert.equal(validTuning({ ...changed, ...invalid }), false);
 });

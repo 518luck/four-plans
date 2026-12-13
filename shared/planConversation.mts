@@ -8,6 +8,8 @@ import type {
 import {
   defaultPersonality,
   personalityTuning,
+  recentSmallTalk,
+  defaultRecentCount,
   type ConversationPace,
   type MascotPersonalityId,
 } from "./mascotPersonalities.mts";
@@ -56,6 +58,7 @@ export function rememberOpening(
   opening: ConversationOpening,
   now: number,
   pauseFraction = Math.random(),
+  recentCount = defaultRecentCount,
 ): SeenTopics {
   const timing = { lastOpeningAt: now, pauseFraction };
   if (opening.kind === "smallTalk") {
@@ -63,8 +66,9 @@ export function rememberOpening(
     return {
       ...seen,
       ...timing,
-      recentSmallTalk: [...(seen.recentSmallTalk ?? []), opening.text].slice(
-        -6,
+      recentSmallTalk: recentSmallTalk(
+        [...(seen.recentSmallTalk ?? []), opening.text],
+        recentCount,
       ),
       mentionedFinishing:
         seen.mentionedFinishing || opening.scene === "finished",

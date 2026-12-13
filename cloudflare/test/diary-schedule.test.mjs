@@ -45,6 +45,7 @@ async function diaryFixture(t, respond = () => "那三块地砖，我还记得�
       personality: "playful",
       personalityOverrides: {
         playful: {
+          label: "熊猫朋友",
           pauseMinutes: [1, 3],
           smallTalkChance: 0.5,
           voice: "语气像一只小熊。",
@@ -235,7 +236,7 @@ test("diary uses only recent mascot user messages, tracks breaks and returns, an
   assert.equal(first.model, binding.model);
   assert.equal(first.tools, undefined);
   assert.match(first.messages[0].content, /小熊/);
-  assert.match(first.messages[0].content, /俏皮/);
+  assert.match(first.messages[0].content, /性格是「熊猫朋友」/);
   assert.match(first.messages[0].content, /烦心|难过|紧张/);
   assert.match(first.messages.at(-1).content, /三块地砖/);
   assert.doesNotMatch(

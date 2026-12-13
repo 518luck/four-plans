@@ -505,3 +505,179 @@ test("chat projects the same tasks as the board and generates today's recurring 
   assert.doesNotMatch(plans, /昨日普通任务/);
   assert.equal(plans.match(/今日 · 未完成 · "每日步行"/g)?.length, 1);
 });
+
+const smallTalkPath = "/api/assistant/small-talk";
+
+test("主动搭话按性格应用三个场景、字数及避重范围，预览不改写已保存的设置", async (t) => {
+  const calls = [];
+  let line = "再聊聊。";
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body.messages);
+      return completion(line, body);
+    },
+  });
+  await f.setup();
+  await addProvider(f, "openai");
+  const quiet = {
+    ...personalityTuning("quiet"),
+    label: "小星星",
+    icon: "star",
+    proactive: true,
+    voice: "用轻快的语气。",
+    scenePrompts: {
+      timed: "问候一下。",
+      operation: "提议一起整理。",
+      finished: "送一朵小花。",
+    },
+    lengthGuide: "可以分两句。",
+    maxChars: 4,
+    repeatGuide: "不要用相同的开头。",
+    recentCount: 2,
+  };
+  const easygoing = { ...personalityTuning("easygoing"), proactive: false };
+  const settings = {
+    providerId: "openai",
+    model: "fixture-model",
+    persona: "general",
+    personality: "quiet",
+    personalityOverrides: { quiet, easygoing },
+  };
+  await json(f, "PUT", settingsPath, settings);
+  assert.deepEqual(await json(f, "GET", settingsPath), settings);
+  const recent = ["再聊聊。", "上一条", "新话题"];
+  const generate = (scene, status = 200, preview) =>
+    json(f, "POST", smallTalkPath, { scene, recent, preview }, status);
+  for (const [scene, prompt] of Object.entries(quiet.scenePrompts)) {
+    assert.equal((await generate(scene)).text, line);
+    const [system, user] = calls.at(-1);
+    for (const hint of [
+      quiet.label,
+      quiet.voice,
+      quiet.lengthGuide,
+      quiet.repeatGuide,
+      "不超过 4 字",
+    ])
+      assert.ok(system.content.includes(hint), hint);
+    assert.doesNotMatch(system.content, /保持一句话|只输出一句|沉默寡言/);
+    const context = JSON.parse(user.content);
+    assert.equal(context.场景, prompt);
+    assert.deepEqual(context.近期搭话, recent.slice(-2));
+  }
+  line = "再多说一句";
+  assert.match((await generate("timed", 502)).error, /超过 4 字/);
+  line = "新话题";
+  assert.match((await generate("timed", 502)).error, /重复/);
+  await json(f, "PUT", settingsPath, { personality: "easygoing" });
+  for (const scene of ["timed", "operation", "finished"])
+    await generate(scene, 400);
+  await generate("timed", 400, { id: "easygoing", tuning: easygoing });
+  assert.equal(calls.length, 5);
+
+  const preview = {
+    id: "easygoing",
+    tuning: {
+      ...easygoing,
+      proactive: true,
+      label: "预览名称",
+      voice: "说话有节奏。",
+      recentCount: 0,
+      scenePrompts: { ...easygoing.scenePrompts, timed: "聊未来。" },
+      lengthGuide: "用两句话。",
+      maxChars: 3,
+    },
+  };
+  const reply = await generate("timed", 200, preview);
+  assert.equal(reply.text, line);
+  const [system, user] = calls.at(-1);
+  assert.match(system.content, /预览名称/);
+  assert.match(system.content, /说话有节奏/);
+  assert.match(system.content, /用两句话/);
+  assert.doesNotMatch(system.content, /近期搭话|避重/);
+  assert.equal(JSON.parse(user.content).场景, "聊未来。");
+  assert.ok(!Object.hasOwn(JSON.parse(user.content), "近期搭话"));
+  await generate("timed", 400, {
+    id: "easygoing",
+    tuning: { ...preview.tuning, recentCount: -1 },
+  });
+  await generate("timed", 400);
+  assert.deepEqual(await json(f, "GET", settingsPath), {
+    ...settings,
+    personality: "easygoing",
+  });
+
+  await json(f, "PUT", settingsPath, { personality: "quiet" });
+  await json(f, "POST", chatPath, question);
+  assert.match(calls.at(-1)[0].content, /聊天性格是「小星星」/);
+  await json(f, "PUT", settingsPath, { personalityOverrides: {} });
+  await generate("timed", 400);
+  await json(f, "PUT", settingsPath, { personality: "easygoing" });
+  line = "新的一天。";
+  await generate("timed");
+  assert.match(calls.at(-1)[0].content, /随和/);
+  assert.match(calls.at(-1)[0].content, /只输出一句简短、自然的口语/);
+  assert.deepEqual(JSON.parse(calls.at(-1)[1].content).近期搭话, recent);
+});
+
+test("主动搭话支持放宽字数并保留接话，设置和场景参数越界不会写入或调用模型", async (t) => {
+  const line = "云".repeat(499) + "🌟";
+  let calls = 0;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls++;
+      return completion(calls === 1 ? line : "好。", body);
+    },
+  });
+  await f.setup();
+  await addProvider(f, "openai");
+  const tuning = {
+    ...personalityTuning("cheerful"),
+    maxChars: 500,
+    recentCount: 12,
+  };
+  const saved = await json(f, "PUT", settingsPath, {
+    providerId: "openai",
+    model: "fixture-model",
+    personality: "cheerful",
+    persona: "general",
+    personalityOverrides: { cheerful: tuning },
+  });
+  for (const invalid of [
+    { label: "  " },
+    { label: "名".repeat(17) },
+    { label: "多\n云" },
+    { icon: "toString" },
+    { proactive: 0 },
+    { lengthGuide: " " },
+    { repeatGuide: "多".repeat(401) },
+    { scenePrompts: { ...tuning.scenePrompts, operation: "" } },
+    { scenePrompts: { finished: "鼓励" } },
+    { maxChars: -1 },
+    { maxChars: 0 },
+    { maxChars: 501 },
+    { maxChars: 2.5 },
+    { recentCount: 13 },
+    { recentCount: -1 },
+    { recentCount: 1.5 },
+  ])
+    await json(
+      f,
+      "PUT",
+      settingsPath,
+      { personalityOverrides: { cheerful: { ...tuning, ...invalid } } },
+      400,
+    );
+  assert.deepEqual(await json(f, "GET", settingsPath), saved);
+  for (const recent of [Array(13).fill("一"), ["云".repeat(501)]])
+    await json(f, "POST", smallTalkPath, { scene: "operation", recent }, 400);
+  assert.equal(calls, 0);
+  const opening = await json(f, "POST", smallTalkPath, {
+    scene: "operation",
+    recent: Array(12).fill("月".repeat(500)),
+  });
+  assert.equal(opening.text, line);
+  await json(f, "POST", chatPath, { ...question, opening });
+  assert.equal(calls, 2);
+});

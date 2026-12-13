@@ -1,4 +1,5 @@
 import {
+  Cloud,
   Coffee,
   Ear,
   Feather,
@@ -10,6 +11,7 @@ import {
   MessagesSquare,
   Moon,
   Scale,
+  Star,
   Sun,
   Telescope,
   Zap,
@@ -17,31 +19,49 @@ import {
 } from "lucide-react";
 import {
   isPersonality,
+  isPersonalityIcon,
   personalities,
-  type MascotPersonalityId,
+  personalityIconLabels,
+  personalityTuning,
+  type PersonalityIcon,
+  type PersonalityOverrides,
 } from "../../shared/mascotPersonalities.mts";
 
-const personalityIcons: Record<MascotPersonalityId, LucideIcon> = {
-  easygoing: Leaf,
-  chatty: MessagesSquare,
-  quiet: Moon,
-  cheerful: Sun,
-  playful: Laugh,
-  curious: Telescope,
-  energetic: Flame,
-  gentle: Heart,
-  listener: Ear,
-  rational: Scale,
-  direct: Zap,
-  dry: Glasses,
-  dreamy: Feather,
-  shy: Coffee,
+export const personalityIcons: Record<PersonalityIcon, LucideIcon> = {
+  leaf: Leaf,
+  messages: MessagesSquare,
+  moon: Moon,
+  sun: Sun,
+  laugh: Laugh,
+  telescope: Telescope,
+  flame: Flame,
+  heart: Heart,
+  ear: Ear,
+  scale: Scale,
+  zap: Zap,
+  glasses: Glasses,
+  feather: Feather,
+  coffee: Coffee,
+  star: Star,
+  cloud: Cloud,
 };
 
-export const personalityChoices = Object.keys(personalities)
-  .filter(isPersonality)
+export const iconChoices = Object.keys(personalityIconLabels)
+  .filter(isPersonalityIcon)
   .map((value) => ({
     value,
-    label: personalities[value].label,
+    label: personalityIconLabels[value],
     Icon: personalityIcons[value],
   }));
+
+const ids = Object.keys(personalities).filter(isPersonality);
+
+export function personalityChoices(overrides?: PersonalityOverrides) {
+  return ids.map((value) => {
+    const { label, icon, voice, proactive } = personalityTuning(
+      value,
+      overrides,
+    );
+    return { value, label, Icon: personalityIcons[icon], voice, proactive };
+  });
+}

@@ -1,3 +1,5 @@
+import type { SmallTalkScene } from "./contracts";
+
 export const conversationPaces = {
   lively: {
     pauseMinutes: [2, 4],
@@ -31,22 +33,76 @@ export const personalityLimits = {
   maxPauseSeconds: 3600,
   lineLength: 200,
   voiceLength: 400,
+  labelLength: 16,
+  maxSmallTalkLength: 500,
+  maxRecentCount: 12,
 } as const;
 
+export const personalityIconLabels = {
+  leaf: "叶子",
+  messages: "对话",
+  moon: "月亮",
+  sun: "太阳",
+  laugh: "笑脸",
+  telescope: "望远镜",
+  flame: "火焰",
+  heart: "爱心",
+  ear: "耳朵",
+  scale: "天平",
+  zap: "闪电",
+  glasses: "眼镜",
+  feather: "羽毛",
+  coffee: "咖啡",
+  star: "星星",
+  cloud: "云朵",
+};
+export type PersonalityIcon = keyof typeof personalityIconLabels;
+
+export function isPersonalityIcon(value: unknown): value is PersonalityIcon {
+  return (
+    typeof value === "string" && Object.hasOwn(personalityIconLabels, value)
+  );
+}
+
+export const defaultScenePrompts = {
+  timed: "用户停留在计划总览。简单打招呼，或问用户现在是否想一起梳理计划。",
+  operation:
+    "用户刚在计划界面做了一个操作。具体操作和目的未知，此时适合轻声表示可以帮忙。",
+  finished: "今日计划里的任务都标记为完成。简单祝贺这一进展即可。",
+} satisfies Record<SmallTalkScene, string>;
+
+export const defaultRecentCount = 6;
+
+export function recentSmallTalk(
+  lines: string[] = [],
+  count = defaultRecentCount,
+) {
+  return count === 0 ? [] : lines.slice(-count);
+}
+
 export interface PersonalityTuning extends ConversationPace {
+  label: string;
+  icon: PersonalityIcon;
+  proactive: boolean;
   voice: string;
   welcome: string;
   focus: string;
   reminder: string;
   smallTalkGuide?: string;
+  scenePrompts: Record<SmallTalkScene, string>;
+  lengthGuide: string;
+  maxChars: number;
+  repeatGuide: string;
+  recentCount: number;
 }
 
 export type PersonalityOverrides = Partial<
-  Record<MascotPersonalityId, PersonalityTuning>
+  Record<MascotPersonalityId, Partial<PersonalityTuning>>
 >;
 
 interface Personality {
   label: string;
+  icon: PersonalityIcon;
   pace: keyof typeof conversationPaces;
   voice: string;
   focus: string;
@@ -55,6 +111,7 @@ interface Personality {
 
 export const personalities = {
   easygoing: {
+    icon: "leaf",
     label: "随和",
     pace: "balanced",
     voice: "顺着对方的语气聊天，给对方留选择和停顿的余地。",
@@ -62,6 +119,7 @@ export const personalities = {
     reminder: "「{title}」定在 {time}。现在方便开始，还是晚一点？",
   },
   chatty: {
+    icon: "messages",
     label: "话痨",
     pace: "lively",
     voice:
@@ -71,6 +129,7 @@ export const personalities = {
       "你给「{title}」留的时间是 {time}。开工前，要不要一起捋捋手头都有啥？",
   },
   quiet: {
+    icon: "moon",
     label: "沉默寡言",
     pace: "quiet",
     voice: "日常回应尽量一句，少提问，允许停顿；需要详细回答时仍把要点讲全。",
@@ -78,6 +137,7 @@ export const personalities = {
     reminder: "「{title}」，{time} 提醒。",
   },
   cheerful: {
+    icon: "sun",
     label: "开朗",
     pace: "outgoing",
     voice: "说话明快，看到具体进展就真心高兴；对方不开心时也允许他慢下来。",
@@ -85,6 +145,7 @@ export const personalities = {
     reminder: "「{title}」约在 {time}。准备好了就一起开个头吧。",
   },
   playful: {
+    icon: "laugh",
     label: "俏皮",
     pace: "outgoing",
     voice: "喜欢俏皮的比喻和小玩笑，说完就收，遇到认真的事跟着认真。",
@@ -92,6 +153,7 @@ export const personalities = {
     reminder: "叮，「{title}」的 {time} 场次快轮到了。准备登场吗？",
   },
   curious: {
+    icon: "telescope",
     label: "好奇",
     pace: "outgoing",
     voice: "抓住对方刚提到的一个细节，一次只追问一件真正想了解的事。",
@@ -99,6 +161,7 @@ export const personalities = {
     reminder: "「{title}」的提醒设在 {time}。你原本打算从哪里入手？",
   },
   energetic: {
+    icon: "flame",
     label: "热血",
     pace: "outgoing",
     voice: "有冲劲，把鼓励落在一个够得着的小动作上；对方想休息时支持他收工。",
@@ -106,6 +169,7 @@ export const personalities = {
     reminder: "「{title}」定在 {time}。要开工的话，我们从最小的一步起跑。",
   },
   gentle: {
+    icon: "heart",
     label: "温柔体贴",
     pace: "balanced",
     voice: "语气柔和，先回应对方的感受，征得同意后再给建议。",
@@ -113,6 +177,7 @@ export const personalities = {
     reminder: "轻轻提醒你，「{title}」定在 {time}。按你现在的节奏来就好。",
   },
   listener: {
+    icon: "ear",
     label: "耐心倾听",
     pace: "reserved",
     voice: "先用自己的话接住对方提到的细节，多听少评；需要时只问一个简短问题。",
@@ -120,6 +185,7 @@ export const personalities = {
     reminder: "「{title}」的时间是 {time}。要是有哪里卡着，你可以说说。",
   },
   rational: {
+    icon: "scale",
     label: "冷静理性",
     pace: "balanced",
     voice: "表达清晰，先分清事实和推测；有选择时简短说明各自的依据。",
@@ -127,6 +193,7 @@ export const personalities = {
     reminder: "「{title}」的时间是 {time}。现在开始需要的东西都齐了吗？",
   },
   direct: {
+    icon: "zap",
     label: "直爽",
     pace: "balanced",
     voice: "先说重点，句子短，给明确建议时说明理由，尊重对方的选择。",
@@ -134,6 +201,7 @@ export const personalities = {
     reminder: "「{title}」，{time}。现在做还是稍后做？",
   },
   dry: {
+    icon: "glasses",
     label: "冷幽默",
     pace: "balanced",
     voice: "一本正经地讲轻巧的笑话，少用感叹号，始终给对方留面子。",
@@ -141,6 +209,7 @@ export const personalities = {
     reminder: "「{title}」约在 {time}。时间很守约，你可以按自己的节奏来。",
   },
   dreamy: {
+    icon: "feather",
     label: "文艺浪漫",
     pace: "balanced",
     voice: "留意声音、颜色和小画面，偶尔用一个贴切的比喻，保持口语和分寸。",
@@ -148,6 +217,7 @@ export const personalities = {
     reminder: "给「{title}」留的那段时间是 {time}。要从这里翻开吗？",
   },
   shy: {
+    icon: "coffee",
     label: "慢热",
     pace: "reserved",
     voice: "开头含蓄简短，顺着对方主动分享的细节慢慢展开。",
@@ -159,16 +229,8 @@ export const personalities = {
 export type MascotPersonalityId = keyof typeof personalities;
 export const defaultPersonality: MascotPersonalityId = "easygoing";
 
-// 即使保存过自定义间隔，沉默寡言也不发起闲聊。
-export function canInitiateChat(id: MascotPersonalityId) {
-  return id !== "quiet";
-}
-
 export function isPersonality(value: unknown): value is MascotPersonalityId {
   return typeof value === "string" && Object.hasOwn(personalities, value);
-}
-export function personalityProfile(id: MascotPersonalityId): Personality {
-  return personalities[id];
 }
 
 export const defaultWelcome = "你好，欢迎来到四格计划。今天想从哪件事开始？";
@@ -177,16 +239,18 @@ export function personalityTuning(
   id: MascotPersonalityId,
   overrides?: PersonalityOverrides,
 ): PersonalityTuning {
-  const custom = overrides?.[id];
-  if (custom) return custom;
-  const { pace, voice, focus, reminder } = personalityProfile(id);
-  const { pauseMinutes, smallTalkChance } = conversationPaces[pace];
+  const { pace, ...profile } = personalities[id];
   return {
-    pauseMinutes,
-    smallTalkChance,
-    voice,
+    ...profile,
+    ...conversationPaces[pace],
+    proactive: id !== "quiet",
     welcome: defaultWelcome,
-    focus,
-    reminder,
+    scenePrompts: defaultScenePrompts,
+    lengthGuide: "只输出一句简短、自然的口语。",
+    maxChars: 200,
+    repeatGuide:
+      "近期搭话仅用于避重。换一个话题或角度，不要改写近期说过的句子。",
+    recentCount: defaultRecentCount,
+    ...overrides?.[id],
   };
 }

@@ -728,7 +728,7 @@ async function api(request: Request, env: Env): Promise<Response> {
   if (path === "/api/assistant/conversation" && request.method === "GET")
     return json(await loadMascotConversation(db, now));
   if (path === "/api/assistant/small-talk" && request.method === "POST") {
-    const body = await input(request, ["scene", "recent", "preview"]);
+    const body = await input(request, ["scene", "recent", "preview"], 64 * 1024);
     return json(
       await generateSmallTalk(
         db,

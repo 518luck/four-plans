@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import SelectField from "./SelectField";
 import PersonalityFields from "./PersonalityFields";
-import { personalityChoices } from "./personalityChoices";
+import { personalityChoices, personalityIcons } from "./personalityChoices";
 import {
   applyPersonalityEdits,
   seconds,
@@ -16,14 +16,14 @@ import {
   type PersonalityEdits,
 } from "./personalityEdits";
 import { useEffect, useRef, useState } from "react";
-import { Minus, Smile } from "lucide-react";
+import { Minus } from "lucide-react";
 import type {
   MascotChatSettings,
   SmallTalkScene,
   SpeechBinding,
 } from "../../shared/contracts";
 import {
-  canInitiateChat,
+  recentSmallTalk,
   isPersonality,
   personalities,
   personalityTuning,
@@ -73,7 +73,12 @@ export default function MascotPersonalityTester({
   const personality = selection ?? settings.personality;
   const overrides = applyPersonalityEdits(settings.personalityOverrides, edits);
   const draft = personalityTuning(personality, overrides);
-  const social = canInitiateChat(personality);
+  const social = draft.proactive;
+  const active = personalityTuning(
+    settings.personality,
+    settings.personalityOverrides,
+  );
+  const ActiveIcon = personalityIcons[active.icon];
   const [selectedScene, setScene] = useState<Scene>("welcome");
   const scene = social ? selectedScene : "reminder";
   const [result, setResult] = useState<{
@@ -124,8 +129,8 @@ export default function MascotPersonalityTester({
 
   const min = seconds(draft.pauseMinutes[0]);
   const valid = validTuning(draft);
-  const invalidPersonality = Object.entries(overrides).find(
-    ([id, tuning]) => id !== personality && !validTuning(tuning),
+  const invalidPersonality = Object.entries(edits).find(
+    ([id, tuning]) => id !== personality && tuning && !validTuning(tuning),
   )?.[0];
 
   function clearTest() {
@@ -187,17 +192,16 @@ export default function MascotPersonalityTester({
         const opening = await generateMascotSmallTalk(
           {
             scene: testScene,
-            recent: recent.current,
-            preview: {
-              id: personality,
-              voice: draft.voice.trim(),
-              guide: draft.smallTalkGuide ?? "",
-            },
+            recent: recentSmallTalk(recent.current, draft.recentCount),
+            preview: { id: personality, tuning: draft },
           },
           controller.signal,
         );
         if (controller.signal.aborted) return;
-        recent.current = [...recent.current, opening.text].slice(-6);
+        recent.current = recentSmallTalk(
+          [...recent.current, opening.text],
+          draft.recentCount,
+        );
         setResult({ text: opening.text, detail });
       } catch (error) {
         if (!controller.signal.aborted) setTestError((error as Error).message);
@@ -238,8 +242,10 @@ export default function MascotPersonalityTester({
           />
         }
       >
-        <Smile size={17} aria-hidden="true" />
-        <span>{personalities[settings.personality].label}</span>
+        <ActiveIcon size={17} aria-hidden="true" />
+        <span className="max-w-28 truncate" title={active.label}>
+          {active.label}
+        </span>
       </PopoverTrigger>
       <PopoverContent
         side="top"
@@ -278,7 +284,7 @@ export default function MascotPersonalityTester({
                   aria-label="聊天性格"
                   value={personality}
                   disabled={saving}
-                  items={personalityChoices}
+                  items={personalityChoices(overrides)}
                   onValueChange={(value) => {
                     clearTest();
                     setSaved(false);
@@ -379,11 +385,7 @@ export default function MascotPersonalityTester({
               )}
             </section>
             <section className="mascot-tester-section">
-              <PersonalityFields
-                personality={personality}
-                draft={draft}
-                onChange={edit}
-              />
+              <PersonalityFields draft={draft} onChange={edit} />
             </section>
           </div>
           {error && (
@@ -399,8 +401,10 @@ export default function MascotPersonalityTester({
               role="status"
               className="mascot-tester-error mascot-tester-save-error"
             >
-              请先检查「{personalities[invalidPersonality].label}
-              」的间隔和必填话术。
+              请先检查「
+              {personalityTuning(invalidPersonality, overrides).label.trim() ||
+                personalities[invalidPersonality].label}
+              」的性格设置。
             </p>
           )}
           <footer className="mascot-tester-footer">
