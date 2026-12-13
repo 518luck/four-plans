@@ -426,6 +426,7 @@ export interface ChatUsage {
   contextTokens: number;
   estimated: boolean;
   turn?: ChatTokenCounts & { partial?: boolean };
+  timing?: { elapsedMs: number; firstTextMs?: number };
 }
 export interface AiChatMessage {
   usage?: ChatUsage;

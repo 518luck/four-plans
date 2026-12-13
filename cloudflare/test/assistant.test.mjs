@@ -104,8 +104,10 @@ test("streaming chat decodes fragmented provider events and forwards only visibl
       { type: "delta", text: "！" },
     ]);
     assert.equal(frames.at(-1).result.assistantMessage.content, "你好！");
+    const { timing, ...counts } = frames.at(-1).result.assistantMessage.usage;
+    assert.ok(timing.firstTextMs >= 0 && timing.firstTextMs <= timing.elapsedMs);
     if (protocol === "anthropic")
-      assert.deepEqual(frames.at(-1).result.assistantMessage.usage, {
+      assert.deepEqual(counts, {
         contextTokens: 100,
         estimated: false,
         turn: {
@@ -318,7 +320,10 @@ test("both provider protocols only receive the relevant plan and quit data after
     assert.equal(response.assistantMessage.content, reply);
     if (protocol === "openai") {
       assert.deepEqual(body.stream_options, { include_usage: true });
-      assert.deepEqual(response.assistantMessage.usage, {
+      const { timing, ...counts } = response.assistantMessage.usage;
+      assert.equal(timing.firstTextMs, undefined);
+      assert.ok(timing.elapsedMs >= 0);
+      assert.deepEqual(counts, {
         contextTokens: 312,
         estimated: false,
         turn: {

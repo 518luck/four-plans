@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { getChatModels } from "../src/aiChatModels.ts";
-import { chatContext } from "../src/chatContext.ts";
+import {
+  chatContext,
+  formatDuration,
+  modelWindow,
+  outputSpeed,
+} from "../src/chatContext.ts";
 
 test("each chat uses its last context and the active model window, never the sum of turn costs", () => {
   const provider = {
@@ -15,7 +20,9 @@ test("each chat uses its last context and the active model window, never the sum
     ],
   };
   const select = (model) =>
-    getChatModels([provider], null, { providerId: provider.id, model });
+    modelWindow(
+      getChatModels([provider], null, { providerId: provider.id, model }).spec,
+    );
   const large = select("deepseek-flash");
   const small = select("smaller");
   assert.ok(large.catalogWindow);
@@ -39,4 +46,34 @@ test("each chat uses its last context and the active model window, never the sum
   );
   assert.equal(short.label, "<0.1%");
   assert.equal(short.estimated, true);
+});
+
+test("provider reports override references and input limits stay separate", () => {
+  const saved = { catalogContextWindow: 1_000_000 };
+  const found = { contextWindow: 1_048_576 };
+  assert.equal(modelWindow(saved, found).contextWindow, 1_048_576);
+  assert.equal(modelWindow(saved, found).catalogWindow, false);
+  assert.equal(
+    modelWindow({ contextWindow: 32_000 }, found).contextWindow,
+    32_000,
+  );
+  const input = modelWindow(undefined, { inputTokenLimit: 16_000 });
+  assert.equal(input.contextWindow, undefined);
+  assert.equal(input.inputTokenLimit, 16_000);
+});
+
+test("turn speed counts only reported output over the entire elapsed time", () => {
+  const turn = { totalTokens: 2_000, output: 125 };
+  const timing = { firstTextMs: 550, elapsedMs: 2_000 };
+  assert.equal(outputSpeed({ turn, timing }), 62.5);
+  assert.equal(outputSpeed({ turn, timing: { elapsedMs: 0 } }), undefined);
+  assert.equal(
+    outputSpeed({ turn: { ...turn, partial: true }, timing }),
+    undefined,
+  );
+  assert.equal(outputSpeed({ timing }), undefined);
+  assert.equal(outputSpeed({ turn }), undefined);
+  assert.equal(formatDuration(0), "<1 ms");
+  assert.equal(formatDuration(timing.firstTextMs), "550 ms");
+  assert.equal(formatDuration(1_580), "1.58 s");
 });

@@ -45,8 +45,11 @@
 ### 上下文占比和每轮用量
 
 - [Pi 循环](../../cloudflare/src/agent/loop.ts)在最后一次模型请求时保留裁剪后的输入快照，将它与最终回复交给 Pi 的 `estimateContextTokens`。按[上游计算规则](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/agent-session.ts)，优先用最近一次有效用量，之后的消息按内容估算。压缩后从包含新摘要的请求重新计算。草稿、生成中的内容、失败或停止的回复都不改变已保存的数值。
-- [输入栏](../../web/src/ChatUsage.tsx)只取当前会话最后一条已保存回复的上下文 Token 数，除以当前所选模型的窗口大小再乘 100。新会话从 0 开始，估算值标「约」。窗口优先使用供应商的 `contextWindow`，缺失时对 DeepSeek、OpenAI、Anthropic 和 Gemini 的官方地址与模型 ID [匹配 Pi 目录](../../cloudflare/src/modelWindows.ts)。目录值只供展示，保留原有的压缩预算。仅有最大输入限制、窗口未知或旧回复没有记录时显示「—」。
+- [输入栏](../../web/src/ChatUsage.tsx)只取当前会话最后一条已保存回复的上下文 Token 数，除以当前所选模型的窗口大小再乘 100。新会话从 0 开始，估算值标「约」。缺少占比时入口显示「用量」，仍可查看已知的窗口或 Token 数。
+- [模型窗口](../../web/src/chatContext.ts)先读已保存的 `contextWindow`。缺失时，聊天页仅对[预设供应商](../../web/src/llmProviders.ts)的官方地址自动[查询模型列表](../../cloudflare/src/llm.ts)，同一份供应商配置跨会话复用请求，按模型 ID 取结果。长列表优先保留已配置的模型。[DeepSeek](https://api-docs.deepseek.com/api/list-models) 的 `context_window`、[Mistral](https://docs.mistral.ai/api/endpoint/models) 的 `max_context_length` 和 OpenRouter 的 `context_length` 都表示窗口。[Gemini](https://ai.google.dev/api/models) 的 `inputTokenLimit` 只表示最大输入。
+- 接口不可用或没有返回完整窗口时，按官方地址与模型 ID [匹配 Pi 目录及预设资料](../../cloudflare/src/modelWindows.ts)。聊天页和[供应商设置](../../web/src/LlmProvidersPanel.tsx)把这些值标为「参考窗口」。自动获取的数值仅用于展示，不写回配置，不改变压缩预算。没有窗口时单独展示已知的最大输入。
 - [本轮用量](../../cloudflare/src/chatUsage.ts)累加本次发送中生成摘要、调用工具前后和最终回复的模型用量。工具路径使用 Pi 的统计，[纯文本路径](../../cloudflare/src/llmUsage.ts)统一 OpenAI 和 Anthropic 的输入、缓存读取、缓存写入及输出，避免重复计算缓存和推理 Token。只有部分请求上报时标「≥」，全部缺失时显示「未返回用量」。估算值只用于上下文。
+- [计时](../../cloudflare/src/aiChat.ts)从 Worker 开始处理本轮发送算起。流式回复首次收到非空白的可见文本时记录 `timing.firstTextMs`，忽略推理片段和工具参数。生成完成时记录 `timing.elapsedMs`，包含等待、历史摘要和工具调用。均速为本轮上报的输出 Token 总数除以总秒数。用量不完整、没有计时或总耗时为零时不显示均速。非流式回复不记录首字耗时。
 - [迁移 0041](../../cloudflare/migrations/0041_ai_chat_usage.sql)为消息增加可空的 `usage_json`。成功回复与用量在同一批次写入，发送结果、会话详情和[多云当天记录](../../cloudflare/src/mascotConversation.ts)共用 `AiChatMessage.usage`。旧消息、用户消息和主动开场白没有这个字段。
 
 ## 最近对话
@@ -130,7 +133,7 @@ console.log(result.text);
 
 在宽屏和手机上分别用回车、发送按钮和快捷场景发出首条消息，检查输入框下移时按钮不变形，多行草稿清空后输入框平滑收回单行高度。发送途中停止生成，确认草稿恢复。开启「减少动态效果」后重试，输入框应直接就位。
 
-在桌面和手机上点击上下文占比和回复下方的用量，检查弹窗及 Esc 关闭。切换普通聊天、多云对话和模型，核对[占比](../../web/test/chat-context.test.mjs)与当前窗口。刷新后确认每轮用量仍在。用工具和压缩摘要分别验证本轮合计与最后一次请求用量，检查取消后历史无变化。
+在桌面和手机上点击上下文占比和回复下方的用量，检查弹窗及 Esc 关闭。切换普通聊天、多云对话和模型，核对[占比](../../web/test/chat-context.test.mjs)与当前窗口。刷新后确认每轮用量、首字耗时和均速仍在。检查[模型列表](../../cloudflare/test/quit-advice.test.mjs)返回真实窗口、只有输入上限、只含 ID 和查询失败的情况。用工具和压缩摘要分别验证本轮合计与最后一次请求用量，检查取消后历史无变化。
 
 在看板和聊天页展开强度面板。点击滑条、来回拖动、按方向键和恢复默认时，检查填充条末端始终跟随滑块中心。按 End 后检查紫色光点动画，按左方向键后应恢复蓝色。重新打开面板时滑块应停在当前档位。开启「减少动态效果」后确认切换档位立即生效，最高档保持紫色且光点静止。手动调节和恢复默认强度后分别发送消息，核对请求中的 `reasoningEffort`。
 

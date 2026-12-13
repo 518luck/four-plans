@@ -616,7 +616,10 @@ test(
     assert.equal((await stream.next()).done, true);
     const { session, userMessage, assistantMessage } = done.result;
     assert.equal(userMessage.usage, undefined);
-    assert.deepEqual(assistantMessage.usage, {
+    const { timing, ...counts } = assistantMessage.usage;
+    assert.ok(timing.firstTextMs >= 0);
+    assert.ok(timing.elapsedMs >= timing.firstTextMs);
+    assert.deepEqual(counts, {
       contextTokens: 1000,
       estimated: false,
       turn: {
@@ -1095,7 +1098,10 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
   const history = (await json(f, "GET", path)).messages;
   assert.equal(history.length, 28);
   assert.equal(history.at(-3).usage.turn.totalTokens, 450);
-  assert.deepEqual(history.at(-1).usage, {
+  const { timing, ...counts } = history.at(-1).usage;
+  assert.equal(timing.firstTextMs, undefined);
+  assert.ok(timing.elapsedMs >= 0);
+  assert.deepEqual(counts, {
     contextTokens: 450,
     estimated: false,
     turn: {

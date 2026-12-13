@@ -1354,11 +1354,7 @@ export default function AiChatPage({
                 {selected &&
                   !loadingId &&
                   (space === "chat" || mascotConversation) && (
-                    <ChatContextMeter
-                      messages={messages}
-                      contextWindow={models.contextWindow}
-                      catalogWindow={models.catalogWindow}
-                    />
+                    <ChatContextMeter messages={messages} models={models} />
                   )}
                 <ChatModelSelect {...modelPicker} />
                 {pending ? (

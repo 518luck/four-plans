@@ -215,6 +215,7 @@ export async function resolveLlmConnection(
     baseUrl,
     apiKey,
     model: text(input.model, "").trim() || saved?.defaultModel || "",
+    savedModels: saved?.models,
   };
 }
 
@@ -288,6 +289,14 @@ function normalizeModelsEndpoint(rawUrl: string, protocol: QuitAdviceProtocol) {
   const url = parseEndpointUrl(rawUrl);
   const originalPath = url.pathname.replace(/\/+$/, "");
   const path = originalPath.replace(/\/(?:chat\/completions|messages)$/, "");
+  if (
+    protocol === "openai" &&
+    url.origin === "https://api.deepseek.com" &&
+    (path === "" || path === "/v1")
+  ) {
+    url.pathname = "/models";
+    return { url, fallbackPath: "/v1/models" };
+  }
   url.pathname = normalizeEndpoint(
     path,
     "/models",
@@ -317,7 +326,10 @@ export async function fetchAiModels(
   db: DB,
   input: Record<string, unknown>,
 ): Promise<QuitAdviceModelsResponse> {
-  const { protocol, baseUrl, apiKey } = await resolveLlmConnection(db, input);
+  const { protocol, baseUrl, apiKey, savedModels } = await resolveLlmConnection(
+    db,
+    input,
+  );
   const { url, fallbackPath } = normalizeModelsEndpoint(baseUrl, protocol);
   const signal = AbortSignal.timeout(8000);
   try {
@@ -344,12 +356,25 @@ export async function fetchAiModels(
     }
 
     const data = (await response.json()) as
-      { data?: unknown } | unknown[] | null;
-    const items = Array.isArray(data) ? data : data?.data;
+      { data?: unknown; models?: unknown } | unknown[] | null;
+    const items = Array.isArray(data) ? data : (data?.data ?? data?.models);
     if (!Array.isArray(items)) {
       throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed");
     }
-    return { models: normalizeModelOptions(items, protocol, 200) };
+    // Large catalogs such as OpenRouter can list a configured model past the cap.
+    const limit = 200;
+    if (items.length > limit && savedModels?.length) {
+      const configured = new Set(savedModels.map(({ id }) => id));
+      items.sort(
+        (a, b) => Number(configured.has(b?.id)) - Number(configured.has(a?.id)),
+      );
+    }
+    return {
+      models: withCatalogWindows(
+        baseUrl,
+        normalizeModelOptions(items, protocol, limit),
+      ),
+    };
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if (signal.aborted) {
@@ -389,20 +414,37 @@ function normalizeModelOptions(
     type?: unknown;
     sub_type?: unknown;
     display_name?: unknown;
+    displayName?: unknown;
     name?: unknown;
     contextWindow?: unknown;
     context_window?: unknown;
     context_length?: unknown;
+    max_context_length?: unknown;
+    max_context_tokens?: unknown;
     inputTokenLimit?: unknown;
+    outputTokenLimit?: unknown;
     max_input_tokens?: unknown;
     maxOutputTokens?: unknown;
     max_output_tokens?: unknown;
     max_tokens?: unknown;
-    top_provider?: { max_completion_tokens?: unknown };
+    top_provider?: {
+      context_length?: unknown;
+      max_completion_tokens?: unknown;
+    };
   } | null)[]) {
-    const id = typeof item?.id === "string" ? item.id.trim() : "";
+    const id =
+      typeof item?.id === "string"
+        ? item.id.trim()
+        : typeof item?.name === "string" && item.name.startsWith("models/")
+          ? item.name.slice("models/".length)
+          : "";
     if (!id || seen.has(id)) continue;
-    const label = [item?.label, item?.display_name, item?.name]
+    const label = [
+      item?.label,
+      item?.display_name,
+      item?.displayName,
+      item?.id ? item.name : undefined,
+    ]
       .map((value) => (typeof value === "string" ? value.trim() : ""))
       .find((value) => value && value !== id);
     const option: QuitAdviceModelOption = label ? { id, label } : { id };
@@ -423,6 +465,9 @@ function normalizeModelOptions(
         item?.contextWindow,
         item?.context_window,
         item?.context_length,
+        item?.max_context_length,
+        item?.max_context_tokens,
+        item?.top_provider?.context_length,
       );
       const inputTokenLimit = positiveTokenLimit(
         item?.inputTokenLimit,
@@ -430,6 +475,7 @@ function normalizeModelOptions(
       );
       const maxOutputTokens = positiveTokenLimit(
         item?.maxOutputTokens,
+        item?.outputTokenLimit,
         item?.max_output_tokens,
         protocol === "anthropic" ? item?.max_tokens : undefined,
         item?.top_provider?.max_completion_tokens,

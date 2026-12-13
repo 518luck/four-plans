@@ -264,6 +264,8 @@ export async function sendAiChatMessage(
   signal?: AbortSignal,
   onDelta?: (text: string) => void,
 ): Promise<AiChatSendResponse> {
+  const startedAt = performance.now();
+  let firstTextMs: number | undefined;
   const content = boundedText(body.content, 4000, "消息");
   const requestId = body.requestId === undefined ? null : text(body.requestId);
   if (requestId !== null && !/^[a-f0-9]{32}$/.test(requestId))
@@ -337,7 +339,13 @@ export async function sendAiChatMessage(
     model: chatModel,
     prompt: content,
     signal,
-    onDelta,
+    onDelta: onDelta
+      ? (text) => {
+          if (firstTextMs === undefined && text.trim())
+            firstTextMs = Math.round(performance.now() - startedAt);
+          onDelta(text);
+        }
+      : undefined,
     extensions,
     history: opening ? [{ role: "assistant", content: opening.text }] : [],
     loadContext: current
@@ -356,6 +364,10 @@ export async function sendAiChatMessage(
       : undefined,
   });
   if (signal?.aborted) cancelledSend();
+  reply.usage.timing = {
+    elapsedMs: Math.round(performance.now() - startedAt),
+    firstTextMs,
+  };
 
   const id = dailyId ?? current?.id ?? randomToken(12);
   const stamp = now.toISOString();

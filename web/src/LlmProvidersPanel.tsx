@@ -552,8 +552,15 @@ function LlmProviderForm({
               aria-label="可选模型"
             >
               {visibleTextOptions.map(
-                ({ id, label, contextWindow, inputTokenLimit }) => {
-                  const windowTokens = contextWindow ?? inputTokenLimit;
+                ({
+                  id,
+                  label,
+                  contextWindow,
+                  catalogContextWindow,
+                  inputTokenLimit,
+                }) => {
+                  const windowTokens =
+                    contextWindow ?? catalogContextWindow ?? inputTokenLimit;
                   return (
                     <Button
                       variant="ghost"
@@ -573,7 +580,11 @@ function LlmProviderForm({
                           className="llm-model-window"
                           title={`${windowTokens.toLocaleString("zh-CN")} tokens`}
                         >
-                          {contextWindow === undefined ? "最大输入" : "上下文"}{" "}
+                          {contextWindow
+                            ? "上下文"
+                            : catalogContextWindow
+                              ? "参考窗口"
+                              : "最大输入"}{" "}
                           {formatTokens(windowTokens)} tokens
                         </small>
                       )}
