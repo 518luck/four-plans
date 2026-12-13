@@ -1,19 +1,15 @@
+import type { TraceRecord } from "../../shared/trajectory";
 import type { ChatTrajectory } from "./chatTrajectory";
 import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
 import { catalogImageInput } from "./modelWindows";
 import type { ImageContent, Model } from "@earendil-works/pi-ai";
-import type { AiChatTool, ChatTokenCounts } from "../../shared/contracts";
+import type { ChatTokenCounts } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { runAgent, type TextMessage } from "./agent/loop";
 import { chatTimeout, createChatStreams } from "./chatStreams";
 import { chatUsage } from "./chatUsage";
 import { bad, HttpError } from "./domain";
-import {
-  requireLlmProvider,
-  llmOutputTokens,
-  requestLlmText,
-  type StoredLlmProvider,
-} from "./llm";
+import { llmOutputTokens, requestLlmText, type StoredLlmProvider } from "./llm";
 
 const replyTokens = 2048;
 
@@ -97,66 +93,42 @@ export function createChatModel(
 
   const summaries: (ChatTokenCounts | undefined)[] = [];
 
-  async function prepareSummary(
-    db: Pick<D1Database, "prepare">,
-    tool: AiChatTool,
+  async function summarize(
+    system: string,
+    user: string,
+    maxTokens: number,
+    compaction: NonNullable<TraceRecord["compaction"]>,
+    signal?: AbortSignal,
   ) {
-    const system = tool.extension!.prompt;
-    const target = tool.binding?.model ?? modelId;
-    const providerId = tool.binding?.providerId ?? provider.id;
-    const failed = (error: unknown) =>
-      trajectory?.auxiliary(
-        "compacted",
-        target,
-        providerId,
-        system,
-      )(undefined, undefined, error);
-    let connection = provider;
-    if (tool.binding) {
-      try {
-        connection = await requireLlmProvider(db, tool.binding);
-      } catch (error) {
-        failed(error);
-        if (error instanceof HttpError) return;
-        throw error;
-      }
-    }
-    const budget = chatModelLimits(connection, target);
-    async function summarize(
-      user: string,
-      maxTokens: number,
-      signal?: AbortSignal,
-    ) {
-      const settle = trajectory?.auxiliary(
-        "compacted",
-        target,
-        providerId,
+    const settle = trajectory?.auxiliary(
+      "compacted",
+      modelId,
+      provider.id,
+      system,
+      user,
+      compaction,
+    );
+    let counts: ChatTokenCounts | undefined;
+    try {
+      const output = await requestLlmText(provider, modelId, {
         system,
         user,
-      );
-      let counts: ChatTokenCounts | undefined;
-      try {
-        const output = await requestLlmText(connection, target, {
-          system,
-          user,
-          maxTokens,
-          signal,
-          maxOutputTokens: budget.maxOutputTokens,
-          timeoutMs: 8000,
-          onOptions: settle?.options,
-          onUsage: (usage) => {
-            counts = usage;
-            summaries.push(usage);
-          },
-        });
-        settle?.(output, counts);
-        return output;
-      } catch (error) {
-        settle?.(undefined, counts, error);
-        throw error;
-      }
+        maxTokens,
+        signal,
+        maxOutputTokens: limits.maxOutputTokens,
+        timeoutMs: 8000,
+        onOptions: settle?.options,
+        onUsage: (usage) => {
+          counts = usage;
+          summaries.push(usage);
+        },
+      });
+      settle?.(output, counts);
+      return output;
+    } catch (error) {
+      settle?.(undefined, counts, error);
+      throw error;
     }
-    return { system, inputTokens: budget.inputTokens, summarize, failed };
   }
 
   async function respond({
@@ -247,7 +219,7 @@ export function createChatModel(
     imageInput,
     inputTokens: limits.inputTokens,
     prepareHistory,
-    prepareSummary,
+    summarize,
     respond,
   };
 }

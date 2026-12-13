@@ -299,8 +299,11 @@ export function Inspector({
           cell.kind === "generate_title"
             ? "普通聊天首轮回答完成"
             : cell.kind === "compacted"
-              ? "历史消息达到压缩阈值"
+              ? (cell.compaction?.trigger ?? "历史消息达到压缩阈值")
               : undefined,
+        本批输入: cell.compaction && cell.compaction.batch + " 条消息或片段",
+        计划保留:
+          cell.compaction && "最近 " + cell.compaction.retained + " 条原文",
         执行方式: extensionName(cell.kind) ? "系统自动执行" : undefined,
         提供方: cell.provider,
         模型: cell.model,

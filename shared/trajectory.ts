@@ -35,6 +35,7 @@ export interface TraceRecord {
   tools?: string[];
   prompt?: string;
   instruction?: string;
+  compaction?: { trigger: string; retained: number; batch: number };
   source?: string;
 }
 

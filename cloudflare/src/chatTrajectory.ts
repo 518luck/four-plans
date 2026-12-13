@@ -276,6 +276,7 @@ export function createTrajectory(
     provider: string,
     instruction: string,
     prompt?: string,
+    compaction?: TraceRecord["compaction"],
   ) {
     if (!records.length) addInput();
     const record = add(kind, "", {
@@ -284,6 +285,7 @@ export function createTrajectory(
       provider,
       instruction,
       prompt: prompt && limited(prompt),
+      compaction,
       step: kind === "generate_title" ? step + 1 : step,
     });
     function settle(

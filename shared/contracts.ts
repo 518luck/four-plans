@@ -242,13 +242,14 @@ export const AI_CHAT_ROLE_LIMITS = {
 } as const;
 export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
 export type AiChatToolMode = "on_demand" | "auto" | "off";
-export type ChatExtensionName = "generate_title" | "compact_context";
 export interface AiChatTool {
-  extension?: {
-    name: ChatExtensionName;
-    prompt: string;
-    defaultPrompt: string;
-  };
+  extension?:
+    | { name: "compact_context" }
+    | {
+        name: "generate_title";
+        prompt: string;
+        defaultPrompt: string;
+      };
   name: string;
   label: string;
   description: string;
@@ -257,8 +258,8 @@ export interface AiChatTool {
 }
 export type AiChatToolPatch =
   | { name: string; mode: AiChatToolMode }
-  | { name: ChatExtensionName; prompt: string }
-  | ({ name: ChatExtensionName } & ChatModelBinding);
+  | { name: "generate_title"; prompt: string }
+  | ({ name: "generate_title" } & ChatModelBinding);
 export interface AiChatSkillMetadata {
   name: string;
   description: string;

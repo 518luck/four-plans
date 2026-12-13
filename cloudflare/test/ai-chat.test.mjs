@@ -1296,8 +1296,19 @@ test("chat uses the selected model window instead of the fixed message count", a
     model: "small-window",
     content: "用窗口更小的模型继续",
   });
-  assert.equal(requests.length, 19);
-  const [summary, reply] = requests.slice(-2);
+  const batches = requests.slice(17, -1);
+  assert.ok(batches.length > 1);
+  const summary = batches[0], reply = requests.at(-1);
+  const source = requests.slice(0,17).flatMap(({messages}) => [messages.at(-1).content, "收到。"]);
+  const compressed = batches.flatMap(({messages}, index) => {
+    const input = JSON.parse(messages[1].content);
+    if (index) assert.equal(input.previousSummary.trim(), "较早约定的摘要。");
+    return input.messages.map(m => m.content);
+  });
+  const retained = reply.messages.slice(1,-1);
+  assert.ok(retained.length > 2);
+  assert.equal(retained[0].role, "user");
+  assert.deepEqual([...compressed, ...retained.map(m => m.content)], source);
   assert.match(summary.messages[0].content, /^压缩当前聊天的历史/);
   assert.equal(summary.model, "small-window");
   assert.equal(JSON.parse(summary.messages[1].content).messages[0].content, original);
@@ -1877,11 +1888,13 @@ test("compaction respects the input budget after escaping old messages", async (
     content: "举个例子。",
   });
   await json(f, "POST", sendPath, { sessionId: session.id, content: "继续。" });
-  assert.ok(
-    requests.some((messages) =>
-      messages[0].content.startsWith("压缩当前聊天的历史"),
-    ),
-  );
+  const fragments = requests.slice(1, -1).flatMap((messages) => {
+    assert.match(messages[0].content, /^压缩当前聊天的历史/);
+    return JSON.parse(messages[1].content).messages;
+  });
+  assert.ok(fragments.length > 2);
+  assert.equal(fragments[0].content, "举个例子。");
+  assert.equal(fragments.slice(1).map(m => m.content).join(""), quoteText);
   for (const messages of requests) {
     const total = messages.reduce((n, m) => n + messageTokens(m.content), 64);
     assert.ok(total <= limit, `estimated ${total} exceeds ${limit}`);

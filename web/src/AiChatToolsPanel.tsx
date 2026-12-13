@@ -80,9 +80,11 @@ const toolDetails: Record<
   compact_context: {
     Icon: Minimize2,
     scope:
-      "普通聊天和多云的旧摘要及筛选后的较早消息将发送给所选模型。输入字段为 previousSummary 和 messages。",
-    condition: "接近上下文预算时自动执行。压缩失败会保留旧摘要和近期消息。",
-    example: "长对话中继续讨论先前的计划。",
+      "仅处理当前会话的旧摘要和较早消息。聊天模型按目标、事实与偏好、约束、进展、决定和下一步更新摘要。完整记录仍可在聊天中查看。",
+    condition:
+      "每次发送前检查输入预算，预留 20%（最多 16,384 Token）。预算未知时，历史超过 24 条或预计输入超过 12,000 Token 就会触发。",
+    example:
+      "从最新一轮往前保留完整对话，目标为输入预算的一半，最多 20,000 Token。预算未知时最多保留 12 条。压缩失败时保留旧摘要和能放下的近期原文。",
   },
   generate_title: {
     Icon: TextCursorInput,
@@ -128,12 +130,19 @@ function ToolDetails({
               </dd>
             </div>
             <div className="grid gap-1">
-              <dt className="font-medium">提问示例</dt>
+              <dt className="font-medium">
+                {tool.name === "compact_context" ? "原文保留规则" : "提问示例"}
+              </dt>
               <dd className="leading-relaxed text-muted-foreground">
                 {details.example}
               </dd>
             </div>
           </dl>
+        )}
+        {tool.name === "compact_context" && (
+          <p className="rounded-lg bg-muted p-3 text-sm leading-relaxed">
+            始终跟随当前聊天模型。打开聊天轨迹中的「上下文压缩」，可查看触发条件、保留条数、实际提示词和生成的摘要。
+          </p>
         )}
         {children}
       </div>
@@ -203,7 +212,7 @@ function PromptEditor({
   disabled,
   save,
 }: {
-  extension: NonNullable<AiChatTool["extension"]>;
+  extension: Extract<AiChatTool["extension"], { name: "generate_title" }>;
   disabled: boolean;
   save: (patch: AiChatToolPatch) => Promise<void>;
 }) {
@@ -321,7 +330,7 @@ export default function AiChatToolsPanel({
         <h1 id={headingId}>{extensions ? "系统扩展" : "内置工具"}</h1>
         <p>
           {extensions
-            ? "系统在满足条件时自动调用模型。点击卡片可选择模型、编辑提示词。模型和开关自动保存。"
+            ? "点击卡片可配置标题生成，或查看系统如何自动压缩上下文。"
             : "普通聊天和多云按需查询记录与会话附件。修改自动保存，从下一条消息起生效。"}
         </p>
         {!detail && savingMessage}
@@ -379,16 +388,20 @@ export default function AiChatToolsPanel({
                 }
               >
                 <p id={`${headingId}-${name}`}>{description}</p>
-                {tool.extension && (
-                  <p className="mt-2 break-all">
-                    {tool.binding
-                      ? tool.binding.providerId + " · " + tool.binding.model
-                      : "跟随聊天模型"}{" "}
-                    ·{" "}
-                    {tool.extension.prompt === tool.extension.defaultPrompt
-                      ? "默认提示词"
-                      : "自定义提示词"}
-                  </p>
+                {tool.extension?.name === "compact_context" ? (
+                  <p className="mt-2">跟随聊天模型 · 系统管理</p>
+                ) : (
+                  tool.extension && (
+                    <p className="mt-2 break-all">
+                      {tool.binding
+                        ? tool.binding.providerId + " · " + tool.binding.model
+                        : "跟随聊天模型"}{" "}
+                      ·{" "}
+                      {tool.extension.prompt === tool.extension.defaultPrompt
+                        ? "默认提示词"
+                        : "自定义提示词"}
+                    </p>
+                  )
                 )}
               </ChatCatalogCard>
             );
@@ -399,14 +412,14 @@ export default function AiChatToolsPanel({
       )}
       {visible && detail && (
         <ToolDetails tool={detail} onClose={() => setDetailName(undefined)}>
-          {detail.extension && (
+          {detail.extension?.name === "generate_title" && (
             <FieldGroup>
               <ExtensionModelSelect
                 config={config}
                 binding={detail.binding}
                 disabled={saving || detail.mode === "off"}
                 onChange={(next) =>
-                  void save({ name: detail.extension!.name, ...next })
+                  void save({ name: "generate_title", ...next })
                 }
               />
               <PromptEditor
