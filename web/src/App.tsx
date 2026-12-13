@@ -1,7 +1,9 @@
 import { beijingDate } from "../../shared/planDates.mts";
+import { personalities } from "../../shared/mascotPersonalities.mts";
 import { dateLabel } from "./dateLabels";
 import { Progress, ProgressValue } from "@/components/ui/progress";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardContent,
@@ -1251,6 +1253,15 @@ export default function App() {
                     : undefined
                 }
               />
+              {mascotSettings.selectedPersonality && (
+                <Badge
+                  variant="secondary"
+                  className="pointer-events-none absolute top-full left-1/2 h-4.5 min-w-9 -translate-x-1/2 -translate-y-2 px-1 shadow-xs ring-1 ring-foreground/10"
+                >
+                  <span className="sr-only">当前性格：</span>
+                  {personalities[mascotSettings.selectedPersonality].label}
+                </Badge>
+              )}
             </div>
           }
           onResetView={resetView}

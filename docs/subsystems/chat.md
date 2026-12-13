@@ -14,7 +14,7 @@
 
 ## 多云对话的助手信息
 
-[工作区左上角](../../web/src/App.tsx)只显示助手头像。在 AI 聊天中点头像可打开助手对话。更换助手角色可从对话的「助手信息」或「助手配置」进入。
+[工作区左上角](../../web/src/App.tsx)在助手头像下方显示当前聊天性格。标签读取 [useMascotSettings](../../web/src/useMascotSettings.ts) 的 `selectedPersonality`，设置尚未读到时不显示，切换时随选择更新，保存失败时恢复原值。在 AI 聊天中点头像可打开助手对话。更换助手角色可从对话的「助手信息」或「助手配置」进入。
 
 [助手信息](../../web/src/MascotChatProfile.tsx)只在多云对话中显示。顶栏按钮与[快捷导航](../../web/src/SidebarQuickRail.tsx)的「个人设置」使用同一图标。点击时卡片从右侧滑入，收起时向右滑出。开启「减少动态效果」后直接切换。
 
