@@ -1,10 +1,11 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { History, Plus, Trash2 } from "lucide-react";
 import { TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import type { SavingsEntry } from "../../shared/contracts";
 import SavingsQuickEntry, { CategoryIcon } from "./SavingsQuickEntry";
+import Modal from "./Modal";
 import SelectField from "./SelectField";
 import { dateLabel } from "./dateLabels";
 import { groupByDay, money } from "./savings";
@@ -18,6 +19,7 @@ const filters = [
 
 export default function SavingsLedger({
   pending,
+  chart,
   overview,
   settings,
   onStartEntry,
@@ -30,6 +32,7 @@ export default function SavingsLedger({
   onDelete,
 }: {
   pending: ReactNode;
+  chart: ReactNode;
   overview: ReactNode;
   settings: ReactNode;
   onStartEntry: () => void;
@@ -41,6 +44,7 @@ export default function SavingsLedger({
   onEdit: (item: SavingsEntry) => void;
   onDelete: (item: SavingsEntry) => void;
 }) {
+  const [showRecent, setShowRecent] = useState(false);
   const amountRef = useRef<HTMLInputElement>(null);
   const [pickedDate, setPickedDate] = useState("");
   const date = pickedDate || defaultDate;
@@ -60,7 +64,10 @@ export default function SavingsLedger({
         <button
           className="savings-row min-w-0 flex-1"
           type="button"
-          onClick={() => onEdit(item)}
+          onClick={() => {
+            setShowRecent(false);
+            onEdit(item);
+          }}
         >
           <span className="savings-icon" data-kind={item.kind}>
             <CategoryIcon category={item.category} />
@@ -101,7 +108,10 @@ export default function SavingsLedger({
           className="text-muted-foreground hover:text-destructive"
           title="删除收支"
           aria-label={`删除${item.category} ${money(item.amountCents)}`}
-          onClick={() => onDelete(item)}
+          onClick={() => {
+            setShowRecent(false);
+            onDelete(item);
+          }}
         >
           <Trash2 />
         </Button>
@@ -115,6 +125,17 @@ export default function SavingsLedger({
         <div className="savings-grid savings-dashboard">
           <div className="savings-ledger min-w-0">
             <SavingsQuickEntry
+              recent={
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => setShowRecent(true)}
+                >
+                  <History data-icon="inline-start" />
+                  最近记录
+                </Button>
+              }
               amountRef={amountRef}
               date={date}
               today={today}
@@ -126,21 +147,23 @@ export default function SavingsLedger({
                 onSaved(date.slice(0, 7));
               }}
             />
-            <section className="savings-recent" aria-label="最近记录">
-              <h2 className="savings-section-title">最近记录</h2>
-              {entries.length ? (
-                <div key={entries[0].id} className="savings-scroll">
-                  {entries.map((item) => renderEntry(item, true))}
-                </div>
-              ) : (
-                <p className="text-muted-foreground">所选月份暂无收支记录。</p>
-              )}
-            </section>
           </div>
           {pending}
+          {chart}
           <div className="savings-summary min-w-0">{overview}</div>
         </div>
       </TabsContent>
+      {showRecent && (
+        <Modal title="最近记录" onClose={() => setShowRecent(false)}>
+          <div className="savings-recent overflow-y-auto p-4 text-sm">
+            {entries.length ? (
+              entries.map((item) => renderEntry(item, true))
+            ) : (
+              <p className="text-muted-foreground">所选月份暂无收支记录。</p>
+            )}
+          </div>
+        </Modal>
+      )}
       <TabsContent value="settings">
         <div className="savings-grid">
           <section className="savings-details">

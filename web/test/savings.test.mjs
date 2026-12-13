@@ -12,6 +12,7 @@ import {
   salaryRates,
   secondsToday,
   shiftMonth,
+  spendingSeries,
   summarizeMonth,
 } from "../src/savings.ts";
 
@@ -146,4 +147,20 @@ test("rule amounts accept multiple choices in cents without changing their order
   assert.equal(readAmountOptions([], ""), null);
   for (const invalid of ["10,0", "-1", "10.123", "12元"])
     assert.equal(readAmountOptions([100], invalid), null);
+});
+
+test("monthly chart keeps missing months on the time axis across year boundaries", () => {
+  const series = spendingSeries("2026-02", [
+    { month: "2025-12", amountCents: 101 },
+  ]);
+  assert.equal(series.length, 12);
+  assert.equal(series[0].month, "2025-03");
+  assert.deepEqual(series.slice(-3), [
+    { month: "2025-12", amountCents: 101 },
+    { month: "2026-01", amountCents: 0 },
+    { month: "2026-02", amountCents: 0 },
+  ]);
+  assert.deepEqual(spendingSeries("0001-01", []), [
+    { month: "0001-01", amountCents: 0 },
+  ]);
 });

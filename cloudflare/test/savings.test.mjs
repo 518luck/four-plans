@@ -38,6 +38,7 @@ test("savings requires a session and keeps the ledger separate from deposits, sa
   await f.setup();
   assert.deepEqual(await read(f), {
     month: "2026-10",
+    monthlyExpenses: [],
     pending: [],
     rules: [],
     entries: [],
@@ -197,6 +198,7 @@ test("reject invalid dates, fractional cents, mismatched income and expense type
   await write(f, "POST", "/salary", { ...salary, amountCents: 0 }, 400);
   assert.deepEqual(await read(f), {
     month: "2026-10",
+    monthlyExpenses: [],
     pending: [],
     rules: [],
     entries: [],
@@ -334,4 +336,29 @@ test("expense rules produce a checklist, only confirmed actuals change the ledge
   });
   assert.deepEqual((await read(f)).entries, posted.entries);
   assert.equal((await read(f)).pending.length, 1);
+});
+
+test("monthly spending includes only posted expenses in the twelve months ending at the selected month", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  for (const date of ["2025-10-31", "2025-11-01", "2026-10-13"])
+    await write(f, "POST", "/entries", { ...entry, date });
+  await write(f, "POST", "/entries", {
+    ...entry,
+    kind: "fixed",
+    amountCents: 101,
+  });
+  await write(f, "POST", "/entries", {
+    ...entry,
+    kind: "income",
+    category: "工资",
+  });
+  assert.deepEqual((await read(f)).monthlyExpenses, [
+    { month: "2025-11", amountCents: 1799 },
+    { month: "2026-10", amountCents: 1900 },
+  ]);
+  assert.deepEqual((await read(f, "2026-09")).monthlyExpenses, [
+    { month: "2025-10", amountCents: 1799 },
+    { month: "2025-11", amountCents: 1799 },
+  ]);
 });

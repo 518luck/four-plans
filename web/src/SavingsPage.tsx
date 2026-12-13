@@ -10,6 +10,7 @@ import DatePicker from "./DatePicker";
 import SalaryClock from "./SalaryClock";
 import SavingsEditor, { type SavingsEditorTarget } from "./SavingsEditor";
 import { PendingExpenses, SavingsRules } from "./SavingsRules";
+import SpendingChart from "./SpendingChart";
 import SavingsLedger from "./SavingsLedger";
 import {
   MonthOverview,
@@ -158,6 +159,13 @@ export default function SavingsPage({
                   reload();
                   onNotify("已确认入账");
                 }}
+              />
+            }
+            chart={
+              <SpendingChart
+                month={month}
+                today={today}
+                expenses={state.monthlyExpenses}
               />
             }
             overview={<MonthOverview summary={summary} />}

@@ -713,6 +713,7 @@ export interface SavingsRule {
 }
 
 export interface SavingsState {
+  monthlyExpenses: { month: string; amountCents: number }[];
   rules: SavingsRule[];
   pending: { ruleId: number; date: string }[];
   month: string;

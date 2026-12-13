@@ -2802,7 +2802,6 @@ summary {
   overflow-wrap: anywhere;
 }
 .savings-summary section,
-.savings-recent,
 .savings-pending,
 .savings-details {
   min-width: 0;
@@ -3138,19 +3137,70 @@ summary {
     font-size: 24px;
   }
 }
-/* 左侧表单下方留给最近记录，右侧上下等高。 */
-.savings-ledger {
+.spending-chart {
+  container: spending / inline-size;
   display: flex;
   flex-direction: column;
+  gap: 24px;
+  min-width: 0;
 }
-.savings-quick {
-  flex-shrink: 0;
+.spending-plot {
+  display: flex;
+  flex: 1;
+  gap: 10px;
+  min-height: 100px;
+  margin: 0 4px 28px;
+  color: var(--secondary);
+  font-size: 12px;
 }
-.savings-recent {
-  min-height: 0;
-  margin-top: 12px;
-  padding-top: 16px;
-  border-top: 1px solid var(--border);
+.spending-scale {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: end;
+  line-height: 0;
+}
+.spending-bars {
+  display: flex;
+  position: relative;
+  flex: 1;
+  border-block: 1px solid var(--border);
+}
+.spending-bars::before {
+  content: "";
+  position: absolute;
+  inset: 50% 0 auto;
+  border-top: 1px dashed var(--border);
+}
+.spending-bars button {
+  position: relative;
+  flex: 1;
+  display: flex;
+  align-items: end;
+  justify-content: center;
+}
+.spending-column {
+  width: min(56%, 38px);
+  border-radius: 4px 4px 0 0;
+  background: var(--savings-fixed);
+}
+.spending-label {
+  position: absolute;
+  top: calc(100% + 8px);
+  white-space: nowrap;
+}
+.spending-bars button[data-highlight="true"] {
+  color: var(--savings-warm);
+  font-weight: 600;
+  background: color-mix(in srgb, var(--savings-warm) 7%, transparent);
+}
+.spending-bars button[data-highlight="true"] .spending-column {
+  background: var(--savings-variable);
+}
+@container spending (width < 460px) {
+  .spending-label span {
+    display: none;
+  }
 }
 .savings-scroll {
   position: relative;
@@ -3197,9 +3247,6 @@ summary {
       height: 75dvh;
     }
   }
-  .savings-dashboard > .savings-ledger {
-    grid-row: span 2;
-  }
   .savings-dashboard::before,
   .savings-dashboard::after {
     content: "";
@@ -3208,8 +3255,7 @@ summary {
     pointer-events: none;
   }
   .savings-dashboard::before {
-    grid-column: 2;
-    inset: 50% 0 auto calc(var(--column-gap) / -2);
+    inset: 50% 0 auto;
     height: 1px;
   }
   .savings-dashboard::after {
@@ -3231,6 +3277,10 @@ summary {
   .savings-scroll {
     max-height: 38dvh;
   }
+  .spending-chart {
+    height: clamp(240px, 34dvh, 340px);
+  }
+  .spending-chart,
   .savings-pending,
   .savings-summary {
     padding-top: 20px;

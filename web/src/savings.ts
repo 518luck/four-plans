@@ -65,6 +65,23 @@ export function shiftMonth(month: string, step: number) {
   return date.toISOString().slice(0, 7);
 }
 
+export function spendingSeries(
+  month: string,
+  expenses: SavingsState["monthlyExpenses"],
+) {
+  const totals = new Map(expenses.map((row) => [row.month, row.amountCents]));
+  const months = [];
+  for (
+    let current = month;
+    months.length < 12;
+    current = shiftMonth(current, -1)
+  ) {
+    months.unshift({ month: current, amountCents: totals.get(current) ?? 0 });
+    if (current === "0001-01") break;
+  }
+  return months;
+}
+
 export function daysInMonth(month: string) {
   const date = new Date(month + "-01");
   date.setUTCMonth(date.getUTCMonth() + 1, 0);

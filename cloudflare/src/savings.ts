@@ -76,31 +76,43 @@ async function loadSavings(
   const start = `${month}-01`;
   parseDate(start);
   if (start > today) bad("请选择本月或更早的月份");
-  const [entries, assets, salary, checklist] = await Promise.all([
-    db
-      .prepare(
-        `SELECT id, date, kind, category, note, amount_cents AS amountCents, version
+  const end = month === today.slice(0, 7) ? today : month + "-31";
+  const [entries, assets, salary, checklist, monthlyExpenses] =
+    await Promise.all([
+      db
+        .prepare(
+          `SELECT id, date, kind, category, note, amount_cents AS amountCents, version
        FROM savings_entries WHERE date BETWEEN ? AND ?
        ORDER BY date DESC, id DESC`,
-      )
-      .bind(start, month === today.slice(0, 7) ? today : `${month}-31`)
-      .all<SavingsEntry>(),
-    db
-      .prepare(
-        `SELECT id, name, kind, amount_cents AS amountCents, version
+        )
+        .bind(start, end)
+        .all<SavingsEntry>(),
+      db
+        .prepare(
+          `SELECT id, name, kind, amount_cents AS amountCents, version
        FROM savings_assets ORDER BY kind, id DESC`,
-      )
-      .all<SavingsAsset>(),
-    db
-      .prepare(
-        "SELECT amount_cents AS amountCents, payday, version FROM savings_salary",
-      )
-      .first<SavingsSalary>(),
-    loadPending(db, month, today),
-  ]);
+        )
+        .all<SavingsAsset>(),
+      db
+        .prepare(
+          "SELECT amount_cents AS amountCents, payday, version FROM savings_salary",
+        )
+        .first<SavingsSalary>(),
+      loadPending(db, month, today),
+      db
+        .prepare(
+          `SELECT substr(date, 1, 7) AS month, SUM(amount_cents) AS amountCents
+      FROM savings_entries
+      WHERE date BETWEEN date(?, '-11 months') AND ? AND kind != 'income'
+      GROUP BY month ORDER BY month`,
+        )
+        .bind(start, end)
+        .all<SavingsState["monthlyExpenses"][number]>(),
+    ]);
   return {
     month,
     ...checklist,
+    monthlyExpenses: monthlyExpenses.results,
     entries: entries.results,
     assets: assets.results,
     salary,
