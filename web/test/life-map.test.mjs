@@ -5,6 +5,7 @@ import {
   dayNumber,
   byDate,
   zoomAt,
+  visibleStops,
 } from "../src/life-map/geometry.ts";
 import { sampleRoad } from "../src/life-map/paintMap.ts";
 
@@ -49,4 +50,22 @@ test("valley turns reach the flag bases and widen toward the foreground", () => 
   assert.deepEqual(road.at(-1).slice(0, 2), [150, 242]);
   assert.ok(road.at(-1)[2] > road[0][2] * 3);
   assert.ok(road.some(([x], i) => i && x < road[i - 1][0]));
+});
+
+test("the drawing window keeps both connecting flags and only the visible group of same-day stops", () => {
+  const flags = [
+    "2025-01-01",
+    "2026-04-10",
+    "2026-05-01",
+    "2026-05-01",
+    "2026-05-31",
+    "2026-08-01",
+    "2027-01-01",
+  ].map((targetOn, id) => ({ targetOn, id }));
+  const ids = (date, span) =>
+    visibleStops(flags, dayNumber(date), span).map((f) => f.id);
+  assert.deepEqual(ids("2026-05-01", 30), [1, 2, 3, 4, 5]);
+  assert.deepEqual(ids("2026-06-01", 30), [4, 5]);
+  assert.deepEqual(ids("2024-05-01", 30), [0]);
+  assert.deepEqual(ids("2028-01-01", 30), [6]);
 });

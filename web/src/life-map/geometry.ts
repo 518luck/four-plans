@@ -31,3 +31,23 @@ export function zoomAt(
     spans[clamp(spans.indexOf(span) + direction, 0, spans.length - 1)];
   return { left: left + (span - next) * ratio, span: next };
 }
+
+// The road may cross the entire window with both endpoints outside it.
+export function visibleStops(flags: LifeMapFlag[], left: number, span: number) {
+  function lowerBound(day: number) {
+    let lo = 0,
+      hi = flags.length;
+    while (lo < hi) {
+      const mid = Math.floor((lo + hi) / 2);
+      if (dayNumber(flags[mid].targetOn) < day) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+  return flags
+    .slice(
+      Math.max(0, lowerBound(left) - 1),
+      lowerBound(Math.floor(left + span) + 1) + 1,
+    )
+    .map((f) => ({ ...f, d: dayNumber(f.targetOn) }));
+}

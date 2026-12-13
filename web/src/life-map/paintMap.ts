@@ -1,5 +1,5 @@
 import type { LifeMapFlag } from "../../../shared/contracts";
-import { clamp, day, dayNumber, isoDate } from "./geometry.ts";
+import { clamp, day, isoDate, visibleStops } from "./geometry.ts";
 
 export type Hit = {
   x: number;
@@ -58,6 +58,7 @@ export function paintMap(
   preview: boolean,
   dark: boolean,
   flags: LifeMapFlag[],
+  visibleDays: number,
 ) {
   const hits: Hit[] = [];
   const S = W / span,
@@ -171,10 +172,6 @@ export function paintMap(
       hills(u + w * 0.33, y + 8, w * 0.74, H * 0.23, ink, 0.15, i + 2);
       hills(u - w * 0.24, y + 14, w * 0.55, H * 0.16, col, 0.14, i + 5);
     }
-    if (span < 90 || W < 400) {
-      const k = season(left + span * 0.5);
-      hills(W * 0.78, H * 0.35, W * 0.42, H * 0.15, palette[k], 0.13, k);
-    }
   }
   c.lineCap = "round";
   c.lineJoin = "round";
@@ -191,7 +188,7 @@ export function paintMap(
       0.78,
     );
   }
-  const stops = flags.map((f) => ({ ...f, d: dayNumber(f.targetOn) }));
+  const stops = visibleStops(flags, left, span);
   c.save();
   c.beginPath();
   c.rect(0, 0, W, H);
@@ -230,7 +227,7 @@ export function paintMap(
   ) {
     const x = n * step - left * S,
       col = palette[season((n * step) / S)];
-    if (span <= 90) {
+    if (visibleDays <= 90) {
       hills(
         x + 26,
         H * 0.58,
@@ -472,17 +469,6 @@ export function paintMap(
       pine(x + t * w, edge(t) + 4, w * (0.15 + rand() * 0.22));
     }
   }
-  // Fade only the landscape into the workspace. Flags and ticks stay crisp.
-  const edges = c.createLinearGradient(0, 0, W, 0);
-  const inset = Math.min(0.07, 48 / W);
-  edges.addColorStop(0, "transparent");
-  edges.addColorStop(inset, ink);
-  edges.addColorStop(1 - inset, ink);
-  edges.addColorStop(1, "transparent");
-  c.globalCompositeOperation = "destination-in";
-  c.globalAlpha = 1;
-  c.fillStyle = edges;
-  c.fillRect(0, 0, W, H);
   c.restore();
   if (
     walker !== null &&
@@ -546,11 +532,11 @@ export function paintMap(
       m = month(d),
       dayNum = dt.getUTCDate(),
       first = dayNum === 1;
-    if (first || span <= 100 || dayNum % 5 === 0)
+    if (first || visibleDays <= 100 || dayNum % 5 === 0)
       line([x, H, x, H + (first ? 9 : 4)], ink, 1, 0.32);
     if (x < 24 || x > W - 24 || x - last < 45 || Math.abs(x - tx) < 44)
       continue;
-    if (first || (span <= 100 && (dayNum - 1) % interval === 0)) {
+    if (first || (visibleDays <= 100 && (dayNum - 1) % interval === 0)) {
       label(
         first
           ? m === 0

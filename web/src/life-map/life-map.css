@@ -43,11 +43,28 @@
   touch-action: pan-y;
   cursor: crosshair;
   background: transparent;
+  height: clamp(340px, 44cqw, 580px);
+}
+.map-viewport {
+  display: block;
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  --fade: min(7%, 48px);
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    #000 var(--fade),
+    #000 calc(100% - var(--fade)),
+    transparent
+  );
 }
 .map-surface canvas {
-  display: block;
-  width: 100%;
-  height: clamp(340px, 44cqw, 580px);
+  position: absolute;
+  inset: 0 auto auto 0;
+  height: 100%;
+  pointer-events: none;
+  will-change: transform;
 }
 .map-surface:focus-visible {
   outline: 2px solid var(--ring);
