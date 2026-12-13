@@ -25,7 +25,6 @@ import { Plus, Paperclip } from "lucide-react";
 import { Spinner } from "@/components/ui/spinner";
 import { importChatFile } from "./chatFileImport";
 import { useRef, useState, type ReactNode, type RefObject } from "react";
-import { chatScenes } from "./aiChatScenes";
 import type { useChatDictation } from "./useChatDictation";
 
 interface Props {
@@ -180,24 +179,6 @@ export function ChatMessageInput({
                   </DropdownMenuItem>
                 </>
               )}
-            </DropdownMenuGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>快捷提问</DropdownMenuLabel>
-              {chatScenes.map(({ title, prompt }) => (
-                <DropdownMenuItem
-                  key={title}
-                  disabled={dictation.listening}
-                  onClick={() => {
-                    onChange(value ? value + "\n" + prompt : prompt);
-                    requestAnimationFrame(() =>
-                      ref.current?.focus({ preventScroll: true }),
-                    );
-                  }}
-                >
-                  {title}
-                </DropdownMenuItem>
-              ))}
             </DropdownMenuGroup>
           </DropdownMenuContent>
         </DropdownMenu>
