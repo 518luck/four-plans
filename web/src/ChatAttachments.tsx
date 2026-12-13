@@ -80,29 +80,48 @@ function ImagePreview({
         if (!open) onClose();
       }}
     >
-      <DialogContent className="attachment-editor" showCloseButton={false}>
+      <DialogContent
+        className="attachment-preview"
+        overlayClassName="attachment-preview-overlay"
+        showCloseButton={false}
+        onClick={(event) => {
+          if (event.target === event.currentTarget) onClose();
+        }}
+      >
         <DialogTitle className="sr-only">{file.name}</DialogTitle>
+        <DialogClose
+          aria-label="关闭预览"
+          render={
+            <Button
+              variant="secondary"
+              size="icon"
+              className="absolute top-3 right-3 rounded-full"
+            />
+          }
+        >
+          <X />
+        </DialogClose>
         <div
           key={page}
-          className="min-h-0 flex-1 overflow-auto overscroll-contain px-3"
+          className="max-h-full max-w-full overflow-auto overscroll-contain"
         >
           {failed ? (
-            <p role="alert">图片加载失败，请重新打开附件。</p>
+            <p role="alert" className="rounded-lg bg-popover px-4 py-2">
+              图片加载失败，请重新打开附件。
+            </p>
           ) : (
             <button
               type="button"
-              className={
-                zoom
-                  ? "block min-h-full min-w-full cursor-zoom-out"
-                  : "block size-full cursor-zoom-in"
-              }
+              className="block w-max"
               aria-label={zoom ? "适应窗口" : "放大图片"}
               onClick={() => setZoom(!zoom)}
             >
               <img
                 alt={file.name}
                 className={
-                  zoom ? "mx-auto max-w-none" : "size-full object-contain"
+                  zoom
+                    ? "max-w-none cursor-zoom-out"
+                    : "attachment-preview-fit cursor-zoom-in"
                 }
                 src={imageSource(file, sessionId, page)}
                 onError={() => setFailed(true)}
@@ -110,36 +129,33 @@ function ImagePreview({
             </button>
           )}
         </div>
-        <div className="flex items-center justify-end gap-2 px-3 py-2 sm:px-5 sm:py-3">
-          {pages > 1 && (
-            <div className="mr-auto flex items-center gap-2">
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                disabled={page === 1}
-                aria-label="上一页"
-                onClick={() => go(page - 1)}
-              >
-                <ChevronLeft />
-              </Button>
-              <span aria-live="polite">
-                {page} / {pages}
-              </span>
-              <Button
-                type="button"
-                size="icon"
-                variant="ghost"
-                disabled={page === pages}
-                aria-label="下一页"
-                onClick={() => go(page + 1)}
-              >
-                <ChevronRight />
-              </Button>
-            </div>
-          )}
-          <DialogClose render={<Button />}>完成</DialogClose>
-        </div>
+        {pages > 1 && (
+          <div className="absolute bottom-2 flex items-center gap-2 rounded-full bg-popover px-1 py-0.5">
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              disabled={page === 1}
+              aria-label="上一页"
+              onClick={() => go(page - 1)}
+            >
+              <ChevronLeft />
+            </Button>
+            <span aria-live="polite">
+              {page} / {pages}
+            </span>
+            <Button
+              type="button"
+              size="icon"
+              variant="ghost"
+              disabled={page === pages}
+              aria-label="下一页"
+              onClick={() => go(page + 1)}
+            >
+              <ChevronRight />
+            </Button>
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   );

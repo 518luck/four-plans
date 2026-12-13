@@ -1163,6 +1163,23 @@ summary {
   background: transparent;
   box-shadow: none;
 }
+.attachment-preview-overlay {
+  --backdrop: rgb(0 0 0 / 76%);
+}
+.attachment-preview {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: none;
+  height: 100dvh;
+  padding: 56px 12px;
+  background: transparent;
+  box-shadow: none;
+}
+.attachment-preview-fit {
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 112px);
+}
 .attachment-editor {
   display: flex;
   flex-direction: column;
