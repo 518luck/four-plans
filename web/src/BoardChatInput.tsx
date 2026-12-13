@@ -16,7 +16,7 @@ import type {
 } from "../../shared/contracts";
 import ChatModelSelect from "./ChatModelSelect";
 import MascotReplyBubble, { MascotReplyPortal } from "./MascotReplyBubble";
-import { getChatModels, type ChatModelBinding } from "./aiChatModels";
+import { useChatModels, type ChatModelBinding } from "./aiChatModels";
 import { createChatStream, type ChatReply } from "./chatStream";
 import { ApiError, sendAiChatMessage } from "./api";
 import { ChatMessageInput } from "./ChatMessageInput";
@@ -73,7 +73,7 @@ export default function BoardChatInput({
   const request = useRef<AbortController | null>(null);
   const message = draft.trim();
   const hasInput = !!message || files.length > 0;
-  const models = getChatModels(
+  const models = useChatModels(
     config.available,
     config.settings,
     chosenModel,

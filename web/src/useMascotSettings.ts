@@ -1,4 +1,4 @@
-import { useEffect, useState, type RefObject } from "react";
+import { useEffect, useMemo, useState, type RefObject } from "react";
 import { isTextProvider } from "./llmProviders";
 import type {
   AiChatRole,
@@ -144,7 +144,10 @@ export function useMascotSettings(
     }
   }
 
-  const available = providers?.filter(isTextProvider) ?? [];
+  const available = useMemo(
+    () => providers?.filter(isTextProvider) ?? [],
+    [providers],
+  );
   const bound = Boolean(
     settings?.model && available.some(({ id }) => id === settings.providerId),
   );

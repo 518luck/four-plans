@@ -66,7 +66,7 @@ function WaveField3D() {
         renderer.dispose();
         renderer.forceContextLoss();
       };
-      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
       renderer.setSize(width, height);
       mount.appendChild(renderer.domElement);
 
@@ -85,8 +85,8 @@ function WaveField3D() {
       const totalDepth = zNear - zFar;
 
       const positions = new Float32Array(count * 3);
-      const baseX = new Float32Array(count);
-      const baseZ = new Float32Array(count);
+      const columnWave = new Float32Array(cols);
+      const rowWave = new Float32Array(rows);
 
       const computeBaseGrid = (w: number) => {
         let idx = 0;
@@ -94,8 +94,6 @@ function WaveField3D() {
           const z = zNear - (r / (rows - 1)) * totalDepth;
           for (let c = 0; c < cols; c++) {
             const x = (c / (cols - 1) - 0.5) * w;
-            baseX[idx] = x;
-            baseZ[idx] = z;
             positions[idx * 3] = x;
             positions[idx * 3 + 1] = 0;
             positions[idx * 3 + 2] = z;
@@ -205,11 +203,22 @@ function WaveField3D() {
       let visible = false;
       let firstFrameRendered = false;
 
-      const animate = () => {
+      let lastFrame = 0;
+      const animate = (now: number) => {
         if (disposed || !visible || document.hidden) return;
+        // Render the slow background at 30 fps, with a faster pointer response.
+        const interval = targetMouseHover ? 1000 / 60 : 1000 / 30;
+        if (lastFrame && now - lastFrame < interval - 1) {
+          animId = requestAnimationFrame(animate);
+          return;
+        }
+        const steps = lastFrame
+          ? Math.min(4, (now - lastFrame) / (1000 / 60))
+          : 1;
+        lastFrame = now;
         const elapsed = reducedMotion.matches
           ? 900
-          : performance.now() - startTime;
+          : Math.max(0, now - startTime);
         const t = elapsed * 0.0016;
 
         // Smooth intro ease: wave swells gently from 0 to full amplitude
@@ -217,9 +226,10 @@ function WaveField3D() {
         const waveEase =
           introProgress * introProgress * (3 - 2 * introProgress);
 
-        mouseX += (targetMouseX - mouseX) * 0.06;
-        mouseY += (targetMouseY - mouseY) * 0.06;
-        mouseHover += (targetMouseHover - mouseHover) * 0.08;
+        const ease = 1 - 0.94 ** steps;
+        mouseX += (targetMouseX - mouseX) * ease;
+        mouseY += (targetMouseY - mouseY) * ease;
+        mouseHover += (targetMouseHover - mouseHover) * (1 - 0.92 ** steps);
 
         // Enhanced 3D camera parallax perspective
         camera.position.x = mouseX * 1.6;
@@ -230,18 +240,19 @@ function WaveField3D() {
         const cursorWorldX = mouseX * (totalWidth * 0.45);
         const cursorWorldZ = 2.5 - (mouseY + 1.0) * 4.5;
 
-        const array = posAttr.array as Float32Array;
-
+        // Each column has the same x and each row the same z.
+        for (let i = 0; i < cols; i++)
+          columnWave[i] = Math.sin(positions[i * 3] * 0.38 + t * 1.8) * 0.32;
+        for (let i = 0; i < rows; i++)
+          rowWave[i] =
+            Math.cos(positions[i * cols * 3 + 2] * 0.52 + t * 1.4) * 0.22;
         for (let i = 0; i < count; i++) {
-          const x = baseX[i];
-          const z = baseZ[i];
-          array[i * 3] = x;
-
-          // Natural background fluid wave
+          const x = positions[i * 3],
+            z = positions[i * 3 + 2];
           let y =
-            (Math.sin(x * 0.38 + t * 1.8) * 0.32 +
-              Math.cos(z * 0.52 + t * 1.4) * 0.22 +
-              Math.sin(x * 0.22 + z * 0.32 + t * 1.0) * 0.12) *
+            (columnWave[i % cols] +
+              rowWave[Math.floor(i / cols)] +
+              Math.sin(x * 0.22 + z * 0.32 + t) * 0.12) *
             waveEase;
 
           // Interactive magnetic cursor ripple & wave swell
@@ -258,8 +269,7 @@ function WaveField3D() {
             }
           }
 
-          array[i * 3 + 1] = y;
-          array[i * 3 + 2] = z;
+          positions[i * 3 + 1] = y;
         }
         posAttr.needsUpdate = true;
 
@@ -275,7 +285,8 @@ function WaveField3D() {
 
       const syncAnimation = () => {
         cancelAnimationFrame(animId);
-        animate();
+        lastFrame = 0;
+        animate(performance.now());
       };
       const onResize = () => {
         const w = mount.clientWidth;

@@ -23,7 +23,13 @@ export async function loadBoard(
   const schedule = await loadRecurringSchedule(db, now);
   const recurringDate = date === calendarDate ? schedule.date : date;
   await generateRecurringTasks(db, now);
-  const tasks = await readTasks(db);
+  // Read only after newly generated occurrences and their tasks are committed.
+  const [tasks, plans, taskTags, reminderSettings] = await Promise.all([
+    readTasks(db),
+    listRecurringPlans(db, schedule.date),
+    listTaskTags(db),
+    loadReminderSettings(db),
+  ]);
   const taskTagRelations: TaskTagRelation[] | undefined =
     params.get("tagRelations") === "1" ? [] : undefined;
   const buckets: Record<Task["bucket"], Task[]> = {
@@ -62,7 +68,7 @@ export async function loadBoard(
   }
   const recurringPlans: Board["recurringPlans"] = [];
   const endedRecurringPlans: Board["endedRecurringPlans"] = [];
-  for (const plan of await listRecurringPlans(db, schedule.date)) {
+  for (const plan of plans) {
     if (plan.status === "stopped" || plan.end < schedule.date)
       endedRecurringPlans.push(plan);
     else recurringPlans.push(plan);
@@ -73,12 +79,12 @@ export async function loadBoard(
     recurringCutoffTime: schedule.cutoffTime,
     buckets,
     trash,
-    taskTags: await listTaskTags(db),
+    taskTags,
     taskTagRelations,
     recurringPlans,
     endedRecurringPlans,
     statistics: statistics(tasks, now),
-    reminderSettings: await loadReminderSettings(db),
+    reminderSettings,
     nextReminder,
     syncedAt: now.toISOString(),
   };

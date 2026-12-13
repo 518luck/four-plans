@@ -14,6 +14,8 @@
 
 ## 保存与冲突
 
+[日记列表](../../web/src/DiaryGallery.tsx)按卡片数据、今天和所选月份复用分组。正文预览只在内容变化时重新解析 Markdown。计划编辑器与正文编辑器在首次打开计划时并行加载。
+
 - [createPersonalDiary](../../cloudflare/src/diaryNotes.ts) 拒绝空白新稿。[创建请求唯一索引](../../cloudflare/migrations/0026_personal_diary_create_request.sql) 让相同 `requestId` 的重试取回已保存的条目。若首次提交未收到响应、重试前又修改了草稿，前端先核对首次提交，再按 ID 和版本更新。
 - [savePersonalDiary 和 saveMascotDiaryNote](../../cloudflare/src/diaryNotes.ts) 在版本冲突时返回 409，前端保留草稿。清空已保存的正文后，该条目从列表或日记墙隐藏。
 

@@ -1,4 +1,6 @@
 import {
+  lazy,
+  Suspense,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -12,10 +14,11 @@ import {
   useIsPresent,
   useReducedMotion,
 } from "motion/react";
-import ChatMarkdown from "./ChatMarkdown";
 import type { ChatReply } from "./chatStream";
 import { useChatReply } from "./useChatReply";
 import "./mascot-chat.css";
+
+const ChatMarkdown = lazy(() => import("./ChatMarkdown"));
 
 export function MascotReplyPortal({
   anchor,
@@ -127,7 +130,13 @@ export default function MascotReplyBubble({
             2;
         }}
       >
-        {opening ? frame.text : <ChatMarkdown {...frame} />}
+        {opening ? (
+          frame.text
+        ) : (
+          <Suspense fallback={frame.text}>
+            <ChatMarkdown {...frame} />
+          </Suspense>
+        )}
         {speechError && <small role="status">{speechError}</small>}
         {children}
       </div>

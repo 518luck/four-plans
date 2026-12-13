@@ -26,7 +26,7 @@ import type {
   AiChatToolPatch,
   ChatModelBinding,
 } from "../../shared/contracts";
-import { getChatModels } from "./aiChatModels";
+import { useChatModels } from "./aiChatModels";
 import { ApiError, listChatTools, updateChatTool } from "./api";
 import { matchesCatalog } from "./chatCatalog";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
@@ -162,7 +162,7 @@ function ExtensionModelSelect({
   onChange: (binding: ChatModelBinding) => void;
 }) {
   const id = useId();
-  const { groups, selected } = getChatModels(
+  const { groups, selected } = useChatModels(
     config.available,
     config.settings,
     binding ?? null,

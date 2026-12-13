@@ -42,7 +42,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   type Board,
   type Bucket,
@@ -105,32 +105,39 @@ export default function TrashPlanList({
   );
   const scrollRegion = useRef<HTMLDivElement>(null);
   const query = search.trim().toLowerCase();
-  const items: TrashRow[] = [
-    ...board.trash.map((plan): TrashRow => ({
-      source: "task",
-      plan,
-      type: plan.recurringId ? "recurring" : "normal",
-      deadline: taskDeadline(plan),
-    })),
-    ...board.endedRecurringPlans.map((plan): TrashRow => ({
-      source: "recurring",
-      plan,
-      type: "recurring",
-      deadline: plan.end,
-    })),
-  ];
-  const results = items
-    .filter(
-      (item) =>
-        (type === "all" || item.type === type) &&
-        (item.plan.title.toLowerCase().includes(query) ||
-          item.plan.notes.toLowerCase().includes(query)),
-    )
-    .sort((a, b) =>
-      newestFirst
-        ? b.deadline.localeCompare(a.deadline)
-        : a.deadline.localeCompare(b.deadline),
-    );
+  const items = useMemo<TrashRow[]>(
+    () => [
+      ...board.trash.map((plan): TrashRow => ({
+        source: "task",
+        plan,
+        type: plan.recurringId ? "recurring" : "normal",
+        deadline: taskDeadline(plan),
+      })),
+      ...board.endedRecurringPlans.map((plan): TrashRow => ({
+        source: "recurring",
+        plan,
+        type: "recurring",
+        deadline: plan.end,
+      })),
+    ],
+    [board.trash, board.endedRecurringPlans],
+  );
+  const results = useMemo(
+    () =>
+      items
+        .filter(
+          (item) =>
+            (type === "all" || item.type === type) &&
+            (item.plan.title.toLowerCase().includes(query) ||
+              item.plan.notes.toLowerCase().includes(query)),
+        )
+        .sort((a, b) =>
+          newestFirst
+            ? b.deadline.localeCompare(a.deadline)
+            : a.deadline.localeCompare(b.deadline),
+        ),
+    [items, type, query, newestFirst],
+  );
   const pageCount = Math.max(1, Math.ceil(results.length / pageSize));
   const page = Math.min(requestedPage, pageCount);
   const firstRow = (page - 1) * pageSize;

@@ -78,6 +78,8 @@
 }
 
 .diary-gallery-preview {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 118px;
   height: 148px;
   padding: 14px 15px;
   overflow: hidden;

@@ -88,6 +88,8 @@
 }
 
 .task-tag-card {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 44px;
   display: grid;
   min-height: 70px;
   grid-template-columns: minmax(0, 1fr) auto;

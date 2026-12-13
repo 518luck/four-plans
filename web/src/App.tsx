@@ -113,11 +113,9 @@ import TaskRow from "./TaskRow";
 import { useTaskDrag } from "./useTaskDrag";
 import type { TaskTagDraft } from "./TaskTagDialog";
 import BoardChatInput from "./BoardChatInput";
-import MascotSettingsPanel from "./MascotSettingsPanel";
 import StarSea from "./StarSea";
 import RecurringCutoffSettings from "./RecurringCutoffSettings";
-import RecurringPanel, { type RecurringPlanActions } from "./RecurringPanel";
-import PlanReviewPanel from "./PlanReviewPanel";
+import type { RecurringPlanActions } from "./RecurringPanel";
 import type { ChatDestination } from "./AiChatPage";
 import type { SettingsTarget } from "./SettingsPage";
 import { useSpeechSettings } from "./useSpeechSettings";
@@ -130,7 +128,7 @@ import {
   type ThemePalette,
 } from "./useThemePreferences";
 import { resetPlanWelcome } from "./usePlanOpening";
-import { clearQuitWarningCache, warmQuitWarnings } from "./quitWarningCache";
+import { clearQuitWarningCache } from "./quitWarningCache";
 
 const definitions = {
   today: {
@@ -168,7 +166,14 @@ const planCardRadius: Record<ThemePalette, number> = {
   "base-vega": 14,
   "doom-64": 0,
 };
-const TaskEditor = lazy(() => import("./TaskEditor"));
+const MascotSettingsPanel = lazy(() => import("./MascotSettingsPanel"));
+const PlanReviewPanel = lazy(() => import("./PlanReviewPanel"));
+const RecurringPanel = lazy(() => import("./RecurringPanel"));
+function loadTaskEditor() {
+  void import("./DiaryMarkdownEditor").catch(() => {});
+  return import("./TaskEditor");
+}
+const TaskEditor = lazy(loadTaskEditor);
 const TaskTagManagement = lazy(() => import("./TaskTagManagement"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
@@ -592,7 +597,7 @@ export default function App() {
   const {
     activeDrag,
     dropBucket,
-    dragPosition,
+    dragPreview,
     isDragging,
     startDrag,
     moveDrag,
@@ -664,14 +669,6 @@ export default function App() {
   useEffect(() => {
     void bootstrap();
   }, [bootstrap]);
-  useEffect(() => {
-    if (!session?.user) return;
-    const timer = window.setTimeout(() => {
-      void warmQuitWarnings("warning");
-      void warmQuitWarnings("recovery");
-    }, 1000);
-    return () => window.clearTimeout(timer);
-  }, [session?.user?.username]);
   function desktopScrollPane() {
     return window.matchMedia("(width > 900px)").matches
       ? mainContent.current
@@ -741,11 +738,13 @@ export default function App() {
       mascotSettings.selectedPersonality,
       mascotSettings.settings?.personalityOverrides,
     ).label;
+  const needsQuote = view === "board" && dailyQuote?.date !== anchor;
   useEffect(() => {
     if (!username) {
       setDailyQuote(null);
       return;
     }
+    if (!needsQuote) return;
     const controller = new AbortController();
     let active = true;
     void request<DailyQuote>("/api/quote", {
@@ -769,7 +768,7 @@ export default function App() {
       active = false;
       controller.abort();
     };
-  }, [username, anchor]);
+  }, [username, anchor, needsQuote]);
 
   async function refreshQuote() {
     if (dailyQuote?.date !== anchor || refreshingQuote) return;
@@ -824,15 +823,26 @@ export default function App() {
   useEffect(() => {
     if (!username) return;
     setSync("loading");
-    void loadBoard();
+    // Focus and visibilitychange usually arrive together when a tab returns.
+    let refreshing = false;
+    async function refreshBoard() {
+      refreshing = true;
+      try {
+        await loadBoard();
+      } finally {
+        refreshing = false;
+      }
+    }
+    void refreshBoard();
     const refresh = () => {
       if (
+        !refreshing &&
         !isDragging() &&
         !busyRef.current &&
         updatingTaskIdsRef.current.size === 0 &&
         document.visibilityState === "visible"
       )
-        void loadBoard();
+        void refreshBoard();
     };
     const interval = window.setInterval(refresh, 30000);
     window.addEventListener("focus", refresh);
@@ -844,21 +854,6 @@ export default function App() {
       document.removeEventListener("visibilitychange", refresh);
     };
   }, [isDragging, loadBoard, username]);
-
-  const canPreloadTaskEditor = view === "board" && board?.date === anchor;
-  useEffect(() => {
-    if (!canPreloadTaskEditor || !window.requestIdleCallback) return;
-    const idle = window.requestIdleCallback(() => {
-      // Load both modules together to avoid waiting for the dialog before fetching its editor.
-      void Promise.all([
-        import("./TaskEditor"),
-        import("./DiaryMarkdownEditor"),
-      ]).catch(() => {
-        // Opening a plan still uses the normal lazy-loading path.
-      });
-    });
-    return () => window.cancelIdleCallback(idle);
-  }, [canPreloadTaskEditor]);
 
   async function mutate(
     operation: () => Promise<unknown>,
@@ -1403,17 +1398,21 @@ export default function App() {
                 destination={chatDestination}
                 onDestinationOpened={() => setChatDestination(null)}
                 assistantSettings={(voiceProviderId, onManageRoles) => (
-                  <MascotSettingsPanel
-                    speechSettings={speechSettings}
-                    voiceProviderId={voiceProviderId}
-                    onManageRoles={onManageRoles}
-                    onOpenProviders={() =>
-                      openSettingsSection("llm-providers", "speech")
-                    }
-                    appearance={mascotAppearance}
-                    theme={theme}
-                    config={mascotSettings}
-                  />
+                  <Suspense
+                    fallback={<div role="status">正在打开助手配置…</div>}
+                  >
+                    <MascotSettingsPanel
+                      speechSettings={speechSettings}
+                      voiceProviderId={voiceProviderId}
+                      onManageRoles={onManageRoles}
+                      onOpenProviders={() =>
+                        openSettingsSection("llm-providers", "speech")
+                      }
+                      appearance={mascotAppearance}
+                      theme={theme}
+                      config={mascotSettings}
+                    />
+                  </Suspense>
                 )}
                 onOpenOverview={resetView}
                 onOpenProviders={() => openSettingsSection("llm-providers")}
@@ -1422,12 +1421,14 @@ export default function App() {
               />
             </Suspense>
           ) : view === "recurring" ? (
-            <RecurringPanel
-              plans={board?.recurringPlans}
-              recurringDate={board?.recurringDate ?? anchor}
-              loading={sync === "loading"}
-              {...recurringActions}
-            />
+            <Suspense fallback={<div role="status">正在打开持久计划…</div>}>
+              <RecurringPanel
+                plans={board?.recurringPlans}
+                recurringDate={board?.recurringDate ?? anchor}
+                loading={sync === "loading"}
+                {...recurringActions}
+              />
+            </Suspense>
           ) : view === "statistics" ? (
             <Suspense
               fallback={
@@ -1446,42 +1447,44 @@ export default function App() {
               />
             </Suspense>
           ) : view === "review" ? (
-            <PlanReviewPanel
-              board={currentBoard}
-              offline={sync === "offline"}
-              onRetry={() => void loadBoard()}
-              onEdit={(task) =>
-                setEditor({ bucket: task.bucket, task, fromTrash: true })
-              }
-              onRestore={(task, bucket) =>
-                void mutate(
-                  () =>
-                    request(`/api/trash/${task.id}/restore`, {
-                      method: "POST",
-                      body: jsonBody({ version: task.version, bucket }),
-                    }),
-                  "计划已恢复",
-                )
-              }
-              onRestoreRecurring={(plan, schedule) =>
-                mutate(
-                  () =>
-                    request(`/api/recurring/${plan.id}/restore`, {
-                      method: "POST",
-                      body: jsonBody({ version: plan.version, ...schedule }),
-                    }),
-                  "持久计划已恢复",
-                )
-              }
-              onPurge={setPurge}
-              onPurgeSelected={(items) =>
-                mutate(
-                  () => purgeSelectedTrash(items),
-                  `已永久删除 ${items.length} 项计划`,
-                )
-              }
-              recurringActions={recurringActions}
-            />
+            <Suspense fallback={<div role="status">正在打开回收站…</div>}>
+              <PlanReviewPanel
+                board={currentBoard}
+                offline={sync === "offline"}
+                onRetry={() => void loadBoard()}
+                onEdit={(task) =>
+                  setEditor({ bucket: task.bucket, task, fromTrash: true })
+                }
+                onRestore={(task, bucket) =>
+                  void mutate(
+                    () =>
+                      request(`/api/trash/${task.id}/restore`, {
+                        method: "POST",
+                        body: jsonBody({ version: task.version, bucket }),
+                      }),
+                    "计划已恢复",
+                  )
+                }
+                onRestoreRecurring={(plan, schedule) =>
+                  mutate(
+                    () =>
+                      request(`/api/recurring/${plan.id}/restore`, {
+                        method: "POST",
+                        body: jsonBody({ version: plan.version, ...schedule }),
+                      }),
+                    "持久计划已恢复",
+                  )
+                }
+                onPurge={setPurge}
+                onPurgeSelected={(items) =>
+                  mutate(
+                    () => purgeSelectedTrash(items),
+                    `已永久删除 ${items.length} 项计划`,
+                  )
+                }
+                recurringActions={recurringActions}
+              />
+            </Suspense>
           ) : view === "tags" ? (
             <Suspense fallback={<div role="status">正在打开标签管理…</div>}>
               <TaskTagManagement
@@ -1926,20 +1929,7 @@ export default function App() {
         </main>
       </div>
       {activeDrag && (
-        <div
-          className="drag-preview"
-          aria-hidden="true"
-          style={{
-            left: Math.min(
-              dragPosition.x + 14,
-              Math.max(8, window.innerWidth - 296),
-            ),
-            top: Math.min(
-              dragPosition.y + 14,
-              Math.max(8, window.innerHeight - 60),
-            ),
-          }}
-        >
+        <div className="drag-preview" aria-hidden="true" ref={dragPreview}>
           <GripVertical size={16} />
           <span>{activeDrag.task.title}</span>
         </div>

@@ -32,7 +32,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
-import { useRef, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { TaskTag, TaskTagRelation } from "../../shared/contracts";
 import ConfirmDialog from "./ConfirmDialog";
 import TaskTagDialog, {
@@ -84,16 +84,23 @@ export default function TaskTagManagement({
   const openTag = tags?.find((tag) => tag.id === openTagId);
   const locked = busy || saving;
   const unavailable = !tags && offline;
-  const relationsByTag = new Map<string, TaskTagRelation[]>();
-  for (const plan of relations ?? []) {
-    for (const id of plan.tagIds) {
-      const plans = relationsByTag.get(id);
-      if (plans) plans.push(plan);
-      else relationsByTag.set(id, [plan]);
+  const relationsByTag = useMemo(() => {
+    const groups = new Map<string, TaskTagRelation[]>();
+    for (const plan of relations ?? []) {
+      for (const id of plan.tagIds) {
+        const plans = groups.get(id);
+        if (plans) plans.push(plan);
+        else groups.set(id, [plan]);
+      }
     }
-  }
-  const linkedPlans = (relationsByTag.get(openTagId ?? "") ?? []).sort((a, b) =>
-    b.date.localeCompare(a.date),
+    return groups;
+  }, [relations]);
+  const linkedPlans = useMemo(
+    () =>
+      [...(relationsByTag.get(openTagId ?? "") ?? [])].sort((a, b) =>
+        b.date.localeCompare(a.date),
+      ),
+    [relationsByTag, openTagId],
   );
   const relationsStatus = offline ? (
     <Button

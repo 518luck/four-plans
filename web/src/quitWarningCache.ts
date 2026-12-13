@@ -157,7 +157,6 @@ const memoryCurrentByMode: Partial<Record<QuitWarningMode, WarningBatchState>> =
 const memoryPrefetchedByMode: Partial<
   Record<QuitWarningMode, { items: QuitWarningItem[]; totalPoolSize: number }>
 > = {};
-const warmingByMode: Partial<Record<QuitWarningMode, Promise<WarningBatchState | null>>> = {};
 const prefetchByMode: Partial<Record<QuitWarningMode, Promise<void>>> = {};
 
 export function preloadWarningImages(items: QuitWarningItem[]): Promise<void> {
@@ -256,37 +255,6 @@ export function setCurrentWarningBatch(
   return next;
 }
 
-export function warmQuitWarnings(
-  mode: QuitWarningMode = "warning",
-): Promise<WarningBatchState | null> {
-  const existing = memoryCurrentByMode[mode] || readStorage(mode);
-  if (existing && !existing.isPlaceholder) {
-    memoryCurrentByMode[mode] = existing;
-    void preloadWarningImages(existing.items);
-    if (Date.now() - existing.switchedAt < WARNING_BATCH_FRESH_MS) {
-      return Promise.resolve(existing);
-    }
-  }
-  const inflight = warmingByMode[mode];
-  if (inflight) return inflight;
-
-  const task = (async () => {
-    try {
-      const excludeIds = existing?.items.map((x) => x.id) || [];
-      const res = await getQuitWarnings(WARNING_BATCH_SIZE, excludeIds, mode);
-      if (res.items.length === 0) return null;
-      await preloadWarningImages(res.items);
-      return setCurrentWarningBatch(mode, res.items, res.totalPoolSize, Date.now());
-    } catch {
-      return null;
-    } finally {
-      delete warmingByMode[mode];
-    }
-  })();
-  warmingByMode[mode] = task;
-  return task;
-}
-
 export function getPrefetchedWarningBatch(mode: QuitWarningMode) {
   return memoryPrefetchedByMode[mode] || null;
 }
@@ -336,8 +304,6 @@ export function clearQuitWarningCache(): void {
   delete memoryCurrentByMode.recovery;
   delete memoryPrefetchedByMode.warning;
   delete memoryPrefetchedByMode.recovery;
-  delete warmingByMode.warning;
-  delete warmingByMode.recovery;
   delete prefetchByMode.warning;
   delete prefetchByMode.recovery;
   try {

@@ -1785,6 +1785,8 @@ summary {
   gap: 5px;
 }
 .task-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 24px;
   --task-title-height: 24px;
   --task-check-size: 18px;
   --task-grip-height: 24px;
@@ -1825,6 +1827,8 @@ summary {
 }
 .drag-preview {
   position: fixed;
+  left: 0;
+  top: 0;
   z-index: 150;
   display: flex;
   align-items: center;
@@ -3053,6 +3057,8 @@ summary {
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .savings-row {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 24px;
   display: flex;
   align-items: center;
   width: 100%;

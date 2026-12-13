@@ -146,18 +146,23 @@ export default function TrajectoryView({
   const [focus, setFocus] = useState<{ id: string }>();
   const selected = rows.find((row) => row.id === selection?.id);
   const { groups, byType } = useMemo(() => folding(rows), [rows]);
+  const searching = !!query.trim();
   const [index, setIndex] = useState(new Map<string, string>());
   const latest = useRef(rows);
   latest.current = rows;
   const changing = live.at(-1)?.state === "running";
   useEffect(() => {
+    if (!searching) {
+      setIndex((current) => (current.size ? new Map() : current));
+      return;
+    }
     const sync = () =>
       setIndex(new Map(latest.current.map((row) => [row.id, searchable(row)])));
     sync();
     if (!changing) return;
     const timer = setInterval(sync, 3000);
     return () => clearInterval(timer);
-  }, [changing, stored, history.limit]);
+  }, [searching, changing, stored, history.limit]);
   const hits = useMemo(() => matches(rows, query, index), [rows, query, index]);
   const visible = useMemo(
     () => ledger(rows, groups, folded, hits),

@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { modelKind } from "../../shared/modelCatalog.mts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mts";
 import type {
@@ -116,4 +117,13 @@ export function getChatModels(
     effort,
     effortLabel: effort ? effortLabels[effort] : "模型默认",
   };
+}
+
+export function useChatModels(
+  ...[available, preferred, explicit, effort]: Parameters<typeof getChatModels>
+) {
+  return useMemo(
+    () => getChatModels(available, preferred, explicit, effort),
+    [available, preferred, explicit, effort],
+  );
 }

@@ -257,3 +257,18 @@ test("a late PATCH cannot change a newly opened session after clear", () => {
   assert.equal(find(updates, "a").title, "new session");
   assert.equal(find(updates, "a").done, false);
 });
+
+test("background refresh reuses unchanged board data but never hides changed settings or tasks", () => {
+  const updates = fixture([task("a")]);
+  const before = updates.snapshot();
+  const refreshed = structuredClone(before);
+  refreshed.syncedAt = date + "T02:00:00Z";
+  updates.replace(refreshed);
+  assert.equal(updates.snapshot(), before);
+  updates.replace({ ...refreshed, recurringCutoffTime: "07:30" });
+  assert.equal(updates.snapshot().recurringCutoffTime, "07:30");
+  updates.replace(
+    board([task("a", { title: "renamed" })], { recurringCutoffTime: "07:30" }),
+  );
+  assert.equal(find(updates, "a").title, "renamed");
+});

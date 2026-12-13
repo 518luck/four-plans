@@ -49,6 +49,7 @@ import {
   useId,
   useLayoutEffect,
   useRef,
+  useMemo,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -95,7 +96,7 @@ import { ChatMessageInput } from "./ChatMessageInput";
 import ChatModelSelect from "./ChatModelSelect";
 import { ChatContextMeter, TurnUsage } from "./ChatUsage";
 import MascotChatProfile from "./MascotChatProfile";
-import { getChatModels } from "./aiChatModels";
+import { useChatModels } from "./aiChatModels";
 import { createChatStream, type ChatReply } from "./chatStream";
 import type { BoopFaceUpdate } from "./interactions";
 import { useChatDictation } from "./useChatDictation";
@@ -379,17 +380,9 @@ export default function AiChatPage({
   const messages =
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
-  const thread = pending
-    ? [
-        ...messages,
-        { role: "user" as const, id: "pending", content: pending.content },
-        { role: "assistant" as const, id: pending.id, content: pending.reply },
-      ]
-    : messages;
-
   const explicitBinding =
     session || (newOptions.providerId ? newOptions : null);
-  const models = getChatModels(
+  const models = useChatModels(
     config.available,
     config.settings,
     explicitBinding,
@@ -819,34 +812,108 @@ export default function AiChatPage({
     }
   }
 
-  async function copy({ id, content }: Pick<AiChatMessage, "id" | "content">) {
-    try {
-      await navigator.clipboard.writeText(content);
-      setCopied(id);
-    } catch {
-      setError("复制失败，请选中文字手动复制");
-    }
-  }
+  // Draft changes should not rebuild every message and attachment.
+  const threadItems = useMemo(() => {
+    const thread = pending
+      ? [
+          ...messages,
+          { role: "user" as const, id: "pending", content: pending.content },
+          {
+            role: "assistant" as const,
+            id: pending.id,
+            content: pending.reply,
+          },
+        ]
+      : messages;
 
-  function copyButton(message: Pick<AiChatMessage, "id" | "role" | "content">) {
-    const done = copied === message.id;
-    const label = done
-      ? "已复制"
-      : message.role === "user"
-        ? "复制消息"
-        : "复制回复";
-    return (
-      <Button
-        variant="ghost"
-        size="icon-xs"
-        aria-label={label}
-        title={label}
-        onClick={() => void copy(message)}
+    async function copy({
+      id,
+      content,
+    }: Pick<AiChatMessage, "id" | "content">) {
+      try {
+        await navigator.clipboard.writeText(content);
+        setCopied(id);
+      } catch {
+        setError("复制失败，请选中文字手动复制");
+      }
+    }
+
+    function copyButton(
+      message: Pick<AiChatMessage, "id" | "role" | "content">,
+    ) {
+      const done = copied === message.id;
+      const label = done
+        ? "已复制"
+        : message.role === "user"
+          ? "复制消息"
+          : "复制回复";
+      return (
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          aria-label={label}
+          title={label}
+          onClick={() => void copy(message)}
+        >
+          {done ? <Check /> : <Copy />}
+        </Button>
+      );
+    }
+
+    return thread.map((message, index) => (
+      <MessageScrollerItem
+        key={message.role === "user" ? `user-${index}` : message.id}
+        messageId={message.id}
+        scrollAnchor={message.role === "user"}
       >
-        {done ? <Check /> : <Copy />}
-      </Button>
-    );
-  }
+        {message.role === "user" ? (
+          <Message align="end">
+            <MessageContent>
+              {"attachments" in message && message.attachments && (
+                <ChatAttachments
+                  files={message.attachments}
+                  sessionId={session?.id ?? "mascot"}
+                />
+              )}
+              {message.id === "pending" &&
+                pending &&
+                pending.files.length > 0 && (
+                  <ChatAttachments pending files={pending.files} />
+                )}
+              {message.content && (
+                <>
+                  <Bubble align="end" variant="muted">
+                    <BubbleContent className="whitespace-pre-wrap">
+                      {message.content}
+                    </BubbleContent>
+                  </Bubble>
+                  <MessageFooter className="px-0">
+                    {copyButton(message)}
+                  </MessageFooter>
+                </>
+              )}
+            </MessageContent>
+          </Message>
+        ) : (
+          <AssistantReply
+            reply={message.content}
+            thinking={"model" in message ? message.thinking : undefined}
+            trace={
+              space === "chat" && !("model" in message) ? trace : undefined
+            }
+          >
+            {"model" in message && (
+              <MessageFooter>
+                {copyButton(message)}
+                <span className="truncate">{message.model}</span>
+                {message.usage && <TurnUsage usage={message.usage} />}
+              </MessageFooter>
+            )}
+          </AssistantReply>
+        )}
+      </MessageScrollerItem>
+    ));
+  }, [messages, pending, session?.id, space, trace, copied]);
 
   const modelPicker = {
     models,
@@ -1320,77 +1387,7 @@ export default function AiChatPage({
                               </Empty>
                             </MessageScrollerItem>
                           )}
-                        {thread.map((message, index) => (
-                          <MessageScrollerItem
-                            key={
-                              message.role === "user"
-                                ? `user-${index}`
-                                : message.id
-                            }
-                            messageId={message.id}
-                            scrollAnchor={message.role === "user"}
-                          >
-                            {message.role === "user" ? (
-                              <Message align="end">
-                                <MessageContent>
-                                  {"attachments" in message &&
-                                    message.attachments && (
-                                      <ChatAttachments
-                                        files={message.attachments}
-                                        sessionId={session?.id ?? "mascot"}
-                                      />
-                                    )}
-                                  {message.id === "pending" &&
-                                    pending &&
-                                    pending.files.length > 0 && (
-                                      <ChatAttachments
-                                        pending
-                                        files={pending.files}
-                                      />
-                                    )}
-                                  {message.content && (
-                                    <>
-                                      <Bubble align="end" variant="muted">
-                                        <BubbleContent className="whitespace-pre-wrap">
-                                          {message.content}
-                                        </BubbleContent>
-                                      </Bubble>
-                                      <MessageFooter className="px-0">
-                                        {copyButton(message)}
-                                      </MessageFooter>
-                                    </>
-                                  )}
-                                </MessageContent>
-                              </Message>
-                            ) : (
-                              <AssistantReply
-                                reply={message.content}
-                                thinking={
-                                  "model" in message
-                                    ? message.thinking
-                                    : undefined
-                                }
-                                trace={
-                                  space === "chat" && !("model" in message)
-                                    ? trace
-                                    : undefined
-                                }
-                              >
-                                {"model" in message && (
-                                  <MessageFooter>
-                                    {copyButton(message)}
-                                    <span className="truncate">
-                                      {message.model}
-                                    </span>
-                                    {message.usage && (
-                                      <TurnUsage usage={message.usage} />
-                                    )}
-                                  </MessageFooter>
-                                )}
-                              </AssistantReply>
-                            )}
-                          </MessageScrollerItem>
-                        ))}
+                        {threadItems}
                       </>
                     )}
                   </MessageScrollerContent>

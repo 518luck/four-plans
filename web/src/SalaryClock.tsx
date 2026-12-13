@@ -21,11 +21,18 @@ function LiveSalary({
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
     const tick = () => setNow(Date.now());
-    const timer = window.setInterval(tick, 1000);
-    document.addEventListener("visibilitychange", tick);
+    let timer: number;
+    function sync() {
+      clearInterval(timer);
+      if (document.hidden) return;
+      tick();
+      timer = window.setInterval(tick, 1000);
+    }
+    sync();
+    document.addEventListener("visibilitychange", sync);
     return () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", tick);
+      document.removeEventListener("visibilitychange", sync);
     };
   }, []);
   const seconds = secondsToday(now, today);

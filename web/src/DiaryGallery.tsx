@@ -1,7 +1,7 @@
 import { addDays } from "../../shared/planDates.mts";
 import { dateLabel } from "./dateLabels";
 import { Button } from "@/components/ui/button";
-import { useEffect, useId, useState } from "react";
+import { memo, useEffect, useId, useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
 import type { DiaryCardPage, PersonalDiaryCard } from "../../shared/contracts";
@@ -21,9 +21,13 @@ const previewOptions: MarkdownToJSX.Options = {
 };
 const sampleNote = "# 今天的记录\n\n- 记下一件完成的小事\n- 留一个想法给明天";
 
-export function DiaryPreview({ content }: { content: string }) {
+export const DiaryPreview = memo(function DiaryPreview({
+  content,
+}: {
+  content: string;
+}) {
   return <Markdown options={previewOptions}>{content}</Markdown>;
-}
+});
 
 function monthLabel(month: string) {
   return `${Number(month.slice(0, 4))} 年 ${Number(month.slice(5))} 月`;
@@ -109,7 +113,10 @@ export default function DiaryGallery({
   }, [active, month, onUnauthorized, query]);
 
   const currentMonth = today.slice(0, 7);
-  const groups = groupCards(page?.cards ?? [], today, month);
+  const groups = useMemo(
+    () => groupCards(page?.cards ?? [], today, month),
+    [page?.cards, today, month],
+  );
   const empty = page?.cards.length === 0 && !error;
 
   function changeMonth(value: string | null) {

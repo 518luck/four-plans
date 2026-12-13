@@ -1,6 +1,6 @@
 import {
   useCallback,
-  useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type PointerEvent,
@@ -31,7 +31,7 @@ export function useTaskDrag(
     active: boolean;
   } | null>(null);
   const dragPositionRef = useRef({ x: 0, y: 0 });
-  const [dragPosition, setDragPosition] = useState({ x: 0, y: 0 });
+  const dragPreview = useRef<HTMLDivElement>(null);
   const [activeDrag, setActiveDrag] = useState<{
     task: Task;
     sourceBucket: Bucket;
@@ -87,8 +87,6 @@ export function useTaskDrag(
       setActiveDrag(drag);
     }
     dragPositionRef.current = { x: event.clientX, y: event.clientY };
-    setDragPosition(dragPositionRef.current);
-    setDropBucket(dropTarget(event.clientX, event.clientY, drag.sourceBucket));
   }
 
   function finishDrag(event: PointerEvent<HTMLDivElement>) {
@@ -100,7 +98,7 @@ export function useTaskDrag(
     if (target) onDrop(drag.task, target, drag.anchor);
   }
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!activeDrag) return;
     let frame: number;
     const cancel = (event: KeyboardEvent) => {
@@ -108,20 +106,27 @@ export function useTaskDrag(
     };
     window.addEventListener("keydown", cancel);
     window.addEventListener("blur", endDrag);
+    let lastPosition: typeof dragPositionRef.current | undefined;
     const scroll = () => {
       const { x, y } = dragPositionRef.current;
+      const moved = lastPosition !== dragPositionRef.current;
+      lastPosition = dragPositionRef.current;
       const pane = desktopScrollPane();
       const bounds = pane?.getBoundingClientRect();
       const top = bounds?.top ?? 0;
       const bottom = bounds?.bottom ?? window.innerHeight;
       const amount = y < top + 70 ? -10 : y > bottom - 70 ? 10 : 0;
-      if (amount) {
-        (pane ?? window).scrollBy(0, amount);
+      if (amount) (pane ?? window).scrollBy(0, amount);
+      if (amount || moved)
         setDropBucket(dropTarget(x, y, activeDrag.sourceBucket));
+      if (moved && dragPreview.current) {
+        const left = Math.min(x + 14, Math.max(8, window.innerWidth - 296));
+        const top = Math.min(y + 14, Math.max(8, window.innerHeight - 60));
+        dragPreview.current.style.transform = `translate3d(${left}px,${top}px,0)`;
       }
       frame = requestAnimationFrame(scroll);
     };
-    frame = requestAnimationFrame(scroll);
+    scroll();
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("keydown", cancel);
@@ -132,7 +137,7 @@ export function useTaskDrag(
   return {
     activeDrag,
     dropBucket,
-    dragPosition,
+    dragPreview,
     isDragging,
     startDrag,
     moveDrag,

@@ -34,7 +34,7 @@ import type {
 } from "../../shared/contracts";
 import { diarySchedule } from "../../shared/chatSchedule.mts";
 import { beijingDate } from "../../shared/planDates.mts";
-import { effortLabels, getChatModels } from "./aiChatModels";
+import { effortLabels, useChatModels } from "./aiChatModels";
 import { ApiError, jsonBody, request } from "./api";
 import { ChatModelMenuItems } from "./ChatModelSelect";
 import DatePicker from "./DatePicker";
@@ -189,7 +189,7 @@ export default function ScheduledTaskEditor({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const followAssistant = Boolean(diary && !binding);
-  const models = getChatModels(
+  const models = useChatModels(
     config.available,
     diary ? null : config.settings,
     binding ?? (diary && config.bound ? config.settings : null),

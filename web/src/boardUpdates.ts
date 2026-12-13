@@ -1,3 +1,4 @@
+import { dequal } from "dequal/lite";
 import {
   BUCKET_ORDER,
   type Board,
@@ -99,6 +100,12 @@ export class BoardUpdates {
   private pending = new Map<string, PendingUpdate>();
 
   replace(board: Board): void {
+    // A fresh server timestamp alone does not change any rendered data.
+    if (
+      this.board &&
+      dequal({ ...this.board, syncedAt: board.syncedAt }, board)
+    )
+      return;
     this.board = board;
   }
 
