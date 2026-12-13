@@ -1,3 +1,4 @@
+import { skyScene } from "../src/life-map/paintSky.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
@@ -76,5 +77,23 @@ test("all simulated weather is seasonal, repeatable and individually switchable"
     Object.keys(effects)
       .filter((e) => !["sun", "sunrise", "sunset", "moon"].includes(e))
       .sort(),
+  );
+});
+
+test("only animations in the visible season keep the sky running", () => {
+  const day = Date.parse("2026-12-14T12:00+08:00");
+  const disabled = new Set(
+    Object.keys(effects).filter((id) => !["sun", "moon", "stars"].includes(id)),
+  );
+  const start = dayNumber("2026-12-14");
+  assert.equal(skyScene(920, start, 30, day, disabled).animated, false);
+  assert.equal(
+    skyScene(920, start, 30, day + 36000000, disabled).animated,
+    true,
+  );
+  disabled.add("stars");
+  assert.equal(
+    skyScene(920, start, 30, day + 36000000, disabled).animated,
+    false,
   );
 });

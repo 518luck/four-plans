@@ -22,7 +22,6 @@ export type Hit = {
   dir: number;
 };
 const date = (n: number) => new Date(n * day);
-const month = (n: number) => date(n).getUTCMonth();
 // Only the finite set of built-in silhouettes is cached.
 const paths = new Map<string, Path2D>();
 export const axisHeight = 54;
@@ -47,12 +46,17 @@ export function sampleRoad(
     for (let k = l > 1 ? 1 : 0; k <= steps; k++) {
       let t = k / steps,
         r = 1 - t;
-      let [u, o] = [0, 1].map(
-        (q) =>
-          B[q] * r * r * (1 + 2 * t) +
-          C[q] * t * t * (3 - 2 * t) +
-          0.54 * t * r * (r * (C[q] - A[q]) - t * (D[q] - B[q])),
-      );
+      const start = r * r * (1 + 2 * t),
+        end = t * t * (3 - 2 * t),
+        tangent = 0.54 * t * r;
+      const u =
+        B[0] * start +
+        C[0] * end +
+        tangent * (r * (C[0] - A[0]) - t * (D[0] - B[0]));
+      const o =
+        B[1] * start +
+        C[1] * end +
+        tangent * (r * (C[1] - A[1]) - t * (D[1] - B[1]));
       const depth = clamp((o / H - 0.36) / 0.48, 0, 1);
       const size = (1.15 + 8.5 * depth ** 1.65) * scale;
       pts.push([u, o, size]);
@@ -416,11 +420,16 @@ export function paintMap(
       );
     }
   }
+  const dirt = c.createLinearGradient(0, H * 0.38, 0, H * 0.85);
+  dirt.addColorStop(0, dark ? "#95938a" : "#b6ab96");
+  dirt.addColorStop(0.55, dark ? "#b29e81" : "#c6ae88");
+  dirt.addColorStop(1, dark ? "#bc9b70" : "#b99365");
   let walker = null;
   // Project both road edges separately so nearby turns have a wider footprint.
   for (const { pts, key } of lanes) {
     seed = key;
-    const edges: number[][][] = [[], []];
+    // Walk one edge forward and the other backward in one packed polygon.
+    const edges = new Array<number>(pts.length * 4);
     for (let i = 0; i < pts.length; i++) {
       let [x, y, r] = pts[i],
         a = pts[i - 1] || pts[i],
@@ -432,21 +441,22 @@ export function paintMap(
         len = Math.hypot(dx, dy * 1.8) || 1;
       for (let j = 0; j < 2; j++) {
         let m = (j ? 1 : -1) * r * (0.88 + rand() * 0.24);
-        edges[j].push([x - (dy * 1.8 * m) / len, y + (dx * 0.49 * m) / len]);
+        const index = j ? edges.length - 2 - i * 2 : i * 2;
+        edges[index] = x - (dy * 1.8 * m) / len;
+        edges[index + 1] = y + (dx * 0.49 * m) / len;
       }
     }
-    const dirt = c.createLinearGradient(0, H * 0.38, 0, H * 0.85);
-    dirt.addColorStop(0, dark ? "#95938a" : "#b6ab96");
-    dirt.addColorStop(0.55, dark ? "#b29e81" : "#c6ae88");
-    dirt.addColorStop(1, dark ? "#bc9b70" : "#b99365");
     // Round the shared end of each ribbon so turns cannot open a wedge at a flag.
     const [endX, endY, radius] = pts[pts.length - 1];
     dot(endX, endY, radius, radius * 0.49, dirt, 0.95);
-    line(edges[0].concat([...edges[1]].reverse()).flat(), dirt, 1, 0.95, true);
+    line(edges, dirt, 1, 0.95, true);
     for (let i = 1; i < pts.length; i++) {
       let [x, y, r] = pts[i],
-        j = rand() < 0.5 ? 0 : 1,
-        [u, v] = edges[j][i];
+        forward = rand() < 0.5,
+        index = forward ? i * 2 : edges.length - 2 - i * 2,
+        previous = index + (forward ? -2 : 2),
+        u = edges[index],
+        v = edges[index + 1];
       if (r > 3 && rand() < 0.45)
         dot(
           u,
@@ -457,7 +467,12 @@ export function paintMap(
           0.52,
         );
       if (rand() < 0.32)
-        line([...edges[j][i - 1], u, v], "#72532e", 0.75, 0.55);
+        line(
+          [edges[previous], edges[previous + 1], u, v],
+          "#72532e",
+          0.75,
+          0.55,
+        );
       let t = rand();
       dot(
         x + (u - x) * t,
@@ -552,7 +567,7 @@ export function paintMap(
   for (let d = Math.ceil(left); d <= left + span; d++) {
     const x = X(d),
       dt = date(d),
-      m = month(d),
+      m = dt.getUTCMonth(),
       dayNum = dt.getUTCDate(),
       first = dayNum === 1;
     if (first || visibleDays <= 100 || dayNum % 5 === 0)

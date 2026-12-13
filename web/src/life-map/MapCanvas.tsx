@@ -18,7 +18,14 @@ import { Button } from "@/components/ui/button";
 import type { LifeMap, LifeMapFlag, MapPoint } from "../../../shared/contracts";
 import { beijingDate } from "../../../shared/planDates.mts";
 import { axisHeight, paintMap, type Hit } from "./paintMap";
-import { clamp, dayNumber, isoDate, mapPoint, zoomAt } from "./geometry";
+import {
+  bufferLeft,
+  clamp,
+  dayNumber,
+  isoDate,
+  mapPoint,
+  zoomAt,
+} from "./geometry";
 
 type Props = {
   username: string;
@@ -88,11 +95,9 @@ export default function MapCanvas({
       h = 0,
       center = 0,
       anchor = 0;
-    function render(scroll: number) {
-      const pad = Math.ceil(w / 2);
-      const width = w + 2 * pad;
+    function render(left: number) {
+      const width = w * 2;
       const ratio = Math.min(devicePixelRatio, 2);
-      const left = Math.round(scroll) - pad;
       el.style.left = left + "px";
       el.style.width = width + "px";
       if (
@@ -125,7 +130,7 @@ export default function MapCanvas({
       anchor = offset.current;
       center = (host.scrollWidth - w) / 2;
       host.scrollLeft = center;
-      render(center);
+      render(bufferLeft(center, w));
     }
     // Native scrolling moves the pixels. Refill while there's still room to coast.
     function scroll() {
@@ -133,8 +138,10 @@ export default function MapCanvas({
       const x = host.scrollLeft;
       offset.current = anchor + ((x - center) * span) / w;
       if (Math.abs(x - center) >= center - w * 2) reset();
-      else if (Math.abs(x - buffer.current.left - Math.ceil(w / 2)) >= w / 3)
-        render(x);
+      else {
+        const left = bufferLeft(x, w, buffer.current.left);
+        if (left !== buffer.current.left) render(left);
+      }
     }
     reset();
     const observer = new ResizeObserver(() => {

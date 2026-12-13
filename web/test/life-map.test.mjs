@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   mapPoint,
+  bufferLeft,
   dayNumber,
   byDate,
   zoomAt,
@@ -194,4 +195,26 @@ test("panning preserves dates and layout, peaks clear the road", () => {
   assert.deepEqual(view(winter), view(winter + 10));
   for (const item of view(winter))
     assert.ok(item.y < 210 || item.y - item.scale * 55 > 260);
+});
+
+test("the two-screen buffer leads long pans without repainting on small reversals", () => {
+  for (const width of [371, 1100]) {
+    let left = bufferLeft(0, width),
+      paints = 0;
+    for (let i = 0; i <= 300; i++) {
+      const x = (i * width) / 100;
+      const next = bufferLeft(x, width, left);
+      if (next !== left) {
+        paints++;
+        assert.equal(bufferLeft(x - width * 0.06, width, next), next);
+      }
+      left = next;
+      assert.ok(left <= x && left + 2 * width >= x + width);
+    }
+    assert.ok(paints <= 4);
+    for (const x of [-5000, 2100, -1000, 0]) {
+      left = bufferLeft(x, width, left);
+      assert.ok(left < x && left + 2 * width > x + width);
+    }
+  }
 });

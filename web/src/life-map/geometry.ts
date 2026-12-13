@@ -59,3 +59,13 @@ export function quarterOf(d: number) {
 }
 export const quarterStart = (q: number) =>
   Date.UTC(Math.floor(q / 4), (q % 4) * 3 - 1, 1) / day;
+
+// Two screens of pixels. Keep a reverse margin larger than the refill
+// threshold so a small change of direction cannot trigger another paint.
+export function bufferLeft(scroll: number, width: number, left?: number) {
+  if (left === undefined) return Math.round(scroll - width / 2);
+  const gap = scroll - left;
+  if (gap < width * 0.1) return Math.round(scroll - width * 0.8);
+  if (gap > width * 0.9) return Math.round(scroll - width * 0.2);
+  return left;
+}

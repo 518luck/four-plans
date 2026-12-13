@@ -327,20 +327,17 @@ export function paintEffect(
   c.restore();
 }
 
-export function paintSky(
-  c: Pen,
+// Only the visible seasons and clock determine which effects need frames.
+export function skyScene(
   w: number,
-  h: number,
   left: number,
   span: number,
   now: number,
-  t: number,
-  dark: boolean,
   disabled: ReadonlySet<Asset>,
 ) {
-  c.clearRect(0, 0, w, h);
   const clock = skyClock(now);
-  sky(c, w, h, clock, disabled, dark);
+  const panels: { q: number; a: number; b: number; ids: Effect[] }[] = [];
+  let animated = false;
   const first = quarterOf(left);
   const x = (q: number) => ((quarterStart(q) - left) * w) / span;
   const shared = new Set<Effect>();
@@ -353,6 +350,24 @@ export function paintSky(
       return false;
     });
     if (!ids.length) continue;
+    panels.push({ q, a, b, ids });
+    if (ids.some((id) => id !== "rainbow")) animated = true;
+  }
+  return { clock, shared, panels, animated: animated || shared.size > 0 };
+}
+
+export function paintSky(
+  c: Pen,
+  w: number,
+  h: number,
+  scene: ReturnType<typeof skyScene>,
+  t: number,
+  dark: boolean,
+  disabled: ReadonlySet<Asset>,
+) {
+  c.clearRect(0, 0, w, h);
+  sky(c, w, h, scene.clock, disabled, dark);
+  for (const { q, a, b, ids } of scene.panels) {
     c.save();
     c.beginPath();
     c.rect(a, 0, b - a, h);
@@ -374,5 +389,5 @@ export function paintSky(
     }
     c.restore();
   }
-  for (const id of shared) paintEffect(c, id, w, h, t, dark);
+  for (const id of scene.shared) paintEffect(c, id, w, h, t, dark);
 }

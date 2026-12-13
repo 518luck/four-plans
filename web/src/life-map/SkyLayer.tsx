@@ -1,6 +1,6 @@
 import { useEffect, useRef, type RefObject } from "react";
-import { paintSky, paintEffect } from "./paintSky";
-import { effects, type Asset, type Effect } from "./sky";
+import { paintSky, paintEffect, skyScene } from "./paintSky";
+import type { Asset, Effect } from "./sky";
 import { axisHeight } from "./paintMap";
 
 type Props = {
@@ -25,47 +25,49 @@ export default function SkyLayer({
       host = viewport.current!,
       c = el.getContext("2d")!;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
-    const staticSky = Object.keys(effects).every((id) =>
-      disabled.has(id as Effect),
-    );
+    let scene: ReturnType<typeof skyScene> | undefined;
+    let lastOffset = NaN,
+      lastTick = -1;
     let w = 0,
       h = 0,
       visible = false,
       frame = 0,
       timer = 0;
-    function draw() {
-      if (!visible || document.hidden || !w || !h) return;
-      paintSky(
-        c,
-        w,
-        h,
-        base + offset.current,
-        span,
-        Date.now(),
-        motion.matches ? 0 : performance.now() / 1000,
-        dark,
-        disabled,
-      );
-    }
     function refresh() {
       clearTimeout(timer);
       cancelAnimationFrame(frame);
       if (!visible || document.hidden || !w || !h) return;
-      draw();
+      const now = Date.now(),
+        tick = Math.floor(now / 30000);
+      if (!scene || lastOffset !== offset.current || lastTick !== tick) {
+        lastOffset = offset.current;
+        lastTick = tick;
+        scene = skyScene(w, base + lastOffset, span, now, disabled);
+      }
+      paintSky(
+        c,
+        w,
+        h,
+        scene,
+        motion.matches ? 0 : performance.now() / 1000,
+        dark,
+        disabled,
+      );
       timer = window.setTimeout(
         () => {
           frame = requestAnimationFrame(refresh);
         },
-        motion.matches || staticSky ? 30000 : 30,
+        motion.matches || !scene.animated ? 30000 : 30,
       );
     }
     function scroll() {
-      if (motion.matches || staticSky) {
+      if (motion.matches || !scene?.animated) {
         cancelAnimationFrame(frame);
         frame = requestAnimationFrame(refresh);
       }
     }
     const resize = new ResizeObserver(([entry]) => {
+      scene = undefined;
       w = entry.contentRect.width;
       h = entry.contentRect.height;
       const ratio = Math.min(devicePixelRatio, 1.5);
@@ -103,6 +105,22 @@ export default function SkyLayer({
   );
 }
 
+const ridges = Array.from({ length: 3 }, (_, i) => {
+  const path = new Path2D();
+  path.moveTo(0, 92);
+  for (let x = 0; x <= 200; x += 4)
+    path.lineTo(
+      x,
+      66 +
+        i * 9 -
+        14 * Math.cos(x * 0.033 + i * 2) +
+        3 * Math.sin(0.15 * x + i) +
+        2 * Math.cos(0.53 * x),
+    );
+  path.lineTo(200, 92);
+  return path;
+});
+
 export function EffectPreview({ id, dark }: { id: Effect; dark: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -136,47 +154,54 @@ export function EffectPreview({ id, dark }: { id: Effect; dark: boolean }) {
       c.fillStyle = evening || dark ? "#122433" : "#47666a";
       for (let i = 0; i < 3; i++) {
         c.globalAlpha = 0.15 + i * 0.11;
-        c.beginPath();
-        c.moveTo(0, 92);
-        for (let x = 0; x <= 200; x += 4)
-          c.lineTo(
-            x,
-            66 +
-              i * 9 -
-              14 * Math.cos(x * 0.033 + i * 2) +
-              3 * Math.sin(0.15 * x + i) +
-              2 * Math.cos(0.53 * x),
-          );
-        c.lineTo(200, 92);
-        c.fill();
+        c.fill(ridges[i]);
       }
     }
+    const motion = matchMedia("(prefers-reduced-motion: reduce)");
+    let visible = false,
+      last = -Infinity;
     function animate(time: number) {
-      draw((time - start) / 1000);
+      if (time - last >= 1000 / 30 - 1) {
+        draw((time - start) / 1000);
+        last = time;
+      }
       frame = requestAnimationFrame(animate);
     }
-    function play() {
-      if (!frame && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        start = performance.now();
+    function sync() {
+      cancelAnimationFrame(frame);
+      if (!visible || document.hidden) return;
+      draw(0);
+      if (
+        !motion.matches &&
+        id !== "sun" &&
+        id !== "moon" &&
+        id !== "rainbow" &&
+        host.matches(":hover, :focus-within")
+      ) {
+        last = start = performance.now();
         frame = requestAnimationFrame(animate);
       }
     }
-    function stop() {
-      cancelAnimationFrame(frame);
-      frame = 0;
-      draw(0);
-    }
-    stop();
-    host.addEventListener("pointerenter", play);
-    host.addEventListener("pointerleave", stop);
-    host.addEventListener("focusin", play);
-    host.addEventListener("focusout", stop);
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    });
+    observer.observe(el);
+    motion.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    host.addEventListener("pointerenter", sync);
+    host.addEventListener("pointerleave", sync);
+    host.addEventListener("focusin", sync);
+    host.addEventListener("focusout", sync);
     return () => {
+      observer.disconnect();
+      motion.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
       cancelAnimationFrame(frame);
-      host.removeEventListener("pointerenter", play);
-      host.removeEventListener("pointerleave", stop);
-      host.removeEventListener("focusin", play);
-      host.removeEventListener("focusout", stop);
+      host.removeEventListener("pointerenter", sync);
+      host.removeEventListener("pointerleave", sync);
+      host.removeEventListener("focusin", sync);
+      host.removeEventListener("focusout", sync);
     };
   }, [id, dark]);
   return (
