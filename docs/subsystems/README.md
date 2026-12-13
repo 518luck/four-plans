@@ -35,6 +35,7 @@
 
 ## 已有方案和验证记录
 
+- [AI 聊天「轨迹」1:1 还原计划](../AI-CHAT-TRAJECTORY-PLAN.md)记录 DeepSeek Harness 源码核对、事件采集、回放与验收样本。当前聊天行为见[聊天](chat.md)。
 - [多云日记与角色解耦实施计划](../PI-ASSISTANT-PLAN.md)含设计提案和待确认项。当前行为见[聊天](chat.md)和[日记](diary.md)。
 - [项目验证记录](../VERIFICATION.md)保留历次手动操作和截图，部分内容对应早期 Go / SQLite 实现。当前验收命令见[代码规范](../code-standards.md)。
 
