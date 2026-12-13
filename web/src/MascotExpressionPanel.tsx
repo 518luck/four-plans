@@ -207,12 +207,11 @@ function PreviewFace({
   return (
     <boop-face
       ref={face}
-      size="96"
       skin={skin ?? undefined}
       motion="auto"
       wake-on="manual"
       color="#08090b"
-      className="pointer-events-none"
+      className="pointer-events-none size-full"
       aria-hidden="true"
     />
   );
@@ -261,15 +260,15 @@ function ExpressionEditor({
   }
 
   return (
-    <FieldGroup className="min-w-0 self-start rounded-xl border border-border bg-card p-3">
+    <FieldGroup className="min-w-0 justify-center">
       <Field
         orientation="horizontal"
         className="flex-row @min-[640px]/panel:flex-col"
       >
         <Button
           type="button"
-          variant="ghost"
-          className="relative size-24 p-0"
+          variant="link"
+          className="size-24 p-0 @min-[640px]/panel:size-44"
           aria-label={previewLabel}
           onClick={playing ? onStop : onPlay}
         >
@@ -279,9 +278,6 @@ function ExpressionEditor({
             value={value}
             onFinish={onFinish}
           />
-          <span className="absolute right-0 bottom-0 grid size-6 place-items-center rounded-full border border-border bg-background shadow-xs">
-            {playing ? <Square /> : <Play />}
-          </span>
         </Button>
         <div className="flex w-full min-w-0 flex-1 flex-col gap-1">
           <div className="flex items-center justify-between gap-1">
@@ -401,7 +397,7 @@ export default function MascotExpressionPanel(props: Props) {
           点击表情名称预览并调整设置。停用的表情仍可预览，同一场景随机播放一种已启用的表情。
           {reduced && "已开启减少动态效果，每个动作只播放一次。"}
         </p>
-        <div className="grid gap-4 pt-3 @min-[640px]:grid-cols-[15rem_minmax(0,1fr)] @min-[900px]:grid-cols-[18rem_minmax(0,1fr)]">
+        <div className="grid gap-4 pt-3 @min-[640px]:grid-cols-2 @min-[640px]:gap-8">
           <ExpressionEditor
             {...props}
             reduced={!!reduced}
@@ -411,7 +407,7 @@ export default function MascotExpressionPanel(props: Props) {
             onStop={stop}
             onFinish={finish}
           />
-          <div className="flex max-h-[42dvh] min-w-0 flex-col gap-3 overflow-y-auto px-1 pb-1 @min-[640px]:max-h-[29rem]">
+          <div className="flex max-h-[42dvh] min-w-0 flex-col gap-3 overflow-y-auto px-1 pb-1 @min-[640px]:max-h-72">
             {expressionGroups.map(({ label, items }) => {
               const active = preview?.group === items;
               return (
