@@ -352,6 +352,12 @@ function ExpressionEditor({
 export default function MascotExpressionPanel(props: Props) {
   const reduced = useReducedMotion();
   const [mounted, setMounted] = useState(false);
+  useEffect(() => {
+    if (mounted || !window.requestIdleCallback) return;
+    const idle = window.requestIdleCallback(() => setMounted(true));
+    return () => window.cancelIdleCallback(idle);
+  }, [mounted]);
+
   const [selected, setSelected] = useState(expressions[0]);
   const [preview, setPreview] = useState<Preview | null>(null);
   const item = preview?.item ?? selected;
@@ -392,7 +398,7 @@ export default function MascotExpressionPanel(props: Props) {
           </CollapsibleTrigger>
         </div>
       </div>
-      <CollapsibleContent keepMounted={mounted} style={{ transition: "none" }}>
+      <CollapsibleContent keepMounted={mounted}>
         <p className="pt-2 text-xs leading-relaxed text-muted-foreground">
           点击表情名称预览并调整设置。停用的表情仍可预览，同一场景随机播放一种已启用的表情。
           {reduced && "已开启减少动态效果，每个动作只播放一次。"}
