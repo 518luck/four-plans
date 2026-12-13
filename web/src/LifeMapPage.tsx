@@ -1,3 +1,4 @@
+import type { Template } from "./life-map/templates";
 import { useEffect, useEffectEvent, useState } from "react";
 import { BookOpen, ChevronRight, Flag, Route } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -16,6 +17,7 @@ import type { FlagChanges } from "./life-map/FlagForm";
 import "./life-map/life-map.css";
 
 type Props = {
+  template: Template;
   dark: boolean;
   board: Board | null;
   onUnauthorized: () => void;
@@ -25,6 +27,7 @@ type Props = {
 const mapPath = "/api/life-map";
 
 export default function LifeMapPage({
+  template,
   dark,
   board,
   onUnauthorized,
@@ -151,6 +154,7 @@ export default function LifeMapPage({
     <section className="life-map" aria-label="人生地图">
       {readError}
       <MapCanvas
+        template={template}
         dark={dark}
         map={map}
         busy={busy}

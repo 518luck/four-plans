@@ -253,3 +253,18 @@
     padding-inline: 8px;
   }
 }
+
+.map-nav-templates {
+  margin: 3px 0 5px 17px;
+  padding-inline-start: 6px;
+  border-inline-start: 1px solid var(--sidebar-edge);
+}
+.mobile-other-navigation .map-nav-group {
+  display: contents;
+}
+.mobile-other-navigation .map-nav-templates {
+  align-self: center;
+  border: none;
+  margin: 0;
+  padding: 0;
+}

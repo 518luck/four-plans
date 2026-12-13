@@ -1,3 +1,4 @@
+import { routeScene, routeNodes, type Template } from "./templates.ts";
 import type { LifeMapFlag } from "../../../shared/contracts";
 import { clamp, day, isoDate, visibleStops } from "./geometry.ts";
 
@@ -59,6 +60,7 @@ export function paintMap(
   dark: boolean,
   flags: LifeMapFlag[],
   visibleDays: number,
+  template: Template = "auto",
 ) {
   const hits: Hit[] = [];
   const S = W / span,
@@ -118,6 +120,37 @@ export function paintMap(
     return Math.floor(((month(d) + 1) % 12) / 3);
   }
   const X = (d: number) => (d - left) * S;
+  const stops = visibleStops(flags, left, span);
+  const scale = clamp(Math.sqrt(S / 3), 0.76, 1.85);
+  // Anchor the height samples to the timeline across scroll buffer refills.
+  const firstBin = Math.floor((left * S) / 16) - 16;
+  const binAt = (x: number) => Math.floor((left * S + x) / 16) - firstBin;
+  const top = new Float32Array(Math.ceil(W / 16) + 33).fill(H);
+  const bottom = new Float32Array(top.length);
+  const peaks: {
+    cx: number;
+    radius: number;
+    h: number;
+    front: boolean;
+    col: string;
+    key: number;
+  }[] = [];
+  const lanes = terrain();
+  // Keep the whole crown clear of every hairpin in the same horizontal band.
+  function bounds(x: number, radius: number) {
+    const pad = radius * 0.36 + 10;
+    let high = H,
+      low = 0;
+    for (
+      let i = Math.max(0, binAt(x - pad));
+      i <= Math.min(top.length - 1, binAt(x + pad));
+      i++
+    ) {
+      high = Math.min(high, top[i]);
+      low = Math.max(low, bottom[i]);
+    }
+    return [high, low];
+  }
   function hills(
     x: number,
     y: number,
@@ -126,7 +159,10 @@ export function paintMap(
     col: string,
     alpha: number,
     n: number,
+    foreground = false,
   ) {
+    const [high] = bounds(x, w);
+    if (!foreground && y - h * 0.68 > high - 12) y = high - 12 + h * 0.68;
     seed = n;
     const g = c.createLinearGradient(0, y - h, 0, y);
     g.addColorStop(0, col);
@@ -188,12 +224,12 @@ export function paintMap(
       0.78,
     );
   }
-  const stops = visibleStops(flags, left, span);
+
   c.save();
   c.beginPath();
   c.rect(0, 0, W, H);
   c.clip();
-  const scale = clamp(Math.sqrt(S / 3), 0.76, 1.85);
+
   const wash = c.createLinearGradient(0, H * 0.36, 0, H);
   const mist = dark ? "#97b8af" : "#c2ae86";
   wash.addColorStop(0, mist + "00");
@@ -273,154 +309,45 @@ export function paintMap(
           v = z - y;
         if (x > W + 150) break;
         const key = p.d * 113 + f.d * 17 + j * 377;
-        seed = key;
         const col = palette[season(left + (x + w * 0.5) / S)];
-        const bend = rand();
-        const nodes = [
-          [x, y],
-          [end, z],
-        ];
-        if (w > 200) {
-          let m = x + w * (0.42 + rand() * 0.18),
-            h = H * (0.08 + rand() * 0.055);
-          if (Math.abs(v) < H * 0.19) {
-            const far = Math.max(0.4 * H, Math.min(y, z) - h * 0.76),
-              near = Math.min(H * 0.85, Math.max(y, z) + h * 0.82);
-            // Leave a saddle between the inner bend and the far turn.
-            hills(
-              x + w * 0.26,
-              near - 6,
-              w * 0.36,
-              clamp(near - far + H * 0.09, H * 0.16, H * 0.39),
-              col,
-              0.46,
-              key + 11,
-            );
-            hills(
-              (m + end) / 2 - w * 0.05,
-              far + H * 0.12,
-              w * 0.4,
-              H * 0.3,
-              col,
-              0.37,
-              key + 12,
-            );
-            nodes.splice(
-              1,
-              0,
-              [x + w * 0.21, near],
-              [m + w * 0.08, near - h * 0.32],
-              [m - w * 0.055, far + h * 0.38],
-              [m + w * 0.04, far],
-              [x + w * 0.84, far + (z - far) * 0.32],
-            );
-          } else {
-            hills(
-              m - w * 0.07,
-              y + v * 0.52,
-              w * 0.35,
-              H * 0.27,
-              col,
-              0.41,
-              key + 11,
-            );
-            nodes.splice(
-              1,
-              0,
-              [x + w * 0.22, y + v * 0.07],
-              [m + w * 0.06, y + v * 0.36],
-              [m - w * 0.045, y + v * 0.63],
-              [x + w * 0.78, z - v * 0.1],
-            );
-          }
-        } else if (w > 55) {
-          const s = Math.min(14, w * 0.1);
-          if (Math.abs(v) < H * 0.13)
-            nodes.splice(
-              1,
-              0,
-              [x + w * 0.23, y + s * 0.56],
-              [x + w * 0.68, z - s],
-            );
-          else if (bend < 0.54)
-            nodes.splice(
-              1,
-              0,
-              [x + w * 0.52, y + v * 0.22],
-              [x + w * 0.36, y + v * 0.58],
-              [x + w * 0.77, z - v * 0.14],
-            );
-          else
-            nodes.splice(
-              1,
-              0,
-              [x + w * 0.24, y + v * 0.08],
-              [x + w * 0.66, y + v * 0.72],
-            );
-        } else if (w > 0 && Math.abs(v) > w * 0.5) {
-          // Give steep, closely spaced flags room to turn at the valley floor.
-          const reach = Math.min(w * 0.45, Math.abs(v) * 0.22);
-          const turn = Math.min(22, Math.max(0, Math.abs(v) - w) * 0.24);
-          nodes.splice(
-            1,
-            0,
-            [x + reach + (v < 0 ? turn : 0), y + v * 0.14],
-            [end - reach - (v > 0 ? turn : 0), z - v * 0.14],
-          );
-        }
-        const pts = sampleRoad(nodes, w, H, scale);
+        const scene = routeScene(template, w, v / H, key);
+        const pts = sampleRoad(routeNodes(scene, x, y, end, z, H), w, H, scale);
         lanes.push({ pts, key });
-        if (w < 48 && Math.abs(v) < H * 0.2) continue;
-        // Position the valley sides from the actual bend, including its depth.
-        let low = pts[0];
-        for (const pt of pts) if (pt[1] > low[1]) low = pt;
-        const [u, o, r] = low;
-        const radius = clamp(w * 0.57 + Math.abs(v) * 0.46, 116, 210);
-        const foot = Math.min(H, o + r + H * 0.14);
-        const height = Math.min(H * 0.36, radius * 0.94 + Math.abs(v) * 0.36);
-        const side = u < x + w / 2 ? 1 : -1;
-        hills(
-          u + side * radius * 0.79,
-          foot,
-          radius,
-          height,
-          col,
-          0.42,
-          key + 3,
-        );
-        hills(
-          u - side * radius * 0.68,
-          foot + 8,
-          radius * 0.92,
-          height * 0.74,
-          col,
-          0.32,
-          key + 8,
-        );
-        hills(
-          u + side * radius * 0.38,
-          foot,
-          radius * 0.83,
-          height * 0.49,
-          ink,
-          0.14,
-          key + 6,
-        );
-        const peak = x + w * (0.25 + 0.48 * bend);
-        hills(
-          peak,
-          Math.min(y, z) + 35,
-          Math.max(80, w * 0.68),
-          Math.min(Math.min(y, z) - 12, H * 0.25),
-          col,
-          0.31,
-          key,
-        );
+        for (const [px, py, r] of pts) {
+          const bin = binAt(px);
+          if (bin < 0 || bin >= top.length) continue;
+          top[bin] = Math.min(top[bin], py - r);
+          bottom[bin] = Math.max(bottom[bin], py + r);
+        }
+        if (w < 72) continue;
+        for (const [i, [u, spread, height]] of scene.peaks.entries()) {
+          const cx = x + u * w,
+            radius = Math.min(215, spread * w);
+          const h = Math.min(Math.abs(height) * H, radius * 1.2);
+          peaks.push({
+            cx,
+            radius,
+            h,
+            front: height < 0,
+            col,
+            key: key + i * 17,
+          });
+        }
       }
     }
     return lanes;
   }
-  const lanes = terrain();
+  for (const { cx, radius, h, front, col, key } of peaks) {
+    const [high, low] = bounds(cx, radius);
+    if (!low) continue;
+    if (front) {
+      const height = Math.min(h, H - low - 16);
+      if (height > 15)
+        hills(cx, low + height + 16, radius, height, col, 0.38, key, true);
+    } else if (high > 64) {
+      hills(cx, high + 6, radius, Math.min(h, high - 42), col, 0.4, key);
+    }
+  }
   // Carry the ground downslope from the road, fading in broken layers.
   for (const { pts, key } of lanes) {
     seed = key;

@@ -1,3 +1,4 @@
+import type { Template } from "./templates";
 import {
   useEffect,
   useLayoutEffect,
@@ -19,6 +20,7 @@ import { axisHeight, paintMap, type Hit } from "./paintMap";
 import { clamp, dayNumber, isoDate, mapPoint, zoomAt } from "./geometry";
 
 type Props = {
+  template: Template;
   dark: boolean;
   map: LifeMap;
   placing: LifeMapFlag | null;
@@ -33,6 +35,7 @@ function home(span: number, preview = 0) {
   return { span, left: preview - span / 3, preview };
 }
 export default function MapCanvas({
+  template,
   dark,
   map: { flags },
   placing,
@@ -109,6 +112,7 @@ export default function MapCanvas({
         dark,
         flags,
         span,
+        template,
       );
       buffer.current = { left, hits };
     }
@@ -140,7 +144,7 @@ export default function MapCanvas({
       host.removeEventListener("scroll", scroll);
       observer.disconnect();
     };
-  }, [view, base, focus, dark, flags]);
+  }, [view, base, focus, dark, flags, template]);
 
   function zoom(direction: number, ratio?: number) {
     setCursor(null);

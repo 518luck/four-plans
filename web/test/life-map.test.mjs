@@ -69,3 +69,39 @@ test("the drawing window keeps both connecting flags and only the visible group 
   assert.deepEqual(ids("2024-05-01", 30), [0]);
   assert.deepEqual(ids("2028-01-01", 30), [6]);
 });
+
+import {
+  scenes,
+  routeNodes,
+  routeScene,
+  templateOptions,
+} from "../src/life-map/templates.ts";
+
+test("each mountain template keeps both flag anchors and a distinct trail", () => {
+  const shapes = new Set();
+  for (const [name, scene] of Object.entries(scenes)) {
+    assert.equal(routeScene(name, 300, 0.15, 11), scene);
+    const nodes = routeNodes(scene, 20, 180, 320, 220, 400);
+    assert.deepEqual(nodes[0], [20, 180]);
+    assert.deepEqual(nodes.at(-1), [320, 220]);
+    shapes.add(JSON.stringify(nodes));
+    assert.deepEqual(routeNodes(scene, 20, 180, 20, 300, 400), [
+      [20, 180],
+      [20, 300],
+    ]);
+    assert.ok(scene.peaks.some(([, , h]) => h < 0));
+  }
+  assert.equal(shapes.size, 6);
+  assert.equal(templateOptions.length, 7);
+});
+test("automatic selection fits short and steep sections independently of panning", () => {
+  assert.equal(routeScene("auto", 80, 0.3, 1), scenes.rolling);
+  const scene = routeScene("auto", 300, -0.35, 1);
+  assert.equal(scene, scenes.climb);
+  const at = (x) =>
+    routeNodes(scene, x, 280, x + 300, 140, 400).map(([u, y]) => [
+      Math.round(u - x),
+      y,
+    ]);
+  assert.deepEqual(at(-156), at(260));
+});

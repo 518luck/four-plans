@@ -1,3 +1,5 @@
+import TemplatePicker from "./life-map/TemplatePicker";
+import { templateOptions, type Template } from "./life-map/templates";
 import { beijingDate } from "../../shared/planDates.mts";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { dateLabel } from "./dateLabels";
@@ -593,6 +595,22 @@ export default function App() {
   const [adviceConfigVersion, setAdviceConfigVersion] = useState(0);
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
   const [refreshingQuote, setRefreshingQuote] = useState(false);
+  const [mapTemplate, setMapTemplate] = useState<Template>(() => {
+    try {
+      const saved = localStorage.getItem("four-plans-map-template");
+      return (
+        templateOptions.find((item) => item.value === saved)?.value ?? "auto"
+      );
+    } catch {
+      return "auto";
+    }
+  });
+  function changeMapTemplate(next: Template) {
+    setMapTemplate(next);
+    try {
+      localStorage.setItem("four-plans-map-template", next);
+    } catch {}
+  }
   const [sidebarWidget, setSidebarWidget] = useState<SidebarWidgetId>(() => {
     try {
       const saved = localStorage.getItem("four-plans-sidebar-widget");
@@ -1207,6 +1225,16 @@ export default function App() {
                 {navButton(quitFollowupsNavigation, mobile)}
               </div>
             </div>
+          ) : item[0] === "life-map" && view === "life-map" ? (
+            <div key={item[0]} className="map-nav-group">
+              {navButton(item, mobile)}
+              <div className="map-nav-templates">
+                <TemplatePicker
+                  value={mapTemplate}
+                  onChange={changeMapTemplate}
+                />
+              </div>
+            </div>
           ) : (
             navButton(item, mobile)
           ),
@@ -1495,6 +1523,7 @@ export default function App() {
               }
             >
               <LifeMapPage
+                template={mapTemplate}
                 dark={theme === "dark"}
                 board={currentBoard}
                 onUnauthorized={handleSessionExpired}
