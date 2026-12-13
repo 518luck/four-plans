@@ -1,14 +1,6 @@
 import { useRef, useState } from "react";
-import { ChevronRight, Plus, ReceiptText } from "lucide-react";
-import { Badge } from "@/components/ui/badge";
+import { ChevronRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import type { SavingsEntry } from "../../shared/contracts";
 import SavingsQuickEntry, { CategoryIcon } from "./SavingsQuickEntry";
@@ -50,47 +42,45 @@ export default function SavingsLedger({
   }
 
   return (
-    <Card size="sm" className="savings-ledger min-w-0">
-      <CardHeader className="items-center">
-        <CardTitle className="flex items-center gap-2">
-          <h2>
-            <button
-              type="button"
-              className="savings-section-title"
-              onClick={focusEntry}
-              title="点击输入金额"
-            >
-              <ReceiptText aria-hidden="true" />
-              收支明细
-            </button>
-          </h2>
-          <span role="status" className="savings-income text-xs">
-            {visible.length > 0 && `已记 ${visible.length} 笔`}
-          </span>
-        </CardTitle>
-        <CardAction>
+    <div className="savings-ledger min-w-0">
+      <SavingsQuickEntry
+        amountRef={amountRef}
+        date={date}
+        today={today}
+        onDateChange={setPickedDate}
+        onUnauthorized={onUnauthorized}
+        onSaved={(kind) => {
+          if (filter !== "all" && filter !== kind) setFilter("all");
+          setPickedDate("");
+          onSaved(date.slice(0, 7));
+        }}
+      />
+      <section className="savings-details">
+        <header className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2>
+              <button
+                type="button"
+                className="savings-section-title"
+                onClick={focusEntry}
+                title="点击输入金额"
+              >
+                收支明细
+              </button>
+            </h2>
+            <span role="status" className="text-xs text-muted-foreground">
+              {visible.length > 0 && `已记 ${visible.length} 笔`}
+            </span>
+          </div>
           <SelectField
             aria-label="筛选收支"
             items={filters}
             value={filter}
             size="sm"
+            className="w-fit"
             onValueChange={setFilter}
           />
-        </CardAction>
-      </CardHeader>
-      <CardContent>
-        <SavingsQuickEntry
-          amountRef={amountRef}
-          date={date}
-          today={today}
-          onDateChange={setPickedDate}
-          onUnauthorized={onUnauthorized}
-          onSaved={(kind) => {
-            if (filter !== "all" && filter !== kind) setFilter("all");
-            setPickedDate("");
-            onSaved(date.slice(0, 7));
-          }}
-        />
+        </header>
         {days.length === 0 &&
           (entries.length ? (
             <Empty className="px-1 py-6">
@@ -99,7 +89,7 @@ export default function SavingsLedger({
               </EmptyHeader>
               <Button
                 size="sm"
-                variant="outline"
+                variant="ghost"
                 onClick={() => setFilter("all")}
               >
                 查看全部
@@ -156,9 +146,9 @@ export default function SavingsLedger({
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span className="font-medium">{item.category}</span>
                       {!income && (
-                        <Badge variant="outline">
+                        <span className="text-xs text-muted-foreground">
                           {item.kind === "fixed" ? "固定" : "非固定"}
-                        </Badge>
+                        </span>
                       )}
                     </span>
                     {item.note && (
@@ -178,7 +168,7 @@ export default function SavingsLedger({
             })}
           </section>
         ))}
-      </CardContent>
-    </Card>
+      </section>
+    </div>
   );
 }

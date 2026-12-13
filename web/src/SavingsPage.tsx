@@ -122,7 +122,7 @@ export default function SavingsPage({
         </div>
         <div className="savings-jump">
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             disabled={!state || !!error}
             onClick={() => jumpTo(overview.current)}
@@ -131,7 +131,7 @@ export default function SavingsPage({
             概览
           </Button>
           <Button
-            variant="outline"
+            variant="ghost"
             size="sm"
             disabled={!state || !!error}
             onClick={() => jumpTo(assets.current)}
@@ -145,7 +145,7 @@ export default function SavingsPage({
         <Alert variant="destructive">
           <AlertDescription>
             {error}
-            <Button size="sm" variant="outline" onClick={reload}>
+            <Button size="sm" variant="ghost" onClick={reload}>
               重新读取
             </Button>
           </AlertDescription>
@@ -164,7 +164,7 @@ export default function SavingsPage({
           <div
             ref={overview}
             tabIndex={-1}
-            className="flex min-w-0 scroll-mt-4 flex-col gap-4"
+            className="savings-summary min-w-0 scroll-mt-4"
           >
             <MonthOverview summary={summary} />
             <SalaryClock

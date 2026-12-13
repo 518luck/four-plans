@@ -1,13 +1,6 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, Settings2, Timer } from "lucide-react";
+import { CalendarDays, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Card,
-  CardAction,
-  CardContent,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
 import type { SavingsSalary } from "../../shared/contracts";
 import { dateLabel } from "./dateLabels";
 import {
@@ -104,86 +97,78 @@ export default function SalaryClock({
   const expected =
     salary && current ? paydayDate(today.slice(0, 7), salary.payday) : "";
   return (
-    <Card className="savings-clock" size="sm">
-      <CardHeader className="items-center">
-        <CardTitle>
-          <h2 className="savings-section-title">
-            <Timer aria-hidden="true" />
-            工资时钟
-          </h2>
-        </CardTitle>
+    <section>
+      <header className="flex items-center justify-between gap-2">
+        <h2 className="savings-section-title">工资时钟</h2>
+
         {(current || !paid) && (
-          <CardAction>
-            <Button
-              size="sm"
-              variant={salaryCents ? "ghost" : "outline"}
-              onClick={current ? onSetup : () => onRecord("")}
-            >
-              {salaryCents > 0 && <Settings2 data-icon="inline-start" />}
-              {!current ? "补记工资" : salary ? "工资设置" : "设置月薪"}
-            </Button>
-          </CardAction>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={current ? onSetup : () => onRecord("")}
+          >
+            {salaryCents > 0 && <Settings2 data-icon="inline-start" />}
+            {!current ? "补记工资" : salary ? "工资设置" : "设置月薪"}
+          </Button>
         )}
-      </CardHeader>
-      <CardContent className="flex-1 justify-between">
-        {salaryCents > 0 ? (
-          <>
-            {current ? (
-              <LiveSalary today={today} perSecond={rates.second} />
-            ) : (
-              <div>
-                <div className="text-xs text-secondary-foreground">
-                  当月实发工资
-                </div>
-                <strong className="savings-earned">{money(paid)}</strong>
+      </header>
+
+      {salaryCents > 0 ? (
+        <>
+          {current ? (
+            <LiveSalary today={today} perSecond={rates.second} />
+          ) : (
+            <div>
+              <div className="text-xs text-secondary-foreground">
+                当月实发工资
               </div>
-            )}
-            <dl className="savings-rates">
-              <div>
-                <dt>每天</dt>
-                <dd>{money(rates.daily)}</dd>
-              </div>
-              <div>
-                <dt>每小时</dt>
-                <dd>{money(rates.hourly)}</dd>
-              </div>
-              <div>
-                <dt>每分钟</dt>
-                <dd>{money(rates.minute, 4)}</dd>
-              </div>
-              <div>
-                <dt>每秒</dt>
-                <dd>{money(rates.second, 6)}</dd>
-              </div>
-            </dl>
-            <div className="savings-payday">
-              <CalendarDays size={15} aria-hidden="true" />
-              <span className="flex-1">
-                {current &&
-                  `${paid ? "实发" : "月薪"} ${money(salaryCents)} · `}
-                {paid
-                  ? paydays.map((date) => dateLabel(date)).join("、") + " 到账"
-                  : `预计 ${dateLabel(expected)}发薪`}
-              </span>
-              {!paid && (
-                <Button
-                  size="sm"
-                  variant="outline"
-                  onClick={() => onRecord(expected > today ? today : expected)}
-                >
-                  记工资
-                </Button>
-              )}
+              <strong className="savings-earned">{money(paid)}</strong>
             </div>
-          </>
-        ) : (
-          <p className="text-sm text-secondary-foreground">
-            {current
-              ? "设置月薪和发薪日，查看每秒收入。"
-              : "补记实发工资，查看这个月的收入拆解。"}
-          </p>
-        )}
-      </CardContent>
-    </Card>
+          )}
+          <dl className="savings-rates">
+            <div>
+              <dt>每天</dt>
+              <dd>{money(rates.daily)}</dd>
+            </div>
+            <div>
+              <dt>每小时</dt>
+              <dd>{money(rates.hourly)}</dd>
+            </div>
+            <div>
+              <dt>每分钟</dt>
+              <dd>{money(rates.minute, 4)}</dd>
+            </div>
+            <div>
+              <dt>每秒</dt>
+              <dd>{money(rates.second, 6)}</dd>
+            </div>
+          </dl>
+          <div className="savings-payday">
+            <CalendarDays size={15} aria-hidden="true" />
+            <span className="flex-1">
+              {current && `${paid ? "实发" : "月薪"} ${money(salaryCents)} · `}
+              {paid
+                ? paydays.map((date) => dateLabel(date)).join("、") + " 到账"
+                : `预计 ${dateLabel(expected)}发薪`}
+            </span>
+            {!paid && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => onRecord(expected > today ? today : expected)}
+              >
+                记工资
+              </Button>
+            )}
+          </div>
+        </>
+      ) : (
+        <p className="text-sm text-secondary-foreground">
+          {current
+            ? "设置月薪和发薪日，查看每秒收入。"
+            : "补记实发工资，查看这个月的收入拆解。"}
+        </p>
+      )}
+    </section>
   );
 }
