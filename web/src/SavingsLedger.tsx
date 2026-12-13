@@ -53,10 +53,66 @@ export default function SavingsLedger({
     requestAnimationFrame(() => amountRef.current?.focus());
   }
 
+  function renderEntry(item: SavingsEntry, recent: boolean) {
+    const income = item.kind === "income";
+    return (
+      <div key={item.id} className="flex items-center gap-1">
+        <button
+          className="savings-row min-w-0 flex-1"
+          type="button"
+          onClick={() => onEdit(item)}
+        >
+          <span className="savings-icon" data-kind={item.kind}>
+            <CategoryIcon category={item.category} />
+          </span>
+          <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span className="font-medium">{item.category}</span>
+              {recent ? (
+                <time
+                  className="text-xs text-muted-foreground"
+                  dateTime={item.date}
+                >
+                  {item.date === today ? "今天" : item.date.slice(5)}
+                </time>
+              ) : (
+                !income && (
+                  <span className="text-xs text-muted-foreground">
+                    {item.kind === "fixed" ? "周期" : "普通"}
+                  </span>
+                )
+              )}
+            </span>
+            {item.note && (
+              <span className="text-xs text-muted-foreground wrap-anywhere">
+                {item.note}
+              </span>
+            )}
+          </span>
+          <strong className={income ? "savings-income" : undefined}>
+            {income ? "+" : "−"}
+            {money(item.amountCents)}
+          </strong>
+          <span className="sr-only">编辑</span>
+        </button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          className="text-muted-foreground hover:text-destructive"
+          title="删除收支"
+          aria-label={`删除${item.category} ${money(item.amountCents)}`}
+          onClick={() => onDelete(item)}
+        >
+          <Trash2 />
+        </Button>
+      </div>
+    );
+  }
+
   return (
     <>
-      <TabsContent value="entry" keepMounted>
-        <div className="savings-grid">
+      <TabsContent value="entry" keepMounted className="savings-entry-panel">
+        <div className="savings-grid savings-dashboard">
           <div className="savings-ledger min-w-0">
             <SavingsQuickEntry
               amountRef={amountRef}
@@ -71,10 +127,18 @@ export default function SavingsLedger({
               }}
             />
           </div>
-          <div className="savings-summary min-w-0">
-            {pending}
-            {overview}
-          </div>
+          {pending}
+          <section className="savings-recent" aria-label="最近记录">
+            <h2 className="savings-section-title">最近记录</h2>
+            {entries.length ? (
+              <div key={entries[0].id} className="savings-scroll">
+                {entries.map((item) => renderEntry(item, true))}
+              </div>
+            ) : (
+              <p className="text-muted-foreground">所选月份暂无收支记录。</p>
+            )}
+          </section>
+          <div className="savings-summary min-w-0">{overview}</div>
         </div>
       </TabsContent>
       <TabsContent value="settings">
@@ -154,54 +218,7 @@ export default function SavingsLedger({
                     <Plus />
                   </Button>
                 </div>
-                {day.entries.map((item) => {
-                  const income = item.kind === "income";
-                  return (
-                    <div key={item.id} className="flex items-center gap-1">
-                      <button
-                        className="savings-row min-w-0 flex-1"
-                        type="button"
-                        onClick={() => onEdit(item)}
-                      >
-                        <span className="savings-icon" data-kind={item.kind}>
-                          <CategoryIcon category={item.category} />
-                        </span>
-                        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                          <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                            <span className="font-medium">{item.category}</span>
-                            {!income && (
-                              <span className="text-xs text-muted-foreground">
-                                {item.kind === "fixed" ? "周期" : "普通"}
-                              </span>
-                            )}
-                          </span>
-                          {item.note && (
-                            <span className="text-xs text-muted-foreground wrap-anywhere">
-                              {item.note}
-                            </span>
-                          )}
-                        </span>
-                        <strong
-                          className={income ? "savings-income" : undefined}
-                        >
-                          {income ? "+" : "−"}
-                          {money(item.amountCents)}
-                        </strong>
-                        <span className="sr-only">编辑</span>
-                      </button>
-                      <Button
-                        size="icon-sm"
-                        variant="ghost"
-                        className="text-muted-foreground hover:text-destructive"
-                        title="删除收支"
-                        aria-label={`删除${item.category} ${money(item.amountCents)}`}
-                        onClick={() => onDelete(item)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </div>
-                  );
-                })}
+                {day.entries.map((item) => renderEntry(item, false))}
               </section>
             ))}
           </section>

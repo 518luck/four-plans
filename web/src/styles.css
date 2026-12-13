@@ -2802,6 +2802,8 @@ summary {
   overflow-wrap: anywhere;
 }
 .savings-summary section,
+.savings-recent,
+.savings-pending,
 .savings-details {
   min-width: 0;
   display: flex;
@@ -2813,6 +2815,7 @@ summary {
   padding-top: 20px;
   border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
 }
+.savings-pending header button,
 .savings-summary header button,
 .savings-payday button {
   color: var(--savings-green);
@@ -3135,11 +3138,84 @@ summary {
     font-size: 24px;
   }
 }
+/* 记账页上下等高，设置页随内容展开。 */
+.savings-scroll {
+  position: relative;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.savings-pending > header,
+.savings-pending > button {
+  flex-shrink: 0;
+}
+@media (width > 900px) {
+  .savings-page:has(.savings-entry-panel:not([hidden])) {
+    height: 100%;
+    padding-bottom: 0;
+  }
+}
+@container savings (width >= 840px) {
+  .savings-page > [data-slot="tabs"]:has(.savings-entry-panel:not([hidden])) {
+    height: 100%;
+  }
+  .savings-entry-panel {
+    min-height: 0;
+  }
+  @media (height < 780px) {
+    .savings-quick [data-slot="field-group"] {
+      gap: 6px;
+    }
+    .savings-quick .savings-amount {
+      height: 52px;
+    }
+  }
+  .savings-dashboard {
+    --column-gap: clamp(32px, 5cqi, 80px);
+    --divider: color-mix(in srgb, var(--foreground) 12%, transparent);
+    height: 100%;
+    min-height: 380px;
+    grid-template-rows: repeat(2, minmax(0, 1fr));
+    align-items: stretch;
+    gap: 40px var(--column-gap);
+    position: relative;
+  }
+  @media (width <= 900px) {
+    .savings-dashboard {
+      height: 75dvh;
+    }
+  }
+  .savings-dashboard::before,
+  .savings-dashboard::after {
+    content: "";
+    position: absolute;
+    background: var(--divider);
+    pointer-events: none;
+  }
+  .savings-dashboard::before {
+    inset: 50% 0 auto;
+    height: 1px;
+  }
+  .savings-dashboard::after {
+    grid-column: 2;
+    inset: 0 auto 0 calc(var(--column-gap) / -2);
+    width: 1px;
+  }
+  .savings-dashboard > * {
+    min-height: 0;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
 @container savings (width < 840px) {
   .savings-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 24px;
   }
+  .savings-scroll {
+    max-height: 38dvh;
+  }
+  .savings-pending,
+  .savings-recent,
   .savings-summary {
     padding-top: 20px;
     border-top: 1px solid var(--border);

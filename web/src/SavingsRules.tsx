@@ -140,7 +140,7 @@ export function PendingExpenses({
     }
   }
   return (
-    <section>
+    <section className="savings-pending">
       <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="savings-section-title">
           待记支出{" "}
@@ -161,7 +161,7 @@ export function PendingExpenses({
         </p>
       )}
       {rows.length > 0 && (
-        <div className="max-h-72 flex flex-col gap-3 overflow-y-auto p-1">
+        <div className="savings-scroll flex flex-col gap-3 p-1">
           {rows.map(({ key, rule, date, amount, checked }) => (
             <div className="flex items-center gap-3" key={key}>
               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">
