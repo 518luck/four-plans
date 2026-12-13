@@ -2,7 +2,6 @@ import { useId, useState, type FormEvent } from "react";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import {
   Popover,
   PopoverContent,
@@ -11,6 +10,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import TimePicker from "./TimePicker";
 
 export default function RecurringCutoffSettings({
   cutoffTime,
@@ -66,13 +66,12 @@ export default function RecurringCutoffSettings({
           <FieldGroup className="gap-3">
             <Field data-disabled={disabled}>
               <FieldLabel htmlFor={id}>次日过期时间（北京时间）</FieldLabel>
-              <Input
+              <TimePicker
                 id={id}
-                type="time"
-                required
+                label="次日过期时间（北京时间）"
                 value={time}
                 disabled={disabled}
-                onChange={(event) => setTime(event.target.value)}
+                onChange={setTime}
               />
             </Field>
             <Button

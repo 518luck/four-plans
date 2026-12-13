@@ -28,7 +28,9 @@
 
 - 页内折叠区使用 [Collapsible](../../web/src/components/ui/collapsible.tsx)。面板负责按实际内容高度过渡，间距放在面板内部，避免开合时相邻内容跳动。需要保留编辑状态的内容可用 `keepMounted`。
 - 普通单选使用 [SelectField](../../web/src/SelectField.tsx)，分组选择使用 [Select](../../web/src/components/ui/select.tsx)。[操作菜单](../../web/src/components/ui/dropdown-menu.tsx)、[弹出面板](../../web/src/components/ui/popover.tsx)和[模型自动补全](../../web/src/LlmBindingFields.tsx)共享 [styles.css](../../web/src/styles.css) 的 `popup-motion`，由 Base UI 提供实际弹出方向和开合状态。
-- [下拉框测试](../../web/test/dropdowns.test.mjs)检查前端 JSX 中的原生下拉框。在 AI 聊天输入栏分别展开角色和模型菜单，确认选中项有标记，方向键可移动焦点，回车选中，Esc 关闭并保留原值。
+- 日期、月份和日期时间用 [DatePicker](../../web/src/DatePicker.tsx)，单独选时分用 [TimePicker](../../web/src/TimePicker.tsx)。两者共用 `TimeColumn`。颜色选择参照[标签编辑器](../../web/src/TaskTagDialog.tsx)的 `HexColorPicker`。
+- [下拉框测试](../../web/test/dropdowns.test.mjs)检查 JSX 中的原生下拉框和输入框的日期、时间、颜色选择类型。在 AI 聊天输入栏分别展开角色和模型菜单，确认选中项有标记，方向键可移动焦点，回车选中，Esc 关闭并保留原值。
+- 在[定时聊天和多云日记](scheduled-tasks.md)、[每日任务过期设置](../../web/src/RecurringCutoffSettings.tsx)中展开时间选择器。确认两列都能看到当前值，Tab 切换列，方向键移动焦点，回车选中。点「完成」或按 Esc 只收起时间弹层，单独保存表单后刷新，核对时分。
 - 在聊天侧栏连续切换「助手」，检查箭头和下方「更多」的位置。再从看板底部打开「更多输入选项」，在计划编辑器的「飞书提醒」内打开「提前提醒」，确认按 Esc 只关闭最内层。开启系统「减少动态效果」后重复操作，开合应立即完成。
 
 ## 已有方案和验证记录

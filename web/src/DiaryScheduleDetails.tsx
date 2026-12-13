@@ -2,11 +2,11 @@ import { useId, useState } from "react";
 import { BookOpen, PenLine } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import type { MascotDiarySchedule } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
+import TimePicker from "./TimePicker";
 
 const endpoint = "/api/scheduled-tasks/mascot-diary";
 const statusText = {
@@ -50,7 +50,7 @@ export default function DiaryScheduleDetails({
         action === "save"
           ? await request<MascotDiarySchedule>(endpoint, {
               method: "PUT",
-              body: jsonBody({ enabled, time: time || schedule.time }),
+              body: jsonBody({ enabled, time }),
             })
           : await request<MascotDiarySchedule>(endpoint + "/run", {
               method: "POST",
@@ -76,31 +76,24 @@ export default function DiaryScheduleDetails({
           <Switch
             id={id}
             checked={schedule.enabled}
-            disabled={busy || (!time && !schedule.enabled)}
+            disabled={busy}
             onCheckedChange={(enabled) => void submit("save", enabled)}
           />
         </Field>
-        <Field
-          orientation="horizontal"
-          data-disabled={busy}
-          data-invalid={!time}
-        >
+        <Field orientation="horizontal" data-disabled={busy}>
           <FieldLabel htmlFor={id + "-time"}>每天</FieldLabel>
           <span>北京时间</span>
-          <Input
+          <TimePicker
             id={id + "-time"}
-            aria-label="日记执行时间（北京时间）"
-            type="time"
+            label="日记执行时间（北京时间）"
             value={time}
-            required
-            aria-invalid={!time}
             disabled={busy}
-            onChange={(event) => setEditedTime(event.target.value)}
+            onChange={setEditedTime}
           />
           {time !== schedule.time && (
             <Button
               size="sm"
-              disabled={!time || busy}
+              disabled={busy}
               onClick={() => void submit("save")}
             >
               保存时间

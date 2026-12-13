@@ -323,7 +323,7 @@
 }
 .schedule-fields [data-slot="select-trigger"],
 .schedule-fields [data-slot="dropdown-menu-trigger"],
-.schedule-fields input[type="time"] {
+.schedule-fields .time-picker-trigger {
   min-width: 0;
   width: fit-content;
   border: 0;
@@ -335,7 +335,7 @@
   :is(
     [data-slot="select-trigger"],
     [data-slot="dropdown-menu-trigger"],
-    input[type="time"]
+    .time-picker-trigger
   ):is(:hover, :focus-visible, [aria-expanded="true"]) {
   background: var(--surface-muted);
 }
@@ -343,7 +343,7 @@
   :is(
     [data-slot="select-trigger"],
     [data-slot="dropdown-menu-trigger"],
-    input[type="time"]
+    .time-picker-trigger
   ):focus-visible {
   outline: 2px solid var(--focus-ring);
 }

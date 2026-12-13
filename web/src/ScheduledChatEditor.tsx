@@ -41,6 +41,7 @@ import {
   repeats,
 } from "./scheduledChatView";
 import SelectField from "./SelectField";
+import TimePicker from "./TimePicker";
 import type { MascotSettingsState } from "./useMascotSettings";
 
 function ScheduleFields({
@@ -125,14 +126,11 @@ function ScheduleFields({
       <Field orientation="horizontal">
         <FieldLabel htmlFor={id + "-time"}>时间</FieldLabel>
         <span>北京时间</span>
-        <Input
+        <TimePicker
           id={id + "-time"}
-          type="time"
-          required
+          label="运行时间（北京时间）"
           value={schedule.time}
-          onChange={({ target }) =>
-            onChange({ ...schedule, time: target.value })
-          }
+          onChange={(time) => onChange({ ...schedule, time })}
         />
       </Field>
     </FieldGroup>

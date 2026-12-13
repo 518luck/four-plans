@@ -18,7 +18,7 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
-import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { TimeColumn } from "./TimePicker";
 
 const zone = "Asia/Shanghai";
 const formats = {
@@ -35,6 +35,7 @@ const valueFormats = {
 type CalendarType = keyof typeof formats;
 
 type Props = {
+  type?: CalendarType;
   label: string;
   value: string;
   onChange: (value: string) => void;
@@ -44,10 +45,8 @@ type Props = {
   hideLabel?: boolean;
   placeholder?: string;
   required?: boolean;
-} & (
-  | { type: "time"; onValidityChange?: never }
-  | { type?: CalendarType; onValidityChange?: (valid: boolean) => void }
-);
+  onValidityChange?: (valid: boolean) => void;
+};
 
 function inRange(date: string, min?: string, max?: string) {
   return (!min || date >= min) && (!max || date <= max);
@@ -114,134 +113,8 @@ function MonthPicker({
   );
 }
 
-function TimeColumn({
-  label,
-  value,
-  optionCount,
-  disabled,
-  isOptionDisabled,
-  onChange,
-}: {
-  label: string;
-  value: string;
-  optionCount: number;
-  disabled: boolean;
-  isOptionDisabled: (value: string) => boolean;
-  onChange: (value: string) => void;
-}) {
-  const list = useRef<HTMLDivElement>(null);
-
-  useLayoutEffect(() => {
-    const container = list.current;
-    const option = container?.querySelector<HTMLButtonElement>(
-      '[aria-pressed="true"]',
-    );
-    if (container && option) {
-      container.scrollTop =
-        option.offsetTop - (container.clientHeight - option.offsetHeight) / 2;
-    }
-  }, [value]);
-
-  return (
-    <div className="min-w-0">
-      <div className="py-1 text-center text-xs text-muted-foreground">
-        {label}
-      </div>
-      <ToggleGroup
-        ref={list}
-        aria-label={label}
-        size="sm"
-        orientation="vertical"
-        loopFocus={false}
-        disabled={disabled}
-        value={value ? [value] : []}
-        onValueChange={([next]) => {
-          if (next) onChange(next);
-        }}
-        onKeyDown={(event) => {
-          const { key } = event;
-          if (
-            !["ArrowUp", "ArrowDown", "Home", "End"].includes(key) ||
-            event.altKey ||
-            event.ctrlKey ||
-            event.metaKey ||
-            event.shiftKey
-          ) {
-            return;
-          }
-
-          const options = Array.from(
-            event.currentTarget.querySelectorAll<HTMLButtonElement>(
-              "button:enabled",
-            ),
-          );
-          const index = options.findIndex((option) => option === event.target);
-          if (index < 0) return;
-
-          event.preventDefault();
-          event.preventBaseUIHandler();
-          if (key === "Home") options[0]?.focus();
-          else if (key === "End") options.at(-1)?.focus();
-          else options[index + (key === "ArrowDown" ? 1 : -1)]?.focus();
-        }}
-        className="relative h-32 w-full items-stretch gap-0.5 overflow-x-hidden overflow-y-auto overscroll-contain rounded-(--radius-menu) p-(--spacing-menu-inset) min-[440px]:h-64"
-      >
-        {Array.from({ length: optionCount }, (_, index) => {
-          const option = String(index).padStart(2, "0");
-          return (
-            <ToggleGroupItem
-              key={option}
-              value={option}
-              disabled={isOptionDisabled(option)}
-              className="min-w-0 rounded-(--radius-menu-item) px-0 tabular-nums"
-            >
-              {option}
-            </ToggleGroupItem>
-          );
-        })}
-      </ToggleGroup>
-    </div>
-  );
-}
-
-export default function DatePicker({ type = "date", ...props }: Props) {
-  const id = useId();
-  if (type === "time") {
-    const {
-      label,
-      hideLabel,
-      value,
-      min,
-      max,
-      disabled,
-      required = true,
-      onChange,
-    } = props;
-    return (
-      <Field className="date-picker-field" data-disabled={disabled}>
-        {!hideLabel && <FieldLabel htmlFor={id}>{label}</FieldLabel>}
-        <Input
-          id={id}
-          type="time"
-          aria-label={hideLabel ? label : undefined}
-          value={value}
-          disabled={disabled}
-          required={required}
-          min={min}
-          max={max}
-          onChange={(event) => {
-            if (event.target.validity.valid) onChange(event.target.value);
-          }}
-        />
-      </Field>
-    );
-  }
-  return <CalendarField {...props} type={type} id={id} />;
-}
-
-function CalendarField({
-  id,
-  type,
+export default function DatePicker({
+  type = "date",
   label,
   value,
   min,
@@ -252,7 +125,8 @@ function CalendarField({
   required = true,
   onChange,
   onValidityChange,
-}: Props & { id: string; type: CalendarType }) {
+}: Props) {
+  const id = useId();
   const input = useRef<HTMLInputElement>(null);
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<{ value: string; text: string }>();

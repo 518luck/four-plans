@@ -203,6 +203,16 @@ a {
   scale: 0.98;
 }
 
+/* 独立时间选择器显示五行，空间不足时为列标题和完成按钮留出位置。 */
+.time-picker [data-slot="toggle-group"] {
+  height: clamp(4rem, var(--available-height, 16rem) - 5rem, 11rem);
+}
+
+.time-picker [aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--accent-contrast);
+}
+
 h1,
 h2,
 h3,
