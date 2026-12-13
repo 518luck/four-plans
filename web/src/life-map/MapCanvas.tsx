@@ -18,7 +18,7 @@ import {
 import { Button } from "@/components/ui/button";
 import type { LifeMap, LifeMapFlag, MapPoint } from "../../../shared/contracts";
 import { mapPoint, markerPoint, pointStyle, routePath } from "./geometry";
-import { paintings, Pennant, Treasure } from "./MapArt";
+import { paintings } from "./MapArt";
 
 export type Placement = "new" | LifeMapFlag | null;
 
@@ -51,7 +51,7 @@ export default function MapCanvas({
   onPlace,
 }: Props) {
   const { flags, scene } = map;
-  const { image, name, start, end } = paintings[scene];
+  const { image, name, start, end, Pennant, Destination } = paintings[scene];
   const [cursor, setCursor] = useState<MapPoint | null>(null);
   const [zoom, setZoom] = useState(0);
   const [width, setWidth] = useState(960);
@@ -176,7 +176,7 @@ export default function MapCanvas({
                   style={pointStyle(end)}
                   aria-hidden="true"
                 >
-                  <Treasure />
+                  <Destination />
                 </span>
                 <button
                   type="button"

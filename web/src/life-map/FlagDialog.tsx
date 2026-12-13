@@ -31,6 +31,7 @@ import { FieldError } from "@/components/ui/field";
 import {
   type Board,
   type LifeMapFlag,
+  type LifeMapScene,
   type MapPoint,
   type PersonalDiaryNote,
 } from "../../../shared/contracts";
@@ -39,12 +40,12 @@ import { ApiError } from "../api";
 import DiaryPage, { DiaryExcerpt } from "../DiaryPage";
 import DiaryGallery from "../DiaryGallery";
 import FlagForm, { type FlagChanges } from "./FlagForm";
-import { Pennant } from "./MapArt";
+import { paintings } from "./MapArt";
 
 type Props = {
   target: LifeMapFlag | MapPoint;
   board: Board | null;
-  image: string;
+  scene: LifeMapScene;
   onSave: (flag: LifeMapFlag | null, data: FlagChanges) => Promise<LifeMapFlag>;
   onDiarySaved: (note: PersonalDiaryNote) => void;
   onRemove: (flag: LifeMapFlag) => Promise<void>;
@@ -58,7 +59,7 @@ type Props = {
 export default function FlagDialog({
   target,
   board,
-  image,
+  scene,
   onSave,
   onDiarySaved,
   onRemove,
@@ -68,6 +69,7 @@ export default function FlagDialog({
   onUnauthorized,
   onNotify,
 }: Props) {
+  const { image, Pennant } = paintings[scene];
   const flag = "id" in target ? target : null;
   const [editing, setEditing] = useState(!flag);
   const [diary, setDiary] = useState<"choose" | "write" | "read" | null>(null);
@@ -143,6 +145,7 @@ export default function FlagDialog({
       >
         <div
           className="map-flag-banner"
+          data-scene={scene}
           style={{
             backgroundImage: `url(${image})`,
             backgroundPosition: `${target.x * 100}% ${target.y * 100}%`,

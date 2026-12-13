@@ -25,7 +25,7 @@ import {
   type MapPoint,
 } from "../../shared/contracts";
 import { ApiError, request, jsonBody } from "./api";
-import { paintings, Pennant } from "./life-map/MapArt";
+import { paintings } from "./life-map/MapArt";
 import MapCanvas, { type Placement } from "./life-map/MapCanvas";
 import FlagDialog from "./life-map/FlagDialog";
 import type { FlagChanges } from "./life-map/FlagForm";
@@ -110,6 +110,7 @@ export default function LifeMapPage({
     );
 
   const { scene, flags } = map;
+  const { Pennant, image, name } = paintings[scene];
   const target =
     typeof selection === "number"
       ? flags.find((item) => item.id === selection)
@@ -189,12 +190,12 @@ export default function LifeMapPage({
                 <Button
                   variant="outline"
                   disabled={busy}
-                  aria-label={`切换背景，当前为${paintings[scene].name}`}
+                  aria-label={`切换背景，当前为${name}`}
                 />
               }
             >
-              <img src={paintings[scene].image} alt="" />
-              {paintings[scene].name}
+              <img src={image} alt="" />
+              {name}
               <ChevronDown data-icon="inline-end" />
             </DropdownMenuTrigger>
             <DropdownMenuContent
@@ -282,7 +283,7 @@ export default function LifeMapPage({
         <FlagDialog
           target={target}
           board={board}
-          image={paintings[scene].image}
+          scene={scene}
           onUnauthorized={onUnauthorized}
           onSave={saveFlag}
           onRemove={removeFlag}

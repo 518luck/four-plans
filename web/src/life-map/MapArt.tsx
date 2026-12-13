@@ -8,18 +8,24 @@ export const paintings = {
   jade: {
     name: "青绿山河",
     image: jade,
+    Pennant,
+    Destination: Treasure,
     start: { x: 0.265, y: 0.66 },
     end: { x: 0.63, y: 0.18 },
   },
   moon: {
     name: "星月千岛",
     image: moon,
+    Pennant: InkPennant,
+    Destination: MountainSeal,
     start: { x: 0.235, y: 0.51 },
     end: { x: 0.845, y: 0.34 },
   },
   atlas: {
     name: "秘境寻宝",
     image: atlas,
+    Pennant,
+    Destination: Treasure,
     start: { x: 0.245, y: 0.5 },
     end: { x: 0.615, y: 0.16 },
   },
@@ -28,12 +34,60 @@ export const paintings = {
   {
     name: string;
     image: string;
+    Pennant: typeof Pennant;
+    Destination: typeof Treasure;
     start: MapPoint;
     end: MapPoint;
   }
 >;
 
-export function Pennant({ reached = false }: { reached?: boolean }) {
+function InkPennant({ reached = false }: { reached?: boolean }) {
+  return (
+    <svg
+      className="map-pennant"
+      viewBox="0 0 54 64"
+      fill="#302d2a"
+      aria-hidden="true"
+    >
+      <path d="M2 59q6-5 20-3l-5 1 9 1q-14 1-17 3l2-2z" opacity=".63" />
+      <path d="M11 57 12 6l-1-2 3-3 2 3-1 3-1 46-1 6z" />
+      <g fill={reached ? "#c38420" : "#b63324"}>
+        <path d="M14 9C28 1 34 18 53 10L41 23l9 8C35 38 29 22 14 31Z" />
+        <path
+          d="M15 7C29 0 32 17 51 8 34 19 28 2 15 9ZM14 33C28 22 34 39 49 32 32 42 28 25 14 33Z"
+          opacity=".75"
+        />
+        <path d="M13 9Q7 7 2 15l7-3-5 10 10-11Z" />
+      </g>
+      <path d="M15 10q6-4 13 0l-2 18q-6-1-11 2Z" fill="#481c12" opacity=".18" />
+      {reached && (
+        <path className="map-check" d="m20 18 5 3 12-8-12 14Z" fill="#fff7df" />
+      )}
+    </svg>
+  );
+}
+
+function MountainSeal() {
+  return (
+    <svg viewBox="0 0 64 60" fill="#a63124" aria-hidden="true">
+      <g transform="rotate(-4 32 30)">
+        <path d="M9 8 24 7l1 1 27-1 3 2-1 19 1 2-1 22-25 1-3-1-16 1-1-18 1-3Z" />
+        <path
+          d="M14 13 32 12h18l-1 19 1 16-27 1-9-1 1-15Z"
+          fill="none"
+          stroke="#fcf0dc"
+          strokeWidth="1.8"
+        />
+        <path
+          d="M29 17 34 16 34 38 41 38 40 22 45 21 46 43 19 44 18 23 23 22 24 39 30 38Z"
+          fill="#fcf0dc"
+        />
+      </g>
+    </svg>
+  );
+}
+
+function Pennant({ reached = false }: { reached?: boolean }) {
   const cloth = useId();
   return (
     <svg
@@ -118,7 +172,7 @@ export function Pennant({ reached = false }: { reached?: boolean }) {
   );
 }
 
-export function Treasure() {
+function Treasure() {
   return (
     <svg viewBox="0 0 64 60" fill="none" aria-hidden="true">
       <ellipse cx="32" cy="53" rx="28" ry="5" fill="#2d170979" />
