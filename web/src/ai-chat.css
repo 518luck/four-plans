@@ -375,7 +375,6 @@
 
 .ai-chat-catalog-heading p,
 .ai-chat-catalog-message,
-.ai-chat-catalog-note,
 .mcp-config-hint {
   margin: 0;
   color: var(--muted);
@@ -602,18 +601,7 @@
   margin-left: auto;
 }
 
-.ai-chat-catalog-note {
-  display: flex;
-  gap: 7px;
-  font-size: 12px;
-}
-
-.ai-chat-catalog-note svg {
-  flex-shrink: 0;
-  margin-top: 2px;
-}
-
-.ai-chat-catalog + :is(.ai-chat-catalog-note, .ai-chat-catalog-message),
+.ai-chat-catalog + .ai-chat-catalog-message,
 .ai-chat-role-group + .ai-chat-catalog-message,
 .mcp-config-example {
   margin-top: 14px;

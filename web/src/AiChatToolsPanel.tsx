@@ -4,7 +4,6 @@ import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
   CigaretteOff,
-  Info,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
@@ -59,7 +58,9 @@ export default function AiChatToolsPanel({
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
         <h1 id={headingId}>内置工具</h1>
-        <p>助手只会按需调用已开启的工具，读取对应的计划或戒烟记录。</p>
+        <p>
+          普通聊天和多云按需使用已开启的工具。修改自动保存，从下一条消息起生效。
+        </p>
         {saving && (
           <span role="status" className="ai-chat-catalog-message">
             正在保存…
@@ -84,42 +85,36 @@ export default function AiChatToolsPanel({
         </p>
       )}
       {matches?.length ? (
-        <>
-          <ul className="ai-chat-catalog" aria-label="内置工具列表">
-            {matches.map(({ name, label, description, mode }) => {
-              const Icon = toolIcons[name] ?? Wrench;
-              return (
-                <ChatCatalogCard
-                  key={name}
-                  icon={<Icon size={19} aria-hidden="true" />}
-                  title={
-                    <>
-                      <h2>{label}</h2>
-                      <code>{name}</code>
-                    </>
-                  }
-                  toggle={
-                    <Switch
-                      aria-label={label}
-                      aria-describedby={`${headingId}-${name}`}
-                      checked={mode === "on_demand"}
-                      disabled={saving}
-                      onCheckedChange={(checked) =>
-                        void changeMode(name, checked ? "on_demand" : "off")
-                      }
-                    />
-                  }
-                >
-                  <p id={`${headingId}-${name}`}>{description}</p>
-                </ChatCatalogCard>
-              );
-            })}
-          </ul>
-          <p className="ai-chat-catalog-note">
-            <Info size={15} aria-hidden="true" />
-            普通聊天和多云共用这些设置。修改会自动保存，从下一条消息起生效。
-          </p>
-        </>
+        <ul className="ai-chat-catalog" aria-label="内置工具列表">
+          {matches.map(({ name, label, description, mode }) => {
+            const Icon = toolIcons[name] ?? Wrench;
+            return (
+              <ChatCatalogCard
+                key={name}
+                icon={<Icon size={19} aria-hidden="true" />}
+                title={
+                  <>
+                    <h2>{label}</h2>
+                    <code>{name}</code>
+                  </>
+                }
+                toggle={
+                  <Switch
+                    aria-label={label}
+                    aria-describedby={`${headingId}-${name}`}
+                    checked={mode === "on_demand"}
+                    disabled={saving}
+                    onCheckedChange={(checked) =>
+                      void changeMode(name, checked ? "on_demand" : "off")
+                    }
+                  />
+                }
+              >
+                <p id={`${headingId}-${name}`}>{description}</p>
+              </ChatCatalogCard>
+            );
+          })}
+        </ul>
       ) : (
         matches && <ChatCatalogNoResults />
       )}
