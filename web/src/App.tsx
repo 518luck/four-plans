@@ -1,4 +1,3 @@
-import type { Tool } from "./life-map/scenery";
 import { beijingDate } from "../../shared/planDates.mts";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { dateLabel } from "./dateLabels";
@@ -469,13 +468,11 @@ export default function App() {
   const [view, setView] = useState<View>(() => linkedView() ?? "board");
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
   const inOther = isOtherView(view);
-  const [mapTool, setMapTool] = useState<Tool>(null);
   const [mapOpened, setMapOpened] = useState(view === "life-map");
   const hideMascot =
     view === "savings" || view === "life-map" || view === "life-map-assets";
   const pageTitle = navigation.find(([key]) => key === view)![1];
   useEffect(() => {
-    if (view !== "life-map") setMapTool(null);
     if (view !== "life-map-assets") setMapOpened(view === "life-map");
     mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -505,7 +502,9 @@ export default function App() {
     feedback?: { id: number; action: NonNullable<BoopFaceUpdate["action"]> };
   }>({ quit: {}, aiChat: {} });
   const [replyAnchor, setReplyAnchor] = useState<HTMLDivElement | null>(null);
-  const [savingsHeader, setSavingsHeader] = useState<HTMLDivElement | null>(null);
+  const [savingsHeader, setSavingsHeader] = useState<HTMLDivElement | null>(
+    null,
+  );
   const [settingsNavigation, setSettingsNavigation] =
     useState<HTMLElement | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>();
@@ -1515,9 +1514,6 @@ export default function App() {
               {(view === "life-map" || mapOpened) && (
                 <div hidden={view !== "life-map"}>
                   <LifeMapPage
-                    onLibrary={() => navigate("life-map-assets")}
-                    tool={mapTool}
-                    onTool={setMapTool}
                     username={session.user.username}
                     dark={theme === "dark"}
                     board={currentBoard}
@@ -1528,10 +1524,9 @@ export default function App() {
               )}
               {view === "life-map-assets" && (
                 <SceneryLibrary
-                  onChoose={(piece) => {
-                    setMapTool(piece);
-                    navigate("life-map");
-                  }}
+                  username={session.user.username}
+                  dark={theme === "dark"}
+                  onNotify={notify}
                   onBack={() => navigate("life-map")}
                 />
               )}

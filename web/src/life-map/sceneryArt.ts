@@ -1,33 +1,7 @@
-import { pieces, type Piece, type Stamp } from "./scenery.ts";
+import { seasonal, pieces, type Piece } from "./scenery.ts";
 
-export const seasons = [
-  { value: -1, label: "跟随日期" },
-  { value: 1, label: "春" },
-  { value: 2, label: "夏" },
-  { value: 3, label: "秋" },
-  { value: 0, label: "冬" },
-];
-const fixed: Partial<Record<Piece, number>> = {
-  blossom: 1,
-  green: 2,
-  maple: 3,
-  snow: 0,
-};
 export function defaultSeason(id: Piece) {
-  return fixed[id] ?? -1;
-}
-
-// Seasonal scenes share a slot at a flag. Smaller accents remain independent.
-export function placeStamp(stamps: Stamp[], next: Stamp) {
-  if (!("flag" in next)) return [...stamps, next];
-  const index = stamps.findIndex(
-    (s) =>
-      "flag" in s &&
-      s.flag === next.flag &&
-      (s.piece === next.piece || (s.piece in fixed && next.piece in fixed)),
-  );
-  if (index < 0) return [...stamps, next];
-  return stamps.map((s, i) => (i === index ? next : s));
+  return seasonal.indexOf(id);
 }
 
 type Layer = {

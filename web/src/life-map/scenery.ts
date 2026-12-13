@@ -1,6 +1,3 @@
-import type { LifeMapFlag } from "../../../shared/contracts";
-import { dayNumber } from "./geometry.ts";
-
 // Each layer is a small ink silhouette in a 120 × 64 frame.
 // The opening at (60, 55) keeps the flag and the approach visible.
 const pine =
@@ -79,31 +76,24 @@ export const pieces = {
   },
 };
 export type Piece = keyof typeof pieces;
-export type Tool = Piece | "erase" | null;
-export type Stamp = { piece: Piece; size: number; season?: number } & (
-  { flag: number } | { day: number; y: number }
-);
 export const choices = Object.keys(pieces) as Piece[];
 
-export function layoutStamps(
-  stamps: Stamp[],
-  flags: LifeMapFlag[],
-  left: number,
-  S: number,
-  H: number,
-) {
-  if (!stamps.length) return [];
-  const anchors = new Map(flags.map((f) => [f.id, f]));
-  return stamps.flatMap((stamp, index) => {
-    const anchor = "flag" in stamp ? anchors.get(stamp.flag) : stamp;
-    if (!anchor) return [];
-    const day = "targetOn" in anchor ? dayNumber(anchor.targetOn) : anchor.day;
-    const scale =
-      stamp.size *
-      Math.min(1, H / 380) *
-      Math.min(1, Math.max(0.42, Math.sqrt(S / 24)));
-    return [
-      { ...stamp, index, x: (day - left) * S, y: anchor.y * H, scale, day },
-    ];
-  });
-}
+export const seasonal: Piece[] = ["snow", "blossom", "green", "maple"];
+export const roads: Piece[] = ["winding", "bend", "pass", "bridge", "grove"];
+export const rocks: Piece[] = ["ring", "peak", "ridge", "mist"];
+export const plants: Piece[] = [
+  "grass",
+  "forest",
+  "thicket",
+  "reeds",
+  "pagoda",
+];
+export const groups: { title: string; ids: Piece[] }[] = [
+  { title: "四季山色", ids: ["blossom", "green", "maple", "snow"] },
+  { title: "山路与溪桥", ids: roads },
+  { title: "山体与云雾", ids: rocks },
+  {
+    title: "草木与点景",
+    ids: plants,
+  },
+];

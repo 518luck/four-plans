@@ -1,7 +1,9 @@
-import { ArrowLeft, ArrowUpRight } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { artwork, defaultSeason } from "./sceneryArt";
-import { pieces, type Piece } from "./scenery";
+import { groups, pieces, type Piece } from "./scenery";
+import { Switch } from "@/components/ui/switch";
+import { useDisabledScenery, setEnabled } from "./useDisabledScenery";
 import "./life-map.css";
 
 const descriptions: Record<Piece, string> = {
@@ -24,22 +26,18 @@ const descriptions: Record<Piece, string> = {
   pagoda: "山丘上的小塔，标记一处里程碑",
   mist: "一缕薄雾，轻轻隔开前后山峦",
 };
-const groups: { title: string; ids: Piece[] }[] = [
-  { title: "四季山色", ids: ["blossom", "green", "maple", "snow"] },
-  { title: "山路与溪桥", ids: ["winding", "bend", "pass", "bridge", "grove"] },
-  { title: "山体与云雾", ids: ["ring", "peak", "ridge", "mist"] },
-  {
-    title: "草木与点景",
-    ids: ["grass", "forest", "thicket", "reeds", "pagoda"],
-  },
-];
 export default function SceneryLibrary({
-  onChoose,
+  username,
+  dark,
+  onNotify,
   onBack,
 }: {
-  onChoose: (piece: Piece) => void;
+  username: string;
+  dark: boolean;
+  onNotify: (message: string, error?: boolean) => void;
   onBack: () => void;
 }) {
+  const disabled = useDisabledScenery(username);
   return (
     <section className="life-map" aria-label="素材库">
       <header className="map-heading">
@@ -50,7 +48,7 @@ export default function SceneryLibrary({
         </Button>
       </header>
       <p className="text-sm text-muted-foreground">
-        选好素材后，点小旗或画卷空白处放置。四季山景放在同一面旗上会替换，草木、云雾可以叠加。
+        开启的素材会随日期和季节自动融入画卷。山路与溪桥会在小旗附近出现。
       </p>
       {groups.map(({ title, ids }) => (
         <section key={title} className="mt-6">
@@ -61,20 +59,20 @@ export default function SceneryLibrary({
               const { rock, layers } = artwork(
                 id,
                 season === -1 ? 2 : season,
-                false,
+                dark,
               );
               return (
-                <Button
+                <label
                   key={id}
-                  variant="outline"
-                  className="h-auto flex-col items-stretch gap-3 p-4"
-                  aria-label={"使用" + pieces[id].label}
-                  onClick={() => onChoose(id)}
+                  className="flex cursor-pointer flex-col gap-2 rounded-xl border p-3 text-sm hover:bg-muted/40"
                 >
                   <svg
                     aria-hidden="true"
                     viewBox="-12 -6 144 76"
-                    className="scenery-art"
+                    className={
+                      "scenery-art rounded-md" +
+                      (disabled.has(id) ? " opacity-40" : "")
+                    }
                   >
                     <defs>
                       <linearGradient
@@ -103,12 +101,25 @@ export default function SceneryLibrary({
                   </svg>
                   <span className="flex items-center justify-between">
                     {pieces[id].label}
-                    <ArrowUpRight data-icon="inline-end" />
+                    <Switch
+                      aria-label={pieces[id].label}
+                      checked={!disabled.has(id)}
+                      onCheckedChange={(checked) => {
+                        try {
+                          setEnabled(username, id, checked);
+                        } catch {
+                          onNotify(
+                            "无法保存素材开关，请检查浏览器存储设置",
+                            true,
+                          );
+                        }
+                      }}
+                    />
                   </span>
                   <span className="text-left text-xs whitespace-normal text-muted-foreground">
                     {descriptions[id]}
                   </span>
-                </Button>
+                </label>
               );
             })}
           </div>

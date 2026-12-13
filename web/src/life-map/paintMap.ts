@@ -1,5 +1,6 @@
 import { artwork } from "./sceneryArt.ts";
-import { layoutStamps, type Stamp } from "./scenery.ts";
+import type { Piece } from "./scenery.ts";
+import { layoutScenery, season } from "./layoutScenery.ts";
 import { routeScene, routeNodes } from "./templates.ts";
 import type { LifeMapFlag } from "../../../shared/contracts";
 import { clamp, day, isoDate, visibleStops } from "./geometry.ts";
@@ -64,7 +65,7 @@ export function paintMap(
   dark: boolean,
   flags: LifeMapFlag[],
   visibleDays: number,
-  stamps: Stamp[] = [],
+  disabled: ReadonlySet<Piece> = new Set(),
 ) {
   const hits: Hit[] = [];
   const S = W / span,
@@ -120,9 +121,6 @@ export function paintMap(
   const palette = dark
     ? ["#a3c6dd", "#e4a7b1", "#8cc8b4", "#dbb579"]
     : ["#536f87", "#a45d64", "#34725e", "#93642d"];
-  function season(d: number) {
-    return Math.floor(((month(d) + 1) % 12) / 3);
-  }
   const X = (d: number) => (d - left) * S;
   const stops = visibleStops(flags, left, span);
   const scale = clamp(Math.sqrt(S / 3), 0.76, 1.85);
@@ -352,26 +350,39 @@ export function paintMap(
       hills(cx, high + 6, radius, Math.min(h, high - 42), col, 0.4, key);
     }
   }
-  for (const { x, y, day, scale, piece, season: fixedSeason } of layoutStamps(
-    stamps,
-    flags,
+  for (const { x, y, scale, piece, day, opacity: strength } of layoutScenery(
     left,
+    span,
     S,
     H,
+    stops,
+    disabled,
+    bounds,
   )) {
-    if (x < -60 * scale || x > W + 60 * scale) continue;
+    if (piece !== "mist" && piece !== "reeds") {
+      hills(
+        x,
+        y + 33 * scale,
+        112 * scale,
+        55 * scale,
+        palette[season(day)],
+        0.22,
+        day,
+        true,
+      );
+    }
     c.save();
     c.translate(x, y);
     c.scale(scale, scale);
     c.translate(-60, -55);
-    const { rock, layers } = artwork(piece, fixedSeason ?? season(day), dark);
-    const wash = c.createLinearGradient(0, 0, 0, 64);
+    const { rock, layers } = artwork(piece, season(day), dark);
+    const wash = c.createLinearGradient(0, 0, 0, 60);
     wash.addColorStop(0, rock);
-    wash.addColorStop(0.75, rock + "ce");
+    wash.addColorStop(0.62, rock + "bd");
     wash.addColorStop(1, rock + "00");
     for (const { d, fill, opacity, transform } of layers) {
       c.fillStyle = fill === "wash" ? wash : fill;
-      c.globalAlpha = opacity;
+      c.globalAlpha = opacity * strength;
       if (transform) {
         c.save();
         c.translate(transform[0], transform[1]);

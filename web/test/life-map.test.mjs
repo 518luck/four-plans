@@ -99,39 +99,8 @@ test("automatic selection fits short and steep sections independently of panning
   assert.deepEqual(at(-156), at(260));
 });
 
-import { layoutStamps } from "../src/life-map/scenery.ts";
-test("flag scenery follows the flag, landscape pieces stay on the timeline", () => {
-  const day = dayNumber("2026-12-14");
-  const stamps = [
-    { flag: 2, piece: "ring", size: 1 },
-    { day: day + 0.5, y: 0.3, piece: "forest", size: 1 },
-  ];
-  const flags = [{ id: 2, targetOn: "2026-12-18", y: 0.6 }];
-  const items = layoutStamps(stamps, flags, day, 30, 400);
-  assert.deepEqual(
-    items.map((i) => [i.x, i.y]),
-    [
-      [120, 240],
-      [15, 120],
-    ],
-  );
-  flags[0].targetOn = "2026-12-19";
-  assert.deepEqual(
-    layoutStamps(stamps, flags, day + 1, 20, 400).map((i) => i.x),
-    [80, -10],
-  );
-  assert.deepEqual(
-    layoutStamps(stamps, [], day, 20, 400).map((i) => i.piece),
-    ["forest"],
-  );
-});
-
 import { choices } from "../src/life-map/scenery.ts";
-import {
-  artwork,
-  defaultSeason,
-  placeStamp,
-} from "../src/life-map/sceneryArt.ts";
+import { artwork, defaultSeason } from "../src/life-map/sceneryArt.ts";
 
 test("every scenery piece has usable vector layers for every season and theme", () => {
   assert.equal(choices.length, 18);
@@ -152,38 +121,77 @@ test("every scenery piece has usable vector layers for every season and theme", 
     [1, 2, 3, 0, -1],
   );
 });
-test("switch seasons at one flag without disturbing its trees or other anchors", () => {
-  const first = { flag: 1, piece: "maple", size: 1.5, season: 3 };
-  const tree = { flag: 1, piece: "forest", size: 1 };
-  const other = { ...first, flag: 2 };
-  const free = { day: 20400, y: 0.6, piece: "snow", size: 1 };
-  const before = [first, tree, other, free];
-  const winter = { flag: 1, piece: "snow", size: 2.2, season: 0 };
-  const after = placeStamp(before, winter);
-  assert.deepEqual(after, [winter, tree, other, free]);
-  assert.equal(before[0], first);
-  assert.deepEqual(placeStamp(after, { ...winter, season: 1 })[0].season, 1);
-  assert.equal(placeStamp(after, { ...free, y: 0.4 }).length, 5);
-});
 
-import { updateScenery } from "../src/life-map/sceneryEdit.ts";
-test("a stale tab adds to the latest layout and cannot undo or erase another tab's work", () => {
-  const tower = { piece: "pagoda", day: 5, y: 0.6, size: 1 };
-  const forest = { ...tower, piece: "forest", day: 8 };
-  const latest = JSON.stringify([tower]);
-  const saved = updateScenery([], [], latest, { type: "place", stamp: forest });
-  assert.deepEqual(saved.stamps, [tower, forest]);
-  assert.deepEqual(
-    updateScenery(saved.stamps, saved.history, JSON.stringify(saved.stamps), {
-      type: "undo",
-    }).stamps,
-    [tower],
+import { layoutScenery, season } from "../src/life-map/layoutScenery.ts";
+import { seasonal, roads, groups } from "../src/life-map/scenery.ts";
+const winter = dayNumber("2027-12-01");
+const arrange = (
+  left,
+  span,
+  width,
+  disabled = [],
+  flags = [],
+  bounds = () => [400, 0],
+) =>
+  layoutScenery(
+    left,
+    span,
+    width / span,
+    400,
+    flags,
+    new Set(disabled),
+    bounds,
   );
-  for (const edit of [{ type: "erase", index: 0 }, { type: "undo" }]) {
-    assert.deepEqual(updateScenery([forest], [[]], latest, edit), {
-      stamps: [tower],
-      history: [],
-      conflict: true,
-    });
+
+test("automatic scenery tracks all four seasons even without flags", () => {
+  assert.deepEqual(groups.flatMap((g) => g.ids).sort(), [...choices].sort());
+  for (const width of [340, 1024]) {
+    const items = arrange(winter, 366, width).filter(
+      (s) => s.x >= 0 && s.x < width,
+    );
+    assert.deepEqual(
+      [
+        ...new Set(
+          items.filter((s) => seasonal.includes(s.piece)).map((s) => s.piece),
+        ),
+      ],
+      seasonal,
+    );
+    assert.ok(items.every((s) => !roads.includes(s.piece)));
+    for (const item of items)
+      if (seasonal.includes(item.piece))
+        assert.equal(item.piece, seasonal[season(item.day)]);
   }
+  assert.equal(season(dayNumber("2028-02-29")), 0);
+  assert.equal(season(dayNumber("2028-03-01")), 1);
+});
+test("disabled assets never appear, and a single enabled trail follows the flag", () => {
+  const flags = [{ d: winter + 5, y: 0.6 }];
+  assert.deepEqual(arrange(winter, 30, 900, choices, flags), []);
+  for (const id of choices) {
+    const left = seasonal.includes(id)
+      ? winter + seasonal.indexOf(id) * 91
+      : winter;
+    const items = arrange(
+      left,
+      30,
+      900,
+      choices.filter((p) => p !== id),
+      flags,
+    );
+    assert.ok(items.length > 0, id);
+    assert.ok(items.every((i) => i.piece === id));
+    if (roads.includes(id))
+      assert.deepEqual([items[0].x, items[0].y], [150, 240]);
+  }
+});
+test("panning preserves dates and layout, peaks clear the road", () => {
+  const view = (left) =>
+    arrange(left, 60, 1200, [], [], () => [210, 260])
+      .filter((s) => s.day >= winter + 12 && s.day < winter + 55)
+      .map(({ x, ...rest }) => rest);
+  assert.ok(view(winter).length > 2);
+  assert.deepEqual(view(winter), view(winter + 10));
+  for (const item of view(winter))
+    assert.ok(item.y < 210 || item.y - item.scale * 55 > 260);
 });
