@@ -274,6 +274,7 @@ export function createTrajectory(
     kind: "compacted" | "generate_title",
     model: string,
     provider: string,
+    instruction: string,
     prompt?: string,
   ) {
     if (!records.length) addInput();
@@ -281,14 +282,15 @@ export function createTrajectory(
       state: "running",
       model,
       provider,
+      instruction,
       prompt: prompt && limited(prompt),
       step: kind === "generate_title" ? step + 1 : step,
     });
-    return (
+    function settle(
       output: string | undefined,
       usage: ChatTokenCounts | undefined,
       error?: unknown,
-    ) => {
+    ) {
       record.endedAt = Date.now();
       record.state = output
         ? "complete"
@@ -301,7 +303,11 @@ export function createTrajectory(
           error instanceof HttpError ? error.message : "模型请求失败";
       record.usage = usage;
       publish(record);
+    }
+    settle.options = (options: NonNullable<TraceRecord["options"]>) => {
+      record.options = options;
     };
+    return settle;
   }
 
   function finish(state: TraceRun["state"]) {

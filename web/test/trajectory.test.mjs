@@ -100,6 +100,7 @@ test("three independent folds survive search across schema, tool names and argum
     轮次: ["turn-one"],
     调用: ["first"],
     子调用: ["a"],
+    扩展: [],
   });
   const folded = new Set(Object.values(byType).flat());
   const index = new Map(rows.map((row) => [row.id, searchable(row)]));
@@ -312,7 +313,14 @@ test("标题独立占用模型时间线，支持搜索输入及失败原因", ()
   const cell = rows.at(-1);
   assert.equal(cell.request, 3);
   assert.equal(cell.timeSeconds, 0.15);
-  assert.equal(deriveTrajectoryTimeline(turns).spans.at(-1).lane, 1);
+  assert.equal(deriveTrajectoryTimeline(turns).spans.at(-1).lane, 3);
+  const { groups, byType } = folding(rows);
+  assert.deepEqual(byType.扩展, ["title"]);
+  assert.equal(ledger(rows, groups, new Set(), null).at(-1).modelRow, true);
+  assert.equal(
+    ledger(rows, groups, new Set(byType.扩展), null).at(-1).expanded,
+    false,
+  );
   assert.match(preview(cell), /自动生成标题.*503/);
   assert.match(searchable(cell), /四格计划附件功能/);
   assert.match(searchable(cell), /generate_title/);

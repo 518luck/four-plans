@@ -81,6 +81,7 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["grep", "on_demand"],
     ["read", "on_demand"],
     ["generate_title", "off"],
+    ["compact_context", "auto"],
   ]);
   await set("read_plans", "context", 400);
   await f.create("today", "2026-10-13", "准备项目说明");
@@ -112,6 +113,7 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["grep", "on_demand"],
     ["read", "on_demand"],
     ["generate_title", "off"],
+    ["compact_context", "auto"],
   ]);
   await send({ sessionId: session.id });
   assert.deepEqual(names(requests[1]), ["read_plans"]);

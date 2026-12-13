@@ -310,3 +310,85 @@ test("附件首问在工具和最终回复之后生成标题，实时轨迹与�
   const page = await json("GET", sessions + "/" + session.id + "/trajectory");
   assert.deepEqual(page.runs[0].records.at(-1), frames[1].record);
 });
+
+test("扩展提示词独立保存、恢复默认，轨迹保留实际发送的提示词和参数", async (t) => {
+  const { json, calls, tool } = await setup(t, (body, i) =>
+    completion(i === 2 ? "标题" : "回答", body),
+  );
+  const original = (await tool()).extension;
+  const summary = "compact_context";
+  for (const patch of [
+    { name: summary, mode: "off" },
+    { name: summary, prompt: "x".repeat(4001) },
+    { name, prompt: false },
+    { name, prompt: "x", ...custom },
+    { name: "read", prompt: "x" },
+  ])
+    await json("PATCH", tools, patch, 400);
+  await json("PATCH", tools, { name: summary, prompt: "仅保留事实" });
+  await json("PATCH", tools, { name: summary, ...custom });
+  const instruction = "只输出对话主题。";
+  await json("PATCH", tools, { name, prompt: instruction });
+  assert.equal((await tool()).extension.prompt, instruction);
+  const { session } = await json("POST", send, { ...chat, content });
+  assert.equal(calls[1].body.messages[0].content, instruction);
+  const { tools: items } = await json("PATCH", tools, { name, prompt: "" });
+  assert.deepEqual((await tool()).extension, original);
+  const compact = items.find((item) => item.name === summary);
+  assert.deepEqual(compact.binding, custom);
+  assert.equal(compact.extension.prompt, "仅保留事实");
+  const { runs } = await json(
+    "GET",
+    sessions + "/" + session.id + "/trajectory",
+  );
+  const step = runs[0].records.at(-1);
+  assert.equal(step.instruction, instruction);
+  assert.equal(step.options.max_tokens, calls[1].body.max_tokens);
+  assert.equal(step.options.thinking, "disabled");
+  assert.doesNotMatch(JSON.stringify(step), /test-key/);
+});
+
+test("独立压缩模型接收筛选历史，失败保留对话，成功重试后记录完整轨迹", async (t) => {
+  const prompt = "仅记录旧消息中的决定";
+  let fail = true;
+  const { json, calls } = await setup(t, (body, i) => {
+    if (body.model === "small")
+      return fail
+        ? new Response(null, { status: 503 })
+        : completion("旧消息摘要", body);
+    return completion("正常回答", body);
+  });
+  await json("PATCH", tools, { name, mode: "off" });
+  const compact = "compact_context";
+  await json("PATCH", tools, { name: compact, ...custom });
+  await json("PATCH", tools, { name: compact, prompt });
+  const { session } = await json("POST", send, {
+    ...chat,
+    content: "第一条",
+    includeContext: false,
+  });
+  const next = () =>
+    json("POST", send, { sessionId: session.id, content: "继续" });
+  for (let i = 1; i <= 13; i++) await next();
+  const trace = async () =>
+    (await json("GET", sessions + "/" + session.id + "/trajectory")).runs
+      .at(-1)
+      .records.find((r) => r.kind === "compacted");
+  assert.match((await trace()).error, /503/);
+  fail = false;
+  const result = await next();
+  assert.equal(result.assistantMessage.content, "正常回答");
+  const step = await trace();
+  assert.equal(step.provider, custom.providerId);
+  assert.equal(step.model, custom.model);
+  assert.equal(step.text, "旧消息摘要");
+  assert.equal(step.instruction, prompt);
+  assert.equal(step.options.max_tokens, 1024);
+  const request = calls.at(-2);
+  assert.equal(request.host, "titles.test");
+  assert.equal(request.body.messages[0].content, prompt);
+  assert.equal(request.body.messages[1].content, step.prompt);
+  assert.match(step.prompt, /第一条/);
+  assert.equal(calls.at(-1).host, "chat.test");
+  assert.match(calls.at(-1).body.messages[0].content, /旧消息摘要/);
+});

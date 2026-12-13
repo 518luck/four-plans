@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type CSSProperties } from "react";
 import { useVirtualizer } from "@tanstack/react-virtual";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Kind } from "./Kind";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -21,6 +22,21 @@ function Content({ row }: { row: LedgerRow }) {
         <span className={css.collapsedTurnText}>{summary}</span>
       </span>
     );
+  if (row.modelRow) {
+    const details = [
+      "模型",
+      cell.model,
+      cell.timeSeconds !== null && Math.round(cell.timeSeconds * 1000) + " ms",
+      cell.usage && cell.usage.totalTokens + " tok",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    return (
+      <span className={css.contentText} title={details}>
+        └　{details}
+      </span>
+    );
+  }
   const text = preview(cell);
   if (!cell.toolName)
     return (
@@ -182,14 +198,12 @@ export function TrajectoryTable({
     const align = tall ? "start" : "center";
     if (virtual) list.scrollToIndex(index, { align });
     else
-      pane.current
-        .querySelectorAll("tr")
-        [index]?.scrollIntoView({
-          block: align,
-          behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
-            ? "instant"
-            : "smooth",
-        });
+      pane.current.querySelectorAll("tr")[index]?.scrollIntoView({
+        block: align,
+        behavior: matchMedia("(prefers-reduced-motion: reduce)").matches
+          ? "instant"
+          : "smooth",
+      });
   }, [range, focus, inside, rows, list, virtual]);
   function spacer(height: number) {
     return height > 0 ? (
@@ -255,17 +269,24 @@ export function TrajectoryTable({
                   const { cell, key, turnStart, summary, fold, boundaries } =
                     row;
                   const active =
-                    !summary && !request && selected?.id === cell.id;
-                  const label = cell.requestOnly
-                    ? "请求 #" + cell.request
-                    : (summary ??
-                      kinds[cell.kind] +
-                        " " +
-                        (cell.toolName ?? "") +
-                        " " +
-                        preview(cell));
+                    !summary &&
+                    request === Boolean(row.modelRow) &&
+                    selected?.id === cell.id;
+                  const label = row.modelRow
+                    ? "模型调用 " + cell.model
+                    : cell.requestOnly
+                      ? "请求 #" + cell.request
+                      : (summary ??
+                        kinds[cell.kind] +
+                          " " +
+                          (cell.toolName ?? "") +
+                          " " +
+                          preview(cell));
                   const activate = () =>
-                    fold ? toggle(fold) : !cell.requestOnly && choose(cell);
+                    fold
+                      ? toggle(fold)
+                      : !cell.requestOnly &&
+                        choose(cell, Boolean(row.modelRow));
                   const turnKey = "turn-" + cell.run;
                   return (
                     <tr
@@ -277,7 +298,7 @@ export function TrajectoryTable({
                       data-turn-end={
                         rows[start + offset + 1]?.cell.turn !== cell.turn
                       }
-                      data-kind={cell.kind}
+                      data-kind={row.modelRow ? "extension-model" : cell.kind}
                       data-turn-start={turnStart}
                       data-selected={active}
                       data-error={cell.isError}
@@ -357,7 +378,7 @@ export function TrajectoryTable({
                             </span>
                           </span>
                         )}
-                        {!summary && !cell.requestOnly && (
+                        {!summary && !cell.requestOnly && !row.modelRow && (
                           <div className={css.eventInner}>
                             <span className={css.kindSlot}>
                               <Kind cell={cell} />
@@ -366,7 +387,35 @@ export function TrajectoryTable({
                         )}
                       </td>
                       <td className={css.content}>
-                        {!cell.requestOnly && <Content row={row} />}
+                        {row.expanded !== undefined ? (
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              aria-expanded={row.expanded}
+                              aria-label={
+                                (row.expanded ? "收起" : "展开") +
+                                (cell.kind === "generate_title"
+                                  ? "自动生成标题"
+                                  : "上下文自动压缩")
+                              }
+                              className="flex size-6 shrink-0 items-center justify-center"
+                              onDoubleClick={(e) => e.stopPropagation()}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                toggle(cell.id);
+                              }}
+                            >
+                              {row.expanded ? (
+                                <ChevronDown size={14} />
+                              ) : (
+                                <ChevronRight size={14} />
+                              )}
+                            </button>
+                            <Content row={row} />
+                          </div>
+                        ) : (
+                          !cell.requestOnly && <Content row={row} />
+                        )}
                       </td>
                     </tr>
                   );

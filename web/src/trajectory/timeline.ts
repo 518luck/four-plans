@@ -53,8 +53,8 @@ export function formatTimelineOffset(
 
 function laneFor(kind: TrajectoryCellKind): number {
   if (kind === "tool" || kind === "subtool") return 2;
-  if (kind === "message" || kind === "compacted" || kind === "generate_title")
-    return 1;
+  if (kind === "message") return 1;
+  if (kind === "compacted" || kind === "generate_title") return 3;
   return 0;
 }
 
@@ -71,7 +71,7 @@ function cellRange(cell: TrajectoryCellProps): TrajectoryTimeRange | null {
 }
 
 /**
- * Project every visible record into a stable three-lane timeline.
+ * Project every visible record into a stable four-lane timeline.
  * @param turns - Unfiltered trajectory layout.
  * @param mode - Independent equal/recorded duration and compressed/complete time projection.
  * @returns Timeline model, or `null` when no record is visible.

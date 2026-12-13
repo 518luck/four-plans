@@ -657,6 +657,7 @@ export function requestLlmText(
     timeoutMs?: number;
     signal?: AbortSignal;
     onUsage?: UsageReport;
+    onOptions?: (options: Record<string, string | number | boolean>) => void;
   },
 ): Promise<string> {
   return requestLlmMessages(provider, model, {
@@ -680,6 +681,7 @@ export async function requestLlmMessages(
     onDelta,
     onThinking,
     onUsage,
+    onOptions,
   }: {
     system: string;
     messages: { role: "user" | "assistant"; content: string }[];
@@ -692,6 +694,7 @@ export async function requestLlmMessages(
     onDelta?: (text: string) => void;
     onThinking?: (text: string) => void;
     onUsage?: UsageReport;
+    onOptions?: (options: Record<string, string | number | boolean>) => void;
   },
 ): Promise<string> {
   const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
@@ -751,6 +754,29 @@ export async function requestLlmMessages(
             ...messages,
           ],
         };
+    if (onOptions) {
+      const options: Record<string, string | number | boolean> = {
+        protocol: provider.protocol,
+        timeoutMs: timeoutMs ?? (reasoningModel ? 45000 : 8000),
+        stream: Boolean(onDelta),
+      };
+      for (const [key, value] of Object.entries(body)) {
+        if (
+          [
+            "max_tokens",
+            "max_completion_tokens",
+            "temperature",
+            "reasoning_effort",
+          ].includes(key) &&
+          (typeof value === "string" || typeof value === "number")
+        )
+          options[key] = value;
+      }
+      if (effortParams.thinking) options.thinking = effortParams.thinking.type;
+      if (effortParams.output_config)
+        options.effort = effortParams.output_config.effort;
+      onOptions(options);
+    }
     response = await fetch(endpoint, {
       method: "POST",
       headers,

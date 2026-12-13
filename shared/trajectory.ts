@@ -34,6 +34,7 @@ export interface TraceRecord {
   schema?: string;
   tools?: string[];
   prompt?: string;
+  instruction?: string;
   source?: string;
 }
 

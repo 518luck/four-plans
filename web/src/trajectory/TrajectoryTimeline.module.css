@@ -15,7 +15,7 @@
 .plot {
   display: grid;
   grid-template-columns: 44px minmax(0, 1fr);
-  height: 50px;
+  height: 64px;
   overflow: hidden;
   background: var(--dsw-alias-bg-layer-2);
 }
@@ -45,6 +45,10 @@
 
 .labels span:nth-child(2) {
   top: 21px;
+}
+
+.labels span:nth-child(4) {
+  top: 49px;
 }
 
 .labels span:nth-child(3) {
@@ -177,6 +181,8 @@
   background: var(--dsw-alias-state-business-primary);
 }
 
+.span[data-timeline-span="generate_title"],
+.span[data-timeline-span="compacted"],
 .span[data-timeline-span="context"] {
   background: color-mix(
     in srgb,
@@ -185,8 +191,6 @@
   );
 }
 
-.span[data-timeline-span="generate_title"],
-.span[data-timeline-span="compacted"],
 .span[data-timeline-span="message"] {
   --trajectory-assistant-decoding-color: color-mix(
     in srgb,

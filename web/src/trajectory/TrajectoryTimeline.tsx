@@ -238,6 +238,7 @@ function LaneLabels({ t }: { t: TrajectoryTranslate }) {
       <span>{t("column.input")}</span>
       <span>{t("column.model")}</span>
       <span>{t("column.tools")}</span>
+      <span>{t("column.extensions")}</span>
     </div>
   );
 }

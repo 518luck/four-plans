@@ -33,13 +33,17 @@ export const kinds = {
   system: "系统",
   user: "用户",
   context: "上下文",
-  compacted: "压缩",
-  generate_title: "标题",
+  compacted: "扩展",
+  generate_title: "扩展",
   message: "助手",
   tool: "工具",
   subtool: "子工具",
 };
-export const foldTypes = ["轮次", "调用", "子调用"] as const;
+export function extensionName(kind: TraceKind) {
+  if (kind === "compacted") return "compact_context";
+  if (kind === "generate_title") return kind;
+}
+export const foldTypes = ["轮次", "调用", "子调用", "扩展"] as const;
 export type Fold = (typeof foldTypes)[number];
 
 export function withLegacy(runs: TraceRun[], messages: AiChatMessage[]) {
@@ -170,10 +174,21 @@ export function layout(history: TraceRun[], live: TraceRun[], limit: number) {
 }
 
 export function preview(record: TraceRecord) {
-  if (record.kind === "generate_title")
-    return "自动生成标题 · " + (record.error || record.text || "生成中…");
-  if (record.kind === "compacted" && record.state === "complete")
-    return "上下文已压缩";
+  if (extensionName(record.kind)) {
+    const title = record.kind === "generate_title";
+    const result =
+      record.error ||
+      (record.state === "interrupted"
+        ? "已中断"
+        : record.state === "failed"
+          ? "失败"
+          : record.state === "running"
+            ? "执行中…"
+            : title
+              ? record.text
+              : "已完成");
+    return (title ? "自动生成标题" : "上下文自动压缩") + " · " + result;
+  }
   const text =
     record.text ||
     record.thinking ||
@@ -212,6 +227,8 @@ export function searchable(cell: TrajectoryCellProps) {
     cell.tools?.join(" "),
     cell.model,
     cell.provider,
+    extensionName(cell.kind),
+    cell.instruction,
     cell.prompt,
     cell.source,
     preview(cell),
@@ -241,6 +258,8 @@ export function matches(
 export interface LedgerRow {
   cell: TrajectoryCellProps;
   summary?: string;
+  modelRow?: boolean;
+  expanded?: boolean;
   fold?: string;
   boundaries: TrajectoryCellProps[];
   turnStart: boolean;
@@ -249,7 +268,12 @@ export interface LedgerRow {
 }
 export function folding(rows: TrajectoryCellProps[]) {
   const groups = new Map<string, TrajectoryCellProps[]>();
-  const byType: Record<Fold, string[]> = { 轮次: [], 调用: [], 子调用: [] };
+  const byType: Record<Fold, string[]> = {
+    轮次: [],
+    调用: [],
+    子调用: [],
+    扩展: [],
+  };
   for (const [i, cell] of rows.entries()) {
     if (cell.kind === "system" || cell.requestOnly) continue;
     const key = "turn-" + cell.run;
@@ -258,6 +282,11 @@ export function folding(rows: TrajectoryCellProps[]) {
       if (group.length === 1) byType.轮次.push(key);
       group.push(cell);
     } else groups.set(key, [cell]);
+    if (extensionName(cell.kind)) {
+      byType.扩展.push(cell.id);
+      groups.set(cell.id, [cell]);
+      continue;
+    }
     const type =
       cell.kind === "message" ? "调用" : cell.kind === "tool" ? "子调用" : null;
     if (!type) continue;
@@ -301,12 +330,31 @@ export function ledger(
     if (cell.requestOnly) continue;
     const turnStart = turn !== cell.turn && cell.kind !== "system";
     if (turnStart) turn = cell.turn;
-    const row = { cell, boundaries, turnStart, height: 30, key: cell.id };
+    const row: LedgerRow = {
+      cell,
+      boundaries,
+      turnStart,
+      height: 30,
+      key: cell.id,
+    };
     out.push(row);
     boundaries = [];
-    if (hits) continue;
     const key = "turn-" + cell.run;
-    const isTurn = folded.has(key) && groups.get(key)?.[0] === cell;
+    const isTurn = !hits && folded.has(key) && groups.get(key)?.[0] === cell;
+    if (!isTurn && extensionName(cell.kind)) {
+      row.expanded = !folded.has(cell.id);
+      if (row.expanded)
+        out.push({
+          cell,
+          modelRow: true,
+          turnStart: false,
+          boundaries: [],
+          height: 30,
+          key: cell.id + "-model",
+        });
+      continue;
+    }
+    if (hits) continue;
     const fold = isTurn ? key : cell.id;
     const children = groups.get(fold)?.slice(1);
     if (!children?.length || !folded.has(fold)) continue;

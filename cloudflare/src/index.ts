@@ -788,6 +788,7 @@ async function api(
     if (request.method === "PATCH") {
       const body = await input(request, [
         "name",
+        "prompt",
         "mode",
         "providerId",
         "model",

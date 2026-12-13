@@ -3,7 +3,11 @@ import { Copy, X } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import ChatMarkdown from "../ChatMarkdown";
-import { kinds, type TrajectoryCellProps as Cell } from "./layout";
+import {
+  extensionName,
+  kinds,
+  type TrajectoryCellProps as Cell,
+} from "./layout";
 import { codeProgram } from "./code-program";
 import { Kind } from "./Kind";
 import css from "./TrajectoryTable.module.css";
@@ -190,14 +194,8 @@ interface Props {
 }
 
 function tabsFor(cell: Cell, request: boolean) {
-  if (cell.kind === "generate_title" || cell.kind === "compacted")
-    return [
-      "概述",
-      ...(cell.prompt ? ["输入"] : []),
-      cell.kind === "generate_title" ? "输出" : "原始输出",
-      "用量",
-      "计时",
-    ];
+  if (extensionName(cell.kind))
+    return ["概述", "提示词", "输入", "输出", "参数", "用量", "计时"];
   if (request) return ["概述", "选项", "用量", "计时"];
   if (cell.kind === "system")
     return [
@@ -296,7 +294,14 @@ export function Inspector({
         状态: (
           <span className={cell.isError ? css.error : undefined}>{status}</span>
         ),
-        调用: cell.kind === "generate_title" ? cell.kind : undefined,
+        调用: extensionName(cell.kind),
+        触发条件:
+          cell.kind === "generate_title"
+            ? "普通聊天首轮回答完成"
+            : cell.kind === "compacted"
+              ? "历史消息达到压缩阈值"
+              : undefined,
+        执行方式: extensionName(cell.kind) ? "系统自动执行" : undefined,
         提供方: cell.provider,
         模型: cell.model,
         错误: cell.error,
@@ -362,8 +367,10 @@ export function Inspector({
   const timing = <Timing cell={cell} />;
   function content() {
     switch (tab) {
+      case "提示词":
+        return <Payload text={cell.instruction ?? "未记录提示词"} plain />;
       case "输入":
-        return <Payload text={cell.prompt ?? ""} />;
+        return <Payload text={cell.prompt ?? "未记录输入"} />;
       case "选项":
         return options;
       case "用量":
@@ -384,6 +391,7 @@ export function Inspector({
         );
       }
       case "参数":
+        if (extensionName(cell.kind)) return options;
         return (
           <>
             <p className={css.hint}>按调用时的参数序列化显示</p>
@@ -415,9 +423,15 @@ export function Inspector({
       case "预览":
         return output;
       case "输出":
-        return <Payload text={text || cell.error || "生成中…"} plain />;
+        return (
+          <Payload
+            text={
+              text || cell.error || (state === "running" ? "执行中…" : "无输出")
+            }
+            plain
+          />
+        );
       case "原始内容":
-      case "原始输出":
         return (
           <>
             {thinking && (
@@ -454,8 +468,13 @@ export function Inspector({
         return (
           <>
             {basic}
-            {cell.kind === "generate_title" || cell.kind === "compacted" ? (
-              !cell.error && <Payload text={text || "执行中…"} plain />
+            {extensionName(cell.kind) ? (
+              !cell.error && (
+                <Payload
+                  text={text || (state === "running" ? "执行中…" : "无输出")}
+                  plain
+                />
+              )
             ) : request ? (
               <>
                 <h4>选项</h4>
@@ -542,7 +561,16 @@ export function Inspector({
               </span>
             </>
           ) : (
-            <Kind cell={cell} />
+            <>
+              <Kind cell={cell} />
+              {extensionName(cell.kind) && (
+                <span>
+                  {cell.kind === "generate_title"
+                    ? "自动生成标题"
+                    : "上下文自动压缩"}
+                </span>
+              )}
+            </>
           )}
           <span className={css.detailsLocation}>
             第 {cell.turn} 轮{cell.step > 0 ? " · 第 " + cell.step + " 步" : ""}

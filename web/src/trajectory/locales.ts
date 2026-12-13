@@ -11,6 +11,7 @@ const labels = {
   "column.input": "输入",
   "column.model": "模型",
   "column.tools": "工具",
+  "column.extensions": "扩展",
   "unit.milliseconds": "{value} 毫秒",
   "history.loadingEarlier": "正在加载更早的历史…",
   "history.loadingEarlierAria": "正在加载更早的历史…",

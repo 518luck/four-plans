@@ -8,6 +8,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Clock3,
   Plug,
+  Puzzle,
   Search,
   Smile,
   Sparkles,
@@ -30,6 +31,7 @@ const tabs = [
   { id: "tools", name: "工具", icon: Wrench },
   { id: "mcp", name: "MCP", icon: Plug },
   { id: "skills", name: "技能", icon: Sparkles },
+  { id: "extensions", name: "扩展", icon: Puzzle },
   { id: "roles", name: "角色", icon: UserRound },
   { id: "schedule", name: "定时任务", icon: Clock3 },
   { id: "personalities", name: "性格", icon: Smile },
@@ -62,6 +64,7 @@ export default function ChatMorePanel({
     tools: "",
     mcp: "",
     skills: "",
+    extensions: "",
     roles: "",
     schedule: "",
     personalities: "",
@@ -159,6 +162,15 @@ export default function ChatMorePanel({
             search={searches.skills}
             marketOpen={marketOpen}
             setMarketOpen={setMarketOpen}
+            onUnauthorized={onUnauthorized}
+          />
+        </TabsContent>
+        <TabsContent value="extensions" keepMounted>
+          <AiChatToolsPanel
+            extensions
+            visible={visible && tab === "extensions"}
+            search={searches.extensions}
+            config={config}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>

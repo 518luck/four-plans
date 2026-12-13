@@ -412,6 +412,7 @@ export async function sendAiChatMessage(
               db,
               current.id,
               chatModel,
+              tools.find((tool) => tool.name === "compact_context")!,
               fixedTokens,
               filterHistory,
               signal,
@@ -424,12 +425,13 @@ export async function sendAiChatMessage(
     if (signal?.aborted) cancelledSend();
     const titleTool = tools.find(({ name }) => name === "generate_title");
     const generated =
-      newChat && titleTool?.mode === "auto"
+      newChat && titleTool?.mode === "auto" && titleTool.extension
         ? await generateChatTitle(
             db,
             provider,
             model,
             titleTool.binding,
+            titleTool.extension.prompt,
             content,
             reply.text,
             trace,

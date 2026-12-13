@@ -1,10 +1,17 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Field, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  Field,
+  FieldLabel,
+  FieldGroup,
+  FieldDescription,
+} from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
+  Minimize2,
   CigaretteOff,
   Files,
   FileSearch,
@@ -70,9 +77,17 @@ const toolDetails: Record<
       "新图片直接随问题发送。查看历史图片或 PDF 页面需使用视觉模型，长文本按行读取。",
     example: "请解释 PDF 第 2 页的图表。",
   },
+  compact_context: {
+    Icon: Minimize2,
+    scope:
+      "普通聊天和多云的旧摘要及筛选后的较早消息将发送给所选模型。输入字段为 previousSummary 和 messages。",
+    condition: "接近上下文预算时自动执行。压缩失败会保留旧摘要和近期消息。",
+    example: "长对话中继续讨论先前的计划。",
+  },
   generate_title: {
     Icon: TextCursorInput,
-    scope: "标题模型会收到首轮提问和最终回答，包括回答中引用的附件或个人记录内容。不额外发送附件、思考过程或工具结果。",
+    scope:
+      "标题模型会收到首轮提问（question）和最终回答（answer），包括回答中引用的附件或个人记录内容。不额外发送附件、思考过程或工具结果。",
     condition:
       "开启后，新建普通聊天时会额外调用一次模型生成标题。继续聊天时不会改写标题。",
     example: "周末去杭州玩两天，怎么安排行程？",
@@ -126,7 +141,7 @@ function ToolDetails({
   );
 }
 
-function TitleModelSelect({
+function ExtensionModelSelect({
   config,
   binding,
   disabled,
@@ -161,7 +176,7 @@ function TitleModelSelect({
   const unavailable = binding && !selected;
   return (
     <Field>
-      <FieldLabel htmlFor={id}>标题模型</FieldLabel>
+      <FieldLabel htmlFor={id}>执行模型</FieldLabel>
       <SelectField
         id={id}
         disabled={disabled || (!binding && !groups.length)}
@@ -183,12 +198,69 @@ function TitleModelSelect({
   );
 }
 
+function PromptEditor({
+  extension,
+  disabled,
+  save,
+}: {
+  extension: NonNullable<AiChatTool["extension"]>;
+  disabled: boolean;
+  save: (patch: AiChatToolPatch) => Promise<void>;
+}) {
+  const id = useId();
+  const [draft, setDraft] = useState(extension.prompt);
+  const changed = draft.trim() !== extension.prompt;
+  return (
+    <Field>
+      <FieldLabel htmlFor={id}>系统提示词</FieldLabel>
+      <Textarea
+        id={id}
+        disabled={disabled}
+        maxLength={4000}
+        className="max-h-56 min-h-32"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+      />
+      <FieldDescription>
+        修改后点击保存，下一次调用生效。恢复默认后也需要保存。
+      </FieldDescription>
+      <div className="flex justify-between gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled || draft === extension.defaultPrompt}
+          onClick={() => setDraft(extension.defaultPrompt)}
+        >
+          恢复默认
+        </Button>
+        <Button
+          type="button"
+          size="sm"
+          disabled={disabled || !changed || !draft.trim()}
+          onClick={() =>
+            void save({
+              name: extension.name,
+              prompt:
+                draft.trim() === extension.defaultPrompt ? "" : draft.trim(),
+            })
+          }
+        >
+          {changed ? "保存提示词" : "已保存"}
+        </Button>
+      </div>
+    </Field>
+  );
+}
+
 export default function AiChatToolsPanel({
+  extensions = false,
   visible,
   search,
   config,
   onUnauthorized,
 }: {
+  extensions?: boolean;
   visible: boolean;
   search: string;
   config: MascotSettingsState;
@@ -205,8 +277,11 @@ export default function AiChatToolsPanel({
   const [detailName, setDetailName] = useState<string>();
   const [error, setError] = useState("");
   const detail = tools?.find(({ name }) => name === detailName);
-  const matches = tools?.filter(({ name, label, description }) =>
-    matchesCatalog(search, name, label, description),
+  const category = extensions ? "扩展" : "工具";
+  const matches = tools?.filter(
+    ({ extension, name, label, description }) =>
+      Boolean(extension) === extensions &&
+      matchesCatalog(search, name, label, description),
   );
 
   async function save(patch: AiChatToolPatch) {
@@ -243,25 +318,26 @@ export default function AiChatToolsPanel({
   return (
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
-        <h1 id={headingId}>内置工具</h1>
+        <h1 id={headingId}>{extensions ? "系统扩展" : "内置工具"}</h1>
         <p>
-          普通聊天和多云按需查询记录与会话附件。修改自动保存，从下一条消息起生效。
+          {extensions
+            ? "系统在满足条件时自动调用模型。点击卡片可选择模型、编辑提示词。模型和开关自动保存。"
+            : "普通聊天和多云按需查询记录与会话附件。修改自动保存，从下一条消息起生效。"}
         </p>
         {!detail && savingMessage}
       </header>
       {!detail && errorMessage}
       {!tools && !loadError && (
         <p className="ai-chat-catalog-message" role="status">
-          正在加载工具…
+          正在加载{category}…
         </p>
       )}
       {matches?.length ? (
-        <ul className="ai-chat-catalog" aria-label="内置工具列表">
+        <ul className="ai-chat-catalog" aria-label={category + "列表"}>
           {matches.map((tool) => {
             const { name, label, description, mode } = tool;
             const Icon = toolDetails[name]?.Icon ?? Wrench;
-            const enabledMode =
-              name === "generate_title" ? "auto" : "on_demand";
+            const enabledMode = tool.extension ? "auto" : "on_demand";
             return (
               <ChatCatalogCard
                 key={name}
@@ -270,7 +346,7 @@ export default function AiChatToolsPanel({
                     type="button"
                     variant="link"
                     className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
-                    aria-label={`工具详情：${label}`}
+                    aria-label={`${category}详情：${label}`}
                     aria-haspopup="dialog"
                     disabled={saving}
                     onClick={() => {
@@ -287,18 +363,33 @@ export default function AiChatToolsPanel({
                   </>
                 }
                 toggle={
-                  <Switch
-                    aria-label={label}
-                    aria-describedby={`${headingId}-${name}`}
-                    checked={mode !== "off"}
-                    disabled={saving}
-                    onCheckedChange={(checked) =>
-                      void save({ name, mode: checked ? enabledMode : "off" })
-                    }
-                  />
+                  name === "compact_context" ? (
+                    <Badge variant="secondary">始终启用</Badge>
+                  ) : (
+                    <Switch
+                      aria-label={label}
+                      aria-describedby={`${headingId}-${name}`}
+                      checked={mode !== "off"}
+                      disabled={saving}
+                      onCheckedChange={(checked) =>
+                        void save({ name, mode: checked ? enabledMode : "off" })
+                      }
+                    />
+                  )
                 }
               >
                 <p id={`${headingId}-${name}`}>{description}</p>
+                {tool.extension && (
+                  <p className="mt-2 break-all">
+                    {tool.binding
+                      ? tool.binding.providerId + " · " + tool.binding.model
+                      : "跟随聊天模型"}{" "}
+                    ·{" "}
+                    {tool.extension.prompt === tool.extension.defaultPrompt
+                      ? "默认提示词"
+                      : "自定义提示词"}
+                  </p>
+                )}
               </ChatCatalogCard>
             );
           })}
@@ -308,15 +399,23 @@ export default function AiChatToolsPanel({
       )}
       {visible && detail && (
         <ToolDetails tool={detail} onClose={() => setDetailName(undefined)}>
-          {detail.name === "generate_title" && (
-            <TitleModelSelect
-              config={config}
-              binding={detail.binding}
-              disabled={saving || detail.mode === "off"}
-              onChange={(next) =>
-                void save({ name: "generate_title", ...next })
-              }
-            />
+          {detail.extension && (
+            <FieldGroup>
+              <ExtensionModelSelect
+                config={config}
+                binding={detail.binding}
+                disabled={saving || detail.mode === "off"}
+                onChange={(next) =>
+                  void save({ name: detail.extension!.name, ...next })
+                }
+              />
+              <PromptEditor
+                key={detail.extension.prompt}
+                extension={detail.extension}
+                disabled={saving || detail.mode === "off"}
+                save={save}
+              />
+            </FieldGroup>
           )}
           {savingMessage}
           {errorMessage}
