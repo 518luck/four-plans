@@ -29,7 +29,7 @@
 
 ## 助手配置与主动搭话
 
-[助手配置](../../web/src/MascotSettingsPanel.tsx)将聊天性格与助手角色并排显示。性格通过 `PUT /api/assistant/settings` 保存到 [mascot_chat_settings](../../cloudflare/src/assistant.ts)。总览不再读取浏览器里的主动聊天开关。
+[助手配置](../../web/src/MascotSettingsPanel.tsx)将聊天性格与助手角色并排显示。性格选择框下方不显示搭话频率，搭话间隔在「更多 → 性格」中查看或调整。性格通过 `PUT /api/assistant/settings` 保存到 [mascot_chat_settings](../../cloudflare/src/assistant.ts)。总览不再读取浏览器里的主动聊天开关。
 
 - [总览](../../web/src/usePlanOpening.ts)优先检查到点的计划提醒。其余开场由[聊天性格](../../shared/mascotPersonalities.mts)决定。默认「随和」，登录后首次进入总览会问候，之后按性格的间隔和操作触发概率搭话。配置聊天模型后才能生成日常闲聊。
 - 每种性格都有独立的 `proactive` 开关，默认只有「沉默寡言」关闭。设置未读到或开关关闭时跳过问候、重要计划开场和所有闲聊。关闭时取消生成并撤下还没接话的普通开场，保留到点提醒和用户发起的对话。[搭话接口](../../cloudflare/src/mascotSmallTalk.ts)在调用模型前也检查开关。
@@ -120,6 +120,7 @@ console.log(result.text);
 [聊天页](../../web/src/AiChatPage.tsx)进入「更多」时记住入口。普通聊天沿用输入栏的会话、草稿或默认角色。助手对话、日记和助手配置使用助手单独选定的角色，跟随默认时以[每日对话](#多云对话的助手信息)返回的角色为准。切换标签和搜索不改变选择。角色页只管理角色，新对话从侧栏「新聊天」创建。
 
 - [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。
+  - 点击「查看近期计划」或「查看戒烟进度」卡片打开只读详情，展示工具标识、当前状态、读取范围、调用条件和提问示例。打开详情不读取个人记录，关闭后保留搜索词。卡片开关独立控制启停，工具关闭时仍可查看详情。
   - 计划和戒烟查询接受按需开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的查询均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用[看板](board.md)的持久计划补齐规则和格内排序，先列今天计划，再列三天计划，合计最多六条。
   - [自动生成标题](../../cloudflare/src/chatTitle.ts)（`generate_title`）默认开启（`auto`），关闭（`off`）保留所选模型。单独提交 `providerId` 和 `model`，校验文本模型后写入 `titleModel`。两项同时传空字符串可恢复跟随首轮实际使用的聊天模型。
 - [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示名称、协议、描述和工具总数，开关单独保存。保存失败时开关保持原值，弹窗保留输入供重试。

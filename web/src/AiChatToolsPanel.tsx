@@ -1,29 +1,86 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
+  ChevronRight,
   CigaretteOff,
   TextCursorInput,
   Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { useId, useState } from "react";
-import type { AiChatToolPatch, ChatModelBinding } from "../../shared/contracts";
+import type {
+  AiChatTool,
+  AiChatToolPatch,
+  ChatModelBinding,
+} from "../../shared/contracts";
 import { getChatModels } from "./aiChatModels";
 import { ApiError, listChatTools, updateChatTool } from "./api";
 import { matchesCatalog } from "./chatCatalog";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
+import Modal from "./Modal";
 import SelectField from "./SelectField";
 import { useChatCatalog } from "./useChatCatalog";
 import type { MascotSettingsState } from "./useMascotSettings";
 
-const toolIcons: Record<string, LucideIcon> = {
-  read_plans: CalendarCheck,
-  read_quit_summary: CigaretteOff,
-  generate_title: TextCursorInput,
+const recordTools: Record<
+  string,
+  { Icon: LucideIcon; scope: string; example: string }
+> = {
+  read_plans: {
+    Icon: CalendarCheck,
+    scope:
+      "按看板顺序先列出今天计划，再列出三天计划，合计最多 6 条。每条包含任务标题、所属计划和完成状态。",
+    example: "今天还有哪些任务没完成？",
+  },
+  read_quit_summary: {
+    Icon: CigaretteOff,
+    scope:
+      "根据本轮无烟时长和戒烟档案估算少抽的支数和节省的金额，并列出最常见的 3 个诱发场景及出现次数。",
+    example: "这轮戒烟我坚持了多久，省了多少钱？",
+  },
 };
+
+function ToolDetails({
+  tool,
+  onClose,
+}: {
+  tool: AiChatTool;
+  onClose: () => void;
+}) {
+  const { scope, example } = recordTools[tool.name];
+  return (
+    <Modal title={tool.label} onClose={onClose}>
+      <div className="flex flex-col gap-4 p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-2">
+          <code className="text-xs text-muted-foreground">{tool.name}</code>
+          <Badge variant="secondary">
+            {tool.mode === "off" ? "已关闭" : "按需调用"}
+          </Badge>
+        </div>
+        <dl className="flex flex-col gap-4 text-sm">
+          <div className="grid gap-1">
+            <dt className="font-medium">读取范围</dt>
+            <dd className="leading-relaxed text-muted-foreground">{scope}</dd>
+          </div>
+          <div className="grid gap-1">
+            <dt className="font-medium">调用条件</dt>
+            <dd className="leading-relaxed text-muted-foreground">
+              开启后，普通聊天和多云会在需要时查询。普通聊天还需开启「结合我的计划与戒烟情况」。
+            </dd>
+          </div>
+          <div className="grid gap-1">
+            <dt className="font-medium">提问示例</dt>
+            <dd className="leading-relaxed text-muted-foreground">{example}</dd>
+          </div>
+        </dl>
+      </div>
+    </Modal>
+  );
+}
 
 function TitleModelSelect({
   config,
@@ -105,6 +162,7 @@ export default function AiChatToolsPanel({
     retry,
   } = useChatCatalog(visible, listChatTools, onUnauthorized);
   const [saving, setSaving] = useState(false);
+  const [detail, setDetail] = useState<AiChatTool>();
   const [error, setError] = useState("");
   const matches = tools?.filter(({ name, label, description }) =>
     matchesCatalog(search, name, label, description),
@@ -153,17 +211,37 @@ export default function AiChatToolsPanel({
       )}
       {matches?.length ? (
         <ul className="ai-chat-catalog" aria-label="内置工具列表">
-          {matches.map(({ name, label, description, mode, binding }) => {
-            const Icon = toolIcons[name] ?? Wrench;
+          {matches.map((tool) => {
+            const { name, label, description, mode, binding } = tool;
+            const record = recordTools[name];
+            const Icon =
+              record?.Icon ??
+              (name === "generate_title" ? TextCursorInput : Wrench);
             const enabledMode =
               name === "generate_title" ? "auto" : "on_demand";
             return (
               <ChatCatalogCard
                 key={name}
+                trigger={
+                  record && (
+                    <Button
+                      type="button"
+                      variant="link"
+                      className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+                      aria-label={`工具详情：${label}`}
+                      aria-haspopup="dialog"
+                      disabled={saving}
+                      onClick={() => setDetail(tool)}
+                    />
+                  )
+                }
                 icon={<Icon size={19} aria-hidden="true" />}
                 title={
                   <>
-                    <h2>{label}</h2>
+                    <h2>
+                      {label}
+                      {record && <ChevronRight size={14} aria-hidden="true" />}
+                    </h2>
                     <code>{name}</code>
                   </>
                 }
@@ -196,6 +274,9 @@ export default function AiChatToolsPanel({
         </ul>
       ) : (
         matches && <ChatCatalogNoResults />
+      )}
+      {visible && detail && (
+        <ToolDetails tool={detail} onClose={() => setDetail(undefined)} />
       )}
     </section>
   );

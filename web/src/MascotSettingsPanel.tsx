@@ -9,31 +9,12 @@ import SelectField from "./SelectField";
 import { chatRoleOptions } from "./aiChatRoles";
 import MascotSpeechPanel from "./MascotSpeechPanel";
 import type { SpeechSettingsState } from "./useSpeechSettings";
-import {
-  defaultPersonality,
-  personalityTuning,
-} from "../../shared/mascotPersonalities.mts";
+import { defaultPersonality } from "../../shared/mascotPersonalities.mts";
 import { personalityChoices } from "./personalityChoices";
 import MascotSkinPicker from "./MascotSkinPicker";
 import type { MascotAppearance, MascotTheme } from "./useMascotAppearance";
 import type { MascotSettingsState } from "./useMascotSettings";
 import "./settings.css";
-
-function chatFrequency(config: MascotSettingsState) {
-  const selected = config.selectedPersonality;
-  if (!selected) return;
-  const {
-    proactive,
-    pauseMinutes: [min, max],
-  } = personalityTuning(selected, config.settings?.personalityOverrides);
-  if (!proactive) return "不主动搭话，照常提醒";
-  if (!config.bound) return "配置聊天模型后可闲聊";
-  const unit = Number.isInteger(min) && Number.isInteger(max) ? "分钟" : "秒";
-  const format = (minutes: number) =>
-    unit === "分钟" ? minutes : Math.round(minutes * 60);
-  const interval = min === max ? format(min) : `${format(min)}–${format(max)}`;
-  return `约每 ${interval} ${unit}搭话一次`;
-}
 
 export default function MascotSettingsPanel({
   speechSettings,
@@ -93,18 +74,11 @@ export default function MascotSettingsPanel({
             id="mascot-personality"
             value={config.selectedPersonality ?? defaultPersonality}
             disabled={disabled}
-            aria-describedby="mascot-personality-preview"
             items={personalityChoices(config.settings?.personalityOverrides)}
             onValueChange={(personality) => {
               void config.save({ personality }, "personality");
             }}
           />
-          <small
-            id="mascot-personality-preview"
-            className="text-xs text-muted-foreground"
-          >
-            {chatFrequency(config)}
-          </small>
           {!testing && config.saveError?.field === "personality" && (
             <FieldError>{config.saveError.message}</FieldError>
           )}
