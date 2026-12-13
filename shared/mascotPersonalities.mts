@@ -65,6 +65,7 @@ export function isPersonalityIcon(value: unknown): value is PersonalityIcon {
 }
 
 export const defaultScenePrompts = {
+  welcome: "登录后第一次进入总览。顺着最近的多云日记聊一件轻松的小事，没有合适的话题就按时段自然问候。",
   timed: "用户停留在计划总览。简单打招呼，或问用户现在是否想一起梳理计划。",
   operation:
     "用户刚在计划界面做了一个操作。具体操作和目的未知，此时适合轻声表示可以帮忙。",
@@ -85,7 +86,6 @@ export interface PersonalityTuning extends ConversationPace {
   icon: PersonalityIcon;
   proactive: boolean;
   voice: string;
-  welcome: string;
   focus: string;
   reminder: string;
   smallTalkGuide?: string;
@@ -233,8 +233,6 @@ export function isPersonality(value: unknown): value is MascotPersonalityId {
   return typeof value === "string" && Object.hasOwn(personalities, value);
 }
 
-export const defaultWelcome = "你好，欢迎来到四格计划。今天想从哪件事开始？";
-
 export function personalityTuning(
   id: MascotPersonalityId,
   overrides?: PersonalityOverrides,
@@ -244,13 +242,12 @@ export function personalityTuning(
     ...profile,
     ...conversationPaces[pace],
     proactive: id !== "quiet",
-    welcome: defaultWelcome,
-    scenePrompts: defaultScenePrompts,
     lengthGuide: "只输出一句简短、自然的口语。",
     maxChars: 200,
     repeatGuide:
       "近期搭话仅用于避重。换一个话题或角度，不要改写近期说过的句子。",
     recentCount: defaultRecentCount,
     ...overrides?.[id],
+    scenePrompts: { ...defaultScenePrompts, ...overrides?.[id]?.scenePrompts },
   };
 }

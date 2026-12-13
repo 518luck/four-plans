@@ -41,6 +41,7 @@ const sections = [
   ["rules", "生成规则"],
 ] as const;
 const scenes = [
+  ["welcome", "登录问候"],
   ["timed", "定时搭话"],
   ["operation", "操作后搭话"],
   ["finished", "任务完成后搭话"],
@@ -195,12 +196,9 @@ export function ProactiveFields({ draft, onChange }: EditorProps) {
   const chance = Math.round(draft.smallTalkChance * 100);
   return (
     <FieldGroup className="gap-3">
-      <TextSetting
-        label="登录问候"
-        value={draft.welcome}
-        maxLength={lineLength}
-        onChange={(welcome) => onChange({ welcome })}
-      />
+      <FieldDescription>
+        AI 会参考最近的多云日记生成登录问候。可在「生成规则」中调整提示词。
+      </FieldDescription>
       <TextSetting
         label="重要计划"
         value={draft.focus}

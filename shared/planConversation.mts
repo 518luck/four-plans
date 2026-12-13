@@ -2,6 +2,7 @@ import { reminderAt } from "./planDates.mts";
 import type {
   Board,
   ConversationOpening,
+  GeneratedSmallTalk,
   PlanOpening,
   Task,
 } from "./contracts";
@@ -62,7 +63,6 @@ export function rememberOpening(
 ): SeenTopics {
   const timing = { lastOpeningAt: now, pauseFraction };
   if (opening.kind === "smallTalk") {
-    if (!("text" in opening)) return { ...seen, ...timing };
     return {
       ...seen,
       ...timing,
@@ -84,18 +84,11 @@ interface ConversationTopic {
   text: string;
 }
 
-export function welcomeTopic(
-  personality = defaultPersonality,
-  tuning = personalityTuning(personality),
-): ConversationTopic {
+export function smallTalkTopic(opening: GeneratedSmallTalk): ConversationTopic {
   return {
-    opening: {
-      kind: "smallTalk",
-      lineId: "welcome",
-      ...(personality === defaultPersonality ? {} : { personality }),
-    },
-    title: "打个招呼",
-    text: tuning.welcome,
+    opening,
+    title: opening.scene === "welcome" ? "打个招呼" : "随口聊聊",
+    text: opening.text,
   };
 }
 

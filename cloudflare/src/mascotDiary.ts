@@ -108,6 +108,21 @@ async function loadDiaryDays(db: DB, first: string, last: string) {
   return days;
 }
 
+export async function loadWelcomeDiary(db: DB, today: string) {
+  const days = await loadDiaryDays(db, addDays(today, -6), today);
+  return [...days]
+    .filter(
+      ([, { note, generated }]) =>
+        (note.version > 0 || generated) && note.content.trim(),
+    )
+    .sort(([a], [b]) => b.localeCompare(a))
+    .slice(0, 3)
+    .map(([date, { note }]) => ({
+      date,
+      content: note.content.trim().slice(0, 240),
+    }));
+}
+
 export async function loadMascotDiary(
   db: DB,
   date: string,

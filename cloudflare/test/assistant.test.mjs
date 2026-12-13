@@ -5,6 +5,7 @@ import {
   personalityTuning,
 } from "../../shared/mascotPersonalities.mts";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";
+import { chatTextTokens } from "../src/agent/context.ts";
 import { fixture } from "./fixture.mjs";
 
 const settingsPath = "/api/assistant/settings";
@@ -512,7 +513,99 @@ test("chat projects the same tasks as the board and generates today's recurring 
 
 const smallTalkPath = "/api/assistant/small-talk";
 
-test("主动搭话按性格应用三个场景、字数及避重范围，预览不改写已保存的设置", async (t) => {
+test("登录问候只参考近七天可见的多云正文和便签，草稿预览、清空和无日记也走模型", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(JSON.parse(body.messages[1].content));
+      return completion(`生成的第 ${calls.length} 句问候`, body);
+    },
+  });
+  await f.setup();
+  await json(f, "POST", smallTalkPath, { scene: "welcome" }, 400);
+  await addProvider(f, "openai");
+  await json(f, "PUT", settingsPath, {
+    providerId: "openai",
+    model: "fixture-model",
+  });
+  const welcome = (preview) =>
+    json(f, "POST", smallTalkPath, { scene: "welcome", preview });
+  const save = (date, content, version = 0) =>
+    json(f, "PUT", "/api/assistant/diary?date=" + date, { content, version });
+  await json(f, "POST", "/api/diary", {
+    date: "2026-10-13",
+    requestId: "d".repeat(32),
+    content: "个人日记不进入问候",
+  }, 201);
+  const task = await f.create("today", "2026-10-13", "活动预览不进入问候");
+  await json(f, "PATCH", "/api/tasks/" + task.id, { version: task.version, done: true });
+  await save("2026-10-06", "七天前");
+  const first = await welcome();
+  assert.equal(first.text, "生成的第 1 句问候");
+  assert.equal(first.scene, "welcome");
+  assert.equal(calls[0].日期, "2026-10-13");
+  assert.equal(calls[0].北京时间, "09:00");
+  assert.deepEqual(calls[0].多云日记, []);
+  await save("2026-10-07", "听了一首新歌");
+  await f.db.prepare(
+    "INSERT INTO mascot_diary_drafts(date, content, quiet, source) VALUES (?, ?, 0, 'ai')",
+  ).bind("2026-10-13", "今天聊起了吉他").run();
+  const draft = personalityTuning("gentle");
+  draft.scenePrompts.welcome = "轻声问候。";
+  const preview = await welcome({ id: "gentle", tuning: draft });
+  assert.equal(preview.text, "生成的第 2 句问候");
+  assert.equal(calls[1].场景, "轻声问候。");
+  assert.deepEqual(calls[1].多云日记, [
+    { date: "2026-10-13", content: "今天聊起了吉他" },
+    { date: "2026-10-07", content: "听了一首新歌" },
+  ]);
+  await save("2026-10-13", "改成了钢琴");
+  await save("2026-10-07", "", 1);
+  await welcome();
+  assert.equal(calls[2].场景, calls[0].场景);
+  assert.deepEqual(calls[2].多云日记, [
+    { date: "2026-10-13", content: "改成了钢琴" },
+  ]);
+  await json(f, "POST", smallTalkPath, { scene: "timed" });
+  assert.ok(!Object.hasOwn(calls[3], "多云日记"));
+  assert.doesNotMatch(JSON.stringify(calls), /个人日记不进入|活动预览不进入|七天前/);
+  assert.deepEqual((await json(f, "GET", "/api/assistant/conversation")).messages, []);
+});
+
+test("登录问候缩短模型输入后仍用完整搭话记录查重", async (t) => {
+  const calls = [];
+  const repeated = "云".repeat(180);
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body.messages);
+      return completion(repeated, body);
+    },
+  });
+  await f.setup();
+  await json(f, "PUT", providersPath, {
+    id: "openai",
+    name: "测试模型",
+    protocol: "openai",
+    apiKey: "fixture-api-key",
+    baseUrl: "https://openai.local.test",
+    models: [{ id: "fixture-model", inputTokenLimit: 800 }],
+  });
+  await json(f, "PUT", settingsPath, { providerId: "openai", model: "fixture-model" });
+  await json(f, "PUT", "/api/assistant/diary", { version: 0, content: "蓝色便签" });
+  const result = await json(f, "POST", smallTalkPath, {
+    scene: "welcome",
+    recent: [repeated, ...Array(5).fill("月".repeat(200))],
+  }, 502);
+  assert.match(result.error, /重复/);
+  const [system, user] = calls[0];
+  assert.ok(chatTextTokens(system.content, user.content) <= 800);
+  assert.match(user.content, /蓝色便签/);
+  assert.ok(!user.content.includes(repeated));
+});
+
+test("主动搭话按性格应用四个场景、字数及避重范围，预览不改写已保存的设置", async (t) => {
   const calls = [];
   let line = "再聊聊。";
   const f = await fixture(t, {
@@ -532,6 +625,7 @@ test("主动搭话按性格应用三个场景、字数及避重范围，预览�
     proactive: true,
     voice: "用轻快的语气。",
     scenePrompts: {
+      welcome: "聊聊日记里提到的趣事。",
       timed: "问候一下。",
       operation: "提议一起整理。",
       finished: "送一朵小花。",
@@ -575,10 +669,10 @@ test("主动搭话按性格应用三个场景、字数及避重范围，预览�
   line = "新话题";
   assert.match((await generate("timed", 502)).error, /重复/);
   await json(f, "PUT", settingsPath, { personality: "easygoing" });
-  for (const scene of ["timed", "operation", "finished"])
+  for (const scene of Object.keys(quiet.scenePrompts))
     await generate(scene, 400);
   await generate("timed", 400, { id: "easygoing", tuning: easygoing });
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 6);
 
   const preview = {
     id: "easygoing",
@@ -657,6 +751,7 @@ test("主动搭话支持放宽字数并保留接话，设置和场景参数越�
     { proactive: 0 },
     { lengthGuide: " " },
     { repeatGuide: "多".repeat(401) },
+    { scenePrompts: { ...tuning.scenePrompts, welcome: " " } },
     { scenePrompts: { ...tuning.scenePrompts, operation: "" } },
     { scenePrompts: { finished: "鼓励" } },
     { maxChars: -1 },

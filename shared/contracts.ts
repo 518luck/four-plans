@@ -492,17 +492,14 @@ export interface PlanOpening {
   personality?: MascotPersonalityId;
   date: string;
 }
-export type SmallTalkScene = "timed" | "operation" | "finished";
+export type SmallTalkScene = "welcome" | "timed" | "operation" | "finished";
 export interface GeneratedSmallTalk {
   kind: "smallTalk";
   scene: SmallTalkScene;
   text: string;
   proof: string;
 }
-export type ConversationOpening =
-  | PlanOpening
-  | { kind: "smallTalk"; lineId: "welcome"; personality?: MascotPersonalityId }
-  | GeneratedSmallTalk;
+export type ConversationOpening = PlanOpening | GeneratedSmallTalk;
 export type AiChatSendInput = Omit<AiChatSessionPatch, "title" | "pinned"> & {
   space?: AiChatSpace;
   opening?: ConversationOpening;

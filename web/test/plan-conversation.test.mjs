@@ -7,7 +7,7 @@ import {
   scanReminderWindow,
   socialOpeningDelay,
   socialOpeningReady,
-  welcomeTopic,
+  smallTalkTopic,
 } from "../../shared/planConversation.mts";
 
 import {
@@ -17,7 +17,12 @@ import {
   personalities,
 } from "../../shared/mascotPersonalities.mts";
 
-const welcomeOpening = welcomeTopic();
+const welcomeOpening = smallTalkTopic({
+  kind: "smallTalk",
+  scene: "welcome",
+  text: "昨天那首歌还在脑海里打转吗？",
+  proof: "signature",
+});
 const date = "2026-10-13";
 const now = Date.parse(date + "T12:00:00+08:00");
 const seen = { date, focus: false, taskIds: [] };
@@ -57,12 +62,11 @@ test("deliberate interactions can bring forward a greeting after the minimum pau
 });
 
 test("the login welcome remains a replyable opening", () => {
-  assert.equal(welcomeOpening.opening.lineId, "welcome");
-  assert.equal(welcomeTopic("chatty").opening.personality, "chatty");
-  assert.equal(
-    rememberOpening(seen, welcomeOpening.opening, now).lastOpeningAt,
-    now,
-  );
+  assert.equal(welcomeOpening.title, "打个招呼");
+  assert.equal(welcomeOpening.text, welcomeOpening.opening.text);
+  const record = rememberOpening(seen, welcomeOpening.opening, now);
+  assert.equal(record.lastOpeningAt, now);
+  assert.deepEqual(record.recentSmallTalk, [welcomeOpening.text]);
 });
 
 test("generated topics keep the last six lines and only mark the finished scene once", () => {

@@ -27,7 +27,10 @@ test("per-personality adjustments persist and are used when replying to a greeti
   const tuning = {
     pauseMinutes: [2 / 60, 4 / 60],
     smallTalkChance: 1,
-    welcome: "欢迎回来，今天从哪件事开始？",
+    scenePrompts: {
+      ...personalityTuning("chatty").scenePrompts,
+      welcome: "问候时聊聊音乐。",
+    },
     focus: "先试试「{title}」。",
     reminder: "{time} 提醒你做「{title}」。",
     voice: "用简短的问题接话。",
@@ -47,11 +50,12 @@ test("per-personality adjustments persist and are used when replying to a greeti
   await json(f, "PUT", path, { ...settings, personality: "quiet" });
   assert.deepEqual((await json(f, "GET", path)).personalityOverrides, settings.personalityOverrides);
   await json(f, "PUT", path, settings);
-  await json(f, "POST", sendPath, {
-    content: "我想先写周报。",
-    opening: { kind: "smallTalk", lineId: "welcome", personality: "chatty" },
+  const opening = await json(f, "POST", "/api/assistant/small-talk", {
+    scene: "welcome",
   });
-  assert.equal(messages.at(-2).content, tuning.welcome);
+  assert.equal(JSON.parse(messages[1].content).场景, tuning.scenePrompts.welcome);
+  await json(f, "POST", sendPath, { content: "我想先写周报。", opening });
+  assert.equal(messages.at(-2).content, opening.text);
   assert.ok(messages[0].content.includes(tuning.voice));
 });
 
@@ -1704,34 +1708,34 @@ test("性格随设置保存，续聊使用新语气并保留看到的原始开�
   assert.equal((await json(f, "PUT", path, old)).personality, "chatty");
   await addProvider(f);
   const send = (body) => json(f, "POST", sendPath, { ...binding, ...body });
-  const first = await send({
-    content: "讲讲今天的事",
-    opening: { kind: "smallTalk", lineId: "welcome", personality: "chatty" },
+  await json(f, "PUT", path, binding);
+  const opening = await json(f, "POST", "/api/assistant/small-talk", {
+    scene: "welcome",
   });
+  assert.match(prompts.shift()[0].content, /话痨/);
+  const first = await send({ content: "讲讲今天的事", opening });
+  assert.equal(first.session.title, "打个招呼");
   assert.match(prompts[0][0].content, /聊天性格是「话痨」/);
-  assert.match(prompts[0].at(-2).content, /欢迎来到四格计划/);
+  assert.equal(prompts[0].at(-2).content, opening.text);
   await json(f, "PUT", path, { ...old, personality: "quiet" });
   await send({ sessionId: first.session.id, content: "然后呢" });
   assert.match(prompts[1][0].content, /聊天性格是「沉默寡言」/);
   assert.match(prompts[1][0].content, /通用助手/);
-  assert.equal(prompts[1][1].content, prompts[0].at(-2).content);
-  await send({
-    content: "好",
-    opening: { kind: "smallTalk", lineId: "welcome", personality: "cheerful" },
-  });
-  assert.match(prompts[2].at(-2).content, /欢迎来到四格计划/);
+  assert.equal(prompts[1][1].content, opening.text);
+  await send({ content: "好", opening });
+  assert.equal(prompts[2].at(-2).content, opening.text);
   assert.match(prompts[2][0].content, /沉默寡言/);
-  await json(
-    f,
-    "POST",
-    sendPath,
-    {
+  for (const invalid of [
+    { kind: "smallTalk", lineId: "welcome" },
+    { ...opening, text: "替换生成的问候" },
+    { ...opening, scene: "timed" },
+  ]) {
+    await json(f, "POST", sendPath, {
       ...binding,
       content: "你好",
-      opening: { kind: "smallTalk", lineId: "welcome", personality: "invalid" },
-    },
-    400,
-  );
+      opening: invalid,
+    }, 400);
+  }
 });
 
 test("the general mascot filters unsolicited smoking advice before compaction and when reusing a summary", async (t) => {

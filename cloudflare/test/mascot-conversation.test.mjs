@@ -94,8 +94,9 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
   const opening = {
     content: "好，继续聊",
     requestId: "a".repeat(32),
-    opening: { kind: "smallTalk", lineId: "welcome" },
+    opening: await json("POST", "/api/assistant/small-talk", { scene: "welcome" }),
   };
+  assert.match(requests.pop().messages[1].content, /蓝色便签/);
   const second = await send(opening);
   assert.equal(second.session.id, first.session.id);
   assert.deepEqual(await send(opening), second);
@@ -112,6 +113,7 @@ test("one mascot conversation per Shanghai day shares history, diary and proacti
 
   const today = await json("GET", conversation);
   assert.equal(today.messages.length, 9);
+  assert.equal(today.messages[4].content, opening.opening.text);
   assert.deepEqual(today.messages[1].usage, started.assistantMessage.usage);
   assert.equal(today.messages[1].usage.contextTokens, 105);
   assert.equal(today.messages.at(-1).usage.contextTokens, 405);

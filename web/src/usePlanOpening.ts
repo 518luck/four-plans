@@ -7,7 +7,11 @@ import {
   useRef,
   useState,
 } from "react";
-import type { Board, GeneratedSmallTalk } from "../../shared/contracts";
+import type {
+  Board,
+  GeneratedSmallTalk,
+  SmallTalkScene,
+} from "../../shared/contracts";
 import {
   recentSmallTalk,
   defaultPersonality,
@@ -20,7 +24,7 @@ import {
   rememberOpening,
   scanReminderWindow,
   socialOpeningReady,
-  welcomeTopic,
+  smallTalkTopic,
   type SeenTopics,
 } from "../../shared/planConversation.mts";
 import { generateMascotSmallTalk } from "./api";
@@ -100,8 +104,11 @@ export function usePlanOpening({
   const socialEnabled = personality !== undefined && tuning.proactive;
   const [offer, setOffer] = useState<PlanTopic | null>(null);
   const seen = useRef<SeenTopics | null>(null);
-  const welcomed = useRef(false);
-  const generating = useRef<AbortController | null>(null);
+  const welcomeAttempted = useRef(false);
+  const generating = useRef<{
+    scene: SmallTalkScene;
+    controller: AbortController;
+  } | null>(null);
   const generated = useRef<{
     date: string;
     opening: GeneratedSmallTalk;
@@ -110,7 +117,7 @@ export function usePlanOpening({
   const reminderCheckedThrough = useRef<number | null>(null);
   const dismiss = useCallback(() => setOffer(null), []);
   const clearGeneration = useCallback(() => {
-    generating.current?.abort();
+    generating.current?.controller.abort();
     generating.current = null;
     generated.current = null;
   }, []);
@@ -145,18 +152,24 @@ export function usePlanOpening({
       // A due reminder can take over a greeting the user hasn't replied to.
       if (offer && !topic) return reminder.checkedThrough;
       if (!topic && socialEnabled) {
-        if (!welcomed.current) {
+        if (generating.current?.scene === "welcome")
+          return reminder.checkedThrough;
+        if (smallTalkEnabled && !welcomeAttempted.current) {
           try {
-            welcomed.current =
+            welcomeAttempted.current =
               sessionStorage.getItem(welcomeKey(username)) === "yes";
           } catch {}
         }
-        if (!welcomed.current) {
-          topic = welcomeTopic(personality, tuning);
-          welcomed.current = true;
+        const ready = generated.current;
+        let scene: SmallTalkScene | undefined;
+        if (smallTalkEnabled && !welcomeAttempted.current) {
+          scene = "welcome";
+          welcomeAttempted.current = true;
           try {
             sessionStorage.setItem(welcomeKey(username), "yes");
           } catch {}
+        } else if (ready?.date === date && ready.opening.scene === "welcome") {
+          topic = smallTalkTopic(ready.opening);
         } else if (currentBoard) {
           const timing = {
             ...previous,
@@ -174,14 +187,8 @@ export function usePlanOpening({
               tuning,
             );
           }
-          const ready = generated.current;
-          if (!topic && smallTalkEnabled && ready?.date === date) {
-            topic = {
-              opening: ready.opening,
-              title: "随口聊聊",
-              text: ready.opening.text,
-            };
-          }
+          if (!topic && smallTalkEnabled && ready?.date === date)
+            topic = smallTalkTopic(ready.opening);
           if (
             !topic &&
             smallTalkEnabled &&
@@ -200,7 +207,7 @@ export function usePlanOpening({
             )
           ) {
             const tasks = currentBoard.buckets.today;
-            const scene =
+            scene =
               tasks.length &&
               tasks.every((task) => task.done) &&
               !previous.mentionedFinishing
@@ -208,31 +215,33 @@ export function usePlanOpening({
                 : afterInteraction
                   ? "operation"
                   : "timed";
-            const controller = new AbortController();
-            generating.current = controller;
-            lastAttemptAt.current = now;
-            void generateMascotSmallTalk(
-              {
-                scene,
-                recent: recentSmallTalk(
-                  previous.recentSmallTalk,
-                  tuning.recentCount,
-                ),
-              },
-              controller.signal,
-            )
-              .then((opening) => {
-                if (!controller.signal.aborted)
-                  generated.current = { date, opening };
-              })
-              .catch(() => {
-                // A missed casual greeting waits for the next regular interval.
-              })
-              .finally(() => {
-                if (generating.current === controller)
-                  generating.current = null;
-              });
           }
+        }
+        if (scene) {
+          const controller = new AbortController();
+          generating.current = { scene, controller };
+          lastAttemptAt.current = now;
+          void generateMascotSmallTalk(
+            {
+              scene,
+              recent: recentSmallTalk(
+                previous.recentSmallTalk,
+                tuning.recentCount,
+              ),
+            },
+            controller.signal,
+          )
+            .then((opening) => {
+              if (!controller.signal.aborted)
+                generated.current = { date, opening };
+            })
+            .catch(() => {
+              // A missed casual greeting waits for the next regular interval.
+            })
+            .finally(() => {
+              if (generating.current?.controller === controller)
+                generating.current = null;
+            });
         }
       }
       if (!topic) return reminder.checkedThrough;

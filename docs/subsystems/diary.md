@@ -31,6 +31,12 @@
 
 [聊天扩展](../../cloudflare/src/chatExtensions.ts) 只为多云接入 [diaryExtension](../../cloudflare/src/mascotDiary.ts)。它通过 `loadDiaryContext` 按日期从新到旧读取最多 30 篇已保存的非空多云日记，合计最多 4,000 字符。[聊天上下文](chat.md#会话与上下文)空间不足时优先保留较新的内容，必要时省略日记，已保存的正文保持不变。普通聊天不加载这项记忆，个人日记、未保存的便签和活动预览也不会进入其中。
 
+## 登录问候
+
+[loadWelcomeDiary](../../cloudflare/src/mascotDiary.ts) 按日记墙的可见性规则，从含今天的最近 7 个北京时间自然日中选取最新的 3 篇非空正文或自动便签，每篇最多取前 240 个字符。清空的正文、被后续聊天取代的便签、活动预览和个人日记均不发送。仅[登录问候和对应预览](chat.md#助手配置与主动搭话)使用这些摘录，不改变聊天记忆。
+
+[搭话接口](../../cloudflare/src/mascotSmallTalk.ts)在模型输入空间不足时依次移除较早的日记、近期搭话和最后一篇日记，仍用完整的近期搭话记录查重。没有日记时仍可生成问候。见[问候与输入预算测试](../../cloudflare/test/assistant.test.mjs)。
+
 ## 验证
 
 按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[同日多篇、重试与改期](../../cloudflare/test/personal-diary.test.mjs)、[多云预览与记忆](../../cloudflare/test/mascot-diary.test.mjs)、[自动便签与保存](../../cloudflare/test/diary-schedule.test.mjs)和 [Markdown 编辑](../../web/test/diary-markdown.test.mjs)。

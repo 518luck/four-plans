@@ -1,6 +1,7 @@
 import type { MascotChatSettings } from "../../shared/contracts";
 import {
   defaultPersonality,
+  defaultScenePrompts,
   isPersonality,
   isPersonalityIcon,
   type PersonalityTuning,
@@ -69,7 +70,6 @@ export function readPersonalityTuning(
     pauseMinutes: [pauseMinutes[0], pauseMinutes[1]],
     smallTalkChance,
     voice: tuningText(entry.voice, voiceLength),
-    welcome: tuningText(entry.welcome, lineLength),
     focus: tuningText(entry.focus, lineLength),
     reminder: tuningText(entry.reminder, lineLength),
   };
@@ -93,7 +93,9 @@ export function readPersonalityTuning(
     if (!scenePrompts || typeof scenePrompts !== "object")
       return bad("搭话场景提示词不正确");
     const prompts = scenePrompts as Record<string, unknown>;
+    const { welcome = defaultScenePrompts.welcome } = prompts;
     tuning.scenePrompts = {
+      welcome: tuningText(welcome, voiceLength),
       timed: tuningText(prompts.timed, voiceLength),
       operation: tuningText(prompts.operation, voiceLength),
       finished: tuningText(prompts.finished, voiceLength),

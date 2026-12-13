@@ -49,9 +49,7 @@ export function validSections(tuning: PersonalityTuning) {
       tuning.voice.trim() &&
       tuning.reminder.trim(),
     ),
-    social: Boolean(
-      validInterval(tuning) && tuning.welcome.trim() && tuning.focus.trim(),
-    ),
+    social: Boolean(validInterval(tuning) && tuning.focus.trim()),
     rules:
       validCount(tuning.maxChars, 1, maxSmallTalkLength) &&
       validCount(tuning.recentCount, 0, maxRecentCount) &&

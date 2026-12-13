@@ -1,4 +1,4 @@
-import { openingText, welcomeTopic } from "../../shared/planConversation.mjs";
+import { openingText, smallTalkTopic } from "../../shared/planConversation.mjs";
 import {
   defaultPersonality,
   isPersonality,
@@ -33,28 +33,19 @@ export async function resolveOpening(
   if (!value || typeof value !== "object") return bad("无效的对话话题");
   const {
     kind,
-    lineId,
     taskId,
     date,
     version,
     personality = defaultPersonality,
   } = value as Record<string, unknown>;
+  if (kind === "smallTalk") {
+    const { title, text } = smallTalkTopic(
+      await verifySmallTalk(value as Record<string, unknown>, sessionToken),
+    );
+    return { kind, title, text };
+  }
   if (!isPersonality(personality)) return bad("无效的开场性格");
   const tuning = personalityTuning(personality, overrides);
-  if (kind === "smallTalk") {
-    if (lineId === "welcome") {
-      const { title, text } = welcomeTopic(personality, tuning);
-      return { kind, title, text };
-    }
-    return {
-      kind,
-      title: "随口聊聊",
-      text: await verifySmallTalk(
-        value as Record<string, unknown>,
-        sessionToken,
-      ),
-    };
-  }
   if (
     (kind !== "focus" && kind !== "reminder") ||
     typeof taskId !== "string" ||

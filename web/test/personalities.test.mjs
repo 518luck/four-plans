@@ -39,7 +39,7 @@ test("性格调整校验秒数上下限、间隔顺序和必填话术", () => {
   ]) {
     assert.equal(validTuning({ ...tuning, pauseMinutes }), false);
   }
-  for (const field of ["voice", "welcome", "focus", "reminder"]) {
+  for (const field of ["voice", "focus", "reminder"]) {
     assert.equal(validTuning({ ...tuning, [field]: "   " }), false);
   }
 });
@@ -85,7 +85,9 @@ test("性格页按系统顺序展示全部预设，搜索已保存的口吻不�
       )
       .join("");
     assert.ok(fields.includes(draft.voice) && fields.includes(draft.reminder));
-    assert.ok(fields.includes(draft.welcome) && fields.includes(draft.focus));
+    assert.ok(fields.includes(draft.focus));
+    assert.match(fields, /登录问候提示词/);
+    assert.match(fields, /多云日记/);
     assert.ok(fields.includes(Math.round(draft.smallTalkChance * 100) + "%"));
     assert.ok(fields.includes(`value="${draft.label}"`));
     assert.match(fields, new RegExp(`aria-checked="${id !== "quiet"}"`));
@@ -156,6 +158,7 @@ test("修改过的性格补齐系统默认值，关闭再开启保留文案，�
     { label: " " },
     { label: "字".repeat(17) },
     { icon: "not-an-icon" },
+    { scenePrompts: { ...changed.scenePrompts, welcome: " " } },
     { scenePrompts: { ...changed.scenePrompts, finished: " " } },
     { lengthGuide: "" },
     { repeatGuide: " " },

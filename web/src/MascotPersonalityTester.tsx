@@ -165,10 +165,6 @@ export default function MascotPersonalityTester({
   function runTest(wait: boolean) {
     if (!valid) return;
     clearTest();
-    if (scene === "welcome") {
-      setResult({ text: draft.welcome.trim() });
-      return;
-    }
     if (scene === "focus" || scene === "reminder") {
       setResult({
         text: openingText(scene, sampleTask, personality, draft).trim(),

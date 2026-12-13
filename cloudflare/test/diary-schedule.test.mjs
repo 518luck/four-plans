@@ -49,7 +49,6 @@ async function diaryFixture(t, respond = () => "那三块地砖，我还记得�
           pauseMinutes: [1, 3],
           smallTalkChance: 0.5,
           voice: "语气像一只小熊。",
-          welcome: "嗨",
           focus: "今天",
           reminder: "提醒",
         },
