@@ -1,7 +1,7 @@
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { LoaderCircle, Wind } from "lucide-react";
+import { HandHeart, LoaderCircle } from "lucide-react";
 import {
   ApiError,
   getQuitCoachState,
@@ -262,7 +262,7 @@ export default function QuitCoachPanel({
             {operation === "rescue" ? (
               <Spinner data-icon="inline-start" aria-hidden="true" />
             ) : (
-              <Wind data-icon="inline-start" aria-hidden="true" />
+              <HandHeart data-icon="inline-start" aria-hidden="true" />
             )}
             {operation === "rescue"
               ? "正在获取建议"

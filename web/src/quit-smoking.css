@@ -54,22 +54,31 @@
   height: 32px;
   padding-inline: 13px;
   border-radius: inherit;
+  color: var(--action-color);
   font-size: 13px;
   font-weight: 550;
 }
 
-.quit-rescue-button {
-  --rescue: light-dark(#087568, #88dfcc);
-  background: linear-gradient(#ffffff12, transparent), var(--rescue);
-  color: light-dark(white, #073e35);
-  border-color: #0001;
-  box-shadow:
-    inset 0 1px #ffffff29,
-    0 1px 3px #0001;
+.quit-heading-actions svg {
+  width: 17px;
+  height: 17px;
 }
 
-.quit-rescue-button:hover:enabled {
-  background-color: color-mix(in srgb, var(--rescue) 88%, var(--foreground));
+.quit-rescue-button {
+  --action-color: light-dark(#335cc0, #a5bfff);
+  background: color-mix(in srgb, var(--action-color) 10%, transparent);
+}
+
+.quit-craving-button {
+  --action-color: light-dark(#0a7452, #83dcb6);
+}
+
+.quit-relapse-button {
+  --action-color: light-dark(#ab4a2c, #ffac87);
+}
+
+.quit-heading-actions button:is(:hover, :focus-visible):enabled {
+  background: color-mix(in srgb, var(--action-color) 16%, transparent);
 }
 
 @container quit-content (max-width: 580px) {

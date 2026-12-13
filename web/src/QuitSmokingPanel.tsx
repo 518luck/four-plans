@@ -34,12 +34,13 @@ import {
   Activity,
   Check,
   ChevronDown,
+  Cigarette,
   CigaretteOff,
+  CircleCheck,
   Coins,
   Flame,
   HeartPulse,
   LoaderCircle,
-  RotateCcw,
   ShieldCheck,
   SlidersHorizontal,
   Timer,
@@ -995,17 +996,18 @@ export default function QuitSmokingPanel({
       >
         <DialogTrigger
           disabled={busy}
+          className={isRelapse ? "quit-relapse-button" : "quit-craving-button"}
           aria-label={isRelapse ? undefined : "扛住了一次烟瘾"}
           render={<Button variant="ghost" />}
         >
           {isRelapse ? (
             <>
-              <RotateCcw data-icon="inline-start" />
+              <Cigarette data-icon="inline-start" />
               记录复吸
             </>
           ) : (
             <>
-              <ShieldCheck data-icon="inline-start" />
+              <CircleCheck data-icon="inline-start" />
               <span>
                 扛住了
                 <span className="quit-craving-detail">一次烟瘾</span>
