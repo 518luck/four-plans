@@ -492,6 +492,7 @@ export default function App() {
     feedback?: { id: number; action: NonNullable<BoopFaceUpdate["action"]> };
   }>({ quit: {}, aiChat: {} });
   const [replyAnchor, setReplyAnchor] = useState<HTMLDivElement | null>(null);
+  const [savingsHeader, setSavingsHeader] = useState<HTMLDivElement | null>(null);
   const [settingsNavigation, setSettingsNavigation] =
     useState<HTMLElement | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>();
@@ -1338,6 +1339,9 @@ export default function App() {
             onOpenParent={() => navigate("quit")}
             onOpenOverview={resetView}
           />
+          {view === "savings" && (
+            <div ref={setSavingsHeader} className="empty:hidden" />
+          )}
           <MobileWorkspaceNavigation
             view={view}
             onNavigate={navigate}
@@ -1506,6 +1510,7 @@ export default function App() {
               }
             >
               <SavingsPage
+                headerContainer={savingsHeader}
                 onUnauthorized={handleSessionExpired}
                 onNotify={notify}
               />

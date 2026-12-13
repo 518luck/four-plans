@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -20,12 +22,15 @@ import {
 import { paydayDate, shiftMonth, summarizeMonth } from "./savings";
 
 export default function SavingsPage({
+  headerContainer,
   onUnauthorized,
   onNotify,
 }: {
+  headerContainer: HTMLElement | null;
   onUnauthorized: () => void;
   onNotify: (message: string) => void;
 }) {
+  const desktop = useMediaQuery("(width > 900px)", { noSsr: true });
   const [tab, setTab] = useState("entry");
   const [today, setToday] = useState(() => beijingDate());
   const [selected, setSelected] = useState("");
@@ -76,6 +81,52 @@ export default function SavingsPage({
     if (nextMonth) chooseMonth(nextMonth);
     reload();
   }
+  const controls = (
+    <div className="savings-heading">
+      {!desktop && <h1>攒钱</h1>}
+      <div className="savings-month">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="上个月"
+          disabled={month === "0001-01"}
+          onClick={() => chooseMonth(shiftMonth(month, -1))}
+        >
+          <ChevronLeft />
+        </Button>
+        <DatePicker
+          label="账本月份"
+          type="month"
+          hideLabel
+          value={month}
+          onChange={chooseMonth}
+          max={currentMonth}
+        />
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="下个月"
+          disabled={month >= currentMonth}
+          onClick={() => chooseMonth(shiftMonth(month, 1))}
+        >
+          <ChevronRight />
+        </Button>
+        {month !== currentMonth && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => chooseMonth(currentMonth)}
+          >
+            本月
+          </Button>
+        )}
+      </div>
+      <TabsList aria-label="攒钱视图" className="h-9">
+        <TabsTrigger value="entry">记账</TabsTrigger>
+        <TabsTrigger value="settings">设置</TabsTrigger>
+      </TabsList>
+    </div>
+  );
   return (
     <section aria-label="攒钱" className="savings-page">
       <Tabs
@@ -83,50 +134,9 @@ export default function SavingsPage({
         onValueChange={(value) => setTab(String(value))}
         className="gap-0"
       >
-        <header className="savings-heading">
-          <h1>攒钱</h1>
-          <div className="savings-month">
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="上个月"
-              disabled={month === "0001-01"}
-              onClick={() => chooseMonth(shiftMonth(month, -1))}
-            >
-              <ChevronLeft />
-            </Button>
-            <DatePicker
-              label="账本月份"
-              type="month"
-              hideLabel
-              value={month}
-              onChange={chooseMonth}
-              max={currentMonth}
-            />
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              aria-label="下个月"
-              disabled={month >= currentMonth}
-              onClick={() => chooseMonth(shiftMonth(month, 1))}
-            >
-              <ChevronRight />
-            </Button>
-            {month !== currentMonth && (
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => chooseMonth(currentMonth)}
-              >
-                本月
-              </Button>
-            )}
-          </div>
-          <TabsList aria-label="攒钱视图">
-            <TabsTrigger value="entry">记账</TabsTrigger>
-            <TabsTrigger value="settings">设置</TabsTrigger>
-          </TabsList>
-        </header>
+        {desktop && headerContainer
+          ? createPortal(controls, headerContainer)
+          : controls}
         {error ? (
           <Alert variant="destructive">
             <AlertDescription>

@@ -2774,6 +2774,13 @@ summary {
   gap: 12px 24px;
   margin-bottom: 18px;
 }
+@media (width > 900px) {
+  .savings-heading {
+    display: flex;
+    gap: 16px;
+    margin-bottom: 0;
+  }
+}
 .savings-heading h1 {
   font-size: 24px;
   line-height: 1.2;
@@ -2828,7 +2835,7 @@ summary {
 .savings-details .savings-section-title:hover {
   color: var(--savings-green);
 }
-.savings-page [data-slot="input-group"],
+:is(.savings-page, .savings-heading) [data-slot="input-group"],
 .savings-details [data-slot="select-trigger"] {
   background: transparent;
   border-color: transparent;
@@ -2844,23 +2851,23 @@ summary {
 .savings-details [data-slot="select-trigger"]:focus-visible {
   border-color: var(--focus-ring);
 }
-.savings-page [data-slot="input-group"] {
+:is(.savings-page, .savings-heading) [data-slot="input-group"] {
   border-width: 0 0 1px;
   border-radius: 0;
 }
-.savings-page [data-slot="input-group"]:has(input:focus-visible) {
+:is(.savings-page, .savings-heading) [data-slot="input-group"]:has(input:focus-visible) {
   border-color: var(--accent);
 }
-.savings-page [data-slot="input-group"]:has(input[aria-invalid="true"]) {
+:is(.savings-page, .savings-heading) [data-slot="input-group"]:has(input[aria-invalid="true"]) {
   border-color: var(--destructive);
 }
 .savings-page [data-align="inline-start"] {
   padding-left: 0;
 }
-.savings-page [data-align="inline-end"] {
+:is(.savings-page, .savings-heading) [data-align="inline-end"] {
   padding-right: 0;
 }
-.savings-page .date-picker-field input {
+:is(.savings-page, .savings-heading) .date-picker-field input {
   text-align: right;
   padding-left: 0;
 }
