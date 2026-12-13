@@ -56,6 +56,7 @@ export function paintMap(
   span: number,
   today: number,
   preview: boolean,
+  dark: boolean,
   flags: LifeMapFlag[],
 ) {
   const hits: Hit[] = [];
@@ -105,10 +106,13 @@ export function paintMap(
     c.font = size + 'px "Songti SC",serif';
     c.fillText(t, x, y);
   }
-  const ink = "#354440",
-    paper = "#fbfaf5",
-    red = "#b34b37";
-  const palette = ["#758b9c", "#b87776", "#4b8673", "#b58443"];
+  const ink = dark ? "#dce8e5" : "#354440";
+  const halo = dark ? "#232829" : "#f6f8f8";
+  const red = dark ? "#fa917e" : "#b34b37";
+  const gold = dark ? "#eac073" : "#aa7c32";
+  const palette = dark
+    ? ["#a3c6dd", "#e4a7b1", "#8cc8b4", "#dbb579"]
+    : ["#536f87", "#a45d64", "#34725e", "#93642d"];
   function season(d: number) {
     return Math.floor(((month(d) + 1) % 12) / 3);
   }
@@ -141,9 +145,7 @@ export function paintMap(
     c.fill();
   }
   function landscape() {
-    c.fillStyle = paper;
-    c.globalAlpha = 1;
-    c.fillRect(0, 0, W, H + axisHeight);
+    c.clearRect(0, 0, W, H + axisHeight);
     let dt = date(left),
       year = dt.getUTCFullYear(),
       q = year * 4 + Math.floor((dt.getUTCMonth() + 1) / 3);
@@ -196,10 +198,10 @@ export function paintMap(
   c.clip();
   const scale = clamp(Math.sqrt(S / 3), 0.76, 1.85);
   const wash = c.createLinearGradient(0, H * 0.36, 0, H);
-  wash.addColorStop(0, "#e1ddd000");
-  wash.addColorStop(0.34, "#e4ded0bb");
-  wash.addColorStop(0.72, "#ece6d9");
-  wash.addColorStop(1, paper);
+  const mist = dark ? "#97b8af" : "#c2ae86";
+  wash.addColorStop(0, mist + "00");
+  wash.addColorStop(0.52, mist + "26");
+  wash.addColorStop(1, mist + "00");
   c.globalAlpha = 1;
   c.fillStyle = wash;
   c.fillRect(0, 0, W, H);
@@ -415,7 +417,7 @@ export function paintMap(
         y + (v - y) * t,
         0.3 + rand() * r * 0.22,
         rand() * 0.65 + 0.15,
-        rand() < 0.56 ? "#79522f" : paper,
+        rand() < 0.56 ? "#79522f" : "#fbfaf5",
         0.39,
       );
       if (rand() < 0.23) {
@@ -445,10 +447,10 @@ export function paintMap(
     c.lineTo(x - w, H + 80);
     c.clip();
     const g = c.createLinearGradient(0, y, 0, Math.max(y + w * 1.18, H * 0.95));
-    g.addColorStop(0, "#d4d5c6");
-    g.addColorStop(0.52, "#e8e5d9");
-    g.addColorStop(0.77, "#eeeadd");
-    g.addColorStop(1, "#fbfaf500");
+    g.addColorStop(0, dark ? "#303d40" : "#d4d5c6");
+    g.addColorStop(0.52, dark ? "#354343" : "#e8e5d9");
+    g.addColorStop(0.77, dark ? "#354343" : "#eeeadd");
+    g.addColorStop(1, dark ? "#35434300" : "#eeeadd00");
     c.globalAlpha = 1;
     c.fillStyle = g;
     c.fillRect(x - w, y - 8, w * 2, H);
@@ -470,12 +472,23 @@ export function paintMap(
       pine(x + t * w, edge(t) + 4, w * (0.15 + rand() * 0.22));
     }
   }
+  // Fade only the landscape into the workspace. Flags and ticks stay crisp.
+  const edges = c.createLinearGradient(0, 0, W, 0);
+  const inset = Math.min(0.07, 48 / W);
+  edges.addColorStop(0, "transparent");
+  edges.addColorStop(inset, ink);
+  edges.addColorStop(1 - inset, ink);
+  edges.addColorStop(1, "transparent");
+  c.globalCompositeOperation = "destination-in";
+  c.globalAlpha = 1;
+  c.fillStyle = edges;
+  c.fillRect(0, 0, W, H);
   c.restore();
   if (
     walker !== null &&
     !foreground.some(([x, y, w]) => Math.abs(x - tx) < w * 0.65 && walker > y)
   ) {
-    dot(tx, walker, 4.5, 4.5, paper);
+    dot(tx, walker, 4.5, 4.5, halo);
     dot(tx, walker, 3, 3, red);
   }
   function markers() {
@@ -485,7 +498,7 @@ export function paintMap(
         y = f.y * H;
       if (x < 0 || x > W) continue;
       const dir = x > W - 26 ? -1 : 1,
-        col = f.completedOn ? "#aa7c32" : red;
+        col = f.completedOn ? gold : red;
       dot(x, y, 6, 1.3, ink, 0.5);
       line([x, y, x, y - 34], ink, 1.4);
       c.save();
@@ -516,7 +529,7 @@ export function paintMap(
         c.font = '14px "Songti SC",serif';
         c.textAlign = "center";
         c.lineWidth = 4;
-        c.strokeStyle = paper;
+        c.strokeStyle = halo;
         c.strokeText(t, bx, by);
         label(t, bx, by, ink, 14);
       }
@@ -546,7 +559,7 @@ export function paintMap(
           : m + 1 + "/" + dayNum,
         x,
         H + 29,
-        "#63716a",
+        dark ? "#b6c8c6" : "#53645e",
       );
       last = x;
     }

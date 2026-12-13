@@ -42,9 +42,7 @@
   overflow: hidden;
   touch-action: pan-y;
   cursor: crosshair;
-  border-radius: var(--radius);
-  background: #fbfaf5;
-  color: #354440;
+  background: transparent;
 }
 .map-surface canvas {
   display: block;
@@ -57,7 +55,7 @@
 .map-cursor {
   position: absolute;
   transform: translate(-2px, -100%);
-  color: #b34b37;
+  color: light-dark(#b34b37, #fa917e);
   pointer-events: none;
 }
 .map-zoom {
@@ -68,11 +66,11 @@
   text-align: center;
 }
 .map-stops .map-stop .map-stop-icon {
-  color: #b34b37;
+  color: light-dark(#b34b37, #fa917e);
   fill: currentColor;
 }
 .map-stop .map-stop-icon[data-reached="true"] {
-  color: #b6862e;
+  color: light-dark(#aa7c32, #eac073);
 }
 .map-caption {
   margin: 9px 0;

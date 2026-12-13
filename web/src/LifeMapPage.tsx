@@ -16,6 +16,7 @@ import type { FlagChanges } from "./life-map/FlagForm";
 import "./life-map/life-map.css";
 
 type Props = {
+  dark: boolean;
   board: Board | null;
   onUnauthorized: () => void;
   onNotify: (text: string, error?: boolean) => void;
@@ -24,6 +25,7 @@ type Props = {
 const mapPath = "/api/life-map";
 
 export default function LifeMapPage({
+  dark,
   board,
   onUnauthorized,
   onNotify,
@@ -149,6 +151,7 @@ export default function LifeMapPage({
     <section className="life-map" aria-label="人生地图">
       {readError}
       <MapCanvas
+        dark={dark}
         map={map}
         busy={busy}
         placing={placing}

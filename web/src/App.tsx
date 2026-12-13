@@ -1491,6 +1491,7 @@ export default function App() {
               }
             >
               <LifeMapPage
+                dark={theme === "dark"}
                 board={currentBoard}
                 onUnauthorized={handleSessionExpired}
                 onNotify={notify}

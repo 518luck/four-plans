@@ -20,6 +20,7 @@ import { axisHeight, paintMap, type Hit } from "./paintMap";
 import { clamp, dayNumber, isoDate, mapPoint, zoomAt } from "./geometry";
 
 type Props = {
+  dark: boolean;
   map: LifeMap;
   placing: LifeMapFlag | null;
   busy: boolean;
@@ -33,6 +34,7 @@ function home(span: number, preview = 0) {
   return { span, left: preview - span / 3, preview };
 }
 export default function MapCanvas({
+  dark,
   map: { flags },
   placing,
   busy,
@@ -91,12 +93,13 @@ export default function MapCanvas({
       span,
       focus,
       !!preview,
+      dark,
       flags,
     );
   });
   useLayoutEffect(() => {
     draw();
-  }, [left, span, focus, preview, flags]);
+  }, [left, span, focus, preview, dark, flags]);
   useLayoutEffect(() => {
     const observer = new ResizeObserver(() => draw());
     observer.observe(canvas.current!);
