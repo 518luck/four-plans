@@ -260,8 +260,10 @@ export function matchesEntryFilter(
       ].join("-")
     );
   }
+  const amount = text.replace(/^[¥￥]/, "").trim();
+  const grouped = /^\d{1,3}(?:,\d{3})+(?:\.\d{1,2})?$/.test(amount);
   return (
-    parseCents(text.replace(/^[¥￥]/, "").replaceAll(",", "")) ===
+    parseCents(grouped ? amount.replaceAll(",", "") : amount) ===
     entry.amountCents
   );
 }

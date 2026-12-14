@@ -282,6 +282,18 @@ test("ledger search combines type, category, date, note and exact yuan amount", 
   assert.equal(matches("午餐", { kind: "fixed", category: "餐饮" }), true);
 });
 
+test("selecting all search results keeps literal commas distinct from grouped amounts", () => {
+  const amount = { ...entries[2], id: 1, amountCents: 123400, note: "" };
+  const note = { ...entries[2], id: 2, note: "单号 12,34" };
+  const search = (query) =>
+    ledgerPage([amount, note], { ...allEntries, query }, 1).matches;
+  assert.deepEqual(search("12,34"), [note]);
+  for (const query of [",1234", "1234,", "1,,234", "1,234.0,0"])
+    assert.deepEqual(search(query), [], query);
+  assert.deepEqual(search("￥1,234.00"), [amount]);
+  assert.deepEqual(search("1234.0"), [amount]);
+});
+
 test("expense shares exclude income and distinguish tiny and empty totals", () => {
   const { fixed, variable, expense } = summarizeMonth(state, "2028-02-04");
   assert.equal(expenseShare(fixed, expense), "98.9%");
