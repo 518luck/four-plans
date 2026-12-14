@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ChevronRight, ChevronDown, Plus } from "lucide-react";
+import { CalendarSync, ChevronRight, ChevronDown, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -30,7 +30,10 @@ export function SavingsRules({
   return (
     <section>
       <header className="flex items-center justify-between gap-2">
-        <h2 className="savings-section-title">固定开支</h2>
+        <h2 className="savings-section-title">
+          <CalendarSync aria-hidden="true" />
+          固定开支
+        </h2>
         <Button variant="ghost" size="sm" onClick={() => onOpen()}>
           <Plus data-icon="inline-start" />
           添加固定开支

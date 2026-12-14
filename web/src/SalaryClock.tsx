@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CalendarDays, Settings2 } from "lucide-react";
+import { Clock3, CalendarDays, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SavingsSalary } from "../../shared/contracts";
 import { dateLabel } from "./dateLabels";
@@ -106,7 +106,10 @@ export default function SalaryClock({
   return (
     <section>
       <header className="flex items-center justify-between gap-2">
-        <h2 className="savings-section-title">工资时钟</h2>
+        <h2 className="savings-section-title">
+          <Clock3 aria-hidden="true" />
+          工资时钟
+        </h2>
 
         {(current || !paid) && (
           <Button

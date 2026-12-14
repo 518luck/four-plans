@@ -234,7 +234,7 @@ export default function SavingsLedger({
               </section>
             ))}
           </section>
-          <div className="savings-summary min-w-0">{settings}</div>
+          <div className="savings-settings min-w-0">{settings}</div>
         </div>
       )}
     </>

@@ -1,4 +1,6 @@
 import {
+  ChartPie,
+  PiggyBank,
   ArrowDownLeft,
   ArrowUpRight,
   ChevronRight,
@@ -79,7 +81,10 @@ export function MonthOverview({ summary }: { summary: MonthSummary }) {
 export function SpendingCategories({ summary }: { summary: MonthSummary }) {
   return (
     <section>
-      <h2 className="savings-section-title">支出去向</h2>
+      <h2 className="savings-section-title">
+        <ChartPie aria-hidden="true" />
+        支出去向
+      </h2>
 
       {!summary.expense && (
         <p className="text-muted-foreground">所选月份暂无支出。</p>
@@ -116,7 +121,10 @@ export function SavingsAssets({
   return (
     <section>
       <header className="flex items-center justify-between gap-2">
-        <h2 className="savings-section-title">我的存款</h2>
+        <h2 className="savings-section-title">
+          <PiggyBank aria-hidden="true" />
+          我的存款
+        </h2>
 
         <Button variant="ghost" size="sm" onClick={() => onOpen()}>
           <Plus data-icon="inline-start" />

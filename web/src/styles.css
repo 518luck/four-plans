@@ -2799,10 +2799,12 @@ summary {
 .savings-details {
   container: ledger / inline-size;
 }
-.savings-summary {
+.savings-summary,
+.savings-settings {
   overflow-wrap: anywhere;
 }
 .savings-summary section,
+.savings-settings > section,
 .savings-pending,
 .savings-details {
   min-width: 0;
@@ -2810,13 +2812,29 @@ summary {
   flex-direction: column;
   gap: 12px;
 }
-.savings-summary > section + section {
-  margin-top: 24px;
-  padding-top: 20px;
-  border-top: 1px solid color-mix(in srgb, var(--foreground) 12%, transparent);
+.savings-settings {
+  display: grid;
+  gap: 14px;
+}
+.savings-settings > section {
+  gap: 10px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+}
+.savings-settings .savings-section-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.savings-settings .savings-section-title svg {
+  width: 18px;
+  height: 18px;
+  color: var(--savings-green);
 }
 .savings-pending header button,
-.savings-summary header button,
+.savings-settings header button,
 .savings-payday button {
   color: var(--savings-green);
 }
