@@ -3436,6 +3436,39 @@ number-flow-react {
 .savings-clock .savings-rates dd {
   font-size: clamp(14px, 2.1cqi, 20px);
 }
+@container salary (width >= 800px) {
+  .salary-body {
+    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
+    align-items: center;
+    column-gap: 3cqi;
+    padding-block: 8px;
+  }
+  .salary-body .savings-earned {
+    font-size: min(3.6cqi, 38px);
+  }
+  .salary-chart {
+    height: 76px;
+  }
+  .savings-clock .savings-rates {
+    grid-column: 2;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 24px;
+    padding: 12px 0 12px 2cqi;
+    border-top: 0;
+    border-left: 1px solid var(--book-line);
+  }
+  .salary-chart + .savings-rates {
+    grid-row: 1 / span 2;
+  }
+}
+@container salary (width >= 900px) {
+  .savings-clock .savings-rates {
+    grid-template-columns: repeat(4, auto);
+  }
+  .savings-clock .savings-rates dd {
+    font-size: min(1.6cqi, 20px);
+  }
+}
 @container salary (width < 540px) {
   .savings-clock .savings-rates {
     grid-template-columns: repeat(2, minmax(0, 1fr));
