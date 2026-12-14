@@ -52,10 +52,10 @@ export default function SavingsDonut({
   useEffect(() => {
     const series: PieSeriesOption = {
       type: "pie",
-      radius: ["64%", "92%"],
+      radius: [rows.length === 1 ? "78%" : "64%", "92%"],
       label: { show: false },
       labelLine: { show: false },
-      emphasis: { scaleSize: 5, focus: "self" },
+      emphasis: { scaleSize: rows.length === 1 ? 2 : 5, focus: "self" },
       blur: { itemStyle: { opacity: 0.42 } },
       itemStyle: { borderRadius: rows.length > 1 ? 5 : 0 },
       padAngle:

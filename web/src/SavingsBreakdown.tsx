@@ -1,12 +1,9 @@
 import { lazy, useMemo, useState } from "react";
-import {
-  ArrowDownLeft,
-  ArrowUpRight,
-  ChevronDown,
-  ChevronRight,
-} from "lucide-react";
+import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SavingsEntry } from "../../shared/contracts";
+import SavingsFlowIcon from "./SavingsFlowIcon";
+import { CategoryIcon } from "./SavingsQuickEntry";
 import LazySection from "./LazySection";
 import {
   categoryRanking,
@@ -57,7 +54,6 @@ function CategoryChart({
   const [hover, setHover] = useState<number>();
   const [highlight, setHighlight] = useState<number>();
   const income = kind === "income";
-  const Icon = income ? ArrowDownLeft : ArrowUpRight;
   const label = income ? "收入来源" : "支出构成";
   const categories = income
     ? summary.incomeCategories
@@ -73,15 +69,22 @@ function CategoryChart({
   const colors = palettes[kind];
   const active = hover ?? highlight;
   const current = rows[active ?? 0] ?? rows[0];
+  const single = rows.length === 1;
+  const compact =
+    summary.expenseCategories.length <= 1 &&
+    summary.incomeCategories.length <= 1;
   const limit = 4;
 
   return (
-    <section data-kind={kind} className="ledger-chart" aria-label={label}>
+    <section
+      data-kind={kind}
+      data-compact={compact}
+      className="ledger-chart"
+      aria-label={label}
+    >
       <header>
-        <h3>
-          <Icon aria-hidden="true" />
-          {label}
-        </h3>
+        <SavingsFlowIcon income={income} />
+        <h3>{label}</h3>
         <strong>{total}</strong>
         {rows.length > limit && (
           <Button
@@ -111,16 +114,22 @@ function CategoryChart({
               />
             </LazySection>
             <div className="ledger-ring-label" aria-hidden="true">
-              <span>{current.name}</span>
+              {single ? (
+                <CategoryIcon category={current.name} />
+              ) : (
+                <span>{current.name}</span>
+              )}
               <strong>{current.share}</strong>
             </div>
           </div>
-          {rows.length === 1 ? (
+          {single ? (
             <button
               className="ledger-single"
+              title={`查看${current.name}明细`}
               type="button"
               onClick={() => onPick(current.name)}
             >
+              <span>{current.name}</span>
               <span>
                 {countMode ? money(current.amount) : current.count + " 笔"}
               </span>
@@ -129,10 +138,7 @@ function CategoryChart({
                   平均每笔 {money(Math.round(current.amount / current.count))}
                 </span>
               )}
-              <span>
-                查看{current.name}明细{" "}
-                <ChevronRight className="size-4" aria-hidden="true" />
-              </span>
+              <ChevronRight className="size-4" aria-hidden="true" />
             </button>
           ) : (
             <div className="ledger-chart-key">
