@@ -24,21 +24,6 @@ export const effects = {
 };
 export type Effect = keyof typeof effects;
 export type Asset = Piece | Effect;
-export const effectGroups: { title: string; ids: Effect[] }[] = [
-  {
-    title: "日月星辰",
-    ids: ["sunrise", "sun", "sunset", "moon", "stars", "meteor"],
-  },
-  {
-    title: "云雨晴雪",
-    ids: ["clouds", "birds", "drizzle", "flurry", "rainbow"],
-  },
-  {
-    title: "四季生灵",
-    ids: ["petals", "butterfly", "firefly", "leaves", "lantern"],
-  },
-  { title: "极端天气", ids: ["storm", "blizzard", "dust"] },
-];
 const seasons: Partial<Record<Effect, number[]>> = {
   drizzle: [1, 2, 3],
   rainbow: [1, 2],

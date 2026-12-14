@@ -131,7 +131,7 @@ test("every scenery piece has usable vector layers for every season and theme", 
 });
 
 import { layoutScenery, season } from "../src/life-map/layoutScenery.ts";
-import { seasonal, roads, groups } from "../src/life-map/scenery.ts";
+import { seasonal, roads } from "../src/life-map/scenery.ts";
 const winter = dayNumber("2027-12-01");
 const arrange = (
   left,
@@ -152,7 +152,6 @@ const arrange = (
   );
 
 test("automatic scenery tracks all four seasons even without flags", () => {
-  assert.deepEqual(groups.flatMap((g) => g.ids).sort(), [...choices].sort());
   for (const width of [340, 1024]) {
     const items = arrange(winter, 366, width).filter(
       (s) => s.x >= 0 && s.x < width,

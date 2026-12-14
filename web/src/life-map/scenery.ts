@@ -89,12 +89,3 @@ export const plants: Piece[] = [
   "reeds",
   "pagoda",
 ];
-export const groups: { title: string; ids: Piece[] }[] = [
-  { title: "四季山色", ids: ["blossom", "green", "maple", "snow"] },
-  { title: "山路与溪桥", ids: roads },
-  { title: "山体与云雾", ids: rocks },
-  {
-    title: "草木与点景",
-    ids: plants,
-  },
-];

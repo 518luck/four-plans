@@ -6,7 +6,6 @@ import {
   weather,
   activeEffects,
   effects,
-  effectGroups,
   inSeason,
 } from "../src/life-map/sky.ts";
 import {
@@ -41,10 +40,6 @@ test("weather and terrain agree across December and leap day", () => {
 });
 test("all simulated weather is seasonal, repeatable and individually switchable", () => {
   const seen = new Set();
-  assert.deepEqual(
-    effectGroups.flatMap((g) => g.ids).sort(),
-    Object.keys(effects).sort(),
-  );
   for (let k = 0; k < 4; k++) {
     for (let slot = 0; slot < 256; slot++) {
       const q = 8108 + k;

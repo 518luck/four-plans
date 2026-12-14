@@ -1,5 +1,10 @@
-import { useReducer } from "react";
-import { allScenery, changeFilter, filterScenery } from "./sceneryFilters";
+import { useReducer, type CSSProperties } from "react";
+import {
+  categories,
+  allScenery,
+  changeFilter,
+  filterScenery,
+} from "./sceneryFilters";
 import SelectField from "../SelectField";
 import { EffectPreview } from "./SkyLayer";
 import { effects, type Asset, type Effect } from "./sky";
@@ -88,6 +93,7 @@ export default function SceneryLibrary({
           items={[
             { value: "all", label: "全部分类" },
             { value: "general", label: "通用素材" },
+            ...categories.map(({ title }) => ({ value: title, label: title })),
             { value: "regional", label: "地域专属" },
           ]}
           onValueChange={(value) => dispatch({ type: "category", value })}
@@ -127,69 +133,75 @@ export default function SceneryLibrary({
           已开启 {enabled} / {total}
         </span>
       </div>
-      {visible.map((section) => {
-        const { title, ids } = section;
-        return (
-          <section key={title} className="mt-6">
-            <div className="flex flex-wrap items-baseline gap-x-3">
-              <h2 className="text-base font-medium">{title}</h2>
-              {section.coverage && (
-                <span className="text-xs text-muted-foreground">
-                  {section.coverage}
-                </span>
-              )}
-            </div>
-            <div className="scenery-grid">
-              {ids.map((id) => {
-                const name = isRegional(id)
-                  ? regionalPieces[id].label
-                  : id in effects
-                    ? effects[id as Effect]
-                    : pieces[id as keyof typeof pieces].label;
-                return (
-                  <label
-                    key={id}
-                    data-off={disabled.has(id)}
-                    className="scenery-card"
-                  >
-                    {id in effects ? (
-                      <EffectPreview id={id as Effect} dark={dark} />
-                    ) : (
-                      <Landscape
-                        id={id as Piece}
-                        dark={dark}
-                        season={season === "all" ? 2 : Number(season)}
-                      />
-                    )}
-                    <span className="flex items-center justify-between">
-                      {name}
-                      <Switch
-                        aria-label={name}
-                        checked={!disabled.has(id)}
-                        onCheckedChange={(checked) => {
-                          try {
-                            setEnabled(username, id, checked);
-                          } catch {
-                            onNotify(
-                              "无法保存素材开关，请检查浏览器存储设置",
-                              true,
-                            );
-                          }
-                        }}
-                      />
+      {visible.map((section) => (
+        <section key={section.title} className="mt-6">
+          <h2 className="text-base font-semibold">{section.title}</h2>
+          <div className="scenery-grid">
+            {section.groups.map(({ title, ids, coverage }) => (
+              <section
+                key={title}
+                className="scenery-subgroup"
+                style={{ "--cards": ids.length } as CSSProperties}
+              >
+                <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
+                  {title}
+                  {coverage && (
+                    <span className="text-xs font-normal text-muted-foreground">
+                      {coverage}
                     </span>
-                    <span className="text-xs text-muted-foreground">
-                      {isRegional(id)
-                        ? regionalPieces[id].description
-                        : descriptions[id]}
-                    </span>
-                  </label>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })}
+                  )}
+                </h3>
+                {ids.map((id) => {
+                  const name = isRegional(id)
+                    ? regionalPieces[id].label
+                    : id in effects
+                      ? effects[id as Effect]
+                      : pieces[id as keyof typeof pieces].label;
+                  return (
+                    <label
+                      key={id}
+                      data-off={disabled.has(id)}
+                      className="scenery-card"
+                    >
+                      {id in effects ? (
+                        <EffectPreview id={id as Effect} dark={dark} />
+                      ) : (
+                        <Landscape
+                          id={id as Piece}
+                          dark={dark}
+                          season={season === "all" ? 2 : Number(season)}
+                        />
+                      )}
+                      <span className="flex items-center justify-between">
+                        {name}
+                        <Switch
+                          aria-label={name}
+                          checked={!disabled.has(id)}
+                          onCheckedChange={(checked) => {
+                            try {
+                              setEnabled(username, id, checked);
+                            } catch {
+                              onNotify(
+                                "无法保存素材开关，请检查浏览器存储设置",
+                                true,
+                              );
+                            }
+                          }}
+                        />
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {isRegional(id)
+                          ? regionalPieces[id].description
+                          : descriptions[id]}
+                      </span>
+                    </label>
+                  );
+                })}
+              </section>
+            ))}
+          </div>
+        </section>
+      ))}
     </section>
   );
 }
