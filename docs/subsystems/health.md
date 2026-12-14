@@ -1,6 +1,10 @@
 # 健康
 
-[导航](../../web/src/SidebarQuickRail.tsx)的「其他 → 健康」和 `#health` 由 [App](../../web/src/App.tsx) 按需打开 [HealthPage](../../web/src/HealthPage.tsx)。页面隐藏底部聊天栏，默认打开每日健康。四个分组的详情卡片在内容宽度不足 720px 时改为单列。
+[快捷导航](../../web/src/SidebarQuickRail.tsx)和手机主导航都有一级入口「健康」。点击后打开「每日健康」（`#health`）。桌面侧栏和手机页首列出相同的页面。从健康切到「其他」默认进入「我的日记」。
+
+- 身体健康、心理健康、社会健康、生活保障的地址依次为 `#health-physical`、`#health-mental`、`#health-social`、`#health-life`。四页与首页共用 [HealthPage](../../web/src/HealthPage.tsx)，隐藏底部聊天栏。内容宽度不足 720px 时详情卡片改为单列。
+- [戒烟追踪](quit.md)（`#quit`）单独成页，「回访记录」（`#quit-followups`）是它的子页。两个页面继续使用戒烟面板。
+- [App](../../web/src/App.tsx) 按地址打开页面。进入、切换和离开健康分组时保留浏览历史，前进或后退时同步当前页、导航选中项和面包屑。
 
 ## 人体健康图与分组
 
@@ -41,6 +45,8 @@
 写入成功返回 204，页面重读窗口。切换窗口取消旧请求。无效字段或未来日期返回 400，未登录返回 401 并回到登录页。版本冲突、记录已删除或睡眠日期重复返回 409，页面重读并保留编辑框。网络失败时保留输入，读取失败可重试。
 
 ## 验证
+
+在桌面和手机上切换健康与其他分组，检查七个入口的选中状态、刷新、前进后退和面包屑返回。核对四个分组在导航、人体图和趋势明细中的跳转。
 
 按[分级测试](../code-standards.md#分级测试)执行两端类型检查、[概览与时长测试](../../web/test/health.test.mjs)、[选择器测试](../../web/test/dropdowns.test.mjs)和[接口、读写及迁移测试](../../cloudflare/test/health.test.mjs)。运行 Worker 测试前先执行 `pnpm --dir cloudflare run pretest`。
 

@@ -29,6 +29,11 @@ import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request } from "./api";
 import DatePicker from "./DatePicker";
 import HealthEditor, { type HealthEditorTarget } from "./HealthEditor";
+import {
+  healthNavigation,
+  healthSections,
+  type HealthView,
+} from "./SidebarQuickRail";
 import HealthMap from "./HealthMap";
 import HealthReport from "./HealthReport";
 import Modal from "./Modal";
@@ -244,14 +249,18 @@ function HealthCards({
 }
 
 export default function HealthPage({
+  view,
+  onNavigate,
   onUnauthorized,
   onNotify,
 }: {
+  view: HealthView;
+  onNavigate: (view: HealthView) => void;
   onUnauthorized: () => void;
   onNotify: (message: string, error?: boolean) => void;
 }) {
   const [daily, setDaily] = useState(readDaily);
-  const [group, setGroup] = useState("每日健康");
+  const group = healthNavigation.find(([key]) => key === view)![1];
   const [settings, setSettings] = useState(false);
   const [report, setReport] = useState(false);
   const kinds = healthGroups[group];
@@ -333,27 +342,8 @@ export default function HealthPage({
   }
   return (
     <section className="health-page" aria-label="健康">
-      <h1>健康</h1>
       <div className="health-toolbar">
-        <ToggleGroup
-          className="flex-wrap"
-          variant="outline"
-          spacing={1}
-          aria-label="健康分组"
-          value={[group]}
-          onValueChange={([next]) => {
-            if (next) setGroup(next);
-          }}
-        >
-          {["每日健康", ...Object.keys(healthGroups)].map((name) => (
-            <ToggleGroupItem key={name} value={name} aria-label={name}>
-              <span>
-                {name.slice(0, 2)}
-                <span>{name.slice(2)}</span>
-              </span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
+        <h1>{group}</h1>
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => setReport(true)}>
             <ChartNoAxesCombined data-icon="inline-start" />
@@ -374,7 +364,7 @@ export default function HealthPage({
             </Button>
           </AlertDescription>
         </Alert>
-      ) : current && group === "每日健康" ? (
+      ) : current && view === "health" ? (
         <>
           <section className="health-atlas">
             <header>
@@ -384,7 +374,7 @@ export default function HealthPage({
             </header>
             <HealthMap
               hasSleep={!!sleep}
-              onGroup={setGroup}
+              onGroup={onNavigate}
               onRecord={record}
             />
             <div className="health-shortcuts">
@@ -506,7 +496,7 @@ export default function HealthPage({
             }
             setDaily(next);
             setSettings(false);
-            setGroup("每日健康");
+            onNavigate("health");
             onNotify("已更新每日健康");
           }}
         />
@@ -520,11 +510,10 @@ export default function HealthPage({
           onVisit={(date, kind) => {
             setReport(false);
             choose(date);
-            setGroup(
-              Object.keys(healthGroups).find((name) =>
-                healthGroups[name].some((k) => k === kind),
-              ) ?? "身体健康",
+            const match = healthSections.find(([, name]) =>
+              healthGroups[name].some((k) => k === kind),
             );
+            onNavigate(match?.[0] ?? "health-physical");
           }}
         />
       )}

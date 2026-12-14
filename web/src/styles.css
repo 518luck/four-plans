@@ -754,19 +754,19 @@ summary {
   scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
-.mobile-other-navigation {
+.mobile-section-navigation {
   display: none;
 }
-.other-nav-children {
+.section-nav-children {
   margin: 0 0 5px 17px;
   padding-inline-start: 6px;
   border-inline-start: 1px solid var(--sidebar-edge);
 }
-.other-nav-children .nav-item {
+.section-nav-children .nav-item {
   font-size: 12px;
   gap: 8px;
 }
-.other-nav-children .nav-item > svg {
+.section-nav-children .nav-item > svg {
   width: 15px;
   height: 15px;
 }
@@ -2466,16 +2466,16 @@ number-flow-react {
     background: var(--surface-muted);
     color: var(--foreground);
   }
-  .mobile-other-navigation {
+  .mobile-section-navigation {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
     padding-block: 10px 0;
   }
-  .mobile-other-navigation :is(.other-nav-group, .other-nav-children) {
+  .mobile-section-navigation :is(.section-nav-group, .section-nav-children) {
     display: contents;
   }
-  .mobile-other-navigation .nav-item {
+  .mobile-section-navigation .nav-item {
     width: auto;
     min-height: 44px;
     gap: 6px;
@@ -2483,7 +2483,16 @@ number-flow-react {
     padding-inline: 9px;
     font-size: 12px;
   }
-  .mobile-other-navigation .nav-item.active {
+  .mobile-section-navigation[data-section="健康"] .nav-item {
+    padding-inline: 5px;
+    gap: 4px;
+  }
+  @media (width < 370px) {
+    .mobile-section-navigation[data-section="健康"] .nav-item > svg {
+      display: none;
+    }
+  }
+  .mobile-section-navigation .nav-item.active {
     background: var(--accent);
   }
   .heading-row h1 {
@@ -2735,13 +2744,8 @@ number-flow-react {
   font-variant-numeric: tabular-nums;
 }
 .health-page h1 {
-  font-size: 24px;
-  margin-bottom: 16px;
-}
-@media (width > 900px) {
-  .health-page h1 {
-    display: none;
-  }
+  font-size: 20px;
+  font-weight: 600;
 }
 .health-overview,
 .health-cards section {
@@ -3194,14 +3198,6 @@ number-flow-react {
   }
 }
 @container health (width < 490px) {
-  .health-toolbar [data-slot="toggle-group"] {
-    display: grid;
-    width: 100%;
-    grid-template-columns: repeat(5, minmax(0, 1fr));
-  }
-  .health-toolbar [data-slot="toggle-group-item"] span span {
-    display: none;
-  }
   .health-toolbar > div:last-child {
     margin-left: auto;
   }
@@ -4256,7 +4252,7 @@ number-flow-react {
 .savings-icon[data-kind="income"] {
   color: var(--savings-green);
 }
-:is(.savings-editor, .health-editor, .health-toolbar)
+:is(.savings-editor, .health-editor)
   [data-slot="toggle-group-item"][aria-pressed="true"] {
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
   color: var(--accent);

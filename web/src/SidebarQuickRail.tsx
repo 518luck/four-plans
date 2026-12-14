@@ -10,6 +10,7 @@ import {
 import {
   BookOpen,
   BotMessageSquare,
+  Brain,
   CalendarDays,
   CigaretteOff,
   CircleHelp,
@@ -17,6 +18,7 @@ import {
   Ellipsis,
   FolderOpen,
   HeartPulse,
+  House,
   Layers,
   LogOut,
   MapPin,
@@ -26,7 +28,9 @@ import {
   ReceiptText,
   Settings,
   Settings2,
+  ShieldCheck,
   Tags,
+  Users,
   UserRound,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -35,6 +39,7 @@ import AccountAvatar from "./AccountAvatar";
 import { ChartColumnIncreasing, LayoutGrid, RecurringIcon } from "./icons";
 
 const chat = ["chat", "AI 聊天", BotMessageSquare] as const;
+const health = ["health", "健康", HeartPulse] as const;
 const other = ["other", "其他", Ellipsis] as const;
 const settings = ["settings", "个人设置", Settings2] as const;
 export const workspaceNavigation = [
@@ -44,17 +49,27 @@ export const workspaceNavigation = [
   ["review", "回收站", FolderOpen],
   ["tags", "标签管理", Tags],
 ] as const;
-export const otherNavigation = [
+export const healthSections = [
+  ["health-physical", "身体健康", HeartPulse],
+  ["health-mental", "心理健康", Brain],
+  ["health-social", "社会健康", Users],
+  ["health-life", "生活保障", ShieldCheck],
+] as const;
+export const healthNavigation = [
+  ["health", "每日健康", House],
+  ...healthSections,
+] as const;
+export const quitNavigation = [
   ["quit", "戒烟追踪", CigaretteOff],
+  ["quit-followups", "回访记录", ClipboardList],
+] as const;
+export const otherNavigation = [
   ["diary", "我的日记", BookOpen],
   ["life-map", "人生地图", MapPinned],
   ["savings", "攒钱", PiggyBank],
-  ["health", "健康", HeartPulse],
 ] as const;
 export const otherNavigationChildren = {
-  quit: [["quit-followups", "回访记录", ClipboardList]],
   diary: [],
-  health: [],
   "life-map": [
     ["life-map-calendar", "节日日历", CalendarDays],
     ["life-map-assets", "素材库", Layers],
@@ -72,16 +87,27 @@ const otherViews = [
 export const navigation = [
   chat,
   ...workspaceNavigation,
+  ...healthNavigation,
+  ...quitNavigation,
   ...otherViews,
   settings,
 ] as const;
 export type View = (typeof navigation)[number][0];
 export type SavingsView =
   "savings" | (typeof otherNavigationChildren.savings)[number][0];
-export type QuitView = "quit" | "quit-followups";
+export type HealthView = (typeof healthNavigation)[number][0];
+export type QuitView = (typeof quitNavigation)[number][0];
+
+export function isHealthView(view: View): view is HealthView {
+  return healthNavigation.some(([key]) => key === view);
+}
 
 export function isQuitView(view: View): view is QuitView {
   return view === "quit" || view === "quit-followups";
+}
+
+export function inHealthSection(view: View) {
+  return isHealthView(view) || isQuitView(view);
 }
 
 export function isOtherView(view: View) {
@@ -90,11 +116,27 @@ export function isOtherView(view: View) {
 const shortcutNavigation = [
   workspaceNavigation[0],
   chat,
+  health,
   other,
   settings,
 ] as const;
 
-const mobileNavigation = [...workspaceNavigation, chat, other, settings];
+const mobileNavigation = [
+  ...workspaceNavigation,
+  chat,
+  health,
+  other,
+  settings,
+];
+
+function shortcut(key: View | "other", view: View) {
+  if (key === "other") {
+    const active = isOtherView(view);
+    return { active, destination: active ? view : otherNavigation[0][0] };
+  }
+  const active = key === "health" ? inHealthSection(view) : key === view;
+  return { active, destination: key };
+}
 
 export function MobileWorkspaceNavigation({
   view,
@@ -125,9 +167,7 @@ export function MobileWorkspaceNavigation({
       >
         <DropdownMenuGroup>
           {mobileNavigation.map(([key, label, Icon]) => {
-            const active = key === "other" ? isOtherView(view) : view === key;
-            const destination =
-              key === "other" ? (active ? view : "quit") : key;
+            const { active, destination } = shortcut(key, view);
             return (
               <DropdownMenuItem
                 key={key}
@@ -166,8 +206,7 @@ export default function SidebarQuickRail({
   return (
     <nav className="sidebar-quick-rail" aria-label="快捷导航">
       {shortcutNavigation.map(([key, label, Icon]) => {
-        const active = key === "other" ? isOtherView(view) : view === key;
-        const destination = key === "other" ? (active ? view : "quit") : key;
+        const { active, destination } = shortcut(key, view);
         return (
           <Button
             variant="ghost"
@@ -175,9 +214,7 @@ export default function SidebarQuickRail({
             type="button"
             className="quick-rail-button"
             aria-label={label}
-            aria-current={
-              active ? (key === "other" ? "true" : "page") : undefined
-            }
+            aria-current={active ? (key === view ? "page" : "true") : undefined}
             title={label}
             onClick={() => onNavigate(destination)}
           >

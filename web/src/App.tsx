@@ -94,11 +94,15 @@ import AccountAvatar from "./AccountAvatar";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import SidebarQuickRail, {
   MobileWorkspaceNavigation,
+  healthNavigation,
+  inHealthSection,
+  isHealthView,
   isOtherView,
   isQuitView,
   navigation,
   otherNavigation,
   otherNavigationChildren,
+  quitNavigation,
   workspaceNavigation,
   type View,
 } from "./SidebarQuickRail";
@@ -481,7 +485,8 @@ const linkedViews: readonly View[] = [
   "savings",
   "savings-settings",
   "savings-ledger",
-  "health",
+  ...healthNavigation.map(([key]) => key),
+  ...quitNavigation.map(([key]) => key),
 ];
 
 function linkedView() {
@@ -494,13 +499,15 @@ export default function App() {
   const [view, setView] = useState<View>(() => linkedView() ?? "board");
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
   const inOther = isOtherView(view);
+  const inHealth = inHealthSection(view);
+  const section = inHealth ? "健康" : inOther ? "其他" : undefined;
   const [mapOpened, setMapOpened] = useState(view === "life-map");
   const inSavings =
     view === "savings" ||
     view === "savings-settings" ||
     view === "savings-ledger";
   const hideMascot =
-    view === "health" ||
+    isHealthView(view) ||
     inSavings ||
     view === "life-map" ||
     view === "life-map-places" ||
@@ -512,20 +519,38 @@ export default function App() {
       ? "savings"
       : view === "quit-followups"
         ? "quit"
-        : undefined;
+        : inHealth && view !== "health"
+          ? "health"
+          : undefined;
   useEffect(() => {
     if (view !== "life-map-assets") setMapOpened(view === "life-map");
     mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
-    const linked = linkedViews.includes(view);
-    if (linked || linkedView()) {
-      history.replaceState(
-        null,
-        "",
-        linked ? `#${view}` : location.pathname + location.search,
-      );
+    const previous = linkedView();
+    if (view === previous) return;
+    const url = linkedViews.includes(view)
+      ? "#" + view
+      : previous
+        ? location.pathname + location.search
+        : location.href;
+    // Keep the previous page in history when entering, switching or leaving health.
+    if (inHealth || (previous && inHealthSection(previous))) {
+      history.pushState(view, "", url);
+    } else {
+      history.replaceState(view, "", url);
     }
-  }, [view]);
+  }, [view, inHealth]);
+  useEffect(() => {
+    function restore(event: PopStateEvent) {
+      const page =
+        linkedView() ?? navigation.find(([key]) => key === event.state)?.[0];
+      if (!page) return;
+      if (page === "diary") setPersonalDiaryOpened(true);
+      setView(page);
+    }
+    window.addEventListener("popstate", restore);
+    return () => window.removeEventListener("popstate", restore);
+  }, []);
   const appearance = useThemePreferences();
   const { theme } = appearance;
   const mascotAppearance = useMascotAppearance();
@@ -1234,15 +1259,17 @@ export default function App() {
     );
   }
 
-  function otherNavItems(mobile = false) {
-    return otherNavigation.map((item) => {
-      const children = otherNavigationChildren[item[0]];
+  function sectionNavItems(mobile = false) {
+    function group(
+      item: (typeof navigation)[number],
+      children: readonly (typeof navigation)[number][],
+    ) {
       if (!children.length) return navButton(item, mobile);
       return (
-        <div key={item[0]} className="other-nav-group">
+        <div key={item[0]} className="section-nav-group">
           {navButton(item, mobile)}
           <div
-            className="other-nav-children"
+            className="section-nav-children"
             role="group"
             aria-label={item[1] + "子菜单"}
           >
@@ -1250,7 +1277,17 @@ export default function App() {
           </div>
         </div>
       );
-    });
+    }
+    if (inHealth)
+      return (
+        <>
+          {healthNavigation.map((item) => navButton(item, mobile))}
+          {group(quitNavigation[0], [quitNavigation[1]])}
+        </>
+      );
+    return otherNavigation.map((item) =>
+      group(item, otherNavigationChildren[item[0]]),
+    );
   }
 
   return (
@@ -1337,7 +1374,7 @@ export default function App() {
             />
           )}
           <div className="sidebar-section-label">
-            {view === "settings" ? "个人设置" : inOther ? "其他" : "我的空间"}
+            {view === "settings" ? "个人设置" : (section ?? "我的空间")}
           </div>
           {view === "settings" ? (
             <nav
@@ -1346,9 +1383,9 @@ export default function App() {
               className="settings-nav"
               aria-label="设置分组"
             />
-          ) : inOther ? (
-            <nav key="other" aria-label="其他分组">
-              {otherNavItems()}
+          ) : section ? (
+            <nav key={section} aria-label={section + "分组"}>
+              {sectionNavItems()}
             </nav>
           ) : (
             <nav key="plans" aria-label="主导航">
@@ -1359,7 +1396,11 @@ export default function App() {
         <header className="page-header workspace-header">
           <WorkspaceBreadcrumb
             page={pageTitle}
-            parent={otherNavigation.find(([key]) => key === parentView)?.[1]}
+            parent={
+              parentView === "health"
+                ? "健康"
+                : navigation.find(([key]) => key === parentView)?.[1]
+            }
             onOpenParent={parentView && (() => navigate(parentView))}
             onOpenOverview={resetView}
           />
@@ -1370,9 +1411,13 @@ export default function App() {
           />
         </header>
         <main ref={mainContent} className="main-content" tabIndex={0}>
-          {inOther && (
-            <nav className="mobile-other-navigation" aria-label="其他分组">
-              {otherNavItems(true)}
+          {section && (
+            <nav
+              className="mobile-section-navigation"
+              data-section={section}
+              aria-label={section + "分组"}
+            >
+              {sectionNavItems(true)}
             </nav>
           )}
           {personalDiaryOpened && (
@@ -1563,7 +1608,7 @@ export default function App() {
                 </LazySection>
               )}
             </>
-          ) : view === "health" ? (
+          ) : isHealthView(view) ? (
             <LazySection
               key="health"
               fallback={
@@ -1573,6 +1618,8 @@ export default function App() {
               }
             >
               <HealthPage
+                view={view}
+                onNavigate={navigate}
                 onUnauthorized={handleSessionExpired}
                 onNotify={notify}
               />

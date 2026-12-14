@@ -1,22 +1,7 @@
-import {
-  Brain,
-  ChevronRight,
-  HeartPulse,
-  Pencil,
-  Plus,
-  ShieldCheck,
-  Users,
-  type LucideIcon,
-} from "lucide-react";
+import { ChevronRight, Pencil, Plus } from "lucide-react";
+import { healthSections, type HealthView } from "./SidebarQuickRail";
 import bodyImage from "./assets/health-body.webp";
 import { healthGroups, healthLabels, type HealthKind } from "./health";
-
-const icons: Record<string, LucideIcon> = {
-  身体健康: HeartPulse,
-  心理健康: Brain,
-  社会健康: Users,
-  生活保障: ShieldCheck,
-};
 
 const prompts = {
   sleep: "定时起床，睡足觉",
@@ -39,7 +24,7 @@ export default function HealthMap({
   onRecord,
 }: {
   hasSleep: boolean;
-  onGroup: (name: string) => void;
+  onGroup: (view: HealthView) => void;
   onRecord: (kind: HealthKind) => void;
 }) {
   return (
@@ -62,15 +47,15 @@ export default function HealthMap({
         </svg>
         <img src={bodyImage} alt="" />
       </div>
-      {Object.entries(healthGroups).map(([name, kinds]) => {
-        const Icon = icons[name];
+      {healthSections.map(([view, name, Icon]) => {
+        const kinds = healthGroups[name];
         return (
           <section key={name} data-group={name} aria-label={name}>
             <h3>
               <button
                 type="button"
                 aria-label={"查看" + name + "记录"}
-                onClick={() => onGroup(name)}
+                onClick={() => onGroup(view)}
               >
                 <Icon size={22} aria-hidden="true" />
                 {name}

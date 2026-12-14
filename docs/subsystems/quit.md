@@ -1,5 +1,7 @@
 # 戒烟记录与教练回访
 
+从[健康导航](health.md)打开「戒烟追踪」或其子页「回访记录」，对应 `#quit` 和 `#quit-followups`。两个页面共用戒烟面板，回访页可通过面包屑返回戒烟追踪。戒烟记录独立于每日健康和健康趋势。
+
 [QuitSmokingPanel](../../web/src/QuitSmokingPanel.tsx) 通过 [quitRoute](../../cloudflare/src/quit.ts) 管理个人设定和事件。[QuitCoachPanel](../../web/src/QuitCoachPanel.tsx) 单独通过 `/api/quit/coach` 管理救急动作和反馈。
 
 ## 记录与统计
