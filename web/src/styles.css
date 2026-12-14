@@ -2771,18 +2771,16 @@ number-flow-react {
   gap: 12px;
 }
 .savings-book {
-  --book-gap: clamp(14px, 1.6cqi, 24px);
-  --book-padding: clamp(16px, 1.7cqi, 24px);
   --book-line: color-mix(in srgb, var(--foreground) 9%, transparent);
-  gap: var(--book-gap);
 }
 .savings-settings {
+  gap: 12px;
   display: flex;
   flex-direction: column;
   font-size: 14px;
 }
 .savings-settings section {
-  padding: var(--book-padding);
+  padding: 12px 16px;
   background: var(--surface);
   border: 1px solid var(--book-line);
   border-radius: calc(var(--radius-lg) + 3px);
@@ -3284,48 +3282,30 @@ number-flow-react {
 .savings-accounts {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: var(--book-gap);
+  gap: inherit;
   align-items: start;
 }
 .savings-accounts section {
   container: account / inline-size;
-  gap: 16px;
+  gap: 10px;
 }
 .account-heading {
   display: grid;
   align-items: center;
   grid-template-columns: auto 1fr auto;
-  gap: 8px 12px;
+  gap: 6px 8px;
 }
 .account-heading > svg {
-  width: 38px;
+  width: 32px;
   margin-left: -3px;
 }
 .account-heading p {
   grid-column: 1 / -1;
   color: var(--secondary);
   font-size: 13px;
-  line-height: 1.65;
+  line-height: 1.5;
 }
-@container savings (width >= 960px) {
-  .account-heading {
-    grid-template-columns: 1fr auto;
-    row-gap: 10px;
-  }
-  .account-heading > svg {
-    width: 54px;
-    margin: 0 0 5px -5px;
-  }
-  .account-heading h2 {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    font-size: 18px;
-  }
-  .account-heading button {
-    align-self: start;
-  }
-}
-@container savings (width < 960px) {
+@container savings (width < 720px) {
   .savings-accounts {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3369,19 +3349,19 @@ number-flow-react {
 }
 .savings-clock header h2 {
   margin-right: auto;
-  font-size: 18px;
 }
 .salary-body {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
-  gap: 18px;
+  gap: 12px 2cqi;
+  align-items: center;
   text-align: center;
 }
 .salary-chart {
   position: relative;
-  width: min(92%, 650px);
-  height: clamp(74px, 10cqi, 94px);
-  margin: 20px auto 4px;
+  width: 94%;
+  height: 44px;
+  margin: 26px auto 4px;
   color: light-dark(#19b76b, #66dfab);
 }
 .salary-chart svg {
@@ -3429,53 +3409,60 @@ number-flow-react {
   transform: scaleX(-1);
 }
 .savings-clock .savings-rates {
+  grid-column: 1 / -1;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  padding-top: 16px;
+  padding-top: 10px;
   border-top: 1px solid var(--book-line);
 }
 .savings-clock .savings-rates dd {
-  font-size: clamp(14px, 2.1cqi, 20px);
+  font-size: clamp(14px, 1.6cqi, 18px);
+}
+@container salary (width >= 540px) {
+  .salary-body:has(.salary-chart) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  }
 }
 @container salary (width >= 800px) {
   .salary-body {
-    grid-template-columns: minmax(0, 46fr) minmax(0, 54fr);
-    align-items: center;
-    column-gap: 3cqi;
-    padding-block: 8px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
-  .salary-body .savings-earned {
-    font-size: min(3.6cqi, 38px);
-  }
-  .salary-chart {
-    height: 76px;
+  .salary-body:has(.salary-chart) {
+    grid-template-columns: minmax(0, 28fr) minmax(0, 20fr) minmax(0, 52fr);
   }
   .savings-clock .savings-rates {
-    grid-column: 2;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 24px;
-    padding: 12px 0 12px 2cqi;
+    grid-column: auto;
+    grid-template-columns: repeat(4, auto);
+    padding: 4px 0 4px 2cqi;
     border-top: 0;
     border-left: 1px solid var(--book-line);
   }
-  .salary-chart + .savings-rates {
-    grid-row: 1 / span 2;
-  }
 }
-@container salary (width >= 900px) {
+@container salary (800px <= width < 900px) or (width < 540px) {
   .savings-clock .savings-rates {
-    grid-template-columns: repeat(4, auto);
-  }
-  .savings-clock .savings-rates dd {
-    font-size: min(1.6cqi, 20px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 @container salary (width < 540px) {
   .savings-clock .savings-rates {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    row-gap: 14px;
+    gap: 8px 20px;
+  }
+  .savings-rates > div {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    justify-content: space-between;
+    column-gap: 4px;
+  }
+  .savings-clock .savings-rates dd {
+    margin-top: 0;
   }
 }
-@container salary (width < 380px) {
+@container salary (314px <= width < 350px) {
+  .savings-clock .savings-section-title svg {
+    display: none;
+  }
+}
+@container salary (width < 314px) {
   .savings-clock .date-picker-field {
     order: 1;
     flex-basis: 100%;
@@ -3607,20 +3594,16 @@ number-flow-react {
 }
 .savings-earned {
   color: var(--foreground);
-  font-size: clamp(21px, 6.8cqi, 38px);
+  font-size: clamp(22px, 3cqi, 30px);
   margin: 0 0 4px;
 }
 .savings-earned > span {
   margin-right: 0.5em;
-  font-size: clamp(14px, 3.5cqi, 20px);
+  font-size: 14px;
   letter-spacing: normal;
   white-space: nowrap;
 }
 @container salary (width < 320px) {
-  .savings-earned > span {
-    display: block;
-    margin: 0 0 2px;
-  }
   .savings-clock .savings-rates dd {
     font-size: 4.4cqi;
   }
@@ -3720,8 +3703,7 @@ number-flow-react {
 }
 .savings-payday {
   justify-content: center;
-  column-gap: 12px;
-  font-size: 13px;
+  column-gap: 8px;
 }
 .savings-assets {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -4001,8 +3983,8 @@ number-flow-react {
   }
 }
 @container savings (width < 510px) {
-  .savings-book {
-    --book-padding: 14px;
+  .savings-settings section {
+    padding: 12px;
   }
   .savings-heading {
     margin-bottom: 12px;
