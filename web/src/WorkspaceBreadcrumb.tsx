@@ -29,7 +29,9 @@ export default function WorkspaceBreadcrumb({
             aria-label="四格计划，返回计划总览"
           >
             <img src="/favicon.svg" alt="" width={18} height={18} />
-            四格计划
+            <span className={parent ? "max-[360px]:sr-only" : undefined}>
+              四格计划
+            </span>
           </Button>
         </BreadcrumbItem>
         <BreadcrumbSeparator />

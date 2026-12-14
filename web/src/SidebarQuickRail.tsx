@@ -23,6 +23,7 @@ import {
   MapPinned,
   Menu,
   PiggyBank,
+  Settings,
   Settings2,
   Tags,
   UserRound,
@@ -49,47 +50,35 @@ export const otherNavigation = [
   ["savings", "攒钱", PiggyBank],
 ] as const;
 export const otherNavigationPlaceholders = [["健康", HeartPulse]] as const;
-export const quitFollowupsNavigation = [
-  "quit-followups",
-  "回访记录",
-  ClipboardList,
-] as const;
-export const placesNavigation = [
-  "life-map-places",
-  "我的地点",
-  MapPin,
-] as const;
-export const calendarNavigation = [
-  "life-map-calendar",
-  "节日日历",
-  CalendarDays,
-] as const;
-export const sceneryNavigation = ["life-map-assets", "素材库", Layers] as const;
+export const otherNavigationChildren = {
+  quit: [["quit-followups", "回访记录", ClipboardList]],
+  diary: [],
+  "life-map": [
+    ["life-map-calendar", "节日日历", CalendarDays],
+    ["life-map-assets", "素材库", Layers],
+    ["life-map-places", "我的地点", MapPin],
+  ],
+  savings: [["savings-settings", "设置", Settings]],
+} as const;
+const otherViews = [
+  ...otherNavigation,
+  ...Object.values(otherNavigationChildren).flat(),
+];
 export const navigation = [
   chat,
   ...workspaceNavigation,
-  ...otherNavigation,
-  quitFollowupsNavigation,
-  calendarNavigation,
-  sceneryNavigation,
-  placesNavigation,
+  ...otherViews,
   settings,
 ] as const;
 export type View = (typeof navigation)[number][0];
-export type QuitView = "quit" | (typeof quitFollowupsNavigation)[0];
+export type QuitView = "quit" | "quit-followups";
 
 export function isQuitView(view: View): view is QuitView {
-  return view === "quit" || view === quitFollowupsNavigation[0];
+  return view === "quit" || view === "quit-followups";
 }
 
 export function isOtherView(view: View) {
-  return (
-    view === calendarNavigation[0] ||
-    view === placesNavigation[0] ||
-    view === sceneryNavigation[0] ||
-    view === quitFollowupsNavigation[0] ||
-    otherNavigation.some(([key]) => key === view)
-  );
+  return otherViews.some(([key]) => key === view);
 }
 const shortcutNavigation = [
   workspaceNavigation[0],

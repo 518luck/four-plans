@@ -1,7 +1,4 @@
 import { useEffect, useState } from "react";
-import { NotebookText, Settings } from "lucide-react";
-import { createPortal } from "react-dom";
-import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import type { SavingsState } from "../../shared/contracts";
@@ -22,16 +19,16 @@ import {
 import { paydayDate, summarizeMonth } from "./savings";
 
 export default function SavingsPage({
-  headerContainer,
+  showSettings,
+  onStartEntry,
   onUnauthorized,
   onNotify,
 }: {
-  headerContainer: HTMLElement | null;
+  showSettings: boolean;
+  onStartEntry: () => void;
   onUnauthorized: () => void;
   onNotify: (message: string) => void;
 }) {
-  const desktop = useMediaQuery("(width > 900px)", { noSsr: true });
-  const [showSettings, setShowSettings] = useState(false);
   const [today, setToday] = useState(() => beijingDate());
   const [selected, setSelected] = useState("");
   const [data, setData] = useState<SavingsState>();
@@ -81,27 +78,10 @@ export default function SavingsPage({
     if (nextMonth) chooseMonth(nextMonth);
     reload();
   }
-  const ViewIcon = showSettings ? NotebookText : Settings;
-  const viewLabel = showSettings ? "返回记账" : "设置";
-  const controls = (
-    <div className="savings-heading">
-      {!desktop && <h1>攒钱</h1>}
-      <Button
-        variant="outline"
-        size="icon"
-        aria-label={viewLabel}
-        title={viewLabel}
-        onClick={() => setShowSettings(!showSettings)}
-      >
-        <ViewIcon aria-hidden="true" />
-      </Button>
-    </div>
-  );
+  const title = showSettings ? "攒钱设置" : "攒钱";
   return (
-    <section aria-label="攒钱" className="savings-page">
-      {desktop && headerContainer
-        ? createPortal(controls, headerContainer)
-        : controls}
+    <section aria-label={title} className="savings-page">
+      <h1 className="savings-heading">{title}</h1>
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>
@@ -124,7 +104,7 @@ export default function SavingsPage({
           }
           onEdit={(item) => setEditor({ type: "entries", item })}
           showSettings={showSettings}
-          onStartEntry={() => setShowSettings(false)}
+          onStartEntry={onStartEntry}
           pending={
             <PendingExpenses
               state={state}

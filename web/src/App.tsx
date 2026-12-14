@@ -99,10 +99,7 @@ import SidebarQuickRail, {
   navigation,
   otherNavigation,
   otherNavigationPlaceholders,
-  quitFollowupsNavigation,
-  sceneryNavigation,
-  calendarNavigation,
-  placesNavigation,
+  otherNavigationChildren,
   workspaceNavigation,
   type View,
 } from "./SidebarQuickRail";
@@ -482,6 +479,7 @@ const linkedViews: readonly View[] = [
   "life-map-places",
   "life-map-calendar",
   "savings",
+  "savings-settings",
 ];
 
 function linkedView() {
@@ -495,13 +493,20 @@ export default function App() {
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
   const inOther = isOtherView(view);
   const [mapOpened, setMapOpened] = useState(view === "life-map");
+  const inSavings = view === "savings" || view === "savings-settings";
   const hideMascot =
-    view === "savings" ||
+    inSavings ||
     view === "life-map" ||
     view === "life-map-places" ||
     view === "life-map-calendar" ||
     view === "life-map-assets";
   const pageTitle = navigation.find(([key]) => key === view)![1];
+  const parentView =
+    view === "savings-settings"
+      ? "savings"
+      : view === "quit-followups"
+        ? "quit"
+        : undefined;
   useEffect(() => {
     if (view !== "life-map-assets") setMapOpened(view === "life-map");
     mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
@@ -532,9 +537,6 @@ export default function App() {
     feedback?: { id: number; action: NonNullable<BoopFaceUpdate["action"]> };
   }>({ quit: {}, aiChat: {} });
   const [replyAnchor, setReplyAnchor] = useState<HTMLDivElement | null>(null);
-  const [savingsHeader, setSavingsHeader] = useState<HTMLDivElement | null>(
-    null,
-  );
   const [settingsNavigation, setSettingsNavigation] =
     useState<HTMLElement | null>(null);
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>();
@@ -1220,7 +1222,7 @@ export default function App() {
           />
         )}
         <Icon size={mobile ? 16 : 18} aria-hidden="true" />
-        {label}
+        {mobile && key === "savings-settings" ? "攒钱设置" : label}
         {active && !mobile && <span className="nav-active-dot" />}
       </Button>
     );
@@ -1229,8 +1231,10 @@ export default function App() {
   function otherNavItems(mobile = false) {
     return (
       <>
-        {otherNavigation.map((item) =>
-          item[0] === "quit" || item[0] === "life-map" ? (
+        {otherNavigation.map((item) => {
+          const children = otherNavigationChildren[item[0]];
+          if (!children.length) return navButton(item, mobile);
+          return (
             <div key={item[0]} className="other-nav-group">
               {navButton(item, mobile)}
               <div
@@ -1238,21 +1242,11 @@ export default function App() {
                 role="group"
                 aria-label={item[1] + "子菜单"}
               >
-                {item[0] === "life-map" &&
-                  navButton(calendarNavigation, mobile)}
-                {navButton(
-                  item[0] === "quit"
-                    ? quitFollowupsNavigation
-                    : sceneryNavigation,
-                  mobile,
-                )}
-                {item[0] === "life-map" && navButton(placesNavigation, mobile)}
+                {children.map((child) => navButton(child, mobile))}
               </div>
             </div>
-          ) : (
-            navButton(item, mobile)
-          ),
-        )}
+          );
+        })}
         {otherNavigationPlaceholders.map(([label, Icon]) => (
           <Button
             variant="ghost"
@@ -1375,15 +1369,10 @@ export default function App() {
         <header className="page-header workspace-header">
           <WorkspaceBreadcrumb
             page={pageTitle}
-            parent={
-              isQuitView(view) && view !== "quit" ? "戒烟追踪" : undefined
-            }
-            onOpenParent={() => navigate("quit")}
+            parent={otherNavigation.find(([key]) => key === parentView)?.[1]}
+            onOpenParent={parentView && (() => navigate(parentView))}
             onOpenOverview={resetView}
           />
-          {view === "savings" && (
-            <div ref={setSavingsHeader} className="empty:hidden" />
-          )}
           <MobileWorkspaceNavigation
             view={view}
             onNavigate={navigate}
@@ -1584,7 +1573,7 @@ export default function App() {
                 </LazySection>
               )}
             </>
-          ) : view === "savings" ? (
+          ) : inSavings ? (
             <LazySection
               key="savings"
               fallback={
@@ -1594,7 +1583,8 @@ export default function App() {
               }
             >
               <SavingsPage
-                headerContainer={savingsHeader}
+                showSettings={view === "savings-settings"}
+                onStartEntry={() => navigate("savings")}
                 onUnauthorized={handleSessionExpired}
                 onNotify={notify}
               />
