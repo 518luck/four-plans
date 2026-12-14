@@ -76,6 +76,7 @@ export function paintMap(
   dark: boolean,
   flags: LifeMapFlag[],
   visibleDays: number,
+  background: string,
   disabled: ReadonlySet<Asset> = new Set(),
 ) {
   const hits: Hit[] = [];
@@ -164,6 +165,16 @@ export function paintMap(
     }
     return [high, low];
   }
+  // Back translucent ink with opaque paper without covering earlier strokes.
+  function maskSky(path?: Path2D) {
+    c.save();
+    c.globalCompositeOperation = "destination-over";
+    c.globalAlpha = 1;
+    c.fillStyle = background;
+    if (path) c.fill(path);
+    else c.fill();
+    c.restore();
+  }
   function hills(
     x: number,
     y: number,
@@ -193,6 +204,7 @@ export function paintMap(
     c.fillStyle = g;
     c.globalAlpha = alpha;
     c.fill();
+    maskSky();
   }
   function landscape() {
     c.clearRect(0, 0, W, H + axisHeight);
@@ -391,6 +403,7 @@ export function paintMap(
         paths.set(d, path);
       }
       c.fill(path);
+      if (fill === "wash") maskSky(path);
       if (transform) c.restore();
     }
     c.restore();

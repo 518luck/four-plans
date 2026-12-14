@@ -91,6 +91,9 @@ export default function MapCanvas({
     const el = canvas.current!;
     const host = viewport.current!;
     const c = el.getContext("2d")!;
+    const background = getComputedStyle(host).getPropertyValue(
+      "--workspace-background",
+    );
     let w = 0,
       h = 0,
       center = 0,
@@ -119,6 +122,7 @@ export default function MapCanvas({
         dark,
         flags,
         span,
+        background,
         disabledPieces,
       );
       buffer.current = { left, hits };

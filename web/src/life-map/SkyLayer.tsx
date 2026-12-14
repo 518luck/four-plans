@@ -151,6 +151,16 @@ export function EffectPreview({ id, dark }: { id: Effect; dark: boolean }) {
       c.fillStyle = sky;
       c.fillRect(0, 0, 200, 92);
       paintEffect(c, id, 200, 92, t, dark || evening, true);
+      if (
+        id === "sunrise" ||
+        id === "sunset" ||
+        id === "sun" ||
+        id === "moon"
+      ) {
+        c.globalAlpha = 1;
+        c.fillStyle = sky;
+        for (const ridge of ridges) c.fill(ridge);
+      }
       c.fillStyle = evening || dark ? "#122433" : "#47666a";
       for (let i = 0; i < 3; i++) {
         c.globalAlpha = 0.15 + i * 0.11;
