@@ -292,47 +292,42 @@
 .scenery-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 14px;
+  gap: 20px;
 }
 .scenery-card {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 4px;
   font-size: 14px;
-  padding: 8px 8px 12px;
   cursor: pointer;
-  border-radius: 14px;
-  background: color-mix(in srgb, var(--foreground) 3%, transparent);
-  border: 1px solid color-mix(in srgb, var(--foreground) 10%, transparent);
-}
-.scenery-card:hover,
-.scenery-card:focus-within {
-  border-color: var(--primary);
 }
 .scenery-card > span {
-  padding-inline: 4px;
+  padding-inline: 2px;
 }
 .scenery-art {
   width: 100%;
   aspect-ratio: 200/92;
-  border-radius: 8px;
-  margin-bottom: 5px;
+  border-radius: 10px;
+  margin-bottom: 6px;
   background: linear-gradient(
-    transparent,
-    color-mix(in srgb, var(--primary) 8%, transparent)
+    165deg,
+    color-mix(in srgb, var(--foreground) 6%, transparent),
+    color-mix(in srgb, var(--foreground) 2%, transparent)
   );
+}
+.scenery-card:hover .scenery-art,
+.scenery-card:focus-within .scenery-art {
+  outline: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent);
+  outline-offset: 2px;
 }
 .scenery-card[data-off="true"] .scenery-art {
   opacity: 0.46;
   filter: grayscale(0.65);
 }
-@container (max-width:550px) {
+@container (max-width: 550px) {
   .scenery-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-  }
-  .scenery-card {
-    padding: 6px 6px 10px;
+    column-gap: 14px;
   }
 }
 

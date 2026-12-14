@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { paintSky, paintEffect, skyScene } from "./paintSky";
 import type { Asset, Effect } from "./sky";
 import { axisHeight } from "./paintMap";
@@ -123,7 +123,7 @@ const ridges = Array.from({ length: 3 }, (_, i) => {
 
 export function EffectPreview({ id, dark }: { id: Effect; dark: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = ref.current!,
       host = el.closest("label")!,
       c = el.getContext("2d")!;
@@ -167,6 +167,8 @@ export function EffectPreview({ id, dark }: { id: Effect; dark: boolean }) {
         c.fill(ridges[i]);
       }
     }
+    // IntersectionObserver runs after paint. Fill new previews before the first frame.
+    draw(0);
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let visible = false,
       last = -Infinity;
@@ -178,9 +180,12 @@ export function EffectPreview({ id, dark }: { id: Effect; dark: boolean }) {
       frame = requestAnimationFrame(animate);
     }
     function sync() {
-      cancelAnimationFrame(frame);
+      if (frame) {
+        cancelAnimationFrame(frame);
+        frame = 0;
+        draw(0);
+      }
       if (!visible || document.hidden) return;
-      draw(0);
       if (
         !motion.matches &&
         id !== "sun" &&

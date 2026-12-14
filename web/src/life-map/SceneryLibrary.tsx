@@ -55,12 +55,12 @@ const descriptions: Record<Exclude<Asset, RegionalPiece>, string> = {
   grass: "草丛沿着缓坡散落",
   thicket: "在山脚补一片树丛",
   reeds: "水边一簇簇芦苇",
-  ring: "两侧山峰围合，中央留给旗点与山路",
-  peak: "一座陡峰，适合放在转弯外侧",
-  ridge: "连绵的低山，衔接两处山景",
-  forest: "三株松树，点缀路旁和山脚",
-  pagoda: "山丘上的小塔，标记一处里程碑",
-  mist: "一缕薄雾，轻轻隔开前后山峦",
+  ring: "双峰环抱，山路穿行",
+  peak: "孤峰矗立在弯道外侧",
+  ridge: "低山连绵，远近相接",
+  forest: "三株青松，立在山脚",
+  pagoda: "山丘小塔，标记里程碑",
+  mist: "薄雾轻绕，山峦隐现",
 };
 export default function SceneryLibrary({
   username,
@@ -141,9 +141,8 @@ export default function SceneryLibrary({
       </div>
       {visible.map((section) => (
         <section key={section.title} className="mt-6">
-          <h2 className="text-base font-semibold">{section.title}</h2>
           <Tabs
-            className="mt-2 gap-3"
+            className="gap-4"
             value={section.active}
             onValueChange={(value) =>
               dispatch({
@@ -153,27 +152,33 @@ export default function SceneryLibrary({
               })
             }
           >
-            <TabsList
-              aria-label={section.title}
-              className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto"
-            >
-              <TabsTrigger value="all" className="flex-none max-sm:px-1.5">
-                全部
-              </TabsTrigger>
-              {section.groups.map(({ title, coverage }) => (
-                <TabsTrigger
-                  key={title}
-                  value={title}
-                  title={coverage}
-                  className="flex-none max-sm:px-1.5"
-                >
-                  {title}
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 max-sm:flex-col max-sm:items-start">
+              <h2 className="text-base font-semibold sm:min-w-16">
+                {section.title}
+              </h2>
+              <TabsList
+                variant="line"
+                aria-label={section.title}
+                className="max-w-full flex-wrap justify-start gap-y-2 p-0 group-data-horizontal/tabs:h-auto max-sm:gap-x-0.5"
+              >
+                <TabsTrigger value="all" className="flex-none max-sm:px-1">
+                  全部
                 </TabsTrigger>
-              ))}
-            </TabsList>
-            <TabsContent key={section.active} value={section.active}>
+                {section.groups.map(({ title, coverage }) => (
+                  <TabsTrigger
+                    key={title}
+                    value={title}
+                    title={coverage}
+                    className="flex-none max-sm:px-1"
+                  >
+                    {title}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+            <TabsContent value={section.active}>
               {section.coverage && (
-                <p className="mb-2 text-xs text-muted-foreground">
+                <p className="pb-2 text-xs text-muted-foreground">
                   {section.coverage}
                 </p>
               )}
@@ -202,6 +207,8 @@ export default function SceneryLibrary({
                       <span className="flex items-center justify-between">
                         {name}
                         <Switch
+                          className="after:inset-x-0"
+                          size="sm"
                           aria-label={name}
                           checked={!disabled.has(id)}
                           onCheckedChange={(checked) => {
