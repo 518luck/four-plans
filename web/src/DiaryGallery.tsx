@@ -16,6 +16,14 @@ const previewOptions: MarkdownToJSX.Options = {
     if (node.type === RuleType.image) return node.alt;
     if (node.type === RuleType.link)
       return renderChildren(node.children, state);
+    // Milkdown 用 <br /> 保存空段落。只处理普通文本，保留代码里的标记。
+    if (node.type === RuleType.text && node.text.includes("<")) {
+      const parts = node.text.split(/(<br[ \t]*\/?>)/i);
+      if (parts.length > 1)
+        return parts.map((part, index) =>
+          index % 2 ? <br key={index} /> : part,
+        );
+    }
     return next();
   },
 };

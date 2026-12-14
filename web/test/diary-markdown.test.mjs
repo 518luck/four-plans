@@ -1,5 +1,9 @@
 import assert from "node:assert/strict";
+import { resolve } from "node:path";
 import test from "node:test";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { createServer } from "vite";
 import {
   Editor,
   defaultValueCtx,
@@ -58,6 +62,36 @@ async function createEditor(input = markdown) {
   await configureDiaryMarkdown(editor);
   return editor.create();
 }
+
+test("diary previews render empty paragraphs and line breaks while keeping code and other HTML literal", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { DiaryPreview } = await vite.ssrLoadModule("/src/DiaryGallery.tsx");
+  const content = [
+    "# 标题",
+    "<br />",
+    "## 小标题",
+    "<br />",
+    "第一行<br>第二行<br/>第三行",
+    "`<br />`",
+    "```\n<br />\n```",
+    '<br class="example">',
+    "![图片](https://example.test/photo) [链接](https://example.test)",
+  ].join("\n\n");
+  const html = renderToStaticMarkup(createElement(DiaryPreview, { content }));
+  assert.match(
+    html,
+    /<h1[^>]*>标题<\/h1><p><br\/><\/p><h2[^>]*>小标题<\/h2><p><br\/><\/p>/,
+  );
+  assert.match(html, /第一行<br\/>第二行<br\/>第三行/);
+  assert.equal(html.match(/&lt;br \/&gt;/g)?.length, 2);
+  assert.match(html, /&lt;br class=/);
+  assert.match(html, /图片 链接/);
+  assert.doesNotMatch(html, /<img|<a\b/);
+});
 
 test("diary keeps the rest of the Markdown when a paragraph is edited", async (t) => {
   const editor = await createEditor();
