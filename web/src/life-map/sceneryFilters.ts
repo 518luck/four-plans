@@ -51,20 +51,35 @@ export const categories: { title: string; groups: Group[] }[] = [
 
 export const allScenery = { category: "all", season: "all", region: "all" };
 
-type Filters = typeof allScenery;
-type Change = { type: keyof Filters; value: string } | { type: "reset" };
+type Filters = typeof allScenery & { tabs?: Record<string, string> };
+type Change =
+  | { type: keyof typeof allScenery; value: string }
+  | { type: "tab"; section: string; value: string }
+  | { type: "reset" };
 
 export function changeFilter(filters: Filters, change: Change): Filters {
   switch (change.type) {
     case "reset":
       return allScenery;
-    case "category":
-      return { ...filters, category: change.value, region: "all" };
-    case "season":
-      return { ...filters, season: change.value };
-    case "region":
+    case "tab":
+      if (change.section === "地域专属" && filters.category === "regional") {
+        return { ...filters, region: change.value };
+      }
       return {
         ...filters,
+        tabs: { ...filters.tabs, [change.section]: change.value },
+      };
+    case "category":
+      return { ...allScenery, season: filters.season, category: change.value };
+    case "season":
+      return {
+        category: filters.category,
+        region: filters.region,
+        season: change.value,
+      };
+    case "region":
+      return {
+        season: filters.season,
         region: change.value,
         category: change.value === "all" ? filters.category : "regional",
       };
@@ -72,10 +87,10 @@ export function changeFilter(filters: Filters, change: Change): Filters {
 }
 
 export function filterScenery(
-  { category, season, region }: Filters,
+  { category, season, region, tabs }: Filters,
   disabled: ReadonlySet<Asset>,
 ) {
-  const visible: { title: string; groups: Group[] }[] = categories
+  const sections: { title: string; groups: Group[] }[] = categories
     .filter(
       (section) =>
         category === "all" ||
@@ -95,14 +110,24 @@ export function filterScenery(
     }))
     .filter((section) => section.groups.length);
   if (category === "all" || category === "regional") {
-    visible.push({
+    sections.push({
       title: "地域专属",
-      groups: regions.filter((r) => region === "all" || r.title === region),
+      groups: regions,
     });
   }
-  const shown = visible.flatMap((section) =>
-    section.groups.flatMap((group) => group.ids),
-  );
+  const visible = sections.map(({ title, groups }) => {
+    const active =
+      title === "地域专属" && category === "regional" ? region : tabs?.[title];
+    const selected = groups.find((group) => group.title === active);
+    return {
+      title,
+      groups,
+      active: selected?.title ?? "all",
+      ids: selected?.ids ?? groups.flatMap((group) => group.ids),
+      coverage: selected?.coverage,
+    };
+  });
+  const shown = visible.flatMap((section) => section.ids);
   return {
     visible,
     total: shown.length,

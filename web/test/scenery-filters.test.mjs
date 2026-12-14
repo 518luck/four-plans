@@ -42,10 +42,15 @@ test("region selects regional assets, and category changes clear only the region
     region: "江南",
   });
   const result = filterScenery(local, new Set(["canal", "snow"]));
-  assert.deepEqual(
-    result.visible[0].groups.map((group) => group.title),
-    ["江南"],
-  );
+  assert.equal(result.visible[0].active, "江南");
+  assert.deepEqual(result.visible[0].ids, ["canal", "sampan", "tea"]);
+  const switched = changeFilter(local, {
+    type: "tab",
+    section: "地域专属",
+    value: "东北",
+  });
+  assert.equal(switched.region, "东北");
+  assert.equal(filterScenery(switched, new Set()).total, 2);
   assert.equal(result.total, 3);
   assert.equal(result.enabled, 2);
   const regional = changeFilter(local, { type: "region", value: "all" });
@@ -113,4 +118,39 @@ test("winter weather omits empty subtypes and counts only matching switches", ()
   );
   assert.equal(total, 4);
   assert.equal(enabled, 3);
+});
+
+test("subtype tabs filter each section independently and reset with the toolbar", () => {
+  const disabled = new Set(["stars", "sun"]);
+  const initial = filterScenery(allScenery, disabled);
+  assert.ok(initial.visible.every((s) => s.active === "all"));
+  const night = changeFilter(allScenery, {
+    type: "tab",
+    section: "日月星辰",
+    value: "夜晚",
+  });
+  const storms = changeFilter(night, {
+    type: "tab",
+    section: "天气",
+    value: "极端天气",
+  });
+  const result = filterScenery(storms, disabled);
+  assert.deepEqual(result.visible[0].ids, ["moon", "stars", "meteor"]);
+  assert.deepEqual(result.visible[1].ids, ["storm", "blizzard", "dust"]);
+  assert.equal(result.total, 42);
+  assert.equal(result.enabled, 41);
+  const clear = changeFilter(storms, {
+    type: "tab",
+    section: "天气",
+    value: "all",
+  });
+  assert.equal(filterScenery(clear, disabled).total, 47);
+  assert.deepEqual(
+    filterScenery(changeFilter(clear, { type: "reset" }), disabled),
+    initial,
+  );
+  const winter = changeFilter(storms, { type: "season", value: "0" });
+  assert.ok(
+    filterScenery(winter, disabled).visible.every((s) => s.active === "all"),
+  );
 });

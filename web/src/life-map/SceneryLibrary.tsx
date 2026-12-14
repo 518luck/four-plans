@@ -1,10 +1,11 @@
-import { useReducer, type CSSProperties } from "react";
+import { useReducer } from "react";
 import {
   categories,
   allScenery,
   changeFilter,
   filterScenery,
 } from "./sceneryFilters";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import SelectField from "../SelectField";
 import { EffectPreview } from "./SkyLayer";
 import { effects, type Asset, type Effect } from "./sky";
@@ -124,7 +125,12 @@ export default function SceneryLibrary({
         <Button
           size="sm"
           variant="ghost"
-          disabled={category === "all" && season === "all" && region === "all"}
+          disabled={
+            category === "all" &&
+            season === "all" &&
+            region === "all" &&
+            visible.every((s) => s.active === "all")
+          }
           onClick={() => dispatch({ type: "reset" })}
         >
           重置
@@ -136,22 +142,43 @@ export default function SceneryLibrary({
       {visible.map((section) => (
         <section key={section.title} className="mt-6">
           <h2 className="text-base font-semibold">{section.title}</h2>
-          <div className="scenery-grid">
-            {section.groups.map(({ title, ids, coverage }) => (
-              <section
-                key={title}
-                className="scenery-subgroup"
-                style={{ "--cards": ids.length } as CSSProperties}
-              >
-                <h3 className="flex flex-wrap items-baseline gap-x-2 text-sm font-medium">
+          <Tabs
+            className="mt-2 gap-3"
+            value={section.active}
+            onValueChange={(value) =>
+              dispatch({
+                type: "tab",
+                section: section.title,
+                value: String(value),
+              })
+            }
+          >
+            <TabsList
+              aria-label={section.title}
+              className="max-w-full flex-wrap justify-start group-data-horizontal/tabs:h-auto"
+            >
+              <TabsTrigger value="all" className="flex-none max-sm:px-1.5">
+                全部
+              </TabsTrigger>
+              {section.groups.map(({ title, coverage }) => (
+                <TabsTrigger
+                  key={title}
+                  value={title}
+                  title={coverage}
+                  className="flex-none max-sm:px-1.5"
+                >
                   {title}
-                  {coverage && (
-                    <span className="text-xs font-normal text-muted-foreground">
-                      {coverage}
-                    </span>
-                  )}
-                </h3>
-                {ids.map((id) => {
+                </TabsTrigger>
+              ))}
+            </TabsList>
+            <TabsContent key={section.active} value={section.active}>
+              {section.coverage && (
+                <p className="mb-2 text-xs text-muted-foreground">
+                  {section.coverage}
+                </p>
+              )}
+              <div className="scenery-grid">
+                {section.ids.map((id) => {
                   const name = isRegional(id)
                     ? regionalPieces[id].label
                     : id in effects
@@ -197,9 +224,9 @@ export default function SceneryLibrary({
                     </label>
                   );
                 })}
-              </section>
-            ))}
-          </div>
+              </div>
+            </TabsContent>
+          </Tabs>
         </section>
       ))}
     </section>

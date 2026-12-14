@@ -290,21 +290,9 @@
   }
 }
 .scenery-grid {
-  --columns: 4;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
   gap: 14px;
-  margin-top: 12px;
-}
-.scenery-subgroup {
-  display: grid;
-  grid-template-columns: subgrid;
-  grid-column: span min(var(--cards), var(--columns));
-  align-content: start;
-  row-gap: 8px;
-}
-.scenery-subgroup h3 {
-  grid-column: 1 / -1;
 }
 .scenery-card {
   display: flex;
@@ -338,14 +326,8 @@
   opacity: 0.46;
   filter: grayscale(0.65);
 }
-@container (max-width: 641px) {
-  .scenery-grid {
-    --columns: 3;
-  }
-}
 @container (max-width:550px) {
   .scenery-grid {
-    --columns: 2;
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
   }
