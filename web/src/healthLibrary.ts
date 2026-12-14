@@ -9,14 +9,15 @@ const mentalHealth = [
   "https://www.who.int/zh/news-room/fact-sheets/detail/mental-health-strengthening-our-response",
 ] as const;
 const socialSupport = [
-  "美国 CDC《改善社会连接》（英文）",
+  "美国 CDC《改善社会连接》",
   "https://www.cdc.gov/social-connectedness/improving/index.html",
+  "connect",
 ] as const;
 
 interface Chapter {
   title: string;
   sections: [heading: string, paragraph: string][];
-  sources: (readonly [label: string, url: string])[];
+  sources: (readonly [label: string, url: string, translation?: string])[];
   // 《中国公民健康素养——基本知识与技能释义》（2024 年版）原条号和起始页。
   topics: [number: number, page: number, subject: string][];
 }
@@ -48,8 +49,9 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
     ],
     sources: [
       [
-        "美国 CDC《About Sleep》（英文）",
+        "美国 CDC《了解睡眠》",
         "https://www.cdc.gov/sleep/about/index.html",
+        "sleep",
       ],
     ],
     topics: [[39, 34, "作息、休息与睡眠"]],
@@ -134,12 +136,14 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
         "https://www.who.int/zh/news-room/fact-sheets/detail/physical-activity",
       ],
       [
-        "美国 CDC《如何判断运动强度》（英文）",
+        "美国 CDC《如何判断运动强度》",
         "https://www.cdc.gov/physical-activity-basics/measuring/",
+        "intensity",
       ],
       [
-        "美国 CDC《成年人身体活动建议》（英文）",
+        "美国 CDC《成年人身体活动建议》",
         "https://www.cdc.gov/physical-activity-basics/guidelines/adults.html",
+        "adults",
       ],
     ],
     topics: [
@@ -173,8 +177,9 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
     ],
     sources: [
       [
-        "美国 CDC《测量血压》（英文）",
+        "美国 CDC《测量血压》",
         "https://www.cdc.gov/high-blood-pressure/measure/index.html",
+        "pressure",
       ],
     ],
     topics: [
@@ -255,8 +260,9 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
       ],
       mentalHealth,
       [
-        "美国 CDC《应对压力》（英文）",
+        "美国 CDC《应对压力》",
         "https://www.cdc.gov/mental-health/living-with/index.html",
+        "stress",
       ],
     ],
     topics: [[36, 31, "心理调适与主动求助"]],
@@ -287,12 +293,14 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
     ],
     sources: [
       [
-        "美国国立精神卫生研究所《照顾心理健康》（英文）",
+        "美国国立精神卫生研究所《照顾心理健康》",
         "/api/health-reading/self-care",
+        "self-care",
       ],
       [
-        "美国 CDC《什么是健康素养》（英文）",
+        "美国 CDC《什么是健康素养》",
         "https://www.cdc.gov/health-literacy/php/about/index.html",
+        "literacy",
       ],
     ],
     topics: [
@@ -327,8 +335,9 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
     sources: [
       socialSupport,
       [
-        "美国 CDC《亲子沟通与倾听》（英文）",
+        "美国 CDC《亲子沟通与倾听》",
         "https://www.cdc.gov/parenting-toddlers/communication/",
+        "parenting",
       ],
     ],
     topics: [
@@ -364,8 +373,9 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
     sources: [
       mentalHealth,
       [
-        "美国 CDC《社会连接》（英文）",
+        "美国 CDC《社会连接》",
         "https://www.cdc.gov/social-connectedness/about/index.html",
+        "social",
       ],
       socialSupport,
     ],
@@ -421,8 +431,9 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
         "https://www.who.int/zh/news-room/fact-sheets/detail/alcohol",
       ],
       [
-        "美国 CDC《洗手》（英文）",
+        "美国 CDC《洗手》",
         "https://www.cdc.gov/clean-hands/about/index.html",
+        "handwashing",
       ],
     ],
     topics: [
@@ -469,8 +480,9 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
         "https://www.who.int/zh/news-room/fact-sheets/detail/ambient-(outdoor)-air-quality-and-health",
       ],
       [
-        "美国 CDC《预防一氧化碳中毒》（英文）",
+        "美国 CDC《预防一氧化碳中毒》",
         "https://www.cdc.gov/carbon-monoxide/about/index.html",
+        "carbon-monoxide",
       ],
     ],
     topics: [
@@ -539,8 +551,9 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
         "https://www.who.int/zh/news-room/fact-sheets/detail/rabies",
       ],
       [
-        "美国 CDC《使用抗生素》（英文）",
+        "美国 CDC《使用抗生素》",
         "https://www.cdc.gov/antibiotic-use/about/index.html",
+        "antibiotics",
       ],
     ],
     topics: [

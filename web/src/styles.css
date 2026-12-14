@@ -3067,6 +3067,11 @@ number-flow-react {
   font-weight: 600;
   line-height: 1.55;
 }
+.health-translation-note {
+  display: block;
+  margin-bottom: 12px;
+  line-height: 1.6;
+}
 .health-publication > h1 {
   font-size: 22px;
   margin-top: 0;

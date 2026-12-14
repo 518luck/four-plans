@@ -10,7 +10,7 @@ import Modal from "./Modal";
 import { healthGroups, healthLabels } from "./health";
 import { handbook, healthLibrary, type HealthTopic } from "./healthLibrary";
 import { healthSections } from "./SidebarQuickRail";
-import { loadPublication } from "./healthPublication";
+import { loadPublication, loadTranslation } from "./healthPublication";
 import { ApiError } from "./api";
 
 interface ReadingProps {
@@ -21,6 +21,7 @@ interface Publication {
   url: string;
   label: string;
   entry?: number;
+  translation?: string;
 }
 
 type Cache = Map<string, ReactNode>;
@@ -35,18 +36,24 @@ function Reader({
   cache: Cache;
   back: () => void;
 }) {
-  const { url, label, entry } = publication;
+  const { url, label, entry, translation } = publication;
+  const [translated, setTranslated] = useState(!!translation);
+  const version = translated && translation ? translation : url;
+  const positions = useRef(new Map<string, number>());
   const article = useRef<HTMLElement>(null);
-  const [content, setContent] = useState(() => cache.get(url));
+  const [content, setContent] = useState(() => cache.get(version));
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
     if (content || failed) return;
     const controller = new AbortController();
-    loadPublication(url, controller.signal)
+    const task = translated
+      ? loadTranslation(version)
+      : loadPublication(url, controller.signal);
+    task
       .then((body) => {
         if (controller.signal.aborted) return;
-        cache.set(url, body);
+        cache.set(version, body);
         setContent(body);
       })
       .catch((error) => {
@@ -55,17 +62,18 @@ function Reader({
         else setFailed(true);
       });
     return () => controller.abort();
-  }, [cache, content, failed, url, onUnauthorized]);
+  }, [cache, content, failed, translated, url, version, onUnauthorized]);
 
   useLayoutEffect(() => {
     const el = article.current;
     if (!el) return;
     el.focus({ preventScroll: true });
+    if (content) el.scrollTop = positions.current.get(version) ?? 0;
     if (entry && content)
       el.querySelector('[data-entry="' + entry + '"]')?.scrollIntoView({
         block: "start",
       });
-  }, [content, entry]);
+  }, [content, entry, version]);
 
   return (
     <div className="health-reader">
@@ -74,23 +82,44 @@ function Reader({
           <ArrowLeft size={16} aria-hidden="true" /> 返回目录
         </button>
         <span>{label}</span>
+        {translation && (
+          <button
+            type="button"
+            onClick={() => {
+              if (article.current && content)
+                positions.current.set(version, article.current.scrollTop);
+              setFailed(false);
+              setContent(cache.get(translated ? url : translation));
+              setTranslated(!translated);
+            }}
+          >
+            {translated ? "英文原文" : "中文译文"}
+          </button>
+        )}
       </div>
       <article
         ref={article}
         className="health-publication"
         tabIndex={0}
+        lang={translation && !translated ? "en" : "zh-CN"}
         aria-label={label}
       >
+        {translated && content && (
+          <small className="health-translation-note">
+            中文译文 · 原文由美国 {translation === "self-care" ? "NIMH" : "CDC"}{" "}
+            免费提供。译文仅供参考，引用不代表原机构推荐本应用。
+          </small>
+        )}
         {content ??
           (failed ? (
             <div role="alert">
-              暂时无法读取这份原文，请稍后再试。
+              暂时无法读取这份资料，请稍后再试。
               <button type="button" onClick={() => setFailed(false)}>
                 重新加载
               </button>
             </div>
           ) : (
-            <p role="status">正在载入原文…</p>
+            <p role="status">正在载入{translated ? "译文" : "原文"}…</p>
           ))}
       </article>
     </div>
@@ -136,7 +165,7 @@ function Chapter({
             references.current?.scrollIntoView({ block: "start" });
           }}
         >
-          查看官方原文与条目 <ArrowDown size={14} aria-hidden="true" />
+          查看原文、译文与条目 <ArrowDown size={14} aria-hidden="true" />
         </button>
         {sections.map(([heading, paragraph]) => (
           <section key={heading}>
@@ -145,10 +174,15 @@ function Chapter({
           </section>
         ))}
         <footer ref={references} tabIndex={-1}>
-          <h3>官方原文</h3>
-          {sources.map(([label, url]) => (
-            <button type="button" key={url} onClick={read({ url, label })}>
+          <h3>官方原文与中文译文</h3>
+          {sources.map(([label, url, translation]) => (
+            <button
+              type="button"
+              key={url}
+              onClick={read({ url, label, translation })}
+            >
               {label}
+              {translation && <span>中 / 英</span>}
               <ChevronRight aria-hidden="true" size={15} />
             </button>
           ))}

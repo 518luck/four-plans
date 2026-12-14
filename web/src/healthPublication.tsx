@@ -141,3 +141,20 @@ export async function loadPublication(url: string, signal: AbortSignal) {
     );
   });
 }
+
+const translations = import.meta.glob<string>("./health-zh/*.md", {
+  query: "?raw",
+  import: "default",
+});
+
+export async function loadTranslation(name: string) {
+  const [markdown, { compiler }] = await Promise.all([
+    translations[`./health-zh/${name}.md`](),
+    import("markdown-to-jsx/react"),
+  ]);
+  return compiler(markdown, {
+    wrapper: null,
+    disableParsingRawHTML: true,
+    disableAutoLink: true,
+  });
+}

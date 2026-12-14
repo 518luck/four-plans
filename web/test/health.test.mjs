@@ -1,3 +1,4 @@
+import { readFile } from "node:fs/promises";
 import { handbookParagraphs } from "../src/healthHandbook.ts";
 import { handbook, healthLibrary } from "../src/healthLibrary.ts";
 import {
@@ -131,6 +132,41 @@ test("daily reading covers every dimension and indexes all 66 handbook entries o
   assert.deepEqual(
     numbers.sort((a, b) => a - b),
     Array.from({ length: 66 }, (_, i) => i + 1),
+  );
+});
+
+test("all English publications have Chinese text with distinct titles, medical terms and units", async () => {
+  const translations = new Map();
+  for (const { sources } of Object.values(healthLibrary)) {
+    for (const [, url, key] of sources) {
+      if (url.startsWith("https://www.who.int/zh/")) {
+        assert.equal(key, undefined);
+        continue;
+      }
+      assert.ok(key, url);
+      if (translations.has(url)) assert.equal(translations.get(url), key);
+      translations.set(url, key);
+    }
+  }
+  assert.equal(translations.size, 13);
+  assert.equal(new Set(translations.values()).size, 13);
+  const texts = new Map();
+  for (const key of translations.values()) {
+    const text = await readFile(
+      new URL("../src/health-zh/" + key + ".md", import.meta.url),
+      "utf8",
+    );
+    assert.match(text, /^# .*\p{Script=Han}/u, key);
+    assert.match(text, /^## /m, key);
+    texts.set(key, text);
+  }
+  assert.match(texts.get("sleep"), /4～12 个月 \| 12～16 小时，含小睡/);
+  assert.match(texts.get("intensity"), /3～5.9 MET.*6.0 MET/);
+  assert.match(texts.get("pressure"), /SMBP[^]*毫米汞柱（mm Hg）/);
+  assert.match(texts.get("carbon-monoxide"), /一氧化碳（CO）[^]*超过 20 英尺/);
+  assert.match(
+    texts.get("antibiotics"),
+    /UTI[^]*艰难梭菌感染（C\. diff infection）/,
   );
 });
 
