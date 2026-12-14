@@ -9,7 +9,8 @@ import { useDisabledScenery } from "./useDisabledScenery";
 import { SceneryPrint, assetName } from "./SceneryPrint";
 import { festivalsOn } from "./festivals";
 import { almanacDay, calendarLabels } from "./almanac";
-import { almanacRange, almanacSource } from "./almanacData";
+import { almanacSource } from "../../../shared/pmo";
+import type { useAlmanac } from "./useAlmanac";
 import { useHolidaySchedule } from "./useHolidaySchedule";
 import FestivalDialog from "./FestivalDialog";
 import { dayNumber } from "./geometry";
@@ -18,6 +19,7 @@ import { seasonal } from "./scenery";
 
 type Props = {
   day: string;
+  calendar: ReturnType<typeof useAlmanac>;
   onDayChange: (date: string) => void;
   username: string;
   days: ReadonlyMap<string, LifeMapFlag[]>;
@@ -31,6 +33,7 @@ type Props = {
 
 export default function FestivalCalendar({
   day,
+  calendar: { table, year, status: sync },
   onDayChange,
   username,
   days,
@@ -51,7 +54,7 @@ export default function FestivalCalendar({
   });
   const flags = days.get(day) ?? [];
   const holidays = festivalsOn(festivals, day);
-  const info = almanacDay(day);
+  const info = almanacDay(day, table);
   const { arrangement, source, status } = useHolidaySchedule(
     day,
     onUnauthorized,
@@ -97,7 +100,7 @@ export default function FestivalCalendar({
             onModeChange={setMode}
             onChange={onDayChange}
             renderDay={(iso) => {
-              const calendar = almanacDay(iso);
+              const calendar = almanacDay(iso, table);
               const events = calendarLabels(
                 calendar,
                 festivalsOn(festivals, iso).map((f) => f.name),
@@ -147,7 +150,15 @@ export default function FestivalCalendar({
             <a href={almanacSource} target="_blank" rel="noreferrer">
               农历与节气 · 紫金山天文台
             </a>
-            {!info.lunar && <span>农历与节气已收录 {almanacRange}</span>}
+            {!info.lunar && (
+              <span>农历与节气已收录 1821 年 1 月至 {year} 年 2 月</span>
+            )}
+            {sync === "error" && (
+              <span role="status">历书同步失败，已保留核实过的日期</span>
+            )}
+            {sync === "checking" && !info.lunar && (
+              <span role="status">正在检查新历书…</span>
+            )}
             {source && (
               <a href={source} target="_blank" rel="noreferrer">
                 放假调休 · 国务院办公厅通知

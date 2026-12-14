@@ -13,6 +13,7 @@ import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request, jsonBody } from "./api";
 import { byDate, flagsByDay } from "./life-map/geometry";
 import { PlacesPage, PlaceDialog } from "./life-map/Places";
+import { useAlmanac } from "./life-map/useAlmanac";
 import FestivalCalendar from "./life-map/FestivalCalendar";
 import MapCanvas from "./life-map/MapCanvas";
 import FlagDialog from "./life-map/FlagDialog";
@@ -45,6 +46,7 @@ export default function LifeMapPage({
   onNotify,
 }: Props) {
   const [editingPlace, editPlace] = useState<LifeMapPlace | "new" | null>(null);
+  const calendar = useAlmanac(onUnauthorized);
   const [calendarDay, setCalendarDay] = useState<string>();
   const [jump, setJump] = useState<{ date: string }>();
   const [map, setMap] = useState<LifeMap>();
@@ -194,6 +196,7 @@ export default function LifeMapPage({
       {readError}
       {showingCalendar && (
         <FestivalCalendar
+          calendar={calendar}
           day={calendarDay ?? beijingDate()}
           onDayChange={setCalendarDay}
           days={days}
@@ -234,6 +237,7 @@ export default function LifeMapPage({
       )}
       <div hidden={showingPlaces || showingCalendar}>
         <MapCanvas
+          almanac={calendar.table}
           jump={jump}
           days={days}
           onDateChange={(date, filter) => {

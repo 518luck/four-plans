@@ -1,4 +1,5 @@
 import { festivalDates } from "./festivals.ts";
+import type { Almanac } from "./annualAlmanac.ts";
 import { festivalMarkers } from "./almanac.ts";
 import { artwork, defaultSeason } from "./sceneryArt.ts";
 import type { Asset } from "./sky.ts";
@@ -87,6 +88,7 @@ export function paintMap(
   places: LifeMapPlace[],
   disabled: ReadonlySet<Asset> = new Set(),
   festivals: LifeMapFestival[] = [],
+  almanac?: Almanac,
 ) {
   const hits: Hit[] = [];
   const S = W / span,
@@ -594,7 +596,7 @@ export function paintMap(
   const captions: { x: number; half: number }[] = [];
   const marks = [
     ...dates.map(({ day, festival }) => ({ day, name: festival.name })),
-    ...festivalMarkers(left, left + span),
+    ...festivalMarkers(left, left + span, almanac),
   ];
   marks.sort((a, b) => Number(b.day === focus) - Number(a.day === focus));
   for (const { day, name } of marks) {

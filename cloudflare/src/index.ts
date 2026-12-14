@@ -10,6 +10,7 @@ import {
 } from "./speech";
 import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
 import { runScheduledTasks } from "./scheduledTasks";
+import { annualAlmanac } from "./almanac";
 import { holidaySchedule } from "./holidaySchedule";
 import { scheduledChatRoute } from "./scheduledChatRoutes";
 import {
@@ -667,6 +668,8 @@ async function api(
   }
   if (path === "/api/life-map" && request.method === "GET")
     return json(await loadLifeMap(db));
+  if (path === "/api/life-map/almanac" && request.method === "GET")
+    return annualAlmanac(url.searchParams.get("year"));
   if (path === "/api/life-map/holidays" && request.method === "GET") {
     const value = url.searchParams.get("year") ?? "";
     if (!/^\d{4}$/.test(value)) bad("请选择有效年份");

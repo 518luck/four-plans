@@ -5,7 +5,9 @@ import {
   calendarLabels,
   festivalMarkers,
 } from "../src/life-map/almanac.ts";
-import { almanac, almanacSource } from "../src/life-map/almanacData.ts";
+import { appendEdition } from "../src/life-map/annualAlmanac.ts";
+import { almanac } from "../src/life-map/almanacData.ts";
+import { almanacSource } from "../../shared/pmo.ts";
 import { dayNumber, isoDate } from "../src/life-map/geometry.ts";
 import notices from "../src/life-map/holidayData.json" with { type: "json" };
 
@@ -107,4 +109,57 @@ test("work and leave are independent of the lunar day and may span calendar year
   ]);
   for (const { off, work } of Object.values(notices))
     assert.equal(new Set([...off, ...work]).size, off.length + work.length);
+});
+
+// Recreate the text layer of an annual edition from the verified day labels.
+function edition(year) {
+  const title = String(year).replace(/\d/g, (n) => "○一二三四五六七八九"[n]);
+  let text = title + "年 日历资料\n中国科学院紫金山天文台编制";
+  for (let m = 0; m < 14; m++) {
+    text += "星期六";
+    let terms = "";
+    const count = new Date(Date.UTC(year, m + 1, 0)).getUTCDate();
+    for (let d = 1; d <= count; d++) {
+      const iso = new Date(Date.UTC(year, m, d)).toISOString().slice(0, 10);
+      const { short, term } = almanacDay(iso);
+      text += d + short.replace("腊月", "十二月");
+      if (term) terms += "【" + term + "】" + d + "日12时00分";
+    }
+    text += terms;
+  }
+  return text;
+}
+
+test("successive annual editions extend map and calendar through the following February", () => {
+  let table = { 2024: almanac[2024] };
+  for (const year of [2025, 2026, 2027]) {
+    assert.equal(almanacDay(year + "-03-01", table).lunar, "");
+    table = appendEdition(table, year, edition(year));
+    assert.deepEqual(table[year], almanac[year]);
+  }
+  assert.equal(almanacDay("2028-02-29", table).lunar, "二月初五");
+  assert.equal(almanacDay("2028-03-01", table).term, "");
+  const midAutumn = dayNumber("2027-09-15");
+  assert.deepEqual(festivalMarkers(midAutumn, midAutumn + 1, table), [
+    { day: midAutumn, name: "中秋节" },
+  ]);
+});
+
+test("wrong, incomplete or contradictory editions leave the verified months untouched", () => {
+  const known = appendEdition({ 2025: almanac[2025] }, 2026, edition(2026));
+  const before = structuredClone(known);
+  const text = edition(2027);
+  for (const broken of [
+    text.replace("二○二七", "二○二八"),
+    text.replace("紫金山天文台", "其他来源"),
+    text.slice(0, text.lastIndexOf("星期六")),
+    text.replace("小寒】5日", "小寒】6日"),
+    text.replace("1廿四", "1廿五"),
+    text.replace("大雪", "小雪"),
+  ]) {
+    assert.throws(() => appendEdition(known, 2027, broken));
+    assert.deepEqual(known, before);
+  }
+  known[2027].months[1][0]++;
+  assert.throws(() => appendEdition(known, 2027, text));
 });

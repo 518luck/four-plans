@@ -1,4 +1,5 @@
 import { festivalsOn } from "./festivals";
+import type { Almanac } from "./annualAlmanac";
 import { almanacDay, calendarLabels } from "./almanac";
 import DatePicker from "../DatePicker";
 import { placeTimeline } from "./placeTimeline";
@@ -41,6 +42,7 @@ type Props = {
   username: string;
   dark: boolean;
   map: LifeMap;
+  almanac: Almanac;
   jump?: { date: string };
   days: ReadonlyMap<string, LifeMapFlag[]>;
   onDateChange: (date: string | null, filter: boolean) => void;
@@ -63,6 +65,7 @@ export default function MapCanvas({
   dark,
   map: { flags, places, festivals },
   jump,
+  almanac,
   days,
   onDateChange,
   onPlaces,
@@ -167,6 +170,7 @@ export default function MapCanvas({
         places,
         disabledPieces,
         festivals,
+        almanac,
       );
       buffer.current = { left, hits };
     }
@@ -212,6 +216,7 @@ export default function MapCanvas({
     disabledPieces,
     places,
     festivals,
+    almanac,
   ]);
 
   function zoom(direction: number, ratio?: number) {
@@ -295,7 +300,7 @@ export default function MapCanvas({
   const count = captionDay ? (days.get(captionDay)?.length ?? 0) : flags.length;
   const festivalNames = (day: string) =>
     calendarLabels(
-      almanacDay(day),
+      almanacDay(day, almanac),
       festivalsOn(festivals, day).map((item) => item.name),
     ).join("、");
   const holiday =

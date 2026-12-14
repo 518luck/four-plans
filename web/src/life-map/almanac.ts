@@ -17,10 +17,10 @@ const traditional: Record<string, string> = {
   腊月初八: "腊八节",
 };
 
-export function almanacDay(iso: string) {
+export function almanacDay(iso: string, calendar = almanac) {
   const year = Number(iso.slice(0, 4));
   const festivals = fixed[iso.slice(5)] ? [fixed[iso.slice(5)]] : [];
-  const table = almanac[year];
+  const table = calendar[year];
   // Annual editions include just January and February of the following year.
   const first = (Number(iso.slice(5, 7)) - 1) * 2;
   if (!table || first >= table.solar.length)
@@ -61,10 +61,14 @@ export function calendarLabels(
 }
 
 // Only mark festivals on the scroll. Solar terms remain available on hover.
-export function festivalMarkers(left: number, right: number) {
+export function festivalMarkers(
+  left: number,
+  right: number,
+  calendar = almanac,
+) {
   const marks: { day: number; name: string }[] = [];
   for (let day = Math.ceil(left); day <= right; day++) {
-    const { festivals } = almanacDay(isoDate(day));
+    const { festivals } = almanacDay(isoDate(day), calendar);
     if (festivals.length) marks.push({ day, name: festivals.join("、") });
   }
   return marks;
