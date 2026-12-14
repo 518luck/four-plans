@@ -249,3 +249,48 @@ export function groupByDay(entries: SavingsEntry[]) {
   }
   return [...days];
 }
+
+const ledgerPageSize = 10;
+
+export function ledgerPage(
+  entries: SavingsEntry[],
+  filter: EntryFilter,
+  requestedPage: number,
+) {
+  const filtering =
+    filter.kind !== "all" || filter.category !== "all" || !!filter.query.trim();
+  const matches = filtering
+    ? entries.filter((entry) => matchesEntryFilter(entry, filter))
+    : entries;
+  const count = matches.length;
+  const pageCount = Math.max(1, Math.ceil(count / ledgerPageSize));
+  const page = Math.min(requestedPage, pageCount);
+  const start = (page - 1) * ledgerPageSize;
+  const end = Math.min(start + ledgerPageSize, count);
+  const days = groupByDay(matches);
+  let income = 0;
+  let expense = 0;
+  let offset = 0;
+  // 同一天可以跨页，只截取明细行，保留整天的小计。
+  for (const [, day] of days) {
+    income += day.income;
+    expense += day.expense;
+    const first = offset;
+    offset += day.entries.length;
+    day.entries = day.entries.slice(
+      Math.max(0, start - first),
+      Math.max(0, end - first),
+    );
+  }
+  return {
+    filtering,
+    count,
+    page,
+    pageCount,
+    start,
+    end,
+    income,
+    expense,
+    days: days.filter(([, day]) => day.entries.length),
+  };
+}

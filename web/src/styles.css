@@ -2818,7 +2818,6 @@ summary {
   gap: var(--book-gap);
   min-width: 0;
 }
-.savings-details,
 .savings-settings > * {
   padding: var(--book-padding);
   background: var(--surface);
@@ -2916,69 +2915,146 @@ summary {
   }
 }
 .savings-details {
-  max-width: 1000px;
-  margin-inline: auto;
-  padding-block: 16px 10px;
-  gap: 14px;
+  gap: 16px;
   font-size: 14px;
+}
+.savings-details .savings-section-title {
+  font-size: clamp(20px, 2cqi, 26px);
+  letter-spacing: -0.025em;
 }
 .savings-book .date-picker-field {
   width: 136px;
+}
+.ledger-controls,
+.ledger-results {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+}
+.ledger-controls {
+  justify-content: space-between;
 }
 .ledger-toolbar {
   display: grid;
   grid-template-columns: minmax(0, 1fr) repeat(2, 126px);
   gap: 10px;
+  width: min(100%, 650px);
 }
 .ledger-results {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
   gap: 4px 12px;
   color: var(--secondary);
   font-size: 13px;
 }
+.ledger-results:empty {
+  display: none;
+}
+.ledger-results strong {
+  font-weight: 600;
+}
 .ledger-results button {
   color: var(--savings-green);
 }
-.savings-day {
-  padding-block: 4px;
-  border-bottom: 1px solid var(--book-line);
-  margin-bottom: 4px;
+.savings-details [data-slot="table-container"] {
+  border: 1px solid var(--book-line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
 }
-.savings-day h3 {
-  font-weight: 550;
-  color: var(--foreground);
+.ledger-table :is(th, td) {
+  padding-inline: clamp(10px, 1.4cqi, 22px);
+}
+.ledger-table thead th {
+  background: var(--surface-muted);
+  color: var(--secondary);
   font-size: 13px;
 }
-.savings-details .savings-transaction {
-  border-radius: var(--radius-md);
+.ledger-table tr,
+.ledger-table tbody + tbody {
+  border-color: var(--book-line);
 }
-.savings-details .savings-row {
-  padding: 9px 4px;
-  min-height: 44px;
-  gap: 12px;
+.ledger-table tbody + tbody {
+  border-top-width: 1px;
 }
-.ledger-description {
-  display: grid;
-  grid-template-columns: 124px minmax(0, 1fr);
-  align-items: baseline;
-  flex: 1;
-  min-width: 0;
+.ledger-table .ledger-category {
+  width: 20%;
 }
-.ledger-fixed {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  font-size: 12px;
+.ledger-table .ledger-type {
+  width: 18%;
+  color: var(--secondary);
+}
+.ledger-type [data-kind="fixed"],
+.ledger-type [data-kind="income"] {
   color: var(--savings-green);
 }
-.ledger-fixed svg {
-  width: 13px;
-  height: 13px;
+.ledger-table .ledger-amount {
+  width: max(20cqi, 174px);
 }
-.savings-details .savings-icon {
-  flex: none;
+.ledger-table .ledger-actions {
+  width: clamp(92px, 10cqi, 144px);
+}
+.ledger-table td {
+  padding-block: 6px;
+}
+.ledger-table .ledger-note,
+.ledger-compact {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.ledger-compact {
+  display: none;
+}
+.ledger-table .ledger-entry:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--foreground) 5%, var(--surface));
+}
+.ledger-table [scope="rowgroup"] {
+  background: color-mix(in srgb, var(--foreground) 2.5%, var(--surface));
+}
+.savings-day {
+  font-weight: 400;
+}
+.savings-day time {
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 550;
+  margin-right: auto;
+}
+@container ledger (width < 650px) {
+  .ledger-table .ledger-type,
+  .ledger-table .ledger-note {
+    display: none;
+  }
+  .ledger-table,
+  .ledger-table :is(thead, tbody) {
+    display: block;
+  }
+  .ledger-table tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) max(37%, 124px) 72px;
+    align-items: center;
+  }
+  .ledger-table [scope="rowgroup"] {
+    grid-column: 1 / -1;
+    height: auto;
+  }
+  .ledger-table thead th {
+    line-height: 40px;
+  }
+  .ledger-table :is(.ledger-category, .ledger-amount) {
+    width: auto;
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+  .ledger-table .ledger-actions {
+    width: 72px;
+    padding-inline: 0;
+  }
+  .ledger-compact {
+    display: block;
+    margin-top: 3px;
+  }
+  .ledger-table :is(th, td) {
+    padding-inline: 8px;
+  }
 }
 @container ledger (width < 530px) {
   .ledger-toolbar {
@@ -2991,20 +3067,6 @@ summary {
   .ledger-results {
     gap: 2px 6px;
     font-size: 12px;
-  }
-  .ledger-description {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-}
-.savings-details .savings-transaction:is(:hover, :focus-within) {
-  background: var(--surface-muted);
-}
-@media (hover: hover) and (pointer: fine) {
-  .savings-details
-    .savings-transaction:not(:hover, :focus-within)
-    > button:last-child {
-    opacity: 0;
   }
 }
 .savings-settings > section {
@@ -3044,9 +3106,6 @@ summary {
 .savings-settings header button,
 .savings-payday button {
   color: var(--savings-green);
-}
-.savings-details .savings-section-title {
-  min-height: 32px;
 }
 .savings-first {
   color: var(--secondary);
@@ -3337,17 +3396,18 @@ summary {
   }
 }
 @container ledger (width < 460px) {
-  .savings-details .savings-row {
-    gap: 8px;
+  .ledger-table {
+    font-size: 13px;
+  }
+  .ledger-table .ledger-amount {
+    font-size: 12px;
+    padding-inline: 2px;
   }
   .savings-day {
     display: grid;
     grid-template-columns: 1fr auto;
     gap: 2px;
     padding-block: 5px;
-  }
-  .savings-day > div {
-    margin-left: 0;
   }
   .savings-day button {
     grid-area: 1 / 2 / 3;

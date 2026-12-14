@@ -6,6 +6,7 @@ import {
   expenseShare,
   daysInMonth,
   groupByDay,
+  ledgerPage,
   loanDueLabel,
   matchesEntryFilter,
   money,
@@ -122,6 +123,52 @@ test("ledger filters combine fixed and variable expenses and subtotal only match
   assert.deepEqual(groupByDay(filtered("expense")), [
     [date, { entries: [rent, meal], income: 0, expense: 251200 }],
   ]);
+});
+
+test("ledger pages slice rows after filtering, keeping full daily and monthly totals", () => {
+  const meals = Array.from({ length: 12 }, (_, id) => ({
+    id,
+    date: "2028-02-02",
+    kind: "variable",
+    category: "餐饮",
+    note: "午餐",
+    amountCents: 100,
+  }));
+  const rows = [entries[0], ...meals, entries[5]];
+  const first = ledgerPage(rows, allEntries, 1);
+  const second = ledgerPage(rows, allEntries, 2);
+  assert.equal(first.count, 14);
+  assert.equal(first.pageCount, 2);
+  assert.deepEqual(
+    [first.start, first.end, second.start, second.end],
+    [0, 10, 10, 14],
+  );
+  assert.deepEqual(
+    [...first.days, ...second.days].flatMap(([, day]) => day.entries),
+    rows,
+  );
+  assert.equal(first.days[1][1].expense, 1200);
+  assert.equal(second.days[0][1].expense, 1200);
+  assert.equal(second.expense, 4099);
+  assert.equal(second.income, 400000);
+
+  const filtered = ledgerPage(
+    rows,
+    { ...allEntries, category: "餐饮", query: "午餐" },
+    2,
+  );
+  assert.equal(filtered.expense, 1200);
+  assert.equal(filtered.income, 0);
+  assert.equal(filtered.count, 12);
+  assert.deepEqual(filtered.days[0][1].entries, meals.slice(10));
+});
+
+test("ledger falls back to the last populated page when a page disappears", () => {
+  const last = ledgerPage(entries, allEntries, 2);
+  assert.equal(last.page, 1);
+  assert.deepEqual(last.days, groupByDay(entries));
+  const empty = ledgerPage([], allEntries, 2);
+  assert.deepEqual([empty.page, empty.count, empty.days], [1, 0, []]);
 });
 
 test("ledger search combines type, category, date, note and exact yuan amount", () => {
