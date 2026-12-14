@@ -397,7 +397,7 @@ export default function HealthPage({
               ))}
             </section>
           )}
-          <HealthReading />
+          <HealthReading onUnauthorized={onUnauthorized} />
         </>
       ) : current ? (
         <>

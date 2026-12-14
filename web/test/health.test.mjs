@@ -1,4 +1,5 @@
-import { healthLibrary } from "../src/healthLibrary.ts";
+import { handbookParagraphs } from "../src/healthHandbook.ts";
+import { handbook, healthLibrary } from "../src/healthLibrary.ts";
 import {
   metricRecords,
   reportMetric,
@@ -115,19 +116,53 @@ test("four groups cover twelve distinct dimensions with water in diet and no qui
 test("daily reading covers every dimension and indexes all 66 handbook entries once", () => {
   const kinds = Object.values(healthGroups).flat();
   assert.deepEqual(Object.keys(healthLibrary).sort(), kinds.sort());
+  const urls = new Set([handbook]);
   const numbers = [];
   for (const kind of kinds) {
     const { sections, sources, topics } = healthLibrary[kind];
     assert.ok(sections.length && sources.length && topics.length, kind);
+    for (const [, url] of sources) urls.add(url);
     for (const [number, page, subject] of topics) {
       assert.ok(subject && Number.isInteger(page) && page >= 1 && page <= 56);
       numbers.push(number);
     }
   }
+  assert.equal(urls.size, 30);
   assert.deepEqual(
     numbers.sort((a, b) => a - b),
     Array.from({ length: 66 }, (_, i) => i + 1),
   );
+});
+
+test("handbook preserves wrapped text, headings and references and indexes the exact entry", () => {
+  const line = (text, x = 90, height = 14) => ({ text, x, height });
+  const pages = [
+    [
+      line("1"),
+      line("标题", 160, 22),
+      line("1. 第一条", 117),
+      line("前半段", 114),
+    ],
+    [
+      line("2"),
+      line("后半段"),
+      line("2.5 千米", 114),
+      line("2. 第二条", 117),
+      ...Array.from({ length: 64 }, (_, i) => line(i + 3 + "．条目", 117)),
+      line("参考文献", 160, 16),
+      line("[1] 出处"),
+      line("续行"),
+      line("[2] 出处"),
+    ],
+  ];
+  const result = handbookParagraphs(pages);
+  assert.equal(result[0].heading, true);
+  assert.equal(result[2].text, "前半段后半段");
+  assert.equal(result[3].entry, undefined);
+  assert.equal(result[4].entry, 2);
+  assert.equal(result.at(-4).entry, 66);
+  assert.equal(result.at(-2).text, "[1] 出处续行");
+  assert.throws(() => handbookParagraphs(pages.slice(0, 1)), /条目/);
 });
 
 test("water and stress include earlier meal and mood data once, filtering blank entries", () => {

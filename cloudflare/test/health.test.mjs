@@ -338,3 +338,41 @@ test("reports read only the selected dates, reject invalid dimensions, and exclu
   }
   assert.equal((await f.send("GET", base + "?period=all")).status, 400);
 });
+
+test("health reading only fetches catalog sources without forwarding account or site headers", async (t) => {
+  const urls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      urls.push(request.url);
+      assert.equal(request.headers.get("cookie"), null);
+      if (urls.length > 2) return new Response("unavailable", { status: 503 });
+      const pdf = request.url.endsWith(".pdf");
+      return new Response(pdf ? "%PDF" : "<p>Reading</p>", {
+        headers: {
+          "Content-Type": pdf ? "application/pdf" : "text/html; charset=utf-8",
+          "Set-Cookie": "site=external",
+        },
+      });
+    },
+  });
+  const path = "/api/health-reading/";
+  assert.equal((await f.send("GET", path + "self-care")).status, 401);
+  await f.setup();
+  assert.equal((await f.send("GET", path + "constructor")).status, 404);
+  assert.equal((await f.send("GET", path + "unknown")).status, 404);
+  const html = await f.send("GET", path + "self-care?q=private");
+  assert.equal(html.status, 200, await html.clone().text());
+  assert.equal(html.headers.get("Content-Type"), "text/plain; charset=utf-8");
+  assert.equal(html.headers.get("Set-Cookie"), null);
+  assert.equal(await html.text(), "<p>Reading</p>");
+  const pdf = await f.send("GET", path + "handbook");
+  assert.equal(pdf.headers.get("Content-Type"), "application/pdf");
+  assert.equal(await pdf.text(), "%PDF");
+  assert.equal(urls.length, 2);
+  assert.equal(
+    urls[0],
+    "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health",
+  );
+  assert.match(urls[1], /^https:\/\/www\.nhc\.gov\.cn\/.+\.pdf$/);
+  assert.equal((await f.send("GET", path + "handbook")).status, 502);
+});

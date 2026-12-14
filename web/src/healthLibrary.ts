@@ -2,8 +2,7 @@ import type { HealthKind } from "./health";
 
 export type HealthTopic = Exclude<HealthKind, "water">;
 
-export const handbook =
-  "https://www.nhc.gov.cn/xcs/c100122/202405/f251e896a50a49ff8c632b4b3da93126/files/1734001844015_12363.pdf";
+export const handbook = "/api/health-reading/handbook";
 
 const mentalHealth = [
   "WHO《精神卫生》",
@@ -289,7 +288,7 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
     sources: [
       [
         "美国国立精神卫生研究所《照顾心理健康》（英文）",
-        "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health",
+        "/api/health-reading/self-care",
       ],
       [
         "美国 CDC《什么是健康素养》（英文）",

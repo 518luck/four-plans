@@ -201,3 +201,28 @@ export async function healthRoute(
     );
   return new Response(null, { status: 204 });
 }
+
+// 只读取目录中固定的出版物，不转发用户的请求头或查询参数。
+export async function readHealthSource(id: string, signal: AbortSignal) {
+  if (id !== "handbook" && id !== "self-care")
+    throw new HttpError(404, "没有这份资料", "not_found");
+  const pdf = id === "handbook";
+  const url = pdf
+    ? "https://www.nhc.gov.cn/xcs/c100122/202405/f251e896a50a49ff8c632b4b3da93126/files/1734001844015_12363.pdf"
+    : "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health";
+  const response = await fetch(url, {
+    redirect: "manual",
+    signal,
+  }).catch(() => null);
+  const type = response?.headers.get("Content-Type")?.split(";")[0];
+  if (
+    response?.status !== 200 ||
+    type !== (pdf ? "application/pdf" : "text/html")
+  )
+    throw new HttpError(502, "暂时无法读取官方资料", "source_unavailable");
+  return new Response(response.body, {
+    headers: {
+      "Content-Type": pdf ? "application/pdf" : "text/plain; charset=utf-8",
+    },
+  });
+}

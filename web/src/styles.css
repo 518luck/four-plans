@@ -3000,7 +3000,7 @@ number-flow-react {
   border-top: 1px solid var(--border);
 }
 .health-chapter button,
-.health-chapter a {
+.health-reader button {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -3009,20 +3009,94 @@ number-flow-react {
   color: light-dark(#157567, #9bd7c2);
 }
 .health-chapter button:hover,
-.health-chapter a:hover {
+.health-reader button:hover {
   text-decoration: underline;
 }
-.health-chapter a svg:only-child,
-.health-chapter a span:last-of-type {
+.health-chapter footer button {
+  width: 100%;
+  text-align: left;
+}
+.health-chapter footer button svg:only-child,
+.health-chapter footer button span:last-of-type {
   margin-left: auto;
 }
-.health-chapter a :is(span, svg) {
+.health-chapter footer button :is(span, svg) {
   flex-shrink: 0;
 }
-.health-chapter a span {
+.health-chapter footer button span {
   color: var(--secondary);
   font-size: 13px;
   min-width: 3.5em;
+}
+.health-reader {
+  --gutter: clamp(16px, 4vw, 32px);
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100dvh - 104px);
+}
+.health-reader-bar {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px var(--gutter);
+  border-bottom: 1px solid var(--border);
+  font-size: 13px;
+  color: var(--secondary);
+}
+.health-reader-bar button {
+  flex-shrink: 0;
+}
+.health-reader-bar span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.health-publication {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  padding: 22px var(--gutter) 32px;
+  font-size: 16px;
+  line-height: 1.9;
+  user-select: text;
+  scroll-padding-top: 20px;
+}
+.health-publication :is(h1, h2, h3, h4, h5, h6, dt) {
+  margin: 1.35em 0 0.5em;
+  font-weight: 600;
+  line-height: 1.55;
+}
+.health-publication > h1 {
+  font-size: 22px;
+  margin-top: 0;
+}
+.health-publication h2 {
+  font-size: 18px;
+}
+.health-publication :is(p, li, dd) {
+  margin-block: 0.7em;
+}
+.health-publication :is(ul, ol) {
+  padding-left: 1.5em;
+  list-style: revert;
+}
+.health-publication table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.health-publication :is(td, th) {
+  border: 1px solid var(--border);
+  padding: 6px;
+  text-align: left;
+}
+.health-publication :is(td, th) p {
+  margin: 0;
+}
+.health-publication small {
+  color: var(--secondary);
 }
 @container health (width < 660px) {
   .health-map {

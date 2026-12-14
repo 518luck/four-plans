@@ -1,63 +1,189 @@
-import { useRef, useState } from "react";
-import { ArrowDown, ArrowUpRight, ChevronRight } from "lucide-react";
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { ArrowDown, ArrowLeft, ChevronRight } from "lucide-react";
 import Modal from "./Modal";
 import { healthGroups, healthLabels } from "./health";
 import { handbook, healthLibrary, type HealthTopic } from "./healthLibrary";
 import { healthSections } from "./SidebarQuickRail";
+import { loadPublication } from "./healthPublication";
+import { ApiError } from "./api";
 
-function Chapter({ kind }: { kind: HealthTopic }) {
-  const references = useRef<HTMLElement>(null);
-  const { title, sections, sources, topics } = healthLibrary[kind];
+interface ReadingProps {
+  onUnauthorized: () => void;
+}
+
+interface Publication {
+  url: string;
+  label: string;
+  entry?: number;
+}
+
+type Cache = Map<string, ReactNode>;
+
+function Reader({
+  publication,
+  cache,
+  back,
+  onUnauthorized,
+}: ReadingProps & {
+  publication: Publication;
+  cache: Cache;
+  back: () => void;
+}) {
+  const { url, label, entry } = publication;
+  const article = useRef<HTMLElement>(null);
+  const [content, setContent] = useState(() => cache.get(url));
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    if (content || failed) return;
+    const controller = new AbortController();
+    loadPublication(url, controller.signal)
+      .then((body) => {
+        if (controller.signal.aborted) return;
+        cache.set(url, body);
+        setContent(body);
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) onUnauthorized();
+        else setFailed(true);
+      });
+    return () => controller.abort();
+  }, [cache, content, failed, url, onUnauthorized]);
+
+  useLayoutEffect(() => {
+    const el = article.current;
+    if (!el) return;
+    el.focus({ preventScroll: true });
+    if (entry && content)
+      el.querySelector('[data-entry="' + entry + '"]')?.scrollIntoView({
+        block: "start",
+      });
+  }, [content, entry]);
+
   return (
-    <article className="health-chapter" tabIndex={0}>
-      <h2>{title}</h2>
-      <button
-        type="button"
-        onClick={() => {
-          references.current?.focus({ preventScroll: true });
-          references.current?.scrollIntoView({ block: "start" });
-        }}
+    <div className="health-reader">
+      <div className="health-reader-bar">
+        <button type="button" onClick={back}>
+          <ArrowLeft size={16} aria-hidden="true" /> 返回目录
+        </button>
+        <span>{label}</span>
+      </div>
+      <article
+        ref={article}
+        className="health-publication"
+        tabIndex={0}
+        aria-label={label}
       >
-        查看官方原文与条目 <ArrowDown size={14} aria-hidden="true" />
-      </button>
-      {sections.map(([heading, paragraph]) => (
-        <section key={heading}>
-          <h3>{heading}</h3>
-          <p>{paragraph}</p>
-        </section>
-      ))}
-      <footer ref={references} tabIndex={-1}>
-        <h3>官方原文</h3>
-        {sources.map(([label, url]) => (
-          <a key={url} href={url} target="_blank" rel="noreferrer">
-            {label}
-            <ArrowUpRight aria-hidden="true" size={15} />
-          </a>
-        ))}
-        <h3>国家卫健委 · 健康素养 66 条</h3>
-        <a href={handbook} target="_blank" rel="noreferrer">
-          《中国公民健康素养——基本知识与技能释义》（2024 年版 PDF）
-          <ArrowUpRight aria-hidden="true" size={15} />
-        </a>
-        {topics.map(([number, page, subject]) => (
-          <a
-            key={number}
-            href={handbook + "#page=" + page}
-            target="_blank"
-            rel="noreferrer"
-          >
-            <span>第 {number} 条</span>
-            {subject}
-            <span>第 {page} 页</span>
-            <ArrowUpRight aria-hidden="true" size={15} />
-          </a>
-        ))}
-      </footer>
-    </article>
+        {content ??
+          (failed ? (
+            <div role="alert">
+              暂时无法读取这份原文，请稍后再试。
+              <button type="button" onClick={() => setFailed(false)}>
+                重新加载
+              </button>
+            </div>
+          ) : (
+            <p role="status">正在载入原文…</p>
+          ))}
+      </article>
+    </div>
   );
 }
 
-export default function HealthReading() {
+function Chapter({
+  kind,
+  cache,
+  onUnauthorized,
+}: ReadingProps & { kind: HealthTopic; cache: Cache }) {
+  const [publication, setPublication] = useState<Publication>();
+  const selectedButton = useRef<HTMLButtonElement | null>(null);
+  useLayoutEffect(() => {
+    if (!publication) selectedButton.current?.focus({ preventScroll: true });
+  }, [publication]);
+
+  function read(source: Publication) {
+    return (event: React.MouseEvent<HTMLButtonElement>) => {
+      selectedButton.current = event.currentTarget;
+      setPublication(source);
+    };
+  }
+
+  const references = useRef<HTMLElement>(null);
+  const { title, sections, sources, topics } = healthLibrary[kind];
+  return (
+    <>
+      {publication && (
+        <Reader
+          publication={publication}
+          cache={cache}
+          back={() => setPublication(undefined)}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
+      <article hidden={!!publication} className="health-chapter" tabIndex={0}>
+        <h2>{title}</h2>
+        <button
+          type="button"
+          onClick={() => {
+            references.current?.focus({ preventScroll: true });
+            references.current?.scrollIntoView({ block: "start" });
+          }}
+        >
+          查看官方原文与条目 <ArrowDown size={14} aria-hidden="true" />
+        </button>
+        {sections.map(([heading, paragraph]) => (
+          <section key={heading}>
+            <h3>{heading}</h3>
+            <p>{paragraph}</p>
+          </section>
+        ))}
+        <footer ref={references} tabIndex={-1}>
+          <h3>官方原文</h3>
+          {sources.map(([label, url]) => (
+            <button type="button" key={url} onClick={read({ url, label })}>
+              {label}
+              <ChevronRight aria-hidden="true" size={15} />
+            </button>
+          ))}
+          <h3>国家卫健委 · 健康素养 66 条</h3>
+          <button
+            type="button"
+            onClick={read({ url: handbook, label: "国家卫健委 · 2024 年版" })}
+          >
+            《中国公民健康素养——基本知识与技能释义》（2024 年版）
+            <ChevronRight aria-hidden="true" size={15} />
+          </button>
+          {topics.map(([number, page, subject]) => (
+            <button
+              type="button"
+              key={number}
+              onClick={read({
+                url: handbook,
+                entry: number,
+                label: "国家卫健委 · 健康素养 66 条",
+              })}
+            >
+              <span>第 {number} 条</span>
+              {subject}
+              <span>第 {page} 页</span>
+              <ChevronRight aria-hidden="true" size={15} />
+            </button>
+          ))}
+        </footer>
+      </article>
+    </>
+  );
+}
+
+export default function HealthReading({ onUnauthorized }: ReadingProps) {
+  const cache = useRef<Cache>(new Map());
   const [selected, setSelected] = useState<HealthTopic>();
   return (
     <section className="health-education" aria-label="健康科普">
@@ -89,7 +215,11 @@ export default function HealthReading() {
           wide
           onClose={() => setSelected(undefined)}
         >
-          <Chapter kind={selected} />
+          <Chapter
+            kind={selected}
+            cache={cache.current}
+            onUnauthorized={onUnauthorized}
+          />
         </Modal>
       )}
     </section>
