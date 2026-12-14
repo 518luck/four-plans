@@ -98,7 +98,6 @@ import SidebarQuickRail, {
   isQuitView,
   navigation,
   otherNavigation,
-  otherNavigationPlaceholders,
   otherNavigationChildren,
   workspaceNavigation,
   type View,
@@ -178,6 +177,7 @@ const TaskEditor = lazy(loadTaskEditor);
 const TaskTagManagement = lazy(() => import("./TaskTagManagement"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
+const HealthPage = lazy(() => import("./HealthPage"));
 const SavingsPage = lazy(() => import("./SavingsPage"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
 const LazySceneryLibrary = lazy(() => import("./life-map/SceneryLibrary"));
@@ -481,6 +481,7 @@ const linkedViews: readonly View[] = [
   "savings",
   "savings-settings",
   "savings-ledger",
+  "health",
 ];
 
 function linkedView() {
@@ -499,6 +500,7 @@ export default function App() {
     view === "savings-settings" ||
     view === "savings-ledger";
   const hideMascot =
+    view === "health" ||
     inSavings ||
     view === "life-map" ||
     view === "life-map-places" ||
@@ -1233,38 +1235,22 @@ export default function App() {
   }
 
   function otherNavItems(mobile = false) {
-    return (
-      <>
-        {otherNavigation.map((item) => {
-          const children = otherNavigationChildren[item[0]];
-          if (!children.length) return navButton(item, mobile);
-          return (
-            <div key={item[0]} className="other-nav-group">
-              {navButton(item, mobile)}
-              <div
-                className="other-nav-children"
-                role="group"
-                aria-label={item[1] + "子菜单"}
-              >
-                {children.map((child) => navButton(child, mobile))}
-              </div>
-            </div>
-          );
-        })}
-        {otherNavigationPlaceholders.map(([label, Icon]) => (
-          <Button
-            variant="ghost"
-            key={label}
-            type="button"
-            className="nav-item"
-            disabled
+    return otherNavigation.map((item) => {
+      const children = otherNavigationChildren[item[0]];
+      if (!children.length) return navButton(item, mobile);
+      return (
+        <div key={item[0]} className="other-nav-group">
+          {navButton(item, mobile)}
+          <div
+            className="other-nav-children"
+            role="group"
+            aria-label={item[1] + "子菜单"}
           >
-            <Icon size={mobile ? 16 : 18} aria-hidden="true" />
-            {label}
-          </Button>
-        ))}
-      </>
-    );
+            {children.map((child) => navButton(child, mobile))}
+          </div>
+        </div>
+      );
+    });
   }
 
   return (
@@ -1577,6 +1563,20 @@ export default function App() {
                 </LazySection>
               )}
             </>
+          ) : view === "health" ? (
+            <LazySection
+              key="health"
+              fallback={
+                <div className="statistics-loading" role="status">
+                  正在打开健康…
+                </div>
+              }
+            >
+              <HealthPage
+                onUnauthorized={handleSessionExpired}
+                onNotify={notify}
+              />
+            </LazySection>
           ) : inSavings ? (
             <LazySection
               key="savings"

@@ -98,6 +98,7 @@ import {
   updateRecurringPlan,
 } from "./recurringTasks";
 import { savingsRoute } from "./savings";
+import { healthRoute } from "./health";
 import { exportQuitState, quitRoute } from "./quit";
 import {
   deleteLlmProvider,
@@ -1090,6 +1091,12 @@ async function api(
       model,
     });
     return json({ status: "ok", advice });
+  }
+  if (
+    path === "/api/health-records" ||
+    path.startsWith("/api/health-records/")
+  ) {
+    return healthRoute(request, db, now, url);
   }
   if (path === "/api/savings" || path.startsWith("/api/savings/")) {
     return savingsRoute(request, db, now, url);

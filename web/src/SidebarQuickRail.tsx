@@ -49,11 +49,12 @@ export const otherNavigation = [
   ["diary", "我的日记", BookOpen],
   ["life-map", "人生地图", MapPinned],
   ["savings", "攒钱", PiggyBank],
+  ["health", "健康", HeartPulse],
 ] as const;
-export const otherNavigationPlaceholders = [["健康", HeartPulse]] as const;
 export const otherNavigationChildren = {
   quit: [["quit-followups", "回访记录", ClipboardList]],
   diary: [],
+  health: [],
   "life-map": [
     ["life-map-calendar", "节日日历", CalendarDays],
     ["life-map-assets", "素材库", Layers],
