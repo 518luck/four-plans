@@ -31,7 +31,7 @@ export const defaultDaily: HealthKind[] = [
   "body",
   "water",
 ];
-export const healthGroups: Record<string, HealthKind[]> = {
+export const healthGroups: Record<string, Exclude<HealthKind, "water">[]> = {
   身体健康: ["sleep", "meal", "exercise", "body"],
   心理健康: ["mood", "stress", "growth"],
   社会健康: ["relationship", "connection"],

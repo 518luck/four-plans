@@ -2816,6 +2816,236 @@ number-flow-react {
 .health-date button:last-child:not(:only-of-type) {
   margin-left: auto;
 }
+.health-atlas,
+.health-day {
+  padding: 20px clamp(16px, 3cqi, 42px);
+  background: var(--surface);
+  border: 1px solid var(--health-line);
+  border-radius: calc(var(--radius-lg) + 3px);
+}
+.health-atlas header {
+  gap: 6px 14px;
+}
+.health-atlas h2 {
+  font-size: 19px;
+}
+.health-atlas header > span,
+.health-shortcuts h3 {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.health-atlas .health-date {
+  margin: 0 0 0 auto;
+}
+.health-map {
+  display: grid;
+  grid-template-columns: 1fr 36% 1fr;
+  align-items: center;
+  padding-block: 12px 18px;
+  row-gap: 20px;
+}
+.health-figure {
+  position: relative;
+  grid-area: 1 / 2 / 3 / 3;
+  height: clamp(404px, 41cqi, 520px);
+  color: var(--health-green);
+  background: radial-gradient(ellipse, color-mix(in srgb, currentColor 15%, transparent), transparent 70%);
+  pointer-events: none;
+}
+.health-figure > * {
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  height: 100%;
+  width: 100%;
+}
+.health-figure img {
+  object-fit: contain;
+  top: 1%;
+  height: 95%;
+  filter: drop-shadow(0 6px 16px #20887220);
+}
+.health-map section {
+  position: relative;
+  min-width: 0;
+  align-self: start;
+  margin-top: 12px;
+  --tone: var(--health-green);
+}
+.health-map [data-group="心理健康"] {
+  --tone: light-dark(#7651ab, #c6b2f5);
+}
+.health-map [data-group="社会健康"] {
+  --tone: light-dark(#19699a, #8ac9f6);
+}
+.health-map [data-group="生活保障"] {
+  --tone: light-dark(#9b5b20, #f1b981);
+}
+.health-map h3 {
+  display: flex;
+  align-items: center;
+  color: var(--tone);
+  margin-bottom: 6px;
+}
+.health-map h3 button {
+  display: flex;
+  align-items: center;
+  font-size: 18px;
+  font-weight: 600;
+  gap: 8px;
+  padding: 5px 6px;
+  border-radius: var(--radius-md);
+}
+.health-map h3::after,
+.health-map h3::before {
+  content: "";
+  position: absolute;
+  left: calc(100% + 6px);
+  width: 21%;
+  height: 1px;
+  background: var(--tone);
+  opacity: .45;
+}
+.health-map section:nth-of-type(odd) h3::before {
+  left: 144px;
+  width: calc(121% - 138px);
+  background: linear-gradient(90deg, transparent, var(--tone));
+}
+.health-map h3::after {
+  margin-left: 21%;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  opacity: 1;
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--tone) 13%, transparent);
+}
+.health-map section:nth-of-type(even) h3::before,
+.health-map section:nth-of-type(even) h3::after {
+  left: auto;
+  right: calc(100% + 6px);
+}
+.health-map section:nth-of-type(even) h3::after {
+  margin-right: 21%;
+}
+.health-dimension {
+  display: grid;
+  grid-template-columns: 60px 1fr auto;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  min-height: 44px;
+  width: 100%;
+  padding: 6px;
+  border-radius: var(--radius-md);
+}
+.health-dimension strong {
+  font-weight: 550;
+  font-size: 15px;
+}
+.health-dimension > span {
+  text-wrap: balance;
+  font-size: 14px;
+  color: var(--secondary);
+}
+.health-dimension > svg {
+  color: var(--tone);
+  opacity: .68;
+}
+.health-map button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--tone) 10%, transparent);
+}
+.health-shortcuts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  border-top: 1px solid var(--health-line);
+  padding-top: 16px;
+}
+.health-shortcuts h3 {
+  margin-right: 6px;
+}
+.health-shortcuts :is(svg, span) {
+  color: var(--health-green);
+}
+.health-day {
+  display: grid;
+  gap: 10px;
+  margin-top: 14px;
+}
+.health-day .health-entry {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@container health (width < 1020px) {
+  .health-dimension {
+    grid-template-columns: 1fr auto;
+    gap: 2px;
+  }
+  .health-dimension > span {
+    grid-row: 2;
+  }
+  .health-dimension > svg {
+    grid-area: 1 / 2 / 3;
+  }
+  .health-figure {
+    height: min(490px, 62cqi);
+  }
+  .health-map section {
+    margin-top: 0;
+  }
+}
+@container health (width < 720px) {
+  .health-atlas {
+    padding: 14px 12px;
+  }
+  .health-atlas .health-date {
+    width: 100%;
+    margin: 0;
+  }
+  .health-map {
+    grid-template-columns: 1fr 32% 1fr;
+    gap: 12px 0;
+  }
+  .health-figure {
+    height: min(404px, 56cqi);
+  }
+  .health-map h3 button {
+    font-size: 15px;
+    gap: 4px;
+    padding-inline: 0;
+  }
+  .health-map h3::before,
+  .health-map h3::after {
+    display: none;
+  }
+  .health-map h3 svg:first-child {
+    width: 18px;
+  }
+  .health-dimension strong {
+    font-size: 14px;
+  }
+  .health-dimension {
+    padding-inline: 0;
+  }
+  .health-dimension > span {
+    grid-column: 1 / -1;
+    font-size: 12px;
+  }
+  .health-dimension > svg {
+    grid-row: 1;
+  }
+  .health-shortcuts h3 {
+    width: 100%;
+  }
+  .health-day .health-entry {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
+@container health (width < 350px) {
+  .health-map h3 svg:last-child {
+    display: none;
+  }
+}
 .health-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
