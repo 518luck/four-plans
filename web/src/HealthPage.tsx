@@ -35,6 +35,7 @@ import {
   type HealthView,
 } from "./SidebarQuickRail";
 import HealthMap from "./HealthMap";
+import HealthReading from "./HealthReading";
 import HealthReport from "./HealthReport";
 import Modal from "./Modal";
 import {
@@ -396,6 +397,7 @@ export default function HealthPage({
               ))}
             </section>
           )}
+          <HealthReading />
         </>
       ) : current ? (
         <>

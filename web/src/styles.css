@@ -2877,13 +2877,46 @@ number-flow-react {
 .health-dimension strong {
   font-weight: 550;
 }
-.health-dimension > span {
-  font-size: 13px;
-  color: var(--secondary);
-}
-.health-dimension .health-value {
+.health-indicator {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   color: var(--tone);
-  font-size: 14px;
+}
+.health-energy {
+  flex: 1;
+  height: 9px;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+  mask: linear-gradient(90deg, #000 calc(100% - 3px), transparent 0)
+    left / calc(100% / 12) 100% repeat-x;
+}
+.health-energy[data-recorded="true"] {
+  background: currentColor;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .health-energy[data-recorded="false"]::before {
+    content: "";
+    display: block;
+    height: 100%;
+    background: linear-gradient(90deg, currentColor 85%, transparent);
+    animation: health-charge 8s linear infinite;
+    animation-delay: inherit;
+  }
+}
+@keyframes health-charge {
+  0% {
+    transform: translateX(-100%);
+    opacity: .4;
+  }
+  80% {
+    transform: translateX(0);
+    opacity: .65;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+.health-value {
   font-weight: 600;
 }
 .health-dimension > svg {
@@ -2918,6 +2951,45 @@ number-flow-react {
 .health-day .health-entry {
   grid-template-columns: repeat(3, minmax(0, 1fr));
 }
+.health-education {
+  margin-top: 24px;
+  border-top: 1px solid var(--health-line);
+  padding-top: 18px;
+}
+.health-education > div {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px 4%;
+  margin-top: 14px;
+  max-width: 1040px;
+}
+.health-education h3 {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+  font-weight: 600;
+}
+.health-education p {
+  color: var(--secondary);
+  margin-block: 6px;
+  line-height: 1.75;
+}
+.health-education svg,
+.health-education a {
+  color: var(--health-green);
+}
+.health-education a {
+  font-size: 13px;
+}
+.health-education a:hover {
+  text-decoration: underline;
+}
+.health-education a svg {
+  display: inline;
+  vertical-align: text-bottom;
+  margin-left: 3px;
+}
 @container health (width < 660px) {
   .health-map {
     grid-template-columns: 30% minmax(0, 1fr);
@@ -2942,7 +3014,8 @@ number-flow-react {
   .health-shortcuts h2 {
     width: 100%;
   }
-  .health-day .health-entry {
+  .health-day .health-entry,
+  .health-education > div {
     grid-template-columns: minmax(0,1fr);
   }
 }
@@ -2951,7 +3024,7 @@ number-flow-react {
     gap: 6px;
     padding-inline: 2px;
   }
-  .health-dimension > span {
+  .health-value {
     font-size: 12px;
   }
 }
