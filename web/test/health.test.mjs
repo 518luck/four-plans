@@ -1,3 +1,4 @@
+import { healthLibrary } from "../src/healthLibrary.ts";
 import {
   metricRecords,
   reportMetric,
@@ -109,6 +110,24 @@ test("four groups cover twelve distinct dimensions with water in diet and no qui
   assert.equal(keys.length, 12);
   assert.equal(new Set(keys).size, 12);
   assert.ok(!keys.includes("quit"));
+});
+
+test("daily reading covers every dimension and indexes all 66 handbook entries once", () => {
+  const kinds = Object.values(healthGroups).flat();
+  assert.deepEqual(Object.keys(healthLibrary).sort(), kinds.sort());
+  const numbers = [];
+  for (const kind of kinds) {
+    const { sections, sources, topics } = healthLibrary[kind];
+    assert.ok(sections.length && sources.length && topics.length, kind);
+    for (const [number, page, subject] of topics) {
+      assert.ok(subject && Number.isInteger(page) && page >= 1 && page <= 56);
+      numbers.push(number);
+    }
+  }
+  assert.deepEqual(
+    numbers.sort((a, b) => a - b),
+    Array.from({ length: 66 }, (_, i) => i + 1),
+  );
 });
 
 test("water and stress include earlier meal and mood data once, filtering blank entries", () => {

@@ -2843,19 +2843,20 @@ number-flow-react {
   object-fit: contain;
   background: radial-gradient(ellipse, color-mix(in srgb, var(--health-green) 12%, transparent), transparent 70%);
 }
-.health-map section {
+.health-page [data-group] {
   --tone: var(--health-green);
 }
-.health-map [data-group="心理健康"] {
+.health-page [data-group="心理健康"] {
   --tone: light-dark(#7651ab, #c6b2f5);
 }
-.health-map [data-group="社会健康"] {
+.health-page [data-group="社会健康"] {
   --tone: light-dark(#19699a, #8ac9f6);
 }
-.health-map [data-group="生活保障"] {
+.health-page [data-group="生活保障"] {
   --tone: light-dark(#9b5b20, #f1b981);
 }
-.health-map h2 {
+.health-map h2,
+.health-education h3 {
   display: flex;
   align-items: center;
   gap: 6px;
@@ -2863,7 +2864,8 @@ number-flow-react {
   margin-bottom: 4px;
   color: var(--tone);
 }
-.health-dimension {
+.health-dimension,
+.health-education button {
   display: grid;
   grid-template-columns: 4em 1fr auto;
   gap: 12px;
@@ -2874,7 +2876,8 @@ number-flow-react {
   padding: 4px 6px;
   border-radius: var(--radius-md);
 }
-.health-dimension strong {
+.health-dimension strong,
+.health-education strong {
   font-weight: 550;
 }
 .health-indicator {
@@ -2923,7 +2926,8 @@ number-flow-react {
   color: var(--tone);
   opacity: .68;
 }
-.health-dimension:is(:hover, :focus-visible) {
+.health-dimension:is(:hover, :focus-visible),
+.health-education button:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--tone) 10%, transparent);
 }
 .health-shortcuts {
@@ -2964,31 +2968,61 @@ number-flow-react {
   max-width: 1040px;
 }
 .health-education h3 {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  font-size: 15px;
   font-weight: 600;
 }
-.health-education p {
+.health-education button {
+  min-height: 42px;
+}
+.health-education button span,
+.health-education button svg {
   color: var(--secondary);
-  margin-block: 6px;
-  line-height: 1.75;
 }
-.health-education svg,
-.health-education a {
-  color: var(--health-green);
+.health-chapter {
+  max-height: calc(100dvh - 120px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 22px clamp(16px, 4vw, 32px) 28px;
+  line-height: 1.85;
+  font-size: 15px;
 }
-.health-education a {
-  font-size: 13px;
+.health-chapter h2 {
+  font-size: 20px;
+  line-height: 1.5;
+  font-weight: 600;
 }
-.health-education a:hover {
+.health-chapter h3 {
+  margin: 18px 0 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.health-chapter footer {
+  margin-top: 24px;
+  border-top: 1px solid var(--border);
+}
+.health-chapter button,
+.health-chapter a {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-block: 7px;
+  font-size: 14px;
+  color: light-dark(#157567, #9bd7c2);
+}
+.health-chapter button:hover,
+.health-chapter a:hover {
   text-decoration: underline;
 }
-.health-education a svg {
-  display: inline;
-  vertical-align: text-bottom;
-  margin-left: 3px;
+.health-chapter a svg:only-child,
+.health-chapter a span:last-of-type {
+  margin-left: auto;
+}
+.health-chapter a :is(span, svg) {
+  flex-shrink: 0;
+}
+.health-chapter a span {
+  color: var(--secondary);
+  font-size: 13px;
+  min-width: 3.5em;
 }
 @container health (width < 660px) {
   .health-map {

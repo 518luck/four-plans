@@ -12,7 +12,7 @@
 
 「每日健康」左侧显示[人体图](../../web/src/HealthMap.tsx)，右侧按四组展示全部 12 个维度。内容宽度不足 660px 时，右侧分组从两列改为一列。各维度和快捷记录共用 [dailySummary](../../web/src/health.ts) 显示所选日期的汇总。未记录时能量格循环充能，开启「减少动态效果」后显示静态暗格。已记录时格子常亮。分组标题仅作展示，点维度可按选中日期记录。从健康导航选择分组可查看七天概览。已有睡眠记录时直接编辑。插图与能量格不评价健康状况。
 
-[健康科普](../../web/src/HealthReading.tsx)在每日健康页底部展示四篇中文短文，分别链接到国家卫健委[《中国公民健康素养——基本知识与技能释义》（2024 年版）](https://www.nhc.gov.cn/xcs/c100122/202405/f251e896a50a49ff8c632b4b3da93126/files/1734001844015_12363.pdf)、美国 CDC [《About Sleep》](https://www.cdc.gov/sleep/about/index.html)、WHO [《健康饮食》](https://www.who.int/zh/news-room/fact-sheets/detail/healthy-diet)和[《精神卫生》](https://www.who.int/zh/news-room/fact-sheets/detail/mental-health-strengthening-our-response)。短文随页面加载，点击来源后在新标签页打开官方原文。
+[健康科普](../../web/src/HealthReading.tsx)复用健康分组和维度顺序，点击目录中的维度，在弹窗阅读[专题解读](../../web/src/healthLibrary.ts)。专题随页面加载，不读取个人记录。文末列出相关原文，包括国家卫健委[《中国公民健康素养——基本知识与技能释义》（2024 年版）](https://www.nhc.gov.cn/xcs/c100122/202405/f251e896a50a49ff8c632b4b3da93126/files/1734001844015_12363.pdf)、美国 CDC [《About Sleep》](https://www.cdc.gov/sleep/about/index.html)、WHO [《健康饮食》](https://www.who.int/zh/news-room/fact-sheets/detail/healthy-diet)和[《精神卫生》](https://www.who.int/zh/news-room/fact-sheets/detail/mental-health-strengthening-our-response)。国家卫健委的 66 条各归入一个维度，按原条号标出起始页。点「查看官方原文与条目」将焦点移至文末，点击来源后在新标签页打开原文。条目链接带有 PDF 页码，阅读器不支持定位时可按标注页码查阅。
 
 图下方的快捷记录默认显示睡眠、心情、饮食、运动、身体与饮水，已有记录时附当日汇总。健康设置将所选的 1～6 个类型键保存在本机浏览器的 `health.daily`。选择只影响快捷入口。当日记录按原始条目展示，每条只出现一次。切换分组保留选中日期。
 
@@ -48,7 +48,7 @@
 
 ## 验证
 
-在桌面和手机上切换健康与其他分组，检查七个入口的选中状态、刷新、前进后退和面包屑返回。核对四个分组在导航和趋势明细中的跳转。点击人体图旁的分组标题应留在每日健康页。切换有记录和无记录的日期，核对能量格的常亮、充能及减少动态效果状态。检查四篇科普在窄屏的换行和原文链接。
+在桌面和手机上切换健康与其他分组，检查七个入口的选中状态、刷新、前进后退和面包屑返回。核对四个分组在导航和趋势明细中的跳转。点击人体图旁的分组标题应留在每日健康页。切换有记录和无记录的日期，核对能量格的常亮、充能及减少动态效果状态。从科普目录分别打开 12 个专题，核对窄屏滚动、原文目录定位、条号和页码。按 Esc 关闭后应留在每日健康，选中日期不变。
 
 按[分级测试](../code-standards.md#分级测试)执行两端类型检查、[概览与时长测试](../../web/test/health.test.mjs)、[选择器测试](../../web/test/dropdowns.test.mjs)和[接口、读写及迁移测试](../../cloudflare/test/health.test.mjs)。运行 Worker 测试前先执行 `pnpm --dir cloudflare run pretest`。
 
