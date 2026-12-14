@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { filterScenery } from "./sceneryFilters";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { assetName, SceneryPrint } from "./SceneryPrint";
@@ -47,20 +48,97 @@ const descriptions: Record<Exclude<Asset, RegionalPiece>, string> = {
   pagoda: "山丘小塔，标记里程碑",
   mist: "薄雾轻绕，山峦隐现",
 };
+
+type LibraryProps = {
+  username: string;
+  dark: boolean;
+  onNotify: (message: string, error?: boolean) => void;
+};
+
+const SceneryCard = memo(function SceneryCard({
+  id,
+  dark,
+  username,
+  onNotify,
+  off,
+}: LibraryProps & { id: Asset; off: boolean }) {
+  const name = assetName(id);
+  return (
+    <label data-off={off} className="scenery-card">
+      <CardPreview id={id} dark={dark} />
+      <span className="album-caption">
+        <span className="album-name">{name}</span>
+        <span className="album-note">
+          {isRegional(id) ? regionalPieces[id].description : descriptions[id]}
+        </span>
+        <Switch
+          className="after:inset-x-0"
+          size="sm"
+          aria-label={name}
+          checked={!off}
+          onCheckedChange={(checked) => {
+            try {
+              setEnabled(username, id, checked);
+            } catch {
+              onNotify("无法保存素材开关，请检查浏览器存储设置", true);
+            }
+          }}
+        />
+      </span>
+    </label>
+  );
+});
+
+// Only the previews crossing the viewport boundary need to render again.
+const slots = new WeakMap<Element, (near: boolean) => void>();
+
+function CardPreview({ id, dark }: { id: Asset; dark: boolean }) {
+  const [near, setNear] = useState(false);
+  const register = useCallback((el: HTMLSpanElement | null) => {
+    if (el) slots.set(el, setNear);
+  }, []);
+  return (
+    <span ref={register} className="album-slot">
+      {near && <SceneryPrint id={id} dark={dark} />}
+    </span>
+  );
+}
+
 export default function SceneryLibrary({
   username,
   dark,
   onNotify,
-}: {
-  username: string;
-  dark: boolean;
-  onNotify: (message: string, error?: boolean) => void;
-}) {
+}: LibraryProps) {
   const disabled = useDisabledScenery(username);
   const [tabs, setTabs] = useState<Record<string, string>>({});
   const { visible, enabled, total } = filterScenery(tabs, disabled);
+  const album = useRef<HTMLElement>(null);
+  const desktop = useMediaQuery("(width > 900px)", { noSsr: true });
+  useLayoutEffect(() => {
+    const host = album.current!;
+    const root = desktop ? host.closest("main") : null;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries)
+          slots.get(entry.target)?.(entry.isIntersecting);
+      },
+      { root, rootMargin: "100px 0px" },
+    );
+    // Fill the first screen before paint, including cards moved up by filtering.
+    const viewport = root?.getBoundingClientRect();
+    for (const slot of host.querySelectorAll(".album-slot")) {
+      const { top, bottom } = slot.getBoundingClientRect();
+      if (
+        top < (viewport?.bottom ?? innerHeight) &&
+        bottom > (viewport?.top ?? 0)
+      )
+        slots.get(slot)?.(true);
+      observer.observe(slot);
+    }
+    return () => observer.disconnect();
+  }, [tabs, desktop]);
   return (
-    <section className="life-map scenery-album" aria-label="素材库">
+    <section ref={album} className="life-map scenery-album" aria-label="素材库">
       <header className="map-heading">
         <h1>
           素材库
@@ -113,42 +191,16 @@ export default function SceneryLibrary({
                 </p>
               )}
               <div className="scenery-grid">
-                {section.ids.map((id) => {
-                  const name = assetName(id);
-                  return (
-                    <label
-                      key={id}
-                      data-off={disabled.has(id)}
-                      className="scenery-card"
-                    >
-                      <SceneryPrint id={id} dark={dark} />
-                      <span className="album-caption">
-                        <span className="album-name">{name}</span>
-                        <span className="album-note">
-                          {isRegional(id)
-                            ? regionalPieces[id].description
-                            : descriptions[id]}
-                        </span>
-                        <Switch
-                          className="after:inset-x-0"
-                          size="sm"
-                          aria-label={name}
-                          checked={!disabled.has(id)}
-                          onCheckedChange={(checked) => {
-                            try {
-                              setEnabled(username, id, checked);
-                            } catch {
-                              onNotify(
-                                "无法保存素材开关，请检查浏览器存储设置",
-                                true,
-                              );
-                            }
-                          }}
-                        />
-                      </span>
-                    </label>
-                  );
-                })}
+                {section.ids.map((id) => (
+                  <SceneryCard
+                    key={id}
+                    id={id}
+                    dark={dark}
+                    username={username}
+                    off={disabled.has(id)}
+                    onNotify={onNotify}
+                  />
+                ))}
               </div>
             </TabsContent>
           </Tabs>

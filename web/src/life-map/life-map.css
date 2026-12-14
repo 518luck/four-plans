@@ -312,6 +312,9 @@
   cursor: pointer;
   --accent: color-mix(in srgb, #6f9189 80%, var(--foreground));
 }
+.album-slot {
+  aspect-ratio: 20/11;
+}
 .album-print {
   position: relative;
   display: block;

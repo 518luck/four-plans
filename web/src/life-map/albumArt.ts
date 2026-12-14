@@ -60,6 +60,9 @@ export function albumRidges(id: Asset, count: number) {
   });
 }
 
+// Reuse the parsed contours across scrolling, filtering and reopening the album.
+const contours = new Map<Effect, { path: Path2D; top: number }[]>();
+
 export function createAlbumPreview(c: CanvasRenderingContext2D, id: Effect) {
   const lightInk = [
     "flurry",
@@ -89,8 +92,15 @@ export function createAlbumPreview(c: CanvasRenderingContext2D, id: Effect) {
   sky.addColorStop(0, skyColor);
   sky.addColorStop(0.76, mist);
   sky.addColorStop(1, mist);
-  const ridges = albumRidges(id, 5).map(({ d, top }, i) => {
-    const path = new Path2D(d);
+  let paths = contours.get(id);
+  if (!paths) {
+    paths = albumRidges(id, 5).map(({ d, top }) => ({
+      path: new Path2D(d),
+      top,
+    }));
+    contours.set(id, paths);
+  }
+  const ridges = paths.map(({ path, top }, i) => {
     const wash = c.createLinearGradient(0, top, 0, 86 + i * 10);
     wash.addColorStop(0, ink);
     wash.addColorStop(1, ink + "00");

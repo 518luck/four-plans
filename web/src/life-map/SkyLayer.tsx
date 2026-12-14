@@ -121,6 +121,7 @@ export function EffectPreview({ id }: { id: Effect }) {
       start = 0;
     // IntersectionObserver runs after paint. Fill new previews before the first frame.
     draw(0);
+    if (id === "sun" || id === "moon" || id === "rainbow") return;
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
     let visible = false,
       last = -Infinity;
@@ -138,13 +139,7 @@ export function EffectPreview({ id }: { id: Effect }) {
         draw(0);
       }
       if (!visible || document.hidden) return;
-      if (
-        !motion.matches &&
-        id !== "sun" &&
-        id !== "moon" &&
-        id !== "rainbow" &&
-        host.matches(":hover, :focus-within")
-      ) {
+      if (!motion.matches && host.matches(":hover, :focus-within")) {
         last = start = performance.now();
         frame = requestAnimationFrame(animate);
       }

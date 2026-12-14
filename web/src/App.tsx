@@ -32,9 +32,11 @@ import { Input } from "@/components/ui/input";
 import {
   useCallback,
   lazy,
+  useDeferredValue,
   useEffect,
   useRef,
   useState,
+  type ComponentProps,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -181,10 +183,25 @@ const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const SavingsPage = lazy(() => import("./SavingsPage"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
-const SceneryLibrary = lazy(() => import("./life-map/SceneryLibrary"));
+const LazySceneryLibrary = lazy(() => import("./life-map/SceneryLibrary"));
 const LifeMapPage = lazy(() => import("./LifeMapPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
+
+function SceneryLoading() {
+  return (
+    <div className="statistics-loading" role="status">
+      正在打开素材库…
+    </div>
+  );
+}
+
+function SceneryLibrary(props: ComponentProps<typeof LazySceneryLibrary>) {
+  // Commit navigation first. The deferred render can yield while loading the
+  // album without waiting for Suspense to retire a newly mounted fallback.
+  const Library = useDeferredValue(LazySceneryLibrary, null);
+  return Library ? <Library {...props} /> : <SceneryLoading />;
+}
 
 function ThemeToggle({
   mode,
@@ -1558,13 +1575,7 @@ export default function App() {
                 </div>
               )}
               {view === "life-map-assets" && (
-                <LazySection
-                  fallback={
-                    <div className="statistics-loading" role="status">
-                      正在打开素材库…
-                    </div>
-                  }
-                >
+                <LazySection fallback={<SceneryLoading />}>
                   <SceneryLibrary
                     username={session.user.username}
                     dark={theme === "dark"}
