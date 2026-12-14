@@ -758,6 +758,15 @@ export interface SavingsAsset {
   amountCents: number;
 }
 
+export interface SavingsLoan {
+  id: number;
+  version: string;
+  name: string;
+  amountCents: number;
+  monthlyCents: number;
+  repaidCents: number;
+}
+
 export interface SavingsSalary {
   version: string;
   amountCents: number;
@@ -781,5 +790,6 @@ export interface SavingsState {
   month: string;
   entries: SavingsEntry[];
   assets: SavingsAsset[];
+  loans: SavingsLoan[];
   salary: SavingsSalary | null;
 }

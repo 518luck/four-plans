@@ -14,6 +14,7 @@ import {
   secondsToday,
   shiftMonth,
   spendingSeries,
+  summarizeLoans,
   summarizeMonth,
 } from "../src/savings.ts";
 
@@ -47,6 +48,32 @@ test("quick entry and editing require positive amounts while a deposit may have 
     assert.match(result.error, /0\.01/);
     assert.equal(result.amountCents, undefined);
   }
+});
+
+test("loan totals cap the final payment and exclude settled loans from monthly dues", () => {
+  assert.deepEqual(summarizeLoans([]), {
+    total: 0,
+    remaining: 0,
+    monthly: 0,
+    rows: [],
+  });
+  const first = {
+    amountCents: 120000,
+    monthlyCents: 10000,
+    repaidCents: 20000,
+  };
+  const last = { amountCents: 10001, monthlyCents: 1000, repaidCents: 9900 };
+  const settled = { amountCents: 500, monthlyCents: 500, repaidCents: 500 };
+  assert.deepEqual(summarizeLoans([first, last, settled]), {
+    total: 130501,
+    remaining: 100101,
+    monthly: 10101,
+    rows: [
+      { loan: first, balance: 100000, due: 10000 },
+      { loan: last, balance: 101, due: 101 },
+      { loan: settled, balance: 0, due: 0 },
+    ],
+  });
 });
 
 const salary = { amountCents: 864000, payday: 31 };

@@ -43,6 +43,7 @@ test("savings requires a session and keeps the ledger separate from deposits, sa
     rules: [],
     entries: [],
     assets: [],
+    loans: [],
     salary: null,
   });
   await write(f, "POST", "/salary", salary);
@@ -115,6 +116,62 @@ test("savings requires a session and keeps the ledger separate from deposits, sa
   const exported = await (await f.send("GET", "/api/export")).json();
   assert.ok(!("savings" in exported));
   assert.ok(!JSON.stringify(exported).includes("一年定期"));
+});
+
+test("loans persist across months without changing the ledger or deposits", async (t) => {
+  const f = await fixture(t);
+  const loan = { name: "平台甲", amountCents: 123456, monthlyCents: 12346 };
+  await write(f, "POST", "/loans", loan, 401);
+  await f.setup();
+  for (const patch of [
+    { name: " " },
+    { name: "借".repeat(33) },
+    { amountCents: 0 },
+    { amountCents: 100000000000 },
+    { monthlyCents: undefined },
+    { monthlyCents: 0 },
+    { monthlyCents: 123457 },
+    { monthlyCents: 1.5 },
+    { repaidCents: -1 },
+    { repaidCents: 123457 },
+    { repaidCents: "1" },
+  ])
+    await write(f, "POST", "/loans", { ...loan, ...patch }, 400);
+
+  await write(f, "POST", "/assets", asset);
+  const before = await read(f);
+  await write(f, "POST", "/loans", { ...loan, name: " 平台甲 " });
+  await write(f, "POST", "/loans", {
+    ...loan,
+    name: "平台乙",
+    repaidCents: 125,
+  });
+  const { loans, ...rest } = await read(f);
+  assert.deepEqual({ ...rest, loans: [] }, before);
+  assert.deepEqual((await read(f, "2026-09")).loans, loans);
+  assert.deepEqual(
+    loans.map(({ id, version, ...fields }) => fields),
+    [
+      { ...loan, name: "平台乙", repaidCents: 125 },
+      { ...loan, repaidCents: 0 },
+    ],
+  );
+  const path = "/loans/" + loans[1].id;
+  const edit = {
+    ...loan,
+    version: loans[1].version,
+    repaidCents: loan.amountCents,
+  };
+  await write(f, "PUT", path, edit);
+  await write(f, "PUT", path, edit, 409);
+  await write(f, "DELETE", path, { version: edit.version }, 409);
+  const settled = (await read(f)).loans[1];
+  assert.equal(settled.repaidCents, loan.amountCents);
+  await write(f, "DELETE", path, { version: settled.version });
+  assert.deepEqual(await read(f), { ...before, loans: [loans[0]] });
+  assert.ok(
+    !(await (await f.send("GET", "/api/export")).text()).includes("平台乙"),
+  );
 });
 
 test("daily entries persist, sort newest first, move between months and reject stale edits", async (t) => {
@@ -203,6 +260,7 @@ test("reject invalid dates, fractional cents, mismatched income and expense type
     rules: [],
     entries: [],
     assets: [],
+    loans: [],
     salary: null,
   });
 });
@@ -240,7 +298,17 @@ test("adding the savings tables preserves an existing account and its plans", as
     ),
   );
   await write(f, "POST", "/entries", entry);
+  await write(f, "POST", "/assets", asset);
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0054_savings_loans.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const upgraded = await read(f);
+  assert.deepEqual(upgraded.loans, []);
+  assert.equal(upgraded.assets[0].amountCents, asset.amountCents);
   assert.deepEqual(
     upgraded.entries.map((e) => e.kind),
     ["variable", "fixed"],

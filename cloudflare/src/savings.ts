@@ -6,6 +6,7 @@ import {
   SAVINGS_NOTE_LIMIT,
   type SavingsAsset,
   type SavingsEntry,
+  type SavingsLoan,
   type SavingsRule,
   type SavingsSalary,
   type SavingsState,
@@ -77,7 +78,7 @@ async function loadSavings(
   parseDate(start);
   if (start > today) bad("请选择本月或更早的月份");
   const end = month === today.slice(0, 7) ? today : month + "-31";
-  const [entries, assets, salary, checklist, monthlyExpenses] =
+  const [entries, assets, loans, salary, checklist, monthlyExpenses] =
     await Promise.all([
       db
         .prepare(
@@ -93,6 +94,12 @@ async function loadSavings(
        FROM savings_assets ORDER BY kind, id DESC`,
         )
         .all<SavingsAsset>(),
+      db
+        .prepare(
+          `SELECT id, name, amount_cents AS amountCents, monthly_cents AS monthlyCents,
+       repaid_cents AS repaidCents, version FROM savings_loans ORDER BY id DESC`,
+        )
+        .all<SavingsLoan>(),
       db
         .prepare(
           "SELECT amount_cents AS amountCents, payday, version FROM savings_salary",
@@ -115,6 +122,7 @@ async function loadSavings(
     monthlyExpenses: monthlyExpenses.results,
     entries: entries.results,
     assets: assets.results,
+    loans: loans.results,
     salary,
   };
 }
@@ -290,6 +298,41 @@ async function saveAsset(db: DB, request: Request, id?: number) {
         .bind(...values);
 }
 
+async function saveLoan(db: DB, request: Request, id?: number) {
+  const body = await input(request, [
+    "name",
+    "amountCents",
+    "monthlyCents",
+    "repaidCents",
+    ...(id ? ["version"] : []),
+  ]);
+  const name = text(body.name).trim();
+  if (!name || name.length > SAVINGS_NAME_LIMIT)
+    bad(`贷款平台需要 1–${SAVINGS_NAME_LIMIT} 个字`);
+  const amount = cents(body.amountCents);
+  const monthly = cents(body.monthlyCents);
+  const repaid = cents(
+    body.repaidCents === undefined ? 0 : body.repaidCents,
+    true,
+  );
+  if (monthly > amount) bad("每月应还不能超过应还总额");
+  if (repaid > amount) bad("累计已还不能超过应还总额");
+  const values = [name, amount, monthly, repaid, randomToken(16)];
+  return id
+    ? db
+        .prepare(
+          `UPDATE savings_loans SET name=?, amount_cents=?, monthly_cents=?,
+           repaid_cents=?, version=? WHERE id=? AND version=?`,
+        )
+        .bind(...values, id, text(body.version))
+    : db
+        .prepare(
+          `INSERT INTO savings_loans(name, amount_cents, monthly_cents, repaid_cents, version)
+           VALUES(?, ?, ?, ?, ?)`,
+        )
+        .bind(...values);
+}
+
 async function saveSalary(db: DB, request: Request) {
   const create = request.method === "POST";
   const body = await input(request, [
@@ -332,20 +375,14 @@ export async function savingsRoute(
     return Response.json(await loadSavings(db, month, today));
   }
 
-  const match = /^\/(entries|assets|rules)(?:\/([1-9]\d*))?$/.exec(path);
+  const match = /^\/(entries|assets|loans|rules)(?:\/([1-9]\d*))?$/.exec(path);
   const id = match?.[2] ? Number(match[2]) : undefined;
   const salary = path === "/salary";
   const { method } = request;
   let statement: D1PreparedStatement;
   if (method === "DELETE" && (salary || (match && id))) {
     const { version } = await input(request, ["version"]);
-    const table = salary
-      ? "savings_salary"
-      : match?.[1] === "entries"
-        ? "savings_entries"
-        : match?.[1] === "rules"
-          ? "savings_rules"
-          : "savings_assets";
+    const table = match ? "savings_" + match[1] : "savings_salary";
     statement = db
       .prepare(`DELETE FROM ${table} WHERE id=? AND version=?`)
       .bind(id ?? 1, text(version));
@@ -354,12 +391,11 @@ export async function savingsRoute(
   } else if (salary && (method === "POST" || method === "PUT")) {
     statement = await saveSalary(db, request);
   } else if (match && (id ? method === "PUT" : method === "POST")) {
-    statement =
-      match[1] === "entries"
-        ? await saveEntry(db, request, id, today)
-        : match[1] === "rules"
-          ? await saveRule(db, request, id)
-          : await saveAsset(db, request, id);
+    if (match[1] === "entries")
+      statement = await saveEntry(db, request, id, today);
+    else if (match[1] === "rules") statement = await saveRule(db, request, id);
+    else if (match[1] === "loans") statement = await saveLoan(db, request, id);
+    else statement = await saveAsset(db, request, id);
   } else {
     throw new HttpError(404, "接口不存在", "not_found");
   }

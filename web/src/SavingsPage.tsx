@@ -15,6 +15,7 @@ import SavingsLedger from "./SavingsLedger";
 import {
   MonthOverview,
   SavingsAssets,
+  SavingsLoans,
   SpendingCategories,
 } from "./SavingsOverview";
 import { paydayDate, summarizeMonth } from "./savings";
@@ -171,6 +172,10 @@ export default function SavingsPage({
               <SavingsAssets
                 assets={state.assets}
                 onOpen={(item) => setEditor({ type: "assets", item })}
+              />
+              <SavingsLoans
+                loans={state.loans}
+                onOpen={(item) => setEditor({ type: "loans", item })}
               />
               <SpendingCategories summary={summary} />
             </>

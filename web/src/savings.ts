@@ -2,6 +2,7 @@ import {
   SAVINGS_MAX_CENTS,
   type SavingsAsset,
   type SavingsEntry,
+  type SavingsLoan,
   type SavingsState,
 } from "../../shared/contracts.ts";
 
@@ -114,6 +115,21 @@ export function assetTotals(assets: SavingsAsset[]) {
   const totals = { fixed: 0, liquid: 0 };
   for (const asset of assets) totals[asset.kind] += asset.amountCents;
   return { ...totals, total: totals.fixed + totals.liquid };
+}
+
+export function summarizeLoans(loans: SavingsLoan[]) {
+  let total = 0;
+  let remaining = 0;
+  let monthly = 0;
+  const rows = loans.map((loan) => {
+    const balance = loan.amountCents - loan.repaidCents;
+    const due = Math.min(balance, loan.monthlyCents);
+    total += loan.amountCents;
+    remaining += balance;
+    monthly += due;
+    return { loan, balance, due };
+  });
+  return { total, remaining, monthly, rows };
 }
 
 export function summarizeMonth(

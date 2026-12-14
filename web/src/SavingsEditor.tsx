@@ -19,6 +19,7 @@ import {
   SAVINGS_NOTE_LIMIT,
   type SavingsAsset,
   type SavingsEntry,
+  type SavingsLoan,
   type SavingsSalary,
   type SavingsRule,
 } from "../../shared/contracts";
@@ -34,6 +35,7 @@ export type SavingsEditorTarget =
   | { type: "entries"; item?: undefined; date: string; salaryCents: number }
   | { type: "rules"; item?: SavingsRule }
   | { type: "assets"; item?: SavingsAsset }
+  | { type: "loans"; item?: SavingsLoan }
   | { type: "salary"; item?: SavingsSalary };
 
 const expenseOptions = EXPENSE_CATEGORIES.map((value) => ({
@@ -64,6 +66,7 @@ export default function SavingsEditor({
   const preset = target.type === "entries" && !target.item ? target : undefined;
   const entry = type === "entries" ? item : undefined;
   const asset = type === "assets" ? item : undefined;
+  const loan = type === "loans" ? item : undefined;
   const rule = type === "rules" ? item : undefined;
   const [frequency, setFrequency] = useState<SavingsRule["frequency"]>(
     rule?.frequency ?? "daily",
@@ -92,7 +95,13 @@ export default function SavingsEditor({
   const [note, setNote] = useState(
     rule && rule.name !== rule.category ? rule.name : (entry?.note ?? ""),
   );
-  const [name, setName] = useState(asset?.name ?? "");
+  const [name, setName] = useState(asset?.name ?? loan?.name ?? "");
+  const [monthly, setMonthly] = useState(
+    loan ? (loan.monthlyCents / 100).toFixed(2) : "",
+  );
+  const [repaid, setRepaid] = useState(
+    loan ? (loan.repaidCents / 100).toFixed(2) : "",
+  );
   const [payday, setPayday] = useState(
     type === "salary" && item ? String(item.payday) : "",
   );
@@ -103,8 +112,16 @@ export default function SavingsEditor({
   const label = {
     salary: "工资设置",
     assets: "存款",
+    loans: "贷款",
     entries: "收支",
     rules: "固定开支",
+  }[type];
+  const amountLabel = {
+    salary: "到手月薪",
+    assets: "当前余额",
+    loans: "应还总额",
+    rules: "常用金额",
+    entries: "金额",
   }[type];
   const title =
     type === "salary"
@@ -138,32 +155,49 @@ export default function SavingsEditor({
       setAmountError(error);
       return;
     }
+    let loanFields;
+    if (!remove && type === "loans") {
+      const payment = readAmount(monthly);
+      const paid = readAmount(repaid.trim() || "0", true);
+      if (payment.amountCents === undefined)
+        return setError("每月应还金额无效，" + payment.error);
+      if (paid.amountCents === undefined)
+        return setError("累计已还金额无效，" + paid.error);
+      if (amountCents && payment.amountCents > amountCents)
+        return setError("每月应还不能超过应还总额");
+      if (amountCents && paid.amountCents > amountCents)
+        return setError("累计已还不能超过应还总额");
+      loanFields = {
+        name,
+        monthlyCents: payment.amountCents,
+        repaidCents: paid.amountCents,
+      };
+    }
     setError("");
     setSaving(true);
     try {
-      const fields =
-        type === "salary"
-          ? { payday: Number(payday) }
-          : type === "rules"
-            ? {
-                name: note.trim() || category,
-                frequency,
-                startDate: date,
-                category,
-                amountOptions,
-              }
-            : type === "assets"
-              ? { name, kind: fixed ? "fixed" : "liquid" }
-              : {
-                  category,
-                  note,
-                  date,
-                  kind: income
-                    ? "income"
-                    : entry?.kind === "fixed"
-                      ? "fixed"
-                      : "variable",
-                };
+      const fields = {
+        salary: { payday: Number(payday) },
+        rules: {
+          name: note.trim() || category,
+          frequency,
+          startDate: date,
+          category,
+          amountOptions,
+        },
+        assets: { name, kind: fixed ? "fixed" : "liquid" },
+        loans: loanFields,
+        entries: {
+          category,
+          note,
+          date,
+          kind: income
+            ? "income"
+            : entry?.kind === "fixed"
+              ? "fixed"
+              : "variable",
+        },
+      }[type];
       await request<void>(path, {
         method: remove ? "DELETE" : item ? "PUT" : "POST",
         body: jsonBody({
@@ -200,7 +234,7 @@ export default function SavingsEditor({
           ? "删除设置后，已记录的工资仍会保留。"
           : type === "rules"
             ? `删除「${rule?.name}」后，待记项目会移除，已入账的收支保留。`
-            : `${entry ? entry.date + " " + entry.category : asset?.name} · ${money(item.amountCents)}，删除后无法恢复。`
+            : `${type === "entries" ? item.date + " " + item.category : item.name} · ${money(item.amountCents)}，删除后无法恢复。`
       }
       action="确认删除"
       busy={saving}
@@ -254,14 +288,18 @@ export default function SavingsEditor({
               </ToggleGroup>
             )}
             {type === "rules" && categoryField}
-            {type === "assets" && (
+            {(type === "assets" || type === "loans") && (
               <Field>
-                <FieldLabel htmlFor="savings-name">存款名称</FieldLabel>
+                <FieldLabel htmlFor="savings-name">
+                  {type === "loans" ? "贷款平台" : "存款名称"}
+                </FieldLabel>
                 <Input
                   id="savings-name"
                   data-autofocus
                   value={name}
-                  placeholder="工行定期、日常账户等"
+                  placeholder={
+                    type === "loans" ? "平台或银行名称" : "工行定期、日常账户等"
+                  }
                   maxLength={SAVINGS_NAME_LIMIT}
                   required
                   onChange={(e) => setName(e.target.value)}
@@ -270,19 +308,14 @@ export default function SavingsEditor({
             )}
             <Field data-invalid={!!amountError}>
               <FieldLabel htmlFor="savings-amount">
-                {type === "salary"
-                  ? "到手月薪"
-                  : type === "assets"
-                    ? "当前余额"
-                    : type === "rules"
-                      ? "常用金额"
-                      : "金额"}
-                （元）
+                {amountLabel}（元）
               </FieldLabel>
               <div className="flex gap-2">
                 <Input
                   id="savings-amount"
-                  data-autofocus={type !== "assets" || undefined}
+                  data-autofocus={
+                    (type !== "assets" && type !== "loans") || undefined
+                  }
                   value={amount}
                   placeholder={type === "rules" ? "例如 10、15、20" : "0.00"}
                   autoComplete="off"
@@ -351,7 +384,42 @@ export default function SavingsEditor({
                 </>
               )}
               {amountError && <FieldError>{amountError}</FieldError>}
+              {type === "loans" && (
+                <FieldDescription>
+                  填写平台账单上的全部应还金额，含本金、利息和费用。
+                </FieldDescription>
+              )}
             </Field>
+            {type === "loans" && (
+              <>
+                <Field>
+                  <FieldLabel htmlFor="loan-monthly">每月应还（元）</FieldLabel>
+                  <Input
+                    id="loan-monthly"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    value={monthly}
+                    required
+                    onChange={(e) => setMonthly(e.target.value)}
+                  />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor="loan-repaid">
+                    累计已还（元，选填）
+                  </FieldLabel>
+                  <Input
+                    id="loan-repaid"
+                    inputMode="decimal"
+                    placeholder="0.00"
+                    value={repaid}
+                    onChange={(e) => setRepaid(e.target.value)}
+                  />
+                  <FieldDescription>
+                    还款后手动更新累计已还，收支明细需单独记账。
+                  </FieldDescription>
+                </Field>
+              </>
+            )}
             {type === "rules" && (
               <>
                 <Field>

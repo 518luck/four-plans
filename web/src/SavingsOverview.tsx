@@ -1,5 +1,6 @@
 import {
   ChartPie,
+  CreditCard,
   PiggyBank,
   ArrowDownLeft,
   ArrowUpRight,
@@ -9,8 +10,13 @@ import {
   Wallet,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { SavingsAsset } from "../../shared/contracts";
-import { assetTotals, money, type MonthSummary } from "./savings";
+import type { SavingsAsset, SavingsLoan } from "../../shared/contracts";
+import {
+  assetTotals,
+  money,
+  summarizeLoans,
+  type MonthSummary,
+} from "./savings";
 
 export function MonthOverview({ summary }: { summary: MonthSummary }) {
   const {
@@ -106,6 +112,82 @@ export function SpendingCategories({ summary }: { summary: MonthSummary }) {
           </div>
         );
       })}
+    </section>
+  );
+}
+
+export function SavingsLoans({
+  loans,
+  onOpen,
+}: {
+  loans: SavingsLoan[];
+  onOpen: (loan?: SavingsLoan) => void;
+}) {
+  const { total, remaining, monthly, rows } = summarizeLoans(loans);
+  return (
+    <section>
+      <header className="flex items-center justify-between gap-2">
+        <h2 className="savings-section-title">
+          <CreditCard aria-hidden="true" />
+          我的贷款
+        </h2>
+        <Button variant="ghost" size="sm" onClick={() => onOpen()}>
+          <Plus data-icon="inline-start" />
+          添加贷款
+        </Button>
+      </header>
+      {rows.length === 0 ? (
+        <p className="text-sm text-secondary-foreground">
+          按平台记录贷款，查看剩余待还和每月应还。
+        </p>
+      ) : (
+        <>
+          <dl className="savings-metrics">
+            <div>
+              <dt>应还总额</dt>
+              <dd>{money(total)}</dd>
+            </div>
+            <div>
+              <dt>剩余待还</dt>
+              <dd>{money(remaining)}</dd>
+            </div>
+            <div>
+              <dt>每月应还</dt>
+              <dd className="savings-expense">{money(monthly)}</dd>
+            </div>
+          </dl>
+          <div>
+            {rows.map(({ loan, balance, due }) => (
+              <button
+                key={loan.id}
+                type="button"
+                className="savings-row"
+                onClick={() => onOpen(loan)}
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="font-medium">{loan.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    总额 {money(loan.amountCents)}
+                  </span>
+                </span>
+                <span className="flex max-w-1/2 flex-col gap-1 text-right">
+                  <span className="font-medium">
+                    {!balance
+                      ? "已结清"
+                      : (due < loan.monthlyCents ? "尾款 " : "每月 ") +
+                        money(due)}
+                  </span>
+                  <span className="text-xs text-muted-foreground">
+                    待还 {money(balance)}
+                  </span>
+                </span>
+                <ChevronRight size={15} aria-hidden="true" />
+                <span className="sr-only">编辑贷款</span>
+              </button>
+            ))}
+          </div>
+        </>
+      )}
     </section>
   );
 }
