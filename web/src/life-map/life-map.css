@@ -427,13 +427,15 @@
   border-radius: 8px;
 }
 .festival-month .rc-picker-date-panel .rc-picker-cell button {
+  /* Reserve space for the page and calendar headers, row gaps and bottom inset. */
+  max-height: max(56px, (100dvh - 300px) / 6);
   display: flex;
   position: relative;
   flex-direction: column;
   align-items: flex-start;
   justify-content: flex-start;
-  gap: 5px;
-  padding: clamp(6px, 1cqw, 14px);
+  gap: clamp(2px, 1dvh - 5px, 5px);
+  padding: clamp(5px, 3dvh - 14px, 14px) clamp(6px, 1cqw, 14px);
 }
 .festival-month .rc-picker-cell-today button {
   box-shadow: none;
