@@ -5,6 +5,7 @@ import {
   calendarLabels,
   festivalMarkers,
 } from "../src/life-map/almanac.ts";
+import { almanac, almanacSource } from "../src/life-map/almanacData.ts";
 import { dayNumber, isoDate } from "../src/life-map/geometry.ts";
 import notices from "../src/life-map/holidayData.json" with { type: "json" };
 
@@ -18,7 +19,9 @@ test("lunar festivals use regular months, including a 29-day New Year's Eve", ()
     ["2027-06-09", "五月初五", "端午节"],
     ["2027-09-15", "八月十五", "中秋节"],
     ["2025-07-25", "闰六月初一"],
-    ["2033-12-22", "闰十一月初一"],
+    ["2028-01-26", "正月初一", "春节"],
+    ["2028-02-29", "二月初五"],
+    ["1912-10-10", "九月初一"],
     ["2009-06-27", "闰五月初五"],
   ]) {
     const entry = almanacDay(iso);
@@ -44,15 +47,39 @@ test("names agree on the calendar and map, including coincident festivals", () =
   ]);
 });
 
-test("tables cover entire years and never extrapolate lunar days", () => {
-  assert.equal(almanacDay("1900-12-31").lunar, "");
-  assert.equal(almanacDay("2101-01-01").lunar, "");
-  for (let year = 1901; year <= 2100; year++) {
+test("use Purple Mountain's Beijing dates, not historical footnotes", () => {
+  assert.equal(new URL(almanacSource).hostname, "pmo.cas.cn");
+  assert.equal(almanacDay("1824-08-07").term, "立秋");
+  assert.equal(almanacDay("1928-06-21").term, "");
+  assert.deepEqual(calendarLabels(almanacDay("1928-06-22"), []), [
+    "端午节",
+    "夏至",
+  ]);
+  assert.equal(almanacDay("2028-02-19").term, "雨水");
+});
+
+test("stop at the published February, leaving Gregorian and personal entries intact", () => {
+  const last = Number(Object.keys(almanac).at(-1));
+  assert.ok(last >= 2028);
+  assert.equal(almanacDay("1820-12-31").lunar, "");
+  assert.equal(almanacDay("1821-01-01").lunar, "十一月廿七");
+  assert.deepEqual(almanacDay(last + "-03-01"), {
+    lunar: "",
+    short: "",
+    term: "",
+    festivals: [],
+  });
+  assert.deepEqual(calendarLabels(almanacDay(last + "-05-01"), ["纪念日"]), [
+    "劳动节",
+    "纪念日",
+  ]);
+  assert.equal(almanacDay(last + 1 + "-01-01").lunar, "");
+  for (let year = 1821; year <= last; year++) {
     const terms = new Set();
     const dates = [];
     for (
       let n = dayNumber(year + "-01-01");
-      n < dayNumber(year + 1 + "-01-01");
+      n < dayNumber(year === last ? year + "-03-01" : year + 1 + "-01-01");
       n++
     ) {
       const { term, festivals, short } = almanacDay(isoDate(n));
@@ -61,7 +88,7 @@ test("tables cover entire years and never extrapolate lunar days", () => {
       if (festivals.includes("春节") || festivals.includes("除夕"))
         dates.push(n);
     }
-    assert.equal(terms.size, 24, String(year));
+    assert.equal(terms.size, year === last ? 4 : 24, String(year));
     assert.deepEqual(dates, [dates[0], dates[0] + 1], String(year));
   }
 });

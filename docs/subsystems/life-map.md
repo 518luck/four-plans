@@ -22,7 +22,8 @@
 
 ### 历法和放假安排
 
-- [内置历法](../../web/src/life-map/almanac.ts)按北京时间的公历日期查[香港天文台对照表](https://www.hko.gov.hk/sc/gts/time/conversion.htm)。运行 `node scripts/update-almanac.mjs` 从逐日原表[重新生成](../../scripts/update-almanac.mjs) 1901 至 2100 年的农历月首和节气日期，范围外不推算农历或节气。农历节日只匹配正月、五月等常规月份，除夕取正月初一前一天，清明按节气确定。同日节日可并列。画卷轴线标节日，悬停和快速选日还可查看节气。
+- [内置历法](../../web/src/life-map/almanac.ts)按北京时间的公历日期查询[中国科学院紫金山天文台历书](https://pmo.cas.cn/xwdt2019/kpdt2019/202203/t20220309_6386774.html)。农历和节气仅使用该台数据。历史合订本《1821—2026 年日历》保留当年历书中的农历日期，节气采用正文的北京时间日期。自 2027 年起使用年度《日历资料》，最新一册附次年 1、2 月。当前收录至 2028 年 2 月 29 日，超出范围显示收录时段，保留公历节日、个人记录和放假调休，不推算农历或节气。
+- 新历书发布后，在仓库根目录运行 `node scripts/update-almanac.mjs`。[更新脚本](../../scripts/update-almanac.mjs)用前端已有的 PDF.js 读取合订本及官网目录中的年度资料，检查农历日序、跨年衔接、月份天数和节气顺序。全部校验通过后才写入[本地历表](../../web/src/life-map/almanacData.ts)，随前端发布。客户端无需下载历书。农历节日只匹配正月、五月等常规月份，除夕取正月初一前一天，清明按节气确定。同日节日可并列。画卷轴线标节日，悬停和快速选日还可查看节气。
 - [放假安排](../../web/src/life-map/useHolidaySchedule.ts)只在打开月历或切换所需年份时按需同步，十二月还核对次年元旦通知，一月兼顾上年日期。登录后调用 `GET /api/life-map/holidays?year=YYYY`，只发送年份。[Worker](../../cloudflare/src/holidaySchedule.ts)从 [holiday-cn](https://github.com/NateScarlet/holiday-cn) 找到公告链接，直接读取中国政府网的国务院办公厅年度通知，核对年份、七个节日、休假区间和补班日期。两边每个日期和休班属性一致才返回公告网址、放假及补班日期，浏览器可缓存六小时。公告里的连休起点与节日当天分别显示。
 - 2008 年以前、北京时间次年之后或年度文件不存在时返回 `null`。公告源不可用、格式无法核实或日期冲突返回 502。前端内置[已核实的年度通知数据](../../web/src/life-map/holidayData.json)，过去年份优先读存档。本年和次年核对失败时标明使用存档，没有存档就不标休班。运行 `node --experimental-strip-types scripts/update-holidays.mjs` [重新核对并更新存档](../../scripts/update-holidays.mjs)。系统日期和放假安排不写入个人节日表，不随账号导出。
 
@@ -57,7 +58,7 @@
 
 ## 验证
 
-用[历法测试](../../web/test/life-map-almanac.test.mjs)检查对照表边界、闰月、不同长度的腊月、双节同日、清明和跨年假期。用[公告核对测试](../../cloudflare/test/holiday-schedule.test.mjs)检查错误来源、错年、错日、缺失、冲突和缓存。浏览器对照 2027 年通知检查 2 月 5 日除夕放假、6 日春节和 14 日补班，断网时核对存档提示，未核实年份无推测标记。
+用[历法测试](../../web/test/life-map-almanac.test.mjs)检查合订本和年度资料衔接、历史节气脚注、收录范围边界、闰月、不同长度的腊月、双节同日、清明和跨年假期。用[公告核对测试](../../cloudflare/test/holiday-schedule.test.mjs)检查错误来源、错年、错日、缺失、冲突和缓存。浏览器对照 2027 年通知检查 2 月 5 日除夕放假、6 日春节和 14 日补班，断网时核对存档提示，未核实年份无推测标记。
 
 用[节日测试](../../web/test/life-map-festivals.test.mjs)核对跨年、闰日、同日多项、素材开关及画卷定位。用[接口测试](../../cloudflare/test/life-map.test.mjs)检查升级、导出、无效素材和过期写入。在桌面和手机上从两个入口打开节日日历，选日添加带素材的节日，刷新、编辑改期、跨年查看、跳转画卷并删除。确认表单日期输入框按 Esc 只关闭内层月历，小旗和地点数据不变。
 

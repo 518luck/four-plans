@@ -9,6 +9,7 @@ import { useDisabledScenery } from "./useDisabledScenery";
 import { SceneryPrint, assetName } from "./SceneryPrint";
 import { festivalsOn } from "./festivals";
 import { almanacDay, calendarLabels } from "./almanac";
+import { almanacRange, almanacSource } from "./almanacData";
 import { useHolidaySchedule } from "./useHolidaySchedule";
 import FestivalDialog from "./FestivalDialog";
 import { dayNumber } from "./geometry";
@@ -143,17 +144,10 @@ export default function FestivalCalendar({
             }}
           />
           <div className="festival-sources">
-            {info.lunar ? (
-              <a
-                href="https://www.hko.gov.hk/sc/gts/time/conversion.htm"
-                target="_blank"
-                rel="noreferrer"
-              >
-                农历与节气 · 香港天文台
-              </a>
-            ) : (
-              <span>农历与节气仅覆盖 1901 至 2100 年</span>
-            )}
+            <a href={almanacSource} target="_blank" rel="noreferrer">
+              农历与节气 · 紫金山天文台
+            </a>
+            {!info.lunar && <span>农历与节气已收录 {almanacRange}</span>}
             {source && (
               <a href={source} target="_blank" rel="noreferrer">
                 放假调休 · 国务院办公厅通知

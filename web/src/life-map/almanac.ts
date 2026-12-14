@@ -1,14 +1,7 @@
 import { almanac } from "./almanacData.ts";
 import { dayNumber, isoDate } from "./geometry.ts";
+import { lunarDays, solarTerms } from "./almanacNames.ts";
 
-const solarTerms =
-  "小寒 大寒 立春 雨水 惊蛰 春分 清明 谷雨 立夏 小满 芒种 夏至 小暑 大暑 立秋 处暑 白露 秋分 寒露 霜降 立冬 小雪 大雪 冬至".split(
-    " ",
-  );
-const lunarDays =
-  "初一 初二 初三 初四 初五 初六 初七 初八 初九 初十 十一 十二 十三 十四 十五 十六 十七 十八 十九 二十 廿一 廿二 廿三 廿四 廿五 廿六 廿七 廿八 廿九 三十".split(
-    " ",
-  );
 const fixed: Record<string, string> = {
   "01-01": "元旦",
   "05-01": "劳动节",
@@ -28,7 +21,10 @@ export function almanacDay(iso: string) {
   const year = Number(iso.slice(0, 4));
   const festivals = fixed[iso.slice(5)] ? [fixed[iso.slice(5)]] : [];
   const table = almanac[year];
-  if (!table) return { lunar: "", short: "", term: "", festivals };
+  // Annual editions include just January and February of the following year.
+  const first = (Number(iso.slice(5, 7)) - 1) * 2;
+  if (!table || first >= table.solar.length)
+    return { lunar: "", short: "", term: "", festivals };
 
   const offset = dayNumber(iso) - dayNumber(year + "-01-01");
   let index = table.months.length - 1;
@@ -40,7 +36,6 @@ export function almanacDay(iso: string) {
   const eve = next?.[1] === "正月" && next[0] === offset + 1;
   const name = eve ? "除夕" : traditional[lunar];
   if (name) festivals.push(name);
-  const first = (Number(iso.slice(5, 7)) - 1) * 2;
   const day = Number(iso.slice(8));
   const term =
     table.solar[first] === day
