@@ -237,6 +237,50 @@ test("0057 retains all three original kinds, sleep uniqueness, IDs, versions and
   );
 });
 
+test("stale edits and deletes cannot reach IDs recycled by 0057", async (t) => {
+  const f = await fixture(t, {}, 56);
+  await f.setup();
+  // 旧版写入使用数据库默认版本。删掉尾部两行，重建表时自增序号会回退。
+  const legacyMeal = (food) =>
+    f.db
+      .prepare(
+        "INSERT INTO health_records(date,time,kind,details) VALUES(?,'08:30','meal',?)",
+      )
+      .bind(date, JSON.stringify({ meal: "早餐", food }))
+      .run();
+  await legacyMeal("保留");
+  await legacyMeal("已删甲");
+  await legacyMeal("已删乙");
+  const [kept, a, b] = await read(f);
+  await write(f, "DELETE", { version: a.version }, a.id);
+  await write(f, "DELETE", { version: b.version }, b.id);
+  const migrate = async (name) =>
+    applyMigration(
+      f.db,
+      await readFile(new URL("../migrations/" + name, import.meta.url), "utf8"),
+    );
+  await migrate("0057_health_dimensions.sql");
+  await legacyMeal("升级后新增");
+  await migrate("0058_health_record_versions.sql");
+  await write(f, "POST", meal);
+  const current = await read(f);
+  assert.deepEqual(
+    current.map((r) => r.id),
+    [kept.id, a.id, b.id],
+  );
+  assert.deepEqual(
+    current.map((r) => r.food),
+    ["保留", "升级后新增", meal.food],
+  );
+  for (const { id, version } of [a, b]) {
+    await write(f, "PUT", { ...meal, food: "旧窗口", version }, id, 409);
+    await write(f, "DELETE", { version }, id, 409);
+  }
+  assert.deepEqual(await read(f), current);
+  await write(f, "PUT", { ...meal, version: current[0].version }, kept.id);
+  await write(f, "DELETE", { version: current[1].version }, a.id);
+});
+
 test("all additional health forms round-trip, update, and delete using their own version", async (t) => {
   const f = await fixture(t);
   await f.setup();

@@ -43,6 +43,8 @@
 
 [共享类型和选项](../../shared/health.ts) 由表单和 [healthRoute](../../cloudflare/src/health.ts) 使用。[Worker](../../cloudflare/src/index.ts) 先校验会话，再访问 [0056 迁移](../../cloudflare/migrations/0056_health_records.sql) 创建的独立表 `health_records`。[0057 迁移](../../cloudflare/migrations/0057_health_dimensions.sql) 重建表以扩展类型约束，逐行保留 ID、版本和记录内容，并重建日期索引与单日睡眠唯一索引。日期、时分、类型、版本和 ID 单独存储，分类字段经校验后以 JSON 保存。健康记录不进入计划导出、聊天或多云记忆。公开的服务探活接口 `GET /api/health` 保持独立。
 
+0057 重建表时可能复用之前已删除的尾部 ID。[0058 迁移](../../cloudflare/migrations/0058_health_record_versions.sql)给现有版本加上迁移时的毫秒时间戳，新记录以创建时的毫秒时间戳为初始版本，编辑仍递增 1。旧页面持有的版本号应触发 409，重新打开记录后可正常操作。迁移不改 ID 和正文。
+
 | 方法与路径 | 行为 |
 | --- | --- |
 | `GET /api/health-reading/library` | 登录后读取打包的 17 份中文原文，响应禁止缓存 |

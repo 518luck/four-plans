@@ -186,9 +186,9 @@ export async function healthRoute(
           .bind(...fields, id, integer(body.version))
       : db
           .prepare(
-            "INSERT INTO health_records(date,time,details,kind) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+            "INSERT INTO health_records(date,time,details,kind,version) VALUES(?,?,?,?,?) ON CONFLICT DO NOTHING",
           )
-          .bind(...fields);
+          .bind(...fields, now.getTime());
   } else throw new HttpError(404, "接口不存在", "not_found");
   const result = await statement.run();
   if (!result.meta.changes)
