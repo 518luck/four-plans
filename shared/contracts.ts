@@ -764,6 +764,7 @@ export interface SavingsLoan {
   name: string;
   amountCents: number;
   monthlyCents: number;
+  dueDay: number | null;
   repaidCents: number;
 }
 

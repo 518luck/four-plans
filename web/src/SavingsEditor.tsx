@@ -99,6 +99,7 @@ export default function SavingsEditor({
   const [monthly, setMonthly] = useState(
     loan ? (loan.monthlyCents / 100).toFixed(2) : "",
   );
+  const [dueDay, setDueDay] = useState(String(loan?.dueDay ?? ""));
   const [repaid, setRepaid] = useState(
     loan ? (loan.repaidCents / 100).toFixed(2) : "",
   );
@@ -170,6 +171,7 @@ export default function SavingsEditor({
       loanFields = {
         name,
         monthlyCents: payment.amountCents,
+        dueDay: Number(dueDay),
         repaidCents: paid.amountCents,
       };
     }
@@ -392,17 +394,40 @@ export default function SavingsEditor({
             </Field>
             {type === "loans" && (
               <>
-                <Field>
-                  <FieldLabel htmlFor="loan-monthly">每月应还（元）</FieldLabel>
-                  <Input
-                    id="loan-monthly"
-                    inputMode="decimal"
-                    placeholder="0.00"
-                    value={monthly}
-                    required
-                    onChange={(e) => setMonthly(e.target.value)}
-                  />
-                </Field>
+                <FieldGroup className="grid grid-cols-2 gap-3 max-[370px]:grid-cols-1">
+                  <Field>
+                    <FieldLabel htmlFor="loan-monthly">
+                      每月应还（元）
+                    </FieldLabel>
+                    <Input
+                      id="loan-monthly"
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      value={monthly}
+                      required
+                      onChange={(e) => setMonthly(e.target.value)}
+                    />
+                  </Field>
+                  <Field>
+                    <FieldLabel htmlFor="loan-due-day">
+                      每月还款日（号）
+                    </FieldLabel>
+                    <Input
+                      id="loan-due-day"
+                      type="number"
+                      min={1}
+                      max={31}
+                      inputMode="numeric"
+                      placeholder="1–31"
+                      required
+                      value={dueDay}
+                      onChange={(e) => setDueDay(e.target.value)}
+                    />
+                  </Field>
+                </FieldGroup>
+                <FieldDescription>
+                  当月没有这一天时，按月末还款。
+                </FieldDescription>
                 <Field>
                   <FieldLabel htmlFor="loan-repaid">
                     累计已还（元，选填）

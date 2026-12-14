@@ -117,6 +117,14 @@ export function assetTotals(assets: SavingsAsset[]) {
   return { ...totals, total: totals.fixed + totals.liquid };
 }
 
+export function loanDueLabel(day: number | null, month: string) {
+  if (day === null) return "未设置还款日";
+  const last = daysInMonth(month);
+  return day > last
+    ? `每月 ${day} 号还款（本月 ${last} 号）`
+    : `每月 ${day} 号还款`;
+}
+
 export function summarizeLoans(loans: SavingsLoan[]) {
   let total = 0;
   let remaining = 0;

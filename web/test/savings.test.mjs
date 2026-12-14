@@ -4,6 +4,7 @@ import {
   assetTotals,
   daysInMonth,
   groupByDay,
+  loanDueLabel,
   matchesEntryFilter,
   money,
   parseCents,
@@ -48,6 +49,15 @@ test("quick entry and editing require positive amounts while a deposit may have 
     assert.match(result.error, /0\.01/);
     assert.equal(result.amountCents, undefined);
   }
+});
+
+test("monthly loan dates preserve the agreed day and show short-month adjustments", () => {
+  assert.equal(loanDueLabel(null, "2026-12"), "未设置还款日");
+  assert.equal(loanDueLabel(1, "2026-12"), "每月 1 号还款");
+  assert.equal(loanDueLabel(31, "2026-12"), "每月 31 号还款");
+  assert.equal(loanDueLabel(31, "2026-04"), "每月 31 号还款（本月 30 号）");
+  assert.equal(loanDueLabel(29, "2027-02"), "每月 29 号还款（本月 28 号）");
+  assert.equal(loanDueLabel(31, "2028-02"), "每月 31 号还款（本月 29 号）");
 });
 
 test("loan totals cap the final payment and exclude settled loans from monthly dues", () => {

@@ -97,7 +97,7 @@ async function loadSavings(
       db
         .prepare(
           `SELECT id, name, amount_cents AS amountCents, monthly_cents AS monthlyCents,
-       repaid_cents AS repaidCents, version FROM savings_loans ORDER BY id DESC`,
+       due_day AS dueDay, repaid_cents AS repaidCents, version FROM savings_loans ORDER BY id DESC`,
         )
         .all<SavingsLoan>(),
       db
@@ -303,6 +303,7 @@ async function saveLoan(db: DB, request: Request, id?: number) {
     "name",
     "amountCents",
     "monthlyCents",
+    "dueDay",
     "repaidCents",
     ...(id ? ["version"] : []),
   ]);
@@ -311,24 +312,32 @@ async function saveLoan(db: DB, request: Request, id?: number) {
     bad(`贷款平台需要 1–${SAVINGS_NAME_LIMIT} 个字`);
   const amount = cents(body.amountCents);
   const monthly = cents(body.monthlyCents);
+  const dueDay = body.dueDay;
+  if (
+    typeof dueDay !== "number" ||
+    !Number.isInteger(dueDay) ||
+    dueDay < 1 ||
+    dueDay > 31
+  )
+    return bad("还款日需要在 1–31 号之间");
   const repaid = cents(
     body.repaidCents === undefined ? 0 : body.repaidCents,
     true,
   );
   if (monthly > amount) bad("每月应还不能超过应还总额");
   if (repaid > amount) bad("累计已还不能超过应还总额");
-  const values = [name, amount, monthly, repaid, randomToken(16)];
+  const values = [name, amount, monthly, dueDay, repaid, randomToken(16)];
   return id
     ? db
         .prepare(
           `UPDATE savings_loans SET name=?, amount_cents=?, monthly_cents=?,
-           repaid_cents=?, version=? WHERE id=? AND version=?`,
+           due_day=?, repaid_cents=?, version=? WHERE id=? AND version=?`,
         )
         .bind(...values, id, text(body.version))
     : db
         .prepare(
-          `INSERT INTO savings_loans(name, amount_cents, monthly_cents, repaid_cents, version)
-           VALUES(?, ?, ?, ?, ?)`,
+          `INSERT INTO savings_loans(name, amount_cents, monthly_cents, due_day, repaid_cents, version)
+           VALUES(?, ?, ?, ?, ?, ?)`,
         )
         .bind(...values);
 }

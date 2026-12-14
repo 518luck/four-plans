@@ -175,6 +175,7 @@ export default function SavingsPage({
               />
               <SavingsLoans
                 loans={state.loans}
+                currentMonth={currentMonth}
                 onOpen={(item) => setEditor({ type: "loans", item })}
               />
               <SpendingCategories summary={summary} />

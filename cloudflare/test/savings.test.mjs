@@ -120,9 +120,16 @@ test("savings requires a session and keeps the ledger separate from deposits, sa
 
 test("loans persist across months without changing the ledger or deposits", async (t) => {
   const f = await fixture(t);
-  const loan = { name: "平台甲", amountCents: 123456, monthlyCents: 12346 };
+  const loan = {
+    name: "平台甲",
+    amountCents: 123456,
+    monthlyCents: 12346,
+    dueDay: 31,
+  };
   await write(f, "POST", "/loans", loan, 401);
   await f.setup();
+  for (const dueDay of [undefined, null, 0, 32, 1.5, "15"])
+    await write(f, "POST", "/loans", { ...loan, dueDay }, 400);
   for (const patch of [
     { name: " " },
     { name: "借".repeat(33) },
@@ -160,12 +167,15 @@ test("loans persist across months without changing the ledger or deposits", asyn
   const edit = {
     ...loan,
     version: loans[1].version,
+    dueDay: 1,
     repaidCents: loan.amountCents,
   };
+  await write(f, "PUT", path, { ...edit, dueDay: 32 }, 400);
   await write(f, "PUT", path, edit);
   await write(f, "PUT", path, edit, 409);
   await write(f, "DELETE", path, { version: edit.version }, 409);
   const settled = (await read(f)).loans[1];
+  assert.equal(settled.dueDay, 1);
   assert.equal(settled.repaidCents, loan.amountCents);
   await write(f, "DELETE", path, { version: settled.version });
   assert.deepEqual(await read(f), { ...before, loans: [loans[0]] });
@@ -306,8 +316,31 @@ test("adding the savings tables preserves an existing account and its plans", as
       "utf8",
     ),
   );
+  await f.db
+    .prepare(
+      `INSERT INTO savings_loans(name, amount_cents, monthly_cents, repaid_cents, version)
+     VALUES ('原有贷款', 10000, 1000, 2000, 'original')`,
+    )
+    .run();
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0055_savings_loan_due_day.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const upgraded = await read(f);
-  assert.deepEqual(upgraded.loans, []);
+  const { id, ...loan } = upgraded.loans[0];
+  assert.deepEqual(loan, {
+    name: "原有贷款",
+    amountCents: 10000,
+    monthlyCents: 1000,
+    repaidCents: 2000,
+    version: "original",
+    dueDay: null,
+  });
+  await write(f, "PUT", "/loans/" + id, { ...loan, dueDay: 15 });
+  assert.equal((await read(f)).loans[0].dueDay, 15);
   assert.equal(upgraded.assets[0].amountCents, asset.amountCents);
   assert.deepEqual(
     upgraded.entries.map((e) => e.kind),

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import type { SavingsAsset, SavingsLoan } from "../../shared/contracts";
 import {
   assetTotals,
+  loanDueLabel,
   money,
   summarizeLoans,
   type MonthSummary,
@@ -118,9 +119,11 @@ export function SpendingCategories({ summary }: { summary: MonthSummary }) {
 
 export function SavingsLoans({
   loans,
+  currentMonth,
   onOpen,
 }: {
   loans: SavingsLoan[];
+  currentMonth: string;
   onOpen: (loan?: SavingsLoan) => void;
 }) {
   const { total, remaining, monthly, rows } = summarizeLoans(loans);
@@ -165,7 +168,14 @@ export function SavingsLoans({
                 onClick={() => onOpen(loan)}
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-1">
-                  <span className="font-medium">{loan.name}</span>
+                  <span className="flex flex-wrap items-baseline gap-x-2">
+                    <span className="font-medium">{loan.name}</span>
+                    {balance > 0 && (
+                      <span className="text-xs text-secondary-foreground">
+                        {loanDueLabel(loan.dueDay, currentMonth)}
+                      </span>
+                    )}
+                  </span>
                   <span className="text-xs text-muted-foreground">
                     总额 {money(loan.amountCents)}
                   </span>
