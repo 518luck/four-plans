@@ -99,6 +99,7 @@ import SidebarQuickRail, {
   otherNavigationPlaceholders,
   quitFollowupsNavigation,
   sceneryNavigation,
+  placesNavigation,
   workspaceNavigation,
   type View,
 } from "./SidebarQuickRail";
@@ -460,6 +461,7 @@ const linkedViews: readonly View[] = [
   "chat",
   "life-map",
   "life-map-assets",
+  "life-map-places",
   "savings",
 ];
 
@@ -475,7 +477,10 @@ export default function App() {
   const inOther = isOtherView(view);
   const [mapOpened, setMapOpened] = useState(view === "life-map");
   const hideMascot =
-    view === "savings" || view === "life-map" || view === "life-map-assets";
+    view === "savings" ||
+    view === "life-map" ||
+    view === "life-map-places" ||
+    view === "life-map-assets";
   const pageTitle = navigation.find(([key]) => key === view)![1];
   useEffect(() => {
     if (view !== "life-map-assets") setMapOpened(view === "life-map");
@@ -1219,6 +1224,7 @@ export default function App() {
                     : sceneryNavigation,
                   mobile,
                 )}
+                {item[0] === "life-map" && navButton(placesNavigation, mobile)}
               </div>
             </div>
           ) : (
@@ -1519,10 +1525,14 @@ export default function App() {
                 }
               />
             </LazySection>
-          ) : view === "life-map" || view === "life-map-assets" ? (
+          ) : view === "life-map" ||
+            view === "life-map-places" ||
+            view === "life-map-assets" ? (
             <>
-              {(view === "life-map" || mapOpened) && (
-                <div hidden={view !== "life-map"}>
+              {(view === "life-map" ||
+                view === "life-map-places" ||
+                mapOpened) && (
+                <div hidden={view === "life-map-assets"}>
                   <LazySection
                     fallback={
                       <div className="statistics-loading" role="status">
@@ -1531,6 +1541,8 @@ export default function App() {
                     }
                   >
                     <LifeMapPage
+                      showingPlaces={view === "life-map-places"}
+                      onNavigate={navigate}
                       username={session.user.username}
                       dark={theme === "dark"}
                       board={currentBoard}

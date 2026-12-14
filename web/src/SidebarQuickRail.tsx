@@ -18,6 +18,7 @@ import {
   HeartPulse,
   Layers,
   LogOut,
+  MapPin,
   MapPinned,
   Menu,
   PiggyBank,
@@ -52,6 +53,11 @@ export const quitFollowupsNavigation = [
   "回访记录",
   ClipboardList,
 ] as const;
+export const placesNavigation = [
+  "life-map-places",
+  "我的地点",
+  MapPin,
+] as const;
 export const sceneryNavigation = ["life-map-assets", "素材库", Layers] as const;
 export const navigation = [
   chat,
@@ -59,6 +65,7 @@ export const navigation = [
   ...otherNavigation,
   quitFollowupsNavigation,
   sceneryNavigation,
+  placesNavigation,
   settings,
 ] as const;
 export type View = (typeof navigation)[number][0];
@@ -70,6 +77,7 @@ export function isQuitView(view: View): view is QuitView {
 
 export function isOtherView(view: View) {
   return (
+    view === placesNavigation[0] ||
     view === sceneryNavigation[0] ||
     view === quitFollowupsNavigation[0] ||
     otherNavigation.some(([key]) => key === view)

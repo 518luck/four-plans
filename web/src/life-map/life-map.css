@@ -321,3 +321,10 @@
     padding: 6px 6px 10px;
   }
 }
+
+.life-map .place-segment {
+  position: absolute;
+  justify-content: flex-start;
+  padding-inline: 5px;
+  gap: 4px;
+}

@@ -19,7 +19,13 @@ import {
   saveMascotDiaryNote,
   savePersonalDiary,
 } from "./diaryNotes";
-import { deleteLifeMapFlag, loadLifeMap, saveLifeMapFlag } from "./lifeMap";
+import {
+  savePlace,
+  deletePlace,
+  deleteLifeMapFlag,
+  loadLifeMap,
+  saveLifeMapFlag,
+} from "./lifeMap";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   SKILL_PACKAGE_MAX_BYTES,
@@ -658,6 +664,19 @@ async function api(
   }
   if (path === "/api/life-map" && request.method === "GET")
     return json(await loadLifeMap(db));
+  if (path === "/api/life-map/places" && request.method === "POST")
+    return json(await savePlace(db, request), 201);
+  const place = /^\/api\/life-map\/places\/(\d+)$/.exec(path);
+  if (place) {
+    const id = Number(place[1]);
+    if (!Number.isSafeInteger(id) || id < 1) bad("地点编号无效");
+    if (request.method === "PUT") return json(await savePlace(db, request, id));
+    if (request.method === "DELETE") {
+      const { version } = await input(request, ["version"]);
+      await deletePlace(db, id, integer(version));
+      return new Response(null, { status: 204 });
+    }
+  }
   if (path === "/api/life-map/flags" && request.method === "POST")
     return json(await saveLifeMapFlag(db, request, now), 201);
   const flag = /^\/api\/life-map\/flags\/(\d+)$/.exec(path);

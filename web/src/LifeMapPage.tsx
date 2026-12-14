@@ -6,16 +6,20 @@ import {
   type Board,
   type LifeMap,
   type LifeMapFlag,
+  type LifeMapPlace,
   type MapPoint,
 } from "../../shared/contracts";
 import { ApiError, request, jsonBody } from "./api";
 import { byDate } from "./life-map/geometry";
+import { PlacesPage, PlaceDialog } from "./life-map/Places";
 import MapCanvas from "./life-map/MapCanvas";
 import FlagDialog from "./life-map/FlagDialog";
 import type { FlagChanges } from "./life-map/FlagForm";
 import "./life-map/life-map.css";
 
 type Props = {
+  showingPlaces: boolean;
+  onNavigate: (view: "life-map" | "life-map-places") => void;
   username: string;
   dark: boolean;
   board: Board | null;
@@ -26,12 +30,16 @@ type Props = {
 const mapPath = "/api/life-map";
 
 export default function LifeMapPage({
+  showingPlaces,
+  onNavigate,
   username,
   dark,
   board,
   onUnauthorized,
   onNotify,
 }: Props) {
+  const [editingPlace, editPlace] = useState<LifeMapPlace | "new" | null>(null);
+  const [jump, setJump] = useState<{ date: string }>();
   const [map, setMap] = useState<LifeMap>();
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
@@ -59,9 +67,9 @@ export default function LifeMapPage({
     if (changed) setRevision((n) => n + 1);
   });
   useEffect(() => {
-    if (busy || placing || selection) reading.current?.abort();
+    if (busy || placing || selection || editingPlace) reading.current?.abort();
     else refreshLinkedFlags();
-  }, [board, busy, placing, selection]);
+  }, [board, busy, placing, selection, editingPlace]);
 
   const reading = useRef<AbortController | null>(null);
   useEffect(() => {
@@ -82,6 +90,7 @@ export default function LifeMapPage({
   }, [onUnauthorized, revision]);
 
   function reload() {
+    editPlace(null);
     select(null);
     setPlacing(null);
     setMap(undefined);
@@ -105,7 +114,7 @@ export default function LifeMapPage({
       )
     );
 
-  const { flags } = map;
+  const { flags, places } = map;
   const target =
     typeof selection === "number"
       ? flags.find((item) => item.id === selection)
@@ -120,7 +129,7 @@ export default function LifeMapPage({
     const next = flag
       ? flags.map((item) => (item.id === flag.id ? saved : item))
       : [...flags, saved];
-    setMap({ flags: next.sort(byDate) });
+    setMap({ places, flags: next.sort(byDate) });
     if (!flag) select(saved.id);
     return saved;
   }
@@ -130,7 +139,7 @@ export default function LifeMapPage({
       method: "DELETE",
       body: jsonBody({ version: flag.version }),
     });
-    setMap({ flags: flags.filter((item) => item.id !== flag.id) });
+    setMap({ places, flags: flags.filter((item) => item.id !== flag.id) });
     select(null);
   }
 
@@ -160,82 +169,123 @@ export default function LifeMapPage({
   return (
     <section className="life-map" aria-label="人生地图">
       {readError}
-      <MapCanvas
-        username={username}
-        key={username}
-        dark={dark}
-        map={map}
-        busy={busy}
-        placing={placing}
-        onSelect={select}
-        onNotify={onNotify}
-        onCancel={() => setPlacing(null)}
-        onPlace={place}
-      />
-      {flags.length > 0 && (
-        <section className="map-stops" aria-label="我的足迹">
-          <h2>
-            <Route aria-hidden="true" />
-            我的足迹
-          </h2>
-          <ol>
-            {flags.map((flag) => (
-              <li key={flag.id}>
-                <Button
-                  variant="ghost"
-                  disabled={busy}
-                  className="map-stop"
-                  onClick={() => {
-                    setPlacing(null);
-                    select(flag.id);
-                  }}
-                >
-                  <Flag
-                    className="map-stop-icon"
-                    data-reached={!!flag.completedOn}
-                    aria-hidden="true"
-                  />
-                  <span className="map-stop-content">
-                    <span>{flag.title}</span>
-                    <small>
-                      {flag.targetOn} ·{" "}
-                      {flag.completedOn ? flag.completedOn + " 达成" : "待达成"}
-                    </small>
-                  </span>
-                  {flag.diaryId && <BookOpen aria-label="已引用日记" />}
-                  <ChevronRight data-icon="inline-end" />
-                </Button>
-              </li>
-            ))}
-          </ol>
-        </section>
-      )}
-      {target && (
-        <FlagDialog
-          target={target}
-          board={board}
-          onUnauthorized={onUnauthorized}
-          onSave={saveFlag}
-          onRemove={removeFlag}
-          onReload={reload}
-          onDiarySaved={(note) => {
-            const link = note.content.trim()
-              ? { diaryId: note.id, diaryDate: note.date }
-              : { diaryId: null, diaryDate: null };
-            setMap({
-              flags: flags.map((item) =>
-                item.diaryId === note.id ? { ...item, ...link } : item,
-              ),
-            });
+      {showingPlaces && (
+        <PlacesPage
+          places={places}
+          onEdit={editPlace}
+          onBack={() => onNavigate("life-map")}
+          onShow={(date) => {
+            setJump({ date });
+            setPlacing(null);
+            onNavigate("life-map");
           }}
-          onMove={(flag) => {
-            select(null);
-            setPlacing(flag);
-          }}
-          onClose={() => select(null)}
-          onNotify={onNotify}
         />
       )}
+      {editingPlace && (
+        <PlaceDialog
+          place={editingPlace === "new" ? null : editingPlace}
+          onClose={() => editPlace(null)}
+          onReload={reload}
+          onUnauthorized={onUnauthorized}
+          onSaved={(saved) => {
+            const next = places.filter((p) => p !== editingPlace);
+            if (saved) next.push(saved);
+            next.sort(
+              (a, b) => b.startOn.localeCompare(a.startOn) || b.id - a.id,
+            );
+            setMap({ flags, places: next });
+            editPlace(null);
+            onNotify(saved ? "地点已保存" : "地点已删除");
+          }}
+        />
+      )}
+      <div hidden={showingPlaces}>
+        <MapCanvas
+          jump={jump}
+          onPlaces={() => {
+            setPlacing(null);
+            onNavigate("life-map-places");
+          }}
+          onEditPlace={editPlace}
+          username={username}
+          key={username}
+          dark={dark}
+          map={map}
+          busy={busy}
+          placing={placing}
+          onSelect={select}
+          onNotify={onNotify}
+          onCancel={() => setPlacing(null)}
+          onPlace={place}
+        />
+        {flags.length > 0 && (
+          <section className="map-stops" aria-label="我的足迹">
+            <h2>
+              <Route aria-hidden="true" />
+              我的足迹
+            </h2>
+            <ol>
+              {flags.map((flag) => (
+                <li key={flag.id}>
+                  <Button
+                    variant="ghost"
+                    disabled={busy}
+                    className="map-stop"
+                    onClick={() => {
+                      setPlacing(null);
+                      select(flag.id);
+                    }}
+                  >
+                    <Flag
+                      className="map-stop-icon"
+                      data-reached={!!flag.completedOn}
+                      aria-hidden="true"
+                    />
+                    <span className="map-stop-content">
+                      <span>{flag.title}</span>
+                      <small>
+                        {flag.targetOn} ·{" "}
+                        {flag.completedOn
+                          ? flag.completedOn + " 达成"
+                          : "待达成"}
+                      </small>
+                    </span>
+                    {flag.diaryId && <BookOpen aria-label="已引用日记" />}
+                    <ChevronRight data-icon="inline-end" />
+                  </Button>
+                </li>
+              ))}
+            </ol>
+          </section>
+        )}
+        {target && (
+          <FlagDialog
+            target={target}
+            board={board}
+            onUnauthorized={onUnauthorized}
+            onSave={saveFlag}
+            onRemove={removeFlag}
+            onReload={reload}
+            onDiarySaved={(note) => {
+              const link = note.content.trim()
+                ? { diaryId: note.id, diaryDate: note.date }
+                : { diaryId: null, diaryDate: null };
+              setMap({
+                places,
+                flags: flags.map((item) =>
+                  item.diaryId === note.id ? { ...item, ...link } : item,
+                ),
+              });
+            }}
+            onMove={(flag) => {
+              select(null);
+              setPlacing(flag);
+            }}
+            onClose={() => select(null)}
+            onNotify={onNotify}
+          />
+        )}
+      </div>
     </section>
   );
 }

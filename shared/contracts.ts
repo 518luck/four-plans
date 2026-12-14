@@ -447,7 +447,19 @@ export interface LifeMapFlag extends MapPoint {
   diaryDate: string | null;
   version: number;
 }
+export const placeKinds = ["常住", "旅行", "求学", "工作", "其他"] as const;
+export interface LifeMapPlace {
+  id: number;
+  name: string;
+  kind: (typeof placeKinds)[number];
+  startOn: string;
+  endOn: string | null;
+  address: string;
+  memory: string;
+  version: number;
+}
 export interface LifeMap {
+  places: LifeMapPlace[];
   flags: LifeMapFlag[];
 }
 

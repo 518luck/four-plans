@@ -38,7 +38,7 @@ test("the private map persists target date order and flag edits, rejecting stale
   ])
     await json(f, method, path, undefined, 401);
   await f.setup();
-  assert.deepEqual(await json(f, "GET", map), { flags: [] });
+  assert.deepEqual(await json(f, "GET", map), { flags: [], places: [] });
   const first = await json(f, "POST", flags, place, 201);
   const last = await json(
     f,
@@ -100,7 +100,7 @@ test("only valid points, titles, completion dates and existing references can be
   ])
     await json(f, "POST", flags, { ...place, ...invalid }, 400);
   await json(f, "PATCH", flags + "/42", { version: 1 }, 404);
-  assert.deepEqual(await json(f, "GET", map), { flags: [] });
+  assert.deepEqual(await json(f, "GET", map), { flags: [], places: [] });
 });
 
 test("a completed flag cites a specific personal diary by id and never copies its content", async (t) => {
@@ -185,6 +185,13 @@ test("existing plans drive linked flags across Beijing midnight, reopening and t
     f.db,
     await readFile(
       new URL("../migrations/0049_life_map_timeline.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0051_life_map_places.sql", import.meta.url),
       "utf8",
     ),
   );
@@ -300,4 +307,58 @@ test("a flag follows just the chosen daily check-in and can become a manual mile
   assert.equal(manual.taskId, null);
   await check(today, false);
   assert.deepEqual((await json(f, "GET", map)).flags, [manual]);
+});
+
+test("places upgrade preserves flags, allows overlapping stays, exports and checks versions", async (t) => {
+  const f = await fixture(t, {}, 50);
+  const url = map + "/places";
+  await json(f, "POST", url, {}, 401);
+  await f.setup();
+  const flag = await json(f, "POST", flags, place, 201);
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0051_life_map_places.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const home = {
+    name: "浙江省 · 杭州市",
+    kind: "常住",
+    startOn: "2020-01-01",
+    endOn: null,
+    address: "西湖区",
+    memory: "第一份工作",
+  };
+  for (const changes of [
+    { name: " " },
+    { kind: "x" },
+    { startOn: "2026-02-29" },
+    { endOn: "2019-12-31" },
+    { memory: "长".repeat(2001) },
+  ])
+    await json(f, "POST", url, { ...home, ...changes }, 400);
+  const saved = await json(f, "POST", url, home, 201);
+  assert.deepEqual(saved, { ...home, id: 1, version: 1 });
+  const trip = await json(
+    f,
+    "POST",
+    url,
+    { ...home, name: "大理", kind: "旅行", startOn: today, endOn: today },
+    201,
+  );
+  const path = url + "/" + saved.id;
+  const changed = { ...home, version: 1, memory: "修改", endOn: today };
+  const edit = await json(f, "PUT", path, changed);
+  assert.deepEqual(edit, { ...changed, id: saved.id, version: 2 });
+  await json(f, "PUT", path, changed, 409);
+  await json(f, "DELETE", path, { version: 1 }, 409);
+  const current = { flags: [flag], places: [trip, edit] };
+  assert.deepEqual(await json(f, "GET", map), current);
+  assert.deepEqual((await json(f, "GET", "/api/export")).lifeMap, current);
+  await json(f, "DELETE", path, { version: 2 }, 204);
+  assert.deepEqual(await json(f, "GET", map), {
+    flags: [flag],
+    places: [trip],
+  });
 });

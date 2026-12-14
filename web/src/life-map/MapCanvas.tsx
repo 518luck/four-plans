@@ -1,3 +1,4 @@
+import { placeTimeline } from "./placeTimeline";
 import SkyLayer from "./SkyLayer";
 import { useDisabledScenery } from "./useDisabledScenery";
 import {
@@ -11,11 +12,17 @@ import {
   ArrowLeft,
   ArrowRight,
   FlagTriangleRight,
+  MapPin,
   Minus,
   Plus,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { LifeMap, LifeMapFlag, MapPoint } from "../../../shared/contracts";
+import type {
+  LifeMap,
+  LifeMapFlag,
+  LifeMapPlace,
+  MapPoint,
+} from "../../../shared/contracts";
 import { beijingDate } from "../../../shared/planDates.mts";
 import { axisHeight, paintMap, type Hit } from "./paintMap";
 import {
@@ -31,6 +38,9 @@ type Props = {
   username: string;
   dark: boolean;
   map: LifeMap;
+  jump?: { date: string };
+  onPlaces: () => void;
+  onEditPlace: (place: LifeMapPlace) => void;
   placing: LifeMapFlag | null;
   busy: boolean;
   onSelect: (id: number) => void;
@@ -45,7 +55,10 @@ function home(span: number, preview = 0) {
 export default function MapCanvas({
   username,
   dark,
-  map: { flags },
+  map: { flags, places },
+  jump,
+  onPlaces,
+  onEditPlace,
   placing,
   busy,
   onSelect,
@@ -76,6 +89,28 @@ export default function MapCanvas({
     commitView(next);
   }
   const focus = base + preview;
+  const [windowRange, setWindowRange] = useState({ left: 0, width: 0 });
+  const hasPlaces = places.length > 0;
+  const browsing =
+    hasPlaces &&
+    windowRange.width > 0 &&
+    (focus < windowRange.left || focus >= windowRange.left + span);
+  const segments = placeTimeline(
+    places,
+    windowRange.left,
+    span,
+    windowRange.width,
+  );
+  useLayoutEffect(() => {
+    if (!jump) return;
+    setCursor(null);
+    setHover("");
+    setView({
+      left: dayNumber(jump.date) - dayNumber(beijingDate()) - 10,
+      span: 30,
+      preview: 0,
+    });
+  }, [jump]);
 
   useEffect(() => {
     const sync = () => setToday(beijingDate());
@@ -135,12 +170,14 @@ export default function MapCanvas({
       center = (host.scrollWidth - w) / 2;
       host.scrollLeft = center;
       render(bufferLeft(center, w));
+      if (hasPlaces) setWindowRange({ left: base + anchor, width: w });
     }
     // Native scrolling moves the pixels. Refill while there's still room to coast.
     function scroll() {
       if (!w || !host.clientWidth) return;
       const x = host.scrollLeft;
       offset.current = anchor + ((x - center) * span) / w;
+      if (hasPlaces) setWindowRange({ left: base + offset.current, width: w });
       if (Math.abs(x - center) >= center - w * 2) reset();
       else {
         const left = bufferLeft(x, w, buffer.current.left);
@@ -157,7 +194,7 @@ export default function MapCanvas({
       host.removeEventListener("scroll", scroll);
       observer.disconnect();
     };
-  }, [view, base, focus, dark, flags, disabledPieces]);
+  }, [view, base, focus, dark, flags, disabledPieces, hasPlaces]);
 
   function zoom(direction: number, ratio?: number) {
     setCursor(null);
@@ -234,6 +271,15 @@ export default function MapCanvas({
       <header className="map-heading">
         <h1>人生地图</h1>
         <div className="map-tools">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={onPlaces}
+            disabled={busy}
+          >
+            <MapPin data-icon="inline-start" />
+            我的地点
+          </Button>
           <Button
             variant="outline"
             size="sm"
@@ -381,19 +427,72 @@ export default function MapCanvas({
           />
         )}
       </button>
+      {hasPlaces && (
+        <div
+          className="relative"
+          role="group"
+          aria-label="地点时间轴"
+          style={{
+            height: Math.max(1, ...segments.map((s) => s.row + 1)) * 36,
+          }}
+        >
+          {segments.map(({ place, x, width, row, from, to }) => {
+            const label =
+              place.kind +
+              " · " +
+              place.name +
+              " " +
+              place.startOn +
+              " 至 " +
+              (place.endOn ?? "持续中");
+            return (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="place-segment"
+                disabled={busy || !!placing}
+                key={place.id}
+                title={label}
+                aria-label={label}
+                style={{ left: x, width, top: row * 36 }}
+                onClick={() => onEditPlace(place)}
+              >
+                <span
+                  className="absolute top-0 h-0.5 min-w-px rounded-full bg-current opacity-40"
+                  style={{ left: from, width: to - from }}
+                />
+                <MapPin data-icon="inline-start" />
+                <span className="truncate">
+                  {place.name.split(" · ").at(-1)} · {place.kind}
+                </span>
+              </Button>
+            );
+          })}
+        </div>
+      )}
       <div className="map-caption">
         <span role="status">
           {cursor?.targetOn ||
             hover ||
-            (preview ? "预演 " : "今天 ") + isoDate(focus)}{" "}
+            (browsing
+              ? isoDate(windowRange.left) +
+                " 至 " +
+                isoDate(windowRange.left + span - 1)
+              : (preview ? "预演 " : "今天 ") + isoDate(focus))}{" "}
           ·{" "}
           {placing
             ? "点击画卷选择新位置"
-            : hover && hover < today
+            : (
+                  hover
+                    ? hover < today
+                    : browsing && windowRange.left + span <= base
+                )
               ? "回顾"
-              : flags.length
-                ? flags.length + " 面旗"
-                : "点击今天或未来插下第一面旗"}
+              : browsing
+                ? "浏览中"
+                : flags.length
+                  ? flags.length + " 面旗"
+                  : "点击今天或未来插下第一面旗"}
         </span>
         <div className="map-zoom" role="group" aria-label="时间范围">
           <Button

@@ -218,3 +218,34 @@ test("the two-screen buffer leads long pans without repainting on small reversal
     }
   }
 });
+
+import { placeTimeline } from "../src/life-map/placeTimeline.ts";
+
+test("a one-day trip gets a separate label without stretching its date range", () => {
+  const start = dayNumber("2024-02-20");
+  const home = { startOn: "2019-01-01", endOn: null };
+  const trip = { startOn: "2024-02-29", endOn: "2024-02-29" };
+  const [stay, visit] = placeTimeline([trip, home], start, 30, 300);
+  assert.equal(stay.row, 0);
+  assert.equal(stay.width, 300);
+  assert.equal(visit.row, 1);
+  assert.equal(visit.x + visit.from, 85);
+  assert.equal(visit.x + visit.to, 95);
+  assert.ok(visit.width > 10);
+  assert.deepEqual(placeTimeline([trip], start + 10, 30, 300), []);
+  assert.equal(placeTimeline([trip], start, 30, 600)[0].x, 170);
+});
+test("place labels stay inside the screen and reuse rows after a gap", () => {
+  const places = ["2024-03-01", "2024-02-01"].map((date) => ({
+    startOn: date,
+    endOn: date,
+  }));
+  const segments = placeTimeline(places, dayNumber("2024-02-01"), 30, 390);
+  assert.deepEqual(
+    segments.map((s) => s.row),
+    [0, 0],
+  );
+  assert.equal(segments[0].x, 0);
+  assert.equal(segments[1].x + segments[1].width, 390);
+  assert.equal(segments[1].x + segments[1].to, 383.5);
+});

@@ -23,6 +23,7 @@
     "@rc-component/picker": "1.18.0",
     "@shadcn/react": "^0.3.1",
     "@tanstack/react-virtual": "3.14.10",
+    "@vant/area-data": "^2.2.0",
     "boopface": "0.9.0",
     "class-variance-authority": "^0.7.1",
     "cmdk": "1.1.1",

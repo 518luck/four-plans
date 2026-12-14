@@ -1,5 +1,7 @@
 import {
   TASK_TITLE_LIMIT,
+  placeKinds,
+  type LifeMapPlace,
   type LifeMap,
   type LifeMapFlag,
 } from "../../shared/contracts";
@@ -21,7 +23,12 @@ export async function loadLifeMap(db: DB): Promise<LifeMap> {
   const flags = await db
     .prepare(selectFlags + " ORDER BY f.target_on, f.id")
     .all<LifeMapFlag>();
-  return { flags: flags.results };
+  const places = await db
+    .prepare(
+      `SELECT ${placeColumns} FROM life_map_places ORDER BY start_on DESC, id DESC`,
+    )
+    .all<LifeMapPlace>();
+  return { flags: flags.results, places: places.results };
 }
 
 function coordinate(value: unknown) {
@@ -141,4 +148,55 @@ export async function deleteLifeMapFlag(db: DB, id: number, version: number) {
     .bind(id, version)
     .run();
   if (!result.meta.changes) flagChanged();
+}
+
+const placeColumns =
+  "id, name, kind, start_on AS startOn, end_on AS endOn, address, memory, version";
+function placeChanged(): never {
+  throw new HttpError(409, "地点已被修改或删除，请重新读取", "conflict");
+}
+
+export async function savePlace(db: DB, request: Request, id?: number) {
+  const fields = ["name", "kind", "startOn", "endOn", "address", "memory"];
+  const body = await input(request, id ? [...fields, "version"] : fields);
+  const name = text(body.name).trim();
+  const kind = placeKinds.find((k) => k === body.kind);
+  const start = text(body.startOn);
+  const end = body.endOn === null ? null : text(body.endOn);
+  const address = text(body.address, "").trim();
+  const memory = text(body.memory, "").trim();
+  if (!name || name.length > 80 || !kind)
+    return bad("请填写地点名称（最多 80 字）和类型");
+  if (address.length > 200 || memory.length > 2000)
+    bad("详细地址最多 200 字，回忆最多 2000 字");
+  parseDate(start);
+  if (end !== null) {
+    parseDate(end);
+    if (end < start) bad("结束日期不能早于开始日期");
+  }
+  const values = [name, kind, start, end, address, memory];
+  const saved = await (
+    id
+      ? db
+          .prepare(
+            `UPDATE life_map_places SET name=?,kind=?,start_on=?,end_on=?,address=?,memory=?,version=version+1 WHERE id=? AND version=? RETURNING ${placeColumns}`,
+          )
+          .bind(...values, id, integer(body.version))
+      : db
+          .prepare(
+            `INSERT INTO life_map_places(name,kind,start_on,end_on,address,memory) VALUES(?,?,?,?,?,?) RETURNING ${placeColumns}`,
+          )
+          .bind(...values)
+  ).first<LifeMapPlace>();
+  return saved ?? placeChanged();
+}
+
+export async function deletePlace(db: DB, id: number, version: number) {
+  const deleted = await db
+    .prepare(
+      "DELETE FROM life_map_places WHERE id=? AND version=? RETURNING id",
+    )
+    .bind(id, version)
+    .first();
+  if (!deleted) placeChanged();
 }
