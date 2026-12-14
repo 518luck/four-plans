@@ -1,14 +1,11 @@
 import {
-  CreditCard,
-  PiggyBank,
   ArrowDownLeft,
   ArrowUpRight,
   ChevronRight,
   Landmark,
-  Plus,
   Wallet,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import SavingsAccountHeader from "./SavingsAccountHeader";
 import type { SavingsAsset, SavingsLoan } from "../../shared/contracts";
 import {
   assetTotals,
@@ -115,21 +112,11 @@ export function SavingsLoans({
   const { total, remaining, monthly, rows } = summarizeLoans(loans);
   return (
     <section>
-      <header className="flex items-center justify-between gap-2">
-        <h2 className="savings-section-title">
-          <CreditCard aria-hidden="true" />
-          我的贷款
-        </h2>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="添加贷款"
-          onClick={() => onOpen()}
-        >
-          <Plus data-icon="inline-start" />
-          添加
-        </Button>
-      </header>
+      <SavingsAccountHeader
+        kind="loans"
+        empty={!loans.length}
+        onAdd={() => onOpen()}
+      />
       {rows.length > 0 && (
         <>
           <dl className="savings-metrics">
@@ -199,22 +186,11 @@ export function SavingsAssets({
   const { total, fixed, liquid } = assetTotals(assets);
   return (
     <section>
-      <header className="flex items-center justify-between gap-2">
-        <h2 className="savings-section-title">
-          <PiggyBank aria-hidden="true" />
-          我的存款
-        </h2>
-
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="添加存款"
-          onClick={() => onOpen()}
-        >
-          <Plus data-icon="inline-start" />
-          添加
-        </Button>
-      </header>
+      <SavingsAccountHeader
+        kind="assets"
+        empty={!assets.length}
+        onAdd={() => onOpen()}
+      />
 
       {assets.length > 0 && (
         <>

@@ -2813,12 +2813,11 @@ summary {
   gap: var(--book-gap);
 }
 .savings-settings {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  align-items: start;
+  display: flex;
+  flex-direction: column;
   font-size: 14px;
 }
-.savings-settings > * {
+.savings-settings section {
   padding: var(--book-padding);
   background: var(--surface);
   border: 1px solid var(--book-line);
@@ -3318,41 +3317,194 @@ summary {
     font-size: 12px;
   }
 }
-.savings-settings > section {
-  padding-block: 18px;
+.savings-accounts {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--book-gap);
+  align-items: start;
+}
+.savings-accounts section {
+  container: account / inline-size;
   gap: 16px;
 }
-.savings-accounts {
-  padding-block: 0;
+.account-heading {
+  display: grid;
+  align-items: center;
+  grid-template-columns: auto 1fr auto;
+  gap: 8px 12px;
 }
-.savings-accounts > section {
-  padding-block: 16px;
-  gap: 10px;
+.account-heading > svg {
+  width: 38px;
+  margin-left: -3px;
 }
-.savings-accounts > section + section {
+.account-heading p {
+  grid-column: 1 / -1;
+  color: var(--secondary);
+  font-size: 13px;
+  line-height: 1.65;
+}
+@container savings (width >= 960px) {
+  .account-heading {
+    grid-template-columns: 1fr auto;
+    row-gap: 10px;
+  }
+  .account-heading > svg {
+    width: 54px;
+    margin: 0 0 5px -5px;
+  }
+  .account-heading h2 {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: 18px;
+  }
+  .account-heading button {
+    align-self: start;
+  }
+}
+@container savings (width < 960px) {
+  .savings-accounts {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.savings-accounts .savings-row {
+  padding-inline: 0;
   border-top: 1px solid var(--book-line);
+  border-radius: 0;
 }
-.savings-clock {
+.savings-accounts .savings-row:last-child {
+  padding-bottom: 0;
+}
+.savings-accounts .savings-metrics {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.savings-accounts .savings-metrics dd,
+.savings-accounts .savings-assets dd {
+  font-size: clamp(14px, 4.6cqi, 18px);
+}
+@container account (width < 360px) {
+  .savings-accounts .savings-metrics {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 6px;
+  }
+  .savings-accounts .savings-metrics > div {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+  }
+  .savings-accounts .savings-metrics dd {
+    margin-top: 0;
+  }
+}
+.savings-settings .savings-clock {
   container: salary / inline-size;
+  gap: clamp(20px, 2cqi, 32px);
+  padding: clamp(18px, 2cqi, 30px);
   background:
-    radial-gradient(
-      ellipse at top right,
-      color-mix(in srgb, var(--savings-green) 12%, transparent),
-      transparent 78%
-    ),
+    radial-gradient(ellipse at 10% 100%, color-mix(in srgb, var(--savings-green) 13%, transparent), transparent 60%),
     var(--surface);
 }
 .savings-clock header h2 {
   margin-right: auto;
+  font-size: 18px;
+}
+.salary-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 43%;
+  grid-template-areas: "amount rates" "payday rates";
+  column-gap: 3.5cqi;
+  row-gap: 14px;
+  padding-block: 6px 14px;
+}
+.salary-body[data-current="true"] {
+  grid-template-columns: clamp(120px, 15cqi, 180px) minmax(0, 1fr) 42%;
+  grid-template-areas: "dial amount rates" "dial payday rates";
+}
+.salary-amount {
+  grid-area: amount;
+  align-self: end;
+}
+.salary-live {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 500;
+}
+.salary-live::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  background: var(--savings-green);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--savings-green) 12%, transparent);
+  border-radius: 50%;
+}
+.salary-live span {
+  color: var(--secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+.savings-earned span {
+  font-size: .68em;
+  font-weight: 500;
+}
+.savings-dial {
+  grid-area: dial;
+  align-self: center;
+  color: var(--savings-green);
+  width: 100%;
+  border-radius: 50%;
+  box-shadow: 0 10px 24px #0001, 0 0 0 7px color-mix(in srgb, currentColor 6%, transparent);
+}
+.savings-clock .savings-rates {
+  grid-area: rates;
+  align-self: center;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 22px 3cqi;
+  padding-left: 4cqi;
+  border-left: 1px solid var(--book-line);
+}
+.savings-clock .savings-rates dd {
+  font-size: clamp(16px, 1.8cqi, 24px);
+}
+@container salary (width < 820px) {
+  .salary-body,
+  .salary-body[data-current="true"] {
+    grid-template-columns: 1fr;
+    grid-template-areas: "amount" "payday" "rates";
+    padding-block: 0;
+  }
+  .salary-body[data-current="true"] {
+    grid-template-columns: min(22cqi, 124px) minmax(0, 1fr);
+    grid-template-areas: "dial amount" "dial payday" "rates rates";
+    column-gap: 5cqi;
+  }
+  .savings-clock .savings-rates {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    padding: 16px 0 0;
+    border: 0;
+    border-top: 1px solid var(--book-line);
+  }
+}
+@container salary (width < 540px) {
+  .salary-body[data-current="true"] {
+    grid-template-areas: "dial amount" "payday payday" "rates rates";
+    align-items: center;
+  }
+  .salary-amount {
+    align-self: center;
+  }
+  .savings-clock .savings-rates {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: 14px;
+  }
 }
 @container salary (width < 380px) {
   .savings-clock .date-picker-field {
     order: 1;
     flex-basis: 100%;
-  }
-  .savings-clock .savings-rates {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 .savings-settings .savings-section-title {
@@ -3481,7 +3633,7 @@ summary {
 }
 .savings-earned {
   color: var(--savings-green);
-  font-size: clamp(26px, 6cqi, 38px);
+  font-size: clamp(26px, 4.4cqi, 58px);
 }
 .savings-section-title {
   font-size: 16px;
@@ -3500,11 +3652,6 @@ summary {
   gap: 10px;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   overflow-wrap: anywhere;
-}
-.savings-rates {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
 }
 .savings-metrics dt,
 .savings-assets dt,
@@ -3526,9 +3673,6 @@ summary {
 }
 .savings-metrics dd {
   font-size: clamp(15px, 1.45cqi, 18px);
-}
-.savings-rates dd {
-  font-size: 13px;
 }
 .savings-income {
   color: var(--savings-green);
@@ -3575,12 +3719,6 @@ summary {
 .savings-legend button + button::before {
   background: var(--savings-variable);
 }
-.savings-dial {
-  color: var(--savings-green);
-  flex: none;
-  width: clamp(70px, 15cqi, 94px);
-  height: auto;
-}
 .savings-payday,
 .savings-day {
   display: flex;
@@ -3591,8 +3729,9 @@ summary {
   font-size: 12px;
 }
 .savings-payday {
-  padding-top: 12px;
-  border-top: 1px solid var(--book-line);
+  grid-area: payday;
+  align-self: start;
+  font-size: 13px;
 }
 .savings-assets {
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3869,11 +4008,6 @@ summary {
   .savings-summary {
     padding-top: 20px;
     border-top: 1px solid var(--border);
-  }
-}
-@container savings (width < 740px) {
-  .savings-settings {
-    grid-template-columns: minmax(0, 1fr);
   }
 }
 @container savings (width < 510px) {

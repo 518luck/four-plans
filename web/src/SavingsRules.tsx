@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { CalendarSync, ChevronRight, ChevronDown, Plus } from "lucide-react";
+import { ChevronRight, ChevronDown, Plus } from "lucide-react";
+import SavingsAccountHeader from "./SavingsAccountHeader";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -29,48 +30,43 @@ export function SavingsRules({
 }) {
   return (
     <section>
-      <header className="flex items-center justify-between gap-2">
-        <h2 className="savings-section-title">
-          <CalendarSync aria-hidden="true" />
-          固定开支
-        </h2>
-        <Button
-          variant="ghost"
-          size="sm"
-          aria-label="添加固定开支"
-          onClick={() => onOpen()}
-        >
-          <Plus data-icon="inline-start" />
-          添加
-        </Button>
-      </header>
+      <SavingsAccountHeader
+        kind="rules"
+        empty={!rules.length}
+        onAdd={() => onOpen()}
+      />
       {rules.length > 0 && (
-        <p className="text-xs text-muted-foreground">
-          到期后在「记账」页确认，才会计入支出。
-        </p>
+        <>
+          <p className="text-xs text-muted-foreground">
+            到期后在「记账」页确认，才会计入支出。
+          </p>
+          <div>
+            {rules.map((rule) => (
+              <button
+                type="button"
+                className="savings-row"
+                key={rule.id}
+                onClick={() => onOpen(rule)}
+              >
+                <span className="flex min-w-0 flex-1 flex-col gap-1">
+                  <span className="font-medium wrap-anywhere">{rule.name}</span>
+                  <span className="text-xs text-muted-foreground">
+                    {rule.name !== rule.category && rule.category + " · "}
+                    {rule.frequency === "monthly"
+                      ? "每月" + Number(rule.startDate.slice(-2)) + "日"
+                      : frequencies.find((f) => f.value === rule.frequency)
+                          ?.label}
+                  </span>
+                </span>
+                <strong>
+                  {rule.amountOptions.map((value) => money(value)).join("、")}
+                </strong>
+                <ChevronRight size={15} />
+              </button>
+            ))}
+          </div>
+        </>
       )}
-      {rules.map((rule) => (
-        <button
-          type="button"
-          className="savings-row"
-          key={rule.id}
-          onClick={() => onOpen(rule)}
-        >
-          <span className="flex min-w-0 flex-1 flex-col gap-1">
-            <span className="font-medium wrap-anywhere">{rule.name}</span>
-            <span className="text-xs text-muted-foreground">
-              {rule.name !== rule.category && rule.category + " · "}
-              {rule.frequency === "monthly"
-                ? "每月" + Number(rule.startDate.slice(-2)) + "日"
-                : frequencies.find((f) => f.value === rule.frequency)?.label}
-            </span>
-          </span>
-          <strong>
-            {rule.amountOptions.map((value) => money(value)).join("、")}
-          </strong>
-          <ChevronRight size={15} />
-        </button>
-      ))}
     </section>
   );
 }
