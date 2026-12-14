@@ -2932,109 +2932,241 @@ summary {
 .ledger-breakdown {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 6px 16px;
+  gap: 16px;
   padding-top: 16px;
 }
-.ledger-ranking {
-  --rank-color: var(--savings-warm);
-  container: ranking / inline-size;
-  border-radius: var(--radius-lg);
+.ledger-chart {
+  container: chart / inline-size;
+  --chart-accent: var(--savings-warm);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px clamp(16px, 1.6cqi, 24px);
+  border-radius: calc(var(--radius-lg) + 4px);
   border: 1px solid var(--book-line);
-  background: var(--surface);
-  padding: 14px clamp(12px, 1.4cqi, 20px) 8px;
+  background:
+    radial-gradient(ellipse at left bottom, color-mix(in srgb, var(--chart-accent) 6%, transparent), transparent 60%),
+    var(--surface);
 }
-.ledger-ranking[data-kind="income"] {
-  --rank-color: var(--savings-green);
+.ledger-chart[data-kind="income"] {
+  --chart-accent: var(--savings-green);
 }
-.ledger-ranking header {
-  margin-bottom: 6px;
-}
-.ledger-ranking header svg,
-.ledger-ranking header strong {
-  color: var(--rank-color);
-}
-.ledger-ranking header strong {
-  font-size: 17px;
-  letter-spacing: -0.02em;
-  overflow-wrap: anywhere;
-}
-.ledger-ranking tr {
-  border-color: var(--book-line);
-}
-.ledger-ranking :is(td, th) {
-  height: 34px;
-  padding: 4px;
-  font-size: 13px;
-}
-.ledger-ranking th:first-child {
-  padding-left: 0;
-}
-.ledger-ranking :is(td, th):last-child {
-  padding-right: 0;
-  width: 40%;
-}
-.ledger-ranking thead th,
-.ledger-ranking button svg {
-  color: var(--muted);
-  font-size: 12px;
-}
-.ledger-ranking button svg {
-  width: 15px;
-  height: 15px;
-}
-.ledger-ranking tbody tr:is(:hover, :focus-within) {
-  background: color-mix(in srgb, var(--rank-color) 7%, transparent);
-}
-.ledger-percent {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 56px;
-  gap: 6px;
+.ledger-chart header,
+.ledger-chart h3 {
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  text-align: right;
+  gap: 6px;
 }
-.ledger-percent > span {
-  background: var(--book-line);
-  margin-left: 6px;
+.ledger-chart header {
+  gap: 4px 14px;
+  min-height: 32px;
 }
-.ledger-percent span {
-  display: block;
-  height: 6px;
-  border-radius: 6px;
-}
-.ledger-percent span span {
-  background: var(--rank-color);
-}
-.ledger-show-all {
-  grid-column: 1 / -1;
-  justify-self: center;
+.ledger-chart h3 {
+  font-weight: 500;
   color: var(--secondary);
 }
-@container ledger (width < 820px) {
-  .ledger-breakdown {
-    grid-template-columns: minmax(0, 1fr);
-    row-gap: 10px;
+.ledger-chart h3 svg {
+  color: var(--chart-accent);
+  width: 17px;
+  height: 17px;
+}
+.ledger-chart header strong {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+.ledger-chart header button {
+  margin: 0 -8px 0 auto;
+  color: var(--secondary);
+  font-size: 12px;
+}
+.ledger-chart-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: clamp(136px, 32cqi, 182px) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(12px, 4cqi, 34px);
+}
+.ledger-donut {
+  position: relative;
+  aspect-ratio: 1;
+  width: 100%;
+  container: ring / inline-size;
+}
+.ledger-plot,
+.ledger-ring-placeholder,
+.ledger-ring-label {
+  position: absolute;
+  inset: 0;
+}
+.ledger-ring-placeholder {
+  inset: 4%;
+  border-radius: 50%;
+  border: 14cqi solid var(--book-line);
+}
+.ledger-ring-label {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  pointer-events: none;
+  color: var(--secondary);
+  font-size: clamp(12px, 8cqi, 14px);
+}
+.ledger-ring-label strong {
+  color: var(--foreground);
+  font-size: 14cqi;
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+.ledger-metric {
+  margin-right: auto;
+  margin-left: 8px;
+  color: var(--secondary);
+}
+.ledger-metric button {
+  height: 28px;
+  font-size: 13px;
+}
+.ledger-metric button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--savings-green);
+  box-shadow: 0 1px 3px var(--focus-shadow);
+}
+.ledger-chart-key button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto 58px;
+  align-items: baseline;
+  gap: 6px 9px;
+  text-align: left;
+  padding: 7px 6px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+}
+.ledger-chart-key button[data-active="true"],
+.ledger-single:hover {
+  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+}
+.ledger-key-bar {
+  display: block;
+  grid-column: 1 / -1;
+  height: 6px;
+  background: var(--book-line);
+  border-radius: 6px;
+}
+.ledger-key-bar span {
+  display: block;
+  height: 100%;
+  min-width: 1px;
+  border-radius: inherit;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ledger-key-bar span {
+    transition: width 280ms ease;
   }
 }
-@container ranking (width < 390px) {
-  .ledger-ranking :is(td, th) {
-    padding-inline: 3px;
+.ledger-key-secondary {
+  color: var(--muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.ledger-key-value {
+  color: var(--secondary);
+}
+.ledger-chart-key button strong {
+  text-align: right;
+  font-weight: 600;
+}
+.ledger-single {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  padding: 10px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--secondary);
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.ledger-single span:first-child {
+  color: var(--foreground);
+  font-size: 18px;
+  font-weight: 600;
+}
+.ledger-single span:last-child {
+  display: flex;
+  align-items: center;
+  margin-top: 4px;
+  color: var(--chart-accent);
+}
+.ledger-chart-empty {
+  margin-block: auto;
+  padding: 24px 0;
+  color: var(--muted);
+  text-align: center;
+}
+@container ledger (width < 860px) {
+  .ledger-breakdown {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+}
+@container ledger (width < 580px) {
+  .ledger-metric {
+    order: 1;
+    width: 100%;
+    margin: 4px 0 0;
+  }
+  .ledger-metric button {
+    flex: 1;
+  }
+}
+@container chart (width < 480px) {
+  .ledger-chart-key button {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: 2px;
+  }
+  .ledger-key-value {
+    grid-column: 1;
+    grid-row: 2;
     font-size: 12px;
+    overflow-wrap: anywhere;
   }
-  .ledger-ranking :is(td, th):last-child {
-    width: 24%;
+  .ledger-key-secondary {
+    grid-row: 2;
+    grid-column: 2;
+    text-align: right;
   }
-  .ledger-ranking button svg {
+  .ledger-key-bar {
+    margin-top: 2px;
+    height: 5px;
+  }
+}
+@container chart (width < 360px) {
+  .ledger-chart header strong {
+    font-size: 16px;
+  }
+  .ledger-chart header button {
+    padding-inline: 0;
+    margin-right: 0;
+  }
+  .ledger-chart h3 svg {
     display: none;
   }
-  .ledger-percent {
-    grid-template-columns: 1fr;
-    gap: 3px;
+  .ledger-chart-body {
+    grid-template-columns: 36% minmax(0, 1fr);
+    gap: 10px;
   }
-  .ledger-percent > span {
-    grid-row: 2;
+  .ledger-chart-key button {
+    padding: 5px 0;
+    column-gap: 4px;
   }
-  .ledger-percent span {
-    height: 4px;
+  .ledger-single {
+    font-size: 12px;
+    padding: 6px 0;
   }
 }
 .ledger-selection {

@@ -1,126 +1,202 @@
-import { useState } from "react";
-import { ArrowDownLeft, ArrowUpRight, ChevronDown } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { lazy, useMemo, useState } from "react";
 import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
+  ArrowDownLeft,
+  ArrowUpRight,
+  ChevronDown,
+  ChevronRight,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import type { SavingsEntry } from "../../shared/contracts";
-import { CategoryIcon } from "./SavingsQuickEntry";
-import { expenseShare, money, type MonthSummary } from "./savings";
+import LazySection from "./LazySection";
+import {
+  categoryRanking,
+  money,
+  type CategoryMetric,
+  type MonthSummary,
+} from "./savings";
 
-export default function SavingsBreakdown({
+const SavingsDonut = lazy(() => import("./SavingsDonut"));
+const palettes = {
+  expense: [
+    "#ff986d",
+    "#8f9fff",
+    "#f3c361",
+    "#59c4bb",
+    "#d88ede",
+    "#69b7eb",
+    "#a9c777",
+    "#ea809c",
+    "#9f88d1",
+    "#c7a280",
+    "#8296a6",
+    "#ff736b",
+  ],
+  income: [
+    "#73dfbd",
+    "#66aafa",
+    "#b193fc",
+    "#efc16e",
+    "#f58f9e",
+    "#79989d",
+    "#20b5ac",
+  ],
+};
+type Props = {
+  summary: MonthSummary;
+  metric: CategoryMetric;
+  onPick: (category: SavingsEntry["category"]) => void;
+};
+
+function CategoryChart({
+  kind,
+  metric,
   summary,
   onPick,
-}: {
-  summary: MonthSummary;
-  onPick: (category: SavingsEntry["category"]) => void;
-}) {
+}: Props & { kind: "expense" | "income" }) {
   const [expanded, setExpanded] = useState(false);
-  const limit = 3;
-  const more =
-    Math.max(
-      summary.expenseCategories.length,
-      summary.incomeCategories.length,
-    ) > limit;
+  const [hover, setHover] = useState<number>();
+  const [highlight, setHighlight] = useState<number>();
+  const income = kind === "income";
+  const Icon = income ? ArrowDownLeft : ArrowUpRight;
+  const label = income ? "收入来源" : "支出构成";
+  const categories = income
+    ? summary.incomeCategories
+    : summary.expenseCategories;
+  const rows = useMemo(
+    () => categoryRanking(categories, metric),
+    [categories, metric],
+  );
+  const countMode = metric === "count";
+  const total = countMode
+    ? rows.reduce((sum, row) => sum + row.count, 0) + " 笔"
+    : money(summary[kind]);
+  const colors = palettes[kind];
+  const active = hover ?? highlight;
+  const current = rows[active ?? 0] ?? rows[0];
+  const limit = 4;
+
+  return (
+    <section data-kind={kind} className="ledger-chart" aria-label={label}>
+      <header>
+        <h3>
+          <Icon aria-hidden="true" />
+          {label}
+        </h3>
+        <strong>{total}</strong>
+        {rows.length > limit && (
+          <Button
+            variant="ghost"
+            size="sm"
+            aria-expanded={expanded}
+            onClick={() => setExpanded(!expanded)}
+          >
+            {expanded ? "收起" : `全部 ${rows.length} 类`}
+            <ChevronDown data-icon="inline-end" />
+          </Button>
+        )}
+      </header>
+      {current ? (
+        <div className="ledger-chart-body">
+          <div className="ledger-donut">
+            <LazySection
+              fallback={<div className="ledger-ring-placeholder" />}
+              failure={<div className="ledger-ring-placeholder" />}
+            >
+              <SavingsDonut
+                rows={rows}
+                colors={colors}
+                highlight={highlight}
+                onPreview={setHover}
+                onPick={(index) => onPick(rows[index].name)}
+              />
+            </LazySection>
+            <div className="ledger-ring-label" aria-hidden="true">
+              <span>{current.name}</span>
+              <strong>{current.share}</strong>
+            </div>
+          </div>
+          {rows.length === 1 ? (
+            <button
+              className="ledger-single"
+              type="button"
+              onClick={() => onPick(current.name)}
+            >
+              <span>
+                {countMode ? money(current.amount) : current.count + " 笔"}
+              </span>
+              {current.count > 1 && (
+                <span>
+                  平均每笔 {money(Math.round(current.amount / current.count))}
+                </span>
+              )}
+              <span>
+                查看{current.name}明细{" "}
+                <ChevronRight className="size-4" aria-hidden="true" />
+              </span>
+            </button>
+          ) : (
+            <div className="ledger-chart-key">
+              {rows.map(
+                (
+                  { name, amount, count, colorIndex, share, fraction },
+                  index,
+                ) => {
+                  // 悬停未列出的扇区时，在最后一行显示它的明细。
+                  const last =
+                    hover !== undefined && hover >= limit ? hover : limit - 1;
+                  if (!expanded && index >= limit - 1 && index !== last)
+                    return null;
+                  return (
+                    <button
+                      key={name}
+                      type="button"
+                      title={"查看" + name + "明细"}
+                      data-active={index === active}
+                      onPointerEnter={(e) => {
+                        if (e.pointerType === "mouse") setHighlight(index);
+                      }}
+                      onPointerLeave={() => setHighlight(undefined)}
+                      onFocus={() => setHighlight(index)}
+                      onBlur={() => setHighlight(undefined)}
+                      onClick={() => onPick(name)}
+                    >
+                      <span className="ledger-key-name">{name}</span>
+                      <span className="ledger-key-secondary">
+                        {countMode ? money(amount) : count + " 笔"}
+                      </span>
+                      <span className="ledger-key-value">
+                        {countMode ? count + " 笔" : money(amount)}
+                      </span>
+                      <strong>{share}</strong>
+                      <span className="ledger-key-bar" aria-hidden="true">
+                        <span
+                          style={{
+                            width: fraction * 100 + "%",
+                            backgroundColor: colors[colorIndex],
+                          }}
+                        />
+                      </span>
+                    </button>
+                  );
+                },
+              )}
+            </div>
+          )}
+        </div>
+      ) : (
+        <p className="ledger-chart-empty">
+          所选月份暂无{income ? "收入" : "支出"}
+        </p>
+      )}
+    </section>
+  );
+}
+
+export default function SavingsBreakdown(props: Props) {
   return (
     <div className="ledger-breakdown">
-      {(["expense", "income"] as const).map((kind) => {
-        const income = kind === "income";
-        const rows = income
-          ? summary.incomeCategories
-          : summary.expenseCategories;
-        const total = summary[kind];
-        const name = income ? "收入" : "支出";
-        const Icon = income ? ArrowDownLeft : ArrowUpRight;
-        return (
-          <section key={kind} data-kind={kind} className="ledger-ranking">
-            <header className="flex items-center justify-between gap-2">
-              <h3 className="flex items-center gap-1.5 font-medium">
-                <Icon className="size-4" aria-hidden="true" />
-                整月{name}
-              </h3>
-              <strong>{money(total)}</strong>
-            </header>
-            {!total ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                所选月份暂无{name}
-              </p>
-            ) : (
-              <Table aria-label={name + "分类统计"}>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead scope="col">分类</TableHead>
-                    <TableHead scope="col" className="text-right">
-                      笔数
-                    </TableHead>
-                    <TableHead scope="col" className="text-right">
-                      金额
-                    </TableHead>
-                    <TableHead scope="col" className="text-right">
-                      占比
-                    </TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {(expanded ? rows : rows.slice(0, limit)).map(
-                    ({ name, amount, count }) => (
-                      <TableRow
-                        key={name}
-                        className="cursor-pointer"
-                        onClick={() => onPick(name)}
-                      >
-                        <TableHead scope="row">
-                          <button
-                            type="button"
-                            className="flex items-center gap-2"
-                            title={"查看" + name + "明细"}
-                          >
-                            <CategoryIcon category={name} />
-                            {name}
-                          </button>
-                        </TableHead>
-                        <TableCell className="text-right text-muted-foreground">
-                          {count}
-                        </TableCell>
-                        <TableCell className="text-right font-medium">
-                          {money(amount)}
-                        </TableCell>
-                        <TableCell>
-                          <div className="ledger-percent">
-                            <span aria-hidden="true">
-                              <span
-                                style={{ width: (amount / total) * 100 + "%" }}
-                              />
-                            </span>
-                            {expenseShare(amount, total)}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ),
-                  )}
-                </TableBody>
-              </Table>
-            )}
-          </section>
-        );
-      })}
-      {more && (
-        <Button
-          size="sm"
-          variant="ghost"
-          className="ledger-show-all"
-          aria-expanded={expanded}
-          onClick={() => setExpanded(!expanded)}
-        >
-          {expanded ? "收起分类" : "展开全部分类"}
-          <ChevronDown data-icon="inline-end" />
-        </Button>
-      )}
+      <CategoryChart kind="expense" {...props} />
+      <CategoryChart kind="income" {...props} />
     </div>
   );
 }

@@ -198,6 +198,24 @@ export function summarizeMonth(
 
 export type MonthSummary = ReturnType<typeof summarizeMonth>;
 
+export type CategoryMetric = "amount" | "count";
+
+export function categoryRanking(
+  categories: MonthSummary["expenseCategories"],
+  metric: CategoryMetric,
+) {
+  const total = categories.reduce((sum, row) => sum + row[metric], 0);
+  return categories
+    .map((row, colorIndex) => ({
+      ...row,
+      colorIndex,
+      value: row[metric],
+      fraction: row[metric] / total,
+      share: expenseShare(row[metric], total),
+    }))
+    .sort((a, b) => b.value - a.value);
+}
+
 export type EntryFilter = {
   kind: "all" | "expense" | SavingsEntry["kind"];
   category: SavingsEntry["category"] | "all";

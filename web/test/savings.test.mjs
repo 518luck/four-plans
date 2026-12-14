@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   assetTotals,
+  categoryRanking,
   allEntries,
   expenseShare,
   daysInMonth,
@@ -199,6 +200,32 @@ test("monthly category shares use separate totals and combine fixed and ordinary
     summarizeMonth({ ...state, entries: rows }, "2028-02-04").incomeCategories,
     [],
   );
+});
+
+test("category rankings compare amounts or transaction counts without changing category colors", () => {
+  const rows = [
+    { name: "房租", amount: 300000, count: 1 },
+    { name: "餐饮", amount: 90000, count: 18 },
+    { name: "交通", amount: 10000, count: 1 },
+  ];
+  const counts = categoryRanking(rows, "count");
+  const amounts = categoryRanking(rows, "amount");
+  assert.deepEqual(
+    counts.map((row) => [row.name, row.value, row.share]),
+    [
+      ["餐饮", 18, "90%"],
+      ["房租", 1, "5%"],
+      ["交通", 1, "5%"],
+    ],
+  );
+  assert.equal(counts[0].colorIndex, amounts[1].colorIndex);
+  assert.deepEqual(
+    amounts.map((row) => row.share),
+    ["75%", "22.5%", "2.5%"],
+  );
+  assert.equal(counts[0].fraction, 0.9);
+  assert.equal(categoryRanking(rows.slice(0, 1), "amount")[0].share, "100%");
+  assert.deepEqual(categoryRanking([], "count"), []);
 });
 
 test("ledger falls back to the last populated page when a page disappears", () => {

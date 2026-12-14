@@ -28,12 +28,14 @@ import { CategoryIcon } from "./SavingsQuickEntry";
 import SavingsBreakdown from "./SavingsBreakdown";
 import SavingsFilters from "./SavingsFilters";
 import SavingsSelection from "./SavingsSelection";
+import { FilterToggleGroup } from "./interactions";
 import { dateLabel } from "./dateLabels";
 import {
   allEntries,
   expenseShare,
   ledgerPage,
   money,
+  type CategoryMetric,
   type EntryFilter,
   type MonthSummary,
 } from "./savings";
@@ -63,6 +65,8 @@ export default function SavingsTable({
   onEdit: (item: SavingsEntry) => void;
   onDelete: (item: SavingsEntry) => void;
 }) {
+  const [metric, setMetric] = useState<CategoryMetric>("amount");
+  const [showCharts, setShowCharts] = useState(true);
   const [requestedPage, setPage] = useState(1);
   const controls = useRef<HTMLDivElement>(null);
   const {
@@ -106,7 +110,7 @@ export default function SavingsTable({
 
   return (
     <section className="savings-book savings-details">
-      <Collapsible defaultOpen>
+      <Collapsible open={showCharts} onOpenChange={setShowCharts}>
         <header className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <h2>
@@ -123,6 +127,18 @@ export default function SavingsTable({
               {count} 笔
             </span>
           </div>
+          {entries.length > 0 && showCharts && (
+            <FilterToggleGroup<CategoryMetric>
+              className="segmented-control ledger-metric"
+              ariaLabel="分类占比统计方式"
+              value={metric}
+              onChange={setMetric}
+              items={[
+                { value: "amount", label: "按金额" },
+                { value: "count", label: "按笔数" },
+              ]}
+            />
+          )}
           <div className="flex items-center gap-2">
             {entries.length > 0 && (
               <CollapsibleTrigger
@@ -142,6 +158,7 @@ export default function SavingsTable({
         {entries.length > 0 && (
           <CollapsibleContent>
             <SavingsBreakdown
+              metric={metric}
               summary={summary}
               onPick={(category) => {
                 changeFilter({ ...allEntries, category });
