@@ -18,7 +18,15 @@
 
 ## 节日日历
 
-从「人生地图 → 节日日历」、日期弹窗底部或 `#life-map-calendar` 进入[独立月历](../../web/src/life-map/FestivalCalendar.tsx)。[CalendarPanel](../../web/src/DatePicker.tsx) 与快速选日共用北京时间、月份切换和键盘导航。选日展示当天的小旗、节日及素材，点「在地图查看」后跳到当天的 30 天画卷并筛选足迹。全部节日每条显示一次，点选跳回起始日期。
+从「人生地图 → 节日日历」、日期弹窗底部或 `#life-map-calendar` 进入[独立月历](../../web/src/life-map/FestivalCalendar.tsx)。[CalendarPanel](../../web/src/DatePicker.tsx) 与快速选日共用北京时间、月份切换和键盘导航。选日展示当天的农历、节气、放假或补班、小旗、节日及素材，点「在地图查看」后跳到当天的 30 天画卷并筛选足迹。「我的节日」每条个人记录显示一次，点选跳回起始日期。
+
+### 历法和放假安排
+
+- [内置历法](../../web/src/life-map/almanac.ts)按北京时间的公历日期查[香港天文台对照表](https://www.hko.gov.hk/sc/gts/time/conversion.htm)。运行 `node scripts/update-almanac.mjs` 从逐日原表[重新生成](../../scripts/update-almanac.mjs) 1901 至 2100 年的农历月首和节气日期，范围外不推算农历或节气。农历节日只匹配正月、五月等常规月份，除夕取正月初一前一天，清明按节气确定。同日节日可并列。画卷轴线标节日，悬停和快速选日还可查看节气。
+- [放假安排](../../web/src/life-map/useHolidaySchedule.ts)只在打开月历或切换所需年份时按需同步，十二月还核对次年元旦通知，一月兼顾上年日期。登录后调用 `GET /api/life-map/holidays?year=YYYY`，只发送年份。[Worker](../../cloudflare/src/holidaySchedule.ts)从 [holiday-cn](https://github.com/NateScarlet/holiday-cn) 找到公告链接，直接读取中国政府网的国务院办公厅年度通知，核对年份、七个节日、休假区间和补班日期。两边每个日期和休班属性一致才返回公告网址、放假及补班日期，浏览器可缓存六小时。公告里的连休起点与节日当天分别显示。
+- 2008 年以前、北京时间次年之后或年度文件不存在时返回 `null`。公告源不可用、格式无法核实或日期冲突返回 502。前端内置[已核实的年度通知数据](../../web/src/life-map/holidayData.json)，过去年份优先读存档。本年和次年核对失败时标明使用存档，没有存档就不标休班。运行 `node --experimental-strip-types scripts/update-holidays.mjs` [重新核对并更新存档](../../scripts/update-holidays.mjs)。系统日期和放假安排不写入个人节日表，不随账号导出。
+
+### 个人节日
 
 [新增和编辑共用表单](../../web/src/life-map/FestivalDialog.tsx)。默认只出现一次，可选择从设定日期起按公历月日每年重复，2 月 29 日只出现在闰年。[日期匹配](../../web/src/life-map/festivals.ts)只展开画卷覆盖的年份，重复记录不写入数据库。编辑和删除作用于整个节日。每项可选一件景物和一种动效，范围由[共享契约](../../shared/contracts.ts)的 `festivalScenes`、`festivalEffects` 定义。[素材预览](../../web/src/life-map/SceneryPrint.tsx)与素材库共用。关闭开关只隐藏画卷中的对应素材，保留节日名称和配置。
 
@@ -48,6 +56,8 @@
 看板刷新时，若关联任务从看板消失、已更名或改变完成状态，地图会在结束编辑或移动后重新读取。读取失败可重试，401 由应用处理会话失效。编辑和删除提交版本号，过期写入返回 409。保存失败保留表单，记录已变化或被删除时可重新读取。新建日记和引用分两步完成，引用失败仍能从「我的日记」选回已保存的原文。
 
 ## 验证
+
+用[历法测试](../../web/test/life-map-almanac.test.mjs)检查对照表边界、闰月、不同长度的腊月、双节同日、清明和跨年假期。用[公告核对测试](../../cloudflare/test/holiday-schedule.test.mjs)检查错误来源、错年、错日、缺失、冲突和缓存。浏览器对照 2027 年通知检查 2 月 5 日除夕放假、6 日春节和 14 日补班，断网时核对存档提示，未核实年份无推测标记。
 
 用[节日测试](../../web/test/life-map-festivals.test.mjs)核对跨年、闰日、同日多项、素材开关及画卷定位。用[接口测试](../../cloudflare/test/life-map.test.mjs)检查升级、导出、无效素材和过期写入。在桌面和手机上从两个入口打开节日日历，选日添加带素材的节日，刷新、编辑改期、跨年查看、跳转画卷并删除。确认表单日期输入框按 Esc 只关闭内层月历，小旗和地点数据不变。
 

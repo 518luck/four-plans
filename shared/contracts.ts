@@ -501,6 +501,12 @@ export interface LifeMapFestival {
   effect: (typeof festivalEffects)[number] | null;
   version: number;
 }
+// One State Council notice may include dates from the previous December.
+export interface HolidaySchedule {
+  source: string;
+  off: string[];
+  work: string[];
+}
 export interface LifeMap {
   festivals: LifeMapFestival[];
   places: LifeMapPlace[];

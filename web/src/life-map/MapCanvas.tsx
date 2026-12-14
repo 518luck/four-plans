@@ -1,4 +1,5 @@
 import { festivalsOn } from "./festivals";
+import { almanacDay, calendarLabels } from "./almanac";
 import DatePicker from "../DatePicker";
 import { placeTimeline } from "./placeTimeline";
 import SkyLayer from "./SkyLayer";
@@ -293,9 +294,10 @@ export default function MapCanvas({
   const captionDay = pointedDay || (!browsing && date);
   const count = captionDay ? (days.get(captionDay)?.length ?? 0) : flags.length;
   const festivalNames = (day: string) =>
-    festivalsOn(festivals, day)
-      .map((item) => item.name)
-      .join("、");
+    calendarLabels(
+      almanacDay(day),
+      festivalsOn(festivals, day).map((item) => item.name),
+    ).join("、");
   const holiday =
     !browsing || pointedDay
       ? festivalNames(pointedDay || defaultPoint.targetOn)

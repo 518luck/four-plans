@@ -415,7 +415,7 @@
 }
 .festival-month .rc-picker-body th {
   height: 42px;
-  color: var(--muted-foreground);
+  color: var(--muted);
 }
 .festival-month .rc-picker-cell {
   border-top: 1px solid var(--border);
@@ -454,9 +454,39 @@
   max-width: 100%;
   font-size: 13px;
 }
+.festival-lunar,
+.festival-sources {
+  color: var(--muted);
+  font-size: 12px;
+}
+.festival-sources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 18px;
+  margin: 12px 8px 0;
+}
+.festival-sources a:is(:hover, :focus-visible) {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.festival-workday {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  color: light-dark(#ad4734, #fa917e);
+  background-color: color-mix(in srgb, currentColor 8%, transparent);
+  font-size: 11px;
+  line-height: 17px;
+  width: 17px;
+  border-radius: 4px;
+}
+.festival-workday[data-work="true"] {
+  color: light-dark(#46617a, #a7c4db);
+}
 .festival-count {
   position: absolute;
-  top: clamp(9px, 1.15cqw, 16px);
+  bottom: 5px;
   right: 9px;
   display: flex;
   align-items: center;
@@ -549,8 +579,23 @@
     gap: 1px;
     align-items: center;
   }
-  .festival-month .festival-name {
-    font-size: 11px;
+  .festival-month .festival-name,
+  .festival-lunar {
+    font-size: clamp(10px, 3cqw, 12px);
+  }
+  .festival-workday {
+    top: 2px;
+    right: 0;
+    background: none;
+    font-size: 10px;
+    line-height: 12px;
+    width: 11px;
+  }
+  .festival-month
+    .rc-picker-cell
+    button:has(.festival-workday)
+    > span:first-child {
+    margin-right: 4px;
   }
   .festival-count {
     inset: auto auto 5px 50%;

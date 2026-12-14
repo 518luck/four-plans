@@ -8,6 +8,8 @@ import { CalendarPanel, type CalendarMode } from "../DatePicker";
 import { useDisabledScenery } from "./useDisabledScenery";
 import { SceneryPrint, assetName } from "./SceneryPrint";
 import { festivalsOn } from "./festivals";
+import { almanacDay, calendarLabels } from "./almanac";
+import { useHolidaySchedule } from "./useHolidaySchedule";
 import FestivalDialog from "./FestivalDialog";
 import { dayNumber } from "./geometry";
 import { season } from "./layoutScenery";
@@ -48,6 +50,12 @@ export default function FestivalCalendar({
   });
   const flags = days.get(day) ?? [];
   const holidays = festivalsOn(festivals, day);
+  const info = almanacDay(day);
+  const { arrangement, source, status } = useHolidaySchedule(
+    day,
+    onUnauthorized,
+  );
+  const work = arrangement(day);
   const cover =
     holidays.flatMap((item) => item.scene ?? item.effect ?? [])[0] ??
     seasonal[season(dayNumber(day))];
@@ -88,10 +96,17 @@ export default function FestivalCalendar({
             onModeChange={setMode}
             onChange={onDayChange}
             renderDay={(iso) => {
-              const events = festivalsOn(festivals, iso);
+              const calendar = almanacDay(iso);
+              const events = calendarLabels(
+                calendar,
+                festivalsOn(festivals, iso).map((f) => f.name),
+              );
+              const mark = arrangement(iso)?.label;
               const count = days.get(iso)?.length ?? 0;
               const note = [
-                ...events.map((f) => f.name),
+                calendar.lunar && "农历" + calendar.lunar,
+                ...events,
+                mark,
                 count ? count + " 面旗" : "",
               ]
                 .filter(Boolean)
@@ -100,11 +115,21 @@ export default function FestivalCalendar({
                 note,
                 content: (
                   <>
-                    {events.length > 0 && (
+                    {mark && (
+                      <span
+                        className="festival-workday"
+                        data-work={mark === "补班"}
+                      >
+                        {mark === "放假" ? "休" : "班"}
+                      </span>
+                    )}
+                    {events.length > 0 ? (
                       <span className="festival-name truncate">
-                        {events[0].name}
+                        {events[0]}
                         {events.length > 1 && " +" + (events.length - 1)}
                       </span>
+                    ) : (
+                      <span className="festival-lunar">{calendar.short}</span>
                     )}
                     {count > 0 && (
                       <span className="festival-count">
@@ -117,20 +142,53 @@ export default function FestivalCalendar({
               };
             }}
           />
+          <div className="festival-sources">
+            {info.lunar ? (
+              <a
+                href="https://www.hko.gov.hk/sc/gts/time/conversion.htm"
+                target="_blank"
+                rel="noreferrer"
+              >
+                农历与节气 · 香港天文台
+              </a>
+            ) : (
+              <span>农历与节气仅覆盖 1901 至 2100 年</span>
+            )}
+            {source && (
+              <a href={source} target="_blank" rel="noreferrer">
+                放假调休 · 国务院办公厅通知
+              </a>
+            )}
+            {status && <span role="status">{status}</span>}
+          </div>
         </div>
         <aside ref={detail} className="festival-detail" aria-label="当天详情">
           <div className="festival-cover">
             <SceneryPrint id={cover} dark={dark} />
             <time dateTime={day} aria-live="polite">
               <strong>{selected.toFormat("M月d日")}</strong>
-              {selected.toFormat("yyyy年 · cccc")}
+              <span>
+                {selected.toFormat("yyyy年 · cccc")}
+                {work && " · " + work.label}
+              </span>
+              {info.lunar && (
+                <span>
+                  农历{info.lunar}
+                  {info.term && " · " + info.term}
+                </span>
+              )}
             </time>
           </div>
           <div>
             <h2 className="album-title">当天节日</h2>
-            {holidays.length === 0 && (
+            {info.festivals.map((name) => (
+              <p key={name} className="festival-name mt-2 text-sm">
+                {name}
+              </p>
+            ))}
+            {holidays.length === 0 && info.festivals.length === 0 && (
               <p className="mt-2 text-sm text-muted-foreground">
-                还没有节日，可以为这一天添加纪念日和布景。
+                可为这一天添加纪念日和布景。
               </p>
             )}
             {holidays.map((item) => {
@@ -189,8 +247,8 @@ export default function FestivalCalendar({
         </aside>
       </div>
       {festivals.length > 0 && (
-        <section className="mt-8" aria-label="全部节日">
-          <h2 className="album-title">全部节日</h2>
+        <section className="mt-8" aria-label="我的节日">
+          <h2 className="album-title">我的节日</h2>
           <div className="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,232px),1fr))] gap-3">
             {festivals.map((item) => (
               <Button

@@ -10,6 +10,7 @@ import {
 } from "./speech";
 import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
 import { runScheduledTasks } from "./scheduledTasks";
+import { holidaySchedule } from "./holidaySchedule";
 import { scheduledChatRoute } from "./scheduledChatRoutes";
 import {
   createPersonalDiary,
@@ -666,6 +667,22 @@ async function api(
   }
   if (path === "/api/life-map" && request.method === "GET")
     return json(await loadLifeMap(db));
+  if (path === "/api/life-map/holidays" && request.method === "GET") {
+    const value = url.searchParams.get("year") ?? "";
+    if (!/^\d{4}$/.test(value)) bad("请选择有效年份");
+    const year = Number(value);
+    if (year < 2008 || year > Number(beijingDate(now).slice(0, 4)) + 1)
+      return json(null);
+    try {
+      const schedule = await holidaySchedule(year);
+      const response = json(schedule);
+      if (schedule)
+        response.headers.set("Cache-Control", "private, max-age=21600");
+      return response;
+    } catch {
+      throw new HttpError(502, "暂时无法核实放假调休安排", "unverified");
+    }
+  }
   if (path === "/api/life-map/festivals" && request.method === "POST")
     return json(await saveFestival(db, request), 201);
   const festival = /^\/api\/life-map\/festivals\/(\d+)$/.exec(path);

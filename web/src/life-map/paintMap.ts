@@ -1,4 +1,5 @@
 import { festivalDates } from "./festivals.ts";
+import { festivalMarkers } from "./almanac.ts";
 import { artwork, defaultSeason } from "./sceneryArt.ts";
 import type { Asset } from "./sky.ts";
 import { layoutScenery, season } from "./layoutScenery.ts";
@@ -591,13 +592,17 @@ export function paintMap(
   markers();
   line([0, H, W, H], ink, 1, 0.23);
   const captions: { x: number; half: number }[] = [];
-  for (const { day, festival } of dates) {
+  const marks = [
+    ...dates.map(({ day, festival }) => ({ day, name: festival.name })),
+    ...festivalMarkers(left, left + span),
+  ];
+  marks.sort((a, b) => Number(b.day === focus) - Number(a.day === focus));
+  for (const { day, name } of marks) {
     const x = X(day);
     if (x < 0 || x > W) continue;
     dot(x, H - 4, 2, 2, red);
-    const chars = [...festival.name];
-    const title =
-      chars.length > 6 ? chars.slice(0, 5).join("") + "…" : festival.name;
+    const chars = [...name];
+    const title = chars.length > 6 ? chars.slice(0, 5).join("") + "…" : name;
     const half = Math.min(6, chars.length) * 7 + 5;
     if (captions.some((item) => Math.abs(item.x - x) < half + item.half))
       continue;
