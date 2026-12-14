@@ -23,6 +23,9 @@
 }
 
 .ai-chat-history {
+  --chat-selection: color-mix(in srgb, var(--accent) 12%, var(--background));
+  position: relative;
+  isolation: isolate;
   display: grid;
   grid-area: 2 / 1;
   grid-template-columns: minmax(0, 1fr);
@@ -101,14 +104,34 @@
   --chat-new-fill: var(--surface-muted);
 }
 
+.ai-chat-sidebar-entry,
+.ai-chat-history-row {
+  transition: background-color var(--chat-hover-duration, 140ms) ease-out;
+}
+
 .ai-chat-sidebar-entry:hover,
 .ai-chat-history-row:is(:hover, :focus-within, :has([aria-expanded="true"])) {
   background: var(--surface-muted);
 }
 
+.ai-chat-selection {
+  position: absolute;
+  inset: 0 auto auto 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: var(--theme-radius-md, 7px);
+  background: var(--chat-selection);
+}
+
+.ai-chat-history:has(> .ai-chat-selection:not([hidden])) {
+  --current-fill: transparent;
+  --chat-hover-duration: 0s;
+}
+
 .ai-chat-sidebar-entry[aria-current="page"],
 .ai-chat-history-row[data-current="true"] {
-  background: color-mix(in srgb, var(--accent) 12%, var(--background));
+  background: var(--current-fill, var(--chat-selection));
+  transition: none;
 }
 
 .ai-chat-sidebar-entry {
