@@ -1,5 +1,5 @@
 import { day, clamp } from "./geometry.ts";
-import { type Piece, seasonal } from "./scenery.ts";
+import type { Piece } from "./scenery.ts";
 
 export const effects = {
   sunrise: "日出朝霞",
@@ -37,10 +37,8 @@ const seasons: Partial<Record<Effect, number[]>> = {
   leaves: [3],
   lantern: [0, 3],
 };
-export function inSeason(id: Asset, k: number) {
-  if (id in effects) return seasons[id as Effect]?.includes(k) ?? true;
-  const fixed = seasonal.indexOf(id as Piece);
-  return fixed === -1 || fixed === k;
+export function inSeason(id: Effect, k: number) {
+  return seasons[id]?.includes(k) ?? true;
 }
 
 // Stylized Beijing-time daylight. Longer summer days, no location permission.

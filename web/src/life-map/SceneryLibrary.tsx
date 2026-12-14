@@ -1,24 +1,11 @@
-import { useMemo, useReducer } from "react";
-import {
-  categories,
-  allScenery,
-  changeFilter,
-  filterScenery,
-} from "./sceneryFilters";
+import { useMemo, useState } from "react";
+import { filterScenery } from "./sceneryFilters";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import SelectField from "../SelectField";
 import { albumRidges } from "./albumArt";
 import { EffectPreview } from "./SkyLayer";
 import { effects, type Asset, type Effect } from "./sky";
-import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { artwork, defaultSeason } from "./sceneryArt";
-import {
-  isRegional,
-  regions,
-  regionalPieces,
-  type RegionalPiece,
-} from "./regions";
+import { isRegional, regionalPieces, type RegionalPiece } from "./regions";
 import { pieces, type Piece } from "./scenery";
 import { Switch } from "@/components/ui/switch";
 import { useDisabledScenery, setEnabled } from "./useDisabledScenery";
@@ -67,17 +54,14 @@ export default function SceneryLibrary({
   username,
   dark,
   onNotify,
-  onBack,
 }: {
   username: string;
   dark: boolean;
   onNotify: (message: string, error?: boolean) => void;
-  onBack: () => void;
 }) {
   const disabled = useDisabledScenery(username);
-  const [filters, dispatch] = useReducer(changeFilter, allScenery);
-  const { category, season, region } = filters;
-  const { visible, enabled, total } = filterScenery(filters, disabled);
+  const [tabs, setTabs] = useState<Record<string, string>>({});
+  const { visible, enabled, total } = filterScenery(tabs, disabled);
   return (
     <section className="life-map scenery-album" aria-label="素材库">
       <header className="map-heading">
@@ -87,75 +71,20 @@ export default function SceneryLibrary({
             山水
           </span>
         </h1>
-        <Button variant="outline" size="sm" onClick={onBack}>
-          <ArrowLeft data-icon="inline-start" />
-          返回人生地图
-        </Button>
-      </header>
-      <div className="scenery-filter" role="group" aria-label="素材筛选">
-        <SelectField
-          size="sm"
-          aria-label="素材分类"
-          value={category}
-          items={[
-            { value: "all", label: "全部分类" },
-            { value: "general", label: "通用素材" },
-            ...categories.map(({ title }) => ({ value: title, label: title })),
-            { value: "regional", label: "地域专属" },
-          ]}
-          onValueChange={(value) => dispatch({ type: "category", value })}
-        />
-        <SelectField
-          size="sm"
-          aria-label="季节"
-          value={season}
-          items={[
-            { value: "all", label: "全部季节" },
-            { value: "1", label: "春季" },
-            { value: "2", label: "夏季" },
-            { value: "3", label: "秋季" },
-            { value: "0", label: "冬季" },
-          ]}
-          onValueChange={(value) => dispatch({ type: "season", value })}
-        />
-        <SelectField
-          size="sm"
-          aria-label="地域"
-          value={region}
-          items={[
-            { value: "all", label: "全部地域" },
-            ...regions.map(({ title }) => ({ value: title, label: title })),
-          ]}
-          onValueChange={(value) => dispatch({ type: "region", value })}
-        />
-        <Button
-          size="sm"
-          variant="ghost"
-          disabled={
-            category === "all" &&
-            season === "all" &&
-            region === "all" &&
-            visible.every((s) => s.active === "all")
-          }
-          onClick={() => dispatch({ type: "reset" })}
-        >
-          重置
-        </Button>
         <span role="status" className="ml-auto text-sm text-muted-foreground">
           已开启 {enabled} / {total}
         </span>
-      </div>
+      </header>
       {visible.map((section) => (
         <section key={section.title} className="album-section">
           <Tabs
             className="gap-5"
             value={section.active}
             onValueChange={(value) =>
-              dispatch({
-                type: "tab",
-                section: section.title,
-                value: String(value),
-              })
+              setTabs((current) => ({
+                ...current,
+                [section.title]: String(value),
+              }))
             }
           >
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 max-sm:flex-col max-sm:items-start">
@@ -203,11 +132,7 @@ export default function SceneryLibrary({
                         {id in effects ? (
                           <EffectPreview id={id as Effect} />
                         ) : (
-                          <Landscape
-                            id={id as Piece}
-                            dark={dark}
-                            season={season === "all" ? 2 : Number(season)}
-                          />
+                          <Landscape id={id as Piece} dark={dark} />
                         )}
                       </span>
                       <span className="album-caption">
@@ -246,18 +171,10 @@ export default function SceneryLibrary({
   );
 }
 
-function Landscape({
-  id,
-  dark,
-  season,
-}: {
-  id: Piece;
-  dark: boolean;
-  season: number;
-}) {
+function Landscape({ id, dark }: { id: Piece; dark: boolean }) {
   const ridges = useMemo(() => albumRidges(id, 3), [id]);
   const fixed = defaultSeason(id);
-  const { rock, layers } = artwork(id, fixed < 0 ? season : fixed, dark);
+  const { rock, layers } = artwork(id, fixed < 0 ? 2 : fixed, dark);
   return (
     <svg aria-hidden="true" viewBox="-12 -10 144 79.2" className="scenery-art">
       <defs>

@@ -1564,7 +1564,6 @@ export default function App() {
                     username={session.user.username}
                     dark={theme === "dark"}
                     onNotify={notify}
-                    onBack={() => navigate("life-map")}
                   />
                 </LazySection>
               )}
