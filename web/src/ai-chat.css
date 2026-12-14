@@ -24,6 +24,7 @@
 
 .ai-chat-history {
   --chat-selection: color-mix(in srgb, var(--accent) 12%, var(--background));
+  --chat-hover: color-mix(in srgb, var(--foreground) 4.5%, var(--background));
   position: relative;
   isolation: isolate;
   display: grid;
@@ -106,26 +107,43 @@
 
 .ai-chat-sidebar-entry,
 .ai-chat-history-row {
-  transition: background-color var(--chat-hover-duration, 140ms) ease-out;
+  transition: var(--chat-hover-transition, background-color 140ms ease-out);
 }
 
-.ai-chat-sidebar-entry:hover,
-.ai-chat-history-row:is(:hover, :focus-within, :has([aria-expanded="true"])) {
-  background: var(--surface-muted);
+.ai-chat-history-row:is(:focus-within, :has([aria-expanded="true"])) {
+  background: var(--chat-hover);
 }
 
+@media (hover: hover) {
+  .ai-chat-sidebar-entry:hover,
+  .ai-chat-history-row:hover {
+    background: var(--hover-fill, var(--chat-hover));
+    transition: none;
+  }
+}
+
+.ai-chat-hover,
 .ai-chat-selection {
   position: absolute;
   inset: 0 auto auto 0;
   z-index: -1;
   pointer-events: none;
   border-radius: var(--theme-radius-md, 7px);
+  background: var(--chat-hover);
+}
+
+.ai-chat-selection {
   background: var(--chat-selection);
+}
+
+.ai-chat-history:has(> .ai-chat-hover:not([hidden])) {
+  --hover-fill: transparent;
+  --chat-hover-transition: none;
 }
 
 .ai-chat-history:has(> .ai-chat-selection:not([hidden])) {
   --current-fill: transparent;
-  --chat-hover-duration: 0s;
+  --chat-hover-transition: none;
 }
 
 .ai-chat-sidebar-entry[aria-current="page"],

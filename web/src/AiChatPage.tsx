@@ -90,6 +90,7 @@ import {
 import { chatRoleOptions } from "./aiChatRoles";
 import ChatMarkdown from "./ChatMarkdown";
 import ChatHistoryActions from "./ChatHistoryActions";
+import ChatSidebar from "./ChatSidebar";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import DiaryPage from "./DiaryPage";
 import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
@@ -239,76 +240,6 @@ function AssistantReply({
         {!frame.streaming && children}
       </MessageContent>
     </Message>
-  );
-}
-
-function visibleSidebarRect(row: HTMLElement | null) {
-  const rect = row?.getBoundingClientRect();
-  if (!rect?.height) return;
-  const viewport = row
-    ?.closest(".ai-chat-sidebar-scroll")
-    ?.getBoundingClientRect();
-  if (viewport && (rect.top < viewport.top || rect.bottom > viewport.bottom))
-    return;
-  return rect;
-}
-
-function ChatSidebarSelection({
-  section,
-  sessionId,
-}: {
-  section: ChatSection;
-  sessionId?: string;
-}) {
-  const highlight = useRef<HTMLSpanElement>(null);
-  const previous = useRef<HTMLElement | null>(null);
-
-  useLayoutEffect(() => {
-    const pill = highlight.current!;
-    const sidebar = pill.parentElement!;
-    const current = sidebar.querySelector<HTMLElement>(
-      '.ai-chat-sidebar-entry[aria-current], .ai-chat-history-row[data-current="true"]',
-    );
-    const last = previous.current;
-    previous.current = current;
-
-    // Keep the moving fill outside the clipped panels. A second click starts
-    // from its current position, even if it hasn't reached the previous row.
-    const from = visibleSidebarRect(pill.hidden ? last : pill);
-    pill.getAnimations().forEach((animation) => animation.cancel());
-    pill.hidden = true;
-    const to = visibleSidebarRect(current);
-    if (!from || !to || matchMedia("(prefers-reduced-motion: reduce)").matches)
-      return;
-
-    const bounds = sidebar.getBoundingClientRect();
-    const frame = (rect: DOMRect) => ({
-      transform: `translate(${rect.left - bounds.left}px, ${rect.top - bounds.top}px)`,
-      width: `${rect.width}px`,
-      height: `${rect.height}px`,
-    });
-    pill.hidden = false;
-    const move = pill.animate([frame(from), frame(to)], {
-      duration: 220,
-      easing: "ease-out",
-    });
-    const finish = () => move.finish();
-    const cleanup = () => sidebar.removeEventListener("scroll", finish, true);
-    sidebar.addEventListener("scroll", finish, true);
-    move.onfinish = () => {
-      pill.hidden = true;
-      cleanup();
-    };
-    return cleanup;
-  }, [section, sessionId]);
-
-  return (
-    <span
-      ref={highlight}
-      className="ai-chat-selection"
-      aria-hidden="true"
-      hidden
-    />
   );
 }
 
@@ -1265,11 +1196,10 @@ export default function AiChatPage({
         )}
       </header>
 
-      <aside id={historyId} className="ai-chat-history" aria-label="聊天侧栏">
-        <ChatSidebarSelection
-          section={section}
-          sessionId={section === "chat" ? currentId : undefined}
-        />
+      <ChatSidebar
+        id={historyId}
+        selection={section === "chat" ? `chat:${currentId}` : section}
+      >
         <div className="ai-chat-sidebar-top">
           <Button
             variant="ghost"
@@ -1338,7 +1268,7 @@ export default function AiChatPage({
             {renderHistory()}
           </Collapsible>
         </div>
-      </aside>
+      </ChatSidebar>
 
       <div className="ai-chat-main">
         {section === "assistant-config" && (
