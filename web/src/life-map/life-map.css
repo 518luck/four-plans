@@ -278,6 +278,17 @@
     justify-self: start;
   }
 }
+@container (max-width: 330px) {
+  .scenery-filter {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .scenery-filter > [role="status"] {
+    grid-column: 1 / -1;
+  }
+  .scenery-filter > button:last-of-type {
+    justify-self: end;
+  }
+}
 .scenery-grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));

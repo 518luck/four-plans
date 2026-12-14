@@ -1,13 +1,8 @@
-import { useState } from "react";
+import { useReducer } from "react";
+import { allScenery, changeFilter, filterScenery } from "./sceneryFilters";
 import SelectField from "../SelectField";
 import { EffectPreview } from "./SkyLayer";
-import {
-  effectGroups,
-  effects,
-  inSeason,
-  type Asset,
-  type Effect,
-} from "./sky";
+import { effects, type Asset, type Effect } from "./sky";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { artwork, defaultSeason } from "./sceneryArt";
@@ -17,7 +12,7 @@ import {
   regionalPieces,
   type RegionalPiece,
 } from "./regions";
-import { groups, pieces, type Piece } from "./scenery";
+import { pieces, type Piece } from "./scenery";
 import { Switch } from "@/components/ui/switch";
 import { useDisabledScenery, setEnabled } from "./useDisabledScenery";
 import "./life-map.css";
@@ -73,24 +68,9 @@ export default function SceneryLibrary({
   onBack: () => void;
 }) {
   const disabled = useDisabledScenery(username);
-  const [category, setCategory] = useState("all");
-  const [season, setSeason] = useState("all");
-  const [region, setRegion] = useState("all");
-  const sections: { title: string; coverage?: string; ids: Asset[] }[] = [
-    ...(category === "regional" ? [] : [...effectGroups, ...groups]),
-    ...(category === "general"
-      ? []
-      : regions.filter((r) => region === "all" || r.title === region)),
-  ];
-  const visible = sections
-    .map((section) => ({
-      ...section,
-      ids: section.ids.filter(
-        (id) => season === "all" || inSeason(id, Number(season)),
-      ),
-    }))
-    .filter((section) => section.ids.length);
-  const shown = visible.flatMap((g) => g.ids);
+  const [filters, dispatch] = useReducer(changeFilter, allScenery);
+  const { category, season, region } = filters;
+  const { visible, enabled, total } = filterScenery(filters, disabled);
   return (
     <section className="life-map" aria-label="素材库">
       <header className="map-heading">
@@ -110,10 +90,7 @@ export default function SceneryLibrary({
             { value: "general", label: "通用素材" },
             { value: "regional", label: "地域专属" },
           ]}
-          onValueChange={(value) => {
-            setCategory(value);
-            setRegion("all");
-          }}
+          onValueChange={(value) => dispatch({ type: "category", value })}
         />
         <SelectField
           size="sm"
@@ -126,7 +103,7 @@ export default function SceneryLibrary({
             { value: "3", label: "秋季" },
             { value: "0", label: "冬季" },
           ]}
-          onValueChange={setSeason}
+          onValueChange={(value) => dispatch({ type: "season", value })}
         />
         <SelectField
           size="sm"
@@ -136,26 +113,18 @@ export default function SceneryLibrary({
             { value: "all", label: "全部地域" },
             ...regions.map(({ title }) => ({ value: title, label: title })),
           ]}
-          onValueChange={(value) => {
-            setRegion(value);
-            if (value !== "all") setCategory("regional");
-          }}
+          onValueChange={(value) => dispatch({ type: "region", value })}
         />
         <Button
           size="sm"
           variant="ghost"
           disabled={category === "all" && season === "all" && region === "all"}
-          onClick={() => {
-            setCategory("all");
-            setSeason("all");
-            setRegion("all");
-          }}
+          onClick={() => dispatch({ type: "reset" })}
         >
           重置
         </Button>
         <span role="status" className="ml-auto text-sm text-muted-foreground">
-          已开启 {shown.filter((id) => !disabled.has(id)).length} /{" "}
-          {shown.length}
+          已开启 {enabled} / {total}
         </span>
       </div>
       {visible.map((section) => {
