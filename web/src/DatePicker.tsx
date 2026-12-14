@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react";
 import { DateTime } from "luxon";
 import { PickerPanel } from "@rc-component/picker";
@@ -36,7 +37,14 @@ import {
 import "./date-picker.css";
 
 const zone = "Asia/Shanghai";
-const config = { ...luxon, getNow: () => DateTime.now().setZone(zone) };
+const calendarPanelProps = {
+  locale: zhCN,
+  generateConfig: { ...luxon, getNow: () => DateTime.now().setZone(zone) },
+  prevIcon: <ChevronLeft />,
+  nextIcon: <ChevronRight />,
+  superPrevIcon: <ChevronsLeft />,
+  superNextIcon: <ChevronsRight />,
+};
 const timeOptions = { format: "HH:mm", showSecond: false };
 const formats = {
   time: ["HH:mm"],
@@ -67,6 +75,7 @@ type Props = {
   placeholder?: string;
   required?: boolean;
   onValidityChange?: (valid: boolean) => void;
+  panelAction?: { label: string; onClick: () => void };
   dayNote?: (date: string) => string | undefined;
 };
 
@@ -108,6 +117,60 @@ function navigateGrid(event: KeyboardEvent<HTMLDivElement>) {
   cells[cells.indexOf(target) + offset]?.focus();
 }
 
+export type CalendarMode = PanelMode;
+
+// Inline month view shares the popover's Beijing clock, controls and arrow keys.
+export function CalendarPanel({
+  value,
+  onChange,
+  mode,
+  onModeChange,
+  renderDay,
+}: {
+  value: string;
+  onChange: (date: string) => void;
+  mode: CalendarMode;
+  onModeChange: (mode: CalendarMode) => void;
+  renderDay: (date: string) => { note: string; content: ReactNode };
+}) {
+  const selected = DateTime.fromISO(value, { zone });
+  return (
+    <div onKeyDown={navigateGrid}>
+      <PickerPanel<DateTime>
+        {...calendarPanelProps}
+        tabIndex={-1}
+        value={selected}
+        pickerValue={selected}
+        mode={mode}
+        onPanelChange={(_, next) => onModeChange(next)}
+        onPickerValueChange={(date) =>
+          onChange(date.toFormat(valueFormats.date))
+        }
+        cellRender={(date, info) => {
+          if (!DateTime.isDateTime(date)) return info.originNode;
+          if (info.type !== "date")
+            return <button type="button">{info.originNode}</button>;
+          const iso = date.toFormat(valueFormats.date);
+          const { note, content } = renderDay(iso);
+          return (
+            <button
+              type="button"
+              aria-label={date.toFormat("yyyy年M月d日")}
+              aria-description={note || undefined}
+              title={note || undefined}
+              aria-pressed={iso === value}
+              tabIndex={iso === value ? 0 : -1}
+            >
+              <span>{date.day}</span>
+              {content}
+            </button>
+          );
+        }}
+      />
+    </div>
+  );
+}
+
 export default function DatePicker({
   type = "date",
   id: fieldId,
@@ -123,6 +186,7 @@ export default function DatePicker({
   onChange,
   onValidityChange,
   dayNote,
+  panelAction,
 }: Props) {
   const autoId = useId();
   const id = fieldId ?? autoId;
@@ -256,6 +320,11 @@ export default function DatePicker({
                 if (!error) setDraft(undefined);
               }}
               onKeyDown={(event) => {
+                if (event.key === "Escape" && open) {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  setOpen(false);
+                }
                 if (event.key === "Enter") event.preventDefault();
                 if (event.key === "ArrowDown" && event.altKey) {
                   event.preventDefault();
@@ -290,8 +359,7 @@ export default function DatePicker({
       >
         <PickerPanel<DateTime>
           tabIndex={-1}
-          locale={zhCN}
-          generateConfig={config}
+          {...calendarPanelProps}
           picker={picker}
           value={selected}
           minDate={start}
@@ -299,10 +367,6 @@ export default function DatePicker({
           disabledDate={disabledDate}
           showTime={type === "datetime" ? timeOptions : undefined}
           showSecond={false}
-          prevIcon={<ChevronLeft />}
-          nextIcon={<ChevronRight />}
-          superPrevIcon={<ChevronsLeft />}
-          superNextIcon={<ChevronsRight />}
           onPanelChange={(_, next) => setMode(next)}
           onSelect={(date) => {
             if (mode === picker) choose(date.toFormat(valueFormats[type]));
@@ -332,7 +396,7 @@ export default function DatePicker({
             );
           }}
         />
-        <div className="flex justify-end border-t border-border pt-2">
+        <div className="flex justify-end gap-1 border-t border-border pt-2">
           {hasTime ? (
             <Button
               type="button"
@@ -347,11 +411,25 @@ export default function DatePicker({
               type="button"
               variant="ghost"
               size="sm"
-              className="w-full rounded-(--radius-picker-item)"
+              className="flex-1 rounded-(--radius-picker-item)"
               disabled={!inRange(shortcut, min, max)}
               onClick={() => choose(shortcut)}
             >
               {type === "month" ? "本月" : "今天"}
+            </Button>
+          )}
+          {panelAction && (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="flex-1"
+              onClick={() => {
+                setOpen(false);
+                panelAction.onClick();
+              }}
+            >
+              {panelAction.label}
             </Button>
           )}
         </div>

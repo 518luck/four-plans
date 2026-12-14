@@ -1,3 +1,5 @@
+import type { LifeMapFestival } from "../../../shared/contracts.ts";
+import { festivalDates } from "./festivals.ts";
 import { type Effect, type Asset, skyClock, activeEffects } from "./sky.ts";
 import { quarterOf, quarterStart } from "./geometry.ts";
 type Pen = CanvasRenderingContext2D;
@@ -334,6 +336,7 @@ export function skyScene(
   span: number,
   now: number,
   disabled: ReadonlySet<Asset>,
+  festivals: LifeMapFestival[] = [],
 ) {
   const clock = skyClock(now);
   const panels: { q: number; a: number; b: number; ids: Effect[] }[] = [];
@@ -353,7 +356,25 @@ export function skyScene(
     panels.push({ q, a, b, ids });
     if (ids.some((id) => id !== "rainbow")) animated = true;
   }
-  return { clock, shared, panels, animated: animated || shared.size > 0 };
+  const width = Math.min(240, w * 0.55);
+  const margin = ((width / 2) * span) / w;
+  const accents = festivalDates(
+    festivals,
+    left - margin,
+    left + span + margin,
+  ).flatMap(({ day, festival }) => {
+    const id = festival.effect;
+    if (!id || disabled.has(id)) return [];
+    if (id !== "rainbow") animated = true;
+    return [{ id, day, x: ((day - left) * w) / span - width / 2, width }];
+  });
+  return {
+    clock,
+    shared,
+    panels,
+    accents,
+    animated: animated || shared.size > 0,
+  };
 }
 
 export function paintSky(
@@ -390,4 +411,10 @@ export function paintSky(
     c.restore();
   }
   for (const id of scene.shared) paintEffect(c, id, w, h, t, dark);
+  for (const { id, day, x, width } of scene.accents) {
+    c.save();
+    c.translate(x, h * 0.09);
+    paintEffect(c, id, width, h * 0.7, t, dark, false, day);
+    c.restore();
+  }
 }

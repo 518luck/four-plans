@@ -1,6 +1,9 @@
 import {
   TASK_TITLE_LIMIT,
   placeKinds,
+  festivalEffects,
+  festivalScenes,
+  type LifeMapFestival,
   type LifeMapPlace,
   type LifeMap,
   type LifeMapFlag,
@@ -8,7 +11,7 @@ import {
 import { beijingDate } from "../../shared/planDates.mjs";
 import { input } from "./auth";
 import { trimmedDiaryContent } from "./diaryNotes";
-import { bad, HttpError, integer, parseDate, text } from "./domain";
+import { bad, boolean, HttpError, integer, parseDate, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
 
@@ -28,7 +31,14 @@ export async function loadLifeMap(db: DB): Promise<LifeMap> {
       `SELECT ${placeColumns} FROM life_map_places ORDER BY start_on DESC, id DESC`,
     )
     .all<LifeMapPlace>();
-  return { flags: flags.results, places: places.results };
+  const festivals = await db
+    .prepare(`SELECT * FROM life_map_festivals ORDER BY date, id`)
+    .all<FestivalRow>();
+  return {
+    flags: flags.results,
+    places: places.results,
+    festivals: festivals.results.map(toFestival),
+  };
 }
 
 function coordinate(value: unknown) {
@@ -199,4 +209,54 @@ export async function deletePlace(db: DB, id: number, version: number) {
     .bind(id, version)
     .first();
   if (!deleted) placeChanged();
+}
+
+type FestivalRow = Omit<LifeMapFestival, "yearly"> & { yearly: number };
+function toFestival(row: FestivalRow): LifeMapFestival {
+  return { ...row, yearly: !!row.yearly };
+}
+
+function festivalChanged(): never {
+  throw new HttpError(409, "节日已被修改或删除，请重新读取", "conflict");
+}
+
+export async function saveFestival(db: DB, request: Request, id?: number) {
+  const fields = ["name", "date", "yearly", "scene", "effect"];
+  const body = await input(request, id ? [...fields, "version"] : fields);
+  const name = text(body.name).trim();
+  const date = text(body.date);
+  if (!name || name.length > 32) bad("节日名称需要 1–32 个字");
+  parseDate(date);
+  const yearly = boolean(body.yearly);
+  const scene =
+    body.scene === null ? null : festivalScenes.find((id) => id === body.scene);
+  const effect =
+    body.effect === null
+      ? null
+      : festivalEffects.find((id) => id === body.effect);
+  if (scene === undefined || effect === undefined)
+    return bad("请选择有效的节日素材");
+  const values = [name, date, Number(yearly), scene, effect];
+  const row = await (
+    id
+      ? db
+          .prepare(
+            "UPDATE life_map_festivals SET name=?,date=?,yearly=?,scene=?,effect=?,version=version+1 WHERE id=? AND version=? RETURNING *",
+          )
+          .bind(...values, id, integer(body.version))
+      : db
+          .prepare(
+            "INSERT INTO life_map_festivals(name,date,yearly,scene,effect) VALUES(?,?,?,?,?) RETURNING *",
+          )
+          .bind(...values)
+  ).first<FestivalRow>();
+  return row ? toFestival(row) : festivalChanged();
+}
+
+export async function deleteFestival(db: DB, id: number, version: number) {
+  const result = await db
+    .prepare("DELETE FROM life_map_festivals WHERE id=? AND version=?")
+    .bind(id, version)
+    .run();
+  if (!result.meta.changes) festivalChanged();
 }

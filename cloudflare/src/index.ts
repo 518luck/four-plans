@@ -20,6 +20,8 @@ import {
   savePersonalDiary,
 } from "./diaryNotes";
 import {
+  saveFestival,
+  deleteFestival,
   savePlace,
   deletePlace,
   deleteLifeMapFlag,
@@ -664,6 +666,20 @@ async function api(
   }
   if (path === "/api/life-map" && request.method === "GET")
     return json(await loadLifeMap(db));
+  if (path === "/api/life-map/festivals" && request.method === "POST")
+    return json(await saveFestival(db, request), 201);
+  const festival = /^\/api\/life-map\/festivals\/(\d+)$/.exec(path);
+  if (festival) {
+    const id = Number(festival[1]);
+    if (!Number.isSafeInteger(id) || id < 1) bad("节日编号无效");
+    if (request.method === "PUT")
+      return json(await saveFestival(db, request, id));
+    if (request.method === "DELETE") {
+      const { version } = await input(request, ["version"]);
+      await deleteFestival(db, id, integer(version));
+      return new Response(null, { status: 204 });
+    }
+  }
   if (path === "/api/life-map/places" && request.method === "POST")
     return json(await savePlace(db, request), 201);
   const place = /^\/api\/life-map\/places\/(\d+)$/.exec(path);

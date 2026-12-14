@@ -1,3 +1,4 @@
+import type { LifeMapFestival } from "../../../shared/contracts";
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
 import { paintSky, skyScene } from "./paintSky";
 import type { Asset, Effect } from "./sky";
@@ -7,6 +8,7 @@ import { axisHeight } from "./paintMap";
 type Props = {
   dark: boolean;
   disabled: ReadonlySet<Asset>;
+  festivals: LifeMapFestival[];
   offset: RefObject<number>;
   base: number;
   span: number;
@@ -15,6 +17,7 @@ type Props = {
 export default function SkyLayer({
   dark,
   disabled,
+  festivals,
   offset,
   base,
   span,
@@ -43,7 +46,7 @@ export default function SkyLayer({
       if (!scene || lastOffset !== offset.current || lastTick !== tick) {
         lastOffset = offset.current;
         lastTick = tick;
-        scene = skyScene(w, base + lastOffset, span, now, disabled);
+        scene = skyScene(w, base + lastOffset, span, now, disabled, festivals);
       }
       paintSky(
         c,
@@ -95,7 +98,7 @@ export default function SkyLayer({
       document.removeEventListener("visibilitychange", refresh);
       host.removeEventListener("scroll", scroll);
     };
-  }, [dark, disabled, offset, base, span, viewport]);
+  }, [dark, disabled, festivals, offset, base, span, viewport]);
   return (
     <canvas
       ref={canvas}
@@ -110,7 +113,7 @@ export function EffectPreview({ id }: { id: Effect }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!,
-      host = el.closest("label")!,
+      host = el.closest("label") ?? el.parentElement!,
       c = el.getContext("2d")!;
     c.setTransform(3, 0, 0, 3, 0, 0);
     const draw = createAlbumPreview(c, id);

@@ -11,7 +11,7 @@
 | 定时任务      | [自动发送聊天消息、运行记录、通知和多云日记](scheduled-tasks.md) |
 | AI 聊天与多云 | [会话选择、上下文、流式回复与取消](chat.md)         |
 | 日记          | [个人日记、多云日记与记忆](diary.md)                |
-| 人生地图      | [插旗、目标达成与引用个人日记](life-map.md)        |
+| 人生地图      | [节日日历、插旗、地点与引用个人日记](life-map.md)        |
 | 戒烟          | [事件、救急记录与回访状态](quit.md)                 |
 | 攒钱          | [收支、工资时钟与存款](savings.md)                  |
 | 运行与部署    | [Cloudflare 部署、迁移和线上验证](../CLOUDFLARE.md) |
@@ -34,7 +34,7 @@
 
 - 页内折叠区使用 [Collapsible](../../web/src/components/ui/collapsible.tsx)。面板负责按实际内容高度过渡，间距放在面板内部，避免开合时相邻内容跳动。需要保留编辑状态的内容可用 `keepMounted`。
 - 普通单选使用 [SelectField](../../web/src/SelectField.tsx)，分组选择使用 [Select](../../web/src/components/ui/select.tsx)。[操作菜单](../../web/src/components/ui/dropdown-menu.tsx)、[弹出面板](../../web/src/components/ui/popover.tsx)和[模型自动补全](../../web/src/LlmBindingFields.tsx)共享 [styles.css](../../web/src/styles.css) 的 `popup-motion`，由 Base UI 提供实际弹出方向和开合状态。
-- 日期、月份、日期时间和单独时分统一用 [DatePicker](../../web/src/DatePicker.tsx)，通过 `type` 切换 `date`、`month`、`datetime` 和 `time`。选择面板由 [RC Picker](https://github.com/react-component/picker) 提供，使用 Luxon 按北京时间处理，保留各表单的输入格式与日期范围。日记、人生地图标题旁的日期和单独时分用按钮触发同一弹层。人生地图通过 `dayNote` 为有小旗的日期添加圆点和数量说明。颜色选择参照[标签编辑器](../../web/src/TaskTagDialog.tsx)的 `HexColorPicker`。
+- 日期、月份、日期时间和单独时分统一用 [DatePicker](../../web/src/DatePicker.tsx)，通过 `type` 切换 `date`、`month`、`datetime` 和 `time`。选择面板由 [RC Picker](https://github.com/react-component/picker) 提供，使用 Luxon 按北京时间处理，保留各表单的输入格式与日期范围。日记、人生地图标题旁的日期和单独时分用按钮触发同一弹层。人生地图通过 `dayNote` 标记小旗和节日，通过 `panelAction` 打开节日日历。常驻月历使用同一文件的 `CalendarPanel`，日期格可附加内容和读屏说明。颜色选择参照[标签编辑器](../../web/src/TaskTagDialog.tsx)的 `HexColorPicker`。
 - 在[攒钱](savings.md)和[日记](diary.md)中切换年份和月份，检查未来日期禁选、闰年二月、返回本月和编辑改期后的显示。新建持久计划后立即打开日期，正文加载完成时弹层应保持打开。手输无效日期和早于开始日期的截止日，确认无法提交。用 Alt + ↓ 打开面板，方向键移动，回车选择，Esc 仅收起最内层。
 - [下拉框测试](../../web/test/dropdowns.test.mjs)检查 JSX 中的原生下拉框和输入框的日期、时间、颜色选择类型。在 AI 聊天输入栏分别展开角色和模型菜单，确认选中项有标记，方向键可移动焦点，回车选中，Esc 关闭并保留原值。
 - 在[定时聊天和多云日记](scheduled-tasks.md)、[每日任务过期设置](../../web/src/RecurringCutoffSettings.tsx)中展开时间选择器。确认两列都能看到当前值，Tab 切换列，方向键移动焦点，回车选中。点「完成」或按 Esc 只收起时间弹层，单独保存表单后刷新，核对时分。

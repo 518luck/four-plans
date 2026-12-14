@@ -1,12 +1,9 @@
-import { useMemo, useState } from "react";
+import { useState } from "react";
 import { filterScenery } from "./sceneryFilters";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { albumRidges } from "./albumArt";
-import { EffectPreview } from "./SkyLayer";
-import { effects, type Asset, type Effect } from "./sky";
-import { artwork, defaultSeason } from "./sceneryArt";
+import { assetName, SceneryPrint } from "./SceneryPrint";
+import type { Asset } from "./sky";
 import { isRegional, regionalPieces, type RegionalPiece } from "./regions";
-import { pieces, type Piece } from "./scenery";
 import { Switch } from "@/components/ui/switch";
 import { useDisabledScenery, setEnabled } from "./useDisabledScenery";
 import "./life-map.css";
@@ -117,24 +114,14 @@ export default function SceneryLibrary({
               )}
               <div className="scenery-grid">
                 {section.ids.map((id) => {
-                  const name = isRegional(id)
-                    ? regionalPieces[id].label
-                    : id in effects
-                      ? effects[id as Effect]
-                      : pieces[id as keyof typeof pieces].label;
+                  const name = assetName(id);
                   return (
                     <label
                       key={id}
                       data-off={disabled.has(id)}
                       className="scenery-card"
                     >
-                      <span className="album-print">
-                        {id in effects ? (
-                          <EffectPreview id={id as Effect} />
-                        ) : (
-                          <Landscape id={id as Piece} dark={dark} />
-                        )}
-                      </span>
+                      <SceneryPrint id={id} dark={dark} />
                       <span className="album-caption">
                         <span className="album-name">{name}</span>
                         <span className="album-note">
@@ -168,56 +155,5 @@ export default function SceneryLibrary({
         </section>
       ))}
     </section>
-  );
-}
-
-function Landscape({ id, dark }: { id: Piece; dark: boolean }) {
-  const ridges = useMemo(() => albumRidges(id, 3), [id]);
-  const fixed = defaultSeason(id);
-  const { rock, layers } = artwork(id, fixed < 0 ? 2 : fixed, dark);
-  return (
-    <svg aria-hidden="true" viewBox="-12 -10 144 79.2" className="scenery-art">
-      <defs>
-        <linearGradient
-          id={id + "-wash"}
-          gradientUnits="userSpaceOnUse"
-          x2="0"
-          y2="64"
-        >
-          <stop stopColor={rock} />
-          <stop offset=".75" stopColor={rock} stopOpacity=".8" />
-          <stop offset="1" stopColor={rock} stopOpacity="0" />
-        </linearGradient>
-        <linearGradient
-          id={id + "-distance"}
-          gradientUnits="userSpaceOnUse"
-          x2="0"
-          y2="100"
-        >
-          <stop offset=".34" stopColor={rock} />
-          <stop offset="1" stopColor={rock} stopOpacity="0" />
-        </linearGradient>
-      </defs>
-      <g
-        fill={"url(#" + id + "-distance)"}
-        transform="translate(-12 -12) scale(.72)"
-      >
-        {ridges.map(({ d }, i) => (
-          <path key={i} d={d} opacity={0.24 + i * 0.12} />
-        ))}
-      </g>
-      {layers.map(({ d, fill, opacity, transform }, i) => (
-        <path
-          key={i}
-          d={d}
-          fill={fill === "wash" ? "url(#" + id + "-wash)" : fill}
-          opacity={opacity}
-          transform={
-            transform &&
-            `translate(${transform[0]} ${transform[1]}) scale(${transform[2]})`
-          }
-        />
-      ))}
-    </svg>
   );
 }

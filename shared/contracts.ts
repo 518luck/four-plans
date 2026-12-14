@@ -458,7 +458,51 @@ export interface LifeMapPlace {
   memory: string;
   version: number;
 }
+// A festival can pair one landscape with one local sky effect.
+export const festivalScenes = [
+  "blossom",
+  "green",
+  "maple",
+  "snow",
+  "pagoda",
+  "forest",
+  "bridge",
+  "reeds",
+  "canal",
+  "sampan",
+  "tea",
+  "arcade",
+  "palms",
+  "bamboo",
+  "pavilion",
+  "terraces",
+  "village",
+  "dunes",
+  "passTower",
+  "birch",
+  "cabin",
+] as const;
+export const festivalEffects = [
+  "lantern",
+  "petals",
+  "butterfly",
+  "firefly",
+  "leaves",
+  "flurry",
+  "rainbow",
+  "birds",
+] as const;
+export interface LifeMapFestival {
+  id: number;
+  name: string;
+  date: string;
+  yearly: boolean;
+  scene: (typeof festivalScenes)[number] | null;
+  effect: (typeof festivalEffects)[number] | null;
+  version: number;
+}
 export interface LifeMap {
+  festivals: LifeMapFestival[];
   places: LifeMapPlace[];
   flags: LifeMapFlag[];
 }

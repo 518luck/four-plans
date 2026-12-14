@@ -1,3 +1,4 @@
+import type { festivalDates } from "./festivals.ts";
 import type { LifeMapPlace } from "../../../shared/contracts";
 import { regionalStays } from "./regions.ts";
 import type { Asset } from "./sky.ts";
@@ -25,6 +26,7 @@ export function layoutScenery(
   disabled: ReadonlySet<Asset>,
   bounds: (x: number, radius: number) => number[],
   places: LifeMapPlace[] = [],
+  dates: ReturnType<typeof festivalDates> = [],
 ) {
   const scenes: Scene[] = [];
   const enabled = (id: Piece) => !disabled.has(id);
@@ -70,8 +72,26 @@ export function layoutScenery(
       });
     }
   }
-  // Give short trips the space occupied by a neighbouring long stay.
+  // Reserved festival scenes take priority over automatic scenery at this date.
   const landmarks: Scene[] = [];
+  for (const { day, festival } of dates) {
+    const piece = festival.scene;
+    if (!piece || !enabled(piece)) continue;
+    const x = xAt(day);
+    const scale = Math.min(1.45, H / 320);
+    const [high, low] = bounds(x, scale * 175);
+    const y =
+      low + scale * 60 > H - 32
+        ? high - 18
+        : Math.max(H * 0.82, low + scale * 60);
+    if (
+      y < 55 * scale + 12 ||
+      landmarks.some((item) => Math.abs(item.x - x) < 115 * scale)
+    )
+      continue;
+    landmarks.push({ piece, day, x, y, scale, opacity: 1 });
+  }
+  // Give short trips the space occupied by a neighbouring long stay.
   for (const item of regional.sort((a, b) => Number(b.trip) - Number(a.trip))) {
     if (
       !landmarks.some((other) => Math.abs(other.x - item.x) < 120 * item.scale)

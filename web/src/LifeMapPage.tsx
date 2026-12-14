@@ -9,9 +9,11 @@ import {
   type LifeMapPlace,
   type MapPoint,
 } from "../../shared/contracts";
+import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request, jsonBody } from "./api";
 import { byDate, flagsByDay } from "./life-map/geometry";
 import { PlacesPage, PlaceDialog } from "./life-map/Places";
+import FestivalCalendar from "./life-map/FestivalCalendar";
 import MapCanvas from "./life-map/MapCanvas";
 import FlagDialog from "./life-map/FlagDialog";
 import type { FlagChanges } from "./life-map/FlagForm";
@@ -19,7 +21,10 @@ import "./life-map/life-map.css";
 
 type Props = {
   showingPlaces: boolean;
-  onNavigate: (view: "life-map" | "life-map-places") => void;
+  showingCalendar: boolean;
+  onNavigate: (
+    view: "life-map" | "life-map-places" | "life-map-calendar",
+  ) => void;
   username: string;
   dark: boolean;
   board: Board | null;
@@ -31,6 +36,7 @@ const mapPath = "/api/life-map";
 
 export default function LifeMapPage({
   showingPlaces,
+  showingCalendar,
   onNavigate,
   username,
   dark,
@@ -39,6 +45,7 @@ export default function LifeMapPage({
   onNotify,
 }: Props) {
   const [editingPlace, editPlace] = useState<LifeMapPlace | "new" | null>(null);
+  const [calendarDay, setCalendarDay] = useState<string>();
   const [jump, setJump] = useState<{ date: string }>();
   const [map, setMap] = useState<LifeMap>();
   const [filterDay, setFilterDay] = useState<string | null>(null);
@@ -117,7 +124,7 @@ export default function LifeMapPage({
       )
     );
 
-  const { flags, places } = map;
+  const { flags, places, festivals } = map;
   const stops = filterDay ? (days.get(filterDay) ?? []) : flags;
   const target =
     typeof selection === "number"
@@ -133,7 +140,7 @@ export default function LifeMapPage({
     const next = flag
       ? flags.map((item) => (item.id === flag.id ? saved : item))
       : [...flags, saved];
-    setMap({ places, flags: next.sort(byDate) });
+    setMap({ places, festivals, flags: next.sort(byDate) });
     if (!flag) select(saved.id);
     return saved;
   }
@@ -143,7 +150,11 @@ export default function LifeMapPage({
       method: "DELETE",
       body: jsonBody({ version: flag.version }),
     });
-    setMap({ places, flags: flags.filter((item) => item.id !== flag.id) });
+    setMap({
+      places,
+      festivals,
+      flags: flags.filter((item) => item.id !== flag.id),
+    });
     select(null);
   }
 
@@ -170,20 +181,37 @@ export default function LifeMapPage({
     setPlacing(null);
   }
 
+  function showDay(date: string, filter: boolean) {
+    setFilterDay(filter ? date : null);
+    setCalendarDay(date);
+    setJump({ date });
+    setPlacing(null);
+    onNavigate("life-map");
+  }
+
   return (
     <section className="life-map" aria-label="人生地图">
       {readError}
+      {showingCalendar && (
+        <FestivalCalendar
+          day={calendarDay ?? beijingDate()}
+          onDayChange={setCalendarDay}
+          days={days}
+          festivals={festivals}
+          dark={dark}
+          username={username}
+          onUnauthorized={onUnauthorized}
+          onReload={reload}
+          onChange={(next) => setMap({ ...map, festivals: next })}
+          onShow={(date) => showDay(date, true)}
+        />
+      )}
       {showingPlaces && (
         <PlacesPage
           places={places}
           onEdit={editPlace}
           onBack={() => onNavigate("life-map")}
-          onShow={(date) => {
-            setFilterDay(null);
-            setJump({ date });
-            setPlacing(null);
-            onNavigate("life-map");
-          }}
+          onShow={(date) => showDay(date, false)}
         />
       )}
       {editingPlace && (
@@ -198,17 +226,25 @@ export default function LifeMapPage({
             next.sort(
               (a, b) => b.startOn.localeCompare(a.startOn) || b.id - a.id,
             );
-            setMap({ flags, places: next });
+            setMap({ ...map, places: next });
             editPlace(null);
             onNotify(saved ? "地点已保存" : "地点已删除");
           }}
         />
       )}
-      <div hidden={showingPlaces}>
+      <div hidden={showingPlaces || showingCalendar}>
         <MapCanvas
           jump={jump}
           days={days}
-          onFilterDay={setFilterDay}
+          onDateChange={(date, filter) => {
+            setFilterDay(filter ? date : null);
+            setCalendarDay(date ?? undefined);
+          }}
+          onCalendar={(day) => {
+            setCalendarDay(day);
+            setPlacing(null);
+            onNavigate("life-map-calendar");
+          }}
           onPlaces={() => {
             setPlacing(null);
             onNavigate("life-map-places");
@@ -303,7 +339,7 @@ export default function LifeMapPage({
                 ? { diaryId: note.id, diaryDate: note.date }
                 : { diaryId: null, diaryDate: null };
               setMap({
-                places,
+                ...map,
                 flags: flags.map((item) =>
                   item.diaryId === note.id ? { ...item, ...link } : item,
                 ),

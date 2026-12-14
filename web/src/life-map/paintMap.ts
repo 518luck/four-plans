@@ -1,9 +1,14 @@
-import { artwork } from "./sceneryArt.ts";
+import { festivalDates } from "./festivals.ts";
+import { artwork, defaultSeason } from "./sceneryArt.ts";
 import type { Asset } from "./sky.ts";
 import { layoutScenery, season } from "./layoutScenery.ts";
 import { routeScene, routeNodes } from "./templates.ts";
 import { isRegional } from "./regions.ts";
-import type { LifeMapFlag, LifeMapPlace } from "../../../shared/contracts";
+import type {
+  LifeMapFestival,
+  LifeMapFlag,
+  LifeMapPlace,
+} from "../../../shared/contracts";
 import {
   clamp,
   day,
@@ -80,6 +85,7 @@ export function paintMap(
   background: string,
   places: LifeMapPlace[],
   disabled: ReadonlySet<Asset> = new Set(),
+  festivals: LifeMapFestival[] = [],
 ) {
   const hits: Hit[] = [];
   const S = W / span,
@@ -361,6 +367,9 @@ export function paintMap(
       hills(cx, high + 6, radius, Math.min(h, high - 42), col, 0.4, key);
     }
   }
+  const dates = festivalDates(festivals, left - 100 / S, left + span + 100 / S);
+  // Keep the focused celebration visible when nearby dates compete for space.
+  dates.sort((a, b) => Number(b.day === focus) - Number(a.day === focus));
   for (const { x, y, scale, piece, day, opacity: strength } of layoutScenery(
     left,
     span,
@@ -370,14 +379,17 @@ export function paintMap(
     disabled,
     bounds,
     places,
+    dates,
   )) {
+    const fixed = defaultSeason(piece);
+    const paletteIndex = fixed < 0 ? season(day) : fixed;
     if (!isRegional(piece) && piece !== "mist" && piece !== "reeds") {
       hills(
         x,
         y + 33 * scale,
         112 * scale,
         55 * scale,
-        palette[season(day)],
+        palette[paletteIndex],
         0.22,
         day,
         true,
@@ -387,7 +399,7 @@ export function paintMap(
     c.translate(x, y);
     c.scale(scale, scale);
     c.translate(-60, -55);
-    const { rock, layers } = artwork(piece, season(day), dark);
+    const { rock, layers } = artwork(piece, paletteIndex, dark);
     const wash = c.createLinearGradient(0, 0, 0, 60);
     wash.addColorStop(0, rock);
     wash.addColorStop(0.62, rock + "bd");
@@ -578,6 +590,20 @@ export function paintMap(
   }
   markers();
   line([0, H, W, H], ink, 1, 0.23);
+  const captions: { x: number; half: number }[] = [];
+  for (const { day, festival } of dates) {
+    const x = X(day);
+    if (x < 0 || x > W) continue;
+    dot(x, H - 4, 2, 2, red);
+    const chars = [...festival.name];
+    const title =
+      chars.length > 6 ? chars.slice(0, 5).join("") + "…" : festival.name;
+    const half = Math.min(6, chars.length) * 7 + 5;
+    if (captions.some((item) => Math.abs(item.x - x) < half + item.half))
+      continue;
+    captions.push({ x, half });
+    label(title, x, H - 12, red);
+  }
   let last = -40;
   const interval = Math.ceil(48 / S);
   for (let d = Math.ceil(left); d <= left + span; d++) {

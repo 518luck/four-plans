@@ -10,6 +10,7 @@ import {
 import {
   BookOpen,
   BotMessageSquare,
+  CalendarDays,
   CigaretteOff,
   CircleHelp,
   ClipboardList,
@@ -58,12 +59,18 @@ export const placesNavigation = [
   "我的地点",
   MapPin,
 ] as const;
+export const calendarNavigation = [
+  "life-map-calendar",
+  "节日日历",
+  CalendarDays,
+] as const;
 export const sceneryNavigation = ["life-map-assets", "素材库", Layers] as const;
 export const navigation = [
   chat,
   ...workspaceNavigation,
   ...otherNavigation,
   quitFollowupsNavigation,
+  calendarNavigation,
   sceneryNavigation,
   placesNavigation,
   settings,
@@ -77,6 +84,7 @@ export function isQuitView(view: View): view is QuitView {
 
 export function isOtherView(view: View) {
   return (
+    view === calendarNavigation[0] ||
     view === placesNavigation[0] ||
     view === sceneryNavigation[0] ||
     view === quitFollowupsNavigation[0] ||

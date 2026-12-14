@@ -1,3 +1,4 @@
+import { festivalsOn } from "./festivals";
 import DatePicker from "../DatePicker";
 import { placeTimeline } from "./placeTimeline";
 import SkyLayer from "./SkyLayer";
@@ -41,7 +42,8 @@ type Props = {
   map: LifeMap;
   jump?: { date: string };
   days: ReadonlyMap<string, LifeMapFlag[]>;
-  onFilterDay: (date: string | null) => void;
+  onDateChange: (date: string | null, filter: boolean) => void;
+  onCalendar: (date: string) => void;
   onPlaces: () => void;
   onEditPlace: (place: LifeMapPlace) => void;
   placing: LifeMapFlag | null;
@@ -58,11 +60,12 @@ function home(span: number, base: number, date: string | null = null) {
 export default function MapCanvas({
   username,
   dark,
-  map: { flags, places },
+  map: { flags, places, festivals },
   jump,
   days,
-  onFilterDay,
+  onDateChange,
   onPlaces,
+  onCalendar,
   onEditPlace,
   placing,
   busy,
@@ -162,6 +165,7 @@ export default function MapCanvas({
         background,
         places,
         disabledPieces,
+        festivals,
       );
       buffer.current = { left, hits };
     }
@@ -197,7 +201,17 @@ export default function MapCanvas({
       host.removeEventListener("scroll", scroll);
       observer.disconnect();
     };
-  }, [view, base, focus, focusLabel, dark, flags, disabledPieces, places]);
+  }, [
+    view,
+    base,
+    focus,
+    focusLabel,
+    dark,
+    flags,
+    disabledPieces,
+    places,
+    festivals,
+  ]);
 
   function zoom(direction: number, ratio?: number) {
     setCursor(null);
@@ -272,12 +286,20 @@ export default function MapCanvas({
     setCursor(null);
     setHover("");
     setView(home(filter ? 30 : span, base, next));
-    onFilterDay(filter ? next : null);
+    onDateChange(next, filter);
   }
   const defaultPoint = { targetOn: date ?? today, y: 0.62 };
   const pointedDay = cursor?.targetOn || hover;
   const captionDay = pointedDay || (!browsing && date);
   const count = captionDay ? (days.get(captionDay)?.length ?? 0) : flags.length;
+  const festivalNames = (day: string) =>
+    festivalsOn(festivals, day)
+      .map((item) => item.name)
+      .join("、");
+  const holiday =
+    !browsing || pointedDay
+      ? festivalNames(pointedDay || defaultPoint.targetOn)
+      : "";
   return (
     <>
       <header className="map-heading">
@@ -288,9 +310,17 @@ export default function MapCanvas({
             label="地图日期"
             value={defaultPoint.targetOn}
             disabled={busy}
+            panelAction={{
+              label: "节日日历",
+              onClick: () => onCalendar(defaultPoint.targetOn),
+            }}
             dayNote={(day) => {
               const count = days.get(day)?.length;
-              return count ? count + " 面旗" : undefined;
+              return (
+                [festivalNames(day), count && count + " 面旗"]
+                  .filter(Boolean)
+                  .join(" · ") || undefined
+              );
             }}
             onChange={(next) => goToDay(next, true)}
           />
@@ -423,6 +453,7 @@ export default function MapCanvas({
           viewport={viewport}
           dark={dark}
           disabled={disabledPieces}
+          festivals={festivals}
           offset={offset}
           base={base}
           span={span}
@@ -486,14 +517,14 @@ export default function MapCanvas({
         </div>
       )}
       <div className="map-caption">
-        <span role="status">
+        <span role="status" className="wrap-anywhere">
           {pointedDay ||
             (browsing
               ? isoDate(windowRange.left) +
                 " 至 " +
                 isoDate(windowRange.left + span - 1)
               : focusLabel + " " + defaultPoint.targetOn)}{" "}
-          ·{" "}
+          · {holiday && <span className="festival-name">{holiday} · </span>}
           {placing
             ? "点击画卷选择新位置"
             : pointedDay && pointedDay < today

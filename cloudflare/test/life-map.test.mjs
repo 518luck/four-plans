@@ -38,7 +38,11 @@ test("the private map persists target date order and flag edits, rejecting stale
   ])
     await json(f, method, path, undefined, 401);
   await f.setup();
-  assert.deepEqual(await json(f, "GET", map), { flags: [], places: [] });
+  assert.deepEqual(await json(f, "GET", map), {
+    flags: [],
+    places: [],
+    festivals: [],
+  });
   const first = await json(f, "POST", flags, place, 201);
   const last = await json(
     f,
@@ -100,7 +104,11 @@ test("only valid points, titles, completion dates and existing references can be
   ])
     await json(f, "POST", flags, { ...place, ...invalid }, 400);
   await json(f, "PATCH", flags + "/42", { version: 1 }, 404);
-  assert.deepEqual(await json(f, "GET", map), { flags: [], places: [] });
+  assert.deepEqual(await json(f, "GET", map), {
+    flags: [],
+    places: [],
+    festivals: [],
+  });
 });
 
 test("a completed flag cites a specific personal diary by id and never copies its content", async (t) => {
@@ -195,6 +203,7 @@ test("existing plans drive linked flags across Beijing midnight, reopening and t
       "utf8",
     ),
   );
+  await migrateFestivals(f);
   assert.deepEqual((await json(f, "GET", map)).flags, []);
   assert.equal(
     await f.db
@@ -353,12 +362,84 @@ test("places upgrade preserves flags, allows overlapping stays, exports and chec
   assert.deepEqual(edit, { ...changed, id: saved.id, version: 2 });
   await json(f, "PUT", path, changed, 409);
   await json(f, "DELETE", path, { version: 1 }, 409);
-  const current = { flags: [flag], places: [trip, edit] };
+  await migrateFestivals(f);
+  const current = { flags: [flag], places: [trip, edit], festivals: [] };
   assert.deepEqual(await json(f, "GET", map), current);
   assert.deepEqual((await json(f, "GET", "/api/export")).lifeMap, current);
   await json(f, "DELETE", path, { version: 2 }, 204);
   assert.deepEqual(await json(f, "GET", map), {
     flags: [flag],
     places: [trip],
+    festivals: [],
   });
+});
+
+async function migrateFestivals(f) {
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0052_life_map_festivals.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+}
+
+test("festivals preserve the existing map, validate scenery, export and reject stale changes", async (t) => {
+  const f = await fixture(t, {}, 51);
+  const url = map + "/festivals";
+  await json(f, "POST", url, {}, 401);
+  await f.setup();
+  const flag = await json(f, "POST", flags, place, 201);
+  const stay = await json(
+    f,
+    "POST",
+    map + "/places",
+    {
+      name: "杭州",
+      kind: "常住",
+      startOn: today,
+      endOn: null,
+    },
+    201,
+  );
+  await migrateFestivals(f);
+  const original = { flags: [flag], places: [stay], festivals: [] };
+  assert.deepEqual(await json(f, "GET", map), original);
+  const anniversary = {
+    name: "纪念日",
+    date: "2024-02-29",
+    yearly: true,
+    scene: "sampan",
+    effect: "lantern",
+  };
+  for (const invalid of [
+    { name: " " },
+    { name: "a".repeat(33) },
+    { date: "2026-02-29" },
+    { yearly: "false" },
+    { scene: "petals" },
+    { effect: "sampan" },
+  ]) {
+    await json(f, "POST", url, { ...anniversary, ...invalid }, 400);
+  }
+  const saved = await json(f, "POST", url, anniversary, 201);
+  assert.deepEqual(saved, { ...anniversary, id: 1, version: 1 });
+  const path = url + "/" + saved.id;
+  const changes = {
+    name: "春游",
+    date: today,
+    yearly: false,
+    scene: null,
+    effect: null,
+    version: saved.version,
+  };
+  const updated = await json(f, "PUT", path, changes);
+  assert.deepEqual(updated, { ...changes, id: 1, version: 2 });
+  await json(f, "PUT", path, changes, 409);
+  await json(f, "DELETE", path, { version: 1 }, 409);
+  const current = { ...original, festivals: [updated] };
+  assert.deepEqual(await json(f, "GET", map), current);
+  assert.deepEqual((await json(f, "GET", "/api/export")).lifeMap, current);
+  await json(f, "DELETE", path, { version: 2 }, 204);
+  assert.deepEqual(await json(f, "GET", map), original);
 });

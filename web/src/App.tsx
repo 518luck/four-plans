@@ -99,6 +99,7 @@ import SidebarQuickRail, {
   otherNavigationPlaceholders,
   quitFollowupsNavigation,
   sceneryNavigation,
+  calendarNavigation,
   placesNavigation,
   workspaceNavigation,
   type View,
@@ -462,6 +463,7 @@ const linkedViews: readonly View[] = [
   "life-map",
   "life-map-assets",
   "life-map-places",
+  "life-map-calendar",
   "savings",
 ];
 
@@ -480,6 +482,7 @@ export default function App() {
     view === "savings" ||
     view === "life-map" ||
     view === "life-map-places" ||
+    view === "life-map-calendar" ||
     view === "life-map-assets";
   const pageTitle = navigation.find(([key]) => key === view)![1];
   useEffect(() => {
@@ -1218,6 +1221,8 @@ export default function App() {
                 role="group"
                 aria-label={item[1] + "子菜单"}
               >
+                {item[0] === "life-map" &&
+                  navButton(calendarNavigation, mobile)}
                 {navButton(
                   item[0] === "quit"
                     ? quitFollowupsNavigation
@@ -1527,11 +1532,10 @@ export default function App() {
             </LazySection>
           ) : view === "life-map" ||
             view === "life-map-places" ||
+            view === "life-map-calendar" ||
             view === "life-map-assets" ? (
             <>
-              {(view === "life-map" ||
-                view === "life-map-places" ||
-                mapOpened) && (
+              {(view !== "life-map-assets" || mapOpened) && (
                 <div hidden={view === "life-map-assets"}>
                   <LazySection
                     fallback={
@@ -1542,6 +1546,7 @@ export default function App() {
                   >
                     <LifeMapPage
                       showingPlaces={view === "life-map-places"}
+                      showingCalendar={view === "life-map-calendar"}
                       onNavigate={navigate}
                       username={session.user.username}
                       dark={theme === "dark"}
