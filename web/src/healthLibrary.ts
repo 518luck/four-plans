@@ -577,3 +577,11 @@ export const healthLibrary: Record<HealthTopic, Chapter> = {
     ],
   },
 };
+
+// 多个专题可能共用同一篇原文。英文资料已有内置译文，原文仍按需对照。
+export const chineseOriginals = new Set([
+  handbook,
+  ...Object.values(healthLibrary).flatMap(({ sources }) =>
+    sources.flatMap(([, url, translation]) => (translation ? [] : [url])),
+  ),
+]);

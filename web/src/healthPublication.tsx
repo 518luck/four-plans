@@ -1,7 +1,9 @@
 import { createElement, Fragment, type ReactNode } from "react";
 import { request } from "./api";
 import { readHandbook } from "./healthHandbook";
-import { handbook } from "./healthLibrary";
+import { chineseOriginals, handbook } from "./healthLibrary";
+import { localBook, type Article } from "./healthBooks";
+import { compiler } from "markdown-to-jsx/react";
 
 const textTags = new Set([
   "h1",
@@ -37,7 +39,7 @@ const textTags = new Set([
 ]);
 
 // 仅用原文的文字和排版层级重建文档，不挂载远端节点、链接或属性。
-function textNodes(parent: Element): ReactNode {
+function textNodes(parent: Element | DocumentFragment): ReactNode {
   return Array.from(parent.childNodes, (node, key) => {
     if (node.nodeType === Node.TEXT_NODE) return node.textContent;
     if (!(node instanceof Element)) return null;
@@ -72,13 +74,13 @@ function textNodes(parent: Element): ReactNode {
   });
 }
 
-function readArticle(html: string) {
+function readArticle(html: string): Article {
   const template = document.createElement("template");
   template.innerHTML = html;
   const root = template.content;
   root
     .querySelectorAll(
-      "script, style, svg, template, noscript, iframe, button, .sr-only",
+      "script, style, svg, template, noscript, iframe, button, .sr-only, img, picture, video, audio",
     )
     .forEach((node) => node.remove());
   const title = root.querySelector(
@@ -95,64 +97,91 @@ function readArticle(html: string) {
     !Array.from(sections).some((section) => section.textContent.trim())
   )
     throw new Error("无法识别原文");
-  return (
-    <>
-      <h1>{title.textContent.trim()}</h1>
-      {date && <small>{date.textContent.trim()}</small>}
-      {Array.from(sections, (section, i) => {
-        const question = section.querySelector(".sf-accordion__trigger-panel");
-        const answer = section.querySelector(".sf-accordion__content");
-        return (
-          <section key={i}>
-            {question && answer && <h2>{question.textContent.trim()}</h2>}
-            {textNodes(answer ?? section)}
-          </section>
-        );
-      })}
-    </>
-  );
+  return {
+    title: title.textContent.trim(),
+    date: date?.textContent.trim(),
+    sections: Array.from(sections, (section) => {
+      const question = section.querySelector(".sf-accordion__trigger-panel");
+      const answer = section.querySelector(".sf-accordion__content");
+      return {
+        question: answer ? question?.textContent.trim() : undefined,
+        body: (answer ?? section).innerHTML,
+      };
+    }),
+  };
 }
 
-export async function loadPublication(url: string, signal: AbortSignal) {
-  // WHO 和 CDC 支持直接跨域读取。卫健委和 NIMH 仅通过站内固定入口读取。
-  if (url.startsWith("https://")) {
-    const response = await fetch(url, {
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-    });
-    if (!response.ok) throw new Error("无法读取原文");
-    return readArticle(await response.text());
-  }
-  return request(url, { signal, timeoutMs: 30000 }, async (response) => {
-    if (url !== handbook) return readArticle(await response.text());
-    const paragraphs = await readHandbook(await response.arrayBuffer(), signal);
-    return (
-      <>
-        {paragraphs.map(({ text, heading, entry }, index) => {
-          const Tag = index === 0 ? "h1" : heading ? "h2" : entry ? "h3" : "p";
-          return (
-            <Tag key={index} data-entry={entry}>
-              {text}
-            </Tag>
-          );
-        })}
-      </>
+async function downloadArticle(url: string, signal?: AbortSignal) {
+  if (!url.startsWith("https://"))
+    return request(url, { signal, timeoutMs: 30000 }, async (response) =>
+      readArticle(await response.text()),
+    );
+  const response = await fetch(url, {
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
+      : AbortSignal.timeout(30000),
+  });
+  if (!response.ok) throw new Error("无法读取原文");
+  return readArticle(await response.text());
+}
+
+export function prepareOriginal(url: string) {
+  return localBook(url, () => {
+    if (url !== handbook) return downloadArticle(url);
+    const signal = AbortSignal.timeout(30000);
+    return request(url, { signal, timeoutMs: 30000 }, async (response) =>
+      readHandbook(await response.arrayBuffer(), signal),
     );
   });
 }
 
+export async function loadPublication(url: string, signal: AbortSignal) {
+  const book = chineseOriginals.has(url)
+    ? await prepareOriginal(url)
+    : await downloadArticle(url, signal);
+  if (Array.isArray(book)) {
+    return book.map(({ text, heading, entry }, index) => {
+      const Tag = index === 0 ? "h1" : heading ? "h2" : entry ? "h3" : "p";
+      return (
+        <Tag key={index} data-entry={entry}>
+          {text}
+        </Tag>
+      );
+    });
+  }
+  const template = document.createElement("template");
+  return (
+    <>
+      <h1>{book.title}</h1>
+      {book.date && <small>{book.date}</small>}
+      {book.sections.map(({ question, body }, i) => {
+        template.innerHTML = body;
+        return (
+          <section key={i}>
+            {question && <h2>{question}</h2>}
+            {textNodes(template.content)}
+          </section>
+        );
+      })}
+      {chineseOriginals.has(url) && (
+        <footer>
+          <small>世界卫生组织（WHO） · {url}</small>
+        </footer>
+      )}
+    </>
+  );
+}
+
 const translations = import.meta.glob<string>("./health-zh/*.md", {
+  eager: true,
   query: "?raw",
   import: "default",
 });
 
 export async function loadTranslation(name: string) {
-  const [markdown, { compiler }] = await Promise.all([
-    translations[`./health-zh/${name}.md`](),
-    import("markdown-to-jsx/react"),
-  ]);
-  return compiler(markdown, {
+  return compiler(translations[`./health-zh/${name}.md`], {
     wrapper: null,
     disableParsingRawHTML: true,
     disableAutoLink: true,

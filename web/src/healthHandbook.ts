@@ -4,7 +4,7 @@ interface Line {
   height: number;
 }
 
-interface Paragraph {
+export interface Paragraph {
   text: string;
   heading?: boolean;
   entry?: number;

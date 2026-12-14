@@ -2865,7 +2865,7 @@ number-flow-react {
   color: var(--tone);
 }
 .health-dimension,
-.health-education button {
+.health-education > div button {
   display: grid;
   grid-template-columns: 4em 1fr auto;
   gap: 12px;
@@ -2927,7 +2927,7 @@ number-flow-react {
   opacity: .68;
 }
 .health-dimension:is(:hover, :focus-visible),
-.health-education button:is(:hover, :focus-visible) {
+.health-education > div button:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--tone) 10%, transparent);
 }
 .health-shortcuts {
@@ -2960,6 +2960,21 @@ number-flow-react {
   border-top: 1px solid var(--health-line);
   padding-top: 18px;
 }
+.health-education > header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 14px;
+}
+.health-education > header span {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.health-education > header button {
+  color: light-dark(#157567, #9bd7c2);
+  margin-left: 6px;
+  text-decoration: underline;
+}
 .health-education > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2970,11 +2985,11 @@ number-flow-react {
 .health-education h3 {
   font-weight: 600;
 }
-.health-education button {
+.health-education > div button {
   min-height: 42px;
 }
-.health-education button span,
-.health-education button svg {
+.health-education > div button span,
+.health-education > div button svg {
   color: var(--secondary);
 }
 .health-chapter {

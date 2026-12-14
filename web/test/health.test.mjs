@@ -1,6 +1,11 @@
 import { readFile } from "node:fs/promises";
 import { handbookParagraphs } from "../src/healthHandbook.ts";
-import { handbook, healthLibrary } from "../src/healthLibrary.ts";
+import { localBook, missingBooks } from "../src/healthBooks.ts";
+import {
+  chineseOriginals,
+  handbook,
+  healthLibrary,
+} from "../src/healthLibrary.ts";
 import {
   metricRecords,
   reportMetric,
@@ -133,6 +138,55 @@ test("daily reading covers every dimension and indexes all 66 handbook entries o
     numbers.sort((a, b) => a - b),
     Array.from({ length: 66 }, (_, i) => i + 1),
   );
+});
+
+test("Chinese originals persist across page visits and only missing books retry", async (t) => {
+  const urls = [
+    handbook,
+    ...Object.values(healthLibrary).flatMap(({ sources }) =>
+      sources
+        .map(([, url]) => url)
+        .filter((url) => url.startsWith("https://www.who.int/zh/")),
+    ),
+  ];
+  assert.deepEqual(chineseOriginals, new Set(urls));
+  assert.equal(chineseOriginals.size, 17);
+
+  const storage = new Map();
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => storage.set(key, value),
+    },
+  });
+  t.after(() => {
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else delete globalThis.localStorage;
+  });
+
+  const [, article] = urls;
+  const paragraphs = [{ text: "条目", entry: 1 }];
+  const reading = {
+    title: "标题",
+    sections: [{ question: "问题", body: "<p>段落</p>" }],
+  };
+  const unavailable = async () => {
+    throw new Error("offline");
+  };
+  const download = localBook(handbook, async () => paragraphs);
+  assert.deepEqual(await localBook(handbook, unavailable), paragraphs);
+  await download;
+  await assert.rejects(localBook(article, unavailable), /offline/);
+  assert.deepEqual(missingBooks([handbook, article]), [article]);
+  await localBook(article, async () => reading);
+  assert.deepEqual(missingBooks([handbook, article]), []);
+  const reloaded = await import("../src/healthBooks.ts?reload");
+  assert.deepEqual(await reloaded.localBook(article, unavailable), reading);
+  assert.deepEqual(await reloaded.localBook(handbook, unavailable), paragraphs);
+  storage.clear();
+  assert.equal(missingBooks(chineseOriginals).length, 17);
 });
 
 test("all English publications have Chinese text with distinct titles, medical terms and units", async () => {
