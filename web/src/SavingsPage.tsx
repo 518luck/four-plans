@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { ArrowLeft, Settings } from "lucide-react";
+import { NotebookText, Settings } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -79,18 +79,19 @@ export default function SavingsPage({
     if (nextMonth) chooseMonth(nextMonth);
     reload();
   }
-  const ViewIcon = showSettings ? ArrowLeft : Settings;
+  const ViewIcon = showSettings ? NotebookText : Settings;
+  const viewLabel = showSettings ? "返回记账" : "设置";
   const controls = (
     <div className="savings-heading">
       {!desktop && <h1>攒钱</h1>}
       <Button
         variant="outline"
-        size="sm"
-        className="min-w-25"
+        size="icon"
+        aria-label={viewLabel}
+        title={viewLabel}
         onClick={() => setShowSettings(!showSettings)}
       >
-        <ViewIcon data-icon="inline-start" />
-        {showSettings ? "返回记账" : "设置"}
+        <ViewIcon aria-hidden="true" />
       </Button>
     </div>
   );
