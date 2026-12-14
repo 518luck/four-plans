@@ -12,6 +12,13 @@ import {
   type MonthSummary,
 } from "./savings";
 
+// 每小时的高度只控制进度线的形状，金额仍按完整秒数均摊。
+const heights = [
+  0, 5, 6, 7, 13, 15, 16, 18, 29, 35, 36, 38, 46, 48, 49, 52, 65, 71, 72, 73,
+  78, 79, 92, 98, 100,
+];
+const points = heights.map((height, hour) => `${hour},${100 - height}`);
+
 function LiveSalary({
   today,
   perSecond,
@@ -39,13 +46,17 @@ function LiveSalary({
     };
   }, []);
   const seconds = secondsToday(now, today);
-  const progress = seconds / 86400;
+  const hours = seconds / 3600;
+  const hour = Math.min(23, Math.floor(hours));
+  const height =
+    heights[hour] + (heights[hour + 1] - heights[hour]) * (hours - hour);
+  const current = `${hours},${100 - height}`;
   return (
     <>
       <div>
         <strong className="savings-earned" title="按自然日估算">
           <span>今日已赚</span>
-          <AnimatedMoney cents={seconds * perSecond} precision={4} />
+          <AnimatedMoney cents={seconds * perSecond} precision={1} />
         </strong>
         {children}
       </div>
@@ -53,34 +64,34 @@ function LiveSalary({
         <svg
           width="100%"
           height="100%"
+          viewBox="0 0 24 100"
+          preserveAspectRatio="none"
           aria-hidden="true"
+          fill="none"
           strokeLinecap="round"
+          strokeLinejoin="round"
         >
-          <line
-            x1="0"
-            y1="100%"
-            x2="100%"
-            y2="0"
+          <polyline
+            points={[current, ...points.slice(hour + 1)].join(" ")}
+            vectorEffect="non-scaling-stroke"
             stroke="var(--muted)"
             strokeOpacity=".4"
             strokeDasharray="3 6"
             strokeWidth="2"
           />
-          <line
-            x1="0"
-            y1="100%"
-            x2={progress * 100 + "%"}
-            y2={(1 - progress) * 100 + "%"}
+          <polyline
+            points={[...points.slice(0, hour + 1), current].join(" ")}
+            vectorEffect="non-scaling-stroke"
             stroke="currentColor"
             strokeWidth="4"
           />
         </svg>
         <div
           className="salary-point"
-          style={{ left: progress * 100 + "%", bottom: progress * 100 + "%" }}
+          style={{ left: (hours / 24) * 100 + "%", bottom: height + "%" }}
         >
-          <div className="salary-time" data-end={progress > 0.65}>
-            <ClockNumber value={Math.floor(seconds / 3600)} hours />:
+          <div className="salary-time" data-end={hours >= 8}>
+            <ClockNumber value={Math.floor(hours)} hours />:
             <ClockNumber value={Math.floor(seconds / 60) % 60} />:
             <ClockNumber value={seconds % 60} />
           </div>

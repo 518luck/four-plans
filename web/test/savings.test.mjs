@@ -47,7 +47,9 @@ test("animated amounts retain grouping, signs, fixed precision and sub-unit labe
   for (const [cents, digits, expected] of [
     [123456, 2, "¥1,234.56"],
     [-220, 2, "-¥2.20"],
-    [0, 4, "¥0.0000"],
+    [0, 1, "¥0.0"],
+    [21457.14, 1, "¥214.6"],
+    [9999.9, 1, "¥100.0"],
     [17900.27, 4, "¥179.0027"],
     [0.25, 6, "¥0.002500"],
     [0.000001, 6, "<¥0.000001"],
