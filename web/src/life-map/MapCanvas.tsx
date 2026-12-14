@@ -188,6 +188,10 @@ export default function MapCanvas({
     function scroll() {
       if (!w || !host.clientWidth) return;
       const x = host.scrollLeft;
+      if (x !== center) {
+        setCursor(null);
+        setHover("");
+      }
       offset.current = anchor + ((x - center) * span) / w;
       if (hasPlaces) setWindowRange({ left: base + offset.current, width: w });
       if (Math.abs(x - center) >= center - w * 2) reset();
@@ -219,46 +223,14 @@ export default function MapCanvas({
     almanac,
   ]);
 
-  function zoom(direction: number, ratio?: number) {
+  function zoom(direction: number) {
     setCursor(null);
     const left = offset.current;
     const marker = (focus - base - left) / span;
-    const pivot = ratio ?? (marker >= 0 && marker <= 1 ? marker : 0.5);
+    const pivot = marker >= 0 && marker <= 1 ? marker : 0.5;
     const next = zoomAt(left, span, direction, pivot);
     if (next.span !== span) setView({ ...next, date });
   }
-  const wheelTime = useRef(-Infinity);
-  useEffect(() => {
-    const el = viewport.current!;
-    let lastEvent = -Infinity;
-    let horizontal = false;
-    let vertical = 0;
-    function wheel(e: WheelEvent) {
-      if (e.ctrlKey || e.metaKey) return;
-      // Ignore diagonal drift and the vertical tail of trackpad inertia.
-      if (e.timeStamp - lastEvent >= 150) {
-        horizontal = false;
-        vertical = 0;
-        setCursor(null);
-        setHover("");
-      }
-      lastEvent = e.timeStamp;
-      if (Math.abs(e.deltaX) >= Math.abs(e.deltaY)) horizontal = true;
-      if (horizontal) return;
-      vertical += e.deltaY;
-      if (e.deltaMode === 0 && Math.abs(vertical) < 8) return;
-      vertical = 0;
-      if (e.timeStamp - wheelTime.current > 220) {
-        wheelTime.current = e.timeStamp;
-        zoom(
-          Math.sign(e.deltaY),
-          (e.clientX - el.getBoundingClientRect().left) / el.clientWidth,
-        );
-      }
-    }
-    el.addEventListener("wheel", wheel, { passive: true });
-    return () => el.removeEventListener("wheel", wheel);
-  }, [view, base]);
 
   function position(e: PointerEvent) {
     const rect = surface.current!.getBoundingClientRect();
