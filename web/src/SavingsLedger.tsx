@@ -1,23 +1,29 @@
 import { useRef, useState, type ReactNode } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { CalendarSync, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import type { SavingsEntry } from "../../shared/contracts";
 import SavingsQuickEntry, { CategoryIcon } from "./SavingsQuickEntry";
-import { FilterToggleGroup } from "./interactions";
+import DatePicker from "./DatePicker";
+import SavingsFilters from "./SavingsFilters";
+import { LedgerTotals } from "./SavingsOverview";
 import { dateLabel } from "./dateLabels";
 import {
+  expenseShare,
   groupByDay,
   matchesEntryFilter,
   money,
-  type EntryFilter,
+  allEntries,
+  type MonthSummary,
 } from "./savings";
 
 export default function SavingsLedger({
   pending,
   chart,
   overview,
-  totals,
+  summary,
+  month,
+  onMonthChange,
   settings,
   showSettings,
   onStartEntry,
@@ -32,7 +38,9 @@ export default function SavingsLedger({
   pending: ReactNode;
   chart: ReactNode;
   overview: ReactNode;
-  totals: ReactNode;
+  summary: MonthSummary;
+  month: string;
+  onMonthChange: (month: string) => void;
   settings: ReactNode;
   showSettings: boolean;
   onStartEntry: () => void;
@@ -47,11 +55,16 @@ export default function SavingsLedger({
   const amountRef = useRef<HTMLInputElement>(null);
   const [pickedDate, setPickedDate] = useState("");
   const date = pickedDate || defaultDate;
-  const [filter, setFilter] = useState<EntryFilter>("all");
-  const visible = entries.filter((entry) =>
-    matchesEntryFilter(entry.kind, filter),
-  );
+  const [filter, setFilter] = useState(allEntries);
+  const filtering =
+    filter.kind !== "all" || filter.category !== "all" || !!filter.query.trim();
+  const visible = filtering
+    ? entries.filter((entry) => matchesEntryFilter(entry, filter))
+    : entries;
   const days = groupByDay(visible);
+  const incomeTotal = days.reduce((sum, [, day]) => sum + day.income, 0);
+  const expenseTotal = days.reduce((sum, [, day]) => sum + day.expense, 0);
+
   function focusEntry() {
     onStartEntry();
     requestAnimationFrame(() => amountRef.current?.focus());
@@ -76,11 +89,17 @@ export default function SavingsLedger({
             className={
               recent
                 ? "flex min-w-0 flex-1 items-center gap-2"
-                : "flex min-w-0 flex-1 flex-col gap-0.5"
+                : "ledger-description"
             }
           >
             <span className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-medium">{item.category}</span>
+              {!recent && item.kind === "fixed" && (
+                <span className="ledger-fixed">
+                  <CalendarSync aria-hidden="true" />
+                  固定
+                </span>
+              )}
               {recent && (
                 <time
                   className="text-xs text-muted-foreground"
@@ -133,8 +152,8 @@ export default function SavingsLedger({
               today={today}
               onDateChange={setPickedDate}
               onUnauthorized={onUnauthorized}
-              onSaved={(kind) => {
-                if (!matchesEntryFilter(kind, filter)) setFilter("all");
+              onSaved={(entry) => {
+                if (!matchesEntryFilter(entry, filter)) setFilter(allEntries);
                 setPickedDate("");
                 onSaved(date.slice(0, 7));
               }}
@@ -158,7 +177,12 @@ export default function SavingsLedger({
       {showSettings && (
         <div className="savings-grid savings-book">
           <div className="savings-book-main">
-            {totals}
+            <LedgerTotals
+              month={month}
+              summary={summary}
+              kind={filter.kind}
+              onKindChange={(kind) => setFilter({ ...filter, kind })}
+            />
             <section className="savings-details">
               <header className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
@@ -173,39 +197,58 @@ export default function SavingsLedger({
                     </button>
                   </h2>
                   <span role="status" className="text-xs text-muted-foreground">
-                    {visible.length > 0 && `${visible.length} 笔`}
+                    {visible.length} 笔
                   </span>
                 </div>
-                <FilterToggleGroup
-                  ariaLabel="筛选收支"
-                  className="segmented-control gap-0.5"
-                  value={filter}
-                  onChange={setFilter}
-                  items={[
-                    { value: "all", label: "全部" },
-                    { value: "expense", label: "支出" },
-                    { value: "income", label: "收入" },
-                  ]}
+                <DatePicker
+                  type="month"
+                  label="账本月份"
+                  hideLabel
+                  value={month}
+                  max={today.slice(0, 7)}
+                  onChange={onMonthChange}
                 />
               </header>
-              {days.length === 0 &&
-                (entries.length ? (
-                  <Empty className="px-1 py-6">
+              <SavingsFilters
+                entries={entries}
+                filter={filter}
+                onChange={setFilter}
+              />
+              {filtering && (
+                <div className="ledger-results" role="status">
+                  {visible.length > 0 && (
+                    <>
+                      <span>筛选合计</span>
+                      {incomeTotal > 0 && (
+                        <span>收入 {money(incomeTotal)}</span>
+                      )}
+                      {expenseTotal > 0 && (
+                        <span>
+                          支出 {money(expenseTotal)} · 占月支出{" "}
+                          {expenseShare(expenseTotal, summary.expense)}
+                        </span>
+                      )}
+                    </>
+                  )}
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="ml-auto"
+                    onClick={() => setFilter(allEntries)}
+                  >
+                    重置筛选
+                  </Button>
+                </div>
+              )}
+              {days.length === 0 && (
+                <Empty className="px-1 py-6">
+                  {entries.length ? (
                     <EmptyHeader>
                       <EmptyDescription>
                         没有符合筛选条件的记录
                       </EmptyDescription>
                     </EmptyHeader>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      onClick={() => setFilter("all")}
-                    >
-                      查看全部
-                    </Button>
-                  </Empty>
-                ) : (
-                  <Empty className="p-0">
+                  ) : (
                     <Button
                       variant="ghost"
                       className="savings-first w-full"
@@ -213,8 +256,9 @@ export default function SavingsLedger({
                     >
                       这个月还没有记录，点此记第一笔
                     </Button>
-                  </Empty>
-                ))}
+                  )}
+                </Empty>
+              )}
               {days.map(([date, day]) => (
                 <section key={date} aria-label={date}>
                   <div className="savings-day">

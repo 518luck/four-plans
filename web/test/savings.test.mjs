@@ -2,6 +2,8 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   assetTotals,
+  allEntries,
+  expenseShare,
   daysInMonth,
   groupByDay,
   loanDueLabel,
@@ -109,13 +111,59 @@ test("ledger filters combine fixed and variable expenses and subtotal only match
   };
   const ledger = [rent, salary, meal];
   const filtered = (filter) =>
-    ledger.filter((entry) => matchesEntryFilter(entry.kind, filter));
+    ledger.filter((entry) =>
+      matchesEntryFilter(entry, { ...allEntries, kind: filter }),
+    );
 
   assert.deepEqual(filtered("all"), ledger);
   assert.deepEqual(filtered("income"), [salary]);
+  assert.deepEqual(filtered("fixed"), [rent]);
+  assert.deepEqual(filtered("variable"), [meal]);
   assert.deepEqual(groupByDay(filtered("expense")), [
     [date, { entries: [rent, meal], income: 0, expense: 251200 }],
   ]);
+});
+
+test("ledger search combines type, category, date, note and exact yuan amount", () => {
+  const meal = {
+    date: "2026-12-14",
+    kind: "fixed",
+    category: "餐饮",
+    amountCents: 123400,
+    note: "A店 午餐",
+  };
+  const matches = (query, patch = {}) =>
+    matchesEntryFilter(meal, { ...allEntries, query, ...patch });
+  for (const q of [
+    "",
+    "  ",
+    "餐饮",
+    " a店 ",
+    "午餐",
+    "1234",
+    "¥1,234.00",
+    "12/14",
+    "12月14日",
+    "2026-12-14",
+  ]) {
+    assert.ok(matches(q, { kind: "expense", category: "餐饮" }), q);
+  }
+  for (const q of ["12", "1234.01", "晚餐", "12-13"])
+    assert.equal(matches(q), false, q);
+  assert.equal(matches("午餐", { kind: "variable" }), false);
+  assert.equal(matches("午餐", { category: "房租" }), false);
+  assert.equal(matches("午餐", { kind: "fixed", category: "餐饮" }), true);
+});
+
+test("expense shares exclude income and distinguish tiny and empty totals", () => {
+  const { fixed, variable, expense } = summarizeMonth(state, "2028-02-04");
+  assert.equal(expenseShare(fixed, expense), "98.9%");
+  assert.equal(expenseShare(variable, expense), "1.1%");
+  assert.equal(expenseShare(0, 0), "—");
+  assert.equal(expenseShare(0, 100), "0%");
+  assert.equal(expenseShare(100, 100), "100%");
+  assert.equal(expenseShare(1, 100000), "<0.1%");
+  assert.equal(expenseShare(99999, 100000), ">99.9%");
 });
 
 test("monthly cash flow, daily amounts and categories count all expenses and only posted income", () => {

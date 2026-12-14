@@ -11,7 +11,6 @@ import SpendingChart from "./SpendingChart";
 import SavingsLedger from "./SavingsLedger";
 import {
   MonthOverview,
-  LedgerTotals,
   SavingsAssets,
   SavingsLoans,
   SpendingCategories,
@@ -126,7 +125,9 @@ export default function SavingsPage({
             />
           }
           overview={<MonthOverview summary={summary} />}
-          totals={<LedgerTotals month={month} summary={summary} />}
+          summary={summary}
+          month={month}
+          onMonthChange={chooseMonth}
           settings={
             <>
               <SalaryClock

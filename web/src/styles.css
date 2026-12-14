@@ -2819,7 +2819,7 @@ summary {
   gap: var(--book-gap);
   min-width: 0;
 }
-.savings-totals,
+.ledger-summary,
 .savings-details,
 .savings-settings > * {
   padding: var(--book-padding);
@@ -2850,55 +2850,154 @@ summary {
 }
 .savings-totals dd {
   margin-top: 6px;
-  font-size: clamp(16px, 1.65cqi, 25px);
+  font-size: clamp(16px, 3cqi, 25px);
   font-weight: 600;
   letter-spacing: -0.03em;
 }
+.ledger-summary {
+  container: summary / inline-size;
+}
+.ledger-split {
+  margin-top: 18px;
+}
+.ledger-split .savings-bar {
+  height: 7px;
+}
+.ledger-shares {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 8px -6px -5px;
+}
+.ledger-shares button {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  padding: 5px 6px;
+  color: var(--secondary);
+  font-size: 13px;
+  border-radius: var(--radius-md);
+  overflow-wrap: anywhere;
+}
+.ledger-shares button:is(:hover, [aria-pressed="true"]) {
+  background: color-mix(in srgb, var(--foreground) 7%, transparent);
+}
+.ledger-shares button span:first-child {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ledger-shares button span:first-child::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--savings-fixed);
+}
+.ledger-shares button:last-child span:first-child::before {
+  background: var(--savings-variable);
+}
+.ledger-shares strong {
+  font-weight: 600;
+  color: var(--foreground);
+}
+@container summary (width < 480px) {
+  .ledger-shares button {
+    font-size: 12px;
+  }
+  .ledger-shares button:last-child {
+    justify-content: flex-end;
+  }
+  .ledger-shares button span:last-child {
+    flex-basis: 100%;
+    text-align: left;
+  }
+  .ledger-shares button:last-child span:last-child {
+    text-align: right;
+  }
+}
 .savings-details {
   padding-block: 16px 10px;
+  gap: 14px;
+}
+.savings-details .date-picker-field {
+  width: 136px;
+}
+.ledger-toolbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, 126px);
   gap: 10px;
 }
-.savings-details .segmented-control {
-  --segment-border: 0px;
-  background: color-mix(in srgb, var(--foreground) 5%, transparent);
+.ledger-results {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 12px;
   color: var(--secondary);
+  font-size: 13px;
 }
-.savings-details .segmented-control button[aria-pressed="true"] {
-  background: var(--surface);
+.ledger-results button {
   color: var(--savings-green);
-  box-shadow: 0 1px 4px var(--focus-shadow);
 }
 .savings-day {
-  padding: 4px 8px 4px 14px;
-  border-radius: var(--radius-md);
-  background: color-mix(in srgb, var(--foreground) 4%, transparent);
+  padding-block: 4px;
+  border-bottom: 1px solid var(--book-line);
+  margin-bottom: 4px;
 }
 .savings-day h3 {
   font-weight: 550;
-  color: var(--secondary);
+  color: var(--foreground);
+  font-size: 13px;
 }
 .savings-details .savings-transaction {
-  padding-inline: 8px 6px;
-}
-.savings-details .savings-transaction + .savings-transaction {
-  border-top: 1px solid color-mix(in srgb, var(--foreground) 5%, transparent);
+  border-radius: var(--radius-md);
 }
 .savings-details .savings-row {
-  padding-block: 8px;
+  padding: 9px 4px;
+  min-height: 44px;
   gap: 12px;
 }
-.savings-details .savings-icon {
+.ledger-description {
   display: grid;
-  place-items: center;
+  grid-template-columns: 124px minmax(0, 1fr);
+  align-items: baseline;
+  flex: 1;
+  min-width: 0;
+}
+.ledger-fixed {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--savings-green);
+}
+.ledger-fixed svg {
+  width: 13px;
+  height: 13px;
+}
+.savings-details .savings-icon {
   flex: none;
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+@container ledger (width < 530px) {
+  .ledger-toolbar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .ledger-toolbar > [data-slot="input-group"] {
+    grid-column: 1 / -1;
+  }
+  .ledger-results {
+    gap: 2px 6px;
+    font-size: 12px;
+  }
+  .ledger-description {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 2px;
+  }
 }
 .savings-details .savings-transaction:is(:hover, :focus-within) {
   background: var(--surface-muted);
-  border-radius: var(--radius-md);
 }
 @media (hover: hover) and (pointer: fine) {
   .savings-details
@@ -2954,26 +3053,26 @@ summary {
 .savings-details .savings-section-title:hover {
   color: var(--savings-green);
 }
-.savings-page [data-slot="input-group"] {
+.savings-entry-panel [data-slot="input-group"] {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
   border-width: 0 0 1px;
   border-radius: 0;
 }
-.savings-page [data-slot="input-group"]:has(input:focus-visible) {
+.savings-entry-panel [data-slot="input-group"]:has(input:focus-visible) {
   border-color: var(--accent);
 }
-.savings-page [data-slot="input-group"]:has(input[aria-invalid="true"]) {
+.savings-entry-panel [data-slot="input-group"]:has(input[aria-invalid="true"]) {
   border-color: var(--destructive);
 }
-.savings-page [data-align="inline-start"] {
+.savings-entry-panel [data-align="inline-start"] {
   padding-left: 0;
 }
-.savings-page [data-align="inline-end"] {
+.savings-entry-panel [data-align="inline-end"] {
   padding-right: 0;
 }
-.savings-page .date-picker-field input {
+.savings-entry-panel .date-picker-field input {
   text-align: right;
   padding-left: 0;
 }
@@ -3237,9 +3336,6 @@ summary {
   }
 }
 @container ledger (width < 460px) {
-  .savings-details .savings-transaction {
-    padding-inline: 0;
-  }
   .savings-details .savings-row {
     gap: 8px;
   }
@@ -3446,9 +3542,6 @@ summary {
   .savings-totals > div:nth-child(2) {
     padding: 0;
     border: 0;
-  }
-  .savings-details .segmented-control button {
-    padding-inline: 7px;
   }
   .savings-heading {
     margin-bottom: 12px;

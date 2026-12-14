@@ -85,7 +85,7 @@ export default function SavingsQuickEntry({
   date: string;
   today: string;
   onDateChange: (date: string) => void;
-  onSaved: (kind: SavingsEntry["kind"]) => void;
+  onSaved: (entry: Omit<SavingsEntry, "id" | "version">) => void;
   onUnauthorized: () => void;
 }) {
   const [amount, setAmount] = useState("");
@@ -110,7 +110,7 @@ export default function SavingsQuickEntry({
     event.preventDefault();
     if (saving) return;
     const result = readAmount(amount);
-    if (result.error) {
+    if (result.amountCents === undefined) {
       setAmountError(result.error);
       amountRef.current?.focus();
       return;
@@ -119,21 +119,22 @@ export default function SavingsQuickEntry({
     setError("");
     setSaving(true);
     try {
+      const entry = {
+        amountCents: result.amountCents,
+        kind,
+        category,
+        date,
+        note: note.trim(),
+      };
       await request<void>("/api/savings/entries", {
         method: "POST",
-        body: jsonBody({
-          amountCents: result.amountCents,
-          kind,
-          category,
-          date,
-          note,
-        }),
+        body: jsonBody(entry),
       });
       setAmount("");
       setNote("");
       setKind("variable");
       setCategory("餐饮");
-      onSaved(kind);
+      onSaved(entry);
       if (keyboard) requestAnimationFrame(() => amountRef.current?.focus());
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401)

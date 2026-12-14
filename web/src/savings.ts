@@ -183,15 +183,57 @@ export function summarizeMonth(
 
 export type MonthSummary = ReturnType<typeof summarizeMonth>;
 
-export type EntryFilter = "all" | "expense" | "income";
+export type EntryFilter = {
+  kind: "all" | "expense" | SavingsEntry["kind"];
+  category: SavingsEntry["category"] | "all";
+  query: string;
+};
+
+export const allEntries: EntryFilter = {
+  kind: "all",
+  category: "all",
+  query: "",
+};
 
 export function matchesEntryFilter(
-  kind: SavingsEntry["kind"],
-  filter: EntryFilter,
+  entry: Omit<SavingsEntry, "id" | "version">,
+  { kind, category, query }: EntryFilter,
 ) {
+  if (
+    kind === "expense"
+      ? entry.kind === "income"
+      : kind !== "all" && kind !== entry.kind
+  )
+    return false;
+  if (category !== "all" && category !== entry.category) return false;
+  const text = query.trim().toLowerCase();
+  if (!text) return true;
+  if (entry.category.includes(text) || entry.note.toLowerCase().includes(text))
+    return true;
+  const date = /^(?:(\d{4})[-/年])?(\d{1,2})[-/月](\d{1,2})日?$/.exec(text);
+  if (date) {
+    const [, year, month, day] = date;
+    return (
+      entry.date ===
+      [
+        year ?? entry.date.slice(0, 4),
+        month.padStart(2, "0"),
+        day.padStart(2, "0"),
+      ].join("-")
+    );
+  }
   return (
-    filter === "all" || (kind === "income" ? "income" : "expense") === filter
+    parseCents(text.replace(/^[¥￥]/, "").replaceAll(",", "")) ===
+    entry.amountCents
   );
+}
+
+export function expenseShare(amount: number, expense: number) {
+  if (!expense) return "—";
+  const percent = Math.round((amount * 1000) / expense) / 10;
+  if (amount && !percent) return "<0.1%";
+  if (amount < expense && percent === 100) return ">99.9%";
+  return percent + "%";
 }
 
 export function groupByDay(entries: SavingsEntry[]) {

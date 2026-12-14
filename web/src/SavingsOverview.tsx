@@ -13,45 +13,82 @@ import { Button } from "@/components/ui/button";
 import type { SavingsAsset, SavingsLoan } from "../../shared/contracts";
 import {
   assetTotals,
+  expenseShare,
+  type EntryFilter,
   loanDueLabel,
   money,
   summarizeLoans,
   type MonthSummary,
 } from "./savings";
 
+function ExpenseBar({ summary }: { summary: MonthSummary }) {
+  return (
+    <div className="savings-bar" aria-hidden="true">
+      <span style={{ flex: summary.fixed }} />
+      <span style={{ flex: summary.variable }} />
+    </div>
+  );
+}
+
 export function LedgerTotals({
   summary,
   month,
+  kind,
+  onKindChange,
 }: {
   summary: MonthSummary;
   month: string;
+  kind: EntryFilter["kind"];
+  onKindChange: (kind: EntryFilter["kind"]) => void;
 }) {
   const [year, monthNumber] = month.split("-");
   return (
-    <dl className="savings-totals">
-      <div>
-        <dt>
-          <Wallet aria-hidden="true" />
-          {summary.current ? "" : year + " 年 "}
-          {Number(monthNumber)} 月结余
-        </dt>
-        <dd>{money(summary.balance)}</dd>
-      </div>
-      <div>
-        <dt>
-          <ArrowDownLeft className="savings-income" aria-hidden="true" />
-          收入
-        </dt>
-        <dd>{money(summary.income)}</dd>
-      </div>
-      <div>
-        <dt>
-          <ArrowUpRight className="savings-expense" aria-hidden="true" />
-          支出
-        </dt>
-        <dd>{money(summary.expense)}</dd>
-      </div>
-    </dl>
+    <section aria-label="月度收支" className="ledger-summary">
+      <dl className="savings-totals">
+        <div>
+          <dt>
+            <Wallet aria-hidden="true" />
+            {summary.current ? "" : year + " 年 "}
+            {Number(monthNumber)} 月结余
+          </dt>
+          <dd>{money(summary.balance)}</dd>
+        </div>
+        <div>
+          <dt>
+            <ArrowDownLeft className="savings-income" aria-hidden="true" />
+            收入
+          </dt>
+          <dd>{money(summary.income)}</dd>
+        </div>
+        <div>
+          <dt>
+            <ArrowUpRight className="savings-expense" aria-hidden="true" />
+            支出
+          </dt>
+          <dd>{money(summary.expense)}</dd>
+        </div>
+      </dl>
+      {summary.expense > 0 && (
+        <div className="ledger-split">
+          <ExpenseBar summary={summary} />
+          <div className="ledger-shares">
+            {(["fixed", "variable"] as const).map((value) => (
+              <button
+                key={value}
+                type="button"
+                title={kind === value ? "取消类型筛选" : "筛选下方明细"}
+                aria-pressed={kind === value}
+                onClick={() => onKindChange(kind === value ? "all" : value)}
+              >
+                <span>{value === "fixed" ? "固定开支" : "普通支出"}</span>
+                <strong>{expenseShare(summary[value], summary.expense)}</strong>
+                <span>{money(summary[value])}</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -107,13 +144,14 @@ export function MonthOverview({ summary }: { summary: MonthSummary }) {
       </dl>
       {expense > 0 && (
         <div>
-          <div className="savings-bar" aria-hidden="true">
-            <span style={{ width: (fixed / expense) * 100 + "%" }} />
-            <span style={{ width: (variable / expense) * 100 + "%" }} />
-          </div>
+          <ExpenseBar summary={summary} />
           <div className="savings-legend">
-            <span>固定开支 {money(fixed)}</span>
-            <span>普通支出 {money(variable)}</span>
+            <span>
+              固定开支 {money(fixed)} · {expenseShare(fixed, expense)}
+            </span>
+            <span>
+              普通支出 {money(variable)} · {expenseShare(variable, expense)}
+            </span>
           </div>
         </div>
       )}
@@ -139,7 +177,7 @@ export function SpendingCategories({ summary }: { summary: MonthSummary }) {
             <div className="flex items-baseline gap-2">
               <span>{name}</span>
               <span className="flex-1 text-xs text-muted-foreground">
-                {percent < 1 ? "<1" : Math.round(percent)}%
+                {expenseShare(amount, summary.expense)}
               </span>
               <span>{money(amount)}</span>
             </div>
