@@ -1,3 +1,4 @@
+import NumberFlow from "@number-flow/react";
 import { Button } from "@/components/ui/button";
 import {
   playExpression,
@@ -50,13 +51,6 @@ declare module "react" {
     }
   }
 }
-
-const DIGIT_SPRING = {
-  type: "spring",
-  stiffness: 340,
-  damping: 28,
-  mass: 0.8,
-} as const;
 
 export type BoopFaceActivity = {
   waiting?: boolean;
@@ -275,119 +269,6 @@ export function FilterToggleGroup<T extends string>({
         </ToggleGroupItem>
       ))}
     </ToggleGroup>
-  );
-}
-
-const DIGITS = ["0", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
-
-/** 单列数字滚筒：当某一位数值发生跳变时短暂触发垂直动态模糊 */
-function RollingDigitCol({
-  digit,
-  delay,
-  motionBlur,
-}: {
-  digit: number;
-  delay: number;
-  motionBlur: boolean;
-}) {
-  const [blurring, setBlurring] = useState(false);
-  const prevDigitRef = useRef(digit);
-
-  useEffect(() => {
-    if (!motionBlur) return;
-    if (prevDigitRef.current !== digit) {
-      prevDigitRef.current = digit;
-      setBlurring(true);
-      const timer = window.setTimeout(() => setBlurring(false), 110);
-      return () => window.clearTimeout(timer);
-    }
-  }, [digit, motionBlur]);
-
-  return (
-    <span className="rolling-col" aria-hidden="true">
-      <motion.span
-        className={`rolling-track${blurring ? " is-blurring" : ""}`}
-        initial={false}
-        animate={{ y: `-${digit * 10}%` }}
-        transition={{ ...DIGIT_SPRING, delay }}
-      >
-        {DIGITS.map((d) => (
-          <span key={d} className="rolling-digit">
-            {d}
-          </span>
-        ))}
-      </motion.span>
-    </span>
-  );
-}
-
-/** Bencho Rolling counter 风格滚动数字：逐位垂直弹簧滚动，支持动态模糊残影 */
-export function RollingNumber({
-  value,
-  prefix = "",
-  suffix = "",
-  className = "",
-  motionBlur = false,
-}: {
-  value: string | number;
-  prefix?: string;
-  suffix?: string;
-  className?: string;
-  motionBlur?: boolean;
-}) {
-  const reduced = useReducedMotion();
-  const text = String(value);
-
-  if (reduced) {
-    return (
-      <span className={`rolling-number ${className}`}>
-        {prefix}
-        {text}
-        {suffix}
-      </span>
-    );
-  }
-
-  const chars = [...text];
-  return (
-    <span
-      className={`rolling-number ${className}`}
-      aria-label={`${prefix}${text}${suffix}`}
-    >
-      {prefix && (
-        <span className="rolling-affix" aria-hidden="true">
-          {prefix}
-        </span>
-      )}
-      {chars.map((char, index) => {
-        const digit = Number(char);
-        if (!/^\d$/.test(char)) {
-          return (
-            <span
-              key={`sep-${index}-${char}`}
-              className="rolling-sep"
-              aria-hidden="true"
-            >
-              {char}
-            </span>
-          );
-        }
-        const delay = motionBlur ? 0 : (chars.length - 1 - index) * 0.022;
-        return (
-          <RollingDigitCol
-            key={`col-${chars.length - index}`}
-            digit={digit}
-            delay={delay}
-            motionBlur={motionBlur}
-          />
-        );
-      })}
-      {suffix && (
-        <span className="rolling-affix" aria-hidden="true">
-          {suffix}
-        </span>
-      )}
-    </span>
   );
 }
 
@@ -668,7 +549,7 @@ export function RulerSlider({
             }}
           >
             {prefix && <small className="bencho-ruler-prefix">{prefix}</small>}
-            <RollingNumber value={value} motionBlur />
+            <NumberFlow value={value} format={{ useGrouping: false }} />
             {unit && <small className="bencho-ruler-unit">{unit}</small>}
           </button>
         )}

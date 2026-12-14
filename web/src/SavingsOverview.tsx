@@ -1,3 +1,4 @@
+import { AnimatedMoney, AnimatedShare } from "./SavingsNumbers";
 import {
   ArrowDownLeft,
   ArrowUpRight,
@@ -41,13 +42,15 @@ export function MonthOverview({
           <h2 className="text-sm text-secondary-foreground">
             {current ? "本月结余" : "当月结余"}
           </h2>
-          <strong className="savings-balance">{money(balance)}</strong>
+          <strong className="savings-balance">
+            <AnimatedMoney cents={balance} />
+          </strong>
         </div>
         {current && (
           <div className="flex flex-col gap-1 text-right">
             <span className="text-xs text-secondary-foreground">今日支出</span>
             <strong className="text-lg font-medium">
-              {money(todayExpense)}
+              <AnimatedMoney cents={todayExpense} />
             </strong>
           </div>
         )}
@@ -58,18 +61,24 @@ export function MonthOverview({
             <ArrowDownLeft className="savings-income" />
             收入
           </dt>
-          <dd>{money(income)}</dd>
+          <dd>
+            <AnimatedMoney cents={income} />
+          </dd>
         </div>
         <div>
           <dt>
             <ArrowUpRight className="savings-expense" />
             支出
           </dt>
-          <dd>{money(expense)}</dd>
+          <dd>
+            <AnimatedMoney cents={expense} />
+          </dd>
         </div>
         <div>
           <dt>日均支出 · {elapsedDays} 天</dt>
-          <dd>{money(average)}</dd>
+          <dd>
+            <AnimatedMoney cents={average} />
+          </dd>
         </div>
       </dl>
       {expense > 0 && (
@@ -84,14 +93,16 @@ export function MonthOverview({
               title="查看固定开支明细"
               onClick={() => onOpenLedger("fixed")}
             >
-              固定开支 {money(fixed)} · {expenseShare(fixed, expense)}
+              固定开支 <AnimatedMoney cents={fixed} /> ·{" "}
+              <AnimatedShare share={expenseShare(fixed, expense)} />
             </button>
             <button
               type="button"
               title="查看普通支出明细"
               onClick={() => onOpenLedger("variable")}
             >
-              普通支出 {money(variable)} · {expenseShare(variable, expense)}
+              普通支出 <AnimatedMoney cents={variable} /> ·{" "}
+              <AnimatedShare share={expenseShare(variable, expense)} />
             </button>
           </div>
         </div>
@@ -122,15 +133,21 @@ export function SavingsLoans({
           <dl className="savings-metrics">
             <div>
               <dt>应还总额</dt>
-              <dd>{money(total)}</dd>
+              <dd>
+                <AnimatedMoney cents={total} />
+              </dd>
             </div>
             <div>
               <dt>剩余待还</dt>
-              <dd>{money(remaining)}</dd>
+              <dd>
+                <AnimatedMoney cents={remaining} />
+              </dd>
             </div>
             <div>
               <dt>每月应还</dt>
-              <dd className="savings-expense">{money(monthly)}</dd>
+              <dd className="savings-expense">
+                <AnimatedMoney cents={monthly} />
+              </dd>
             </div>
           </dl>
           <div>
@@ -197,7 +214,7 @@ export function SavingsAssets({
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-xs text-secondary-foreground">当前总额</span>
             <strong className="text-2xl font-semibold tracking-tight wrap-anywhere">
-              {money(total)}
+              <AnimatedMoney cents={total} />
             </strong>
           </div>
           <dl className="savings-assets">
@@ -206,14 +223,18 @@ export function SavingsAssets({
                 <Landmark />
                 固定积蓄
               </dt>
-              <dd>{money(fixed)}</dd>
+              <dd>
+                <AnimatedMoney cents={fixed} />
+              </dd>
             </div>
             <div>
               <dt>
                 <Wallet />
                 灵活存款
               </dt>
-              <dd>{money(liquid)}</dd>
+              <dd>
+                <AnimatedMoney cents={liquid} />
+              </dd>
             </div>
           </dl>
           <div>

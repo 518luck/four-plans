@@ -13,7 +13,7 @@
 - 普通任务若属于「今天计划」或「三天计划」，且在查询日之后一两天开始，会预先显示在三天格，原始 `bucket` 和 `date` 保持不变。过期的普通任务若未完成就显示在回收站，已完成则从看板隐藏。
 - 手动删除写入 `deletedAt`。[statistics](../../cloudflare/src/domain.ts) 排除手动删除的任务，但仅因逾期进入回收站的任务仍计入总数。热力图按 `completedAt` 归日，同文件的 `dayDetail` 按查询日的「今天计划」计算未完成项。
 
-看板顶部「今日重点」与「今日进度」共用当天的 `buckets.today`。[App.tsx](../../web/src/App.tsx) 的 `todayFocus` 取第一项未完成任务，沿用 [readTasks](../../cloudflare/src/tasks.ts) 和 [BoardUpdates](../../web/src/boardUpdates.ts) 的星级降序及同星级顺序。勾选、改星和失败回滚时，重点随列表更新。看板加载后区分暂无计划和全部完成。
+看板顶部「今日重点」与「今日进度」共用当天的 `buckets.today`。[App.tsx](../../web/src/App.tsx) 的 `todayFocus` 取第一项未完成任务，沿用 [readTasks](../../cloudflare/src/tasks.ts) 和 [BoardUpdates](../../web/src/boardUpdates.ts) 的星级降序及同星级顺序。勾选、改星和失败回滚时，重点随列表更新。看板加载后区分暂无计划和全部完成。今日进度、各格计数和[统计指标](../../web/src/StatisticsPanel.tsx)用 NumberFlow 显示数值变动。开启「减少动态效果」时直接显示更新后的数字。
 
 ## 写入与刷新
 

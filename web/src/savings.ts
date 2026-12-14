@@ -39,25 +39,30 @@ export function readAmount(value: string, allowZero = false) {
   return { amountCents };
 }
 
-const yuan = new Intl.NumberFormat("zh-CN", {
+const yuanFormat = {
   style: "currency",
   currency: "CNY",
-  minimumFractionDigits: 2,
-  maximumFractionDigits: 2,
-});
+} as const;
 
-export function money(cents: number, precision = 2) {
-  if (precision === 2) return yuan.format(cents / 100);
+export function moneyParts(cents: number, precision = 2) {
   const amount = cents / 100;
-  if (amount > 0 && amount < 10 ** -precision)
-    return `<¥${(10 ** -precision).toFixed(precision)}`;
-  return (
-    "¥" +
-    amount.toLocaleString("zh-CN", {
+  const minimum = 10 ** -precision;
+  const tiny = precision > 2 && amount > 0 && amount < minimum;
+  return {
+    value: tiny ? minimum : amount,
+    prefix: tiny ? "<" : undefined,
+    format: {
+      ...yuanFormat,
       minimumFractionDigits: precision,
       maximumFractionDigits: precision,
-    })
-  );
+    },
+  };
+}
+
+const yuan = new Intl.NumberFormat("zh-CN", yuanFormat);
+
+export function money(cents: number) {
+  return yuan.format(cents / 100);
 }
 
 export function shiftMonth(month: string, step: number) {

@@ -1,3 +1,4 @@
+import { AnimatedMoney } from "./SavingsNumbers";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import type { SavingsState } from "../../shared/contracts";
@@ -42,7 +43,7 @@ export default function SpendingChart({
             {active.month.replace("-", "年")}月{current && " · 截至今天"}
           </span>
           <strong className="text-base tabular-nums">
-            {money(active.amountCents)}
+            <AnimatedMoney cents={active.amountCents} />
           </strong>
         </div>
       </header>

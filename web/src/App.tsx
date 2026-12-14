@@ -1,3 +1,4 @@
+import NumberFlow from "@number-flow/react";
 import { beijingDate } from "../../shared/planDates.mts";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { dateLabel } from "./dateLabels";
@@ -68,7 +69,6 @@ import {
 import { LayoutGroup, motion, useReducedMotion } from "motion/react";
 import {
   BoopFaceMascot,
-  RollingNumber,
   type BoopFaceActivity,
   type BoopFaceUpdate,
 } from "./interactions";
@@ -1722,8 +1722,11 @@ export default function App() {
                   <div>
                     <span className="overview-label">今日进度</span>
                     <strong>
-                      <RollingNumber value={completedToday} />
-                      <small> / {todayTasks.length} 项</small>
+                      <NumberFlow value={completedToday} />
+                      <small>
+                        {" "}
+                        / <NumberFlow value={todayTasks.length} /> 项
+                      </small>
                     </strong>
                   </div>
                   <Progress
@@ -1731,7 +1734,9 @@ export default function App() {
                     value={ratio}
                     aria-label="今日计划完成率"
                   >
-                    <ProgressValue />
+                    <ProgressValue>
+                      {() => <NumberFlow value={ratio} suffix="%" />}
+                    </ProgressValue>
                   </Progress>
                 </div>
                 <div className="overview-divider" />
@@ -1810,7 +1815,7 @@ export default function App() {
                               <h2>
                                 {PLAN_BUCKETS[bucket].name}
                                 <span className="task-count">
-                                  {tasks.length}
+                                  <NumberFlow value={tasks.length} />
                                 </span>
                               </h2>
                               <p className="card-subtitle">
@@ -1927,7 +1932,10 @@ export default function App() {
                                 }
                               >
                                 <ChevronDown size={13} />
-                                已完成 {completed.length} 项
+                                已完成 <NumberFlow
+                                  value={completed.length}
+                                />{" "}
+                                项
                               </CollapsibleTrigger>
                               <CollapsibleContent
                                 keepMounted

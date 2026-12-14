@@ -435,37 +435,12 @@
   background: var(--surface-muted);
 }
 
-.bencho-ruler-value .rolling-number {
+.bencho-ruler-value number-flow-react {
   font-size: 28px;
   font-weight: 650;
   letter-spacing: -0.8px;
   line-height: 1.15;
   color: var(--foreground);
-}
-
-.bencho-ruler-value .rolling-col {
-  -webkit-mask-image: linear-gradient(
-    180deg,
-    transparent 0%,
-    #000 16%,
-    #000 84%,
-    transparent 100%
-  );
-  mask-image: linear-gradient(
-    180deg,
-    transparent 0%,
-    #000 16%,
-    #000 84%,
-    transparent 100%
-  );
-}
-
-.bencho-ruler-value .rolling-track {
-  transition: filter 0.12s ease;
-}
-
-.bencho-ruler-value .rolling-track.is-blurring {
-  filter: blur(1.8px);
 }
 
 .bencho-ruler-prefix,

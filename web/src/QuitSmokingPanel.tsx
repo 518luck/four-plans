@@ -1,7 +1,9 @@
+import NumberFlow from "@number-flow/react";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { timeLabel } from "./dateLabels";
 import { Progress } from "@/components/ui/progress";
 import { Separator } from "@/components/ui/separator";
+import ClockNumber from "./ClockNumber";
 import ConfirmDialog from "./ConfirmDialog";
 import { Alert, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -50,7 +52,6 @@ import {
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import {
   FilterToggleGroup,
-  RollingNumber,
   RulerSlider,
   type BoopFaceUpdate,
 } from "./interactions";
@@ -285,18 +286,23 @@ function splitDuration(totalSeconds: number) {
   return { days, hours, minutes, seconds };
 }
 
-function formatDurationShort(totalSeconds: number): string {
-  const safe = Math.max(0, Math.floor(totalSeconds));
-  const { days, hours, minutes, seconds } = splitDuration(safe);
-  if (days > 0) return `${days} 天 ${hours} 小时`;
-  if (hours > 0) return `${hours} 小时 ${minutes} 分`;
-  if (minutes > 0) return `${minutes} 分钟`;
-  return `${seconds} 秒`;
-}
-
-function formatCigarettesNumber(count: number): string {
-  if (count >= 10) return String(Math.floor(count));
-  return count.toFixed(1);
+function shortDuration(totalSeconds: number, live = true) {
+  const { days, hours, minutes, seconds } = splitDuration(totalSeconds);
+  const unit = (value: number) => (live ? <NumberFlow value={value} /> : value);
+  if (days > 0)
+    return (
+      <>
+        {unit(days)} 天 {unit(hours)} 小时
+      </>
+    );
+  if (hours > 0)
+    return (
+      <>
+        {unit(hours)} 小时 {unit(minutes)} 分
+      </>
+    );
+  if (minutes > 0) return <>{unit(minutes)} 分钟</>;
+  return <>{unit(seconds)} 秒</>;
 }
 
 export default function QuitSmokingPanel({
@@ -874,7 +880,7 @@ export default function QuitSmokingPanel({
         {isRelapse && (
           <div className="quit-relapse-notice">
             提交后，当前无烟计时将重新开始。你本轮已坚持的{" "}
-            <strong>{formatDurationShort(elapsedSeconds)}</strong>{" "}
+            <strong>{shortDuration(elapsedSeconds)}</strong>{" "}
             以及历史最长记录都会完整保留。
           </div>
         )}
@@ -1222,31 +1228,25 @@ export default function QuitSmokingPanel({
                     <div className="quit-timer-display">
                       <div className="quit-timer-unit">
                         <strong>
-                          <RollingNumber value={timer.days} />
+                          <NumberFlow value={timer.days} />
                         </strong>
                         <span>天</span>
                       </div>
                       <div className="quit-timer-unit">
                         <strong>
-                          <RollingNumber
-                            value={String(timer.hours).padStart(2, "0")}
-                          />
+                          <ClockNumber value={timer.hours} hours />
                         </strong>
                         <span>小时</span>
                       </div>
                       <div className="quit-timer-unit">
                         <strong>
-                          <RollingNumber
-                            value={String(timer.minutes).padStart(2, "0")}
-                          />
+                          <ClockNumber value={timer.minutes} />
                         </strong>
                         <span>分</span>
                       </div>
                       <div className="quit-timer-unit">
                         <strong>
-                          <RollingNumber
-                            value={String(timer.seconds).padStart(2, "0")}
-                          />
+                          <ClockNumber value={timer.seconds} />
                         </strong>
                         <span>秒</span>
                       </div>
@@ -1264,7 +1264,8 @@ export default function QuitSmokingPanel({
                         {nextMilestone ? "下一阶段目标" : "全部里程碑已达成"}
                       </span>
                       <span>
-                        {achievedCount} / {HEALTH_MILESTONES.length}
+                        <NumberFlow value={achievedCount} /> /{" "}
+                        {HEALTH_MILESTONES.length}
                       </span>
                     </div>
                     <strong>
@@ -1277,11 +1278,21 @@ export default function QuitSmokingPanel({
                       aria-label={"下一阶段目标进度"}
                     />
                     <small className="quit-metric-sub">
-                      {nextMilestone
-                        ? `进度 ${nextMilestoneProgress}% · 还差 ${formatDurationShort(
+                      {nextMilestone ? (
+                        <>
+                          进度{" "}
+                          <NumberFlow
+                            value={nextMilestoneProgress}
+                            suffix="%"
+                          />{" "}
+                          · 还差{" "}
+                          {shortDuration(
                             nextMilestone.seconds - elapsedSeconds,
-                          )}`
-                        : "继续保持无烟生活"}
+                          )}
+                        </>
+                      ) : (
+                        "继续保持无烟生活"
+                      )}
                     </small>
                   </div>
                 </div>
@@ -1293,8 +1304,17 @@ export default function QuitSmokingPanel({
                       大约少抽
                     </div>
                     <div className="quit-metric-value">
-                      <RollingNumber
-                        value={formatCigarettesNumber(avoidedCigarettes)}
+                      <NumberFlow
+                        value={
+                          avoidedCigarettes >= 10
+                            ? Math.floor(avoidedCigarettes)
+                            : avoidedCigarettes
+                        }
+                        format={{
+                          minimumFractionDigits: avoidedCigarettes < 10 ? 1 : 0,
+                          maximumFractionDigits: 1,
+                          useGrouping: false,
+                        }}
                         suffix=" 支"
                       />
                     </div>
@@ -1305,9 +1325,14 @@ export default function QuitSmokingPanel({
                       大约省下
                     </div>
                     <div className="quit-metric-value">
-                      <RollingNumber
+                      <NumberFlow
                         prefix="¥ "
-                        value={savedMoney.toFixed(2)}
+                        value={savedMoney}
+                        format={{
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                          useGrouping: false,
+                        }}
                       />
                     </div>
                   </div>
@@ -1317,7 +1342,7 @@ export default function QuitSmokingPanel({
                       历史最长无烟
                     </div>
                     <div className="quit-metric-value">
-                      {formatDurationShort(longestStreakSeconds)}
+                      {shortDuration(longestStreakSeconds)}
                     </div>
                   </div>
                   <div className="quit-metric-col">
@@ -1326,7 +1351,7 @@ export default function QuitSmokingPanel({
                       扛住烟瘾
                     </div>
                     <div className="quit-metric-value">
-                      <RollingNumber
+                      <NumberFlow
                         value={state?.cravingCount ?? 0}
                         suffix=" 次"
                       />
@@ -1344,7 +1369,8 @@ export default function QuitSmokingPanel({
                     <HeartPulse size={16} />
                     <h2>身体恢复里程碑</h2>
                     <span className="quit-section-count">
-                      已达成 {achievedCount} / {HEALTH_MILESTONES.length}
+                      已达成 <NumberFlow value={achievedCount} /> /{" "}
+                      {HEALTH_MILESTONES.length}
                     </span>
                   </div>
                   <Button
@@ -1407,7 +1433,7 @@ export default function QuitSmokingPanel({
                                     已达成
                                   </>
                                 ) : (
-                                  `${pct}%`
+                                  <NumberFlow value={pct} suffix="%" />
                                 )}
                               </span>
                             </div>
@@ -1520,7 +1546,7 @@ export default function QuitSmokingPanel({
                             {item.kind === "relapse" && (
                               <span className="quit-event-streak">
                                 重置前本轮坚持了{" "}
-                                {formatDurationShort(item.streakSeconds)}
+                                {shortDuration(item.streakSeconds, false)}
                               </span>
                             )}
                             {item.notes && (

@@ -2301,37 +2301,9 @@ summary {
   display: block;
   margin-top: 20px;
 }
-/* =======================================================
-   微交互原语样式 (CheckKey / JellyTabs / RollingNumber / HoldConfirm / LiquidToggle)
-   ======================================================= */
-
-.rolling-number {
-  display: inline-flex;
-  align-items: baseline;
+number-flow-react {
   font-variant-numeric: tabular-nums;
-  line-height: 1.15;
-}
-.rolling-col {
-  display: inline-block;
-  height: 1.15em;
-  overflow: hidden;
-  vertical-align: bottom;
-}
-.rolling-track {
-  display: flex;
-  flex-direction: column;
-  will-change: transform;
-}
-.rolling-digit {
-  height: 1.15em;
-  line-height: 1.15em;
-  display: block;
-  text-align: center;
-}
-.rolling-sep,
-.rolling-affix {
-  display: inline-block;
-  line-height: 1.15em;
+  --number-flow-mask-width: 0px;
 }
 
 @keyframes fade-in {
@@ -2741,14 +2713,6 @@ summary {
   .rules-grid {
     grid-template-columns: minmax(0, 1fr);
   }
-}
-
-.rolling-track {
-  transition: filter 0.12s ease;
-}
-
-.rolling-track.is-blurring {
-  filter: blur(1.8px);
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3401,11 +3365,7 @@ summary {
 }
 .savings-settings .savings-clock {
   container: salary / inline-size;
-  gap: clamp(20px, 2cqi, 32px);
-  padding: clamp(18px, 2cqi, 30px);
-  background:
-    radial-gradient(ellipse at 10% 100%, color-mix(in srgb, var(--savings-green) 13%, transparent), transparent 60%),
-    var(--surface);
+  gap: 8px;
 }
 .savings-clock header h2 {
   margin-right: auto;
@@ -3413,89 +3373,70 @@ summary {
 }
 .salary-body {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 43%;
-  grid-template-areas: "amount rates" "payday rates";
-  column-gap: 3.5cqi;
-  row-gap: 14px;
-  padding-block: 6px 14px;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 18px;
+  text-align: center;
 }
-.salary-body[data-current="true"] {
-  grid-template-columns: clamp(120px, 15cqi, 180px) minmax(0, 1fr) 42%;
-  grid-template-areas: "dial amount rates" "dial payday rates";
+.salary-chart {
+  position: relative;
+  width: min(92%, 650px);
+  height: clamp(74px, 10cqi, 94px);
+  margin: 20px auto 4px;
+  color: light-dark(#19b76b, #66dfab);
 }
-.salary-amount {
-  grid-area: amount;
-  align-self: end;
+.salary-chart svg {
+  overflow: visible;
 }
-.salary-live {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 500;
-}
-.salary-live::before {
-  content: "";
-  width: 7px;
-  height: 7px;
-  background: var(--savings-green);
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--savings-green) 12%, transparent);
+.salary-point {
+  position: absolute;
+  translate: -50% 50%;
+  width: 13px;
+  height: 13px;
+  border: 4px solid currentColor;
   border-radius: 50%;
+  background: var(--surface);
 }
-.salary-live span {
-  color: var(--secondary);
+.salary-time {
+  position: absolute;
+  bottom: 15px;
+  left: 50%;
+  padding: 3px 7px;
+  border-radius: 6px 6px 6px 0;
+  background: light-dark(#138654, #66dfab);
+  color: light-dark(white, #103b30);
   font-size: 12px;
-  font-weight: 400;
+  font-weight: 600;
+  white-space: nowrap;
 }
-.savings-earned span {
-  font-size: .68em;
-  font-weight: 500;
+.salary-time[data-end="true"] {
+  left: auto;
+  right: 50%;
+  border-radius: 6px 6px 0;
 }
-.savings-dial {
-  grid-area: dial;
-  align-self: center;
-  color: var(--savings-green);
-  width: 100%;
-  border-radius: 50%;
-  box-shadow: 0 10px 24px #0001, 0 0 0 7px color-mix(in srgb, currentColor 6%, transparent);
+.salary-time::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 100%;
+  width: 6px;
+  height: 6px;
+  background: inherit;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+.salary-time[data-end="true"]::after {
+  left: auto;
+  right: 0;
+  transform: scaleX(-1);
 }
 .savings-clock .savings-rates {
-  grid-area: rates;
-  align-self: center;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 22px 3cqi;
-  padding-left: 4cqi;
-  border-left: 1px solid var(--book-line);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  padding-top: 16px;
+  border-top: 1px solid var(--book-line);
 }
 .savings-clock .savings-rates dd {
-  font-size: clamp(16px, 1.8cqi, 24px);
-}
-@container salary (width < 820px) {
-  .salary-body,
-  .salary-body[data-current="true"] {
-    grid-template-columns: 1fr;
-    grid-template-areas: "amount" "payday" "rates";
-    padding-block: 0;
-  }
-  .salary-body[data-current="true"] {
-    grid-template-columns: min(22cqi, 124px) minmax(0, 1fr);
-    grid-template-areas: "dial amount" "dial payday" "rates rates";
-    column-gap: 5cqi;
-  }
-  .savings-clock .savings-rates {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    padding: 16px 0 0;
-    border: 0;
-    border-top: 1px solid var(--book-line);
-  }
+  font-size: clamp(14px, 2.1cqi, 20px);
 }
 @container salary (width < 540px) {
-  .salary-body[data-current="true"] {
-    grid-template-areas: "dial amount" "payday payday" "rates rates";
-    align-items: center;
-  }
-  .salary-amount {
-    align-self: center;
-  }
   .savings-clock .savings-rates {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     row-gap: 14px;
@@ -3632,8 +3573,24 @@ summary {
   font-size: clamp(26px, 3cqi, 34px);
 }
 .savings-earned {
-  color: var(--savings-green);
-  font-size: clamp(26px, 4.4cqi, 58px);
+  color: var(--foreground);
+  font-size: clamp(21px, 6.8cqi, 38px);
+  margin: 0 0 4px;
+}
+.savings-earned > span {
+  margin-right: 0.5em;
+  font-size: clamp(14px, 3.5cqi, 20px);
+  letter-spacing: normal;
+  white-space: nowrap;
+}
+@container salary (width < 320px) {
+  .savings-earned > span {
+    display: block;
+    margin: 0 0 2px;
+  }
+  .savings-clock .savings-rates dd {
+    font-size: 4.4cqi;
+  }
 }
 .savings-section-title {
   font-size: 16px;
@@ -3729,8 +3686,8 @@ summary {
   font-size: 12px;
 }
 .savings-payday {
-  grid-area: payday;
-  align-self: start;
+  justify-content: center;
+  column-gap: 12px;
   font-size: 13px;
 }
 .savings-assets {

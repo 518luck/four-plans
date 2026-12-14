@@ -1,3 +1,4 @@
+import NumberFlow from "@number-flow/react";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { timeLabel } from "./dateLabels";
 import {
@@ -37,7 +38,6 @@ import {
   Trophy,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import { RollingNumber } from "./interactions";
 import {
   request,
   type ActivityDay,
@@ -50,7 +50,6 @@ import "./statistics.css";
 
 const RIPPLE_DURATION = 1000;
 const RIPPLE_STEP = 32;
-const number = new Intl.NumberFormat("zh-CN");
 const dateFormatter = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "UTC",
   year: "numeric",
@@ -533,14 +532,14 @@ function StatisticsContent({
   const tooltipDay = tooltip ? statistics.days[tooltip.index] : undefined;
   const metrics = [
     {
-      value: number.format(statistics.totalPlans),
+      value: statistics.totalPlans,
       suffix: "",
       label: "计划总数",
       icon: ListTodo,
       hint: "所有日期的现有计划，不包含回收站。",
     },
     {
-      value: number.format(statistics.completedPlans),
+      value: statistics.completedPlans,
       suffix: "",
       label: "已完成计划",
       icon: CircleCheck,
@@ -578,7 +577,11 @@ function StatisticsContent({
               <Icon size={15} aria-hidden="true" />
             </dt>
             <dd>
-              <RollingNumber value={metric.value} suffix={metric.suffix} />
+              <NumberFlow
+                locales="zh-CN"
+                value={metric.value}
+                suffix={metric.suffix}
+              />
             </dd>
           </div>
         ))}
@@ -588,8 +591,9 @@ function StatisticsContent({
           <div>
             <h2>完成活动</h2>
             <p>
-              {rangeLabel} · {number.format(inRangeCount)} 项完成，
-              {number.format(activeDays)} 个活跃日
+              {rangeLabel} · <NumberFlow locales="zh-CN" value={inRangeCount} />{" "}
+              项完成，
+              <NumberFlow locales="zh-CN" value={activeDays} /> 个活跃日
             </p>
           </div>
           {yearControl}
@@ -707,7 +711,10 @@ function StatisticsContent({
             style={{ left: tooltip.x, top: tooltip.y }}
           >
             <strong>{longDate(tooltipDay.date)}</strong>
-            <span>完成 {number.format(tooltipDay.count)} 项计划</span>
+            <span>
+              完成 <NumberFlow locales="zh-CN" value={tooltipDay.count} />{" "}
+              项计划
+            </span>
           </div>
         )}
         <footer className="activity-footer">
@@ -784,7 +791,8 @@ function DayRecordCard({
           </div>
           {detail && detail.total > 0 && !loading && !error && (
             <p className="activity-day-meta">
-              共 {detail.total} 项 · 完成率 {detail.rate}%
+              共 <NumberFlow value={detail.total} /> 项 · 完成率{" "}
+              <NumberFlow value={detail.rate} suffix="%" />
             </p>
           )}
         </div>
@@ -894,7 +902,9 @@ function DayTaskColumn({
           aria-hidden="true"
         />
         <h4>{label}</h4>
-        <span className="activity-col-count">{tasks.length}</span>
+        <span className="activity-col-count">
+          <NumberFlow value={tasks.length} />
+        </span>
       </div>
       <div className="activity-day-task-list">
         {tasks.length === 0 && (

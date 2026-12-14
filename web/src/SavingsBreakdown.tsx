@@ -1,3 +1,4 @@
+import { AnimatedShare } from "./SavingsNumbers";
 import { lazy, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -119,7 +120,9 @@ function CategoryChart({
               ) : (
                 <span>{current.name}</span>
               )}
-              <strong>{current.share}</strong>
+              <strong>
+                <AnimatedShare share={current.share} />
+              </strong>
             </div>
           </div>
           {single ? (
@@ -173,7 +176,9 @@ function CategoryChart({
                       <span className="ledger-key-value">
                         {countMode ? count + " 笔" : money(amount)}
                       </span>
-                      <strong>{share}</strong>
+                      <strong>
+                        <AnimatedShare share={share} />
+                      </strong>
                       <span className="ledger-key-bar" aria-hidden="true">
                         <span
                           style={{

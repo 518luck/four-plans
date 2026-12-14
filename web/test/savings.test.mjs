@@ -11,6 +11,7 @@ import {
   loanDueLabel,
   matchesEntryFilter,
   money,
+  moneyParts,
   parseCents,
   paydayDate,
   readAmount,
@@ -40,8 +41,20 @@ test("amounts use exact cents and reject overprecision, exponent notation and ou
     assert.equal(parseCents(value), expected);
   assert.equal(money(123456), "¥1,234.56");
   assert.equal(money(-220), "-¥2.20");
-  assert.equal(money(0.25, 6), "¥0.002500");
-  assert.equal(money(0.000001, 6), "<¥0.000001");
+});
+
+test("animated amounts retain grouping, signs, fixed precision and sub-unit labels", () => {
+  for (const [cents, digits, expected] of [
+    [123456, 2, "¥1,234.56"],
+    [-220, 2, "-¥2.20"],
+    [0, 4, "¥0.0000"],
+    [17900.27, 4, "¥179.0027"],
+    [0.25, 6, "¥0.002500"],
+    [0.000001, 6, "<¥0.000001"],
+  ]) {
+    const { prefix = "", value, format } = moneyParts(cents, digits);
+    assert.equal(prefix + value.toLocaleString("zh-CN", format), expected);
+  }
 });
 
 test("quick entry and editing require positive amounts while a deposit may have a zero balance", () => {

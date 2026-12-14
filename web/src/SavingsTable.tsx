@@ -1,3 +1,5 @@
+import NumberFlow from "@number-flow/react";
+import { AnimatedMoney, AnimatedShare } from "./SavingsNumbers";
 import { useRef, useState, type ReactNode } from "react";
 import {
   ChartNoAxesColumn,
@@ -124,7 +126,7 @@ export default function SavingsTable({
               </button>
             </h2>
             <span role="status" className="text-sm text-muted-foreground">
-              {count} 笔
+              <NumberFlow value={count} /> 笔
             </span>
           </div>
           {entries.length > 0 && showCharts && (
@@ -181,14 +183,25 @@ export default function SavingsTable({
               {income > 0 && (
                 <span>
                   收入{" "}
-                  <strong className="savings-income">{money(income)}</strong>
+                  <strong className="savings-income">
+                    <AnimatedMoney cents={income} />
+                  </strong>
                 </span>
               )}
               {expense > 0 && (
                 <span>
-                  支出 <strong>{money(expense)}</strong>
+                  支出{" "}
+                  <strong>
+                    <AnimatedMoney cents={expense} />
+                  </strong>
                   {filtering && (
-                    <> · 占月支出 {expenseShare(expense, summary.expense)}</>
+                    <>
+                      {" "}
+                      · 占月支出{" "}
+                      <AnimatedShare
+                        share={expenseShare(expense, summary.expense)}
+                      />
+                    </>
                   )}
                 </span>
               )}
