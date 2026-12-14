@@ -60,8 +60,8 @@ export const otherNavigationChildren = {
     ["life-map-places", "我的地点", MapPin],
   ],
   savings: [
-    ["savings-settings", "设置", Settings],
     ["savings-ledger", "收支明细", ReceiptText],
+    ["savings-settings", "设置", Settings],
   ],
 } as const;
 const otherViews = [
