@@ -125,12 +125,14 @@ export function CalendarPanel({
   onChange,
   mode,
   onModeChange,
+  onSelectDay,
   renderDay,
 }: {
   value: string;
   onChange: (date: string) => void;
   mode: CalendarMode;
   onModeChange: (mode: CalendarMode) => void;
+  onSelectDay: () => void;
   renderDay: (date: string) => { note: string; content: ReactNode };
 }) {
   const selected = DateTime.fromISO(value, { zone });
@@ -143,6 +145,9 @@ export function CalendarPanel({
         pickerValue={selected}
         mode={mode}
         onPanelChange={(_, next) => onModeChange(next)}
+        onSelect={() => {
+          if (mode === "date") onSelectDay();
+        }}
         onPickerValueChange={(date) =>
           onChange(date.toFormat(valueFormats.date))
         }

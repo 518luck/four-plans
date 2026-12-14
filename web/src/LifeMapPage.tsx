@@ -8,6 +8,7 @@ import {
   type LifeMapFlag,
   type LifeMapPlace,
   type MapPoint,
+  type PersonalDiaryNote,
 } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request, jsonBody } from "./api";
@@ -183,6 +184,19 @@ export default function LifeMapPage({
     setPlacing(null);
   }
 
+  function updateDiaryLinks(note: PersonalDiaryNote) {
+    const link = note.content.trim()
+      ? { diaryId: note.id, diaryDate: note.date }
+      : { diaryId: null, diaryDate: null };
+    setMap({
+      places,
+      festivals,
+      flags: flags.map((item) =>
+        item.diaryId === note.id ? { ...item, ...link } : item,
+      ),
+    });
+  }
+
   function showDay(date: string, filter: boolean) {
     setFilterDay(filter ? date : null);
     setCalendarDay(date);
@@ -199,6 +213,7 @@ export default function LifeMapPage({
           calendar={calendar}
           day={calendarDay ?? beijingDate()}
           onDayChange={setCalendarDay}
+          onDiarySaved={updateDiaryLinks}
           days={days}
           festivals={festivals}
           dark={dark}
@@ -338,17 +353,7 @@ export default function LifeMapPage({
             onSave={saveFlag}
             onRemove={removeFlag}
             onReload={reload}
-            onDiarySaved={(note) => {
-              const link = note.content.trim()
-                ? { diaryId: note.id, diaryDate: note.date }
-                : { diaryId: null, diaryDate: null };
-              setMap({
-                ...map,
-                flags: flags.map((item) =>
-                  item.diaryId === note.id ? { ...item, ...link } : item,
-                ),
-              });
-            }}
+            onDiarySaved={updateDiaryLinks}
             onMove={(flag) => {
               select(null);
               setPlacing(flag);

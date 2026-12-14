@@ -64,18 +64,17 @@ type Props = {
   onUnauthorized: () => void;
 };
 
-export default function DiaryGallery({
-  title,
-  forReference,
-  today,
-  month,
+export function useDiaryCards({
   active,
-  onMonth,
-  onOpen,
-  onWrite,
+  month,
+  date,
+  keyword,
   onUnauthorized,
-}: Props) {
-  const previewPrefix = useId();
+}: Pick<Props, "active" | "onUnauthorized"> & {
+  month?: string | null;
+  date?: string;
+  keyword?: string;
+}) {
   const [page, setPage] = useState<DiaryCardPage>();
   const [query, setQuery] = useState<{ before?: string; keep: number }>({
     keep: 0,
@@ -83,7 +82,11 @@ export default function DiaryGallery({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   useEffect(() => {
-    if (!active) return;
+    if (!active) {
+      // The calendar can now change entries on any previously loaded page.
+      if (query.before) setQuery({ keep: 0 });
+      return;
+    }
     const controller = new AbortController();
     const { signal } = controller;
     const { before, keep } = query;
@@ -92,6 +95,8 @@ export default function DiaryGallery({
 
     const params = new URLSearchParams();
     if (month) params.set("month", month);
+    if (date) params.set("date", date);
+    if (keyword) params.set("q", keyword);
     if (before) params.set("before", before);
     void request<DiaryCardPage>(`/api/diary/entries?${params}`, { signal })
       .then((result) => {
@@ -110,8 +115,76 @@ export default function DiaryGallery({
         if (!signal.aborted) setLoading(false);
       });
     return () => controller.abort();
-  }, [active, month, onUnauthorized, query]);
+  }, [active, month, date, keyword, onUnauthorized, query]);
 
+  return {
+    page,
+    loading,
+    error,
+    reset() {
+      setPage(undefined);
+      setQuery({ keep: 0 });
+      setLoading(true);
+      setError("");
+    },
+    retry: () => setQuery({ ...query }),
+    more() {
+      if (page?.nextBefore)
+        setQuery({ before: page.nextBefore, keep: page.cards.length });
+    },
+  };
+}
+
+export function DiaryPaging({
+  results,
+}: {
+  results: ReturnType<typeof useDiaryCards>;
+}) {
+  const { page, loading, error, retry, more } = results;
+  return (
+    <>
+      {error && (
+        <p className="mascot-diary-status" role="alert">
+          {error}{" "}
+          <Button
+            variant="ghost"
+            type="button"
+            className="ai-chat-link"
+            onClick={retry}
+          >
+            重新读取
+          </Button>
+        </p>
+      )}
+      {page?.nextBefore && !error && (
+        <Button
+          variant="outline"
+          type="button"
+          className="diary-gallery-more"
+          disabled={loading}
+          onClick={more}
+        >
+          {loading ? "正在读取…" : "查看更早的日记"}
+        </Button>
+      )}
+    </>
+  );
+}
+
+export default function DiaryGallery({
+  title,
+  forReference,
+  today,
+  month,
+  active,
+  onMonth,
+  onOpen,
+  onWrite,
+  onUnauthorized,
+}: Props) {
+  const previewPrefix = useId();
+  const results = useDiaryCards({ active, month, onUnauthorized });
+  const { page, loading, error } = results;
   const currentMonth = today.slice(0, 7);
   const groups = useMemo(
     () => groupCards(page?.cards ?? [], today, month),
@@ -122,10 +195,7 @@ export default function DiaryGallery({
   function changeMonth(value: string | null) {
     const nextMonth = value || null;
     if (nextMonth === month) return;
-    setPage(undefined);
-    setQuery({ keep: 0 });
-    setLoading(true);
-    setError("");
+    results.reset();
     onMonth(nextMonth);
   }
 
@@ -233,35 +303,7 @@ export default function DiaryGallery({
           </ul>
         </section>
       ))}
-      {error && (
-        <p className="mascot-diary-status" role="alert">
-          {error}{" "}
-          <Button
-            variant="ghost"
-            type="button"
-            className="ai-chat-link"
-            onClick={() => setQuery({ ...query })}
-          >
-            重新读取
-          </Button>
-        </p>
-      )}
-      {page?.nextBefore && !error && (
-        <Button
-          variant="outline"
-          type="button"
-          className="diary-gallery-more"
-          disabled={loading}
-          onClick={() =>
-            setQuery({
-              before: page.nextBefore ?? undefined,
-              keep: page.cards.length,
-            })
-          }
-        >
-          {loading ? "正在读取…" : "查看更早的日记"}
-        </Button>
-      )}
+      <DiaryPaging results={results} />
     </>
   );
 }

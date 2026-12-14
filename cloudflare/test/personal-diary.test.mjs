@@ -75,6 +75,49 @@ test("personal diary saves and edits multiple entries on the same date independe
   assert.equal((await json(f, "GET", mascotDiary)).note.content, "玩偶日记");
 });
 
+test("calendar searches the full text of one day's personal entries before pagination", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const path = gallery + "?date=" + today;
+  const query = path + "&q=" + encodeURIComponent("杭州 50%_abc");
+  await create(f, "2026-10-12", "杭州 50%_abc");
+  const match = await create(f, today, "云".repeat(400) + "杭州 50%_ABC");
+  await create(f, today, "杭州 500 abc");
+  await f.db.batch(
+    Array.from({ length: 30 }, () =>
+      f.db
+        .prepare(
+          "INSERT INTO personal_diary_entries(date, content) VALUES (?, '散步')",
+        )
+        .bind(today),
+    ),
+  );
+  const page = await json(f, "GET", path);
+  assert.equal(page.cards.length, 30);
+  const more = await json(f, "GET", path + "&before=" + page.nextBefore);
+  assert.equal(more.cards.length, 2);
+  assert.equal(more.nextBefore, null);
+  const found = await json(f, "GET", query);
+  assert.deepEqual(
+    found.cards.map((card) => card.id),
+    [match.id],
+  );
+  assert.equal(found.nextBefore, null);
+  await json(f, "PUT", entryPath(match), {
+    date: "2026-10-12",
+    content: match.content,
+    version: match.version,
+  });
+  assert.deepEqual((await json(f, "GET", query)).cards, []);
+  for (const params of [
+    "date=2026-02-29",
+    "date=2026-10-14",
+    "date=" + today + "&month=2026-10",
+  ]) {
+    await json(f, "GET", gallery + "?" + params, undefined, 400);
+  }
+});
+
 test("retrying the same diary creation returns the original entry without overwriting edits", async (t) => {
   const f = await fixture(t);
   await f.setup();

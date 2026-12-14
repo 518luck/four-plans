@@ -1,17 +1,22 @@
 import { useRef, useState } from "react";
 import { DateTime } from "luxon";
-import { Flag, MapPinned, Pencil, Plus } from "lucide-react";
+import { Flag, MapPinned, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { LifeMapFestival, LifeMapFlag } from "../../../shared/contracts";
+import type {
+  LifeMapFestival,
+  LifeMapFlag,
+  PersonalDiaryNote,
+} from "../../../shared/contracts";
 import { beijingDate } from "../../../shared/planDates.mts";
 import { CalendarPanel, type CalendarMode } from "../DatePicker";
 import { useDisabledScenery } from "./useDisabledScenery";
-import { SceneryPrint, assetName } from "./SceneryPrint";
+import { SceneryPrint } from "./SceneryPrint";
 import { festivalsOn } from "./festivals";
 import { almanacDay, calendarLabels } from "./almanac";
 import { almanacSource } from "../../../shared/pmo";
 import type { useAlmanac } from "./useAlmanac";
 import { useHolidaySchedule } from "./useHolidaySchedule";
+import DayDetails, { DayEvents } from "./DayDetails";
 import FestivalDialog from "./FestivalDialog";
 import { dayNumber } from "./geometry";
 import { season } from "./layoutScenery";
@@ -20,6 +25,7 @@ import { seasonal } from "./scenery";
 type Props = {
   day: string;
   calendar: ReturnType<typeof useAlmanac>;
+  onDiarySaved: (note: PersonalDiaryNote) => void;
   onDayChange: (date: string) => void;
   username: string;
   days: ReadonlyMap<string, LifeMapFlag[]>;
@@ -35,6 +41,7 @@ export default function FestivalCalendar({
   day,
   calendar: { table, year, status: sync },
   onDayChange,
+  onDiarySaved,
   username,
   days,
   festivals,
@@ -45,6 +52,7 @@ export default function FestivalCalendar({
   onUnauthorized,
 }: Props) {
   const [mode, setMode] = useState<CalendarMode>("date");
+  const [showDetails, setShowDetails] = useState(false);
   const [editing, edit] = useState<LifeMapFestival | "new" | null>(null);
   const detail = useRef<HTMLElement>(null);
   const disabled = useDisabledScenery(username);
@@ -68,6 +76,55 @@ export default function FestivalCalendar({
     setMode("date");
     onDayChange(date);
   }
+
+  const events = {
+    names: info.festivals,
+    holidays,
+    flags,
+    disabled,
+    onEdit: edit,
+  };
+  const dayCover = (
+    <div className="festival-cover">
+      <SceneryPrint id={cover} dark={dark} />
+      <time dateTime={day} aria-live="polite">
+        <strong>{selected.toFormat("M月d日")}</strong>
+        <span>
+          {selected.toFormat("yyyy年 · cccc")}
+          {work && " · " + work.label}
+        </span>
+        {info.lunar && (
+          <span>
+            农历{info.lunar}
+            {info.term && " · " + info.term}
+          </span>
+        )}
+      </time>
+    </div>
+  );
+  const form = editing && (
+    <FestivalDialog
+      day={day}
+      festival={editing === "new" ? undefined : editing}
+      disabled={disabled}
+      dark={dark}
+      onClose={() => edit(null)}
+      onSaved={(saved) => {
+        const next = festivals.filter(
+          (f) => editing === "new" || editing.id !== f.id,
+        );
+        if (saved) {
+          next.push(saved);
+          next.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
+          if (!festivalsOn([saved], day).length) selectDate(saved.date);
+        }
+        onChange(next);
+        edit(null);
+      }}
+      onReload={onReload}
+      onUnauthorized={onUnauthorized}
+    />
+  );
 
   return (
     <section aria-label="节日日历" className="scenery-album">
@@ -98,6 +155,7 @@ export default function FestivalCalendar({
             value={day}
             mode={mode}
             onModeChange={setMode}
+            onSelectDay={() => setShowDetails(true)}
             onChange={onDayChange}
             renderDay={(iso) => {
               const calendar = almanacDay(iso, table);
@@ -166,83 +224,11 @@ export default function FestivalCalendar({
           </div>
         </div>
         <aside ref={detail} className="festival-detail" aria-label="当天详情">
-          <div className="festival-cover">
-            <SceneryPrint id={cover} dark={dark} />
-            <time dateTime={day} aria-live="polite">
-              <strong>{selected.toFormat("M月d日")}</strong>
-              <span>
-                {selected.toFormat("yyyy年 · cccc")}
-                {work && " · " + work.label}
-              </span>
-              {info.lunar && (
-                <span>
-                  农历{info.lunar}
-                  {info.term && " · " + info.term}
-                </span>
-              )}
-            </time>
-          </div>
-          <div>
-            <h2 className="album-title">当天节日</h2>
-            {info.festivals.map((name) => (
-              <p key={name} className="festival-name mt-2 text-sm">
-                {name}
-              </p>
-            ))}
-            {holidays.length === 0 && info.festivals.length === 0 && (
-              <p className="mt-2 text-sm text-muted-foreground">
-                可为这一天添加纪念日和布景。
-              </p>
-            )}
-            {holidays.map((item) => {
-              const materials = [item.scene, item.effect].flatMap((id) =>
-                id
-                  ? [assetName(id) + (disabled.has(id) ? "（已关闭）" : "")]
-                  : [],
-              );
-              return (
-                <Button
-                  key={item.id}
-                  variant="ghost"
-                  className="festival-entry"
-                  aria-label={"编辑节日 " + item.name}
-                  onClick={() => edit(item)}
-                >
-                  <span className="grid min-w-0 gap-1">
-                    <span className="festival-name wrap-anywhere">
-                      {item.name}
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {[item.yearly ? "每年" : "仅当天", ...materials].join(
-                        " · ",
-                      )}
-                    </span>
-                  </span>
-                  <Pencil data-icon="inline-end" />
-                </Button>
-              );
-            })}
-          </div>
-          <div>
-            <h2 className="album-title">当天小旗</h2>
-            {flags.length === 0 && (
-              <p className="mt-2 text-sm text-muted-foreground">
-                这一天没有小旗
-              </p>
-            )}
-            {flags.map((f) => (
-              <div key={f.id} className="mt-2 flex items-center gap-2 text-sm">
-                <Flag
-                  aria-hidden="true"
-                  className="size-3.5 shrink-0 fill-current festival-name"
-                />
-                <span className="truncate">{f.title}</span>
-                <span className="ml-auto shrink-0 text-xs text-muted-foreground">
-                  {f.completedOn ? "已达成" : "待达成"}
-                </span>
-              </div>
-            ))}
-          </div>
+          {dayCover}
+          <DayEvents events={events} />
+          <Button variant="outline" onClick={() => setShowDetails(true)}>
+            查看当天详情
+          </Button>
           <Button variant="outline" onClick={() => onShow(day)}>
             <MapPinned data-icon="inline-start" />
             在地图查看
@@ -284,28 +270,24 @@ export default function FestivalCalendar({
           </div>
         </section>
       )}
-      {editing && (
-        <FestivalDialog
+      {showDetails ? (
+        <DayDetails
+          key={day}
           day={day}
-          festival={editing === "new" ? undefined : editing}
-          disabled={disabled}
-          dark={dark}
-          onClose={() => edit(null)}
-          onSaved={(saved) => {
-            const next = festivals.filter(
-              (f) => editing === "new" || editing.id !== f.id,
-            );
-            if (saved) {
-              next.push(saved);
-              next.sort((a, b) => a.date.localeCompare(b.date) || a.id - b.id);
-              if (!festivalsOn([saved], day).length) selectDate(saved.date);
-            }
-            onChange(next);
-            edit(null);
-          }}
-          onReload={onReload}
+          cover={dayCover}
+          events={events}
+          onShow={onShow}
           onUnauthorized={onUnauthorized}
-        />
+          onClose={() => setShowDetails(false)}
+          onDiarySaved={(saved) => {
+            onDiarySaved(saved);
+            if (saved.date !== day) selectDate(saved.date);
+          }}
+        >
+          {form}
+        </DayDetails>
+      ) : (
+        form
       )}
     </section>
   );

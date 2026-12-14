@@ -730,14 +730,7 @@ async function api(
     }
   }
   if (path === "/api/diary/entries" && request.method === "GET") {
-    return json(
-      await listPersonalDiaryPage(
-        db,
-        url.searchParams.get("before"),
-        url.searchParams.get("month"),
-        now,
-      ),
-    );
+    return json(await listPersonalDiaryPage(db, url.searchParams, now));
   }
   if (path === "/api/diary" && request.method === "POST") {
     const body = await input(

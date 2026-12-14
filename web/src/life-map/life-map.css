@@ -612,3 +612,49 @@
     display: none;
   }
 }
+
+.day-details[data-slot="dialog-content"] {
+  width: min(560px, calc(100% - 2rem));
+  max-width: none;
+  height: min(550px, 90dvh);
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 16px;
+  padding: clamp(14px, 4vw, 24px);
+}
+.day-details .festival-cover {
+  min-height: 0;
+}
+.day-details .festival-cover time {
+  gap: 3px;
+  padding: 14px 16px;
+}
+.day-details .festival-cover strong {
+  font-size: 23px;
+}
+.day-details .festival-detail {
+  align-content: start;
+  gap: 18px;
+  overscroll-behavior: contain;
+}
+.day-entry {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px 9px 6px;
+}
+.day-entry .diary-markdown {
+  margin: 0;
+}
+@media (max-height: 440px) {
+  .day-details[data-slot="dialog-content"] {
+    height: auto;
+    max-height: 94dvh;
+    grid-template-rows: auto;
+    overflow-y: auto;
+  }
+  .day-details .festival-detail {
+    overflow: visible;
+  }
+}

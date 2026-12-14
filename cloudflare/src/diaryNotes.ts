@@ -57,25 +57,41 @@ function readDiaryCursor(before: string | null, now: Date) {
 
 export async function listPersonalDiaryPage(
   db: DB,
-  before: string | null,
-  month: string | null,
+  params: URLSearchParams,
   now: Date,
 ): Promise<DiaryCardPage> {
   const pageSize = 30;
-  const [first, last] =
-    month === null
-      ? ["0001-01-01", beijingDate(now)]
-      : diaryMonthRange(month, now);
-  const cursor = readDiaryCursor(before, now);
+  const month = params.get("month");
+  const date = params.get("date");
+  const keyword = params.get("q")?.trim() ?? "";
+  let first = "0001-01-01";
+  let last = beijingDate(now);
+  if (date !== null) {
+    if (month !== null) bad("日期和月份不能同时筛选");
+    first = last = diaryDate(date, now);
+  } else if (month !== null) {
+    [first, last] = diaryMonthRange(month, now);
+  }
+  const cursor = readDiaryCursor(params.get("before"), now);
   const { results } = await db
     .prepare(
       `SELECT id, date, substr(${trimmedDiaryContent}, 1, 360) AS preview
        FROM personal_diary_entries
        WHERE date BETWEEN ? AND ? AND ${trimmedDiaryContent} <> ''
+       AND (? = '' OR instr(lower(content), lower(?)) > 0)
        AND (? IS NULL OR (date, id) < (?, ?))
        ORDER BY date DESC, id DESC LIMIT ?`,
     )
-    .bind(first, last, cursor.id, cursor.date, cursor.id, pageSize + 1)
+    .bind(
+      first,
+      last,
+      keyword,
+      keyword,
+      cursor.id,
+      cursor.date,
+      cursor.id,
+      pageSize + 1,
+    )
     .all<PersonalDiaryCard>();
   const cards = results.slice(0, pageSize);
   const lastCard = cards.at(-1);
