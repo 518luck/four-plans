@@ -2,6 +2,8 @@
 
 [Wrangler 配置](../../cloudflare/wrangler.jsonc)每分钟触发一次 [Worker 的 scheduled](../../cloudflare/src/index.ts)。[runScheduledTasks](../../cloudflare/src/scheduledTasks.ts) 使用同一个时刻并行检查定时聊天、[飞书提醒与戒烟回访](reminders.md)和多云日记。各自保留独立的开关、执行条件和写入规则。用户关闭页面后仍会执行。所有管理和通知接口均需登录。
 
+[人生地图历书同步](life-map.md#历法和放假安排)使用独立的每日触发器，不参与每分钟的任务检查。
+
 ## 定时聊天
 
 从「AI 聊天 → 更多 → 定时任务」进入[列表](../../web/src/ScheduledTasksPanel.tsx)。搜索匹配名称、说明、模型和重复方式。可筛选已安排、已暂停或已结束的任务。宽屏点任务后并排展示列表和详情，手机端点关闭回到列表。

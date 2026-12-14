@@ -13,6 +13,8 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"],
   },
+  "browser": { "binding": "BROWSER" },
+  "vars": { "PUBLIC_ORIGIN": "https://four-plans.zhangluck598.workers.dev" },
   "d1_databases": [
     {
       "binding": "DB",
@@ -22,7 +24,7 @@
     },
   ],
   "triggers": {
-    "crons": ["* * * * *"]
+    "crons": ["* * * * *", "17 20 * * *"]
   },
   "observability": { "enabled": true },
 }

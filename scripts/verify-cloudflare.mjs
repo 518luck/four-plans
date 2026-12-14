@@ -6,6 +6,7 @@ for (const [path, expected] of [
   ["/api/session", 200],
   ["/api/board", 401],
   ["/api/life-map", 401],
+  ["/api/life-map/almanac", 401],
   ["/api/savings", 401],
   ["/api/scheduled-tasks", 401],
   ["/api/quote", 401],
@@ -24,6 +25,19 @@ for (const [path, expected] of [
   if (path === "/api/session" && body.user !== null)
     throw new Error("Anonymous session must not expose a user");
   console.log(`${path}: ${expected}`);
+}
+// Browser Run loads these public modules from an isolated document.
+for (const name of ["pdf.min.mjs", "pdf.worker.min.mjs"]) {
+  const module = await fetch(base + "/pdfjs/" + name, {
+    method: "HEAD",
+    signal: AbortSignal.timeout(12000),
+  });
+  if (
+    !module.ok ||
+    !module.headers.get("content-type")?.includes("javascript") ||
+    module.headers.get("access-control-allow-origin") !== "*"
+  )
+    throw new Error("Unavailable almanac module " + name);
 }
 const page = await fetch(base, { signal: AbortSignal.timeout(12000) });
 if (!page.ok || !(await page.text()).includes('id="root"'))

@@ -1,7 +1,6 @@
-import { lunarDays, solarTerms } from "./almanacNames.ts";
-import type { almanac } from "./almanacData.ts";
+import { lunarDays, solarTerms } from "../../shared/almanacNames.ts";
+import type { Almanac } from "../../shared/pmo.ts";
 
-export type Almanac = typeof almanac;
 type Year = Almanac[number];
 type Day = { name?: string; date: string; weekday?: string };
 type Term = { term: string; m: number; d: number };

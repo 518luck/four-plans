@@ -2,3 +2,9 @@
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: same-origin
+
+/pdfjs/pdf.min.mjs
+  Access-Control-Allow-Origin: *
+
+/pdfjs/pdf.worker.min.mjs
+  Access-Control-Allow-Origin: *

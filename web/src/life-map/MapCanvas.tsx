@@ -1,5 +1,5 @@
 import { festivalsOn } from "./festivals";
-import type { Almanac } from "./annualAlmanac";
+import type { Almanac } from "../../../shared/pmo";
 import { almanacDay, calendarLabels } from "./almanac";
 import DatePicker from "../DatePicker";
 import { placeTimeline } from "./placeTimeline";

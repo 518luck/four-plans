@@ -150,15 +150,13 @@ export default function FestivalCalendar({
             <a href={almanacSource} target="_blank" rel="noreferrer">
               农历与节气 · 紫金山天文台
             </a>
-            {!info.lunar && (
+            {!info.lunar && year && (
               <span>农历与节气已收录 1821 年 1 月至 {year} 年 2 月</span>
             )}
             {sync === "error" && (
-              <span role="status">历书同步失败，已保留核实过的日期</span>
+              <span role="status">暂时无法读取最新历书</span>
             )}
-            {sync === "checking" && !info.lunar && (
-              <span role="status">正在检查新历书…</span>
-            )}
+            {sync === "checking" && <span role="status">正在读取历书…</span>}
             {source && (
               <a href={source} target="_blank" rel="noreferrer">
                 放假调休 · 国务院办公厅通知

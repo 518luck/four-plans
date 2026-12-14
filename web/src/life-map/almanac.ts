@@ -1,6 +1,6 @@
-import { almanac } from "./almanacData.ts";
+import type { Almanac } from "../../../shared/pmo.ts";
 import { dayNumber, isoDate } from "./geometry.ts";
-import { lunarDays, solarTerms } from "./almanacNames.ts";
+import { lunarDays, solarTerms } from "../../../shared/almanacNames.ts";
 
 const fixed: Record<string, string> = {
   "01-01": "元旦",
@@ -17,7 +17,7 @@ const traditional: Record<string, string> = {
   腊月初八: "腊八节",
 };
 
-export function almanacDay(iso: string, calendar = almanac) {
+export function almanacDay(iso: string, calendar: Almanac) {
   const year = Number(iso.slice(0, 4));
   const festivals = fixed[iso.slice(5)] ? [fixed[iso.slice(5)]] : [];
   const table = calendar[year];
@@ -64,7 +64,7 @@ export function calendarLabels(
 export function festivalMarkers(
   left: number,
   right: number,
-  calendar = almanac,
+  calendar: Almanac = {},
 ) {
   const marks: { day: number; name: string }[] = [];
   for (let day = Math.ceil(left); day <= right; day++) {

@@ -18,6 +18,12 @@ Worker Secret 保存在 Cloudflare，常规发布会保留，无需放进 Action
 
 部署位置由 `cloudflare/wrangler.jsonc` 确定。复用到其他账号时，先创建自己的 D1 并替换账号 ID、数据库 ID、部署地址，再配置自己的凭据。不要直接部署到本仓库的资源。
 
+### 人生地图历书
+
+[Worker 配置](../cloudflare/wrangler.jsonc)中的 `17 20 * * *` 每天北京时间 04:17 触发[历书同步](subsystems/life-map.md#历法和放假安排)。发现新册后使用 [Browser Run 绑定](https://developers.cloudflare.com/browser-run/quick-actions/)运行 PDF.js。只向云端浏览器提供紫金山天文台公开 PDF 和本站静态模块。解析、校验或写入出错时可在对应定时任务日志中查看失败原因。
+
+`PUBLIC_ORIGIN` 指向本部署的公网地址，变更域名时一并修改。构建会复制两个 PDF.js 模块到 `/pdfjs/`，仅这两个静态模块允许跨域加载。[发布检查](../scripts/verify-cloudflare.mjs)核对模块的响应头和历书接口的登录要求。
+
 ## 首次手动部署
 
 ```sh

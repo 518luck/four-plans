@@ -1,3 +1,8 @@
+export type Almanac = Record<
+  number,
+  { months: [number, string][]; solar: number[] }
+>;
+
 export const almanacSource =
   "https://pmo.cas.cn/xwdt2019/kpdt2019/202203/t20220309_6386774.html";
 

@@ -1,34 +1,82 @@
-import { almanacSource, annualEditions } from "../../shared/pmo.ts";
-import { bad, HttpError } from "./domain";
+import {
+  almanacSource,
+  annualEditions,
+  type Almanac,
+} from "../../shared/pmo.ts";
+import { almanac } from "./almanacData.ts";
+import { appendEdition } from "./annualAlmanac.ts";
+import type { Env } from "./index";
 
-export async function annualAlmanac(value: string | null) {
-  if (!value || !/^\d{4}$/.test(value) || Number(value) < 2027)
-    bad("请选择有效的历书年份");
-  const year = Number(value);
+const firstMissing = Number(Object.keys(almanac).at(-1));
+
+export async function readAlmanac(db: Pick<D1Database, "prepare">) {
+  const { results } = await db
+    .prepare(
+      "SELECT dates_json FROM life_map_almanac WHERE year >= ? ORDER BY year",
+    )
+    .bind(firstMissing)
+    .all<{ dates_json: string }>();
+  const table: Almanac = { ...almanac };
+  for (const row of results) Object.assign(table, JSON.parse(row.dates_json));
+  return table;
+}
+
+// PDF.js runs in Cloudflare Browser Run, outside the scheduled Worker's CPU budget.
+// Only the public PDF and our own static PDF.js modules enter the isolated page.
+async function editionText(env: Env, bytes: Uint8Array) {
+  const assets = new URL("/pdfjs/", env.PUBLIC_ORIGIN).href;
+  const response = await env.BROWSER.quickAction("content", {
+    html: `<!doctype html><body><script type="module">
+      import {getDocument} from "${assets}pdf.min.mjs";
+      import "${assets}pdf.worker.min.mjs";
+      const doc = await getDocument({data: Uint8Array.fromBase64("${bytes.toBase64()}")}).promise;
+      let text = "";
+      for (let i = 1; i <= doc.numPages; i++) {
+        const {items} = await (await doc.getPage(i)).getTextContent();
+        for (const item of items) text += item.str || "";
+      }
+      document.body.textContent = text;
+      document.body.id = "almanac";
+    </script>`,
+    waitForSelector: { selector: "#almanac", timeout: 30000 },
+  });
+  if (!response.ok) throw new Error("云端解析历书失败 " + response.status);
+  const { result } = await response.json<BrowserRunContentSuccessResponse>();
+  const text = /<body id="almanac">([^<]+)<\/body>/.exec(result)?.[1];
+  if (!text) throw new Error("未读取到历书正文");
+  return text;
+}
+
+export async function syncAlmanac(env: Env) {
+  const known = await readAlmanac(env.DB);
+  const year = Number(Object.keys(known).at(-1));
   const options = {
     redirect: "manual",
-    signal: AbortSignal.timeout(10000),
+    signal: AbortSignal.timeout(30000),
   } as const;
-  try {
-    const index = await fetch(almanacSource, options);
-    if (!index.ok) throw new Error();
-    const files = annualEditions(await index.text());
-    const file = files.get(year);
-    const headers = new Headers({ "Cache-Control": "private, max-age=21600" });
-    if (!file) {
-      if (year <= Math.max(...files.keys())) throw new Error();
-      return new Response(null, { status: 204, headers });
-    }
-    const pdf = await fetch(new URL(file, almanacSource), options);
-    if (
-      !pdf.ok ||
-      !pdf.headers.get("Content-Type")?.startsWith("application/pdf")
-    )
-      throw new Error();
-    headers.set("Content-Type", "application/pdf");
-    headers.set("Content-Disposition", "attachment");
-    return new Response(pdf.body, { headers });
-  } catch {
-    throw new HttpError(502, "暂时无法读取紫金山天文台历书", "unverified");
+  const index = await fetch(almanacSource, options);
+  if (!index.ok) throw new Error("读取历书目录失败 " + index.status);
+  const files = annualEditions(await index.text());
+  const file = files.get(year);
+  if (!file) {
+    if (year <= Math.max(...files.keys()))
+      throw new Error("历书目录缺少 " + year + " 年");
+    return;
   }
+  const url = new URL(file, almanacSource);
+  const pdf = await fetch(url, options);
+  if (
+    !pdf.ok ||
+    !pdf.headers.get("Content-Type")?.startsWith("application/pdf")
+  )
+    throw new Error("下载历书失败 " + year);
+  const text = await editionText(env, await pdf.bytes());
+  const updated = appendEdition(known, year, text);
+  const dates = { [year]: updated[year], [year + 1]: updated[year + 1] };
+  await env.DB.prepare(
+    `INSERT INTO life_map_almanac(year, dates_json, source, synced_at)
+     VALUES (?, ?, ?, ?) ON CONFLICT(year) DO NOTHING`,
+  )
+    .bind(year, JSON.stringify(dates), url.href, new Date().toISOString())
+    .run();
 }

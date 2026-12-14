@@ -10,7 +10,7 @@ import {
 } from "./speech";
 import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
 import { runScheduledTasks } from "./scheduledTasks";
-import { annualAlmanac } from "./almanac";
+import { readAlmanac, syncAlmanac } from "./almanac";
 import { holidaySchedule } from "./holidaySchedule";
 import { scheduledChatRoute } from "./scheduledChatRoutes";
 import {
@@ -146,6 +146,8 @@ import {
 export interface Env {
   DB: D1Database;
   ASSETS: Fetcher;
+  BROWSER: BrowserRun;
+  PUBLIC_ORIGIN: string;
   BOOTSTRAP_TOKEN?: string;
   TEST_NOW?: string;
   QUOTE_URL?: string;
@@ -669,7 +671,7 @@ async function api(
   if (path === "/api/life-map" && request.method === "GET")
     return json(await loadLifeMap(db));
   if (path === "/api/life-map/almanac" && request.method === "GET")
-    return annualAlmanac(url.searchParams.get("year"));
+    return json(await readAlmanac(db));
   if (path === "/api/life-map/holidays" && request.method === "GET") {
     const value = url.searchParams.get("year") ?? "";
     if (!/^\d{4}$/.test(value)) bad("请选择有效年份");
@@ -1148,7 +1150,8 @@ export default {
     response.headers.set("Referrer-Policy", "same-origin");
     return response;
   },
-  async scheduled(_controller: ScheduledController, env: Env): Promise<void> {
+  async scheduled(controller: ScheduledController, env: Env): Promise<void> {
+    if (controller.cron === "17 20 * * *") return syncAlmanac(env);
     const now = new Date(env.TEST_NOW || Date.now());
     await runScheduledTasks(env.DB, now);
   },

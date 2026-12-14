@@ -1,5 +1,5 @@
 import { festivalDates } from "./festivals.ts";
-import type { Almanac } from "./annualAlmanac.ts";
+import type { Almanac } from "../../../shared/pmo.ts";
 import { festivalMarkers } from "./almanac.ts";
 import { artwork, defaultSeason } from "./sceneryArt.ts";
 import type { Asset } from "./sky.ts";
