@@ -1,3 +1,4 @@
+import { albumRidges } from "../src/life-map/albumArt.ts";
 import { skyScene } from "../src/life-map/paintSky.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
@@ -91,4 +92,11 @@ test("only animations in the visible season keep the sky running", () => {
     skyScene(920, start, 30, day + 36000000, disabled).animated,
     false,
   );
+});
+
+test("album landscapes vary by subject and stay fixed when a tab reopens", () => {
+  const morning = albumRidges("sunrise", 5);
+  const evening = albumRidges("sunset", 5);
+  assert.notDeepEqual(evening, morning);
+  assert.deepEqual(albumRidges("sunrise", 5), morning);
 });

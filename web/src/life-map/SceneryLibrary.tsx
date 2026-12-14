@@ -1,4 +1,4 @@
-import { useReducer } from "react";
+import { useMemo, useReducer } from "react";
 import {
   categories,
   allScenery,
@@ -7,6 +7,7 @@ import {
 } from "./sceneryFilters";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import SelectField from "../SelectField";
+import { albumRidges } from "./albumArt";
 import { EffectPreview } from "./SkyLayer";
 import { effects, type Asset, type Effect } from "./sky";
 import { ArrowLeft } from "lucide-react";
@@ -78,9 +79,14 @@ export default function SceneryLibrary({
   const { category, season, region } = filters;
   const { visible, enabled, total } = filterScenery(filters, disabled);
   return (
-    <section className="life-map" aria-label="素材库">
+    <section className="life-map scenery-album" aria-label="素材库">
       <header className="map-heading">
-        <h1>素材库</h1>
+        <h1>
+          素材库
+          <span aria-hidden="true" className="album-seal">
+            山水
+          </span>
+        </h1>
         <Button variant="outline" size="sm" onClick={onBack}>
           <ArrowLeft data-icon="inline-start" />
           返回人生地图
@@ -140,9 +146,9 @@ export default function SceneryLibrary({
         </span>
       </div>
       {visible.map((section) => (
-        <section key={section.title} className="mt-6">
+        <section key={section.title} className="album-section">
           <Tabs
-            className="gap-4"
+            className="gap-5"
             value={section.active}
             onValueChange={(value) =>
               dispatch({
@@ -153,9 +159,7 @@ export default function SceneryLibrary({
             }
           >
             <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 max-sm:flex-col max-sm:items-start">
-              <h2 className="text-base font-semibold sm:min-w-16">
-                {section.title}
-              </h2>
+              <h2 className="album-title">{section.title}</h2>
               <TabsList
                 variant="line"
                 aria-label={section.title}
@@ -195,17 +199,24 @@ export default function SceneryLibrary({
                       data-off={disabled.has(id)}
                       className="scenery-card"
                     >
-                      {id in effects ? (
-                        <EffectPreview id={id as Effect} dark={dark} />
-                      ) : (
-                        <Landscape
-                          id={id as Piece}
-                          dark={dark}
-                          season={season === "all" ? 2 : Number(season)}
-                        />
-                      )}
-                      <span className="flex items-center justify-between">
-                        {name}
+                      <span className="album-print">
+                        {id in effects ? (
+                          <EffectPreview id={id as Effect} />
+                        ) : (
+                          <Landscape
+                            id={id as Piece}
+                            dark={dark}
+                            season={season === "all" ? 2 : Number(season)}
+                          />
+                        )}
+                      </span>
+                      <span className="album-caption">
+                        <span className="album-name">{name}</span>
+                        <span className="album-note">
+                          {isRegional(id)
+                            ? regionalPieces[id].description
+                            : descriptions[id]}
+                        </span>
                         <Switch
                           className="after:inset-x-0"
                           size="sm"
@@ -222,11 +233,6 @@ export default function SceneryLibrary({
                             }
                           }}
                         />
-                      </span>
-                      <span className="text-xs text-muted-foreground">
-                        {isRegional(id)
-                          ? regionalPieces[id].description
-                          : descriptions[id]}
                       </span>
                     </label>
                   );
@@ -249,10 +255,11 @@ function Landscape({
   dark: boolean;
   season: number;
 }) {
+  const ridges = useMemo(() => albumRidges(id, 3), [id]);
   const fixed = defaultSeason(id);
   const { rock, layers } = artwork(id, fixed < 0 ? season : fixed, dark);
   return (
-    <svg aria-hidden="true" viewBox="-12 -6 144 76" className="scenery-art">
+    <svg aria-hidden="true" viewBox="-12 -10 144 79.2" className="scenery-art">
       <defs>
         <linearGradient
           id={id + "-wash"}
@@ -264,7 +271,24 @@ function Landscape({
           <stop offset=".75" stopColor={rock} stopOpacity=".8" />
           <stop offset="1" stopColor={rock} stopOpacity="0" />
         </linearGradient>
+        <linearGradient
+          id={id + "-distance"}
+          gradientUnits="userSpaceOnUse"
+          x2="0"
+          y2="100"
+        >
+          <stop offset=".34" stopColor={rock} />
+          <stop offset="1" stopColor={rock} stopOpacity="0" />
+        </linearGradient>
       </defs>
+      <g
+        fill={"url(#" + id + "-distance)"}
+        transform="translate(-12 -12) scale(.72)"
+      >
+        {ridges.map(({ d }, i) => (
+          <path key={i} d={d} opacity={0.24 + i * 0.12} />
+        ))}
+      </g>
       {layers.map(({ d, fill, opacity, transform }, i) => (
         <path
           key={i}

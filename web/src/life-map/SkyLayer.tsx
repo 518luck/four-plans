@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
-import { paintSky, paintEffect, skyScene } from "./paintSky";
+import { paintSky, skyScene } from "./paintSky";
 import type { Asset, Effect } from "./sky";
+import { createAlbumPreview } from "./albumArt";
 import { axisHeight } from "./paintMap";
 
 type Props = {
@@ -105,68 +106,16 @@ export default function SkyLayer({
   );
 }
 
-const ridges = Array.from({ length: 3 }, (_, i) => {
-  const path = new Path2D();
-  path.moveTo(0, 92);
-  for (let x = 0; x <= 200; x += 4)
-    path.lineTo(
-      x,
-      66 +
-        i * 9 -
-        14 * Math.cos(x * 0.033 + i * 2) +
-        3 * Math.sin(0.15 * x + i) +
-        2 * Math.cos(0.53 * x),
-    );
-  path.lineTo(200, 92);
-  return path;
-});
-
-export function EffectPreview({ id, dark }: { id: Effect; dark: boolean }) {
+export function EffectPreview({ id }: { id: Effect }) {
   const ref = useRef<HTMLCanvasElement>(null);
   useLayoutEffect(() => {
     const el = ref.current!,
       host = el.closest("label")!,
       c = el.getContext("2d")!;
-    const night = (
-      ["moon", "stars", "meteor", "lantern", "firefly"] as Effect[]
-    ).includes(id);
-    const evening = night || id === "storm";
-    const color = evening
-      ? "#273953"
-      : id === "sunset"
-        ? "#df9984"
-        : id === "sunrise"
-          ? "#f5d091"
-          : dark
-            ? "#455666"
-            : "#c7dae4";
-    c.setTransform(2, 0, 0, 2, 0, 0);
-    const sky = c.createLinearGradient(0, 0, 0, 92);
-    sky.addColorStop(0, color);
-    sky.addColorStop(1, evening ? "#6c8194" : dark ? "#283639" : "#eff1ec");
+    c.setTransform(3, 0, 0, 3, 0, 0);
+    const draw = createAlbumPreview(c, id);
     let frame = 0,
       start = 0;
-    function draw(t: number) {
-      c.globalAlpha = 1;
-      c.fillStyle = sky;
-      c.fillRect(0, 0, 200, 92);
-      paintEffect(c, id, 200, 92, t, dark || evening, true);
-      if (
-        id === "sunrise" ||
-        id === "sunset" ||
-        id === "sun" ||
-        id === "moon"
-      ) {
-        c.globalAlpha = 1;
-        c.fillStyle = sky;
-        for (const ridge of ridges) c.fill(ridge);
-      }
-      c.fillStyle = evening || dark ? "#122433" : "#47666a";
-      for (let i = 0; i < 3; i++) {
-        c.globalAlpha = 0.15 + i * 0.11;
-        c.fill(ridges[i]);
-      }
-    }
     // IntersectionObserver runs after paint. Fill new previews before the first frame.
     draw(0);
     const motion = matchMedia("(prefers-reduced-motion: reduce)");
@@ -218,11 +167,11 @@ export function EffectPreview({ id, dark }: { id: Effect; dark: boolean }) {
       host.removeEventListener("focusin", sync);
       host.removeEventListener("focusout", sync);
     };
-  }, [id, dark]);
+  }, [id]);
   return (
     <canvas
-      width={400}
-      height={184}
+      width={600}
+      height={330}
       className="scenery-art"
       ref={ref}
       aria-hidden="true"

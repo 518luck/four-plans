@@ -289,45 +289,128 @@
     justify-self: end;
   }
 }
+.scenery-album {
+  --album-serif: "Songti SC", "STSong", "Noto Serif CJK SC", SimSun, serif;
+}
+.scenery-album h1,
+.album-title,
+.album-name {
+  font-family: var(--album-serif);
+  font-weight: 600;
+  letter-spacing: 0.09em;
+}
+.scenery-album h1 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 26px;
+}
+.album-seal {
+  writing-mode: vertical-rl;
+  padding: 2px 1px;
+  line-height: 1.1;
+  font-size: 10px;
+  color: #fff9ec;
+  background: #ad4734;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #ad4734, inset 0 0 0 2px #fff9ec88;
+}
+.album-section {
+  margin-top: 36px;
+}
+.album-title {
+  font-size: 19px;
+  min-width: 4.4em;
+}
 .scenery-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-  gap: 20px;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 28px clamp(16px, 1.4cqw, 24px);
 }
 .scenery-card {
+  container-type: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 4px;
-  font-size: 14px;
+  gap: 12px;
   cursor: pointer;
+  --accent: color-mix(in srgb, #6f9189 80%, var(--foreground));
 }
-.scenery-card > span {
-  padding-inline: 2px;
+.album-print {
+  position: relative;
+  display: block;
+  border-radius: 5px;
+  overflow: hidden;
+  background: linear-gradient(168deg, #dfe9e8, #faf5e8 70%, #e4e8df);
+}
+[data-theme="dark"] .album-print {
+  background: linear-gradient(168deg, #283f4e, #536666 75%, #243e48);
+}
+[data-theme="dark"] .album-print canvas {
+  filter: brightness(0.77);
+}
+.album-print::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: url("./paper.svg");
+  mix-blend-mode: soft-light;
+  opacity: 0.45;
+  pointer-events: none;
 }
 .scenery-art {
+  display: block;
   width: 100%;
-  aspect-ratio: 200/92;
-  border-radius: 10px;
-  margin-bottom: 6px;
-  background: linear-gradient(
-    165deg,
-    color-mix(in srgb, var(--foreground) 6%, transparent),
-    color-mix(in srgb, var(--foreground) 2%, transparent)
-  );
+  aspect-ratio: 20/11;
 }
-.scenery-card:hover .scenery-art,
-.scenery-card:focus-within .scenery-art {
-  outline: 1px solid color-mix(in srgb, var(--foreground) 25%, transparent);
-  outline-offset: 2px;
+.album-caption {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 2px 12px;
+  padding-inline: 2px;
 }
-.scenery-card[data-off="true"] .scenery-art {
+.album-name {
+  font-size: 15px;
+}
+.album-note {
+  font-size: 12px;
+  color: var(--muted);
+}
+.scenery-card:hover .album-print,
+.scenery-card:focus-within .album-print {
+  outline: 1px solid var(--accent);
+  outline-offset: 3px;
+}
+.scenery-card[data-off="true"] .album-print {
   opacity: 0.46;
   filter: grayscale(0.65);
 }
-@container (max-width: 550px) {
+@container (max-width: 1450px) {
+  .scenery-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+@container (max-width: 980px) {
+  .scenery-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@container (max-width: 710px) {
   .scenery-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    column-gap: 14px;
+    gap: 22px 14px;
+  }
+  .album-section {
+    margin-top: 28px;
+  }
+}
+@container (max-width: 258px) {
+  .album-caption {
+    grid-template-columns: 1fr auto;
+  }
+  .album-note {
+    grid-row: 2;
+    grid-column: 1 / -1;
   }
 }
 
