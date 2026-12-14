@@ -2829,23 +2829,10 @@ summary {
 .savings-details .savings-section-title:hover {
   color: var(--savings-green);
 }
-.savings-page [data-slot="input-group"],
-.savings-details [data-slot="select-trigger"] {
+.savings-page [data-slot="input-group"] {
   background: transparent;
   border-color: transparent;
   box-shadow: none;
-}
-.savings-details [data-slot="select-trigger"] {
-  color: var(--secondary);
-  padding-right: 0;
-}
-.savings-details [data-slot="select-trigger"]:hover {
-  color: var(--foreground);
-}
-.savings-details [data-slot="select-trigger"]:focus-visible {
-  border-color: var(--focus-ring);
-}
-.savings-page [data-slot="input-group"] {
   border-width: 0 0 1px;
   border-radius: 0;
 }
@@ -3097,9 +3084,7 @@ summary {
 .savings-icon[data-kind="income"] {
   color: var(--savings-green);
 }
-.savings-icon[data-kind="fixed"] {
-  color: var(--secondary);
-}
+.savings-details [data-slot="toggle-group-item"][aria-pressed="true"],
 .savings-editor [data-slot="toggle-group-item"][aria-pressed="true"] {
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
   color: var(--accent);

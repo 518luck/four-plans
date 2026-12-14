@@ -159,6 +159,17 @@ export function summarizeMonth(
 
 export type MonthSummary = ReturnType<typeof summarizeMonth>;
 
+export type EntryFilter = "all" | "expense" | "income";
+
+export function matchesEntryFilter(
+  kind: SavingsEntry["kind"],
+  filter: EntryFilter,
+) {
+  return (
+    filter === "all" || (kind === "income" ? "income" : "expense") === filter
+  );
+}
+
 export function groupByDay(entries: SavingsEntry[]) {
   const days = new Map<
     string,

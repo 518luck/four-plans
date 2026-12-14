@@ -4,16 +4,14 @@ import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import type { SavingsEntry } from "../../shared/contracts";
 import SavingsQuickEntry, { CategoryIcon } from "./SavingsQuickEntry";
-import SelectField from "./SelectField";
+import { FilterToggleGroup } from "./interactions";
 import { dateLabel } from "./dateLabels";
-import { groupByDay, money } from "./savings";
-
-const filters = [
-  { value: "all", label: "全部收支" },
-  { value: "fixed", label: "周期支出" },
-  { value: "variable", label: "普通支出" },
-  { value: "income", label: "收入" },
-] as const;
+import {
+  groupByDay,
+  matchesEntryFilter,
+  money,
+  type EntryFilter,
+} from "./savings";
 
 export default function SavingsLedger({
   pending,
@@ -47,9 +45,10 @@ export default function SavingsLedger({
   const amountRef = useRef<HTMLInputElement>(null);
   const [pickedDate, setPickedDate] = useState("");
   const date = pickedDate || defaultDate;
-  const [filter, setFilter] =
-    useState<(typeof filters)[number]["value"]>("all");
-  const visible = entries.filter((e) => filter === "all" || e.kind === filter);
+  const [filter, setFilter] = useState<EntryFilter>("all");
+  const visible = entries.filter((entry) =>
+    matchesEntryFilter(entry.kind, filter),
+  );
   const days = groupByDay(visible);
   function focusEntry() {
     onStartEntry();
@@ -77,19 +76,13 @@ export default function SavingsLedger({
           >
             <span className="flex shrink-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-medium">{item.category}</span>
-              {recent ? (
+              {recent && (
                 <time
                   className="text-xs text-muted-foreground"
                   dateTime={item.date}
                 >
                   {item.date === today ? "今天" : item.date.slice(5)}
                 </time>
-              ) : (
-                !income && (
-                  <span className="text-xs text-muted-foreground">
-                    {item.kind === "fixed" ? "周期" : "普通"}
-                  </span>
-                )
               )}
             </span>
             {item.note && (
@@ -136,7 +129,7 @@ export default function SavingsLedger({
               onDateChange={setPickedDate}
               onUnauthorized={onUnauthorized}
               onSaved={(kind) => {
-                if (filter !== "all" && filter !== kind) setFilter("all");
+                if (!matchesEntryFilter(kind, filter)) setFilter("all");
                 setPickedDate("");
                 onSaved(date.slice(0, 7));
               }}
@@ -160,7 +153,7 @@ export default function SavingsLedger({
       {showSettings && (
         <div className="savings-grid">
           <section className="savings-details">
-            <header className="flex items-center justify-between gap-2">
+            <header className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <h2>
                   <button
@@ -176,13 +169,16 @@ export default function SavingsLedger({
                   {visible.length > 0 && `已记 ${visible.length} 笔`}
                 </span>
               </div>
-              <SelectField
-                aria-label="筛选收支"
-                items={filters}
+              <FilterToggleGroup
+                ariaLabel="筛选收支"
+                className="segmented-control gap-0.5"
                 value={filter}
-                size="sm"
-                className="w-fit"
-                onValueChange={setFilter}
+                onChange={setFilter}
+                items={[
+                  { value: "all", label: "全部" },
+                  { value: "expense", label: "支出" },
+                  { value: "income", label: "收入" },
+                ]}
               />
             </header>
             {days.length === 0 &&

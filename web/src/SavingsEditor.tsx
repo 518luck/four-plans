@@ -104,7 +104,7 @@ export default function SavingsEditor({
     salary: "工资设置",
     assets: "存款",
     entries: "收支",
-    rules: "周期支出",
+    rules: "固定开支",
   }[type];
   const title =
     type === "salary"

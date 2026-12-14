@@ -30,10 +30,10 @@ export function SavingsRules({
   return (
     <section>
       <header className="flex items-center justify-between gap-2">
-        <h2 className="savings-section-title">周期支出</h2>
+        <h2 className="savings-section-title">固定开支</h2>
         <Button variant="ghost" size="sm" onClick={() => onOpen()}>
           <Plus data-icon="inline-start" />
-          添加周期支出
+          添加固定开支
         </Button>
       </header>
       <p className="text-secondary-foreground">
@@ -150,14 +150,14 @@ export function PendingExpenses({
         </h2>
         <Button size="sm" variant="ghost" disabled={saving} onClick={onAdd}>
           <Plus data-icon="inline-start" />
-          添加周期支出
+          添加固定开支
         </Button>
       </header>
       {!rows.length && (
         <p className="text-muted-foreground">
           {state.rules.length
             ? "所选月份暂无待记支出。"
-            : "添加房租、通勤等周期支出，到期后在这里勾选入账。"}
+            : "添加房租、通勤等固定开支，到期后在这里勾选入账。"}
         </p>
       )}
       {rows.length > 0 && (

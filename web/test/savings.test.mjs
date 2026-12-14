@@ -4,6 +4,7 @@ import {
   assetTotals,
   daysInMonth,
   groupByDay,
+  matchesEntryFilter,
   money,
   parseCents,
   paydayDate,
@@ -58,6 +59,27 @@ const entries = [
   { date: "2028-02-01", kind: "fixed", category: "房租", amountCents: 2899 },
 ];
 const state = { month: "2028-02", entries, salary, assets: [] };
+
+test("ledger filters combine fixed and variable expenses and subtotal only matching entries", () => {
+  const date = "2028-02-01";
+  const rent = { date, kind: "fixed", category: "房租", amountCents: 250000 };
+  const meal = { date, kind: "variable", category: "餐饮", amountCents: 1200 };
+  const salary = {
+    date,
+    kind: "income",
+    category: "工资",
+    amountCents: 600000,
+  };
+  const ledger = [rent, salary, meal];
+  const filtered = (filter) =>
+    ledger.filter((entry) => matchesEntryFilter(entry.kind, filter));
+
+  assert.deepEqual(filtered("all"), ledger);
+  assert.deepEqual(filtered("income"), [salary]);
+  assert.deepEqual(groupByDay(filtered("expense")), [
+    [date, { entries: [rent, meal], income: 0, expense: 251200 }],
+  ]);
+});
 
 test("monthly cash flow, daily amounts and categories count all expenses and only posted income", () => {
   const result = summarizeMonth(state, "2028-02-04");
