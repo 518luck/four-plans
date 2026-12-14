@@ -249,3 +249,11 @@ test("place labels stay inside the screen and reuse rows after a gap", () => {
   assert.equal(segments[1].x + segments[1].width, 390);
   assert.equal(segments[1].x + segments[1].to, 383.5);
 });
+
+import { locateCity } from "../src/life-map/locateCity.ts";
+test("device coordinates resolve locally to editable city names only in covered regions", () => {
+  assert.equal(locateCity(120.15, 30.26), "浙江省 · 杭州市");
+  assert.equal(locateCity(113.93, 22.52), "广东省 · 深圳市");
+  assert.equal(locateCity(116.4, 39.91), "北京市");
+  assert.equal(locateCity(0, 0), undefined);
+});

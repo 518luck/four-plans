@@ -3,6 +3,7 @@ import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useCascaderAreaData } from "@vant/area-data";
 import {
   ArrowLeft,
+  LocateFixed,
   MapPin,
   MapPinned,
   Pencil,
@@ -10,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Spinner } from "@/components/ui/spinner";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -146,15 +148,63 @@ for (const province of useCascaderAreaData()) {
   }
 }
 const names = [...areas].sort((a, b) => a.length - b.length);
+class LocationError extends Error {}
+function currentCoordinates() {
+  if (!navigator.geolocation)
+    throw new LocationError("当前浏览器无法定位，请手动填写地名。");
+  return new Promise<GeolocationCoordinates>((resolve, reject) => {
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve(coords),
+      ({ code }) =>
+        reject(
+          new LocationError(
+            code === 1
+              ? "未获定位权限，可在浏览器设置中允许定位，或手动填写。"
+              : code === 3
+                ? "定位超时，请重试或手动填写。"
+                : "暂时无法获取位置，请重试或手动填写。",
+          ),
+        ),
+      { timeout: 10000 },
+    );
+  });
+}
+
 function PlaceSearch({
   name,
   onChange,
   disabled,
+  locating,
+  setLocating,
 }: {
+  locating: boolean;
+  setLocating: (value: boolean) => void;
   name: string;
   onChange: (s: string) => void;
   disabled: boolean;
 }) {
+  const [locationMessage, setLocationMessage] = useState("");
+  async function locate() {
+    setLocating(true);
+    setLocationMessage("");
+    try {
+      const { longitude, latitude } = await currentCoordinates();
+      const { locateCity } = await import("./locateCity");
+      const city = locateCity(longitude, latitude);
+      if (city) {
+        onChange(city);
+        setLocationMessage("已填入附近城市，请核对后保存。");
+      } else setLocationMessage("当前位置未匹配到城市，请手动填写。");
+    } catch (error) {
+      setLocationMessage(
+        error instanceof LocationError
+          ? error.message
+          : "定位失败，请重试或手动填写。",
+      );
+    } finally {
+      setLocating(false);
+    }
+  }
   const terms = name.trim().split(/[ ·]+/);
   const items = name.trim()
     ? names
@@ -165,13 +215,32 @@ function PlaceSearch({
     : [];
   return (
     <Field className="gap-2">
-      <FieldLabel htmlFor="place-name">地点名称</FieldLabel>
+      <div className="flex items-center justify-between">
+        <FieldLabel htmlFor="place-name">地点名称</FieldLabel>
+        <Button
+          type="button"
+          size="sm"
+          variant="outline"
+          disabled={disabled || locating}
+          onClick={locate}
+        >
+          {locating ? (
+            <Spinner data-icon="inline-start" aria-label="定位中" />
+          ) : (
+            <LocateFixed data-icon="inline-start" />
+          )}
+          {locating ? "定位中…" : "一键定位"}
+        </Button>
+      </div>
       <Autocomplete.Root
         items={items}
         value={name}
-        onValueChange={onChange}
+        onValueChange={(value) => {
+          setLocationMessage("");
+          onChange(value);
+        }}
         filter={null}
-        disabled={disabled}
+        disabled={disabled || locating}
       >
         <Autocomplete.Input
           render={<Input />}
@@ -202,8 +271,9 @@ function PlaceSearch({
           </Autocomplete.Positioner>
         </Autocomplete.Portal>
       </Autocomplete.Root>
-      <FieldDescription>
-        画卷只展示地名和类型，门牌号可填在详细地址里。
+      <FieldDescription role="status">
+        {locationMessage ||
+          "定位仅用于匹配国内城市，不保存坐标。详细地址选填。"}
       </FieldDescription>
     </Field>
   );
@@ -230,10 +300,12 @@ export function PlaceDialog({
   const [endValid, setEndValid] = useState(true);
   const [address, setAddress] = useState(place?.address ?? "");
   const [memory, setMemory] = useState(place?.memory ?? "");
+  const [locating, setLocating] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<Error>();
   const invalid =
     busy ||
+    locating ||
     !name.trim() ||
     !startValid ||
     !endValid ||
@@ -289,7 +361,13 @@ export function PlaceDialog({
           }}
         >
           <FieldGroup className="gap-4">
-            <PlaceSearch name={name} onChange={setName} disabled={busy} />
+            <PlaceSearch
+              locating={locating}
+              setLocating={setLocating}
+              name={name}
+              onChange={setName}
+              disabled={busy}
+            />
             <Field className="gap-2">
               <FieldLabel htmlFor="place-kind">地点类型</FieldLabel>
               <SelectField
