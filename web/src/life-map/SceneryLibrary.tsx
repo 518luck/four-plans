@@ -11,12 +11,18 @@ import {
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { artwork, defaultSeason } from "./sceneryArt";
+import {
+  isRegional,
+  regions,
+  regionalPieces,
+  type RegionalPiece,
+} from "./regions";
 import { groups, pieces, type Piece } from "./scenery";
 import { Switch } from "@/components/ui/switch";
 import { useDisabledScenery, setEnabled } from "./useDisabledScenery";
 import "./life-map.css";
 
-const descriptions: Record<Asset, string> = {
+const descriptions: Record<Exclude<Asset, RegionalPiece>, string> = {
   sunrise: "清晨 · 晨光渐暖",
   sun: "白昼 · 随时辰西移",
   sunset: "傍晚 · 霞光渐隐",
@@ -68,13 +74,21 @@ export default function SceneryLibrary({
 }) {
   const disabled = useDisabledScenery(username);
   const [filter, setFilter] = useState("all");
+  const [category, setCategory] = useState("general");
+  const [region, setRegion] = useState("全部");
+  const regional = category === "regional";
   const k = Number(filter);
-  const sections = [...effectGroups, ...groups]
-    .map(({ title, ids }) => ({
-      title,
-      ids: (ids as Asset[]).filter((id) => filter === "all" || inSeason(id, k)),
-    }))
-    .filter((g) => g.ids.length);
+  const sections: { title: string; coverage?: string; ids: Asset[] }[] =
+    regional
+      ? regions.filter((r) => region === "全部" || r.title === region)
+      : [...effectGroups, ...groups]
+          .map(({ title, ids }) => ({
+            title,
+            ids: (ids as Asset[]).filter(
+              (id) => filter === "all" || inSeason(id, k),
+            ),
+          }))
+          .filter((g) => g.ids.length);
   const shown = sections.flatMap((g) => g.ids);
   return (
     <section className="life-map" aria-label="素材库">
@@ -85,77 +99,117 @@ export default function SceneryLibrary({
           返回人生地图
         </Button>
       </header>
+      <Tabs
+        className="pb-3"
+        value={category}
+        onValueChange={(value) => setCategory(String(value))}
+      >
+        <TabsList variant="line" aria-label="素材分类">
+          <TabsTrigger value="general">通用素材</TabsTrigger>
+          <TabsTrigger value="regional">地域专属</TabsTrigger>
+        </TabsList>
+      </Tabs>
       <p className="text-sm text-muted-foreground">
-        昼夜按北京时间变化，天气随画卷季节模拟。开关对所有适用季节生效。
+        {regional
+          ? "根据「我的地点」的地名和日期自动布景。旅行期间优先展示目的地，筛选仅影响预览。"
+          : "昼夜按北京时间变化，天气随画卷季节模拟。开关对所有适用季节生效。"}
       </p>
       <div className="scenery-filter">
-        <Tabs
-          value={filter}
-          onValueChange={(value) => setFilter(String(value))}
-        >
-          <TabsList aria-label="按季节筛选">
-            {["all", "1", "2", "3", "0"].map((v, i) => (
-              <TabsTrigger key={v} value={v}>
-                {["全部", "春", "夏", "秋", "冬"][i]}
-              </TabsTrigger>
-            ))}
-          </TabsList>
-        </Tabs>
+        {regional ? (
+          <Tabs
+            value={region}
+            onValueChange={(value) => setRegion(String(value))}
+          >
+            <TabsList aria-label="按地域筛选" className="region-tabs">
+              {["全部", ...regions.map((r) => r.title)].map((title) => (
+                <TabsTrigger key={title} value={title}>
+                  {title}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        ) : (
+          <Tabs
+            value={filter}
+            onValueChange={(value) => setFilter(String(value))}
+          >
+            <TabsList aria-label="按季节筛选">
+              {["all", "1", "2", "3", "0"].map((v, i) => (
+                <TabsTrigger key={v} value={v}>
+                  {["全部", "春", "夏", "秋", "冬"][i]}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </Tabs>
+        )}
         <span className="text-sm text-muted-foreground">
           已开启 {shown.filter((id) => !disabled.has(id)).length} /{" "}
           {shown.length}
         </span>
       </div>
-      {sections.map(({ title, ids }) => (
-        <section key={title} className="mt-6">
-          <h2 className="text-base font-medium">{title}</h2>
-          <div className="scenery-grid">
-            {ids.map((id) => {
-              const name =
-                id in effects
-                  ? effects[id as Effect]
-                  : pieces[id as Piece].label;
-              return (
-                <label
-                  key={id}
-                  data-off={disabled.has(id)}
-                  className="scenery-card"
-                >
-                  {id in effects ? (
-                    <EffectPreview id={id as Effect} dark={dark} />
-                  ) : (
-                    <Landscape
-                      id={id as Piece}
-                      dark={dark}
-                      season={filter === "all" ? 2 : k}
-                    />
-                  )}
-                  <span className="flex items-center justify-between">
-                    {name}
-                    <Switch
-                      aria-label={name}
-                      checked={!disabled.has(id)}
-                      onCheckedChange={(checked) => {
-                        try {
-                          setEnabled(username, id, checked);
-                        } catch {
-                          onNotify(
-                            "无法保存素材开关，请检查浏览器存储设置",
-                            true,
-                          );
-                        }
-                      }}
-                    />
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {descriptions[id]}
-                  </span>
-                </label>
-              );
-            })}
-          </div>
-        </section>
-      ))}
+      {sections.map((section) => {
+        const { title, ids } = section;
+        return (
+          <section key={title} className="mt-6">
+            <div className="flex flex-wrap items-baseline gap-x-3">
+              <h2 className="text-base font-medium">{title}</h2>
+              {section.coverage && (
+                <span className="text-xs text-muted-foreground">
+                  {section.coverage}
+                </span>
+              )}
+            </div>
+            <div className="scenery-grid">
+              {ids.map((id) => {
+                const name = isRegional(id)
+                  ? regionalPieces[id].label
+                  : id in effects
+                    ? effects[id as Effect]
+                    : pieces[id as keyof typeof pieces].label;
+                return (
+                  <label
+                    key={id}
+                    data-off={disabled.has(id)}
+                    className="scenery-card"
+                  >
+                    {id in effects ? (
+                      <EffectPreview id={id as Effect} dark={dark} />
+                    ) : (
+                      <Landscape
+                        id={id as Piece}
+                        dark={dark}
+                        season={regional || filter === "all" ? 2 : k}
+                      />
+                    )}
+                    <span className="flex items-center justify-between">
+                      {name}
+                      <Switch
+                        aria-label={name}
+                        checked={!disabled.has(id)}
+                        onCheckedChange={(checked) => {
+                          try {
+                            setEnabled(username, id, checked);
+                          } catch {
+                            onNotify(
+                              "无法保存素材开关，请检查浏览器存储设置",
+                              true,
+                            );
+                          }
+                        }}
+                      />
+                    </span>
+                    <span className="text-xs text-muted-foreground">
+                      {isRegional(id)
+                        ? regionalPieces[id].description
+                        : descriptions[id]}
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })}
     </section>
   );
 }

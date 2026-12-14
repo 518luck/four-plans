@@ -158,6 +158,7 @@ export default function MapCanvas({
         flags,
         span,
         background,
+        places,
         disabledPieces,
       );
       buffer.current = { left, hits };
@@ -194,7 +195,7 @@ export default function MapCanvas({
       host.removeEventListener("scroll", scroll);
       observer.disconnect();
     };
-  }, [view, base, focus, dark, flags, disabledPieces, hasPlaces]);
+  }, [view, base, focus, dark, flags, disabledPieces, places]);
 
   function zoom(direction: number, ratio?: number) {
     setCursor(null);

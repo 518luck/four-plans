@@ -100,12 +100,19 @@ test("automatic selection fits short and steep sections independently of panning
   assert.deepEqual(at(-156), at(260));
 });
 
+import {
+  regionalIds,
+  regionalPieces,
+  regionalStays,
+  regionFor,
+  isRegional,
+} from "../src/life-map/regions.ts";
 import { choices } from "../src/life-map/scenery.ts";
 import { artwork, defaultSeason } from "../src/life-map/sceneryArt.ts";
 
 test("every scenery piece has usable vector layers for every season and theme", () => {
   assert.equal(choices.length, 18);
-  for (const id of choices)
+  for (const id of [...choices, ...regionalIds])
     for (const dark of [true, false])
       for (const season of [0, 1, 2, 3]) {
         const { rock, layers } = artwork(id, season, dark);
@@ -303,4 +310,82 @@ test("unavailable district data leaves an offline city match, with no lookup out
   assert.equal(await locate(0, 0), undefined);
   assert.equal(fetch.mock.callCount(), 2);
   assert.match(fetch.mock.calls[1].arguments[0], /110000_full.json$/);
+});
+
+test("regional filters cover every piece once and recognize saved and typed place names", () => {
+  assert.deepEqual([...regionalIds].sort(), Object.keys(regionalPieces).sort());
+  for (const [name, region] of [
+    ["浙江省 · 杭州市 · 余杭区", "江南"],
+    ["江苏省 · 苏州市", "江南"],
+    ["深圳", "岭南"],
+    ["成都市", "川蜀"],
+    ["云南省 · 大理白族自治州", "云贵"],
+    ["敦煌", "西北"],
+    ["哈尔滨市", "东北"],
+    ["北京市", undefined],
+  ])
+    assert.equal(regionFor(name)?.title, region);
+});
+const homePlace = {
+  id: 1,
+  name: "浙江省 · 杭州市 · 余杭区",
+  kind: "常住",
+  startOn: "2026-12-14",
+  endOn: null,
+};
+const excursion = {
+  id: 2,
+  name: "大理古城",
+  kind: "旅行",
+  startOn: "2026-12-20",
+  endOn: "2026-12-20",
+};
+const startDay = dayNumber(homePlace.startOn);
+function landmarks(places, disabled = [], left = startDay) {
+  return layoutScenery(
+    left,
+    90,
+    10,
+    400,
+    [],
+    new Set(disabled),
+    () => [400, 0],
+    places,
+  ).filter((s) => isRegional(s.piece));
+}
+test("a one-day trip interrupts and then restores local scenery without flags", () => {
+  const places = [homePlace, excursion];
+  assert.deepEqual(
+    regionalStays(places).map((s) => [
+      s.start - startDay,
+      s.end - startDay,
+      s.region.title,
+    ]),
+    [
+      [0, 6, "江南"],
+      [6, 7, "云贵"],
+      [7, Infinity, "江南"],
+    ],
+  );
+  const items = landmarks(places);
+  assert.ok(
+    items.some((s) => s.day === startDay + 6 && s.piece === "terraces"),
+  );
+  assert.ok(items.some((s) => s.day > startDay + 6 && s.piece === "sampan"));
+  assert.ok(items.every((s) => s.day >= startDay));
+  assert.deepEqual(landmarks([{ ...homePlace, name: "未匹配" }]), []);
+  assert.deepEqual(landmarks(places, regionalIds), []);
+  assert.ok(
+    landmarks([homePlace], ["canal", "tea"]).every((s) => s.piece === "sampan"),
+  );
+});
+test("regional scenery remains anchored when a scroll buffer refills", () => {
+  const before = landmarks([homePlace]);
+  const after = landmarks([homePlace], [], startDay + 4);
+  assert.deepEqual(
+    before.map((s) => [s.day, s.piece, s.x - 40]),
+    after
+      .filter((s) => s.day <= before.at(-1).day)
+      .map((s) => [s.day, s.piece, s.x]),
+  );
 });

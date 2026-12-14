@@ -328,3 +328,11 @@
   padding-inline: 5px;
   gap: 4px;
 }
+.scenery-filter .region-tabs {
+  max-width: 100%;
+  height: auto;
+  flex-wrap: wrap;
+}
+.scenery-filter .region-tabs [role="tab"] {
+  height: 30px;
+}

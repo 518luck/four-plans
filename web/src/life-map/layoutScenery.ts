@@ -1,3 +1,5 @@
+import type { LifeMapPlace } from "../../../shared/contracts";
+import { regionalStays } from "./regions.ts";
 import type { Asset } from "./sky.ts";
 import { quarterOf, quarterStart, clamp } from "./geometry.ts";
 import { seasonal, roads, rocks, plants, type Piece } from "./scenery.ts";
@@ -22,6 +24,7 @@ export function layoutScenery(
   stops: readonly { d: number; y: number }[],
   disabled: ReadonlySet<Asset>,
   bounds: (x: number, radius: number) => number[],
+  places: LifeMapPlace[] = [],
 ) {
   const scenes: Scene[] = [];
   const enabled = (id: Piece) => !disabled.has(id);
@@ -31,6 +34,50 @@ export function layoutScenery(
   const pick = (ids: Piece[], seed: number) =>
     ids.length ? ids[Math.abs(seed) % ids.length] : undefined;
   const xAt = (d: number) => (d - left) * S;
+  // Anchor the first vignette close to arrival, even on a one-day trip.
+  const regional: (Scene & { trip: boolean })[] = [];
+  const stepDays = Math.max(1, Math.round(220 / S));
+  for (const { start, end, region, trip } of regionalStays(places)) {
+    const ids = region.ids.filter(enabled);
+    if (!ids.length || end < left - 100 / S || start > left + span + 100 / S)
+      continue;
+    const firstDay =
+      start + Math.min(Math.floor((end - start - 1) / 2), Math.floor(55 / S));
+    for (
+      let i = Math.max(0, Math.ceil((left - 100 / S - firstDay) / stepDays));
+      ;
+      i++
+    ) {
+      const d = firstDay + i * stepDays;
+      const x = xAt(d);
+      if (d >= end || x > span * S + 100) break;
+      const scale = Math.min(1.2, H / 350);
+      const [high, low] = bounds(x, scale * 175);
+      const y = Math.max(
+        H * (0.77 + 0.04 * Math.sin(d)),
+        low + scale * 57 + 10,
+      );
+      const base = y <= H - 16 ? y : high - 14;
+      if (base < scale * 55 + 42) continue;
+      regional.push({
+        trip,
+        piece: ids[i % ids.length],
+        day: d,
+        x,
+        y: base,
+        scale,
+        opacity: 0.84,
+      });
+    }
+  }
+  // Give short trips the space occupied by a neighbouring long stay.
+  const landmarks: Scene[] = [];
+  for (const item of regional.sort((a, b) => Number(b.trip) - Number(a.trip))) {
+    if (
+      !landmarks.some((other) => Math.abs(other.x - item.x) < 120 * item.scale)
+    )
+      landmarks.push(item);
+  }
   // Subdivide each season independently so annual views never skip a season.
   const first = quarterOf(left);
   for (let q = first - 1; q <= first + Math.ceil(span / 89) + 1; q++) {
@@ -68,7 +115,10 @@ export function layoutScenery(
       const ground = floor
         ? floor + 60 * s + 6
         : H * (0.72 + 0.1 * Math.sin(i * 1.7));
-      if (ground < H - 12)
+      if (
+        ground < H - 12 &&
+        !landmarks.some((item) => Math.abs(item.x - u) < item.scale * 85)
+      )
         scenes.push({
           piece: detail,
           day: near,
@@ -106,5 +156,5 @@ export function layoutScenery(
       last = x;
     }
   }
-  return scenes;
+  return [...scenes, ...landmarks];
 }

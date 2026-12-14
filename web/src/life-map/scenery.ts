@@ -1,3 +1,4 @@
+import type { RegionalPiece } from "./regions.ts";
 // Each layer is a small ink silhouette in a 120 × 64 frame.
 // The opening at (60, 55) keeps the flag and the approach visible.
 const pine =
@@ -75,7 +76,7 @@ export const pieces = {
     ],
   },
 };
-export type Piece = keyof typeof pieces;
+export type Piece = keyof typeof pieces | RegionalPiece;
 export const choices = Object.keys(pieces) as Piece[];
 
 export const seasonal: Piece[] = ["snow", "blossom", "green", "maple"];

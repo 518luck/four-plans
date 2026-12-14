@@ -1,10 +1,12 @@
+import { isRegional } from "./regions.ts";
+import { regionalArt } from "./regionalArt.ts";
 import { seasonal, pieces, type Piece } from "./scenery.ts";
 
 export function defaultSeason(id: Piece) {
   return seasonal.indexOf(id);
 }
 
-type Layer = {
+export type Layer = {
   d: string;
   fill: string;
   opacity: number;
@@ -34,6 +36,7 @@ const stream =
 // Shared vector layers keep the library, map and seasonal variants aligned.
 export function artwork(id: Piece, season: number, dark: boolean) {
   const [rock, bark, leaf, light] = palette[season];
+  if (isRegional(id)) return { rock, layers: regionalArt(id, season, dark) };
   const ink = dark ? "#b4c8be" : bark;
   const layers: Layer[] = [];
   function add(

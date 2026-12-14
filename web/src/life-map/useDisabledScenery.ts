@@ -1,8 +1,13 @@
 import { useEffect, useState } from "react";
 import { effects, type Asset, type Effect } from "./sky";
+import { regionalIds } from "./regions";
 import { choices } from "./scenery";
 
-const assets: Asset[] = [...choices, ...(Object.keys(effects) as Effect[])];
+const assets: Asset[] = [
+  ...choices,
+  ...regionalIds,
+  ...(Object.keys(effects) as Effect[]),
+];
 const changed = "life-map-scenery-change";
 const prefix = (username: string) =>
   "four-plans-scenery-off:" + encodeURIComponent(username) + ":";

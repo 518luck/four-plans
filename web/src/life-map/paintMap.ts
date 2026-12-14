@@ -2,7 +2,8 @@ import { artwork } from "./sceneryArt.ts";
 import type { Asset } from "./sky.ts";
 import { layoutScenery, season } from "./layoutScenery.ts";
 import { routeScene, routeNodes } from "./templates.ts";
-import type { LifeMapFlag } from "../../../shared/contracts";
+import { isRegional } from "./regions.ts";
+import type { LifeMapFlag, LifeMapPlace } from "../../../shared/contracts";
 import {
   clamp,
   day,
@@ -77,6 +78,7 @@ export function paintMap(
   flags: LifeMapFlag[],
   visibleDays: number,
   background: string,
+  places: LifeMapPlace[],
   disabled: ReadonlySet<Asset> = new Set(),
 ) {
   const hits: Hit[] = [];
@@ -367,8 +369,9 @@ export function paintMap(
     stops,
     disabled,
     bounds,
+    places,
   )) {
-    if (piece !== "mist" && piece !== "reeds") {
+    if (!isRegional(piece) && piece !== "mist" && piece !== "reeds") {
       hills(
         x,
         y + 33 * scale,
