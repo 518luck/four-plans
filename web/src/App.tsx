@@ -480,6 +480,7 @@ const linkedViews: readonly View[] = [
   "life-map-calendar",
   "savings",
   "savings-settings",
+  "savings-ledger",
 ];
 
 function linkedView() {
@@ -493,7 +494,10 @@ export default function App() {
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
   const inOther = isOtherView(view);
   const [mapOpened, setMapOpened] = useState(view === "life-map");
-  const inSavings = view === "savings" || view === "savings-settings";
+  const inSavings =
+    view === "savings" ||
+    view === "savings-settings" ||
+    view === "savings-ledger";
   const hideMascot =
     inSavings ||
     view === "life-map" ||
@@ -502,7 +506,7 @@ export default function App() {
     view === "life-map-assets";
   const pageTitle = navigation.find(([key]) => key === view)![1];
   const parentView =
-    view === "savings-settings"
+    inSavings && view !== "savings"
       ? "savings"
       : view === "quit-followups"
         ? "quit"
@@ -1583,8 +1587,8 @@ export default function App() {
               }
             >
               <SavingsPage
-                showSettings={view === "savings-settings"}
-                onStartEntry={() => navigate("savings")}
+                view={view}
+                onNavigate={navigate}
                 onUnauthorized={handleSessionExpired}
                 onNotify={notify}
               />

@@ -2812,14 +2812,12 @@ summary {
   --book-line: color-mix(in srgb, var(--foreground) 9%, transparent);
   gap: var(--book-gap);
 }
-.savings-book-main,
 .savings-settings {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   gap: var(--book-gap);
   min-width: 0;
 }
-.ledger-summary,
 .savings-details,
 .savings-settings > * {
   padding: var(--book-padding);
@@ -2858,7 +2856,7 @@ summary {
   container: summary / inline-size;
 }
 .ledger-split {
-  margin-top: 18px;
+  margin-top: 2px;
 }
 .ledger-split .savings-bar {
   height: 7px;
@@ -2880,7 +2878,7 @@ summary {
   border-radius: var(--radius-md);
   overflow-wrap: anywhere;
 }
-.ledger-shares button:is(:hover, [aria-pressed="true"]) {
+.ledger-shares button:hover {
   background: color-mix(in srgb, var(--foreground) 7%, transparent);
 }
 .ledger-shares button span:first-child {
@@ -2918,10 +2916,13 @@ summary {
   }
 }
 .savings-details {
+  max-width: 1000px;
+  margin-inline: auto;
   padding-block: 16px 10px;
   gap: 14px;
+  font-size: 14px;
 }
-.savings-details .date-picker-field {
+.savings-book .date-picker-field {
   width: 136px;
 }
 .ledger-toolbar {

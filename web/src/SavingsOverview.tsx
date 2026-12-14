@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import {
   ChartPie,
   CreditCard,
@@ -14,7 +15,6 @@ import type { SavingsAsset, SavingsLoan } from "../../shared/contracts";
 import {
   assetTotals,
   expenseShare,
-  type EntryFilter,
   loanDueLabel,
   money,
   summarizeLoans,
@@ -32,24 +32,26 @@ function ExpenseBar({ summary }: { summary: MonthSummary }) {
 
 export function LedgerTotals({
   summary,
-  month,
-  kind,
-  onKindChange,
+  monthPicker,
+  onOpenLedger,
 }: {
   summary: MonthSummary;
-  month: string;
-  kind: EntryFilter["kind"];
-  onKindChange: (kind: EntryFilter["kind"]) => void;
+  monthPicker: ReactNode;
+  onOpenLedger: (kind: "all" | "fixed" | "variable") => void;
 }) {
-  const [year, monthNumber] = month.split("-");
   return (
     <section aria-label="月度收支" className="ledger-summary">
+      <header className="flex items-center justify-between gap-2">
+        {monthPicker}
+        <Button size="sm" variant="ghost" onClick={() => onOpenLedger("all")}>
+          查看明细 <ChevronRight data-icon="inline-end" />
+        </Button>
+      </header>
       <dl className="savings-totals">
         <div>
           <dt>
             <Wallet aria-hidden="true" />
-            {summary.current ? "" : year + " 年 "}
-            {Number(monthNumber)} 月结余
+            月结余
           </dt>
           <dd>{money(summary.balance)}</dd>
         </div>
@@ -76,9 +78,10 @@ export function LedgerTotals({
               <button
                 key={value}
                 type="button"
-                title={kind === value ? "取消类型筛选" : "筛选下方明细"}
-                aria-pressed={kind === value}
-                onClick={() => onKindChange(kind === value ? "all" : value)}
+                title={
+                  value === "fixed" ? "查看固定开支明细" : "查看普通支出明细"
+                }
+                onClick={() => onOpenLedger(value)}
               >
                 <span>{value === "fixed" ? "固定开支" : "普通支出"}</span>
                 <strong>{expenseShare(summary[value], summary.expense)}</strong>

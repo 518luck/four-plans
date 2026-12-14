@@ -4,27 +4,23 @@ import { Button } from "@/components/ui/button";
 import type { SavingsState } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request } from "./api";
+import type { SavingsView } from "./SidebarQuickRail";
 import SalaryClock from "./SalaryClock";
 import SavingsEditor, { type SavingsEditorTarget } from "./SavingsEditor";
 import { PendingExpenses, SavingsRules } from "./SavingsRules";
 import SpendingChart from "./SpendingChart";
 import SavingsLedger from "./SavingsLedger";
-import {
-  MonthOverview,
-  SavingsAssets,
-  SavingsLoans,
-  SpendingCategories,
-} from "./SavingsOverview";
+import { MonthOverview, SavingsAssets, SavingsLoans } from "./SavingsOverview";
 import { paydayDate, summarizeMonth } from "./savings";
 
 export default function SavingsPage({
-  showSettings,
-  onStartEntry,
+  view,
+  onNavigate,
   onUnauthorized,
   onNotify,
 }: {
-  showSettings: boolean;
-  onStartEntry: () => void;
+  view: SavingsView;
+  onNavigate: (view: SavingsView) => void;
   onUnauthorized: () => void;
   onNotify: (message: string) => void;
 }) {
@@ -77,10 +73,16 @@ export default function SavingsPage({
     if (nextMonth) chooseMonth(nextMonth);
     reload();
   }
-  const title = showSettings ? "攒钱设置" : "攒钱";
+  const title = {
+    savings: "攒钱",
+    "savings-settings": "攒钱设置",
+    "savings-ledger": "收支明细",
+  }[view];
   return (
     <section aria-label={title} className="savings-page">
-      <h1 className="savings-heading">{title}</h1>
+      <h1 className={view === "savings-ledger" ? "sr-only" : "savings-heading"}>
+        {title}
+      </h1>
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>
@@ -102,8 +104,8 @@ export default function SavingsPage({
             setEditor({ type: "entries", item, remove: true })
           }
           onEdit={(item) => setEditor({ type: "entries", item })}
-          showSettings={showSettings}
-          onStartEntry={onStartEntry}
+          view={view}
+          onNavigate={onNavigate}
           pending={
             <PendingExpenses
               state={state}
@@ -163,7 +165,6 @@ export default function SavingsPage({
                   onOpen={(item) => setEditor({ type: "loans", item })}
                 />
               </div>
-              <SpendingCategories summary={summary} />
             </>
           }
         />

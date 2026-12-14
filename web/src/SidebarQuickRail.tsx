@@ -23,6 +23,7 @@ import {
   MapPinned,
   Menu,
   PiggyBank,
+  ReceiptText,
   Settings,
   Settings2,
   Tags,
@@ -58,7 +59,10 @@ export const otherNavigationChildren = {
     ["life-map-assets", "素材库", Layers],
     ["life-map-places", "我的地点", MapPin],
   ],
-  savings: [["savings-settings", "设置", Settings]],
+  savings: [
+    ["savings-settings", "设置", Settings],
+    ["savings-ledger", "收支明细", ReceiptText],
+  ],
 } as const;
 const otherViews = [
   ...otherNavigation,
@@ -71,6 +75,8 @@ export const navigation = [
   settings,
 ] as const;
 export type View = (typeof navigation)[number][0];
+export type SavingsView =
+  "savings" | (typeof otherNavigationChildren.savings)[number][0];
 export type QuitView = "quit" | "quit-followups";
 
 export function isQuitView(view: View): view is QuitView {

@@ -6,7 +6,8 @@ import type { SavingsEntry } from "../../shared/contracts";
 import SavingsQuickEntry, { CategoryIcon } from "./SavingsQuickEntry";
 import DatePicker from "./DatePicker";
 import SavingsFilters from "./SavingsFilters";
-import { LedgerTotals } from "./SavingsOverview";
+import type { SavingsView } from "./SidebarQuickRail";
+import { LedgerTotals, SpendingCategories } from "./SavingsOverview";
 import { dateLabel } from "./dateLabels";
 import {
   expenseShare,
@@ -25,8 +26,8 @@ export default function SavingsLedger({
   month,
   onMonthChange,
   settings,
-  showSettings,
-  onStartEntry,
+  view,
+  onNavigate,
   entries,
   today,
   defaultDate,
@@ -42,8 +43,8 @@ export default function SavingsLedger({
   month: string;
   onMonthChange: (month: string) => void;
   settings: ReactNode;
-  showSettings: boolean;
-  onStartEntry: () => void;
+  view: SavingsView;
+  onNavigate: (view: SavingsView) => void;
   entries: SavingsEntry[];
   today: string;
   defaultDate: string;
@@ -65,8 +66,19 @@ export default function SavingsLedger({
   const incomeTotal = days.reduce((sum, [, day]) => sum + day.income, 0);
   const expenseTotal = days.reduce((sum, [, day]) => sum + day.expense, 0);
 
+  const monthPicker = (
+    <DatePicker
+      type="month"
+      label="账本月份"
+      hideLabel
+      value={month}
+      max={today.slice(0, 7)}
+      onChange={onMonthChange}
+    />
+  );
+
   function focusEntry() {
-    onStartEntry();
+    onNavigate("savings");
     requestAnimationFrame(() => amountRef.current?.focus());
   }
 
@@ -143,7 +155,7 @@ export default function SavingsLedger({
 
   return (
     <>
-      <div hidden={showSettings} className="savings-entry-panel">
+      <div hidden={view !== "savings"} className="savings-entry-panel">
         <div className="savings-grid savings-dashboard">
           <div className="savings-ledger flex min-w-0 flex-col">
             <SavingsQuickEntry
@@ -174,124 +186,116 @@ export default function SavingsLedger({
           <div className="savings-summary min-w-0">{overview}</div>
         </div>
       </div>
-      {showSettings && (
+      {view === "savings-settings" && (
         <div className="savings-grid savings-book">
-          <div className="savings-book-main">
+          <div className="savings-settings">
             <LedgerTotals
-              month={month}
               summary={summary}
-              kind={filter.kind}
-              onKindChange={(kind) => setFilter({ ...filter, kind })}
+              monthPicker={monthPicker}
+              onOpenLedger={(kind) => {
+                setFilter({ ...allEntries, kind });
+                onNavigate("savings-ledger");
+              }}
             />
-            <section className="savings-details">
-              <header className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <h2>
-                    <button
-                      type="button"
-                      className="savings-section-title"
-                      onClick={focusEntry}
-                      title="点击输入金额"
-                    >
-                      收支明细
-                    </button>
-                  </h2>
-                  <span role="status" className="text-xs text-muted-foreground">
-                    {visible.length} 笔
-                  </span>
-                </div>
-                <DatePicker
-                  type="month"
-                  label="账本月份"
-                  hideLabel
-                  value={month}
-                  max={today.slice(0, 7)}
-                  onChange={onMonthChange}
-                />
-              </header>
-              <SavingsFilters
-                entries={entries}
-                filter={filter}
-                onChange={setFilter}
-              />
-              {filtering && (
-                <div className="ledger-results" role="status">
-                  {visible.length > 0 && (
-                    <>
-                      <span>筛选合计</span>
-                      {incomeTotal > 0 && (
-                        <span>收入 {money(incomeTotal)}</span>
-                      )}
-                      {expenseTotal > 0 && (
-                        <span>
-                          支出 {money(expenseTotal)} · 占月支出{" "}
-                          {expenseShare(expenseTotal, summary.expense)}
-                        </span>
-                      )}
-                    </>
-                  )}
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    className="ml-auto"
-                    onClick={() => setFilter(allEntries)}
-                  >
-                    重置筛选
-                  </Button>
-                </div>
-              )}
-              {days.length === 0 && (
-                <Empty className="px-1 py-6">
-                  {entries.length ? (
-                    <EmptyHeader>
-                      <EmptyDescription>
-                        没有符合筛选条件的记录
-                      </EmptyDescription>
-                    </EmptyHeader>
-                  ) : (
-                    <Button
-                      variant="ghost"
-                      className="savings-first w-full"
-                      onClick={focusEntry}
-                    >
-                      这个月还没有记录，点此记第一笔
-                    </Button>
-                  )}
-                </Empty>
-              )}
-              {days.map(([date, day]) => (
-                <section key={date} aria-label={date}>
-                  <div className="savings-day">
-                    <h3>
-                      {date === today && "今天 · "}
-                      {dateLabel(date, true)}
-                    </h3>
-                    <div className="ml-auto flex flex-wrap gap-x-3">
-                      {day.income > 0 && <span>收入 {money(day.income)}</span>}
-                      {day.expense > 0 && (
-                        <span>支出 {money(day.expense)}</span>
-                      )}
-                    </div>
-                    <Button
-                      size="icon-sm"
-                      variant="ghost"
-                      aria-label={dateLabel(date) + "记一笔"}
-                      title={"记在" + dateLabel(date)}
-                      onClick={() => {
-                        setPickedDate(date);
-                        focusEntry();
-                      }}
-                    >
-                      <Plus />
-                    </Button>
-                  </div>
-                  {day.entries.map((item) => renderEntry(item, false))}
-                </section>
-              ))}
-            </section>
+            <SpendingCategories summary={summary} />
           </div>
-          <div className="savings-settings min-w-0">{settings}</div>
+          <div className="savings-settings">{settings}</div>
         </div>
+      )}
+      {view === "savings-ledger" && (
+        <section className="savings-book savings-details">
+          <header className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <h2>
+                <button
+                  type="button"
+                  className="savings-section-title"
+                  onClick={focusEntry}
+                  title="点击输入金额"
+                >
+                  收支明细
+                </button>
+              </h2>
+              <span role="status" className="text-xs text-muted-foreground">
+                {visible.length} 笔
+              </span>
+            </div>
+            {monthPicker}
+          </header>
+          <SavingsFilters
+            entries={entries}
+            filter={filter}
+            onChange={setFilter}
+          />
+          {filtering && (
+            <div className="ledger-results" role="status">
+              {visible.length > 0 && (
+                <>
+                  <span>筛选合计</span>
+                  {incomeTotal > 0 && <span>收入 {money(incomeTotal)}</span>}
+                  {expenseTotal > 0 && (
+                    <span>
+                      支出 {money(expenseTotal)} · 占月支出{" "}
+                      {expenseShare(expenseTotal, summary.expense)}
+                    </span>
+                  )}
+                </>
+              )}
+              <Button
+                size="sm"
+                variant="ghost"
+                className="ml-auto"
+                onClick={() => setFilter(allEntries)}
+              >
+                重置筛选
+              </Button>
+            </div>
+          )}
+          {days.length === 0 && (
+            <Empty className="px-1 py-6">
+              {entries.length ? (
+                <EmptyHeader>
+                  <EmptyDescription>没有符合筛选条件的记录</EmptyDescription>
+                </EmptyHeader>
+              ) : (
+                <Button
+                  variant="ghost"
+                  className="savings-first w-full"
+                  onClick={focusEntry}
+                >
+                  这个月还没有记录，点此记第一笔
+                </Button>
+              )}
+            </Empty>
+          )}
+          {days.map(([date, day]) => (
+            <section key={date} aria-label={date}>
+              <div className="savings-day">
+                <h3>
+                  {date === today && "今天 · "}
+                  {dateLabel(date, true)}
+                </h3>
+                <div className="ml-auto flex flex-wrap gap-x-3">
+                  {day.income > 0 && <span>收入 {money(day.income)}</span>}
+                  {day.expense > 0 && <span>支出 {money(day.expense)}</span>}
+                </div>
+                <Button
+                  size="icon-sm"
+                  variant="ghost"
+                  aria-label={dateLabel(date) + "记一笔"}
+                  title={"记在" + dateLabel(date)}
+                  onClick={() => {
+                    setPickedDate(date);
+                    focusEntry();
+                  }}
+                >
+                  <Plus />
+                </Button>
+              </div>
+              {day.entries.map((item) => renderEntry(item, false))}
+            </section>
+          ))}
+        </section>
       )}
     </>
   );
