@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import type { SavingsState } from "../../shared/contracts";
+import type { SavingsEntry, SavingsState } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mts";
-import { ApiError, request } from "./api";
+import { ApiError, jsonBody, request } from "./api";
 import type { SavingsView } from "./SidebarQuickRail";
 import SalaryClock from "./SalaryClock";
 import SavingsEditor, { type SavingsEditorTarget } from "./SavingsEditor";
@@ -22,7 +22,7 @@ export default function SavingsPage({
   view: SavingsView;
   onNavigate: (view: SavingsView) => void;
   onUnauthorized: () => void;
-  onNotify: (message: string) => void;
+  onNotify: (message: string, error?: boolean) => void;
 }) {
   const [today, setToday] = useState(() => beijingDate());
   const [selected, setSelected] = useState("");
@@ -73,6 +73,27 @@ export default function SavingsPage({
     if (nextMonth) chooseMonth(nextMonth);
     reload();
   }
+  async function deleteMany(items: SavingsEntry[]) {
+    try {
+      await request<void>("/api/savings/entries", {
+        method: "DELETE",
+        body: jsonBody({
+          month,
+          items: items.map(({ id, version }) => ({ id, version })),
+        }),
+      });
+      reload();
+      onNotify(`已删除 ${items.length} 笔收支`);
+      return true;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
+      else {
+        if (cause instanceof ApiError && cause.status === 409) reload();
+        onNotify((cause as Error).message, true);
+      }
+      return false;
+    }
+  }
   const title = {
     savings: "攒钱",
     "savings-settings": "攒钱设置",
@@ -100,6 +121,7 @@ export default function SavingsPage({
           defaultDate={defaultDate}
           onSaved={refreshMonth}
           onUnauthorized={onUnauthorized}
+          onDeleteMany={deleteMany}
           onDelete={(item) =>
             setEditor({ type: "entries", item, remove: true })
           }

@@ -147,7 +147,14 @@ export function summarizeMonth(
   const current = month === today.slice(0, 7);
   const days = daysInMonth(month);
   const elapsedDays = current ? Number(today.slice(-2)) : days;
-  const categories = new Map<string, number>();
+  type Category = SavingsEntry["category"];
+  type CategoryTotal = { name: Category; amount: number; count: number };
+  const expenses = new Map<Category, CategoryTotal>();
+  const incomes = new Map<Category, CategoryTotal>();
+  const ranked = (items: Map<Category, CategoryTotal>) =>
+    [...items.values()].sort(
+      (a, b) => b.amount - a.amount || b.count - a.count,
+    );
   const totals = { fixed: 0, variable: 0, income: 0 };
   let todayExpense = 0;
   let paid = 0;
@@ -155,10 +162,17 @@ export function summarizeMonth(
   for (const entry of entries) {
     const { amountCents, kind, category, date } = entry;
     totals[kind] += amountCents;
-    if (kind !== "income") {
-      if (date === today) todayExpense += amountCents;
-      categories.set(category, (categories.get(category) ?? 0) + amountCents);
-    } else if (category === "工资") {
+    const categories = kind === "income" ? incomes : expenses;
+    const row = categories.get(category) ?? {
+      name: category,
+      amount: 0,
+      count: 0,
+    };
+    row.amount += amountCents;
+    row.count++;
+    categories.set(category, row);
+    if (kind !== "income" && date === today) todayExpense += amountCents;
+    if (kind === "income" && category === "工资") {
       paid += amountCents;
       paydays.add(date);
     }
@@ -171,7 +185,8 @@ export function summarizeMonth(
     balance: totals.income - expense,
     elapsedDays,
     average: Math.round(expense / elapsedDays),
-    categories: [...categories].sort((a, b) => b[1] - a[1]),
+    expenseCategories: ranked(expenses),
+    incomeCategories: ranked(incomes),
     current,
     days,
     paid,
@@ -284,6 +299,7 @@ export function ledgerPage(
   }
   return {
     filtering,
+    matches,
     count,
     page,
     pageCount,

@@ -160,7 +160,45 @@ test("ledger pages slice rows after filtering, keeping full daily and monthly to
   assert.equal(filtered.expense, 1200);
   assert.equal(filtered.income, 0);
   assert.equal(filtered.count, 12);
+  assert.deepEqual(filtered.matches, meals);
   assert.deepEqual(filtered.days[0][1].entries, meals.slice(10));
+});
+
+test("monthly category shares use separate totals and combine fixed and ordinary expenses", () => {
+  const rows = Array.from({ length: 11 }, () => ({
+    ...entries[2],
+    amountCents: 100,
+  }));
+  const summary = summarizeMonth(
+    {
+      ...state,
+      entries: [
+        ...rows,
+        { ...entries[2], kind: "fixed", amountCents: 100 },
+        { ...entries[5], amountCents: 400 },
+        { ...entries[0], amountCents: 2000 },
+        { ...entries[1], amountCents: 2000 },
+      ],
+    },
+    "2028-02-04",
+  );
+  assert.deepEqual(summary.expenseCategories[0], {
+    name: "餐饮",
+    amount: 1200,
+    count: 12,
+  });
+  assert.equal(
+    expenseShare(summary.expenseCategories[0].amount, summary.expense),
+    "75%",
+  );
+  assert.equal(
+    expenseShare(summary.incomeCategories[0].amount, summary.income),
+    "50%",
+  );
+  assert.deepEqual(
+    summarizeMonth({ ...state, entries: rows }, "2028-02-04").incomeCategories,
+    [],
+  );
 });
 
 test("ledger falls back to the last populated page when a page disappears", () => {
@@ -223,9 +261,13 @@ test("monthly cash flow, daily amounts and categories count all expenses and onl
   assert.equal(result.todayExpense, 11);
   assert.equal(result.elapsedDays, 4);
   assert.equal(result.average, 733);
-  assert.deepEqual(result.categories, [
-    ["房租", 2899],
-    ["餐饮", 32],
+  assert.deepEqual(result.expenseCategories, [
+    { name: "房租", amount: 2899, count: 1 },
+    { name: "餐饮", amount: 32, count: 2 },
+  ]);
+  assert.deepEqual(result.incomeCategories, [
+    { name: "工资", amount: 580000, count: 2 },
+    { name: "奖金", amount: 50, count: 1 },
   ]);
   assert.equal(result.salaryCents, 580000);
   assert.deepEqual(result.paydays, ["2028-02-01", "2028-02-04"]);

@@ -187,6 +187,37 @@ async function saveEntry(
         .bind(...values);
 }
 
+async function deleteEntries(db: DB, request: Request) {
+  const { month, items } = await input(
+    request,
+    ["month", "items"],
+    1024 * 1024,
+  );
+  const start = text(month) + "-01";
+  parseDate(start);
+  if (!Array.isArray(items) || !items.length) return bad("请选择要删除的收支");
+  const ids = new Set<number>();
+  const rows = items.map((item) => {
+    const id = integer(item?.id);
+    const version = text(item.version);
+    if (ids.has(id) || !version) bad("请选择有效且不重复的收支记录");
+    ids.add(id);
+    return { id, version };
+  });
+  // 先核对整批记录，任一笔版本或月份不符时不删除任何记录。
+  return db
+    .prepare(
+      `WITH selected AS (
+    SELECT e.id FROM json_each(?) j JOIN savings_entries e
+      ON e.id = (j.value ->> '$.id') AND e.version = (j.value ->> '$.version')
+    WHERE e.date BETWEEN ? AND ?
+  )
+  DELETE FROM savings_entries WHERE id IN (SELECT id FROM selected)
+    AND (SELECT count(*) FROM selected) = ?`,
+    )
+    .bind(JSON.stringify(rows), start, month + "-31", rows.length);
+}
+
 async function postPending(db: DB, request: Request, today: string) {
   const { month, items } = await input(request, ["month", "items"]);
   if (!Array.isArray(items) || !items.length) return bad("请选择待记支出");
@@ -389,7 +420,9 @@ export async function savingsRoute(
   const salary = path === "/salary";
   const { method } = request;
   let statement: D1PreparedStatement;
-  if (method === "DELETE" && (salary || (match && id))) {
+  if (method === "DELETE" && path === "/entries") {
+    statement = await deleteEntries(db, request);
+  } else if (method === "DELETE" && (salary || (match && id))) {
     const { version } = await input(request, ["version"]);
     const table = match ? "savings_" + match[1] : "savings_salary";
     statement = db

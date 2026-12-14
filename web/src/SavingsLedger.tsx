@@ -31,6 +31,7 @@ export default function SavingsLedger({
   onUnauthorized,
   onEdit,
   onDelete,
+  onDeleteMany,
 }: {
   pending: ReactNode;
   chart: ReactNode;
@@ -48,6 +49,7 @@ export default function SavingsLedger({
   onUnauthorized: () => void;
   onEdit: (item: SavingsEntry) => void;
   onDelete: (item: SavingsEntry) => void;
+  onDeleteMany: (items: SavingsEntry[]) => Promise<boolean>;
 }) {
   const amountRef = useRef<HTMLInputElement>(null);
   const [pickedDate, setPickedDate] = useState("");
@@ -172,7 +174,8 @@ export default function SavingsLedger({
           entries={entries}
           today={today}
           monthPicker={monthPicker}
-          monthlyExpense={summary.expense}
+          summary={summary}
+          onDeleteMany={onDeleteMany}
           filter={filter}
           onFilter={setFilter}
           onEdit={onEdit}

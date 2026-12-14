@@ -184,6 +184,50 @@ test("loans persist across months without changing the ledger or deposits", asyn
   );
 });
 
+test("bulk deletion checks the whole selection and leaves other entries intact", async (t) => {
+  const f = await fixture(t);
+  const month = "2026-10";
+  const remove = (items, expected = 204) =>
+    write(f, "DELETE", "/entries", { month, items }, expected);
+  await remove([], 401);
+  await f.setup();
+  for (const patch of [
+    {},
+    { kind: "income", category: "工资" },
+    { kind: "fixed" },
+    { date: "2026-09-30" },
+  ])
+    await write(f, "POST", "/entries", { ...entry, ...patch });
+  const before = await read(f);
+  const [fixed, salary, meal] = before.entries;
+  const [previous] = (await read(f, "2026-09")).entries;
+  const ref = ({ id, version }) => ({ id, version });
+  for (const invalid of [
+    [],
+    [null],
+    [ref(meal), ref(meal)],
+    [{ id: 1 }],
+    [ref(meal), { id: 0, version: "x" }],
+  ])
+    await remove(invalid, 400);
+  await remove([ref(meal), ref(previous)], 409);
+  assert.deepEqual(await read(f), before);
+  await write(f, "PUT", "/entries/" + meal.id, {
+    ...entry,
+    note: "修改过",
+    version: meal.version,
+  });
+  await remove([ref(fixed), ref(meal)], 409);
+  const updated = await read(f);
+  assert.equal(updated.entries.length, 3);
+  const selection = [ref(fixed), ref(salary)];
+  await remove(selection);
+  assert.deepEqual((await read(f)).entries, [updated.entries[2]]);
+  await remove([ref(fixed), ref(updated.entries[2])], 409);
+  assert.deepEqual((await read(f)).entries, [updated.entries[2]]);
+  assert.deepEqual((await read(f, "2026-09")).entries, [previous]);
+});
+
 test("daily entries persist, sort newest first, move between months and reject stale edits", async (t) => {
   const f = await fixture(t);
   await f.setup();

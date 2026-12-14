@@ -173,7 +173,7 @@ export function SpendingCategories({ summary }: { summary: MonthSummary }) {
       {!summary.expense && (
         <p className="text-muted-foreground">所选月份暂无支出。</p>
       )}
-      {summary.categories.map(([name, amount]) => {
+      {summary.expenseCategories.map(({ name, amount }) => {
         const percent = (amount / summary.expense) * 100;
         return (
           <div key={name} className="flex flex-col gap-1.5">

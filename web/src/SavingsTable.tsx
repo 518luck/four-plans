@@ -1,5 +1,18 @@
 import { useRef, useState, type ReactNode } from "react";
-import { ChevronLeft, ChevronRight, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  ChartNoAxesColumn,
+  ChevronLeft,
+  ChevronRight,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import {
@@ -12,7 +25,9 @@ import {
 } from "@/components/ui/table";
 import type { SavingsEntry } from "../../shared/contracts";
 import { CategoryIcon } from "./SavingsQuickEntry";
+import SavingsBreakdown from "./SavingsBreakdown";
 import SavingsFilters from "./SavingsFilters";
+import SavingsSelection from "./SavingsSelection";
 import { dateLabel } from "./dateLabels";
 import {
   allEntries,
@@ -20,6 +35,7 @@ import {
   ledgerPage,
   money,
   type EntryFilter,
+  type MonthSummary,
 } from "./savings";
 
 const labels = { fixed: "固定开支", variable: "普通支出", income: "收入" };
@@ -28,7 +44,8 @@ export default function SavingsTable({
   entries,
   today,
   monthPicker,
-  monthlyExpense,
+  summary,
+  onDeleteMany,
   filter,
   onFilter,
   onAdd,
@@ -38,7 +55,8 @@ export default function SavingsTable({
   entries: SavingsEntry[];
   today: string;
   monthPicker: ReactNode;
-  monthlyExpense: number;
+  summary: MonthSummary;
+  onDeleteMany: (items: SavingsEntry[]) => Promise<boolean>;
   filter: EntryFilter;
   onFilter: (filter: EntryFilter) => void;
   onAdd: (date?: string) => void;
@@ -46,7 +64,7 @@ export default function SavingsTable({
   onDelete: (item: SavingsEntry) => void;
 }) {
   const [requestedPage, setPage] = useState(1);
-  const section = useRef<HTMLElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
   const {
     page,
     pageCount,
@@ -57,40 +75,83 @@ export default function SavingsTable({
     income,
     expense,
     filtering,
+    matches,
   } = ledgerPage(entries, filter, requestedPage);
 
+  const [selection, setSelection] = useState(new Set<SavingsEntry>());
+  const selected = matches.filter((entry) => selection.has(entry));
+  const rows = matches.slice(start, end);
+  const pageSelected = rows.every((entry) => selection.has(entry));
+
+  function selectRows(items: SavingsEntry[], checked: boolean) {
+    const next = new Set(selected);
+    for (const item of items) {
+      if (checked) next.add(item);
+      else next.delete(item);
+    }
+    setSelection(next);
+  }
+
   function changeFilter(next: EntryFilter) {
+    setSelection(new Set());
     onFilter(next);
     setPage(1);
   }
 
   function changePage(next: number) {
     setPage(next);
-    if (section.current && section.current.getBoundingClientRect().top < 0)
-      section.current.scrollIntoView({ block: "start" });
+    if (controls.current && controls.current.getBoundingClientRect().top < 0)
+      controls.current.scrollIntoView({ block: "start" });
   }
 
   return (
-    <section className="savings-book savings-details" ref={section}>
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <h2>
-            <button
-              type="button"
-              className="savings-section-title"
-              onClick={() => onAdd()}
-              title="点击输入金额"
-            >
-              收支明细
-            </button>
-          </h2>
-          <span role="status" className="text-sm text-muted-foreground">
-            {count} 笔
-          </span>
-        </div>
-        {monthPicker}
-      </header>
-      <div className="ledger-controls">
+    <section className="savings-book savings-details">
+      <Collapsible defaultOpen>
+        <header className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h2>
+              <button
+                type="button"
+                className="savings-section-title"
+                onClick={() => onAdd()}
+                title="点击输入金额"
+              >
+                收支明细
+              </button>
+            </h2>
+            <span role="status" className="text-sm text-muted-foreground">
+              {count} 笔
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            {entries.length > 0 && (
+              <CollapsibleTrigger
+                aria-label="分类统计"
+                title="分类统计"
+                render={
+                  <Button variant="outline" className="ledger-chart-toggle" />
+                }
+              >
+                <ChartNoAxesColumn data-icon="inline-start" />
+                <span>分类统计</span>
+              </CollapsibleTrigger>
+            )}
+            {monthPicker}
+          </div>
+        </header>
+        {entries.length > 0 && (
+          <CollapsibleContent>
+            <SavingsBreakdown
+              summary={summary}
+              onPick={(category) => {
+                changeFilter({ ...allEntries, category });
+                controls.current?.scrollIntoView({ block: "start" });
+              }}
+            />
+          </CollapsibleContent>
+        )}
+      </Collapsible>
+      <div className="ledger-controls" ref={controls}>
         <SavingsFilters
           entries={entries}
           filter={filter}
@@ -110,7 +171,7 @@ export default function SavingsTable({
                 <span>
                   支出 <strong>{money(expense)}</strong>
                   {filtering && (
-                    <> · 占月支出 {expenseShare(expense, monthlyExpense)}</>
+                    <> · 占月支出 {expenseShare(expense, summary.expense)}</>
                   )}
                 </span>
               )}
@@ -127,6 +188,15 @@ export default function SavingsTable({
           )}
         </div>
       </div>
+      {selected.length > 0 && (
+        <SavingsSelection
+          selected={selected}
+          matches={matches}
+          filtering={filtering}
+          onSelect={(items) => setSelection(new Set(items))}
+          onDeleteMany={onDeleteMany}
+        />
+      )}
       {count === 0 ? (
         <Empty className="px-1 py-6">
           {entries.length ? (
@@ -147,6 +217,17 @@ export default function SavingsTable({
         <Table className="ledger-table table-fixed" aria-label="收支明细">
           <TableHeader>
             <TableRow>
+              <TableHead scope="col" className="ledger-check">
+                <Checkbox
+                  aria-label="全选本页"
+                  title="全选本页"
+                  checked={pageSelected}
+                  indeterminate={
+                    !pageSelected && rows.some((entry) => selection.has(entry))
+                  }
+                  onCheckedChange={(checked) => selectRows(rows, checked)}
+                />
+              </TableHead>
               <TableHead scope="col" className="ledger-category">
                 分类
               </TableHead>
@@ -167,7 +248,7 @@ export default function SavingsTable({
           {days.map(([date, day]) => (
             <TableBody key={date}>
               <TableRow>
-                <TableHead colSpan={5} scope="rowgroup" className="py-1">
+                <TableHead colSpan={6} scope="rowgroup" className="py-1">
                   <div className="savings-day">
                     <time dateTime={date}>
                       {date === today && "今天 · "}
@@ -194,9 +275,20 @@ export default function SavingsTable({
               {day.entries.map((item) => (
                 <TableRow
                   key={item.id}
+                  data-state={selection.has(item) ? "selected" : undefined}
                   className="ledger-entry cursor-pointer"
                   onClick={() => onEdit(item)}
                 >
+                  <TableCell
+                    className="ledger-check cursor-default"
+                    onClick={(event) => event.stopPropagation()}
+                  >
+                    <Checkbox
+                      aria-label={`选择${item.date} ${item.category} ${money(item.amountCents)}`}
+                      checked={selection.has(item)}
+                      onCheckedChange={(checked) => selectRows([item], checked)}
+                    />
+                  </TableCell>
                   <TableCell>
                     <div className="flex items-center gap-2 font-medium">
                       <span className="savings-icon" data-kind={item.kind}>

@@ -2925,6 +2925,134 @@ summary {
 .savings-book .date-picker-field {
   width: 136px;
 }
+.ledger-chart-toggle[aria-expanded="true"] {
+  color: var(--savings-green);
+  border-color: color-mix(in srgb, currentColor 45%, transparent);
+}
+.ledger-breakdown {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 16px;
+  padding-top: 16px;
+}
+.ledger-ranking {
+  --rank-color: var(--savings-warm);
+  container: ranking / inline-size;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--book-line);
+  background: var(--surface);
+  padding: 14px clamp(12px, 1.4cqi, 20px) 8px;
+}
+.ledger-ranking[data-kind="income"] {
+  --rank-color: var(--savings-green);
+}
+.ledger-ranking header {
+  margin-bottom: 6px;
+}
+.ledger-ranking header svg,
+.ledger-ranking header strong {
+  color: var(--rank-color);
+}
+.ledger-ranking header strong {
+  font-size: 17px;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+}
+.ledger-ranking tr {
+  border-color: var(--book-line);
+}
+.ledger-ranking :is(td, th) {
+  height: 34px;
+  padding: 4px;
+  font-size: 13px;
+}
+.ledger-ranking th:first-child {
+  padding-left: 0;
+}
+.ledger-ranking :is(td, th):last-child {
+  padding-right: 0;
+  width: 40%;
+}
+.ledger-ranking thead th,
+.ledger-ranking button svg {
+  color: var(--muted);
+  font-size: 12px;
+}
+.ledger-ranking button svg {
+  width: 15px;
+  height: 15px;
+}
+.ledger-ranking tbody tr:is(:hover, :focus-within) {
+  background: color-mix(in srgb, var(--rank-color) 7%, transparent);
+}
+.ledger-percent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px;
+  gap: 6px;
+  align-items: center;
+  text-align: right;
+}
+.ledger-percent > span {
+  background: var(--book-line);
+  margin-left: 6px;
+}
+.ledger-percent span {
+  display: block;
+  height: 6px;
+  border-radius: 6px;
+}
+.ledger-percent span span {
+  background: var(--rank-color);
+}
+.ledger-show-all {
+  grid-column: 1 / -1;
+  justify-self: center;
+  color: var(--secondary);
+}
+@container ledger (width < 820px) {
+  .ledger-breakdown {
+    grid-template-columns: minmax(0, 1fr);
+    row-gap: 10px;
+  }
+}
+@container ranking (width < 390px) {
+  .ledger-ranking :is(td, th) {
+    padding-inline: 3px;
+    font-size: 12px;
+  }
+  .ledger-ranking :is(td, th):last-child {
+    width: 24%;
+  }
+  .ledger-ranking button svg {
+    display: none;
+  }
+  .ledger-percent {
+    grid-template-columns: 1fr;
+    gap: 3px;
+  }
+  .ledger-percent > span {
+    grid-row: 2;
+  }
+  .ledger-percent span {
+    height: 4px;
+  }
+}
+.ledger-selection {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  padding: 6px 10px;
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--savings-green) 8%, var(--surface));
+}
+.ledger-selection > span {
+  color: var(--savings-green);
+  font-weight: 500;
+}
+.ledger-controls {
+  scroll-margin-top: 12px;
+}
 .ledger-controls,
 .ledger-results {
   display: flex;
@@ -2955,7 +3083,7 @@ summary {
 .ledger-results button {
   color: var(--savings-green);
 }
-.savings-details [data-slot="table-container"] {
+.savings-details > [data-slot="table-container"] {
   border: 1px solid var(--book-line);
   border-radius: var(--radius-lg);
   background: var(--surface);
@@ -2974,6 +3102,25 @@ summary {
 }
 .ledger-table tbody + tbody {
   border-top-width: 1px;
+}
+.ledger-table .ledger-check {
+  width: 42px;
+  padding-inline: 0;
+}
+.ledger-check [data-slot="checkbox"] {
+  margin-inline: auto;
+}
+.ledger-check [aria-checked="mixed"] svg {
+  display: none;
+}
+.ledger-check [aria-checked="mixed"]::before {
+  content: "";
+  width: 9px;
+  height: 2px;
+  background: currentColor;
+}
+.ledger-table .ledger-entry[data-state="selected"] {
+  background: color-mix(in srgb, var(--savings-green) 10%, var(--surface));
 }
 .ledger-table .ledger-category {
   width: 20%;
@@ -3029,7 +3176,7 @@ summary {
   }
   .ledger-table tr {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) max(37%, 124px) 72px;
+    grid-template-columns: 32px minmax(0, 1fr) max(34%, 124px) 72px;
     align-items: center;
   }
   .ledger-table [scope="rowgroup"] {
@@ -3043,6 +3190,11 @@ summary {
     width: auto;
     overflow-wrap: anywhere;
     white-space: normal;
+  }
+  .ledger-table .ledger-check {
+    display: grid;
+    place-items: center;
+    width: 32px;
   }
   .ledger-table .ledger-actions {
     width: 72px;
@@ -3395,7 +3547,39 @@ summary {
     gap: 4px;
   }
 }
+@container ledger (width < 355px) {
+  .ledger-table tr {
+    grid-template-columns: 32px minmax(0, 1fr) 124px 36px;
+  }
+  .ledger-table .ledger-actions {
+    width: 36px;
+  }
+  .ledger-actions > div {
+    flex-direction: column;
+    align-items: center;
+  }
+  .ledger-table .ledger-entry td {
+    padding-block: 2px;
+  }
+  .savings-details .savings-section-title {
+    font-size: 18px;
+  }
+  .savings-details header [role="status"] {
+    font-size: 12px;
+  }
+  .savings-details header,
+  .savings-details header > div {
+    gap: 5px;
+  }
+}
 @container ledger (width < 460px) {
+  .ledger-chart-toggle {
+    width: 36px;
+    padding: 0;
+  }
+  .ledger-chart-toggle span {
+    display: none;
+  }
   .ledger-table {
     font-size: 13px;
   }
