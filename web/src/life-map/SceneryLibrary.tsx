@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import SelectField from "../SelectField";
 import { EffectPreview } from "./SkyLayer";
 import {
   effectGroups,
@@ -73,23 +73,24 @@ export default function SceneryLibrary({
   onBack: () => void;
 }) {
   const disabled = useDisabledScenery(username);
-  const [filter, setFilter] = useState("all");
-  const [category, setCategory] = useState("general");
-  const [region, setRegion] = useState("全部");
-  const regional = category === "regional";
-  const k = Number(filter);
-  const sections: { title: string; coverage?: string; ids: Asset[] }[] =
-    regional
-      ? regions.filter((r) => region === "全部" || r.title === region)
-      : [...effectGroups, ...groups]
-          .map(({ title, ids }) => ({
-            title,
-            ids: (ids as Asset[]).filter(
-              (id) => filter === "all" || inSeason(id, k),
-            ),
-          }))
-          .filter((g) => g.ids.length);
-  const shown = sections.flatMap((g) => g.ids);
+  const [category, setCategory] = useState("all");
+  const [season, setSeason] = useState("all");
+  const [region, setRegion] = useState("all");
+  const sections: { title: string; coverage?: string; ids: Asset[] }[] = [
+    ...(category === "regional" ? [] : [...effectGroups, ...groups]),
+    ...(category === "general"
+      ? []
+      : regions.filter((r) => region === "all" || r.title === region)),
+  ];
+  const visible = sections
+    .map((section) => ({
+      ...section,
+      ids: section.ids.filter(
+        (id) => season === "all" || inSeason(id, Number(season)),
+      ),
+    }))
+    .filter((section) => section.ids.length);
+  const shown = visible.flatMap((g) => g.ids);
   return (
     <section className="life-map" aria-label="素材库">
       <header className="map-heading">
@@ -99,55 +100,65 @@ export default function SceneryLibrary({
           返回人生地图
         </Button>
       </header>
-      <Tabs
-        className="pb-3"
-        value={category}
-        onValueChange={(value) => setCategory(String(value))}
-      >
-        <TabsList variant="line" aria-label="素材分类">
-          <TabsTrigger value="general">通用素材</TabsTrigger>
-          <TabsTrigger value="regional">地域专属</TabsTrigger>
-        </TabsList>
-      </Tabs>
-      <p className="text-sm text-muted-foreground">
-        {regional
-          ? "根据「我的地点」的地名和日期自动布景。旅行期间优先展示目的地，筛选仅影响预览。"
-          : "昼夜按北京时间变化，天气随画卷季节模拟。开关对所有适用季节生效。"}
-      </p>
-      <div className="scenery-filter">
-        {regional ? (
-          <Tabs
-            value={region}
-            onValueChange={(value) => setRegion(String(value))}
-          >
-            <TabsList aria-label="按地域筛选" className="region-tabs">
-              {["全部", ...regions.map((r) => r.title)].map((title) => (
-                <TabsTrigger key={title} value={title}>
-                  {title}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        ) : (
-          <Tabs
-            value={filter}
-            onValueChange={(value) => setFilter(String(value))}
-          >
-            <TabsList aria-label="按季节筛选">
-              {["all", "1", "2", "3", "0"].map((v, i) => (
-                <TabsTrigger key={v} value={v}>
-                  {["全部", "春", "夏", "秋", "冬"][i]}
-                </TabsTrigger>
-              ))}
-            </TabsList>
-          </Tabs>
-        )}
-        <span className="text-sm text-muted-foreground">
+      <div className="scenery-filter" role="group" aria-label="素材筛选">
+        <SelectField
+          size="sm"
+          aria-label="素材分类"
+          value={category}
+          items={[
+            { value: "all", label: "全部分类" },
+            { value: "general", label: "通用素材" },
+            { value: "regional", label: "地域专属" },
+          ]}
+          onValueChange={(value) => {
+            setCategory(value);
+            setRegion("all");
+          }}
+        />
+        <SelectField
+          size="sm"
+          aria-label="季节"
+          value={season}
+          items={[
+            { value: "all", label: "全部季节" },
+            { value: "1", label: "春季" },
+            { value: "2", label: "夏季" },
+            { value: "3", label: "秋季" },
+            { value: "0", label: "冬季" },
+          ]}
+          onValueChange={setSeason}
+        />
+        <SelectField
+          size="sm"
+          aria-label="地域"
+          value={region}
+          items={[
+            { value: "all", label: "全部地域" },
+            ...regions.map(({ title }) => ({ value: title, label: title })),
+          ]}
+          onValueChange={(value) => {
+            setRegion(value);
+            if (value !== "all") setCategory("regional");
+          }}
+        />
+        <Button
+          size="sm"
+          variant="ghost"
+          disabled={category === "all" && season === "all" && region === "all"}
+          onClick={() => {
+            setCategory("all");
+            setSeason("all");
+            setRegion("all");
+          }}
+        >
+          重置
+        </Button>
+        <span role="status" className="ml-auto text-sm text-muted-foreground">
           已开启 {shown.filter((id) => !disabled.has(id)).length} /{" "}
           {shown.length}
         </span>
       </div>
-      {sections.map((section) => {
+      {visible.map((section) => {
         const { title, ids } = section;
         return (
           <section key={title} className="mt-6">
@@ -178,7 +189,7 @@ export default function SceneryLibrary({
                       <Landscape
                         id={id as Piece}
                         dark={dark}
-                        season={regional || filter === "all" ? 2 : k}
+                        season={season === "all" ? 2 : Number(season)}
                       />
                     )}
                     <span className="flex items-center justify-between">

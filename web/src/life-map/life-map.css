@@ -262,12 +262,21 @@
   mask-composite: intersect;
 }
 .scenery-filter {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(3, 124px) auto 1fr;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 18px;
+}
+@container (max-width: 570px) {
+  .scenery-filter {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  .scenery-filter > [role="status"] {
+    grid-column: 2 / -1;
+  }
+  .scenery-filter > button:last-of-type {
+    justify-self: start;
+  }
 }
 .scenery-grid {
   display: grid;
@@ -327,12 +336,4 @@
   justify-content: flex-start;
   padding-inline: 5px;
   gap: 4px;
-}
-.scenery-filter .region-tabs {
-  max-width: 100%;
-  height: auto;
-  flex-wrap: wrap;
-}
-.scenery-filter .region-tabs [role="tab"] {
-  height: 30px;
 }
