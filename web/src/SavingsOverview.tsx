@@ -1,6 +1,4 @@
-import type { ReactNode } from "react";
 import {
-  ChartPie,
   CreditCard,
   PiggyBank,
   ArrowDownLeft,
@@ -21,81 +19,13 @@ import {
   type MonthSummary,
 } from "./savings";
 
-function ExpenseBar({ summary }: { summary: MonthSummary }) {
-  return (
-    <div className="savings-bar" aria-hidden="true">
-      <span style={{ flex: summary.fixed }} />
-      <span style={{ flex: summary.variable }} />
-    </div>
-  );
-}
-
-export function LedgerTotals({
+export function MonthOverview({
   summary,
-  monthPicker,
   onOpenLedger,
 }: {
   summary: MonthSummary;
-  monthPicker: ReactNode;
-  onOpenLedger: (kind: "all" | "fixed" | "variable") => void;
+  onOpenLedger: (kind: "fixed" | "variable") => void;
 }) {
-  return (
-    <section aria-label="月度收支" className="ledger-summary">
-      <header className="flex items-center justify-between gap-2">
-        {monthPicker}
-        <Button size="sm" variant="ghost" onClick={() => onOpenLedger("all")}>
-          查看明细 <ChevronRight data-icon="inline-end" />
-        </Button>
-      </header>
-      <dl className="savings-totals">
-        <div>
-          <dt>
-            <Wallet aria-hidden="true" />
-            月结余
-          </dt>
-          <dd>{money(summary.balance)}</dd>
-        </div>
-        <div>
-          <dt>
-            <ArrowDownLeft className="savings-income" aria-hidden="true" />
-            收入
-          </dt>
-          <dd>{money(summary.income)}</dd>
-        </div>
-        <div>
-          <dt>
-            <ArrowUpRight className="savings-expense" aria-hidden="true" />
-            支出
-          </dt>
-          <dd>{money(summary.expense)}</dd>
-        </div>
-      </dl>
-      {summary.expense > 0 && (
-        <div className="ledger-split">
-          <ExpenseBar summary={summary} />
-          <div className="ledger-shares">
-            {(["fixed", "variable"] as const).map((value) => (
-              <button
-                key={value}
-                type="button"
-                title={
-                  value === "fixed" ? "查看固定开支明细" : "查看普通支出明细"
-                }
-                onClick={() => onOpenLedger(value)}
-              >
-                <span>{value === "fixed" ? "固定开支" : "普通支出"}</span>
-                <strong>{expenseShare(summary[value], summary.expense)}</strong>
-                <span>{money(summary[value])}</span>
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </section>
-  );
-}
-
-export function MonthOverview({ summary }: { summary: MonthSummary }) {
   const {
     balance,
     income,
@@ -147,49 +77,28 @@ export function MonthOverview({ summary }: { summary: MonthSummary }) {
       </dl>
       {expense > 0 && (
         <div>
-          <ExpenseBar summary={summary} />
+          <div className="savings-bar" aria-hidden="true">
+            <span style={{ flex: fixed }} />
+            <span style={{ flex: variable }} />
+          </div>
           <div className="savings-legend">
-            <span>
+            <button
+              type="button"
+              title="查看固定开支明细"
+              onClick={() => onOpenLedger("fixed")}
+            >
               固定开支 {money(fixed)} · {expenseShare(fixed, expense)}
-            </span>
-            <span>
+            </button>
+            <button
+              type="button"
+              title="查看普通支出明细"
+              onClick={() => onOpenLedger("variable")}
+            >
               普通支出 {money(variable)} · {expenseShare(variable, expense)}
-            </span>
+            </button>
           </div>
         </div>
       )}
-    </section>
-  );
-}
-
-export function SpendingCategories({ summary }: { summary: MonthSummary }) {
-  return (
-    <section>
-      <h2 className="savings-section-title">
-        <ChartPie aria-hidden="true" />
-        支出去向
-      </h2>
-
-      {!summary.expense && (
-        <p className="text-muted-foreground">所选月份暂无支出。</p>
-      )}
-      {summary.expenseCategories.map(({ name, amount }) => {
-        const percent = (amount / summary.expense) * 100;
-        return (
-          <div key={name} className="flex flex-col gap-1.5">
-            <div className="flex items-baseline gap-2">
-              <span>{name}</span>
-              <span className="flex-1 text-xs text-muted-foreground">
-                {expenseShare(amount, summary.expense)}
-              </span>
-              <span>{money(amount)}</span>
-            </div>
-            <div className="savings-bar" aria-hidden="true">
-              <span style={{ width: percent + "%" }} />
-            </div>
-          </div>
-        );
-      })}
     </section>
   );
 }

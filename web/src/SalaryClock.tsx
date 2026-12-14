@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Clock3, CalendarDays, Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SavingsSalary } from "../../shared/contracts";
@@ -105,12 +105,14 @@ function LiveSalary({
 }
 
 export default function SalaryClock({
+  monthPicker,
   summary,
   salary,
   today,
   onSetup,
   onRecord,
 }: {
+  monthPicker: ReactNode;
   summary: MonthSummary;
   salary: SavingsSalary | null;
   today: string;
@@ -123,12 +125,12 @@ export default function SalaryClock({
     salary && current ? paydayDate(today.slice(0, 7), salary.payday) : "";
   return (
     <section className="savings-clock">
-      <header className="flex items-center justify-between gap-2">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="savings-section-title">
           <Clock3 aria-hidden="true" />
           工资时钟
         </h2>
-
+        {monthPicker}
         {(current || !paid) && (
           <Button
             size="sm"

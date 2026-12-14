@@ -3,10 +3,9 @@ import { Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { SavingsEntry } from "../../shared/contracts";
 import SavingsQuickEntry, { CategoryIcon } from "./SavingsQuickEntry";
-import DatePicker from "./DatePicker";
 import SavingsTable from "./SavingsTable";
 import type { SavingsView } from "./SidebarQuickRail";
-import { LedgerTotals, SpendingCategories } from "./SavingsOverview";
+import { MonthOverview } from "./SavingsOverview";
 import {
   matchesEntryFilter,
   money,
@@ -17,10 +16,8 @@ import {
 export default function SavingsLedger({
   pending,
   chart,
-  overview,
   summary,
-  month,
-  onMonthChange,
+  monthPicker,
   settings,
   view,
   onNavigate,
@@ -35,10 +32,8 @@ export default function SavingsLedger({
 }: {
   pending: ReactNode;
   chart: ReactNode;
-  overview: ReactNode;
   summary: MonthSummary;
-  month: string;
-  onMonthChange: (month: string) => void;
+  monthPicker: ReactNode;
   settings: ReactNode;
   view: SavingsView;
   onNavigate: (view: SavingsView) => void;
@@ -55,16 +50,6 @@ export default function SavingsLedger({
   const [pickedDate, setPickedDate] = useState("");
   const date = pickedDate || defaultDate;
   const [filter, setFilter] = useState(allEntries);
-  const monthPicker = (
-    <DatePicker
-      type="month"
-      label="账本月份"
-      hideLabel
-      value={month}
-      max={today.slice(0, 7)}
-      onChange={onMonthChange}
-    />
-  );
 
   function focusEntry() {
     onNavigate("savings");
@@ -150,24 +135,19 @@ export default function SavingsLedger({
           </div>
           {pending}
           {chart}
-          <div className="savings-summary min-w-0">{overview}</div>
-        </div>
-      </div>
-      {view === "savings-settings" && (
-        <div className="savings-grid savings-book">
-          <div className="savings-settings">
-            <LedgerTotals
+          <div className="savings-summary min-w-0">
+            <MonthOverview
               summary={summary}
-              monthPicker={monthPicker}
               onOpenLedger={(kind) => {
                 setFilter({ ...allEntries, kind });
                 onNavigate("savings-ledger");
               }}
             />
-            <SpendingCategories summary={summary} />
           </div>
-          <div className="savings-settings">{settings}</div>
         </div>
+      </div>
+      {view === "savings-settings" && (
+        <div className="savings-book savings-settings">{settings}</div>
       )}
       {view === "savings-ledger" && (
         <SavingsTable

@@ -5,12 +5,13 @@ import type { SavingsEntry, SavingsState } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, jsonBody, request } from "./api";
 import type { SavingsView } from "./SidebarQuickRail";
+import DatePicker from "./DatePicker";
 import SalaryClock from "./SalaryClock";
 import SavingsEditor, { type SavingsEditorTarget } from "./SavingsEditor";
 import { PendingExpenses, SavingsRules } from "./SavingsRules";
 import SpendingChart from "./SpendingChart";
 import SavingsLedger from "./SavingsLedger";
-import { MonthOverview, SavingsAssets, SavingsLoans } from "./SavingsOverview";
+import { SavingsAssets, SavingsLoans } from "./SavingsOverview";
 import { paydayDate, summarizeMonth } from "./savings";
 
 export default function SavingsPage({
@@ -94,6 +95,17 @@ export default function SavingsPage({
       return false;
     }
   }
+  const monthPicker = (
+    <DatePicker
+      type="month"
+      label="账本月份"
+      hideLabel
+      value={month}
+      max={currentMonth}
+      onChange={chooseMonth}
+    />
+  );
+
   const title = {
     savings: "攒钱",
     "savings-settings": "攒钱设置",
@@ -148,13 +160,12 @@ export default function SavingsPage({
               onMonthChange={chooseMonth}
             />
           }
-          overview={<MonthOverview summary={summary} />}
           summary={summary}
-          month={month}
-          onMonthChange={chooseMonth}
+          monthPicker={monthPicker}
           settings={
             <>
               <SalaryClock
+                monthPicker={monthPicker}
                 summary={summary}
                 salary={state.salary}
                 today={today}
