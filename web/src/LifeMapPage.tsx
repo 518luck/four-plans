@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronRight, Flag, Route } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,7 @@ import {
   type MapPoint,
 } from "../../shared/contracts";
 import { ApiError, request, jsonBody } from "./api";
-import { byDate } from "./life-map/geometry";
+import { byDate, flagsByDay } from "./life-map/geometry";
 import { PlacesPage, PlaceDialog } from "./life-map/Places";
 import MapCanvas from "./life-map/MapCanvas";
 import FlagDialog from "./life-map/FlagDialog";
@@ -41,6 +41,8 @@ export default function LifeMapPage({
   const [editingPlace, editPlace] = useState<LifeMapPlace | "new" | null>(null);
   const [jump, setJump] = useState<{ date: string }>();
   const [map, setMap] = useState<LifeMap>();
+  const [filterDay, setFilterDay] = useState<string | null>(null);
+  const days = useMemo(() => flagsByDay(map?.flags ?? []), [map?.flags]);
   const [revision, setRevision] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -93,6 +95,7 @@ export default function LifeMapPage({
     editPlace(null);
     select(null);
     setPlacing(null);
+    setFilterDay(null);
     setMap(undefined);
     setRevision((n) => n + 1);
   }
@@ -115,6 +118,7 @@ export default function LifeMapPage({
     );
 
   const { flags, places } = map;
+  const stops = filterDay ? (days.get(filterDay) ?? []) : flags;
   const target =
     typeof selection === "number"
       ? flags.find((item) => item.id === selection)
@@ -175,6 +179,7 @@ export default function LifeMapPage({
           onEdit={editPlace}
           onBack={() => onNavigate("life-map")}
           onShow={(date) => {
+            setFilterDay(null);
             setJump({ date });
             setPlacing(null);
             onNavigate("life-map");
@@ -202,6 +207,8 @@ export default function LifeMapPage({
       <div hidden={showingPlaces}>
         <MapCanvas
           jump={jump}
+          days={days}
+          onFilterDay={setFilterDay}
           onPlaces={() => {
             setPlacing(null);
             onNavigate("life-map-places");
@@ -218,14 +225,39 @@ export default function LifeMapPage({
           onCancel={() => setPlacing(null)}
           onPlace={place}
         />
-        {flags.length > 0 && (
+        {(flags.length > 0 || filterDay) && (
           <section className="map-stops" aria-label="我的足迹">
-            <h2>
-              <Route aria-hidden="true" />
-              我的足迹
-            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2>
+                <Route aria-hidden="true" />
+                我的足迹
+              </h2>
+              {filterDay && (
+                <>
+                  <time
+                    className="text-sm text-muted-foreground"
+                    dateTime={filterDay}
+                  >
+                    {filterDay}
+                  </time>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="ml-auto"
+                    onClick={() => setFilterDay(null)}
+                  >
+                    全部足迹
+                  </Button>
+                </>
+              )}
+            </div>
+            {!stops.length && (
+              <p className="pt-3 text-sm text-muted-foreground">
+                这一天没有小旗
+              </p>
+            )}
             <ol>
-              {flags.map((flag) => (
+              {stops.map((flag) => (
                 <li key={flag.id}>
                   <Button
                     variant="ghost"

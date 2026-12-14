@@ -17,6 +17,16 @@ export function mapPoint(
   return { targetOn: isoDate(left + span * x), y: clamp(y, 0.21, 0.86) };
 }
 
+export function flagsByDay(flags: LifeMapFlag[]) {
+  const days = new Map<string, LifeMapFlag[]>();
+  for (const flag of flags) {
+    const group = days.get(flag.targetOn);
+    if (group) group.push(flag);
+    else days.set(flag.targetOn, [flag]);
+  }
+  return days;
+}
+
 export function byDate(a: LifeMapFlag, b: LifeMapFlag) {
   return a.targetOn.localeCompare(b.targetOn) || a.id - b.id;
 }

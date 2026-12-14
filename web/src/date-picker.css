@@ -72,6 +72,18 @@
 .rc-picker-date-panel .rc-picker-cell {
   padding: 1px;
 }
+.date-picker-noted {
+  position: relative;
+}
+.date-picker-noted::after {
+  content: "";
+  position: absolute;
+  bottom: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: currentColor;
+}
 .rc-picker-cell:not(.rc-picker-cell-in-view) {
   color: var(--muted);
 }

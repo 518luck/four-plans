@@ -67,6 +67,7 @@ type Props = {
   placeholder?: string;
   required?: boolean;
   onValidityChange?: (valid: boolean) => void;
+  dayNote?: (date: string) => string | undefined;
 };
 
 function inRange(date: string, min?: string, max?: string) {
@@ -121,6 +122,7 @@ export default function DatePicker({
   required = true,
   onChange,
   onValidityChange,
+  dayNote,
 }: Props) {
   const autoId = useId();
   const id = fieldId ?? autoId;
@@ -307,6 +309,10 @@ export default function DatePicker({
           }}
           cellRender={(date, info) => {
             if (!DateTime.isDateTime(date)) return info.originNode;
+            const note =
+              info.type === "date"
+                ? dayNote?.(date.toFormat(valueFormats.date))
+                : undefined;
             return (
               <button
                 type="button"
@@ -315,6 +321,9 @@ export default function DatePicker({
                     ? date.toFormat("yyyy年M月d日")
                     : undefined
                 }
+                aria-description={note}
+                title={note}
+                className={note ? "date-picker-noted" : undefined}
                 tabIndex={-1}
                 disabled={disabledDate(date, info)}
               >

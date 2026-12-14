@@ -72,8 +72,8 @@ export function paintMap(
   H: number,
   left: number,
   span: number,
-  today: number,
-  preview: boolean,
+  focus: number,
+  focusLabel: string,
   dark: boolean,
   flags: LifeMapFlag[],
   visibleDays: number,
@@ -237,7 +237,7 @@ export function paintMap(
   c.lineCap = "round";
   c.lineJoin = "round";
   landscape();
-  const tx = X(today);
+  const tx = X(focus);
   c.save();
   c.beginPath();
   c.rect(0, 0, W, H);
@@ -607,8 +607,8 @@ export function paintMap(
   if (tx >= 0 && tx < W) {
     let xx = clamp(tx, 28, W - 28);
     dot(tx, H, 3, 3, red);
-    label(!preview ? "今天" : "预演", xx, H + 20, red);
-    label(isoDate(today).slice(5).replace("-", "."), xx, H + 37, red);
+    label(focusLabel, xx, H + 20, red);
+    label(isoDate(focus).slice(5).replace("-", "."), xx, H + 37, red);
   }
   return hits;
 }

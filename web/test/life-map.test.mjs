@@ -5,6 +5,7 @@ import {
   bufferLeft,
   dayNumber,
   byDate,
+  flagsByDay,
   zoomAt,
   visibleStops,
 } from "../src/life-map/geometry.ts";
@@ -34,6 +35,18 @@ test("inserting a flag between future stops sorts by date and keeps same-day ord
     stops.sort(byDate).map((s) => s.id),
     [0, 2, 3, 1],
   );
+});
+test("the calendar and footprints use target dates, preserving every flag on the same day", () => {
+  const flags = [
+    { id: 1, targetOn: "2026-12-31", completedOn: "2027-01-01" },
+    { id: 2, targetOn: "2026-12-31", completedOn: null },
+    { id: 3, targetOn: "2027-01-01", completedOn: null },
+  ];
+  const days = flagsByDay(flags);
+  assert.deepEqual(days.get("2026-12-31"), flags.slice(0, 2));
+  assert.deepEqual(days.get("2027-01-01"), [flags[2]]);
+  assert.equal(days.has("2027-01-02"), false);
+  assert.equal(flagsByDay([]).size, 0);
 });
 test("valley turns reach the flag bases and widen toward the foreground", () => {
   const road = sampleRoad(

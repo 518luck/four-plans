@@ -1,3 +1,4 @@
+import DatePicker from "../DatePicker";
 import { placeTimeline } from "./placeTimeline";
 import SkyLayer from "./SkyLayer";
 import { useDisabledScenery } from "./useDisabledScenery";
@@ -39,6 +40,8 @@ type Props = {
   dark: boolean;
   map: LifeMap;
   jump?: { date: string };
+  days: ReadonlyMap<string, LifeMapFlag[]>;
+  onFilterDay: (date: string | null) => void;
   onPlaces: () => void;
   onEditPlace: (place: LifeMapPlace) => void;
   placing: LifeMapFlag | null;
@@ -49,14 +52,16 @@ type Props = {
   onNotify: (text: string, error?: boolean) => void;
 };
 
-function home(span: number, preview = 0) {
-  return { span, left: preview - span / 3, preview };
+function home(span: number, base: number, date: string | null = null) {
+  return { span, left: (date ? dayNumber(date) - base : 0) - span / 3, date };
 }
 export default function MapCanvas({
   username,
   dark,
   map: { flags, places },
   jump,
+  days,
+  onFilterDay,
   onPlaces,
   onEditPlace,
   placing,
@@ -75,20 +80,21 @@ export default function MapCanvas({
     null,
   );
   const [today, setToday] = useState(() => beijingDate());
+  const base = dayNumber(today);
   const [view, commitView] = useState(() =>
-    home(window.innerWidth < 600 ? 180 : 365),
+    home(window.innerWidth < 600 ? 180 : 365, base),
   );
   const [cursor, setCursor] = useState<MapPoint | null>(null);
   const [hover, setHover] = useState("");
-  const { span, preview } = view;
-  const base = dayNumber(today);
+  const { span, date } = view;
+  const focus = date ? dayNumber(date) : base;
+  const focusLabel = focus === base ? "今天" : focus < base ? "回顾" : "预演";
   // During a pan the live left edge moves independently of the React controls.
   const offset = useRef(view.left);
   function setView(next: typeof view) {
     offset.current = next.left;
     commitView(next);
   }
-  const focus = base + preview;
   const [windowRange, setWindowRange] = useState({ left: 0, width: 0 });
   const hasPlaces = places.length > 0;
   const browsing =
@@ -105,11 +111,7 @@ export default function MapCanvas({
     if (!jump) return;
     setCursor(null);
     setHover("");
-    setView({
-      left: dayNumber(jump.date) - dayNumber(beijingDate()) - 10,
-      span: 30,
-      preview: 0,
-    });
+    setView(home(30, dayNumber(beijingDate()), jump.date));
   }, [jump]);
 
   useEffect(() => {
@@ -153,7 +155,7 @@ export default function MapCanvas({
         base + anchor + ((left - center) * span) / w,
         (width * span) / w,
         focus,
-        !!preview,
+        focusLabel,
         dark,
         flags,
         span,
@@ -195,15 +197,15 @@ export default function MapCanvas({
       host.removeEventListener("scroll", scroll);
       observer.disconnect();
     };
-  }, [view, base, focus, dark, flags, disabledPieces, places]);
+  }, [view, base, focus, focusLabel, dark, flags, disabledPieces, places]);
 
   function zoom(direction: number, ratio?: number) {
     setCursor(null);
     const left = offset.current;
-    const marker = (preview - left) / span;
+    const marker = (focus - base - left) / span;
     const pivot = ratio ?? (marker >= 0 && marker <= 1 ? marker : 0.5);
     const next = zoomAt(left, span, direction, pivot);
-    if (next.span !== span) setView({ ...next, preview });
+    if (next.span !== span) setView({ ...next, date });
   }
   const wheelTime = useRef(-Infinity);
   useEffect(() => {
@@ -236,7 +238,7 @@ export default function MapCanvas({
     }
     el.addEventListener("wheel", wheel, { passive: true });
     return () => el.removeEventListener("wheel", wheel);
-  }, [view]);
+  }, [view, base]);
 
   function position(e: PointerEvent) {
     const rect = surface.current!.getBoundingClientRect();
@@ -266,11 +268,33 @@ export default function MapCanvas({
     setCursor(null);
     setView({ ...view, left: offset.current + (direction * span) / 2 });
   }
-  const defaultPoint = { targetOn: isoDate(focus), y: 0.62 };
+  function goToDay(next: string | null, filter = false) {
+    setCursor(null);
+    setHover("");
+    setView(home(filter ? 30 : span, base, next));
+    onFilterDay(filter ? next : null);
+  }
+  const defaultPoint = { targetOn: date ?? today, y: 0.62 };
+  const pointedDay = cursor?.targetOn || hover;
+  const captionDay = pointedDay || (!browsing && date);
+  const count = captionDay ? (days.get(captionDay)?.length ?? 0) : flags.length;
   return (
     <>
       <header className="map-heading">
-        <h1>人生地图</h1>
+        <div className="flex flex-wrap items-center gap-x-3">
+          <h1>人生地图</h1>
+          <DatePicker
+            button
+            label="地图日期"
+            value={defaultPoint.targetOn}
+            disabled={busy}
+            dayNote={(day) => {
+              const count = days.get(day)?.length;
+              return count ? count + " 面旗" : undefined;
+            }}
+            onChange={(next) => goToDay(next, true)}
+          />
+        </div>
         <div className="map-tools">
           <Button
             size="sm"
@@ -281,23 +305,13 @@ export default function MapCanvas({
             <MapPin data-icon="inline-start" />
             我的地点
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setCursor(null);
-              setView(home(span));
-            }}
-          >
+          <Button variant="outline" size="sm" onClick={() => goToDay(null)}>
             回到今天
           </Button>
           <Button
             variant="outline"
             size="sm"
-            onClick={() => {
-              setCursor(null);
-              setView(home(span, preview + 30));
-            }}
+            onClick={() => goToDay(isoDate(focus + 30))}
           >
             快进 30 天
           </Button>
@@ -307,7 +321,7 @@ export default function MapCanvas({
             onClick={() => {
               if (placing) onCancel();
               else {
-                setView(home(span, preview));
+                setView(home(span, base, date));
                 place(defaultPoint);
               }
             }}
@@ -473,26 +487,23 @@ export default function MapCanvas({
       )}
       <div className="map-caption">
         <span role="status">
-          {cursor?.targetOn ||
-            hover ||
+          {pointedDay ||
             (browsing
               ? isoDate(windowRange.left) +
                 " 至 " +
                 isoDate(windowRange.left + span - 1)
-              : (preview ? "预演 " : "今天 ") + isoDate(focus))}{" "}
+              : focusLabel + " " + defaultPoint.targetOn)}{" "}
           ·{" "}
           {placing
             ? "点击画卷选择新位置"
-            : (
-                  hover
-                    ? hover < today
-                    : browsing && windowRange.left + span <= base
-                )
-              ? "回顾"
-              : browsing
-                ? "浏览中"
-                : flags.length
-                  ? flags.length + " 面旗"
+            : pointedDay && pointedDay < today
+              ? "回顾 · " + count + " 面旗"
+              : browsing && !pointedDay
+                ? windowRange.left + span <= base
+                  ? "回顾"
+                  : "浏览中"
+                : flags.length || captionDay
+                  ? (captionDay ? "当日 " : "共 ") + count + " 面旗"
                   : "点击今天或未来插下第一面旗"}
         </span>
         <div className="map-zoom" role="group" aria-label="时间范围">
