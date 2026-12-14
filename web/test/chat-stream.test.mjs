@@ -84,3 +84,18 @@ test("immediate display and corrections from the saved reply discard pending ani
     additions: [],
   });
 });
+
+test("opening and closing a question preview does not interrupt the live reply", () => {
+  const stream = createChatStream();
+  const reply = [];
+  const preview = [];
+  const stop = stream.subscribe((text) => reply.push(text));
+  stream.append("你好");
+  const close = stream.subscribe((text) => preview.push(text));
+  stream.append("，");
+  close();
+  stream.append("今天过得怎么样？");
+  stop();
+  assert.deepEqual(preview, ["你好", "你好，"]);
+  assert.deepEqual(reply, ["", "你好", "你好，", "你好，今天过得怎么样？"]);
+});

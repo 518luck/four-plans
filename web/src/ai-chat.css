@@ -898,6 +898,7 @@
 }
 
 .ai-chat-stage {
+  container: conversation / inline-size;
   display: flex;
   flex: 1;
   flex-direction: column;
@@ -914,6 +915,110 @@
 .ai-chat-scroll {
   flex: 1;
   min-height: 0;
+}
+
+.chat-turn-nav {
+  position: absolute;
+  inset-block: 0;
+  left: 12px;
+  width: 24px;
+  z-index: 1;
+  pointer-events: none;
+  visibility: hidden;
+  opacity: 0;
+  transform: translateX(-8px);
+  transition:
+    opacity 150ms ease-out,
+    transform 150ms ease-out,
+    visibility 150ms;
+}
+
+@container conversation (width >= 800px) {
+  .chat-turn-nav {
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+
+  /* Keep the 24px target and its two 12px margins outside the text column. */
+  .ai-chat-stage:has(.chat-turn-nav)
+    :is(.ai-chat-thread, .ai-chat-compose-area) {
+    max-width: min(
+      calc(100% - 96px),
+      calc(100% - var(--profile-space, 0px) - 48px)
+    );
+  }
+}
+
+.chat-turn-rail {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 100%;
+  max-height: calc(100% - 96px);
+  overflow: hidden auto;
+  scrollbar-width: none;
+  pointer-events: auto;
+  padding-block: 4px;
+}
+
+.chat-turn-button {
+  position: absolute;
+  left: 0;
+  width: 100%;
+  height: 10px;
+  display: flex;
+  align-items: center;
+  border-radius: 3px;
+}
+
+.chat-turn-button:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.chat-turn-button > span > span {
+  display: block;
+  width: 8px;
+  height: 2px;
+  border-radius: 999px;
+  transform-origin: left;
+  transition:
+    transform 150ms ease-out,
+    opacity 150ms ease-out,
+    background-color 150ms ease-out;
+}
+
+.chat-turn-muted {
+  background: color-mix(in srgb, var(--foreground) 25%, var(--background));
+}
+
+@keyframes chat-turn-enter {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .chat-turn-button > span {
+    animation: chat-turn-enter 180ms ease-out;
+  }
+}
+
+.chat-turn-preview {
+  width: min(320px, 100vw - 32px);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+  transition-duration: 100ms;
+}
+
+.chat-turn-preview p + p {
+  color: color-mix(in srgb, var(--foreground) 80%, transparent);
+}
+
+.chat-turn-preview p[data-empty] {
+  color: var(--muted);
 }
 
 .ai-chat-thread,

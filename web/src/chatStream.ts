@@ -1,7 +1,7 @@
-// Only the active reply subscribes. Receiving a token should not redraw the sidebar or history.
+// Only the active reply and its open preview subscribe. Receiving a token should not redraw the sidebar or history.
 export function createChatStream() {
   let text = "";
-  let listener: ((value: string) => void) | undefined;
+  const listeners = new Set<(value: string) => void>();
   return {
     append(delta: string) {
       const first = !text;
@@ -9,14 +9,15 @@ export function createChatStream() {
       if (!text) return false;
       // The saved reply is trimmed. Keep whitespace for the next packet,
       // without cancelling the last fade when the server drops a final newline.
-      listener?.(text.trimEnd());
+      const value = text.trimEnd();
+      for (const listener of listeners) listener(value);
       return first;
     },
     subscribe(update: (value: string) => void) {
-      listener = update;
+      listeners.add(update);
       update(text.trimEnd());
       return () => {
-        listener = undefined;
+        listeners.delete(update);
       };
     },
   };

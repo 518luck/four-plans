@@ -1,4 +1,5 @@
 import type { ChatFile } from "../../shared/chatAttachments.mts";
+import { ChatTurnNavigator } from "./ChatTurnNavigator";
 import { ChatAttachments } from "./ChatAttachments";
 import { beijingDate } from "../../shared/planDates.mts";
 import type { BoopFaceSkin } from "boopface";
@@ -274,6 +275,7 @@ export default function AiChatPage({
   const [traceOpen, setTraceOpen] = useState(false);
   const [traceVisited, setTraceVisited] = useState(false);
   const composer = useRef<HTMLDivElement>(null);
+  const viewport = useRef<HTMLDivElement>(null);
   const traceVisible = section === "chat" && traceOpen;
   function resetTrace() {
     setTrace(createTraceStream());
@@ -813,19 +815,23 @@ export default function AiChatPage({
   }
 
   // Draft changes should not rebuild every message and attachment.
-  const threadItems = useMemo(() => {
-    const thread = pending
-      ? [
-          ...messages,
-          { role: "user" as const, id: "pending", content: pending.content },
-          {
-            role: "assistant" as const,
-            id: pending.id,
-            content: pending.reply,
-          },
-        ]
-      : messages;
+  const thread = useMemo(
+    () =>
+      pending
+        ? [
+            ...messages,
+            { role: "user" as const, id: "pending", content: pending.content },
+            {
+              role: "assistant" as const,
+              id: pending.id,
+              content: pending.reply,
+            },
+          ]
+        : messages,
+    [messages, pending],
+  );
 
+  const threadItems = useMemo(() => {
     async function copy({
       id,
       content,
@@ -913,7 +919,7 @@ export default function AiChatPage({
         )}
       </MessageScrollerItem>
     ));
-  }, [messages, pending, session?.id, space, trace, copied]);
+  }, [thread, pending, session?.id, space, trace, copied]);
 
   const modelPicker = {
     models,
@@ -1325,7 +1331,7 @@ export default function AiChatPage({
               autoScroll
             >
               <MessageScroller className="ai-chat-scroll" inert={traceVisible}>
-                <MessageScrollerViewport>
+                <MessageScrollerViewport ref={viewport}>
                   <MessageScrollerContent
                     className="ai-chat-thread"
                     aria-label="对话消息"
@@ -1400,6 +1406,9 @@ export default function AiChatPage({
                 {(notice || sendError) && <InterruptedTurn />}
                 <MessageScrollerButton aria-label="滚动到最新消息" />
               </MessageScroller>
+              {inConversation && !loadingId && !traceVisible && (
+                <ChatTurnNavigator thread={thread} viewport={viewport} />
+              )}
             </MessageScrollerProvider>
           )}
 
