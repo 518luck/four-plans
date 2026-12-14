@@ -1,6 +1,12 @@
 # 健康
 
-[导航](../../web/src/SidebarQuickRail.tsx)的「其他 → 健康」和 `#health` 由 [App](../../web/src/App.tsx) 按需打开 [HealthPage](../../web/src/HealthPage.tsx)。页面隐藏底部聊天栏，桌面并排显示三张卡片，内容宽度不足 720px 时改为单列。
+[导航](../../web/src/SidebarQuickRail.tsx)的「其他 → 健康」和 `#health` 由 [App](../../web/src/App.tsx) 按需打开 [HealthPage](../../web/src/HealthPage.tsx)。页面隐藏底部聊天栏，桌面按当前分组排列卡片，内容宽度不足 720px 时改为单列。
+
+## 分组与常用卡片
+
+[healthGroups](../../web/src/health.ts) 列出四组、十二个维度。身体健康含睡眠、饮食、运动和身体机能，饮水可从饮食卡片独立添加。心理健康含情绪健康、压力管理和自我成长。社会健康含人际关系和社会连接。生活保障含生活习惯、环境健康和健康预防。戒烟模块独立存储和展示，不参与健康记录或报表。
+
+「每日健康」是常用卡片集合，默认显示睡眠、情绪、饮食、运动、身体机能与饮水。健康设置仅将所选的 1～6 个类型键保存在本机浏览器的 `health.daily`，关闭卡片不删除数据。切换分组保留选中日期，七天概览跟随分组。
 
 ## 日期与概览
 
@@ -9,16 +15,24 @@
 [weekOverview](../../web/src/health.ts) 按日期分组。未记录显示「—」，不推算缺失值。点击卡片的「记录」和已有条目共用 [HealthEditor](../../web/src/HealthEditor.tsx)。修改日期并保存后选中新日期，删除需要再次确认。
 
 - 睡眠的日期和时间表示醒来时刻，入睡时分晚于醒来时分时归入前一晚。两者不能相同。[sleepDuration](../../web/src/health.ts) 计算间隔，不扣除夜醒时间。每个醒来日期最多一条。
-- 心理状态和饮食每天可记录多次。概览显示最后一次心情和饮食条数，时间相同按 ID 升序排列。压力、影响因素、感受、饮食标签、饱腹感和随餐饮水量均可省略。夜醒次数和饮水量区分零和未填写。
+- 心理状态和饮食每天可记录多次。概览显示最后一次心情和饮食条数，时间相同按 ID 升序排列。压力、影响因素、感受、饮食标签、饱腹感和随餐饮水量均可省略。夜醒次数和随餐饮水量区分零和未填写。
+- [recordsFor 和 dailyValue](../../web/src/health.ts) 从原始记录生成各卡片与概览。饮水汇总随餐和单独记录，压力汇总情绪附带的压力和独立记录。点来源条目按原类型和 ID 打开编辑器，读写不复制记录。运动显示总分钟数，压力和心情显示最后一次选择，其他新增类别显示条数。
+- [dimensionFields 和 validateDimension](../../shared/healthDimensions.ts) 供前端和 Worker 共用。新增类别的文本、选项或数值放入 `values`，空值略去。身体机能允许只记录精力或感受，血压需要同时填写两项。疾病、用药、体检等通过健康预防的档案类型区分，只保存文字。
+
+## 趋势与明细
+
+[HealthReport](../../web/src/HealthReport.tsx) 根据报告日期加载对应周期，切换时取消旧请求。[统计规则](../../web/src/healthMetrics.ts) 将周报定义为所选日期及前六天，月报与年报使用所选自然月、自然年，最晚取北京时间今天。周、月按日对照，年按月对照。表格下方倒序展示左侧指标对应记录，点击回到对应分组和日期。
+
+睡眠按有记录的夜晚平均，饮水按有饮水记录的天数平均，运动时长累加。身体指标按有效测量值平均，情绪、压力、满意度、孤独感和归属感取出现次数最多的选项，频次相同显示「并列」。各类记录次数仅表示录入数量。缺失值不参与计算。
 
 ## 存储与接口
 
-[共享类型和选项](../../shared/health.ts) 由表单和 [healthRoute](../../cloudflare/src/health.ts) 使用。[Worker](../../cloudflare/src/index.ts) 先校验会话，再访问 [0056 迁移](../../cloudflare/migrations/0056_health_records.sql) 创建的独立表 `health_records`。日期、时分、类型、版本和 ID 单独存储，分类字段经校验后以 JSON 保存。日期索引用于区间读取，部分唯一索引限制同日睡眠。健康记录不进入计划导出、聊天或多云记忆。公开的服务探活接口 `GET /api/health` 保持独立。
+[共享类型和选项](../../shared/health.ts) 由表单和 [healthRoute](../../cloudflare/src/health.ts) 使用。[Worker](../../cloudflare/src/index.ts) 先校验会话，再访问 [0056 迁移](../../cloudflare/migrations/0056_health_records.sql) 创建的独立表 `health_records`。[0057 迁移](../../cloudflare/migrations/0057_health_dimensions.sql) 重建表以扩展类型约束，逐行保留 ID、版本和记录内容，并重建日期索引与单日睡眠唯一索引。日期、时分、类型、版本和 ID 单独存储，分类字段经校验后以 JSON 保存。健康记录不进入计划导出、聊天或多云记忆。公开的服务探活接口 `GET /api/health` 保持独立。
 
 | 方法与路径 | 行为 |
 | --- | --- |
-| `GET /api/health-records?end=YYYY-MM-DD` | 返回含结束日的七天记录，按日期、时间、ID 升序。省略结束日默认今天 |
-| `POST /api/health-records` | 新增睡眠、心理状态或饮食记录 |
+| `GET /api/health-records?end=YYYY-MM-DD&period=week` | 按日期、时间、ID 升序。默认返回截至今天的七天，month、year 从结束日所在月初、年初读到结束日 |
+| `POST /api/health-records` | 新增指定类型的健康记录 |
 | `PUT /api/health-records/{id}` | 按原类型和版本修改，保存后版本递增 |
 | `DELETE /api/health-records/{id}` | 按版本删除单条记录 |
 
@@ -28,4 +42,4 @@
 
 按[分级测试](../code-standards.md#分级测试)执行两端类型检查、[概览与时长测试](../../web/test/health.test.mjs)、[选择器测试](../../web/test/dropdowns.test.mjs)和[接口、读写及迁移测试](../../cloudflare/test/health.test.mjs)。运行 Worker 测试前先执行 `pnpm --dir cloudflare run pretest`。
 
-在独立测试账号中用桌面和手机视口新建三类记录，重开编辑核对选填项和多选标签。修改后刷新，检查改期、补记、跨夜、同日多条、冲突、删除和保存失败重试。展开日期与时间面板，确认 Esc 只关闭最内层。
+在独立测试账号中用桌面和手机视口逐组新建各类记录，重开编辑核对选填项和多选标签。修改后刷新，检查改期、补记、跨夜、同日多条、冲突、删除和保存失败重试。选择常用卡片后刷新，核对原记录、饮水合计、压力来源、跨月和闰年报表及对照项切换。展开日期与时间面板，确认 Esc 只关闭最内层。

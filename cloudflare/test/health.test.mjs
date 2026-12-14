@@ -165,3 +165,176 @@ test("0056 preserves previous data and initializes independent records", async (
   assert.equal((await read(f))[0].food, meal.food);
   assert.deepEqual(await (await f.send("GET", "/api/savings")).json(), before);
 });
+
+const dimensionExamples = {
+  water: { amount: 250 },
+  exercise: { activity: "步行", minutes: 30, intensity: "低" },
+  body: {
+    energy: "精神好",
+    height: 170.5,
+    weight: 68.5,
+    systolic: 110,
+    diastolic: 70,
+    waist: 80,
+    pulse: 68,
+    symptoms: "身体感受",
+  },
+  stress: { stress: "较高", source: "工作", action: "散步", effect: "缓解了" },
+  growth: {
+    satisfaction: "满意",
+    focus: "学习",
+    reflection: "个人成长记录",
+    next: "继续学习",
+  },
+  relationship: { person: "朋友", feeling: "愉快", note: "一起出门" },
+  connection: { lonely: "低", belonging: "高", support: "参加活动" },
+  habit: { habit: "用眼", minutes: 40 },
+  environment: { context: "噪声", impact: "不适" },
+  prevention: {
+    event: "体检报告",
+    name: "年度检查",
+    place: "体检中心",
+    note: "个人报告摘要",
+  },
+};
+
+test("0057 retains all three original kinds, sleep uniqueness, IDs, versions and date index", async (t) => {
+  const f = await fixture(t, {}, 56);
+  await f.setup();
+  for (const item of [sleep, mood, meal]) await write(f, "POST", item);
+  const [first] = await read(f);
+  await write(
+    f,
+    "PUT",
+    { ...sleep, version: first.version, quality: "一般" },
+    first.id,
+  );
+  const before = await read(f);
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0057_health_dimensions.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(await read(f), before);
+  await write(f, "POST", sleep, null, 409);
+  await write(f, "PUT", { ...sleep, version: first.version }, first.id, 409);
+  await write(f, "PUT", { ...sleep, version: before[0].version }, first.id);
+  await write(f, "POST", {
+    date,
+    time: "11:00",
+    kind: "water",
+    values: { amount: 150 },
+  });
+  assert.equal((await read(f)).length, 4);
+  assert.ok(
+    await f.db
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type='index' AND name='health_records_date'",
+      )
+      .first(),
+  );
+});
+
+test("all additional health forms round-trip, update, and delete using their own version", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const samples = Object.entries(dimensionExamples).map(([kind, values]) => ({
+    kind,
+    date,
+    time: "12:34",
+    values,
+  }));
+  for (const sample of samples) await write(f, "POST", sample);
+  const items = await read(f);
+  assert.deepEqual(
+    items.map(({ id, version, ...value }) => value),
+    samples,
+  );
+  const exported = await (await f.send("GET", "/api/export")).text();
+  assert.doesNotMatch(exported, /个人成长记录|个人报告摘要/);
+  for (const [i, { id, version }] of items.entries()) {
+    const changed = { ...samples[i], version, date: "2026-10-01" };
+    await write(f, "PUT", changed, id);
+    await write(f, "DELETE", { version }, id, 409);
+    assert.deepEqual(await read(f, changed.date), [
+      { ...changed, id, version: version + 1 },
+    ]);
+    await write(f, "DELETE", { version: version + 1 }, id);
+  }
+  assert.deepEqual(await read(f), []);
+});
+
+test("reports read only the selected dates, reject invalid dimensions, and exclude independent quit events", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  assert.equal(
+    (
+      await f.send("PUT", "/api/quit/profile", {
+        startedAt: "2026-10-12T01:00:00Z",
+        cigarettesPerDay: 10,
+        pricePerPack: 20,
+        cigarettesPerPack: 20,
+      })
+    ).status,
+    200,
+  );
+  assert.equal(
+    (
+      await f.send("POST", "/api/quit/events", {
+        kind: "craving",
+        triggerTag: "饭后习惯",
+        notes: "独立日志",
+      })
+    ).status,
+    201,
+  );
+  assert.deepEqual(await read(f), []);
+  const yearly = await (await f.send("GET", base + "?period=year")).json();
+  assert.deepEqual(yearly.records, []);
+  for (const [kind, values] of [
+    ["body", {}],
+    ["body", { systolic: 120 }],
+    ["body", { weight: "60" }],
+    ["water", { amount: 0 }],
+    ["water", { amount: 2.5 }],
+    ["exercise", { activity: "跑步", minutes: 1441 }],
+    ["exercise", { minutes: 40 }],
+    ["growth", { reflection: "    " }],
+    ["habit", { habit: "戒烟" }],
+    ["prevention", { name: "", event: "就诊" }],
+    ["stress", { stress: "高" }],
+    ["relationship", { person: "朋友", note: "a".repeat(301) }],
+    ["connection", { something: "x" }],
+    ["environment", null],
+    ["quit", {}],
+  ])
+    await write(f, "POST", { date, time: "10:30", kind, values }, null, 400);
+  for (const d of [
+    "2025-12-31",
+    "2026-01-01",
+    "2026-09-30",
+    "2026-10-01",
+    "2026-10-12",
+    date,
+  ]) {
+    await write(f, "POST", {
+      date: d,
+      time: "11:30",
+      kind: "growth",
+      values: { reflection: " 随笔 " },
+    });
+  }
+  for (const [period, count] of [
+    ["week", 1],
+    ["month", 2],
+    ["year", 4],
+  ]) {
+    const r = await f.send("GET", base + "?end=2026-10-12&period=" + period);
+    const { records } = await r.json();
+    assert.equal(records.length, count);
+    assert.equal(records.at(-1).values.reflection, "随笔");
+  }
+  assert.equal((await f.send("GET", base + "?period=all")).status, 400);
+});

@@ -1,6 +1,19 @@
+import {
+  metricRecords,
+  reportMetric,
+  reportRange,
+  reportRows,
+} from "../src/healthMetrics.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { sleepDuration, weekOverview, recordSummary } from "../src/health.ts";
+import {
+  dailyValue,
+  healthGroups,
+  recordsFor,
+  sleepDuration,
+  weekOverview,
+  recordSummary,
+} from "../src/health.ts";
 
 test("sleep spans midnight or stays within the wake date, with exact minutes", () => {
   assert.deepEqual(sleepDuration("23:55", "07:00"), {
@@ -31,16 +44,11 @@ test("seven days include leap day, missing values, latest mood and all meals", (
   assert.equal(days.length, 7);
   assert.equal(days[0].date, "2024-02-24");
   assert.equal(days[5].date, date);
-  assert.equal(days[5].sleep.compact, "7h05");
-  assert.equal(days[5].mood, "开心");
-  assert.equal(days[5].meals, 2);
-  assert.deepEqual(days[6], {
-    date: "2024-03-01",
-    items: [],
-    sleep: undefined,
-    mood: undefined,
-    meals: 0,
-  });
+  assert.equal(dailyValue(days[5].items, "sleep"), "7h05");
+  assert.equal(dailyValue(days[5].items, "mood"), "开心");
+  assert.equal(dailyValue(days[5].items, "meal"), "2 次");
+  assert.deepEqual(days[6], { date: "2024-03-01", items: [] });
+  assert.equal(dailyValue(days[6].items, "sleep"), "—");
   assert.equal(
     weekOverview({ end: "2026-01-02", records: [] })[0].date,
     "2025-12-27",
@@ -79,5 +87,71 @@ test("card details distinguish zero awakenings and water from blank optional fie
   assert.deepEqual(
     recordSummary({ ...meal, waterMl: null }).notes.filter(Boolean),
     ["水果"],
+  );
+});
+
+test("four groups cover twelve distinct dimensions with water in diet and no quit tracking", () => {
+  const keys = Object.values(healthGroups).flat();
+  assert.equal(Object.keys(healthGroups).length, 4);
+  assert.equal(keys.length, 12);
+  assert.equal(new Set(keys).size, 12);
+  assert.ok(!keys.includes("quit"));
+});
+
+test("water and stress include earlier meal and mood data once, filtering blank entries", () => {
+  const items = [
+    { kind: "meal", waterMl: 0, date: "2026-10-01" },
+    { kind: "meal", waterMl: null, date: "2026-10-02" },
+    { kind: "meal", waterMl: 150, date: "2026-10-03" },
+    { kind: "water", values: { amount: 250 }, date: "2026-10-03" },
+    { kind: "mood", stress: "较高" },
+    { kind: "mood", stress: "" },
+    { kind: "stress", values: { stress: "中等" } },
+  ];
+  assert.equal(reportMetric(items, "water"), "200 ml");
+  assert.equal(dailyValue(items.slice(0, 1), "water"), "0");
+  assert.equal(dailyValue(items.slice(1, 2), "water"), "—");
+  assert.equal(dailyValue(items.slice(2), "water"), "400");
+  assert.equal(recordsFor(items, "stress").length, 2);
+  assert.equal(dailyValue(items, "stress"), "中等");
+  assert.equal(reportMetric(items, "stress"), "并列");
+});
+
+test("reports compare real values, ignore missing measurements, and keep individual history", () => {
+  const items = [
+    { kind: "body", values: { weight: 60.5 } },
+    { kind: "body", values: { weight: 61.5, pulse: 65 } },
+    { kind: "body", values: { energy: "精神好" } },
+    { kind: "connection", values: { lonely: "低" } },
+    { kind: "connection", values: { belonging: "中" } },
+    { kind: "exercise", values: { minutes: 30 } },
+    { kind: "exercise", values: { minutes: 45 } },
+    { kind: "sleep", bedtime: "23:00", time: "06:00" },
+    { kind: "sleep", bedtime: "00:00", time: "08:00" },
+  ];
+  assert.equal(reportMetric(items, "weight"), "61 kg");
+  assert.equal(reportMetric(items, "pulse"), "65 次/分");
+  assert.equal(metricRecords(items, "pulse").length, 1);
+  assert.equal(reportMetric(items, "lonely"), "低");
+  assert.equal(reportMetric(items, "belonging"), "中");
+  assert.equal(reportMetric(items, "satisfaction"), "—");
+  assert.equal(reportMetric(items, "exercise"), "75 分");
+  assert.equal(reportMetric(items, "sleep"), "7h30");
+});
+test("reports include leap days, partial current periods and empty months", () => {
+  const today = "2026-03-06";
+  assert.deepEqual(reportRange("2024-02-01", today, "month"), {
+    start: "2024-02-01",
+    end: "2024-02-29",
+  });
+  assert.equal(reportRange("2026-03-01", today, "month").end, today);
+  assert.equal(reportRange("2026-01-01", today, "week").start, "2025-12-26");
+  const { start, end } = reportRange("2026-01-01", today, "year");
+  assert.equal(end, today);
+  assert.deepEqual(
+    reportRows([{ date: today }], start, end, "year").map(
+      (r) => r.items.length,
+    ),
+    [0, 0, 1],
   );
 });

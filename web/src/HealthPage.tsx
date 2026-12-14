@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState, useEffect } from "react";
 import {
   HeartPulse,
   MoonStar,
@@ -6,40 +6,156 @@ import {
   Plus,
   Smile,
   Utensils,
+  Footprints,
+  Droplets,
+  Activity,
+  Wind,
+  Sprout,
+  HeartHandshake,
+  Users,
+  Sun,
+  House,
+  ClipboardPlus,
+  ChartNoAxesCombined,
+  Settings2,
+  type LucideIcon,
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { HealthRecord, HealthWeek } from "../../shared/health";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request } from "./api";
 import DatePicker from "./DatePicker";
 import HealthEditor, { type HealthEditorTarget } from "./HealthEditor";
-import { healthLabels, recordSummary, weekOverview } from "./health";
+import HealthReport from "./HealthReport";
+import Modal from "./Modal";
+import {
+  healthLabels,
+  healthGroups,
+  defaultDaily,
+  recordsFor,
+  cardSummary,
+  dailyValue,
+  waterAmount,
+  weekOverview,
+  type HealthKind,
+} from "./health";
 
-const cards = [
-  ["sleep", MoonStar, "记下入睡和醒来时间，看看睡了多久。"],
-  ["mood", Smile, "此刻心情怎么样？记下影响你的事。"],
-  ["meal", Utensils, "记下这顿吃了什么、喝了多少水。"],
-] as const;
+const cards: Record<HealthKind, [LucideIcon, string, string]> = {
+  sleep: [MoonStar, "睡眠", "记下入睡和醒来时间，看看睡了多久。"],
+  mood: [Smile, "心情", "此刻心情怎么样？记下影响你的事。"],
+  meal: [Utensils, "饮食", "记录餐次、食物和随餐饮水。"],
+  exercise: [Footprints, "运动", "记下运动类型、时长和强度。"],
+  body: [Activity, "身体", "记录精力、身体感受或身高、体重、血压等指标。"],
+  water: [Droplets, "饮水", "随时记一杯水，自动合计随餐饮水。"],
+  stress: [Wind, "压力", "记录压力来源和帮助你放松的方式。"],
+  growth: [Sprout, "成长", "回顾目标、学习收获和生活满意度。"],
+  relationship: [HeartHandshake, "相处", "记下与家人、朋友或同事的互动。"],
+  connection: [Users, "连接", "此刻是否有归属感？有没有人可以倾诉？"],
+  habit: [Sun, "习惯", "记录饮酒、久坐、用眼、户外活动和个人卫生。"],
+  environment: [House, "环境", "空气、噪声和居住环境对你有什么影响？"],
+  prevention: [
+    ClipboardPlus,
+    "预防",
+    "记录疾病、就诊、用药、体检报告摘要和疫苗。",
+  ],
+};
+const dailyKey = "health.daily";
+const allKinds = Object.keys(healthLabels) as HealthKind[];
+function readDaily(): HealthKind[] {
+  try {
+    const keys = localStorage.getItem(dailyKey)?.split(",") ?? [];
+    const daily = keys.filter((key): key is HealthKind =>
+      allKinds.some((k) => k === key),
+    );
+    if (daily.length && daily.length <= 6) return daily;
+  } catch {
+    /* Browser storage may be disabled. */
+  }
+  return defaultDaily;
+}
 
+function HealthSettings({
+  initial,
+  onSave,
+  onClose,
+}: {
+  initial: HealthKind[];
+  onSave: (next: HealthKind[]) => void;
+  onClose: () => void;
+}) {
+  const [selected, setSelected] = useState(initial);
+  return (
+    <Modal title="健康设置" onClose={onClose}>
+      <div className="editor-form health-editor">
+        <p>每日健康 · 常用卡片（{selected.length}/6）</p>
+        <p className="mt-1 mb-4 text-sm text-muted-foreground">
+          选择 1～6 项显示在本机。其他记录仍可在四个分组中查看。
+        </p>
+        <ToggleGroup
+          multiple
+          variant="outline"
+          value={selected}
+          onValueChange={(next) => setSelected(next as HealthKind[])}
+          aria-label="常用卡片"
+          className="flex-wrap"
+        >
+          {allKinds.map((k) => (
+            <ToggleGroupItem
+              key={k}
+              value={k}
+              disabled={selected.length >= 6 && !selected.includes(k)}
+            >
+              {healthLabels[k]}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <footer className="modal-footer">
+          <Button
+            className="mr-auto"
+            variant="ghost"
+            onClick={() => setSelected(defaultDaily)}
+          >
+            恢复默认
+          </Button>
+          <Button variant="outline" onClick={onClose}>
+            取消
+          </Button>
+          <Button disabled={!selected.length} onClick={() => onSave(selected)}>
+            保存
+          </Button>
+        </footer>
+      </div>
+    </Modal>
+  );
+}
 function weekday(date: string) {
   return "周" + "日一二三四五六"[new Date(date).getUTCDay()];
 }
 
 function HealthCards({
   date,
+  kinds,
   items,
   onOpen,
 }: {
   date: string;
+  kinds: HealthKind[];
   items: HealthRecord[];
   onOpen: (target: HealthEditorTarget) => void;
 }) {
   return (
-    <div className="health-cards">
-      {cards.map(([kind, Icon, prompt]) => {
-        const records = items.filter((item) => item.kind === kind);
+    <div className="health-cards" data-count={kinds.length}>
+      {kinds.map((kind) => {
+        const [Icon, , prompt] = cards[kind];
+        const combineWater = kind === "meal" && !kinds.includes("water");
+        const records = combineWater
+          ? items.filter(
+              (item) => item.kind === "meal" || item.kind === "water",
+            )
+          : recordsFor(items, kind);
         const sleep = kind === "sleep" ? records[0] : undefined;
         const label = healthLabels[kind];
         const ActionIcon = sleep ? Pencil : Plus;
@@ -60,20 +176,41 @@ function HealthCards({
                 {sleep ? "编辑" : "记录"}
               </Button>
             </header>
+            {combineWater && (
+              <div className="health-water-line">
+                <span>
+                  饮水 ·{" "}
+                  {recordsFor(items, "water").length
+                    ? waterAmount(items) + " ml"
+                    : "未记录"}
+                </span>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onOpen({ kind: "water", date })}
+                >
+                  <Droplets data-icon="inline-start" />
+                  记饮水
+                </Button>
+              </div>
+            )}
+            {kind === "water" && records.length > 0 && (
+              <span>当日合计 {waterAmount(items)} ml</span>
+            )}
             {records.length === 0 && (
               <Empty className="items-start p-0 text-left">
                 <EmptyDescription>{prompt}</EmptyDescription>
               </Empty>
             )}
             {records.map((item) => {
-              const { title, detail, notes } = recordSummary(item);
+              const { title, detail, notes } = cardSummary(kind, item);
               const extra = notes.filter(Boolean).join(" · ");
               return (
                 <button
                   key={item.id}
                   type="button"
                   className="health-entry"
-                  onClick={() => onOpen({ kind, date, item })}
+                  onClick={() => onOpen({ kind: item.kind, date, item })}
                 >
                   <strong>{title}</strong>
                   <span>{detail}</span>
@@ -93,8 +230,17 @@ export default function HealthPage({
   onNotify,
 }: {
   onUnauthorized: () => void;
-  onNotify: (message: string) => void;
+  onNotify: (message: string, error?: boolean) => void;
 }) {
+  const [daily, setDaily] = useState(readDaily);
+  const [group, setGroup] = useState("每日健康");
+  const [settings, setSettings] = useState(false);
+  const [report, setReport] = useState(false);
+  const groups: Record<string, HealthKind[]> = {
+    每日健康: daily,
+    ...healthGroups,
+  };
+  const kinds = groups[group];
   const [today, setToday] = useState(() => beijingDate());
   const [selection, setSelection] = useState<{ date: string; end: string }>();
   const [week, setWeek] = useState<HealthWeek>();
@@ -149,6 +295,37 @@ export default function HealthPage({
   return (
     <section className="health-page" aria-label="健康">
       <h1>健康</h1>
+      <div className="health-toolbar">
+        <ToggleGroup
+          className="flex-wrap"
+          variant="outline"
+          spacing={1}
+          aria-label="健康分组"
+          value={[group]}
+          onValueChange={([next]) => {
+            if (next) setGroup(next);
+          }}
+        >
+          {Object.keys(groups).map((name) => (
+            <ToggleGroupItem key={name} value={name} aria-label={name}>
+              <span>
+                {name.slice(0, 2)}
+                <span>{name.slice(2)}</span>
+              </span>
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <div className="flex gap-2">
+          <Button size="sm" variant="outline" onClick={() => setReport(true)}>
+            <ChartNoAxesCombined data-icon="inline-start" />
+            健康趋势
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => setSettings(true)}>
+            <Settings2 data-icon="inline-start" />
+            健康设置
+          </Button>
+        </div>
+      </div>
       {error ? (
         <Alert variant="destructive">
           <AlertDescription>
@@ -171,33 +348,53 @@ export default function HealthPage({
             <div className="health-week">
               <div>
                 <span>日期</span>
-                <span>睡眠</span>
-                <span>心情</span>
-                <span>饮食</span>
+                {kinds.map((k) => (
+                  <span key={k}>
+                    {cards[k][1]}
+                    {k === "exercise" ? "(分)" : k === "water" ? "(ml)" : ""}
+                  </span>
+                ))}
               </div>
-              {days.map(({ date, sleep, mood, meals }) => (
-                <button
-                  key={date}
-                  type="button"
-                  aria-pressed={date === selected}
-                  onClick={() => choose(date)}
-                  aria-label={`${date} ${weekday(date)}，睡眠${sleep?.label ?? "未记录"}，心情${mood ?? "未记录"}，饮食${meals ? meals + "次" : "未记录"}`}
-                >
-                  <strong>
-                    {date === today ? (
-                      "今天"
-                    ) : (
-                      <>
-                        {Number(date.slice(-2))}
-                        <span> {weekday(date)}</span>
-                      </>
-                    )}
-                  </strong>
-                  <span>{sleep?.compact ?? "—"}</span>
-                  <span>{mood ?? "—"}</span>
-                  <span>{meals ? meals + " 次" : "—"}</span>
-                </button>
-              ))}
+              {days.map(({ date, items }) => {
+                const values = kinds.map((k) => dailyValue(items, k));
+                return (
+                  <button
+                    key={date}
+                    type="button"
+                    aria-pressed={date === selected}
+                    onClick={() => choose(date)}
+                    aria-label={[
+                      date + " " + weekday(date),
+                      ...kinds.map(
+                        (k, i) =>
+                          cards[k][1] +
+                          (values[i] === "—"
+                            ? "未记录"
+                            : values[i] +
+                              (k === "water"
+                                ? "毫升"
+                                : k === "exercise"
+                                  ? "分钟"
+                                  : "")),
+                      ),
+                    ].join("，")}
+                  >
+                    <strong>
+                      {date === today ? (
+                        "今天"
+                      ) : (
+                        <>
+                          {Number(date.slice(-2))}
+                          <span> {weekday(date)}</span>
+                        </>
+                      )}
+                    </strong>
+                    {values.map((v, i) => (
+                      <span key={kinds[i]}>{v}</span>
+                    ))}
+                  </button>
+                );
+              })}
             </div>
           </section>
           <div className="health-date">
@@ -216,6 +413,7 @@ export default function HealthPage({
             )}
           </div>
           <HealthCards
+            kinds={kinds}
             date={selected}
             items={current.items}
             onOpen={setTarget}
@@ -225,6 +423,40 @@ export default function HealthPage({
         <div className="statistics-loading" role="status">
           正在读取健康记录…
         </div>
+      )}
+      {settings && (
+        <HealthSettings
+          initial={daily}
+          onClose={() => setSettings(false)}
+          onSave={(next) => {
+            try {
+              localStorage.setItem(dailyKey, next.join(","));
+            } catch {
+              onNotify("无法保存本机偏好，请检查浏览器设置", true);
+              return;
+            }
+            setDaily(next);
+            setSettings(false);
+            setGroup("每日健康");
+            onNotify("已更新每日健康");
+          }}
+        />
+      )}
+      {report && (
+        <HealthReport
+          date={selected}
+          today={today}
+          onClose={() => setReport(false)}
+          onUnauthorized={onUnauthorized}
+          onVisit={(date, kind) => {
+            setReport(false);
+            choose(date);
+            setGroup(
+              Object.keys(groups).find((name) => groups[name].includes(kind)) ??
+                "身体健康",
+            );
+          }}
+        />
       )}
       {target && (
         <HealthEditor

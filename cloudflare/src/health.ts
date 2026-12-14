@@ -1,3 +1,4 @@
+import { isDimension, validateDimension } from "../../shared/healthDimensions";
 import {
   dreams,
   energyLevels,
@@ -58,6 +59,11 @@ function note(value: unknown) {
 }
 
 function details(body: Record<string, unknown>, time: string): HealthDetails {
+  if (isDimension(body.kind)) {
+    const result = validateDimension(body.kind, body.values);
+    if (result.error !== undefined) return bad(result.error);
+    return { kind: body.kind, values: result.values };
+  }
   switch (body.kind) {
     case "sleep": {
       const bedtime = clock(body.bedtime);
@@ -107,11 +113,20 @@ export async function healthRoute(
   const { method } = request;
   if (!path && method === "GET") {
     const end = recordDate(url.searchParams.get("end") ?? today, today);
+    const period = url.searchParams.get("period") ?? "week";
+    const start =
+      period === "year"
+        ? end.slice(0, 4) + "-01-01"
+        : period === "month"
+          ? end.slice(0, 7) + "-01"
+          : period === "week"
+            ? addDays(end, -6)
+            : bad("请选择有效周期");
     const rows = await db
       .prepare(
         "SELECT id, date, time, kind, details, version FROM health_records WHERE date BETWEEN ? AND ? ORDER BY date, time, id",
       )
-      .bind(addDays(end, -6), end)
+      .bind(start, end)
       .all<{
         id: number;
         date: string;
@@ -139,6 +154,7 @@ export async function healthRoute(
   } else if ((!path && method === "POST") || (id && method === "PUT")) {
     const body = await input(request, [
       "kind",
+      "values",
       "date",
       "time",
       "bedtime",

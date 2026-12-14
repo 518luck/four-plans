@@ -9,6 +9,7 @@ import {
   FieldDescription,
   FieldTitle,
 } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
 import { Input } from "@/components/ui/input";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
@@ -25,6 +26,12 @@ import {
   type HealthDetails,
   type HealthRecord,
 } from "../../shared/health";
+import {
+  dimensionFields,
+  validateDimension,
+  type DimensionDetails,
+  type HealthField,
+} from "../../shared/healthDimensions";
 import { beijingTime } from "../../shared/chatSchedule.mts";
 import { ApiError, jsonBody, request } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
@@ -66,6 +73,77 @@ function Choices({
   );
 }
 
+function DimensionFields({
+  data,
+  onChange,
+}: {
+  data: DimensionDetails;
+  onChange: (next: DimensionDetails) => void;
+}) {
+  const fields: HealthField[] = dimensionFields[data.kind];
+  return (
+    <>
+      {fields.map(({ key, label, options, unit, decimal, hint, required }) => {
+        const value = data.values[key] ?? "";
+        const update = (next: string | number) =>
+          onChange({ ...data, values: { ...data.values, [key]: next } });
+        if (options)
+          return (
+            <Choices
+              key={key}
+              label={label + (required ? "" : "（选填）")}
+              options={options}
+              value={String(value)}
+              onChange={([next = ""]) => update(next)}
+            />
+          );
+        const id = "health-" + key;
+        const caption = label + (unit ? "（" + unit + "）" : "");
+        return (
+          <Field key={key}>
+            <FieldLabel htmlFor={id}>
+              {caption}
+              {!required && "（选填）"}
+            </FieldLabel>
+            {unit ? (
+              <Input
+                id={id}
+                type="number"
+                min={decimal ? 0 : 1}
+                max={key === "minutes" ? 1440 : undefined}
+                step={decimal ? "any" : 1}
+                inputMode={decimal ? "decimal" : "numeric"}
+                required={required}
+                value={value}
+                onChange={(e) =>
+                  update(e.target.value === "" ? "" : Number(e.target.value))
+                }
+              />
+            ) : key === "note" || key === "reflection" ? (
+              <Textarea
+                id={id}
+                value={value}
+                maxLength={HEALTH_TEXT_LIMIT}
+                placeholder={hint}
+                onChange={(e) => update(e.target.value)}
+              />
+            ) : (
+              <Input
+                id={id}
+                value={value}
+                maxLength={HEALTH_TEXT_LIMIT}
+                required={required}
+                placeholder={hint}
+                onChange={(e) => update(e.target.value)}
+              />
+            )}
+          </Field>
+        );
+      })}
+    </>
+  );
+}
+
 export type HealthEditorTarget = {
   kind: HealthRecord["kind"];
   date: string;
@@ -104,6 +182,8 @@ function initialDetails(
         fullness: "",
         waterMl: null,
       };
+    default:
+      return { kind, values: {} };
   }
 }
 
@@ -142,6 +222,10 @@ export default function HealthEditor({
   async function save(remove = false) {
     if (saving) return;
     if (!remove) {
+      if ("values" in data) {
+        const { error } = validateDimension(data.kind, data.values);
+        if (error) return setError(error);
+      }
       if (data.kind === "sleep" && data.bedtime === time)
         return setError("入睡和醒来时间不能相同");
       if (data.kind === "mood" && !data.mood) return setError("请选择此刻心情");
@@ -215,6 +299,32 @@ export default function HealthEditor({
               onChange={setDate}
               disabled={saving}
             />
+            {"values" in data && (
+              <>
+                {timeField("记录时间", time, setTime)}
+                {data.kind === "body" && (
+                  <FieldDescription>
+                    按需填写身体感受或测量值，至少一项。
+                  </FieldDescription>
+                )}
+                {data.kind === "connection" && (
+                  <FieldDescription>
+                    可以单独记录孤独感或归属感，也可以写下今天的经历。
+                  </FieldDescription>
+                )}
+                {data.kind === "growth" && (
+                  <FieldDescription>
+                    选一项或写下自己的想法即可。
+                  </FieldDescription>
+                )}
+                {data.kind === "water" && (
+                  <FieldDescription>
+                    随餐已记录的饮水量会自动计入当天，不用重复填写。
+                  </FieldDescription>
+                )}
+                <DimensionFields data={data} onChange={setData} />
+              </>
+            )}
             {data.kind === "sleep" && duration && (
               <>
                 <FieldGroup className="grid grid-cols-2">

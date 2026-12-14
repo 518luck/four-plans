@@ -2779,13 +2779,13 @@ number-flow-react {
 }
 .health-week {
   display: grid;
-  grid-template-columns: 54px repeat(7, minmax(0, 1fr));
+  grid-template-columns: 64px repeat(7, minmax(0, 1fr));
   gap: 5px;
   color: var(--secondary);
 }
 .health-week > * {
   display: grid;
-  grid-template-rows: repeat(4, 32px);
+  grid-auto-rows: 29px;
   align-items: center;
   padding-block: 5px;
 }
@@ -2862,17 +2862,119 @@ number-flow-react {
   color: var(--health-green);
   font-size: 13px;
 }
+.health-toolbar,
+.health-water-line,
+.health-report header,
+.health-history {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.health-toolbar {
+  margin-bottom: 14px;
+}
+.health-water-line {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.health-icon:is([data-kind="exercise"], [data-kind="stress"], [data-kind="habit"]) {
+  background: linear-gradient(145deg, #f9af76, #cc6063);
+}
+.health-icon:is([data-kind="body"], [data-kind="relationship"], [data-kind="prevention"]) {
+  background: linear-gradient(145deg, #ef9bad, #cc547a);
+}
+.health-icon:is([data-kind="water"], [data-kind="connection"]) {
+  background: linear-gradient(145deg, #62cedd, #3279ce);
+}
+.health-icon:is([data-kind="growth"], [data-kind="environment"]) {
+  background: linear-gradient(145deg, #73ce96, #3b9966);
+}
+.health-report {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  padding: 18px 20px;
+  gap: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.health-report p,
+.health-history span {
+  color: var(--secondary);
+  font-size: 13px;
+}
+.health-compare {
+  display: grid;
+  grid-template-columns: repeat(2,minmax(0,1fr));
+  gap: 8px;
+}
+.health-compare strong {
+  padding-inline: 8px;
+  font-size: 20px;
+  font-weight: 600;
+}
+.health-table [data-slot="table-container"] {
+  max-height: 34dvh;
+}
+.health-table tr {
+  border-color: var(--border);
+}
+.health-table thead {
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+}
+.health-history {
+  padding-block: 8px;
+  border-top: 1px solid var(--border);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.health-history strong {
+  font-weight: 500;
+}
+.health-history:hover {
+  background: var(--surface-muted);
+}
+@media (width < 480px) {
+  .health-report {
+    padding-inline: 12px;
+  }
+  .health-table :is(th,td) {
+    padding-inline: 4px;
+    font-size: 12px;
+  }
+}
+@container health (width >= 720px) {
+  .health-cards:is([data-count="2"], [data-count="4"]) {
+    grid-template-columns: repeat(2, minmax(0,1fr));
+  }
+  .health-cards[data-count="1"] {
+    grid-template-columns: minmax(0,1fr);
+  }
+}
 @container health (width < 720px) {
   .health-cards {
     grid-template-columns: minmax(0, 1fr);
   }
   .health-week {
-    grid-template-columns: 40px repeat(7, minmax(0, 1fr));
+    grid-template-columns: 54px repeat(7, minmax(0, 1fr));
     gap: 2px;
     font-size: 13px;
   }
 }
 @container health (width < 490px) {
+  .health-toolbar [data-slot="toggle-group"] {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+  .health-toolbar [data-slot="toggle-group-item"] span span {
+    display: none;
+  }
+  .health-toolbar > div:last-child {
+    margin-left: auto;
+  }
   .health-overview {
     padding: 12px 6px;
   }
@@ -2883,7 +2985,7 @@ number-flow-react {
     font-size: 12px;
   }
   .health-week {
-    grid-template-columns: 32px repeat(7, minmax(0, 1fr));
+    grid-template-columns: 48px repeat(7, minmax(0, 1fr));
     gap: 0;
     font-size: 12px;
   }
@@ -3924,7 +4026,7 @@ number-flow-react {
 .savings-icon[data-kind="income"] {
   color: var(--savings-green);
 }
-:is(.savings-editor, .health-editor)
+:is(.savings-editor, .health-editor, .health-toolbar)
   [data-slot="toggle-group-item"][aria-pressed="true"] {
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
   color: var(--accent);

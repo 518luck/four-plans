@@ -1,3 +1,4 @@
+import type { DimensionDetails } from "./healthDimensions.ts";
 export const sleepQualities = ["很差", "较差", "一般", "不错", "很好"];
 export const dreams = ["没印象", "做了梦", "做噩梦"];
 export const energyLevels = ["疲惫", "一般", "精神好"];
@@ -37,6 +38,7 @@ export const fullnessLevels = ["没吃饱", "刚刚好", "吃撑了"];
 export const HEALTH_TEXT_LIMIT = 300;
 
 export type HealthDetails =
+  | DimensionDetails
   | {
       kind: "sleep";
       bedtime: string;
