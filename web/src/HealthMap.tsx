@@ -1,7 +1,13 @@
 import { ChevronRight, Pencil, Plus } from "lucide-react";
+import type { HealthRecord } from "../../shared/health";
 import { healthSections, type HealthView } from "./SidebarQuickRail";
 import bodyImage from "./assets/health-body.webp";
-import { healthGroups, healthLabels, type HealthKind } from "./health";
+import {
+  dailySummary,
+  healthGroups,
+  healthLabels,
+  type HealthKind,
+} from "./health";
 
 const prompts = {
   sleep: "定时起床，睡足觉",
@@ -19,51 +25,35 @@ const prompts = {
 } satisfies Record<Exclude<HealthKind, "water">, string>;
 
 export default function HealthMap({
-  hasSleep,
+  items,
   onGroup,
   onRecord,
 }: {
-  hasSleep: boolean;
+  items: HealthRecord[];
   onGroup: (view: HealthView) => void;
   onRecord: (kind: HealthKind) => void;
 }) {
   return (
     <div className="health-map">
-      <div className="health-figure" aria-hidden="true">
-        <svg viewBox="0 0 400 460" preserveAspectRatio="none" fill="none">
-          <g stroke="currentColor">
-            <circle
-              cx="200"
-              cy="220"
-              r="185"
-              opacity=".2"
-              strokeDasharray="2 6"
-            />
-            <circle cx="200" cy="220" r="165" opacity=".22" />
-            <circle cx="200" cy="220" r="128" opacity=".13" />
-            <ellipse cx="200" cy="438" rx="94" ry="12" opacity=".24" />
-            <ellipse cx="200" cy="438" rx="69" ry="8" opacity=".36" />
-          </g>
-        </svg>
-        <img src={bodyImage} alt="" />
-      </div>
+      <img className="health-figure" src={bodyImage} alt="" />
       {healthSections.map(([view, name, Icon]) => {
         const kinds = healthGroups[name];
         return (
           <section key={name} data-group={name} aria-label={name}>
-            <h3>
+            <h2>
               <button
                 type="button"
                 aria-label={"查看" + name + "记录"}
                 onClick={() => onGroup(view)}
               >
-                <Icon size={22} aria-hidden="true" />
+                <Icon size={19} aria-hidden="true" />
                 {name}
                 <ChevronRight size={16} aria-hidden="true" />
               </button>
-            </h3>
+            </h2>
             {kinds.map((kind) => {
-              const edit = kind === "sleep" && hasSleep;
+              const summary = dailySummary(items, kind);
+              const edit = kind === "sleep" && summary !== undefined;
               const Action = edit ? Pencil : Plus;
               const label = healthLabels[kind];
               return (
@@ -72,11 +62,13 @@ export default function HealthMap({
                   className="health-dimension"
                   key={kind}
                   aria-label={(edit ? "编辑" : "记录") + label}
-                  aria-description={prompts[kind]}
+                  aria-description={summary ?? prompts[kind]}
                   onClick={() => onRecord(kind)}
                 >
                   <strong>{label}</strong>
-                  <span>{prompts[kind]}</span>
+                  <span className={summary ? "health-value" : undefined}>
+                    {summary ?? prompts[kind]}
+                  </span>
                   <Action size={15} aria-hidden="true" />
                 </button>
               );

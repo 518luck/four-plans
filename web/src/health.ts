@@ -123,6 +123,15 @@ export function dailyValue(items: HealthRecord[], kind: HealthKind) {
       return records.length + " 次";
   }
 }
+
+export function dailySummary(items: HealthRecord[], kind: HealthKind) {
+  const value = dailyValue(items, kind);
+  if (value === "—") return;
+  if (kind === "water") return value + " ml";
+  if (kind === "exercise") return value + " 分钟";
+  return value;
+}
+
 export function sleepDuration(bedtime: string, wake: string) {
   const total = sleepMinutes(bedtime, wake);
   const hours = Math.floor(total / 60);

@@ -43,6 +43,7 @@ import {
   defaultDaily,
   recordsFor,
   cardSummary,
+  dailySummary,
   dailyValue,
   waterAmount,
   weekOverview,
@@ -341,9 +342,10 @@ export default function HealthPage({
     });
   }
   return (
-    <section className="health-page" aria-label="健康">
+    <section className="health-page" data-view={view} aria-label="健康">
       <div className="health-toolbar">
         <h1>{group}</h1>
+        {view === "health" && datePicker}
         <div className="flex gap-2">
           <Button size="sm" variant="outline" onClick={() => setReport(true)}>
             <ChartNoAxesCombined data-icon="inline-start" />
@@ -366,44 +368,30 @@ export default function HealthPage({
         </Alert>
       ) : current && view === "health" ? (
         <>
-          <section className="health-atlas">
-            <header>
-              <h2>人体健康图</h2>
-              <span>4 大要求 · 12 个维度</span>
-              {datePicker}
-            </header>
-            <HealthMap
-              hasSleep={!!sleep}
-              onGroup={onNavigate}
-              onRecord={record}
-            />
-            <div className="health-shortcuts">
-              <h3>快捷记录</h3>
-              {daily.map((kind) => {
-                const [Icon, label] = cards[kind];
-                const value = dailyValue(current.items, kind);
-                const unit =
-                  kind === "water" ? " ml" : kind === "exercise" ? " 分钟" : "";
-                return (
-                  <Button
-                    key={kind}
-                    size="sm"
-                    variant="outline"
-                    onClick={() => record(kind)}
-                  >
-                    <Icon data-icon="inline-start" />
-                    {label}
-                    {value !== "—" && (
-                      <span>
-                        {value}
-                        {unit}
-                      </span>
-                    )}
-                  </Button>
-                );
-              })}
-            </div>
-          </section>
+          <HealthMap
+            items={current.items}
+            onGroup={onNavigate}
+            onRecord={record}
+          />
+          <div className="health-shortcuts">
+            <h2>快捷记录</h2>
+            {daily.map((kind) => {
+              const [Icon, label] = cards[kind];
+              const summary = dailySummary(current.items, kind);
+              return (
+                <Button
+                  key={kind}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => record(kind)}
+                >
+                  <Icon data-icon="inline-start" />
+                  {label}
+                  {summary && <span>{summary}</span>}
+                </Button>
+              );
+            })}
+          </div>
           {current.items.length > 0 && (
             <section className="health-day">
               <h2>当日记录</h2>

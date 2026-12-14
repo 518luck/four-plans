@@ -7,6 +7,7 @@ import {
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  dailySummary,
   dailyValue,
   healthGroups,
   recordsFor,
@@ -54,6 +55,18 @@ test("seven days include leap day, missing values, latest mood and all meals", (
     "2025-12-27",
   );
 });
+test("daily summaries omit missing values and include units for recorded totals", () => {
+  const items = [
+    { kind: "meal", waterMl: 0 },
+    { kind: "exercise", values: { minutes: 25 } },
+    { kind: "exercise", values: { minutes: 30 } },
+  ];
+  assert.equal(dailySummary(items, "sleep"), undefined);
+  assert.equal(dailySummary(items, "meal"), "1 次");
+  assert.equal(dailySummary(items, "water"), "0 ml");
+  assert.equal(dailySummary(items, "exercise"), "55 分钟");
+});
+
 test("card details distinguish zero awakenings and water from blank optional fields", () => {
   const sleep = {
     kind: "sleep",
