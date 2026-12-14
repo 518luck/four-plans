@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
+import { ArrowLeft, Settings } from "lucide-react";
 import { createPortal } from "react-dom";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import type { SavingsState } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request } from "./api";
@@ -29,7 +29,7 @@ export default function SavingsPage({
   onNotify: (message: string) => void;
 }) {
   const desktop = useMediaQuery("(width > 900px)", { noSsr: true });
-  const [tab, setTab] = useState("entry");
+  const [showSettings, setShowSettings] = useState(false);
   const [today, setToday] = useState(() => beijingDate());
   const [selected, setSelected] = useState("");
   const [data, setData] = useState<SavingsState>();
@@ -79,106 +79,107 @@ export default function SavingsPage({
     if (nextMonth) chooseMonth(nextMonth);
     reload();
   }
+  const ViewIcon = showSettings ? ArrowLeft : Settings;
   const controls = (
     <div className="savings-heading">
       {!desktop && <h1>攒钱</h1>}
-      <TabsList aria-label="攒钱视图" className="h-9">
-        <TabsTrigger value="entry">记账</TabsTrigger>
-        <TabsTrigger value="settings">设置</TabsTrigger>
-      </TabsList>
+      <Button
+        variant="outline"
+        size="sm"
+        className="min-w-25"
+        onClick={() => setShowSettings(!showSettings)}
+      >
+        <ViewIcon data-icon="inline-start" />
+        {showSettings ? "返回记账" : "设置"}
+      </Button>
     </div>
   );
   return (
     <section aria-label="攒钱" className="savings-page">
-      <Tabs
-        value={tab}
-        onValueChange={(value) => setTab(String(value))}
-        className="gap-0"
-      >
-        {desktop && headerContainer
-          ? createPortal(controls, headerContainer)
-          : controls}
-        {error ? (
-          <Alert variant="destructive">
-            <AlertDescription>
-              {error}
-              <Button size="sm" variant="ghost" onClick={reload}>
-                重新读取
-              </Button>
-            </AlertDescription>
-          </Alert>
-        ) : state && summary ? (
-          <SavingsLedger
-            key={month}
-            entries={state.entries}
-            today={today}
-            defaultDate={defaultDate}
-            onSaved={refreshMonth}
-            onUnauthorized={onUnauthorized}
-            onDelete={(item) =>
-              setEditor({ type: "entries", item, remove: true })
-            }
-            onEdit={(item) => setEditor({ type: "entries", item })}
-            onStartEntry={() => setTab("entry")}
-            pending={
-              <PendingExpenses
-                state={state}
-                onAdd={() => setEditor({ type: "rules" })}
-                onUnauthorized={onUnauthorized}
-                onConflict={reload}
-                onSaved={() => {
-                  reload();
-                  onNotify("已确认入账");
-                }}
+      {desktop && headerContainer
+        ? createPortal(controls, headerContainer)
+        : controls}
+      {error ? (
+        <Alert variant="destructive">
+          <AlertDescription>
+            {error}
+            <Button size="sm" variant="ghost" onClick={reload}>
+              重新读取
+            </Button>
+          </AlertDescription>
+        </Alert>
+      ) : state && summary ? (
+        <SavingsLedger
+          key={month}
+          entries={state.entries}
+          today={today}
+          defaultDate={defaultDate}
+          onSaved={refreshMonth}
+          onUnauthorized={onUnauthorized}
+          onDelete={(item) =>
+            setEditor({ type: "entries", item, remove: true })
+          }
+          onEdit={(item) => setEditor({ type: "entries", item })}
+          showSettings={showSettings}
+          onStartEntry={() => setShowSettings(false)}
+          pending={
+            <PendingExpenses
+              state={state}
+              onAdd={() => setEditor({ type: "rules" })}
+              onUnauthorized={onUnauthorized}
+              onConflict={reload}
+              onSaved={() => {
+                reload();
+                onNotify("已确认入账");
+              }}
+            />
+          }
+          chart={
+            <SpendingChart
+              month={month}
+              today={today}
+              expenses={state.monthlyExpenses}
+              onMonthChange={chooseMonth}
+            />
+          }
+          overview={<MonthOverview summary={summary} />}
+          settings={
+            <>
+              <SavingsRules
+                rules={state.rules}
+                onOpen={(item) => setEditor({ type: "rules", item })}
               />
-            }
-            chart={
-              <SpendingChart
-                month={month}
+              <SalaryClock
+                summary={summary}
+                salary={state.salary}
                 today={today}
-                expenses={state.monthlyExpenses}
-                onMonthChange={chooseMonth}
+                onSetup={() =>
+                  setEditor({
+                    type: "salary",
+                    item: state.salary ?? undefined,
+                  })
+                }
+                onRecord={(date) =>
+                  setEditor({
+                    type: "entries",
+                    date: date || defaultDate,
+                    salaryCents: summary.salaryCents,
+                  })
+                }
               />
-            }
-            overview={<MonthOverview summary={summary} />}
-            settings={
-              <>
-                <SavingsRules
-                  rules={state.rules}
-                  onOpen={(item) => setEditor({ type: "rules", item })}
-                />
-                <SalaryClock
-                  summary={summary}
-                  salary={state.salary}
-                  today={today}
-                  onSetup={() =>
-                    setEditor({
-                      type: "salary",
-                      item: state.salary ?? undefined,
-                    })
-                  }
-                  onRecord={(date) =>
-                    setEditor({
-                      type: "entries",
-                      date: date || defaultDate,
-                      salaryCents: summary.salaryCents,
-                    })
-                  }
-                />
-                <SavingsAssets
-                  assets={state.assets}
-                  onOpen={(item) => setEditor({ type: "assets", item })}
-                />
-                <SpendingCategories summary={summary} />
-              </>
-            }
-          />
-        ) : (
-          <div className="statistics-loading" role="status">
-            正在读取账本…
-          </div>
-        )}
-      </Tabs>
+              <SavingsAssets
+                assets={state.assets}
+                onOpen={(item) => setEditor({ type: "assets", item })}
+              />
+              <SpendingCategories summary={summary} />
+            </>
+          }
+        />
+      ) : (
+        <div className="statistics-loading" role="status">
+          正在读取账本…
+        </div>
+      )}
       {editor && (
         <SavingsEditor
           target={editor}

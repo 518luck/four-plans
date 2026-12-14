@@ -1,6 +1,5 @@
 import { useRef, useState, type ReactNode } from "react";
 import { Plus, Trash2 } from "lucide-react";
-import { TabsContent } from "@/components/ui/tabs";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import type { SavingsEntry } from "../../shared/contracts";
@@ -21,6 +20,7 @@ export default function SavingsLedger({
   chart,
   overview,
   settings,
+  showSettings,
   onStartEntry,
   entries,
   today,
@@ -34,6 +34,7 @@ export default function SavingsLedger({
   chart: ReactNode;
   overview: ReactNode;
   settings: ReactNode;
+  showSettings: boolean;
   onStartEntry: () => void;
   entries: SavingsEntry[];
   today: string;
@@ -125,7 +126,7 @@ export default function SavingsLedger({
 
   return (
     <>
-      <TabsContent value="entry" keepMounted className="savings-entry-panel">
+      <div hidden={showSettings} className="savings-entry-panel">
         <div className="savings-grid savings-dashboard">
           <div className="savings-ledger flex min-w-0 flex-col">
             <SavingsQuickEntry
@@ -155,8 +156,8 @@ export default function SavingsLedger({
           {chart}
           <div className="savings-summary min-w-0">{overview}</div>
         </div>
-      </TabsContent>
-      <TabsContent value="settings">
+      </div>
+      {showSettings && (
         <div className="savings-grid">
           <section className="savings-details">
             <header className="flex items-center justify-between gap-2">
@@ -239,7 +240,7 @@ export default function SavingsLedger({
           </section>
           <div className="savings-summary min-w-0">{settings}</div>
         </div>
-      </TabsContent>
+      )}
     </>
   );
 }

@@ -3229,11 +3229,8 @@ summary {
   }
 }
 @container savings (width >= 840px) {
-  .savings-page > [data-slot="tabs"]:has(.savings-entry-panel:not([hidden])) {
-    height: 100%;
-  }
   .savings-entry-panel {
-    min-height: 0;
+    height: 100%;
   }
   @media (height < 780px) {
     .savings-quick [data-slot="field-group"] {
