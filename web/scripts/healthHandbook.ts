@@ -41,23 +41,16 @@ export function handbookParagraphs(pages: Line[][]) {
   return paragraphs;
 }
 
-export async function readHandbook(data: ArrayBuffer, signal: AbortSignal) {
-  const [pdf, { default: worker }] = await Promise.all([
-    import("pdfjs-dist"),
-    import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
-  ]);
-  pdf.GlobalWorkerOptions.workerSrc = worker;
-  const task = pdf.getDocument({
-    data,
-    cMapUrl: "/pdfjs/cmaps/",
-    standardFontDataUrl: "/pdfjs/standard_fonts/",
-    wasmUrl: "/pdfjs/wasm/",
+export async function readHandbook(data: ArrayBuffer) {
+  const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+  const task = getDocument({
+    data: new Uint8Array(data),
+    useSystemFonts: true,
   });
   try {
     const doc = await task.promise;
     const pages: Line[][] = [];
     for (let n = 1; n <= doc.numPages; n++) {
-      signal.throwIfAborted();
       const page = await doc.getPage(n);
       const lines: Line[] = [];
       let line: Line | undefined;

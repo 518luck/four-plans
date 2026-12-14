@@ -2,12 +2,15 @@
   "name": "@four-plans/cloudflare",
   "private": true,
   "type": "module",
+  "imports": {
+    "#health-books": "./health-originals/books.json"
+  },
   "scripts": {
     "check": "tsc --noEmit",
     "test": "node --test test/*.test.mjs",
-    "dev": "wrangler dev --port 8792",
-    "deploy": "wrangler d1 migrations apply DB --remote && wrangler deploy",
-    "pretest": "node -e \"require('node:fs').mkdirSync('.wrangler/test-assets', { recursive: true })\" && wrangler deploy --dry-run --assets .wrangler/test-assets --outdir .wrangler/test-worker"
+    "dev": "node ../web/scripts/prepareHealthBooks.mjs && wrangler dev --port 8792",
+    "deploy": "node ../web/scripts/prepareHealthBooks.mjs && wrangler d1 migrations apply DB --remote && wrangler deploy",
+    "pretest": "node -e \"require('node:fs').mkdirSync('.wrangler/test-assets', { recursive: true })\" && wrangler deploy --dry-run --alias '#health-books:./test/health-books.json' --assets .wrangler/test-assets --outdir .wrangler/test-worker"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "5.20261011.1",

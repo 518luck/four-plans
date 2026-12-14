@@ -2,7 +2,8 @@ import type { HealthKind } from "./health";
 
 export type HealthTopic = Exclude<HealthKind, "water">;
 
-export const handbook = "/api/health-reading/handbook";
+export const handbook =
+  "https://www.nhc.gov.cn/xcs/c100122/202405/f251e896a50a49ff8c632b4b3da93126/files/1734001844015_12363.pdf";
 
 const mentalHealth = [
   "WHO《精神卫生》",

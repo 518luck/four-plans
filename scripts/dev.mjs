@@ -1,15 +1,13 @@
+import { prepareHealthBooks } from "../web/scripts/prepareHealthBooks.mjs";
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import {
-  root,
-  applyLocalMigrations,
-  wranglerDevArgs,
-} from "./wrangler.mjs";
+import { root, applyLocalMigrations, wranglerDevArgs } from "./wrangler.mjs";
 
 const host = process.env.HOST || "127.0.0.1";
 
 await mkdir(path.join(root, "web/dist"), { recursive: true });
+await prepareHealthBooks();
 await applyLocalMigrations();
 
 const children = [

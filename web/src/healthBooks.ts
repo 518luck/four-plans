@@ -1,46 +1,39 @@
-import type { Paragraph } from "./healthHandbook";
-
 export interface Article {
   title: string;
   date?: string;
   sections: { question?: string; body: string }[];
 }
-export type Book = Article | Paragraph[];
 
-function savedBook(url: string): Book | undefined {
-  try {
-    const value = localStorage.getItem("health.reading:" + url);
-    if (!value) return;
-    const book: Book = JSON.parse(value);
-    if (Array.isArray(book) ? book.length : book.title && book.sections.length)
-      return book;
-  } catch {
-    // 浏览器禁用本地存储时仍可在线阅读。
-  }
-}
-
-export function missingBooks(urls: Iterable<string>) {
-  return Array.from(urls).filter((url) => !savedBook(url));
-}
-
-// 后台准备和点击阅读共用下载。关闭阅读窗口不应中断资料的本地保存。
-const pending = new Map<string, Promise<Book>>();
-
-export async function localBook(url: string, download: () => Promise<Book>) {
-  const book = savedBook(url);
-  if (book) return book;
-  const current = pending.get(url);
-  if (current) return current;
-  const task = download()
-    .then((result) => {
-      try {
-        localStorage.setItem("health.reading:" + url, JSON.stringify(result));
-      } catch {
-        // 存储空间不足时返回本次内容，目录会显示仍未保存的份数。
-      }
-      return result;
-    })
-    .finally(() => pending.delete(url));
-  pending.set(url, task);
-  return task;
+export function readArticle(root: ParentNode): Article {
+  root
+    .querySelectorAll(
+      "script, style, svg, template, noscript, iframe, button, .sr-only, img, picture, video, audio",
+    )
+    .forEach((node) => node.remove());
+  const title = root.querySelector(
+    ".sf-item-header-wrapper h1, .qa-details__title, .cdc-page-title h1, main h1.splashBanner__title",
+  );
+  const date = root.querySelector(
+    ".sf-item-header-wrapper .timestamp, .qa-details__title + span, .cdc-page-title-bar time",
+  );
+  const sections = root.querySelectorAll(
+    "article.sf-detail-body-wrapper, .sf-accordion__panel, .cdc-dfe-body__top, .cdc-dfe-body__center, #content-sources, main .node__content",
+  );
+  if (
+    !title ||
+    !Array.from(sections).some((section) => section.textContent.trim())
+  )
+    throw new Error("无法识别原文");
+  return {
+    title: title.textContent.trim(),
+    date: date?.textContent.trim(),
+    sections: Array.from(sections, (section) => {
+      const question = section.querySelector(".sf-accordion__trigger-panel");
+      const answer = section.querySelector(".sf-accordion__content");
+      return {
+        question: answer ? question?.textContent.trim() : undefined,
+        body: (answer ?? section).innerHTML,
+      };
+    }),
+  };
 }

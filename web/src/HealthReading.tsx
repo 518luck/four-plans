@@ -8,19 +8,13 @@ import {
 import { ArrowDown, ArrowLeft, ChevronRight } from "lucide-react";
 import Modal from "./Modal";
 import { healthGroups, healthLabels } from "./health";
-import {
-  chineseOriginals,
-  handbook,
-  healthLibrary,
-  type HealthTopic,
-} from "./healthLibrary";
+import { handbook, healthLibrary, type HealthTopic } from "./healthLibrary";
 import { healthSections } from "./SidebarQuickRail";
 import {
   loadPublication,
   loadTranslation,
-  prepareOriginal,
+  loadLibrary,
 } from "./healthPublication";
-import { missingBooks } from "./healthBooks";
 import { ApiError } from "./api";
 
 interface ReadingProps {
@@ -229,53 +223,17 @@ function Chapter({
 export default function HealthReading({ onUnauthorized }: ReadingProps) {
   const cache = useRef<Cache>(new Map());
   const [selected, setSelected] = useState<HealthTopic>();
-  const [preparing, setPreparing] = useState(true);
-  const [missing, setMissing] = useState(
-    () => missingBooks(chineseOriginals).length,
-  );
 
   useEffect(() => {
-    if (!preparing) return;
-    let active = true;
-    const downloads = missingBooks(chineseOriginals).map(prepareOriginal);
-    Promise.allSettled(downloads).then((results) => {
-      if (!active) return;
-      if (
-        results.some(
-          (result) =>
-            result.status === "rejected" &&
-            result.reason instanceof ApiError &&
-            result.reason.status === 401,
-        )
-      )
-        onUnauthorized();
-      setMissing(missingBooks(chineseOriginals).length);
-      setPreparing(false);
+    // 预加载失败时，打开原文会重新请求并显示对应的错误。
+    loadLibrary().catch((error) => {
+      if (error instanceof ApiError && error.status === 401) onUnauthorized();
     });
-    return () => {
-      active = false;
-    };
-  }, [preparing, onUnauthorized]);
+  }, [onUnauthorized]);
 
   return (
     <section className="health-education" aria-label="健康科普">
-      <header>
-        <h2>健康科普</h2>
-        <span role="status">
-          {missing === 0 ? (
-            `${chineseOriginals.size} 份中文原文已存至本机`
-          ) : preparing ? (
-            "正在保存中文原文…"
-          ) : (
-            <>
-              {missing} 份原文未保存{" "}
-              <button type="button" onClick={() => setPreparing(true)}>
-                重试
-              </button>
-            </>
-          )}
-        </span>
-      </header>
+      <h2>健康科普</h2>
       <div>
         {healthSections.map(([, name, Icon]) => (
           <section key={name} data-group={name}>
@@ -301,10 +259,7 @@ export default function HealthReading({ onUnauthorized }: ReadingProps) {
         <Modal
           title={healthLabels[selected] + " · 健康科普"}
           wide
-          onClose={() => {
-            setSelected(undefined);
-            if (missing) setMissing(missingBooks(chineseOriginals).length);
-          }}
+          onClose={() => setSelected(undefined)}
         >
           <Chapter
             kind={selected}

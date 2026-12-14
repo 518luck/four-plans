@@ -98,7 +98,8 @@ import {
   updateRecurringPlan,
 } from "./recurringTasks";
 import { savingsRoute } from "./savings";
-import { healthRoute, readHealthSource } from "./health";
+import { healthRoute, readSelfCare } from "./health";
+import healthBooks from "#health-books";
 import { exportQuitState, quitRoute } from "./quit";
 import {
   deleteLlmProvider,
@@ -1092,12 +1093,10 @@ async function api(
     });
     return json({ status: "ok", advice });
   }
-  if (request.method === "GET" && path.startsWith("/api/health-reading/")) {
-    return readHealthSource(
-      path.slice("/api/health-reading/".length),
-      request.signal,
-    );
-  }
+  if (request.method === "GET" && path === "/api/health-reading/library")
+    return json(healthBooks);
+  if (request.method === "GET" && path === "/api/health-reading/self-care")
+    return readSelfCare(request.signal);
   if (
     path === "/api/health-records" ||
     path.startsWith("/api/health-records/")

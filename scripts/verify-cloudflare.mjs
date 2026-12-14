@@ -7,6 +7,7 @@ for (const [path, expected] of [
   ["/api/health", 200],
   ["/api/session", 200],
   ["/api/board", 401],
+  ["/api/health-reading/library", 401],
   ["/api/life-map", 401],
   ["/api/life-map/almanac", 401],
   ["/api/savings", 401],

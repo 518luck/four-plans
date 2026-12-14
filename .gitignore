@@ -12,3 +12,6 @@ cloudflare/.dev.vars
 # 界面和 API 导出的个人数据
 四格计划-[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9].json
 four-plans.json
+
+# 私人阅读资料只打包到登录后提供服务的 Worker
+/cloudflare/health-originals/

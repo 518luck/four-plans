@@ -1,8 +1,8 @@
 import { createElement, Fragment, type ReactNode } from "react";
 import { request } from "./api";
-import { readHandbook } from "./healthHandbook";
-import { chineseOriginals, handbook } from "./healthLibrary";
-import { localBook, type Article } from "./healthBooks";
+import type { Paragraph } from "../scripts/healthHandbook";
+import { chineseOriginals } from "./healthLibrary";
+import { readArticle, type Article } from "./healthBooks";
 import { compiler } from "markdown-to-jsx/react";
 
 const textTags = new Set([
@@ -74,73 +74,43 @@ function textNodes(parent: Element | DocumentFragment): ReactNode {
   });
 }
 
-function readArticle(html: string): Article {
+function parseEnglish(html: string) {
   const template = document.createElement("template");
   template.innerHTML = html;
-  const root = template.content;
-  root
-    .querySelectorAll(
-      "script, style, svg, template, noscript, iframe, button, .sr-only, img, picture, video, audio",
-    )
-    .forEach((node) => node.remove());
-  const title = root.querySelector(
-    ".sf-item-header-wrapper h1, .qa-details__title, .cdc-page-title h1, main h1.splashBanner__title",
-  );
-  const date = root.querySelector(
-    ".sf-item-header-wrapper .timestamp, .qa-details__title + span, .cdc-page-title-bar time",
-  );
-  const sections = root.querySelectorAll(
-    "article.sf-detail-body-wrapper, .sf-accordion__panel, .cdc-dfe-body__top, .cdc-dfe-body__center, #content-sources, main .node__content",
-  );
-  if (
-    !title ||
-    !Array.from(sections).some((section) => section.textContent.trim())
-  )
-    throw new Error("无法识别原文");
-  return {
-    title: title.textContent.trim(),
-    date: date?.textContent.trim(),
-    sections: Array.from(sections, (section) => {
-      const question = section.querySelector(".sf-accordion__trigger-panel");
-      const answer = section.querySelector(".sf-accordion__content");
-      return {
-        question: answer ? question?.textContent.trim() : undefined,
-        body: (answer ?? section).innerHTML,
-      };
-    }),
-  };
+  return readArticle(template.content);
 }
 
-async function downloadArticle(url: string, signal?: AbortSignal) {
+async function downloadEnglish(url: string, signal: AbortSignal) {
   if (!url.startsWith("https://"))
     return request(url, { signal, timeoutMs: 30000 }, async (response) =>
-      readArticle(await response.text()),
+      parseEnglish(await response.text()),
     );
   const response = await fetch(url, {
     credentials: "omit",
     referrerPolicy: "no-referrer",
-    signal: signal
-      ? AbortSignal.any([signal, AbortSignal.timeout(30000)])
-      : AbortSignal.timeout(30000),
+    signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
   });
   if (!response.ok) throw new Error("无法读取原文");
-  return readArticle(await response.text());
+  return parseEnglish(await response.text());
 }
 
-export function prepareOriginal(url: string) {
-  return localBook(url, () => {
-    if (url !== handbook) return downloadArticle(url);
-    const signal = AbortSignal.timeout(30000);
-    return request(url, { signal, timeoutMs: 30000 }, async (response) =>
-      readHandbook(await response.arrayBuffer(), signal),
-    );
-  });
+type Library = Record<string, Article | Paragraph[]>;
+let library: Promise<Library> | undefined;
+
+// 登录后随健康页载入整个书库，同一次打开应用只取一次。
+export function loadLibrary() {
+  return (library ??= request<Library>("/api/health-reading/library").catch(
+    (error) => {
+      library = undefined;
+      throw error;
+    },
+  ));
 }
 
 export async function loadPublication(url: string, signal: AbortSignal) {
   const book = chineseOriginals.has(url)
-    ? await prepareOriginal(url)
-    : await downloadArticle(url, signal);
+    ? (await loadLibrary())[url]
+    : await downloadEnglish(url, signal);
   if (Array.isArray(book)) {
     return book.map(({ text, heading, entry }, index) => {
       const Tag = index === 0 ? "h1" : heading ? "h2" : entry ? "h3" : "p";
