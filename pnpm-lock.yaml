@@ -191,6 +191,9 @@ importers:
       '@turf/boolean-point-in-polygon':
         specifier: ^7.5.1
         version: 7.5.1
+      '@turf/point-to-line-distance':
+        specifier: ^7.5.1
+        version: 7.5.1
       '@vant/area-data':
         specifier: ^2.2.0
         version: 2.2.0
@@ -218,6 +221,9 @@ importers:
       fflate:
         specifier: 0.8.3
         version: 0.8.3
+      gcoord:
+        specifier: ^1.0.8
+        version: 1.0.8
       lucide-react:
         specifier: 1.55.0
         version: 1.55.0(@types/react@19.3.0)(react@19.3.0)
@@ -1922,14 +1928,41 @@ packages:
   '@ts-morph/common@0.29.1':
     resolution: {integrity: sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q==}
 
+  '@turf/bearing@7.5.1':
+    resolution: {integrity: sha512-4xEUibyoV2PJyuZgicXlRRfIpwqy7OsvL3LRAx7uF8QdCK2mIhRUKRVVoX57NM0WYCTPfQo2DyNqHq9Tg5SlFg==}
+
   '@turf/boolean-point-in-polygon@7.5.1':
     resolution: {integrity: sha512-CNyNDgYHaBoLNZN4huhQl0dGrRAoN1bKFsBIQFkVPmsvYNtFbGMITqhCad2iinu2MPGrANhYWMA1qUWi7+WEUA==}
+
+  '@turf/clone@7.5.1':
+    resolution: {integrity: sha512-JsUlAO006a6r1IxkdDUKLAbSQiiX4c70Rn4Px+SMnkIRpmCYNL3dyaQYXiNH62YILSwOU2BeJqJAlCOYinac2w==}
+
+  '@turf/distance@7.5.1':
+    resolution: {integrity: sha512-9iby1nNlycoDhQu48Gn5nEUP2KSdgo7evEKmcJPJ9ZM7aiVADMz4TwFDfrUbJJS7smj16VAzma0eAk+lsvG3Rw==}
 
   '@turf/helpers@7.5.1':
     resolution: {integrity: sha512-tPEbYTnpOqiu+jjjawSX5h36E4GDtXh+Ip2e/OeAf9PDnBt058nB2f2jl5hjEqNSQPU/GmL4asFXWZOx2FD9AA==}
 
   '@turf/invariant@7.5.1':
     resolution: {integrity: sha512-hN4biSEKqBKLWBY8SvhfXRlP6SK5U8mqpP6L5OxyOaPKcVQPVBduguZTOCW+3w4XHtE3XZDNJJ6rNEEsz7ox+Q==}
+
+  '@turf/meta@7.5.1':
+    resolution: {integrity: sha512-yx99toFmfcnE8QR6hPHY5PD8h2dPjZnljbWSxqPqeH/lB3lyGPVDtMLCxAkVk2j0nhktPJkszQinti5T6A2fMg==}
+
+  '@turf/nearest-point-on-line@7.5.1':
+    resolution: {integrity: sha512-2pT3yZaX28EjiX2IA5dLHJwotPYOmtTJ+qUONQga90cBIAEU2iEk3AGd7GE8ej2sGHU/5QiaXqcdh1g7IvFovA==}
+
+  '@turf/point-to-line-distance@7.5.1':
+    resolution: {integrity: sha512-yjsbwOgXYaOVOT4yxQnurqHcNmzuZ3CcfehPXdUKryNzOByenVRmIPWNZylHwI6Yz8thTF4ZhMarI/P0lcvz/g==}
+
+  '@turf/projection@7.5.1':
+    resolution: {integrity: sha512-OtKgboR+/xhf5x+dfPikPJiVKMJLy28tmHqDV/NXanqAW0lu76mFy7G7M5kESjc3V5hcLjLpOi1WMcX2cWvj6w==}
+
+  '@turf/rhumb-bearing@7.5.1':
+    resolution: {integrity: sha512-6gOQk1hvVxTv0fUwF8RfLqV+mVCwO80qmSLiV4TLXOo5TJrIyyIRsk1KRgRLrXpz/Gj4jgKS7IdMssBFbVl6PA==}
+
+  '@turf/rhumb-distance@7.5.1':
+    resolution: {integrity: sha512-zyqLRrRo1mKCt0ctK6eHcLt4rHzCH3mjPlWRUkCZzeJd5hIMuLrtyislqXQJsjQcXHKAz7Buu0b8TxfLSdoPgQ==}
 
   '@tweenjs/tween.js@23.1.3':
     resolution: {integrity: sha512-vJmvvwFxYuGnF2axRtPYocag6Clbb5YS7kLL+SO/TeVFzHqDIWrNKYtcsPMibjDx9O+bu+psAy9NKfWklassUA==}
@@ -2866,6 +2899,10 @@ packages:
   gaxios@7.3.1:
     resolution: {integrity: sha512-kB3rzJV7d9juLZh8/56QTXCwQfxyhdOMdyYk1HdQKFtF8TJTDTZQJtixWIwXdE9Jji91mC41DUNpjleo4L4eAQ==}
     engines: {node: '>=18'}
+
+  gcoord@1.0.8:
+    resolution: {integrity: sha512-bAXSEz9ezcFKHpLWUrOWaNRxH1l1SB3gjFseG9af5GCCrHRdMkEpC80+hhlK/RoAkpuXqtUNSlIeC45dbQBDCw==}
+    engines: {node: '>=16.11.0'}
 
   gcp-metadata@8.1.2:
     resolution: {integrity: sha512-zV/5HKTfCeKWnxG0Dmrw51hEWFGfcF2xiXqcA3+J90WDuP0SvoiSO5ORvcBsifmx/FoIjgQN3oNOGaQ5PhLFkg==}
@@ -6331,12 +6368,32 @@ snapshots:
       path-browserify: 1.0.1
       tinyglobby: 0.2.17
 
+  '@turf/bearing@7.5.1':
+    dependencies:
+      '@turf/helpers': 7.5.1
+      '@turf/invariant': 7.5.1
+      '@types/geojson': 7946.0.16
+      tslib: 2.8.1
+
   '@turf/boolean-point-in-polygon@7.5.1':
     dependencies:
       '@turf/helpers': 7.5.1
       '@turf/invariant': 7.5.1
       '@types/geojson': 7946.0.16
       point-in-polygon-hao: 1.2.4
+      tslib: 2.8.1
+
+  '@turf/clone@7.5.1':
+    dependencies:
+      '@turf/helpers': 7.5.1
+      '@types/geojson': 7946.0.16
+      tslib: 2.8.1
+
+  '@turf/distance@7.5.1':
+    dependencies:
+      '@turf/helpers': 7.5.1
+      '@turf/invariant': 7.5.1
+      '@types/geojson': 7946.0.16
       tslib: 2.8.1
 
   '@turf/helpers@7.5.1':
@@ -6347,6 +6404,57 @@ snapshots:
   '@turf/invariant@7.5.1':
     dependencies:
       '@turf/helpers': 7.5.1
+      '@types/geojson': 7946.0.16
+      tslib: 2.8.1
+
+  '@turf/meta@7.5.1':
+    dependencies:
+      '@turf/helpers': 7.5.1
+      '@types/geojson': 7946.0.16
+      tslib: 2.8.1
+
+  '@turf/nearest-point-on-line@7.5.1':
+    dependencies:
+      '@turf/distance': 7.5.1
+      '@turf/helpers': 7.5.1
+      '@turf/invariant': 7.5.1
+      '@turf/meta': 7.5.1
+      '@types/geojson': 7946.0.16
+      tslib: 2.8.1
+
+  '@turf/point-to-line-distance@7.5.1':
+    dependencies:
+      '@turf/bearing': 7.5.1
+      '@turf/distance': 7.5.1
+      '@turf/helpers': 7.5.1
+      '@turf/invariant': 7.5.1
+      '@turf/meta': 7.5.1
+      '@turf/nearest-point-on-line': 7.5.1
+      '@turf/projection': 7.5.1
+      '@turf/rhumb-bearing': 7.5.1
+      '@turf/rhumb-distance': 7.5.1
+      '@types/geojson': 7946.0.16
+      tslib: 2.8.1
+
+  '@turf/projection@7.5.1':
+    dependencies:
+      '@turf/clone': 7.5.1
+      '@turf/helpers': 7.5.1
+      '@turf/meta': 7.5.1
+      '@types/geojson': 7946.0.16
+      tslib: 2.8.1
+
+  '@turf/rhumb-bearing@7.5.1':
+    dependencies:
+      '@turf/helpers': 7.5.1
+      '@turf/invariant': 7.5.1
+      '@types/geojson': 7946.0.16
+      tslib: 2.8.1
+
+  '@turf/rhumb-distance@7.5.1':
+    dependencies:
+      '@turf/helpers': 7.5.1
+      '@turf/invariant': 7.5.1
       '@types/geojson': 7946.0.16
       tslib: 2.8.1
 
@@ -7275,6 +7383,8 @@ snapshots:
       node-fetch: 3.3.2
     transitivePeerDependencies:
       - supports-color
+
+  gcoord@1.0.8: {}
 
   gcp-metadata@8.1.2(supports-color@10.2.2):
     dependencies:

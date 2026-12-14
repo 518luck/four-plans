@@ -165,7 +165,7 @@ function currentCoordinates() {
                 : "暂时无法获取位置，请重试或手动填写。",
           ),
         ),
-      { timeout: 10000 },
+      { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
     );
   });
 }
@@ -188,12 +188,18 @@ function PlaceSearch({
     setLocating(true);
     setLocationMessage("");
     try {
-      const { longitude, latitude } = await currentCoordinates();
-      const { locateCity } = await import("./locateCity");
-      const city = locateCity(longitude, latitude);
-      if (city) {
-        onChange(city);
-        setLocationMessage("已填入附近城市，请核对后保存。");
+      const coords = await currentCoordinates();
+      const { locatePlace } = await import("./locateCity");
+      const result = await locatePlace(coords);
+      if (result) {
+        onChange(result.name);
+        const precision =
+          coords.accuracy >= 1000
+            ? (coords.accuracy / 1000).toFixed(1) + " 公里"
+            : Math.ceil(coords.accuracy) + " 米";
+        setLocationMessage(
+          `已填入${result.level}，设备定位精度约 ${precision}，请核对后保存。`,
+        );
       } else setLocationMessage("当前位置未匹配到城市，请手动填写。");
     } catch (error) {
       setLocationMessage(
@@ -273,7 +279,7 @@ function PlaceSearch({
       </Autocomplete.Root>
       <FieldDescription role="status">
         {locationMessage ||
-          "定位仅用于匹配国内城市，不保存坐标。详细地址选填。"}
+          "按城市代码从阿里云加载区县边界，坐标仅在本机比对，不保存。"}
       </FieldDescription>
     </Field>
   );

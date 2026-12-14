@@ -250,10 +250,57 @@ test("place labels stay inside the screen and reuse rows after a gap", () => {
   assert.equal(segments[1].x + segments[1].to, 383.5);
 });
 
-import { locateCity } from "../src/life-map/locateCity.ts";
-test("device coordinates resolve locally to editable city names only in covered regions", () => {
-  assert.equal(locateCity(120.15, 30.26), "浙江省 · 杭州市");
-  assert.equal(locateCity(113.93, 22.52), "广东省 · 深圳市");
-  assert.equal(locateCity(116.4, 39.91), "北京市");
-  assert.equal(locateCity(0, 0), undefined);
+import { locatePlace } from "../src/life-map/locateCity.ts";
+
+test("district lookup sends only the city code and respects the accuracy radius", async (t) => {
+  const coords = { longitude: 120.15, latitude: 30.26, accuracy: 15 };
+  const fetch = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.referrerPolicy, "no-referrer");
+    return Response.json({
+      features: [
+        {
+          properties: { adcode: 330106, level: "district" },
+          geometry: {
+            type: "MultiPolygon",
+            coordinates: [
+              [
+                [
+                  [120.154, 30.257],
+                  [120.155, 30.257],
+                  [120.155, 30.258],
+                  [120.154, 30.258],
+                  [120.154, 30.257],
+                ],
+              ],
+            ],
+          },
+        },
+      ],
+    });
+  });
+  assert.deepEqual(await locatePlace(coords), {
+    name: "浙江省 · 杭州市 · 西湖区",
+    level: "区县",
+  });
+  assert.equal(
+    fetch.mock.calls[0].arguments[0],
+    "https://geo.datav.aliyun.com/areas_v3/bound/330100_full.json",
+  );
+  assert.deepEqual(await locatePlace({ ...coords, accuracy: 500 }), {
+    name: "浙江省 · 杭州市",
+    level: "城市",
+  });
+});
+
+test("unavailable district data leaves an offline city match, with no lookup outside coverage", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", async () => {
+    throw new Error("offline");
+  });
+  const locate = (longitude, latitude) =>
+    locatePlace({ longitude, latitude, accuracy: 20 });
+  assert.equal((await locate(113.93, 22.52)).name, "广东省 · 深圳市");
+  assert.equal((await locate(116.4, 39.91)).name, "北京市");
+  assert.equal(await locate(0, 0), undefined);
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.match(fetch.mock.calls[1].arguments[0], /110000_full.json$/);
 });
