@@ -24,6 +24,8 @@ Worker Secret 保存在 Cloudflare，常规发布会保留，无需放进 Action
 
 `PUBLIC_ORIGIN` 指向本部署的公网地址，变更域名时一并修改。构建会复制两个 PDF.js 模块到 `/pdfjs/`，仅这两个静态模块允许跨域加载。[发布检查](../scripts/verify-cloudflare.mjs)核对模块的响应头和历书接口的登录要求。
 
+模块检查失败时，脚本每隔 3 秒重试该文件，最多重试两次。收到异常响应时，日志会记录 HTTP 状态、内容类型、跨域响应头和 Cloudflare 请求标识 `CF-Ray`。三次均失败时，线上验证报错。可在 Actions 中单独核对 `Migrate D1 and deploy Worker` 步骤的迁移结果和版本号。
+
 ## 首次手动部署
 
 ```sh

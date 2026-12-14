@@ -1,4 +1,6 @@
 // Read-only post-deployment checks; never creates an account or modifies plans.
+import { setTimeout as delay } from "node:timers/promises";
+
 const base =
   process.env.CLOUDFLARE_URL || "https://four-plans.zhangluck598.workers.dev";
 for (const [path, expected] of [
@@ -28,16 +30,27 @@ for (const [path, expected] of [
 }
 // Browser Run loads these public modules from an isolated document.
 for (const name of ["pdf.min.mjs", "pdf.worker.min.mjs"]) {
-  const module = await fetch(base + "/pdfjs/" + name, {
-    method: "HEAD",
-    signal: AbortSignal.timeout(12000),
-  });
-  if (
-    !module.ok ||
-    !module.headers.get("content-type")?.includes("javascript") ||
-    module.headers.get("access-control-allow-origin") !== "*"
-  )
-    throw new Error("Unavailable almanac module " + name);
+  const path = "/pdfjs/" + name;
+  const attempts = 3;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const { ok, status, headers } = await fetch(base + path, {
+        method: "HEAD",
+        signal: AbortSignal.timeout(12000),
+      });
+      const type = headers.get("content-type");
+      const origin = headers.get("access-control-allow-origin");
+      if (ok && type?.includes("javascript") && origin === "*") break;
+      throw new Error(
+        `HTTP ${status}, Content-Type=${type}, Access-Control-Allow-Origin=${origin}, CF-Ray=${headers.get("cf-ray")}`,
+      );
+    } catch (error) {
+      const message = `${path} (${attempt}/${attempts}): ${error.message}`;
+      if (attempt === attempts) throw new Error(message, { cause: error });
+      console.warn(message);
+      await delay(3000);
+    }
+  }
 }
 const page = await fetch(base, { signal: AbortSignal.timeout(12000) });
 if (!page.ok || !(await page.text()).includes('id="root"'))
