@@ -1,6 +1,6 @@
-import { ChevronRight, Pencil, Plus } from "lucide-react";
+import { Pencil, Plus } from "lucide-react";
 import type { HealthRecord } from "../../shared/health";
-import { healthSections, type HealthView } from "./SidebarQuickRail";
+import { healthSections } from "./SidebarQuickRail";
 import bodyImage from "./assets/health-body.webp";
 import {
   dailySummary,
@@ -26,30 +26,21 @@ const prompts = {
 
 export default function HealthMap({
   items,
-  onGroup,
   onRecord,
 }: {
   items: HealthRecord[];
-  onGroup: (view: HealthView) => void;
   onRecord: (kind: HealthKind) => void;
 }) {
   return (
     <div className="health-map">
       <img className="health-figure" src={bodyImage} alt="" />
-      {healthSections.map(([view, name, Icon]) => {
+      {healthSections.map(([, name, Icon]) => {
         const kinds = healthGroups[name];
         return (
           <section key={name} data-group={name} aria-label={name}>
             <h2>
-              <button
-                type="button"
-                aria-label={"查看" + name + "记录"}
-                onClick={() => onGroup(view)}
-              >
-                <Icon size={19} aria-hidden="true" />
-                {name}
-                <ChevronRight size={16} aria-hidden="true" />
-              </button>
+              <Icon size={19} aria-hidden="true" />
+              {name}
             </h2>
             {kinds.map((kind) => {
               const summary = dailySummary(items, kind);

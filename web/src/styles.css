@@ -2855,14 +2855,13 @@ number-flow-react {
 .health-map [data-group="生活保障"] {
   --tone: light-dark(#9b5b20, #f1b981);
 }
-.health-map h2 button {
+.health-map h2 {
   display: flex;
   align-items: center;
   gap: 6px;
   padding: 5px 6px;
   margin-bottom: 4px;
   color: var(--tone);
-  border-radius: var(--radius-md);
 }
 .health-dimension {
   display: grid;
@@ -2891,7 +2890,7 @@ number-flow-react {
   color: var(--tone);
   opacity: .68;
 }
-.health-map button:is(:hover, :focus-visible) {
+.health-dimension:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--tone) 10%, transparent);
 }
 .health-shortcuts {

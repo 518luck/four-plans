@@ -368,11 +368,7 @@ export default function HealthPage({
         </Alert>
       ) : current && view === "health" ? (
         <>
-          <HealthMap
-            items={current.items}
-            onGroup={onNavigate}
-            onRecord={record}
-          />
+          <HealthMap items={current.items} onRecord={record} />
           <div className="health-shortcuts">
             <h2>快捷记录</h2>
             {daily.map((kind) => {
