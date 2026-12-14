@@ -2743,9 +2743,6 @@ number-flow-react {
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
-.health-page[data-view="health"] {
-  --workspace-content-width: 920px;
-}
 .health-page h1 {
   font-size: 20px;
   font-weight: 600;
@@ -2835,7 +2832,8 @@ number-flow-react {
   grid-template-columns: 24% repeat(2, minmax(0, 1fr));
   align-items: start;
   gap: 16px 3%;
-  margin: 24px auto;
+  max-width: 920px;
+  margin-block: 24px;
 }
 .health-figure {
   grid-area: 1 / 1 / 3 / 2;

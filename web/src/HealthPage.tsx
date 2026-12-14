@@ -342,7 +342,7 @@ export default function HealthPage({
     });
   }
   return (
-    <section className="health-page" data-view={view} aria-label="健康">
+    <section className="health-page" aria-label="健康">
       <div className="health-toolbar">
         <h1>{group}</h1>
         {view === "health" && datePicker}
