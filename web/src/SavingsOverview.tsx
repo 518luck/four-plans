@@ -19,6 +19,42 @@ import {
   type MonthSummary,
 } from "./savings";
 
+export function LedgerTotals({
+  summary,
+  month,
+}: {
+  summary: MonthSummary;
+  month: string;
+}) {
+  const [year, monthNumber] = month.split("-");
+  return (
+    <dl className="savings-totals">
+      <div>
+        <dt>
+          <Wallet aria-hidden="true" />
+          {summary.current ? "" : year + " 年 "}
+          {Number(monthNumber)} 月结余
+        </dt>
+        <dd>{money(summary.balance)}</dd>
+      </div>
+      <div>
+        <dt>
+          <ArrowDownLeft className="savings-income" aria-hidden="true" />
+          收入
+        </dt>
+        <dd>{money(summary.income)}</dd>
+      </div>
+      <div>
+        <dt>
+          <ArrowUpRight className="savings-expense" aria-hidden="true" />
+          支出
+        </dt>
+        <dd>{money(summary.expense)}</dd>
+      </div>
+    </dl>
+  );
+}
+
 export function MonthOverview({ summary }: { summary: MonthSummary }) {
   const {
     balance,
@@ -134,16 +170,17 @@ export function SavingsLoans({
           <CreditCard aria-hidden="true" />
           我的贷款
         </h2>
-        <Button variant="ghost" size="sm" onClick={() => onOpen()}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="添加贷款"
+          onClick={() => onOpen()}
+        >
           <Plus data-icon="inline-start" />
-          添加贷款
+          添加
         </Button>
       </header>
-      {rows.length === 0 ? (
-        <p className="text-sm text-secondary-foreground">
-          按平台记录贷款，查看剩余待还和每月应还。
-        </p>
-      ) : (
+      {rows.length > 0 && (
         <>
           <dl className="savings-metrics">
             <div>
@@ -218,17 +255,18 @@ export function SavingsAssets({
           我的存款
         </h2>
 
-        <Button variant="ghost" size="sm" onClick={() => onOpen()}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="添加存款"
+          onClick={() => onOpen()}
+        >
           <Plus data-icon="inline-start" />
-          添加存款
+          添加
         </Button>
       </header>
 
-      {assets.length === 0 ? (
-        <p className="text-sm text-secondary-foreground">
-          分别记录固定积蓄和灵活存款。
-        </p>
-      ) : (
+      {assets.length > 0 && (
         <>
           <div className="flex flex-wrap items-baseline gap-2">
             <span className="text-xs text-secondary-foreground">当前总额</span>

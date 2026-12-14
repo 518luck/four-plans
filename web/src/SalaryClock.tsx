@@ -54,7 +54,25 @@ function LiveSalary({
         stroke="currentColor"
         strokeLinecap="round"
       >
-        <circle cx="36" cy="36" r="33" opacity=".25" />
+        <circle
+          cx="36"
+          cy="36"
+          r="34"
+          fill="var(--surface)"
+          strokeOpacity=".28"
+        />
+        {Array.from(
+          { length: 60 },
+          (_, i) =>
+            i % 5 !== 0 && (
+              <path
+                key={i}
+                transform={`rotate(${i * 6} 36 36)`}
+                d="M36 7v1"
+                opacity=".35"
+              />
+            ),
+        )}
         {Array.from({ length: 12 }, (_, i) => (
           <path
             key={i}
@@ -104,7 +122,7 @@ export default function SalaryClock({
   const expected =
     salary && current ? paydayDate(today.slice(0, 7), salary.payday) : "";
   return (
-    <section>
+    <section className="savings-clock">
       <header className="flex items-center justify-between gap-2">
         <h2 className="savings-section-title">
           <Clock3 aria-hidden="true" />

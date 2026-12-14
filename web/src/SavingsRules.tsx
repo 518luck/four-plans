@@ -34,14 +34,21 @@ export function SavingsRules({
           <CalendarSync aria-hidden="true" />
           固定开支
         </h2>
-        <Button variant="ghost" size="sm" onClick={() => onOpen()}>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-label="添加固定开支"
+          onClick={() => onOpen()}
+        >
           <Plus data-icon="inline-start" />
-          添加固定开支
+          添加
         </Button>
       </header>
-      <p className="text-secondary-foreground">
-        到期后在「记账」页勾选并核对金额，确认后才计入支出。
-      </p>
+      {rules.length > 0 && (
+        <p className="text-xs text-muted-foreground">
+          到期后在「记账」页确认，才会计入支出。
+        </p>
+      )}
       {rules.map((rule) => (
         <button
           type="button"

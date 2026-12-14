@@ -17,6 +17,7 @@ export default function SavingsLedger({
   pending,
   chart,
   overview,
+  totals,
   settings,
   showSettings,
   onStartEntry,
@@ -31,6 +32,7 @@ export default function SavingsLedger({
   pending: ReactNode;
   chart: ReactNode;
   overview: ReactNode;
+  totals: ReactNode;
   settings: ReactNode;
   showSettings: boolean;
   onStartEntry: () => void;
@@ -58,7 +60,10 @@ export default function SavingsLedger({
   function renderEntry(item: SavingsEntry, recent: boolean) {
     const income = item.kind === "income";
     return (
-      <div key={item.id} className="flex items-center gap-1">
+      <div
+        key={item.id}
+        className="savings-transaction flex items-center gap-1"
+      >
         <button
           className="savings-row min-w-0 flex-1"
           type="button"
@@ -151,89 +156,96 @@ export default function SavingsLedger({
         </div>
       </div>
       {showSettings && (
-        <div className="savings-grid">
-          <section className="savings-details">
-            <header className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <h2>
-                  <button
-                    type="button"
-                    className="savings-section-title"
-                    onClick={focusEntry}
-                    title="点击输入金额"
-                  >
-                    收支明细
-                  </button>
-                </h2>
-                <span role="status" className="text-xs text-muted-foreground">
-                  {visible.length > 0 && `已记 ${visible.length} 笔`}
-                </span>
-              </div>
-              <FilterToggleGroup
-                ariaLabel="筛选收支"
-                className="segmented-control gap-0.5"
-                value={filter}
-                onChange={setFilter}
-                items={[
-                  { value: "all", label: "全部" },
-                  { value: "expense", label: "支出" },
-                  { value: "income", label: "收入" },
-                ]}
-              />
-            </header>
-            {days.length === 0 &&
-              (entries.length ? (
-                <Empty className="px-1 py-6">
-                  <EmptyHeader>
-                    <EmptyDescription>没有符合筛选条件的记录</EmptyDescription>
-                  </EmptyHeader>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setFilter("all")}
-                  >
-                    查看全部
-                  </Button>
-                </Empty>
-              ) : (
-                <Empty className="p-0">
-                  <Button
-                    variant="ghost"
-                    className="savings-first w-full"
-                    onClick={focusEntry}
-                  >
-                    这个月还没有记录，点此记第一笔
-                  </Button>
-                </Empty>
-              ))}
-            {days.map(([date, day]) => (
-              <section key={date} aria-label={date}>
-                <div className="savings-day">
-                  <h3>
-                    {date === today && "今天 · "}
-                    {dateLabel(date, true)}
-                  </h3>
-                  <div className="ml-auto flex flex-wrap gap-x-3">
-                    {day.income > 0 && <span>收入 {money(day.income)}</span>}
-                    {day.expense > 0 && <span>支出 {money(day.expense)}</span>}
-                  </div>
-                  <Button
-                    size="icon-sm"
-                    variant="ghost"
-                    aria-label={dateLabel(date) + "记一笔"}
-                    title={"记在" + dateLabel(date)}
-                    onClick={() => {
-                      setPickedDate(date);
-                      focusEntry();
-                    }}
-                  >
-                    <Plus />
-                  </Button>
+        <div className="savings-grid savings-book">
+          <div className="savings-book-main">
+            {totals}
+            <section className="savings-details">
+              <header className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <h2>
+                    <button
+                      type="button"
+                      className="savings-section-title"
+                      onClick={focusEntry}
+                      title="点击输入金额"
+                    >
+                      收支明细
+                    </button>
+                  </h2>
+                  <span role="status" className="text-xs text-muted-foreground">
+                    {visible.length > 0 && `${visible.length} 笔`}
+                  </span>
                 </div>
-                {day.entries.map((item) => renderEntry(item, false))}
-              </section>
-            ))}
-          </section>
+                <FilterToggleGroup
+                  ariaLabel="筛选收支"
+                  className="segmented-control gap-0.5"
+                  value={filter}
+                  onChange={setFilter}
+                  items={[
+                    { value: "all", label: "全部" },
+                    { value: "expense", label: "支出" },
+                    { value: "income", label: "收入" },
+                  ]}
+                />
+              </header>
+              {days.length === 0 &&
+                (entries.length ? (
+                  <Empty className="px-1 py-6">
+                    <EmptyHeader>
+                      <EmptyDescription>
+                        没有符合筛选条件的记录
+                      </EmptyDescription>
+                    </EmptyHeader>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => setFilter("all")}
+                    >
+                      查看全部
+                    </Button>
+                  </Empty>
+                ) : (
+                  <Empty className="p-0">
+                    <Button
+                      variant="ghost"
+                      className="savings-first w-full"
+                      onClick={focusEntry}
+                    >
+                      这个月还没有记录，点此记第一笔
+                    </Button>
+                  </Empty>
+                ))}
+              {days.map(([date, day]) => (
+                <section key={date} aria-label={date}>
+                  <div className="savings-day">
+                    <h3>
+                      {date === today && "今天 · "}
+                      {dateLabel(date, true)}
+                    </h3>
+                    <div className="ml-auto flex flex-wrap gap-x-3">
+                      {day.income > 0 && <span>收入 {money(day.income)}</span>}
+                      {day.expense > 0 && (
+                        <span>支出 {money(day.expense)}</span>
+                      )}
+                    </div>
+                    <Button
+                      size="icon-sm"
+                      variant="ghost"
+                      aria-label={dateLabel(date) + "记一笔"}
+                      title={"记在" + dateLabel(date)}
+                      onClick={() => {
+                        setPickedDate(date);
+                        focusEntry();
+                      }}
+                    >
+                      <Plus />
+                    </Button>
+                  </div>
+                  {day.entries.map((item) => renderEntry(item, false))}
+                </section>
+              ))}
+            </section>
+          </div>
           <div className="savings-settings min-w-0">{settings}</div>
         </div>
       )}

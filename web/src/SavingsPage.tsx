@@ -14,6 +14,7 @@ import SpendingChart from "./SpendingChart";
 import SavingsLedger from "./SavingsLedger";
 import {
   MonthOverview,
+  LedgerTotals,
   SavingsAssets,
   SavingsLoans,
   SpendingCategories,
@@ -145,12 +146,9 @@ export default function SavingsPage({
             />
           }
           overview={<MonthOverview summary={summary} />}
+          totals={<LedgerTotals month={month} summary={summary} />}
           settings={
             <>
-              <SavingsRules
-                rules={state.rules}
-                onOpen={(item) => setEditor({ type: "rules", item })}
-              />
               <SalaryClock
                 summary={summary}
                 salary={state.salary}
@@ -169,15 +167,21 @@ export default function SavingsPage({
                   })
                 }
               />
-              <SavingsAssets
-                assets={state.assets}
-                onOpen={(item) => setEditor({ type: "assets", item })}
-              />
-              <SavingsLoans
-                loans={state.loans}
-                currentMonth={currentMonth}
-                onOpen={(item) => setEditor({ type: "loans", item })}
-              />
+              <div className="savings-accounts">
+                <SavingsRules
+                  rules={state.rules}
+                  onOpen={(item) => setEditor({ type: "rules", item })}
+                />
+                <SavingsAssets
+                  assets={state.assets}
+                  onOpen={(item) => setEditor({ type: "assets", item })}
+                />
+                <SavingsLoans
+                  loans={state.loans}
+                  currentMonth={currentMonth}
+                  onOpen={(item) => setEditor({ type: "loans", item })}
+                />
+              </div>
               <SpendingCategories summary={summary} />
             </>
           }
