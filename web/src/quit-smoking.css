@@ -1449,10 +1449,14 @@
 .quit-lungs {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  align-items: center;
+  align-items: start;
   color: var(--foreground);
   padding-bottom: 20px;
   border-bottom: 1px solid var(--border);
+}
+
+.quit-lungs:has(.quit-section-count) {
+  grid-template-columns: 1fr;
 }
 
 .quit-lungs-view {
@@ -1469,7 +1473,8 @@
 
 .quit-lungs-content {
   min-width: 0;
-  padding: 24px 6cqi 24px 1cqi;
+  padding: 0 3cqi 0 1cqi;
+  container-type: inline-size;
 }
 
 .quit-lungs h2 {
@@ -1482,11 +1487,11 @@
 }
 
 .quit-lungs-caption {
-  margin: 18px 0 12px;
+  margin: 12px 0 6px;
 }
 
 .quit-lungs h3 {
-  font-size: clamp(18px, 1.8cqi, 22px);
+  font-size: clamp(18px, 4cqi, 22px);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.4;
@@ -1497,7 +1502,21 @@
   margin: 10px 0 0;
   font-size: 14px;
   line-height: 1.75;
-  min-height: 3.5em;
+}
+
+.quit-lungs .quit-lungs-tip {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  color: var(--foreground);
+  font-size: 13px;
+}
+
+.quit-lungs-tip svg {
+  color: var(--accent);
+  flex-shrink: 0;
+  align-self: flex-start;
+  margin-top: 3px;
 }
 
 .quit-lungs [data-slot="slider-track"] {
@@ -1524,11 +1543,46 @@
   font-weight: 650;
 }
 
-.quit-lungs small {
-  display: block;
+.quit-lungs-reading {
+  margin-top: 10px;
+  border-top: 1px solid var(--border);
+}
+
+.quit-lungs-reading button {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 10px;
+  align-items: center;
+  width: 100%;
+  padding: 12px 0;
+  color: var(--secondary);
+  font-size: 14px;
+  text-align: left;
+}
+
+.quit-lungs-reading button:hover,
+.quit-lungs-reading button[aria-expanded="true"],
+.quit-lungs-reading svg {
+  color: var(--accent);
+}
+
+.quit-lungs-reading article {
+  padding-bottom: 10px;
+}
+
+.quit-lungs-reading article p:first-child {
+  margin-top: 0;
+}
+
+.quit-lungs-reading a {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  color: var(--accent);
   font-size: 12px;
-  color: var(--muted);
-  margin-top: 16px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 @container quit-content (max-width: 720px) {
@@ -1546,9 +1600,5 @@
 
   .quit-lungs-caption {
     margin: 10px 0 6px;
-  }
-
-  .quit-lungs p {
-    min-height: 5.25em;
   }
 }

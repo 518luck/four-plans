@@ -1,4 +1,5 @@
 import {
+  CanvasTexture,
   Mesh,
   OrthographicCamera,
   QuadraticBezierCurve3,
@@ -52,11 +53,72 @@ function airway(
   return new TubeGeometry(path, 96, radius, 32);
 }
 
+// 在双肺的局部坐标上画血管。每段从肺门向外分叉、逐渐变细。
+function vesselTexture() {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = 1024;
+  const ctx = canvas.getContext("2d")!;
+  ctx.lineCap = "round";
+  ctx.strokeStyle = "white";
+  for (const side of [-1, 1]) {
+    ctx.setTransform(side * 400, 0, 0, -400, 512, 512);
+    const offset = side < 0 ? 0.03 : -0.03;
+    ctx.translate(0, offset);
+    function branch(
+      x: number,
+      y: number,
+      angle: number,
+      length: number,
+      width: number,
+      depth: number,
+    ) {
+      const bend = 0.34 * Math.sin(x * 31 + y * 19 + side);
+      const dx = Math.cos(angle) * length;
+      const dy = Math.sin(angle) * length;
+      const mx = x + dx * 0.53 - dy * bend;
+      const my = y + dy * 0.53 + dx * bend;
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.bezierCurveTo(x + dx * 0.25, y + dy * 0.25, mx, my, x + dx, y + dy);
+      ctx.lineWidth = width;
+      ctx.globalAlpha = 0.85;
+      ctx.stroke();
+      ctx.lineWidth = width * 2.4;
+      ctx.globalAlpha = 0.22;
+      ctx.stroke();
+      if (!depth) return;
+      const next = angle - bend * 0.7;
+      branch(
+        x + dx,
+        y + dy,
+        next + 0.42,
+        length * 0.72,
+        width * 0.66,
+        depth - 1,
+      );
+      branch(
+        x + dx,
+        y + dy,
+        next - 0.48,
+        length * 0.76,
+        width * 0.7,
+        depth - 1,
+      );
+    }
+    branch(0.15, 0.17, 0.83 + offset * 2, 0.28, 0.019, 4);
+    branch(0.16, 0.08, -0.15, 0.3, 0.016, 4);
+    branch(0.18, -0.08, -0.91 + offset, 0.34, 0.021, 4);
+    branch(0.17, -0.24, -0.88 - offset * 2, 0.32, 0.013, 3);
+  }
+  return new CanvasTexture(canvas);
+}
+
 // 将纹理固定在组织坐标上，呼吸或转动时暗斑不会在表面滑动。
-function tissueMaterial(rings: number) {
+function tissueMaterial(rings: number, vessels?: CanvasTexture) {
   return new ShaderMaterial({
     uniforms: {
       rings: { value: rings },
+      vessels: { value: vessels ?? null },
       exposure: { value: 0 },
       breath: { value: 0 },
     },
@@ -91,6 +153,7 @@ function tissueMaterial(rings: number) {
     `,
     fragmentShader: `
       uniform float exposure, rings;
+      uniform sampler2D vessels;
       varying vec3 tissue, surfaceNormal;
       varying vec2 crease;
 
@@ -143,6 +206,11 @@ function tissueMaterial(rings: number) {
           }
           float edge = 1.-smoothstep(.0,.095,nearest.y-nearest.x);
           color *= 1. + .115*(fine-.5) - vec3(.09,.18,.14)*edge;
+          vec2 warp = vec2(grain(uv*12.),grain(uv*15.)) - .5;
+          vec2 vesselUV = .5 + (tissue.xy + .022 * warp) * (400./1024.);
+          float vein = texture2D(vessels, vesselUV).a * smoothstep(.0,.22,tissue.z);
+          vein *= smoothstep(.17,.39,abs(tissue.x));
+          color = mix(color, vec3(.15,.38,.41), vein * (.53 - .32*damage) * (1.-fold));
           color *= 1. - .68*fold;
           color *= .76 + .24*smoothstep(.03,.37,abs(tissue.x));
         }
@@ -163,7 +231,8 @@ export function createLungScene(canvas: HTMLCanvasElement) {
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
   camera.position.z = 4;
   const scene = new Scene();
-  const tissue = tissueMaterial(0);
+  const vessels = vesselTexture();
+  const tissue = tissueMaterial(0, vessels);
   const trachea = tissueMaterial(13);
   const bronchi = tissueMaterial(7);
   const fork = new Vector3(0, 0.28, -0.09);
@@ -226,6 +295,7 @@ export function createLungScene(canvas: HTMLCanvasElement) {
       for (const part of scene.children) {
         if (part instanceof Mesh) part.geometry.dispose();
       }
+      vessels.dispose();
       tissue.dispose();
       trachea.dispose();
       bronchi.dispose();

@@ -1,7 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import { useInView, useReducedMotion } from "motion/react";
-import { Pause, Play, RotateCcw, Wind } from "lucide-react";
+import {
+  ArrowUpRight,
+  BookOpen,
+  ChevronDown,
+  Lightbulb,
+  Pause,
+  Play,
+  RotateCcw,
+  Wind,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleTrigger,
+  CollapsibleContent,
+} from "@/components/ui/collapsible";
 import { Slider } from "@/components/ui/slider";
 import { lungFrame, lungStages } from "./quitLungTimeline";
 import type { createLungScene } from "./quitLungScene";
@@ -15,6 +29,7 @@ export default function QuitLungDemo() {
   const [scene, setScene] = useState<ReturnType<typeof createLungScene>>();
   const [failed, setFailed] = useState(false);
   const [playing, setPlaying] = useState(!reduced);
+  const [reading, setReading] = useState(false);
   const [progress, setProgress] = useState(0);
   const { stage, exposure } = lungFrame(progress);
   const current = lungStages[stage];
@@ -46,18 +61,25 @@ export default function QuitLungDemo() {
     if (!scene || !playing || !inView || ended) return;
     let last = performance.now();
     let frame: number;
+    function resetClock() {
+      last = performance.now();
+    }
     function update(now: number) {
       const delta = now - last;
-      if (delta >= 1000 / 30 - 1) {
+      if (!document.hidden && delta >= 1000 / 30 - 1) {
         last = now;
         setProgress((value) =>
-          Math.min(100, value + (100 * Math.min(delta, 100)) / DURATION_MS),
+          Math.min(100, value + (100 * delta) / DURATION_MS),
         );
       }
       frame = requestAnimationFrame(update);
     }
+    document.addEventListener("visibilitychange", resetClock);
     frame = requestAnimationFrame(update);
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      document.removeEventListener("visibilitychange", resetClock);
+      cancelAnimationFrame(frame);
+    };
   }, [scene, playing, inView, ended]);
 
   useEffect(() => {
@@ -69,58 +91,67 @@ export default function QuitLungDemo() {
 
   function seek(value: number) {
     setPlaying(false);
+    setReading(false);
     setProgress(value);
   }
-
-  if (failed)
-    return (
-      <p className="quit-section-count">
-        3D 肺部演示暂不可用，可在下方图集中对比肺部变化。
-      </p>
-    );
 
   const Icon = ended ? RotateCcw : playing ? Pause : Play;
   const action = ended ? "重播" : playing ? "暂停" : "播放";
   return (
     <section className="quit-lungs" aria-label="肺部变化演示">
-      <div className="quit-lungs-view" aria-hidden="true">
-        <canvas ref={canvas} />
-      </div>
+      {failed ? (
+        <div className="quit-section-count">
+          3D 肺部演示暂不可用，仍可切换阶段阅读下方内容。
+        </div>
+      ) : (
+        <div className="quit-lungs-view" aria-hidden="true">
+          <canvas ref={canvas} />
+        </div>
+      )}
       <div className="quit-lungs-content">
         <div className="flex items-center justify-between gap-2">
           <h2>
             <Wind size={16} aria-hidden="true" />
             肺部变化
           </h2>
-          <Button
-            type="button"
-            size="sm"
-            variant="ghost"
-            disabled={!scene}
-            onClick={() => {
-              if (ended) setProgress(0);
-              setPlaying(ended || !playing);
-            }}
-          >
-            <Icon data-icon="inline-start" />
-            {action}
-          </Button>
+          {!failed && (
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              disabled={!scene}
+              onClick={() => {
+                setReading(false);
+                if (ended) setProgress(0);
+                setPlaying(ended || !playing);
+              }}
+            >
+              <Icon data-icon="inline-start" />
+              {action}
+            </Button>
+          )}
         </div>
         <div className="quit-lungs-caption">
           <h3>{current.title}</h3>
           <p>{current.description}</p>
+          <p className="quit-lungs-tip">
+            <Lightbulb size={16} aria-hidden="true" />
+            <span>{current.tip}</span>
+          </p>
         </div>
-        <Slider
-          aria-label="肺部演示进度"
-          aria-valuetext={
-            current.label + "，演示进度 " + Math.round(progress) + "%"
-          }
-          value={Math.round(progress)}
-          onPointerDownCapture={() => setPlaying(false)}
-          onValueChange={(value) => {
-            if (typeof value === "number") seek(value);
-          }}
-        />
+        {!failed && (
+          <Slider
+            aria-label="肺部演示进度"
+            aria-valuetext={
+              current.label + "，演示进度 " + Math.round(progress) + "%"
+            }
+            value={Math.round(progress)}
+            onPointerDownCapture={() => setPlaying(false)}
+            onValueChange={(value) => {
+              if (typeof value === "number") seek(value);
+            }}
+          />
+        )}
         <div className="quit-lungs-marks">
           {lungStages.map(({ label }, index) => (
             <Button
@@ -135,7 +166,31 @@ export default function QuitLungDemo() {
             </Button>
           ))}
         </div>
-        <small>3D 模型仅作示意，不代表你的肺部状况。</small>
+        <Collapsible
+          className="quit-lungs-reading"
+          open={reading}
+          onOpenChange={(open) => {
+            if (open) setPlaying(false);
+            setReading(open);
+          }}
+        >
+          <CollapsibleTrigger type="button">
+            <BookOpen size={16} aria-hidden="true" />
+            <span>{current.article.title}</span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </CollapsibleTrigger>
+          <CollapsibleContent>
+            <article aria-label={current.article.title}>
+              {current.article.paragraphs.map((paragraph) => (
+                <p key={paragraph}>{paragraph}</p>
+              ))}
+              <a href={current.article.url} target="_blank" rel="noreferrer">
+                {current.article.source}
+                <ArrowUpRight size={14} aria-hidden="true" />
+              </a>
+            </article>
+          </CollapsibleContent>
+        </Collapsible>
       </div>
     </section>
   );
