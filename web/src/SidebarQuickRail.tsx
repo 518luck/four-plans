@@ -36,7 +36,15 @@ import {
 import { motion, useReducedMotion } from "motion/react";
 import type { AccountUser } from "../../shared/contracts";
 import AccountAvatar from "./AccountAvatar";
-import { ChartColumnIncreasing, LayoutGrid, RecurringIcon } from "./icons";
+import {
+  Bot,
+  ChartColumnIncreasing,
+  Ellipsis as AnimatedEllipsis,
+  HeartPulse as AnimatedHeartPulse,
+  LayoutGrid,
+  RecurringIcon,
+  SlidersHorizontal,
+} from "./icons";
 
 const chat = ["chat", "AI 聊天", BotMessageSquare] as const;
 const health = ["health", "健康", HeartPulse] as const;
@@ -114,11 +122,11 @@ export function isOtherView(view: View) {
   return otherViews.some(([key]) => key === view);
 }
 const shortcutNavigation = [
-  workspaceNavigation[0],
-  chat,
-  health,
-  other,
-  settings,
+  [workspaceNavigation[0], LayoutGrid],
+  [chat, Bot],
+  [health, AnimatedHeartPulse],
+  [other, AnimatedEllipsis],
+  [settings, SlidersHorizontal],
 ] as const;
 
 const mobileNavigation = [
@@ -205,7 +213,7 @@ export default function SidebarQuickRail({
   const reduced = useReducedMotion();
   return (
     <nav className="sidebar-quick-rail" aria-label="快捷导航">
-      {shortcutNavigation.map(([key, label, Icon]) => {
+      {shortcutNavigation.map(([[key, label], Icon]) => {
         const { active, destination } = shortcut(key, view);
         return (
           <Button

@@ -3,11 +3,14 @@ import { useReducedMotion } from "motion/react";
 import type { IconHandle } from "@animateicons/react";
 import { ArrowRightIcon } from "@animateicons/react/lucide/arrow-right-icon";
 import { BookOpenIcon } from "@animateicons/react/lucide/book-open-icon";
+import { BotIcon } from "@animateicons/react/lucide/bot-icon";
 import { ClockIcon } from "@animateicons/react/lucide/clock-icon";
 import { ChartColumnIncreasingIcon } from "@animateicons/react/lucide/chart-column-increasing-icon";
 import { DownloadIcon } from "@animateicons/react/lucide/download-icon";
+import { EllipsisIcon } from "@animateicons/react/lucide/ellipsis-icon";
 import { ExpandIcon } from "@animateicons/react/lucide/expand-icon";
 import { FlagIcon } from "@animateicons/react/lucide/flag-icon";
+import { HeartPulseIcon } from "@animateicons/react/lucide/heart-pulse-icon";
 import { LayoutGridIcon } from "@animateicons/react/lucide/layout-grid-icon";
 import { MoonIcon } from "@animateicons/react/lucide/moon-icon";
 import { PencilIcon } from "@animateicons/react/lucide/pencil-icon";
@@ -15,6 +18,7 @@ import { PlusIcon } from "@animateicons/react/lucide/plus-icon";
 import { RotateCcwIcon } from "@animateicons/react/lucide/rotate-ccw-icon";
 import { ScanIcon } from "@animateicons/react/lucide/scan-icon";
 import { ShrinkIcon } from "@animateicons/react/lucide/shrink-icon";
+import { SlidersHorizontalIcon } from "@animateicons/react/lucide/sliders-horizontal-icon";
 import { SunIcon } from "@animateicons/react/lucide/sun-icon";
 import { TargetIcon } from "@animateicons/react/lucide/target-icon";
 import { Trash2Icon } from "@animateicons/react/lucide/trash-2-icon";
@@ -94,13 +98,16 @@ export const ArrowDownToLine = animatedIcon(
 );
 export const ArrowRight = animatedIcon(ArrowRightIcon, Static.ArrowRight);
 export const BookOpen = animatedIcon(BookOpenIcon, Static.BookOpen);
+export const Bot = animatedIcon(BotIcon, Static.Bot);
 export const Clock3 = animatedIcon(ClockIcon, Static.Clock3);
 export const ChartColumnIncreasing = animatedIcon(
   ChartColumnIncreasingIcon,
   Static.ChartColumnIncreasing,
 );
+export const Ellipsis = animatedIcon(EllipsisIcon, Static.Ellipsis);
 export const Flag = animatedIcon(FlagIcon, Static.Flag);
 export const Focus = animatedIcon(ScanIcon, Static.Focus);
+export const HeartPulse = animatedIcon(HeartPulseIcon, Static.HeartPulse);
 export const LayoutGrid = animatedIcon(LayoutGridIcon, Static.LayoutGrid);
 export const Maximize2 = animatedIcon(ExpandIcon, Static.Maximize2);
 export const Minimize2 = animatedIcon(ShrinkIcon, Static.Minimize2);
@@ -108,6 +115,10 @@ export const Moon = animatedIcon(MoonIcon, Static.Moon);
 export const Pencil = animatedIcon(PencilIcon, Static.Pencil);
 export const Plus = animatedIcon(PlusIcon, Static.Plus);
 export const RotateCcw = animatedIcon(RotateCcwIcon, Static.RotateCcw);
+export const SlidersHorizontal = animatedIcon(
+  SlidersHorizontalIcon,
+  Static.SlidersHorizontal,
+);
 export const Sun = animatedIcon(SunIcon, Static.Sun);
 export const Target = animatedIcon(TargetIcon, Static.Target);
 export const Trash2 = animatedIcon(Trash2Icon, Static.Trash2);
