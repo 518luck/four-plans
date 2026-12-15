@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { lungFrame, lungStages } from "../src/quitLungTimeline.ts";
+import {
+  advanceLungProgress,
+  LUNG_CYCLE_MS,
+  lungFrame,
+  lungStages,
+} from "../src/quitLungTimeline.ts";
 
 test("肺部演示的三个跳转点分别显示吸烟前、持续吸烟和戒烟后", () => {
   const marks = [0, 50, 100].map(lungFrame);
@@ -25,4 +30,12 @@ test("正向播放先加重再减轻，反向拖动可重现相同的帧", () =>
     assert.ok(i <= 50 ? change >= 0 : change <= 0);
   }
   for (let i = 100; i >= 0; i--) assert.deepEqual(lungFrame(i), frames[i]);
+});
+
+test("肺部演示循环回到吸烟前，跨过终点的时间计入下一轮", () => {
+  assert.equal(advanceLungProgress(0, LUNG_CYCLE_MS), 0);
+  const next = advanceLungProgress(95, LUNG_CYCLE_MS / 10);
+  assert.equal(next, 5);
+  assert.equal(lungFrame(next).stage, 0);
+  assert.equal(advanceLungProgress(next, LUNG_CYCLE_MS * 2), next);
 });

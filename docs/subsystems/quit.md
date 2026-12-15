@@ -8,7 +8,7 @@
 
 无烟时长的时、分、秒与工资时钟共用 [ClockNumber](../../web/src/ClockNumber.tsx)，按两位数字显示。实时指标、里程碑进度和[设定刻度尺](../../web/src/interactions.tsx)使用 NumberFlow。跨分钟时秒数从 59 进位到 00，开启「减少动态效果」后保持计时并关闭滚动。
 
-[肺部演示](../../web/src/QuitLungDemo.tsx)只出现在追踪页。它按需加载 [Three.js 肺叶与气管模型](../../web/src/quitLungScene.ts)，按[演示进度](../../web/src/quitLungTimeline.ts)依次展示吸烟前、持续吸烟和戒烟后。血管纹理随肺叶起伏，模型以组织表面的暗斑和呼吸幅度示意变化，戒烟后保留部分受损痕迹。背景、文字和进度条沿用当前主题。演示不读写个人记录，也不跟随图集轮换。文案参考 [CDC 戒烟益处](https://www.cdc.gov/tobacco/about/benefits-of-quitting.html)和 [NHS 慢阻肺说明](https://www.nhs.uk/conditions/chronic-obstructive-pulmonary-disease-copd/)。
+[肺部演示](../../web/src/QuitLungDemo.tsx)只出现在追踪页。它按需加载 [Three.js 肺叶与气管模型](../../web/src/quitLungScene.ts)，按[演示进度](../../web/src/quitLungTimeline.ts)依次展示吸烟前、持续吸烟和戒烟后，每 16 秒循环一次。手动定位到末尾会暂停，点击播放从头开始。血管纹理随肺叶起伏，模型以组织表面的暗斑和呼吸幅度示意变化，戒烟后保留部分受损痕迹。背景、文字和进度条沿用当前主题。演示不读写个人记录，也不跟随图集轮换。文案参考 [CDC 戒烟益处](https://www.cdc.gov/tobacco/about/benefits-of-quitting.html)和 [NHS 慢阻肺说明](https://www.nhs.uk/conditions/chronic-obstructive-pulmonary-disease-copd/)。
 
 各阶段的提示和短文随演示进度切换。展开短文会暂停，收起后由用户继续播放。拖动、跳转或重新播放会收起短文。WebGL 不可用时保留阶段按钮和阅读入口。资料还包括 [NHLBI 呼吸系统](https://www.nhlbi.nih.gov/health/lungs/respiratory-system)、[美国肺脏协会气道黏液说明](https://www.lung.org/lung-health-diseases/warning-signs-of-lung-disease/mucus)、[Smokefree 应对烟瘾](https://smokefree.gov/challenges-when-quitting/cravings-triggers/how-manage-cravings)和[复吸后重新开始](https://smokefree.gov/challenges-when-quitting/stick-with-it/get-back-on-track)。
 
@@ -31,4 +31,4 @@
 
 按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[事件和导出](../../cloudflare/test/quit-smoking.test.mjs)、[救急生成失败](../../cloudflare/test/quit-advice.test.mjs)和[回访、时间窗口与重置](../../cloudflare/test/quit-coach.test.mjs)。
 
-[演示时间轴测试](../../web/test/quit-lung.test.mjs)检查受损与改善的方向和各阶段的停留位置。桌面和手机上检查自动播放、暂停、拖动、阶段跳转与重播。滚出视口或切到后台时暂停，低帧率下按实际可见播放时间推进，开启「减少动态效果」时不自动播放。播放中展开短文并确认进度停住，切换阶段后检查提示、文章和来源。禁用 WebGL 后，确认仍可阅读三篇短文和切换下方图集。
+[演示时间轴测试](../../web/test/quit-lung.test.mjs)检查受损与改善的方向和各阶段的停留位置。桌面和手机上检查自动循环、暂停、拖动、阶段跳转与末尾续播。滚出视口或切到后台时暂停，低帧率下按实际可见播放时间推进，开启「减少动态效果」时不自动播放。播放中展开短文并确认进度停住，切换阶段后检查提示、文章和来源。禁用 WebGL 后，确认仍可阅读三篇短文和切换下方图集。

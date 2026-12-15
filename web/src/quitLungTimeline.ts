@@ -49,6 +49,13 @@ export const lungStages = [
   },
 ];
 
+export const LUNG_CYCLE_MS = 16_000;
+
+// 只在播放时循环，让手动定位仍能停在 100% 的戒烟后画面。
+export function advanceLungProgress(progress: number, elapsedMs: number) {
+  return (progress + (100 * elapsedMs) / LUNG_CYCLE_MS) % 100;
+}
+
 // 进度只对应演示镜头，不映射戒烟天数或个人肺功能。
 export function lungFrame(progress: number) {
   const stage = progress < 12 ? 0 : progress <= 55 ? 1 : 2;

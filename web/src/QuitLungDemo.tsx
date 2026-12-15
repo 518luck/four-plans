@@ -7,7 +7,6 @@ import {
   Lightbulb,
   Pause,
   Play,
-  RotateCcw,
   Wind,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -17,10 +16,13 @@ import {
   CollapsibleContent,
 } from "@/components/ui/collapsible";
 import { Slider } from "@/components/ui/slider";
-import { lungFrame, lungStages } from "./quitLungTimeline";
+import {
+  advanceLungProgress,
+  LUNG_CYCLE_MS,
+  lungFrame,
+  lungStages,
+} from "./quitLungTimeline";
 import type { createLungScene } from "./quitLungScene";
-
-const DURATION_MS = 16_000;
 
 export default function QuitLungDemo() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -33,7 +35,6 @@ export default function QuitLungDemo() {
   const [progress, setProgress] = useState(0);
   const { stage, exposure } = lungFrame(progress);
   const current = lungStages[stage];
-  const ended = progress >= 100;
 
   useEffect(() => {
     let active = true;
@@ -58,7 +59,7 @@ export default function QuitLungDemo() {
   }, [reduced]);
 
   useEffect(() => {
-    if (!scene || !playing || !inView || ended) return;
+    if (!scene || !playing || !inView) return;
     let last = performance.now();
     let frame: number;
     function resetClock() {
@@ -68,9 +69,7 @@ export default function QuitLungDemo() {
       const delta = now - last;
       if (!document.hidden && delta >= 1000 / 30 - 1) {
         last = now;
-        setProgress((value) =>
-          Math.min(100, value + (100 * delta) / DURATION_MS),
-        );
+        setProgress((value) => advanceLungProgress(value, delta));
       }
       frame = requestAnimationFrame(update);
     }
@@ -80,11 +79,11 @@ export default function QuitLungDemo() {
       document.removeEventListener("visibilitychange", resetClock);
       cancelAnimationFrame(frame);
     };
-  }, [scene, playing, inView, ended]);
+  }, [scene, playing, inView]);
 
   useEffect(() => {
     scene?.draw(
-      reduced ? 0 : ((progress / 100) * DURATION_MS) / 1000,
+      reduced ? 0 : ((progress / 100) * LUNG_CYCLE_MS) / 1000,
       exposure,
     );
   }, [scene, reduced, progress, exposure]);
@@ -95,8 +94,8 @@ export default function QuitLungDemo() {
     setProgress(value);
   }
 
-  const Icon = ended ? RotateCcw : playing ? Pause : Play;
-  const action = ended ? "重播" : playing ? "暂停" : "播放";
+  const Icon = playing ? Pause : Play;
+  const action = playing ? "暂停" : "播放";
   return (
     <section className="quit-lungs" aria-label="肺部变化演示">
       {failed ? (
@@ -122,8 +121,8 @@ export default function QuitLungDemo() {
               disabled={!scene}
               onClick={() => {
                 setReading(false);
-                if (ended) setProgress(0);
-                setPlaying(ended || !playing);
+                if (progress === 100) setProgress(0);
+                setPlaying(!playing);
               }}
             >
               <Icon data-icon="inline-start" />
