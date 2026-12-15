@@ -164,6 +164,7 @@ export function createChatModel(
     let attemptedRecovery = false;
     const run = (withTools: boolean) =>
       runAgent({
+        refreshableTools: ["read_plans", "read_history", "read_quit_summary"],
         model,
         prompt,
         images,

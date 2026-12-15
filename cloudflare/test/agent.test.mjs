@@ -373,3 +373,55 @@ test("Watchdog blocks equivalent calls in a batch and across steps, with a fresh
   await run();
   assert.equal(count, 2);
 });
+
+test("Watchdog allows one failure retry or fresh lookup, and never dispatches a third identical request", async () => {
+  for (const first of ["throw", "error", "same", "changed"]) {
+    let calls = 0;
+    const tool = {
+      ...lookup,
+      execute: async () => {
+        calls++;
+        if (calls === 1 && first === "throw") throw new Error("临时失败");
+        if (calls === 1 && first === "error")
+          return {
+            isError: true,
+            content: [{ type: "text", text: "服务异常" }],
+          };
+        return {
+          content: [
+            {
+              type: "text",
+              text: first === "changed" && calls === 2 ? "已更新" : "原始结果",
+            },
+          ],
+        };
+      },
+    };
+    const step = () =>
+      fauxAssistantMessage(fauxToolCall("lookup", {}), {
+        stopReason: "toolUse",
+      });
+    const { requests, provider } = scriptedModel(
+      step(),
+      step(),
+      step(),
+      fauxAssistantMessage("完毕"),
+    );
+    await runAgent({
+      ...provider,
+      tools: [tool],
+      refreshableTools: ["same", "changed"].includes(first) ? ["lookup"] : [],
+      prompt: "复查",
+    });
+    assert.equal(calls, 2, first);
+    assert.match(
+      JSON.stringify(requests[2].at(-1).content),
+      first === "same"
+        ? /完全相同/
+        : first === "changed"
+          ? /已更新/
+          : /原始结果/,
+    );
+    assert.equal(requests[3].at(-1).isError, true);
+  }
+});

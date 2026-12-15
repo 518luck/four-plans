@@ -7,6 +7,7 @@ type Search = {
   start?: string;
   end?: string;
   keyword?: string;
+  alternatives?: string[];
   page?: number;
   offset?: number;
 };
@@ -44,6 +45,13 @@ export function historyTool(
         start: date,
         end: date,
         keyword: { type: "string", maxLength: 80 },
+        alternatives: {
+          type: "array",
+          items: { type: "string", minLength: 1, maxLength: 80 },
+          maxItems: 3,
+          description:
+            "补充同义或相关说法，与 keyword 任一匹配即可，如换工作、离职、跳槽。",
+        },
         page: { type: "integer", minimum: 1 },
         offset: {
           type: "integer",
@@ -58,6 +66,7 @@ export function historyTool(
         start = "0001-01-01",
         end = source === "plans" ? "9999-12-31" : today,
         keyword = "",
+        alternatives = [],
         page = 1,
         offset,
       } = input as Search;
@@ -72,21 +81,34 @@ export function historyTool(
           : source === "memory"
             ? "SELECT note_key AS id, note_key AS day, content AS body FROM mascot_notes WHERE trim(content) <> ''"
             : "SELECT id, date AS day, content AS body FROM personal_diary_entries";
+      const terms = [
+        ...new Set(
+          [keyword, ...alternatives].map((t) => t.trim()).filter(Boolean),
+        ),
+      ];
+      const match = terms.length
+        ? " AND (" +
+          terms.map(() => "instr(lower(body),lower(?))>0").join(" OR ") +
+          ")"
+        : "";
       const { results } = await db
         .prepare(
-          `SELECT * FROM (${query}) WHERE day BETWEEN ? AND ? AND instr(lower(body),lower(?))>0
+          `SELECT * FROM (${query}) WHERE day BETWEEN ? AND ?${match}
          ORDER BY day DESC, id DESC LIMIT ? OFFSET ?`,
         )
-        .bind(start, end, keyword.trim(), size + 1, (page - 1) * size)
+        .bind(start, end, ...terms, size + 1, (page - 1) * size)
         .all<Row>();
       const records = results.slice(0, size).map((row) => {
         const body = String(row.body);
         const task = source === "plans" ? taskFromRow(row) : undefined;
         const chars = Array.from(body);
-        const hit = body.toLowerCase().indexOf(keyword.trim().toLowerCase());
+        const lower = body.toLowerCase();
+        const hits = terms
+          .map((t) => lower.indexOf(t.toLowerCase()))
+          .filter((i) => i >= 0);
+        const hit = hits.length ? Math.min(...hits) : 0;
         const at =
-          offset ??
-          Math.max(0, Array.from(body.slice(0, Math.max(hit, 0))).length - 80);
+          offset ?? Math.max(0, Array.from(body.slice(0, hit)).length - 80);
         const excerpt = chars.slice(at, at + 360).join("");
         return {
           date: row.day,

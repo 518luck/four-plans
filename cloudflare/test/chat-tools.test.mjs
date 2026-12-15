@@ -77,11 +77,22 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(await modes(), [
     ["read_plans", "on_demand"],
     ["read_quit_summary", "on_demand"],
+    ["read_history", "on_demand"],
+    ["propose_reschedule", "on_demand"],
     ["ls", "on_demand"],
     ["grep", "on_demand"],
     ["read", "on_demand"],
     ["generate_title", "off"],
     ["compact_context", "auto"],
+    ["watchdog", "auto"],
+    ["care_plan", "auto"],
+    ["care_busy", "off"],
+    ["care_streak", "off"],
+    ["care_sleep", "auto"],
+    ["care_stress", "auto"],
+    ["care_tired", "auto"],
+    ["care_mood", "auto"],
+    ["care_delay", "auto"],
   ]);
   await set("read_plans", "context", 400);
   await f.create("today", "2026-10-13", "准备项目说明");
@@ -109,11 +120,22 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(await modes(), [
     ["read_plans", "on_demand"],
     ["read_quit_summary", "off"],
+    ["read_history", "on_demand"],
+    ["propose_reschedule", "on_demand"],
     ["ls", "on_demand"],
     ["grep", "on_demand"],
     ["read", "on_demand"],
     ["generate_title", "off"],
     ["compact_context", "auto"],
+    ["watchdog", "auto"],
+    ["care_plan", "auto"],
+    ["care_busy", "off"],
+    ["care_streak", "off"],
+    ["care_sleep", "auto"],
+    ["care_stress", "auto"],
+    ["care_tired", "auto"],
+    ["care_mood", "auto"],
+    ["care_delay", "auto"],
   ]);
   await send({ sessionId: session.id });
   assert.deepEqual(names(requests[1]), ["read_plans"]);

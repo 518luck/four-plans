@@ -1,38 +1,19 @@
-import { addDays, taskDeadline } from "../../shared/planDates.mjs";
+import { diaryTopics, planTopics } from "./careTopics";
+import { loadRecurringSchedule } from "./recurringTasks";
+import { PLAN_BUCKETS, type Task } from "../../shared/contracts";
+import { addDays, beijingDate, taskDeadline } from "../../shared/planDates.mjs";
 import { listChatTools } from "./chatTools";
 import { taskFromRow, type Row } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
 
-const topics = [
-  {
-    key: "sleep",
-    pattern: /失眠|睡不着|睡不好|没睡好|睡得不好|睡不够|熬夜|早醒/,
-    line: "最近几天常提到睡不好，今天休息得怎么样？",
-  },
-  {
-    key: "stress",
-    pattern: /焦虑|紧张|压力(很|好|太|有点)?大|喘不过气|担心/,
-    line: "这几天好像有些挂心的事，想聊聊吗？",
-  },
-  {
-    key: "tired",
-    pattern: /好累|太累|很累|疲惫|疲倦|精疲力尽|没有?精力/,
-    line: "最近几天常说累，今天想给自己留点空当吗？",
-  },
-  {
-    key: "mood",
-    pattern: /难过|低落|沮丧|烦躁|不开心|孤独/,
-    line: "这几天心情好些了吗？想说的话，我在听。",
-  },
-  {
-    key: "delay",
-    pattern: /拖延|又没做|一直没开始|又推迟/,
-    line: "最近有些事不容易开始，想一起找个小切口吗？",
-  },
-];
-
-async function repeatedTopics(db: DB, today: string, personal: boolean) {
+async function repeatedTopics(
+  db: DB,
+  today: string,
+  personal: boolean,
+  topics: typeof diaryTopics,
+) {
+  if (!topics.length) return [];
   // Count days, not mentions. Only the fixed question can leave this function.
   const { results } = await db
     .prepare(
@@ -60,12 +41,6 @@ async function repeatedTopics(db: DB, today: string, personal: boolean) {
 }
 
 async function delayedPlan(db: DB, today: string) {
-  if (
-    !(await listChatTools(db)).some(
-      (tool) => tool.name === "read_plans" && tool.mode === "on_demand",
-    )
-  )
-    return;
   const ends = addDays(today, -3);
   const { results } = await db
     .prepare(
@@ -79,22 +54,57 @@ async function delayedPlan(db: DB, today: string) {
     .map(taskFromRow)
     .find((item) => taskDeadline(item) <= ends);
   if (!task) return;
-  const title =
-    [...task.title].slice(0, 20).join("") +
-    ([...task.title].length > 20 ? "…" : "");
   return {
     key: "plan",
-    line: `「${title}」已经过期了，还想继续吗？可以一起重新安排。`,
+    line: planTopics.plan.line(shortTitle(task.title)),
   };
+}
+
+function shortTitle(title: string) {
+  const chars = [...title];
+  return chars.slice(0, 20).join("") + (chars.length > 20 ? "…" : "");
+}
+
+async function dueToday(db: DB, today: string) {
+  const { results } = await db
+    .prepare(
+      `SELECT scheduled_date AS date,bucket,deadline FROM tasks WHERE user_id=1 AND done=0 AND deleted_at IS NULL AND recurring_id=''
+    AND (deadline=?1 OR (deadline IS NULL AND scheduled_date BETWEEN ?2 AND ?1))`,
+    )
+    .bind(today, addDays(today, 1 - PLAN_BUCKETS.month.days))
+    .all<Pick<Task, "bucket" | "date" | "deadline">>();
+  if (results.filter((row) => taskDeadline(row) === today).length >= 5)
+    return { key: "busy", line: planTopics.busy.line() };
+}
+
+async function missedCheckIns(db: DB, now: Date) {
+  const { date } = await loadRecurringSchedule(db, now);
+  const title = await db
+    .prepare(
+      `SELECT p.title FROM recurring_plans p JOIN recurring_occurrences o ON o.plan_id=p.id
+    LEFT JOIN tasks t ON t.id=o.task_id AND t.deleted_at IS NULL
+    WHERE p.user_id=1 AND p.status='active' AND p.start_date<=?1 AND p.end_date>=?2
+      AND o.scheduled_date BETWEEN ?1 AND ?2
+    GROUP BY p.id HAVING SUM(o.scheduled_date<?2)=3 AND MAX(COALESCE(t.done,0))=0
+    ORDER BY p.id LIMIT 1`,
+    )
+    .bind(addDays(date, -3), date)
+    .first<string>("title");
+  if (title)
+    return {
+      key: "streak",
+      line: planTopics.streak.line(shortTitle(title)),
+    };
 }
 
 export async function careOpening(
   db: DB,
-  today: string,
+  now: Date,
   personal: boolean,
   recent: string[],
   maxChars: number,
 ) {
+  const today = beijingDate(now);
   const key = "mascot_care";
   const value = await db
     .prepare("SELECT value FROM settings WHERE key = ?")
@@ -102,17 +112,37 @@ export async function careOpening(
     .first<string>("value");
   const seen: Record<string, string> = JSON.parse(value ?? "{}");
   if (seen.last === today) return;
-  const candidates = [
-    ...(await repeatedTopics(db, today, personal)),
-    await delayedPlan(db, today),
+  const tools = await listChatTools(db);
+  const plans = tools.some(
+    (t) => t.name === "read_plans" && t.mode === "on_demand",
+  );
+  const active = new Set(
+    tools
+      .filter(
+        (t) =>
+          t.care && t.mode === "auto" && (t.care.source !== "plan" || plans),
+      )
+      .map((t) => t.name),
+  );
+  const enabled = (topic: string) =>
+    active.has("care_" + topic) && !(seen[topic] > addDays(today, -7));
+  const candidates = await repeatedTopics(
+    db,
+    today,
+    personal,
+    diaryTopics.filter((t) => enabled(t.key)),
+  );
+  const planChecks = [
+    () => enabled("busy") && dueToday(db, today),
+    () => enabled("streak") && missedCheckIns(db, now),
+    () => enabled("plan") && delayedPlan(db, today),
   ];
-  for (const item of candidates) {
-    if (
-      !item ||
-      seen[item.key] > addDays(today, -7) ||
-      recent.includes(item.line) ||
-      [...item.line].length > maxChars
-    )
+  for (const check of [
+    ...candidates.map((item) => () => item),
+    ...planChecks,
+  ]) {
+    const item = await check();
+    if (!item || recent.includes(item.line) || [...item.line].length > maxChars)
       continue;
     const saved = await db
       .prepare(

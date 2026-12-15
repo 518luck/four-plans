@@ -74,6 +74,7 @@ export async function runAgent({
   history = [],
   system,
   tools = [],
+  refreshableTools = [],
   transformContext,
   signal,
   onDelta,
@@ -88,6 +89,7 @@ export async function runAgent({
   history?: TextMessage[];
   system?: string;
   tools?: AgentTool[];
+  refreshableTools?: string[];
   transformContext?: AgentLoopConfig["transformContext"];
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
@@ -157,17 +159,49 @@ export async function runAgent({
     return stream(activeModel, context, options);
   };
   // Shared by parallel calls and overflow recovery, reset on the next user turn.
-  const seen = new Set<string>();
+  const attempts = new Map<
+    string,
+    { batch: AssistantMessage; count: number; failed: boolean; result?: string }
+  >();
   const config: AgentLoopConfig = {
-    beforeToolCall: async ({ toolCall, args }) => {
+    beforeToolCall: async ({ toolCall, args, assistantMessage }) => {
       const key = callKey(toolCall.name, args);
-      if (seen.has(key))
+      const prior = attempts.get(key);
+      if (
+        prior &&
+        (prior.batch === assistantMessage ||
+          prior.count >= 2 ||
+          (!prior.failed && !refreshableTools.includes(toolCall.name)))
+      ) {
         return {
           block: true,
           reason:
             "已拦截本轮重复调用。请使用已有结果，信息不足时说明缺口或调整查询条件。",
         };
-      seen.add(key);
+      }
+      attempts.set(key, {
+        batch: assistantMessage,
+        count: (prior?.count ?? 0) + 1,
+        failed: false,
+        result: prior?.result,
+      });
+    },
+    afterToolCall: async ({ toolCall, args, isError, result }) => {
+      const attempt = attempts.get(callKey(toolCall.name, args));
+      if (!attempt) return;
+      attempt.failed = isError;
+      if (isError || !refreshableTools.includes(toolCall.name)) return;
+      const text = JSON.stringify(result.content);
+      if (attempt.result === text)
+        return {
+          content: [
+            {
+              type: "text",
+              text: "复查结果与上次完全相同，请使用上一份结果。",
+            },
+          ],
+        };
+      attempt.result = text;
     },
     model,
     transformContext,

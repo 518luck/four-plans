@@ -11,6 +11,17 @@ import {
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
+  History,
+  CalendarClock,
+  ShieldCheck,
+  Moon,
+  BatteryLow,
+  HeartPulse,
+  CloudRain,
+  Hourglass,
+  CalendarDays,
+  ListChecks,
+  Repeat2,
   Minimize2,
   CigaretteOff,
   Files,
@@ -26,6 +37,7 @@ import type {
   AiChatToolPatch,
   ChatModelBinding,
 } from "../../shared/contracts";
+import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { useChatModels } from "./aiChatModels";
 import { ApiError, listChatTools, updateChatTool } from "./api";
 import { matchesCatalog } from "./chatCatalog";
@@ -45,9 +57,34 @@ const toolDetails: Record<
   read_plans: {
     Icon: CalendarCheck,
     scope:
-      "按看板顺序先列今天和三天计划，合计最多 6 条。助手对话还可按日期或关键词查找历史计划和备注，生成待确认的改期草案。开启主动搭话时，助手也可关心过期计划。",
+      "按看板顺序先列今天和三天计划，合计最多 6 条。关闭后，历史检索将排除计划，改期草案和计划类主动感知也会暂停。",
     condition: queryCondition,
     example: "今天还有哪些任务没完成？",
+  },
+  read_history: {
+    Icon: History,
+    scope:
+      "查已保存的多云日记，包括超出最近 30 篇或 4,000 字记忆范围的内容。开启「查看近期计划」还可查计划和备注。个人日记需在助手配置单独授权。",
+    condition:
+      "只在助手对话与看板接话中按需调用，需模型支持工具且输入预算至少 2,400 Token。一次可匹配 4 种说法，每页 1–4 条，每条最多 360 个字符，可翻页或续读。关闭后仍会保留近期多云记忆与聊天摘要。",
+    example: "上个月的日记里，我在哪几天提到了搬家？帮我找找当时的计划。",
+  },
+  propose_reschedule: {
+    Icon: CalendarClock,
+    scope:
+      "仅处理未完成且未手动删除的普通计划。原时间范围会改为指定日期的单日计划，提醒一起移动。持久计划不参与。",
+    condition:
+      "多云先查询计划，再给出改期草案。你可以补充要求或取消，点击确认后才执行。下一轮对话保存后或跨日后草案失效。若计划有变动，整批不改。关闭工具不会撤回已生成的草案。",
+    example: "把上周没做完的两项计划改到明天，先让我看看。",
+  },
+  watchdog: {
+    Icon: ShieldCheck,
+    scope:
+      "检查同一轮内的工具名和参数。参数顺序不影响判断，修改日期、关键词或页码可以继续查询。",
+    condition:
+      "同一批的重复请求只执行一次。失败后允许重试一次。计划、历史和戒烟记录还可复查一次，内容未变时提示使用已有结果。新一轮重新计数。",
+    example:
+      "每轮最多 3 次工具请求，包括重试、复查和拦截。用完后模型仍可直接回答。",
   },
   read_quit_summary: {
     Icon: CigaretteOff,
@@ -98,45 +135,85 @@ const toolDetails: Record<
 
 const modeLabels = { off: "已关闭", on_demand: "按需调用", auto: "自动调用" };
 
+const careIcons: Record<string, LucideIcon> = {
+  care_plan: CalendarDays,
+  care_busy: ListChecks,
+  care_streak: Repeat2,
+  care_sleep: Moon,
+  care_stress: HeartPulse,
+  care_tired: BatteryLow,
+  care_mood: CloudRain,
+  care_delay: Hourglass,
+};
+
+function sourceLabel(tool: AiChatTool, personal: boolean) {
+  return tool.care?.source === "plan"
+    ? "计划看板"
+    : personal
+      ? "多云日记 · 我的日记"
+      : "多云日记";
+}
+
 function ToolDetails({
   tool,
+  personal,
+  status,
   children,
   onClose,
 }: {
   tool: AiChatTool;
+  personal: boolean;
+  status?: string;
   children: ReactNode;
   onClose: () => void;
 }) {
-  const details = toolDetails[tool.name];
+  const { care, name } = tool;
+  const details = care
+    ? {
+        scope:
+          care.source === "plan"
+            ? "计划看板，需开启「查看近期计划」。"
+            : sourceLabel(tool, personal) +
+              "。仅按关键词匹配，问候不引用正文。可在助手配置管理个人日记授权。",
+        condition: care.rule,
+        example: care.example,
+      }
+    : toolDetails[name];
+  const labels = care
+    ? ["感知来源", "触发条件", "搭话示例"]
+    : name === "watchdog"
+      ? ["判断方式", "重试与复查", "调用上限"]
+      : [
+          "读取范围",
+          "调用条件",
+          name === "compact_context" ? "原文保留规则" : "提问示例",
+        ];
   return (
     <Modal title={tool.label} onClose={onClose}>
       <div className="flex flex-col gap-4 p-5 sm:p-6">
         <div className="flex items-center justify-between gap-2">
           <code className="text-xs text-muted-foreground">{tool.name}</code>
-          <Badge variant="secondary">{modeLabels[tool.mode]}</Badge>
+          <Badge variant="secondary">
+            {status
+              ? "暂未生效"
+              : tool.mode === "auto" && care
+                ? "已开启"
+                : modeLabels[tool.mode]}
+          </Badge>
         </div>
+        {status && <p className="text-muted-foreground">{status}</p>}
         {details && (
           <dl className="flex flex-col gap-4 text-sm">
-            <div className="grid gap-1">
-              <dt className="font-medium">读取范围</dt>
-              <dd className="leading-relaxed text-muted-foreground">
-                {details.scope}
-              </dd>
-            </div>
-            <div className="grid gap-1">
-              <dt className="font-medium">调用条件</dt>
-              <dd className="leading-relaxed text-muted-foreground">
-                {details.condition}
-              </dd>
-            </div>
-            <div className="grid gap-1">
-              <dt className="font-medium">
-                {tool.name === "compact_context" ? "原文保留规则" : "提问示例"}
-              </dt>
-              <dd className="leading-relaxed text-muted-foreground">
-                {details.example}
-              </dd>
-            </div>
+            {[details.scope, details.condition, details.example].map(
+              (value, i) => (
+                <div className="grid gap-1" key={labels[i]}>
+                  <dt className="font-medium">{labels[i]}</dt>
+                  <dd className="leading-relaxed text-muted-foreground">
+                    {value}
+                  </dd>
+                </div>
+              ),
+            )}
           </dl>
         )}
         {tool.name === "compact_context" && (
@@ -262,42 +339,15 @@ function PromptEditor({
   );
 }
 
-export default function AiChatToolsPanel({
-  extensions = false,
-  visible,
-  search,
-  config,
-  onUnauthorized,
-}: {
-  extensions?: boolean;
-  visible: boolean;
-  search: string;
-  config: MascotSettingsState;
-  onUnauthorized: () => void;
-}) {
-  const headingId = useId();
-  const {
-    items: tools,
-    setItems,
-    loadError,
-    retry,
-  } = useChatCatalog(visible, listChatTools, onUnauthorized);
+export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
+  const catalog = useChatCatalog(visible, listChatTools, onUnauthorized);
   const [saving, setSaving] = useState(false);
-  const [detailName, setDetailName] = useState<string>();
   const [error, setError] = useState("");
-  const detail = tools?.find(({ name }) => name === detailName);
-  const category = extensions ? "扩展" : "工具";
-  const matches = tools?.filter(
-    ({ extension, name, label, description }) =>
-      Boolean(extension) === extensions &&
-      matchesCatalog(search, name, label, description),
-  );
-
   async function save(patch: AiChatToolPatch) {
     setSaving(true);
     setError("");
     try {
-      setItems(await updateChatTool(patch));
+      catalog.setItems(await updateChatTool(patch));
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);
@@ -305,7 +355,96 @@ export default function AiChatToolsPanel({
       setSaving(false);
     }
   }
+  return { ...catalog, saving, error, setError, save };
+}
 
+const sections = {
+  tools: {
+    category: "工具",
+    title: "内置工具",
+    intro: "点击卡片查看使用范围和提问示例。开关自动保存，从下一条消息起生效。",
+  },
+  care: {
+    category: "主动感知",
+    title: "主动感知",
+    intro:
+      "在总览登录问候或定时搭话时检查。每天最多关心一次，同类话题间隔 7 天。点击卡片查看条件和示例。",
+  },
+  extensions: {
+    category: "扩展",
+    title: "系统扩展",
+    intro: "配置标题生成，查看上下文管理和重复调用保护的运行规则。",
+  },
+};
+export default function AiChatToolsPanel({
+  section,
+  catalog,
+  visible,
+  search,
+  config,
+}: {
+  section: keyof typeof sections;
+  catalog: ReturnType<typeof useToolCatalog>;
+  visible: boolean;
+  search: string;
+  config: MascotSettingsState;
+}) {
+  const headingId = useId();
+  const {
+    items: tools,
+    loadError,
+    retry,
+    saving,
+    error,
+    setError,
+    save,
+  } = catalog;
+  const [detailName, setDetailName] = useState<string>();
+  const detail = tools?.find((t) => t.name === detailName);
+  const { category, title, intro } = sections[section];
+  const personal = config.settings?.personalDiaryAccess === true;
+  const tuning =
+    config.settings &&
+    personalityTuning(
+      config.settings.personality,
+      config.settings.personalityOverrides,
+    );
+  const paused =
+    tuning && !tuning.proactive
+      ? "当前性格「" + tuning.label + "」已关闭主动搭话，可在「性格」中开启。"
+      : config.settings && config.providers && !config.bound
+        ? "请先配置聊天模型，主动感知才会生效。"
+        : "";
+  const disabled = (name: string) =>
+    tools?.some((t) => t.name === name && t.mode === "off");
+  function status(tool: AiChatTool) {
+    if (tool.mode === "off") return;
+    if (tool.care && paused) return paused;
+    if (
+      (tool.care?.source === "plan" || tool.name === "propose_reschedule") &&
+      disabled("read_plans")
+    )
+      return "需先开启「查看近期计划」";
+    if (tool.name === "propose_reschedule" && disabled("read_history"))
+      return "需先开启「历史检索」";
+  }
+  const matches = tools?.filter((tool) => {
+    if (
+      (tool.care ? "care" : tool.extension ? "extensions" : "tools") !== section
+    )
+      return false;
+    const { name, label, description, care } = tool;
+    return matchesCatalog(
+      search,
+      name,
+      label,
+      description,
+      care ? sourceLabel(tool, personal) : "",
+      care?.rule ?? "",
+      care?.example ?? "",
+      toolDetails[name]?.scope ?? "",
+    );
+  });
   const savingMessage = saving && (
     <span role="status" className="ai-chat-catalog-message">
       正在保存…
@@ -327,12 +466,9 @@ export default function AiChatToolsPanel({
   return (
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
-        <h1 id={headingId}>{extensions ? "系统扩展" : "内置工具"}</h1>
-        <p>
-          {extensions
-            ? "点击卡片可配置标题生成，或查看系统如何自动压缩上下文。"
-            : "普通聊天和多云按需查询记录与会话附件。修改自动保存，从下一条消息起生效。"}
-        </p>
+        <h1 id={headingId}>{title}</h1>
+        <p>{intro}</p>
+        {section === "care" && paused && <p role="note">{paused}</p>}
         {!detail && savingMessage}
       </header>
       {!detail && errorMessage}
@@ -345,8 +481,10 @@ export default function AiChatToolsPanel({
         <ul className="ai-chat-catalog" aria-label={category + "列表"}>
           {matches.map((tool) => {
             const { name, label, description, mode } = tool;
-            const Icon = toolDetails[name]?.Icon ?? Wrench;
-            const enabledMode = tool.extension ? "auto" : "on_demand";
+            const Icon = careIcons[name] ?? toolDetails[name]?.Icon ?? Wrench;
+            const note = status(tool);
+            const enabledMode =
+              tool.extension || tool.care ? "auto" : "on_demand";
             return (
               <ChatCatalogCard
                 key={name}
@@ -368,11 +506,13 @@ export default function AiChatToolsPanel({
                 title={
                   <>
                     <h2>{label}</h2>
-                    <code>{name}</code>
+                    <code>
+                      {tool.care ? sourceLabel(tool, personal) : name}
+                    </code>
                   </>
                 }
                 toggle={
-                  name === "compact_context" ? (
+                  name === "compact_context" || name === "watchdog" ? (
                     <Badge variant="secondary">始终启用</Badge>
                   ) : (
                     <Switch
@@ -388,20 +528,20 @@ export default function AiChatToolsPanel({
                 }
               >
                 <p id={`${headingId}-${name}`}>{description}</p>
-                {tool.extension?.name === "compact_context" ? (
+                {note && !(tool.care && paused) && <p>{note}</p>}
+                {tool.extension?.name === "compact_context" && (
                   <p className="mt-2">跟随聊天模型 · 系统管理</p>
-                ) : (
-                  tool.extension && (
-                    <p className="mt-2 break-all">
-                      {tool.binding
-                        ? tool.binding.providerId + " · " + tool.binding.model
-                        : "跟随聊天模型"}{" "}
-                      ·{" "}
-                      {tool.extension.prompt === tool.extension.defaultPrompt
-                        ? "默认提示词"
-                        : "自定义提示词"}
-                    </p>
-                  )
+                )}
+                {tool.extension?.name === "generate_title" && (
+                  <p className="mt-2 break-all">
+                    {tool.binding
+                      ? tool.binding.providerId + " · " + tool.binding.model
+                      : "跟随聊天模型"}{" "}
+                    ·{" "}
+                    {tool.extension.prompt === tool.extension.defaultPrompt
+                      ? "默认提示词"
+                      : "自定义提示词"}
+                  </p>
                 )}
               </ChatCatalogCard>
             );
@@ -411,7 +551,12 @@ export default function AiChatToolsPanel({
         matches && <ChatCatalogNoResults />
       )}
       {visible && detail && (
-        <ToolDetails tool={detail} onClose={() => setDetailName(undefined)}>
+        <ToolDetails
+          tool={detail}
+          personal={personal}
+          status={status(detail)}
+          onClose={() => setDetailName(undefined)}
+        >
           {detail.extension?.name === "generate_title" && (
             <FieldGroup>
               <ExtensionModelSelect

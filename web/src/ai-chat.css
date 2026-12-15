@@ -785,6 +785,20 @@
   overflow-wrap: anywhere;
 }
 
+@container chat-more (min-width: 941px) and (max-width: 1120px) {
+  .ai-chat-more-tabs {
+    gap: 6px;
+  }
+
+  .ai-chat-more-tabs button {
+    padding-inline: 9px;
+  }
+
+  .ai-chat-catalog-search {
+    width: 20cqi;
+  }
+}
+
 @container chat-more (max-width: 940px) {
   .ai-chat-catalog-bar {
     flex-direction: column;

@@ -288,3 +288,115 @@ test("改期必须确认，能补充、取消，版本冲突整批不动，确�
     ["superseded", "cancelled", "superseded", "applied"],
   );
 });
+
+test("工具开关控制实际声明，关闭历史检索会暂停改期，系统保护固定开启", async (t) => {
+  const { json, send, requests } = await setup(t);
+  const set = (name, mode, status) =>
+    json("PATCH", "/api/chat/tools", { name, mode }, status);
+  const names = async () => {
+    await send("下一条");
+    return requests.at(-1).tools.map((t) => t.function.name);
+  };
+  await set("watchdog", "off", 400);
+  await set("care_sleep", "on_demand", 400);
+  await set("care_other", "auto", 400);
+  await set("propose_reschedule", "auto", 400);
+  await set("propose_reschedule", "off");
+  assert.deepEqual(await names(), [
+    "read_plans",
+    "read_quit_summary",
+    "read_history",
+  ]);
+  await set("read_history", "off");
+  await set("propose_reschedule", "on_demand");
+  assert.deepEqual(await names(), ["read_plans", "read_quit_summary"]);
+  await set("read_history", "on_demand");
+  assert.deepEqual(await names(), [
+    "read_plans",
+    "read_quit_summary",
+    "read_history",
+    "propose_reschedule",
+  ]);
+});
+
+test("感知按主题独立开关，关键词可一次命中多种说法并返回相关位置", async (t) => {
+  const { f, json, talk, send, requests, calls } = await setup(t);
+  for (const [day, word] of [
+    ["10", "跳槽"],
+    ["11", "离职"],
+    ["12", "换工作"],
+  ]) {
+    await f.db
+      .prepare("INSERT INTO mascot_notes(note_key,content) VALUES(?,?)")
+      .bind("2026-10-" + day, "失眠" + "甲".repeat(420) + word)
+      .run();
+  }
+  const tools = (
+    await json("PATCH", "/api/chat/tools", { name: "care_sleep", mode: "off" })
+  ).tools;
+  const sleep = tools.find((t) => t.name === "care_sleep");
+  assert.equal(sleep.mode, "off");
+  assert.match(sleep.care.rule, /14 天/);
+  assert.equal((await talk()).care, undefined);
+  await json("PATCH", "/api/chat/tools", { name: "care_sleep", mode: "auto" });
+  assert.equal((await talk()).text, sleep.care.example);
+  calls.push({
+    name: "read_history",
+    args: {
+      source: "memory",
+      keyword: "换工作",
+      alternatives: ["跳槽", "离职", "跳槽"],
+    },
+  });
+  await send("找换工作的记录");
+  const result = JSON.parse(requests.at(-1).messages.at(-1).content);
+  assert.equal(result.records.length, 3);
+  for (const record of result.records)
+    assert.match(record.excerpt, /换工作|跳槽|离职/);
+});
+
+test("集中到期仅统计当天截止的未完成普通计划，需显式开启", async (t) => {
+  const { f, json, talk } = await setup(t);
+  for (let i = 0; i < 4; i++) await f.create("today", "2026-10-13", "任务" + i);
+  await f.create("three", "2026-10-12", "明天到期");
+  const fifth = await f.create("month", "2026-10-01", "自定义截止日");
+  await json("PATCH", "/api/chat/tools", { name: "care_busy", mode: "auto" });
+  assert.equal((await talk()).care, undefined);
+  await f.db
+    .prepare("UPDATE tasks SET deadline='2026-10-13' WHERE id=?")
+    .bind(fifth.id)
+    .run();
+  await json("PATCH", "/api/chat/tools", { name: "read_plans", mode: "off" });
+  assert.equal((await talk()).care, undefined);
+  await json("PATCH", "/api/chat/tools", {
+    name: "read_plans",
+    mode: "on_demand",
+  });
+  assert.match((await talk()).text, /好几件事到期/);
+});
+
+test("漏打感知按打卡换日时间计算，今天恢复打卡则跳过", async (t) => {
+  const { f, json, talk } = await setup(t);
+  const plan = await json(
+    "POST",
+    "/api/recurring",
+    { title: "阅读", start: "2026-10-13", end: "2026-10-22" },
+    201,
+  );
+  await json("PATCH", "/api/chat/tools", { name: "care_streak", mode: "auto" });
+  await f.now("2026-10-15T23:59:59Z");
+  await f.board("2026-10-16");
+  assert.equal((await talk()).care, undefined);
+  await f.now("2026-10-16T00:00:00Z");
+  const update = (done) =>
+    f.db
+      .prepare(
+        "UPDATE tasks SET done=? WHERE recurring_id=? AND scheduled_date='2026-10-16'",
+      )
+      .bind(done, plan.id)
+      .run();
+  await update(1);
+  assert.equal((await talk()).care, undefined);
+  await update(0);
+  assert.match((await talk()).text, /阅读.*没打卡/);
+});

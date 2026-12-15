@@ -7,6 +7,7 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Clock3,
+  Radar,
   Plug,
   Puzzle,
   Search,
@@ -19,7 +20,7 @@ import {
 import { useRef, useState } from "react";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
-import AiChatToolsPanel from "./AiChatToolsPanel";
+import AiChatToolsPanel, { useToolCatalog } from "./AiChatToolsPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
 import McpConfigPanel from "./McpConfigPanel";
 import ScheduledTasksPanel, {
@@ -29,6 +30,7 @@ import type { MascotSettingsState } from "./useMascotSettings";
 
 const tabs = [
   { id: "tools", name: "工具", icon: Wrench },
+  { id: "care", name: "主动感知", icon: Radar },
   { id: "mcp", name: "MCP", icon: Plug },
   { id: "skills", name: "技能", icon: Sparkles },
   { id: "extensions", name: "扩展", icon: Puzzle },
@@ -58,10 +60,15 @@ export default function ChatMorePanel({
   selectedRoleId?: string;
   onUnauthorized: () => void;
 }) {
+  const catalog = useToolCatalog(
+    visible && ["tools", "care", "extensions"].includes(tab),
+    onUnauthorized,
+  );
   const [marketOpen, setMarketOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const [searches, setSearches] = useState({
     tools: "",
+    care: "",
     mcp: "",
     skills: "",
     extensions: "",
@@ -141,14 +148,17 @@ export default function ChatMorePanel({
             !(tab === "skills" && marketOpen) &&
             searchField}
         </div>
-        <TabsContent value="tools" keepMounted>
-          <AiChatToolsPanel
-            visible={visible && tab === "tools"}
-            search={searches.tools}
-            config={config}
-            onUnauthorized={onUnauthorized}
-          />
-        </TabsContent>
+        {(["tools", "care", "extensions"] as const).map((section) => (
+          <TabsContent key={section} value={section} keepMounted>
+            <AiChatToolsPanel
+              section={section}
+              catalog={catalog}
+              visible={visible && tab === section}
+              search={searches[section]}
+              config={config}
+            />
+          </TabsContent>
+        ))}
         <TabsContent value="mcp" keepMounted>
           <McpConfigPanel
             visible={visible && tab === "mcp"}
@@ -162,15 +172,6 @@ export default function ChatMorePanel({
             search={searches.skills}
             marketOpen={marketOpen}
             setMarketOpen={setMarketOpen}
-            onUnauthorized={onUnauthorized}
-          />
-        </TabsContent>
-        <TabsContent value="extensions" keepMounted>
-          <AiChatToolsPanel
-            extensions
-            visible={visible && tab === "extensions"}
-            search={searches.extensions}
-            config={config}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>

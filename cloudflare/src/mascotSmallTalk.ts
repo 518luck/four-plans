@@ -111,7 +111,7 @@ export async function generateSmallTalk(
   if (preview === undefined && (scene === "welcome" || scene === "timed")) {
     const text = await careOpening(
       db,
-      today,
+      now,
       settings.personalDiaryAccess === true,
       history,
       tuning.maxChars,
