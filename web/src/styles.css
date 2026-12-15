@@ -2984,15 +2984,8 @@ number-flow-react {
   font-weight: 550;
 }
 .health-feature {
-  --night: light-dark(#e7ecfa, #24282f);
-  background:
-    linear-gradient(
-      90deg,
-      var(--night),
-      color-mix(in srgb, var(--night) 88%, transparent) 33%,
-      light-dark(transparent, rgb(24 29 36 / 40%)) 78%
-    ),
-    url("./assets/health-sleep.webp") right 9% / cover;
+  position: relative;
+  isolation: isolate;
   color: light-dark(#27375d, #f0f4ff);
   min-height: clamp(228px, 22cqi, 310px);
   display: grid;
@@ -3000,8 +2993,21 @@ number-flow-react {
   align-content: center;
   text-align: left;
   padding: clamp(20px, 2.4cqi, 40px);
-  border-radius: calc(var(--radius-lg) + 6px);
   gap: 16px;
+}
+.health-feature::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: url("./assets/health-sleep.webp") right top / cover;
+  mask-image:
+    linear-gradient(90deg, transparent, rgb(0 0 0 / 12%) 32%, black 72% 80%, transparent),
+    linear-gradient(transparent, black 18% 64%, transparent);
+  mask-composite: intersect;
+}
+[data-theme="dark"] .health-feature::before {
+  opacity: .6;
 }
 .health-feature strong {
   font-size: clamp(18px, 1.8cqi, 26px);
@@ -3195,7 +3201,6 @@ number-flow-react {
   }
   .health-feature {
     min-height: clamp(200px, 52cqi, 280px);
-    background-position: right 14%;
   }
   .health-map {
     margin-block: 14px;
