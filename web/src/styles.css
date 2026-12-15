@@ -2856,7 +2856,6 @@ number-flow-react {
 }
 .health-sketch {
   position: relative;
-  isolation: isolate;
   overflow: hidden;
   display: grid;
   align-content: center;
@@ -2864,25 +2863,24 @@ number-flow-react {
   height: clamp(100px, 11cqi, 158px);
   margin-bottom: 10px;
   padding-inline: clamp(12px, 1.35cqi, 24px);
-  background: linear-gradient(110deg, var(--paper), var(--surface));
-  border: 1px solid color-mix(in srgb, var(--tone) 12%, var(--border));
-  border-radius: calc(var(--radius-lg) + 4px);
-  box-shadow: 0 2px 4px rgb(0 0 0 / 5%);
+  background: radial-gradient(
+    ellipse 50% 50%,
+    var(--paper) 15%,
+    color-mix(in srgb, var(--paper) 45%, transparent) 62%,
+    transparent
+  );
 }
 .health-sketch::before {
   content: "";
   position: absolute;
-  z-index: -1;
+  pointer-events: none;
   right: 0;
   bottom: -6%;
   height: 112%;
   aspect-ratio: 1;
   background: url("./assets/health-groups.webp") var(--sketch) / 200% 200% no-repeat;
   mix-blend-mode: multiply;
-  mask-image: linear-gradient(90deg, transparent, black 19%);
-}
-[data-theme="dark"] .health-sketch {
-  border-color: var(--health-line);
+  mask-image: radial-gradient(ellipse 52% 47%, black 62%, transparent);
 }
 [data-theme="dark"] .health-sketch::before {
   background-image: url("./assets/health-groups-dark.webp");
