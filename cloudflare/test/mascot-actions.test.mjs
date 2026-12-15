@@ -14,6 +14,7 @@ async function setup(t) {
       const body = await request.json();
       requests.push(body);
       const next = calls.shift();
+      await next?.beforeReply?.();
       return completion("今天好。", body, next ? [next] : []);
     },
   });
@@ -214,6 +215,76 @@ test("历史检索区分多云记忆、个人日记与计划，限长且可续�
   await send("撤权");
   assert.deepEqual(sources(), ["memory", "plans"]);
   assert.doesNotMatch(JSON.stringify(requests.at(-1)), /隐私标记/);
+});
+
+test("模型返回工具请求前撤销日记授权，本轮也不再读取个人日记", async (t) => {
+  const { f, json, send, calls, requests } = await setup(t);
+  await json("PUT", settings, { personalDiaryAccess: true });
+  await f.db
+    .prepare(
+      "INSERT INTO personal_diary_entries(date,content) VALUES('2026-10-12','撤权后不可见')",
+    )
+    .run();
+  const started = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  calls.push({
+    name: "read_history",
+    args: { source: "diary" },
+    beforeReply() {
+      started.resolve();
+      return reply.promise;
+    },
+  });
+  const pending = send("查昨天的个人日记");
+  try {
+    await started.promise;
+    await json("PUT", settings, { personalDiaryAccess: false });
+  } finally {
+    reply.resolve();
+  }
+  await pending;
+  assert.equal(requests.length, 2);
+  assert.doesNotMatch(JSON.stringify(requests[1]), /撤权后不可见/);
+});
+
+test("已清空的个人日记和多云记忆不占历史检索页", async (t) => {
+  const { f, json, send, calls, requests } = await setup(t);
+  await json("PUT", settings, { personalDiaryAccess: true });
+  for (const [source, table, day] of [
+    ["diary", "personal_diary_entries", "date"],
+    ["memory", "mascot_notes", "note_key"],
+  ]) {
+    await f.db
+      .prepare(
+        `INSERT INTO ${table}(${day},content) VALUES('2026-10-12',?),('2026-10-11','仍可阅读')`,
+      )
+      .bind("\n\t　")
+      .run();
+    calls.push({ name: "read_history", args: { source } });
+    await send("查询日记");
+    const result = JSON.parse(requests.at(-1).messages.at(-1).content);
+    assert.deepEqual(
+      result.records.map((r) => r.excerpt),
+      ["仍可阅读"],
+    );
+  }
+});
+
+test("主动关心从最近 60 篇非空日记中统计不同日期", async (t) => {
+  const { f, json, talk } = await setup(t);
+  await json("PUT", settings, { personalDiaryAccess: true });
+  await f.db
+    .prepare(
+      "INSERT INTO mascot_notes(note_key,content) VALUES('2026-10-10','失眠'),('2026-10-11','失眠'),('2026-10-12','失眠')",
+    )
+    .run();
+  await f.db
+    .prepare(
+      "INSERT INTO personal_diary_entries(date,content) SELECT '2026-10-13',value FROM json_each(?)",
+    )
+    .bind(JSON.stringify(Array(60).fill("\n　")))
+    .run();
+  assert.match((await talk()).text, /休息/);
 });
 
 test("改期必须确认，能补充、取消，版本冲突整批不动，确认只生效一次", async (t) => {

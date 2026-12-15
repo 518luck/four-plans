@@ -3,6 +3,7 @@ import { loadRecurringSchedule } from "./recurringTasks";
 import { PLAN_BUCKETS, type Task } from "../../shared/contracts";
 import { addDays, beijingDate, taskDeadline } from "../../shared/planDates.mjs";
 import { listChatTools } from "./chatTools";
+import { savedDiarySources } from "./mascotDiary";
 import { taskFromRow, type Row } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
@@ -17,9 +18,10 @@ async function repeatedTopics(
   // Count days, not mentions. Only the fixed question can leave this function.
   const { results } = await db
     .prepare(
-      `SELECT note_key AS day, content FROM mascot_notes WHERE note_key BETWEEN ?1 AND ?2
-     ${personal ? "UNION ALL SELECT date AS day, content FROM personal_diary_entries WHERE date BETWEEN ?1 AND ?2" : ""}
-     ORDER BY day DESC LIMIT 60`,
+      `SELECT day, body AS content FROM (
+         ${savedDiarySources.memory}
+         ${personal ? "UNION ALL " + savedDiarySources.diary : ""}
+       ) WHERE day BETWEEN ?1 AND ?2 ORDER BY day DESC, id DESC LIMIT 60`,
     )
     .bind(addDays(today, -13), today)
     .all<{ day: string; content: string }>();

@@ -4,19 +4,29 @@ import {
   type MascotDiaryDay,
   type DiaryNote,
 } from "../../shared/contracts";
-import { diaryMonthRange } from "./diaryNotes";
+import { diaryMonthRange, trimmedDiaryContent } from "./diaryNotes";
 import { addDays, beijingDate } from "../../shared/planDates.mjs";
 
 type DB = Pick<D1Database, "prepare">;
 const diaryContextLimit = 4_000;
 
+// 模型等待期间用户可能撤权。读取个人日记时，在同一条查询里核对当前授权。
+export const savedDiarySources = {
+  memory: `SELECT note_key AS id, note_key AS day, content AS body
+           FROM mascot_notes WHERE ${trimmedDiaryContent} <> ''`,
+  diary: `SELECT id, date AS day, content AS body FROM personal_diary_entries
+          WHERE EXISTS (
+            SELECT 1 FROM settings WHERE key='mascot_chat_settings'
+            AND json_type(value, '$.personalDiaryAccess')='true'
+          ) AND ${trimmedDiaryContent} <> ''`,
+};
+
 async function loadDiaryContext(db: DB, now: Date) {
   const { results } = await db
     .prepare(
-      `SELECT note_key AS date, substr(content, 1, ?1) AS content
-       FROM mascot_notes
-       WHERE note_key <= ?2 AND trim(content, char(9, 10, 13, 32)) <> ''
-       ORDER BY note_key DESC LIMIT 30`,
+      `SELECT day AS date, substr(body, 1, ?1) AS content
+       FROM (${savedDiarySources.memory}) WHERE day <= ?2
+       ORDER BY day DESC LIMIT 30`,
     )
     .bind(diaryContextLimit, beijingDate(now))
     .all<{ date: string; content: string }>();
