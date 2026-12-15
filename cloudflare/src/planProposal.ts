@@ -126,6 +126,7 @@ export async function decideProposal(
         .prepare(
           `UPDATE tasks SET bucket='today',scheduled_date=move.value->>'$.date',deadline=NULL,
        reminded_at=CASE WHEN reminder_time<>'' AND reminder_date<>move.value->>'$.date' THEN '' ELSE reminded_at END,
+       reminder_claimed_at=CASE WHEN reminder_time<>'' AND reminder_date<>move.value->>'$.date' THEN NULL ELSE reminder_claimed_at END,
        reminder_date=CASE WHEN reminder_time<>'' THEN move.value->>'$.date' ELSE '' END,
        updated_at=?1,version=version+1
      FROM json_each((SELECT proposal_json FROM ai_chat_messages WHERE id=?2),'$.moves') AS move

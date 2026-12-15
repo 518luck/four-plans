@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
-import { fixture, applyMigration } from "./fixture.mjs";
+import { fixture, applyMigration, origin } from "./fixture.mjs";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";
 
 const binding = { providerId: "fixture", model: "fixture-model" };
@@ -10,9 +10,12 @@ async function setup(t) {
   const calls = [];
   const requests = [];
   const f = await fixture(t, {
+    unsafeTriggerHandlers: true,
     outboundService: async (request) => {
       const body = await request.json();
       requests.push(body);
+      if (request.url === "https://webhook.test/reminder")
+        return Response.json({ code: 0 });
       const next = calls.shift();
       await next?.beforeReply?.();
       return completion("今天好。", body, next ? [next] : []);
@@ -358,6 +361,41 @@ test("改期必须确认，能补充、取消，版本冲突整批不动，确�
     history.messages.filter((m) => m.proposal).map((m) => m.proposal.state),
     ["superseded", "cancelled", "superseded", "applied"],
   );
+});
+
+test("确认改期只释放已变更的提醒领取，最后一分钟可发送一次", async (t) => {
+  const { f, json, send, calls, requests, decide } = await setup(t);
+  await json("PUT", "/api/settings/reminder", {
+    enabled: true,
+    webhookUrl: "https://webhook.test/reminder",
+    defaultAdvance: 0,
+  });
+  await f.now("2026-10-13T15:59:00Z");
+  const moved = await f.create("today", "2026-10-14", "改期提醒");
+  const same = await f.create("week", "2026-10-12", "提醒日期不变");
+  await f.db
+    .prepare(
+      "UPDATE tasks SET reminder_date=CASE WHEN id=? THEN '2026-10-14' ELSE '2026-10-13' END, reminder_time='00:10', reminder_advance=30, reminder_claimed_at='2026-10-13T15:58:00.000Z'",
+    )
+    .bind(moved.id)
+    .run();
+  calls.push({
+    name: "propose_reschedule",
+    args: {
+      moves: [moved, same].map(({ id }) => ({ id, date: "2026-10-13" })),
+    },
+  });
+  const draft = await send("两项都改到今天");
+  await decide(draft, "apply");
+  for (let i = 0; i < 2; i++) {
+    const response = await f.mf.dispatchFetch(
+      origin + "/cdn-cgi/local/scheduled",
+    );
+    assert.equal(response.status, 200, await response.text());
+  }
+  const notifications = requests.filter((body) => body.msg_type === "post");
+  assert.equal(notifications.length, 1);
+  assert.match(JSON.stringify(notifications[0]), /改期提醒/);
 });
 
 test("工具开关控制实际声明，关闭历史检索会暂停改期，系统保护固定开启", async (t) => {
