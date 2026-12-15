@@ -2829,106 +2829,94 @@ number-flow-react {
 }
 .health-map {
   display: grid;
-  grid-template-columns: 24% repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   align-items: start;
-  gap: 16px 3%;
-  max-width: 920px;
-  margin-block: 24px;
-}
-.health-figure {
-  grid-area: 1 / 1 / 3 / 2;
-  align-self: center;
-  width: 100%;
-  height: 340px;
-  object-fit: contain;
-  background: radial-gradient(ellipse, color-mix(in srgb, var(--health-green) 12%, transparent), transparent 70%);
+  gap: clamp(14px, 1.8cqi, 32px);
+  margin-block: 22px 16px;
 }
 .health-page [data-group] {
   --tone: var(--health-green);
+  --paper: light-dark(#e8f6f3, #263a37);
+  --sketch: left top;
 }
 .health-page [data-group="心理健康"] {
   --tone: light-dark(#7651ab, #c6b2f5);
+  --paper: light-dark(#f1edfc, #353042);
+  --sketch: right top;
 }
 .health-page [data-group="社会健康"] {
   --tone: light-dark(#19699a, #8ac9f6);
+  --paper: light-dark(#e8f2fe, #293845);
+  --sketch: left bottom;
 }
 .health-page [data-group="生活保障"] {
   --tone: light-dark(#9b5b20, #f1b981);
+  --paper: light-dark(#fff2e2, #40352d);
+  --sketch: right bottom;
 }
-.health-map h2,
-.health-education h3 {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 6px;
-  margin-bottom: 4px;
+.health-sketch {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  display: grid;
+  align-content: center;
+  gap: 8px;
+  height: clamp(100px, 11cqi, 158px);
+  margin-bottom: 10px;
+  padding-inline: clamp(12px, 1.35cqi, 24px);
+  background: linear-gradient(110deg, var(--paper), var(--surface));
+  border: 1px solid color-mix(in srgb, var(--tone) 12%, var(--border));
+  border-radius: calc(var(--radius-lg) + 4px);
+  box-shadow: 0 2px 4px rgb(0 0 0 / 5%);
+}
+.health-sketch::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  right: 0;
+  bottom: -6%;
+  height: 112%;
+  aspect-ratio: 1;
+  background: url("./assets/health-groups.webp") var(--sketch) / 200% 200% no-repeat;
+  mix-blend-mode: multiply;
+  mask-image: linear-gradient(90deg, transparent, black 19%);
+}
+[data-theme="dark"] .health-sketch::before {
+  background-image: url("./assets/health-groups-dark.webp");
+  opacity: .86;
+  mix-blend-mode: screen;
+}
+.health-sketch h2 {
   color: var(--tone);
 }
+.health-sketch span,
+.health-dimension span,
+.health-education header span,
+.health-directory button span,
+.health-directory button svg,
+.health-pick-list button > svg {
+  color: var(--secondary);
+}
 .health-dimension,
-.health-education button {
+.health-directory button,
+.health-pick-list button {
   display: grid;
-  grid-template-columns: 4em 1fr auto;
-  gap: 12px;
+  grid-template-columns: 1fr auto auto;
+  gap: 6px;
   align-items: center;
   text-align: left;
-  min-height: 36px;
+  min-height: 40px;
   width: 100%;
   padding: 4px 6px;
   border-radius: var(--radius-md);
 }
-.health-dimension strong,
-.health-education strong {
-  font-weight: 550;
-}
-.health-indicator {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  color: var(--tone);
-}
-.health-energy {
-  flex: 1;
-  height: 9px;
-  background: color-mix(in srgb, currentColor 16%, transparent);
-  mask: linear-gradient(90deg, #000 calc(100% - 3px), transparent 0)
-    left / calc(100% / 12) 100% repeat-x;
-}
-.health-energy[data-recorded="true"] {
-  background: currentColor;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .health-energy[data-recorded="false"]::before {
-    content: "";
-    display: block;
-    height: 100%;
-    background: linear-gradient(90deg, currentColor 85%, transparent);
-    animation: health-charge 8s linear infinite;
-    animation-delay: inherit;
-  }
-}
-@keyframes health-charge {
-  0% {
-    transform: translateX(-100%);
-    opacity: .4;
-  }
-  80% {
-    transform: translateX(0);
-    opacity: .65;
-  }
-  100% {
-    opacity: 0;
-  }
-}
-.health-value {
-  font-weight: 600;
-}
 .health-dimension > svg {
   color: var(--tone);
-  opacity: .68;
 }
 .health-dimension:is(:hover, :focus-visible),
-.health-education button:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, var(--tone) 10%, transparent);
+.health-directory button:is(:hover, :focus-visible),
+.health-pick-list button:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--tone) 9%, transparent);
 }
 .health-shortcuts {
   display: flex;
@@ -2936,46 +2924,128 @@ number-flow-react {
   align-items: center;
   gap: 8px;
   border-top: 1px solid var(--health-line);
-  padding-top: 16px;
-}
-.health-shortcuts h2 {
-  margin-right: 6px;
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--secondary);
+  padding-block: 17px;
 }
 .health-shortcuts :is(svg, span) {
   color: var(--health-green);
 }
+.health-disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  min-height: 32px;
+  color: light-dark(#226286, var(--accent));
+}
+.health-disclosure:hover {
+  text-decoration: underline;
+}
+.health-disclosure svg {
+  color: inherit;
+}
+.health-disclosure[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
 .health-day {
   display: grid;
   gap: 10px;
-  margin-top: 22px;
+  padding-bottom: 18px;
 }
 .health-day .health-entry {
   grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
 }
 .health-education {
-  margin-top: 24px;
   border-top: 1px solid var(--health-line);
   padding-top: 18px;
 }
 .health-education > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px 4%;
+  gap: 20px 3%;
   margin-top: 14px;
-  max-width: 1040px;
 }
-.health-education h3 {
+.health-directory h3 {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px;
+  margin-bottom: 4px;
+  color: var(--tone);
   font-weight: 600;
 }
-.health-education button {
+.health-directory button {
+  grid-template-columns: 4em 1fr auto;
+  gap: 12px;
   min-height: 42px;
 }
-.health-education button span,
-.health-education button svg {
-  color: var(--secondary);
+.health-directory strong {
+  font-weight: 550;
+}
+.health-feature {
+  --night: light-dark(#e7ecfa, #262e40);
+  background:
+    linear-gradient(
+      90deg,
+      var(--night),
+      color-mix(in srgb, var(--night) 88%, transparent) 33%,
+      transparent 78%
+    ),
+    url("./assets/health-sleep.webp") right 9% / cover;
+  color: light-dark(#27375d, #f0f4ff);
+  min-height: clamp(228px, 22cqi, 310px);
+  display: grid;
+  justify-items: start;
+  align-content: center;
+  text-align: left;
+  padding: clamp(20px, 2.4cqi, 40px);
+  border-radius: calc(var(--radius-lg) + 6px);
+  gap: 16px;
+}
+.health-feature strong {
+  font-size: clamp(18px, 1.8cqi, 26px);
+  white-space: pre-line;
+  line-height: 1.6;
+}
+.health-feature span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.health-feature:hover span:last-child {
+  text-decoration: underline;
+}
+.health-pick-list {
+  display: grid;
+  grid-template-rows: repeat(3, 1fr);
+  gap: 4px;
+}
+.health-pick-list button {
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto auto;
+  align-content: center;
+  gap: 4px 14px;
+}
+.health-pick-list button > svg,
+.health-pick-list span:first-child {
+  grid-row: 1 / 3;
+}
+.health-pick-list button > svg {
+  grid-column: 3;
+}
+.health-pick-list strong {
+  color: var(--tone);
+  font-size: 13px;
+  font-weight: 600;
+}
+.health-pick-list span:first-child {
+  display: grid;
+  place-items: center;
+  background: color-mix(in srgb, var(--tone) 10%, var(--paper));
+  color: var(--tone);
+  width: 42px;
+  aspect-ratio: 1;
+  border-radius: var(--radius-xl);
 }
 .health-chapter {
   max-height: calc(100dvh - 120px);
@@ -3103,19 +3173,13 @@ number-flow-react {
 .health-publication small {
   color: var(--secondary);
 }
-@container health (width < 660px) {
+@container health (width < 870px) {
   .health-map {
-    grid-template-columns: 30% minmax(0, 1fr);
-    max-width: 560px;
-    margin-block: 12px 20px;
-    gap: 12px 3%;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
   }
-  .health-figure {
-    grid-row: 1 / span 4;
-    align-self: start;
-    height: auto;
-    position: sticky;
-    top: 20vh;
+  .health-sketch {
+    height: clamp(88px, 18cqi, 126px);
   }
 }
 @container health (width < 720px) {
@@ -3124,21 +3188,54 @@ number-flow-react {
     width: 100%;
     margin: 0;
   }
-  .health-shortcuts h2 {
-    width: 100%;
-  }
   .health-day .health-entry,
   .health-education > div {
-    grid-template-columns: minmax(0,1fr);
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .health-feature {
+    min-height: clamp(200px, 52cqi, 280px);
+    background-position: right 14%;
+  }
+  .health-map {
+    margin-block: 14px;
+  }
+  .health-pick-list button {
+    min-height: 70px;
+    gap: 3px 10px;
   }
 }
-@container health (width < 370px) {
-  .health-dimension {
-    gap: 6px;
-    padding-inline: 2px;
+@container health (width < 430px) {
+  .health-map {
+    gap: 12px;
   }
-  .health-value {
+  .health-sketch {
+    height: 22cqi;
+    padding-inline: 9px;
+    gap: 4px;
     font-size: 12px;
+    margin-bottom: 4px;
+  }
+  .health-sketch h2 {
+    font-size: 14px;
+  }
+  .health-dimension {
+    gap: 3px;
+    padding-inline: 2px;
+    font-size: 13px;
+  }
+  .health-dimension span {
+    font-size: 12px;
+  }
+  .health-pick-list span:first-child {
+    width: 36px;
+  }
+}
+@container health (width < 310px) {
+  .health-map {
+    grid-template-columns: 1fr;
+  }
+  .health-sketch {
+    height: 88px;
   }
 }
 .health-cards {

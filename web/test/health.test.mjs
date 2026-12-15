@@ -55,6 +55,7 @@ test("seven days include leap day, missing values, latest mood and all meals", (
   assert.equal(days[0].date, "2024-02-24");
   assert.equal(days[5].date, date);
   assert.equal(dailyValue(days[5].items, "sleep"), "7h05");
+  assert.equal(dailySummary(days[5].items, "sleep"), "7h 05m");
   assert.equal(dailyValue(days[5].items, "mood"), "开心");
   assert.equal(dailyValue(days[5].items, "meal"), "2 次");
   assert.deepEqual(days[6], { date: "2024-03-01", items: [] });

@@ -1,6 +1,7 @@
 import { useState, useEffect } from "react";
 import {
   HeartPulse,
+  ChevronRight,
   MoonStar,
   Pencil,
   Plus,
@@ -22,6 +23,11 @@ import {
 } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Empty, EmptyDescription } from "@/components/ui/empty";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type { HealthRecord, HealthWeek } from "../../shared/health";
@@ -100,7 +106,7 @@ function HealthSettings({
       <div className="editor-form health-editor">
         <p>每日健康 · 快捷记录（{selected.length}/6）</p>
         <p className="mt-1 mb-4 text-sm text-muted-foreground">
-          选择 1～6 项显示在本机的人体健康图下方。
+          选择 1～6 项显示在本机的每日健康清单下方。
         </p>
         <ToggleGroup
           multiple
@@ -370,33 +376,47 @@ export default function HealthPage({
       ) : current && view === "health" ? (
         <>
           <HealthMap items={current.items} onRecord={record} />
-          <div className="health-shortcuts">
-            <h2>快捷记录</h2>
-            {daily.map((kind) => {
-              const [Icon, label] = cards[kind];
-              const summary = dailySummary(current.items, kind);
-              return (
-                <Button
-                  key={kind}
-                  size="sm"
-                  variant="outline"
-                  onClick={() => record(kind)}
-                >
-                  <Icon data-icon="inline-start" />
-                  {label}
-                  {summary && <span>{summary}</span>}
-                </Button>
-              );
-            })}
-          </div>
-          {current.items.length > 0 && (
-            <section className="health-day">
-              <h2>当日记录</h2>
-              {current.items.map((item) => (
-                <HealthEntry key={item.id} item={item} onOpen={setTarget} />
-              ))}
-            </section>
-          )}
+          <Collapsible key={selected}>
+            <div
+              className="health-shortcuts"
+              role="group"
+              aria-label="快捷记录"
+            >
+              {daily.map((kind) => {
+                const [Icon, label] = cards[kind];
+                const summary = dailySummary(current.items, kind);
+                return (
+                  <Button
+                    key={kind}
+                    size="sm"
+                    variant="outline"
+                    onClick={() => record(kind)}
+                    aria-description={summary}
+                  >
+                    <Icon data-icon="inline-start" />
+                    {label}
+                    {kind === "water" && summary && <span>{summary}</span>}
+                  </Button>
+                );
+              })}
+              <CollapsibleTrigger className="health-disclosure">
+                {selected === today ? "今日记录" : "当日记录"}
+                <ChevronRight size={16} aria-hidden="true" />
+              </CollapsibleTrigger>
+            </div>
+            <CollapsibleContent>
+              <div className="health-day">
+                {current.items.length === 0 && (
+                  <Empty className="p-4">
+                    <EmptyDescription>这一天还没有健康记录</EmptyDescription>
+                  </Empty>
+                )}
+                {current.items.map((item) => (
+                  <HealthEntry key={item.id} item={item} onOpen={setTarget} />
+                ))}
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
           <HealthReading onUnauthorized={onUnauthorized} />
         </>
       ) : current ? (

@@ -5,7 +5,16 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { ArrowDown, ArrowLeft, ChevronRight } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowLeft,
+  ArrowRight,
+  ChevronRight,
+  MessagesSquare,
+  MoonStar,
+  Smile,
+  Sun,
+} from "lucide-react";
 import Modal from "./Modal";
 import { healthGroups, healthLabels } from "./health";
 import { handbook, healthLibrary, type HealthTopic } from "./healthLibrary";
@@ -220,8 +229,15 @@ function Chapter({
   );
 }
 
+const picks = [
+  ["mood", "心理健康", Smile],
+  ["connection", "社会健康", MessagesSquare],
+  ["habit", "生活保障", Sun],
+] as const;
+
 export default function HealthReading({ onUnauthorized }: ReadingProps) {
   const cache = useRef<Cache>(new Map());
+  const [showAll, setShowAll] = useState(false);
   const [selected, setSelected] = useState<HealthTopic>();
 
   useEffect(() => {
@@ -233,28 +249,78 @@ export default function HealthReading({ onUnauthorized }: ReadingProps) {
 
   return (
     <section className="health-education" aria-label="健康科普">
-      <h2>健康科普</h2>
-      <div>
-        {healthSections.map(([, name, Icon]) => (
-          <section key={name} data-group={name}>
-            <h3>
-              <Icon size={17} aria-hidden="true" />
-              {name}
-            </h3>
-            {healthGroups[name].map((kind) => (
+      <header>
+        <h2>健康科普</h2>
+        {!showAll && <span>今日选读</span>}
+        <button
+          type="button"
+          className="health-disclosure"
+          onClick={() => setShowAll(!showAll)}
+        >
+          {showAll
+            ? "返回选读"
+            : `全部 ${Object.keys(healthLibrary).length} 篇`}
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </header>
+      {showAll ? (
+        <div className="health-directory">
+          {healthSections.map(([, name, Icon]) => (
+            <section key={name} data-group={name}>
+              <h3>
+                <Icon size={17} aria-hidden="true" />
+                {name}
+              </h3>
+              {healthGroups[name].map((kind) => (
+                <button
+                  type="button"
+                  key={kind}
+                  onClick={() => setSelected(kind)}
+                >
+                  <strong>{healthLabels[kind]}</strong>
+                  <span>{healthLibrary[kind].title}</span>
+                  <ChevronRight size={15} aria-hidden="true" />
+                </button>
+              ))}
+            </section>
+          ))}
+        </div>
+      ) : (
+        <div className="health-picks">
+          <button
+            type="button"
+            className="health-feature"
+            onClick={() => setSelected("sleep")}
+          >
+            <span>
+              <MoonStar size={17} aria-hidden="true" />
+              睡眠
+            </span>
+            <strong>{healthLibrary.sleep.title.replace("，", "，\n")}</strong>
+            <span>
+              阅读专题
+              <ArrowRight size={16} aria-hidden="true" />
+            </span>
+          </button>
+          <div className="health-pick-list">
+            {picks.map(([kind, group, Icon]) => (
               <button
-                type="button"
                 key={kind}
+                type="button"
+                data-group={group}
                 onClick={() => setSelected(kind)}
               >
+                <span>
+                  <Icon size={20} aria-hidden="true" />
+                </span>
                 <strong>{healthLabels[kind]}</strong>
                 <span>{healthLibrary[kind].title}</span>
-                <ChevronRight size={15} aria-hidden="true" />
+                <ChevronRight size={16} aria-hidden="true" />
               </button>
             ))}
-          </section>
-        ))}
-      </div>
+          </div>
+        </div>
+      )}
       {selected && (
         <Modal
           title={healthLabels[selected] + " · 健康科普"}

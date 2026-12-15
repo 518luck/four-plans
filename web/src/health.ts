@@ -127,6 +127,7 @@ export function dailyValue(items: HealthRecord[], kind: HealthKind) {
 export function dailySummary(items: HealthRecord[], kind: HealthKind) {
   const value = dailyValue(items, kind);
   if (value === "—") return;
+  if (kind === "sleep") return value.replace(/h(\d+)$/, "h $1m");
   if (kind === "water") return value + " ml";
   if (kind === "exercise") return value + " 分钟";
   return value;
