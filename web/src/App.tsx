@@ -1451,6 +1451,7 @@ export default function App() {
                 mascotSkin={mascotAppearance.skins[theme]}
                 destination={chatDestination}
                 onDestinationOpened={() => setChatDestination(null)}
+                onReloadBoard={() => void loadBoard()}
                 assistantSettings={(voiceProviderId, onManageRoles) => (
                   <LazySection
                     fallback={<div role="status">正在打开助手配置…</div>}
@@ -2024,6 +2025,10 @@ export default function App() {
               config={mascotSettings}
               mascotName={mascotAppearance.name}
               replyAnchor={replyAnchor}
+              onReviewProposal={() => {
+                setChatDestination({ section: "mascot" });
+                setView("chat");
+              }}
               onMascotChange={updateAiChatMascot}
               onUnauthorized={handleSessionExpired}
             />

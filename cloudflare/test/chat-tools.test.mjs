@@ -128,7 +128,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   await set("read_plans", "off");
   await set("read_quit_summary", "on_demand");
   await send({ space: "mascot", includeContext: true });
-  assert.deepEqual(names(requests[3]), ["read_quit_summary"]);
+  assert.deepEqual(names(requests[3]), ["read_quit_summary", "read_history"]);
   assert.doesNotMatch(
     JSON.stringify(requests[3]),
     /准备项目说明|read_plans|本轮无烟：/,
@@ -152,8 +152,8 @@ test("built-in tools only read records on demand and disappear from the next tur
   const noRecords =
     /本轮无烟|准备项目说明|read_plans|read_quit_summary|查询个人记录|今日 \/ 三天任务/;
   assert.doesNotMatch(JSON.stringify(requests[8]), noRecords);
-  await send({ space: "mascot" });
-  assert.deepEqual(names(requests[9]), []);
+  await send({ space: "mascot", content: "你好" });
+  assert.deepEqual(names(requests[9]), ["read_history"]);
   assert.doesNotMatch(JSON.stringify(requests[9]), noRecords);
   await set("read_plans", "on_demand");
   await send({ sessionId: session.id, content: "你好" });

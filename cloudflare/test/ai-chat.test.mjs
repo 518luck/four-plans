@@ -855,6 +855,13 @@ test("pinning an older chat preserves recency, including across a schema upgrade
       "utf8",
     ),
   );
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0058_chat_proposals.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   const path = sessions + "/" + old;
   await json(f, "PATCH", path, { pinned: true }, 401);
   await f.setup();
@@ -1224,6 +1231,7 @@ test("token budget compacts short message lists and failed attempts do not advan
   for (let index = 0; index < 4; index++) {
     await json(f, "POST", sendPath, {
       sessionId: session.id,
+      includeContext: false,
       content: "z".repeat(3900),
     });
   }

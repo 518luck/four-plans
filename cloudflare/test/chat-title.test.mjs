@@ -110,7 +110,7 @@ test("首次提问默认按本轮实际模型概括完整问题，标题和回�
   assert.equal(calls.length, 4);
   assert.deepEqual(
     calls[3].body.tools.map((tool) => tool.function.name),
-    ["read_plans", "read_quit_summary"],
+    ["read_plans", "read_quit_summary", "read_history", "propose_reschedule"],
   );
 });
 

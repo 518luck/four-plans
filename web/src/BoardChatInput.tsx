@@ -36,6 +36,7 @@ export default function BoardChatInput({
   config,
   mascotName,
   replyAnchor,
+  onReviewProposal,
   onMascotChange,
   onUnauthorized,
 }: {
@@ -48,6 +49,7 @@ export default function BoardChatInput({
   config: MascotSettingsState;
   mascotName: string;
   replyAnchor: HTMLDivElement | null;
+  onReviewProposal: () => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
 }) {
@@ -67,6 +69,7 @@ export default function BoardChatInput({
   const firstSend = useRef<{ content: string; id: string } | null>(null);
   const [pending, setPending] = useState(false);
   const [reply, setReply] = useState<ChatReply | null>(null);
+  const [hasProposal, setHasProposal] = useState(false);
   const dismissReply = useCallback(() => setReply(null), []);
   const [error, setError] = useState("");
   const dictation = useChatDictation(setDraft, setError);
@@ -202,6 +205,7 @@ export default function BoardChatInput({
     }
     setPending(true);
     setError("");
+    setHasProposal(false);
     setReply("");
     const stream = createChatStream();
     try {
@@ -230,6 +234,7 @@ export default function BoardChatInput({
         providerId: result.session.providerId,
         model: result.session.model,
       });
+      setHasProposal(result.assistantMessage.proposal?.state === "pending");
       setDraft("");
       setFiles([]);
       setReply((text) =>
@@ -296,7 +301,13 @@ export default function BoardChatInput({
             pending={pending}
             speechError={speechError}
             onDismiss={dismissReply}
-          />
+          >
+            {hasProposal && (
+              <Button size="sm" type="button" onClick={onReviewProposal}>
+                查看改期草案
+              </Button>
+            )}
+          </MascotReplyBubble>
         )}
       </MascotReplyPortal>
       {topic && onOverview && (

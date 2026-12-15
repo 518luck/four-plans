@@ -144,7 +144,7 @@ function catalog(value: string | null): AiChatTool[] {
   return tools;
 }
 
-export async function listChatTools(db: DB) {
+export async function listChatTools(db: Pick<DB, "prepare">) {
   const value = await db
     .prepare("SELECT value FROM settings WHERE key = 'chat_tool_modes'")
     .first<string>("value");

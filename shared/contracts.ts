@@ -315,6 +315,7 @@ export interface MascotChatSettings {
   model: string;
   persona: string;
   mascotPersona?: string;
+  personalDiaryAccess?: boolean;
   personality: MascotPersonalityId;
   personalityOverrides?: PersonalityOverrides;
 }
@@ -542,7 +543,21 @@ export interface ChatUsage {
   turn?: ChatTokenCounts & { partial?: boolean };
   timing?: { elapsedMs: number; firstTextMs?: number };
 }
+export interface PlanProposal {
+  state: "pending" | "applied" | "cancelled" | "superseded";
+  moves: {
+    id: string;
+    version: number;
+    title: string;
+    from: string;
+    deadline: string;
+    date: string;
+    reminderTime?: string;
+    reminderDate?: string;
+  }[];
+}
 export interface AiChatMessage {
+  proposal?: PlanProposal;
   thinking?: string;
   attachments?: import("./chatAttachments.mjs").ChatAttachment[];
   usage?: ChatUsage;
@@ -588,6 +603,7 @@ export interface PlanOpening {
 }
 export type SmallTalkScene = "welcome" | "timed" | "operation" | "finished";
 export interface GeneratedSmallTalk {
+  care?: true;
   kind: "smallTalk";
   scene: SmallTalkScene;
   text: string;

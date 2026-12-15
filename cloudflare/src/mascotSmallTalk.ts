@@ -14,6 +14,7 @@ import { beijingDate } from "../../shared/planDates.mjs";
 import { chatTextTokens } from "./agent/context";
 import { chatModelLimits } from "./chatModel";
 import { loadWelcomeDiary } from "./mascotDiary";
+import { careOpening } from "./mascotCare";
 import { loadMascotSettings, readPersonalityTuning } from "./assistant";
 import { equal } from "./auth";
 import { bad, HttpError } from "./domain";
@@ -24,6 +25,7 @@ async function smallTalkProof(
   sessionToken: string,
   scene: SmallTalkScene,
   text: string,
+  care = false,
 ) {
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey(
@@ -36,7 +38,9 @@ async function smallTalkProof(
   const digest = await crypto.subtle.sign(
     "HMAC",
     key,
-    encoder.encode(JSON.stringify(["mascot-small-talk", scene, text])),
+    encoder.encode(
+      JSON.stringify([care ? "mascot-care" : "mascot-small-talk", scene, text]),
+    ),
   );
   return Array.from(new Uint8Array(digest), (byte) =>
     byte.toString(16).padStart(2, "0"),
@@ -52,6 +56,7 @@ export async function verifySmallTalk(
   sessionToken: string,
 ): Promise<GeneratedSmallTalk> {
   const { scene, text, proof } = value;
+  const care = value.care === true;
   if (
     !isScene(scene) ||
     typeof text !== "string" ||
@@ -59,10 +64,10 @@ export async function verifySmallTalk(
     [...text].length > personalityLimits.maxSmallTalkLength ||
     typeof proof !== "string" ||
     !/^[0-9a-f]{64}$/.test(proof) ||
-    !equal(proof, await smallTalkProof(sessionToken, scene, text))
+    !equal(proof, await smallTalkProof(sessionToken, scene, text, care))
   )
     return bad("无效的搭话内容");
-  return { kind: "smallTalk", scene, text, proof };
+  return { kind: "smallTalk", scene, text, proof, ...(care && { care: true }) };
 }
 
 export async function generateSmallTalk(
@@ -103,6 +108,23 @@ export async function generateSmallTalk(
   const { role } = await resolveMascotRole(db, settings);
   const spec = provider.models.find(({ id }) => id === settings.model);
   const today = beijingDate(now);
+  if (preview === undefined && (scene === "welcome" || scene === "timed")) {
+    const text = await careOpening(
+      db,
+      today,
+      settings.personalDiaryAccess === true,
+      history,
+      tuning.maxChars,
+    );
+    if (text)
+      return {
+        kind: "smallTalk",
+        scene,
+        text,
+        care: true,
+        proof: await smallTalkProof(sessionToken, scene, text, true),
+      };
+  }
   const diary = scene === "welcome" ? await loadWelcomeDiary(db, today) : [];
   const system = [
     "你是四格计划的陪伴玩偶。",

@@ -117,6 +117,7 @@ import {
 } from "./quitAdvice";
 import { loadMascotSettings, saveMascotSettings } from "./assistant";
 import { generateSmallTalk } from "./mascotSmallTalk";
+import { decideProposal } from "./planProposal";
 import { loadMascotConversation, mascotSessionId } from "./mascotConversation";
 import { mcpConfigMaxBytes } from "../../shared/mcpConfig.mjs";
 import { loadMcpConfig, readMcpConfig, saveMcpConfig } from "./mcpConfig";
@@ -786,11 +787,19 @@ async function api(
           "mascotPersona",
           "personality",
           "personalityOverrides",
+          "personalDiaryAccess",
         ],
         256 * 1024,
       );
       return json(await saveMascotSettings(db, body, stamp));
     }
+  }
+  const proposal = path.match(
+    /^\/api\/assistant\/proposals\/([a-f0-9]{24}|[a-f0-9]{32})$/,
+  );
+  if (proposal && request.method === "POST") {
+    const { decision } = await input(request, ["decision"]);
+    return json(await decideProposal(db, proposal[1], decision, now));
   }
   if (path === "/api/assistant/conversation" && request.method === "GET")
     return json(await loadMascotConversation(db, now));

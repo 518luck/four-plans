@@ -14,6 +14,7 @@ import {
 import { createTrajectory } from "./chatTrajectory";
 import type {
   AiChatMessage,
+  PlanProposal,
   AiChatSendResponse,
   AiChatSessionDetail,
   AiChatSessionPage,
@@ -146,7 +147,7 @@ export async function getAiChatSession(
   const session = await requireSession(db, id);
   const { results: messages } = await db
     .prepare(
-      `SELECT id, role, content, model, usage_json, created_at AS createdAt, ${attachmentColumns},
+      `SELECT id, role, content, model, usage_json, proposal_json, created_at AS createdAt, ${attachmentColumns},
         (SELECT group_concat(trim(item.value ->> '$.thinking'), char(10,10))
          FROM ai_chat_trajectories AS t, json_each(t.records_json) AS item
          WHERE t.assistant_message_id = message.id
@@ -357,7 +358,9 @@ export async function sendAiChatMessage(
   const persona = identity.role.id;
   const includeContext =
     options.includeContext ??
-    (space === "mascot" ? !opening : (current?.includeContext ?? true));
+    (space === "mascot"
+      ? !opening || opening.kind === "care"
+      : (current?.includeContext ?? true));
   const newChat = !current && space === "chat" && "sessionToken" in source;
   const [provider, tools] = await Promise.all([
     requireLlmProvider(db, { providerId, model }),
@@ -383,7 +386,14 @@ export async function sendAiChatMessage(
   await requirePendingSend(db, requestId);
   if (images.length && !chatModel.imageInput)
     bad("当前模型不支持图片，请切换到视觉模型");
+  let proposal: PlanProposal | undefined;
   const extensions = chatExtensions(db, {
+    onDraft:
+      "sessionToken" in source
+        ? (draft) => {
+            proposal = draft;
+          }
+        : undefined,
     imageInput: chatModel.imageInput,
     ...identity,
     sessionId: current?.id,
@@ -475,6 +485,7 @@ export async function sendAiChatMessage(
       id: replyId,
       role: "assistant",
       content: reply.text,
+      proposal,
       thinking: replyThinking(trace?.run),
       usage: reply.usage,
       model,
@@ -539,8 +550,8 @@ export async function sendAiChatMessage(
     const saveMessages = messages.map((message) =>
       db
         .prepare(
-          `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at, usage_json)
-      SELECT ?, id, ?, ?, ?, ?, ? FROM ai_chat_sessions
+          `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at, usage_json,proposal_json)
+      SELECT ?, id, ?, ?, ?, ?, ?, ? FROM ai_chat_sessions
       WHERE ${SESSION_FILTER} AND ${SEND_PENDING}`,
         )
         .bind(
@@ -550,6 +561,7 @@ export async function sendAiChatMessage(
           message.model,
           message.createdAt,
           message.usage ? JSON.stringify(message.usage) : null,
+          message.proposal ? JSON.stringify(message.proposal) : null,
           id,
           requestId,
         ),
@@ -571,6 +583,15 @@ export async function sendAiChatMessage(
           ),
       );
     }
+    if (space === "mascot")
+      writes.push(
+        db
+          .prepare(
+            `UPDATE ai_chat_messages SET proposal_json=json_set(proposal_json,'$.state','superseded')
+         WHERE session_id=? AND proposal_json->>'$.state'='pending' AND ${SEND_PENDING}`,
+          )
+          .bind(id, requestId),
+      );
     writes.push(...saveMessages, ...saveAttachments(db, userMessage.id, files));
     if (trace)
       writes.push(

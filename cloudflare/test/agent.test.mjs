@@ -253,7 +253,7 @@ test("the last message may carry all or just the rest of the answer after a tool
 test("a parallel tool batch that exceeds the remaining allowance never starts", async () => {
   const pair = () =>
     fauxAssistantMessage(
-      [fauxToolCall("lookup", {}), fauxToolCall("lookup", {})],
+      [fauxToolCall("lookup", { id: 1 }), fauxToolCall("lookup", { id: 2 })],
       { stopReason: "toolUse" },
     );
   const { provider, requests } = scriptedModel(
@@ -336,4 +336,40 @@ test("tool results displace old history before the current question, and fail if
     }
     assert.equal(original.length, 2);
   }
+});
+
+test("Watchdog blocks equivalent calls in a batch and across steps, with a fresh budget per turn", async () => {
+  let count = 0;
+  const tool = {
+    ...lookup,
+    execute: async () => {
+      count++;
+      return lookup.execute();
+    },
+  };
+  const call = (args) => fauxToolCall("lookup", args);
+  const { provider, requests } = scriptedModel(
+    fauxAssistantMessage(
+      [call({ a: { x: 1, y: 2 } }), call({ a: { y: 2, x: 1 } })],
+      { stopReason: "toolUse" },
+    ),
+    fauxAssistantMessage(call({ a: { x: 1, y: 2 } }), {
+      stopReason: "toolUse",
+    }),
+    fauxAssistantMessage("收到"),
+    fauxAssistantMessage(call({ a: { x: 1, y: 2 } }), {
+      stopReason: "toolUse",
+    }),
+    fauxAssistantMessage("再次查询"),
+  );
+  const run = () => runAgent({ ...provider, tools: [tool], prompt: "查一下" });
+  assert.equal((await run()).text, "收到");
+  assert.equal(count, 1);
+  const errors = requests[2].filter(
+    (m) => m.role === "toolResult" && m.isError,
+  );
+  assert.equal(errors.length, 2);
+  assert.match(JSON.stringify(errors), /拦截本轮重复/);
+  await run();
+  assert.equal(count, 2);
 });

@@ -8,7 +8,7 @@ import {
   personalityLimits,
   type PersonalityOverrides,
 } from "../../shared/mascotPersonalities.mjs";
-import { bad, text } from "./domain";
+import { bad, boolean, text } from "./domain";
 import { requireLlmProvider } from "./llm";
 import { requireAiChatRole } from "./aiChatRoles";
 
@@ -176,6 +176,8 @@ export async function saveMascotSettings(
     if (changes.mascotPersona && changes.mascotPersona !== changes.persona)
       await requireAiChatRole(db, changes.mascotPersona);
   }
+  if (body.personalDiaryAccess !== undefined)
+    changes.personalDiaryAccess = boolean(body.personalDiaryAccess);
   if (body.personality !== undefined) {
     if (!isPersonality(body.personality)) return bad("请选择有效的聊天性格");
     changes.personality = body.personality;

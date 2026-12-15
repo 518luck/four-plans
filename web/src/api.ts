@@ -39,6 +39,7 @@ export type {
   QuitState,
 } from "../../shared/contracts";
 import type {
+  PlanProposal,
   AiChatRole,
   AiChatRoleInput,
   AiChatSkillInput,
@@ -474,6 +475,13 @@ export function listAiChatSessions(space: AiChatSpace, cursor?: string) {
 export function getAiChatSession(id: string) {
   return request<AiChatSessionDetail>(
     `${AI_CHAT_SESSIONS_PATH}/${encodeURIComponent(id)}`,
+  );
+}
+
+export function decidePlanProposal(id: string, decision: "apply" | "cancel") {
+  return request<PlanProposal>(
+    `/api/assistant/proposals/${encodeURIComponent(id)}`,
+    { method: "POST", body: jsonBody({ decision }) },
   );
 }
 

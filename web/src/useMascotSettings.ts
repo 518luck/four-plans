@@ -16,7 +16,12 @@ import {
   setAiChatRoleEnabled,
 } from "./api";
 
-type SaveField = "chat" | "personality" | "personalityCatalog" | "mascotRole";
+type SaveField =
+  | "chat"
+  | "personality"
+  | "personalityCatalog"
+  | "mascotRole"
+  | "personalDiaryAccess";
 
 export function useMascotSettings(
   username: string | undefined,

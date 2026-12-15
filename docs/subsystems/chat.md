@@ -59,6 +59,8 @@
 - 每种性格都有独立的 `proactive` 开关，默认只有「沉默寡言」关闭。设置未读到或开关关闭时跳过问候、重要计划开场和所有闲聊。关闭时取消生成并撤下还没接话的普通开场，保留到点提醒和用户发起的对话。[搭话接口](../../cloudflare/src/mascotSmallTalk.ts)在调用模型前也检查开关。
 - [语音朗读](../../web/src/MascotSpeechPanel.tsx)在一行内显示开关、音色、试听和配置入口。弹窗中可选择供应商、模型和音色，试听不保存。保存后才可在[本机](../../web/src/useMascotAppearance.ts)开启自动朗读。
 
+[主动关心](../../cloudflare/src/mascotCare.ts)只在已配置模型、允许主动搭话的实际登录问候和定时搭话前检查。预览、操作和完成场景不检查。按[日记规则](diary.md#登录问候)优先匹配反复提到的主题。开启计划工具时，还会从最近 60 天开始、未手动删除且未完成的普通计划中按重要程度和日期取最多 100 条，按实际截止日筛出已过期至少 3 天的一条。规则命中后直接生成短问句，跳过本次问候模型调用。使用 settings.mascot_care 记录生成日期，每天最多一条，每类间隔至少 7 天。关心标记和原文一起签名，接话时允许按需查记录，普通闲聊首轮仍默认关闭查询。
+
 ## 性格设置
 
 [更多 → 性格](../../web/src/MascotPersonalitiesPanel.tsx)、助手配置和多云的助手信息共用[预设清单](../../web/src/personalityChoices.ts)。性格页按自定义名称、系统原名、英文标识和当前回复口吻搜索。点「使用」单独保存 `personality`，失败时恢复原选择。
@@ -68,6 +70,14 @@
 - 「生成规则」分别编辑登录问候、定时、操作后和任务完成后四个场景的提示词。登录问候使用 `scenePrompts.welcome`，未设置时采用默认提示词，原固定问候不再使用。只在生成闲聊时发送对应场景、回复长度要求、字数上限和避重规则。[开场记录](../../shared/planConversation.mts)按配置保留最近的搭话。默认字数上限为 200 字（1–500），默认避重范围为最近 6 条（0–12）。设为 0 时不发送近期内容或避重规则。模型负责根据规则变换话题，Worker 拒绝空内容、超长内容和避重范围内完全相同的搭话。已生成的合法开场在修改规则后仍可接话。
 - 编辑卡片不切换性格。「恢复默认」先在表单中填回该性格的默认值。点「保存」才将[调整结果](../../web/src/personalityEdits.ts)写入 `personalityOverrides`。[保存接口](../../cloudflare/src/assistant.ts)整体替换这张表，恢复默认时只移除对应项，保留其他性格的修改。取消或关闭不写入，保存失败时保留草稿。
 - 「全部重置」确认后同时提交空的 `personalityOverrides` 和系统默认的 `personality`（随和）。角色、模型、对话和日记保持不变。
+
+## 搜索历史和确认改期
+
+[聊天扩展](../../cloudflare/src/chatExtensions.ts)只在用户发起的多云对话中提供 [read_history](../../cloudflare/src/mascotHistory.ts) 和 [propose_reschedule](../../cloudflare/src/planProposal.ts)。要求本轮启用记录查询，扣除图片后的输入预算至少 2,400 token。历史查询按来源、日期范围和关键词倒序分页，按预算每页 1–4 条，每条最多 360 个字符，默认定位到命中附近，支持按偏移续读。多云记忆只查已保存的正文，个人日记另需授权。计划查询和改期受 read_plans 开关控制，按开始日期筛选，含已完成或过期的计划，不含手动删除项。
+
+模型只能提出改期草案。[迁移 0058](../../cloudflare/migrations/0058_chat_proposals.sql)给聊天消息增加可空的 proposal_json。发送成功时保存助手消息和草案，同时将同一会话上一份待确认草案标为失效。下一轮上下文和摘要包含具体改动与决定，方便补充要求。取消发送或模型失败不提交新草案。
+
+[看板气泡](../../web/src/BoardChatInput.tsx)可以跳到[当天对话](../../web/src/AiChatPage.tsx)。[确认卡片](../../web/src/PlanProposalCard.tsx)展示任务、原时间范围、目标日期和提醒。POST /api/assistant/proposals/:messageId 只接受 apply 或 cancel 决定。服务端只使用当天会话已保存的待确认草案，在一次 D1 batch 内校验所有任务状态和版本、更新决定和执行改期，冲突返回 409。详见[看板写入](board.md#写入与刷新)和[接口测试](../../cloudflare/test/mascot-actions.test.mjs)。
 
 ## 会话与上下文
 
@@ -137,7 +147,7 @@ console.log(result.text);
 
 扩展按需返回 `system`、`context`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。`system` 是必要指令，`context` 的 `text` 会按剩余空间裁剪，再用 JSON 引用并附上 `instruction`。`transformHistory` 接收和返回 `{ history, summary }`，同时用于压缩和生成回复。只有该来源至少一个工具进入请求时才附带一次对应说明。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
 
-一次用户发送最多触发 3 次工具调用，附件操作、记录查询、技能读取和 MCP 共用额度。并行调用逐项计数，超出余额的整批都不执行。额度用完后允许模型继续给出文字答案，若仍申请工具则报错。
+一次用户发送最多触发 3 次工具调用，附件操作、记录查询、技能读取和 MCP 共用额度。并行调用逐项计数，超出余额的整批都不执行。额度用完后允许模型继续给出文字答案，若仍申请工具则报错。[Watchdog](../../cloudflare/src/agent/loop.ts) 在工具执行前按工具名和已校验参数去重。对象键递归排序，数组顺序保留。同批并行和溢出恢复共用本轮记录，重复调用计入上限但不执行，返回提示供模型调整查询或使用已有结果。下一条用户消息重新计数。
 
 ## 更多与聊天能力
 

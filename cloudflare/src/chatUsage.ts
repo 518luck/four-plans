@@ -43,11 +43,13 @@ export function turnUsage(calls: ChatUsage["turn"][]): ChatUsage["turn"] {
 
 export type ChatMessageRow = AiChatMessage & {
   usage_json: string | null;
+  proposal_json: string | null;
   attachments_json: string;
 };
 
 export function readChatMessage({
   usage_json,
+  proposal_json,
   attachments_json,
   ...message
 }: ChatMessageRow): AiChatMessage {
@@ -55,5 +57,6 @@ export function readChatMessage({
   if (attachments_json && attachments_json !== "[]")
     message.attachments = JSON.parse(attachments_json);
   if (usage_json) message.usage = JSON.parse(usage_json);
+  if (proposal_json) message.proposal = JSON.parse(proposal_json);
   return message;
 }

@@ -45,7 +45,7 @@ const toolDetails: Record<
   read_plans: {
     Icon: CalendarCheck,
     scope:
-      "按看板顺序先列出今天计划，再列出三天计划，合计最多 6 条。每条包含任务标题、所属计划和完成状态。",
+      "按看板顺序先列今天和三天计划，合计最多 6 条。助手对话还可按日期或关键词查找历史计划和备注，生成待确认的改期草案。开启主动搭话时，助手也可关心过期计划。",
     condition: queryCondition,
     example: "今天还有哪些任务没完成？",
   },

@@ -19,7 +19,7 @@ export async function loadMascotConversation(
   const date = beijingDate(now);
   const history = db
     .prepare(
-      `SELECT message.id, message.role, message.content, message.model, message.usage_json,
+      `SELECT message.id, message.role, message.content, message.model, message.usage_json, message.proposal_json,
               message.created_at AS createdAt, ${attachmentColumns}
        FROM ai_chat_sessions AS session
        JOIN ai_chat_messages AS message ON session.id = message.session_id

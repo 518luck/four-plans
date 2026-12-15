@@ -1,7 +1,10 @@
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import {
   Field,
   FieldError,
+  FieldContent,
+  FieldDescription,
   FieldGroup,
   FieldLabel,
 } from "@/components/ui/field";
@@ -115,6 +118,31 @@ export default function MascotSettingsPanel({
           {config.saveError?.field === "mascotRole" && (
             <FieldError>{config.saveError.message}</FieldError>
           )}
+        </Field>
+        <Field
+          orientation="horizontal"
+          className="col-span-2"
+          data-disabled={disabled || undefined}
+        >
+          <FieldContent>
+            <FieldLabel htmlFor="personal-diary-access">
+              允许助手查阅「我的日记」
+            </FieldLabel>
+            <FieldDescription>
+              在助手对话中按需把相关片段发给所选模型，也会在搭话前检查近期反复提到的困扰。关闭后停止新查询，已有聊天记录会保留。
+            </FieldDescription>
+            {config.saveError?.field === "personalDiaryAccess" && (
+              <FieldError>{config.saveError.message}</FieldError>
+            )}
+          </FieldContent>
+          <Switch
+            id="personal-diary-access"
+            disabled={disabled}
+            checked={config.settings?.personalDiaryAccess === true}
+            onCheckedChange={(personalDiaryAccess) =>
+              void config.save({ personalDiaryAccess }, "personalDiaryAccess")
+            }
+          />
         </Field>
       </FieldGroup>
       {loadError && (

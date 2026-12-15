@@ -81,6 +81,7 @@ import type {
 import {
   ApiError,
   cancelAiChatSend,
+  decidePlanProposal,
   deleteAiChatSession,
   getAiChatSession,
   getMascotConversation,
@@ -88,6 +89,7 @@ import {
   updateAiChatSession,
 } from "./api";
 import { chatRoleOptions } from "./aiChatRoles";
+import PlanProposalCard from "./PlanProposalCard";
 import ChatMarkdown from "./ChatMarkdown";
 import ChatHistoryActions from "./ChatHistoryActions";
 import ChatSidebar from "./ChatSidebar";
@@ -250,6 +252,7 @@ export default function AiChatPage({
   assistantSettings,
   destination,
   onDestinationOpened,
+  onReloadBoard,
   onOpenOverview,
   onOpenProviders,
   onMascotChange,
@@ -264,6 +267,7 @@ export default function AiChatPage({
   ) => ReactNode;
   destination: ChatDestination | null;
   onDestinationOpened: () => void;
+  onReloadBoard: () => void;
   onOpenOverview: () => void;
   onOpenProviders: () => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
@@ -763,7 +767,19 @@ export default function AiChatPage({
           date,
           persona: result.session.persona,
           messages:
-            mascotConversation?.date === date ? [...messages, ...turn] : turn,
+            mascotConversation?.date === date
+              ? [
+                  ...messages.map((m): AiChatMessage =>
+                    m.proposal?.state === "pending"
+                      ? {
+                          ...m,
+                          proposal: { ...m.proposal, state: "superseded" },
+                        }
+                      : m,
+                  ),
+                  ...turn,
+                ]
+              : turn,
         });
       }
       onMascotChange({ waiting: false, action: "affirm" });
@@ -832,6 +848,29 @@ export default function AiChatPage({
         : messages,
     [messages, pending],
   );
+
+  async function decide(id: string, decision: "apply" | "cancel") {
+    setSaving(true);
+    setError("");
+    try {
+      const proposal = await decidePlanProposal(id, decision);
+      setMascotConversation(
+        (current) =>
+          current && {
+            ...current,
+            messages: current.messages.map((m) =>
+              m.id === id ? { ...m, proposal } : m,
+            ),
+          },
+      );
+      if (proposal.state === "applied") onReloadBoard();
+    } catch (cause) {
+      report(cause);
+      setMascotReload((n) => n + 1);
+    } finally {
+      setSaving(false);
+    }
+  }
 
   const threadItems = useMemo(() => {
     async function copy({
@@ -910,6 +949,25 @@ export default function AiChatPage({
               space === "chat" && !("model" in message) ? trace : undefined
             }
           >
+            {"proposal" in message &&
+              message.proposal &&
+              space === "mascot" && (
+                <PlanProposalCard
+                  proposal={message.proposal}
+                  disabled={busy}
+                  onRevise={() => {
+                    setConversations((current) => ({
+                      ...current,
+                      mascot: {
+                        ...current.mascot,
+                        draft: current.mascot.draft || "请调整刚才的改期草案，",
+                      },
+                    }));
+                    textarea.current?.focus();
+                  }}
+                  onDecide={(decision) => void decide(message.id, decision)}
+                />
+              )}
             {"model" in message && (
               <MessageFooter>
                 {copyButton(message)}
@@ -921,7 +979,7 @@ export default function AiChatPage({
         )}
       </MessageScrollerItem>
     ));
-  }, [thread, pending, session?.id, space, trace, copied]);
+  }, [thread, pending, session?.id, space, trace, copied, busy]);
 
   const modelPicker = {
     models,

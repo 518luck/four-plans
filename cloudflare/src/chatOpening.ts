@@ -12,12 +12,14 @@ import { loadRecurringSchedule } from "./recurringTasks";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 export interface ChatOpening {
-  kind: "smallTalk" | "focus" | "reminder";
+  kind: "smallTalk" | "care" | "focus" | "reminder";
   title: string;
   text: string;
 }
 
 export function openingInstructions(opening: ChatOpening) {
+  if (opening.kind === "care")
+    return "你刚才主动关心了用户。顺着用户的回应聊，不催促。用户明确希望回顾或改期时再按需查找记录。";
   return opening.kind === "smallTalk"
     ? "这是你主动发起的闲聊。接住对方刚说的具体内容，按所选性格的节奏自然回应；对方主动求建议时再给建议。"
     : "用户正在接你刚刚发起的计划话题。顺着对方的意思回应，给出一个具体的下一步；对方想稍后再聊时就自然收住。";
@@ -39,10 +41,12 @@ export async function resolveOpening(
     personality = defaultPersonality,
   } = value as Record<string, unknown>;
   if (kind === "smallTalk") {
-    const { title, text } = smallTalkTopic(
-      await verifySmallTalk(value as Record<string, unknown>, sessionToken),
+    const verified = await verifySmallTalk(
+      value as Record<string, unknown>,
+      sessionToken,
     );
-    return { kind, title, text };
+    const { title, text } = smallTalkTopic(verified);
+    return { kind: verified.care ? "care" : kind, title, text };
   }
   if (!isPersonality(personality)) return bad("无效的开场性格");
   const tuning = personalityTuning(personality, overrides);

@@ -22,6 +22,18 @@ export class AgentError extends Error {}
 
 export const maxToolCalls = 3;
 
+function callKey(name: string, args: unknown) {
+  return JSON.stringify([name, args], (_, value) =>
+    value && typeof value === "object" && !Array.isArray(value)
+      ? Object.fromEntries(
+          Object.keys(value)
+            .sort()
+            .map((key) => [key, value[key]]),
+        )
+      : value,
+  );
+}
+
 export function checkToolNames(tools: AgentTool[], names = new Set<string>()) {
   for (const { name } of tools) {
     if (names.has(name)) throw new AgentError(`工具名称重复：${name}`);
@@ -144,7 +156,19 @@ export async function runAgent({
     lastInput = [...context.messages];
     return stream(activeModel, context, options);
   };
+  // Shared by parallel calls and overflow recovery, reset on the next user turn.
+  const seen = new Set<string>();
   const config: AgentLoopConfig = {
+    beforeToolCall: async ({ toolCall, args }) => {
+      const key = callKey(toolCall.name, args);
+      if (seen.has(key))
+        return {
+          block: true,
+          reason:
+            "已拦截本轮重复调用。请使用已有结果，信息不足时说明缺口或调整查询条件。",
+        };
+      seen.add(key);
+    },
     model,
     transformContext,
     convertToLlm: (items) => items,
