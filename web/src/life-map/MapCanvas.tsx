@@ -88,9 +88,7 @@ export default function MapCanvas({
   );
   const [today, setToday] = useState(() => beijingDate());
   const base = dayNumber(today);
-  const [view, commitView] = useState(() =>
-    home(window.innerWidth < 600 ? 180 : 365, base),
-  );
+  const [view, commitView] = useState(() => home(30, base));
   const [cursor, setCursor] = useState<MapPoint | null>(null);
   const [hover, setHover] = useState("");
   const { span, date } = view;
