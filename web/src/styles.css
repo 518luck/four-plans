@@ -2836,22 +2836,22 @@ number-flow-react {
 }
 .health-page [data-group] {
   --tone: var(--health-green);
-  --paper: light-dark(#e8f6f3, #263a37);
+  --paper: light-dark(#e8f6f3, #262f2e);
   --sketch: left top;
 }
 .health-page [data-group="心理健康"] {
   --tone: light-dark(#7651ab, #c6b2f5);
-  --paper: light-dark(#f1edfc, #353042);
+  --paper: light-dark(#f1edfc, #2d2b33);
   --sketch: right top;
 }
 .health-page [data-group="社会健康"] {
   --tone: light-dark(#19699a, #8ac9f6);
-  --paper: light-dark(#e8f2fe, #293845);
+  --paper: light-dark(#e8f2fe, #272e34);
   --sketch: left bottom;
 }
 .health-page [data-group="生活保障"] {
   --tone: light-dark(#9b5b20, #f1b981);
-  --paper: light-dark(#fff2e2, #40352d);
+  --paper: light-dark(#fff2e2, #312d29);
   --sketch: right bottom;
 }
 .health-sketch {
@@ -2881,9 +2881,12 @@ number-flow-react {
   mix-blend-mode: multiply;
   mask-image: linear-gradient(90deg, transparent, black 19%);
 }
+[data-theme="dark"] .health-sketch {
+  border-color: var(--health-line);
+}
 [data-theme="dark"] .health-sketch::before {
   background-image: url("./assets/health-groups-dark.webp");
-  opacity: .86;
+  opacity: .72;
   mix-blend-mode: screen;
 }
 .health-sketch h2 {
@@ -2983,13 +2986,13 @@ number-flow-react {
   font-weight: 550;
 }
 .health-feature {
-  --night: light-dark(#e7ecfa, #262e40);
+  --night: light-dark(#e7ecfa, #24282f);
   background:
     linear-gradient(
       90deg,
       var(--night),
       color-mix(in srgb, var(--night) 88%, transparent) 33%,
-      transparent 78%
+      light-dark(transparent, rgb(24 29 36 / 40%)) 78%
     ),
     url("./assets/health-sleep.webp") right 9% / cover;
   color: light-dark(#27375d, #f0f4ff);
