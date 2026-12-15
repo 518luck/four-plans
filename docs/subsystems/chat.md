@@ -56,6 +56,7 @@
 
 - [总览](../../web/src/usePlanOpening.ts)优先检查到点的计划提醒。其余开场由[聊天性格](../../shared/mascotPersonalities.mts)决定。默认「随和」。已配置聊天模型时，每次登录首次进入总览会请求一次 `welcome`，之后按性格的间隔和操作触发概率搭话。
 - 登录问候通过[搭话接口](../../cloudflare/src/mascotSmallTalk.ts)，按北京时间、性格和[近期多云日记](diary.md#登录问候)生成。浏览器在发起请求时记下本次登录已尝试，刷新不重复生成。等待问候时暂缓重要计划开场，到点提醒仍可打断。生成失败或取消后跳过本次问候。用户接话时[校验签名](../../cloudflare/src/chatOpening.ts)，按看到的问候原文保存。
+- 登录问候、定时、操作后和任务完成后的搭话及其预览共用[模型输入预算](../../cloudflare/src/chatModel.ts)。超限时从最早的搭话开始移除，仍按性格设置的完整避重范围查重。登录问候还按[日记规则](diary.md#登录问候)裁剪摘录。必要指令仍超限时不请求模型。见[四种场景的预算测试](../../cloudflare/test/assistant.test.mjs)。
 - 每种性格都有独立的 `proactive` 开关，默认只有「沉默寡言」关闭。设置未读到或开关关闭时跳过问候、重要计划开场和所有闲聊。关闭时取消生成并撤下还没接话的普通开场，保留到点提醒和用户发起的对话。[搭话接口](../../cloudflare/src/mascotSmallTalk.ts)在调用模型前也检查开关。
 - [语音朗读](../../web/src/MascotSpeechPanel.tsx)在一行内显示开关、音色、试听和配置入口。弹窗中可选择供应商、模型和音色，试听不保存。保存后才可在[本机](../../web/src/useMascotAppearance.ts)开启自动朗读。
 

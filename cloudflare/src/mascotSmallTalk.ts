@@ -154,15 +154,13 @@ export async function generateSmallTalk(
       ...(tuning.recentCount > 0 && { 近期搭话: recentLines }),
     });
   let user = prompt();
-  if (scene === "welcome") {
-    const { inputTokens } = chatModelLimits(provider, settings.model);
-    while (chatTextTokens(system, user) > inputTokens) {
-      if (diary.length > 1) diary.pop();
-      else if (recentLines.length) recentLines.shift();
-      else if (diary.length) diary.pop();
-      else return bad("模型输入空间不足，无法生成登录问候");
-      user = prompt();
-    }
+  const { inputTokens } = chatModelLimits(provider, settings.model);
+  while (chatTextTokens(system, user) > inputTokens) {
+    if (diary.length > 1) diary.pop();
+    else if (recentLines.length) recentLines.shift();
+    else if (diary.length) diary.pop();
+    else return bad("模型输入空间不足，无法生成主动搭话");
+    user = prompt();
   }
   const text = (
     await requestLlmText(provider, settings.model, {

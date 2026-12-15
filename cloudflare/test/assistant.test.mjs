@@ -569,7 +569,7 @@ test("登录问候只参考近七天可见的多云正文和便签，草稿预�
   assert.deepEqual((await json(f, "GET", "/api/assistant/conversation")).messages, []);
 });
 
-test("登录问候缩短模型输入后仍用完整搭话记录查重", async (t) => {
+test("四种主动搭话都按模型预算裁剪请求，仍用完整的近期记录查重", async (t) => {
   const calls = [];
   const repeated = "云".repeat(180);
   const f = await fixture(t, {
@@ -590,15 +590,29 @@ test("登录问候缩短模型输入后仍用完整搭话记录查重", async (t
   });
   await json(f, "PUT", settingsPath, { providerId: "openai", model: "fixture-model" });
   await json(f, "PUT", "/api/assistant/diary", { version: 0, content: "蓝色便签" });
-  const result = await json(f, "POST", smallTalkPath, {
-    scene: "welcome",
-    recent: [repeated, ...Array(5).fill("月".repeat(200))],
-  }, 502);
-  assert.match(result.error, /重复/);
-  const [system, user] = calls[0];
-  assert.ok(chatTextTokens(system.content, user.content) <= 800);
-  assert.match(user.content, /蓝色便签/);
-  assert.ok(!user.content.includes(repeated));
+  const recent = [repeated, ...Array(4).fill("月".repeat(200)), "最近的搭话"];
+  for (const scene of ["welcome", "timed", "operation", "finished"]) {
+    const result = await json(f, "POST", smallTalkPath, { scene, recent }, 502);
+    assert.match(result.error, /重复/);
+    const [system, user] = calls.at(-1);
+    const tokens = chatTextTokens(system.content, user.content);
+    assert.ok(tokens <= 800, `${scene} 使用了 ${tokens} Token`);
+    assert.ok(!user.content.includes(repeated));
+    assert.equal(JSON.parse(user.content).近期搭话.at(-1), "最近的搭话");
+    assert.equal(user.content.includes("蓝色便签"), scene === "welcome");
+  }
+  const tuning = personalityTuning("gentle");
+  tuning.voice = "轻".repeat(400);
+  tuning.scenePrompts.timed = "聊".repeat(400);
+  const result = await json(
+    f,
+    "POST",
+    smallTalkPath,
+    { scene: "timed", preview: { id: "gentle", tuning } },
+    400,
+  );
+  assert.match(result.error, /输入空间不足/);
+  assert.equal(calls.length, 4);
 });
 
 test("主动搭话按性格应用四个场景、字数及避重范围，预览不改写已保存的设置", async (t) => {
