@@ -70,6 +70,7 @@ import QuitAdviceCard from "./QuitAdviceCard";
 import DatePicker from "./DatePicker";
 import QuitCoachPanel from "./QuitCoachPanel";
 import type { QuitView } from "./SidebarQuickRail";
+import QuitLungDemo from "./QuitLungDemo";
 import QuitWarningGallery from "./QuitWarningGallery";
 import "./quit-smoking.css";
 
@@ -1170,6 +1171,7 @@ export default function QuitSmokingPanel({
               </p>
             </div>
           </section>
+          <QuitLungDemo />
           <QuitWarningGallery onUnauthorized={onUnauthorized} />
           {profile && showResetConfirm && (
             <ConfirmDialog

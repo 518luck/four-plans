@@ -8,6 +8,8 @@
 
 无烟时长的时、分、秒与工资时钟共用 [ClockNumber](../../web/src/ClockNumber.tsx)，按两位数字显示。实时指标、里程碑进度和[设定刻度尺](../../web/src/interactions.tsx)使用 NumberFlow。跨分钟时秒数从 59 进位到 00，开启「减少动态效果」后保持计时并关闭滚动。
 
+[肺部演示](../../web/src/QuitLungDemo.tsx)只出现在追踪页。它按需加载 [Three.js 点云模型](../../web/src/quitLungScene.ts)，按[演示进度](../../web/src/quitLungTimeline.ts)依次展示吸烟前、持续吸烟和戒烟后。颜色和呼吸幅度仅作示意，戒烟后保留部分受损痕迹。演示不读写个人记录，也不跟随图集轮换。文案参考 [CDC 戒烟益处](https://www.cdc.gov/tobacco/about/benefits-of-quitting.html)和 [NHS 慢阻肺说明](https://www.nhs.uk/conditions/chronic-obstructive-pulmonary-disease-copd/)。
+
 [图集](../../web/src/QuitWarningGallery.tsx)进入追踪页后按当前分类读取缓存和图片，临近轮换时预取下一类。登录和访问其他页面不再预取两组图片。
 
 - 追踪页在标题行把「帮我缓一缓」「扛住了一次烟瘾」和「记录复吸」合成一组，窄屏时整组移至标题下方。未填写设定时仅显示救急入口。「扛住了一次烟瘾」和「记录复吸」共用记录弹窗，复吸时额外提示重新计时。保存失败时在弹窗中显示错误并保留输入。「重置」放在按钮组外，单独确认。
@@ -26,3 +28,5 @@
 ## 验证
 
 按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[事件和导出](../../cloudflare/test/quit-smoking.test.mjs)、[救急生成失败](../../cloudflare/test/quit-advice.test.mjs)和[回访、时间窗口与重置](../../cloudflare/test/quit-coach.test.mjs)。
+
+[演示时间轴测试](../../web/test/quit-lung.test.mjs)检查受损与改善的方向和各阶段的停留位置。桌面和手机上检查自动播放、暂停、拖动、阶段跳转与重播。滚出视口时暂停，开启「减少动态效果」时不自动播放。禁用 WebGL 后，确认提示可见且下方图集仍能切换。
