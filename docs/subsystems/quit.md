@@ -8,7 +8,7 @@
 
 无烟时长的时、分、秒与工资时钟共用 [ClockNumber](../../web/src/ClockNumber.tsx)，按两位数字显示。实时指标、里程碑进度和[设定刻度尺](../../web/src/interactions.tsx)使用 NumberFlow。跨分钟时秒数从 59 进位到 00，开启「减少动态效果」后保持计时并关闭滚动。
 
-[肺部演示](../../web/src/QuitLungDemo.tsx)只出现在追踪页。它按需加载 [Three.js 点云模型](../../web/src/quitLungScene.ts)，按[演示进度](../../web/src/quitLungTimeline.ts)依次展示吸烟前、持续吸烟和戒烟后。颜色和呼吸幅度仅作示意，戒烟后保留部分受损痕迹。演示不读写个人记录，也不跟随图集轮换。文案参考 [CDC 戒烟益处](https://www.cdc.gov/tobacco/about/benefits-of-quitting.html)和 [NHS 慢阻肺说明](https://www.nhs.uk/conditions/chronic-obstructive-pulmonary-disease-copd/)。
+[肺部演示](../../web/src/QuitLungDemo.tsx)只出现在追踪页。它按需加载 [Three.js 肺叶与气管模型](../../web/src/quitLungScene.ts)，按[演示进度](../../web/src/quitLungTimeline.ts)依次展示吸烟前、持续吸烟和戒烟后。模型以组织表面的暗斑和呼吸幅度示意变化，戒烟后保留部分受损痕迹。背景、文字和进度条沿用当前主题。演示不读写个人记录，也不跟随图集轮换。文案参考 [CDC 戒烟益处](https://www.cdc.gov/tobacco/about/benefits-of-quitting.html)和 [NHS 慢阻肺说明](https://www.nhs.uk/conditions/chronic-obstructive-pulmonary-disease-copd/)。
 
 [图集](../../web/src/QuitWarningGallery.tsx)进入追踪页后按当前分类读取缓存和图片，临近轮换时预取下一类。登录和访问其他页面不再预取两组图片。
 

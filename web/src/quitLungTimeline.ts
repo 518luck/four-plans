@@ -7,7 +7,7 @@ export const lungStages = [
   {
     label: "持续吸烟",
     title: "烟雾反复刺激气道",
-    description: "橙红色表示受损区域。长期吸烟可能引起气道炎症，损伤肺泡。",
+    description: "长期吸烟可能引起气道炎症，损伤肺泡。图中用暗斑表示受损区域。",
   },
   {
     label: "戒烟后",

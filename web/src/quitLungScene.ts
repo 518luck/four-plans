@@ -1,185 +1,198 @@
 import {
-  AdditiveBlending,
-  BufferGeometry,
-  Float32BufferAttribute,
-  MathUtils,
+  Mesh,
   OrthographicCamera,
-  Points,
+  QuadraticBezierCurve3,
   Scene,
   ShaderMaterial,
+  TubeGeometry,
   Vector3,
   WebGLRenderer,
 } from "three";
+import { ParametricGeometry } from "three/addons/geometries/ParametricGeometry.js";
 
-// 从肺尖到膈面逐层取椭圆截面。正面观察时，画面右侧是带心切迹的左肺。
-function lungPoint(side: number, t: number, angle: number, radius: number) {
-  const notch = side > 0 ? 0.25 * Math.exp(-(((t - 0.73) / 0.18) ** 2)) : 0;
-  const width =
-    Math.sqrt(1 - (1 - t) ** 6) *
-    (0.34 + 0.22 * t + 0.045 * Math.sin(Math.PI * t));
-  const x = radius * Math.cos(angle);
-  const z = radius * Math.sin(angle);
-  const center = 0.42 + 0.18 * t + 0.015 * Math.sin(12 * t);
-  const base = t ** 5 * (0.18 * radius ** 2 + 0.08 * x - 0.06 * z);
-  return new Vector3(
-    side * (center + width * x + 0.5 * notch * (1 - x) * (1 + z * 0.7)),
-    0.89 - 1.72 * t - base + (side < 0 ? 0.055 * t : 0),
-    z * width * 1.1 - 0.085 * t,
+// 正面观察时，画面左侧是有三叶的右肺，画面右侧的左肺为心脏留出切迹。
+function lungSurface(side: number) {
+  return new ParametricGeometry(
+    (u, v, point) => {
+      const angle = side * u * 2 * Math.PI;
+      const x = Math.cos(angle);
+      const z = Math.sin(angle);
+      const t = (1 - Math.cos(v * Math.PI)) / 2;
+      const notch = side > 0 ? 0.22 * Math.exp(-(((t - 0.76) / 0.18) ** 2)) : 0;
+      const hilum = 0.15 * Math.exp(-(((t - 0.37) / 0.22) ** 2));
+      const taper = Math.sqrt((1 - (1 - t) ** 6) * (1 - t ** 36));
+      const width = taper * (0.34 + 0.21 * t + 0.065 * Math.sin(Math.PI * t));
+      const center = 0.425 + 0.2 * t + 0.016 * Math.sin(11 * t);
+      const base = t ** 5 * (0.18 * x - 0.13 * z + 0.065 * x ** 2 + 0.015);
+      point.set(
+        side *
+          (center +
+            width * x +
+            0.5 * taper * (notch * (1 + z * 0.7) + hilum) * (1 - x)),
+        0.87 -
+          1.75 * t +
+          0.11 * t ** 36 -
+          (base * width) / 0.55 +
+          (side < 0 ? 0.075 * t : 0),
+        z * width * 1.12 - 0.085 * t,
+      );
+    },
+    112,
+    144,
   );
 }
 
-function lungGeometry() {
-  const random = MathUtils.seededRandom;
-  random(1976);
-  const positions: number[] = [];
-  const details: number[] = [];
-  function add(p: Vector3, light: number, size: number, airway = 0) {
-    positions.push(p.x, p.y, p.z);
-    details.push(light, size, airway);
-  }
+function airway(
+  start: Vector3,
+  control: Vector3,
+  end: Vector3,
+  radius: number,
+) {
+  const path = new QuadraticBezierCurve3(start, control, end);
+  return new TubeGeometry(path, 96, radius, 32);
+}
 
-  // 沿管壁采样，保留气管软骨环和向末端逐渐变细的支气管。
-  function tube(a: Vector3, b: Vector3, radius: number, trachea = false) {
-    const axis = b.clone().sub(a);
-    const count = Math.ceil(axis.length() * (80 + 58000 * radius));
-    const u = new Vector3(0, 0, 1).cross(axis).normalize();
-    const v = axis.clone().cross(u).normalize();
-    for (let i = 0; i < count; i++) {
-      const t = random();
-      const angle = random() * Math.PI * 2;
-      const ring = trachea && (t * 13) % 1 < 0.32;
-      const r = radius * (trachea ? (ring ? 1.07 : 1) : 1 - 0.28 * t);
-      const p = a
-        .clone()
-        .lerp(b, t)
-        .addScaledVector(u, r * Math.cos(angle))
-        .addScaledVector(v, r * Math.sin(angle));
-      add(p, ring ? 0.55 : Math.min(0.38, 0.075 + 7 * radius), 1.65, 1);
-    }
-  }
+// 将纹理固定在组织坐标上，呼吸或转动时暗斑不会在表面滑动。
+function tissueMaterial(rings: number) {
+  return new ShaderMaterial({
+    uniforms: {
+      rings: { value: rings },
+      exposure: { value: 0 },
+      breath: { value: 0 },
+    },
+    vertexShader: `
+      uniform float rings, breath;
+      varying vec3 tissue, surfaceNormal;
+      varying vec2 crease;
 
-  // 递归划分肺内的末梢点，让每条分支向各自区域的中心延伸。
-  function branch(start: Vector3, targets: Vector3[], radius: number) {
-    const center = new Vector3();
-    for (const p of targets) center.add(p);
-    center.divideScalar(targets.length);
-    const end = start.clone().lerp(center, targets.length === 1 ? 1 : 0.62);
-    tube(start, end, radius);
-    if (targets.length === 1) return;
-    const spread = new Vector3();
-    for (const p of targets) {
-      const d = p.clone().sub(center);
-      spread.add(d.multiply(d));
-    }
-    const axis =
-      spread.y > spread.x && spread.y > spread.z
-        ? "y"
-        : spread.x > spread.z
-          ? "x"
-          : "z";
-    targets.sort((a, b) => a[axis] - b[axis]);
-    const half = Math.floor(targets.length / 2);
-    branch(end, targets.slice(0, half), radius * 0.72);
-    branch(end, targets.slice(half), radius * 0.72);
-  }
+      void main() {
+        tissue = position;
+        vec3 p = position;
+        surfaceNormal = normalMatrix * normal;
+        if (rings > 0.) {
+          crease = vec2(.5 + .5*cos(uv.x * rings * 6.28318 + .2*sin(p.x*25.)),0.);
+          p -= normal * .005 * crease.x;
+        } else {
+          float x = abs(p.x);
+          float oblique = p.y + 1.03 - 1.04*x + .13*p.z + .07*sin(5.*x);
+          float horizontal = p.y + .02 - .05*cos(4.*x + .4);
+          crease = vec2(oblique, horizontal);
+          float gap = abs(oblique);
+          if (p.x < 0. && oblique > horizontal) gap = min(gap,abs(horizontal));
+          float groove = exp(-gap*gap*560.);
+          p.z *= 1. - .065 * groove;
+          p.x += sign(p.x) * (.6-x) * .045 * groove;
+          float expansion = (1. - smoothstep(-.8, .8, p.y)) * breath;
+          p.xz *= 1. + .055 * expansion;
+          p.y -= .085 * expansion;
+        }
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
+      }
+    `,
+    fragmentShader: `
+      uniform float exposure, rings;
+      varying vec3 tissue, surfaceNormal;
+      varying vec2 crease;
 
-  const fork = new Vector3(0, 0.33, -0.07);
-  tube(new Vector3(0, 1.12, -0.12), fork, 0.069, true);
-  for (const side of [-1, 1]) {
-    const root = new Vector3(side * 0.32, side < 0 ? 0.04 : 0.11, -0.08);
-    tube(fork, root, 0.055);
-    const tips = Array.from({ length: 384 }, () =>
-      lungPoint(
-        side,
-        0.045 + random() * 0.92,
-        random() * 2 * Math.PI,
-        0.9 * Math.sqrt(random()),
-      ),
-    );
-    branch(
-      root,
-      tips.filter((p) => p.y > root.y),
-      0.032,
-    );
-    branch(
-      root,
-      tips.filter((p) => p.y <= root.y),
-      0.04,
-    );
-    for (let i = 0; i < 35000; i++) {
-      const angle = random() * 2 * Math.PI;
-      const t = i < 4000 ? 1 : random();
-      const r = i < 4000 ? Math.sqrt(random()) : 1 - 0.035 * random() ** 4;
-      const p = lungPoint(side, t, angle, r);
-      const seam =
-        Math.abs(t - 0.68 - 0.17 * Math.sin(angle) + 0.07 * Math.cos(angle)) <
-          0.005 ||
-        (side < 0 && Math.abs(t - 0.53 - 0.04 * Math.cos(angle)) < 0.004);
-      add(
-        p,
-        seam || t > 0.995 ? 0.42 : 0.043 + random() ** 5 * 0.33,
-        1.1 + random(),
-      );
-    }
-  }
-  const geometry = new BufferGeometry();
-  geometry.setAttribute("position", new Float32BufferAttribute(positions, 3));
-  geometry.setAttribute("detail", new Float32BufferAttribute(details, 3));
-  return geometry;
+      float hash(vec2 p) {
+        vec3 a = fract(p.xyx * vec3(.1031,.1030,.0973));
+        a += dot(a, a.yzx + 33.33);
+        return fract((a.x+a.y)*a.z);
+      }
+
+      float grain(vec2 p) {
+        vec2 i = floor(p), f = fract(p);
+        f = f*f*(3.-2.*f);
+        return mix(mix(hash(i),hash(i+vec2(1.,0.)),f.x),
+                   mix(hash(i+vec2(0.,1.)),hash(i+1.),f.x),f.y);
+      }
+
+      void main() {
+        vec2 uv = tissue.xy + vec2(.08,.19) * tissue.z;
+        float fine = grain(uv * 245.);
+        float mottling = .46*grain(uv*6.) + .29*grain(uv*15.) +
+                         .16*grain(uv*41.) + .09*fine;
+        vec3 n = normalize(surfaceNormal);
+        vec3 light = normalize(vec3(-.55,.83,.7));
+        float diffuse = dot(n,light)*.5+.5;
+        float gloss = max(0.,dot(n,normalize(light+vec3(0.,0.,1.))));
+        float rim = pow(1.-clamp(n.z,0.,1.),3.);
+        vec3 color;
+        float fold = crease.x;
+        if(rings > 0.) {
+          color = mix(vec3(.93,.79,.68),vec3(.69,.48,.42),pow(fold,2.));
+          color *= .78 + .32*mottling;
+          color *= .72 + .28*smoothstep(.08,.42,tissue.y);
+        } else {
+          float gap = abs(crease.x);
+          if (tissue.x < 0. && crease.x > crease.y) gap = min(gap,abs(crease.y));
+          fold = exp(-gap * 78.);
+          float damage = smoothstep(0.,.60,exposure) * smoothstep(.60, .89, mottling + exposure*.49);
+          vec3 rose = mix(vec3(.72,.31,.32),vec3(1.,.73,.65),mottling);
+          vec3 ash = mix(vec3(.47,.29,.30),vec3(.12,.10,.12),smoothstep(.34,.67,mottling));
+          color = mix(rose, ash, damage);
+          // 最近两处纹理中心的距离相近时，勾出细小的不规则分隔。
+          vec2 cells = uv*25. + .32*vec2(grain(uv*33.),grain(uv*38.));
+          vec2 nearest = vec2(2.);
+          for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++) {
+            vec2 offset = vec2(i,j);
+            vec2 id = floor(cells)+offset;
+            vec2 delta = offset + .15 + .7*vec2(hash(id),hash(id+13.)) - fract(cells);
+            float d = dot(delta,delta);
+            nearest = vec2(min(nearest.x,d),min(nearest.y,max(nearest.x,d)));
+          }
+          float edge = 1.-smoothstep(.0,.095,nearest.y-nearest.x);
+          color *= 1. + .115*(fine-.5) - vec3(.09,.18,.14)*edge;
+          color *= 1. - .68*fold;
+          color *= .76 + .24*smoothstep(.03,.37,abs(tissue.x));
+        }
+        color *= .41 + .73 * diffuse;
+        color += vec3(.98,.83,.80) * (.11*pow(gloss,12.) + .27*pow(gloss,86.))
+                 * (.38 + .72*fine) * (1.-fold);
+        color += .09 * rim;
+        gl_FragColor = vec4(color,1.);
+      }
+    `,
+  });
 }
 
 export function createLungScene(canvas: HTMLCanvasElement) {
-  const context = canvas.getContext("webgl2", { alpha: true, depth: false });
+  const context = canvas.getContext("webgl2", { alpha: true, antialias: true });
   if (!context) throw new Error("WebGL 2 unavailable");
   const renderer = new WebGLRenderer({ canvas, context, alpha: true });
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);
   camera.position.z = 4;
   const scene = new Scene();
-  const uniforms = {
-    scale: { value: 1 },
-    exposure: { value: 0 },
-    time: { value: 0 },
-  };
-  const material = new ShaderMaterial({
-    uniforms,
-    transparent: true,
-    blending: AdditiveBlending,
-    depthTest: false,
-    vertexShader: `
-      attribute vec3 detail;
-      uniform float scale, exposure, time;
-      varying vec4 tint;
-      void main() {
-        vec3 p = position;
-        // Patchy attenuation spreads outward from the airways.
-        float noise = sin(14.*p.x+4.*sin(5.*p.z))*cos(11.*p.y)
-                    + .48*sin(31.*p.z+23.*p.y)*cos(27.*p.x)
-                    + .2*sin(71.*p.y-32.*p.x);
-        float threshold = clamp(.23 + .34*length(p) + .26*noise, .13, .89);
-        float damage = smoothstep(threshold-.11, threshold+.11, exposure);
-        float breath = (.5-.5*cos(time*1.57))*(1.-.67*exposure);
-        p.xz *= 1.+.046*breath;
-        p.y -= .045*breath*(1.-p.y);
-        float scan = exp(-pow(abs(p.y-1.2*cos(time*.785))*15.,2.));
-        vec3 blue = mix(vec3(.12,.58,1.),vec3(.38,.91,1.),detail.z);
-        vec3 ember = mix(vec3(1.,.26,.10),vec3(1.,.56,.25),detail.z);
-        float light = detail.x * (1.+scan*2.) * (1.+.4*p.z);
-        light *= mix(1.,.12+.80*smoothstep(-.65,.85,noise),damage);
-        tint = vec4(mix(blue, ember, damage),light);
-        gl_PointSize = detail.y * scale;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p,1.);
-      }
-    `,
-    fragmentShader: `
-      varying vec4 tint;
-      void main() {
-        float glow = 1.-smoothstep(.05,.5,length(gl_PointCoord-.5));
-        gl_FragColor = vec4(tint.rgb, tint.a*glow);
-      }
-    `,
-  });
-  const lungs = new Points(lungGeometry(), material);
-  scene.add(lungs);
+  const tissue = tissueMaterial(0);
+  const trachea = tissueMaterial(13);
+  const bronchi = tissueMaterial(7);
+  const fork = new Vector3(0, 0.28, -0.09);
+  scene.add(
+    new Mesh(
+      airway(
+        new Vector3(0, 1.12, -0.12),
+        new Vector3(-0.02, 0.7, -0.09),
+        fork,
+        0.087,
+      ),
+      trachea,
+    ),
+  );
+  for (const side of [-1, 1]) {
+    scene.add(
+      new Mesh(lungSurface(side), tissue),
+      new Mesh(
+        airway(
+          fork,
+          new Vector3(0.15 * side, 0.2, -0.07),
+          new Vector3(0.37 * side, side < 0 ? -0.04 : 0.05, -0.08),
+          0.066,
+        ),
+        bronchi,
+      ),
+    );
+  }
+
   function render() {
     renderer.render(scene, camera);
   }
@@ -189,13 +202,12 @@ export function createLungScene(canvas: HTMLCanvasElement) {
     if (!w || !h) return;
     const ratio = Math.min(window.devicePixelRatio, 2);
     renderer.setSize(w * ratio, h * ratio, false);
-    const unit = Math.min(w / 2.65, h / 2.55);
+    const unit = Math.min(w / 2.7, h / 2.6);
     camera.right = w / (2 * unit);
     camera.left = -camera.right;
     camera.top = h / (2 * unit);
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
-    uniforms.scale.value = (unit * ratio) / 108;
     render();
   }
   const observer = new ResizeObserver(resize);
@@ -203,15 +215,20 @@ export function createLungScene(canvas: HTMLCanvasElement) {
   resize();
   return {
     draw(seconds: number, exposure: number) {
-      uniforms.time.value = seconds;
-      uniforms.exposure.value = exposure;
-      lungs.rotation.y = 0.32 * Math.sin((seconds * Math.PI) / 8);
+      tissue.uniforms.breath.value =
+        (0.5 - 0.5 * Math.cos((seconds * Math.PI) / 2)) * (1 - 0.67 * exposure);
+      tissue.uniforms.exposure.value = exposure;
+      scene.rotation.y = 0.13 * Math.sin((seconds * Math.PI) / 8);
       render();
     },
     dispose() {
       observer.disconnect();
-      lungs.geometry.dispose();
-      material.dispose();
+      for (const part of scene.children) {
+        if (part instanceof Mesh) part.geometry.dispose();
+      }
+      tissue.dispose();
+      trachea.dispose();
+      bronchi.dispose();
       renderer.dispose();
     },
   };

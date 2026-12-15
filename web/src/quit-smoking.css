@@ -1447,46 +1447,24 @@
 }
 
 .quit-lungs {
-  --accent: #78d9ff;
-  --surface-muted: #243850;
-  --focus-ring: var(--accent);
   display: grid;
   grid-template-columns: 1fr 1fr;
   align-items: center;
-  background: #071220;
-  color: #edf6ff;
-  border-radius: var(--radius-xl);
-  overflow: hidden;
-}
-
-.quit-lungs[data-stage="1"] {
-  --accent: #ffa57d;
-}
-
-.quit-lungs[data-stage="2"] {
-  --accent: #74e4cf;
+  color: var(--foreground);
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
 }
 
 .quit-lungs-view {
-  position: relative;
-  height: clamp(300px, 31cqi, 390px);
-  background: radial-gradient(ellipse, #0e2b47, transparent 70%);
-}
-
-.quit-lungs-view::before {
-  content: "";
-  position: absolute;
-  inset: 0;
-  background:
-    linear-gradient(#87c7ff14 1px, transparent 1px) center / 32px 32px,
-    linear-gradient(90deg, #87c7ff14 1px, transparent 1px) center / 32px 32px;
-  mask-image: radial-gradient(ellipse, black 25%, transparent 75%);
+  min-width: 0;
+  height: clamp(290px, 29cqi, 360px);
 }
 
 .quit-lungs-view canvas {
-  position: relative;
+  display: block;
   width: 100%;
   height: 100%;
+  filter: drop-shadow(0 12px 14px rgb(0 0 0 / 14%));
 }
 
 .quit-lungs-content {
@@ -1508,18 +1486,22 @@
 }
 
 .quit-lungs h3 {
-  font-size: clamp(19px, 2.2cqi, 26px);
+  font-size: clamp(18px, 1.8cqi, 22px);
   font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1.4;
 }
 
 .quit-lungs p {
-  color: #b9cce0;
+  color: var(--secondary);
   margin: 10px 0 0;
   font-size: 14px;
   line-height: 1.75;
   min-height: 3.5em;
+}
+
+.quit-lungs [data-slot="slider-track"] {
+  background: var(--border);
 }
 
 .quit-lungs [data-slot="slider"] > div {
@@ -1530,8 +1512,7 @@
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   justify-items: start;
-  margin-inline: -10px;
-  color: #b9cce0;
+  color: var(--secondary);
 }
 
 .quit-lungs-marks button:last-child {
@@ -1540,12 +1521,13 @@
 
 .quit-lungs-marks [aria-current] {
   color: var(--accent);
+  font-weight: 650;
 }
 
 .quit-lungs small {
   display: block;
   font-size: 12px;
-  color: #91a8be;
+  color: var(--muted);
   margin-top: 16px;
 }
 
@@ -1559,7 +1541,7 @@
   }
 
   .quit-lungs-content {
-    padding: 0 18px 18px;
+    padding: 8px 0 0;
   }
 
   .quit-lungs-caption {

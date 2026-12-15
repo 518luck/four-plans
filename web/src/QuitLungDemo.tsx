@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { useInView, useReducedMotion } from "motion/react";
-import { Pause, Play, RotateCcw, ScanLine } from "lucide-react";
+import { Pause, Play, RotateCcw, Wind } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Slider } from "@/components/ui/slider";
 import { lungFrame, lungStages } from "./quitLungTimeline";
@@ -82,19 +82,15 @@ export default function QuitLungDemo() {
   const Icon = ended ? RotateCcw : playing ? Pause : Play;
   const action = ended ? "重播" : playing ? "暂停" : "播放";
   return (
-    <section
-      className="quit-lungs"
-      aria-label="肺部变化演示"
-      data-stage={stage}
-    >
+    <section className="quit-lungs" aria-label="肺部变化演示">
       <div className="quit-lungs-view" aria-hidden="true">
         <canvas ref={canvas} />
       </div>
       <div className="quit-lungs-content">
         <div className="flex items-center justify-between gap-2">
           <h2>
-            <ScanLine size={16} aria-hidden="true" />
-            肺部变化 · 3D 示意
+            <Wind size={16} aria-hidden="true" />
+            肺部变化
           </h2>
           <Button
             type="button"
@@ -139,7 +135,7 @@ export default function QuitLungDemo() {
             </Button>
           ))}
         </div>
-        <small>仅作科普演示，不代表你的肺部状况。</small>
+        <small>3D 模型仅作示意，不代表你的肺部状况。</small>
       </div>
     </section>
   );
