@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
-import { fixture, applyMigration } from "./fixture.mjs";
+import { fixture, applyMigration, origin } from "./fixture.mjs";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";
 
 const binding = { providerId: "fixture", model: "fixture-model" };
@@ -10,10 +10,14 @@ async function setup(t) {
   const calls = [];
   const requests = [];
   const f = await fixture(t, {
+    unsafeTriggerHandlers: true,
     outboundService: async (request) => {
       const body = await request.json();
       requests.push(body);
+      if (request.url === "https://webhook.test/reminder")
+        return Response.json({ code: 0 });
       const next = calls.shift();
+      await next?.beforeReply?.();
       return completion("今天好。", body, next ? [next] : []);
     },
   });
@@ -216,6 +220,76 @@ test("历史检索区分多云记忆、个人日记与计划，限长且可续�
   assert.doesNotMatch(JSON.stringify(requests.at(-1)), /隐私标记/);
 });
 
+test("模型返回工具请求前撤销日记授权，本轮也不再读取个人日记", async (t) => {
+  const { f, json, send, calls, requests } = await setup(t);
+  await json("PUT", settings, { personalDiaryAccess: true });
+  await f.db
+    .prepare(
+      "INSERT INTO personal_diary_entries(date,content) VALUES('2026-10-12','撤权后不可见')",
+    )
+    .run();
+  const started = Promise.withResolvers();
+  const reply = Promise.withResolvers();
+  calls.push({
+    name: "read_history",
+    args: { source: "diary" },
+    beforeReply() {
+      started.resolve();
+      return reply.promise;
+    },
+  });
+  const pending = send("查昨天的个人日记");
+  try {
+    await started.promise;
+    await json("PUT", settings, { personalDiaryAccess: false });
+  } finally {
+    reply.resolve();
+  }
+  await pending;
+  assert.equal(requests.length, 2);
+  assert.doesNotMatch(JSON.stringify(requests[1]), /撤权后不可见/);
+});
+
+test("已清空的个人日记和多云记忆不占历史检索页", async (t) => {
+  const { f, json, send, calls, requests } = await setup(t);
+  await json("PUT", settings, { personalDiaryAccess: true });
+  for (const [source, table, day] of [
+    ["diary", "personal_diary_entries", "date"],
+    ["memory", "mascot_notes", "note_key"],
+  ]) {
+    await f.db
+      .prepare(
+        `INSERT INTO ${table}(${day},content) VALUES('2026-10-12',?),('2026-10-11','仍可阅读')`,
+      )
+      .bind("\n\t　")
+      .run();
+    calls.push({ name: "read_history", args: { source } });
+    await send("查询日记");
+    const result = JSON.parse(requests.at(-1).messages.at(-1).content);
+    assert.deepEqual(
+      result.records.map((r) => r.excerpt),
+      ["仍可阅读"],
+    );
+  }
+});
+
+test("主动关心从最近 60 篇非空日记中统计不同日期", async (t) => {
+  const { f, json, talk } = await setup(t);
+  await json("PUT", settings, { personalDiaryAccess: true });
+  await f.db
+    .prepare(
+      "INSERT INTO mascot_notes(note_key,content) VALUES('2026-10-10','失眠'),('2026-10-11','失眠'),('2026-10-12','失眠')",
+    )
+    .run();
+  await f.db
+    .prepare(
+      "INSERT INTO personal_diary_entries(date,content) SELECT '2026-10-13',value FROM json_each(?)",
+    )
+    .bind(JSON.stringify(Array(60).fill("\n　")))
+    .run();
+  assert.match((await talk()).text, /休息/);
+});
+
 test("改期必须确认，能补充、取消，版本冲突整批不动，确认只生效一次", async (t) => {
   const { f, json, calls, send, decide, requests } = await setup(t);
   const one = await f.create("today", "2026-10-03", "资料");
@@ -287,6 +361,41 @@ test("改期必须确认，能补充、取消，版本冲突整批不动，确�
     history.messages.filter((m) => m.proposal).map((m) => m.proposal.state),
     ["superseded", "cancelled", "superseded", "applied"],
   );
+});
+
+test("确认改期只释放已变更的提醒领取，最后一分钟可发送一次", async (t) => {
+  const { f, json, send, calls, requests, decide } = await setup(t);
+  await json("PUT", "/api/settings/reminder", {
+    enabled: true,
+    webhookUrl: "https://webhook.test/reminder",
+    defaultAdvance: 0,
+  });
+  await f.now("2026-10-13T15:59:00Z");
+  const moved = await f.create("today", "2026-10-14", "改期提醒");
+  const same = await f.create("week", "2026-10-12", "提醒日期不变");
+  await f.db
+    .prepare(
+      "UPDATE tasks SET reminder_date=CASE WHEN id=? THEN '2026-10-14' ELSE '2026-10-13' END, reminder_time='00:10', reminder_advance=30, reminder_claimed_at='2026-10-13T15:58:00.000Z'",
+    )
+    .bind(moved.id)
+    .run();
+  calls.push({
+    name: "propose_reschedule",
+    args: {
+      moves: [moved, same].map(({ id }) => ({ id, date: "2026-10-13" })),
+    },
+  });
+  const draft = await send("两项都改到今天");
+  await decide(draft, "apply");
+  for (let i = 0; i < 2; i++) {
+    const response = await f.mf.dispatchFetch(
+      origin + "/cdn-cgi/local/scheduled",
+    );
+    assert.equal(response.status, 200, await response.text());
+  }
+  const notifications = requests.filter((body) => body.msg_type === "post");
+  assert.equal(notifications.length, 1);
+  assert.match(JSON.stringify(notifications[0]), /改期提醒/);
 });
 
 test("工具开关控制实际声明，关闭历史检索会暂停改期，系统保护固定开启", async (t) => {
