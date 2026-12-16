@@ -370,7 +370,7 @@
   min-height: 0;
 }
 
-/* 只给新内容做入场动效，切换时旧面板立即让出空间。 */
+/* 切换时旧面板立即让出空间，只有标签指示器滑动。 */
 .ai-chat-more-page [role="tabpanel"][inert] {
   display: none;
 }
@@ -428,17 +428,6 @@
 .ai-chat-system-bar [role="tab"]:not(:focus-visible) {
   border-color: transparent;
   box-shadow: none;
-}
-
-.ai-chat-more-page [role="tabpanel"] > section {
-  animation: chat-catalog-enter 170ms ease-out;
-}
-
-@keyframes chat-catalog-enter {
-  from {
-    opacity: 0.55;
-    transform: translateY(3px);
-  }
 }
 
 .ai-chat-system-bar .ai-chat-catalog-search {
