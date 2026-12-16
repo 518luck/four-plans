@@ -3386,8 +3386,8 @@ number-flow-react {
   align-items: start;
   gap: 12px;
 }
-.health-cards header button {
-  margin-left: auto;
+.health-cards header h2 {
+  margin-right: auto;
 }
 .health-icon {
   display: grid;
@@ -3427,7 +3427,6 @@ number-flow-react {
   font-size: 13px;
 }
 .health-toolbar,
-.health-water-line,
 .health-report header,
 .health-history {
   display: flex;
@@ -3510,6 +3509,12 @@ number-flow-react {
   }
 }
 @container health (width >= 720px) {
+  .health-cards[data-count="4"] {
+    align-items: stretch;
+  }
+  .health-cards[data-count="4"] section {
+    align-content: start;
+  }
   .health-cards:is([data-count="2"], [data-count="4"]) {
     grid-template-columns: repeat(2, minmax(0,1fr));
   }

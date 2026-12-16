@@ -65,7 +65,7 @@ const cards: Record<HealthKind, [LucideIcon, string, string]> = {
   mood: [Smile, "心情", "此刻心情怎么样？记下影响你的事。"],
   meal: [Utensils, "饮食", "记录餐次、食物和随餐饮水。"],
   exercise: [Footprints, "运动", "记下运动类型、时长和强度。"],
-  body: [Activity, "身体", "记录精力、身体感受或身高、体重、血压等指标。"],
+  body: [Activity, "身体", "记录精力、感受、身高、体重、血压等。"],
   water: [Droplets, "饮水", "随时记一杯水，自动合计随餐饮水。"],
   stress: [Wind, "压力", "记录压力来源和帮助你放松的方式。"],
   growth: [Sprout, "成长", "回顾目标、学习收获和生活满意度。"],
@@ -211,6 +211,16 @@ function HealthCards({
                 <Icon aria-hidden="true" />
               </span>
               <h2>{label}</h2>
+              {combineWater && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => onOpen({ kind: "water", date })}
+                >
+                  <Droplets data-icon="inline-start" />
+                  记饮水
+                </Button>
+              )}
               <Button
                 size="sm"
                 variant="outline"
@@ -221,22 +231,12 @@ function HealthCards({
                 {sleep ? "编辑" : "记录"}
               </Button>
             </header>
-            {combineWater && (
+            {combineWater && records.length > 0 && (
               <div className="health-water-line">
-                <span>
-                  饮水 ·{" "}
-                  {recordsFor(items, "water").length
-                    ? waterAmount(items) + " ml"
-                    : "未记录"}
-                </span>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={() => onOpen({ kind: "water", date })}
-                >
-                  <Droplets data-icon="inline-start" />
-                  记饮水
-                </Button>
+                饮水 ·{" "}
+                {recordsFor(items, "water").length
+                  ? waterAmount(items) + " ml"
+                  : "未记录"}
               </div>
             )}
             {records.length === 0 && (
