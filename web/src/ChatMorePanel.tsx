@@ -7,10 +7,11 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import {
   Clock3,
-  Radar,
   Plug,
   Puzzle,
+  Radar,
   Search,
+  Settings,
   Smile,
   Sparkles,
   UserRound,
@@ -29,17 +30,21 @@ import ScheduledTasksPanel, {
 import type { MascotSettingsState } from "./useMascotSettings";
 
 const tabs = [
-  { id: "tools", name: "工具", icon: Wrench },
-  { id: "care", name: "主动感知", icon: Radar },
   { id: "mcp", name: "MCP", icon: Plug },
   { id: "skills", name: "技能", icon: Sparkles },
   { id: "extensions", name: "扩展", icon: Puzzle },
-  { id: "roles", name: "角色", icon: UserRound },
   { id: "schedule", name: "定时任务", icon: Clock3 },
+] as const;
+
+const systemTabs = [
+  { id: "tools", name: "工具", icon: Wrench },
+  { id: "care", name: "主动感知", icon: Radar },
+  { id: "roles", name: "角色", icon: UserRound },
   { id: "personalities", name: "性格", icon: Smile },
 ] as const;
 
-export type ChatMoreTab = (typeof tabs)[number]["id"];
+type SystemTab = (typeof systemTabs)[number]["id"];
+export type ChatMoreTab = (typeof tabs)[number]["id"] | SystemTab;
 
 export default function ChatMorePanel({
   visible,
@@ -64,6 +69,8 @@ export default function ChatMorePanel({
     visible && ["tools", "care", "extensions"].includes(tab),
     onUnauthorized,
   );
+  const systemTab = systemTabs.find(({ id }) => id === tab);
+  const [lastSystemTab, setLastSystemTab] = useState<SystemTab>("tools");
   const [marketOpen, setMarketOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const [searches, setSearches] = useState({
@@ -81,7 +88,7 @@ export default function ChatMorePanel({
       ? "搜索 MCP 服务或工具"
       : tab === "skills"
         ? "搜索已添加的技能"
-        : `搜索${tabs.find(({ id }) => id === tab)?.name}`;
+        : `搜索${systemTab?.name ?? tabs.find(({ id }) => id === tab)?.name}`;
 
   function setSearch(value: string) {
     setSearches((current) => ({ ...current, [tab]: value }));
@@ -118,6 +125,20 @@ export default function ChatMorePanel({
     </InputGroup>
   );
 
+  function toolPanel(section: "tools" | "care" | "extensions") {
+    return (
+      <TabsContent value={section} keepMounted>
+        <AiChatToolsPanel
+          section={section}
+          catalog={catalog}
+          visible={visible && tab === section}
+          search={searches[section]}
+          config={config}
+        />
+      </TabsContent>
+    );
+  }
+
   return (
     <section
       className="ai-chat-section-page ai-chat-more-page"
@@ -126,8 +147,10 @@ export default function ChatMorePanel({
       aria-label="更多"
     >
       <Tabs
-        value={tab}
+        value={systemTab ? "system" : tab}
         onValueChange={(next) => {
+          if (next === "system") return onTabChange(lastSystemTab);
+          if (systemTab) setLastSystemTab(systemTab.id);
           const selected = tabs.find(({ id }) => id === next);
           if (selected) onTabChange(selected.id);
         }}
@@ -143,22 +166,16 @@ export default function ChatMorePanel({
                 <Icon aria-hidden="true" /> {name}
               </TabsTrigger>
             ))}
+            <TabsTrigger value="system">
+              <Settings aria-hidden="true" /> 系统
+            </TabsTrigger>
           </TabsList>
-          {tab !== "schedule" &&
+          {!systemTab &&
+            tab !== "schedule" &&
             !(tab === "skills" && marketOpen) &&
             searchField}
         </div>
-        {(["tools", "care", "extensions"] as const).map((section) => (
-          <TabsContent key={section} value={section} keepMounted>
-            <AiChatToolsPanel
-              section={section}
-              catalog={catalog}
-              visible={visible && tab === section}
-              search={searches[section]}
-              config={config}
-            />
-          </TabsContent>
-        ))}
+        {toolPanel("extensions")}
         <TabsContent value="mcp" keepMounted>
           <McpConfigPanel
             visible={visible && tab === "mcp"}
@@ -175,19 +192,6 @@ export default function ChatMorePanel({
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>
-        <TabsContent value="roles" keepMounted>
-          <AiChatRolesPanel
-            visible={visible && tab === "roles"}
-            search={searches.roles}
-            roles={config.roles}
-            loadError={config.roleLoadError}
-            onRetry={config.reload}
-            onSave={config.saveRole}
-            onToggle={config.setRoleEnabled}
-            selectedRoleId={selectedRoleId}
-            onUnauthorized={onUnauthorized}
-          />
-        </TabsContent>
         <TabsContent value="schedule" keepMounted>
           <ScheduledTasksPanel
             visible={visible && tab === "schedule"}
@@ -200,13 +204,52 @@ export default function ChatMorePanel({
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>
-        <TabsContent value="personalities">
-          {visible && (
-            <MascotPersonalitiesPanel
-              search={searches.personalities}
-              config={config}
-            />
-          )}
+        <TabsContent
+          value="system"
+          className="ai-chat-system-panel"
+          keepMounted
+        >
+          <Tabs
+            value={systemTab?.id ?? lastSystemTab}
+            onValueChange={(next) => {
+              const selected = systemTabs.find(({ id }) => id === next);
+              if (selected) onTabChange(selected.id);
+            }}
+          >
+            <div className="ai-chat-system-bar">
+              <TabsList aria-label="系统配置">
+                {systemTabs.map(({ id, name, icon: Icon }) => (
+                  <TabsTrigger key={id} value={id}>
+                    <Icon aria-hidden="true" /> {name}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+              {systemTab && searchField}
+            </div>
+            {toolPanel("tools")}
+            {toolPanel("care")}
+            <TabsContent value="roles" keepMounted>
+              <AiChatRolesPanel
+                visible={visible && tab === "roles"}
+                search={searches.roles}
+                roles={config.roles}
+                loadError={config.roleLoadError}
+                onRetry={config.reload}
+                onSave={config.saveRole}
+                onToggle={config.setRoleEnabled}
+                selectedRoleId={selectedRoleId}
+                onUnauthorized={onUnauthorized}
+              />
+            </TabsContent>
+            <TabsContent value="personalities">
+              {visible && tab === "personalities" && (
+                <MascotPersonalitiesPanel
+                  search={searches.personalities}
+                  config={config}
+                />
+              )}
+            </TabsContent>
+          </Tabs>
         </TabsContent>
       </Tabs>
     </section>

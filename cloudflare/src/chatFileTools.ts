@@ -201,7 +201,7 @@ export async function prepareFileTools(
     pending.some((f) => fileKind(f.name) !== "image") &&
     !enabled.some((tool) => tool.name !== "ls")
   )
-    bad("请在「更多 → 工具」开启读取附件或搜索附件");
+    bad("请在「更多 → 系统 → 工具」开启读取附件或搜索附件");
   if (
     !enabled.length ||
     (!pending.length &&

@@ -360,12 +360,17 @@
   container: chat-more / inline-size;
 }
 
-.ai-chat-more-page > [data-slot="tabs"] {
+.ai-chat-more-page > [data-slot="tabs"],
+.ai-chat-system-panel > [data-slot="tabs"] {
   height: 100%;
   gap: 0;
 }
 
-.ai-chat-more-page [role="tabpanel"] {
+.ai-chat-system-panel {
+  min-height: 0;
+}
+
+.ai-chat-more-page :where([role="tabpanel"]:not(.ai-chat-system-panel)) {
   overflow-y: auto;
   padding-block: 26px 18px;
   scrollbar-width: thin;
@@ -377,13 +382,25 @@
   padding-inline: 20px;
 }
 
-.ai-chat-catalog-bar {
+.ai-chat-catalog-bar,
+.ai-chat-system-bar {
   display: flex;
   flex-shrink: 0;
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+}
+
+.ai-chat-catalog-bar {
   border-bottom: 1px solid var(--sidebar-edge);
+}
+
+.ai-chat-system-bar {
+  padding-top: 16px;
+}
+
+.ai-chat-system-bar .ai-chat-catalog-search {
+  margin-bottom: 0;
 }
 
 .ai-chat-catalog-search {
@@ -785,7 +802,7 @@
   overflow-wrap: anywhere;
 }
 
-@container chat-more (min-width: 941px) and (max-width: 1120px) {
+@container chat-more (min-width: 741px) and (max-width: 840px) {
   .ai-chat-more-tabs {
     gap: 6px;
   }
@@ -799,13 +816,19 @@
   }
 }
 
-@container chat-more (max-width: 940px) {
-  .ai-chat-catalog-bar {
+@container chat-more (max-width: 740px) {
+  .ai-chat-catalog-bar,
+  .ai-chat-system-bar {
     flex-direction: column;
     gap: 12px;
     border-bottom: 0;
   }
 
+  .ai-chat-system-bar {
+    padding-top: 12px;
+  }
+
+  .ai-chat-system-bar [role="tablist"],
   .ai-chat-more-tabs,
   .ai-chat-catalog-search {
     width: 100%;
@@ -820,6 +843,7 @@
   }
 
   .ai-chat-more-tabs button {
+    transition-property: color, background-color;
     flex: 1;
     padding-inline: 2px;
     gap: 4px;
@@ -827,7 +851,7 @@
 }
 
 @container chat-more (max-width: 620px) {
-  .ai-chat-more-page [role="tabpanel"] {
+  .ai-chat-more-page :where([role="tabpanel"]:not(.ai-chat-system-panel)) {
     padding-top: 18px;
   }
 
@@ -855,8 +879,9 @@
   }
 }
 
-@container chat-more (max-width: 500px) {
-  .ai-chat-more-tabs button svg {
+@container chat-more (max-width: 340px) {
+  .ai-chat-more-tabs button:not(:last-child) svg,
+  .ai-chat-system-bar button[role="tab"] svg {
     display: none;
   }
 }

@@ -148,7 +148,8 @@ test("附件只属于本会话，独立开关生效，流式多云对话支持�
     "今天",
   );
   await set("read");
-  await send({ attachments: files }, 400);
+  const disabled = await send({ attachments: files }, 400);
+  assert.match(disabled.error, /更多 → 系统 → 工具/);
   await set("ls");
   await send({ sessionId: first.session.id });
   assert.equal(calls.at(-1).tools, undefined);
