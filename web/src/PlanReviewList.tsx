@@ -78,6 +78,38 @@ type ReviewRow = (
   origin: Exclude<Origin, "all">;
 };
 
+interface PendingDelete {
+  rows: ReviewRow[];
+  clearAll?: boolean;
+}
+
+function deletePrompt({ rows, clearAll }: PendingDelete, inTrash: boolean) {
+  const target =
+    rows.length === 1
+      ? `「${rows[0].plan.title}」`
+      : `选中的 ${rows.length} 项计划`;
+  if (!inTrash) {
+    return {
+      title: `将${target}移入回收站？`,
+      description: "之后可以从回收站恢复，或再次移入搁置箱。",
+      action: "移入回收站",
+    };
+  }
+
+  const warning = rows.some(({ source }) => source === "recurring")
+    ? "持久计划的每日任务和打卡记录也会一并删除。删除后无法恢复。"
+    : "删除后无法恢复。";
+  return {
+    title: clearAll
+      ? `清空回收站中的全部 ${rows.length} 项计划？`
+      : `永久删除${target}？`,
+    description: clearAll
+      ? "所有页面的计划都会永久删除，包括被筛选隐藏的计划。" + warning
+      : warning,
+    action: clearAll ? "确认清空" : "永久删除",
+  };
+}
+
 function canShelve(item: ReviewRow) {
   return item.source === "recurring" || !item.plan.recurringId;
 }
@@ -120,11 +152,9 @@ export default function PlanReviewList({
   const [newestFirst, setNewestFirst] = useState(true);
   const [requestedPage, setPage] = useState(1);
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
-  const [pendingDelete, setPendingDelete] = useState<ReviewRow[] | null>(null);
-  const deleteTarget =
-    pendingDelete?.length === 1
-      ? `「${pendingDelete[0].plan.title}」`
-      : `选中的 ${pendingDelete?.length} 项计划`;
+  const [pendingDelete, setPendingDelete] = useState<PendingDelete | null>(
+    null,
+  );
   const scrollRegion = useRef<HTMLDivElement>(null);
   const query = search.trim().toLowerCase();
   const items = useMemo<ReviewRow[]>(
@@ -242,6 +272,18 @@ export default function PlanReviewList({
             }}
           />
         )}
+        {inTrash && selectedRows.length === 0 && (
+          <Button
+            type="button"
+            variant="destructive"
+            className="ml-auto"
+            disabled={busy || items.length === 0}
+            onClick={() => setPendingDelete({ rows: items, clearAll: true })}
+          >
+            <Trash2 data-icon="inline-start" aria-hidden="true" />
+            清空回收站
+          </Button>
+        )}
         {selectedRows.length > 0 && (
           <div className="ml-auto flex flex-wrap gap-2">
             {inTrash && shelvable.length > 0 && (
@@ -259,7 +301,7 @@ export default function PlanReviewList({
               type="button"
               variant="destructive"
               disabled={busy}
-              onClick={() => setPendingDelete(selectedRows)}
+              onClick={() => setPendingDelete({ rows: selectedRows })}
             >
               <Trash2 data-icon="inline-start" aria-hidden="true" />
               {inTrash ? "永久删除" : "移入回收站"}（{selectedRows.length}）
@@ -466,7 +508,7 @@ export default function PlanReviewList({
                           )}
                           <DropdownMenuItem
                             variant="destructive"
-                            onClick={() => setPendingDelete([item])}
+                            onClick={() => setPendingDelete({ rows: [item] })}
                           >
                             <Trash2 aria-hidden="true" />
                             {inTrash ? "永久删除" : "移入回收站"}
@@ -541,26 +583,14 @@ export default function PlanReviewList({
       </div>
       {pendingDelete && (
         <ConfirmDialog
-          title={
-            inTrash
-              ? `永久删除${deleteTarget}？`
-              : `将${deleteTarget}移入回收站？`
-          }
-          description={
-            !inTrash
-              ? "之后可以从回收站恢复，或再次移入搁置箱。"
-              : pendingDelete.some(({ source }) => source === "recurring")
-                ? "持久计划的每日任务和打卡记录也会一并删除。删除后无法恢复。"
-                : "删除后无法恢复。"
-          }
-          action={inTrash ? "永久删除" : "移入回收站"}
+          {...deletePrompt(pendingDelete, inTrash)}
           busy={busy}
           onCancel={() => setPendingDelete(null)}
           onConfirm={async () => {
             if (
               await (inTrash
-                ? onPurgeSelected(pendingDelete)
-                : onMove(pendingDelete, false))
+                ? onPurgeSelected(pendingDelete.rows)
+                : onMove(pendingDelete.rows, false))
             )
               setSelection(new Set());
             setPendingDelete(null);
