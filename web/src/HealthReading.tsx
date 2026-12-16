@@ -9,32 +9,36 @@ import {
   ArrowDown,
   ArrowLeft,
   ArrowRight,
+  ArrowUpRight,
   ChevronRight,
-  MessagesSquare,
-  MoonStar,
-  Smile,
-  Sun,
+  ChevronDown,
 } from "lucide-react";
 import Modal from "./Modal";
-import { healthGroups, healthLabels } from "./health";
-import { handbook, healthLibrary, type HealthTopic } from "./healthLibrary";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import { healthNewsSource, type HealthNews } from "../../shared/health";
+import { healthLabels } from "./health";
+import { handbook, healthLibrary } from "./healthLibrary";
+import {
+  dailyPicks,
+  readingCount,
+  readingGroups,
+  type Reading,
+  type Publication,
+} from "./healthArticles";
 import { healthSections } from "./SidebarQuickRail";
 import {
   loadPublication,
   loadTranslation,
   loadLibrary,
 } from "./healthPublication";
-import { ApiError } from "./api";
+import { ApiError, request } from "./api";
 
 interface ReadingProps {
   onUnauthorized: () => void;
-}
-
-interface Publication {
-  url: string;
-  label: string;
-  entry?: number;
-  translation?: string;
 }
 
 type Cache = Map<string, ReactNode>;
@@ -140,10 +144,10 @@ function Reader({
 }
 
 function Chapter({
-  kind,
+  story,
   cache,
   onUnauthorized,
-}: ReadingProps & { kind: HealthTopic; cache: Cache }) {
+}: ReadingProps & { story: Reading; cache: Cache }) {
   const [publication, setPublication] = useState<Publication>();
   const selectedButton = useRef<HTMLButtonElement | null>(null);
   useLayoutEffect(() => {
@@ -158,7 +162,8 @@ function Chapter({
   }
 
   const references = useRef<HTMLElement>(null);
-  const { title, sections, sources, topics } = healthLibrary[kind];
+  const { kind, title, sections } = story;
+  const { sources, topics } = healthLibrary[kind];
   return (
     <>
       {publication && (
@@ -229,16 +234,70 @@ function Chapter({
   );
 }
 
-const picks = [
-  ["mood", "心理健康", Smile],
-  ["connection", "社会健康", MessagesSquare],
-  ["habit", "生活保障", Sun],
-] as const;
+const groupIcons = Object.fromEntries(
+  healthSections.map(([, name, Icon]) => [name, Icon]),
+);
 
-export default function HealthReading({ onUnauthorized }: ReadingProps) {
+type DailyProps = ReadingProps & { today: string };
+
+function LatestArticles({ today, onUnauthorized }: DailyProps) {
+  const [news, setNews] = useState<HealthNews | null>();
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<HealthNews | null>("/api/health-reading/latest", {
+      signal: controller.signal,
+    })
+      .then(setNews)
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) onUnauthorized();
+        else setNews(null);
+      });
+    return () => controller.abort();
+  }, [today, onUnauthorized]);
+
+  return (
+    <aside className="health-news" aria-label="最新科普">
+      <header>
+        <h2>最新科普</h2>
+        {news && news.checkedOn !== today && (
+          <span>更新至 {news.checkedOn}</span>
+        )}
+        <a
+          className="health-disclosure"
+          href={healthNewsSource}
+          target="_blank"
+          rel="noreferrer"
+        >
+          北京市卫健委 · 健康生活 <ArrowUpRight size={16} aria-hidden="true" />
+        </a>
+      </header>
+      {news && (
+        <ul>
+          {news.items.map(({ title, url, date }) => (
+            <li key={url}>
+              <a href={url} target="_blank" rel="noreferrer">
+                <time dateTime={date}>{date}</time>
+                {title}
+                <ArrowUpRight size={15} aria-hidden="true" />
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {news === null && <p>暂时无法获取新文章，可前往官网阅读。</p>}
+    </aside>
+  );
+}
+
+export default function HealthReading({ today, onUnauthorized }: DailyProps) {
   const cache = useRef<Cache>(new Map());
   const [showAll, setShowAll] = useState(false);
-  const [selected, setSelected] = useState<HealthTopic>();
+  const [selected, setSelected] = useState<Reading | Publication>();
+  const [featured, ...picks] = dailyPicks(today);
+  const FeaturedIcon = groupIcons[featured.group];
+  const close = () => setSelected(undefined);
 
   useEffect(() => {
     // 预加载失败时，打开原文会重新请求并显示对应的错误。
@@ -251,87 +310,128 @@ export default function HealthReading({ onUnauthorized }: ReadingProps) {
     <section className="health-education" aria-label="健康科普">
       <header>
         <h2>健康科普</h2>
-        {!showAll && <span>今日选读</span>}
+        <span>{showAll ? "全部 " + readingCount + " 篇" : "每日选读"}</span>
         <button
           type="button"
           className="health-disclosure"
           onClick={() => setShowAll(!showAll)}
         >
-          {showAll
-            ? "返回选读"
-            : `全部 ${Object.keys(healthLibrary).length} 篇`}
+          {showAll ? "返回选读" : `全部 ${readingCount} 篇`}
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </header>
       {showAll ? (
         <div className="health-directory">
-          {healthSections.map(([, name, Icon]) => (
-            <section key={name} data-group={name}>
-              <h3>
-                <Icon size={17} aria-hidden="true" />
-                {name}
-              </h3>
-              {healthGroups[name].map((kind) => (
-                <button
-                  type="button"
-                  key={kind}
-                  onClick={() => setSelected(kind)}
-                >
-                  <strong>{healthLabels[kind]}</strong>
-                  <span>{healthLibrary[kind].title}</span>
-                  <ChevronRight size={15} aria-hidden="true" />
-                </button>
-              ))}
-            </section>
-          ))}
+          {readingGroups.map(({ name, stories, publications }) => {
+            const Icon = groupIcons[name];
+            return (
+              <section key={name} data-group={name}>
+                <h3>
+                  <Icon size={17} aria-hidden="true" />
+                  {name}
+                  <small>{stories.length} 篇专题</small>
+                </h3>
+                {stories.map((story) => (
+                  <button
+                    type="button"
+                    key={story.title}
+                    onClick={() => setSelected(story)}
+                  >
+                    <strong>{healthLabels[story.kind]}</strong>
+                    <span>{story.title}</span>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </button>
+                ))}
+                <Collapsible>
+                  <CollapsibleTrigger aria-label={name + "延伸阅读"}>
+                    <strong>延伸阅读</strong>
+                    <span>{publications.length} 篇</span>
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    {publications.map((publication) => (
+                      <button
+                        type="button"
+                        key={publication.url}
+                        onClick={() => setSelected(publication)}
+                      >
+                        <strong>
+                          {publication.translation ? "中 / 英" : "中文"}
+                        </strong>
+                        <span>{publication.label}</span>
+                        <ChevronRight size={15} aria-hidden="true" />
+                      </button>
+                    ))}
+                  </CollapsibleContent>
+                </Collapsible>
+              </section>
+            );
+          })}
         </div>
       ) : (
         <div className="health-picks">
           <button
             type="button"
             className="health-feature"
-            onClick={() => setSelected("sleep")}
+            onClick={() => setSelected(featured)}
           >
             <span>
-              <MoonStar size={17} aria-hidden="true" />
-              睡眠
+              <FeaturedIcon size={17} aria-hidden="true" />
+              {healthLabels[featured.kind]}
             </span>
-            <strong>{healthLibrary.sleep.title.replace("，", "，\n")}</strong>
+            <strong>{featured.title}</strong>
             <span>
               阅读专题
               <ArrowRight size={16} aria-hidden="true" />
             </span>
           </button>
           <div className="health-pick-list">
-            {picks.map(([kind, group, Icon]) => (
-              <button
-                key={kind}
-                type="button"
-                data-group={group}
-                onClick={() => setSelected(kind)}
-              >
-                <span>
-                  <Icon size={20} aria-hidden="true" />
-                </span>
-                <strong>{healthLabels[kind]}</strong>
-                <span>{healthLibrary[kind].title}</span>
-                <ChevronRight size={16} aria-hidden="true" />
-              </button>
-            ))}
+            {picks.map((story) => {
+              const { group } = story;
+              const Icon = groupIcons[group];
+              return (
+                <button
+                  key={group}
+                  type="button"
+                  data-group={group}
+                  onClick={() => setSelected(story)}
+                >
+                  <span>
+                    <Icon size={20} aria-hidden="true" />
+                  </span>
+                  <strong>{healthLabels[story.kind]}</strong>
+                  <span>{story.title}</span>
+                  <ChevronRight size={16} aria-hidden="true" />
+                </button>
+              );
+            })}
           </div>
         </div>
       )}
+      <LatestArticles today={today} onUnauthorized={onUnauthorized} />
       {selected && (
         <Modal
-          title={healthLabels[selected] + " · 健康科普"}
+          title={
+            ("kind" in selected ? healthLabels[selected.kind] : "延伸阅读") +
+            " · 健康科普"
+          }
           wide
-          onClose={() => setSelected(undefined)}
+          onClose={close}
         >
-          <Chapter
-            kind={selected}
-            cache={cache.current}
-            onUnauthorized={onUnauthorized}
-          />
+          {"kind" in selected ? (
+            <Chapter
+              story={selected}
+              cache={cache.current}
+              onUnauthorized={onUnauthorized}
+            />
+          ) : (
+            <Reader
+              publication={selected}
+              cache={cache.current}
+              onUnauthorized={onUnauthorized}
+              back={close}
+            />
+          )}
         </Modal>
       )}
     </section>

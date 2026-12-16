@@ -6,7 +6,9 @@
 
 `pnpm dev`、`pnpm start` 和 `pnpm --dir cloudflare run deploy` 启动前运行[书库准备脚本](../web/scripts/prepareHealthBooks.mjs)。首次在干净的工作区运行需要访问 WHO 和国家卫健委。脚本只补缺失的书目。已有 `cloudflare/health-originals/books.json` 时复用项目文件。可单独执行 `node web/scripts/prepareHealthBooks.mjs` 检查或补齐。需要在另一台主机部署相同版本时，可私下复制这份文件。
 
-书库文件由 Git 忽略，只在打包 Worker 时编入服务端。公开仓库和前端构建产物不含这些原文。自动部署在独立的部署任务中从原站生成书库，若准备失败则停止发布，保留现有部署。测试使用[简短样例](../cloudflare/test/health-books.json)，不访问原站。发布检查验证未登录请求 `/api/health-reading/library` 返回 401。
+书库文件由 Git 忽略，只在打包 Worker 时编入服务端。公开仓库和前端构建产物不含这些原文。自动部署在独立的部署任务中从原站生成书库，若准备失败则停止发布，保留现有部署。测试使用[简短样例](../cloudflare/test/health-books.json)，不访问原站。发布检查验证未登录请求 `/api/health-reading/library` 和 `/api/health-reading/latest` 均返回 401。
+
+[健康科普同步](subsystems/health.md#健康科普)通过独立的 Cron `5 16 * * *` 每天北京时间 00:05 检查北京市卫健委公开栏目。D1 迁移 [0059](../cloudflare/migrations/0059_health_news.sql) 新建 `health_news` 表，只存检查日期、文章标题、日期和原文链接。
 
 ## 自动部署
 

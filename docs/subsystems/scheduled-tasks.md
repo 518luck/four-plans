@@ -2,7 +2,7 @@
 
 [Wrangler 配置](../../cloudflare/wrangler.jsonc)每分钟触发一次 [Worker 的 scheduled](../../cloudflare/src/index.ts)。[runScheduledTasks](../../cloudflare/src/scheduledTasks.ts) 使用同一个时刻并行检查定时聊天、[飞书提醒与戒烟回访](reminders.md)和多云日记。各自保留独立的开关、执行条件和写入规则。用户关闭页面后仍会执行。所有管理和通知接口均需登录。
 
-[人生地图历书同步](life-map.md#历法和放假安排)使用独立的每日触发器，不参与每分钟的任务检查。
+[人生地图历书同步](life-map.md#历法和放假安排)和[健康科普同步](health.md#健康科普)各自使用独立的每日触发器，不参与每分钟的任务检查。
 
 ## 定时聊天
 

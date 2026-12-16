@@ -71,3 +71,11 @@ export type HealthRecord = HealthDetails & {
 };
 
 export type HealthWeek = { end: string; records: HealthRecord[] };
+
+export const healthNewsSource =
+  "https://wjw.beijing.gov.cn/bmfw_20143/jkzs/jksh/";
+
+export interface HealthNews {
+  checkedOn: string;
+  items: { title: string; url: string; date: string }[];
+}

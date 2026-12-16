@@ -3030,6 +3030,41 @@ number-flow-react {
 .health-directory strong {
   font-weight: 550;
 }
+.health-directory h3 small {
+  margin-left: auto;
+  color: var(--secondary);
+  font-size: 13px;
+  font-weight: 400;
+}
+.health-directory [data-slot="collapsible-trigger"] {
+  color: var(--tone);
+}
+.health-news {
+  margin-top: 22px;
+  border-top: 1px solid var(--health-line);
+  padding-top: 18px;
+}
+.health-news ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 3%;
+  margin-top: 10px;
+}
+.health-news li a {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding-block: 6px;
+}
+.health-news li a:hover {
+  color: var(--health-green);
+}
+.health-news :is(time, li svg, p) {
+  color: var(--secondary);
+  font-size: 13px;
+}
 .health-feature {
   position: relative;
   isolation: isolate;
@@ -3049,7 +3084,7 @@ number-flow-react {
   z-index: -1;
   background: url("./assets/health-sleep.webp") right top / cover;
   mask-image:
-    linear-gradient(90deg, transparent, rgb(0 0 0 / 12%) 32%, black 72% 80%, transparent),
+    linear-gradient(90deg, transparent, rgb(0 0 0 / 12%) 40%, black 76% 80%, transparent),
     linear-gradient(transparent, black 18% 64%, transparent);
   mask-composite: intersect;
 }
@@ -3057,8 +3092,9 @@ number-flow-react {
   opacity: .6;
 }
 .health-feature strong {
+  max-width: 13em;
   font-size: clamp(18px, 1.8cqi, 26px);
-  white-space: pre-line;
+  text-wrap: balance;
   line-height: 1.6;
 }
 .health-feature span {
@@ -3243,6 +3279,7 @@ number-flow-react {
     margin: 0;
   }
   .health-day .health-entry,
+  .health-news ul,
   .health-education > div {
     grid-template-columns: minmax(0, 1fr);
   }

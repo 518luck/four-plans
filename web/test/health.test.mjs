@@ -1,3 +1,8 @@
+import {
+  readingCount,
+  readingGroups,
+  dailyPicks,
+} from "../src/healthArticles.ts";
 import { readFile } from "node:fs/promises";
 import { handbookParagraphs } from "../scripts/healthHandbook.ts";
 import { readArticle } from "../src/healthBooks.ts";
@@ -296,4 +301,57 @@ test("reports include leap days, partial current periods and empty months", () =
     ),
     [0, 0, 1],
   );
+});
+
+test("all dimensions have new articles and the directory counts each official source once", () => {
+  const titles = new Set();
+  const urls = [];
+  for (const { name, stories, publications } of readingGroups) {
+    const kinds = healthGroups[name];
+    assert.equal(stories.length, kinds.length + 4);
+    for (const kind of kinds) {
+      assert.ok(stories.filter((s) => s.kind === kind).length >= 2);
+      assert.ok(stories.some((s) => s.title === healthLibrary[kind].title));
+    }
+    for (const story of stories) {
+      titles.add(story.title);
+      assert.ok(story.sections.length >= 3);
+      assert.ok(
+        story.sections.every(([heading, text]) => heading && text.length >= 30),
+      );
+    }
+    urls.push(...publications.map((p) => p.url));
+  }
+  assert.equal(titles.size, 28);
+  assert.equal(urls.length, 29);
+  assert.deepEqual(
+    new Set(urls),
+    new Set(
+      Object.values(healthLibrary).flatMap((c) =>
+        c.sources.map((source) => source[1]),
+      ),
+    ),
+  );
+  assert.equal(readingCount, 57);
+});
+
+test("daily picks change across New Year, covering all articles in each group before repeating", () => {
+  const days = Array.from({ length: 9 }, (_, offset) => {
+    const date = new Date(Date.UTC(2026, 11, 31 + offset))
+      .toISOString()
+      .slice(0, 10);
+    const picks = dailyPicks(date);
+    assert.deepEqual(dailyPicks(date), picks);
+    assert.equal(picks.length, 4);
+    return picks;
+  });
+  readingGroups.forEach(({ stories }, i) => {
+    const series = days.map((day) => day[i]);
+    assert.deepEqual(
+      new Set(series.slice(0, stories.length)),
+      new Set(stories),
+    );
+    assert.equal(series[0], series[stories.length]);
+    assert.notEqual(series[0], series[1]);
+  });
 });

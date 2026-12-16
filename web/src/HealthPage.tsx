@@ -433,7 +433,7 @@ export default function HealthPage({
               </div>
             </CollapsibleContent>
           </Collapsible>
-          <HealthReading onUnauthorized={onUnauthorized} />
+          <HealthReading today={today} onUnauthorized={onUnauthorized} />
         </>
       ) : current ? (
         <>
