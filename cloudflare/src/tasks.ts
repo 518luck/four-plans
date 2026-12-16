@@ -57,22 +57,47 @@ async function findTask(db: DB, id: string): Promise<Task> {
   return taskFromRow(row);
 }
 
-async function findTrashTask(db: DB, id: string, date: string): Promise<Task> {
+export async function shelveTask(
+  db: DB,
+  id: string,
+  version: number,
+  stamp: string,
+) {
+  const result = await db
+    .prepare(
+      `UPDATE tasks SET shelved_at=?,deleted_at=NULL,updated_at=?,version=version+1
+     WHERE user_id=1 AND id=? AND version=? AND recurring_id='' AND shelved_at IS NULL
+       AND (done=0 OR deleted_at IS NOT NULL)`,
+    )
+    .bind(stamp, stamp, id, version)
+    .run();
+  if (!result.meta.changes) conflict();
+}
+
+type ReviewBox = "trash" | "shelved";
+
+async function findReviewTask(
+  db: DB,
+  id: string,
+  date: string,
+  box: ReviewBox,
+): Promise<Task> {
   const task = await findTask(db, id);
-  if (taskPlacement(task, date) !== "trash") conflict();
+  if (taskPlacement(task, date) !== box) conflict();
   return task;
 }
 
-export async function restoreTrashTask(
+export async function restoreReviewTask(
   db: DB,
   id: string,
   request: Request,
   now: Date,
+  box: ReviewBox,
 ) {
   const body = await input(request, ["version", "bucket"]);
   const version = integer(body.version);
   const today = beijingDate(now);
-  const task = await findTrashTask(db, id, today);
+  const task = await findReviewTask(db, id, today, box);
   if (task.recurringId && body.bucket !== undefined)
     bad("持久计划的打卡任务只能恢复到原持久计划");
   const bucket = task.recurringId ? task.bucket : text(body.bucket, "");
@@ -83,7 +108,7 @@ export async function restoreTrashTask(
     date !== task.date && task.reminderTime ? date : previousReminderDate;
   const result = await db
     .prepare(
-      `UPDATE tasks SET bucket=?,scheduled_date=?,deadline=NULL,deleted_at=NULL,
+      `UPDATE tasks SET bucket=?,scheduled_date=?,deadline=NULL,deleted_at=NULL,shelved_at=NULL,
        reminder_date=?,reminded_at=CASE WHEN ? THEN '' ELSE reminded_at END,updated_at=?,version=version+1
        WHERE id=? AND user_id=1 AND version=? AND deleted_at IS ?`,
     )
@@ -155,20 +180,20 @@ export async function updateTask(
   id: string,
   request: Request,
   now: Date,
-  fromTrash = false,
+  box?: ReviewBox,
 ): Promise<Task> {
   const stamp = now.toISOString();
   const body = await input(request, [
     ...taskFields,
     "version",
-    ...(fromTrash ? [] : ["done", "deadline"]),
+    ...(box ? [] : ["done", "deadline"]),
   ]);
   const version = integer(body.version);
   const today = beijingDate(now);
-  const original = fromTrash
-    ? await findTrashTask(db, id, today)
+  const original = box
+    ? await findReviewTask(db, id, today, box)
     : await findTask(db, id);
-  if (!fromTrash && original.deletedAt)
+  if (!box && (original.deletedAt || original.shelvedAt))
     throw new HttpError(404, "这项计划已被移除", "not_found");
   if (original.version !== version) conflict();
   const task = { ...original };
@@ -209,7 +234,8 @@ export async function updateTask(
   } else if (moved) {
     task.deadline = undefined;
   }
-  if (fromTrash && moved) {
+  if (box === "shelved" && moved) bad("请先恢复搁置的计划");
+  if (box === "trash" && moved) {
     if (task.date < today) bad("请选择今天或之后的计划日期");
     task.deletedAt = undefined;
   }
@@ -258,7 +284,7 @@ export async function trashTask(
   const body = await input(request, ["version"]);
   const result = await db
     .prepare(
-      "UPDATE tasks SET deleted_at=?,updated_at=?,version=version+1 WHERE id=? AND user_id=1 AND version=? AND deleted_at IS NULL",
+      "UPDATE tasks SET shelved_at=NULL,deleted_at=?,updated_at=?,version=version+1 WHERE id=? AND user_id=1 AND version=? AND deleted_at IS NULL",
     )
     .bind(stamp, stamp, id, integer(body.version))
     .run();
@@ -273,7 +299,7 @@ export async function purgeTrashTask(
 ) {
   const body = await input(request, ["version"]);
   const version = integer(body.version);
-  const task = await findTrashTask(db, id, beijingDate(now));
+  const task = await findReviewTask(db, id, beijingDate(now), "trash");
   if (task.version !== version) conflict();
   const result = await db
     .prepare("DELETE FROM tasks WHERE id=? AND user_id=1 AND version=?")

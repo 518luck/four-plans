@@ -76,7 +76,8 @@ import {
   ApiError,
   jsonBody,
   purgeSelectedTrash,
-  purgeTrashPlan,
+  moveReviewPlans,
+  type ReviewPlan,
   request,
   type Board,
   type Bucket,
@@ -246,7 +247,7 @@ function ThemeToggle({
 type Editor = {
   bucket: Bucket;
   task?: Task;
-  fromTrash?: boolean;
+  fromReview?: boolean;
 };
 
 function Brand({
@@ -658,7 +659,6 @@ export default function App() {
     endDrag,
   } = useTaskDrag(desktopScrollPane, moveTask);
   const [remove, setRemove] = useState<Task | null>(null);
-  const [purge, setPurge] = useState<Task | null>(null);
   const [showRules, setShowRules] = useState(false);
   const [adviceConfigVersion, setAdviceConfigVersion] = useState(0);
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
@@ -1102,7 +1102,6 @@ export default function App() {
       endDrag();
       setRemove(null);
       setDailyQuote(null);
-      setPurge(null);
       setView("board");
     } catch (error) {
       notify((error as Error).message, true);
@@ -1137,6 +1136,13 @@ export default function App() {
         />
       </>
     );
+
+  function movePlans(items: ReviewPlan[], toShelf: boolean) {
+    return mutate(
+      () => moveReviewPlans(items, toShelf),
+      `已将 ${items.length} 项计划移入${toShelf ? "搁置箱" : "回收站"}`,
+    );
+  }
 
   const recurringActions: RecurringPlanActions = {
     busy,
@@ -1199,6 +1205,7 @@ export default function App() {
         onSaveDeadline={(deadline) =>
           update(task, { deadline }, "剩余天数已更新")
         }
+        onShelve={() => void movePlans([{ source: "task", plan: task }], true)}
         onDelete={() => setRemove(task)}
         dragging={activeDrag?.task.id === task.id}
         onPointerDown={(event) => {
@@ -1484,15 +1491,18 @@ export default function App() {
                 offline={sync === "offline"}
                 onRetry={() => void loadBoard()}
                 onEdit={(task) =>
-                  setEditor({ bucket: task.bucket, task, fromTrash: true })
+                  setEditor({ bucket: task.bucket, task, fromReview: true })
                 }
                 onRestore={(task, bucket) =>
                   void mutate(
                     () =>
-                      request(`/api/trash/${task.id}/restore`, {
-                        method: "POST",
-                        body: jsonBody({ version: task.version, bucket }),
-                      }),
+                      request(
+                        `/api/${task.shelvedAt ? "shelved" : "trash"}/${task.id}/restore`,
+                        {
+                          method: "POST",
+                          body: jsonBody({ version: task.version, bucket }),
+                        },
+                      ),
                     "计划已恢复",
                   )
                 }
@@ -1506,7 +1516,7 @@ export default function App() {
                     "持久计划已恢复",
                   )
                 }
-                onPurge={setPurge}
+                onMove={movePlans}
                 onPurgeSelected={(items) =>
                   mutate(
                     () => purgeSelectedTrash(items),
@@ -1935,7 +1945,7 @@ export default function App() {
               onOverview={view === "board"}
               username={session.user.username}
               openingBlocked={Boolean(
-                busy || editor || remove || purge || showRules || activeDrag,
+                busy || editor || remove || showRules || activeDrag,
               )}
               speechBinding={
                 mascotAppearance.readAloud &&
@@ -1981,7 +1991,7 @@ export default function App() {
             task={editor.task}
             bucket={editor.bucket}
             anchor={anchor}
-            fromTrash={editor.fromTrash}
+            fromReview={editor.fromReview}
             tags={board?.taskTags ?? []}
             defaultReminderAdvance={board?.reminderSettings.defaultAdvance ?? 0}
             busy={busy}
@@ -1999,14 +2009,17 @@ export default function App() {
                   "计划已添加",
                 );
               }
-              if (!editor.fromTrash) return update(task, input, "计划已更新");
+              if (!editor.fromReview) return update(task, input, "计划已更新");
               const { date, bucket, ...changes } = input;
               return mutate(
                 () =>
-                  request(`/api/trash/${task.id}`, {
-                    method: "PATCH",
-                    body: jsonBody({ version: task.version, ...changes }),
-                  }),
+                  request(
+                    `/api/${task.shelvedAt ? "shelved" : "trash"}/${task.id}`,
+                    {
+                      method: "PATCH",
+                      body: jsonBody({ version: task.version, ...changes }),
+                    },
+                  ),
                 "计划已更新",
               );
             }}
@@ -2031,24 +2044,6 @@ export default function App() {
               )
             )
               setRemove(null);
-          }}
-        />
-      )}
-      {purge && (
-        <ConfirmDialog
-          title="永久删除这项计划？"
-          description={`「${purge.title}」的标题、备注和计划记录将被永久删除，无法从回收站恢复。`}
-          action="永久删除"
-          busy={busy}
-          onCancel={() => setPurge(null)}
-          onConfirm={async () => {
-            if (
-              await mutate(
-                () => purgeTrashPlan({ source: "task", plan: purge }),
-                "计划已永久删除",
-              )
-            )
-              setPurge(null);
           }}
         />
       )}

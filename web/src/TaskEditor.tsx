@@ -48,7 +48,7 @@ export default function TaskEditor({
   task,
   bucket,
   anchor,
-  fromTrash = false,
+  fromReview = false,
   defaultReminderAdvance,
   tags,
   busy,
@@ -59,7 +59,7 @@ export default function TaskEditor({
   task?: Task;
   bucket: Bucket;
   anchor: string;
-  fromTrash?: boolean;
+  fromReview?: boolean;
   defaultReminderAdvance: number;
   tags: TaskTag[];
   busy: boolean;
@@ -181,10 +181,10 @@ export default function TaskEditor({
         <div className="diary-dialog-form task-editor-form">
           <header className="diary-dialog-header task-editor-header">
             <DialogTitle className="truncate text-sm">
-              {!fromTrash && (
+              {!fromReview && (
                 <span className="sr-only">{task ? "编辑" : "添加"}</span>
               )}
-              {fromTrash ? "编辑计划" : PLAN_BUCKETS[bucket].name}
+              {fromReview ? "编辑计划" : PLAN_BUCKETS[bucket].name}
             </DialogTitle>
           </header>
           <TaskTagPicker
@@ -291,7 +291,7 @@ export default function TaskEditor({
               {saving ? <LoaderCircle className="spin" /> : <X />}
             </Button>
           </div>
-          {(feedback || fromTrash) && (
+          {(feedback || fromReview) && (
             <footer className="diary-dialog-footer">
               {feedback && (
                 <p className="mascot-diary-status" role="alert">
@@ -309,7 +309,7 @@ export default function TaskEditor({
                   放弃修改
                 </Button>
               )}
-              {fromTrash && (
+              {fromReview && (
                 <div className="flex justify-end">
                   <Button
                     type="button"

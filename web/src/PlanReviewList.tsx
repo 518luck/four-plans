@@ -33,6 +33,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import {
+  Archive,
   ArrowDown,
   ArrowUp,
   ChevronLeft,
@@ -46,7 +47,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   type Board,
   type Bucket,
-  type PlanPurgeTarget,
+  type ReviewPlan,
   type RecurringPlan,
   type Task,
 } from "./api";
@@ -61,72 +62,95 @@ const planTypes = [
 ] as const;
 type PlanType = (typeof planTypes)[number]["value"];
 
-type TrashRow = (
+const origins = [
+  { value: "all", label: "全部来源" },
+  { value: "expired", label: "已过期" },
+  { value: "deleted", label: "已删除" },
+] as const;
+type Origin = (typeof origins)[number]["value"];
+
+type ReviewRow = (
   { source: "task"; plan: Task } | { source: "recurring"; plan: RecurringPlan }
 ) & {
   type: Exclude<PlanType, "all">;
   deadline: string;
+  origin: Exclude<Origin, "all">;
 };
 
-function rowKey({ source, plan }: TrashRow) {
+function canShelve(item: ReviewRow) {
+  return item.source === "recurring" || !item.plan.recurringId;
+}
+
+function rowKey({ source, plan }: ReviewRow) {
   return `${source}:${plan.id}`;
 }
 
-interface TrashPlanListProps {
+interface PlanReviewListProps {
   board: Board;
   busy: boolean;
   onEdit: (task: Task) => void;
   onRestore: (task: Task, bucket?: Bucket) => void;
-  onPurge: (task: Task) => void;
-  onPurgeSelected: (items: PlanPurgeTarget[]) => Promise<boolean>;
+  inTrash: boolean;
+  onMove: (items: ReviewPlan[], toShelf: boolean) => Promise<boolean>;
+  onPurgeSelected: (items: ReviewPlan[]) => Promise<boolean>;
   onEditRecurring: (plan: RecurringPlan) => void;
   onRestoreRecurring: (plan: RecurringPlan) => void;
-  onPurgeRecurring: (plan: RecurringPlan) => void;
 }
 
-export default function TrashPlanList({
+export default function PlanReviewList({
   board,
   busy,
   onEdit,
   onRestore,
-  onPurge,
+  inTrash,
+  onMove,
   onPurgeSelected,
   onEditRecurring,
   onRestoreRecurring,
-  onPurgeRecurring,
-}: TrashPlanListProps) {
+}: PlanReviewListProps) {
+  const label = inTrash ? "回收站" : "搁置箱";
+  const tasks = inTrash ? board.trash : board.shelved;
+  const goals = inTrash
+    ? board.endedRecurringPlans
+    : board.shelvedRecurringPlans;
+  const [origin, setOrigin] = useState<Origin>("all");
   const [search, setSearch] = useState("");
   const [type, setType] = useState<PlanType>("all");
   const [newestFirst, setNewestFirst] = useState(true);
   const [requestedPage, setPage] = useState(1);
   const [selection, setSelection] = useState<Set<string>>(() => new Set());
-  const [pendingPurge, setPendingPurge] = useState<PlanPurgeTarget[] | null>(
-    null,
-  );
+  const [pendingDelete, setPendingDelete] = useState<ReviewRow[] | null>(null);
+  const deleteTarget =
+    pendingDelete?.length === 1
+      ? `「${pendingDelete[0].plan.title}」`
+      : `选中的 ${pendingDelete?.length} 项计划`;
   const scrollRegion = useRef<HTMLDivElement>(null);
   const query = search.trim().toLowerCase();
-  const items = useMemo<TrashRow[]>(
+  const items = useMemo<ReviewRow[]>(
     () => [
-      ...board.trash.map((plan): TrashRow => ({
+      ...tasks.map((plan): ReviewRow => ({
         source: "task",
         plan,
         type: plan.recurringId ? "recurring" : "normal",
         deadline: taskDeadline(plan),
+        origin: plan.deletedAt ? "deleted" : "expired",
       })),
-      ...board.endedRecurringPlans.map((plan): TrashRow => ({
+      ...goals.map((plan): ReviewRow => ({
         source: "recurring",
         plan,
         type: "recurring",
         deadline: plan.end,
+        origin: plan.status === "active" ? "expired" : "deleted",
       })),
     ],
-    [board.trash, board.endedRecurringPlans],
+    [tasks, goals],
   );
   const results = useMemo(
     () =>
       items
         .filter(
           (item) =>
+            (origin === "all" || item.origin === origin) &&
             (type === "all" || item.type === type) &&
             (item.plan.title.toLowerCase().includes(query) ||
               item.plan.notes.toLowerCase().includes(query)),
@@ -136,13 +160,14 @@ export default function TrashPlanList({
             ? b.deadline.localeCompare(a.deadline)
             : a.deadline.localeCompare(b.deadline),
         ),
-    [items, type, query, newestFirst],
+    [items, origin, type, query, newestFirst],
   );
   const pageCount = Math.max(1, Math.ceil(results.length / pageSize));
   const page = Math.min(requestedPage, pageCount);
   const firstRow = (page - 1) * pageSize;
   const rows = results.slice(firstRow, firstRow + pageSize);
   const selectedRows = rows.filter((row) => selection.has(rowKey(row)));
+  const shelvable = selectedRows.filter(canShelve);
   const pageSelected = rows.length > 0 && selectedRows.length === rows.length;
 
   function changePage(next: number) {
@@ -150,7 +175,7 @@ export default function TrashPlanList({
     setSelection(new Set());
   }
 
-  function selectRows(items: TrashRow[], checked: boolean) {
+  function selectRows(items: ReviewRow[], checked: boolean) {
     setSelection((current) => {
       const next = new Set(current);
       for (const item of items) {
@@ -163,15 +188,21 @@ export default function TrashPlanList({
 
   useLayoutEffect(() => {
     scrollRegion.current?.scrollTo({ top: 0 });
-  }, [page, query, type, newestFirst]);
+  }, [page, query, type, origin, newestFirst]);
 
   return (
     <section
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
-      aria-label="回收站计划"
+      aria-label={label + "计划"}
     >
       <div className="flex shrink-0 flex-wrap items-center gap-2">
-        <InputGroup className="max-w-xs flex-1 basis-36">
+        <InputGroup
+          className={
+            inTrash
+              ? "basis-full sm:max-w-xs sm:flex-1 sm:basis-36"
+              : "max-w-xs flex-1 basis-36"
+          }
+        >
           <InputGroupAddon>
             <Search aria-hidden="true" />
           </InputGroupAddon>
@@ -190,29 +221,54 @@ export default function TrashPlanList({
           items={planTypes}
           value={type}
           aria-label="按计划类型筛选"
-          className="w-fit min-w-26"
+          className="w-fit min-w-26 max-sm:grow"
           contentClassName="min-w-0"
           onValueChange={(value) => {
             setType(value);
             changePage(1);
           }}
         />
+        {inTrash && (
+          <SelectField
+            items={origins}
+            value={origin}
+            aria-label="按来源筛选"
+            className="w-fit min-w-26 max-sm:grow"
+            contentClassName="min-w-0"
+            onValueChange={(value) => {
+              setOrigin(value);
+              changePage(1);
+            }}
+          />
+        )}
         {selectedRows.length > 0 && (
-          <Button
-            type="button"
-            variant="destructive"
-            className="ml-auto"
-            disabled={busy}
-            onClick={() => setPendingPurge(selectedRows)}
-          >
-            <Trash2 data-icon="inline-start" aria-hidden="true" />
-            批量删除（{selectedRows.length}）
-          </Button>
+          <div className="ml-auto flex flex-wrap gap-2">
+            {inTrash && shelvable.length > 0 && (
+              <Button
+                disabled={busy}
+                onClick={async () => {
+                  if (await onMove(shelvable, true)) setSelection(new Set());
+                }}
+              >
+                <Archive data-icon="inline-start" />
+                移入搁置箱（{shelvable.length}）
+              </Button>
+            )}
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={busy}
+              onClick={() => setPendingDelete(selectedRows)}
+            >
+              <Trash2 data-icon="inline-start" aria-hidden="true" />
+              {inTrash ? "永久删除" : "移入回收站"}（{selectedRows.length}）
+            </Button>
+          </div>
         )}
       </div>
 
       <div ref={scrollRegion} className="trash-table-region min-h-0 flex-1">
-        <Table className="table-fixed" aria-label="回收站计划列表">
+        <Table className="table-fixed" aria-label={label + "计划列表"}>
           <TableHeader>
             <TableRow>
               <TableHead scope="col" className="w-9 p-0 sm:w-11">
@@ -228,9 +284,14 @@ export default function TrashPlanList({
               <TableHead scope="col" className="pl-3 sm:pl-4">
                 计划
               </TableHead>
-              <TableHead scope="col" className="w-18 sm:w-32">
+              <TableHead scope="col" className="hidden sm:table-cell sm:w-26">
                 类型
               </TableHead>
+              {inTrash && (
+                <TableHead scope="col" className="hidden sm:table-cell sm:w-22">
+                  来源
+                </TableHead>
+              )}
               <TableHead
                 scope="col"
                 className="w-24 px-0 sm:w-36"
@@ -300,14 +361,30 @@ export default function TrashPlanList({
                     >
                       <span className="truncate">{plan.title}</span>
                     </Button>
+                    <div className="pl-1 text-xs text-muted-foreground sm:hidden">
+                      {item.type === "recurring" ? "持久计划" : "普通计划"}
+                      {inTrash &&
+                        (item.origin === "expired" ? " · 已过期" : " · 已删除")}
+                    </div>
                   </TableHead>
-                  <TableCell>
+                  <TableCell className="hidden sm:table-cell">
                     {item.type === "recurring" ? (
                       <Badge>持久计划</Badge>
                     ) : (
                       <Badge variant="outline">普通计划</Badge>
                     )}
                   </TableCell>
+                  {inTrash && (
+                    <TableCell className="hidden sm:table-cell">
+                      <Badge
+                        variant={
+                          item.origin === "expired" ? "secondary" : "outline"
+                        }
+                      >
+                        {item.origin === "expired" ? "已过期" : "已删除"}
+                      </Badge>
+                    </TableCell>
+                  )}
                   <TableCell className="text-muted-foreground tabular-nums">
                     <time dateTime={item.deadline}>{item.deadline}</time>
                   </TableCell>
@@ -331,6 +408,14 @@ export default function TrashPlanList({
                       </DropdownMenuTrigger>
                       <DropdownMenuContent align="end">
                         <DropdownMenuGroup>
+                          {inTrash && canShelve(item) && (
+                            <DropdownMenuItem
+                              onClick={() => void onMove([item], true)}
+                            >
+                              <Archive aria-hidden="true" />
+                              移入搁置箱
+                            </DropdownMenuItem>
+                          )}
                           {item.source === "recurring" ? (
                             <DropdownMenuItem
                               onClick={() => onRestoreRecurring(item.plan)}
@@ -369,14 +454,10 @@ export default function TrashPlanList({
                           )}
                           <DropdownMenuItem
                             variant="destructive"
-                            onClick={() =>
-                              item.source === "task"
-                                ? onPurge(item.plan)
-                                : onPurgeRecurring(item.plan)
-                            }
+                            onClick={() => setPendingDelete([item])}
                           >
                             <Trash2 aria-hidden="true" />
-                            永久删除
+                            {inTrash ? "永久删除" : "移入回收站"}
                           </DropdownMenuItem>
                         </DropdownMenuGroup>
                       </DropdownMenuContent>
@@ -387,16 +468,25 @@ export default function TrashPlanList({
             })}
             {!rows.length && (
               <TableRow>
-                <TableCell colSpan={5} className="whitespace-normal">
+                <TableCell
+                  colSpan={inTrash ? 6 : 5}
+                  className="whitespace-normal"
+                >
                   <Empty>
                     <EmptyHeader>
                       <EmptyMedia variant="icon">
-                        {items.length ? <Search /> : <Trash2 />}
+                        {items.length ? (
+                          <Search />
+                        ) : inTrash ? (
+                          <Trash2 />
+                        ) : (
+                          <Archive />
+                        )}
                       </EmptyMedia>
                       <EmptyTitle>
                         {items.length
                           ? "没有符合筛选条件的计划"
-                          : "回收站是空的"}
+                          : label + "是空的"}
                       </EmptyTitle>
                     </EmptyHeader>
                   </Empty>
@@ -410,7 +500,7 @@ export default function TrashPlanList({
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <span role="status">共 {results.length} 项</span>
         {items.length > 0 && (
-          <nav aria-label="回收站分页" className="flex items-center gap-2">
+          <nav aria-label={label + "分页"} className="flex items-center gap-2">
             <span className="tabular-nums">
               第 {page} / {pageCount} 页
             </span>
@@ -437,20 +527,31 @@ export default function TrashPlanList({
           </nav>
         )}
       </div>
-      {pendingPurge && (
+      {pendingDelete && (
         <ConfirmDialog
-          title={`永久删除选中的 ${pendingPurge.length} 项计划？`}
-          description={
-            pendingPurge.some(({ source }) => source === "recurring")
-              ? "持久计划的每日任务和打卡记录也会一并删除。删除后无法恢复。"
-              : "删除后无法恢复。"
+          title={
+            inTrash
+              ? `永久删除${deleteTarget}？`
+              : `将${deleteTarget}移入回收站？`
           }
-          action="永久删除"
+          description={
+            !inTrash
+              ? "之后可以从回收站恢复，或再次移入搁置箱。"
+              : pendingDelete.some(({ source }) => source === "recurring")
+                ? "持久计划的每日任务和打卡记录也会一并删除。删除后无法恢复。"
+                : "删除后无法恢复。"
+          }
+          action={inTrash ? "永久删除" : "移入回收站"}
           busy={busy}
-          onCancel={() => setPendingPurge(null)}
+          onCancel={() => setPendingDelete(null)}
           onConfirm={async () => {
-            if (await onPurgeSelected(pendingPurge)) setSelection(new Set());
-            setPendingPurge(null);
+            if (
+              await (inTrash
+                ? onPurgeSelected(pendingDelete)
+                : onMove(pendingDelete, false))
+            )
+              setSelection(new Set());
+            setPendingDelete(null);
           }}
         />
       )}

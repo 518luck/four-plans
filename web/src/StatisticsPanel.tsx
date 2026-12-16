@@ -534,7 +534,7 @@ function StatisticsContent({
       suffix: "",
       label: "计划总数",
       icon: ListTodo,
-      hint: "所有日期的现有计划，不包含回收站。",
+      hint: "不含已删除和已搁置的计划，包含逾期未完成的计划。",
     },
     {
       value: statistics.completedPlans,

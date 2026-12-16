@@ -1,4 +1,4 @@
-# 计划看板、回收站与统计
+# 计划看板、搁置箱、回收站与统计
 
 [Task 和 Board](../../shared/contracts.ts) 分别表示保存的任务和某天的看板。D1 的 `tasks` 保存任务本身，显示在哪一格由查询日期和任务状态共同决定。
 
@@ -6,7 +6,7 @@
 
 [看板接口](../../cloudflare/src/board.ts)先完成每日任务补齐，再并行读取任务、持久计划、标签和提醒设置。窗口聚焦、恢复可见和定时刷新共用一次正在进行的自动读取。只有同步时间变化时，[看板状态](../../web/src/boardUpdates.ts)保留原对象，避免刷新当前工作区。手动重试和写入后的刷新仍独立执行。
 
-[App.tsx](../../web/src/App.tsx) 的 `loadBoard` 请求 `GET /api/board`。[Worker 的 loadBoard](../../cloudflare/src/board.ts) 补齐[持久计划](recurring.md)的每日任务，再读取任务，按 [taskPlacement](../../cloudflare/src/domain.ts) 分配到四格、回收站或隐藏。标签管理页通过 `tagRelations=1` 获取关联任务。
+[App.tsx](../../web/src/App.tsx) 的 `loadBoard` 请求 `GET /api/board`。[Worker 的 loadBoard](../../cloudflare/src/board.ts) 补齐[持久计划](recurring.md)的每日任务，再读取任务，按 [taskPlacement](../../cloudflare/src/domain.ts) 分配到四格、搁置箱、回收站或隐藏。标签管理页通过 `tagRelations=1` 获取关联任务。
 
 - [taskDeadline](../../shared/planDates.mts) 按北京时间的日历日期计算，首尾都计入。今天、三天、周、月的默认期限依次为 1、3、7、30 天。未完成的多日任务可以设置独立截止日。
 - 普通任务开始后，按查询日到截止日的剩余天数分栏。剩余 8 天及以上显示在月格，4～7 天在周格，2～3 天在三天格，截止当天在今天格。只改变看板显示位置，保留原始 `bucket`、`date` 和 `deadline`。调整截止日后按新期限重新归类。
@@ -17,20 +17,26 @@
 
 ## 写入与刷新
 
-[拖动预览](../../web/src/useTaskDrag.ts)在动画帧中读取最新指针坐标并移动，释放时按实际落点判定目标格。长任务列表允许浏览器跳过屏外行的布局和绘制。回收站复用筛选与排序结果，标签详情按关联数据建立索引。
+[拖动预览](../../web/src/useTaskDrag.ts)在动画帧中读取最新指针坐标并移动，释放时按实际落点判定目标格。长任务列表允许浏览器跳过屏外行的布局和绘制。标签详情按关联数据建立索引。
 
 1. [App.tsx](../../web/src/App.tsx) 的 `update` 提交任务版本和改动。[BoardUpdates](../../web/src/boardUpdates.ts) 将待确认改动叠加到已确认数据上。勾选和星级立即显示，换格或改期则等待服务器返回新看板后再定位。
-2. [updateTask](../../cloudflare/src/tasks.ts) 校验版本，成功时递增版本并返回完整任务，冲突返回 409。移动时若未同时指定新截止日，就恢复目标格默认期限。[deleteTaskTags](../../cloudflare/src/taskTags.ts) 从所有关联任务中移除选定的标签并递增任务版本，包括回收站里的任务。
+2. [updateTask](../../cloudflare/src/tasks.ts) 校验版本，成功时递增版本并返回完整任务，冲突返回 409。移动时若未同时指定新截止日，就恢复目标格默认期限。[deleteTaskTags](../../cloudflare/src/taskTags.ts) 从所有关联任务中移除选定的标签并递增任务版本，包括搁置箱和回收站里的任务。
 3. 前端按任务 ID 确认结果，失败只撤销该项改动，再刷新位置、统计和[下一条提醒](reminders.md)。保存成功但刷新失败时单独提示。
-4. [restoreTrashTask 与 purgeTrashTask](../../cloudflare/src/tasks.ts) 先确认任务仍在回收站。普通计划恢复到所选格，以今天重新起算。永久删除会移除任务行。[批量删除](../../web/src/api.ts) 排除已由持久计划整体删除的打卡项，并报告部分失败。
+4. [restoreReviewTask](../../cloudflare/src/tasks.ts) 校验计划仍在操作来源对应的搁置箱或回收站，清除搁置和删除标记，普通计划从今天起按所选格重新计算期限。只有回收站里的计划可以通过 `purgeTrashTask` 永久删除。
 
-[主动感知](../../cloudflare/src/mascotCare.ts)受「查看近期计划」和各话题开关控制。计划逾期至少 3 天和今天至少 5 项计划到期均按实际截止日判断，只统计未完成、未手动删除的普通计划。后者默认关闭。见[触发测试](../../cloudflare/test/mascot-actions.test.mjs)。
+[主动感知](../../cloudflare/src/mascotCare.ts)受「查看近期计划」和各话题开关控制。计划逾期至少 3 天和今天至少 5 项计划到期均按实际截止日判断，只统计未完成、未手动删除且未搁置的普通计划。后者默认关闭。见[触发测试](../../cloudflare/test/mascot-actions.test.mjs)。
 
-多云的[改期草案](chat.md#搜索历史和确认改期)最多包含 6 项未完成、未手动删除的普通计划，可包含过期项。用户确认后，[批量改期](../../cloudflare/src/planProposal.ts)将每项设为指定日期的单日计划并清空旧截止日，已有提醒随日期移动，提醒日期变化时重置发送标记。版本逐项增加，整批成功后刷新看板。任一任务版本或状态变化都不写入整批任务。
+多云的[改期草案](chat.md#搜索历史和确认改期)最多包含 6 项未完成、未手动删除且未搁置的普通计划，可包含过期项。用户确认后，[批量改期](../../cloudflare/src/planProposal.ts)将每项设为指定日期的单日计划并清空旧截止日，已有提醒随日期移动，提醒日期变化时重置发送标记。版本逐项增加，整批成功后刷新看板。任一任务版本或状态变化都不写入整批任务。
 
 用户可以在[人生地图](life-map.md)关联看板中的一项任务。勾选、撤销和手动删除会同步到对应小旗。单独在地图上记录目标不会新增任务或改变看板统计。
 
 每次采纳看板响应时，[应用](../../web/src/App.tsx)都会通知已打开的[统计页](../../web/src/StatisticsPanel.tsx)。最近 365 天视图清除单日明细缓存，指定年份视图重新读取该年统计，收到新数据后更新明细。这样即使历史任务改名没有改变看板内容和完成数，也能看到最新标题。
+
+## 搁置箱与回收站
+
+[搁置箱](../../web/src/PlanReviewPanel.tsx)右上角的垃圾桶显示回收站总数，点击打开弹窗。两处共用[计划列表](../../web/src/PlanReviewList.tsx)，分别保留搜索、类型、排序和本页勾选。回收站按是否手动删除或停止区分「已删除」和「已过期」。[批量操作](../../web/src/api.ts)逐项提交版本，部分失败会提示并重新读取看板。单独的每日打卡不能搁置，永久删除整个持久计划时跳过重复选中的打卡。
+
+[迁移 0062](../../cloudflare/migrations/0062_shelved_plans.sql)新增可空的 `shelved_at`，不移动已有记录。[普通计划](../../cloudflare/src/tasks.ts)可以从看板或回收站搁置。搁置清空删除标记，保留原日期、标签和提醒设置，进入 `board.shelved`，不参与统计、提醒和改期。标签详情显示「搁置箱」，历史检索和 JSON 导出保留搁置状态。移回回收站时清空搁置标记并写入删除时间。持久目标见[持久计划](recurring.md)。
 
 ## 验证
 
@@ -40,4 +46,4 @@
 
 在桌面和手机上给「今天计划」添加两项不同星级的任务。确认顶部显示高星项，调整星级后跟随列表首项。勾选重点后检查下一项，全部勾选后再撤销一项，确认重点恢复。
 
-按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)和[批量删除](../../web/test/trash-purge.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)、[搁置与升级](../../cloudflare/test/shelved-plans.test.mjs)和[批量操作](../../web/test/trash-purge.test.mjs)。

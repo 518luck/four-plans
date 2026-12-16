@@ -305,3 +305,30 @@ test("interrupted reminder claims expire", async (t) => {
   await f.trigger();
   assert.equal(f.notifications.length, 1);
 });
+
+test("搁置暂停看板和飞书提醒，恢复当天计划后可正常发送", async (t) => {
+  const f = await reminders(t);
+  const task = await f.create();
+  assert.ok((await f.board()).nextReminder);
+  assert.equal(
+    (await f.send("POST", `/api/tasks/${task.id}/shelve`, { version: 1 }))
+      .status,
+    204,
+  );
+  const board = await f.board();
+  assert.equal(board.nextReminder, undefined);
+  assert.deepEqual(board.buckets.today, []);
+  await f.trigger();
+  assert.equal(f.notifications.length, 0);
+  assert.equal(
+    (
+      await f.send("POST", `/api/shelved/${task.id}/restore`, {
+        version: 2,
+        bucket: "today",
+      })
+    ).status,
+    204,
+  );
+  await f.trigger();
+  assert.equal(f.notifications.length, 1);
+});

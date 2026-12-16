@@ -55,7 +55,8 @@ import {
   updateTask,
   trashTask,
   purgeTrashTask,
-  restoreTrashTask,
+  restoreReviewTask,
+  shelveTask,
   readTasks,
 } from "./tasks";
 import {
@@ -94,6 +95,7 @@ import {
   listRecurringPlans,
   loadRecurringSchedule,
   restoreRecurringPlan,
+  setRecurringShelved,
   saveRecurringCutoffTime,
   updateRecurringPlan,
 } from "./recurringTasks";
@@ -520,14 +522,38 @@ async function api(
     await deleteTaskTag(db, taskTagMatch[1]);
     return new Response(null, { status: 204 });
   }
-  const trashMatch = path.match(/^\/api\/trash\/([a-f0-9]{24})(\/restore)?$/);
-  if (trashMatch) {
-    const [, taskId, restore] = trashMatch;
+  const shelveMatch = path.match(
+    /^\/api\/(tasks|recurring)\/([a-f0-9]{24})\/shelve$/,
+  );
+  if (
+    shelveMatch &&
+    (request.method === "POST" ||
+      (shelveMatch[1] === "recurring" && request.method === "DELETE"))
+  ) {
+    const version = integer((await input(request, ["version"])).version);
+    if (shelveMatch[1] === "tasks")
+      await shelveTask(db, shelveMatch[2], version, stamp);
+    else
+      await setRecurringShelved(
+        db,
+        now,
+        shelveMatch[2],
+        version,
+        request.method === "POST",
+      );
+    return new Response(null, { status: 204 });
+  }
+  const reviewMatch = path.match(
+    /^\/api\/(trash|shelved)\/([a-f0-9]{24})(\/restore)?$/,
+  );
+  if (reviewMatch) {
+    const [, source, taskId, restore] = reviewMatch;
+    const box = source === "trash" ? "trash" : "shelved";
     if (!restore && request.method === "PATCH")
-      return json(await updateTask(db, taskId, request, now, true));
+      return json(await updateTask(db, taskId, request, now, box));
     if (restore && request.method === "POST") {
-      await restoreTrashTask(db, taskId, request, now);
-    } else if (!restore && request.method === "DELETE") {
+      await restoreReviewTask(db, taskId, request, now, box);
+    } else if (box === "trash" && !restore && request.method === "DELETE") {
       await purgeTrashTask(db, taskId, request, now);
     } else throw new HttpError(404, "接口不存在", "not_found");
     return new Response(null, { status: 204 });

@@ -59,7 +59,7 @@ export async function resolveOpening(
     return bad("无效的对话话题");
   const row = await db
     .prepare(
-      "SELECT * FROM tasks WHERE user_id = 1 AND id = ? AND deleted_at IS NULL",
+      "SELECT * FROM tasks WHERE user_id = 1 AND id = ? AND deleted_at IS NULL AND shelved_at IS NULL",
     )
     .bind(taskId)
     .first<Row>();

@@ -170,6 +170,7 @@ async function sendFeishuNotification(
 
 export function pendingReminderAt(task: Task, today: string) {
   if (
+    task.shelvedAt ||
     !task.reminderTime ||
     task.done ||
     task.remindedAt ||
@@ -189,7 +190,7 @@ async function checkAndSendReminders(
   const rows = (
     await db
       .prepare(
-        "SELECT * FROM tasks WHERE user_id=1 AND reminder_date>=? AND reminder_date<=? AND reminder_time!='' AND reminded_at='' AND done=0 AND deleted_at IS NULL",
+        "SELECT * FROM tasks WHERE user_id=1 AND reminder_date>=? AND reminder_date<=? AND reminder_time!='' AND reminded_at='' AND done=0 AND deleted_at IS NULL AND shelved_at IS NULL",
       )
       .bind(currentDate, addDays(currentDate, 1))
       .all<Row>()
@@ -204,7 +205,7 @@ async function checkAndSendReminders(
     const claimed = await db
       .prepare(
         `UPDATE tasks SET reminder_claimed_at=?
-       WHERE id=? AND version=? AND reminded_at='' AND done=0 AND deleted_at IS NULL
+       WHERE id=? AND version=? AND reminded_at='' AND done=0 AND deleted_at IS NULL AND shelved_at IS NULL
          AND (reminder_claimed_at IS NULL OR reminder_claimed_at < ?)`,
       )
       .bind(
@@ -248,7 +249,7 @@ async function checkAndSendReminders(
       .prepare(
         `UPDATE tasks SET reminder_claimed_at=NULL,
          reminded_at=CASE WHEN reminder_date=? AND reminder_time=? AND reminder_advance=?
-           AND done=0 AND deleted_at IS NULL THEN ? ELSE reminded_at END
+           AND done=0 AND deleted_at IS NULL AND shelved_at IS NULL THEN ? ELSE reminded_at END
        WHERE id=? AND reminder_claimed_at=?`,
       )
       .bind(

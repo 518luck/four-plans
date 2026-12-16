@@ -19,7 +19,7 @@ export default function RecurringPlanEditor({
   plan,
   embeddedDialog,
   toolbarContainer,
-  fromTrash = false,
+  fromReview = false,
   busy,
   onClose,
   onSave,
@@ -28,7 +28,7 @@ export default function RecurringPlanEditor({
   plan: RecurringPlan | null;
   embeddedDialog?: HTMLElement | null;
   toolbarContainer?: HTMLElement | null;
-  fromTrash?: boolean;
+  fromReview?: boolean;
   busy: boolean;
   onClose: () => void;
   onSave: (input: Record<string, unknown>) => Promise<boolean>;
@@ -161,10 +161,10 @@ export default function RecurringPlanEditor({
           />
         </Suspense>
       </div>
-      {(fromTrash || validationError || saveFailed || showEndDate) && (
+      {(fromReview || validationError || saveFailed || showEndDate) && (
         <footer className="diary-dialog-footer flex flex-wrap items-center gap-2">
           <div className="flex flex-col gap-1">
-            {fromTrash && plan && (
+            {fromReview && plan && (
               <p className="text-sm text-muted-foreground">
                 {isStopped && `${plan.start} 至 ${plan.end} · `}
                 已打卡 {plan.completed} 天 · 漏打卡 {plan.missed ?? 0} 天

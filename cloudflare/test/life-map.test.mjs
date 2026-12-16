@@ -204,6 +204,13 @@ test("existing plans drive linked flags across Beijing midnight, reopening and t
     ),
   );
   await migrateFestivals(f);
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0062_shelved_plans.sql", import.meta.url),
+      "utf8",
+    ),
+  );
   assert.deepEqual((await json(f, "GET", map)).flags, []);
   assert.equal(
     await f.db

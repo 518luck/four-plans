@@ -1,18 +1,21 @@
-import PageLoading from "./PageLoading";
-import { Button } from "@/components/ui/button";
 import { useState } from "react";
-import type {
-  Board,
-  Bucket,
-  PlanPurgeTarget,
-  RecurringPlan,
-  Task,
-} from "./api";
-import ConfirmDialog from "./ConfirmDialog";
+import { X } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import type { Board, Bucket, ReviewPlan, RecurringPlan, Task } from "./api";
+import PageLoading from "./PageLoading";
+import PlanReviewList from "./PlanReviewList";
 import type { RecurringPlanActions } from "./RecurringPanel";
 import RecurringPlanEditor from "./RecurringPlanEditor";
 import RecurringRestoreDialog from "./RecurringRestoreDialog";
-import TrashPlanList from "./TrashPlanList";
 import "./trash.css";
 
 interface PlanReviewPanelProps {
@@ -25,30 +28,130 @@ interface PlanReviewPanelProps {
     plan: RecurringPlan,
     schedule: Pick<RecurringPlan, "start" | "end">,
   ) => Promise<boolean>;
-  onPurge: (task: Task) => void;
-  onPurgeSelected: (items: PlanPurgeTarget[]) => Promise<boolean>;
+  onMove: (items: ReviewPlan[], toShelf: boolean) => Promise<boolean>;
+  onPurgeSelected: (items: ReviewPlan[]) => Promise<boolean>;
   recurringActions: RecurringPlanActions;
+}
+
+function TrashButton({ count }: { count: number }) {
+  return (
+    <DialogTrigger
+      render={
+        <Button
+          variant="ghost"
+          size="icon"
+          className="trash-trigger relative size-16"
+          title="打开回收站"
+          aria-label={`打开回收站，共 ${count} 项`}
+        />
+      }
+    >
+      <svg
+        className="size-14 text-muted-foreground"
+        viewBox="0 0 56 56"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {count > 0 && (
+          <g className="text-primary" strokeWidth="2">
+            <path
+              d="m16 24 -4 -17 10 -3 7 15m-3 2 5 -14 10 4 -3 13"
+              fill="var(--background)"
+            />
+            <path d="m16 10 5 -2m11 4 3 2" />
+          </g>
+        )}
+        <path
+          d="M11 18h34l-3.4 28a5 5 0 0 1-5 4.4H19.4a5 5 0 0 1-5-4.4Z"
+          fill="var(--background)"
+        />
+        <path
+          d="M11 18h34l-3.4 28a5 5 0 0 1-5 4.4H19.4a5 5 0 0 1-5-4.4Z"
+          fill="currentColor"
+          fillOpacity=".10"
+        />
+        <path d="m20 26 1.5 16M28 26v16m8-16-1.5 16" />
+        <g className="trash-lid" data-full={count > 0}>
+          <path d="M21 12V9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3" />
+          <rect
+            x="7"
+            y="12"
+            width="42"
+            height="6"
+            rx="3"
+            fill="var(--background)"
+          />
+        </g>
+      </svg>
+      {count > 0 && (
+        <Badge className="absolute top-0 -right-1 min-w-5 px-1.5 tabular-nums">
+          {count}
+        </Badge>
+      )}
+    </DialogTrigger>
+  );
 }
 
 export default function PlanReviewPanel({
   board,
   offline,
   onRetry,
-  onEdit,
-  onRestore,
   onRestoreRecurring,
-  onPurge,
-  onPurgeSelected,
   recurringActions,
+  ...actions
 }: PlanReviewPanelProps) {
   const [editing, setEditing] = useState<RecurringPlan | null>(null);
   const [restoring, setRestoring] = useState<RecurringPlan | null>(null);
-  const [purging, setPurging] = useState<RecurringPlan | null>(null);
   const { busy, onSave } = recurringActions;
+  const listProps = {
+    ...actions,
+    busy,
+    onEditRecurring: setEditing,
+    onRestoreRecurring: setRestoring,
+  };
 
   return (
     <div className="plan-page trash-page gap-4">
-      <h1>回收站</h1>
+      <header className="flex items-center justify-between gap-3">
+        <div className="flex flex-col gap-1">
+          <h1>搁置箱</h1>
+          <p className="text-sm text-muted-foreground">
+            暂时不跟进的计划，随时可以恢复。
+          </p>
+        </div>
+        {board && (
+          <Dialog>
+            <TrashButton
+              count={board.trash.length + board.endedRecurringPlans.length}
+            />
+            <DialogContent
+              showCloseButton={false}
+              className="flex h-[min(44rem,92dvh)] flex-col gap-4 p-4 sm:max-w-4xl sm:p-6"
+              initialFocus={(type) => type === "keyboard"}
+            >
+              <DialogHeader className="flex-row items-center justify-between">
+                <DialogTitle className="text-xl">回收站</DialogTitle>
+                <DialogClose
+                  render={
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label="关闭回收站"
+                    />
+                  }
+                >
+                  <X />
+                </DialogClose>
+              </DialogHeader>
+              <PlanReviewList {...listProps} board={board} inTrash />
+            </DialogContent>
+          </Dialog>
+        )}
+      </header>
       {!board && !offline ? (
         <PageLoading>正在读取计划…</PageLoading>
       ) : !board ? (
@@ -59,39 +162,16 @@ export default function PlanReviewPanel({
           </Button>
         </div>
       ) : (
-        <TrashPlanList
-          board={board}
-          busy={busy}
-          onEdit={onEdit}
-          onRestore={onRestore}
-          onPurge={onPurge}
-          onPurgeSelected={onPurgeSelected}
-          onEditRecurring={setEditing}
-          onRestoreRecurring={setRestoring}
-          onPurgeRecurring={setPurging}
-        />
+        <PlanReviewList {...listProps} board={board} inTrash={false} />
       )}
       {editing && (
         <RecurringPlanEditor
           key={editing.id}
           plan={editing}
-          fromTrash
+          fromReview
           busy={busy}
           onClose={() => setEditing(null)}
           onSave={(input) => onSave(editing, input)}
-        />
-      )}
-      {purging && (
-        <ConfirmDialog
-          title="永久删除这项持久计划？"
-          description={`「${purging.title}」及其生成的每日任务和打卡记录将被永久删除。`}
-          action="永久删除"
-          busy={busy}
-          onCancel={() => setPurging(null)}
-          onConfirm={async () => {
-            if (await onPurgeSelected([{ source: "recurring", plan: purging }]))
-              setPurging(null);
-          }}
         />
       )}
       {restoring && (

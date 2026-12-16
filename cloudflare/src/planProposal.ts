@@ -6,7 +6,7 @@ import { mascotSessionId } from "./mascotConversation";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 const movable =
-  "user_id=1 AND done=0 AND deleted_at IS NULL AND recurring_id=''";
+  "user_id=1 AND done=0 AND deleted_at IS NULL AND shelved_at IS NULL AND recurring_id=''";
 
 export function proposalTool(
   db: DB,
@@ -18,7 +18,7 @@ export function proposalTool(
     name: "propose_reschedule",
     label: "预览计划改期",
     description:
-      "用户要求改期时，先用 read_history 查询计划 ID。将所有改动一次提交为待确认草案。只支持将未完成的非持久计划改为指定日期的单日计划，提醒随日期移动。补充要求后重新提交完整草案。不能直接执行。",
+      "用户要求改期时，先用 read_history 查询计划 ID。将所有改动一次提交为待确认草案。不支持已搁置的计划。只支持将未完成的非持久计划改为指定日期的单日计划，提醒随日期移动。补充要求后重新提交完整草案。不能直接执行。",
     parameters: {
       type: "object",
       additionalProperties: false,
@@ -62,7 +62,9 @@ export function proposalTool(
         const draft = moves.map(({ id, date }) => {
           const task = tasks.find((t) => t.id === id);
           if (!task)
-            return bad("计划不存在、已完成、已删除或属于持久计划，请重新查询");
+            return bad(
+              "计划不存在、已完成、已搁置、已删除或属于持久计划，请重新查询",
+            );
           if (task.bucket === "today" && task.date === date)
             return bad("请去掉日期不变的计划");
           return {

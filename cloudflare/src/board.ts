@@ -39,6 +39,7 @@ export async function loadBoard(
     month: [],
   };
   const trash: Task[] = [];
+  const shelved: Task[] = [];
   let nextReminder: Board["nextReminder"];
   let nextReminderTime = Infinity;
   const nowTime = now.getTime();
@@ -60,16 +61,23 @@ export async function loadBoard(
         date: task.date,
         tagIds: task.tagIds,
         status:
-          placement === "trash" ? "trash" : task.done ? "done" : "pending",
+          placement === "trash" || placement === "shelved"
+            ? placement
+            : task.done
+              ? "done"
+              : "pending",
       });
     }
     if (placement === "trash") trash.push(task);
+    else if (placement === "shelved") shelved.push(task);
     else if (placement) buckets[placement].push(task);
   }
   const recurringPlans: Board["recurringPlans"] = [];
   const endedRecurringPlans: Board["endedRecurringPlans"] = [];
+  const shelvedRecurringPlans: Board["shelvedRecurringPlans"] = [];
   for (const plan of plans) {
-    if (plan.status === "stopped" || plan.end < schedule.date)
+    if (plan.shelvedAt) shelvedRecurringPlans.push(plan);
+    else if (plan.status === "stopped" || plan.end < schedule.date)
       endedRecurringPlans.push(plan);
     else recurringPlans.push(plan);
   }
@@ -79,10 +87,12 @@ export async function loadBoard(
     recurringCutoffTime: schedule.cutoffTime,
     buckets,
     trash,
+    shelved,
     taskTags,
     taskTagRelations,
     recurringPlans,
     endedRecurringPlans,
+    shelvedRecurringPlans,
     statistics: statistics(tasks, now),
     reminderSettings,
     nextReminder,

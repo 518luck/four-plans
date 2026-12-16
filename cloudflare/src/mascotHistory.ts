@@ -116,6 +116,7 @@ export function historyTool(
             id: task.id,
             title: task.title,
             done: task.done,
+            ...(task.shelvedAt && { shelved: true }),
             recurring: !!task.recurringId,
             deadline: taskDeadline(task),
           }),

@@ -44,7 +44,7 @@ async function delayedPlan(db: DB, today: string) {
   const ends = addDays(today, -3);
   const { results } = await db
     .prepare(
-      `SELECT * FROM tasks WHERE user_id=1 AND done=0 AND deleted_at IS NULL
+      `SELECT * FROM tasks WHERE user_id=1 AND done=0 AND deleted_at IS NULL AND shelved_at IS NULL
       AND recurring_id='' AND scheduled_date BETWEEN ? AND ?
       ORDER BY importance DESC, scheduled_date DESC, id LIMIT 100`,
     )
@@ -68,7 +68,7 @@ function shortTitle(title: string) {
 async function dueToday(db: DB, today: string) {
   const { results } = await db
     .prepare(
-      `SELECT scheduled_date AS date,bucket,deadline FROM tasks WHERE user_id=1 AND done=0 AND deleted_at IS NULL AND recurring_id=''
+      `SELECT scheduled_date AS date,bucket,deadline FROM tasks WHERE user_id=1 AND done=0 AND deleted_at IS NULL AND shelved_at IS NULL AND recurring_id=''
     AND (deadline=?1 OR (deadline IS NULL AND scheduled_date BETWEEN ?2 AND ?1))`,
     )
     .bind(today, addDays(today, 1 - PLAN_BUCKETS.month.days))

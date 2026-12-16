@@ -16,7 +16,7 @@ import {
   CircleHelp,
   ClipboardList,
   Ellipsis,
-  FolderOpen,
+  Archive,
   HeartPulse,
   House,
   Layers,
@@ -54,7 +54,7 @@ export const workspaceNavigation = [
   ["board", "计划总览", LayoutGrid],
   ["statistics", "计划统计", ChartColumnIncreasing],
   ["recurring", "持久计划", RecurringIcon],
-  ["review", "回收站", FolderOpen],
+  ["review", "搁置箱", Archive],
   ["tags", "标签管理", Tags],
 ] as const;
 export const healthSections = [

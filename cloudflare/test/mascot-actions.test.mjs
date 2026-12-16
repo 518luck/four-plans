@@ -112,11 +112,12 @@ test("主动关心按不同日期计数，个人日记需授权且不向模型�
   assert.doesNotMatch(JSON.stringify(requests), /私密原文/);
 });
 
-test("按实际期限关心过期计划，排除已删除、已完成、未过期和持久计划", async (t) => {
+test("按实际期限关心过期计划，排除已搁置、已删除、已完成、未过期和持久计划", async (t) => {
   const { f, talk, json, send, calls, requests } = await setup(t);
   for (const [title, patch] of [
     ["完成", "done=1"],
     ["删除", "deleted_at='a'"],
+    ["搁置", "shelved_at='2026-10-10T00:00:00Z'"],
     ["持久", "recurring_id='r'"],
     ["延期", "deadline='2026-10-16'"],
   ]) {

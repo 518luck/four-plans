@@ -13,7 +13,7 @@
 1. `recurring_plans` 保存当前目标及生成进度。修改进行中的目标前先补齐已到日期的任务，再按版本更新。成功时由 [D1 触发器](../../cloudflare/migrations/0001_initial.sql) 保存次日生效的 `recurring_revisions`，已生成的任务保留原内容。版本冲突返回 409。
 2. 补齐时按每一天有效的规则写入 `recurring_occurrences` 并推进 `generated_until`。同一目标、同一计划日只有一条记录，首次插入才触发 `recurring_task_insert` 创建任务。
 3. `checkInRecurringPlan` 按目标和原计划日找到任务。未来日期不能打卡。打卡可恢复软删除的任务，永久删除后保留生成记录，重试返回 409 和 `purged`。
-4. [loadBoard](../../cloudflare/src/board.ts) 将已停止或结束日早于打卡日的目标放入回收站。`restoreRecurringPlan` 用新起止日重启目标，保留旧记录。永久删除整个目标时，`deleteRecurringPlan` 一并清除任务、生成记录和规则版本。
+4. [loadBoard](../../cloudflare/src/board.ts) 将已停止或结束日早于打卡日的目标放入回收站。从回收站搁置时，`setRecurringShelved` 将目标标记为停止，写入搁置时间并保留打卡历史。看板将它单独放在 `shelvedRecurringPlans`，移回回收站后保持停止。`restoreRecurringPlan` 清除搁置时间，用新起止日重启目标，保留旧记录。搁置期间不能永久删除。永久删除整个目标时，`deleteRecurringPlan` 一并清除任务、生成记录和规则版本。
 
 ## 验证
 

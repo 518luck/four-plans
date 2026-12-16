@@ -41,7 +41,12 @@ import TaskTagDialog, {
 } from "./TaskTagDialog";
 import "./task-tags.css";
 
-const planStatus = { pending: "未完成", done: "已完成", trash: "回收站" };
+const planStatus = {
+  pending: "未完成",
+  done: "已完成",
+  trash: "回收站",
+  shelved: "搁置箱",
+};
 const creationTime = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
   dateStyle: "medium",

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { purgeSelectedTrash } from "../src/api.ts";
+import { moveReviewPlans, purgeSelectedTrash } from "../src/api.ts";
 
 const task = {
   source: "task",
@@ -45,4 +45,25 @@ test("bulk trash deletion reports partial failure instead of claiming all plans 
     /部分计划未能删除/,
   );
   await assert.rejects(purgeSelectedTrash([recurring]), { status: 409 });
+});
+
+test("批量搁置和移回回收站保留版本号，部分失败时提示重试", async (t) => {
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, { method, body }) => {
+    calls.push([url, method, JSON.parse(body)]);
+    if (url.includes("goal") && method === "POST")
+      return Response.json({ error: "已更改" }, { status: 409 });
+    return new Response(null, { status: 204 });
+  });
+  await assert.rejects(
+    moveReviewPlans([task, recurring], true),
+    /部分计划未能移动/,
+  );
+  await moveReviewPlans([task, recurring], false);
+  assert.deepEqual(calls, [
+    ["/api/tasks/ordinary/shelve", "POST", { version: 3 }],
+    ["/api/recurring/goal/shelve", "POST", { version: 8 }],
+    ["/api/tasks/ordinary", "DELETE", { version: 3 }],
+    ["/api/recurring/goal/shelve", "DELETE", { version: 8 }],
+  ]);
 });

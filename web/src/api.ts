@@ -139,11 +139,11 @@ export async function request<T>(
 }
 export const jsonBody = (value: unknown) => JSON.stringify(value);
 
-export type PlanPurgeTarget =
+export type ReviewPlan =
   | { source: "task"; plan: Pick<Task, "id" | "version" | "recurringId"> }
   | { source: "recurring"; plan: Pick<RecurringPlan, "id" | "version"> };
 
-export function purgeTrashPlan({ source, plan }: PlanPurgeTarget) {
+function purgeTrashPlan({ source, plan }: ReviewPlan) {
   const resource = source === "task" ? "trash" : "trash/recurring";
   return request<void>(`/api/${resource}/${plan.id}`, {
     method: "DELETE",
@@ -151,7 +151,7 @@ export function purgeTrashPlan({ source, plan }: PlanPurgeTarget) {
   });
 }
 
-export async function purgeSelectedTrash(items: PlanPurgeTarget[]) {
+export async function purgeSelectedTrash(items: ReviewPlan[]) {
   const recurringIds = new Set(
     items
       .filter(({ source }) => source === "recurring")
@@ -164,7 +164,26 @@ export async function purgeSelectedTrash(items: PlanPurgeTarget[]) {
       !item.plan.recurringId ||
       !recurringIds.has(item.plan.recurringId),
   );
-  const results = await Promise.allSettled(targets.map(purgeTrashPlan));
+  return runPlanBatch(
+    targets.map(purgeTrashPlan),
+    "部分计划未能删除，请检查回收站后重试。",
+  );
+}
+
+export function moveReviewPlans(items: ReviewPlan[], toShelf: boolean) {
+  const requests = items.map(({ source, plan }) => {
+    const resource = source === "task" ? "tasks" : "recurring";
+    const action = toShelf || source === "recurring" ? "/shelve" : "";
+    return request<void>(`/api/${resource}/${plan.id}${action}`, {
+      method: toShelf ? "POST" : "DELETE",
+      body: jsonBody({ version: plan.version }),
+    });
+  });
+  return runPlanBatch(requests, "部分计划未能移动，请检查列表后重试。");
+}
+
+async function runPlanBatch(requests: Promise<void>[], partialFailure: string) {
+  const results = await Promise.allSettled(requests);
   const failed = results.filter((result) => result.status === "rejected");
   if (!failed.length) return;
   const unauthorized = failed.find(
@@ -172,7 +191,7 @@ export async function purgeSelectedTrash(items: PlanPurgeTarget[]) {
   );
   if (unauthorized) throw unauthorized.reason;
   if (failed.length === results.length) throw failed[0].reason;
-  throw new Error("部分计划未能删除，请检查回收站后重试。");
+  throw new Error(partialFailure);
 }
 
 export async function getRecurringRecords(

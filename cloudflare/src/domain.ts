@@ -123,6 +123,7 @@ export function taskFromRow(row: Row): Task {
     version: Number(row.version),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
+    shelvedAt: row.shelved_at ? String(row.shelved_at) : undefined,
     deletedAt: row.deleted_at ? String(row.deleted_at) : undefined,
     completedAt: row.completed_at ? String(row.completed_at) : undefined,
     recurringId: row.recurring_id ? String(row.recurring_id) : undefined,
@@ -142,6 +143,7 @@ export function goalFromRow(row: Row): RecurringPlan {
     end: String(row.end_date),
     status: row.status === "active" ? "active" : "stopped",
     effectiveDate: String(row.effective_date),
+    shelvedAt: row.shelved_at ? String(row.shelved_at) : undefined,
     version: Number(row.version),
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
@@ -206,7 +208,7 @@ export function statistics(tasks: Task[], now: Date, year = 0): PlanStatistics {
   const counts = new Map<string, number>();
   let earliestYear = Number(actualToday.slice(0, 4));
   for (const task of tasks) {
-    if (task.deletedAt) continue;
+    if (task.deletedAt || task.shelvedAt) continue;
     result.totalPlans++;
     earliestYear = Math.min(earliestYear, Number(task.date.slice(0, 4)));
     if (!task.done) continue;
@@ -249,7 +251,8 @@ export function taskPlacement(
   task: Task,
   date: string,
   recurringDate = date,
-): Task["bucket"] | "trash" | null {
+): Task["bucket"] | "trash" | "shelved" | null {
+  if (task.shelvedAt) return "shelved";
   if (task.deletedAt) return "trash";
   if (task.bucket === "today" && task.recurringId)
     return task.date === recurringDate ? "today" : null;
@@ -281,7 +284,7 @@ export function dayDetail(
   };
 
   for (const task of tasks) {
-    if (task.deletedAt) continue;
+    if (task.deletedAt || task.shelvedAt) continue;
 
     let compDate = "";
     if (task.done) {

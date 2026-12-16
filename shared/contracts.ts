@@ -40,6 +40,7 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
   deletedAt?: string;
+  shelvedAt?: string;
   completedAt?: string;
   completionDateEstimated?: boolean;
   reminderDate?: string;
@@ -51,7 +52,7 @@ export interface TaskTagRelation extends Pick<
   Task,
   "id" | "title" | "date" | "tagIds"
 > {
-  status: "pending" | "done" | "trash";
+  status: "pending" | "done" | "trash" | "shelved";
 }
 export interface ActivityDay {
   date: string;
@@ -89,12 +90,14 @@ export interface Board {
   recurringCutoffTime: string;
   buckets: Record<Bucket, Task[]>;
   trash: Task[];
+  shelved: Task[];
   taskTags: TaskTag[];
   taskTagRelations?: TaskTagRelation[];
   syncedAt: string;
   statistics: PlanStatistics;
   recurringPlans: RecurringPlan[];
   endedRecurringPlans: RecurringPlan[];
+  shelvedRecurringPlans: RecurringPlan[];
   reminderSettings: ReminderSettings;
   nextReminder?: { taskId: string; title: string; at: string };
 }
@@ -118,6 +121,7 @@ export interface RecurringPlan {
   start: string;
   end: string;
   status: "active" | "stopped";
+  shelvedAt?: string;
   effectiveDate: string;
   version: number;
   generated: number;

@@ -197,6 +197,34 @@ export async function updateRecurringPlan(
   return goal;
 }
 
+export async function setRecurringShelved(
+  db: DB,
+  now: Date,
+  id: string,
+  version: number,
+  shelved: boolean,
+) {
+  const stamp = now.toISOString();
+  const { date } = await loadRecurringSchedule(db, now);
+  const result = await db
+    .prepare(
+      `UPDATE recurring_plans SET shelved_at=?,status='stopped',effective_date=?,updated_at=?,version=version+1
+     WHERE user_id=1 AND id=? AND version=? AND (status<>'active' OR end_date<?)
+       AND (shelved_at IS NULL)=?`,
+    )
+    .bind(
+      shelved ? stamp : null,
+      addDays(beijingDate(now), 1),
+      stamp,
+      id,
+      version,
+      date,
+      Number(shelved),
+    )
+    .run();
+  if (!result.meta.changes) conflict();
+}
+
 export async function restoreRecurringPlan(
   db: DB,
   now: Date,
@@ -214,7 +242,11 @@ export async function restoreRecurringPlan(
   const plan = goalFromRow(row);
   if (plan.version !== version) conflict();
   if (plan.status === "active" && plan.end >= recurringDate)
-    throw new HttpError(409, "只有回收站中的持久计划可以恢复", "not_in_trash");
+    throw new HttpError(
+      409,
+      "只有回收站或搁置箱中的持久计划可以恢复",
+      "not_in_trash",
+    );
   const start = text(body.start);
   const end = text(body.end);
   validateGoal({ ...plan, start, end });
@@ -234,7 +266,7 @@ export async function restoreRecurringPlan(
       .bind(id, version, recurringDate, today),
     db
       .prepare(
-        `UPDATE recurring_plans SET start_date=?4,end_date=?5,status='active',
+        `UPDATE recurring_plans SET start_date=?4,end_date=?5,status='active',shelved_at=NULL,
          effective_date=?6,generated_until='',updated_at=?7,version=version+1
          WHERE ${restorablePlan}`,
       )
@@ -250,7 +282,7 @@ export async function deleteRecurringPlan(
   trashAt?: Date,
 ): Promise<void> {
   const schedule = trashAt && (await loadRecurringSchedule(db, trashAt));
-  const target = `id=?1 AND user_id=1 AND version=?2${
+  const target = `id=?1 AND user_id=1 AND shelved_at IS NULL AND version=?2${
     schedule
       ? ` AND (status<>'active' OR (end_date<?3 AND COALESCE((${recurringCutoffQuery}), ?4)=?5))`
       : ""

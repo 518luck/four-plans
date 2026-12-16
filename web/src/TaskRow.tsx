@@ -1,7 +1,22 @@
-import { useId, type PointerEvent } from "react";
+import { useId, useState, type PointerEvent } from "react";
 import { cn } from "cn";
-import { Bell, CalendarDays, CalendarX, GripVertical } from "lucide-react";
+import {
+  Archive,
+  Bell,
+  CalendarDays,
+  CalendarX,
+  Ellipsis,
+  GripVertical,
+  Trash2,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { Checkbox } from "@/components/ui/checkbox";
 import type {
@@ -35,6 +50,7 @@ export default function TaskRow({
   onImportanceChange,
   onEdit,
   onSaveDeadline,
+  onShelve,
   onDelete,
   dragging,
   onPointerDown,
@@ -52,6 +68,7 @@ export default function TaskRow({
   onImportanceChange: (importance: TaskImportance) => void;
   onEdit: () => void;
   onSaveDeadline: (deadline: string) => Promise<boolean>;
+  onShelve: () => void;
   onDelete: () => void;
   dragging: boolean;
   onPointerDown: (event: PointerEvent<HTMLDivElement>) => void;
@@ -59,6 +76,8 @@ export default function TaskRow({
   onPointerUp: (event: PointerEvent<HTMLDivElement>) => void;
   onPointerCancel: () => void;
 }) {
+  const [menuOpen, setMenuOpen] = useState(false);
+  const canShelve = !task.recurringId && !task.done;
   const canEditDeadline = task.bucket !== "today" && !task.done;
   const notesId = useId();
   const detailsId = useId();
@@ -77,6 +96,11 @@ export default function TaskRow({
         dragging && "dragging",
         isUpdating && "is-updating",
       )}
+      onContextMenu={(event) => {
+        if (!canShelve || busy) return;
+        event.preventDefault();
+        setMenuOpen(true);
+      }}
       onPointerDown={onPointerDown}
       onPointerMove={onPointerMove}
       onPointerUp={onPointerUp}
@@ -185,17 +209,47 @@ export default function TaskRow({
         >
           {isUpdating ? <Spinner aria-label="正在同步变更" /> : <Pencil />}
         </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="danger-hover"
-          aria-label={`移入回收站：${task.title}`}
-          title="移入回收站"
-          disabled={busy}
-          onClick={onDelete}
-        >
-          <CalendarX />
-        </Button>
+        {canShelve ? (
+          <DropdownMenu open={menuOpen} onOpenChange={setMenuOpen}>
+            <DropdownMenuTrigger
+              render={
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  disabled={busy}
+                  aria-label={`${task.title}的操作`}
+                  title="更多操作"
+                />
+              }
+            >
+              <Ellipsis />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuGroup>
+                <DropdownMenuItem onClick={onShelve}>
+                  <Archive />
+                  移入搁置箱
+                </DropdownMenuItem>
+                <DropdownMenuItem variant="destructive" onClick={onDelete}>
+                  <Trash2 />
+                  移入回收站
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            className="danger-hover"
+            aria-label={`移入回收站：${task.title}`}
+            title="移入回收站"
+            disabled={busy}
+            onClick={onDelete}
+          >
+            <CalendarX />
+          </Button>
+        )}
       </div>
     </div>
   );
