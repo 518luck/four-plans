@@ -19,7 +19,8 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { healthNewsSource, type HealthNews } from "../../shared/health";
+import type { HealthArticle } from "../../shared/health";
+import { HealthArchive, LatestArticles, useHealthNews } from "./HealthArchive";
 import { healthLabels } from "./health";
 import { handbook, healthLibrary } from "./healthLibrary";
 import {
@@ -32,10 +33,11 @@ import {
 import { healthSections } from "./SidebarQuickRail";
 import {
   loadPublication,
+  loadArchived,
   loadTranslation,
   loadLibrary,
 } from "./healthPublication";
-import { ApiError, request } from "./api";
+import { ApiError } from "./api";
 
 interface ReadingProps {
   onUnauthorized: () => void;
@@ -53,7 +55,7 @@ function Reader({
   cache: Cache;
   back: () => void;
 }) {
-  const { url, label, entry, translation } = publication;
+  const { url, label, entry, translation, archived } = publication;
   const [translated, setTranslated] = useState(!!translation);
   const version = translated && translation ? translation : url;
   const positions = useRef(new Map<string, number>());
@@ -64,9 +66,11 @@ function Reader({
   useEffect(() => {
     if (content || failed) return;
     const controller = new AbortController();
-    const task = translated
-      ? loadTranslation(version)
-      : loadPublication(url, controller.signal);
+    const task = archived
+      ? loadArchived(archived, controller.signal)
+      : translated
+        ? loadTranslation(version)
+        : loadPublication(url, controller.signal);
     task
       .then((body) => {
         if (controller.signal.aborted) return;
@@ -79,7 +83,16 @@ function Reader({
         else setFailed(true);
       });
     return () => controller.abort();
-  }, [cache, content, failed, translated, url, version, onUnauthorized]);
+  }, [
+    archived,
+    cache,
+    content,
+    failed,
+    translated,
+    url,
+    version,
+    onUnauthorized,
+  ]);
 
   useLayoutEffect(() => {
     const el = article.current;
@@ -99,6 +112,16 @@ function Reader({
           <ArrowLeft size={16} aria-hidden="true" /> 返回目录
         </button>
         <span>{label}</span>
+        {archived && (
+          <a
+            className="health-disclosure"
+            href={archived.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            官网原文 <ArrowUpRight size={15} aria-hidden="true" />
+          </a>
+        )}
         {translation && (
           <button
             type="button"
@@ -240,64 +263,19 @@ const groupIcons = Object.fromEntries(
 
 type DailyProps = ReadingProps & { today: string };
 
-function LatestArticles({ today, onUnauthorized }: DailyProps) {
-  const [news, setNews] = useState<HealthNews | null>();
-
-  useEffect(() => {
-    const controller = new AbortController();
-    request<HealthNews | null>("/api/health-reading/latest", {
-      signal: controller.signal,
-    })
-      .then(setNews)
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-        if (error instanceof ApiError && error.status === 401) onUnauthorized();
-        else setNews(null);
-      });
-    return () => controller.abort();
-  }, [today, onUnauthorized]);
-
-  return (
-    <aside className="health-news" aria-label="最新科普">
-      <header>
-        <h2>最新科普</h2>
-        {news && news.checkedOn !== today && (
-          <span>更新至 {news.checkedOn}</span>
-        )}
-        <a
-          className="health-disclosure"
-          href={healthNewsSource}
-          target="_blank"
-          rel="noreferrer"
-        >
-          北京市卫健委 · 健康生活 <ArrowUpRight size={16} aria-hidden="true" />
-        </a>
-      </header>
-      {news && (
-        <ul>
-          {news.items.map(({ title, url, date }) => (
-            <li key={url}>
-              <a href={url} target="_blank" rel="noreferrer">
-                <time dateTime={date}>{date}</time>
-                {title}
-                <ArrowUpRight size={15} aria-hidden="true" />
-              </a>
-            </li>
-          ))}
-        </ul>
-      )}
-      {news === null && <p>暂时无法获取新文章，可前往官网阅读。</p>}
-    </aside>
-  );
-}
-
 export default function HealthReading({ today, onUnauthorized }: DailyProps) {
   const cache = useRef<Cache>(new Map());
   const [showAll, setShowAll] = useState(false);
+  const directoryButton = useRef<HTMLButtonElement>(null);
   const [selected, setSelected] = useState<Reading | Publication>();
   const [featured, ...picks] = dailyPicks(today);
   const FeaturedIcon = groupIcons[featured.group];
   const close = () => setSelected(undefined);
+  const news = useHealthNews(today, onUnauthorized);
+  const total =
+    readingCount + Object.values(news?.counts ?? {}).reduce((a, b) => a + b, 0);
+  const open = (archived: HealthArticle) =>
+    setSelected({ archived, url: archived.url, label: archived.title });
 
   useEffect(() => {
     // 预加载失败时，打开原文会重新请求并显示对应的错误。
@@ -310,13 +288,14 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
     <section className="health-education" aria-label="健康科普">
       <header>
         <h2>健康科普</h2>
-        <span>{showAll ? "全部 " + readingCount + " 篇" : "每日选读"}</span>
+        <span>{showAll ? "全部 " + total + " 篇" : "每日选读"}</span>
         <button
           type="button"
           className="health-disclosure"
+          ref={directoryButton}
           onClick={() => setShowAll(!showAll)}
         >
-          {showAll ? "返回选读" : `全部 ${readingCount} 篇`}
+          {showAll ? "返回选读" : `全部 ${total} 篇`}
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </header>
@@ -364,6 +343,15 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
                     ))}
                   </CollapsibleContent>
                 </Collapsible>
+                {!!news?.counts[name] && (
+                  <HealthArchive
+                    key={news.checkedAt}
+                    name={name}
+                    count={news.counts[name]}
+                    open={open}
+                    onUnauthorized={onUnauthorized}
+                  />
+                )}
               </section>
             );
           })}
@@ -408,12 +396,23 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
           </div>
         </div>
       )}
-      <LatestArticles today={today} onUnauthorized={onUnauthorized} />
+      {!showAll && (
+        <LatestArticles
+          news={news}
+          open={open}
+          browse={() => {
+            setShowAll(true);
+            directoryButton.current?.focus({ preventScroll: true });
+            directoryButton.current?.scrollIntoView({ block: "start" });
+          }}
+        />
+      )}
       {selected && (
         <Modal
           title={
-            ("kind" in selected ? healthLabels[selected.kind] : "延伸阅读") +
-            " · 健康科普"
+            ("kind" in selected
+              ? healthLabels[selected.kind]
+              : (selected.archived?.category ?? "延伸阅读")) + " · 健康科普"
           }
           wide
           onClose={close}

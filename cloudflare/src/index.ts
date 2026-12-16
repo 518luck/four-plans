@@ -99,7 +99,12 @@ import {
 } from "./recurringTasks";
 import { savingsRoute } from "./savings";
 import { healthRoute, readSelfCare } from "./health";
-import { healthNews } from "./healthNews";
+import {
+  healthNews,
+  healthArticles,
+  healthArticle,
+  syncHealthNews,
+} from "./healthNews";
 import healthBooks from "#health-books";
 import { exportQuitState, quitRoute } from "./quit";
 import {
@@ -1105,6 +1110,19 @@ async function api(
   }
   if (request.method === "GET" && path === "/api/health-reading/latest")
     return json(await healthNews(db, now));
+  if (request.method === "GET" && path === "/api/health-reading/articles") {
+    const group = url.searchParams.get("category");
+    const page = Number(url.searchParams.get("page") ?? 0);
+    if (!group || !Number.isSafeInteger(page) || page < 0)
+      throw new HttpError(400, "请选择分类和页码", "validation");
+    return json(await healthArticles(db, group, page));
+  }
+  const articlePath = /^\/api\/health-reading\/articles\/(\d+)$/.exec(path);
+  if (request.method === "GET" && articlePath) {
+    const content = await healthArticle(db, Number(articlePath[1]));
+    if (!content) throw new HttpError(404, "文章不存在", "not_found");
+    return json(content);
+  }
   if (request.method === "GET" && path === "/api/health-reading/library")
     return json(healthBooks);
   if (request.method === "GET" && path === "/api/health-reading/self-care")
@@ -1170,8 +1188,8 @@ export default {
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
     if (controller.cron === "17 20 * * *") return syncAlmanac(env);
     const now = new Date(env.TEST_NOW || Date.now());
-    if (controller.cron === "5 16 * * *") {
-      await healthNews(env.DB, now);
+    if (controller.cron === "5 10,16 * * *") {
+      await syncHealthNews(env.DB, now);
       return;
     }
     await runScheduledTasks(env.DB, now);

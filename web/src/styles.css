@@ -3050,7 +3050,9 @@ number-flow-react {
   gap: 0 3%;
   margin-top: 10px;
 }
-.health-news li a {
+.health-news li button {
+  width: 100%;
+  text-align: left;
   display: grid;
   grid-template-columns: auto 1fr auto;
   align-items: center;
@@ -3058,12 +3060,45 @@ number-flow-react {
   min-height: 44px;
   padding-block: 6px;
 }
-.health-news li a:hover {
-  color: var(--health-green);
+.health-news li button:hover,
+.health-news li button span {
+  color: var(--tone);
 }
-.health-news :is(time, li svg, p) {
+.health-news :is(time, p, footer),
+.health-directory time,
+.health-archive-pages {
   color: var(--secondary);
   font-size: 13px;
+}
+.health-news footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.health-news :is(p, footer) {
+  margin-block: 12px;
+}
+.health-directory button.health-archive-item {
+  grid-template-columns: auto 1fr auto;
+}
+.health-archive-pages {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.health-archive-pages button {
+  display: block;
+  width: auto;
+  color: var(--tone);
+}
+.health-archive-pages button:disabled {
+  opacity: .45;
+}
+.health-reader-bar .health-disclosure {
+  flex-shrink: 0;
+}
+.health-article-text {
+  white-space: pre-line;
 }
 .health-feature {
   position: relative;

@@ -1,3 +1,4 @@
+import type { HealthArticle, HealthArticleContent } from "../../shared/health";
 import { createElement, Fragment, type ReactNode } from "react";
 import { request } from "./api";
 import type { Paragraph } from "../scripts/healthHandbook";
@@ -156,4 +157,40 @@ export async function loadTranslation(name: string) {
     disableParsingRawHTML: true,
     disableAutoLink: true,
   });
+}
+
+export async function loadArchived(
+  article: HealthArticle,
+  signal: AbortSignal,
+) {
+  const { paragraphs, source, hasImages } = await request<HealthArticleContent>(
+    "/api/health-reading/articles/" + article.id,
+    { signal },
+  );
+  return (
+    <>
+      <h1>{article.title}</h1>
+      <small>
+        {article.date} · {source || "北京市卫健委"}
+      </small>
+      {hasImages && (
+        <p>
+          {paragraphs.length ? "书库保存了文字部分。" : "本篇为图片文章。"}
+          <a
+            className="health-disclosure"
+            href={article.url}
+            target="_blank"
+            rel="noreferrer"
+          >
+            查看完整图文 ↗
+          </a>
+        </p>
+      )}
+      {paragraphs.map((text, i) => (
+        <p key={i} className="health-article-text">
+          {text}
+        </p>
+      ))}
+    </>
+  );
 }

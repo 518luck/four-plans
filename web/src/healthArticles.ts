@@ -1,3 +1,4 @@
+import type { HealthArticle } from "../../shared/health";
 import { healthGroups } from "./health.ts";
 import { healthLibrary, type HealthTopic } from "./healthLibrary.ts";
 
@@ -8,6 +9,7 @@ export interface Reading {
 }
 
 export interface Publication {
+  archived?: HealthArticle;
   url: string;
   label: string;
   entry?: number;

@@ -75,7 +75,24 @@ export type HealthWeek = { end: string; records: HealthRecord[] };
 export const healthNewsSource =
   "https://wjw.beijing.gov.cn/bmfw_20143/jkzs/jksh/";
 
+export const healthArticlePageSize = 10;
+
+export interface HealthArticle {
+  id: number;
+  title: string;
+  url: string;
+  date: string;
+  category: string;
+}
+
+export interface HealthArticleContent {
+  source: string;
+  paragraphs: string[];
+  hasImages: boolean;
+}
+
 export interface HealthNews {
-  checkedOn: string;
-  items: { title: string; url: string; date: string }[];
+  checkedAt: string | null;
+  counts: Record<string, number>;
+  items: HealthArticle[];
 }
