@@ -1143,9 +1143,10 @@ async function api(
       throw new HttpError(400, "请选择分类和页码", "validation");
     return json(await healthArticles(db, group, page));
   }
-  const articlePath = /^\/api\/health-reading\/articles\/(\d+)$/.exec(path);
+  const articlePath =
+    /^\/api\/health-reading\/articles\/(CD\d{6}(?:\.pub\d+)?)$/i.exec(path);
   if (request.method === "GET" && articlePath) {
-    const content = await healthArticle(db, Number(articlePath[1]));
+    const content = await healthArticle(db, articlePath[1]);
     if (!content) throw new HttpError(404, "文章不存在", "not_found");
     return json(content);
   }

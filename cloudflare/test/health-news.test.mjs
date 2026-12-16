@@ -49,7 +49,11 @@ function service(ids, reviews, records, calls = []) {
     const u = new URL(req.url);
     if (u.origin === "https://www.ebi.ac.uk") {
       assert.equal(u.pathname, "/europepmc/webservices/rest/search");
-      return Response.json({ resultList: { result: records } });
+      const query = u.searchParams.get("query").toLowerCase();
+      const result = records
+        .filter((r) => query.includes('doi:"' + r.doi.toLowerCase() + '"'))
+        .slice(0, Number(u.searchParams.get("pageSize")));
+      return Response.json({ resultList: { result } });
     }
     assert.equal(u.origin, "https://www.cochrane.org");
     const id = u.pathname.match(/CD(\d+)/)?.[1];
@@ -177,7 +181,7 @@ test("host name or review tag alone cannot admit unsupported, mismatched or with
       records,
     ),
   });
-  for (const route of [path, articles, articles + "/1"])
+  for (const route of [path, articles, articles + "/CD200007.pub2"])
     assert.equal((await f.send("GET", route)).status, 401);
   await f.setup();
   assert.equal(
@@ -214,6 +218,91 @@ test("scheduled checks keep history through outages, page the archive, and remov
   await f.now("2026-10-13T16:05:00Z");
   await cron(f);
   assert.equal((await latest(f)).checkedAt, "2026-10-14 00:05");
+});
+
+test("核验超过一页的候选综述时不遗漏末尾记录", async (t) => {
+  const ids = Array.from({ length: 26 }, (_, i) => String(500000 + i));
+  const f = await fixture(t, {
+    outboundService: service(
+      ids,
+      (id) => page(id),
+      ids.map((id) => record(id)),
+    ),
+  });
+  await f.setup();
+  assert.equal((await latest(f)).counts.身体健康, ids.length);
+});
+
+test("旧版核验、旧版撤稿和引文错配都不能覆盖或删除已核验的新版", async (t) => {
+  const ids = ["510001", "510002", "510003", "510004"];
+  const newer = (id) => doi(id).replace(".pub2", ".pub10");
+  const records = ids.map((id) => record(id, { doi: newer(id) }));
+  let stale = false;
+  const f = await fixture(t, {
+    outboundService: service(
+      ids,
+      (id) => {
+        if (!stale) return page(id, "运动新版", newer(id));
+        if (id === ids[0]) return page(id, "运动旧版");
+        if (id === ids[1]) return page(id);
+        if (id === ids[2]) return page(id, "已撤稿");
+        return page(id, "已撤稿", newer(ids[0]));
+      },
+      records,
+    ),
+  });
+  await f.setup();
+  const saved = (await latest(f)).items;
+  assert.equal(saved.length, ids.length);
+  stale = true;
+  records[0] = record(ids[0]);
+  records[1] = record(ids[1], {
+    commentCorrectionList: { commentCorrection: [{ type: "Update in" }] },
+  });
+  await f.now("2026-10-13T10:05:00Z");
+  await cron(f);
+  assert.deepEqual(await list(f, "身体健康"), saved);
+});
+
+test("撤稿补入新文或综述升级后，旧目录不能用旧标题打开其他正文", async (t) => {
+  const ids = ["520001", "520002"];
+  const records = ids.map((id) => record(id));
+  records[0].doi = doi(ids[0]).replace(".pub2", "");
+  const f = await fixture(t, {
+    outboundService: service(
+      ids,
+      (id) => {
+        if (id === ids[1] && ids.length > 2) return page(id, "已撤稿");
+        return page(id, "运动", records[ids.indexOf(id)].doi.toUpperCase());
+      },
+      records,
+    ),
+  });
+  await f.setup();
+  const saved = (await latest(f)).items;
+  assert.equal(saved.length, 2);
+  for (const item of saved)
+    assert.equal((await f.send("GET", articles + "/" + item.id)).status, 200);
+  ids.push("520003");
+  records.push(record(ids[2]));
+  records[0].doi = doi(ids[0]).replace(".pub2", ".pub3");
+  await f.now("2026-10-13T10:05:00Z");
+  await cron(f);
+  const current = await list(f, "身体健康");
+  assert.equal(current.length, 2);
+  for (const item of saved)
+    assert.equal((await f.send("GET", articles + "/" + item.id)).status, 404);
+  for (const item of current) {
+    const content = await (
+      await f.send("GET", articles + "/" + item.id)
+    ).json();
+    const id = ids.find((id) => item.url.endsWith(url(id)));
+    assert.ok(id === ids[0] || id === ids[2]);
+    assert.equal(
+      content.doi.toLowerCase(),
+      records[ids.indexOf(id)].doi.toLowerCase(),
+    );
+  }
 });
 
 test("opening a saved archive does not wait for a slow verification service", async (t) => {

@@ -10,7 +10,7 @@ for (const [path, expected] of [
   ["/api/health-reading/library", 401],
   ["/api/health-reading/latest", 401],
   ["/api/health-reading/articles", 401],
-  ["/api/health-reading/articles/1", 401],
+  ["/api/health-reading/articles/CD000001.pub2", 401],
   ["/api/life-map", 401],
   ["/api/life-map/almanac", 401],
   ["/api/savings", 401],
