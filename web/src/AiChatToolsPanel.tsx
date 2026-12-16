@@ -61,9 +61,16 @@ const queryCondition =
 
 const toolDetails: Record<
   string,
-  { Icon: LucideIcon; scope: string; condition: string; example: string }
+  {
+    Icon: LucideIcon;
+    summary?: string;
+    scope: string;
+    condition: string;
+    example: string;
+  }
 > = {
   read_plans: {
+    summary: "查看今天和三天计划的任务进度",
     Icon: CalendarCheck,
     scope:
       "按看板顺序先列今天和三天计划，合计最多 6 条。关闭后，历史检索将排除计划，改期草案和计划类主动感知也会暂停。",
@@ -71,6 +78,7 @@ const toolDetails: Record<
     example: "今天还有哪些任务没完成？",
   },
   create_plan: {
+    summary: "在聊天中直接新增并保存计划",
     Icon: CalendarPlus,
     scope:
       "每条消息可新建一项普通计划，支持单日、三天、周和月计划，可填写备注、星级和提醒。不会修改已有计划或新建持久计划。",
@@ -79,6 +87,7 @@ const toolDetails: Record<
     example: "帮我把明天去银行办卡加到计划里，设为 4 星，下午 3 点提醒我。",
   },
   read_history: {
+    summary: "按日期或关键词查找过往记录",
     Icon: History,
     scope:
       "查已保存的多云日记，包括超出最近 30 篇或 4,000 字记忆范围的内容。开启「查看近期计划」还可查计划和备注。个人日记需在助手配置单独授权。",
@@ -87,6 +96,7 @@ const toolDetails: Record<
     example: "上个月的日记里，我在哪几天提到了搬家？帮我找找当时的计划。",
   },
   propose_reschedule: {
+    summary: "预览日期和提醒，确认后再改期",
     Icon: CalendarClock,
     scope:
       "仅处理未完成且未手动删除的普通计划。原时间范围会改为指定日期的单日计划，提醒一起移动。持久计划不参与。",
@@ -104,6 +114,7 @@ const toolDetails: Record<
       "每轮最多 3 次工具请求，包括重试、复查和拦截。用完后模型仍可直接回答。",
   },
   read_quit_summary: {
+    summary: "查看无烟时长、少抽支数和节省金额",
     Icon: CigaretteOff,
     scope:
       "根据本轮无烟时长和戒烟档案估算少抽的支数和节省的金额，并列出最常见的 3 个诱发场景及出现次数。",
@@ -111,6 +122,7 @@ const toolDetails: Record<
     example: "这轮戒烟我坚持了多久，省了多少钱？",
   },
   ls: {
+    summary: "查看当前会话的文件清单",
     Icon: Files,
     scope:
       "当前会话的图片、文档、表格和文本文件，仅列出名称、标识和大小等信息。",
@@ -118,12 +130,14 @@ const toolDetails: Record<
     example: "这段对话里我发过哪些附件？",
   },
   grep: {
+    summary: "在文档和表格中查找关键词",
     Icon: FileSearch,
     scope: "搜索当前会话的文本、代码、文档文字和表格内容，不区分英文大小写。",
     condition: "需要定位关键词时调用，可根据返回的行号继续读取。",
     example: "帮我找到会议记录里提到预算的地方。",
   },
   read: {
+    summary: "查看图片、文档和表格内容",
     Icon: BookOpen,
     scope:
       "读取当前会话的图片、PDF 页面、文字或代码行，也可按工作表和单元格范围读取数据。",
@@ -384,7 +398,7 @@ const sections = {
   tools: {
     category: "工具",
     title: "内置工具",
-    intro: "点击卡片查看使用范围和提问示例。开关自动保存，从下一条消息起生效。",
+    intro: "开关自动保存，下条消息生效。",
   },
   care: {
     category: "主动感知",
@@ -451,11 +465,12 @@ export default function AiChatToolsPanel({
     if (tool.name === "propose_reschedule" && disabled("read_history"))
       return "需先开启「历史检索」";
   }
-  const matches = tools?.filter((tool) => {
-    if (
-      (tool.care ? "care" : tool.extension ? "extensions" : "tools") !== section
-    )
-      return false;
+  const items = tools?.filter(
+    (tool) =>
+      (tool.care ? "care" : tool.extension ? "extensions" : "tools") ===
+      section,
+  );
+  const matches = items?.filter((tool) => {
     const { name, label, description, care } = tool;
     return matchesCatalog(
       search,
@@ -467,6 +482,7 @@ export default function AiChatToolsPanel({
       care?.rule ?? "",
       care?.example ?? "",
       toolDetails[name]?.scope ?? "",
+      toolDetails[name]?.summary ?? "",
     );
   });
   const savingMessage = saving && (
@@ -487,14 +503,21 @@ export default function AiChatToolsPanel({
     </Alert>
   );
 
-  function renderGroup(group: keyof typeof toolGroups) {
-    const items = matches?.filter((tool) => tool.group === group);
-    if (!items?.length) return null;
-    const name = toolGroups[group];
+  function renderGroup(group: keyof typeof toolGroups | "plan" | "diary") {
+    const entries = matches?.filter(
+      (tool) => (tool.care?.source ?? tool.group) === group,
+    );
+    if (!entries?.length) return null;
+    const name =
+      group === "plan" || group === "diary"
+        ? sourceLabel(entries[0], personal)
+        : toolGroups[group];
+
     return (
       <Collapsible
         key={group + search.trim()}
         defaultOpen
+        data-group={group}
         className="ai-chat-catalog-group"
       >
         <h2>
@@ -504,17 +527,17 @@ export default function AiChatToolsPanel({
           >
             <Folder size={16} aria-hidden="true" />
             {name}
-            <Badge variant="secondary">{items.length}</Badge>
+            <span className="font-normal tabular-nums">{entries.length}</span>
             <ChevronDown size={14} aria-hidden="true" />
           </CollapsibleTrigger>
         </h2>
-        <CollapsibleContent>{renderList(items, name)}</CollapsibleContent>
+        <CollapsibleContent>{renderList(entries, name)}</CollapsibleContent>
       </Collapsible>
     );
   }
 
   function renderList(items: AiChatTool[], listLabel: string) {
-    const Heading = section === "tools" ? "h3" : "h2";
+    const Heading = section === "extensions" ? "h2" : "h3";
     return (
       <ul className="ai-chat-catalog" aria-label={listLabel}>
         {items.map((tool) => {
@@ -540,13 +563,8 @@ export default function AiChatToolsPanel({
                   }}
                 />
               }
-              icon={<Icon size={19} aria-hidden="true" />}
-              title={
-                <>
-                  <Heading>{label}</Heading>
-                  <code>{tool.care ? sourceLabel(tool, personal) : name}</code>
-                </>
-              }
+              icon={<Icon size={19} aria-hidden="true" data-tool={name} />}
+              title={<Heading>{label}</Heading>}
               toggle={
                 name === "compact_context" || name === "watchdog" ? (
                   <Badge variant="secondary">始终启用</Badge>
@@ -563,7 +581,9 @@ export default function AiChatToolsPanel({
                 )
               }
             >
-              <p id={`${headingId}-${name}`}>{description}</p>
+              <p id={`${headingId}-${name}`}>
+                {toolDetails[name]?.summary ?? description}
+              </p>
               {note && !(tool.care && paused) && <p>{note}</p>}
               {tool.extension?.name === "compact_context" && (
                 <p className="mt-2">跟随聊天模型 · 系统管理</p>
@@ -590,7 +610,11 @@ export default function AiChatToolsPanel({
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
         <h1 id={headingId}>{title}</h1>
-        <p>{intro}</p>
+        <p>
+          {section === "tools" && items
+            ? `已启用 ${items.filter(({ mode }) => mode !== "off").length} 项，共 ${items.length} 项 · 下条消息生效`
+            : intro}
+        </p>
         {section === "care" && paused && <p role="note">{paused}</p>}
         {!detail && savingMessage}
       </header>
@@ -601,6 +625,11 @@ export default function AiChatToolsPanel({
           <>
             {renderGroup("system")}
             {renderGroup("attachments")}
+          </>
+        ) : section === "care" ? (
+          <>
+            {renderGroup("plan")}
+            {renderGroup("diary")}
           </>
         ) : (
           renderList(matches, category + "列表")

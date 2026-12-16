@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
+import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
@@ -22,7 +23,7 @@ test("catalog search matches any visible field and ignores case and surrounding 
   assert.equal(matchesCatalog(".*", ...tool), false);
 });
 
-test("更多只渲染当前页，系统操作支持纵向导航与窄屏分类选择", async (t) => {
+test("更多默认显示系统操作分组和对应的四个横向标签，保留工具搜索", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -36,16 +37,23 @@ test("更多只渲染当前页，系统操作支持纵向导航与窄屏分类�
       schedule: { revision: 0 },
     }),
   );
-  assert.match(html, /aria-label="扩展配置"/);
-  assert.match(html, /系统操作<\/button>/);
-  assert.match(
-    html,
-    /<(?=[^>]*role="tablist")(?=[^>]*aria-orientation="vertical")[^>]*aria-label="系统操作分类"/,
+  const { document } = parseHTML(html);
+  const lists = document.querySelectorAll('[role="tablist"]');
+  assert.equal(lists.length, 1);
+  assert.equal(lists[0].getAttribute("aria-label"), "系统操作");
+  assert.notEqual(lists[0].getAttribute("aria-orientation"), "vertical");
+  assert.deepEqual(
+    Array.from(lists[0].querySelectorAll('[role="tab"]'), (el) =>
+      el.textContent.trim(),
+    ),
+    ["工具", "主动感知", "角色", "性格"],
   );
-  assert.match(
-    html,
-    /<button[^>]*role="combobox"[^>]*aria-label="系统操作分类"/,
-  );
+  const trigger = lists[0].previousElementSibling;
+  assert.equal(trigger.getAttribute("aria-haspopup"), "menu");
+  assert.equal(trigger.textContent.trim(), "系统操作");
+  assert.equal(trigger.getAttribute("aria-expanded"), "false");
+  assert.doesNotMatch(html, /返回聊天|四格计划，返回计划总览/);
+  assert.ok(document.querySelector('input[aria-label="搜索工具"]'));
   assert.match(html, /<h1[^>]*>内置工具<\/h1>/);
   assert.equal(html.match(/<h1\b/g)?.length, 1);
 });
@@ -72,7 +80,7 @@ test("系统能力按工具来源归类，搜索分类名和单个工具时隐�
     label,
     group,
     description: "",
-    mode: "off",
+    mode: name === "create_plan" ? "off" : "on_demand",
   }));
   const render = (search) =>
     renderToStaticMarkup(
@@ -85,28 +93,30 @@ test("系统能力按工具来源归类，搜索分类名和单个工具时隐�
       }),
     );
   const html = render("");
-  const lists = [
-    ...html.matchAll(/<ul[^>]*aria-label="([^"]+)"[^>]*>(.*?)<\/ul>/gs),
-  ];
+  const { document } = parseHTML(html);
   assert.deepEqual(
-    lists.map(([, name, cards]) => [
-      name,
-      ...Array.from(cards.matchAll(/<code>(.*?)<\/code>/g), (m) => m[1]),
+    Array.from(document.querySelectorAll("ul"), (list) => [
+      list.getAttribute("aria-label"),
+      ...Array.from(list.querySelectorAll("h3"), (el) => el.textContent),
     ]),
     [
       [
         "系统能力",
-        "read_plans",
-        "read_quit_summary",
-        "create_plan",
-        "propose_reschedule",
-        "read_history",
-        "new_tool",
+        "查看近期计划",
+        "查看戒烟进度",
+        "创建计划",
+        "计划改期草案",
+        "历史检索",
+        "新页面工具",
       ],
-      ["附件工具", "ls"],
+      ["附件工具", "列出附件"],
     ],
   );
+  assert.match(html, /已启用 6 项，共 7 项/);
+  assert.doesNotMatch(document.querySelector("ul").textContent, /create_plan/);
+  assert.match(render("直接新增"), /<h3>创建计划<\/h3>/);
   const filtered = render(" CREATE_Plan ");
+  assert.match(filtered, /已启用 6 项，共 7 项/);
   assert.match(filtered, /aria-label="系统能力".*<h3>创建计划<\/h3>/s);
   assert.doesNotMatch(filtered, /查看近期计划|附件工具/);
   assert.match(render("系统能力"), /新页面工具/);
@@ -158,7 +168,9 @@ test("MCP offers a single connection alongside batch editing", async (t) => {
     server: { middlewareMode: true, ws: false, watch: null },
   });
   t.after(() => vite.close());
-  const { default: Panel } = await vite.ssrLoadModule("/src/McpConfigPanel.tsx");
+  const { default: Panel } = await vite.ssrLoadModule(
+    "/src/McpConfigPanel.tsx",
+  );
   const html = renderToStaticMarkup(
     createElement(Panel, { visible: true, search: "" }),
   );

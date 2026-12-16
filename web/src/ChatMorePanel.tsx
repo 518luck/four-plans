@@ -1,3 +1,11 @@
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   InputGroup,
   InputGroupAddon,
@@ -7,12 +15,13 @@ import {
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import {
+  ChevronDown,
   Clock3,
   Plug,
   Puzzle,
   Radar,
   Search,
-  Settings,
+  SlidersHorizontal,
   Smile,
   Sparkles,
   UserRound,
@@ -26,7 +35,6 @@ import {
   useState,
   type Ref,
 } from "react";
-import SelectField from "./SelectField";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import AiChatToolsPanel, { useToolCatalog } from "./AiChatToolsPanel";
@@ -37,7 +45,7 @@ import ScheduledTasksPanel, {
 } from "./ScheduledTasksPanel";
 import type { MascotSettingsState } from "./useMascotSettings";
 
-const tabs = [
+const automationTabs = [
   { id: "mcp", name: "MCP", icon: Plug },
   { id: "skills", name: "技能", icon: Sparkles },
   { id: "extensions", name: "扩展", icon: Puzzle },
@@ -51,14 +59,23 @@ const systemTabs = [
   { id: "personalities", name: "性格", icon: Smile },
 ] as const;
 
-const systemOptions = systemTabs.map(({ id, name, icon }) => ({
-  value: id,
-  label: name,
-  Icon: icon,
-}));
+const groups = [
+  {
+    id: "system",
+    label: "系统操作",
+    icon: SlidersHorizontal,
+    tabs: systemTabs,
+  },
+  {
+    id: "automation",
+    label: "扩展与自动化",
+    icon: Puzzle,
+    tabs: automationTabs,
+  },
+] as const;
 
-type SystemTab = (typeof systemTabs)[number]["id"];
-export type ChatMoreTab = (typeof tabs)[number]["id"] | SystemTab;
+type Group = (typeof groups)[number];
+export type ChatMoreTab = Group["tabs"][number]["id"];
 
 export default function ChatMorePanel({
   visible,
@@ -79,8 +96,24 @@ export default function ChatMorePanel({
   selectedRoleId?: string;
   onUnauthorized: () => void;
 }) {
-  const [tab, setTab] = useState<ChatMoreTab>("tools");
-  useImperativeHandle(ref, () => setTab, []);
+  const [group, setGroup] = useState<Group>(groups[0]);
+  const [selections, setSelections] = useState<
+    Record<Group["id"], ChatMoreTab>
+  >({
+    system: "tools",
+    automation: "mcp",
+  });
+  const tab = selections[group.id];
+
+  function selectTab(id: ChatMoreTab) {
+    const target = groups.find((entry) =>
+      entry.tabs.some((item) => item.id === id),
+    )!;
+    setGroup(target);
+    setSelections((prev) => ({ ...prev, [target.id]: id }));
+  }
+
+  useImperativeHandle(ref, () => selectTab, []);
 
   const rolesVisible = visible && tab === "roles";
   useEffect(() => {
@@ -93,8 +126,6 @@ export default function ChatMorePanel({
     visible && ["tools", "care", "extensions"].includes(tab),
     onUnauthorized,
   );
-  const systemTab = systemTabs.find(({ id }) => id === tab);
-  const [lastSystemTab, setLastSystemTab] = useState<SystemTab>("tools");
   const [marketOpen, setMarketOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const [searches, setSearches] = useState({
@@ -112,7 +143,7 @@ export default function ChatMorePanel({
       ? "搜索 MCP 服务或工具"
       : tab === "skills"
         ? "搜索已添加的技能"
-        : `搜索${systemTab?.name ?? tabs.find(({ id }) => id === tab)?.name}`;
+        : `搜索${group.tabs.find(({ id }) => id === tab)?.name}`;
 
   function setSearch(value: string) {
     setSearches((current) => ({ ...current, [tab]: value }));
@@ -171,47 +202,65 @@ export default function ChatMorePanel({
       aria-label="更多"
     >
       <Tabs
-        value={systemTab ? "system" : tab}
+        value={tab}
         onValueChange={(next) => {
-          if (next === "system") return setTab(lastSystemTab);
-          if (systemTab) setLastSystemTab(systemTab.id);
-          const selected = tabs.find(({ id }) => id === next);
-          if (selected) setTab(selected.id);
+          const selected = group.tabs.find(({ id }) => id === next);
+          if (selected) selectTab(selected.id);
         }}
       >
         <div className="ai-chat-catalog-bar">
-          <TabsList
-            variant="line"
-            className="ai-chat-more-tabs relative"
-            aria-label="扩展配置"
-          >
-            <BaseTabs.Indicator className="ai-chat-more-indicator pointer-events-none absolute" />
-            {tabs.map(({ id, name, icon: Icon }) => (
-              <TabsTrigger key={id} value={id}>
-                <Icon aria-hidden="true" /> {name}
-              </TabsTrigger>
-            ))}
-            <TabsTrigger value="system">
-              <Settings aria-hidden="true" /> 系统操作
-            </TabsTrigger>
-          </TabsList>
-          {systemTab ? (
-            <div className="ai-chat-system-controls">
-              <SelectField
-                className="ai-chat-system-select"
-                aria-label="系统操作分类"
-                items={systemOptions}
-                value={systemTab.id}
-                onValueChange={setTab}
-              />
-              {searchField}
-            </div>
-          ) : (
-            tab !== "schedule" &&
+          <div className="ai-chat-more-navigation">
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <Button variant="ghost" className="ai-chat-more-picker" />
+                }
+              >
+                {group.label}
+                <ChevronDown aria-hidden="true" />
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                className="ai-chat-more-groups"
+                aria-label="切换功能分组"
+                sideOffset={6}
+              >
+                <DropdownMenuRadioGroup
+                  value={group.id}
+                  onValueChange={(next) => {
+                    const selected = groups.find(({ id }) => id === next);
+                    if (selected) setGroup(selected);
+                  }}
+                >
+                  {groups.map(({ id, label, icon: Icon }) => (
+                    <DropdownMenuRadioItem key={id} value={id} closeOnClick>
+                      <Icon aria-hidden="true" />
+                      {label}
+                    </DropdownMenuRadioItem>
+                  ))}
+                </DropdownMenuRadioGroup>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <TabsList
+              variant="line"
+              className="ai-chat-more-tabs relative"
+              aria-label={group.label}
+            >
+              <span className="pointer-events-none absolute inset-0 overflow-clip">
+                <BaseTabs.Indicator className="ai-chat-more-indicator absolute" />
+              </span>
+              {group.tabs.map(({ id, name, icon: Icon }) => (
+                <TabsTrigger key={id} value={id}>
+                  <Icon aria-hidden="true" /> {name}
+                </TabsTrigger>
+              ))}
+            </TabsList>
+          </div>
+          {tab !== "schedule" &&
             !(tab === "skills" && marketOpen) &&
-            searchField
-          )}
+            searchField}
         </div>
+        {toolPanel("tools")}
+        {toolPanel("care")}
         {toolPanel("extensions")}
         <TabsContent value="mcp" keepMounted>
           <McpConfigPanel
@@ -241,53 +290,26 @@ export default function ChatMorePanel({
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>
-        <TabsContent
-          value="system"
-          className="ai-chat-system-panel"
-          keepMounted
-        >
-          <Tabs
-            orientation="vertical"
-            value={systemTab?.id ?? lastSystemTab}
-            onValueChange={(next) => {
-              const selected = systemTabs.find(({ id }) => id === next);
-              if (selected) setTab(selected.id);
-            }}
-          >
-            <div className="ai-chat-system-bar">
-              <TabsList aria-label="系统操作分类" className="relative isolate">
-                <BaseTabs.Indicator className="ai-chat-system-indicator pointer-events-none absolute -z-10" />
-                {systemTabs.map(({ id, name, icon: Icon }) => (
-                  <TabsTrigger key={id} value={id}>
-                    <Icon aria-hidden="true" /> {name}
-                  </TabsTrigger>
-                ))}
-              </TabsList>
-            </div>
-            {toolPanel("tools")}
-            {toolPanel("care")}
-            <TabsContent value="roles" keepMounted>
-              <AiChatRolesPanel
-                visible={rolesVisible}
-                search={searches.roles}
-                roles={config.roles}
-                loadError={config.roleLoadError}
-                onRetry={config.reload}
-                onSave={config.saveRole}
-                onToggle={config.setRoleEnabled}
-                selectedRoleId={selectedRoleId}
-                onUnauthorized={onUnauthorized}
-              />
-            </TabsContent>
-            <TabsContent value="personalities">
-              {visible && tab === "personalities" && (
-                <MascotPersonalitiesPanel
-                  search={searches.personalities}
-                  config={config}
-                />
-              )}
-            </TabsContent>
-          </Tabs>
+        <TabsContent value="roles" keepMounted>
+          <AiChatRolesPanel
+            visible={rolesVisible}
+            search={searches.roles}
+            roles={config.roles}
+            loadError={config.roleLoadError}
+            onRetry={config.reload}
+            onSave={config.saveRole}
+            onToggle={config.setRoleEnabled}
+            selectedRoleId={selectedRoleId}
+            onUnauthorized={onUnauthorized}
+          />
+        </TabsContent>
+        <TabsContent value="personalities">
+          {visible && tab === "personalities" && (
+            <MascotPersonalitiesPanel
+              search={searches.personalities}
+              config={config}
+            />
+          )}
         </TabsContent>
       </Tabs>
     </section>
