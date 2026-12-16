@@ -69,8 +69,7 @@ export function LatestArticles({
         </a>
       </header>
       <p>
-        自动收录有检索方法、研究结果和作者结论的中文综述，核对 DOI 和 PubMed
-        记录。不同结局的证据确定性可能不同。
+        这里按发表日期收录研究综述。结论针对文中研究的人群和条件，不能直接用作个人健康建议。
       </p>
       {news === undefined && <p role="status">正在读取综述…</p>}
       {news && news.items.length > 0 && (
@@ -182,7 +181,7 @@ function ArchivePage({ name, count, open, onUnauthorized }: ArchiveProps) {
 
 export function HealthArchive(props: ArchiveProps) {
   return (
-    <Collapsible defaultOpen>
+    <Collapsible>
       <CollapsibleTrigger aria-label={props.name + "系统综述"}>
         <strong>系统综述</strong>
         <span>{props.count} 篇</span>

@@ -14,6 +14,8 @@ import {
   ChevronDown,
 } from "lucide-react";
 import Modal from "./Modal";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import { guideGroups, type Guide } from "./healthGuides";
 import {
   Collapsible,
   CollapsibleContent,
@@ -51,11 +53,16 @@ function Reader({
   back,
   onUnauthorized,
 }: ReadingProps & {
-  publication: Publication;
+  publication: Publication | Guide;
   cache: Cache;
   back: () => void;
 }) {
   const { url, label, entry, translation, archived } = publication;
+  const guide = "publisher" in publication ? publication : undefined;
+  const officialUrl =
+    translation === "self-care"
+      ? "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health"
+      : url;
   const [translated, setTranslated] = useState(!!translation);
   const version = translated && translation ? translation : url;
   const positions = useRef(new Map<string, number>());
@@ -112,10 +119,10 @@ function Reader({
           <ArrowLeft size={16} aria-hidden="true" /> 返回目录
         </button>
         <span>{label}</span>
-        {archived && (
+        {(archived || guide) && (
           <a
             className="health-disclosure"
-            href={archived.url}
+            href={officialUrl}
             target="_blank"
             rel="noreferrer"
           >
@@ -146,9 +153,28 @@ function Reader({
       >
         {translated && content && (
           <small className="health-translation-note">
-            中文译文 · 原文由美国 {translation === "self-care" ? "NIMH" : "CDC"}{" "}
+            站内译文 · 原文由美国 {translation === "self-care" ? "NIMH" : "CDC"}{" "}
             免费提供。译文仅供参考，引用不代表原机构推荐本应用。
           </small>
+        )}
+        {content && guide?.headings && (!translation || translated) && (
+          <nav className="health-guide-links" aria-label="直达章节">
+            {guide.headings.map((heading) => (
+              <button
+                type="button"
+                key={heading}
+                onClick={() => {
+                  const target = Array.from(
+                    article.current!.querySelectorAll("h2, h3"),
+                  ).find((el) => el.textContent?.trim() === heading);
+                  target?.scrollIntoView({ block: "start" });
+                }}
+              >
+                <ArrowDown size={14} aria-hidden="true" />
+                {heading}
+              </button>
+            ))}
+          </nav>
         )}
         {content ??
           (failed ? (
@@ -265,9 +291,9 @@ type DailyProps = ReadingProps & { today: string };
 
 export default function HealthReading({ today, onUnauthorized }: DailyProps) {
   const cache = useRef<Cache>(new Map());
-  const [showAll, setShowAll] = useState(false);
-  const directoryButton = useRef<HTMLButtonElement>(null);
-  const [selected, setSelected] = useState<Reading | Publication>();
+  const [view, setView] = useState("健康指南");
+  const directory = useRef<HTMLHeadingElement>(null);
+  const [selected, setSelected] = useState<Reading | Publication | Guide>();
   const [featured, ...picks] = dailyPicks(today);
   const FeaturedIcon = groupIcons[featured.group];
   const close = () => setSelected(undefined);
@@ -290,153 +316,221 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
     <section className="health-education" aria-label="循证健康知识库">
       <header>
         <h2>循证健康知识库</h2>
-        {news && <span>{reviewCount} 篇综述</span>}
-        <button
-          type="button"
-          className="health-disclosure"
-          ref={directoryButton}
-          onClick={() => setShowAll(!showAll)}
-        >
-          {showAll ? "返回选读" : "分类目录"}
-          <ChevronRight size={16} aria-hidden="true" />
-        </button>
-      </header>
-      {!showAll && (
-        <LatestArticles
-          news={news}
-          open={open}
-          browse={() => {
-            setShowAll(true);
-            directoryButton.current?.focus({ preventScroll: true });
-            directoryButton.current?.scrollIntoView({ block: "start" });
+        <ToggleGroup
+          variant="outline"
+          size="sm"
+          spacing={0}
+          value={[view]}
+          onValueChange={([key]) => {
+            if (key) setView(String(key));
           }}
-        />
-      )}
-      {!showAll && (
-        <header className="health-basic">
-          <h3>每日选读</h3>
-          <span>站内解读 · 基础读物共 {readingCount} 篇</span>
-        </header>
-      )}
-      {showAll ? (
+          aria-label="知识库内容"
+          className="ml-auto"
+        >
+          {["健康指南", "专题阅读", "研究资料"].map((name) => (
+            <ToggleGroupItem value={name} key={name}>
+              {name}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+      </header>
+      {view === "健康指南" && (
         <div className="health-directory">
-          {readingGroups.map(({ name, stories, publications }) => {
+          {guideGroups.map(({ name, guides }) => {
             const Icon = groupIcons[name];
             return (
               <section key={name} data-group={name}>
                 <h3>
                   <Icon size={17} aria-hidden="true" />
                   {name}
-                  <small>{news?.counts[name] ?? 0} 篇综述</small>
                 </h3>
-                {!!news?.counts[name] && (
-                  <HealthArchive
-                    key={news.checkedAt}
-                    name={name}
-                    count={news.counts[name]}
-                    open={open}
-                    onUnauthorized={onUnauthorized}
-                  />
-                )}
-                <Collapsible>
-                  <CollapsibleTrigger aria-label={name + "站内解读"}>
-                    <strong>站内解读</strong>
-                    <span>{stories.length} 篇</span>
-                    <ChevronDown size={15} aria-hidden="true" />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    {stories.map((story) => (
-                      <button
-                        type="button"
-                        key={story.title}
-                        onClick={() => setSelected(story)}
-                      >
-                        <strong>{healthLabels[story.kind]}</strong>
-                        <span>{story.title}</span>
-                        <ChevronRight size={15} aria-hidden="true" />
-                      </button>
-                    ))}
-                  </CollapsibleContent>
-                </Collapsible>
-                <Collapsible>
-                  <CollapsibleTrigger aria-label={name + "延伸阅读"}>
-                    <strong>延伸阅读</strong>
-                    <span>{publications.length} 篇</span>
-                    <ChevronDown size={15} aria-hidden="true" />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    {publications.map((publication) => (
-                      <button
-                        type="button"
-                        key={publication.url}
-                        onClick={() => setSelected(publication)}
-                      >
-                        <strong>
-                          {publication.translation ? "中 / 英" : "中文"}
-                        </strong>
-                        <span>{publication.label}</span>
-                        <ChevronRight size={15} aria-hidden="true" />
-                      </button>
-                    ))}
-                  </CollapsibleContent>
-                </Collapsible>
+                {guides.map((item) => (
+                  <button
+                    className="health-guide"
+                    type="button"
+                    key={item.kind}
+                    onClick={() => setSelected(item)}
+                  >
+                    <strong>{healthLabels[item.kind]}</strong>
+                    <span>{item.question}</span>
+                    <small>
+                      {item.publisher} ·{" "}
+                      {item.translation ? "站内译文" : "原文"}
+                    </small>
+                    <ChevronRight size={15} aria-hidden="true" />
+                  </button>
+                ))}
               </section>
             );
           })}
         </div>
-      ) : (
-        <div className="health-picks">
-          <button
-            type="button"
-            className="health-feature"
-            onClick={() => setSelected(featured)}
-          >
-            <span>
-              <FeaturedIcon size={17} aria-hidden="true" />
-              {healthLabels[featured.kind]}
-            </span>
-            <strong>{featured.title}</strong>
-            <span>
-              阅读专题
-              <ArrowRight size={16} aria-hidden="true" />
-            </span>
-          </button>
-          <div className="health-pick-list">
-            {picks.map((story) => {
-              const { group } = story;
-              const Icon = groupIcons[group];
+      )}
+      {view === "研究资料" && (
+        <>
+          <LatestArticles
+            news={news}
+            open={open}
+            browse={() => {
+              directory.current?.focus();
+              directory.current?.scrollIntoView({ block: "start" });
+            }}
+          />
+          {reviewCount > 0 && (
+            <>
+              <h3 ref={directory} tabIndex={-1}>
+                分类目录 · {reviewCount} 篇综述
+              </h3>
+              <div className="health-directory">
+                {readingGroups.map(({ name }) => {
+                  const Icon = groupIcons[name];
+                  return (
+                    <section key={name} data-group={name}>
+                      <h3>
+                        <Icon size={17} aria-hidden="true" />
+                        {name}
+                      </h3>
+                      {news?.counts[name] ? (
+                        <HealthArchive
+                          key={news.checkedAt}
+                          name={name}
+                          count={news.counts[name]}
+                          open={open}
+                          onUnauthorized={onUnauthorized}
+                        />
+                      ) : (
+                        <p>暂无综述</p>
+                      )}
+                    </section>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </>
+      )}
+      {view === "专题阅读" && (
+        <>
+          <header className="health-basic">
+            <h3>分类目录</h3>
+            <span>站内解读和延伸阅读共 {readingCount} 篇</span>
+          </header>
+          <div className="health-directory">
+            {readingGroups.map(({ name, stories, publications }) => {
+              const Icon = groupIcons[name];
               return (
-                <button
-                  key={group}
-                  type="button"
-                  data-group={group}
-                  onClick={() => setSelected(story)}
-                >
-                  <span>
-                    <Icon size={20} aria-hidden="true" />
-                  </span>
-                  <strong>{healthLabels[story.kind]}</strong>
-                  <span>{story.title}</span>
-                  <ChevronRight size={16} aria-hidden="true" />
-                </button>
+                <section key={name} data-group={name}>
+                  <h3>
+                    <Icon size={17} aria-hidden="true" />
+                    {name}
+                  </h3>
+                  <Collapsible>
+                    <CollapsibleTrigger aria-label={name + "站内解读"}>
+                      <strong>站内解读</strong>
+                      <span>{stories.length} 篇</span>
+                      <ChevronDown size={15} aria-hidden="true" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      {stories.map((story) => (
+                        <button
+                          type="button"
+                          key={story.title}
+                          onClick={() => setSelected(story)}
+                        >
+                          <strong>{healthLabels[story.kind]}</strong>
+                          <span>{story.title}</span>
+                          <ChevronRight size={15} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </CollapsibleContent>
+                  </Collapsible>
+                  <Collapsible>
+                    <CollapsibleTrigger aria-label={name + "延伸阅读"}>
+                      <strong>延伸阅读</strong>
+                      <span>{publications.length} 篇</span>
+                      <ChevronDown size={15} aria-hidden="true" />
+                    </CollapsibleTrigger>
+                    <CollapsibleContent>
+                      {publications.map((publication) => (
+                        <button
+                          type="button"
+                          key={publication.url}
+                          onClick={() => setSelected(publication)}
+                        >
+                          <strong>
+                            {publication.translation ? "中 / 英" : "中文"}
+                          </strong>
+                          <span>{publication.label}</span>
+                          <ChevronRight size={15} aria-hidden="true" />
+                        </button>
+                      ))}
+                    </CollapsibleContent>
+                  </Collapsible>
+                </section>
               );
             })}
           </div>
-        </div>
+          <header className="health-basic">
+            <h3>每日选读</h3>
+            <span>站内解读</span>
+          </header>
+          <div className="health-picks">
+            <button
+              type="button"
+              className="health-feature"
+              onClick={() => setSelected(featured)}
+            >
+              <span>
+                <FeaturedIcon size={17} aria-hidden="true" />
+                {healthLabels[featured.kind]}
+              </span>
+              <strong>{featured.title}</strong>
+              <span>
+                阅读专题
+                <ArrowRight size={16} aria-hidden="true" />
+              </span>
+            </button>
+            <div className="health-pick-list">
+              {picks.map((story) => {
+                const { group } = story;
+                const Icon = groupIcons[group];
+                return (
+                  <button
+                    key={group}
+                    type="button"
+                    data-group={group}
+                    onClick={() => setSelected(story)}
+                  >
+                    <span>
+                      <Icon size={20} aria-hidden="true" />
+                    </span>
+                    <strong>{healthLabels[story.kind]}</strong>
+                    <span>{story.title}</span>
+                    <ChevronRight size={16} aria-hidden="true" />
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        </>
       )}
       {selected && (
         <Modal
           title={
-            "kind" in selected
-              ? healthLabels[selected.kind] + " · 站内解读"
-              : selected.archived
-                ? selected.archived.category + " · 系统综述"
-                : "延伸阅读"
+            "publisher" in selected
+              ? healthLabels[selected.kind] +
+                " · " +
+                selected.publisher +
+                (selected.translation ? " · 站内译文" : " · 原文")
+              : "kind" in selected
+                ? healthLabels[selected.kind] + " · 站内解读"
+                : selected.archived
+                  ? selected.archived.category + " · 系统综述"
+                  : "延伸阅读"
           }
           wide
           onClose={close}
         >
-          {"kind" in selected ? (
+          {"sections" in selected ? (
             <Chapter
               story={selected}
               cache={cache.current}

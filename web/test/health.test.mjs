@@ -1,3 +1,4 @@
+import { guideGroups } from "../src/healthGuides.ts";
 import {
   readingCount,
   readingGroups,
@@ -354,4 +355,41 @@ test("daily picks change across New Year, covering all articles in each group be
     assert.equal(series[0], series[stories.length]);
     assert.notEqual(series[0], series[1]);
   });
+});
+
+test("the twelve guides lead to institutional documents, independently of research updates", async () => {
+  const guides = guideGroups.flatMap((group) => group.guides);
+  for (const { name, guides } of guideGroups)
+    assert.deepEqual(
+      guides.map((guide) => guide.kind),
+      healthGroups[name],
+    );
+  const [sleep, diet] = guides;
+  assert.equal(sleep.url, "https://www.cdc.gov/sleep/about/index.html");
+  assert.ok(sleep.headings.includes("怎样才能睡得更好？"));
+  assert.equal(
+    diet.url,
+    "https://www.who.int/zh/news-room/fact-sheets/detail/healthy-diet",
+  );
+  assert.ok(diet.headings.includes("世卫组织关于健康饮食的指导"));
+  for (const { kind, url, entry, translation, headings } of guides) {
+    if (entry) {
+      assert.equal(url, handbook);
+      assert.ok(healthLibrary[kind].topics.some(([id]) => id === entry));
+    } else if (translation) {
+      const text = await readFile(
+        new URL("../src/health-zh/" + translation + ".md", import.meta.url),
+        "utf8",
+      );
+      const titles = text
+        .split("\n")
+        .filter((line) => /^##+ /.test(line))
+        .map((line) => line.replace(/^##+ /, ""));
+      for (const heading of headings)
+        assert.ok(titles.includes(heading), heading);
+    } else {
+      assert.ok(chineseOriginals.has(url));
+      assert.equal(new URL(url).hostname, "www.who.int");
+    }
+  }
 });
