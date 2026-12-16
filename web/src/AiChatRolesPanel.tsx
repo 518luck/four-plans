@@ -49,6 +49,7 @@ export default function AiChatRolesPanel({
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [saving, setSaving] = useState(false);
+  if (!visible) return null;
   const matches = roles?.filter(({ name, description, instructions }) =>
     matchesCatalog(search, name, description || instructions),
   );
@@ -114,7 +115,7 @@ export default function AiChatRolesPanel({
           <Plus data-icon="inline-start" aria-hidden="true" /> 创建角色
         </Button>
       </header>
-      {visible && draft && (
+      {draft && (
         <Modal
           title={draft.id ? "编辑角色" : "创建角色"}
           onClose={() => {

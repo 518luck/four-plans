@@ -300,7 +300,8 @@ export default function AiChatPage({
     observer.observe(el);
     return () => observer.disconnect();
   }, [traceVisible]);
-  const [moreTab, setMoreTab] = useState<ChatMoreTab>("tools");
+  const openMoreTab = useRef<(tab: ChatMoreTab) => void>(null);
+  const [viewingMascotRoles, setViewingMascotRoles] = useState(false);
   const [scheduledTaskId, setScheduledTaskId] = useState<string>();
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const [roleSpace, setRoleSpace] = useState<AiChatSpace>("chat");
@@ -309,8 +310,6 @@ export default function AiChatPage({
   const [diaryOpened, setDiaryOpened] = useState(false);
   const inConversation = section === "chat" || section === "mascot";
   const space = section === "mascot" ? "mascot" : "chat";
-  const viewingMascotRoles =
-    section === "more" && moreTab === "roles" && roleSpace === "mascot";
   const showDiary = section === "diary";
   const { roles, roleLoadError } = config;
   const chatHistory = useChatHistory("chat", onUnauthorized);
@@ -443,7 +442,7 @@ export default function AiChatPage({
     if (destination.section === "schedule") {
       setScheduledTaskId(destination.taskId);
       setScheduleRevision((n) => n + 1);
-      setMoreTab("schedule");
+      openMoreTab.current?.("schedule");
     } else if (destination.section !== "chat") setAssistantOpen(true);
     setVoiceProviderId(
       destination.section === "assistant-config"
@@ -544,7 +543,7 @@ export default function AiChatPage({
   }
 
   function openRoleCatalog() {
-    setMoreTab("roles");
+    openMoreTab.current?.("roles");
     openSection("more");
   }
 
@@ -1344,7 +1343,7 @@ export default function AiChatPage({
               active={showDiary}
               mascotName={mascotName}
               onSchedule={() => {
-                setMoreTab("schedule");
+                openMoreTab.current?.("schedule");
                 setScheduledTaskId("mascot-diary");
                 openSection("more");
               }}
@@ -1354,8 +1353,10 @@ export default function AiChatPage({
         )}
         <ChatMorePanel
           visible={section === "more"}
-          tab={moreTab}
-          onTabChange={setMoreTab}
+          ref={openMoreTab}
+          onMascotRolesVisible={
+            roleSpace === "mascot" ? setViewingMascotRoles : undefined
+          }
           config={config}
           mascotName={mascotName}
           schedule={{
@@ -1372,7 +1373,7 @@ export default function AiChatPage({
             onChatUpdated: chatHistory.refresh,
           }}
           selectedRoleId={
-            viewingMascotRoles
+            roleSpace === "mascot"
               ? (config.settings?.mascotPersona ?? mascotConversation?.persona)
               : persona
           }

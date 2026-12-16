@@ -19,7 +19,13 @@ import {
   Wrench,
   X,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import {
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+} from "react";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import AiChatToolsPanel, { useToolCatalog } from "./AiChatToolsPanel";
@@ -49,8 +55,8 @@ export type ChatMoreTab = (typeof tabs)[number]["id"] | SystemTab;
 
 export default function ChatMorePanel({
   visible,
-  tab,
-  onTabChange,
+  ref,
+  onMascotRolesVisible,
   config,
   mascotName,
   schedule,
@@ -58,14 +64,24 @@ export default function ChatMorePanel({
   onUnauthorized,
 }: {
   visible: boolean;
-  tab: ChatMoreTab;
-  onTabChange: (tab: ChatMoreTab) => void;
+  ref: Ref<(tab: ChatMoreTab) => void>;
+  onMascotRolesVisible?: (visible: boolean) => void;
   config: MascotSettingsState;
   mascotName: string;
   schedule: ScheduleNavigation;
   selectedRoleId?: string;
   onUnauthorized: () => void;
 }) {
+  const [tab, setTab] = useState<ChatMoreTab>("tools");
+  useImperativeHandle(ref, () => setTab, []);
+
+  const rolesVisible = visible && tab === "roles";
+  useEffect(() => {
+    if (!rolesVisible || !onMascotRolesVisible) return;
+    onMascotRolesVisible(true);
+    return () => onMascotRolesVisible(false);
+  }, [rolesVisible, onMascotRolesVisible]);
+
   const catalog = useToolCatalog(
     visible && ["tools", "care", "extensions"].includes(tab),
     onUnauthorized,
@@ -150,18 +166,19 @@ export default function ChatMorePanel({
       <Tabs
         value={systemTab ? "system" : tab}
         onValueChange={(next) => {
-          if (next === "system") return onTabChange(lastSystemTab);
+          if (next === "system") return setTab(lastSystemTab);
           if (systemTab) setLastSystemTab(systemTab.id);
           const selected = tabs.find(({ id }) => id === next);
-          if (selected) onTabChange(selected.id);
+          if (selected) setTab(selected.id);
         }}
       >
         <div className="ai-chat-catalog-bar">
           <TabsList
             variant="line"
-            className="ai-chat-more-tabs"
+            className="ai-chat-more-tabs relative"
             aria-label="扩展配置"
           >
+            <BaseTabs.Indicator className="ai-chat-more-indicator pointer-events-none absolute" />
             {tabs.map(({ id, name, icon: Icon }) => (
               <TabsTrigger key={id} value={id}>
                 <Icon aria-hidden="true" /> {name}
@@ -214,7 +231,7 @@ export default function ChatMorePanel({
             value={systemTab?.id ?? lastSystemTab}
             onValueChange={(next) => {
               const selected = systemTabs.find(({ id }) => id === next);
-              if (selected) onTabChange(selected.id);
+              if (selected) setTab(selected.id);
             }}
           >
             <div className="ai-chat-system-bar">
@@ -232,7 +249,7 @@ export default function ChatMorePanel({
             {toolPanel("care")}
             <TabsContent value="roles" keepMounted>
               <AiChatRolesPanel
-                visible={visible && tab === "roles"}
+                visible={rolesVisible}
                 search={searches.roles}
                 roles={config.roles}
                 loadError={config.roleLoadError}

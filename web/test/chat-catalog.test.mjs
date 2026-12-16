@@ -22,6 +22,26 @@ test("catalog search matches any visible field and ignores case and surrounding 
   assert.equal(matchesCatalog(".*", ...tool), false);
 });
 
+test("更多只渲染当前标签内容，保留两级导航", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: More } = await vite.ssrLoadModule("/src/ChatMorePanel.tsx");
+  const html = renderToStaticMarkup(
+    createElement(More, {
+      visible: true,
+      config: { roles: [], settings: null },
+      schedule: { revision: 0 },
+    }),
+  );
+  assert.match(html, /aria-label="扩展配置"/);
+  assert.match(html, /aria-label="系统配置"/);
+  assert.match(html, /<h1[^>]*>内置工具<\/h1>/);
+  assert.equal(html.match(/<h1\b/g)?.length, 1);
+});
+
 test("role cards show the saved selection beside the name and keep editing separate from the switch", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),

@@ -152,7 +152,7 @@ export default function ScheduledTasksPanel({
     action: "run" | "toggle" | "delete";
   }>();
   const details = useRef<HTMLElement>(null);
-  const rows = data ? listRows(data, mascotName) : [];
+  const rows = visible && data ? listRows(data, mascotName) : [];
   const selected = rows.find((item) => item.id === selectedId);
   const task = selected?.task;
   const busy = Boolean(pending || task?.lastStatus === "running");
@@ -210,6 +210,8 @@ export default function ScheduledTasksPanel({
   useEffect(() => {
     if (visible && selected) details.current?.focus();
   }, [visible, selected?.id]);
+
+  if (!visible) return null;
 
   function closeDetails() {
     onSelect(undefined);
@@ -582,14 +584,12 @@ export default function ScheduledTasksPanel({
                     )}
                   </Button>
                 </div>
-                {visible && (
-                  <ScheduledRunHistory
-                    key={`${task.lastRunId}-${task.lastStatus}-${navigation.revision}`}
-                    task={task}
-                    onOpenChat={onOpenChat}
-                    onUnauthorized={onUnauthorized}
-                  />
-                )}
+                <ScheduledRunHistory
+                  key={`${task.lastRunId}-${task.lastStatus}-${navigation.revision}`}
+                  task={task}
+                  onOpenChat={onOpenChat}
+                  onUnauthorized={onUnauthorized}
+                />
               </>
             ) : pending?.id === selected.id &&
               pending.action === "run" &&
@@ -598,18 +598,16 @@ export default function ScheduledTasksPanel({
                 <Spinner /> 正在写日记…
               </p>
             ) : (
-              visible && (
-                <DiaryScheduleDetails
-                  schedule={data.diary}
-                  onOpenDiary={onOpenDiary}
-                  onUnauthorized={onUnauthorized}
-                />
-              )
+              <DiaryScheduleDetails
+                schedule={data.diary}
+                onOpenDiary={onOpenDiary}
+                onUnauthorized={onUnauthorized}
+              />
             )}
           </div>
         </aside>
       )}
-      {visible && editor && (
+      {editor && (
         <ScheduledTaskEditor
           task={editor === "create" ? undefined : editor}
           mascotName={mascotName}
@@ -620,7 +618,7 @@ export default function ScheduledTasksPanel({
           onUnauthorized={onUnauthorized}
         />
       )}
-      {visible && deleting && (
+      {deleting && (
         <ConfirmDialog
           title={`删除「${deleting.name}」？`}
           description="任务和运行记录将被删除。已经生成的聊天会保留。"

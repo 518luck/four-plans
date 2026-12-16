@@ -401,6 +401,7 @@ export default function AiChatToolsPanel({
     save,
   } = catalog;
   const [detailName, setDetailName] = useState<string>();
+  if (!visible) return null;
   const detail = tools?.find((t) => t.name === detailName);
   const { category, title, intro } = sections[section];
   const personal = config.settings?.personalDiaryAccess === true;
@@ -547,7 +548,7 @@ export default function AiChatToolsPanel({
       ) : (
         matches && <ChatCatalogNoResults />
       )}
-      {visible && detail && (
+      {detail && (
         <ToolDetails
           tool={detail}
           personal={personal}

@@ -47,14 +47,6 @@ export default function McpConfigPanel({
     () => visible && config && pendingMcpConnections(config, catalog),
     [visible, config, catalog],
   );
-  const servers = config && searchMcpServers(config, search, catalog);
-  // 刷新后原搜索词可能不再匹配，详情仍应保持打开。
-  const detail =
-    editor?.kind === "server" && editor.name && config
-      ? searchMcpServers(config, "", catalog).find(
-          ({ name }) => name === editor.name,
-        )
-      : undefined;
 
   useEffect(() => {
     if (!visible || config) return;
@@ -99,6 +91,17 @@ export default function McpConfigPanel({
       });
     return () => controller.abort();
   }, [visible, pending, onUnauthorized]);
+
+  if (!visible) return null;
+
+  const servers = config && searchMcpServers(config, search, catalog);
+  // 刷新后原搜索词可能不再匹配，详情仍应保持打开。
+  const detail =
+    editor?.kind === "server" && editor.name && config
+      ? searchMcpServers(config, "", catalog).find(
+          ({ name }) => name === editor.name,
+        )
+      : undefined;
 
   function refreshServer(name: string) {
     setCatalog((current) => {
@@ -148,11 +151,7 @@ export default function McpConfigPanel({
   }
 
   return (
-    <section
-      id="ai-chat-mcp"
-      aria-labelledby="mcp-config-title"
-      hidden={!visible}
-    >
+    <section id="ai-chat-mcp" aria-labelledby="mcp-config-title">
       <header className="ai-chat-catalog-heading">
         <h1 id="mcp-config-title">MCP 服务</h1>
         <p>点击服务卡片编辑连接、抓取和选择工具。</p>
@@ -235,7 +234,7 @@ export default function McpConfigPanel({
           </Empty>
         )
       )}
-      {visible && config && editor?.kind === "json" && (
+      {config && editor?.kind === "json" && (
         <McpJsonEditor
           config={config}
           saving={saving}
@@ -244,7 +243,7 @@ export default function McpConfigPanel({
           onApply={save}
         />
       )}
-      {visible && config && editor?.kind === "server" && (
+      {config && editor?.kind === "server" && (
         <McpServerEditor
           key={reload}
           config={config}

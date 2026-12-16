@@ -70,6 +70,7 @@ export default function AiChatSkillsPanel({
   const [target, setTarget] = useState<SkillPreviewTarget | null>(null);
   const [draft, setDraft] = useState<AiChatSkillInput | null>(null);
   const [saving, setSaving] = useState<SkillAction | null>(null);
+  if (!visible) return null;
   const matches = skills?.filter(({ name, description }) =>
     matchesCatalog(search, name, description),
   );
@@ -171,14 +172,14 @@ export default function AiChatSkillsPanel({
   }
 
   if (marketOpen && skills)
-    return visible ? (
+    return (
       <SkillDiscovery
         skills={skills}
         onClose={() => setMarketOpen(false)}
         onUnauthorized={onUnauthorized}
         onImported={(saved) => applySkill("导入", saved)}
       />
-    ) : null;
+    );
 
   return (
     <section aria-labelledby={headingId}>
@@ -242,7 +243,7 @@ export default function AiChatSkillsPanel({
           </Button>
         </div>
       </header>
-      {visible && target && skills && (
+      {target && skills && (
         <SkillPreview
           target={target}
           skills={skills}
@@ -259,7 +260,7 @@ export default function AiChatSkillsPanel({
           }}
         />
       )}
-      {visible && draft && (
+      {draft && (
         <Modal title="创建技能" onClose={closeEditor} wide>
           <form
             className="editor-form"
