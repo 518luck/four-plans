@@ -26,6 +26,7 @@ import {
   useState,
   type Ref,
 } from "react";
+import SelectField from "./SelectField";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import AiChatToolsPanel, { useToolCatalog } from "./AiChatToolsPanel";
@@ -49,6 +50,12 @@ const systemTabs = [
   { id: "roles", name: "角色", icon: UserRound },
   { id: "personalities", name: "性格", icon: Smile },
 ] as const;
+
+const systemOptions = systemTabs.map(({ id, name, icon }) => ({
+  value: id,
+  label: name,
+  Icon: icon,
+}));
 
 type SystemTab = (typeof systemTabs)[number]["id"];
 export type ChatMoreTab = (typeof tabs)[number]["id"] | SystemTab;
@@ -185,13 +192,25 @@ export default function ChatMorePanel({
               </TabsTrigger>
             ))}
             <TabsTrigger value="system">
-              <Settings aria-hidden="true" /> 系统
+              <Settings aria-hidden="true" /> 系统操作
             </TabsTrigger>
           </TabsList>
-          {!systemTab &&
+          {systemTab ? (
+            <div className="ai-chat-system-controls">
+              <SelectField
+                className="ai-chat-system-select"
+                aria-label="系统操作分类"
+                items={systemOptions}
+                value={systemTab.id}
+                onValueChange={setTab}
+              />
+              {searchField}
+            </div>
+          ) : (
             tab !== "schedule" &&
             !(tab === "skills" && marketOpen) &&
-            searchField}
+            searchField
+          )}
         </div>
         {toolPanel("extensions")}
         <TabsContent value="mcp" keepMounted>
@@ -228,6 +247,7 @@ export default function ChatMorePanel({
           keepMounted
         >
           <Tabs
+            orientation="vertical"
             value={systemTab?.id ?? lastSystemTab}
             onValueChange={(next) => {
               const selected = systemTabs.find(({ id }) => id === next);
@@ -235,15 +255,14 @@ export default function ChatMorePanel({
             }}
           >
             <div className="ai-chat-system-bar">
-              <TabsList aria-label="系统配置" className="relative isolate">
-                <BaseTabs.Indicator className="ai-chat-system-indicator pointer-events-none absolute -z-10 border border-transparent bg-background shadow-sm dark:border-input dark:bg-input/30" />
+              <TabsList aria-label="系统操作分类" className="relative isolate">
+                <BaseTabs.Indicator className="ai-chat-system-indicator pointer-events-none absolute -z-10" />
                 {systemTabs.map(({ id, name, icon: Icon }) => (
                   <TabsTrigger key={id} value={id}>
                     <Icon aria-hidden="true" /> {name}
                   </TabsTrigger>
                 ))}
               </TabsList>
-              {systemTab && searchField}
             </div>
             {toolPanel("tools")}
             {toolPanel("care")}

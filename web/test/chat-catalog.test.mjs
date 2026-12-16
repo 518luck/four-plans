@@ -22,7 +22,7 @@ test("catalog search matches any visible field and ignores case and surrounding 
   assert.equal(matchesCatalog(".*", ...tool), false);
 });
 
-test("更多只渲染当前标签内容，保留两级导航", async (t) => {
+test("更多只渲染当前页，系统操作支持纵向导航与窄屏分类选择", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -37,7 +37,15 @@ test("更多只渲染当前标签内容，保留两级导航", async (t) => {
     }),
   );
   assert.match(html, /aria-label="扩展配置"/);
-  assert.match(html, /aria-label="系统配置"/);
+  assert.match(html, /系统操作<\/button>/);
+  assert.match(
+    html,
+    /<(?=[^>]*role="tablist")(?=[^>]*aria-orientation="vertical")[^>]*aria-label="系统操作分类"/,
+  );
+  assert.match(
+    html,
+    /<button[^>]*role="combobox"[^>]*aria-label="系统操作分类"/,
+  );
   assert.match(html, /<h1[^>]*>内置工具<\/h1>/);
   assert.equal(html.match(/<h1\b/g)?.length, 1);
 });
