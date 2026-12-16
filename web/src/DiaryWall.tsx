@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import {
@@ -116,9 +117,7 @@ export default function DiaryWall({
           </Button>
         </p>
       ) : !entries ? (
-        <p className="mascot-diary-status" role="status">
-          正在读取便签…
-        </p>
+        <PageLoading>正在读取便签…</PageLoading>
       ) : entries.length === 0 ? (
         <div className="diary-empty">
           <PenLine size={24} strokeWidth={1.4} aria-hidden="true" />

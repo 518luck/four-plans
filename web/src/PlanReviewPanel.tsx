@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { Button } from "@/components/ui/button";
 import { useState } from "react";
 import type {
@@ -48,14 +49,14 @@ export default function PlanReviewPanel({
   return (
     <div className="plan-page trash-page gap-4">
       <h1>回收站</h1>
-      {!board ? (
+      {!board && !offline ? (
+        <PageLoading>正在读取计划…</PageLoading>
+      ) : !board ? (
         <div className="plan-empty-state" role="status">
-          <p>{offline ? "暂时无法读取计划。" : "正在读取计划…"}</p>
-          {offline && (
-            <Button variant="outline" onClick={onRetry}>
-              重新连接
-            </Button>
-          )}
+          <p>暂时无法读取计划。</p>
+          <Button variant="outline" onClick={onRetry}>
+            重新连接
+          </Button>
         </div>
       ) : (
         <TrashPlanList

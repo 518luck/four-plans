@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { useId, useState } from "react";
 import { Check, RotateCcw } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -103,9 +104,7 @@ export default function MascotPersonalitiesPanel({
           </Button>
         </p>
       ) : !settings ? (
-        <p className="ai-chat-catalog-message" role="status">
-          正在加载性格…
-        </p>
+        <PageLoading>正在加载性格…</PageLoading>
       ) : matches.length ? (
         <ul className="ai-chat-catalog" aria-label="系统性格">
           {matches.map(({ value, label, Icon, voice, proactive }) => (

@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -20,7 +21,6 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import { Spinner } from "@/components/ui/spinner";
 import { cn } from "cn";
 import {
   Pencil,
@@ -241,16 +241,14 @@ export default function TaskTagManagement({
             )}
           </div>
         </header>
-        {!matches.length ? (
+        {!tags && !offline ? (
+          <PageLoading>正在读取标签…</PageLoading>
+        ) : !matches.length ? (
           <Empty className="task-tag-collection-empty">
             <EmptyHeader role="status">
               <EmptyMedia variant="icon">
                 {!tags ? (
-                  unavailable ? (
-                    <WifiOff aria-hidden="true" />
-                  ) : (
-                    <Spinner aria-hidden="true" />
-                  )
+                  <WifiOff aria-hidden="true" />
                 ) : tags.length ? (
                   <Search aria-hidden="true" />
                 ) : (
@@ -259,9 +257,7 @@ export default function TaskTagManagement({
               </EmptyMedia>
               <EmptyTitle>
                 {!tags
-                  ? unavailable
-                    ? "暂时无法读取标签"
-                    : "正在读取标签…"
+                  ? "暂时无法读取标签"
                   : tags.length
                     ? "没有匹配的标签"
                     : "还没有标签"}

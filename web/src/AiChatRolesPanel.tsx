@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -210,9 +211,7 @@ export default function AiChatRolesPanel({
           </Button>
         </p>
       ) : !roles ? (
-        <p className="ai-chat-catalog-message" role="status">
-          正在加载角色…
-        </p>
+        <PageLoading>正在加载角色…</PageLoading>
       ) : matches?.length ? (
         groups.map(({ name, items }) => {
           if (!items?.length) return null;

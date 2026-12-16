@@ -1,3 +1,4 @@
+import PageLoading, { BrandMark } from "./PageLoading";
 import NumberFlow from "@number-flow/react";
 import { beijingDate } from "../../shared/planDates.mts";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
@@ -189,19 +190,13 @@ const LifeMapPage = lazy(() => import("./LifeMapPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
 
-function SceneryLoading() {
-  return (
-    <div className="statistics-loading" role="status">
-      正在打开素材库…
-    </div>
-  );
-}
+const sceneryLoading = <PageLoading>正在打开素材库…</PageLoading>;
 
 function SceneryLibrary(props: ComponentProps<typeof LazySceneryLibrary>) {
   // Commit navigation first. The deferred render can yield while loading the
   // album without waiting for Suspense to retire a newly mounted fallback.
   const Library = useDeferredValue(LazySceneryLibrary, null);
-  return Library ? <Library {...props} /> : <SceneryLoading />;
+  return Library ? <Library {...props} /> : sceneryLoading;
 }
 
 function ThemeToggle({
@@ -263,14 +258,7 @@ function Brand({
   );
   return (
     <div className="brand">
-      {mascot ?? (
-        <span className="brand-mark" aria-hidden="true">
-          <i />
-          <i />
-          <i />
-          <i />
-        </span>
-      )}
+      {mascot ?? <BrandMark />}
       {onResetView ? (
         <Button
           variant="ghost"
@@ -1116,17 +1104,14 @@ export default function App() {
     return (
       <div className="loading-page">
         {themeToggle}
-        <Brand />
         {initialError ? (
           <>
+            <Brand />
             <p role="alert">{initialError}</p>
             <Button onClick={() => void bootstrap()}>重新连接</Button>
           </>
         ) : (
-          <>
-            <LoaderCircle className="spin" />
-            <p>正在打开你的计划…</p>
-          </>
+          <PageLoading>正在打开你的计划…</PageLoading>
         )}
       </div>
     );
@@ -1290,6 +1275,7 @@ export default function App() {
     );
   }
 
+  const pageLoading = <PageLoading>正在打开{pageTitle}…</PageLoading>;
   return (
     <div className={view === "chat" ? "app-shell is-ai-chat" : "app-shell"}>
       <SidebarQuickRail
@@ -1422,13 +1408,7 @@ export default function App() {
           )}
           {personalDiaryOpened && (
             <div className="personal-diary-wrap" hidden={view !== "diary"}>
-              <LazySection
-                fallback={
-                  <div className="statistics-loading" role="status">
-                    正在打开我的日记…
-                  </div>
-                }
-              >
+              <LazySection fallback={pageLoading}>
                 <DiaryPage
                   kind="personal"
                   active={view === "diary"}
@@ -1438,13 +1418,7 @@ export default function App() {
             </div>
           )}
           {view === "diary" ? null : view === "chat" ? (
-            <LazySection
-              fallback={
-                <div className="statistics-loading" role="status">
-                  正在打开 AI 聊天…
-                </div>
-              }
-            >
+            <LazySection fallback={pageLoading}>
               <AiChatPage
                 config={mascotSettings}
                 mascotName={mascotAppearance.name}
@@ -1454,7 +1428,7 @@ export default function App() {
                 onReloadBoard={() => void loadBoard()}
                 assistantSettings={(voiceProviderId, onManageRoles) => (
                   <LazySection
-                    fallback={<div role="status">正在打开助手配置…</div>}
+                    fallback={<PageLoading>正在打开助手配置…</PageLoading>}
                   >
                     <MascotSettingsPanel
                       speechSettings={speechSettings}
@@ -1476,10 +1450,7 @@ export default function App() {
               />
             </LazySection>
           ) : view === "recurring" ? (
-            <LazySection
-              key="recurring"
-              fallback={<div role="status">正在打开持久计划…</div>}
-            >
+            <LazySection key="recurring" fallback={pageLoading}>
               <RecurringPanel
                 plans={board?.recurringPlans}
                 recurringDate={board?.recurringDate ?? anchor}
@@ -1488,15 +1459,7 @@ export default function App() {
               />
             </LazySection>
           ) : view === "statistics" ? (
-            <LazySection
-              key="statistics"
-              fallback={
-                <div className="statistics-loading" role="status">
-                  <LoaderCircle className="spin" size={22} />
-                  正在打开统计…
-                </div>
-              }
-            >
+            <LazySection key="statistics" fallback={pageLoading}>
               <StatisticsPanel
                 ref={refreshStatistics}
                 statistics={board?.statistics}
@@ -1507,10 +1470,7 @@ export default function App() {
               />
             </LazySection>
           ) : view === "review" ? (
-            <LazySection
-              key="review"
-              fallback={<div role="status">正在打开回收站…</div>}
-            >
+            <LazySection key="review" fallback={pageLoading}>
               <PlanReviewPanel
                 board={currentBoard}
                 offline={sync === "offline"}
@@ -1549,10 +1509,7 @@ export default function App() {
               />
             </LazySection>
           ) : view === "tags" ? (
-            <LazySection
-              key="tags"
-              fallback={<div role="status">正在打开标签管理…</div>}
-            >
+            <LazySection key="tags" fallback={pageLoading}>
               <TaskTagManagement
                 tags={board?.taskTags}
                 relations={board?.taskTagRelations}
@@ -1579,13 +1536,7 @@ export default function App() {
             <>
               {(view !== "life-map-assets" || mapOpened) && (
                 <div hidden={view === "life-map-assets"}>
-                  <LazySection
-                    fallback={
-                      <div className="statistics-loading" role="status">
-                        正在展开人生地图…
-                      </div>
-                    }
-                  >
+                  <LazySection fallback={pageLoading}>
                     <LifeMapPage
                       showingPlaces={view === "life-map-places"}
                       showingCalendar={view === "life-map-calendar"}
@@ -1600,7 +1551,7 @@ export default function App() {
                 </div>
               )}
               {view === "life-map-assets" && (
-                <LazySection fallback={<SceneryLoading />}>
+                <LazySection fallback={sceneryLoading}>
                   <SceneryLibrary
                     username={session.user.username}
                     dark={theme === "dark"}
@@ -1610,14 +1561,7 @@ export default function App() {
               )}
             </>
           ) : isHealthView(view) ? (
-            <LazySection
-              key="health"
-              fallback={
-                <div className="statistics-loading" role="status">
-                  正在打开健康…
-                </div>
-              }
-            >
+            <LazySection key="health" fallback={pageLoading}>
               <HealthPage
                 view={view}
                 onNavigate={navigate}
@@ -1626,14 +1570,7 @@ export default function App() {
               />
             </LazySection>
           ) : inSavings ? (
-            <LazySection
-              key="savings"
-              fallback={
-                <div className="statistics-loading" role="status">
-                  正在打开攒钱…
-                </div>
-              }
-            >
+            <LazySection key="savings" fallback={pageLoading}>
               <SavingsPage
                 view={view}
                 onNavigate={navigate}
@@ -1642,15 +1579,7 @@ export default function App() {
               />
             </LazySection>
           ) : isQuitView(view) ? (
-            <LazySection
-              key="quit"
-              fallback={
-                <div className="statistics-loading" role="status">
-                  <LoaderCircle className="spin" size={22} />
-                  正在打开{pageTitle}…
-                </div>
-              }
-            >
+            <LazySection key="quit" fallback={pageLoading}>
               <QuitSmokingPanel
                 view={view}
                 title={pageTitle}
@@ -1664,15 +1593,7 @@ export default function App() {
               />
             </LazySection>
           ) : view === "settings" ? (
-            <LazySection
-              key="settings"
-              fallback={
-                <div className="statistics-loading" role="status">
-                  <LoaderCircle className="spin" size={22} />
-                  正在打开个人设置…
-                </div>
-              }
-            >
+            <LazySection key="settings" fallback={pageLoading}>
               <SettingsPage
                 user={session.user}
                 onProfileSaved={(user) =>
@@ -1710,6 +1631,8 @@ export default function App() {
                 onUnauthorized={handleSessionExpired}
               />
             </LazySection>
+          ) : !currentBoard && sync === "loading" ? (
+            <PageLoading>正在读取计划…</PageLoading>
           ) : (
             <>
               <section className="heading-row">
@@ -1937,12 +1860,7 @@ export default function App() {
                           layoutScroll
                           className="card-content"
                         >
-                          {!currentBoard && sync === "loading" ? (
-                            <div className="empty-state">
-                              <LoaderCircle className="spin" size={24} />
-                              <strong>正在读取计划</strong>
-                            </div>
-                          ) : pending.length ? (
+                          {pending.length ? (
                             <div className="task-list">
                               {pending.map((task) => row(task, bucket))}
                             </div>

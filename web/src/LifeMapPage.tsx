@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { BookOpen, ChevronRight, Flag, Route } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -118,14 +119,7 @@ export default function LifeMapPage({
       </Button>
     </Alert>
   );
-  if (!map)
-    return (
-      readError || (
-        <div className="statistics-loading" role="status">
-          正在展开人生地图…
-        </div>
-      )
-    );
+  if (!map) return readError || <PageLoading>正在展开人生地图…</PageLoading>;
 
   const { flags, places, festivals } = map;
   const stops = filterDay ? (days.get(filterDay) ?? []) : flags;

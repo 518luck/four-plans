@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -194,11 +195,7 @@ export default function McpConfigPanel({
           </AlertDescription>
         </Alert>
       )}
-      {!config && !error && (
-        <p className="ai-chat-catalog-message" role="status">
-          正在读取配置…
-        </p>
-      )}
+      {!config && !error && <PageLoading>正在读取配置…</PageLoading>}
       {servers?.length ? (
         <ul className="ai-chat-catalog" aria-label="MCP 服务列表">
           {servers.map((entry) => (
@@ -219,9 +216,7 @@ export default function McpConfigPanel({
         </ul>
       ) : config && Object.keys(config.mcpServers).length ? (
         pending ? (
-          <p className="ai-chat-catalog-message" role="status">
-            正在读取工具…
-          </p>
+          <PageLoading>正在读取工具…</PageLoading>
         ) : (
           <ChatCatalogNoResults />
         )

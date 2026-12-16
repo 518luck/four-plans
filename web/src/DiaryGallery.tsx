@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { addDays } from "../../shared/planDates.mts";
 import { dateLabel } from "./dateLabels";
 import { Button } from "@/components/ui/button";
@@ -239,11 +240,7 @@ export default function DiaryGallery({
           </Button>
         </div>
       </header>
-      {loading && !page && (
-        <p className="mascot-diary-status" role="status">
-          正在读取日记…
-        </p>
-      )}
+      {loading && !page && <PageLoading>正在读取日记…</PageLoading>}
       {empty && forReference && (
         <p className="mascot-diary-status">
           {month

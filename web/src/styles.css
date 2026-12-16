@@ -774,6 +774,8 @@ summary {
   display: none;
 }
 .app-shell:not(.is-ai-chat) .workspace > .main-content,
+.main-content:has(> .page-loading),
+.main-content > :not([hidden]):has(> .page-loading),
 .plan-page {
   display: flex;
   flex: 1;
@@ -1091,15 +1093,63 @@ summary {
   margin-top: 8px;
 }
 
-.statistics-loading {
+/* 页面按需加载和首批数据共用四格标志。 */
+.page-loading {
+  flex: 1;
+  min-height: 58dvh;
   display: flex;
   align-items: center;
   justify-content: center;
   flex-direction: column;
   gap: 14px;
-  min-height: 320px;
   color: var(--muted);
-  font-size: 12px;
+  font-size: 13px;
+  animation: loading-appear 180ms ease-out 150ms backwards;
+}
+.main-content > .page-loading,
+.main-content > * > .page-loading {
+  min-height: 108px;
+}
+.page-loading .brand-mark {
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  gap: 4px;
+  background: none;
+  box-shadow: none;
+}
+.page-loading .brand-mark i {
+  border-radius: var(--theme-radius-sm, 4px);
+  background: var(--theme-navigation-foreground, var(--accent));
+  animation: loading-tile 1.4s ease-in-out infinite;
+}
+.page-loading i:nth-child(2) {
+  animation-delay: -1.05s;
+}
+.page-loading i:nth-child(4) {
+  animation-delay: -0.7s;
+}
+.page-loading i:nth-child(3) {
+  animation-delay: -0.35s;
+}
+.page-loading-label {
+  animation: loading-appear 200ms ease-out 1.2s backwards;
+}
+@keyframes loading-appear {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes loading-tile {
+  0%,
+  100% {
+    opacity: 1;
+    scale: 1;
+  }
+  50% {
+    opacity: 0.22;
+    scale: 0.82;
+  }
 }
 .board-grid {
   --board-card-height: 240px;
@@ -2179,9 +2229,6 @@ summary {
 .loading-page p {
   color: var(--muted);
   font-size: 13px;
-}
-.loading-page > svg {
-  color: var(--muted);
 }
 .form-error {
   background: var(--surface-muted);

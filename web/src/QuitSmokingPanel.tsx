@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import NumberFlow from "@number-flow/react";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { timeLabel } from "./dateLabels";
@@ -1093,10 +1094,7 @@ export default function QuitSmokingPanel({
       />
 
       {!showTracking ? null : loading ? (
-        <div className="quit-loading" role="status">
-          <LoaderCircle size={22} className="spin" />
-          <span>正在读取戒烟记录…</span>
-        </div>
+        <PageLoading>正在读取戒烟记录…</PageLoading>
       ) : loadError ? (
         <div className="quit-empty" role="alert">
           <p>{loadError}</p>

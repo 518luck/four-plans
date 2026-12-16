@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { useState, useEffect } from "react";
 import {
   HeartPulse,
@@ -485,9 +486,7 @@ export default function HealthPage({
           />
         </>
       ) : (
-        <div className="statistics-loading" role="status">
-          正在读取健康记录…
-        </div>
+        <PageLoading>正在读取健康记录…</PageLoading>
       )}
       {settings && (
         <HealthSettings

@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import NumberFlow from "@number-flow/react";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { timeLabel } from "./dateLabels";
@@ -213,16 +214,13 @@ export default function StatisticsPanel({
       aria-label="计划统计"
     >
       {!data ? (
-        <div className="statistics-unavailable" role="status">
+        <div className="statistics-unavailable">
           {yearControl}
           {loading || (year !== "recent" && !yearError) ? (
-            <>
-              <LoaderCircle size={22} className="spin" />
-              <p>正在读取统计…</p>
-            </>
+            <PageLoading>正在读取统计…</PageLoading>
           ) : (
             <>
-              <p>{yearError || "暂时无法读取统计数据。"}</p>
+              <p role="status">{yearError || "暂时无法读取统计数据。"}</p>
               <Button
                 variant="outline"
                 onClick={() =>

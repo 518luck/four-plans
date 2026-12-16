@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -472,11 +473,7 @@ export default function AiChatToolsPanel({
         {!detail && savingMessage}
       </header>
       {!detail && errorMessage}
-      {!tools && !loadError && (
-        <p className="ai-chat-catalog-message" role="status">
-          正在加载{category}…
-        </p>
-      )}
+      {!tools && !loadError && <PageLoading>正在加载{category}…</PageLoading>}
       {matches?.length ? (
         <ul className="ai-chat-catalog" aria-label={category + "列表"}>
           {matches.map((tool) => {

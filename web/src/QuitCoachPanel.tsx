@@ -1,7 +1,8 @@
+import PageLoading from "./PageLoading";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "@/components/ui/button";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { HandHeart, LoaderCircle } from "lucide-react";
+import { HandHeart } from "lucide-react";
 import {
   ApiError,
   getQuitCoachState,
@@ -342,10 +343,7 @@ export default function QuitCoachPanel({
         </MascotReplyPortal>
       </section>
       {!showTracking && !state && !readError && (
-        <div className="quit-loading" role="status">
-          <LoaderCircle size={22} className="spin" aria-hidden="true" />
-          正在读取{title}…
-        </div>
+        <PageLoading>正在读取{title}…</PageLoading>
       )}
       {state && (
         <section

@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { useEffect, useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -202,9 +203,7 @@ export default function SavingsPage({
           }
         />
       ) : (
-        <div className="statistics-loading" role="status">
-          正在读取账本…
-        </div>
+        <PageLoading>正在读取账本…</PageLoading>
       )}
       {editor && (
         <SavingsEditor

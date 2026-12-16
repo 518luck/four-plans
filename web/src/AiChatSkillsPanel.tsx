@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -359,9 +360,7 @@ export default function AiChatSkillsPanel({
           </Button>
         </p>
       ) : !skills ? (
-        <p className="ai-chat-catalog-message" role="status">
-          正在加载技能…
-        </p>
+        <PageLoading>正在加载技能…</PageLoading>
       ) : matches?.length ? (
         <ul className="ai-chat-catalog" aria-label="技能列表">
           {matches.map(({ name, description, enabled }) => (

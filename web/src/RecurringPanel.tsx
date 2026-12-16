@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { addDays, inclusiveDays } from "../../shared/planDates.mts";
 import { dateLabel } from "./dateLabels";
 import { Progress } from "@/components/ui/progress";
@@ -203,9 +204,11 @@ export default function RecurringPanel({
         />
       )}
 
-      {!plans ? (
+      {!plans && loading ? (
+        <PageLoading>正在读取持久计划…</PageLoading>
+      ) : !plans ? (
         <div className="plan-empty-state">
-          {loading ? "正在读取目标…" : "暂时无法读取目标，请返回计划后重试。"}
+          暂时无法读取目标，请返回计划后重试。
         </div>
       ) : !plans.length ? (
         <div className="plan-empty-state">

@@ -1,3 +1,4 @@
+import PageLoading from "./PageLoading";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import {
   AlarmClock,
@@ -399,11 +400,7 @@ export default function ScheduledTasksPanel({
             <Plus data-icon="inline-start" /> 添加
           </Button>
         </header>
-        {!data && !loadError && (
-          <p className="ai-chat-catalog-message" role="status">
-            正在读取定时任务…
-          </p>
-        )}
+        {!data && !loadError && <PageLoading>正在读取定时任务…</PageLoading>}
         {data &&
           (matches.length ? (
             <>
