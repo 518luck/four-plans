@@ -82,7 +82,13 @@ function catalog(value: string | null): AiChatTool[] {
         name === "create_plan"
           ? modes[name] === "on_demand"
           : modes[name] !== "off";
-      return { name, label, description, mode: enabled ? "on_demand" : "off" };
+      return {
+        name,
+        label,
+        description,
+        group: Object.hasOwn(fileTools, name) ? "attachments" : "system",
+        mode: enabled ? "on_demand" : "off",
+      };
     },
   );
   tools.push(

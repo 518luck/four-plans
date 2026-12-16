@@ -95,6 +95,17 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["care_mood", "auto"],
     ["care_delay", "auto"],
   ]);
+  const { tools } = await json(f, "GET", toolsPath);
+  const namesInGroup = (group) =>
+    tools.filter((tool) => tool.group === group).map((tool) => tool.name);
+  assert.deepEqual(namesInGroup("system"), [
+    "read_plans",
+    "read_quit_summary",
+    "create_plan",
+    "read_history",
+    "propose_reschedule",
+  ]);
+  assert.deepEqual(namesInGroup("attachments"), ["ls", "grep", "read"]);
   await set("read_plans", "context", 400);
   await f.create("today", "2026-10-13", "准备项目说明");
   await json(f, "PUT", "/api/quit/profile", {

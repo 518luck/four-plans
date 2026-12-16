@@ -9,10 +9,17 @@ import {
   FieldGroup,
   FieldDescription,
 } from "@/components/ui/field";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
   CalendarPlus,
+  ChevronDown,
+  Folder,
   History,
   CalendarClock,
   ShieldCheck,
@@ -368,9 +375,10 @@ export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
   return { ...catalog, saving, error, setError, save };
 }
 
-function isPlanTool({ name }: AiChatTool) {
-  return name === "read_plans" || name === "create_plan";
-}
+const toolGroups = {
+  system: "系统能力",
+  attachments: "附件工具",
+};
 
 const sections = {
   tools: {
@@ -454,6 +462,7 @@ export default function AiChatToolsPanel({
       name,
       label,
       description,
+      tool.group ? toolGroups[tool.group] : "",
       care ? sourceLabel(tool, personal) : "",
       care?.rule ?? "",
       care?.example ?? "",
@@ -478,13 +487,29 @@ export default function AiChatToolsPanel({
     </Alert>
   );
 
-  function renderGroup(name: string, items: AiChatTool[]) {
-    if (!items.length) return null;
+  function renderGroup(group: keyof typeof toolGroups) {
+    const items = matches?.filter((tool) => tool.group === group);
+    if (!items?.length) return null;
+    const name = toolGroups[group];
     return (
-      <div className="ai-chat-catalog-group">
-        <h2>{name}</h2>
-        {renderList(items, name)}
-      </div>
+      <Collapsible
+        key={group + search.trim()}
+        defaultOpen
+        className="ai-chat-catalog-group"
+      >
+        <h2>
+          <CollapsibleTrigger
+            className="inline-flex min-h-7 items-center gap-2"
+            aria-label={name}
+          >
+            <Folder size={16} aria-hidden="true" />
+            {name}
+            <Badge variant="secondary">{items.length}</Badge>
+            <ChevronDown size={14} aria-hidden="true" />
+          </CollapsibleTrigger>
+        </h2>
+        <CollapsibleContent>{renderList(items, name)}</CollapsibleContent>
+      </Collapsible>
     );
   }
 
@@ -574,11 +599,8 @@ export default function AiChatToolsPanel({
       {matches?.length ? (
         section === "tools" ? (
           <>
-            {renderGroup("计划", matches.filter(isPlanTool))}
-            {renderGroup(
-              "其他工具",
-              matches.filter((tool) => !isPlanTool(tool)),
-            )}
+            {renderGroup("system")}
+            {renderGroup("attachments")}
           </>
         ) : (
           renderList(matches, category + "列表")

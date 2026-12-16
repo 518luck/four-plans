@@ -249,6 +249,7 @@ export const AI_CHAT_ROLE_LIMITS = {
 export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
 export type AiChatToolMode = "on_demand" | "auto" | "off";
 export interface AiChatTool {
+  group?: "system" | "attachments";
   care?: { source: "plan" | "diary"; rule: string; example: string };
   extension?:
     | { name: "compact_context" | "watchdog" }

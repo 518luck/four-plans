@@ -42,7 +42,7 @@ test("更多只渲染当前标签内容，保留两级导航", async (t) => {
   assert.equal(html.match(/<h1\b/g)?.length, 1);
 });
 
-test("计划分组只包含查看和创建，筛选后隐藏空分组", async (t) => {
+test("系统能力按工具来源归类，搜索分类名和单个工具时隐藏空组", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -52,11 +52,20 @@ test("计划分组只包含查看和创建，筛选后隐藏空分组", async (t
     "/src/AiChatToolsPanel.tsx",
   );
   const items = [
-    ["read_plans", "查看近期计划"],
-    ["read_quit_summary", "查看戒烟进度"],
-    ["create_plan", "创建计划"],
-    ["propose_reschedule", "计划改期草案"],
-  ].map(([name, label]) => ({ name, label, description: "", mode: "off" }));
+    ["read_plans", "查看近期计划", "system"],
+    ["read_quit_summary", "查看戒烟进度", "system"],
+    ["ls", "列出附件", "attachments"],
+    ["create_plan", "创建计划", "system"],
+    ["propose_reschedule", "计划改期草案", "system"],
+    ["read_history", "历史检索", "system"],
+    ["new_tool", "新页面工具", "system"],
+  ].map(([name, label, group]) => ({
+    name,
+    label,
+    group,
+    description: "",
+    mode: "off",
+  }));
   const render = (search) =>
     renderToStaticMarkup(
       createElement(Tools, {
@@ -77,14 +86,23 @@ test("计划分组只包含查看和创建，筛选后隐藏空分组", async (t
       ...Array.from(cards.matchAll(/<code>(.*?)<\/code>/g), (m) => m[1]),
     ]),
     [
-      ["计划", "read_plans", "create_plan"],
-      ["其他工具", "read_quit_summary", "propose_reschedule"],
+      [
+        "系统能力",
+        "read_plans",
+        "read_quit_summary",
+        "create_plan",
+        "propose_reschedule",
+        "read_history",
+        "new_tool",
+      ],
+      ["附件工具", "ls"],
     ],
   );
   const filtered = render(" CREATE_Plan ");
-  assert.match(filtered, /<h2>计划<\/h2>.*<h3>创建计划<\/h3>/s);
-  assert.doesNotMatch(filtered, /查看近期计划|其他工具/);
-  assert.doesNotMatch(render("戒烟"), /<h2>计划<\/h2>/);
+  assert.match(filtered, /aria-label="系统能力".*<h3>创建计划<\/h3>/s);
+  assert.doesNotMatch(filtered, /查看近期计划|附件工具/);
+  assert.match(render("系统能力"), /新页面工具/);
+  assert.doesNotMatch(render("附件工具"), /系统能力/);
   assert.match(render("无匹配工具"), /没有匹配的结果/);
 });
 
