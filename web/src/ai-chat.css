@@ -757,6 +757,19 @@
   margin-top: 14px;
 }
 
+#ai-chat-mcp .ai-chat-catalog {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+
+  @container chat-more (max-width: 914px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @container chat-more (max-width: 620px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
 .mcp-server-editor .mcp-config-label textarea {
   height: calc(7lh + 20px);
   min-height: 110px;
