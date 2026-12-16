@@ -11,8 +11,11 @@ import { beijingTime } from "../../shared/chatSchedule.mts";
 type DB = Pick<D1Database, "prepare" | "batch">;
 const origin = new URL(healthNewsSource).origin;
 const pathPattern = /^\/zh-hans\/evidence\/(CD\d{6})_[a-z0-9-]+$/;
-const order = "ORDER BY published_on DESC, id DESC";
-const columns = "id,url,title,published_on AS date,category";
+const order = "ORDER BY published_on DESC, health_reviews.id DESC";
+// 目录和正文分开请求。行号在撤稿后可能复用，同一综述也可能已有新版。
+const articleId =
+  "substr(content_json->>'$.doi', instr(content_json->>'$.doi', review_id))";
+const columns = `${articleId} AS id,url,title,published_on AS date,category`;
 
 // 首批四组候选与随后发现的综述使用相同的准入条件。
 const startingPaths = [
@@ -69,6 +72,7 @@ async function latestPaths() {
 
 interface Review extends Omit<HealthArticle, "id"> {
   reviewId: string;
+  revision: number;
   doi: string;
   citation: string;
   paragraphs: string[];
@@ -88,7 +92,7 @@ function plain(text: string) {
 
 async function readReview(
   path: string,
-): Promise<Review | { withdrawn: string } | null> {
+): Promise<Review | { withdrawn: string; doi: string } | null> {
   const reviewId = pathPattern.exec(path)?.[1];
   if (!reviewId) return null;
   const url = origin + path;
@@ -135,15 +139,19 @@ async function readReview(
     .text();
   title = plain(title);
   citation = plain(citation);
-  if (/撤回|撤稿|已撤销|withdrawn|retracted/i.test(title + " " + citation))
-    return { withdrawn: reviewId };
-  const doi = /\bDOI:\s*(10\.1002\/14651858\.(CD\d{6})(?:\.pub\d+)?)\.?$/i.exec(
-    citation,
-  );
+  const doi =
+    /\bDOI:\s*(10\.1002\/14651858\.(CD\d{6})(?:\.pub(\d+))?)\.?$/i.exec(
+      citation,
+    );
   if (
     !doi ||
     doi[2] !== reviewId ||
-    !citation.includes("Cochrane Database of Systematic Reviews") ||
+    !citation.includes("Cochrane Database of Systematic Reviews")
+  )
+    return null;
+  if (/撤回|撤稿|已撤销|withdrawn|retracted/i.test(title + " " + citation))
+    return { withdrawn: reviewId, doi: doi[1] };
+  if (
     !/\p{Script=Han}/u.test(title) ||
     !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
     /研究方案|protocol/i.test(title + " " + citation) ||
@@ -157,6 +165,7 @@ async function readReview(
     url,
     category: category(title),
     doi: doi[1],
+    revision: Number(doi[3] ?? 0),
     citation,
     paragraphs: summary.split("\n").map(plain).filter(Boolean),
   };
@@ -175,20 +184,30 @@ interface RecordInfo {
 }
 
 async function pubmed(reviews: Review[]) {
-  const query = reviews.map((r) => 'DOI:"' + r.doi + '"').join(" OR ");
-  const params = new URLSearchParams({
-    query: "SRC:MED AND (" + query + ")",
-    pageSize: "25",
-    resultType: "core",
-    format: "json",
-  });
-  const response = await download(
-    "https://www.ebi.ac.uk/europepmc/webservices/rest/search?" + params,
-  );
-  const data = await response.json<{ resultList: { result: RecordInfo[] } }>();
-  return new Map(
-    data.resultList.result.map((record) => [record.doi?.toLowerCase(), record]),
-  );
+  const records = new Map<string, RecordInfo>();
+  const pageSize = 25;
+  for (let i = 0; i < reviews.length; i += pageSize) {
+    const query = reviews
+      .slice(i, i + pageSize)
+      .map((r) => 'DOI:"' + r.doi + '"')
+      .join(" OR ");
+    const params = new URLSearchParams({
+      query: "SRC:MED AND (" + query + ")",
+      pageSize: String(pageSize),
+      resultType: "core",
+      format: "json",
+    });
+    const response = await download(
+      "https://www.ebi.ac.uk/europepmc/webservices/rest/search?" + params,
+    );
+    const data = await response.json<{
+      resultList: { result: RecordInfo[] };
+    }>();
+    for (const record of data.resultList.result) {
+      if (record.doi) records.set(record.doi.toLowerCase(), record);
+    }
+  }
+  return records;
 }
 
 function retired(record: RecordInfo) {
@@ -245,8 +264,13 @@ async function refresh(db: DB, now: Date, last: string | null) {
   }
 
   const reviews: Review[] = [];
-  const remove = (id: string) =>
-    db.prepare("DELETE FROM health_reviews WHERE review_id=?").bind(id);
+  const writes: D1PreparedStatement[] = [];
+  const remove = (id: string, doi: string) =>
+    db
+      .prepare(
+        "DELETE FROM health_reviews WHERE review_id=? AND content_json->>'$.doi' = ? COLLATE NOCASE",
+      )
+      .bind(id, doi);
   const paths = Array.from(candidates.values());
   for (let i = 0; i < paths.length; i += 4) {
     const batch = await Promise.all(
@@ -259,18 +283,16 @@ async function refresh(db: DB, now: Date, last: string | null) {
     );
     for (const item of batch) {
       if (!item) continue;
-      if ("withdrawn" in item) await remove(item.withdrawn).run();
+      if ("withdrawn" in item) writes.push(remove(item.withdrawn, item.doi));
       else reviews.push(item);
     }
   }
-  if (!reviews.length) return last;
   const records = await pubmed(reviews);
-  const writes: D1PreparedStatement[] = [];
   for (const review of reviews) {
     const record = records.get(review.doi.toLowerCase());
     if (!record) continue;
     if (retired(record)) {
-      writes.push(remove(review.reviewId));
+      writes.push(remove(review.reviewId, review.doi));
       continue;
     }
     const pmid = verifiedPmid(review, record);
@@ -278,12 +300,15 @@ async function refresh(db: DB, now: Date, last: string | null) {
     const { reviewId, url, title, date, category, doi, citation, paragraphs } =
       review;
     const content: HealthArticleContent = { doi, pmid, citation, paragraphs };
+    // 在写入时比较 .pub 后的数字，避免迟到的旧页覆盖新版。无后缀时按 0 比较。
     writes.push(
       db
         .prepare(
           `INSERT INTO health_reviews(review_id,url,title,published_on,category,content_json,verified_at)
       VALUES (?,?,?,?,?,?,?) ON CONFLICT(review_id) DO UPDATE SET url=excluded.url,title=excluded.title,
-      published_on=excluded.published_on,category=excluded.category,content_json=excluded.content_json,verified_at=excluded.verified_at`,
+      published_on=excluded.published_on,category=excluded.category,content_json=excluded.content_json,verified_at=excluded.verified_at
+      WHERE excluded.published_on >= health_reviews.published_on
+        AND CAST(substr(${articleId}, length(review_id || '.pub') + 1) AS INTEGER) <= ?`,
         )
         .bind(
           reviewId,
@@ -293,6 +318,7 @@ async function refresh(db: DB, now: Date, last: string | null) {
           category,
           JSON.stringify(content),
           checkedAt,
+          review.revision,
         ),
     );
   }
@@ -362,11 +388,13 @@ export async function healthArticles(db: DB, group: string, page: number) {
 
 export async function healthArticle(
   db: DB,
-  id: number,
+  id: string,
 ): Promise<HealthArticleContent | null> {
   const json = await db
-    .prepare("SELECT content_json FROM health_reviews WHERE id=?")
-    .bind(id)
+    .prepare(
+      `SELECT content_json FROM health_reviews WHERE review_id=? AND ${articleId} = ? COLLATE NOCASE`,
+    )
+    .bind(id.split(".")[0].toUpperCase(), id)
     .first<string>("content_json");
   return json ? JSON.parse(json) : null;
 }

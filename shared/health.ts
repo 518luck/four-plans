@@ -77,7 +77,7 @@ export const healthNewsSource = "https://www.cochrane.org/zh-hans";
 export const healthArticlePageSize = 10;
 
 export interface HealthArticle {
-  id: number;
+  id: string;
   title: string;
   url: string;
   date: string;

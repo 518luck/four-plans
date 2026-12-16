@@ -81,7 +81,8 @@ function Reader({
     task
       .then((body) => {
         if (controller.signal.aborted) return;
-        cache.set(version, body);
+        // 同一网址的综述可能已更新或撤稿，每次打开都由书库核对版本。
+        if (!archived) cache.set(version, body);
         setContent(body);
       })
       .catch((error) => {
