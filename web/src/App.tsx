@@ -1962,6 +1962,7 @@ export default function App() {
               config={mascotSettings}
               mascotName={mascotAppearance.name}
               replyAnchor={replyAnchor}
+              onReloadBoard={() => void loadBoard()}
               onReviewProposal={() => {
                 setChatDestination({ section: "mascot" });
                 setView("chat");

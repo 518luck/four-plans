@@ -749,6 +749,7 @@ export default function AiChatPage({
         space === "chat" ? trace.receive : undefined,
       );
       if (sendRequest.current !== request) return;
+      if (result.createdPlanId) onReloadBoard();
       trace.finish(request.id, "complete");
       const turn = [result.userMessage, result.assistantMessage];
       if (space === "chat") {

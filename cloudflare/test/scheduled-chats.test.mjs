@@ -165,6 +165,10 @@ test("scheduled runs use the real chat agent, save model effort and history, and
         : "今天先写周报。";
     });
   await setup();
+  await json("PATCH", "/api/chat/tools", {
+    name: "create_plan",
+    mode: "on_demand",
+  });
   await f.create("today", "2026-10-13", "撰写周报");
   const task = await create();
   assert.equal(task.name, "早间计划");
@@ -175,6 +179,7 @@ test("scheduled runs use the real chat agent, save model effort and history, and
   await tick();
   await tick();
   assert.equal(calls.length, 2);
+  assert.ok(!calls[0].tools.some((t) => t.function.name === "create_plan"));
   assert.equal(calls[0].model, template.model);
   assert.equal(calls[0].reasoning_effort, "xhigh");
   assert.match(calls[0].messages[0].content, /2026-10-13 09:15/);

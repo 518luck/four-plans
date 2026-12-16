@@ -132,11 +132,21 @@ export async function createTask(
   stamp: string,
 ): Promise<Task> {
   const body = await input(request, taskFields);
+  const task = buildTask(body, stamp, await taskTagIds(db, body.tagIds));
+  await insertTask(db, task).run();
+  return task;
+}
+
+export function buildTask(
+  body: Record<string, unknown>,
+  stamp: string,
+  tagIds: string[] = [],
+): Task {
   const task: Task = {
     id: randomToken(12),
     title: text(body.title),
     notes: text(body.notes, ""),
-    tagIds: await taskTagIds(db, body.tagIds),
+    tagIds,
     bucket: text(body.bucket) as Task["bucket"],
     date: text(body.date),
     done: false,
@@ -153,9 +163,16 @@ export async function createTask(
     updatedAt: stamp,
   };
   validateTask(task);
-  await db
+  return task;
+}
+
+// Chat writes share the message transaction. A cancelled send inserts no user message.
+export function insertTask(db: DB, task: Task, userMessageId?: string) {
+  return db
     .prepare(
-      "INSERT INTO tasks(id,user_id,title,notes,tag_ids,bucket,scheduled_date,importance,created_at,updated_at,reminder_time,reminder_advance,reminder_date) VALUES(?,1,?,?,?,?,?,?,?,?,?,?,?)",
+      `INSERT INTO tasks(id,user_id,title,notes,tag_ids,bucket,scheduled_date,importance,created_at,updated_at,reminder_time,reminder_advance,reminder_date)
+       SELECT ?,1,?,?,?,?,?,?,?,?,?,?,?
+       ${userMessageId ? "FROM ai_chat_messages WHERE id=?" : ""}`,
     )
     .bind(
       task.id,
@@ -165,14 +182,13 @@ export async function createTask(
       task.bucket,
       task.date,
       task.importance,
-      stamp,
-      stamp,
+      task.createdAt,
+      task.updatedAt,
       task.reminderTime || "",
       task.reminderAdvance || 0,
       task.reminderDate || "",
-    )
-    .run();
-  return task;
+      ...(userMessageId ? [userMessageId] : []),
+    );
 }
 
 export async function updateTask(

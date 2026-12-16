@@ -36,6 +36,7 @@ export default function BoardChatInput({
   config,
   mascotName,
   replyAnchor,
+  onReloadBoard,
   onReviewProposal,
   onMascotChange,
   onUnauthorized,
@@ -49,6 +50,7 @@ export default function BoardChatInput({
   config: MascotSettingsState;
   mascotName: string;
   replyAnchor: HTMLDivElement | null;
+  onReloadBoard: () => void;
   onReviewProposal: () => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
@@ -226,6 +228,7 @@ export default function BoardChatInput({
         },
       );
       if (controller.signal.aborted) return;
+      if (result.createdPlanId) onReloadBoard();
       if (activeTopic) {
         setTopic({ ...activeTopic, replied: true });
         firstSend.current = null;

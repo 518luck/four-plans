@@ -15,12 +15,14 @@ import { createTrajectory } from "./chatTrajectory";
 import type {
   AiChatMessage,
   PlanProposal,
+  Task,
   AiChatSendResponse,
   AiChatSessionDetail,
   AiChatSessionPage,
   AiChatSessionSummary,
   AiChatSpace,
 } from "../../shared/contracts";
+import { insertTask } from "./tasks";
 import { randomToken } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mjs";
@@ -361,6 +363,9 @@ export async function sendAiChatMessage(
     (space === "mascot"
       ? !opening || opening.kind === "care"
       : (current?.includeContext ?? true));
+  // An opening can suppress automatic lookups without disabling an explicit creation request.
+  const allowCreate =
+    space === "mascot" ? options.includeContext !== false : includeContext;
   const newChat = !current && space === "chat" && "sessionToken" in source;
   const [provider, tools] = await Promise.all([
     requireLlmProvider(db, { providerId, model }),
@@ -387,7 +392,14 @@ export async function sendAiChatMessage(
   if (images.length && !chatModel.imageInput)
     bad("当前模型不支持图片，请切换到视觉模型");
   let proposal: PlanProposal | undefined;
+  let newPlan: Task | undefined;
   const extensions = chatExtensions(db, {
+    onCreatePlan:
+      "sessionToken" in source && allowCreate
+        ? (task) => {
+            newPlan = task;
+          }
+        : undefined,
     onDraft:
       "sessionToken" in source
         ? (draft) => {
@@ -593,6 +605,7 @@ export async function sendAiChatMessage(
           .bind(id, requestId),
       );
     writes.push(...saveMessages, ...saveAttachments(db, userMessage.id, files));
+    if (newPlan) writes.push(insertTask(db, newPlan, userMessage.id));
     if (trace)
       writes.push(
         saveTrajectory(db, id, stamp, trace.finish("complete"), userMessage.id),
@@ -607,7 +620,12 @@ export async function sendAiChatMessage(
       await requirePendingSend(db, requestId);
       return missingSession();
     }
-    return { session: sessionSummary(row), userMessage, assistantMessage };
+    return {
+      session: sessionSummary(row),
+      userMessage,
+      assistantMessage,
+      createdPlanId: newPlan?.id,
+    };
   } catch (error) {
     if (trace && current && trace.run.records.length) {
       const interrupted =

@@ -1,64 +1,13 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { careTopics } from "./careTopics";
-import {
-  PLAN_BUCKETS,
-  type AiChatTool,
-  type ChatModelBinding,
-} from "../../shared/contracts";
-import { addDays, beijingDate } from "../../shared/planDates.mjs";
-import { bad, taskPlacement, taskFromRow, text, type Row } from "./domain";
+import type { AiChatTool, ChatModelBinding } from "../../shared/contracts";
+import { bad, text } from "./domain";
+import { createPlan, recentPlans } from "./planTools";
 import { requireLlmProvider } from "./llm";
 import { fileTools } from "./chatFileTools";
 import { loadQuitSummary } from "./quitSummary";
-import {
-  generateRecurringTasks,
-  loadRecurringSchedule,
-} from "./recurringTasks";
-import { taskOrder } from "./tasks";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
-
-async function readPlans(db: DB, now: Date) {
-  const date = beijingDate(now);
-  const [schedule] = await Promise.all([
-    loadRecurringSchedule(db, now),
-    generateRecurringTasks(db, now),
-  ]);
-  const previewEnd = addDays(date, PLAN_BUCKETS.three.days - 1);
-  const { results } = await db
-    .prepare(
-      `SELECT * FROM tasks
-       WHERE user_id = 1 AND deleted_at IS NULL
-         AND ((bucket = 'today' AND scheduled_date BETWEEN ?4 AND ?3)
-           OR (bucket <> 'today' AND scheduled_date <= ?3
-               AND (scheduled_date >= ?2 OR deadline >= ?1)))
-       ORDER BY ${taskOrder}`,
-    )
-    .bind(
-      date,
-      addDays(date, 1 - PLAN_BUCKETS.month.days),
-      previewEnd,
-      schedule.date,
-    )
-    .all<Row>();
-  const today: string[] = [];
-  const three: string[] = [];
-  for (const row of results) {
-    const task = taskFromRow(row);
-    const placement = taskPlacement(task, date, schedule.date);
-    if (placement !== "today" && placement !== "three") continue;
-    const group = placement === "today" ? today : three;
-    const label = placement === "today" ? "今日" : "三天";
-    group.push(
-      `- ${label} · ${task.done ? "已完成" : "未完成"} · ${JSON.stringify(task.title)}`,
-    );
-  }
-  const tasks = [...today, ...three].slice(0, 6);
-  return [
-    `今日 / 三天任务（北京时间 ${date}）：`,
-    ...(tasks.length ? tasks : ["暂无相关任务"]),
-  ].join("\n");
-}
 
 async function readQuitSummary(db: DB, now: Date) {
   const quit = await loadQuitSummary(db);
@@ -90,11 +39,7 @@ type BuiltIn = Pick<AiChatTool, "label" | "description"> & {
 };
 
 const builtIns: Record<string, BuiltIn> = {
-  read_plans: {
-    label: "查看近期计划",
-    description: "读取今天和三天计划中的任务标题及完成状态，最多 6 条。",
-    read: readPlans,
-  },
+  read_plans: recentPlans,
   read_quit_summary: {
     label: "查看戒烟进度",
     description: "读取本轮无烟时长、少抽支数、节省金额和常见诱发场景。",
@@ -118,22 +63,28 @@ const mascotTools = {
   },
 };
 
+const selectableTools = {
+  ...builtIns,
+  create_plan: createPlan,
+  ...mascotTools,
+  ...fileTools,
+};
+
 function catalog(value: string | null): AiChatTool[] {
   const modes: {
     [name: string]: unknown;
     titleModel?: ChatModelBinding;
     titlePrompt?: string;
   } = value ? JSON.parse(value) : {};
-  const tools: AiChatTool[] = Object.entries({
-    ...builtIns,
-    ...mascotTools,
-    ...fileTools,
-  }).map(([name, { label, description }]) => ({
-    name,
-    label,
-    description,
-    mode: modes[name] === "off" ? "off" : "on_demand",
-  }));
+  const tools: AiChatTool[] = Object.entries(selectableTools).map(
+    ([name, { label, description }]) => {
+      const enabled =
+        name === "create_plan"
+          ? modes[name] === "on_demand"
+          : modes[name] !== "off";
+      return { name, label, description, mode: enabled ? "on_demand" : "off" };
+    },
+  );
   tools.push(
     {
       name: "generate_title",
@@ -207,11 +158,7 @@ export async function updateChatTool(
     return bad("这项扩展由系统自动管理，不能修改");
   if (
     typeof name !== "string" ||
-    (!title &&
-      !care &&
-      !Object.hasOwn(mascotTools, name) &&
-      !Object.hasOwn(builtIns, name) &&
-      !Object.hasOwn(fileTools, name))
+    (!title && !care && !Object.hasOwn(selectableTools, name))
   )
     return bad("请选择有效的内置工具");
   let patch;

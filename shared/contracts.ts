@@ -582,6 +582,7 @@ export interface MascotConversation {
   messages: AiChatMessage[];
 }
 export interface AiChatSendResponse {
+  createdPlanId?: string;
   session: AiChatSessionSummary;
   userMessage: AiChatMessage;
   assistantMessage: AiChatMessage;

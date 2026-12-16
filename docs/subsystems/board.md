@@ -17,6 +17,8 @@
 
 ## 写入与刷新
 
+[聊天创建计划](../../cloudflare/src/planTools.ts)和看板表单共用 [buildTask 和 insertTask](../../cloudflare/src/tasks.ts)。工具只准备一项普通计划，拒绝过去的开始日期和已过的提醒时刻。[发送消息](../../cloudflare/src/aiChat.ts)使用同一批 D1 语句保存对话和任务，插入任务以本轮新用户消息存在为条件。模型报错或取消时不写入。成功后响应带 `createdPlanId`，[看板输入框](../../web/src/BoardChatInput.tsx)和[聊天页](../../web/src/AiChatPage.tsx)据此刷新看板。验证时从两个入口分别添加单日和周计划，刷新后核对分格、星级、备注和提醒，见[计划工具测试](../../cloudflare/test/chat-tools.test.mjs)。
+
 [拖动预览](../../web/src/useTaskDrag.ts)在动画帧中读取最新指针坐标并移动，释放时按实际落点判定目标格。长任务列表允许浏览器跳过屏外行的布局和绘制。标签详情按关联数据建立索引。
 
 1. [App.tsx](../../web/src/App.tsx) 的 `update` 提交任务版本和改动。[BoardUpdates](../../web/src/boardUpdates.ts) 将待确认改动叠加到已确认数据上。勾选和星级立即显示，换格或改期则等待服务器返回新看板后再定位。

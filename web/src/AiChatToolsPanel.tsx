@@ -12,6 +12,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
+  CalendarPlus,
   History,
   CalendarClock,
   ShieldCheck,
@@ -61,6 +62,14 @@ const toolDetails: Record<
       "按看板顺序先列今天和三天计划，合计最多 6 条。关闭后，历史检索将排除计划，改期草案和计划类主动感知也会暂停。",
     condition: queryCondition,
     example: "今天还有哪些任务没完成？",
+  },
+  create_plan: {
+    Icon: CalendarPlus,
+    scope:
+      "每条消息可新建一项普通计划，支持单日、三天、周和月计划，可填写备注、星级和提醒。不会修改已有计划或新建持久计划。",
+    condition:
+      "默认关闭。开启后，在看板、多云对话或普通聊天中明确要求添加计划，回复成功即保存，无需二次确认。普通聊天还需开启「结合我的计划与戒烟情况」。定时任务不可用。",
+    example: "帮我把明天去银行办卡加到计划里，设为 4 星，下午 3 点提醒我。",
   },
   read_history: {
     Icon: History,
@@ -185,7 +194,7 @@ function ToolDetails({
     : name === "watchdog"
       ? ["判断方式", "重试与复查", "调用上限"]
       : [
-          "读取范围",
+          name === "create_plan" ? "写入范围" : "读取范围",
           "调用条件",
           name === "compact_context" ? "原文保留规则" : "提问示例",
         ];

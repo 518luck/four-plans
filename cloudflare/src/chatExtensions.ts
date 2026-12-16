@@ -1,5 +1,6 @@
 import { beijingDate } from "../../shared/planDates.mjs";
 import { historyTool } from "./mascotHistory";
+import { createPlanTool } from "./planTools";
 import { proposalTool } from "./planProposal";
 import type { PendingFile } from "./chatAttachments";
 import { prepareFileTools } from "./chatFileTools";
@@ -9,6 +10,7 @@ import type {
   AiChatTool,
   MascotChatSettings,
   PlanProposal,
+  Task,
 } from "../../shared/contracts";
 import { personalityTuning } from "../../shared/mascotPersonalities.mjs";
 import type { ExtensionSource } from "./agent/extensions";
@@ -45,6 +47,7 @@ export function chatExtensions(
     imageInput,
     includeContext,
     onDraft,
+    onCreatePlan,
   }: {
     now: Date;
     space: AiChatSpace;
@@ -57,6 +60,7 @@ export function chatExtensions(
     files?: PendingFile[];
     imageInput: boolean;
     includeContext: boolean;
+    onCreatePlan?: (task: Task) => void;
     onDraft?: (draft: PlanProposal) => void;
   },
 ): ExtensionSource[] {
@@ -83,10 +87,12 @@ export function chatExtensions(
     );
   sources.push(({ inputBudget }) => prepareChatSkills(db, inputBudget));
   if (includeContext) sources.push(() => prepareBuiltInTools(db, now, tools));
+  const enabled = (name: string) =>
+    tools.some((t) => t.name === name && t.mode === "on_demand");
+  if (onCreatePlan && enabled("create_plan"))
+    sources.push(() => ({ tools: [createPlanTool(now, onCreatePlan)] }));
   if (includeContext && space === "mascot" && onDraft) {
     const today = beijingDate(now);
-    const enabled = (name: string) =>
-      tools.some((t) => t.name === name && t.mode === "on_demand");
     const plans = enabled("read_plans");
     const propose = plans && enabled("propose_reschedule");
     // Leave room for a history excerpt and a follow-up action in small windows.

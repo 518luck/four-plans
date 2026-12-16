@@ -77,6 +77,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(await modes(), [
     ["read_plans", "on_demand"],
     ["read_quit_summary", "on_demand"],
+    ["create_plan", "off"],
     ["read_history", "on_demand"],
     ["propose_reschedule", "on_demand"],
     ["ls", "on_demand"],
@@ -120,6 +121,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(await modes(), [
     ["read_plans", "on_demand"],
     ["read_quit_summary", "off"],
+    ["create_plan", "off"],
     ["read_history", "on_demand"],
     ["propose_reschedule", "on_demand"],
     ["ls", "on_demand"],
@@ -183,6 +185,156 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.doesNotMatch(
     JSON.stringify(requests[10]),
     /准备项目说明|read_quit_summary/,
+  );
+});
+
+test("创建计划按需启用，普通聊天和多云共用看板写入，关闭后立即移除", async (t) => {
+  const requests = [];
+  const args = {
+    title: "去银行办卡",
+    date: "2026-10-14",
+    bucket: "today",
+    notes: "带身份证",
+    importance: 4,
+    reminderTime: "15:00",
+    reminderAdvance: 10,
+  };
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body);
+      if (
+        names(body).includes("create_plan") &&
+        body.messages.at(-1).role === "user"
+      )
+        return completion("", body, [
+          { name: "create_plan", args },
+          { name: "create_plan", args: { ...args, title: "重复创建" } },
+        ]);
+      return completion("处理完毕", body);
+    },
+  });
+  await setup(f);
+  const set = (mode) =>
+    json(f, "PATCH", toolsPath, { name: "create_plan", mode });
+  const send = (extra = {}) =>
+    json(f, "POST", sendPath, {
+      ...binding,
+      content:
+        "帮我添加明天去银行办卡的计划，带身份证，4 星，下午三点提前十分钟提醒我",
+      ...extra,
+    });
+  await send();
+  assert.ok(!names(requests.at(-1)).includes("create_plan"));
+  await set("on_demand");
+  await send({ includeContext: false });
+  assert.ok(!names(requests.at(-1)).includes("create_plan"));
+  await json(f, "PATCH", toolsPath, { name: "read_plans", mode: "off" });
+  const { createdPlanId } = await send();
+  const first = requests.at(-2);
+  assert.ok(!names(first).includes("read_plans"));
+  const tool = first.tools.find(
+    (t) => t.function.name === "create_plan",
+  ).function;
+  assert.match(tool.description, /2026-10-13.*09:00/);
+  assert.deepEqual(tool.parameters.properties.bucket.enum, [
+    "today",
+    "three",
+    "week",
+    "month",
+  ]);
+  assert.match(requests.at(-1).messages.at(-2).content, /去银行办卡/);
+  assert.match(requests.at(-1).messages.at(-1).content, /本轮已经创建/);
+  const { buckets, nextReminder } = await f.board();
+  assert.equal(buckets.three.length, 1);
+  const [saved] = buckets.three;
+  assert.equal(saved.id, createdPlanId);
+  for (const [key, value] of Object.entries(args))
+    assert.equal(saved[key], value);
+  assert.equal(saved.reminderDate, args.date);
+  assert.equal(nextReminder.at, "2026-10-14T06:50:00.000Z");
+  assert.equal((await f.board(args.date)).buckets.today[0].id, saved.id);
+
+  Object.assign(args, {
+    bucket: "week",
+    date: "2026-10-13",
+    title: "整理资料",
+  });
+  const mascot = await send({
+    space: "mascot",
+    content: "帮我创建一项周计划，整理资料",
+  });
+  assert.equal((await f.board()).buckets.week[0].id, mascot.createdPlanId);
+  await set("off");
+  await send({ space: "mascot" });
+  assert.ok(!names(requests.at(-1)).includes("create_plan"));
+  assert.equal((await f.board()).buckets.week.length, 1);
+});
+
+test("创建计划校验参数，模型失败和停止生成均不留下任务", async (t) => {
+  const started = Promise.withResolvers();
+  const finish = Promise.withResolvers();
+  const results = [];
+  let args;
+  let action;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      const last = body.messages.at(-1);
+      if (last.role === "user")
+        return completion("", body, [{ name: "create_plan", args }]);
+      results.push(last.content);
+      if (action === "stop") {
+        started.resolve();
+        await finish.promise;
+      }
+      if (action === "error")
+        return Response.json({ error: { message: "未完成" } }, { status: 400 });
+      return completion("收到", body);
+    },
+  });
+  await setup(f);
+  await json(f, "PATCH", toolsPath, { name: "create_plan", mode: "on_demand" });
+  const plan = { title: "写周报", date: "2026-10-13", bucket: "today" };
+  const send = (requestId) =>
+    f.send("POST", sendPath, {
+      ...binding,
+      content: "添加写周报的计划",
+      requestId,
+    });
+  for (const [patch, error] of [
+    [{ date: "2026-02-30" }, /有效的日期/],
+    [{ title: " " }, /计划标题/],
+    [{ date: "2026-10-12" }, /早于今天/],
+    [{ reminderTime: "09:10", reminderAdvance: 20 }, /时间已过/],
+    [{ importance: 7 }, /importance/],
+  ]) {
+    args = { ...plan, ...patch };
+    const response = await send();
+    assert.equal(response.status, 200);
+    assert.equal((await response.json()).createdPlanId, undefined);
+    assert.match(results.at(-1), error);
+  }
+  args = plan;
+  action = "error";
+  assert.ok(!(await send()).ok);
+  assert.match(results.at(-1), /写周报/);
+  action = "stop";
+  const requestId = "f".repeat(32);
+  const pending = send(requestId);
+  try {
+    await started.promise;
+    assert.equal(
+      (await f.send("DELETE", sendPath + "/" + requestId)).status,
+      204,
+    );
+  } finally {
+    finish.resolve();
+  }
+  assert.equal((await pending).status, 499);
+  assert.equal(
+    await f.db.prepare("SELECT COUNT(*) AS n FROM tasks").first("n"),
+    0,
   );
 });
 
