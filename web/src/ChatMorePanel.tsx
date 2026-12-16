@@ -5,6 +5,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import {
   Clock3,
   Plug,
@@ -217,7 +218,8 @@ export default function ChatMorePanel({
             }}
           >
             <div className="ai-chat-system-bar">
-              <TabsList aria-label="系统配置">
+              <TabsList aria-label="系统配置" className="relative isolate">
+                <BaseTabs.Indicator className="ai-chat-system-indicator pointer-events-none absolute -z-10 border border-transparent bg-background shadow-sm dark:border-input dark:bg-input/30" />
                 {systemTabs.map(({ id, name, icon: Icon }) => (
                   <TabsTrigger key={id} value={id}>
                     <Icon aria-hidden="true" /> {name}
