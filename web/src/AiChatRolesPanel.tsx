@@ -222,6 +222,7 @@ export default function AiChatRolesPanel({
               <ul className="ai-chat-catalog" aria-label={name}>
                 {items.map((role) => (
                   <ChatCatalogCard
+                    kind="System Prompt"
                     key={role.id}
                     trigger={
                       <Button

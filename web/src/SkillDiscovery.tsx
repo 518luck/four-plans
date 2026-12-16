@@ -393,6 +393,7 @@ function MarketResults({
             const description = skillDescription(skill);
             return (
               <ChatCatalogCard
+                kind="Skill"
                 key={skillUrl(ref)}
                 icon={<Icon size={19} aria-hidden="true" />}
                 title={

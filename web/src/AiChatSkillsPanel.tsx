@@ -366,12 +366,13 @@ export default function AiChatSkillsPanel({
         <ul className="ai-chat-catalog" aria-label="技能列表">
           {matches.map(({ name, description, enabled }) => (
             <ChatCatalogCard
+              kind="Skill"
               key={name}
               icon={<Sparkles size={19} aria-hidden="true" />}
               title={
                 <Button
                   variant="link"
-                  className="h-auto p-0"
+                  className="h-auto max-w-full p-0"
                   aria-label={`查看技能 ${name}`}
                   onClick={() => setTarget({ source: "installed", name })}
                 >

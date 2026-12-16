@@ -1,3 +1,4 @@
+import { Badge } from "@/components/ui/badge";
 import {
   Card,
   CardAction,
@@ -17,10 +18,22 @@ import {
 import { SearchX } from "lucide-react";
 import type { ReactNode } from "react";
 
+export function ChatCatalogKind({ kind }: { kind: string }) {
+  return (
+    <Badge
+      variant="outline"
+      className="pointer-events-none font-mono text-[11px] text-muted-foreground"
+    >
+      {kind}
+    </Badge>
+  );
+}
+
 export function ChatCatalogCard({
   trigger,
   icon,
   title,
+  kind,
   toggle,
   children,
   footer,
@@ -28,6 +41,7 @@ export function ChatCatalogCard({
   trigger?: ReactNode;
   icon: ReactNode;
   title: ReactNode;
+  kind: string;
   toggle?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
@@ -42,7 +56,10 @@ export function ChatCatalogCard({
         <CardHeader className="flex items-center justify-between gap-3">
           <CardTitle className="flex min-w-0 items-center gap-3 wrap-anywhere">
             <span className="ai-chat-catalog-icon">{icon}</span>
-            <div>{title}</div>
+            <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              {title}
+              <ChatCatalogKind kind={kind} />
+            </div>
           </CardTitle>
           {toggle && (
             <CardAction className="flex self-center">{toggle}</CardAction>

@@ -109,6 +109,7 @@ export default function MascotPersonalitiesPanel({
         <ul className="ai-chat-catalog" aria-label="系统性格">
           {matches.map(({ value, label, Icon, voice, proactive }) => (
             <ChatCatalogCard
+              kind="Persona"
               key={value}
               trigger={
                 <Button

@@ -58,7 +58,7 @@ test("更多默认显示系统操作分组和对应的四个横向标签，保�
   assert.equal(html.match(/<h1\b/g)?.length, 1);
 });
 
-test("系统能力按工具来源归类，搜索分类名和单个工具时隐藏空组", async (t) => {
+test("内置工具默认合并为一张表，分类标签统计匹配数，搜索时保留工具类型和开关", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -95,32 +95,47 @@ test("系统能力按工具来源归类，搜索分类名和单个工具时隐�
   const html = render("");
   const { document } = parseHTML(html);
   assert.deepEqual(
-    Array.from(document.querySelectorAll("ul"), (list) => [
-      list.getAttribute("aria-label"),
-      ...Array.from(list.querySelectorAll("h3"), (el) => el.textContent),
-    ]),
-    [
-      [
-        "系统能力",
-        "查看近期计划",
-        "查看戒烟进度",
-        "创建计划",
-        "计划改期草案",
-        "历史检索",
-        "新页面工具",
-      ],
-      ["附件工具", "列出附件"],
-    ],
+    Array.from(
+      document.querySelectorAll('[role="tab"]'),
+      (tab) => tab.textContent,
+    ),
+    ["全部7", "系统能力6", "附件工具1"],
   );
+  assert.equal(document.querySelectorAll("table").length, 1);
+  assert.deepEqual(
+    Array.from(document.querySelectorAll("thead th"), (el) => el.textContent),
+    ["工具名称", "分类", "技术标签", "说明", "启用"],
+  );
+  const rows = document.querySelectorAll("tbody tr");
+  assert.equal(rows.length, items.length);
+  items.forEach(({ label, group }, i) => {
+    const cells = rows[i].querySelectorAll("td");
+    assert.equal(cells[0].textContent, label);
+    assert.equal(
+      cells[1].textContent,
+      group === "system" ? "系统能力" : "附件工具",
+    );
+    assert.equal(cells[2].textContent, "Tool");
+    assert.equal(
+      cells[4].querySelector('[role="switch"]').getAttribute("aria-label"),
+      label,
+    );
+  });
   assert.match(html, /已启用 6 项，共 7 项/);
-  assert.doesNotMatch(document.querySelector("ul").textContent, /create_plan/);
-  assert.match(render("直接新增"), /<h3>创建计划<\/h3>/);
+  assert.doesNotMatch(
+    document.querySelector("table").textContent,
+    /create_plan/,
+  );
+  assert.match(render("直接新增"), /工具详情：创建计划/);
   const filtered = render(" CREATE_Plan ");
   assert.match(filtered, /已启用 6 项，共 7 项/);
-  assert.match(filtered, /aria-label="系统能力".*<h3>创建计划<\/h3>/s);
+  assert.match(filtered, /工具详情：创建计划/);
   assert.doesNotMatch(filtered, /查看近期计划|附件工具/);
   assert.match(render("系统能力"), /新页面工具/);
-  assert.doesNotMatch(render("附件工具"), /系统能力/);
+  const attachments = render("附件工具");
+  assert.doesNotMatch(attachments, /系统能力/);
+  assert.match(attachments, /工具详情：列出附件/);
+  assert.match(render("ls"), /工具详情：列出附件/);
   assert.match(render("无匹配工具"), /没有匹配的结果/);
 });
 
@@ -148,6 +163,7 @@ test("role cards show the saved selection beside the name and keep editing separ
         roles: [{ ...role, enabled }],
       }),
     );
+    assert.match(html, />System Prompt<\/span>/);
     const heading = html.match(/<h3[^>]*>(.*?)<\/h3>/s)?.[1];
     assert.equal(
       heading?.replace(/<[^>]+>/g, ""),
@@ -203,6 +219,7 @@ test("MCP cards show the full tool count even when search matches just one tool"
     },
     "编号",
   );
+  assert.match(html, />MCP<\/span>/);
   assert.match(html, /2 个工具/);
   assert.match(html, /aria-label="查看 notes 的工具详情"/);
   assert.match(html, /role="switch"[^>]*aria-label="启用notes"/);

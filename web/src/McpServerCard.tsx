@@ -28,6 +28,7 @@ export default function McpServerCard({
   const label = server.displayName || name;
   return (
     <ChatCatalogCard
+      kind="MCP"
       trigger={
         <Button
           variant="link"

@@ -14,6 +14,16 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
+import {
+  Table,
+  TableHeader,
+  TableHead,
+  TableBody,
+  TableCell,
+  TableRow,
+} from "@/components/ui/table";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { Tabs as BaseTabs } from "@base-ui/react/tabs";
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
@@ -50,7 +60,11 @@ import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { useChatModels } from "./aiChatModels";
 import { ApiError, listChatTools, updateChatTool } from "./api";
 import { matchesCatalog } from "./chatCatalog";
-import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
+import {
+  ChatCatalogCard,
+  ChatCatalogKind,
+  ChatCatalogNoResults,
+} from "./ChatCatalogCard";
 import Modal from "./Modal";
 import SelectField from "./SelectField";
 import { useChatCatalog } from "./useChatCatalog";
@@ -397,17 +411,20 @@ const toolGroups = {
 const sections = {
   tools: {
     category: "工具",
+    kind: "Tool",
     title: "内置工具",
-    intro: "开关自动保存，下条消息生效。",
+    intro: "点击工具行查看详情，开关自动保存。",
   },
   care: {
     category: "主动感知",
+    kind: "Trigger",
     title: "主动感知",
     intro:
       "在总览登录问候或定时搭话时检查。每天最多关心一次，同类话题间隔 7 天。点击卡片查看条件和示例。",
   },
   extensions: {
     category: "扩展",
+    kind: "Extension",
     title: "系统扩展",
     intro: "配置标题生成，查看上下文管理和重复调用保护的运行规则。",
   },
@@ -435,10 +452,11 @@ export default function AiChatToolsPanel({
     setError,
     save,
   } = catalog;
+  const [selectedGroup, setSelectedGroup] = useState("all");
   const [detailName, setDetailName] = useState<string>();
   if (!visible) return null;
   const detail = tools?.find((t) => t.name === detailName);
-  const { category, title, intro } = sections[section];
+  const { category, title, intro, kind } = sections[section];
   const personal = config.settings?.personalDiaryAccess === true;
   const tuning =
     config.settings &&
@@ -503,15 +521,131 @@ export default function AiChatToolsPanel({
     </Alert>
   );
 
-  function renderGroup(group: keyof typeof toolGroups | "plan" | "diary") {
-    const entries = matches?.filter(
-      (tool) => (tool.care?.source ?? tool.group) === group,
+  function detailsTrigger({ name, label }: AiChatTool) {
+    return (
+      <Button
+        type="button"
+        variant="link"
+        className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+        aria-label={`${category}详情：${label}`}
+        aria-haspopup="dialog"
+        disabled={saving}
+        onClick={() => {
+          setError("");
+          setDetailName(name);
+        }}
+      />
     );
+  }
+
+  function toggle({ name, label, mode, care, extension }: AiChatTool) {
+    if (name === "compact_context" || name === "watchdog")
+      return <Badge variant="secondary">始终启用</Badge>;
+    const enabledMode = extension || care ? "auto" : "on_demand";
+    return (
+      <Switch
+        aria-label={label}
+        aria-describedby={`${headingId}-${name}`}
+        checked={mode !== "off"}
+        disabled={saving}
+        onCheckedChange={(checked) =>
+          void save({ name, mode: checked ? enabledMode : "off" })
+        }
+      />
+    );
+  }
+
+  function renderTools(tools: AiChatTool[]) {
+    const groups = [
+      { id: "all", label: "全部", entries: tools },
+      ...Object.entries(toolGroups).map(([id, label]) => ({
+        id,
+        label,
+        entries: tools.filter((tool) => tool.group === id),
+      })),
+    ].filter(({ entries }) => entries.length);
+    const active = groups.find(({ id }) => id === selectedGroup) ?? groups[0];
+    return (
+      <Tabs
+        className="gap-4"
+        value={active.id}
+        onValueChange={(id) => {
+          if (typeof id === "string") setSelectedGroup(id);
+        }}
+      >
+        <TabsList
+          aria-label="工具分类"
+          activateOnFocus
+          className="ai-chat-tool-tabs relative"
+        >
+          <BaseTabs.Indicator className="ai-chat-more-indicator absolute" />
+          {groups.map(({ id, label, entries }) => (
+            <TabsTrigger key={id} value={id} aria-label={label}>
+              {label}
+              <span className="font-normal tabular-nums">{entries.length}</span>
+            </TabsTrigger>
+          ))}
+        </TabsList>
+        <TabsContent
+          value={active.id}
+          key={active.id}
+          className="overflow-hidden rounded-xl border border-[var(--sidebar-edge)]"
+        >
+          <Table
+            className="ai-chat-tool-table"
+            aria-label={active.label + " · 内置工具"}
+          >
+            <TableHeader>
+              <TableRow>
+                <TableHead>工具名称</TableHead>
+                <TableHead>分类</TableHead>
+                <TableHead>技术标签</TableHead>
+                <TableHead>说明</TableHead>
+                <TableHead>启用</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {active.entries.map((tool) => {
+                const { name, label, group, description } = tool;
+                const Icon = toolDetails[name]?.Icon ?? Wrench;
+                const note = status(tool);
+                return (
+                  <TableRow key={name} data-group={group} className="relative">
+                    <TableCell>
+                      {detailsTrigger(tool)}
+                      <div className="flex items-center gap-2.5 font-medium">
+                        <span className="ai-chat-catalog-icon">
+                          <Icon size={17} aria-hidden="true" data-tool={name} />
+                        </span>
+                        {label}
+                      </div>
+                    </TableCell>
+                    <TableCell>{group && toolGroups[group]}</TableCell>
+                    <TableCell>
+                      <ChatCatalogKind kind={kind} />
+                    </TableCell>
+                    <TableCell
+                      id={`${headingId}-${name}`}
+                      className="whitespace-normal wrap-anywhere"
+                    >
+                      {toolDetails[name]?.summary ?? description}
+                      {note && <p>{note}</p>}
+                    </TableCell>
+                    <TableCell>{toggle(tool)}</TableCell>
+                  </TableRow>
+                );
+              })}
+            </TableBody>
+          </Table>
+        </TabsContent>
+      </Tabs>
+    );
+  }
+
+  function renderCareGroup(group: "plan" | "diary") {
+    const entries = matches?.filter((tool) => tool.care?.source === group);
     if (!entries?.length) return null;
-    const name =
-      group === "plan" || group === "diary"
-        ? sourceLabel(entries[0], personal)
-        : toolGroups[group];
+    const name = sourceLabel(entries[0], personal);
 
     return (
       <Collapsible
@@ -537,49 +671,21 @@ export default function AiChatToolsPanel({
   }
 
   function renderList(items: AiChatTool[], listLabel: string) {
-    const Heading = section === "extensions" ? "h2" : "h3";
+    const Heading = section === "care" ? "h3" : "h2";
     return (
       <ul className="ai-chat-catalog" aria-label={listLabel}>
         {items.map((tool) => {
-          const { name, label, description, mode } = tool;
+          const { name, label, description } = tool;
           const Icon = careIcons[name] ?? toolDetails[name]?.Icon ?? Wrench;
           const note = status(tool);
-          const enabledMode =
-            tool.extension || tool.care ? "auto" : "on_demand";
           return (
             <ChatCatalogCard
               key={name}
-              trigger={
-                <Button
-                  type="button"
-                  variant="link"
-                  className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
-                  aria-label={`${category}详情：${label}`}
-                  aria-haspopup="dialog"
-                  disabled={saving}
-                  onClick={() => {
-                    setError("");
-                    setDetailName(name);
-                  }}
-                />
-              }
-              icon={<Icon size={19} aria-hidden="true" data-tool={name} />}
+              kind={kind}
+              trigger={detailsTrigger(tool)}
+              icon={<Icon size={19} aria-hidden="true" />}
               title={<Heading>{label}</Heading>}
-              toggle={
-                name === "compact_context" || name === "watchdog" ? (
-                  <Badge variant="secondary">始终启用</Badge>
-                ) : (
-                  <Switch
-                    aria-label={label}
-                    aria-describedby={`${headingId}-${name}`}
-                    checked={mode !== "off"}
-                    disabled={saving}
-                    onCheckedChange={(checked) =>
-                      void save({ name, mode: checked ? enabledMode : "off" })
-                    }
-                  />
-                )
-              }
+              toggle={toggle(tool)}
             >
               <p id={`${headingId}-${name}`}>
                 {toolDetails[name]?.summary ?? description}
@@ -622,14 +728,11 @@ export default function AiChatToolsPanel({
       {!tools && !loadError && <PageLoading>正在加载{category}…</PageLoading>}
       {matches?.length ? (
         section === "tools" ? (
-          <>
-            {renderGroup("system")}
-            {renderGroup("attachments")}
-          </>
+          renderTools(matches)
         ) : section === "care" ? (
           <>
-            {renderGroup("plan")}
-            {renderGroup("diary")}
+            {renderCareGroup("plan")}
+            {renderCareGroup("diary")}
           </>
         ) : (
           renderList(matches, category + "列表")
