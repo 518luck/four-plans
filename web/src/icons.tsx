@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { useReducedMotion } from "motion/react";
 import type { IconHandle } from "@animateicons/react";
+import { ArchiveIcon } from "@animateicons/react/lucide/archive-icon";
 import { ArrowRightIcon } from "@animateicons/react/lucide/arrow-right-icon";
 import { BookOpenIcon } from "@animateicons/react/lucide/book-open-icon";
 import { BotIcon } from "@animateicons/react/lucide/bot-icon";
@@ -20,6 +21,7 @@ import { ScanIcon } from "@animateicons/react/lucide/scan-icon";
 import { ShrinkIcon } from "@animateicons/react/lucide/shrink-icon";
 import { SlidersHorizontalIcon } from "@animateicons/react/lucide/sliders-horizontal-icon";
 import { SunIcon } from "@animateicons/react/lucide/sun-icon";
+import { TagsIcon } from "@animateicons/react/lucide/tags-icon";
 import { TargetIcon } from "@animateicons/react/lucide/target-icon";
 import { Trash2Icon } from "@animateicons/react/lucide/trash-2-icon";
 import * as Static from "lucide-react";
@@ -92,6 +94,7 @@ function animatedIcon(Icon: typeof PlusIcon, Fallback: LucideIcon) {
   };
 }
 
+export const Archive = animatedIcon(ArchiveIcon, Static.Archive);
 export const ArrowDownToLine = animatedIcon(
   DownloadIcon,
   Static.ArrowDownToLine,
@@ -120,6 +123,7 @@ export const SlidersHorizontal = animatedIcon(
   Static.SlidersHorizontal,
 );
 export const Sun = animatedIcon(SunIcon, Static.Sun);
+export const Tags = animatedIcon(TagsIcon, Static.Tags);
 export const Target = animatedIcon(TargetIcon, Static.Target);
 export const Trash2 = animatedIcon(Trash2Icon, Static.Trash2);
 

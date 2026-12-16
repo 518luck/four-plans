@@ -16,7 +16,6 @@ import {
   CircleHelp,
   ClipboardList,
   Ellipsis,
-  Archive,
   HeartPulse,
   House,
   Layers,
@@ -29,7 +28,6 @@ import {
   Settings,
   Settings2,
   ShieldCheck,
-  Tags,
   Users,
   UserRound,
 } from "lucide-react";
@@ -37,6 +35,7 @@ import { motion, useReducedMotion } from "motion/react";
 import type { AccountUser } from "../../shared/contracts";
 import AccountAvatar from "./AccountAvatar";
 import {
+  Archive,
   Bot,
   ChartColumnIncreasing,
   Ellipsis as AnimatedEllipsis,
@@ -44,6 +43,7 @@ import {
   LayoutGrid,
   RecurringIcon,
   SlidersHorizontal,
+  Tags,
 } from "./icons";
 
 const chat = ["chat", "AI 聊天", BotMessageSquare] as const;
@@ -182,7 +182,7 @@ export function MobileWorkspaceNavigation({
                 aria-current={active ? "page" : undefined}
                 onClick={() => onNavigate(destination)}
               >
-                <Icon /> {label}
+                <Icon size={16} /> {label}
               </DropdownMenuItem>
             );
           })}
