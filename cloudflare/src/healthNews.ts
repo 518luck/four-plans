@@ -5,30 +5,40 @@ import {
   type HealthArticleContent,
   type HealthNews,
 } from "../../shared/health";
-import { addDays, beijingDate } from "../../shared/planDates.mjs";
+import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mts";
 
-type DB = Pick<D1Database, "prepare">;
-type Entry = Omit<HealthArticle, "id">;
+type DB = Pick<D1Database, "prepare" | "batch">;
+const origin = new URL(healthNewsSource).origin;
+const pathPattern = /^\/zh-hans\/evidence\/(CD\d{6})_[a-z0-9-]+$/;
+const order = "ORDER BY published_on DESC, id DESC";
+const columns = "id,url,title,published_on AS date,category";
+
+// 首批四组候选与随后发现的综述使用相同的准入条件。
+const startingPaths = [
+  "/zh-hans/evidence/CD004366_exercise-effective-treating-depression",
+  "/zh-hans/evidence/CD010596_exercise-versus-no-exercise-occurrence-severity-and-duration-acute-respiratory-infections",
+  "/zh-hans/evidence/CD011881_non-medicine-interventions-sleep-problems-dementia",
+  "/zh-hans/evidence/CD015176_does-cognitive-behavioural-therapy-insomnia-cbt-i-help-people-cancer",
+  "/zh-hans/evidence/CD010639_changing-shift-workers-schedules-improve-sleep-quality-and-duration-and-reduce-sleepiness",
+  "/zh-hans/evidence/CD013258_reducing-fall-hazards-within-environment",
+  "/zh-hans/evidence/CD010618_peer-support-interventions-parents-and-carers-children-complex-needs",
+  "/zh-hans/evidence/CD012760_families-and-schools-together",
+  "/zh-hans/evidence/CD012424_exercise-preventing-falls-older-people-living-community",
+  "/zh-hans/evidence/CD013358_does-meditation-help-prevent-people-developing-cardiovascular-disease-or-worsening-cardiovascular",
+  "/zh-hans/evidence/CD016064_how-effective-are-interventions-designed-reduce-falls-older-people-care-facilities",
+];
 
 function category(title: string) {
   if (
-    /亲子|医患|沟通|人际|社交|社会支持|陪伴|照护|家庭关系|孤独感|邻里|同伴|夫妻关系/.test(
+    /亲子|同伴|社交|社会支持|孤独|家庭与学校|人际|社会联系|照顾者|沟通/.test(
       title,
     )
   )
     return "社会健康";
-  if (
-    /心理|情绪|抑郁|焦虑|精神科|精神障碍|心理压力|减压|自我成长|心境|强迫症|恐惧|烦躁|应激/.test(
-      title,
-    )
-  )
+  if (/抑郁|焦虑|心理|精神|情绪|认知行为|冥想|正念|压力管理/.test(title))
     return "心理健康";
-  if (
-    /预防|防范|防护|疫苗|接种|免疫日|体检|筛查|检查|检测|报告|标本|安全|防中毒|急救|跌倒|久坐|戒烟|控烟|喝酒|饮酒|用药|助眠药|抗生素|献血|医保|环境|洗手|消毒|空气污染|辐射|CT|核磁|X线/i.test(
-      title,
-    )
-  )
+  if (/跌倒|预防|筛查|接种|卫生|疫苗|轮班|环境|戒烟|事故|污染|安全/.test(title))
     return "生活保障";
   return "身体健康";
 }
@@ -36,132 +46,299 @@ function category(title: string) {
 async function download(url: string) {
   const response = await fetch(url, {
     redirect: "manual",
-    signal: AbortSignal.timeout(8000),
+    signal: AbortSignal.timeout(16000),
   });
-  if (!response.ok) throw new Error("健康生活 HTTP " + response.status);
+  if (!response.ok) throw new Error("证据来源 HTTP " + response.status);
   return response;
 }
 
-async function readPage(page: number) {
-  const response = await download(
-    healthNewsSource + (page ? "index_" + page + ".html" : ""),
-  );
-  const entries: Entry[] = [];
-  let title = "",
-    href = "",
-    date = "";
-  const html = await new HTMLRewriter()
-    .on(".weinei_left_con_line_text a[title]", {
+async function latestPaths() {
+  const paths: string[] = [];
+  await new HTMLRewriter()
+    .on(".reviews-list a[href]", {
       element(link) {
-        title = link.getAttribute("title")?.trim() ?? "";
-        href = link.getAttribute("href") ?? "";
+        const path = link.getAttribute("href") ?? "";
+        if (pathPattern.test(path)) paths.push(path);
       },
     })
-    .on(".weinei_left_con_line_date", {
+    .transform(await download(healthNewsSource))
+    .text();
+  if (!paths.length) throw new Error("未找到 Cochrane 最新综述");
+  return paths;
+}
+
+interface Review extends Omit<HealthArticle, "id"> {
+  reviewId: string;
+  doi: string;
+  citation: string;
+  paragraphs: string[];
+}
+
+function plain(text: string) {
+  return text
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;/gi, "'")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&amp;/gi, "&")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+async function readReview(
+  path: string,
+): Promise<Review | { withdrawn: string } | null> {
+  const reviewId = pathPattern.exec(path)?.[1];
+  if (!reviewId) return null;
+  const url = origin + path;
+  let title = "",
+    date = "",
+    citation = "",
+    summary = "",
+    related = false;
+  await new HTMLRewriter()
+    .on("h1 .title", {
+      text(t) {
+        title += t.text;
+      },
+    })
+    .on(".review-info time[datetime]", {
       element(el) {
-        date = "";
+        date = el.getAttribute("datetime")?.slice(0, 10) ?? "";
+      },
+    })
+    .on(".citation div", {
+      text(t) {
+        citation += t.text;
+      },
+    })
+    .on(".field-pls .related-content", {
+      element(el) {
+        related = true;
         el.onEndTag(() => {
-          // 部分稿件在发布后重新编辑，网址中的日期与栏目发布日期不同。
-          if (
-            title &&
-            /^\.\/\d{6}\/t\d{8}_\d+\.html$/.test(href) &&
-            /^\d{4}-\d{2}-\d{2}$/.test(date.trim())
-          ) {
-            entries.push({
-              title,
-              url: new URL(href, healthNewsSource).href,
-              date: date.trim(),
-              category: category(title),
-            });
-          }
-          title = href = "";
+          related = false;
         });
       },
-      text(chunk) {
-        date += chunk.text;
+    })
+    .on(".field-pls p, .field-pls h3, .field-pls li, .field-pls br", {
+      element() {
+        summary += "\n";
       },
     })
-    .transform(response)
+    .on(".field-pls", {
+      text(t) {
+        if (!related) summary += t.text;
+      },
+    })
+    .transform(await download(url))
     .text();
-  if (!entries.length) throw new Error("健康生活栏目未找到文章");
-  const pages = Number(/Pager\(\{size:(\d+)/.exec(html)?.[1] ?? 1);
-  return { entries, hasMore: page + 1 < pages };
+  title = plain(title);
+  citation = plain(citation);
+  if (/撤回|撤稿|已撤销|withdrawn|retracted/i.test(title + " " + citation))
+    return { withdrawn: reviewId };
+  const doi = /\bDOI:\s*(10\.1002\/14651858\.(CD\d{6})(?:\.pub\d+)?)\.?$/i.exec(
+    citation,
+  );
+  if (
+    !doi ||
+    doi[2] !== reviewId ||
+    !citation.includes("Cochrane Database of Systematic Reviews") ||
+    !/\p{Script=Han}/u.test(title) ||
+    !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
+    /研究方案|protocol/i.test(title + " " + citation) ||
+    !/证据|确定性|局限性/.test(summary)
+  )
+    return null;
+  return {
+    reviewId,
+    title,
+    date,
+    url,
+    category: category(title),
+    doi: doi[1],
+    citation,
+    paragraphs: summary.split("\n").map(plain).filter(Boolean),
+  };
 }
 
-async function storeEntries(db: DB, rows: Entry[]) {
-  if (!rows.length) return;
-  await db
-    .prepare(
-      `INSERT INTO health_articles (url,title,published_on,category)
-    SELECT json_extract(value,'$.url'), json_extract(value,'$.title'),
-           json_extract(value,'$.date'), json_extract(value,'$.category')
-    FROM json_each(?) WHERE true
-    ON CONFLICT(url) DO UPDATE SET title=excluded.title, published_on=excluded.published_on, category=excluded.category`,
+interface RecordInfo {
+  source?: string;
+  pmid?: string;
+  doi?: string;
+  title?: string;
+  firstPublicationDate?: string;
+  journalInfo?: { journal?: { medlineAbbreviation?: string } };
+  pubTypeList?: { pubType?: string[] };
+  commentCorrectionList?: { commentCorrection?: { type: string }[] };
+  abstractText?: string;
+}
+
+async function pubmed(reviews: Review[]) {
+  const query = reviews.map((r) => 'DOI:"' + r.doi + '"').join(" OR ");
+  const params = new URLSearchParams({
+    query: "SRC:MED AND (" + query + ")",
+    pageSize: "25",
+    resultType: "core",
+    format: "json",
+  });
+  const response = await download(
+    "https://www.ebi.ac.uk/europepmc/webservices/rest/search?" + params,
+  );
+  const data = await response.json<{ resultList: { result: RecordInfo[] } }>();
+  return new Map(
+    data.resultList.result.map((record) => [record.doi?.toLowerCase(), record]),
+  );
+}
+
+function retired(record: RecordInfo) {
+  return (
+    /withdrawn|retract|expression of concern/i.test(
+      [record.title, ...(record.pubTypeList?.pubType ?? [])].join(" "),
+    ) ||
+    record.commentCorrectionList?.commentCorrection?.some((c) =>
+      /retract|withdraw|expression of concern|update in/i.test(c.type),
     )
-    .bind(JSON.stringify(rows))
-    .run();
+  );
 }
 
-async function refresh(db: DB, now: Date) {
-  const today = beijingDate(now);
-  const time = beijingTime(now);
-  const checkedAt = today + " " + time;
-  const last = await db
-    .prepare("SELECT checked_at FROM health_news_sync WHERE id=1")
-    .first<string>("checked_at");
+function verifiedPmid(review: Review, record: RecordInfo) {
+  const types = record.pubTypeList?.pubType ?? [];
+  const abstract = record.abstractText ?? "";
+  // PubMed 也会把研究计划标为系统综述。新旧两版结构化摘要都须有方法、结果和作者结论。
+  if (
+    record.source !== "MED" ||
+    !record.pmid ||
+    !/^\d+$/.test(record.pmid) ||
+    record.journalInfo?.journal?.medlineAbbreviation !==
+      "Cochrane Database Syst Rev" ||
+    record.firstPublicationDate !== review.date ||
+    !types.some((type) => /^systematic[ -]review$/i.test(type)) ||
+    /protocol/i.test([record.title, ...types].join(" ")) ||
+    !/<h4>Search methods<\/h4>[^<]*\w/i.test(abstract) ||
+    !/<h4>(Main results|Synthesis of results)<\/h4>[^<]*\w/i.test(abstract) ||
+    !/<h4>Authors' conclusions<\/h4>[^<]*\w/i.test(abstract)
+  )
+    return null;
+  return record.pmid;
+}
+
+async function refresh(db: DB, now: Date, last: string | null) {
+  const today = beijingDate(now),
+    time = beijingTime(now);
   if (last && last >= today + (time >= "18:05" ? " 18:05" : " 00:00"))
     return last;
-  if (!last) {
-    const old = await db
-      .prepare(
-        "SELECT url,title,published_on AS date FROM health_articles WHERE category=''",
-      )
-      .all<Omit<Entry, "category">>();
-    await storeEntries(
-      db,
-      old.results.map((item) => ({ ...item, category: category(item.title) })),
+  const checkedAt = today + " " + time;
+  const latest = await latestPaths();
+
+  const stored = await db
+    .prepare("SELECT url FROM health_reviews ORDER BY verified_at, id LIMIT 12")
+    .all<{ url: string }>();
+  const candidates = new Map<string, string>();
+  for (const path of [
+    ...(last ? [] : startingPaths),
+    ...stored.results.map((row) => new URL(row.url).pathname),
+    ...latest,
+  ]) {
+    const id = pathPattern.exec(path)?.[1];
+    if (id) candidates.set(id, path);
+  }
+
+  const reviews: Review[] = [];
+  const remove = (id: string) =>
+    db.prepare("DELETE FROM health_reviews WHERE review_id=?").bind(id);
+  const paths = Array.from(candidates.values());
+  for (let i = 0; i < paths.length; i += 4) {
+    const batch = await Promise.all(
+      paths.slice(i, i + 4).map((path) =>
+        readReview(path).catch((error) => {
+          console.warn("未能读取系统综述", path, error);
+          return null;
+        }),
+      ),
+    );
+    for (const item of batch) {
+      if (!item) continue;
+      if ("withdrawn" in item) await remove(item.withdrawn).run();
+      else reviews.push(item);
+    }
+  }
+  if (!reviews.length) return last;
+  const records = await pubmed(reviews);
+  const writes: D1PreparedStatement[] = [];
+  for (const review of reviews) {
+    const record = records.get(review.doi.toLowerCase());
+    if (!record) continue;
+    if (retired(record)) {
+      writes.push(remove(review.reviewId));
+      continue;
+    }
+    const pmid = verifiedPmid(review, record);
+    if (!pmid) continue;
+    const { reviewId, url, title, date, category, doi, citation, paragraphs } =
+      review;
+    const content: HealthArticleContent = { doi, pmid, citation, paragraphs };
+    writes.push(
+      db
+        .prepare(
+          `INSERT INTO health_reviews(review_id,url,title,published_on,category,content_json,verified_at)
+      VALUES (?,?,?,?,?,?,?) ON CONFLICT(review_id) DO UPDATE SET url=excluded.url,title=excluded.title,
+      published_on=excluded.published_on,category=excluded.category,content_json=excluded.content_json,verified_at=excluded.verified_at`,
+        )
+        .bind(
+          reviewId,
+          url,
+          title,
+          date,
+          category,
+          JSON.stringify(content),
+          checkedAt,
+        ),
     );
   }
-  // 首次补齐最近 30 天，之后覆盖上次检查日及其前一天，保留更早的入库记录。
-  const since = last ? addDays(last.slice(0, 10), -1) : addDays(today, -30);
-  try {
-    for (let page = 0; ; page++) {
-      const { entries, hasMore } = await readPage(page);
-      await storeEntries(
-        db,
-        entries
-          .filter(
-            (item) => item.date >= since && !item.title.includes("直播预告"),
-          )
-          .reverse(),
-      );
-      if (!hasMore || entries.some((item) => item.date < since)) break;
-    }
-  } catch (error) {
-    console.warn("健康科普目录更新失败", error);
-    return last;
-  }
-  await db
-    .prepare(
-      "INSERT OR REPLACE INTO health_news_sync(id,checked_at) VALUES (1,?)",
-    )
-    .bind(checkedAt)
-    .run();
+  if (!writes.length) return last;
+  writes.push(
+    db
+      .prepare(
+        "INSERT OR REPLACE INTO health_news_sync(id,checked_at) VALUES(1,?)",
+      )
+      .bind(checkedAt),
+  );
+  await db.batch(writes);
   return checkedAt;
 }
 
-const columns = "id,url,title,published_on AS date,category";
-const order = "ORDER BY published_on DESC, id DESC";
+export async function syncHealthNews(
+  db: DB,
+  now: Date,
+  ctx?: ExecutionContext,
+) {
+  const last = await db
+    .prepare("SELECT checked_at FROM health_news_sync WHERE id=1")
+    .first<string>("checked_at");
+  const task = refresh(db, now, last).catch((error) => {
+    console.warn("循证书库同步失败", error);
+    return last;
+  });
+  // 访问已有书库时直接读本地数据。首次建库和定时任务等待核验完成。
+  if (!ctx || !last) return task;
+  ctx.waitUntil(task);
+  return last;
+}
 
-export async function healthNews(db: DB, now: Date): Promise<HealthNews> {
-  const checkedAt = await refresh(db, now);
+export async function healthNews(
+  db: DB,
+  now: Date,
+  ctx: ExecutionContext,
+): Promise<HealthNews> {
+  const checkedAt = await syncHealthNews(db, now, ctx);
   const counts = await db
     .prepare(
-      "SELECT category,count(*) AS total FROM health_articles GROUP BY category",
+      "SELECT category,count(*) AS total FROM health_reviews GROUP BY category",
     )
     .all<{ category: string; total: number }>();
   const items = await db
-    .prepare(`SELECT ${columns} FROM health_articles ${order} LIMIT 6`)
+    .prepare(`SELECT ${columns} FROM health_reviews ${order} LIMIT 6`)
     .all<HealthArticle>();
   return {
     checkedAt,
@@ -176,101 +353,20 @@ export async function healthArticles(db: DB, group: string, page: number) {
   return (
     await db
       .prepare(
-        `SELECT ${columns} FROM health_articles WHERE category=? ${order} LIMIT ? OFFSET ?`,
+        `SELECT ${columns} FROM health_reviews WHERE category=? ${order} LIMIT ? OFFSET ?`,
       )
       .bind(group, healthArticlePageSize, page * healthArticlePageSize)
       .all<HealthArticle>()
   ).results;
 }
 
-async function extractContent(url: string) {
-  if (!url.startsWith(healthNewsSource)) throw new Error("无效来源");
-  const response = await download(url);
-  const content: HealthArticleContent = {
-    source: "",
-    paragraphs: [],
-    hasImages: false,
-  };
-  let paragraph = "";
-  await new HTMLRewriter()
-    .on('meta[name="ContentSource"]', {
-      element(el) {
-        content.source = el.getAttribute("content")?.trim() ?? "";
-      },
-    })
-    .on("#zoom .TRS_UEDITOR img", {
-      element() {
-        content.hasImages = true;
-      },
-    })
-    .on("#zoom .TRS_UEDITOR p br", {
-      element() {
-        paragraph += "\n";
-      },
-    })
-    .on("#zoom .TRS_UEDITOR p", {
-      element(el) {
-        paragraph = "";
-        el.onEndTag(() => {
-          const text = paragraph
-            .replace(/&nbsp;/gi, " ")
-            .replace(/&lt;/gi, "<")
-            .replace(/&gt;/gi, ">")
-            .replace(/&quot;/gi, '"')
-            .replace(/&amp;/gi, "&")
-            .trim();
-          if (text) content.paragraphs.push(text);
-        });
-      },
-      text(chunk) {
-        paragraph += chunk.text;
-      },
-    })
-    .transform(response)
-    .text();
-  if (!content.paragraphs.length && !content.hasImages)
-    throw new Error("未找到科普正文");
-  return content;
-}
-
-async function saveContent(db: DB, article: Pick<HealthArticle, "id" | "url">) {
-  const content = await extractContent(article.url);
-  await db
-    .prepare("UPDATE health_articles SET content_json=? WHERE id=?")
-    .bind(JSON.stringify(content), article.id)
-    .run();
-  return content;
-}
-
 export async function healthArticle(
   db: DB,
   id: number,
 ): Promise<HealthArticleContent | null> {
-  const article = await db
-    .prepare("SELECT id,url,content_json FROM health_articles WHERE id=?")
+  const json = await db
+    .prepare("SELECT content_json FROM health_reviews WHERE id=?")
     .bind(id)
-    .first<{ id: number; url: string; content_json: string | null }>();
-  if (!article) return null;
-  if (article.content_json) return JSON.parse(article.content_json);
-  return saveContent(db, article);
-}
-
-export async function syncHealthNews(db: DB, now: Date) {
-  await refresh(db, now);
-  const pending = await db
-    .prepare(
-      `SELECT id,url FROM health_articles WHERE content_json IS NULL ${order} LIMIT 20`,
-    )
-    .all<Pick<HealthArticle, "id" | "url">>();
-  for (let i = 0; i < pending.results.length; i += 4) {
-    await Promise.all(
-      pending.results
-        .slice(i, i + 4)
-        .map((article) =>
-          saveContent(db, article).catch((error) =>
-            console.warn("健康科普正文暂未收录", article.id, error),
-          ),
-        ),
-    );
-  }
+    .first<string>("content_json");
+  return json ? JSON.parse(json) : null;
 }

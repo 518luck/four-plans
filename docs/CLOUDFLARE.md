@@ -8,7 +8,7 @@
 
 书库文件由 Git 忽略，只在打包 Worker 时编入服务端。公开仓库和前端构建产物不含这些原文。自动部署在独立的部署任务中从原站生成书库，若准备失败则停止发布，保留现有部署。测试使用[简短样例](../cloudflare/test/health-books.json)，不访问原站。发布检查验证未登录访问私人书库、最新入库、分类目录和文章正文均返回 401。
 
-[健康科普同步](subsystems/health.md#健康科普)通过独立的 Cron `5 10,16 * * *` 每天北京时间 18:05 和 00:05 检查北京市卫健委公开栏目。D1 迁移 [0060](../cloudflare/migrations/0060_health_articles.sql) 将 0059 的旧快照转入 `health_articles`，按网址去重，单独记录同步时间。首次检查补齐最近 30 天目录。正文在定时任务中分批保存，点击也可提前加载。原文不随代码提交。
+[循证健康知识库](subsystems/health.md#循证健康知识库)通过独立的 Cron `5 10,16 * * *` 每天北京时间 18:05 和 00:05 检查 Cochrane 中文站，并通过 Europe PMC 核对 PubMed。D1 迁移 [0061](../cloudflare/migrations/0061_health_reviews.sql) 删除旧的医院稿件归档和同步时间，启用系统综述表。核验失败时不新增条目，外站恢复后再次检查。macOS 本地 Wrangler 通过[启动脚本](../scripts/wrangler.mjs)使用 Node 内置的受信根证书，保留已有的 `NODE_EXTRA_CA_CERTS` 设置。
 
 ## 自动部署
 

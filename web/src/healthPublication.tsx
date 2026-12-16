@@ -163,34 +163,35 @@ export async function loadArchived(
   article: HealthArticle,
   signal: AbortSignal,
 ) {
-  const { paragraphs, source, hasImages } = await request<HealthArticleContent>(
-    "/api/health-reading/articles/" + article.id,
-    { signal },
-  );
+  const { paragraphs, doi, pmid, citation } =
+    await request<HealthArticleContent>(
+      "/api/health-reading/articles/" + article.id,
+      { signal },
+    );
   return (
     <>
       <h1>{article.title}</h1>
-      <small>
-        {article.date} · {source || "北京市卫健委"}
-      </small>
-      {hasImages && (
-        <p>
-          {paragraphs.length ? "书库保存了文字部分。" : "本篇为图片文章。"}
-          <a
-            className="health-disclosure"
-            href={article.url}
-            target="_blank"
-            rel="noreferrer"
-          >
-            查看完整图文 ↗
-          </a>
-        </p>
-      )}
+      <small>Cochrane 系统综述 · {article.date} 发表 · 中文简语概要</small>
+      <div className="health-evidence-links">
+        <a href={"https://doi.org/" + doi} target="_blank" rel="noreferrer">
+          DOI {doi} ↗
+        </a>
+        <a
+          href={"https://pubmed.ncbi.nlm.nih.gov/" + pmid + "/"}
+          target="_blank"
+          rel="noreferrer"
+        >
+          PubMed {pmid} ↗
+        </a>
+      </div>
       {paragraphs.map((text, i) => (
         <p key={i} className="health-article-text">
           {text}
         </p>
       ))}
+      <footer>
+        <small>{citation}</small>
+      </footer>
     </>
   );
 }

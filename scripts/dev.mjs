@@ -2,7 +2,12 @@ import { prepareHealthBooks } from "../web/scripts/prepareHealthBooks.mjs";
 import { spawn } from "node:child_process";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
-import { root, applyLocalMigrations, wranglerDevArgs } from "./wrangler.mjs";
+import {
+  root,
+  applyLocalMigrations,
+  wranglerDevArgs,
+  wranglerDevEnv,
+} from "./wrangler.mjs";
 
 const host = process.env.HOST || "127.0.0.1";
 
@@ -13,7 +18,7 @@ await applyLocalMigrations();
 const children = [
   spawn("pnpm", wranglerDevArgs(host, 8792), {
     cwd: root,
-    env: process.env,
+    env: wranglerDevEnv(),
     stdio: "inherit",
     detached: process.platform !== "win32",
   }),

@@ -2,7 +2,12 @@ import { prepareHealthBooks } from "../web/scripts/prepareHealthBooks.mjs";
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
-import { root, applyLocalMigrations, wranglerDevArgs } from "./wrangler.mjs";
+import {
+  root,
+  applyLocalMigrations,
+  wranglerDevArgs,
+  wranglerDevEnv,
+} from "./wrangler.mjs";
 
 if (!existsSync(path.join(root, "web/dist/index.html"))) {
   console.error("请先运行 pnpm build，再启动。");
@@ -18,7 +23,7 @@ await applyLocalMigrations();
 const child = spawn("pnpm", wranglerDevArgs(host, port), {
   cwd: root,
   stdio: "inherit",
-  env: process.env,
+  env: wranglerDevEnv(),
 });
 
 child.on("error", (error) => {

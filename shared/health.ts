@@ -72,8 +72,7 @@ export type HealthRecord = HealthDetails & {
 
 export type HealthWeek = { end: string; records: HealthRecord[] };
 
-export const healthNewsSource =
-  "https://wjw.beijing.gov.cn/bmfw_20143/jkzs/jksh/";
+export const healthNewsSource = "https://www.cochrane.org/zh-hans";
 
 export const healthArticlePageSize = 10;
 
@@ -86,9 +85,10 @@ export interface HealthArticle {
 }
 
 export interface HealthArticleContent {
-  source: string;
+  doi: string;
+  pmid: string;
+  citation: string;
   paragraphs: string[];
-  hasImages: boolean;
 }
 
 export interface HealthNews {

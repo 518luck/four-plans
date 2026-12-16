@@ -1109,7 +1109,7 @@ async function api(
     return json({ status: "ok", advice });
   }
   if (request.method === "GET" && path === "/api/health-reading/latest")
-    return json(await healthNews(db, now));
+    return json(await healthNews(db, now, ctx));
   if (request.method === "GET" && path === "/api/health-reading/articles") {
     const group = url.searchParams.get("category");
     const page = Number(url.searchParams.get("page") ?? 0);

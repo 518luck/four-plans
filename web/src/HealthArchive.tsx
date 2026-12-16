@@ -21,7 +21,10 @@ export function useHealthNews(today: string, onUnauthorized: () => void) {
     const controller = new AbortController();
     const { signal } = controller;
     function refresh() {
-      request<HealthNews>("/api/health-reading/latest", { signal })
+      request<HealthNews>("/api/health-reading/latest", {
+        signal,
+        timeoutMs: 45000,
+      })
         .then((data) => {
           if (!signal.aborted) setNews(data);
         })
@@ -53,18 +56,23 @@ export function LatestArticles({
   open: OpenArticle;
 }) {
   return (
-    <aside className="health-news" aria-label="最新入库">
+    <aside className="health-news" aria-label="系统综述">
       <header>
-        <h2>最新入库</h2>
+        <h3>系统综述</h3>
         <a
           className="health-disclosure"
           href={healthNewsSource}
           target="_blank"
           rel="noreferrer"
         >
-          北京市卫健委 · 健康生活 <ArrowUpRight size={16} aria-hidden="true" />
+          Cochrane 中文 <ArrowUpRight size={16} aria-hidden="true" />
         </a>
       </header>
+      <p>
+        自动收录有检索方法、研究结果和作者结论的中文综述，核对 DOI 和 PubMed
+        记录。不同结局的证据确定性可能不同。
+      </p>
+      {news === undefined && <p role="status">正在读取综述…</p>}
       {news && news.items.length > 0 && (
         <ul>
           {news.items.map((item) => (
@@ -72,7 +80,7 @@ export function LatestArticles({
               <button type="button" onClick={() => open(item)}>
                 <span>{item.category}</span>
                 {item.title}
-                <time dateTime={item.date}>{item.date.slice(5)}</time>
+                <time dateTime={item.date}>{item.date}</time>
               </button>
             </li>
           ))}
@@ -80,14 +88,14 @@ export function LatestArticles({
       )}
       {news?.checkedAt && (
         <footer>
-          <span>上次同步 {news.checkedAt}</span>
+          <span>上次核对 {news.checkedAt}</span>
           <button className="health-disclosure" type="button" onClick={browse}>
-            查看分类书库 <ChevronRight size={15} aria-hidden="true" />
+            按分类阅读 <ChevronRight size={15} aria-hidden="true" />
           </button>
         </footer>
       )}
       {news !== undefined && !news?.checkedAt && (
-        <p>暂时无法同步，可前往官网阅读。</p>
+        <p>暂时没有可用的综述，可前往 Cochrane 中文站阅读。</p>
       )}
     </aside>
   );
@@ -174,9 +182,9 @@ function ArchivePage({ name, count, open, onUnauthorized }: ArchiveProps) {
 
 export function HealthArchive(props: ArchiveProps) {
   return (
-    <Collapsible>
-      <CollapsibleTrigger aria-label={props.name + "卫健委科普"}>
-        <strong>卫健委</strong>
+    <Collapsible defaultOpen>
+      <CollapsibleTrigger aria-label={props.name + "系统综述"}>
+        <strong>系统综述</strong>
         <span>{props.count} 篇</span>
         <ChevronDown size={15} aria-hidden="true" />
       </CollapsibleTrigger>

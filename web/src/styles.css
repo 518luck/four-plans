@@ -3040,7 +3040,24 @@ number-flow-react {
   color: var(--tone);
 }
 .health-news {
-  margin-top: 22px;
+  margin-top: 12px;
+}
+.health-education h3 {
+  font-weight: 600;
+}
+.health-evidence-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+  margin: 8px 0 20px;
+  font-size: 13px;
+  color: light-dark(#226286, var(--accent));
+}
+.health-evidence-links a:hover {
+  text-decoration: underline;
+}
+.health-basic {
+  margin-top: 20px;
   border-top: 1px solid var(--health-line);
   padding-top: 18px;
 }

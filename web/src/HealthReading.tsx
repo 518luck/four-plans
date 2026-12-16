@@ -272,8 +272,10 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
   const FeaturedIcon = groupIcons[featured.group];
   const close = () => setSelected(undefined);
   const news = useHealthNews(today, onUnauthorized);
-  const total =
-    readingCount + Object.values(news?.counts ?? {}).reduce((a, b) => a + b, 0);
+  const reviewCount = Object.values(news?.counts ?? {}).reduce(
+    (a, b) => a + b,
+    0,
+  );
   const open = (archived: HealthArticle) =>
     setSelected({ archived, url: archived.url, label: archived.title });
 
@@ -285,20 +287,37 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
   }, [onUnauthorized]);
 
   return (
-    <section className="health-education" aria-label="健康科普">
+    <section className="health-education" aria-label="循证健康知识库">
       <header>
-        <h2>健康科普</h2>
-        <span>{showAll ? "全部 " + total + " 篇" : "每日选读"}</span>
+        <h2>循证健康知识库</h2>
+        {news && <span>{reviewCount} 篇综述</span>}
         <button
           type="button"
           className="health-disclosure"
           ref={directoryButton}
           onClick={() => setShowAll(!showAll)}
         >
-          {showAll ? "返回选读" : `全部 ${total} 篇`}
+          {showAll ? "返回选读" : "分类目录"}
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </header>
+      {!showAll && (
+        <LatestArticles
+          news={news}
+          open={open}
+          browse={() => {
+            setShowAll(true);
+            directoryButton.current?.focus({ preventScroll: true });
+            directoryButton.current?.scrollIntoView({ block: "start" });
+          }}
+        />
+      )}
+      {!showAll && (
+        <header className="health-basic">
+          <h3>每日选读</h3>
+          <span>站内解读 · 基础读物共 {readingCount} 篇</span>
+        </header>
+      )}
       {showAll ? (
         <div className="health-directory">
           {readingGroups.map(({ name, stories, publications }) => {
@@ -308,19 +327,37 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
                 <h3>
                   <Icon size={17} aria-hidden="true" />
                   {name}
-                  <small>{stories.length} 篇专题</small>
+                  <small>{news?.counts[name] ?? 0} 篇综述</small>
                 </h3>
-                {stories.map((story) => (
-                  <button
-                    type="button"
-                    key={story.title}
-                    onClick={() => setSelected(story)}
-                  >
-                    <strong>{healthLabels[story.kind]}</strong>
-                    <span>{story.title}</span>
-                    <ChevronRight size={15} aria-hidden="true" />
-                  </button>
-                ))}
+                {!!news?.counts[name] && (
+                  <HealthArchive
+                    key={news.checkedAt}
+                    name={name}
+                    count={news.counts[name]}
+                    open={open}
+                    onUnauthorized={onUnauthorized}
+                  />
+                )}
+                <Collapsible>
+                  <CollapsibleTrigger aria-label={name + "站内解读"}>
+                    <strong>站内解读</strong>
+                    <span>{stories.length} 篇</span>
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </CollapsibleTrigger>
+                  <CollapsibleContent>
+                    {stories.map((story) => (
+                      <button
+                        type="button"
+                        key={story.title}
+                        onClick={() => setSelected(story)}
+                      >
+                        <strong>{healthLabels[story.kind]}</strong>
+                        <span>{story.title}</span>
+                        <ChevronRight size={15} aria-hidden="true" />
+                      </button>
+                    ))}
+                  </CollapsibleContent>
+                </Collapsible>
                 <Collapsible>
                   <CollapsibleTrigger aria-label={name + "延伸阅读"}>
                     <strong>延伸阅读</strong>
@@ -343,15 +380,6 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
                     ))}
                   </CollapsibleContent>
                 </Collapsible>
-                {!!news?.counts[name] && (
-                  <HealthArchive
-                    key={news.checkedAt}
-                    name={name}
-                    count={news.counts[name]}
-                    open={open}
-                    onUnauthorized={onUnauthorized}
-                  />
-                )}
               </section>
             );
           })}
@@ -396,23 +424,14 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
           </div>
         </div>
       )}
-      {!showAll && (
-        <LatestArticles
-          news={news}
-          open={open}
-          browse={() => {
-            setShowAll(true);
-            directoryButton.current?.focus({ preventScroll: true });
-            directoryButton.current?.scrollIntoView({ block: "start" });
-          }}
-        />
-      )}
       {selected && (
         <Modal
           title={
-            ("kind" in selected
-              ? healthLabels[selected.kind]
-              : (selected.archived?.category ?? "延伸阅读")) + " · 健康科普"
+            "kind" in selected
+              ? healthLabels[selected.kind] + " · 站内解读"
+              : selected.archived
+                ? selected.archived.category + " · 系统综述"
+                : "延伸阅读"
           }
           wide
           onClose={close}
