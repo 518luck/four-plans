@@ -1,4 +1,4 @@
-import { beijingDate, taskDeadline } from "../../shared/planDates.mts";
+import { beijingDate } from "../../shared/planDates.mts";
 import { timeLabel } from "./dateLabels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -163,14 +163,14 @@ export default function PlanReviewList({
         source: "task",
         plan,
         type: plan.recurringId ? "recurring" : "normal",
-        dateTime: inTrash ? taskDeadline(plan) : plan.shelvedAt!,
+        dateTime: inTrash ? plan.trashedAt! : plan.shelvedAt!,
         origin: plan.deletedAt ? "deleted" : "expired",
       })),
       ...goals.map((plan): ReviewRow => ({
         source: "recurring",
         plan,
         type: "recurring",
-        dateTime: inTrash ? plan.end : plan.shelvedAt!,
+        dateTime: inTrash ? plan.trashedAt! : plan.shelvedAt!,
         origin: plan.status === "active" ? "expired" : "deleted",
       })),
     ],
@@ -337,7 +337,7 @@ export default function PlanReviewList({
               )}
               <TableHead
                 scope="col"
-                className={inTrash ? "w-24 px-0 sm:w-36" : "w-24 px-0 sm:w-44"}
+                className="w-24 px-0 sm:w-44"
                 aria-sort={newestFirst ? "descending" : "ascending"}
               >
                 <Button
@@ -349,7 +349,7 @@ export default function PlanReviewList({
                     changePage(1);
                   }}
                 >
-                  {inTrash ? "截止日期" : "搁置时间"}
+                  {inTrash ? "移入时间" : "搁置时间"}
                   {newestFirst ? (
                     <ArrowDown data-icon="inline-end" aria-hidden="true" />
                   ) : (
@@ -430,16 +430,10 @@ export default function PlanReviewList({
                   )}
                   <TableCell className="text-muted-foreground tabular-nums">
                     <time dateTime={item.dateTime}>
-                      {inTrash ? (
-                        item.dateTime
-                      ) : (
-                        <>
-                          {beijingDate(new Date(item.dateTime))}{" "}
-                          <span className="max-sm:block">
-                            {timeLabel(item.dateTime)}
-                          </span>
-                        </>
-                      )}
+                      {beijingDate(new Date(item.dateTime))}{" "}
+                      <span className="max-sm:block">
+                        {timeLabel(item.dateTime)}
+                      </span>
                     </time>
                   </TableCell>
                   <TableCell

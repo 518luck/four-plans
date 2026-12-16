@@ -14,7 +14,8 @@
 2. 补齐时按每一天有效的规则写入 `recurring_occurrences` 并推进 `generated_until`。同一目标、同一计划日只有一条记录，首次插入才触发 `recurring_task_insert` 创建任务。
 3. `checkInRecurringPlan` 按目标和原计划日找到任务。未来日期不能打卡。打卡可恢复软删除的任务，永久删除后保留生成记录，重试返回 409 和 `purged`。
 4. [loadBoard](../../cloudflare/src/board.ts) 将已停止或结束日早于打卡日的目标放入回收站。从回收站搁置时，`setRecurringShelved` 将目标标记为停止，写入搁置时间并保留打卡历史。看板将它单独放在 `shelvedRecurringPlans`，移回回收站后保持停止。`restoreRecurringPlan` 清除搁置时间，用新起止日重启目标，保留旧记录。搁置期间不能永久删除。永久删除整个目标时，`deleteRecurringPlan` 一并清除任务、生成记录和规则版本。
+5. 持久目标自动过期时，`trashedAt` 取结束日次日的换日时刻。从搁置箱移回时记录操作时间，搁置、恢复或延期后清除。修改换日设置时，仍在回收站的目标保留原移入时间，立即过期的目标记录设置变更时间，回到看板的目标清除移入时间。[迁移 0063](../../cloudflare/migrations/0063_recurring_trash_time.sql) 为回收站内已停止的旧目标用最后修改时间估算移入时间。旧目标自动过期的时间按升级时的换日设置推算。
 
 ## 验证
 
-按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[换日与漏打](../../cloudflare/test/projection.test.mjs)、[并发修改](../../cloudflare/test/recurring-concurrency.test.mjs)和[补齐、打卡、恢复与永久删除](../../cloudflare/test/api.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[回收站移入时间与升级](../../cloudflare/test/trash-time.test.mjs)、[换日与漏打](../../cloudflare/test/projection.test.mjs)、[并发修改](../../cloudflare/test/recurring-concurrency.test.mjs)和[补齐、打卡、恢复与永久删除](../../cloudflare/test/api.test.mjs)。

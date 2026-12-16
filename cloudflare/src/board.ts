@@ -1,5 +1,5 @@
 import type { Board, Task, TaskTagRelation } from "../../shared/contracts";
-import { beijingDate } from "../../shared/planDates.mjs";
+import { addDays, beijingDate, taskDeadline } from "../../shared/planDates.mjs";
 import { parseDate, statistics, taskPlacement } from "./domain";
 import {
   generateRecurringTasks,
@@ -11,6 +11,10 @@ import { listTaskTags } from "./taskTags";
 import { readTasks } from "./tasks";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
+
+function expiredAt(end: string, cutoff = "00:00") {
+  return new Date(`${addDays(end, 1)}T${cutoff}:00+08:00`).toISOString();
+}
 
 export async function loadBoard(
   db: DB,
@@ -68,8 +72,10 @@ export async function loadBoard(
               : "pending",
       });
     }
-    if (placement === "trash") trash.push(task);
-    else if (placement === "shelved") shelved.push(task);
+    if (placement === "trash") {
+      task.trashedAt = task.deletedAt ?? expiredAt(taskDeadline(task));
+      trash.push(task);
+    } else if (placement === "shelved") shelved.push(task);
     else if (placement) buckets[placement].push(task);
   }
   const recurringPlans: Board["recurringPlans"] = [];
@@ -77,9 +83,10 @@ export async function loadBoard(
   const shelvedRecurringPlans: Board["shelvedRecurringPlans"] = [];
   for (const plan of plans) {
     if (plan.shelvedAt) shelvedRecurringPlans.push(plan);
-    else if (plan.status === "stopped" || plan.end < schedule.date)
+    else if (plan.status === "stopped" || plan.end < schedule.date) {
+      plan.trashedAt ??= expiredAt(plan.end, schedule.cutoffTime);
       endedRecurringPlans.push(plan);
-    else recurringPlans.push(plan);
+    } else recurringPlans.push(plan);
   }
   return {
     date,

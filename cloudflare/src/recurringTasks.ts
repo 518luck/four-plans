@@ -42,12 +42,13 @@ export async function loadRecurringSchedule(
   const cutoffTime =
     (await db.prepare(recurringCutoffQuery).first<string>("value")) ??
     defaultRecurringCutoff;
+  return { cutoffTime, date: recurringDay(now, cutoffTime) };
+}
+
+function recurringDay(now: Date, cutoffTime: string) {
   // Shifting the clock puts the configured cutoff at midnight for the date lookup.
   const [hours, minutes] = cutoffTime.split(":").map(Number);
-  const date = beijingDate(
-    new Date(now.getTime() - (hours * 60 + minutes) * 60_000),
-  );
-  return { cutoffTime, date };
+  return beijingDate(new Date(now.getTime() - (hours * 60 + minutes) * 60_000));
 }
 
 export async function saveRecurringCutoffTime(
@@ -58,13 +59,31 @@ export async function saveRecurringCutoffTime(
   const cutoffTime = text(value);
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(cutoffTime))
     bad("请选择有效的过期时间");
-  await db
-    .prepare(
-      `INSERT INTO settings(key, value, updated_at) VALUES('recurring_cutoff_time', ?, ?)
+  const now = new Date(stamp);
+  const previous = await loadRecurringSchedule(db, now);
+  if (cutoffTime === previous.cutoffTime) return { cutoffTime };
+  const nextDate = recurringDay(now, cutoffTime);
+  // Keep the old cutoff for goals already in the trash. A cutoff change can
+  // also return yesterday's goal to the board or expire it immediately.
+  await db.batch([
+    db
+      .prepare(
+        `UPDATE recurring_plans SET trashed_at=CASE
+         WHEN end_date >= ?1 THEN NULL
+         WHEN end_date >= ?2 THEN ?3
+         ELSE strftime('%Y-%m-%dT%H:%M:%fZ', date(end_date,'+1 day') || 'T' || ?4 || ':00+08:00')
+       END
+       WHERE user_id=1 AND status='active'
+         AND ((end_date < ?1 AND trashed_at IS NULL) OR (end_date >= ?1 AND trashed_at IS NOT NULL))`,
+      )
+      .bind(nextDate, previous.date, stamp, previous.cutoffTime),
+    db
+      .prepare(
+        `INSERT INTO settings(key, value, updated_at) VALUES('recurring_cutoff_time', ?, ?)
        ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
-    )
-    .bind(cutoffTime, stamp)
-    .run();
+      )
+      .bind(cutoffTime, stamp),
+  ]);
   return { cutoffTime };
 }
 
@@ -173,6 +192,7 @@ export async function updateRecurringPlan(
     if (goal.status === "stopped")
       throw new HttpError(409, "已停止的目标不能修改截止日期", "stopped");
     goal.end = text(body.end);
+    goal.trashedAt = undefined;
     if (goal.end < tomorrow) bad("新的截止日期不能早于明天");
   }
   validateGoal(goal);
@@ -181,13 +201,14 @@ export async function updateRecurringPlan(
   goal.updatedAt = stamp;
   const result = await db
     .prepare(
-      "UPDATE recurring_plans SET title=?,notes=?,end_date=?,effective_date=?,version=version+1,updated_at=? WHERE id=? AND user_id=1 AND version=?",
+      "UPDATE recurring_plans SET title=?,notes=?,end_date=?,effective_date=?,trashed_at=?,version=version+1,updated_at=? WHERE id=? AND user_id=1 AND version=?",
     )
     .bind(
       goal.title,
       goal.notes,
       goal.end,
       goal.effectiveDate,
+      goal.trashedAt ?? null,
       stamp,
       id,
       version,
@@ -208,12 +229,13 @@ export async function setRecurringShelved(
   const { date } = await loadRecurringSchedule(db, now);
   const result = await db
     .prepare(
-      `UPDATE recurring_plans SET shelved_at=?,status='stopped',effective_date=?,updated_at=?,version=version+1
+      `UPDATE recurring_plans SET shelved_at=?,trashed_at=?,status='stopped',effective_date=?,updated_at=?,version=version+1
      WHERE user_id=1 AND id=? AND version=? AND (status<>'active' OR end_date<?)
        AND (shelved_at IS NULL)=?`,
     )
     .bind(
       shelved ? stamp : null,
+      shelved ? null : stamp,
       addDays(beijingDate(now), 1),
       stamp,
       id,
@@ -266,7 +288,7 @@ export async function restoreRecurringPlan(
       .bind(id, version, recurringDate, today),
     db
       .prepare(
-        `UPDATE recurring_plans SET start_date=?4,end_date=?5,status='active',shelved_at=NULL,
+        `UPDATE recurring_plans SET start_date=?4,end_date=?5,status='active',shelved_at=NULL,trashed_at=NULL,
          effective_date=?6,generated_until='',updated_at=?7,version=version+1
          WHERE ${restorablePlan}`,
       )

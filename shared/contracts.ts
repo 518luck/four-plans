@@ -40,6 +40,7 @@ export interface Task {
   createdAt: string;
   updatedAt: string;
   deletedAt?: string;
+  trashedAt?: string;
   shelvedAt?: string;
   completedAt?: string;
   completionDateEstimated?: boolean;
@@ -121,6 +122,7 @@ export interface RecurringPlan {
   start: string;
   end: string;
   status: "active" | "stopped";
+  trashedAt?: string;
   shelvedAt?: string;
   effectiveDate: string;
   version: number;

@@ -143,6 +143,7 @@ export function goalFromRow(row: Row): RecurringPlan {
     end: String(row.end_date),
     status: row.status === "active" ? "active" : "stopped",
     effectiveDate: String(row.effective_date),
+    trashedAt: row.trashed_at ? String(row.trashed_at) : undefined,
     shelvedAt: row.shelved_at ? String(row.shelved_at) : undefined,
     version: Number(row.version),
     createdAt: String(row.created_at),

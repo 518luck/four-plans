@@ -36,7 +36,9 @@
 
 ## 搁置箱与回收站
 
-[搁置箱](../../web/src/PlanReviewPanel.tsx)右上角的垃圾桶显示回收站总数，点击打开弹窗。两处共用[计划列表](../../web/src/PlanReviewList.tsx)，分别保留搜索、类型、排序和本页勾选。搁置箱将普通计划和持久目标按完整的 `shelvedAt` 倒序排列后分页，按北京时间显示到分钟。回收站仍按截止日期排序。回收站按是否手动删除或停止区分「已删除」和「已过期」。[批量操作](../../web/src/api.ts)逐项提交版本，部分失败会提示并重新读取看板。未勾选时显示「清空回收站」，确认框使用点击时的全部回收站记录和版本，包含其他页和筛选隐藏的记录。勾选后只显示针对所选项的批量操作。单独的每日打卡不能搁置，永久删除整个持久计划时跳过重复选中的打卡。
+[搁置箱](../../web/src/PlanReviewPanel.tsx)右上角的垃圾桶显示回收站总数，点击打开弹窗。两处共用[计划列表](../../web/src/PlanReviewList.tsx)，分别保留搜索、类型、排序和本页勾选。搁置箱按搁置时间 `shelvedAt`、回收站按移入时间 `trashedAt` 将普通计划和持久目标混合倒序排列后分页。两处均按完整时间戳排序，按北京时间显示到分钟。
+
+普通计划手动删除或从搁置箱移回时使用 `deletedAt`，自动过期时使用实际截止日的次日零点。编辑标题或备注不会改变移入时间。回收站按是否手动删除或停止区分「已删除」和「已过期」。[批量操作](../../web/src/api.ts)逐项提交版本，部分失败会提示并重新读取看板。未勾选时显示「清空回收站」，确认框使用点击时的全部回收站记录和版本，包含其他页和筛选隐藏的记录。勾选后只显示针对所选项的批量操作。单独的每日打卡不能搁置，永久删除整个持久计划时跳过重复选中的打卡。
 
 [迁移 0062](../../cloudflare/migrations/0062_shelved_plans.sql)新增可空的 `shelved_at`，不移动已有记录。[普通计划](../../cloudflare/src/tasks.ts)可以从看板或回收站搁置。搁置清空删除标记，保留原日期、标签和提醒设置，进入 `board.shelved`，不参与统计、提醒和改期。标签详情显示「搁置箱」，历史检索和 JSON 导出保留搁置状态。移回回收站时清空搁置标记并写入删除时间。持久目标见[持久计划](recurring.md)。
 
@@ -48,4 +50,4 @@
 
 在桌面和手机上给「今天计划」添加两项不同星级的任务。确认顶部显示高星项，调整星级后跟随列表首项。勾选重点后检查下一项，全部勾选后再撤销一项，确认重点恢复。
 
-按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)、[搁置与升级](../../cloudflare/test/shelved-plans.test.mjs)和[批量操作](../../web/test/trash-purge.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[日期与截止日](../../web/test/plan-dates.test.mjs)、[并发更新和回滚](../../web/test/board-updates.test.mjs)、[看板与每日统计](../../cloudflare/test/projection.test.mjs)、[标签](../../cloudflare/test/task-tags.test.mjs)、[移入时间](../../cloudflare/test/trash-time.test.mjs)、[回收站恢复](../../cloudflare/test/api.test.mjs)、[搁置与升级](../../cloudflare/test/shelved-plans.test.mjs)和[批量操作](../../web/test/trash-purge.test.mjs)。
