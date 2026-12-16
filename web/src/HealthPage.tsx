@@ -1,3 +1,5 @@
+import { preload } from "react-dom";
+import type { Theme } from "./useThemePreferences";
 import PageLoading from "./PageLoading";
 import { useState, useEffect } from "react";
 import {
@@ -258,16 +260,29 @@ function HealthCards({
 }
 
 export default function HealthPage({
+  theme,
   view,
   onNavigate,
   onUnauthorized,
   onNotify,
 }: {
+  theme: Theme;
   view: HealthView;
   onNavigate: (view: HealthView) => void;
   onUnauthorized: () => void;
   onNotify: (message: string, error?: boolean) => void;
 }) {
+  // Start CSS backgrounds alongside the request for health records.
+  if (view === "health") {
+    const groups =
+      theme === "dark"
+        ? new URL("./assets/health-groups-dark.webp", import.meta.url)
+        : new URL("./assets/health-groups.webp", import.meta.url);
+    preload(groups.href, { as: "image" });
+    preload(new URL("./assets/health-sleep.webp", import.meta.url).href, {
+      as: "image",
+    });
+  }
   const [daily, setDaily] = useState(readDaily);
   const group = healthNavigation.find(([key]) => key === view)![1];
   const [settings, setSettings] = useState(false);

@@ -38,7 +38,6 @@ import {
   useEffect,
   useRef,
   useState,
-  type ComponentProps,
   type FormEvent,
   type ReactNode,
 } from "react";
@@ -182,21 +181,28 @@ const TaskEditor = lazy(loadTaskEditor);
 const TaskTagManagement = lazy(() => import("./TaskTagManagement"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
-const HealthPage = lazy(() => import("./HealthPage"));
+const loadHealthPage = () => import("./HealthPage");
+const HealthPage = lazy(loadHealthPage);
 const SavingsPage = lazy(() => import("./SavingsPage"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
-const LazySceneryLibrary = lazy(() => import("./life-map/SceneryLibrary"));
+const SceneryLibrary = lazy(() => import("./life-map/SceneryLibrary"));
 const LifeMapPage = lazy(() => import("./LifeMapPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
 
-const sceneryLoading = <PageLoading>正在打开素材库…</PageLoading>;
-
-function SceneryLibrary(props: ComponentProps<typeof LazySceneryLibrary>) {
-  // Commit navigation first. The deferred render can yield while loading the
-  // album without waiting for Suspense to retire a newly mounted fallback.
-  const Library = useDeferredValue(LazySceneryLibrary, null);
-  return Library ? <Library {...props} /> : sceneryLoading;
+function DeferredPage({
+  children,
+  fallback,
+}: {
+  children: ReactNode;
+  fallback: ReactNode;
+}) {
+  // Commit navigation first so a fast import needn't wait for Suspense to
+  // retire a newly mounted fallback. Only defer the first render of the page.
+  const ready = useDeferredValue(true, false);
+  return (
+    <LazySection fallback={fallback}>{ready ? children : fallback}</LazySection>
+  );
 }
 
 function ThemeToggle({
@@ -1075,6 +1081,8 @@ export default function App() {
     if (nextView === "chat") setChatDestination({ section: "chat" });
     if (nextView === "diary") setPersonalDiaryOpened(true);
     if (nextView === view) return;
+    // Start the import during navigation. LazySection handles any failure.
+    if (isHealthView(nextView)) void loadHealthPage().catch(() => {});
     setView(nextView);
   }
   function resetView() {
@@ -1551,24 +1559,25 @@ export default function App() {
                 </div>
               )}
               {view === "life-map-assets" && (
-                <LazySection fallback={sceneryLoading}>
+                <DeferredPage fallback={pageLoading}>
                   <SceneryLibrary
                     username={session.user.username}
                     dark={theme === "dark"}
                     onNotify={notify}
                   />
-                </LazySection>
+                </DeferredPage>
               )}
             </>
           ) : isHealthView(view) ? (
-            <LazySection key="health" fallback={pageLoading}>
+            <DeferredPage key="health" fallback={pageLoading}>
               <HealthPage
+                theme={theme}
                 view={view}
                 onNavigate={navigate}
                 onUnauthorized={handleSessionExpired}
                 onNotify={notify}
               />
-            </LazySection>
+            </DeferredPage>
           ) : inSavings ? (
             <LazySection key="savings" fallback={pageLoading}>
               <SavingsPage
