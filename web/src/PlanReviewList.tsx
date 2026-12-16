@@ -1,4 +1,5 @@
-import { taskDeadline } from "../../shared/planDates.mts";
+import { beijingDate, taskDeadline } from "../../shared/planDates.mts";
+import { timeLabel } from "./dateLabels";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -73,7 +74,7 @@ type ReviewRow = (
   { source: "task"; plan: Task } | { source: "recurring"; plan: RecurringPlan }
 ) & {
   type: Exclude<PlanType, "all">;
-  deadline: string;
+  dateTime: string;
   origin: Exclude<Origin, "all">;
 };
 
@@ -132,18 +133,18 @@ export default function PlanReviewList({
         source: "task",
         plan,
         type: plan.recurringId ? "recurring" : "normal",
-        deadline: taskDeadline(plan),
+        dateTime: inTrash ? taskDeadline(plan) : plan.shelvedAt!,
         origin: plan.deletedAt ? "deleted" : "expired",
       })),
       ...goals.map((plan): ReviewRow => ({
         source: "recurring",
         plan,
         type: "recurring",
-        deadline: plan.end,
+        dateTime: inTrash ? plan.end : plan.shelvedAt!,
         origin: plan.status === "active" ? "expired" : "deleted",
       })),
     ],
-    [tasks, goals],
+    [tasks, goals, inTrash],
   );
   const results = useMemo(
     () =>
@@ -157,8 +158,8 @@ export default function PlanReviewList({
         )
         .sort((a, b) =>
           newestFirst
-            ? b.deadline.localeCompare(a.deadline)
-            : a.deadline.localeCompare(b.deadline),
+            ? b.dateTime.localeCompare(a.dateTime)
+            : a.dateTime.localeCompare(b.dateTime),
         ),
     [items, origin, type, query, newestFirst],
   );
@@ -294,7 +295,7 @@ export default function PlanReviewList({
               )}
               <TableHead
                 scope="col"
-                className="w-24 px-0 sm:w-36"
+                className={inTrash ? "w-24 px-0 sm:w-36" : "w-24 px-0 sm:w-44"}
                 aria-sort={newestFirst ? "descending" : "ascending"}
               >
                 <Button
@@ -306,7 +307,7 @@ export default function PlanReviewList({
                     changePage(1);
                   }}
                 >
-                  截止日期
+                  {inTrash ? "截止日期" : "搁置时间"}
                   {newestFirst ? (
                     <ArrowDown data-icon="inline-end" aria-hidden="true" />
                   ) : (
@@ -386,7 +387,18 @@ export default function PlanReviewList({
                     </TableCell>
                   )}
                   <TableCell className="text-muted-foreground tabular-nums">
-                    <time dateTime={item.deadline}>{item.deadline}</time>
+                    <time dateTime={item.dateTime}>
+                      {inTrash ? (
+                        item.dateTime
+                      ) : (
+                        <>
+                          {beijingDate(new Date(item.dateTime))}{" "}
+                          <span className="max-sm:block">
+                            {timeLabel(item.dateTime)}
+                          </span>
+                        </>
+                      )}
+                    </time>
                   </TableCell>
                   <TableCell
                     className="py-1.5 text-right sm:pr-4"
