@@ -349,6 +349,65 @@ test("创建计划校验参数，模型失败和停止生成均不留下任务",
   );
 });
 
+for (const space of ["chat", "mascot"]) {
+  test(`${space} 生成回复途中关闭创建计划，不保存计划或声称成功的消息`, async (t) => {
+    const started = Promise.withResolvers();
+    const finish = Promise.withResolvers();
+    const f = await fixture(t, {
+      outboundService: async (request) => {
+        const body = await request.json();
+        if (body.messages.at(-1).content === "你好")
+          return completion("你好", body);
+        if (body.messages.at(-1).role === "user")
+          return completion("", body, [
+            {
+              name: "create_plan",
+              args: { title: "写周报", date: "2026-10-13", bucket: "today" },
+            },
+          ]);
+        started.resolve(body.messages.at(-1).content);
+        await finish.promise;
+        return completion("已添加写周报的计划", body);
+      },
+    });
+    await setup(f);
+    const set = (mode) =>
+      json(f, "PATCH", toolsPath, { name: "create_plan", mode });
+    // 同时覆盖首次新建会话和继续已有的多云对话。
+    const existing = space === "mascot";
+    if (existing)
+      await json(f, "POST", sendPath, { ...binding, space, content: "你好" });
+    await set("on_demand");
+    const pending = f.send("POST", sendPath, {
+      ...binding,
+      space,
+      content: "帮我添加写周报的计划",
+    });
+    try {
+      assert.match(await Promise.race([started.promise, pending]), /写周报/);
+      await set("off");
+    } finally {
+      finish.resolve();
+    }
+    const response = await pending;
+    assert.equal((await f.board()).buckets.today.length, 0);
+    assert.equal(response.status, 409);
+    assert.match(await response.text(), /创建计划.*关闭/);
+    assert.equal(
+      await f.db
+        .prepare("SELECT count(*) AS n FROM ai_chat_sessions")
+        .first("n"),
+      existing ? 1 : 0,
+    );
+    assert.equal(
+      await f.db
+        .prepare("SELECT count(*) AS n FROM ai_chat_messages")
+        .first("n"),
+      existing ? 2 : 0,
+    );
+  });
+}
+
 test("read_plans takes the first six tasks in board order when importance ties", async (t) => {
   let plans;
   const f = await fixture(t, {

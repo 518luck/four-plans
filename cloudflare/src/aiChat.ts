@@ -510,12 +510,19 @@ export async function sendAiChatMessage(
         : [...(generated?.title || opening?.title || firstSentence || content)]
             .slice(0, 24)
             .join("");
+    // 工具调用和最终回复之间可能隔着多轮请求。用同一写入条件保护已有会话和首轮消息。
+    const canSave = newPlan
+      ? `${SEND_PENDING} AND EXISTS (
+          SELECT 1 FROM settings WHERE key = 'chat_tool_modes'
+            AND value->>'$.create_plan' = 'on_demand'
+        )`
+      : SEND_PENDING;
     const saveSession = current
       ? db
           .prepare(
             `UPDATE ai_chat_sessions SET persona = ?, provider_id = ?,
         model = ?, include_context = ?, updated_at = MAX(updated_at, ?)
-        WHERE ${SESSION_FILTER} AND ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
+        WHERE ${SESSION_FILTER} AND ${canSave} RETURNING ${SESSION_COLUMNS}`,
           )
           .bind(
             persona,
@@ -530,7 +537,7 @@ export async function sendAiChatMessage(
           .prepare(
             `INSERT INTO ai_chat_sessions
         (id, title, persona, provider_id, model, include_context, space, created_at, updated_at)
-        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${SEND_PENDING}
+        SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${canSave}
         ON CONFLICT(id) DO UPDATE SET
           persona = excluded.persona, provider_id = excluded.provider_id,
           model = excluded.model, include_context = excluded.include_context,
@@ -564,7 +571,7 @@ export async function sendAiChatMessage(
         .prepare(
           `INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at, usage_json,proposal_json)
       SELECT ?, id, ?, ?, ?, ?, ?, ? FROM ai_chat_sessions
-      WHERE ${SESSION_FILTER} AND ${SEND_PENDING}`,
+      WHERE ${SESSION_FILTER} AND ${canSave}`,
         )
         .bind(
           message.id,
@@ -584,7 +591,7 @@ export async function sendAiChatMessage(
         db
           .prepare(
             `UPDATE ai_chat_sessions SET context_summary = ?, compacted_through = ?
-           WHERE ${SESSION_FILTER} AND compacted_through = ? AND ${SEND_PENDING}`,
+           WHERE ${SESSION_FILTER} AND compacted_through = ? AND ${canSave}`,
           )
           .bind(
             context.summary,
@@ -600,7 +607,7 @@ export async function sendAiChatMessage(
         db
           .prepare(
             `UPDATE ai_chat_messages SET proposal_json=json_set(proposal_json,'$.state','superseded')
-         WHERE session_id=? AND proposal_json->>'$.state'='pending' AND ${SEND_PENDING}`,
+         WHERE session_id=? AND proposal_json->>'$.state'='pending' AND ${canSave}`,
           )
           .bind(id, requestId),
       );
@@ -618,6 +625,14 @@ export async function sendAiChatMessage(
         if (completed) return completed;
       }
       await requirePendingSend(db, requestId);
+      if (newPlan) {
+        if (current) await requireSession(db, id);
+        throw new HttpError(
+          409,
+          "「创建计划」已关闭，本轮对话和计划未保存",
+          "conflict",
+        );
+      }
       return missingSession();
     }
     return {
