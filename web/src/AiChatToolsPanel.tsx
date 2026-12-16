@@ -368,6 +368,10 @@ export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
   return { ...catalog, saving, error, setError, save };
 }
 
+function isPlanTool({ name }: AiChatTool) {
+  return name === "read_plans" || name === "create_plan";
+}
+
 const sections = {
   tools: {
     category: "工具",
@@ -474,6 +478,89 @@ export default function AiChatToolsPanel({
     </Alert>
   );
 
+  function renderGroup(name: string, items: AiChatTool[]) {
+    if (!items.length) return null;
+    return (
+      <div className="ai-chat-catalog-group">
+        <h2>{name}</h2>
+        {renderList(items, name)}
+      </div>
+    );
+  }
+
+  function renderList(items: AiChatTool[], listLabel: string) {
+    const Heading = section === "tools" ? "h3" : "h2";
+    return (
+      <ul className="ai-chat-catalog" aria-label={listLabel}>
+        {items.map((tool) => {
+          const { name, label, description, mode } = tool;
+          const Icon = careIcons[name] ?? toolDetails[name]?.Icon ?? Wrench;
+          const note = status(tool);
+          const enabledMode =
+            tool.extension || tool.care ? "auto" : "on_demand";
+          return (
+            <ChatCatalogCard
+              key={name}
+              trigger={
+                <Button
+                  type="button"
+                  variant="link"
+                  className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+                  aria-label={`${category}详情：${label}`}
+                  aria-haspopup="dialog"
+                  disabled={saving}
+                  onClick={() => {
+                    setError("");
+                    setDetailName(name);
+                  }}
+                />
+              }
+              icon={<Icon size={19} aria-hidden="true" />}
+              title={
+                <>
+                  <Heading>{label}</Heading>
+                  <code>{tool.care ? sourceLabel(tool, personal) : name}</code>
+                </>
+              }
+              toggle={
+                name === "compact_context" || name === "watchdog" ? (
+                  <Badge variant="secondary">始终启用</Badge>
+                ) : (
+                  <Switch
+                    aria-label={label}
+                    aria-describedby={`${headingId}-${name}`}
+                    checked={mode !== "off"}
+                    disabled={saving}
+                    onCheckedChange={(checked) =>
+                      void save({ name, mode: checked ? enabledMode : "off" })
+                    }
+                  />
+                )
+              }
+            >
+              <p id={`${headingId}-${name}`}>{description}</p>
+              {note && !(tool.care && paused) && <p>{note}</p>}
+              {tool.extension?.name === "compact_context" && (
+                <p className="mt-2">跟随聊天模型 · 系统管理</p>
+              )}
+              {tool.extension?.name === "generate_title" && (
+                <p className="mt-2 break-all">
+                  {tool.binding
+                    ? tool.binding.providerId + " · " + tool.binding.model
+                    : "跟随聊天模型"}{" "}
+                  ·{" "}
+                  {tool.extension.prompt === tool.extension.defaultPrompt
+                    ? "默认提示词"
+                    : "自定义提示词"}
+                </p>
+              )}
+            </ChatCatalogCard>
+          );
+        })}
+      </ul>
+    );
+  }
+
   return (
     <section aria-labelledby={headingId}>
       <header className="ai-chat-catalog-heading">
@@ -485,75 +572,17 @@ export default function AiChatToolsPanel({
       {!detail && errorMessage}
       {!tools && !loadError && <PageLoading>正在加载{category}…</PageLoading>}
       {matches?.length ? (
-        <ul className="ai-chat-catalog" aria-label={category + "列表"}>
-          {matches.map((tool) => {
-            const { name, label, description, mode } = tool;
-            const Icon = careIcons[name] ?? toolDetails[name]?.Icon ?? Wrench;
-            const note = status(tool);
-            const enabledMode =
-              tool.extension || tool.care ? "auto" : "on_demand";
-            return (
-              <ChatCatalogCard
-                key={name}
-                trigger={
-                  <Button
-                    type="button"
-                    variant="link"
-                    className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
-                    aria-label={`${category}详情：${label}`}
-                    aria-haspopup="dialog"
-                    disabled={saving}
-                    onClick={() => {
-                      setError("");
-                      setDetailName(name);
-                    }}
-                  />
-                }
-                icon={<Icon size={19} aria-hidden="true" />}
-                title={
-                  <>
-                    <h2>{label}</h2>
-                    <code>
-                      {tool.care ? sourceLabel(tool, personal) : name}
-                    </code>
-                  </>
-                }
-                toggle={
-                  name === "compact_context" || name === "watchdog" ? (
-                    <Badge variant="secondary">始终启用</Badge>
-                  ) : (
-                    <Switch
-                      aria-label={label}
-                      aria-describedby={`${headingId}-${name}`}
-                      checked={mode !== "off"}
-                      disabled={saving}
-                      onCheckedChange={(checked) =>
-                        void save({ name, mode: checked ? enabledMode : "off" })
-                      }
-                    />
-                  )
-                }
-              >
-                <p id={`${headingId}-${name}`}>{description}</p>
-                {note && !(tool.care && paused) && <p>{note}</p>}
-                {tool.extension?.name === "compact_context" && (
-                  <p className="mt-2">跟随聊天模型 · 系统管理</p>
-                )}
-                {tool.extension?.name === "generate_title" && (
-                  <p className="mt-2 break-all">
-                    {tool.binding
-                      ? tool.binding.providerId + " · " + tool.binding.model
-                      : "跟随聊天模型"}{" "}
-                    ·{" "}
-                    {tool.extension.prompt === tool.extension.defaultPrompt
-                      ? "默认提示词"
-                      : "自定义提示词"}
-                  </p>
-                )}
-              </ChatCatalogCard>
-            );
-          })}
-        </ul>
+        section === "tools" ? (
+          <>
+            {renderGroup("计划", matches.filter(isPlanTool))}
+            {renderGroup(
+              "其他工具",
+              matches.filter((tool) => !isPlanTool(tool)),
+            )}
+          </>
+        ) : (
+          renderList(matches, category + "列表")
+        )
       ) : (
         matches && <ChatCatalogNoResults />
       )}

@@ -641,11 +641,11 @@
   margin-top: 10px;
 }
 
-.ai-chat-role-group + .ai-chat-role-group {
+.ai-chat-catalog-group + .ai-chat-catalog-group {
   margin-top: 24px;
 }
 
-.ai-chat-role-group > h2 {
+.ai-chat-catalog-group > h2 {
   margin: 0 0 9px;
   color: var(--secondary);
   font-size: 13px;
@@ -730,7 +730,7 @@
 }
 
 .ai-chat-catalog + .ai-chat-catalog-message,
-.ai-chat-role-group + .ai-chat-catalog-message,
+.ai-chat-catalog-group + .ai-chat-catalog-message,
 .mcp-config-example {
   margin-top: 14px;
 }

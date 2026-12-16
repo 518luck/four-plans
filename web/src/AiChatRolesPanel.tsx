@@ -217,7 +217,7 @@ export default function AiChatRolesPanel({
         groups.map(({ name, items }) => {
           if (!items?.length) return null;
           return (
-            <div key={name} className="ai-chat-role-group">
+            <div key={name} className="ai-chat-catalog-group">
               <h2>{name}</h2>
               <ul className="ai-chat-catalog" aria-label={name}>
                 {items.map((role) => (
