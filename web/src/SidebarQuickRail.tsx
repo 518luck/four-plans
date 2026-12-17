@@ -8,6 +8,12 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
+  Tooltip,
+  TooltipContent,
+  TooltipProvider,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
+import {
   BookOpen,
   BotMessageSquare,
   Brain,
@@ -32,6 +38,7 @@ import {
   UserRound,
 } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import type { ReactElement } from "react";
 import type { AccountUser } from "../../shared/contracts";
 import AccountAvatar from "./AccountAvatar";
 import {
@@ -200,6 +207,27 @@ export function MobileWorkspaceNavigation({
   );
 }
 
+function RailTooltip({
+  label,
+  children,
+}: {
+  label: string;
+  children: ReactElement;
+}) {
+  return (
+    <Tooltip>
+      <TooltipTrigger render={children} />
+      <TooltipContent
+        side="right"
+        sideOffset={9}
+        className="flex px-2 py-1 shadow-md"
+      >
+        {label}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 export default function SidebarQuickRail({
   view,
   user,
@@ -217,75 +245,81 @@ export default function SidebarQuickRail({
 }) {
   const reduced = useReducedMotion();
   return (
-    <nav className="sidebar-quick-rail" aria-label="快捷导航">
-      {shortcutNavigation.map(([[key, label], Icon]) => {
-        const { active, destination } = shortcut(key, view);
-        return (
-          <Button
-            variant="ghost"
-            key={key}
-            type="button"
-            className="quick-rail-button"
-            aria-label={label}
-            aria-current={active ? (key === view ? "page" : "true") : undefined}
-            title={label}
-            onClick={() => onNavigate(destination)}
-          >
-            {active && (
-              <motion.span
-                aria-hidden="true"
-                className="quick-rail-pill"
-                layoutId={reduced ? undefined : "quick-rail-active-pill"}
-                transition={{
-                  type: "tween",
-                  duration: 0.22,
-                  ease: "easeOut",
-                }}
-              />
-            )}
-            <Icon size={19} aria-hidden="true" />
-          </Button>
-        );
-      })}
-      <div className="quick-rail-tools">
-        <Button
-          variant="ghost"
-          type="button"
-          className="quick-rail-button quick-rail-help"
-          aria-label="查看使用规则"
-          title="使用规则"
-          onClick={onShowRules}
-        >
-          <CircleHelp size={19} aria-hidden="true" />
-        </Button>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
+    <TooltipProvider delay={250}>
+      <nav className="sidebar-quick-rail" aria-label="快捷导航">
+        {shortcutNavigation.map(([[key, label], Icon]) => {
+          const { active, destination } = shortcut(key, view);
+          return (
+            <RailTooltip key={key} label={label}>
               <Button
                 variant="ghost"
-                className="quick-rail-button quick-rail-account"
-                aria-label="账号"
-                title={user.displayName || user.username}
-              />
-            }
-          >
-            <AccountAvatar user={user} />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="right" align="end" aria-label="账号操作">
-            <DropdownMenuGroup>
-              <DropdownMenuLabel>
-                {user.displayName || user.username}
-              </DropdownMenuLabel>
-              <DropdownMenuItem onClick={onOpenProfile}>
-                <UserRound /> 个人资料
-              </DropdownMenuItem>
-              <DropdownMenuItem onClick={onLogout}>
-                <LogOut /> 退出登录
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
-    </nav>
+                type="button"
+                className="quick-rail-button"
+                aria-label={label}
+                aria-current={
+                  active ? (key === view ? "page" : "true") : undefined
+                }
+                onClick={() => onNavigate(destination)}
+              >
+                {active && (
+                  <motion.span
+                    aria-hidden="true"
+                    className="quick-rail-pill"
+                    layoutId={reduced ? undefined : "quick-rail-active-pill"}
+                    transition={{
+                      type: "tween",
+                      duration: 0.22,
+                      ease: "easeOut",
+                    }}
+                  />
+                )}
+                <Icon size={19} aria-hidden="true" />
+              </Button>
+            </RailTooltip>
+          );
+        })}
+        <div className="quick-rail-tools">
+          <RailTooltip label="使用规则">
+            <Button
+              variant="ghost"
+              type="button"
+              className="quick-rail-button quick-rail-help"
+              aria-label="查看使用规则"
+              onClick={onShowRules}
+            >
+              <CircleHelp size={19} aria-hidden="true" />
+            </Button>
+          </RailTooltip>
+          <DropdownMenu>
+            <RailTooltip label={user.displayName || user.username}>
+              <DropdownMenuTrigger
+                render={
+                  <Button
+                    variant="ghost"
+                    className="quick-rail-button quick-rail-account"
+                    aria-label="账号"
+                  />
+                }
+              >
+                <AccountAvatar user={user} />
+              </DropdownMenuTrigger>
+            </RailTooltip>
+            <DropdownMenuContent side="right" align="end" aria-label="账号操作">
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>
+                  {user.displayName || user.username}
+                </DropdownMenuLabel>
+                <DropdownMenuItem onClick={onOpenProfile}>
+                  <UserRound /> 个人资料
+                </DropdownMenuItem>
+                <DropdownMenuItem onClick={onLogout}>
+                  <LogOut /> 退出登录
+                </DropdownMenuItem>
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </nav>
+    </TooltipProvider>
   );
 }
