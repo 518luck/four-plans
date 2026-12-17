@@ -1,3 +1,9 @@
+.workspace:has(.blog-actions) .board-chat-bar {
+  /* 滚动长文时无需逐帧模糊输入框背后的正文。 */
+  backdrop-filter: none;
+  background: var(--surface);
+}
+
 .blog-editor-form.diary-dialog-form {
   --diary-gutter: 0px;
   grid-template-columns: minmax(0, 1fr);

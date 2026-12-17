@@ -10,6 +10,7 @@ import {
   remarkCtx,
   remarkStringifyOptionsCtx,
 } from "@milkdown/kit/core";
+import { blockPlugin } from "@milkdown/kit/plugin/block";
 import { listenerConfigCtx } from "@milkdown/kit/plugin/listener";
 import { Selection } from "@milkdown/kit/prose/state";
 import type { MarkdownNode } from "@milkdown/kit/transformer";
@@ -209,6 +210,7 @@ type Props = {
   readOnly: boolean;
   dialog: HTMLElement | null;
   toolbarContainer?: HTMLElement | null;
+  hideBlockHandle?: boolean;
   onChange: (markdown: string) => void;
   onInitialized?: () => void;
   label?: string;
@@ -221,6 +223,7 @@ export default function DiaryMarkdownEditor({
   readOnly,
   dialog,
   toolbarContainer,
+  hideBlockHandle = false,
   onInitialized,
   onChange,
   label = "日记",
@@ -326,7 +329,9 @@ export default function DiaryMarkdownEditor({
     });
 
     const creation = configureDiaryMarkdown(crepe.editor)
-      .then(() => {
+      .then(async () => {
+        // 无侧边留白时手柄会被裁掉，跳过滚动定位，保留独立的斜杠菜单。
+        if (hideBlockHandle) await crepe.editor.remove(blockPlugin);
         if (!disposed) return crepe.create();
       })
       .then(() => {
@@ -348,7 +353,14 @@ export default function DiaryMarkdownEditor({
       mount.remove();
       void creation.then(() => crepe.destroy()).catch(console.error);
     };
-  }, [label, markdown, placeholder, placeholderMode, publishDraft]);
+  }, [
+    hideBlockHandle,
+    label,
+    markdown,
+    placeholder,
+    placeholderMode,
+    publishDraft,
+  ]);
 
   useEffect(() => {
     // On failure the source editor is still available.

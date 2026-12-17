@@ -105,6 +105,7 @@ export default function BlogEditor({
             readOnly={false}
             dialog={container}
             toolbarContainer={toolbar}
+            hideBlockHandle
             onInitialized={onInitialized}
             onChange={setContent}
           />
