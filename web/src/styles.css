@@ -242,6 +242,23 @@ summary {
 .animated-icon svg {
   stroke-width: var(--icon-stroke-width, 2);
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .nav-item:is(:hover, :focus-visible, :active) .lucide-cigarette-off {
+    animation: cigarette-off-wiggle 0.6s ease;
+  }
+}
+@keyframes cigarette-off-wiggle {
+  25% {
+    rotate: -10deg;
+  }
+  55% {
+    rotate: 8deg;
+  }
+  80% {
+    rotate: -3deg;
+  }
+}
 @property --arrow-travel {
   syntax: "<number>";
   inherits: true;
