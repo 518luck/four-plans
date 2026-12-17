@@ -230,25 +230,39 @@ export default function BlogPage({
           actionsContainer,
         )}
       {!editing && !opening && (
-        <header className="flex flex-wrap items-center gap-2.5 border-b border-border pb-3">
-          <h1 className="flex-1 text-2xl font-semibold">我的博客</h1>
-          <InputGroup className="order-last sm:order-none sm:w-60">
-            <InputGroupInput
-              type="search"
-              placeholder="搜索标题或正文…"
-              aria-label="搜索文章"
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-            />
-            <InputGroupAddon>
-              <Search />
-            </InputGroupAddon>
-          </InputGroup>
-          <Button disabled={busy} onClick={() => setCreating(true)}>
-            <Plus />
-            写文章
-          </Button>
-        </header>
+        <>
+          {actionsContainer &&
+            createPortal(
+              <>
+                <InputGroup className="blog-search mx-auto h-8 sm:max-w-[clamp(15rem,30vw,26rem)]">
+                  <InputGroupInput
+                    type="search"
+                    placeholder="搜索标题或正文…"
+                    aria-label="搜索文章"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                  <InputGroupAddon>
+                    <Search />
+                  </InputGroupAddon>
+                </InputGroup>
+                <Button
+                  size="sm"
+                  onClick={() => {
+                    top.current?.scrollIntoView({ block: "start" });
+                    setCreating(true);
+                  }}
+                >
+                  <Plus data-icon="inline-start" />
+                  写文章
+                </Button>
+              </>,
+              actionsContainer,
+            )}
+          <h1 className="border-b border-border pb-3 text-2xl font-semibold">
+            我的博客
+          </h1>
+        </>
       )}
       {error && (
         <p role="alert" className="mt-4 text-sm text-destructive">

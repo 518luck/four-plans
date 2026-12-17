@@ -6,6 +6,23 @@
   height: auto;
 }
 
+.blog-actions:has(.blog-search) {
+  flex: 1;
+  min-width: 0;
+  gap: 10px;
+}
+
+@media (width < 40rem) {
+  .workspace-header:has(.blog-search) {
+    flex-wrap: wrap;
+  }
+  .blog-actions:has(.blog-search) {
+    order: 1;
+    flex-basis: 100%;
+    padding-bottom: 10px;
+  }
+}
+
 @media (max-width: 360px) {
   .workspace-header:has(.blog-actions:not(:empty)) .breadcrumb {
     gap: 4px;
