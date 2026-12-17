@@ -210,6 +210,7 @@ type Props = {
   dialog: HTMLElement | null;
   toolbarContainer?: HTMLElement | null;
   onChange: (markdown: string) => void;
+  onInitialized?: () => void;
   label?: string;
   placeholder?: string;
   placeholderMode?: "doc" | "block";
@@ -220,6 +221,7 @@ export default function DiaryMarkdownEditor({
   readOnly,
   dialog,
   toolbarContainer,
+  onInitialized,
   onChange,
   label = "日记",
   placeholder = "写下这篇日记…",
@@ -347,6 +349,11 @@ export default function DiaryMarkdownEditor({
       void creation.then(() => crepe.destroy()).catch(console.error);
     };
   }, [label, markdown, placeholder, placeholderMode, publishDraft]);
+
+  useEffect(() => {
+    // On failure the source editor is still available.
+    if (richStatus !== "loading") onInitialized?.();
+  }, [richStatus, onInitialized]);
 
   useEffect(() => {
     sourceEditor.current?.dispatch({

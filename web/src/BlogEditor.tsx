@@ -1,4 +1,4 @@
-import { lazy, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -8,7 +8,6 @@ import {
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
-import LazySection, { LoadFailure } from "./LazySection";
 
 const MarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 
@@ -18,11 +17,13 @@ export default function BlogEditor({
   onClose,
   onUnauthorized,
   onDirtyChange,
+  onInitialized,
 }: {
   post: BlogPost | null;
   onSaved: (saved: BlogPost) => void;
   onClose: () => void;
   onUnauthorized: () => void;
+  onInitialized: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [container, setContainer] = useState<HTMLFormElement | null>(null);
@@ -72,7 +73,6 @@ export default function BlogEditor({
       }}
     >
       <Input
-        autoFocus
         aria-label="文章标题"
         placeholder="文章标题"
         className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
@@ -82,19 +82,17 @@ export default function BlogEditor({
         onChange={(e) => setTitle(e.target.value)}
       />
       <div className="diary-dialog-body">
-        <LazySection
-          fallback={<p className="mascot-diary-status">正在打开编辑器…</p>}
-          failure={<LoadFailure compact />}
-        >
+        <Suspense fallback={null}>
           <MarkdownEditor
             markdown={post?.content ?? ""}
             label="文章"
             placeholder="写下你的理解、步骤或例子…"
             readOnly={saving}
             dialog={container}
+            onInitialized={onInitialized}
             onChange={setContent}
           />
-        </LazySection>
+        </Suspense>
       </div>
       <footer className="diary-dialog-footer flex flex-wrap items-center justify-end gap-2">
         {(tooLong || error) && (

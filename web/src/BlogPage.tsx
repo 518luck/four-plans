@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronRight,
@@ -20,6 +20,7 @@ import { ApiError, jsonBody, request } from "./api";
 import BlogHistory from "./BlogHistory";
 import BlogEditor from "./BlogEditor";
 import ConfirmDialog from "./ConfirmDialog";
+import LazySection from "./LazySection";
 import PageLoading from "./PageLoading";
 import { taskMarkdownText } from "./taskMarkdown";
 import "./mascot-diary.css";
@@ -54,6 +55,11 @@ export default function BlogPage({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editorReady, setEditorReady] = useState(false);
+  const onInitialized = useCallback(() => setEditorReady(true), []);
+  const opening = busy && !deleting;
+  const editing = creating || post !== null;
+  const loading = opening || (editing && !editorReady);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -83,6 +89,8 @@ export default function BlogPage({
   }, [query, refresh, onUnauthorized]);
 
   function show(article: BlogPost | null) {
+    if (!article || article.id !== post?.id || article.version !== post.version)
+      setEditorReady(false);
     setHistoryOpen(false);
     setPost(article);
     setDirty(false);
@@ -122,6 +130,8 @@ export default function BlogPage({
 
   async function openPost(id: number) {
     setBusy(true);
+    setError("");
+    top.current?.scrollIntoView({ block: "start" });
     try {
       show(await request<BlogPost>("/api/blog/" + id));
     } catch (cause) {
@@ -193,6 +203,7 @@ export default function BlogPage({
           navigationContainer,
         )}
       {post &&
+        !loading &&
         actionsContainer &&
         createPortal(
           <>
@@ -218,7 +229,7 @@ export default function BlogPage({
           </>,
           actionsContainer,
         )}
-      {!post && !creating && (
+      {!editing && !opening && (
         <header className="flex flex-wrap items-center gap-2.5 border-b border-border pb-3">
           <h1 className="flex-1 text-2xl font-semibold">我的博客</h1>
           <InputGroup className="order-last sm:order-none sm:w-60">
@@ -244,15 +255,23 @@ export default function BlogPage({
           {error}
         </p>
       )}
-      {creating || post ? (
-        <BlogEditor
-          key={post ? post.id + ":" + post.version : "new"}
-          post={post}
-          onClose={() => leaveToList(true)}
-          onUnauthorized={onUnauthorized}
-          onDirtyChange={setDirty}
-          onSaved={afterSave}
-        />
+      {editing || opening ? (
+        <LazySection fallback={null}>
+          {loading && <PageLoading>正在打开文章…</PageLoading>}
+          {editing && (
+            <div hidden={loading}>
+              <BlogEditor
+                key={post ? post.id + ":" + post.version : "new"}
+                post={post}
+                onInitialized={onInitialized}
+                onClose={() => leaveToList(true)}
+                onUnauthorized={onUnauthorized}
+                onDirtyChange={setDirty}
+                onSaved={afterSave}
+              />
+            </div>
+          )}
+        </LazySection>
       ) : listError ? (
         <p role="alert" className="py-8 text-center">
           {listError}{" "}
