@@ -1,4 +1,4 @@
-import { lazy, useState } from "react";
+import { lazy, useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -17,11 +17,13 @@ export default function BlogEditor({
   onSaved,
   onClose,
   onUnauthorized,
+  onDirtyChange,
 }: {
   post: BlogPost | null;
   onSaved: (saved: BlogPost) => void;
   onClose: () => void;
   onUnauthorized: () => void;
+  onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [container, setContainer] = useState<HTMLFormElement | null>(null);
   const [title, setTitle] = useState(post?.title ?? "");
@@ -34,6 +36,9 @@ export default function BlogEditor({
   const tooLong = content.length > BLOG_CONTENT_LIMIT;
   const canSave =
     dirty && title.trim() && content.trim() && !tooLong && !saving;
+  useEffect(() => {
+    onDirtyChange?.(dirty);
+  }, [dirty, onDirtyChange]);
   function close() {
     if (saving) return;
     if (dirty) setDiscard(true);
@@ -50,6 +55,7 @@ export default function BlogEditor({
           body: jsonBody({ title, content, version: post?.version }),
         }),
       );
+      setSaving(false);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);

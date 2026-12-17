@@ -5,7 +5,6 @@ import {
   ChevronRight,
   FileText,
   Library,
-  Pencil,
   Plus,
   Search,
   Trash2,
@@ -20,7 +19,6 @@ import type { BlogPost, BlogSummary } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import BlogEditor from "./BlogEditor";
 import ConfirmDialog from "./ConfirmDialog";
-import { DiaryPreview } from "./DiaryGallery";
 import PageLoading from "./PageLoading";
 import { taskMarkdownText } from "./taskMarkdown";
 import "./mascot-diary.css";
@@ -45,7 +43,11 @@ export default function BlogPage({
   const [refresh, setRefresh] = useState(0);
   const [listError, setListError] = useState("");
   const [error, setError] = useState("");
-  const [editing, setEditing] = useState(false);
+  const [creating, setCreating] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<
+    { type: "list"; keepQuery: boolean } | { type: "post"; id: number } | null
+  >(null);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -78,8 +80,32 @@ export default function BlogPage({
 
   function show(article: BlogPost | null) {
     setPost(article);
+    setDirty(false);
     setError("");
     top.current?.scrollIntoView({ block: "start" });
+  }
+
+  function leaveToList(keepQuery: boolean) {
+    setCreating(false);
+    if (!keepQuery) setQuery("");
+    show(null);
+  }
+
+  function requestLeaveToList(keepQuery: boolean) {
+    if (dirty) setPendingLeave({ type: "list", keepQuery });
+    else leaveToList(keepQuery);
+  }
+
+  function requestOpen(id: number) {
+    if (dirty) setPendingLeave({ type: "post", id });
+    else void openPost(id);
+  }
+
+  function confirmLeave() {
+    if (!pendingLeave) return;
+    if (pendingLeave.type === "post") void openPost(pendingLeave.id);
+    else leaveToList(pendingLeave.keepQuery);
+    setPendingLeave(null);
   }
 
   async function openPost(id: number) {
@@ -122,11 +148,8 @@ export default function BlogPage({
               variant="ghost"
               className={post ? "nav-item" : "nav-item active"}
               aria-current={!post ? "page" : undefined}
-              disabled={busy || editing}
-              onClick={() => {
-                setQuery("");
-                show(null);
-              }}
+              disabled={busy}
+              onClick={() => requestLeaveToList(false)}
             >
               {!post && <span className="nav-active-pill" />}
               <Library />
@@ -139,9 +162,9 @@ export default function BlogPage({
                   key={item.id}
                   variant="ghost"
                   className={active ? "nav-item active" : "nav-item"}
-                  disabled={busy || editing}
+                  disabled={busy}
                   aria-current={active ? "page" : undefined}
-                  onClick={() => void openPost(item.id)}
+                  onClick={() => requestOpen(item.id)}
                 >
                   {active && <span className="nav-active-pill" />}
                   <FileText />
@@ -155,28 +178,18 @@ export default function BlogPage({
           navigationContainer,
         )}
       <header className="flex flex-wrap items-center gap-2.5 border-b border-border pb-3">
-        {editing ? (
-          <h1 className="flex-1 text-2xl font-semibold">
-            {post ? "编辑文章" : "写文章"}
-          </h1>
+        {creating ? (
+          <h1 className="flex-1 text-2xl font-semibold">写文章</h1>
         ) : post ? (
           <>
             <Button
               variant="ghost"
               className="mr-auto"
               disabled={busy}
-              onClick={() => show(null)}
+              onClick={() => requestLeaveToList(true)}
             >
               <ArrowLeft />
               {query ? "搜索结果" : "全部文章"}
-            </Button>
-            <Button
-              variant="outline"
-              disabled={busy}
-              onClick={() => setEditing(true)}
-            >
-              <Pencil />
-              编辑
             </Button>
             <Button
               variant="ghost"
@@ -203,7 +216,7 @@ export default function BlogPage({
                 <Search />
               </InputGroupAddon>
             </InputGroup>
-            <Button disabled={busy} onClick={() => setEditing(true)}>
+            <Button disabled={busy} onClick={() => setCreating(true)}>
               <Plus />
               写文章
             </Button>
@@ -215,32 +228,33 @@ export default function BlogPage({
           {error}
         </p>
       )}
-      {editing ? (
+      {creating ? (
         <BlogEditor
-          key={post?.id ?? "new"}
-          post={post}
-          onClose={() => setEditing(false)}
+          key="new"
+          post={null}
+          onClose={() => leaveToList(true)}
           onUnauthorized={onUnauthorized}
+          onDirtyChange={setDirty}
           onSaved={(saved) => {
-            setEditing(false);
+            setCreating(false);
             setQuery("");
             show(saved);
             setRefresh((x) => x + 1);
           }}
         />
       ) : post ? (
-        <article className="mx-auto max-w-3xl pt-8 wrap-anywhere">
-          <h1 className="text-2xl font-semibold sm:text-3xl">{post.title}</h1>
-          <p className="pt-2 pb-4 text-sm text-muted-foreground">
-            更新于{" "}
-            <time dateTime={post.updatedAt}>
-              {date.format(new Date(post.updatedAt))}
-            </time>
-          </p>
-          <div className="diary-markdown blog-content">
-            <DiaryPreview content={post.content} />
-          </div>
-        </article>
+        <BlogEditor
+          key={post.id}
+          post={post}
+          onClose={() => leaveToList(true)}
+          onUnauthorized={onUnauthorized}
+          onDirtyChange={setDirty}
+          onSaved={(saved) => {
+            setQuery("");
+            show(saved);
+            setRefresh((x) => x + 1);
+          }}
+        />
       ) : listError ? (
         <p role="alert" className="py-8 text-center">
           {listError}{" "}
@@ -259,7 +273,7 @@ export default function BlogPage({
                 className="group flex w-full cursor-pointer items-center gap-4 rounded-md py-6 text-left focus-visible:ring-2 focus-visible:ring-ring md:gap-8"
                 aria-label={item.title}
                 disabled={busy}
-                onClick={() => void openPost(item.id)}
+                onClick={() => requestOpen(item.id)}
               >
                 <span className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:gap-8">
                   <time
@@ -299,6 +313,15 @@ export default function BlogPage({
           busy={busy}
           onCancel={() => setDeleting(false)}
           onConfirm={remove}
+        />
+      )}
+      {pendingLeave && (
+        <ConfirmDialog
+          title="放弃未保存的修改？"
+          action="放弃修改"
+          busy={false}
+          onCancel={() => setPendingLeave(null)}
+          onConfirm={confirmLeave}
         />
       )}
     </section>
