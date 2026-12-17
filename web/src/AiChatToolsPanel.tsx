@@ -448,7 +448,12 @@ type FilterGroup = { title: string; filters: ToolFilter[] };
 
 function ToolFilterGroup({ title, filters }: FilterGroup) {
   const items = filters.map(({ id, label, Icon, entries }) => (
-    <DropdownMenuRadioItem key={id} value={id} className="gap-1.5" closeOnClick>
+    <DropdownMenuRadioItem
+      key={id}
+      value={id}
+      className="gap-1.5 pr-7"
+      closeOnClick
+    >
       <Icon aria-hidden="true" />
       {id === "system" ? "全部界面" : label}
       <span className="ml-auto text-xs text-muted-foreground tabular-nums">
@@ -474,7 +479,7 @@ function ToolFilterGroup({ title, filters }: FilterGroup) {
           {title}
           <ChevronDown aria-hidden="true" />
         </DropdownMenuItem>
-        <CollapsibleContent>{items}</CollapsibleContent>
+        <CollapsibleContent className="*:pl-4">{items}</CollapsibleContent>
       </Collapsible>
     </>
   );
