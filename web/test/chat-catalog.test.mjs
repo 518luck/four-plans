@@ -152,7 +152,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   assert.match(render("无匹配工具"), /没有匹配的结果/);
 });
 
-test("主动感知和每种扩展按实际功能显示技术标签", async (t) => {
+test("主动感知按界面列出功能、使用的规则和工具依赖，保留扩展卡片", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -172,40 +172,89 @@ test("主动感知和每种扩展按实际功能显示技术标签", async (t) =
         defaultPrompt: "标题",
       },
     },
-    {
-      name: "care_plan",
-      care: { source: "plan", rule: "计划即将到期", example: "准备好了吗？" },
-    },
   ].map((tool) => ({
     ...tool,
     label: tool.name,
     description: "",
     mode: "auto",
   }));
-  function labels(section) {
+  const { careTopics } = await import("../../cloudflare/src/careTopics.ts");
+  const topics = careTopics.map(
+    ({ key, label, description, source, rule, line, defaultOn }) => ({
+      name: "care_" + key,
+      label,
+      description,
+      mode: defaultOn ? "auto" : "off",
+      care: { source, rule, example: line },
+    }),
+  );
+  const catalog = {
+    items: [
+      ...items,
+      ...topics,
+      {
+        name: "read_plans",
+        label: "查看近期计划",
+        description: "",
+        group: "system",
+        mode: "off",
+      },
+    ],
+  };
+  function render(search = "", personalDiaryAccess = false, section = "care") {
     const html = renderToStaticMarkup(
       createElement(Tools, {
         section,
         visible: true,
-        search: "",
-        catalog: { items },
-        config: { settings: null },
+        search,
+        catalog,
+        config: { settings: { personality: "easygoing", personalDiaryAccess } },
       }),
     );
-    const { document } = parseHTML(html);
-    return Array.from(
-      document.querySelectorAll("li"),
-      (row) =>
-        row.querySelector('[data-slot="card-title"] [data-slot="badge"]')
-          .textContent,
+    return parseHTML(html).document;
+  }
+  const page = render();
+  assert.deepEqual(
+    Array.from(page.querySelectorAll("thead th"), (el) => el.textContent),
+    ["感知功能", "全部界面", "关联能力", "触发与操作", "启用"],
+  );
+  const rows = page.querySelectorAll("tbody tr");
+  assert.equal(rows.length, 8);
+  const planPages = {
+    care_plan: ["计划总览", "逾期检查"],
+    care_busy: ["计划总览", "到期统计"],
+    care_streak: ["持久计划", "连续漏打检查"],
+  };
+  for (const [i, topic] of topics.entries()) {
+    const cells = rows[i].querySelectorAll("td");
+    assert.equal(cells[0].textContent, topic.label);
+    const [source, rule] =
+      topic.care.source === "plan"
+        ? planPages[topic.name]
+        : ["多云日记", "关键词匹配"];
+    assert.equal(cells[1].textContent, source);
+    assert.equal(
+      cells[2].textContent,
+      "Rule" + rule + (topic.care.source === "plan" ? "Tool查看近期计划" : ""),
+    );
+    assert.ok(cells[3].textContent.includes(topic.description));
+    assert.equal(
+      cells[4].querySelector("[role=switch]").getAttribute("aria-checked"),
+      String(topic.mode === "auto"),
     );
   }
-  assert.deepEqual(labels("care"), ["Rule"]);
-  assert.deepEqual(labels("extensions"), [
-    "Guardrail",
-    "Context Management",
-    "Prompt",
-  ]);
+  assert.match(rows[0].textContent, /需先开启「查看近期计划」/);
+  assert.equal(render("查看近期计划").querySelectorAll("tbody tr").length, 3);
+  assert.equal(render("关键词匹配").querySelectorAll("tbody tr").length, 5);
+  assert.equal(render("我的日记").querySelectorAll("tbody tr").length, 0);
+  assert.equal(render("我的日记", true).querySelectorAll("tbody tr").length, 5);
+  assert.equal(render("", true).querySelectorAll("tbody tr").length, 8);
+  const extensions = render("", false, "extensions");
+  const labels = Array.from(
+    extensions.querySelectorAll('[data-slot="card-title"] [data-slot="badge"]'),
+    (badge) => badge.textContent,
+  );
+  assert.deepEqual(labels, ["Guardrail", "Context Management", "Prompt"]);
 });
 
 test("role cards show the saved selection beside the name and keep editing separate from the switch", async (t) => {
