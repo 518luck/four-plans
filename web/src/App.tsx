@@ -504,7 +504,6 @@ export default function App() {
     view === "savings-settings" ||
     view === "savings-ledger";
   const hideMascot =
-    view === "blog" ||
     isHealthView(view) ||
     inSavings ||
     view === "life-map" ||
