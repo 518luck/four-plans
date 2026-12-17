@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
-  ArrowLeft,
   ChevronRight,
   FileText,
   History,
@@ -32,9 +31,11 @@ const date = new Intl.DateTimeFormat("zh-CN", {
 });
 
 export default function BlogPage({
+  actionsContainer,
   navigationContainer,
   onUnauthorized,
 }: {
+  actionsContainer: HTMLElement | null;
   navigationContainer: HTMLElement | null;
   onUnauthorized: () => void;
 }) {
@@ -48,7 +49,7 @@ export default function BlogPage({
   const [creating, setCreating] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<
-    { type: "list"; keepQuery: boolean } | { type: "post"; id: number } | null
+    { type: "list" } | { type: "post"; id: number } | null
   >(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -102,9 +103,9 @@ export default function BlogPage({
     show(null);
   }
 
-  function requestLeaveToList(keepQuery: boolean) {
-    if (dirty) setPendingLeave({ type: "list", keepQuery });
-    else leaveToList(keepQuery);
+  function requestLeaveToList() {
+    if (dirty) setPendingLeave({ type: "list" });
+    else leaveToList(false);
   }
 
   function requestOpen(id: number) {
@@ -115,7 +116,7 @@ export default function BlogPage({
   function confirmLeave() {
     if (!pendingLeave) return;
     if (pendingLeave.type === "post") void openPost(pendingLeave.id);
-    else leaveToList(pendingLeave.keepQuery);
+    else leaveToList(false);
     setPendingLeave(null);
   }
 
@@ -151,7 +152,10 @@ export default function BlogPage({
   }
 
   return (
-    <section ref={top} className="pt-[var(--workspace-section-top)] pb-10">
+    <section
+      ref={top}
+      className="scroll-mt-[var(--workspace-header-height)] pt-[var(--workspace-section-top)] pb-10"
+    >
       {navigationContainer &&
         createPortal(
           <>
@@ -160,7 +164,7 @@ export default function BlogPage({
               className={post ? "nav-item" : "nav-item active"}
               aria-current={!post ? "page" : undefined}
               disabled={busy}
-              onClick={() => requestLeaveToList(false)}
+              onClick={requestLeaveToList}
             >
               {!post && <span className="nav-active-pill" />}
               <Library />
@@ -188,60 +192,53 @@ export default function BlogPage({
           </>,
           navigationContainer,
         )}
-      <header className="flex flex-wrap items-center gap-2.5 border-b border-border pb-3">
-        {creating ? (
-          <h1 className="flex-1 text-2xl font-semibold">写文章</h1>
-        ) : post ? (
+      {post &&
+        actionsContainer &&
+        createPortal(
           <>
             <Button
               variant="ghost"
-              className="mr-auto"
-              disabled={busy}
-              onClick={() => requestLeaveToList(true)}
-            >
-              <ArrowLeft />
-              {query ? "搜索结果" : "全部文章"}
-            </Button>
-            <Button
-              variant="ghost"
+              size="sm"
+              aria-label="历史记录"
               disabled={busy}
               onClick={() => setHistoryOpen(true)}
             >
               <History />
-              历史记录
+              <span className="hidden sm:inline">历史记录</span>
             </Button>
             <Button
               variant="ghost"
-              size="icon"
+              size="icon-sm"
               aria-label="删除文章"
               disabled={busy}
               onClick={() => setDeleting(true)}
             >
               <Trash2 />
             </Button>
-          </>
-        ) : (
-          <>
-            <h1 className="flex-1 text-2xl font-semibold">我的博客</h1>
-            <InputGroup className="order-last sm:order-none sm:w-60">
-              <InputGroupInput
-                type="search"
-                placeholder="搜索标题或正文…"
-                aria-label="搜索文章"
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-              />
-              <InputGroupAddon>
-                <Search />
-              </InputGroupAddon>
-            </InputGroup>
-            <Button disabled={busy} onClick={() => setCreating(true)}>
-              <Plus />
-              写文章
-            </Button>
-          </>
+          </>,
+          actionsContainer,
         )}
-      </header>
+      {!post && !creating && (
+        <header className="flex flex-wrap items-center gap-2.5 border-b border-border pb-3">
+          <h1 className="flex-1 text-2xl font-semibold">我的博客</h1>
+          <InputGroup className="order-last sm:order-none sm:w-60">
+            <InputGroupInput
+              type="search"
+              placeholder="搜索标题或正文…"
+              aria-label="搜索文章"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <InputGroupAddon>
+              <Search />
+            </InputGroupAddon>
+          </InputGroup>
+          <Button disabled={busy} onClick={() => setCreating(true)}>
+            <Plus />
+            写文章
+          </Button>
+        </header>
+      )}
       {error && (
         <p role="alert" className="mt-4 text-sm text-destructive">
           {error}

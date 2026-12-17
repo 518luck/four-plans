@@ -566,6 +566,7 @@ export default function App() {
     feedback?: { id: number; action: NonNullable<BoopFaceUpdate["action"]> };
   }>({ quit: {}, aiChat: {} });
   const [replyAnchor, setReplyAnchor] = useState<HTMLDivElement | null>(null);
+  const [blogActions, setBlogActions] = useState<HTMLDivElement | null>(null);
   const [pageNavigation, setPageNavigation] = useState<HTMLElement | null>(
     null,
   );
@@ -1411,6 +1412,12 @@ export default function App() {
             onOpenParent={parentView && (() => navigate(parentView))}
             onOpenOverview={resetView}
           />
+          {view === "blog" && (
+            <div
+              ref={setBlogActions}
+              className="blog-actions ml-auto flex items-center gap-1 empty:hidden"
+            />
+          )}
           <MobileWorkspaceNavigation
             view={view}
             onNavigate={navigate}
@@ -1473,6 +1480,7 @@ export default function App() {
           ) : view === "blog" ? (
             <LazySection key="blog" fallback={pageLoading}>
               <BlogPage
+                actionsContainer={blogActions}
                 navigationContainer={pageNavigation}
                 onUnauthorized={handleSessionExpired}
               />

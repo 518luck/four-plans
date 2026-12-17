@@ -65,24 +65,22 @@ export default function BlogEditor({
   return (
     <form
       ref={setContainer}
-      className="diary-dialog-form blog-editor-form mx-auto mt-8 max-w-3xl"
+      className="diary-dialog-form blog-editor-form mx-auto max-w-3xl"
       onSubmit={(e) => {
         e.preventDefault();
         void save();
       }}
     >
-      <div className="diary-dialog-schedule">
-        <Input
-          autoFocus
-          aria-label="文章标题"
-          placeholder="文章标题"
-          className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 sm:text-3xl dark:bg-transparent"
-          maxLength={BLOG_TITLE_LIMIT}
-          readOnly={saving}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
-      </div>
+      <Input
+        autoFocus
+        aria-label="文章标题"
+        placeholder="文章标题"
+        className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
+        maxLength={BLOG_TITLE_LIMIT}
+        readOnly={saving}
+        value={title}
+        onChange={(e) => setTitle(e.target.value)}
+      />
       <div className="diary-dialog-body">
         <LazySection
           fallback={<p className="mascot-diary-status">正在打开编辑器…</p>}
@@ -98,7 +96,7 @@ export default function BlogEditor({
           />
         </LazySection>
       </div>
-      <footer className="diary-dialog-footer flex flex-wrap items-center justify-end gap-2 border-t border-border">
+      <footer className="diary-dialog-footer flex flex-wrap items-center justify-end gap-2">
         {(tooLong || error) && (
           <p role="alert" className="mr-auto text-sm text-destructive">
             {tooLong ? "正文最多 " + BLOG_CONTENT_LIMIT + " 字" : error}
