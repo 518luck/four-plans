@@ -1,14 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import {
-  ChevronRight,
-  FileText,
-  History,
-  Library,
-  Plus,
-  Search,
-  Trash2,
-} from "lucide-react";
+import { ChevronRight, FileText, Library, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -210,7 +202,7 @@ export default function BlogPage({
           <Button
             variant="ghost"
             size="sm"
-            className="mr-auto px-1 max-[400px]:size-8 min-[901px]:hidden"
+            className="px-1 max-[400px]:size-8 min-[901px]:hidden"
             aria-label="博客"
             disabled={busy}
             onClick={requestLeaveToList}
@@ -270,32 +262,9 @@ export default function BlogPage({
                 post={post}
                 onInitialized={onInitialized}
                 actionsContainer={loading ? null : actionsContainer}
-                postActions={
-                  post && (
-                    <>
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label="历史记录"
-                        className="max-sm:size-8"
-                        disabled={busy}
-                        onClick={() => setHistoryOpen(true)}
-                      >
-                        <History />
-                        <span className="hidden sm:inline">历史记录</span>
-                      </Button>
-                      <Button
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label="删除文章"
-                        disabled={busy}
-                        onClick={() => setDeleting(true)}
-                      >
-                        <Trash2 />
-                      </Button>
-                    </>
-                  )
-                }
+                busy={busy}
+                onShowHistory={() => setHistoryOpen(true)}
+                onDelete={() => setDeleting(true)}
                 onUnauthorized={onUnauthorized}
                 onDirtyChange={setDirty}
                 onSaved={afterSave}

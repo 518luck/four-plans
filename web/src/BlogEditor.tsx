@@ -1,4 +1,5 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import { History, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +17,9 @@ export default function BlogEditor({
   post,
   onSaved,
   actionsContainer,
-  postActions,
+  busy,
+  onShowHistory,
+  onDelete,
   onUnauthorized,
   onDirtyChange,
   onInitialized,
@@ -24,7 +27,9 @@ export default function BlogEditor({
   post: BlogPost | null;
   onSaved: (saved: BlogPost) => void;
   actionsContainer: HTMLElement | null;
-  postActions: ReactNode;
+  busy: boolean;
+  onShowHistory: () => void;
+  onDelete: () => void;
   onUnauthorized: () => void;
   onInitialized: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -108,17 +113,41 @@ export default function BlogEditor({
       {actionsContainer &&
         createPortal(
           <>
-            <div ref={setToolbar} inert={saving} />
-            {postActions}
+            {post && (
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label="历史记录"
+                className="max-sm:size-8 min-[901px]:ml-6"
+                disabled={busy}
+                onClick={onShowHistory}
+              >
+                <History />
+                <span className="hidden sm:inline">历史记录</span>
+              </Button>
+            )}
+            <div ref={setToolbar} inert={saving} className="ml-auto" />
             <Button
               type="submit"
               form="blog-editor"
               size="sm"
-              className="blog-save"
+              className="blog-save sm:ml-1"
               disabled={!canSave}
             >
               {saving ? "保存中" : tooLong ? "正文超限" : "保存"}
             </Button>
+            {post && (
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label="删除文章"
+                className="ml-1 text-muted-foreground sm:ml-3 hover:text-destructive"
+                disabled={busy}
+                onClick={onDelete}
+              >
+                <Trash2 />
+              </Button>
+            )}
           </>,
           actionsContainer,
         )}

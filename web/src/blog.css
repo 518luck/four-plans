@@ -6,8 +6,11 @@
   height: auto;
 }
 
-.blog-actions:has(.blog-search) {
+.blog-actions:has(.blog-save, .blog-search) {
   flex: 1;
+}
+
+.blog-actions:has(.blog-search) {
   min-width: 0;
   gap: 10px;
 }
@@ -46,10 +49,6 @@
 
   .workspace-header:has(.blog-save) > [data-slot="breadcrumb"] {
     display: none;
-  }
-
-  .blog-actions:has(.blog-save) {
-    flex: 1;
   }
 }
 
