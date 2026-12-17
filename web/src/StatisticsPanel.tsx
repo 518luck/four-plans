@@ -1,3 +1,4 @@
+import { useCellTooltip } from "./useCellTooltip";
 import PageLoading from "./PageLoading";
 import NumberFlow from "@number-flow/react";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
@@ -382,11 +383,11 @@ function StatisticsContent({
     setReloadToken((t) => t + 1);
   };
 
-  const [tooltip, setTooltip] = useState<{
+  const { tooltip, setTooltip, tooltipProps, open } = useCellTooltip<{
     index: number;
     x: number;
     y: number;
-  } | null>(null);
+  }>();
   const card = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const cells = useRef<(HTMLButtonElement | null)[]>([]);
@@ -411,7 +412,7 @@ function StatisticsContent({
         0,
         element.scrollWidth - element.clientWidth,
       );
-  }, [statistics.end, weeks.length, statistics.days.length]);
+  }, [statistics.end, weeks.length, statistics.days.length, setTooltip]);
   useEffect(() => {
     setRipple(null);
     if (!autoRipple || reduceMotion || !weeks.length) return;
@@ -470,7 +471,7 @@ function StatisticsContent({
     const hide = () => setTooltip(null);
     window.addEventListener("resize", hide);
     return () => window.removeEventListener("resize", hide);
-  }, []);
+  }, [setTooltip]);
   function showTooltip(button: HTMLButtonElement, index: number) {
     const parent = card.current?.getBoundingClientRect();
     if (!parent) return;
@@ -649,7 +650,9 @@ function StatisticsContent({
                         data-activity-index={index}
                         aria-label={`${longDate(day.date)}，完成${day.count}项计划`}
                         aria-describedby={
-                          tooltip?.index === index ? tooltipId : undefined
+                          open && tooltip?.index === index
+                            ? tooltipId
+                            : undefined
                         }
                         onPointerEnter={(event) =>
                           showTooltip(event.currentTarget, index)
@@ -703,7 +706,8 @@ function StatisticsContent({
         </div>
         {tooltip && tooltipDay && (
           <div
-            className="activity-tooltip"
+            {...tooltipProps}
+            className="popup-motion tooltip-motion activity-tooltip"
             role="tooltip"
             id={tooltipId}
             style={{ left: tooltip.x, top: tooltip.y }}

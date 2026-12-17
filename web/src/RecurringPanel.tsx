@@ -1,3 +1,4 @@
+import { useCellTooltip } from "./useCellTooltip";
 import PageLoading from "./PageLoading";
 import { addDays, inclusiveDays } from "../../shared/planDates.mts";
 import { dateLabel } from "./dateLabels";
@@ -507,11 +508,11 @@ function PunchInWallSection({
   const checking = useRef(false);
   const cells = useRef(new Map<string, HTMLButtonElement>());
   const wall = useRef<HTMLDivElement>(null);
-  const [tooltip, setTooltip] = useState<{
+  const { tooltip, setTooltip, tooltipProps } = useCellTooltip<{
     record: RecurringRecord;
     x: number;
     y: number;
-  } | null>(null);
+  }>();
 
   useEffect(() => {
     setTooltip(null);
@@ -540,7 +541,7 @@ function PunchInWallSection({
     };
     // A new plan object comes from an authoritative board refresh, including
     // changes from another window that leave the plan's own version unchanged.
-  }, [plan, todayDate, retry]);
+  }, [plan, todayDate, retry, setTooltip]);
 
   const handleCheckin = async (record: RecurringRecord) => {
     if (checking.current || record.status === "upcoming") {
@@ -859,7 +860,8 @@ function PunchInWallSection({
 
       {tooltip && (
         <div
-          className="punch-tooltip"
+          {...tooltipProps}
+          className="popup-motion tooltip-motion punch-tooltip"
           aria-hidden="true"
           style={{
             left: `clamp(5.5rem, ${tooltip.x}px, 100% - 5.5rem)`,

@@ -213,6 +213,13 @@ a {
   scale: 0.98;
 }
 
+.tooltip-motion {
+  transition-duration: 220ms;
+}
+.tooltip-motion[data-ending-style] {
+  transition-duration: 100ms;
+}
+
 h1,
 h2,
 h3,
@@ -646,13 +653,6 @@ summary {
 }
 .quick-rail-button:focus-visible {
   outline-offset: -3px;
-}
-.quick-rail-tooltip {
-  animation: none;
-  transition-duration: 220ms;
-}
-.quick-rail-tooltip[data-ending-style] {
-  transition-duration: 100ms;
 }
 .quick-rail-tools {
   display: flex;
