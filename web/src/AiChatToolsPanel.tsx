@@ -26,7 +26,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuGroup,
-  DropdownMenuLabel,
+  DropdownMenuItem,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -61,7 +61,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { Fragment, useId, useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import type {
   AiChatTool,
   AiChatToolPatch,
@@ -444,6 +444,42 @@ type ToolFilter = {
   entries: AiChatTool[];
 };
 
+type FilterGroup = { title: string; filters: ToolFilter[] };
+
+function ToolFilterGroup({ title, filters }: FilterGroup) {
+  const items = filters.map(({ id, label, Icon, entries }) => (
+    <DropdownMenuRadioItem key={id} value={id} className="gap-1.5" closeOnClick>
+      <Icon aria-hidden="true" />
+      {id === "system" ? "全部界面" : label}
+      <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+        {entries.length}
+      </span>
+    </DropdownMenuRadioItem>
+  ));
+  if (!title) return <DropdownMenuGroup>{items}</DropdownMenuGroup>;
+
+  return (
+    <>
+      <DropdownMenuSeparator />
+      <Collapsible
+        defaultOpen
+        render={<DropdownMenuGroup aria-label={title} />}
+      >
+        <DropdownMenuItem
+          nativeButton
+          closeOnClick={false}
+          render={<CollapsibleTrigger />}
+          className="w-full justify-between text-xs font-medium text-muted-foreground"
+        >
+          {title}
+          <ChevronDown aria-hidden="true" />
+        </DropdownMenuItem>
+        <CollapsibleContent>{items}</CollapsibleContent>
+      </Collapsible>
+    </>
+  );
+}
+
 function toolFilters(tools: AiChatTool[]) {
   const system = tools.filter((tool) => tool.group === "system");
   const pages = Object.entries(toolPages).map(([page, Icon]) => ({
@@ -458,7 +494,7 @@ function toolFilters(tools: AiChatTool[]) {
   ];
   const other = tools.filter((tool) => tool.group !== "system");
   const attachments = other.filter((tool) => tool.group === "attachments");
-  const groups: { title: string; filters: ToolFilter[] }[] = [
+  const groups: FilterGroup[] = [
     {
       title: "",
       filters: [
@@ -686,28 +722,11 @@ export default function AiChatToolsPanel({
                       onValueChange={setSelectedGroup}
                     >
                       {groups.map(({ title, filters }) => (
-                        <Fragment key={title}>
-                          {title && <DropdownMenuSeparator />}
-                          <DropdownMenuGroup>
-                            {title && (
-                              <DropdownMenuLabel>{title}</DropdownMenuLabel>
-                            )}
-                            {filters.map(({ id, label, Icon, entries }) => (
-                              <DropdownMenuRadioItem
-                                key={id}
-                                value={id}
-                                className="gap-1.5"
-                                closeOnClick
-                              >
-                                <Icon aria-hidden="true" />
-                                {id === "system" ? "全部界面" : label}
-                                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
-                                  {entries.length}
-                                </span>
-                              </DropdownMenuRadioItem>
-                            ))}
-                          </DropdownMenuGroup>
-                        </Fragment>
+                        <ToolFilterGroup
+                          key={title}
+                          title={title}
+                          filters={filters}
+                        />
                       ))}
                     </DropdownMenuRadioGroup>
                   </DropdownMenuContent>
