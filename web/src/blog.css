@@ -6,6 +6,16 @@
   height: auto;
 }
 
+.blog-editor-form .milkdown .ProseMirror {
+  --crepe-color-selected: light-dark(#bde5e8, #31585e);
+}
+
+/* 让跨过行内代码的文字选区保持连续、等高。 */
+.blog-editor-form .ProseMirror :not(pre) > code {
+  display: inline;
+  padding: 0;
+}
+
 .blog-actions:has(.blog-save, .blog-search) {
   flex: 1;
 }
