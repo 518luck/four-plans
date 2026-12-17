@@ -152,7 +152,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   assert.match(render("无匹配工具"), /没有匹配的结果/);
 });
 
-test("主动感知按界面显示可展开的功能行、规则和工具依赖，保留扩展卡片", async (t) => {
+test("主动感知在计划下合并三个工具和三条规则，保留日记和扩展", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -191,14 +191,19 @@ test("主动感知按界面显示可展开的功能行、规则和工具依赖�
   const catalog = {
     items: [
       ...items,
-      ...topics,
-      {
-        name: "read_plans",
-        label: "查看近期计划",
-        description: "",
+      ...[
+        ["read_plans", "查看近期计划", "off"],
+        ["create_plan", "创建计划", "off"],
+        ["read_history", "历史检索", "on_demand"],
+        ["propose_reschedule", "计划改期草案", "on_demand"],
+      ].map(([name, label, mode]) => ({
+        name,
+        label,
+        mode,
         group: "system",
-        mode: "off",
-      },
+        description: "",
+      })),
+      ...topics,
     ],
   };
   function render(search = "", personalDiaryAccess = false, section = "care") {
@@ -214,44 +219,67 @@ test("主动感知按界面显示可展开的功能行、规则和工具依赖�
     return parseHTML(html).document;
   }
   const page = render();
+  const parents = page.querySelectorAll("h2 button");
   assert.deepEqual(
-    Array.from(page.querySelectorAll("thead th"), (el) => el.textContent),
-    ["感知功能", "全部界面", "关联能力", "触发与操作", "启用"],
+    Array.from(parents, (el) => el.getAttribute("aria-label")),
+    ["计划", "日记"],
+  );
+  assert.equal(parents[0].getAttribute("aria-expanded"), "true");
+  assert.equal(parents[1].getAttribute("aria-expanded"), "false");
+  assert.match(parents[0].textContent, /3 个工具 · 3 条规则/);
+  assert.match(parents[1].textContent, /5 条规则/);
+  assert.equal(
+    page.querySelector('[aria-haspopup="menu"]').getAttribute("aria-label"),
+    "感知界面：全部界面，11 项",
   );
   const rows = page.querySelectorAll("tbody tr");
-  assert.equal(rows.length, 8);
-  const planPages = {
-    care_plan: ["计划总览", "逾期检查"],
-    care_busy: ["计划总览", "到期统计"],
-    care_streak: ["持久计划", "连续漏打检查"],
-  };
-  for (const [i, topic] of topics.entries()) {
-    const cells = rows[i].querySelectorAll("td");
-    const trigger = cells[0].querySelector("button");
-    assert.equal(trigger.textContent, topic.label);
-    assert.equal(trigger.getAttribute("aria-expanded"), "false");
-    assert.equal(trigger.hasAttribute("aria-haspopup"), false);
-    const [source, rule] =
-      topic.care.source === "plan"
-        ? planPages[topic.name]
-        : ["多云日记", "关键词匹配"];
-    assert.equal(cells[1].textContent, source);
-    assert.equal(
-      cells[2].textContent,
-      "Rule" + rule + (topic.care.source === "plan" ? "Tool查看近期计划" : ""),
-    );
-    assert.ok(cells[3].textContent.includes(topic.description));
+  assert.deepEqual(
+    Array.from(rows, (row) => [
+      row.children[0].textContent,
+      row.children[2].textContent,
+    ]),
+    [
+      ["查看近期计划", "Tool"],
+      ["创建计划", "Tool"],
+      ["计划改期草案", "Tool"],
+      ["计划逾期", "Rule"],
+      ["多项计划到期", "Rule"],
+      ["持久计划漏打", "Rule"],
+    ],
+  );
+  for (const [i, row] of rows.entries()) {
+    const cells = row.querySelectorAll("td");
+    assert.equal(cells[1].textContent, i === 5 ? "持久计划" : "计划总览");
+    assert.ok(cells[3].textContent.length > 5);
     assert.equal(
       cells[4].querySelector("[role=switch]").getAttribute("aria-checked"),
-      String(topic.mode === "auto"),
+      String(i === 2 || i === 3),
     );
+    assert.equal(
+      cells[0].querySelector("button").getAttribute("aria-expanded"),
+      "false",
+    );
+    if (i >= 3) {
+      assert.ok(cells[3].textContent.includes(topics[i - 3].description));
+    }
   }
-  assert.match(rows[0].textContent, /需先开启「查看近期计划」/);
-  assert.equal(render("查看近期计划").querySelectorAll("tbody tr").length, 3);
+  assert.match(rows[3].textContent, /需先开启「查看近期计划」/);
+  assert.equal(render("Tool").querySelectorAll("tbody tr").length, 3);
+  assert.equal(render("read_plans").querySelectorAll("tbody tr").length, 4);
   assert.equal(render("关键词匹配").querySelectorAll("tbody tr").length, 5);
   assert.equal(render("我的日记").querySelectorAll("tbody tr").length, 0);
-  assert.equal(render("我的日记", true).querySelectorAll("tbody tr").length, 5);
-  assert.equal(render("", true).querySelectorAll("tbody tr").length, 8);
+  const diaries = render("我的日记", true).querySelectorAll("tbody tr");
+  assert.equal(diaries.length, 5);
+  for (const row of diaries) {
+    assert.equal(row.children[2].textContent, "Rule");
+    assert.match(row.children[1].textContent, /多云日记.*我的日记/);
+  }
+  assert.equal(
+    render("", true)
+      .querySelector('[aria-haspopup="menu"]')
+      .getAttribute("aria-label"),
+    "感知界面：全部界面，11 项",
+  );
   const extensions = render("", false, "extensions");
   const labels = Array.from(
     extensions.querySelectorAll('[data-slot="card-title"] [data-slot="badge"]'),
