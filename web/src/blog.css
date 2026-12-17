@@ -1,3 +1,21 @@
+.blog-editor-form.diary-dialog-form {
+  --diary-gutter: 24px;
+  --diary-radius: var(--theme-radius-2xl, 18px);
+  grid-template-columns: minmax(0, 1fr) auto;
+  height: auto;
+  padding-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--diary-radius);
+  background: var(--background);
+}
+
+@media (max-width: 540px) {
+  .blog-editor-form.diary-dialog-form {
+    --diary-gutter: 14px;
+    --diary-radius: var(--theme-radius-xl, 14px);
+  }
+}
+
 .blog-content {
   line-height: 1.9;
   overflow-x: auto;

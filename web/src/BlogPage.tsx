@@ -122,7 +122,7 @@ export default function BlogPage({
               variant="ghost"
               className={post ? "nav-item" : "nav-item active"}
               aria-current={!post ? "page" : undefined}
-              disabled={busy}
+              disabled={busy || editing}
               onClick={() => {
                 setQuery("");
                 show(null);
@@ -139,7 +139,7 @@ export default function BlogPage({
                   key={item.id}
                   variant="ghost"
                   className={active ? "nav-item active" : "nav-item"}
-                  disabled={busy}
+                  disabled={busy || editing}
                   aria-current={active ? "page" : undefined}
                   onClick={() => void openPost(item.id)}
                 >
@@ -155,7 +155,11 @@ export default function BlogPage({
           navigationContainer,
         )}
       <header className="flex flex-wrap items-center gap-2.5 border-b border-border pb-3">
-        {post ? (
+        {editing ? (
+          <h1 className="flex-1 text-2xl font-semibold">
+            {post ? "编辑文章" : "写文章"}
+          </h1>
+        ) : post ? (
           <>
             <Button
               variant="ghost"
@@ -211,7 +215,20 @@ export default function BlogPage({
           {error}
         </p>
       )}
-      {post ? (
+      {editing ? (
+        <BlogEditor
+          key={post?.id ?? "new"}
+          post={post}
+          onClose={() => setEditing(false)}
+          onUnauthorized={onUnauthorized}
+          onSaved={(saved) => {
+            setEditing(false);
+            setQuery("");
+            show(saved);
+            setRefresh((x) => x + 1);
+          }}
+        />
+      ) : post ? (
         <article className="mx-auto max-w-3xl pt-8 wrap-anywhere">
           <h1 className="text-2xl font-semibold sm:text-3xl">{post.title}</h1>
           <p className="pt-2 pb-4 text-sm text-muted-foreground">
@@ -273,19 +290,6 @@ export default function BlogPage({
             ? "没有找到匹配的文章"
             : "还没有文章，点「写文章」记录第一篇。"}
         </p>
-      )}
-      {editing && (
-        <BlogEditor
-          post={post}
-          onClose={() => setEditing(false)}
-          onUnauthorized={onUnauthorized}
-          onSaved={(saved) => {
-            setEditing(false);
-            setQuery("");
-            show(saved);
-            setRefresh((x) => x + 1);
-          }}
-        />
       )}
       {deleting && post && (
         <ConfirmDialog
