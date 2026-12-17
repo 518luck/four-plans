@@ -47,4 +47,6 @@
 
 ## 验证
 
+从日记列表或节日日历点「写日记」，在输入正文前悬停两个编辑模式按钮，确认[悬停提示](README.md#悬停提示配色)在弹窗内可见。写入正文、保存并重新打开，核对正文和两处提示。
+
 按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[同日多篇、重试与改期](../../cloudflare/test/personal-diary.test.mjs)、[多云预览与记忆](../../cloudflare/test/mascot-diary.test.mjs)、[自动便签与保存](../../cloudflare/test/diary-schedule.test.mjs)和 [Markdown 编辑](../../web/test/diary-markdown.test.mjs)。

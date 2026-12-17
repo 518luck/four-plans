@@ -12,6 +12,8 @@
   --color-card-foreground: var(--foreground);
   --color-popover: var(--surface);
   --color-popover-foreground: var(--foreground);
+  --color-tooltip: var(--tooltip-background);
+  --color-tooltip-foreground: var(--tooltip-foreground);
   --color-primary: var(--accent);
   --color-primary-foreground: var(--accent-contrast);
   --color-secondary: var(--surface);
@@ -78,6 +80,8 @@
   --focus-shadow: #00000012;
   --backdrop: #00000055;
   --destructive: #b91c1c;
+  --tooltip-background: var(--foreground);
+  --tooltip-foreground: var(--background);
   color-scheme: light;
 }
 :is(:root, .theme-sample)[data-theme="dark"] {
@@ -100,6 +104,12 @@
   --focus-shadow: color-mix(in srgb, var(--accent) 18%, transparent);
   --backdrop: #000000b3;
   --destructive: #fca5a5;
+  --tooltip-background: color-mix(
+    in srgb,
+    var(--surface) 91%,
+    var(--foreground)
+  );
+  --tooltip-foreground: var(--foreground);
   color-scheme: dark;
 }
 * {
@@ -640,14 +650,6 @@ summary {
 .quick-rail-tooltip {
   animation: none;
   transition-duration: 220ms;
-  background: light-dark(
-    var(--foreground),
-    color-mix(in srgb, var(--surface) 91%, var(--foreground))
-  );
-  color: light-dark(var(--background), var(--foreground));
-}
-.quick-rail-tooltip > [data-side] {
-  background: inherit;
 }
 .quick-rail-tooltip[data-ending-style] {
   transition-duration: 100ms;

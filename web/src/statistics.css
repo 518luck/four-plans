@@ -179,8 +179,8 @@ button.heatmap-cell:hover {
   max-width: 224px;
   width: max-content;
   padding: 11px 13px;
-  color: var(--accent-contrast);
-  background: var(--accent);
+  color: var(--tooltip-foreground);
+  background: var(--tooltip-background);
   border-radius: var(--theme-radius-lg, 10px);
   pointer-events: none;
   box-shadow: 0 5px 18px #00000024;

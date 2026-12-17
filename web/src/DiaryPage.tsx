@@ -208,7 +208,7 @@ export default function DiaryPage(props: Props) {
   const [month, setMonth] = useState(currentDay.slice(0, 7));
   const [galleryMonth, setGalleryMonth] = useState<string | null>(null);
   const [galleryRevision, setGalleryRevision] = useState(0);
-  const dialog = useRef<HTMLDivElement>(null);
+  const [dialog, setDialog] = useState<HTMLDivElement | null>(null);
   const creating = entry === "new";
   const savedEntry = creating ? null : entry;
   const path = personal
@@ -382,7 +382,7 @@ export default function DiaryPage(props: Props) {
                 key={savedEntry?.id ?? "new"}
                 markdown={note?.content ?? ""}
                 readOnly={editor.saving}
-                dialog={dialog.current}
+                dialog={dialog}
                 onChange={editor.edit}
               />
             </Suspense>
@@ -479,7 +479,7 @@ export default function DiaryPage(props: Props) {
       }}
     >
       <DialogContent
-        ref={dialog}
+        ref={setDialog}
         className="diary-dialog"
         showCloseButton={false}
       >

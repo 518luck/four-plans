@@ -426,13 +426,6 @@
   width: 44px;
 }
 
-.kindSlot :global([role="tooltip"]) {
-  border: 0;
-  background: var(--dsw-alias-bg-layer-2);
-  box-shadow: var(--dsw-elevation-panel);
-  color: var(--dsw-alias-label-primary);
-}
-
 .content {
   padding-left: 4px !important;
   color: var(--dsw-alias-label-primary);

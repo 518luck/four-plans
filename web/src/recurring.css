@@ -536,8 +536,8 @@
   transform: translate(-50%, -100%);
   pointer-events: none;
   border-radius: var(--theme-radius-md, 8px);
-  background: var(--accent);
-  color: var(--accent-contrast);
+  background: var(--tooltip-background);
+  color: var(--tooltip-foreground);
   box-shadow: 0 3px 12px rgb(0 0 0 / 16%);
   font-size: 11px;
   white-space: nowrap;
