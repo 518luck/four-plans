@@ -276,7 +276,9 @@
 }
 
 .task-tag-empty {
-  padding: 6px 8px;
+  padding-block: 6px;
+  text-align: center;
+  font-size: 13px;
   color: var(--muted);
 }
 
@@ -331,19 +333,6 @@
 
 .task-tag-create {
   color: var(--muted);
-}
-
-.task-tag-create-icon {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  place-items: center;
-  border-radius: max(
-    0px,
-    var(--radius-picker-item) - var(--spacing-menu-inset)
-  );
-  background: color-mix(in srgb, var(--muted) 15%, transparent);
 }
 
 .task-tag-dialog[data-slot="dialog-content"] {

@@ -132,7 +132,7 @@ export default function TaskTagPicker({
                   <Command.List label="计划标签">
                     <Command.Group className="task-tag-group">
                       {!tags.length && !term && (
-                        <p className="task-tag-empty">还没有标签，新建一个吧</p>
+                        <p className="task-tag-empty">暂无标签</p>
                       )}
                       {matches.map((tag) => {
                         const selected = value.includes(tag.id);
@@ -177,7 +177,7 @@ export default function TaskTagPicker({
                         );
                       })}
                     </Command.Group>
-                    {(matches.length > 0 || !term) && <Separator />}
+                    {matches.length > 0 && <Separator />}
                     <Command.Group className="task-tag-group">
                       <Command.Item
                         className="task-tag-item task-tag-create"
@@ -187,12 +187,11 @@ export default function TaskTagPicker({
                           setDraft({ name: createFromSearch ? term : "" })
                         }
                       >
-                        <span
-                          className="task-tag-create-icon"
-                          aria-hidden="true"
-                        >
-                          {createFromSearch ? <Plus /> : <TagPlus />}
-                        </span>
+                        {createFromSearch ? (
+                          <Plus aria-hidden="true" />
+                        ) : (
+                          <TagPlus aria-hidden="true" />
+                        )}
                         <span className="min-w-0 truncate">
                           {createFromSearch ? `创建 ${term}` : "新建标签"}
                         </span>
