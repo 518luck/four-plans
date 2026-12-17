@@ -73,6 +73,10 @@ test("性格页按系统顺序展示全部预设，搜索已保存的口吻不�
     Array.from(html.matchAll(/aria-label="编辑性格：([^"]+)"/g), (m) => m[1]),
     Object.values(personalities).map(({ label }) => label),
   );
+  assert.equal(
+    html.match(/>System Prompt</g)?.length,
+    Object.keys(personalities).length,
+  );
   assert.equal(html.match(/已选中/g)?.length, 1);
   assert.match(render("温柔体贴"), /已选中/);
   assert.doesNotMatch(html, /已修改/);

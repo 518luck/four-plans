@@ -22,7 +22,7 @@ export function ChatCatalogKind({ kind }: { kind: string }) {
   return (
     <Badge
       variant="outline"
-      className="pointer-events-none font-mono text-[11px] text-muted-foreground"
+      className="pointer-events-none h-auto min-h-5 max-w-full text-center font-mono text-[11px] leading-tight whitespace-normal text-muted-foreground"
     >
       {kind}
     </Badge>

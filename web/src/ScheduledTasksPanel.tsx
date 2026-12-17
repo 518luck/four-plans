@@ -37,7 +37,7 @@ import type {
 } from "../../shared/contracts";
 import { diaryNextRun, diarySchedule } from "../../shared/chatSchedule.mts";
 import { ApiError, jsonBody, request } from "./api";
-import { ChatCatalogNoResults } from "./ChatCatalogCard";
+import { ChatCatalogKind, ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
 import ConfirmDialog from "./ConfirmDialog";
 import DiaryScheduleDetails from "./DiaryScheduleDetails";
@@ -437,6 +437,7 @@ export default function ScheduledTasksPanel({
                           <span className="truncate" title={name}>
                             {name}
                           </span>
+                          <ChatCatalogKind kind="Scheduler" />
                           {chat?.lastStatus === "failed" && (
                             <small>上次失败</small>
                           )}

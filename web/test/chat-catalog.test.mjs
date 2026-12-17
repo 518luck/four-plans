@@ -139,6 +139,62 @@ test("内置工具默认合并为一张表，分类标签统计匹配数，搜�
   assert.match(render("无匹配工具"), /没有匹配的结果/);
 });
 
+test("主动感知和每种扩展按实际功能显示技术标签", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: Tools } = await vite.ssrLoadModule(
+    "/src/AiChatToolsPanel.tsx",
+  );
+  const items = [
+    { name: "watchdog", extension: { name: "watchdog" } },
+    { name: "compact_context", extension: { name: "compact_context" } },
+    {
+      name: "generate_title",
+      extension: {
+        name: "generate_title",
+        prompt: "标题",
+        defaultPrompt: "标题",
+      },
+    },
+    {
+      name: "care_plan",
+      care: { source: "plan", rule: "计划即将到期", example: "准备好了吗？" },
+    },
+  ].map((tool) => ({
+    ...tool,
+    label: tool.name,
+    description: "",
+    mode: "auto",
+  }));
+  function labels(section) {
+    const html = renderToStaticMarkup(
+      createElement(Tools, {
+        section,
+        visible: true,
+        search: "",
+        catalog: { items },
+        config: { settings: null },
+      }),
+    );
+    const { document } = parseHTML(html);
+    return Array.from(
+      document.querySelectorAll("li"),
+      (row) =>
+        row.querySelector('[data-slot="card-title"] [data-slot="badge"]')
+          .textContent,
+    );
+  }
+  assert.deepEqual(labels("care"), ["Rule"]);
+  assert.deepEqual(labels("extensions"), [
+    "Guardrail",
+    "Context Management",
+    "Prompt",
+  ]);
+});
+
 test("role cards show the saved selection beside the name and keep editing separate from the switch", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),

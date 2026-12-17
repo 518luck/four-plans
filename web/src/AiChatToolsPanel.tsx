@@ -408,23 +408,26 @@ const toolGroups = {
   attachments: "附件工具",
 };
 
+const extensionKinds = {
+  generate_title: "Prompt",
+  compact_context: "Context Management",
+  watchdog: "Guardrail",
+};
+
 const sections = {
   tools: {
     category: "工具",
-    kind: "Tool",
     title: "内置工具",
     intro: "点击工具行查看详情，开关自动保存。",
   },
   care: {
     category: "主动感知",
-    kind: "Trigger",
     title: "主动感知",
     intro:
       "在总览登录问候或定时搭话时检查。每天最多关心一次，同类话题间隔 7 天。点击卡片查看条件和示例。",
   },
   extensions: {
     category: "扩展",
-    kind: "Extension",
     title: "系统扩展",
     intro: "配置标题生成，查看上下文管理和重复调用保护的运行规则。",
   },
@@ -456,7 +459,7 @@ export default function AiChatToolsPanel({
   const [detailName, setDetailName] = useState<string>();
   if (!visible) return null;
   const detail = tools?.find((t) => t.name === detailName);
-  const { category, title, intro, kind } = sections[section];
+  const { category, title, intro } = sections[section];
   const personal = config.settings?.personalDiaryAccess === true;
   const tuning =
     config.settings &&
@@ -622,7 +625,7 @@ export default function AiChatToolsPanel({
                     </TableCell>
                     <TableCell>{group && toolGroups[group]}</TableCell>
                     <TableCell>
-                      <ChatCatalogKind kind={kind} />
+                      <ChatCatalogKind kind="Tool" />
                     </TableCell>
                     <TableCell
                       id={`${headingId}-${name}`}
@@ -681,7 +684,9 @@ export default function AiChatToolsPanel({
           return (
             <ChatCatalogCard
               key={name}
-              kind={kind}
+              kind={
+                tool.extension ? extensionKinds[tool.extension.name] : "Rule"
+              }
               trigger={detailsTrigger(tool)}
               icon={<Icon size={19} aria-hidden="true" />}
               title={<Heading>{label}</Heading>}
