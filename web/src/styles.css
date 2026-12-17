@@ -757,10 +757,31 @@ summary {
 .mobile-section-navigation {
   display: none;
 }
-.section-nav-children {
-  margin: 0 0 5px 17px;
-  padding-inline-start: 6px;
-  border-inline-start: 1px solid var(--sidebar-edge);
+.sidebar .section-nav-children {
+  --branch-radius: 7px;
+  --branch-line: 1px solid
+    color-mix(in srgb, var(--workspace-background), var(--muted) 27%);
+  margin: 0 0 5px 24px;
+}
+.sidebar .section-nav-children .nav-item::before,
+.sidebar .section-nav-children .nav-item:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: -6px;
+  border-inline-start: var(--branch-line);
+  pointer-events: none;
+}
+.sidebar .section-nav-children .nav-item::before {
+  top: -1px;
+  bottom: 50%;
+  width: 10px;
+  border-bottom: var(--branch-line);
+  border-end-start-radius: var(--branch-radius);
+}
+.sidebar .section-nav-children .nav-item:not(:last-child)::after {
+  /* 从圆弧起点续接到下一行，跨过按钮的 1px 边框和 3px 下边距。 */
+  top: calc(50% - var(--branch-radius));
+  bottom: -4px;
 }
 .section-nav-children .nav-item {
   font-size: 12px;
