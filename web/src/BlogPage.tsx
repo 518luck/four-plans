@@ -27,10 +27,14 @@ const date = new Intl.DateTimeFormat("zh-CN", {
 export default function BlogPage({
   actionsContainer,
   navigationContainer,
+  dirty,
+  onDirtyChange,
   onUnauthorized,
 }: {
   actionsContainer: HTMLElement | null;
   navigationContainer: HTMLElement | null;
+  dirty: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   onUnauthorized: () => void;
 }) {
   const top = useRef<HTMLElement>(null);
@@ -41,17 +45,19 @@ export default function BlogPage({
   const [listError, setListError] = useState("");
   const [error, setError] = useState("");
   const [creating, setCreating] = useState(false);
-  const [dirty, setDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<
     { type: "list" } | { type: "post"; id: number } | null
   >(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [pending, setPending] = useState<"open" | "save" | "delete" | null>(
+    null,
+  );
   const [editorKey, setEditorKey] = useState(0);
   const [editorReady, setEditorReady] = useState(false);
   const onInitialized = useCallback(() => setEditorReady(true), []);
-  const opening = busy && !deleting;
+  const busy = pending !== null;
+  const opening = pending === "open";
   const editing = creating || post !== null;
   const loading = opening || (editing && !editorReady);
 
@@ -88,7 +94,7 @@ export default function BlogPage({
     setEditorKey((key) => key + 1);
     setHistoryOpen(false);
     setPost(article);
-    setDirty(false);
+    onDirtyChange(false);
     setError("");
     top.current?.scrollIntoView({ block: "start" });
   }
@@ -123,7 +129,7 @@ export default function BlogPage({
   }
 
   async function openPost(id: number) {
-    setBusy(true);
+    setPending("open");
     setError("");
     top.current?.scrollIntoView({ block: "start" });
     try {
@@ -132,13 +138,13 @@ export default function BlogPage({
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   }
 
   async function remove() {
     if (!post) return;
-    setBusy(true);
+    setPending("delete");
     try {
       await request<void>("/api/blog/" + post.id, {
         method: "DELETE",
@@ -150,7 +156,7 @@ export default function BlogPage({
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError((cause as Error).message);
     } finally {
-      setBusy(false);
+      setPending(null);
       setDeleting(false);
     }
   }
@@ -264,10 +270,12 @@ export default function BlogPage({
                 onInitialized={onInitialized}
                 actionsContainer={loading ? null : actionsContainer}
                 busy={busy}
+                saving={pending === "save"}
+                onSavingChange={(saving) => setPending(saving ? "save" : null)}
                 onShowHistory={() => setHistoryOpen(true)}
                 onDelete={() => setDeleting(true)}
                 onUnauthorized={onUnauthorized}
-                onDirtyChange={setDirty}
+                onDirtyChange={onDirtyChange}
                 onSaved={afterSave}
               />
             </div>

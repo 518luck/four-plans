@@ -495,6 +495,7 @@ export default function App() {
   const mainContent = useRef<HTMLElement>(null);
   const [view, setView] = useState<View>(() => linkedView() ?? "board");
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
+  const [blogDirty, setBlogDirty] = useState(false);
   const inOther = isOtherView(view);
   const inHealth = inHealthSection(view);
   const section = inHealth ? "健康" : inOther ? "其他" : undefined;
@@ -642,6 +643,7 @@ export default function App() {
   }, []);
   const clearBoard = useCallback(() => {
     ++sessionGeneration.current;
+    setBlogDirty(false);
     ++sequence.current;
     boardUpdates.current.clear();
     updatingTaskIdsRef.current.clear();
@@ -1441,7 +1443,20 @@ export default function App() {
               </LazySection>
             </div>
           )}
-          {view === "diary" ? null : view === "chat" ? (
+          {(view === "blog" || blogDirty) && (
+            <div hidden={view !== "blog"}>
+              <LazySection fallback={pageLoading}>
+                <BlogPage
+                  actionsContainer={blogActions}
+                  navigationContainer={view === "blog" ? pageNavigation : null}
+                  dirty={blogDirty}
+                  onDirtyChange={setBlogDirty}
+                  onUnauthorized={handleSessionExpired}
+                />
+              </LazySection>
+            </div>
+          )}
+          {view === "diary" || view === "blog" ? null : view === "chat" ? (
             <LazySection fallback={pageLoading}>
               <AiChatPage
                 config={mascotSettings}
@@ -1470,14 +1485,6 @@ export default function App() {
                 onOpenOverview={resetView}
                 onOpenProviders={() => openSettingsSection("llm-providers")}
                 onMascotChange={updateAiChatMascot}
-                onUnauthorized={handleSessionExpired}
-              />
-            </LazySection>
-          ) : view === "blog" ? (
-            <LazySection key="blog" fallback={pageLoading}>
-              <BlogPage
-                actionsContainer={blogActions}
-                navigationContainer={pageNavigation}
                 onUnauthorized={handleSessionExpired}
               />
             </LazySection>
