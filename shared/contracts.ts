@@ -328,6 +328,21 @@ export interface MascotChatSettings {
   personalityOverrides?: PersonalityOverrides;
 }
 export type AiChatSpace = "chat" | "mascot";
+export const BLOG_TITLE_LIMIT = 120;
+export const BLOG_CONTENT_LIMIT = 32000;
+
+export interface BlogPost {
+  id: number;
+  title: string;
+  content: string;
+  updatedAt: string;
+  version: number;
+}
+
+export type BlogSummary = Omit<BlogPost, "content" | "version"> & {
+  excerpt: string;
+};
+
 export const DIARY_NOTE_LIMIT = 16_000;
 
 export interface DiaryNote {

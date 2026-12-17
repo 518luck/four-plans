@@ -185,6 +185,7 @@ const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
 const loadHealthPage = () => import("./HealthPage");
 const HealthPage = lazy(loadHealthPage);
 const SavingsPage = lazy(() => import("./SavingsPage"));
+const BlogPage = lazy(() => import("./BlogPage"));
 const DiaryPage = lazy(() => import("./DiaryPage"));
 const SceneryLibrary = lazy(() => import("./life-map/SceneryLibrary"));
 const LifeMapPage = lazy(() => import("./LifeMapPage"));
@@ -473,6 +474,7 @@ function AuthScreen({
 
 const linkedViews: readonly View[] = [
   "chat",
+  "blog",
   "life-map",
   "life-map-assets",
   "life-map-places",
@@ -502,6 +504,7 @@ export default function App() {
     view === "savings-settings" ||
     view === "savings-ledger";
   const hideMascot =
+    view === "blog" ||
     isHealthView(view) ||
     inSavings ||
     view === "life-map" ||
@@ -563,8 +566,9 @@ export default function App() {
     feedback?: { id: number; action: NonNullable<BoopFaceUpdate["action"]> };
   }>({ quit: {}, aiChat: {} });
   const [replyAnchor, setReplyAnchor] = useState<HTMLDivElement | null>(null);
-  const [settingsNavigation, setSettingsNavigation] =
-    useState<HTMLElement | null>(null);
+  const [pageNavigation, setPageNavigation] = useState<HTMLElement | null>(
+    null,
+  );
   const [settingsTarget, setSettingsTarget] = useState<SettingsTarget>();
   const clearSettingsTarget = useCallback(
     () => setSettingsTarget(undefined),
@@ -1375,14 +1379,16 @@ export default function App() {
             />
           )}
           <div className="sidebar-section-label">
-            {view === "settings" ? "个人设置" : (section ?? "我的空间")}
+            {view === "settings" || view === "blog"
+              ? pageTitle
+              : (section ?? "我的空间")}
           </div>
-          {view === "settings" ? (
+          {view === "settings" || view === "blog" ? (
             <nav
-              key="settings"
-              ref={setSettingsNavigation}
-              className="settings-nav"
-              aria-label="设置分组"
+              key={view}
+              ref={setPageNavigation}
+              className={view === "settings" ? "settings-nav" : undefined}
+              aria-label={view === "settings" ? "设置分组" : "博客文章"}
             />
           ) : section ? (
             <nav key={section} aria-label={section + "分组"}>
@@ -1461,6 +1467,13 @@ export default function App() {
                 onOpenOverview={resetView}
                 onOpenProviders={() => openSettingsSection("llm-providers")}
                 onMascotChange={updateAiChatMascot}
+                onUnauthorized={handleSessionExpired}
+              />
+            </LazySection>
+          ) : view === "blog" ? (
+            <LazySection key="blog" fallback={pageLoading}>
+              <BlogPage
+                navigationContainer={pageNavigation}
                 onUnauthorized={handleSessionExpired}
               />
             </LazySection>
@@ -1630,7 +1643,7 @@ export default function App() {
                   });
                   setView("chat");
                 }}
-                navigationContainer={settingsNavigation}
+                navigationContainer={pageNavigation}
                 target={settingsTarget}
                 onSectionOpened={clearSettingsTarget}
                 appearance={appearance}

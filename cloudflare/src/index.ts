@@ -8,6 +8,12 @@ import {
   saveSpeechBinding,
   synthesizeSpeech,
 } from "./speech";
+import {
+  listBlogPosts,
+  loadBlogPost,
+  writeBlogPost,
+  deleteBlogPost,
+} from "./blog";
 import { listMascotDiary, loadMascotDiary } from "./mascotDiary";
 import { runScheduledTasks } from "./scheduledTasks";
 import { readAlmanac, syncAlmanac } from "./almanac";
@@ -761,6 +767,25 @@ async function api(
     if (request.method === "DELETE") {
       const { version } = await input(request, ["version"]);
       await deleteLifeMapFlag(db, id, integer(version));
+      return new Response(null, { status: 204 });
+    }
+  }
+  if (path === "/api/blog") {
+    if (request.method === "GET")
+      return json(await listBlogPosts(db, url.searchParams.get("q") ?? ""));
+    if (request.method === "POST")
+      return json(await writeBlogPost(db, request, stamp), 201);
+  }
+  const post = /^\/api\/blog\/(\d+)$/.exec(path);
+  if (post) {
+    const id = Number(post[1]);
+    if (!Number.isSafeInteger(id) || id < 1) bad("文章编号无效");
+    if (request.method === "GET") return json(await loadBlogPost(db, id));
+    if (request.method === "PUT")
+      return json(await writeBlogPost(db, request, stamp, id));
+    if (request.method === "DELETE") {
+      const { version } = await input(request, ["version"]);
+      await deleteBlogPost(db, id, integer(version));
       return new Response(null, { status: 204 });
     }
   }

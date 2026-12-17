@@ -37,6 +37,7 @@ import AccountAvatar from "./AccountAvatar";
 import {
   Archive,
   Bot,
+  BookOpen as AnimatedBookOpen,
   ChartColumnIncreasing,
   Ellipsis as AnimatedEllipsis,
   HeartPulse as AnimatedHeartPulse,
@@ -49,6 +50,7 @@ import {
 const chat = ["chat", "AI 聊天", BotMessageSquare] as const;
 const health = ["health", "健康", HeartPulse] as const;
 const other = ["other", "其他", Ellipsis] as const;
+const blog = ["blog", "博客", BookOpen] as const;
 const settings = ["settings", "个人设置", Settings2] as const;
 export const workspaceNavigation = [
   ["board", "计划总览", LayoutGrid],
@@ -98,6 +100,7 @@ export const navigation = [
   ...healthNavigation,
   ...quitNavigation,
   ...otherViews,
+  blog,
   settings,
 ] as const;
 export type View = (typeof navigation)[number][0];
@@ -126,6 +129,7 @@ const shortcutNavigation = [
   [chat, Bot],
   [health, AnimatedHeartPulse],
   [other, AnimatedEllipsis],
+  [blog, AnimatedBookOpen],
   [settings, SlidersHorizontal],
 ] as const;
 
@@ -134,6 +138,7 @@ const mobileNavigation = [
   chat,
   health,
   other,
+  blog,
   settings,
 ];
 
