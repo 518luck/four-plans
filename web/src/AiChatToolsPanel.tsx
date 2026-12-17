@@ -22,8 +22,13 @@ import {
   TableCell,
   TableRow,
 } from "@/components/ui/table";
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Tabs as BaseTabs } from "@base-ui/react/tabs";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
 import {
   CalendarCheck,
@@ -569,79 +574,84 @@ export default function AiChatToolsPanel({
     ].filter(({ entries }) => entries.length);
     const active = groups.find(({ id }) => id === selectedGroup) ?? groups[0];
     return (
-      <Tabs
-        className="gap-4"
-        value={active.id}
-        onValueChange={(id) => {
-          if (typeof id === "string") setSelectedGroup(id);
-        }}
-      >
-        <TabsList
-          aria-label="工具分类"
-          activateOnFocus
-          className="ai-chat-tool-tabs relative"
+      <div className="overflow-hidden rounded-xl border border-[var(--sidebar-edge)]">
+        <Table
+          className="ai-chat-tool-table"
+          aria-label={active.label + " · 内置工具"}
         >
-          <BaseTabs.Indicator className="ai-chat-more-indicator absolute" />
-          {groups.map(({ id, label, entries }) => (
-            <TabsTrigger key={id} value={id} aria-label={label}>
-              {label}
-              <span className="font-normal tabular-nums">{entries.length}</span>
-            </TabsTrigger>
-          ))}
-        </TabsList>
-        <TabsContent
-          value={active.id}
-          key={active.id}
-          className="overflow-hidden rounded-xl border border-[var(--sidebar-edge)]"
-        >
-          <Table
-            className="ai-chat-tool-table"
-            aria-label={active.label + " · 内置工具"}
-          >
-            <TableHeader>
-              <TableRow>
-                <TableHead>工具名称</TableHead>
-                <TableHead>分类</TableHead>
-                <TableHead>技术标签</TableHead>
-                <TableHead>说明</TableHead>
-                <TableHead>启用</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {active.entries.map((tool) => {
-                const { name, label, group, description } = tool;
-                const Icon = toolDetails[name]?.Icon ?? Wrench;
-                const note = status(tool);
-                return (
-                  <TableRow key={name} data-group={group} className="relative">
-                    <TableCell>
-                      {detailsTrigger(tool)}
-                      <div className="flex items-center gap-2.5 font-medium">
-                        <span className="ai-chat-catalog-icon">
-                          <Icon size={17} aria-hidden="true" data-tool={name} />
-                        </span>
-                        {label}
-                      </div>
-                    </TableCell>
-                    <TableCell>{group && toolGroups[group]}</TableCell>
-                    <TableCell>
-                      <ChatCatalogKind kind="Tool" />
-                    </TableCell>
-                    <TableCell
-                      id={`${headingId}-${name}`}
-                      className="whitespace-normal wrap-anywhere"
+          <TableHeader>
+            <TableRow>
+              <TableHead>工具名称</TableHead>
+              <TableHead>
+                <DropdownMenu>
+                  <DropdownMenuTrigger
+                    aria-label={`工具分类：${active.label}，${active.entries.length} 项`}
+                    render={
+                      <Button variant="ghost" size="sm" className="-mx-2.5" />
+                    }
+                  >
+                    {active.id === "all" ? "全部分类" : active.label}
+                    <ChevronDown data-icon="inline-end" aria-hidden="true" />
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent
+                    className="min-w-40"
+                    aria-label="工具分类"
+                  >
+                    <DropdownMenuRadioGroup
+                      value={active.id}
+                      onValueChange={setSelectedGroup}
                     >
-                      {toolDetails[name]?.summary ?? description}
-                      {note && <p>{note}</p>}
-                    </TableCell>
-                    <TableCell>{toggle(tool)}</TableCell>
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </TabsContent>
-      </Tabs>
+                      {groups.map(({ id, label, entries }) => (
+                        <DropdownMenuRadioItem key={id} value={id} closeOnClick>
+                          {label}
+                          <span className="ml-auto tabular-nums">
+                            {entries.length}
+                          </span>
+                        </DropdownMenuRadioItem>
+                      ))}
+                    </DropdownMenuRadioGroup>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              </TableHead>
+              <TableHead>技术标签</TableHead>
+              <TableHead>说明</TableHead>
+              <TableHead>启用</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {active.entries.map((tool) => {
+              const { name, label, group, description } = tool;
+              const Icon = toolDetails[name]?.Icon ?? Wrench;
+              const note = status(tool);
+              return (
+                <TableRow key={name} data-group={group} className="relative">
+                  <TableCell>
+                    {detailsTrigger(tool)}
+                    <div className="flex items-center gap-2.5 font-medium">
+                      <span className="ai-chat-catalog-icon">
+                        <Icon size={17} aria-hidden="true" data-tool={name} />
+                      </span>
+                      {label}
+                    </div>
+                  </TableCell>
+                  <TableCell>{group && toolGroups[group]}</TableCell>
+                  <TableCell>
+                    <ChatCatalogKind kind="Tool" />
+                  </TableCell>
+                  <TableCell
+                    id={`${headingId}-${name}`}
+                    className="whitespace-normal wrap-anywhere"
+                  >
+                    {toolDetails[name]?.summary ?? description}
+                    {note && <p>{note}</p>}
+                  </TableCell>
+                  <TableCell>{toggle(tool)}</TableCell>
+                </TableRow>
+              );
+            })}
+          </TableBody>
+        </Table>
+      </div>
     );
   }
 

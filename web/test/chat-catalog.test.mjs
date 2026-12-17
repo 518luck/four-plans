@@ -58,7 +58,7 @@ test("更多默认显示系统操作分组和对应的四个横向标签，保�
   assert.equal(html.match(/<h1\b/g)?.length, 1);
 });
 
-test("内置工具默认合并为一张表，分类标签统计匹配数，搜索时保留工具类型和开关", async (t) => {
+test("内置工具默认合并为一张表，表头下拉菜单筛选分类，搜索时保留工具类型和开关", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -94,17 +94,14 @@ test("内置工具默认合并为一张表，分类标签统计匹配数，搜�
     );
   const html = render("");
   const { document } = parseHTML(html);
-  assert.deepEqual(
-    Array.from(
-      document.querySelectorAll('[role="tab"]'),
-      (tab) => tab.textContent,
-    ),
-    ["全部7", "系统能力6", "附件工具1"],
-  );
+  assert.equal(document.querySelectorAll('[role="tablist"]').length, 0);
+  const filter = document.querySelector('thead button[aria-haspopup="menu"]');
+  assert.equal(filter.getAttribute("aria-label"), "工具分类：全部，7 项");
+  assert.equal(filter.getAttribute("aria-expanded"), "false");
   assert.equal(document.querySelectorAll("table").length, 1);
   assert.deepEqual(
     Array.from(document.querySelectorAll("thead th"), (el) => el.textContent),
-    ["工具名称", "分类", "技术标签", "说明", "启用"],
+    ["工具名称", "全部分类", "技术标签", "说明", "启用"],
   );
   const rows = document.querySelectorAll("tbody tr");
   assert.equal(rows.length, items.length);
@@ -131,6 +128,7 @@ test("内置工具默认合并为一张表，分类标签统计匹配数，搜�
   assert.match(render("直接新增"), /工具详情：创建计划/);
   const filtered = render(" CREATE_Plan ");
   assert.match(filtered, /已启用 6 项，共 7 项/);
+  assert.match(filtered, /工具分类：全部，1 项/);
   assert.match(filtered, /工具详情：创建计划/);
   assert.doesNotMatch(filtered, /查看近期计划|附件工具/);
   assert.match(render("系统能力"), /新页面工具/);
