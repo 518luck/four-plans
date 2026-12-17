@@ -1116,11 +1116,7 @@ export default function App() {
       <div className="loading-page">
         {themeToggle}
         {initialError ? (
-          <>
-            <Brand />
-            <p role="alert">{initialError}</p>
-            <Button onClick={() => void bootstrap()}>重新连接</Button>
-          </>
+          <LoadFailure />
         ) : (
           <PageLoading>正在打开你的计划…</PageLoading>
         )}
