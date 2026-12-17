@@ -111,6 +111,10 @@ patchedDependencies:
 importers:
 
   .:
+    dependencies:
+      diff:
+        specifier: 8.0.4
+        version: 8.0.4
     devDependencies:
       prettier:
         specifier: 3.9.10

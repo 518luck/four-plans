@@ -32,7 +32,7 @@ export default function BlogEditor({
   const [discard, setDiscard] = useState(false);
   const [error, setError] = useState("");
   const dirty =
-    title !== (post?.title ?? "") || content !== (post?.content ?? "");
+    title.trim() !== (post?.title ?? "") || content !== (post?.content ?? "");
   const tooLong = content.length > BLOG_CONTENT_LIMIT;
   const canSave =
     dirty && title.trim() && content.trim() && !tooLong && !saving;

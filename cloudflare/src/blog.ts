@@ -2,12 +2,14 @@ import {
   BLOG_TITLE_LIMIT,
   BLOG_CONTENT_LIMIT,
   type BlogPost,
+  type BlogRevision,
   type BlogSummary,
 } from "../../shared/contracts";
+import { applyEdits, edits } from "../../shared/blogDiff";
 import { input } from "./auth";
 import { bad, HttpError, integer, text } from "./domain";
 
-type DB = Pick<D1Database, "prepare">;
+type DB = Pick<D1Database, "prepare" | "batch">;
 const fields = "id, title, content, updated_at AS updatedAt, version";
 
 export async function listBlogPosts(db: DB, query: string) {
@@ -52,19 +54,90 @@ export async function writeBlogPost(
     bad(`标题需填写 1 至 ${BLOG_TITLE_LIMIT} 个字`);
   if (!content.trim() || content.length > BLOG_CONTENT_LIMIT)
     bad(`正文需填写 1 至 ${BLOG_CONTENT_LIMIT} 个字`);
-  const statement = id
-    ? db
-        .prepare(
-          `UPDATE blog_posts SET title=?, content=?, updated_at=?, version=version+1
+  if (!id) {
+    return db
+      .prepare(
+        `INSERT INTO blog_posts (title, content, updated_at) VALUES (?, ?, ?) RETURNING ${fields}`,
+      )
+      .bind(title, content, stamp)
+      .first<BlogPost>();
+  }
+
+  const version = integer(body.version);
+  const row = await db
+    .prepare(
+      `SELECT ${fields}, (SELECT min(version) FROM blog_post_revisions WHERE post_id=?1) AS firstVersion
+       FROM blog_posts WHERE id=?1 AND version=?2`,
+    )
+    .bind(id, version)
+    .first<BlogPost & { firstVersion: number }>();
+  if (!row) return conflict();
+  const { firstVersion, ...current } = row;
+  if (title === current.title && content === current.content) return current;
+
+  const snapshot = (version + 1 - firstVersion) % 50 === 0;
+  const payload = snapshot
+    ? [title, content]
+    : [edits(current.title, title), edits(current.content, content)];
+  // Both statements must match the same original version, even if another
+  // window saved between the read and the start of this batch.
+  const [, saved] = await db.batch<BlogPost>([
+    db
+      .prepare(
+        `INSERT INTO blog_post_revisions (post_id, version, updated_at, snapshot, payload)
+       SELECT id, version+1, ?, ?, ? FROM blog_posts WHERE id=? AND version=?`,
+      )
+      .bind(stamp, Number(snapshot), JSON.stringify(payload), id, version),
+    db
+      .prepare(
+        `UPDATE blog_posts SET title=?, content=?, updated_at=?, version=version+1
        WHERE id=? AND version=? RETURNING ${fields}`,
-        )
-        .bind(title, content, stamp, id, integer(body.version))
-    : db
-        .prepare(
-          `INSERT INTO blog_posts (title, content, updated_at) VALUES (?, ?, ?) RETURNING ${fields}`,
-        )
-        .bind(title, content, stamp);
-  return (await statement.first<BlogPost>()) ?? conflict();
+      )
+      .bind(title, content, stamp, id, version),
+  ]);
+  return saved.results[0] ?? conflict();
+}
+
+export async function listBlogRevisions(db: DB, id: number) {
+  const { results } = await db
+    .prepare(
+      `SELECT version, updated_at AS updatedAt FROM blog_post_revisions
+     WHERE post_id=? ORDER BY version DESC`,
+    )
+    .bind(id)
+    .all<BlogRevision>();
+  if (!results.length) throw new HttpError(404, "文章不存在", "not_found");
+  return results;
+}
+
+export async function loadBlogRevision(
+  db: DB,
+  id: number,
+  version: number,
+): Promise<BlogPost> {
+  const { results } = await db
+    .prepare(
+      `SELECT version, updated_at AS updatedAt, snapshot, payload
+     FROM blog_post_revisions WHERE post_id=?1 AND version BETWEEN
+       (SELECT max(version) FROM blog_post_revisions
+        WHERE post_id=?1 AND version<=?2 AND snapshot=1)
+       AND ?2 ORDER BY version`,
+    )
+    .bind(id, version)
+    .all<BlogRevision & { snapshot: number; payload: string }>();
+  const last = results.at(-1);
+  if (!last || last.version !== version)
+    throw new HttpError(404, "文章版本不存在", "not_found");
+  const [base, ...deltas] = results;
+  if (!base.snapshot || base.version + deltas.length !== version)
+    throw new HttpError(500, "文章版本记录不完整");
+  let [title, content] = JSON.parse(base.payload) as [string, string];
+  for (const row of deltas) {
+    const [titleEdits, contentEdits] = JSON.parse(row.payload);
+    title = applyEdits(title, titleEdits);
+    content = applyEdits(content, contentEdits);
+  }
+  return { id, version, title, content, updatedAt: last.updatedAt };
 }
 
 export async function deleteBlogPost(db: DB, id: number, version: number) {

@@ -15,3 +15,14 @@
     --diary-radius: var(--theme-radius-xl, 14px);
   }
 }
+
+.blog-diff ins {
+  background: color-mix(in srgb, #10b981 18%, transparent);
+  text-decoration: underline #10b981;
+  text-underline-offset: 2px;
+}
+
+.blog-diff del {
+  background: color-mix(in srgb, #ef4444 18%, transparent);
+  text-decoration: line-through #ef4444;
+}

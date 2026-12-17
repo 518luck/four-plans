@@ -339,6 +339,8 @@ export interface BlogPost {
   version: number;
 }
 
+export type BlogRevision = Pick<BlogPost, "version" | "updatedAt">;
+
 export type BlogSummary = Omit<BlogPost, "content" | "version"> & {
   excerpt: string;
 };

@@ -10,6 +10,8 @@ import {
 } from "./speech";
 import {
   listBlogPosts,
+  listBlogRevisions,
+  loadBlogRevision,
   loadBlogPost,
   writeBlogPost,
   deleteBlogPost,
@@ -775,6 +777,15 @@ async function api(
       return json(await listBlogPosts(db, url.searchParams.get("q") ?? ""));
     if (request.method === "POST")
       return json(await writeBlogPost(db, request, stamp), 201);
+  }
+  const revisions = /^\/api\/blog\/(\d+)\/revisions(?:\/(\d+))?$/.exec(path);
+  if (revisions && request.method === "GET") {
+    const id = integer(Number(revisions[1]));
+    return json(
+      revisions[2]
+        ? await loadBlogRevision(db, id, integer(Number(revisions[2])))
+        : await listBlogRevisions(db, id),
+    );
   }
   const post = /^\/api\/blog\/(\d+)$/.exec(path);
   if (post) {

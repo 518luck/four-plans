@@ -100,3 +100,137 @@ test("博客保存 Markdown、搜索正文、版本校验和删除", async (t) =
   assert.equal((await f.send("DELETE", url, { version: 2 })).status, 204);
   assert.equal((await f.send("GET", url)).status, 404);
 });
+
+test("升级以原文章版本建立快照，首次保存保留原文", async (t) => {
+  const f = await fixture(t, {}, 64);
+  await f.setup();
+  await f.db.prepare("UPDATE blog_posts SET version=50 WHERE id=1").run();
+  const url = "/api/blog/1";
+  const original = await (await f.send("GET", url)).json();
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0065_blog_post_revisions.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  assert.deepEqual(await (await f.send("GET", url)).json(), original);
+  const saved = await (
+    await f.send("PUT", url, {
+      title: "新标题",
+      content: original.content,
+      version: 50,
+    })
+  ).json();
+  assert.equal(saved.version, 51);
+  const stored = await f.db
+    .prepare(
+      "SELECT snapshot FROM blog_post_revisions WHERE post_id=1 AND version=51",
+    )
+    .first();
+  assert.equal(stored.snapshot, 0);
+  assert.deepEqual(
+    await (await f.send("GET", url + "/revisions/50")).json(),
+    original,
+  );
+  assert.deepEqual(
+    await (await f.send("GET", url + "/revisions/51")).json(),
+    saved,
+  );
+  assert.equal((await f.send("GET", url + "/revisions/49")).status, 404);
+});
+
+test("博客每 50 版存一次快照，跨快照还原标题和 Markdown，重复保存不计版", async (t) => {
+  const f = await fixture(t);
+  for (const path of ["/api/blog/1/revisions", "/api/blog/1/revisions/1"]) {
+    assert.equal((await f.send("GET", path)).status, 401);
+  }
+  await f.setup();
+  const original = {
+    title: "记录 📔",
+    content: "前言\r\n" + "中间内容".repeat(1000) + "尾声🌍",
+  };
+  const first = await (await f.send("POST", "/api/blog", original)).json();
+  const url = "/api/blog/" + first.id;
+  const history = url + "/revisions";
+  const versions = [first];
+  for (let version = 1; version <= 51; version++) {
+    const next = {
+      title: "记录 📔 " + version,
+      content: version + original.content + "！" + version,
+      version,
+    };
+    const response = await f.send("PUT", url, next);
+    assert.equal(response.status, 200, await response.clone().text());
+    versions.push(await response.json());
+  }
+  const { results } = await f.db
+    .prepare(
+      "SELECT version, snapshot, length(payload) AS size FROM blog_post_revisions WHERE post_id=? ORDER BY version",
+    )
+    .bind(first.id)
+    .all();
+  assert.deepEqual(
+    results.filter((r) => r.snapshot).map((r) => r.version),
+    [1, 51],
+  );
+  assert(results.every((r) => r.snapshot || r.size < 100));
+  for (const version of [1, 2, 49, 50, 51, 52]) {
+    assert.deepEqual(
+      await (await f.send("GET", history + "/" + version)).json(),
+      versions[version - 1],
+    );
+  }
+  const latest = versions.at(-1);
+  const unchanged = await (
+    await f.send("PUT", url, {
+      title: " " + latest.title + " ",
+      content: latest.content,
+      version: 52,
+    })
+  ).json();
+  assert.deepEqual(unchanged, latest);
+  assert.equal(
+    (await f.send("PUT", url, { ...original, version: 51 })).status,
+    409,
+  );
+  const restored = await (
+    await f.send("PUT", url, { ...original, version: 52 })
+  ).json();
+  assert.deepEqual(restored, { ...latest, ...original, version: 53 });
+  const list = await (await f.send("GET", history)).json();
+  assert.deepEqual(
+    list,
+    [restored, ...versions.reverse()].map(({ version, updatedAt }) => ({
+      version,
+      updatedAt,
+    })),
+  );
+  assert.deepEqual(await (await f.send("GET", history + "/52")).json(), latest);
+  assert.deepEqual(
+    await (await f.send("GET", history + "/53")).json(),
+    restored,
+  );
+  assert.equal((await f.send("GET", history + "/54")).status, 404);
+  assert.equal((await f.send("DELETE", url, { version: 53 })).status, 204);
+  assert.equal((await f.send("GET", history)).status, 404);
+  assert.equal((await f.send("GET", history + "/1")).status, 404);
+});
+
+test("两个窗口同时修改同一版只有一条新历史，与保存结果一致", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const url = "/api/blog/1";
+  const responses = await Promise.all(
+    ["甲", "乙"].map((title) =>
+      f.send("PUT", url, { title, content: title.repeat(32000), version: 1 }),
+    ),
+  );
+  assert.deepEqual(responses.map((r) => r.status).sort(), [200, 409]);
+  const saved = await responses.find((r) => r.ok).json();
+  assert.deepEqual(
+    await (await f.send("GET", url + "/revisions/2")).json(),
+    saved,
+  );
+  assert.deepEqual(await (await f.send("GET", url)).json(), saved);
+});

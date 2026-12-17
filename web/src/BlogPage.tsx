@@ -4,6 +4,7 @@ import {
   ArrowLeft,
   ChevronRight,
   FileText,
+  History,
   Library,
   Plus,
   Search,
@@ -17,6 +18,7 @@ import {
 } from "@/components/ui/input-group";
 import type { BlogPost, BlogSummary } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
+import BlogHistory from "./BlogHistory";
 import BlogEditor from "./BlogEditor";
 import ConfirmDialog from "./ConfirmDialog";
 import PageLoading from "./PageLoading";
@@ -48,6 +50,7 @@ export default function BlogPage({
   const [pendingLeave, setPendingLeave] = useState<
     { type: "list"; keepQuery: boolean } | { type: "post"; id: number } | null
   >(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -79,10 +82,18 @@ export default function BlogPage({
   }, [query, refresh, onUnauthorized]);
 
   function show(article: BlogPost | null) {
+    setHistoryOpen(false);
     setPost(article);
     setDirty(false);
     setError("");
     top.current?.scrollIntoView({ block: "start" });
+  }
+
+  function afterSave(saved: BlogPost) {
+    setCreating(false);
+    setQuery("");
+    show(saved);
+    setRefresh((x) => x + 1);
   }
 
   function leaveToList(keepQuery: boolean) {
@@ -193,6 +204,14 @@ export default function BlogPage({
             </Button>
             <Button
               variant="ghost"
+              disabled={busy}
+              onClick={() => setHistoryOpen(true)}
+            >
+              <History />
+              历史记录
+            </Button>
+            <Button
+              variant="ghost"
               size="icon"
               aria-label="删除文章"
               disabled={busy}
@@ -228,32 +247,14 @@ export default function BlogPage({
           {error}
         </p>
       )}
-      {creating ? (
+      {creating || post ? (
         <BlogEditor
-          key="new"
-          post={null}
-          onClose={() => leaveToList(true)}
-          onUnauthorized={onUnauthorized}
-          onDirtyChange={setDirty}
-          onSaved={(saved) => {
-            setCreating(false);
-            setQuery("");
-            show(saved);
-            setRefresh((x) => x + 1);
-          }}
-        />
-      ) : post ? (
-        <BlogEditor
-          key={post.id}
+          key={post ? post.id + ":" + post.version : "new"}
           post={post}
           onClose={() => leaveToList(true)}
           onUnauthorized={onUnauthorized}
           onDirtyChange={setDirty}
-          onSaved={(saved) => {
-            setQuery("");
-            show(saved);
-            setRefresh((x) => x + 1);
-          }}
+          onSaved={afterSave}
         />
       ) : listError ? (
         <p role="alert" className="py-8 text-center">
@@ -305,10 +306,19 @@ export default function BlogPage({
             : "还没有文章，点「写文章」记录第一篇。"}
         </p>
       )}
+      {historyOpen && post && (
+        <BlogHistory
+          post={post}
+          dirty={dirty}
+          onClose={() => setHistoryOpen(false)}
+          onUnauthorized={onUnauthorized}
+          onRestored={afterSave}
+        />
+      )}
       {deleting && post && (
         <ConfirmDialog
           title={"删除「" + post.title + "」？"}
-          description="文章删除后无法恢复。"
+          description="文章和全部历史版本将一起删除，无法恢复。"
           action="删除"
           busy={busy}
           onCancel={() => setDeleting(false)}
