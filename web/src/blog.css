@@ -42,3 +42,9 @@
   background: color-mix(in srgb, #ef4444 18%, transparent);
   text-decoration: line-through #ef4444;
 }
+
+/* 博客正文随页面滚动，允许滚轮和触摸手势传给外层。 */
+.blog-editor-form .diary-dialog-body .diary-markdown-content,
+.blog-editor-form .diary-markdown-source .cm-scroller {
+  overscroll-behavior-y: auto;
+}
