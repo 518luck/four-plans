@@ -774,8 +774,8 @@ summary {
   display: none;
 }
 .app-shell:not(.is-ai-chat) .workspace > .main-content,
-.main-content:has(> .page-loading),
-.main-content > :not([hidden]):has(> .page-loading),
+.main-content:has(> :is(.page-loading, .page-failure)),
+.main-content > :not([hidden]):has(> :is(.page-loading, .page-failure)),
 .plan-page {
   display: flex;
   flex: 1;
@@ -1110,7 +1110,8 @@ summary {
 .main-content > * > .page-loading {
   min-height: 108px;
 }
-.page-loading .brand-mark {
+.page-loading .brand-mark,
+.page-failure .brand-mark {
   width: 36px;
   height: 36px;
   padding: 0;
@@ -1118,9 +1119,34 @@ summary {
   background: none;
   box-shadow: none;
 }
-.page-loading .brand-mark i {
+.page-loading .brand-mark i,
+.page-failure .brand-mark i {
   border-radius: var(--theme-radius-sm, 4px);
   background: var(--theme-navigation-foreground, var(--accent));
+}
+.page-failure .brand-mark {
+  width: 50px;
+  height: 50px;
+  grid-template-rows: 1fr 1fr;
+  gap: 6px;
+  margin-block: 8px 2px;
+}
+.page-failure .brand-mark i:nth-child(2) {
+  translate: 5px -5px;
+  rotate: 14deg;
+  background: none;
+  border: 2px dashed var(--theme-navigation-foreground, var(--accent));
+}
+@media (max-height: 420px) {
+  .page-failure {
+    gap: 14px;
+    padding-block: 12px;
+  }
+  .page-failure .brand-mark {
+    display: none;
+  }
+}
+.page-loading .brand-mark i {
   animation: loading-tile 1.4s ease-in-out infinite;
 }
 .page-loading i:nth-child(2) {

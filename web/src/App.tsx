@@ -1984,7 +1984,9 @@ export default function App() {
           fallback={null}
           failure={
             <Modal title="计划编辑器加载失败" onClose={() => setEditor(null)}>
-              <LoadFailure />
+              <div className="px-6 py-2">
+                <LoadFailure compact />
+              </div>
             </Modal>
           }
         >

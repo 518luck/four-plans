@@ -1,5 +1,13 @@
 import { Component, Suspense, type ReactNode } from "react";
+import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "@/components/ui/empty";
+import { BrandMark } from "./PageLoading";
 
 type Props = {
   children: ReactNode;
@@ -7,18 +15,43 @@ type Props = {
   failure?: ReactNode;
 };
 
-export function LoadFailure() {
-  return (
-    <div role="alert" className="flex flex-wrap items-center gap-3 py-3">
-      <span>这部分内容暂时无法显示，请检查网络后重新加载。</span>
-      <Button
-        variant="outline"
-        size="sm"
-        onClick={() => window.location.reload()}
+export function LoadFailure({ compact = false }: { compact?: boolean }) {
+  const reload = (
+    <Button
+      type="button"
+      variant={compact ? "outline" : "default"}
+      size={compact ? "sm" : "lg"}
+      onClick={() => window.location.reload()}
+    >
+      <RotateCw data-icon="inline-start" aria-hidden="true" />
+      重新加载页面
+    </Button>
+  );
+
+  if (compact)
+    return (
+      <div
+        role="alert"
+        className="flex flex-wrap items-center justify-between gap-3 py-3"
       >
-        重新加载页面
-      </Button>
-    </div>
+        <span>这部分内容暂时无法显示。</span>
+        {reload}
+      </div>
+    );
+
+  return (
+    <Empty role="alert" className="page-failure gap-6 px-4 py-6">
+      <BrandMark />
+      <EmptyHeader>
+        <EmptyTitle className="text-xl font-semibold">
+          页面暂时无法打开
+        </EmptyTitle>
+        <EmptyDescription>
+          页面可能已更新，或网络连接暂时中断。
+        </EmptyDescription>
+      </EmptyHeader>
+      {reload}
+    </Empty>
   );
 }
 

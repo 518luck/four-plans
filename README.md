@@ -310,6 +310,8 @@ HOST=0.0.0.0 pnpm dev
 
 推送到 `main` 会触发 [Cloudflare 工作流](https://github.com/518luck/four-plans/actions/workflows/cloudflare.yml)：先检查类型、构建前端并运行前端与 Workers/D1 测试，再应用新增迁移、发布并验证公网服务。Pull Request 只执行检查；也可手动运行工作流。修改本地文件后需要提交并推送到 GitHub，才会触发部署。
 
+如果发布后已打开的标签页提示「页面暂时无法打开」，请先保存其他未提交的编辑，再点「重新加载页面」获取最新版本。
+
 配置和首次部署步骤见 [Cloudflare 部署文档](docs/CLOUDFLARE.md)。令牌只保存在 GitHub Actions Secret；账号 ID 和数据库 ID 不是凭据。不要提交部署令牌、初始化密钥或个人数据。
 
 资源面板显示实际 D1 存储。Workers 不提供进程已用内存读数，因此显示「暂不可读取」及运行上限，不把上限当成实际用量。
