@@ -247,14 +247,14 @@ export default function BlogPage({
                   </InputGroupAddon>
                 </InputGroup>
                 <Button
-                  size="sm"
+                  size="icon-sm"
+                  aria-label="写文章"
                   onClick={() => {
                     top.current?.scrollIntoView({ block: "start" });
                     setCreating(true);
                   }}
                 >
-                  <Plus data-icon="inline-start" />
-                  写文章
+                  <Plus />
                 </Button>
               </>,
               actionsContainer,
@@ -333,7 +333,7 @@ export default function BlogPage({
         <p className="py-14 text-center text-muted-foreground">
           {query
             ? "没有找到匹配的文章"
-            : "还没有文章，点「写文章」记录第一篇。"}
+            : "还没有文章，点顶栏的「＋」记录第一篇。"}
         </p>
       )}
       {historyOpen && post && (
