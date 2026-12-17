@@ -25,6 +25,8 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuSeparator,
@@ -35,6 +37,9 @@ import {
   CalendarCheck,
   CalendarPlus,
   ChevronDown,
+  LayoutGrid,
+  PanelsTopLeft,
+  Paperclip,
   Folder,
   History,
   CalendarClock,
@@ -79,13 +84,17 @@ import type { MascotSettingsState } from "./useMascotSettings";
 const queryCondition =
   "开启后，普通聊天和多云会在需要时查询。普通聊天还需开启「结合我的计划与戒烟情况」。";
 
-const toolPages = ["计划", "戒烟", "历史"] as const;
+const toolPages = {
+  计划: CalendarCheck,
+  戒烟: CigaretteOff,
+  历史: History,
+};
 
 const toolDetails: Record<
   string,
   {
     Icon: LucideIcon;
-    page?: (typeof toolPages)[number];
+    page?: keyof typeof toolPages;
     summary?: string;
     scope: string;
     condition: string;
@@ -431,16 +440,16 @@ function toolCategory({ group, name }: AiChatTool) {
 type ToolFilter = {
   id: string;
   label: string;
-  parent?: string;
+  Icon: LucideIcon;
   entries: AiChatTool[];
 };
 
-function toolFilters(tools: AiChatTool[]): ToolFilter[] {
+function toolFilters(tools: AiChatTool[]) {
   const system = tools.filter((tool) => tool.group === "system");
-  const pages = toolPages.map((page) => ({
+  const pages = Object.entries(toolPages).map(([page, Icon]) => ({
     id: page,
     label: page,
-    parent: toolGroups.system,
+    Icon,
     entries: system.filter((tool) => toolDetails[tool.name]?.page === page),
   }));
   const byPage = [
@@ -449,12 +458,48 @@ function toolFilters(tools: AiChatTool[]): ToolFilter[] {
   ];
   const other = tools.filter((tool) => tool.group !== "system");
   const attachments = other.filter((tool) => tool.group === "attachments");
-  return [
-    { id: "all", label: "全部", entries: [...byPage, ...other] },
-    { id: "system", label: toolGroups.system, entries: byPage },
-    ...pages,
-    { id: "attachments", label: toolGroups.attachments, entries: attachments },
-  ].filter(({ entries }) => entries.length);
+  const groups: { title: string; filters: ToolFilter[] }[] = [
+    {
+      title: "",
+      filters: [
+        {
+          id: "all",
+          label: "全部",
+          Icon: LayoutGrid,
+          entries: [...byPage, ...other],
+        },
+      ],
+    },
+    {
+      title: toolGroups.system,
+      filters: [
+        {
+          id: "system",
+          label: toolGroups.system,
+          Icon: PanelsTopLeft,
+          entries: byPage,
+        },
+        ...pages,
+      ],
+    },
+    {
+      title: "聊天",
+      filters: [
+        {
+          id: "attachments",
+          label: toolGroups.attachments,
+          Icon: Paperclip,
+          entries: attachments,
+        },
+      ],
+    },
+  ];
+  return groups
+    .map(({ title, filters }) => ({
+      title,
+      filters: filters.filter(({ entries }) => entries.length),
+    }))
+    .filter(({ filters }) => filters.length);
 }
 
 const extensionKinds = {
@@ -609,7 +654,8 @@ export default function AiChatToolsPanel({
 
   function renderTools(tools: AiChatTool[]) {
     const groups = toolFilters(tools);
-    const active = groups.find(({ id }) => id === selectedGroup) ?? groups[0];
+    const filters = groups.flatMap((group) => group.filters);
+    const active = filters.find(({ id }) => id === selectedGroup) ?? filters[0];
     return (
       <div className="overflow-hidden rounded-xl border border-[var(--sidebar-edge)]">
         <Table
@@ -639,31 +685,28 @@ export default function AiChatToolsPanel({
                       value={active.id}
                       onValueChange={setSelectedGroup}
                     >
-                      {groups.map((group) => (
-                        <Fragment key={group.id}>
-                          {group.id !== "all" && !group.parent && (
-                            <DropdownMenuSeparator />
-                          )}
-                          <DropdownMenuRadioItem
-                            value={group.id}
-                            aria-label={
-                              group.parent
-                                ? `${group.parent} / ${group.label}，${group.entries.length} 项`
-                                : undefined
-                            }
-                            closeOnClick
-                          >
-                            {group.parent && (
-                              <span
-                                aria-hidden="true"
-                                className="ml-1 size-2 rounded-bl-sm border-b border-l border-muted-foreground/50"
-                              />
+                      {groups.map(({ title, filters }) => (
+                        <Fragment key={title}>
+                          {title && <DropdownMenuSeparator />}
+                          <DropdownMenuGroup>
+                            {title && (
+                              <DropdownMenuLabel>{title}</DropdownMenuLabel>
                             )}
-                            {group.label}
-                            <span className="ml-auto tabular-nums">
-                              {group.entries.length}
-                            </span>
-                          </DropdownMenuRadioItem>
+                            {filters.map(({ id, label, Icon, entries }) => (
+                              <DropdownMenuRadioItem
+                                key={id}
+                                value={id}
+                                className="gap-1.5"
+                                closeOnClick
+                              >
+                                <Icon aria-hidden="true" />
+                                {id === "system" ? "全部界面" : label}
+                                <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+                                  {entries.length}
+                                </span>
+                              </DropdownMenuRadioItem>
+                            ))}
+                          </DropdownMenuGroup>
                         </Fragment>
                       ))}
                     </DropdownMenuRadioGroup>
