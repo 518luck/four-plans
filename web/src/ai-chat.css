@@ -398,6 +398,10 @@
 }
 
 .ai-chat-more-navigation .ai-chat-more-picker {
+  /* 按最长的六字分组名预留空间，切换时保持箭头和标签位置不变。 */
+  min-width: calc(6em + 42px);
+  justify-content: space-between;
+  transition-property: color, background-color, border-color, box-shadow;
   height: 37px;
   padding-inline: 10px;
   gap: 6px;
@@ -455,16 +459,17 @@
 }
 
 .ai-chat-more-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
   height: auto;
-  gap: clamp(6px, 2cqi, 18px);
+  gap: 6px;
   padding: 0;
 }
 
 .ai-chat-more-tabs button {
-  flex: 0 1 auto;
   transition-property: color;
   min-height: 46px;
-  padding-inline: 14px;
+  padding-inline: 12px;
   gap: 7px;
   color: var(--muted);
 }
@@ -1053,10 +1058,6 @@
 }
 
 @container chat-more (min-width: 741px) and (max-width: 840px) {
-  .ai-chat-more-tabs {
-    gap: 6px;
-  }
-
   .ai-chat-more-tabs button {
     padding-inline: 9px;
   }
@@ -1085,6 +1086,7 @@
   }
 
   .ai-chat-more-navigation .ai-chat-more-picker {
+    min-width: calc(6em + 28px);
     padding-inline: 4px;
     gap: 4px;
   }
@@ -1095,8 +1097,7 @@
   }
 
   .ai-chat-more-tabs button {
-    flex: 1;
-    padding-inline: 2px;
+    padding-inline: 1px;
     gap: 4px;
   }
 }
@@ -1139,6 +1140,16 @@
   }
   .ai-chat-more-tabs button svg {
     display: none;
+  }
+}
+
+@container chat-more (max-width: 340px) {
+  .ai-chat-more-tabs {
+    grid-template-columns: repeat(2, 1fr 1.5fr);
+  }
+
+  .ai-chat-more-tabs button {
+    padding-inline: 0;
   }
 }
 
