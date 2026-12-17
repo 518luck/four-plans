@@ -637,6 +637,21 @@ summary {
 .quick-rail-button:focus-visible {
   outline-offset: -3px;
 }
+.quick-rail-tooltip {
+  animation: none;
+  transition-duration: 220ms;
+  background: light-dark(
+    var(--foreground),
+    color-mix(in srgb, var(--surface) 91%, var(--foreground))
+  );
+  color: light-dark(var(--background), var(--foreground));
+}
+.quick-rail-tooltip > [data-side] {
+  background: inherit;
+}
+.quick-rail-tooltip[data-ending-style] {
+  transition-duration: 100ms;
+}
 .quick-rail-tools {
   display: flex;
   flex-direction: column;

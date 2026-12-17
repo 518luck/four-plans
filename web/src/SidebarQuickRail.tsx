@@ -220,7 +220,7 @@ function RailTooltip({
       <TooltipContent
         side="right"
         sideOffset={9}
-        className="flex px-2 py-1 shadow-md"
+        className="quick-rail-tooltip popup-motion flex px-2 py-1 shadow-md"
       >
         {label}
       </TooltipContent>
