@@ -121,7 +121,9 @@ test("内置工具默认合并为一张表，分类标签统计匹配数，搜�
       label,
     );
   });
-  assert.match(html, /已启用 6 项，共 7 项/);
+  const heading = document.querySelector("header.sr-only");
+  assert.equal(heading.querySelector("h1").textContent, "内置工具");
+  assert.match(heading.textContent, /已启用 6 项，共 7 项/);
   assert.doesNotMatch(
     document.querySelector("table").textContent,
     /create_plan/,

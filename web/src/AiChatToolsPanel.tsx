@@ -719,7 +719,9 @@ export default function AiChatToolsPanel({
 
   return (
     <section aria-labelledby={headingId}>
-      <header className="ai-chat-catalog-heading">
+      <header
+        className={section === "tools" ? "sr-only" : "ai-chat-catalog-heading"}
+      >
         <h1 id={headingId}>{title}</h1>
         <p>
           {section === "tools" && items
