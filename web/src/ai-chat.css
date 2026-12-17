@@ -531,9 +531,18 @@
     color: var(--muted);
   }
 
-  :is(th, td):last-child {
+  :is(th, td):last-child:not([colspan]) {
     text-align: center;
     width: 72px;
+  }
+
+  tbody + tbody {
+    border-top: 1px solid var(--sidebar-edge);
+  }
+
+  .ai-chat-care-detail td {
+    padding: 0;
+    white-space: normal;
   }
 
   [data-slot="switch"] {
@@ -544,7 +553,7 @@
 @container chat-more (width > 680px) {
   [data-tab="care"] .ai-chat-tool-table {
     th:first-child {
-      width: clamp(176px, 21cqi, 240px);
+      width: clamp(188px, 21cqi, 240px);
     }
 
     th:nth-child(3) {
@@ -586,7 +595,12 @@
       clip-path: inset(50%);
     }
 
-    tbody tr {
+    .ai-chat-care-detail,
+    .ai-chat-care-detail td {
+      display: block;
+    }
+
+    tbody tr:not(.ai-chat-care-detail) {
       display: grid;
       grid-template-columns: auto 1fr auto;
       align-items: center;

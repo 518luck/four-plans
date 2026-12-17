@@ -152,7 +152,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   assert.match(render("无匹配工具"), /没有匹配的结果/);
 });
 
-test("主动感知按界面列出功能、使用的规则和工具依赖，保留扩展卡片", async (t) => {
+test("主动感知按界面显示可展开的功能行、规则和工具依赖，保留扩展卡片", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -227,7 +227,10 @@ test("主动感知按界面列出功能、使用的规则和工具依赖，保�
   };
   for (const [i, topic] of topics.entries()) {
     const cells = rows[i].querySelectorAll("td");
-    assert.equal(cells[0].textContent, topic.label);
+    const trigger = cells[0].querySelector("button");
+    assert.equal(trigger.textContent, topic.label);
+    assert.equal(trigger.getAttribute("aria-expanded"), "false");
+    assert.equal(trigger.hasAttribute("aria-haspopup"), false);
     const [source, rule] =
       topic.care.source === "plan"
         ? planPages[topic.name]
