@@ -5,17 +5,17 @@ import { Label } from "@/components/ui/label";
 import SelectField from "./SelectField";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import { request, type ReminderSettings } from "./api";
 import {
   Activity,
+  ArrowDownToLine,
   Bell,
   Bot,
   Cpu,
-  UserRound,
   MessageCircle,
   SlidersHorizontal,
-} from "lucide-react";
-import { request, type ReminderSettings } from "./api";
-import { ArrowDownToLine } from "./icons";
+  UserRound,
+} from "./icons";
 import type { AccountUser } from "../../shared/contracts";
 import AccountProfilePanel from "./AccountProfilePanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";

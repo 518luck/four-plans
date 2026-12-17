@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, FileText, Library, Plus, Search } from "lucide-react";
+import { ChevronRight, Library, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -12,6 +12,7 @@ import { ApiError, jsonBody, request } from "./api";
 import BlogHistory from "./BlogHistory";
 import BlogEditor from "./BlogEditor";
 import ConfirmDialog from "./ConfirmDialog";
+import { FileText } from "./icons";
 import LazySection from "./LazySection";
 import PageLoading from "./PageLoading";
 import { taskMarkdownText } from "./taskMarkdown";

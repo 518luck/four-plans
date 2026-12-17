@@ -13,30 +13,7 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  BookOpen,
-  BotMessageSquare,
-  Brain,
-  CalendarDays,
-  CigaretteOff,
-  CircleHelp,
-  ClipboardList,
-  Ellipsis,
-  HeartPulse,
-  House,
-  Layers,
-  LogOut,
-  MapPin,
-  MapPinned,
-  Menu,
-  PiggyBank,
-  ReceiptText,
-  Settings,
-  Settings2,
-  ShieldCheck,
-  Users,
-  UserRound,
-} from "lucide-react";
+import { CigaretteOff, CircleHelp, LogOut, Menu } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import type { ReactElement } from "react";
 import type { AccountUser } from "../../shared/contracts";
@@ -44,21 +21,34 @@ import AccountAvatar from "./AccountAvatar";
 import {
   Archive,
   Bot,
-  BookOpen as AnimatedBookOpen,
+  BookOpen,
+  Brain,
+  CalendarDays,
   ChartColumnIncreasing,
-  Ellipsis as AnimatedEllipsis,
-  HeartPulse as AnimatedHeartPulse,
+  ClipboardList,
+  Ellipsis,
+  HeartPulse,
+  House,
+  Layers,
   LayoutGrid,
+  MapPin,
+  MapPinned,
+  PiggyBank,
+  ReceiptText,
   RecurringIcon,
+  Settings,
+  ShieldCheck,
   SlidersHorizontal,
   Tags,
+  UserRound,
+  Users,
 } from "./icons";
 
-const chat = ["chat", "AI 聊天", BotMessageSquare] as const;
+const chat = ["chat", "AI 聊天", Bot] as const;
 const health = ["health", "健康", HeartPulse] as const;
 const other = ["other", "其他", Ellipsis] as const;
 const blog = ["blog", "博客", BookOpen] as const;
-const settings = ["settings", "个人设置", Settings2] as const;
+const settings = ["settings", "个人设置", SlidersHorizontal] as const;
 export const workspaceNavigation = [
   ["board", "计划总览", LayoutGrid],
   ["statistics", "计划统计", ChartColumnIncreasing],
@@ -132,12 +122,12 @@ export function isOtherView(view: View) {
   return otherViews.some(([key]) => key === view);
 }
 const shortcutNavigation = [
-  [workspaceNavigation[0], LayoutGrid],
-  [chat, Bot],
-  [health, AnimatedHeartPulse],
-  [other, AnimatedEllipsis],
-  [blog, AnimatedBookOpen],
-  [settings, SlidersHorizontal],
+  workspaceNavigation[0],
+  chat,
+  health,
+  other,
+  blog,
+  settings,
 ] as const;
 
 const mobileNavigation = [
@@ -247,7 +237,7 @@ export default function SidebarQuickRail({
   return (
     <TooltipProvider delay={250}>
       <nav className="sidebar-quick-rail" aria-label="快捷导航">
-        {shortcutNavigation.map(([[key, label], Icon]) => {
+        {shortcutNavigation.map(([key, label, Icon]) => {
           const { active, destination } = shortcut(key, view);
           return (
             <RailTooltip key={key} label={label}>

@@ -1234,6 +1234,7 @@ export default function App() {
   function navButton(
     [key, label, Icon]: (typeof navigation)[number],
     mobile = false,
+    compact = false,
   ) {
     const active = view === key;
     return (
@@ -1256,7 +1257,7 @@ export default function App() {
             }
           />
         )}
-        <Icon size={mobile ? 16 : 18} aria-hidden="true" />
+        <Icon size={mobile ? 16 : compact ? 15 : 18} aria-hidden="true" />
         {mobile && key === "savings-settings" ? "攒钱设置" : label}
         {active && !mobile && <span className="nav-active-dot" />}
       </Button>
@@ -1277,7 +1278,7 @@ export default function App() {
             role="group"
             aria-label={item[1] + "子菜单"}
           >
-            {children.map((child) => navButton(child, mobile))}
+            {children.map((child) => navButton(child, mobile, true))}
           </div>
         </div>
       );

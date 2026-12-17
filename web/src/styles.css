@@ -804,7 +804,7 @@ summary {
   font-size: 12px;
   gap: 8px;
 }
-.section-nav-children .nav-item > svg {
+.section-nav-children .nav-item :is(svg, .animated-icon-slot) {
   width: 15px;
   height: 15px;
 }
@@ -2599,7 +2599,9 @@ number-flow-react {
     gap: 4px;
   }
   @media (width < 370px) {
-    .mobile-section-navigation[data-section="健康"] .nav-item > svg {
+    .mobile-section-navigation[data-section="健康"]
+      .nav-item
+      > :is(svg, .animated-icon-slot) {
       display: none;
     }
   }
