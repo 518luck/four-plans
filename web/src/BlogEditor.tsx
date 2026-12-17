@@ -91,6 +91,9 @@ export default function BlogEditor({
       <Input
         aria-label="文章标题"
         placeholder="文章标题"
+        id="blog-title"
+        name="blog-title"
+        autoComplete="off"
         className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
         maxLength={BLOG_TITLE_LIMIT}
         value={title}
