@@ -332,6 +332,7 @@
 }
 
 .task-tag-create {
+  border-radius: var(--radius-md);
   color: var(--muted);
 }
 
