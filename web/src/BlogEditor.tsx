@@ -1,37 +1,38 @@
 import { lazy, Suspense, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { toast } from "@/components/ui/toast";
 import {
   BLOG_CONTENT_LIMIT,
   BLOG_TITLE_LIMIT,
   type BlogPost,
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
-import ConfirmDialog from "./ConfirmDialog";
 
 const MarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 
 export default function BlogEditor({
   post,
   onSaved,
-  onClose,
+  actionsContainer,
   onUnauthorized,
   onDirtyChange,
   onInitialized,
 }: {
   post: BlogPost | null;
   onSaved: (saved: BlogPost) => void;
-  onClose: () => void;
+  actionsContainer: HTMLElement | null;
   onUnauthorized: () => void;
   onInitialized: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [container, setContainer] = useState<HTMLFormElement | null>(null);
   const [title, setTitle] = useState(post?.title ?? "");
-  const [content, setContent] = useState(post?.content ?? "");
+  // Keep the live editor mounted when a save updates the server version.
+  const [initialMarkdown] = useState(post?.content ?? "");
+  const [content, setContent] = useState(initialMarkdown);
   const [saving, setSaving] = useState(false);
-  const [discard, setDiscard] = useState(false);
-  const [error, setError] = useState("");
   const dirty =
     title.trim() !== (post?.title ?? "") || content !== (post?.content ?? "");
   const tooLong = content.length > BLOG_CONTENT_LIMIT;
@@ -40,31 +41,38 @@ export default function BlogEditor({
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
-  function close() {
-    if (saving) return;
-    if (dirty) setDiscard(true);
-    else onClose();
-  }
+  useEffect(() => {
+    if (tooLong)
+      toast.add({
+        type: "error",
+        title: "正文最多 " + BLOG_CONTENT_LIMIT + " 字",
+      });
+  }, [tooLong]);
   async function save() {
     if (!canSave) return;
-    setError("");
     setSaving(true);
     try {
-      onSaved(
-        await request<BlogPost>(post ? "/api/blog/" + post.id : "/api/blog", {
+      const saved = await request<BlogPost>(
+        post ? "/api/blog/" + post.id : "/api/blog",
+        {
           method: post ? "PUT" : "POST",
           body: jsonBody({ title, content, version: post?.version }),
-        }),
+        },
       );
-      setSaving(false);
+      setTitle(saved.title);
+      onSaved(saved);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
+      else toast.add({ type: "error", title: (cause as Error).message });
+    } finally {
       setSaving(false);
     }
   }
+  // Making the form inert avoids refocusing the editor after each save.
   return (
     <form
+      id="blog-editor"
+      inert={saving}
       ref={setContainer}
       className="diary-dialog-form blog-editor-form mx-auto max-w-3xl"
       onSubmit={(e) => {
@@ -77,50 +85,44 @@ export default function BlogEditor({
         placeholder="文章标题"
         className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
         maxLength={BLOG_TITLE_LIMIT}
-        readOnly={saving}
         value={title}
         onChange={(e) => setTitle(e.target.value)}
       />
       <div className="diary-dialog-body">
         <Suspense fallback={null}>
           <MarkdownEditor
-            markdown={post?.content ?? ""}
+            markdown={initialMarkdown}
             label="文章"
             placeholder="写下你的理解、步骤或例子…"
-            readOnly={saving}
+            readOnly={false}
             dialog={container}
             onInitialized={onInitialized}
             onChange={setContent}
           />
         </Suspense>
       </div>
-      <footer className="diary-dialog-footer flex flex-wrap items-center justify-end gap-2">
-        {(tooLong || error) && (
-          <p role="alert" className="mr-auto text-sm text-destructive">
-            {tooLong ? "正文最多 " + BLOG_CONTENT_LIMIT + " 字" : error}
-          </p>
+      {actionsContainer &&
+        createPortal(
+          <Button
+            type="submit"
+            form="blog-editor"
+            size="sm"
+            className="blog-save order-last gap-0"
+            aria-label={saving ? "保存中…" : tooLong ? "正文超限" : "保存文章"}
+            disabled={!canSave}
+          >
+            {saving ? (
+              "保存中"
+            ) : tooLong ? (
+              "正文超限"
+            ) : (
+              <>
+                保存<span className="hidden sm:inline">文章</span>
+              </>
+            )}
+          </Button>,
+          actionsContainer,
         )}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={saving}
-          onClick={close}
-        >
-          取消
-        </Button>
-        <Button type="submit" disabled={!canSave}>
-          {saving ? "保存中…" : "保存文章"}
-        </Button>
-      </footer>
-      {discard && (
-        <ConfirmDialog
-          title="放弃未保存的修改？"
-          action="放弃修改"
-          busy={false}
-          onCancel={() => setDiscard(false)}
-          onConfirm={onClose}
-        />
-      )}
     </form>
   );
 }

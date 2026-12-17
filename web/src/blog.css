@@ -1,7 +1,7 @@
 .blog-editor-form.diary-dialog-form {
   --diary-gutter: 0px;
   grid-template-columns: minmax(0, 1fr) auto;
-  grid-template-rows: [controls] auto [writing] auto [feedback] auto;
+  grid-template-rows: [controls] auto [writing] auto;
   gap: 18px 12px;
   height: auto;
 }
@@ -23,12 +23,22 @@
   }
 }
 
-@media (max-width: 360px) {
-  .workspace-header:has(.blog-actions:not(:empty)) .breadcrumb {
-    gap: 4px;
-    button {
-      padding-inline: 2px;
-    }
+@media (max-width: 900px) {
+  .workspace > .workspace-header:has(.blog-save) {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+    margin-inline: 0;
+    padding-inline: var(--workspace-gutter);
+    background: var(--workspace-background);
+  }
+
+  .workspace-header:has(.blog-save) > [data-slot="breadcrumb"] {
+    display: none;
+  }
+
+  .blog-actions:has(.blog-save) {
+    flex: 1;
   }
 }
 

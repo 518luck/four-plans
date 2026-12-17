@@ -55,6 +55,7 @@ export default function BlogPage({
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [editorKey, setEditorKey] = useState(0);
   const [editorReady, setEditorReady] = useState(false);
   const onInitialized = useCallback(() => setEditorReady(true), []);
   const opening = busy && !deleting;
@@ -89,8 +90,9 @@ export default function BlogPage({
   }, [query, refresh, onUnauthorized]);
 
   function show(article: BlogPost | null) {
-    if (!article || article.id !== post?.id || article.version !== post.version)
-      setEditorReady(false);
+    setCreating(false);
+    setEditorReady(false);
+    setEditorKey((key) => key + 1);
     setHistoryOpen(false);
     setPost(article);
     setDirty(false);
@@ -98,22 +100,21 @@ export default function BlogPage({
     top.current?.scrollIntoView({ block: "start" });
   }
 
-  function afterSave(saved: BlogPost) {
-    setCreating(false);
+  function afterSave(saved: BlogPost, restore = false) {
     setQuery("");
-    show(saved);
+    if (restore) show(saved);
+    else {
+      setCreating(false);
+      setPost(saved);
+      setError("");
+    }
     setRefresh((x) => x + 1);
   }
 
-  function leaveToList(keepQuery: boolean) {
-    setCreating(false);
-    if (!keepQuery) setQuery("");
-    show(null);
-  }
-
   function requestLeaveToList() {
+    if (!editing) setQuery("");
     if (dirty) setPendingLeave({ type: "list" });
-    else leaveToList(false);
+    else show(null);
   }
 
   function requestOpen(id: number) {
@@ -124,7 +125,7 @@ export default function BlogPage({
   function confirmLeave() {
     if (!pendingLeave) return;
     if (pendingLeave.type === "post") void openPost(pendingLeave.id);
-    else leaveToList(false);
+    else show(null);
     setPendingLeave(null);
   }
 
@@ -202,7 +203,7 @@ export default function BlogPage({
           </>,
           navigationContainer,
         )}
-      {post &&
+      {editing &&
         !loading &&
         actionsContainer &&
         createPortal(
@@ -210,22 +211,36 @@ export default function BlogPage({
             <Button
               variant="ghost"
               size="sm"
-              aria-label="历史记录"
+              className="mr-auto px-1 min-[901px]:hidden"
               disabled={busy}
-              onClick={() => setHistoryOpen(true)}
+              onClick={requestLeaveToList}
             >
-              <History />
-              <span className="hidden sm:inline">历史记录</span>
+              <Library />
+              博客
             </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              aria-label="删除文章"
-              disabled={busy}
-              onClick={() => setDeleting(true)}
-            >
-              <Trash2 />
-            </Button>
+            {post && (
+              <>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="历史记录"
+                  disabled={busy}
+                  onClick={() => setHistoryOpen(true)}
+                >
+                  <History />
+                  <span className="hidden sm:inline">历史记录</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="删除文章"
+                  disabled={busy}
+                  onClick={() => setDeleting(true)}
+                >
+                  <Trash2 />
+                </Button>
+              </>
+            )}
           </>,
           actionsContainer,
         )}
@@ -275,10 +290,10 @@ export default function BlogPage({
           {editing && (
             <div hidden={loading}>
               <BlogEditor
-                key={post ? post.id + ":" + post.version : "new"}
+                key={editorKey}
                 post={post}
                 onInitialized={onInitialized}
-                onClose={() => leaveToList(true)}
+                actionsContainer={loading ? null : actionsContainer}
                 onUnauthorized={onUnauthorized}
                 onDirtyChange={setDirty}
                 onSaved={afterSave}
@@ -342,7 +357,7 @@ export default function BlogPage({
           dirty={dirty}
           onClose={() => setHistoryOpen(false)}
           onUnauthorized={onUnauthorized}
-          onRestored={afterSave}
+          onRestored={(saved) => afterSave(saved, true)}
         />
       )}
       {deleting && post && (
