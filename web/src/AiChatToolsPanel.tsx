@@ -27,6 +27,7 @@ import {
   DropdownMenuContent,
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Switch } from "@/components/ui/switch";
@@ -55,7 +56,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { Fragment, useId, useState, type ReactNode } from "react";
 import type {
   AiChatTool,
   AiChatToolPatch,
@@ -78,10 +79,13 @@ import type { MascotSettingsState } from "./useMascotSettings";
 const queryCondition =
   "开启后，普通聊天和多云会在需要时查询。普通聊天还需开启「结合我的计划与戒烟情况」。";
 
+const toolPages = ["计划", "戒烟", "历史"] as const;
+
 const toolDetails: Record<
   string,
   {
     Icon: LucideIcon;
+    page?: (typeof toolPages)[number];
     summary?: string;
     scope: string;
     condition: string;
@@ -89,6 +93,7 @@ const toolDetails: Record<
   }
 > = {
   read_plans: {
+    page: "计划",
     summary: "查看今天和三天计划的任务进度",
     Icon: CalendarCheck,
     scope:
@@ -97,6 +102,7 @@ const toolDetails: Record<
     example: "今天还有哪些任务没完成？",
   },
   create_plan: {
+    page: "计划",
     summary: "在聊天中直接新增并保存计划",
     Icon: CalendarPlus,
     scope:
@@ -106,6 +112,7 @@ const toolDetails: Record<
     example: "帮我把明天去银行办卡加到计划里，设为 4 星，下午 3 点提醒我。",
   },
   read_history: {
+    page: "历史",
     summary: "按日期或关键词查找过往记录",
     Icon: History,
     scope:
@@ -115,6 +122,7 @@ const toolDetails: Record<
     example: "上个月的日记里，我在哪几天提到了搬家？帮我找找当时的计划。",
   },
   propose_reschedule: {
+    page: "计划",
     summary: "预览日期和提醒，确认后再改期",
     Icon: CalendarClock,
     scope:
@@ -133,6 +141,7 @@ const toolDetails: Record<
       "每轮最多 3 次工具请求，包括重试、复查和拦截。用完后模型仍可直接回答。",
   },
   read_quit_summary: {
+    page: "戒烟",
     summary: "查看无烟时长、少抽支数和节省金额",
     Icon: CigaretteOff,
     scope:
@@ -409,9 +418,44 @@ export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
 }
 
 const toolGroups = {
-  system: "系统能力",
-  attachments: "附件工具",
+  system: "界面感知",
+  attachments: "会话附件",
 };
+
+function toolCategory({ group, name }: AiChatTool) {
+  if (!group) return "";
+  const page = toolDetails[name]?.page;
+  return page ? `${toolGroups[group]} / ${page}` : toolGroups[group];
+}
+
+type ToolFilter = {
+  id: string;
+  label: string;
+  parent?: string;
+  entries: AiChatTool[];
+};
+
+function toolFilters(tools: AiChatTool[]): ToolFilter[] {
+  const system = tools.filter((tool) => tool.group === "system");
+  const pages = toolPages.map((page) => ({
+    id: page,
+    label: page,
+    parent: toolGroups.system,
+    entries: system.filter((tool) => toolDetails[tool.name]?.page === page),
+  }));
+  const byPage = [
+    ...pages.flatMap(({ entries }) => entries),
+    ...system.filter((tool) => !toolDetails[tool.name]?.page),
+  ];
+  const other = tools.filter((tool) => tool.group !== "system");
+  const attachments = other.filter((tool) => tool.group === "attachments");
+  return [
+    { id: "all", label: "全部", entries: [...byPage, ...other] },
+    { id: "system", label: toolGroups.system, entries: byPage },
+    ...pages,
+    { id: "attachments", label: toolGroups.attachments, entries: attachments },
+  ].filter(({ entries }) => entries.length);
+}
 
 const extensionKinds = {
   generate_title: "Prompt",
@@ -503,7 +547,7 @@ export default function AiChatToolsPanel({
       name,
       label,
       description,
-      tool.group ? toolGroups[tool.group] : "",
+      toolCategory(tool),
       care ? sourceLabel(tool, personal) : "",
       care?.rule ?? "",
       care?.example ?? "",
@@ -564,14 +608,7 @@ export default function AiChatToolsPanel({
   }
 
   function renderTools(tools: AiChatTool[]) {
-    const groups = [
-      { id: "all", label: "全部", entries: tools },
-      ...Object.entries(toolGroups).map(([id, label]) => ({
-        id,
-        label,
-        entries: tools.filter((tool) => tool.group === id),
-      })),
-    ].filter(({ entries }) => entries.length);
+    const groups = toolFilters(tools);
     const active = groups.find(({ id }) => id === selectedGroup) ?? groups[0];
     return (
       <div className="overflow-hidden rounded-xl border border-[var(--sidebar-edge)]">
@@ -602,13 +639,32 @@ export default function AiChatToolsPanel({
                       value={active.id}
                       onValueChange={setSelectedGroup}
                     >
-                      {groups.map(({ id, label, entries }) => (
-                        <DropdownMenuRadioItem key={id} value={id} closeOnClick>
-                          {label}
-                          <span className="ml-auto tabular-nums">
-                            {entries.length}
-                          </span>
-                        </DropdownMenuRadioItem>
+                      {groups.map((group) => (
+                        <Fragment key={group.id}>
+                          {group.id !== "all" && !group.parent && (
+                            <DropdownMenuSeparator />
+                          )}
+                          <DropdownMenuRadioItem
+                            value={group.id}
+                            aria-label={
+                              group.parent
+                                ? `${group.parent} / ${group.label}，${group.entries.length} 项`
+                                : undefined
+                            }
+                            closeOnClick
+                          >
+                            {group.parent && (
+                              <span
+                                aria-hidden="true"
+                                className="ml-1 size-2 rounded-bl-sm border-b border-l border-muted-foreground/50"
+                              />
+                            )}
+                            {group.label}
+                            <span className="ml-auto tabular-nums">
+                              {group.entries.length}
+                            </span>
+                          </DropdownMenuRadioItem>
+                        </Fragment>
                       ))}
                     </DropdownMenuRadioGroup>
                   </DropdownMenuContent>
@@ -635,7 +691,7 @@ export default function AiChatToolsPanel({
                       {label}
                     </div>
                   </TableCell>
-                  <TableCell>{group && toolGroups[group]}</TableCell>
+                  <TableCell>{toolCategory(tool)}</TableCell>
                   <TableCell>
                     <ChatCatalogKind kind="Tool" />
                   </TableCell>

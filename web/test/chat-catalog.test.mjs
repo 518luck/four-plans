@@ -105,13 +105,24 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   );
   const rows = document.querySelectorAll("tbody tr");
   assert.equal(rows.length, items.length);
-  items.forEach(({ label, group }, i) => {
-    const cells = rows[i].querySelectorAll("td");
-    assert.equal(cells[0].textContent, label);
-    assert.equal(
-      cells[1].textContent,
-      group === "system" ? "系统能力" : "附件工具",
-    );
+  assert.deepEqual(
+    Array.from(rows, (row) => [
+      row.children[0].textContent,
+      row.children[1].textContent,
+    ]),
+    [
+      ["查看近期计划", "界面感知 / 计划"],
+      ["创建计划", "界面感知 / 计划"],
+      ["计划改期草案", "界面感知 / 计划"],
+      ["查看戒烟进度", "界面感知 / 戒烟"],
+      ["历史检索", "界面感知 / 历史"],
+      ["新页面工具", "界面感知"],
+      ["列出附件", "会话附件"],
+    ],
+  );
+  rows.forEach((row) => {
+    const cells = row.querySelectorAll("td");
+    const label = cells[0].textContent;
     assert.equal(cells[2].textContent, "Tool");
     assert.equal(
       cells[4].querySelector('[role="switch"]').getAttribute("aria-label"),
@@ -130,10 +141,12 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   assert.match(filtered, /已启用 6 项，共 7 项/);
   assert.match(filtered, /工具分类：全部，1 项/);
   assert.match(filtered, /工具详情：创建计划/);
-  assert.doesNotMatch(filtered, /查看近期计划|附件工具/);
-  assert.match(render("系统能力"), /新页面工具/);
-  const attachments = render("附件工具");
-  assert.doesNotMatch(attachments, /系统能力/);
+  assert.doesNotMatch(filtered, /查看近期计划|会话附件/);
+  assert.doesNotMatch(html, /系统能力|附件工具/);
+  assert.match(render("界面感知"), /工具分类：全部，6 项/);
+  assert.match(render("界面感知 / 计划"), /工具分类：全部，3 项/);
+  const attachments = render("会话附件");
+  assert.doesNotMatch(attachments, /界面感知/);
   assert.match(attachments, /工具详情：列出附件/);
   assert.match(render("ls"), /工具详情：列出附件/);
   assert.match(render("无匹配工具"), /没有匹配的结果/);
