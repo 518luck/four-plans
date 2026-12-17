@@ -12,6 +12,11 @@ import { bad, HttpError, integer, text } from "./domain";
 type DB = Pick<D1Database, "prepare" | "batch">;
 const fields = "id, title, content, updated_at AS updatedAt, version";
 
+// D1 写入全文时会替换孤立的代理项，但 JSON 增量会保留它，导致后续偏移量错位。
+function hasUnpairedSurrogate(title: string, content: string) {
+  return /\p{Surrogate}/u.test(title) || /\p{Surrogate}/u.test(content);
+}
+
 export async function listBlogPosts(db: DB, query: string) {
   const { results } = await db
     .prepare(
@@ -54,6 +59,8 @@ export async function writeBlogPost(
     bad(`标题需填写 1 至 ${BLOG_TITLE_LIMIT} 个字`);
   if (!content.trim() || content.length > BLOG_CONTENT_LIMIT)
     bad(`正文需填写 1 至 ${BLOG_CONTENT_LIMIT} 个字`);
+  if (hasUnpairedSurrogate(title, content))
+    bad("标题或正文包含不完整的字符，请检查后再保存");
   if (!id) {
     return db
       .prepare(
@@ -128,14 +135,17 @@ export async function loadBlogRevision(
   const last = results.at(-1);
   if (!last || last.version !== version)
     throw new HttpError(404, "文章版本不存在", "not_found");
-  const [base, ...deltas] = results;
-  if (!base.snapshot || base.version + deltas.length !== version)
+  const base = results[0];
+  if (!base.snapshot || base.version + results.length - 1 !== version)
     throw new HttpError(500, "文章版本记录不完整");
-  let [title, content] = JSON.parse(base.payload) as [string, string];
-  for (const row of deltas) {
-    const [titleEdits, contentEdits] = JSON.parse(row.payload);
-    title = applyEdits(title, titleEdits);
-    content = applyEdits(content, contentEdits);
+  let title = "",
+    content = "";
+  for (const row of results) {
+    const [titleData, contentData] = JSON.parse(row.payload);
+    title = row.snapshot ? titleData : applyEdits(title, titleData);
+    content = row.snapshot ? contentData : applyEdits(content, contentData);
+    if (hasUnpairedSurrogate(title, content))
+      throw new HttpError(500, "文章版本含有损坏的字符，无法还原");
   }
   return { id, version, title, content, updatedAt: last.updatedAt };
 }
