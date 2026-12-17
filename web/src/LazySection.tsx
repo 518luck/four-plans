@@ -1,12 +1,7 @@
 import { Component, Suspense, type ReactNode } from "react";
 import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import {
-  Empty,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyTitle,
-} from "@/components/ui/empty";
+import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
 import { BrandMark } from "./PageLoading";
 
 type Props = {
@@ -43,11 +38,8 @@ export function LoadFailure({ compact = false }: { compact?: boolean }) {
     <Empty role="alert" className="page-failure gap-6 px-4 py-6">
       <BrandMark />
       <EmptyHeader>
-        <EmptyTitle className="text-xl font-semibold">
-          页面暂时无法打开
-        </EmptyTitle>
         <EmptyDescription>
-          页面可能已更新，或网络连接暂时中断。
+          它可能刚更新完，或者网络信号溜号了。
         </EmptyDescription>
       </EmptyHeader>
       {reload}
