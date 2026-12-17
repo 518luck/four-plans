@@ -504,7 +504,7 @@
     width: clamp(184px, 26cqi, 300px);
   }
 
-  th:is(:nth-child(2), :nth-child(3)) {
+  th:nth-child(3) {
     width: clamp(96px, 14cqi, 165px);
   }
 
@@ -517,7 +517,7 @@
   }
 
   th:nth-child(2) {
-    min-width: 108px;
+    width: 156px;
     padding-block: 0;
   }
 

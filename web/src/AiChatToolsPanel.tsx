@@ -587,16 +587,17 @@ export default function AiChatToolsPanel({
                   <DropdownMenuTrigger
                     aria-label={`工具分类：${active.label}，${active.entries.length} 项`}
                     render={
-                      <Button variant="ghost" size="sm" className="-mx-2.5" />
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="-mx-2.5 w-36 justify-between"
+                      />
                     }
                   >
                     {active.id === "all" ? "全部分类" : active.label}
                     <ChevronDown data-icon="inline-end" aria-hidden="true" />
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent
-                    className="min-w-40"
-                    aria-label="工具分类"
-                  >
+                  <DropdownMenuContent aria-label="工具分类">
                     <DropdownMenuRadioGroup
                       value={active.id}
                       onValueChange={setSelectedGroup}
