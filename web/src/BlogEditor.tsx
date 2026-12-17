@@ -18,6 +18,8 @@ export default function BlogEditor({
   onSaved,
   actionsContainer,
   busy,
+  saving,
+  onSavingChange,
   onShowHistory,
   onDelete,
   onUnauthorized,
@@ -28,11 +30,13 @@ export default function BlogEditor({
   onSaved: (saved: BlogPost) => void;
   actionsContainer: HTMLElement | null;
   busy: boolean;
+  saving: boolean;
+  onSavingChange: (saving: boolean) => void;
   onShowHistory: () => void;
   onDelete: () => void;
   onUnauthorized: () => void;
   onInitialized: () => void;
-  onDirtyChange?: (dirty: boolean) => void;
+  onDirtyChange: (dirty: boolean) => void;
 }) {
   const [container, setContainer] = useState<HTMLFormElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
@@ -40,14 +44,12 @@ export default function BlogEditor({
   // Keep the live editor mounted when a save updates the server version.
   const [initialMarkdown] = useState(post?.content ?? "");
   const [content, setContent] = useState(initialMarkdown);
-  const [saving, setSaving] = useState(false);
   const dirty =
     title.trim() !== (post?.title ?? "") || content !== (post?.content ?? "");
   const tooLong = content.length > BLOG_CONTENT_LIMIT;
-  const canSave =
-    dirty && title.trim() && content.trim() && !tooLong && !saving;
+  const canSave = dirty && title.trim() && content.trim() && !tooLong && !busy;
   useEffect(() => {
-    onDirtyChange?.(dirty);
+    onDirtyChange(dirty);
   }, [dirty, onDirtyChange]);
   useEffect(() => {
     if (tooLong)
@@ -58,7 +60,7 @@ export default function BlogEditor({
   }, [tooLong]);
   async function save() {
     if (!canSave) return;
-    setSaving(true);
+    onSavingChange(true);
     try {
       const saved = await request<BlogPost>(
         post ? "/api/blog/" + post.id : "/api/blog",
@@ -73,7 +75,7 @@ export default function BlogEditor({
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else toast.add({ type: "error", title: (cause as Error).message });
     } finally {
-      setSaving(false);
+      onSavingChange(false);
     }
   }
   // Making the form inert avoids refocusing the editor after each save.

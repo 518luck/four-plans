@@ -101,6 +101,62 @@ test("博客保存 Markdown、搜索正文、版本校验和删除", async (t) =
   assert.equal((await f.send("GET", url)).status, 404);
 });
 
+test("标题和正文拒绝残缺的代理对，失败不新增文章或历史版本", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const path = "/api/blog";
+  const draft = { title: "🌱", content: "第一行🌻第二行" };
+  const saved = await (await f.send("POST", path, draft)).json();
+  const url = path + "/" + saved.id;
+  const before = await (await f.send("GET", path)).json();
+  for (const field of [
+    { title: "新\udc00" },
+    { content: "第一行\ud83d第二行" },
+  ]) {
+    const invalid = { ...draft, ...field };
+    assert.equal((await f.send("POST", path, invalid)).status, 400);
+    assert.equal(
+      (await f.send("PUT", url, { ...invalid, version: 1 })).status,
+      400,
+    );
+  }
+  assert.deepEqual(await (await f.send("GET", path)).json(), before);
+  const next = { ...draft, content: "第一行正确第二行", version: 1 };
+  const updated = await (await f.send("PUT", url, next)).json();
+  assert.equal(updated.version, 2);
+  assert.equal(updated.content, next.content);
+  assert.deepEqual(
+    await (await f.send("GET", url + "/revisions/2")).json(),
+    updated,
+  );
+});
+
+test("旧增量含残缺字符时不能用已错位的偏移量回放下一版", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const post = await (
+    await f.send("POST", "/api/blog", {
+      title: "标题",
+      content: "甲乙",
+    })
+  ).json();
+  const history = "/api/blog/" + post.id + "/revisions/";
+  // 旧库的全文把一个孤立代理项转成三个替换字符，增量却只保留一个码元。
+  for (const [version, edit] of [
+    [2, [1, 0, "\ud83d"]],
+    [3, [1, 3, "正确"]],
+  ]) {
+    await f.db
+      .prepare(
+        "INSERT INTO blog_post_revisions(post_id,version,updated_at,snapshot,payload) VALUES(?,?,?,0,?)",
+      )
+      .bind(post.id, version, post.updatedAt, JSON.stringify([[], [edit]]))
+      .run();
+  }
+  assert.equal((await f.send("GET", history + 1)).status, 200);
+  assert.equal((await f.send("GET", history + 3)).status, 500);
+});
+
 test("升级以原文章版本建立快照，首次保存保留原文", async (t) => {
   const f = await fixture(t, {}, 64);
   await f.setup();
