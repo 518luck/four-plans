@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,6 +16,7 @@ export default function BlogEditor({
   post,
   onSaved,
   actionsContainer,
+  postActions,
   onUnauthorized,
   onDirtyChange,
   onInitialized,
@@ -23,11 +24,13 @@ export default function BlogEditor({
   post: BlogPost | null;
   onSaved: (saved: BlogPost) => void;
   actionsContainer: HTMLElement | null;
+  postActions: ReactNode;
   onUnauthorized: () => void;
   onInitialized: () => void;
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [container, setContainer] = useState<HTMLFormElement | null>(null);
+  const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [title, setTitle] = useState(post?.title ?? "");
   // Keep the live editor mounted when a save updates the server version.
   const [initialMarkdown] = useState(post?.content ?? "");
@@ -96,6 +99,7 @@ export default function BlogEditor({
             placeholder="写下你的理解、步骤或例子…"
             readOnly={false}
             dialog={container}
+            toolbarContainer={toolbar}
             onInitialized={onInitialized}
             onChange={setContent}
           />
@@ -103,24 +107,19 @@ export default function BlogEditor({
       </div>
       {actionsContainer &&
         createPortal(
-          <Button
-            type="submit"
-            form="blog-editor"
-            size="sm"
-            className="blog-save order-last gap-0"
-            aria-label={saving ? "保存中…" : tooLong ? "正文超限" : "保存文章"}
-            disabled={!canSave}
-          >
-            {saving ? (
-              "保存中"
-            ) : tooLong ? (
-              "正文超限"
-            ) : (
-              <>
-                保存<span className="hidden sm:inline">文章</span>
-              </>
-            )}
-          </Button>,
+          <>
+            <div ref={setToolbar} inert={saving} />
+            {postActions}
+            <Button
+              type="submit"
+              form="blog-editor"
+              size="sm"
+              className="blog-save"
+              disabled={!canSave}
+            >
+              {saving ? "保存中" : tooLong ? "正文超限" : "保存"}
+            </Button>
+          </>,
           actionsContainer,
         )}
     </form>

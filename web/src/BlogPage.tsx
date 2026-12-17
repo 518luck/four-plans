@@ -207,41 +207,17 @@ export default function BlogPage({
         !loading &&
         actionsContainer &&
         createPortal(
-          <>
-            <Button
-              variant="ghost"
-              size="sm"
-              className="mr-auto px-1 min-[901px]:hidden"
-              disabled={busy}
-              onClick={requestLeaveToList}
-            >
-              <Library />
-              博客
-            </Button>
-            {post && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  aria-label="历史记录"
-                  disabled={busy}
-                  onClick={() => setHistoryOpen(true)}
-                >
-                  <History />
-                  <span className="hidden sm:inline">历史记录</span>
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="删除文章"
-                  disabled={busy}
-                  onClick={() => setDeleting(true)}
-                >
-                  <Trash2 />
-                </Button>
-              </>
-            )}
-          </>,
+          <Button
+            variant="ghost"
+            size="sm"
+            className="mr-auto px-1 max-[400px]:size-8 min-[901px]:hidden"
+            aria-label="博客"
+            disabled={busy}
+            onClick={requestLeaveToList}
+          >
+            <Library />
+            <span className="max-[400px]:hidden">博客</span>
+          </Button>,
           actionsContainer,
         )}
       {!editing && !opening && (
@@ -294,6 +270,32 @@ export default function BlogPage({
                 post={post}
                 onInitialized={onInitialized}
                 actionsContainer={loading ? null : actionsContainer}
+                postActions={
+                  post && (
+                    <>
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        aria-label="历史记录"
+                        className="max-sm:size-8"
+                        disabled={busy}
+                        onClick={() => setHistoryOpen(true)}
+                      >
+                        <History />
+                        <span className="hidden sm:inline">历史记录</span>
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon-sm"
+                        aria-label="删除文章"
+                        disabled={busy}
+                        onClick={() => setDeleting(true)}
+                      >
+                        <Trash2 />
+                      </Button>
+                    </>
+                  )
+                }
                 onUnauthorized={onUnauthorized}
                 onDirtyChange={setDirty}
                 onSaved={afterSave}
