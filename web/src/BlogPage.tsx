@@ -41,7 +41,7 @@ export default function BlogPage({
   const [creating, setCreating] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<
-    | { type: "list"; folderId: number | null }
+    | { type: "list"; folderId: number | null; write: boolean }
     | { type: "post"; id: number }
     | null
   >(null);
@@ -112,12 +112,13 @@ export default function BlogPage({
     setRefresh((x) => x + 1);
   }
 
-  function requestLeaveToList(folderId: number | null) {
+  function requestLeaveToList(folderId: number | null, write = false) {
     if (!editing && folderId === selected) setQuery("");
-    if (dirty) setPendingLeave({ type: "list", folderId });
+    if (dirty) setPendingLeave({ type: "list", folderId, write });
     else {
       setSelected(folderId);
       show(null);
+      setCreating(write);
     }
   }
 
@@ -132,6 +133,7 @@ export default function BlogPage({
     else {
       setSelected(pendingLeave.folderId);
       show(null);
+      setCreating(pendingLeave.write);
     }
     setPendingLeave(null);
   }

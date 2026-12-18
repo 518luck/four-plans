@@ -2,6 +2,10 @@ import { Fragment, useState, type DragEvent } from "react";
 import { createPortal } from "react-dom";
 import {
   ChevronRight,
+  EllipsisVertical,
+  Plus,
+  FilePlus,
+  FolderOutput,
   Folder,
   FolderOpen,
   FolderPlus,
@@ -21,7 +25,13 @@ import {
 import type { BlogFolder, BlogSummary } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
-import { FileText } from "./icons";
+import {
+  DropdownMenu,
+  DropdownMenuTrigger,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+} from "@/components/ui/dropdown-menu";
 import { taskMarkdownText } from "./taskMarkdown";
 
 type Target = { kind: "post" | "folder"; id: number };
@@ -54,12 +64,13 @@ export default function BlogLibrary({
   searching: boolean;
   showList: boolean;
   onOpen: (id: number) => void;
-  onSelect: (id: number | null) => void;
+  onSelect: (id: number | null, write?: boolean) => void;
   onRefresh: () => void;
   onUnauthorized: () => void;
   outline: (node: HTMLDivElement | null) => void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
+  const [context, setContext] = useState<BlogFolder>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [collapsed, setCollapsed] = useState<number[]>([]);
@@ -83,14 +94,23 @@ export default function BlogLibrary({
           ancestors(p.folderId).some((f) => f.id === active.id),
       )
     : posts;
-  function select(id: number | null) {
+  function expand(id: number | null) {
+    const open = ancestors(id).map((f) => f.id);
+    setCollapsed((ids) => ids.filter((x) => !open.includes(x)));
+  }
+  function select(id: number | null, write = false) {
     setError("");
     setPanel(null);
-    const open = ancestors(id).map((f) => f.id);
-    setCollapsed((ids) =>
-      ids.filter((x) => !open.includes(x) && x !== selected),
-    );
-    onSelect(id);
+    expand(id);
+    onSelect(id, write);
+  }
+  function editFolder(
+    action: "create" | "rename" | "delete",
+    folder?: BlogFolder,
+  ) {
+    setContext(folder);
+    setError("");
+    setPanel(action);
   }
   async function change(url: string, method: string, data?: object) {
     setSaving(true);
@@ -101,8 +121,12 @@ export default function BlogLibrary({
         body: jsonBody(data),
       });
       setPanel(null);
-      if (method === "POST" && result) select(result.id);
-      if (method === "DELETE") select(null);
+      if (method === "POST" && result) {
+        expand(result.parentId);
+        if (showList) onSelect(result.id);
+      }
+      if (method === "DELETE" && context?.id === selected && showList)
+        select(null);
       onRefresh();
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) onUnauthorized();
@@ -120,6 +144,7 @@ export default function BlogLibrary({
     );
   }
   function move(target: Target, id: number | null) {
+    expand(id);
     if (target.kind === "post")
       void change("/api/blog/" + target.id, "PATCH", { folderId: id });
     else void change(path + "/" + target.id, "PATCH", { parentId: id });
@@ -155,77 +180,201 @@ export default function BlogLibrary({
       },
     };
   }
-  function tree(parent: number | null, depth = 0): React.ReactNode {
-    return folders
-      .filter((f) => f.parentId === parent)
-      .map((f) => {
-        const expanded = !collapsed.includes(f.id);
-        const chosen = f.id === selected;
-        const Icon = chosen ? FolderOpen : Folder;
-        return (
-          <Fragment key={f.id}>
-            <div
-              className="blog-folder-row flex items-center"
-              style={{ paddingLeft: Math.min(depth * 12, 84) }}
-              {...destination(f.id)}
-            >
-              {folders.some((x) => x.parentId === f.id) ? (
-                <Button
-                  size="icon-xs"
-                  variant="ghost"
-                  aria-label={(expanded ? "折叠" : "展开") + f.name}
-                  aria-expanded={expanded}
-                  onClick={() =>
-                    setCollapsed(
-                      expanded
-                        ? [...collapsed, f.id]
-                        : collapsed.filter((id) => id !== f.id),
-                    )
-                  }
-                >
-                  <ChevronRight className={expanded ? "rotate-90" : ""} />
-                </Button>
-              ) : (
-                <span className="w-6 shrink-0" />
-              )}
-              <Button
-                variant="ghost"
-                className={
-                  "nav-item min-w-0 flex-1" +
-                  (chosen && !current ? " active" : "")
-                }
-                disabled={busy || saving}
-                onClick={() => select(f.id)}
-                {...source({ kind: "folder", id: f.id })}
-              >
-                {chosen && !current && <span className="nav-active-pill" />}
-                <Icon />
-                <span className="truncate" title={f.name}>
-                  {f.name}
-                </span>
-              </Button>
-            </div>
-            {expanded && tree(f.id, depth + 1)}
-          </Fragment>
-        );
-      });
+  function addMenu(folder?: BlogFolder) {
+    const id = folder?.id ?? null;
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={"在" + (folder?.name ?? "顶层") + "新建"}
+          disabled={busy || saving}
+          render={<Button variant="ghost" size="icon-xs" />}
+        >
+          <Plus />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-40">
+          <DropdownMenuItem onClick={() => select(id, true)}>
+            <FilePlus />
+            写文章
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => editFolder("create", folder)}>
+            <FolderPlus />
+            {folder ? "新建子文件夹" : "新建文件夹"}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
   }
-  const directory = (
-    <>
-      <Button
-        variant="ghost"
-        className={"nav-item" + (!active && !current ? " active" : "")}
-        disabled={busy || saving}
-        onClick={() => select(null)}
-        {...destination(null)}
-      >
-        {!active && !current && <span className="nav-active-pill" />}
-        <Library />
-        全部文章
-      </Button>
-      {tree(null)}
-    </>
-  );
+  function moreMenu(item: BlogFolder | BlogSummary) {
+    const folder = "name" in item ? item : undefined;
+    const target: Target = { kind: folder ? "folder" : "post", id: item.id };
+    const nested = "parentId" in item ? item.parentId : item.folderId;
+    return (
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          aria-label={("name" in item ? item.name : item.title) + "的更多操作"}
+          disabled={busy || saving}
+          render={<Button variant="ghost" size="icon-xs" />}
+        >
+          <EllipsisVertical />
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-40">
+          {folder && (
+            <DropdownMenuItem onClick={() => editFolder("rename", folder)}>
+              <Pencil />
+              重命名
+            </DropdownMenuItem>
+          )}
+          {nested && (
+            <DropdownMenuItem onClick={() => move(target, null)}>
+              <FolderOutput />
+              移出目录
+            </DropdownMenuItem>
+          )}
+          <DropdownMenuItem onClick={() => setPanel(target)}>
+            <FolderInput />
+            移动…
+          </DropdownMenuItem>
+          {folder && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                onClick={() => editFolder("delete", folder)}
+              >
+                <Trash2 />
+                删除
+              </DropdownMenuItem>
+            </>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    );
+  }
+  function openItem(item: BlogSummary) {
+    expand(item.folderId);
+    onOpen(item.id);
+  }
+  function tree(
+    parent: number | null,
+    depth = 0,
+    mobile = false,
+  ): React.ReactNode {
+    const indent = Math.min(depth * 21, 84);
+    return (
+      <>
+        {!mobile && creating && selected === parent && (
+          <div ref={outline} style={{ marginLeft: indent }} />
+        )}
+        {folders
+          .filter((f) => f.parentId === parent)
+          .map((f) => {
+            const expanded = !collapsed.includes(f.id);
+            const hasChildren =
+              folders.some((child) => child.parentId === f.id) ||
+              (!mobile &&
+                ((creating && selected === f.id) ||
+                  posts.some((post) => post.folderId === f.id)));
+            return (
+              <Fragment key={f.id}>
+                <div
+                  className="blog-tree-row"
+                  data-active={(f.id === selected && !current) || undefined}
+                  style={{ paddingLeft: indent }}
+                  {...destination(f.id)}
+                >
+                  {hasChildren ? (
+                    <Button
+                      size="icon-xs"
+                      variant="ghost"
+                      aria-label={(expanded ? "折叠" : "展开") + f.name}
+                      aria-expanded={expanded}
+                      onClick={() =>
+                        setCollapsed(
+                          expanded
+                            ? [...collapsed, f.id]
+                            : collapsed.filter((id) => id !== f.id),
+                        )
+                      }
+                    >
+                      <ChevronRight className={expanded ? "rotate-90" : ""} />
+                    </Button>
+                  ) : (
+                    <span className="w-6 shrink-0" />
+                  )}
+                  <button
+                    type="button"
+                    className="blog-tree-label"
+                    disabled={busy || saving}
+                    onClick={() => select(f.id)}
+                    title={f.name}
+                    {...source({ kind: "folder", id: f.id })}
+                  >
+                    {f.name}
+                  </button>
+                  {!mobile && (
+                    <div className="blog-tree-actions">
+                      {moreMenu(f)}
+                      {addMenu(f)}
+                    </div>
+                  )}
+                </div>
+                {expanded && tree(f.id, depth + 1, mobile)}
+              </Fragment>
+            );
+          })}
+        {!mobile &&
+          posts
+            .filter((item) => item.folderId === parent)
+            .map((item) => (
+              <Fragment key={item.id}>
+                <div
+                  className="blog-tree-row"
+                  data-active={current === item.id || undefined}
+                  style={{ paddingLeft: indent + 24 }}
+                >
+                  <button
+                    type="button"
+                    className="blog-tree-label"
+                    disabled={busy}
+                    aria-current={current === item.id ? "page" : undefined}
+                    title={item.title}
+                    onClick={() => openItem(item)}
+                    {...source({ kind: "post", id: item.id })}
+                  >
+                    {item.title}
+                  </button>
+                  <div className="blog-tree-actions">{moreMenu(item)}</div>
+                </div>
+                {current === item.id && (
+                  <div ref={outline} style={{ marginLeft: indent }} />
+                )}
+              </Fragment>
+            ))}
+      </>
+    );
+  }
+  function directory(mobile = false) {
+    return (
+      <>
+        <div
+          className="blog-tree-row blog-tree-root"
+          data-active={(!active && !current) || undefined}
+          {...destination(null)}
+        >
+          <button
+            type="button"
+            className="blog-tree-label"
+            disabled={busy || saving}
+            onClick={() => select(null)}
+          >
+            全部文章
+          </button>
+          {!mobile && addMenu()}
+        </div>
+        {tree(null, 0, mobile)}
+      </>
+    );
+  }
   const message = error && (
     <p role="alert" className="text-sm text-destructive">
       {error}
@@ -233,39 +382,7 @@ export default function BlogLibrary({
   );
   return (
     <>
-      {navigation &&
-        createPortal(
-          <>
-            {directory}
-            <div className="my-2 border-t border-[var(--border)] pt-2">
-              {creating && <div ref={outline} />}
-              {items.map((item) => (
-                <Fragment key={item.id}>
-                  <Button
-                    variant="ghost"
-                    className={
-                      current === item.id ? "nav-item active" : "nav-item"
-                    }
-                    disabled={busy}
-                    aria-current={current === item.id ? "page" : undefined}
-                    onClick={() => onOpen(item.id)}
-                    {...source({ kind: "post", id: item.id })}
-                  >
-                    {current === item.id && (
-                      <span className="nav-active-pill" />
-                    )}
-                    <FileText />
-                    <span className="truncate" title={item.title}>
-                      {item.title}
-                    </span>
-                  </Button>
-                  {current === item.id && <div ref={outline} />}
-                </Fragment>
-              ))}
-            </div>
-          </>,
-          navigation,
-        )}
+      {navigation && createPortal(directory(), navigation)}
       {!panel && message}
       {showList && (
         <>
@@ -289,45 +406,47 @@ export default function BlogLibrary({
               {searching ? "搜索结果 " : ""}
               {items.length} 篇
             </small>
-            <Button
-              variant="ghost"
-              size="sm"
-              aria-label={active ? "新建子文件夹" : "新建文件夹"}
-              onClick={() => setPanel("create")}
-            >
-              <FolderPlus />
-              <span className="max-sm:hidden">
-                {active ? "新建子文件夹" : "新建文件夹"}
-              </span>
-            </Button>
-            {active && (
-              <>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="重命名文件夹"
-                  onClick={() => setPanel("rename")}
-                >
-                  <Pencil />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="移动文件夹"
-                  onClick={() => setPanel({ kind: "folder", id: active.id })}
-                >
-                  <FolderInput />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="删除文件夹"
-                  onClick={() => setPanel("delete")}
-                >
-                  <Trash2 />
-                </Button>
-              </>
-            )}
+            <div className="flex items-center gap-1 min-[901px]:hidden">
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={active ? "新建子文件夹" : "新建文件夹"}
+                onClick={() => editFolder("create", active)}
+              >
+                <FolderPlus />
+                <span className="max-sm:hidden">
+                  {active ? "新建子文件夹" : "新建文件夹"}
+                </span>
+              </Button>
+              {active && (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="重命名文件夹"
+                    onClick={() => editFolder("rename", active)}
+                  >
+                    <Pencil />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="移动文件夹"
+                    onClick={() => setPanel({ kind: "folder", id: active.id })}
+                  >
+                    <FolderInput />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon-sm"
+                    aria-label="删除文件夹"
+                    onClick={() => editFolder("delete", active)}
+                  >
+                    <Trash2 />
+                  </Button>
+                </>
+              )}
+            </div>
           </div>
           <ul className="blog-list">
             {items.map((item) => (
@@ -340,7 +459,7 @@ export default function BlogLibrary({
                   type="button"
                   className="blog-read min-w-0 flex-1"
                   aria-label={item.title}
-                  onClick={() => onOpen(item.id)}
+                  onClick={() => openItem(item)}
                 >
                   <span className="blog-post-title">{item.title}</span>
                   <span className="blog-excerpt">
@@ -377,14 +496,14 @@ export default function BlogLibrary({
           )}
         </>
       )}
-      {panel === "delete" && active && (
+      {panel === "delete" && context && (
         <ConfirmDialog
-          title={"删除「" + active.name + "」？"}
+          title={"删除「" + context.name + "」？"}
           description="直属文章和子文件夹将移到顶层，文章内容和历史记录都会保留。"
           action="删除"
           busy={saving}
           onCancel={() => setPanel(null)}
-          onConfirm={() => change(path + "/" + active.id, "DELETE")}
+          onConfirm={() => change(path + "/" + context.id, "DELETE")}
         />
       )}
       {panel && panel !== "delete" && (
@@ -403,7 +522,7 @@ export default function BlogLibrary({
                 {panel === "browse"
                   ? "选择文件夹"
                   : panel === "create"
-                    ? active
+                    ? context
                       ? "新建子文件夹"
                       : "新建文件夹"
                     : panel === "rename"
@@ -421,9 +540,13 @@ export default function BlogLibrary({
                     new FormData(e.currentTarget).get("name"),
                   ).trim();
                   if (!name) return setError("请填写文件夹名称");
-                  if (panel === "rename" && active)
-                    void change(path + "/" + active.id, "PATCH", { name });
-                  else void change(path, "POST", { name, parentId: selected });
+                  if (panel === "rename" && context)
+                    void change(path + "/" + context.id, "PATCH", { name });
+                  else
+                    void change(path, "POST", {
+                      name,
+                      parentId: context?.id ?? null,
+                    });
                 }}
               >
                 <Input
@@ -433,7 +556,7 @@ export default function BlogLibrary({
                   required
                   maxLength={60}
                   autoFocus
-                  defaultValue={panel === "rename" ? active?.name : ""}
+                  defaultValue={panel === "rename" ? context?.name : ""}
                 />
                 <Button type="submit" disabled={saving}>
                   保存
@@ -442,7 +565,7 @@ export default function BlogLibrary({
             ) : (
               <div className="max-h-[60vh] overflow-auto">
                 {panel === "browse" ? (
-                  directory
+                  directory(true)
                 ) : (
                   <>
                     <Button
