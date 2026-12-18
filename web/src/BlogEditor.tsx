@@ -82,7 +82,7 @@ export default function BlogEditor({
       id="blog-editor"
       inert={saving}
       ref={setContainer}
-      className="diary-dialog-form blog-editor-form mx-auto max-w-3xl"
+      className="diary-dialog-form blog-editor-form"
       onSubmit={(e) => {
         e.preventDefault();
         void save();

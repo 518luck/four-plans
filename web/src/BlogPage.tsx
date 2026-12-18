@@ -301,7 +301,7 @@ export default function BlogPage({
                     <span className="block text-lg font-semibold group-hover:text-primary">
                       {item.title}
                     </span>
-                    <span className="mt-2 line-clamp-2 max-w-4xl text-sm leading-6 text-muted-foreground">
+                    <span className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
                       {taskMarkdownText(
                         item.excerpt.trim().split(/\n\s*\n/)[0],
                       )}
