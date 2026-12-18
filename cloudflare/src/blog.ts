@@ -56,13 +56,14 @@ export async function writeBlogPost(
   if (!content.trim() || content.length > BLOG_CONTENT_LIMIT)
     bad(`正文需填写 1 至 ${BLOG_CONTENT_LIMIT} 个字`);
   if (!id) {
-    const folder = await folderId(db, body.folderId ?? null);
-    return db
+    const post = await db
       .prepare(
-        `INSERT INTO blog_posts (title, content, updated_at, folder_id) VALUES (?, ?, ?, ?) RETURNING ${fields}`,
+        `INSERT INTO blog_posts (title, content, updated_at, folder_id)
+         SELECT ?2, ?3, ?4, ?1 WHERE ${validFolder} RETURNING ${fields}`,
       )
-      .bind(title, content, stamp, folder)
+      .bind(folderId(body.folderId ?? null), title, content, stamp)
       .first<BlogPost>();
+    return post ?? missingFolder();
   }
 
   const version = integer(body.version);
@@ -160,53 +161,65 @@ export async function listBlogFolders(db: DB) {
   ).results;
 }
 
-async function folderId(db: DB, value: unknown) {
+// ?1 是目标文件夹，null 表示顶层。存在性检查与写入在同一条语句中完成。
+const validFolder =
+  "(?1 IS NULL OR EXISTS (SELECT 1 FROM blog_folders WHERE id=?1))";
+
+function folderId(value: unknown) {
   if (value === null) return null;
   if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)
     return bad("文件夹编号无效");
-  if (
-    !(await db
-      .prepare("SELECT id FROM blog_folders WHERE id=?")
-      .bind(value)
-      .first())
-  )
-    throw new HttpError(404, "文件夹不存在", "not_found");
   return value;
+}
+
+function missingFolder(): never {
+  throw new HttpError(404, "文件夹不存在", "folder_not_found");
 }
 
 export async function writeBlogFolder(db: DB, request: Request, id?: number) {
   const body = await input(request, ["name", "parentId"]);
-  if (id && "parentId" in body) {
-    const parent = await folderId(db, body.parentId);
-    const moved = await db
+  const moving = "parentId" in body;
+  const parent = folderId(body.parentId ?? null);
+  const name =
+    id && moving && !("name" in body) ? null : text(body.name).trim();
+  if (name !== null && (!name || name.length > 60))
+    bad("文件夹名称需填写 1 至 60 个字");
+
+  if (!id) {
+    const created = await db
       .prepare(
-        `WITH RECURSIVE subtree(id) AS (
-      SELECT ?1 UNION ALL SELECT f.id FROM blog_folders f JOIN subtree s ON f.parent_id=s.id
-    ) UPDATE blog_folders SET parent_id=?2 WHERE id=?1
-    AND (?2 IS NULL OR ?2 NOT IN (SELECT id FROM subtree)) RETURNING ${folderFields}`,
+        `INSERT INTO blog_folders (name, parent_id)
+         SELECT ?2, ?1 WHERE ${validFolder} RETURNING ${folderFields}`,
       )
-      .bind(id, parent)
+      .bind(parent, name)
       .first<BlogFolder>();
-    if (!moved) bad("无法移动到自身或子文件夹");
-    return moved;
+    return created ?? missingFolder();
   }
-  const name = text(body.name).trim();
-  if (!name || name.length > 60) bad("文件夹名称需填写 1 至 60 个字");
-  const saved = id
-    ? await db
-        .prepare(
-          `UPDATE blog_folders SET name=? WHERE id=? RETURNING ${folderFields}`,
-        )
-        .bind(name, id)
-        .first<BlogFolder>()
-    : await db
-        .prepare(
-          `INSERT INTO blog_folders (name,parent_id) VALUES (?,?) RETURNING ${folderFields}`,
-        )
-        .bind(name, await folderId(db, body.parentId ?? null))
-        .first<BlogFolder>();
-  if (!saved) throw new HttpError(404, "文件夹不存在", "not_found");
-  return saved;
+
+  const saved = await db
+    .prepare(
+      `WITH RECURSIVE ancestors(id, parent_id) AS (
+         SELECT id, parent_id FROM blog_folders WHERE id=?1
+         UNION ALL
+         SELECT f.id, f.parent_id FROM blog_folders f JOIN ancestors a ON f.id=a.parent_id
+       )
+       UPDATE blog_folders SET name=coalesce(?3, name),
+         parent_id=CASE WHEN ?4 THEN ?1 ELSE parent_id END
+       WHERE id=?2 AND ${validFolder} AND ?2 NOT IN (SELECT id FROM ancestors)
+       RETURNING ${folderFields}`,
+    )
+    .bind(parent, id, name, Number(moving))
+    .first<BlogFolder>();
+  if (saved) return saved;
+  if (
+    parent !== null &&
+    (await db
+      .prepare(`SELECT 1 FROM blog_folders WHERE id=?2 AND ${validFolder}`)
+      .bind(parent, id)
+      .first())
+  )
+    bad("无法移动到自身或子文件夹");
+  return missingFolder();
 }
 
 export async function deleteBlogFolder(db: DB, id: number) {
@@ -215,10 +228,15 @@ export async function deleteBlogFolder(db: DB, id: number) {
 
 export async function moveBlogPost(db: DB, request: Request, id: number) {
   const body = await input(request, ["folderId"]);
-  const folder = await folderId(db, body.folderId);
+  const folder = folderId(body.folderId);
   const result = await db
-    .prepare("UPDATE blog_posts SET folder_id=? WHERE id=?")
+    .prepare(
+      `UPDATE blog_posts SET folder_id=?1 WHERE id=?2 AND ${validFolder}`,
+    )
     .bind(folder, id)
     .run();
-  if (!result.meta.changes) throw new HttpError(404, "文章不存在", "not_found");
+  if (result.meta.changes) return;
+  if (await db.prepare("SELECT 1 FROM blog_posts WHERE id=?").bind(id).first())
+    missingFolder();
+  throw new HttpError(404, "文章不存在", "not_found");
 }

@@ -10,6 +10,7 @@ import {
   type BlogPost,
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
+import ConfirmDialog from "./ConfirmDialog";
 
 const BlogOutline = lazy(() => import("./BlogOutline"));
 const MarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
@@ -40,6 +41,9 @@ export default function BlogEditor({
   const [container, setContainer] = useState<HTMLFormElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [title, setTitle] = useState(post?.title ?? "");
+  // 刷新目录时选中的文件夹可能消失，不能悄悄改变这篇草稿的保存位置。
+  const [draftFolderId] = useState(folderId);
+  const [confirmRoot, setConfirmRoot] = useState(false);
   // Keep the live editor mounted when a save updates the server version.
   const [initialMarkdown] = useState(post?.content ?? "");
   const [content, setContent] = useState(initialMarkdown);
@@ -59,7 +63,7 @@ export default function BlogEditor({
         title: "正文最多 " + BLOG_CONTENT_LIMIT + " 字",
       });
   }, [tooLong]);
-  async function save() {
+  async function save(destination = draftFolderId) {
     if (!canSave) return;
     setSaving(true);
     try {
@@ -71,7 +75,7 @@ export default function BlogEditor({
             title,
             content,
             version: post?.version,
-            folderId: post ? undefined : folderId,
+            folderId: post ? undefined : destination,
           }),
         },
       );
@@ -79,6 +83,13 @@ export default function BlogEditor({
       onSaved(saved);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
+      else if (
+        !post &&
+        destination !== null &&
+        cause instanceof ApiError &&
+        cause.code === "folder_not_found"
+      )
+        setConfirmRoot(true);
       else toast.add({ type: "error", title: (cause as Error).message });
     } finally {
       setSaving(false);
@@ -165,6 +176,19 @@ export default function BlogEditor({
             actionsContainer,
           )}
       </form>
+      {confirmRoot && (
+        <ConfirmDialog
+          title="原文件夹已删除，保存到顶层？"
+          description="取消后可以继续编辑，草稿还没有保存。"
+          action="保存到顶层"
+          busy={saving}
+          onCancel={() => setConfirmRoot(false)}
+          onConfirm={() => {
+            setConfirmRoot(false);
+            void save(null);
+          }}
+        />
+      )}
       {container && (
         <Suspense fallback={null}>
           <BlogOutline form={container} markdown={content} />

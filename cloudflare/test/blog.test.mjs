@@ -243,15 +243,19 @@ test("两个窗口同时修改同一版只有一条新历史，与保存结果�
   assert.deepEqual(await (await f.send("GET", url)).json(), saved);
 });
 
-test("博客文件夹支持嵌套、移动和安全删除，归类不改正文版本", async (t) => {
+async function blogClient(t) {
   const f = await fixture(t);
   await f.setup();
-  const path = "/api/blog/folders";
-  const send = async (method, url, body, status = 200) => {
+  return async (method, url, body, status = 200) => {
     const r = await f.send(method, url, body);
     assert.equal(r.status, status, await r.clone().text());
     if (status !== 204) return r.json();
   };
+}
+
+test("博客文件夹支持嵌套、移动和安全删除，归类不改正文版本", async (t) => {
+  const send = await blogClient(t);
+  const path = "/api/blog/folders";
   const parent = await send("POST", path, { name: " 笔记 " }, 201);
   const child = await send(
     "POST",
@@ -287,4 +291,93 @@ test("博客文件夹支持嵌套、移动和安全删除，归类不改正文�
   assert.equal(await read(), null);
   assert.deepEqual(await send("GET", path), [{ ...child, parentId: null }]);
   assert.deepEqual(await send("GET", article), post);
+});
+
+test("目录被另一个窗口删除后，拒绝过期写入，允许原稿改存顶层", async (t) => {
+  const send = await blogClient(t);
+  const path = "/api/blog/folders";
+  const removed = await send("POST", path, { name: "旧目录" }, 201);
+  const target = await send("POST", path, { name: "保留" }, 201);
+  const draft = { title: "新文章", content: "待保存的草稿" };
+  const post = await send(
+    "POST",
+    "/api/blog",
+    { title: "已有文章", content: "原文", folderId: target.id },
+    201,
+  );
+  const url = path + "/" + removed.id;
+  const article = "/api/blog/" + post.id;
+  await send("DELETE", url, undefined, 204);
+  await send("PATCH", url, { parentId: null }, 404);
+  await send("PATCH", url, { parentId: target.id }, 404);
+  await send("PATCH", path + "/" + target.id, { parentId: removed.id }, 404);
+  await send("POST", path, { name: "子目录", parentId: removed.id }, 404);
+  await send("PATCH", article, { folderId: removed.id }, 404);
+  await send("PATCH", "/api/blog/9999", { folderId: target.id }, 404);
+  const rejected = await send(
+    "POST",
+    "/api/blog",
+    { ...draft, folderId: removed.id },
+    404,
+  );
+  assert.equal(rejected.code, "folder_not_found");
+  assert.deepEqual(await send("GET", "/api/blog?q=待保存的草稿"), []);
+  assert.equal(
+    (await send("GET", "/api/blog?q=已有文章"))[0].folderId,
+    target.id,
+  );
+  assert.deepEqual(await send("GET", path), [target]);
+  const retry = await send(
+    "POST",
+    "/api/blog",
+    { ...draft, folderId: null },
+    201,
+  );
+  assert.deepEqual(
+    await send("GET", "/api/blog/" + retry.id + "/revisions/1"),
+    retry,
+  );
+});
+
+test("博客文件夹同时改名和移动时，两个字段一起校验、一起保存", async (t) => {
+  const send = await blogClient(t);
+  const path = "/api/blog/folders";
+  const parent = await send("POST", path, { name: "一" }, 201);
+  const folder = await send("POST", path, { name: "二" }, 201);
+  const url = path + "/" + folder.id;
+  const read = async () =>
+    (await send("GET", path)).find((row) => row.id === folder.id);
+  for (const [name, parentId, status] of [
+    [" ", parent.id, 400],
+    ["长".repeat(61), parent.id, 400],
+    ["新名称", folder.id, 400],
+    ["新名称", 9999, 404],
+  ]) {
+    await send("PATCH", url, { name, parentId }, status);
+    assert.deepEqual(await read(), folder);
+  }
+  const moved = { ...folder, name: "新名称", parentId: parent.id };
+  assert.deepEqual(
+    await send("PATCH", url, { name: " 新名称 ", parentId: parent.id }),
+    moved,
+  );
+  assert.deepEqual(await read(), moved);
+  await send("PATCH", url, { name: "单独改名" });
+  assert.deepEqual(await read(), { ...moved, name: "单独改名" });
+  const child = await send(
+    "POST",
+    path,
+    { name: "三", parentId: folder.id },
+    201,
+  );
+  await send(
+    "PATCH",
+    path + "/" + parent.id,
+    { name: "不能改", parentId: child.id },
+    400,
+  );
+  assert.deepEqual(
+    (await send("GET", path)).find((row) => row.id === parent.id),
+    parent,
+  );
 });
