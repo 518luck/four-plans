@@ -379,7 +379,7 @@ export default function BlogLibrary({
       {!panel && message}
       {showList && (
         <>
-          <div className="flex items-center gap-1 border-b border-[var(--border)] pb-3 text-sm">
+          <div className="flex items-center gap-1 border-b border-[var(--border)] pb-3 text-sm min-[901px]:border-b-0 min-[901px]:pb-0">
             <Button
               variant="ghost"
               size="icon-sm"
@@ -389,12 +389,12 @@ export default function BlogLibrary({
             >
               <FolderOpen />
             </Button>
-            <h2 className="truncate font-medium">
+            <h2 className="truncate font-medium min-[901px]:sr-only">
               {active?.name ?? "全部文章"}
             </h2>
             <small
               aria-live="polite"
-              className="mr-auto shrink-0 text-muted-foreground"
+              className="mr-auto shrink-0 text-muted-foreground min-[901px]:sr-only"
             >
               {searching ? "搜索结果 " : ""}
               {items.length} 篇
@@ -470,7 +470,7 @@ export default function BlogLibrary({
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  className="mt-6 text-muted-foreground"
+                  className="mt-6 text-muted-foreground min-[901px]:hidden"
                   title="移动到文件夹"
                   aria-label={"移动文章 " + item.title}
                   onClick={() => setPanel({ kind: "post", id: item.id })}
