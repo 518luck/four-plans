@@ -16,6 +16,7 @@ const MarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 
 export default function BlogEditor({
   post,
+  folderId,
   onSaved,
   actionsContainer,
   outlineContainer,
@@ -27,6 +28,7 @@ export default function BlogEditor({
   onInitialized,
 }: {
   post: BlogPost | null;
+  folderId: number | null;
   onSaved: (saved: BlogPost) => void;
   outlineContainer: HTMLElement | null;
   actionsContainer: HTMLElement | null;
@@ -67,7 +69,12 @@ export default function BlogEditor({
         post ? "/api/blog/" + post.id : "/api/blog",
         {
           method: post ? "PUT" : "POST",
-          body: jsonBody({ title, content, version: post?.version }),
+          body: jsonBody({
+            title,
+            content,
+            version: post?.version,
+            folderId: post ? undefined : folderId,
+          }),
         },
       );
       setTitle(saved.title);

@@ -341,7 +341,14 @@ export interface BlogPost {
 
 export type BlogRevision = Pick<BlogPost, "version" | "updatedAt">;
 
+export interface BlogFolder {
+  id: number;
+  name: string;
+  parentId: number | null;
+}
+
 export type BlogSummary = Omit<BlogPost, "content" | "version"> & {
+  folderId: number | null;
   excerpt: string;
 };
 

@@ -9,6 +9,10 @@ import {
   synthesizeSpeech,
 } from "./speech";
 import {
+  listBlogFolders,
+  writeBlogFolder,
+  deleteBlogFolder,
+  moveBlogPost,
   listBlogPosts,
   listBlogRevisions,
   loadBlogRevision,
@@ -779,6 +783,19 @@ async function api(
     if (request.method === "POST")
       return json(await writeBlogPost(db, request, stamp), 201);
   }
+  const folders = /^\/api\/blog\/folders(?:\/(\d+))?$/.exec(path);
+  if (folders) {
+    const id = folders[1] ? integer(Number(folders[1])) : undefined;
+    if (!id && request.method === "GET") return json(await listBlogFolders(db));
+    if (!id && request.method === "POST")
+      return json(await writeBlogFolder(db, request), 201);
+    if (id && request.method === "PATCH")
+      return json(await writeBlogFolder(db, request, id));
+    if (id && request.method === "DELETE") {
+      await deleteBlogFolder(db, id);
+      return new Response(null, { status: 204 });
+    }
+  }
   const revisions = /^\/api\/blog\/(\d+)\/revisions(?:\/(\d+))?$/.exec(path);
   if (revisions && request.method === "GET") {
     const id = integer(Number(revisions[1]));
@@ -792,6 +809,10 @@ async function api(
   if (post) {
     const id = Number(post[1]);
     if (!Number.isSafeInteger(id) || id < 1) bad("文章编号无效");
+    if (request.method === "PATCH") {
+      await moveBlogPost(db, request, id);
+      return new Response(null, { status: 204 });
+    }
     if (request.method === "GET") return json(await loadBlogPost(db, id));
     if (request.method === "PUT")
       return json(await writeBlogPost(db, request, stamp, id));

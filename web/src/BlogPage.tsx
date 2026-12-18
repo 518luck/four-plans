@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Library, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -7,15 +7,14 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import type { BlogPost, BlogSummary } from "../../shared/contracts";
+import type { BlogFolder, BlogPost, BlogSummary } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import BlogHistory from "./BlogHistory";
 import BlogEditor from "./BlogEditor";
 import ConfirmDialog from "./ConfirmDialog";
-import { FileText } from "./icons";
 import LazySection from "./LazySection";
 import PageLoading from "./PageLoading";
-import BlogTimeline from "./BlogTimeline";
+import BlogLibrary from "./BlogLibrary";
 import "./mascot-diary.css";
 import "./blog.css";
 
@@ -32,6 +31,8 @@ export default function BlogPage({
   const [outlineContainer, setOutlineContainer] =
     useState<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
+  const [folders, setFolders] = useState<BlogFolder[]>([]);
+  const [selected, setSelected] = useState<number | null>(null);
   const [posts, setPosts] = useState<BlogSummary[] | null>(null);
   const [post, setPost] = useState<BlogPost | null>(null);
   const [refresh, setRefresh] = useState(0);
@@ -40,7 +41,9 @@ export default function BlogPage({
   const [creating, setCreating] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<
-    { type: "list" } | { type: "post"; id: number } | null
+    | { type: "list"; folderId: number | null }
+    | { type: "post"; id: number }
+    | null
   >(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState(false);
@@ -59,11 +62,19 @@ export default function BlogPage({
     const timer = setTimeout(
       async () => {
         try {
-          const result = await request<BlogSummary[]>(
-            "/api/blog?q=" + encodeURIComponent(query),
-            { signal },
-          );
-          if (!signal.aborted) setPosts(result);
+          const [result, directory] = await Promise.all([
+            request<BlogSummary[]>("/api/blog?q=" + encodeURIComponent(query), {
+              signal,
+            }),
+            request<BlogFolder[]>("/api/blog/folders", { signal }),
+          ]);
+          if (!signal.aborted) {
+            setPosts(result);
+            setFolders(directory);
+            setSelected((id) =>
+              directory.some((f) => f.id === id) ? id : null,
+            );
+          }
         } catch (cause) {
           if (signal.aborted) return;
           if (cause instanceof ApiError && cause.status === 401)
@@ -101,10 +112,13 @@ export default function BlogPage({
     setRefresh((x) => x + 1);
   }
 
-  function requestLeaveToList() {
-    if (!editing) setQuery("");
-    if (dirty) setPendingLeave({ type: "list" });
-    else show(null);
+  function requestLeaveToList(folderId: number | null) {
+    if (!editing && folderId === selected) setQuery("");
+    if (dirty) setPendingLeave({ type: "list", folderId });
+    else {
+      setSelected(folderId);
+      show(null);
+    }
   }
 
   function requestOpen(id: number) {
@@ -115,7 +129,10 @@ export default function BlogPage({
   function confirmLeave() {
     if (!pendingLeave) return;
     if (pendingLeave.type === "post") void openPost(pendingLeave.id);
-    else show(null);
+    else {
+      setSelected(pendingLeave.folderId);
+      show(null);
+    }
     setPendingLeave(null);
   }
 
@@ -154,45 +171,22 @@ export default function BlogPage({
 
   return (
     <section ref={top} className="scroll-mt-[var(--workspace-header-height)]">
-      {navigationContainer &&
-        createPortal(
-          <>
-            <Button
-              variant="ghost"
-              className={post ? "nav-item" : "nav-item active"}
-              aria-current={!post ? "page" : undefined}
-              disabled={busy}
-              onClick={requestLeaveToList}
-            >
-              {!post && <span className="nav-active-pill" />}
-              <Library />
-              全部文章
-            </Button>
-            {creating && <div ref={setOutlineContainer} />}
-            {posts?.map((item) => {
-              const active = post?.id === item.id;
-              return (
-                <Fragment key={item.id}>
-                  <Button
-                    variant="ghost"
-                    className={active ? "nav-item active" : "nav-item"}
-                    disabled={busy}
-                    aria-current={active ? "page" : undefined}
-                    onClick={() => requestOpen(item.id)}
-                  >
-                    {active && <span className="nav-active-pill" />}
-                    <FileText />
-                    <span className="truncate" title={item.title}>
-                      {item.title}
-                    </span>
-                  </Button>
-                  {active && <div ref={setOutlineContainer} />}
-                </Fragment>
-              );
-            })}
-          </>,
-          navigationContainer,
-        )}
+      <BlogLibrary
+        folders={folders}
+        posts={posts ?? []}
+        selected={selected}
+        current={post?.id}
+        creating={creating}
+        navigation={navigationContainer}
+        busy={busy}
+        searching={Boolean(query.trim())}
+        showList={!editing && !opening && !listError && posts !== null}
+        onOpen={requestOpen}
+        onSelect={requestLeaveToList}
+        onRefresh={() => setRefresh((x) => x + 1)}
+        onUnauthorized={onUnauthorized}
+        outline={setOutlineContainer}
+      />
       {editing &&
         !loading &&
         actionsContainer &&
@@ -203,7 +197,7 @@ export default function BlogPage({
             className="px-1 max-[400px]:size-8 min-[901px]:hidden"
             aria-label="博客"
             disabled={busy}
-            onClick={requestLeaveToList}
+            onClick={() => requestLeaveToList(selected)}
           >
             <Library />
             <span className="max-[400px]:hidden">博客</span>
@@ -255,6 +249,7 @@ export default function BlogPage({
             <div hidden={loading}>
               <BlogEditor
                 key={editorKey}
+                folderId={selected}
                 post={post}
                 onInitialized={onInitialized}
                 outlineContainer={loading ? null : outlineContainer}
@@ -278,19 +273,7 @@ export default function BlogPage({
         </p>
       ) : !posts ? (
         <PageLoading>正在加载文章…</PageLoading>
-      ) : posts.length ? (
-        <BlogTimeline
-          posts={posts}
-          searching={Boolean(query.trim())}
-          onOpen={requestOpen}
-        />
-      ) : (
-        <p className="py-14 text-center text-muted-foreground">
-          {query
-            ? "没有找到匹配的文章"
-            : "还没有文章，点顶栏的「＋」记录第一篇。"}
-        </p>
-      )}
+      ) : null}
       {historyOpen && post && (
         <BlogHistory
           post={post}

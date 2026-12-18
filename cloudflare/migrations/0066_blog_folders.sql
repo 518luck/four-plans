@@ -1,0 +1,7 @@
+CREATE TABLE blog_folders (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  parent_id INTEGER REFERENCES blog_folders(id) ON DELETE SET NULL
+);
+
+ALTER TABLE blog_posts ADD COLUMN folder_id INTEGER REFERENCES blog_folders(id) ON DELETE SET NULL;

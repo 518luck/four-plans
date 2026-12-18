@@ -1,6 +1,7 @@
 import {
   BLOG_TITLE_LIMIT,
   BLOG_CONTENT_LIMIT,
+  type BlogFolder,
   type BlogPost,
   type BlogRevision,
   type BlogSummary,
@@ -15,7 +16,7 @@ const fields = "id, title, content, updated_at AS updatedAt, version";
 export async function listBlogPosts(db: DB, query: string) {
   const { results } = await db
     .prepare(
-      `SELECT id, title, substr(content, 1, 200) AS excerpt, updated_at AS updatedAt
+      `SELECT id, title, folder_id AS folderId, substr(content, 1, 200) AS excerpt, updated_at AS updatedAt
      FROM blog_posts WHERE instr(lower(title),lower(?1)) OR instr(lower(content),lower(?1))
      ORDER BY updated_at DESC, id DESC`,
     )
@@ -45,7 +46,7 @@ export async function writeBlogPost(
 ) {
   const body = await input(
     request,
-    id ? ["title", "content", "version"] : ["title", "content"],
+    id ? ["title", "content", "version"] : ["title", "content", "folderId"],
     256 * 1024,
   );
   const title = text(body.title).trim();
@@ -55,11 +56,12 @@ export async function writeBlogPost(
   if (!content.trim() || content.length > BLOG_CONTENT_LIMIT)
     bad(`正文需填写 1 至 ${BLOG_CONTENT_LIMIT} 个字`);
   if (!id) {
+    const folder = await folderId(db, body.folderId ?? null);
     return db
       .prepare(
-        `INSERT INTO blog_posts (title, content, updated_at) VALUES (?, ?, ?) RETURNING ${fields}`,
+        `INSERT INTO blog_posts (title, content, updated_at, folder_id) VALUES (?, ?, ?, ?) RETURNING ${fields}`,
       )
-      .bind(title, content, stamp)
+      .bind(title, content, stamp, folder)
       .first<BlogPost>();
   }
 
@@ -146,4 +148,77 @@ export async function deleteBlogPost(db: DB, id: number, version: number) {
     .bind(id, version)
     .run();
   if (!result.meta.changes) conflict();
+}
+
+const folderFields = "id, name, parent_id AS parentId";
+
+export async function listBlogFolders(db: DB) {
+  return (
+    await db
+      .prepare(`SELECT ${folderFields} FROM blog_folders ORDER BY name, id`)
+      .all<BlogFolder>()
+  ).results;
+}
+
+async function folderId(db: DB, value: unknown) {
+  if (value === null) return null;
+  if (typeof value !== "number" || !Number.isSafeInteger(value) || value < 1)
+    return bad("文件夹编号无效");
+  if (
+    !(await db
+      .prepare("SELECT id FROM blog_folders WHERE id=?")
+      .bind(value)
+      .first())
+  )
+    throw new HttpError(404, "文件夹不存在", "not_found");
+  return value;
+}
+
+export async function writeBlogFolder(db: DB, request: Request, id?: number) {
+  const body = await input(request, ["name", "parentId"]);
+  if (id && "parentId" in body) {
+    const parent = await folderId(db, body.parentId);
+    const moved = await db
+      .prepare(
+        `WITH RECURSIVE subtree(id) AS (
+      SELECT ?1 UNION ALL SELECT f.id FROM blog_folders f JOIN subtree s ON f.parent_id=s.id
+    ) UPDATE blog_folders SET parent_id=?2 WHERE id=?1
+    AND (?2 IS NULL OR ?2 NOT IN (SELECT id FROM subtree)) RETURNING ${folderFields}`,
+      )
+      .bind(id, parent)
+      .first<BlogFolder>();
+    if (!moved) bad("无法移动到自身或子文件夹");
+    return moved;
+  }
+  const name = text(body.name).trim();
+  if (!name || name.length > 60) bad("文件夹名称需填写 1 至 60 个字");
+  const saved = id
+    ? await db
+        .prepare(
+          `UPDATE blog_folders SET name=? WHERE id=? RETURNING ${folderFields}`,
+        )
+        .bind(name, id)
+        .first<BlogFolder>()
+    : await db
+        .prepare(
+          `INSERT INTO blog_folders (name,parent_id) VALUES (?,?) RETURNING ${folderFields}`,
+        )
+        .bind(name, await folderId(db, body.parentId ?? null))
+        .first<BlogFolder>();
+  if (!saved) throw new HttpError(404, "文件夹不存在", "not_found");
+  return saved;
+}
+
+export async function deleteBlogFolder(db: DB, id: number) {
+  await db.prepare("DELETE FROM blog_folders WHERE id=?").bind(id).run();
+}
+
+export async function moveBlogPost(db: DB, request: Request, id: number) {
+  const body = await input(request, ["folderId"]);
+  const folder = await folderId(db, body.folderId);
+  const result = await db
+    .prepare("UPDATE blog_posts SET folder_id=? WHERE id=?")
+    .bind(folder, id)
+    .run();
+  if (!result.meta.changes) throw new HttpError(404, "文章不存在", "not_found");
 }

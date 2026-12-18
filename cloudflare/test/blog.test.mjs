@@ -19,6 +19,14 @@ test("博客只对登录账号开放，升级后原有日记保持独立", async
       "utf8",
     ),
   );
+  for (const file of ["0065_blog_post_revisions", "0066_blog_folders"])
+    await applyMigration(
+      f.db,
+      await readFile(
+        new URL("../migrations/" + file + ".sql", import.meta.url),
+        "utf8",
+      ),
+    );
   const posts = await (await f.send("GET", "/api/blog")).json();
   assert.equal(posts.length, 3);
   assert.match(posts[0].title, /Tool/);
@@ -233,4 +241,50 @@ test("两个窗口同时修改同一版只有一条新历史，与保存结果�
     saved,
   );
   assert.deepEqual(await (await f.send("GET", url)).json(), saved);
+});
+
+test("博客文件夹支持嵌套、移动和安全删除，归类不改正文版本", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const path = "/api/blog/folders";
+  const send = async (method, url, body, status = 200) => {
+    const r = await f.send(method, url, body);
+    assert.equal(r.status, status, await r.clone().text());
+    if (status !== 204) return r.json();
+  };
+  const parent = await send("POST", path, { name: " 笔记 " }, 201);
+  const child = await send(
+    "POST",
+    path,
+    { name: "示例", parentId: parent.id },
+    201,
+  );
+  const url = path + "/" + parent.id;
+  await send("PATCH", url, { parentId: child.id }, 400);
+  await send("PATCH", url, { parentId: parent.id }, 400);
+  await send("POST", path, { name: " " }, 400);
+  assert.equal((await send("PATCH", url, { name: "学习" })).name, "学习");
+  const sub = path + "/" + child.id;
+  assert.equal((await send("PATCH", sub, { parentId: null })).parentId, null);
+  await send("PATCH", sub, { parentId: parent.id });
+  const post = await send(
+    "POST",
+    "/api/blog",
+    { title: "分类测试", content: "abc", folderId: child.id },
+    201,
+  );
+  const article = "/api/blog/" + post.id;
+  const read = async () =>
+    (await send("GET", "/api/blog?q=abc")).find((p) => p.id === post.id)
+      .folderId;
+  assert.equal(await read(), child.id);
+  await send("PATCH", article, { folderId: 9999 }, 404);
+  await send("PATCH", article, { folderId: null }, 204);
+  assert.equal(await read(), null);
+  await send("PATCH", article, { folderId: parent.id }, 204);
+  assert.equal(await read(), parent.id);
+  await send("DELETE", url, undefined, 204);
+  assert.equal(await read(), null);
+  assert.deepEqual(await send("GET", path), [{ ...child, parentId: null }]);
+  assert.deepEqual(await send("GET", article), post);
 });
