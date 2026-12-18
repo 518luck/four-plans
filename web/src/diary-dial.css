@@ -15,6 +15,10 @@
   cursor: grab;
 }
 .watch-case {
+  --brass-shadow: light-dark(#895d30, #90683c);
+  --brass: light-dark(#ab7434, #d2a669);
+  --brass-light: light-dark(#e2b674, #f9dba6);
+  --watch-steel: light-dark(#78818a, #929fa7);
   --tilt: 0deg;
   position: absolute;
   inset: 0;
@@ -163,6 +167,15 @@
   .diary-dial {
     width: clamp(106px, 15.6dvh, 132px);
     aspect-ratio: 132 / 628;
+  }
+  .watch-ring[data-ring="月"] .dial-numbers {
+    position: absolute;
+    inset: 0;
+    mask-image: linear-gradient(
+      transparent 19%,
+      black 24% 76%,
+      transparent 81%
+    );
   }
   .watch-movement {
     mask-image: linear-gradient(transparent 5%, black 15% 85%, transparent);

@@ -129,49 +129,56 @@ function DialRing({
         }
       }}
     >
-      <WatchMovement desktop={desktop} radius={radius} slots={slots} />
-      {Array.from({ length: visible * 2 + 3 }, (_, i) => {
-        const delta = i - visible - 1;
-        const target = position + delta;
-        const value = valueAt(target);
-        const n = Number(value.slice(-2));
-        const count = counts.get(value) ?? 0;
-        const label =
-          value.slice(0, 4) +
-          "年" +
-          Number(value.slice(5, 7)) +
-          "月" +
-          (byDay ? n + "日" : "") +
-          "，" +
-          count +
-          " 篇";
-        const active = byDay
-          ? value === selected
-          : value === selected.slice(0, 7);
-        return (
-          <button
-            key={target}
-            type="button"
-            className="diary-dial-value"
-            ref={delta === 0 ? selectedButton : null}
-            style={{ "--angle": `${target * step}deg` } as CSSProperties}
-            aria-hidden={Math.abs(delta) > visible}
-            aria-label={label}
-            title={label}
-            tabIndex={delta === 0 ? 0 : -1}
-            aria-pressed={active}
-            data-filled={count > 0}
-            onClick={() =>
-              onSelect(active && byDay ? value.slice(0, 7) : value)
-            }
-          >
-            <span>
-              {String(n).padStart(2, "0")}
-              {delta === 0 && <small>{unit}</small>}
-            </span>
-          </button>
-        );
-      })}
+      <WatchMovement
+        byDay={byDay}
+        desktop={desktop}
+        radius={radius}
+        slots={slots}
+      />
+      <div className="dial-numbers">
+        {Array.from({ length: visible * 2 + 3 }, (_, i) => {
+          const delta = i - visible - 1;
+          const target = position + delta;
+          const value = valueAt(target);
+          const n = Number(value.slice(-2));
+          const count = counts.get(value) ?? 0;
+          const label =
+            value.slice(0, 4) +
+            "年" +
+            Number(value.slice(5, 7)) +
+            "月" +
+            (byDay ? n + "日" : "") +
+            "，" +
+            count +
+            " 篇";
+          const active = byDay
+            ? value === selected
+            : value === selected.slice(0, 7);
+          return (
+            <button
+              key={target}
+              type="button"
+              className="diary-dial-value"
+              ref={delta === 0 ? selectedButton : null}
+              style={{ "--angle": `${target * step}deg` } as CSSProperties}
+              aria-hidden={Math.abs(delta) > visible}
+              aria-label={label}
+              title={label}
+              tabIndex={delta === 0 ? 0 : -1}
+              aria-pressed={active}
+              data-filled={count > 0}
+              onClick={() =>
+                onSelect(active && byDay ? value.slice(0, 7) : value)
+              }
+            >
+              <span>
+                {String(n).padStart(2, "0")}
+                {delta === 0 && <small>{unit}</small>}
+              </span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
