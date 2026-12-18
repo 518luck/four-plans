@@ -115,7 +115,7 @@ export default function PlanReviewPanel({
   };
 
   return (
-    <div className="plan-page trash-page gap-4">
+    <div className="plan-page trash-page">
       <header className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
           <h1 className="sr-only">搁置箱</h1>
