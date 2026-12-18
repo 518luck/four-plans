@@ -11,12 +11,14 @@ import {
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 
+const BlogOutline = lazy(() => import("./BlogOutline"));
 const MarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 
 export default function BlogEditor({
   post,
   onSaved,
   actionsContainer,
+  outlineContainer,
   busy,
   onShowHistory,
   onDelete,
@@ -26,6 +28,7 @@ export default function BlogEditor({
 }: {
   post: BlogPost | null;
   onSaved: (saved: BlogPost) => void;
+  outlineContainer: HTMLElement | null;
   actionsContainer: HTMLElement | null;
   busy: boolean;
   onShowHistory: () => void;
@@ -88,6 +91,14 @@ export default function BlogEditor({
         void save();
       }}
     >
+      {container &&
+        outlineContainer &&
+        createPortal(
+          <Suspense fallback={null}>
+            <BlogOutline form={container} markdown={content} />
+          </Suspense>,
+          outlineContainer,
+        )}
       <Input
         aria-label="文章标题"
         placeholder="文章标题"

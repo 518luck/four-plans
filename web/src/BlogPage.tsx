@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { ChevronRight, Library, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -34,6 +34,8 @@ export default function BlogPage({
   onUnauthorized: () => void;
 }) {
   const top = useRef<HTMLElement>(null);
+  const [outlineContainer, setOutlineContainer] =
+    useState<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
   const [posts, setPosts] = useState<BlogSummary[] | null>(null);
   const [post, setPost] = useState<BlogPost | null>(null);
@@ -171,23 +173,26 @@ export default function BlogPage({
               <Library />
               全部文章
             </Button>
+            {creating && <div ref={setOutlineContainer} />}
             {posts?.map((item) => {
               const active = post?.id === item.id;
               return (
-                <Button
-                  key={item.id}
-                  variant="ghost"
-                  className={active ? "nav-item active" : "nav-item"}
-                  disabled={busy}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => requestOpen(item.id)}
-                >
-                  {active && <span className="nav-active-pill" />}
-                  <FileText />
-                  <span className="truncate" title={item.title}>
-                    {item.title}
-                  </span>
-                </Button>
+                <Fragment key={item.id}>
+                  <Button
+                    variant="ghost"
+                    className={active ? "nav-item active" : "nav-item"}
+                    disabled={busy}
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => requestOpen(item.id)}
+                  >
+                    {active && <span className="nav-active-pill" />}
+                    <FileText />
+                    <span className="truncate" title={item.title}>
+                      {item.title}
+                    </span>
+                  </Button>
+                  {active && <div ref={setOutlineContainer} />}
+                </Fragment>
               );
             })}
           </>,
@@ -259,6 +264,7 @@ export default function BlogPage({
                 key={editorKey}
                 post={post}
                 onInitialized={onInitialized}
+                outlineContainer={loading ? null : outlineContainer}
                 actionsContainer={loading ? null : actionsContainer}
                 busy={busy}
                 onShowHistory={() => setHistoryOpen(true)}
