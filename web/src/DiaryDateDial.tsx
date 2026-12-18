@@ -434,7 +434,13 @@ export default function DiaryDateDial({
                   fill="none"
                   stroke="currentColor"
                 >
-                  <path d="M1 59V1H26a29 29 0 0 1 0 58Z" />
+                  <path
+                    d={
+                      desktop
+                        ? "M0 1H26a29 29 0 0 1 0 58H0"
+                        : "M1 59V1H26a29 29 0 0 1 0 58Z"
+                    }
+                  />
                   {Array.from({ length: 21 }, (_, i) => (
                     <path
                       key={i}
