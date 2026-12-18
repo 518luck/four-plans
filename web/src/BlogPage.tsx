@@ -242,7 +242,7 @@ export default function BlogPage({
               </>,
               actionsContainer,
             )}
-          <h1 className="mb-7 text-2xl font-semibold">我的博客</h1>
+          <h1 className="sr-only">我的博客</h1>
         </>
       )}
       {error && (
