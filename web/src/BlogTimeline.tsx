@@ -1,4 +1,5 @@
-import { useEffect, useRef } from "react";
+import WatchMovement from "./WatchMovement";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { beijingDate } from "../../shared/planDates.mts";
 import type { BlogSummary } from "../../shared/contracts";
@@ -25,22 +26,37 @@ function MonthDial({
   const month = Number(selected.slice(5));
   const years = [...new Set(dates.map((d) => d.slice(0, 4)))];
   const current = years.indexOf(year);
-  const counts = Array<number>(13).fill(0);
-  for (const date of dates)
-    if (date.startsWith(year)) counts[Number(date.slice(5, 7))]++;
+  const counts = new Map<string, number>();
+  for (const date of dates) {
+    const key = date.slice(0, 7);
+    counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+  // 保留跨年时的整圈转数，避免 12 月到 1 月反向转过 11 格。
+  const [laps, setLaps] = useState(0);
+  const turns = 1 - month - laps * 12;
+  const drag = useRef({ start: 0, steps: 0, moved: false });
   function changeYear(next: string) {
     const first = dates.find((d) => d.startsWith(next));
-    if (first) onSelect(first.slice(0, 7));
+    if (!first) return;
+    onSelect(first.slice(0, 7));
   }
-  function select(value: number) {
-    onSelect(year + "-" + String(value).padStart(2, "0"));
+  function target(delta: number) {
+    const index = month - 1 + delta;
+    const lap = Math.floor(index / 12);
+    const nextYear = years[current - lap] ?? year;
+    return nextYear + "-" + String(index - lap * 12 + 1).padStart(2, "0");
   }
   function step(delta: number) {
-    const next = month + delta;
-    if (next === 13 && current > 0) onSelect(years[current - 1] + "-01");
-    else if (next === 0 && current < years.length - 1)
-      onSelect(years[current + 1] + "-12");
-    else select(((next + 11) % 12) + 1);
+    setLaps((l) => l + Math.floor((month - 1 + delta) / 12));
+    onSelect(target(delta));
+  }
+  function axis(e: React.PointerEvent<HTMLDivElement>) {
+    const el = e.currentTarget;
+    return el.offsetWidth > el.offsetHeight ? e.clientX : e.clientY;
+  }
+  function endDrag(e: React.PointerEvent<HTMLDivElement>) {
+    e.currentTarget.removeAttribute("data-dragging");
+    e.currentTarget.style.removeProperty("--offset");
   }
   useEffect(() => {
     const el = dial.current!;
@@ -65,6 +81,35 @@ function MonthDial({
     <div
       className="blog-dial"
       ref={dial}
+      style={{ "--rotation": `${turns * 30}deg` } as CSSProperties}
+      onPointerDown={(e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        drag.current = { start: axis(e), steps: 0, moved: false };
+        (e.target as Element).setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => {
+        if (
+          !e.isPrimary ||
+          !(e.target as Element).hasPointerCapture(e.pointerId)
+        )
+          return;
+        const el = e.currentTarget;
+        const state = drag.current;
+        const distance = state.start - axis(e);
+        if (!state.moved && Math.abs(distance) < 5) return;
+        state.moved = true;
+        el.dataset.dragging = "true";
+        const position =
+          distance / (Math.max(el.clientWidth, el.clientHeight) * 0.18);
+        const steps = Math.round(position);
+        if (steps !== state.steps) step(steps - state.steps);
+        state.steps = steps;
+        el.style.setProperty("--offset", `${(steps - position) * 30}deg`);
+      }}
+      onLostPointerCapture={endDrag}
+      onClickCapture={(e) => {
+        if (e.detail && drag.current.moved) e.stopPropagation();
+      }}
       role="group"
       aria-label="按月份浏览"
       onKeyDown={(e) => {
@@ -80,78 +125,56 @@ function MonthDial({
         }
       }}
     >
-      <svg viewBox="0 0 400 400" aria-hidden="true" fill="none">
-        <circle cx="200" cy="200" r="198" stroke="var(--border)" />
-        <circle cx="200" cy="200" r="106" stroke="var(--border)" />
-        {Array.from({ length: 120 }, (_, i) => (
-          <path
-            key={i}
-            d={
-              i % 10 === 0
-                ? "M200 10v18"
-                : i % 5 === 0
-                  ? "M200 10v10"
-                  : "M200 10v5"
-            }
-            transform={`rotate(${i * 3} 200 200)`}
-            stroke={i % 10 === 0 ? "currentColor" : "var(--muted)"}
-            opacity={i % 10 === 0 ? 0.7 : 0.4}
-          />
-        ))}
-        <path
-          d="M200 34V5"
-          transform={`rotate(${month * 30} 200 200)`}
-          stroke="var(--dial-ink)"
-          strokeWidth="3"
-        />
-      </svg>
-      <div className="blog-year">
-        {years.length > 1 && (
-          <button
-            type="button"
-            disabled={current === years.length - 1}
-            aria-label="上一个有文章的年份"
-            onClick={() => changeYear(years[current + 1])}
-          >
-            <ChevronLeft size={16} />
-          </button>
-        )}
-        <span>{year}</span>
-        {years.length > 1 && (
-          <button
-            type="button"
-            disabled={current === 0}
-            aria-label="下一个有文章的年份"
-            onClick={() => changeYear(years[current - 1])}
-          >
-            <ChevronRight size={16} />
-          </button>
-        )}
-        <small>共 {counts.reduce((a, b) => a + b)} 篇</small>
+      <div className="watch-case">
+        <WatchMovement />
+        <div className="blog-year">
+          {years.length > 1 && (
+            <button
+              type="button"
+              disabled={current === years.length - 1}
+              aria-label="上一个有文章的年份"
+              onClick={() => changeYear(years[current + 1])}
+            >
+              <ChevronLeft size={16} />
+            </button>
+          )}
+          <span>{year}</span>
+          {years.length > 1 && (
+            <button
+              type="button"
+              disabled={current === 0}
+              aria-label="下一个有文章的年份"
+              onClick={() => changeYear(years[current - 1])}
+            >
+              <ChevronRight size={16} />
+            </button>
+          )}
+          <small>共 {dates.filter((d) => d.startsWith(year)).length} 篇</small>
+        </div>
+        {months.map((n) => {
+          const delta = ((n - month + 18) % 12) - 6;
+          const value = target(delta);
+          const count = counts.get(value) ?? 0;
+          const label = `${value.slice(0, 4)}年${n}月，${count} 篇`;
+          return (
+            <button
+              key={n}
+              type="button"
+              className="blog-month"
+              style={{ "--angle": `${(n - 1) * 30}deg` } as CSSProperties}
+              aria-hidden={Math.abs(delta) > 2}
+              aria-label={label}
+              title={label}
+              tabIndex={month === n ? 0 : -1}
+              aria-pressed={month === n}
+              data-filled={count > 0}
+              onClick={() => step(delta)}
+            >
+              <span>{String(n).padStart(2, "0")}</span>
+            </button>
+          );
+        })}
       </div>
-      {months.map((n) => {
-        const angle = (n * Math.PI) / 6;
-        const label = `${year}年${n}月，${counts[n]} 篇`;
-        return (
-          <button
-            key={n}
-            type="button"
-            className="blog-month"
-            style={{
-              left: 50 + 35 * Math.sin(angle) + "%",
-              top: 50 - 35 * Math.cos(angle) + "%",
-            }}
-            aria-label={label}
-            title={label}
-            tabIndex={month === n ? 0 : -1}
-            aria-pressed={month === n}
-            data-filled={counts[n] > 0}
-            onClick={() => select(n)}
-          >
-            {n}
-          </button>
-        );
-      })}
     </div>
   );
 }
