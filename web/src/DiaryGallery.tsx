@@ -281,19 +281,9 @@ export default function DiaryGallery({
         )}
         <div className={forReference ? undefined : "diary-results"}>
           {date && (
-            <div className="mb-3 flex items-center gap-3">
-              <h2 className="font-semibold">
-                {monthLabel(date.slice(0, 7))} {Number(date.slice(8))} 日
-              </h2>
-              <Button
-                type="button"
-                size="sm"
-                variant="ghost"
-                onClick={() => changeFilter(month)}
-              >
-                查看整月
-              </Button>
-            </div>
+            <h2 className="mb-3 font-semibold">
+              {monthLabel(date.slice(0, 7))} {Number(date.slice(8))} 日
+            </h2>
           )}
           {!future && loading && !page && (
             <PageLoading>正在读取日记…</PageLoading>

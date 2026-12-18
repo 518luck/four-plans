@@ -206,7 +206,7 @@
   top: 50%;
   translate: 0 -50%;
   width: 34cqw;
-  pointer-events: none;
+  cursor: pointer;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
@@ -218,9 +218,7 @@
   position: absolute;
   inset: 12% 30% 12% 5%;
   display: grid;
-  place-content: center;
-  justify-items: center;
-  gap: 3px;
+  place-items: center;
   background: var(--workspace-background);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -229,10 +227,10 @@
   font-weight: 600;
   line-height: 1;
 }
-.diary-count-window small {
-  font-size: 10px;
-  font-weight: 400;
-  color: var(--muted);
+.diary-month-count:is(:hover, :focus-visible),
+.diary-month-count:is(:hover, :focus-visible) .diary-count-window {
+  color: var(--accent);
+  border-color: currentColor;
 }
 .diary-crown {
   position: absolute;
@@ -367,7 +365,6 @@
   }
   .diary-count-window {
     font-size: clamp(12px, 7cqw, 16px);
-    gap: 1px;
   }
   .diary-crown {
     left: calc(20% - 11px);

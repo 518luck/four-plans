@@ -398,6 +398,11 @@ export default function DiaryDateDial({
     </div>
   );
   const [reset, setReset] = useState(0);
+  function jumpTo(value: string) {
+    // 即使滑行刚好经过目标日期，也要让两圈都停下。
+    setReset((n) => n + 1);
+    onSelect(value);
+  }
   const shared = { reset, desktop, counts, selected: filter ?? "", onSelect };
   return (
     <div className="diary-dial">
@@ -414,30 +419,38 @@ export default function DiaryDateDial({
           position={diaryMonths.index(month)}
           valueAt={diaryMonths.valueAt}
         />
-        <div className="diary-month-count">
-          <span className="sr-only">
-            {year} 年 {Number(month.slice(5))} 月日记
-          </span>
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 56 60"
-            fill="none"
-            stroke="currentColor"
-          >
-            <path d="M1 59V1H26a29 29 0 0 1 0 58Z" />
-            {Array.from({ length: 21 }, (_, i) => (
-              <path
-                key={i}
-                transform={`rotate(${i * 9 - 90} 26 30)`}
-                d={i % 5 === 0 ? "M46 30h6" : "M49 30h3"}
-              />
-            ))}
-          </svg>
-          <span className="diary-count-window">
-            {monthCount}
-            <small>篇</small>
-          </span>
-        </div>
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                className="diary-month-count"
+                aria-label={`查看 ${year} 年 ${Number(month.slice(5))} 月全部日记，${monthCount}`}
+                onClick={() => jumpTo(month)}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 56 60"
+                  fill="none"
+                  stroke="currentColor"
+                >
+                  <path d="M1 59V1H26a29 29 0 0 1 0 58Z" />
+                  {Array.from({ length: 21 }, (_, i) => (
+                    <path
+                      key={i}
+                      transform={`rotate(${i * 9 - 90} 26 30)`}
+                      d={i % 5 === 0 ? "M46 30h6" : "M49 30h3"}
+                    />
+                  ))}
+                </svg>
+                <span className="diary-count-window">{monthCount}</span>
+              </button>
+            }
+          />
+          <TooltipContent side={desktop ? "right" : "top"}>
+            查看整月日记
+          </TooltipContent>
+        </Tooltip>
         <Tooltip>
           <TooltipTrigger
             render={
@@ -445,11 +458,7 @@ export default function DiaryDateDial({
                 type="button"
                 className="diary-crown"
                 aria-label="回到今天"
-                onClick={() => {
-                  // 即使惯性滑行刚好经过今天，也要让两圈都停下。
-                  setReset((n) => n + 1);
-                  onSelect(today);
-                }}
+                onClick={() => jumpTo(today)}
               >
                 <span aria-hidden="true" />
               </button>
