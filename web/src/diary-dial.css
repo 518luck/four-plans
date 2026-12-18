@@ -18,7 +18,6 @@
   --brass-shadow: light-dark(#895d30, #90683c);
   --brass: light-dark(#ab7434, #d2a669);
   --brass-light: light-dark(#e2b674, #f9dba6);
-  --watch-steel: light-dark(#78818a, #929fa7);
   --tilt: 0deg;
   position: absolute;
   inset: 0;
@@ -163,10 +162,34 @@
   background: var(--surface-muted);
   border-radius: 50%;
 }
+@keyframes diary-spring {
+  from {
+    scale: 0.91;
+  }
+  to {
+    scale: 1.05;
+  }
+}
+@keyframes diary-balance {
+  from {
+    rotate: -42deg;
+  }
+  to {
+    rotate: 42deg;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .watch-spring {
+    animation: diary-spring 640ms ease-in-out infinite alternate;
+  }
+  .watch-balance {
+    animation: diary-balance 640ms ease-in-out infinite alternate;
+  }
+}
 @media (width > 1050px) {
   .diary-dial {
-    width: clamp(106px, 15.6dvh, 132px);
-    aspect-ratio: 132 / 628;
+    width: clamp(173px, 25.5dvh, 216px);
+    aspect-ratio: 216 / 628;
   }
   .watch-ring[data-ring="月"] .dial-numbers {
     position: absolute;
@@ -178,25 +201,25 @@
     );
   }
   .watch-movement {
-    mask-image: linear-gradient(transparent 5%, black 15% 85%, transparent);
+    mask-image: linear-gradient(transparent 3%, black 11% 89%, transparent);
   }
   .watch-ring {
-    --orbit: calc(939 / 132 * 100cqw);
+    --orbit: calc(939 / 216 * 100cqw);
   }
   .watch-ring[data-ring="月"] {
-    --orbit: calc(881 / 132 * 100cqw);
-    clip-path: circle(calc(916 / 132 * 100cqw) at calc(-850 / 132 * 100%) 50%);
+    --orbit: calc(881 / 216 * 100cqw);
+    clip-path: circle(calc(916 / 216 * 100cqw) at calc(-766 / 216 * 100%) 50%);
   }
   .diary-dial-value {
-    left: calc(-850 / 132 * 100%);
-    width: 30cqw;
-    font-size: 12cqw;
+    left: calc(-766 / 216 * 100%);
+    width: 18.4cqw;
+    font-size: 7.3cqw;
   }
   .diary-dial-value[aria-pressed="true"] {
-    font-size: 15cqw;
+    font-size: 9.2cqw;
   }
   .diary-dial-value[data-filled="true"][aria-pressed="false"]::after {
-    width: 3cqw;
+    width: 1.85cqw;
   }
 }
 @media (max-width: 1050px) {

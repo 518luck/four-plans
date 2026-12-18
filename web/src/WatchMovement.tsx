@@ -1,36 +1,5 @@
 import { memo, useId } from "react";
-
-function Gear({ small, metal }: { small: boolean; metal: string }) {
-  const r = small ? 8 : 16;
-  // 两轮齿距一致，小轮半径减半，反向转速加倍。
-  const toothWidth = Math.PI * 0.8;
-  return (
-    <g stroke={metal}>
-      <circle r={r + 1} fill="var(--workspace-background)" stroke="none" />
-      <g style={{ rotate: `calc(var(--turn) * ${small ? -4 : 2})` }}>
-        <circle r={r} strokeWidth="3" strokeDasharray={toothWidth} />
-        <circle r={r - 2} strokeWidth="2" />
-        {Array.from({ length: small ? 5 : 6 }, (_, i) => (
-          <path
-            key={i}
-            transform={`rotate(${i * (small ? 72 : 60)})`}
-            d={`M2 0H${r - 2}`}
-            stroke={small ? metal : "var(--brass)"}
-            strokeWidth={small ? 1.3 : 1.8}
-          />
-        ))}
-      </g>
-      {!small && <circle r="11.5" strokeWidth=".7" opacity=".7" />}
-      <circle
-        r={small ? 3 : 5}
-        fill="var(--workspace-background)"
-        strokeWidth="1.6"
-      />
-      <circle r={small ? 1 : 2.6} fill={metal} stroke="none" />
-      {!small && <path d="M-2 1L2 -1" stroke="var(--workspace-background)" />}
-    </g>
-  );
-}
+import DiaryMovement from "./DiaryMovement";
 
 export default memo(function WatchMovement({
   desktop,
@@ -51,7 +20,7 @@ export default memo(function WatchMovement({
   return (
     <svg
       className="watch-movement"
-      viewBox={desktop ? "0 -314 132 628" : "0 -314 330 628"}
+      viewBox={desktop ? "-84 -314 216 628" : "0 -314 330 628"}
       aria-hidden="true"
       fill="none"
       stroke="currentColor"
@@ -93,22 +62,7 @@ export default memo(function WatchMovement({
           })}
         </g>
       </g>
-      {!byDay &&
-        [-1, 1].map((side) => (
-          <g
-            key={side}
-            transform={
-              desktop
-                ? `translate(19 ${side * 216}) scale(.9 ${side * 0.9})`
-                : `translate(85 ${side * 65}) scale(1.32 ${side * 1.32})`
-            }
-          >
-            <Gear small={false} metal={brass} />
-            <g transform="translate(-10 21.82)">
-              <Gear small metal="var(--watch-steel)" />
-            </g>
-          </g>
-        ))}
+      {!byDay && <DiaryMovement desktop={desktop} />}
       <g transform={`translate(${tip} 0) scale(${size})`}>
         <path
           d="M-16 0L-6 -5H1V5H-6Z"
