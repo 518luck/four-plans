@@ -85,32 +85,80 @@
   overscroll-behavior-y: auto;
 }
 
-.blog-outline {
-  margin: 4px 0 10px 18px;
-  border-inline-start: 1px solid var(--sidebar-edge);
+.blog-writing {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--workspace-gutter);
 }
-
-.blog-outline button {
-  display: block;
-  width: 100%;
-  padding: 6px 6px 6px 0;
+.blog-writing > form {
+  min-width: 0;
+  flex: 1;
+}
+.blog-outline {
+  position: sticky;
+  top: 24px;
+  flex: 0 0 clamp(175px, 18vw, 280px);
+  min-width: 0;
+  font-size: 14px;
+}
+.blog-outline[data-hidden] {
+  flex-basis: 24px;
+}
+.blog-outline-header {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-height: 36px;
+}
+.blog-outline-header strong {
+  margin: 0 6px 0 26px;
+  font-weight: 600;
+}
+.blog-outline-list {
+  margin-top: 6px;
+  padding-left: 6px;
+  border-left: 2px solid var(--border);
+  max-height: calc(100dvh - 210px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+.blog-outline-row {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  color: var(--secondary);
+}
+.blog-outline-row button {
   text-align: left;
-  font-size: 12px;
-  line-height: 1.5;
   overflow-wrap: anywhere;
-  color: var(--muted);
+  line-height: 1.5;
+  padding-block: 4px;
   cursor: pointer;
 }
-
-.blog-outline button:is(:hover, :focus-visible, [aria-current]) {
-  color: var(--foreground);
-  background: var(--surface-muted);
-  border-radius: 0 6px 6px 0;
+.blog-outline-row button[aria-expanded] {
+  display: grid;
+  place-items: center;
+  align-self: start;
+  height: 29px;
+  color: var(--muted);
 }
-
-.blog-outline button[aria-current] {
-  box-shadow: inset 2px 0 currentColor;
+.blog-outline-row button:is(:hover, :focus-visible, [aria-current]) {
+  color: var(--foreground);
+}
+.blog-outline-row:has([aria-current]) {
   font-weight: 600;
+  position: relative;
+}
+.blog-outline-row:has([aria-current])::before {
+  content: "";
+  position: absolute;
+  inset: 0 auto 0 -6px;
+  width: 2px;
+  background: var(--foreground);
+}
+@media (max-width: 900px) {
+  .blog-outline {
+    display: none;
+  }
 }
 
 .blog-editor-form .ProseMirror > :is(h1, h2, h3, h4, h5, h6) {

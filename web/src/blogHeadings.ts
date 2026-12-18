@@ -49,3 +49,21 @@ export function selectedHeading(
   );
   if (matches.length === selection.count) return matches[selection.ordinal];
 }
+
+// 跨级标题挂在最近的较浅标题下，折叠时保留原文的跳转位置。
+export function outlineRows(headings: Heading[]) {
+  const parents: { level: number; key: string }[] = [];
+  const counts = new Map<string, number>();
+  return headings.map((heading, i) => {
+    while (parents.length && parents.at(-1)!.level >= heading.level)
+      parents.pop();
+    const name = heading.level + ":" + heading.label;
+    const ordinal = counts.get(name) ?? 0;
+    counts.set(name, ordinal + 1);
+    const key = ordinal + ":" + name;
+    const ancestors = parents.map((p) => p.key);
+    const branch = headings[i + 1]?.level > heading.level;
+    if (branch) parents.push({ level: heading.level, key });
+    return { heading, key, ancestors, branch };
+  });
+}

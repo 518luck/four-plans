@@ -1,9 +1,18 @@
+import {
+  ChevronRight,
+  Eye,
+  EyeOff,
+  ListCollapse,
+  ListTree,
+} from "lucide-react";
+import { Button } from "@/components/ui/button";
 import { EditorView } from "@codemirror/view";
 import { useEffect, useMemo, useState } from "react";
 import {
   blogHeadings,
   headingSelection,
   selectedHeading,
+  outlineRows,
 } from "./blogHeadings";
 
 export default function BlogOutline({
@@ -21,8 +30,12 @@ export default function BlogOutline({
   useEffect(() => {
     if (selection && !active) setSelection(null);
   }, [selection, active]);
+  const rows = useMemo(() => outlineRows(headings), [headings]);
+  const [hidden, setHidden] = useState(false);
+  const [folded, setFolded] = useState(new Set<string>());
+  const branches = rows.filter((row) => row.branch);
+  const allFolded = branches.every((row) => folded.has(row.key));
   if (!headings.length) return null;
-  const base = Math.min(...headings.map((h) => h.level));
 
   function jump(item: (typeof headings)[number]) {
     const { index, from } = item;
@@ -53,19 +66,84 @@ export default function BlogOutline({
   }
 
   return (
-    <nav aria-label="文章目录" className="blog-outline">
-      {headings.map((h) => (
-        <button
-          key={h.index}
+    <nav
+      aria-label="文章大纲"
+      className="blog-outline"
+      data-hidden={hidden || undefined}
+    >
+      <div className="blog-outline-header">
+        {!hidden && <strong>大纲</strong>}
+        <Button
           type="button"
-          title={h.label}
-          aria-current={active === h ? "location" : undefined}
-          style={{ paddingInlineStart: 10 + (h.level - base) * 12 }}
-          onClick={() => jump(h)}
+          variant="ghost"
+          size="icon-xs"
+          title={hidden ? "显示大纲" : "隐藏大纲"}
+          aria-label={hidden ? "显示大纲" : "隐藏大纲"}
+          onClick={() => setHidden(!hidden)}
         >
-          {h.label}
-        </button>
-      ))}
+          {hidden ? <EyeOff /> : <Eye />}
+        </Button>
+        {!hidden && branches.length > 0 && (
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            title={allFolded ? "全部展开" : "全部折叠"}
+            aria-label={allFolded ? "全部展开" : "全部折叠"}
+            onClick={() =>
+              setFolded(
+                new Set(allFolded ? [] : branches.map((row) => row.key)),
+              )
+            }
+          >
+            {allFolded ? <ListTree /> : <ListCollapse />}
+          </Button>
+        )}
+      </div>
+      {!hidden && (
+        <div className="blog-outline-list">
+          {rows.map(({ heading, key, ancestors, branch }) => {
+            if (ancestors.some((id) => folded.has(id))) return null;
+            const closed = folded.has(key);
+            return (
+              <div
+                key={key}
+                className="blog-outline-row"
+                style={{ paddingInlineStart: ancestors.length * 16 }}
+              >
+                {branch ? (
+                  <button
+                    type="button"
+                    aria-label={(closed ? "展开" : "折叠") + heading.label}
+                    aria-expanded={!closed}
+                    onClick={() => {
+                      const next = new Set(folded);
+                      if (closed) next.delete(key);
+                      else next.add(key);
+                      setFolded(next);
+                    }}
+                  >
+                    <ChevronRight
+                      size={14}
+                      className={closed ? "" : "rotate-90"}
+                    />
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="button"
+                  title={heading.label}
+                  aria-current={active === heading ? "location" : undefined}
+                  onClick={() => jump(heading)}
+                >
+                  {heading.label}
+                </button>
+              </div>
+            );
+          })}
+        </div>
+      )}
     </nav>
   );
 }

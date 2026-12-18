@@ -43,7 +43,6 @@ export default function BlogLibrary({
   posts,
   selected,
   current,
-  creating,
   navigation,
   busy,
   searching,
@@ -52,13 +51,11 @@ export default function BlogLibrary({
   onSelect,
   onRefresh,
   onUnauthorized,
-  outline,
 }: {
   folders: BlogFolder[];
   posts: BlogSummary[];
   selected: number | null;
   current?: number;
-  creating: boolean;
   navigation: HTMLElement | null;
   busy: boolean;
   searching: boolean;
@@ -67,7 +64,6 @@ export default function BlogLibrary({
   onSelect: (id: number | null, write?: boolean) => void;
   onRefresh: () => void;
   onUnauthorized: () => void;
-  outline: (node: HTMLDivElement | null) => void;
 }) {
   const [panel, setPanel] = useState<Panel | null>(null);
   const [context, setContext] = useState<BlogFolder>();
@@ -262,18 +258,13 @@ export default function BlogLibrary({
     const indent = Math.min(depth * 21, 84);
     return (
       <>
-        {!mobile && creating && selected === parent && (
-          <div ref={outline} style={{ marginLeft: indent }} />
-        )}
         {folders
           .filter((f) => f.parentId === parent)
           .map((f) => {
             const expanded = !collapsed.includes(f.id);
             const hasChildren =
               folders.some((child) => child.parentId === f.id) ||
-              (!mobile &&
-                ((creating && selected === f.id) ||
-                  posts.some((post) => post.folderId === f.id)));
+              (!mobile && posts.some((post) => post.folderId === f.id));
             return (
               <Fragment key={f.id}>
                 <div
@@ -326,29 +317,25 @@ export default function BlogLibrary({
           posts
             .filter((item) => item.folderId === parent)
             .map((item) => (
-              <Fragment key={item.id}>
-                <div
-                  className="blog-tree-row"
-                  data-active={current === item.id || undefined}
-                  style={{ paddingLeft: indent + 24 }}
+              <div
+                key={item.id}
+                className="blog-tree-row"
+                data-active={current === item.id || undefined}
+                style={{ paddingLeft: indent + 24 }}
+              >
+                <button
+                  type="button"
+                  className="blog-tree-label"
+                  disabled={busy}
+                  aria-current={current === item.id ? "page" : undefined}
+                  title={item.title}
+                  onClick={() => openItem(item)}
+                  {...source({ kind: "post", id: item.id })}
                 >
-                  <button
-                    type="button"
-                    className="blog-tree-label"
-                    disabled={busy}
-                    aria-current={current === item.id ? "page" : undefined}
-                    title={item.title}
-                    onClick={() => openItem(item)}
-                    {...source({ kind: "post", id: item.id })}
-                  >
-                    {item.title}
-                  </button>
-                  <div className="blog-tree-actions">{moreMenu(item)}</div>
-                </div>
-                {current === item.id && (
-                  <div ref={outline} style={{ marginLeft: indent }} />
-                )}
-              </Fragment>
+                  {item.title}
+                </button>
+                <div className="blog-tree-actions">{moreMenu(item)}</div>
+              </div>
             ))}
       </>
     );

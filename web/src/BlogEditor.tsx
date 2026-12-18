@@ -19,7 +19,6 @@ export default function BlogEditor({
   folderId,
   onSaved,
   actionsContainer,
-  outlineContainer,
   busy,
   onShowHistory,
   onDelete,
@@ -30,7 +29,6 @@ export default function BlogEditor({
   post: BlogPost | null;
   folderId: number | null;
   onSaved: (saved: BlogPost) => void;
-  outlineContainer: HTMLElement | null;
   actionsContainer: HTMLElement | null;
   busy: boolean;
   onShowHistory: () => void;
@@ -88,91 +86,90 @@ export default function BlogEditor({
   }
   // Making the form inert avoids refocusing the editor after each save.
   return (
-    <form
-      id="blog-editor"
-      inert={saving}
-      ref={setContainer}
-      className="diary-dialog-form blog-editor-form"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save();
-      }}
-    >
-      {container &&
-        outlineContainer &&
-        createPortal(
+    <div className="blog-writing">
+      <form
+        id="blog-editor"
+        inert={saving}
+        ref={setContainer}
+        className="diary-dialog-form blog-editor-form"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void save();
+        }}
+      >
+        <Input
+          aria-label="文章标题"
+          placeholder="文章标题"
+          id="blog-title"
+          name="blog-title"
+          autoComplete="off"
+          className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
+          maxLength={BLOG_TITLE_LIMIT}
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
+        <div className="diary-dialog-body">
           <Suspense fallback={null}>
-            <BlogOutline form={container} markdown={content} />
-          </Suspense>,
-          outlineContainer,
-        )}
-      <Input
-        aria-label="文章标题"
-        placeholder="文章标题"
-        id="blog-title"
-        name="blog-title"
-        autoComplete="off"
-        className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
-        maxLength={BLOG_TITLE_LIMIT}
-        value={title}
-        onChange={(e) => setTitle(e.target.value)}
-      />
-      <div className="diary-dialog-body">
-        <Suspense fallback={null}>
-          <MarkdownEditor
-            markdown={initialMarkdown}
-            label="文章"
-            placeholder="写下你的理解、步骤或例子…"
-            readOnly={false}
-            dialog={container}
-            toolbarContainer={toolbar}
-            hideBlockHandle
-            onInitialized={onInitialized}
-            onChange={setContent}
-          />
-        </Suspense>
-      </div>
-      {actionsContainer &&
-        createPortal(
-          <>
-            {post && (
+            <MarkdownEditor
+              markdown={initialMarkdown}
+              label="文章"
+              placeholder="写下你的理解、步骤或例子…"
+              readOnly={false}
+              dialog={container}
+              toolbarContainer={toolbar}
+              hideBlockHandle
+              onInitialized={onInitialized}
+              onChange={setContent}
+            />
+          </Suspense>
+        </div>
+        {actionsContainer &&
+          createPortal(
+            <>
+              {post && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="历史记录"
+                  className="max-sm:size-8 min-[901px]:ml-6"
+                  disabled={busy}
+                  onClick={onShowHistory}
+                >
+                  <History />
+                  <span className="hidden sm:inline">历史记录</span>
+                </Button>
+              )}
+              <div ref={setToolbar} inert={saving} className="ml-auto" />
               <Button
-                variant="ghost"
+                type="submit"
+                form="blog-editor"
                 size="sm"
-                aria-label="历史记录"
-                className="max-sm:size-8 min-[901px]:ml-6"
-                disabled={busy}
-                onClick={onShowHistory}
+                className="blog-save sm:ml-1"
+                disabled={!canSave}
               >
-                <History />
-                <span className="hidden sm:inline">历史记录</span>
+                {saving ? "保存中" : tooLong ? "正文超限" : "保存"}
               </Button>
-            )}
-            <div ref={setToolbar} inert={saving} className="ml-auto" />
-            <Button
-              type="submit"
-              form="blog-editor"
-              size="sm"
-              className="blog-save sm:ml-1"
-              disabled={!canSave}
-            >
-              {saving ? "保存中" : tooLong ? "正文超限" : "保存"}
-            </Button>
-            {post && (
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label="删除文章"
-                className="ml-1 text-muted-foreground sm:ml-3 hover:text-destructive"
-                disabled={busy}
-                onClick={onDelete}
-              >
-                <Trash2 />
-              </Button>
-            )}
-          </>,
-          actionsContainer,
-        )}
-    </form>
+              {post && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="删除文章"
+                  className="ml-1 text-muted-foreground sm:ml-3 hover:text-destructive"
+                  disabled={busy}
+                  onClick={onDelete}
+                >
+                  <Trash2 />
+                </Button>
+              )}
+            </>,
+            actionsContainer,
+          )}
+      </form>
+      {container && (
+        <Suspense fallback={null}>
+          <BlogOutline form={container} markdown={content} />
+        </Suspense>
+      )}
+    </div>
   );
 }

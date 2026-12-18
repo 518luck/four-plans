@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import {
   blogHeadings,
+  outlineRows,
   headingSelection,
   selectedHeading,
 } from "../src/blogHeadings.ts";
@@ -44,4 +45,27 @@ test("同名标题按层级和出现顺序区分，无法确定原章节时清�
   const after = blogHeadings("# 前言\n## 重复\n### 重复\n## 重复");
   assert.equal(selectedHeading(after, selection), after[3]);
   assert.equal(selectedHeading(after.slice(0, 3), selection), undefined);
+});
+
+test("右侧大纲按实际父级缩进，跨级与同名章节可独立折叠", () => {
+  const headings = blogHeadings(
+    "## 章\n#### 节\n##### 小节\n### 另一节\n## 章\n### 节",
+  );
+  const rows = outlineRows(headings);
+  const [first, child, , , second] = rows;
+  assert.notEqual(first.key, second.key);
+  assert.deepEqual(
+    rows.map((row) => row.ancestors),
+    [[], [first.key], [first.key, child.key], [first.key], [], [second.key]],
+  );
+  assert.deepEqual(
+    rows.filter((row) => row.branch).map((row) => row.heading.index),
+    [0, 1, 4],
+  );
+  assert.deepEqual(
+    rows
+      .filter((row) => !row.ancestors.includes(first.key))
+      .map((row) => row.heading.index),
+    [0, 4, 5],
+  );
 });

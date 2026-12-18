@@ -28,8 +28,6 @@ export default function BlogPage({
   onUnauthorized: () => void;
 }) {
   const top = useRef<HTMLElement>(null);
-  const [outlineContainer, setOutlineContainer] =
-    useState<HTMLDivElement | null>(null);
   const [query, setQuery] = useState("");
   const [folders, setFolders] = useState<BlogFolder[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
@@ -178,7 +176,6 @@ export default function BlogPage({
         posts={posts ?? []}
         selected={selected}
         current={post?.id}
-        creating={creating}
         navigation={navigationContainer}
         busy={busy}
         searching={Boolean(query.trim())}
@@ -187,7 +184,6 @@ export default function BlogPage({
         onSelect={requestLeaveToList}
         onRefresh={() => setRefresh((x) => x + 1)}
         onUnauthorized={onUnauthorized}
-        outline={setOutlineContainer}
       />
       {editing &&
         !loading &&
@@ -254,7 +250,6 @@ export default function BlogPage({
                 folderId={selected}
                 post={post}
                 onInitialized={onInitialized}
-                outlineContainer={loading ? null : outlineContainer}
                 actionsContainer={loading ? null : actionsContainer}
                 busy={busy}
                 onShowHistory={() => setHistoryOpen(true)}
