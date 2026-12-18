@@ -4,7 +4,7 @@
 
 ## 健康科普私人书库
 
-`pnpm dev`、`pnpm start` 和 `pnpm --dir cloudflare run deploy` 启动前运行[书库准备脚本](../web/scripts/prepareHealthBooks.mjs)。首次在干净的工作区运行需要访问 WHO 和国家卫健委。脚本只补缺失的书目。已有 `cloudflare/health-originals/books.json` 时复用项目文件。可单独执行 `node web/scripts/prepareHealthBooks.mjs` 检查或补齐。需要在另一台主机部署相同版本时，可私下复制这份文件。
+`pnpm dev`、`pnpm start` 和 `pnpm --dir cloudflare run deploy` 启动前运行[书库准备脚本](../web/scripts/prepareHealthBooks.mjs)。首次在干净的工作区运行需要访问 WHO 和国家卫健委。脚本复用 `cloudflare/health-originals/books.json` 中通过校验的原文，只补下载缺失或损坏的书目。目录缩减时移除旧网址。文件无法解析、下载失败或新内容不合格时停止，保留原文件。可单独执行 `node web/scripts/prepareHealthBooks.mjs` 检查或补齐。需要在另一台主机部署相同版本时，可私下复制这份文件。
 
 书库文件由 Git 忽略，只在打包 Worker 时编入服务端。公开仓库和前端构建产物不含这些原文。自动部署在独立的部署任务中从原站生成书库，若准备失败则停止发布，保留现有部署。测试使用[简短样例](../cloudflare/test/health-books.json)，不访问原站。发布检查验证未登录访问私人书库、最新入库、分类目录和文章正文均返回 401。
 

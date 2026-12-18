@@ -30,7 +30,7 @@
 
 [迁移 0061](../../cloudflare/migrations/0061_health_reviews.sql) 删除仅含原北京市卫健委自动收录内容的旧表，清空同步时间，新建 `health_reviews`。不改个人健康记录、站内解读或机构延伸阅读。综述全文摘要只存于当前部署的 D1，不写入仓库或浏览器持久存储。
 
-[书库准备脚本](../../web/scripts/prepareHealthBooks.mjs)按专题目录中的原始地址去重，把 16 篇 WHO 中文原文和国家卫健委整本《释义》写入项目的私有文件 `cloudflare/health-originals/books.json`。[文章提取](../../web/src/healthBooks.ts)保留标题、日期、列表、表格和问答顺序。[《释义》文本提取](../../web/scripts/healthHandbook.ts)用 PDF.js 合并换行、去掉页码，保留正文、条号和参考文献。WHO 原文显示来源、日期及原网址，参见[网站版权说明](https://www.who.int/zh/about/policies/copyright)。
+[书库准备脚本](../../web/scripts/prepareHealthBooks.mjs)按专题目录中的原始地址去重，把 16 篇 WHO 中文原文和国家卫健委整本《释义》写入项目的私有文件 `cloudflare/health-originals/books.json`。[打包前检查](../../web/test/health-books.test.mjs)覆盖复用和下载两条路径。文章须有标题、日期和各节正文，《释义》段落须有文字且条号按 1 至 66 排列。只补齐缺失或损坏的书目，全部通过后按当前目录写入，已移除的地址不会打包。[文章提取](../../web/src/healthBooks.ts)保留标题、日期、列表、表格和问答顺序。[《释义》文本提取](../../web/scripts/healthHandbook.ts)用 PDF.js 合并换行、去掉页码，保留正文、条号和参考文献。WHO 原文显示来源、日期及原网址，参见[网站版权说明](https://www.who.int/zh/about/policies/copyright)。
 
 [Worker](../../cloudflare/src/index.ts)通过包内导入 `#health-books` 把正文编入服务端，登录后提供整套书库。[原文阅读器](../../web/src/healthPublication.tsx)在进入每日健康时一次载入，仅在当前应用运行期间复用。不向浏览器存储读写书库，点击条目无需联网或解析 PDF。换设备登录同一部署即可使用同一份资料。首次打开应用仍需连接自己的服务。若载入失败，打开文章时重试。CDC 英文原文由浏览器直接读取，NIMH 英文原文通过 [Worker 的固定地址](../../cloudflare/src/health.ts)读取。阅读器重建文字和排版，不挂载原站的脚本、图片、嵌入内容或跳转链接。
 
@@ -58,6 +58,8 @@
 ## 存储与接口
 
 [共享类型和选项](../../shared/health.ts) 由表单和 [healthRoute](../../cloudflare/src/health.ts) 使用。[Worker](../../cloudflare/src/index.ts) 先校验会话，再访问 [0056 迁移](../../cloudflare/migrations/0056_health_records.sql) 创建的独立表 `health_records`。[0057 迁移](../../cloudflare/migrations/0057_health_dimensions.sql) 重建表以扩展类型约束，逐行保留 ID、版本和记录内容，并重建日期索引与单日睡眠唯一索引。日期、时分、类型、版本和 ID 单独存储，分类字段经校验后以 JSON 保存。健康记录不进入计划导出、聊天或多云记忆。公开的服务探活接口 `GET /api/health` 保持独立。
+
+0057 重建表时可能复用之前已删除的尾部 ID。[0058 迁移](../../cloudflare/migrations/0058_health_record_versions.sql)给现有版本加上迁移时的毫秒时间戳，新记录以创建时的毫秒时间戳为初始版本，编辑仍递增 1。旧页面持有的版本号应触发 409，重新打开记录后可正常操作。迁移不改 ID 和正文。
 
 | 方法与路径 | 行为 |
 | --- | --- |

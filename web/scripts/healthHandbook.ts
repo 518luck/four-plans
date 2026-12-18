@@ -10,6 +10,19 @@ export interface Paragraph {
   entry?: number;
 }
 
+export function isCompleteHandbook(paragraphs: Paragraph[]) {
+  if (!Array.isArray(paragraphs)) return false;
+  let count = 0;
+  for (const paragraph of paragraphs) {
+    if (typeof paragraph?.text !== "string" || !paragraph.text.trim())
+      return false;
+    if (paragraph.entry === undefined) continue;
+    count++;
+    if (paragraph.entry !== count) return false;
+  }
+  return count === 66;
+}
+
 // 2024 年版的正文左边距为 90pt，首行缩进到 114pt 或 117pt。
 // 同页可能有多个条目，按原条号定位，跨页的自然段仍连在一起。
 export function handbookParagraphs(pages: Line[][]) {
@@ -37,7 +50,8 @@ export function handbookParagraphs(pages: Line[][]) {
       }
     }
   }
-  if (next !== 67) throw new Error("无法识别《释义》的全部条目");
+  if (!isCompleteHandbook(paragraphs))
+    throw new Error("无法识别《释义》的全部条目");
   return paragraphs;
 }
 
