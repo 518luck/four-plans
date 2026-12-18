@@ -314,9 +314,9 @@ export default function FlagDialog({
                       <DiaryGallery
                         forReference
                         active
-                        month={month}
+                        filter={month}
                         today={beijingDate()}
-                        onMonth={setMonth}
+                        onFilter={setMonth}
                         onOpen={(entry) => {
                           setDiary(null);
                           void save({ diaryId: entry.id });

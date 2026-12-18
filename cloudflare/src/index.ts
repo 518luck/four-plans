@@ -25,6 +25,7 @@ import {
   createPersonalDiary,
   diaryDate,
   listPersonalDiaryPage,
+  listPersonalDiaryDates,
   loadPersonalDiary,
   saveMascotDiaryNote,
   savePersonalDiary,
@@ -799,6 +800,9 @@ async function api(
       await deleteBlogPost(db, id, integer(version));
       return new Response(null, { status: 204 });
     }
+  }
+  if (path === "/api/diary/dates" && request.method === "GET") {
+    return json(await listPersonalDiaryDates(db, now));
   }
   if (path === "/api/diary/entries" && request.method === "GET") {
     return json(await listPersonalDiaryPage(db, url.searchParams, now));

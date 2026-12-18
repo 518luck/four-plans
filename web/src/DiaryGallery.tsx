@@ -7,6 +7,7 @@ import { Plus } from "lucide-react";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
 import type { DiaryCardPage, PersonalDiaryCard } from "../../shared/contracts";
 import { ApiError, request } from "./api";
+import DiaryDateDial from "./DiaryDateDial";
 import DatePicker from "./DatePicker";
 
 const previewOptions: MarkdownToJSX.Options = {
@@ -65,9 +66,9 @@ type Props = {
   title?: string;
   forReference?: boolean;
   today: string;
-  month: string | null;
+  filter: string | null;
   active: boolean;
-  onMonth: (month: string | null) => void;
+  onFilter: (filter: string | null) => void;
   onOpen: (card: PersonalDiaryCard) => void;
   onWrite: () => void;
   onUnauthorized: () => void;
@@ -184,28 +185,36 @@ export default function DiaryGallery({
   title,
   forReference,
   today,
-  month,
+  filter,
   active,
-  onMonth,
+  onFilter,
   onOpen,
   onWrite,
   onUnauthorized,
 }: Props) {
   const previewPrefix = useId();
-  const results = useDiaryCards({ active, month, onUnauthorized });
+  const date = filter?.length === 10 ? filter : undefined;
+  const month = filter?.slice(0, 7) ?? null;
+  const future = !!filter && filter > today;
+  const results = useDiaryCards({
+    active: active && !future,
+    month: date ? null : month,
+    date,
+    onUnauthorized,
+  });
   const { page, loading, error } = results;
   const currentMonth = today.slice(0, 7);
   const groups = useMemo(
     () => groupCards(page?.cards ?? [], today, month),
     [page?.cards, today, month],
   );
-  const empty = page?.cards.length === 0 && !error;
+  const empty = future || (page?.cards.length === 0 && !error);
 
-  function changeMonth(value: string | null) {
-    const nextMonth = value || null;
-    if (nextMonth === month) return;
+  function changeFilter(value: string | null) {
+    const next = value || null;
+    if (next === filter) return;
     results.reset();
-    onMonth(nextMonth);
+    onFilter(next);
   }
 
   return (
@@ -221,14 +230,14 @@ export default function DiaryGallery({
             required={false}
             value={month ?? ""}
             max={currentMonth}
-            onChange={changeMonth}
+            onChange={changeFilter}
           />
           {month && (
             <Button
               variant="outline"
               type="button"
               aria-label="全部日记"
-              onClick={() => changeMonth(null)}
+              onClick={() => changeFilter(null)}
             >
               <span>
                 全部<span className="max-[350px]:hidden">日记</span>
@@ -240,75 +249,114 @@ export default function DiaryGallery({
           </Button>
         </div>
       </header>
-      {loading && !page && <PageLoading>正在读取日记…</PageLoading>}
-      {empty && forReference && (
-        <p className="mascot-diary-status">
-          {month
-            ? "这个月还没有日记。"
-            : "还没有日记，写下达成目标的这一天吧。"}
-        </p>
-      )}
-      {empty && !forReference && (
-        <section
-          className="diary-gallery-group"
-          aria-labelledby="diary-empty-heading"
-        >
-          <h2 id="diary-empty-heading">
-            {month ? monthLabel(month) : "最近 7 天"}
-          </h2>
-          <ul className="diary-gallery-grid">
-            <li>
-              <div
-                className="diary-gallery-preview diary-markdown"
-                aria-hidden="true"
+      <div className={forReference ? undefined : "diary-archive"}>
+        {!forReference && (
+          <DiaryDateDial
+            filter={filter}
+            today={today}
+            active={active}
+            onSelect={changeFilter}
+            onUnauthorized={onUnauthorized}
+          />
+        )}
+        <div className={forReference ? undefined : "diary-results"}>
+          {date && (
+            <div className="mb-3 flex items-center gap-3">
+              <h2 className="font-semibold">
+                {monthLabel(date.slice(0, 7))} {Number(date.slice(8))} 日
+              </h2>
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                onClick={() => changeFilter(month)}
               >
-                <DiaryPreview content={sampleNote} />
-              </div>
-              <div className="diary-gallery-caption">
-                <span>Markdown 排版示例</span>
-                <small>
-                  行首输入 <code>#</code> 加空格，生成标题
-                </small>
-              </div>
-            </li>
-          </ul>
-        </section>
-      )}
-      {Array.from(groups, ([label, cards]) => (
-        <section className="diary-gallery-group" key={label} aria-label={label}>
-          <h2>{label}</h2>
-          <ul className="diary-gallery-grid">
-            {cards.map((card) => {
-              const { id, date, preview } = card;
-              const previewId = `${previewPrefix}-${id}`;
-              return (
-                <li key={id} className="diary-gallery-card">
+                查看整月
+              </Button>
+            </div>
+          )}
+          {!future && loading && !page && (
+            <PageLoading>正在读取日记…</PageLoading>
+          )}
+          {empty && forReference && (
+            <p className="mascot-diary-status">
+              {month
+                ? "这个月还没有日记。"
+                : "还没有日记，写下达成目标的这一天吧。"}
+            </p>
+          )}
+          {empty && !forReference && filter && (
+            <p className="mascot-diary-status">
+              {date
+                ? "这一天还没有日记。"
+                : monthLabel(filter) + "还没有日记。"}
+            </p>
+          )}
+          {empty && !forReference && !filter && (
+            <section
+              className="diary-gallery-group"
+              aria-labelledby="diary-empty-heading"
+            >
+              <h2 id="diary-empty-heading">最近 7 天</h2>
+              <ul className="diary-gallery-grid">
+                <li>
                   <div
-                    id={previewId}
                     className="diary-gallery-preview diary-markdown"
-                    inert
+                    aria-hidden="true"
                   >
-                    <DiaryPreview content={preview} />
+                    <DiaryPreview content={sampleNote} />
                   </div>
-                  <Button
-                    variant="ghost"
-                    type="button"
-                    className="diary-gallery-caption"
-                    aria-describedby={previewId}
-                    onClick={() => onOpen(card)}
-                  >
-                    <time dateTime={date} title={date}>
-                      {date === today ? "今天 · " : ""}
-                      {dateLabel(date, true)}
-                    </time>
-                  </Button>
+                  <div className="diary-gallery-caption">
+                    <span>Markdown 排版示例</span>
+                    <small>
+                      行首输入 <code>#</code> 加空格，生成标题
+                    </small>
+                  </div>
                 </li>
-              );
-            })}
-          </ul>
-        </section>
-      ))}
-      <DiaryPaging results={results} />
+              </ul>
+            </section>
+          )}
+          {Array.from(groups, ([label, cards]) => (
+            <section
+              className="diary-gallery-group"
+              key={label}
+              aria-label={label}
+            >
+              {!date && <h2>{label}</h2>}
+              <ul className="diary-gallery-grid">
+                {cards.map((card) => {
+                  const { id, date, preview } = card;
+                  const previewId = `${previewPrefix}-${id}`;
+                  return (
+                    <li key={id} className="diary-gallery-card">
+                      <div
+                        id={previewId}
+                        className="diary-gallery-preview diary-markdown"
+                        inert
+                      >
+                        <DiaryPreview content={preview} />
+                      </div>
+                      <Button
+                        variant="ghost"
+                        type="button"
+                        className="diary-gallery-caption"
+                        aria-describedby={previewId}
+                        onClick={() => onOpen(card)}
+                      >
+                        <time dateTime={date} title={date}>
+                          {date === today ? "今天 · " : ""}
+                          {dateLabel(date, true)}
+                        </time>
+                      </Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+          {!future && <DiaryPaging results={results} />}
+        </div>
+      </div>
     </>
   );
 }

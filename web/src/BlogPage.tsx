@@ -31,7 +31,6 @@ export default function BlogPage({
   const top = useRef<HTMLElement>(null);
   const [outlineContainer, setOutlineContainer] =
     useState<HTMLDivElement | null>(null);
-  const [archiveDate, setArchiveDate] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [posts, setPosts] = useState<BlogSummary[] | null>(null);
   const [post, setPost] = useState<BlogPost | null>(null);
@@ -92,7 +91,6 @@ export default function BlogPage({
   }
 
   function afterSave(saved: BlogPost, restore = false) {
-    setArchiveDate(null);
     setQuery("");
     if (restore) show(saved);
     else {
@@ -283,12 +281,6 @@ export default function BlogPage({
       ) : posts.length ? (
         <BlogTimeline
           posts={posts}
-          archiveDate={archiveDate}
-          onArchiveDate={(value) => {
-            setArchiveDate(value);
-            if (top.current && top.current.getBoundingClientRect().top < 0)
-              top.current.scrollIntoView();
-          }}
           searching={Boolean(query.trim())}
           onOpen={requestOpen}
         />

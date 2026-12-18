@@ -1,6 +1,7 @@
 import {
   DIARY_NOTE_LIMIT,
   type DiaryCardPage,
+  type DiaryDateCount,
   type DiaryNote,
   type PersonalDiaryCard,
   type PersonalDiaryNote,
@@ -53,6 +54,18 @@ function readDiaryCursor(before: string | null, now: Date) {
   const id = Number(match[2]);
   if (!Number.isSafeInteger(id) || id < 1) return bad("日记分页位置无效");
   return { date: diaryDate(match[1], now), id };
+}
+
+export async function listPersonalDiaryDates(db: DB, now: Date) {
+  const { results } = await db
+    .prepare(
+      `SELECT date, COUNT(*) AS count FROM personal_diary_entries
+     WHERE date <= ? AND ${trimmedDiaryContent} <> ''
+     GROUP BY date ORDER BY date DESC`,
+    )
+    .bind(beijingDate(now))
+    .all<DiaryDateCount>();
+  return results;
 }
 
 export async function listPersonalDiaryPage(

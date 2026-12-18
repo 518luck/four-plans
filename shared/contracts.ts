@@ -454,6 +454,11 @@ export interface PersonalDiaryCard extends DiaryCard {
   id: number;
 }
 
+export interface DiaryDateCount {
+  date: string;
+  count: number;
+}
+
 export interface DiaryCardPage {
   cards: PersonalDiaryCard[];
   nextBefore: string | null;

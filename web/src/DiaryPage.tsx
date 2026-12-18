@@ -206,7 +206,7 @@ export default function DiaryPage(props: Props) {
       : null,
   );
   const [month, setMonth] = useState(currentDay.slice(0, 7));
-  const [galleryMonth, setGalleryMonth] = useState<string | null>(null);
+  const [galleryFilter, setGalleryFilter] = useState<string | null>(null);
   const [galleryRevision, setGalleryRevision] = useState(0);
   const [dialog, setDialog] = useState<HTMLDivElement | null>(null);
   const creating = entry === "new";
@@ -266,7 +266,7 @@ export default function DiaryPage(props: Props) {
     if (!saved) return;
     if (personal) {
       setGalleryRevision((value) => value + 1);
-      setGalleryMonth((value) => value && date.slice(0, 7));
+      setGalleryFilter((value) => value && date.slice(0, value.length));
     }
     closeEditor("id" in saved ? saved : undefined);
   }
@@ -511,10 +511,10 @@ export default function DiaryPage(props: Props) {
           <DiaryGallery
             key={galleryRevision}
             title={title}
-            month={galleryMonth}
+            filter={galleryFilter}
             today={currentDay}
             active={active}
-            onMonth={setGalleryMonth}
+            onFilter={setGalleryFilter}
             onOpen={openDiary}
             onWrite={() => openDiary("new")}
             onUnauthorized={onUnauthorized}

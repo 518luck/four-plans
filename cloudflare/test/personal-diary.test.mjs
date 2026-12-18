@@ -28,6 +28,7 @@ function create(f, date, content) {
 test("personal diary saves and edits multiple entries on the same date independently", async (t) => {
   const f = await fixture(t);
   assert.equal((await f.send("GET", gallery)).status, 401);
+  assert.equal((await f.send("GET", diary + "/dates")).status, 401);
   assert.equal((await f.send("GET", diary + "/1")).status, 401);
   assert.equal(
     (await f.send("POST", diary, { date: today, content: "日记" })).status,
@@ -166,6 +167,11 @@ test("personal diary pages across same-date entries and applies the month filter
         .bind(index + 1, date, `# 第 ${index + 1} 篇\n\n今天的记录`),
     ),
   );
+  assert.deepEqual(await json(f, "GET", diary + "/dates"), [
+    { date: today, count: 33 },
+    { date: "2026-10-12", count: 1 },
+    { date: "2026-09-30", count: 1 },
+  ]);
   const newestIds = dates.map((_, index) => index + 1).reverse();
   const first = await json(f, "GET", gallery);
   assert.deepEqual(
@@ -276,6 +282,9 @@ test("blank drafts create no diary and cleared entries stay out of the gallery",
     date: today,
     version: original.version,
   });
+  assert.deepEqual(await json(f, "GET", diary + "/dates"), [
+    { date: today, count: 1 },
+  ]);
   const visible = await json(f, "GET", gallery);
   assert.deepEqual(
     visible.cards.map(({ id }) => id),
