@@ -16,6 +16,8 @@ import { ApiError, request } from "./api";
 import type { DiaryDateCount } from "../../shared/contracts";
 import "./diary-dial.css";
 
+const glideMs = 170;
+
 function DialRing({
   desktop,
   unit,
@@ -52,8 +54,15 @@ function DialRing({
     frame: 0,
     last: 0,
     snap: 0,
+    gliding: false,
   });
-  const drag = useRef({ start: 0, origin: 0, moved: false });
+  const drag = useRef({
+    start: 0,
+    origin: 0,
+    moved: false,
+    braking: false,
+    samples: [] as { time: number; value: number }[],
+  });
   const select = useRef(onSelect);
   useLayoutEffect(() => {
     select.current = onSelect;
@@ -70,6 +79,8 @@ function DialRing({
     cancelAnimationFrame(m.frame);
     clearTimeout(m.snap);
     m.frame = 0;
+    m.gliding = false;
+    m.target = m.value;
   }
   function renderTurn(next: number) {
     const m = motion.current;
@@ -87,9 +98,10 @@ function DialRing({
       select.current(valueAt(m.selected));
     }
   }
-  function animate(target: number) {
+  function animate(target: number, glide = false) {
     const m = motion.current;
     m.target = target;
+    m.gliding = glide;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
       renderTurn(target);
       return;
@@ -104,8 +116,10 @@ function DialRing({
       const next =
         Math.abs(remaining) < 0.002
           ? m.target
-          : m.value + remaining * (1 - Math.exp(-dt / 58));
+          : m.value +
+            remaining * (1 - Math.exp(-dt / (m.gliding ? glideMs : 58)));
       m.frame = next === m.target ? 0 : requestAnimationFrame(tick);
+      if (!m.frame) m.gliding = false;
       renderTurn(next);
     }
     m.frame = requestAnimationFrame(tick);
@@ -121,6 +135,7 @@ function DialRing({
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || !e.deltaY) return;
       e.preventDefault();
+      if (m.gliding) stop();
       const pixels =
         e.deltaY *
         (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? el.clientHeight : 1);
@@ -147,7 +162,11 @@ function DialRing({
       }
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
+        const braking = motion.current.gliding;
+        if (braking) stop();
         drag.current = {
+          braking,
+          samples: [{ time: e.timeStamp, value: motion.current.value }],
           start: axis(e),
           origin: motion.current.value,
           moved: false,
@@ -174,17 +193,48 @@ function DialRing({
           state.origin +
           distance /
             (Math.max(el.clientWidth, el.clientHeight) * (byDay ? 0.08 : 0.13));
+        state.samples.push({ time: e.timeStamp, value: target });
+        while (
+          state.samples.length > 2 &&
+          state.samples[1].time < e.timeStamp - 80
+        )
+          state.samples.shift();
         motion.current.target = target;
         renderTurn(target);
       }}
+      onPointerUp={(e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        const { moved, braking, samples } = drag.current;
+        if (!moved && !braking) return;
+        e.currentTarget.removeAttribute("data-dragging");
+        const value = motion.current.value;
+        const first = samples[0],
+          last = samples[samples.length - 1];
+        // 用松手前一小段的平均速度推算滑行距离。停住再松手只对齐刻度。
+        const speed =
+          (value - first.value) / Math.max(16, e.timeStamp - first.time);
+        const glide =
+          e.timeStamp - last.time < 65 &&
+          Math.abs(speed) > 0.005 &&
+          !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        const limit = byDay ? 6 : 4;
+        const extra = glide
+          ? Math.max(-limit, Math.min(limit, speed * glideMs))
+          : 0;
+        animate(Math.round(value + extra), glide);
+      }}
       onLostPointerCapture={(e) => {
-        if (e.target === e.currentTarget && drag.current.moved) {
+        if (
+          e.target === e.currentTarget &&
+          e.currentTarget.hasAttribute("data-dragging")
+        ) {
           e.currentTarget.removeAttribute("data-dragging");
           animate(Math.round(motion.current.value));
         }
       }}
       onClickCapture={(e) => {
-        if (e.detail && drag.current.moved) e.stopPropagation();
+        if (e.detail && (drag.current.moved || drag.current.braking))
+          e.stopPropagation();
       }}
       role="group"
       aria-label={byDay ? "按日期浏览" : "按月份浏览"}
@@ -194,6 +244,7 @@ function DialRing({
         ) {
           e.preventDefault();
           const delta = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
+          if (motion.current.gliding) stop();
           animate(Math.round(motion.current.target) + delta);
           selectedButton.current?.focus({ preventScroll: true });
         }
