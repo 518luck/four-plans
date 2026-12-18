@@ -236,91 +236,99 @@ export default function PlanReviewList({
       className="flex min-h-0 min-w-0 flex-1 flex-col gap-3"
       aria-label={label + "计划"}
     >
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        {toolbarLeading}
-        <InputGroup
-          className={
-            inTrash
-              ? "basis-full sm:max-w-xs sm:flex-1 sm:basis-36"
-              : "max-w-xs flex-1 basis-36"
-          }
-        >
-          <InputGroupAddon>
-            <Search aria-hidden="true" />
-          </InputGroupAddon>
-          <InputGroupInput
-            type="search"
-            aria-label="搜索计划标题或正文"
-            placeholder="搜索计划…"
-            value={search}
-            onChange={(event) => {
-              setSearch(event.target.value);
-              changePage(1);
-            }}
-          />
-        </InputGroup>
-        <SelectField
-          items={planTypes}
-          value={type}
-          aria-label="按计划类型筛选"
-          className="w-fit min-w-26 max-sm:grow"
-          contentClassName="min-w-0"
-          onValueChange={(value) => {
-            setType(value);
-            changePage(1);
-          }}
-        />
-        {inTrash && (
-          <SelectField
-            items={origins}
-            value={origin}
-            aria-label="按来源筛选"
-            className="w-fit min-w-26 max-sm:grow"
-            contentClassName="min-w-0"
-            onValueChange={(value) => {
-              setOrigin(value);
-              changePage(1);
-            }}
-          />
-        )}
-        <div className="ml-auto flex flex-wrap items-center gap-2">
-          {inTrash && selectedRows.length === 0 && (
-            <Button
-              type="button"
-              variant="destructive"
-              disabled={busy || items.length === 0}
-              onClick={() => setPendingDelete({ rows: items, clearAll: true })}
+      <div className="flex min-w-0 shrink-0 items-center gap-3">
+        <div className="flex min-w-0 flex-1 flex-col gap-1">
+          {toolbarLeading}
+          <div className="flex flex-wrap items-center gap-2">
+            <InputGroup
+              className={
+                inTrash
+                  ? "basis-full sm:max-w-xs sm:flex-1 sm:basis-36"
+                  : "max-w-xs flex-1 basis-36"
+              }
             >
-              <Trash2 data-icon="inline-start" aria-hidden="true" />
-              清空回收站
-            </Button>
-          )}
-          {selectedRows.length > 0 && (
-            <>
-              {inTrash && shelvable.length > 0 && (
+              <InputGroupAddon>
+                <Search aria-hidden="true" />
+              </InputGroupAddon>
+              <InputGroupInput
+                type="search"
+                aria-label="搜索计划标题或正文"
+                placeholder="搜索计划…"
+                value={search}
+                onChange={(event) => {
+                  setSearch(event.target.value);
+                  changePage(1);
+                }}
+              />
+            </InputGroup>
+            <SelectField
+              items={planTypes}
+              value={type}
+              aria-label="按计划类型筛选"
+              className="w-fit min-w-26 max-sm:grow"
+              contentClassName="min-w-0"
+              onValueChange={(value) => {
+                setType(value);
+                changePage(1);
+              }}
+            />
+            {inTrash && (
+              <SelectField
+                items={origins}
+                value={origin}
+                aria-label="按来源筛选"
+                className="w-fit min-w-26 max-sm:grow"
+                contentClassName="min-w-0"
+                onValueChange={(value) => {
+                  setOrigin(value);
+                  changePage(1);
+                }}
+              />
+            )}
+            <div className="ml-auto flex flex-wrap items-center gap-2">
+              {inTrash && selectedRows.length === 0 && (
                 <Button
-                  disabled={busy}
-                  onClick={async () => {
-                    if (await onMove(shelvable, true)) setSelection(new Set());
-                  }}
+                  type="button"
+                  variant="destructive"
+                  disabled={busy || items.length === 0}
+                  onClick={() =>
+                    setPendingDelete({ rows: items, clearAll: true })
+                  }
                 >
-                  <Archive data-icon="inline-start" />
-                  移入搁置箱（{shelvable.length}）
+                  <Trash2 data-icon="inline-start" aria-hidden="true" />
+                  清空回收站
                 </Button>
               )}
-              <Button
-                type="button"
-                variant="destructive"
-                disabled={busy}
-                onClick={() => setPendingDelete({ rows: selectedRows })}
-              >
-                <Trash2 data-icon="inline-start" aria-hidden="true" />
-                {inTrash ? "永久删除" : "移入回收站"}（{selectedRows.length}）
-              </Button>
-            </>
-          )}
-          {toolbarTrailing}
+              {selectedRows.length > 0 && (
+                <>
+                  {inTrash && shelvable.length > 0 && (
+                    <Button
+                      disabled={busy}
+                      onClick={async () => {
+                        if (await onMove(shelvable, true))
+                          setSelection(new Set());
+                      }}
+                    >
+                      <Archive data-icon="inline-start" />
+                      移入搁置箱（{shelvable.length}）
+                    </Button>
+                  )}
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    disabled={busy}
+                    onClick={() => setPendingDelete({ rows: selectedRows })}
+                  >
+                    <Trash2 data-icon="inline-start" aria-hidden="true" />
+                    {inTrash ? "永久删除" : "移入回收站"}（{selectedRows.length}
+                    ）
+                  </Button>
+                </>
+              )}
+            </div>
+          </div>
         </div>
+        {toolbarTrailing}
       </div>
 
       <div ref={scrollRegion} className="trash-table-region min-h-0 flex-1">
