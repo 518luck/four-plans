@@ -94,6 +94,7 @@ import {
 } from "../../shared/contracts";
 import AccountAvatar from "./AccountAvatar";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
+import SidebarActivePill from "./SidebarActivePill";
 import SidebarQuickRail, {
   MobileWorkspaceNavigation,
   healthNavigation,
@@ -1246,17 +1247,7 @@ export default function App() {
         aria-current={active ? "page" : undefined}
         onClick={() => navigate(key)}
       >
-        {active && !mobile && (
-          <motion.span
-            layoutId="sidebar-active-pill"
-            className="nav-active-pill"
-            transition={
-              reduceMotion
-                ? { duration: 0 }
-                : { type: "spring", stiffness: 460, damping: 32 }
-            }
-          />
-        )}
+        {active && !mobile && <SidebarActivePill />}
         <Icon size={mobile ? 16 : compact ? 15 : 18} aria-hidden="true" />
         {mobile && key === "savings-settings" ? "攒钱设置" : label}
         {active && !mobile && <span className="nav-active-dot" />}

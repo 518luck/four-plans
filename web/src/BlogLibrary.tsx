@@ -24,6 +24,7 @@ import {
 } from "@/components/ui/dialog";
 import type { BlogFolder, BlogSummary } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
+import SidebarActivePill from "./SidebarActivePill";
 import ConfirmDialog from "./ConfirmDialog";
 import {
   DropdownMenu,
@@ -273,6 +274,9 @@ export default function BlogLibrary({
                   style={{ paddingLeft: indent }}
                   {...destination(f.id)}
                 >
+                  {!mobile && f.id === selected && !current && (
+                    <SidebarActivePill />
+                  )}
                   {hasChildren ? (
                     <Button
                       size="icon-xs"
@@ -323,6 +327,7 @@ export default function BlogLibrary({
                 data-active={current === item.id || undefined}
                 style={{ paddingLeft: indent + 24 }}
               >
+                {current === item.id && <SidebarActivePill />}
                 <button
                   type="button"
                   className="blog-tree-label"
@@ -348,6 +353,7 @@ export default function BlogLibrary({
           data-active={(!active && !current) || undefined}
           {...destination(null)}
         >
+          {!mobile && !active && !current && <SidebarActivePill />}
           <button
             type="button"
             className="blog-tree-label"
