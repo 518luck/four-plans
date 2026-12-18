@@ -57,7 +57,7 @@ export default memo(function WatchMovement() {
         ))}
       </g>
       {[-1, 1].map((side) => (
-        <g key={side} transform={`scale(1 ${side})`}>
+        <g className="watch-train" key={side} transform={`scale(1 ${side})`}>
           {train.map(({ x, y, teeth, direction }) => {
             const r = teeth * 1.5;
             return (

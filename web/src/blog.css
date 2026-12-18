@@ -129,8 +129,6 @@
   position: sticky;
   top: 24px;
   flex: none;
-  width: min(31%, 314px, 39dvh);
-  aspect-ratio: 330/628;
   user-select: none;
   touch-action: pan-x;
   cursor: grab;
@@ -334,6 +332,34 @@
   color: var(--dial-ink);
   text-decoration: underline;
   text-underline-offset: 4px;
+}
+@media (width > 1050px) {
+  .blog-dial {
+    --compression: 0.8;
+    width: calc(min(31%, 314px, 39dvh) * var(--compression));
+    aspect-ratio: calc(330 * var(--compression)) / 628;
+  }
+  .watch-case {
+    width: calc(100% / var(--compression));
+    transform-origin: left center;
+    scale: var(--compression) 1;
+  }
+  .watch-train {
+    scale: 1 var(--compression);
+  }
+  .watch-train > g {
+    translate: 0 16px;
+  }
+  .blog-year,
+  .blog-month span {
+    transform: scaleX(calc(1 / var(--compression)));
+  }
+  .blog-year {
+    left: 27%;
+  }
+  .blog-year button {
+    width: 9cqw;
+  }
 }
 @media (max-width: 1050px) {
   .blog-archive {
