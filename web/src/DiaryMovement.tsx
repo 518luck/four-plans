@@ -1,34 +1,38 @@
 import { memo } from "react";
+import { diaryGears } from "./diaryGears";
 
-// 同一模数的轮齿，转速与节圆半径成反比。
 function Wheel({
-  x,
-  y,
-  r,
-  reverse = false,
+  gear,
   metal,
 }: {
-  x: number;
-  y: number;
-  r: number;
-  reverse?: boolean;
+  gear: (typeof diaryGears)[number];
   metal: string;
 }) {
-  const spokes = 6;
+  const { x, y, teeth: r, phase, ratio } = gear;
+  const outline = Array.from({ length: r }, (_, i) =>
+    [
+      [-0.34, -1.15],
+      [-0.15, 1],
+      [0.15, 1],
+      [0.34, -1.15],
+    ]
+      .map(([offset, height]) => {
+        const angle = ((i + offset) * 2 * Math.PI) / r;
+        return [(r + height) * Math.cos(angle), (r + height) * Math.sin(angle)]
+          .map((v) => v.toFixed(2))
+          .join(",");
+      })
+      .join(" "),
+  ).join(" ");
+  const inner = r - 3.4;
+  const spokes = r === 19 ? 5 : 6;
   return (
-    <g transform={`translate(${x} ${y})`}>
-      <g style={{ rotate: `calc(var(--turn) * ${(reverse ? -42 : 42) / r})` }}>
-        <circle
-          r={r}
-          stroke={metal}
-          strokeWidth="2.8"
-          strokeDasharray={Math.PI / 2}
-        />
-        <circle r={r - 1.8} stroke={metal} strokeWidth="2" />
-        <circle
-          r={r - 3.5}
-          stroke="var(--workspace-background)"
-          strokeWidth=".8"
+    <g transform={`translate(${x} ${y}) rotate(${phase})`}>
+      <g style={{ rotate: `calc(var(--drive) * ${ratio})` }}>
+        <path
+          d={`M${outline}Z M${inner} 0a${inner} ${inner} 0 1 1 ${-2 * inner} 0a${inner} ${inner} 0 1 1 ${2 * inner} 0`}
+          fill={metal}
+          fillRule="evenodd"
         />
         {Array.from({ length: spokes }, (_, i) => (
           <path
@@ -142,7 +146,7 @@ function Balance({ accent, metal }: Metals) {
 function Rotor({ accent, metal }: Metals) {
   return (
     <>
-      <g style={{ rotate: "calc(var(--turn) * -1.5)" }}>
+      <g style={{ rotate: "calc(var(--drive) * -1.5)" }}>
         <path
           d="M-36 0A36 36 0 0 0 36 0H24A24 24 0 0 1-24 0Z"
           fill={accent}
@@ -175,7 +179,12 @@ function Rotor({ accent, metal }: Metals) {
 export default memo(function DiaryMovement({ desktop }: { desktop: boolean }) {
   const metal = "var(--muted)";
   const accent = "var(--accent)";
-  const bridge = "M70 153Q138 97 89 39L25 -1L73 -29L110 -53";
+  const bridge =
+    "M70 153Q138 97 89 39L" +
+    diaryGears
+      .slice(2)
+      .map((g) => [g.x, g.y])
+      .join(" ");
   return (
     <svg
       className="diary-movement"
@@ -199,7 +208,9 @@ export default memo(function DiaryMovement({ desktop }: { desktop: boolean }) {
           />
           <circle cx="70" cy="153" r="82" strokeWidth="2" />
         </g>
-        <Wheel x={70} y={153} r={72} metal={metal} />
+        {diaryGears.map((gear, i) => (
+          <Wheel key={gear.x} gear={gear} metal={i % 2 ? accent : metal} />
+        ))}
         <g transform="translate(70 153)">
           <circle
             r="65"
@@ -212,22 +223,6 @@ export default memo(function DiaryMovement({ desktop }: { desktop: boolean }) {
             strokeWidth="2"
             d="M0 0a5 5 0 1 1-10 0a10 10 0 1 1 20 0a15 15 0 1 1-30 0a20 20 0 1 1 40 0a25 25 0 1 1-50 0a30 30 0 1 1 60 0a35 35 0 1 1-70 0a40 40 0 1 1 80 0a45 45 0 1 1-90 0a50 50 0 1 1 100 0a55 55 0 1 1-110 0a60 60 0 1 1 120 0"
           />
-        </g>
-        <Wheel x={89} y={39} r={44} metal={accent} reverse />
-        <Wheel x={25} y={-1} r={31} metal={metal} />
-        <Wheel x={73} y={-29} r={25} metal={accent} reverse />
-        <g transform="translate(110 -53)">
-          <g style={{ rotate: "calc(var(--turn) * 42 / 19)" }}>
-            <circle r="13" stroke={metal} strokeWidth="2" />
-            {Array.from({ length: 15 }, (_, i) => (
-              <g key={i} transform={`rotate(${i * 24})`}>
-                <path d="M-2 -12L2 -19H4L1 -13Z" fill={accent} />
-                {i % 3 === 0 && (
-                  <path d="M0 0V-13" stroke={metal} strokeWidth="2" />
-                )}
-              </g>
-            ))}
-          </g>
         </g>
         <g transform="translate(61 -158) scale(1.82)">
           <Balance accent={accent} metal={metal} />
@@ -255,10 +250,9 @@ export default memo(function DiaryMovement({ desktop }: { desktop: boolean }) {
           strokeWidth="4"
           strokeLinejoin="round"
         />
-        <Screw x={89} y={39} />
-        <Screw x={25} y={-1} />
-        <Screw x={73} y={-29} />
-        <Screw x={110} y={-53} />
+        {diaryGears.slice(1).map(({ x, y }) => (
+          <Screw key={x} x={x} y={y} />
+        ))}
         <g transform="translate(70 153) scale(1.74)">
           <Rotor accent={accent} metal={metal} />
         </g>

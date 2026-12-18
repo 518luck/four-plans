@@ -25,26 +25,16 @@
   overflow: hidden;
   color: var(--foreground);
 }
-/* 同一圈只插值一个转角，新进入视窗的数字也沿用当前帧的位置。 */
-@property --dial-rotation {
-  syntax: "<angle>";
-  inherits: false;
-  initial-value: 0deg;
-}
 .watch-ring {
   position: absolute;
   inset: 0;
-  --dial-rotation: calc(var(--rotation) + var(--offset, 0deg));
-  --turn: clamp(
-    var(--rotation) - var(--step),
-    var(--dial-rotation),
-    var(--rotation) + var(--step)
-  );
+  --turn: var(--rotation);
 }
 .watch-ring[data-ring="月"] {
   clip-path: circle(66cqw at 0 50%);
 }
 .diary-movement {
+  --drive: calc(var(--day-drive, 0deg) + var(--month-drive, 0deg));
   position: absolute;
   inset: 0;
   width: 100%;
@@ -127,11 +117,6 @@
 }
 .watch-ring[data-dragging] * {
   cursor: grabbing;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .watch-ring:not([data-dragging]):has([aria-pressed="true"]) {
-    transition: --dial-rotation 100ms cubic-bezier(0.2, 0.75, 0.3, 1);
-  }
 }
 .diary-month-slot [data-slot="input-group"] {
   height: 32px;

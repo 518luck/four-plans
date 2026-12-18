@@ -44,35 +44,96 @@ function DialRing({
     if (dial.current?.querySelector(".diary-dial-value:focus"))
       selectedButton.current?.focus({ preventScroll: true });
   }, [position]);
+  const motion = useRef({
+    value: position,
+    target: position,
+    selected: position,
+    drive: 0,
+    frame: 0,
+    last: 0,
+    snap: 0,
+  });
   const drag = useRef({ start: 0, origin: 0, moved: false });
-  function moveTo(target: number) {
-    if (target !== position) onSelect(valueAt(target));
+  const select = useRef(onSelect);
+  useLayoutEffect(() => {
+    select.current = onSelect;
+    const m = motion.current;
+    // 另一个盘或侧栏改变日期时只校正读数，不重复驱动机芯。
+    if (m.selected !== position) {
+      stop();
+      m.value = m.target = m.selected = position;
+      dial.current!.style.removeProperty("--turn");
+    }
+  }, [position, onSelect]);
+  function stop() {
+    const m = motion.current;
+    cancelAnimationFrame(m.frame);
+    clearTimeout(m.snap);
+    m.frame = 0;
+  }
+  function renderTurn(next: number) {
+    const m = motion.current;
+    const el = dial.current!;
+    // 只累计主动转动的角度，月盘和日盘每格分别推动中心轮 24° 和 14°。
+    m.drive += (m.value - next) * (byDay ? 14 : 24);
+    m.value = next;
+    el.style.setProperty("--turn", `${-next * step}deg`);
+    el.parentElement!.style.setProperty(
+      byDay ? "--day-drive" : "--month-drive",
+      `${m.drive}deg`,
+    );
+    if (Math.round(next) !== m.selected) {
+      m.selected = Math.round(next);
+      select.current(valueAt(m.selected));
+    }
+  }
+  function animate(target: number) {
+    const m = motion.current;
+    m.target = target;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      renderTurn(target);
+      return;
+    }
+    if (m.frame) return;
+    m.last = performance.now();
+    function tick(now: number) {
+      const dt = Math.max(0, now - m.last);
+      m.last = now;
+      const remaining = m.target - m.value;
+      // 按帧间隔衰减剩余距离，连续输入只改目标，不重启动画。
+      const next =
+        Math.abs(remaining) < 0.002
+          ? m.target
+          : m.value + remaining * (1 - Math.exp(-dt / 58));
+      m.frame = next === m.target ? 0 : requestAnimationFrame(tick);
+      renderTurn(next);
+    }
+    m.frame = requestAnimationFrame(tick);
   }
   function axis(e: React.PointerEvent<HTMLDivElement>) {
     return desktop ? e.clientY : e.clientX;
   }
-  function endDrag(e: React.PointerEvent<HTMLDivElement>) {
-    e.currentTarget.removeAttribute("data-dragging");
-    e.currentTarget.style.removeProperty("--offset");
-  }
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = dial.current!;
-    let distance = 0;
-    let last = 0;
+    const m = motion.current;
+    m.target = m.value = m.selected;
+    el.style.removeProperty("--turn");
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || !e.deltaY) return;
       e.preventDefault();
-      if (e.timeStamp - last > 180) distance = 0;
-      last = e.timeStamp;
-      distance += e.deltaY * (e.deltaMode === 1 ? 32 : 1);
-      if (Math.abs(distance) >= 80) {
-        moveTo(position + Math.sign(distance));
-        distance = 0;
-      }
+      const pixels =
+        e.deltaY *
+        (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? el.clientHeight : 1);
+      animate(m.target + pixels / 100);
+      clearTimeout(m.snap);
+      m.snap = window.setTimeout(() => animate(Math.round(m.target)), 95);
     }
     el.addEventListener("wheel", wheel, { passive: false });
-    return () => el.removeEventListener("wheel", wheel);
-  }, [position, onSelect]);
+    return () => {
+      stop();
+      el.removeEventListener("wheel", wheel);
+    };
+  }, [desktop]);
 
   return (
     <div
@@ -81,13 +142,16 @@ function DialRing({
       ref={dial}
       style={
         {
-          "--step": `${step}deg`,
           "--rotation": `${-position * step}deg`,
         } as CSSProperties
       }
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
-        drag.current = { start: axis(e), origin: position, moved: false };
+        drag.current = {
+          start: axis(e),
+          origin: motion.current.value,
+          moved: false,
+        };
         (e.target as Element).setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
@@ -100,19 +164,24 @@ function DialRing({
         const state = drag.current;
         const distance = state.start - axis(e);
         if (!state.moved && Math.abs(distance) < 5) return;
-        if (!state.moved) el.setPointerCapture(e.pointerId);
+        if (!state.moved) {
+          stop();
+          el.setPointerCapture(e.pointerId);
+        }
         state.moved = true;
         el.dataset.dragging = "true";
         const target =
           state.origin +
           distance /
-            (Math.max(el.clientWidth, el.clientHeight) * (byDay ? 0.08 : 0.14));
-        const snapped = Math.round(target);
-        moveTo(snapped);
-        el.style.setProperty("--offset", `${(snapped - target) * step}deg`);
+            (Math.max(el.clientWidth, el.clientHeight) * (byDay ? 0.08 : 0.13));
+        motion.current.target = target;
+        renderTurn(target);
       }}
       onLostPointerCapture={(e) => {
-        if (e.target === e.currentTarget) endDrag(e);
+        if (e.target === e.currentTarget && drag.current.moved) {
+          e.currentTarget.removeAttribute("data-dragging");
+          animate(Math.round(motion.current.value));
+        }
       }}
       onClickCapture={(e) => {
         if (e.detail && drag.current.moved) e.stopPropagation();
@@ -125,7 +194,7 @@ function DialRing({
         ) {
           e.preventDefault();
           const delta = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
-          moveTo(position + delta);
+          animate(Math.round(motion.current.target) + delta);
           selectedButton.current?.focus({ preventScroll: true });
         }
       }}
@@ -165,7 +234,9 @@ function DialRing({
               aria-pressed={active}
               data-filled={count > 0}
               onClick={() =>
-                onSelect(active && byDay ? value.slice(0, 7) : value)
+                delta === 0
+                  ? onSelect(active && byDay ? value.slice(0, 7) : value)
+                  : animate(target)
               }
             >
               <span>
