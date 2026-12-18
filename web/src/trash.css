@@ -8,10 +8,9 @@
   color: var(--foreground);
 }
 
-.app-shell .workspace > .main-content:has(> .trash-page) > .trash-page {
+.workspace-content > .trash-page {
   flex: 1 1 0;
   min-height: 16rem;
-  padding-bottom: 16px;
 }
 
 .trash-table-region {
@@ -56,7 +55,7 @@
     min-height: 0;
   }
 
-  .workspace > .main-content:has(> .trash-page) {
+  .workspace > .main-content:has(.trash-page) {
     min-height: 0;
     overflow-y: auto;
   }

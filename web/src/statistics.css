@@ -1,6 +1,5 @@
 .statistics-page {
   container: statistics-content / inline-size;
-  padding: var(--workspace-section-top) 0 42px;
   --activity-0: var(--surface-muted);
   --activity-1: #dedede;
   --activity-2: #a3a3a3;

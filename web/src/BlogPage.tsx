@@ -156,10 +156,7 @@ export default function BlogPage({
   }
 
   return (
-    <section
-      ref={top}
-      className="scroll-mt-[var(--workspace-header-height)] pt-[var(--workspace-section-top)] pb-10"
-    >
+    <section ref={top} className="scroll-mt-[var(--workspace-header-height)]">
       {navigationContainer &&
         createPortal(
           <>

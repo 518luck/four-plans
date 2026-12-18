@@ -1,12 +1,3 @@
-.personal-diary-inner {
-  padding-top: var(--workspace-section-top);
-}
-
-.mascot-diary-inner,
-.personal-diary-inner {
-  padding-bottom: 34px;
-}
-
 .diary-wall-heading,
 .diary-wall-toolbar {
   display: flex;
@@ -792,10 +783,6 @@ button.diary-gallery-caption::after {
 
   .diary-dialog-header {
     --header-padding: 8px;
-  }
-
-  .mascot-diary-inner {
-    padding-bottom: 18px;
   }
 
   .diary-wall-heading {

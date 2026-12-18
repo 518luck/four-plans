@@ -1,3 +1,4 @@
+import WorkspaceContent from "./WorkspaceContent";
 import PageLoading, { BrandMark } from "./PageLoading";
 import NumberFlow from "@number-flow/react";
 import { beijingDate } from "../../shared/planDates.mts";
@@ -1430,18 +1431,7 @@ export default function App() {
               {sectionNavItems(true)}
             </nav>
           )}
-          {personalDiaryOpened && (
-            <div className="personal-diary-wrap" hidden={view !== "diary"}>
-              <LazySection fallback={pageLoading}>
-                <DiaryPage
-                  kind="personal"
-                  active={view === "diary"}
-                  onUnauthorized={handleSessionExpired}
-                />
-              </LazySection>
-            </div>
-          )}
-          {view === "diary" ? null : view === "chat" ? (
+          {view === "chat" && (
             <LazySection fallback={pageLoading}>
               <AiChatPage
                 config={mascotSettings}
@@ -1473,521 +1463,540 @@ export default function App() {
                 onUnauthorized={handleSessionExpired}
               />
             </LazySection>
-          ) : view === "blog" ? (
-            <LazySection key="blog" fallback={pageLoading}>
-              <BlogPage
-                actionsContainer={blogActions}
-                navigationContainer={pageNavigation}
-                onUnauthorized={handleSessionExpired}
-              />
-            </LazySection>
-          ) : view === "recurring" ? (
-            <LazySection key="recurring" fallback={pageLoading}>
-              <RecurringPanel
-                plans={board?.recurringPlans}
-                recurringDate={board?.recurringDate ?? anchor}
-                loading={sync === "loading"}
-                {...recurringActions}
-              />
-            </LazySection>
-          ) : view === "statistics" ? (
-            <LazySection key="statistics" fallback={pageLoading}>
-              <StatisticsPanel
-                ref={refreshStatistics}
-                statistics={board?.statistics}
-                autoRipple={autoRipple}
-                loading={sync === "loading"}
-                onRetry={() => void loadBoard()}
-                onOpenToday={() => navigate("board")}
-              />
-            </LazySection>
-          ) : view === "review" ? (
-            <LazySection key="review" fallback={pageLoading}>
-              <PlanReviewPanel
-                board={currentBoard}
-                offline={sync === "offline"}
-                onRetry={() => void loadBoard()}
-                onEdit={(task) =>
-                  setEditor({ bucket: task.bucket, task, fromReview: true })
-                }
-                onRestore={(task, bucket) =>
-                  void mutate(
-                    () =>
-                      request(
-                        `/api/${task.shelvedAt ? "shelved" : "trash"}/${task.id}/restore`,
-                        {
+          )}
+          <WorkspaceContent hidden={view === "chat"}>
+            {personalDiaryOpened && (
+              <div className="personal-diary-wrap" hidden={view !== "diary"}>
+                <LazySection fallback={pageLoading}>
+                  <DiaryPage
+                    kind="personal"
+                    active={view === "diary"}
+                    onUnauthorized={handleSessionExpired}
+                  />
+                </LazySection>
+              </div>
+            )}
+            {view === "diary" || view === "chat" ? null : view === "blog" ? (
+              <LazySection key="blog" fallback={pageLoading}>
+                <BlogPage
+                  actionsContainer={blogActions}
+                  navigationContainer={pageNavigation}
+                  onUnauthorized={handleSessionExpired}
+                />
+              </LazySection>
+            ) : view === "recurring" ? (
+              <LazySection key="recurring" fallback={pageLoading}>
+                <RecurringPanel
+                  plans={board?.recurringPlans}
+                  recurringDate={board?.recurringDate ?? anchor}
+                  loading={sync === "loading"}
+                  {...recurringActions}
+                />
+              </LazySection>
+            ) : view === "statistics" ? (
+              <LazySection key="statistics" fallback={pageLoading}>
+                <StatisticsPanel
+                  ref={refreshStatistics}
+                  statistics={board?.statistics}
+                  autoRipple={autoRipple}
+                  loading={sync === "loading"}
+                  onRetry={() => void loadBoard()}
+                  onOpenToday={() => navigate("board")}
+                />
+              </LazySection>
+            ) : view === "review" ? (
+              <LazySection key="review" fallback={pageLoading}>
+                <PlanReviewPanel
+                  board={currentBoard}
+                  offline={sync === "offline"}
+                  onRetry={() => void loadBoard()}
+                  onEdit={(task) =>
+                    setEditor({ bucket: task.bucket, task, fromReview: true })
+                  }
+                  onRestore={(task, bucket) =>
+                    void mutate(
+                      () =>
+                        request(
+                          `/api/${task.shelvedAt ? "shelved" : "trash"}/${task.id}/restore`,
+                          {
+                            method: "POST",
+                            body: jsonBody({ version: task.version, bucket }),
+                          },
+                        ),
+                      "计划已恢复",
+                    )
+                  }
+                  onRestoreRecurring={(plan, schedule) =>
+                    mutate(
+                      () =>
+                        request(`/api/recurring/${plan.id}/restore`, {
                           method: "POST",
-                          body: jsonBody({ version: task.version, bucket }),
-                        },
-                      ),
-                    "计划已恢复",
-                  )
-                }
-                onRestoreRecurring={(plan, schedule) =>
-                  mutate(
-                    () =>
-                      request(`/api/recurring/${plan.id}/restore`, {
-                        method: "POST",
-                        body: jsonBody({ version: plan.version, ...schedule }),
-                      }),
-                    "持久计划已恢复",
-                  )
-                }
-                onMove={movePlans}
-                onPurgeSelected={(items) =>
-                  mutate(
-                    () => purgeSelectedTrash(items),
-                    `已永久删除 ${items.length} 项计划`,
-                  )
-                }
-                recurringActions={recurringActions}
-              />
-            </LazySection>
-          ) : view === "tags" ? (
-            <LazySection key="tags" fallback={pageLoading}>
-              <TaskTagManagement
-                tags={board?.taskTags}
-                relations={board?.taskTagRelations}
-                offline={sync === "offline"}
-                busy={busy}
-                onRetry={() => void loadBoard()}
-                onSave={(draft) => saveTaskTag(draft, true)}
-                onDelete={(ids) =>
-                  mutate(
-                    () =>
-                      request("/api/task-tags", {
-                        method: "DELETE",
-                        body: jsonBody({ ids }),
-                      }),
-                    `已删除 ${ids.length} 个标签`,
-                  )
-                }
-              />
-            </LazySection>
-          ) : view === "life-map" ||
-            view === "life-map-places" ||
-            view === "life-map-calendar" ||
-            view === "life-map-assets" ? (
-            <>
-              {(view !== "life-map-assets" || mapOpened) && (
-                <div hidden={view === "life-map-assets"}>
-                  <LazySection fallback={pageLoading}>
-                    <LifeMapPage
-                      showingPlaces={view === "life-map-places"}
-                      showingCalendar={view === "life-map-calendar"}
-                      onNavigate={navigate}
+                          body: jsonBody({
+                            version: plan.version,
+                            ...schedule,
+                          }),
+                        }),
+                      "持久计划已恢复",
+                    )
+                  }
+                  onMove={movePlans}
+                  onPurgeSelected={(items) =>
+                    mutate(
+                      () => purgeSelectedTrash(items),
+                      `已永久删除 ${items.length} 项计划`,
+                    )
+                  }
+                  recurringActions={recurringActions}
+                />
+              </LazySection>
+            ) : view === "tags" ? (
+              <LazySection key="tags" fallback={pageLoading}>
+                <TaskTagManagement
+                  tags={board?.taskTags}
+                  relations={board?.taskTagRelations}
+                  offline={sync === "offline"}
+                  busy={busy}
+                  onRetry={() => void loadBoard()}
+                  onSave={(draft) => saveTaskTag(draft, true)}
+                  onDelete={(ids) =>
+                    mutate(
+                      () =>
+                        request("/api/task-tags", {
+                          method: "DELETE",
+                          body: jsonBody({ ids }),
+                        }),
+                      `已删除 ${ids.length} 个标签`,
+                    )
+                  }
+                />
+              </LazySection>
+            ) : view === "life-map" ||
+              view === "life-map-places" ||
+              view === "life-map-calendar" ||
+              view === "life-map-assets" ? (
+              <>
+                {(view !== "life-map-assets" || mapOpened) && (
+                  <div hidden={view === "life-map-assets"}>
+                    <LazySection fallback={pageLoading}>
+                      <LifeMapPage
+                        showingPlaces={view === "life-map-places"}
+                        showingCalendar={view === "life-map-calendar"}
+                        onNavigate={navigate}
+                        username={session.user.username}
+                        dark={theme === "dark"}
+                        board={currentBoard}
+                        onUnauthorized={handleSessionExpired}
+                        onNotify={notify}
+                      />
+                    </LazySection>
+                  </div>
+                )}
+                {view === "life-map-assets" && (
+                  <DeferredPage fallback={pageLoading}>
+                    <SceneryLibrary
                       username={session.user.username}
                       dark={theme === "dark"}
-                      board={currentBoard}
-                      onUnauthorized={handleSessionExpired}
                       onNotify={notify}
                     />
-                  </LazySection>
-                </div>
-              )}
-              {view === "life-map-assets" && (
-                <DeferredPage fallback={pageLoading}>
-                  <SceneryLibrary
-                    username={session.user.username}
-                    dark={theme === "dark"}
-                    onNotify={notify}
-                  />
-                </DeferredPage>
-              )}
-            </>
-          ) : isHealthView(view) ? (
-            <DeferredPage key="health" fallback={pageLoading}>
-              <HealthPage
-                theme={theme}
-                view={view}
-                onNavigate={navigate}
-                onUnauthorized={handleSessionExpired}
-                onNotify={notify}
-              />
-            </DeferredPage>
-          ) : inSavings ? (
-            <LazySection key="savings" fallback={pageLoading}>
-              <SavingsPage
-                view={view}
-                onNavigate={navigate}
-                onUnauthorized={handleSessionExpired}
-                onNotify={notify}
-              />
-            </LazySection>
-          ) : isQuitView(view) ? (
-            <LazySection key="quit" fallback={pageLoading}>
-              <QuitSmokingPanel
-                view={view}
-                title={pageTitle}
-                replyAnchor={replyAnchor}
-                mascotName={mascotAppearance.name}
-                onNotify={notify}
-                onMascotChange={updateMascot}
-                onOpenSettings={() => openSettingsSection("ai-advice")}
-                adviceConfigVersion={adviceConfigVersion}
-                onUnauthorized={handleSessionExpired}
-              />
-            </LazySection>
-          ) : view === "settings" ? (
-            <LazySection key="settings" fallback={pageLoading}>
-              <SettingsPage
-                user={session.user}
-                onProfileSaved={(user) =>
-                  setSession((current) =>
-                    current?.user?.username === user.username
-                      ? { ...current, user }
-                      : current,
-                  )
-                }
-                mascotSettings={mascotSettings}
-                onPickVoice={(voiceProviderId) => {
-                  setChatDestination({
-                    section: "assistant-config",
-                    voiceProviderId,
-                  });
-                  setView("chat");
-                }}
-                navigationContainer={pageNavigation}
-                target={settingsTarget}
-                onSectionOpened={clearSettingsTarget}
-                appearance={appearance}
-                autoRipple={autoRipple}
-                onChangeAutoRipple={setAutoRipple}
-                sidebarWidget={sidebarWidget}
-                onChangeSidebarWidget={changeSidebarWidget}
-                reminderSettings={board?.reminderSettings}
-                loadingBoard={sync === "loading"}
-                onReloadBoard={() => void loadBoard()}
-                onReminderSaved={(newSettings) => {
-                  boardUpdates.current.setReminderSettings(newSettings);
-                  displayBoard();
-                }}
-                onAdviceChanged={() => setAdviceConfigVersion((v) => v + 1)}
-                onNotify={(msg, isError) => notify(msg, isError)}
-                onUnauthorized={handleSessionExpired}
-              />
-            </LazySection>
-          ) : !currentBoard && sync === "loading" ? (
-            <PageLoading>正在读取计划…</PageLoading>
-          ) : (
-            <>
-              <section className="heading-row">
-                <div>
-                  <h1>
-                    让每一天，都有方向<span className="heading-dot">.</span>
-                  </h1>
-                  {dailyQuote?.date === anchor && (
-                    <p className="daily-quote">
-                      <span aria-live="polite">{dailyQuote.text}</span>
-                      <span className="quote-actions">
-                        <Button
-                          variant="ghost"
-                          size="icon-sm"
-                          type="button"
-                          className="quote-refresh"
-                          aria-label="刷新语录"
-                          title="刷新语录"
-                          disabled={refreshingQuote}
-                          onClick={() => void refreshQuote()}
-                        >
-                          <RotateCw
-                            size={12}
-                            className={refreshingQuote ? "spin" : undefined}
-                            aria-hidden="true"
-                          />
-                        </Button>
-                        {!dailyQuote.fallback && (
-                          <a
-                            className="quote-credit"
-                            href="https://api.vsaa.cn/detail/19"
-                            target="_blank"
-                            rel="noreferrer"
-                          >
-                            {dailyQuote.author ? `${dailyQuote.author} · ` : ""}
-                            万象语录
-                          </a>
-                        )}
-                      </span>
-                    </p>
-                  )}
-                </div>
-              </section>
-              {sync === "offline" && (
-                <div className="connection-banner" role="alert">
-                  <CloudOff size={17} />
-                  <span>
-                    暂时连接不上服务，已显示的计划仍然保留。请重试后再操作。
-                  </span>
-                  <Button variant="ghost" onClick={() => void loadBoard()}>
-                    重新连接
-                  </Button>
-                </div>
-              )}
-              <section className="day-overview">
-                <StarSea theme={theme} />
-                <div className="day-progress">
+                  </DeferredPage>
+                )}
+              </>
+            ) : isHealthView(view) ? (
+              <DeferredPage key="health" fallback={pageLoading}>
+                <HealthPage
+                  theme={theme}
+                  view={view}
+                  onNavigate={navigate}
+                  onUnauthorized={handleSessionExpired}
+                  onNotify={notify}
+                />
+              </DeferredPage>
+            ) : inSavings ? (
+              <LazySection key="savings" fallback={pageLoading}>
+                <SavingsPage
+                  view={view}
+                  onNavigate={navigate}
+                  onUnauthorized={handleSessionExpired}
+                  onNotify={notify}
+                />
+              </LazySection>
+            ) : isQuitView(view) ? (
+              <LazySection key="quit" fallback={pageLoading}>
+                <QuitSmokingPanel
+                  view={view}
+                  title={pageTitle}
+                  replyAnchor={replyAnchor}
+                  mascotName={mascotAppearance.name}
+                  onNotify={notify}
+                  onMascotChange={updateMascot}
+                  onOpenSettings={() => openSettingsSection("ai-advice")}
+                  adviceConfigVersion={adviceConfigVersion}
+                  onUnauthorized={handleSessionExpired}
+                />
+              </LazySection>
+            ) : view === "settings" ? (
+              <LazySection key="settings" fallback={pageLoading}>
+                <SettingsPage
+                  user={session.user}
+                  onProfileSaved={(user) =>
+                    setSession((current) =>
+                      current?.user?.username === user.username
+                        ? { ...current, user }
+                        : current,
+                    )
+                  }
+                  mascotSettings={mascotSettings}
+                  onPickVoice={(voiceProviderId) => {
+                    setChatDestination({
+                      section: "assistant-config",
+                      voiceProviderId,
+                    });
+                    setView("chat");
+                  }}
+                  navigationContainer={pageNavigation}
+                  target={settingsTarget}
+                  onSectionOpened={clearSettingsTarget}
+                  appearance={appearance}
+                  autoRipple={autoRipple}
+                  onChangeAutoRipple={setAutoRipple}
+                  sidebarWidget={sidebarWidget}
+                  onChangeSidebarWidget={changeSidebarWidget}
+                  reminderSettings={board?.reminderSettings}
+                  loadingBoard={sync === "loading"}
+                  onReloadBoard={() => void loadBoard()}
+                  onReminderSaved={(newSettings) => {
+                    boardUpdates.current.setReminderSettings(newSettings);
+                    displayBoard();
+                  }}
+                  onAdviceChanged={() => setAdviceConfigVersion((v) => v + 1)}
+                  onNotify={(msg, isError) => notify(msg, isError)}
+                  onUnauthorized={handleSessionExpired}
+                />
+              </LazySection>
+            ) : !currentBoard && sync === "loading" ? (
+              <PageLoading>正在读取计划…</PageLoading>
+            ) : (
+              <>
+                <section className="heading-row">
                   <div>
-                    <span className="overview-label">今日进度</span>
-                    <strong>
-                      <NumberFlow value={completedToday} />
-                      <small>
-                        {" "}
-                        / <NumberFlow value={todayTasks.length} /> 项
-                      </small>
-                    </strong>
+                    <h1>
+                      让每一天，都有方向<span className="heading-dot">.</span>
+                    </h1>
+                    {dailyQuote?.date === anchor && (
+                      <p className="daily-quote">
+                        <span aria-live="polite">{dailyQuote.text}</span>
+                        <span className="quote-actions">
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            type="button"
+                            className="quote-refresh"
+                            aria-label="刷新语录"
+                            title="刷新语录"
+                            disabled={refreshingQuote}
+                            onClick={() => void refreshQuote()}
+                          >
+                            <RotateCw
+                              size={12}
+                              className={refreshingQuote ? "spin" : undefined}
+                              aria-hidden="true"
+                            />
+                          </Button>
+                          {!dailyQuote.fallback && (
+                            <a
+                              className="quote-credit"
+                              href="https://api.vsaa.cn/detail/19"
+                              target="_blank"
+                              rel="noreferrer"
+                            >
+                              {dailyQuote.author
+                                ? `${dailyQuote.author} · `
+                                : ""}
+                              万象语录
+                            </a>
+                          )}
+                        </span>
+                      </p>
+                    )}
                   </div>
-                  <Progress
-                    className="w-20 shrink-0 gap-1"
-                    value={ratio}
-                    aria-label="今日计划完成率"
-                  >
-                    <ProgressValue>
-                      {() => <NumberFlow value={ratio} suffix="%" />}
-                    </ProgressValue>
-                  </Progress>
-                </div>
-                <div className="overview-divider" />
-                <div className="day-date">
-                  <span className="overview-label">
-                    {dateLabel(anchor, true)}
-                    {todayFocus && <span>今日重点</span>}
-                  </span>
-                  {currentBoard && (
-                    <p
-                      className="truncate"
-                      title={todayFocus?.title}
-                      aria-live="polite"
+                </section>
+                {sync === "offline" && (
+                  <div className="connection-banner" role="alert">
+                    <CloudOff size={17} />
+                    <span>
+                      暂时连接不上服务，已显示的计划仍然保留。请重试后再操作。
+                    </span>
+                    <Button variant="ghost" onClick={() => void loadBoard()}>
+                      重新连接
+                    </Button>
+                  </div>
+                )}
+                <section className="day-overview">
+                  <StarSea theme={theme} />
+                  <div className="day-progress">
+                    <div>
+                      <span className="overview-label">今日进度</span>
+                      <strong>
+                        <NumberFlow value={completedToday} />
+                        <small>
+                          {" "}
+                          / <NumberFlow value={todayTasks.length} /> 项
+                        </small>
+                      </strong>
+                    </div>
+                    <Progress
+                      className="w-20 shrink-0 gap-1"
+                      value={ratio}
+                      aria-label="今日计划完成率"
                     >
-                      {todayFocus?.title ??
-                        (todayTasks.length
-                          ? "今日计划已全部完成"
-                          : "今天暂无计划")}
-                    </p>
-                  )}
-                </div>
-              </section>
-              <LayoutGroup>
-                <motion.section
-                  ref={boardGrid}
-                  layout={!reduceMotion}
-                  layoutDependency={expandedBucket}
-                  onLayoutAnimationComplete={revealExpandedCard}
-                  className={`board-grid${expandedBucket ? " is-focused" : ""}`}
-                  aria-label="计划四宫格"
-                  aria-busy={sync === "loading"}
-                >
-                  {BUCKET_ORDER.map((bucket) => {
-                    const definition = definitions[bucket],
-                      Icon = definition.icon;
-                    const tasks = currentBoard?.buckets[bucket] || [],
-                      pending = tasks.filter((task) => !task.done),
-                      completed = tasks.filter((task) => task.done);
-                    return (
-                      <motion.article
-                        layout={!reduceMotion}
-                        layoutDependency={expandedBucket}
-                        initial={false}
-                        style={{
-                          borderRadius:
-                            planCardRadius[appearance.palettes[theme]],
-                          zIndex: expandedBucket === bucket ? 2 : 1,
-                        }}
-                        onLayoutAnimationComplete={() => {
-                          if (expandedBucket === bucket) revealExpandedCard();
-                        }}
-                        className={`plan-card ${bucket} ${expandedBucket === bucket ? "is-expanded" : expandedBucket ? "is-condensed" : ""} ${activeDrag && activeDrag.sourceBucket !== bucket ? "drop-ready" : ""} ${dropBucket === bucket ? "drop-active" : ""}`}
-                        key={bucket}
-                        data-plan-bucket={bucket}
+                      <ProgressValue>
+                        {() => <NumberFlow value={ratio} suffix="%" />}
+                      </ProgressValue>
+                    </Progress>
+                  </div>
+                  <div className="overview-divider" />
+                  <div className="day-date">
+                    <span className="overview-label">
+                      {dateLabel(anchor, true)}
+                      {todayFocus && <span>今日重点</span>}
+                    </span>
+                    {currentBoard && (
+                      <p
+                        className="truncate"
+                        title={todayFocus?.title}
+                        aria-live="polite"
                       >
-                        {dropBucket === bucket && (
-                          <div className="drop-prompt" aria-hidden="true">
-                            <MoveRight size={19} />
-                            松手，移到{PLAN_BUCKETS[bucket].name}
-                          </div>
-                        )}
-                        <motion.header
+                        {todayFocus?.title ??
+                          (todayTasks.length
+                            ? "今日计划已全部完成"
+                            : "今天暂无计划")}
+                      </p>
+                    )}
+                  </div>
+                </section>
+                <LayoutGroup>
+                  <motion.section
+                    ref={boardGrid}
+                    layout={!reduceMotion}
+                    layoutDependency={expandedBucket}
+                    onLayoutAnimationComplete={revealExpandedCard}
+                    className={`board-grid${expandedBucket ? " is-focused" : ""}`}
+                    aria-label="计划四宫格"
+                    aria-busy={sync === "loading"}
+                  >
+                    {BUCKET_ORDER.map((bucket) => {
+                      const definition = definitions[bucket],
+                        Icon = definition.icon;
+                      const tasks = currentBoard?.buckets[bucket] || [],
+                        pending = tasks.filter((task) => !task.done),
+                        completed = tasks.filter((task) => task.done);
+                      return (
+                        <motion.article
                           layout={!reduceMotion}
                           layoutDependency={expandedBucket}
-                          className="card-header"
+                          initial={false}
+                          style={{
+                            borderRadius:
+                              planCardRadius[appearance.palettes[theme]],
+                            zIndex: expandedBucket === bucket ? 2 : 1,
+                          }}
+                          onLayoutAnimationComplete={() => {
+                            if (expandedBucket === bucket) revealExpandedCard();
+                          }}
+                          className={`plan-card ${bucket} ${expandedBucket === bucket ? "is-expanded" : expandedBucket ? "is-condensed" : ""} ${activeDrag && activeDrag.sourceBucket !== bucket ? "drop-ready" : ""} ${dropBucket === bucket ? "drop-active" : ""}`}
+                          key={bucket}
+                          data-plan-bucket={bucket}
                         >
-                          <motion.div
-                            layout={reduceMotion ? false : "position"}
-                            layoutDependency={expandedBucket}
-                            className="card-heading"
-                          >
-                            <span className="card-icon">
-                              <Icon size={21} />
-                            </span>
-                            <div>
-                              <h2>
-                                {PLAN_BUCKETS[bucket].name}
-                                <span className="task-count">
-                                  <NumberFlow value={tasks.length} />
-                                </span>
-                              </h2>
-                              <p className="card-subtitle">
-                                {definition.subtitle}
-                              </p>
+                          {dropBucket === bucket && (
+                            <div className="drop-prompt" aria-hidden="true">
+                              <MoveRight size={19} />
+                              松手，移到{PLAN_BUCKETS[bucket].name}
                             </div>
-                          </motion.div>
-                          <motion.div
-                            layout={reduceMotion ? false : "position"}
+                          )}
+                          <motion.header
+                            layout={!reduceMotion}
                             layoutDependency={expandedBucket}
-                            className="card-toolbar"
+                            className="card-header"
                           >
-                            {bucket === "today" && (
-                              <RecurringCutoffSettings
-                                cutoffTime={currentBoard?.recurringCutoffTime}
-                                disabled={busy || Boolean(activeDrag)}
-                                onSave={(cutoffTime) =>
-                                  mutate(
-                                    () =>
-                                      request(
-                                        "/api/settings/recurring-cutoff",
-                                        {
-                                          method: "PUT",
-                                          body: jsonBody({ cutoffTime }),
-                                        },
-                                      ),
-                                    "每日任务过期时间已保存",
+                            <motion.div
+                              layout={reduceMotion ? false : "position"}
+                              layoutDependency={expandedBucket}
+                              className="card-heading"
+                            >
+                              <span className="card-icon">
+                                <Icon size={21} />
+                              </span>
+                              <div>
+                                <h2>
+                                  {PLAN_BUCKETS[bucket].name}
+                                  <span className="task-count">
+                                    <NumberFlow value={tasks.length} />
+                                  </span>
+                                </h2>
+                                <p className="card-subtitle">
+                                  {definition.subtitle}
+                                </p>
+                              </div>
+                            </motion.div>
+                            <motion.div
+                              layout={reduceMotion ? false : "position"}
+                              layoutDependency={expandedBucket}
+                              className="card-toolbar"
+                            >
+                              {bucket === "today" && (
+                                <RecurringCutoffSettings
+                                  cutoffTime={currentBoard?.recurringCutoffTime}
+                                  disabled={busy || Boolean(activeDrag)}
+                                  onSave={(cutoffTime) =>
+                                    mutate(
+                                      () =>
+                                        request(
+                                          "/api/settings/recurring-cutoff",
+                                          {
+                                            method: "PUT",
+                                            body: jsonBody({ cutoffTime }),
+                                          },
+                                        ),
+                                      "每日任务过期时间已保存",
+                                    )
+                                  }
+                                />
+                              )}
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="card-expand"
+                                aria-label={`${expandedBucket === bucket ? "还原" : "放大"}${PLAN_BUCKETS[bucket].name}`}
+                                aria-pressed={expandedBucket === bucket}
+                                title={
+                                  expandedBucket === bucket
+                                    ? "还原四宫格"
+                                    : "放大这一格"
+                                }
+                                onClick={() =>
+                                  setExpandedBucket(
+                                    expandedBucket === bucket ? null : bucket,
                                   )
                                 }
-                              />
+                                disabled={!!activeDrag}
+                              >
+                                {expandedBucket === bucket ? (
+                                  <Minimize2 size={16} />
+                                ) : (
+                                  <Maximize2 size={16} />
+                                )}
+                              </Button>
+                              <Button
+                                variant="ghost"
+                                size="icon-sm"
+                                className="card-add"
+                                aria-label={definition.action}
+                                onClick={() => setEditor({ bucket })}
+                                disabled={busy || !currentBoard}
+                              >
+                                <Plus size={20} />
+                              </Button>
+                            </motion.div>
+                          </motion.header>
+                          <motion.div
+                            layout={reduceMotion ? false : "position"}
+                            layoutDependency={expandedBucket}
+                            layoutScroll
+                            className="card-content"
+                          >
+                            {pending.length ? (
+                              <div className="task-list">
+                                {pending.map((task) => row(task, bucket))}
+                              </div>
+                            ) : (
+                              <div className="empty-state">
+                                <span className="empty-illustration">
+                                  <Icon size={27} strokeWidth={1.4} />
+                                  <span className="empty-spark">+</span>
+                                </span>
+                                <strong>
+                                  {completed.length
+                                    ? "这一格的计划都完成了"
+                                    : definition.empty}
+                                </strong>
+                                {!completed.length && <p>{definition.hint}</p>}
+                              </div>
                             )}
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              className="card-expand"
-                              aria-label={`${expandedBucket === bucket ? "还原" : "放大"}${PLAN_BUCKETS[bucket].name}`}
-                              aria-pressed={expandedBucket === bucket}
-                              title={
-                                expandedBucket === bucket
-                                  ? "还原四宫格"
-                                  : "放大这一格"
-                              }
-                              onClick={() =>
-                                setExpandedBucket(
-                                  expandedBucket === bucket ? null : bucket,
-                                )
-                              }
-                              disabled={!!activeDrag}
-                            >
-                              {expandedBucket === bucket ? (
-                                <Minimize2 size={16} />
-                              ) : (
-                                <Maximize2 size={16} />
-                              )}
-                            </Button>
-                            <Button
-                              variant="ghost"
-                              size="icon-sm"
-                              className="card-add"
-                              aria-label={definition.action}
-                              onClick={() => setEditor({ bucket })}
-                              disabled={busy || !currentBoard}
-                            >
-                              <Plus size={20} />
-                            </Button>
-                          </motion.div>
-                        </motion.header>
-                        <motion.div
-                          layout={reduceMotion ? false : "position"}
-                          layoutDependency={expandedBucket}
-                          layoutScroll
-                          className="card-content"
-                        >
-                          {pending.length ? (
-                            <div className="task-list">
-                              {pending.map((task) => row(task, bucket))}
-                            </div>
-                          ) : (
-                            <div className="empty-state">
-                              <span className="empty-illustration">
-                                <Icon size={27} strokeWidth={1.4} />
-                                <span className="empty-spark">+</span>
-                              </span>
-                              <strong>
-                                {completed.length
-                                  ? "这一格的计划都完成了"
-                                  : definition.empty}
-                              </strong>
-                              {!completed.length && <p>{definition.hint}</p>}
-                            </div>
-                          )}
-                          {completed.length > 0 && (
-                            <Collapsible
-                              className="completed-group"
-                              open={completedExpanded[bucket]}
-                              onOpenChange={(open) =>
-                                setCompletedExpanded((expanded) => ({
-                                  ...expanded,
-                                  [bucket]: open,
-                                }))
-                              }
-                            >
-                              <CollapsibleTrigger
-                                render={
-                                  <Button
-                                    variant="ghost"
-                                    className="completed-toggle"
-                                  />
+                            {completed.length > 0 && (
+                              <Collapsible
+                                className="completed-group"
+                                open={completedExpanded[bucket]}
+                                onOpenChange={(open) =>
+                                  setCompletedExpanded((expanded) => ({
+                                    ...expanded,
+                                    [bucket]: open,
+                                  }))
                                 }
                               >
-                                <ChevronDown size={13} />
-                                已完成 <NumberFlow
-                                  value={completed.length}
-                                />{" "}
-                                项
-                              </CollapsibleTrigger>
-                              <CollapsibleContent
-                                keepMounted
-                                id={`completed-${bucket}`}
-                              >
-                                {completed.map((task) => row(task, bucket))}
-                              </CollapsibleContent>
-                            </Collapsible>
-                          )}
-                        </motion.div>
-                      </motion.article>
-                    );
-                  })}
-                </motion.section>
-              </LayoutGroup>
-            </>
-          )}
-          {view !== "chat" && view !== "diary" && !hideMascot && (
-            <BoardChatInput
-              key={session.user.username}
-              board={sync === "synced" ? currentBoard : null}
-              onOverview={view === "board"}
-              username={session.user.username}
-              openingBlocked={Boolean(
-                busy || editor || remove || showRules || activeDrag,
-              )}
-              speechBinding={
-                mascotAppearance.readAloud &&
-                mascotSettings.providers?.some(
-                  (p) =>
-                    p.protocol === "openai" &&
-                    p.hasApiKey &&
-                    p.id === speechSettings.binding?.providerId,
-                )
-                  ? speechSettings.binding
-                  : null
-              }
-              onSpeaking={setMascotSpeaking}
-              config={mascotSettings}
-              mascotName={mascotAppearance.name}
-              replyAnchor={replyAnchor}
-              onReloadBoard={() => void loadBoard()}
-              onReviewProposal={() => {
-                setChatDestination({ section: "mascot" });
-                setView("chat");
-              }}
-              onMascotChange={updateAiChatMascot}
-              onUnauthorized={handleSessionExpired}
-            />
-          )}
+                                <CollapsibleTrigger
+                                  render={
+                                    <Button
+                                      variant="ghost"
+                                      className="completed-toggle"
+                                    />
+                                  }
+                                >
+                                  <ChevronDown size={13} />
+                                  已完成 <NumberFlow
+                                    value={completed.length}
+                                  />{" "}
+                                  项
+                                </CollapsibleTrigger>
+                                <CollapsibleContent
+                                  keepMounted
+                                  id={`completed-${bucket}`}
+                                >
+                                  {completed.map((task) => row(task, bucket))}
+                                </CollapsibleContent>
+                              </Collapsible>
+                            )}
+                          </motion.div>
+                        </motion.article>
+                      );
+                    })}
+                  </motion.section>
+                </LayoutGroup>
+              </>
+            )}
+            {view !== "chat" && view !== "diary" && !hideMascot && (
+              <BoardChatInput
+                key={session.user.username}
+                board={sync === "synced" ? currentBoard : null}
+                onOverview={view === "board"}
+                username={session.user.username}
+                openingBlocked={Boolean(
+                  busy || editor || remove || showRules || activeDrag,
+                )}
+                speechBinding={
+                  mascotAppearance.readAloud &&
+                  mascotSettings.providers?.some(
+                    (p) =>
+                      p.protocol === "openai" &&
+                      p.hasApiKey &&
+                      p.id === speechSettings.binding?.providerId,
+                  )
+                    ? speechSettings.binding
+                    : null
+                }
+                onSpeaking={setMascotSpeaking}
+                config={mascotSettings}
+                mascotName={mascotAppearance.name}
+                replyAnchor={replyAnchor}
+                onReloadBoard={() => void loadBoard()}
+                onReviewProposal={() => {
+                  setChatDestination({ section: "mascot" });
+                  setView("chat");
+                }}
+                onMascotChange={updateAiChatMascot}
+                onUnauthorized={handleSessionExpired}
+              />
+            )}
+          </WorkspaceContent>
         </main>
       </div>
       {activeDrag && (

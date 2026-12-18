@@ -1,7 +1,5 @@
 .life-map {
   container-type: inline-size;
-  padding-top: var(--workspace-section-top);
-  padding-bottom: 36px;
 }
 
 .map-heading,

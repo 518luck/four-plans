@@ -352,7 +352,6 @@ summary {
   --workspace-radius: var(--theme-radius-xl, 20px);
   --workspace-header-height: 48px;
   --workspace-gutter: clamp(18px, 1.8vw, 28px);
-  --workspace-section-top: 20px;
   --workspace-content-width: clamp(1440px, 74vw, 1760px);
   --sidebar-edge: var(--border);
   --workspace-inset: calc(var(--quick-rail-width) + var(--sidebar-width));
@@ -778,13 +777,11 @@ summary {
 .main-content {
   min-width: 0;
   overflow-anchor: none;
-  padding-bottom: 20px;
 }
 /* 固定滚动条占位，切换长短页面时保持内容对齐。 */
 .main-content,
 .ai-chat-section-page,
 .mascot-diary-wrap {
-  padding-inline: var(--workspace-gutter);
   scrollbar-gutter: stable;
   scrollbar-width: thin;
 }
@@ -828,27 +825,24 @@ summary {
 .personal-diary-wrap[hidden] {
   display: none;
 }
+.workspace-content:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+  width: 100%;
+  max-width: calc(var(--workspace-content-width) + 2 * var(--workspace-gutter));
+  margin-inline: auto;
+  padding: 20px var(--workspace-gutter) max(20px, env(safe-area-inset-bottom));
+}
+.workspace-content > * {
+  flex-shrink: 0;
+}
 .app-shell:not(.is-ai-chat) .workspace > .main-content,
-.main-content:has(> :is(.page-loading, .page-failure)),
-.main-content > :not([hidden]):has(> :is(.page-loading, .page-failure)),
+.workspace-content > :not([hidden]):has(> :is(.page-loading, .page-failure)),
 .plan-page {
   display: flex;
   flex: 1;
   flex-direction: column;
-}
-.app-shell:not(.is-ai-chat) .workspace > .main-content > *,
-.ai-chat-section-page > *,
-.mascot-diary-wrap > * {
-  width: 100%;
-  max-width: var(--workspace-content-width);
-  margin-inline: auto;
-  flex-shrink: 0;
-}
-.plan-page {
-  padding: var(--workspace-section-top) 0 42px;
-}
-.plan-page:has(.plan-empty-state) {
-  padding-bottom: 0;
 }
 .plan-empty-state {
   flex: 1;
@@ -934,7 +928,7 @@ summary {
   color: var(--secondary);
 }
 .heading-row {
-  padding: var(--workspace-section-top) 0 16px;
+  padding-bottom: 16px;
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -1162,7 +1156,8 @@ summary {
   animation: loading-appear 180ms ease-out 150ms backwards;
 }
 .main-content > .page-loading,
-.main-content > * > .page-loading {
+.workspace-content > .page-loading,
+.workspace-content > * > .page-loading {
   min-height: 108px;
 }
 .page-loading .brand-mark,
@@ -1400,7 +1395,8 @@ summary {
   z-index: 4;
   container-type: inline-size;
   pointer-events: none;
-  margin: auto auto var(--chat-offset);
+  width: 100%;
+  margin-top: auto;
 }
 .chat-bar {
   --chat-radius: var(--theme-radius-4xl, 26px);
@@ -2748,7 +2744,7 @@ number-flow-react {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    padding-block: 10px 0;
+    padding: 10px var(--workspace-gutter) 0;
   }
   .mobile-section-navigation :is(.section-nav-group, .section-nav-children) {
     display: contents;
@@ -2810,9 +2806,6 @@ number-flow-react {
   .user-profile .avatar {
     width: 28px;
     height: 28px;
-  }
-  .main-content {
-    padding-bottom: 18px;
   }
   .heading-row {
     align-items: flex-start;
@@ -3024,7 +3017,6 @@ number-flow-react {
   --health-green: light-dark(#157567, #9bd7c2);
   --health-line: color-mix(in srgb, var(--foreground) 9%, transparent);
   container: health / inline-size;
-  padding: var(--workspace-section-top) 0 42px;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
@@ -3847,7 +3839,6 @@ number-flow-react {
   --savings-fixed: light-dark(#52847e, #93caba);
   --savings-variable: light-dark(#dca572, #d9a978);
   container: savings / inline-size;
-  padding: var(--workspace-section-top) 0 42px;
   font-variant-numeric: tabular-nums;
 }
 .savings-heading {

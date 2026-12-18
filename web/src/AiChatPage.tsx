@@ -1,3 +1,4 @@
+import WorkspaceContent from "./WorkspaceContent";
 import type { ChatFile } from "../../shared/chatAttachments.mts";
 import { ChatTurnNavigator } from "./ChatTurnNavigator";
 import { ChatAttachments } from "./ChatAttachments";
@@ -1331,25 +1332,29 @@ export default function AiChatPage({
       <div className="ai-chat-main">
         {section === "assistant-config" && (
           <section className="ai-chat-section-page" aria-label="助手配置">
-            <h1>助手配置</h1>
-            <div className="settings-section is-last">
-              {assistantSettings(voiceProviderId, openRoleCatalog)}
-            </div>
+            <WorkspaceContent>
+              <h1>助手配置</h1>
+              <div className="settings-section is-last">
+                {assistantSettings(voiceProviderId, openRoleCatalog)}
+              </div>
+            </WorkspaceContent>
           </section>
         )}
         {diaryOpened && (
           <div className="mascot-diary-wrap" hidden={!showDiary}>
-            <DiaryPage
-              kind="mascot"
-              active={showDiary}
-              mascotName={mascotName}
-              onSchedule={() => {
-                openMoreTab.current?.("schedule");
-                setScheduledTaskId("mascot-diary");
-                openSection("more");
-              }}
-              onUnauthorized={onUnauthorized}
-            />
+            <WorkspaceContent>
+              <DiaryPage
+                kind="mascot"
+                active={showDiary}
+                mascotName={mascotName}
+                onSchedule={() => {
+                  openMoreTab.current?.("schedule");
+                  setScheduledTaskId("mascot-diary");
+                  openSection("more");
+                }}
+                onUnauthorized={onUnauthorized}
+              />
+            </WorkspaceContent>
           </div>
         )}
         <ChatMorePanel

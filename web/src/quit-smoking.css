@@ -8,7 +8,6 @@
   display: flex;
   flex-direction: column;
   gap: 20px;
-  padding: var(--workspace-section-top) 0 42px;
   box-sizing: border-box;
 }
 
@@ -1329,10 +1328,6 @@
   .quit-heading > button {
     min-height: 44px;
     padding-inline: 12px;
-  }
-
-  .quit-page {
-    padding-bottom: 40px;
   }
 }
 

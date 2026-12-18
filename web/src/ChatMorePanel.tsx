@@ -1,3 +1,4 @@
+import WorkspaceContent from "./WorkspaceContent";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -201,117 +202,120 @@ export default function ChatMorePanel({
       hidden={!visible}
       aria-label="更多"
     >
-      <Tabs
-        value={tab}
-        onValueChange={(next) => {
-          const selected = group.tabs.find(({ id }) => id === next);
-          if (selected) selectTab(selected.id);
-        }}
-      >
-        <div className="ai-chat-catalog-bar">
-          <div className="ai-chat-more-navigation">
-            <DropdownMenu>
-              <DropdownMenuTrigger
-                render={
-                  <Button variant="ghost" className="ai-chat-more-picker" />
-                }
-              >
-                {group.label}
-                <ChevronDown aria-hidden="true" />
-              </DropdownMenuTrigger>
-              <DropdownMenuContent
-                className="ai-chat-more-groups"
-                aria-label="切换功能分组"
-                sideOffset={6}
-              >
-                <DropdownMenuRadioGroup
-                  value={group.id}
-                  onValueChange={(next) => {
-                    const selected = groups.find(({ id }) => id === next);
-                    if (selected) setGroup(selected);
-                  }}
+      <WorkspaceContent>
+        <Tabs
+          className="ai-chat-more-panels"
+          value={tab}
+          onValueChange={(next) => {
+            const selected = group.tabs.find(({ id }) => id === next);
+            if (selected) selectTab(selected.id);
+          }}
+        >
+          <div className="ai-chat-catalog-bar">
+            <div className="ai-chat-more-navigation">
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  render={
+                    <Button variant="ghost" className="ai-chat-more-picker" />
+                  }
                 >
-                  {groups.map(({ id, label, icon: Icon }) => (
-                    <DropdownMenuRadioItem key={id} value={id} closeOnClick>
-                      <Icon aria-hidden="true" />
-                      {label}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-            <TabsList
-              variant="line"
-              className="ai-chat-more-tabs relative"
-              aria-label={group.label}
-            >
-              <span className="pointer-events-none absolute inset-0 overflow-clip">
-                <BaseTabs.Indicator className="ai-chat-more-indicator absolute" />
-              </span>
-              {group.tabs.map(({ id, name, icon: Icon }) => (
-                <TabsTrigger key={id} value={id}>
-                  <Icon aria-hidden="true" /> {name}
-                </TabsTrigger>
-              ))}
-            </TabsList>
+                  {group.label}
+                  <ChevronDown aria-hidden="true" />
+                </DropdownMenuTrigger>
+                <DropdownMenuContent
+                  className="ai-chat-more-groups"
+                  aria-label="切换功能分组"
+                  sideOffset={6}
+                >
+                  <DropdownMenuRadioGroup
+                    value={group.id}
+                    onValueChange={(next) => {
+                      const selected = groups.find(({ id }) => id === next);
+                      if (selected) setGroup(selected);
+                    }}
+                  >
+                    {groups.map(({ id, label, icon: Icon }) => (
+                      <DropdownMenuRadioItem key={id} value={id} closeOnClick>
+                        <Icon aria-hidden="true" />
+                        {label}
+                      </DropdownMenuRadioItem>
+                    ))}
+                  </DropdownMenuRadioGroup>
+                </DropdownMenuContent>
+              </DropdownMenu>
+              <TabsList
+                variant="line"
+                className="ai-chat-more-tabs relative"
+                aria-label={group.label}
+              >
+                <span className="pointer-events-none absolute inset-0 overflow-clip">
+                  <BaseTabs.Indicator className="ai-chat-more-indicator absolute" />
+                </span>
+                {group.tabs.map(({ id, name, icon: Icon }) => (
+                  <TabsTrigger key={id} value={id}>
+                    <Icon aria-hidden="true" /> {name}
+                  </TabsTrigger>
+                ))}
+              </TabsList>
+            </div>
+            {tab !== "schedule" &&
+              !(tab === "skills" && marketOpen) &&
+              searchField}
           </div>
-          {tab !== "schedule" &&
-            !(tab === "skills" && marketOpen) &&
-            searchField}
-        </div>
-        {toolPanel("tools")}
-        {toolPanel("care")}
-        {toolPanel("extensions")}
-        <TabsContent value="mcp" keepMounted>
-          <McpConfigPanel
-            visible={visible && tab === "mcp"}
-            search={searches.mcp}
-            onUnauthorized={onUnauthorized}
-          />
-        </TabsContent>
-        <TabsContent value="skills" keepMounted>
-          <AiChatSkillsPanel
-            visible={visible && tab === "skills"}
-            search={searches.skills}
-            marketOpen={marketOpen}
-            setMarketOpen={setMarketOpen}
-            onUnauthorized={onUnauthorized}
-          />
-        </TabsContent>
-        <TabsContent value="schedule" keepMounted>
-          <ScheduledTasksPanel
-            visible={visible && tab === "schedule"}
-            search={searches.schedule}
-            mascotName={mascotName}
-            config={config}
-            navigation={schedule}
-            searchField={tab === "schedule" && searchField}
-            clearSearch={() => setSearch("")}
-            onUnauthorized={onUnauthorized}
-          />
-        </TabsContent>
-        <TabsContent value="roles" keepMounted>
-          <AiChatRolesPanel
-            visible={rolesVisible}
-            search={searches.roles}
-            roles={config.roles}
-            loadError={config.roleLoadError}
-            onRetry={config.reload}
-            onSave={config.saveRole}
-            onToggle={config.setRoleEnabled}
-            selectedRoleId={selectedRoleId}
-            onUnauthorized={onUnauthorized}
-          />
-        </TabsContent>
-        <TabsContent value="personalities">
-          {visible && tab === "personalities" && (
-            <MascotPersonalitiesPanel
-              search={searches.personalities}
-              config={config}
+          {toolPanel("tools")}
+          {toolPanel("care")}
+          {toolPanel("extensions")}
+          <TabsContent value="mcp" keepMounted>
+            <McpConfigPanel
+              visible={visible && tab === "mcp"}
+              search={searches.mcp}
+              onUnauthorized={onUnauthorized}
             />
-          )}
-        </TabsContent>
-      </Tabs>
+          </TabsContent>
+          <TabsContent value="skills" keepMounted>
+            <AiChatSkillsPanel
+              visible={visible && tab === "skills"}
+              search={searches.skills}
+              marketOpen={marketOpen}
+              setMarketOpen={setMarketOpen}
+              onUnauthorized={onUnauthorized}
+            />
+          </TabsContent>
+          <TabsContent value="schedule" keepMounted>
+            <ScheduledTasksPanel
+              visible={visible && tab === "schedule"}
+              search={searches.schedule}
+              mascotName={mascotName}
+              config={config}
+              navigation={schedule}
+              searchField={tab === "schedule" && searchField}
+              clearSearch={() => setSearch("")}
+              onUnauthorized={onUnauthorized}
+            />
+          </TabsContent>
+          <TabsContent value="roles" keepMounted>
+            <AiChatRolesPanel
+              visible={rolesVisible}
+              search={searches.roles}
+              roles={config.roles}
+              loadError={config.roleLoadError}
+              onRetry={config.reload}
+              onSave={config.saveRole}
+              onToggle={config.setRoleEnabled}
+              selectedRoleId={selectedRoleId}
+              onUnauthorized={onUnauthorized}
+            />
+          </TabsContent>
+          <TabsContent value="personalities">
+            {visible && tab === "personalities" && (
+              <MascotPersonalitiesPanel
+                search={searches.personalities}
+                config={config}
+              />
+            )}
+          </TabsContent>
+        </Tabs>
+      </WorkspaceContent>
     </section>
   );
 }

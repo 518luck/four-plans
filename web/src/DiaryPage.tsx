@@ -491,62 +491,59 @@ export default function DiaryPage(props: Props) {
 
   return (
     <section className="mascot-diary" aria-label={title}>
-      <div className={personal ? "personal-diary-inner" : "mascot-diary-inner"}>
-        {!personal && (
-          <header className="diary-wall-heading">
-            <h1>{title}</h1>
-            {!date && (
-              <Button
-                variant="ghost"
-                size="sm"
-                type="button"
-                onClick={props.onSchedule}
-              >
-                <Clock3 data-icon="inline-start" /> 定时任务
-              </Button>
-            )}
-          </header>
-        )}
-        {personal ? (
-          <>
-            <DiaryGallery
-              key={galleryRevision}
-              title={title}
-              month={galleryMonth}
-              today={currentDay}
-              active={active}
-              onMonth={setGalleryMonth}
-              onOpen={openDiary}
-              onWrite={() => openDiary("new")}
-              onUnauthorized={onUnauthorized}
-            />
-            {personalDialog}
-          </>
-        ) : date ? (
-          <>
+      {!personal && (
+        <header className="diary-wall-heading">
+          <h1>{title}</h1>
+          {!date && (
             <Button
               variant="ghost"
+              size="sm"
               type="button"
-              className="diary-wall-back"
-              disabled={editor.saving}
-              onClick={() => closeEditor()}
+              onClick={props.onSchedule}
             >
-              <ArrowLeft size={15} />{" "}
-              {dirty ? "放弃修改并返回便签" : "返回便签"}
+              <Clock3 data-icon="inline-start" /> 定时任务
             </Button>
-            {noteForm}
-          </>
-        ) : (
-          <DiaryWall
-            month={month}
+          )}
+        </header>
+      )}
+      {personal ? (
+        <>
+          <DiaryGallery
+            key={galleryRevision}
+            title={title}
+            month={galleryMonth}
             today={currentDay}
             active={active}
-            onMonth={setMonth}
-            onOpen={changeMascotDate}
+            onMonth={setGalleryMonth}
+            onOpen={openDiary}
+            onWrite={() => openDiary("new")}
             onUnauthorized={onUnauthorized}
           />
-        )}
-      </div>
+          {personalDialog}
+        </>
+      ) : date ? (
+        <>
+          <Button
+            variant="ghost"
+            type="button"
+            className="diary-wall-back"
+            disabled={editor.saving}
+            onClick={() => closeEditor()}
+          >
+            <ArrowLeft size={15} /> {dirty ? "放弃修改并返回便签" : "返回便签"}
+          </Button>
+          {noteForm}
+        </>
+      ) : (
+        <DiaryWall
+          month={month}
+          today={currentDay}
+          active={active}
+          onMonth={setMonth}
+          onOpen={changeMascotDate}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
     </section>
   );
 }

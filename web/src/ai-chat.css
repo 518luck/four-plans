@@ -342,25 +342,21 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
-  padding-top: var(--workspace-section-top);
 }
 
-.ai-chat-section-page > h1 {
+.ai-chat-section-page > .workspace-content > h1 {
   margin-bottom: 16px;
   font-size: 25px;
   line-height: 1.2;
   letter-spacing: -0.025em;
 }
 
-.ai-chat-section-page {
-  padding-bottom: env(safe-area-inset-bottom);
-}
-
-.ai-chat-more-page {
+.ai-chat-more-page > .workspace-content {
+  height: 100%;
   container: chat-more / inline-size;
 }
 
-.ai-chat-more-page > [data-slot="tabs"] {
+.ai-chat-more-panels {
   height: 100%;
   gap: 0;
 }
@@ -370,9 +366,9 @@
   display: none;
 }
 
-.ai-chat-more-page > [data-slot="tabs"] > [role="tabpanel"] {
+.ai-chat-more-panels > [role="tabpanel"] {
   overflow-y: auto;
-  padding-block: 26px 18px;
+  padding-top: 26px;
   scrollbar-width: thin;
 }
 
@@ -1138,7 +1134,7 @@
 }
 
 @container chat-more (max-width: 620px) {
-  .ai-chat-more-page > [data-slot="tabs"] > [role="tabpanel"] {
+  .ai-chat-more-panels > [role="tabpanel"] {
     padding-top: 18px;
   }
 
@@ -1196,7 +1192,8 @@
 
 /* 横屏时让标签、列表和保存栏一起滚动，给编辑区留出空间。 */
 @media (max-height: 540px) {
-  .ai-chat-more-page > [data-slot="tabs"] {
+  .ai-chat-more-page > .workspace-content,
+  .ai-chat-more-panels {
     height: auto;
   }
 }
