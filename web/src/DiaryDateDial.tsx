@@ -1,5 +1,10 @@
 import { createPortal } from "react-dom";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
+import {
+  Tooltip,
+  TooltipTrigger,
+  TooltipContent,
+} from "./components/ui/tooltip";
 import { diaryDays, diaryMonths } from "./diaryMonths";
 import DiaryMovement from "./DiaryMovement";
 import WatchMovement from "./WatchMovement";
@@ -20,6 +25,7 @@ const glideMs = 170;
 
 function DialRing({
   desktop,
+  reset,
   unit,
   position,
   valueAt,
@@ -28,6 +34,7 @@ function DialRing({
   onSelect,
 }: {
   desktop: boolean;
+  reset: number;
   unit: "月" | "日";
   position: number;
   valueAt: (position: number) => string;
@@ -148,7 +155,7 @@ function DialRing({
       stop();
       el.removeEventListener("wheel", wheel);
     };
-  }, [desktop]);
+  }, [desktop, reset]);
 
   return (
     <div
@@ -389,7 +396,8 @@ export default function DiaryDateDial({
       )}
     </div>
   );
-  const shared = { desktop, counts, selected: filter ?? "", onSelect };
+  const [reset, setReset] = useState(0);
+  const shared = { reset, desktop, counts, selected: filter ?? "", onSelect };
   return (
     <div className="diary-dial">
       <div className="watch-case">
@@ -405,6 +413,27 @@ export default function DiaryDateDial({
           position={diaryMonths.index(month)}
           valueAt={diaryMonths.valueAt}
         />
+        <Tooltip>
+          <TooltipTrigger
+            render={
+              <button
+                type="button"
+                className="diary-crown"
+                aria-label="回到今天"
+                onClick={() => {
+                  // 即使惯性滑行刚好经过今天，也要让两圈都停下。
+                  setReset((n) => n + 1);
+                  onSelect(today);
+                }}
+              >
+                <span aria-hidden="true" />
+              </button>
+            }
+          />
+          <TooltipContent side={desktop ? "right" : "top"}>
+            回到今天
+          </TooltipContent>
+        </Tooltip>
         {sidebar
           ? createPortal(
               <>

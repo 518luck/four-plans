@@ -200,6 +200,56 @@
     animation: diary-balance 640ms ease-in-out infinite alternate;
   }
 }
+.diary-crown {
+  position: absolute;
+  bottom: 0;
+  left: calc(-1 * var(--workspace-gutter));
+  width: 36px;
+  height: 10%;
+  display: flex;
+  align-items: center;
+  padding-left: 4px;
+  cursor: pointer;
+  color: var(--muted);
+  --steel: linear-gradient(
+    90deg,
+    var(--border),
+    currentColor 32%,
+    var(--border) 76%,
+    currentColor
+  );
+}
+.diary-crown::before {
+  content: "";
+  position: absolute;
+  top: 13%;
+  left: 10px;
+  width: 5px;
+  height: 22%;
+  background: var(--steel);
+}
+.diary-crown span {
+  position: relative;
+  width: 17px;
+  height: 58%;
+  border-radius: 4px;
+  background:
+    repeating-linear-gradient(
+      90deg,
+      transparent 0 2px,
+      var(--workspace-background) 2px 3px
+    ),
+    var(--steel);
+  border-block: 3px solid currentColor;
+  outline: 1px solid var(--border);
+}
+.diary-crown:hover,
+.diary-crown:focus-visible {
+  color: var(--accent);
+}
+.diary-crown:active span {
+  translate: 0 -3px;
+}
 @media (width > 1050px) {
   .diary-dial {
     width: clamp(130px, 19.125dvh, 162px);
@@ -270,6 +320,16 @@
     top: 50%;
     translate: -50% -50%;
     rotate: -90deg;
+  }
+  .diary-crown {
+    left: 4%;
+    bottom: 24%;
+    width: 40px;
+    height: 44px;
+  }
+  .diary-crown::before {
+    top: -5%;
+    height: 41%;
   }
   .watch-case .diary-year {
     position: absolute;
