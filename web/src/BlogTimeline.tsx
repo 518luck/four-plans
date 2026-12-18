@@ -80,7 +80,12 @@ function DialRing({
       className="watch-ring"
       data-ring={unit}
       ref={dial}
-      style={{ "--rotation": `${-position * step}deg` } as CSSProperties}
+      style={
+        {
+          "--step": `${step}deg`,
+          "--rotation": `${-position * step}deg`,
+        } as CSSProperties
+      }
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
         drag.current = { start: axis(e), origin: position, moved: false };
