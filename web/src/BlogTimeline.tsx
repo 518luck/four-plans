@@ -1,3 +1,4 @@
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { blogMonths } from "./blogMonths";
 import WatchMovement from "./WatchMovement";
 import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
@@ -16,8 +17,6 @@ const weekday = new Intl.DateTimeFormat("zh-CN", {
   timeZone: "Asia/Shanghai",
 });
 
-const months = Array.from({ length: 12 }, (_, i) => i + 1);
-
 function MonthDial({
   dates,
   range,
@@ -31,7 +30,10 @@ function MonthDial({
 }) {
   const dial = useRef<HTMLDivElement>(null);
   const year = selected.slice(0, 4);
-  const month = Number(selected.slice(5));
+  const desktop = useMediaQuery("(width > 1050px)", { noSsr: true });
+  // 桌面只露出大表盘的右缘，每月转 10°，跨年时沿同一方向连续移动。
+  const slots = desktop ? 36 : 12;
+  const step = 360 / slots;
   const years = [...new Set(dates.map((d) => d.slice(0, 4)))];
   const previousYear = years.find((y) => y < year);
   const nextYear = [...years].reverse().find((y) => y > year);
@@ -88,7 +90,7 @@ function MonthDial({
     <div
       className="blog-dial"
       ref={dial}
-      style={{ "--rotation": `${-position * 30}deg` } as CSSProperties}
+      style={{ "--rotation": `${-position * step}deg` } as CSSProperties}
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
         drag.current = { start: axis(e), origin: position, moved: false };
@@ -112,7 +114,7 @@ function MonthDial({
         );
         const snapped = Math.round(target);
         moveTo(snapped);
-        el.style.setProperty("--offset", `${(snapped - target) * 30}deg`);
+        el.style.setProperty("--offset", `${(snapped - target) * step}deg`);
       }}
       onLostPointerCapture={endDrag}
       onClickCapture={(e) => {
@@ -132,7 +134,7 @@ function MonthDial({
       }}
     >
       <div className="watch-case">
-        <WatchMovement />
+        <WatchMovement slots={slots} />
         <div className="blog-year">
           {years.length > 1 && (
             <button
@@ -157,25 +159,27 @@ function MonthDial({
           )}
           <small>共 {dates.filter((d) => d.startsWith(year)).length} 篇</small>
         </div>
-        {months.map((n) => {
-          const delta = ((n - month + 18) % 12) - 6;
+        {Array.from({ length: slots }, (_, slot) => {
+          const delta =
+            ((slot - (position % slots) + slots * 1.5) % slots) - slots / 2;
           const target = position + delta;
           const value = range.month(target);
+          const n = Number(value.slice(5));
           const count = counts.get(value) ?? 0;
           const label = `${value.slice(0, 4)}年${n}月，${count} 篇`;
           return (
             <button
-              key={n}
+              key={slot}
               type="button"
               className="blog-month"
-              ref={month === n ? selectedButton : null}
+              ref={delta === 0 ? selectedButton : null}
               disabled={!range.contains(target)}
-              style={{ "--angle": `${(n - 1) * 30}deg` } as CSSProperties}
+              style={{ "--angle": `${slot * step}deg` } as CSSProperties}
               aria-hidden={Math.abs(delta) > 2}
               aria-label={label}
               title={label}
-              tabIndex={month === n ? 0 : -1}
-              aria-pressed={month === n}
+              tabIndex={delta === 0 ? 0 : -1}
+              aria-pressed={delta === 0}
               data-filled={count > 0}
               onClick={() => moveTo(target)}
             >

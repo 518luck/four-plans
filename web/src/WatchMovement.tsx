@@ -27,37 +27,53 @@ const train = [
   { x: 134, y: 127, teeth: 12, direction: 1 },
 ];
 
-export default memo(function WatchMovement() {
+export default memo(function WatchMovement({ slots }: { slots: number }) {
+  const desktop = slots === 36;
+  const radius = desktop ? 552 : 306;
+  const inner = desktop ? 490 : 215;
+  const ticks = desktop ? 6 : 10;
   return (
     <svg
       className="watch-movement"
-      viewBox="0 -314 330 628"
+      viewBox={desktop ? "0 -314 132 628" : "0 -314 330 628"}
       aria-hidden="true"
       fill="none"
       stroke="currentColor"
     >
-      <circle r="306" stroke="var(--border)" />
-      <circle r="215" stroke="var(--border)" />
-      <circle r="205" strokeDasharray="1 5" strokeWidth="2" opacity=".45" />
-      <g className="watch-track">
-        {Array.from({ length: 120 }, (_, i) => (
-          <path
-            key={i}
-            transform={`rotate(${i * 3})`}
-            d={
-              i % 10 === 0
-                ? "M273 0H298"
-                : i % 5 === 0
-                  ? "M282 0H298"
-                  : "M290 0H298"
-            }
-            strokeWidth={i % 10 === 0 ? 2.5 : 1.4}
-            opacity={i % 10 === 0 ? 1 : 0.45}
-          />
-        ))}
+      <g transform={desktop ? "translate(-430 0)" : undefined}>
+        <circle r={radius} stroke="var(--border)" />
+        <circle r={inner} stroke="var(--border)" />
+        <circle
+          r={inner - (desktop ? 5 : 10)}
+          strokeDasharray="1 5"
+          strokeWidth="2"
+          opacity=".45"
+        />
+        <g className="watch-track">
+          {Array.from({ length: slots * ticks }, (_, i) => {
+            const major = i % ticks === 0;
+            const length = major ? 25 : i % (ticks / 2) === 0 ? 16 : 8;
+            return (
+              <path
+                key={i}
+                transform={`rotate(${(i * 360) / (slots * ticks)})`}
+                d={`M${radius - (desktop ? 4 : 8)} 0h-${desktop ? length / 2 : length}`}
+                strokeWidth={major ? 2.5 : 1.4}
+                opacity={major ? 1 : 0.45}
+              />
+            );
+          })}
+        </g>
       </g>
       {[-1, 1].map((side) => (
-        <g className="watch-train" key={side} transform={`scale(1 ${side})`}>
+        <g
+          key={side}
+          transform={
+            desktop
+              ? `translate(1 ${side * 58}) scale(.29 ${side * 0.29})`
+              : `scale(1 ${side})`
+          }
+        >
           {train.map(({ x, y, teeth, direction }) => {
             const r = teeth * 1.5;
             return (
@@ -94,9 +110,15 @@ export default memo(function WatchMovement() {
         </g>
       ))}
       <g stroke="var(--dial-ink)" strokeWidth="2">
-        <path d="M180 0H212 M290 0H323" />
-        <circle cx="176" r="4" />
-        <path d="M275 0l8 -5 8 5 -8 5Z" fill="var(--dial-ink)" />
+        {desktop ? (
+          <path d="M110 0h21 M107 0l5 -3 5 3 -5 3Z" fill="var(--dial-ink)" />
+        ) : (
+          <>
+            <path d="M180 0H212 M290 0H323" />
+            <circle cx="176" r="4" />
+            <path d="M275 0l8 -5 8 5 -8 5Z" fill="var(--dial-ink)" />
+          </>
+        )}
       </g>
     </svg>
   );

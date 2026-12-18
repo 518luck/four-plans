@@ -335,30 +335,49 @@
 }
 @media (width > 1050px) {
   .blog-dial {
-    --compression: 0.8;
-    width: calc(min(31%, 314px, 39dvh) * var(--compression));
-    aspect-ratio: calc(330 * var(--compression)) / 628;
+    width: clamp(106px, 15.6dvh, 132px);
+    aspect-ratio: 132 / 628;
   }
-  .watch-case {
-    width: calc(100% / var(--compression));
-    transform-origin: left center;
-    scale: var(--compression) 1;
+  .watch-movement {
+    mask-image: linear-gradient(transparent, black 13% 87%, transparent);
   }
-  .watch-train {
-    scale: 1 var(--compression);
+  .watch-gear > * {
+    stroke-width: 2.4;
   }
-  .watch-train > g {
-    translate: 0 16px;
+  .blog-month {
+    left: calc(-430 / 132 * 100%);
+    transform: rotate(calc(var(--angle) + var(--turn)))
+      translateX(calc(517 / 132 * 100cqw));
+    width: 30cqw;
+    font-size: 13cqw;
   }
-  .blog-year,
-  .blog-month span {
-    transform: scaleX(calc(1 / var(--compression)));
+  .blog-month[aria-pressed="true"] {
+    font-size: 17cqw;
+  }
+  .blog-month[data-filled="true"][aria-pressed="false"]::after {
+    width: 3cqw;
   }
   .blog-year {
-    left: 27%;
+    left: 20%;
+    grid-template-columns: 1fr 1fr;
+  }
+  .blog-year span,
+  .blog-year small {
+    grid-column: 1/-1;
+  }
+  .blog-year span {
+    grid-row: 1;
+    font-size: 16cqw;
+  }
+  .blog-year small {
+    grid-row: 2;
+    font-size: 9cqw;
+    margin-block: 4cqw;
   }
   .blog-year button {
-    width: 9cqw;
+    grid-row: 3;
+    width: 20cqw;
+    height: 20cqw;
   }
 }
 @media (max-width: 1050px) {
