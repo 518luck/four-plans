@@ -178,7 +178,11 @@ type Props = {
   active: boolean;
   onUnauthorized: () => void;
 } & (
-  | { kind: "personal" }
+  | {
+      kind: "personal";
+      actionsContainer: HTMLElement | null;
+      monthContainer: HTMLElement | null;
+    }
   | {
       kind: "entry";
       id?: number;
@@ -510,7 +514,8 @@ export default function DiaryPage(props: Props) {
         <>
           <DiaryGallery
             key={galleryRevision}
-            title={title}
+            actionsContainer={props.actionsContainer}
+            monthContainer={props.monthContainer}
             filter={galleryFilter}
             today={currentDay}
             active={active}

@@ -1,3 +1,5 @@
+import { createPortal } from "react-dom";
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import PageLoading from "./PageLoading";
 import { addDays } from "../../shared/planDates.mts";
 import { dateLabel } from "./dateLabels";
@@ -63,7 +65,8 @@ function groupCards(
 }
 
 type Props = {
-  title?: string;
+  actionsContainer?: HTMLElement | null;
+  monthContainer?: HTMLElement | null;
   forReference?: boolean;
   today: string;
   filter: string | null;
@@ -182,7 +185,8 @@ export function DiaryPaging({
 }
 
 export default function DiaryGallery({
-  title,
+  actionsContainer,
+  monthContainer,
   forReference,
   today,
   filter,
@@ -193,6 +197,7 @@ export default function DiaryGallery({
   onUnauthorized,
 }: Props) {
   const previewPrefix = useId();
+  const desktop = useMediaQuery("(width > 900px)", { noSsr: true });
   const date = filter?.length === 10 ? filter : undefined;
   const month = filter?.slice(0, 7) ?? null;
   const future = !!filter && filter > today;
@@ -217,38 +222,51 @@ export default function DiaryGallery({
     onFilter(next);
   }
 
+  const monthPicker = (
+    <DatePicker
+      type="month"
+      label="按月查看日记"
+      hideLabel
+      placeholder="按月查看"
+      required={false}
+      value={month ?? ""}
+      max={currentMonth}
+      onChange={changeFilter}
+    />
+  );
+  const actions = (
+    <div className="diary-gallery-actions">
+      {(forReference || !desktop) && monthPicker}
+      {month && (
+        <Button
+          variant="outline"
+          type="button"
+          aria-label="全部日记"
+          onClick={() => changeFilter(null)}
+        >
+          <span>
+            全部<span className="max-[350px]:hidden">日记</span>
+          </span>
+        </Button>
+      )}
+      <Button type="button" onClick={onWrite}>
+        <Plus data-icon="inline-start" /> 写日记
+      </Button>
+    </div>
+  );
   return (
     <>
-      <header className="diary-wall-heading">
-        {title && <h1>{title}</h1>}
-        <div className="diary-gallery-actions">
-          <DatePicker
-            type="month"
-            label="按月查看日记"
-            hideLabel
-            placeholder="按月查看"
-            required={false}
-            value={month ?? ""}
-            max={currentMonth}
-            onChange={changeFilter}
-          />
-          {month && (
-            <Button
-              variant="outline"
-              type="button"
-              aria-label="全部日记"
-              onClick={() => changeFilter(null)}
-            >
-              <span>
-                全部<span className="max-[350px]:hidden">日记</span>
-              </span>
-            </Button>
-          )}
-          <Button type="button" onClick={onWrite}>
-            <Plus data-icon="inline-start" /> 写日记
-          </Button>
-        </div>
-      </header>
+      {forReference ? (
+        <header className="diary-wall-heading">{actions}</header>
+      ) : (
+        <>
+          <h1 className="sr-only">我的日记</h1>
+          {desktop &&
+            monthContainer &&
+            createPortal(monthPicker, monthContainer)}
+          {actionsContainer && createPortal(actions, actionsContainer)}
+        </>
+      )}
       <div className={forReference ? undefined : "diary-archive"}>
         {!forReference && (
           <DiaryDateDial

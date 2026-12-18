@@ -44,6 +44,25 @@
   width: 142px;
 }
 
+@media (max-width: 640px) {
+  .workspace-header:has(.diary-actions) {
+    flex-wrap: wrap;
+  }
+  .diary-actions {
+    order: 1;
+    flex-basis: 100%;
+    padding-bottom: 10px;
+  }
+  .diary-actions .diary-gallery-actions {
+    display: flex;
+  }
+  .diary-actions .date-picker-field {
+    flex: 1;
+    min-width: 118px;
+    margin-right: auto;
+  }
+}
+
 .diary-gallery-group + .diary-gallery-group {
   margin-top: 30px;
 }

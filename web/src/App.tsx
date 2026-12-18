@@ -566,7 +566,10 @@ export default function App() {
     feedback?: { id: number; action: NonNullable<BoopFaceUpdate["action"]> };
   }>({ quit: {}, aiChat: {} });
   const [replyAnchor, setReplyAnchor] = useState<HTMLDivElement | null>(null);
-  const [blogActions, setBlogActions] = useState<HTMLDivElement | null>(null);
+  const [diaryMonthSlot, setDiaryMonthSlot] = useState<HTMLDivElement | null>(
+    null,
+  );
+  const [pageActions, setPageActions] = useState<HTMLDivElement | null>(null);
   const [pageNavigation, setPageNavigation] = useState<HTMLElement | null>(
     null,
   );
@@ -1376,6 +1379,12 @@ export default function App() {
               board={currentBoard}
             />
           )}
+          {view === "diary" && (
+            <div
+              ref={setDiaryMonthSlot}
+              className="sidebar-widget diary-month-slot"
+            />
+          )}
           <div className="sidebar-section-label">
             {view === "settings" || view === "blog"
               ? pageTitle
@@ -1409,10 +1418,14 @@ export default function App() {
             onOpenParent={parentView && (() => navigate(parentView))}
             onOpenOverview={resetView}
           />
-          {view === "blog" && (
+          {(view === "blog" || view === "diary") && (
             <div
-              ref={setBlogActions}
-              className="blog-actions ml-auto flex items-center gap-1 empty:hidden"
+              ref={setPageActions}
+              className={
+                view === "blog"
+                  ? "blog-actions ml-auto flex items-center gap-1 empty:hidden"
+                  : "diary-actions ml-auto empty:hidden"
+              }
             />
           )}
           <MobileWorkspaceNavigation
@@ -1470,6 +1483,8 @@ export default function App() {
                 <LazySection fallback={pageLoading}>
                   <DiaryPage
                     kind="personal"
+                    actionsContainer={view === "diary" ? pageActions : null}
+                    monthContainer={diaryMonthSlot}
                     active={view === "diary"}
                     onUnauthorized={handleSessionExpired}
                   />
@@ -1479,7 +1494,7 @@ export default function App() {
             {view === "diary" || view === "chat" ? null : view === "blog" ? (
               <LazySection key="blog" fallback={pageLoading}>
                 <BlogPage
-                  actionsContainer={blogActions}
+                  actionsContainer={pageActions}
                   navigationContainer={pageNavigation}
                   onUnauthorized={handleSessionExpired}
                 />
