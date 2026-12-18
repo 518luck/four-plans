@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { diaryDays, diaryMonths } from "./diaryMonths";
 import WatchMovement from "./WatchMovement";
@@ -7,6 +8,7 @@ import {
   useRef,
   useState,
   type CSSProperties,
+  type ReactNode,
 } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { ApiError, request } from "./api";
@@ -175,12 +177,14 @@ function DialRing({
 }
 
 export default function DiaryDateDial({
+  sidebar,
   filter,
   today,
   active,
   onSelect,
   onUnauthorized,
 }: {
+  sidebar: { container: HTMLElement; monthPicker: ReactNode } | null;
   filter: string | null;
   today: string;
   active: boolean;
@@ -228,6 +232,37 @@ export default function DiaryDateDial({
     const first = dates.find((d) => d.startsWith(next));
     if (first) onSelect(first.slice(0, 7));
   }
+  const yearNav = (
+    <div className="diary-year">
+      {(previousYear || nextYear) && (
+        <button
+          type="button"
+          disabled={!previousYear}
+          aria-label="上一个有日记的年份"
+          onClick={() => changeYear(previousYear)}
+        >
+          <ChevronLeft size={16} />
+        </button>
+      )}
+      <span>
+        {sidebar
+          ? failed
+            ? "篇数读取失败"
+            : `${filter ? "全年" : year + " 年"} · ${counts.get(year) ?? 0} 篇`
+          : year}
+      </span>
+      {(previousYear || nextYear) && (
+        <button
+          type="button"
+          disabled={!nextYear}
+          aria-label="下一个有日记的年份"
+          onClick={() => changeYear(nextYear)}
+        >
+          <ChevronRight size={16} />
+        </button>
+      )}
+    </div>
+  );
   const shared = { desktop, counts, selected: filter ?? "", onSelect };
   return (
     <div className="diary-dial">
@@ -244,32 +279,15 @@ export default function DiaryDateDial({
           position={diaryMonths.index(month)}
           valueAt={diaryMonths.valueAt}
         />
-        <div className="diary-year">
-          {(previousYear || nextYear) && (
-            <button
-              type="button"
-              disabled={!previousYear}
-              aria-label="上一个有日记的年份"
-              onClick={() => changeYear(previousYear)}
-            >
-              <ChevronLeft size={16} />
-            </button>
-          )}
-          <span>{year}</span>
-          {(previousYear || nextYear) && (
-            <button
-              type="button"
-              disabled={!nextYear}
-              aria-label="下一个有日记的年份"
-              onClick={() => changeYear(nextYear)}
-            >
-              <ChevronRight size={16} />
-            </button>
-          )}
-          <small>
-            {failed ? "篇数读取失败" : `共 ${counts.get(year) ?? 0} 篇`}
-          </small>
-        </div>
+        {sidebar
+          ? createPortal(
+              <>
+                {sidebar.monthPicker}
+                {yearNav}
+              </>,
+              sidebar.container,
+            )
+          : yearNav}
       </div>
     </div>
   );

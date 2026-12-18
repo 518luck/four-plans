@@ -261,15 +261,17 @@ export default function DiaryGallery({
       ) : (
         <>
           <h1 className="sr-only">我的日记</h1>
-          {desktop &&
-            monthContainer &&
-            createPortal(monthPicker, monthContainer)}
           {actionsContainer && createPortal(actions, actionsContainer)}
         </>
       )}
       <div className={forReference ? undefined : "diary-archive"}>
         {!forReference && (
           <DiaryDateDial
+            sidebar={
+              desktop && monthContainer
+                ? { container: monthContainer, monthPicker }
+                : null
+            }
             filter={filter}
             today={today}
             active={active}
