@@ -200,6 +200,40 @@
     animation: diary-balance 640ms ease-in-out infinite alternate;
   }
 }
+.diary-month-count {
+  position: absolute;
+  left: calc(-1 * var(--workspace-gutter));
+  top: 50%;
+  translate: 0 -50%;
+  width: 34cqw;
+  pointer-events: none;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.diary-month-count svg {
+  width: 100%;
+  opacity: 0.65;
+}
+.diary-count-window {
+  position: absolute;
+  inset: 12% 30% 12% 5%;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 3px;
+  background: var(--workspace-background);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  color: var(--foreground);
+  font-size: clamp(14px, 10cqw, 16px);
+  font-weight: 600;
+  line-height: 1;
+}
+.diary-count-window small {
+  font-size: 10px;
+  font-weight: 400;
+  color: var(--muted);
+}
 .diary-crown {
   position: absolute;
   left: 10%;
@@ -323,6 +357,17 @@
     top: 50%;
     translate: -50% -50%;
     rotate: -90deg;
+  }
+  .diary-month-count {
+    left: 11%;
+    top: 31%;
+    translate: -50% -50%;
+    rotate: 90deg;
+    width: 19cqw;
+  }
+  .diary-count-window {
+    font-size: clamp(12px, 7cqw, 16px);
+    gap: 1px;
   }
   .diary-crown {
     left: calc(20% - 11px);

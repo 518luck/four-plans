@@ -324,7 +324,7 @@ export default function DiaryDateDial({
   onSelect: (date: string) => void;
   onUnauthorized: () => void;
 }) {
-  const [entries, setEntries] = useState<DiaryDateCount[]>([]);
+  const [entries, setEntries] = useState<DiaryDateCount[] | null>(null);
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (!active) return;
@@ -343,7 +343,7 @@ export default function DiaryDateDial({
       });
     return () => controller.abort();
   }, [active, today, onUnauthorized]);
-  const dates = entries.map((item) => item.date);
+  const dates = entries?.map((item) => item.date) ?? [];
   const selected = filter ?? (dates[0] ?? today).slice(0, 7);
   const desktop = useMediaQuery("(width > 1050px)", { noSsr: true });
   const year = selected.slice(0, 4);
@@ -356,10 +356,11 @@ export default function DiaryDateDial({
   const previousYear = years.find((y) => y < year);
   const nextYear = [...years].reverse().find((y) => y > year);
   const counts = new Map<string, number>();
-  for (const { date, count } of entries) {
+  for (const { date, count } of entries ?? []) {
     for (const key of [date.slice(0, 4), date.slice(0, 7), date])
       counts.set(key, (counts.get(key) ?? 0) + count);
   }
+  const monthCount = failed || !entries ? "—" : (counts.get(month) ?? 0);
   function changeYear(next: string | undefined) {
     if (!next) return;
     const first = dates.find((d) => d.startsWith(next));
@@ -413,6 +414,30 @@ export default function DiaryDateDial({
           position={diaryMonths.index(month)}
           valueAt={diaryMonths.valueAt}
         />
+        <div className="diary-month-count">
+          <span className="sr-only">
+            {year} 年 {Number(month.slice(5))} 月日记
+          </span>
+          <svg
+            aria-hidden="true"
+            viewBox="0 0 56 60"
+            fill="none"
+            stroke="currentColor"
+          >
+            <path d="M1 59V1H26a29 29 0 0 1 0 58Z" />
+            {Array.from({ length: 21 }, (_, i) => (
+              <path
+                key={i}
+                transform={`rotate(${i * 9 - 90} 26 30)`}
+                d={i % 5 === 0 ? "M46 30h6" : "M49 30h3"}
+              />
+            ))}
+          </svg>
+          <span className="diary-count-window">
+            {monthCount}
+            <small>篇</small>
+          </span>
+        </div>
         <Tooltip>
           <TooltipTrigger
             render={
