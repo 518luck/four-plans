@@ -15,9 +15,9 @@
   cursor: grab;
 }
 .watch-case {
-  --brass-shadow: light-dark(#895d30, #90683c);
-  --brass: light-dark(#ab7434, #d2a669);
-  --brass-light: light-dark(#e2b674, #f9dba6);
+  --pointer-shadow: var(--muted);
+  --pointer: var(--accent);
+  --pointer-light: var(--foreground);
   --tilt: 0deg;
   position: absolute;
   inset: 0;
@@ -70,6 +70,10 @@
   border-radius: 50%;
 }
 .diary-dial-value span {
+  text-shadow:
+    0 0 2px var(--workspace-background),
+    0 0 4px var(--workspace-background),
+    0 0 6px var(--workspace-background);
   rotate: calc(var(--tilt) - var(--angle) - var(--turn));
 }
 .diary-dial-value[aria-hidden="true"] {
@@ -188,8 +192,8 @@
 }
 @media (width > 1050px) {
   .diary-dial {
-    width: clamp(173px, 25.5dvh, 216px);
-    aspect-ratio: 216 / 628;
+    width: clamp(130px, 19.125dvh, 162px);
+    aspect-ratio: 162 / 628;
   }
   .watch-ring[data-ring="月"] .dial-numbers {
     position: absolute;
@@ -204,22 +208,22 @@
     mask-image: linear-gradient(transparent 3%, black 11% 89%, transparent);
   }
   .watch-ring {
-    --orbit: calc(939 / 216 * 100cqw);
+    --orbit: calc(939 / 162 * 100cqw);
   }
   .watch-ring[data-ring="月"] {
-    --orbit: calc(881 / 216 * 100cqw);
-    clip-path: circle(calc(916 / 216 * 100cqw) at calc(-766 / 216 * 100%) 50%);
+    --orbit: calc(881 / 162 * 100cqw);
+    clip-path: circle(calc(916 / 162 * 100cqw) at calc(-820 / 162 * 100%) 50%);
   }
   .diary-dial-value {
-    left: calc(-766 / 216 * 100%);
-    width: 18.4cqw;
-    font-size: 7.3cqw;
+    left: calc(-820 / 162 * 100%);
+    width: 24.5cqw;
+    font-size: 9.73cqw;
   }
   .diary-dial-value[aria-pressed="true"] {
-    font-size: 9.2cqw;
+    font-size: 12.27cqw;
   }
   .diary-dial-value[data-filled="true"][aria-pressed="false"]::after {
-    width: 1.85cqw;
+    width: 2.47cqw;
   }
 }
 @media (max-width: 1050px) {
