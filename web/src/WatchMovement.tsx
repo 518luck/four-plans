@@ -1,16 +1,13 @@
 import { memo, useId } from "react";
-import DiaryMovement from "./DiaryMovement";
 
 export default memo(function WatchMovement({
   desktop,
   radius,
   slots,
-  byDay,
 }: {
   desktop: boolean;
   radius: number;
   slots: number;
-  byDay: boolean;
 }) {
   const center = desktop ? -850 : 0;
   const tip = center + radius;
@@ -34,7 +31,6 @@ export default memo(function WatchMovement({
         </linearGradient>
       </defs>
       <g transform={`translate(${center} 0)`}>
-        <DiaryMovement desktop={desktop} radius={radius} byDay={byDay} />
         <circle r={radius} stroke="var(--border)" />
         <circle
           r={radius + 1.5 * size}

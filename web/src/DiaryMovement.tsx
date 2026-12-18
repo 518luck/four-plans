@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { memo } from "react";
 
 // 同一模数的轮齿，转速与节圆半径成反比。
 function Wheel({
@@ -186,78 +186,71 @@ function Rotor({ accent, metal }: Metals) {
   );
 }
 
-// 以表盘圆心为原点，机芯只通过各自的环形窗口露出。
-export default function DiaryMovement({
-  radius,
-  desktop,
-  byDay,
-}: {
-  radius: number;
-  desktop: boolean;
-  byDay: boolean;
-}) {
-  const id = useId();
-  const width = desktop ? 58 : 91;
-  const scale = desktop ? 1 : 1.15;
-  const direction = byDay ? 1 : -1;
+// 日盘随当前日期连续转动，整套机芯共用它的转角。
+export default memo(function DiaryMovement({ desktop }: { desktop: boolean }) {
   const metal = "var(--muted)";
   const accent = "var(--accent)";
-  const angle = desktop ? 8.5 : 39;
+  const bridge =
+    "M42 -278L136 -243Q174 -158 141 -70L74 -43L16 23L78 74L136 49M16 23Q-7 158 21 238L107 282";
   return (
-    <g stroke="none" fill="none" pointerEvents="none">
-      <defs>
-        <linearGradient
-          id={id + "-fade"}
-          gradientUnits="userSpaceOnUse"
-          x2="0"
-          y1="-314"
-          y2="314"
-        >
-          <stop stopColor="white" stopOpacity=".19" />
-          <stop offset=".37" stopColor="white" stopOpacity=".19" />
-          <stop offset=".44" stopColor="white" stopOpacity="0" />
-          <stop offset=".56" stopColor="white" stopOpacity="0" />
-          <stop offset=".63" stopColor="white" stopOpacity=".19" />
-          <stop offset="1" stopColor="white" stopOpacity=".19" />
-        </linearGradient>
-        <mask
-          id={id}
-          maskUnits="userSpaceOnUse"
-          x={radius - 330}
-          y="-314"
-          width="330"
-          height="628"
-        >
-          <circle
-            r={radius - width / 2}
-            stroke={`url(#${id}-fade)`}
-            strokeWidth={width - 6}
-          />
-        </mask>
-      </defs>
-      <g mask={`url(#${id})`}>
-        <circle r={radius - width + 5} stroke={metal} strokeWidth="1.5" />
-        <g
-          transform={`rotate(${direction * angle}) translate(${radius - (byDay ? 10 : width - 10)} 0) scale(${direction * scale})`}
-        >
-          <Wheel x={-30} y={-44} r={14} metal={metal} reverse />
-          <Wheel x={-9} y={-74} r={23} metal={accent} />
-          <Wheel x={-27} y={47} r={16} metal={metal} reverse />
-          <Wheel x={-12} y={84} r={24} metal={accent} />
-          <path
-            d="M-30 -44L-9 -74M-27 47L-12 84"
-            stroke={metal}
-            strokeWidth="5"
-          />
-          <Screw x={-30} y={-44} />
-          <Screw x={-27} y={47} />
-          {byDay ? (
-            <Rotor accent={accent} metal={metal} />
-          ) : (
-            <Balance accent={accent} metal={metal} />
-          )}
-        </g>
+    <svg
+      preserveAspectRatio="xMinYMid slice"
+      className="diary-movement"
+      aria-hidden="true"
+      fill="none"
+      viewBox={desktop ? "0 -314 192 628" : "-48 -264 278 528"}
+    >
+      <g stroke={metal}>
+        <path
+          d="M-8 -300Q212 -235 159 -107T167 125Q214 266 22 320"
+          strokeWidth="8"
+        />
+        <circle cx="66" cy="-154" r="96" strokeWidth="2" />
+        <circle
+          cx="66"
+          cy="-154"
+          r="91"
+          strokeWidth="4"
+          strokeDasharray="1 4"
+        />
+        <circle cx="107" cy="165" r="95" strokeWidth="2" />
+        <circle
+          cx="107"
+          cy="165"
+          r="90"
+          strokeWidth="6"
+          strokeDasharray="1 5"
+        />
       </g>
-    </g>
+      <Wheel x={42} y={-278} r={58} metal={metal} />
+      <Wheel x={136} y={-243} r={42} metal={accent} reverse />
+      <Wheel x={141} y={-70} r={35} metal={accent} />
+      <Wheel x={74} y={-43} r={37} metal={metal} reverse />
+      <Wheel x={16} y={23} r={51} metal={accent} />
+      <Wheel x={78} y={74} r={29} metal={metal} reverse />
+      <Wheel x={136} y={49} r={34} metal={metal} />
+      <Wheel x={21} y={238} r={43} metal={accent} />
+      <Wheel x={107} y={282} r={54} metal={metal} reverse />
+      <path d={bridge} stroke={metal} strokeWidth="10" strokeLinejoin="round" />
+      <path
+        d={bridge}
+        stroke="var(--workspace-background)"
+        strokeWidth="4"
+        strokeLinejoin="round"
+      />
+      <Screw x={136} y={-243} />
+      <Screw x={141} y={-70} />
+      <Screw x={74} y={-43} />
+      <Screw x={16} y={23} />
+      <Screw x={78} y={74} />
+      <Screw x={136} y={49} />
+      <Screw x={21} y={238} />
+      <g transform="translate(66 -154) scale(1.92)">
+        <Balance accent={accent} metal={metal} />
+      </g>
+      <g transform="translate(107 165) scale(1.94)">
+        <Rotor accent={accent} metal={metal} />
+      </g>
+    </svg>
   );
-}
+});

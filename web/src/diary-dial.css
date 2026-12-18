@@ -44,7 +44,26 @@
 .watch-ring[data-ring="月"] {
   clip-path: circle(66cqw at 0 50%);
 }
+.diary-movement {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  opacity: 0.12;
+  mask-image:
+    linear-gradient(
+      transparent,
+      black 15% 34%,
+      #0005 48% 52%,
+      black 66% 85%,
+      transparent
+    ),
+    linear-gradient(to right, black 28%, #000b 58%, #0009 77%, transparent);
+  mask-composite: intersect;
+}
 .watch-movement {
+  position: relative;
   color: color-mix(in srgb, var(--foreground) 48%, transparent);
   width: 100%;
   pointer-events: none;
@@ -194,6 +213,14 @@
   .diary-dial {
     width: clamp(130px, 19.125dvh, 162px);
     aspect-ratio: 162 / 628;
+  }
+  .watch-case {
+    overflow: visible;
+  }
+  .diary-movement {
+    left: calc(-1 * var(--workspace-gutter));
+    width: calc(100% + var(--workspace-gutter));
+    opacity: 0.17;
   }
   .watch-ring[data-ring="月"] .dial-numbers {
     position: absolute;

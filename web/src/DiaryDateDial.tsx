@@ -1,6 +1,7 @@
 import { createPortal } from "react-dom";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { diaryDays, diaryMonths } from "./diaryMonths";
+import DiaryMovement from "./DiaryMovement";
 import WatchMovement from "./WatchMovement";
 import {
   useEffect,
@@ -129,12 +130,8 @@ function DialRing({
         }
       }}
     >
-      <WatchMovement
-        byDay={byDay}
-        desktop={desktop}
-        radius={radius}
-        slots={slots}
-      />
+      {byDay && <DiaryMovement desktop={desktop} />}
+      <WatchMovement desktop={desktop} radius={radius} slots={slots} />
       <div className="dial-numbers">
         {Array.from({ length: visible * 2 + 3 }, (_, i) => {
           const delta = i - visible - 1;
