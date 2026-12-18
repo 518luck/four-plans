@@ -26,10 +26,11 @@ export default function BlogTimeline({
   }
   return (
     <div className="blog-timeline">
-      <h2 aria-live="polite">
-        {searching ? "搜索结果" : "全部文章"}
-        <small>{posts.length} 篇</small>
-      </h2>
+      {searching && (
+        <h2 aria-live="polite">
+          搜索结果<small>{posts.length} 篇</small>
+        </h2>
+      )}
       {[...days].map(([date, items]) => (
         <div className="blog-day" key={date}>
           <time dateTime={date}>
