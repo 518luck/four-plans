@@ -12,7 +12,7 @@ import {
 } from "@/components/ui/dialog";
 import type { Board, Bucket, ReviewPlan, RecurringPlan, Task } from "./api";
 import PageLoading from "./PageLoading";
-import PlanReviewList from "./PlanReviewList";
+import PlanReviewList, { type PlanReviewListProps } from "./PlanReviewList";
 import type { RecurringPlanActions } from "./RecurringPanel";
 import RecurringPlanEditor from "./RecurringPlanEditor";
 import RecurringRestoreDialog from "./RecurringRestoreDialog";
@@ -31,6 +31,22 @@ interface PlanReviewPanelProps {
   onMove: (items: ReviewPlan[], toShelf: boolean) => Promise<boolean>;
   onPurgeSelected: (items: ReviewPlan[]) => Promise<boolean>;
   recurringActions: RecurringPlanActions;
+}
+
+type ReviewListProps = Omit<
+  PlanReviewListProps,
+  "board" | "inTrash" | "toolbarLeading" | "toolbarTrailing"
+>;
+
+function ReviewIntro() {
+  return (
+    <div className="shrink-0">
+      <h1 className="sr-only">搁置箱</h1>
+      <p className="text-sm text-muted-foreground">
+        暂时不跟进的计划，随时可以恢复。
+      </p>
+    </div>
+  );
 }
 
 function TrashButton({ count }: { count: number }) {
@@ -96,6 +112,39 @@ function TrashButton({ count }: { count: number }) {
   );
 }
 
+function TrashDialog({
+  board,
+  listProps,
+}: {
+  board: Board;
+  listProps: ReviewListProps;
+}) {
+  return (
+    <Dialog>
+      <TrashButton
+        count={board.trash.length + board.endedRecurringPlans.length}
+      />
+      <DialogContent
+        showCloseButton={false}
+        className="flex h-[min(44rem,92dvh)] flex-col gap-4 p-4 sm:max-w-4xl sm:p-6"
+        initialFocus={(type) => type === "keyboard"}
+      >
+        <DialogHeader className="flex-row items-center justify-between">
+          <DialogTitle className="text-xl">回收站</DialogTitle>
+          <DialogClose
+            render={
+              <Button variant="ghost" size="icon-sm" aria-label="关闭回收站" />
+            }
+          >
+            <X />
+          </DialogClose>
+        </DialogHeader>
+        <PlanReviewList {...listProps} board={board} inTrash />
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function PlanReviewPanel({
   board,
   offline,
@@ -116,53 +165,30 @@ export default function PlanReviewPanel({
 
   return (
     <div className="plan-page trash-page">
-      <header className="flex items-center justify-between gap-3">
-        <div className="flex flex-col gap-1">
-          <h1 className="sr-only">搁置箱</h1>
-          <p className="text-sm text-muted-foreground">
-            暂时不跟进的计划，随时可以恢复。
-          </p>
-        </div>
-        {board && (
-          <Dialog>
-            <TrashButton
-              count={board.trash.length + board.endedRecurringPlans.length}
-            />
-            <DialogContent
-              showCloseButton={false}
-              className="flex h-[min(44rem,92dvh)] flex-col gap-4 p-4 sm:max-w-4xl sm:p-6"
-              initialFocus={(type) => type === "keyboard"}
-            >
-              <DialogHeader className="flex-row items-center justify-between">
-                <DialogTitle className="text-xl">回收站</DialogTitle>
-                <DialogClose
-                  render={
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="关闭回收站"
-                    />
-                  }
-                >
-                  <X />
-                </DialogClose>
-              </DialogHeader>
-              <PlanReviewList {...listProps} board={board} inTrash />
-            </DialogContent>
-          </Dialog>
-        )}
-      </header>
-      {!board && !offline ? (
-        <PageLoading>正在读取计划…</PageLoading>
-      ) : !board ? (
-        <div className="plan-empty-state" role="status">
-          <p>暂时无法读取计划。</p>
-          <Button variant="outline" onClick={onRetry}>
-            重新连接
-          </Button>
-        </div>
+      {board ? (
+        <PlanReviewList
+          {...listProps}
+          board={board}
+          inTrash={false}
+          toolbarLeading={<ReviewIntro />}
+          toolbarTrailing={<TrashDialog board={board} listProps={listProps} />}
+        />
       ) : (
-        <PlanReviewList {...listProps} board={board} inTrash={false} />
+        <>
+          <header className="flex items-center">
+            <ReviewIntro />
+          </header>
+          {offline ? (
+            <div className="plan-empty-state" role="status">
+              <p>暂时无法读取计划。</p>
+              <Button variant="outline" onClick={onRetry}>
+                重新连接
+              </Button>
+            </div>
+          ) : (
+            <PageLoading>正在读取计划…</PageLoading>
+          )}
+        </>
       )}
       {editing && (
         <RecurringPlanEditor

@@ -44,7 +44,13 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  type ReactNode,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   type Board,
   type Bucket,
@@ -118,7 +124,7 @@ function rowKey({ source, plan }: ReviewRow) {
   return `${source}:${plan.id}`;
 }
 
-interface PlanReviewListProps {
+export interface PlanReviewListProps {
   board: Board;
   busy: boolean;
   onEdit: (task: Task) => void;
@@ -128,6 +134,8 @@ interface PlanReviewListProps {
   onPurgeSelected: (items: ReviewPlan[]) => Promise<boolean>;
   onEditRecurring: (plan: RecurringPlan) => void;
   onRestoreRecurring: (plan: RecurringPlan) => void;
+  toolbarLeading?: ReactNode;
+  toolbarTrailing?: ReactNode;
 }
 
 export default function PlanReviewList({
@@ -140,6 +148,8 @@ export default function PlanReviewList({
   onPurgeSelected,
   onEditRecurring,
   onRestoreRecurring,
+  toolbarLeading,
+  toolbarTrailing,
 }: PlanReviewListProps) {
   const label = inTrash ? "回收站" : "搁置箱";
   const tasks = inTrash ? board.trash : board.shelved;
@@ -227,6 +237,7 @@ export default function PlanReviewList({
       aria-label={label + "计划"}
     >
       <div className="flex shrink-0 flex-wrap items-center gap-2">
+        {toolbarLeading}
         <InputGroup
           className={
             inTrash
@@ -272,42 +283,44 @@ export default function PlanReviewList({
             }}
           />
         )}
-        {inTrash && selectedRows.length === 0 && (
-          <Button
-            type="button"
-            variant="destructive"
-            className="ml-auto"
-            disabled={busy || items.length === 0}
-            onClick={() => setPendingDelete({ rows: items, clearAll: true })}
-          >
-            <Trash2 data-icon="inline-start" aria-hidden="true" />
-            清空回收站
-          </Button>
-        )}
-        {selectedRows.length > 0 && (
-          <div className="ml-auto flex flex-wrap gap-2">
-            {inTrash && shelvable.length > 0 && (
-              <Button
-                disabled={busy}
-                onClick={async () => {
-                  if (await onMove(shelvable, true)) setSelection(new Set());
-                }}
-              >
-                <Archive data-icon="inline-start" />
-                移入搁置箱（{shelvable.length}）
-              </Button>
-            )}
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          {inTrash && selectedRows.length === 0 && (
             <Button
               type="button"
               variant="destructive"
-              disabled={busy}
-              onClick={() => setPendingDelete({ rows: selectedRows })}
+              disabled={busy || items.length === 0}
+              onClick={() => setPendingDelete({ rows: items, clearAll: true })}
             >
               <Trash2 data-icon="inline-start" aria-hidden="true" />
-              {inTrash ? "永久删除" : "移入回收站"}（{selectedRows.length}）
+              清空回收站
             </Button>
-          </div>
-        )}
+          )}
+          {selectedRows.length > 0 && (
+            <>
+              {inTrash && shelvable.length > 0 && (
+                <Button
+                  disabled={busy}
+                  onClick={async () => {
+                    if (await onMove(shelvable, true)) setSelection(new Set());
+                  }}
+                >
+                  <Archive data-icon="inline-start" />
+                  移入搁置箱（{shelvable.length}）
+                </Button>
+              )}
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={busy}
+                onClick={() => setPendingDelete({ rows: selectedRows })}
+              >
+                <Trash2 data-icon="inline-start" aria-hidden="true" />
+                {inTrash ? "永久删除" : "移入回收站"}（{selectedRows.length}）
+              </Button>
+            </>
+          )}
+          {toolbarTrailing}
+        </div>
       </div>
 
       <div ref={scrollRegion} className="trash-table-region min-h-0 flex-1">
