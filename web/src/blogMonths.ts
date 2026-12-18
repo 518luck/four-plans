@@ -23,3 +23,17 @@ export function blogMonths(latest: string, earliest: string) {
     },
   };
 }
+
+export function blogDays(month: string) {
+  const end = new Date(month + "-01");
+  end.setUTCMonth(end.getUTCMonth() + 1, 0);
+  const last = end.getUTCDate();
+  return {
+    clamp(day: number) {
+      return Math.max(1, Math.min(last, day));
+    },
+    date(day: number) {
+      return month + "-" + String(day).padStart(2, "0");
+    },
+  };
+}

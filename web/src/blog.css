@@ -134,13 +134,20 @@
   cursor: grab;
 }
 .watch-case {
-  --turn: calc(var(--rotation) + var(--offset, 0deg));
   --tilt: 0deg;
   position: absolute;
   inset: 0;
   container-type: inline-size;
   overflow: hidden;
   color: var(--foreground);
+}
+.watch-ring {
+  position: absolute;
+  inset: 0;
+  --turn: calc(var(--rotation) + var(--offset, 0deg));
+}
+.watch-ring[data-ring="月"] {
+  clip-path: circle(66cqw at 0 50%);
 }
 .watch-movement {
   color: color-mix(in srgb, var(--foreground) 48%, transparent);
@@ -150,14 +157,15 @@
 .watch-track {
   rotate: var(--turn);
 }
-.blog-month {
+.blog-dial-value {
   position: absolute;
   top: 50%;
   left: 0;
   translate: -50% -50%;
   width: 17cqw;
   aspect-ratio: 1;
-  transform: rotate(calc(var(--angle) + var(--turn))) translateX(75.5cqw);
+  transform: rotate(calc(var(--angle) + var(--turn)))
+    translateX(var(--orbit, 80cqw));
   display: grid;
   place-items: center;
   font-size: 6.2cqw;
@@ -166,14 +174,14 @@
   cursor: pointer;
   border-radius: 50%;
 }
-.blog-month span {
+.blog-dial-value span {
   rotate: calc(var(--tilt) - var(--angle) - var(--turn));
 }
-.blog-month[aria-hidden="true"] {
+.blog-dial-value[aria-hidden="true"] {
   opacity: 0;
   pointer-events: none;
 }
-.blog-month[data-filled="true"][aria-pressed="false"]::after {
+.blog-dial-value[data-filled="true"][aria-pressed="false"]::after {
   content: "";
   position: absolute;
   left: 0;
@@ -182,24 +190,28 @@
   border-radius: 50%;
   background: var(--dial-ink);
 }
-.blog-month:disabled[aria-hidden="false"] {
-  opacity: 0.35;
-  cursor: default;
+.blog-dial-value small {
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  translate: -50% -10%;
+  font-size: 0.6em;
+  line-height: 1;
 }
-.blog-month:enabled:is(:hover, :focus-visible) {
+.blog-dial-value:enabled:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
-.blog-month[aria-pressed="true"] {
+.blog-dial-value[aria-pressed="true"] {
   color: var(--dial-ink);
   font-weight: 650;
   font-size: 8cqw;
 }
-.blog-dial[data-dragging] * {
+.watch-ring[data-dragging] * {
   cursor: grabbing;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .blog-dial:not([data-dragging])
-    :is(.watch-track, .watch-gear, .blog-month, .blog-month span) {
+  .watch-ring:not([data-dragging])
+    :is(.watch-track, .blog-dial-value, .blog-dial-value span) {
     transition:
       rotate 250ms ease-out,
       transform 250ms ease-out,
@@ -339,45 +351,40 @@
     aspect-ratio: 132 / 628;
   }
   .watch-movement {
-    mask-image: linear-gradient(transparent, black 13% 87%, transparent);
+    mask-image: linear-gradient(transparent 5%, black 15% 85%, transparent);
   }
-  .watch-gear > * {
-    stroke-width: 2.4;
+  .watch-ring {
+    --orbit: calc(939 / 132 * 100cqw);
   }
-  .blog-month {
-    left: calc(-430 / 132 * 100%);
-    transform: rotate(calc(var(--angle) + var(--turn)))
-      translateX(calc(517 / 132 * 100cqw));
+  .watch-ring[data-ring="月"] {
+    --orbit: calc(881 / 132 * 100cqw);
+    clip-path: circle(calc(916 / 132 * 100cqw) at calc(-850 / 132 * 100%) 50%);
+  }
+  .blog-dial-value {
+    left: calc(-850 / 132 * 100%);
     width: 30cqw;
-    font-size: 13cqw;
+    font-size: 12cqw;
   }
-  .blog-month[aria-pressed="true"] {
-    font-size: 17cqw;
+  .blog-dial-value[aria-pressed="true"] {
+    font-size: 15cqw;
   }
-  .blog-month[data-filled="true"][aria-pressed="false"]::after {
+  .blog-dial-value[data-filled="true"][aria-pressed="false"]::after {
     width: 3cqw;
   }
   .blog-year {
-    left: 20%;
-    grid-template-columns: 1fr 1fr;
-  }
-  .blog-year span,
-  .blog-year small {
-    grid-column: 1/-1;
+    left: 50%;
+    top: 0;
+    translate: -50% 0;
   }
   .blog-year span {
-    grid-row: 1;
-    font-size: 16cqw;
+    font-size: 14cqw;
   }
   .blog-year small {
-    grid-row: 2;
     font-size: 9cqw;
-    margin-block: 4cqw;
   }
   .blog-year button {
-    grid-row: 3;
-    width: 20cqw;
-    height: 20cqw;
+    width: 22cqw;
+    height: 22cqw;
   }
 }
 @media (max-width: 1050px) {
@@ -417,9 +424,19 @@
     background: transparent;
     border-radius: 50%;
   }
-  .blog-month {
-    width: 19cqw;
-    font-size: 7.5cqw;
+  .watch-ring[data-ring="月"] {
+    --orbit: 51cqw;
+  }
+  .blog-dial-value {
+    width: 18cqw;
+    font-size: 7cqw;
+  }
+  .blog-dial-value[data-filled="true"][aria-pressed="false"]::after {
+    left: -14%;
+  }
+  .blog-timeline h2 {
+    flex-wrap: wrap;
+    gap: 8px;
   }
   .blog-timeline {
     width: 100%;
