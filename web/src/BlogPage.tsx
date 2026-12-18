@@ -1,6 +1,6 @@
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { ChevronRight, Library, Plus, Search } from "lucide-react";
+import { Library, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -15,14 +15,9 @@ import ConfirmDialog from "./ConfirmDialog";
 import { FileText } from "./icons";
 import LazySection from "./LazySection";
 import PageLoading from "./PageLoading";
-import { taskMarkdownText } from "./taskMarkdown";
+import BlogTimeline from "./BlogTimeline";
 import "./mascot-diary.css";
 import "./blog.css";
-
-const date = new Intl.DateTimeFormat("zh-CN", {
-  dateStyle: "long",
-  timeZone: "Asia/Shanghai",
-});
 
 export default function BlogPage({
   actionsContainer,
@@ -36,6 +31,7 @@ export default function BlogPage({
   const top = useRef<HTMLElement>(null);
   const [outlineContainer, setOutlineContainer] =
     useState<HTMLDivElement | null>(null);
+  const [month, setMonth] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [posts, setPosts] = useState<BlogSummary[] | null>(null);
   const [post, setPost] = useState<BlogPost | null>(null);
@@ -96,6 +92,7 @@ export default function BlogPage({
   }
 
   function afterSave(saved: BlogPost, restore = false) {
+    setMonth(null);
     setQuery("");
     if (restore) show(saved);
     else {
@@ -245,9 +242,7 @@ export default function BlogPage({
               </>,
               actionsContainer,
             )}
-          <h1 className="border-b border-border pb-3 text-2xl font-semibold">
-            我的博客
-          </h1>
+          <h1 className="mb-7 text-2xl font-semibold">我的博客</h1>
         </>
       )}
       {error && (
@@ -286,39 +281,17 @@ export default function BlogPage({
       ) : !posts ? (
         <PageLoading>正在加载文章…</PageLoading>
       ) : posts.length ? (
-        <ul className="divide-y divide-border">
-          {posts.map((item) => (
-            <li key={item.id}>
-              <button
-                type="button"
-                className="group flex w-full cursor-pointer items-center gap-4 rounded-md py-6 text-left focus-visible:ring-2 focus-visible:ring-ring md:gap-8"
-                aria-label={item.title}
-                disabled={busy}
-                onClick={() => requestOpen(item.id)}
-              >
-                <span className="flex min-w-0 flex-1 flex-col gap-2 md:flex-row md:gap-8">
-                  <time
-                    className="shrink-0 text-sm text-muted-foreground md:w-28 md:pt-1"
-                    dateTime={item.updatedAt}
-                  >
-                    {date.format(new Date(item.updatedAt))}
-                  </time>
-                  <span className="min-w-0 wrap-anywhere">
-                    <span className="block text-lg font-semibold group-hover:text-primary">
-                      {item.title}
-                    </span>
-                    <span className="mt-2 line-clamp-2 text-sm leading-6 text-muted-foreground">
-                      {taskMarkdownText(
-                        item.excerpt.trim().split(/\n\s*\n/)[0],
-                      )}
-                    </span>
-                  </span>
-                </span>
-                <ChevronRight className="size-4 shrink-0 text-muted-foreground group-hover:text-primary" />
-              </button>
-            </li>
-          ))}
-        </ul>
+        <BlogTimeline
+          posts={posts}
+          month={month}
+          onMonth={(value) => {
+            setMonth(value);
+            if (top.current && top.current.getBoundingClientRect().top < 0)
+              top.current.scrollIntoView();
+          }}
+          searching={Boolean(query.trim())}
+          onOpen={requestOpen}
+        />
       ) : (
         <p className="py-14 text-center text-muted-foreground">
           {query
