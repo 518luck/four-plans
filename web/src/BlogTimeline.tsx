@@ -1,5 +1,6 @@
+import { blogMonths } from "./blogMonths";
 import WatchMovement from "./WatchMovement";
-import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, type CSSProperties } from "react";
 import {
   ArrowRight,
   ArrowUpRight,
@@ -19,10 +20,12 @@ const months = Array.from({ length: 12 }, (_, i) => i + 1);
 
 function MonthDial({
   dates,
+  range,
   selected,
   onSelect,
 }: {
   dates: string[];
+  range: ReturnType<typeof blogMonths>;
   selected: string;
   onSelect: (month: string) => void;
 }) {
@@ -30,30 +33,28 @@ function MonthDial({
   const year = selected.slice(0, 4);
   const month = Number(selected.slice(5));
   const years = [...new Set(dates.map((d) => d.slice(0, 4)))];
-  const current = years.indexOf(year);
+  const previousYear = years.find((y) => y < year);
+  const nextYear = [...years].reverse().find((y) => y > year);
+  const position = range.index(selected);
+  const selectedButton = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (dial.current?.querySelector(".blog-month:focus"))
+      selectedButton.current?.focus({ preventScroll: true });
+  }, [selected]);
   const counts = new Map<string, number>();
   for (const date of dates) {
     const key = date.slice(0, 7);
     counts.set(key, (counts.get(key) ?? 0) + 1);
   }
-  // 保留跨年时的整圈转数，避免 12 月到 1 月反向转过 11 格。
-  const [laps, setLaps] = useState(0);
-  const turns = 1 - month - laps * 12;
-  const drag = useRef({ start: 0, steps: 0, moved: false });
-  function changeYear(next: string) {
+  const drag = useRef({ start: 0, origin: 0, moved: false });
+  function changeYear(next: string | undefined) {
+    if (!next) return;
     const first = dates.find((d) => d.startsWith(next));
-    if (!first) return;
-    onSelect(first.slice(0, 7));
+    if (first) onSelect(first.slice(0, 7));
   }
-  function target(delta: number) {
-    const index = month - 1 + delta;
-    const lap = Math.floor(index / 12);
-    const nextYear = years[current - lap] ?? year;
-    return nextYear + "-" + String(index - lap * 12 + 1).padStart(2, "0");
-  }
-  function step(delta: number) {
-    setLaps((l) => l + Math.floor((month - 1 + delta) / 12));
-    onSelect(target(delta));
+  function moveTo(target: number) {
+    const value = range.clamp(target);
+    if (value !== position) onSelect(range.month(value));
   }
   function axis(e: React.PointerEvent<HTMLDivElement>) {
     const el = e.currentTarget;
@@ -69,12 +70,13 @@ function MonthDial({
     let last = 0;
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || !e.deltaY) return;
+      if (range.clamp(position + Math.sign(e.deltaY)) === position) return;
       e.preventDefault();
       if (e.timeStamp - last > 180) distance = 0;
       last = e.timeStamp;
       distance += e.deltaY * (e.deltaMode === 1 ? 32 : 1);
       if (Math.abs(distance) >= 80) {
-        step(Math.sign(distance));
+        moveTo(position + Math.sign(distance));
         distance = 0;
       }
     }
@@ -86,10 +88,10 @@ function MonthDial({
     <div
       className="blog-dial"
       ref={dial}
-      style={{ "--rotation": `${turns * 30}deg` } as CSSProperties}
+      style={{ "--rotation": `${-position * 30}deg` } as CSSProperties}
       onPointerDown={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
-        drag.current = { start: axis(e), steps: 0, moved: false };
+        drag.current = { start: axis(e), origin: position, moved: false };
         (e.target as Element).setPointerCapture(e.pointerId);
       }}
       onPointerMove={(e) => {
@@ -104,12 +106,13 @@ function MonthDial({
         if (!state.moved && Math.abs(distance) < 5) return;
         state.moved = true;
         el.dataset.dragging = "true";
-        const position =
-          distance / (Math.max(el.clientWidth, el.clientHeight) * 0.18);
-        const steps = Math.round(position);
-        if (steps !== state.steps) step(steps - state.steps);
-        state.steps = steps;
-        el.style.setProperty("--offset", `${(steps - position) * 30}deg`);
+        const target = range.clamp(
+          state.origin +
+            distance / (Math.max(el.clientWidth, el.clientHeight) * 0.18),
+        );
+        const snapped = Math.round(target);
+        moveTo(snapped);
+        el.style.setProperty("--offset", `${(snapped - target) * 30}deg`);
       }}
       onLostPointerCapture={endDrag}
       onClickCapture={(e) => {
@@ -123,10 +126,8 @@ function MonthDial({
         ) {
           e.preventDefault();
           const delta = e.key === "ArrowLeft" || e.key === "ArrowUp" ? -1 : 1;
-          step(delta);
-          e.currentTarget
-            .querySelectorAll<HTMLButtonElement>(".blog-month")
-            [(month + delta + 11) % 12].focus({ preventScroll: true });
+          moveTo(position + delta);
+          selectedButton.current?.focus({ preventScroll: true });
         }
       }}
     >
@@ -136,9 +137,9 @@ function MonthDial({
           {years.length > 1 && (
             <button
               type="button"
-              disabled={current === years.length - 1}
+              disabled={!previousYear}
               aria-label="上一个有文章的年份"
-              onClick={() => changeYear(years[current + 1])}
+              onClick={() => changeYear(previousYear)}
             >
               <ChevronLeft size={16} />
             </button>
@@ -147,9 +148,9 @@ function MonthDial({
           {years.length > 1 && (
             <button
               type="button"
-              disabled={current === 0}
+              disabled={!nextYear}
               aria-label="下一个有文章的年份"
-              onClick={() => changeYear(years[current - 1])}
+              onClick={() => changeYear(nextYear)}
             >
               <ChevronRight size={16} />
             </button>
@@ -158,7 +159,8 @@ function MonthDial({
         </div>
         {months.map((n) => {
           const delta = ((n - month + 18) % 12) - 6;
-          const value = target(delta);
+          const target = position + delta;
+          const value = range.month(target);
           const count = counts.get(value) ?? 0;
           const label = `${value.slice(0, 4)}年${n}月，${count} 篇`;
           return (
@@ -166,6 +168,8 @@ function MonthDial({
               key={n}
               type="button"
               className="blog-month"
+              ref={month === n ? selectedButton : null}
+              disabled={!range.contains(target)}
               style={{ "--angle": `${(n - 1) * 30}deg` } as CSSProperties}
               aria-hidden={Math.abs(delta) > 2}
               aria-label={label}
@@ -173,7 +177,7 @@ function MonthDial({
               tabIndex={month === n ? 0 : -1}
               aria-pressed={month === n}
               data-filled={count > 0}
-              onClick={() => step(delta)}
+              onClick={() => moveTo(target)}
             >
               <span>{String(n).padStart(2, "0")}</span>
             </button>
@@ -199,10 +203,8 @@ export default function BlogTimeline({
 }) {
   const dates = posts.map((item) => beijingDate(new Date(item.updatedAt)));
   const latest = dates[0].slice(0, 7);
-  const selected =
-    month && dates.some((date) => date.startsWith(month.slice(0, 4)))
-      ? month
-      : latest;
+  const range = blogMonths(dates[0], dates[dates.length - 1]);
+  const selected = month && range.contains(range.index(month)) ? month : latest;
   let count = 0;
   const days = new Map<string, BlogSummary[]>();
   posts.forEach((item, i) => {
@@ -215,7 +217,12 @@ export default function BlogTimeline({
   return (
     <div className="blog-archive">
       {!searching && (
-        <MonthDial dates={dates} selected={selected} onSelect={onMonth} />
+        <MonthDial
+          range={range}
+          dates={dates}
+          selected={selected}
+          onSelect={onMonth}
+        />
       )}
       <div className="blog-timeline">
         <h2 aria-live="polite">

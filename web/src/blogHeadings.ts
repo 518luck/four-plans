@@ -22,3 +22,30 @@ export function blogHeadings(markdown: string) {
   }
   return headings;
 }
+
+type Heading = ReturnType<typeof blogHeadings>[number];
+
+// 以同级同名标题中的顺序辨认选中章节。同名标题数量改变时取消高亮。
+export function headingSelection(headings: Heading[], heading: Heading) {
+  const { level, label } = heading;
+  const matches = headings.filter(
+    (h) => h.level === level && h.label === label,
+  );
+  return {
+    level,
+    label,
+    ordinal: matches.indexOf(heading),
+    count: matches.length,
+  };
+}
+
+export function selectedHeading(
+  headings: Heading[],
+  selection: ReturnType<typeof headingSelection> | null,
+) {
+  if (!selection) return;
+  const matches = headings.filter(
+    (h) => h.level === selection.level && h.label === selection.label,
+  );
+  if (matches.length === selection.count) return matches[selection.ordinal];
+}

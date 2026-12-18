@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { blogHeadings } from "../src/blogHeadings.ts";
+import {
+  blogHeadings,
+  headingSelection,
+  selectedHeading,
+} from "../src/blogHeadings.ts";
 
 test("文章目录按正文顺序保留同名标题、层级和源码位置", () => {
   const text =
@@ -19,4 +23,25 @@ test("代码、引用和列表里的标题不进入文章目录，空标题仍�
   assert.deepEqual(blogHeadings(text + "\n\n## 正文"), [
     { level: 2, label: "正文", from: text.length + 2, index: 1 },
   ]);
+});
+
+test("增删前面的章节后高亮仍属于 B，删除 B 后不转移给 C", () => {
+  const before = blogHeadings("## A\n## B\n## C");
+  const selection = headingSelection(before, before[1]);
+  for (const prefix of ["## 新增\n## A\n", ""]) {
+    const after = blogHeadings(prefix + "## B\n## C");
+    assert.equal(selectedHeading(after, selection)?.label, "B");
+  }
+  assert.equal(
+    selectedHeading(blogHeadings("## A\n## C"), selection),
+    undefined,
+  );
+});
+
+test("同名标题按层级和出现顺序区分，无法确定原章节时清除高亮", () => {
+  const before = blogHeadings("## 重复\n### 重复\n## 重复");
+  const selection = headingSelection(before, before[2]);
+  const after = blogHeadings("# 前言\n## 重复\n### 重复\n## 重复");
+  assert.equal(selectedHeading(after, selection), after[3]);
+  assert.equal(selectedHeading(after.slice(0, 3), selection), undefined);
 });

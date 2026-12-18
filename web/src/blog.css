@@ -184,7 +184,11 @@
   border-radius: 50%;
   background: var(--dial-ink);
 }
-.blog-month:is(:hover, :focus-visible) {
+.blog-month:disabled[aria-hidden="false"] {
+  opacity: 0.35;
+  cursor: default;
+}
+.blog-month:enabled:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--foreground) 6%, transparent);
 }
 .blog-month[aria-pressed="true"] {

@@ -1,6 +1,10 @@
 import { EditorView } from "@codemirror/view";
-import { useMemo, useState } from "react";
-import { blogHeadings } from "./blogHeadings";
+import { useEffect, useMemo, useState } from "react";
+import {
+  blogHeadings,
+  headingSelection,
+  selectedHeading,
+} from "./blogHeadings";
 
 export default function BlogOutline({
   form,
@@ -10,12 +14,19 @@ export default function BlogOutline({
   markdown: string;
 }) {
   const headings = useMemo(() => blogHeadings(markdown), [markdown]);
-  const [active, setActive] = useState<number | null>(null);
+  const [selection, setSelection] = useState<ReturnType<
+    typeof headingSelection
+  > | null>(null);
+  const active = selectedHeading(headings, selection);
+  useEffect(() => {
+    if (selection && !active) setSelection(null);
+  }, [selection, active]);
   if (!headings.length) return null;
   const base = Math.min(...headings.map((h) => h.level));
 
-  function jump({ index, from }: (typeof headings)[number]) {
-    setActive(index);
+  function jump(item: (typeof headings)[number]) {
+    const { index, from } = item;
+    setSelection(headingSelection(headings, item));
     const source = form.querySelector<HTMLElement>(
       ".diary-markdown-source:not([hidden]) .cm-editor",
     );
@@ -48,7 +59,7 @@ export default function BlogOutline({
           key={h.index}
           type="button"
           title={h.label}
-          aria-current={active === h.index ? "location" : undefined}
+          aria-current={active === h ? "location" : undefined}
           style={{ paddingInlineStart: 10 + (h.level - base) * 12 }}
           onClick={() => jump(h)}
         >
