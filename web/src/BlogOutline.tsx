@@ -5,6 +5,7 @@ import {
   ListCollapse,
   ListTree,
 } from "lucide-react";
+import { motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
 import { EditorView } from "@codemirror/view";
 import { useEffect, useMemo, useState } from "react";
@@ -22,6 +23,7 @@ export default function BlogOutline({
   form: HTMLFormElement;
   markdown: string;
 }) {
+  const reduced = useReducedMotion();
   const headings = useMemo(() => blogHeadings(markdown), [markdown]);
   const [selection, setSelection] = useState<ReturnType<
     typeof headingSelection
@@ -39,29 +41,34 @@ export default function BlogOutline({
 
   function jump(item: (typeof headings)[number]) {
     const { index, from } = item;
+    const behavior = reduced ? "instant" : "smooth";
     setSelection(headingSelection(headings, item));
     const source = form.querySelector<HTMLElement>(
       ".diary-markdown-source:not([hidden]) .cm-editor",
     );
     if (source) {
       const view = EditorView.findFromDOM(source);
-      view?.dispatch({
-        selection: { anchor: from },
-        effects: EditorView.scrollIntoView(from, { y: "start", yMargin: 20 }),
+      const scroller = form.closest(".main-content");
+      if (!view || !scroller) return;
+      view.dispatch({ selection: { anchor: from } });
+      const top = view.documentTop + view.lineBlockAt(from).top;
+      scroller.scrollBy({
+        top: top - scroller.getBoundingClientRect().top - 20,
+        behavior,
       });
       return;
     }
     const heading = form.querySelectorAll(
       ".ProseMirror > :is(h1,h2,h3,h4,h5,h6)",
     )[index];
-    heading?.scrollIntoView({ block: "start" });
-    if (!matchMedia("(prefers-reduced-motion: reduce)").matches)
+    heading?.scrollIntoView({ block: "start", behavior });
+    if (!reduced)
       heading?.animate(
         [
           { backgroundColor: "var(--surface-muted)" },
           { backgroundColor: "transparent" },
         ],
-        1000,
+        { duration: 850, delay: 250 },
       );
   }
 
@@ -100,14 +107,21 @@ export default function BlogOutline({
           </Button>
         )}
       </div>
-      {!hidden && (
-        <div className="blog-outline-list">
-          {rows.map(({ heading, key, ancestors, branch }) => {
-            if (ancestors.some((id) => folded.has(id))) return null;
-            const closed = folded.has(key);
-            return (
+      <div className="blog-outline-list" inert={hidden}>
+        {rows.map(({ heading, key, ancestors, branch }) => {
+          const collapsed = ancestors.some((id) => folded.has(id));
+          const closed = folded.has(key);
+          return (
+            <div key={key} className="blog-outline-entry" inert={collapsed}>
+              {!collapsed && active === heading && (
+                <motion.span
+                  aria-hidden="true"
+                  className="blog-outline-marker"
+                  layoutId={reduced ? undefined : "blog-outline-marker"}
+                  transition={{ duration: 0.22, ease: "easeOut" }}
+                />
+              )}
               <div
-                key={key}
                 className="blog-outline-row"
                 style={{ paddingInlineStart: ancestors.length * 16 }}
               >
@@ -140,10 +154,10 @@ export default function BlogOutline({
                   {heading.label}
                 </button>
               </div>
-            );
-          })}
-        </div>
-      )}
+            </div>
+          );
+        })}
+      </div>
     </nav>
   );
 }

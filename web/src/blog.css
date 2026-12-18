@@ -97,7 +97,9 @@
 .blog-outline {
   position: sticky;
   top: 24px;
-  flex: 0 0 clamp(175px, 18vw, 280px);
+  --outline-width: clamp(175px, 18vw, 280px);
+  flex: 0 0 var(--outline-width);
+  overflow: clip;
   min-width: 0;
   font-size: 14px;
 }
@@ -111,10 +113,12 @@
   min-height: 36px;
 }
 .blog-outline-header strong {
+  white-space: nowrap;
   margin: 0 6px 0 26px;
   font-weight: 600;
 }
 .blog-outline-list {
+  width: var(--outline-width);
   margin-top: 6px;
   padding-left: 6px;
   border-left: 2px solid var(--border);
@@ -122,7 +126,25 @@
   overflow: auto;
   scrollbar-width: thin;
 }
+.blog-outline-list[inert] {
+  visibility: hidden;
+  opacity: 0;
+  translate: 12px 0;
+  max-height: 0;
+}
+.blog-outline-entry {
+  display: grid;
+  grid-template-rows: 1fr;
+  position: relative;
+}
+.blog-outline-entry[inert] {
+  visibility: hidden;
+  grid-template-rows: 0fr;
+  opacity: 0;
+}
 .blog-outline-row {
+  min-height: 0;
+  overflow: hidden;
   display: grid;
   grid-template-columns: 18px minmax(0, 1fr);
   color: var(--secondary);
@@ -144,16 +166,44 @@
 .blog-outline-row button:is(:hover, :focus-visible, [aria-current]) {
   color: var(--foreground);
 }
-.blog-outline-row:has([aria-current]) {
+.blog-outline-row button[aria-current] {
   font-weight: 600;
-  position: relative;
 }
-.blog-outline-row:has([aria-current])::before {
-  content: "";
+.blog-outline-marker {
   position: absolute;
   inset: 0 auto 0 -6px;
   width: 2px;
   background: var(--foreground);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .blog-outline {
+    transition: flex-basis 220ms ease-out;
+  }
+  .blog-outline-list {
+    transition:
+      opacity 160ms ease,
+      translate 200ms ease,
+      visibility 0s,
+      max-height 0s;
+  }
+  .blog-outline-list[inert] {
+    transition-delay: 0s, 0s, 160ms, 160ms;
+  }
+  .blog-outline-entry {
+    transition:
+      grid-template-rows 190ms ease,
+      opacity 160ms ease,
+      visibility 0s;
+  }
+  .blog-outline-entry[inert] {
+    transition-delay: 0s, 0s, 190ms;
+  }
+  .blog-outline-row svg {
+    transition: rotate 180ms ease;
+  }
+  .blog-outline-row button {
+    transition: color 160ms ease;
+  }
 }
 @media (max-width: 900px) {
   .blog-outline {
