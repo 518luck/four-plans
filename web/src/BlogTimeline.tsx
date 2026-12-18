@@ -21,7 +21,6 @@ function DialRing({
   desktop,
   unit,
   position,
-  clamp,
   valueAt,
   counts,
   selected,
@@ -30,7 +29,6 @@ function DialRing({
   desktop: boolean;
   unit: "月" | "日";
   position: number;
-  clamp: (position: number) => number;
   valueAt: (position: number) => string;
   counts: Map<string, number>;
   selected: string;
@@ -49,8 +47,7 @@ function DialRing({
   }, [position]);
   const drag = useRef({ start: 0, origin: 0, moved: false });
   function moveTo(target: number) {
-    const value = clamp(target);
-    if (value !== position) onSelect(valueAt(value));
+    if (target !== position) onSelect(valueAt(target));
   }
   function axis(e: React.PointerEvent<HTMLDivElement>) {
     return desktop ? e.clientY : e.clientX;
@@ -65,7 +62,6 @@ function DialRing({
     let last = 0;
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || !e.deltaY) return;
-      if (clamp(position + Math.sign(e.deltaY)) === position) return;
       e.preventDefault();
       if (e.timeStamp - last > 180) distance = 0;
       last = e.timeStamp;
@@ -103,12 +99,10 @@ function DialRing({
         if (!state.moved) el.setPointerCapture(e.pointerId);
         state.moved = true;
         el.dataset.dragging = "true";
-        const target = clamp(
+        const target =
           state.origin +
-            distance /
-              (Math.max(el.clientWidth, el.clientHeight) *
-                (byDay ? 0.08 : 0.14)),
-        );
+          distance /
+            (Math.max(el.clientWidth, el.clientHeight) * (byDay ? 0.08 : 0.14));
         const snapped = Math.round(target);
         moveTo(snapped);
         el.style.setProperty("--offset", `${(snapped - target) * step}deg`);
@@ -136,7 +130,6 @@ function DialRing({
       {Array.from({ length: visible * 2 + 3 }, (_, i) => {
         const delta = i - visible - 1;
         const target = position + delta;
-        if (clamp(target) !== target) return null;
         const value = valueAt(target);
         const n = Number(value.slice(-2));
         const count = counts.get(value) ?? 0;
@@ -180,23 +173,20 @@ function DialRing({
 
 function DateDial({
   dates,
-  range,
   selected,
   onSelect,
 }: {
   dates: string[];
-  range: ReturnType<typeof blogMonths>;
   selected: string;
   onSelect: (date: string) => void;
 }) {
   const desktop = useMediaQuery("(width > 1050px)", { noSsr: true });
   const year = selected.slice(0, 4);
   const month = selected.slice(0, 7);
-  const days = blogDays(month);
   const day =
-    selected.slice(8) ||
-    dates.find((d) => d.startsWith(month))?.slice(8) ||
-    "01";
+    selected.length > 7
+      ? selected
+      : (dates.find((d) => d.startsWith(month)) ?? month + "-01");
   const years = [...new Set(dates.map((d) => d.slice(0, 4)))];
   const previousYear = years.find((y) => y < year);
   const nextYear = [...years].reverse().find((y) => y > year);
@@ -217,19 +207,17 @@ function DateDial({
         <DialRing
           {...shared}
           unit="日"
-          position={Number(day)}
-          clamp={days.clamp}
-          valueAt={days.date}
+          position={blogDays.index(day)}
+          valueAt={blogDays.valueAt}
         />
         <DialRing
           {...shared}
           unit="月"
-          position={range.index(month)}
-          clamp={range.clamp}
-          valueAt={range.month}
+          position={blogMonths.index(month)}
+          valueAt={blogMonths.valueAt}
         />
         <div className="blog-year">
-          {years.length > 1 && (
+          {(previousYear || nextYear) && (
             <button
               type="button"
               disabled={!previousYear}
@@ -240,7 +228,7 @@ function DateDial({
             </button>
           )}
           <span>{year}</span>
-          {years.length > 1 && (
+          {(previousYear || nextYear) && (
             <button
               type="button"
               disabled={!nextYear}
@@ -272,11 +260,7 @@ export default function BlogTimeline({
 }) {
   const dates = posts.map((item) => beijingDate(new Date(item.updatedAt)));
   const latest = dates[0].slice(0, 7);
-  const range = blogMonths(dates[0], dates[dates.length - 1]);
-  const selected =
-    archiveDate && range.contains(range.index(archiveDate.slice(0, 7)))
-      ? archiveDate
-      : latest;
+  const selected = archiveDate ?? latest;
   let count = 0;
   const days = new Map<string, BlogSummary[]>();
   posts.forEach((item, i) => {
@@ -289,12 +273,7 @@ export default function BlogTimeline({
   return (
     <div className="blog-archive">
       {!searching && (
-        <DateDial
-          range={range}
-          dates={dates}
-          selected={selected}
-          onSelect={onArchiveDate}
-        />
+        <DateDial dates={dates} selected={selected} onSelect={onArchiveDate} />
       )}
       <div className="blog-timeline">
         <h2 aria-live="polite">

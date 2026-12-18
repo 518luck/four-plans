@@ -2,36 +2,24 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { blogDays, blogMonths } from "../src/blogMonths.ts";
 
-test("逐月跨年可逆，中间没有文章的年份也按自然月经过", () => {
-  const range = blogMonths("2026-12-18", "2024-09-03");
-  const start = range.index("2024-12");
-  assert.equal(range.month(start + 1), "2025-01");
-  assert.equal(range.month(range.index("2025-01") - 1), "2024-12");
-  assert.equal(range.month(start + 13), "2026-01");
-  for (let i = 0; i < 36; i++) assert.equal(range.index(range.month(i)), i);
-});
-
-test("拖动和单步越界都停在首尾年份内，边界外的月份不可选", () => {
-  const range = blogMonths("2026-08-10", "2026-02-28");
-  for (const offset of [1, 3, 15]) {
-    assert.equal(range.contains(-offset), false);
-    assert.equal(range.contains(11 + offset), false);
-    assert.equal(range.month(range.clamp(-offset)), "2026-01");
-    assert.equal(range.month(range.clamp(11 + offset)), "2026-12");
+test("月盘在年末和年初双向连续滚动", () => {
+  for (const year of [1969, 2025, 2026, 2030]) {
+    const december = year + "-12";
+    const january = year + 1 + "-01";
+    assert.equal(blogMonths.valueAt(blogMonths.index(december) + 1), january);
+    assert.equal(blogMonths.valueAt(blogMonths.index(january) - 1), december);
   }
-  assert.equal(range.clamp(5.5), 5.5);
 });
 
-test("日盘按当月天数限制范围，保留拖动时的小数位置", () => {
-  for (const [month, last] of [
-    ["2024-02", 29],
-    ["2026-02", 28],
-    ["2026-04", 30],
-    ["2026-12", 31],
+test("日盘跨过大小月、闰日和年末时双向只走一格", () => {
+  for (const [from, to] of [
+    ["2024-02-28", "2024-02-29"],
+    ["2024-02-29", "2024-03-01"],
+    ["2026-02-28", "2026-03-01"],
+    ["2026-11-30", "2026-12-01"],
+    ["2026-12-31", "2027-01-01"],
   ]) {
-    const days = blogDays(month);
-    assert.equal(days.date(days.clamp(0)), month + "-01");
-    assert.equal(days.clamp(12.5), 12.5);
-    assert.equal(days.date(days.clamp(32)), month + "-" + last);
+    assert.equal(blogDays.valueAt(blogDays.index(from) + 1), to);
+    assert.equal(blogDays.valueAt(blogDays.index(to) - 1), from);
   }
 });
