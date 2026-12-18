@@ -14,7 +14,7 @@ function Wheel({
   reverse?: boolean;
   metal: string;
 }) {
-  const spokes = r < 15 ? 5 : 6;
+  const spokes = 6;
   return (
     <g transform={`translate(${x} ${y})`}>
       <g style={{ rotate: `calc(var(--turn) * ${(reverse ? -42 : 42) / r})` }}>
@@ -142,21 +142,6 @@ function Balance({ accent, metal }: Metals) {
 function Rotor({ accent, metal }: Metals) {
   return (
     <>
-      <circle
-        r="39"
-        fill="var(--workspace-background)"
-        stroke={metal}
-        strokeWidth="3"
-      />
-      <circle
-        r="35"
-        stroke="var(--muted)"
-        strokeWidth="2"
-        strokeDasharray="1 2"
-      />
-      <Wheel x={-13} y={-9} r={16} metal={accent} />
-      <Wheel x={13} y={-5} r={10} metal={metal} reverse />
-      <Wheel x={6} y={17} r={13} metal={accent} />
       <g style={{ rotate: "calc(var(--turn) * -1.5)" }}>
         <path
           d="M-36 0A36 36 0 0 0 36 0H24A24 24 0 0 1-24 0Z"
@@ -186,70 +171,97 @@ function Rotor({ accent, metal }: Metals) {
   );
 }
 
-// 日盘随当前日期连续转动，整套机芯共用它的转角。
+// 发条盒、中心轮、三轮、四轮与擒纵轮依次相接。转角用于日期反馈。
 export default memo(function DiaryMovement({ desktop }: { desktop: boolean }) {
   const metal = "var(--muted)";
   const accent = "var(--accent)";
-  const bridge =
-    "M42 -278L136 -243Q174 -158 141 -70L74 -43L16 23L78 74L136 49M16 23Q-7 158 21 238L107 282";
+  const bridge = "M70 153Q138 97 89 39L25 -1L73 -29L110 -53";
   return (
     <svg
-      preserveAspectRatio="xMinYMid slice"
       className="diary-movement"
       aria-hidden="true"
       fill="none"
-      viewBox={desktop ? "0 -314 192 628" : "-48 -264 278 528"}
+      viewBox={desktop ? "0 -314 192 628" : "0 -314 330 628"}
     >
-      <g stroke={metal}>
+      <g transform={desktop ? undefined : "translate(78 0) scale(.94)"}>
+        <g stroke={metal}>
+          <path
+            d="M-8 -272Q104 -270 131 -187T123 -94Q164 -15 137 61T128 214Q96 268 -8 262"
+            strokeWidth="6"
+          />
+          <circle cx="61" cy="-158" r="86" strokeWidth="2" />
+          <circle
+            cx="61"
+            cy="-158"
+            r="81"
+            strokeWidth="4"
+            strokeDasharray="1 4"
+          />
+          <circle cx="70" cy="153" r="82" strokeWidth="2" />
+        </g>
+        <Wheel x={70} y={153} r={72} metal={metal} />
+        <g transform="translate(70 153)">
+          <circle
+            r="65"
+            fill="var(--workspace-background)"
+            stroke={accent}
+            strokeWidth="3"
+          />
+          <path
+            stroke={metal}
+            strokeWidth="2"
+            d="M0 0a5 5 0 1 1-10 0a10 10 0 1 1 20 0a15 15 0 1 1-30 0a20 20 0 1 1 40 0a25 25 0 1 1-50 0a30 30 0 1 1 60 0a35 35 0 1 1-70 0a40 40 0 1 1 80 0a45 45 0 1 1-90 0a50 50 0 1 1 100 0a55 55 0 1 1-110 0a60 60 0 1 1 120 0"
+          />
+        </g>
+        <Wheel x={89} y={39} r={44} metal={accent} reverse />
+        <Wheel x={25} y={-1} r={31} metal={metal} />
+        <Wheel x={73} y={-29} r={25} metal={accent} reverse />
+        <g transform="translate(110 -53)">
+          <g style={{ rotate: "calc(var(--turn) * 42 / 19)" }}>
+            <circle r="13" stroke={metal} strokeWidth="2" />
+            {Array.from({ length: 15 }, (_, i) => (
+              <g key={i} transform={`rotate(${i * 24})`}>
+                <path d="M-2 -12L2 -19H4L1 -13Z" fill={accent} />
+                {i % 3 === 0 && (
+                  <path d="M0 0V-13" stroke={metal} strokeWidth="2" />
+                )}
+              </g>
+            ))}
+          </g>
+        </g>
+        <g transform="translate(61 -158) scale(1.82)">
+          <Balance accent={accent} metal={metal} />
+        </g>
+        <g transform="translate(98 -80)">
+          <g className="watch-fork">
+            <path
+              d="M-20 -19L-10 -14L-9 -24M-10 -14L0 0Q-12 6 -7 23M0 0Q10 -2 24 9"
+              stroke={accent}
+              strokeWidth="4"
+            />
+            <path d="M-10 23H-3M20 11L27 7" stroke={metal} strokeWidth="5" />
+          </g>
+          <Pivot />
+        </g>
         <path
-          d="M-8 -300Q212 -235 159 -107T167 125Q214 266 22 320"
-          strokeWidth="8"
+          d={bridge}
+          stroke={metal}
+          strokeWidth="9"
+          strokeLinejoin="round"
         />
-        <circle cx="66" cy="-154" r="96" strokeWidth="2" />
-        <circle
-          cx="66"
-          cy="-154"
-          r="91"
+        <path
+          d={bridge}
+          stroke="var(--workspace-background)"
           strokeWidth="4"
-          strokeDasharray="1 4"
+          strokeLinejoin="round"
         />
-        <circle cx="107" cy="165" r="95" strokeWidth="2" />
-        <circle
-          cx="107"
-          cy="165"
-          r="90"
-          strokeWidth="6"
-          strokeDasharray="1 5"
-        />
-      </g>
-      <Wheel x={42} y={-278} r={58} metal={metal} />
-      <Wheel x={136} y={-243} r={42} metal={accent} reverse />
-      <Wheel x={141} y={-70} r={35} metal={accent} />
-      <Wheel x={74} y={-43} r={37} metal={metal} reverse />
-      <Wheel x={16} y={23} r={51} metal={accent} />
-      <Wheel x={78} y={74} r={29} metal={metal} reverse />
-      <Wheel x={136} y={49} r={34} metal={metal} />
-      <Wheel x={21} y={238} r={43} metal={accent} />
-      <Wheel x={107} y={282} r={54} metal={metal} reverse />
-      <path d={bridge} stroke={metal} strokeWidth="10" strokeLinejoin="round" />
-      <path
-        d={bridge}
-        stroke="var(--workspace-background)"
-        strokeWidth="4"
-        strokeLinejoin="round"
-      />
-      <Screw x={136} y={-243} />
-      <Screw x={141} y={-70} />
-      <Screw x={74} y={-43} />
-      <Screw x={16} y={23} />
-      <Screw x={78} y={74} />
-      <Screw x={136} y={49} />
-      <Screw x={21} y={238} />
-      <g transform="translate(66 -154) scale(1.92)">
-        <Balance accent={accent} metal={metal} />
-      </g>
-      <g transform="translate(107 165) scale(1.94)">
-        <Rotor accent={accent} metal={metal} />
+        <Screw x={89} y={39} />
+        <Screw x={25} y={-1} />
+        <Screw x={73} y={-29} />
+        <Screw x={110} y={-53} />
+        <g transform="translate(70 153) scale(1.74)">
+          <Rotor accent={accent} metal={metal} />
+        </g>
       </g>
     </svg>
   );

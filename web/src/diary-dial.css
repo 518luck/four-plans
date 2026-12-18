@@ -50,6 +50,7 @@
   width: 100%;
   height: 100%;
   pointer-events: none;
+  clip-path: circle(calc(278 / 330 * 100cqw) at 0 50%);
   opacity: 0.12;
   mask-image:
     linear-gradient(
@@ -195,16 +196,21 @@
 }
 @keyframes diary-balance {
   from {
-    rotate: -42deg;
+    rotate: var(--swing-start, -42deg);
   }
   to {
-    rotate: 42deg;
+    rotate: var(--swing-end, 42deg);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .watch-spring {
     animation: diary-spring 640ms ease-in-out infinite alternate;
   }
+  .watch-fork {
+    --swing-start: 5deg;
+    --swing-end: -5deg;
+  }
+  .watch-fork,
   .watch-balance {
     animation: diary-balance 640ms ease-in-out infinite alternate;
   }
@@ -216,10 +222,15 @@
   }
   .watch-case {
     overflow: visible;
+    clip-path: inset(0 0 0 calc(-1 * var(--workspace-gutter)));
   }
   .diary-movement {
-    left: calc(-1 * var(--workspace-gutter));
-    width: calc(100% + var(--workspace-gutter));
+    /* 与日盘共用圆心，机芯止于最长刻度的内侧。 */
+    left: calc(-30 / 162 * 100cqw);
+    width: calc(192 / 162 * 100cqw);
+    clip-path: circle(
+      calc(954 / 162 * 100cqw) at calc(-790 / 162 * 100cqw) 50%
+    );
     opacity: 0.17;
   }
   .watch-ring[data-ring="月"] .dial-numbers {
