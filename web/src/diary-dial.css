@@ -202,53 +202,56 @@
 }
 .diary-crown {
   position: absolute;
-  bottom: 0;
-  left: calc(-1 * var(--workspace-gutter));
-  width: 36px;
-  height: 10%;
-  display: flex;
-  align-items: center;
-  padding-left: 4px;
+  left: 10%;
+  top: calc(91.4% + 10px);
+  translate: -50% -50%;
+  rotate: -14deg;
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
   cursor: pointer;
-  color: var(--muted);
-  --steel: linear-gradient(
-    90deg,
-    var(--border),
-    currentColor 32%,
-    var(--border) 76%,
-    currentColor
-  );
+  color: color-mix(in srgb, var(--muted) 60%, var(--workspace-background));
+  border-radius: 50%;
 }
 .diary-crown::before {
   content: "";
   position: absolute;
-  top: 13%;
-  left: 10px;
-  width: 5px;
-  height: 22%;
-  background: var(--steel);
+  bottom: 50%;
+  width: 12px;
+  height: 11px;
+  border-top: 2px solid currentColor;
+  background: linear-gradient(
+    to right,
+    transparent 25%,
+    currentColor 25% 75%,
+    transparent 75%
+  );
 }
 .diary-crown span {
   position: relative;
-  width: 17px;
-  height: 58%;
-  border-radius: 4px;
-  background:
-    repeating-linear-gradient(
-      90deg,
-      transparent 0 2px,
-      var(--workspace-background) 2px 3px
-    ),
-    var(--steel);
-  border-block: 3px solid currentColor;
-  outline: 1px solid var(--border);
+  width: 24px;
+  height: 12px;
+  border: 1px solid currentColor;
+  border-radius: 4px 4px 7px 7px;
+  background: var(--workspace-background);
+}
+.diary-crown span::before {
+  content: "";
+  position: absolute;
+  inset: 2px 3px;
+  background: repeating-linear-gradient(
+    90deg,
+    currentColor 0 1px,
+    transparent 1px 3px
+  );
 }
 .diary-crown:hover,
 .diary-crown:focus-visible {
   color: var(--accent);
 }
 .diary-crown:active span {
-  translate: 0 -3px;
+  translate: 0 -2px;
 }
 @media (width > 1050px) {
   .diary-dial {
@@ -322,14 +325,9 @@
     rotate: -90deg;
   }
   .diary-crown {
-    left: 4%;
-    bottom: 24%;
-    width: 40px;
-    height: 44px;
-  }
-  .diary-crown::before {
-    top: -5%;
-    height: 41%;
+    left: calc(20% - 11px);
+    top: 73%;
+    rotate: 90deg;
   }
   .watch-case .diary-year {
     position: absolute;
