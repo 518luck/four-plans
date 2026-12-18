@@ -118,7 +118,7 @@ export default function PlanReviewPanel({
     <div className="plan-page trash-page gap-4">
       <header className="flex items-center justify-between gap-3">
         <div className="flex flex-col gap-1">
-          <h1>搁置箱</h1>
+          <h1 className="sr-only">搁置箱</h1>
           <p className="text-sm text-muted-foreground">
             暂时不跟进的计划，随时可以恢复。
           </p>
