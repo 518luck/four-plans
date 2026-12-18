@@ -1,6 +1,11 @@
 import WatchMovement from "./WatchMovement";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
-import { ArrowUpRight, ChevronLeft, ChevronRight } from "lucide-react";
+import {
+  ArrowRight,
+  ArrowUpRight,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
 import { beijingDate } from "../../shared/planDates.mts";
 import type { BlogSummary } from "../../shared/contracts";
 import { taskMarkdownText } from "./taskMarkdown";
@@ -221,12 +226,13 @@ export default function BlogTimeline({
         </h2>
         {!days.size && (
           <p className="py-10 text-sm text-muted-foreground">
-            这个月还没有文章。
+            这个月还没有文章
             <button
-              className="cursor-pointer text-foreground underline underline-offset-4"
+              type="button"
+              className="mt-3 flex cursor-pointer items-center gap-1.5 font-medium text-foreground hover:underline underline-offset-4"
               onClick={() => onMonth(latest)}
             >
-              回到最近更新
+              回到最近更新 <ArrowRight size={14} aria-hidden="true" />
             </button>
           </p>
         )}
