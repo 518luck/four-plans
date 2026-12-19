@@ -184,10 +184,10 @@ const toolDetails: Record<
   generate_title: {
     Icon: TextCursorInput,
     scope:
-      "标题模型会收到首轮提问（question）和最终回答（answer），包括回答中引用的附件或个人记录内容。不额外发送附件、思考过程或工具结果。",
+      "标题模型收到下方已保存的系统提示词，以及用 JSON 打包的首轮提问（question）和最终回答（answer）。回答中引用的附件或个人记录会一并发送，不另附原聊天的系统提示词、附件、思考过程或工具结果。",
     condition:
-      "开启后，新建普通聊天时会额外调用一次模型生成标题。继续聊天时不会改写标题。",
-    example: "周末去杭州玩两天，怎么安排行程？",
+      "新建普通聊天时，助手先回答你的问题。开启此功能后，系统会再单独调用一次所选模型生成标题。即使选择「跟随聊天模型」，也会额外消耗 Token。续聊不会改写标题。",
+    example: "「周末去杭州玩两天，怎么安排行程？」→「杭州周末两日游攻略」",
   },
 };
 
@@ -196,6 +196,12 @@ const modeLabels = { off: "已关闭", on_demand: "按需调用", auto: "自动�
 function toolFields(name: string) {
   const details = toolDetails[name];
   if (!details) return [];
+  if (name === "generate_title")
+    return [
+      ["工作原理", details.condition],
+      ["发送内容", details.scope],
+      ["生成示例", details.example],
+    ];
   const labels =
     name === "watchdog"
       ? ["判断方式", "重试与复查", "调用上限"]
