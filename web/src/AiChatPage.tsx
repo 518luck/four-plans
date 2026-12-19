@@ -70,6 +70,7 @@ import {
 } from "lucide-react";
 import type {
   AiChatMessage,
+  BoardView,
   AiChatSessionDetail,
   AiChatSessionPatch,
   AiChatSessionSummary,
@@ -257,6 +258,7 @@ export default function AiChatPage({
   destination,
   onDestinationOpened,
   onReloadBoard,
+  onBoardView,
   onOpenOverview,
   onOpenProviders,
   onMascotChange,
@@ -272,6 +274,7 @@ export default function AiChatPage({
   destination: ChatDestination | null;
   onDestinationOpened: () => void;
   onReloadBoard: () => void;
+  onBoardView: (view: BoardView) => void;
   onOpenOverview: () => void;
   onOpenProviders: () => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
@@ -755,15 +758,24 @@ export default function AiChatPage({
         space === "chat" ? trace.receive : undefined,
       );
       if (sendRequest.current !== request) return;
-      if (result.createdPlanId) onReloadBoard();
+      if (result.createdPlanId || result.createdPlanTagId) onReloadBoard();
+      if (result.boardView) onBoardView(result.boardView);
       trace.finish(request.id, "complete");
       const turn = [result.userMessage, result.assistantMessage];
+      const nextMessages = [
+        ...messages.map((m): AiChatMessage =>
+          m.proposal?.state === "pending"
+            ? { ...m, proposal: { ...m.proposal, state: "superseded" } }
+            : m,
+        ),
+        ...turn,
+      ];
       if (space === "chat") {
         applySession(result.session);
         patchConversation({
           detail: {
             session: result.session,
-            messages: [...messages, ...turn],
+            messages: nextMessages,
           },
         });
       } else {
@@ -772,20 +784,7 @@ export default function AiChatPage({
         setMascotConversation({
           date,
           persona: result.session.persona,
-          messages:
-            mascotConversation?.date === date
-              ? [
-                  ...messages.map((m): AiChatMessage =>
-                    m.proposal?.state === "pending"
-                      ? {
-                          ...m,
-                          proposal: { ...m.proposal, state: "superseded" },
-                        }
-                      : m,
-                  ),
-                  ...turn,
-                ]
-              : turn,
+          messages: mascotConversation?.date === date ? nextMessages : turn,
         });
       }
       onMascotChange({ waiting: false, action: "affirm" });
@@ -860,19 +859,24 @@ export default function AiChatPage({
     setError("");
     try {
       const proposal = await decidePlanProposal(id, decision);
-      setMascotConversation(
-        (current) =>
-          current && {
-            ...current,
-            messages: current.messages.map((m) =>
-              m.id === id ? { ...m, proposal } : m,
-            ),
-          },
-      );
+      const update = (m: AiChatMessage) =>
+        m.id === id ? { ...m, proposal } : m;
+      if (space === "chat" && detail) {
+        patchConversation({
+          detail: { ...detail, messages: detail.messages.map(update) },
+        });
+      } else
+        setMascotConversation(
+          (current) =>
+            current && {
+              ...current,
+              messages: current.messages.map(update),
+            },
+        );
       if (proposal.state === "applied") onReloadBoard();
     } catch (cause) {
       report(cause);
-      setMascotReload((n) => n + 1);
+      if (space === "mascot") setMascotReload((n) => n + 1);
     } finally {
       setSaving(false);
     }
@@ -955,25 +959,27 @@ export default function AiChatPage({
               space === "chat" && !("model" in message) ? trace : undefined
             }
           >
-            {"proposal" in message &&
-              message.proposal &&
-              space === "mascot" && (
-                <PlanProposalCard
-                  proposal={message.proposal}
-                  disabled={busy}
-                  onRevise={() => {
-                    setConversations((current) => ({
-                      ...current,
-                      mascot: {
-                        ...current.mascot,
-                        draft: current.mascot.draft || "请调整刚才的改期草案，",
-                      },
-                    }));
-                    textarea.current?.focus();
-                  }}
-                  onDecide={(decision) => void decide(message.id, decision)}
-                />
-              )}
+            {"proposal" in message && message.proposal && (
+              <PlanProposalCard
+                proposal={message.proposal}
+                disabled={busy}
+                onRevise={() => {
+                  setConversations((current) => ({
+                    ...current,
+                    [space]: {
+                      ...current[space],
+                      draft:
+                        current[space].draft ||
+                        (message.proposal?.kind === "board"
+                          ? "请调整刚才的计划总览操作，"
+                          : "请调整刚才的改期草案，"),
+                    },
+                  }));
+                  textarea.current?.focus();
+                }}
+                onDecide={(decision) => void decide(message.id, decision)}
+              />
+            )}
             {"model" in message && (
               <MessageFooter>
                 {copyButton(message)}

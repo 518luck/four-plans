@@ -43,6 +43,10 @@ const connections = sourceFile("mcpConnections.ts", "web/src/");
 const extensions = sourceFile("chatExtensions.ts");
 const tools = sourceFile("chatTools.ts");
 const plans = sourceFile("planTools.ts");
+const boardTools = sourceFile("boardTools.ts");
+const changes = sourceFile("boardChanges.ts");
+const tasks = sourceFile("tasks.ts");
+const app = sourceFile("App.tsx", "web/src/");
 const proposal = sourceFile("planProposal.ts");
 const history = sourceFile("mascotHistory.ts");
 const files = sourceFile("chatFileTools.ts");
@@ -141,6 +145,51 @@ export const chatExtensionSource = {
     plans(/^export const recentPlans/, /^};/),
     sourceFile("tasks.ts")(/^export const taskOrder/),
     plans(/^async function readPlans/, /^}/),
+  ],
+  boardEntry: [
+    chat(/const boardTurn:/, /sessionToken.*includeContext/),
+    extensions(/if \(includeContext && boardTurn/, /prepareBoardTools/),
+    boardTools(/const canRead =/, /const result = await execute/),
+  ],
+  boardRead: [
+    boardTools(/if \(name === "read_plan_board"/, /return readPage/),
+    sourceFile("board.ts")(
+      /const placement = taskPlacement/,
+      /buckets\[placement\].push/,
+    ),
+    boardTools(/^function readPage/, /^}/),
+  ],
+  boardEdit: [
+    boardTools(/^function editPatch/, /^}/),
+    boardTools(/const entry = seen.get/, /onDraft\(draft\)/),
+    changes(/^export async function decideBoardChanges/, /^}/),
+    tasks(/^export function editStatement/, /^}/),
+  ],
+  boardRemove: [
+    boardTools(/const entry = seen.get/, /onDraft\(draft\)/),
+    changes(/^export async function decideBoardChanges/, /^}/),
+    tasks(/^export function shelveStatement/, /^}/),
+    tasks(/^export function trashStatement/, /^}/),
+  ],
+  boardTag: [
+    boardTools(/if \(name === "create_plan_tag"/, /^    }$/),
+    sourceFile("tags.ts")(/^export function buildTag/, /^}/),
+    chat(/if \(boardTurn\?\.tag\)/, /await db\.batch<SessionRow>/),
+  ],
+  boardCutoff: [
+    boardTools(/if \(name === "set_recurring_cutoff"/, /draft.cutoff =/),
+    changes(/if \(draft.cutoff\)/, /const \[saved\] = await db.batch/),
+    sourceFile("recurringTasks.ts")(/^export function cutoffStatements/, /^}/),
+  ],
+  boardView: [
+    boardTools(/if \(name === "show_plan_board" \|\|/, /^    }$/),
+    chat(/boardView: boardTurn/),
+    app(/^  function applyBoardView/, /^  }$/),
+  ],
+  boardQuote: [
+    boardTools(/if \(name === "show_plan_board" \|\|/, /^    }$/),
+    app(/^  async function refreshQuote/, /^  }$/),
+    sourceFile("routes/quotes.ts")(/const fallbackIndex =/, /const written =/),
   ],
   quitProgress: [
     sourceFile("quitSummary.ts")(/const \[profileRow,/, /^  \]\);/),

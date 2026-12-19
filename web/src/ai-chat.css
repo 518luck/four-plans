@@ -476,7 +476,7 @@
   table-layout: fixed;
 
   th:first-child {
-    width: clamp(184px, 26cqi, 300px);
+    width: clamp(220px, 26cqi, 300px);
   }
 
   th:nth-child(3) {
@@ -488,7 +488,7 @@
   }
 
   th:nth-child(2) {
-    width: 156px;
+    width: 174px;
   }
 
   th button {

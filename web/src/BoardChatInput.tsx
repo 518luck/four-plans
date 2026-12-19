@@ -11,6 +11,7 @@ import {
 import { ChevronsRight, MessageCircle } from "lucide-react";
 import type {
   Board,
+  BoardView,
   ReasoningEffort,
   SpeechBinding,
 } from "../../shared/contracts";
@@ -37,6 +38,7 @@ export default function BoardChatInput({
   mascotName,
   replyAnchor,
   onReloadBoard,
+  onBoardView,
   onReviewProposal,
   onMascotChange,
   onUnauthorized,
@@ -51,6 +53,7 @@ export default function BoardChatInput({
   mascotName: string;
   replyAnchor: HTMLDivElement | null;
   onReloadBoard: () => void;
+  onBoardView: (view: BoardView) => void;
   onReviewProposal: () => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
@@ -228,7 +231,8 @@ export default function BoardChatInput({
         },
       );
       if (controller.signal.aborted) return;
-      if (result.createdPlanId) onReloadBoard();
+      if (result.createdPlanId || result.createdPlanTagId) onReloadBoard();
+      if (result.boardView) onBoardView(result.boardView);
       if (activeTopic) {
         setTopic({ ...activeTopic, replied: true });
         firstSend.current = null;
@@ -307,7 +311,7 @@ export default function BoardChatInput({
           >
             {hasProposal && (
               <Button size="sm" type="button" onClick={onReviewProposal}>
-                查看改期草案
+                查看待确认操作
               </Button>
             )}
           </MascotReplyBubble>

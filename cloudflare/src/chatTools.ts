@@ -3,6 +3,7 @@ import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { AiChatTool, ChatModelBinding } from "../../shared/contracts";
 import { bad, text } from "./domain";
 import { createPlan, recentPlans } from "./planTools";
+import { boardTools } from "../../shared/boardTools";
 import { requireLlmProvider } from "./llm";
 import { fileTools } from "./chatFileTools";
 import { loadQuitSummary } from "./quitSummary";
@@ -67,6 +68,7 @@ const selectableTools = {
   ...builtIns,
   create_plan: createPlan,
   ...mascotTools,
+  ...boardTools,
   ...fileTools,
 };
 
@@ -79,7 +81,7 @@ function catalog(value: string | null): AiChatTool[] {
   const tools: AiChatTool[] = Object.entries(selectableTools).map(
     ([name, { label, description }]) => {
       const enabled =
-        name === "create_plan"
+        name === "create_plan" || Object.hasOwn(boardTools, name)
           ? modes[name] === "on_demand"
           : modes[name] !== "off";
       return {

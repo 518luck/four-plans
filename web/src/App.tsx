@@ -90,6 +90,7 @@ import {
   BUCKET_ORDER,
   PLAN_BUCKETS,
   type AccountUser,
+  type BoardView,
   type Tag,
 } from "../../shared/contracts";
 import AccountAvatar from "./AccountAvatar";
@@ -791,7 +792,8 @@ export default function App() {
       mascotSettings.selectedPersonality,
       mascotSettings.settings?.personalityOverrides,
     ).label;
-  const needsQuote = view === "board" && dailyQuote?.date !== anchor;
+  const needsQuote =
+    view === "board" && dailyQuote?.date !== anchor && !refreshingQuote;
   useEffect(() => {
     if (!username) {
       setDailyQuote(null);
@@ -824,13 +826,18 @@ export default function App() {
   }, [username, anchor, needsQuote]);
 
   async function refreshQuote() {
-    if (dailyQuote?.date !== anchor || refreshingQuote) return;
+    if (refreshingQuote) return;
     const generation = sessionGeneration.current;
     setRefreshingQuote(true);
     try {
+      const previous =
+        dailyQuote?.date === anchor
+          ? dailyQuote
+          : await request<DailyQuote>("/api/quote", { timeoutMs: 8000 });
+      if (generation !== sessionGeneration.current) return;
       const quote = await request<DailyQuote>("/api/quote", {
         method: "POST",
-        body: jsonBody({ text: dailyQuote.text }),
+        body: jsonBody({ text: previous.text }),
         timeoutMs: 8000,
       });
       if (generation === sessionGeneration.current) setDailyQuote(quote);
@@ -1087,6 +1094,20 @@ export default function App() {
     if (view === "board" && expandedBucket === null) return;
     setView("board");
     setExpandedBucket(null);
+  }
+  function applyBoardView({
+    focus,
+    completed,
+    refreshQuote: refresh,
+  }: BoardView) {
+    if (focus || completed) navigate("board");
+    if (focus) setExpandedBucket(focus === "all" ? null : focus);
+    if (completed)
+      setCompletedExpanded((current) => ({
+        ...current,
+        [completed.bucket]: completed.expanded,
+      }));
+    if (refresh) void refreshQuote();
   }
   async function logout() {
     try {
@@ -1446,6 +1467,7 @@ export default function App() {
                 destination={chatDestination}
                 onDestinationOpened={() => setChatDestination(null)}
                 onReloadBoard={() => void loadBoard()}
+                onBoardView={applyBoardView}
                 assistantSettings={(voiceProviderId, onManageRoles) => (
                   <DeferredSection
                     fallback={<PageLoading>正在打开助手配置…</PageLoading>}
@@ -2005,6 +2027,7 @@ export default function App() {
                 mascotName={mascotAppearance.name}
                 replyAnchor={replyAnchor}
                 onReloadBoard={() => void loadBoard()}
+                onBoardView={applyBoardView}
                 onReviewProposal={() => {
                   setChatDestination({ section: "mascot" });
                   setView("chat");

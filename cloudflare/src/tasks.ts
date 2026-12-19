@@ -1,6 +1,7 @@
 import {
   DEFAULT_TASK_IMPORTANCE,
   PLAN_BUCKETS,
+  type Tag,
   type Task,
 } from "../../shared/contracts";
 import { beijingDate } from "../../shared/planDates.mjs";
@@ -48,7 +49,7 @@ export async function readTasks(db: DB): Promise<Task[]> {
   ).results.map(taskFromRow);
 }
 
-async function findTask(db: DB, id: string): Promise<Task> {
+export async function findTask(db: DB, id: string): Promise<Task> {
   const row = await db
     .prepare("SELECT * FROM tasks WHERE id=? AND user_id=1")
     .bind(id)
@@ -63,15 +64,24 @@ export async function shelveTask(
   version: number,
   stamp: string,
 ) {
-  const result = await db
+  const result = await shelveStatement(db, id, version, stamp).run();
+  if (!result.meta.changes) conflict();
+}
+
+export function shelveStatement(
+  db: DB,
+  id: string,
+  version: number,
+  stamp: string,
+  afterClaim = false,
+) {
+  return db
     .prepare(
       `UPDATE tasks SET shelved_at=?,deleted_at=NULL,updated_at=?,version=version+1
      WHERE user_id=1 AND id=? AND version=? AND recurring_id='' AND shelved_at IS NULL
-       AND (done=0 OR deleted_at IS NOT NULL)`,
+       AND (done=0 OR deleted_at IS NOT NULL) ${afterClaim ? "AND changes()=1" : ""}`,
     )
-    .bind(stamp, stamp, id, version)
-    .run();
-  if (!result.meta.changes) conflict();
+    .bind(stamp, stamp, id, version);
 }
 
 type ReviewBox = "trash" | "shelved";
@@ -202,7 +212,6 @@ export async function updateTask(
   now: Date,
   box?: ReviewBox,
 ): Promise<Task> {
-  const stamp = now.toISOString();
   const body = await input(request, [
     ...taskFields,
     "version",
@@ -216,11 +225,27 @@ export async function updateTask(
   if (!box && (original.deletedAt || original.shelvedAt))
     throw new HttpError(404, "这项计划已被移除", "not_found");
   if (original.version !== version) conflict();
+  const task = await prepareTaskEdit(db, original, body, now, box);
+  const result = await editStatement(db, original, task).run();
+  if (!result.meta.changes) conflict();
+  return task;
+}
+
+export async function prepareTaskEdit(
+  db: DB,
+  original: Task,
+  body: Record<string, unknown>,
+  now: Date,
+  box?: ReviewBox,
+  pendingTag?: Tag,
+) {
+  const stamp = now.toISOString();
+  const today = beijingDate(now);
   const task = { ...original };
   if (body.title !== undefined) task.title = text(body.title);
   if (body.notes !== undefined) task.notes = text(body.notes);
   if (body.tagIds !== undefined)
-    task.tagIds = await validateTagIds(db, "plan", body.tagIds);
+    task.tagIds = await validateTagIds(db, "plan", body.tagIds, pendingTag);
   if (body.bucket !== undefined)
     task.bucket = text(body.bucket) as Task["bucket"];
   if (body.date !== undefined) task.date = text(body.date);
@@ -238,11 +263,7 @@ export async function updateTask(
   if (body.reminderAdvance !== undefined)
     task.reminderAdvance = reminderAdvance(body.reminderAdvance);
   validateTask(task);
-  const reminderChanged =
-    task.reminderTime !== original.reminderTime ||
-    task.reminderDate !== original.reminderDate ||
-    task.reminderAdvance !== original.reminderAdvance;
-  if (reminderChanged) task.remindedAt = undefined;
+  if (reminderChanged(original, task)) task.remindedAt = undefined;
   if (body.deadline !== undefined && body.deadline !== "") {
     const deadline = text(body.deadline);
     parseDate(deadline);
@@ -265,9 +286,26 @@ export async function updateTask(
   }
   task.version++;
   task.updatedAt = stamp;
-  const result = await db
+  return task;
+}
+
+export function reminderChanged(original: Task, task: Task) {
+  return (
+    task.reminderTime !== original.reminderTime ||
+    task.reminderDate !== original.reminderDate ||
+    task.reminderAdvance !== original.reminderAdvance
+  );
+}
+
+export function editStatement(
+  db: DB,
+  original: Task,
+  task: Task,
+  afterClaim = false,
+) {
+  return db
     .prepare(
-      "UPDATE tasks SET title=?,notes=?,tag_ids=?,bucket=?,scheduled_date=?,deadline=?,done=?,importance=?,version=version+1,updated_at=?,completed_at=?,completion_date_estimated=?,reminder_time=?,reminder_advance=?,reminded_at=CASE WHEN ? THEN '' ELSE reminded_at END,reminder_date=?,deleted_at=? WHERE id=? AND user_id=1 AND version=? AND deleted_at IS ?",
+      `UPDATE tasks SET title=?,notes=?,tag_ids=?,bucket=?,scheduled_date=?,deadline=?,done=?,importance=?,version=version+1,updated_at=?,completed_at=?,completion_date_estimated=?,reminder_time=?,reminder_advance=?,reminded_at=CASE WHEN ? THEN '' ELSE reminded_at END,reminder_date=?,deleted_at=? WHERE id=? AND user_id=1 AND version=? AND deleted_at IS ? ${afterClaim ? "AND changes()=1" : ""}`,
     )
     .bind(
       task.title,
@@ -278,21 +316,18 @@ export async function updateTask(
       task.deadline ?? null,
       task.done ? 1 : 0,
       task.importance,
-      stamp,
+      task.updatedAt,
       task.completedAt || null,
       task.completionDateEstimated ? 1 : 0,
       task.reminderTime || "",
       task.reminderAdvance || 0,
-      Number(reminderChanged),
+      Number(reminderChanged(original, task)),
       task.reminderDate || "",
       task.deletedAt ?? null,
-      id,
-      version,
+      original.id,
+      original.version,
       original.deletedAt ?? null,
-    )
-    .run();
-  if (!result.meta.changes) conflict();
-  return task;
+    );
 }
 
 export async function trashTask(
@@ -302,13 +337,27 @@ export async function trashTask(
   stamp: string,
 ) {
   const body = await input(request, ["version"]);
-  const result = await db
-    .prepare(
-      "UPDATE tasks SET shelved_at=NULL,deleted_at=?,updated_at=?,version=version+1 WHERE id=? AND user_id=1 AND version=? AND deleted_at IS NULL",
-    )
-    .bind(stamp, stamp, id, integer(body.version))
-    .run();
+  const result = await trashStatement(
+    db,
+    id,
+    integer(body.version),
+    stamp,
+  ).run();
   if (!result.meta.changes) conflict();
+}
+
+export function trashStatement(
+  db: DB,
+  id: string,
+  version: number,
+  stamp: string,
+  afterClaim = false,
+) {
+  return db
+    .prepare(
+      `UPDATE tasks SET shelved_at=NULL,deleted_at=?,updated_at=?,version=version+1 WHERE id=? AND user_id=1 AND version=? AND deleted_at IS NULL ${afterClaim ? "AND changes()=1" : ""}`,
+    )
+    .bind(stamp, stamp, id, version);
 }
 
 export async function purgeTrashTask(

@@ -20,6 +20,8 @@ import {
   loadRecurringSchedule,
 } from "./recurringTasks";
 import { buildTask, taskOrder } from "./tasks";
+import { validateTagIds } from "./tags";
+import { planTagIds, type BoardTurn } from "./boardTools";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 
@@ -80,6 +82,8 @@ export const createPlan = {
 export function createPlanTool(
   now: Date,
   onCreate: (task: Task) => void,
+  db: DB,
+  turn?: BoardTurn,
 ): AgentTool {
   const today = beijingDate(now);
   let created = false;
@@ -93,6 +97,7 @@ export function createPlanTool(
       additionalProperties: false,
       required: ["title", "date", "bucket"],
       properties: {
+        tagIds: planTagIds,
         title: { type: "string", minLength: 1, maxLength: TASK_TITLE_LIMIT },
         date: {
           type: "string",
@@ -131,7 +136,11 @@ export function createPlanTool(
       const input = args as Record<string, unknown>;
       if ((input.reminderDate || input.reminderAdvance) && !input.reminderTime)
         return bad("请提供提醒时间");
-      const task = buildTask(input, now.toISOString());
+      const task = buildTask(
+        input,
+        now.toISOString(),
+        await validateTagIds(db, "plan", input.tagIds, turn?.tag),
+      );
       if (task.date < today) return bad("开始日期不能早于今天");
       if (task.reminderTime && reminderAt(task) <= now.getTime())
         return bad("提醒时间已过，请确认新的提醒时间");

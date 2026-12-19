@@ -24,18 +24,23 @@ export async function validateTagIds(
   db: DB,
   scope: TagScope,
   value: unknown,
+  pending?: Tag,
 ): Promise<string[]> {
   if (value === undefined) return [];
   if (!Array.isArray(value)) return bad("标签格式不正确");
   const ids = [...new Set(value.map((id) => text(id)))];
-  if (ids.length) {
+  const stored = ids.filter(
+    (id) => pending?.scope !== scope || id !== pending.id,
+  );
+  if (stored.length) {
     const row = await db
       .prepare(
         "SELECT COUNT(*) AS count FROM tags WHERE user_id=1 AND scope=? AND id IN (SELECT value FROM json_each(?))",
       )
-      .bind(scope, JSON.stringify(ids))
+      .bind(scope, JSON.stringify(stored))
       .first<{ count: number }>();
-    if (row?.count !== ids.length) bad("所选标签不存在或分类不符，请重新选择");
+    if (row?.count !== stored.length)
+      bad("所选标签不存在或分类不符，请重新选择");
   }
   return ids;
 }
@@ -75,23 +80,41 @@ export async function createTag(
   createdAt: string,
 ): Promise<Tag> {
   const body = await input(request, tagFields);
-  const tag = await db
+  const tag = await insertTag(db, buildTag(body, createdAt)).first<Tag>();
+  return tag ?? duplicateTag();
+}
+
+export function buildTag(
+  body: Record<string, unknown>,
+  createdAt: string,
+): Tag {
+  return {
+    id: randomToken(12),
+    scope: tagScope(body.scope),
+    name: tagName(body.name),
+    color: tagColor(body.color),
+    description: text(body.description, "").trim(),
+    createdAt,
+  };
+}
+
+export function insertTag(db: DB, tag: Tag, userMessageId?: string) {
+  return db
     .prepare(
       `INSERT INTO tags(id,user_id,scope,name,color,description,created_at)
-       VALUES(?,1,?,?,?,?,?)
-       ON CONFLICT(user_id,scope,name) DO NOTHING
+       SELECT ?,1,?,?,?,?,?
+       ${userMessageId ? "FROM ai_chat_messages WHERE id=?" : "WHERE 1 ON CONFLICT(user_id,scope,name) DO NOTHING"}
        RETURNING ${fields}`,
     )
     .bind(
-      randomToken(12),
-      tagScope(body.scope),
-      tagName(body.name),
-      tagColor(body.color),
-      text(body.description, "").trim(),
-      createdAt,
-    )
-    .first<Tag>();
-  return tag ?? duplicateTag();
+      tag.id,
+      tag.scope,
+      tag.name,
+      tag.color,
+      tag.description,
+      tag.createdAt,
+      ...(userMessageId ? [userMessageId] : []),
+    );
 }
 
 export async function updateTag(

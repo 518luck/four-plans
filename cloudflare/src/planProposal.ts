@@ -3,6 +3,7 @@ import type { PlanProposal } from "../../shared/contracts";
 import { beijingDate, taskDeadline } from "../../shared/planDates.mjs";
 import { bad, HttpError, parseDate, taskFromRow, type Row } from "./domain";
 import { mascotSessionId } from "./mascotConversation";
+import { decideBoardChanges } from "./boardChanges";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 const movable =
@@ -104,6 +105,16 @@ export async function decideProposal(
 ) {
   if (decision !== "apply" && decision !== "cancel")
     return bad("请选择确认或取消");
+  const stored = await db
+    .prepare(
+      `SELECT proposal_json FROM ai_chat_messages WHERE id=? AND role='assistant'
+     AND session_id IN (SELECT id FROM ai_chat_sessions WHERE user_id=1)`,
+    )
+    .bind(id)
+    .first<string>("proposal_json");
+  const draft: PlanProposal | null = stored ? JSON.parse(stored) : null;
+  if (draft?.kind === "board")
+    return decideBoardChanges(db, id, draft, decision === "cancel", now);
   const today = beijingDate(now);
   const session = await mascotSessionId(today);
   const cancel = decision === "cancel";

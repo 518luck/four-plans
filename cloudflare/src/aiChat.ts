@@ -23,6 +23,8 @@ import type {
   AiChatSpace,
 } from "../../shared/contracts";
 import { insertTask } from "./tasks";
+import { insertTag } from "./tags";
+import type { BoardTurn } from "./boardTools";
 import { randomToken } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mjs";
@@ -393,7 +395,10 @@ export async function sendAiChatMessage(
     bad("当前模型不支持图片，请切换到视觉模型");
   let proposal: PlanProposal | undefined;
   let newPlan: Task | undefined;
+  const boardTurn: BoardTurn | undefined =
+    "sessionToken" in source && includeContext ? {} : undefined;
   const extensions = chatExtensions(db, {
+    boardTurn,
     onCreatePlan:
       "sessionToken" in source && allowCreate
         ? (task) => {
@@ -403,6 +408,8 @@ export async function sendAiChatMessage(
     onDraft:
       "sessionToken" in source
         ? (draft) => {
+            if (proposal && proposal !== draft)
+              bad("本轮已有待确认草案，不能重复提交");
             proposal = draft;
           }
         : undefined,
@@ -596,16 +603,17 @@ export async function sendAiChatMessage(
           ),
       );
     }
-    if (space === "mascot")
-      writes.push(
-        db
-          .prepare(
-            `UPDATE ai_chat_messages SET proposal_json=json_set(proposal_json,'$.state','superseded')
+    writes.push(
+      db
+        .prepare(
+          `UPDATE ai_chat_messages SET proposal_json=json_set(proposal_json,'$.state','superseded')
          WHERE session_id=? AND proposal_json->>'$.state'='pending' AND ${SEND_PENDING}`,
-          )
-          .bind(id, requestId),
-      );
+        )
+        .bind(id, requestId),
+    );
     writes.push(...saveMessages, ...saveAttachments(db, userMessage.id, files));
+    if (boardTurn?.tag)
+      writes.push(insertTag(db, boardTurn.tag, userMessage.id));
     if (newPlan) writes.push(insertTask(db, newPlan, userMessage.id));
     if (trace)
       writes.push(
@@ -626,6 +634,8 @@ export async function sendAiChatMessage(
       userMessage,
       assistantMessage,
       createdPlanId: newPlan?.id,
+      createdPlanTagId: boardTurn?.tag?.id,
+      boardView: boardTurn?.view,
     };
   } catch (error) {
     if (trace && current && trace.run.records.length) {

@@ -1,6 +1,7 @@
 import { beijingDate } from "../../shared/planDates.mjs";
 import { historyTool } from "./mascotHistory";
 import { createPlanTool } from "./planTools";
+import { prepareBoardTools, type BoardTurn } from "./boardTools";
 import { proposalTool } from "./planProposal";
 import type { PendingFile } from "./chatAttachments";
 import { prepareFileTools } from "./chatFileTools";
@@ -47,6 +48,7 @@ export function chatExtensions(
     imageInput,
     includeContext,
     onDraft,
+    boardTurn,
     onCreatePlan,
   }: {
     now: Date;
@@ -62,6 +64,7 @@ export function chatExtensions(
     includeContext: boolean;
     onCreatePlan?: (task: Task) => void;
     onDraft?: (draft: PlanProposal) => void;
+    boardTurn?: BoardTurn;
   },
 ): ExtensionSource[] {
   const sources: ExtensionSource[] = [
@@ -91,7 +94,11 @@ export function chatExtensions(
   const enabled = (name: string) =>
     tools.some((t) => t.name === name && t.mode === "on_demand");
   if (onCreatePlan && enabled("create_plan"))
-    sources.push(() => ({ tools: [createPlanTool(now, onCreatePlan)] }));
+    sources.push(() => ({
+      tools: [createPlanTool(now, onCreatePlan, db, boardTurn)],
+    }));
+  if (includeContext && boardTurn && onDraft)
+    sources.push(() => prepareBoardTools(db, now, enabled, boardTurn, onDraft));
   if (includeContext && space === "mascot" && onDraft) {
     const today = beijingDate(now);
     const plans = enabled("read_plans");

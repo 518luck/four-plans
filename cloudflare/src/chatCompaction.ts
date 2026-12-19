@@ -37,7 +37,8 @@ async function readHistory(
   // Pages limit D1 response size only. Pi sees the complete unsummarized transcript.
   const query = db.prepare(
     `SELECT id, rowid AS position, role, model, usage_json, created_at AS timestamp,
-      content || COALESCE(char(10) || '计划改期记录：' || proposal_json, '') AS content
+      content || COALESCE(char(10) || CASE WHEN proposal_json->>'$.kind'='board'
+        THEN '计划总览操作记录：' ELSE '计划改期记录：' END || proposal_json, '') AS content
      FROM ai_chat_messages WHERE session_id = ? AND rowid > ? ORDER BY rowid LIMIT 128`,
   );
   for (;;) {

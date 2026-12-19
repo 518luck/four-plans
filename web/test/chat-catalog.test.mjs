@@ -15,6 +15,8 @@ import {
   pendingMcpConnections,
 } from "../src/mcpConnections.ts";
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
+import { boardTools } from "../../shared/boardTools.ts";
+import { beijingDate } from "../../shared/planDates.mts";
 
 test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目或 Pi 源码", async () => {
   const {
@@ -178,7 +180,7 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
   assert.ok(schedule.querySelector('input[aria-label="搜索定时任务"]'));
 });
 
-test("八项内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async (t) => {
+test("内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -202,6 +204,76 @@ test("八项内置工具的原理分别展示对应的调用参数、启用条�
       ["moves"],
       'enabled("propose_reschedule")',
       /state: "pending"[\s\S]*version[\s\S]*db\.batch/,
+    ],
+    read_plan_board: [
+      ["bucket", "done"],
+      "prepareBoardTools",
+      /loadBoard[\s\S]*taskPlacement[\s\S]*seen.set/,
+    ],
+    update_plan: [
+      ["id", "title", "notes"],
+      "prepareBoardTools",
+      /case "update_plan"[\s\S]*prepareTaskEdit/,
+    ],
+    set_plan_completion: [
+      ["id", "done"],
+      "prepareBoardTools",
+      /case "set_plan_completion"[\s\S]*completed_at/,
+    ],
+    set_plan_importance: [
+      ["id", "importance"],
+      "prepareBoardTools",
+      /case "set_plan_importance"[\s\S]*importance=/,
+    ],
+    move_plan: [
+      ["id", "bucket"],
+      "prepareBoardTools",
+      /case "move_plan"[\s\S]*deadline: ""/,
+    ],
+    set_plan_deadline: [
+      ["id", "remainingDays"],
+      "prepareBoardTools",
+      /case "set_plan_deadline"[\s\S]*addDays/,
+    ],
+    set_plan_reminder: [
+      ["id", "reminderTime"],
+      "prepareBoardTools",
+      /case "set_plan_reminder"[\s\S]*reminderAt/,
+    ],
+    set_plan_tags: [
+      ["id", "tagIds", "mode"],
+      "prepareBoardTools",
+      /case "set_plan_tags"[\s\S]*tag_ids/,
+    ],
+    create_plan_tag: [
+      ["name", "color"],
+      "prepareBoardTools",
+      /scope: "plan"[\s\S]*insertTag/,
+    ],
+    shelve_plan: [
+      ["id"],
+      "prepareBoardTools",
+      /shelveStatement[\s\S]*shelved_at=/,
+    ],
+    trash_plan: [
+      ["id"],
+      "prepareBoardTools",
+      /trashStatement[\s\S]*deleted_at=/,
+    ],
+    set_recurring_cutoff: [
+      ["cutoffTime"],
+      "prepareBoardTools",
+      /readCutoffTime[\s\S]*cutoffStatements/,
+    ],
+    show_plan_board: [
+      ["focus", "completed"],
+      "prepareBoardTools",
+      /turn.view[\s\S]*setExpandedBucket/,
+    ],
+    refresh_daily_quote: [
+      [],
+      "prepareBoardTools",
+      /refreshQuote[\s\S]*fallbackIndex/,
     ],
     read_quit_summary: [
       [],
@@ -277,13 +349,13 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
     description: "",
     mode: name === "create_plan" ? "off" : "on_demand",
   }));
-  const render = (search) =>
+  const render = (search, tools = items) =>
     renderToStaticMarkup(
       createElement(Tools, {
         section: "tools",
         visible: true,
         search,
-        catalog: { items },
+        catalog: { items: tools },
         config: { settings: null },
       }),
     );
@@ -306,9 +378,9 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
       row.children[1].textContent,
     ]),
     [
-      ["查看近期计划", "界面感知 / 计划"],
-      ["创建计划", "界面感知 / 计划"],
-      ["计划改期草案", "界面感知 / 计划"],
+      ["查看近期计划", "界面感知 / 计划总览"],
+      ["创建计划", "界面感知 / 计划总览"],
+      ["计划改期草案", "界面感知 / 计划总览"],
       ["查看戒烟进度", "界面感知 / 戒烟"],
       ["历史检索", "界面感知 / 历史"],
       ["新页面工具", "界面感知"],
@@ -339,12 +411,57 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   assert.doesNotMatch(filtered, /查看近期计划|会话附件/);
   assert.doesNotMatch(html, /系统能力|附件工具/);
   assert.match(render("界面感知"), /工具分类：全部，6 项/);
-  assert.match(render("界面感知 / 计划"), /工具分类：全部，3 项/);
+  const overview = render("界面感知 / 计划总览", [
+    ...items,
+    ...Object.entries(boardTools).map(([name, { label, description }]) => ({
+      name,
+      label,
+      description,
+      group: "system",
+      mode: "off",
+    })),
+  ]);
+  assert.match(overview, /工具分类：全部，17 项/);
+  for (const { label } of Object.values(boardTools))
+    assert.ok(overview.includes("工具详情：" + label), label);
   const attachments = render("会话附件");
   assert.doesNotMatch(attachments, /界面感知/);
   assert.match(attachments, /工具详情：列出附件/);
   assert.match(render("ls"), /工具详情：列出附件/);
   assert.match(render("无匹配工具"), /没有匹配的结果/);
+});
+
+test("计划总览确认卡区分同名任务，已执行或跨日的卡片不再显示确认按钮", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: Card } = await vite.ssrLoadModule(
+    "/src/PlanProposalCard.tsx",
+  );
+  const render = (state, date = beijingDate()) =>
+    renderToStaticMarkup(
+      createElement(Card, {
+        proposal: {
+          kind: "board",
+          date,
+          state,
+          changes: [1, 2].map((id) => ({
+            id: String(id),
+            title: "整理",
+            location: `今天计划 · 第 ${id} 项 · ${date}`,
+            preview: ["标为已完成"],
+          })),
+        },
+      }),
+    );
+  assert.match(render("pending"), /第 1 项.*第 2 项.*确认执行/);
+  assert.match(render("applied"), /已执行/);
+  assert.doesNotMatch(render("applied"), /确认执行/);
+  const expired = render("pending", "2020-01-01");
+  assert.match(expired, /已失效/);
+  assert.doesNotMatch(expired, /确认执行/);
 });
 
 test("记忆与感知展示记忆、授权和话题，工具与扩展各自独立", async (t) => {

@@ -1,5 +1,6 @@
 import type { ComponentProps } from "react";
 import { Step } from "./ChatPrinciple";
+import { boardCatalog } from "./boardToolCatalog";
 
 type Explanation = Pick<ComponentProps<typeof Step>, "step" | "guide"> & {
   text: string;
@@ -27,6 +28,7 @@ const attachment: Explanation = {
 };
 
 export const toolGuides: Record<string, ToolGuide> = {
+  ...Object.fromEntries(boardCatalog.map(({ name, guide }) => [name, guide])),
   read_plans: {
     entry: query,
     args: {},

@@ -605,19 +605,63 @@ export interface ChatUsage {
   turn?: ChatTokenCounts & { partial?: boolean };
   timing?: { elapsedMs: number; firstTextMs?: number };
 }
-export interface PlanProposal {
-  state: "pending" | "applied" | "cancelled" | "superseded";
-  moves: {
-    id: string;
-    version: number;
-    title: string;
-    from: string;
-    deadline: string;
-    date: string;
-    reminderTime?: string;
-    reminderDate?: string;
-  }[];
+type ProposalState = "pending" | "applied" | "cancelled" | "superseded";
+
+export interface BoardChange {
+  id: string;
+  version: number;
+  title: string;
+  location: string;
+  action: "edit" | "shelve" | "trash";
+  patch: Partial<
+    Pick<
+      Task,
+      | "title"
+      | "notes"
+      | "bucket"
+      | "date"
+      | "deadline"
+      | "done"
+      | "importance"
+      | "reminderTime"
+      | "reminderDate"
+      | "reminderAdvance"
+      | "tagIds"
+    >
+  >;
+  preview: string[];
 }
+
+export interface BoardProposal {
+  kind: "board";
+  state: ProposalState;
+  date: string;
+  changes: BoardChange[];
+  cutoff?: { from: string; to: string };
+}
+
+export interface BoardView {
+  focus?: Bucket | "all";
+  completed?: { bucket: Bucket; expanded: boolean };
+  refreshQuote?: boolean;
+}
+
+export type PlanProposal =
+  | BoardProposal
+  | {
+      kind?: "reschedule";
+      state: ProposalState;
+      moves: {
+        id: string;
+        version: number;
+        title: string;
+        from: string;
+        deadline: string;
+        date: string;
+        reminderTime?: string;
+        reminderDate?: string;
+      }[];
+    };
 export interface AiChatMessage {
   proposal?: PlanProposal;
   thinking?: string;
@@ -640,6 +684,8 @@ export interface MascotConversation {
 }
 export interface AiChatSendResponse {
   createdPlanId?: string;
+  createdPlanTagId?: string;
+  boardView?: BoardView;
   session: AiChatSessionSummary;
   userMessage: AiChatMessage;
   assistantMessage: AiChatMessage;

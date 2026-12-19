@@ -7,6 +7,7 @@
 - `generateRecurringTasks` 按北京时间自然日补齐任务，最多生成到今天。创建目标、读取看板、统计、打卡记录和导出等路径都会触发补齐，不依赖页面一直打开。创建接口返回补齐后的生成数，当天开始为 1，未来开始为 0。
 - [持续时间表单](../../web/src/RecurringScheduleFields.tsx)把起止日都算在内，最多 3,651 天，截止日不得超过 9999 年 12 月 31 日。`getRecurringHistory` 按总天数逐日读取，不计算截止日之后的日期。
 - `loadRecurringSchedule` 按用户设置的换日时间确定打卡日，默认北京时间 08:00。早上 07:59 可能已生成今天的任务，但当天看板的打卡项仍指向昨天。换日后，过去应打卡而没有完成记录的日期计为漏打，即使任务已删除。
+- [计划总览工具](board.md#聊天操作计划总览)允许在聊天中勾选或撤销当前打卡，调整每日过期时间。修改换日时间须先确认，和手动设置共用 [cutoffStatements](../../cloudflare/src/recurringTasks.ts)。若用户已手动修改，旧卡片不能覆盖新时间。见[计划总览测试](../../cloudflare/test/board-tools.test.mjs)。
 - 「更多 → 系统操作 → 记忆与感知」中的持久计划默认关闭。开启后，[多云主动关心](../../cloudflare/src/mascotCare.ts)还需「查看近期计划」权限。按当前打卡日读取最多 6 个进行中目标的标题、近 7 个打卡日未删除且未搁置的任务总数和完成数，不补生成任务。见[换日边界测试](../../cloudflare/test/mascot-actions.test.mjs)。
 
 ## 状态与约束

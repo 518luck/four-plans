@@ -61,6 +61,8 @@ import type {
 import { type ActiveChatModel, useChatModels } from "./aiChatModels";
 import { ApiError, listChatTools, updateChatTool } from "./api";
 import { matchesCatalog } from "./chatCatalog";
+import { boardTools, type BoardToolName } from "../../shared/boardTools";
+import { boardCatalog } from "./boardToolCatalog";
 import {
   ChatCatalogCard,
   ChatCatalogKind,
@@ -79,7 +81,7 @@ const queryCondition =
   "开启后，普通聊天和多云会在需要时查询。普通聊天还需开启「结合我的计划与戒烟情况」。";
 
 const toolPages = {
-  计划: CalendarCheck,
+  计划总览: LayoutGrid,
   戒烟: CigaretteOff,
   历史: History,
 };
@@ -95,21 +97,24 @@ const toolDetails: Record<
     example: string;
   }
 > = {
+  ...Object.fromEntries(
+    boardCatalog.map(({ name, details }) => [name, details]),
+  ),
   read_plans: {
-    page: "计划",
+    page: "计划总览",
     summary: "查看今天和三天计划的任务进度",
     Icon: CalendarCheck,
     scope:
-      "按看板顺序先列今天、再列三天计划的标题和完成状态，合计最多 6 条。关闭后，历史检索将排除计划，改期草案和主动关心时读取计划也会暂停。",
+      "按看板顺序先列今天、再列三天计划的标题和完成状态，合计最多 6 条。关闭后，历史检索将排除计划，总览查询、已有计划的修改、改期草案和主动关心时读取计划也会暂停。",
     condition: queryCondition,
     example: "今天还有哪些任务没完成？",
   },
   create_plan: {
-    page: "计划",
+    page: "计划总览",
     summary: "在聊天中直接新增并保存计划",
     Icon: CalendarPlus,
     scope:
-      "每条消息可新建一项普通计划，支持单日、三天、周和月计划，可填写备注、星级和提醒。不会修改已有计划或新建持久计划。",
+      "每条消息可新建一项普通计划，支持单日、三天、周和月计划，可填写备注、标签、星级和提醒。不会修改已有计划或新建持久计划。",
     condition:
       "默认关闭。开启后，在看板、多云对话或普通聊天中明确要求添加计划，回复成功即保存，无需二次确认。普通聊天还需开启「结合我的计划与戒烟情况」。定时任务不可用。",
     example: "帮我把明天去银行办卡加到计划里，设为 4 星，下午 3 点提醒我。",
@@ -125,7 +130,7 @@ const toolDetails: Record<
     example: "上个月的日记里，我在哪几天提到了搬家？帮我找找当时的计划。",
   },
   propose_reschedule: {
-    page: "计划",
+    page: "计划总览",
     summary: "预览日期和提醒，确认后再改期",
     Icon: CalendarClock,
     scope:
@@ -209,7 +214,11 @@ function toolFields(name: string) {
     name === "watchdog"
       ? ["判断方式", "重试与复查", "何时停止"]
       : [
-          name === "create_plan" ? "写入范围" : "读取范围",
+          name === "create_plan"
+            ? "写入范围"
+            : Object.hasOwn(boardTools, name)
+              ? "使用范围"
+              : "读取范围",
           "调用条件",
           name === "compact_context" ? "原文保留规则" : "提问示例",
         ];
@@ -619,8 +628,16 @@ export default function AiChatToolsPanel({
     tools?.some((t) => t.name === name && t.mode === "off");
   function status(tool: AiChatTool) {
     if (tool.mode === "off") return;
-    if (tool.name === "propose_reschedule" && disabled("read_plans"))
+    const access = boardTools[tool.name as BoardToolName]?.access;
+    if (
+      (tool.name === "propose_reschedule" ||
+        access === "task" ||
+        access === "read") &&
+      disabled("read_plans")
+    )
       return "需先开启「查看近期计划」";
+    if (access === "task" && disabled("read_plan_board"))
+      return "需先开启「查看计划总览」";
     if (tool.name === "propose_reschedule" && disabled("read_history"))
       return "需先开启「历史检索」";
   }

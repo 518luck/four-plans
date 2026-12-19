@@ -25,9 +25,9 @@ import {
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 
-const recurringCutoffQuery =
+export const recurringCutoffQuery =
   "SELECT value FROM settings WHERE key='recurring_cutoff_time'";
-const defaultRecurringCutoff = "08:00";
+export const defaultRecurringCutoff = "08:00";
 
 // A deleted check-in still has a scheduled day, just as in getRecurringHistory.
 const periodTasks = `FROM recurring_occurrences o
@@ -60,16 +60,39 @@ export async function saveRecurringCutoffTime(
   value: unknown,
   stamp: string,
 ) {
-  const cutoffTime = text(value);
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(cutoffTime))
-    bad("请选择有效的过期时间");
+  const cutoffTime = readCutoffTime(value);
   const now = new Date(stamp);
   const previous = await loadRecurringSchedule(db, now);
   if (cutoffTime === previous.cutoffTime) return { cutoffTime };
+  await db.batch(cutoffStatements(db, now, previous, cutoffTime));
+  return { cutoffTime };
+}
+
+export function readCutoffTime(value: unknown) {
+  const cutoffTime = text(value);
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(cutoffTime))
+    bad("请选择有效的过期时间");
+  return cutoffTime;
+}
+
+export function cutoffStatements(
+  db: DB,
+  now: Date,
+  previous: { date: string; cutoffTime: string },
+  cutoffTime: string,
+  afterClaim = false,
+) {
+  const stamp = now.toISOString();
   const nextDate = recurringDay(now, cutoffTime);
   // Keep the old cutoff for goals already in the trash. A cutoff change can
   // also return yesterday's goal to the board or expire it immediately.
-  await db.batch([
+  return [
+    db
+      .prepare(
+        `INSERT INTO settings(key, value, updated_at) SELECT 'recurring_cutoff_time', ?, ? WHERE ${afterClaim ? "changes()=1" : "1"}
+       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
+      )
+      .bind(cutoffTime, stamp),
     db
       .prepare(
         `UPDATE recurring_plans SET trashed_at=CASE
@@ -77,18 +100,11 @@ export async function saveRecurringCutoffTime(
          WHEN end_date >= ?2 THEN ?3
          ELSE strftime('%Y-%m-%dT%H:%M:%fZ', date(end_date,'+1 day') || 'T' || ?4 || ':00+08:00')
        END
-       WHERE user_id=1 AND status='active'
+       WHERE user_id=1 AND status='active' AND changes()=1
          AND ((end_date < ?1 AND trashed_at IS NULL) OR (end_date >= ?1 AND trashed_at IS NOT NULL))`,
       )
       .bind(nextDate, previous.date, stamp, previous.cutoffTime),
-    db
-      .prepare(
-        `INSERT INTO settings(key, value, updated_at) VALUES('recurring_cutoff_time', ?, ?)
-       ON CONFLICT(key) DO UPDATE SET value=excluded.value, updated_at=excluded.updated_at`,
-      )
-      .bind(cutoffTime, stamp),
-  ]);
-  return { cutoffTime };
+  ];
 }
 
 export async function generateRecurringTasks(db: DB, now: Date): Promise<void> {

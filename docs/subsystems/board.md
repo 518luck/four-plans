@@ -33,7 +33,7 @@
 
 ## 写入与刷新
 
-[聊天创建计划](../../cloudflare/src/planTools.ts)和看板表单共用 [buildTask 和 insertTask](../../cloudflare/src/tasks.ts)。工具只准备一项普通计划，拒绝过去的开始日期和已过的提醒时刻。[发送消息](../../cloudflare/src/aiChat.ts)使用同一批 D1 语句保存对话和任务，插入任务以本轮新用户消息存在为条件。模型报错或取消时不写入。成功后响应带 `createdPlanId`，[看板输入框](../../web/src/BoardChatInput.tsx)和[聊天页](../../web/src/AiChatPage.tsx)据此刷新看板。验证时从两个入口分别添加单日和周计划，刷新后核对分格、星级、备注和提醒，见[计划工具测试](../../cloudflare/test/chat-tools.test.mjs)。
+[聊天创建计划](../../cloudflare/src/planTools.ts)和看板表单共用 [buildTask 和 insertTask](../../cloudflare/src/tasks.ts)。工具只准备一项普通计划，拒绝过去的开始日期和已过的提醒时刻。[发送消息](../../cloudflare/src/aiChat.ts)使用同一批 D1 语句保存对话和任务，插入任务以本轮新用户消息存在为条件。模型报错或取消时不写入。成功后响应带 `createdPlanId`，[看板输入框](../../web/src/BoardChatInput.tsx)和[聊天页](../../web/src/AiChatPage.tsx)据此刷新看板。验证时从两个入口分别添加单日和周计划，刷新后核对分格、星级、备注、标签和提醒，见[计划工具测试](../../cloudflare/test/chat-tools.test.mjs)。
 
 [拖动预览](../../web/src/useTaskDrag.ts)在动画帧中读取最新指针坐标并移动，释放时按实际落点判定目标格。长任务列表允许浏览器跳过屏外行的布局和绘制。
 
@@ -49,6 +49,16 @@
 用户可以在[人生地图](life-map.md)关联看板中的一项任务。勾选、撤销和手动删除会同步到对应小旗。单独在地图上记录目标不会新增任务或改变看板统计。
 
 每次采纳看板响应时，[应用](../../web/src/App.tsx)都会通知已打开的[统计页](../../web/src/StatisticsPanel.tsx)。最近 365 天视图清除单日明细缓存，指定年份视图重新读取该年统计，收到新数据后更新明细。这样即使历史任务改名没有改变看板内容和完成数，也能看到最新标题。
+
+## 聊天操作计划总览
+
+「更多 → 系统操作 → 工具 → 计划总览」列出近期查询、创建、改期和[看板工具](../../shared/boardTools.ts)。[prepareBoardTools](../../cloudflare/src/boardTools.ts) 按开关提供声明。查看四格需同时启用 `read_plans` 和 `read_plan_board`。后者复用 [loadBoard](../../cloudflare/src/board.ts) 的归类及排序，返回今日重点、进度、打卡日、换日时间和四格数量。按格、状态、关键词分页，每页最多 6 项，只有按 ID 查询时才返回完整备注。`tagsOnly` 仅查计划标签，`quoteOnly` 仅读取今天已保存的语录。
+
+- 编辑、勾选或撤销、调星、移动、改剩余天数、改提醒、关联标签、搁置和移入回收站，只能使用本轮查到的看板任务 ID。相同任务的修改合并，一张[确认卡](../../web/src/PlanProposalCard.tsx)最多包含 6 项，展示格名、位置、日期和实际改动。每日任务过期时间也需确认。搁置仅适用于未完成的普通计划，移入回收站保留恢复机会。
+- [确认接口](../../cloudflare/src/planProposal.ts)按消息 ID 读取已保存的草案。[执行时](../../cloudflare/src/boardChanges.ts)复用看板编辑校验，复查任务版本、位置、提醒和原换日时间。D1 批量更新草案状态及对应记录。确认或取消后不能重复执行，同一会话下一轮保存成功或北京日期改变后也不能再确认。
+- 新建计划标签随成功回复写入，可在本轮创建计划或准备标签关联时使用。取消后续草案不会删除新标签。放大、还原、折叠已完成项和刷新语录由[当前页面](../../web/src/App.tsx)接收 `boardView` 后执行，回看聊天记录不会重放。
+
+见[端到端工具测试](../../cloudflare/test/board-tools.test.mjs)。手动验证时，尝试勾选两项同名计划中的一项。核对卡片位置、确认后的看板状态和重新加载的对话，再放大周计划并收起已完成项。
 
 ## 搁置箱与回收站
 

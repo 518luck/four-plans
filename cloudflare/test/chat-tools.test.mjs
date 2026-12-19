@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";
+import { boardTools } from "../../shared/boardTools.ts";
 import { fixture } from "./fixture.mjs";
 
 const toolsPath = "/api/chat/tools";
@@ -80,6 +81,7 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["create_plan", "off"],
     ["read_history", "on_demand"],
     ["propose_reschedule", "on_demand"],
+    ...Object.keys(boardTools).map((name) => [name, "off"]),
     ["ls", "on_demand"],
     ["grep", "on_demand"],
     ["read", "on_demand"],
@@ -96,6 +98,7 @@ test("built-in tools only read records on demand and disappear from the next tur
     "create_plan",
     "read_history",
     "propose_reschedule",
+    ...Object.keys(boardTools),
   ]);
   assert.deepEqual(namesInGroup("attachments"), ["ls", "grep", "read"]);
   await set("read_plans", "context", 400);
@@ -127,6 +130,7 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["create_plan", "off"],
     ["read_history", "on_demand"],
     ["propose_reschedule", "on_demand"],
+    ...Object.keys(boardTools).map((name) => [name, "off"]),
     ["ls", "on_demand"],
     ["grep", "on_demand"],
     ["read", "on_demand"],
