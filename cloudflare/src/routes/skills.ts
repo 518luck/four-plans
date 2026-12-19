@@ -41,7 +41,7 @@ skillRoutes.post("/", async (c) => {
 skillRoutes.put("/", async (c) => {
   const body = await input(
     c.req.raw,
-    ["markdown", "files"],
+    ["markdown", "files", "originalName"],
     maxBytes + 2 * SKILL_PACKAGE_MAX_BYTES,
   );
   return c.json(await importAiChatSkill(c.var.db, body));

@@ -11,7 +11,7 @@ import {
   type AiChatSkillSummary,
 } from "../../shared/contracts";
 import { messageTokens, toolReadLimits } from "./agent/context";
-import { boolean, HttpError, text } from "./domain";
+import { bad, boolean, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 type SkillRow = AiChatSkillMetadata & { enabled: number };
@@ -50,7 +50,7 @@ export function createAiChatSkill(db: DB, body: Record<string, unknown>) {
     description: text(body.description).trim(),
   });
   const markdown = `---\n${metadata}---\n${text(body.instructions)}`;
-  return saveSkill(db, markdown);
+  return saveSkill(db, markdown, [], null);
 }
 
 export function importAiChatSkill(db: DB, body: Record<string, unknown>) {
@@ -59,37 +59,51 @@ export function importAiChatSkill(db: DB, body: Record<string, unknown>) {
     db,
     markdown,
     validateFiles(markdown, body.files === undefined ? [] : body.files),
+    body.originalName,
   );
 }
 
-async function saveSkill(db: DB, markdown: string, files?: SkillFile[]) {
+async function saveSkill(
+  db: DB,
+  markdown: string,
+  files: SkillFile[],
+  originalName: unknown,
+) {
   const { name, description } = parseSkillMarkdown(markdown);
+  // Imports can replace a reviewed package. The editor can only save its own name.
+  const creating = originalName === null;
+  if (!creating && originalName !== undefined && originalName !== name)
+    return bad("编辑技能时不能更改 SKILL.md 中的 name，请保留原名称");
   const write = db
     .prepare(
       `INSERT INTO ai_chat_skills (name, description, markdown) VALUES (?, ?, ?)
        ON CONFLICT(user_id, name) DO UPDATE SET description = excluded.description,
        markdown = excluded.markdown WHERE ? RETURNING name, description, enabled`,
     )
-    .bind(name, description, markdown, Number(files !== undefined));
-  if (files === undefined) {
-    const created = await write.first<SkillRow>();
-    if (!created)
-      throw new HttpError(409, "同名技能已存在，请换一个名称", "skill_exists");
-    return skillSummary(created);
-  }
+    .bind(name, description, markdown, Number(!creating));
+  // On a duplicate create, changes() stays zero through every attachment insert.
   const [saved] = await db.batch<SkillRow>([
     write,
-    db
-      .prepare("DELETE FROM ai_chat_skill_files WHERE user_id=1 AND name=?")
-      .bind(name),
+    ...(creating
+      ? []
+      : [
+          db
+            .prepare(
+              "DELETE FROM ai_chat_skill_files WHERE user_id=1 AND name=?",
+            )
+            .bind(name),
+        ]),
     ...files.map(({ path, base64 }) =>
       db
         .prepare(
-          "INSERT INTO ai_chat_skill_files(user_id,name,path,base64) VALUES(1,?,?,?)",
+          `INSERT INTO ai_chat_skill_files(user_id,name,path,base64)
+           SELECT 1,?,?,? ${creating ? "WHERE changes()=1" : ""}`,
         )
         .bind(name, path, base64),
     ),
   ]);
+  if (!saved.results.length)
+    throw new HttpError(409, "同名技能已存在，请换一个名称", "skill_exists");
   return skillSummary(saved.results[0]);
 }
 

@@ -8,8 +8,6 @@ import {
   DropdownMenuGroup,
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
-import { Label } from "@/components/ui/label";
-import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import {
   Empty,
@@ -33,24 +31,22 @@ import {
   SKILL_PACKAGE_MAX_FILES,
   SKILL_ARCHIVE_MAX_BYTES,
   AI_CHAT_SKILL_FILE_MAX_BYTES,
-  type AiChatSkillInput,
   type AiChatSkillSummary,
 } from "../../shared/contracts";
 import {
   ApiError,
-  createAiChatSkill,
   type SkillPreviewTarget,
   listAiChatSkills,
   setAiChatSkillEnabled,
 } from "./api";
 import { matchesCatalog } from "./chatCatalog";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
-import Modal from "./Modal";
+import SkillEditor from "./SkillEditor";
 import SkillDiscovery from "./SkillDiscovery";
 import SkillPreview from "./SkillPreview";
 import { useChatCatalog } from "./useChatCatalog";
 
-type SkillAction = "创建" | "导入" | "启用" | "停用";
+type SkillAction = "创建" | "保存" | "导入" | "启用" | "停用";
 
 export default function AiChatSkillsPanel({
   visible,
@@ -76,7 +72,7 @@ export default function AiChatSkillsPanel({
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [target, setTarget] = useState<SkillPreviewTarget | null>(null);
-  const [draft, setDraft] = useState<AiChatSkillInput | null>(null);
+  const [editor, setEditor] = useState<{ name: string | null } | null>(null);
   const [saving, setSaving] = useState<SkillAction | null>(null);
   if (!visible) return null;
 
@@ -102,7 +98,6 @@ export default function AiChatSkillsPanel({
     setSaving(action);
     try {
       applySkill(action, await save());
-      setDraft(null);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
       else setError((error as Error).message);
@@ -170,12 +165,6 @@ export default function AiChatSkillsPanel({
     setTarget({ source: "local", file });
   }
 
-  function closeEditor() {
-    if (saving) return;
-    setDraft(null);
-    setError("");
-  }
-
   if (!skills)
     return loadError ? (
       <p className="ai-chat-catalog-error" role="alert">
@@ -235,7 +224,8 @@ export default function AiChatSkillsPanel({
         type="button"
         onClick={() => {
           setError("");
-          setDraft({ name: "", description: "", instructions: "" });
+          setStatus("");
+          setEditor({ name: null });
         }}
         disabled={Boolean(saving)}
       >
@@ -303,7 +293,7 @@ export default function AiChatSkillsPanel({
         <header className="ai-chat-catalog-heading">
           <h1 id={headingId}>技能</h1>
           <p>
-            导入技能文件夹、ZIP 或 SKILL.md。点击名称可查看文件并下载技能包。
+            导入技能文件夹、ZIP 或 SKILL.md。点击卡片可编辑文件或下载技能包。
           </p>
           {actions}
         </header>
@@ -325,90 +315,18 @@ export default function AiChatSkillsPanel({
           }}
         />
       )}
-      {draft && (
-        <Modal title="创建技能" onClose={closeEditor}>
-          <form
-            className="editor-form"
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (!saving)
-                void saveSkill("创建", () => createAiChatSkill(draft));
-            }}
-          >
-            <Label>
-              技能名称
-              <Input
-                data-autofocus
-                required
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder="例如 weekly-review"
-                value={draft.name}
-                onChange={({ target }) =>
-                  setDraft({ ...draft, name: target.value })
-                }
-                disabled={Boolean(saving)}
-              />
-            </Label>
-            <Label>
-              技能描述
-              <Textarea
-                required
-                rows={2}
-                placeholder="写明技能做什么、什么时候适合使用。"
-                value={draft.description}
-                onChange={({ target }) =>
-                  setDraft({ ...draft, description: target.value })
-                }
-                disabled={Boolean(saving)}
-              />
-            </Label>
-            <Label>
-              技能指令（Markdown）
-              <Textarea
-                required
-                className="min-h-32"
-                rows={7}
-                placeholder="写下执行步骤、输出要求或示例。"
-                value={draft.instructions}
-                onChange={({ target }) =>
-                  setDraft({ ...draft, instructions: target.value })
-                }
-                disabled={Boolean(saving)}
-              />
-            </Label>
-            {error && (
-              <p className="ai-chat-catalog-error" role="alert">
-                {error}
-              </p>
-            )}
-            <footer className="modal-footer">
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={closeEditor}
-                disabled={Boolean(saving)}
-              >
-                取消
-              </Button>
-              <Button
-                size="sm"
-                type="submit"
-                disabled={
-                  Boolean(saving) ||
-                  !draft.name.trim() ||
-                  !draft.description.trim() ||
-                  !draft.instructions.trim()
-                }
-              >
-                {saving === "创建" ? "正在保存…" : "保存技能"}
-              </Button>
-            </footer>
-          </form>
-        </Modal>
+      {editor && (
+        <SkillEditor
+          name={editor.name}
+          onClose={() => setEditor(null)}
+          onUnauthorized={onUnauthorized}
+          onSaved={(saved) => {
+            applySkill(editor.name ? "保存" : "创建", saved);
+            setEditor(null);
+          }}
+        />
       )}
-      {!draft && error && (
+      {error && (
         <p className="ai-chat-catalog-error" role="alert">
           {error}
         </p>
@@ -420,17 +338,21 @@ export default function AiChatSkillsPanel({
               kind="Skill"
               key={name}
               icon={<Sparkles size={19} aria-hidden="true" />}
-              title={
+              title={<h2>{name}</h2>}
+              trigger={
                 <Button
                   variant="link"
-                  className="h-auto max-w-full p-0"
-                  aria-label={`查看技能 ${name}`}
-                  onClick={() => setTarget({ source: "installed", name })}
-                >
-                  <span className="whitespace-normal text-left wrap-anywhere">
-                    {name}
-                  </span>
-                </Button>
+                  type="button"
+                  className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+                  aria-label={`编辑技能 ${name}`}
+                  aria-haspopup="dialog"
+                  disabled={Boolean(saving)}
+                  onClick={() => {
+                    setError("");
+                    setStatus("");
+                    setEditor({ name });
+                  }}
+                />
               }
               toggle={
                 <Switch

@@ -39,6 +39,54 @@ async function ok(res) {
   return res.json();
 }
 
+test("the editor creates and edits whole packages without overwriting another skill", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const { files } = await ok(await f.send("POST", preview, packaged(), asZip));
+  const create = { markdown, files, originalName: null };
+  const saved = await ok(await f.send("PUT", path, create));
+  assert.equal(saved.enabled, true);
+  await ok(await f.send("PATCH", path, { name: "report", enabled: false }));
+  const before = await ok(await f.send("GET", detail));
+  assert.equal(before.files.length, 4);
+  const next = markdown.replace("整理周报", "撰写报告");
+  const moved = {
+    path: "references/new.md",
+    base64: Buffer.from("新版").toString("base64"),
+  };
+  const duplicate = await f.send("PUT", path, {
+    ...create,
+    markdown: next,
+    files: [moved, ...files],
+  });
+  assert.equal(duplicate.status, 409);
+  const rename = await f.send("PUT", path, {
+    originalName: "report",
+    markdown: markdown.replace("name: report", "name: other"),
+    files: [],
+  });
+  assert.equal(rename.status, 400);
+  assert.deepEqual(await ok(await f.send("GET", detail)), before);
+  const image = files.find((file) => file.path.endsWith(".png"));
+  const update = {
+    originalName: "report",
+    markdown: next,
+    files: [image, moved],
+  };
+  assert.deepEqual(await ok(await f.send("PUT", path, update)), {
+    name: "report",
+    description: "根据记录撰写报告",
+    enabled: false,
+  });
+  const reopened = await ok(await f.send("GET", detail));
+  assert.deepEqual(reopened.files, update.files);
+  assert.equal(reopened.markdown, next);
+  assert.deepEqual(
+    (await ok(await f.send("GET", path))).skills.map((s) => s.name),
+    ["report"],
+  );
+});
+
 test("ZIP and Markdown preview are read-only, replace exactly the reviewed package, and export every byte", async (t) => {
   const f = await fixture(t);
   const zip = packaged();

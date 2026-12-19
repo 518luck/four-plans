@@ -1,5 +1,5 @@
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import { Download } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
@@ -12,38 +12,23 @@ import {
   ApiError,
   importAiChatSkill,
   previewSkill,
-  skillPackageUrl,
   type SkillPreviewTarget,
 } from "./api";
 import Modal from "./Modal";
+import { decodeContent, isScript } from "./skillFiles";
 import SelectField from "./SelectField";
 
 function fileText(file: SkillFile) {
-  const bytes = Uint8Array.from(atob(file.base64), (char) =>
-    char.charCodeAt(0),
-  );
-  try {
-    const text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-    if (!text.includes("\0")) return text || "（空文件）";
-  } catch {
-    // Binary assets are preserved for download.
-  }
-  return `二进制文件 · ${bytes.length.toLocaleString("zh-CN")} 字节，下载技能包后可查看。`;
+  const content = decodeContent(file.base64);
+  return typeof content === "string"
+    ? content || "（空文件）"
+    : `二进制文件 · ${content.length.toLocaleString("zh-CN")} 字节，下载技能包后可查看。`;
 }
 
-function PackageContents({
-  preview,
-  installed,
-}: {
-  preview: AiChatSkillPreview;
-  installed: boolean;
-}) {
+function PackageContents({ preview }: { preview: AiChatSkillPreview }) {
   const [path, setPath] = useState("SKILL.md");
   const file = preview.files.find((item) => item.path === path);
-  const hasScripts = preview.files.some(
-    ({ path }) =>
-      path.startsWith("scripts/") || /\.(py|[cm]?[jt]s|sh|ps1|rb)$/i.test(path),
-  );
+  const hasScripts = preview.files.some(({ path }) => isScript(path));
   const count = preview.files.length + 1;
   return (
     <>
@@ -97,11 +82,9 @@ function PackageContents({
       <pre key={path} aria-label={`${path} 原文`} tabIndex={0}>
         {file ? fileText(file) : preview.markdown}
       </pre>
-      {!installed && (
-        <p className="ai-chat-catalog-message">
-          请核对来源和指令。启用后，助手可按需读取包内文本并发送给当前模型。
-        </p>
-      )}
+      <p className="ai-chat-catalog-message">
+        请核对来源和指令。启用后，助手可按需读取包内文本并发送给当前模型。
+      </p>
     </>
   );
 }
@@ -121,7 +104,6 @@ export default function SkillPreview({
   onUnauthorized: () => void;
   onImported: (saved: AiChatSkillSummary) => void;
 }) {
-  const installed = target.source === "installed";
   const [preview, setPreview] = useState<AiChatSkillPreview | null>(null);
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -158,7 +140,7 @@ export default function SkillPreview({
 
   return (
     <Modal
-      title={installed ? "技能详情" : "预览技能"}
+      title="预览技能"
       onClose={() => {
         if (!saving) onClose();
       }}
@@ -168,8 +150,8 @@ export default function SkillPreview({
         {sourceLabel}
         {preview ? (
           <>
-            <PackageContents preview={preview} installed={installed} />
-            {!installed && existing && (
+            <PackageContents preview={preview} />
+            {existing && (
               <Alert>
                 <AlertDescription>
                   将覆盖同名技能「{existing.name}」的全部文件，保留
@@ -203,31 +185,19 @@ export default function SkillPreview({
         >
           返回列表
         </Button>
-        {installed ? (
-          preview && (
-            <a
-              className={buttonVariants({ size: "sm" })}
-              href={skillPackageUrl(preview.name) + "&download=1"}
-              download
-            >
-              <Download data-icon="inline-start" /> 下载 ZIP
-            </a>
-          )
-        ) : (
-          <Button
-            size="sm"
-            type="button"
-            disabled={!preview || saving}
-            onClick={() => void importPreview()}
-          >
-            {saving ? (
-              <Spinner data-icon="inline-start" />
-            ) : (
-              <Download data-icon="inline-start" />
-            )}
-            {saving ? "正在导入…" : existing ? "确认覆盖" : "导入并启用"}
-          </Button>
-        )}
+        <Button
+          size="sm"
+          type="button"
+          disabled={!preview || saving}
+          onClick={() => void importPreview()}
+        >
+          {saving ? (
+            <Spinner data-icon="inline-start" />
+          ) : (
+            <Download data-icon="inline-start" />
+          )}
+          {saving ? "正在导入…" : existing ? "确认覆盖" : "导入并启用"}
+        </Button>
       </footer>
     </Modal>
   );

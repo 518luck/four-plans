@@ -42,7 +42,6 @@ import type {
   PlanProposal,
   AiChatRole,
   AiChatRoleInput,
-  AiChatSkillInput,
   AiChatSkillPreview,
   AiChatSkillSummary,
   SkillReference,
@@ -435,19 +434,17 @@ export function discoverSkills(
 }
 
 export type SkillPreviewTarget =
-  | SkillReference
-  | { source: "local"; file: File }
-  | { source: "installed"; name: string };
+  SkillReference | { source: "local"; file: File };
 
 export function skillPackageUrl(name: string) {
   return `${AI_CHAT_SKILLS_PATH}/package?${new URLSearchParams({ name })}`;
 }
 
+export function loadSkillPackage(name: string, signal: AbortSignal) {
+  return request<AiChatSkillPreview>(skillPackageUrl(name), { signal });
+}
+
 export function previewSkill(target: SkillPreviewTarget, signal: AbortSignal) {
-  if (target.source === "installed")
-    return request<AiChatSkillPreview>(skillPackageUrl(target.name), {
-      signal,
-    });
   if (target.source === "local") {
     const zip = /\.zip$/i.test(target.file.name);
     return request<AiChatSkillPreview>(`${AI_CHAT_SKILLS_PATH}/preview`, {
@@ -470,17 +467,13 @@ export function setAiChatSkillEnabled(name: string, enabled: boolean) {
   });
 }
 
-export function createAiChatSkill(skill: AiChatSkillInput) {
-  return request<AiChatSkillSummary>(AI_CHAT_SKILLS_PATH, {
-    method: "POST",
-    body: jsonBody(skill),
-  });
-}
-
-export function importAiChatSkill({ markdown, files }: SkillPackage) {
+export function importAiChatSkill(
+  { markdown, files }: SkillPackage,
+  originalName?: string | null,
+) {
   return request<AiChatSkillSummary>(AI_CHAT_SKILLS_PATH, {
     method: "PUT",
-    body: jsonBody({ markdown, files }),
+    body: jsonBody({ markdown, files, originalName }),
     timeoutMs: 30_000,
   });
 }

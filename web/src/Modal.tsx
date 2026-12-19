@@ -16,6 +16,7 @@ export default function Modal({
   onEscapeKey = onClose,
   children,
   fixedHeight,
+  size,
 }: {
   title: string;
   headerAction?: ReactNode;
@@ -23,6 +24,7 @@ export default function Modal({
   onEscapeKey?: () => void;
   children: ReactNode;
   fixedHeight?: boolean;
+  size?: "default" | "lg";
 }) {
   const panel = useRef<HTMLDivElement>(null);
   return (
@@ -36,6 +38,7 @@ export default function Modal({
     >
       <DialogContent
         className="modal"
+        size={size}
         data-fixed-height={fixedHeight || undefined}
         ref={panel}
         initialFocus={() =>
