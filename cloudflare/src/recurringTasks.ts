@@ -5,7 +5,11 @@ import type {
   RecurringRecord,
 } from "../../shared/contracts";
 import { randomToken } from "./auth";
-import { addDays, beijingDate } from "../../shared/planDates.mjs";
+import {
+  addDays,
+  beijingDate,
+  inclusiveDays,
+} from "../../shared/planDates.mjs";
 import {
   bad,
   boolean,
@@ -131,18 +135,19 @@ export async function createRecurringPlan(
 ): Promise<RecurringPlan> {
   const today = beijingDate(now);
   const stamp = now.toISOString();
+  const start = text(body.start);
   const goal: RecurringPlan = {
     id: randomToken(12),
     title: text(body.title),
     notes: text(body.notes, ""),
-    start: text(body.start),
+    start,
     end: text(body.end),
     status: "active",
     effectiveDate: today,
     version: 1,
     createdAt: stamp,
     updatedAt: stamp,
-    generated: 0,
+    generated: start === today ? 1 : 0,
     completed: 0,
     missed: 0,
   };
@@ -386,7 +391,9 @@ export async function getRecurringHistory(
   let nextRevision = 0;
   let revStatus = String(planRow.status);
   let revEnd = end;
-  for (let cur = start; cur <= end; cur = addDays(cur, 1)) {
+  const days = inclusiveDays(start, end);
+  for (let offset = 0; offset < days; offset++) {
+    const cur = addDays(start, offset);
     while (
       nextRevision < revRows.length &&
       String(revRows[nextRevision].effective_date) <= cur

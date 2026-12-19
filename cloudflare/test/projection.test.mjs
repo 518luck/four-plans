@@ -149,6 +149,25 @@ test("deadline changes respect start dates and moving a plan starts the target b
   );
 });
 
+test("持久计划在日期上限内只返回计划覆盖的打卡记录", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const response = await f.send("POST", "/api/recurring", {
+    title: "最后两天",
+    start: "9999-12-30",
+    end: "9999-12-31",
+  });
+  assert.equal(response.status, 201);
+  const plan = await response.json();
+  assert.equal(plan.generated, 0);
+  const history = await f.send("GET", `/api/recurring/${plan.id}/records`);
+  assert.equal(history.status, 200);
+  assert.deepEqual(
+    (await history.json()).records.map(({ date }) => date),
+    ["9999-12-30", "9999-12-31"],
+  );
+});
+
 test("recurring tasks roll over at 08:00 Beijing time and keep the previous day's check-in", async (t) => {
   const f = await fixture(t);
   await f.setup();
@@ -164,6 +183,13 @@ test("recurring tasks roll over at 08:00 Beijing time and keep the previous day'
   }
   const firstDay = await f.board();
   assert.equal(firstDay.recurringCutoffTime, "08:00");
+  for (const plan of plans) {
+    assert.equal(plan.generated, 1);
+    assert.deepEqual(
+      plan,
+      firstDay.recurringPlans.find((p) => p.id === plan.id),
+    );
+  }
   const previousTasks = firstDay.buckets.today;
   assert.equal(previousTasks.length, 2);
   const completedTask = previousTasks.find(

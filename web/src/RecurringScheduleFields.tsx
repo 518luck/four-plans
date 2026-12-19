@@ -21,9 +21,12 @@ export function useRecurringSchedule(initialStart: string, initialEnd: string) {
     inclusiveDays(initialStart, initialEnd),
   );
   const [mode, setMode] = useState<DurationMode>("days");
-  const daysValid =
-    Number.isInteger(days) && days >= 1 && days <= RECURRING_MAX_DAYS;
-  const latestEnd = addDays(start, RECURRING_MAX_DAYS - 1);
+  const maxDays = Math.min(
+    RECURRING_MAX_DAYS,
+    inclusiveDays(start, "9999-12-31"),
+  );
+  const daysValid = Number.isInteger(days) && days >= 1 && days <= maxDays;
+  const latestEnd = addDays(start, maxDays - 1);
   const validEnd = endValid && endDate >= start && endDate <= latestEnd;
   const end =
     mode === "date" ? endDate : daysValid ? addDays(start, days - 1) : "";
@@ -31,7 +34,7 @@ export function useRecurringSchedule(initialStart: string, initialEnd: string) {
   let error = "";
   if (!startValid) error = "请选择有效的开始日期。";
   else if (mode === "days" && !daysValid)
-    error = `坚持天数需要在 1–${RECURRING_MAX_DAYS} 天之间。`;
+    error = `坚持天数需要在 1–${maxDays} 天之间。`;
   else if (mode === "date" && !validEnd) error = "请选择有效的截止日期。";
 
   function changeMode(next: DurationMode) {
@@ -46,6 +49,7 @@ export function useRecurringSchedule(initialStart: string, initialEnd: string) {
     error,
     mode,
     days,
+    maxDays,
     daysValid,
     endDate,
     latestEnd,
@@ -101,7 +105,7 @@ export default function RecurringScheduleFields({
             id={daysId}
             type="number"
             min={1}
-            max={RECURRING_MAX_DAYS}
+            max={schedule.maxDays}
             value={schedule.days || ""}
             disabled={busy}
             aria-invalid={!schedule.daysValid}
