@@ -78,7 +78,8 @@ export function chatExtensions(
       "用自然、专业的语言帮助用户深入讨论。按问题需要展开，用 Markdown 段落、标题或列表组织较长回复。不要编造用户记录或替用户做医学诊断。",
   }));
   if (opening) sources.push(() => ({ system: openingInstructions(opening) }));
-  if (space === "mascot") sources.push(() => diaryExtension(db, now));
+  if (space === "mascot")
+    sources.push(() => diaryExtension(db, now, settings.mascotMemory));
 
   // Keep declaration order stable when the model's input window is tight.
   if (files && (files.length || sessionId))

@@ -232,7 +232,7 @@ export function usePlanOpening({
             controller.signal,
           )
             .then((opening) => {
-              if (!controller.signal.aborted)
+              if (opening && !controller.signal.aborted)
                 generated.current = { date, opening };
             })
             .catch(() => {

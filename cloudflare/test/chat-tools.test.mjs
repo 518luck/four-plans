@@ -86,14 +86,6 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["generate_title", "off"],
     ["compact_context", "auto"],
     ["watchdog", "auto"],
-    ["care_plan", "auto"],
-    ["care_busy", "off"],
-    ["care_streak", "off"],
-    ["care_sleep", "auto"],
-    ["care_stress", "auto"],
-    ["care_tired", "auto"],
-    ["care_mood", "auto"],
-    ["care_delay", "auto"],
   ]);
   const { tools } = await json(f, "GET", toolsPath);
   const namesInGroup = (group) =>
@@ -141,14 +133,6 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["generate_title", "off"],
     ["compact_context", "auto"],
     ["watchdog", "auto"],
-    ["care_plan", "auto"],
-    ["care_busy", "off"],
-    ["care_streak", "off"],
-    ["care_sleep", "auto"],
-    ["care_stress", "auto"],
-    ["care_tired", "auto"],
-    ["care_mood", "auto"],
-    ["care_delay", "auto"],
   ]);
   await send({ sessionId: session.id });
   assert.deepEqual(names(requests[1]), ["read_plans"]);

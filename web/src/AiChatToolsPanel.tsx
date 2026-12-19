@@ -40,18 +40,9 @@ import {
   LayoutGrid,
   PanelsTopLeft,
   Paperclip,
-  NotebookPen,
   History,
   CalendarClock,
   ShieldCheck,
-  Moon,
-  BatteryLow,
-  HeartPulse,
-  CloudRain,
-  Hourglass,
-  CalendarDays,
-  ListChecks,
-  Repeat2,
   Minimize2,
   CigaretteOff,
   Files,
@@ -67,7 +58,6 @@ import type {
   AiChatToolPatch,
   ChatModelBinding,
 } from "../../shared/contracts";
-import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { useChatModels } from "./aiChatModels";
 import { ApiError, listChatTools, updateChatTool } from "./api";
 import { matchesCatalog } from "./chatCatalog";
@@ -106,7 +96,7 @@ const toolDetails: Record<
     summary: "查看今天和三天计划的任务进度",
     Icon: CalendarCheck,
     scope:
-      "按看板顺序先列今天和三天计划，合计最多 6 条。关闭后，历史检索将排除计划，改期草案和计划类主动感知也会暂停。",
+      "按看板顺序先列今天和三天计划，合计最多 6 条。关闭后，历史检索将排除计划，改期草案和主动关心时读取计划也会暂停。",
     condition: queryCondition,
     example: "今天还有哪些任务没完成？",
   },
@@ -203,100 +193,6 @@ const toolDetails: Record<
 
 const modeLabels = { off: "已关闭", on_demand: "按需调用", auto: "自动调用" };
 
-const careIcons: Record<string, LucideIcon> = {
-  care_plan: CalendarDays,
-  care_busy: ListChecks,
-  care_streak: Repeat2,
-  care_sleep: Moon,
-  care_stress: HeartPulse,
-  care_tired: BatteryLow,
-  care_mood: CloudRain,
-  care_delay: Hourglass,
-};
-
-const carePages = {
-  计划总览: CalendarDays,
-  持久计划: Repeat2,
-  多云日记: BookOpen,
-  我的日记: NotebookPen,
-};
-
-function careSources(tool: AiChatTool, personal: boolean) {
-  if (tool.care?.source !== "diary")
-    return [tool.name === "care_streak" ? "持久计划" : "计划总览"];
-  return personal ? ["多云日记", "我的日记"] : ["多云日记"];
-}
-
-const planRules: Record<string, string> = {
-  care_plan: "逾期检查",
-  care_busy: "到期统计",
-  care_streak: "连续漏打检查",
-};
-
-function CareGroups({
-  entries,
-  renderTable,
-}: {
-  entries: AiChatTool[];
-  renderTable: (entries: AiChatTool[], label: string) => ReactNode;
-}) {
-  const groups = [
-    {
-      label: "计划",
-      Icon: CalendarDays,
-      items: entries.filter((item) => item.care?.source !== "diary"),
-    },
-    {
-      label: "日记",
-      Icon: BookOpen,
-      items: entries.filter((item) => item.care?.source === "diary"),
-    },
-  ].filter(({ items }) => items.length);
-  const [open, setOpen] = useState<string | null>(groups[0].label);
-  return (
-    <div className="flex flex-col gap-3">
-      {groups.map(({ label, Icon, items }) => {
-        const rules = items.filter((item) => item.care).length;
-        const tools = items.length - rules;
-        const counts = [tools && tools + " 个工具", rules && rules + " 条规则"]
-          .filter(Boolean)
-          .join(" · ");
-        const enabled = items.filter((item) => item.mode !== "off").length;
-        return (
-          <Collapsible
-            key={label}
-            open={open === label}
-            onOpenChange={(next) => setOpen(next ? label : null)}
-            className="overflow-hidden rounded-lg"
-          >
-            <h2>
-              <CollapsibleTrigger
-                aria-label={label}
-                className="flex w-full items-center gap-2 px-3 py-3 text-sm font-semibold hover:bg-muted/50 focus-visible:ring-inset @md/chat-more:px-4"
-              >
-                <ChevronDown
-                  size={15}
-                  aria-hidden="true"
-                  className="text-muted-foreground"
-                />
-                <Icon size={17} aria-hidden="true" />
-                {label}
-                <span className="text-xs font-normal text-muted-foreground">
-                  {counts}
-                </span>
-                <span className="ml-auto text-xs font-normal text-muted-foreground tabular-nums">
-                  已开启 {enabled}/{items.length}
-                </span>
-              </CollapsibleTrigger>
-            </h2>
-            <CollapsibleContent>{renderTable(items, label)}</CollapsibleContent>
-          </Collapsible>
-        );
-      })}
-    </div>
-  );
-}
-
 function toolFields(name: string) {
   const details = toolDetails[name];
   if (!details) return [];
@@ -312,70 +208,6 @@ function toolFields(name: string) {
     labels[i],
     value,
   ]);
-}
-
-function CareDetails({
-  tool,
-  personal,
-  status,
-}: {
-  tool: AiChatTool;
-  personal: boolean;
-  status?: string;
-}) {
-  const { care } = tool;
-  const fields = care
-    ? [
-        [
-          "感知来源",
-          careSources(tool, personal).join("、") +
-            (care.source === "plan"
-              ? "。需开启「查看近期计划」，由内置规则直接检查计划记录。"
-              : "。问候不引用正文，可在助手配置管理个人日记授权。"),
-        ],
-        ["触发条件", care.rule],
-        ["搭话示例", care.example],
-      ]
-    : toolFields(tool.name);
-  return (
-    <CollapsibleContent
-      role="region"
-      aria-label={tool.label + "详情"}
-      render={(props) => (
-        <TableRow className="ai-chat-care-detail">
-          <TableCell colSpan={5}>
-            <div {...props} />
-          </TableCell>
-        </TableRow>
-      )}
-    >
-      <div className="grid gap-4 bg-muted/30 p-4 text-[13px] leading-relaxed text-muted-foreground">
-        <dl className="grid gap-4 @3xl/chat-more:grid-cols-[1fr_1.35fr_1fr] @3xl/chat-more:gap-6">
-          {fields.map(([label, value]) => (
-            <div key={label}>
-              <dt className="mb-1 font-medium text-foreground">{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-        <div className="flex flex-wrap items-center gap-2 text-xs">
-          <code>{tool.name}</code>
-          <Badge variant="secondary">
-            {status
-              ? "暂未生效"
-              : care && tool.mode === "auto"
-                ? "已开启"
-                : modeLabels[tool.mode]}
-          </Badge>
-          {care && (
-            <p>
-              需配置聊天模型并允许主动搭话。触发检查不调用模型、Skills 或 MCP。
-            </p>
-          )}
-        </div>
-      </div>
-    </CollapsibleContent>
-  );
 }
 
 function ToolDetails({
@@ -613,24 +445,6 @@ function ToolFilterGroup({ title, filters }: FilterGroup) {
   );
 }
 
-function careFilters(tools: AiChatTool[], personal: boolean): FilterGroup[] {
-  const pages = Object.entries(carePages).map(([page, Icon]) => ({
-    id: page,
-    label: page,
-    Icon,
-    entries: tools.filter((tool) => careSources(tool, personal).includes(page)),
-  }));
-  return [
-    {
-      title: "",
-      filters: [
-        { id: "all", label: "全部界面", Icon: LayoutGrid, entries: tools },
-        ...pages.filter(({ entries }) => entries.length),
-      ],
-    },
-  ];
-}
-
 function toolFilters(tools: AiChatTool[]) {
   const system = tools.filter((tool) => tool.group === "system");
   const pages = Object.entries(toolPages).map(([page, Icon]) => ({
@@ -701,12 +515,6 @@ const sections = {
     title: "内置工具",
     intro: "点击工具行查看详情，开关自动保存。",
   },
-  care: {
-    category: "主动感知",
-    title: "主动感知",
-    intro:
-      "聊天时按需使用工具。规则在总览登录问候或定时搭话时检查，每天最多关心一次，同类话题间隔 7 天。",
-  },
   extensions: {
     category: "扩展",
     title: "系统扩展",
@@ -737,68 +545,37 @@ export default function AiChatToolsPanel({
     save,
   } = catalog;
   const [selectedGroup, setSelectedGroup] = useState("all");
-  const [expandedCare, setExpandedCare] = useState<string>();
   const [detailName, setDetailName] = useState<string>();
   if (!visible) return null;
   const detail = tools?.find((t) => t.name === detailName);
   const { category, title, intro } = sections[section];
-  const personal = config.settings?.personalDiaryAccess === true;
-  const tuning =
-    config.settings &&
-    personalityTuning(
-      config.settings.personality,
-      config.settings.personalityOverrides,
-    );
-  const paused =
-    tuning && !tuning.proactive
-      ? "当前性格「" + tuning.label + "」已关闭主动搭话，可在「性格」中开启。"
-      : config.settings && config.providers && !config.bound
-        ? "请先配置聊天模型，主动感知才会生效。"
-        : "";
   const disabled = (name: string) =>
     tools?.some((t) => t.name === name && t.mode === "off");
   function status(tool: AiChatTool) {
     if (tool.mode === "off") return;
-    if (tool.care && paused) return paused;
-    if (
-      (tool.care?.source === "plan" || tool.name === "propose_reschedule") &&
-      disabled("read_plans")
-    )
+    if (tool.name === "propose_reschedule" && disabled("read_plans"))
       return "需先开启「查看近期计划」";
     if (tool.name === "propose_reschedule" && disabled("read_history"))
       return "需先开启「历史检索」";
   }
-  const isCare = section === "care";
-  const items = tools?.filter((tool) => {
-    if (isCare) return !!tool.care || toolDetails[tool.name]?.page === "计划";
-    if (section === "extensions") return !!tool.extension;
-    return !tool.care && !tool.extension;
-  });
+  const items = tools?.filter((tool) =>
+    section === "extensions" ? !!tool.extension : !tool.extension,
+  );
   const matches = items?.filter((tool) => {
-    const { name, label, description, care } = tool;
+    const { name, label, description } = tool;
     return matchesCatalog(
       search,
       name,
       label,
       description,
       toolCategory(tool),
-      ...(isCare ? careSources(tool, personal) : []),
-      isCare ? (care ? "Rule" : "Tool") : "",
-      care?.source === "diary" ? "关键词匹配" : "",
-      care?.source === "plan" ? (planRules[name] ?? "") : "",
-      care?.source === "plan" ? "查看近期计划 read_plans" : "",
-      care?.rule ?? "",
-      care?.example ?? "",
+      tool.extension ? extensionKinds[tool.extension.name] : "Tool",
       toolDetails[name]?.scope ?? "",
       toolDetails[name]?.summary ?? "",
     );
   });
   const groups =
-    !matches?.length || section === "extensions"
-      ? []
-      : isCare
-        ? careFilters(matches, personal)
-        : toolFilters(matches);
+    !matches?.length || section === "extensions" ? [] : toolFilters(matches);
   const filters = groups.flatMap((group) => group.filters);
   const active = filters.find(({ id }) => id === selectedGroup) ?? filters[0];
   const savingMessage = saving && (
@@ -836,10 +613,10 @@ export default function AiChatToolsPanel({
     );
   }
 
-  function toggle({ name, label, mode, care, extension }: AiChatTool) {
+  function toggle({ name, label, mode, extension }: AiChatTool) {
     if (name === "compact_context" || name === "watchdog")
       return <Badge variant="secondary">始终启用</Badge>;
-    const enabledMode = extension || care ? "auto" : "on_demand";
+    const enabledMode = extension ? "auto" : "on_demand";
     return (
       <Switch
         aria-label={label}
@@ -855,7 +632,7 @@ export default function AiChatToolsPanel({
 
   function renderRow(tool: AiChatTool) {
     const { name, label, group, description } = tool;
-    const Icon = careIcons[name] ?? toolDetails[name]?.Icon ?? Wrench;
+    const Icon = toolDetails[name]?.Icon ?? Wrench;
     const note = status(tool);
     const title = (
       <>
@@ -872,45 +649,19 @@ export default function AiChatToolsPanel({
         className="relative cursor-pointer"
       >
         <TableCell>
-          {isCare ? (
-            <CollapsibleTrigger
-              aria-label={`主动感知详情：${label}`}
-              className="flex items-center gap-2 font-medium after:absolute after:inset-0"
-            >
-              <ChevronDown
-                size={14}
-                className="text-muted-foreground"
-                aria-hidden="true"
-              />
-              {title}
-            </CollapsibleTrigger>
-          ) : (
-            <>
-              {detailsTrigger(tool)}
-              <div className="flex items-center gap-2.5 font-medium">
-                {title}
-              </div>
-            </>
-          )}
+          {detailsTrigger(tool)}
+          <div className="flex items-center gap-2.5 font-medium">{title}</div>
         </TableCell>
+        <TableCell>{toolCategory(tool)}</TableCell>
         <TableCell>
-          {isCare
-            ? careSources(tool, personal).map((page) => (
-                <div key={page}>{page}</div>
-              ))
-            : toolCategory(tool)}
-        </TableCell>
-        <TableCell>
-          <ChatCatalogKind kind={tool.care ? "Rule" : "Tool"} />
+          <ChatCatalogKind kind="Tool" />
         </TableCell>
         <TableCell
           id={`${headingId}-${name}`}
           className="whitespace-normal wrap-anywhere"
         >
-          {isCare && name === "read_plans"
-            ? "查看今天和三天计划的进度。计划提醒需开启此工具，不会自动创建计划或改期。"
-            : (toolDetails[name]?.summary ?? description)}
-          {note && !(tool.care && paused) && <p>{note}</p>}
+          {toolDetails[name]?.summary ?? description}
+          {note && <p>{note}</p>}
         </TableCell>
         <TableCell>{toggle(tool)}</TableCell>
       </TableRow>
@@ -918,22 +669,20 @@ export default function AiChatToolsPanel({
   }
 
   function renderFilter() {
-    const filterLabel = isCare ? "感知界面" : "工具分类";
+    const filterLabel = "工具分类";
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
           aria-label={`${filterLabel}：${active.label}，${active.entries.length} 项`}
           render={
             <Button
-              variant={isCare ? "outline" : "ghost"}
+              variant="ghost"
               size="sm"
-              className={
-                isCare ? "w-36 justify-between" : "-mx-2.5 w-36 justify-between"
-              }
+              className="-mx-2.5 w-36 justify-between"
             />
           }
         >
-          {!isCare && active.id === "all" ? "全部分类" : active.label}
+          {active.id === "all" ? "全部分类" : active.label}
           <ChevronDown data-icon="inline-end" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent aria-label={filterLabel}>
@@ -955,34 +704,14 @@ export default function AiChatToolsPanel({
       <Table className="ai-chat-tool-table" aria-label={label + " · " + title}>
         <TableHeader>
           <TableRow>
-            <TableHead>{isCare ? "功能名称" : "工具名称"}</TableHead>
-            <TableHead>{isCare ? "所属界面" : renderFilter()}</TableHead>
-            <TableHead>{isCare ? "类型" : "技术标签"}</TableHead>
-            <TableHead>{isCare ? "用途" : "说明"}</TableHead>
+            <TableHead>工具名称</TableHead>
+            <TableHead>{renderFilter()}</TableHead>
+            <TableHead>技术标签</TableHead>
+            <TableHead>说明</TableHead>
             <TableHead>启用</TableHead>
           </TableRow>
         </TableHeader>
-        {isCare ? (
-          entries.map((tool) => (
-            <Collapsible
-              key={tool.name}
-              render={<TableBody />}
-              open={expandedCare === tool.name}
-              onOpenChange={(open) =>
-                setExpandedCare(open ? tool.name : undefined)
-              }
-            >
-              {renderRow(tool)}
-              <CareDetails
-                tool={tool}
-                personal={personal}
-                status={status(tool)}
-              />
-            </Collapsible>
-          ))
-        ) : (
-          <TableBody>{entries.map(renderRow)}</TableBody>
-        )}
+        <TableBody>{entries.map(renderRow)}</TableBody>
       </Table>
     );
   }
@@ -1032,39 +761,21 @@ export default function AiChatToolsPanel({
       <header
         className={section === "tools" ? "sr-only" : "ai-chat-catalog-heading"}
       >
-        {isCare && matches?.length ? (
-          <div className="flex items-center justify-between gap-2">
-            <h1 id={headingId}>{title}</h1>
-            {renderFilter()}
-          </div>
-        ) : (
-          <h1 id={headingId}>{title}</h1>
-        )}
+        <h1 id={headingId}>{title}</h1>
         <p>
           {section === "tools" && items
             ? `已启用 ${items.filter(({ mode }) => mode !== "off").length} 项，共 ${items.length} 项 · 下条消息生效`
             : intro}
         </p>
-        {section === "care" && paused && <p role="note">{paused}</p>}
         {!detail && savingMessage}
       </header>
       {!detail && errorMessage}
       {!tools && !loadError && <PageLoading>正在加载{category}…</PageLoading>}
-      {matches?.length ? (
-        section === "extensions" ? (
-          renderExtensions(matches)
-        ) : isCare ? (
-          <CareGroups
-            key={active.id + search.trim()}
-            entries={active.entries}
-            renderTable={renderTable}
-          />
-        ) : (
-          renderTable(active.entries, active.label)
-        )
-      ) : (
-        matches && <ChatCatalogNoResults />
-      )}
+      {matches?.length
+        ? section === "extensions"
+          ? renderExtensions(matches)
+          : renderTable(active.entries, active.label)
+        : matches && <ChatCatalogNoResults />}
       {detail && (
         <ToolDetails
           tool={detail}

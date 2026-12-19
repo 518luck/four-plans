@@ -253,7 +253,6 @@ export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
 export type AiChatToolMode = "on_demand" | "auto" | "off";
 export interface AiChatTool {
   group?: "system" | "attachments";
-  care?: { source: "plan" | "diary"; rule: string; example: string };
   extension?:
     | { name: "compact_context" | "watchdog" }
     | {
@@ -327,6 +326,14 @@ export interface MascotChatSettings {
   persona: string;
   mascotPersona?: string;
   personalDiaryAccess?: boolean;
+  mascotMemory?: string;
+  careEnabled?: boolean;
+  careDiary?: boolean;
+  carePlans?: boolean;
+  careRecurring?: boolean;
+  carePersonalDiary?: boolean;
+  careIntervalDays?: 1 | 3 | 7;
+  careTopics?: string[];
   personality: MascotPersonalityId;
   personalityOverrides?: PersonalityOverrides;
 }

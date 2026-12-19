@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { readFile } from "node:fs/promises";
 import { fixture, applyMigration } from "./fixture.mjs";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";
@@ -8,13 +9,18 @@ const binding = { providerId: "fixture", model: "fixture-model" };
 const settings = "/api/assistant/settings";
 async function setup(t) {
   const calls = [];
+  const responses = [];
   const requests = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
       const body = await request.json();
       requests.push(body);
       const next = calls.shift();
-      return completion("今天好。", body, next ? [next] : []);
+      return completion(
+        responses.shift() ?? "今天好。",
+        body,
+        next ? [next] : [],
+      );
     },
   });
   await f.setup();
@@ -38,6 +44,8 @@ async function setup(t) {
     json,
     requests,
     calls,
+    respond: (result) => responses.push(JSON.stringify(result)),
+    context: () => JSON.parse(requests.at(-1).messages.at(-1).content),
     send: async (content, extra = {}) =>
       (
         await json("POST", "/api/chat/send", {
@@ -87,33 +95,82 @@ test("升级保留既有聊天消息", async (t) => {
   );
 });
 
-test("主动关心按不同日期计数，个人日记需授权且不向模型发送原文", async (t) => {
-  const { f, talk, json, requests } = await setup(t);
-  const note = (day) =>
-    f.db
-      .prepare("INSERT INTO personal_diary_entries(date,content) VALUES(?,?)")
-      .bind(day, "私密原文，昨晚睡不着")
-      .run();
-  for (const day of ["10", "10", "11", "12"]) await note("2026-10-" + day);
-  assert.equal((await talk()).text, "今天好。");
-  await json("PUT", settings, { personalDiaryAccess: "true" }, 400);
-  await json("PUT", settings, { personalDiaryAccess: true });
-  await f.db
-    .prepare("DELETE FROM personal_diary_entries WHERE date='2026-10-12'")
-    .run();
-  assert.equal((await talk()).text, "今天好。");
-  await note("2026-10-12");
-  const care = await talk();
-  assert.match(care.text, /休息/);
-  assert.equal(requests.length, 2);
-  assert.equal((await talk("timed")).text, "今天好。");
-  await f.now("2026-10-14T01:00:00Z");
-  assert.equal((await talk()).text, "今天好。");
-  assert.doesNotMatch(JSON.stringify(requests), /私密原文/);
+test("长期记忆只提供给多云，修改和清空后按最新内容读取", async (t) => {
+  const { json, send, requests, talk } = await setup(t);
+  for (const patch of [
+    { mascotMemory: "云".repeat(1001) },
+    { carePlans: 1 },
+    { careEnabled: "true" },
+    { careIntervalDays: 2 },
+    { careTopics: "运动" },
+    { careTopics: [""] },
+    { careTopics: ["云".repeat(25)] },
+    { careTopics: Array(11).fill("阅读") },
+  ])
+    await json("PUT", settings, patch, 400);
+  await json("PUT", settings, { mascotMemory: "  考后想去徒步  " });
+  await json("PUT", settings, { careIntervalDays: 3 });
+  assert.equal((await json("GET", settings)).mascotMemory, "考后想去徒步");
+  await send("记得什么");
+  assert.match(JSON.stringify(requests.at(-1)), /考后想去徒步/);
+  await json("POST", "/api/chat/send", { ...binding, content: "普通聊天" });
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)), /考后想去徒步/);
+  await talk();
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)), /考后想去徒步/);
+  await json("PUT", settings, { mascotMemory: "想去看海" });
+  await send("出门建议");
+  assert.match(JSON.stringify(requests.at(-1)), /想去看海/);
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)), /考后想去徒步/);
+  await json("PUT", settings, { mascotMemory: "" });
+  await send("聊聊");
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)), /想去看海|考后想去徒步/);
 });
 
-test("按实际期限关心过期计划，排除已搁置、已删除、已完成、未过期和持久计划", async (t) => {
-  const { f, talk, json, send, calls, requests } = await setup(t);
+test("个人日记主动分享独立授权，限量、可撤销，不写入记忆或预览", async (t) => {
+  const { f, talk, json, send, requests, respond, context } = await setup(t);
+  for (const day of ["06", "10", "11", "12", "13"])
+    await f.db
+      .prepare("INSERT INTO personal_diary_entries(date,content) VALUES(?,?)")
+      .bind("2026-10-" + day, "私密原文" + day + "甲".repeat(240) + "文末")
+      .run();
+  await json("PUT", settings, { personalDiaryAccess: "true" }, 400);
+  await json("PUT", settings, { carePersonalDiary: true }, 400);
+  await json("PUT", settings, { personalDiaryAccess: true, careEnabled: true });
+  respond({ kind: "silent" });
+  assert.equal(await talk(), null);
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)), /私密原文/);
+  await json("PUT", settings, { carePersonalDiary: true });
+  for (const scene of ["operation", "finished"]) await talk(scene);
+  await json("POST", "/api/assistant/small-talk", {
+    scene: "welcome",
+    preview: { id: "gentle", tuning: personalityTuning("gentle") },
+  });
+  assert.doesNotMatch(JSON.stringify(requests), /私密原文/);
+  respond({ kind: "chat", text: "早上好。" });
+  assert.equal((await talk("timed")).text, "早上好。");
+  assert.equal(context().近期记录.length, 3);
+  assert.match(JSON.stringify(context()), /私密原文13/);
+  assert.doesNotMatch(JSON.stringify(context()), /私密原文10|私密原文06|文末/);
+  await send("聊聊天");
+  assert.doesNotMatch(JSON.stringify(requests.at(-1)), /私密原文/);
+  await json("PUT", settings, { personalDiaryAccess: false });
+  assert.equal(
+    (await json("PUT", settings, { personalDiaryAccess: true }))
+      .carePersonalDiary,
+    false,
+  );
+  respond({ kind: "silent" });
+  assert.equal(await talk(), null);
+  assert.doesNotMatch(JSON.stringify(context()), /私密原文/);
+  assert.equal(
+    await f.db.prepare("SELECT COUNT(*) AS n FROM mascot_notes").first("n"),
+    0,
+  );
+});
+
+test("普通计划需双开关，向模型提供真实截止日，签名关心可接续改期", async (t) => {
+  const { f, talk, json, send, calls, requests, respond, context } =
+    await setup(t);
   for (const [title, patch] of [
     ["完成", "done=1"],
     ["删除", "deleted_at='a'"],
@@ -129,14 +186,28 @@ test("按实际期限关心过期计划，排除已搁置、已删除、已完�
   }
   await f.create("today", "2026-10-11", "只过期两天", 5);
   const plan = await f.create("week", "2026-10-04", "整理资料");
+  await json("PUT", settings, { careEnabled: true });
+  respond({ kind: "silent" });
+  await talk();
+  assert.deepEqual(context().近期记录, []);
+  await json("PUT", settings, { carePlans: true });
   await json("PATCH", "/api/chat/tools", { name: "read_plans", mode: "off" });
-  assert.equal((await talk()).text, "今天好。");
+  respond({ kind: "silent" });
+  await talk();
+  assert.deepEqual(context().近期记录, []);
   await json("PATCH", "/api/chat/tools", {
     name: "read_plans",
     mode: "on_demand",
   });
+  respond({ kind: "care", topic: "资料", text: "要不要给整理资料留点时间？" });
   const opening = await talk();
-  assert.match(opening.text, /整理资料/);
+  assert.equal(opening.care, true);
+  assert.equal(opening.text, "要不要给整理资料留点时间？");
+  assert.deepEqual(context().近期记录, [
+    { 未完成计划: "只过期两天", 截止日: "2026-10-11" },
+    { 未完成计划: "整理资料", 截止日: "2026-10-10" },
+    { 未完成计划: "延期", 截止日: "2026-10-16" },
+  ]);
   calls.push(
     { name: "read_history", args: { source: "plans", keyword: "整理资料" } },
     {
@@ -320,8 +391,8 @@ test("工具开关控制实际声明，关闭历史检索会暂停改期，系�
   ]);
 });
 
-test("感知按主题独立开关，关键词可一次命中多种说法并返回相关位置", async (t) => {
-  const { f, json, talk, send, requests, calls } = await setup(t);
+test("历史检索可一次命中多种说法并返回相关位置", async (t) => {
+  const { f, send, requests, calls } = await setup(t);
   for (const [day, word] of [
     ["10", "跳槽"],
     ["11", "离职"],
@@ -332,15 +403,6 @@ test("感知按主题独立开关，关键词可一次命中多种说法并返�
       .bind("2026-10-" + day, "失眠" + "甲".repeat(420) + word)
       .run();
   }
-  const tools = (
-    await json("PATCH", "/api/chat/tools", { name: "care_sleep", mode: "off" })
-  ).tools;
-  const sleep = tools.find((t) => t.name === "care_sleep");
-  assert.equal(sleep.mode, "off");
-  assert.match(sleep.care.rule, /14 天/);
-  assert.equal((await talk()).care, undefined);
-  await json("PATCH", "/api/chat/tools", { name: "care_sleep", mode: "auto" });
-  assert.equal((await talk()).text, sleep.care.example);
   calls.push({
     name: "read_history",
     args: {
@@ -356,48 +418,119 @@ test("感知按主题独立开关，关键词可一次命中多种说法并返�
     assert.match(record.excerpt, /换工作|跳槽|离职/);
 });
 
-test("集中到期仅统计当天截止的未完成普通计划，需显式开启", async (t) => {
-  const { f, json, talk } = await setup(t);
-  for (let i = 0; i < 4; i++) await f.create("today", "2026-10-13", "任务" + i);
-  await f.create("three", "2026-10-12", "明天到期");
-  const fifth = await f.create("month", "2026-10-01", "自定义截止日");
-  await json("PATCH", "/api/chat/tools", { name: "care_busy", mode: "auto" });
-  assert.equal((await talk()).care, undefined);
-  await f.db
-    .prepare("UPDATE tasks SET deadline='2026-10-13' WHERE id=?")
-    .bind(fifth.id)
-    .run();
-  await json("PATCH", "/api/chat/tools", { name: "read_plans", mode: "off" });
-  assert.equal((await talk()).care, undefined);
-  await json("PATCH", "/api/chat/tools", {
-    name: "read_plans",
-    mode: "on_demand",
+test("模型按记忆和日记选择闲聊、静默或关心，话题和频率由服务端限制", async (t) => {
+  const { f, json, talk, requests, respond, context } = await setup(t);
+  for (const day of ["10", "11", "12"])
+    await json("PUT", "/api/assistant/diary?date=2026-10-" + day, {
+      version: 0,
+      content: "朋友失眠，我睡得很好",
+    });
+  await json(
+    "PATCH",
+    "/api/chat/tools",
+    { name: "care_sleep", mode: "auto" },
+    400,
+  );
+  assert.equal((await talk()).text, "今天好。");
+  assert.equal(requests.length, 1);
+  await json("PUT", settings, {
+    careEnabled: true,
+    mascotMemory: "考完想去看海",
+    careTopics: ["旅行", " 阅读 "],
+    careIntervalDays: 3,
   });
-  assert.match((await talk()).text, /好几件事到期/);
+  const line = { kind: "care", topic: "旅行", text: "还想去海边走走吗？" };
+  respond({ kind: "silent" });
+  assert.equal(await talk("timed"), null);
+  assert.equal(context().多云日记.length, 3);
+  assert.deepEqual(context().近期记录, [{ 长期记忆: "考完想去看海" }]);
+  assert.deepEqual(context().允许话题, ["旅行", "阅读"]);
+  assert.equal(await talk(), null); // Free-form text is not a decision.
+  respond({ kind: "chat", text: "早上好。" });
+  const chat = await talk();
+  assert.equal(chat.text, "早上好。");
+  assert.equal(chat.care, undefined);
+  respond({ ...line, topic: "睡眠" });
+  assert.equal(await talk(), null);
+  respond(line);
+  await json(
+    "POST",
+    "/api/assistant/small-talk",
+    { scene: "timed", recent: [line.text] },
+    502,
+  );
+  respond(line);
+  assert.equal((await talk()).care, true);
+  assert.equal((await talk("timed")).text, "今天好。");
+  assert.equal(context().近期记录, undefined);
+  assert.doesNotMatch(
+    await f.db
+      .prepare("SELECT value FROM settings WHERE key='mascot_care'")
+      .first("value"),
+    /旅行|海边/,
+  );
+  await f.now("2026-10-15T01:00:00Z");
+  assert.equal((await talk()).care, undefined);
+  assert.equal(context().近期记录, undefined);
+  await f.now("2026-10-16T01:00:00Z");
+  respond(line);
+  assert.equal(await talk(), null);
+  respond({ ...line, topic: "阅读", text: "想一起挑本书吗？" });
+  assert.equal((await talk()).care, true);
+  await f.now("2026-10-20T01:00:00Z");
+  respond(line);
+  assert.equal((await talk()).care, true);
 });
 
-test("漏打感知按打卡换日时间计算，今天恢复打卡则跳过", async (t) => {
-  const { f, json, talk } = await setup(t);
+test("关闭多云日记后登录问候和定时搭话均不带日记，无依据时忽略关心", async (t) => {
+  const { json, talk, respond, context } = await setup(t);
+  await json("PUT", "/api/assistant/diary", {
+    version: 0,
+    content: "日记片段",
+  });
+  await json("PUT", settings, { careDiary: false });
+  await talk();
+  assert.deepEqual(context().多云日记, []);
+  await json("PUT", settings, { careEnabled: true });
+  respond({ kind: "care", topic: "兴趣", text: "想画画吗？" });
+  assert.equal(await talk("timed"), null);
+  assert.deepEqual(context().多云日记, []);
+});
+
+test("持久计划单独授权，按打卡换日时间提供实际记录，关闭计划工具后暂停", async (t) => {
+  const { f, json, talk, context, respond } = await setup(t);
   const plan = await json(
     "POST",
     "/api/recurring",
     { title: "阅读", start: "2026-10-13", end: "2026-10-22" },
     201,
   );
-  await json("PATCH", "/api/chat/tools", { name: "care_streak", mode: "auto" });
+  await json("PUT", settings, { careEnabled: true, careRecurring: true });
   await f.now("2026-10-15T23:59:59Z");
   await f.board("2026-10-16");
-  assert.equal((await talk()).care, undefined);
+  respond({ kind: "silent" });
+  await talk();
+  assert.equal(context().近期记录[0].截至打卡日, "2026-10-15");
   await f.now("2026-10-16T00:00:00Z");
-  const update = (done) =>
-    f.db
-      .prepare(
-        "UPDATE tasks SET done=? WHERE recurring_id=? AND scheduled_date='2026-10-16'",
-      )
-      .bind(done, plan.id)
-      .run();
-  await update(1);
-  assert.equal((await talk()).care, undefined);
-  await update(0);
-  assert.match((await talk()).text, /阅读.*没打卡/);
+  await f.board("2026-10-16");
+  await f.db
+    .prepare(
+      "UPDATE tasks SET done=1 WHERE recurring_id=? AND scheduled_date='2026-10-16'",
+    )
+    .bind(plan.id)
+    .run();
+  respond({ kind: "silent" });
+  await talk();
+  assert.deepEqual(context().近期记录, [
+    {
+      持久计划: "阅读",
+      截至打卡日: "2026-10-16",
+      近七天打卡任务: 4,
+      已完成: 1,
+    },
+  ]);
+  await json("PATCH", "/api/chat/tools", { name: "read_plans", mode: "off" });
+  respond({ kind: "silent" });
+  await talk();
+  assert.deepEqual(context().近期记录, []);
 });

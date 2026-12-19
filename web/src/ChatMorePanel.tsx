@@ -33,6 +33,7 @@ import { useEffect, useRef, useState } from "react";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import AiChatToolsPanel, { useToolCatalog } from "./AiChatToolsPanel";
+import MascotMemoryPanel from "./MascotMemoryPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
 import McpConfigPanel from "./McpConfigPanel";
 import ScheduledTasksPanel, {
@@ -49,7 +50,7 @@ const automationTabs = [
 
 const systemTabs = [
   { id: "tools", name: "工具", icon: Wrench },
-  { id: "care", name: "主动感知", icon: Radar },
+  { id: "memory", name: "记忆与感知", icon: Radar },
   { id: "roles", name: "角色", icon: UserRound },
   { id: "personalities", name: "性格", icon: Smile },
 ] as const;
@@ -112,14 +113,14 @@ export default function ChatMorePanel({
   }, [rolesVisible, onMascotRolesVisible]);
 
   const catalog = useToolCatalog(
-    visible && ["tools", "care", "extensions"].includes(tab),
+    visible && ["tools", "memory", "extensions"].includes(tab),
     onUnauthorized,
   );
   const [marketOpen, setMarketOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const [searches, setSearches] = useState({
     tools: "",
-    care: "",
+    memory: "",
     mcp: "",
     skills: "",
     extensions: "",
@@ -169,7 +170,7 @@ export default function ChatMorePanel({
     </InputGroup>
   );
 
-  function toolPanel(section: "tools" | "care" | "extensions") {
+  function toolPanel(section: "tools" | "extensions") {
     return (
       <TabsContent value={section} keepMounted>
         <AiChatToolsPanel
@@ -245,7 +246,15 @@ export default function ChatMorePanel({
             searchField}
         </div>
         {toolPanel("tools")}
-        {toolPanel("care")}
+        <TabsContent value="memory" keepMounted>
+          <MascotMemoryPanel
+            visible={visible && tab === "memory"}
+            config={config}
+            catalog={catalog}
+            search={searches.memory}
+            onOpenDiary={schedule.onOpenDiary}
+          />
+        </TabsContent>
         {toolPanel("extensions")}
         <TabsContent value="mcp" keepMounted>
           <McpConfigPanel

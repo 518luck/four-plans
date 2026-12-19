@@ -51,9 +51,9 @@
 
 ## 数据表格
 
-[搁置箱和回收站](../../web/src/PlanReviewList.tsx)、[工具和主动感知](../../web/src/AiChatToolsPanel.tsx)、[收支明细](../../web/src/SavingsTable.tsx)与[健康趋势](../../web/src/HealthReport.tsx)共用 [Table](../../web/src/components/ui/table.tsx)。表格沿用主题圆角，表头高 40px，使用次要背景色和文字色。表格无外框和行分隔线。[公共样式](../../web/src/styles.css)让可点击的行在悬停、聚焦、展开或勾选时高亮。各页面负责列宽、窄屏排布和滚动区域。
+[搁置箱和回收站](../../web/src/PlanReviewList.tsx)、[内置工具](../../web/src/AiChatToolsPanel.tsx)、[收支明细](../../web/src/SavingsTable.tsx)与[健康趋势](../../web/src/HealthReport.tsx)共用 [Table](../../web/src/components/ui/table.tsx)。表格沿用主题圆角，表头高 40px，使用次要背景色和文字色。表格无外框和行分隔线。[公共样式](../../web/src/styles.css)让可点击的行在悬停、聚焦、展开或勾选时高亮。各页面负责列宽、窄屏排布和滚动区域。
 
-在桌面和手机上核对表头，检查工具分类筛选和主动感知展开、收支按日小计和勾选、搁置箱和回收站排序与空状态。滚动长列表和健康月报时，表头应保持可见。
+在桌面和手机上核对表头，检查工具分类筛选和工具详情、收支按日小计和勾选、搁置箱和回收站排序与空状态。滚动长列表和健康月报时，表头应保持可见。
 
 ## 悬停提示
 

@@ -365,7 +365,7 @@ export function generateMascotSmallTalk(
   },
   signal: AbortSignal,
 ) {
-  return request<GeneratedSmallTalk>("/api/assistant/small-talk", {
+  return request<GeneratedSmallTalk | null>("/api/assistant/small-talk", {
     method: "POST",
     body: jsonBody(input),
     signal,

@@ -14,7 +14,7 @@ import { beijingDate } from "../../shared/planDates.mjs";
 import { chatTextTokens } from "./agent/context";
 import { chatModelLimits } from "./chatModel";
 import { loadWelcomeDiary } from "./mascotDiary";
-import { careOpening } from "./mascotCare";
+import { carePrompt, parseCareDecision, prepareCare } from "./mascotCare";
 import { loadMascotSettings, readPersonalityTuning } from "./assistant";
 import { equal } from "./auth";
 import { bad, HttpError } from "./domain";
@@ -76,7 +76,7 @@ export async function generateSmallTalk(
   sessionToken: string,
   now: Date,
   signal: AbortSignal,
-): Promise<GeneratedSmallTalk> {
+): Promise<GeneratedSmallTalk | null> {
   const { scene, recent, preview } = input;
   if (!isScene(scene)) return bad("无效的搭话场景");
   if (
@@ -108,27 +108,21 @@ export async function generateSmallTalk(
   const { role } = await resolveMascotRole(db, settings);
   const spec = provider.models.find(({ id }) => id === settings.model);
   const today = beijingDate(now);
-  if (preview === undefined && (scene === "welcome" || scene === "timed")) {
-    const text = await careOpening(
-      db,
-      now,
-      settings.personalDiaryAccess === true,
-      history,
-      tuning.maxChars,
-    );
-    if (text)
-      return {
-        kind: "smallTalk",
-        scene,
-        text,
-        care: true,
-        proof: await smallTalkProof(sessionToken, scene, text, true),
-      };
-  }
-  const diary = scene === "welcome" ? await loadWelcomeDiary(db, today) : [];
+  const care =
+    settings.careEnabled &&
+    preview === undefined &&
+    (scene === "welcome" || scene === "timed")
+      ? await prepareCare(db, now, settings)
+      : undefined;
+  const diary =
+    settings.careDiary !== false && (scene === "welcome" || care)
+      ? await loadWelcomeDiary(db, today)
+      : [];
   const system = [
     "你是四格计划的陪伴玩偶。",
-    tuning.lengthGuide,
+    care
+      ? `以下要求仅限 JSON 的 text 字段。「${tuning.lengthGuide}」`
+      : tuning.lengthGuide,
     `搭话不超过 ${tuning.maxChars} 字。`,
     "用户还没开口，搭话要轻一点。只提场景明确给出的事实。时间只用来选择合适的问候。不要猜测用户的习惯、作息或操作意图，也不要追问无关的二选一问题。",
     scene === "welcome" &&
@@ -138,6 +132,7 @@ export async function generateSmallTalk(
     role.enabled &&
       `当前角色是「${role.name}」。只参考其中适合主动搭话的语气，话题以场景为准：${role.instructions}`,
     tuning.smallTalkGuide && `用户偏好的搭话方向是 ${tuning.smallTalkGuide}`,
+    care && carePrompt,
   ]
     .filter(Boolean)
     .join("\n");
@@ -150,33 +145,37 @@ export async function generateSmallTalk(
         hour: "2-digit",
         minute: "2-digit",
       }),
-      ...(scene === "welcome" && { 日期: today, 多云日记: diary }),
+      ...((scene === "welcome" || care) && { 日期: today, 多云日记: diary }),
+      ...(care && { 近期记录: care.records, 允许话题: settings.careTopics }),
       ...(tuning.recentCount > 0 && { 近期搭话: recentLines }),
     });
   let user = prompt();
-  if (scene === "welcome") {
+  if (scene === "welcome" || care) {
     const { inputTokens } = chatModelLimits(provider, settings.model);
     while (chatTextTokens(system, user) > inputTokens) {
-      if (diary.length > 1) diary.pop();
+      if (care && care.records.length > 1) care.records.pop();
+      else if (diary.length > 1) diary.pop();
       else if (recentLines.length) recentLines.shift();
       else if (diary.length) diary.pop();
-      else return bad("模型输入空间不足，无法生成登录问候");
+      else if (care?.records.length) care.records.pop();
+      else return bad("模型输入空间不足，无法生成搭话");
       user = prompt();
     }
   }
-  const text = (
-    await requestLlmText(provider, settings.model, {
-      system,
-      user,
-      maxOutputTokens: spec?.maxOutputTokens,
-      reasoningEffort: getReasoningOptions(provider.protocol, settings.model)
-        ?.levels[0],
-      timeoutMs: 15_000,
-      signal,
-    })
-  )
-    .replace(/\s+/g, " ")
-    .trim();
+  const raw = await requestLlmText(provider, settings.model, {
+    system,
+    user,
+    maxOutputTokens: spec?.maxOutputTokens,
+    reasoningEffort: getReasoningOptions(provider.protocol, settings.model)
+      ?.levels[0],
+    timeoutMs: 15_000,
+    signal,
+  });
+  const decision = care
+    ? parseCareDecision(raw)
+    : { text: raw.replace(/\s+/g, " ").trim() };
+  if (!decision) return null;
+  const { text, topic } = decision;
   if (!text)
     throw new HttpError(502, "模型没有生成搭话，可以再试一次", "ai_empty");
   if ([...text].length > tuning.maxChars)
@@ -187,10 +186,18 @@ export async function generateSmallTalk(
     );
   if (history.includes(text))
     throw new HttpError(502, "搭话与最近的内容重复，可以再试一次", "ai_empty");
+  if (
+    topic &&
+    (!care ||
+      (!care.records.length && !diary.length) ||
+      !(await care.reserve(topic)))
+  )
+    return null;
   return {
     kind: "smallTalk",
     scene,
     text,
-    proof: await smallTalkProof(sessionToken, scene, text),
+    ...(topic && { care: true as const }),
+    proof: await smallTalkProof(sessionToken, scene, text, !!topic),
   };
 }

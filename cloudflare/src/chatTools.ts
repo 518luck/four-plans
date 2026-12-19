@@ -1,5 +1,4 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { careTopics } from "./careTopics";
 import type { AiChatTool, ChatModelBinding } from "../../shared/contracts";
 import { bad, text } from "./domain";
 import { createPlan, recentPlans } from "./planTools";
@@ -122,26 +121,6 @@ function catalog(value: string | null): AiChatTool[] {
       extension: { name: "watchdog" },
     },
   );
-  for (const {
-    key,
-    label,
-    description,
-    source,
-    rule,
-    line,
-    defaultOn,
-  } of careTopics) {
-    const name = "care_" + key;
-    const enabled =
-      modes[name] === undefined ? defaultOn : modes[name] === "auto";
-    tools.push({
-      name,
-      label,
-      description,
-      mode: enabled ? "auto" : "off",
-      care: { source, rule, example: line },
-    });
-  }
   return tools;
 }
 
@@ -159,12 +138,11 @@ export async function updateChatTool(
 ) {
   const { name, mode } = body;
   const title = name === "generate_title";
-  const care = careTopics.some(({ key }) => "care_" + key === name);
   if (name === "compact_context" || name === "watchdog")
     return bad("这项扩展由系统自动管理，不能修改");
   if (
     typeof name !== "string" ||
-    (!title && !care && !Object.hasOwn(selectableTools, name))
+    (!title && !Object.hasOwn(selectableTools, name))
   )
     return bad("请选择有效的内置工具");
   let patch;
@@ -194,7 +172,7 @@ export async function updateChatTool(
     if (binding) await requireLlmProvider(db, binding);
     patch = { titleModel: binding };
   } else {
-    if (mode !== "off" && mode !== (title || care ? "auto" : "on_demand"))
+    if (mode !== "off" && mode !== (title ? "auto" : "on_demand"))
       return bad("请选择有效的工具使用方式");
     patch = { [name]: mode };
   }

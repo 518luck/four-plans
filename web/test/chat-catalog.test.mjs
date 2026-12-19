@@ -51,7 +51,7 @@ test("更多按入口选中工具或定时任务，展示相应分组、横向�
     Array.from(lists[0].querySelectorAll('[role="tab"]'), (el) =>
       el.textContent.trim(),
     ),
-    ["工具", "主动感知", "角色", "性格"],
+    ["工具", "记忆与感知", "角色", "性格"],
   );
   const trigger = lists[0].previousElementSibling;
   assert.equal(trigger.getAttribute("aria-haspopup"), "menu");
@@ -166,7 +166,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   assert.match(render("无匹配工具"), /没有匹配的结果/);
 });
 
-test("主动感知在计划下合并三个工具和三条规则，保留日记和扩展", async (t) => {
+test("记忆与感知展示记忆、授权和话题，工具与扩展各自独立", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -192,109 +192,79 @@ test("主动感知在计划下合并三个工具和三条规则，保留日记�
     description: "",
     mode: "auto",
   }));
-  const { careTopics } = await import("../../cloudflare/src/careTopics.ts");
-  const topics = careTopics.map(
-    ({ key, label, description, source, rule, line, defaultOn }) => ({
-      name: "care_" + key,
-      label,
-      description,
-      mode: defaultOn ? "auto" : "off",
-      care: { source, rule, example: line },
-    }),
+  const { default: Memory } = await vite.ssrLoadModule(
+    "/src/MascotMemoryPanel.tsx",
   );
   const catalog = {
     items: [
       ...items,
-      ...[
-        ["read_plans", "查看近期计划", "off"],
-        ["create_plan", "创建计划", "off"],
-        ["read_history", "历史检索", "on_demand"],
-        ["propose_reschedule", "计划改期草案", "on_demand"],
-      ].map(([name, label, mode]) => ({
-        name,
-        label,
-        mode,
+      {
+        name: "read_plans",
+        label: "查看近期计划",
+        mode: "off",
         group: "system",
         description: "",
-      })),
-      ...topics,
+      },
     ],
   };
-  function render(search = "", personalDiaryAccess = false, section = "care") {
-    const html = renderToStaticMarkup(
-      createElement(Tools, {
-        section,
-        visible: true,
-        search,
-        catalog,
-        config: { settings: { personality: "easygoing", personalDiaryAccess } },
-      }),
-    );
-    return parseHTML(html).document;
+  const config = {
+    settings: {
+      personality: "easygoing",
+      mascotMemory: "想去海边",
+      careTopics: ["旅行"],
+    },
+  };
+  function render(search = "", settings = {}) {
+    return parseHTML(
+      renderToStaticMarkup(
+        createElement(Memory, {
+          visible: true,
+          search,
+          catalog,
+          config: { settings: { ...config.settings, ...settings } },
+        }),
+      ),
+    ).document;
   }
   const page = render();
-  const parents = page.querySelectorAll("h2 button");
   assert.deepEqual(
-    Array.from(parents, (el) => el.getAttribute("aria-label")),
-    ["计划", "日记"],
+    Array.from(page.querySelectorAll("h2"), (el) => el.textContent),
+    ["长期记忆", "感知范围", "主动关心"],
   );
-  assert.equal(parents[0].getAttribute("aria-expanded"), "true");
-  assert.equal(parents[1].getAttribute("aria-expanded"), "false");
-  assert.match(parents[0].textContent, /3 个工具 · 3 条规则/);
-  assert.match(parents[1].textContent, /5 条规则/);
+  assert.equal(page.querySelectorAll("table").length, 0);
+  assert.doesNotMatch(page.toString(), /Rule|关键词匹配|创建计划|计划改期草案/);
+  assert.equal(page.querySelector("#mascot-memory").textContent, "想去海边");
+  assert.equal(page.querySelector("#care-topics").textContent, "旅行");
+  assert.equal(page.querySelector("#careDiary").hasAttribute("checked"), true);
+  for (const name of ["carePlans", "careRecurring", "carePersonalDiary"])
+    assert.ok(page.querySelector("#" + name).hasAttribute("disabled"));
   assert.equal(
-    page.querySelector('[aria-haspopup="menu"]').getAttribute("aria-label"),
-    "感知界面：全部界面，11 项",
+    page
+      .querySelector('[aria-label="允许主动关心"]')
+      .getAttribute("aria-checked"),
+    "false",
   );
-  const rows = page.querySelectorAll("tbody tr");
-  assert.deepEqual(
-    Array.from(rows, (row) => [
-      row.children[0].textContent,
-      row.children[2].textContent,
-    ]),
-    [
-      ["查看近期计划", "Tool"],
-      ["创建计划", "Tool"],
-      ["计划改期草案", "Tool"],
-      ["计划逾期", "Rule"],
-      ["多项计划到期", "Rule"],
-      ["持久计划漏打", "Rule"],
-    ],
-  );
-  for (const [i, row] of rows.entries()) {
-    const cells = row.querySelectorAll("td");
-    assert.equal(cells[1].textContent, i === 5 ? "持久计划" : "计划总览");
-    assert.ok(cells[3].textContent.length > 5);
-    assert.equal(
-      cells[4].querySelector("[role=switch]").getAttribute("aria-checked"),
-      String(i === 2 || i === 3),
-    );
-    assert.equal(
-      cells[0].querySelector("button").getAttribute("aria-expanded"),
-      "false",
-    );
-    if (i >= 3) {
-      assert.ok(cells[3].textContent.includes(topics[i - 3].description));
-    }
-  }
-  assert.match(rows[3].textContent, /需先开启「查看近期计划」/);
-  assert.equal(render("Tool").querySelectorAll("tbody tr").length, 3);
-  assert.equal(render("read_plans").querySelectorAll("tbody tr").length, 4);
-  assert.equal(render("关键词匹配").querySelectorAll("tbody tr").length, 5);
-  assert.equal(render("我的日记").querySelectorAll("tbody tr").length, 0);
-  const diaries = render("我的日记", true).querySelectorAll("tbody tr");
-  assert.equal(diaries.length, 5);
-  for (const row of diaries) {
-    assert.equal(row.children[2].textContent, "Rule");
-    assert.match(row.children[1].textContent, /多云日记.*我的日记/);
-  }
+  const personal = render("我的日记", { personalDiaryAccess: true });
+  assert.equal(personal.querySelectorAll('[role="switch"]').length, 1);
   assert.equal(
-    render("", true)
-      .querySelector('[aria-haspopup="menu"]')
-      .getAttribute("aria-label"),
-    "感知界面：全部界面，11 项",
+    personal.querySelector("#carePersonalDiary").hasAttribute("disabled"),
+    false,
   );
-  const extensions = render("", false, "extensions");
+  assert.match(render("普通计划").toString(), /需先在「工具」中开启/);
+  assert.match(render("旅行").toString(), /主动关心/);
+  assert.match(render("海边").toString(), /长期记忆/);
+  assert.match(render("Rule").toString(), /没有匹配的结果/);
+  const extensions = parseHTML(
+    renderToStaticMarkup(
+      createElement(Tools, {
+        section: "extensions",
+        visible: true,
+        search: "",
+        catalog,
+        config,
+      }),
+    ),
+  ).document;
   const labels = Array.from(
     extensions.querySelectorAll('[data-slot="card-title"] [data-slot="badge"]'),
     (badge) => badge.textContent,

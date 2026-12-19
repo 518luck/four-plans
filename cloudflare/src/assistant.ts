@@ -176,8 +176,50 @@ export async function saveMascotSettings(
     if (changes.mascotPersona && changes.mascotPersona !== changes.persona)
       await requireAiChatRole(db, changes.mascotPersona);
   }
-  if (body.personalDiaryAccess !== undefined)
-    changes.personalDiaryAccess = boolean(body.personalDiaryAccess);
+  for (const field of [
+    "personalDiaryAccess",
+    "careEnabled",
+    "careDiary",
+    "carePlans",
+    "careRecurring",
+    "carePersonalDiary",
+  ] as const) {
+    if (body[field] !== undefined) changes[field] = boolean(body[field]);
+  }
+  if (
+    changes.carePersonalDiary &&
+    !(
+      changes.personalDiaryAccess ??
+      (await loadMascotSettings(db)).personalDiaryAccess
+    )
+  )
+    return bad("请先允许助手查阅「我的日记」");
+  if (changes.personalDiaryAccess === false) changes.carePersonalDiary = false;
+  if (body.mascotMemory !== undefined) {
+    const memory = text(body.mascotMemory).trim();
+    if (memory.length > 1000) return bad("长期记忆最多 1000 个字符");
+    changes.mascotMemory = memory;
+  }
+  if (body.careIntervalDays !== undefined) {
+    const days = body.careIntervalDays;
+    if (days !== 1 && days !== 3 && days !== 7)
+      return bad("请选择有效的关心频率");
+    changes.careIntervalDays = days;
+  }
+  if (body.careTopics !== undefined) {
+    if (!Array.isArray(body.careTopics) || body.careTopics.length > 10)
+      return bad("最多设置 10 个话题");
+    changes.careTopics = [
+      ...new Set(
+        body.careTopics.map((value) => {
+          const topic = text(value).trim();
+          if (!topic || topic.length > 24 || /[\r\n]/.test(topic))
+            return bad("每个话题需为 1 至 24 个字符");
+          return topic;
+        }),
+      ),
+    ];
+  }
   if (body.personality !== undefined) {
     if (!isPersonality(body.personality)) return bad("请选择有效的聊天性格");
     changes.personality = body.personality;

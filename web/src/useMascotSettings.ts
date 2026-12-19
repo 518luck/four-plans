@@ -21,7 +21,8 @@ type SaveField =
   | "personality"
   | "personalityCatalog"
   | "mascotRole"
-  | "personalDiaryAccess";
+  | "personalDiaryAccess"
+  | "memory";
 
 export function useMascotSettings(
   username: string | undefined,
