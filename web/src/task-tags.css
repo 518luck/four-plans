@@ -418,9 +418,6 @@
 }
 
 .task-tag-dialog[data-slot="dialog-content"] {
-  max-width: min(28rem, calc(100% - 2rem));
-  max-height: calc(100dvh - 2rem);
-  overflow: auto;
   padding: 0;
 }
 

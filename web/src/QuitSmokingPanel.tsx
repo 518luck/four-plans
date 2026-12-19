@@ -1225,7 +1225,7 @@ export default function QuitSmokingPanel({
                           编辑设定
                         </DialogTrigger>
                         <DialogContent
-                          className="modal quit-form-dialog wide"
+                          className="modal quit-form-dialog"
                           initialFocus={profileFormHeading}
                           showCloseButton={false}
                         >

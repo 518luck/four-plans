@@ -105,7 +105,7 @@ export default function McpServerEditor({
   }
 
   return (
-    <Modal title={entry ? "编辑 MCP 服务" : "连接 MCP"} onClose={onClose} wide>
+    <Modal title={entry ? "编辑 MCP 服务" : "连接 MCP"} onClose={onClose}>
       <div className="editor-form mcp-server-editor">
         <FieldGroup className="gap-3">
           <Field className="gap-2" data-invalid={invalidName}>

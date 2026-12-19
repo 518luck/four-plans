@@ -1577,8 +1577,10 @@ summary {
   display: flex;
   align-items: center;
   justify-content: center;
-  max-width: none;
+  width: 100%;
   height: 100dvh;
+  max-width: none;
+  max-height: none;
   padding: 56px 12px;
   background: transparent;
   box-shadow: none;
@@ -1591,9 +1593,6 @@ summary {
   display: flex;
   flex-direction: column;
   gap: 0;
-  width: min(1024px, 94vw);
-  max-width: none;
-  height: 90dvh;
   padding: 20px 0 0;
   overflow: hidden;
 }
@@ -1616,6 +1615,8 @@ summary {
   .attachment-editor {
     width: 100%;
     height: 100dvh;
+    max-width: none;
+    max-height: none;
     padding-block: max(16px, env(safe-area-inset-top))
       env(safe-area-inset-bottom);
     border-radius: 0;
@@ -2463,13 +2464,29 @@ summary {
   background: var(--backdrop);
 }
 
+@layer components {
+  [data-slot="dialog-content"],
+  [data-slot="alert-dialog-content"] {
+    width: 680px;
+    max-width: calc(100% - 24px);
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+  }
+
+  [data-slot="dialog-content"][data-size="lg"] {
+    width: 896px;
+    height: 704px;
+  }
+
+  [data-slot="alert-dialog-content"] {
+    width: 448px;
+  }
+}
+
 .modal {
   display: block;
-  width: 480px;
-  max-width: calc(100vw - 24px);
-  max-height: calc(100dvh - 24px);
   padding: 0;
-  overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
 }
@@ -2485,9 +2502,6 @@ summary {
 }
 .modal::-webkit-scrollbar-thumb:hover {
   background: var(--muted);
-}
-.modal.wide {
-  width: 680px;
 }
 .modal-header {
   flex-direction: row;

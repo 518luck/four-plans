@@ -43,7 +43,7 @@ export default function McpJsonEditor({
     2,
   );
   return (
-    <Modal title="编辑 MCP 配置" onClose={onClose} wide>
+    <Modal title="编辑 MCP 配置" onClose={onClose}>
       <form
         className="editor-form"
         onSubmit={(event) => {

@@ -336,11 +336,6 @@
 
 .modal.quit-form-dialog {
   container: quit-content / inline-size;
-  width: 560px;
-}
-
-.modal.quit-form-dialog.wide {
-  width: 740px;
 }
 
 .quit-form-dialog .quit-form-card {
@@ -1209,10 +1204,6 @@
 }
 
 .quit-warning-modal {
-  width: min(92vw, 720px);
-  max-width: none;
-  max-height: 90dvh;
-  overflow-y: auto;
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: var(--theme-radius-2xl, 18px);

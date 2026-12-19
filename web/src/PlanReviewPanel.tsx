@@ -126,7 +126,8 @@ function TrashDialog({
       />
       <DialogContent
         showCloseButton={false}
-        className="flex h-[min(44rem,92dvh)] flex-col gap-4 p-4 sm:max-w-4xl sm:p-6"
+        size="lg"
+        className="flex flex-col gap-4 p-4 sm:p-6"
         initialFocus={(type) => type === "keyboard"}
       >
         <DialogHeader className="flex-row items-center justify-between">

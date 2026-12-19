@@ -72,7 +72,7 @@ export default function HealthReport({
   const [limit, setLimit] = useState(10);
   const history = data ? metricRecords(data.records, left).reverse() : [];
   return (
-    <Modal title="健康趋势" wide onClose={onClose}>
+    <Modal title="健康趋势" onClose={onClose}>
       <div className="health-report health-editor">
         <header>
           <ToggleGroup

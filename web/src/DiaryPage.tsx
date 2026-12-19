@@ -477,6 +477,7 @@ export default function DiaryPage(props: Props) {
       <DialogContent
         ref={setDialog}
         initialFocus={() => dialog}
+        size="lg"
         className="diary-dialog"
         showCloseButton={false}
       >

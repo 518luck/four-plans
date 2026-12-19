@@ -617,7 +617,7 @@ export default function BlogLibrary({
             }
           }}
         >
-          <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
+          <DialogContent>
             <DialogHeader>
               <DialogTitle>
                 {panel === "browse"

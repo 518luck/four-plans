@@ -173,6 +173,7 @@ export default function TaskEditor({
     >
       <DialogContent
         ref={setDialog}
+        size="lg"
         className="diary-dialog"
         showCloseButton={false}
       >

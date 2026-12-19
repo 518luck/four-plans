@@ -417,6 +417,7 @@ function RecurringPlanDetails({
   return (
     <DialogContent
       ref={setDialog}
+      size="lg"
       className="diary-dialog recurring-detail"
       showCloseButton={false}
     >

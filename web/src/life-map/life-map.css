@@ -151,15 +151,9 @@
 
 .map-flag-dialog[data-slot="dialog-content"],
 .map-diary-picker[data-slot="dialog-content"] {
-  width: min(420px, calc(100% - 2rem));
-  max-width: none;
-  max-height: calc(100dvh - 2rem);
   gap: 16px;
-  grid-template-columns: minmax(0, 1fr);
-  overflow-y: auto;
   border-radius: var(--theme-radius-xl, 16px);
   padding: 20px;
-  overscroll-behavior: contain;
 }
 .map-flag-dialog [data-slot="dialog-title"],
 .map-diary-picker [data-slot="dialog-title"] {
@@ -229,9 +223,6 @@
 }
 .map-excerpt .diary-markdown > div > :first-child {
   margin-top: 0;
-}
-.map-diary-picker[data-slot="dialog-content"] {
-  width: min(700px, calc(100% - 2rem));
 }
 
 @container (max-width: 520px) {
@@ -615,10 +606,6 @@
 }
 
 .day-details[data-slot="dialog-content"] {
-  width: min(560px, calc(100% - 2rem));
-  max-width: none;
-  height: min(550px, 90dvh);
-  grid-template-columns: minmax(0, 1fr);
   grid-template-rows: auto auto minmax(0, 1fr) auto;
   gap: 16px;
   padding: clamp(14px, 4vw, 24px);
@@ -650,10 +637,7 @@
 }
 @media (max-height: 440px) {
   .day-details[data-slot="dialog-content"] {
-    height: auto;
-    max-height: 94dvh;
     grid-template-rows: auto;
-    overflow-y: auto;
   }
   .day-details .festival-detail {
     overflow: visible;

@@ -426,10 +426,7 @@ export default function TagManagement({
             if (!open) setOpenTagId(null);
           }}
         >
-          <DialogContent
-            className="max-h-[calc(100dvh-2rem)] overflow-auto"
-            finalFocus={detailTrigger}
-          >
+          <DialogContent finalFocus={detailTrigger}>
             <DialogHeader>
               <DialogTitle className="wrap-anywhere pr-8">
                 「{openTag.name}」{tagScopeLabels[openTag.scope]}标签详情

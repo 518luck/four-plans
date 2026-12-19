@@ -13,12 +13,8 @@
 
 .skin-gallery {
   display: block;
-  width: min(580px, calc(100vw - 24px));
-  max-width: none;
-  max-height: calc(100dvh - 24px);
   margin: auto;
   padding: 0;
-  overflow: hidden;
   border: 1px solid var(--border);
   border-radius: var(--radius-2xl);
   background: var(--surface);
@@ -29,11 +25,8 @@
 .skin-gallery-content {
   display: flex;
   flex-direction: column;
-  max-height: calc(100dvh - 26px);
   padding: 20px;
   gap: 14px;
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 
 .skin-gallery-header,

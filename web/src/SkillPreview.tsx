@@ -159,7 +159,6 @@ export default function SkillPreview({
   return (
     <Modal
       title={installed ? "技能详情" : "预览技能"}
-      wide
       onClose={() => {
         if (!saving) onClose();
       }}

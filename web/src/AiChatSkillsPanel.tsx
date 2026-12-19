@@ -261,7 +261,7 @@ export default function AiChatSkillsPanel({
         />
       )}
       {draft && (
-        <Modal title="创建技能" onClose={closeEditor} wide>
+        <Modal title="创建技能" onClose={closeEditor}>
           <form
             className="editor-form"
             onSubmit={(event) => {

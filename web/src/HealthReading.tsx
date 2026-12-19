@@ -527,7 +527,6 @@ export default function HealthReading({ today, onUnauthorized }: DailyProps) {
                   ? selected.archived.category + " · 系统综述"
                   : "延伸阅读"
           }
-          wide
           onClose={close}
         >
           {"sections" in selected ? (

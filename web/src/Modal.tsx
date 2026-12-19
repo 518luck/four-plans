@@ -8,18 +8,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { cn } from "cn";
 
 export default function Modal({
   title,
   onClose,
   children,
-  wide = false,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
-  wide?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   return (
@@ -30,7 +27,7 @@ export default function Modal({
       }}
     >
       <DialogContent
-        className={cn("modal", wide && "wide")}
+        className="modal"
         ref={panel}
         initialFocus={() =>
           panel.current?.querySelector<HTMLElement>("[data-autofocus]") ?? true

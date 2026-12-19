@@ -31,11 +31,7 @@ export default function ConfirmDialog({
         if (!open && !busy) onCancel();
       }}
     >
-      <AlertDialogContent
-        size={description ? "default" : "sm"}
-        className="data-[size=sm]:w-[calc(100%-2rem)]"
-        onClick={(event) => event.stopPropagation()}
-      >
+      <AlertDialogContent onClick={(event) => event.stopPropagation()}>
         <AlertDialogHeader>
           <AlertDialogTitle className="wrap-anywhere">{title}</AlertDialogTitle>
           {description && (

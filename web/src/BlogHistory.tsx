@@ -119,7 +119,10 @@ export default function BlogHistory({
         if (!open && !saving) onClose();
       }}
     >
-      <DialogContent className="grid h-[min(86dvh,44rem)] grid-cols-[minmax(0,1fr)] grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0 sm:max-w-4xl">
+      <DialogContent
+        size="lg"
+        className="grid-rows-[auto_minmax(0,1fr)_auto] gap-0 overflow-hidden p-0"
+      >
         <header className="flex items-center gap-2 border-b border-border px-4 py-5 pr-14 sm:pl-6">
           <History className="size-4" />
           <DialogTitle className="text-base font-semibold">

@@ -261,7 +261,6 @@ export default function ScheduledTaskEditor({
   return (
     <Modal
       title={task ? "编辑定时任务" : "设置定时任务"}
-      wide
       onClose={() => {
         if (!saving) onClose();
       }}

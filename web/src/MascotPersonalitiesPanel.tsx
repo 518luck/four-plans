@@ -176,7 +176,6 @@ export default function MascotPersonalitiesPanel({
         <Modal
           title={`编辑性格 · ${personalityTuning(editing.id, overrides).label}`}
           onClose={closeEditor}
-          wide
         >
           <form
             className="editor-form"

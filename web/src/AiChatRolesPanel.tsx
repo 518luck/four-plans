@@ -121,7 +121,6 @@ export default function AiChatRolesPanel({
           onClose={() => {
             if (!saving) closeEditor();
           }}
-          wide
         >
           <form className="editor-form" onSubmit={submit}>
             <Label>

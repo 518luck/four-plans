@@ -2086,11 +2086,7 @@ export default function App() {
         />
       )}
       {showRules && (
-        <Modal
-          title="四格，怎么用更轻松"
-          wide
-          onClose={() => setShowRules(false)}
-        >
+        <Modal title="四格，怎么用更轻松" onClose={() => setShowRules(false)}>
           <div className="rules-grid">
             {BUCKET_ORDER.map((bucket) => {
               const Icon = definitions[bucket].icon;

@@ -297,6 +297,7 @@ export function ChatAttachments(props: Props) {
           }}
         >
           <DialogContent
+            size="lg"
             className="attachment-editor"
             showCloseButton={false}
             initialFocus={body}
