@@ -22,6 +22,7 @@ import {
   InputGroupInput,
 } from "@/components/ui/input-group";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
+import NumberFlow, { usePrefersReducedMotion } from "@number-flow/react";
 import { cn } from "cn";
 import {
   BookOpen,
@@ -34,6 +35,7 @@ import {
   WifiOff,
   X,
 } from "lucide-react";
+import { motion } from "motion/react";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
 import { groupTagRelations, tagScopeLabels } from "./tags";
 import type {
@@ -46,6 +48,8 @@ import ConfirmDialog from "./ConfirmDialog";
 import TagDialog, { type TagDialogDraft, type TagDraft } from "./TagDialog";
 import "./task-tags.css";
 
+const scopeFilters = { all: "全部标签", ...tagScopeLabels };
+const countTiming = { duration: 260, easing: "ease-out" };
 const planStatus = {
   pending: "未完成",
   done: "已完成",
@@ -78,6 +82,7 @@ export default function TagManagement({
   onSave: (draft: TagDraft) => Promise<Tag>;
   onDelete: (ids: string[]) => Promise<boolean>;
 }) {
+  const reduced = usePrefersReducedMotion();
   const [scope, setScope] = useState<TagScope | "all">("all");
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState<TagDialogDraft | null>(null);
@@ -159,6 +164,7 @@ export default function TagManagement({
             </h1>
             <ToggleGroup
               aria-label="按分类筛选标签"
+              className="task-tag-scope"
               variant="outline"
               spacing={0}
               value={[scope]}
@@ -170,9 +176,22 @@ export default function TagManagement({
                 }
               }}
             >
-              <ToggleGroupItem value="all">全部标签</ToggleGroupItem>
-              <ToggleGroupItem value="plan">计划</ToggleGroupItem>
-              <ToggleGroupItem value="blog">博客</ToggleGroupItem>
+              {Object.entries(scopeFilters).map(([value, label]) => (
+                <ToggleGroupItem key={value} value={value}>
+                  {scope === value && (
+                    <motion.span
+                      aria-hidden="true"
+                      className="task-tag-scope-highlight"
+                      layoutId="tag-scope-highlight"
+                      transition={{
+                        duration: reduced ? 0 : 0.22,
+                        ease: "easeOut",
+                      }}
+                    />
+                  )}
+                  <span className="task-tag-scope-label">{label}</span>
+                </ToggleGroupItem>
+              ))}
             </ToggleGroup>
             {scoped && (
               <Badge
@@ -182,10 +201,15 @@ export default function TagManagement({
               >
                 <span aria-hidden="true">
                   {selecting
-                    ? `已选 ${selectedTags.length} / ${scoped.length}`
+                    ? `已选 ${selectedTags.length} / `
                     : query
-                      ? `${matches.length} / ${scoped.length}`
-                      : scoped.length}
+                      ? `${matches.length} / `
+                      : null}
+                  <NumberFlow
+                    value={scoped.length}
+                    transformTiming={countTiming}
+                    opacityTiming={countTiming}
+                  />
                 </span>
                 <span className="sr-only">
                   {selecting && `已选 ${selectedTags.length} 个，`}

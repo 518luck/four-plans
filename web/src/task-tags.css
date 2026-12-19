@@ -56,7 +56,58 @@
   min-width: 0;
 }
 
-.task-tag-collection-heading [aria-pressed="true"],
+.task-tag-scope,
+.task-tag-scope [aria-pressed]:disabled {
+  isolation: isolate;
+  background: var(--workspace-background);
+}
+
+.task-tag-scope [aria-pressed] {
+  position: relative;
+  z-index: auto;
+}
+
+.task-tag-scope [aria-pressed="true"] {
+  background: transparent;
+  font-weight: 600;
+}
+
+.task-tag-scope-highlight {
+  position: absolute;
+  inset: -1px -1px -1px 0;
+  z-index: 1;
+  pointer-events: none;
+  border-radius: inherit;
+  background: var(--foreground);
+}
+
+.task-tag-scope :first-child > .task-tag-scope-highlight {
+  left: -1px;
+}
+
+/* 高亮跨过中间的分类时，文字也要随底色反转。 */
+.task-tag-scope-label {
+  position: relative;
+  z-index: 2;
+  color: light-dark(var(--surface), var(--foreground));
+  mix-blend-mode: difference;
+}
+
+@media (forced-colors: active) {
+  .task-tag-scope-highlight {
+    display: none;
+  }
+
+  .task-tag-scope-label {
+    mix-blend-mode: normal;
+  }
+
+  .task-tag-scope [aria-pressed="true"] {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
 .task-tag-dialog-body [aria-pressed="true"] {
   color: var(--surface);
   background: var(--foreground);
