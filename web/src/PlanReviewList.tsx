@@ -285,7 +285,7 @@ export default function PlanReviewList({
                 }}
               />
             )}
-            <div className="ml-auto flex flex-wrap items-center gap-2">
+            <div className="ml-auto flex flex-wrap items-center gap-2 empty:hidden">
               {inTrash && selectedRows.length === 0 && (
                 <Button
                   type="button"

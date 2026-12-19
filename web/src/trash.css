@@ -51,6 +51,10 @@
   }
 }
 
+.trash-trigger {
+  background-color: transparent;
+}
+
 .trash-lid {
   transform-origin: 10px 18px;
 }

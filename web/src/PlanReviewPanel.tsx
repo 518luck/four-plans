@@ -56,15 +56,15 @@ function TrashButton({ count }: { count: number }) {
         <Button
           variant="ghost"
           size="icon"
-          className="trash-trigger relative size-16"
+          className="trash-trigger h-16 w-auto min-w-16"
           title="打开回收站"
           aria-label={`打开回收站，共 ${count} 项`}
         />
       }
     >
       <svg
-        className="size-14 text-muted-foreground"
-        viewBox="0 0 56 56"
+        className="size-12 text-muted-foreground sm:size-14"
+        viewBox="0 -6 56 60"
         fill="none"
         stroke="currentColor"
         strokeWidth="2.5"
@@ -104,7 +104,7 @@ function TrashButton({ count }: { count: number }) {
         </g>
       </svg>
       {count > 0 && (
-        <Badge className="absolute top-0 -right-1 min-w-5 px-1.5 tabular-nums">
+        <Badge className="mt-1 mr-1 -ml-1 min-w-5 self-start px-1 tabular-nums">
           {count}
         </Badge>
       )}
