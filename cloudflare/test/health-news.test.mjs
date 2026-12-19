@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { healthNewsSource } from "../../shared/health.ts";
-import { applyMigration, fixture } from "./fixture.mjs";
+import { fixture } from "./fixture.mjs";
 
 const path = "/api/health-reading/latest";
 const articles = "/api/health-reading/articles";
@@ -84,7 +83,7 @@ test("migration removes old feeds and sync date, preserves personal data and arc
     60,
   );
   await f.setup();
-  const board = await f.board();
+  const plan = await f.create("today", "2026-10-13", "旧计划");
   const saved = await f.send("POST", "/api/health-records", {
     kind: "water",
     date: "2026-10-13",
@@ -103,13 +102,7 @@ test("migration removes old feeds and sync date, preserves personal data and arc
   await f.db
     .prepare("INSERT INTO health_news_sync VALUES(1,'2026-10-13 09:00')")
     .run();
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0061_health_reviews.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo();
   assert.equal(
     await f.db
       .prepare("SELECT name FROM sqlite_master WHERE name='health_articles'")
@@ -117,7 +110,9 @@ test("migration removes old feeds and sync date, preserves personal data and arc
     null,
   );
   assert.equal((await f.send("GET", articles + "/1")).status, 404);
-  assert.deepEqual(await f.board(), board);
+  assert.deepEqual((await f.board()).buckets.today, [
+    { ...plan, completionDateEstimated: false },
+  ]);
   assert.deepEqual(
     await (await f.send("GET", "/api/health-records?end=2026-10-13")).json(),
     before,

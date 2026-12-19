@@ -47,6 +47,21 @@ function fixture(tasks, extra) {
 const find = (updates, id) =>
   updates.snapshot().buckets.today.find((t) => t.id === id);
 
+test("同名的计划标签和博客标签各自更新，保留正在提交的计划修改", () => {
+  const item = task("a");
+  const plan = { id: "p", scope: "plan", name: "学习", color: "#123abc" };
+  const blog = { ...plan, id: "b", scope: "blog" };
+  const updates = fixture([item], { tags: [plan] });
+  updates.begin(item, { tagIds: [plan.id] });
+  updates.setTag(blog);
+  const edited = { ...blog, color: "#abc123" };
+  updates.setTag(edited);
+  assert.deepEqual(updates.snapshot().tags, [plan, edited]);
+  assert.deepEqual(find(updates, item.id).tagIds, [plan.id]);
+  updates.finish(item.id);
+  assert.deepEqual(updates.snapshot().tags, [plan, edited]);
+});
+
 test("one failed request cannot roll back another task's successful completion", () => {
   const a = task("a"),
     b = task("b");

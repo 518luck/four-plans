@@ -20,7 +20,7 @@ import {
   taskPlacement,
   type Row,
 } from "./domain";
-import { taskTagIds } from "./taskTags";
+import { validateTagIds } from "./tags";
 
 type DB = Pick<D1Database, "prepare">;
 
@@ -132,7 +132,11 @@ export async function createTask(
   stamp: string,
 ): Promise<Task> {
   const body = await input(request, taskFields);
-  const task = buildTask(body, stamp, await taskTagIds(db, body.tagIds));
+  const task = buildTask(
+    body,
+    stamp,
+    await validateTagIds(db, "plan", body.tagIds),
+  );
   await insertTask(db, task).run();
   return task;
 }
@@ -216,7 +220,7 @@ export async function updateTask(
   if (body.title !== undefined) task.title = text(body.title);
   if (body.notes !== undefined) task.notes = text(body.notes);
   if (body.tagIds !== undefined)
-    task.tagIds = await taskTagIds(db, body.tagIds);
+    task.tagIds = await validateTagIds(db, "plan", body.tagIds);
   if (body.bucket !== undefined)
     task.bucket = text(body.bucket) as Task["bucket"];
   if (body.date !== undefined) task.date = text(body.date);

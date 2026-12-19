@@ -12,6 +12,25 @@ const other = { id: 5, title: "独立文章", folderId: null, parentId: null };
 const folders = [folder, subfolder];
 const posts = [leaf, child, peer, root, other];
 
+test("在搜索结果中按目录和标签筛选，保留文章顺序和完整目录", () => {
+  const tree = blogTree(folders, posts);
+  const results = [
+    { ...other, tagIds: ["read"] },
+    { ...leaf, tagIds: ["ideas", "read"] },
+    { ...root, tagIds: [] },
+    { ...peer, tagIds: ["read"] },
+  ];
+  assert.deepEqual(tree.filterPosts(results, undefined, "all"), results);
+  assert.deepEqual(tree.filterPosts(results, folder, "read"), [
+    results[1],
+    results[3],
+  ]);
+  assert.deepEqual(tree.filterPosts(results, subfolder, "none"), [results[2]]);
+  assert.deepEqual(tree.filterPosts(results, undefined, "ideas"), [results[1]]);
+  assert.deepEqual(tree.filterPosts(results, folder, "other"), []);
+  assert.deepEqual(tree.childrenOf(root), [child, peer]);
+});
+
 test("编号相同的文章和文件夹独立展开，子文章继承上层路径，删除范围包含每一层", () => {
   const tree = blogTree(folders, posts);
   assert.notEqual(entryKey(folder), entryKey(root));

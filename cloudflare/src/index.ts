@@ -92,13 +92,7 @@ import {
   sessionCookie,
 } from "./auth";
 import { loadAccountUser, saveAccountProfile } from "./accountProfile";
-import {
-  createTaskTag,
-  deleteTaskTag,
-  deleteTaskTags,
-  listTaskTags,
-  updateTaskTag,
-} from "./taskTags";
+import { createTag, deleteTags, listTags, updateTag } from "./tags";
 import {
   checkInRecurringPlan,
   createRecurringPlan,
@@ -515,9 +509,9 @@ async function api(
     await trashTask(db, taskMatch[1], request, stamp);
     return new Response(null, { status: 204 });
   }
-  if (path === "/api/task-tags" && request.method === "POST")
-    return json(await createTaskTag(db, request, stamp), 201);
-  if (path === "/api/task-tags" && request.method === "DELETE") {
+  if (path === "/api/tags" && request.method === "POST")
+    return json(await createTag(db, request, stamp), 201);
+  if (path === "/api/tags" && request.method === "DELETE") {
     const { ids } = await input(request, ["ids"]);
     if (
       !Array.isArray(ids) ||
@@ -525,14 +519,15 @@ async function api(
       ids.some((id) => typeof id !== "string" || !/^[a-f0-9]{24}$/.test(id))
     )
       return bad("请选择要删除的标签");
-    await deleteTaskTags(db, ids);
+    await deleteTags(db, ids);
     return new Response(null, { status: 204 });
   }
-  const taskTagMatch = path.match(/^\/api\/task-tags\/([a-f0-9]{24})$/);
-  if (taskTagMatch && request.method === "PATCH")
-    return json(await updateTaskTag(db, taskTagMatch[1], request));
-  if (taskTagMatch && request.method === "DELETE") {
-    await deleteTaskTag(db, taskTagMatch[1]);
+  const tagMatch = path.match(/^\/api\/tags\/([a-f0-9]{24})$/);
+  if (tagMatch && request.method === "PATCH")
+    return json(await updateTag(db, tagMatch[1], request));
+  if (tagMatch && request.method === "DELETE") {
+    if (!(await deleteTags(db, [tagMatch[1]])))
+      throw new HttpError(404, "标签不存在", "not_found");
     return new Response(null, { status: 204 });
   }
   const shelveMatch = path.match(
@@ -1232,7 +1227,7 @@ async function api(
       formatVersion: 2,
       exportedAt: stamp,
       tasks: (await readTasks(db)).filter((t) => !t.deletedAt),
-      taskTags: await listTaskTags(db),
+      taskTags: await listTags(db, "plan"),
       lifeMap: await loadLifeMap(db),
       recurringPlans: await listRecurringPlans(db, schedule.date),
       quit: await exportQuitState(db, now),

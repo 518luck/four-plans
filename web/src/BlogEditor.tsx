@@ -8,13 +8,19 @@ import {
   BLOG_CONTENT_LIMIT,
   BLOG_TITLE_LIMIT,
   type BlogPost,
+  type Tag,
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import MarkdownEditor from "./DiaryMarkdownEditor";
 import BlogOutline from "./BlogOutline";
+import TagPicker from "./TagPicker";
+import type { TagDraft } from "./TagDialog";
+import { tagsChanged } from "./tags";
 
 export default function BlogEditor({
   post,
+  tags,
+  onSaveTag,
   folderId,
   parentId,
   onDraftTitleChange,
@@ -30,6 +36,8 @@ export default function BlogEditor({
   onInitialized,
 }: {
   post: BlogPost | null;
+  tags?: Tag[];
+  onSaveTag: (draft: TagDraft) => Promise<Tag>;
   folderId: number | null;
   parentId?: number;
   onDraftTitleChange?: (title: string) => void;
@@ -48,11 +56,15 @@ export default function BlogEditor({
   const focusAfterSave = useRef<HTMLElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [title, setTitle] = useState(post?.title ?? "");
+  const [tagIds, setTagIds] = useState(post?.tagIds ?? []);
+  const changedTags = tagsChanged(post?.tagIds ?? [], tagIds);
   // Keep the live editor mounted when a save updates the server version.
   const [initialMarkdown] = useState(post?.content ?? "");
   const [content, setContent] = useState(initialMarkdown);
   const dirty =
-    title.trim() !== (post?.title ?? "") || content !== (post?.content ?? "");
+    changedTags ||
+    title.trim() !== (post?.title ?? "") ||
+    content !== (post?.content ?? "");
   const tooLong = content.length > BLOG_CONTENT_LIMIT;
   const canSave =
     dirty && title.trim() && content.trim() && !tooLong && !saving && !busy;
@@ -112,6 +124,7 @@ export default function BlogEditor({
           body: jsonBody({
             title,
             content,
+            tagIds: changedTags ? tagIds : undefined,
             version: post?.version,
             folderId: post || parentId ? undefined : folderId,
             parentId,
@@ -119,6 +132,7 @@ export default function BlogEditor({
         },
       );
       setTitle(saved.title);
+      setTagIds(saved.tagIds);
       onSaved(saved);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
@@ -185,7 +199,15 @@ export default function BlogEditor({
                   <span className="hidden sm:inline">历史记录</span>
                 </Button>
               )}
-              <div ref={setToolbar} inert={saving} className="ml-auto" />
+              <TagPicker
+                scope="blog"
+                tags={tags ?? []}
+                value={tagIds}
+                disabled={!tags || saving || busy}
+                onChange={setTagIds}
+                onSaveTag={onSaveTag}
+              />
+              <div ref={setToolbar} inert={saving} />
               <Button
                 type="submit"
                 form="blog-editor"

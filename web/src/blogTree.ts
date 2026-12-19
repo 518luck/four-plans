@@ -51,6 +51,19 @@ export function blogTree(folders: BlogFolder[], posts: BlogSummary[]) {
     return path;
   }
 
+  function filterPosts(
+    results: BlogSummary[],
+    folder: BlogFolder | undefined,
+    tag: string,
+  ) {
+    if (!folder && tag === "all") return results;
+    return results.filter((post) => {
+      if (folder && !trail(post).includes(folder)) return false;
+      if (tag === "none") return post.tagIds.length === 0;
+      return tag === "all" || post.tagIds.includes(tag);
+    });
+  }
+
   function descendants(id: number) {
     const result: { post: BlogSummary; depth: number }[] = [];
     function visit(post: BlogSummary, depth: number) {
@@ -78,6 +91,7 @@ export function blogTree(folders: BlogFolder[], posts: BlogSummary[]) {
     parent,
     childrenOf,
     trail,
+    filterPosts,
     descendants,
     canMove,
   };

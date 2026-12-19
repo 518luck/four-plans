@@ -22,7 +22,13 @@ import {
   InputGroupAddon,
   InputGroupInput,
 } from "@/components/ui/input-group";
-import type { BlogFolder, BlogPost, BlogSummary } from "../../shared/contracts";
+import type {
+  BlogFolder,
+  BlogPost,
+  BlogSummary,
+  Tag,
+} from "../../shared/contracts";
+import type { TagDraft } from "./TagDialog";
 import { ApiError, jsonBody, request } from "./api";
 import BlogHistory from "./BlogHistory";
 import ConfirmDialog from "./ConfirmDialog";
@@ -39,10 +45,14 @@ const BlogEditor = lazy(loadBlogEditor);
 type DeleteTarget = Pick<BlogPost, "id" | "title" | "version">;
 
 export default function BlogPage({
+  tags,
+  onSaveTag,
   actionsContainer,
   navigationContainer,
   onUnauthorized,
 }: {
+  tags?: Tag[];
+  onSaveTag: (draft: TagDraft) => Promise<Tag>;
   actionsContainer: HTMLElement | null;
   navigationContainer: HTMLElement | null;
   onUnauthorized: () => void;
@@ -65,6 +75,7 @@ export default function BlogPage({
   const [draftTitle, setDraftTitle] = useState("");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [savingTag, setSavingTag] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<BlogView | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [deleting, setDeleting] = useState<{
@@ -159,6 +170,15 @@ export default function BlogPage({
     setRefresh((x) => x + 1);
   }
 
+  async function saveTag(draft: TagDraft) {
+    setSavingTag(true);
+    try {
+      return await onSaveTag(draft);
+    } finally {
+      setSavingTag(false);
+    }
+  }
+
   function navigate(view: BlogView) {
     if (dirty) setPendingLeave(view);
     else openView(view);
@@ -236,13 +256,14 @@ export default function BlogPage({
     <section ref={top} className="scroll-mt-[var(--workspace-header-height)]">
       <BlogLibrary
         tree={tree}
+        tags={tags}
         posts={searching && matches ? matches : (posts ?? [])}
         selected={selected}
         current={post?.id}
         draftParentId={creating?.parentId}
         draftTitle={draftTitle}
         navigation={navigationContainer}
-        busy={busy || saving}
+        busy={busy || saving || savingTag}
         searching={searching}
         showList={!editing && !opening && !listError && posts !== null}
         onNavigate={navigate}
@@ -307,6 +328,8 @@ export default function BlogPage({
             <div hidden={loading}>
               <BlogEditor
                 folderId={selected}
+                tags={tags}
+                onSaveTag={saveTag}
                 parentId={creating?.parentId}
                 onDraftTitleChange={
                   creating?.parentId ? setDraftTitle : undefined
@@ -316,7 +339,7 @@ export default function BlogPage({
                 onSavingChange={setSaving}
                 onInitialized={onInitialized}
                 actionsContainer={loading ? null : actionsContainer}
-                busy={busy}
+                busy={busy || savingTag}
                 onShowHistory={() => setHistoryOpen(true)}
                 onDelete={() => post && confirmDelete(post)}
                 onUnauthorized={onUnauthorized}

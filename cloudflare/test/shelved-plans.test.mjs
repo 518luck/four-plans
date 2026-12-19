@@ -1,35 +1,30 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { applyMigration, fixture } from "./fixture.mjs";
+import { fixture } from "./fixture.mjs";
 
 test("升级保留旧计划的过期和删除状态，搁置后可编辑、导出并重新安排", async (t) => {
   const f = await fixture(t, {}, 61);
   await f.setup();
-  const tag = await (
-    await f.send("POST", "/api/task-tags", { name: "工作", color: "#8B5CF6" })
-  ).json();
-  const task = await (
-    await f.send("POST", "/api/tasks", {
-      title: "评审意见",
-      notes: "保留这句话",
-      tagIds: [tag.id],
-      date: "2026-10-09",
-      bucket: "three",
-    })
-  ).json();
+  const tagId = "1234567890abcdef12345678";
+  await f.db
+    .prepare(
+      "INSERT INTO task_tags(id,user_id,name,color) VALUES (?,1,'工作','#8b5cf6')",
+    )
+    .bind(tagId)
+    .run();
+  const task = await f.create("three", "2026-10-09", "评审意见");
+  task.notes = "保留这句话";
+  task.tagIds = [tagId];
+  await f.db
+    .prepare("UPDATE tasks SET notes=?,tag_ids=? WHERE id=?")
+    .bind(task.notes, JSON.stringify(task.tagIds), task.id)
+    .run();
   const removed = await f.create("week", "2026-10-13", "已删除");
   await f.db
     .prepare("UPDATE tasks SET deleted_at=updated_at WHERE id=?")
     .bind(removed.id)
     .run();
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0062_shelved_plans.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo();
   const before = await f.board();
   assert.deepEqual(before.shelved, []);
   assert.equal(before.trash.length, 2);
@@ -51,7 +46,7 @@ test("升级保留旧计划的过期和删除状态，搁置后可编辑、导�
   const [saved] = board.shelved;
   assert.ok(saved.shelvedAt);
   assert.equal(saved.notes, task.notes);
-  assert.deepEqual(saved.tagIds, [tag.id]);
+  assert.deepEqual(saved.tagIds, task.tagIds);
   assert.equal(saved.date, task.date);
   assert.equal(
     (

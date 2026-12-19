@@ -4,7 +4,7 @@ import {
   type Board,
   type ReminderSettings,
   type Task,
-  type TaskTag,
+  type Tag,
 } from "../../shared/contracts.ts";
 import { reminderAt } from "../../shared/planDates.mts";
 
@@ -131,13 +131,13 @@ export class BoardUpdates {
     if (this.board) this.board = { ...this.board, reminderSettings: settings };
   }
 
-  setTaskTag(tag: TaskTag): void {
+  setTag(tag: Tag): void {
     if (!this.board) return;
-    const taskTags = [...this.board.taskTags];
-    const index = taskTags.findIndex((item) => item.id === tag.id);
-    if (index === -1) taskTags.push(tag);
-    else taskTags[index] = tag;
-    this.board = { ...this.board, taskTags };
+    const tags = [...this.board.tags];
+    const index = tags.findIndex((item) => item.id === tag.id);
+    if (index === -1) tags.push(tag);
+    else tags[index] = tag;
+    this.board = { ...this.board, tags };
   }
 
   snapshot(): Board | null {

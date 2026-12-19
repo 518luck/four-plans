@@ -5,18 +5,24 @@ import { fixture } from "./fixture.mjs";
 test("reusable plan tags persist across task changes and can be recolored", async (t) => {
   const f = await fixture(t);
   const date = "2026-10-13";
-  assert.equal((await f.send("POST", "/api/task-tags", {})).status, 401);
+  assert.equal((await f.send("POST", "/api/tags", {})).status, 401);
   await f.setup();
   const existing = await f.create("today", date, "原有计划");
   assert.deepEqual(existing.tagIds, []);
-  assert.deepEqual((await f.board()).taskTags, []);
+  assert.deepEqual((await f.board()).tags, []);
 
   assert.equal(
-    (await f.send("POST", "/api/task-tags", { name: "工作", color: "purple" }))
-      .status,
+    (
+      await f.send("POST", "/api/tags", {
+        scope: "plan",
+        name: "工作",
+        color: "purple",
+      })
+    ).status,
     400,
   );
-  const response = await f.send("POST", "/api/task-tags", {
+  const response = await f.send("POST", "/api/tags", {
+    scope: "plan",
     name: " 工作 ",
     color: "#8B5CF6",
     description: " 项目进度\n团队协作 ",
@@ -25,14 +31,20 @@ test("reusable plan tags persist across task changes and can be recolored", asyn
   const tag = await response.json();
   assert.deepEqual(tag, {
     id: tag.id,
+    scope: "plan",
     name: "工作",
     color: "#8b5cf6",
     description: "项目进度\n团队协作",
     createdAt: "2026-10-13T01:00:00.000Z",
   });
   assert.equal(
-    (await f.send("POST", "/api/task-tags", { name: "工作", color: "#06b6d4" }))
-      .status,
+    (
+      await f.send("POST", "/api/tags", {
+        scope: "plan",
+        name: "工作",
+        color: "#06b6d4",
+      })
+    ).status,
     409,
   );
   const tagIds = [tag.id];
@@ -56,12 +68,12 @@ test("reusable plan tags persist across task changes and can be recolored", asyn
   });
   assert.equal(assigned.status, 200, await assigned.clone().text());
   const updated = await assigned.json();
-  const recolored = await f.send("PATCH", "/api/task-tags/" + tag.id, {
+  const recolored = await f.send("PATCH", "/api/tags/" + tag.id, {
     color: "#123456",
   });
   assert.equal(recolored.status, 200, await recolored.clone().text());
   const board = await f.board();
-  assert.deepEqual(board.taskTags, [{ ...tag, color: "#123456" }]);
+  assert.deepEqual(board.tags, [{ ...tag, color: "#123456" }]);
   assert.deepEqual(
     board.buckets.today.map((item) => item.tagIds),
     [tagIds, tagIds],
@@ -79,7 +91,7 @@ test("reusable plan tags persist across task changes and can be recolored", asyn
   });
   assert.equal(untagged.status, 200, await untagged.clone().text());
   const exported = await (await f.send("GET", "/api/export")).json();
-  assert.deepEqual(exported.taskTags, board.taskTags);
+  assert.deepEqual(exported.taskTags, board.tags);
   assert.deepEqual(
     exported.tasks.find((item) => item.id === updated.id).tagIds,
     [],
@@ -94,12 +106,20 @@ test("tag management renames a shared label and removes only that label from act
   const f = await fixture(t);
   await f.setup();
   const first = await (
-    await f.send("POST", "/api/task-tags", { name: "工作", color: "#8b5cf6" })
+    await f.send("POST", "/api/tags", {
+      scope: "plan",
+      name: "工作",
+      color: "#8b5cf6",
+    })
   ).json();
   const kept = await (
-    await f.send("POST", "/api/task-tags", { name: "家庭", color: "#10b981" })
+    await f.send("POST", "/api/tags", {
+      scope: "plan",
+      name: "家庭",
+      color: "#10b981",
+    })
   ).json();
-  const route = `/api/task-tags/${first.id}`;
+  const route = `/api/tags/${first.id}`;
   assert.equal(first.description, "");
   assert.equal((await f.send("PATCH", route, { name: kept.name })).status, 409);
   const renamed = await f.send("PATCH", route, {
@@ -147,7 +167,7 @@ test("tag management renames a shared label and removes only that label from act
 
   assert.equal((await f.send("DELETE", route)).status, 204);
   const board = await f.board();
-  assert.deepEqual(board.taskTags, [kept]);
+  assert.deepEqual(board.tags, [kept]);
   assert.deepEqual(
     board.buckets.today.map(({ id, tagIds }) => ({ id, tagIds })),
     [{ id: active.id, tagIds: [kept.id] }],
@@ -169,23 +189,25 @@ test("tag management renames a shared label and removes only that label from act
 });
 
 test("tags without a recorded creation time can save and clear their description", async (t) => {
-  const f = await fixture(t);
+  const f = await fixture(t, {}, 67);
   await f.setup();
   const id = "111111111111111111111111";
   await f.db
     .prepare("INSERT INTO task_tags(id,user_id,name,color) VALUES(?,1,?,?)")
     .bind(id, "旧标签", "#8b5cf6")
     .run();
+  await f.migrateTo();
   const tag = {
     id,
+    scope: "plan",
     name: "旧标签",
     color: "#8b5cf6",
     description: "",
     createdAt: null,
   };
-  assert.deepEqual((await f.board()).taskTags, [tag]);
+  assert.deepEqual((await f.board()).tags, [tag]);
 
-  const route = `/api/task-tags/${id}`;
+  const route = `/api/tags/${id}`;
   assert.equal(
     (await f.send("PATCH", route, { description: null })).status,
     400,
@@ -193,23 +215,27 @@ test("tags without a recorded creation time can save and clear their description
   const updated = await f.send("PATCH", route, { description: " 标签用途 " });
   assert.equal(updated.status, 200, await updated.clone().text());
   assert.deepEqual(await updated.json(), { ...tag, description: "标签用途" });
-  assert.deepEqual((await f.board()).taskTags, [
+  assert.deepEqual((await f.board()).tags, [
     { ...tag, description: "标签用途" },
   ]);
 
   const cleared = await f.send("PATCH", route, { description: "" });
   assert.equal(cleared.status, 200, await cleared.clone().text());
-  assert.deepEqual((await f.board()).taskTags, [tag]);
+  assert.deepEqual((await f.board()).tags, [tag]);
 });
 
 test("tag management reads all linked plans and removes selected tags in one update per plan", async (t) => {
   const f = await fixture(t);
-  const path = "/api/task-tags";
+  const path = "/api/tags";
   assert.equal((await f.send("DELETE", path, { ids: [] })).status, 401);
   await f.setup();
 
   async function createTag(name) {
-    const response = await f.send("POST", path, { name, color: "#8b5cf6" });
+    const response = await f.send("POST", path, {
+      scope: "plan",
+      name,
+      color: "#8b5cf6",
+    });
     assert.equal(response.status, 201);
     return (await response.json()).id;
   }
@@ -278,7 +304,7 @@ test("tag management reads all linked plans and removes selected tags in one upd
 
   const after = await (await f.send("GET", withRelations)).json();
   assert.deepEqual(
-    after.taskTags.map(({ id }) => id),
+    after.tags.map(({ id }) => id),
     [kept],
   );
   const updated = after.buckets.today.find(({ id }) => id === active.id);
@@ -296,4 +322,85 @@ test("tag management reads all linked plans and removes selected tags in one upd
     futureBoard.buckets.today.find(({ id }) => id === future.id).tagIds,
     [],
   );
+});
+
+test("标签按分类判重，可移动未使用的标签，升级保留旧计划与文章历史", async (t) => {
+  const f = await fixture(t, {}, 67);
+  await f.setup();
+  const id = "0123456789abcdef01234567";
+  const createdAt = "2026-10-12T23:00:00.000Z";
+  const task = await f.create("today", "2026-10-13", "旧计划");
+  await f.db.batch([
+    f.db
+      .prepare(
+        "INSERT INTO task_tags(id,user_id,name,color,description,created_at) VALUES(?,1,'Ideas','#8b5cf6','旧描述',?)",
+      )
+      .bind(id, createdAt),
+    f.db
+      .prepare("UPDATE tasks SET tag_ids=? WHERE id=?")
+      .bind(JSON.stringify([id]), task.id),
+    f.db.prepare("UPDATE blog_posts SET parent_id=2 WHERE id=1"),
+  ]);
+  const history = () =>
+    f.db
+      .prepare("SELECT * FROM blog_post_revisions ORDER BY post_id, version")
+      .all()
+      .then((r) => r.results);
+  const before = await history();
+  await f.migrateTo();
+  const board = await f.board();
+  assert.deepEqual(board.tags, [
+    {
+      id,
+      scope: "plan",
+      name: "Ideas",
+      color: "#8b5cf6",
+      description: "旧描述",
+      createdAt,
+    },
+  ]);
+  assert.deepEqual(board.buckets.today[0].tagIds, [id]);
+  assert.equal(board.buckets.today[0].version, task.version);
+  assert.deepEqual(await history(), before);
+  assert.deepEqual(
+    (await f.db.prepare("PRAGMA foreign_key_check").all()).results,
+    [],
+  );
+  const posts = await (await f.send("GET", "/api/blog")).json();
+  assert.equal(posts.find((p) => p.id === 1).parentId, 2);
+  for (const post of posts) assert.deepEqual(post.tagIds, []);
+  const path = "/api/tags";
+  const data = { name: "ideas", color: "#123abc" };
+  for (const scope of [undefined, "other", null]) {
+    assert.equal((await f.send("POST", path, { ...data, scope })).status, 400);
+  }
+  assert.equal(
+    (await f.send("PATCH", path + "/" + id, { scope: "other" })).status,
+    400,
+  );
+  assert.equal(
+    (await f.send("POST", path, { ...data, scope: "plan" })).status,
+    409,
+  );
+  assert.equal(
+    (await f.send("PATCH", path + "/" + id, { scope: "blog" })).status,
+    409,
+  );
+  const created = await f.send("POST", path, { ...data, scope: "blog" });
+  assert.equal(created.status, 201, await created.clone().text());
+  const tag = await created.json();
+  assert.equal(tag.scope, "blog");
+  assert.notEqual(tag.id, id);
+  assert.equal(
+    (await f.send("POST", path, { ...data, scope: "blog" })).status,
+    409,
+  );
+  const route = path + "/" + tag.id;
+  assert.equal((await f.send("PATCH", route, { scope: "plan" })).status, 409);
+  const moved = await f.send("PATCH", route, { scope: "plan", name: "收集" });
+  assert.equal(moved.status, 200, await moved.clone().text());
+  assert.deepEqual(await moved.json(), { ...tag, scope: "plan", name: "收集" });
+  assert.equal((await f.send("PATCH", route, { scope: "blog" })).status, 200);
+  const exported = await (await f.send("GET", "/api/export")).json();
+  assert.deepEqual(exported.taskTags, board.tags);
 });

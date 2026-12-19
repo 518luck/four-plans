@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { readFile } from "node:fs/promises";
-import { applyMigration, fixture } from "./fixture.mjs";
+import { fixture } from "./fixture.mjs";
 
 const base = "/api/savings";
 const entry = {
@@ -323,56 +322,26 @@ test("adding the savings tables preserves an existing account and its plans", as
   const f = await fixture(t, {}, 37);
   await f.setup();
   const task = await f.create("today", "2026-10-13", "原有计划", 3);
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0038_savings.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo(38);
   await write(f, "POST", "/entries", { ...entry, kind: "fixed" });
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0047_savings_rules.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo(47);
   await f.db
     .prepare(
       `INSERT INTO savings_rules(name,category,frequency,start_date,amount_cents,max_cents,version)
     VALUES ('午饭','餐饮','daily','2027-01-01',1000,2000,'a'),('通勤','交通','daily','2027-01-01',600,NULL,'b')`,
     )
     .run();
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0048_savings_amount_options.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo(48);
   await write(f, "POST", "/entries", entry);
   await write(f, "POST", "/assets", asset);
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0054_savings_loans.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo(54);
   await f.db
     .prepare(
       `INSERT INTO savings_loans(name, amount_cents, monthly_cents, repaid_cents, version)
      VALUES ('原有贷款', 10000, 1000, 2000, 'original')`,
     )
     .run();
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0055_savings_loan_due_day.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo();
   const upgraded = await read(f);
   const { id, ...loan } = upgraded.loans[0];
   assert.deepEqual(loan, {

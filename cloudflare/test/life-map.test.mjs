@@ -331,13 +331,7 @@ test("places upgrade preserves flags, allows overlapping stays, exports and chec
   await json(f, "POST", url, {}, 401);
   await f.setup();
   const flag = await json(f, "POST", flags, place, 201);
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0051_life_map_places.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo(51);
   const home = {
     name: "浙江省 · 杭州市",
     kind: "常住",
@@ -369,7 +363,7 @@ test("places upgrade preserves flags, allows overlapping stays, exports and chec
   assert.deepEqual(edit, { ...changed, id: saved.id, version: 2 });
   await json(f, "PUT", path, changed, 409);
   await json(f, "DELETE", path, { version: 1 }, 409);
-  await migrateFestivals(f);
+  await f.migrateTo();
   const current = { flags: [flag], places: [trip, edit], festivals: [] };
   assert.deepEqual(await json(f, "GET", map), current);
   assert.deepEqual((await json(f, "GET", "/api/export")).lifeMap, current);
@@ -409,7 +403,7 @@ test("festivals preserve the existing map, validate scenery, export and reject s
     },
     201,
   );
-  await migrateFestivals(f);
+  await f.migrateTo();
   const original = { flags: [flag], places: [stay], festivals: [] };
   assert.deepEqual(await json(f, "GET", map), original);
   const anniversary = {

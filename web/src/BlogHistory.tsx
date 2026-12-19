@@ -3,7 +3,11 @@ import { History, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { edits } from "../../shared/blogDiff";
-import type { BlogPost, BlogRevision } from "../../shared/contracts";
+import type {
+  BlogPost,
+  BlogPostVersion,
+  BlogRevision,
+} from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import PageLoading from "./PageLoading";
@@ -52,7 +56,7 @@ export default function BlogHistory({
   const path = "/api/blog/" + post.id;
   const [versions, setVersions] = useState<BlogRevision[]>([]);
   const [selected, setSelected] = useState<number>();
-  const [previous, setPrevious] = useState<BlogPost>();
+  const [previous, setPrevious] = useState<BlogPostVersion>();
   const [compare, setCompare] = useState(true);
   const [confirming, setConfirming] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -72,7 +76,7 @@ export default function BlogHistory({
           setVersions(list);
           setSelected(list[1]?.version);
         } else {
-          const article = await request<BlogPost>(url + "/" + selected, {
+          const article = await request<BlogPostVersion>(url + "/" + selected, {
             signal,
           });
           if (!signal.aborted) setPrevious(article);

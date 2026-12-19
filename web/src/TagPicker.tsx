@@ -10,44 +10,43 @@ import { Separator } from "@/components/ui/separator";
 import { Command } from "cmdk";
 import { Check, Palette, Plus, Search, TagPlus } from "lucide-react";
 import { useRef, useState } from "react";
-import type { TaskTag } from "../../shared/contracts";
-import { TaskTagDot } from "./TaskTagBadge";
-import TaskTagDialog, {
-  type TaskTagDraft,
-  type TaskTagDialogDraft,
-} from "./TaskTagDialog";
+import type { Tag, TagScope } from "../../shared/contracts";
+import { BlogTagBadges, TagDot } from "./TagBadge";
+import { tagScopeLabels } from "./tags";
+import TagDialog, { type TagDraft, type TagDialogDraft } from "./TagDialog";
 
-export default function TaskTagPicker({
+export default function TagPicker({
+  scope,
   tags,
   value,
   disabled,
-  saving,
   onChange,
   onSaveTag,
 }: {
-  tags: TaskTag[];
+  scope: TagScope;
+  tags: Tag[];
   value: string[];
   disabled: boolean;
-  saving: boolean;
   onChange: (ids: string[]) => void;
-  onSaveTag: (draft: TaskTagDraft) => Promise<TaskTag>;
+  onSaveTag: (draft: TagDraft) => Promise<Tag>;
 }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
-  const [draft, setDraft] = useState<TaskTagDialogDraft | null>(null);
+  const [draft, setDraft] = useState<TagDialogDraft | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
   const viewportRef = useRef<HTMLDivElement>(null);
   const term = query.trim();
-  const matches = tags.filter((tag) =>
-    tag.name.toLowerCase().includes(term.toLowerCase()),
-  );
+  const matches = open
+    ? tags.filter((tag) => tag.name.toLowerCase().includes(term.toLowerCase()))
+    : [];
   const selectedTags = tags.filter((tag) => value.includes(tag.id));
+  const blog = scope === "blog";
+  const label = tagScopeLabels[scope] + "标签";
   const createFromSearch = Boolean(term && !matches.length);
-  const triggerLabel = selectedTags.length
-    ? `选择标签（已选 ${selectedTags.length} 个）`
-    : "选择标签";
+  const triggerLabel = blog ? "选择文章标签" : "选择标签";
+  const names = selectedTags.map((tag) => tag.name).join("、");
 
-  async function saveTag(input: TaskTagDraft) {
+  async function saveTag(input: TagDraft) {
     const saved = await onSaveTag(input);
     if (!input.id) {
       onChange([...value, saved.id]);
@@ -57,8 +56,8 @@ export default function TaskTagPicker({
   }
 
   return (
-    <div className="task-tag-tools">
-      {selectedTags.length > 0 && (
+    <div className={blog ? "blog-tag-tools" : "task-tag-tools"}>
+      {!blog && selectedTags.length > 0 && (
         <ScrollArea.Root className="task-tag-chips">
           <ScrollArea.Viewport className="task-tag-chips-viewport">
             <ScrollArea.Content className="task-tag-chips-content">
@@ -71,7 +70,7 @@ export default function TaskTagPicker({
                     backgroundColor: `color-mix(in srgb, ${tag.color} 15%, transparent)`,
                   }}
                 >
-                  <TaskTagDot color={tag.color} />
+                  <TagDot color={tag.color} />
                   <span className="sr-only">{tag.name}</span>
                 </span>
               ))}
@@ -93,22 +92,25 @@ export default function TaskTagPicker({
         <PopoverTrigger
           render={
             <Button
-              className="task-tag-trigger"
+              className={blog ? "blog-tag-trigger" : "task-tag-trigger"}
               variant="ghost"
-              size="icon-sm"
+              size={blog && selectedTags.length ? "sm" : "icon-sm"}
               type="button"
-              aria-label={triggerLabel}
-              title="选择标签"
+              aria-label={
+                names ? `${triggerLabel}，已选${names}` : triggerLabel
+              }
+              title={names || triggerLabel}
               disabled={disabled}
             />
           }
         >
+          {blog && <BlogTagBadges tags={selectedTags} />}
           <TagPlus aria-hidden="true" />
         </PopoverTrigger>
         <PopoverContent
           align="start"
           className="task-tag-popover"
-          aria-label="选择计划标签"
+          aria-label={`选择${label}`}
           initialFocus={searchRef}
         >
           <Command label="搜索标签" shouldFilter={false} loop>
@@ -129,7 +131,7 @@ export default function TaskTagPicker({
             <ScrollArea.Root>
               <ScrollArea.Viewport ref={viewportRef} className="task-tag-list">
                 <ScrollArea.Content style={{ minWidth: 0 }}>
-                  <Command.List label="计划标签">
+                  <Command.List label={label}>
                     <Command.Group className="task-tag-group">
                       {!tags.length && !term && (
                         <p className="task-tag-empty">暂无标签</p>
@@ -154,7 +156,7 @@ export default function TaskTagPicker({
                                 )
                               }
                             >
-                              <TaskTagDot color={tag.color} />
+                              <TagDot color={tag.color} />
                               <span className="min-w-0 flex-1 truncate">
                                 {tag.name}
                               </span>
@@ -184,7 +186,10 @@ export default function TaskTagPicker({
                         value="create-tag"
                         disabled={disabled}
                         onSelect={() =>
-                          setDraft({ name: createFromSearch ? term : "" })
+                          setDraft({
+                            scope,
+                            name: createFromSearch ? term : "",
+                          })
                         }
                       >
                         {createFromSearch ? (
@@ -203,9 +208,9 @@ export default function TaskTagPicker({
             </ScrollArea.Root>
           </Command>
           {draft && (
-            <TaskTagDialog
+            <TagDialog
               draft={draft}
-              saving={saving}
+              saving={disabled}
               finalFocus={searchRef}
               onClose={() => setDraft(null)}
               onSave={saveTag}

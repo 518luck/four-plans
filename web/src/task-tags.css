@@ -51,15 +51,17 @@
 }
 
 .task-tag-collection-heading {
-  flex: 0 1 17rem;
+  flex-wrap: wrap;
   min-height: 2rem;
   min-width: 0;
 }
 
-.task-tag-collection-heading h1 {
-  font-size: 18px;
-  font-weight: 650;
-  white-space: nowrap;
+.task-tag-collection-heading [aria-pressed="true"],
+.task-tag-dialog-body [aria-pressed="true"] {
+  color: var(--surface);
+  background: var(--foreground);
+  border-color: var(--foreground);
+  font-weight: 600;
 }
 
 .task-tag-collection-tools {

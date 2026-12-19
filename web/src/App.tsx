@@ -90,7 +90,7 @@ import {
   BUCKET_ORDER,
   PLAN_BUCKETS,
   type AccountUser,
-  type TaskTag,
+  type Tag,
 } from "../../shared/contracts";
 import AccountAvatar from "./AccountAvatar";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
@@ -119,7 +119,7 @@ import { DeferredSection, LoadFailure } from "./LazySection";
 import { BoardUpdates } from "./boardUpdates";
 import TaskRow from "./TaskRow";
 import { useTaskDrag } from "./useTaskDrag";
-import type { TaskTagDraft } from "./TaskTagDialog";
+import type { TagDraft } from "./TagDialog";
 import BoardChatInput from "./BoardChatInput";
 import StarSea from "./StarSea";
 import RecurringCutoffSettings from "./RecurringCutoffSettings";
@@ -182,7 +182,7 @@ function loadTaskEditor() {
   return import("./TaskEditor");
 }
 const TaskEditor = lazy(loadTaskEditor);
-const TaskTagManagement = lazy(() => import("./TaskTagManagement"));
+const TagManagement = lazy(() => import("./TagManagement"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
 const loadQuitPanel = () => import("./QuitSmokingPanel");
 const QuitSmokingPanel = lazy(loadQuitPanel);
@@ -942,23 +942,20 @@ export default function App() {
     }
   }
 
-  async function saveTaskTag(
-    { id, name, color, description }: TaskTagDraft,
+  async function saveTag(
+    { id, scope, name, color, description }: TagDraft,
     allowRename = false,
   ) {
     const generation = sessionGeneration.current;
     try {
-      const tag = await request<TaskTag>(
-        id ? `/api/task-tags/${id}` : "/api/task-tags",
-        {
-          method: id ? "PATCH" : "POST",
-          body: jsonBody(
-            id && !allowRename ? { color } : { name, color, description },
-          ),
-        },
-      );
+      const tag = await request<Tag>(id ? `/api/tags/${id}` : "/api/tags", {
+        method: id ? "PATCH" : "POST",
+        body: jsonBody(
+          id && !allowRename ? { color } : { scope, name, color, description },
+        ),
+      });
       if (generation === sessionGeneration.current) {
-        boardUpdates.current.setTaskTag(tag);
+        boardUpdates.current.setTag(tag);
         displayBoard();
         void loadBoardRef.current();
       }
@@ -1176,7 +1173,8 @@ export default function App() {
           : "持久目标已创建",
       ),
   };
-  const taskTagsById = new Map(board?.taskTags.map((tag) => [tag.id, tag]));
+  const planTags = board?.tags.filter((tag) => tag.scope === "plan") ?? [];
+  const tagsById = new Map(planTags.map((tag) => [tag.id, tag]));
   const todayTasks = currentBoard?.buckets.today || [];
   const todayFocus = todayTasks.find((task) => !task.done);
   const completedToday = todayTasks.filter((task) => task.done).length;
@@ -1190,7 +1188,7 @@ export default function App() {
         key={task.id}
         task={task}
         tags={task.tagIds
-          .map((id) => taskTagsById.get(id))
+          .map((id) => tagsById.get(id))
           .filter((tag) => tag !== undefined)}
         bucket={bucket}
         anchor={anchor}
@@ -1486,6 +1484,8 @@ export default function App() {
             {view === "diary" || view === "chat" ? null : view === "blog" ? (
               <DeferredSection key="blog" fallback={pageLoading}>
                 <BlogPage
+                  tags={board?.tags.filter((tag) => tag.scope === "blog")}
+                  onSaveTag={saveTag}
                   actionsContainer={pageActions}
                   navigationContainer={pageNavigation}
                   onUnauthorized={handleSessionExpired}
@@ -1558,17 +1558,18 @@ export default function App() {
               </DeferredSection>
             ) : view === "tags" ? (
               <DeferredSection key="tags" fallback={pageLoading}>
-                <TaskTagManagement
-                  tags={board?.taskTags}
-                  relations={board?.taskTagRelations}
+                <TagManagement
+                  tags={board?.tags}
+                  taskRelations={board?.taskTagRelations}
+                  blogRelations={board?.blogTagRelations}
                   offline={sync === "offline"}
                   busy={busy}
                   onRetry={() => void loadBoard()}
-                  onSave={(draft) => saveTaskTag(draft, true)}
+                  onSave={(draft) => saveTag(draft, true)}
                   onDelete={(ids) =>
                     mutate(
                       () =>
-                        request("/api/task-tags", {
+                        request("/api/tags", {
                           method: "DELETE",
                           body: jsonBody({ ids }),
                         }),
@@ -2027,10 +2028,10 @@ export default function App() {
             bucket={editor.bucket}
             anchor={anchor}
             fromReview={editor.fromReview}
-            tags={board?.taskTags ?? []}
+            tags={planTags}
             defaultReminderAdvance={board?.reminderSettings.defaultAdvance ?? 0}
             busy={busy}
-            onSaveTag={saveTaskTag}
+            onSaveTag={saveTag}
             onClose={() => setEditor(null)}
             onSave={(input) => {
               const task = editor.task;

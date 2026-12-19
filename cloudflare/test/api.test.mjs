@@ -191,13 +191,7 @@ test("the importance migration preserves existing focus and ordinary tasks", asy
             ('b',1,'重点计划','today','2026-10-13','2026-10-13','2026-10-13',1)`,
     )
     .run();
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0033_task_importance.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo();
   assert.deepEqual(
     (await f.board()).buckets.today.map(({ title, importance }) => [
       title,

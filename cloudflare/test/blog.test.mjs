@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { applyMigration, fixture } from "./fixture.mjs";
+import { fixture } from "./fixture.mjs";
+
+function articleVersion({ tagIds, ...version }) {
+  return version;
+}
 
 test("博客只对登录账号开放，升级后原有日记保持独立", async (t) => {
   const f = await fixture(t, {}, 63);
@@ -12,25 +15,7 @@ test("博客只对登录账号开放，升级后原有日记保持独立", async
     requestId: crypto.randomUUID().replaceAll("-", ""),
   });
   assert.equal(diary.status, 201, await diary.clone().text());
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0064_blog_posts.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  for (const file of [
-    "0065_blog_post_revisions",
-    "0066_blog_folders",
-    "0067_blog_subposts",
-  ])
-    await applyMigration(
-      f.db,
-      await readFile(
-        new URL("../migrations/" + file + ".sql", import.meta.url),
-        "utf8",
-      ),
-    );
+  await f.migrateTo();
   const posts = await (await f.send("GET", "/api/blog")).json();
   assert.equal(posts.length, 3);
   assert.match(posts[0].title, /Tool/);
@@ -118,15 +103,16 @@ test("升级以原文章版本建立快照，首次保存保留原文", async (t
   await f.setup();
   await f.db.prepare("UPDATE blog_posts SET version=50 WHERE id=1").run();
   const url = "/api/blog/1";
-  const original = await (await f.send("GET", url)).json();
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0065_blog_post_revisions.sql", import.meta.url),
-      "utf8",
-    ),
-  );
-  assert.deepEqual(await (await f.send("GET", url)).json(), original);
+  const original = await f.db
+    .prepare(
+      "SELECT id, title, content, version, updated_at AS updatedAt FROM blog_posts WHERE id=1",
+    )
+    .first();
+  await f.migrateTo();
+  assert.deepEqual(await (await f.send("GET", url)).json(), {
+    ...original,
+    tagIds: [],
+  });
   const saved = await (
     await f.send("PUT", url, {
       title: "新标题",
@@ -147,7 +133,7 @@ test("升级以原文章版本建立快照，首次保存保留原文", async (t
   );
   assert.deepEqual(
     await (await f.send("GET", url + "/revisions/51")).json(),
-    saved,
+    articleVersion(saved),
   );
   assert.equal((await f.send("GET", url + "/revisions/49")).status, 404);
 });
@@ -190,7 +176,7 @@ test("博客每 50 版存一次快照，跨快照还原标题和 Markdown，重�
   for (const version of [1, 2, 49, 50, 51, 52]) {
     assert.deepEqual(
       await (await f.send("GET", history + "/" + version)).json(),
-      versions[version - 1],
+      articleVersion(versions[version - 1]),
     );
   }
   const latest = versions.at(-1);
@@ -218,10 +204,13 @@ test("博客每 50 版存一次快照，跨快照还原标题和 Markdown，重�
       updatedAt,
     })),
   );
-  assert.deepEqual(await (await f.send("GET", history + "/52")).json(), latest);
+  assert.deepEqual(
+    await (await f.send("GET", history + "/52")).json(),
+    articleVersion(latest),
+  );
   assert.deepEqual(
     await (await f.send("GET", history + "/53")).json(),
-    restored,
+    articleVersion(restored),
   );
   assert.equal((await f.send("GET", history + "/54")).status, 404);
   assert.equal((await f.send("DELETE", url, { version: 53 })).status, 204);
@@ -242,7 +231,7 @@ test("两个窗口同时修改同一版只有一条新历史，与保存结果�
   const saved = await responses.find((r) => r.ok).json();
   assert.deepEqual(
     await (await f.send("GET", url + "/revisions/2")).json(),
-    saved,
+    articleVersion(saved),
   );
   assert.deepEqual(await (await f.send("GET", url)).json(), saved);
 });
@@ -308,19 +297,14 @@ test("升级保留原文件夹与历史，文章可跨层移动，不能形成�
     .prepare("UPDATE blog_posts SET folder_id=? WHERE id=1")
     .bind(folder.id)
     .run();
-  const original = await send("GET", root);
+  const original = await send("GET", root + "/revisions/1");
+  await f.migrateTo();
+  assert.deepEqual(await send("GET", root), { ...original, tagIds: [] });
   const edited = await send("PUT", root, {
     title: "主题文章",
     content: "正文",
     version: 1,
   });
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0067_blog_subposts.sql", import.meta.url),
-      "utf8",
-    ),
-  );
   const summary = async (id) =>
     (await send("GET", path)).find((p) => p.id === id);
   assert.equal((await summary(1)).folderId, folder.id);
@@ -432,11 +416,125 @@ test("删除只覆盖已确认的整棵文章树和历史，遗漏、移入移�
   assert.deepEqual(await send("GET", path + "/" + sibling.id), sibling);
   assert.deepEqual(
     await send("GET", path + "/" + sibling.id + "/revisions/1"),
-    sibling,
+    articleVersion(sibling),
   );
   assert.deepEqual((await send("GET", path)).map((p) => p.id).sort(), [
     2,
     3,
     sibling.id,
   ]);
+});
+
+test("博客和计划分别校验标签，列表和编辑页共用关联，标签独立于正文历史", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const send = blogClient(f);
+  const tag = (scope, name) =>
+    send("POST", "/api/tags", { scope, name, color: "#123abc" }, 201);
+  const plan = await tag("plan", "学习");
+  const first = await tag("blog", "学习");
+  const other = await tag("blog", "读书");
+  const draft = { title: "读书笔记", content: "书中的例子" };
+  const task = { bucket: "today", date: "2026-10-13", title: "今日阅读" };
+  await send("POST", "/api/tasks", { ...task, tagIds: [first.id] }, 400);
+  const createdTask = await send(
+    "POST",
+    "/api/tasks",
+    { ...task, tagIds: [plan.id] },
+    201,
+  );
+  await send(
+    "PATCH",
+    "/api/tasks/" + createdTask.id,
+    { version: 1, tagIds: [first.id] },
+    400,
+  );
+  for (const tagIds of [
+    null,
+    "x",
+    [1],
+    ["missing"],
+    [plan.id],
+    [plan.id, first.id],
+  ])
+    await send("POST", "/api/blog", { ...draft, tagIds }, 400);
+  const article = await send(
+    "POST",
+    "/api/blog",
+    {
+      ...draft,
+      parentId: 1,
+      tagIds: [first.id, other.id, first.id],
+    },
+    201,
+  );
+  const path = "/api/blog/" + article.id;
+  const search = "/api/blog?q=" + encodeURIComponent("书中的例子");
+  const load = () => send("GET", path);
+  const changes = () => send("GET", path + "/revisions");
+  const relations = () => send("GET", "/api/board?tagRelations=1");
+  const original = await changes();
+  assert.deepEqual(article.tagIds, [first.id, other.id]);
+  assert.deepEqual(await load(), article);
+  assert.deepEqual((await send("GET", search))[0].tagIds, article.tagIds);
+  assert.equal((await f.board()).blogTagRelations, undefined);
+  assert.deepEqual((await relations()).blogTagRelations, [
+    {
+      id: article.id,
+      title: article.title,
+      updatedAt: article.updatedAt,
+      tagIds: article.tagIds,
+    },
+  ]);
+  await send(
+    "PATCH",
+    "/api/tags/" + first.id,
+    { scope: "plan", name: "改分类" },
+    409,
+  );
+  await send("PATCH", "/api/tags/" + first.id, {
+    name: "阅读笔记",
+    color: "#12FBC1",
+  });
+  assert.equal(
+    (await f.board()).tags.find((t) => t.id === first.id).color,
+    "#12fbc1",
+  );
+  assert.deepEqual(await load(), article);
+  await send("PUT", path, { ...draft, version: 1, tagIds: [plan.id] }, 400);
+  await send("PUT", path, { ...draft, version: 1, tagIds: [other.id] });
+  assert.deepEqual(await load(), { ...article, tagIds: [other.id] });
+  await send("PATCH", path, { folderId: null }, 204);
+  assert.deepEqual((await load()).tagIds, [other.id]);
+  await f.now("2026-10-13T01:01:00Z");
+  const cleared = await send("PUT", path, { ...draft, version: 1, tagIds: [] });
+  assert.deepEqual(cleared, { ...article, tagIds: [] });
+  assert.deepEqual(await changes(), original);
+  assert.deepEqual((await relations()).blogTagRelations, []);
+  const edited = await send("PUT", path, {
+    ...draft,
+    version: 1,
+    content: "新正文",
+    tagIds: [first.id, other.id],
+  });
+  assert.equal(edited.version, 2);
+  assert.deepEqual(edited.tagIds, article.tagIds);
+  await send("PUT", path, { ...draft, version: 1, tagIds: [] }, 409);
+  const restored = await send("PUT", path, { ...draft, version: 2 });
+  assert.deepEqual(restored.tagIds, article.tagIds);
+  assert.equal(restored.version, 3);
+  assert.deepEqual(
+    await send("GET", path + "/revisions/1"),
+    articleVersion(article),
+  );
+  const beforeDelete = await changes();
+  await send("DELETE", "/api/tags", { ids: [plan.id, first.id] }, 204);
+  assert.deepEqual(await load(), { ...restored, tagIds: [other.id] });
+  assert.deepEqual(await changes(), beforeDelete);
+  assert.deepEqual((await f.board()).buckets.today[0].tagIds, []);
+  assert.deepEqual((await relations()).blogTagRelations[0].tagIds, [other.id]);
+  await send("DELETE", "/api/tags/" + other.id, undefined, 204);
+  assert.deepEqual(await load(), { ...restored, tagIds: [] });
+  assert.deepEqual((await relations()).blogTagRelations, []);
+  await send("DELETE", path, { version: restored.version }, 204);
 });

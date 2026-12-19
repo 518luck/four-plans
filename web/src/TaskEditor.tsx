@@ -17,13 +17,14 @@ import {
   PLAN_BUCKETS,
   TASK_TITLE_LIMIT,
   TASK_NOTES_LIMIT,
-  type TaskTag,
+  type Tag,
 } from "../../shared/contracts";
 import type { Bucket, Task } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import LazyDatePicker from "./LazyDatePicker";
-import type { TaskTagDraft } from "./TaskTagDialog";
-import TaskTagPicker from "./TaskTagPicker";
+import type { TagDraft } from "./TagDialog";
+import TagPicker from "./TagPicker";
+import { tagsChanged } from "./tags";
 import TaskImportancePicker from "./TaskImportancePicker";
 import { joinTaskMarkdown, splitTaskMarkdown } from "./taskMarkdown";
 import LazyMarkdownEditor from "./LazyMarkdownEditor";
@@ -60,11 +61,11 @@ export default function TaskEditor({
   anchor: string;
   fromReview?: boolean;
   defaultReminderAdvance: number;
-  tags: TaskTag[];
+  tags: Tag[];
   busy: boolean;
   onClose: () => void;
   onSave: (input: TaskInput) => Promise<boolean>;
-  onSaveTag: (draft: TaskTagDraft) => Promise<TaskTag>;
+  onSaveTag: (draft: TagDraft) => Promise<Tag>;
 }) {
   const [date] = useState(task?.date ?? anchor);
   const [initialMarkdown] = useState(() =>
@@ -110,12 +111,10 @@ export default function TaskEditor({
   const feedback = validationError || (saveError ? "计划未保存，请重试。" : "");
   const closeError = title ? validationError : "请在第一行填写计划标题。";
   const closeLabel = saving ? "正在保存计划" : "关闭编辑";
-  const tagsChanged =
-    tagIds.length !== initialTagIds.length ||
-    !tagIds.every((id) => initialTagIds.includes(id));
+  const changedTags = tagsChanged(initialTagIds, tagIds);
   const dirty =
     markdown !== initialMarkdown ||
-    tagsChanged ||
+    changedTags ||
     importance !== initialImportance ||
     hasReminder !== Boolean(task?.reminderTime) ||
     (hasReminder &&
@@ -130,7 +129,7 @@ export default function TaskEditor({
     else void saveAndClose();
   }
 
-  async function saveTag(draft: TaskTagDraft) {
+  async function saveTag(draft: TagDraft) {
     setSavingTag(true);
     try {
       return await onSaveTag(draft);
@@ -152,7 +151,7 @@ export default function TaskEditor({
         reminderDate: hasReminder ? reminder.slice(0, 10) : "",
         reminderTime: hasReminder ? reminder.slice(11) : "",
         reminderAdvance: hasReminder ? reminderAdvance : 0,
-        ...(tagsChanged ? { tagIds } : {}),
+        ...(changedTags ? { tagIds } : {}),
       });
       if (saved) onClose();
       else setSaveError(true);
@@ -186,11 +185,11 @@ export default function TaskEditor({
               {fromReview ? "编辑计划" : PLAN_BUCKETS[bucket].name}
             </DialogTitle>
           </header>
-          <TaskTagPicker
+          <TagPicker
+            scope="plan"
             tags={tags}
             value={tagIds}
             disabled={locked}
-            saving={savingTag}
             onChange={setTagIds}
             onSaveTag={saveTag}
           />

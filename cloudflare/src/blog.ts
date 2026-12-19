@@ -3,41 +3,59 @@ import {
   BLOG_CONTENT_LIMIT,
   type BlogFolder,
   type BlogPost,
+  type BlogPostVersion,
   type BlogRevision,
   type BlogSummary,
+  type BlogTagRelation,
 } from "../../shared/contracts";
 import { applyEdits, edits } from "../../shared/blogDiff";
 import { input } from "./auth";
 import { bad, HttpError, integer, text } from "./domain";
+import { validateTagIds } from "./tags";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
-const fields = "id, title, content, updated_at AS updatedAt, version";
+type TaggedRow<T> = Omit<T, "tagIds"> & { tag_ids: string };
+const fields = "id, title, content, updated_at AS updatedAt, version, tag_ids";
 const postTree = `WITH RECURSIVE subtree(id, version) AS (
   SELECT id, version FROM blog_posts WHERE id=?1
   UNION ALL
   SELECT p.id, p.version FROM blog_posts p JOIN subtree s ON p.parent_id=s.id
 )`;
 
+function withTags<T extends { tag_ids: string }>({ tag_ids, ...rest }: T) {
+  return { ...rest, tagIds: JSON.parse(tag_ids) as string[] };
+}
+
+export async function listBlogTagRelations(db: DB): Promise<BlogTagRelation[]> {
+  const { results } = await db
+    .prepare(
+      `SELECT id, title, updated_at AS updatedAt, tag_ids
+       FROM blog_posts WHERE tag_ids <> '[]' ORDER BY updated_at DESC, id DESC`,
+    )
+    .all<TaggedRow<BlogTagRelation>>();
+  return results.map(withTags);
+}
+
 export async function listBlogPosts(db: DB, query: string) {
   const { results } = await db
     .prepare(
-      `SELECT id, title, version, folder_id AS folderId, parent_id AS parentId,
+      `SELECT id, title, version, tag_ids, folder_id AS folderId, parent_id AS parentId,
        substr(content, 1, 200) AS excerpt, updated_at AS updatedAt
      FROM blog_posts WHERE instr(lower(title),lower(?1)) OR instr(lower(content),lower(?1))
      ORDER BY updated_at DESC, id DESC`,
     )
     .bind(query.trim())
-    .all<BlogSummary>();
-  return results;
+    .all<TaggedRow<BlogSummary>>();
+  return results.map(withTags);
 }
 
 export async function loadBlogPost(db: DB, id: number) {
   const post = await db
     .prepare(`SELECT ${fields} FROM blog_posts WHERE id=?`)
     .bind(id)
-    .first<BlogPost>();
+    .first<TaggedRow<BlogPost>>();
   if (!post) throw new HttpError(404, "文章不存在", "not_found");
-  return post;
+  return withTags(post);
 }
 
 function conflict(): never {
@@ -53,8 +71,8 @@ export async function writeBlogPost(
   const body = await input(
     request,
     id
-      ? ["title", "content", "version"]
-      : ["title", "content", "folderId", "parentId"],
+      ? ["title", "content", "version", "tagIds"]
+      : ["title", "content", "folderId", "parentId", "tagIds"],
     256 * 1024,
   );
   const title = text(body.title).trim();
@@ -65,13 +83,16 @@ export async function writeBlogPost(
     bad(`正文需填写 1 至 ${BLOG_CONTENT_LIMIT} 个字`);
   if (!id) {
     const { folder, parent } = await postLocation(db, body);
-    return db
+    const ids = await validateTagIds(db, "blog", body.tagIds);
+    const post = await db
       .prepare(
-        `INSERT INTO blog_posts (title, content, updated_at, folder_id, parent_id)
-         VALUES (?, ?, ?, ?, ?) RETURNING ${fields}`,
+        `INSERT INTO blog_posts (title, content, updated_at, folder_id, parent_id, tag_ids)
+         VALUES (?, ?, ?, ?, ?, ?) RETURNING ${fields}`,
       )
-      .bind(title, content, stamp, folder, parent)
-      .first<BlogPost>();
+      .bind(title, content, stamp, folder, parent, JSON.stringify(ids))
+      .first<TaggedRow<BlogPost>>();
+    if (!post) throw new HttpError(500, "文章未保存");
+    return withTags(post);
   }
 
   const version = integer(body.version);
@@ -81,10 +102,23 @@ export async function writeBlogPost(
        FROM blog_posts WHERE id=?1 AND version=?2`,
     )
     .bind(id, version)
-    .first<BlogPost & { firstVersion: number }>();
+    .first<TaggedRow<BlogPost> & { firstVersion: number }>();
   if (!row) return conflict();
   const { firstVersion, ...current } = row;
-  if (title === current.title && content === current.content) return current;
+  const tags =
+    body.tagIds === undefined
+      ? null
+      : JSON.stringify(await validateTagIds(db, "blog", body.tagIds));
+  // Tags, like folders, do not create a new version of the article text.
+  if (title === current.title && content === current.content) {
+    if (tags === null || tags === current.tag_ids) return withTags(current);
+    const result = await db
+      .prepare("UPDATE blog_posts SET tag_ids=? WHERE id=? AND version=?")
+      .bind(tags, id, version)
+      .run();
+    if (!result.meta.changes) return conflict();
+    return withTags({ ...current, tag_ids: tags });
+  }
 
   const snapshot = (version + 1 - firstVersion) % 50 === 0;
   const payload = snapshot
@@ -92,7 +126,7 @@ export async function writeBlogPost(
     : [edits(current.title, title), edits(current.content, content)];
   // Both statements must match the same original version, even if another
   // window saved between the read and the start of this batch.
-  const [, saved] = await db.batch<BlogPost>([
+  const [, saved] = await db.batch<TaggedRow<BlogPost>>([
     db
       .prepare(
         `INSERT INTO blog_post_revisions (post_id, version, updated_at, snapshot, payload)
@@ -101,12 +135,12 @@ export async function writeBlogPost(
       .bind(stamp, Number(snapshot), JSON.stringify(payload), id, version),
     db
       .prepare(
-        `UPDATE blog_posts SET title=?, content=?, updated_at=?, version=version+1
+        `UPDATE blog_posts SET title=?, content=?, updated_at=?, tag_ids=COALESCE(?,tag_ids), version=version+1
        WHERE id=? AND version=? RETURNING ${fields}`,
       )
-      .bind(title, content, stamp, id, version),
+      .bind(title, content, stamp, tags, id, version),
   ]);
-  return saved.results[0] ?? conflict();
+  return saved.results[0] ? withTags(saved.results[0]) : conflict();
 }
 
 export async function listBlogRevisions(db: DB, id: number) {
@@ -125,7 +159,7 @@ export async function loadBlogRevision(
   db: DB,
   id: number,
   version: number,
-): Promise<BlogPost> {
+): Promise<BlogPostVersion> {
   const { results } = await db
     .prepare(
       `SELECT version, updated_at AS updatedAt, snapshot, payload

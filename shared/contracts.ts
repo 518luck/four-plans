@@ -13,13 +13,15 @@ export type Bucket = keyof typeof PLAN_BUCKETS;
 export const BUCKET_ORDER = Object.keys(PLAN_BUCKETS) as readonly Bucket[];
 export const TASK_TITLE_LIMIT = 160;
 export const TASK_NOTES_LIMIT = 1000;
-export const TASK_TAG_NAME_LIMIT = 40;
+export const TAG_NAME_LIMIT = 40;
 export const RECURRING_MAX_DAYS = 3651;
 export const TASK_IMPORTANCE_LEVELS = [1, 2, 3, 4, 5] as const;
 export type TaskImportance = (typeof TASK_IMPORTANCE_LEVELS)[number];
 export const DEFAULT_TASK_IMPORTANCE = 1;
-export interface TaskTag {
+export type TagScope = "plan" | "blog";
+export interface Tag {
   id: string;
+  scope: TagScope;
   name: string;
   color: string;
   description: string;
@@ -92,8 +94,9 @@ export interface Board {
   buckets: Record<Bucket, Task[]>;
   trash: Task[];
   shelved: Task[];
-  taskTags: TaskTag[];
+  tags: Tag[];
   taskTagRelations?: TaskTagRelation[];
+  blogTagRelations?: BlogTagRelation[];
   syncedAt: string;
   statistics: PlanStatistics;
   recurringPlans: RecurringPlan[];
@@ -331,7 +334,7 @@ export type AiChatSpace = "chat" | "mascot";
 export const BLOG_TITLE_LIMIT = 120;
 export const BLOG_CONTENT_LIMIT = 32000;
 
-export interface BlogPost {
+export interface BlogPostVersion {
   id: number;
   title: string;
   content: string;
@@ -339,6 +342,14 @@ export interface BlogPost {
   version: number;
 }
 
+export interface BlogPost extends BlogPostVersion {
+  tagIds: string[];
+}
+
+export type BlogTagRelation = Pick<
+  BlogPost,
+  "id" | "title" | "updatedAt" | "tagIds"
+>;
 export type BlogRevision = Pick<BlogPost, "version" | "updatedAt">;
 
 export interface BlogFolder {

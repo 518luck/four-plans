@@ -21,24 +21,29 @@ import {
   InputGroupButton,
   InputGroupInput,
 } from "@/components/ui/input-group";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { cn } from "cn";
 import {
+  BookOpen,
   Pencil,
   Plus,
   Search,
-  Tag,
+  Tag as TagIcon,
   Tags,
   Trash2,
   WifiOff,
   X,
 } from "lucide-react";
 import { useMemo, useRef, useState, type CSSProperties } from "react";
-import type { TaskTag, TaskTagRelation } from "../../shared/contracts";
+import { groupTagRelations, tagScopeLabels } from "./tags";
+import type {
+  BlogTagRelation,
+  Tag,
+  TagScope,
+  TaskTagRelation,
+} from "../../shared/contracts";
 import ConfirmDialog from "./ConfirmDialog";
-import TaskTagDialog, {
-  type TaskTagDialogDraft,
-  type TaskTagDraft,
-} from "./TaskTagDialog";
+import TagDialog, { type TagDialogDraft, type TagDraft } from "./TagDialog";
 import "./task-tags.css";
 
 const planStatus = {
@@ -54,59 +59,55 @@ const creationTime = new Intl.DateTimeFormat("zh-CN", {
   hourCycle: "h23",
 });
 
-export default function TaskTagManagement({
+export default function TagManagement({
   tags,
-  relations,
+  taskRelations,
+  blogRelations,
   offline,
   busy,
   onRetry,
   onSave,
   onDelete,
 }: {
-  tags?: TaskTag[];
-  relations?: TaskTagRelation[];
+  tags?: Tag[];
+  taskRelations?: TaskTagRelation[];
+  blogRelations?: BlogTagRelation[];
   offline: boolean;
   busy: boolean;
   onRetry: () => void;
-  onSave: (draft: TaskTagDraft) => Promise<TaskTag>;
+  onSave: (draft: TagDraft) => Promise<Tag>;
   onDelete: (ids: string[]) => Promise<boolean>;
 }) {
+  const [scope, setScope] = useState<TagScope | "all">("all");
   const [search, setSearch] = useState("");
-  const [draft, setDraft] = useState<TaskTagDialogDraft | null>(null);
-  const [deleting, setDeleting] = useState<TaskTag[]>([]);
+  const [draft, setDraft] = useState<TagDialogDraft | null>(null);
+  const [deleting, setDeleting] = useState<Tag[]>([]);
   const [selection, setSelection] = useState<Set<string> | null>(null);
   const [openTagId, setOpenTagId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const detailTrigger = useRef<HTMLButtonElement>(null);
   const query = search.trim().toLowerCase();
+  const scoped =
+    scope === "all" ? tags : tags?.filter((tag) => tag.scope === scope);
   const matches =
-    tags?.filter((tag) => tag.name.toLowerCase().includes(query)) ?? [];
-  const selectedTags = tags?.filter((tag) => selection?.has(tag.id)) ?? [];
+    scoped?.filter((tag) => tag.name.toLowerCase().includes(query)) ?? [];
+  const selectedTags = scoped?.filter((tag) => selection?.has(tag.id)) ?? [];
   const selecting = selection !== null;
   const allMatchesSelected =
     matches.length > 0 && matches.every((tag) => selection?.has(tag.id));
   const openTag = tags?.find((tag) => tag.id === openTagId);
   const locked = busy || saving;
   const unavailable = !tags && offline;
-  const relationsByTag = useMemo(() => {
-    const groups = new Map<string, TaskTagRelation[]>();
-    for (const plan of relations ?? []) {
-      for (const id of plan.tagIds) {
-        const plans = groups.get(id);
-        if (plans) plans.push(plan);
-        else groups.set(id, [plan]);
-      }
-    }
-    return groups;
-  }, [relations]);
-  const linkedPlans = useMemo(
+  const relationsByTag = useMemo(
     () =>
-      [...(relationsByTag.get(openTagId ?? "") ?? [])].sort((a, b) =>
-        b.date.localeCompare(a.date),
-      ),
-    [relationsByTag, openTagId],
+      taskRelations && blogRelations
+        ? groupTagRelations(taskRelations, blogRelations)
+        : undefined,
+    [taskRelations, blogRelations],
   );
+  const linked = relationsByTag?.get(openTagId ?? "") ?? [];
+  const relationLabel = openTag?.scope === "blog" ? "关联文章" : "关联计划";
   const relationsStatus = offline ? (
     <Button
       className="self-start"
@@ -114,15 +115,15 @@ export default function TaskTagManagement({
       variant="outline"
       onClick={onRetry}
     >
-      重试加载关联计划
+      重试加载关联内容
     </Button>
   ) : (
     <span className="text-sm text-muted-foreground" role="status">
-      正在读取关联计划…
+      正在读取关联内容…
     </span>
   );
 
-  function select(items: TaskTag[], checked: boolean) {
+  function select(items: Tag[], checked: boolean) {
     setSelection((current) => {
       const next = new Set(current);
       for (const tag of items) {
@@ -133,11 +134,12 @@ export default function TaskTagManagement({
     });
   }
 
-  async function save(input: TaskTagDraft) {
+  async function save(input: TagDraft) {
     setSaving(true);
     try {
       await onSave(input);
-      if (!input.id) setSearch("");
+      if (!input.id || input.scope !== draft?.scope) setSearch("");
+      if (scope !== "all") setScope(input.scope);
       setDraft(null);
     } finally {
       setSaving(false);
@@ -152,8 +154,27 @@ export default function TaskTagManagement({
       >
         <header className="task-tag-collection-toolbar">
           <div className="task-tag-collection-heading">
-            <h1 id="task-tag-list-heading">全部标签</h1>
-            {tags && (
+            <h1 id="task-tag-list-heading" className="sr-only">
+              标签管理
+            </h1>
+            <ToggleGroup
+              aria-label="按分类筛选标签"
+              variant="outline"
+              spacing={0}
+              value={[scope]}
+              disabled={locked}
+              onValueChange={([next]) => {
+                if (next === "all" || next === "plan" || next === "blog") {
+                  setScope(next);
+                  setSelection(null);
+                }
+              }}
+            >
+              <ToggleGroupItem value="all">全部标签</ToggleGroupItem>
+              <ToggleGroupItem value="plan">计划</ToggleGroupItem>
+              <ToggleGroupItem value="blog">博客</ToggleGroupItem>
+            </ToggleGroup>
+            {scoped && (
               <Badge
                 variant="outline"
                 role="status"
@@ -161,14 +182,14 @@ export default function TaskTagManagement({
               >
                 <span aria-hidden="true">
                   {selecting
-                    ? `已选 ${selectedTags.length} / ${tags.length}`
+                    ? `已选 ${selectedTags.length} / ${scoped.length}`
                     : query
-                      ? `${matches.length} / ${tags.length}`
-                      : tags.length}
+                      ? `${matches.length} / ${scoped.length}`
+                      : scoped.length}
                 </span>
                 <span className="sr-only">
                   {selecting && `已选 ${selectedTags.length} 个，`}
-                  {query && `找到 ${matches.length} 个，`}共 {tags.length}{" "}
+                  {query && `找到 ${matches.length} 个，`}共 {scoped.length}{" "}
                   个标签
                 </span>
               </Badge>
@@ -219,7 +240,7 @@ export default function TaskTagManagement({
               type="button"
               variant="outline"
               className="min-w-20"
-              disabled={locked || (!selecting && !tags?.length)}
+              disabled={locked || (!selecting && !scoped?.length)}
               onClick={() => setSelection(selecting ? null : new Set())}
             >
               {selecting ? "退出多选" : "多选"}
@@ -238,7 +259,12 @@ export default function TaskTagManagement({
               <Button
                 type="button"
                 disabled={locked}
-                onClick={() => setDraft({ name: "" })}
+                onClick={() =>
+                  setDraft({
+                    name: "",
+                    scope: scope === "blog" ? "blog" : "plan",
+                  })
+                }
               >
                 <Plus data-icon="inline-start" aria-hidden="true" />
                 新建标签
@@ -252,20 +278,22 @@ export default function TaskTagManagement({
           <Empty className="task-tag-collection-empty">
             <EmptyHeader role="status">
               <EmptyMedia variant="icon">
-                {!tags ? (
+                {!scoped ? (
                   <WifiOff aria-hidden="true" />
-                ) : tags.length ? (
+                ) : scoped.length ? (
                   <Search aria-hidden="true" />
                 ) : (
                   <Tags aria-hidden="true" />
                 )}
               </EmptyMedia>
               <EmptyTitle>
-                {!tags
+                {!scoped
                   ? "暂时无法读取标签"
-                  : tags.length
+                  : scoped.length
                     ? "没有匹配的标签"
-                    : "还没有标签"}
+                    : scope === "all"
+                      ? "还没有标签"
+                      : `还没有${tagScopeLabels[scope]}标签`}
               </EmptyTitle>
             </EmptyHeader>
             {unavailable && (
@@ -289,7 +317,7 @@ export default function TaskTagManagement({
                 {selecting && (
                   <span className="task-tag-glyph">
                     <Checkbox
-                      aria-label={`选择标签：${tag.name}`}
+                      aria-label={`选择${tagScopeLabels[tag.scope]}标签：${tag.name}`}
                       checked={selection.has(tag.id)}
                       disabled={locked}
                       onCheckedChange={(checked) => select([tag], checked)}
@@ -309,17 +337,17 @@ export default function TaskTagManagement({
                 >
                   {!selecting && (
                     <span className="task-tag-glyph" aria-hidden="true">
-                      <Tag />
+                      {tag.scope === "blog" ? <BookOpen /> : <TagIcon />}
                     </span>
                   )}
                   <span className="flex min-w-0 flex-col gap-1">
                     <span className="sr-only">查看标签详情：</span>
                     <span className="task-tag-card-name">{tag.name}</span>
-                    {relations && (
-                      <span className="text-xs text-muted-foreground">
-                        {relationsByTag.get(tag.id)?.length ?? 0} 项关联计划
-                      </span>
-                    )}
+                    <span className="text-xs text-muted-foreground">
+                      {tagScopeLabels[tag.scope]}
+                      {relationsByTag &&
+                        ` · ${relationsByTag.get(tag.id)?.length ?? 0} ${tag.scope === "blog" ? "篇文章" : "项计划"}`}
+                    </span>
                   </span>
                 </Button>
                 <div className="task-tag-card-actions" inert={selecting}>
@@ -327,7 +355,7 @@ export default function TaskTagManagement({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`编辑标签：${tag.name}`}
+                    aria-label={`编辑${tagScopeLabels[tag.scope]}标签：${tag.name}`}
                     title="编辑标签"
                     disabled={locked}
                     onClick={() => setDraft(tag)}
@@ -338,7 +366,7 @@ export default function TaskTagManagement({
                     type="button"
                     variant="ghost"
                     size="icon-sm"
-                    aria-label={`删除标签：${tag.name}`}
+                    aria-label={`删除${tagScopeLabels[tag.scope]}标签：${tag.name}`}
                     title="删除标签"
                     disabled={locked}
                     onClick={() => setDeleting([tag])}
@@ -350,7 +378,7 @@ export default function TaskTagManagement({
             ))}
           </ul>
         )}
-        {matches.length > 0 && !relations && !openTag && relationsStatus}
+        {matches.length > 0 && !relationsByTag && !openTag && relationsStatus}
       </section>
       {openTag && (
         <Dialog
@@ -365,7 +393,7 @@ export default function TaskTagManagement({
           >
             <DialogHeader>
               <DialogTitle className="wrap-anywhere pr-8">
-                「{openTag.name}」详情
+                「{openTag.name}」{tagScopeLabels[openTag.scope]}标签详情
               </DialogTitle>
             </DialogHeader>
             <dl className="flex flex-col gap-4">
@@ -389,43 +417,54 @@ export default function TaskTagManagement({
               </div>
             </dl>
             <section className="flex flex-col gap-2">
-              <h2 className="text-sm font-medium">关联计划</h2>
-              {!relations ? (
+              <h2 className="text-sm font-medium">{relationLabel}</h2>
+              {!relationsByTag ? (
                 relationsStatus
-              ) : linkedPlans.length ? (
+              ) : linked.length ? (
                 <ul
                   className="divide-y divide-border"
-                  aria-label="关联计划列表"
+                  aria-label={`${relationLabel}列表`}
                 >
-                  {linkedPlans.map((plan) => (
+                  {linked.map((item) => (
                     <li
-                      key={plan.id}
+                      key={item.id}
                       className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2"
                     >
                       <span className="min-w-0 flex-1 wrap-anywhere">
-                        {plan.title}
+                        {item.title}
                       </span>
                       <span className="flex items-center gap-2 text-xs text-muted-foreground">
-                        <time dateTime={plan.date}>{plan.date}</time>
-                        <Badge variant="outline">
-                          {planStatus[plan.status]}
-                        </Badge>
+                        {"status" in item ? (
+                          <>
+                            <time dateTime={item.date}>{item.date}</time>
+                            <Badge variant="outline">
+                              {planStatus[item.status]}
+                            </Badge>
+                          </>
+                        ) : (
+                          <time dateTime={item.updatedAt}>
+                            {creationTime.format(new Date(item.updatedAt))}
+                          </time>
+                        )}
                       </span>
                     </li>
                   ))}
                 </ul>
               ) : (
-                <p className="text-sm text-muted-foreground">还没有关联计划</p>
+                <p className="text-sm text-muted-foreground">
+                  还没有{relationLabel}
+                </p>
               )}
             </section>
           </DialogContent>
         </Dialog>
       )}
       {draft && (
-        <TaskTagDialog
+        <TagDialog
           draft={draft}
           finalFocus={searchInput}
           allowRename
+          linked={!!draft.id && relationsByTag?.has(draft.id)}
           saving={locked}
           onClose={() => setDraft(null)}
           onSave={save}
@@ -435,10 +474,16 @@ export default function TaskTagManagement({
         <ConfirmDialog
           title={
             deleting.length === 1
-              ? `删除「${deleting[0].name}」？`
+              ? `删除${tagScopeLabels[deleting[0].scope]}标签「${deleting[0].name}」？`
               : `删除选中的 ${deleting.length} 个标签？`
           }
-          description="关联计划会保留。"
+          description={
+            deleting.every((tag) => tag.scope === "plan")
+              ? "关联计划会保留。"
+              : deleting.every((tag) => tag.scope === "blog")
+                ? "关联文章会保留。"
+                : "关联计划和文章都会保留。"
+          }
           action="删除标签"
           busy={locked}
           onCancel={() => setDeleting([])}

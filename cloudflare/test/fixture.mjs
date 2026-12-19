@@ -49,8 +49,14 @@ export async function fixture(
     await rm(persist, { recursive: true, force: true });
   });
   let db = await mf.getD1Database("DB");
-  for (const migration of migrations.slice(0, migrationCount))
-    await applyMigration(db, migration);
+  let applied = 0;
+  async function migrateTo(target = migrations.length) {
+    for (const migration of migrations.slice(applied, target)) {
+      await applyMigration(db, migration);
+      applied++;
+    }
+  }
+  await migrateTo(migrationCount);
   let cookie = "";
   const send = async (method, url, body, extraHeaders = {}) => {
     const response = await mf.dispatchFetch(origin + url, {
@@ -99,6 +105,7 @@ export async function fixture(
   };
   return {
     mf,
+    migrateTo,
     get db() {
       return db;
     },

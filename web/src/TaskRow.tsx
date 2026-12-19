@@ -19,19 +19,14 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Spinner } from "@/components/ui/spinner";
 import { Checkbox } from "@/components/ui/checkbox";
-import type {
-  Bucket,
-  Task,
-  TaskImportance,
-  TaskTag,
-} from "../../shared/contracts";
+import type { Bucket, Task, TaskImportance, Tag } from "../../shared/contracts";
 import { addDays } from "../../shared/planDates.mts";
 import { dateLabel, timeLabel } from "./dateLabels";
 import { Pencil } from "./icons";
 import TaskDeadlinePopover from "./TaskDeadlinePopover";
 import TaskImportancePicker from "./TaskImportancePicker";
 import TaskNotePreview from "./TaskNotePreview";
-import { TaskTagBadge } from "./TaskTagBadge";
+import { TagBadge } from "./TagBadge";
 
 function scheduledDateLabel(date: string, anchor: string) {
   if (date === addDays(anchor, 1)) return "明天";
@@ -59,7 +54,7 @@ export default function TaskRow({
   onPointerCancel,
 }: {
   task: Task;
-  tags: TaskTag[];
+  tags: Tag[];
   bucket: Bucket;
   anchor: string;
   busy: boolean;
@@ -135,7 +130,7 @@ export default function TaskRow({
                 <span className="task-row-tags">
                   <span className="sr-only">标签</span>
                   {tags.map((tag) => (
-                    <TaskTagBadge key={tag.id} tag={tag} />
+                    <TagBadge key={tag.id} tag={tag} />
                   ))}
                 </span>
               )}

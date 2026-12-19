@@ -6,7 +6,7 @@
 
 [看板接口](../../cloudflare/src/board.ts)先完成每日任务补齐，再并行读取任务、持久计划、标签和提醒设置。窗口聚焦、恢复可见和定时刷新共用一次正在进行的自动读取。只有同步时间变化时，[看板状态](../../web/src/boardUpdates.ts)保留原对象，避免刷新当前工作区。手动重试和写入后的刷新仍独立执行。
 
-[App.tsx](../../web/src/App.tsx) 的 `loadBoard` 请求 `GET /api/board`。[Worker 的 loadBoard](../../cloudflare/src/board.ts) 补齐[持久计划](recurring.md)的每日任务，再读取任务，按 [taskPlacement](../../cloudflare/src/domain.ts) 分配到四格、搁置箱、回收站或隐藏。标签管理页通过 `tagRelations=1` 获取关联任务。
+[App.tsx](../../web/src/App.tsx) 的 `loadBoard` 请求 `GET /api/board`。[Worker 的 loadBoard](../../cloudflare/src/board.ts) 补齐[持久计划](recurring.md)的每日任务，再读取任务，按 [taskPlacement](../../cloudflare/src/domain.ts) 分配到四格、搁置箱、回收站或隐藏。
 
 - [taskDeadline](../../shared/planDates.mts) 按北京时间的日历日期计算，首尾都计入。今天、三天、周、月的默认期限依次为 1、3、7、30 天。未完成的多日任务可以设置独立截止日。
 - 普通任务开始后，按查询日到截止日的剩余天数分栏。剩余 8 天及以上显示在月格，4～7 天在周格，2～3 天在三天格，截止当天在今天格。只改变看板显示位置，保留原始 `bucket`、`date` 和 `deadline`。调整截止日后按新期限重新归类。
@@ -15,16 +15,24 @@
 
 看板顶部「今日重点」与「今日进度」共用当天的 `buckets.today`。[App.tsx](../../web/src/App.tsx) 的 `todayFocus` 取第一项未完成任务，沿用 [readTasks](../../cloudflare/src/tasks.ts) 和 [BoardUpdates](../../web/src/boardUpdates.ts) 的星级降序及同星级顺序。勾选、改星和失败回滚时，重点随列表更新。看板加载后区分暂无计划和全部完成。今日进度、各格计数和[统计指标](../../web/src/StatisticsPanel.tsx)用 NumberFlow 显示数值变动。开启「减少动态效果」时直接显示更新后的数字。
 
-## 写入与刷新
+## 标签管理
 
-计划编辑器的[标签选择器](../../web/src/TaskTagPicker.tsx)在没有标签时居中显示「暂无标签」。有匹配项时才在列表和新建操作之间显示分隔线。「新建标签」和搜索后的创建操作只高亮整行。创建成功后自动选中新标签。
+[迁移 0068](../../cloudflare/migrations/0068_tags.sql)把 `task_tags` 中的标签按原 ID 写入 `tags` 表，分类为计划（`plan`），保留名称、颜色、描述、创建时间和已有任务关联。博客（`blog`）与计划可以有同名标签。名称在同一账号、同一分类内按 SQLite 的 `NOCASE` 规则判重。计划导出中的 `taskTags` 只包含计划标签。
+
+看板的 `tags` 返回两类标签。[标签管理页](../../web/src/TagManagement.tsx)额外请求 `tagRelations=1`，用 [groupTagRelations](../../web/src/tags.ts) 按标签 ID 汇总 `taskTagRelations` 和 `blogTagRelations`。计划详情按日期倒序并显示状态，文章详情按更新时间倒序，只读取带标签文章的编号、标题、更新时间和标签 ID。管理页支持按分类筛选、按名称搜索。切换分类会退出多选。
+
+新建和编辑共用[标签表单](../../web/src/TagDialog.tsx)。管理页默认选中当前分类，在「全部标签」下默认选中计划。已有关联时必须先解除关联才能改分类。[标签接口](../../cloudflare/src/tags.ts)通过 `POST /api/tags` 新建，`PATCH /api/tags/:id` 修改，`DELETE /api/tags/:id` 或 `DELETE /api/tags` 删除。删除时在同一批次中清理关联，再删除标签。受影响的任务递增版本，包括搁置箱和回收站里的任务。[博客文章](blog.md#文章标签)保留更新时间和历史版本。
+
+计划和博客编辑器共用[标签选择器](../../web/src/TagPicker.tsx)，只列出所属分类，用该分类新建标签。没有标签时显示「暂无标签」，有匹配项时才在列表和新建操作之间显示分隔线。可以按搜索词创建，成功后自动选中。计划和文章在保存时分别校验标签 ID 及分类。
+
+## 写入与刷新
 
 [聊天创建计划](../../cloudflare/src/planTools.ts)和看板表单共用 [buildTask 和 insertTask](../../cloudflare/src/tasks.ts)。工具只准备一项普通计划，拒绝过去的开始日期和已过的提醒时刻。[发送消息](../../cloudflare/src/aiChat.ts)使用同一批 D1 语句保存对话和任务，插入任务以本轮新用户消息存在为条件。模型报错或取消时不写入。成功后响应带 `createdPlanId`，[看板输入框](../../web/src/BoardChatInput.tsx)和[聊天页](../../web/src/AiChatPage.tsx)据此刷新看板。验证时从两个入口分别添加单日和周计划，刷新后核对分格、星级、备注和提醒，见[计划工具测试](../../cloudflare/test/chat-tools.test.mjs)。
 
-[拖动预览](../../web/src/useTaskDrag.ts)在动画帧中读取最新指针坐标并移动，释放时按实际落点判定目标格。长任务列表允许浏览器跳过屏外行的布局和绘制。标签详情按关联数据建立索引。
+[拖动预览](../../web/src/useTaskDrag.ts)在动画帧中读取最新指针坐标并移动，释放时按实际落点判定目标格。长任务列表允许浏览器跳过屏外行的布局和绘制。
 
 1. [App.tsx](../../web/src/App.tsx) 的 `update` 提交任务版本和改动。[BoardUpdates](../../web/src/boardUpdates.ts) 将待确认改动叠加到已确认数据上。勾选和星级立即显示，换格或改期则等待服务器返回新看板后再定位。
-2. [updateTask](../../cloudflare/src/tasks.ts) 校验版本，成功时递增版本并返回完整任务，冲突返回 409。移动时若未同时指定新截止日，就恢复目标格默认期限。[deleteTaskTags](../../cloudflare/src/taskTags.ts) 从所有关联任务中移除选定的标签并递增任务版本，包括搁置箱和回收站里的任务。
+2. [updateTask](../../cloudflare/src/tasks.ts) 校验版本，成功时递增版本并返回完整任务，冲突返回 409。移动时若未同时指定新截止日，就恢复目标格默认期限。
 3. 前端按任务 ID 确认结果，失败只撤销该项改动，再刷新位置、统计和[下一条提醒](reminders.md)。保存成功但刷新失败时单独提示。
 4. [restoreReviewTask](../../cloudflare/src/tasks.ts) 校验计划仍在操作来源对应的搁置箱或回收站，清除搁置和删除标记，普通计划从今天起按所选格重新计算期限。只有回收站里的计划可以通过 `purgeTrashTask` 永久删除。
 
@@ -47,6 +55,8 @@
 [迁移 0062](../../cloudflare/migrations/0062_shelved_plans.sql)新增可空的 `shelved_at`，不移动已有记录。[普通计划](../../cloudflare/src/tasks.ts)可以从看板或回收站搁置。搁置清空删除标记，保留原日期、标签和提醒设置，进入 `board.shelved`，不参与统计、提醒和改期。标签详情显示「搁置箱」，历史检索和 JSON 导出保留搁置状态。移回回收站时清空搁置标记并写入删除时间。持久目标见[持久计划](recurring.md)。
 
 ## 验证
+
+用[标签状态测试](../../web/test/tags.test.mjs)和[接口测试](../../cloudflare/test/task-tags.test.mjs)核对升级、分类判重、改分类、导出和删除。分别给计划和文章新建同名标签，保存并重开。检查两端只显示本类选项，详情显示正确关联。按分类搜索、多选后切换分类，再从「全部标签」中跨分类批量删除，确认计划、文章和未选标签保留。
 
 用生产构建刷新看板后直接添加周计划，再刷新并先进入持久计划，返回看板后编辑周计划。两种加载顺序下，在桌面和手机上检查[计划编辑器](../../web/src/TaskEditor.tsx)顶部的标签、编辑模式、星级、提醒和关闭按钮，确认各按钮互不遮挡且可单独点击。
 

@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
-import { applyMigration, fixture } from "./fixture.mjs";
+import { fixture } from "./fixture.mjs";
 
 test("普通计划按实际截止日次日零点或手动删除时间移入，编辑不改变时间", async (t) => {
   const f = await fixture(t);
@@ -132,13 +131,7 @@ test("升级只为旧回收站中已停止的持久计划补上时间", async (t
       "UPDATE recurring_plans SET status='stopped',shelved_at=CASE WHEN title='已搁置' THEN updated_at END WHERE title<>'进行中'",
     )
     .run();
-  await applyMigration(
-    f.db,
-    await readFile(
-      new URL("../migrations/0063_recurring_trash_time.sql", import.meta.url),
-      "utf8",
-    ),
-  );
+  await f.migrateTo();
   const board = await f.board();
   assert.equal(
     board.endedRecurringPlans[0].trashedAt,

@@ -9,6 +9,7 @@ import {
   FilePlus,
   FileText,
   Layers,
+  Tags,
   SearchX,
   FolderOutput,
   Folder,
@@ -35,12 +36,14 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import type { BlogFolder, BlogSummary } from "../../shared/contracts";
+import type { BlogFolder, BlogSummary, Tag } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import SidebarActivePill from "./SidebarActivePill";
 import SidebarTopAction from "./SidebarTopAction";
 import ConfirmDialog from "./ConfirmDialog";
 import BlogMovePicker from "./BlogMovePicker";
+import SelectField from "./SelectField";
+import { BlogTagBadges } from "./TagBadge";
 import {
   entryKey,
   entryLabel,
@@ -80,6 +83,7 @@ function UpdatedAt({ value, today }: { value: string; today: string }) {
 
 export default function BlogLibrary({
   tree,
+  tags,
   posts,
   selected,
   current,
@@ -95,6 +99,7 @@ export default function BlogLibrary({
   onUnauthorized,
 }: {
   tree: BlogTree;
+  tags?: Tag[];
   posts: BlogSummary[];
   selected: number | null;
   current?: number;
@@ -114,15 +119,23 @@ export default function BlogLibrary({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [order, setOrder] = useState("latest");
+  const [tagFilter, setTagFilter] = useState("all");
   const [collapsed, setCollapsed] = useState<string[]>([]);
   const [drag, setDrag] = useState<BlogEntry | null>(null);
   const [over, setOver] = useState<string>();
   const mobile = useMediaQuery("(width <= 900px)", { noSsr: true });
+  const narrowColumns = useMediaQuery("(900px < width <= 1180px)", {
+    noSsr: true,
+  });
   const active = selected ? tree.folderById.get(selected) : undefined;
   const today = beijingDate();
-  const visible = active
-    ? posts.filter((post) => tree.trail(post).includes(active))
-    : posts;
+  const filter =
+    tags?.length &&
+    (tagFilter === "none" || tags.some((tag) => tag.id === tagFilter))
+      ? tagFilter
+      : "all";
+  const filtered = searching || filter !== "all";
+  const visible = tree.filterPosts(posts, active, filter);
   const items =
     order === "title"
       ? [...visible].sort((a, b) => titleOrder.compare(a.title, b.title))
@@ -481,6 +494,24 @@ export default function BlogLibrary({
               </ToggleGroupItem>
               <ToggleGroupItem value="title">按标题</ToggleGroupItem>
             </ToggleGroup>
+            {tags?.length ? (
+              <div className="blog-tag-filter">
+                <SelectField
+                  aria-label="按标签筛选文章"
+                  size="sm"
+                  className="w-fit max-w-full"
+                  items={[
+                    { value: "all", label: "全部标签", Icon: Tags },
+                    { value: "none", label: "未打标签" },
+                    ...tags.map((tag) => ({ value: tag.id, label: tag.name })),
+                  ]}
+                  value={filter}
+                  onValueChange={setTagFilter}
+                />
+              </div>
+            ) : (
+              <span>标签</span>
+            )}
             <span>所在位置</span>
             <span className="text-right">更新时间</span>
             <div className="blog-folder-actions">
@@ -529,6 +560,13 @@ export default function BlogLibrary({
                         item.excerpt.trim().split(/\n\s*\n/)[0],
                       )}
                     </span>
+                    <BlogTagBadges
+                      limit={narrowColumns ? 1 : 2}
+                      tags={
+                        tags?.filter((tag) => item.tagIds.includes(tag.id)) ??
+                        []
+                      }
+                    />
                     <span className="blog-folder" title={folder || undefined}>
                       <LocationIcon size={14} />
                       <span className="truncate">{folder || "未分类"}</span>
@@ -544,14 +582,14 @@ export default function BlogLibrary({
             <Empty>
               <EmptyHeader>
                 <EmptyMedia variant="icon">
-                  {searching ? <SearchX /> : <FileText />}
+                  {filtered ? <SearchX /> : <FileText />}
                 </EmptyMedia>
                 <EmptyTitle>
-                  {searching ? "没有找到匹配的文章" : "还没有文章"}
+                  {filtered ? "没有找到匹配的文章" : "还没有文章"}
                 </EmptyTitle>
                 <EmptyDescription>
-                  {searching
-                    ? "试试其他关键词，或切换文件夹。"
+                  {filtered
+                    ? "试试其他标签、关键词或文件夹。"
                     : "点击「写文章」记录第一篇。"}
                 </EmptyDescription>
               </EmptyHeader>

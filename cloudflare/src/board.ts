@@ -1,5 +1,6 @@
 import type { Board, Task, TaskTagRelation } from "../../shared/contracts";
 import { addDays, beijingDate, taskDeadline } from "../../shared/planDates.mjs";
+import { listBlogTagRelations } from "./blog";
 import { parseDate, statistics, taskPlacement } from "./domain";
 import {
   generateRecurringTasks,
@@ -7,7 +8,7 @@ import {
   loadRecurringSchedule,
 } from "./recurringTasks";
 import { loadReminderSettings, pendingReminderAt } from "./reminders";
-import { listTaskTags } from "./taskTags";
+import { listTags } from "./tags";
 import { readTasks } from "./tasks";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
@@ -28,14 +29,18 @@ export async function loadBoard(
   const recurringDate = date === calendarDate ? schedule.date : date;
   await generateRecurringTasks(db, now);
   // Read only after newly generated occurrences and their tasks are committed.
-  const [tasks, plans, taskTags, reminderSettings] = await Promise.all([
-    readTasks(db),
-    listRecurringPlans(db, schedule.date),
-    listTaskTags(db),
-    loadReminderSettings(db),
-  ]);
-  const taskTagRelations: TaskTagRelation[] | undefined =
-    params.get("tagRelations") === "1" ? [] : undefined;
+  const includeRelations = params.get("tagRelations") === "1";
+  const [tasks, plans, tags, reminderSettings, blogTagRelations] =
+    await Promise.all([
+      readTasks(db),
+      listRecurringPlans(db, schedule.date),
+      listTags(db),
+      loadReminderSettings(db),
+      includeRelations ? listBlogTagRelations(db) : undefined,
+    ]);
+  const taskTagRelations: TaskTagRelation[] | undefined = includeRelations
+    ? []
+    : undefined;
   const buckets: Record<Task["bucket"], Task[]> = {
     today: [],
     three: [],
@@ -95,8 +100,9 @@ export async function loadBoard(
     buckets,
     trash,
     shelved,
-    taskTags,
+    tags,
     taskTagRelations,
+    blogTagRelations,
     recurringPlans,
     endedRecurringPlans,
     shelvedRecurringPlans,

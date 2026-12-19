@@ -9,6 +9,7 @@ import {
 } from "@/components/ui/dialog";
 import {
   Field,
+  FieldDescription,
   FieldError,
   FieldGroup,
   FieldLabel,
@@ -18,10 +19,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Textarea } from "@/components/ui/textarea";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useId, useRef, useState, type FormEvent, type RefObject } from "react";
 import { HexColorPicker } from "react-colorful";
-import { TASK_TAG_NAME_LIMIT, type TaskTag } from "../../shared/contracts";
-import { TaskTagBadge } from "./TaskTagBadge";
+import { TAG_NAME_LIMIT, type Tag } from "../../shared/contracts";
+import { TagBadge } from "./TagBadge";
 
 const presetColors = [
   { name: "紫色", value: "#8b5cf6" },
@@ -32,28 +34,31 @@ const presetColors = [
   { name: "橙色", value: "#f59e0b" },
 ];
 
-export type TaskTagDraft = Pick<TaskTag, "name" | "color" | "description"> & {
+export type TagDraft = Pick<Tag, "scope" | "name" | "color" | "description"> & {
   id?: string;
 };
-export type TaskTagDialogDraft = Pick<TaskTagDraft, "id" | "name"> &
-  Partial<Pick<TaskTagDraft, "color" | "description">>;
+export type TagDialogDraft = Pick<TagDraft, "id" | "scope" | "name"> &
+  Partial<Pick<TagDraft, "color" | "description">>;
 
-export default function TaskTagDialog({
+export default function TagDialog({
   draft,
   saving,
   allowRename = false,
+  linked = false,
   finalFocus,
   onClose,
   onSave,
 }: {
-  draft: TaskTagDialogDraft;
+  draft: TagDialogDraft;
   saving: boolean;
   allowRename?: boolean;
+  linked?: boolean;
   finalFocus: RefObject<HTMLInputElement | null>;
   onClose: () => void;
-  onSave: (draft: TaskTagDraft) => Promise<void>;
+  onSave: (draft: TagDraft) => Promise<void>;
 }) {
   const [name, setName] = useState(draft.name);
+  const [scope, setScope] = useState(draft.scope);
   const [color, setColor] = useState(draft.color ?? presetColors[0].value);
   const [description, setDescription] = useState(draft.description ?? "");
   const [error, setError] = useState("");
@@ -64,14 +69,21 @@ export default function TaskTagDialog({
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    event.stopPropagation();
     if (saving) return;
-    if (!name.trim() || [...name.trim()].length > TASK_TAG_NAME_LIMIT) {
-      setError(`标签名称需要 1–${TASK_TAG_NAME_LIMIT} 个字。`);
+    if (!name.trim() || [...name.trim()].length > TAG_NAME_LIMIT) {
+      setError(`标签名称需要 1–${TAG_NAME_LIMIT} 个字。`);
       return;
     }
     setError("");
     try {
-      await onSave({ id: draft.id, name: name.trim(), color, description });
+      await onSave({
+        id: draft.id,
+        scope,
+        name: name.trim(),
+        color,
+        description,
+      });
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "标签未保存，请重试。");
     }
@@ -100,7 +112,11 @@ export default function TaskTagDialog({
                 ? allowRename
                   ? "编辑标签"
                   : "修改标签颜色"
-                : "新建标签"}
+                : allowRename
+                  ? "新建标签"
+                  : scope === "blog"
+                    ? "新建博客标签"
+                    : "新建计划标签"}
             </DialogTitle>
             <DialogDescription className="sr-only">
               {editName
@@ -111,6 +127,37 @@ export default function TaskTagDialog({
           <FieldGroup className="task-tag-dialog-body">
             {editName && (
               <>
+                {allowRename && (
+                  <FieldSet className="gap-2">
+                    <FieldLegend variant="label">标签分类</FieldLegend>
+                    <ToggleGroup
+                      aria-label="标签分类"
+                      variant="outline"
+                      spacing={0}
+                      value={[scope]}
+                      disabled={saving || linked}
+                      onValueChange={([value]) => {
+                        if (value === "plan" || value === "blog") {
+                          setScope(value);
+                          setError("");
+                        }
+                      }}
+                    >
+                      <ToggleGroupItem value="plan" className="min-w-20">
+                        计划
+                      </ToggleGroupItem>
+                      <ToggleGroupItem value="blog" className="min-w-20">
+                        博客
+                      </ToggleGroupItem>
+                    </ToggleGroup>
+                    {linked && (
+                      <FieldDescription>
+                        请先从关联{scope === "plan" ? "计划" : "文章"}
+                        中移除标签，再更改分类。
+                      </FieldDescription>
+                    )}
+                  </FieldSet>
+                )}
                 <Field className="gap-2">
                   <FieldLabel htmlFor={nameId}>标签名称</FieldLabel>
                   <Input
@@ -164,7 +211,7 @@ export default function TaskTagDialog({
                 </RadioGroup>
                 <div className="task-tag-preview">
                   <span>预览</span>
-                  <TaskTagBadge tag={{ name: name.trim() || "标签", color }} />
+                  <TagBadge tag={{ name: name.trim() || "标签", color }} />
                 </div>
               </div>
               <HexColorPicker
@@ -179,16 +226,14 @@ export default function TaskTagDialog({
             {error && <FieldError>{error}</FieldError>}
           </FieldGroup>
           <DialogFooter className="task-tag-dialog-footer">
-            {allowRename && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={saving}
-                onClick={onClose}
-              >
-                取消
-              </Button>
-            )}
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saving}
+              onClick={onClose}
+            >
+              取消
+            </Button>
             <Button type="submit" disabled={saving || !name.trim()}>
               {saving
                 ? "正在保存…"
