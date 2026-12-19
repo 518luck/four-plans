@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import SelectField from "./SelectField";
+import { formatTokens } from "./chatContext";
 import {
   DOUBAO_SPEECH_ID,
   modelKind,
@@ -10,6 +11,7 @@ import {
 } from "../../shared/modelCatalog.mts";
 import { useState, type FormEvent } from "react";
 import { Plus, RefreshCw } from "lucide-react";
+import { modelWindow } from "../../shared/chatWindow.mts";
 import { sameLlmOrigin } from "../../shared/llmEndpoint.mts";
 import {
   ApiError,
@@ -27,15 +29,6 @@ import {
   isConfiguredProvider,
   type LlmProviderPreset,
 } from "./llmProviders";
-
-const compactTokenCount = new Intl.NumberFormat("en", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-});
-
-function formatTokens(tokens: number) {
-  return compactTokenCount.format(tokens).toLowerCase();
-}
 
 type PendingAction = "models" | "test" | "save" | "delete";
 type PanelProps = {
@@ -551,47 +544,41 @@ function LlmProviderForm({
               role="group"
               aria-label="可选模型"
             >
-              {visibleTextOptions.map(
-                ({
-                  id,
-                  label,
-                  contextWindow,
-                  catalogContextWindow,
-                  inputTokenLimit,
-                }) => {
-                  const windowTokens =
-                    contextWindow ?? catalogContextWindow ?? inputTokenLimit;
-                  return (
-                    <Button
-                      variant="ghost"
-                      key={id}
-                      type="button"
-                      className="llm-model-option"
-                      aria-pressed={defaultModel === id}
-                      title={id}
-                      onClick={() => edit({ defaultModel: id })}
-                    >
-                      <span className="llm-model-name">
-                        <span>{id}</span>
-                        {label && <small>{label}</small>}
-                      </span>
-                      {windowTokens !== undefined && (
-                        <small
-                          className="llm-model-window"
-                          title={`${windowTokens.toLocaleString("zh-CN")} tokens`}
-                        >
-                          {contextWindow
+              {visibleTextOptions.map((option) => {
+                const { id, label } = option;
+                const { contextWindow, catalogWindow, inputTokenLimit } =
+                  modelWindow(option);
+                const windowTokens = contextWindow ?? inputTokenLimit;
+                return (
+                  <Button
+                    variant="ghost"
+                    key={id}
+                    type="button"
+                    className="llm-model-option"
+                    aria-pressed={defaultModel === id}
+                    title={id}
+                    onClick={() => edit({ defaultModel: id })}
+                  >
+                    <span className="llm-model-name">
+                      <span>{id}</span>
+                      {label && <small>{label}</small>}
+                    </span>
+                    {windowTokens !== undefined && (
+                      <small
+                        className="llm-model-window"
+                        title={`${windowTokens.toLocaleString("zh-CN")} tokens`}
+                      >
+                        {catalogWindow
+                          ? "参考窗口"
+                          : contextWindow
                             ? "上下文"
-                            : catalogContextWindow
-                              ? "参考窗口"
-                              : "最大输入"}{" "}
-                          {formatTokens(windowTokens)} tokens
-                        </small>
-                      )}
-                    </Button>
-                  );
-                },
-              )}
+                            : "最大输入"}{" "}
+                        {formatTokens(windowTokens)} tokens
+                      </small>
+                    )}
+                  </Button>
+                );
+              })}
             </div>
           )}
           {kind === "speech" && visibleSpeechOptions.length > 0 && (

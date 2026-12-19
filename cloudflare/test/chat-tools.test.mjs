@@ -608,7 +608,7 @@ test("工具执行后上下文溢出，压缩历史并复用原工具结果", as
   assert.equal(result.assistantMessage.content, "根据刚才的计划继续");
   assert.equal(calls.length, 5);
   assert.equal(calls[2].messages.at(-1).role, "tool");
-  assert.match(calls[3].messages[0].content, /^压缩当前聊天的历史/);
+  assert.match(calls[3].messages[0].content, /^You are a context summarization assistant/);
   assert.match(calls[4].messages[0].content, /此前的约定/);
   assert.deepEqual(calls[4].messages.slice(1), calls[2].messages.slice(-3));
   assert.deepEqual(names(calls[4]), names(calls[2]));

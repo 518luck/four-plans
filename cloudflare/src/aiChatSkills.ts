@@ -10,7 +10,7 @@ import {
   type AiChatSkillMetadata,
   type AiChatSkillSummary,
 } from "../../shared/contracts";
-import { messageTokens } from "./agent/context";
+import { messageTokens, toolReadLimits } from "./agent/context";
 import { boolean, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
@@ -157,7 +157,8 @@ export async function prepareChatSkills(db: DB, inputBudget: number) {
   const guide =
     "以下是可用的 Agent Skills。根据名称和描述判断是否适用于当前请求。适用时先用 load_skill 读取指令，再按需用同一工具的 path 读取包内文本。脚本只读，不能执行，技能声明不授予额外工具权限。";
   const catalog: AiChatSkillMetadata[] = [];
-  let remaining = Math.floor(inputBudget / 4) - messageTokens(guide);
+  const limits = toolReadLimits(inputBudget);
+  let remaining = limits.page - messageTokens(guide);
   const { results } = await db
     .prepare(
       "SELECT name, description FROM ai_chat_skills WHERE user_id = 1 AND enabled = 1 ORDER BY name",
@@ -202,7 +203,7 @@ export async function prepareChatSkills(db: DB, inputBudget: number) {
         name,
         path.replace(/^\.\//, ""),
       );
-      if (messageTokens(instructions) > Math.floor(inputBudget / 2))
+      if (messageTokens(instructions) > limits.document)
         throw new Error(
           "技能正文超过当前模型的读取预算，请使用更大上下文的模型",
         );

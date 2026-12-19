@@ -6,7 +6,7 @@ import {
   type HistoryFilter,
 } from "./agent/extensions";
 import { AgentError, type TextMessage } from "./agent/loop";
-import { chatInputBudget, type ChatContext } from "./chatCompaction";
+import type { ChatContext } from "./chatCompaction";
 import type { ChatModel } from "./chatModel";
 import { HttpError } from "./domain";
 
@@ -36,7 +36,7 @@ export function runChatAgent({
   onDelta?: (text: string) => void;
 }) {
   const imageTokens = estimateTextAndImageContentTokens(images);
-  const inputBudget = chatInputBudget(model) - imageTokens;
+  const inputBudget = model.inputTokens - imageTokens;
   return withExtensions(
     extensions,
     { prompt, inputBudget, signal, prepareHistory: model.prepareHistory },

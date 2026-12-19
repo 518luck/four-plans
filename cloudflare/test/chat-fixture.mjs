@@ -61,3 +61,25 @@ export async function* chatEvents(response) {
   }
   assert.equal(pending, "");
 }
+
+// Decode the plain text transcript sent by the installed Pi coding agent.
+export function piSummaryInput(prompt) {
+  const conversation = prompt.match(
+    /^<conversation>\n([\s\S]*?)\n<\/conversation>/,
+  );
+  assert.ok(conversation, "expected Pi's conversation envelope");
+  return {
+    previousSummary:
+      prompt.match(
+        /<previous-summary>\n([\s\S]*?)\n<\/previous-summary>/,
+      )?.[1] ?? "",
+    messages: conversation[1]
+      .split(/\n\n(?=\[(?:User|Assistant)\]: )/)
+      .map((line) => {
+        const [, role, content] = line.match(
+          /^\[(User|Assistant)\]: ([\s\S]*)$/,
+        );
+        return { role: role.toLowerCase(), content };
+      }),
+  };
+}

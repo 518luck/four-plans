@@ -1375,6 +1375,7 @@ export default function AiChatPage({
               fallback={<PageLoading>正在打开更多…</PageLoading>}
             >
               <ChatMorePanel
+                activeModel={models}
                 visible={section === "more"}
                 tab={moreTab}
                 onTabChange={setMoreTab}

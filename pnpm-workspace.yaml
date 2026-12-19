@@ -8,4 +8,5 @@ allowBuilds:
   workerd: true
 
 patchedDependencies:
+  '@earendil-works/pi-coding-agent@1.7.0': patches/@earendil-works__pi-coding-agent@1.7.0.patch
   boopface@0.9.0: patches/boopface@0.9.0.patch

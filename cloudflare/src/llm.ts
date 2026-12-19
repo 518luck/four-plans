@@ -687,6 +687,7 @@ export async function requestLlmMessages(
     onDelta,
     onThinking,
     onProviderError,
+    requireComplete,
     onUsage,
     onOptions,
   }: {
@@ -701,6 +702,7 @@ export async function requestLlmMessages(
     onDelta?: (text: string) => void;
     onThinking?: (text: string) => void;
     onProviderError?: (message: string) => void;
+    requireComplete?: boolean;
     onUsage?: UsageReport;
     onOptions?: (options: Record<string, string | number | boolean>) => void;
   },
@@ -837,7 +839,9 @@ export async function requestLlmMessages(
         error?: unknown;
         content?: unknown;
         usage?: ProviderUsage;
+        stop_reason?: string;
         choices?: Array<{
+          finish_reason?: string;
           message?: { content?: unknown };
           usage?: ProviderUsage;
         }>;
@@ -846,6 +850,12 @@ export async function requestLlmMessages(
       onUsage?.(
         tokenCounts(data?.usage ?? data?.choices?.[0]?.usage, anthropic),
       );
+      if (
+        requireComplete &&
+        (data?.stop_reason === "max_tokens" ||
+          data?.choices?.[0]?.finish_reason === "length")
+      )
+        throw new HttpError(400, "模型输出达到上限，摘要不完整", "ai_failed");
       const content = anthropic
         ? data?.content
         : data?.choices?.[0]?.message?.content;

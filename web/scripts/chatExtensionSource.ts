@@ -1,9 +1,10 @@
 import { readFileSync } from "node:fs";
 
 // 在构建时按代码定位节选，浏览器只收到展示的片段和对应行号。
-function sourceFile(file: string) {
+function sourceFile(name: string, base = "cloudflare/src/") {
+  const file = base + name;
   const lines = readFileSync(
-    new URL("../../cloudflare/src/" + file, import.meta.url),
+    new URL("../../" + file, import.meta.url),
     "utf8",
   ).split(/\r?\n/);
   return (from: RegExp, through = from) => {
@@ -27,6 +28,12 @@ function sourceFile(file: string) {
 const chat = sourceFile("aiChat.ts");
 const title = sourceFile("chatTitle.ts");
 const compact = sourceFile("chatCompaction.ts");
+const summary = sourceFile("piSummary.ts");
+const windows = sourceFile("chatWindow.mts", "shared/");
+const pi = sourceFile(
+  "compaction.js",
+  "cloudflare/node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/",
+);
 const loop = sourceFile("agent/loop.ts");
 const model = sourceFile("chatModel.ts");
 const streams = sourceFile("chatStreams.ts");
@@ -45,20 +52,27 @@ export const chatExtensionSource = {
     chat(/const firstSentence =/, /\.join\(""\);/),
   ],
   compactTrigger: [
-    compact(/const historyLimit =/, /const contextBudget =/),
-    compact(/^export function chatInputBudget/, /^\}$/),
-    compact(/const knownWindow =/, /return \{ history: recent\.reverse/),
+    pi(/^export const DEFAULT_COMPACTION_SETTINGS/, /^};/),
+    pi(/^export function estimateContextTokens/, /^}/),
+    pi(/^export function shouldCompact/, /^}/),
+    windows(/^export function modelWindow/, /^}/),
+    windows(/^export function compactionPlan/, /^}/),
+    model(/^export function chatModelLimits/, /^}/),
+    compact(/const usage = estimateContextTokens/, /^  }$/),
   ],
   compactRetention: [
-    compact(/^function fitHistory/, /^\}$/),
-    compact(/const output = Math.min\(summaryBudget/, /retained\.pop\(\);/),
+    compact(/const settings = plan\?/, /if \(!boundary\)/),
+    pi(/^export function prepareCompaction/, /const historyEnd =/),
+    pi(/^function findProjectedCutPoint/, /^    const suffix =/),
   ],
   compactSummary: [
-    compact(/const summaryPrompt =/, /const summaryBudget =/),
-    compact(/const fallback =/, /^\s*\};$/),
-    compact(/const payload =/, /JSON\.stringify\(\{ previousSummary/),
-    compact(/const batch = takeBatch/, /\.slice\(0, output/),
-    compact(/if \(position === checkpoint\.position\)/, /^  \}$/),
+    compact(/const summary = await runPiSummary/, /^  } catch/),
+    summary(/const result = await compact\(/, /return result.summary/),
+    pi(/^export async function compact\(/, /\/\/ Compute file lists/),
+    pi(
+      /^export async function generateSummaryWithUsage/,
+      /const response = await completeSummarization/,
+    ),
     chat(/if \(context\?\.checkpoint\) \{/, /^    \}$/),
   ],
   watchdogLoop: [

@@ -446,6 +446,7 @@ export async function sendAiChatMessage(
               db,
               current.id,
               chatModel,
+              { prompt, images },
               fixedTokens,
               filterHistory,
               signal,

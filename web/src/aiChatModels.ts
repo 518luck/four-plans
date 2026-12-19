@@ -119,6 +119,11 @@ export function getChatModels(
   };
 }
 
+export type ActiveChatModel = Pick<
+  ReturnType<typeof getChatModels>,
+  "spec" | "providerName" | "selectedLabel"
+>;
+
 export function useChatModels(
   ...[available, preferred, explicit, effort]: Parameters<typeof getChatModels>
 ) {

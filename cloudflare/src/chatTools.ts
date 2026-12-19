@@ -1,3 +1,4 @@
+import { DEFAULT_COMPACTION_SETTINGS } from "@earendil-works/pi-coding-agent/compaction";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import type { AiChatTool, ChatModelBinding } from "../../shared/contracts";
 import { bad, text } from "./domain";
@@ -110,7 +111,10 @@ function catalog(value: string | null): AiChatTool[] {
       description:
         "上下文管理 · 聊天接近输入上限时，将较早的消息合并为摘要，保留近期原文。",
       mode: "auto",
-      extension: { name: "compact_context" },
+      extension: {
+        name: "compact_context",
+        defaults: DEFAULT_COMPACTION_SETTINGS,
+      },
     },
     {
       name: "watchdog",

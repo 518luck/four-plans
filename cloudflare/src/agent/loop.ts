@@ -208,7 +208,14 @@ export async function runAgent({
     },
     model,
     transformContext,
-    convertToLlm: (items) => items,
+    convertToLlm: (items) =>
+      items.filter(
+        (item): item is Message =>
+          item.role === "system" ||
+          item.role === "user" ||
+          item.role === "assistant" ||
+          item.role === "toolResult",
+      ),
   };
   const output = await runAgentLoop(
     [

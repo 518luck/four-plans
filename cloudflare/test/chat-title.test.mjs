@@ -11,7 +11,7 @@ const chat = { providerId: "chat", model: "deepseek-flash" };
 const custom = { providerId: "titles", model: "small" };
 const content = "您好！\n请帮我规划一个周末的苏州园林游览路线。";
 
-async function setup(t, respond) {
+async function setup(t, respond, contextWindow) {
   const calls = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
@@ -34,7 +34,7 @@ async function setup(t, respond) {
       baseUrl: "https://" + providerId + ".test/v1",
       apiKey: "test-key",
       defaultModel: "default-model",
-      models: [{ id: model }, { id: "speech", kind: "speech" }],
+      models: [{ id: model, contextWindow }, { id: "speech", kind: "speech" }],
     });
   }
   const tool = async () =>
@@ -336,7 +336,9 @@ test("压缩扩展只读，标题提示词独立保存、恢复默认，轨迹�
   assert.deepEqual((await tool()).extension, original);
   const compact = items.find((item) => item.name === summary);
   assert.equal(compact.binding, undefined);
-  assert.deepEqual(compact.extension, {name: summary});
+  assert.deepEqual(compact.extension, {
+    name: summary, defaults: {enabled: true, reserveTokens: 16_384, keepRecentTokens: 20_000},
+  });
   const { runs } = await json(
     "GET",
     sessions + "/" + session.id + "/trajectory",
@@ -352,12 +354,12 @@ test("自动压缩忽略旧设置并跟随聊天模型，失败保留对话，�
   const prompt = "仅记录旧消息中的决定";
   let fail = true;
   const { f, json, calls } = await setup(t, (body) => {
-    if (body.messages[0].content.startsWith("压缩当前聊天的历史"))
+    if (body.messages[0].content.startsWith("You are a context summarization assistant"))
       return fail
         ? new Response(null, { status: 503 })
         : completion("旧消息摘要", body);
-    return completion("正常回答", body);
-  });
+    return completion("正常回答", body, [], {prompt_tokens: 60_000, completion_tokens: 8});
+  }, 64_000);
   await json("PATCH", tools, { name, mode: "off" });
   await f.db.prepare("UPDATE settings SET value=json_patch(value, ?) WHERE key='chat_tool_modes'")
     .bind(JSON.stringify({summaryModel:custom,summaryPrompt:prompt})).run();
@@ -368,7 +370,7 @@ test("自动压缩忽略旧设置并跟随聊天模型，失败保留对话，�
   });
   const next = () =>
     json("POST", send, { sessionId: session.id, content: "继续" });
-  for (let i = 1; i <= 13; i++) await next();
+  await next();
   const trace = async () =>
     (await json("GET", sessions + "/" + session.id + "/trajectory")).runs
       .at(-1)
@@ -381,10 +383,11 @@ test("自动压缩忽略旧设置并跟随聊天模型，失败保留对话，�
   assert.equal(step.provider, chat.providerId);
   assert.equal(step.model, chat.model);
   assert.equal(step.text, "旧消息摘要");
-  assert.match(step.instruction, /## 已确认与已否决的决定/);
-  assert.equal(step.compaction.retained, 12);
-  assert.equal(step.compaction.batch, 16);
-  assert.equal(step.options.max_tokens, 1024);
+  assert.match(step.instruction, /context summarization assistant/);
+  assert.match(step.prompt, /## Key Decisions/);
+  assert.equal(step.compaction.retained, 0);
+  assert.equal(step.compaction.batch, 4);
+  assert.equal(step.options.max_tokens, 2048);
   const request = calls.at(-2);
   assert.equal(request.host, "chat.test");
   assert.equal(request.body.messages[0].content, step.instruction);
@@ -392,4 +395,52 @@ test("自动压缩忽略旧设置并跟随聊天模型，失败保留对话，�
   assert.match(step.prompt, /第一条/);
   assert.equal(calls.at(-1).host, "chat.test");
   assert.match(calls.at(-1).body.messages[0].content, /旧消息摘要/);
+});
+
+test("Pi 的摘要被供应商截断时沿用旧摘要和边界，不把半段摘要交给主回复", async (t) => {
+  const { f, json, calls } = await setup(
+    t,
+    (body) => {
+      if (body.messages[1]?.content.startsWith("<conversation>")) {
+        return Response.json({
+          choices: [
+            { message: { content: "被截断的摘要" }, finish_reason: "length" },
+          ],
+        });
+      }
+      return completion("正常回答", body, [], {
+        prompt_tokens: 60_000,
+        completion_tokens: 8,
+      });
+    },
+    64_000,
+  );
+  await json("PATCH", tools, { name, mode: "off" });
+  const { session } = await json("POST", send, {
+    ...chat,
+    content: "待压缩的消息",
+    includeContext: false,
+  });
+  await f.db
+    .prepare("UPDATE ai_chat_sessions SET context_summary=? WHERE id=?")
+    .bind("原有摘要", session.id)
+    .run();
+  await json("POST", send, { sessionId: session.id, content: "下一轮" });
+  assert.equal(calls.length, 3);
+  assert.match(
+    calls[1].body.messages[1].content,
+    /<previous-summary>\n原有摘要/,
+  );
+  assert.match(calls[2].body.messages[0].content, /原有摘要/);
+  assert.doesNotMatch(JSON.stringify(calls[2].body), /被截断的摘要/);
+  const saved = await f.db
+    .prepare(
+      "SELECT context_summary, compacted_through FROM ai_chat_sessions WHERE id=?",
+    )
+    .bind(session.id)
+    .first();
+  assert.deepEqual(saved, {
+    context_summary: "原有摘要",
+    compacted_through: "",
+  });
 });

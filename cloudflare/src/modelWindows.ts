@@ -11,8 +11,8 @@ import { XIAOMI_MODELS } from "@earendil-works/pi-ai/providers/xiaomi.models";
 import { ZAI_MODELS } from "@earendil-works/pi-ai/providers/zai.models";
 import type { QuitAdviceModelOption } from "../../shared/contracts";
 
-// Display-only references for preset IDs absent from Pi. Never apply a vendor's
-// limits to an unrelated proxy or feed them into the model request budget.
+// Use the same origin-scoped references for chat requests and the public model list.
+// A custom proxy may expose a model with the same ID and a different window.
 const glm = {
   ...ZAI_MODELS,
   "glm-4.5": { contextWindow: 128_000 },

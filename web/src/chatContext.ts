@@ -1,22 +1,9 @@
-import type {
-  AiChatMessage,
-  ChatUsage,
-  QuitAdviceModelOption,
-} from "../../shared/contracts";
+import type { AiChatMessage, ChatUsage } from "../../shared/contracts";
 
-export function modelWindow(
-  saved?: QuitAdviceModelOption,
-  discovered?: QuitAdviceModelOption,
-) {
-  const reported = saved?.contextWindow ?? discovered?.contextWindow;
-  const reference =
-    saved?.catalogContextWindow ?? discovered?.catalogContextWindow;
-  return {
-    contextWindow: reported ?? reference,
-    catalogWindow: !reported && !!reference,
-    inputTokenLimit: saved?.inputTokenLimit ?? discovered?.inputTokenLimit,
-  };
-}
+export const formatTokens = new Intl.NumberFormat("en", {
+  notation: "compact",
+  maximumFractionDigits: 1,
+}).format;
 
 export function outputSpeed({ turn, timing }: ChatUsage) {
   if (!timing?.elapsedMs || !turn || turn.partial) return;

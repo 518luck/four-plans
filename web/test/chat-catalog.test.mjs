@@ -16,7 +16,7 @@ import {
 } from "../src/mcpConnections.ts";
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
 
-test("三项扩展的每一步原理都能定位到相应的 Worker 源码", async () => {
+test("三项扩展的每一步原理都能定位到相应的项目和 Pi 源码", async () => {
   const {
     titleTrigger,
     titleRequest,
@@ -38,16 +38,24 @@ test("三项扩展的每一步原理都能定位到相应的 Worker 源码", asy
   );
   assert.match(
     code(compactTrigger),
-    /historyLimit = 24[\s\S]*12_000[\s\S]*estimated <= threshold/,
+    /DEFAULT_COMPACTION_SETTINGS[\s\S]*contextTokens > contextWindow - settings.reserveTokens[\s\S]*catalogContextWindow[\s\S]*!shouldCompact\(/,
   );
+  assert.doesNotMatch(code(compactTrigger), /historyLimit|12_000/);
   assert.match(
     code(compactRetention),
-    /fitHistory[\s\S]*historyLimit \/ 2[\s\S]*retained\.pop/,
+    /prepareCompaction\(entries[\s\S]*firstKeptEntryId[\s\S]*function findProjectedCutPoint[\s\S]*accumulatedTokens >= keepRecentTokens/,
   );
   assert.match(
     code(compactSummary),
-    /summaryPrompt[\s\S]*previousSummary[\s\S]*model\.summarize[\s\S]*compacted_through/,
+    /previousSummary[\s\S]*await compact\([\s\S]*model\.summarize[\s\S]*function compact\([\s\S]*<previous-summary>[\s\S]*compacted_through/,
   );
+  for (const step of [compactTrigger, compactRetention, compactSummary]) {
+    assert.ok(
+      step.some(({ file }) =>
+        file.endsWith("pi-coding-agent/dist/core/compaction/compaction.js"),
+      ),
+    );
+  }
   assert.match(
     code(watchdogLoop),
     /chatTimeout = 45_000[\s\S]*toolRunSignal[\s\S]*runAgentLoop\([\s\S]*signal,/,
@@ -65,7 +73,7 @@ test("三项扩展的每一步原理都能定位到相应的 Worker 源码", asy
     chatExtensionSource,
   ).flat()) {
     const source = await readFile(
-      resolve(import.meta.dirname, "../../cloudflare/src", file),
+      resolve(import.meta.dirname, "../..", file),
       "utf8",
     );
     const lines = source.split(/\r?\n/).slice(start - 1, end);

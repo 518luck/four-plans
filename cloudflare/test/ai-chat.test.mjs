@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { messageTokens } from "../src/agent/context.ts";
-import { chatEvents, completion, disableChatTitles } from "./chat-fixture.mjs";
+import { chatEvents, completion, disableChatTitles, piSummaryInput } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
 const sessions = "/api/chat/sessions";
@@ -65,7 +65,7 @@ async function json(f, method, path, body, status = 200) {
   return status === 204 ? undefined : response.json();
 }
 
-async function addProvider(f) {
+async function addProvider(f, limits) {
   await json(f, "PUT", "/api/settings/llm-providers", {
     id: binding.providerId,
     name: "测试供应商",
@@ -73,6 +73,7 @@ async function addProvider(f) {
     apiKey: "fixture-key",
     baseUrl: "https://chat.local.test",
     defaultModel: binding.model,
+    ...(limits && { models: [{id: binding.model, ...limits}] }),
   });
 }
 
@@ -1057,15 +1058,116 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   );
 });
 
+test("Pi 从官方目录识别 1M 窗口，跨页读取历史，只在超过 983,616 Token 后压缩", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body);
+      if (body.messages[1]?.content.startsWith("<conversation>")) {
+        return completion("保留先前约定");
+      }
+      const content = body.messages.at(-1).content;
+      const tokens =
+        content === "甲" ? 983_615 : content === "乙" ? 983_616 : 14_000;
+      return completion("收到", body, [], {
+        prompt_tokens: tokens - 10,
+        completion_tokens: 10,
+      });
+    },
+  });
+  await f.setup();
+  await disableChatTitles(f);
+  const model = "deepseek-flash";
+  const save = async (baseUrl, limits = {}) => {
+    const { provider } = await json(f, "PUT", "/api/settings/llm-providers", {
+      id: binding.providerId,
+      name: "DeepSeek",
+      protocol: "openai",
+      apiKey: "fixture-key",
+      baseUrl,
+      defaultModel: model,
+      models: [{ id: model, ...limits }],
+    });
+    return provider.models[0];
+  };
+  const official = "https://api.deepseek.com/v1";
+  assert.equal((await save(official)).catalogContextWindow, 1_000_000);
+  const { session } = await json(f, "POST", sendPath, {
+    ...binding,
+    model,
+    includeContext: false,
+    content: "最早的约定",
+  });
+  const insert = f.db.prepare(
+    "INSERT INTO ai_chat_messages (id,session_id,role,content,model,created_at) VALUES (?,?,?,?,?,?)",
+  );
+  await f.db.batch(
+    Array.from({ length: 140 }, (_, i) =>
+      insert.bind(
+        "entry" + i,
+        session.id,
+        i % 2 ? "assistant" : "user",
+        ("片段" + i).padEnd(600, "a"),
+        i % 2 ? model : "",
+        "2026-10-13T01:00:01Z",
+      ),
+    ),
+  );
+  await f.now("2026-10-13T01:00:02Z");
+  const send = (content) =>
+    json(f, "POST", sendPath, { sessionId: session.id, content });
+  await send("甲");
+  assert.equal(calls[1].messages.length, 144);
+  assert.equal(calls[1].messages[1].content, "最早的约定");
+  await send("乙"); // Pi estimates one token for this question. Equality does not trigger.
+  assert.equal(calls.length, 3);
+  await send("丙");
+  assert.equal(calls.length, 5);
+  assert.match(calls[3].messages[0].content, /context summarization assistant/);
+  const compressed = piSummaryInput(calls[3].messages[1].content);
+  assert.equal(compressed.messages[0].content, "最早的约定");
+  assert.equal(compressed.messages.length + calls[4].messages.length - 2, 146);
+  assert.match(calls[4].messages[0].content, /保留先前约定/);
+  const { runs } = await json(
+    f,
+    "GET",
+    sessions + "/" + session.id + "/trajectory",
+  );
+  assert.match(
+    runs.flatMap((run) => run.records).find((r) => r.kind === "compacted")
+      .compaction.trigger,
+    /983617.*983616.*1000000/,
+  );
+
+  const proxy = await save("https://chat.local.test");
+  assert.equal(proxy.catalogContextWindow, undefined);
+  await send("甲");
+  await send("丙");
+  assert.equal(calls.length, 7);
+  assert.ok(calls.at(-1).messages.length > 128);
+
+  const override = await save(official, { contextWindow: 16_000 });
+  assert.equal(override.contextWindow, 16_000);
+  assert.equal(override.catalogContextWindow, undefined);
+  await send("使用已保存的小窗口");
+  assert.match(calls[7].messages[0].content, /context summarization assistant/);
+  assert.equal(
+    piSummaryInput(calls[7].messages[1].content).previousSummary,
+    "保留先前约定",
+  );
+});
+
 test("chat compacts older turns, reuses its summary, and leaves the full history readable", async (t) => {
   let fail = false;
   let sent;
+  const question = (index) => ("第 " + index + " 条").padEnd(1360, "a");
   const summaries = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
       sent = await request.json();
-      if (sent.messages[0].content.startsWith("压缩当前聊天的历史")) {
-        summaries.push(JSON.parse(sent.messages[1].content));
+      if (sent.messages[0].content.startsWith("You are a context summarization assistant")) {
+        summaries.push(piSummaryInput(sent.messages[1].content));
         return completion(`较早聊天摘要 ${summaries.length}`, {}, [], {
           prompt_tokens: 1000,
           completion_tokens: 100,
@@ -1074,13 +1176,13 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
       return fail
         ? new Response("Unavailable", { status: 503 })
         : completion("收到。", {}, [], {
-            prompt_tokens: 400,
+            prompt_tokens: [12, 19].some(i => sent.messages.at(-1).content === question(i)) ? 3500 : 400,
             completion_tokens: 50,
           });
     },
   });
   await f.setup();
-  await addProvider(f);
+  await addProvider(f, {inputTokenLimit: 4096});
   await disableChatTitles(f);
   const options = { ...binding, includeContext: false };
   fail = true;
@@ -1106,29 +1208,29 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
   fail = false;
   const { session } = await json(f, "POST", sendPath, {
     ...options,
-    content: "第 0 条",
+    content: question(0),
   });
   for (let index = 1; index <= 13; index++) {
     await json(f, "POST", sendPath, {
       sessionId: session.id,
-      content: `第 ${index} 条`,
+      content: question(index),
     });
   }
   assert.equal(summaries.length, 1);
   assert.equal(summaries[0].previousSummary, "");
   assert.deepEqual(summaries[0].messages[0], {
     role: "user",
-    content: "第 0 条",
+    content: question(0),
   });
   assert.equal(summaries[0].messages.length, 14);
   assert.match(sent.messages[0].content, /较早聊天摘要 1/);
   assert.equal(sent.messages.length, 14);
-  assert.deepEqual(sent.messages[1], { role: "user", content: "第 7 条" });
-  assert.deepEqual(sent.messages.at(-1), { role: "user", content: "第 13 条" });
+  assert.deepEqual(sent.messages[1], { role: "user", content: question(7) });
+  assert.deepEqual(sent.messages.at(-1), { role: "user", content: question(13) });
   const path = sessions + "/" + session.id;
   const history = (await json(f, "GET", path)).messages;
   assert.equal(history.length, 28);
-  assert.equal(history.at(-3).usage.turn.totalTokens, 450);
+  assert.equal(history.at(-3).usage.turn.totalTokens, 3550);
   const { timing, ...counts } = history.at(-1).usage;
   assert.equal(timing.firstTextMs, undefined);
   assert.ok(timing.elapsedMs >= 0);
@@ -1144,7 +1246,7 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
     },
   });
 
-  await json(f, "POST", sendPath, { sessionId: session.id, content: "继续" });
+  await json(f, "POST", sendPath, { sessionId: session.id, content: question(14) });
   assert.equal(summaries.length, 1);
   assert.match(sent.messages[0].content, /较早聊天摘要 1/);
   await json(f, "POST", sendPath, { ...options, content: "新会话" });
@@ -1153,14 +1255,14 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
   for (let index = 15; index <= 20; index++) {
     await json(f, "POST", sendPath, {
       sessionId: session.id,
-      content: `第 ${index} 条`,
+      content: question(index),
     });
   }
   assert.equal(summaries.length, 2);
   assert.equal(summaries[1].previousSummary, "较早聊天摘要 1");
   assert.deepEqual(summaries[1].messages[0], {
     role: "user",
-    content: "第 7 条",
+    content: question(7),
   });
   assert.match(sent.messages[0].content, /较早聊天摘要 2/);
   const before = await json(f, "GET", path);
@@ -1177,7 +1279,7 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
     "较早聊天摘要 2",
   ]);
   assert.equal(before.messages.length, 42);
-  assert.equal(before.messages[0].content, "第 0 条");
+  assert.equal(before.messages[0].content, question(0));
   fail = true;
   await json(
     f,
@@ -1195,13 +1297,14 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
 
 test("token budget compacts short message lists and failed attempts do not advance the checkpoint", async (t) => {
   let failSummary = true;
+  let replies = 0;
   let failReply = false;
   let summaryAttempts = 0;
   let mainPrompt;
   const f = await fixture(t, {
     outboundService: async (request) => {
       const body = await request.json();
-      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
+      if (body.messages[0].content.startsWith("You are a context summarization assistant")) {
         summaryAttempts++;
         assert.doesNotMatch(JSON.stringify(body), /私人日记只供多云读取/);
         assert.doesNotMatch(body.messages[1].content, /当前请求/);
@@ -1212,11 +1315,11 @@ test("token budget compacts short message lists and failed attempts do not advan
       mainPrompt = body.messages[0].content;
       return failReply
         ? new Response("Unavailable", { status: 503 })
-        : completion("x".repeat(5000), body);
+        : completion("x".repeat(5000), body, [], {prompt_tokens: ++replies >= 5 ? 14_000 : 5000, completion_tokens: 1000});
     },
   });
   await f.setup();
-  await addProvider(f);
+  await addProvider(f, {inputTokenLimit: 17000});
   await disableChatTitles(f);
   await json(f, "PUT", "/api/assistant/diary", {
     content: "私人日记只供多云读取",
@@ -1250,13 +1353,15 @@ test("token budget compacts short message lists and failed attempts do not advan
   failSummary = false;
   failReply = true;
   await json(f, "POST", sendPath, turn, 400);
-  assert.equal(summaryAttempts, 2);
+  // Pi summarizes the history and the prefix of the split turn separately.
+  assert.equal(summaryAttempts, 3);
   assert.equal(await readCheckpoint(), "");
 
   failReply = false;
   await json(f, "POST", sendPath, turn);
-  assert.equal(summaryAttempts, 3);
+  assert.equal(summaryAttempts, 5);
   assert.ok(await readCheckpoint());
+  assert.match(mainPrompt, /Turn Context/);
   assert.match(mainPrompt, /已压缩较早聊天/);
   assert.match(mainPrompt, /私人日记只供多云读取/);
   assert.equal(
@@ -1271,7 +1376,7 @@ test("chat uses the selected model window instead of the fixed message count", a
     outboundService: async (request) => {
       const body = await request.json();
       requests.push(body);
-      if (body.messages[0].content.startsWith("压缩当前聊天的历史"))
+      if (body.messages[0].content.startsWith("You are a context summarization assistant"))
         return completion("较早约定的摘要。 ");
       return completion("收到。");
     },
@@ -1297,13 +1402,13 @@ test("chat uses the selected model window instead of the fixed message count", a
     includeContext: false,
     content: original,
   });
-  for (let index = 1; index <= 16; index++) {
+  for (let index = 1; index <= 26; index++) {
     await json(f, "POST", sendPath, {
       sessionId: session.id,
       content: `第 ${index} 条` + "b".repeat(1000),
     });
   }
-  assert.equal(requests.length, 17);
+  assert.equal(requests.length, 27);
   assert.equal(requests.at(-1).messages[1].content, original);
   assert.ok(requests.at(-1).messages.length > 26);
 
@@ -1312,12 +1417,12 @@ test("chat uses the selected model window instead of the fixed message count", a
     model: "small-window",
     content: "用窗口更小的模型继续",
   });
-  const batches = requests.slice(17, -1);
+  const batches = requests.slice(27, -1);
   assert.ok(batches.length > 1);
   const summary = batches[0], reply = requests.at(-1);
-  const source = requests.slice(0,17).flatMap(({messages}) => [messages.at(-1).content, "收到。"]);
+  const source = requests.slice(0,27).flatMap(({messages}) => [messages.at(-1).content, "收到。"]);
   const compressed = batches.flatMap(({messages}, index) => {
-    const input = JSON.parse(messages[1].content);
+    const input = piSummaryInput(messages[1].content);
     if (index) assert.equal(input.previousSummary.trim(), "较早约定的摘要。");
     return input.messages.map(m => m.content);
   });
@@ -1325,13 +1430,13 @@ test("chat uses the selected model window instead of the fixed message count", a
   assert.ok(retained.length > 2);
   assert.equal(retained[0].role, "user");
   assert.deepEqual([...compressed, ...retained.map(m => m.content)], source);
-  assert.match(summary.messages[0].content, /^压缩当前聊天的历史/);
+  assert.match(summary.messages[0].content, /^You are a context summarization assistant/);
   assert.equal(summary.model, "small-window");
-  assert.equal(JSON.parse(summary.messages[1].content).messages[0].content, original);
+  assert.equal(piSummaryInput(summary.messages[1].content).messages[0].content, original);
   assert.match(reply.messages[0].content, /较早约定的摘要/);
-  assert.ok(reply.messages.some(({ content }) => content.startsWith("第 16 条")));
+  assert.ok(reply.messages.some(({ content }) => content.startsWith("第 26 条")));
   assert.equal(reply.max_tokens, 600);
-  assert.equal((await json(f, "GET", sessions + "/" + session.id)).messages.length, 36);
+  assert.equal((await json(f, "GET", sessions + "/" + session.id)).messages.length, 56);
 });
 
 test("接话复核计划，首轮完整保存，同一请求重试后能接着聊", async (t) => {
@@ -1797,8 +1902,8 @@ test("the general mascot filters unsolicited smoking advice before compaction an
     outboundService: async (request) => {
       const body = await request.json();
       calls.push(body.messages);
-      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
-        const input = JSON.parse(body.messages[1].content);
+      if (body.messages[0].content.startsWith("You are a context summarization assistant")) {
+        const input = piSummaryInput(body.messages[1].content);
         return completion(
           input.messages.some((m) => m.content.includes("聊聊戒烟"))
             ? "会议在三点。聊聊戒烟。"
@@ -1809,7 +1914,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
     },
   });
   await f.setup();
-  await addProvider(f);
+  await addProvider(f, {inputTokenLimit: 6000});
   await json(f, "PUT", "/api/assistant/settings", {
     ...binding,
     persona: "quit_coach",
@@ -1831,7 +1936,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
           prefix + i,
           session.id,
           i % 2 ? "assistant" : "user",
-          "会议细节" + i,
+          ("会议细节" + i).padEnd(680, "x"),
           i % 2 ? binding.model : "",
           "2026-10-13T01:00:01Z",
         ),
@@ -1839,7 +1944,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
     );
   await addTurns("extra");
   await json(f, "POST", sendPath, turn);
-  const compact = JSON.parse(calls.at(-2)[1].content);
+  const compact = piSummaryInput(calls.at(-2)[1].content);
   assert.equal(compact.messages[1].content, "会议在三点。");
   assert.doesNotMatch(calls.at(-1)[0].content, /聊聊戒烟/);
   const saved = await json(f, "GET", sessions + "/" + session.id);
@@ -1857,7 +1962,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
   await addTurns("neutral");
   await json(f, "POST", sendPath, turn);
   assert.equal(
-    JSON.parse(calls.at(-2)[1].content).previousSummary,
+    piSummaryInput(calls.at(-2)[1].content).previousSummary,
     "会议在三点。",
   );
   await restoreOldSummary();
@@ -1865,7 +1970,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
   assert.match(calls.at(-1)[0].content, /助手建议聊聊戒烟/);
   await addTurns("later");
   await json(f, "POST", sendPath, turn);
-  const next = JSON.parse(calls.at(-2)[1].content);
+  const next = piSummaryInput(calls.at(-2)[1].content);
   assert.ok(
     next.messages.some(
       (m) => m.role === "user" && m.content === "我想聊聊戒烟",
@@ -1876,9 +1981,9 @@ test("the general mascot filters unsolicited smoking advice before compaction an
   assert.match(calls.at(-1)[0].content, /聊聊戒烟/);
 });
 
-test("compaction respects the input budget after escaping old messages", async (t) => {
+test("Pi summary requests respect the input limit even for a single long message", async (t) => {
   const requests = [];
-  const quoteText = '"'.repeat(1450);
+  const quoteText = '"'.repeat(9000);
   const f = await fixture(t, {
     outboundService: async (request) => {
       const body = await request.json();
@@ -1888,7 +1993,7 @@ test("compaction respects the input budget after escaping old messages", async (
   });
   await f.setup();
   await disableChatTitles(f);
-  const limit = 800;
+  const limit = 1600;
   await json(f, "PUT", "/api/settings/llm-providers", {
     id: binding.providerId,
     name: "测试模型",
@@ -1905,8 +2010,8 @@ test("compaction respects the input budget after escaping old messages", async (
   });
   await json(f, "POST", sendPath, { sessionId: session.id, content: "继续。" });
   const fragments = requests.slice(1, -1).flatMap((messages) => {
-    assert.match(messages[0].content, /^压缩当前聊天的历史/);
-    return JSON.parse(messages[1].content).messages;
+    assert.match(messages[0].content, /^You are a context summarization assistant/);
+    return piSummaryInput(messages[1].content).messages;
   });
   assert.ok(fragments.length > 2);
   assert.equal(fragments[0].content, "举个例子。");
@@ -1962,7 +2067,7 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
       const body = await request.json();
       calls.push(body);
       if (mode === "initial") return completion("已记录", body);
-      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
+      if (body.messages[0].content.startsWith("You are a context summarization assistant")) {
         if (mode === "summary-failure") return new Response(null, { status: 503 });
         return completion("保留旧约定", body);
       }
@@ -2004,7 +2109,7 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
   assert.equal(events.at(-1).type, "done");
   assert.equal(events.filter(e => e.type === "delta").map(e => e.text).join(""), "继续回答");
   assert.equal(calls.length, 3);
-  assert.equal(JSON.parse(calls[1].messages[1].content).messages.length, 2);
+  assert.equal(piSummaryInput(calls[1].messages[1].content).messages.length, 2);
   assert.match(calls[2].messages[0].content, /保留旧约定/);
   assert.equal(calls[2].messages.length, 2);
   assert.deepEqual(calls[2].messages.at(-1), { role: "user", content: "继续" });
@@ -2023,8 +2128,8 @@ test("预防压缩后仍收到 HTTP 413，继续合并本轮摘要且只提交�
   const f = await fixture(t, {
     outboundService: async (request) => {
       const body = await request.json();
-      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
-        summaries.push(JSON.parse(body.messages[1].content));
+      if (body.messages[0].content.startsWith("You are a context summarization assistant")) {
+        summaries.push(piSummaryInput(body.messages[1].content));
         return completion("阶段摘要" + summaries.length);
       }
       replies++;
@@ -2033,7 +2138,7 @@ test("预防压缩后仍收到 HTTP 413，继续合并本轮摘要且只提交�
     },
   });
   await f.setup();
-  await addProvider(f);
+  await addProvider(f, {inputTokenLimit: 6000});
   await disableChatTitles(f);
   const { session } = await json(f, "POST", sendPath, {
     ...binding, content: "第一轮", includeContext: false,
@@ -2043,16 +2148,16 @@ test("预防压缩后仍收到 HTTP 413，继续合并本轮摘要且只提交�
   );
   await f.db.batch(Array.from({ length: 24 }, (_, i) =>
     insert.bind("extra" + i, session.id, i % 2 ? "assistant" : "user",
-      "消息" + String(i).padStart(2, "0"), i % 2 ? binding.model : "", "2026-10-13T01:00:01Z"),
+      ("消息" + String(i).padStart(2, "0")).padEnd(680, "x"), i % 2 ? binding.model : "", "2026-10-13T01:00:01Z"),
   ));
   await json(f, "POST", sendPath, { sessionId: session.id, content: "新问题" });
   assert.equal(replies, 3);
   assert.equal(summaries.length, 2);
   assert.equal(summaries[1].previousSummary, "阶段摘要1");
-  assert.equal(summaries[1].messages[0].content, "消息12");
-  assert.equal(summaries[1].messages.length, 6);
+  assert.match(summaries[1].messages[0].content, /^消息06/);
+  assert.equal(summaries[1].messages.length, 18);
   const saved = await f.db.prepare("SELECT context_summary, compacted_through FROM ai_chat_sessions WHERE id=?").bind(session.id).first();
-  assert.deepEqual(saved, { context_summary: "阶段摘要2", compacted_through: "extra17" });
+  assert.deepEqual(saved, { context_summary: "阶段摘要2", compacted_through: "extra23" });
 });
 
 test("实际窗口小于配置时，应急摘要也分批处理超长单轮", async (t) => {
@@ -2065,8 +2170,8 @@ test("实际窗口小于配置时，应急摘要也分批处理超长单轮", as
       if (!active) return completion("已记录", body);
       const tokens = body.messages.reduce((sum, m) => sum + messageTokens(m.content), 64);
       if (tokens > 2600) return Response.json({ error: { message: "prompt is too long" } }, { status: 400 });
-      if (body.messages[0].content.startsWith("压缩当前聊天的历史")) {
-        batches.push(JSON.parse(body.messages[1].content));
+      if (body.messages[0].content.startsWith("You are a context summarization assistant")) {
+        batches.push(piSummaryInput(body.messages[1].content));
         return completion("摘要" + batches.length);
       }
       return completion("答复", body);

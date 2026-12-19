@@ -6,7 +6,12 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import type { AiChatTool } from "../../shared/contracts";
+import { compactionPlan, modelWindow } from "../../shared/chatWindow.mts";
+import type {
+  AiChatTool,
+  ChatCompactionSettings,
+} from "../../shared/contracts";
+import type { ActiveChatModel } from "./aiChatModels";
 
 declare const __CHAT_EXTENSION_SOURCE__: typeof import("../scripts/chatExtensionSource").chatExtensionSource;
 
@@ -41,8 +46,8 @@ function Step({
             key={file + start}
             className="grid min-w-0 gap-1.5 pt-3 last:pb-3"
           >
-            <figcaption className="font-mono text-xs text-muted-foreground">
-              cloudflare/src/{file} · L{start}
+            <figcaption className="font-mono text-xs wrap-anywhere text-muted-foreground">
+              {file} · L{start}
               {end !== start && "–" + end}
             </figcaption>
             <pre className="rounded-lg bg-muted p-3 text-xs leading-5 wrap-anywhere whitespace-pre-wrap">
@@ -57,9 +62,11 @@ function Step({
 }
 
 export default function ChatExtensionPrinciple({
+  activeModel,
   extension,
   details,
 }: {
+  activeModel: ActiveChatModel;
   extension: NonNullable<AiChatTool["extension"]>;
   details: { condition: string; example: string };
 }) {
@@ -72,7 +79,10 @@ export default function ChatExtensionPrinciple({
           question={details.example}
         />
       ) : extension.name === "compact_context" ? (
-        <CompactionSteps condition={details.condition} />
+        <CompactionSteps
+          activeModel={activeModel}
+          defaults={extension.defaults}
+        />
       ) : (
         <WatchdogSteps stopCondition={details.example} />
       )}
@@ -160,61 +170,118 @@ function TitleSteps({
   );
 }
 
-function CompactionSteps({ condition }: { condition: string }) {
+type WindowProps = {
+  activeModel: ActiveChatModel;
+  defaults: ChatCompactionSettings;
+};
+
+const tokens = new Intl.NumberFormat("zh-CN").format;
+
+export function CompactionWindow({ activeModel, defaults }: WindowProps) {
+  const { spec, providerName, selectedLabel } = activeModel;
+  const { contextWindow, catalogWindow, inputTokenLimit } = modelWindow(spec);
+  const plan = compactionPlan(spec, defaults);
+  return (
+    <div className="grid gap-2 rounded-lg bg-muted p-3 text-sm leading-relaxed tabular-nums">
+      <p className="font-medium wrap-anywhere">
+        {selectedLabel
+          ? [providerName, selectedLabel].filter(Boolean).join(" · ")
+          : "未选择聊天模型"}
+      </p>
+      {contextWindow && (
+        <p className="text-muted-foreground">
+          上下文窗口 {tokens(contextWindow)} Token（
+          {catalogWindow ? "目录参考值" : "已保存"}）
+        </p>
+      )}
+      {inputTokenLimit && (
+        <p className="text-muted-foreground">
+          最大输入 {tokens(inputTokenLimit)} Token
+        </p>
+      )}
+      {plan ? (
+        <>
+          <p>
+            压缩阈值为 {tokens(plan.limit)} −{" "}
+            {tokens(plan.settings.reserveTokens)} ={" "}
+            <strong>{tokens(plan.threshold)}</strong> Token
+          </p>
+          <p>
+            超过阈值才会提前压缩，近期原文保留目标约为{" "}
+            {tokens(plan.settings.keepRecentTokens)} Token。
+          </p>
+        </>
+      ) : (
+        <p>
+          窗口和最大输入均未知，暂不按用量提前压缩。模型报告超限时，仍会尝试应急压缩。
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CompactionSteps({ activeModel, defaults }: WindowProps) {
   return (
     <>
       <Step
         step="compactTrigger"
         title="1. 何时触发压缩？"
-        guide="loadChatContext 用 estimated 表示预计输入量，用 threshold 表示压缩阈值。预算未知时，countExceeded 还会单独检查尚未压缩的消息条数。"
+        guide="compactionPlan 取上下文窗口和最大输入中较小的值，shouldCompact 用严格大于号判断。等于阈值时仍会正常发送。"
       >
+        <CompactionWindow activeModel={activeModel} defaults={defaults} />
         <p>
-          预计输入量包括系统指令、工具说明、本轮提问、旧摘要和历史消息。
-          {condition}
+          Pi
+          优先使用同一模型最近一次上报的上下文用量，加上后续消息的估算值。没有可用统计时，系统会估算指令、工具说明、旧摘要、历史和本轮输入。
         </p>
-        <p className="text-muted-foreground">
-          例如，输入预算为 10,000 Token 时，预留 2,000，超过 8,000
-          就会尝试压缩。
+        <p>
+          Pi 默认预留 {tokens(defaults.reserveTokens)}{" "}
+          Token。对较小的窗口，项目将预留量限制在可用上限的四分之一左右。模型配置优先，缺失时按官方地址和模型
+          ID 查目录。
         </p>
       </Step>
       <Step
         step="compactRetention"
         title="2. 保留哪些原文？"
-        guide="recent 按从新到旧排列。fitHistory 逐条扣减可用额度，放不下就停。如果最早留下的是一条孤立的回答，retained.pop() 会把它移回待压缩的历史。"
+        guide="prepareCompaction 调用 findProjectedCutPoint。firstKeptEntryId 指向首条保留原文，前一条就是本次摘要的保存边界。"
       >
         <p>
-          程序从最新一轮往前保留完整问答，最多用输入预算的一半，上限为 20,000
-          Token。预算未知时，最多留下最近 12 条原文。
+          Pi 从本轮提问开始往前累加，达到保留目标时，在消息边界切分。默认目标为{" "}
+          {tokens(defaults.keepRecentTokens)}{" "}
+          Token，小窗口最多取上限的一半。每条消息长度不同，实际保留量和条数也会变化。
         </p>
-        <dl className="grid gap-2 rounded-lg bg-muted p-3">
-          <dt className="text-xs text-muted-foreground">
-            示例 · 预算未知，首次压缩，已有 13 轮简短问答
-          </dt>
-          <dd>一问一答算 2 条，共 26 条，超过 24 条的触发门槛。</dd>
-          <dd>
-            <strong>第 1～7 轮</strong>的 14 条消息交给模型写成摘要。
-          </dd>
-          <dd>
-            <strong>第 8～13 轮</strong>的 12
-            条消息保留原文，和摘要一起用于本轮回答。
-          </dd>
-        </dl>
+        <p>
+          如果切分点落在一轮问答中间，Pi
+          会单独概括这轮的前半段。若近期原文仍然放不下，或需要应急压缩，系统会保留本轮提问，把剩余历史交给模型概括。
+        </p>
       </Step>
       <Step
         step="compactSummary"
         title="3. 怎样更新摘要？"
-        guide="summaryPrompt 规定摘要的六个部分。payload 将 previousSummary 和 messages 打包成 JSON，model.summarize 逐批更新摘要。checkpoint.through 标记最后一条已压缩消息。"
+        guide="compact 负责组织摘要请求。项目把 Pi 生成的提示词交给当前聊天模型，用 checkpoint 记录已压缩到哪条消息。"
       >
         <p>
-          当前聊天模型分批阅读较早的消息，逐批更新旧摘要，每批都会额外消耗
-          Token。新摘要和压缩进度随本轮回答一起保存，聊天原文仍可查看。
+          Pi 把较早消息放进 <code>&lt;conversation&gt;</code>，已有的摘要放进{" "}
+          <code>&lt;previous-summary&gt;</code>
+          ，请当前模型更新目标、约束、进展、决定和下一步。摘要请求本身也会消耗
+          Token。
         </p>
         <p>
-          如果摘要请求失败，程序会沿用旧摘要和能放下的近期原文。如果模型在输出正文前报告输入超限，且还有历史可压缩，程序会尝试再压缩一次，成功后重试回答。
+          如果一次装不下，系统分批调用
+          Pi。新摘要和进度随本轮回答一起保存，原文仍可查看。摘要失败时沿用旧进度。若模型在输出正文前报告超限，且还有历史可压缩，应急压缩成功后只重试一次。
         </p>
       </Step>
       <p className="text-xs text-muted-foreground">
-        在聊天的「轨迹」中打开「上下文压缩」，可以对照每批的触发条件、保留条数、提示词和摘要。
+        在聊天的「轨迹」中打开「上下文压缩」，可以对照每批的提示词和摘要。Pi
+        源码采用{" "}
+        <a
+          className="underline"
+          href="/pi-LICENSE.txt"
+          target="_blank"
+          rel="noreferrer"
+        >
+          MIT 许可
+        </a>
+        。
       </p>
     </>
   );

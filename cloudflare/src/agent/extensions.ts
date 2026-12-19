@@ -7,8 +7,10 @@ import {
 } from "./context.ts";
 import { AgentError, checkToolNames, type TextMessage } from "./loop.ts";
 
-type History = { history: TextMessage[]; summary: string };
-export type HistoryFilter = (input: History) => History;
+type History<T> = { history: T[]; summary: string };
+export type HistoryFilter = <T extends TextMessage>(
+  input: History<T>,
+) => History<T>;
 
 export interface AgentExtension {
   system?: string;

@@ -251,10 +251,16 @@ export const AI_CHAT_ROLE_LIMITS = {
 } as const;
 export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
 export type AiChatToolMode = "on_demand" | "auto" | "off";
+export interface ChatCompactionSettings {
+  enabled: boolean;
+  reserveTokens: number;
+  keepRecentTokens: number;
+}
 export interface AiChatTool {
   group?: "system" | "attachments";
   extension?:
-    | { name: "compact_context" | "watchdog" }
+    | { name: "watchdog" }
+    | { name: "compact_context"; defaults: ChatCompactionSettings }
     | {
         name: "generate_title";
         prompt: string;

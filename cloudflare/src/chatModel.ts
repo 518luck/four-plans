@@ -1,23 +1,36 @@
 import type { TraceRecord } from "../../shared/trajectory";
 import type { ChatTrajectory } from "./chatTrajectory";
 import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
-import { catalogImageInput } from "./modelWindows";
-import type { ImageContent, Model } from "@earendil-works/pi-ai";
+import { DEFAULT_COMPACTION_SETTINGS } from "@earendil-works/pi-coding-agent/compaction";
+import { compactionPlan, modelWindow } from "../../shared/chatWindow.mjs";
+import { catalogImageInput, withCatalogWindows } from "./modelWindows";
+import {
+  isContextOverflow,
+  type ImageContent,
+  type Model,
+} from "@earendil-works/pi-ai";
 import type { ChatTokenCounts } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
-import { runAgent, type TextMessage } from "./agent/loop";
+import { assistantMessage, runAgent, type TextMessage } from "./agent/loop";
 import { chatTimeout, createChatStreams } from "./chatStreams";
 import { chatUsage } from "./chatUsage";
 import { bad, HttpError } from "./domain";
-import { llmOutputTokens, requestLlmText, type StoredLlmProvider } from "./llm";
+import {
+  llmOutputTokens,
+  requestLlmMessages,
+  type StoredLlmProvider,
+} from "./llm";
 
 const replyTokens = 2048;
 
 export function chatModelLimits(provider: StoredLlmProvider, modelId: string) {
-  const spec = provider.models.find(({ id }) => id === modelId);
-  const contextWindow = spec?.contextWindow;
+  const saved = provider.models.find(({ id }) => id === modelId);
+  const [spec] = withCatalogWindows(provider.baseUrl, [
+    saved ?? { id: modelId },
+  ]);
+  const { contextWindow, inputTokenLimit } = modelWindow(spec);
   const maxOutputTokens = Math.min(
-    spec?.maxOutputTokens ?? Infinity,
+    spec.maxOutputTokens ?? Infinity,
     contextWindow ? Math.max(1, Math.floor(contextWindow / 4)) : Infinity,
   );
   const outputTokens = llmOutputTokens(
@@ -27,11 +40,12 @@ export function chatModelLimits(provider: StoredLlmProvider, modelId: string) {
     maxOutputTokens,
   );
   const inputTokens = Math.min(
-    spec?.inputTokenLimit ?? Infinity,
+    inputTokenLimit ?? Infinity,
     contextWindow === undefined ? Infinity : contextWindow - outputTokens,
   );
   return {
-    contextWindow: contextWindow ?? spec?.inputTokenLimit ?? 0,
+    contextWindow: contextWindow ?? inputTokenLimit ?? 0,
+    plan: compactionPlan(spec, DEFAULT_COMPACTION_SETTINGS),
     inputTokens,
     maxOutputTokens,
   };
@@ -117,13 +131,27 @@ export function createChatModel(
     );
     let counts: ChatTokenCounts | undefined;
     try {
-      const output = await requestLlmText(provider, modelId, {
+      const output = await requestLlmMessages(provider, modelId, {
         system,
-        user,
+        messages: [{ role: "user", content: user }],
+        requireComplete: true,
+        onProviderError: (errorMessage) => {
+          if (
+            isContextOverflow(
+              {
+                ...assistantMessage(model, ""),
+                stopReason: "error",
+                errorMessage,
+              },
+              model.contextWindow,
+            )
+          )
+            throw new HttpError(413, "摘要请求超出输入上限");
+        },
         maxTokens,
         signal,
         maxOutputTokens: limits.maxOutputTokens,
-        timeoutMs: 8000,
+        timeoutMs: chatTimeout,
         onOptions: settle?.options,
         onUsage: (usage) => {
           counts = usage;
@@ -248,6 +276,8 @@ export function createChatModel(
 
   return {
     imageInput,
+    piModel: model,
+    plan: limits.plan,
     inputTokens: limits.inputTokens,
     prepareHistory,
     summarize,

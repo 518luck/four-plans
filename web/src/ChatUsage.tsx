@@ -1,4 +1,4 @@
-import { useEffect, useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { Button } from "@/components/ui/button";
 import {
   Popover,
@@ -7,83 +7,22 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
-import type {
-  AiChatMessage,
-  ChatUsage,
-  LlmProviderConfig,
-  QuitAdviceModelOption,
-} from "../../shared/contracts";
-import { sameLlmOrigin } from "../../shared/llmEndpoint.mts";
+import type { AiChatMessage, ChatUsage } from "../../shared/contracts";
+import { modelWindow } from "../../shared/chatWindow.mts";
 import type { getChatModels } from "./aiChatModels";
-import { fetchLlmModels } from "./api";
 import {
   chatContext,
   formatDuration,
-  modelWindow,
+  formatTokens,
   outputSpeed,
 } from "./chatContext";
-import { LLM_PROVIDERS } from "./llmProviders";
 
 const format = new Intl.NumberFormat("zh-CN").format;
-const compact = new Intl.NumberFormat("en", {
-  notation: "compact",
-  maximumFractionDigits: 1,
-}).format;
 const panel =
   "w-fit max-w-[calc(100vw-1rem)] gap-2 rounded-xl px-3.5 py-3 text-[13px] tabular-nums";
 const row =
   "flex items-center justify-between gap-6 [&_dt]:text-muted-foreground";
 type ChatModels = ReturnType<typeof getChatModels>;
-
-// Share a lookup across chats and model switches until provider settings change.
-const lookups = new WeakMap<
-  LlmProviderConfig,
-  Promise<QuitAdviceModelOption[]>
->();
-
-function useModelWindow({
-  selectedProvider: provider,
-  selected,
-  spec,
-}: ChatModels) {
-  const [result, setResult] = useState<{
-    provider: LlmProviderConfig;
-    models: QuitAdviceModelOption[];
-  }>();
-  useEffect(() => {
-    if (
-      !provider ||
-      spec?.contextWindow ||
-      !LLM_PROVIDERS.some((preset) =>
-        sameLlmOrigin(preset.baseUrl, provider.baseUrl),
-      )
-    )
-      return;
-    let active = true;
-    let request = lookups.get(provider);
-    if (!request) {
-      request = fetchLlmModels({
-        providerId: provider.id,
-        protocol: provider.protocol,
-        baseUrl: provider.baseUrl,
-      })
-        .then(({ models }) => models)
-        .catch(() => []);
-      lookups.set(provider, request);
-    }
-    void request.then((models) => {
-      if (active) setResult({ provider, models });
-    });
-    return () => {
-      active = false;
-    };
-  }, [provider, spec?.contextWindow]);
-  const discovered =
-    result && result.provider === provider
-      ? result.models.find(({ id }) => id === selected?.model)
-      : undefined;
-  return modelWindow(spec, discovered);
-}
 
 export function ChatContextMeter({
   messages,
@@ -92,8 +31,9 @@ export function ChatContextMeter({
   messages: AiChatMessage[];
   models: ChatModels;
 }) {
-  const { contextWindow, catalogWindow, inputTokenLimit } =
-    useModelWindow(models);
+  const { contextWindow, catalogWindow, inputTokenLimit } = modelWindow(
+    models.spec,
+  );
   const { tokens, percent, label, estimated } = chatContext(
     messages,
     contextWindow,
@@ -139,7 +79,7 @@ export function ChatContextMeter({
                 {estimated && "约 "}
                 {tokens !== undefined && (
                   <span title={format(tokens) + " tokens"}>
-                    {compact(tokens)}
+                    {formatTokens(tokens)}
                   </span>
                 )}
                 {tokens !== undefined && contextWindow && (
@@ -147,7 +87,7 @@ export function ChatContextMeter({
                 )}
                 {contextWindow && (
                   <span title={format(contextWindow) + " tokens"}>
-                    {compact(contextWindow)}
+                    {formatTokens(contextWindow)}
                   </span>
                 )}
                 {(tokens === undefined || !contextWindow) && " tokens"}
@@ -162,14 +102,16 @@ export function ChatContextMeter({
               </dd>
             </div>
           )}
-          {!contextWindow && inputTokenLimit && (
-            <div className={row}>
-              <dt>最大输入</dt>
-              <dd title={format(inputTokenLimit) + " tokens"}>
-                {compact(inputTokenLimit)} tokens
-              </dd>
-            </div>
-          )}
+          {inputTokenLimit &&
+            (contextWindow === undefined ||
+              inputTokenLimit < contextWindow) && (
+              <div className={row}>
+                <dt>最大输入</dt>
+                <dd title={format(inputTokenLimit) + " tokens"}>
+                  {formatTokens(inputTokenLimit)} tokens
+                </dd>
+              </div>
+            )}
         </dl>
       </PopoverContent>
     </Popover>

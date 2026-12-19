@@ -32,6 +32,7 @@ import {
 import { useEffect, useRef, useState } from "react";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
+import type { ActiveChatModel } from "./aiChatModels";
 import AiChatToolsPanel, { useToolCatalog } from "./AiChatToolsPanel";
 import MascotMemoryPanel from "./MascotMemoryPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
@@ -74,6 +75,7 @@ type Group = (typeof groups)[number];
 export type ChatMoreTab = Group["tabs"][number]["id"];
 
 export default function ChatMorePanel({
+  activeModel,
   visible,
   tab,
   onTabChange,
@@ -84,6 +86,7 @@ export default function ChatMorePanel({
   selectedRoleId,
   onUnauthorized,
 }: {
+  activeModel: ActiveChatModel;
   visible: boolean;
   tab: ChatMoreTab;
   onTabChange: (tab: ChatMoreTab) => void;
@@ -174,6 +177,7 @@ export default function ChatMorePanel({
     return (
       <TabsContent value={section} keepMounted>
         <AiChatToolsPanel
+          activeModel={activeModel}
           section={section}
           catalog={catalog}
           visible={visible && tab === section}

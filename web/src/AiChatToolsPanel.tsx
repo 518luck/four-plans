@@ -59,7 +59,7 @@ import type {
   AiChatToolPatch,
   ChatModelBinding,
 } from "../../shared/contracts";
-import { useChatModels } from "./aiChatModels";
+import { type ActiveChatModel, useChatModels } from "./aiChatModels";
 import { ApiError, listChatTools, updateChatTool } from "./api";
 import { matchesCatalog } from "./chatCatalog";
 import {
@@ -67,7 +67,9 @@ import {
   ChatCatalogKind,
   ChatCatalogNoResults,
 } from "./ChatCatalogCard";
-import ChatExtensionPrinciple from "./ChatExtensionPrinciple";
+import ChatExtensionPrinciple, {
+  CompactionWindow,
+} from "./ChatExtensionPrinciple";
 import Modal from "./Modal";
 import SelectField from "./SelectField";
 import { useChatCatalog } from "./useChatCatalog";
@@ -177,11 +179,11 @@ const toolDetails: Record<
   compact_context: {
     Icon: Minimize2,
     scope:
-      "仅处理当前会话的旧摘要和较早消息。聊天模型按目标、事实与偏好、约束、进展、决定和下一步更新摘要。完整记录仍可在聊天中查看。",
+      "当前聊天模型会读取本会话的旧摘要和较早的消息，生成新摘要。每次生成摘要都会额外消耗 Token，聊天记录仍保留原文。",
     condition:
-      "输入预算已知时，预留 20%（最多 16,384 Token），预计输入超过剩余空间就压缩。预算未知时，未压缩的历史超过 24 条或预计输入超过 12,000 Token 就会触发。",
+      "Pi 会在发送前检查上下文占用。超过阈值时，先压缩历史，再回答本轮问题。若模型在回答前报告超限，系统会尝试应急压缩并重试一次。",
     example:
-      "从最新一轮往前保留完整对话，目标为输入预算的一半，最多 20,000 Token。预算未知时最多保留 12 条。压缩失败时保留旧摘要和能放下的近期原文。",
+      "Pi 从最新消息往前选取要保留的原文。较早的消息会与上次的摘要合并，供后续对话使用。",
   },
   generate_title: {
     Icon: TextCursorInput,
@@ -218,11 +220,13 @@ function toolFields(name: string) {
 }
 
 function ToolDetails({
+  activeModel,
   tool,
   status,
   children,
   onClose,
 }: {
+  activeModel: ActiveChatModel;
   tool: AiChatTool;
   status?: string;
   children: ReactNode;
@@ -261,6 +265,7 @@ function ToolDetails({
     >
       {showPrinciple && tool.extension && (
         <ChatExtensionPrinciple
+          activeModel={activeModel}
           extension={tool.extension}
           details={toolDetails[tool.name]}
         />
@@ -285,6 +290,12 @@ function ToolDetails({
           </Badge>
         </div>
         {status && <p className="text-muted-foreground">{status}</p>}
+        {tool.extension?.name === "compact_context" && (
+          <CompactionWindow
+            activeModel={activeModel}
+            defaults={tool.extension.defaults}
+          />
+        )}
         {fields.length > 0 && (
           <dl className="flex flex-col gap-4 text-sm">
             {fields.map(([label, value]) => (
@@ -299,7 +310,7 @@ function ToolDetails({
         )}
         {tool.name === "compact_context" && (
           <p className="rounded-lg bg-muted p-3 text-sm leading-relaxed">
-            始终跟随当前聊天模型。打开聊天轨迹中的「上下文压缩」，可查看触发条件、保留条数、实际提示词和生成的摘要。
+            在聊天的「轨迹」里打开「上下文压缩」，可以查看触发原因、保留条数、实际提示词和摘要。
           </p>
         )}
         {tool.name === "watchdog" && (
@@ -580,12 +591,14 @@ const sections = {
   },
 };
 export default function AiChatToolsPanel({
+  activeModel,
   section,
   catalog,
   visible,
   search,
   config,
 }: {
+  activeModel: ActiveChatModel;
   section: keyof typeof sections;
   catalog: ReturnType<typeof useToolCatalog>;
   visible: boolean;
@@ -835,6 +848,7 @@ export default function AiChatToolsPanel({
         : matches && <ChatCatalogNoResults />}
       {detail && (
         <ToolDetails
+          activeModel={activeModel}
           tool={detail}
           status={status(detail)}
           onClose={() => setDetailName(undefined)}

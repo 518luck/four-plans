@@ -7,6 +7,13 @@ import { AgentError, type TextMessage } from "./loop.ts";
 
 export type ContextText = { instruction: string; text: string };
 
+// Tool pages stay bounded even when the provider gives no context limit.
+// This only sizes retrieved content and never triggers history compaction.
+export function toolReadLimits(inputBudget: number) {
+  const page = Number.isFinite(inputBudget) ? inputBudget / 4 : 3000;
+  return { page: Math.floor(page), document: Math.floor(page * 2) };
+}
+
 export function messageTokens(text: string) {
   // Pi's average characters-per-token estimate is less conservative for Chinese.
   const otherText = text.replace(/\p{Script=Han}/gu, "");
@@ -102,7 +109,8 @@ export function prepareContext(
         message.content.some((block) => block.type === "image")
       ) {
         remaining -= estimateTextAndImageContentTokens(message.content);
-      } else remaining -= messageTokens(JSON.stringify(message.content));
+      } else if ("content" in message)
+        remaining -= messageTokens(JSON.stringify(message.content));
     }
     const fit = fitHistory(history, remaining);
     if (fit.remaining < 0)
