@@ -1,12 +1,26 @@
-import type { BlogTagRelation, TaskTagRelation } from "../../shared/contracts";
+import type {
+  BlogTagRelation,
+  Tag,
+  TaskTagRelation,
+} from "../../shared/contracts";
 
 export const tagScopeLabels = { plan: "计划", blog: "博客" };
 
-export function tagsChanged(initial: string[], current: string[]) {
-  return (
-    current.length !== initial.length ||
-    current.some((id) => !initial.includes(id))
-  );
+export function changedTagIds(
+  initial: string[],
+  current: string[],
+  tags?: Tag[],
+) {
+  if (!tags) return;
+  // A tag can be deleted or moved to another category while a draft is open.
+  const available = (id: string) => tags.some((tag) => tag.id === id);
+  const before = initial.filter(available);
+  const after = current.filter(available);
+  if (
+    after.length !== before.length ||
+    after.some((id) => !before.includes(id))
+  )
+    return after;
 }
 
 export function groupTagRelations(

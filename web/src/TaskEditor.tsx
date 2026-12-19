@@ -24,7 +24,7 @@ import ConfirmDialog from "./ConfirmDialog";
 import LazyDatePicker from "./LazyDatePicker";
 import type { TagDraft } from "./TagDialog";
 import TagPicker from "./TagPicker";
-import { tagsChanged } from "./tags";
+import { changedTagIds } from "./tags";
 import TaskImportancePicker from "./TaskImportancePicker";
 import { joinTaskMarkdown, splitTaskMarkdown } from "./taskMarkdown";
 import LazyMarkdownEditor from "./LazyMarkdownEditor";
@@ -111,10 +111,10 @@ export default function TaskEditor({
   const feedback = validationError || (saveError ? "计划未保存，请重试。" : "");
   const closeError = title ? validationError : "请在第一行填写计划标题。";
   const closeLabel = saving ? "正在保存计划" : "关闭编辑";
-  const changedTags = tagsChanged(initialTagIds, tagIds);
+  const changedTags = changedTagIds(initialTagIds, tagIds, tags);
   const dirty =
     markdown !== initialMarkdown ||
-    changedTags ||
+    changedTags !== undefined ||
     importance !== initialImportance ||
     hasReminder !== Boolean(task?.reminderTime) ||
     (hasReminder &&
@@ -151,7 +151,7 @@ export default function TaskEditor({
         reminderDate: hasReminder ? reminder.slice(0, 10) : "",
         reminderTime: hasReminder ? reminder.slice(11) : "",
         reminderAdvance: hasReminder ? reminderAdvance : 0,
-        ...(changedTags ? { tagIds } : {}),
+        ...(changedTags ? { tagIds: changedTags } : {}),
       });
       if (saved) onClose();
       else setSaveError(true);

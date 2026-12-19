@@ -15,7 +15,7 @@ import MarkdownEditor from "./DiaryMarkdownEditor";
 import BlogOutline from "./BlogOutline";
 import TagPicker from "./TagPicker";
 import type { TagDraft } from "./TagDialog";
-import { tagsChanged } from "./tags";
+import { changedTagIds } from "./tags";
 
 export default function BlogEditor({
   post,
@@ -55,12 +55,12 @@ export default function BlogEditor({
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [title, setTitle] = useState(post?.title ?? "");
   const [tagIds, setTagIds] = useState(post?.tagIds ?? []);
-  const changedTags = tagsChanged(post?.tagIds ?? [], tagIds);
+  const changedTags = changedTagIds(post?.tagIds ?? [], tagIds, tags);
   // Keep the live editor mounted when a save updates the server version.
   const [initialMarkdown] = useState(post?.content ?? "");
   const [content, setContent] = useState(initialMarkdown);
   const dirty =
-    changedTags ||
+    changedTags !== undefined ||
     title.trim() !== (post?.title ?? "") ||
     content !== (post?.content ?? "");
   const tooLong = content.length > BLOG_CONTENT_LIMIT;
@@ -122,7 +122,7 @@ export default function BlogEditor({
           body: jsonBody({
             title,
             content,
-            tagIds: changedTags ? tagIds : undefined,
+            tagIds: changedTags,
             version: post?.version,
             folderId: post || parentId ? undefined : folderId,
             parentId,
