@@ -79,7 +79,7 @@ export default function ChatTitlePrinciple({
         原理
       </Button>
       {open && (
-        <Modal title="自动生成标题的原理" onClose={close}>
+        <Modal fixedHeight title="自动生成标题的原理" onClose={close}>
           <div className="flex flex-col gap-5 p-5 text-sm leading-relaxed sm:p-6">
             <Step
               step="trigger"

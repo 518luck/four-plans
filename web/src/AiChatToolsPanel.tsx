@@ -225,8 +225,12 @@ function ToolDetails({
 }) {
   const fields = toolFields(tool.name);
   return (
-    <Modal title={tool.label} onClose={onClose}>
-      <div className="flex flex-col gap-4 p-5 sm:p-6">
+    <Modal
+      title={tool.label}
+      onClose={onClose}
+      fixedHeight={tool.extension?.name === "generate_title"}
+    >
+      <div className="flex min-h-full flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
           <code className="mr-auto text-xs text-muted-foreground">
             {tool.name}
@@ -336,13 +340,13 @@ function PromptEditor({
   const [draft, setDraft] = useState(extension.prompt);
   const changed = draft.trim() !== extension.prompt;
   return (
-    <Field>
+    <Field className="flex-1">
       <FieldLabel htmlFor={id}>系统提示词</FieldLabel>
       <Textarea
         id={id}
         disabled={disabled}
         maxLength={4000}
-        className="max-h-56 min-h-32"
+        className="min-h-32 flex-1 resize-none field-sizing-fixed"
         value={draft}
         onChange={(e) => setDraft(e.target.value)}
       />
@@ -794,7 +798,7 @@ export default function AiChatToolsPanel({
           onClose={() => setDetailName(undefined)}
         >
           {detail.extension?.name === "generate_title" && (
-            <FieldGroup>
+            <FieldGroup className="flex-1">
               <ExtensionModelSelect
                 config={config}
                 binding={detail.binding}

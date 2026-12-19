@@ -2476,6 +2476,10 @@ summary {
 
   [data-slot="dialog-content"][data-size="lg"] {
     width: 896px;
+  }
+
+  [data-slot="dialog-content"][data-size="lg"],
+  .modal[data-fixed-height] {
     height: 704px;
   }
 
@@ -2489,6 +2493,19 @@ summary {
   padding: 0;
   scrollbar-width: thin;
   scrollbar-color: var(--scrollbar) transparent;
+}
+.modal[data-fixed-height] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 0;
+  overflow: hidden;
+  animation: none;
+}
+.modal-body {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
 }
 .modal::-webkit-scrollbar {
   width: 6px;

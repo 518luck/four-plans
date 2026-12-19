@@ -13,10 +13,12 @@ export default function Modal({
   title,
   onClose,
   children,
+  fixedHeight,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
+  fixedHeight?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   return (
@@ -28,6 +30,7 @@ export default function Modal({
     >
       <DialogContent
         className="modal"
+        data-fixed-height={fixedHeight || undefined}
         ref={panel}
         initialFocus={() =>
           panel.current?.querySelector<HTMLElement>("[data-autofocus]") ?? true
@@ -44,7 +47,7 @@ export default function Modal({
             <X />
           </DialogClose>
         </DialogHeader>
-        {children}
+        {fixedHeight ? <div className="modal-body">{children}</div> : children}
       </DialogContent>
     </Dialog>
   );

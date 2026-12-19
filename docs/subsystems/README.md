@@ -71,7 +71,7 @@
 
 ## 弹窗尺寸
 
-[DialogContent](../../web/src/components/ui/dialog.tsx) 和 [AlertDialogContent](../../web/src/components/ui/alert-dialog.tsx) 在[公共样式](../../web/src/styles.css)中统一尺寸。普通表单和详情（含 [Modal](../../web/src/Modal.tsx)）宽 680px，确认框宽 448px，高度随内容变化。计划和日记编辑器、持久计划详情、回收站、博客历史和桌面端文本附件使用 `size="lg"`，宽 896px、高 704px。页面只安排内部内容，不单独设置弹窗尺寸。
+[DialogContent](../../web/src/components/ui/dialog.tsx) 和 [AlertDialogContent](../../web/src/components/ui/alert-dialog.tsx) 在[公共样式](../../web/src/styles.css)中统一尺寸。普通表单和详情（含 [Modal](../../web/src/Modal.tsx)）宽 680px，确认框宽 448px，高度随内容变化。计划和日记编辑器、持久计划详情、回收站、博客历史和桌面端文本附件使用 `size="lg"`，宽 896px、高 704px。需要在不同内容间保持尺寸的 `Modal` 使用 `fixedHeight`，宽 680px、高 704px，标题栏固定，正文独立滚动。页面只安排内部内容，不单独设置弹窗尺寸。
 
 窗口较小时，弹窗四边至少留出 12px，长内容在弹窗内滚动。[图片和 PDF 预览、手机上的文本附件](chat.md#图片和文件)保留全屏显示。
 
