@@ -5,6 +5,9 @@ import {
   EllipsisVertical,
   Plus,
   FilePlus,
+  FileText,
+  Layers,
+  SearchX,
   FolderOutput,
   Folder,
   FolderOpen,
@@ -15,6 +18,14 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import {
+  Empty,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+  EmptyDescription,
+} from "@/components/ui/empty";
+import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Input } from "@/components/ui/input";
 import {
   Dialog,
@@ -33,11 +44,29 @@ import {
   DropdownMenuItem,
   DropdownMenuSeparator,
 } from "@/components/ui/dropdown-menu";
+import { beijingDate } from "../../shared/planDates.mts";
+import { timeLabel } from "./dateLabels";
 import { taskMarkdownText } from "./taskMarkdown";
 
 type Target = { kind: "post" | "folder"; id: number };
 type Panel = "create" | "rename" | "delete" | "browse" | Target;
 const path = "/api/blog/folders";
+
+const titleOrder = new Intl.Collator("zh-CN", { numeric: true });
+
+function UpdatedAt({ value, today }: { value: string; today: string }) {
+  const date = beijingDate(new Date(value));
+  const time = timeLabel(value);
+  return (
+    <time dateTime={value} title={date + " " + time}>
+      {date === today
+        ? time
+        : date.slice(0, 4) === today.slice(0, 4)
+          ? date.slice(5)
+          : date}
+    </time>
+  );
+}
 
 export default function BlogLibrary({
   folders,
@@ -70,11 +99,13 @@ export default function BlogLibrary({
   const [context, setContext] = useState<BlogFolder>();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [order, setOrder] = useState("latest");
   const [collapsed, setCollapsed] = useState<number[]>([]);
   const [drag, setDrag] = useState<Target | null>(null);
   const [over, setOver] = useState<number | null | undefined>();
   const byId = new Map(folders.map((f) => [f.id, f]));
   const active = selected ? byId.get(selected) : undefined;
+  const today = beijingDate();
   function ancestors(id: number | null) {
     const chain: BlogFolder[] = [];
     let f = id ? byId.get(id) : undefined;
@@ -84,13 +115,19 @@ export default function BlogLibrary({
     }
     return chain;
   }
-  const items = active
+  const matches = active
     ? posts.filter(
         (p) =>
           p.id === current ||
           ancestors(p.folderId).some((f) => f.id === active.id),
       )
     : posts;
+  const items =
+    order === "title"
+      ? [...matches].sort((a, b) => titleOrder.compare(a.title, b.title))
+      : order === "oldest"
+        ? [...matches].reverse()
+        : matches;
   function expand(id: number | null) {
     const open = ancestors(id).map((f) => f.id);
     setCollapsed((ids) => ids.filter((x) => !open.includes(x)));
@@ -256,7 +293,7 @@ export default function BlogLibrary({
     depth = 0,
     mobile = false,
   ): React.ReactNode {
-    const indent = Math.min(depth * 21, 84);
+    const indent = Math.min(depth * 18, 72);
     return (
       <>
         {folders
@@ -304,7 +341,8 @@ export default function BlogLibrary({
                     title={f.name}
                     {...source({ kind: "folder", id: f.id })}
                   >
-                    {f.name}
+                    <Folder size={16} />
+                    <span className="truncate">{f.name}</span>
                   </button>
                   {!mobile && (
                     <div className="blog-tree-actions">
@@ -325,7 +363,7 @@ export default function BlogLibrary({
                 key={item.id}
                 className="blog-tree-row"
                 data-active={current === item.id || undefined}
-                style={{ paddingLeft: indent + 24 }}
+                style={{ paddingLeft: indent + (folders.length ? 24 : 10) }}
               >
                 {current === item.id && <SidebarActivePill />}
                 <button
@@ -337,7 +375,8 @@ export default function BlogLibrary({
                   onClick={() => openItem(item)}
                   {...source({ kind: "post", id: item.id })}
                 >
-                  {item.title}
+                  <FileText size={16} />
+                  <span className="truncate">{item.title}</span>
                 </button>
                 <div className="blog-tree-actions">{moreMenu(item)}</div>
               </div>
@@ -360,6 +399,7 @@ export default function BlogLibrary({
             disabled={busy || saving}
             onClick={() => select(null)}
           >
+            <Layers size={16} />
             全部文章
           </button>
           {!mobile && addMenu()}
@@ -379,93 +419,95 @@ export default function BlogLibrary({
       {!panel && message}
       {showList && (
         <>
-          <div className="flex items-center justify-between gap-1 border-b border-[var(--border)] pb-3 text-sm min-[901px]:hidden">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className="min-[901px]:hidden"
-              aria-label="选择文件夹"
-              onClick={() => setPanel("browse")}
+          <div className="blog-list-header">
+            <ToggleGroup
+              className="blog-sort"
+              aria-label="文章排序"
+              value={[order]}
+              onValueChange={([value]) => {
+                if (value) setOrder(value);
+              }}
             >
-              <FolderOpen />
-            </Button>
-            <div className="flex items-center gap-1 min-[901px]:hidden">
+              <ToggleGroupItem value="latest" title="按更新时间从新到旧">
+                最新
+              </ToggleGroupItem>
+              <ToggleGroupItem value="oldest" title="按更新时间从旧到新">
+                最早
+              </ToggleGroupItem>
+              <ToggleGroupItem value="title">按标题</ToggleGroupItem>
+            </ToggleGroup>
+            <span>文件夹</span>
+            <span className="text-right">更新时间</span>
+            <div className="blog-folder-actions">
               <Button
                 variant="ghost"
-                size="sm"
+                size="icon-sm"
+                aria-label="选择文件夹"
+                onClick={() => setPanel("browse")}
+              >
+                <FolderOpen />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
                 aria-label={active ? "新建子文件夹" : "新建文件夹"}
                 onClick={() => editFolder("create", active)}
               >
                 <FolderPlus />
-                <span className="max-sm:hidden">
-                  {active ? "新建子文件夹" : "新建文件夹"}
-                </span>
               </Button>
-              {active && (
-                <>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="重命名文件夹"
-                    onClick={() => editFolder("rename", active)}
-                  >
-                    <Pencil />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="移动文件夹"
-                    onClick={() => setPanel({ kind: "folder", id: active.id })}
-                  >
-                    <FolderInput />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label="删除文件夹"
-                    onClick={() => editFolder("delete", active)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </>
-              )}
+              {active && moreMenu(active)}
             </div>
           </div>
           <ul className="blog-list">
-            {items.map((item) => (
-              <li
-                key={item.id}
-                className="flex items-start gap-2"
-                {...source({ kind: "post", id: item.id })}
-              >
-                <button
-                  type="button"
-                  className="blog-read min-w-0 flex-1"
-                  aria-label={item.title}
-                  onClick={() => openItem(item)}
-                >
-                  <span className="blog-post-title">{item.title}</span>
-                  <span className="blog-excerpt">
-                    {taskMarkdownText(item.excerpt.trim().split(/\n\s*\n/)[0])}
-                  </span>
-                  {item.folderId && (
-                    <small className="flex items-center gap-1 text-muted-foreground">
+            {items.map((item) => {
+              const folder = ancestors(item.folderId)
+                .map((f) => f.name)
+                .join(" / ");
+              return (
+                <li key={item.id} {...source({ kind: "post", id: item.id })}>
+                  <button
+                    type="button"
+                    className="blog-read"
+                    aria-label={item.title}
+                    onClick={() => openItem(item)}
+                  >
+                    <span
+                      className="blog-post-title line-clamp-2"
+                      title={item.title}
+                    >
+                      {item.title}
+                    </span>
+                    <span className="blog-excerpt truncate">
+                      {taskMarkdownText(
+                        item.excerpt.trim().split(/\n\s*\n/)[0],
+                      )}
+                    </span>
+                    <span className="blog-folder" title={folder || undefined}>
                       <Folder size={14} />
-                      {ancestors(item.folderId)
-                        .map((f) => f.name)
-                        .join(" / ")}
-                    </small>
-                  )}
-                </button>
-              </li>
-            ))}
+                      <span className="truncate">{folder || "未分类"}</span>
+                    </span>
+                    <UpdatedAt value={item.updatedAt} today={today} />
+                  </button>
+                </li>
+              );
+            })}
           </ul>
           {!items.length && (
-            <p className="py-14 text-center text-muted-foreground">
-              {searching
-                ? "没有找到匹配的文章"
-                : "还没有文章，点顶栏的「＋」记录第一篇。"}
-            </p>
+            <Empty>
+              <EmptyHeader>
+                <EmptyMedia variant="icon">
+                  {searching ? <SearchX /> : <FileText />}
+                </EmptyMedia>
+                <EmptyTitle>
+                  {searching ? "没有找到匹配的文章" : "还没有文章"}
+                </EmptyTitle>
+                <EmptyDescription>
+                  {searching
+                    ? "试试其他关键词，或切换文件夹。"
+                    : "点击「写文章」记录第一篇。"}
+                </EmptyDescription>
+              </EmptyHeader>
+            </Empty>
           )}
         </>
       )}

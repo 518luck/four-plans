@@ -215,10 +215,25 @@
   scroll-margin-top: 20px;
 }
 
+.workspace:has(.blog-actions) {
+  --blog-highlight: light-dark(#126eb7, #79c0ff);
+}
+
+.blog-compose {
+  --accent: #126eb7;
+  --accent-contrast: white;
+}
+
 @media (min-width: 1100px) {
   .app-shell:has(.blog-actions) {
-    --sidebar-width: clamp(235px, 20vw, 280px);
+    --sidebar-width: clamp(225px, 18vw, 260px);
   }
+}
+.sidebar:has(.blog-tree-root) {
+  padding-top: 66px;
+}
+.sidebar:has(.blog-tree-root) .sidebar-section-label {
+  display: none;
 }
 .blog-tree-row {
   --nav-radius: var(--theme-radius-md, 9px);
@@ -235,6 +250,7 @@
 }
 .blog-tree-root {
   padding-left: 10px;
+  margin-bottom: 8px;
 }
 .blog-tree-row:is(
   :hover,
@@ -255,12 +271,22 @@
 .blog-tree-label {
   flex: 1;
   min-width: 0;
-  padding: 7px 4px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 6px 4px;
   text-align: left;
-  overflow: hidden;
-  text-overflow: ellipsis;
   white-space: nowrap;
   cursor: pointer;
+}
+.blog-tree-label svg,
+.blog-folder svg {
+  flex: none;
+  color: var(--muted);
+}
+.blog-tree-row[data-active] .blog-tree-label svg,
+.blog-folder[title] svg {
+  color: var(--blog-highlight);
 }
 .blog-tree-actions {
   display: flex;
@@ -281,39 +307,123 @@
   outline: 1px solid var(--accent);
   border-radius: 8px;
 }
+.blog-list-header,
+.blog-read {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(144px, 18%, 220px) 88px;
+  align-items: center;
+  column-gap: clamp(16px, 2vw, 36px);
+  padding-inline: 8px;
+  font-size: 14px;
+  color: var(--secondary);
+}
+.blog-list-header {
+  border-bottom: 1px solid var(--sidebar-edge);
+}
+.blog-folder-actions {
+  display: none;
+}
+.blog-sort {
+  margin-left: -8px;
+}
+.blog-sort [aria-pressed] {
+  height: 40px;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+}
+.blog-sort [aria-pressed="true"] {
+  color: var(--blog-highlight);
+  background: transparent;
+  border-bottom-color: currentColor;
+}
 .blog-list {
   margin-bottom: 28px;
 }
+.blog-list li {
+  border-bottom: 1px solid var(--sidebar-edge);
+}
 .blog-read {
-  display: grid;
-  gap: 9px;
-  padding: 24px 0;
+  width: 100%;
+  grid-template-areas:
+    "title folder date"
+    "excerpt folder date";
+  row-gap: 3px;
+  padding-block: 9px;
   cursor: pointer;
   text-align: left;
-  overflow-wrap: anywhere;
-}
-.blog-list li + li {
-  border-top: 1px solid var(--border);
 }
 .blog-post-title {
-  font-size: clamp(18px, 1.35vw, 23px);
-  font-weight: 600;
+  grid-area: title;
+  color: var(--foreground);
+  font-size: 16px;
+  font-weight: 400;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
 }
 .blog-excerpt {
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  color: var(--secondary);
-  line-height: 1.85;
-  font-size: 15px;
+  grid-area: excerpt;
+  font-size: 13px;
+  line-height: 1.5;
+  color: color-mix(in srgb, var(--muted) 80%, var(--foreground));
+}
+.blog-folder {
+  grid-area: folder;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 13px;
+}
+.blog-read time {
+  grid-area: date;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.blog-read:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--blog-highlight) 5%, transparent);
 }
 .blog-read:is(:hover, :focus-visible) .blog-post-title {
-  text-decoration: underline;
-  text-underline-offset: 4px;
+  color: var(--blog-highlight);
 }
-@media (max-width: 600px) {
-  .blog-excerpt {
-    font-size: 14px;
+@media (max-width: 900px) {
+  .blog-list-header,
+  .blog-read {
+    grid-template-columns: minmax(0, 1fr) auto;
+    column-gap: 10px;
+    padding-inline: 0;
+  }
+  .blog-sort {
+    margin-left: 0;
+  }
+  .blog-list-header > span,
+  .blog-folder:not([title]) {
+    display: none;
+  }
+  .blog-folder-actions {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .blog-folder-actions button {
+    width: 32px;
+    height: 32px;
+  }
+  .blog-read {
+    grid-template-areas:
+      "title date"
+      "excerpt excerpt"
+      "folder folder";
+    row-gap: 4px;
+    padding-block: 12px;
+  }
+  .blog-read time,
+  .blog-folder {
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .blog-read time {
+    align-self: start;
+    padding-top: 3px;
   }
 }

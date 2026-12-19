@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Library, Plus, Search } from "lucide-react";
+import { Library, Search, SquarePen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   InputGroup,
@@ -220,14 +220,15 @@ export default function BlogPage({
                   </InputGroupAddon>
                 </InputGroup>
                 <Button
-                  size="icon-sm"
-                  aria-label="写文章"
+                  size="sm"
+                  className="blog-compose"
                   onClick={() => {
                     top.current?.scrollIntoView({ block: "start" });
                     setCreating(true);
                   }}
                 >
-                  <Plus />
+                  <SquarePen data-icon="inline-start" />
+                  写文章
                 </Button>
               </>,
               actionsContainer,
