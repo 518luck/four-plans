@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { CornerDownRight, History, Trash2 } from "lucide-react";
+import { History, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -16,7 +16,8 @@ import BlogOutline from "./BlogOutline";
 export default function BlogEditor({
   post,
   folderId,
-  parent,
+  parentId,
+  onDraftTitleChange,
   saving,
   onSavingChange,
   onSaved,
@@ -30,7 +31,8 @@ export default function BlogEditor({
 }: {
   post: BlogPost | null;
   folderId: number | null;
-  parent?: Pick<BlogPost, "id" | "title">;
+  parentId?: number;
+  onDraftTitleChange?: (title: string) => void;
   saving: boolean;
   onSavingChange: (saving: boolean) => void;
   onSaved: (saved: BlogPost) => void;
@@ -75,8 +77,8 @@ export default function BlogEditor({
             title,
             content,
             version: post?.version,
-            folderId: post || parent ? undefined : folderId,
-            parentId: parent?.id,
+            folderId: post || parentId ? undefined : folderId,
+            parentId,
           }),
         },
       );
@@ -103,15 +105,6 @@ export default function BlogEditor({
         }}
       >
         <div className="min-w-0">
-          {parent && (
-            <p className="mb-2 flex items-center gap-1.5 text-sm text-muted-foreground">
-              <CornerDownRight size={14} className="shrink-0" />
-              <span className="truncate" title={parent.title}>
-                {parent.title}
-              </span>
-              <span className="shrink-0">/ 子文章</span>
-            </p>
-          )}
           <Input
             aria-label="文章标题"
             placeholder="文章标题"
@@ -121,7 +114,10 @@ export default function BlogEditor({
             className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
             maxLength={BLOG_TITLE_LIMIT}
             value={title}
-            onChange={(e) => setTitle(e.target.value)}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              onDraftTitleChange?.(e.target.value);
+            }}
           />
         </div>
         <div className="diary-dialog-body">

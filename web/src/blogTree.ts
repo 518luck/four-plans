@@ -4,7 +4,7 @@ export type BlogEntry = BlogFolder | BlogSummary;
 export type BlogDraft = {
   type: "write";
   folderId: number | null;
-  parent?: BlogSummary;
+  parentId?: number;
 };
 export type BlogView =
   | { type: "list"; folderId: number | null }

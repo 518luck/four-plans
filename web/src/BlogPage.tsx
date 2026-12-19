@@ -54,6 +54,7 @@ export default function BlogPage({
   const [searchError, setSearchError] = useState("");
   const listError = directoryError || searchError;
   const [creating, setCreating] = useState<BlogDraft | null>(null);
+  const [draftTitle, setDraftTitle] = useState("");
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<BlogView | null>(null);
@@ -124,6 +125,7 @@ export default function BlogPage({
 
   function show(article: BlogPost | null) {
     setCreating(null);
+    setDraftTitle("");
     setEditorReady(false);
     setEditorKey((key) => key + 1);
     setHistoryOpen(false);
@@ -179,7 +181,7 @@ export default function BlogPage({
       ...versionShown(post),
       depth,
     }));
-    const current = post?.id ?? creating?.parent?.id;
+    const current = post?.id ?? creating?.parentId;
     setDeleting({
       root,
       descendants,
@@ -221,7 +223,9 @@ export default function BlogPage({
         tree={tree}
         posts={searching && matches ? matches : (posts ?? [])}
         selected={selected}
-        current={post?.id ?? creating?.parent?.id}
+        current={post?.id}
+        draftParentId={creating?.parentId}
+        draftTitle={draftTitle}
         navigation={navigationContainer}
         busy={busy || saving}
         searching={searching}
@@ -288,7 +292,10 @@ export default function BlogPage({
             <div hidden={loading}>
               <BlogEditor
                 folderId={selected}
-                parent={creating?.parent}
+                parentId={creating?.parentId}
+                onDraftTitleChange={
+                  creating?.parentId ? setDraftTitle : undefined
+                }
                 post={post}
                 saving={saving}
                 onSavingChange={setSaving}

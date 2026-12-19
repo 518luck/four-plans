@@ -83,6 +83,8 @@ export default function BlogLibrary({
   posts,
   selected,
   current,
+  draftParentId,
+  draftTitle,
   navigation,
   busy,
   searching,
@@ -96,6 +98,8 @@ export default function BlogLibrary({
   posts: BlogSummary[];
   selected: number | null;
   current?: number;
+  draftParentId?: number;
+  draftTitle: string;
   navigation: HTMLElement | null;
   busy: boolean;
   searching: boolean;
@@ -145,7 +149,7 @@ export default function BlogLibrary({
       {
         type: "write",
         folderId: folder?.id ?? null,
-        parent: container && "title" in container ? container : undefined,
+        parentId: container && "title" in container ? container.id : undefined,
       },
       container,
     );
@@ -319,18 +323,22 @@ export default function BlogLibrary({
       </DropdownMenu>
     );
   }
+  function hasDraft(entry: BlogEntry) {
+    return "title" in entry && entry.id === draftParentId;
+  }
+  function hasChildren(entry: BlogEntry) {
+    return hasDraft(entry) || tree.childrenOf(entry).length > 0;
+  }
   function rows(parent: BlogEntry | null, depth = 0): React.ReactNode {
     const entries = tree.childrenOf(parent);
-    const hasBranch = entries.some(
-      (entry) => tree.childrenOf(entry).length > 0,
-    );
+    const hasBranch = entries.some(hasChildren);
     return entries.map((entry) => {
       const key = entryKey(entry);
       const label = entryLabel(entry);
       const expanded = !collapsed.includes(key);
       const isActive =
         "name" in entry
-          ? entry.id === selected && !current
+          ? entry.id === selected && !current && !draftParentId
           : entry.id === current;
       const Icon = "name" in entry ? Folder : FileText;
       return (
@@ -342,7 +350,7 @@ export default function BlogLibrary({
             {...destination(entry)}
           >
             {!mobile && isActive && <SidebarActivePill />}
-            {tree.childrenOf(entry).length > 0 ? (
+            {hasChildren(entry) ? (
               <Button
                 size="icon-xs"
                 variant="ghost"
@@ -402,12 +410,32 @@ export default function BlogLibrary({
               </div>
             )}
           </div>
+          {expanded && hasDraft(entry) && (
+            <div
+              className="blog-tree-row"
+              data-active
+              style={{ paddingLeft: `min(${(depth + 1) * 14}px, 22%)` }}
+            >
+              {!mobile && <SidebarActivePill />}
+              <span className="w-5 shrink-0" />
+              <label
+                className="blog-tree-label"
+                htmlFor="blog-title"
+                aria-current="page"
+              >
+                <FileText size={16} />
+                <span className="truncate">
+                  {draftTitle.trim() || "未命名"}
+                </span>
+              </label>
+            </div>
+          )}
           {expanded && rows(entry, depth + 1)}
         </Fragment>
       );
     });
   }
-  const allSelected = !active && !current;
+  const allSelected = !active && !current && !draftParentId;
   const message = error && (
     <p role="alert" className="text-sm text-destructive">
       {error}
