@@ -8,7 +8,7 @@ import {
   SkyPaint,
   Star,
 } from "./diary-sky/Ornaments";
-import { Moon, NorthStar } from "./diary-sky/Moon";
+import { Moon, MoonMarker, NorthStar } from "./diary-sky/Moon";
 import { SolarSystem } from "./diary-sky/SolarSystem";
 import { StarChart } from "./diary-sky/StarChart";
 import { SmallSun, Sun } from "./diary-sky/Sun";
@@ -37,7 +37,7 @@ const Crown = memo(function Crown({
       >
         <circle r={major ? 5.8 : 3.2} fill="var(--workspace-background)" />
         {night ? (
-          <Moon id={id} phase={i / 8} radius={4.42} />
+          <MoonMarker id={id} phase={i / 8} radius={4.42} />
         ) : major ? (
           <g transform="scale(.64)">
             <SmallSun id={id} period={daylight[i / 3]} />
@@ -222,7 +222,7 @@ export default memo(function DiarySky({
               )}
               {night ? (
                 inner ? (
-                  <Moon id={id} phase={orb.fraction} radius={6.83} />
+                  <MoonMarker id={id} phase={orb.fraction} radius={6.83} />
                 ) : (
                   <NorthStar id={id} />
                 )

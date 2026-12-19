@@ -1,4 +1,5 @@
 import { memo } from "react";
+import moonSurface from "../assets/moon-nearside.jpg";
 import { paint, round, Star } from "./Ornaments";
 
 // 月面右侧的半圆和明暗交界的半椭圆围出亮面，月亏时翻转到左侧。
@@ -11,99 +12,84 @@ function litFace(radius: number, phase: number) {
   return `M0 ${-radius}A${radius} ${radius} 0 0 1 0 ${radius}${edge}Z`;
 }
 
-const craters = [
-  [8, 12, 4.6],
-  [-6, 16, 2.1],
-  [12, 3, 2.8],
-  [-8, -9, 5],
-  [6, -9, 3.6],
-  [-3, 4, 2.6],
-  [15, -6, 1.1],
-  [15, 9, 1.4],
-  [1, -13, 1.45],
-  [-14, 4, 2.5],
-].map(([x, y, r], i) => (
-  <g key={i}>
-    <circle
-      cx={x}
-      cy={y}
-      r={r}
-      fill={i % 2 ? "var(--dial-high)" : "var(--dial-deep)"}
-      opacity={i % 2 ? 0.23 : 0.092}
-    />
-    <path
-      d={`M${x - r} ${y}a${r} ${r} 0 0 0 ${r} ${r}`}
-      stroke="var(--dial-high)"
-      strokeWidth=".45"
-      opacity=".34"
-    />
-  </g>
-));
-
 export const Moon = memo(function Moon({
   id,
   phase,
-  radius = 23.5,
 }: {
   id: string;
   phase: number;
-  radius?: number;
 }) {
-  const main = radius > 10;
+  const radius = 25;
   const side = phase > 0.5 ? -1 : 1;
-  const tilt = `rotate(${main ? side * 32 : 0}) scale(${side} 1)`;
-  const glow = main ? 0.19 + 0.23 * (1 + Math.cos(phase * 2 * Math.PI)) : 0.15;
-  const path = litFace(radius, phase);
+  // 固定月面，只移动亮区。暗面保留微弱的地球照，仍能看清月球轮廓。
+  return (
+    <>
+      <radialGradient
+        id={id + "-moonlight"}
+        gradientUnits="userSpaceOnUse"
+        cx="0"
+        cy="0"
+        r={radius}
+      >
+        <stop offset=".6" stopColor="white" />
+        <stop offset="1" stopColor="#c6c6c6" />
+      </radialGradient>
+      <mask id={id + "-moon"}>
+        <circle r={radius} fill="#474747" />
+        {phase > 0 && (
+          <path
+            transform={`rotate(${side * 32}) scale(${side} 1)`}
+            d={litFace(radius, phase)}
+            fill={paint(id, "moonlight")}
+            style={{ filter: "blur(.65px)" }}
+          />
+        )}
+      </mask>
+      <circle r={radius} fill="#0d1420" />
+      <g mask={paint(id, "moon")}>
+        <image
+          href={moonSurface}
+          x={-radius}
+          y={-radius}
+          width={radius * 2}
+          height={radius * 2}
+          transform="rotate(200)"
+          style={{ filter: "brightness(1.23) contrast(1.06)" }}
+        />
+      </g>
+    </>
+  );
+});
+
+export function MoonMarker({
+  id,
+  phase,
+  radius,
+}: {
+  id: string;
+  phase: number;
+  radius: number;
+}) {
   return (
     <>
       <circle r={radius} fill="var(--workspace-background)" />
-      <circle r={radius} fill={paint(id, "earthlight")} opacity={glow} />
-      {main && (
-        <>
-          <clipPath id={id + "-lit"}>
-            <path transform={tilt} d={path} />
-          </clipPath>
-          <g opacity={glow * 0.72}>{craters}</g>
-          <Star id={id} x={-10.5} y={-4.5} size={3.65} />
-          <Star id={id} x={-14} y={-10.8} size={1.86} />
-          <path
-            d="M-16 10A18.7 18.7 0 0 0 9 16"
-            stroke="var(--dial-high)"
-            strokeWidth=".55"
-            opacity=".67"
-          />
-          <circle
-            r={radius + 2.2}
-            stroke="var(--dial-pale)"
-            opacity=".34"
-            strokeWidth=".56"
-          />
-        </>
+      <circle r={radius} fill={paint(id, "earthlight")} opacity=".15" />
+      {phase > 0 && (
+        <path
+          transform={phase > 0.5 ? "scale(-1 1)" : undefined}
+          d={litFace(radius, phase)}
+          fill={paint(id, "rim")}
+        />
       )}
-      {phase > 0 &&
-        (main ? (
-          <g clipPath={paint(id, "lit")}>
-            <circle r={radius} fill={paint(id, "rim")} />
-            {craters}
-          </g>
-        ) : (
-          <path transform={tilt} d={path} fill={paint(id, "rim")} />
-        ))}
       <circle
         r={radius}
         stroke="currentColor"
         strokeWidth=".65"
         opacity=".59"
       />
-      {main && (
-        <>
-          <Star id={id} x={18} y={-16.5} size={4.1} />
-          <Star id={id} x={-17} y={16.5} size={2.9} />
-        </>
-      )}
     </>
   );
-});
+}
 
 export function NorthStar({ id }: { id: string }) {
   return (

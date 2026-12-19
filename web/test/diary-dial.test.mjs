@@ -119,7 +119,8 @@ test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随�
       chart: description
         ? document.getElementById(description).textContent.split("、")
         : [],
-      moon: document
+      moonSurface: image.querySelector("image")?.getAttribute("href"),
+      moonMarker: document
         .querySelector(".diary-hands > g:first-child path")
         ?.getAttribute("d"),
     };
@@ -132,12 +133,15 @@ test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随�
     const day = read("2024-02-10", time);
     assert.equal(day.label, name);
     assert.equal(day.chart.length, 0);
+    assert.equal(day.moonSurface, undefined);
   }
   const start = read("2024-02-10");
   const full = read("2024-02-24");
   assert.match(start.label, /正月初一 · 新月/);
   assert.match(full.label, /正月十五 · 满月/);
-  assert.notEqual(start.moon, full.moon);
+  assert.ok(full.moonSurface);
+  assert.equal(start.moonSurface, full.moonSurface);
+  assert.notEqual(start.moonMarker, full.moonMarker);
   assert.equal(start.chart.length, 4);
   assert.deepEqual(start.chart, full.chart);
   assert.deepEqual(start.chart, read("2024-02-29").chart);
