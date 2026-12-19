@@ -1,5 +1,5 @@
 import { memo } from "react";
-import solarDisc from "../assets/sun-171.jpg";
+import { RotatingGlobe, type SurfaceRef } from "./RotatingGlobe";
 import type { Daylight } from "./calendar";
 import { paint, round, Star } from "./Ornaments";
 
@@ -122,9 +122,11 @@ function Landscape({ id, x, late }: { id: string; x: number; late: boolean }) {
 export const Sun = memo(function Sun({
   id,
   period,
+  miniSun,
 }: {
   id: string;
   period: Daylight;
+  miniSun: SurfaceRef;
 }) {
   const high = period === "noon";
   const late = period === "sunset";
@@ -133,63 +135,36 @@ export const Sun = memo(function Sun({
     <>
       <defs>
         <radialGradient id={id + "-sun-glow"}>
-          <stop offset=".58" stopColor="#ffb530" stopOpacity=".65" />
-          <stop offset=".75" stopColor="#ff952b" stopOpacity=".38" />
-          <stop offset="1" stopColor="#ff8420" stopOpacity="0" />
+          <stop offset=".66" stopColor="#dc8c3e" stopOpacity=".28" />
+          <stop offset=".8" stopColor="#db863d" stopOpacity=".1" />
+          <stop offset="1" stopColor="#db863d" stopOpacity="0" />
         </radialGradient>
-        <radialGradient id={id + "-corona"}>
-          <stop offset=".78" stopColor="white" />
-          <stop offset=".86" stopColor="#555" />
-          <stop offset="1" stopColor="black" />
-        </radialGradient>
-        <mask id={id + "-sun-mask"}>
-          <circle r="31" fill={paint(id, "corona")} />
-        </mask>
-        <filter id={id + "-sun-color"} colorInterpolationFilters="sRGB">
-          <feComponentTransfer>
-            <feFuncR type="gamma" amplitude="1.6" exponent=".48" />
-            <feFuncG type="gamma" amplitude="1.32" exponent=".6" />
-            <feFuncB type="gamma" amplitude=".9" exponent=".6" />
-          </feComponentTransfer>
-        </filter>
-        <g id={id + "-solar-disc"}>
-          <circle r="41" fill={paint(id, "sun-glow")} />
-          <image
-            href={solarDisc}
-            x="-31"
-            y="-31"
-            width="62"
-            height="62"
-            mask={paint(id, "sun-mask")}
-            filter={paint(id, "sun-color")}
-          />
-        </g>
+        <clipPath id={id + "-disc"}>
+          <circle r="32.6" />
+        </clipPath>
+        <clipPath id={id + "-horizon"}>
+          <path d="M-39 -65H39V4.3Q11 4 -1 4.3T-39 4.3Z" />
+        </clipPath>
       </defs>
-      {high ? (
-        <use href={`#${id}-solar-disc`} />
-      ) : (
-        <>
-          <clipPath id={id + "-disc"}>
-            <circle r="32.6" />
-          </clipPath>
-          <clipPath id={id + "-horizon"}>
-            <path d="M-39 -65H39V4.3Q11 4 -1 4.3T-39 4.3Z" />
-          </clipPath>
-          <g clipPath={paint(id, "disc")}>
-            <circle r="32.6" fill={paint(id, "shine")} opacity=".38" />
-            <g clipPath={paint(id, "horizon")}>
-              <use
-                href={`#${id}-solar-disc`}
-                transform={`translate(${x} ${late ? 9 : -1.5}) scale(.82)`}
-                style={{
-                  filter: late ? "hue-rotate(-23deg)" : "hue-rotate(-8deg)",
-                }}
-              />
-            </g>
-            <Landscape id={id} x={x} late={late} />
+      <g clipPath={high ? undefined : paint(id, "disc")}>
+        {!high && <circle r="32.6" fill={paint(id, "shine")} opacity=".2" />}
+        <g clipPath={high ? undefined : paint(id, "horizon")}>
+          <g
+            transform={
+              high ? undefined : `translate(${x} ${late ? 9 : -1.5}) scale(.82)`
+            }
+            style={{
+              filter: high
+                ? undefined
+                : `hue-rotate(${late ? -23 : -8}deg)`,
+            }}
+          >
+            <circle r="37" fill={paint(id, "sun-glow")} />
+            <RotatingGlobe miniSun={miniSun} />
           </g>
-        </>
-      )}
+        </g>
+        {!high && <Landscape id={id} x={x} late={late} />}
+      </g>
     </>
   );
 });

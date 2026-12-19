@@ -1,4 +1,4 @@
-import { memo, useId } from "react";
+import { memo, useId, useRef } from "react";
 import { daylight, diaryMoon, type Period } from "./diary-sky/calendar";
 import {
   degrees,
@@ -8,7 +8,8 @@ import {
   SkyPaint,
   Star,
 } from "./diary-sky/Ornaments";
-import { Moon, MoonMarker, NorthStar } from "./diary-sky/Moon";
+import { RotatingGlobe } from "./diary-sky/RotatingGlobe";
+import { MoonMarker, NorthStar } from "./diary-sky/Moon";
 import { SolarSystem } from "./diary-sky/SolarSystem";
 import { StarChart } from "./diary-sky/StarChart";
 import { SmallSun, Sun } from "./diary-sky/Sun";
@@ -99,6 +100,7 @@ export default memo(function DiarySky({
   layout,
 }: Props) {
   const id = useId();
+  const miniSun = useRef<HTMLCanvasElement>(null);
   const { width, height, center, inset } = layout;
   const viewBox = `0 ${-height / 2} ${width} ${height}`;
   const month = Number(date.slice(5, 7));
@@ -162,9 +164,9 @@ export default memo(function DiarySky({
               slot={night ? orb.slot : daylight.indexOf(orb) * 3}
             />
             {night ? (
-              <Moon phase={orb.fraction} />
+              <RotatingGlobe phase={orb.fraction} />
             ) : (
-              <Sun id={id} period={orb} />
+              <Sun id={id} period={orb} miniSun={miniSun} />
             )}
           </g>
           {night ? (
@@ -185,7 +187,7 @@ export default memo(function DiarySky({
                   : "translate(67 217) rotate(90) scale(1.12)"
               }
             >
-              <SolarSystem id={id} />
+              <SolarSystem id={id} miniSun={miniSun} />
             </g>
           )}
         </g>

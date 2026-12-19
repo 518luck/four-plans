@@ -12,10 +12,10 @@
 
 [日月与星图](../../web/src/DiarySky.tsx)跟随[当前生效的主题](../../web/src/useThemePreferences.ts)。浅色显示太阳和行星，深色显示月亮和星图。手动切换主题或在「跟随系统」下切换系统外观时，表盘同步更新，保留当前筛选。
 
-- 浅色主题下，[日景](../../web/src/diary-sky/calendar.ts)和人生地图共用[天空时钟](../../web/src/skyClock.ts)，按当前北京时间和季节估算晨昏。白昼最初和最后各五分之一分别显示日出和日落，其余时间（包括夜间）显示完整日面。表盘打开时每 30 秒对时，回到前台时立即校正。[太阳](../../web/src/diary-sky/Sun.tsx)和[行星轨道](../../web/src/diary-sky/SolarSystem.tsx)中央共用[日面影像](../../web/src/assets/sun-171.jpg)，取自 [NASA 戈达德太空飞行中心发布的 SDO 极紫外观测图](https://commons.wikimedia.org/wiki/File:X5.4_solar_flare_seen_by_SDO_in_171_%C3%85_extreme_ultraviolet_light.jpg)。晨昏调整色调和高度，保留山影与水面反光。
-- 深色主题下，按日盘日期用浏览器的中国农历换算农历日，识别数字和中文日名。[主月球](../../web/src/diary-sky/Moon.tsx)使用 [NASA CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) 的[全球月面贴图](../../web/src/assets/moon-map.jpg)。[球面投影](../../web/src/diary-sky/moonGlobe.ts)以 40 秒一圈的演示速度自转，离开视口或切到后台时暂停。切换日期时按球面受光角度计算明暗渐变，阴影不跟随月面自转。月盘标记同步盈亏，初一、初八、十五、廿三分别对应新月、上弦、满月和下弦。外侧小月亮标示八种月相。
+- 浅色主题下，[日景](../../web/src/diary-sky/calendar.ts)和人生地图共用[天空时钟](../../web/src/skyClock.ts)，按当前北京时间和季节估算晨昏。白昼最初和最后各五分之一分别显示日出和日落，其余时间（包括夜间）显示完整日面。表盘打开时每 30 秒对时，回到前台时立即校正。[太阳](../../web/src/diary-sky/Sun.tsx)和[行星轨道](../../web/src/diary-sky/SolarSystem.tsx)中央共用[日面影像](../../web/src/assets/sun-171.jpg)，取自 [NASA 戈达德太空飞行中心发布的 SDO 极紫外观测图](https://commons.wikimedia.org/wiki/File:X5.4_solar_flare_seen_by_SDO_in_171_%C3%85_extreme_ultraviolet_light.jpg)。原图只拍到一面，沿三个方向投射纹理来模拟完整球面，降低高光和光晕亮度。两处太阳共用每帧的日面，晨昏只调整主太阳的色调和高度，保留山影与水面反光。
+- 深色主题下，按日盘日期用浏览器的中国农历换算农历日，识别数字和中文日名。主月球使用 [NASA CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) 的[全球月面贴图](../../web/src/assets/moon-map.jpg)。切换日期时按球面受光角度计算明暗渐变，阴影不跟随月面自转。[月盘标记](../../web/src/diary-sky/Moon.tsx)同步盈亏，初一、初八、十五、廿三分别对应新月、上弦、满月和下弦。外侧小月亮标示八种月相。
 - [星图](../../web/src/diary-sky/StarChart.tsx)按公历月份从[十二组星群和星系](../../web/src/diary-sky/constellations.ts)中连续展示四组，每月移动一组，跨年循环。月相与星位均为艺术示意，无需定位或请求天文数据。
-- 主动拨动任意一圈会带动星轨，不改变月球自转速度和太阳朝向。开启「减少动态效果」后关闭月球自转、行星公转、星光闪烁和星图过渡，读数和图案仍随时间及选择更新。
+- [太阳和月球](../../web/src/diary-sky/RotatingGlobe.tsx)共用[球面投影](../../web/src/diary-sky/globeProjection.ts)，以 40 秒一圈的演示速度自转，离开视口或切到后台时暂停。主动拨动任意一圈会带动星轨，不改变自转速度。开启「减少动态效果」后关闭日月自转、行星公转、星光闪烁和星图过渡，读数和图案仍随时间及选择更新。
 
 未筛选时对准最近一篇日记的日期。选月后日盘对准该月最近一篇日记的日期，空月对准 1 日。再次点击选中日期可返回月列表。点击「今天」会中止双盘滑行，按北京时间筛选当天的日记。未来日期只显示空状态。保存后保留筛选粒度并跟随保存日期。引用日记窗口仍只提供月份选择器。
 
@@ -60,7 +60,7 @@
 
 ## 验证
 
-运行[时段、月相与星图测试](../../web/test/diary-dial.test.mjs)、[日期换算测试](../../web/test/diary-months.test.mjs)、[天空时钟测试](../../web/test/life-map-sky.test.mjs)和[个人日记接口测试](../../cloudflare/test/personal-diary.test.mjs)。在桌面和手机核对同日多篇、跨月、跨年、闰日、未来日期与清除筛选。快速连续滚动两圈并反向滚动，检查数字与标记对齐。核对加载下一页前后的圆点和年份篇数一致。分别模拟晨间、正午、傍晚和夜间，手动切换主题和切换系统外观，核对浅色始终显示太阳、深色始终显示月亮，日期筛选保持不变。深色主题下在同月切换日期，再从十二月切到一月，核对月相与星图分别跟随日盘和月盘。
+运行[时段、月相与星图测试](../../web/test/diary-dial.test.mjs)、[日期换算测试](../../web/test/diary-months.test.mjs)、[天空时钟测试](../../web/test/life-map-sky.test.mjs)和[个人日记接口测试](../../cloudflare/test/personal-diary.test.mjs)。在桌面和手机核对同日多篇、跨月、跨年、闰日、未来日期与清除筛选。快速连续滚动两圈并反向滚动，检查数字与标记对齐。核对加载下一页前后的圆点和年份篇数一致。分别模拟晨间、正午、傍晚和夜间，手动切换主题和切换系统外观，核对浅色始终显示太阳、深色始终显示月亮，日期筛选保持不变。检查两处日面同步自转，开启「减少动态效果」后都静止。深色主题下在同月切换日期，再从十二月切到一月，核对月相与星图分别跟随日盘和月盘。
 
 
 从日记列表或节日日历点「写日记」，在输入正文前悬停两个编辑模式按钮，确认[悬停提示](README.md#悬停提示)在弹窗内可见。写入正文、保存并重新打开，核对正文和两处提示。

@@ -6,7 +6,11 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { diaryDaylight, diaryMoon } from "../src/diary-sky/calendar.ts";
-import { createMoonProjection, shadeMoon } from "../src/diary-sky/moonGlobe.ts";
+import {
+  createGlobeProjection,
+  shadeGlobe,
+  solarMap,
+} from "../src/diary-sky/globeProjection.ts";
 
 test("浅色主题随季节显示晨昏，夜间仍展示完整日面", () => {
   for (const [date, snapshots] of [
@@ -81,7 +85,7 @@ function image(width, height) {
 test("月球明暗交界平滑过渡，盈亏时照亮不同的半球", () => {
   const disc = image(101, 101);
   const alpha = (x, y = 0) => disc.data[((50 + y) * 101 + 50 + x) * 4 + 3];
-  shadeMoon(disc, diaryMoon("2028-07-01").fraction);
+  shadeGlobe(disc, diaryMoon("2028-07-01").fraction);
   const row = Array.from({ length: 61 }, (_, i) => alpha(i - 30));
   assert.ok(new Set(row).size > 15);
   for (let i = 1; i < row.length; i++) {
@@ -90,9 +94,9 @@ test("月球明暗交界平滑过渡，盈亏时照亮不同的半球", () => {
   assert.equal(alpha(50, 50), 0);
   assert.ok(alpha(50) > 0 && alpha(50) < alpha(49));
 
-  shadeMoon(disc, 0.25);
+  shadeGlobe(disc, 0.25);
   assert.ok(alpha(-25) > alpha(0) && alpha(0) > alpha(25));
-  shadeMoon(disc, 0.75);
+  shadeGlobe(disc, 0.75);
   assert.ok(alpha(-25) < alpha(0) && alpha(0) < alpha(25));
 });
 
@@ -104,8 +108,8 @@ test("月球自转依次露出侧面、背面并平滑跨过贴图接缝", () =>
     map.data[4 * i + 1] = Math.floor(i / map.width) * 50;
   }
   const disc = image(5, 5);
-  shadeMoon(disc, 0.5);
-  const project = createMoonProjection(map, disc);
+  shadeGlobe(disc, 0.5);
+  const project = createGlobeProjection(map, disc);
   const center = (2 * disc.width + 2) * 4;
   project(0);
   const first = disc.data.slice();
@@ -123,11 +127,40 @@ test("月球自转依次露出侧面、背面并平滑跨过贴图接缝", () =>
   }
   project(1);
   assert.deepEqual(disc.data, first);
-  shadeMoon(disc, 0.25);
+  shadeGlobe(disc, 0.25);
   const shadow = () => disc.data.filter((_, i) => i % 4 === 3);
   const before = shadow();
   project(0.25);
   assert.deepEqual(shadow(), before);
+});
+
+test("太阳自转时耀斑沿球面移动，高光保留色彩，转满一圈后无缝衔接", () => {
+  const photo = image(100, 100);
+  for (let y = 0; y < 100; y++) {
+    for (let x = 0; x < 100; x++) {
+      const bright = Math.hypot(x - 50, y - 50) < 5;
+      photo.data.set(
+        bright ? [255, 255, 255, 255] : [90, 60, 5, 255],
+        (y * 100 + x) * 4,
+      );
+    }
+  }
+  const disc = image(101, 101);
+  shadeGlobe(disc);
+  const project = createGlobeProjection(solarMap(photo, image(256, 128)), disc);
+  const pixel = (x) => {
+    const i = (50 * 101 + x) * 4;
+    return disc.data.slice(i, i + 3);
+  };
+  project(0);
+  const initial = disc.data.slice();
+  const [r, g, b] = pixel(50);
+  assert.ok(r > g && g > b && g < 230);
+  assert.ok(g > pixel(15)[1]);
+  project(0.125);
+  assert.ok(pixel(15)[1] > pixel(50)[1]);
+  project(1);
+  assert.deepEqual(disc.data, initial);
 });
 
 test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份", async (t) => {
@@ -192,8 +225,7 @@ test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份",
       chart: description
         ? document.getElementById(description).textContent.split("、")
         : [],
-      sun: image.querySelector("image")?.getAttribute("href"),
-      moonSurface: !!image.querySelector("canvas"),
+      surfaces: image.querySelectorAll("canvas").length,
       moonMarker: document
         .querySelector(".diary-hands > g:first-child path")
         ?.getAttribute("d"),
@@ -208,20 +240,17 @@ test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份",
     const day = read("2024-02-10", "light", time);
     assert.equal(day.label, name);
     assert.equal(day.chart.length, 0);
-    assert.ok(day.sun);
-    assert.equal(day.moonSurface, false);
+    assert.equal(day.surfaces, 2);
     const night = read("2024-02-10", "dark", time);
     assert.match(night.label, /^月亮，/);
-    assert.ok(night.moonSurface);
-    assert.equal(night.sun, undefined);
+    assert.equal(night.surfaces, 1);
   }
   const start = read("2024-02-10");
   const full = read("2024-02-24");
   assert.match(start.label, /正月初一 · 新月/);
   assert.match(full.label, /正月十五 · 满月/);
-  assert.equal(full.sun, undefined);
-  assert.ok(full.moonSurface);
-  assert.equal(start.moonSurface, full.moonSurface);
+  assert.equal(start.surfaces, 1);
+  assert.equal(full.surfaces, 1);
   assert.notEqual(start.moonMarker, full.moonMarker);
   assert.equal(start.chart.length, 4);
   assert.deepEqual(start.chart, full.chart);

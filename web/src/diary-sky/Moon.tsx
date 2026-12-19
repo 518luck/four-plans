@@ -1,6 +1,3 @@
-import { memo, useEffect, useLayoutEffect, useRef } from "react";
-import moonMap from "../assets/moon-map.jpg";
-import { createMoonProjection, moonTilt, shadeMoon } from "./moonGlobe";
 import { paint, round, Star } from "./Ornaments";
 
 // 月面右侧的半圆和明暗交界的半椭圆围出亮面，月亏时翻转到左侧。
@@ -12,91 +9,6 @@ function litFace(radius: number, phase: number) {
       : `A${Math.abs(width)} ${radius} 0 0 ${width < 0 ? 1 : 0} 0 ${-radius}`;
   return `M0 ${-radius}A${radius} ${radius} 0 0 1 0 ${radius}${edge}Z`;
 }
-
-export const Moon = memo(function Moon({ phase }: { phase: number }) {
-  const radius = 25;
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const surface = useRef<ImageData | null>(null);
-
-  useLayoutEffect(() => {
-    const el = canvas.current!;
-    const context = el.getContext("2d")!;
-    surface.current ??= context.createImageData(el.width, el.height);
-    shadeMoon(surface.current, phase);
-    context.putImageData(surface.current, 0, 0);
-  }, [phase]);
-
-  useEffect(() => {
-    const el = canvas.current!;
-    const context = el.getContext("2d")!;
-    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
-    const image = new Image();
-    const disc = surface.current!;
-    let project: ReturnType<typeof createMoonProjection> | undefined;
-    let visible = false;
-    let elapsed = 0;
-    let last = 0;
-    let frame = 0;
-    function draw(now: number) {
-      if (!visible || !project) return;
-      if (!reduced.matches) frame = requestAnimationFrame(draw);
-      if (last && now - last < 1000 / 30 - 1) return;
-      if (last) elapsed += now - last;
-      last = now;
-      project(elapsed / 40_000);
-      context.putImageData(disc, 0, 0);
-    }
-    function sync() {
-      cancelAnimationFrame(frame);
-      last = 0;
-      if (!document.hidden) draw(performance.now());
-    }
-    const observer = new IntersectionObserver(([entry]) => {
-      visible = entry.isIntersecting;
-      sync();
-    });
-    observer.observe(el);
-    reduced.addEventListener("change", sync);
-    document.addEventListener("visibilitychange", sync);
-    image.onload = () => {
-      const map = document.createElement("canvas");
-      map.width = 512;
-      map.height = 256;
-      const c = map.getContext("2d")!;
-      c.drawImage(image, 0, 0, map.width, map.height);
-      const texture = c.getImageData(0, 0, map.width, map.height);
-      project = createMoonProjection(texture, disc);
-      sync();
-    };
-    image.src = moonMap;
-    return () => {
-      image.onload = null;
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      reduced.removeEventListener("change", sync);
-      document.removeEventListener("visibilitychange", sync);
-    };
-  }, []);
-  return (
-    <>
-      <circle r={radius} fill="#0d1420" />
-      <foreignObject
-        x={-radius}
-        y={-radius}
-        width={radius * 2}
-        height={radius * 2}
-        transform={`rotate(${moonTilt})`}
-      >
-        <canvas
-          ref={canvas}
-          width={160}
-          height={160}
-          style={{ width: "100%", height: "100%" }}
-        />
-      </foreignObject>
-    </>
-  );
-});
 
 export function MoonMarker({
   id,

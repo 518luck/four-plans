@@ -1,4 +1,5 @@
 import { memo, type CSSProperties } from "react";
+import { GlobeSurface, type SurfaceRef } from "./RotatingGlobe";
 import { dustPath, paint, round, seeded, Star, stops } from "./Ornaments";
 
 const planets = [
@@ -9,7 +10,13 @@ const planets = [
 ];
 const projection = 0.54;
 
-export const SolarSystem = memo(function SolarSystem({ id }: { id: string }) {
+export const SolarSystem = memo(function SolarSystem({
+  id,
+  miniSun,
+}: {
+  id: string;
+  miniSun: SurfaceRef;
+}) {
   const rng = seeded(731);
   return (
     <>
@@ -47,8 +54,11 @@ export const SolarSystem = memo(function SolarSystem({ id }: { id: string }) {
             opacity=".44"
           />
         ))}
-        <circle r="34" fill={paint(id, "shine")} opacity=".72" />
-        <use href={`#${id}-solar-disc`} transform="scale(.32)" />
+        <circle r="30" fill={paint(id, "shine")} opacity=".28" />
+        <g transform="rotate(62) scale(.32)">
+          <circle r="37" fill={paint(id, "sun-glow")} />
+          <GlobeSurface canvas={miniSun} solar />
+        </g>
         {planets.map(({ radius, size, phase, tone }, i) => {
           const speed = (34 / radius) ** 1.5;
           const tint = i === 2 ? "ocean" : "tint";
