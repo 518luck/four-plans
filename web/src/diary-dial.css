@@ -1,5 +1,4 @@
 .diary-archive {
-  --dial-ink: var(--foreground);
   display: flex;
   align-items: flex-start;
   gap: clamp(24px, 3vw, 56px);
@@ -7,117 +6,179 @@
 }
 
 .diary-dial {
+  --dial-tint: light-dark(#ad8047, #e3b876);
+  --dial-pale: light-dark(#ffda8f, #f5c378);
+  --dial-shadow: light-dark(#d89343, #cd8142);
+  --dial-light: light-dark(#fff8d4, #fff3bf);
+  --dial-ink: color-mix(in srgb, var(--foreground) 77%, var(--dial-tint));
+  --dial-soft: color-mix(in srgb, var(--dial-tint) 48%, transparent);
+  --dial-serif: Georgia, "Times New Roman", "Songti SC", serif;
+  --tilt: 0deg;
   position: sticky;
   top: 24px;
+  width: clamp(188px, 29dvh, 224px);
+  aspect-ratio: var(--dial-width) / var(--dial-height);
+  margin-inline-start: calc(-1 * var(--workspace-gutter));
   flex: none;
   user-select: none;
   touch-action: pan-x;
   cursor: grab;
 }
-.watch-case {
-  --pointer-shadow: var(--muted);
-  --pointer: var(--accent);
-  --pointer-light: var(--foreground);
-  --tilt: 0deg;
+
+.diary-dial[data-sky="night"] {
+  --dial-tint: light-dark(#687ea6, #b0c8f4);
+  --dial-pale: light-dark(#acbfe3, #cfdef6);
+  --dial-shadow: light-dark(#526d9d, #798fc9);
+  --dial-light: light-dark(#f2f6ff, #fbfaff);
+}
+
+.dial-face {
   position: absolute;
   inset: 0;
   container-type: inline-size;
-  overflow: hidden;
-  color: var(--foreground);
+  /* 聚焦边缘的数字时，表盘自身不能跟着滚动。 */
+  overflow: clip;
 }
-.watch-ring {
-  position: absolute;
-  inset: 0;
-  --turn: var(--rotation);
-}
-.watch-ring[data-ring="月"] {
-  clip-path: circle(66cqw at 0 50%);
-}
-.diary-movement {
-  --drive: calc(var(--day-drive, 0deg) + var(--month-drive, 0deg));
+
+.dial-ring,
+.diary-sky,
+.dial-track {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
+}
+
+.diary-sky,
+.dial-track {
   pointer-events: none;
-  clip-path: circle(calc(278 / 330 * 100cqw) at 0 50%);
-  opacity: 0.12;
+  color: var(--dial-tint);
+  mask-image: linear-gradient(transparent 2%, black 16% 84%, transparent 98%);
+}
+
+.diary-sky {
   mask-image:
+    linear-gradient(transparent, black 14% 86%, transparent),
     linear-gradient(
+      to right,
       transparent,
-      black 15% 34%,
-      #0005 48% 52%,
-      black 66% 85%,
-      transparent
-    ),
-    linear-gradient(to right, black 28%, #000b 58%, #0009 77%, transparent);
+      black 6% 24%,
+      #0002 38%,
+      transparent 48%
+    );
   mask-composite: intersect;
 }
-.watch-movement {
-  position: relative;
-  color: color-mix(in srgb, var(--foreground) 48%, transparent);
-  width: 100%;
+
+@media (prefers-reduced-motion: no-preference) {
+  .diary-orbit {
+    --turn: calc(var(--day-drive, 0deg) + var(--month-drive, 0deg));
+    rotate: var(--turn);
+  }
+  .diary-orbit.reverse {
+    rotate: calc(var(--turn) * -1.25);
+  }
+}
+
+.dial-ring {
+  --turn: var(--rotation);
+}
+
+.dial-ring[data-ring="月"] {
+  clip-path: circle(calc(var(--radius) + 11px) at var(--center) 50%);
+}
+
+/* 轨道和数字一起转，读数位置的圆珠固定。 */
+.dial-ring::after,
+.diary-month-count::after {
+  content: "";
+  position: absolute;
+  border-radius: 50%;
+  aspect-ratio: 1;
   pointer-events: none;
+  background: radial-gradient(
+    circle at 31% 24%,
+    var(--dial-light) 12%,
+    var(--dial-pale) 49%,
+    var(--dial-tint) 84%
+  );
 }
-.watch-track {
-  rotate: var(--turn);
+
+.dial-ring::after {
+  top: 50%;
+  left: calc(var(--center) + var(--radius));
+  translate: -50% -50%;
+  width: clamp(9px, 5cqw, 12px);
+  box-shadow:
+    0 0 0 3px var(--workspace-background),
+    0 0 0 4px var(--dial-soft);
 }
+.dial-ring:not(:has([aria-pressed="true"]))::after {
+  opacity: 0.55;
+}
+
 .diary-dial-value {
   position: absolute;
   top: 50%;
-  left: 0;
+  left: var(--center);
   translate: -50% -50%;
-  width: 17cqw;
+  width: 20cqw;
   aspect-ratio: 1;
   transform: rotate(calc(var(--angle) + var(--turn)))
-    translateX(var(--orbit, 80cqw));
+    translateX(calc(var(--radius) - var(--inset)));
   display: grid;
   place-items: center;
-  font-size: 6.2cqw;
-  font-variant-numeric: tabular-nums;
-  color: var(--muted);
-  cursor: pointer;
+  font-family: var(--dial-serif);
+  font-size: clamp(14px, 7.4cqw, 17px);
+  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
+  color: color-mix(in srgb, var(--foreground) 66%, var(--workspace-background));
   border-radius: 50%;
 }
 .diary-dial-value span {
-  text-shadow:
-    0 0 2px var(--workspace-background),
-    0 0 4px var(--workspace-background),
-    0 0 6px var(--workspace-background);
+  display: grid;
+  justify-items: center;
+  gap: 2px;
   rotate: calc(var(--tilt) - var(--angle) - var(--turn));
 }
 .diary-dial-value[aria-hidden="true"] {
   opacity: 0;
   pointer-events: none;
 }
-.diary-dial-value[data-filled="true"][aria-pressed="false"]::after {
+.diary-dial-value::after {
   content: "";
   position: absolute;
-  left: 0;
-  width: 1.5cqw;
+  left: calc(50% + var(--inset));
+  translate: -50% 0;
+  width: 4px;
   aspect-ratio: 1;
   border-radius: 50%;
-  background: var(--dial-ink);
+  border: 1px solid var(--dial-soft);
+  background: var(--workspace-background);
+}
+.diary-dial-value[data-filled="true"]::after {
+  width: 5px;
+  background: var(--dial-tint);
+  box-shadow:
+    0 0 0 1px var(--workspace-background),
+    0 0 0 2px var(--dial-soft);
+}
+.diary-dial-value:has(small) {
+  font-size: clamp(18px, 9.8cqw, 22px);
 }
 .diary-dial-value small {
-  position: absolute;
-  top: 100%;
-  left: 50%;
-  translate: -50% -10%;
-  font-size: 0.6em;
-  line-height: 1;
+  font-size: clamp(11px, 5.3cqw, 12px);
 }
 .diary-dial-value:enabled:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, var(--foreground) 6%, transparent);
+  background: color-mix(in srgb, var(--dial-tint) 10%, transparent);
 }
 .diary-dial-value[aria-pressed="true"] {
   color: var(--dial-ink);
-  font-weight: 650;
-  font-size: 8cqw;
+  font-size: clamp(23px, 12.5cqw, 28px);
 }
-.watch-ring[data-dragging] * {
+.dial-ring[data-dragging] * {
   cursor: grabbing;
 }
+
 .diary-month-slot [data-slot="input-group"] {
   height: 32px;
   background: color-mix(in srgb, var(--sidebar-widget-accent) 8%, transparent);
@@ -171,242 +232,134 @@
   background: var(--surface-muted);
   border-radius: 50%;
 }
-@keyframes diary-spring {
-  from {
-    scale: 0.91;
-  }
-  to {
-    scale: 1.05;
-  }
-}
-@keyframes diary-balance {
-  from {
-    rotate: var(--swing-start, -42deg);
-  }
-  to {
-    rotate: var(--swing-end, 42deg);
-  }
-}
-@media (prefers-reduced-motion: no-preference) {
-  .watch-spring {
-    animation: diary-spring 640ms ease-in-out infinite alternate;
-  }
-  .watch-fork {
-    --swing-start: 5deg;
-    --swing-end: -5deg;
-  }
-  .watch-fork,
-  .watch-balance {
-    animation: diary-balance 640ms ease-in-out infinite alternate;
-  }
-}
-.diary-month-count {
+.diary-month-count,
+.diary-today {
   position: absolute;
-  left: calc(-1 * var(--workspace-gutter));
+  left: 17.5%;
   top: 50%;
-  translate: 0 -50%;
-  width: 34cqw;
-  cursor: pointer;
-  color: var(--muted);
-  font-variant-numeric: tabular-nums;
-}
-.diary-month-count svg {
-  width: 100%;
-  opacity: 0.65;
-}
-.diary-count-window {
-  position: absolute;
-  inset: 12% 30% 12% 5%;
+  translate: -50% -50%;
+  rotate: var(--tilt);
+  width: clamp(40px, 20cqw, 46px);
+  aspect-ratio: 1;
+  border: 1px solid var(--dial-soft);
+  border-radius: 50%;
   display: grid;
-  place-items: center;
+  place-content: center;
+  gap: 2px;
+  color: var(--dial-ink);
   background: var(--workspace-background);
-  border: 1px solid var(--border);
-  border-radius: 4px;
-  color: var(--foreground);
-  font-size: clamp(14px, 10cqw, 16px);
-  font-weight: 600;
   line-height: 1;
 }
-.diary-month-count:is(:hover, :focus-visible),
-.diary-month-count:is(:hover, :focus-visible) .diary-count-window {
-  color: var(--accent);
-  border-color: currentColor;
+.diary-month-count span {
+  font-family: var(--dial-serif);
+  font-size: clamp(13px, 7cqw, 16px);
+  font-variant-numeric: lining-nums tabular-nums;
 }
-.diary-crown {
-  position: absolute;
-  left: 10%;
-  top: calc(91.4% + 10px);
+.diary-month-count::after {
+  width: 5px;
+  top: 25%;
+  left: 95%;
   translate: -50% -50%;
-  rotate: -14deg;
-  width: 44px;
-  height: 44px;
-  display: grid;
-  place-items: center;
-  cursor: pointer;
-  color: color-mix(in srgb, var(--muted) 60%, var(--workspace-background));
-  border-radius: 50%;
 }
-.diary-crown::before {
-  content: "";
-  position: absolute;
-  bottom: 50%;
-  width: 12px;
-  height: 11px;
-  border-top: 2px solid currentColor;
-  background: linear-gradient(
-    to right,
-    transparent 25%,
-    currentColor 25% 75%,
-    transparent 75%
+.diary-month-count small {
+  color: var(--muted);
+  font-size: 11px;
+}
+.diary-today {
+  top: calc(50% + 120 / 544 * 100%);
+  font-size: 12px;
+}
+.diary-month-count:is(:hover, :focus-visible),
+.diary-today:is(:hover, :focus-visible) {
+  border-color: var(--dial-tint);
+  background: color-mix(
+    in srgb,
+    var(--dial-tint) 9%,
+    var(--workspace-background)
   );
 }
-.diary-crown span {
-  position: relative;
-  width: 24px;
-  height: 12px;
-  border: 1px solid currentColor;
-  border-radius: 4px 4px 7px 7px;
-  background: var(--workspace-background);
-}
-.diary-crown span::before {
-  content: "";
-  position: absolute;
-  inset: 2px 3px;
-  background: repeating-linear-gradient(
-    90deg,
-    currentColor 0 1px,
-    transparent 1px 3px
-  );
-}
-.diary-crown:hover,
-.diary-crown:focus-visible {
-  color: var(--accent);
-}
-.diary-crown:active span {
-  translate: 0 -2px;
-}
-@media (width > 1050px) {
-  .diary-count-window {
-    left: 0;
-    border-left: 0;
-    border-radius: 0 4px 4px 0;
-  }
-  .diary-dial {
-    width: clamp(130px, 19.125dvh, 162px);
-    aspect-ratio: 162 / 628;
-  }
-  .watch-case {
-    overflow: visible;
-    clip-path: inset(0 0 0 calc(-1 * var(--workspace-gutter)));
-  }
-  .diary-movement {
-    /* 与日盘共用圆心，机芯止于最长刻度的内侧。 */
-    left: calc(-30 / 162 * 100cqw);
-    width: calc(192 / 162 * 100cqw);
-    clip-path: circle(
-      calc(954 / 162 * 100cqw) at calc(-790 / 162 * 100cqw) 50%
-    );
-    opacity: 0.17;
-  }
-  .watch-ring[data-ring="月"] .dial-numbers {
-    position: absolute;
-    inset: 0;
-    mask-image: linear-gradient(
-      transparent 19%,
-      black 24% 76%,
-      transparent 81%
-    );
-  }
-  .watch-movement {
-    mask-image: linear-gradient(transparent 3%, black 11% 89%, transparent);
-  }
-  .watch-ring {
-    --orbit: calc(939 / 162 * 100cqw);
-  }
-  .watch-ring[data-ring="月"] {
-    --orbit: calc(881 / 162 * 100cqw);
-    clip-path: circle(calc(916 / 162 * 100cqw) at calc(-820 / 162 * 100%) 50%);
-  }
-  .diary-dial-value {
-    left: calc(-820 / 162 * 100%);
-    width: 24.5cqw;
-    font-size: 9.73cqw;
-  }
-  .diary-dial-value[aria-pressed="true"] {
-    font-size: 12.27cqw;
-  }
-  .diary-dial-value[data-filled="true"][aria-pressed="false"]::after {
-    width: 2.47cqw;
-  }
-}
+
 @media (max-width: 1050px) {
   .diary-archive {
     flex-direction: column;
     gap: 26px;
   }
   .diary-dial {
+    --tilt: 90deg;
     position: relative;
     top: auto;
     width: min(100%, 500px);
-    aspect-ratio: 628/330;
+    aspect-ratio: var(--dial-height) / var(--dial-width);
     touch-action: pan-y;
     margin-inline: auto;
   }
-  .watch-case {
-    --tilt: 90deg;
-    width: 52.55%;
-    height: 190.3%;
+  .dial-face {
+    width: calc(var(--dial-width) / var(--dial-height) * 100%);
+    height: calc(var(--dial-height) / var(--dial-width) * 100%);
     left: 50%;
     top: 50%;
     translate: -50% -50%;
     rotate: -90deg;
   }
-  .diary-month-count {
-    left: 11%;
-    top: 31%;
-    translate: -50% -50%;
-    rotate: 90deg;
-    width: 19cqw;
+  .diary-sky {
+    mask-image:
+      linear-gradient(transparent, black 9% 91%, transparent),
+      linear-gradient(to right, transparent, black 10% 27%, transparent 39%);
   }
-  .diary-count-window {
-    font-size: clamp(12px, 7cqw, 16px);
+  .dial-track {
+    mask-image: linear-gradient(transparent, black 10% 90%, transparent);
   }
-  .diary-crown {
-    left: calc(20% - 11px);
+  .diary-month-count,
+  .diary-today {
+    width: clamp(40px, 18cqw, 48px);
+    left: 14%;
+    top: 27%;
+  }
+  .diary-today {
     top: 73%;
-    rotate: 90deg;
   }
-  .watch-case .diary-year {
+  .dial-face .diary-year {
     position: absolute;
     top: 50%;
     translate: -50% -50%;
-    rotate: 90deg;
-    left: 15%;
+    rotate: var(--tilt);
+    left: 14%;
+    color: var(--dial-ink);
   }
-  .watch-case .diary-year span {
+  .dial-face .diary-year span {
     line-height: 1;
     font-weight: 550;
     letter-spacing: -0.04em;
-    font-size: 10cqw;
+    font-size: clamp(14px, 8cqw, 20px);
   }
-  .watch-case .diary-year button {
-    width: 12cqw;
-    height: 14cqw;
-    background: transparent;
+  .dial-face .diary-year button {
+    width: clamp(23px, 12cqw, 36px);
+    height: 15cqw;
     border-radius: 50%;
   }
-  .watch-ring[data-ring="月"] {
-    --orbit: 51cqw;
-  }
   .diary-dial-value {
-    width: 18cqw;
-    font-size: 7cqw;
+    width: min(17.6cqw, 48px);
+    font-size: clamp(12px, 5.8cqw, 17px);
   }
-  .diary-dial-value[data-filled="true"][aria-pressed="false"]::after {
-    left: -14%;
+  .diary-dial-value:has(small) {
+    font-size: clamp(16px, 7.3cqw, 22px);
+  }
+  .diary-dial-value[aria-pressed="true"] {
+    font-size: clamp(19px, 9cqw, 26px);
   }
   .diary-results {
     width: 100%;
+  }
+}
+/* 平板横向表盘的年份仍在侧栏，两个按钮靠近中央。 */
+@media (900px < width <= 1050px) {
+  .diary-month-count,
+  .diary-today {
+    left: 18.6%;
+    top: 39%;
+  }
+  .diary-today {
+    top: 61%;
   }
 }
 .diary-results {

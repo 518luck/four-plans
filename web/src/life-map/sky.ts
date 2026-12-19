@@ -1,4 +1,4 @@
-import { day, clamp } from "./geometry.ts";
+import type { skyClock } from "../skyClock.ts";
 import type { Piece } from "./scenery.ts";
 
 export const effects = {
@@ -39,34 +39,6 @@ const seasons: Partial<Record<Effect, number[]>> = {
 };
 export function inSeason(id: Effect, k: number) {
   return seasons[id]?.includes(k) ?? true;
-}
-
-// Stylized Beijing-time daylight. Longer summer days, no location permission.
-export function skyClock(now: number) {
-  const local = now + 8 * 3600000;
-  const date = new Date(local);
-  const hour = (local % day) / 3600000;
-  const elapsed = (local - Date.UTC(date.getUTCFullYear(), 0, 1)) / day;
-  const shift = 1.35 * Math.sin(((elapsed - 80) * 2 * Math.PI) / 365.25);
-  const rise = 6.25 - shift,
-    set = 18.25 + shift;
-  const night = hour < rise || hour >= set;
-  const progress = night
-    ? ((hour - set + 24) % 24) / (24 - set + rise)
-    : (hour - rise) / (set - rise);
-  const glow = clamp(
-    1 - Math.min(Math.abs(hour - rise), Math.abs(hour - set)) / 0.9,
-    0,
-    1,
-  );
-  const twilight: Effect = hour < 12 ? "sunrise" : "sunset";
-  return {
-    night,
-    progress,
-    glow,
-    twilight,
-    slot: Math.floor(local / 10800000),
-  };
 }
 
 export function weather(

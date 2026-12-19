@@ -2,8 +2,8 @@ import { albumRidges } from "../src/life-map/albumArt.ts";
 import { skyScene } from "../src/life-map/paintSky.ts";
 import assert from "node:assert/strict";
 import test from "node:test";
+import { skyClock } from "../src/skyClock.ts";
 import {
-  skyClock,
   weather,
   activeEffects,
   effects,

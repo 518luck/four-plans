@@ -6,8 +6,8 @@ import {
   TooltipContent,
 } from "./components/ui/tooltip";
 import { diaryDays, diaryMonths } from "./diaryMonths";
-import DiaryMovement from "./DiaryMovement";
-import WatchMovement from "./WatchMovement";
+import DiarySky from "./DiarySky";
+import { skyClock } from "./skyClock";
 import {
   useEffect,
   useLayoutEffect,
@@ -22,6 +22,46 @@ import type { DiaryDateCount } from "../../shared/contracts";
 import "./diary-dial.css";
 
 const glideMs = 170;
+
+// 数字和轨道共用圆心，inset 是数字到轨道的距离。窄屏把整个表盘转向上方。
+const vertical = {
+  width: 224,
+  height: 544,
+  center: -470,
+  inset: 33,
+  日: { radius: 670, slots: 80 },
+  月: { radius: 604, slots: 48 },
+};
+const horizontal = {
+  width: 344,
+  height: 560,
+  center: -158,
+  inset: 42,
+  日: { radius: 480, slots: 44 },
+  月: { radius: 383, slots: 24 },
+};
+
+function useNight(active: boolean) {
+  const [night, setNight] = useState(() => skyClock(Date.now()).night);
+  useEffect(() => {
+    if (!active) return;
+    const tick = () => setNight(skyClock(Date.now()).night);
+    let timer: number;
+    function sync() {
+      clearInterval(timer);
+      if (document.hidden) return;
+      tick();
+      timer = window.setInterval(tick, 30_000);
+    }
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, [active]);
+  return night;
+}
 
 function DialRing({
   desktop,
@@ -44,10 +84,13 @@ function DialRing({
 }) {
   const dial = useRef<HTMLDivElement>(null);
   const byDay = unit === "日";
-  const slots = desktop ? (byDay ? 120 : 72) : byDay ? 24 : 12;
-  const radius = desktop ? (byDay ? 972 : 914) : byDay ? 306 : 215;
+  const layout = desktop ? vertical : horizontal;
+  const { width, height, center, inset } = layout;
+  const { slots, radius } = layout[unit];
   const visible = byDay ? 4 : 2;
   const step = 360 / slots;
+  const radians = (2 * Math.PI) / slots;
+  const dotPitch = (radius * radians) / 3;
   const selectedButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (dial.current?.querySelector(".diary-dial-value:focus"))
@@ -74,7 +117,7 @@ function DialRing({
   useLayoutEffect(() => {
     select.current = onSelect;
     const m = motion.current;
-    // 另一个盘或侧栏改变日期时只校正读数，不重复驱动机芯。
+    // 另一圈或侧栏改变日期时只校正读数，星轨只跟随主动拨动。
     if (m.selected !== position) {
       stop();
       m.value = m.target = m.selected = position;
@@ -92,7 +135,6 @@ function DialRing({
   function renderTurn(next: number) {
     const m = motion.current;
     const el = dial.current!;
-    // 只累计主动转动的角度，月盘和日盘每格分别推动中心轮 24° 和 14°。
     m.drive += (m.value - next) * (byDay ? 14 : 24);
     m.value = next;
     el.style.setProperty("--turn", `${-next * step}deg`);
@@ -159,12 +201,15 @@ function DialRing({
 
   return (
     <div
-      className="watch-ring"
+      className="dial-ring"
       data-ring={unit}
       ref={dial}
       style={
         {
           "--rotation": `${-position * step}deg`,
+          "--center": `${(center / width) * 100}%`,
+          "--radius": `${(radius / width) * 100}cqw`,
+          "--inset": `${(inset / width) * 100}cqw`,
         } as CSSProperties
       }
       onPointerDown={(e) => {
@@ -196,10 +241,8 @@ function DialRing({
         }
         state.moved = true;
         el.dataset.dragging = "true";
-        const target =
-          state.origin +
-          distance /
-            (Math.max(el.clientWidth, el.clientHeight) * (byDay ? 0.08 : 0.13));
+        const pitch = (radius - inset) * radians * (el.clientWidth / width);
+        const target = state.origin + distance / pitch;
         state.samples.push({ time: e.timeStamp, value: target });
         while (
           state.samples.length > 2 &&
@@ -257,8 +300,24 @@ function DialRing({
         }
       }}
     >
-      {byDay && <DiaryMovement desktop={desktop} />}
-      <WatchMovement desktop={desktop} radius={radius} slots={slots} />
+      <svg
+        className="dial-track"
+        viewBox={`0 ${-height / 2} ${width} ${height}`}
+        aria-hidden="true"
+        fill="none"
+        stroke="currentColor"
+      >
+        <g transform={`translate(${center} 0)`}>
+          <circle r={radius} opacity=".48" strokeWidth={desktop ? 0.8 : 1.2} />
+          <circle
+            r={radius}
+            strokeWidth={desktop ? 1.65 : 2.6}
+            strokeLinecap="round"
+            strokeDasharray={`0 ${dotPitch}`}
+            style={{ rotate: "var(--turn)" }}
+          />
+        </g>
+      </svg>
       <div className="dial-numbers">
         {Array.from({ length: visible * 2 + 3 }, (_, i) => {
           const delta = i - visible - 1;
@@ -346,6 +405,8 @@ export default function DiaryDateDial({
   const dates = entries?.map((item) => item.date) ?? [];
   const selected = filter ?? (dates[0] ?? today).slice(0, 7);
   const desktop = useMediaQuery("(width > 1050px)", { noSsr: true });
+  const { width, height } = desktop ? vertical : horizontal;
+  const night = useNight(active);
   const year = selected.slice(0, 4);
   const month = selected.slice(0, 7);
   const day =
@@ -405,8 +466,19 @@ export default function DiaryDateDial({
   }
   const shared = { reset, desktop, counts, selected: filter ?? "", onSelect };
   return (
-    <div className="diary-dial">
-      <div className="watch-case">
+    <div
+      className="diary-dial"
+      data-sky={night ? "night" : "day"}
+      style={
+        { "--dial-width": width, "--dial-height": height } as CSSProperties
+      }
+    >
+      <div className="dial-face">
+        <DiarySky
+          desktop={desktop}
+          night={night}
+          viewBox={`0 ${-height / 2} ${width} ${height}`}
+        />
         <DialRing
           {...shared}
           unit="日"
@@ -425,31 +497,11 @@ export default function DiaryDateDial({
               <button
                 type="button"
                 className="diary-month-count"
-                aria-label={`查看 ${year} 年 ${Number(month.slice(5))} 月全部日记，${monthCount}`}
+                aria-label={`查看 ${year} 年 ${Number(month.slice(5))} 月全部日记，${monthCount} 篇`}
                 onClick={() => jumpTo(month)}
               >
-                <svg
-                  aria-hidden="true"
-                  viewBox="0 0 56 60"
-                  fill="none"
-                  stroke="currentColor"
-                >
-                  <path
-                    d={
-                      desktop
-                        ? "M0 1H26a29 29 0 0 1 0 58H0"
-                        : "M1 59V1H26a29 29 0 0 1 0 58Z"
-                    }
-                  />
-                  {Array.from({ length: 21 }, (_, i) => (
-                    <path
-                      key={i}
-                      transform={`rotate(${i * 9 - 90} 26 30)`}
-                      d={i % 5 === 0 ? "M46 30h6" : "M49 30h3"}
-                    />
-                  ))}
-                </svg>
-                <span className="diary-count-window">{monthCount}</span>
+                <span>{monthCount}</span>
+                <small>篇</small>
               </button>
             }
           />
@@ -462,11 +514,11 @@ export default function DiaryDateDial({
             render={
               <button
                 type="button"
-                className="diary-crown"
+                className="diary-today"
                 aria-label="回到今天"
                 onClick={() => jumpTo(today)}
               >
-                <span aria-hidden="true" />
+                今天
               </button>
             }
           />

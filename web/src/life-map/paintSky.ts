@@ -1,6 +1,7 @@
 import type { LifeMapFestival } from "../../../shared/contracts.ts";
 import { festivalDates } from "./festivals.ts";
-import { type Effect, type Asset, skyClock, activeEffects } from "./sky.ts";
+import { skyClock } from "../skyClock.ts";
+import { type Effect, type Asset, activeEffects } from "./sky.ts";
 import { quarterOf, quarterStart } from "./geometry.ts";
 type Pen = CanvasRenderingContext2D;
 const tau = 2 * Math.PI;
