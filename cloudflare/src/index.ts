@@ -512,7 +512,7 @@ async function api(
   if (path === "/api/tags" && request.method === "POST")
     return json(await createTag(db, request, stamp), 201);
   if (path === "/api/tags" && request.method === "DELETE") {
-    const { ids } = await input(request, ["ids"]);
+    const { ids } = await input(request, ["ids"], 1024 * 1024);
     if (
       !Array.isArray(ids) ||
       !ids.length ||

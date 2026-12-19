@@ -224,6 +224,28 @@ test("tags without a recorded creation time can save and clear their description
   assert.deepEqual((await f.board()).tags, [tag]);
 });
 
+test("标签管理可以一次删除全选的大批量标签", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const ids = Array.from({ length: 625 }, (_, i) =>
+    i.toString(16).padStart(24, "0"),
+  );
+  await f.db
+    .prepare(
+      `INSERT INTO tags(id, user_id, scope, name, color)
+       SELECT value, 1, 'plan', value, '#123abc' FROM json_each(?)`,
+    )
+    .bind(JSON.stringify(ids))
+    .run();
+  const keep = ids.pop();
+  const response = await f.send("DELETE", "/api/tags", { ids });
+  assert.equal(response.status, 204, await response.text());
+  assert.deepEqual(
+    (await f.board()).tags.map((tag) => tag.id),
+    [keep],
+  );
+});
+
 test("tag management reads all linked plans and removes selected tags in one update per plan", async (t) => {
   const f = await fixture(t);
   const path = "/api/tags";
