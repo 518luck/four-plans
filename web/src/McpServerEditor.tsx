@@ -11,7 +11,8 @@ import {
   sameMcpConnection,
 } from "./mcpConnections";
 import McpToolPicker from "./McpToolPicker";
-import Modal from "./Modal";
+import { PrincipleModal } from "./ChatPrinciple";
+import McpPrinciple from "./McpPrinciple";
 
 const example = JSON.stringify(
   { mcpServers: { notes: { url: "https://notes.example.com/mcp" } } },
@@ -105,9 +106,13 @@ export default function McpServerEditor({
   }
 
   return (
-    <Modal title={entry ? "编辑 MCP 服务" : "连接 MCP"} onClose={onClose}>
-      <div className="editor-form mcp-server-editor">
-        <FieldGroup className="gap-3">
+    <PrincipleModal
+      title={entry ? "编辑 MCP 服务" : "连接 MCP"}
+      onClose={onClose}
+      principle={<McpPrinciple />}
+    >
+      <div className="editor-form mcp-server-editor flex min-h-full flex-col">
+        <FieldGroup className="grow gap-3">
           <Field className="gap-2" data-invalid={invalidName}>
             <FieldLabel htmlFor="mcp-server-name">名称</FieldLabel>
             <Input
@@ -132,10 +137,11 @@ export default function McpServerEditor({
               onChange={(event) => setDescription(event.target.value)}
             />
           </Field>
-          <Field className="mcp-config-label" data-invalid={!!draft.error}>
+          <Field className="mcp-config-label grow" data-invalid={!!draft.error}>
             <FieldLabel htmlFor="mcp-server-json">JSON 配置</FieldLabel>
             <Textarea
               id="mcp-server-json"
+              className="grow"
               placeholder={example}
               value={source}
               readOnly={saving}
@@ -200,6 +206,6 @@ export default function McpServerEditor({
           </Button>
         </footer>
       </div>
-    </Modal>
+    </PrincipleModal>
   );
 }

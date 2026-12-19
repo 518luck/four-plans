@@ -10,7 +10,8 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import type { McpConfig } from "../../shared/mcpConfig.mts";
 import { applyMcpConnections, mcpConnections } from "./mcpConnections";
-import Modal from "./Modal";
+import { PrincipleModal } from "./ChatPrinciple";
+import McpPrinciple from "./McpPrinciple";
 
 export default function McpJsonEditor({
   config,
@@ -43,9 +44,13 @@ export default function McpJsonEditor({
     2,
   );
   return (
-    <Modal title="编辑 MCP 配置" onClose={onClose}>
+    <PrincipleModal
+      title="编辑 MCP 配置"
+      onClose={onClose}
+      principle={<McpPrinciple />}
+    >
       <form
-        className="editor-form"
+        className="editor-form flex min-h-full flex-col"
         onSubmit={(event) => {
           event.preventDefault();
           try {
@@ -55,7 +60,7 @@ export default function McpJsonEditor({
           }
         }}
       >
-        <Field className="mcp-config-label" data-invalid={!!error}>
+        <Field className="mcp-config-label grow" data-invalid={!!error}>
           <FieldLabel htmlFor="mcp-config-source">完整配置 JSON</FieldLabel>
           <p className="mcp-config-hint" id="mcp-config-description">
             在 mcpServers
@@ -63,6 +68,7 @@ export default function McpJsonEditor({
           </p>
           <Textarea
             id="mcp-config-source"
+            className="grow"
             data-autofocus
             value={source}
             readOnly={saving}
@@ -122,6 +128,6 @@ export default function McpJsonEditor({
           </Button>
         </footer>
       </form>
-    </Modal>
+    </PrincipleModal>
   );
 }

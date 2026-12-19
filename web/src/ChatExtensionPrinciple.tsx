@@ -1,65 +1,10 @@
-import type { ReactNode } from "react";
-import { ChevronDown, CodeXml } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import { compactionPlan, modelWindow } from "../../shared/chatWindow.mts";
 import type {
   AiChatTool,
   ChatCompactionSettings,
 } from "../../shared/contracts";
 import type { ActiveChatModel } from "./aiChatModels";
-
-declare const __CHAT_EXTENSION_SOURCE__: typeof import("../scripts/chatExtensionSource").chatExtensionSource;
-
-function Step({
-  step,
-  title,
-  guide,
-  children,
-}: {
-  step: keyof typeof __CHAT_EXTENSION_SOURCE__;
-  title: string;
-  guide: string;
-  children: ReactNode;
-}) {
-  return (
-    <Collapsible>
-      <div className="mb-2 flex items-center justify-between gap-2">
-        <h3 className="text-base font-semibold">{title}</h3>
-        <CollapsibleTrigger
-          aria-label={"查看源码 · " + title}
-          render={<Button variant="outline" size="sm" />}
-        >
-          <CodeXml data-icon="inline-start" />
-          源码
-          <ChevronDown data-icon="inline-end" />
-        </CollapsibleTrigger>
-      </div>
-      <CollapsibleContent>
-        <p className="text-muted-foreground">{guide}</p>
-        {__CHAT_EXTENSION_SOURCE__[step].map(({ file, start, end, code }) => (
-          <figure
-            key={file + start}
-            className="grid min-w-0 gap-1.5 pt-3 last:pb-3"
-          >
-            <figcaption className="font-mono text-xs wrap-anywhere text-muted-foreground">
-              {file} · L{start}
-              {end !== start && "–" + end}
-            </figcaption>
-            <pre className="rounded-lg bg-muted p-3 text-xs leading-5 wrap-anywhere whitespace-pre-wrap">
-              <code>{code}</code>
-            </pre>
-          </figure>
-        ))}
-      </CollapsibleContent>
-      <div className="flex flex-col gap-2">{children}</div>
-    </Collapsible>
-  );
-}
+import { Step } from "./ChatPrinciple";
 
 export default function ChatExtensionPrinciple({
   activeModel,
@@ -70,24 +15,22 @@ export default function ChatExtensionPrinciple({
   extension: NonNullable<AiChatTool["extension"]>;
   details: { condition: string; example: string };
 }) {
-  return (
-    <div className="modal-body flex flex-col gap-5 p-5 text-sm leading-relaxed sm:p-6">
-      {extension.name === "generate_title" ? (
-        <TitleSteps
-          prompt={extension.prompt}
-          condition={details.condition}
-          question={details.example}
-        />
-      ) : extension.name === "compact_context" ? (
-        <CompactionSteps
-          activeModel={activeModel}
-          defaults={extension.defaults}
-        />
-      ) : (
-        <WatchdogSteps stopCondition={details.example} />
-      )}
-    </div>
-  );
+  if (extension.name === "generate_title")
+    return (
+      <TitleSteps
+        prompt={extension.prompt}
+        condition={details.condition}
+        question={details.example}
+      />
+    );
+  if (extension.name === "compact_context")
+    return (
+      <CompactionSteps
+        activeModel={activeModel}
+        defaults={extension.defaults}
+      />
+    );
+  return <WatchdogSteps stopCondition={details.example} />;
 }
 
 function TitleSteps({

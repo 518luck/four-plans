@@ -16,7 +16,7 @@ import {
 } from "../src/mcpConnections.ts";
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
 
-test("三项扩展的每一步原理都能定位到相应的项目和 Pi 源码", async () => {
+test("系统扩展和 MCP 的每一步原理都能定位到相应的项目或 Pi 源码", async () => {
   const {
     titleTrigger,
     titleRequest,
@@ -27,6 +27,10 @@ test("三项扩展的每一步原理都能定位到相应的项目和 Pi 源码"
     watchdogLoop,
     watchdogKey,
     watchdogResult,
+    mcpDiscovery,
+    mcpPermissions,
+    mcpDeclaration,
+    mcpCall,
   } = chatExtensionSource;
   const code = (parts) => parts.map((part) => part.code).join("\n");
   assert.match(code(titleTrigger), /newChat[\s\S]*await generateChatTitle\(/);
@@ -67,6 +71,23 @@ test("三项扩展的每一步原理都能定位到相应的项目和 Pi 源码"
   assert.match(
     code(watchdogResult),
     /refreshableTools: .*read_history[\s\S]*afterToolCall[\s\S]*attempt\.result === text/,
+  );
+  assert.match(
+    code(mcpDiscovery),
+    /isActiveMcpServer[\s\S]*server\.headers[\s\S]*client\.connect[\s\S]*client\.listTools/,
+  );
+  assert.doesNotMatch(code(mcpDiscovery), /callTool/);
+  assert.match(
+    code(mcpPermissions),
+    /weather\.query_weather[\s\S]*sameMcpConnection[\s\S]*allowedTools\.has\(tool\.name\)[\s\S]*readOnlyHint !== false/,
+  );
+  assert.match(
+    code(mcpDeclaration),
+    /mcp__[\s\S]*parameters: tool\.inputSchema/,
+  );
+  assert.match(
+    code(mcpCall),
+    /client\.callTool\([\s\S]*name: tool\.name, arguments: args[\s\S]*structuredContent[\s\S]*text\.slice\(0, 16_000\)/,
   );
 
   for (const { file, start, end, code } of Object.values(
@@ -406,6 +427,36 @@ test("MCP offers a single connection alongside batch editing", async (t) => {
   );
   assert.match(html, /连接 MCP/);
   assert.match(html, /批量编辑/);
+});
+
+test("MCP 原理用固定示例区分工具发现、授权、模型声明和远程调用", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: Principle } = await vite.ssrLoadModule(
+    "/src/McpPrinciple.tsx",
+  );
+  const { document } = parseHTML(
+    renderToStaticMarkup(createElement(Principle)),
+  );
+  const steps = Array.from(document.querySelectorAll("h3"));
+  assert.equal(steps.length, 4);
+  for (const heading of steps) {
+    assert.equal(
+      heading.parentElement.querySelector("button")?.getAttribute("aria-label"),
+      "查看源码 · " + heading.textContent,
+    );
+  }
+  const text = Array.from(
+    document.querySelectorAll("p"),
+    (p) => p.textContent,
+  ).join(" ");
+  assert.match(
+    text,
+    /tools\/list.*读写未标明.*mcp__weather__weather_query_weather.*杭州.*tools\/call.*weather\.query_weather/,
+  );
 });
 
 test("MCP cards show the full tool count even when search matches just one tool", async (t) => {

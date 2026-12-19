@@ -37,6 +37,9 @@ const pi = sourceFile(
 const loop = sourceFile("agent/loop.ts");
 const model = sourceFile("chatModel.ts");
 const streams = sourceFile("chatStreams.ts");
+const mcp = sourceFile("mcpTools.ts");
+const mcpConfig = sourceFile("mcpConfig.mts", "shared/");
+const connections = sourceFile("mcpConnections.ts", "web/src/");
 
 export const chatExtensionSource = {
   titleTrigger: [
@@ -89,5 +92,21 @@ export const chatExtensionSource = {
   watchdogResult: [
     model(/refreshableTools: \[/),
     loop(/afterToolCall: async/, /^    \},$/),
+  ],
+  mcpDiscovery: [
+    mcpConfig(/^export function isActiveMcpServer/, /^}/),
+    mcp(/const client = new Client/, /^  }\);$/),
+    mcp(/await client\.connect/, /return \{ client, close, tools \}/),
+  ],
+  mcpPermissions: [
+    mcpConfig(/^const publicWeatherEndpoints/, /^}/),
+    connections(/^export function sameMcpConnection/, /^}/),
+    connections(/if \(!sameMcpConnection/, /server\.allowedTools =/),
+    mcp(/const allowedTools = new Set/, /^      };/),
+  ],
+  mcpDeclaration: [mcp(/const prefix = /, /parameters: tool\.inputSchema,/)],
+  mcpCall: [
+    mcp(/const callTimeout =/),
+    mcp(/execute: async \(_id, args, toolSignal\)/, /^        },$/),
   ],
 };
