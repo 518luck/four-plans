@@ -11,6 +11,7 @@ import {
 import {
   Empty,
   EmptyContent,
+  EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
@@ -29,8 +30,8 @@ import {
   Pencil,
   Plus,
   Search,
+  SearchX,
   Tag as TagIcon,
-  Tags,
   Trash2,
   WifiOff,
   X,
@@ -49,6 +50,11 @@ import TagDialog, { type TagDialogDraft, type TagDraft } from "./TagDialog";
 import "./task-tags.css";
 
 const scopeFilters = { all: "全部标签", ...tagScopeLabels };
+const scopeHints = {
+  all: "用标签整理计划和文章，方便查找。",
+  plan: "用「工作」「生活」等标签整理计划。",
+  blog: "用「随笔」「读书」等标签整理文章。",
+};
 const countTiming = { duration: 260, easing: "ease-out" };
 const planStatus = {
   pending: "未完成",
@@ -299,17 +305,19 @@ export default function TagManagement({
         {!tags && !offline ? (
           <PageLoading>正在读取标签…</PageLoading>
         ) : !matches.length ? (
-          <Empty className="task-tag-collection-empty">
+          <Empty className="p-2">
             <EmptyHeader role="status">
-              <EmptyMedia variant="icon">
-                {!scoped ? (
-                  <WifiOff aria-hidden="true" />
-                ) : scoped.length ? (
-                  <Search aria-hidden="true" />
-                ) : (
-                  <Tags aria-hidden="true" />
-                )}
-              </EmptyMedia>
+              {scoped?.length === 0 ? (
+                <EmptyMedia className="task-tag-empty-art" aria-hidden="true">
+                  <TagIcon />
+                  <TagIcon />
+                  <TagIcon />
+                </EmptyMedia>
+              ) : (
+                <EmptyMedia variant="icon" aria-hidden="true">
+                  {scoped ? <SearchX /> : <WifiOff />}
+                </EmptyMedia>
+              )}
               <EmptyTitle>
                 {!scoped
                   ? "暂时无法读取标签"
@@ -319,6 +327,13 @@ export default function TagManagement({
                       ? "还没有标签"
                       : `还没有${tagScopeLabels[scope]}标签`}
               </EmptyTitle>
+              {scoped && (
+                <EmptyDescription>
+                  {scoped.length
+                    ? "换个关键词，或清空搜索。"
+                    : scopeHints[scope]}
+                </EmptyDescription>
+              )}
             </EmptyHeader>
             {unavailable && (
               <EmptyContent>
