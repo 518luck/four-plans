@@ -2,13 +2,10 @@ import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { Label } from "@/components/ui/label";
 import SelectField from "./SelectField";
 import { Button } from "@/components/ui/button";
-import type { MouseEvent } from "react";
-import { flushSync } from "react-dom";
 import { Check } from "lucide-react";
 import { Moon, Sun } from "./icons";
 import {
   themePalettes,
-  type Theme,
   type ThemePalette,
   type useThemePreferences,
 } from "./useThemePreferences";
@@ -25,33 +22,10 @@ export default function ThemeSettings({
   theme,
   palettes: selectedPalettes,
   setMode,
+  chooseTheme,
   setPalette,
   reset,
 }: ReturnType<typeof useThemePreferences>) {
-  function chooseTheme(event: MouseEvent<HTMLButtonElement>, nextTheme: Theme) {
-    if (
-      theme === nextTheme ||
-      !document.startViewTransition ||
-      matchMedia("(prefers-reduced-motion: reduce)").matches
-    ) {
-      setMode(nextTheme);
-      return;
-    }
-
-    const { left, top, width, height } =
-      event.currentTarget.getBoundingClientRect();
-    const x = event.detail === 0 ? left + width / 2 : event.clientX;
-    const y = event.detail === 0 ? top + height / 2 : event.clientY;
-    const radius = Math.hypot(
-      Math.max(x, window.innerWidth - x),
-      Math.max(y, window.innerHeight - y),
-    );
-    const { style } = document.documentElement;
-    style.setProperty("--theme-reveal-origin", `${x}px ${y}px`);
-    style.setProperty("--theme-reveal-radius", `${radius}px`);
-    document.startViewTransition(() => flushSync(() => setMode(nextTheme)));
-  }
-
   return (
     <div className="theme-settings">
       <div className="theme-settings-toolbar">

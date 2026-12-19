@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useState, type MouseEvent } from "react";
+import { flushSync } from "react-dom";
 
 export type Theme = "light" | "dark";
 export type ThemeMode = Theme | "system";
@@ -107,6 +108,30 @@ export function useThemePreferences() {
     setPreferences((current) => ({ ...current, mode: nextMode }));
   }
 
+  function chooseTheme(event: MouseEvent<HTMLElement>, nextTheme: Theme) {
+    if (
+      theme === nextTheme ||
+      !document.startViewTransition ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      setMode(nextTheme);
+      return;
+    }
+
+    const { left, top, width, height } =
+      event.currentTarget.getBoundingClientRect();
+    const x = event.detail === 0 ? left + width / 2 : event.clientX;
+    const y = event.detail === 0 ? top + height / 2 : event.clientY;
+    const radius = Math.hypot(
+      Math.max(x, window.innerWidth - x),
+      Math.max(y, window.innerHeight - y),
+    );
+    const { style } = document.documentElement;
+    style.setProperty("--theme-reveal-origin", `${x}px ${y}px`);
+    style.setProperty("--theme-reveal-radius", `${radius}px`);
+    document.startViewTransition(() => flushSync(() => setMode(nextTheme)));
+  }
+
   function setPalette(nextTheme: Theme, nextPalette: ThemePalette) {
     storePreference(paletteKeys[nextTheme], nextPalette);
     setPreferences((current) => ({
@@ -122,5 +147,5 @@ export function useThemePreferences() {
     setPreferences(defaults);
   }
 
-  return { mode, theme, palettes, setMode, setPalette, reset };
+  return { mode, theme, palettes, setMode, chooseTheme, setPalette, reset };
 }

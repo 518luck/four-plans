@@ -1020,6 +1020,25 @@ summary {
     var(--segment-radius) - var(--segment-padding) - var(--segment-border)
   );
 }
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-new(root) {
+  animation: theme-reveal 420ms ease-out both;
+}
+
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--theme-reveal-origin));
+  }
+  to {
+    clip-path: circle(var(--theme-reveal-radius) at var(--theme-reveal-origin));
+  }
+}
+
 .floating-theme-toggle {
   position: fixed;
   top: 20px;

@@ -1291,6 +1291,7 @@ export default function App() {
       <SidebarQuickRail
         view={view}
         user={session.user}
+        appearance={appearance}
         onNavigate={navigate}
         onShowRules={() => setShowRules(true)}
         onOpenProfile={() => openSettingsSection("profile")}

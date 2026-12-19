@@ -247,22 +247,3 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation: none;
-  mix-blend-mode: normal;
-}
-
-::view-transition-new(root) {
-  animation: theme-reveal 420ms ease-out both;
-}
-
-@keyframes theme-reveal {
-  from {
-    clip-path: circle(0 at var(--theme-reveal-origin));
-  }
-  to {
-    clip-path: circle(var(--theme-reveal-radius) at var(--theme-reveal-origin));
-  }
-}

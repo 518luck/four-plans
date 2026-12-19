@@ -33,16 +33,19 @@ import {
   LayoutGrid,
   MapPin,
   MapPinned,
+  Moon,
   PiggyBank,
   ReceiptText,
   RecurringIcon,
   Settings,
   ShieldCheck,
   SlidersHorizontal,
+  Sun,
   Tags,
   UserRound,
   Users,
 } from "./icons";
+import type { useThemePreferences } from "./useThemePreferences";
 
 const chat = ["chat", "AI 聊天", Bot] as const;
 const health = ["health", "健康", HeartPulse] as const;
@@ -221,6 +224,7 @@ function RailTooltip({
 export default function SidebarQuickRail({
   view,
   user,
+  appearance: { theme, chooseTheme },
   onNavigate,
   onShowRules,
   onOpenProfile,
@@ -228,12 +232,17 @@ export default function SidebarQuickRail({
 }: {
   view: View;
   user: AccountUser;
+  appearance: ReturnType<typeof useThemePreferences>;
   onNavigate: (view: View) => void;
   onShowRules: () => void;
   onOpenProfile: () => void;
   onLogout: () => void;
 }) {
   const reduced = useReducedMotion();
+  const [nextTheme, themeLabel, ThemeIcon] =
+    theme === "dark"
+      ? (["light", "切换到浅色", Sun] as const)
+      : (["dark", "切换到深色", Moon] as const);
   return (
     <TooltipProvider delay={250}>
       <nav className="sidebar-quick-rail" aria-label="快捷导航">
@@ -300,7 +309,12 @@ export default function SidebarQuickRail({
                   {user.displayName || user.username}
                 </DropdownMenuLabel>
                 <DropdownMenuItem onClick={onOpenProfile}>
-                  <UserRound /> 个人资料
+                  <UserRound size={16} /> 个人资料
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={(event) => chooseTheme(event, nextTheme)}
+                >
+                  <ThemeIcon size={16} /> {themeLabel}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={onLogout}>
                   <LogOut /> 退出登录
