@@ -76,8 +76,16 @@ export default function AiChatSkillsPanel({
   const [saving, setSaving] = useState<SkillAction | null>(null);
   if (!visible) return null;
 
-  function applySkill(action: SkillAction, saved: AiChatSkillSummary) {
-    setSkills((skills) => {
+  function applySkill(
+    action: SkillAction,
+    saved: AiChatSkillSummary,
+    originalName?: string | null,
+  ) {
+    setSkills((current) => {
+      const skills =
+        originalName && originalName !== saved.name
+          ? current?.filter(({ name }) => name !== originalName)
+          : current;
       if (skills?.some(({ name }) => name === saved.name))
         return skills.map((skill) =>
           skill.name === saved.name ? saved : skill,
@@ -321,7 +329,7 @@ export default function AiChatSkillsPanel({
           onClose={() => setEditor(null)}
           onUnauthorized={onUnauthorized}
           onSaved={(saved) => {
-            applySkill(editor.name ? "保存" : "创建", saved);
+            applySkill(editor.name ? "保存" : "创建", saved, editor.name);
             setEditor(null);
           }}
         />

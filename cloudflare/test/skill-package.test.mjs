@@ -60,12 +60,6 @@ test("the editor creates and edits whole packages without overwriting another sk
     files: [moved, ...files],
   });
   assert.equal(duplicate.status, 409);
-  const rename = await f.send("PUT", path, {
-    originalName: "report",
-    markdown: markdown.replace("name: report", "name: other"),
-    files: [],
-  });
-  assert.equal(rename.status, 400);
   assert.deepEqual(await ok(await f.send("GET", detail)), before);
   const image = files.find((file) => file.path.endsWith(".png"));
   const update = {
@@ -85,6 +79,89 @@ test("the editor creates and edits whole packages without overwriting another sk
     (await ok(await f.send("GET", path))).skills.map((s) => s.name),
     ["report"],
   );
+});
+
+test("renaming a skill moves the edited package, keeps its switch and changes its ZIP root", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const { files } = await ok(await f.send("POST", preview, packaged(), asZip));
+  await ok(await f.send("PUT", path, { markdown, files, originalName: null }));
+  await ok(await f.send("PATCH", path, { name: "report", enabled: false }));
+  const updated = markdown
+    .replace("name: report", "name: weekly")
+    .replace("整理周报", "生成周报");
+  const nextFiles = files
+    .filter((file) => file.path !== "terms.txt")
+    .sort((a, b) => a.path.localeCompare(b.path));
+  const saved = await ok(
+    await f.send("PUT", path, {
+      originalName: "report",
+      markdown: updated,
+      files: nextFiles,
+    }),
+  );
+  assert.deepEqual(saved, {
+    name: "weekly",
+    description: "根据记录生成周报",
+    enabled: false,
+  });
+  assert.deepEqual(await ok(await f.send("GET", path)), { skills: [saved] });
+  assert.equal((await f.send("GET", detail)).status, 404);
+  const url = path + "/package?name=weekly";
+  const reopened = await ok(await f.send("GET", url));
+  assert.equal(reopened.markdown, updated);
+  assert.deepEqual(reopened.files, nextFiles);
+  const download = await f.send("GET", url + "&download=1");
+  const zip = unzipSync(new Uint8Array(await download.arrayBuffer()));
+  assert.equal(Buffer.from(zip["weekly/SKILL.md"]).toString(), updated);
+  assert.deepEqual(
+    Buffer.from(zip["weekly/assets/nested/图.png"]),
+    packets["assets/nested/图.png"],
+  );
+  assert.equal(Object.keys(zip).length, nextFiles.length + 1);
+  assert.deepEqual(
+    await ok(await f.send("PATCH", path, { name: "weekly", enabled: true })),
+    { ...saved, enabled: true },
+  );
+
+  for (const stale of [
+    markdown,
+    markdown.replace("name: report", "name: another"),
+  ]) {
+    const response = await f.send("PUT", path, {
+      originalName: "report",
+      markdown: stale,
+      files,
+    });
+    assert.equal(response.status, 404);
+  }
+  assert.deepEqual(
+    (await ok(await f.send("GET", path))).skills.map((s) => s.name),
+    ["weekly"],
+  );
+});
+
+test("a rename conflict leaves both skills and their files untouched", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const { files } = await ok(await f.send("POST", preview, packaged(), asZip));
+  await ok(await f.send("PUT", path, { markdown, files }));
+  const other = markdown.replace("name: report", "name: other");
+  await ok(await f.send("PUT", path, { markdown: other, files: [files[0]] }));
+  const otherUrl = path + "/package?name=other";
+  const source = await ok(await f.send("GET", detail));
+  const target = await ok(await f.send("GET", otherUrl));
+  for (const attachments of [[], files]) {
+    const conflict = await f.send("PUT", path, {
+      originalName: "report",
+      markdown: other + "新内容",
+      files: attachments,
+    });
+    assert.equal(conflict.status, 409);
+    assert.equal((await conflict.json()).code, "skill_exists");
+  }
+  assert.deepEqual(await ok(await f.send("GET", detail)), source);
+  assert.deepEqual(await ok(await f.send("GET", otherUrl)), target);
 });
 
 test("ZIP and Markdown preview are read-only, replace exactly the reviewed package, and export every byte", async (t) => {
@@ -216,7 +293,7 @@ test("load_skill discloses paths on activation, then reads only the selected tex
                   function: {
                     name: "load_skill",
                     arguments: JSON.stringify({
-                      name: "report",
+                      name: "weekly",
                       path: toolCount === 0 ? undefined : wanted,
                     }),
                   },
@@ -244,6 +321,13 @@ test("load_skill discloses paths on activation, then reads only the selected tex
   await disableChatTitles(f);
   const { files } = await ok(await f.send("POST", preview, packaged(), asZip));
   await ok(await f.send("PUT", path, { markdown, files }));
+  await ok(
+    await f.send("PUT", path, {
+      originalName: "report",
+      markdown: markdown.replace("name: report", "name: weekly"),
+      files,
+    }),
+  );
   const model = "fixture-model";
   await ok(
     await f.send("PUT", "/api/settings/llm-providers", {

@@ -186,11 +186,17 @@ test("new and edited packages identify the save target separately from reviewed 
   const saved = await loadSkillPackage("writer", new AbortController().signal);
   await importAiChatSkill(saved, null);
   await importAiChatSkill(saved, "writer");
+  const renamed = {
+    ...saved,
+    markdown: markdown.replace("name: writer", "name: author"),
+  };
+  await importAiChatSkill(renamed, "writer");
   await importAiChatSkill(saved);
   assert.deepEqual(calls, [
     ["/api/chat/skills/package?name=writer", undefined],
     ["/api/chat/skills", { ...skill, originalName: null }],
     ["/api/chat/skills", { ...skill, originalName: "writer" }],
+    ["/api/chat/skills", { ...renamed, originalName: "writer" }],
     ["/api/chat/skills", skill],
   ]);
 });

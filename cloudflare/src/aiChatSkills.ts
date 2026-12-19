@@ -11,7 +11,7 @@ import {
   type AiChatSkillSummary,
 } from "../../shared/contracts";
 import { messageTokens, toolReadLimits } from "./agent/context";
-import { bad, boolean, HttpError, text } from "./domain";
+import { boolean, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 type SkillRow = AiChatSkillMetadata & { enabled: number };
@@ -70,41 +70,78 @@ async function saveSkill(
   originalName: unknown,
 ) {
   const { name, description } = parseSkillMarkdown(markdown);
-  // Imports can replace a reviewed package. The editor can only save its own name.
-  const creating = originalName === null;
-  if (!creating && originalName !== undefined && originalName !== name)
-    return bad("编辑技能时不能更改 SKILL.md 中的 name，请保留原名称");
-  const write = db
-    .prepare(
-      `INSERT INTO ai_chat_skills (name, description, markdown) VALUES (?, ?, ?)
-       ON CONFLICT(user_id, name) DO UPDATE SET description = excluded.description,
-       markdown = excluded.markdown WHERE ? RETURNING name, description, enabled`,
-    )
-    .bind(name, description, markdown, Number(!creating));
-  // On a duplicate create, changes() stays zero through every attachment insert.
-  const [saved] = await db.batch<SkillRow>([
-    write,
-    ...(creating
-      ? []
-      : [
-          db
-            .prepare(
-              "DELETE FROM ai_chat_skill_files WHERE user_id=1 AND name=?",
-            )
-            .bind(name),
-        ]),
-    ...files.map(({ path, base64 }) =>
+  const original = originalName == null ? originalName : text(originalName);
+  const statements: D1PreparedStatement[] = [];
+
+  // Omitted originalName means a reviewed import, null means a new skill.
+  if (original === undefined || original === name)
+    statements.push(
+      db
+        .prepare("DELETE FROM ai_chat_skill_files WHERE user_id=1 AND name=?")
+        .bind(name),
+    );
+
+  const writeIndex = statements.length;
+  if (original == null) {
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO ai_chat_skills (name, description, markdown) VALUES (?, ?, ?)
+           ON CONFLICT(user_id, name) DO UPDATE SET description = excluded.description,
+           markdown = excluded.markdown WHERE ? RETURNING name, description, enabled`,
+        )
+        .bind(name, description, markdown, Number(original === undefined)),
+    );
+  } else if (original === name) {
+    statements.push(
+      db
+        .prepare(
+          `UPDATE ai_chat_skills SET description=?, markdown=? WHERE user_id=1 AND name=?
+           RETURNING name, description, enabled`,
+        )
+        .bind(description, markdown, original),
+    );
+  } else {
+    // Insert first so a name collision leaves the original and its files intact.
+    statements.push(
+      db
+        .prepare(
+          `INSERT INTO ai_chat_skills (user_id, name, description, markdown, enabled)
+           SELECT user_id, ?, ?, ?, enabled FROM ai_chat_skills WHERE user_id=1 AND name=?
+           ON CONFLICT(user_id, name) DO NOTHING RETURNING name, description, enabled`,
+        )
+        .bind(name, description, markdown, original),
+      db
+        .prepare(
+          "DELETE FROM ai_chat_skills WHERE user_id=1 AND name=? AND changes()=1",
+        )
+        .bind(original),
+    );
+  }
+
+  // If the write was skipped, changes() stays zero through the rest of the batch.
+  for (const { path, base64 } of files)
+    statements.push(
       db
         .prepare(
           `INSERT INTO ai_chat_skill_files(user_id,name,path,base64)
-           SELECT 1,?,?,? ${creating ? "WHERE changes()=1" : ""}`,
+           SELECT 1,?,?,? WHERE changes()=1`,
         )
         .bind(name, path, base64),
-    ),
-  ]);
-  if (!saved.results.length)
-    throw new HttpError(409, "同名技能已存在，请换一个名称", "skill_exists");
-  return skillSummary(saved.results[0]);
+    );
+
+  const results = await db.batch<SkillRow>(statements);
+  const saved = results[writeIndex].results[0];
+  if (saved) return skillSummary(saved);
+  if (original != null) {
+    const source = await db
+      .prepare("SELECT 1 FROM ai_chat_skills WHERE user_id=1 AND name=?")
+      .bind(original)
+      .first();
+    if (!source)
+      throw new HttpError(404, "原技能已改名或不存在，请刷新列表", "not_found");
+  }
+  throw new HttpError(409, "同名技能已存在，请换一个名称", "skill_exists");
 }
 
 export async function getSkillPackage(db: DB, name: string) {
