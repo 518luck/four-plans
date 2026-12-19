@@ -252,6 +252,7 @@ function resolveStartPresetIso(
   preset: StartPreset,
   customInput: string,
   nowMs: number,
+  previous?: string,
 ): string {
   if (preset === "now") return new Date(nowMs).toISOString();
   const today = beijingDate(new Date(nowMs));
@@ -266,6 +267,9 @@ function resolveStartPresetIso(
     const dayStr = addDays(today, -3);
     return new Date(`${dayStr}T09:00:00+08:00`).toISOString();
   }
+  // The picker displays minutes, while a timer started now also has seconds.
+  if (previous && customInput === toBeijingInputValue(previous))
+    return previous;
   return beijingInputToIso(customInput);
 }
 
@@ -506,6 +510,7 @@ export default function QuitSmokingPanel({
         startPreset,
         startedInput,
         currentServerNowMs,
+        profile?.startedAt,
       );
       const next = await saveQuitProfile({
         startedAt,
