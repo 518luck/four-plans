@@ -257,7 +257,8 @@ export async function scheduledChatRoute(
         method === "PATCH"
           ? boolean((await input(request, ["enabled"])).enabled)
           : row.state !== "paused";
-      const next = enabled ? upcoming(config.schedule, now) : null;
+      const next =
+        method === "PUT" || enabled ? upcoming(config.schedule, now) : null;
       const saved = await db
         .prepare(
           `UPDATE scheduled_chats SET config = ?, state = ?, next_run_at = ? WHERE id = ? AND ${idle}`,
@@ -265,7 +266,7 @@ export async function scheduledChatRoute(
         .bind(
           JSON.stringify(config),
           enabled ? "active" : "paused",
-          next,
+          enabled ? next : null,
           id,
           id,
         )

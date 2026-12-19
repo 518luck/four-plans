@@ -152,6 +152,23 @@ test("only authenticated users can manage tasks, with validated schedules, bindi
   assert.equal(calls.length, 0);
 });
 
+test("编辑已暂停的单次任务时也要校验未来的运行时间", async (t) => {
+  const { setup, create, list, json } = await scheduler(t);
+  await setup();
+  const task = await create();
+  const endpoint = path + "/" + task.id;
+  await json("PATCH", endpoint, { enabled: false });
+  const schedule = { repeat: "once", date: "2026-10-13", time: "08:59" };
+  await json("PUT", endpoint, { ...template, schedule }, 400);
+  assert.deepEqual((await list()).tasks[0].schedule, task.schedule);
+  schedule.time = "09:01";
+  const edited = await json("PUT", endpoint, { ...template, schedule });
+  assert.equal(edited.state, "paused");
+  assert.equal(edited.nextRunAt, null);
+  const resumed = await json("PATCH", endpoint, { enabled: true });
+  assert.equal(resumed.nextRunAt, "2026-10-13T01:01:00.000Z");
+});
+
 test("scheduled runs use the real chat agent, save model effort and history, and include manual follow-ups", async (t) => {
   const { f, setup, json, create, tick, calls, history, list, notices, run } =
     await scheduler(t, (body) => {
