@@ -778,6 +778,11 @@
   }
 }
 
+.modal:has(> .skill-editor) > .modal-header,
+.skill-editor > .modal-footer {
+  padding: 8px 16px;
+}
+
 .skill-loading {
   display: flex;
   justify-content: center;

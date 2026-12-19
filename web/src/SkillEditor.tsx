@@ -220,7 +220,7 @@ export default function SkillEditor({
         )
       }
     >
-      <div className="flex min-h-0 min-w-0 flex-col">
+      <div className="skill-editor flex min-h-0 min-w-0 flex-col">
         {files ? (
           <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(15rem,1fr)] overflow-y-auto overscroll-contain sm:grid-cols-[minmax(12rem,27%)_minmax(0,1fr)] sm:grid-rows-[minmax(15rem,1fr)]">
             <SkillFileTree
