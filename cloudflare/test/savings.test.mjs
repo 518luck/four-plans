@@ -465,6 +465,34 @@ test("expense rules produce a checklist, only confirmed actuals change the ledge
   assert.equal((await read(f, "2026-02")).entries[0].note, "");
 });
 
+test("整月多条每日固定开支可以一次确认，重复提交不会重复记账", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const month = "2026-09";
+  for (let i = 1; i <= 7; i++) {
+    await write(f, "POST", "/rules", {
+      name: `固定开支 ${i}`,
+      category: "餐饮",
+      frequency: "daily",
+      startDate: month + "-01",
+      amountOptions: [1200],
+    });
+  }
+  const { pending, rules } = await read(f, month);
+  const items = pending.map(({ date, ruleId }) => ({
+    date,
+    ruleId,
+    version: rules.find((rule) => rule.id === ruleId).version,
+    amountCents: 1200,
+  }));
+  assert.equal(items.length, 210);
+  await write(f, "POST", "/pending", { month, items });
+  await write(f, "POST", "/pending", { month, items }, 409);
+  const result = await read(f, month);
+  assert.equal(result.entries.length, items.length);
+  assert.deepEqual(result.pending, []);
+});
+
 test("monthly spending includes only posted expenses in the twelve months ending at the selected month", async (t) => {
   const f = await fixture(t);
   await f.setup();

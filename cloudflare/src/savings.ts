@@ -16,6 +16,7 @@ import { input, randomToken } from "./auth";
 import { bad, HttpError, integer, parseDate, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
+const batchMaxBytes = 1024 * 1024;
 
 function dueDates(month: string, today: string, rules: SavingsRule[]) {
   const end = parseDate(month + "-01");
@@ -191,7 +192,7 @@ async function deleteEntries(db: DB, request: Request) {
   const { month, items } = await input(
     request,
     ["month", "items"],
-    1024 * 1024,
+    batchMaxBytes,
   );
   const start = text(month) + "-01";
   parseDate(start);
@@ -219,7 +220,11 @@ async function deleteEntries(db: DB, request: Request) {
 }
 
 async function postPending(db: DB, request: Request, today: string) {
-  const { month, items } = await input(request, ["month", "items"]);
+  const { month, items } = await input(
+    request,
+    ["month", "items"],
+    batchMaxBytes,
+  );
   if (!Array.isArray(items) || !items.length) return bad("请选择待记支出");
   const state = await loadPending(db, text(month), today);
   const due = new Set(state.pending.map((p) => p.ruleId + ":" + p.date));
