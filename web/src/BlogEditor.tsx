@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { History, Trash2 } from "lucide-react";
+import { History } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,7 +30,6 @@ export default function BlogEditor({
   actionsContainer,
   busy,
   onShowHistory,
-  onDelete,
   onUnauthorized,
   onDirtyChange,
   onInitialized,
@@ -47,7 +46,6 @@ export default function BlogEditor({
   actionsContainer: HTMLElement | null;
   busy: boolean;
   onShowHistory: () => void;
-  onDelete: () => void;
   onUnauthorized: () => void;
   onInitialized: () => void;
   onDirtyChange?: (dirty: boolean) => void;
@@ -218,18 +216,6 @@ export default function BlogEditor({
               >
                 {saving ? "保存中" : tooLong ? "正文超限" : "保存"}
               </Button>
-              {post && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  aria-label="删除文章"
-                  className="ml-1 text-muted-foreground sm:ml-3 hover:text-destructive"
-                  disabled={busy || saving}
-                  onClick={onDelete}
-                >
-                  <Trash2 />
-                </Button>
-              )}
             </>,
             actionsContainer,
           )}

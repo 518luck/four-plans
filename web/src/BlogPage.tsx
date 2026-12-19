@@ -341,7 +341,6 @@ export default function BlogPage({
                 actionsContainer={loading ? null : actionsContainer}
                 busy={busy || savingTag}
                 onShowHistory={() => setHistoryOpen(true)}
-                onDelete={() => post && confirmDelete(post)}
                 onUnauthorized={onUnauthorized}
                 onDirtyChange={setDirty}
                 onSaved={afterSave}
