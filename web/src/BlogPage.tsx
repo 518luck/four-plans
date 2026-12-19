@@ -45,12 +45,18 @@ const BlogEditor = lazy(loadBlogEditor);
 type DeleteTarget = Pick<BlogPost, "id" | "title" | "version">;
 
 export default function BlogPage({
+  active,
+  dirty,
+  onDirtyChange,
   tags,
   onSaveTag,
   actionsContainer,
   navigationContainer,
   onUnauthorized,
 }: {
+  active: boolean;
+  dirty: boolean;
+  onDirtyChange: (dirty: boolean) => void;
   tags?: Tag[];
   onSaveTag: (draft: TagDraft) => Promise<Tag>;
   actionsContainer: HTMLElement | null;
@@ -73,7 +79,6 @@ export default function BlogPage({
   const listError = directoryError || searchError;
   const [creating, setCreating] = useState<BlogDraft | null>(null);
   const [draftTitle, setDraftTitle] = useState("");
-  const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [savingTag, setSavingTag] = useState(false);
   const [pendingLeave, setPendingLeave] = useState<BlogView | null>(null);
@@ -91,6 +96,14 @@ export default function BlogPage({
   const editing = creating !== null || post !== null;
   const loading = opening || (editing && !editorReady);
   const editorLoading = <PageLoading>正在打开文章…</PageLoading>;
+
+  // Dialogs render outside the page. Close them when browser history hides the draft.
+  useLayoutEffect(() => {
+    if (active) return;
+    setHistoryOpen(false);
+    setPendingLeave(null);
+    setDeleting(null);
+  }, [active]);
 
   useLayoutEffect(() => {
     if (creating && editorReady)
@@ -156,7 +169,7 @@ export default function BlogPage({
     setEditorKey((key) => key + 1);
     setHistoryOpen(false);
     setPost(article);
-    setDirty(false);
+    onDirtyChange(false);
     top.current?.scrollIntoView({ block: "start" });
   }
 
@@ -253,24 +266,30 @@ export default function BlogPage({
   }
 
   return (
-    <section ref={top} className="scroll-mt-[var(--workspace-header-height)]">
-      <BlogLibrary
-        tree={tree}
-        tags={tags}
-        posts={searching && matches ? matches : (posts ?? [])}
-        selected={selected}
-        current={post?.id}
-        draftParentId={creating?.parentId}
-        draftTitle={draftTitle}
-        navigation={navigationContainer}
-        busy={busy || saving || savingTag}
-        searching={searching}
-        showList={!editing && !opening && !listError && posts !== null}
-        onNavigate={navigate}
-        onDelete={confirmDelete}
-        onRefresh={() => setRefresh((x) => x + 1)}
-        onUnauthorized={onUnauthorized}
-      />
+    <section
+      ref={top}
+      hidden={!active}
+      className="scroll-mt-[var(--workspace-header-height)]"
+    >
+      {active && (
+        <BlogLibrary
+          tree={tree}
+          tags={tags}
+          posts={searching && matches ? matches : (posts ?? [])}
+          selected={selected}
+          current={post?.id}
+          draftParentId={creating?.parentId}
+          draftTitle={draftTitle}
+          navigation={navigationContainer}
+          busy={busy || saving || savingTag}
+          searching={searching}
+          showList={!editing && !opening && !listError && posts !== null}
+          onNavigate={navigate}
+          onDelete={confirmDelete}
+          onRefresh={() => setRefresh((x) => x + 1)}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
       {editing &&
         !loading &&
         actionsContainer &&
@@ -341,7 +360,7 @@ export default function BlogPage({
                 busy={busy || savingTag}
                 onShowHistory={() => setHistoryOpen(true)}
                 onUnauthorized={onUnauthorized}
-                onDirtyChange={setDirty}
+                onDirtyChange={onDirtyChange}
                 onSaved={afterSave}
               />
             </div>

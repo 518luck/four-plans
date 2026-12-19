@@ -484,6 +484,7 @@ export default function App() {
   const mainContent = useRef<HTMLElement>(null);
   const [view, setView] = useState<View>(() => linkedView() ?? "board");
   const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
+  const [blogDirty, setBlogDirty] = useState(false);
   const inOther = isOtherView(view);
   const inHealth = inHealthSection(view);
   const section = inHealth ? "健康" : inOther ? "其他" : undefined;
@@ -644,6 +645,7 @@ export default function App() {
     setEditor(null);
     setRemove(null);
     setMascot({ quit: {}, aiChat: {} });
+    setBlogDirty(false);
     setSettingsTarget(undefined);
     displayBoard();
   }, [displayBoard]);
@@ -1483,17 +1485,23 @@ export default function App() {
                 </DeferredSection>
               </div>
             )}
-            {view === "diary" || view === "chat" ? null : view === "blog" ? (
-              <DeferredSection key="blog" fallback={pageLoading}>
+            {(view === "blog" || blogDirty) && (
+              <DeferredSection fallback={pageLoading}>
                 <BlogPage
+                  active={view === "blog"}
+                  dirty={blogDirty}
+                  onDirtyChange={setBlogDirty}
                   tags={board?.tags.filter((tag) => tag.scope === "blog")}
                   onSaveTag={saveTag}
-                  actionsContainer={pageActions}
+                  actionsContainer={view === "blog" ? pageActions : null}
                   navigationContainer={pageNavigation}
                   onUnauthorized={handleSessionExpired}
                 />
               </DeferredSection>
-            ) : view === "recurring" ? (
+            )}
+            {view === "diary" ||
+            view === "chat" ||
+            view === "blog" ? null : view === "recurring" ? (
               <DeferredSection key="recurring" fallback={pageLoading}>
                 <RecurringPanel
                   plans={board?.recurringPlans}
