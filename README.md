@@ -278,7 +278,7 @@ pnpm dev
 
 打开 [http://127.0.0.1:5178](http://127.0.0.1:5178)。首次使用时需要输入初始化密钥创建个人账号（未配置 `cloudflare/.dev.vars` 或 `BOOTSTRAP_TOKEN` 时默认使用 `local-dev-key`），之后使用同一账号登录。
 
-开发模式会自动应用本地 D1 迁移，并同时启动 Wrangler 本地运行时（端口 `8792`）与 Vite；修改前端或 Worker 代码都会热更新。按 Ctrl+C 可同时停止开发服务。
+开发模式会自动应用本地 D1 迁移，并同时启动 Wrangler 本地运行时（端口 `8792`）与 Vite。Vite 只将 `/api` 和 `/api/` 下的请求转发给 Worker。修改前端或 Worker 代码都会热更新。按 Ctrl+C 可同时停止开发服务。
 
 ### 在手机或其他电脑上试用
 

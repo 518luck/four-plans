@@ -60,6 +60,11 @@ export default defineConfig({
   },
   server: {
     host: process.env.HOST || "127.0.0.1",
-    proxy: { "/api": { target: "http://127.0.0.1:8792", changeOrigin: false } },
+    proxy: {
+      "^/api(?:[/?]|$)": {
+        target: "http://127.0.0.1:8792",
+        changeOrigin: false,
+      },
+    },
   },
 });

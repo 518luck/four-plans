@@ -53,6 +53,12 @@ test("ZIP and Markdown preview are read-only, replace exactly the reviewed packa
   assert.equal(local.markdown, markdown);
   assert.deepEqual(local.files, []);
   const skill = await ok(await f.send("POST", preview, zip, asZip));
+  const namedZip = await ok(
+    await f.send("POST", preview, zip, {
+      "Content-Type": "Application/ZIP; name=report.zip",
+    }),
+  );
+  assert.deepEqual(namedZip, skill);
   assert.equal(skill.compatibility, "Python 3");
   assert.equal(skill.allowedTools, "Read Bash(python:*)");
   assert.equal(skill.license, "MIT");

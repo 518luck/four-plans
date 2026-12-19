@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { ApiEnv } from "../http";
+import { type ApiEnv, requestMediaType } from "../http";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   SKILL_PACKAGE_MAX_BYTES,
@@ -62,7 +62,7 @@ skillRoutes.get("/preview", async (c) => {
 
 skillRoutes.post("/preview", async (c) => {
   const request = c.req.raw;
-  const zip = request.headers.get("Content-Type") === "application/zip";
+  const zip = requestMediaType(request) === "application/zip";
   const bytes = await readBoundedBytes(
     request,
     zip ? SKILL_ARCHIVE_MAX_BYTES : AI_CHAT_SKILL_FILE_MAX_BYTES,

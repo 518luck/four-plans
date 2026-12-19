@@ -1,5 +1,5 @@
 import { Hono } from "hono";
-import type { ApiEnv } from "../http";
+import { type ApiEnv, positiveId } from "../http";
 import { beijingDate } from "../../../shared/planDates.mjs";
 import {
   loadSavings,
@@ -56,14 +56,19 @@ for (const [kind, write] of [
       write(
         c.var.db,
         c.req.raw,
-        Number(c.req.param("id")),
+        positiveId(c.req.param("id"), "记录"),
         beijingDate(c.var.now),
       ),
     ),
   );
   savingsRoutes.delete(item, (c) =>
     save(
-      deleteSavingsItem(c.var.db, c.req.raw, kind, Number(c.req.param("id"))),
+      deleteSavingsItem(
+        c.var.db,
+        c.req.raw,
+        kind,
+        positiveId(c.req.param("id"), "记录"),
+      ),
     ),
   );
 }

@@ -23,7 +23,7 @@
 
 ## Worker 路由
 
-[Worker 入口](../../cloudflare/src/index.ts)把 `/api` 请求交给 Hono，其他请求交给静态资源绑定。定时触发器仍由 `scheduled` 处理。每个 API 请求共用一份 [D1 会话和请求时间](../../cloudflare/src/http.ts)，写请求先检查来源。`GET /api/health` 和[账号模块](../../cloudflare/src/routes/account.ts)中的 `GET /api/session`、`POST /api/setup`、`POST /api/login` 允许匿名访问。其余业务路由都在会话校验后挂载。
+[Worker 入口](../../cloudflare/src/index.ts)只把 `/api` 和 `/api/` 下的请求交给 Hono，其他路径交给静态资源绑定。[本地代理](../../web/vite.config.ts)沿用这个边界，`/api-client.js` 等资源仍由 Vite 提供。定时触发器仍由 `scheduled` 处理。每个 API 请求共用一份 [D1 会话和请求时间](../../cloudflare/src/http.ts)，写请求先检查来源。`GET /api/health` 和[账号模块](../../cloudflare/src/routes/account.ts)中的 `GET /api/session`、`POST /api/setup`、`POST /api/login` 允许匿名访问。其余业务路由都在会话校验后挂载。
 
 在[业务路由目录](../../cloudflare/src/routes)查找接口时，先看入口中 `api.route` 的路径前缀，再看对应模块的方法和子路径。例如 `POST /api/chat/send` 由 `/api/chat` 和 [chatRoutes.post("/send")](../../cloudflare/src/routes/chat.ts) 组成。新增业务路由时沿用 [input](../../cloudflare/src/auth.ts) 的字段和大小限制。业务错误由 `onError` 统一返回 `{ error, code }`。登录前访问受保护或未知路径返回 401，登录后未匹配的方法或路径返回 404。`HEAD` 不执行 `GET` 业务逻辑。见[路由边界测试](../../cloudflare/test/routes.test.mjs)。
 

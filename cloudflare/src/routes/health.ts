@@ -60,7 +60,10 @@ healthReadingRoutes.get("/articles", async (c) => {
 });
 
 healthReadingRoutes.get("/articles/:id{[0-9]+}", async (c) => {
-  const content = await healthArticle(c.var.db, Number(c.req.param("id")));
+  const id = Number(c.req.param("id"));
+  const content = Number.isSafeInteger(id)
+    ? await healthArticle(c.var.db, id)
+    : null;
   if (!content) throw new HttpError(404, "文章不存在", "not_found");
   return c.json(content);
 });

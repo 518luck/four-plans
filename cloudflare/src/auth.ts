@@ -1,4 +1,5 @@
 import { bad, HttpError, text } from "./domain";
+import { requestMediaType } from "./http";
 const encoder = new TextEncoder();
 export function randomToken(bytes = 32): string {
   return [...crypto.getRandomValues(new Uint8Array(bytes))]
@@ -79,8 +80,7 @@ export function validatePasswordInput(
 export function credentials(input: Record<string, unknown>) {
   const username = text(input.username).trim(),
     password = validatePasswordInput(input.password);
-  if (!username || [...username].length > 32)
-    bad("登录账号需要 1–32 个字");
+  if (!username || [...username].length > 32) bad("登录账号需要 1–32 个字");
   return { username, password };
 }
 export async function readBoundedText(
@@ -134,10 +134,7 @@ export async function input(
   allowed: string[],
   maxBytes?: number,
 ): Promise<Record<string, unknown>> {
-  if (
-    request.headers.get("Content-Type")?.split(";")[0].trim().toLowerCase() !==
-    "application/json"
-  )
+  if (requestMediaType(request) !== "application/json")
     throw new HttpError(415, "请使用 JSON 提交数据");
   const body = await readBoundedJson(request, maxBytes);
   if (

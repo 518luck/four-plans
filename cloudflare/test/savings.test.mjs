@@ -28,6 +28,22 @@ async function write(f, method, path, body, expected = 204) {
   );
 }
 
+test("an unrepresentable path ID never updates or deletes a neighboring savings record", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  await write(f, "POST", "/assets", asset);
+  const [{ version }] = (await read(f)).assets;
+  // SQLite distinguishes these two IDs, but JavaScript Number rounds them to the same value.
+  await f.db.prepare("UPDATE savings_assets SET id=9007199254740992").run();
+  const path = "/assets/9007199254740993";
+  await write(f, "PUT", path, { ...asset, name: "改名", version }, 400);
+  await write(f, "DELETE", path, { version }, 400);
+  const saved = await f.db
+    .prepare("SELECT name, version FROM savings_assets")
+    .first();
+  assert.deepEqual(saved, { name: asset.name, version });
+});
+
 test("savings requires a session and keeps the ledger separate from deposits, salary settings and plan exports", async (t) => {
   const f = await fixture(t);
   assert.equal((await f.send("GET", base)).status, 401);

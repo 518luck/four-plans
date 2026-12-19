@@ -33,6 +33,48 @@ async function events(response) {
   return frames;
 }
 
+test("chat respects the requested JSON or NDJSON response format", async (t) => {
+  const f = await setup(t, async (req) => completion("回答", await req.json()));
+  for (const Accept of [
+    "application/json, application/x-ndjson;q=0",
+    "application/x-ndjson;q=0.1, application/json",
+    "application/x-ndjson-extra",
+  ]) {
+    const response = await f.send("POST", send, input, { Accept });
+    assert.equal(response.status, 200);
+    assert.match(
+      response.headers.get("Content-Type"),
+      /^application\/json\b/,
+      Accept,
+    );
+    assert.equal((await response.json()).assistantMessage.content, "回答");
+  }
+});
+
+test("only the selected NDJSON media type can opt in to trajectory events", async (t) => {
+  const f = await setup(t, async (req) => completion("回答", await req.json()));
+  for (const [Accept, trace] of [
+    ["application/x-ndjson; trajectory=10", false],
+    ["application/x-ndjson, text/plain; trajectory=1", false],
+    ["application/x-ndjson; trajectory=1; q=0, application/x-ndjson", false],
+    ['Application/X-NDJSON; Trajectory="1"', true],
+  ]) {
+    const response = await f.send("POST", send, input, { Accept });
+    assert.match(
+      response.headers.get("Content-Type"),
+      /^application\/x-ndjson\b/,
+      Accept,
+    );
+    const frames = await events(response);
+    assert.equal(frames.at(-1).type, "done");
+    assert.equal(
+      frames.some((frame) => frame.type === "trajectory"),
+      trace,
+      Accept,
+    );
+  }
+});
+
 test("Pi records parallel calls once, streams before text and replays the same sanitized rows", async (t) => {
   const calls = [];
   const f = await setup(t, async (req) => {

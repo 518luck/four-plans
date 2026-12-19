@@ -63,7 +63,7 @@
 | --- | --- |
 | `GET /api/health-reading/latest` | 登录后读取检查时间、各组总数和最近 6 篇的目录信息 |
 | `GET /api/health-reading/articles?category=身体健康&page=0` | 登录后按组读取系统综述，页码从 0 开始 |
-| `GET /api/health-reading/articles/{id}` | 登录后按入库 ID 读取简语概要、引文、DOI 及 PMID，未找到文章返回 404 |
+| `GET /api/health-reading/articles/{id}` | 登录后按入库 ID 读取简语概要、引文、DOI 及 PMID。超出安全整数范围的 ID 和未找到的文章均返回 404 |
 | `GET /api/health-reading/library` | 登录后读取打包的 17 份中文原文，响应禁止缓存 |
 | `GET /api/health-reading/self-care` | 登录后读取美国国立精神卫生研究所的文章，按纯文本传输网页源码 |
 | `GET /api/health-records?end=YYYY-MM-DD&period=week` | 按日期、时间、ID 升序。默认返回截至今天的七天，month、year 从结束日所在月初、年初读到结束日 |

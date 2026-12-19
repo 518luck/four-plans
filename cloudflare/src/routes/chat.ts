@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { parseAccept } from "hono/utils/accept";
 import { type ApiEnv, type DB, apiError } from "../http";
 import { readAttachment, readImage } from "../chatAttachments";
 import {
@@ -18,6 +19,21 @@ import {
   sendAiChatMessage,
   updateAiChatSession,
 } from "../aiChat";
+
+function chatResponseFormat(accept = "") {
+  for (const { type, params, q } of parseAccept(accept)) {
+    if (q === 0) continue;
+    const mediaType = type.toLowerCase();
+    if (mediaType === "application/json") return "json";
+    if (mediaType === "application/x-ndjson") {
+      const trace = Object.entries(params).some(
+        ([name, value]) => name.toLowerCase() === "trajectory" && value === "1",
+      );
+      return trace ? "trajectory" : "ndjson";
+    }
+  }
+  return "json";
+}
 
 function streamAiChatSend(
   db: DB,
@@ -162,15 +178,15 @@ chatRoutes.post("/send", async (c) => {
     ],
     64 * 1024 + 6 * maxAttachmentBytes + maxMediaLength,
   );
-  const accept = c.req.header("Accept");
-  if (accept?.includes("application/x-ndjson"))
+  const format = chatResponseFormat(c.req.header("Accept"));
+  if (format !== "json")
     return streamAiChatSend(
       db,
       body,
       now,
       cookieToken(request),
       request.signal,
-      accept.includes("trajectory=1"),
+      format === "trajectory",
       c.executionCtx,
     );
   return c.json(

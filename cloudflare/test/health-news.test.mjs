@@ -66,6 +66,20 @@ const list = (f, group, page = 0) =>
 const cron = async (f) =>
   (await f.mf.getWorker()).scheduled({ cron: "5 10,16 * * *" });
 
+test("article lookup never returns a different record when a large ID rounds down", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  await f.db
+    .prepare(
+      `INSERT INTO health_reviews(id,review_id,url,title,published_on,category,content_json,verified_at)
+     VALUES(9007199254740992,'review','https://local.test/article','标题','2026-10-13','身体健康','{}','2026-10-13')`,
+    )
+    .run();
+  const response = await f.send("GET", articles + "/9007199254740993");
+  assert.equal(response.status, 404);
+  assert.equal((await response.json()).code, "not_found");
+});
+
 test("migration removes old feeds and sync date, preserves personal data and archives only cross-checked summaries", async (t) => {
   const ids = ["100001", "100002", "100003", "100004"];
   const calls = [];

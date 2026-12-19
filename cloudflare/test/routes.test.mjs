@@ -9,6 +9,17 @@ function checkHeaders(response) {
   assert.equal(response.headers.get("Referrer-Policy"), "same-origin");
 }
 
+test("only the api path segment goes through the API router", async (t) => {
+  const { send } = await fixture(t);
+  for (const path of ["/", "/api-client.js", "/apiary/index.html?next=/api"]) {
+    const response = await send("GET", path);
+    assert.equal(response.status, 200, path);
+    assert.equal(await response.text(), "frontend");
+  }
+  assert.equal((await send("GET", "/api")).status, 401);
+  assert.equal((await send("GET", "/api/missing")).status, 401);
+});
+
 test("only exact public routes run before the session check", async (t) => {
   const { send } = await fixture(t);
   const health = await send("GET", "/api/health");

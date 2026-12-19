@@ -22,6 +22,14 @@ export type ApiEnv = {
   };
 };
 
+export function requestMediaType(request: Request) {
+  return request.headers
+    .get("Content-Type")
+    ?.split(";", 1)[0]
+    .trim()
+    .toLowerCase();
+}
+
 export function positiveId(value: string, label: string) {
   const id = Number(value);
   if (!Number.isSafeInteger(id) || id < 1) bad(label + "编号无效");
