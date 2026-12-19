@@ -6,6 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { diaryMoon, diaryPeriod } from "../src/diary-sky/calendar.ts";
+import { createMoonProjection } from "../src/diary-sky/moonGlobe.ts";
 
 test("日出、正午、日落和夜晚按北京时间与季节轮换", () => {
   for (const [date, snapshots] of [
@@ -57,6 +58,49 @@ test("月面按农历日逐渐盈亏，大小月和闰月初一都回到新月",
       previous = fraction;
     }
   }
+});
+
+test("浏览器返回中文农历日时也能计算月相", (t) => {
+  t.mock.method(Intl.DateTimeFormat.prototype, "formatToParts", () => [
+    { type: "month", value: "八月" },
+    { type: "day", value: "廿一" },
+  ]);
+  const moon = diaryMoon("2026-10-01");
+  assert.match(moon.label, /八月廿一/);
+  assert.equal(moon.fraction, 0.6875);
+});
+
+test("月球自转依次露出侧面、背面并平滑跨过贴图接缝", () => {
+  const image = (width, height) => ({
+    width,
+    height,
+    data: new Uint8ClampedArray(width * height * 4),
+  });
+  // 用不同颜色标出经纬线，红色标经度，绿色标纬度。
+  const map = image(8, 4);
+  for (let i = 0; i < map.width * map.height; i++) {
+    map.data[4 * i] = (i % map.width) * 30;
+    map.data[4 * i + 1] = Math.floor(i / map.width) * 50;
+  }
+  const disc = image(5, 5);
+  const project = createMoonProjection(map, disc);
+  const center = (2 * disc.width + 2) * 4;
+  project(0);
+  const first = disc.data.slice();
+  assert.equal(first[3], 0);
+  assert.equal(first[center + 3], 255);
+  assert.equal(first[center], 120);
+  for (const [turn, red] of [
+    [0.25, 180],
+    [3.5 / 8, 105],
+    [0.5, 0],
+  ]) {
+    project(turn);
+    assert.equal(disc.data[center], red);
+    assert.equal(disc.data[center + 1], first[center + 1]);
+  }
+  project(1);
+  assert.deepEqual(disc.data, first);
 });
 
 test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随月份", async (t) => {
@@ -119,7 +163,8 @@ test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随�
       chart: description
         ? document.getElementById(description).textContent.split("、")
         : [],
-      moonSurface: image.querySelector("image")?.getAttribute("href"),
+      sun: image.querySelector("image")?.getAttribute("href"),
+      moonSurface: !!image.querySelector("canvas"),
       moonMarker: document
         .querySelector(".diary-hands > g:first-child path")
         ?.getAttribute("d"),
@@ -133,12 +178,14 @@ test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随�
     const day = read("2024-02-10", time);
     assert.equal(day.label, name);
     assert.equal(day.chart.length, 0);
-    assert.equal(day.moonSurface, undefined);
+    assert.ok(day.sun);
+    assert.equal(day.moonSurface, false);
   }
   const start = read("2024-02-10");
   const full = read("2024-02-24");
   assert.match(start.label, /正月初一 · 新月/);
   assert.match(full.label, /正月十五 · 满月/);
+  assert.equal(full.sun, undefined);
   assert.ok(full.moonSurface);
   assert.equal(start.moonSurface, full.moonSurface);
   assert.notEqual(start.moonMarker, full.moonMarker);

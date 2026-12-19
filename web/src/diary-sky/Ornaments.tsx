@@ -113,15 +113,6 @@ export const SkyPaint = memo(function SkyPaint({
           <linearGradient id={id + "-set"} x1=".49" x2=".51" y1=".015" y2=".36">
             {stops([0, "mist"], [0.24, "aura"], [0.69, "low"], [1, "flame"])}
           </linearGradient>
-          <radialGradient id={id + "-ember"} cx=".39" cy=".36" r=".69">
-            {stops(
-              [0, "high"],
-              [0.26, "mist"],
-              [0.54, "hot"],
-              [0.82, "glow", 0.92],
-              [1, "aura"],
-            )}
-          </radialGradient>
           <linearGradient id={id + "-distance"}>
             {stops(
               [0, "grain"],

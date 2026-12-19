@@ -31,8 +31,10 @@ const phases = [
 
 function lunarDate(time: number) {
   const parts = calendar.formatToParts(time);
+  // 配合中文月份时，WebKit 会把农历日输出为“廿一”，Chrome 输出“21”。
+  const day = parts.find((part) => part.type === "day")!.value;
   return {
-    day: Number(parts.find((part) => part.type === "day")!.value),
+    day: Number(day) || lunarDays.indexOf(day) + 1,
     month: parts.find((part) => part.type === "month")!.value,
   };
 }

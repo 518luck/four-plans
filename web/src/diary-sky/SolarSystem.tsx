@@ -1,6 +1,5 @@
 import { memo, type CSSProperties } from "react";
 import { dustPath, paint, round, seeded, Star, stops } from "./Ornaments";
-import { Rays } from "./Sun";
 
 const planets = [
   { radius: 22, size: 2.02, phase: -83, tone: "pale" },
@@ -49,20 +48,7 @@ export const SolarSystem = memo(function SolarSystem({ id }: { id: string }) {
           />
         ))}
         <circle r="34" fill={paint(id, "shine")} opacity=".72" />
-        <Rays radius={9.1} count={40} extent={3.5} />
-        <circle
-          r="8.55"
-          stroke="var(--dial-glow)"
-          opacity=".53"
-          strokeWidth=".49"
-        />
-        <circle
-          r="7.75"
-          fill={paint(id, "ember")}
-          stroke="var(--dial-high)"
-          strokeWidth=".47"
-        />
-        <circle r="5.6" fill={paint(id, "shine")} opacity=".63" />
+        <use href={`#${id}-solar-disc`} transform="scale(.32)" />
         {planets.map(({ radius, size, phase, tone }, i) => {
           const speed = (34 / radius) ** 1.5;
           const tint = i === 2 ? "ocean" : "tint";

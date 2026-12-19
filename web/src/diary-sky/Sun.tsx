@@ -1,4 +1,5 @@
 import { memo } from "react";
+import solarDisc from "../assets/sun-171.jpg";
 import type { Daylight } from "./calendar";
 import { paint, round, Star } from "./Ornaments";
 
@@ -36,59 +37,6 @@ export function SmallSun({ id, period }: { id: string; period: Daylight }) {
         <path d="M-8.3 0H8.3 M-4.6 2.36H4.6 M-1.8 4.48H1.8" strokeWidth=".81" />
       </g>
       <path d="M-7.3 -1.3l-1.1 -.6 M7.3 -1.3l1.1 -.6 M0 -6.3v-1.92 M5.4 -4.1l1.06 -1.06 M-5.4 -4.1l-1.06 -1.06" />
-    </g>
-  );
-}
-
-export function Rays({
-  radius,
-  count,
-  extent,
-}: {
-  radius: number;
-  count: number;
-  extent: number;
-}) {
-  return (
-    <g fill="var(--dial-glow)">
-      {Array.from({ length: count }, (_, i) => {
-        const length = round(
-          extent *
-            (i % 5 === 0 ? 1 : i % 2 === 0 ? 0.6 : 0.28) *
-            (0.94 + 0.08 * Math.cos(i * 3.4)),
-        );
-        return (
-          <g
-            key={i}
-            transform={`rotate(${(i * 360) / count}) translate(0 -${radius})`}
-          >
-            <path
-              opacity={i % 5 === 0 ? 0.8 : 0.43}
-              d={`M-.32 0Q-.22 -1 0 -${length}Q.22 -1 .32 0Z`}
-            />
-            {i % 5 === 0 && (
-              <circle cy={-length - 1.06} r=".44" opacity=".56" />
-            )}
-          </g>
-        );
-      })}
-    </g>
-  );
-}
-
-function Mist({ x, y, width }: { x: number; y: number; width: number }) {
-  return (
-    <g transform={`translate(${x} ${y}) scale(${width / 30})`} opacity=".77">
-      <path
-        fill="var(--dial-high)"
-        d="M-15 .35C-9 .19 -9 -1 -6 -.95C-4 -2.25 -1 -2.1 1.3 -1.15C4.1 -1.04 5.8 -.42 7 -.35Q9 .08 15 .27C8 .72 -3 1 -15 .35Z"
-      />
-      <path
-        stroke="var(--dial-hot)"
-        opacity=".44"
-        strokeWidth=".5"
-        d="M-12 .62Q-2 .98 11 .4"
-      />
     </g>
   );
 }
@@ -171,9 +119,6 @@ function Landscape({ id, x, late }: { id: string; x: number; late: boolean }) {
   );
 }
 
-const bird =
-  "M-4 -.94Q-1.8 -1.55 0 .04Q1 -1.87 4.6 -2.18Q1.55 -1.1 .38 1L-.03 1.5Q-1.49 -.39 -4 -.94Z";
-
 export const Sun = memo(function Sun({
   id,
   period,
@@ -181,95 +126,70 @@ export const Sun = memo(function Sun({
   id: string;
   period: Daylight;
 }) {
-  const high = period === "noon",
-    late = period === "sunset";
-  const x = high ? 0 : late ? 2.1 : -2.1;
-  const y = high ? -3.06 : late ? 9.21 : -0.96;
-  const r = high ? 16.06 : 18.45;
+  const high = period === "noon";
+  const late = period === "sunset";
+  const x = late ? 2.1 : -2.1;
   return (
     <>
-      <clipPath id={id + "-disc"}>
-        <circle r="32.6" />
-      </clipPath>
-      <clipPath id={id + "-horizon"}>
-        <path d="M-39 -65H39V4.3Q11 4 -1 4.3T-39 4.3Z" />
-      </clipPath>
-      <g clipPath={paint(id, "disc")}>
-        <circle r="32.6" fill={paint(id, "shine")} opacity=".38" />
-        <g clipPath={high ? undefined : paint(id, "horizon")}>
-          <g transform={`translate(${x} ${y})`}>
-            <circle r="33" fill={paint(id, "shine")} opacity=".77" />
-            {high ? (
-              <Rays radius={18.26} count={45} extent={5.25} />
-            ) : (
-              Array.from({ length: 21 }, (_, i) => {
-                const reach =
-                  3.3 + Math.sin(i * 5.3) * 2.1 + (i % 4 === 0 ? 4 : 0);
-                return i > 14 && i < 19 ? null : (
-                  <path
-                    key={i}
-                    transform={`rotate(${-80 + i * 8}) translate(0 -19.65)`}
-                    d={`M-.42 0Q-.22 -.7 0 -${round(reach)}Q.22 -.7 .42 0Z`}
-                    fill="var(--dial-glow)"
-                    opacity={i % 4 === 0 ? 0.67 : 0.49}
-                  />
-                );
-              })
-            )}
-            <circle
-              r={r + 1.37}
-              stroke="var(--dial-hot)"
-              opacity=".61"
-              strokeWidth=".42"
-            />
-            <circle
-              r={r}
-              fill={paint(id, high ? "ember" : late ? "set" : "sun")}
-              stroke="var(--dial-glow)"
-              strokeWidth=".64"
-            />
-            <circle
-              r={r - 0.73}
-              stroke="var(--dial-high)"
-              opacity=".78"
-              strokeWidth=".44"
-            />
-            <path
-              stroke="var(--dial-high)"
-              opacity=".66"
-              strokeWidth=".43"
-              d="M-13.4 -5.6A14.44 14.44 0 0 1 -.6 -14.6"
-            />
+      <defs>
+        <radialGradient id={id + "-sun-glow"}>
+          <stop offset=".58" stopColor="#ffb530" stopOpacity=".65" />
+          <stop offset=".75" stopColor="#ff952b" stopOpacity=".38" />
+          <stop offset="1" stopColor="#ff8420" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={id + "-corona"}>
+          <stop offset=".78" stopColor="white" />
+          <stop offset=".86" stopColor="#555" />
+          <stop offset="1" stopColor="black" />
+        </radialGradient>
+        <mask id={id + "-sun-mask"}>
+          <circle r="31" fill={paint(id, "corona")} />
+        </mask>
+        <filter id={id + "-sun-color"} colorInterpolationFilters="sRGB">
+          <feComponentTransfer>
+            <feFuncR type="gamma" amplitude="1.6" exponent=".48" />
+            <feFuncG type="gamma" amplitude="1.32" exponent=".6" />
+            <feFuncB type="gamma" amplitude=".9" exponent=".6" />
+          </feComponentTransfer>
+        </filter>
+        <g id={id + "-solar-disc"}>
+          <circle r="41" fill={paint(id, "sun-glow")} />
+          <image
+            href={solarDisc}
+            x="-31"
+            y="-31"
+            width="62"
+            height="62"
+            mask={paint(id, "sun-mask")}
+            filter={paint(id, "sun-color")}
+          />
+        </g>
+      </defs>
+      {high ? (
+        <use href={`#${id}-solar-disc`} />
+      ) : (
+        <>
+          <clipPath id={id + "-disc"}>
+            <circle r="32.6" />
+          </clipPath>
+          <clipPath id={id + "-horizon"}>
+            <path d="M-39 -65H39V4.3Q11 4 -1 4.3T-39 4.3Z" />
+          </clipPath>
+          <g clipPath={paint(id, "disc")}>
+            <circle r="32.6" fill={paint(id, "shine")} opacity=".38" />
+            <g clipPath={paint(id, "horizon")}>
+              <use
+                href={`#${id}-solar-disc`}
+                transform={`translate(${x} ${late ? 9 : -1.5}) scale(.82)`}
+                style={{
+                  filter: late ? "hue-rotate(-23deg)" : "hue-rotate(-8deg)",
+                }}
+              />
+            </g>
+            <Landscape id={id} x={x} late={late} />
           </g>
-        </g>
-        <Mist
-          x={high ? -22 : late ? -8 : -16}
-          y={high ? 1.2 : -3.8}
-          width={29}
-        />
-        <Mist x={high ? 19 : late ? 7 : 17} y={high ? 9.2 : 1.4} width={25} />
-        <Mist x={-20} y={high ? 9.3 : 4} width={17} />
-        <Mist x={high ? 19 : 15} y={high ? 17.4 : 8.4} width={21} />
-        {high ? (
-          <>
-            <Mist x={-7} y={15.3} width={37} />
-            <Star id={id} x={-17.4} y={-13.8} size={2.45} />
-            <Star id={id} x={18.9} y={6.7} size={2.03} />
-          </>
-        ) : (
-          <Landscape id={id} x={x} late={late} />
-        )}
-        <g fill="var(--dial-deep)" opacity={high ? 0.35 : 0.72}>
-          <path
-            transform="translate(15.8 -12.8) rotate(-10) scale(.83)"
-            d={bird}
-          />
-          <path
-            transform="translate(19.6 -16.7) rotate(-6) scale(.52)"
-            d={bird}
-          />
-        </g>
-      </g>
+        </>
+      )}
     </>
   );
 });

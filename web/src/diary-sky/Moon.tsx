@@ -1,5 +1,6 @@
-import { memo } from "react";
-import moonSurface from "../assets/moon-nearside.jpg";
+import { memo, useEffect, useRef } from "react";
+import moonMap from "../assets/moon-map.jpg";
+import { createMoonProjection } from "./moonGlobe";
 import { paint, round, Star } from "./Ornaments";
 
 // 月面右侧的半圆和明暗交界的半椭圆围出亮面，月亏时翻转到左侧。
@@ -12,6 +13,69 @@ function litFace(radius: number, phase: number) {
   return `M0 ${-radius}A${radius} ${radius} 0 0 1 0 ${radius}${edge}Z`;
 }
 
+const MoonSurface = memo(function MoonSurface() {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const el = canvas.current!;
+    const context = el.getContext("2d")!;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+    const image = new Image();
+    const disc = context.createImageData(el.width, el.height);
+    let project: ReturnType<typeof createMoonProjection> | undefined;
+    let visible = false;
+    let elapsed = 0;
+    let last = 0;
+    let frame = 0;
+    function draw(now: number) {
+      if (!visible || !project) return;
+      if (!reduced.matches) frame = requestAnimationFrame(draw);
+      if (last && now - last < 1000 / 30 - 1) return;
+      if (last) elapsed += now - last;
+      last = now;
+      project(elapsed / 40_000);
+      context.putImageData(disc, 0, 0);
+    }
+    function sync() {
+      cancelAnimationFrame(frame);
+      last = 0;
+      if (!document.hidden) draw(performance.now());
+    }
+    const observer = new IntersectionObserver(([entry]) => {
+      visible = entry.isIntersecting;
+      sync();
+    });
+    observer.observe(el);
+    reduced.addEventListener("change", sync);
+    document.addEventListener("visibilitychange", sync);
+    image.onload = () => {
+      const map = document.createElement("canvas");
+      map.width = 512;
+      map.height = 256;
+      const c = map.getContext("2d")!;
+      c.drawImage(image, 0, 0, map.width, map.height);
+      const texture = c.getImageData(0, 0, map.width, map.height);
+      project = createMoonProjection(texture, disc);
+      sync();
+    };
+    image.src = moonMap;
+    return () => {
+      image.onload = null;
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      reduced.removeEventListener("change", sync);
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
+  return (
+    <canvas
+      ref={canvas}
+      width={160}
+      height={160}
+      style={{ width: "100%", height: "100%" }}
+    />
+  );
+});
+
 export const Moon = memo(function Moon({
   id,
   phase,
@@ -21,7 +85,7 @@ export const Moon = memo(function Moon({
 }) {
   const radius = 25;
   const side = phase > 0.5 ? -1 : 1;
-  // 固定月面，只移动亮区。暗面保留微弱的地球照，仍能看清月球轮廓。
+  // 月相遮罩独立于自转的月面，亮区方向只由所选日期决定。
   return (
     <>
       <radialGradient
@@ -47,15 +111,15 @@ export const Moon = memo(function Moon({
       </mask>
       <circle r={radius} fill="#0d1420" />
       <g mask={paint(id, "moon")}>
-        <image
-          href={moonSurface}
+        <foreignObject
           x={-radius}
           y={-radius}
           width={radius * 2}
           height={radius * 2}
           transform="rotate(200)"
-          style={{ filter: "brightness(1.23) contrast(1.06)" }}
-        />
+        >
+          <MoonSurface />
+        </foreignObject>
       </g>
     </>
   );
