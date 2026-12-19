@@ -13,13 +13,21 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import {
   Empty,
+  EmptyContent,
   EmptyDescription,
   EmptyHeader,
   EmptyMedia,
   EmptyTitle,
 } from "@/components/ui/empty";
 import { useId, useRef, useState } from "react";
-import { Compass, Plus, Sparkles, Upload } from "lucide-react";
+import {
+  Compass,
+  ListChecks,
+  PenLine,
+  Plus,
+  Sparkles,
+  Upload,
+} from "lucide-react";
 import {
   SKILL_PACKAGE_MAX_BYTES,
   SKILL_PACKAGE_MAX_FILES,
@@ -71,9 +79,6 @@ export default function AiChatSkillsPanel({
   const [draft, setDraft] = useState<AiChatSkillInput | null>(null);
   const [saving, setSaving] = useState<SkillAction | null>(null);
   if (!visible) return null;
-  const matches = skills?.filter(({ name, description }) =>
-    matchesCatalog(search, name, description),
-  );
 
   function applySkill(action: SkillAction, saved: AiChatSkillSummary) {
     setSkills((skills) => {
@@ -171,7 +176,24 @@ export default function AiChatSkillsPanel({
     setError("");
   }
 
-  if (marketOpen && skills)
+  if (!skills)
+    return loadError ? (
+      <p className="ai-chat-catalog-error" role="alert">
+        {loadError}{" "}
+        <Button
+          variant="ghost"
+          type="button"
+          className="ai-chat-link"
+          onClick={retry}
+        >
+          重试
+        </Button>
+      </p>
+    ) : (
+      <PageLoading>正在加载技能…</PageLoading>
+    );
+
+  if (marketOpen)
     return (
       <SkillDiscovery
         skills={skills}
@@ -181,69 +203,112 @@ export default function AiChatSkillsPanel({
       />
     );
 
+  const empty = skills.length === 0;
+  const matches = skills.filter(({ name, description }) =>
+    matchesCatalog(search, name, description),
+  );
+  const actionSize = empty ? "default" : "sm";
+  const actions = (
+    <div className="ai-chat-catalog-actions skill-actions">
+      <DropdownMenu>
+        <DropdownMenuTrigger
+          disabled={Boolean(saving)}
+          render={<Button variant="outline" size={actionSize} type="button" />}
+        >
+          <Upload data-icon="inline-start" aria-hidden="true" />{" "}
+          {saving === "导入" ? "正在读取…" : "导入技能"}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent className="w-auto">
+          <DropdownMenuGroup>
+            <DropdownMenuItem onClick={() => chooseFiles(false)}>
+              ZIP 或 SKILL.md
+            </DropdownMenuItem>
+            <DropdownMenuItem onClick={() => chooseFiles(true)}>
+              技能文件夹
+            </DropdownMenuItem>
+          </DropdownMenuGroup>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Button
+        variant="outline"
+        size={actionSize}
+        type="button"
+        onClick={() => {
+          setError("");
+          setDraft({ name: "", description: "", instructions: "" });
+        }}
+        disabled={Boolean(saving)}
+      >
+        <Plus data-icon="inline-start" aria-hidden="true" /> 创建技能
+      </Button>
+      <Button
+        size={actionSize}
+        type="button"
+        onClick={() => {
+          setError("");
+          setStatus("");
+          setMarketOpen(true);
+        }}
+        disabled={Boolean(saving)}
+      >
+        <Compass data-icon="inline-start" aria-hidden="true" /> 技能市场
+      </Button>
+    </div>
+  );
+
   return (
-    <section aria-labelledby={headingId}>
-      <header className="ai-chat-catalog-heading">
-        <h1 id={headingId}>技能</h1>
-        <p>导入技能文件夹、ZIP 或 SKILL.md。点击名称可查看文件并下载技能包。</p>
-        <Input
-          ref={fileInput}
-          type="file"
-          hidden
-          onChange={({ currentTarget }) => {
-            const files = Array.from(currentTarget.files ?? []);
-            currentTarget.value = "";
-            if (files.length && !saving)
-              void importFiles(files, currentTarget.webkitdirectory);
-          }}
-        />
-        <div className="ai-chat-catalog-actions skill-actions">
-          <DropdownMenu>
-            <DropdownMenuTrigger
-              disabled={Boolean(saving) || skills === null}
-              render={<Button variant="outline" size="sm" type="button" />}
-            >
-              <Upload data-icon="inline-start" aria-hidden="true" />{" "}
-              {saving === "导入" ? "正在读取…" : "导入技能"}
-            </DropdownMenuTrigger>
-            <DropdownMenuContent className="w-auto">
-              <DropdownMenuGroup>
-                <DropdownMenuItem onClick={() => chooseFiles(false)}>
-                  ZIP 或 SKILL.md
-                </DropdownMenuItem>
-                <DropdownMenuItem onClick={() => chooseFiles(true)}>
-                  技能文件夹
-                </DropdownMenuItem>
-              </DropdownMenuGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-          <Button
-            variant="outline"
-            size="sm"
-            type="button"
-            onClick={() => {
-              setError("");
-              setDraft({ name: "", description: "", instructions: "" });
-            }}
-            disabled={Boolean(saving) || skills === null}
-          >
-            <Plus data-icon="inline-start" aria-hidden="true" /> 创建技能
-          </Button>
-          <Button
-            size="sm"
-            type="button"
-            onClick={() => {
-              setError("");
-              setStatus("");
-              setMarketOpen(true);
-            }}
-            disabled={Boolean(saving) || skills === null}
-          >
-            <Compass data-icon="inline-start" aria-hidden="true" /> 技能市场
-          </Button>
-        </div>
-      </header>
-      {target && skills && (
+    <section
+      aria-labelledby={headingId}
+      className={
+        empty ? "flex min-h-5/6 flex-col justify-center text-center" : undefined
+      }
+    >
+      <Input
+        ref={fileInput}
+        type="file"
+        hidden
+        onChange={({ currentTarget }) => {
+          const files = Array.from(currentTarget.files ?? []);
+          currentTarget.value = "";
+          if (files.length && !saving)
+            void importFiles(files, currentTarget.webkitdirectory);
+        }}
+      />
+      {empty ? (
+        <Empty className="skill-empty flex-none gap-6">
+          <EmptyHeader>
+            <EmptyMedia className="skill-empty-art" aria-hidden="true">
+              <span>
+                <PenLine />
+              </span>
+              <span>
+                <ListChecks />
+              </span>
+              <span>
+                <Sparkles className="size-7" />
+              </span>
+            </EmptyMedia>
+            <EmptyTitle>
+              <h1 id={headingId} className="text-xl font-semibold">
+                添加你的第一个技能
+              </h1>
+            </EmptyTitle>
+            <EmptyDescription>
+              让助手按你的习惯写周报、整理会议纪要。
+            </EmptyDescription>
+          </EmptyHeader>
+          <EmptyContent>{actions}</EmptyContent>
+        </Empty>
+      ) : (
+        <header className="ai-chat-catalog-heading">
+          <h1 id={headingId}>技能</h1>
+          <p>
+            导入技能文件夹、ZIP 或 SKILL.md。点击名称可查看文件并下载技能包。
+          </p>
+          {actions}
+        </header>
+      )}
+      {target && (
         <SkillPreview
           target={target}
           skills={skills}
@@ -348,21 +413,7 @@ export default function AiChatSkillsPanel({
           {error}
         </p>
       )}
-      {loadError ? (
-        <p className="ai-chat-catalog-error" role="alert">
-          {loadError}{" "}
-          <Button
-            variant="ghost"
-            type="button"
-            className="ai-chat-link"
-            onClick={retry}
-          >
-            重试
-          </Button>
-        </p>
-      ) : !skills ? (
-        <PageLoading>正在加载技能…</PageLoading>
-      ) : matches?.length ? (
+      {matches.length ? (
         <ul className="ai-chat-catalog" aria-label="技能列表">
           {matches.map(({ name, description, enabled }) => (
             <ChatCatalogCard
@@ -398,21 +449,8 @@ export default function AiChatSkillsPanel({
             </ChatCatalogCard>
           ))}
         </ul>
-      ) : skills.length ? (
-        <ChatCatalogNoResults />
       ) : (
-        <Empty className="border">
-          <EmptyHeader>
-            <EmptyMedia variant="icon">
-              <Sparkles />
-            </EmptyMedia>
-            <EmptyTitle>还没有技能</EmptyTitle>
-            <EmptyDescription>
-              点「技能市场」在线查找并导入，也可以上传 SKILL.md、ZIP
-              包或自己创建。
-            </EmptyDescription>
-          </EmptyHeader>
-        </Empty>
+        !empty && <ChatCatalogNoResults />
       )}
       {status && (
         <p className="ai-chat-catalog-message" role="status">

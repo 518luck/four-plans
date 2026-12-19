@@ -605,6 +605,84 @@
   gap: 8px;
 }
 
+.ai-chat-more-page .skill-empty {
+  padding: 16px 0;
+  background: transparent;
+}
+
+.skill-empty .skill-actions {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+
+.skill-empty-art {
+  display: grid;
+  align-content: center;
+  height: 104px;
+}
+
+.skill-empty-art span {
+  display: grid;
+  grid-area: 1 / 1;
+  place-content: center;
+  justify-items: center;
+  gap: 10px;
+  width: 68px;
+  height: 82px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  color: var(--muted);
+  background: var(--surface);
+  box-shadow: 0 4px 10px color-mix(in srgb, black 6%, transparent);
+}
+
+.skill-empty-art span::after {
+  content: "";
+  width: 26px;
+  height: 3px;
+  border-radius: 2px;
+  background: currentColor;
+  opacity: 0.3;
+}
+
+.skill-empty-art span:first-child {
+  transform: translate(-52px, 6px) rotate(-14deg);
+}
+
+.skill-empty-art span:nth-child(2) {
+  transform: translate(52px, 6px) rotate(14deg);
+}
+
+.skill-empty-art span:last-child {
+  transform: translateY(-8px);
+  color: var(--accent);
+  border-color: color-mix(in srgb, var(--accent) 40%, var(--border));
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+@media (max-height: 620px) {
+  .ai-chat-more-page .skill-empty {
+    gap: 16px;
+    padding-block: 6px;
+  }
+
+  .skill-empty-art {
+    height: 60px;
+    scale: 0.65;
+  }
+}
+
+@media (max-height: 480px) {
+  .ai-chat-more-page .skill-empty {
+    gap: 10px;
+    padding-block: 0;
+  }
+
+  .skill-empty-art {
+    display: none;
+  }
+}
+
 @container chat-more (max-width: 460px) {
   .ai-chat-catalog-heading .ai-chat-catalog-actions.skill-actions {
     grid-area: 3 / 1 / 4 / -1;
