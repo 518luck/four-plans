@@ -102,8 +102,47 @@ function checkPackage(count: number, bytes: number) {
     throw new HttpError(413, "每个技能最多 256 个文件，解压后合计不超过 6 MB");
 }
 
+type SkillRename = { from: string; to: string };
+
+function renameReferences(bytes: Uint8Array, { from, to }: SkillRename) {
+  let text: string;
+  try {
+    text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(
+      bytes,
+    );
+  } catch {
+    return bytes;
+  }
+  if (text.includes("\0") || !text.includes(from)) return bytes;
+
+  // Match whole identifiers, including Unicode names. A common word like
+  // "report" needs an explicit reference so ordinary prose stays intact.
+  const tokens =
+    /(\$|\bskills\/|\bskill:\/\/|\b(?:skill|skill_name|skill-name|skillName|name)["']?\s*[:=]\s*)?([\p{L}\p{M}\p{N}_-]+)/gu;
+  const updated = text.replace(tokens, (match, prefix, id, offset) => {
+    if (id !== from) return match;
+    const before = text[offset - 1];
+    const end = offset + match.length;
+    const after = text[end];
+    if (prefix === "skills/" && after === ".") return match;
+    if (prefix) return prefix + to;
+    if (before === after && "'\"`".includes(before)) return to;
+    if (text.startsWith("/SKILL.md", end)) return to;
+    // Keep references to actual attachments such as references/report-pro.md.
+    if (before === "/" || before === "." || after === "/") return match;
+    if (after === "." && /[\p{L}\p{N}]/u.test(text[end + 1] ?? ""))
+      return match;
+    return from.includes("-") ? to : match;
+  });
+  return updated === text ? bytes : new TextEncoder().encode(updated);
+}
+
 // The client sends the reviewed files back. Enforce package limits again on write.
-export function validateFiles(markdown: string, input: unknown): SkillFile[] {
+export function validateFiles(
+  markdown: string,
+  input: unknown = [],
+  rename?: SkillRename,
+): SkillFile[] {
   if (!Array.isArray(input)) return bad("技能文件列表格式不正确");
   const paths = new Set(["SKILL.md"]);
   let size = new TextEncoder().encode(markdown).length;
@@ -117,20 +156,22 @@ export function validateFiles(markdown: string, input: unknown): SkillFile[] {
     )
       return bad("技能包包含重复或无效的文件");
     paths.add(path);
-    let length: number;
+    let bytes: Uint8Array;
     try {
-      length = Uint8Array.fromBase64(base64, {
+      bytes = Uint8Array.fromBase64(base64, {
         lastChunkHandling: "strict",
-      }).length;
+      });
     } catch {
       return bad("技能附件内容格式不正确");
     }
-    if (base64.length !== 4 * Math.ceil(length / 3))
+    if (base64.length !== 4 * Math.ceil(bytes.length / 3))
       return bad("技能附件内容格式不正确");
-    checkFile(path, length);
-    size += length;
+    checkFile(path, bytes.length);
+    const updated = rename ? renameReferences(bytes, rename) : bytes;
+    if (updated !== bytes) checkFile(path, updated.length);
+    size += updated.length;
     checkPackage(paths.size, size);
-    return { path, base64 };
+    return { path, base64: updated === bytes ? base64 : updated.toBase64() };
   });
 }
 

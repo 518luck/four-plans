@@ -54,23 +54,24 @@ export function createAiChatSkill(db: DB, body: Record<string, unknown>) {
 }
 
 export function importAiChatSkill(db: DB, body: Record<string, unknown>) {
-  const markdown = text(body.markdown);
-  return saveSkill(
-    db,
-    markdown,
-    validateFiles(markdown, body.files === undefined ? [] : body.files),
-    body.originalName,
-  );
+  return saveSkill(db, text(body.markdown), body.files, body.originalName);
 }
 
 async function saveSkill(
   db: DB,
   markdown: string,
-  files: SkillFile[],
+  inputFiles: unknown,
   originalName: unknown,
 ) {
   const { name, description } = parseSkillMarkdown(markdown);
   const original = originalName == null ? originalName : text(originalName);
+  const files = validateFiles(
+    markdown,
+    inputFiles,
+    typeof original === "string" && original !== name
+      ? { from: original, to: name }
+      : undefined,
+  );
   const statements: D1PreparedStatement[] = [];
 
   // Omitted originalName means a reviewed import, null means a new skill.

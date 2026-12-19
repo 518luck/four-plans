@@ -141,6 +141,101 @@ test("renaming a skill moves the edited package, keeps its switch and changes it
   );
 });
 
+test("renaming rewrites skill references in the submitted text files and ZIP only", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const original = markdown.replace("name: report", "name: report-pro");
+  const prompt =
+    '\uFEFFinterface:\r\n  default_prompt: "请用 $report-pro 和 $report-pro。"\r\n';
+  const notes =
+    "使用 `report-pro` 和 skills/report-pro/SKILL.md。See report-pro.";
+  const similar =
+    "$report-pro-max $other-report-pro $report-pro2 $report-pro_1 references/report-pro.md skills/report-pro.md";
+  const files = [
+    ["agents/openai.yaml", prompt],
+    ["references/notes.md", notes + "\n" + similar],
+    ["scripts/example.py", 'load_skill(name="report-pro")'],
+    ["assets/config.yaml", "skill: report-pro\n"],
+    ["assets/zero.bin", "\0$report-pro"],
+    ["assets/raw.bin", Buffer.from([255, ...Buffer.from("$report-pro")])],
+  ].map(([path, content]) => ({
+    path,
+    base64: Buffer.from(content).toString("base64"),
+  }));
+  await ok(
+    await f.send("PUT", path, {
+      markdown: original,
+      files,
+      originalName: null,
+    }),
+  );
+  const changed = original.replace("name: report-pro", "name: 周报");
+  await ok(
+    await f.send("PUT", path, {
+      originalName: "report-pro",
+      markdown: changed,
+      files: [
+        ...files,
+        {
+          path: "notes.txt",
+          base64: Buffer.from("草稿 $report-pro").toString("base64"),
+        },
+      ],
+    }),
+  );
+  const url = path + "/package?name=" + encodeURIComponent("周报");
+  const saved = await ok(await f.send("GET", url));
+  const contents = Object.fromEntries(
+    saved.files.map(({ path, base64 }) => [
+      path,
+      Buffer.from(base64, "base64"),
+    ]),
+  );
+  assert.equal(
+    contents["agents/openai.yaml"].toString(),
+    prompt.replaceAll("report-pro", "周报"),
+  );
+  assert.equal(
+    contents["references/notes.md"].toString(),
+    notes.replaceAll("report-pro", "周报") + "\n" + similar,
+  );
+  assert.equal(
+    contents["scripts/example.py"].toString(),
+    'load_skill(name="周报")',
+  );
+  assert.equal(contents["assets/config.yaml"].toString(), "skill: 周报\n");
+  assert.equal(contents["notes.txt"].toString(), "草稿 $周报");
+  for (const file of files.slice(-2))
+    assert.deepEqual(contents[file.path], Buffer.from(file.base64, "base64"));
+  const download = await f.send("GET", url + "&download=1");
+  const zip = unzipSync(new Uint8Array(await download.arrayBuffer()));
+  for (const [file, bytes] of Object.entries(contents))
+    assert.deepEqual(Buffer.from(zip["周报/" + file]), bytes);
+});
+
+test("an oversized reference expansion rejects the whole rename", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const files = [
+    {
+      path: "notes.txt",
+      base64: Buffer.from("$report ".repeat(80000)).toString("base64"),
+    },
+  ];
+  await ok(await f.send("PUT", path, { markdown, files }));
+  const result = await f.send("PUT", path, {
+    originalName: "report",
+    markdown: markdown.replace("name: report", "name: weekly-report"),
+    files,
+  });
+  assert.equal(result.status, 413);
+  assert.deepEqual((await ok(await f.send("GET", detail))).files, files);
+  assert.equal(
+    (await f.send("GET", path + "/package?name=weekly-report")).status,
+    404,
+  );
+});
+
 test("a rename conflict leaves both skills and their files untouched", async (t) => {
   const f = await fixture(t);
   await f.setup();
@@ -325,7 +420,15 @@ test("load_skill discloses paths on activation, then reads only the selected tex
     await f.send("PUT", path, {
       originalName: "report",
       markdown: markdown.replace("name: report", "name: weekly"),
-      files,
+      files: [
+        ...files,
+        {
+          path: "references/usage.md",
+          base64: Buffer.from("Use $report to write the report.").toString(
+            "base64",
+          ),
+        },
+      ],
     }),
   );
   const model = "fixture-model";
@@ -362,6 +465,10 @@ test("load_skill discloses paths on activation, then reads only the selected tex
   assert.equal(
     await ask("./references/template.md"),
     "仅在读取模板时出现的内容",
+  );
+  assert.equal(
+    await ask("references/usage.md"),
+    "Use $weekly to write the report.",
   );
   assert.match(await ask("assets/nested/图.png"), /二进制/);
   assert.match(await ask("../other"), /找不到/);
