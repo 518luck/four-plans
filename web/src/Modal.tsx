@@ -13,12 +13,14 @@ export default function Modal({
   title,
   headerAction,
   onClose,
+  onCloseButton = onClose,
   children,
   fixedHeight,
 }: {
   title: string;
   headerAction?: ReactNode;
   onClose: () => void;
+  onCloseButton?: () => void;
   children: ReactNode;
   fixedHeight?: boolean;
 }) {
@@ -26,8 +28,10 @@ export default function Modal({
   return (
     <Dialog
       open
-      onOpenChange={(open) => {
-        if (!open) onClose();
+      onOpenChange={(open, { reason }) => {
+        if (open) return;
+        if (reason === "close-press") onCloseButton();
+        else onClose();
       }}
     >
       <DialogContent

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { ArrowLeft, BookOpen, ChevronDown, CodeXml } from "lucide-react";
+import { BookOpen, ChevronDown, CodeXml } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -57,21 +57,26 @@ function Step({
 }
 
 export default function ChatTitlePrinciple({
+  title,
+  onClose,
   prompt,
   condition,
   question,
 }: {
+  title: string;
+  onClose: () => void;
   prompt: string;
   condition: string;
   question: string;
 }) {
   const [open, setOpen] = useState(false);
-  const close = () => setOpen(false);
+  const back = () => setOpen(false);
   return (
     <>
       <Button
         variant="outline"
         size="sm"
+        className="w-17"
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
@@ -81,19 +86,20 @@ export default function ChatTitlePrinciple({
       {open && (
         <Modal
           fixedHeight
-          title="自动生成标题的原理"
+          title={title}
           headerAction={
             <Button
               size="sm"
               variant="outline"
+              className="w-17"
               aria-label="返回设置"
-              onClick={close}
+              onClick={back}
             >
-              <ArrowLeft data-icon="inline-start" />
               返回
             </Button>
           }
-          onClose={close}
+          onClose={back}
+          onCloseButton={onClose}
         >
           <div className="flex flex-col gap-5 p-5 text-sm leading-relaxed sm:p-6">
             <Step

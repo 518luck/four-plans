@@ -234,6 +234,8 @@ function ToolDetails({
       headerAction={
         titleExtension && (
           <ChatTitlePrinciple
+            title={tool.label}
+            onClose={onClose}
             prompt={titleExtension.prompt}
             condition={toolDetails[tool.name].condition}
             question={toolDetails[tool.name].example}
