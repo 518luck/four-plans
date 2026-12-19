@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { chatTitleSource } from "../scripts/chatTitleSource.ts";
 import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
 import {
   applyMcpConnections,
@@ -13,6 +15,36 @@ import {
   pendingMcpConnections,
 } from "../src/mcpConnections.ts";
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
+
+test("标题原理按触发、请求和结果展示 Worker 源码，文件和行号能定位到原文", async () => {
+  const { trigger, request, result } = chatTitleSource;
+  const code = (parts) => parts.map((part) => part.code).join("\n");
+  assert.match(code(trigger), /newChat[\s\S]*await generateChatTitle\(/);
+  assert.match(code(request), /JSON\.stringify\(\{ question, answer \}\)/);
+  assert.match(code(request), /requestLlmText[\s\S]*system: instruction/);
+  assert.match(
+    code(result),
+    /slice\(0, 24\)[\s\S]*generated\?\.title.*firstSentence/,
+  );
+
+  for (const { file, start, end, code } of [
+    ...trigger,
+    ...request,
+    ...result,
+  ]) {
+    const source = await readFile(
+      resolve(import.meta.dirname, "../../cloudflare/src", file),
+      "utf8",
+    );
+    const lines = source.split(/\r?\n/).slice(start - 1, end);
+    const indent = lines[0].length - code.split("\n")[0].length;
+    assert.equal(
+      lines.map((line) => line.slice(indent)).join("\n"),
+      code,
+      file,
+    );
+  }
+});
 
 test("catalog search matches any visible field and ignores case and surrounding spaces", () => {
   const tool = ["查看近期计划", "read_plans", "读取今天和三天计划中的任务"];

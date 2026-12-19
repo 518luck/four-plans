@@ -66,6 +66,7 @@ import {
   ChatCatalogKind,
   ChatCatalogNoResults,
 } from "./ChatCatalogCard";
+import ChatTitlePrinciple from "./ChatTitlePrinciple";
 import Modal from "./Modal";
 import SelectField from "./SelectField";
 import { useChatCatalog } from "./useChatCatalog";
@@ -184,10 +185,10 @@ const toolDetails: Record<
   generate_title: {
     Icon: TextCursorInput,
     scope:
-      "标题模型收到下方已保存的系统提示词，以及用 JSON 打包的首轮提问（question）和最终回答（answer）。回答中引用的附件或个人记录会一并发送，不另附原聊天的系统提示词、附件、思考过程或工具结果。",
+      "开启后，系统会把已保存的标题提示词和首轮问答发给所选模型，额外消耗 Token。回答中引用的附件内容或个人记录也会一并发送。",
     condition:
-      "新建普通聊天时，助手先回答你的问题。开启此功能后，系统会再单独调用一次所选模型生成标题。即使选择「跟随聊天模型」，也会额外消耗 Token。续聊不会改写标题。",
-    example: "「周末去杭州玩两天，怎么安排行程？」→「杭州周末两日游攻略」",
+      "你新建普通聊天（newChat）并开启此功能（auto）时，程序会等助手答完第一轮，再调用 generateChatTitle。续聊、定时聊天和多云对话都会跳过这一步。",
+    example: "你好！周末去杭州玩两天，怎么安排行程？",
   },
 };
 
@@ -196,12 +197,7 @@ const modeLabels = { off: "已关闭", on_demand: "按需调用", auto: "自动�
 function toolFields(name: string) {
   const details = toolDetails[name];
   if (!details) return [];
-  if (name === "generate_title")
-    return [
-      ["工作原理", details.condition],
-      ["发送内容", details.scope],
-      ["生成示例", details.example],
-    ];
+  if (name === "generate_title") return [["发送内容", details.scope]];
   const labels =
     name === "watchdog"
       ? ["判断方式", "重试与复查", "调用上限"]
@@ -231,11 +227,20 @@ function ToolDetails({
   return (
     <Modal title={tool.label} onClose={onClose}>
       <div className="flex flex-col gap-4 p-5 sm:p-6">
-        <div className="flex items-center justify-between gap-2">
-          <code className="text-xs text-muted-foreground">{tool.name}</code>
+        <div className="flex flex-wrap items-center gap-2">
+          <code className="mr-auto text-xs text-muted-foreground">
+            {tool.name}
+          </code>
           <Badge variant="secondary">
             {status ? "暂未生效" : modeLabels[tool.mode]}
           </Badge>
+          {tool.extension?.name === "generate_title" && (
+            <ChatTitlePrinciple
+              prompt={tool.extension.prompt}
+              condition={toolDetails[tool.name].condition}
+              question={toolDetails[tool.name].example}
+            />
+          )}
         </div>
         {status && <p className="text-muted-foreground">{status}</p>}
         {fields.length > 0 && (

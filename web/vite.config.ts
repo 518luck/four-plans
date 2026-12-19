@@ -3,8 +3,10 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import react from "@vitejs/plugin-react";
+import { chatTitleSource } from "./scripts/chatTitleSource.ts";
 
 export default defineConfig({
+  define: { __CHAT_TITLE_SOURCE__: chatTitleSource },
   plugins: [
     react(),
     tailwindcss(),
