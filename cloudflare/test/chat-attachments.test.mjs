@@ -100,6 +100,33 @@ test("文件首轮只发清单，Pi 查关键词、按行读取，续聊可列�
   );
 });
 
+test("同一条消息可以连续读取四段附件，模型收到全部结果后回答并保存", async (t) => {
+  let path;
+  const { f, calls, send } = await setup(t, (body, n) => {
+    if (n === 1)
+      path = JSON.parse(body.messages.at(-1).content.split("附件清单：")[1])[0]
+        .path;
+    if (n <= 4) return { name: "read", args: { path, offset: n, limit: 1 } };
+  });
+  const { session } = await send({
+    attachments: [{ name: "清单.txt", text: "春\n夏\n秋\n冬" }],
+  });
+  assert.doesNotMatch(calls[0].messages[0].content, /最多调用 3 次/);
+  assert.deepEqual(
+    calls.map((body) => body.tool_choice),
+    Array(5).fill("auto"),
+  );
+  assert.deepEqual(
+    calls
+      .at(-1)
+      .messages.filter((m) => m.role === "tool")
+      .map((m) => m.content.split("\n")[0]),
+    ["1: 春", "2: 夏", "3: 秋", "4: 冬"],
+  );
+  const detail = await (await f.send("GET", chat(session.id))).json();
+  assert.equal(detail.messages.at(-1).content, "完成");
+});
+
 test("附件只属于本会话，独立开关生效，流式多云对话支持仅附件发送", async (t) => {
   let foreign;
   const { f, calls, send } = await setup(t, (_, n) =>

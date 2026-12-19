@@ -24,7 +24,7 @@ test("三项扩展的每一步原理都能定位到相应的 Worker 源码", asy
     compactTrigger,
     compactRetention,
     compactSummary,
-    watchdogBudget,
+    watchdogLoop,
     watchdogKey,
     watchdogResult,
   } = chatExtensionSource;
@@ -49,12 +49,12 @@ test("三项扩展的每一步原理都能定位到相应的 Worker 源码", asy
     /summaryPrompt[\s\S]*previousSummary[\s\S]*model\.summarize[\s\S]*compacted_through/,
   );
   assert.match(
-    code(watchdogBudget),
-    /maxToolCalls = 3[\s\S]*calls > maxToolCalls/,
+    code(watchdogLoop),
+    /chatTimeout = 45_000[\s\S]*toolRunSignal[\s\S]*runAgentLoop\([\s\S]*signal,/,
   );
   assert.match(
     code(watchdogKey),
-    /callKey[\s\S]*\.sort\(\)[\s\S]*beforeToolCall[\s\S]*prior\.count >= 2[\s\S]*block: true/,
+    /callKey[\s\S]*\.sort\(\)[\s\S]*beforeToolCall[\s\S]*prior\.count >= 2[\s\S]*block: true[\s\S]*terminate/,
   );
   assert.match(
     code(watchdogResult),

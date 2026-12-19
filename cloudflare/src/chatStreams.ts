@@ -16,7 +16,7 @@ import {
   getReasoningOptions,
   isOpenAiReasoningModel,
 } from "../../shared/llmEndpoint.mjs";
-import { assistantMessage, maxToolCalls, type TextMessage } from "./agent/loop";
+import { assistantMessage, type TextMessage } from "./agent/loop";
 import { HttpError } from "./domain";
 import {
   llmOutputTokens,
@@ -156,14 +156,9 @@ export function createChatStreams(
       (m) =>
         Array.isArray(m.content) && m.content.some((b) => b.type === "image"),
     );
-    const calls = context.messages.filter(
-      (message) => message.role === "toolResult",
-    ).length;
-    const toolChoice = !getCurrentTools(context.messages).length
-      ? undefined
-      : calls >= maxToolCalls
-        ? "none"
-        : "auto";
+    const toolChoice = getCurrentTools(context.messages).length
+      ? "auto"
+      : undefined;
     const streamOptions: StreamOptions = {
       apiKey: provider.apiKey,
       cacheRetention: "none",

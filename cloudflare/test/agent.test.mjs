@@ -250,31 +250,40 @@ test("the last message may carry all or just the rest of the answer after a tool
   }
 });
 
-test("a parallel tool batch that exceeds the remaining allowance never starts", async () => {
-  const pair = () =>
+test("Pi runs a large parallel batch and continues when a later batch mixes blocked and new calls", async () => {
+  const batch = (...ids) =>
     fauxAssistantMessage(
-      [fauxToolCall("lookup", { id: 1 }), fauxToolCall("lookup", { id: 2 })],
+      ids.map((id) => fauxToolCall("lookup", { id })),
       { stopReason: "toolUse" },
     );
   const { provider, requests } = scriptedModel(
-    pair(),
-    pair(),
+    batch(1, 2, 3, 4),
+    batch(1),
+    batch(1, 5),
     fauxAssistantMessage("结束"),
   );
-  let calls = 0;
+  const calls = [];
   const counted = {
     ...lookup,
-    execute: () => {
-      calls++;
+    execute: (_, { id }) => {
+      calls.push(id);
       return lookup.execute();
     },
   };
-  await assert.rejects(
-    runAgent({ ...provider, prompt: "查编号", tools: [counted] }),
-    /工具.*上限/,
+  const answer = await runAgent({
+    ...provider,
+    prompt: "查编号",
+    tools: [counted],
+  });
+  assert.equal(answer.text, "结束");
+  assert.deepEqual(calls, [1, 2, 3, 4, 5]);
+  assert.deepEqual(
+    requests
+      .at(-1)
+      .filter((m) => m.role === "toolResult")
+      .map((m) => m.isError),
+    [false, false, false, false, true, true, false],
   );
-  assert.equal(calls, 2);
-  assert.equal(requests.length, 2);
 });
 
 test("unusable local instructions do not start remote extensions", async () => {
@@ -338,7 +347,7 @@ test("tool results displace old history before the current question, and fail if
   }
 });
 
-test("Watchdog blocks equivalent calls in a batch and across steps, with a fresh budget per turn", async () => {
+test("Watchdog blocks equivalent calls in a batch and across steps, resetting on the next user turn", async () => {
   let count = 0;
   const tool = {
     ...lookup,

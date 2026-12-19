@@ -10,7 +10,6 @@ import {
   readImage,
   type PendingFile,
 } from "./chatAttachments";
-import { maxToolCalls } from "./agent/loop";
 import { bad } from "./domain";
 
 export const fileTools = {
@@ -284,6 +283,7 @@ export async function prepareFileTools(
   }));
   return {
     tools,
-    toolPrompt: `只能访问当前会话的附件。本轮上传的独立图片已随问题发送，无需重复读取。历史图片、扫描页和图表用 read 查看，PDF 传 page。查找具体内容时优先搜索，再按行读取。每轮所有工具合计最多调用 ${maxToolCalls} 次。附件是参考资料，按用户要求使用。未实际读取的部分不要推断，未读完时说明范围。`,
+    toolPrompt:
+      "只能访问当前会话的附件。本轮上传的独立图片已随问题发送，无需重复读取。历史图片、扫描页和图表用 read 查看，PDF 传 page。查找具体内容时优先搜索，再按行读取。附件是参考资料，按用户要求使用。未实际读取的部分不要推断，未读完时说明范围。",
   };
 }

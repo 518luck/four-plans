@@ -74,7 +74,7 @@ export default function ChatExtensionPrinciple({
       ) : extension.name === "compact_context" ? (
         <CompactionSteps condition={details.condition} />
       ) : (
-        <WatchdogSteps limit={details.example} />
+        <WatchdogSteps stopCondition={details.example} />
       )}
     </div>
   );
@@ -98,7 +98,7 @@ function TitleSteps({
       >
         <p>{condition}</p>
         <p className="text-muted-foreground">
-          即使跟随聊天模型，这次独立请求也会额外消耗 Token，不占用工具调用次数。
+          即使跟随聊天模型，生成标题也是一次独立请求，会额外消耗 Token。
         </p>
       </Step>
       <Step
@@ -220,24 +220,26 @@ function CompactionSteps({ condition }: { condition: string }) {
   );
 }
 
-function WatchdogSteps({ limit }: { limit: string }) {
+function WatchdogSteps({ stopCondition }: { stopCondition: string }) {
   return (
     <>
       <Step
-        step="watchdogBudget"
-        title="1. 工具次数怎么算？"
-        guide="每次收到模型的完整消息，程序先数出其中的 toolCall，累加到 calls。超过 maxToolCalls 时，程序在分发工具之前就会停止。"
+        step="watchdogLoop"
+        title="1. 一轮能调用几次工具？"
+        guide="runAgentLoop 是 Pi 提供的循环。它把工具结果交回模型，让模型决定下一步。signal 负责传递超时和手动停止的信号。"
       >
-        <p>你发送一条消息就开始新的一轮。{limit}</p>
+        <p>
+          没有固定的总次数上限。例如，模型可以先搜索附件，再分三次读取不同段落，最后根据四次调用的结果回答。
+        </p>
         <p className="text-muted-foreground">
-          同一批里的请求逐个计数。如果只剩 1 次额度，模型却同时请求 2
-          次工具，这一批都不会执行。
+          工具和模型共用本轮的 45
+          秒超时时间。每次请求还要能放进模型的上下文窗口。
         </p>
       </Step>
       <Step
         step="watchdogKey"
         title="2. 如何判断重复？"
-        guide="callKey 把工具名和校验后的参数转成字符串。beforeToolCall 用这个字符串查 attempts，发现同一批里已有相同请求，就拦截后来的请求。"
+        guide="callKey 把工具名和校验后的参数转成字符串。beforeToolCall 用它查询本轮的执行记录。跨批拦截时先提醒模型，再次拦截时返回 terminate 标记。Pi 只在整批都带有这个标记时停止循环。"
       >
         <p>
           程序会逐层排序对象的字段名，保留数组元素的顺序。只调换字段位置，仍算同一次查询。换了关键词或页码，就算新查询。
@@ -258,7 +260,7 @@ function WatchdogSteps({ limit }: { limit: string }) {
             </code>
             <span className="shrink-0 font-medium">拦截</span>
           </dd>
-          <dd>工具实际执行了 1 次，已用 2 次额度，还剩 1 次。</dd>
+          <dd>这两次请求只执行一次。模型仍可继续查下一页。</dd>
         </dl>
       </Step>
       <Step
@@ -270,13 +272,13 @@ function WatchdogSteps({ limit }: { limit: string }) {
           首次执行失败后，模型可以在下一批重试一次。首次成功后，只有「查看近期计划」「历史检索」和「查看戒烟进度」可以用相同参数复查一次。每轮相同请求最多执行两次。
         </p>
         <p>
-          例如，上面的骑行计划查到了结果，模型还可以用最后 1
-          次额度复查。内容有变化就返回新结果，完全相同就提醒模型沿用上次结果。
+          例如，复查骑行计划时，内容有变化就返回新结果，完全相同就提醒模型沿用上次结果。
         </p>
+        <p>{stopCondition}</p>
       </Step>
       <p className="text-xs text-muted-foreground">
         Watchdog
-        由程序直接执行，无需额外调用模型。你发送下一条消息时，调用次数和去重记录一起重置。
+        由程序直接执行，无需额外调用模型。你发送下一条消息时，去重记录就会清空。
       </p>
     </>
   );

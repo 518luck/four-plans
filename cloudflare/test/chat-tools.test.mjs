@@ -459,31 +459,32 @@ test("changing tools, MCP or skills never changes the other sources or the role"
   );
 });
 
-test("tool allowance permits a final answer but stops repeated calls even if the provider ignores none", async (t) => {
+test("Pi lets the model answer after a duplicate warning and stops a batch that ignores it", async (t) => {
   const choices = [];
-  let ignoreLimit = true;
+  let ignoreWarning = true;
   const f = await fixture(t, {
     outboundService: async (request) => {
       const body = await request.json();
       choices.push(body.tool_choice);
-      const call = choices.length <= 3 || (ignoreLimit && choices.length <= 5);
+      const call =
+        choices.length <= 3 || (ignoreWarning && choices.length === 4);
       return completion("结束", body, call ? ["read_plans"] : []);
     },
   });
   await setup(f);
   const turn = { ...binding, content: "查计划" };
   const error = await json(f, "POST", sendPath, turn, 400);
-  assert.match(error.error, /工具.*上限/);
-  assert.deepEqual(choices, ["auto", "auto", "auto", "none"]);
+  assert.match(error.error, /重复.*工具/);
+  assert.deepEqual(choices, ["auto", "auto", "auto", "auto"]);
   assert.equal(
     await f.db.prepare("SELECT COUNT(*) AS n FROM ai_chat_messages").first("n"),
     0,
   );
   choices.length = 0;
-  ignoreLimit = false;
+  ignoreWarning = false;
   const success = await json(f, "POST", sendPath, turn);
   assert.equal(success.assistantMessage.content, "结束");
-  assert.deepEqual(choices, ["auto", "auto", "auto", "none"]);
+  assert.deepEqual(choices, ["auto", "auto", "auto", "auto"]);
 });
 
 test("a tool preamble alone cannot complete a streamed or JSON send", async (t) => {

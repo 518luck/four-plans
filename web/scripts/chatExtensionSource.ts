@@ -29,6 +29,7 @@ const title = sourceFile("chatTitle.ts");
 const compact = sourceFile("chatCompaction.ts");
 const loop = sourceFile("agent/loop.ts");
 const model = sourceFile("chatModel.ts");
+const streams = sourceFile("chatStreams.ts");
 
 export const chatExtensionSource = {
   titleTrigger: [
@@ -60,10 +61,11 @@ export const chatExtensionSource = {
     compact(/if \(position === checkpoint\.position\)/, /^  \}$/),
     chat(/if \(context\?\.checkpoint\) \{/, /^    \}$/),
   ],
-  watchdogBudget: [
-    loop(/export const maxToolCalls =/),
-    loop(/let calls =/),
-    loop(/calls \+= content\.filter/, /本轮工具调用已达上限/),
+  watchdogLoop: [
+    streams(/export const chatTimeout =/),
+    model(/const timeout = AbortSignal\.timeout/, /const toolRunSignal =/),
+    model(/signal: tools\.length/),
+    loop(/const output = await runAgentLoop\(/, /^  \);$/),
   ],
   watchdogKey: [
     loop(/^function callKey/, /^\}$/),

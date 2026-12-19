@@ -20,8 +20,6 @@ import type { ChatTrajectory } from "../chatTrajectory";
 
 export class AgentError extends Error {}
 
-export const maxToolCalls = 3;
-
 function callKey(name: string, args: unknown) {
   return JSON.stringify([name, args], (_, value) =>
     value && typeof value === "object" && !Array.isArray(value)
@@ -118,7 +116,6 @@ export async function runAgent({
     return messages;
   }
 
-  let calls = 0;
   let completed = "";
   let streamed = "";
   let lastInput: readonly Message[] = [];
@@ -135,11 +132,6 @@ export async function runAgent({
       return;
     const { content, stopReason } = event.message;
     if (stopReason === "error" || stopReason === "aborted") return;
-
-    // Pi emits message_end before dispatching the batch, including parallel calls.
-    calls += content.filter((block) => block.type === "toolCall").length;
-    if (calls > maxToolCalls)
-      throw new AgentError("本轮工具调用已达上限，请缩小问题范围后重试");
 
     // Some providers deliver the complete text only at the end of a message.
     const full = contentText(content, "");
@@ -161,7 +153,13 @@ export async function runAgent({
   // Shared by parallel calls and overflow recovery, reset on the next user turn.
   const attempts = new Map<
     string,
-    { batch: AssistantMessage; count: number; failed: boolean; result?: string }
+    {
+      batch: AssistantMessage;
+      count: number;
+      failed: boolean;
+      warned?: boolean;
+      result?: string;
+    }
   >();
   const config: AgentLoopConfig = {
     beforeToolCall: async ({ toolCall, args, assistantMessage }) => {
@@ -173,8 +171,13 @@ export async function runAgent({
           prior.count >= 2 ||
           (!prior.failed && !refreshableTools.includes(toolCall.name)))
       ) {
+        // Give the model a chance to correct a repeat across turns. Pi stops
+        // only if every call in a batch asks to terminate.
+        const terminate = prior.warned;
+        if (prior.batch !== assistantMessage) prior.warned = true;
         return {
           block: true,
+          terminate,
           reason:
             "已拦截本轮重复调用。请使用已有结果，信息不足时说明缺口或调整查询条件。",
         };
@@ -252,6 +255,8 @@ export async function runAgent({
     }
   }
   const last = output.at(-1);
+  if (last?.role === "toolResult" && last.isError)
+    throw new AgentError("模型仍在重复相同的工具请求，已停止本轮生成");
   const reply = last?.role === "assistant" ? last : undefined;
   const usage = output.flatMap((message) =>
     message.role === "assistant" ? [message.usage] : [],
