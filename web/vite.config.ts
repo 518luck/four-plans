@@ -23,6 +23,36 @@ export default defineConfig({
       ],
     }),
   ],
+  build: {
+    rolldownOptions: {
+      output: {
+        // 合并散落在多个页面间的图标和基础控件，保留按功能加载的大模块。
+        codeSplitting: {
+          groups: [
+            {
+              name: "react",
+              test: /node_modules\/(react|react-dom|scheduler)\//,
+            },
+            {
+              name: "ui",
+              test: /node_modules\/(@base-ui|@floating-ui|lucide-react)\//,
+              minShareCount: 3,
+            },
+            {
+              name: "motion",
+              test: /node_modules\/(motion|motion-dom|motion-utils|framer-motion|@animateicons)\//,
+              minShareCount: 2,
+            },
+            {
+              name: "common",
+              test: /\/shared\/|\/src\/(components\/ui\/|(api|icons|LazySection|PageLoading)\.tsx?$)/,
+              minShareCount: 3,
+            },
+          ],
+        },
+      },
+    },
+  },
   resolve: {
     alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
   },

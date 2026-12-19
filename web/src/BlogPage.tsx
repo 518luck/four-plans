@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   CornerDownRight,
@@ -17,14 +17,16 @@ import {
 import type { BlogFolder, BlogPost, BlogSummary } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import BlogHistory from "./BlogHistory";
-import BlogEditor from "./BlogEditor";
 import ConfirmDialog from "./ConfirmDialog";
-import LazySection from "./LazySection";
+import { DeferredSection } from "./LazySection";
 import PageLoading from "./PageLoading";
 import BlogLibrary from "./BlogLibrary";
 import { blogTree, type BlogDraft, type BlogView } from "./blogTree";
 import "./mascot-diary.css";
 import "./blog.css";
+
+const loadBlogEditor = () => import("./BlogEditor");
+const BlogEditor = lazy(loadBlogEditor);
 
 type DeleteTarget = Pick<BlogPost, "id" | "title" | "version">;
 
@@ -68,6 +70,7 @@ export default function BlogPage({
   const opening = busy && !deleting;
   const editing = creating !== null || post !== null;
   const loading = opening || (editing && !editorReady);
+  const editorLoading = <PageLoading>正在打开文章…</PageLoading>;
 
   // A search narrows the list only. Moving and deleting must use the entire tree.
   useEffect(() => {
@@ -155,6 +158,7 @@ export default function BlogPage({
   }
 
   async function openPost(id: number) {
+    void loadBlogEditor().catch(() => {});
     setBusy(true);
     top.current?.scrollIntoView({ block: "start" });
     try {
@@ -278,12 +282,11 @@ export default function BlogPage({
         </>
       )}
       {editing || opening ? (
-        <LazySection fallback={null}>
-          {loading && <PageLoading>正在打开文章…</PageLoading>}
+        <DeferredSection key={editorKey} fallback={editorLoading}>
+          {loading && editorLoading}
           {editing && (
             <div hidden={loading}>
               <BlogEditor
-                key={editorKey}
                 folderId={selected}
                 parent={creating?.parent}
                 post={post}
@@ -300,7 +303,7 @@ export default function BlogPage({
               />
             </div>
           )}
-        </LazySection>
+        </DeferredSection>
       ) : listError ? (
         <p role="alert" className="py-8 text-center">
           {listError}{" "}

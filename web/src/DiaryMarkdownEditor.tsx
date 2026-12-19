@@ -377,8 +377,12 @@ export default function DiaryMarkdownEditor({
   useEffect(() => {
     if (readOnly) return;
     const frame = requestAnimationFrame(() => {
-      // Loading the editor can finish after a form picker has already opened.
-      if (dialog?.querySelector('[aria-haspopup][aria-expanded="true"]'))
+      // 正文可能比表单晚加载，保留用户已聚焦的输入框或已展开的选择器。
+      if (
+        dialog?.querySelector(
+          'input:focus, [aria-haspopup][aria-expanded="true"]',
+        )
+      )
         return;
       if (mode === "source") {
         sourceEditor.current?.requestMeasure();

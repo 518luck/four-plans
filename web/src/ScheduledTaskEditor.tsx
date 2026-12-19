@@ -37,7 +37,7 @@ import { beijingDate } from "../../shared/planDates.mts";
 import { effortLabels, useChatModels } from "./aiChatModels";
 import { ApiError, jsonBody, request } from "./api";
 import { ChatModelMenuItems } from "./ChatModelSelect";
-import DatePicker from "./DatePicker";
+import LazyDatePicker from "./LazyDatePicker";
 import Modal from "./Modal";
 import {
   changeRepeat,
@@ -73,7 +73,7 @@ function ScheduleFields({
       {schedule.repeat === "once" && (
         <Field orientation="horizontal">
           <FieldLabel>日期</FieldLabel>
-          <DatePicker
+          <LazyDatePicker
             value={schedule.date}
             min={beijingDate()}
             label="运行日期"
@@ -131,7 +131,7 @@ function ScheduleFields({
       <Field orientation="horizontal">
         <FieldLabel htmlFor={id + "-time"}>时间</FieldLabel>
         <span>北京时间</span>
-        <DatePicker
+        <LazyDatePicker
           type="time"
           id={id + "-time"}
           label="运行时间（北京时间）"

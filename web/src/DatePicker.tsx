@@ -9,7 +9,6 @@ import {
   type ReactNode,
 } from "react";
 import { DateTime } from "luxon";
-import { PickerPanel } from "@rc-component/picker";
 import luxon from "@rc-component/picker/generate/luxon";
 import zhCN from "@rc-component/picker/locale/zh_CN";
 import type { PanelMode } from "@rc-component/picker/interface";
@@ -34,6 +33,8 @@ import {
   PopoverContent,
   PopoverTrigger,
 } from "@/components/ui/popover";
+import { DeferredSection, LoadFailure } from "./LazySection";
+import { DatePanel, preloadDatePanel } from "./datePickerPanel";
 import "./date-picker.css";
 
 const zone = "Asia/Shanghai";
@@ -137,42 +138,46 @@ export function CalendarPanel({
 }) {
   const selected = DateTime.fromISO(value, { zone });
   return (
-    <div onKeyDown={navigateGrid}>
-      <PickerPanel<DateTime>
-        {...calendarPanelProps}
-        tabIndex={-1}
-        value={selected}
-        pickerValue={selected}
-        mode={mode}
-        onPanelChange={(_, next) => onModeChange(next)}
-        onSelect={() => {
-          if (mode === "date") onSelectDay();
-        }}
-        onPickerValueChange={(date) =>
-          onChange(date.toFormat(valueFormats.date))
-        }
-        cellRender={(date, info) => {
-          if (!DateTime.isDateTime(date)) return info.originNode;
-          if (info.type !== "date")
-            return <button type="button">{info.originNode}</button>;
-          const iso = date.toFormat(valueFormats.date);
-          const { note, content } = renderDay(iso);
-          return (
-            <button
-              type="button"
-              aria-label={date.toFormat("yyyy年M月d日")}
-              aria-description={note || undefined}
-              title={note || undefined}
-              aria-pressed={iso === value}
-              tabIndex={iso === value ? 0 : -1}
-            >
-              <span>{date.day}</span>
-              {content}
-            </button>
-          );
-        }}
-      />
-    </div>
+    <DatePanel>
+      {(PickerPanel) => (
+        <div onKeyDown={navigateGrid}>
+          <PickerPanel
+            {...calendarPanelProps}
+            tabIndex={-1}
+            value={selected}
+            pickerValue={selected}
+            mode={mode}
+            onPanelChange={(_, next) => onModeChange(next)}
+            onSelect={() => {
+              if (mode === "date") onSelectDay();
+            }}
+            onPickerValueChange={(date) =>
+              onChange(date.toFormat(valueFormats.date))
+            }
+            cellRender={(date, info) => {
+              if (!DateTime.isDateTime(date)) return info.originNode;
+              if (info.type !== "date")
+                return <button type="button">{info.originNode}</button>;
+              const iso = date.toFormat(valueFormats.date);
+              const { note, content } = renderDay(iso);
+              return (
+                <button
+                  type="button"
+                  aria-label={date.toFormat("yyyy年M月d日")}
+                  aria-description={note || undefined}
+                  title={note || undefined}
+                  aria-pressed={iso === value}
+                  tabIndex={iso === value ? 0 : -1}
+                >
+                  <span>{date.day}</span>
+                  {content}
+                </button>
+              );
+            }}
+          />
+        </div>
+      )}
+    </DatePanel>
   );
 }
 
@@ -204,7 +209,8 @@ export default function DatePicker({
   );
   const input = useRef<HTMLInputElement>(null);
   const popup = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState<"input" | "panel" | false>(false);
+  // 首次打开才加载面板。关闭后保留弹层组件，让它完成退场和焦点恢复。
+  const [open, setOpen] = useState<"input" | "panel" | false>();
   const [draft, setDraft] = useState<{ value: string; text: string }>();
   const text =
     draft?.value === value
@@ -270,6 +276,8 @@ export default function DatePicker({
     <Popover open={Boolean(open) && !disabled} onOpenChange={togglePanel}>
       {button || timeOnly ? (
         <PopoverTrigger
+          onPointerEnter={preloadDatePanel}
+          onFocus={preloadDatePanel}
           id={id}
           disabled={disabled}
           aria-label={`选择${label}，当前为 ${value}`}
@@ -340,6 +348,8 @@ export default function DatePicker({
             />
             <InputGroupAddon align="inline-end">
               <PopoverTrigger
+                onPointerEnter={preloadDatePanel}
+                onFocus={preloadDatePanel}
                 render={
                   <InputGroupButton
                     size="icon-xs"
@@ -354,91 +364,116 @@ export default function DatePicker({
           </InputGroup>
         </Field>
       )}
-      <PopoverContent
-        ref={popup}
-        align={hasTime ? "end" : "center"}
-        className="date-picker-popup max-h-(--available-height) w-fit max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto rounded-(--radius-menu) p-(--spacing-picker-inset)"
-        aria-label={label}
-        initialFocus={open === "panel" ? focusTarget : false}
-        onKeyDown={navigateGrid}
-      >
-        <PickerPanel<DateTime>
-          tabIndex={-1}
-          {...calendarPanelProps}
-          picker={picker}
-          value={selected}
-          minDate={start}
-          maxDate={end}
-          disabledDate={disabledDate}
-          showTime={type === "datetime" ? timeOptions : undefined}
-          showSecond={false}
-          onPanelChange={(_, next) => setMode(next)}
-          onSelect={(date) => {
-            if (mode === picker) choose(date.toFormat(valueFormats[type]));
-          }}
-          cellRender={(date, info) => {
-            if (!DateTime.isDateTime(date)) return info.originNode;
-            const note =
-              info.type === "date"
-                ? dayNote?.(date.toFormat(valueFormats.date))
-                : undefined;
-            return (
-              <button
-                type="button"
-                aria-label={
-                  info.type === "date"
-                    ? date.toFormat("yyyy年M月d日")
-                    : undefined
-                }
-                aria-description={note}
-                title={note}
-                className={note ? "date-picker-noted" : undefined}
-                tabIndex={-1}
-                disabled={disabledDate(date, info)}
+      {open !== undefined && (
+        <DeferredSection
+          fallback={
+            <PopoverContent
+              key="loading"
+              align={hasTime ? "end" : "center"}
+              initialFocus={false}
+              aria-label={label}
+            >
+              <span role="status">正在加载{label}…</span>
+            </PopoverContent>
+          }
+          failure={
+            <PopoverContent aria-label={label}>
+              <LoadFailure compact />
+            </PopoverContent>
+          }
+        >
+          <DatePanel>
+            {(PickerPanel) => (
+              <PopoverContent
+                ref={popup}
+                align={hasTime ? "end" : "center"}
+                className="date-picker-popup max-h-(--available-height) w-fit max-w-[calc(100vw-2rem)] gap-2 overflow-y-auto rounded-(--radius-menu) p-(--spacing-picker-inset)"
+                aria-label={label}
+                initialFocus={open === "panel" ? focusTarget : false}
+                onKeyDown={navigateGrid}
               >
-                {info.originNode}
-              </button>
-            );
-          }}
-        />
-        <div className="flex justify-end gap-1 border-t border-border pt-2">
-          {hasTime ? (
-            <Button
-              type="button"
-              size="sm"
-              className="rounded-(--radius-picker-item)"
-              onClick={() => setOpen(false)}
-            >
-              完成
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="flex-1 rounded-(--radius-picker-item)"
-              disabled={!inRange(shortcut, min, max)}
-              onClick={() => choose(shortcut)}
-            >
-              {type === "month" ? "本月" : "今天"}
-            </Button>
-          )}
-          {panelAction && (
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              className="flex-1"
-              onClick={() => {
-                setOpen(false);
-                panelAction.onClick();
-              }}
-            >
-              {panelAction.label}
-            </Button>
-          )}
-        </div>
-      </PopoverContent>
+                <PickerPanel
+                  tabIndex={-1}
+                  {...calendarPanelProps}
+                  picker={picker}
+                  value={selected}
+                  minDate={start}
+                  maxDate={end}
+                  disabledDate={disabledDate}
+                  showTime={type === "datetime" ? timeOptions : undefined}
+                  showSecond={false}
+                  onPanelChange={(_, next) => setMode(next)}
+                  onSelect={(date) => {
+                    if (mode === picker)
+                      choose(date.toFormat(valueFormats[type]));
+                  }}
+                  cellRender={(date, info) => {
+                    if (!DateTime.isDateTime(date)) return info.originNode;
+                    const note =
+                      info.type === "date"
+                        ? dayNote?.(date.toFormat(valueFormats.date))
+                        : undefined;
+                    return (
+                      <button
+                        type="button"
+                        aria-label={
+                          info.type === "date"
+                            ? date.toFormat("yyyy年M月d日")
+                            : undefined
+                        }
+                        aria-description={note}
+                        title={note}
+                        className={note ? "date-picker-noted" : undefined}
+                        tabIndex={-1}
+                        disabled={disabledDate(date, info)}
+                      >
+                        {info.originNode}
+                      </button>
+                    );
+                  }}
+                />
+                <div className="flex justify-end gap-1 border-t border-border pt-2">
+                  {hasTime ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      className="rounded-(--radius-picker-item)"
+                      onClick={() => setOpen(false)}
+                    >
+                      完成
+                    </Button>
+                  ) : (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="flex-1 rounded-(--radius-picker-item)"
+                      disabled={!inRange(shortcut, min, max)}
+                      onClick={() => choose(shortcut)}
+                    >
+                      {type === "month" ? "本月" : "今天"}
+                    </Button>
+                  )}
+                  {panelAction && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => {
+                        setOpen(false);
+                        panelAction.onClick();
+                      }}
+                    >
+                      {panelAction.label}
+                    </Button>
+                  )}
+                </div>
+              </PopoverContent>
+            )}
+          </DatePanel>
+        </DeferredSection>
+      )}
     </Popover>
   );
 }

@@ -11,7 +11,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { Bell, LoaderCircle, X } from "lucide-react";
-import { lazy, Suspense, useId, useState } from "react";
+import { useId, useState } from "react";
 import {
   DEFAULT_TASK_IMPORTANCE,
   PLAN_BUCKETS,
@@ -21,15 +21,14 @@ import {
 } from "../../shared/contracts";
 import type { Bucket, Task } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
-import DatePicker from "./DatePicker";
+import LazyDatePicker from "./LazyDatePicker";
 import type { TaskTagDraft } from "./TaskTagDialog";
 import TaskTagPicker from "./TaskTagPicker";
 import TaskImportancePicker from "./TaskImportancePicker";
 import { joinTaskMarkdown, splitTaskMarkdown } from "./taskMarkdown";
+import LazyMarkdownEditor from "./LazyMarkdownEditor";
 import "./mascot-diary.css";
 import "./task-editor.css";
-
-const DiaryMarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 
 type TaskInput = Pick<
   Task,
@@ -196,23 +195,15 @@ export default function TaskEditor({
             onSaveTag={saveTag}
           />
           <div className="diary-dialog-body">
-            <Suspense
-              fallback={
-                <p className="mascot-diary-status" role="status">
-                  正在打开编辑器…
-                </p>
-              }
-            >
-              <DiaryMarkdownEditor
-                markdown={initialMarkdown}
-                label="计划"
-                placeholder="第一行写计划标题，下一行写正文…"
-                placeholderMode="doc"
-                readOnly={busy || saving}
-                dialog={dialog}
-                onChange={setMarkdown}
-              />
-            </Suspense>
+            <LazyMarkdownEditor
+              markdown={initialMarkdown}
+              label="计划"
+              placeholder="第一行写计划标题，下一行写正文…"
+              placeholderMode="doc"
+              readOnly={busy || saving}
+              dialog={dialog}
+              onChange={setMarkdown}
+            />
           </div>
           <div
             className="diary-dialog-controls task-editor-controls"
@@ -258,7 +249,7 @@ export default function TaskEditor({
                 </Label>
                 {hasReminder && (
                   <FieldGroup className="gap-4">
-                    <DatePicker
+                    <LazyDatePicker
                       type="datetime"
                       label="提醒时间"
                       value={reminder}

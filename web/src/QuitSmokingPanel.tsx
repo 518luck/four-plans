@@ -1,5 +1,4 @@
 import PageLoading from "./PageLoading";
-import { preload } from "react-dom";
 import NumberFlow from "@number-flow/react";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { timeLabel } from "./dateLabels";
@@ -69,11 +68,10 @@ import {
   type QuitState,
 } from "./api";
 import QuitAdviceCard from "./QuitAdviceCard";
-import DatePicker from "./DatePicker";
+import LazyDatePicker from "./LazyDatePicker";
 import QuitCoachPanel from "./QuitCoachPanel";
 import type { QuitView } from "./SidebarQuickRail";
 import QuitLungDemo from "./QuitLungDemo";
-import lungPoster from "./assets/quit-lung.avif";
 import QuitWarningGallery, {
   preloadCurrentGallery,
 } from "./QuitWarningGallery";
@@ -448,10 +446,7 @@ export default function QuitSmokingPanel({
   }, []);
 
   // 只在追踪页与个人记录并行加载。演示组件负责处理 WebGL 和脚本加载失败。
-  if (showTracking && loading) {
-    preload(lungPoster, { as: "image", fetchPriority: "high" });
-    preloadCurrentGallery();
-  }
+  if (showTracking && loading) preloadCurrentGallery();
   useEffect(() => {
     if (showTracking && loading) void import("./quitLungScene").catch(() => {});
   }, [showTracking, loading]);
@@ -760,7 +755,7 @@ export default function QuitSmokingPanel({
         </div>
         {startPreset === "custom" && (
           <div className="quit-inline-datetime">
-            <DatePicker
+            <LazyDatePicker
               type="datetime"
               label="自定义开始戒烟时间"
               hideLabel
@@ -957,7 +952,7 @@ export default function QuitSmokingPanel({
           </span>
           {useCustomEventTime ? (
             <div className="quit-inline-datetime">
-              <DatePicker
+              <LazyDatePicker
                 type="datetime"
                 label="事件发生时间"
                 hideLabel

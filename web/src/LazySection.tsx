@@ -1,4 +1,4 @@
-import { Component, Suspense, type ReactNode } from "react";
+import { Component, Suspense, useDeferredValue, type ReactNode } from "react";
 import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Empty, EmptyDescription, EmptyHeader } from "@/components/ui/empty";
@@ -61,4 +61,14 @@ export default class LazySection extends Component<Props> {
     if (this.state.failed) return failure ?? <LoadFailure />;
     return <Suspense fallback={fallback}>{children}</Suspense>;
   }
+}
+
+// 先显示加载提示，脚本就绪后立即展示内容。仅首次挂载时推迟渲染。
+export function DeferredSection({ children, fallback, failure }: Props) {
+  const ready = useDeferredValue(true, false);
+  return (
+    <LazySection fallback={fallback} failure={failure}>
+      {ready ? children : fallback}
+    </LazySection>
+  );
 }

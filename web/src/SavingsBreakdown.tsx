@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button";
 import type { SavingsEntry } from "../../shared/contracts";
 import SavingsFlowIcon from "./SavingsFlowIcon";
 import { CategoryIcon } from "./SavingsQuickEntry";
-import LazySection from "./LazySection";
+import { DeferredSection } from "./LazySection";
 import {
   categoryRanking,
   money,
@@ -102,7 +102,7 @@ function CategoryChart({
       {current ? (
         <div className="ledger-chart-body">
           <div className="ledger-donut">
-            <LazySection
+            <DeferredSection
               fallback={<div className="ledger-ring-placeholder" />}
               failure={<div className="ledger-ring-placeholder" />}
             >
@@ -113,7 +113,7 @@ function CategoryChart({
                 onPreview={setHover}
                 onPick={(index) => onPick(rows[index].name)}
               />
-            </LazySection>
+            </DeferredSection>
             <div className="ledger-ring-label" aria-hidden="true">
               {single ? (
                 <CategoryIcon category={current.name} />

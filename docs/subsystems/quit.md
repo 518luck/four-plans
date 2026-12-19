@@ -15,11 +15,13 @@
 
 ## 肺部演示与图集
 
+窄屏上方的劝告在[加载与显示正文时](../../web/src/quit-smoking.css)都保留两到三行高度，减少下方插图和表单的移动。较长的正文仍能自动换行。
+
 [肺部演示](../../web/src/QuitLungDemo.tsx)只出现在追踪页。它按需加载 [Three.js 肺叶与气管模型](../../web/src/quitLungScene.ts)，按[演示进度](../../web/src/quitLungTimeline.ts)依次展示吸烟前、持续吸烟和戒烟后，每 16 秒循环一次。手动定位到末尾会暂停，点击播放从头开始。血管纹理随肺叶起伏，模型以组织表面的暗斑和呼吸幅度示意变化，戒烟后保留部分受损痕迹。背景、文字和进度条沿用当前主题。演示不读写个人记录，也不跟随图集轮换。文案参考 [CDC 戒烟益处](https://www.cdc.gov/tobacco/about/benefits-of-quitting.html)和 [NHS 慢阻肺说明](https://www.nhs.uk/conditions/chronic-obstructive-pulmonary-disease-copd/)。
 
 各阶段的提示和短文随演示进度切换。展开短文会暂停，收起后由用户继续播放。拖动、跳转或重新播放会收起短文。WebGL 不可用时保留阶段按钮和阅读入口。资料还包括 [NHLBI 呼吸系统](https://www.nhlbi.nih.gov/health/lungs/respiratory-system)、[美国肺脏协会气道黏液说明](https://www.lung.org/lung-health-diseases/warning-signs-of-lung-disease/mucus)、[Smokefree 应对烟瘾](https://smokefree.gov/challenges-when-quitting/cravings-triggers/how-manage-cravings)和[复吸后重新开始](https://smokefree.gov/challenges-when-quitting/stick-with-it/get-back-on-track)。
 
-[App](../../web/src/App.tsx) 用 `DeferredPage` 切换到戒烟面板，点击导航时就开始加载页面脚本。仅在「戒烟追踪」与个人记录并行加载当前分类的首排缩略图、[肺部首帧](../../web/src/assets/quit-lung.avif)和 3D 模块。首帧取自 `createLungScene` 在进度 0 的正面画面，透明画布为 648 × 624，保持相机取景比例。模型完成绘制后接替首帧。登录、其他页面和直接访问「回访记录」不加载这些图片。
+进入「戒烟追踪」时，[App](../../web/src/App.tsx) 同时请求页面脚本和[肺部首帧](../../web/src/assets/quit-lung.avif)。面板再并行加载个人记录、当前分类的首排缩略图和 3D 模块。首帧取自 `createLungScene` 在进度 0 的正面画面，透明画布为 648 × 624，保持相机取景比例。模型完成绘制后接替首帧。登录、其他页面和直接访问「回访记录」不加载这些图片。
 
 [图集](../../web/src/QuitWarningGallery.tsx)按分类读取[批次缓存](../../web/src/quitWarningCache.ts)。没有缓存时先显示四张站内图片，按真实档案编号排除这四张，再从[图库接口](../../cloudflare/src/quitWarnings.ts)补齐到八张，保留已显示的卡片和滚动位置。之后仍从 Wikimedia 随机选图，五分钟内可复用上次的批次。每分钟轮换分类，剩余半分钟时预取下一类的清单和前几张缩略图。手动切换与预取共用请求。清单加载失败时保留已有卡片。
 

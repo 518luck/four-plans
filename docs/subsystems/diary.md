@@ -1,6 +1,6 @@
 # 个人日记与多云日记
 
-[DiaryPage](../../web/src/DiaryPage.tsx) 复用 `useDiaryNote` 管理读取、草稿和保存。个人日记使用 [Markdown 编辑器](../../web/src/DiaryMarkdownEditor.tsx)，多云日记使用纯文本输入框。[Worker 路由](../../cloudflare/src/index.ts) 分开存储两类日记，日期均不能晚于北京时间今天。
+[DiaryPage](../../web/src/DiaryPage.tsx) 复用 `useDiaryNote` 管理读取、草稿和保存。个人日记使用 [Markdown 编辑器](../../web/src/DiaryMarkdownEditor.tsx)，多云日记使用纯文本输入框。浏览卡片和预览时不下载正文编辑器。打开已有个人日记时，正文和[编辑器脚本](../../web/src/LazyMarkdownEditor.tsx)并行加载。弹窗先聚焦容器，避免自动聚焦日期按钮而提前下载日历面板。[Worker 路由](../../cloudflare/src/index.ts) 分开存储两类日记，日期均不能晚于北京时间今天。
 
 | 行为 | 个人日记                                                                  | 多云日记                                                               |
 | ---- | ------------------------------------------------------------------------- | ---------------------------------------------------------------------- |

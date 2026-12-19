@@ -6,16 +6,7 @@
 /quit-thumbnails/*
   Cache-Control: public, max-age=31536000, immutable
 
-/assets/quit-lung-*
-  Cache-Control: public, max-age=31536000, immutable
-
-/assets/QuitSmokingPanel-*
-  Cache-Control: public, max-age=31536000, immutable
-
-/assets/quitLungScene-*
-  Cache-Control: public, max-age=31536000, immutable
-
-/assets/three.module-*
+/assets/*
   Cache-Control: public, max-age=31536000, immutable
 
 /pdfjs/pdf.min.mjs

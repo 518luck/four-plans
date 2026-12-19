@@ -1,7 +1,5 @@
-import { preload } from "react-dom";
-import type { Theme } from "./useThemePreferences";
 import PageLoading from "./PageLoading";
-import { useState, useEffect } from "react";
+import { lazy, useState, useEffect } from "react";
 import {
   HeartPulse,
   ChevronRight,
@@ -44,7 +42,7 @@ import {
   type HealthView,
 } from "./SidebarQuickRail";
 import HealthMap from "./HealthMap";
-import HealthReading from "./HealthReading";
+import { DeferredSection } from "./LazySection";
 import HealthReport from "./HealthReport";
 import Modal from "./Modal";
 import {
@@ -59,6 +57,9 @@ import {
   weekOverview,
   type HealthKind,
 } from "./health";
+
+const loadReading = () => import("./HealthReading");
+const HealthReading = lazy(loadReading);
 
 const cards: Record<HealthKind, [LucideIcon, string, string]> = {
   sleep: [MoonStar, "睡眠", "记下入睡和醒来时间，看看睡了多久。"],
@@ -260,29 +261,19 @@ function HealthCards({
 }
 
 export default function HealthPage({
-  theme,
   view,
   onNavigate,
   onUnauthorized,
   onNotify,
 }: {
-  theme: Theme;
   view: HealthView;
   onNavigate: (view: HealthView) => void;
   onUnauthorized: () => void;
   onNotify: (message: string, error?: boolean) => void;
 }) {
-  // Start CSS backgrounds alongside the request for health records.
-  if (view === "health") {
-    const groups =
-      theme === "dark"
-        ? new URL("./assets/health-groups-dark.webp", import.meta.url)
-        : new URL("./assets/health-groups.webp", import.meta.url);
-    preload(groups.href, { as: "image" });
-    preload(new URL("./assets/health-sleep.webp", import.meta.url).href, {
-      as: "image",
-    });
-  }
+  useEffect(() => {
+    if (view === "health") void loadReading().catch(() => {});
+  }, [view]);
   const [daily, setDaily] = useState(readDaily);
   const group = healthNavigation.find(([key]) => key === view)![1];
   const [settings, setSettings] = useState(false);
@@ -433,7 +424,11 @@ export default function HealthPage({
               </div>
             </CollapsibleContent>
           </Collapsible>
-          <HealthReading today={today} onUnauthorized={onUnauthorized} />
+          <DeferredSection
+            fallback={<PageLoading>正在打开健康知识库…</PageLoading>}
+          >
+            <HealthReading today={today} onUnauthorized={onUnauthorized} />
+          </DeferredSection>
         </>
       ) : current ? (
         <>

@@ -4,7 +4,7 @@ import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import SelectField from "./SelectField";
 import { RECURRING_MAX_DAYS } from "../../shared/contracts";
-import DatePicker from "./DatePicker";
+import LazyDatePicker from "./LazyDatePicker";
 
 const durationModes = [
   { value: "days", label: "坚持多少天" },
@@ -76,7 +76,7 @@ export default function RecurringScheduleFields({
 
   return (
     <FieldGroup className={className}>
-      <DatePicker
+      <LazyDatePicker
         label="开始日期"
         min={minStart}
         disabled={busy || lockStart}
@@ -109,7 +109,7 @@ export default function RecurringScheduleFields({
           />
         </Field>
       ) : (
-        <DatePicker
+        <LazyDatePicker
           label="截止日期"
           min={schedule.start}
           max={schedule.latestEnd}

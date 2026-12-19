@@ -1,3 +1,4 @@
+import { preload } from "react-dom";
 import WorkspaceContent from "./WorkspaceContent";
 import PageLoading, { BrandMark } from "./PageLoading";
 import NumberFlow from "@number-flow/react";
@@ -35,7 +36,6 @@ import { Input } from "@/components/ui/input";
 import {
   useCallback,
   lazy,
-  useDeferredValue,
   useEffect,
   useRef,
   useState,
@@ -114,7 +114,8 @@ import SidebarWidget, {
   type SidebarWidgetId,
 } from "./SidebarWidget";
 import Modal from "./Modal";
-import LazySection, { LoadFailure } from "./LazySection";
+import { preloadMarkdownEditor } from "./LazyMarkdownEditor";
+import { DeferredSection, LoadFailure } from "./LazySection";
 import { BoardUpdates } from "./boardUpdates";
 import TaskRow from "./TaskRow";
 import { useTaskDrag } from "./useTaskDrag";
@@ -177,7 +178,7 @@ const MascotSettingsPanel = lazy(() => import("./MascotSettingsPanel"));
 const PlanReviewPanel = lazy(() => import("./PlanReviewPanel"));
 const RecurringPanel = lazy(() => import("./RecurringPanel"));
 function loadTaskEditor() {
-  void import("./DiaryMarkdownEditor").catch(() => {});
+  preloadMarkdownEditor();
   return import("./TaskEditor");
 }
 const TaskEditor = lazy(loadTaskEditor);
@@ -194,21 +195,6 @@ const SceneryLibrary = lazy(() => import("./life-map/SceneryLibrary"));
 const LifeMapPage = lazy(() => import("./LifeMapPage"));
 const SettingsPage = lazy(() => import("./SettingsPage"));
 const AiChatPage = lazy(() => import("./AiChatPage"));
-
-function DeferredPage({
-  children,
-  fallback,
-}: {
-  children: ReactNode;
-  fallback: ReactNode;
-}) {
-  // Commit navigation first so a fast import needn't wait for Suspense to
-  // retire a newly mounted fallback. Only defer the first render of the page.
-  const ready = useDeferredValue(true, false);
-  return (
-    <LazySection fallback={fallback}>{ready ? children : fallback}</LazySection>
-  );
-}
 
 function ThemeToggle({
   mode,
@@ -1144,6 +1130,19 @@ export default function App() {
       </>
     );
 
+  // 首屏插图与页面脚本并行下载。其余图片由对应页面按需请求。
+  if (view === "health") {
+    const groups =
+      theme === "dark"
+        ? new URL("./assets/health-groups-dark.avif", import.meta.url)
+        : new URL("./assets/health-groups.avif", import.meta.url);
+    preload(groups.href, { as: "image", fetchPriority: "high" });
+  }
+  if (view === "quit") {
+    const poster = new URL("./assets/quit-lung.avif", import.meta.url);
+    preload(poster.href, { as: "image", fetchPriority: "high" });
+  }
+
   function movePlans(items: ReviewPlan[], toShelf: boolean) {
     return mutate(
       () => moveReviewPlans(items, toShelf),
@@ -1438,7 +1437,7 @@ export default function App() {
             </nav>
           )}
           {view === "chat" && (
-            <LazySection fallback={pageLoading}>
+            <DeferredSection fallback={pageLoading}>
               <AiChatPage
                 config={mascotSettings}
                 mascotName={mascotAppearance.name}
@@ -1447,7 +1446,7 @@ export default function App() {
                 onDestinationOpened={() => setChatDestination(null)}
                 onReloadBoard={() => void loadBoard()}
                 assistantSettings={(voiceProviderId, onManageRoles) => (
-                  <LazySection
+                  <DeferredSection
                     fallback={<PageLoading>正在打开助手配置…</PageLoading>}
                   >
                     <MascotSettingsPanel
@@ -1461,19 +1460,19 @@ export default function App() {
                       theme={theme}
                       config={mascotSettings}
                     />
-                  </LazySection>
+                  </DeferredSection>
                 )}
                 onOpenOverview={resetView}
                 onOpenProviders={() => openSettingsSection("llm-providers")}
                 onMascotChange={updateAiChatMascot}
                 onUnauthorized={handleSessionExpired}
               />
-            </LazySection>
+            </DeferredSection>
           )}
           <WorkspaceContent hidden={view === "chat"}>
             {personalDiaryOpened && (
               <div className="personal-diary-wrap" hidden={view !== "diary"}>
-                <LazySection fallback={pageLoading}>
+                <DeferredSection fallback={pageLoading}>
                   <DiaryPage
                     kind="personal"
                     actionsContainer={view === "diary" ? pageActions : null}
@@ -1481,28 +1480,28 @@ export default function App() {
                     active={view === "diary"}
                     onUnauthorized={handleSessionExpired}
                   />
-                </LazySection>
+                </DeferredSection>
               </div>
             )}
             {view === "diary" || view === "chat" ? null : view === "blog" ? (
-              <LazySection key="blog" fallback={pageLoading}>
+              <DeferredSection key="blog" fallback={pageLoading}>
                 <BlogPage
                   actionsContainer={pageActions}
                   navigationContainer={pageNavigation}
                   onUnauthorized={handleSessionExpired}
                 />
-              </LazySection>
+              </DeferredSection>
             ) : view === "recurring" ? (
-              <LazySection key="recurring" fallback={pageLoading}>
+              <DeferredSection key="recurring" fallback={pageLoading}>
                 <RecurringPanel
                   plans={board?.recurringPlans}
                   recurringDate={board?.recurringDate ?? anchor}
                   loading={sync === "loading"}
                   {...recurringActions}
                 />
-              </LazySection>
+              </DeferredSection>
             ) : view === "statistics" ? (
-              <LazySection key="statistics" fallback={pageLoading}>
+              <DeferredSection key="statistics" fallback={pageLoading}>
                 <StatisticsPanel
                   ref={refreshStatistics}
                   statistics={board?.statistics}
@@ -1511,9 +1510,9 @@ export default function App() {
                   onRetry={() => void loadBoard()}
                   onOpenToday={() => navigate("board")}
                 />
-              </LazySection>
+              </DeferredSection>
             ) : view === "review" ? (
-              <LazySection key="review" fallback={pageLoading}>
+              <DeferredSection key="review" fallback={pageLoading}>
                 <PlanReviewPanel
                   board={currentBoard}
                   offline={sync === "offline"}
@@ -1556,9 +1555,9 @@ export default function App() {
                   }
                   recurringActions={recurringActions}
                 />
-              </LazySection>
+              </DeferredSection>
             ) : view === "tags" ? (
-              <LazySection key="tags" fallback={pageLoading}>
+              <DeferredSection key="tags" fallback={pageLoading}>
                 <TaskTagManagement
                   tags={board?.taskTags}
                   relations={board?.taskTagRelations}
@@ -1577,7 +1576,7 @@ export default function App() {
                     )
                   }
                 />
-              </LazySection>
+              </DeferredSection>
             ) : view === "life-map" ||
               view === "life-map-places" ||
               view === "life-map-calendar" ||
@@ -1585,7 +1584,7 @@ export default function App() {
               <>
                 {(view !== "life-map-assets" || mapOpened) && (
                   <div hidden={view === "life-map-assets"}>
-                    <LazySection fallback={pageLoading}>
+                    <DeferredSection fallback={pageLoading}>
                       <LifeMapPage
                         showingPlaces={view === "life-map-places"}
                         showingCalendar={view === "life-map-calendar"}
@@ -1596,40 +1595,39 @@ export default function App() {
                         onUnauthorized={handleSessionExpired}
                         onNotify={notify}
                       />
-                    </LazySection>
+                    </DeferredSection>
                   </div>
                 )}
                 {view === "life-map-assets" && (
-                  <DeferredPage fallback={pageLoading}>
+                  <DeferredSection fallback={pageLoading}>
                     <SceneryLibrary
                       username={session.user.username}
                       dark={theme === "dark"}
                       onNotify={notify}
                     />
-                  </DeferredPage>
+                  </DeferredSection>
                 )}
               </>
             ) : isHealthView(view) ? (
-              <DeferredPage key="health" fallback={pageLoading}>
+              <DeferredSection key="health" fallback={pageLoading}>
                 <HealthPage
-                  theme={theme}
                   view={view}
                   onNavigate={navigate}
                   onUnauthorized={handleSessionExpired}
                   onNotify={notify}
                 />
-              </DeferredPage>
+              </DeferredSection>
             ) : inSavings ? (
-              <LazySection key="savings" fallback={pageLoading}>
+              <DeferredSection key="savings" fallback={pageLoading}>
                 <SavingsPage
                   view={view}
                   onNavigate={navigate}
                   onUnauthorized={handleSessionExpired}
                   onNotify={notify}
                 />
-              </LazySection>
+              </DeferredSection>
             ) : isQuitView(view) ? (
-              <DeferredPage key="quit" fallback={pageLoading}>
+              <DeferredSection key="quit" fallback={pageLoading}>
                 <QuitSmokingPanel
                   view={view}
                   title={pageTitle}
@@ -1641,9 +1639,9 @@ export default function App() {
                   adviceConfigVersion={adviceConfigVersion}
                   onUnauthorized={handleSessionExpired}
                 />
-              </DeferredPage>
+              </DeferredSection>
             ) : view === "settings" ? (
-              <LazySection key="settings" fallback={pageLoading}>
+              <DeferredSection key="settings" fallback={pageLoading}>
                 <SettingsPage
                   user={session.user}
                   onProfileSaved={(user) =>
@@ -1680,7 +1678,7 @@ export default function App() {
                   onNotify={(msg, isError) => notify(msg, isError)}
                   onUnauthorized={handleSessionExpired}
                 />
-              </LazySection>
+              </DeferredSection>
             ) : !currentBoard && sync === "loading" ? (
               <PageLoading>正在读取计划…</PageLoading>
             ) : (
@@ -2014,7 +2012,7 @@ export default function App() {
         </div>
       )}
       {editor && (
-        <LazySection
+        <DeferredSection
           fallback={null}
           failure={
             <Modal title="计划编辑器加载失败" onClose={() => setEditor(null)}>
@@ -2061,7 +2059,7 @@ export default function App() {
               );
             }}
           />
-        </LazySection>
+        </DeferredSection>
       )}
       {remove && (
         <ConfirmDialog

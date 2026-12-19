@@ -1,5 +1,5 @@
 import { addDays, beijingDate } from "../../shared/planDates.mts";
-import { lazy, Suspense, useImperativeHandle, useState, type Ref } from "react";
+import { useImperativeHandle, useState, type Ref } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -10,9 +10,8 @@ import RecurringScheduleFields, {
   useRecurringSchedule,
 } from "./RecurringScheduleFields";
 import { joinTaskMarkdown, splitTaskMarkdown } from "./taskMarkdown";
+import LazyMarkdownEditor from "./LazyMarkdownEditor";
 import "./mascot-diary.css";
-
-const DiaryMarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 
 export default function RecurringPlanEditor({
   ref,
@@ -142,24 +141,16 @@ export default function RecurringPlanEditor({
         />
       )}
       <div className="diary-dialog-body">
-        <Suspense
-          fallback={
-            <p className="mascot-diary-status" role="status">
-              正在打开编辑器…
-            </p>
-          }
-        >
-          <DiaryMarkdownEditor
-            markdown={initialMarkdown}
-            label="持久计划"
-            placeholder="第一行写目标，下一行写备注…"
-            placeholderMode="doc"
-            readOnly={busy}
-            dialog={embedded ? embeddedDialog : dialog}
-            toolbarContainer={toolbarContainer}
-            onChange={setMarkdown}
-          />
-        </Suspense>
+        <LazyMarkdownEditor
+          markdown={initialMarkdown}
+          label="持久计划"
+          placeholder="第一行写目标，下一行写备注…"
+          placeholderMode="doc"
+          readOnly={busy}
+          dialog={embedded ? embeddedDialog : dialog}
+          toolbarContainer={toolbarContainer}
+          onChange={setMarkdown}
+        />
       </div>
       {(fromReview || validationError || saveFailed || showEndDate) && (
         <footer className="diary-dialog-footer flex flex-wrap items-center gap-2">

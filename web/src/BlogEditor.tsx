@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { CornerDownRight, History, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -10,9 +10,8 @@ import {
   type BlogPost,
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
-
-const BlogOutline = lazy(() => import("./BlogOutline"));
-const MarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
+import MarkdownEditor from "./DiaryMarkdownEditor";
+import BlogOutline from "./BlogOutline";
 
 export default function BlogEditor({
   post,
@@ -126,19 +125,17 @@ export default function BlogEditor({
           />
         </div>
         <div className="diary-dialog-body">
-          <Suspense fallback={null}>
-            <MarkdownEditor
-              markdown={initialMarkdown}
-              label="文章"
-              placeholder="写下你的理解、步骤或例子…"
-              readOnly={false}
-              dialog={container}
-              toolbarContainer={toolbar}
-              hideBlockHandle
-              onInitialized={onInitialized}
-              onChange={setContent}
-            />
-          </Suspense>
+          <MarkdownEditor
+            markdown={initialMarkdown}
+            label="文章"
+            placeholder="写下你的理解、步骤或例子…"
+            readOnly={false}
+            dialog={container}
+            toolbarContainer={toolbar}
+            hideBlockHandle
+            onInitialized={onInitialized}
+            onChange={setContent}
+          />
         </div>
         {actionsContainer &&
           createPortal(
@@ -182,11 +179,7 @@ export default function BlogEditor({
             actionsContainer,
           )}
       </form>
-      {container && (
-        <Suspense fallback={null}>
-          <BlogOutline form={container} markdown={content} />
-        </Suspense>
-      )}
+      {container && <BlogOutline form={container} markdown={content} />}
     </div>
   );
 }

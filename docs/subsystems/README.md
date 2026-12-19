@@ -22,6 +22,10 @@
 
 ## 按需加载
 
+[入口 HTML](../../web/index.html)在首屏绘制前读取本机主题和配色。[生产构建](../../web/vite.config.ts)合并多页共用的图标、基础控件和动画依赖，页面功能保留独立入口。[构建测试](../../web/test/static-loading.test.mjs)检查入口脚本数量、各页实际依赖与[静态资源缓存](../CLOUDFLARE.md#静态资源缓存)。
+
+切换页面时，[DeferredSection](../../web/src/LazySection.tsx) 先显示导航和加载提示，代码就绪后再展示内容。计划、持久计划和个人日记共用[按需加载的编辑器](../../web/src/LazyMarkdownEditor.tsx)。列表和预览无需下载正文编辑器。
+
 [页面与弹窗](../../web/src/App.tsx)用[局部错误边界](../../web/src/LazySection.tsx)隔离加载失败。页面加载或渲染失败时，在内容区居中显示四格标志、一句说明「它可能刚更新完，或者网络信号溜号了。」和「重新加载页面」，保留导航。首次打开时连接不上服务，也显示同一套提示和「重新加载页面」。四格的小眼睛每 3.8 秒一轮左右张望、眨眼，右上角的虚线块会探出半个身子并冒出一个问号；悬停按钮时眼睛往下看，按下时眨眼。开启「减少动态效果」后显示原来的静态四格标志。视口高度不超过 420px 时收起标志，优先显示操作按钮。计划编辑器和每日任务过期时间选择器使用紧凑提示，保留弹窗的关闭操作。多云气泡在富文本加载失败时显示原文。由用户决定何时重新加载页面，以免打断其他编辑。
 
 页面脚本和首批数据加载时共用[四格加载提示](../../web/src/PageLoading.tsx)。在内容区居中显示，保留导航和读屏状态。默认等待 150 毫秒再淡入图标，超过 1.2 秒再显示文字。开启「减少动态效果」后直接显示静态图标和文字。计划总览首次读取只显示一处提示，有数据时后台刷新保留看板。
@@ -66,8 +70,8 @@
 
 - 页内折叠区使用 [Collapsible](../../web/src/components/ui/collapsible.tsx)。面板负责按实际内容高度过渡，间距放在面板内部，避免开合时相邻内容跳动。需要保留编辑状态的内容可用 `keepMounted`。
 - 普通单选使用 [SelectField](../../web/src/SelectField.tsx)，分组选择使用 [Select](../../web/src/components/ui/select.tsx)。[操作菜单](../../web/src/components/ui/dropdown-menu.tsx)、[弹出面板](../../web/src/components/ui/popover.tsx)和[模型自动补全](../../web/src/LlmBindingFields.tsx)共享 [styles.css](../../web/src/styles.css) 的 `popup-motion`，由 Base UI 提供实际弹出方向和开合状态。
-- 日期、月份、日期时间和单独时分统一用 [DatePicker](../../web/src/DatePicker.tsx)，通过 `type` 切换 `date`、`month`、`datetime` 和 `time`。选择面板由 [RC Picker](https://github.com/react-component/picker) 提供，使用 Luxon 按北京时间处理，保留各表单的输入格式与日期范围。日记、人生地图标题旁的日期和单独时分用按钮触发同一弹层。人生地图通过 `dayNote` 标记小旗和节日，通过 `panelAction` 打开节日日历。常驻月历使用同一文件的 `CalendarPanel`，日期格可附加内容和读屏说明。颜色选择参照[标签编辑器](../../web/src/TaskTagDialog.tsx)的 `HexColorPicker`。
-- 在[攒钱](savings.md)和[日记](diary.md)中切换年份和月份，检查未来日期禁选、闰年二月、返回本月和编辑改期后的显示。新建持久计划后立即打开日期，正文加载完成时弹层应保持打开。手输无效日期和早于开始日期的截止日，确认无法提交。用 Alt + ↓ 打开面板，方向键移动，回车选择，Esc 仅收起最内层。
+- 日期、月份、日期时间和单独时分统一用 [DatePicker](../../web/src/DatePicker.tsx)，通过 `type` 切换 `date`、`month`、`datetime` 和 `time`。选择面板由 [RC Picker](https://github.com/react-component/picker) 提供，使用 Luxon 按北京时间处理，保留各表单的输入格式与日期范围。日记、人生地图标题旁的日期和单独时分用按钮触发同一弹层。人生地图通过 `dayNote` 标记小旗和节日，通过 `panelAction` 打开节日日历。常驻月历使用同一文件的 `CalendarPanel`，日期格可附加内容和读屏说明。弹窗或展开后才出现的日期字段使用 [LazyDatePicker](../../web/src/LazyDatePicker.tsx)。悬停或聚焦日期按钮、展开弹层时才请求[日历面板](../../web/src/datePickerPanel.ts)，节日日历直接并行加载面板和页面脚本。颜色选择参照[标签编辑器](../../web/src/TaskTagDialog.tsx)的 `HexColorPicker`。
+- 在[攒钱](savings.md)和[日记](diary.md)中切换年份和月份，检查未来日期禁选、闰年二月、返回本月和编辑改期后的显示。新建持久计划后立即聚焦日期输入框或打开日期面板，正文加载完成时焦点应留在输入框或面板内。手输无效日期和早于开始日期的截止日，确认无法提交。用 Alt + ↓ 打开面板，方向键移动，回车选择，Esc 仅收起最内层。
 - [下拉框测试](../../web/test/dropdowns.test.mjs)检查 JSX 中的原生下拉框和输入框的日期、时间、颜色选择类型。在 AI 聊天输入栏分别展开角色和模型菜单，确认选中项有标记，方向键可移动焦点，回车选中，Esc 关闭并保留原值。
 - 在[定时聊天和多云日记](scheduled-tasks.md)、[每日任务过期设置](../../web/src/RecurringCutoffSettings.tsx)中展开时间选择器。确认两列都能看到当前值，Tab 切换列，方向键移动焦点，回车选中。点「完成」或按 Esc 只收起时间弹层，单独保存表单后刷新，核对时分。
 - 在聊天侧栏连续切换「助手」，检查箭头和下方「更多」的位置。再从看板底部打开「更多输入选项」，在计划编辑器的「飞书提醒」内打开「提前提醒」，确认按 Esc 只关闭最内层。开启系统「减少动态效果」后重复操作，开合应立即完成。

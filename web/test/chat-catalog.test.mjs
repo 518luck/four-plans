@@ -23,20 +23,25 @@ test("catalog search matches any visible field and ignores case and surrounding 
   assert.equal(matchesCatalog(".*", ...tool), false);
 });
 
-test("更多默认显示系统操作分组和对应的四个横向标签，保留工具搜索", async (t) => {
+test("更多按入口选中工具或定时任务，展示相应分组、横向标签和搜索框", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
   });
   t.after(() => vite.close());
   const { default: More } = await vite.ssrLoadModule("/src/ChatMorePanel.tsx");
-  const html = renderToStaticMarkup(
-    createElement(More, {
-      visible: true,
-      config: { roles: [], settings: null },
-      schedule: { revision: 0 },
-    }),
-  );
+  function render(tab) {
+    return renderToStaticMarkup(
+      createElement(More, {
+        visible: true,
+        tab,
+        onTabChange: () => {},
+        config: { roles: [], settings: null },
+        schedule: { revision: 0 },
+      }),
+    );
+  }
+  const html = render("tools");
   const { document } = parseHTML(html);
   const lists = document.querySelectorAll('[role="tablist"]');
   assert.equal(lists.length, 1);
@@ -56,6 +61,15 @@ test("更多默认显示系统操作分组和对应的四个横向标签，保�
   assert.ok(document.querySelector('input[aria-label="搜索工具"]'));
   assert.match(html, /<h1[^>]*>内置工具<\/h1>/);
   assert.equal(html.match(/<h1\b/g)?.length, 1);
+
+  const schedule = parseHTML(render("schedule")).document;
+  const group = schedule.querySelector('[role="tablist"]');
+  assert.equal(group.getAttribute("aria-label"), "扩展与自动化");
+  assert.equal(
+    group.querySelector('[aria-selected="true"]').textContent.trim(),
+    "定时任务",
+  );
+  assert.ok(schedule.querySelector('input[aria-label="搜索定时任务"]'));
 });
 
 test("内置工具默认合并为一张表，表头下拉菜单筛选分类，搜索时保留工具类型和开关", async (t) => {

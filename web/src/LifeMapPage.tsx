@@ -1,5 +1,16 @@
 import PageLoading from "./PageLoading";
-import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  useEffect,
+  useEffectEvent,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
+import { DeferredSection, LoadFailure } from "./LazySection";
+import Modal from "./Modal";
+import { preloadDatePanel } from "./datePickerPanel";
 import { BookOpen, ChevronRight, Flag, Route } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -14,13 +25,46 @@ import {
 import { beijingDate } from "../../shared/planDates.mts";
 import { ApiError, request, jsonBody } from "./api";
 import { byDate, flagsByDay } from "./life-map/geometry";
-import { PlacesPage, PlaceDialog } from "./life-map/Places";
+import { PlacesPage } from "./life-map/Places";
 import { useAlmanac } from "./life-map/useAlmanac";
-import FestivalCalendar from "./life-map/FestivalCalendar";
-import MapCanvas from "./life-map/MapCanvas";
-import FlagDialog from "./life-map/FlagDialog";
 import type { FlagChanges } from "./life-map/FlagForm";
 import "./life-map/life-map.css";
+
+const loadCalendar = () => import("./life-map/FestivalCalendar");
+const loadCanvas = () => import("./life-map/MapCanvas");
+const FestivalCalendar = lazy(loadCalendar);
+const MapCanvas = lazy(loadCanvas);
+const PlaceDialog = lazy(() => import("./life-map/PlaceDialog"));
+const FlagDialog = lazy(() => import("./life-map/FlagDialog"));
+
+function MapDialog({
+  title,
+  onClose,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <DeferredSection
+      fallback={
+        <Modal title={title} onClose={onClose}>
+          <span role="status" className="p-6">
+            正在加载…
+          </span>
+        </Modal>
+      }
+      failure={
+        <Modal title={title} onClose={onClose}>
+          <LoadFailure compact />
+        </Modal>
+      }
+    >
+      {children}
+    </DeferredSection>
+  );
+}
 
 type Props = {
   showingPlaces: boolean;
@@ -47,6 +91,18 @@ export default function LifeMapPage({
   onUnauthorized,
   onNotify,
 }: Props) {
+  const showingMap = !showingCalendar && !showingPlaces;
+  const [openedMap, setOpenedMap] = useState(showingMap);
+  // 首次直接进地点和日历时不挂载画卷。看过画卷后保留位置和缩放。
+  useEffect(() => {
+    if (showingMap) {
+      setOpenedMap(true);
+      void loadCanvas().catch(() => {});
+    } else if (showingCalendar) {
+      preloadDatePanel();
+      void loadCalendar().catch(() => {});
+    }
+  }, [showingMap, showingCalendar]);
   const [editingPlace, editPlace] = useState<LifeMapPlace | "new" | null>(null);
   const calendar = useAlmanac(onUnauthorized);
   const [calendarDay, setCalendarDay] = useState<string>();
@@ -203,20 +259,24 @@ export default function LifeMapPage({
     <section className="life-map" aria-label="人生地图">
       {readError}
       {showingCalendar && (
-        <FestivalCalendar
-          calendar={calendar}
-          day={calendarDay ?? beijingDate()}
-          onDayChange={setCalendarDay}
-          onDiarySaved={updateDiaryLinks}
-          days={days}
-          festivals={festivals}
-          dark={dark}
-          username={username}
-          onUnauthorized={onUnauthorized}
-          onReload={reload}
-          onChange={(next) => setMap({ ...map, festivals: next })}
-          onShow={(date) => showDay(date, true)}
-        />
+        <DeferredSection
+          fallback={<PageLoading>正在打开节日日历…</PageLoading>}
+        >
+          <FestivalCalendar
+            calendar={calendar}
+            day={calendarDay ?? beijingDate()}
+            onDayChange={setCalendarDay}
+            onDiarySaved={updateDiaryLinks}
+            days={days}
+            festivals={festivals}
+            dark={dark}
+            username={username}
+            onUnauthorized={onUnauthorized}
+            onReload={reload}
+            onChange={(next) => setMap({ ...map, festivals: next })}
+            onShow={(date) => showDay(date, true)}
+          />
+        </DeferredSection>
       )}
       {showingPlaces && (
         <PlacesPage
@@ -227,53 +287,64 @@ export default function LifeMapPage({
         />
       )}
       {editingPlace && (
-        <PlaceDialog
-          place={editingPlace === "new" ? null : editingPlace}
+        <MapDialog
+          title={editingPlace === "new" ? "添加地点" : "编辑地点"}
           onClose={() => editPlace(null)}
-          onReload={reload}
-          onUnauthorized={onUnauthorized}
-          onSaved={(saved) => {
-            const next = places.filter((p) => p !== editingPlace);
-            if (saved) next.push(saved);
-            next.sort(
-              (a, b) => b.startOn.localeCompare(a.startOn) || b.id - a.id,
-            );
-            setMap({ ...map, places: next });
-            editPlace(null);
-            onNotify(saved ? "地点已保存" : "地点已删除");
-          }}
-        />
+        >
+          <PlaceDialog
+            place={editingPlace === "new" ? null : editingPlace}
+            onClose={() => editPlace(null)}
+            onReload={reload}
+            onUnauthorized={onUnauthorized}
+            onSaved={(saved) => {
+              const next = places.filter((p) => p !== editingPlace);
+              if (saved) next.push(saved);
+              next.sort(
+                (a, b) => b.startOn.localeCompare(a.startOn) || b.id - a.id,
+              );
+              setMap({ ...map, places: next });
+              editPlace(null);
+              onNotify(saved ? "地点已保存" : "地点已删除");
+            }}
+          />
+        </MapDialog>
       )}
-      <div hidden={showingPlaces || showingCalendar}>
-        <MapCanvas
-          almanac={calendar.table}
-          jump={jump}
-          days={days}
-          onDateChange={(date, filter) => {
-            setFilterDay(filter ? date : null);
-            setCalendarDay(date ?? undefined);
-          }}
-          onCalendar={(day) => {
-            setCalendarDay(day);
-            setPlacing(null);
-            onNavigate("life-map-calendar");
-          }}
-          onPlaces={() => {
-            setPlacing(null);
-            onNavigate("life-map-places");
-          }}
-          onEditPlace={editPlace}
-          username={username}
-          key={username}
-          dark={dark}
-          map={map}
-          busy={busy}
-          placing={placing}
-          onSelect={select}
-          onNotify={onNotify}
-          onCancel={() => setPlacing(null)}
-          onPlace={place}
-        />
+      <div hidden={!showingMap}>
+        {(showingMap || openedMap) && (
+          <DeferredSection
+            fallback={<PageLoading>正在展开人生地图…</PageLoading>}
+          >
+            <MapCanvas
+              almanac={calendar.table}
+              jump={jump}
+              days={days}
+              onDateChange={(date, filter) => {
+                setFilterDay(filter ? date : null);
+                setCalendarDay(date ?? undefined);
+              }}
+              onCalendar={(day) => {
+                setCalendarDay(day);
+                setPlacing(null);
+                onNavigate("life-map-calendar");
+              }}
+              onPlaces={() => {
+                setPlacing(null);
+                onNavigate("life-map-places");
+              }}
+              onEditPlace={editPlace}
+              username={username}
+              key={username}
+              dark={dark}
+              map={map}
+              busy={busy}
+              placing={placing}
+              onSelect={select}
+              onNotify={onNotify}
+              onCancel={() => setPlacing(null)}
+              onPlace={place}
+            />
+          </DeferredSection>
+        )}
         {(flags.length > 0 || filterDay) && (
           <section className="map-stops" aria-label="我的足迹">
             <div className="flex flex-wrap items-center gap-2">
@@ -340,21 +411,26 @@ export default function LifeMapPage({
           </section>
         )}
         {target && (
-          <FlagDialog
-            target={target}
-            board={board}
-            onUnauthorized={onUnauthorized}
-            onSave={saveFlag}
-            onRemove={removeFlag}
-            onReload={reload}
-            onDiarySaved={updateDiaryLinks}
-            onMove={(flag) => {
-              select(null);
-              setPlacing(flag);
-            }}
+          <MapDialog
+            title={"id" in target ? "小旗详情" : "插一面小旗"}
             onClose={() => select(null)}
-            onNotify={onNotify}
-          />
+          >
+            <FlagDialog
+              target={target}
+              board={board}
+              onUnauthorized={onUnauthorized}
+              onSave={saveFlag}
+              onRemove={removeFlag}
+              onReload={reload}
+              onDiarySaved={updateDiaryLinks}
+              onMove={(flag) => {
+                select(null);
+                setPlacing(flag);
+              }}
+              onClose={() => select(null)}
+              onNotify={onNotify}
+            />
+          </MapDialog>
         )}
       </div>
     </section>

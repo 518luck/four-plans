@@ -1,5 +1,4 @@
-import LazySection, { LoadFailure } from "./LazySection";
-import { lazy, useId, useState, type FormEvent } from "react";
+import { useId, useState, type FormEvent } from "react";
 import { Settings2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
@@ -11,7 +10,7 @@ import {
   PopoverTitle,
   PopoverTrigger,
 } from "@/components/ui/popover";
-const DatePicker = lazy(() => import("./DatePicker"));
+import LazyDatePicker from "./LazyDatePicker";
 
 export default function RecurringCutoffSettings({
   cutoffTime,
@@ -67,19 +66,14 @@ export default function RecurringCutoffSettings({
           <FieldGroup className="gap-3">
             <Field data-disabled={disabled}>
               <FieldLabel htmlFor={id}>次日过期时间（北京时间）</FieldLabel>
-              <LazySection
-                fallback={<span role="status">正在加载时间…</span>}
-                failure={<LoadFailure compact />}
-              >
-                <DatePicker
-                  type="time"
-                  id={id}
-                  label="次日过期时间（北京时间）"
-                  value={time}
-                  disabled={disabled}
-                  onChange={setTime}
-                />
-              </LazySection>
+              <LazyDatePicker
+                type="time"
+                id={id}
+                label="次日过期时间（北京时间）"
+                value={time}
+                disabled={disabled}
+                onChange={setTime}
+              />
             </Field>
             <Button
               type="submit"

@@ -46,7 +46,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
   lazy,
-  Suspense,
   useEffect,
   useId,
   useLayoutEffect,
@@ -96,8 +95,9 @@ import ChatHistoryActions from "./ChatHistoryActions";
 import ChatSidebar from "./ChatSidebar";
 import SidebarTopAction from "./SidebarTopAction";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
-import DiaryPage from "./DiaryPage";
-import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
+import type { ChatMoreTab } from "./ChatMorePanel";
+import { DeferredSection, LoadFailure } from "./LazySection";
+import PageLoading from "./PageLoading";
 import { ChatMessageInput } from "./ChatMessageInput";
 import ChatModelSelect from "./ChatModelSelect";
 import { ChatContextMeter, TurnUsage } from "./ChatUsage";
@@ -111,6 +111,8 @@ import { useChatReply } from "./useChatReply";
 import type { MascotSettingsState } from "./useMascotSettings";
 import "./ai-chat.css";
 
+const DiaryPage = lazy(() => import("./DiaryPage"));
+const ChatMorePanel = lazy(() => import("./ChatMorePanel"));
 const TrajectoryView = lazy(() => import("./trajectory/TrajectoryView"));
 
 type HistoryAction =
@@ -302,7 +304,7 @@ export default function AiChatPage({
     observer.observe(el);
     return () => observer.disconnect();
   }, [traceVisible]);
-  const openMoreTab = useRef<(tab: ChatMoreTab) => void>(null);
+  const [moreTab, setMoreTab] = useState<ChatMoreTab>();
   const [viewingMascotRoles, setViewingMascotRoles] = useState(false);
   const [scheduledTaskId, setScheduledTaskId] = useState<string>();
   const [scheduleRevision, setScheduleRevision] = useState(0);
@@ -444,7 +446,7 @@ export default function AiChatPage({
     if (destination.section === "schedule") {
       setScheduledTaskId(destination.taskId);
       setScheduleRevision((n) => n + 1);
-      openMoreTab.current?.("schedule");
+      setMoreTab("schedule");
     } else if (destination.section !== "chat") setAssistantOpen(true);
     setVoiceProviderId(
       destination.section === "assistant-config"
@@ -536,8 +538,10 @@ export default function AiChatPage({
   }
 
   function openSection(next: ChatSection) {
-    if (next === "more" && section !== "more")
+    if (next === "more" && section !== "more") {
       setRoleSpace(section === "chat" ? "chat" : "mascot");
+      setMoreTab((current) => current ?? "tools");
+    }
     setSection(next);
     if (next !== "assistant-config") setVoiceProviderId(undefined);
     setDrawerOpen(false);
@@ -545,7 +549,7 @@ export default function AiChatPage({
   }
 
   function openRoleCatalog() {
-    openMoreTab.current?.("roles");
+    setMoreTab("roles");
     openSection("more");
   }
 
@@ -1342,48 +1346,67 @@ export default function AiChatPage({
         {diaryOpened && (
           <div className="mascot-diary-wrap" hidden={!showDiary}>
             <WorkspaceContent>
-              <DiaryPage
-                kind="mascot"
-                active={showDiary}
-                mascotName={mascotName}
-                onSchedule={() => {
-                  openMoreTab.current?.("schedule");
-                  setScheduledTaskId("mascot-diary");
-                  openSection("more");
-                }}
-                onUnauthorized={onUnauthorized}
-              />
+              <DeferredSection
+                fallback={<PageLoading>正在打开日记…</PageLoading>}
+              >
+                <DiaryPage
+                  kind="mascot"
+                  active={showDiary}
+                  mascotName={mascotName}
+                  onSchedule={() => {
+                    setMoreTab("schedule");
+                    setScheduledTaskId("mascot-diary");
+                    openSection("more");
+                  }}
+                  onUnauthorized={onUnauthorized}
+                />
+              </DeferredSection>
             </WorkspaceContent>
           </div>
         )}
-        <ChatMorePanel
-          visible={section === "more"}
-          ref={openMoreTab}
-          onMascotRolesVisible={
-            roleSpace === "mascot" ? setViewingMascotRoles : undefined
-          }
-          config={config}
-          mascotName={mascotName}
-          schedule={{
-            selectedId: scheduledTaskId,
-            revision: scheduleRevision,
-            onSelect: setScheduledTaskId,
-            onOpenDiary: () => openSection("diary"),
-            onOpenProviders,
-            onOpenChat: busy
-              ? undefined
-              : (run) => {
-                  if (run.sessionId) void openSession(run.sessionId, run);
-                },
-            onChatUpdated: chatHistory.refresh,
-          }}
-          selectedRoleId={
-            roleSpace === "mascot"
-              ? (config.settings?.mascotPersona ?? mascotConversation?.persona)
-              : persona
-          }
-          onUnauthorized={onUnauthorized}
-        />
+        {moreTab && (
+          <section
+            className="ai-chat-section-page ai-chat-more-page"
+            data-tab={moreTab}
+            hidden={section !== "more"}
+            aria-label="更多"
+          >
+            <DeferredSection
+              fallback={<PageLoading>正在打开更多…</PageLoading>}
+            >
+              <ChatMorePanel
+                visible={section === "more"}
+                tab={moreTab}
+                onTabChange={setMoreTab}
+                onMascotRolesVisible={
+                  roleSpace === "mascot" ? setViewingMascotRoles : undefined
+                }
+                config={config}
+                mascotName={mascotName}
+                schedule={{
+                  selectedId: scheduledTaskId,
+                  revision: scheduleRevision,
+                  onSelect: setScheduledTaskId,
+                  onOpenDiary: () => openSection("diary"),
+                  onOpenProviders,
+                  onOpenChat: busy
+                    ? undefined
+                    : (run) => {
+                        if (run.sessionId) void openSession(run.sessionId, run);
+                      },
+                  onChatUpdated: chatHistory.refresh,
+                }}
+                selectedRoleId={
+                  roleSpace === "mascot"
+                    ? (config.settings?.mascotPersona ??
+                      mascotConversation?.persona)
+                    : persona
+                }
+                onUnauthorized={onUnauthorized}
+              />
+            </DeferredSection>
+          </section>
+        )}
         <div
           hidden={!inConversation}
           data-trajectory={traceVisible || undefined}
@@ -1482,14 +1505,17 @@ export default function AiChatPage({
 
           {traceVisited && (
             <div className="ai-chat-trajectory" inert={!traceVisible}>
-              <Suspense fallback={<Spinner />}>
+              <DeferredSection
+                fallback={<Spinner />}
+                failure={<LoadFailure compact />}
+              >
                 <TrajectoryView
                   sessionId={conversations.chat.detail?.session.id}
                   messages={conversations.chat.detail?.messages ?? []}
                   stream={trace}
                   onUnauthorized={onUnauthorized}
                 />
-              </Suspense>
+              </DeferredSection>
             </div>
           )}
           <div ref={composer} className="ai-chat-compose-area">

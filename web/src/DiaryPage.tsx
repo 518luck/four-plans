@@ -8,14 +8,7 @@ import {
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  lazy,
-  Suspense,
-  useEffect,
-  useEffectEvent,
-  useRef,
-  useState,
-} from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { ArrowLeft, ChevronLeft, ChevronRight, Clock3, X } from "lucide-react";
 import {
   DIARY_NOTE_LIMIT,
@@ -28,9 +21,10 @@ import { ApiError, jsonBody, request } from "./api";
 import DatePicker from "./DatePicker";
 import DiaryGallery, { DiaryPreview } from "./DiaryGallery";
 import DiaryWall from "./DiaryWall";
+import LazyMarkdownEditor, {
+  preloadMarkdownEditor,
+} from "./LazyMarkdownEditor";
 import "./mascot-diary.css";
-
-const DiaryMarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 
 type DiaryDay =
   | MascotDiaryDay
@@ -242,6 +236,10 @@ export default function DiaryPage(props: Props) {
     wasActive.current = active;
   }, [active]);
   const showDialog = personal && active && entry !== null;
+  useEffect(() => {
+    if (showDialog && loading) preloadMarkdownEditor();
+  }, [showDialog, loading]);
+
   function changeMascotDate(value: string) {
     if (!value || value > currentDay || dirty || editor.saving) return;
     setDate(value);
@@ -375,21 +373,13 @@ export default function DiaryPage(props: Props) {
           </p>
         ) : canEdit ? (
           personal ? (
-            <Suspense
-              fallback={
-                <p className="mascot-diary-status" role="status">
-                  正在打开编辑器…
-                </p>
-              }
-            >
-              <DiaryMarkdownEditor
-                key={savedEntry?.id ?? "new"}
-                markdown={note?.content ?? ""}
-                readOnly={editor.saving}
-                dialog={dialog}
-                onChange={editor.edit}
-              />
-            </Suspense>
+            <LazyMarkdownEditor
+              key={savedEntry?.id ?? "new"}
+              markdown={note?.content ?? ""}
+              readOnly={editor.saving}
+              dialog={dialog}
+              onChange={editor.edit}
+            />
           ) : (
             <Textarea
               value={editor.draft}
@@ -484,6 +474,7 @@ export default function DiaryPage(props: Props) {
     >
       <DialogContent
         ref={setDialog}
+        initialFocus={() => dialog}
         className="diary-dialog"
         showCloseButton={false}
       >

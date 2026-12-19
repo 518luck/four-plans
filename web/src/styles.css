@@ -3270,12 +3270,12 @@ number-flow-react {
   bottom: -6%;
   height: 112%;
   aspect-ratio: 1;
-  background: url("./assets/health-groups.webp") var(--sketch) / 200% 200% no-repeat;
+  background: url("./assets/health-groups.avif") var(--sketch) / 200% 200% no-repeat;
   mix-blend-mode: multiply;
   mask-image: radial-gradient(ellipse 52% 47%, black 62%, transparent);
 }
 [data-theme="dark"] .health-sketch::before {
-  background-image: url("./assets/health-groups-dark.webp");
+  background-image: url("./assets/health-groups-dark.avif");
   opacity: .72;
   mix-blend-mode: screen;
 }
@@ -3506,7 +3506,7 @@ number-flow-react {
   position: absolute;
   inset: 0;
   z-index: -1;
-  background: url("./assets/health-sleep.webp") right top / cover;
+  background: url("./assets/health-sleep.avif") right top / cover;
   mask-image:
     linear-gradient(90deg, transparent, rgb(0 0 0 / 12%) 40%, black 76% 80%, transparent),
     linear-gradient(transparent, black 18% 64%, transparent);

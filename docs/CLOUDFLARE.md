@@ -2,6 +2,12 @@
 
 项目使用一个 Worker 同时提供前端静态资源和 `/api/*` 接口，D1 保存数据（本地开发通过 Wrangler 模拟运行时和本地 D1）。云端创建了独立的生产数据库，不会导入本地测试账号和计划。
 
+## 静态资源缓存
+
+[静态响应头](../web/public/_headers)对 Vite 生成的 `/assets/*` 和戒烟图集 `/quit-thumbnails/*` 设置一年不可变缓存。两个目录只存放文件名含内容哈希的资源，修改内容时同步更换 URL。入口 HTML、固定地址的 PDF.js 文件和 `/api/*` 不使用这条规则。
+
+用本地 Wrangler 检查构建后的脚本、样式、插图及缩略图响应头。在同一浏览器会话再次打开页面，确认已缓存的文件不再发起请求，个人记录仍按原有接口读取。
+
 ## 健康科普私人书库
 
 `pnpm dev`、`pnpm start` 和 `pnpm --dir cloudflare run deploy` 启动前运行[书库准备脚本](../web/scripts/prepareHealthBooks.mjs)。首次在干净的工作区运行需要访问 WHO 和国家卫健委。脚本只补缺失的书目。已有 `cloudflare/health-originals/books.json` 时复用项目文件。可单独执行 `node web/scripts/prepareHealthBooks.mjs` 检查或补齐。需要在另一台主机部署相同版本时，可私下复制这份文件。

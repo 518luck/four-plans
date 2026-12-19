@@ -1290,6 +1290,11 @@
 }
 
 @container quit-content (max-width: 760px) {
+  /* 为常见长度的劝告预留空间，避免正文到达时把肺部演示和图集往下推。 */
+  .quit-advice-text {
+    min-height: 2lh;
+  }
+
   .quit-benefits-strip,
   .quit-metrics-row {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1357,6 +1362,12 @@
   .quit-benefit-col {
     padding: 0;
     border-left: 0 !important;
+  }
+}
+
+@container quit-content (max-width: 380px) {
+  .quit-advice-text {
+    min-height: 3lh;
   }
 }
 
