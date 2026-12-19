@@ -540,7 +540,7 @@ export default function AiChatPage({
   function openSection(next: ChatSection) {
     if (next === "more" && section !== "more") {
       setRoleSpace(section === "chat" ? "chat" : "mascot");
-      setMoreTab((current) => current ?? "tools");
+      setMoreTab((current) => current ?? "mcp");
     }
     setSection(next);
     if (next !== "assistant-config") setVoiceProviderId(undefined);

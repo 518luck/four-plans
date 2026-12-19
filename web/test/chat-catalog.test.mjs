@@ -23,7 +23,7 @@ test("catalog search matches any visible field and ignores case and surrounding 
   assert.equal(matchesCatalog(".*", ...tool), false);
 });
 
-test("更多按入口选中工具或定时任务，展示相应分组、横向标签和搜索框", async (t) => {
+test("更多按选中的 MCP、工具或定时任务展示对应分组、横向标签和搜索框", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -41,6 +41,15 @@ test("更多按入口选中工具或定时任务，展示相应分组、横向�
       }),
     );
   }
+  const mcp = parseHTML(render("mcp")).document;
+  const automation = mcp.querySelector('[role="tablist"]');
+  assert.equal(automation.getAttribute("aria-label"), "扩展与自动化");
+  assert.equal(
+    automation.querySelector('[aria-selected="true"]').textContent.trim(),
+    "MCP",
+  );
+  assert.ok(mcp.querySelector('input[aria-label="搜索 MCP 服务或工具"]'));
+
   const html = render("tools");
   const { document } = parseHTML(html);
   const lists = document.querySelectorAll('[role="tablist"]');
