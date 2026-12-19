@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useState } from "react";
-import { History, Trash2 } from "lucide-react";
+import { CornerDownRight, History, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -17,6 +17,9 @@ const MarkdownEditor = lazy(() => import("./DiaryMarkdownEditor"));
 export default function BlogEditor({
   post,
   folderId,
+  parent,
+  saving,
+  onSavingChange,
   onSaved,
   actionsContainer,
   busy,
@@ -28,6 +31,9 @@ export default function BlogEditor({
 }: {
   post: BlogPost | null;
   folderId: number | null;
+  parent?: Pick<BlogPost, "id" | "title">;
+  saving: boolean;
+  onSavingChange: (saving: boolean) => void;
   onSaved: (saved: BlogPost) => void;
   actionsContainer: HTMLElement | null;
   busy: boolean;
@@ -43,12 +49,11 @@ export default function BlogEditor({
   // Keep the live editor mounted when a save updates the server version.
   const [initialMarkdown] = useState(post?.content ?? "");
   const [content, setContent] = useState(initialMarkdown);
-  const [saving, setSaving] = useState(false);
   const dirty =
     title.trim() !== (post?.title ?? "") || content !== (post?.content ?? "");
   const tooLong = content.length > BLOG_CONTENT_LIMIT;
   const canSave =
-    dirty && title.trim() && content.trim() && !tooLong && !saving;
+    dirty && title.trim() && content.trim() && !tooLong && !saving && !busy;
   useEffect(() => {
     onDirtyChange?.(dirty);
   }, [dirty, onDirtyChange]);
@@ -61,7 +66,7 @@ export default function BlogEditor({
   }, [tooLong]);
   async function save() {
     if (!canSave) return;
-    setSaving(true);
+    onSavingChange(true);
     try {
       const saved = await request<BlogPost>(
         post ? "/api/blog/" + post.id : "/api/blog",
@@ -71,7 +76,8 @@ export default function BlogEditor({
             title,
             content,
             version: post?.version,
-            folderId: post ? undefined : folderId,
+            folderId: post || parent ? undefined : folderId,
+            parentId: parent?.id,
           }),
         },
       );
@@ -81,7 +87,7 @@ export default function BlogEditor({
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else toast.add({ type: "error", title: (cause as Error).message });
     } finally {
-      setSaving(false);
+      onSavingChange(false);
     }
   }
   // Making the form inert avoids refocusing the editor after each save.
@@ -97,17 +103,28 @@ export default function BlogEditor({
           void save();
         }}
       >
-        <Input
-          aria-label="文章标题"
-          placeholder="文章标题"
-          id="blog-title"
-          name="blog-title"
-          autoComplete="off"
-          className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
-          maxLength={BLOG_TITLE_LIMIT}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-        />
+        <div className="min-w-0">
+          {parent && (
+            <p className="mb-2 flex items-center gap-1.5 text-sm text-muted-foreground">
+              <CornerDownRight size={14} className="shrink-0" />
+              <span className="truncate" title={parent.title}>
+                {parent.title}
+              </span>
+              <span className="shrink-0">/ 子文章</span>
+            </p>
+          )}
+          <Input
+            aria-label="文章标题"
+            placeholder="文章标题"
+            id="blog-title"
+            name="blog-title"
+            autoComplete="off"
+            className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
+            maxLength={BLOG_TITLE_LIMIT}
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+          />
+        </div>
         <div className="diary-dialog-body">
           <Suspense fallback={null}>
             <MarkdownEditor
@@ -132,7 +149,7 @@ export default function BlogEditor({
                   size="sm"
                   aria-label="历史记录"
                   className="max-sm:size-8 min-[901px]:ml-6"
-                  disabled={busy}
+                  disabled={busy || saving}
                   onClick={onShowHistory}
                 >
                   <History />
@@ -155,7 +172,7 @@ export default function BlogEditor({
                   size="icon-sm"
                   aria-label="删除文章"
                   className="ml-1 text-muted-foreground sm:ml-3 hover:text-destructive"
-                  disabled={busy}
+                  disabled={busy || saving}
                   onClick={onDelete}
                 >
                   <Trash2 />

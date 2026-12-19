@@ -12,11 +12,17 @@ import { bad, HttpError, integer, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 const fields = "id, title, content, updated_at AS updatedAt, version";
+const postTree = `WITH RECURSIVE subtree(id, version) AS (
+  SELECT id, version FROM blog_posts WHERE id=?1
+  UNION ALL
+  SELECT p.id, p.version FROM blog_posts p JOIN subtree s ON p.parent_id=s.id
+)`;
 
 export async function listBlogPosts(db: DB, query: string) {
   const { results } = await db
     .prepare(
-      `SELECT id, title, folder_id AS folderId, substr(content, 1, 200) AS excerpt, updated_at AS updatedAt
+      `SELECT id, title, version, folder_id AS folderId, parent_id AS parentId,
+       substr(content, 1, 200) AS excerpt, updated_at AS updatedAt
      FROM blog_posts WHERE instr(lower(title),lower(?1)) OR instr(lower(content),lower(?1))
      ORDER BY updated_at DESC, id DESC`,
     )
@@ -46,7 +52,9 @@ export async function writeBlogPost(
 ) {
   const body = await input(
     request,
-    id ? ["title", "content", "version"] : ["title", "content", "folderId"],
+    id
+      ? ["title", "content", "version"]
+      : ["title", "content", "folderId", "parentId"],
     256 * 1024,
   );
   const title = text(body.title).trim();
@@ -56,12 +64,13 @@ export async function writeBlogPost(
   if (!content.trim() || content.length > BLOG_CONTENT_LIMIT)
     bad(`正文需填写 1 至 ${BLOG_CONTENT_LIMIT} 个字`);
   if (!id) {
-    const folder = await folderId(db, body.folderId ?? null);
+    const { folder, parent } = await postLocation(db, body);
     return db
       .prepare(
-        `INSERT INTO blog_posts (title, content, updated_at, folder_id) VALUES (?, ?, ?, ?) RETURNING ${fields}`,
+        `INSERT INTO blog_posts (title, content, updated_at, folder_id, parent_id)
+         VALUES (?, ?, ?, ?, ?) RETURNING ${fields}`,
       )
-      .bind(title, content, stamp, folder)
+      .bind(title, content, stamp, folder, parent)
       .first<BlogPost>();
   }
 
@@ -142,12 +151,37 @@ export async function loadBlogRevision(
   return { id, version, title, content, updatedAt: last.updatedAt };
 }
 
-export async function deleteBlogPost(db: DB, id: number, version: number) {
+export async function deleteBlogPost(db: DB, request: Request, id: number) {
+  const { version, descendants = [] } = await input(
+    request,
+    ["version", "descendants"],
+    256 * 1024,
+  );
+  if (!Array.isArray(descendants)) return bad("子文章列表无效");
+  const confirmed = descendants
+    .map((pair) => {
+      if (!Array.isArray(pair) || pair.length !== 2)
+        return bad("子文章列表无效");
+      return [integer(pair[0]), integer(pair[1])];
+    })
+    .sort((a, b) => a[0] - b[0]);
+  // Check the exact set the user confirmed before the foreign key cascades.
   const result = await db
-    .prepare("DELETE FROM blog_posts WHERE id=? AND version=?")
-    .bind(id, version)
+    .prepare(
+      `${postTree}
+       DELETE FROM blog_posts WHERE id=?1 AND version=?2 AND (
+         SELECT json_group_array(json_array(id, version))
+         FROM (SELECT id, version FROM subtree WHERE id<>?1 ORDER BY id)
+       )=?3`,
+    )
+    .bind(id, integer(version), JSON.stringify(confirmed))
     .run();
-  if (!result.meta.changes) conflict();
+  if (!result.meta.changes)
+    throw new HttpError(
+      409,
+      "文章或子文章已变更，请重新核对后再删除",
+      "conflict",
+    );
 }
 
 const folderFields = "id, name, parent_id AS parentId";
@@ -213,12 +247,37 @@ export async function deleteBlogFolder(db: DB, id: number) {
   await db.prepare("DELETE FROM blog_folders WHERE id=?").bind(id).run();
 }
 
+async function postLocation(db: DB, body: Record<string, unknown>) {
+  const parent = body.parentId ?? null;
+  if (parent === null)
+    return { folder: await folderId(db, body.folderId ?? null), parent };
+  if (body.folderId != null) return bad("文章不能同时指定文件夹和父文章");
+  if (typeof parent !== "number" || !Number.isSafeInteger(parent) || parent < 1)
+    return bad("父文章编号无效");
+  if (
+    !(await db
+      .prepare("SELECT id FROM blog_posts WHERE id=?")
+      .bind(parent)
+      .first())
+  )
+    throw new HttpError(404, "父文章不存在", "not_found");
+  return { folder: null, parent };
+}
+
 export async function moveBlogPost(db: DB, request: Request, id: number) {
-  const body = await input(request, ["folderId"]);
-  const folder = await folderId(db, body.folderId);
-  const result = await db
-    .prepare("UPDATE blog_posts SET folder_id=? WHERE id=?")
-    .bind(folder, id)
-    .run();
-  if (!result.meta.changes) throw new HttpError(404, "文章不存在", "not_found");
+  const body = await input(request, ["folderId", "parentId"]);
+  if (!("folderId" in body || "parentId" in body)) return bad("请选择移动位置");
+  const { folder, parent } = await postLocation(db, body);
+  const moved = await db
+    .prepare(
+      `${postTree}
+       UPDATE blog_posts SET parent_id=?2, folder_id=?3 WHERE id=?1
+       AND (?2 IS NULL OR ?2 NOT IN (SELECT id FROM subtree)) RETURNING id`,
+    )
+    .bind(id, parent, folder)
+    .first();
+  if (!moved) {
+    await loadBlogPost(db, id);
+    bad("无法移动到自身或子文章");
+  }
 }

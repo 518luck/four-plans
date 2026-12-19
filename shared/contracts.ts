@@ -347,8 +347,9 @@ export interface BlogFolder {
   parentId: number | null;
 }
 
-export type BlogSummary = Omit<BlogPost, "content" | "version"> & {
+export type BlogSummary = Omit<BlogPost, "content"> & {
   folderId: number | null;
+  parentId: number | null;
   excerpt: string;
 };
 

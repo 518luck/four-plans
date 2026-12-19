@@ -817,8 +817,7 @@ async function api(
     if (request.method === "PUT")
       return json(await writeBlogPost(db, request, stamp, id));
     if (request.method === "DELETE") {
-      const { version } = await input(request, ["version"]);
-      await deleteBlogPost(db, id, integer(version));
+      await deleteBlogPost(db, request, id);
       return new Response(null, { status: 204 });
     }
   }

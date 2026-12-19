@@ -1,7 +1,9 @@
 import { Fragment, useState, type DragEvent } from "react";
+import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { createPortal } from "react-dom";
 import {
   ChevronRight,
+  CornerDownRight,
   EllipsisVertical,
   Plus,
   FilePlus,
@@ -13,7 +15,6 @@ import {
   FolderOpen,
   FolderPlus,
   FolderInput,
-  Library,
   Pencil,
   Trash2,
 } from "lucide-react";
@@ -30,6 +31,7 @@ import { Input } from "@/components/ui/input";
 import {
   Dialog,
   DialogContent,
+  DialogDescription,
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
@@ -38,6 +40,14 @@ import { ApiError, jsonBody, request } from "./api";
 import SidebarActivePill from "./SidebarActivePill";
 import SidebarTopAction from "./SidebarTopAction";
 import ConfirmDialog from "./ConfirmDialog";
+import BlogMovePicker from "./BlogMovePicker";
+import {
+  entryKey,
+  entryLabel,
+  type BlogEntry,
+  type BlogTree,
+  type BlogView,
+} from "./blogTree";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -49,8 +59,7 @@ import { beijingDate } from "../../shared/planDates.mts";
 import { timeLabel } from "./dateLabels";
 import { taskMarkdownText } from "./taskMarkdown";
 
-type Target = { kind: "post" | "folder"; id: number };
-type Panel = "create" | "rename" | "delete" | "browse" | Target;
+type Panel = "create" | "rename" | "delete" | "browse" | BlogEntry;
 const path = "/api/blog/folders";
 
 const titleOrder = new Intl.Collator("zh-CN", { numeric: true });
@@ -70,7 +79,7 @@ function UpdatedAt({ value, today }: { value: string; today: string }) {
 }
 
 export default function BlogLibrary({
-  folders,
+  tree,
   posts,
   selected,
   current,
@@ -78,12 +87,12 @@ export default function BlogLibrary({
   busy,
   searching,
   showList,
-  onOpen,
-  onSelect,
+  onNavigate,
+  onDelete,
   onRefresh,
   onUnauthorized,
 }: {
-  folders: BlogFolder[];
+  tree: BlogTree;
   posts: BlogSummary[];
   selected: number | null;
   current?: number;
@@ -91,8 +100,8 @@ export default function BlogLibrary({
   busy: boolean;
   searching: boolean;
   showList: boolean;
-  onOpen: (id: number) => void;
-  onSelect: (id: number | null, write?: boolean) => void;
+  onNavigate: (view: BlogView) => void;
+  onDelete: (item: BlogSummary) => void;
   onRefresh: () => void;
   onUnauthorized: () => void;
 }) {
@@ -101,43 +110,48 @@ export default function BlogLibrary({
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [order, setOrder] = useState("latest");
-  const [collapsed, setCollapsed] = useState<number[]>([]);
-  const [drag, setDrag] = useState<Target | null>(null);
-  const [over, setOver] = useState<number | null | undefined>();
-  const byId = new Map(folders.map((f) => [f.id, f]));
-  const active = selected ? byId.get(selected) : undefined;
+  const [collapsed, setCollapsed] = useState<string[]>([]);
+  const [drag, setDrag] = useState<BlogEntry | null>(null);
+  const [over, setOver] = useState<string>();
+  const mobile = useMediaQuery("(width <= 900px)", { noSsr: true });
+  const active = selected ? tree.folderById.get(selected) : undefined;
   const today = beijingDate();
-  function ancestors(id: number | null) {
-    const chain: BlogFolder[] = [];
-    let f = id ? byId.get(id) : undefined;
-    while (f) {
-      chain.unshift(f);
-      f = f.parentId ? byId.get(f.parentId) : undefined;
-    }
-    return chain;
-  }
-  const matches = active
-    ? posts.filter(
-        (p) =>
-          p.id === current ||
-          ancestors(p.folderId).some((f) => f.id === active.id),
-      )
+  const visible = active
+    ? posts.filter((post) => tree.trail(post).includes(active))
     : posts;
   const items =
     order === "title"
-      ? [...matches].sort((a, b) => titleOrder.compare(a.title, b.title))
+      ? [...visible].sort((a, b) => titleOrder.compare(a.title, b.title))
       : order === "oldest"
-        ? [...matches].reverse()
-        : matches;
-  function expand(id: number | null) {
-    const open = ancestors(id).map((f) => f.id);
+        ? [...visible].reverse()
+        : visible;
+  function expand(entry: BlogEntry | null) {
+    const open = tree.trail(entry).map(entryKey);
     setCollapsed((ids) => ids.filter((x) => !open.includes(x)));
   }
-  function select(id: number | null, write = false) {
+  function navigate(view: BlogView, entry: BlogEntry | null) {
     setError("");
     setPanel(null);
-    expand(id);
-    onSelect(id, write);
+    expand(entry);
+    onNavigate(view);
+  }
+  function select(folder: BlogFolder | null) {
+    navigate({ type: "list", folderId: folder?.id ?? null }, folder);
+  }
+  function writeIn(container: BlogEntry | null) {
+    let folder = container;
+    while (folder && "title" in folder) folder = tree.parent(folder);
+    navigate(
+      {
+        type: "write",
+        folderId: folder?.id ?? null,
+        parent: container && "title" in container ? container : undefined,
+      },
+      container,
+    );
+  }
+  function openItem(item: BlogSummary) {
+    navigate({ type: "post", id: item.id }, tree.parent(item));
   }
   function editFolder(
     action: "create" | "rename" | "delete",
@@ -157,8 +171,8 @@ export default function BlogLibrary({
       });
       setPanel(null);
       if (method === "POST" && result) {
-        expand(result.parentId);
-        if (showList) onSelect(result.id);
+        expand(context ?? null);
+        if (showList) onNavigate({ type: "list", folderId: result.id });
       }
       if (method === "DELETE" && context?.id === selected && showList)
         select(null);
@@ -173,23 +187,26 @@ export default function BlogLibrary({
       setSaving(false);
     }
   }
-  function allowed(target: Target, id: number | null) {
-    return (
-      target.kind === "post" || !ancestors(id).some((f) => f.id === target.id)
-    );
+  function move(item: BlogEntry, to: BlogEntry | null) {
+    if (saving || busy || !tree.canMove(item, to)) return;
+    expand(to);
+    if ("name" in item)
+      void change(path + "/" + item.id, "PATCH", { parentId: to?.id ?? null });
+    else
+      void change(
+        "/api/blog/" + item.id,
+        "PATCH",
+        to && "title" in to
+          ? { parentId: to.id }
+          : { folderId: to?.id ?? null },
+      );
   }
-  function move(target: Target, id: number | null) {
-    expand(id);
-    if (target.kind === "post")
-      void change("/api/blog/" + target.id, "PATCH", { folderId: id });
-    else void change(path + "/" + target.id, "PATCH", { parentId: id });
-  }
-  function source(target: Target) {
+  function source(target: BlogEntry) {
     return {
       draggable: !saving && !busy,
       onDragStart: (e: DragEvent) => {
         e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", String(target.id));
+        e.dataTransfer.setData("text/plain", entryKey(target));
         setDrag(target);
       },
       onDragEnd: () => {
@@ -198,25 +215,25 @@ export default function BlogLibrary({
       },
     };
   }
-  function destination(id: number | null) {
+  function destination(to: BlogEntry | null) {
+    const id = entryKey(to);
     return {
       "data-drop": over === id || undefined,
       onDragOver: (e: DragEvent) => {
-        if (!drag || !allowed(drag, id)) return;
+        if (!drag || !tree.canMove(drag, to)) return;
         e.preventDefault();
         setOver(id);
       },
       onDragLeave: () => setOver(undefined),
       onDrop: (e: DragEvent) => {
         e.preventDefault();
-        if (drag && allowed(drag, id)) move(drag, id);
+        if (drag && tree.canMove(drag, to)) move(drag, to);
         setOver(undefined);
         setDrag(null);
       },
     };
   }
   function addMenu(folder?: BlogFolder) {
-    const id = folder?.id ?? null;
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
@@ -228,8 +245,8 @@ export default function BlogLibrary({
         >
           <Plus />
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-40" align={folder ? "start" : "end"}>
-          <DropdownMenuItem onClick={() => select(id, true)}>
+        <DropdownMenuContent align="end" className="w-max">
+          <DropdownMenuItem onClick={() => writeIn(folder ?? null)}>
             <FilePlus />
             写文章
           </DropdownMenuItem>
@@ -241,151 +258,154 @@ export default function BlogLibrary({
       </DropdownMenu>
     );
   }
-  function moreMenu(item: BlogFolder | BlogSummary) {
-    const folder = "name" in item ? item : undefined;
-    const target: Target = { kind: folder ? "folder" : "post", id: item.id };
-    const nested = "parentId" in item ? item.parentId : item.folderId;
+  function moreMenu(item: BlogEntry) {
+    const container = tree.parent(item);
     return (
       <DropdownMenu>
         <DropdownMenuTrigger
-          aria-label={("name" in item ? item.name : item.title) + "的更多操作"}
+          aria-label={entryLabel(item) + "的更多操作"}
           disabled={busy || saving}
-          render={<Button variant="ghost" size="icon-xs" />}
+          render={
+            <Button variant="ghost" size={mobile ? "icon-sm" : "icon-xs"} />
+          }
         >
           <EllipsisVertical />
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-40">
-          {folder && (
-            <DropdownMenuItem onClick={() => editFolder("rename", folder)}>
+        <DropdownMenuContent align="end" className="w-max">
+          {"name" in item ? (
+            <DropdownMenuItem onClick={() => editFolder("rename", item)}>
               <Pencil />
               重命名
             </DropdownMenuItem>
+          ) : (
+            <>
+              <DropdownMenuItem onClick={() => writeIn(container)}>
+                <FilePlus />
+                新建同级文章
+              </DropdownMenuItem>
+              <DropdownMenuItem onClick={() => writeIn(item)}>
+                <CornerDownRight />
+                添加子文章
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
           )}
-          {nested && (
-            <DropdownMenuItem onClick={() => move(target, null)}>
-              <FolderOutput />
-              移出目录
-            </DropdownMenuItem>
-          )}
-          <DropdownMenuItem onClick={() => setPanel(target)}>
+          <DropdownMenuItem
+            onClick={() => {
+              setError("");
+              setPanel(item);
+            }}
+          >
             <FolderInput />
             移动…
           </DropdownMenuItem>
-          {folder && (
-            <>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                variant="destructive"
-                onClick={() => editFolder("delete", folder)}
-              >
-                <Trash2 />
-                删除
-              </DropdownMenuItem>
-            </>
+          {container && (
+            <DropdownMenuItem onClick={() => move(item, null)}>
+              <FolderOutput />
+              移至顶层
+            </DropdownMenuItem>
           )}
+          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            variant="destructive"
+            onClick={() =>
+              "name" in item ? editFolder("delete", item) : onDelete(item)
+            }
+          >
+            <Trash2 />
+            删除
+          </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
     );
   }
-  function openItem(item: BlogSummary) {
-    expand(item.folderId);
-    onOpen(item.id);
-  }
-  function tree(
-    parent: number | null,
-    depth = 0,
-    mobile = false,
-  ): React.ReactNode {
-    const indent = Math.min(depth * 18, 72);
-    return (
-      <>
-        {folders
-          .filter((f) => f.parentId === parent)
-          .map((f) => {
-            const expanded = !collapsed.includes(f.id);
-            const hasChildren =
-              folders.some((child) => child.parentId === f.id) ||
-              (!mobile && posts.some((post) => post.folderId === f.id));
-            return (
-              <Fragment key={f.id}>
-                <div
-                  className="blog-tree-row"
-                  data-active={(f.id === selected && !current) || undefined}
-                  style={{ paddingLeft: indent }}
-                  {...destination(f.id)}
-                >
-                  {!mobile && f.id === selected && !current && (
-                    <SidebarActivePill />
-                  )}
-                  {hasChildren ? (
-                    <Button
-                      size="icon-xs"
-                      variant="ghost"
-                      aria-label={(expanded ? "折叠" : "展开") + f.name}
-                      aria-expanded={expanded}
-                      onClick={() =>
-                        setCollapsed(
-                          expanded
-                            ? [...collapsed, f.id]
-                            : collapsed.filter((id) => id !== f.id),
-                        )
-                      }
-                    >
-                      <ChevronRight className={expanded ? "rotate-90" : ""} />
-                    </Button>
-                  ) : (
-                    <span className="w-6 shrink-0" />
-                  )}
-                  <button
-                    type="button"
-                    className="blog-tree-label"
-                    disabled={busy || saving}
-                    onClick={() => select(f.id)}
-                    title={f.name}
-                    {...source({ kind: "folder", id: f.id })}
-                  >
-                    <Folder size={16} />
-                    <span className="truncate">{f.name}</span>
-                  </button>
-                  {!mobile && (
-                    <div className="blog-tree-actions">
-                      {moreMenu(f)}
-                      {addMenu(f)}
-                    </div>
-                  )}
-                </div>
-                {expanded && tree(f.id, depth + 1, mobile)}
-              </Fragment>
-            );
-          })}
-        {!mobile &&
-          posts
-            .filter((item) => item.folderId === parent)
-            .map((item) => (
-              <div
-                key={item.id}
-                className="blog-tree-row"
-                data-active={current === item.id || undefined}
-                style={{ paddingLeft: indent + (folders.length ? 24 : 10) }}
-              >
-                {current === item.id && <SidebarActivePill />}
-                <button
-                  type="button"
-                  className="blog-tree-label"
-                  disabled={busy}
-                  aria-current={current === item.id ? "page" : undefined}
-                  title={item.title}
-                  onClick={() => openItem(item)}
-                  {...source({ kind: "post", id: item.id })}
-                >
-                  <FileText size={16} />
-                  <span className="truncate">{item.title}</span>
-                </button>
-                <div className="blog-tree-actions">{moreMenu(item)}</div>
-              </div>
-            ))}
-      </>
+  function rows(parent: BlogEntry | null, depth = 0): React.ReactNode {
+    const entries = tree.childrenOf(parent);
+    const hasBranch = entries.some(
+      (entry) => tree.childrenOf(entry).length > 0,
     );
+    return entries.map((entry) => {
+      const key = entryKey(entry);
+      const label = entryLabel(entry);
+      const expanded = !collapsed.includes(key);
+      const isActive =
+        "name" in entry
+          ? entry.id === selected && !current
+          : entry.id === current;
+      const Icon = "name" in entry ? Folder : FileText;
+      return (
+        <Fragment key={key}>
+          <div
+            className="blog-tree-row"
+            data-active={isActive || undefined}
+            style={{ paddingLeft: `min(${depth * 14}px, 22%)` }}
+            {...destination(entry)}
+          >
+            {!mobile && isActive && <SidebarActivePill />}
+            {tree.childrenOf(entry).length > 0 ? (
+              <Button
+                size="icon-xs"
+                variant="ghost"
+                aria-label={(expanded ? "折叠" : "展开") + label}
+                aria-expanded={expanded}
+                className="w-5 aria-expanded:bg-transparent aria-expanded:hover:bg-muted"
+                onClick={() =>
+                  setCollapsed(
+                    expanded
+                      ? [...collapsed, key]
+                      : collapsed.filter((id) => id !== key),
+                  )
+                }
+              >
+                <ChevronRight
+                  className={expanded ? "size-3.5 rotate-90" : "size-3.5"}
+                />
+              </Button>
+            ) : (
+              <span
+                className={
+                  hasBranch || depth ? "w-5 shrink-0" : "w-2.5 shrink-0"
+                }
+              />
+            )}
+            <button
+              type="button"
+              className="blog-tree-label"
+              disabled={busy || saving}
+              onClick={() =>
+                "name" in entry ? select(entry) : openItem(entry)
+              }
+              aria-current={isActive ? "page" : undefined}
+              title={label}
+              {...source(entry)}
+            >
+              <Icon size={16} />
+              <span className="truncate">{label}</span>
+            </button>
+            {!mobile && (
+              <div className="blog-tree-actions">
+                {moreMenu(entry)}
+                {"name" in entry ? (
+                  addMenu(entry)
+                ) : (
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    aria-label={"在「" + label + "」下添加子文章"}
+                    title="添加子文章"
+                    disabled={busy || saving}
+                    onClick={() => writeIn(entry)}
+                  >
+                    <Plus className="size-3.5" />
+                  </Button>
+                )}
+              </div>
+            )}
+          </div>
+          {expanded && rows(entry, depth + 1)}
+        </Fragment>
+      );
+    });
   }
   const allSelected = !active && !current;
   const message = error && (
@@ -395,7 +415,8 @@ export default function BlogLibrary({
   );
   return (
     <>
-      {navigation &&
+      {!mobile &&
+        navigation &&
         createPortal(
           <>
             <SidebarTopAction
@@ -408,7 +429,7 @@ export default function BlogLibrary({
             >
               全部文章
             </SidebarTopAction>
-            <div className="blog-tree-scroll">{tree(null)}</div>
+            <div className="blog-tree-scroll">{rows(null)}</div>
           </>,
           navigation,
         )}
@@ -432,13 +453,13 @@ export default function BlogLibrary({
               </ToggleGroupItem>
               <ToggleGroupItem value="title">按标题</ToggleGroupItem>
             </ToggleGroup>
-            <span>文件夹</span>
+            <span>所在位置</span>
             <span className="text-right">更新时间</span>
             <div className="blog-folder-actions">
               <Button
                 variant="ghost"
                 size="icon-sm"
-                aria-label="选择文件夹"
+                aria-label="选择文件夹或文章"
                 onClick={() => setPanel("browse")}
               >
                 <FolderOpen />
@@ -456,11 +477,13 @@ export default function BlogLibrary({
           </div>
           <ul className="blog-list">
             {items.map((item) => {
-              const folder = ancestors(item.folderId)
-                .map((f) => f.name)
+              const folder = tree
+                .trail(tree.parent(item))
+                .map(entryLabel)
                 .join(" / ");
+              const LocationIcon = item.parentId ? FileText : Folder;
               return (
-                <li key={item.id} {...source({ kind: "post", id: item.id })}>
+                <li key={item.id} {...source(item)}>
                   <button
                     type="button"
                     className="blog-read"
@@ -479,11 +502,12 @@ export default function BlogLibrary({
                       )}
                     </span>
                     <span className="blog-folder" title={folder || undefined}>
-                      <Folder size={14} />
+                      <LocationIcon size={14} />
                       <span className="truncate">{folder || "未分类"}</span>
                     </span>
                     <UpdatedAt value={item.updatedAt} today={today} />
                   </button>
+                  {mobile && moreMenu(item)}
                 </li>
               );
             })}
@@ -527,11 +551,11 @@ export default function BlogLibrary({
             }
           }}
         >
-          <DialogContent>
+          <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 overflow-y-auto">
             <DialogHeader>
               <DialogTitle>
                 {panel === "browse"
-                  ? "选择文件夹"
+                  ? "文章目录"
                   : panel === "create"
                     ? context
                       ? "新建子文件夹"
@@ -540,6 +564,20 @@ export default function BlogLibrary({
                       ? "重命名文件夹"
                       : "移动到"}
               </DialogTitle>
+              {typeof panel === "object" && (
+                <DialogDescription>
+                  <span className="block truncate" title={entryLabel(panel)}>
+                    {entryLabel(panel)}
+                  </span>
+                  {"title" in panel && (
+                    <span className="mt-1 block">
+                      {tree.childrenOf(panel).length > 0 &&
+                        "子文章会一起移动。"}
+                      选择文章可将它设为父文章。
+                    </span>
+                  )}
+                </DialogDescription>
+              )}
             </DialogHeader>
             {message}
             {panel === "create" || panel === "rename" ? (
@@ -573,58 +611,31 @@ export default function BlogLibrary({
                   保存
                 </Button>
               </form>
-            ) : (
+            ) : panel === "browse" ? (
               <div className="max-h-[60vh] overflow-auto">
-                {panel === "browse" ? (
-                  <>
-                    <div
-                      className="blog-tree-row blog-tree-root"
-                      data-active={allSelected || undefined}
-                    >
-                      <button
-                        type="button"
-                        className="blog-tree-label"
-                        disabled={busy || saving}
-                        onClick={() => select(null)}
-                      >
-                        <Layers size={16} />
-                        全部文章
-                      </button>
-                    </div>
-                    {tree(null, 0, true)}
-                  </>
-                ) : (
-                  <>
-                    <Button
-                      variant="ghost"
-                      className="nav-item"
-                      disabled={saving}
-                      onClick={() => move(panel, null)}
-                    >
-                      <Library />
-                      顶层（无文件夹）
-                    </Button>
-                    {folders
-                      .filter((f) => allowed(panel, f.id))
-                      .map((f) => (
-                        <Button
-                          variant="ghost"
-                          className="nav-item"
-                          key={f.id}
-                          disabled={saving}
-                          onClick={() => move(panel, f.id)}
-                        >
-                          <Folder />
-                          <span className="truncate">
-                            {ancestors(f.id)
-                              .map((x) => x.name)
-                              .join(" / ")}
-                          </span>
-                        </Button>
-                      ))}
-                  </>
-                )}
+                <div
+                  className="blog-tree-row blog-tree-root"
+                  data-active={allSelected || undefined}
+                >
+                  <button
+                    type="button"
+                    className="blog-tree-label"
+                    disabled={busy || saving}
+                    onClick={() => select(null)}
+                  >
+                    <Layers size={16} />
+                    全部文章
+                  </button>
+                </div>
+                {rows(null)}
               </div>
+            ) : (
+              <BlogMovePicker
+                tree={tree}
+                source={panel}
+                saving={saving}
+                onMove={(to) => move(panel, to)}
+              />
             )}
           </DialogContent>
         </Dialog>

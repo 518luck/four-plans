@@ -18,7 +18,7 @@ export default function ConfirmDialog({
   onConfirm,
 }: {
   title: string;
-  description?: string;
+  description?: React.ReactNode;
   action: string;
   busy: boolean;
   onCancel: () => void;

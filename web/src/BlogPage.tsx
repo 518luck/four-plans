@@ -1,7 +1,14 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { Library, Search, SquarePen } from "lucide-react";
+import {
+  CornerDownRight,
+  FileText,
+  Library,
+  Search,
+  SquarePen,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
 import {
   InputGroup,
   InputGroupAddon,
@@ -15,8 +22,11 @@ import ConfirmDialog from "./ConfirmDialog";
 import LazySection from "./LazySection";
 import PageLoading from "./PageLoading";
 import BlogLibrary from "./BlogLibrary";
+import { blogTree, type BlogDraft, type BlogView } from "./blogTree";
 import "./mascot-diary.css";
 import "./blog.css";
+
+type DeleteTarget = Pick<BlogPost, "id" | "title" | "version">;
 
 export default function BlogPage({
   actionsContainer,
@@ -29,73 +39,93 @@ export default function BlogPage({
 }) {
   const top = useRef<HTMLElement>(null);
   const [query, setQuery] = useState("");
+  const term = query.trim();
+  const searching = Boolean(term);
   const [folders, setFolders] = useState<BlogFolder[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [posts, setPosts] = useState<BlogSummary[] | null>(null);
+  const tree = useMemo(() => blogTree(folders, posts ?? []), [folders, posts]);
+  const [matches, setMatches] = useState<BlogSummary[] | null>(null);
   const [post, setPost] = useState<BlogPost | null>(null);
   const [refresh, setRefresh] = useState(0);
-  const [listError, setListError] = useState("");
-  const [error, setError] = useState("");
-  const [creating, setCreating] = useState(false);
+  const [directoryError, setDirectoryError] = useState("");
+  const [searchError, setSearchError] = useState("");
+  const listError = directoryError || searchError;
+  const [creating, setCreating] = useState<BlogDraft | null>(null);
   const [dirty, setDirty] = useState(false);
-  const [pendingLeave, setPendingLeave] = useState<
-    | { type: "list"; folderId: number | null; write: boolean }
-    | { type: "post"; id: number }
-    | null
-  >(null);
+  const [saving, setSaving] = useState(false);
+  const [pendingLeave, setPendingLeave] = useState<BlogView | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
-  const [deleting, setDeleting] = useState(false);
+  const [deleting, setDeleting] = useState<{
+    root: DeleteTarget;
+    descendants: (DeleteTarget & { depth: number })[];
+    closesEditor: boolean;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [editorKey, setEditorKey] = useState(0);
   const [editorReady, setEditorReady] = useState(false);
   const onInitialized = useCallback(() => setEditorReady(true), []);
   const opening = busy && !deleting;
-  const editing = creating || post !== null;
+  const editing = creating !== null || post !== null;
   const loading = opening || (editing && !editorReady);
 
+  // A search narrows the list only. Moving and deleting must use the entire tree.
   useEffect(() => {
     const controller = new AbortController();
     const { signal } = controller;
-    setListError("");
-    const timer = setTimeout(
-      async () => {
-        try {
-          const [result, directory] = await Promise.all([
-            request<BlogSummary[]>("/api/blog?q=" + encodeURIComponent(query), {
-              signal,
-            }),
-            request<BlogFolder[]>("/api/blog/folders", { signal }),
-          ]);
-          if (!signal.aborted) {
-            setPosts(result);
-            setFolders(directory);
-            setSelected((id) =>
-              directory.some((f) => f.id === id) ? id : null,
-            );
-          }
-        } catch (cause) {
-          if (signal.aborted) return;
-          if (cause instanceof ApiError && cause.status === 401)
-            onUnauthorized();
-          else setListError((cause as Error).message);
-        }
-      },
-      query ? 180 : 0,
-    );
+    setDirectoryError("");
+    Promise.all([
+      request<BlogSummary[]>("/api/blog", { signal }),
+      request<BlogFolder[]>("/api/blog/folders", { signal }),
+    ])
+      .then(([result, directory]) => {
+        if (signal.aborted) return;
+        setPosts(result);
+        setFolders(directory);
+        setSelected((id) => (directory.some((f) => f.id === id) ? id : null));
+      })
+      .catch((cause) => {
+        if (signal.aborted) return;
+        if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
+        else setDirectoryError((cause as Error).message);
+      });
+    return () => controller.abort();
+  }, [refresh, searching, onUnauthorized]);
+
+  useEffect(() => {
+    setSearchError("");
+    if (!term) {
+      setMatches(null);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timer = setTimeout(async () => {
+      try {
+        const result = await request<BlogSummary[]>(
+          "/api/blog?q=" + encodeURIComponent(term),
+          { signal },
+        );
+        if (!signal.aborted) setMatches(result);
+      } catch (cause) {
+        if (signal.aborted) return;
+        if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
+        else setSearchError((cause as Error).message);
+      }
+    }, 180);
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [query, refresh, onUnauthorized]);
+  }, [term, refresh, onUnauthorized]);
 
   function show(article: BlogPost | null) {
-    setCreating(false);
+    setCreating(null);
     setEditorReady(false);
     setEditorKey((key) => key + 1);
     setHistoryOpen(false);
     setPost(article);
     setDirty(false);
-    setError("");
     top.current?.scrollIntoView({ block: "start" });
   }
 
@@ -103,85 +133,97 @@ export default function BlogPage({
     setQuery("");
     if (restore) show(saved);
     else {
-      setCreating(false);
+      setCreating(null);
       setPost(saved);
-      setError("");
     }
     setRefresh((x) => x + 1);
   }
 
-  function requestLeaveToList(folderId: number | null, write = false) {
-    if (!editing && folderId === selected) setQuery("");
-    if (dirty) setPendingLeave({ type: "list", folderId, write });
-    else {
-      setSelected(folderId);
-      show(null);
-      setCreating(write);
-    }
+  function navigate(view: BlogView) {
+    if (dirty) setPendingLeave(view);
+    else openView(view);
   }
 
-  function requestOpen(id: number) {
-    if (dirty) setPendingLeave({ type: "post", id });
-    else void openPost(id);
-  }
-
-  function confirmLeave() {
-    if (!pendingLeave) return;
-    if (pendingLeave.type === "post") void openPost(pendingLeave.id);
-    else {
-      setSelected(pendingLeave.folderId);
-      show(null);
-      setCreating(pendingLeave.write);
-    }
+  function openView(view: BlogView) {
     setPendingLeave(null);
+    if (view.type === "post") return void openPost(view.id);
+    if (!editing && view.type === "list" && view.folderId === selected)
+      setQuery("");
+    setSelected(view.folderId);
+    show(null);
+    if (view.type === "write") setCreating(view);
   }
 
   async function openPost(id: number) {
     setBusy(true);
-    setError("");
     top.current?.scrollIntoView({ block: "start" });
     try {
       show(await request<BlogPost>("/api/blog/" + id));
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
+      else toast.add({ type: "error", title: (cause as Error).message });
     } finally {
       setBusy(false);
     }
   }
 
+  function confirmDelete(item: DeleteTarget) {
+    const versionShown = (entry: DeleteTarget) =>
+      entry.id === post?.id ? post : entry;
+    const root = versionShown(item);
+    const descendants = tree.descendants(item.id).map(({ post, depth }) => ({
+      ...versionShown(post),
+      depth,
+    }));
+    const current = post?.id ?? creating?.parent?.id;
+    setDeleting({
+      root,
+      descendants,
+      closesEditor:
+        root.id === current || descendants.some((p) => p.id === current),
+    });
+  }
+
   async function remove() {
-    if (!post) return;
+    if (!deleting) return;
+    const { root, descendants, closesEditor } = deleting;
     setBusy(true);
     try {
-      await request<void>("/api/blog/" + post.id, {
+      await request<void>("/api/blog/" + root.id, {
         method: "DELETE",
-        body: jsonBody({ version: post.version }),
+        body: jsonBody({
+          version: root.version,
+          descendants: descendants.map(({ id, version }) => [id, version]),
+        }),
       });
-      show(null);
+      if (closesEditor) show(null);
       setRefresh((x) => x + 1);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
+      else {
+        if (cause instanceof ApiError && cause.status === 409)
+          setRefresh((x) => x + 1);
+        toast.add({ type: "error", title: (cause as Error).message });
+      }
     } finally {
       setBusy(false);
-      setDeleting(false);
+      setDeleting(null);
     }
   }
 
   return (
     <section ref={top} className="scroll-mt-[var(--workspace-header-height)]">
       <BlogLibrary
-        folders={folders}
-        posts={posts ?? []}
+        tree={tree}
+        posts={searching && matches ? matches : (posts ?? [])}
         selected={selected}
-        current={post?.id}
+        current={post?.id ?? creating?.parent?.id}
         navigation={navigationContainer}
-        busy={busy}
-        searching={Boolean(query.trim())}
+        busy={busy || saving}
+        searching={searching}
         showList={!editing && !opening && !listError && posts !== null}
-        onOpen={requestOpen}
-        onSelect={requestLeaveToList}
+        onNavigate={navigate}
+        onDelete={confirmDelete}
         onRefresh={() => setRefresh((x) => x + 1)}
         onUnauthorized={onUnauthorized}
       />
@@ -194,8 +236,8 @@ export default function BlogPage({
             size="sm"
             className="px-1 max-[400px]:size-8 min-[901px]:hidden"
             aria-label="博客"
-            disabled={busy}
-            onClick={() => requestLeaveToList(selected)}
+            disabled={busy || saving}
+            onClick={() => navigate({ type: "list", folderId: selected })}
           >
             <Library />
             <span className="max-[400px]:hidden">博客</span>
@@ -222,10 +264,9 @@ export default function BlogPage({
                 <Button
                   size="sm"
                   className="blog-compose"
-                  onClick={() => {
-                    top.current?.scrollIntoView({ block: "start" });
-                    setCreating(true);
-                  }}
+                  onClick={() =>
+                    navigate({ type: "write", folderId: selected })
+                  }
                 >
                   <SquarePen data-icon="inline-start" />
                   写文章
@@ -236,11 +277,6 @@ export default function BlogPage({
           <h1 className="sr-only">我的博客</h1>
         </>
       )}
-      {error && (
-        <p role="alert" className="mt-4 text-sm text-destructive">
-          {error}
-        </p>
-      )}
       {editing || opening ? (
         <LazySection fallback={null}>
           {loading && <PageLoading>正在打开文章…</PageLoading>}
@@ -249,12 +285,15 @@ export default function BlogPage({
               <BlogEditor
                 key={editorKey}
                 folderId={selected}
+                parent={creating?.parent}
                 post={post}
+                saving={saving}
+                onSavingChange={setSaving}
                 onInitialized={onInitialized}
                 actionsContainer={loading ? null : actionsContainer}
                 busy={busy}
                 onShowHistory={() => setHistoryOpen(true)}
-                onDelete={() => setDeleting(true)}
+                onDelete={() => post && confirmDelete(post)}
                 onUnauthorized={onUnauthorized}
                 onDirtyChange={setDirty}
                 onSaved={afterSave}
@@ -281,13 +320,44 @@ export default function BlogPage({
           onRestored={(saved) => afterSave(saved, true)}
         />
       )}
-      {deleting && post && (
+      {deleting && (
         <ConfirmDialog
-          title={"删除「" + post.title + "」？"}
-          description="文章和全部历史版本将一起删除，无法恢复。"
-          action="删除"
+          title={
+            deleting.descendants.length
+              ? "删除文章及全部子文章？"
+              : "删除文章？"
+          }
+          description={
+            <span className="block max-h-[calc(100dvh-15rem)] overflow-y-auto">
+              {deleting.descendants.length
+                ? `以下 ${deleting.descendants.length + 1} 篇文章和全部历史版本将永久删除，无法恢复。`
+                : "文章和全部历史版本将一起删除，无法恢复。"}
+              {dirty && deleting.closesEditor && "当前未保存的修改也会丢失。"}
+              <span className="blog-delete-list mt-3 block max-h-[30dvh] overflow-y-auto rounded-md bg-muted p-3 text-left">
+                <span className="flex items-start gap-2 font-medium text-foreground">
+                  <FileText size={15} className="mt-0.5 shrink-0" />
+                  <span className="wrap-anywhere">{deleting.root.title}</span>
+                </span>
+                {deleting.descendants.map((child) => (
+                  <span
+                    key={child.id}
+                    className="mt-1 flex items-start gap-2"
+                    style={{ paddingLeft: `min(${child.depth * 16}px, 30%)` }}
+                  >
+                    <CornerDownRight size={14} className="mt-0.5 shrink-0" />
+                    <span className="wrap-anywhere">{child.title}</span>
+                  </span>
+                ))}
+              </span>
+            </span>
+          }
+          action={
+            deleting.descendants.length
+              ? `删除 ${deleting.descendants.length + 1} 篇文章`
+              : "删除"
+          }
           busy={busy}
-          onCancel={() => setDeleting(false)}
+          onCancel={() => setDeleting(null)}
           onConfirm={remove}
         />
       )}
@@ -297,7 +367,7 @@ export default function BlogPage({
           action="放弃修改"
           busy={false}
           onCancel={() => setPendingLeave(null)}
-          onConfirm={confirmLeave}
+          onConfirm={() => openView(pendingLeave)}
         />
       )}
     </section>

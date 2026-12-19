@@ -19,7 +19,11 @@ test("博客只对登录账号开放，升级后原有日记保持独立", async
       "utf8",
     ),
   );
-  for (const file of ["0065_blog_post_revisions", "0066_blog_folders"])
+  for (const file of [
+    "0065_blog_post_revisions",
+    "0066_blog_folders",
+    "0067_blog_subposts",
+  ])
     await applyMigration(
       f.db,
       await readFile(
@@ -243,15 +247,19 @@ test("两个窗口同时修改同一版只有一条新历史，与保存结果�
   assert.deepEqual(await (await f.send("GET", url)).json(), saved);
 });
 
-test("博客文件夹支持嵌套、移动和安全删除，归类不改正文版本", async (t) => {
-  const f = await fixture(t);
-  await f.setup();
-  const path = "/api/blog/folders";
-  const send = async (method, url, body, status = 200) => {
+function blogClient(f) {
+  return async (method, url, body, status = 200) => {
     const r = await f.send(method, url, body);
     assert.equal(r.status, status, await r.clone().text());
     if (status !== 204) return r.json();
   };
+}
+
+test("博客文件夹支持嵌套、移动和安全删除，归类不改正文版本", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const path = "/api/blog/folders";
+  const send = blogClient(f);
   const parent = await send("POST", path, { name: " 笔记 " }, 201);
   const child = await send(
     "POST",
@@ -287,4 +295,148 @@ test("博客文件夹支持嵌套、移动和安全删除，归类不改正文�
   assert.equal(await read(), null);
   assert.deepEqual(await send("GET", path), [{ ...child, parentId: null }]);
   assert.deepEqual(await send("GET", article), post);
+});
+
+test("升级保留原文件夹与历史，文章可跨层移动，不能形成环", async (t) => {
+  const f = await fixture(t, {}, 66);
+  await f.setup();
+  const send = blogClient(f);
+  const path = "/api/blog";
+  const folder = await send("POST", path + "/folders", { name: "主题" }, 201);
+  const root = path + "/1";
+  await f.db
+    .prepare("UPDATE blog_posts SET folder_id=? WHERE id=1")
+    .bind(folder.id)
+    .run();
+  const original = await send("GET", root);
+  const edited = await send("PUT", root, {
+    title: "主题文章",
+    content: "正文",
+    version: 1,
+  });
+  await applyMigration(
+    f.db,
+    await readFile(
+      new URL("../migrations/0067_blog_subposts.sql", import.meta.url),
+      "utf8",
+    ),
+  );
+  const summary = async (id) =>
+    (await send("GET", path)).find((p) => p.id === id);
+  assert.equal((await summary(1)).folderId, folder.id);
+  assert.equal((await summary(1)).parentId, null);
+  assert.equal((await summary(1)).version, 2);
+  assert.deepEqual(await send("GET", root + "/revisions/1"), original);
+  const draft = { title: "子文章", content: "nested-search" };
+  for (const [data, status] of [
+    [{ parentId: 1, folderId: folder.id }, 400],
+    [{ parentId: "1" }, 400],
+    [{ parentId: 0 }, 400],
+    [{ parentId: 9999 }, 404],
+  ]) {
+    await send("POST", path, { ...draft, ...data }, status);
+    await send("PATCH", root, data, status);
+  }
+  const child = await send("POST", path, { ...draft, parentId: 1 }, 201);
+  const leaf = await send(
+    "POST",
+    path,
+    { ...draft, title: "孙文章", parentId: child.id },
+    201,
+  );
+  const results = await send("GET", path + "?q=nested-search");
+  assert.deepEqual(
+    results.map((p) => [p.id, p.parentId, p.folderId]),
+    [
+      [leaf.id, child.id, null],
+      [child.id, 1, null],
+    ],
+  );
+  for (const parentId of [1, child.id, leaf.id])
+    await send("PATCH", root, { parentId }, 400);
+  await send("PATCH", root, {}, 400);
+  await send("PATCH", path + "/9999", { parentId: 1 }, 404);
+  await send("PATCH", root, { parentId: 2 }, 204);
+  assert.equal((await summary(1)).folderId, null);
+  assert.equal((await summary(1)).parentId, 2);
+  assert.equal((await summary(child.id)).parentId, 1);
+  await send("PATCH", root, { folderId: folder.id }, 204);
+  assert.equal((await summary(1)).parentId, null);
+  assert.equal((await summary(1)).folderId, folder.id);
+  await send("DELETE", path + "/folders/" + folder.id, undefined, 204);
+  assert.equal((await summary(1)).folderId, null);
+  assert.equal((await summary(child.id)).parentId, 1);
+  await send("PATCH", path + "/" + child.id, { folderId: null }, 204);
+  assert.equal((await summary(child.id)).parentId, null);
+  assert.equal((await summary(leaf.id)).parentId, child.id);
+  assert.deepEqual(await send("GET", root), edited);
+  assert.deepEqual(await send("GET", root + "/revisions/1"), original);
+  assert.deepEqual(await send("GET", path + "/" + child.id), child);
+});
+
+test("删除只覆盖已确认的整棵文章树和历史，遗漏、移入移出或版本变化时拒绝", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const send = blogClient(f);
+  const path = "/api/blog";
+  const root = path + "/1";
+  const add = (parentId, title) =>
+    send("POST", path, { parentId, title, content: "内容" }, 201);
+  const child = await add(1, "子文章");
+  const leaf = await add(child.id, "孙文章");
+  const sibling = await add(1, "同级文章");
+  const before = [
+    [child.id, 1],
+    [leaf.id, 1],
+    [sibling.id, 1],
+  ];
+  await send("DELETE", root, { version: 1 }, 409);
+  await send("DELETE", root, { version: 1, descendants: before.slice(1) }, 409);
+  await send("DELETE", root, { version: 1, descendants: [child.id] }, 400);
+  await send("PATCH", path + "/" + sibling.id, { parentId: 2 }, 204);
+  const replacement = await add(1, "新子文章");
+  await send("DELETE", root, { version: 1, descendants: before }, 409);
+  await send("PUT", path + "/" + leaf.id, {
+    title: "更新的孙文章",
+    content: "更新",
+    version: 1,
+  });
+  const descendants = [
+    [replacement.id, 1],
+    [leaf.id, 2],
+    [child.id, 1],
+  ];
+  await send(
+    "DELETE",
+    root,
+    {
+      version: 1,
+      descendants: [
+        [replacement.id, 1],
+        [leaf.id, 1],
+        [child.id, 1],
+      ],
+    },
+    409,
+  );
+  await send("DELETE", root, { version: 2, descendants }, 409);
+  assert.equal(
+    (await send("GET", path + "/" + leaf.id + "/revisions")).length,
+    2,
+  );
+  await send("DELETE", root, { version: 1, descendants }, 204);
+  for (const id of [1, child.id, leaf.id, replacement.id]) {
+    await send("GET", path + "/" + id, undefined, 404);
+    await send("GET", path + "/" + id + "/revisions", undefined, 404);
+  }
+  assert.deepEqual(await send("GET", path + "/" + sibling.id), sibling);
+  assert.deepEqual(
+    await send("GET", path + "/" + sibling.id + "/revisions/1"),
+    sibling,
+  );
+  assert.deepEqual((await send("GET", path)).map((p) => p.id).sort(), [
+    2,
+    3,
+    sibling.id,
+  ]);
 });

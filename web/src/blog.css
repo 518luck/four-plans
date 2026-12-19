@@ -224,6 +224,10 @@
   --accent-contrast: white;
 }
 
+[data-slot="alert-dialog-description"]:has(.blog-delete-list) {
+  width: 100%;
+}
+
 @media (min-width: 1100px) {
   .app-shell:has(.blog-actions) {
     --sidebar-width: clamp(225px, 18vw, 260px);
@@ -274,7 +278,7 @@
   min-width: 0;
   display: flex;
   align-items: center;
-  gap: 9px;
+  gap: 7px;
   padding: 6px 4px;
   text-align: left;
   white-space: nowrap;
@@ -291,6 +295,12 @@
 }
 .blog-tree-actions {
   display: flex;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.blog-tree-actions button:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 @media (hover: hover) {
   .blog-tree-row:not(
@@ -304,8 +314,9 @@
   }
 }
 .blog-tree-row[data-drop] {
-  background: var(--surface-muted);
-  outline: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--blog-highlight) 10%, transparent);
+  outline: 1px solid var(--blog-highlight);
+  outline-offset: -1px;
   border-radius: 8px;
 }
 .blog-list-header,
@@ -410,7 +421,17 @@
     width: 32px;
     height: 32px;
   }
+  .blog-list li {
+    display: flex;
+    align-items: start;
+    gap: 4px;
+  }
+  .blog-list li > [aria-haspopup] {
+    margin-top: 8px;
+    color: var(--muted);
+  }
   .blog-read {
+    min-width: 0;
     grid-template-areas:
       "title date"
       "excerpt excerpt"
