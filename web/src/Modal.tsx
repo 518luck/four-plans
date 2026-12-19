@@ -11,11 +11,13 @@ import {
 
 export default function Modal({
   title,
+  headerStart,
   onClose,
   children,
   fixedHeight,
 }: {
   title: string;
+  headerStart?: ReactNode;
   onClose: () => void;
   children: ReactNode;
   fixedHeight?: boolean;
@@ -38,6 +40,7 @@ export default function Modal({
         showCloseButton={false}
       >
         <DialogHeader className="modal-header">
+          {headerStart}
           <DialogTitle>{title}</DialogTitle>
           <DialogClose
             render={

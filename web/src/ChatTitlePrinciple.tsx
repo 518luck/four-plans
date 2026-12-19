@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BookOpen, ChevronDown, CodeXml } from "lucide-react";
+import { ArrowLeft, BookOpen, ChevronDown, CodeXml } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -79,7 +79,23 @@ export default function ChatTitlePrinciple({
         原理
       </Button>
       {open && (
-        <Modal fixedHeight title="自动生成标题的原理" onClose={close}>
+        <Modal
+          fixedHeight
+          title="自动生成标题的原理"
+          headerStart={
+            <Button
+              size="sm"
+              variant="outline"
+              className="max-sm:-ml-2"
+              aria-label="返回设置"
+              onClick={close}
+            >
+              <ArrowLeft data-icon="inline-start" />
+              返回
+            </Button>
+          }
+          onClose={close}
+        >
           <div className="flex flex-col gap-5 p-5 text-sm leading-relaxed sm:p-6">
             <Step
               step="trigger"
@@ -144,15 +160,10 @@ export default function ChatTitlePrinciple({
                 作为标题，正常保存聊天回复。
               </p>
             </Step>
-            <div className="flex flex-wrap items-center justify-end gap-3">
-              <p className="mr-auto flex-1 text-xs text-muted-foreground">
-                在聊天的「轨迹」中搜索
-                generate_title，可以对照实际发送的内容和生成结果。
-              </p>
-              <Button size="sm" variant="outline" onClick={close}>
-                返回设置
-              </Button>
-            </div>
+            <p className="text-xs text-muted-foreground">
+              在聊天的「轨迹」中搜索
+              generate_title，可以对照实际发送的内容和生成结果。
+            </p>
           </div>
         </Modal>
       )}
