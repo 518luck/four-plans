@@ -1,25 +1,23 @@
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { preload } from "react-dom";
 import { AlertTriangle, HeartPulse, X } from "lucide-react";
-import { useReducedMotion } from "motion/react";
+import { useInView, useReducedMotion } from "motion/react";
 import { FilterToggleGroup } from "./interactions";
+import { ApiError, type QuitWarningItem, type QuitWarningMode } from "./api";
 import {
-  ApiError,
-  getQuitWarnings,
-  type QuitWarningItem,
-  type QuitWarningMode,
-} from "./api";
-import {
-  clearPrefetchedWarningBatch,
   getInitialWarningBatch,
-  getPrefetchedWarningBatch,
   prefetchNextWarningBatch,
-  preloadWarningImages,
-  setCurrentWarningBatch,
+  takePrefetchedWarningBatch,
   WARNING_BATCH_FRESH_MS,
-  WARNING_BATCH_SIZE,
 } from "./quitWarningCache";
 
 const MODE_STORAGE_KEY = "four-plans-quit-gallery-mode";
@@ -28,6 +26,89 @@ const CARD_SCROLL_PIXELS_PER_SECOND = 36;
 const ROTATION_MINUTES = 1;
 const ROTATION_MS = ROTATION_MINUTES * 60 * 1000;
 const PREFETCH_LEAD_MS = ROTATION_MS / 2;
+
+// 只取文件名。开发服务器也不需要为每张图片加载一个 URL 模块。
+const thumbnails = new Map(
+  Object.keys(import.meta.glob("/public/quit-thumbnails/*.avif")).map(
+    (path) => {
+      const name = path.split("/").at(-1)!;
+      return [name.split(".")[0], `/quit-thumbnails/${name}`];
+    },
+  ),
+);
+
+function thumbnail(item: QuitWarningItem) {
+  return thumbnails.get(item.id) ?? item.imageUrl;
+}
+
+// 宽屏先取一排，窄屏先取两张。实际滚动和窗口变化交给观察器。
+function initialCardCount() {
+  return window.innerWidth >= 1024 ? 4 : 2;
+}
+
+function preloadThumbnails(items: QuitWarningItem[]) {
+  for (const item of items.slice(0, initialCardCount())) {
+    const src = thumbnails.get(item.id);
+    if (src) preload(src, { as: "image", fetchPriority: "low" });
+  }
+}
+
+export function preloadCurrentGallery() {
+  const { mode } = getInitialRotation();
+  preloadThumbnails(getInitialWarningBatch(mode).items);
+}
+
+function GalleryImage({
+  item,
+  carousel,
+  initial,
+}: {
+  item: QuitWarningItem;
+  carousel: RefObject<HTMLDivElement | null>;
+  initial: boolean;
+}) {
+  const media = useRef<HTMLDivElement>(null);
+  const nearby = useInView(media, {
+    root: carousel,
+    margin: "0px 240px",
+    once: true,
+    initial,
+  });
+  const [src, setSrc] = useState(() => thumbnail(item));
+
+  return (
+    <div ref={media} className="quit-warning-media">
+      {nearby &&
+        (src ? (
+          <img
+            src={src}
+            alt={item.title}
+            decoding="async"
+            onError={() => setSrc(src === item.imageUrl ? "" : item.imageUrl)}
+          />
+        ) : (
+          <span className="quit-warning-image-error">图片暂时加载失败</span>
+        ))}
+    </div>
+  );
+}
+
+function PreviewImage({ item }: { item: QuitWarningItem }) {
+  const preview = thumbnails.get(item.id);
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className="quit-warning-modal-img">
+      {!loaded && preview && <img src={preview} alt={item.title} />}
+      <img
+        src={item.imageUrl}
+        alt={item.title}
+        hidden={!loaded && !!preview}
+        fetchPriority="high"
+        onLoad={() => setLoaded(true)}
+      />
+    </div>
+  );
+}
 
 type GalleryRotation = { mode: QuitWarningMode; deadline: number };
 
@@ -44,7 +125,10 @@ function getInitialRotation(): GalleryRotation {
       typeof saved.deadline === "number" &&
       Number.isFinite(saved.deadline)
     ) {
-      return { mode: saved.mode, deadline: saved.deadline };
+      if (saved.deadline > Date.now()) {
+        return { mode: saved.mode, deadline: saved.deadline };
+      }
+      mode = saved.mode === "recovery" ? "warning" : "recovery";
     }
   } catch {}
   return { mode, deadline: Date.now() + ROTATION_MS };
@@ -65,7 +149,6 @@ export default function QuitWarningGallery({
   const { mode, deadline } = rotation;
   const rotationRef = useRef(rotation);
   const [batch, setBatch] = useState(() => getInitialWarningBatch(mode));
-  const [failedIds, setFailedIds] = useState<Record<string, boolean>>({});
   const [active, setActive] = useState<QuitWarningItem | null>(null);
   const [pageVisible, setPageVisible] = useState(() => !document.hidden);
   const [rotationProgress, setRotationProgress] = useState(() =>
@@ -73,23 +156,12 @@ export default function QuitWarningGallery({
   );
   const playing = pageVisible && !active;
   const loopingCards = !reducedMotion && batch.items.length >= 4;
-  const batchRequest = useRef(0);
   const carousel = useRef<HTMLDivElement>(null);
   const previewOpenedWithPointer = useRef(false);
   const previewOpenedAt = useRef<number | null>(null);
 
-  const batchRef = useRef(batch);
-  batchRef.current = batch;
   const onUnauthorizedRef = useRef(onUnauthorized);
   onUnauthorizedRef.current = onUnauthorized;
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
 
   useEffect(() => {
     try {
@@ -105,49 +177,13 @@ export default function QuitWarningGallery({
       document.removeEventListener("visibilitychange", updateVisibility);
   }, []);
 
-  const switchBatch = useCallback(async (targetMode: QuitWarningMode) => {
-    if (rotationRef.current.mode !== targetMode) return;
-    const requestId = ++batchRequest.current;
-    const isCurrent = () =>
-      mountedRef.current &&
-      requestId === batchRequest.current &&
-      rotationRef.current.mode === targetMode;
-    const ready = getPrefetchedWarningBatch(targetMode);
-    if (ready && ready.items.length > 0) {
-      clearPrefetchedWarningBatch(targetMode);
-      const updated = setCurrentWarningBatch(
-        targetMode,
-        ready.items,
-        ready.totalPoolSize,
-      );
-      setBatch(updated);
-      setFailedIds({});
-      return;
-    }
-
+  const prepareBatch = useCallback(async (targetMode: QuitWarningMode) => {
     try {
-      const excludeIds =
-        batchRef.current.mode === targetMode
-          ? batchRef.current.items.map((item) => item.id)
-          : [];
-      const res = await getQuitWarnings(
-        WARNING_BATCH_SIZE,
-        excludeIds,
-        targetMode,
-      );
-      if (!isCurrent() || res.items.length === 0) return;
-      await preloadWarningImages(res.items);
-      if (!isCurrent()) return;
-      clearPrefetchedWarningBatch(targetMode);
-      const updated = setCurrentWarningBatch(
-        targetMode,
-        res.items,
-        res.totalPoolSize,
-      );
-      setBatch(updated);
-      setFailedIds({});
+      const items = await prefetchNextWarningBatch(targetMode);
+      if (items && targetMode !== rotationRef.current.mode) {
+        preloadThumbnails(items);
+      }
     } catch (err) {
-      if (!isCurrent()) return;
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorizedRef.current?.();
       }
@@ -162,30 +198,35 @@ export default function QuitWarningGallery({
   const handleModeChange = useCallback(
     (nextMode: QuitWarningMode) => {
       if (nextMode === rotationRef.current.mode) return;
-      ++batchRequest.current;
       updateRotationState({
         mode: nextMode,
         deadline: Date.now() + ROTATION_MS,
       });
       setRotationProgress(0);
-      setFailedIds({});
-      if (getPrefetchedWarningBatch(nextMode)) {
-        void switchBatch(nextMode);
-      } else {
-        setBatch(getInitialWarningBatch(nextMode));
-      }
+      setBatch(
+        takePrefetchedWarningBatch(nextMode) ??
+          getInitialWarningBatch(nextMode),
+      );
     },
-    [switchBatch, updateRotationState],
+    [updateRotationState],
   );
 
   useEffect(() => {
     if (
-      batch.isPlaceholder ||
-      Date.now() - batch.switchedAt >= WARNING_BATCH_FRESH_MS
-    ) {
-      void switchBatch(mode);
-    }
-  }, [mode, batch.isPlaceholder, batch.switchedAt, switchBatch]);
+      !batch.isStarter &&
+      Date.now() - batch.switchedAt < WARNING_BATCH_FRESH_MS
+    )
+      return;
+    let active = true;
+    void prepareBatch(mode).then(() => {
+      if (!active) return;
+      const next = takePrefetchedWarningBatch(mode);
+      if (next) setBatch(next);
+    });
+    return () => {
+      active = false;
+    };
+  }, [mode, batch, prepareBatch]);
 
   // 切到后台或离开戒烟页都保留本轮截止时间，回来时立即检查。
   useEffect(() => {
@@ -214,11 +255,7 @@ export default function QuitWarningGallery({
       setRotationProgress(getRotationProgress(remainingMs));
       if (!prefetchStarted && remainingMs <= PREFETCH_LEAD_MS) {
         prefetchStarted = true;
-        void prefetchNextWarningBatch(
-          nextMode,
-          getInitialWarningBatch(nextMode).items.map((item) => item.id),
-          () => onUnauthorizedRef.current?.(),
-        );
+        void prepareBatch(nextMode);
       }
       timer = window.setTimeout(updateRotation, Math.min(1000, remainingMs));
     };
@@ -229,11 +266,18 @@ export default function QuitWarningGallery({
       document.removeEventListener("visibilitychange", updateRotation);
       window.clearTimeout(timer);
     };
-  }, [active, deadline, handleModeChange, mode, updateRotationState]);
+  }, [
+    active,
+    deadline,
+    handleModeChange,
+    mode,
+    prepareBatch,
+    updateRotationState,
+  ]);
 
   useEffect(() => {
     carousel.current?.scrollTo({ left: 0, behavior: "instant" });
-  }, [batch]);
+  }, [mode]);
 
   useEffect(() => {
     const track = carousel.current;
@@ -328,6 +372,7 @@ export default function QuitWarningGallery({
 
   const isRecovery = mode === "recovery";
   const cards = loopingCards ? [...batch.items, ...batch.items] : batch.items;
+  const initialCount = initialCardCount();
 
   function closePreview() {
     if (previewOpenedAt.current !== null) {
@@ -405,21 +450,11 @@ export default function QuitWarningGallery({
                   setActive(item);
                 }}
               >
-                <div className="quit-warning-media">
-                  {failedIds[item.id] ? (
-                    <span className="quit-warning-image-error">
-                      图片暂时加载失败
-                    </span>
-                  ) : (
-                    <img
-                      src={item.imageUrl}
-                      alt={item.title}
-                      onError={() =>
-                        setFailedIds((prev) => ({ ...prev, [item.id]: true }))
-                      }
-                    />
-                  )}
-                </div>
+                <GalleryImage
+                  item={item}
+                  carousel={carousel}
+                  initial={index < initialCount}
+                />
                 <div className="quit-warning-body">
                   <Badge variant="secondary">{item.category}</Badge>
                   <strong>{item.title}</strong>
@@ -456,13 +491,20 @@ export default function QuitWarningGallery({
                 <X size={18} />
               </Button>
             </header>
-            <div className="quit-warning-modal-img">
-              <img src={active.imageUrl} alt={active.title} />
-            </div>
+            <PreviewImage item={active} />
             <p className="quit-warning-modal-detail">{active.detail}</p>
             <footer className="quit-warning-modal-foot">
               <span>
-                图片作者与授权：{active.credit}（{active.license}）
+                {active.credit}（{active.license}）
+                {thumbnails.has(active.id) && (
+                  <a
+                    href="/quit-thumbnail-credits.txt"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    缩略图来源与授权
+                  </a>
+                )}
               </span>
               <a href={active.sourceUrl} target="_blank" rel="noreferrer">
                 查看 Wikimedia 原始档案

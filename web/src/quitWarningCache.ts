@@ -2,10 +2,10 @@ import {
   getQuitWarnings,
   type QuitWarningItem,
   type QuitWarningMode,
-} from "./api";
+} from "./api.ts";
 
 export const WARNING_BATCH_FRESH_MS = 5 * 60 * 1000;
-export const WARNING_BATCH_SIZE = 8;
+const WARNING_BATCH_SIZE = 8;
 
 const STORAGE_KEYS: Record<QuitWarningMode, string> = {
   warning: "four-plans-quit-warnings-v4-warning",
@@ -16,10 +16,11 @@ function proxyUrl(rawUrl: string): string {
   return `/api/quit/warning-image?url=${encodeURIComponent(rawUrl)}`;
 }
 
-const INITIAL_PLACEHOLDER_BY_MODE: Record<QuitWarningMode, QuitWarningItem[]> = {
+// 首次进入时先展示这四张，随后在末尾补齐随机图片。
+const STARTER_ITEMS: Record<QuitWarningMode, QuitWarningItem[]> = {
   warning: [
     {
-      id: "placeholder-healthy-vs-smoker",
+      id: "wm-25313425",
       title: "健康肺 vs 烟民肺 · Healthy lung-smokers lung",
       category: "焦油黑化对比",
       summary: "直观对比健康肺叶与长期吸烟者焦油沉积、炭黑萎缩的肺组织。",
@@ -34,7 +35,7 @@ const INITIAL_PLACEHOLDER_BY_MODE: Record<QuitWarningMode, QuitWarningItem[]> = 
       license: "Public domain",
     },
     {
-      id: "placeholder-anthracosis",
+      id: "wm-31127958",
       title: "焦油与炭末黑肺 · Anthracosis",
       category: "炭末沉积",
       summary:
@@ -42,7 +43,7 @@ const INITIAL_PLACEHOLDER_BY_MODE: Record<QuitWarningMode, QuitWarningItem[]> = 
       detail:
         "肺间质与淋巴管周围沉积的黑色炭末微粒难以被代谢排出，伴随慢性炎症与不可逆肺功能下降。",
       imageUrl: proxyUrl(
-        "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Anthracosis_%284860889071%29.jpg/1280px-Anthracosis_%284860889071%29.jpg",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Anthracosis_%284860889071%29.jpg/960px-Anthracosis_%284860889071%29.jpg",
       ),
       sourceUrl:
         "https://commons.wikimedia.org/wiki/File:Anthracosis_(4860889071).jpg",
@@ -50,38 +51,41 @@ const INITIAL_PLACEHOLDER_BY_MODE: Record<QuitWarningMode, QuitWarningItem[]> = 
       license: "CC BY-SA 2.0",
     },
     {
-      id: "placeholder-emphysema-gough",
-      title: "肺气肿与肺大泡 · Emphysema - Gough section",
+      id: "wm-825643",
+      title: "肺气肿与肺大泡 · Centrilobular emphysema 865 lores",
       category: "肺泡破裂空洞",
-      summary: "肺泡壁破裂融合形成大量不可逆空腔或肺大泡，造成严重换气不足与憋喘。",
+      summary:
+        "肺泡壁破裂融合形成大量不可逆空腔或肺大泡，造成严重换气不足与憋喘。",
       detail:
         "吸烟是慢性阻塞性肺疾病与肺气肿的最主要诱因，一旦肺泡壁被破坏并形成蜂窝状空洞便无法恢复原状。",
       imageUrl: proxyUrl(
-        "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e7/Emphysema-_Gough_section_%285175813629%29.jpg/1280px-Emphysema-_Gough_section_%285175813629%29.jpg",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ac/Centrilobular_emphysema_865_lores.jpg/960px-Centrilobular_emphysema_865_lores.jpg",
       ),
       sourceUrl:
-        "https://commons.wikimedia.org/wiki/File:Emphysema-_Gough_section_(5175813629).jpg",
-      credit: "Yale Rosen from USA",
-      license: "CC BY-SA 2.0",
+        "https://commons.wikimedia.org/wiki/File:Centrilobular_emphysema_865_lores.jpg",
+      credit: "Dr. Edwin P. Ewing, Jr.",
+      license: "Public domain",
     },
     {
-      id: "placeholder-smoker-vs-nonsmoker",
-      title: "健康肺 vs 烟民肺 · Human lungs smoker vs non smoker",
-      category: "焦油黑化对比",
-      summary: "直观对比健康肺叶与长期吸烟者焦油沉积、炭黑萎缩的肺组织。",
-      detail: "每减少一根烟，肺泡就减少一分焦油叠加与炎症刺激。",
+      id: "wm-4336279",
+      title:
+        "吸烟相关性肺鳞癌 · Squamous cell carcinoma involving a subsegmental bro…",
+      category: "重度病变警示",
+      summary: "烟草致癌物反复刺激支气管黏膜，易诱发大气道附近实体恶性肿瘤。",
+      detail:
+        "多环芳烃与亚硝胺等致癌物长期损伤支气管上皮，肺鳞癌与长期吸烟密切相关；越早戒烟，风险下降越显著。",
       imageUrl: proxyUrl(
-        "https://upload.wikimedia.org/wikipedia/commons/a/a1/Human_lungs_smoker_vs_non_smoker.jpg",
+        "https://upload.wikimedia.org/wikipedia/commons/8/89/Squamous_cell_carcinoma_involving_a_subsegmental_bronchus.jpg",
       ),
       sourceUrl:
-        "https://commons.wikimedia.org/wiki/File:Human_lungs_smoker_vs_non_smoker.jpg",
-      credit: "Mrigank Shail",
-      license: "CC BY-SA 4.0",
+        "https://commons.wikimedia.org/wiki/File:Squamous_cell_carcinoma_involving_a_subsegmental_bronchus.jpg",
+      credit: "The Armed Forces Institute of Pathology (AFIP)",
+      license: "Public domain",
     },
   ],
   recovery: [
     {
-      id: "placeholder-cilia-sem-1",
+      id: "wm-1253494",
       title: "呼吸道纤毛再生 · Bronchiolar epithelium 1 - SEM",
       category: "纤毛清扫重启",
       summary:
@@ -89,7 +93,7 @@ const INITIAL_PLACEHOLDER_BY_MODE: Record<QuitWarningMode, QuitWarningItem[]> = 
       detail:
         "支气管上皮表面的密集纤毛是肺部天然清道夫。停止吸烟数周后纤毛恢复整齐摆动，晨咳、痰多和胸闷都会随之明显缓解。",
       imageUrl: proxyUrl(
-        "https://upload.wikimedia.org/wikipedia/commons/thumb/9/9e/Bronchiolar_epithelium_1_-_SEM.jpg/760px-Bronchiolar_epithelium_1_-_SEM.jpg",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/78/Bronchiolar_epithelium_1_-_SEM.jpg/960px-Bronchiolar_epithelium_1_-_SEM.jpg",
       ),
       sourceUrl:
         "https://commons.wikimedia.org/wiki/File:Bronchiolar_epithelium_1_-_SEM.jpg",
@@ -97,7 +101,7 @@ const INITIAL_PLACEHOLDER_BY_MODE: Record<QuitWarningMode, QuitWarningItem[]> = 
       license: "Public domain",
     },
     {
-      id: "placeholder-normal-lung-nara",
+      id: "wm-17113399",
       title: "健康肺叶本来面貌 · NORMAL LUNG",
       category: "守住干净肺叶",
       summary:
@@ -105,42 +109,42 @@ const INITIAL_PLACEHOLDER_BY_MODE: Record<QuitWarningMode, QuitWarningItem[]> = 
       detail:
         "每一小时远离一氧化碳和焦油，血液携氧能力就多恢复一分，肺泡毛细血管循环和全身精力状态也会逐渐回到正常水平。",
       imageUrl: proxyUrl(
-        "https://upload.wikimedia.org/wikipedia/commons/thumb/5/59/NORMAL_LUNG_USED_FOR_COMPARISON_WITH_%22BLACK_LUNG.%22_%28FROM_THE_DOCUMERICA-1_EXHIBITION._FOR_OTHER_IMAGES_IN_THIS..._-_NARA_-_553032.jpg/760px-NORMAL_LUNG_USED_FOR_COMPARISON_WITH_%22BLACK_LUNG.%22_%28FROM_THE_DOCUMERICA-1_EXHIBITION._FOR_OTHER_IMAGES_IN_THIS..._-_NARA_-_553032.jpg",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9d/NORMAL_LUNG_USED_FOR_COMPARISON_WITH_%22BLACK_LUNG.%22_%28FROM_THE_DOCUMERICA-1_EXHIBITION._FOR_OTHER_IMAGES_IN_THIS..._-_NARA_-_553032.jpg/960px-NORMAL_LUNG_USED_FOR_COMPARISON_WITH_%22BLACK_LUNG.%22_%28FROM_THE_DOCUMERICA-1_EXHIBITION._FOR_OTHER_IMAGES_IN_THIS..._-_NARA_-_553032.jpg",
       ),
       sourceUrl:
-        "https://commons.wikimedia.org/wiki/Category:Gross_pathology_of_black_lung_disease",
-      credit: "LeRoy Woodson / NARA",
+        "https://commons.wikimedia.org/wiki/File:NORMAL_LUNG_USED_FOR_COMPARISON_WITH_%22BLACK_LUNG.%22_(FROM_THE_DOCUMERICA-1_EXHIBITION._FOR_OTHER_IMAGES_IN_THIS..._-_NARA_-_553032.jpg",
+      credit: "LeRoy Woodson",
       license: "Public domain",
     },
     {
-      id: "placeholder-alveoli-air-sac",
+      id: "wm-19552242",
       title: "健康肺泡结构 · Air Sac",
       category: "血氧高效交换",
-      summary: "通畅洁净的肺泡囊让吸入的每一口氧气顺畅进入血液，告别浑身沉重疲惫。",
+      summary:
+        "通畅洁净的肺泡囊让吸入的每一口氧气顺畅进入血液，告别浑身沉重疲惫。",
       detail:
         "减少烟雾刺激后，支气管逐渐舒张、肺泡弹性减缓流失，日常快走、爬楼和夜间睡眠的含氧舒适度都会明显提高。",
       imageUrl: proxyUrl(
-        "https://upload.wikimedia.org/wikipedia/commons/2/26/Air_Sac.png",
+        "https://upload.wikimedia.org/wikipedia/commons/5/5e/Air_Sac.png",
       ),
       sourceUrl: "https://commons.wikimedia.org/wiki/File:Air_Sac.png",
-      credit: "Wikimedia Commons",
-      license: "CC BY-SA",
+      credit: "Yoshina",
+      license: "CC BY-SA 3.0",
     },
     {
-      id: "placeholder-cilia-sem-3",
-      title: "呼吸道纤毛再生 · Bronchiolar epithelium 3 - SEM",
-      category: "纤毛清扫重启",
-      summary:
-        "戒烟后纤毛微结构逐步恢复生机，气道黏膜清除能力回升，呼吸更顺畅。",
+      id: "wm-35760592",
+      title: "认识肺部结构 · 3d model of lungs airways ribs",
+      category: "肺叶与胸膜",
+      summary: "从肺叶、肺段到胸膜，看看双肺在胸腔里的结构。",
       detail:
-        "当烟草刺激消失后，支气管杯状细胞不再过度分泌黏液，再生纤毛能稳定维持呼吸道自净。",
+        "右肺有三个肺叶，左肺有两个肺叶。肺叶还可划分为肺段，每个肺段都有通向它的支气管分支。",
       imageUrl: proxyUrl(
-        "https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/Bronchiolar_epithelium_3_-_SEM.jpg/760px-Bronchiolar_epithelium_3_-_SEM.jpg",
+        "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/3d_model_of_lungs_airways_ribs.jpg/960px-3d_model_of_lungs_airways_ribs.jpg",
       ),
       sourceUrl:
-        "https://commons.wikimedia.org/wiki/File:Bronchiolar_epithelium_3_-_SEM.jpg",
-      credit: "Louisa Howard, Charles Daghlian",
-      license: "Public domain",
+        "https://commons.wikimedia.org/wiki/File:3d_model_of_lungs_airways_ribs.jpg",
+      credit: "Eboelen ( talk ) ( Uploads )",
+      license: "CC0",
     },
   ],
 };
@@ -150,38 +154,19 @@ export interface WarningBatchState {
   items: QuitWarningItem[];
   totalPoolSize: number;
   switchedAt: number;
-  isPlaceholder: boolean;
+  isStarter: boolean;
 }
 
-const memoryCurrentByMode: Partial<Record<QuitWarningMode, WarningBatchState>> = {};
+const memoryCurrentByMode: Partial<Record<QuitWarningMode, WarningBatchState>> =
+  {};
 const memoryPrefetchedByMode: Partial<
   Record<QuitWarningMode, { items: QuitWarningItem[]; totalPoolSize: number }>
 > = {};
-const prefetchByMode: Partial<Record<QuitWarningMode, Promise<void>>> = {};
-
-export function preloadWarningImages(items: QuitWarningItem[]): Promise<void> {
-  if (typeof Image === "undefined") return Promise.resolve();
-  return Promise.all(
-    items.map(
-      (item) =>
-        new Promise<void>((resolve) => {
-          const img = new Image();
-          img.onload = () => {
-            if (typeof img.decode === "function") {
-              img.decode().catch(() => {}).finally(resolve);
-            } else {
-              resolve();
-            }
-          };
-          img.onerror = () => resolve();
-          img.src = item.imageUrl;
-        }),
-    ),
-  ).then(() => undefined);
-}
+const prefetchByMode: Partial<
+  Record<QuitWarningMode, Promise<QuitWarningItem[] | undefined>>
+> = {};
 
 function writeStorage(state: WarningBatchState): void {
-  if (state.isPlaceholder) return;
   try {
     localStorage.setItem(
       STORAGE_KEYS[state.mode],
@@ -209,7 +194,7 @@ function readStorage(mode: QuitWarningMode): WarningBatchState | null {
         items: parsed.items,
         totalPoolSize: Number(parsed.totalPoolSize || parsed.items.length),
         switchedAt: parsed.switchedAt,
-        isPlaceholder: false,
+        isStarter: false,
       };
     }
   } catch {}
@@ -230,70 +215,56 @@ export function getInitialWarningBatch(
   }
   return {
     mode,
-    items: INITIAL_PLACEHOLDER_BY_MODE[mode],
+    items: STARTER_ITEMS[mode],
     totalPoolSize: 0,
     switchedAt: Date.now(),
-    isPlaceholder: true,
+    isStarter: true,
   };
 }
 
-export function setCurrentWarningBatch(
-  mode: QuitWarningMode,
-  items: QuitWarningItem[],
-  totalPoolSize: number,
-  switchedAt = Date.now(),
-): WarningBatchState {
+export function takePrefetchedWarningBatch(mode: QuitWarningMode) {
+  const ready = memoryPrefetchedByMode[mode];
+  if (!ready) return;
+  delete memoryPrefetchedByMode[mode];
   const next: WarningBatchState = {
     mode,
-    items,
-    totalPoolSize,
-    switchedAt,
-    isPlaceholder: false,
+    ...ready,
+    switchedAt: Date.now(),
+    isStarter: false,
   };
   memoryCurrentByMode[mode] = next;
   writeStorage(next);
   return next;
 }
 
-export function getPrefetchedWarningBatch(mode: QuitWarningMode) {
-  return memoryPrefetchedByMode[mode] || null;
-}
-
-export function clearPrefetchedWarningBatch(mode: QuitWarningMode) {
-  delete memoryPrefetchedByMode[mode];
-}
-
-export function prefetchNextWarningBatch(
-  mode: QuitWarningMode,
-  excludeIds: string[],
-  onUnauthorized?: () => void,
-): Promise<void> {
-  if (memoryPrefetchedByMode[mode]) return Promise.resolve();
+// 手动切换、自动轮换和首次进入复用同一份请求。图片由可见卡片单独加载。
+export function prefetchNextWarningBatch(mode: QuitWarningMode) {
+  const ready = memoryPrefetchedByMode[mode];
+  if (ready) return Promise.resolve(ready.items);
   const inflight = prefetchByMode[mode];
   if (inflight) return inflight;
 
-  const task = (async () => {
-    try {
-      const res = await getQuitWarnings(WARNING_BATCH_SIZE, excludeIds, mode);
-      if (res.items.length === 0) return;
-      await preloadWarningImages(res.items);
-      memoryPrefetchedByMode[mode] = {
-        items: res.items,
-        totalPoolSize: res.totalPoolSize,
-      };
-    } catch (err) {
-      if (
-        err &&
-        typeof err === "object" &&
-        "status" in err &&
-        err.status === 401
-      ) {
-        onUnauthorized?.();
-      }
-    } finally {
-      delete prefetchByMode[mode];
-    }
-  })();
+  const current = getInitialWarningBatch(mode);
+  const starter = current.isStarter ? current.items : [];
+  const excludeIds = current.items.map((item) => item.id);
+  const task = getQuitWarnings(
+    WARNING_BATCH_SIZE - starter.length,
+    excludeIds,
+    mode,
+  )
+    .then(({ items, totalPoolSize }) => {
+      if (prefetchByMode[mode] !== task || !items.length) return;
+      // 上游图库不足一批时可能返回已展示的条目。
+      const fresh = items.filter(
+        (item) => !starter.some((seed) => seed.id === item.id),
+      );
+      const batch = [...starter, ...fresh];
+      memoryPrefetchedByMode[mode] = { items: batch, totalPoolSize };
+      return batch;
+    })
+    .finally(() => {
+      if (prefetchByMode[mode] === task) delete prefetchByMode[mode];
+    });
 
   prefetchByMode[mode] = task;
   return task;

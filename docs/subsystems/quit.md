@@ -8,16 +8,22 @@
 
 无烟时长的时、分、秒与工资时钟共用 [ClockNumber](../../web/src/ClockNumber.tsx)，按两位数字显示。实时指标、里程碑进度和[设定刻度尺](../../web/src/interactions.tsx)使用 NumberFlow。跨分钟时秒数从 59 进位到 00，开启「减少动态效果」后保持计时并关闭滚动。
 
-[肺部演示](../../web/src/QuitLungDemo.tsx)只出现在追踪页。它按需加载 [Three.js 肺叶与气管模型](../../web/src/quitLungScene.ts)，按[演示进度](../../web/src/quitLungTimeline.ts)依次展示吸烟前、持续吸烟和戒烟后，每 16 秒循环一次。手动定位到末尾会暂停，点击播放从头开始。血管纹理随肺叶起伏，模型以组织表面的暗斑和呼吸幅度示意变化，戒烟后保留部分受损痕迹。背景、文字和进度条沿用当前主题。演示不读写个人记录，也不跟随图集轮换。文案参考 [CDC 戒烟益处](https://www.cdc.gov/tobacco/about/benefits-of-quitting.html)和 [NHS 慢阻肺说明](https://www.nhs.uk/conditions/chronic-obstructive-pulmonary-disease-copd/)。
-
-各阶段的提示和短文随演示进度切换。展开短文会暂停，收起后由用户继续播放。拖动、跳转或重新播放会收起短文。WebGL 不可用时保留阶段按钮和阅读入口。资料还包括 [NHLBI 呼吸系统](https://www.nhlbi.nih.gov/health/lungs/respiratory-system)、[美国肺脏协会气道黏液说明](https://www.lung.org/lung-health-diseases/warning-signs-of-lung-disease/mucus)、[Smokefree 应对烟瘾](https://smokefree.gov/challenges-when-quitting/cravings-triggers/how-manage-cravings)和[复吸后重新开始](https://smokefree.gov/challenges-when-quitting/stick-with-it/get-back-on-track)。
-
-[图集](../../web/src/QuitWarningGallery.tsx)进入追踪页后按当前分类读取缓存和图片，临近轮换时预取下一类。登录和访问其他页面不再预取两组图片。
-
 - 追踪页在标题行把「帮我缓一缓」「扛住了一次烟瘾」和「记录复吸」合成一组，窄屏时整组移至标题下方。未填写设定时仅显示救急入口。「扛住了一次烟瘾」和「记录复吸」共用记录弹窗，复吸时额外提示重新计时。保存失败时在弹窗中显示错误并保留输入。「重置」放在按钮组外，单独确认。
 - 记录事件前须有 `quit_profiles` 设定。抵抗烟瘾只增加一条 `quit_events` 事件。复吸会在同一批写入中记录事件、更新最长时长、累计复吸次数，并从发生时刻开始新周期。
 - [loadQuitSummary](../../cloudflare/src/quitSummary.ts) 从事件汇总触发场景，有设定时从设定读取累计复吸次数。删除单条事件会改变事件统计，但不会回滚设定里的周期或累计次数。
 - 面板最多返回最近 200 条事件和最近 200 条救急记录。[exportQuitState](../../cloudflare/src/quit.ts) 读取完整历史。
+
+## 肺部演示与图集
+
+[肺部演示](../../web/src/QuitLungDemo.tsx)只出现在追踪页。它按需加载 [Three.js 肺叶与气管模型](../../web/src/quitLungScene.ts)，按[演示进度](../../web/src/quitLungTimeline.ts)依次展示吸烟前、持续吸烟和戒烟后，每 16 秒循环一次。手动定位到末尾会暂停，点击播放从头开始。血管纹理随肺叶起伏，模型以组织表面的暗斑和呼吸幅度示意变化，戒烟后保留部分受损痕迹。背景、文字和进度条沿用当前主题。演示不读写个人记录，也不跟随图集轮换。文案参考 [CDC 戒烟益处](https://www.cdc.gov/tobacco/about/benefits-of-quitting.html)和 [NHS 慢阻肺说明](https://www.nhs.uk/conditions/chronic-obstructive-pulmonary-disease-copd/)。
+
+各阶段的提示和短文随演示进度切换。展开短文会暂停，收起后由用户继续播放。拖动、跳转或重新播放会收起短文。WebGL 不可用时保留阶段按钮和阅读入口。资料还包括 [NHLBI 呼吸系统](https://www.nhlbi.nih.gov/health/lungs/respiratory-system)、[美国肺脏协会气道黏液说明](https://www.lung.org/lung-health-diseases/warning-signs-of-lung-disease/mucus)、[Smokefree 应对烟瘾](https://smokefree.gov/challenges-when-quitting/cravings-triggers/how-manage-cravings)和[复吸后重新开始](https://smokefree.gov/challenges-when-quitting/stick-with-it/get-back-on-track)。
+
+[App](../../web/src/App.tsx) 用 `DeferredPage` 切换到戒烟面板，点击导航时就开始加载页面脚本。仅在「戒烟追踪」与个人记录并行加载当前分类的首排缩略图、[肺部首帧](../../web/src/assets/quit-lung.avif)和 3D 模块。首帧取自 `createLungScene` 在进度 0 的正面画面，透明画布为 648 × 624，保持相机取景比例。模型完成绘制后接替首帧。登录、其他页面和直接访问「回访记录」不加载这些图片。
+
+[图集](../../web/src/QuitWarningGallery.tsx)按分类读取[批次缓存](../../web/src/quitWarningCache.ts)。没有缓存时先显示四张站内图片，按真实档案编号排除这四张，再从[图库接口](../../cloudflare/src/quitWarnings.ts)补齐到八张，保留已显示的卡片和滚动位置。之后仍从 Wikimedia 随机选图，五分钟内可复用上次的批次。每分钟轮换分类，剩余半分钟时预取下一类的清单和前几张缩略图。手动切换与预取共用请求。清单加载失败时保留已有卡片。
+
+宽屏先取四张、窄屏先取两张，其余卡片接近横向可视区域时单独加载。点击预览才通过原有图片代理读取大图，加载期间或失败时保留缩略图。新档案没有缩略图或缩略图加载失败时，该卡片直接使用代理。当前[站内缩略图](../../web/public/quit-thumbnails/)来自公开的 Wikimedia 档案，等比缩放到 512 × 640 以内并转为 AVIF，动图用首帧。[来源与授权](../../web/public/quit-thumbnail-credits.txt)按文件名记录。更新时使用 `wm-页面编号.文件内容 SHA-256 前十位.avif`，替换旧文件并更新署名。[静态缓存规则](../../web/public/_headers)对带内容指纹的缩略图、演示首帧和相关构建文件设置一年缓存，不改变个人数据和图片代理的访问规则。
 
 ## 救急与回访
 
@@ -32,3 +38,5 @@
 按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[事件和导出](../../cloudflare/test/quit-smoking.test.mjs)、[救急生成失败](../../cloudflare/test/quit-advice.test.mjs)和[回访、时间窗口与重置](../../cloudflare/test/quit-coach.test.mjs)。
 
 [演示时间轴测试](../../web/test/quit-lung.test.mjs)检查受损与改善的方向和各阶段的停留位置。桌面和手机上检查自动循环、暂停、拖动、阶段跳转与末尾续播。滚出视口或切到后台时暂停，低帧率下按实际可见播放时间推进，开启「减少动态效果」时不自动播放。播放中展开短文并确认进度停住，切换阶段后检查提示、文章和来源。禁用 WebGL 后，确认仍可阅读三篇短文和切换下方图集。
+
+[图集测试](../../web/test/quit-gallery.test.mjs)检查首排资源、文件指纹、署名、请求复用、去重和失败后重试。[图库接口测试](../../cloudflare/test/quit-warnings.test.mjs)检查分类、排除列表、登录和代理。空缓存下分别延迟个人记录、3D 脚本、图库清单、单张缩略图和预览大图，确认首帧与首排可独立显示，打开大图前不请求已有缩略图的远程图片。检查手机横滑、预览期间暂停轮换、快速切换、离开后返回、缓存命中和已过期的轮换时间。

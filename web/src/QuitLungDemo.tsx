@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useInView, useReducedMotion } from "motion/react";
 import {
   ArrowUpRight,
@@ -23,6 +23,7 @@ import {
   lungStages,
 } from "./quitLungTimeline";
 import type { createLungScene } from "./quitLungScene";
+import lungPoster from "./assets/quit-lung.avif";
 
 export default function QuitLungDemo() {
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -81,7 +82,7 @@ export default function QuitLungDemo() {
     };
   }, [scene, playing, inView]);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     scene?.draw(
       reduced ? 0 : ((progress / 100) * LUNG_CYCLE_MS) / 1000,
       exposure,
@@ -104,6 +105,7 @@ export default function QuitLungDemo() {
         </div>
       ) : (
         <div className="quit-lungs-view" aria-hidden="true">
+          {!scene && <img src={lungPoster} alt="" fetchPriority="high" />}
           <canvas ref={canvas} />
         </div>
       )}

@@ -1,4 +1,5 @@
 import PageLoading from "./PageLoading";
+import { preload } from "react-dom";
 import NumberFlow from "@number-flow/react";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { timeLabel } from "./dateLabels";
@@ -72,7 +73,10 @@ import DatePicker from "./DatePicker";
 import QuitCoachPanel from "./QuitCoachPanel";
 import type { QuitView } from "./SidebarQuickRail";
 import QuitLungDemo from "./QuitLungDemo";
-import QuitWarningGallery from "./QuitWarningGallery";
+import lungPoster from "./assets/quit-lung.avif";
+import QuitWarningGallery, {
+  preloadCurrentGallery,
+} from "./QuitWarningGallery";
 import "./quit-smoking.css";
 
 const MotionButton = motion.create(Button);
@@ -442,6 +446,15 @@ export default function QuitSmokingPanel({
   useEffect(() => {
     void load();
   }, []);
+
+  // 只在追踪页与个人记录并行加载。演示组件负责处理 WebGL 和脚本加载失败。
+  if (showTracking && loading) {
+    preload(lungPoster, { as: "image", fetchPriority: "high" });
+    preloadCurrentGallery();
+  }
+  useEffect(() => {
+    if (showTracking && loading) void import("./quitLungScene").catch(() => {});
+  }, [showTracking, loading]);
 
   useEffect(() => {
     if (!showTracking || !state?.profile) return;

@@ -262,14 +262,16 @@ export function createLungScene(canvas: HTMLCanvasElement) {
     );
   }
 
-  function render() {
-    renderer.render(scene, camera);
-  }
   function resize() {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
-    if (!w || !h) return;
+    if (!w || !h) return false;
     const ratio = Math.min(window.devicePixelRatio, 2);
+    if (
+      canvas.width === Math.floor(w * ratio) &&
+      canvas.height === Math.floor(h * ratio)
+    )
+      return false;
     renderer.setSize(w * ratio, h * ratio, false);
     const unit = Math.min(w / 2.7, h / 2.6);
     camera.right = w / (2 * unit);
@@ -277,9 +279,11 @@ export function createLungScene(canvas: HTMLCanvasElement) {
     camera.top = h / (2 * unit);
     camera.bottom = -camera.top;
     camera.updateProjectionMatrix();
-    render();
+    return true;
   }
-  const observer = new ResizeObserver(resize);
+  const observer = new ResizeObserver(() => {
+    if (resize()) renderer.render(scene, camera);
+  });
   observer.observe(canvas);
   resize();
   return {
@@ -288,7 +292,7 @@ export function createLungScene(canvas: HTMLCanvasElement) {
         (0.5 - 0.5 * Math.cos((seconds * Math.PI) / 2)) * (1 - 0.67 * exposure);
       tissue.uniforms.exposure.value = exposure;
       scene.rotation.y = 0.13 * Math.sin((seconds * Math.PI) / 8);
-      render();
+      renderer.render(scene, camera);
     },
     dispose() {
       observer.disconnect();

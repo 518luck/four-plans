@@ -183,7 +183,8 @@ function loadTaskEditor() {
 const TaskEditor = lazy(loadTaskEditor);
 const TaskTagManagement = lazy(() => import("./TaskTagManagement"));
 const StatisticsPanel = lazy(() => import("./StatisticsPanel"));
-const QuitSmokingPanel = lazy(() => import("./QuitSmokingPanel"));
+const loadQuitPanel = () => import("./QuitSmokingPanel");
+const QuitSmokingPanel = lazy(loadQuitPanel);
 const loadHealthPage = () => import("./HealthPage");
 const HealthPage = lazy(loadHealthPage);
 const SavingsPage = lazy(() => import("./SavingsPage"));
@@ -1092,6 +1093,7 @@ export default function App() {
     if (nextView === view) return;
     // Start the import during navigation. LazySection handles any failure.
     if (isHealthView(nextView)) void loadHealthPage().catch(() => {});
+    if (isQuitView(nextView)) void loadQuitPanel().catch(() => {});
     setView(nextView);
   }
   function resetView() {
@@ -1627,7 +1629,7 @@ export default function App() {
                 />
               </LazySection>
             ) : isQuitView(view) ? (
-              <LazySection key="quit" fallback={pageLoading}>
+              <DeferredPage key="quit" fallback={pageLoading}>
                 <QuitSmokingPanel
                   view={view}
                   title={pageTitle}
@@ -1639,7 +1641,7 @@ export default function App() {
                   adviceConfigVersion={adviceConfigVersion}
                   onUnauthorized={handleSessionExpired}
                 />
-              </LazySection>
+              </DeferredPage>
             ) : view === "settings" ? (
               <LazySection key="settings" fallback={pageLoading}>
                 <SettingsPage
