@@ -224,11 +224,22 @@ function ToolDetails({
   onClose: () => void;
 }) {
   const fields = toolFields(tool.name);
+  const titleExtension =
+    tool.extension?.name === "generate_title" ? tool.extension : undefined;
   return (
     <Modal
       title={tool.label}
       onClose={onClose}
-      fixedHeight={tool.extension?.name === "generate_title"}
+      fixedHeight={!!titleExtension}
+      headerAction={
+        titleExtension && (
+          <ChatTitlePrinciple
+            prompt={titleExtension.prompt}
+            condition={toolDetails[tool.name].condition}
+            question={toolDetails[tool.name].example}
+          />
+        )
+      }
     >
       <div className="flex min-h-full flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
@@ -238,13 +249,6 @@ function ToolDetails({
           <Badge variant="secondary">
             {status ? "暂未生效" : modeLabels[tool.mode]}
           </Badge>
-          {tool.extension?.name === "generate_title" && (
-            <ChatTitlePrinciple
-              prompt={tool.extension.prompt}
-              condition={toolDetails[tool.name].condition}
-              question={toolDetails[tool.name].example}
-            />
-          )}
         </div>
         {status && <p className="text-muted-foreground">{status}</p>}
         {fields.length > 0 && (

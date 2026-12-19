@@ -82,11 +82,10 @@ export default function ChatTitlePrinciple({
         <Modal
           fixedHeight
           title="自动生成标题的原理"
-          headerStart={
+          headerAction={
             <Button
               size="sm"
               variant="outline"
-              className="max-sm:-ml-2"
               aria-label="返回设置"
               onClick={close}
             >
