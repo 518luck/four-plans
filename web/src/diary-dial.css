@@ -10,7 +10,8 @@
   --dial-serif: Georgia, "Times New Roman", "Songti SC", serif;
   --tilt: 0deg;
   position: sticky;
-  top: 24px;
+  /* 与工作区上内边距一致，避免列表加载时表盘上下跳动。 */
+  top: 20px;
   width: clamp(188px, 29dvh, 224px);
   aspect-ratio: var(--dial-width) / var(--dial-height);
   margin-inline-start: calc(-1 * var(--workspace-gutter));
