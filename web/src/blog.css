@@ -229,11 +229,12 @@
     --sidebar-width: clamp(225px, 18vw, 260px);
   }
 }
-.sidebar:has(.blog-tree-root) {
-  padding-top: 66px;
+.blog-tree-scroll {
+  overflow-y: auto;
+  scrollbar-width: thin;
 }
-.sidebar:has(.blog-tree-root) .sidebar-section-label {
-  display: none;
+.sidebar:has(.blog-tree-scroll) .sidebar-top-button[aria-current] svg {
+  color: var(--blog-highlight);
 }
 .blog-tree-row {
   --nav-radius: var(--theme-radius-md, 9px);

@@ -94,6 +94,7 @@ import PlanProposalCard from "./PlanProposalCard";
 import ChatMarkdown from "./ChatMarkdown";
 import ChatHistoryActions from "./ChatHistoryActions";
 import ChatSidebar from "./ChatSidebar";
+import SidebarTopAction from "./SidebarTopAction";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import DiaryPage from "./DiaryPage";
 import ChatMorePanel, { type ChatMoreTab } from "./ChatMorePanel";
@@ -1260,15 +1261,13 @@ export default function AiChatPage({
         selection={section === "chat" ? `chat:${currentId}` : section}
       >
         <div className="ai-chat-sidebar-top">
-          <Button
-            variant="ghost"
-            type="button"
-            className="ai-chat-new"
+          <SidebarTopAction
+            icon={SquarePen}
             disabled={Boolean(pendingSend) || saving}
             onClick={newChat}
           >
-            <SquarePen size={16} aria-hidden="true" /> 新聊天
-          </Button>
+            新聊天
+          </SidebarTopAction>
           <Collapsible
             className="ai-chat-assistant-group"
             open={assistantOpen}

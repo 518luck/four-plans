@@ -36,6 +36,7 @@ import {
 import type { BlogFolder, BlogSummary } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
 import SidebarActivePill from "./SidebarActivePill";
+import SidebarTopAction from "./SidebarTopAction";
 import ConfirmDialog from "./ConfirmDialog";
 import {
   DropdownMenu,
@@ -221,11 +222,13 @@ export default function BlogLibrary({
         <DropdownMenuTrigger
           aria-label={"在" + (folder?.name ?? "顶层") + "新建"}
           disabled={busy || saving}
-          render={<Button variant="ghost" size="icon-xs" />}
+          render={
+            <Button variant="ghost" size={folder ? "icon-xs" : "icon-sm"} />
+          }
         >
           <Plus />
         </DropdownMenuTrigger>
-        <DropdownMenuContent className="w-40">
+        <DropdownMenuContent className="w-40" align={folder ? "start" : "end"}>
           <DropdownMenuItem onClick={() => select(id, true)}>
             <FilePlus />
             写文章
@@ -384,30 +387,7 @@ export default function BlogLibrary({
       </>
     );
   }
-  function directory(mobile = false) {
-    return (
-      <>
-        <div
-          className="blog-tree-row blog-tree-root"
-          data-active={(!active && !current) || undefined}
-          {...destination(null)}
-        >
-          {!mobile && !active && !current && <SidebarActivePill />}
-          <button
-            type="button"
-            className="blog-tree-label"
-            disabled={busy || saving}
-            onClick={() => select(null)}
-          >
-            <Layers size={16} />
-            全部文章
-          </button>
-          {!mobile && addMenu()}
-        </div>
-        {tree(null, 0, mobile)}
-      </>
-    );
-  }
+  const allSelected = !active && !current;
   const message = error && (
     <p role="alert" className="text-sm text-destructive">
       {error}
@@ -415,7 +395,23 @@ export default function BlogLibrary({
   );
   return (
     <>
-      {navigation && createPortal(directory(), navigation)}
+      {navigation &&
+        createPortal(
+          <>
+            <SidebarTopAction
+              icon={Layers}
+              current={allSelected}
+              disabled={busy || saving}
+              onClick={() => select(null)}
+              trailing={addMenu()}
+              {...destination(null)}
+            >
+              全部文章
+            </SidebarTopAction>
+            <div className="blog-tree-scroll">{tree(null)}</div>
+          </>,
+          navigation,
+        )}
       {!panel && message}
       {showList && (
         <>
@@ -580,7 +576,23 @@ export default function BlogLibrary({
             ) : (
               <div className="max-h-[60vh] overflow-auto">
                 {panel === "browse" ? (
-                  directory(true)
+                  <>
+                    <div
+                      className="blog-tree-row blog-tree-root"
+                      data-active={allSelected || undefined}
+                    >
+                      <button
+                        type="button"
+                        className="blog-tree-label"
+                        disabled={busy || saving}
+                        onClick={() => select(null)}
+                      >
+                        <Layers size={16} />
+                        全部文章
+                      </button>
+                    </div>
+                    {tree(null, 0, true)}
+                  </>
                 ) : (
                   <>
                     <Button

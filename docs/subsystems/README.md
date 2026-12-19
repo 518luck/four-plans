@@ -36,6 +36,12 @@
 
 [「我的空间」侧栏](../../web/src/App.tsx)按 `workspaceNavigation` 渲染五个按钮，其他、健康、戒烟分组的导航项和[设置分组](../../web/src/SettingsPage.tsx)也沿用[动态图标](../../web/src/icons.tsx)和快捷栏的触发方式、系统动效偏好。依次检查四格缩放、柱形起伏、箭头沿轨道前进半圈、箱盖抬起和标签摆动；悬停「其他 → 素材库」、健康分组和设置条目，确认图标短暂动一下，移开后复位。手机主导航共用这组图标，检查图标和文字对齐。
 
+## 侧栏顶部按钮
+
+[博客](blog.md)的「全部文章」和 [AI 聊天](chat.md)的「新聊天」共用 [SidebarTopAction](../../web/src/SidebarTopAction.tsx)。[工作区样式](../../web/src/styles.css)统一控制顶部间距和轮廓。桌面按钮距顶栏 12px，高 36px，左边缘顺着头像下方的弧线，Doom 64 配色使用折线。手机抽屉使用常规矩形按钮。主按钮可通过 `current` 显示选中状态，右侧的 `trailing` 可放独立操作，菜单、拖放和点击行为由页面提供。
+
+在 901px 和宽屏切换博客和聊天，检查两个按钮的高度、左边缘和顶栏间距。点击弧线外侧空白应无反应。用 Tab 区分主按钮和「＋」，展开菜单再按 Esc，检查焦点和分隔线位置。切换配色并在 900px 以下检查手机抽屉。
+
 ## 悬停提示
 
 [快捷栏](../../web/src/SidebarQuickRail.tsx)、[博客、日记和计划的编辑模式](../../web/src/DiaryMarkdownEditor.tsx)与[聊天轨迹时间线](../../web/src/trajectory/TrajectoryTimeline.tsx)使用同一个 [Tooltip](../../web/src/components/ui/tooltip.tsx)，箭头继承气泡底色。[统计热力图](../../web/src/statistics.css)和[持久计划打卡墙](../../web/src/recurring.css)保留各自的定位方式，配色同样取自 [styles.css](../../web/src/styles.css) 的 `--tooltip-background` 和 `--tooltip-foreground`。
