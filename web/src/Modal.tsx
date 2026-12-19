@@ -13,14 +13,14 @@ export default function Modal({
   title,
   headerAction,
   onClose,
-  onCloseButton = onClose,
+  onEscapeKey = onClose,
   children,
   fixedHeight,
 }: {
   title: string;
   headerAction?: ReactNode;
   onClose: () => void;
-  onCloseButton?: () => void;
+  onEscapeKey?: () => void;
   children: ReactNode;
   fixedHeight?: boolean;
 }) {
@@ -30,7 +30,7 @@ export default function Modal({
       open
       onOpenChange={(open, { reason }) => {
         if (open) return;
-        if (reason === "close-press") onCloseButton();
+        if (reason === "escape-key") onEscapeKey();
         else onClose();
       }}
     >
@@ -56,7 +56,7 @@ export default function Modal({
             </DialogClose>
           </div>
         </DialogHeader>
-        {fixedHeight ? <div className="modal-body">{children}</div> : children}
+        {children}
       </DialogContent>
     </Dialog>
   );

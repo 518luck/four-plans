@@ -30,6 +30,8 @@ function DialogOverlay({
   return (
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
+      // 让窄边上的轻触命中遮罩，避免浏览器把点击转给相邻的滚动区。关闭仍由 Dialog 判断。
+      onClick={(event) => event.stopPropagation()}
       className={cn(
         "fixed inset-0 isolate z-50 bg-black/10 duration-100 supports-backdrop-filter:backdrop-blur-xs data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className,

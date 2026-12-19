@@ -71,11 +71,11 @@
 
 ## 弹窗尺寸
 
-[DialogContent](../../web/src/components/ui/dialog.tsx) 和 [AlertDialogContent](../../web/src/components/ui/alert-dialog.tsx) 在[公共样式](../../web/src/styles.css)中统一尺寸。普通表单和详情（含 [Modal](../../web/src/Modal.tsx)）宽 680px，确认框宽 448px，高度随内容变化。计划和日记编辑器、持久计划详情、回收站、博客历史和桌面端文本附件使用 `size="lg"`，宽 896px、高 704px。需要在不同内容间保持尺寸的 `Modal` 使用 `fixedHeight`，宽 680px、高 704px，标题栏固定，正文独立滚动。页面只安排内部内容，不单独设置弹窗尺寸。
+[DialogContent](../../web/src/components/ui/dialog.tsx) 和 [AlertDialogContent](../../web/src/components/ui/alert-dialog.tsx) 在[公共样式](../../web/src/styles.css)中统一尺寸。普通表单和详情（含 [Modal](../../web/src/Modal.tsx)）宽 680px，确认框宽 448px，高度随内容变化。计划和日记编辑器、持久计划详情、回收站、博客历史和桌面端文本附件使用 `size="lg"`，宽 896px、高 704px。需要在不同内容间保持尺寸的 `Modal` 使用 `fixedHeight`，宽 680px、高 704px，标题栏固定。每一页的正文使用独立的 `modal-body` 滚动容器。页面只安排内部内容，不单独设置弹窗尺寸。
 
 窗口较小时，弹窗四边至少留出 12px，长内容在弹窗内滚动。[图片和 PDF 预览、手机上的文本附件](chat.md#图片和文件)保留全屏显示。
 
-在桌面、手机竖屏和横屏切换「编辑 MCP 服务」「自动生成标题」和标签表单，检查左右边界、滚动和保存。再从节日日历的当天详情打开日记，从回收站打开恢复表单，检查 Esc 只关闭最上层。分别打开带说明和不带说明的确认框，检查宽度及操作按钮。
+在桌面、手机竖屏和横屏切换「编辑 MCP 服务」「自动生成标题」和标签表单，检查左右边界、滚动和保存。点正文或在里面滚动时弹窗应保持打开。点击或轻触弹窗两侧的窄遮罩，确认可以关闭且不会触发底下的操作。再从节日日历的当天详情打开日记，从回收站打开恢复表单，检查 Esc 只关闭最上层。分别打开带说明和不带说明的确认框，检查宽度及操作按钮。
 
 ## 共用的折叠区和下拉框
 

@@ -1,3 +1,4 @@
+import { cn } from "cn";
 import PageLoading from "./PageLoading";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -52,7 +53,7 @@ import {
   Wrench,
   type LucideIcon,
 } from "lucide-react";
-import { useId, useState, type ReactNode } from "react";
+import { useId, useRef, useState, type ReactNode } from "react";
 import type {
   AiChatTool,
   AiChatToolPatch,
@@ -228,23 +229,49 @@ function ToolDetails({
   onClose: () => void;
 }) {
   const fields = toolFields(tool.name);
+  const [showPrinciple, setShowPrinciple] = useState(false);
+  const action = useRef<HTMLButtonElement>(null);
+  const backLabel = tool.name === "generate_title" ? "返回设置" : "返回详情";
+
+  function back() {
+    setShowPrinciple(false);
+    action.current?.focus();
+  }
+
   return (
     <Modal
       title={tool.label}
       onClose={onClose}
+      onEscapeKey={showPrinciple ? back : onClose}
       fixedHeight={!!tool.extension}
       headerAction={
         tool.extension && (
-          <ChatExtensionPrinciple
-            title={tool.label}
-            onClose={onClose}
-            extension={tool.extension}
-            details={toolDetails[tool.name]}
-          />
+          <Button
+            ref={action}
+            variant="outline"
+            size="sm"
+            className="w-17"
+            aria-label={showPrinciple ? backLabel : undefined}
+            onClick={showPrinciple ? back : () => setShowPrinciple(true)}
+          >
+            {showPrinciple ? "返回" : "原理"}
+          </Button>
         )
       }
     >
-      <div className="flex min-h-full flex-col gap-4 p-5 sm:p-6">
+      {showPrinciple && tool.extension && (
+        <ChatExtensionPrinciple
+          extension={tool.extension}
+          details={toolDetails[tool.name]}
+        />
+      )}
+      <div
+        hidden={showPrinciple}
+        className={cn(
+          "flex flex-col gap-4 p-5 sm:p-6",
+          tool.extension && "modal-body",
+        )}
+      >
         <div className="flex flex-wrap items-center gap-2">
           <code className="mr-auto text-xs text-muted-foreground">
             {tool.name}

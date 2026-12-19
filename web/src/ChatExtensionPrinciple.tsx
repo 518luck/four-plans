@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import { ChevronDown, CodeXml } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -7,7 +7,6 @@ import {
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
 import type { AiChatTool } from "../../shared/contracts";
-import Modal from "./Modal";
 
 declare const __CHAT_EXTENSION_SOURCE__: typeof import("../scripts/chatExtensionSource").chatExtensionSource;
 
@@ -58,65 +57,26 @@ function Step({
 }
 
 export default function ChatExtensionPrinciple({
-  title,
-  onClose,
   extension,
   details,
 }: {
-  title: string;
-  onClose: () => void;
   extension: NonNullable<AiChatTool["extension"]>;
   details: { condition: string; example: string };
 }) {
-  const [open, setOpen] = useState(false);
-  const back = () => setOpen(false);
   return (
-    <>
-      <Button
-        variant="outline"
-        size="sm"
-        className="w-17"
-        aria-haspopup="dialog"
-        onClick={() => setOpen(true)}
-      >
-        原理
-      </Button>
-      {open && (
-        <Modal
-          fixedHeight
-          title={title}
-          headerAction={
-            <Button
-              size="sm"
-              variant="outline"
-              className="w-17"
-              aria-label={
-                extension.name === "generate_title" ? "返回设置" : "返回详情"
-              }
-              onClick={back}
-            >
-              返回
-            </Button>
-          }
-          onClose={back}
-          onCloseButton={onClose}
-        >
-          <div className="flex flex-col gap-5 p-5 text-sm leading-relaxed sm:p-6">
-            {extension.name === "generate_title" ? (
-              <TitleSteps
-                prompt={extension.prompt}
-                condition={details.condition}
-                question={details.example}
-              />
-            ) : extension.name === "compact_context" ? (
-              <CompactionSteps condition={details.condition} />
-            ) : (
-              <WatchdogSteps limit={details.example} />
-            )}
-          </div>
-        </Modal>
+    <div className="modal-body flex flex-col gap-5 p-5 text-sm leading-relaxed sm:p-6">
+      {extension.name === "generate_title" ? (
+        <TitleSteps
+          prompt={extension.prompt}
+          condition={details.condition}
+          question={details.example}
+        />
+      ) : extension.name === "compact_context" ? (
+        <CompactionSteps condition={details.condition} />
+      ) : (
+        <WatchdogSteps limit={details.example} />
       )}
-    </>
+    </div>
   );
 }
 
