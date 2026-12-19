@@ -620,6 +620,7 @@ export default function App() {
   const lastBoardSequence = useRef(0);
   const refreshStatistics = useRef<(() => void) | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [remove, setRemove] = useState<Task | null>(null);
   const currentBoard = board?.date === anchor ? board : null;
   const updatingTaskIdsRef = useRef<Set<string>>(new Set());
   const [updatingTaskIds, setUpdatingTaskIds] = useState<Set<string>>(
@@ -640,6 +641,8 @@ export default function App() {
     setUpdatingTaskIds(new Set());
     busyRef.current = false;
     setBusy(false);
+    setEditor(null);
+    setRemove(null);
     setMascot({ quit: {}, aiChat: {} });
     setSettingsTarget(undefined);
     displayBoard();
@@ -654,7 +657,6 @@ export default function App() {
     finishDrag,
     endDrag,
   } = useTaskDrag(desktopScrollPane, moveTask);
-  const [remove, setRemove] = useState<Task | null>(null);
   const [showRules, setShowRules] = useState(false);
   const [adviceConfigVersion, setAdviceConfigVersion] = useState(0);
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
@@ -1091,10 +1093,8 @@ export default function App() {
       setSession({ configured: true, user: null });
       clearBoard();
       clearQuitWarningCache();
-      setEditor(null);
       setExpandedBucket(null);
       endDrag();
-      setRemove(null);
       setDailyQuote(null);
       setView("board");
     } catch (error) {
