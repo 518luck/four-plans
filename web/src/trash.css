@@ -11,32 +11,6 @@
 
 .trash-table-region > [data-slot="table-container"] {
   overflow: clip;
-  border-radius: var(--theme-radius-lg, 12px);
-}
-
-.trash-table-region thead {
-  position: sticky;
-  top: 0;
-  z-index: 1;
-  background: var(--surface-muted);
-}
-
-.trash-table-region thead th {
-  color: var(--muted);
-}
-
-.trash-table-region tr {
-  border: 0;
-}
-
-.trash-table-region tbody tr {
-  background: var(--surface);
-}
-
-.trash-table-region
-  tbody
-  tr.cursor-pointer:is(:hover, :focus-within, [data-state="selected"]) {
-  background: color-mix(in srgb, var(--foreground) 7%, var(--surface));
 }
 
 @media (max-width: 900px) {

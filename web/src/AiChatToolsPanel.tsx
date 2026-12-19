@@ -267,7 +267,7 @@ function CareGroups({
             key={label}
             open={open === label}
             onOpenChange={(next) => setOpen(next ? label : null)}
-            className="overflow-hidden rounded-xl border border-[var(--sidebar-edge)]"
+            className="overflow-hidden rounded-lg"
           >
             <h2>
               <CollapsibleTrigger
@@ -289,11 +289,7 @@ function CareGroups({
                 </span>
               </CollapsibleTrigger>
             </h2>
-            <CollapsibleContent>
-              <div className="border-t border-[var(--sidebar-edge)]">
-                {renderTable(items, label)}
-              </div>
-            </CollapsibleContent>
+            <CollapsibleContent>{renderTable(items, label)}</CollapsibleContent>
           </Collapsible>
         );
       })}
@@ -870,7 +866,11 @@ export default function AiChatToolsPanel({
       </>
     );
     return (
-      <TableRow key={name} data-group={group} className="relative">
+      <TableRow
+        key={name}
+        data-group={group}
+        className="relative cursor-pointer"
+      >
         <TableCell>
           {isCare ? (
             <CollapsibleTrigger
@@ -1060,9 +1060,7 @@ export default function AiChatToolsPanel({
             renderTable={renderTable}
           />
         ) : (
-          <div className="overflow-hidden rounded-xl border border-[var(--sidebar-edge)]">
-            {renderTable(active.entries, active.label)}
-          </div>
+          renderTable(active.entries, active.label)
         )
       ) : (
         matches && <ChatCatalogNoResults />

@@ -151,6 +151,14 @@ button:not(:disabled) {
 a {
   color: inherit;
 }
+[data-slot="table-row"].cursor-pointer:is(
+  :hover,
+  :focus-within,
+  :has([aria-expanded="true"]),
+  [data-state="selected"]
+) {
+  background: color-mix(in srgb, var(--foreground) 7%, var(--surface));
+}
 /* Base UI 在开合期间测量内容高度，展开完成后恢复自适应高度。 */
 [data-slot="collapsible-content"] {
   height: var(--collapsible-panel-height);
@@ -3858,14 +3866,6 @@ number-flow-react {
 .health-table [data-slot="table-container"] {
   max-height: 34dvh;
 }
-.health-table tr {
-  border-color: var(--border);
-}
-.health-table thead {
-  position: sticky;
-  top: 0;
-  background: var(--surface);
-}
 .health-history {
   padding-block: 8px;
   border-top: 1px solid var(--border);
@@ -4357,25 +4357,8 @@ number-flow-react {
 .ledger-results button {
   color: var(--savings-green);
 }
-.savings-details > [data-slot="table-container"] {
-  border: 1px solid var(--book-line);
-  border-radius: var(--radius-lg);
-  background: var(--surface);
-}
 .ledger-table :is(th, td) {
   padding-inline: clamp(10px, 1.4cqi, 22px);
-}
-.ledger-table thead th {
-  background: var(--surface-muted);
-  color: var(--secondary);
-  font-size: 13px;
-}
-.ledger-table tr,
-.ledger-table tbody + tbody {
-  border-color: var(--book-line);
-}
-.ledger-table tbody + tbody {
-  border-top-width: 1px;
 }
 .ledger-table .ledger-check {
   width: 42px;
@@ -4393,14 +4376,13 @@ number-flow-react {
   height: 2px;
   background: currentColor;
 }
-.ledger-table .ledger-entry[data-state="selected"] {
-  background: color-mix(in srgb, var(--savings-green) 10%, var(--surface));
-}
 .ledger-table .ledger-category {
   width: 20%;
 }
 .ledger-table .ledger-type {
   width: 18%;
+}
+.ledger-table td.ledger-type {
   color: var(--secondary);
 }
 .ledger-type [data-kind="fixed"],
@@ -4423,9 +4405,6 @@ number-flow-react {
 }
 .ledger-compact {
   display: none;
-}
-.ledger-table .ledger-entry:is(:hover, :focus-within) {
-  background: color-mix(in srgb, var(--foreground) 5%, var(--surface));
 }
 .ledger-table [scope="rowgroup"] {
   background: color-mix(in srgb, var(--foreground) 2.5%, var(--surface));
