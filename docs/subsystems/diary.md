@@ -46,7 +46,7 @@
 
 ## 多云记忆
 
-[聊天扩展](../../cloudflare/src/chatExtensions.ts) 只为多云接入 [diaryExtension](../../cloudflare/src/mascotDiary.ts)。用户在[记忆与感知](../../web/src/MascotMemoryPanel.tsx)填写的偏好和经历排在日记前面，清空该字段不影响日记和历史消息。扩展通过 `loadDiaryContext` 按日期从新到旧读取最多 30 篇已保存的非空多云日记，合计最多 4,000 字符。[聊天上下文](chat.md#会话与上下文)空间不足时优先保留较新的内容，必要时省略日记，已保存的正文保持不变。普通聊天不加载这项记忆，个人日记、未保存的便签和活动预览也不会进入其中。
+[聊天扩展](../../cloudflare/src/chatExtensions.ts) 只为多云接入 [diaryExtension](../../cloudflare/src/mascotDiary.ts)。用户在[记忆与感知](../../web/src/MascotMemoryPanel.tsx)填写的偏好和经历排在日记前面，清空该字段不影响日记和历史消息。扩展通过 `loadDiaryContext` 按日期从新到旧读取最多 30 篇已保存的非空多云日记，去掉首尾空白后合计最多 4,000 字符。多云记忆、历史检索与个人日记列表共用 [trimmedDiaryContent](../../cloudflare/src/diaryNotes.ts) 判断空白，换行、制表符和全角空格也会被识别。[聊天上下文](chat.md#会话与上下文)空间不足时优先保留较新的内容，必要时省略日记，已保存的正文保持不变。普通聊天不加载这项记忆，个人日记、未保存的便签和活动预览也不会进入其中。
 
 [多云历史检索](chat.md#搜索历史和确认改期)在「更多 → 系统操作 → 工具」开启后，可按日期、关键词及最多 3 种补充说法读取更早的已保存正文。个人日记默认关闭，通过助手配置中的 personalDiaryAccess 单独授权。授权后，相关个人日记片段可发送给当前多云对话模型。关闭后不再查阅，先前回复中的信息仍属于聊天历史。这项授权不改变自动写便签、普通聊天和定时任务的数据来源。
 

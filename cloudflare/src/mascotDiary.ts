@@ -4,7 +4,7 @@ import {
   type MascotDiaryDay,
   type DiaryNote,
 } from "../../shared/contracts";
-import { diaryMonthRange } from "./diaryNotes";
+import { diaryMonthRange, trimmedDiaryContent } from "./diaryNotes";
 import { addDays, beijingDate } from "../../shared/planDates.mjs";
 
 type DB = Pick<D1Database, "prepare">;
@@ -13,9 +13,9 @@ const diaryContextLimit = 4_000;
 async function loadDiaryContext(db: DB, now: Date) {
   const { results } = await db
     .prepare(
-      `SELECT note_key AS date, substr(content, 1, ?1) AS content
+      `SELECT note_key AS date, substr(${trimmedDiaryContent}, 1, ?1) AS content
        FROM mascot_notes
-       WHERE note_key <= ?2 AND trim(content, char(9, 10, 13, 32)) <> ''
+       WHERE note_key <= ?2 AND ${trimmedDiaryContent} <> ''
        ORDER BY note_key DESC LIMIT 30`,
     )
     .bind(diaryContextLimit, beijingDate(now))

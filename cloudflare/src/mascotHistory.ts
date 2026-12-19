@@ -1,5 +1,6 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { taskDeadline } from "../../shared/planDates.mjs";
+import { trimmedDiaryContent } from "./diaryNotes";
 import { bad, parseDate, taskFromRow, type Row } from "./domain";
 
 type Search = {
@@ -79,8 +80,8 @@ export function historyTool(
         source === "plans"
           ? "SELECT *, scheduled_date AS day, title || char(10) || notes AS body FROM tasks WHERE user_id=1 AND deleted_at IS NULL"
           : source === "memory"
-            ? "SELECT note_key AS id, note_key AS day, content AS body FROM mascot_notes WHERE trim(content) <> ''"
-            : "SELECT id, date AS day, content AS body FROM personal_diary_entries";
+            ? `SELECT note_key AS id, note_key AS day, content AS body FROM mascot_notes WHERE ${trimmedDiaryContent} <> ''`
+            : `SELECT id, date AS day, content AS body FROM personal_diary_entries WHERE ${trimmedDiaryContent} <> ''`;
       const terms = [
         ...new Set(
           [keyword, ...alternatives].map((t) => t.trim()).filter(Boolean),

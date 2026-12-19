@@ -288,6 +288,42 @@ test("历史检索区分多云记忆、个人日记与计划，限长且可续�
   assert.doesNotMatch(JSON.stringify(requests.at(-1)), /隐私标记/);
 });
 
+test("清空的日记不占用多云记忆或历史检索的名额", async (t) => {
+  const { json, calls, send, requests } = await setup(t);
+  await json("PUT", settings, { personalDiaryAccess: true });
+  const blank = "　\n\t";
+  await json("PUT", "/api/assistant/diary", { version: 0, content: blank });
+  for (const [i, content] of ["保留正文", "", blank].entries()) {
+    const note = await json(
+      "POST",
+      "/api/diary",
+      {
+        date: "2026-10-13",
+        content: "保留正文",
+        requestId: String(i).repeat(32),
+      },
+      201,
+    );
+    if (!content.trim())
+      await json("PUT", "/api/diary/" + note.id, {
+        version: note.version,
+        date: note.date,
+        content,
+      });
+  }
+  for (const source of ["diary", "memory"]) {
+    calls.push({ name: "read_history", args: { source } });
+    await send("查历史");
+    const messages = requests.at(-1).messages;
+    const result = JSON.parse(messages.at(-1).content);
+    assert.deepEqual(
+      result.records.map((r) => r.excerpt),
+      source === "diary" ? ["保留正文"] : [],
+    );
+    assert.doesNotMatch(messages[0].content, /以下是用户保存的长期记忆和日记/);
+  }
+});
+
 test("改期必须确认，能补充、取消，版本冲突整批不动，确认只生效一次", async (t) => {
   const { f, json, calls, send, decide, requests } = await setup(t);
   const one = await f.create("today", "2026-10-03", "资料");

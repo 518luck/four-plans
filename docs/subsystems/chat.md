@@ -76,7 +76,7 @@
 
 ## 搜索历史和确认改期
 
-[聊天扩展](../../cloudflare/src/chatExtensions.ts)只在用户发起的多云对话中提供 [read_history](../../cloudflare/src/mascotHistory.ts) 和 [propose_reschedule](../../cloudflare/src/planProposal.ts)。要求本轮启用记录查询，扣除图片后的输入预算至少 2,400 token。read_history 开关控制历史查询。按来源、日期范围和关键词倒序分页，可用 alternatives 补充最多 3 种说法，按字面匹配任意一项，按预算每页 1–4 条，每条最多 360 个字符，默认定位到命中附近，支持按偏移续读。多云记忆只查已保存的正文，个人日记另需授权。计划查询和改期受 read_plans 开关控制，按开始日期筛选，含已完成、过期或搁置的计划，不含手动删除项。搁置项标注 `shelved: true`，不参与近期计划提示和改期。
+[聊天扩展](../../cloudflare/src/chatExtensions.ts)只在用户发起的多云对话中提供 [read_history](../../cloudflare/src/mascotHistory.ts) 和 [propose_reschedule](../../cloudflare/src/planProposal.ts)。要求本轮启用记录查询，扣除图片后的输入预算至少 2,400 token。read_history 开关控制历史查询。按来源、日期范围和关键词倒序分页，可用 alternatives 补充最多 3 种说法，按字面匹配任意一项，按预算每页 1–4 条，每条最多 360 个字符，默认定位到命中附近，支持按偏移续读。多云记忆只查已保存的正文，个人日记另需授权。两类日记均在分页前过滤[已清空或仅含空白的正文](diary.md#多云记忆)。计划查询和改期受 read_plans 开关控制，按开始日期筛选，含已完成、过期或搁置的计划，不含手动删除项。搁置项标注 `shelved: true`，不参与近期计划提示和改期。
 
 生成改期草案还需开启 propose_reschedule 和 read_history，关闭后不撤回已有草案。模型只能提出改期草案。[迁移 0058](../../cloudflare/migrations/0058_chat_proposals.sql)给聊天消息增加可空的 proposal_json。发送成功时保存助手消息和草案，同时将同一会话上一份待确认草案标为失效。下一轮上下文和摘要包含具体改动与决定，方便补充要求。取消发送或模型失败不提交新草案。
 
