@@ -70,6 +70,7 @@ import ChatExtensionPrinciple, {
   CompactionWindow,
 } from "./ChatExtensionPrinciple";
 import { PrincipleModal } from "./ChatPrinciple";
+import ChatToolPrinciple, { toolGuides } from "./ChatToolPrinciple";
 import SelectField from "./SelectField";
 import { useChatCatalog } from "./useChatCatalog";
 import type { MascotSettingsState } from "./useMascotSettings";
@@ -99,7 +100,7 @@ const toolDetails: Record<
     summary: "查看今天和三天计划的任务进度",
     Icon: CalendarCheck,
     scope:
-      "按看板顺序先列今天和三天计划，合计最多 6 条。关闭后，历史检索将排除计划，改期草案和主动关心时读取计划也会暂停。",
+      "按看板顺序先列今天、再列三天计划的标题和完成状态，合计最多 6 条。关闭后，历史检索将排除计划，改期草案和主动关心时读取计划也会暂停。",
     condition: queryCondition,
     example: "今天还有哪些任务没完成？",
   },
@@ -128,9 +129,9 @@ const toolDetails: Record<
     summary: "预览日期和提醒，确认后再改期",
     Icon: CalendarClock,
     scope:
-      "仅处理未完成且未手动删除的普通计划。原时间范围会改为指定日期的单日计划，提醒一起移动。持久计划不参与。",
+      "每次最多预览 6 项未完成的普通计划，排除已删除、已搁置和持久计划。确认后改为指定日期的单日计划，提醒一起移动。",
     condition:
-      "多云先查询计划，再给出改期草案。你可以补充要求或取消，点击确认后才执行。下一轮对话保存后或跨日后草案失效。若计划有变动，整批不改。关闭工具不会撤回已生成的草案。",
+      "需开启「查看近期计划」和「历史检索」。多云先查询计划，再给出草案。你可以补充要求或取消，点击确认后才执行。下一轮对话保存后或跨日后草案失效。若计划有变动，整批不改。关闭工具不会撤回已生成的草案。",
     example: "把上周没做完的两项计划改到明天，先让我看看。",
   },
   watchdog: {
@@ -222,28 +223,45 @@ function ToolDetails({
   activeModel,
   tool,
   status,
+  toggle,
   children,
   onClose,
 }: {
   activeModel: ActiveChatModel;
   tool: AiChatTool;
   status?: string;
+  toggle?: ReactNode;
   children: ReactNode;
   onClose: () => void;
 }) {
   const fields = toolFields(tool.name);
+  const guide = toolGuides[tool.name];
   return (
     <PrincipleModal
       title={tool.label}
       onClose={onClose}
-      backLabel={tool.name === "generate_title" ? "返回设置" : "返回详情"}
+      backLabel={
+        tool.extension
+          ? tool.name === "generate_title"
+            ? "返回设置"
+            : "返回详情"
+          : undefined
+      }
       principle={
-        tool.extension && (
+        tool.extension ? (
           <ChatExtensionPrinciple
             activeModel={activeModel}
             extension={tool.extension}
             details={toolDetails[tool.name]}
           />
+        ) : (
+          guide && (
+            <ChatToolPrinciple
+              name={tool.name}
+              question={toolDetails[tool.name].example}
+              guide={guide}
+            />
+          )
         )
       }
     >
@@ -259,6 +277,7 @@ function ToolDetails({
                 ? "始终启用"
                 : modeLabels[tool.mode]}
           </Badge>
+          {toggle}
         </div>
         {status && <p className="text-muted-foreground">{status}</p>}
         {tool.extension?.name === "compact_context" && (
@@ -278,6 +297,11 @@ function ToolDetails({
               </div>
             ))}
           </dl>
+        )}
+        {toggle && (
+          <p className="rounded-lg bg-muted p-3 text-sm leading-relaxed">
+            开关自动保存，从下一条消息起生效。查看原理和源码不会调用工具。
+          </p>
         )}
         {tool.name === "compact_context" && (
           <p className="rounded-lg bg-muted p-3 text-sm leading-relaxed">
@@ -553,7 +577,7 @@ const sections = {
   tools: {
     category: "工具",
     title: "内置工具",
-    intro: "点击工具行查看详情，开关自动保存。",
+    intro: "点击工具行查看配置、原理和源码，开关自动保存。",
   },
   extensions: {
     category: "扩展",
@@ -822,6 +846,7 @@ export default function AiChatToolsPanel({
           activeModel={activeModel}
           tool={detail}
           status={status(detail)}
+          toggle={!detail.extension && toggle(detail)}
           onClose={() => setDetailName(undefined)}
         >
           {detail.extension?.name === "generate_title" && (

@@ -16,7 +16,7 @@ import {
 } from "../src/mcpConnections.ts";
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
 
-test("系统扩展和 MCP 的每一步原理都能定位到相应的项目或 Pi 源码", async () => {
+test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目或 Pi 源码", async () => {
   const {
     titleTrigger,
     titleRequest,
@@ -33,6 +33,10 @@ test("系统扩展和 MCP 的每一步原理都能定位到相应的项目或 Pi
     mcpCall,
   } = chatExtensionSource;
   const code = (parts) => parts.map((part) => part.code).join("\n");
+  assert.match(
+    code(chatExtensionSource.toolDispatch),
+    /inputBudget[\s\S]*validateToolArguments[\s\S]*prepared\.tool\.execute[\s\S]*currentContext\.messages\.push\(result\)/,
+  );
   assert.match(code(titleTrigger), /newChat[\s\S]*await generateChatTitle\(/);
   assert.match(code(titleRequest), /JSON\.stringify\(\{ question, answer \}\)/);
   assert.match(code(titleRequest), /requestLlmText[\s\S]*system: instruction/);
@@ -172,6 +176,81 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
     "定时任务",
   );
   assert.ok(schedule.querySelector('input[aria-label="搜索定时任务"]'));
+});
+
+test("八项内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: Principle, toolGuides } = await vite.ssrLoadModule(
+    "/src/ChatToolPrinciple.tsx",
+  );
+  const cases = {
+    read_plans: [
+      [],
+      "prepareBuiltInTools",
+      /taskOrder[\s\S]*taskPlacement[\s\S]*slice\(0, 6\)/,
+    ],
+    create_plan: [
+      ["title", "date", "bucket"],
+      "allowCreate",
+      /onCreate\(task\)[\s\S]*insertTask[\s\S]*db\.batch/,
+    ],
+    propose_reschedule: [
+      ["moves"],
+      'enabled("propose_reschedule")',
+      /state: "pending"[\s\S]*version[\s\S]*db\.batch/,
+    ],
+    read_quit_summary: [
+      [],
+      "prepareBuiltInTools",
+      /avoided[\s\S]*saved[\s\S]*triggerStats/,
+    ],
+    read_history: [
+      ["source", "keyword"],
+      'enabled("read_history")',
+      /sources\.includes[\s\S]*nextOffset[\s\S]*nextPage/,
+    ],
+    ls: [
+      ["offset", "limit"],
+      "prepareFileTools",
+      /fileInfo[\s\S]*nextOffset[\s\S]*listAttachments/,
+    ],
+    grep: [
+      ["path", "pattern"],
+      "prepareFileTools",
+      /grepLines[\s\S]*indexOf\(keyword\)/,
+    ],
+    read: [
+      ["path", "page"],
+      "prepareFileTools",
+      /imageInput[\s\S]*readImage[\s\S]*readLines/,
+    ],
+  };
+  assert.deepEqual(Object.keys(toolGuides).sort(), Object.keys(cases).sort());
+  const source = (step) =>
+    chatExtensionSource[step].map((s) => s.code).join("\n");
+  for (const [name, [keys, gate, result]] of Object.entries(cases)) {
+    const guide = toolGuides[name];
+    const { document } = parseHTML(
+      renderToStaticMarkup(
+        createElement(Principle, { name, question: "示例问题", guide }),
+      ),
+    );
+    assert.equal(
+      document.querySelectorAll('button[aria-label^="查看源码"]').length,
+      3,
+      name,
+    );
+    const call = JSON.parse(document.querySelector("pre").textContent);
+    assert.equal(call.name, name);
+    if (!keys.length) assert.deepEqual(call.arguments, {});
+    for (const key of keys) assert.ok(Object.hasOwn(call.arguments, key), name);
+    assert.ok(source(guide.entry.step).includes(gate), name);
+    assert.match(source(guide.result.step), result, name);
+  }
 });
 
 test("内置工具默认合并为一张表，表头下拉菜单筛选分类，搜索时保留工具类型和开关", async (t) => {

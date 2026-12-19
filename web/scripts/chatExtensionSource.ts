@@ -40,6 +40,17 @@ const streams = sourceFile("chatStreams.ts");
 const mcp = sourceFile("mcpTools.ts");
 const mcpConfig = sourceFile("mcpConfig.mts", "shared/");
 const connections = sourceFile("mcpConnections.ts", "web/src/");
+const extensions = sourceFile("chatExtensions.ts");
+const tools = sourceFile("chatTools.ts");
+const plans = sourceFile("planTools.ts");
+const proposal = sourceFile("planProposal.ts");
+const history = sourceFile("mascotHistory.ts");
+const files = sourceFile("chatFileTools.ts");
+const attachments = sourceFile("chatAttachments.ts");
+const agent = sourceFile(
+  "agent-loop.js",
+  "cloudflare/node_modules/@earendil-works/pi-agent-core/dist/",
+);
 
 export const chatExtensionSource = {
   titleTrigger: [
@@ -108,5 +119,77 @@ export const chatExtensionSource = {
   mcpCall: [
     mcp(/const callTimeout =/),
     mcp(/execute: async \(_id, args, toolSignal\)/, /^        },$/),
+  ],
+  toolDispatch: [
+    sourceFile("agent/extensions.ts")(
+      /const \{ name, description, parameters }/,
+      /tools\.push\(tool\)/,
+    ),
+    agent(
+      /const tool = tools\.find/,
+      /const validatedArgs = validateToolArguments/,
+    ),
+    agent(/const result = await prepared\.tool\.execute/, /^        }\);/),
+    agent(/const executedToolBatch =/, /^                }$/),
+  ],
+  queryTools: [
+    extensions(/if \(includeContext\) sources\.push/),
+    tools(/^const builtIns:/, /^};/),
+    tools(/^export function prepareBuiltInTools/, /^}/),
+  ],
+  recentPlans: [
+    plans(/^export const recentPlans/, /^};/),
+    sourceFile("tasks.ts")(/^export const taskOrder/),
+    plans(/^async function readPlans/, /^}/),
+  ],
+  quitProgress: [
+    sourceFile("quitSummary.ts")(/const \[profileRow,/, /^  \]\);/),
+    tools(/^async function readQuitSummary/, /^}/),
+  ],
+  createPlanTool: [
+    chat(/const allowCreate =/, /: includeContext;/),
+    chat(/^    onCreatePlan:/, /: undefined,/),
+    extensions(/const enabled =/, /createPlanTool\(now/),
+    plans(/name: "create_plan"/, /required: \["title"/),
+  ],
+  savePlan: [
+    plans(/if \(created\)/, /onCreate\(task\)/),
+    chat(/writes\.push\(\.\.\.saveMessages/, /await db\.batch<SessionRow>/),
+  ],
+  historyTools: [
+    extensions(/if \(includeContext && space === "mascot"/, /^  }$/),
+    history(/const sources =/, /const size =/),
+  ],
+  searchHistory: [
+    history(/if \(!sources\.includes/, /\.all<Row>\(\);/),
+    history(/const at =/, /const excerpt =/),
+    history(/nextOffset: chars\.length/, /return \{ content:/),
+  ],
+  rescheduleDraft: [
+    proposal(/^const movable =/, /recurring_id=/),
+    proposal(/name: "propose_reschedule"/, /maxItems: 6/),
+    proposal(/const draft = moves\.map/, /onDraft\(\{ state: "pending"/),
+    proposal(/const claim = db/, /const \[saved\] = await db\.batch/),
+  ],
+  attachmentTools: [
+    extensions(/if \(files &&/, /^    \);/),
+    files(/const enabled = catalog\.filter/, /parameters: parameters\[name\]/),
+  ],
+  listFiles: [
+    attachments(/^export function fileInfo/, /^}/),
+    files(/if \(name === "ls"\)/, /^        }\);/),
+    attachments(/^export async function listAttachments/, /^}/),
+  ],
+  searchFiles: [
+    files(/const current = pending\.find/, /if \(name === "grep"\)/),
+    files(/^function grepLines/, /^}/),
+  ],
+  readFile: [
+    attachments(/^const matchFile =/, /^}/),
+    files(
+      /if \(kind === "image" \|\| args\.page/,
+      /: readLines\(lines, args, budget\)/,
+    ),
+    files(/if \(chars\.length - start > available\)/, /^  return out\.join/),
   ],
 };
