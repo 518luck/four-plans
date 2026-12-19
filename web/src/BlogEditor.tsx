@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { History, Trash2 } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -45,6 +45,7 @@ export default function BlogEditor({
   onDirtyChange?: (dirty: boolean) => void;
 }) {
   const [container, setContainer] = useState<HTMLFormElement | null>(null);
+  const focusAfterSave = useRef<HTMLElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
   const [title, setTitle] = useState(post?.title ?? "");
   // Keep the live editor mounted when a save updates the server version.
@@ -65,8 +66,43 @@ export default function BlogEditor({
         title: "正文最多 " + BLOG_CONTENT_LIMIT + " 字",
       });
   }, [tooLong]);
+
+  useEffect(() => {
+    if (!container || !actionsContainer) return;
+    const saveShortcut = (event: KeyboardEvent) => {
+      if (
+        !(event.ctrlKey || event.metaKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        event.key.toLowerCase() !== "s"
+      )
+        return;
+      // 弹窗打开时，顶栏会先标为 aria-hidden，焦点随后才移入弹窗。
+      const activeForm = document.activeElement?.closest("form");
+      if (
+        (activeForm && activeForm !== container) ||
+        actionsContainer.closest('[aria-hidden="true"]')
+      )
+        return;
+      event.preventDefault();
+      if (!event.repeat && !event.isComposing) container.requestSubmit();
+    };
+    document.addEventListener("keydown", saveShortcut, true);
+    return () => document.removeEventListener("keydown", saveShortcut, true);
+  }, [container, actionsContainer]);
+
+  // 保存期间表单为 inert。若用户没有移到别处，恢复原输入位置。
+  useLayoutEffect(() => {
+    if (saving) return;
+    if (document.activeElement === document.body)
+      focusAfterSave.current?.focus({ preventScroll: true });
+    focusAfterSave.current = null;
+  }, [saving]);
+
   async function save() {
     if (!canSave) return;
+    focusAfterSave.current =
+      container?.querySelector<HTMLElement>(":focus") ?? null;
     onSavingChange(true);
     try {
       const saved = await request<BlogPost>(
@@ -91,7 +127,7 @@ export default function BlogEditor({
       onSavingChange(false);
     }
   }
-  // Making the form inert avoids refocusing the editor after each save.
+
   return (
     <div className="blog-writing">
       <form
@@ -153,6 +189,7 @@ export default function BlogEditor({
               <Button
                 type="submit"
                 form="blog-editor"
+                aria-keyshortcuts="Control+S Meta+S"
                 size="sm"
                 className="blog-save sm:ml-1"
                 disabled={!canSave}
