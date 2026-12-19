@@ -9,8 +9,9 @@ async function reminders(t, outbound) {
     unsafeTriggerHandlers: true,
     outboundService: async (request) => {
       notifications.push(await request.json());
-      if (outbound) await outbound(notifications.length);
-      return Response.json({ code: 0 });
+      return (
+        (await outbound?.(notifications.length)) ?? Response.json({ code: 0 })
+      );
     },
   });
   await f.setup();
@@ -266,6 +267,30 @@ test("a failed delivery releases the reminder for the next tick", async (t) => {
   await f.trigger();
   await f.trigger();
   assert.equal(f.notifications.length, 2);
+});
+
+test("飞书没有确认成功时，测试发送报错，定时提醒保留重试机会", async (t) => {
+  const replies = [
+    new Response("<html>请登录</html>"),
+    Response.json({}),
+    Response.json(null),
+    Response.json({ code: 0, StatusCode: 1 }),
+    new Response(null, { status: 204 }),
+    Response.json({ StatusCode: 0 }),
+  ];
+  const f = await reminders(t, () => replies.shift());
+  while (replies.length > 2) {
+    const res = await f.send("POST", "/api/settings/reminder/test", {});
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).code, "webhook_failed");
+  }
+  await f.create();
+  await f.trigger();
+  assert.equal((await f.board()).buckets.today[0].remindedAt, undefined);
+  await f.trigger();
+  assert.ok((await f.board()).buckets.today[0].remindedAt);
+  await f.trigger();
+  assert.equal(f.notifications.length, 6);
 });
 
 test("claim migration preserves delivery history", async (t) => {

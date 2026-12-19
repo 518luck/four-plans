@@ -83,7 +83,7 @@ export default function TaskEditor({
   const [reminder, setReminder] = useState(initialReminder);
   const [reminderValid, setReminderValid] = useState(true);
   const [initialReminderAdvance] = useState(
-    task?.reminderAdvance ?? defaultReminderAdvance,
+    task?.reminderTime ? (task.reminderAdvance ?? 0) : defaultReminderAdvance,
   );
   const [reminderAdvance, setReminderAdvance] = useState(
     initialReminderAdvance,

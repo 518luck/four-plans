@@ -154,16 +154,21 @@ async function sendFeishuNotification(
       "webhook_failed",
     );
   }
-  const resData = (await res.json().catch(() => ({}))) as {
+  const resData = (await res.json().catch(() => null)) as {
     code?: number;
     StatusCode?: number;
     msg?: string;
-  };
-  const code = resData.code || resData.StatusCode;
-  if (code)
+  } | null;
+  const codes = [resData?.code, resData?.StatusCode].filter(
+    (code) => code !== undefined,
+  );
+  const error = codes.find((code) => code !== 0);
+  if (!codes.length || error !== undefined)
     throw new HttpError(
       400,
-      `飞书推送失败 (${code}): ${resData.msg || ""}`,
+      error
+        ? `飞书推送失败 (${error}): ${resData?.msg || ""}`
+        : "未收到飞书的成功回执，请检查 Webhook 地址",
       "webhook_failed",
     );
 }

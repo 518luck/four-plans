@@ -4,11 +4,13 @@
 
 ## 计划提醒
 
-1. [validateTask](../../cloudflare/src/domain.ts) 在有提醒时间时将缺省的提醒日设为计划日。[updateTask](../../cloudflare/src/tasks.ts) 在计划改期且未另传提醒日时同步改期。提醒日期、时间或提前量变更会清除已发送标记。
+1. [计划编辑器](../../web/src/TaskEditor.tsx)给新建或尚未设提醒的计划预填默认提前量。已有提醒沿用原值，0 表示准时提醒。[validateTask](../../cloudflare/src/domain.ts) 在有提醒时间时将缺省的提醒日设为计划日。[updateTask](../../cloudflare/src/tasks.ts) 在计划改期且未另传提醒日时同步改期。提醒日期、时间或提前量变更会清除已发送标记。
 2. [reminderAt](../../shared/planDates.mts) 从北京时间的提醒时刻减去提前分钟数，允许跨午夜。[pendingReminderAt](../../cloudflare/src/reminders.ts) 排除无提醒时间、已完成、已提醒、已搁置或在回收站的任务。[看板](../../cloudflare/src/board.ts) 从所有候选任务中选择尚未到期的最近一条，显示它不代表已开启飞书发送。
 3. [定时任务](scheduled-tasks.md)每分钟调用 [sendScheduledReminders](../../cloudflare/src/reminders.ts)，分别检查两种开关和 Webhook。计划提醒扫描提醒日为今天或明天且已到触发时刻的任务。
 
 ## 两种发送结果
+
+[sendFeishuNotification](../../cloudflare/src/reminders.ts) 供测试发送、计划提醒和戒烟回访共用。HTTP 请求成功后，回执还需包含 `code` 或 `StatusCode`，且返回的状态码都必须为数字 0。空响应、非 JSON 和不明确的回执按发送失败处理。
 
 - **计划提醒**发送前通过条件更新[领取任务](../../cloudflare/migrations/0050_reminder_claim.sql)，同一任务只有领取成功的执行者发送。发送失败释放领取，执行中断超过五分钟可重新领取。成功后检查日期、时间、提前量及任务状态是否仍匹配，再写入 `reminded_at`。请求期间改期的提醒不会被旧回执标记为已发送。失败会记录错误，仍在扫描范围内的任务下次可以重试。
 - **戒烟回访**由 [sendDueQuitFollowups](../../cloudflare/src/quitCoach.ts) 先标记已领取的到期记录，再发送通用提示。成功后另记发送时间，失败也不会再次领取。用户是否已反馈由回访记录决定。
