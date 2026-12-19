@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from "react";
-import { BookOpen, ChevronDown, CodeXml } from "lucide-react";
+import { ChevronDown, CodeXml } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -80,7 +80,6 @@ export default function ChatTitlePrinciple({
         aria-haspopup="dialog"
         onClick={() => setOpen(true)}
       >
-        <BookOpen data-icon="inline-start" />
         原理
       </Button>
       {open && (
