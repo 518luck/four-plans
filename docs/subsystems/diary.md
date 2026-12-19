@@ -13,7 +13,7 @@
 [日月与星图](../../web/src/DiarySky.tsx)和人生地图共用[天空时钟](../../web/src/skyClock.ts)，按当前北京时间和季节估算晨昏。表盘打开时每 30 秒对时，回到前台时立即校正。主题和筛选日期都不改变时段。
 
 - [时段与月相](../../web/src/diary-sky/calendar.ts)按白昼进度划分日景。最初和最后各五分之一显示日出和日落，其余时间显示正午。[太阳](../../web/src/diary-sky/Sun.tsx)和[行星轨道](../../web/src/diary-sky/SolarSystem.tsx)中央共用[日面影像](../../web/src/assets/sun-171.jpg)，取自 [NASA 戈达德太空飞行中心发布的 SDO 极紫外观测图](https://commons.wikimedia.org/wiki/File:X5.4_solar_flare_seen_by_SDO_in_171_%C3%85_extreme_ultraviolet_light.jpg)。正午展示完整日面，晨昏调整色调和高度，保留山影与水面反光。
-- 入夜后，按日盘日期用浏览器的中国农历换算农历日，识别数字和中文日名。[主月球](../../web/src/diary-sky/Moon.tsx)使用 [NASA CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) 的[全球月面贴图](../../web/src/assets/moon-map.jpg)。[球面投影](../../web/src/diary-sky/moonGlobe.ts)以 40 秒一圈的演示速度自转，离开视口或切到后台时暂停。切换日期只调整明暗分界，月盘标记同步盈亏，初一、初八、十五、廿三分别对应新月、上弦、满月和下弦。外侧小月亮标示八种月相。
+- 入夜后，按日盘日期用浏览器的中国农历换算农历日，识别数字和中文日名。[主月球](../../web/src/diary-sky/Moon.tsx)使用 [NASA CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit/) 的[全球月面贴图](../../web/src/assets/moon-map.jpg)。[球面投影](../../web/src/diary-sky/moonGlobe.ts)以 40 秒一圈的演示速度自转，离开视口或切到后台时暂停。切换日期时按球面受光角度计算明暗渐变，阴影不跟随月面自转。月盘标记同步盈亏，初一、初八、十五、廿三分别对应新月、上弦、满月和下弦。外侧小月亮标示八种月相。
 - [星图](../../web/src/diary-sky/StarChart.tsx)按公历月份从[十二组星群和星系](../../web/src/diary-sky/constellations.ts)中连续展示四组，每月移动一组，跨年循环。月相与星位均为艺术示意，无需定位或请求天文数据。
 - 主动拨动任意一圈会带动星轨，不改变月球自转速度和太阳朝向。开启「减少动态效果」后关闭月球自转、行星公转、星光闪烁和星图过渡，读数和图案仍随时间及选择更新。
 

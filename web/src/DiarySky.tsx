@@ -162,7 +162,7 @@ export default memo(function DiarySky({
               slot={night ? orb.slot : daylight.indexOf(orb) * 3}
             />
             {night ? (
-              <Moon id={id} phase={orb.fraction} />
+              <Moon phase={orb.fraction} />
             ) : (
               <Sun id={id} period={orb} />
             )}

@@ -1,6 +1,6 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useLayoutEffect, useRef } from "react";
 import moonMap from "../assets/moon-map.jpg";
-import { createMoonProjection } from "./moonGlobe";
+import { createMoonProjection, moonTilt, shadeMoon } from "./moonGlobe";
 import { paint, round, Star } from "./Ornaments";
 
 // 月面右侧的半圆和明暗交界的半椭圆围出亮面，月亏时翻转到左侧。
@@ -13,14 +13,25 @@ function litFace(radius: number, phase: number) {
   return `M0 ${-radius}A${radius} ${radius} 0 0 1 0 ${radius}${edge}Z`;
 }
 
-const MoonSurface = memo(function MoonSurface() {
+export const Moon = memo(function Moon({ phase }: { phase: number }) {
+  const radius = 25;
   const canvas = useRef<HTMLCanvasElement>(null);
+  const surface = useRef<ImageData | null>(null);
+
+  useLayoutEffect(() => {
+    const el = canvas.current!;
+    const context = el.getContext("2d")!;
+    surface.current ??= context.createImageData(el.width, el.height);
+    shadeMoon(surface.current, phase);
+    context.putImageData(surface.current, 0, 0);
+  }, [phase]);
+
   useEffect(() => {
     const el = canvas.current!;
     const context = el.getContext("2d")!;
     const reduced = matchMedia("(prefers-reduced-motion: reduce)");
     const image = new Image();
-    const disc = context.createImageData(el.width, el.height);
+    const disc = surface.current!;
     let project: ReturnType<typeof createMoonProjection> | undefined;
     let visible = false;
     let elapsed = 0;
@@ -67,60 +78,22 @@ const MoonSurface = memo(function MoonSurface() {
     };
   }, []);
   return (
-    <canvas
-      ref={canvas}
-      width={160}
-      height={160}
-      style={{ width: "100%", height: "100%" }}
-    />
-  );
-});
-
-export const Moon = memo(function Moon({
-  id,
-  phase,
-}: {
-  id: string;
-  phase: number;
-}) {
-  const radius = 25;
-  const side = phase > 0.5 ? -1 : 1;
-  // 月相遮罩独立于自转的月面，亮区方向只由所选日期决定。
-  return (
     <>
-      <radialGradient
-        id={id + "-moonlight"}
-        gradientUnits="userSpaceOnUse"
-        cx="0"
-        cy="0"
-        r={radius}
-      >
-        <stop offset=".6" stopColor="white" />
-        <stop offset="1" stopColor="#c6c6c6" />
-      </radialGradient>
-      <mask id={id + "-moon"}>
-        <circle r={radius} fill="#474747" />
-        {phase > 0 && (
-          <path
-            transform={`rotate(${side * 32}) scale(${side} 1)`}
-            d={litFace(radius, phase)}
-            fill={paint(id, "moonlight")}
-            style={{ filter: "blur(.65px)" }}
-          />
-        )}
-      </mask>
       <circle r={radius} fill="#0d1420" />
-      <g mask={paint(id, "moon")}>
-        <foreignObject
-          x={-radius}
-          y={-radius}
-          width={radius * 2}
-          height={radius * 2}
-          transform="rotate(200)"
-        >
-          <MoonSurface />
-        </foreignObject>
-      </g>
+      <foreignObject
+        x={-radius}
+        y={-radius}
+        width={radius * 2}
+        height={radius * 2}
+        transform={`rotate(${moonTilt})`}
+      >
+        <canvas
+          ref={canvas}
+          width={160}
+          height={160}
+          style={{ width: "100%", height: "100%" }}
+        />
+      </foreignObject>
     </>
   );
 });

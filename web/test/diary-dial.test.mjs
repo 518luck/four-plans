@@ -6,7 +6,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
 import { diaryMoon, diaryPeriod } from "../src/diary-sky/calendar.ts";
-import { createMoonProjection } from "../src/diary-sky/moonGlobe.ts";
+import { createMoonProjection, shadeMoon } from "../src/diary-sky/moonGlobe.ts";
 
 test("日出、正午、日落和夜晚按北京时间与季节轮换", () => {
   for (const [date, snapshots] of [
@@ -70,12 +70,33 @@ test("浏览器返回中文农历日时也能计算月相", (t) => {
   assert.equal(moon.fraction, 0.6875);
 });
 
-test("月球自转依次露出侧面、背面并平滑跨过贴图接缝", () => {
-  const image = (width, height) => ({
+function image(width, height) {
+  return {
     width,
     height,
     data: new Uint8ClampedArray(width * height * 4),
-  });
+  };
+}
+
+test("月球明暗交界平滑过渡，盈亏时照亮不同的半球", () => {
+  const disc = image(101, 101);
+  const alpha = (x, y = 0) => disc.data[((50 + y) * 101 + 50 + x) * 4 + 3];
+  shadeMoon(disc, diaryMoon("2028-07-01").fraction);
+  const row = Array.from({ length: 61 }, (_, i) => alpha(i - 30));
+  assert.ok(new Set(row).size > 15);
+  for (let i = 1; i < row.length; i++) {
+    assert.ok(Math.abs(row[i] - row[i - 1]) < 18);
+  }
+  assert.equal(alpha(50, 50), 0);
+  assert.ok(alpha(50) > 0 && alpha(50) < alpha(49));
+
+  shadeMoon(disc, 0.25);
+  assert.ok(alpha(-25) > alpha(0) && alpha(0) > alpha(25));
+  shadeMoon(disc, 0.75);
+  assert.ok(alpha(-25) < alpha(0) && alpha(0) < alpha(25));
+});
+
+test("月球自转依次露出侧面、背面并平滑跨过贴图接缝", () => {
   // 用不同颜色标出经纬线，红色标经度，绿色标纬度。
   const map = image(8, 4);
   for (let i = 0; i < map.width * map.height; i++) {
@@ -83,6 +104,7 @@ test("月球自转依次露出侧面、背面并平滑跨过贴图接缝", () =>
     map.data[4 * i + 1] = Math.floor(i / map.width) * 50;
   }
   const disc = image(5, 5);
+  shadeMoon(disc, 0.5);
   const project = createMoonProjection(map, disc);
   const center = (2 * disc.width + 2) * 4;
   project(0);
@@ -101,6 +123,11 @@ test("月球自转依次露出侧面、背面并平滑跨过贴图接缝", () =>
   }
   project(1);
   assert.deepEqual(disc.data, first);
+  shadeMoon(disc, 0.25);
+  const shadow = () => disc.data.filter((_, i) => i % 4 === 3);
+  const before = shadow();
+  project(0.25);
+  assert.deepEqual(shadow(), before);
 });
 
 test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随月份", async (t) => {
