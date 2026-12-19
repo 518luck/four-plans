@@ -1,4 +1,12 @@
-import { lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  lazy,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import {
   CornerDownRight,
@@ -72,6 +80,13 @@ export default function BlogPage({
   const editing = creating !== null || post !== null;
   const loading = opening || (editing && !editorReady);
   const editorLoading = <PageLoading>正在打开文章…</PageLoading>;
+
+  useLayoutEffect(() => {
+    if (creating && editorReady)
+      top.current
+        ?.querySelector<HTMLInputElement>("#blog-title")
+        ?.focus({ preventScroll: true });
+  }, [creating, editorReady]);
 
   // A search narrows the list only. Moving and deleting must use the entire tree.
   useEffect(() => {
