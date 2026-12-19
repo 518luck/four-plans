@@ -1,6 +1,6 @@
 # 持久计划与每日打卡
 
-[持久计划面板](../../web/src/RecurringPanel.tsx) 按目标展示进度和打卡墙。[recurringTasks.ts](../../cloudflare/src/recurringTasks.ts) 管理目标与每日记录，[看板](board.md) 展示生成的任务。
+[持久计划面板](../../web/src/RecurringPanel.tsx) 按目标展示进度和打卡墙。[持久计划路由](../../cloudflare/src/routes/recurring.ts)调用 [recurringTasks.ts](../../cloudflare/src/recurringTasks.ts) 管理目标与每日记录，[看板](board.md) 展示生成的任务。
 
 ## 生成日与打卡日
 

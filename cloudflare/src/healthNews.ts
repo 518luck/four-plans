@@ -311,7 +311,7 @@ async function refresh(db: DB, now: Date, last: string | null) {
 export async function syncHealthNews(
   db: DB,
   now: Date,
-  ctx?: ExecutionContext,
+  ctx?: Pick<ExecutionContext, "waitUntil">,
 ) {
   const last = await db
     .prepare("SELECT checked_at FROM health_news_sync WHERE id=1")
@@ -329,7 +329,7 @@ export async function syncHealthNews(
 export async function healthNews(
   db: DB,
   now: Date,
-  ctx: ExecutionContext,
+  ctx: Pick<ExecutionContext, "waitUntil">,
 ): Promise<HealthNews> {
   const checkedAt = await syncHealthNews(db, now, ctx);
   const counts = await db

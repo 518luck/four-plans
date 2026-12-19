@@ -2,6 +2,8 @@
 
 [聊天页](../../web/src/AiChatPage.tsx)和[看板输入框](../../web/src/BoardChatInput.tsx)通过 [sendAiChatMessage](../../web/src/api.ts) 请求 `POST /api/chat/send`。Worker 使用 D1 的 `ai_chat_sessions` 存储会话设置与摘要，`ai_chat_messages` 保存完整消息。
 
+[聊天路由](../../cloudflare/src/routes/chat.ts)处理发送、取消、会话、轨迹和附件。[工具与角色](../../cloudflare/src/routes/chatSettings.ts)、[技能](../../cloudflare/src/routes/skills.ts)、[助手与语音](../../cloudflare/src/routes/assistant.ts)、[MCP](../../cloudflare/src/routes/mcp.ts) 和[模型提供商](../../cloudflare/src/routes/providers.ts)分别管理配置接口。
+
 ## 对话输入栏
 
 [聊天页](../../web/src/AiChatPage.tsx)输入草稿时复用历史消息和附件。看板、聊天、扩展与定时任务共用[模型列表](../../web/src/aiChatModels.ts)计算，供应商、设置、绑定或思考强度变化才重新计算。看板回复按需加载 Markdown，助手配置在首次进入时加载。
@@ -211,7 +213,7 @@ console.log(result.text);
 
 ## 回复何时生效
 
-1. 默认返回 JSON。请求 NDJSON 时，[streamAiChatSend](../../cloudflare/src/index.ts) 在首个事件前保留 HTTP 错误。开始传输后，前端 `readChatStream` 逐段显示 `delta`，收到 `done` 才确认成功，收到 `error` 或提前断流则报错。Worker 对每条模型消息只补发尚未推送的结尾。工具调用前的开场白不能代替最终答案，最后一条回复为空时返回 `ai_empty`，本轮消息和摘要进度都不写入。
+1. 默认返回 JSON。请求 NDJSON 时，[streamAiChatSend](../../cloudflare/src/routes/chat.ts) 在首个事件前保留 HTTP 错误。开始传输后，前端 `readChatStream` 逐段显示 `delta`，收到 `done` 才确认成功，收到 `error` 或提前断流则报错。Worker 对每条模型消息只补发尚未推送的结尾。工具调用前的开场白不能代替最终答案，最后一条回复为空时返回 `ai_empty`，本轮消息和摘要进度都不写入。
 2. 生成成功后，Worker 批量写入会话、适用的摘要进度和本轮消息。若有主动开场，连同开场一起保存。传入的 `requestId` 作为回复 ID，避免重试重复写入。已保存的多云开场可由 `completedOpening` 取回。
 3. 聊天页停止生成时，`cancelAiChatSend` 用请求 ID 记录取消。取消先完成则迟到回复不能写入。回复已保存时取消接口返回 409，前端保留已完成的发送结果。
 
@@ -221,7 +223,7 @@ console.log(result.text);
 
 [还原计划](../AI-CHAT-TRAJECTORY-PLAN.md)记录 Harness 参考实现和验收样本。四格计划沿用 Pi，轨迹是普通会话的只读视图。定时普通聊天走同一保存路径。多云和看板不采集。轨迹采集不会额外调用模型。
 
-- [共享契约](../../shared/trajectory.ts)用回复 ID 标识一轮，用稳定记录 ID 区分步骤和工具。普通聊天前端请求 `Accept: application/x-ndjson; trajectory=1`，由 [Worker](../../cloudflare/src/index.ts) 交错发送有序的 `trajectory`、正文 `delta` 和终态 `done` 或 `error`。轨迹也会提交 HTTP 响应头。无该参数的请求保留原格式。
+- [共享契约](../../shared/trajectory.ts)用回复 ID 标识一轮，用稳定记录 ID 区分步骤和工具。普通聊天前端请求 `Accept: application/x-ndjson; trajectory=1`，由 [Worker](../../cloudflare/src/routes/chat.ts) 交错发送有序的 `trajectory`、正文 `delta` 和终态 `done` 或 `error`。轨迹也会提交 HTTP 响应头。无该参数的请求保留原格式。
 - [Pi 循环](../../cloudflare/src/agent/loop.ts)在每个模型请求开始时通知[采集器](../../cloudflare/src/chatTrajectory.ts)，按助手增量、定稿和工具执行事件更新记录。工具按本步调用 ID 配对。纯文本请求从 [SSE 解析](../../cloudflare/src/llm.ts)补充公开思考。首 token 包括正文、可见思考、工具名或参数，和整轮首段正文的 `firstTextMs` 分开。用量中的推理属于输出。工具被拒后的纯文本重试保留失败步骤。
 - 标题生成和历史压缩使用独立的「扩展」时间线。工具栏的「扩展」统一展开或收起模型行，每个扩展的箭头可单独操作。模型行和扩展行对应同一次请求，计时和用量只统计一次。点击任一行可查看触发条件、实际系统提示词、输入、输出、白名单参数、用量、计时与失败原因。按记录快照回放，旧记录缺失的字段显示未记录。标题失败保留正常回复，关闭时不产生标题记录。
 - [迁移 0044](../../cloudflare/migrations/0044_ai_chat_trajectories.sql)新增按轮保存的快照。[发送与历史](../../cloudflare/src/aiChat.ts)把成功快照放在同一 D1 批次的消息写入之后，同时检查本批新增用户 ID 和回复 ID。已有会话失败或取消时，单独保存无回复引用的终止记录，不写正式消息或推进摘要。首轮失败只保留页面内存。连接中断后 Worker 通过 `waitUntil` 完成收尾，记录边界以服务端检测到中断的时刻为准。

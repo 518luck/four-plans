@@ -11,7 +11,6 @@ import {
   type SavingsSalary,
   type SavingsState,
 } from "../../shared/contracts";
-import { beijingDate } from "../../shared/planDates.mjs";
 import { input, randomToken } from "./auth";
 import { bad, HttpError, integer, parseDate, text } from "./domain";
 
@@ -70,7 +69,7 @@ async function loadPending(db: DB, month: string, today: string) {
   return { pending, rules: parsedRules };
 }
 
-async function loadSavings(
+export async function loadSavings(
   db: DB,
   month: string,
   today: string,
@@ -139,7 +138,7 @@ function cents(value: unknown, allowZero = false) {
   return value;
 }
 
-async function saveEntry(
+export async function saveEntry(
   db: DB,
   request: Request,
   id: number | undefined,
@@ -188,7 +187,7 @@ async function saveEntry(
         .bind(...values);
 }
 
-async function deleteEntries(db: DB, request: Request) {
+export async function deleteEntries(db: DB, request: Request) {
   const { month, items } = await input(
     request,
     ["month", "items"],
@@ -219,7 +218,7 @@ async function deleteEntries(db: DB, request: Request) {
     .bind(JSON.stringify(rows), start, month + "-31", rows.length);
 }
 
-async function postPending(db: DB, request: Request, today: string) {
+export async function postPending(db: DB, request: Request, today: string) {
   const { month, items } = await input(
     request,
     ["month", "items"],
@@ -263,7 +262,7 @@ async function postPending(db: DB, request: Request, today: string) {
     .bind(JSON.stringify(rows), rows.length);
 }
 
-async function saveRule(db: DB, request: Request, id?: number) {
+export async function saveRule(db: DB, request: Request, id?: number) {
   const body = await input(request, [
     "name",
     "category",
@@ -308,7 +307,7 @@ async function saveRule(db: DB, request: Request, id?: number) {
         .bind(...values);
 }
 
-async function saveAsset(db: DB, request: Request, id?: number) {
+export async function saveAsset(db: DB, request: Request, id?: number) {
   const body = await input(request, [
     "name",
     "kind",
@@ -334,7 +333,7 @@ async function saveAsset(db: DB, request: Request, id?: number) {
         .bind(...values);
 }
 
-async function saveLoan(db: DB, request: Request, id?: number) {
+export async function saveLoan(db: DB, request: Request, id?: number) {
   const body = await input(request, [
     "name",
     "amountCents",
@@ -378,7 +377,7 @@ async function saveLoan(db: DB, request: Request, id?: number) {
         .bind(...values);
 }
 
-async function saveSalary(db: DB, request: Request) {
+export async function saveSalary(db: DB, request: Request) {
   const create = request.method === "POST";
   const body = await input(request, [
     "amountCents",
@@ -407,45 +406,19 @@ async function saveSalary(db: DB, request: Request) {
         .bind(...values, text(body.version));
 }
 
-export async function savingsRoute(
-  request: Request,
+export async function deleteSavingsItem(
   db: DB,
-  now: Date,
-  url: URL,
+  request: Request,
+  kind: "entries" | "assets" | "loans" | "rules" | "salary",
+  id: number,
 ) {
-  const today = beijingDate(now);
-  const path = url.pathname.slice("/api/savings".length);
-  if (!path && request.method === "GET") {
-    const month = url.searchParams.get("month") ?? today.slice(0, 7);
-    return Response.json(await loadSavings(db, month, today));
-  }
+  const { version } = await input(request, ["version"]);
+  return db
+    .prepare(`DELETE FROM savings_${kind} WHERE id=? AND version=?`)
+    .bind(id, text(version));
+}
 
-  const match = /^\/(entries|assets|loans|rules)(?:\/([1-9]\d*))?$/.exec(path);
-  const id = match?.[2] ? Number(match[2]) : undefined;
-  const salary = path === "/salary";
-  const { method } = request;
-  let statement: D1PreparedStatement;
-  if (method === "DELETE" && path === "/entries") {
-    statement = await deleteEntries(db, request);
-  } else if (method === "DELETE" && (salary || (match && id))) {
-    const { version } = await input(request, ["version"]);
-    const table = match ? "savings_" + match[1] : "savings_salary";
-    statement = db
-      .prepare(`DELETE FROM ${table} WHERE id=? AND version=?`)
-      .bind(id ?? 1, text(version));
-  } else if (path === "/pending" && method === "POST") {
-    statement = await postPending(db, request, today);
-  } else if (salary && (method === "POST" || method === "PUT")) {
-    statement = await saveSalary(db, request);
-  } else if (match && (id ? method === "PUT" : method === "POST")) {
-    if (match[1] === "entries")
-      statement = await saveEntry(db, request, id, today);
-    else if (match[1] === "rules") statement = await saveRule(db, request, id);
-    else if (match[1] === "loans") statement = await saveLoan(db, request, id);
-    else statement = await saveAsset(db, request, id);
-  } else {
-    throw new HttpError(404, "接口不存在", "not_found");
-  }
+export async function applySavingsChange(statement: D1PreparedStatement) {
   const result = await statement.run();
   if (!result.meta.changes)
     throw new HttpError(
@@ -453,5 +426,4 @@ export async function savingsRoute(
       "记录已在其他窗口修改或删除，请重新读取后再试",
       "conflict",
     );
-  return new Response(null, { status: 204 });
 }

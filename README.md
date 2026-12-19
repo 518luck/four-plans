@@ -322,7 +322,7 @@ HOST=0.0.0.0 pnpm dev
 ## 技术栈
 
 - 前端：React、TypeScript、Vite、Motion、Three.js
-- 后端与存储：Cloudflare Workers、TypeScript、D1
+- 后端与存储：Cloudflare Workers、TypeScript、[Hono 业务路由](docs/subsystems/README.md#worker-路由)、D1
 
 ## 部署说明
 

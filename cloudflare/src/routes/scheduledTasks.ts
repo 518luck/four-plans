@@ -1,21 +1,23 @@
+import { Hono } from "hono";
+import type { ApiEnv, DB } from "../http";
 import type {
   ChatSchedule,
   MascotDiarySettings,
   ScheduledChatInput,
   ScheduledTaskList,
-} from "../../shared/contracts";
-import { nextChatRun } from "../../shared/chatSchedule.mjs";
-import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
-import { input, randomToken } from "./auth";
-import { bad, boolean, HttpError, parseDate, text } from "./domain";
-import { requireLlmProvider } from "./llm";
+} from "../../../shared/contracts";
+import { nextChatRun } from "../../../shared/chatSchedule.mjs";
+import { getReasoningOptions } from "../../../shared/llmEndpoint.mjs";
+import { input, randomToken } from "../auth";
+import { bad, boolean, HttpError, parseDate, text } from "../domain";
+import { requireLlmProvider } from "../llm";
 import {
   collectDiaryNotices,
   getDiarySchedule,
   recentDiaryEntries,
   runDiaryTask,
   saveDiarySchedule,
-} from "./scheduledTasks";
+} from "../scheduledTasks";
 import {
   chatRunHistory,
   chatTask,
@@ -23,9 +25,7 @@ import {
   listScheduledChats,
   requireScheduledChat,
   runScheduledChat,
-} from "./scheduledChats";
-
-type DB = Pick<D1Database, "prepare" | "batch">;
+} from "../scheduledChats";
 
 function readSchedule(value: unknown): ChatSchedule {
   if (!value || typeof value !== "object") return bad("请选择重复方式和时间");
@@ -171,109 +171,125 @@ function conflict(): never {
   );
 }
 
-export async function scheduledChatRoute(
-  request: Request,
-  db: DB,
-  now: Date,
-  url: URL,
-) {
-  const path = url.pathname.slice("/api/scheduled-tasks".length);
-  const method = request.method;
-  if (!path && method === "GET") {
-    const [tasks, diary] = await Promise.all([
-      listScheduledChats(db),
-      getDiarySchedule(db, now),
-    ]);
-    return Response.json({ tasks, diary } satisfies ScheduledTaskList);
-  }
-  if (!path && method === "POST") {
-    const config = await readTask(db, request);
-    const id = randomToken(12);
-    await db
-      .prepare(
-        `INSERT INTO scheduled_chats (id, config, state, next_run_at) VALUES (?, ?, 'active', ?)`,
-      )
-      .bind(id, JSON.stringify(config), upcoming(config.schedule, now))
-      .run();
-    return Response.json(chatTask(await requireScheduledChat(db, id)), {
-      status: 201,
-    });
-  }
-  if (path === "/notifications" && method === "POST") {
-    await input(request, []);
-    const [chat, diary] = await Promise.all([
-      collectChatNotices(db),
-      collectDiaryNotices(db),
-    ]);
-    return Response.json([...chat, ...diary]);
-  }
-  if (path === "/mascot-diary/entries" && method === "GET")
-    return Response.json(await recentDiaryEntries(db, now));
-  if (path === "/mascot-diary/run" && method === "POST") {
-    await input(request, []);
-    return Response.json(await runDiaryTask(db, now, "manual"));
-  }
-  if (path === "/mascot-diary") {
-    if (method === "GET") return Response.json(await getDiarySchedule(db, now));
-    if (method === "PUT") {
-      const settings = await readDiaryTask(db, request);
-      return Response.json(await saveDiarySchedule(db, now, settings));
-    }
-    if (method === "PATCH") {
-      const enabled = boolean((await input(request, ["enabled"])).enabled);
-      const { date, state, ...settings } = await getDiarySchedule(db, now);
-      return Response.json(
-        await saveDiarySchedule(db, now, { ...settings, enabled }),
-      );
-    }
-  }
+export const scheduledTaskRoutes = new Hono<ApiEnv>();
 
-  const match = /^\/([a-f0-9]{24})(?:\/(runs|run))?$/.exec(path);
-  if (match) {
-    const [, id, action] = match;
-    const row = await requireScheduledChat(db, id);
-    if (action === "runs" && method === "GET")
-      return Response.json(
-        await chatRunHistory(db, id, url.searchParams.get("before")),
-      );
-    if (action === "run" && method === "POST") {
-      await input(request, []);
-      if (!(await runScheduledChat(db, row, now))) conflict();
-      return Response.json(chatTask(await requireScheduledChat(db, id)));
-    }
-    const idle = `NOT EXISTS (SELECT 1 FROM scheduled_chat_runs WHERE task_id = ? AND status = 'running')`;
-    if (!action && method === "DELETE") {
-      const removed = await db
-        .prepare(`DELETE FROM scheduled_chats WHERE id = ? AND ${idle}`)
-        .bind(id, id)
-        .run();
-      if (!removed.meta.changes) conflict();
-      return new Response(null, { status: 204 });
-    }
-    if (!action && (method === "PUT" || method === "PATCH")) {
-      const config: ScheduledChatInput =
-        method === "PUT" ? await readTask(db, request) : JSON.parse(row.config);
-      const enabled =
-        method === "PATCH"
-          ? boolean((await input(request, ["enabled"])).enabled)
-          : row.state !== "paused";
-      const next =
-        method === "PUT" || enabled ? upcoming(config.schedule, now) : null;
-      const saved = await db
-        .prepare(
-          `UPDATE scheduled_chats SET config = ?, state = ?, next_run_at = ? WHERE id = ? AND ${idle}`,
-        )
-        .bind(
-          JSON.stringify(config),
-          enabled ? "active" : "paused",
-          enabled ? next : null,
-          id,
-          id,
-        )
-        .run();
-      if (!saved.meta.changes) conflict();
-      return Response.json(chatTask(await requireScheduledChat(db, id)));
-    }
-  }
-  throw new HttpError(404, "接口不存在", "not_found");
-}
+scheduledTaskRoutes.get("/", async (c) => {
+  const { db, now } = c.var;
+  const [tasks, diary] = await Promise.all([
+    listScheduledChats(db),
+    getDiarySchedule(db, now),
+  ]);
+  return c.json({ tasks, diary } satisfies ScheduledTaskList);
+});
+
+scheduledTaskRoutes.post("/", async (c) => {
+  const { db, now } = c.var;
+  const config = await readTask(db, c.req.raw);
+  const id = randomToken(12);
+  await db
+    .prepare(
+      `INSERT INTO scheduled_chats (id, config, state, next_run_at) VALUES (?, ?, 'active', ?)`,
+    )
+    .bind(id, JSON.stringify(config), upcoming(config.schedule, now))
+    .run();
+  return c.json(chatTask(await requireScheduledChat(db, id)), 201);
+});
+
+scheduledTaskRoutes.post("/notifications", async (c) => {
+  const { db } = c.var;
+  await input(c.req.raw, []);
+  const [chat, diary] = await Promise.all([
+    collectChatNotices(db),
+    collectDiaryNotices(db),
+  ]);
+  return c.json([...chat, ...diary]);
+});
+
+scheduledTaskRoutes.get("/mascot-diary/entries", async (c) => {
+  const { db, now } = c.var;
+  return c.json(await recentDiaryEntries(db, now));
+});
+
+scheduledTaskRoutes.post("/mascot-diary/run", async (c) => {
+  const { db, now } = c.var;
+  await input(c.req.raw, []);
+  return c.json(await runDiaryTask(db, now, "manual"));
+});
+
+scheduledTaskRoutes.get("/mascot-diary", async (c) => {
+  const { db, now } = c.var;
+  return c.json(await getDiarySchedule(db, now));
+});
+
+scheduledTaskRoutes.put("/mascot-diary", async (c) => {
+  const { db, now } = c.var;
+  const settings = await readDiaryTask(db, c.req.raw);
+  return c.json(await saveDiarySchedule(db, now, settings));
+});
+
+scheduledTaskRoutes.patch("/mascot-diary", async (c) => {
+  const { db, now } = c.var;
+  const enabled = boolean((await input(c.req.raw, ["enabled"])).enabled);
+  const { date, state, ...settings } = await getDiarySchedule(db, now);
+  return c.json(await saveDiarySchedule(db, now, { ...settings, enabled }));
+});
+
+scheduledTaskRoutes.get("/:id{[a-f0-9]{24}}/runs", async (c) => {
+  const { db } = c.var;
+  const id = c.req.param("id");
+  await requireScheduledChat(db, id);
+  return c.json(await chatRunHistory(db, id, c.req.query("before") ?? null));
+});
+
+scheduledTaskRoutes.post("/:id{[a-f0-9]{24}}/run", async (c) => {
+  const { db, now } = c.var;
+  const id = c.req.param("id");
+  const row = await requireScheduledChat(db, id);
+  await input(c.req.raw, []);
+  if (!(await runScheduledChat(db, row, now))) conflict();
+  return c.json(chatTask(await requireScheduledChat(db, id)));
+});
+
+const idle = `NOT EXISTS (SELECT 1 FROM scheduled_chat_runs WHERE task_id = ? AND status = 'running')`;
+
+scheduledTaskRoutes.delete("/:id{[a-f0-9]{24}}", async (c) => {
+  const { db } = c.var;
+  const id = c.req.param("id");
+  await requireScheduledChat(db, id);
+  const removed = await db
+    .prepare(`DELETE FROM scheduled_chats WHERE id = ? AND ${idle}`)
+    .bind(id, id)
+    .run();
+  if (!removed.meta.changes) conflict();
+  return c.body(null, 204);
+});
+
+scheduledTaskRoutes.on(["PUT", "PATCH"], "/:id{[a-f0-9]{24}}", async (c) => {
+  const { db, now } = c.var;
+  const request = c.req.raw;
+  const id = c.req.param("id");
+  const row = await requireScheduledChat(db, id);
+  const method = request.method;
+  const config: ScheduledChatInput =
+    method === "PUT" ? await readTask(db, request) : JSON.parse(row.config);
+  const enabled =
+    method === "PATCH"
+      ? boolean((await input(request, ["enabled"])).enabled)
+      : row.state !== "paused";
+  const next =
+    method === "PUT" || enabled ? upcoming(config.schedule, now) : null;
+  const saved = await db
+    .prepare(
+      `UPDATE scheduled_chats SET config = ?, state = ?, next_run_at = ? WHERE id = ? AND ${idle}`,
+    )
+    .bind(
+      JSON.stringify(config),
+      enabled ? "active" : "paused",
+      enabled ? next : null,
+      id,
+      id,
+    )
+    .run();
+  if (!saved.meta.changes) conflict();
+  return c.json(chatTask(await requireScheduledChat(db, id)));
+});

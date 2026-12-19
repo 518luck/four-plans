@@ -102,94 +102,99 @@ function details(body: Record<string, unknown>, time: string): HealthDetails {
   }
 }
 
-export async function healthRoute(
-  request: Request,
-  db: Pick<D1Database, "prepare">,
+type DB = Pick<D1Database, "prepare">;
+
+export async function listHealthRecords(
+  db: DB,
   now: Date,
-  url: URL,
+  query: URLSearchParams,
 ) {
   const today = beijingDate(now);
-  const path = url.pathname.slice("/api/health-records".length);
-  const { method } = request;
-  if (!path && method === "GET") {
-    const end = recordDate(url.searchParams.get("end") ?? today, today);
-    const period = url.searchParams.get("period") ?? "week";
-    const start =
-      period === "year"
-        ? end.slice(0, 4) + "-01-01"
-        : period === "month"
-          ? end.slice(0, 7) + "-01"
-          : period === "week"
-            ? addDays(end, -6)
-            : bad("请选择有效周期");
-    const rows = await db
-      .prepare(
-        "SELECT id, date, time, kind, details, version FROM health_records WHERE date BETWEEN ? AND ? ORDER BY date, time, id",
-      )
-      .bind(start, end)
-      .all<{
-        id: number;
-        date: string;
-        time: string;
-        kind: string;
-        details: string;
-        version: number;
-      }>();
-    const records = rows.results.map(({ details, ...row }) => ({
-      ...row,
-      ...JSON.parse(details),
-    }));
-    return Response.json({ end, records } satisfies HealthWeek);
-  }
+  const end = recordDate(query.get("end") ?? today, today);
+  const period = query.get("period") ?? "week";
+  const start =
+    period === "year"
+      ? end.slice(0, 4) + "-01-01"
+      : period === "month"
+        ? end.slice(0, 7) + "-01"
+        : period === "week"
+          ? addDays(end, -6)
+          : bad("请选择有效周期");
+  const rows = await db
+    .prepare(
+      "SELECT id, date, time, kind, details, version FROM health_records WHERE date BETWEEN ? AND ? ORDER BY date, time, id",
+    )
+    .bind(start, end)
+    .all<{
+      id: number;
+      date: string;
+      time: string;
+      kind: string;
+      details: string;
+      version: number;
+    }>();
+  const records = rows.results.map(({ details, ...row }) => ({
+    ...row,
+    ...JSON.parse(details),
+  }));
+  return { end, records } satisfies HealthWeek;
+}
 
-  const match = /^\/([1-9]\d*)$/.exec(path);
-  const id = match && integer(Number(match[1]));
-  let statement: D1PreparedStatement;
-  let sleep = false;
-  if (id && method === "DELETE") {
-    const { version } = await input(request, ["version"]);
-    statement = db
-      .prepare("DELETE FROM health_records WHERE id=? AND version=?")
-      .bind(id, integer(version));
-  } else if ((!path && method === "POST") || (id && method === "PUT")) {
-    const body = await input(request, [
-      "kind",
-      "values",
-      "date",
-      "time",
-      "bedtime",
-      "quality",
-      "awakenings",
-      "dream",
-      "energy",
-      "mood",
-      "stress",
-      "factors",
-      "note",
-      "meal",
-      "food",
-      "tags",
-      "fullness",
-      "waterMl",
-      ...(id ? ["version"] : []),
-    ]);
-    const date = recordDate(body.date, today);
-    const time = clock(body.time);
-    const { kind, ...values } = details(body, time);
-    sleep = kind === "sleep";
-    const fields = [date, time, JSON.stringify(values), kind];
-    statement = id
-      ? db
-          .prepare(
-            "UPDATE OR IGNORE health_records SET date=?, time=?, details=?, version=version+1 WHERE kind=? AND id=? AND version=?",
-          )
-          .bind(...fields, id, integer(body.version))
-      : db
-          .prepare(
-            "INSERT INTO health_records(date,time,details,kind) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
-          )
-          .bind(...fields);
-  } else throw new HttpError(404, "接口不存在", "not_found");
+export async function deleteHealthRecord(db: DB, request: Request, id: number) {
+  const { version } = await input(request, ["version"]);
+  const statement = db
+    .prepare("DELETE FROM health_records WHERE id=? AND version=?")
+    .bind(id, integer(version));
+  return applyChange(statement);
+}
+
+export async function saveHealthRecord(
+  db: DB,
+  request: Request,
+  now: Date,
+  id?: number,
+) {
+  const today = beijingDate(now);
+  const body = await input(request, [
+    "kind",
+    "values",
+    "date",
+    "time",
+    "bedtime",
+    "quality",
+    "awakenings",
+    "dream",
+    "energy",
+    "mood",
+    "stress",
+    "factors",
+    "note",
+    "meal",
+    "food",
+    "tags",
+    "fullness",
+    "waterMl",
+    ...(id ? ["version"] : []),
+  ]);
+  const date = recordDate(body.date, today);
+  const time = clock(body.time);
+  const { kind, ...values } = details(body, time);
+  const fields = [date, time, JSON.stringify(values), kind];
+  const statement = id
+    ? db
+        .prepare(
+          "UPDATE OR IGNORE health_records SET date=?, time=?, details=?, version=version+1 WHERE kind=? AND id=? AND version=?",
+        )
+        .bind(...fields, id, integer(body.version))
+    : db
+        .prepare(
+          "INSERT INTO health_records(date,time,details,kind) VALUES(?,?,?,?) ON CONFLICT DO NOTHING",
+        )
+        .bind(...fields);
+  return applyChange(statement, kind === "sleep");
+}
+
+async function applyChange(statement: D1PreparedStatement, sleep = false) {
   const result = await statement.run();
   if (!result.meta.changes)
     throw new HttpError(
@@ -199,7 +204,6 @@ export async function healthRoute(
         : "记录已被修改或删除，请重新核对",
       "conflict",
     );
-  return new Response(null, { status: 204 });
 }
 
 export async function readSelfCare(signal: AbortSignal) {

@@ -32,7 +32,7 @@
 
 [书库准备脚本](../../web/scripts/prepareHealthBooks.mjs)按专题目录中的原始地址去重，把 16 篇 WHO 中文原文和国家卫健委整本《释义》写入项目的私有文件 `cloudflare/health-originals/books.json`。[文章提取](../../web/src/healthBooks.ts)保留标题、日期、列表、表格和问答顺序。[《释义》文本提取](../../web/scripts/healthHandbook.ts)用 PDF.js 合并换行、去掉页码，保留正文、条号和参考文献。WHO 原文显示来源、日期及原网址，参见[网站版权说明](https://www.who.int/zh/about/policies/copyright)。
 
-[Worker](../../cloudflare/src/index.ts)通过包内导入 `#health-books` 把正文编入服务端，登录后提供整套书库。[原文阅读器](../../web/src/healthPublication.tsx)在进入每日健康时一次载入，仅在当前应用运行期间复用。不向浏览器存储读写书库，点击条目无需联网或解析 PDF。换设备登录同一部署即可使用同一份资料。首次打开应用仍需连接自己的服务。若载入失败，打开文章时重试。CDC 英文原文由浏览器直接读取，NIMH 英文原文通过 [Worker 的固定地址](../../cloudflare/src/health.ts)读取。阅读器重建文字和排版，不挂载原站的脚本、图片、嵌入内容或跳转链接。
+[健康阅读路由](../../cloudflare/src/routes/health.ts)通过包内导入 `#health-books` 把正文编入服务端，登录后提供整套书库。[原文阅读器](../../web/src/healthPublication.tsx)在进入每日健康时一次载入，仅在当前应用运行期间复用。不向浏览器存储读写书库，点击条目无需联网或解析 PDF。换设备登录同一部署即可使用同一份资料。首次打开应用仍需连接自己的服务。若载入失败，打开文章时重试。CDC 英文原文由浏览器直接读取，NIMH 英文原文通过 [Worker 的固定地址](../../cloudflare/src/health.ts)读取。阅读器重建文字和排版，不挂载原站的脚本、图片、嵌入内容或跳转链接。
 
 [中文译文](../../web/src/health-zh/)按文章来源与专题目录关联，覆盖 12 篇 CDC 和 1 篇 NIMH 英文资料。译文以 Markdown 和渲染器一起随[每日健康知识库](../../web/src/HealthReading.tsx)加载，标明英文标题、资料日期及出处。译文不是官方中文版。更新时按原文核对术语、数值、量纲和适用人群。英文文章默认显示中文译文，点「英文原文」才访问原站。两种语言的正文分别缓存，在阅读器内切换时分别恢复滚动位置。中文原文和《释义》不显示语言切换。
 
@@ -57,7 +57,7 @@
 
 ## 存储与接口
 
-[共享类型和选项](../../shared/health.ts) 由表单和 [healthRoute](../../cloudflare/src/health.ts) 使用。[Worker](../../cloudflare/src/index.ts) 先校验会话，再访问 [0056 迁移](../../cloudflare/migrations/0056_health_records.sql) 创建的独立表 `health_records`。[0057 迁移](../../cloudflare/migrations/0057_health_dimensions.sql) 重建表以扩展类型约束，逐行保留 ID、版本和记录内容，并重建日期索引与单日睡眠唯一索引。日期、时分、类型、版本和 ID 单独存储，分类字段经校验后以 JSON 保存。健康记录不进入计划导出、聊天或多云记忆。公开的服务探活接口 `GET /api/health` 保持独立。
+[共享类型和选项](../../shared/health.ts) 由表单和[健康记录读写逻辑](../../cloudflare/src/health.ts)使用。[健康路由](../../cloudflare/src/routes/health.ts)分别处理查询、新增、修改和删除。[Worker](../../cloudflare/src/index.ts) 先校验会话，再访问 [0056 迁移](../../cloudflare/migrations/0056_health_records.sql) 创建的独立表 `health_records`。[0057 迁移](../../cloudflare/migrations/0057_health_dimensions.sql) 重建表以扩展类型约束，逐行保留 ID、版本和记录内容，并重建日期索引与单日睡眠唯一索引。日期、时分、类型、版本和 ID 单独存储，分类字段经校验后以 JSON 保存。健康记录不进入计划导出、聊天或多云记忆。公开的服务探活接口 `GET /api/health` 保持独立。
 
 | 方法与路径 | 行为 |
 | --- | --- |

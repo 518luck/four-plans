@@ -52,7 +52,7 @@
 
 ## 数据与状态
 
-[Worker 路由](../../cloudflare/src/index.ts) 要求登录。[lifeMap.ts](../../cloudflare/src/lifeMap.ts) 用 `GET /api/life-map` 读取地图，`POST /api/life-map/flags` 新建小旗，按 ID 用 `PATCH` 修改或 `DELETE` 删除。[D1 迁移](../../cloudflare/migrations/0039_life_map.sql) 建立小旗表、索引和任务触发器。[长卷迁移](../../cloudflare/migrations/0049_life_map_timeline.sql) 清空静态地图的旧旗子与背景设置，用目标日期代替横坐标，保留原任务、日记及任务触发器。
+[人生地图路由](../../cloudflare/src/routes/lifeMap.ts) 要求登录。[lifeMap.ts](../../cloudflare/src/lifeMap.ts) 用 `GET /api/life-map` 读取地图，`POST /api/life-map/flags` 新建小旗，按 ID 用 `PATCH` 修改或 `DELETE` 删除。[D1 迁移](../../cloudflare/migrations/0039_life_map.sql) 建立小旗表、索引和任务触发器。[长卷迁移](../../cloudflare/migrations/0049_life_map_timeline.sql) 清空静态地图的旧旗子与背景设置，用目标日期代替横坐标，保留原任务、日记及任务触发器。
 
 | 操作                     | 行为                                                                                                                                                                                                                               |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

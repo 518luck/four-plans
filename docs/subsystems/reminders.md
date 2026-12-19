@@ -1,6 +1,6 @@
 # 飞书提醒与戒烟回访
 
-[ReminderSettingsPanel](../../web/src/ReminderSettingsPanel.tsx) 从看板数据读取提醒设置，通过 `PUT /api/settings/reminder` 保存到 D1 的 `settings`。计划提醒和[戒烟回访](quit.md)共用 Webhook，各有自己的开关。面板的测试按钮会向目标地址实际发送消息。
+[ReminderSettingsPanel](../../web/src/ReminderSettingsPanel.tsx) 从看板数据读取提醒设置，通过[提醒接口](../../cloudflare/src/routes/reminders.ts) `PUT /api/settings/reminder` 保存到 D1 的 `settings`。计划提醒和[戒烟回访](quit.md)共用 Webhook，各有自己的开关。面板的测试按钮会向目标地址实际发送消息。
 
 ## 计划提醒
 

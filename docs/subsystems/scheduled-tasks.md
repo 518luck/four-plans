@@ -11,7 +11,7 @@
 ### 配置与触发
 
 - 添加定时聊天、编辑定时聊天和编辑多云日记共用[设置弹窗](../../web/src/ScheduledTaskEditor.tsx)，提供名称、说明、重复方式、北京时间、通知、上下文、模型和思考强度。名称留空时取说明首句的前 24 个字。说明限制在 1–4000 字。模型和强度来自普通聊天的[模型清单](../../web/src/aiChatModels.ts)。定时聊天保存时确定供应商、模型及可选强度。任务不保存密钥。
-- [管理接口](../../cloudflare/src/scheduledChatRoutes.ts)的 `GET /api/scheduled-tasks` 返回聊天任务和日记设置，`POST` 新建后立即启用。`PUT /api/scheduled-tasks/:id` 编辑配置，已暂停的任务保持暂停。`PATCH` 用 `enabled` 暂停或恢复，`DELETE` 删除任务和运行记录，保留已经生成的普通聊天。运行中不能同时编辑、删除或重复启动。
+- [管理接口](../../cloudflare/src/routes/scheduledTasks.ts)的 `GET /api/scheduled-tasks` 返回聊天任务和日记设置，`POST` 新建后立即启用。`PUT /api/scheduled-tasks/:id` 编辑配置，已暂停的任务保持暂停。`PATCH` 用 `enabled` 暂停或恢复，`DELETE` 删除任务和运行记录，保留已经生成的普通聊天。运行中不能同时编辑、删除或重复启动。
 - [时间计算](../../shared/chatSchedule.mts)按北京时间安排一次、每天、周一到周五、每周所选日或每月指定日。周一为 1，周日为 7。短月没有指定日时取最后一天。新建、编辑或恢复从下一个将来的时刻开始。一次性任务在新建、编辑和恢复时都需要未来的日期时间。编辑已暂停的任务也校验时间，通过后仍保持暂停，恢复时才写入下次运行时间。执行后任务结束，重新编辑日期时间可以再次安排。
 - [迁移](../../cloudflare/migrations/0040_scheduled_chats.sql)新增 `scheduled_chats` 和 `scheduled_chat_runs`。前者保存配置、状态、下次执行的 UTC 时间和最近一次成功的会话。后者记录时间、状态、实际模型、强度、回复引用和错误。已有日记和聊天数据不变。
 

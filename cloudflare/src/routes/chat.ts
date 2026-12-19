@@ -1,0 +1,191 @@
+import { Hono } from "hono";
+import { type ApiEnv, type DB, apiError } from "../http";
+import { readAttachment, readImage } from "../chatAttachments";
+import {
+  maxAttachmentBytes,
+  maxMediaLength,
+} from "../../../shared/chatAttachments.mjs";
+import type { AiChatStreamEvent } from "../../../shared/contracts";
+import { beijingDate } from "../../../shared/planDates.mjs";
+import { input, cookieToken } from "../auth";
+import { mascotSessionId } from "../mascotConversation";
+import {
+  cancelAiChatSend,
+  deleteAiChatSession,
+  getAiChatSession,
+  getChatTrajectory,
+  listAiChatSessions,
+  sendAiChatMessage,
+  updateAiChatSession,
+} from "../aiChat";
+
+function streamAiChatSend(
+  db: DB,
+  body: Record<string, unknown>,
+  now: Date,
+  sessionToken: string,
+  requestSignal: AbortSignal,
+  includeTrace: boolean,
+  ctx: Pick<ExecutionContext, "waitUntil">,
+): Promise<Response> {
+  const disconnect = new AbortController();
+  const signal = AbortSignal.any([requestSignal, disconnect.signal]);
+  const encoder = new TextEncoder();
+  return new Promise((resolve, reject) => {
+    let output: ReadableStreamDefaultController<Uint8Array> | undefined;
+    function emit(event: AiChatStreamEvent) {
+      if (disconnect.signal.aborted) return;
+      // Keep normal HTTP errors until the first event commits the response.
+      if (!output) {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            output = controller;
+          },
+          cancel() {
+            disconnect.abort();
+          },
+        });
+        resolve(
+          new Response(stream, {
+            headers: { "Content-Type": "application/x-ndjson; charset=utf-8" },
+          }),
+        );
+      }
+      output!.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+    }
+
+    const sending = sendAiChatMessage(
+      db,
+      body,
+      now,
+      { sessionToken },
+      signal,
+      (text) => emit({ type: "delta", text }),
+      includeTrace ? emit : undefined,
+    )
+      .then((result) => emit({ type: "done", result }))
+      .catch((cause) => {
+        if (!output) return reject(cause);
+        const { status, message: error, code } = apiError(cause);
+        emit({ type: "error", status, error, code });
+      })
+      .finally(() => {
+        if (!disconnect.signal.aborted) output?.close();
+      });
+    ctx.waitUntil(sending);
+  });
+}
+
+export const chatRoutes = new Hono<ApiEnv>();
+
+chatRoutes.get("/sessions", async (c) => {
+  return c.json(
+    await listAiChatSessions(
+      c.var.db,
+      c.req.query("space") ?? null,
+      c.req.query("cursor") ?? null,
+    ),
+  );
+});
+
+const attachmentPath =
+  "/sessions/:id{mascot|[a-f0-9]{24}}/attachments/:path{[a-f0-9]{16}}";
+chatRoutes.on(
+  "GET",
+  [attachmentPath, `${attachmentPath}/pages/:page{[1-9][0-9]?}`],
+  async (c) => {
+    const { db, now } = c.var;
+    const { id, path, page } = c.req.param();
+    const sessionId =
+      id === "mascot" ? await mascotSessionId(beijingDate(now)) : id;
+    if (!page) return c.json(await readAttachment(db, sessionId, path));
+    const image = await readImage(db, sessionId, path, Number(page));
+    return new Response(Uint8Array.fromBase64(image.data), {
+      headers: {
+        "Content-Type": image.mimeType,
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+      },
+    });
+  },
+);
+
+chatRoutes.get("/sessions/:id{[a-f0-9]{24}}/trajectory", async (c) => {
+  return c.json(
+    await getChatTrajectory(
+      c.var.db,
+      c.req.param("id"),
+      c.req.query("before") ?? null,
+    ),
+  );
+});
+
+chatRoutes.get("/sessions/:id{[a-f0-9]{24}}", async (c) =>
+  c.json(await getAiChatSession(c.var.db, c.req.param("id"))),
+);
+
+chatRoutes.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
+  const { db, stamp } = c.var;
+  const body = await input(c.req.raw, [
+    "title",
+    "pinned",
+    "persona",
+    "providerId",
+    "model",
+    "includeContext",
+  ]);
+  return c.json(await updateAiChatSession(db, c.req.param("id"), body, stamp));
+});
+
+chatRoutes.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
+  await deleteAiChatSession(c.var.db, c.req.param("id"));
+  return c.body(null, 204);
+});
+
+chatRoutes.post("/send", async (c) => {
+  const { db, now } = c.var;
+  const request = c.req.raw;
+  const body = await input(
+    request,
+    [
+      "sessionId",
+      "requestId",
+      "attachments",
+      "content",
+      "persona",
+      "providerId",
+      "model",
+      "includeContext",
+      "reasoningEffort",
+      "opening",
+      "space",
+    ],
+    64 * 1024 + 6 * maxAttachmentBytes + maxMediaLength,
+  );
+  const accept = c.req.header("Accept");
+  if (accept?.includes("application/x-ndjson"))
+    return streamAiChatSend(
+      db,
+      body,
+      now,
+      cookieToken(request),
+      request.signal,
+      accept.includes("trajectory=1"),
+      c.executionCtx,
+    );
+  return c.json(
+    await sendAiChatMessage(
+      db,
+      body,
+      now,
+      { sessionToken: cookieToken(request) },
+      request.signal,
+    ),
+  );
+});
+
+chatRoutes.delete("/send/:id{[a-f0-9]{32}}", async (c) => {
+  const { db, now } = c.var;
+  await cancelAiChatSend(db, c.req.param("id"), now);
+  return c.body(null, 204);
+});

@@ -5,7 +5,7 @@ import {
 } from "../../shared/pmo.ts";
 import { almanac } from "./almanacData.ts";
 import { appendEdition } from "./annualAlmanac.ts";
-import type { Env } from "./index";
+import type { Env } from "./http";
 
 const firstMissing = Number(Object.keys(almanac).at(-1));
 

@@ -42,7 +42,7 @@
 
 ## 数据与接口
 
-[Worker](../../cloudflare/src/index.ts) 校验[登录会话](account.md)后交给 [savingsRoute](../../cloudflare/src/savings.ts)。[D1 迁移](../../cloudflare/migrations/0038_savings.sql) 只增加三张表及收支日期索引。金额以人民币整数分保存在 D1，[共享契约](../../shared/contracts.ts) 定义金额上限和收支分类。攒钱数据不进入聊天上下文和「导出计划」。
+[Worker](../../cloudflare/src/index.ts) 校验[登录会话](account.md)后交给 [攒钱路由](../../cloudflare/src/routes/savings.ts)。[D1 迁移](../../cloudflare/migrations/0038_savings.sql) 只增加三张表及收支日期索引。金额以人民币整数分保存在 D1，[共享契约](../../shared/contracts.ts) 定义金额上限和收支分类。攒钱数据不进入聊天上下文和「导出计划」。
 
 `GET /api/savings?month=YYYY-MM` 返回 [SavingsState](../../shared/contracts.ts)。省略月份时读取北京时间本月。交易日期和查询月份不得晚于今天和本月。
 

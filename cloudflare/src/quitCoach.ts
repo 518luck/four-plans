@@ -418,7 +418,11 @@ function limitedText(value: unknown, limit: number, label: string): string {
   return trimmed;
 }
 
-async function rescue(db: DB, now: Date, request: Request): Promise<Response> {
+export async function rescue(
+  db: DB,
+  now: Date,
+  request: Request,
+): Promise<Response> {
   const body = await input(request, [
     "triggerKey",
     "message",
@@ -559,7 +563,7 @@ async function rescue(db: DB, now: Date, request: Request): Promise<Response> {
   return respond(row, !!current || !changed.meta.changes);
 }
 
-async function updateEpisode(
+export async function updateEpisode(
   db: DB,
   now: Date,
   request: Request,
@@ -644,28 +648,6 @@ async function updateEpisode(
     .run();
   if (!result.meta.changes) memoryConflict();
   return loadQuitCoachState(db, now);
-}
-
-export async function quitCoachRoute(
-  request: Request,
-  db: DB,
-  now: Date,
-  path: string,
-): Promise<Response> {
-  if (path === "/coach" && request.method === "GET") {
-    return Response.json(await loadQuitCoachState(db, now));
-  }
-  if (path === "/coach/episodes" && request.method === "POST")
-    return rescue(db, now, request);
-  const episode = path.match(/^\/coach\/episodes\/([a-f0-9]{24})$/);
-  if (episode && request.method === "PATCH") {
-    return Response.json(await updateEpisode(db, now, request, episode[1]));
-  }
-  if (path === "/coach/memory" && request.method === "DELETE") {
-    await db.batch(resetQuitCoachMemory(db, now.getTime()));
-    return Response.json(await loadQuitCoachState(db, now));
-  }
-  throw new HttpError(404, "接口不存在", "not_found");
 }
 
 export async function sendDueQuitFollowups(

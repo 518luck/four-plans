@@ -144,7 +144,7 @@
 | --- | --- | --- |
 | [聊天页](../web/src/AiChatPage.tsx) 的 `send`、`stop`、`openSession` | `pendingSend` 持有请求 ID 与 [createChatStream](../web/src/chatStream.ts)；用户与助手预览在内存中，成功后换成正式消息 | 新增独立的视图选择和本轮轨迹状态。发送开始就收集，切到轨迹时不重发。对话流和轨迹各自订阅，切换不触发停止、清草稿或二次朗读 |
 | [契约](../shared/contracts.ts) 与 [前端 API](../web/src/api.ts) | `AiChatStreamEvent` 仅 `delta / done / error`，`readChatStream` 分行解析，未见 done 即断流算失败 | 增加 `trajectory` 分支供普通聊天接收，文本仍只走原来的回复展示。历史单独读取，普通会话详情保持轻量 |
-| [Worker 路由](../cloudflare/src/index.ts) | `streamAiChatSend` 第一次 emit 才提交 HTTP 响应 | 参数、登录、会话、模型等前置错误仍走 HTTP。首条轨迹帧也会提交响应，此后错误必须发带状态码的 error 帧。为首帧提前导致的错误形式变化补测试 |
+| [聊天路由](../cloudflare/src/routes/chat.ts) | `streamAiChatSend` 第一次 emit 才提交 HTTP 响应 | 参数、登录、会话、模型等前置错误仍走 HTTP。首条轨迹帧也会提交响应，此后错误必须发带状态码的 error 帧。为首帧提前导致的错误形式变化补测试 |
 | [发送与保存](../cloudflare/src/aiChat.ts) | 用户与助手共用 `now` 时间戳，助手 ID 优先取 `requestId`，成功才批量保存；取消先到为 499，已保存再取消为 409 | 每次普通聊天发送建立采集器，先确定稳定的回复 ID，成功批次内把轨迹关联到该回复。首轮在 done 前按请求 ID 暂存，成功后接上真实会话 ID |
 | [聊天 Agent](../cloudflare/src/chatAgent.ts)、[扩展](../cloudflare/src/agent/extensions.ts)、[模型](../cloudflare/src/chatModel.ts) | 历史、角色、工具和摘要按预算准备；工具协议被拒时可能重新走纯文本 | 向下传本轮采集器，记录最终实际请求用到的内容及可公开选项。拒绝工具后重试保留失败尝试与新请求差异，不重复用户输入 |
 | [Pi 循环](../cloudflare/src/agent/loop.ts) 与 [两条流路径](../cloudflare/src/chatStreams.ts) | 工具与纯文本都经过 `runAgent`，目前只向外推正文，返回时已合并各步。工具额度为每轮 3 次 | 在传给 `runAgentLoop` 的实际 stream 回调处记步骤起点，在事件回调收增量、最终消息和工具执行。不要把 Pi 每次 `turn_start` 算作新用户轮次 |
