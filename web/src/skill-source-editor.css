@@ -1,0 +1,58 @@
+.skill-source-editor .cm-editor {
+  height: 100%;
+  color: var(--foreground);
+  background: var(--surface);
+}
+
+.skill-source-editor .cm-editor.cm-focused {
+  outline: none;
+}
+
+.skill-source-editor .cm-scroller {
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar) transparent;
+  font: 13px/1.85 var(--font-mono);
+}
+
+.skill-source-editor .cm-content {
+  padding-block: 14px;
+  caret-color: var(--foreground);
+}
+
+.skill-source-editor .cm-line {
+  padding-inline: calc(14px + 2ch) 14px;
+  text-indent: -2ch;
+}
+
+.skill-source-editor .cm-gutters {
+  border-color: color-mix(in srgb, var(--border) 60%, transparent);
+  background: transparent;
+  color: var(--muted);
+}
+
+.skill-source-editor .cm-lineNumbers .cm-gutterElement {
+  min-width: 3em;
+  padding-inline: 8px 10px;
+}
+
+.skill-source-editor .cm-editor :is(.cm-activeLine, .cm-activeLineGutter) {
+  background: transparent;
+}
+
+.skill-source-editor .cm-focused :is(.cm-activeLine, .cm-activeLineGutter) {
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+
+.skill-source-editor .cm-cursor {
+  border-color: var(--foreground);
+}
+
+.skill-source-editor .cm-editor .cm-selectionBackground,
+.skill-source-editor
+  .cm-editor.cm-focused
+  > .cm-scroller
+  > .cm-selectionLayer
+  .cm-selectionBackground {
+  background: color-mix(in srgb, var(--accent) 23%, transparent);
+}

@@ -1,16 +1,27 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import {
+  ChevronRight,
   Download,
+  Ellipsis,
   File,
   FolderOpen,
+  Info,
+  Package,
   Pencil,
   Trash2,
   Upload,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
-import { Textarea } from "@/components/ui/textarea";
 import type { AiChatSkillSummary } from "../../shared/contracts";
 import {
   ApiError,
@@ -21,6 +32,7 @@ import {
 import ConfirmDialog from "./ConfirmDialog";
 import Modal from "./Modal";
 import SkillFileTree, {
+  SkillFileIcon,
   SkillPathDialog,
   type PathAction,
 } from "./SkillFileTree";
@@ -40,14 +52,15 @@ import {
   type SkillFiles,
 } from "./skillFiles";
 
+const SkillSourceEditor = lazy(() => import("./SkillSourceEditor"));
+
 function fileHint(path: string, folder: boolean, name: string | null) {
   if (path === MAIN)
     return name
-      ? "保留原有 name。可修改描述、指令和其他字段，用相对路径引用文件。"
-      : "在 name 里填名称（如 weekly-review），在 description 里写用途。第二个 --- 下方填写技能指令。";
+      ? "请保留原有 name，用相对路径引用其他文件。"
+      : "填写名称 name 和用途 description，在第二个 --- 下方写技能指令。";
   if (folder) return "空文件夹不会保存。选择 SKILL.md 可回到根目录。";
   if (isScript(path)) return "脚本可编辑和下载，助手不会执行脚本。";
-  return "在 SKILL.md 中用相对路径引用文件。移动或重命名后，请同步修改引用。";
 }
 
 function AttachmentPreview({
@@ -90,6 +103,7 @@ export default function SkillEditor({
     name ? null : new Map([[MAIN, TEMPLATE]]),
   );
   const [selected, setSelected] = useState(MAIN);
+  const [replacement, setReplacement] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [busy, setBusy] = useState<"读取" | "保存" | null>(null);
   const [error, setError] = useState("");
@@ -114,7 +128,9 @@ export default function SkillEditor({
 
   const content = files?.get(selected);
   const folder = content === null;
-  const directory = folder ? selected + "/" : parentFolder(selected);
+  const parent = parentFolder(selected);
+  const directory = folder ? selected + "/" : parent;
+  const hint = fileHint(selected, folder, name);
   const count = files
     ? [...files.values()].filter((v) => v !== null).length
     : 0;
@@ -161,6 +177,8 @@ export default function SkillEditor({
         directory,
         replace ? selected : undefined,
       );
+      // A new file at the same path needs its own line endings and undo history.
+      if (replace) setReplacement((n) => n + 1);
       change(next, replace ? selected : directory + uploads[0].name);
     } catch (error) {
       setError((error as Error).message);
@@ -207,6 +225,7 @@ export default function SkillEditor({
           <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(15rem,1fr)] overflow-y-auto overscroll-contain sm:grid-cols-[minmax(12rem,27%)_minmax(0,1fr)] sm:grid-rows-[minmax(15rem,1fr)]">
             <SkillFileTree
               files={files}
+              count={count}
               selected={selected}
               busy={!!busy}
               onSelect={setSelected}
@@ -223,75 +242,97 @@ export default function SkillEditor({
                 void upload(uploads, !currentTarget.multiple);
               }}
             />
-            <div className="flex min-h-0 min-w-0 flex-col gap-3 p-3 sm:p-5 sm:pt-4">
-              <div className="flex min-h-8 items-center gap-1">
-                <span
-                  className="mr-auto truncate font-mono text-sm font-medium"
+            <div className="flex min-h-0 min-w-0 flex-col">
+              <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border pr-3 pl-4">
+                <div
+                  className="flex min-w-0 flex-1 items-center gap-1.5 text-[13px] [&_svg]:size-4 [&_svg]:shrink-0"
                   title={selected}
                 >
-                  {selected}
-                </span>
-                {selected !== MAIN && (
-                  <>
-                    {typeof content === "string" && (
+                  {parent && (
+                    <>
                       <Button
+                        size="sm"
                         variant="ghost"
-                        size="icon-sm"
-                        aria-label="替换文件"
-                        title="替换文件并保留路径"
-                        disabled={!!busy}
-                        onClick={() => pickFiles(true)}
+                        title={parent}
+                        aria-label={"打开上级目录 " + parent}
+                        className="max-w-[40%] min-w-0 px-1 text-[13px] font-normal text-muted-foreground"
+                        onClick={() => setSelected(parent.slice(0, -1))}
                       >
-                        <Upload />
+                        <span className="truncate">{parent.slice(0, -1)}</span>
                       </Button>
-                    )}
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="重命名"
-                      title="重命名或移动"
+                      <ChevronRight className="text-muted-foreground" />
+                    </>
+                  )}
+                  {folder ? (
+                    <FolderOpen />
+                  ) : (
+                    <SkillFileIcon
+                      path={selected}
+                      binary={content instanceof Uint8Array}
+                    />
+                  )}
+                  <span className="truncate font-medium">
+                    {selected.slice(parent.length)}
+                  </span>
+                </div>
+                {selected !== MAIN && (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger
+                      aria-label={folder ? "文件夹操作" : "文件操作"}
+                      title={folder ? "文件夹操作" : "文件操作"}
                       disabled={!!busy}
-                      onClick={() => setAction("重命名")}
+                      render={<Button variant="ghost" size="icon-sm" />}
                     >
-                      <Pencil />
-                    </Button>
-                    <Button
-                      variant="ghost"
-                      size="icon-sm"
-                      aria-label="删除"
-                      title="删除"
-                      disabled={!!busy}
-                      onClick={() => setConfirm("删除")}
-                    >
-                      <Trash2 />
-                    </Button>
-                  </>
+                      <Ellipsis />
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end" className="w-auto">
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem onClick={() => setAction("重命名")}>
+                          <Pencil /> 重命名或移动
+                        </DropdownMenuItem>
+                        {typeof content === "string" && (
+                          <DropdownMenuItem onClick={() => pickFiles(true)}>
+                            <Upload /> 替换文件
+                          </DropdownMenuItem>
+                        )}
+                      </DropdownMenuGroup>
+                      <DropdownMenuSeparator />
+                      <DropdownMenuGroup>
+                        <DropdownMenuItem
+                          variant="destructive"
+                          onClick={() => setConfirm("删除")}
+                        >
+                          <Trash2 /> 删除
+                        </DropdownMenuItem>
+                      </DropdownMenuGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
                 )}
               </div>
               {typeof content === "string" ? (
-                <Textarea
-                  key={selected}
-                  aria-label={selected + " 内容"}
-                  autoCapitalize="none"
-                  spellCheck={false}
-                  className="min-h-0 flex-1 field-sizing-fixed resize-none overscroll-contain font-mono text-sm leading-relaxed"
-                  placeholder={
-                    selected === MAIN ? "填写技能说明和指令" : "输入文件内容…"
-                  }
-                  value={content}
-                  readOnly={!!busy}
-                  onChange={({ target }) =>
-                    change(new Map(files).set(selected, target.value), selected)
-                  }
+                <div
+                  className="flex min-h-0 flex-1 flex-col"
+                  inert={!!busy}
                   onKeyDown={(event) => {
                     if ((event.metaKey || event.ctrlKey) && event.key === "s") {
                       event.preventDefault();
                       void save();
                     }
                   }}
-                />
+                >
+                  <Suspense fallback={<Spinner className="m-auto" />}>
+                    <SkillSourceEditor
+                      key={replacement + ":" + selected}
+                      path={selected}
+                      defaultValue={content}
+                      onChange={(text) =>
+                        change(new Map(files).set(selected, text), selected)
+                      }
+                    />
+                  </Suspense>
+                </div>
               ) : (
-                <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto rounded-md border border-dashed border-border p-3 text-sm text-muted-foreground">
+                <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto p-4 text-sm text-muted-foreground">
                   {folder ? (
                     <>
                       <FolderOpen aria-hidden="true" />
@@ -332,9 +373,15 @@ export default function SkillEditor({
                   )}
                 </div>
               )}
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                {fileHint(selected, folder, name)}
-              </p>
+              {hint && (
+                <p className="flex items-start gap-2 border-t border-border px-4 py-2.5 text-xs leading-relaxed text-muted-foreground">
+                  <Info
+                    className="mt-0.5 size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  {hint}
+                </p>
+              )}
             </div>
           </div>
         ) : (
@@ -360,13 +407,19 @@ export default function SkillEditor({
             role="status"
           >
             {name && (
-              <span className="hidden truncate font-mono sm:block" title={name}>
-                {name}
+              <span className="hidden min-w-0 items-center gap-2 sm:flex">
+                <Package aria-hidden="true" className="size-4 shrink-0" />
+                <span className="truncate font-mono" title={name}>
+                  {name}
+                </span>
               </span>
             )}
-            <span className="shrink-0">
-              {files && count + " 个文件" + (dirty ? " · 未保存" : "")}
-            </span>
+            {dirty && (
+              <span className="flex shrink-0 items-center gap-1.5">
+                <span className="size-1.5 rounded-full bg-primary" />
+                未保存
+              </span>
+            )}
           </span>
           <Button
             variant="outline"

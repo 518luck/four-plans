@@ -7,6 +7,7 @@ import {
 import {
   MAIN,
   addEntry,
+  groupSkillFiles,
   moveEntry,
   openPackage,
   packFiles,
@@ -50,6 +51,28 @@ test("the editor preserves untouched Markdown, UTF-8, empty files and binary ass
       resource("references/示例/样例.md", "示例"),
     ],
   });
+});
+
+test("the file tree pins SKILL.md and shows only direct children in each folder", () => {
+  const entries = openPackage(skill);
+  addEntry(entries, "02.txt", "");
+  addEntry(entries, "references/更多/示例.md", "");
+  addEntry(entries, "references/empty", null);
+  const tree = groupSkillFiles(entries);
+  assert.deepEqual(tree.get(""), [
+    MAIN,
+    "02.txt",
+    "agents",
+    "assets",
+    "references",
+    "scripts",
+  ]);
+  assert.deepEqual(tree.get("references/"), [
+    "references/empty",
+    "references/style.md",
+    "references/更多",
+  ]);
+  assert.deepEqual(tree.get("references/更多/"), ["references/更多/示例.md"]);
 });
 
 test("moving a folder and deleting a subtree keeps similarly named siblings intact", () => {

@@ -42,6 +42,18 @@ export function parentFolder(path: string) {
   return path.slice(0, path.lastIndexOf("/") + 1);
 }
 
+// Use the same trailing slash as parentFolder. The entry point stays first.
+export function groupSkillFiles(files: SkillFiles) {
+  const groups = new Map<string, string[]>([["", [MAIN]]]);
+  for (const path of [...files.keys()].sort()) {
+    if (path === MAIN) continue;
+    const parent = parentFolder(path);
+    if (!groups.has(parent)) groups.set(parent, []);
+    groups.get(parent)!.push(path);
+  }
+  return groups;
+}
+
 export function isScript(path: string) {
   return (
     path.startsWith("scripts/") || /\.(py|[cm]?[jt]s|sh|ps1|rb)$/i.test(path)

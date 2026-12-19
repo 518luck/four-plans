@@ -1,12 +1,20 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { useEffect, useId, useState, type ReactNode } from "react";
 import {
+  BookOpen,
+  ChevronRight,
+  CodeXml,
   File,
+  FileCode2,
   FilePlus2,
+  FileSliders,
   FileText,
+  Folder,
   FolderOpen,
   FolderPlus,
+  Image,
   Upload,
 } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Field,
@@ -16,7 +24,7 @@ import {
 } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import Modal from "./Modal";
-import { MAIN, type SkillFiles } from "./skillFiles";
+import { groupSkillFiles, isScript, MAIN, type SkillFiles } from "./skillFiles";
 
 export type PathAction = "新建文件" | "新建文件夹" | "重命名";
 
@@ -65,9 +73,11 @@ export function SkillPathDialog({
             }}
           />
           <FieldDescription>
-            {folder
-              ? "可用 / 创建多级目录。保存时仅保留包含文件的目录。"
-              : "用 / 分隔目录和文件名，例如 references/style.md。缺少的目录会自动创建。"}
+            {action === "重命名"
+              ? "修改路径可移动文件或目录。移动或改名后，请同步更新 SKILL.md 中的引用。"
+              : folder
+                ? "可用 / 创建多级目录。保存时仅保留包含文件的目录。"
+                : "用 / 分隔目录和文件名，例如 references/style.md。缺少的目录会自动创建。"}
           </FieldDescription>
           {error && <FieldError>{error}</FieldError>}
         </Field>
@@ -88,8 +98,29 @@ export function SkillPathDialog({
   );
 }
 
+export function SkillFileIcon({
+  path,
+  binary,
+}: {
+  path: string;
+  binary: boolean;
+}) {
+  if (path === MAIN) return <BookOpen className="text-primary" />;
+  if (/\.(png|jpe?g|gif|webp|svg)$/i.test(path))
+    return <Image className="text-violet-600 dark:text-violet-300" />;
+  if (binary) return <File />;
+  if (/\.(ya?ml|json|toml)$/i.test(path))
+    return <FileSliders className="text-amber-700 dark:text-amber-300/85" />;
+  if (/\.html?$/i.test(path))
+    return <CodeXml className="text-orange-700 dark:text-orange-300" />;
+  if (isScript(path))
+    return <FileCode2 className="text-sky-700 dark:text-sky-300" />;
+  return <FileText className="text-muted-foreground" />;
+}
+
 export default function SkillFileTree({
   files,
+  count,
   selected,
   onSelect,
   onNew,
@@ -97,33 +128,108 @@ export default function SkillFileTree({
   busy,
 }: {
   files: SkillFiles;
+  count: number;
   selected: string;
   onSelect: (path: string) => void;
   onNew: (action: PathAction) => void;
   onUpload: () => void;
   busy: boolean;
 }) {
-  const current = useRef<HTMLButtonElement>(null);
+  const [collapsed, setCollapsed] = useState(new Set<string>());
   useEffect(() => {
-    current.current?.scrollIntoView({ block: "nearest" });
+    // New, moved or uploaded files may land inside a collapsed directory.
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      for (const path of prev)
+        if (selected.startsWith(path + "/")) next.delete(path);
+      return next.size === prev.size ? prev : next;
+    });
   }, [selected]);
 
-  // Sort folders with a trailing slash to keep their children adjacent.
-  const paths = [...files]
-    .map(([path, content]) => ({
-      path,
-      key: path === MAIN ? "" : path + (content === null ? "/" : ""),
-      folder: content === null,
-      binary: content instanceof Uint8Array,
-    }))
-    .sort((a, b) => (a.key < b.key ? -1 : 1));
+  const groups = groupSkillFiles(files);
+  function entries(directory: string, depth = 0): ReactNode {
+    return groups.get(directory)?.map((path) => {
+      const content = files.get(path);
+      const folder = content === null;
+      const children = groups.has(path + "/");
+      const open = children && !collapsed.has(path);
+      const active = selected === path;
+      return (
+        <li key={path}>
+          <div
+            data-active={active || undefined}
+            className="flex items-center rounded-md text-secondary-foreground hover:bg-foreground/5 data-active:bg-primary/10 data-active:text-primary"
+          >
+            {children && (
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                className="h-8 text-muted-foreground hover:bg-foreground/5 aria-expanded:bg-transparent"
+                aria-label={(open ? "收起 " : "展开 ") + path}
+                aria-expanded={open}
+                onClick={() => {
+                  const next = new Set(collapsed);
+                  if (open) next.add(path);
+                  else next.delete(path);
+                  setCollapsed(next);
+                }}
+              >
+                <ChevronRight
+                  className={open ? "size-3.5 rotate-90" : "size-3.5"}
+                />
+              </Button>
+            )}
+            <Button
+              ref={active ? scrollToFile : undefined}
+              variant="ghost"
+              size="sm"
+              aria-current={active ? "true" : undefined}
+              aria-label={path}
+              title={path}
+              className="min-w-0 flex-1 justify-start gap-2 pr-2 pl-6 text-[13px] font-normal hover:bg-transparent aria-[current=true]:font-medium not-first:pl-0 dark:hover:bg-transparent"
+              onClick={() => onSelect(path)}
+            >
+              {folder ? (
+                open ? (
+                  <FolderOpen />
+                ) : (
+                  <Folder />
+                )
+              ) : (
+                <SkillFileIcon
+                  path={path}
+                  binary={content instanceof Uint8Array}
+                />
+              )}
+              <span className="truncate">{path.slice(directory.length)}</span>
+            </Button>
+          </div>
+          {open && (
+            <ul
+              className={depth < 5 ? "ml-4 border-l border-border" : undefined}
+            >
+              {entries(path + "/", depth + 1)}
+            </ul>
+          )}
+        </li>
+      );
+    });
+  }
+
   return (
     <nav
       aria-label="技能文件"
-      className="flex max-h-[clamp(8rem,26dvh,11rem)] min-h-0 flex-col gap-2 border-b border-border bg-muted/30 p-3 sm:max-h-none sm:border-r sm:border-b-0 sm:p-4"
+      className="flex max-h-[clamp(8rem,26dvh,12rem)] min-h-0 flex-col border-b border-border bg-muted sm:max-h-none sm:border-r sm:border-b-0"
     >
-      <div className="flex items-center gap-1">
-        <span className="mr-auto pl-2 text-sm font-medium">文件</span>
+      <div className="flex h-12 shrink-0 items-center border-b border-border pr-2 pl-4 text-muted-foreground">
+        <span className="text-sm font-medium text-foreground">文件</span>
+        <Badge
+          variant="secondary"
+          className="mr-auto ml-2 min-w-5 bg-foreground/5 px-1.5 text-muted-foreground tabular-nums"
+          aria-label={count + " 个文件"}
+        >
+          {count}
+        </Badge>
         <Button
           size="icon-sm"
           variant="ghost"
@@ -155,29 +261,13 @@ export default function SkillFileTree({
           <Upload />
         </Button>
       </div>
-      <div className="flex min-h-0 flex-col gap-0.5 overflow-y-auto overscroll-contain">
-        {paths.map(({ path, folder, binary }) => {
-          const parts = path.split("/");
-          const Icon = folder ? FolderOpen : binary ? File : FileText;
-          return (
-            <Button
-              key={path}
-              ref={selected === path ? current : undefined}
-              variant="ghost"
-              size="sm"
-              aria-current={selected === path ? "true" : undefined}
-              aria-label={path}
-              title={path}
-              className="w-full justify-start gap-2 font-normal text-muted-foreground aria-[current=true]:bg-primary/10 aria-[current=true]:font-medium aria-[current=true]:text-primary"
-              style={{ paddingLeft: 8 + Math.min(parts.length - 1, 5) * 14 }}
-              onClick={() => onSelect(path)}
-            >
-              <Icon data-icon="inline-start" />
-              <span className="truncate">{parts.at(-1)}</span>
-            </Button>
-          );
-        })}
-      </div>
+      <ul className="min-h-0 overflow-y-auto overscroll-contain p-2">
+        {entries("")}
+      </ul>
     </nav>
   );
+}
+
+function scrollToFile(button: HTMLButtonElement | null) {
+  button?.scrollIntoView({ block: "nearest" });
 }
