@@ -6,7 +6,7 @@ import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { chatTitleSource } from "../scripts/chatTitleSource.ts";
+import { chatExtensionSource } from "../scripts/chatExtensionSource.ts";
 import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
 import {
   applyMcpConnections,
@@ -16,22 +16,54 @@ import {
 } from "../src/mcpConnections.ts";
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
 
-test("标题原理按触发、请求和结果展示 Worker 源码，文件和行号能定位到原文", async () => {
-  const { trigger, request, result } = chatTitleSource;
+test("三项扩展的每一步原理都能定位到相应的 Worker 源码", async () => {
+  const {
+    titleTrigger,
+    titleRequest,
+    titleResult,
+    compactTrigger,
+    compactRetention,
+    compactSummary,
+    watchdogBudget,
+    watchdogKey,
+    watchdogResult,
+  } = chatExtensionSource;
   const code = (parts) => parts.map((part) => part.code).join("\n");
-  assert.match(code(trigger), /newChat[\s\S]*await generateChatTitle\(/);
-  assert.match(code(request), /JSON\.stringify\(\{ question, answer \}\)/);
-  assert.match(code(request), /requestLlmText[\s\S]*system: instruction/);
+  assert.match(code(titleTrigger), /newChat[\s\S]*await generateChatTitle\(/);
+  assert.match(code(titleRequest), /JSON\.stringify\(\{ question, answer \}\)/);
+  assert.match(code(titleRequest), /requestLlmText[\s\S]*system: instruction/);
   assert.match(
-    code(result),
+    code(titleResult),
     /slice\(0, 24\)[\s\S]*generated\?\.title.*firstSentence/,
   );
+  assert.match(
+    code(compactTrigger),
+    /historyLimit = 24[\s\S]*12_000[\s\S]*estimated <= threshold/,
+  );
+  assert.match(
+    code(compactRetention),
+    /fitHistory[\s\S]*historyLimit \/ 2[\s\S]*retained\.pop/,
+  );
+  assert.match(
+    code(compactSummary),
+    /summaryPrompt[\s\S]*previousSummary[\s\S]*model\.summarize[\s\S]*compacted_through/,
+  );
+  assert.match(
+    code(watchdogBudget),
+    /maxToolCalls = 3[\s\S]*calls > maxToolCalls/,
+  );
+  assert.match(
+    code(watchdogKey),
+    /callKey[\s\S]*\.sort\(\)[\s\S]*beforeToolCall[\s\S]*prior\.count >= 2[\s\S]*block: true/,
+  );
+  assert.match(
+    code(watchdogResult),
+    /refreshableTools: .*read_history[\s\S]*afterToolCall[\s\S]*attempt\.result === text/,
+  );
 
-  for (const { file, start, end, code } of [
-    ...trigger,
-    ...request,
-    ...result,
-  ]) {
+  for (const { file, start, end, code } of Object.values(
+    chatExtensionSource,
+  ).flat()) {
     const source = await readFile(
       resolve(import.meta.dirname, "../../cloudflare/src", file),
       "utf8",

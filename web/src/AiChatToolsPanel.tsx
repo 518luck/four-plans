@@ -66,7 +66,7 @@ import {
   ChatCatalogKind,
   ChatCatalogNoResults,
 } from "./ChatCatalogCard";
-import ChatTitlePrinciple from "./ChatTitlePrinciple";
+import ChatExtensionPrinciple from "./ChatExtensionPrinciple";
 import Modal from "./Modal";
 import SelectField from "./SelectField";
 import { useChatCatalog } from "./useChatCatalog";
@@ -134,7 +134,7 @@ const toolDetails: Record<
   watchdog: {
     Icon: ShieldCheck,
     scope:
-      "检查同一轮内的工具名和参数。参数顺序不影响判断，修改日期、关键词或页码可以继续查询。",
+      "检查同一轮内的工具名和参数。对象字段的顺序不影响判断，数组元素的顺序会影响判断。修改日期、关键词或页码可以继续查询。",
     condition:
       "同一批的重复请求只执行一次。失败后允许重试一次。计划、历史和戒烟记录还可复查一次，内容未变时提示使用已有结果。新一轮重新计数。",
     example:
@@ -178,7 +178,7 @@ const toolDetails: Record<
     scope:
       "仅处理当前会话的旧摘要和较早消息。聊天模型按目标、事实与偏好、约束、进展、决定和下一步更新摘要。完整记录仍可在聊天中查看。",
     condition:
-      "每次发送前检查输入预算，预留 20%（最多 16,384 Token）。预算未知时，历史超过 24 条或预计输入超过 12,000 Token 就会触发。",
+      "输入预算已知时，预留 20%（最多 16,384 Token），预计输入超过剩余空间就压缩。预算未知时，未压缩的历史超过 24 条或预计输入超过 12,000 Token 就会触发。",
     example:
       "从最新一轮往前保留完整对话，目标为输入预算的一半，最多 20,000 Token。预算未知时最多保留 12 条。压缩失败时保留旧摘要和能放下的近期原文。",
   },
@@ -193,6 +193,10 @@ const toolDetails: Record<
 };
 
 const modeLabels = { off: "已关闭", on_demand: "按需调用", auto: "自动调用" };
+
+function alwaysEnabled(name: string) {
+  return name === "compact_context" || name === "watchdog";
+}
 
 function toolFields(name: string) {
   const details = toolDetails[name];
@@ -224,21 +228,18 @@ function ToolDetails({
   onClose: () => void;
 }) {
   const fields = toolFields(tool.name);
-  const titleExtension =
-    tool.extension?.name === "generate_title" ? tool.extension : undefined;
   return (
     <Modal
       title={tool.label}
       onClose={onClose}
-      fixedHeight={!!titleExtension}
+      fixedHeight={!!tool.extension}
       headerAction={
-        titleExtension && (
-          <ChatTitlePrinciple
+        tool.extension && (
+          <ChatExtensionPrinciple
             title={tool.label}
             onClose={onClose}
-            prompt={titleExtension.prompt}
-            condition={toolDetails[tool.name].condition}
-            question={toolDetails[tool.name].example}
+            extension={tool.extension}
+            details={toolDetails[tool.name]}
           />
         )
       }
@@ -249,7 +250,11 @@ function ToolDetails({
             {tool.name}
           </code>
           <Badge variant="secondary">
-            {status ? "暂未生效" : modeLabels[tool.mode]}
+            {status
+              ? "暂未生效"
+              : alwaysEnabled(tool.name)
+                ? "始终启用"
+                : modeLabels[tool.mode]}
           </Badge>
         </div>
         {status && <p className="text-muted-foreground">{status}</p>}
@@ -268,6 +273,11 @@ function ToolDetails({
         {tool.name === "compact_context" && (
           <p className="rounded-lg bg-muted p-3 text-sm leading-relaxed">
             始终跟随当前聊天模型。打开聊天轨迹中的「上下文压缩」，可查看触发条件、保留条数、实际提示词和生成的摘要。
+          </p>
+        )}
+        {tool.name === "watchdog" && (
+          <p className="rounded-lg bg-muted p-3 text-sm leading-relaxed">
+            程序在工具执行前自动检查，无需额外调用模型。即使请求被拦截，也会占用一次额度。
           </p>
         )}
         {children}
@@ -539,7 +549,7 @@ const sections = {
   extensions: {
     category: "扩展",
     title: "系统扩展",
-    intro: "配置标题生成，查看上下文管理和重复调用保护的运行规则。",
+    intro: "配置标题生成，查看各项扩展的运行原理和源码。",
   },
 };
 export default function AiChatToolsPanel({
@@ -635,8 +645,7 @@ export default function AiChatToolsPanel({
   }
 
   function toggle({ name, label, mode, extension }: AiChatTool) {
-    if (name === "compact_context" || name === "watchdog")
-      return <Badge variant="secondary">始终启用</Badge>;
+    if (alwaysEnabled(name)) return <Badge variant="secondary">始终启用</Badge>;
     const enabledMode = extension ? "auto" : "on_demand";
     return (
       <Switch
