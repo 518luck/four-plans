@@ -414,7 +414,7 @@ export default function AiChatSkillsPanel({
         </p>
       )}
       {matches.length ? (
-        <ul className="ai-chat-catalog" aria-label="技能列表">
+        <ul className="ai-chat-catalog is-grid" aria-label="技能列表">
           {matches.map(({ name, description, enabled }) => (
             <ChatCatalogCard
               kind="Skill"

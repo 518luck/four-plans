@@ -196,7 +196,7 @@ export default function McpConfigPanel({
       )}
       {!config && !error && <PageLoading>正在读取配置…</PageLoading>}
       {servers?.length ? (
-        <ul className="ai-chat-catalog" aria-label="MCP 服务列表">
+        <ul className="ai-chat-catalog is-grid" aria-label="MCP 服务列表">
           {servers.map((entry) => (
             <McpServerCard
               key={entry.name}

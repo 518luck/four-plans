@@ -932,7 +932,7 @@
   margin-top: 14px;
 }
 
-#ai-chat-mcp .ai-chat-catalog {
+.ai-chat-catalog.is-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
 
