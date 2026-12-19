@@ -9,6 +9,7 @@ import { Plus } from "lucide-react";
 import Markdown, { type MarkdownToJSX, RuleType } from "markdown-to-jsx/react";
 import type { DiaryCardPage, PersonalDiaryCard } from "../../shared/contracts";
 import { ApiError, request } from "./api";
+import type { Theme } from "./useThemePreferences";
 import DiaryDateDial from "./DiaryDateDial";
 import DatePicker from "./DatePicker";
 
@@ -67,7 +68,6 @@ function groupCards(
 type Props = {
   actionsContainer?: HTMLElement | null;
   monthContainer?: HTMLElement | null;
-  forReference?: boolean;
   today: string;
   filter: string | null;
   active: boolean;
@@ -75,7 +75,10 @@ type Props = {
   onOpen: (card: PersonalDiaryCard) => void;
   onWrite: () => void;
   onUnauthorized: () => void;
-};
+} & (
+  | { forReference?: false; theme: Theme }
+  | { forReference: true; theme?: never }
+);
 
 export function useDiaryCards({
   active,
@@ -188,6 +191,7 @@ export default function DiaryGallery({
   actionsContainer,
   monthContainer,
   forReference,
+  theme,
   today,
   filter,
   active,
@@ -267,6 +271,7 @@ export default function DiaryGallery({
       <div className={forReference ? undefined : "diary-archive"}>
         {!forReference && (
           <DiaryDateDial
+            theme={theme}
             sidebar={
               desktop && monthContainer
                 ? { container: monthContainer, monthPicker }

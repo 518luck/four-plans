@@ -7,7 +7,8 @@ import {
 } from "./components/ui/tooltip";
 import { diaryDays, diaryMonths } from "./diaryMonths";
 import DiarySky from "./DiarySky";
-import { diaryPeriod } from "./diary-sky/calendar";
+import { diaryDaylight } from "./diary-sky/calendar";
+import type { Theme } from "./useThemePreferences";
 import {
   useEffect,
   useLayoutEffect,
@@ -43,11 +44,11 @@ const horizontal = {
 
 export type DialLayout = typeof vertical;
 
-function usePeriod(active: boolean) {
-  const [period, setPeriod] = useState(() => diaryPeriod(Date.now()));
-  useEffect(() => {
+function useDaylight(active: boolean) {
+  const [period, setPeriod] = useState(() => diaryDaylight(Date.now()));
+  useLayoutEffect(() => {
     if (!active) return;
-    const tick = () => setPeriod(diaryPeriod(Date.now()));
+    const tick = () => setPeriod(diaryDaylight(Date.now()));
     let timer: number;
     function sync() {
       clearInterval(timer);
@@ -371,6 +372,7 @@ function DialRing({
 }
 
 export default function DiaryDateDial({
+  theme,
   sidebar,
   filter,
   today,
@@ -378,6 +380,7 @@ export default function DiaryDateDial({
   onSelect,
   onUnauthorized,
 }: {
+  theme: Theme;
   sidebar: { container: HTMLElement; monthPicker: ReactNode } | null;
   filter: string | null;
   today: string;
@@ -409,8 +412,9 @@ export default function DiaryDateDial({
   const desktop = useMediaQuery("(width > 1050px)", { noSsr: true });
   const layout = desktop ? vertical : horizontal;
   const { width, height } = layout;
-  const period = usePeriod(active);
-  const night = period === "night";
+  const night = theme === "dark";
+  const sun = useDaylight(active && !night);
+  const period = night ? "night" : sun;
   const year = selected.slice(0, 4);
   const month = selected.slice(0, 7);
   const day =

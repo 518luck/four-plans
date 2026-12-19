@@ -18,6 +18,7 @@ import {
   type PersonalDiaryNote,
 } from "../../shared/contracts";
 import { ApiError, jsonBody, request } from "./api";
+import type { Theme } from "./useThemePreferences";
 import DatePicker from "./DatePicker";
 import DiaryGallery, { DiaryPreview } from "./DiaryGallery";
 import DiaryWall from "./DiaryWall";
@@ -174,6 +175,7 @@ type Props = {
 } & (
   | {
       kind: "personal";
+      theme: Theme;
       actionsContainer: HTMLElement | null;
       monthContainer: HTMLElement | null;
     }
@@ -505,6 +507,7 @@ export default function DiaryPage(props: Props) {
         <>
           <DiaryGallery
             key={galleryRevision}
+            theme={props.theme}
             actionsContainer={props.actionsContainer}
             monthContainer={props.monthContainer}
             filter={galleryFilter}

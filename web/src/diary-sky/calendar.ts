@@ -5,9 +5,9 @@ export const daylight = ["sunrise", "noon", "sunset"] as const;
 export type Daylight = (typeof daylight)[number];
 export type Period = Daylight | "night";
 
-export function diaryPeriod(now: number): Period {
+export function diaryDaylight(now: number): Daylight {
   const { night, progress } = skyClock(now);
-  if (night) return "night";
+  if (night) return "noon"; // 浅色主题在夜间也展示完整日面。
   // 晨、暮各占当日白昼的五分之一，随季节一起伸缩。
   if (progress < 0.2) return "sunrise";
   return progress < 0.8 ? "noon" : "sunset";

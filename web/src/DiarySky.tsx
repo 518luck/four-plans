@@ -15,7 +15,7 @@ import { SmallSun, Sun } from "./diary-sky/Sun";
 import type { DialLayout } from "./DiaryDateDial";
 import "./diary-sky.css";
 
-const labels = { sunrise: "日出", noon: "正午", sunset: "日落" };
+const labels = { sunrise: "日出", noon: "太阳", sunset: "日落" };
 
 const Crown = memo(function Crown({
   id,
@@ -104,7 +104,7 @@ export default memo(function DiarySky({
   const month = Number(date.slice(5, 7));
   const orb = period === "night" ? diaryMoon(date) : period;
   const night = typeof orb !== "string";
-  const label = night ? `夜晚，${orb.label}，${month} 月星图` : labels[orb];
+  const label = night ? `月亮，${orb.label}，${month} 月星图` : labels[orb];
   return (
     <>
       <svg

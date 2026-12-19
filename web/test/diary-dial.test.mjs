@@ -5,19 +5,19 @@ import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
-import { diaryMoon, diaryPeriod } from "../src/diary-sky/calendar.ts";
+import { diaryDaylight, diaryMoon } from "../src/diary-sky/calendar.ts";
 import { createMoonProjection, shadeMoon } from "../src/diary-sky/moonGlobe.ts";
 
-test("日出、正午、日落和夜晚按北京时间与季节轮换", () => {
+test("浅色主题随季节显示晨昏，夜间仍展示完整日面", () => {
   for (const [date, snapshots] of [
     ["2026-06-14", ["04:30", "05:30", "12:00", "19:00", "20:00"]],
     ["2026-12-19", ["05:30", "08:00", "12:00", "16:00", "19:00"]],
   ]) {
     assert.deepEqual(
       snapshots.map((time) =>
-        diaryPeriod(Date.parse(`${date}T${time}:00+08:00`)),
+        diaryDaylight(Date.parse(`${date}T${time}:00+08:00`)),
       ),
-      ["night", "sunrise", "noon", "sunset", "night"],
+      ["noon", "sunrise", "noon", "sunset", "noon"],
     );
   }
 });
@@ -130,7 +130,7 @@ test("月球自转依次露出侧面、背面并平滑跨过贴图接缝", () =>
   assert.deepEqual(shadow(), before);
 });
 
-test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随月份", async (t) => {
+test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -141,11 +141,13 @@ test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随�
   );
   let now;
   t.mock.method(Date, "now", () => now);
-  function dial(today, filter, time = "19:00") {
+  function dial(theme, filter, time = "12:00") {
+    const today = "2026-12-19";
     now = Date.parse(`${today}T${time}:00+08:00`);
     const { document } = parseHTML(
       renderToStaticMarkup(
         createElement(DiaryDateDial, {
+          theme,
           sidebar: null,
           filter,
           today,
@@ -155,8 +157,8 @@ test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随�
     );
     return document;
   }
-  function render(today, filter) {
-    const document = dial(today, filter);
+  function render(theme, filter) {
+    const document = dial(theme, filter);
     return {
       sky: document.querySelector("[data-sky]").getAttribute("data-sky"),
       selected: Array.from(
@@ -167,22 +169,22 @@ test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随�
   }
 
   const selected = ["2024年2月29日，0 篇", "2024年2月，0 篇"];
-  assert.deepEqual(render("2026-06-14", "2024-02-29"), {
+  assert.deepEqual(render("light", "2024-02-29"), {
     sky: "day",
     selected,
   });
-  assert.deepEqual(render("2026-12-14", "2024-02-29"), {
+  assert.deepEqual(render("dark", "2024-02-29"), {
     sky: "night",
     selected,
   });
-  assert.deepEqual(render("2026-12-14", "2025-06"), {
+  assert.deepEqual(render("dark", "2025-06"), {
     sky: "night",
     selected: ["2025年6月，0 篇"],
   });
-  assert.deepEqual(render("2026-06-14", null), { sky: "day", selected: [] });
+  assert.deepEqual(render("light", null), { sky: "day", selected: [] });
 
-  const read = (filter, time) => {
-    const document = dial("2026-12-19", filter, time);
+  const read = (filter, theme = "dark", time) => {
+    const document = dial(theme, filter, time);
     const image = document.querySelector('svg[role="img"]');
     const description = image.getAttribute("aria-describedby");
     return {
@@ -199,14 +201,19 @@ test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随�
   };
   for (const [time, name] of [
     ["08:00", "日出"],
-    ["12:00", "正午"],
+    ["12:00", "太阳"],
     ["16:00", "日落"],
+    ["21:00", "太阳"],
   ]) {
-    const day = read("2024-02-10", time);
+    const day = read("2024-02-10", "light", time);
     assert.equal(day.label, name);
     assert.equal(day.chart.length, 0);
     assert.ok(day.sun);
     assert.equal(day.moonSurface, false);
+    const night = read("2024-02-10", "dark", time);
+    assert.match(night.label, /^月亮，/);
+    assert.ok(night.moonSurface);
+    assert.equal(night.sun, undefined);
   }
   const start = read("2024-02-10");
   const full = read("2024-02-24");

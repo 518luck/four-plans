@@ -1474,6 +1474,7 @@ export default function App() {
                 <DeferredSection fallback={pageLoading}>
                   <DiaryPage
                     kind="personal"
+                    theme={theme}
                     actionsContainer={view === "diary" ? pageActions : null}
                     monthContainer={diaryMonthSlot}
                     active={view === "diary"}
