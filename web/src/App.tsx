@@ -1060,10 +1060,10 @@ export default function App() {
       updatingTaskIdsRef.current.has(task.id)
     )
       return false;
-    if (task.bucket === bucket && task.date === date) return false;
+    // A custom deadline can place a plan outside its saved bucket.
     const saved = await update(
       task,
-      { bucket, date },
+      { bucket, date, deadline: "" },
       `已移到${PLAN_BUCKETS[bucket].name}`,
     );
     if (saved && task.done)

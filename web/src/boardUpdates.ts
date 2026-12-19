@@ -13,7 +13,8 @@ type PendingUpdate = { change: Partial<Task>; date: string };
 function changesPlacement(task: Task, change: Partial<Task>) {
   return (
     (change.bucket !== undefined && change.bucket !== task.bucket) ||
-    (change.date !== undefined && change.date !== task.date)
+    (change.date !== undefined && change.date !== task.date) ||
+    change.deadline === ""
   );
 }
 

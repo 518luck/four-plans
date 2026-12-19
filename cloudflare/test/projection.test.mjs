@@ -85,6 +85,38 @@ test("custom deadlines drive placement without changing saved tasks", async (t) 
   assert.equal(restoredTask?.deadline, undefined);
 });
 
+test("自定义截止日改变显示分格后，拖回原格恢复默认期限并保留完成状态", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const date = "2026-10-13";
+  const task = await f.create("week", date, "拖回周格");
+  const path = `/api/tasks/${task.id}`;
+  const shortened = await f.send("PATCH", path, {
+    version: task.version,
+    deadline: date,
+  });
+  assert.equal(shortened.status, 200);
+  const completed = await f.send("PATCH", path, {
+    version: (await shortened.json()).version,
+    done: true,
+  });
+  assert.equal(completed.status, 200);
+  const [shown] = (await f.board()).buckets.today;
+  const moved = await f.send("PATCH", path, {
+    version: shown.version,
+    bucket: "week",
+    date,
+    deadline: "",
+  });
+  assert.equal(moved.status, 200, await moved.clone().text());
+  const [saved] = (await f.board()).buckets.week;
+  assert.equal(saved.id, task.id);
+  assert.equal(saved.deadline, undefined);
+  assert.equal(saved.done, true);
+  assert.equal(saved.completedAt, shown.completedAt);
+  assert.equal((await f.board("2026-10-19")).buckets.today[0]?.id, task.id);
+});
+
 test("deadline changes respect start dates and moving a plan starts the target bucket's default duration", async (t) => {
   const f = await fixture(t);
   await f.setup();

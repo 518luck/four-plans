@@ -243,7 +243,7 @@ export async function updateTask(
     task.reminderDate !== original.reminderDate ||
     task.reminderAdvance !== original.reminderAdvance;
   if (reminderChanged) task.remindedAt = undefined;
-  if (body.deadline !== undefined) {
+  if (body.deadline !== undefined && body.deadline !== "") {
     const deadline = text(body.deadline);
     parseDate(deadline);
     if (task.bucket === "today" || task.done)
@@ -251,7 +251,7 @@ export async function updateTask(
     if (deadline < today || deadline < task.date)
       bad("截止日期不能早于今天或计划开始日期");
     task.deadline = deadline;
-  } else if (moved) {
+  } else if (moved || body.deadline === "") {
     task.deadline = undefined;
   }
   if (box === "shelved" && moved) bad("请先恢复搁置的计划");

@@ -129,6 +129,28 @@ test("moving a today task to tomorrow removes it as soon as the saved board arri
   assert.equal(updates.snapshot().buckets.today.length, 0);
 });
 
+test("拖回原格时，等待服务器确认期间保留有效的截止日期", () => {
+  const item = task("a", { bucket: "week", deadline: date });
+  const updates = fixture([item]);
+  updates.begin(item, { bucket: "week", date, deadline: "" });
+  assert.equal(find(updates, "a").deadline, date);
+  updates.finish(item.id);
+  assert.deepEqual(find(updates, "a"), item);
+  const saved = task("a", { bucket: "week", version: 2 });
+  updates.begin(item, { bucket: "week", date, deadline: "" });
+  updates.finish(item.id, saved);
+  assert.deepEqual(find(updates, "a"), saved);
+});
+
+test("修改截止日成功后即使看板刷新失败也保留新日期和版本", () => {
+  const item = task("a", { bucket: "week", deadline: date });
+  const updates = fixture([item]);
+  const saved = { ...item, deadline: "2026-10-21", version: 2 };
+  updates.begin(item, { deadline: saved.deadline });
+  updates.finish(item.id, saved);
+  assert.deepEqual(find(updates, "a"), saved);
+});
+
 test("moving a task waits for the board to confirm its new bucket", () => {
   const original = task("a");
   const updates = fixture([original]);
