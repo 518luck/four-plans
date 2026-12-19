@@ -236,12 +236,7 @@
 }
 
 .workspace:has(.blog-actions) {
-  --blog-highlight: light-dark(#126eb7, #79c0ff);
-}
-
-.blog-compose {
-  --accent: #126eb7;
-  --accent-contrast: white;
+  --blog-highlight: var(--workspace-selection-foreground, var(--accent));
 }
 
 [data-slot="alert-dialog-description"]:has(.blog-delete-list) {

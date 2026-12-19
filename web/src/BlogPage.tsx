@@ -307,7 +307,6 @@ export default function BlogPage({
                 </InputGroup>
                 <Button
                   size="sm"
-                  className="blog-compose"
                   onClick={() =>
                     navigate({ type: "write", folderId: selected })
                   }
