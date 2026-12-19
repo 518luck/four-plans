@@ -7,7 +7,7 @@ import {
 } from "./components/ui/tooltip";
 import { diaryDays, diaryMonths } from "./diaryMonths";
 import DiarySky from "./DiarySky";
-import { skyClock } from "./skyClock";
+import { diaryPeriod } from "./diary-sky/calendar";
 import {
   useEffect,
   useLayoutEffect,
@@ -41,11 +41,13 @@ const horizontal = {
   月: { radius: 383, slots: 24 },
 };
 
-function useNight(active: boolean) {
-  const [night, setNight] = useState(() => skyClock(Date.now()).night);
+export type DialLayout = typeof vertical;
+
+function usePeriod(active: boolean) {
+  const [period, setPeriod] = useState(() => diaryPeriod(Date.now()));
   useEffect(() => {
     if (!active) return;
-    const tick = () => setNight(skyClock(Date.now()).night);
+    const tick = () => setPeriod(diaryPeriod(Date.now()));
     let timer: number;
     function sync() {
       clearInterval(timer);
@@ -60,7 +62,7 @@ function useNight(active: boolean) {
       document.removeEventListener("visibilitychange", sync);
     };
   }, [active]);
-  return night;
+  return period;
 }
 
 function DialRing({
@@ -405,8 +407,10 @@ export default function DiaryDateDial({
   const dates = entries?.map((item) => item.date) ?? [];
   const selected = filter ?? (dates[0] ?? today).slice(0, 7);
   const desktop = useMediaQuery("(width > 1050px)", { noSsr: true });
-  const { width, height } = desktop ? vertical : horizontal;
-  const night = useNight(active);
+  const layout = desktop ? vertical : horizontal;
+  const { width, height } = layout;
+  const period = usePeriod(active);
+  const night = period === "night";
   const year = selected.slice(0, 4);
   const month = selected.slice(0, 7);
   const day =
@@ -469,6 +473,7 @@ export default function DiaryDateDial({
     <div
       className="diary-dial"
       data-sky={night ? "night" : "day"}
+      data-period={period}
       style={
         { "--dial-width": width, "--dial-height": height } as CSSProperties
       }
@@ -476,8 +481,9 @@ export default function DiaryDateDial({
       <div className="dial-face">
         <DiarySky
           desktop={desktop}
-          night={night}
-          viewBox={`0 ${-height / 2} ${width} ${height}`}
+          period={period}
+          date={day}
+          layout={layout}
         />
         <DialRing
           {...shared}

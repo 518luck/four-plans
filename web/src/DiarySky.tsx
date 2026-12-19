@@ -1,143 +1,240 @@
 import { memo, useId } from "react";
+import { daylight, diaryMoon, type Period } from "./diary-sky/calendar";
+import {
+  degrees,
+  Orbit,
+  paint,
+  round,
+  SkyPaint,
+  Star,
+} from "./diary-sky/Ornaments";
+import { Moon, NorthStar } from "./diary-sky/Moon";
+import { SolarSystem } from "./diary-sky/SolarSystem";
+import { StarChart } from "./diary-sky/StarChart";
+import { SmallSun, Sun } from "./diary-sky/Sun";
+import type { DialLayout } from "./DiaryDateDial";
+import "./diary-sky.css";
 
-function Star({ x, y, size }: { x: number; y: number; size: number }) {
-  return (
-    <path
-      transform={`translate(${x} ${y}) scale(${size})`}
-      d="M0 -1Q.1 -.12 .8 0Q.1 .12 0 1Q-.1 .12 -.8 0Q-.1 -.12 0 -1Z"
-      fill="currentColor"
-    />
-  );
-}
+const labels = { sunrise: "日出", noon: "正午", sunset: "日落" };
 
-function Moon({ fill }: { fill: string }) {
-  return (
-    <>
-      <path
-        d="M4 -25.7A26 26 0 1 0 21.7 14.35C6 20.4 -11.5 9.5 -11.5 -7.3C-11.5 -15.6 -5.7 -22.1 4 -25.7Z"
-        fill={fill}
-        stroke="currentColor"
-        strokeWidth=".65"
-        strokeLinejoin="round"
-      />
-      <g fill="var(--dial-shadow)" opacity=".24">
-        <circle cx="-18" cy="5" r="2.9" />
-        <circle cx="-13" cy="11" r="1.3" />
-        <circle cx="-5" cy="20" r="2" />
-      </g>
-      <Star x={8} y={-5} size={7} />
-      <Star x={22} y={-17} size={3.5} />
-      <Star x={19} y={5} size={2.5} />
-    </>
-  );
-}
-
-function Sun({ fill }: { fill: string }) {
-  return (
-    <>
-      <circle r="18.5" fill={fill} />
-      <circle r="21.5" stroke="currentColor" opacity=".36" />
-      <g className="diary-orbit" stroke="currentColor" strokeLinecap="round">
-        {Array.from({ length: 16 }, (_, i) => (
-          <path
-            key={i}
-            transform={`rotate(${i * 22.5})`}
-            d={i % 2 ? "M25 0h3" : "M25 0h7"}
-            strokeWidth={i % 2 ? 1.4 : 1.9}
-            opacity={i % 2 ? 0.6 : 0.85}
-          />
-        ))}
-      </g>
-    </>
-  );
-}
-
-// 两处星轨随拨盘转动，月牙和星芒保持正向。
-function Orbit({ reverse = false }: { reverse?: boolean }) {
-  return (
-    <g className={reverse ? "diary-orbit reverse" : "diary-orbit"}>
-      <g stroke="currentColor" strokeWidth=".8">
-        <circle r="47" opacity=".4" />
-        <circle r="68" opacity=".23" />
-        <circle
-          r="57"
-          strokeDasharray=".3 6"
-          strokeLinecap="round"
-          opacity=".48"
-        />
-        <ellipse rx="82" ry="39" transform="rotate(-36)" opacity=".36" />
-      </g>
+const Crown = memo(function Crown({
+  id,
+  night,
+  slot,
+}: {
+  id: string;
+  night: boolean;
+  slot: number;
+}) {
+  return Array.from({ length: night ? 8 : 7 }, (_, i) => {
+    const angle = (night ? (i - 3.5) * 32 : (i - 3) * 37) * degrees;
+    const selected = i === slot;
+    const major = night || i % 3 === 0;
+    return (
       <g
-        fill="var(--dial-tint)"
-        stroke="var(--workspace-background)"
-        strokeWidth=".7"
+        key={i}
+        transform={`translate(${round(40 * Math.cos(angle))} ${round(40 * Math.sin(angle))})`}
       >
-        <circle cx="47" r="3" transform="rotate(-45)" />
-        <circle cx="47" r="2.2" transform="rotate(66)" />
-        <circle cx="68" r="2.4" transform="rotate(39)" />
-        <circle cx="68" r="1.8" transform="rotate(-74)" />
-        <circle cx="-47" r="2.3" />
+        <circle r={major ? 5.8 : 3.2} fill="var(--workspace-background)" />
+        {night ? (
+          <Moon id={id} phase={i / 8} radius={4.42} />
+        ) : major ? (
+          <g transform="scale(.64)">
+            <SmallSun id={id} period={daylight[i / 3]} />
+          </g>
+        ) : i % 2 ? (
+          <circle r="1.33" fill="var(--dial-hot)" />
+        ) : (
+          <Star id={id} size={4.08} />
+        )}
+        {selected && (
+          <g strokeWidth=".75">
+            <circle r="6.85" stroke="var(--dial-glow)" opacity=".72" />
+            <circle r="8.3" stroke="var(--dial-pale)" opacity=".79" />
+          </g>
+        )}
+      </g>
+    );
+  });
+});
+
+const ConnectingLines = memo(function ConnectingLines({ id }: { id: string }) {
+  return (
+    <g stroke={paint(id, "silk")}>
+      <path
+        d="M10 -232C122 -162 55 -74 34 0Q23 34 9 79"
+        opacity=".8"
+        strokeWidth=".72"
+      />
+      <path
+        d="M-34 -207C82 -195 88 -117 34 0Q26 25 26 82"
+        opacity=".57"
+        strokeWidth=".65"
+      />
+      <path
+        d="M28 -210h.01 M58 -186h.01 M47 -58h.01 M13 -41h.01 M27 52h.01 M9 206h.01 M31 213h.01"
+        stroke="currentColor"
+        opacity=".48"
+        strokeWidth="1.8"
+      />
+      <g stroke="none">
+        <Star id={id} x={52} y={-201} size={4.62} />
+        <Star id={id} x={16} y={57} size={3.4} />
       </g>
     </g>
   );
-}
+});
+
+type Props = {
+  desktop: boolean;
+  period: Period;
+  date: string;
+  layout: DialLayout;
+};
 
 export default memo(function DiarySky({
   desktop,
-  night,
-  viewBox,
-}: {
-  desktop: boolean;
-  night: boolean;
-  viewBox: string;
-}) {
+  period,
+  date,
+  layout,
+}: Props) {
   const id = useId();
-  const fill = `url(#${id})`;
+  const { width, height, center, inset } = layout;
+  const viewBox = `0 ${-height / 2} ${width} ${height}`;
+  const month = Number(date.slice(5, 7));
+  const orb = period === "night" ? diaryMoon(date) : period;
+  const night = typeof orb !== "string";
+  const label = night ? `夜晚，${orb.label}，${month} 月星图` : labels[orb];
   return (
-    <svg className="diary-sky" viewBox={viewBox} aria-hidden="true" fill="none">
-      <defs>
-        <radialGradient id={id} cx="32%" cy="24%" r="82%">
-          <stop stopColor="var(--dial-light)" />
-          <stop offset=".48" stopColor="var(--dial-pale)" />
-          <stop offset="1" stopColor="var(--dial-shadow)" />
-        </radialGradient>
-        <radialGradient id={id + "-glow"}>
-          <stop stopColor="var(--dial-pale)" stopOpacity=".4" />
-          <stop offset="1" stopColor="var(--dial-pale)" stopOpacity="0" />
-        </radialGradient>
-      </defs>
-      {desktop && (
-        <g stroke="currentColor" strokeWidth=".7" opacity=".23">
-          <path d="M-13 -248C106 -210 94 -123 21 -37S-15 172 68 241" />
-          <path d="M-26 -223C94 -213 95 -98 14 -8S17 205 54 249" />
-        </g>
-      )}
-      <g
-        transform={
-          desktop ? "translate(39.2 -120)" : "translate(64 -214) scale(1.33)"
-        }
+    <>
+      <svg
+        className="diary-sky"
+        viewBox={viewBox}
+        role="img"
+        aria-label={label}
+        aria-describedby={night ? id + "-chart" : undefined}
+        fill="none"
+        strokeLinecap="round"
       >
-        <circle r="62" fill={`url(#${id}-glow)`} />
-        <Orbit />
-        <g style={{ rotate: "var(--tilt)" }}>
-          {night ? <Moon fill={fill} /> : <Sun fill={fill} />}
+        <SkyPaint id={id} night={night} />
+        <defs>
+          {/* 让星光沿着月盘内侧淡出，日期在滚动中也保持清晰。 */}
+          <radialGradient
+            id={id + "-veil"}
+            gradientUnits="userSpaceOnUse"
+            cx={center}
+            cy="0"
+            r={layout.月.radius - inset}
+          >
+            <stop offset=".94" stopColor="white" />
+            <stop offset=".962" stopColor="white" stopOpacity=".88" />
+            <stop offset=".978" stopColor="white" stopOpacity="0" />
+          </radialGradient>
+          <mask
+            id={id + "-margin"}
+            maskUnits="userSpaceOnUse"
+            x="0"
+            y={-height / 2}
+            width={width}
+            height={height}
+          >
+            <rect
+              y={-height / 2}
+              width={width}
+              height={height}
+              fill={paint(id, "veil")}
+            />
+          </mask>
+        </defs>
+        <g mask={desktop ? paint(id, "margin") : undefined}>
+          {desktop && <ConnectingLines id={id} />}
+          <g
+            transform={
+              desktop
+                ? "translate(27 -125)"
+                : "translate(69 -217) rotate(90) scale(1.12)"
+            }
+          >
+            <Orbit id={id} />
+            <Crown
+              id={id}
+              night={night}
+              slot={night ? orb.slot : daylight.indexOf(orb) * 3}
+            />
+            {night ? (
+              <Moon id={id} phase={orb.fraction} />
+            ) : (
+              <Sun id={id} period={orb} />
+            )}
+          </g>
+          {night ? (
+            <g
+              transform={
+                desktop
+                  ? "translate(35 128) rotate(5.4)"
+                  : "translate(72 215) rotate(66) scale(.92)"
+              }
+            >
+              <StarChart id={id} month={month} />
+            </g>
+          ) : (
+            <g
+              transform={
+                desktop
+                  ? "translate(26 128)"
+                  : "translate(67 217) rotate(90) scale(1.12)"
+              }
+            >
+              <SolarSystem id={id} />
+            </g>
+          )}
         </g>
-      </g>
-      <g transform={desktop ? "translate(39.2 120)" : "translate(64 214)"}>
-        <Orbit reverse />
-        <g
-          className="diary-orbit"
-          stroke="currentColor"
-          opacity=".29"
-          strokeWidth=".7"
-        >
-          <ellipse rx="85" ry="32" transform="rotate(38)" />
-          <ellipse rx="85" ry="36" transform="rotate(38)" />
-        </g>
-        <Star x={20} y={-54} size={4} />
-        <Star x={-7} y={63} size={3} />
-        {!desktop && <Star x={0} y={0} size={11} />}
-      </g>
-    </svg>
+      </svg>
+      <svg
+        className="diary-hands"
+        viewBox={viewBox}
+        fill="none"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        {(["月", "日"] as const).map((unit) => {
+          const inner = unit === "月";
+          return (
+            <g
+              key={unit}
+              transform={`translate(${center + layout[unit].radius} 0) ${desktop ? "" : "rotate(90) scale(1.4)"}`}
+            >
+              <circle r="12.3" fill="var(--workspace-background)" />
+              <circle
+                r="10.45"
+                stroke="currentColor"
+                strokeOpacity=".51"
+                strokeWidth=".66"
+                fill={paint(id, "halo")}
+              />
+              {inner && (
+                <circle
+                  r="8.34"
+                  stroke="var(--dial-pale)"
+                  opacity=".57"
+                  strokeWidth=".55"
+                />
+              )}
+              {night ? (
+                inner ? (
+                  <Moon id={id} phase={orb.fraction} radius={6.83} />
+                ) : (
+                  <NorthStar id={id} />
+                )
+              ) : (
+                <g transform="scale(.9)">
+                  <SmallSun id={id} period={inner ? orb : "noon"} />
+                </g>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+    </>
   );
 });

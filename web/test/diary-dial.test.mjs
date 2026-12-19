@@ -5,8 +5,61 @@ import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { diaryMoon, diaryPeriod } from "../src/diary-sky/calendar.ts";
 
-test("the diary dial follows current daylight in Beijing independently of the date filter", async (t) => {
+test("日出、正午、日落和夜晚按北京时间与季节轮换", () => {
+  for (const [date, snapshots] of [
+    ["2026-06-14", ["04:30", "05:30", "12:00", "19:00", "20:00"]],
+    ["2026-12-19", ["05:30", "08:00", "12:00", "16:00", "19:00"]],
+  ]) {
+    assert.deepEqual(
+      snapshots.map((time) =>
+        diaryPeriod(Date.parse(`${date}T${time}:00+08:00`)),
+      ),
+      ["night", "sunrise", "noon", "sunset", "night"],
+    );
+  }
+});
+
+test("月面按农历日逐渐盈亏，大小月和闰月初一都回到新月", () => {
+  const cycle = [
+    "2024-02-10",
+    "2024-02-14",
+    "2024-02-17",
+    "2024-02-21",
+    "2024-02-24",
+    "2024-02-28",
+    "2024-03-03",
+    "2024-03-07",
+  ].map(diaryMoon);
+  assert.deepEqual(
+    cycle.map((moon) => moon.slot),
+    [0, 1, 2, 3, 4, 5, 6, 7],
+  );
+  assert.deepEqual(
+    cycle.filter((_, i) => i % 2 === 0).map((moon) => moon.fraction),
+    [0, 0.25, 0.5, 0.75],
+  );
+  assert.match(diaryMoon("2025-07-25").label, /闰六月初一 · 新月/);
+  for (const [start, length] of [
+    ["2024-01-11", 30],
+    ["2024-02-10", 29],
+    ["2025-07-25", 29],
+  ]) {
+    let previous = -1;
+    for (let i = 0; i <= length; i++) {
+      const date = new Date(Date.parse(start) + i * 86400000)
+        .toISOString()
+        .slice(0, 10);
+      const { fraction } = diaryMoon(date);
+      if (i === 0 || i === length) assert.equal(fraction, 0, date);
+      else assert.ok(fraction > previous && fraction < 1, date);
+      previous = fraction;
+    }
+  }
+});
+
+test("表盘按当前时间切换日夜，月相跟随日盘，星图只跟随月份", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -17,8 +70,8 @@ test("the diary dial follows current daylight in Beijing independently of the da
   );
   let now;
   t.mock.method(Date, "now", () => now);
-  function render(today, filter) {
-    now = Date.parse(today + "T19:00:00+08:00");
+  function dial(today, filter, time = "19:00") {
+    now = Date.parse(`${today}T${time}:00+08:00`);
     const { document } = parseHTML(
       renderToStaticMarkup(
         createElement(DiaryDateDial, {
@@ -29,6 +82,10 @@ test("the diary dial follows current daylight in Beijing independently of the da
         }),
       ),
     );
+    return document;
+  }
+  function render(today, filter) {
+    const document = dial(today, filter);
     return {
       sky: document.querySelector("[data-sky]").getAttribute("data-sky"),
       selected: Array.from(
@@ -52,4 +109,47 @@ test("the diary dial follows current daylight in Beijing independently of the da
     selected: ["2025年6月，0 篇"],
   });
   assert.deepEqual(render("2026-06-14", null), { sky: "day", selected: [] });
+
+  const read = (filter, time) => {
+    const document = dial("2026-12-19", filter, time);
+    const image = document.querySelector('svg[role="img"]');
+    const description = image.getAttribute("aria-describedby");
+    return {
+      label: image.getAttribute("aria-label"),
+      chart: description
+        ? document.getElementById(description).textContent.split("、")
+        : [],
+      moon: document
+        .querySelector(".diary-hands > g:first-child path")
+        ?.getAttribute("d"),
+    };
+  };
+  for (const [time, name] of [
+    ["08:00", "日出"],
+    ["12:00", "正午"],
+    ["16:00", "日落"],
+  ]) {
+    const day = read("2024-02-10", time);
+    assert.equal(day.label, name);
+    assert.equal(day.chart.length, 0);
+  }
+  const start = read("2024-02-10");
+  const full = read("2024-02-24");
+  assert.match(start.label, /正月初一 · 新月/);
+  assert.match(full.label, /正月十五 · 满月/);
+  assert.notEqual(start.moon, full.moon);
+  assert.equal(start.chart.length, 4);
+  assert.deepEqual(start.chart, full.chart);
+  assert.deepEqual(start.chart, read("2024-02-29").chart);
+  assert.notDeepEqual(start.chart, read("2024-03-01").chart);
+  assert.deepEqual(read("2024-03"), read("2024-03-01"));
+  assert.deepEqual(read("2024-12").chart, read("2025-12").chart);
+  const charts = Array.from(
+    { length: 12 },
+    (_, i) => read("2024-" + String(i + 1).padStart(2, "0")).chart,
+  );
+  assert.equal(new Set(charts.flat()).size, 12);
+  for (const [i, chart] of charts.entries()) {
+    assert.deepEqual(chart.slice(1), charts[(i + 1) % 12].slice(0, 3));
+  }
 });
