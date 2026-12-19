@@ -55,10 +55,8 @@ import {
 const SkillSourceEditor = lazy(() => import("./SkillSourceEditor"));
 
 function fileHint(path: string, folder: boolean, name: string | null) {
-  if (path === MAIN)
-    return name
-      ? "修改 name 并保存后，会同步更新包内其他文本文件中的技能引用。"
-      : "填写名称 name 和用途 description，在第二个 --- 下方写技能指令。";
+  if (path === MAIN && !name)
+    return "填写名称 name 和用途 description，在第二个 --- 下方写技能指令。";
   if (folder) return "空文件夹不会保存。选择 SKILL.md 可回到根目录。";
   if (isScript(path)) return "脚本可编辑和下载，助手不会执行脚本。";
 }
