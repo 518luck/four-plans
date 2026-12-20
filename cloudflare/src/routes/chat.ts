@@ -1,7 +1,7 @@
 import { Hono } from "hono";
 import { parseAccept } from "hono/utils/accept";
 import { type ApiEnv, type DB, apiError } from "../http";
-import { downloadArtifact } from "../chatArtifacts";
+import { downloadArtifact, updateArtifact } from "../chatArtifacts";
 import { readAttachment, readImage } from "../chatAttachments";
 import {
   maxAttachmentBytes,
@@ -99,6 +99,12 @@ export const chatRoutes = new Hono<ApiEnv>();
 chatRoutes.get("/artifacts/:id/:name?", (c) =>
   downloadArtifact(c.var.db, c.req.param("id"), c.req.param("name")),
 );
+
+chatRoutes.put("/artifacts/:id/:name", async (c) => {
+  const { id, name } = c.req.param();
+  await updateArtifact(c.var.db, id, name, c.req.raw);
+  return c.body(null, 204);
+});
 
 chatRoutes.get("/sessions", async (c) => {
   return c.json(

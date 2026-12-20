@@ -1,0 +1,92 @@
+.ai-chat-main:has(.chat-files) {
+  container: file-workspace / inline-size;
+  position: relative;
+  flex-direction: row;
+}
+.ai-chat-main:has(.chat-files) .ai-chat-stage {
+  min-width: 0;
+}
+.chat-files {
+  display: flex;
+  flex-direction: column;
+  width: 52%;
+  background: var(--background);
+  border-inline-start: 1px solid var(--border);
+}
+.chat-files[data-expanded="true"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: 5;
+}
+.ai-chat-stage:has(+ .chat-files[data-expanded="true"]) {
+  visibility: hidden;
+}
+.chat-files-head,
+.chat-file-tools,
+.chat-file-formula,
+.chat-file-list {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.chat-files-head,
+.chat-file-tools,
+.chat-file-formula {
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--border);
+}
+.chat-file-formula {
+  font-size: 12px;
+  color: var(--muted);
+}
+.chat-file-formula span {
+  min-width: 3em;
+  text-align: center;
+}
+.chat-file-formula input {
+  height: 28px;
+  color: var(--foreground);
+}
+.chat-file-list {
+  flex: 1;
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+.chat-file-list [aria-pressed="true"] {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.chat-files-head button[aria-pressed] {
+  max-width: min(190px, 100%);
+  font-size: 13px;
+}
+.chat-file-body {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.chat-file-canvas {
+  flex: 1;
+  overflow: auto;
+  min-height: 0;
+  color-scheme: light;
+  background: #f2f3f5;
+  color: #202124;
+}
+@container file-workspace (width < 860px) {
+  .ai-chat-stage:has(+ .chat-files),
+  .chat-file-expand {
+    display: none;
+  }
+  .chat-files {
+    width: 100%;
+    border: 0;
+  }
+}
+.chat-file-tools .chat-file-list {
+  flex-basis: 100%;
+}

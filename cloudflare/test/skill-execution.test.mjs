@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { unzipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
 import { fixture, origin } from "./fixture.mjs";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";
 
@@ -409,4 +409,83 @@ test("standalone remote failures and incomplete or oversized replies never publi
   for (const request of requests.slice(3))
     assert.match(request.messages.at(-1).content, /无效/);
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
+});
+
+test("Word、Excel 编辑保存后单文件及 ZIP 读取新版，拒绝格式错误、只读和新增文件", async (t) => {
+  const job = run("原件", "执行单.docx");
+  job.args.outputs = ["执行单.docx", "预算.xlsx", "介绍.pptx", "手册.pdf"];
+  const { f, assistantMessage, session } = await setup(t, [activate, job]);
+  const url = "/api/chat/artifacts/" + assistantMessage.id;
+  const doc = url + "/" + encodeURIComponent("执行单.docx");
+  const sheet = url + "/" + encodeURIComponent("预算.xlsx");
+  const office = (part) =>
+    zipSync({
+      "[Content_Types].xml": Buffer.from("<Types/>"),
+      [part]: Buffer.from("<root>新版</root>"),
+    });
+  const word = office("word/document.xml");
+  const excel = office("xl/workbook.xml");
+  assert.equal(
+    (await f.mf.dispatchFetch(origin + doc, { method: "PUT", body: word }))
+      .status,
+    401,
+  );
+  for (const name of ["介绍.pptx", "手册.pdf"])
+    assert.equal(
+      (await f.send("PUT", url + "/" + encodeURIComponent(name), word)).status,
+      400,
+    );
+  assert.equal((await f.send("PUT", url + "/missing.docx", word)).status, 404);
+  assert.equal((await f.send("PUT", doc, excel)).status, 400);
+  assert.equal((await f.send("PUT", sheet, new Uint8Array([1]))).status, 400);
+  assert.equal((await f.send("PUT", doc, new Uint8Array(1048577))).status, 413);
+  assert.equal(await (await f.send("GET", doc)).text(), "原件");
+  for (const [path, bytes] of [
+    [doc, word],
+    [sheet, excel],
+  ]) {
+    const saved = await f.send("PUT", path, bytes);
+    assert.equal(saved.status, 204, await saved.text());
+    assert.deepEqual(
+      new Uint8Array(await (await f.send("GET", path)).arrayBuffer()),
+      bytes,
+    );
+  }
+  const files = unzipSync(
+    new Uint8Array(await (await f.send("GET", url)).arrayBuffer()),
+  );
+  assert.deepEqual(files["执行单.docx"], word);
+  assert.deepEqual(files["预算.xlsx"], excel);
+  await f.send("DELETE", "/api/chat/sessions/" + session.id);
+  assert.equal((await f.send("PUT", doc, word)).status, 404);
+});
+
+test("替换交付文件按同一条回复的新总量限制 6 MB，超限保留原件", async (t) => {
+  const job = run("原件", "清单.docx");
+  job.args.outputs = ["清单.docx"];
+  const {
+    f,
+    assistantMessage: { id },
+  } = await setup(t, [activate, job]);
+  const path =
+    "/api/chat/artifacts/" + id + "/" + encodeURIComponent("清单.docx");
+  const bytes = zipSync({
+    "[Content_Types].xml": Buffer.from("<Types/>"),
+    "word/document.xml": Buffer.from("<root>新版</root>"),
+  });
+  for (let i = 0; i < 6; i++) {
+    await f.db
+      .prepare("INSERT INTO ai_chat_artifacts VALUES(?,?,zeroblob(?))")
+      .bind(id, i + ".png", 1048576 - (i ? 0 : bytes.length - 1))
+      .run();
+  }
+  assert.equal((await f.send("PUT", path, bytes)).status, 413);
+  assert.equal(await (await f.send("GET", path)).text(), "原件");
+  await f.db
+    .prepare(
+      "UPDATE ai_chat_artifacts SET data=zeroblob(length(data)-1) WHERE message_id=? AND name='0.png'",
+    )
+    .bind(id)
+    .run();
+  assert.equal((await f.send("PUT", path, bytes)).status, 204);
 });

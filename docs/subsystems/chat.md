@@ -224,6 +224,8 @@ console.log(result.text);
   - [本地配置](../../cloudflare/wrangler.jsonc)仅对该服务设置 `remote: true`。Wrangler 通过[远程绑定](https://developers.cloudflare.com/workers/local-development/#remote-bindings)调用线上私有 Worker，应用和 D1 留在本机。两端共用一个执行名额和相同的超时、文件限制。
   - [镜像](../../cloudflare/Dockerfile)预装 Python 文档库、Bash、LibreOffice、Poppler、Chromium 和中文字体。生成 Word、PPT、Excel，转换 PDF 或用模板制作 PNG 都走同一套命令和文件接口。配置见[部署说明](../CLOUDFLARE.md#聊天技能沙盒)。
   - 只交付成功调用中指定的文件。每条回复最多 8 个，单文件最多 1 MB，合计不超过 6 MB。与助手回复在同一 D1 批次写入[交付文件表](../../cloudflare/migrations/0069_chat_artifacts.sql)。服务端在回复末尾附上[下载链接](../../cloudflare/src/chatArtifacts.ts)，登录后通过 `GET /api/chat/artifacts/:id/:name` 下载单个文件，省略文件名则打包为 ZIP。工具说明告知模型无需压缩脚本。同一条回复中成功交付的文件按文件名去重，达到两个时，工具结果提示模型系统会自动附加「打包下载 ZIP」链接。删除消息或会话会级联删除文件。
+  - 普通聊天[文件面板](../../web/src/chatFiles/ChatFiles.tsx)按[回复 ID、文件名和下载地址](../../web/src/chatFiles/artifacts.ts)识别交付文件。点消息链接打开同组标签，「文件」打开最近一组。仅请求选中的文件并动态导入对应 Extend Word、Excel、PowerPoint 组件或 PDF.js。窄屏覆盖对话，关闭后返回原位置。PPTX、PDF 只读，DOCX、XLSX 默认预览，点击编辑后可修改。取消时重新载入原字节，保存失败保留当前编辑器。
+  - 登录后通过 [PUT /api/chat/artifacts/:id/:name](../../cloudflare/src/routes/chat.ts) 提交 DOCX 或 XLSX 原始字节。[保存逻辑](../../cloudflare/src/chatArtifacts.ts)检查文件大小、Office 包目录与后缀，限同一条助手消息已有文件及原合计大小上限。成功后单文件和 ZIP 均读取最新内容，不保留旧版本，不改历史对话、模型上下文或同组其他文件。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
 ## 回复何时生效
@@ -312,7 +314,7 @@ console.log(result.text);
 
 在桌面与手机上打开没有技能的账号，分别从居中入口创建或导入第一个技能，检查列表页头保留三个操作，搜索无匹配时显示「没有匹配的结果」。用[技能包测试](../../cloudflare/test/skill-package.test.mjs)中的目录结构验证文件夹、ZIP 和单文件预览，切换脚本、参考资料和二进制资源，导入后从编辑器下载并比对内容。用[编辑器测试](../../web/test/skill-editor.test.mjs)核对目录分组、路径冲突、目录移动、文件大小与二进制往返。折叠目录后向其中添加文件，检查自动展开、选中和路径导航。检查深浅色下的行号、长行折行、语法高亮以及同路径替换后的内容。新建和编辑都要切换文件、保存后重新打开，检查重名和校验失败时保留草稿，取消修改或放弃草稿时不写库。改名后核对 `agents/openai.yaml`、下载的 ZIP 和 `load_skill` 读到的引用，检查相似名称及二进制内容保持不变。
 
-用[网关测试](../../cloudflare/test/skill-gateway.test.mjs)检查固定目标、鉴权头和禁止跟随重定向。用[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)验证独立生成、技能激活、检查失败重试、只检查不交付、多命令顺序、日志长度、命令格式和文件名校验、下载鉴权和级联删除。按[开发说明](../CLOUDFLARE.md#聊天技能沙盒)检查本地的远程绑定，在普通聊天中直接要求生成 Word、PPT、带公式的 Excel 和由 Word 导出的 PDF。刷新会话，逐个下载并与 ZIP 中的文件比对，打开原件检查中文排版和公式重算。再用带模板和检查脚本的写作技能验证附件读取、脚本输出与 PNG 渲染。无沙盒绑定时技能工具只提供 `load_skill`。线上连接和主机检查见[京东云沙盒](../../sandbox/README.md)。
+用[网关测试](../../cloudflare/test/skill-gateway.test.mjs)检查固定目标、鉴权头和禁止跟随重定向。用[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)验证独立生成、技能激活、检查失败重试、只检查不交付、多命令顺序、日志长度、命令格式和文件名校验、下载鉴权和级联删除。按[开发说明](../CLOUDFLARE.md#聊天技能沙盒)检查本地的远程绑定，在普通聊天中直接要求生成 Word、PPT、带公式的 Excel 和由 Word 导出的 PDF。用[文件面板测试](../../web/test/chat-files.test.mjs)检查分组、格式和外部链接。桌面及窄屏检查仅选中文件加载对应资源、PPT 和 PDF 只读、Word 改文字和 Excel 改公式后可取消或保存、保存失败可重试。刷新会话，逐个下载并与 ZIP 中的文件比对，打开原件检查中文排版和公式重算。再用带模板和检查脚本的写作技能验证附件读取、脚本输出与 PNG 渲染。无沙盒绑定时技能工具只提供 `load_skill`。线上连接和主机检查见[京东云沙盒](../../sandbox/README.md)。
 
 打开「技能 → 技能市场」，检查来源切换、榜单、分类、加载更多、中文搜索、单个来源限流重试、GitHub 仓库及文件链接。预览返回后核对搜索词，导入后停用并再次导入同名技能，刷新后应保持停用。用[市场列表测试](../../web/test/skill-market.test.mjs)、[前端请求测试](../../web/test/ai-chat.test.mjs)、[ClawHub 测试](../../cloudflare/test/clawhub.test.mjs)和[其他来源测试](../../cloudflare/test/skill-market.test.mjs)验证来源区分、分页、登录、只读预览、限流和无效内容。
 

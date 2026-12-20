@@ -1,4 +1,9 @@
-import { zipSync } from "fflate";
+import { unzipSync, zipSync } from "fflate";
+import {
+  AI_CHAT_SKILL_FILE_MAX_BYTES,
+  SKILL_PACKAGE_MAX_BYTES,
+} from "../../shared/contracts";
+import { readBoundedBytes } from "./auth";
 import type { DB } from "./http";
 import { HttpError } from "./domain";
 
@@ -55,4 +60,53 @@ export async function downloadArtifact(db: DB, id: string, name?: string) {
       "Content-Security-Policy": "sandbox",
     },
   });
+}
+
+export async function updateArtifact(
+  db: DB,
+  id: string,
+  name: string,
+  request: Request,
+) {
+  const part = /\.docx$/i.test(name)
+    ? "word/document.xml"
+    : /\.xlsx$/i.test(name)
+      ? "xl/workbook.xml"
+      : null;
+  if (!part) throw new HttpError(400, "只支持保存 Word 和 Excel 文件");
+  const bytes = await readBoundedBytes(request, AI_CHAT_SKILL_FILE_MAX_BYTES);
+  // Inspect the package directory without decompressing the document.
+  const required = new Set(["[Content_Types].xml", part]);
+  try {
+    unzipSync(bytes, {
+      filter(entry) {
+        if (entry.originalSize) required.delete(entry.name);
+        return false;
+      },
+    });
+  } catch {
+    throw new HttpError(400, "文件损坏，无法保存");
+  }
+  if (required.size) throw new HttpError(400, "文件格式与原文件不符");
+  const result = await db
+    .prepare(
+      `UPDATE ai_chat_artifacts SET data=?1
+     WHERE message_id=?2 AND name=?3 AND EXISTS (
+       SELECT 1 FROM ai_chat_messages m JOIN ai_chat_sessions s ON s.id=m.session_id
+       WHERE m.id=?2 AND s.user_id=1 AND m.role='assistant'
+     ) AND (
+       SELECT coalesce(sum(length(data)),0) FROM ai_chat_artifacts
+       WHERE message_id=?2 AND name<>?3
+     ) <= ?4`,
+    )
+    .bind(bytes, id, name, SKILL_PACKAGE_MAX_BYTES - bytes.length)
+    .run();
+  if (!result.meta.changes) {
+    const file = await db
+      .prepare("SELECT 1 FROM ai_chat_artifacts WHERE message_id=? AND name=?")
+      .bind(id, name)
+      .first();
+    if (!file) throw new HttpError(404, "文件不存在或会话已删除", "not_found");
+    throw new HttpError(413, "每条回复的文件合计不能超过 6 MB");
+  }
 }

@@ -1,5 +1,6 @@
 import WorkspaceContent from "./WorkspaceContent";
 import type { ChatFile } from "../../shared/chatAttachments.mts";
+import { useChatFiles } from "./chatFiles/ChatFiles";
 import { ChatTurnNavigator } from "./ChatTurnNavigator";
 import { ChatAttachments } from "./ChatAttachments";
 import { beijingDate } from "../../shared/planDates.mts";
@@ -509,6 +510,7 @@ export default function AiChatPage({
   const messages =
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
+  const chatFiles = useChatFiles(messages, onUnauthorized);
   const explicitBinding =
     session || (newOptions.providerId ? newOptions : null);
   const models = useChatModels(
@@ -1275,7 +1277,7 @@ export default function AiChatPage({
                   className="ai-chat-history-title"
                   title={title}
                   aria-current={active && currentId === id ? "true" : undefined}
-                  disabled={Boolean(pendingSend) || saving}
+                  disabled={Boolean(pendingSend) || saving || chatFiles.editing}
                   onClick={() => void openSession(id)}
                 >
                   {title}
@@ -1283,7 +1285,7 @@ export default function AiChatPage({
                 <ChatHistoryActions
                   title={title}
                   pinned={pinned}
-                  disabled={busy}
+                  disabled={busy || chatFiles.editing}
                   onPin={() => {
                     setHistoryAction({ id, kind: "pin" });
                     void saveSession(id, { pinned: !pinned });
@@ -1394,6 +1396,7 @@ export default function AiChatPage({
             </TabsList>
           </Tabs>
         )}
+        {section === "chat" && chatFiles.toggle}
         {section === "mascot" && (
           <MascotChatProfile
             name={mascotName}
@@ -1414,7 +1417,7 @@ export default function AiChatPage({
         <div className="ai-chat-sidebar-top">
           <SidebarTopAction
             icon={SquarePen}
-            disabled={Boolean(pendingSend) || saving}
+            disabled={Boolean(pendingSend) || saving || chatFiles.editing}
             onClick={newChat}
           >
             新聊天
@@ -1445,6 +1448,7 @@ export default function AiChatPage({
                     type="button"
                     className="ai-chat-sidebar-entry"
                     aria-current={section === id ? "page" : undefined}
+                    disabled={chatFiles.editing}
                     onClick={() => openSection(id)}
                   >
                     {pageLabel[id]}
@@ -1460,6 +1464,7 @@ export default function AiChatPage({
             type="button"
             className="ai-chat-sidebar-entry"
             aria-current={section === "more" ? "page" : undefined}
+            disabled={chatFiles.editing}
             onClick={() => openSection("more")}
           >
             <Ellipsis size={16} aria-hidden="true" /> 更多
@@ -1557,6 +1562,7 @@ export default function AiChatPage({
         )}
         <div
           hidden={!inConversation}
+          onClick={space === "chat" ? chatFiles.onClick : undefined}
           data-trajectory={traceVisible || undefined}
           className={isEmpty ? "ai-chat-stage is-empty" : "ai-chat-stage"}
         >
@@ -1893,6 +1899,7 @@ export default function AiChatPage({
             </form>
           </div>
         </div>
+        {section === "chat" && chatFiles.panel}
       </div>
     </section>
   );
