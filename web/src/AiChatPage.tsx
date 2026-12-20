@@ -200,6 +200,38 @@ function useLineGrowth(additions?: ReplyFrame["additions"]) {
 const noSubscription = () => () => {};
 const noCalls = () => undefined;
 
+function ChatProgress({
+  trace,
+  startedAt,
+  stopping,
+}: {
+  trace: TraceStream;
+  startedAt: number;
+  stopping: boolean;
+}) {
+  const activity = useSyncExternalStore(trace.subscribe, trace.activity);
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    const tick = () =>
+      setElapsed(Math.floor((performance.now() - startedAt) / 1000));
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    return () => window.clearInterval(timer);
+  }, [startedAt]);
+  return (
+    <div className="ai-chat-notice ai-chat-progress">
+      <Spinner aria-hidden="true" />
+      <span className="truncate" role="status">
+        {stopping ? "正在停止" : activity || "正在完成请求"}
+      </span>
+      <span className="shrink-0 tabular-nums" role="timer">
+        已用 {elapsed >= 60 && Math.floor(elapsed / 60) + " 分 "}
+        {elapsed % 60} 秒
+      </span>
+    </div>
+  );
+}
+
 function AssistantReply({
   viewport,
   reply,
@@ -268,8 +300,7 @@ function AssistantReply({
             onOpenChange={setExpanded}
           >
             <CollapsibleTrigger>
-              {thinkingNow && <Spinner />}
-              {thinkingNow ? "正在思考…" : "思考过程"}
+              思考过程
               <ChevronDown />
             </CollapsibleTrigger>
             <CollapsibleContent ref={panel}>
@@ -279,7 +310,7 @@ function AssistantReply({
             </CollapsibleContent>
           </Collapsible>
         )}
-        {(frame.text || calls || !thought.text) && (
+        {(frame.text || calls || (!trace && !thought.text)) && (
           <Bubble variant="ghost" className="w-full">
             <BubbleContent
               ref={replyBody}
@@ -396,6 +427,7 @@ export default function AiChatPage({
     content: string;
     files: ChatFile[];
     id: string;
+    startedAt: number;
     reply: ReturnType<typeof createChatStream>;
   } | null>(null);
   const pending = pendingSend?.space === space ? pendingSend : null;
@@ -787,7 +819,14 @@ export default function AiChatPage({
     });
     if (space === "chat") trace.start(request.id, content);
     const reply = createChatStream();
-    setPendingSend({ space, content, files, id: request.id, reply });
+    setPendingSend({
+      space,
+      content,
+      files,
+      id: request.id,
+      reply,
+      startedAt: performance.now(),
+    });
     try {
       const result = await sendAiChatMessage(
         {
@@ -1657,6 +1696,13 @@ export default function AiChatPage({
               <p className="ai-chat-notice" role="status">
                 正在听写…
               </p>
+            )}
+            {pending && space === "chat" && (
+              <ChatProgress
+                trace={trace}
+                startedAt={pending.startedAt}
+                stopping={stopping}
+              />
             )}
             <form
               className="chat-bar ai-chat-composer"

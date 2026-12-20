@@ -1616,6 +1616,16 @@
   color: var(--secondary);
 }
 
+.ai-chat-progress {
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.ai-chat-progress [role="timer"] {
+  margin-inline-start: auto;
+}
+
 .ai-chat-link {
   display: inline;
   padding: 0;

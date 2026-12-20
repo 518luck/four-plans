@@ -415,3 +415,48 @@ test("标题独立占用模型时间线，支持搜索输入及失败原因", ()
   assert.match(searchable(cell), /四格计划附件功能/);
   assert.match(searchable(cell), /generate_title/);
 });
+
+test("输入栏按实时事件切换阶段，跨工具轮次且结束后清空", () => {
+  const trace = createTraceStream();
+  let seq = 0;
+  const send = (id, kind, extra = {}) =>
+    trace.receive({
+      runId: "one",
+      seq: ++seq,
+      record: record(id, kind, 0, undefined, {
+        state: "running",
+        text: "",
+        ...extra,
+      }),
+    });
+  trace.start("one", "读书会");
+  assert.equal(trace.activity(), "正在发送");
+  send("m", "message");
+  assert.equal(trace.activity(), "等待模型响应");
+  trace.receive({
+    runId: "one",
+    seq: ++seq,
+    id: "m",
+    thinkingDelta: "长".repeat(25000),
+  });
+  assert.equal(trace.activity(), "正在思考");
+  send("m", "message", { preparingTool: true });
+  assert.equal(trace.activity(), "正在准备工具调用");
+  send("m", "message", { state: "complete" });
+  send("a", "tool", { toolName: "run_skill" });
+  send("b", "tool", { toolName: "read" });
+  send("b", "tool", { state: "complete" });
+  assert.equal(trace.activity(), "正在运行技能");
+  send("a", "tool", { state: "complete" });
+  send("c", "compacted");
+  assert.equal(trace.activity(), "正在压缩上下文");
+  send("c", "compacted", { state: "complete" });
+  send("next", "message");
+  trace.append("预算");
+  assert.equal(trace.activity(), "正在生成回复");
+  send("next", "message", { state: "complete" });
+  send("t", "generate_title");
+  assert.equal(trace.activity(), "正在生成标题");
+  trace.finish("one", "interrupted");
+  assert.equal(trace.activity(), "");
+});

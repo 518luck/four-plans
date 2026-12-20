@@ -133,19 +133,14 @@ export function createTrajectory(
   function thinking(delta: string) {
     if (!current || !delta) return;
     current.firstTokenAt ??= Date.now();
-    const chunk = delta.slice(
-      0,
-      Math.max(0, 24000 - (current.thinking?.length ?? 0)),
-    );
-    if (!chunk) return;
     if (!current.thinking) publish(current);
-    current.thinking = (current.thinking ?? "") + chunk;
+    current.thinking = (current.thinking ?? "") + delta;
     emit?.({
       type: "trajectory",
       runId: id,
       seq: ++seq,
       id: current.id,
-      thinkingDelta: chunk,
+      thinkingDelta: delta,
     });
   }
 
@@ -157,18 +152,17 @@ export function createTrajectory(
         const block = u.partial.content[u.contentIndex];
         if (block?.type === "thinking" && !block.redacted) thinking(u.delta);
       }
-      const part =
-        u.type === "toolcall_start"
-          ? u.partial.content[u.contentIndex]
-          : undefined;
-      if (
-        ((u.type === "text_delta" || u.type === "toolcall_delta") && u.delta) ||
-        (u.type === "toolcall_start" && part?.type === "toolCall" && part.name)
+      if (u.type === "toolcall_start") {
+        current.firstTokenAt ??= Date.now();
+        // Only the live frame needs this phase. Never stream partial arguments.
+        publish({ ...current, preparingTool: true });
+      } else if (
+        (u.type === "text_delta" || u.type === "toolcall_delta") &&
+        u.delta &&
+        current.firstTokenAt === undefined
       ) {
-        if (current.firstTokenAt === undefined) {
-          current.firstTokenAt = Date.now();
-          publish(current);
-        }
+        current.firstTokenAt = Date.now();
+        publish(current);
       }
       if (u.type === "text_delta") current.text += u.delta;
     }
@@ -188,7 +182,7 @@ export function createTrajectory(
           b.type === "thinking" && !b.redacted ? [b.thinking] : [],
         )
         .join("\n");
-      if (thought) current.thinking = limited(thought);
+      if (thought) current.thinking = thought;
       if (usage?.totalTokens) {
         const { input, output, cacheRead, cacheWrite, totalTokens, reasoning } =
           usage;

@@ -110,6 +110,7 @@ test("Pi records parallel calls once, streams before text and replays the same s
     assistantMessage.content,
   );
   const trace = frames.filter((e) => e.type === "trajectory");
+  assert.ok(trace.some((frame) => frame.record.preparingTool));
   const records = new Map();
   for (const [i, frame] of trace.entries()) {
     assert.equal(frame.seq, i + 1);
@@ -192,6 +193,41 @@ test("Pi records parallel calls once, streams before text and replays the same s
     0,
   );
   assert.equal((await f.send("GET", url + "/trajectory")).status, 404);
+});
+
+test("公开思考超过 24000 字符后仍持续推送并可完整回看", async (t) => {
+  const chunks = ["思".repeat(24000), "仍在继续", "结束"];
+  const thought = chunks.join("");
+  const f = await setup(
+    t,
+    async () =>
+      new Response(
+        [
+          ...chunks.map((reasoning_content) => ({ reasoning_content })),
+          { content: "回答" },
+        ]
+          .map(
+            (delta) =>
+              "data: " + JSON.stringify({ choices: [{ delta }] }) + "\n\n",
+          )
+          .join("") + "data: [DONE]\n\n",
+        { headers: { "Content-Type": "text/event-stream" } },
+      ),
+  );
+  const frames = await events(
+    await f.send("POST", send, { ...input, includeContext: false }, stream),
+  );
+  const live = frames.map((frame) => frame.thinkingDelta).join("");
+  assert.equal(live.length, thought.length);
+  assert.equal(live, thought);
+  const { session, assistantMessage } = frames.at(-1).result;
+  assert.equal(assistantMessage.thinking, thought);
+  const detail = await (await f.send("GET", path(session.id))).json();
+  assert.equal(detail.messages[1].thinking, thought);
+  const { runs } = await (
+    await f.send("GET", path(session.id) + "/trajectory")
+  ).json();
+  assert.equal(runs[0].records.at(-1).thinking, thought);
 });
 
 test("text-only stream separates reported thinking from chat and keeps failed sends out of messages", async (t) => {

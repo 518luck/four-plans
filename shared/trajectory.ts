@@ -27,6 +27,7 @@ export interface TraceRecord {
   usage?: ChatTokenCounts & { reasoning?: number };
   error?: string;
   thinking?: string;
+  preparingTool?: boolean;
   callId?: string;
   parentCallId?: string;
   toolName?: string;
