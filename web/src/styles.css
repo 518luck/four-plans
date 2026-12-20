@@ -944,6 +944,9 @@ summary {
   margin-inline: auto;
   padding: 20px var(--workspace-gutter) max(20px, env(safe-area-inset-bottom));
 }
+.workspace-content:has(> .personal-diary-wrap:not([hidden])) {
+  max-width: none;
+}
 .workspace-content > * {
   flex-shrink: 0;
 }
