@@ -537,6 +537,38 @@ test("a tool preamble alone cannot complete a streamed or JSON send", async (t) 
   );
 });
 
+test("exhausting the output budget before a tool call explains why the reply is empty", async (t) => {
+  const f = await fixture(t, {
+    outboundService: async () => {
+      const chunk = {
+        id: "reply",
+        model,
+        choices: [
+          {
+            index: 0,
+            delta: { reasoning_content: "准备生成文档" },
+            finish_reason: "length",
+          },
+        ],
+      };
+      return new Response(
+        `data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`,
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  await setup(f);
+  const error = await json(
+    f,
+    "POST",
+    sendPath,
+    { ...binding, content: "生成文档" },
+    400,
+  );
+  assert.equal(error.code, "ai_empty");
+  assert.match(error.error, /输出上限/);
+});
+
 test("a local skill setup failure prevents MCP discovery and model requests", async (t) => {
   const outgoing = [];
   const f = await fixture(t, {

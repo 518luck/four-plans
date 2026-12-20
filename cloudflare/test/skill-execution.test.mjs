@@ -7,7 +7,7 @@ import { completion, disableChatTitles } from "./chat-fixture.mjs";
 
 // Keep the production Worker, Pi loop, D1 and download routes. Replace only the
 // external model and Docker execution boundary for the Miniflare regression.
-async function setup(t, steps, frontmatter = "") {
+async function setup(t, steps, { frontmatter = "", install = true } = {}) {
   const requests = [];
   const f = await fixture(t, {
     script:
@@ -19,9 +19,16 @@ async function setup(t, steps, frontmatter = "") {
     import { DurableObject as BaseBox } from "cloudflare:workers";
     export class Box extends BaseBox {
       async run(pack,job) {
-        if(!pack.files.some(f=>f.path===job.scripts[0].path))throw Error("missing script");
-        if(job.files[0].content==="short")return {error:"篇幅不足",log:[],output:[]};
-        return {output:job.outputs.map(name=>({name,data:new TextEncoder().encode(name.endsWith(".md")?job.files[0].content:"png")})),log:["检查通过"]};
+        if (job.name) {
+          if (!pack.files.some(f => f.path === job.commands[0][1])) throw Error("missing script");
+        } else if (pack) {
+          throw Error("standalone command received a skill package");
+        }
+        if (job.files?.[0].content === "short") return {error:"篇幅不足",log:[],output:[]};
+        const output = job.outputs.map(name => ({
+          name, data:new TextEncoder().encode(job.files?.find(f => f.name===name)?.content ?? name)
+        }));
+        return {output, log:["检查通过", JSON.stringify(job.commands)]};
       }
     }`,
     durableObjects: { SKILL_SANDBOX: "Box" },
@@ -44,11 +51,13 @@ async function setup(t, steps, frontmatter = "") {
     defaultModel: model,
   });
   assert.equal(provider.status, 200);
-  const saved = await f.send("PUT", "/api/chat/skills", {
-    markdown: `---\nname: author\ndescription: 写文章\n${frontmatter}---\n写成稿后校验。`,
-    files: [{ path: "scripts/check.py", base64: btoa("print(1)") }],
-  });
-  assert.ok(saved.ok);
+  if (install) {
+    const saved = await f.send("PUT", "/api/chat/skills", {
+      markdown: `---\nname: author\ndescription: 写文章\n${frontmatter}---\n写成稿后校验。`,
+      files: [{ path: "scripts/check.py", base64: btoa("print(1)") }],
+    });
+    assert.ok(saved.ok);
+  }
   const reply = await f.send("POST", "/api/chat/send", {
     providerId: "fixture",
     model,
@@ -65,7 +74,7 @@ function run(content, name = "文章.md") {
     args: {
       name: "author",
       files: [{ name, content }],
-      scripts: [{ path: "scripts/check.py", args: [name] }],
+      commands: [["python3", "scripts/check.py", name]],
       outputs: [name, "cover.png"],
     },
   };
@@ -76,7 +85,7 @@ test("skill results are downloadable after a failed check and repair, and cascad
     run("short"),
     run("正文"),
   ]);
-  assert.equal(requests[0].max_tokens, 8192);
+  assert.equal(requests[0].max_tokens, 32_768);
   const tool = requests[0].tools.find((t) => t.function.name === "run_skill");
   assert.match(tool.function.description, /自动.*打包下载 ZIP/);
   assert.match(tool.function.description, /无需.*压缩脚本/);
@@ -95,7 +104,7 @@ test("skill results are downloadable after a failed check and repair, and cascad
   assert.equal(zip.headers.get("Content-Type"), "application/zip");
   const entries = unzipSync(new Uint8Array(await zip.arrayBuffer()));
   assert.equal(new TextDecoder().decode(entries["文章.md"]), "正文");
-  assert.equal(new TextDecoder().decode(entries["cover.png"]), "png");
+  assert.equal(new TextDecoder().decode(entries["cover.png"]), "cover.png");
   assert.equal((await f.send("GET", url + "/missing")).status, 404);
   assert.equal(
     (await f.send("DELETE", "/api/chat/sessions/" + session.id)).status,
@@ -145,15 +154,76 @@ test("skill execution requires activation, rejects traversal and never publishes
   );
 });
 
-test("the model must supply a .png filename before a render can start", async (t) => {
-  const badCover = run("正文");
-  badCover.args.render = {
-    template: "assets/cover.html",
-    replacements: [],
-    name: "cover",
-  };
-  const { requests, assistantMessage } = await setup(t, [activate, badCover]);
-  assert.match(requests[2].messages.at(-1).content, /Validation failed/);
+test("without installed skills a standalone job can generate and convert files, then deliver all results", async (t) => {
+  const outputs = ["方案.docx", "汇报.pptx", "清单.xlsx", "方案.pdf"];
+  const commands = [
+    ["python3", "build.py"],
+    ["libreoffice", "--headless", "--convert-to", "pdf", outputs[0]],
+  ];
+  const { requests, assistantMessage, f } = await setup(
+    t,
+    [
+      {
+        name: "run_skill",
+        args: {
+          files: [{ name: "build.py", content: "print('example')" }],
+          commands,
+          outputs,
+        },
+      },
+    ],
+    { install: false },
+  );
+  const names = requests[0].tools.map((t) => t.function.name);
+  assert.ok(names.includes("run_skill"));
+  assert.ok(!names.includes("load_skill"));
+  assert.ok(
+    requests[1].messages.at(-1).content.includes(JSON.stringify(commands)),
+  );
+  const url = "/api/chat/artifacts/" + assistantMessage.id;
+  const zip = await f.send("GET", url);
+  const entries = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+  assert.deepEqual(Object.keys(entries).sort(), outputs.slice().sort());
+  for (const name of outputs) {
+    assert.ok(
+      assistantMessage.content.includes(url + "/" + encodeURIComponent(name)),
+    );
+    const file = await f.send("GET", url + "/" + encodeURIComponent(name));
+    assert.equal(await file.text(), name);
+  }
+});
+
+test("a check without outputs returns the command log and creates no download", async (t) => {
+  const { requests, assistantMessage } = await setup(t, [
+    {
+      name: "run_skill",
+      args: { name: "", commands: [["python3", "--version"]], outputs: [] },
+    },
+  ]);
+  assert.match(requests[1].messages.at(-1).content, /检查通过/);
+  assert.doesNotMatch(requests[1].messages.at(-1).content, /已生成/);
+  assert.doesNotMatch(assistantMessage.content, /artifacts/);
+});
+
+test("invalid command arrays and unsafe output paths cannot reach the sandbox", async (t) => {
+  const { requests, assistantMessage } = await setup(t, [
+    { name: "run_skill", args: { commands: [[]], outputs: ["ok.txt"] } },
+    {
+      name: "run_skill",
+      args: { commands: [["python3", "build.py"]], outputs: ["../report.pdf"] },
+    },
+    {
+      name: "run_skill",
+      args: {
+        commands: [["python3", "build.py"]],
+        outputs: ["重复.docx", "重复.docx"],
+      },
+    },
+    { name: "run_skill", args: { outputs: [] } },
+  ]);
+  for (const request of requests.slice(1, 4))
+    assert.match(request.messages.at(-1).content, /Validation failed/);
+  assert.match(requests[4].messages.at(-1).content, /请提供/);
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
 });
 
@@ -161,7 +231,7 @@ test("a skill can opt out of model activation and execution", async (t) => {
   const { requests, assistantMessage } = await setup(
     t,
     [activate, run("正文")],
-    "disable-model-invocation: true\n",
+    { frontmatter: "disable-model-invocation: true\n" },
   );
   assert.match(requests[1].messages.at(-1).content, /禁止模型自主调用/);
   assert.match(requests[2].messages.at(-1).content, /请先用 load_skill/);

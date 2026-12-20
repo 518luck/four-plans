@@ -9,7 +9,10 @@ import {
   type ImageContent,
   type Model,
 } from "@earendil-works/pi-ai";
-import type { ChatTokenCounts } from "../../shared/contracts";
+import {
+  AI_CHAT_SANDBOX_TIMEOUT_MS,
+  type ChatTokenCounts,
+} from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { assistantMessage, runAgent, type TextMessage } from "./agent/loop";
 import { chatTimeout, createChatStreams } from "./chatStreams";
@@ -82,8 +85,8 @@ export function createChatModel(
   trajectory?: ChatTrajectory,
   sandboxEnabled = false,
 ) {
-  // A single tool call can contain the entire manuscript and cover copy.
-  const replyTokens = sandboxEnabled ? 8192 : defaultReplyTokens;
+  // Reasoning and the entire file-generation script share one output budget.
+  const replyTokens = sandboxEnabled ? 32_768 : defaultReplyTokens;
   const limits = chatModelLimits(provider, modelId, replyTokens);
   const reasoningEffort = getReasoningOptions(
     provider.protocol,
@@ -198,7 +201,9 @@ export function createChatModel(
       Boolean(onDelta),
       trajectory?.thinking,
     );
-    const timeout = AbortSignal.timeout(canRunSkills ? 180_000 : chatTimeout);
+    const timeout = AbortSignal.timeout(
+      canRunSkills ? AI_CHAT_SANDBOX_TIMEOUT_MS : chatTimeout,
+    );
     const toolRunSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let attemptedRecovery = false;
     const run = (withTools: boolean) =>
@@ -273,6 +278,12 @@ export function createChatModel(
     )
       throw new HttpError(400, "模型未返回有效文本", "ai_empty");
     let text = result.text.trim();
+    if (!text && reply.stopReason === "length")
+      throw new HttpError(
+        400,
+        "模型已达到输出上限，未能完成回复。请降低思考强度或拆分请求",
+        "ai_empty",
+      );
     if (!text) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
     if (reply.stopReason === "length") {
       const notice = "\n\n（已达到输出上限，回复可能不完整。）";

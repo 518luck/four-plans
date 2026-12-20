@@ -230,7 +230,7 @@ export async function prepareChatSkills(
   const guide =
     "以下是可用的 Agent Skills。根据名称和描述判断是否适用。先用 load_skill 读取指令，再按需用 path 读取包内资源。技能声明不授予额外工具权限。" +
     (execution
-      ? "执行能力以本轮工具为准，技能内的环境说明可能已过时。如有 run_skill，用户要文件、配图或检查时用它执行，按结果修正。系统自动附加下载链接，不要虚构链接。"
+      ? "执行能力以本轮工具为准，技能内的环境说明可能已过时。如有 run_skill，用户要求交付文件时用它实际生成。没有匹配的技能也可直接调用，省略 name。只报告成功交付的文件，系统自动附加下载链接。"
       : "脚本只读，不能执行。");
   const catalog: AiChatSkillMetadata[] = [];
   const limits = toolReadLimits(inputBudget);
@@ -246,7 +246,6 @@ export async function prepareChatSkills(
     catalog.push(skill);
     remaining -= size;
   }
-  if (!catalog.length) return { tools: [] };
 
   const available = new Set(catalog.map(({ name }) => name));
   const active = new Map<string, Awaited<ReturnType<typeof activate>>>();
@@ -311,7 +310,7 @@ export async function prepareChatSkills(
       };
     },
   };
-  const tools = [tool];
+  const tools: AgentTool[] = catalog.length ? [tool] : [];
   if (execution)
     tools.push(
       runSkillTool(execution, async (name) => {
@@ -321,7 +320,12 @@ export async function prepareChatSkills(
         return skill.pack;
       }),
     );
-  return { tools, toolPrompt: `${guide}\n${JSON.stringify(catalog)}` };
+  return {
+    tools,
+    toolPrompt: catalog.length
+      ? `${guide}\n${JSON.stringify(catalog)}`
+      : undefined,
+  };
 }
 
 async function requireEnabled(db: DB, name: string) {

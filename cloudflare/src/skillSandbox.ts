@@ -12,47 +12,40 @@ export type SkillExecution = {
   artifacts: Artifact[];
 };
 
-const stem = "^[\\p{L}\\p{N}_-][\\p{L}\\p{N}_.-]{0,99}";
 const filename = str({
-  pattern: stem + "$",
-  description: "工作目录下的文件名，不能含路径",
+  pattern: "^[\\p{L}\\p{N}_-][\\p{L}\\p{N}_.-]{0,99}$",
+  description: "工作目录内的文件名，不带路径或空格",
 });
 const runParameters = obj({
-  name: str({ description: "已读取的技能名" }),
+  name: opt(
+    str({
+      description:
+        "如需挂载已用 load_skill 读取的技能包，填写技能名。独立生成文件时省略或留空。",
+    }),
+  ),
   files: opt(
     arr(
-      obj({ name: filename, content: str({ description: "写入的完整文本" }) }),
+      obj({
+        name: filename,
+        content: str({
+          description: "写入的完整 UTF-8 文本，可包含临时 Python 或 Bash 脚本",
+        }),
+      }),
       { maxItems: 8 },
     ),
   ),
-  scripts: opt(
-    arr(
-      obj({
-        path: str({ description: "技能包内 scripts/ 下的 .py 或 .sh 文件" }),
-        args: arr(str(), { maxItems: 32 }),
-      }),
-      { maxItems: 6 },
-    ),
-  ),
-  render: opt(
-    obj({
-      template: str({ description: "技能包内 HTML 模板相对路径" }),
-      replacements: arr(obj({ from: str({ minLength: 1 }), to: str() }), {
-        maxItems: 64,
-      }),
-      name: str({
-        pattern: stem + "\\.png$",
-        maxLength: 100,
-        description:
-          "新的 PNG 文件名，含 .png 后缀，如 cover.png。不要在 files 里创建此文件。",
-      }),
+  commands: opt(
+    arr(arr(str(), { minItems: 1, maxItems: 64 }), {
+      maxItems: 8,
+      description:
+        '依次执行的命令，每条是程序名与参数的数组。例如 [["python3","build.py"],["libreoffice","--headless","--convert-to","pdf","report.docx"]]。',
     }),
   ),
   outputs: arr(filename, {
-    minItems: 1,
     maxItems: 8,
     uniqueItems: true,
-    description: "交付的文件名，包括写入的正文、渲染的 PNG 或脚本生成的文件",
+    description:
+      "仅列出需要交付的文件名。单个最多 1 MB，合计 6 MB。只做检查时传 []。",
   }),
 });
 export type SkillJob = Static<typeof runParameters>;
@@ -63,19 +56,24 @@ export function runSkillTool(
 ): AgentTool<typeof runParameters> {
   return {
     name: "run_skill",
-    label: "运行技能",
+    label: "运行技能与生成文件",
     description:
-      "在全新离线 Linux 沙盒中完成一次交付。工作目录是技能根目录。files 写入文稿等文本，scripts 按顺序运行包内脚本，args 为独立命令行参数。render 按顺序替换模板原文，渲染 1440×810 PNG。outputs 列出要下载的文件名。失败请修正后重传，调用间不共享文件。" +
+      "在独立、断网的 Linux 沙盒执行脚本和生成可下载文件，无需安装技能。每次都是全新的 /workspace，可选技能包解压在此。先写 files，再运行 commands，最后读取 outputs。" +
+      "用 Python 3 编写并执行生成脚本，已装 python-docx、python-pptx、openpyxl、XlsxWriter、Pillow 和中文字体 Noto Sans CJK SC。可用 Bash、LibreOffice 无界面转换和 chromium-headless-shell --no-sandbox --disable-dev-shm-usage 渲染 HTML。" +
+      "按真实格式生成并核对结果。可用 pdfinfo 检查 PDF 页数、pdftotext 检查内容。失败后修正并重传所需内容。" +
       "同一条回复中成功交付两个或更多不同名的文件时，系统自动附加「打包下载 ZIP」链接。打包时只需在 outputs 列出各原文件，无需压缩脚本。不要因技能包缺少脚本而声称无法打包，也不要编造链接。",
     parameters: runParameters,
     executionMode: "sequential",
     execute: async (_id, job, signal) => {
-      const pack = await getActivePackage(job.name);
+      if (!job.commands?.length && !job.outputs.length)
+        throw Error("请提供要执行的命令或要交付的文件");
+      const pack = job.name ? await getActivePackage(job.name) : undefined;
       signal?.throwIfAborted();
       const box = execution.sandbox.getByName(crypto.randomUUID());
       const result = await box.run(pack, job);
       signal?.throwIfAborted();
-      if (result.error) throw Error([...result.log, result.error].join("\n"));
+      if ("error" in result)
+        throw Error([...result.log, result.error].join("\n"));
       const merged = new Map(execution.artifacts.map((f) => [f.name, f]));
       for (const file of result.output) merged.set(file.name, file);
       const all = [...merged.values()];
@@ -85,19 +83,18 @@ export function runSkillTool(
       )
         throw Error("每条回复最多交付 8 个文件、合计 6 MB");
       execution.artifacts.splice(0, execution.artifacts.length, ...all);
+      const log = [...result.log];
+      if (result.output.length)
+        log.push(
+          "已生成，系统将附上下载链接：" +
+            result.output.map((f) => f.name).join("、"),
+        );
+      if (all.length > 1)
+        log.push(
+          "本条回复将自动附上「打包下载 ZIP」链接，用户可一键下载全部文件。",
+        );
       return {
-        content: [
-          {
-            type: "text",
-            text:
-              result.log.join("\n") +
-              "\n已生成，系统将附上下载链接：" +
-              all.map((f) => f.name).join("、") +
-              (all.length > 1
-                ? "\n本条回复将自动附上「打包下载 ZIP」链接，用户可一键下载全部文件。"
-                : ""),
-          },
-        ],
+        content: [{ type: "text", text: log.join("\n") || "执行成功" }],
         details: undefined,
       };
     },

@@ -156,7 +156,7 @@ console.log(result.text);
 
 扩展按需返回 `system`、`context`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。`system` 是必要指令，`context` 的 `text` 会按剩余空间裁剪，再用 JSON 引用并附上 `instruction`。`transformHistory` 接收和返回 `{ history, summary }`，同时用于压缩和生成回复。只有该来源至少一个工具进入请求时才附带一次对应说明。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
 
-[Pi 1.10.0 的 `runAgentLoop`](https://github.com/earendil-works/pi/blob/v1.10.0/packages/agent/src/agent-loop.ts) 将整批工具结果交回模型，直到模型给出不含工具请求的回复。每条消息的串行、并行调用均不设固定总次数。有工具时，[供应商流](../../cloudflare/src/chatStreams.ts)保持 `toolChoice: "auto"`。[模型请求](../../cloudflare/src/chatModel.ts)和工具执行共用用户取消信号。工具轮默认限时 45 秒，提供 `run_skill` 时延长至 180 秒，单次输出预算从 2,048 提升到 8,192 Token，以容纳正文和模板参数。仍受模型输出上限、上下文窗口和每批结果预算限制。各工具的权限和写入限制独立生效。
+[Pi 1.10.0 的 `runAgentLoop`](https://github.com/earendil-works/pi/blob/v1.10.0/packages/agent/src/agent-loop.ts) 将整批工具结果交回模型，直到模型给出不含工具请求的回复。每条消息的串行、并行调用均不设固定总次数。有工具时，[供应商流](../../cloudflare/src/chatStreams.ts)保持 `toolChoice: "auto"`。[模型请求](../../cloudflare/src/chatModel.ts)和工具执行共用用户取消信号。工具轮默认限时 45 秒，提供 `run_skill` 时延长至 180 秒，单次输出预算从 2,048 提升到 32,768 Token，供模型思考、脚本和输入数据共用。仍受模型输出上限、上下文窗口和每批结果预算限制。达到输出上限且未生成正文时，提示降低思考强度或拆分请求。[网页](../../web/src/api.ts)在普通聊天中按[沙盒时限](../../shared/contracts.ts)额外预留 10 秒给标题生成和保存，多云维持 55 秒。各工具的权限和写入限制独立生效。
 
 [Watchdog](../../cloudflare/src/agent/loop.ts) 在工具执行前按工具名和已校验参数去重。对象键递归排序，数组顺序保留。同批并行和溢出恢复共用本轮记录。同批相同调用只执行一次。后续步骤允许失败重试，read_plans、read_history、read_quit_summary 还可复查成功结果。复查内容完全相同则提示沿用上次结果，有变化则返回新内容。相同调用累计最多执行两次。下一条用户消息清空去重记录。
 
@@ -215,7 +215,9 @@ console.log(result.text);
   - 仅在改名保存时，[validateFiles](../../cloudflare/src/skillPackage.ts)同步更新本次提交的 UTF-8 文本附件中的完整技能名，包括 `$技能名`、技能路径、配置字段、引号或反引号中的名称。带连字符的独立名称也会更新，普通单词需要明确的引用标记。保留文件路径、二进制附件和手写的 `SKILL.md` 正文。按更新后的内容校验单文件与整包大小，超限时整次保存失败。
   - [saveSkill](../../cloudflare/src/aiChatSkills.ts)在 D1 同一批次内保存整包。改名时先按原记录的启停状态写入新名称，成功后删除旧记录并通过[附件外键](../../cloudflare/migrations/0043_ai_chat_skill_files.sql)级联清除旧文件，再按新名称写入草稿中的附件。同名编辑和导入覆盖也保留启停状态。保存成功后[技能列表](../../web/src/AiChatSkillsPanel.tsx)移除旧名称并展示新卡片。`GET /api/chat/skills/package?name=...` 读取已保存的完整包，加 `download=1` 导出 ZIP。
   - [技能加载](../../cloudflare/src/aiChatSkills.ts)在首次访问时从 D1 读取指定技能包，用 `agents/skills` 的 `manifest` 和 `loadSkillCatalog` 建立本轮目录。模型调用 `load_skill` 时，`activate` 返回正文和附件路径。指定相对路径后通过 `readResource` 读取文本，支持视觉的模型也能读取 PNG、JPEG。每次读取和执行前检查技能启用状态。模型不能自主调用声明了 `disable-model-invocation` 的技能，`allowed-tools` 不改变工具权限。
-  - 仅绑定 `SKILL_SANDBOX` 的普通交互聊天提供 [run_skill](../../cloudflare/src/skillSandbox.ts)。工具按顺序运行，要求本轮先读取对应的 `SKILL.md`。[沙盒 Worker](../../cloudflare/src/sandboxWorker.ts)每次新建离线 Linux 容器，通过 `@cloudflare/sandbox` 的 `Files` 写入完整技能包和本轮文稿。工作目录为 `/workspace`。按参数数组依次执行包内 `scripts/` 下的 Python 或 Bash 文件，按需替换 HTML 模板中的文案并用 Chromium 渲染 1440 × 810 PNG。单次限时 30 秒，完成或失败后销毁容器。失败时模型可根据日志修正参数并重试。配置见[部署说明](../CLOUDFLARE.md#聊天技能沙盒)。
+  - 仅绑定 `SKILL_SANDBOX` 的普通交互聊天提供 [run_skill](../../cloudflare/src/skillSandbox.ts)。未安装技能也可直接运行。指定 `name` 时必须在本轮先通过 `load_skill` 读取该技能的 `SKILL.md`，运行前再次确认技能仍启用。
+  - [沙盒 Worker](../../cloudflare/src/sandboxWorker.ts)每次新建断网 Linux 容器，用 [Sandbox SDK 的 Files](https://developers.cloudflare.com/sandbox/reference/files/) 在 `/workspace` 写入可选的完整技能包和 `files` 中的 UTF-8 文件。使用 [Container.exec](https://developers.cloudflare.com/containers/guides/execute-commands/) 依次执行 `commands` 中的程序和参数数组，最后读取 `outputs`，可传空列表只检查。单次限时 90 秒，成功或失败后均销毁容器。重试时需重新提供脚本和输入。
+  - [镜像](../../cloudflare/Dockerfile)预装 Python 文档库、Bash、LibreOffice、Poppler、Chromium 和中文字体。生成 Word、PPT、Excel，转换 PDF 或用模板制作 PNG 都走同一套命令和文件接口。配置见[部署说明](../CLOUDFLARE.md#聊天技能沙盒)。
   - 只交付成功调用中指定的文件。每条回复最多 8 个，单文件最多 1 MB，合计不超过 6 MB。与助手回复在同一 D1 批次写入[交付文件表](../../cloudflare/migrations/0069_chat_artifacts.sql)。服务端在回复末尾附上[下载链接](../../cloudflare/src/chatArtifacts.ts)，登录后通过 `GET /api/chat/artifacts/:id/:name` 下载单个文件，省略文件名则打包为 ZIP。工具说明告知模型无需压缩脚本。同一条回复中成功交付的文件按文件名去重，达到两个时，工具结果提示模型系统会自动附加「打包下载 ZIP」链接。删除消息或会话会级联删除文件。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
@@ -297,7 +299,7 @@ console.log(result.text);
 
 在桌面与手机上打开没有技能的账号，分别从居中入口创建或导入第一个技能，检查列表页头保留三个操作，搜索无匹配时显示「没有匹配的结果」。用[技能包测试](../../cloudflare/test/skill-package.test.mjs)中的目录结构验证文件夹、ZIP 和单文件预览，切换脚本、参考资料和二进制资源，导入后从编辑器下载并比对内容。用[编辑器测试](../../web/test/skill-editor.test.mjs)核对目录分组、路径冲突、目录移动、文件大小与二进制往返。折叠目录后向其中添加文件，检查自动展开、选中和路径导航。检查深浅色下的行号、长行折行、语法高亮以及同路径替换后的内容。新建和编辑都要切换文件、保存后重新打开，检查重名和校验失败时保留草稿，取消修改或放弃草稿时不写库。改名后核对 `agents/openai.yaml`、下载的 ZIP 和 `load_skill` 读到的引用，检查相似名称及二进制内容保持不变。
 
-用[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)验证先读取再运行、检查失败重试、文件名限制、下载鉴权和级联删除。启动 Docker 和本地服务，导入带模板、封面、统计及检查脚本的写作技能。只在普通聊天描述写作、检查、PNG 和下载需求。检查工具轨迹中的技能选择、附件读取、脚本实际输出与渲染结果，刷新会话后核对单文件与 ZIP 内容一致。未启用容器时应只提供 `load_skill`。
+用[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)验证独立生成、技能激活、检查失败重试、只检查不交付、命令与文件名限制、下载鉴权和级联删除。启动 Docker 和本地服务，在普通聊天中直接要求生成 Word、PPT、带公式的 Excel 和由 Word 导出的 PDF。刷新会话，逐个下载并与 ZIP 中的文件比对，打开原件检查中文排版和公式重算。再用带模板和检查脚本的写作技能验证附件读取、脚本输出与 PNG 渲染。未启用容器时技能工具只提供 `load_skill`。
 
 打开「技能 → 技能市场」，检查来源切换、榜单、分类、加载更多、中文搜索、单个来源限流重试、GitHub 仓库及文件链接。预览返回后核对搜索词，导入后停用并再次导入同名技能，刷新后应保持停用。用[市场列表测试](../../web/test/skill-market.test.mjs)、[前端请求测试](../../web/test/ai-chat.test.mjs)、[ClawHub 测试](../../cloudflare/test/clawhub.test.mjs)和[其他来源测试](../../cloudflare/test/skill-market.test.mjs)验证来源区分、分页、登录、只读预览、限流和无效内容。
 

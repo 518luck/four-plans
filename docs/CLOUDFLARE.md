@@ -6,7 +6,9 @@
 
 [本地启动脚本](../scripts/wrangler.mjs)检测 `docker info`，可用时 `pnpm dev` 和 `pnpm start` 选择 [Wrangler 的 sandbox 环境](../cloudflare/wrangler.jsonc)。首次运行需下载和构建[镜像](../cloudflare/Dockerfile)，其中的 `sandbox-shim` 与 [Sandbox SDK](https://developers.cloudflare.com/sandbox/reference/files/) 版本保持一致。启动日志应出现 `SKILL_SANDBOX`。Docker 未运行时使用默认配置，启动 Docker 后重启项目即可。两种配置使用同一份本地 D1。
 
-默认发布和 CI 使用顶层配置，支持选择技能和按需读取资料。线上运行 Python、Bash 和 Chromium 需要 [Workers Paid 和 Cloudflare Containers](https://developers.cloudflare.com/containers/pricing/)。本地启用 Docker 不会更改云端套餐。
+镜像构建时安装 Python 3、python-docx、python-pptx、openpyxl、XlsxWriter、Pillow、LibreOffice、Poppler、Chromium 和中文字体。修改 Dockerfile 后重启本地服务以重新构建。执行时容器断网，无法临时下载依赖。可在普通聊天中请求生成 Word、PPT、Excel 和 PDF，检查回复中的单文件和 ZIP 下载。
+
+默认发布和 CI 使用顶层配置，支持选择技能和按需读取资料。线上执行脚本和生成文件需要 [Workers Paid 和 Cloudflare Containers](https://developers.cloudflare.com/containers/platform/pricing/) 并启用沙盒绑定。本地启用 Docker 不会更改云端套餐。
 
 需要检查容器构建时，先执行 `pnpm build` 和 `node web/scripts/prepareHealthBooks.mjs`，再运行 `pnpm --dir cloudflare exec wrangler deploy --env sandbox --dry-run`。这一步只在本地打包。若确定线上要启用容器，先核对套餐、令牌权限和用量预算，再把 [deploy 脚本](../cloudflare/package.json)最后一步改为 `wrangler deploy --env sandbox`。两个环境指向同名 Worker 和同一生产 D1，修改域名、浏览器或数据库绑定时需同步更新两处。
 

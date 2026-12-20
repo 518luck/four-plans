@@ -58,7 +58,8 @@ function fileHint(path: string, folder: boolean, name: string | null) {
   if (path === MAIN && !name)
     return "填写名称 name 和用途 description，在第二个 --- 下方写技能指令。";
   if (folder) return "空文件夹不会保存。选择 SKILL.md 可回到根目录。";
-  if (isScript(path)) return "脚本可编辑和下载，助手不会执行脚本。";
+  if (isScript(path))
+    return "启用沙盒后，助手可在普通聊天中离线运行 Python 和 Bash 脚本。请只启用可信技能。";
 }
 
 function AttachmentPreview({

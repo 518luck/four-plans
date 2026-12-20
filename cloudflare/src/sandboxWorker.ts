@@ -11,12 +11,15 @@ import type { SkillJob } from "./skillSandbox";
 export { default } from "./index";
 
 export class SkillSandbox extends DurableObject {
-  async run(pack: SkillPackage, job: SkillJob) {
+  async run(pack: SkillPackage | undefined, job: SkillJob) {
     const container = this.ctx.container!;
     const files = new Files(container);
     const log: string[] = [];
     const output: Artifact[] = [];
-    const signal = AbortSignal.timeout(30000);
+    // A late abort makes local workerd try to kill processes in a destroyed container.
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = setTimeout(() => controller.abort(), 90_000);
     const command = async (argv: string[]) => {
       const proc = await container.exec(argv, {
         cwd: "/workspace",
@@ -34,10 +37,11 @@ export class SkillSandbox extends DurableObject {
         image: container.images.sandbox,
         enableInternet: false,
       });
-      await files.writeFile("/workspace/SKILL.md", pack.markdown, { signal });
+      if (pack)
+        await files.writeFile("/workspace/SKILL.md", pack.markdown, { signal });
       const paths = new Set(["SKILL.md"]);
       const dirs = new Set<string>();
-      for (const { path, base64 } of pack.files) {
+      for (const { path, base64 } of pack?.files ?? []) {
         const dir = path.slice(0, path.lastIndexOf("/") + 1);
         if (dir && !dirs.has(dir)) {
           await files.mkdir("/workspace/" + dir, { recursive: true, signal });
@@ -57,49 +61,9 @@ export class SkillSandbox extends DurableObject {
         });
         paths.add(file.name);
       }
-      for (const { path, args } of job.scripts ?? []) {
-        if (!paths.has(path) || !/^scripts\/.+\.(py|sh)$/.test(path))
-          throw Error("未找到技能脚本：" + path);
-        const result = await command([
-          path.endsWith(".py") ? "python3" : "bash",
-          path,
-          ...args,
-        ]);
-        log.push(path + " " + result);
-      }
-      if (job.render) {
-        const { name, template, replacements } = job.render;
-        const original = pack.files.find((f) => f.path === template);
-        if (!original || !template.endsWith(".html"))
-          throw Error("请指定技能包内已有的 HTML 模板");
-        if (paths.has(name)) throw Error("PNG 文件重名：" + name);
-        let html = new TextDecoder().decode(
-          Uint8Array.fromBase64(original.base64),
-        );
-        for (const { from, to } of replacements) {
-          if (!html.includes(from))
-            throw Error("模板没有匹配文本：" + from.slice(0, 100));
-          let size = html.length;
-          html = html.replaceAll(from, () => {
-            size += to.length - from.length;
-            if (size > AI_CHAT_SKILL_FILE_MAX_BYTES)
-              throw Error("替换后的模板过大");
-            return to;
-          });
-        }
-        await files.writeFile("/workspace/" + template, html, { signal });
-        await command([
-          "chromium-headless-shell",
-          "--no-sandbox",
-          "--disable-gpu",
-          "--disable-dev-shm-usage",
-          "--no-zygote",
-          "--window-size=1440,810",
-          "--screenshot=/workspace/" + name,
-          "file:///workspace/" +
-            template.split("/").map(encodeURIComponent).join("/"),
-        ]);
-        log.push("已渲染 " + name);
+      for (const argv of job.commands ?? []) {
+        const result = await command(argv);
+        log.push(argv[0] + (result ? "\n" + result : " 执行成功"));
       }
       for (const name of job.outputs) {
         const data = await readBoundedBytes(
@@ -114,9 +78,14 @@ export class SkillSandbox extends DurableObject {
       return {
         output: [],
         log,
-        error: e instanceof Error ? e.message : "沙盒执行失败",
+        error: signal.aborted
+          ? "沙盒执行超过 90 秒，请精简命令或分批生成文件"
+          : e instanceof Error
+            ? e.message
+            : "沙盒执行失败",
       };
     } finally {
+      clearTimeout(timeout);
       await container.destroy();
     }
   }

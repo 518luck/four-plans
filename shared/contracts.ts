@@ -317,6 +317,7 @@ export interface AiChatSkillPreview extends SkillPackage, AiChatSkillMetadata {
   metadata?: Record<string, string>;
   directory?: string;
 }
+export const AI_CHAT_SANDBOX_TIMEOUT_MS = 180_000;
 export const AI_CHAT_SKILL_FILE_MAX_BYTES = 1024 * 1024;
 export const SKILL_PACKAGE_MAX_BYTES = 6 * 1024 * 1024;
 export const SKILL_ARCHIVE_MAX_BYTES = SKILL_PACKAGE_MAX_BYTES + 512 * 1024;

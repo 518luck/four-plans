@@ -78,6 +78,7 @@ import type {
   RecurringPlan,
   Task,
 } from "../../shared/contracts";
+import { AI_CHAT_SANDBOX_TIMEOUT_MS } from "../../shared/contracts.ts";
 import { isOpenAiReasoningModel } from "../../shared/llmEndpoint.mts";
 
 const DEFAULT_TIMEOUT_MS = 12_000;
@@ -591,7 +592,11 @@ export function sendAiChatMessage(
         : undefined,
       body: jsonBody(input),
       signal,
-      timeoutMs: CHAT_TIMEOUT_MS,
+      // Allow the Worker to finish the agent loop, title and message save.
+      timeoutMs:
+        input.space === "mascot"
+          ? CHAT_TIMEOUT_MS
+          : AI_CHAT_SANDBOX_TIMEOUT_MS + 10_000,
     },
     onDelta
       ? (response) => readChatStream(response, onDelta, onTrace)

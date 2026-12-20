@@ -117,10 +117,14 @@ test("requests keep their deadline and caller cancellation, including the chat t
     sendAiChatMessage({ content: "计划" }, caller.signal),
     failure,
   );
+  const mascot = assert.rejects(
+    sendAiChatMessage({ content: "计划", space: "mascot" }, caller.signal),
+    failure,
+  );
 
   assert.deepEqual(
     deadlines.map(({ ms }) => ms),
-    [12_000, 55_000],
+    [12_000, 190_000, 55_000],
   );
   deadlines[0].controller.abort();
   assert.equal(signals[0].aborted, true);
@@ -128,7 +132,8 @@ test("requests keep their deadline and caller cancellation, including the chat t
   assert.equal(signals[1].aborted, false);
   caller.abort();
   assert.equal(signals[1].aborted, true);
-  await Promise.all([diary, chat]);
+  assert.equal(signals[2].aborted, true);
+  await Promise.all([diary, chat, mascot]);
 });
 
 test("model menus shorten matching provider prefixes while preserving full bindings", () => {
