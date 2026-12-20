@@ -50,7 +50,6 @@ const runParameters = obj({
   ),
   commands: opt(
     arr(arr(str(), { minItems: 1, maxItems: 64 }), {
-      maxItems: 8,
       description:
         '依次执行的命令，每条是程序名与参数的数组。例如 [["python3","build.py"],["libreoffice","--headless","--convert-to","pdf","report.docx"]]。',
     }),
@@ -64,7 +63,7 @@ const runParameters = obj({
 });
 type SkillJob = Static<typeof runParameters>;
 
-const commandLog = arr(str({ maxLength: 4096 }), { maxItems: 8 });
+const commandLog = arr(str({ maxLength: 4096 }));
 const remoteResult = compile(
   union([
     obj({ log: commandLog, error: str({ maxLength: 2000 }) }),

@@ -75,17 +75,7 @@ export function createTraceStream() {
         .map((item) => item.thinking?.trim())
         .filter(Boolean)
         .join("\n\n");
-      const lastTool = run.records
-        .filter((item) => item.kind === "tool")
-        .at(-1);
-      // Pi appends raw arguments to validation errors. Only show the numeric limit.
-      const commandLimit =
-        lastTool?.toolName === "run_skill" && lastTool.state === "failed"
-          ? /^Validation failed for tool "run_skill":\s*- commands: expected at most (\d+) items/.exec(
-              lastTool.text,
-            )?.[1]
-          : undefined;
-      return { thinking, toolCalls, commandLimit };
+      return { thinking, toolCalls };
     },
     thinking: {
       subscribe(update: (text: string) => void) {

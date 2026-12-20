@@ -219,7 +219,7 @@ console.log(result.text);
   - [saveSkill](../../cloudflare/src/aiChatSkills.ts)在 D1 同一批次内保存整包。改名时先按原记录的启停状态写入新名称，成功后删除旧记录并通过[附件外键](../../cloudflare/migrations/0043_ai_chat_skill_files.sql)级联清除旧文件，再按新名称写入草稿中的附件。同名编辑和导入覆盖也保留启停状态。保存成功后[技能列表](../../web/src/AiChatSkillsPanel.tsx)移除旧名称并展示新卡片。`GET /api/chat/skills/package?name=...` 读取已保存的完整包，加 `download=1` 导出 ZIP。
   - [技能加载](../../cloudflare/src/aiChatSkills.ts)在首次访问时从 D1 读取指定技能包，用 `agents/skills` 的 `manifest` 和 `loadSkillCatalog` 建立本轮目录。模型调用 `load_skill` 时，`activate` 返回正文和附件路径。启用执行工具时，应用在返回的技能正文末尾补充本轮的沙盒能力，避免沿用旧的只读环境说明。保存和执行时仍使用原包。指定相对路径后通过 `readResource` 读取文本，支持视觉的模型也能读取 PNG、JPEG。每次读取和执行前检查技能启用状态。模型不能自主调用声明了 `disable-model-invocation` 的技能，`allowed-tools` 不改变工具权限。
   - 仅绑定 `SKILL_SANDBOX` 的普通交互聊天提供 [run_skill](../../cloudflare/src/skillSandbox.ts)。未安装技能也可直接运行。指定 `name` 时必须在本轮先通过 `load_skill` 读取该技能的 `SKILL.md`，运行前再次确认技能仍启用。
-  - [执行工具](../../cloudflare/src/skillSandbox.ts)只提交本轮任务和已激活的技能包。各环境都在全新的断网容器里把可选技能包与 `files` 中的 UTF-8 文件写入 `/workspace`，依次执行 `commands` 参数数组，只读取 `outputs` 中列出的文件。传空列表可以只检查。单次执行限时 90 秒，结束后销毁容器，重试时需重新提供输入。命令报错或只检查不交付时，工具结果会提醒模型本次工作目录已销毁。
+  - [执行工具](../../cloudflare/src/skillSandbox.ts)只提交本轮任务和已激活的技能包。各环境都在全新的断网容器里把可选技能包与 `files` 中的 UTF-8 文件写入 `/workspace`，依次执行 `commands` 参数数组，只读取 `outputs` 中列出的文件。传空列表可以只检查。命令和返回日志均不按条数限制。单次执行共用 90 秒，仍限制每条命令的输出、单条日志长度和响应总大小。结束后销毁容器，重试时需重新提供输入。命令报错或只检查不交付时，工具结果会提醒模型本次工作目录已销毁。
   - 本地和生产环境的 `SKILL_SANDBOX` 都连接[私有 Worker](../../cloudflare/src/skillGateway.ts)。它只向固定的 VPC 服务路径添加任务密钥，借助 Tunnel 到达[京东云](../../sandbox/README.md)。[执行脚本](../../sandbox/runner.py)按请求顺序返回文件内容和有限的命令日志。应用用 Pi Schema 校验返回结构，核对数量与每个文件的大小，按原请求命名。服务不可用、任务失败或文件不完整时，工具报告错误，本次调用不发布文件。
   - [本地配置](../../cloudflare/wrangler.jsonc)仅对该服务设置 `remote: true`。Wrangler 通过[远程绑定](https://developers.cloudflare.com/workers/local-development/#remote-bindings)调用线上私有 Worker，应用和 D1 留在本机。两端共用一个执行名额和相同的超时、文件限制。
   - [镜像](../../cloudflare/Dockerfile)预装 Python 文档库、Bash、LibreOffice、Poppler、Chromium 和中文字体。生成 Word、PPT、Excel，转换 PDF 或用模板制作 PNG 都走同一套命令和文件接口。配置见[部署说明](../CLOUDFLARE.md#聊天技能沙盒)。
@@ -252,7 +252,7 @@ console.log(result.text);
 
 普通聊天、多云对话和看板气泡均请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
 
-普通聊天和多云对话发送失败时，本轮问题、附件、已收到的正文和错误提示留在当前消息列表。普通聊天保留本轮公开思考和工具摘要，可点「查看轨迹」检查调用。技能命令超限时只提取限制条数，不将原始工具参数放进错误提示。点「重试」用原问题和附件重新发送，点「编辑问题」恢复草稿。已有新输入时禁用这两个操作以免覆盖草稿。失败内容仅在当前页面展示，不写入历史或下轮上下文。主动停止仍直接恢复草稿。
+普通聊天和多云对话发送失败时，本轮问题、附件、已收到的正文和错误提示留在当前消息列表。普通聊天保留本轮公开思考和工具摘要，可点「查看轨迹」检查调用。错误提示不展示原始工具参数。点「重试」用原问题和附件重新发送，点「编辑问题」恢复草稿。已有新输入时禁用这两个操作以免覆盖草稿。失败内容仅在当前页面展示，不写入历史或下轮上下文。主动停止仍直接恢复草稿。
 
 普通聊天发送期间，输入栏上方根据本轮轨迹显示等待模型、思考、准备工具调用、执行工具、生成回复、压缩上下文和生成标题等阶段。准备工具时只传阶段标记，不传未完成的参数。总耗时从发送开始，按浏览器单调时钟每秒更新，跨工具轮次不中断，结束后清除。
 
@@ -312,7 +312,7 @@ console.log(result.text);
 
 在桌面与手机上打开没有技能的账号，分别从居中入口创建或导入第一个技能，检查列表页头保留三个操作，搜索无匹配时显示「没有匹配的结果」。用[技能包测试](../../cloudflare/test/skill-package.test.mjs)中的目录结构验证文件夹、ZIP 和单文件预览，切换脚本、参考资料和二进制资源，导入后从编辑器下载并比对内容。用[编辑器测试](../../web/test/skill-editor.test.mjs)核对目录分组、路径冲突、目录移动、文件大小与二进制往返。折叠目录后向其中添加文件，检查自动展开、选中和路径导航。检查深浅色下的行号、长行折行、语法高亮以及同路径替换后的内容。新建和编辑都要切换文件、保存后重新打开，检查重名和校验失败时保留草稿，取消修改或放弃草稿时不写库。改名后核对 `agents/openai.yaml`、下载的 ZIP 和 `load_skill` 读到的引用，检查相似名称及二进制内容保持不变。
 
-用[网关测试](../../cloudflare/test/skill-gateway.test.mjs)检查固定目标、鉴权头和禁止跟随重定向。用[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)验证独立生成、技能激活、检查失败重试、只检查不交付、命令与文件名限制、下载鉴权和级联删除。按[开发说明](../CLOUDFLARE.md#聊天技能沙盒)检查本地的远程绑定，在普通聊天中直接要求生成 Word、PPT、带公式的 Excel 和由 Word 导出的 PDF。刷新会话，逐个下载并与 ZIP 中的文件比对，打开原件检查中文排版和公式重算。再用带模板和检查脚本的写作技能验证附件读取、脚本输出与 PNG 渲染。无沙盒绑定时技能工具只提供 `load_skill`。线上连接和主机检查见[京东云沙盒](../../sandbox/README.md)。
+用[网关测试](../../cloudflare/test/skill-gateway.test.mjs)检查固定目标、鉴权头和禁止跟随重定向。用[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)验证独立生成、技能激活、检查失败重试、只检查不交付、多命令顺序、日志长度、命令格式和文件名校验、下载鉴权和级联删除。按[开发说明](../CLOUDFLARE.md#聊天技能沙盒)检查本地的远程绑定，在普通聊天中直接要求生成 Word、PPT、带公式的 Excel 和由 Word 导出的 PDF。刷新会话，逐个下载并与 ZIP 中的文件比对，打开原件检查中文排版和公式重算。再用带模板和检查脚本的写作技能验证附件读取、脚本输出与 PNG 渲染。无沙盒绑定时技能工具只提供 `load_skill`。线上连接和主机检查见[京东云沙盒](../../sandbox/README.md)。
 
 打开「技能 → 技能市场」，检查来源切换、榜单、分类、加载更多、中文搜索、单个来源限流重试、GitHub 仓库及文件链接。预览返回后核对搜索词，导入后停用并再次导入同名技能，刷新后应保持停用。用[市场列表测试](../../web/test/skill-market.test.mjs)、[前端请求测试](../../web/test/ai-chat.test.mjs)、[ClawHub 测试](../../cloudflare/test/clawhub.test.mjs)和[其他来源测试](../../cloudflare/test/skill-market.test.mjs)验证来源区分、分页、登录、只读预览、限流和无效内容。
 

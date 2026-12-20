@@ -232,6 +232,41 @@ test("a check without outputs returns the command log and creates no download", 
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
 });
 
+test("run_skill 按顺序传递超过八条命令和日志，成功与失败仍校验日志长度", async (t) => {
+  const log = Array.from({ length: 12 }, (_, i) => "step-" + (i + 1));
+  const commands = log.map((line) => ["echo", line]);
+  const received = [];
+  const results = [
+    { log, files: [] },
+    { log, error: "检查失败" },
+    { log: [...log, "x".repeat(4097)], files: [] },
+  ];
+  const { requests } = await setup(
+    t,
+    results.map((_, i) => ({
+      name: "run_skill",
+      args: { commands: [...commands, ["echo", "attempt-" + i]], outputs: [] },
+    })),
+    {
+      install: false,
+      service: async (req) => {
+        const { job } = await req.json();
+        received.push(job.commands);
+        return Response.json(results[received.length - 1]);
+      },
+    },
+  );
+  assert.equal(received.length, 3);
+  for (const [i, cmds] of received.entries())
+    assert.deepEqual(cmds, [...commands, ["echo", "attempt-" + i]]);
+  const replies = requests.slice(1).map((req) => req.messages.at(-1).content);
+  for (const text of replies.slice(0, 2))
+    assert.ok(text.includes(log.join("\n")));
+  assert.match(replies[0], /执行成功/);
+  assert.match(replies[1], /检查失败/);
+  assert.match(replies[2], /日志无效/);
+});
+
 test("invalid command arrays and unsafe output paths cannot reach the sandbox", async (t) => {
   const { requests, assistantMessage } = await setup(t, [
     { name: "run_skill", args: { commands: [[]], outputs: ["ok.txt"] } },

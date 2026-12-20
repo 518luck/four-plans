@@ -461,7 +461,7 @@ test("输入栏按实时事件切换阶段，跨工具轮次且结束后清空",
   assert.equal(trace.activity(), "");
 });
 
-test("失败回复保留本轮公开思考、调用顺序和命令上限，不带出工具参数", () => {
+test("失败回复保留本轮公开思考和调用顺序，不带出工具参数", () => {
   const trace = createTraceStream();
   trace.start("one", "城市读书会");
   const records = [
@@ -472,7 +472,7 @@ test("失败回复保留本轮公开思考、调用顺序和命令上限，不�
       toolName: "run_skill",
       replyOffset: 9,
       state: "failed",
-      text: 'Validation failed for tool "run_skill":\n  - commands: expected at most 8 items\nReceived arguments: PRIVATE',
+      text: 'Validation failed for tool "run_skill":\n  - commands[0]: expected at least 1 items\nReceived arguments: PRIVATE',
     }),
   ];
   records.forEach((item, index) =>
@@ -488,7 +488,6 @@ test("失败回复保留本轮公开思考、调用顺序和命令上限，不�
       ["failed", 9],
     ],
   );
-  assert.equal(failed.commandLimit, "8");
   assert.doesNotMatch(JSON.stringify(failed), /PRIVATE/);
   trace.start("two", "另一轮");
   trace.finish("two", "failed");

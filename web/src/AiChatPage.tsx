@@ -141,7 +141,6 @@ type FailedTurn = {
   files: ChatFile[];
   reply: string;
   error: string;
-  commandLimit?: string;
   thinking?: string;
   toolCalls?: AiChatMessage["toolCalls"];
 };
@@ -1646,12 +1645,6 @@ export default function AiChatPage({
                                 <CircleAlert className="text-destructive" />
                                 <AlertDescription className="text-foreground wrap-anywhere">
                                   {failed.error}
-                                  {failed.commandLimit && (
-                                    <p className="mt-1 text-xs text-muted-foreground">
-                                      上次技能调用超过了单次{" "}
-                                      {failed.commandLimit} 条命令的上限。
-                                    </p>
-                                  )}
                                 </AlertDescription>
                                 <div className="col-start-2 mt-2 flex flex-wrap items-center gap-2">
                                   <Button
