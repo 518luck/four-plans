@@ -1208,13 +1208,12 @@
 
 .ai-chat-stage {
   container: conversation / inline-size;
+  position: relative;
   display: flex;
   flex: 1;
   flex-direction: column;
   width: 100%;
-  max-width: calc(var(--workspace-content-width) + 2 * var(--workspace-gutter));
   min-height: 0;
-  margin-inline: auto;
 }
 
 .ai-chat-stage.is-empty {
@@ -1820,12 +1819,6 @@
   inset-inline: 10px;
   background: currentColor;
   border-radius: 2px;
-}
-.ai-chat-stage {
-  position: relative;
-}
-.ai-chat-stage[data-trajectory] {
-  max-width: none;
 }
 .ai-chat-trajectory {
   position: absolute;
