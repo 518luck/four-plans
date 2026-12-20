@@ -8,11 +8,9 @@ import {
 } from "react";
 import {
   Download,
-  Files,
   FileText,
   Maximize2,
   Minimize2,
-  PanelRightClose,
   Presentation,
   Sheet,
 } from "lucide-react";
@@ -36,6 +34,21 @@ const icons = {
   pptx: Presentation,
   pdf: FileText,
 };
+
+function FilePanelIcon() {
+  return (
+    <svg
+      aria-hidden="true"
+      viewBox="0 0 16 16"
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+    >
+      <rect x="2" y="3" width="12" height="10" rx="2" />
+      <path d="M11.5 5.5v5" />
+    </svg>
+  );
+}
 
 export function useChatFiles(
   messages: AiChatMessage[],
@@ -88,14 +101,15 @@ export function useChatFiles(
   }
   const toggle = groups.length > 0 && (
     <Button
-      size="sm"
+      size="icon-sm"
       variant="ghost"
       disabled={editing}
+      aria-label="文件"
+      title={active ? "收起文件" : "打开文件"}
       aria-expanded={!!active}
       onClick={() => select(active ? "" : groups.at(-1)![0].url)}
     >
-      <Files />
-      文件
+      <FilePanelIcon />
     </Button>
   );
   const panel = active && group && (
@@ -150,9 +164,10 @@ export function useChatFiles(
           size="icon-sm"
           disabled={editing}
           aria-label="收起文件"
+          title="收起文件"
           onClick={() => select("")}
         >
-          <PanelRightClose />
+          <FilePanelIcon />
         </Button>
       </div>
       <FileContent
