@@ -5,13 +5,16 @@ import {
   TooltipTrigger,
   TooltipContent,
 } from "./components/ui/tooltip";
-import { diaryDays, diaryMonths } from "./diaryMonths";
+import { createDiaryTurn, diaryDays, diaryMonths } from "./diaryMonths";
 import DiarySky from "./DiarySky";
 import { diaryDaylight } from "./diary-sky/calendar";
 import type { Theme } from "./useThemePreferences";
 import {
+  memo,
+  useCallback,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -66,9 +69,9 @@ function useDaylight(active: boolean) {
   return period;
 }
 
-function DialRing({
+const DialRing = memo(function DialRing({
   desktop,
-  reset,
+  turn,
   unit,
   position,
   valueAt,
@@ -77,7 +80,7 @@ function DialRing({
   onSelect,
 }: {
   desktop: boolean;
-  reset: number;
+  turn: ReturnType<typeof createDiaryTurn>;
   unit: "月" | "日";
   position: number;
   valueAt: (position: number) => string;
@@ -118,46 +121,62 @@ function DialRing({
     samples: [] as { time: number; value: number }[],
   });
   const select = useRef(onSelect);
+  const stop = useCallback(() => {
+    const m = motion.current;
+    cancelAnimationFrame(m.frame);
+    clearTimeout(m.snap);
+    m.snap = 0;
+    m.frame = 0;
+    m.gliding = false;
+    m.target = m.value;
+  }, []);
+  const cancel = useCallback(() => {
+    stop();
+    const m = motion.current;
+    m.value = m.target = m.selected;
+    setOffset(0);
+  }, [stop]);
   useLayoutEffect(() => {
     select.current = onSelect;
     const m = motion.current;
     // 另一圈或侧栏改变日期时只校正读数，星轨只跟随主动拨动。
     if (m.selected !== position) {
-      stop();
-      m.value = m.target = m.selected = position;
-      setOffset(0);
+      m.selected = position;
+      cancel();
     }
-  }, [position, onSelect]);
-  function stop() {
-    const m = motion.current;
-    cancelAnimationFrame(m.frame);
-    clearTimeout(m.snap);
-    m.frame = 0;
-    m.gliding = false;
-    m.target = m.value;
-  }
-  function renderTurn(next: number) {
+  }, [position, onSelect, cancel]);
+
+  function renderTurn(next: number, dragging = false) {
     const m = motion.current;
     const nearest = Math.round(next);
     m.drive += (m.value - next) * (byDay ? 14 : 24);
     m.value = next;
-    dial.current!.parentElement!.style.setProperty(
-      byDay ? "--day-drive" : "--month-drive",
-      `${m.drive}deg`,
+    // 只让转动的星轨和行星重算样式，避免整个表盘继承每帧的角度。
+    const orbits = dial.current!.parentElement!.querySelectorAll<SVGElement>(
+      ".diary-orbit, .diary-planet",
     );
+    for (const orbit of orbits)
+      orbit.style.setProperty(
+        byDay ? "--day-drive" : "--month-drive",
+        `${m.drive}deg`,
+      );
     // 数字与刻度一起更新。快速跨过多格时，旧数字也只会偏离中心半格以内。
     setOffset(nearest - next);
     if (nearest !== m.selected) {
       m.selected = nearest;
-      select.current(valueAt(nearest));
+      turn.preview(valueAt(nearest));
     }
+    if (!dragging && !m.snap && nearest === Math.round(m.target))
+      turn.commit(select.current);
   }
   function animate(target: number, glide = false) {
+    turn.begin(cancel);
     const m = motion.current;
     m.target = target;
     m.gliding = glide;
     if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      renderTurn(target);
+      if (!m.snap) m.target = Math.round(target);
+      renderTurn(m.target);
       return;
     }
     if (m.frame) return;
@@ -165,15 +184,20 @@ function DialRing({
     function tick(now: number) {
       const dt = Math.max(0, now - m.last);
       m.last = now;
-      const remaining = m.target - m.value;
+      // 对齐时仍保留小数，下一次滚动能接着累加，直到表盘完全停稳。
+      const goal = m.snap ? m.target : Math.round(m.target);
+      const remaining = goal - m.value;
       // 按帧间隔衰减剩余距离，连续输入只改目标，不重启动画。
       const next =
         Math.abs(remaining) < 0.002
-          ? m.target
+          ? goal
           : m.value +
             remaining * (1 - Math.exp(-dt / (m.gliding ? glideMs : 58)));
-      m.frame = next === m.target ? 0 : requestAnimationFrame(tick);
-      if (!m.frame) m.gliding = false;
+      m.frame = next === goal ? 0 : requestAnimationFrame(tick);
+      if (!m.frame) {
+        m.target = goal;
+        m.gliding = false;
+      }
       renderTurn(next);
     }
     m.frame = requestAnimationFrame(tick);
@@ -193,16 +217,19 @@ function DialRing({
       const pixels =
         e.deltaY *
         (e.deltaMode === 1 ? 32 : e.deltaMode === 2 ? el.clientHeight : 1);
-      animate(m.target + pixels / 100);
       clearTimeout(m.snap);
-      m.snap = window.setTimeout(() => animate(Math.round(m.target)), 95);
+      m.snap = window.setTimeout(() => {
+        m.snap = 0;
+        animate(m.target);
+      }, 95);
+      animate(m.target + pixels / 100);
     }
     el.addEventListener("wheel", wheel, { passive: false });
     return () => {
       stop();
       el.removeEventListener("wheel", wheel);
     };
-  }, [desktop, reset]);
+  }, [desktop]);
 
   return (
     <div
@@ -241,6 +268,7 @@ function DialRing({
         const distance = state.start - axis(e);
         if (!state.moved && Math.abs(distance) < 5) return;
         if (!state.moved) {
+          turn.begin(cancel);
           stop();
           el.setPointerCapture(e.pointerId);
         }
@@ -255,7 +283,7 @@ function DialRing({
         )
           state.samples.shift();
         motion.current.target = target;
-        renderTurn(target);
+        renderTurn(target, true);
       }}
       onPointerUp={(e) => {
         if (!e.isPrimary || e.button !== 0) return;
@@ -339,12 +367,10 @@ function DialRing({
             "，" +
             count +
             " 篇";
-          const active = byDay
-            ? value === selected
-            : value === selected.slice(0, 7);
+          const active = value === selected;
           return (
             <button
-              key={target}
+              key={delta}
               type="button"
               className="diary-dial-value"
               ref={delta === 0 ? selectedButton : null}
@@ -355,11 +381,11 @@ function DialRing({
               tabIndex={delta === 0 ? 0 : -1}
               aria-pressed={active}
               data-filled={count > 0}
-              onClick={() =>
-                delta === 0
-                  ? onSelect(active && byDay ? value.slice(0, 7) : value)
-                  : animate(target)
-              }
+              onClick={() => {
+                if (delta !== 0) return animate(target);
+                turn.cancel();
+                onSelect(active && byDay ? value.slice(0, 7) : value);
+              }}
             >
               <span>
                 {String(n).padStart(2, "0")}
@@ -371,7 +397,7 @@ function DialRing({
       </div>
     </div>
   );
-}
+});
 
 export default function DiaryDateDial({
   theme,
@@ -409,9 +435,31 @@ export default function DiaryDateDial({
       });
     return () => controller.abort();
   }, [active, today, onUnauthorized]);
-  const dates = entries?.map((item) => item.date) ?? [];
-  const selected = filter ?? (dates[0] ?? today).slice(0, 7);
+  const { counts, latest, years } = useMemo(() => {
+    const counts = new Map<string, number>();
+    const latest = new Map<string, string>();
+    const years = new Set<string>();
+    // 接口按日期倒序返回，首次遇到的日期就是该年、该月最近的一篇。
+    for (const { date, count } of entries ?? []) {
+      const year = date.slice(0, 4);
+      years.add(year);
+      counts.set(date, count);
+      for (const key of [year, date.slice(0, 7)]) {
+        counts.set(key, (counts.get(key) ?? 0) + count);
+        if (!latest.has(key)) latest.set(key, date);
+      }
+    }
+    return { counts, latest, years: [...years] };
+  }, [entries]);
+  const [preview, setPreview] = useState<string | null>(null);
+  const [turn] = useState(() => createDiaryTurn(setPreview));
   const desktop = useMediaQuery("(width > 1050px)", { noSsr: true });
+  useLayoutEffect(() => {
+    if (turn.pending) turn.cancel();
+  }, [filter, active, desktop, turn]);
+  const current = filter ?? (entries?.[0]?.date ?? today).slice(0, 7);
+  const selection = preview ?? filter;
+  const selected = selection ?? current;
   const layout = desktop ? vertical : horizontal;
   const { width, height } = layout;
   const night = theme === "dark";
@@ -419,23 +467,16 @@ export default function DiaryDateDial({
   const period = night ? "night" : sun;
   const year = selected.slice(0, 4);
   const month = selected.slice(0, 7);
-  const day =
-    selected.length > 7
-      ? selected
-      : (dates.find((d) => d.startsWith(month)) ?? month + "-01");
-  const years = [...new Set(dates.map((d) => d.slice(0, 4)))];
+  function dayAt(value: string) {
+    return value.length > 7 ? value : (latest.get(value) ?? value + "-01");
+  }
+  const day = dayAt(selected);
   const previousYear = years.find((y) => y < year);
   const nextYear = [...years].reverse().find((y) => y > year);
-  const counts = new Map<string, number>();
-  for (const { date, count } of entries ?? []) {
-    for (const key of [date.slice(0, 4), date.slice(0, 7), date])
-      counts.set(key, (counts.get(key) ?? 0) + count);
-  }
   const monthCount = failed || !entries ? "—" : (counts.get(month) ?? 0);
   function changeYear(next: string | undefined) {
-    if (!next) return;
-    const first = dates.find((d) => d.startsWith(next));
-    if (first) onSelect(first.slice(0, 7));
+    const first = next && latest.get(next);
+    if (first) jumpTo(first.slice(0, 7));
   }
   const yearNav = (
     <div className="diary-year">
@@ -468,13 +509,11 @@ export default function DiaryDateDial({
       )}
     </div>
   );
-  const [reset, setReset] = useState(0);
   function jumpTo(value: string) {
-    // 即使滑行刚好经过目标日期，也要让两圈都停下。
-    setReset((n) => n + 1);
+    turn.cancel();
     onSelect(value);
   }
-  const shared = { reset, desktop, counts, selected: filter ?? "", onSelect };
+  const shared = { turn, desktop, counts, onSelect };
   return (
     <div
       className="diary-dial"
@@ -488,18 +527,20 @@ export default function DiaryDateDial({
         <DiarySky
           desktop={desktop}
           period={period}
-          date={day}
+          date={dayAt(current)}
           layout={layout}
         />
         <DialRing
           {...shared}
           unit="日"
+          selected={selection ?? ""}
           position={diaryDays.index(day)}
           valueAt={diaryDays.valueAt}
         />
         <DialRing
           {...shared}
           unit="月"
+          selected={selection ? month : ""}
           position={diaryMonths.index(month)}
           valueAt={diaryMonths.valueAt}
         />

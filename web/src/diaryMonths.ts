@@ -20,3 +20,36 @@ export const diaryDays = {
     return new Date(position * dayMs).toISOString().slice(0, 10);
   },
 };
+
+// 月盘和日盘共用一次选择。拨动时只预览，停下后才把最后的读数交给列表。
+export function createDiaryTurn(show: (date: string | null) => void) {
+  let stopRing: (() => void) | undefined;
+  let pending: string | null = null;
+  return {
+    begin(stop: () => void) {
+      if (stop === stopRing) return;
+      stopRing?.();
+      stopRing = stop;
+    },
+    preview(date: string) {
+      pending = date;
+      show(date);
+    },
+    get pending() {
+      return pending !== null;
+    },
+    commit(select: (date: string) => void) {
+      if (!pending) return;
+      const date = pending;
+      pending = null;
+      show(null);
+      select(date);
+    },
+    cancel() {
+      stopRing?.();
+      stopRing = undefined;
+      pending = null;
+      show(null);
+    },
+  };
+}

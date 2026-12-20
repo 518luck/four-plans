@@ -82,7 +82,8 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .diary-sky {
+  .diary-orbit,
+  .diary-planet {
     --drive: calc(var(--day-drive, 0deg) + var(--month-drive, 0deg));
   }
   .diary-orbit {
