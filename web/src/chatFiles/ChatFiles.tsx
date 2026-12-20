@@ -15,9 +15,15 @@ import {
   Sheet,
 } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { request, ApiError } from "../api";
+import { ApiError } from "../api";
 import LazySection from "../LazySection";
-import { replyFiles, type ChatArtifact } from "./artifacts";
+import {
+  loadArtifact,
+  replyFiles,
+  saveArtifact,
+  type ArtifactFile,
+  type ChatArtifact,
+} from "./artifacts";
 import type { AiChatMessage } from "../../../shared/contracts";
 import { loading, ViewerFailure } from "./Viewer";
 import "./files.css";
@@ -193,43 +199,56 @@ function FileContent({
   setEditing: (editing: boolean) => void;
   onUnauthorized: () => void;
 }) {
-  const [data, setData] = useState<ArrayBuffer>();
+  const [file, setFile] = useState<ArtifactFile>();
+  const [copy, setCopy] = useState<string>();
   const [error, setError] = useState("");
   const [version, reset] = useState(0);
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const Viewer = viewers[artifact.format];
   const { url, name } = artifact;
+  useEffect(
+    () => () => {
+      if (copy) URL.revokeObjectURL(copy);
+    },
+    [copy],
+  );
   useEffect(() => {
+    if (file) return;
     const controller = new AbortController();
-    request(url, { signal: controller.signal }, (res) =>
-      res.arrayBuffer(),
-    ).then(setData, (cause) => {
+    loadArtifact(url, controller.signal).then(setFile, (cause) => {
       if (controller.signal.aborted) return;
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else setError(cause.message);
     });
     return () => controller.abort();
-  }, [url, onUnauthorized]);
+  }, [url, onUnauthorized, file]);
   function cancel() {
+    if (copy) {
+      setCopy(undefined);
+      setFile(undefined);
+    }
     setEditing(false);
     setError("");
     reset((n) => n + 1);
   }
   async function save(exportBytes: () => Promise<ArrayBuffer>) {
+    if (!file || saving) return;
     setSaving(true);
     setError("");
+    let bytes: ArrayBuffer | undefined;
     try {
-      const bytes = await exportBytes();
-      await request(url, {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: bytes,
-      });
-      setData(bytes);
+      bytes = await exportBytes();
+      setFile(await saveArtifact(url, bytes, file.etag));
       setSaved(true);
       cancel();
     } catch (cause) {
+      if (
+        bytes &&
+        cause instanceof ApiError &&
+        (cause.status === 412 || cause.status === 428)
+      )
+        setCopy(URL.createObjectURL(new Blob([bytes])));
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else
         setError(
@@ -243,7 +262,12 @@ function FileContent({
     <>
       {error && (
         <p role="alert" className="p-3 text-sm text-destructive">
-          {error}
+          {error}{" "}
+          {copy && (
+            <a className="underline" href={copy} download={name}>
+              下载本次提交的副本
+            </a>
+          )}
         </p>
       )}
       {saved && (
@@ -257,7 +281,7 @@ function FileContent({
         </span>
       )}
       <div className="chat-file-body" inert={saving}>
-        {data ? (
+        {file ? (
           <LazySection
             key={version}
             fallback={loading}
@@ -265,7 +289,7 @@ function FileContent({
           >
             <Viewer
               name={name}
-              data={data}
+              data={file.data}
               editing={editing}
               edit={() => {
                 setSaved(false);

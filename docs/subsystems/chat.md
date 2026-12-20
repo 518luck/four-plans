@@ -226,6 +226,8 @@ console.log(result.text);
   - 只交付成功调用中指定的文件。每条回复最多 8 个，单文件最多 1 MB，合计不超过 6 MB。与助手回复在同一 D1 批次写入[交付文件表](../../cloudflare/migrations/0069_chat_artifacts.sql)。服务端在回复末尾附上[下载链接](../../cloudflare/src/chatArtifacts.ts)，登录后通过 `GET /api/chat/artifacts/:id/:name` 下载单个文件，省略文件名则打包为 ZIP。工具说明告知模型无需压缩脚本。同一条回复中成功交付的文件按文件名去重，达到两个时，工具结果提示模型系统会自动附加「打包下载 ZIP」链接。删除消息或会话会级联删除文件。
   - 普通聊天[文件面板](../../web/src/chatFiles/ChatFiles.tsx)按[回复 ID、文件名和下载地址](../../web/src/chatFiles/artifacts.ts)识别交付文件。点消息链接打开同组标签，右上角的侧栏图标打开最近一组。仅请求选中的文件并动态导入对应 Extend Word、Excel、PowerPoint 组件或 PDF.js。窄屏覆盖对话，关闭后返回原位置。PPTX、PDF 只读，DOCX、XLSX 默认预览，点击编辑后可修改。取消时重新载入原字节，保存失败保留当前编辑器。
   - 登录后通过 [PUT /api/chat/artifacts/:id/:name](../../cloudflare/src/routes/chat.ts) 提交 DOCX 或 XLSX 原始字节。[保存逻辑](../../cloudflare/src/chatArtifacts.ts)检查文件大小、Office 包目录与后缀，限同一条助手消息已有文件及原合计大小上限。成功后单文件和 ZIP 均读取最新内容，不保留旧版本，不改历史对话、模型上下文或同组其他文件。
+  - [迁移 0070](../../cloudflare/migrations/0070_chat_artifact_version.sql)给存量文件和新文件设置初始版本 1。单文件 GET 返回 `ETag`，[编辑器](../../web/src/chatFiles/ChatFiles.tsx)保存时通过 `If-Match` 提交打开时的版本。Worker 在写入时核对版本并递增，成功返回 204 和新 `ETag`。缺少版本返回 428，版本落后返回 412。两种情况都保留编辑内容，可下载本次提交的副本，取消编辑后重新读取最新版。
+  - [交付文件测试](../../cloudflare/test/skill-execution.test.mjs)使用旧库升级后已有的文件，同时保存两份改稿，核对单文件和 ZIP 均为唯一写入成功的版本。[客户端测试](../../web/test/chat-files.test.mjs)检查连续保存使用最新回执，冲突后不自动重试。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
 ## 回复何时生效

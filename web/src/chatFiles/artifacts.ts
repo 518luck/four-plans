@@ -1,3 +1,29 @@
+import { request } from "../api.ts";
+
+export type ArtifactFile = { data: ArrayBuffer; etag: string };
+
+export function loadArtifact(url: string, signal: AbortSignal) {
+  return request(url, { signal }, async (response): Promise<ArtifactFile> => ({
+    data: await response.arrayBuffer(),
+    etag: response.headers.get("ETag") ?? "",
+  }));
+}
+
+export function saveArtifact(url: string, data: ArrayBuffer, etag: string) {
+  return request(
+    url,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/octet-stream", "If-Match": etag },
+      body: data,
+    },
+    async (response): Promise<ArtifactFile> => ({
+      data,
+      etag: response.headers.get("ETag") ?? "",
+    }),
+  );
+}
+
 export type ChatArtifact = {
   name: string;
   url: string;

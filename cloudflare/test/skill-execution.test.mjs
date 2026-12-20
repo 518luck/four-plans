@@ -32,19 +32,24 @@ async function setup(
     install = true,
     service,
     usage,
+    migrationCount,
     instructions = "写成稿后校验。",
   } = {},
 ) {
   const requests = [];
-  const f = await fixture(t, {
-    serviceBindings: { SKILL_SANDBOX: service ?? runJob },
-    outboundService: async (req) => {
-      const body = await req.json();
-      const call = steps[requests.length];
-      requests.push(body);
-      return completion("已完成", body, call ? [call] : [], usage);
+  const f = await fixture(
+    t,
+    {
+      serviceBindings: { SKILL_SANDBOX: service ?? runJob },
+      outboundService: async (req) => {
+        const body = await req.json();
+        const call = steps[requests.length];
+        requests.push(body);
+        return completion("已完成", body, call ? [call] : [], usage);
+      },
     },
-  });
+    migrationCount,
+  );
   await f.setup();
   await disableChatTitles(f);
   const model = "fixture-model";
@@ -435,16 +440,29 @@ test("Word、Excel 编辑保存后单文件及 ZIP 读取新版，拒绝格式�
       (await f.send("PUT", url + "/" + encodeURIComponent(name), word)).status,
       400,
     );
-  assert.equal((await f.send("PUT", url + "/missing.docx", word)).status, 404);
-  assert.equal((await f.send("PUT", doc, excel)).status, 400);
-  assert.equal((await f.send("PUT", sheet, new Uint8Array([1]))).status, 400);
-  assert.equal((await f.send("PUT", doc, new Uint8Array(1048577))).status, 413);
+  const match = { "If-Match": (await f.send("GET", doc)).headers.get("ETag") };
+  const sheetMatch = {
+    "If-Match": (await f.send("GET", sheet)).headers.get("ETag"),
+  };
+  assert.equal(
+    (await f.send("PUT", url + "/missing.docx", word, match)).status,
+    404,
+  );
+  assert.equal((await f.send("PUT", doc, excel, match)).status, 400);
+  assert.equal(
+    (await f.send("PUT", sheet, new Uint8Array([1]), sheetMatch)).status,
+    400,
+  );
+  assert.equal(
+    (await f.send("PUT", doc, new Uint8Array(1048577), match)).status,
+    413,
+  );
   assert.equal(await (await f.send("GET", doc)).text(), "原件");
-  for (const [path, bytes] of [
-    [doc, word],
-    [sheet, excel],
+  for (const [path, bytes, headers] of [
+    [doc, word, match],
+    [sheet, excel, sheetMatch],
   ]) {
-    const saved = await f.send("PUT", path, bytes);
+    const saved = await f.send("PUT", path, bytes, headers);
     assert.equal(saved.status, 204, await saved.text());
     assert.deepEqual(
       new Uint8Array(await (await f.send("GET", path)).arrayBuffer()),
@@ -457,7 +475,56 @@ test("Word、Excel 编辑保存后单文件及 ZIP 读取新版，拒绝格式�
   assert.deepEqual(files["执行单.docx"], word);
   assert.deepEqual(files["预算.xlsx"], excel);
   await f.send("DELETE", "/api/chat/sessions/" + session.id);
-  assert.equal((await f.send("PUT", doc, word)).status, 404);
+  assert.equal((await f.send("PUT", doc, word, match)).status, 404);
+});
+
+test("两窗口从同一版本编辑交付文件，只有一次写入成功，ZIP 与单文件一致", async (t) => {
+  const job = run("原件", "清单.docx");
+  job.args.outputs = ["清单.docx"];
+  const { f, assistantMessage } = await setup(t, [activate, job], {
+    migrationCount: 69,
+  });
+  await f.migrateTo();
+  const base = "/api/chat/artifacts/" + assistantMessage.id;
+  const path = base + "/" + encodeURIComponent("清单.docx");
+  const old = await f.send("GET", path);
+  assert.equal(await old.text(), "原件");
+  const edits = ["甲", "乙"].map((value) =>
+    zipSync({
+      "[Content_Types].xml": Buffer.from("<Types/>"),
+      "word/document.xml": Buffer.from(`<root>${value}</root>`),
+    }),
+  );
+  const outcomes = await Promise.all(
+    edits.map((data) =>
+      f.send("PUT", path, data, {
+        "If-Match": old.headers.get("ETag"),
+      }),
+    ),
+  );
+  assert.deepEqual(outcomes.map((r) => r.status).sort(), [204, 412]);
+  const winner = outcomes.findIndex((r) => r.ok);
+  const latest = await f.send("GET", path);
+  assert.ok(old.headers.get("ETag"));
+  assert.notEqual(latest.headers.get("ETag"), old.headers.get("ETag"));
+  assert.equal(
+    outcomes[winner].headers.get("ETag"),
+    latest.headers.get("ETag"),
+  );
+  assert.deepEqual(new Uint8Array(await latest.arrayBuffer()), edits[winner]);
+  assert.equal((await f.send("PUT", path, edits[1 - winner])).status, 428);
+  const zip = unzipSync(
+    new Uint8Array(await (await f.send("GET", base)).arrayBuffer()),
+  );
+  assert.deepEqual(zip["清单.docx"], edits[winner]);
+  assert.equal(
+    (
+      await f.send("PUT", path, edits[1 - winner], {
+        "If-Match": latest.headers.get("ETag"),
+      })
+    ).status,
+    204,
+  );
 });
 
 test("替换交付文件按同一条回复的新总量限制 6 MB，超限保留原件", async (t) => {
@@ -475,11 +542,14 @@ test("替换交付文件按同一条回复的新总量限制 6 MB，超限保留
   });
   for (let i = 0; i < 6; i++) {
     await f.db
-      .prepare("INSERT INTO ai_chat_artifacts VALUES(?,?,zeroblob(?))")
+      .prepare(
+        "INSERT INTO ai_chat_artifacts(message_id,name,data) VALUES(?,?,zeroblob(?))",
+      )
       .bind(id, i + ".png", 1048576 - (i ? 0 : bytes.length - 1))
       .run();
   }
-  assert.equal((await f.send("PUT", path, bytes)).status, 413);
+  const match = { "If-Match": (await f.send("GET", path)).headers.get("ETag") };
+  assert.equal((await f.send("PUT", path, bytes, match)).status, 413);
   assert.equal(await (await f.send("GET", path)).text(), "原件");
   await f.db
     .prepare(
@@ -487,5 +557,5 @@ test("替换交付文件按同一条回复的新总量限制 6 MB，超限保留
     )
     .bind(id)
     .run();
-  assert.equal((await f.send("PUT", path, bytes)).status, 204);
+  assert.equal((await f.send("PUT", path, bytes, match)).status, 204);
 });
