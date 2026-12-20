@@ -57,6 +57,9 @@ import {
 } from "react";
 import {
   ArrowUp,
+  CircleAlert,
+  Pencil,
+  RotateCcw,
   Check,
   ChevronDown,
   Copy,
@@ -132,6 +135,17 @@ export type ChatDestination =
   | { section: "schedule"; taskId: string }
   | { section: "assistant-config"; voiceProviderId: string };
 
+type FailedTurn = {
+  id: string;
+  content: string;
+  files: ChatFile[];
+  reply: string;
+  error: string;
+  commandLimit?: string;
+  thinking?: string;
+  toolCalls?: AiChatMessage["toolCalls"];
+};
+
 const emptyConversation = {
   detail: null as AiChatSessionDetail | null,
   options: {} as AiChatSessionPatch,
@@ -139,7 +153,7 @@ const emptyConversation = {
   runMessageId: undefined as string | undefined,
   draft: "",
   files: [] as ChatFile[],
-  sendError: "",
+  failed: undefined as FailedTurn | undefined,
   notice: "",
 };
 
@@ -310,7 +324,9 @@ function AssistantReply({
             </CollapsibleContent>
           </Collapsible>
         )}
-        {(frame.text || calls || (!trace && !thought.text)) && (
+        {(frame.text ||
+          calls ||
+          (frame.streaming && !trace && !thought.text)) && (
           <Bubble variant="ghost" className="w-full">
             <BubbleContent
               ref={replyBody}
@@ -416,7 +432,7 @@ export default function AiChatPage({
     preferredEffort,
     draft,
     files,
-    sendError,
+    failed,
     notice,
   } = conversations[space];
   const [chatLoadingId, setChatLoadingId] = useState<string | null>(null);
@@ -431,6 +447,7 @@ export default function AiChatPage({
     reply: ReturnType<typeof createChatStream>;
   } | null>(null);
   const pending = pendingSend?.space === space ? pendingSend : null;
+  const turn = pending ?? failed;
   const waitingForMascot = pendingSend?.space === "mascot";
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
@@ -473,7 +490,7 @@ export default function AiChatPage({
   const busy = Boolean(pendingSend || chatLoadingId || saving || stopping);
   const micLabel = dictation.listening ? "结束听写" : "中文听写";
   const isEmpty =
-    !traceVisible && space === "chat" && !detail && !pending && !loadingId;
+    !traceVisible && space === "chat" && !detail && !turn && !loadingId;
   const messages =
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
@@ -787,9 +804,9 @@ export default function AiChatPage({
     }
   }
 
-  async function send() {
-    const content = draft.trim();
-    if ((!content && !files.length) || !canSend || sendRequest.current) return;
+  async function send(content = draft.trim(), attachments = files) {
+    if ((!content && !attachments.length) || !canSend || sendRequest.current)
+      return;
     if ([...content].length > 4000) {
       setError("消息需为 1–4000 字");
       return;
@@ -814,7 +831,7 @@ export default function AiChatPage({
       draft: "",
       files: [],
       notice: "",
-      sendError: "",
+      failed: undefined,
       runMessageId: undefined,
     });
     if (space === "chat") trace.start(request.id, content);
@@ -822,7 +839,7 @@ export default function AiChatPage({
     setPendingSend({
       space,
       content,
-      files,
+      files: attachments,
       id: request.id,
       reply,
       startedAt: performance.now(),
@@ -834,7 +851,7 @@ export default function AiChatPage({
           space,
           requestId: request.id,
           content,
-          attachments: files.length ? files : undefined,
+          attachments: attachments.length ? attachments : undefined,
           persona: space === "chat" && !session ? draftPersona : undefined,
           includeContext,
           ...selected,
@@ -886,11 +903,25 @@ export default function AiChatPage({
           ? "interrupted"
           : "failed",
       );
-      patchConversation({ draft: content, files });
       if (cause instanceof ApiError && cause.status === 499) {
-        patchConversation({ notice: "已停止生成" });
+        patchConversation({
+          draft: content,
+          files: attachments,
+          notice: "已停止生成",
+        });
       } else {
-        report(cause, (sendError) => patchConversation({ sendError }));
+        report(cause, (error) =>
+          patchConversation({
+            failed: {
+              id: request.id,
+              content,
+              files: attachments,
+              error,
+              reply: reply.snapshot(),
+              ...(space === "chat" && trace.failedReply(request.id)),
+            },
+          }),
+        );
         onMascotChange({ waiting: false, action: "failure" });
       }
     } finally {
@@ -930,18 +961,18 @@ export default function AiChatPage({
   // Draft changes should not rebuild every message and attachment.
   const thread = useMemo(
     () =>
-      pending
+      turn
         ? [
             ...messages,
-            { role: "user" as const, id: "pending", content: pending.content },
+            { role: "user" as const, id: "pending", content: turn.content },
             {
               role: "assistant" as const,
-              id: pending.id,
-              content: pending.reply,
+              id: turn.id,
+              content: turn.reply,
             },
           ]
         : messages,
-    [messages, pending],
+    [messages, turn],
   );
 
   async function decide(id: string, decision: "apply" | "cancel") {
@@ -1007,7 +1038,9 @@ export default function AiChatPage({
       );
     }
 
-    return thread.map((message, index) => (
+    // The failed reply owns live retry/edit controls below the memoized history.
+    const rows = failed ? thread.slice(0, -1) : thread;
+    return rows.map((message, index) => (
       <MessageScrollerItem
         key={message.role === "user" ? `user-${index}` : message.id}
         messageId={message.id}
@@ -1022,11 +1055,12 @@ export default function AiChatPage({
                   sessionId={session?.id ?? "mascot"}
                 />
               )}
-              {message.id === "pending" &&
-                pending &&
-                pending.files.length > 0 && (
-                  <ChatAttachments pending files={pending.files} />
-                )}
+              {message.id === "pending" && turn && turn.files.length > 0 && (
+                <ChatAttachments
+                  pending={failed ? "failed" : true}
+                  files={turn.files}
+                />
+              )}
               {message.content && (
                 <>
                   <Bubble align="end" variant="muted">
@@ -1083,7 +1117,7 @@ export default function AiChatPage({
         )}
       </MessageScrollerItem>
     ));
-  }, [thread, pending, session?.id, space, trace, copied, busy]);
+  }, [thread, turn, failed, session?.id, space, trace, copied, busy]);
 
   const modelPicker = {
     models,
@@ -1562,7 +1596,7 @@ export default function AiChatPage({
                     {loadingId ||
                     (space === "mascot" &&
                       !mascotConversation &&
-                      !pending &&
+                      !turn &&
                       !mascotLoadError) ? (
                       <MessageScrollerItem>
                         <p className="ai-chat-wait" role="status">
@@ -1574,7 +1608,7 @@ export default function AiChatPage({
                         {space === "mascot" &&
                           mascotConversation &&
                           !messages.length &&
-                          !pending && (
+                          !turn && (
                             <MessageScrollerItem>
                               <Empty>
                                 <EmptyHeader>
@@ -1584,6 +1618,75 @@ export default function AiChatPage({
                             </MessageScrollerItem>
                           )}
                         {threadItems}
+                        {failed && (
+                          <MessageScrollerItem messageId={failed.id}>
+                            <AssistantReply
+                              viewport={viewport}
+                              reply={failed.reply}
+                              thinking={failed.thinking}
+                              toolCalls={failed.toolCalls}
+                            >
+                              <Alert className="mt-1 w-fit max-w-full border-destructive/20 bg-destructive/5">
+                                <CircleAlert className="text-destructive" />
+                                <AlertDescription className="text-foreground wrap-anywhere">
+                                  {failed.error}
+                                  {failed.commandLimit && (
+                                    <p className="mt-1 text-xs text-muted-foreground">
+                                      上次技能调用超过了单次{" "}
+                                      {failed.commandLimit} 条命令的上限。
+                                    </p>
+                                  )}
+                                </AlertDescription>
+                                <div className="col-start-2 mt-2 flex flex-wrap items-center gap-2">
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="outline"
+                                    disabled={!canSend || hasInput}
+                                    onClick={() =>
+                                      void send(failed.content, failed.files)
+                                    }
+                                  >
+                                    <RotateCcw />
+                                    重试
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    size="sm"
+                                    variant="ghost"
+                                    disabled={
+                                      busy || dictation.listening || hasInput
+                                    }
+                                    onClick={() => {
+                                      patchConversation({
+                                        draft: failed.content,
+                                        files: failed.files,
+                                        failed: undefined,
+                                      });
+                                      textarea.current?.focus();
+                                    }}
+                                  >
+                                    <Pencil />
+                                    编辑问题
+                                  </Button>
+                                  {failed.toolCalls?.length ? (
+                                    <Button
+                                      type="button"
+                                      size="sm"
+                                      variant="ghost"
+                                      onClick={() => {
+                                        setTraceVisited(true);
+                                        setTraceOpen(true);
+                                      }}
+                                    >
+                                      查看轨迹
+                                    </Button>
+                                  ) : null}
+                                </div>
+                              </Alert>
+                            </AssistantReply>
+                          </MessageScrollerItem>
+                        )}
                       </>
                     )}
                   </MessageScrollerContent>
@@ -1593,7 +1696,7 @@ export default function AiChatPage({
                   conversations.chat.runMessageId && (
                     <RunPosition messageId={conversations.chat.runMessageId} />
                   )}
-                {(notice || sendError) && <InterruptedTurn />}
+                {notice && <InterruptedTurn />}
                 <MessageScrollerButton aria-label="滚动到最新消息" />
               </MessageScroller>
               {inConversation && !loadingId && !traceVisible && (
@@ -1660,20 +1763,6 @@ export default function AiChatPage({
                 {error}
               </p>
             )}
-            {sendError && (
-              <p className="ai-chat-notice" role="alert">
-                {sendError}{" "}
-                <Button
-                  variant="ghost"
-                  type="button"
-                  className="ai-chat-link"
-                  disabled={!hasInput || !canSend}
-                  onClick={() => void send()}
-                >
-                  重试
-                </Button>
-              </p>
-            )}
             {notice && (
               <p className="ai-chat-notice" role="status">
                 {notice}
@@ -1717,9 +1806,7 @@ export default function AiChatPage({
                 value={draft}
                 files={files}
                 onError={setError}
-                onFiles={(files) =>
-                  patchConversation({ files, notice: "", sendError: "" })
-                }
+                onFiles={(files) => patchConversation({ files, notice: "" })}
                 readOnly={Boolean(pending || loadingId)}
                 disabled={busy}
                 expandable

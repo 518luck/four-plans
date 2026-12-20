@@ -460,3 +460,37 @@ test("输入栏按实时事件切换阶段，跨工具轮次且结束后清空",
   trace.finish("one", "interrupted");
   assert.equal(trace.activity(), "");
 });
+
+test("失败回复保留本轮公开思考、调用顺序和命令上限，不带出工具参数", () => {
+  const trace = createTraceStream();
+  trace.start("one", "城市读书会");
+  const records = [
+    record("a", "message", 0, 1, { thinking: "整理执行单" }),
+    record("b", "tool", 1, 2, { toolName: "run_skill", replyOffset: 5 }),
+    record("c", "message", 2, 3, { thinking: "检查预算", state: "failed" }),
+    record("d", "tool", 3, 4, {
+      toolName: "run_skill",
+      replyOffset: 9,
+      state: "failed",
+      text: 'Validation failed for tool "run_skill":\n  - commands: expected at most 8 items\nReceived arguments: PRIVATE',
+    }),
+  ];
+  records.forEach((item, index) =>
+    trace.receive({ runId: "one", seq: index + 1, record: item }),
+  );
+  trace.finish("one", "failed");
+  const failed = trace.failedReply("one");
+  assert.equal(failed.thinking, "整理执行单\n\n检查预算");
+  assert.deepEqual(
+    failed.toolCalls.map((c) => [c.state, c.replyOffset]),
+    [
+      ["complete", 5],
+      ["failed", 9],
+    ],
+  );
+  assert.equal(failed.commandLimit, "8");
+  assert.doesNotMatch(JSON.stringify(failed), /PRIVATE/);
+  trace.start("two", "另一轮");
+  trace.finish("two", "failed");
+  assert.equal(trace.failedReply("two"), undefined);
+});

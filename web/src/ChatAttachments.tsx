@@ -42,7 +42,7 @@ type Props =
       onInsert: (text: string) => void;
       disabled: boolean;
     }
-  | { files: ChatFile[]; pending: true }
+  | { files: ChatFile[]; pending: true | "failed" }
   | { files: ChatAttachment[]; sessionId: string };
 
 function imageSource(
@@ -223,7 +223,7 @@ export function ChatAttachments(props: Props) {
           return (
             <Attachment
               key={draft ? index : item.path}
-              state={pending ? "processing" : "done"}
+              state={pending && props.pending === true ? "processing" : "done"}
               size="sm"
               className={cn(
                 "flex-nowrap",
@@ -245,7 +245,11 @@ export function ChatAttachments(props: Props) {
                 <AttachmentTitle title={item.name}>{name}</AttachmentTitle>
                 <AttachmentDescription>
                   {pending ? (
-                    "发送中…"
+                    props.pending === "failed" ? (
+                      "未发送"
+                    ) : (
+                      "发送中…"
+                    )
                   ) : (
                     <>
                       {kind === "image" && "查看图片"}

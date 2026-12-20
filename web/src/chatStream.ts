@@ -3,6 +3,7 @@ export function createChatStream() {
   let text = "";
   const listeners = new Set<(value: string) => void>();
   return {
+    snapshot: () => text.trimEnd(),
     append(delta: string) {
       const first = !text;
       text += first ? delta.trimStart() : delta;

@@ -99,3 +99,13 @@ test("opening and closing a question preview does not interrupt the live reply",
   assert.deepEqual(preview, ["你好", "你好，"]);
   assert.deepEqual(reply, ["", "你好", "你好，", "你好，今天过得怎么样？"]);
 });
+
+test("传输中断保留全部已接收正文，包括尚未播放的增量", () => {
+  const stream = createChatStream();
+  assert.equal(stream.snapshot(), "");
+  stream.append(" 读书会执行单\n");
+  stream.append("预算 1392 元 ");
+  const interrupted = stream.snapshot();
+  assert.equal(interrupted, "读书会执行单\n预算 1392 元");
+  assert.equal(createChatStream().snapshot(), "");
+});

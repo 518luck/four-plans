@@ -66,6 +66,27 @@ export function createTraceStream() {
       }
     },
     toolCalls: () => toolCalls,
+    failedReply(id: string) {
+      const run = runs.at(-1);
+      if (run?.id !== id || run.state !== "failed") return;
+      // A failed turn stays local. Keep the public thinking the reader already saw.
+      const thinking = run.records
+        .filter((item) => item.kind === "message")
+        .map((item) => item.thinking?.trim())
+        .filter(Boolean)
+        .join("\n\n");
+      const lastTool = run.records
+        .filter((item) => item.kind === "tool")
+        .at(-1);
+      // Pi appends raw arguments to validation errors. Only show the numeric limit.
+      const commandLimit =
+        lastTool?.toolName === "run_skill" && lastTool.state === "failed"
+          ? /^Validation failed for tool "run_skill":\s*- commands: expected at most (\d+) items/.exec(
+              lastTool.text,
+            )?.[1]
+          : undefined;
+      return { thinking, toolCalls, commandLimit };
+    },
     thinking: {
       subscribe(update: (text: string) => void) {
         let previous = "";
