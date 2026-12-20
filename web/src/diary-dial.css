@@ -61,10 +61,6 @@
   mask-image: linear-gradient(transparent 2%, black 16% 84%, transparent 98%);
 }
 
-.dial-ring {
-  --turn: var(--rotation);
-}
-
 .dial-ring[data-ring="月"] {
   clip-path: circle(
     calc(var(--radius) + var(--ring-edge, 4px)) at var(--center) 50%

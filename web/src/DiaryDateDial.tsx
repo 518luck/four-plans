@@ -94,6 +94,7 @@ function DialRing({
   const step = 360 / slots;
   const radians = (2 * Math.PI) / slots;
   const dotPitch = (radius * radians) / 3;
+  const [offset, setOffset] = useState(0);
   const selectedButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (dial.current?.querySelector(".diary-dial-value:focus"))
@@ -124,7 +125,7 @@ function DialRing({
     if (m.selected !== position) {
       stop();
       m.value = m.target = m.selected = position;
-      dial.current!.style.removeProperty("--turn");
+      setOffset(0);
     }
   }, [position, onSelect]);
   function stop() {
@@ -137,17 +138,18 @@ function DialRing({
   }
   function renderTurn(next: number) {
     const m = motion.current;
-    const el = dial.current!;
+    const nearest = Math.round(next);
     m.drive += (m.value - next) * (byDay ? 14 : 24);
     m.value = next;
-    el.style.setProperty("--turn", `${-next * step}deg`);
-    el.parentElement!.style.setProperty(
+    dial.current!.parentElement!.style.setProperty(
       byDay ? "--day-drive" : "--month-drive",
       `${m.drive}deg`,
     );
-    if (Math.round(next) !== m.selected) {
-      m.selected = Math.round(next);
-      select.current(valueAt(m.selected));
+    // 数字与刻度一起更新。快速跨过多格时，旧数字也只会偏离中心半格以内。
+    setOffset(nearest - next);
+    if (nearest !== m.selected) {
+      m.selected = nearest;
+      select.current(valueAt(nearest));
     }
   }
   function animate(target: number, glide = false) {
@@ -183,7 +185,7 @@ function DialRing({
     const el = dial.current!;
     const m = motion.current;
     m.target = m.value = m.selected;
-    el.style.removeProperty("--turn");
+    setOffset(0);
     function wheel(e: WheelEvent) {
       if (e.ctrlKey || !e.deltaY) return;
       e.preventDefault();
@@ -209,7 +211,7 @@ function DialRing({
       ref={dial}
       style={
         {
-          "--rotation": `${-position * step}deg`,
+          "--turn": `${offset * step}deg`,
           "--center": `${(center / width) * 100}%`,
           "--radius": `${(radius / width) * 100}cqw`,
           "--inset": `${(inset / width) * 100}cqw`,
@@ -346,7 +348,7 @@ function DialRing({
               type="button"
               className="diary-dial-value"
               ref={delta === 0 ? selectedButton : null}
-              style={{ "--angle": `${target * step}deg` } as CSSProperties}
+              style={{ "--angle": `${delta * step}deg` } as CSSProperties}
               aria-hidden={Math.abs(delta) > visible}
               aria-label={label}
               title={label}

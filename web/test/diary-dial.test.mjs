@@ -216,6 +216,23 @@ test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份",
   });
   assert.deepEqual(render("light", null), { sky: "day", selected: [] });
 
+  await t.test("一次跨过多个月份后，月盘和日盘的数字仍以中央刻度为原点", () => {
+    const before = dial("light", "2026-12-18");
+    const after = dial("light", "2029-05");
+    for (const unit of ["月", "日"]) {
+      const angles = (document) =>
+        Array.from(
+          document.querySelectorAll(
+            `[data-ring="${unit}"] button[aria-hidden="false"]`,
+          ),
+          (button) => parseFloat(button.style.getPropertyValue("--angle")),
+        );
+      const ticks = angles(after);
+      assert.equal(ticks[Math.floor(ticks.length / 2)], 0);
+      assert.deepEqual(ticks, angles(before));
+    }
+  });
+
   const read = (filter, theme = "dark", time) => {
     const document = dial(theme, filter, time);
     const image = document.querySelector('svg[role="img"]');

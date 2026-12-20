@@ -212,7 +212,6 @@ export default function DiaryGallery({
     onUnauthorized,
   });
   const { page, loading, error } = results;
-  const currentMonth = today.slice(0, 7);
   const groups = useMemo(
     () => groupCards(page?.cards ?? [], today, month),
     [page?.cards, today, month],
@@ -234,7 +233,7 @@ export default function DiaryGallery({
       placeholder="按月查看"
       required={false}
       value={month ?? ""}
-      max={currentMonth}
+      max={forReference ? today.slice(0, 7) : undefined}
       onChange={changeFilter}
     />
   );
