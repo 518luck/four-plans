@@ -488,8 +488,8 @@ function ToolFilterGroup({ title, filters }: FilterGroup) {
       closeOnClick
     >
       <Icon aria-hidden="true" />
-      {id === "system" ? "全部界面" : label}
-      <span className="ml-auto text-xs text-muted-foreground tabular-nums">
+      <span className="truncate">{id === "system" ? "全部界面" : label}</span>
+      <span className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
         {entries.length}
       </span>
     </DropdownMenuRadioItem>
@@ -509,7 +509,7 @@ function ToolFilterGroup({ title, filters }: FilterGroup) {
           render={<CollapsibleTrigger />}
           className="w-full justify-between text-xs font-medium text-muted-foreground"
         >
-          {title}
+          <span className="truncate">{title}</span>
           <ChevronDown aria-hidden="true" />
         </DropdownMenuItem>
         <CollapsibleContent className="*:pl-4">{items}</CollapsibleContent>
@@ -760,11 +760,13 @@ export default function AiChatToolsPanel({
             <Button
               variant="ghost"
               size="sm"
-              className="-mx-2.5 w-36 justify-between"
+              className="-mx-2.5 w-40 justify-between"
             />
           }
         >
-          {active.id === "all" ? "全部分类" : active.label}
+          <span className="truncate">
+            {active.id === "all" ? "全部分类" : active.label}
+          </span>
           <ChevronDown data-icon="inline-end" aria-hidden="true" />
         </DropdownMenuTrigger>
         <DropdownMenuContent aria-label={filterLabel}>
