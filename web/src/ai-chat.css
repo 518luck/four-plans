@@ -1542,6 +1542,54 @@
   background: color-mix(in srgb, var(--accent) 21%, transparent);
 }
 
+.ai-chat-steps {
+  gap: 0;
+  padding-inline-start: 23px;
+}
+
+.ai-chat-steps > * {
+  position: relative;
+  min-height: 28px;
+}
+
+.ai-chat-steps > *::before,
+.ai-chat-steps > :not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: -16px;
+  top: 0;
+  border-inline-start: 1px solid var(--border);
+}
+
+.ai-chat-steps > *::before {
+  width: 11px;
+  height: 14px;
+  border-block-end: 1px solid var(--border);
+  border-end-start-radius: 6px;
+}
+
+.ai-chat-steps > :not(:last-child)::after {
+  bottom: 0;
+}
+
+.ai-chat-steps .ai-chat-thinking button::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  margin-inline: 5px 7px;
+  border-radius: 50%;
+  background: currentColor;
+  opacity: 0.65;
+}
+
+.ai-chat-steps .ai-chat-thinking [data-slot="collapsible-content"] {
+  margin-inline-start: 24px;
+}
+
+.ai-chat-thinking button[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
 .ai-chat-thinking {
   color: var(--muted);
   font-size: 13px;

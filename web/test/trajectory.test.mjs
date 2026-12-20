@@ -181,10 +181,16 @@ test("chat shows only public thoughts from active and successful model steps", (
   };
   assert.equal(replyThinking(run), undefined);
   run.records.push(
-    { kind: "message", state: "complete", thinking: "第一步" },
-    { kind: "message", state: "running", thinking: "第二步" },
+    { id: "m1", kind: "message", state: "complete", thinking: "第一步" },
+    { kind: "tool", toolName: "read", state: "complete" },
+    { kind: "subtool", toolName: "grep", state: "complete" },
+    { kind: "tool", toolName: "read", state: "failed" },
+    { id: "m2", kind: "message", state: "running", thinking: "第二步" },
   );
-  assert.equal(replyThinking(run), "第一步\n\n第二步");
+  assert.deepEqual(replyThinking(run), [
+    { id: "m1", text: "第一步", afterTools: 0 },
+    { id: "m2", text: "第二步", afterTools: 2, active: true },
+  ]);
 });
 
 test("工具摘要按记录 ID 更新，不重复统计同一次执行，也不带出参数和结果", () => {
@@ -230,7 +236,7 @@ test("thinking bursts play progressively and reply text never restarts them", (t
   trace.receive({ runId: "one", seq: 1, record: step });
   const playback = createReplyPlayback();
   const received = [];
-  const stop = trace.thinking.subscribe((text) => {
+  const stop = trace.thinking("m").subscribe((text) => {
     playback.receive(text, received.length * 300);
     received.push(text);
   });
@@ -308,7 +314,7 @@ test("split NDJSON, duplicate events and final text share a single live row with
     { ok: true },
   );
   const [item] = trace.snapshot()[0].records;
-  assert.equal(replyThinking(trace.snapshot()[0]), "思考");
+  assert.equal(trace.thoughts()[0].text, "思考");
   assert.equal(item.thinking, "思考");
   assert.equal(item.text, "回答");
   trace.receive({
@@ -484,7 +490,10 @@ test("失败回复保留本轮公开思考和调用顺序，不带出工具参�
   );
   trace.finish("one", "failed");
   const failed = trace.failedReply("one");
-  assert.equal(failed.thinking, "整理执行单\n\n检查预算");
+  assert.deepEqual(failed.thinking, [
+    { id: "a", text: "整理执行单", afterTools: 0 },
+    { id: "c", text: "检查预算", afterTools: 1 },
+  ]);
   assert.deepEqual(
     failed.toolCalls.map((c) => [c.state, c.replyOffset]),
     [

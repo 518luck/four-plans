@@ -1,10 +1,11 @@
-import { memo, useMemo, type ReactNode } from "react";
+import { memo, useMemo, useState, type ReactNode } from "react";
 import {
   BookOpen,
   CalendarCheck,
   Files,
   Plug,
   Search,
+  Settings,
   Terminal,
   Wrench,
   type LucideIcon,
@@ -20,7 +21,11 @@ import {
   TraceTitle,
 } from "@/components/ui/trace";
 import { boardTools, type BoardToolName } from "../../shared/boardTools";
-import type { ReplyToolCall, TraceState } from "../../shared/trajectory";
+import type {
+  ReplyThought,
+  ReplyToolCall,
+  TraceState,
+} from "../../shared/trajectory";
 import ChatMarkdown from "./ChatMarkdown";
 import type { ReplyFrame } from "./chatStream";
 import { skillLabel } from "./trajectory/stream";
@@ -29,7 +34,7 @@ const actions = new Map<string, [string, LucideIcon]>([
   ["ls", ["列出附件", Files]],
   ["grep", ["搜索附件", Search]],
   ["read", ["读取附件", BookOpen]],
-  ["load_skill", ["读取技能", BookOpen]],
+  ["load_skill", ["加载技能", Settings]],
   ["run_skill", ["运行技能", Terminal]],
   ["read_plans", ["查看近期计划", CalendarCheck]],
   ["create_plan", ["创建计划", CalendarCheck]],
@@ -69,13 +74,21 @@ function summarize(calls: ReplyToolCall[]) {
   ).join(" · ");
 }
 
+type Step = ReplyToolCall | ReplyThought;
+type RenderThought = (step: ReplyThought) => ReactNode;
+
 const ChatToolSummary = memo(function ChatToolSummary({
-  calls,
+  steps,
+  renderThought,
 }: {
-  calls: ReplyToolCall[];
+  steps: Step[];
+  renderThought?: RenderThought;
 }) {
+  const [expanded, setExpanded] = useState<boolean>();
+  const calls = steps.filter((step) => "toolName" in step);
   const title = summarize(calls);
-  const [, Icon] = toolAction(calls[0].toolName);
+  const [, Icon] = toolAction(calls[0]?.toolName ?? "");
+  const hasThoughts = steps.length > calls.length;
   const failed = calls.filter((call) => call.state === "failed").length;
   const running = calls.some((call) => call.state === "running");
   const interrupted = calls.some((call) => call.state === "interrupted");
@@ -87,26 +100,30 @@ const ChatToolSummary = memo(function ChatToolSummary({
     .filter(Boolean)
     .join(" · ");
   return (
-    <TraceCollapsible>
-      <TraceCollapsibleTrigger
-        className="min-h-7"
-        title={note ? title + "，" + note : title}
-      >
-        <TraceLine
-          status={
-            failed || interrupted ? "error" : running ? "running" : undefined
-          }
+    <TraceCollapsible open={expanded ?? hasThoughts} onOpenChange={setExpanded}>
+      {calls.length > 0 && (
+        <TraceCollapsibleTrigger
+          className="min-h-7"
+          title={note ? title + "，" + note : title}
         >
-          <TraceIcon>
-            <Icon />
-          </TraceIcon>
-          <TraceTitle>{title}</TraceTitle>
-          {note && <TraceDescription> · {note}</TraceDescription>}
-        </TraceLine>
-      </TraceCollapsibleTrigger>
-      <TraceCollapsibleContent>
-        <Trace>
-          {calls.map(({ id, toolName, state, skillName }) => {
+          <TraceLine
+            status={
+              failed || interrupted ? "error" : running ? "running" : undefined
+            }
+          >
+            <TraceIcon>
+              <Icon />
+            </TraceIcon>
+            <TraceTitle>{title}</TraceTitle>
+            {note && <TraceDescription> · {note}</TraceDescription>}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+      )}
+      <TraceCollapsibleContent className="m-0 border-0 p-0">
+        <Trace className={calls.length ? "ai-chat-steps" : "gap-0"}>
+          {steps.map((step) => {
+            if (!("toolName" in step)) return renderThought?.(step);
+            const { id, toolName, state, skillName } = step;
             const [action, ActionIcon] = toolAction(toolName);
             return (
               <TraceLine key={id} status={status(state)}>
@@ -132,12 +149,24 @@ const ChatToolSummary = memo(function ChatToolSummary({
   );
 });
 
-function groupToolCalls(calls?: ReplyToolCall[]) {
-  const groups = new Map<number, ReplyToolCall[]>();
-  for (const call of calls ?? []) {
-    const group = groups.get(call.replyOffset);
-    if (group) group.push(call);
-    else groups.set(call.replyOffset, [call]);
+function groupToolCalls(
+  calls: ReplyToolCall[] = [],
+  thoughts: ReplyThought[] = [],
+) {
+  const groups = new Map<number, Step[]>();
+  let offset = 0;
+  function add(step: Step) {
+    const group = groups.get(offset);
+    if (group) group.push(step);
+    else groups.set(offset, [step]);
+  }
+  let next = 0;
+  for (let i = 0; i <= calls.length; i++) {
+    while (thoughts[next]?.afterTools === i) add(thoughts[next++]);
+    if (i < calls.length) {
+      offset = calls[i].replyOffset;
+      add(calls[i]);
+    }
   }
   return groups;
 }
@@ -147,13 +176,17 @@ export function ReplyContent({
   additions,
   streaming,
   calls,
+  thoughts,
+  renderThought,
 }: {
   text: string;
   additions?: ReplyFrame["additions"];
   streaming: boolean;
   calls?: ReplyToolCall[];
+  thoughts?: ReplyThought[];
+  renderThought?: RenderThought;
 }) {
-  const groups = useMemo(() => groupToolCalls(calls), [calls]);
+  const groups = useMemo(() => groupToolCalls(calls, thoughts), [calls, thoughts]);
   const parts: ReactNode[] = [];
   let start = 0;
   function markdown(end: number) {
@@ -179,7 +212,13 @@ export function ReplyContent({
   for (const [replyOffset, group] of groups) {
     if (replyOffset > text.length) break;
     markdown(replyOffset);
-    parts.push(<ChatToolSummary key={group[0].id} calls={group} />);
+    parts.push(
+      <ChatToolSummary
+        key={"steps-" + replyOffset}
+        steps={group}
+        renderThought={renderThought}
+      />,
+    );
   }
   markdown(text.length);
   return parts;

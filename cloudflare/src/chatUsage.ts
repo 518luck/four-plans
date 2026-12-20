@@ -1,3 +1,4 @@
+import { replyThinking, replyToolCalls } from "../../shared/trajectory";
 import type { ContextUsageEstimate } from "@earendil-works/pi-ai/utils/estimate";
 import type {
   AiChatMessage,
@@ -45,19 +46,21 @@ export type ChatMessageRow = AiChatMessage & {
   usage_json: string | null;
   proposal_json: string | null;
   attachments_json: string;
-  tool_calls_json?: string;
+  reply_records_json?: string;
 };
 
 export function readChatMessage({
   usage_json,
   proposal_json,
   attachments_json,
-  tool_calls_json,
+  reply_records_json,
   ...message
 }: ChatMessageRow): AiChatMessage {
-  if (!message.thinking) delete message.thinking;
-  if (tool_calls_json && tool_calls_json !== "[]")
-    message.toolCalls = JSON.parse(tool_calls_json);
+  if (reply_records_json && reply_records_json !== "[]") {
+    const run = { records: JSON.parse(reply_records_json) };
+    message.thinking = replyThinking(run);
+    message.toolCalls = replyToolCalls(run);
+  }
   if (attachments_json && attachments_json !== "[]")
     message.attachments = JSON.parse(attachments_json);
   if (usage_json) message.usage = JSON.parse(usage_json);

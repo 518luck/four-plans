@@ -155,20 +155,16 @@ export async function getAiChatSession(
   const { results: messages } = await db
     .prepare(
       `SELECT id, role, content, model, usage_json, proposal_json, created_at AS createdAt, ${attachmentColumns},
-        (SELECT group_concat(trim(item.value ->> '$.thinking'), char(10,10))
+        (SELECT json_group_array(json_object(
+            'id', item.value ->> '$.id', 'kind', item.value ->> '$.kind',
+            'state', item.value ->> '$.state', 'thinking', item.value ->> '$.thinking',
+            'skillName', item.value ->> '$.skillName', 'toolName', item.value ->> '$.toolName',
+            'replyOffset', item.value ->> '$.replyOffset') ORDER BY item.key)
          FROM ai_chat_trajectories AS t, json_each(t.records_json) AS item
          WHERE t.assistant_message_id = message.id
-           AND item.value ->> '$.kind' = 'message'
-           AND item.value ->> '$.state' = 'complete'
-           AND trim(item.value ->> '$.thinking') <> '') AS thinking,
-        (SELECT json_group_array(json_patch(json_object(
-            'id', item.value ->> '$.id', 'toolName', item.value ->> '$.toolName',
-            'state', item.value ->> '$.state', 'replyOffset', coalesce(item.value ->> '$.replyOffset', 0)),
-            json_object('skillName', item.value ->> '$.skillName')))
-         FROM ai_chat_trajectories AS t, json_each(t.records_json) AS item
-         WHERE t.assistant_message_id = message.id
-           AND item.value ->> '$.kind' = 'tool'
-           AND item.value ->> '$.toolName' <> '') AS tool_calls_json
+           AND (item.value ->> '$.kind' = 'tool' OR
+                (item.value ->> '$.kind' = 'message' AND item.value ->> '$.state' = 'complete'
+                 AND trim(item.value ->> '$.thinking') <> ''))) AS reply_records_json
       FROM ai_chat_messages AS message WHERE session_id = ? ORDER BY created_at, rowid`,
     )
     .bind(id)

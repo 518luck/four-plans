@@ -64,7 +64,7 @@ function ToolSummarySteps() {
       <Step
         step="toolSummaryGroups"
         title="3. 如何分组和命名？"
-        guide="replyOffset 表示调用前已有多少正文。groupToolCalls 按位置分组，toolAction 查出中文名称，summarize 在每组里按名称计数。"
+        guide="replyOffset 表示调用前已有多少正文。groupToolCalls 按位置分组，按每段思考之前的工具数插入思考过程。toolAction 查出中文名称，summarize 在每组里按名称计数。"
       >
         <p>
           试着展开下面两行。连续两次 <code>read</code>{" "}
@@ -103,7 +103,7 @@ function ToolSummarySteps() {
       <Step
         step="toolSummaryHistory"
         title="4. 重开聊天会重跑吗？"
-        guide="getAiChatSession 按回复 ID 查找已保存的轨迹，只取记录 ID、工具名、状态和正文位置。"
+        guide="getAiChatSession 按回复 ID 查找已保存的轨迹，提取公开思考和工具摘要，按原顺序还原每个步骤。"
       >
         <p>
           不会。网页用已保存的记录还原摘要。调用参数和结果可在对应对话的「轨迹」里核对。复制、朗读和下一轮对话都只使用原来的回复正文。

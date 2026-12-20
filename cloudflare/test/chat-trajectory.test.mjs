@@ -155,14 +155,12 @@ test("Pi records parallel calls once, streams before text and replays the same s
   assert.equal(detail.messages.length, 2);
   assert.deepEqual(
     assistantMessage.toolCalls,
-    rows
-      .slice(3, 5)
-      .map(({ id, toolName, state }) => ({
-        id,
-        toolName,
-        state,
-        replyOffset: 0,
-      })),
+    rows.slice(3, 5).map(({ id, toolName, state }) => ({
+      id,
+      toolName,
+      state,
+      replyOffset: 0,
+    })),
   );
   assert.deepEqual(detail.messages[1], assistantMessage);
   assert.equal(detail.messages[0].toolCalls, undefined);
@@ -221,9 +219,9 @@ test("公开思考超过 24000 字符后仍持续推送并可完整回看", asyn
   assert.equal(live.length, thought.length);
   assert.equal(live, thought);
   const { session, assistantMessage } = frames.at(-1).result;
-  assert.equal(assistantMessage.thinking, thought);
+  assert.equal(assistantMessage.thinking[0].text, thought);
   const detail = await (await f.send("GET", path(session.id))).json();
-  assert.equal(detail.messages[1].thinking, thought);
+  assert.deepEqual(detail.messages[1].thinking, assistantMessage.thinking);
   const { runs } = await (
     await f.send("GET", path(session.id) + "/trajectory")
   ).json();
@@ -244,7 +242,7 @@ test("text-only stream separates reported thinking from chat and keeps failed se
   assert.equal(frames.at(-1).type, "done");
   const { session, assistantMessage } = frames.at(-1).result;
   assert.equal(assistantMessage.content, "回答");
-  assert.equal(assistantMessage.thinking, "公开思考");
+  assert.equal(assistantMessage.thinking[0].text, "公开思考");
   assert.ok(frames.some((frame) => frame.thinkingDelta === "公开思考"));
   fail = true;
   const failed = await events(
@@ -273,6 +271,7 @@ test("工具摘要按可见正文分组，重开会话能还原位置且不会�
     const plan = requests.length === 1;
     const name = plan ? "read_plans" : "read_quit_summary";
     const delta = {
+      reasoning_content: plan ? "检查计划" : "再次确认",
       content: plan ? first : second,
       tool_calls: [
         {
@@ -298,6 +297,13 @@ test("工具摘要按可见正文分组，重开会话能还原位置且不会�
   const { assistantMessage, session } = frames.at(-1).result;
   assert.equal(requests.length, 3);
   assert.equal(assistantMessage.content, (first + second).trim() + "查好了。");
+  assert.deepEqual(
+    assistantMessage.thinking.map(({ text, afterTools }) => [text, afterTools]),
+    [
+      ["检查计划", 0],
+      ["再次确认", 1],
+    ],
+  );
   const calls = assistantMessage.toolCalls;
   assert.deepEqual(
     calls.map(({ toolName, state, replyOffset }) => [

@@ -25,6 +25,48 @@ function render(text, props) {
   return renderToStaticMarkup(createElement(ChatMarkdown, { text, ...props }));
 }
 
+test("同一正文位置按顺序穿插独立思考与工具，未播放到的步骤保持隐藏", async () => {
+  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
+  const calls = [0, 0, 3].map((replyOffset, i) => ({
+    id: "t" + i,
+    toolName: "read",
+    state: "complete",
+    replyOffset,
+  }));
+  const thoughts = [0, 1, 2, 2, 3].map((afterTools, i) => ({
+    id: "m" + i,
+    text: "段" + i,
+    afterTools,
+  }));
+  const rows = (text) => {
+    const html = renderToStaticMarkup(
+      createElement(ReplyContent, {
+        text,
+        calls,
+        thoughts,
+        streaming: true,
+        renderThought: (step) =>
+          createElement("span", { key: step.id }, step.text),
+      }),
+    );
+    return Array.from(
+      parseHTML(html).document.querySelectorAll(
+        ".ai-chat-steps > *, .ai-chat-markdown",
+      ),
+      (el) => el.querySelector("code")?.textContent ?? el.textContent,
+    );
+  };
+  const first = ["段0", "read", "段1", "read", "段2", "段3"];
+  assert.deepEqual(rows("开始"), [...first, "开始"]);
+  assert.deepEqual(rows("开始。结果"), [
+    ...first,
+    "开始。",
+    "read",
+    "段4",
+    "结果",
+  ]);
+});
+
 test("工具摘要跟随正文播放，连续调用合并，新的正文隔开下一组", async () => {
   const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
   const first = "我先看看。";

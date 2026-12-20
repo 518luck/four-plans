@@ -1,3 +1,4 @@
+import type { ReplyThought } from "../../shared/trajectory";
 import WorkspaceContent from "./WorkspaceContent";
 import type { ChatFile } from "../../shared/chatAttachments.mts";
 import { useChatFiles } from "./chatFiles/ChatFiles";
@@ -47,6 +48,7 @@ import { Input } from "@/components/ui/input";
 import {
   lazy,
   useEffect,
+  useCallback,
   useEffectEvent,
   useId,
   useLayoutEffect,
@@ -64,6 +66,7 @@ import {
   RotateCcw,
   Check,
   ChevronDown,
+  ChevronRight,
   Copy,
   Ellipsis,
   Mic,
@@ -150,7 +153,7 @@ type FailedTurn = {
   files: ChatFile[];
   reply: string;
   error: string;
-  thinking?: string;
+  thinking?: AiChatMessage["thinking"];
   toolCalls?: AiChatMessage["toolCalls"];
 };
 
@@ -254,39 +257,25 @@ function ChatProgress({
   );
 }
 
-function AssistantReply({
-  viewport,
-  reply,
+function ThinkingStep({
+  step,
   trace,
-  thinking,
-  toolCalls,
-  children,
+  viewport,
 }: {
-  viewport: RefObject<HTMLDivElement | null>;
-  reply: ChatReply;
+  step: ReplyThought;
   trace?: TraceStream;
-  thinking?: string;
-  toolCalls?: AiChatMessage["toolCalls"];
-  children?: ReactNode;
+  viewport: RefObject<HTMLDivElement | null>;
 }) {
-  const frame = useChatReply(reply);
-  const liveCalls = useSyncExternalStore(
-    trace?.subscribe ?? noSubscription,
-    trace?.toolCalls ?? noCalls,
-    noCalls,
-  );
-  const calls = toolCalls ?? liveCalls;
   const [expanded, setExpanded] = useState<boolean>();
-  const thinkingNow = !!trace && !frame.text && !calls;
-  const open = expanded ?? thinkingNow;
-  const thought = useChatReply(
-    trace?.thinking ?? thinking ?? "",
-    !trace || open,
+  const open = expanded ?? !!step.active;
+  const live = useMemo(
+    () => (step.active ? trace?.thinking(step.id) : undefined),
+    [trace, step.active, step.id],
   );
-  const replyBody = useLineGrowth(frame.additions);
+  const thought = useChatReply(live ?? step.text, open);
   const thoughtBody = useLineGrowth(open ? thought.additions : undefined);
   const { scrollToEnd } = useMessageScroller();
-  const followThinking = !!trace && open && !!thought.text;
+  const followThinking = !!live && open && !!thought.text;
   const panel = useRef<HTMLDivElement>(null);
   const atThinkingEnd = useRef(true);
 
@@ -319,45 +308,90 @@ function AssistantReply({
   }, [followThinking, viewport, scrollToEnd]);
 
   return (
+    <Collapsible
+      className="ai-chat-thinking"
+      open={open}
+      onOpenChange={setExpanded}
+    >
+      <CollapsibleTrigger>
+        思考过程
+        <ChevronRight aria-hidden="true" />
+      </CollapsibleTrigger>
+      <CollapsibleContent ref={panel}>
+        <div
+          ref={thoughtBody}
+          onScroll={({ currentTarget: body }) => {
+            atThinkingEnd.current =
+              body.scrollHeight - body.scrollTop - body.clientHeight <= 2;
+          }}
+        >
+          {revealText(thought.text, thought.additions)}
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
+function AssistantReply({
+  viewport,
+  reply,
+  trace,
+  thinking,
+  toolCalls,
+  children,
+}: {
+  viewport: RefObject<HTMLDivElement | null>;
+  reply: ChatReply;
+  trace?: TraceStream;
+  thinking?: AiChatMessage["thinking"];
+  toolCalls?: AiChatMessage["toolCalls"];
+  children?: ReactNode;
+}) {
+  const frame = useChatReply(reply);
+  const liveCalls = useSyncExternalStore(
+    trace?.subscribe ?? noSubscription,
+    trace?.toolCalls ?? noCalls,
+    noCalls,
+  );
+  const calls = toolCalls ?? liveCalls;
+  const liveThoughts = useSyncExternalStore(
+    trace?.subscribe ?? noSubscription,
+    trace?.thoughts ?? noCalls,
+    noCalls,
+  );
+  const thoughts = thinking ?? liveThoughts;
+  const renderThought = useCallback(
+    (step: ReplyThought) => (
+      <ThinkingStep
+        key={step.id}
+        step={step}
+        viewport={viewport}
+        trace={trace}
+      />
+    ),
+    [viewport, trace],
+  );
+  const replyBody = useLineGrowth(frame.additions);
+  return (
     <Message
       aria-label="助手回复"
       aria-busy={frame.streaming}
       className={frame.additions?.length ? "overflow-clip" : undefined}
     >
       <MessageContent className="self-start">
-        {thought.text && (
-          <Collapsible
-            className="ai-chat-thinking"
-            open={open}
-            onOpenChange={setExpanded}
-          >
-            <CollapsibleTrigger>
-              思考过程
-              <ChevronDown />
-            </CollapsibleTrigger>
-            <CollapsibleContent ref={panel}>
-              <div
-                ref={thoughtBody}
-                onScroll={({ currentTarget: body }) => {
-                  atThinkingEnd.current =
-                    body.scrollHeight - body.scrollTop - body.clientHeight <= 2;
-                }}
-              >
-                {revealText(thought.text, thought.additions)}
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        )}
-        {(frame.text ||
-          calls ||
-          (frame.streaming && !trace && !thought.text)) && (
+        {(frame.text || calls || thoughts || (frame.streaming && !trace)) && (
           <Bubble variant="ghost" className="w-full">
             <BubbleContent
               ref={replyBody}
               className="flex w-full flex-col gap-2.5"
             >
-              {frame.text || calls ? (
-                <ReplyContent {...frame} calls={calls} />
+              {frame.text || calls || thoughts ? (
+                <ReplyContent
+                  {...frame}
+                  calls={calls}
+                  thoughts={thoughts}
+                  renderThought={renderThought}
+                />
               ) : (
                 <p className="ai-chat-wait" role="status">
                   <Spinner /> 正在生成回复…

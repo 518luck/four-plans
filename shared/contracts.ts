@@ -667,7 +667,7 @@ export type PlanProposal =
     };
 export interface AiChatMessage {
   proposal?: PlanProposal;
-  thinking?: string;
+  thinking?: import("./trajectory").ReplyThought[];
   toolCalls?: import("./trajectory").ReplyToolCall[];
   attachments?: import("./chatAttachments.mjs").ChatAttachment[];
   usage?: ChatUsage;

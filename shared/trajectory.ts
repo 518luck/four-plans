@@ -57,7 +57,7 @@ export interface ReplyToolCall {
   replyOffset: number;
 }
 
-export function replyToolCalls(run?: TraceRun) {
+export function replyToolCalls(run?: Pick<TraceRun, "records">) {
   const calls: ReplyToolCall[] = [];
   for (const {
     kind,
@@ -79,18 +79,36 @@ export function replyToolCalls(run?: TraceRun) {
   return calls.length ? calls : undefined;
 }
 
-export function replyThinking(run?: TraceRun) {
-  return (
-    run?.records
-      .filter(
-        (r) =>
-          r.kind === "message" &&
-          (r.state === "running" || r.state === "complete"),
-      )
-      .map((r) => r.thinking?.trim())
-      .filter(Boolean)
-      .join("\n\n") || undefined
-  );
+export interface ReplyThought {
+  id: string;
+  text: string;
+  // Several tools and thoughts can share a single position in the reply text.
+  afterTools: number;
+  active?: true;
+}
+
+export function replyThinking(
+  run?: Pick<TraceRun, "records">,
+  includeFailed = false,
+) {
+  const thoughts: ReplyThought[] = [];
+  let afterTools = 0;
+  for (const record of run?.records ?? []) {
+    if (record.kind === "tool" && record.toolName) afterTools++;
+    if (record.kind !== "message") continue;
+    const { state, id } = record;
+    if (!includeFailed && state !== "running" && state !== "complete") continue;
+    const text = record.thinking?.trim();
+    if (!text) continue;
+    const active = state === "running" && !record.text && !record.preparingTool;
+    thoughts.push({
+      id,
+      text,
+      afterTools,
+      ...(active && { active: true as const }),
+    });
+  }
+  return thoughts.length ? thoughts : undefined;
 }
 
 export interface TracePage {

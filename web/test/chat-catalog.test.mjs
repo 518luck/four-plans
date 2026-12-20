@@ -96,7 +96,7 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   );
   assert.match(
     code(toolSummaryHistory),
-    /replyToolCalls[\s\S]*tool_calls_json/,
+    /replyToolCalls[\s\S]*reply_records_json/,
   );
   assert.match(
     code(mcpDiscovery),

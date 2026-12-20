@@ -21,6 +21,7 @@ export function skillLabel(name: string) {
 export function createTraceStream() {
   let runs: TraceRun[] = [];
   let toolCalls: ReturnType<typeof replyToolCalls>;
+  let thoughts: ReturnType<typeof replyThinking>;
   let seq = 0;
   let scheduled = false;
   const listeners = new Set<() => void>();
@@ -31,7 +32,8 @@ export function createTraceStream() {
       listeners.delete(fn);
     };
   }
-  function update(run: TraceRun, toolsChanged = true) {
+  function update(run: TraceRun, toolsChanged = true, thoughtsChanged = true) {
+    if (thoughtsChanged) thoughts = replyThinking(run);
     if (toolsChanged) toolCalls = replyToolCalls(run);
     runs =
       runs.at(-1)?.id === run.id ? [...runs.slice(0, -1), run] : [...runs, run];
@@ -47,7 +49,15 @@ export function createTraceStream() {
     const records = run.records.slice();
     const index = records.findIndex((r) => r.id === item.id);
     records[index < 0 ? records.length : index] = item;
-    update({ ...run, records }, item.kind === "tool");
+    const prev = run.records[index];
+    // Token updates go straight to the active panel. Publish the list only at step boundaries.
+    const changed =
+      item.kind === "message" &&
+      (prev?.state !== item.state ||
+        prev?.preparingTool !== item.preparingTool ||
+        !!prev?.text !== !!item.text ||
+        !!prev?.thinking?.trim() !== !!item.thinking?.trim());
+    update({ ...run, records }, item.kind === "tool", changed);
   }
   return {
     results,
@@ -92,25 +102,29 @@ export function createTraceStream() {
       const run = runs.at(-1);
       if (run?.id !== id || run.state !== "failed") return;
       // A failed turn stays local. Keep the public thinking the reader already saw.
-      const thinking = run.records
-        .filter((item) => item.kind === "message")
-        .map((item) => item.thinking?.trim())
-        .filter(Boolean)
-        .join("\n\n");
-      return { thinking, toolCalls };
+      return { thinking: replyThinking(run, true), toolCalls };
     },
-    thinking: {
-      subscribe(update: (text: string) => void) {
-        let previous = "";
-        const notify = () => {
-          const text = replyThinking(runs.at(-1)) ?? "";
-          if (text === previous) return;
-          previous = text;
-          update(text);
-        };
-        notify();
-        return subscribe(notify);
-      },
+    thoughts: () => thoughts,
+    thinking(id: string) {
+      return {
+        subscribe(update: (text: string) => void) {
+          let previous = "";
+          const notify = () => {
+            const item = runs
+              .at(-1)
+              ?.records.find((record) => record.id === id);
+            const text =
+              item && (item.state === "running" || item.state === "complete")
+                ? (item.thinking?.trim() ?? "")
+                : "";
+            if (text === previous) return;
+            previous = text;
+            update(text);
+          };
+          notify();
+          return subscribe(notify);
+        },
+      };
     },
     subscribe,
     start(id: string, text: string) {
