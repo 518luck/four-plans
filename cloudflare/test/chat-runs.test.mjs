@@ -23,7 +23,7 @@ async function json(f, method, path, body) {
   assert.equal(response.status, 200, await response.clone().text());
   return response.json();
 }
-async function setup(t, { titles = false, empty = false } = {}) {
+async function setup(t, { titles = false, empty = false, holdCall = 1 } = {}) {
   let calls = 0;
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
@@ -32,7 +32,7 @@ async function setup(t, { titles = false, empty = false } = {}) {
       calls++;
       const body = await req.json();
       if (empty && calls === 1) return completion("", body);
-      if (calls > 1) return completion("另一个对话", body);
+      if (calls !== holdCall) return completion("另一个对话", body);
       return new Response(
         new ReadableStream({
           async start(c) {
@@ -40,7 +40,7 @@ async function setup(t, { titles = false, empty = false } = {}) {
             send('data: {"choices":[{"delta":{"content":"前半段"}}]}\n\n');
             await gate.promise;
             send(
-              'data: {"choices":[{"delta":{"content":"后半段"}}]}\n\ndata: [DONE]\n\n',
+              'data: {"choices":[{"delta":{"content":"后半段"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
             );
             c.close();
           },
@@ -337,6 +337,43 @@ test("首轮临时标题可直接打开，生成结果尊重手动改名", async
     "另一个对话",
   );
 });
+for (const round of [1, 2]) {
+  test(`第${round}轮后台生成完成时保留途中更改的会话选项`, async (t) => {
+    const { f, release } = await setup(t, { holdCall: round });
+    let sid;
+    if (round === 2) {
+      const first = await json(f, "POST", runs, {
+        ...start(b),
+        includeContext: true,
+      });
+      sid = first.session.id;
+      await frames(f, b);
+    }
+    const job = await json(f, "POST", runs, {
+      ...start(a, sid),
+      includeContext: true,
+    });
+    const path = sessions + "/" + job.session.id;
+    await prefix(f, a);
+    const changed = await json(f, "PATCH", path, {
+      includeContext: false,
+      persona: "warm_cheer",
+      model: "next-model",
+    });
+    release();
+    await frames(f, a);
+    const finished = await json(f, "GET", runs + "/" + a);
+    assert.equal(finished.state, "complete", JSON.stringify(finished));
+    const { session, messages } = await json(f, "GET", path);
+    assert.equal(messages.at(-1).model, "fixture-model");
+    assert.equal(session.includeContext, false);
+    assert.equal(session.persona, changed.persona);
+    assert.equal(session.model, changed.model);
+    assert.equal(session.providerId, changed.providerId);
+    assert.deepEqual(finished.session, session);
+  });
+}
+
 test("首轮模型失败后重新打开仍可重试，同一 ID 不自动重跑", async (t) => {
   const { f, calls } = await setup(t, { empty: true });
   const first = await json(f, "POST", runs, start(a));

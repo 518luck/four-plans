@@ -564,21 +564,30 @@ export async function sendAiChatMessage(
         : [...(generated?.title || opening?.title || firstSentence || content)]
             .slice(0, 24)
             .join("");
+    // 首轮登记时已保存选项。续聊只更新本轮开始后没被更改的选项，供应商与模型是一组。
     const saveSession =
       current || start
         ? db
             .prepare(
-              `UPDATE ai_chat_sessions SET title = CASE WHEN title = ? THEN COALESCE(?, title) ELSE title END,
-        persona = ?, provider_id = ?,
-        model = ?, include_context = ?, updated_at = MAX(updated_at, ?)
-        WHERE ${SESSION_FILTER} AND ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
+              `UPDATE ai_chat_sessions SET
+                title = CASE WHEN title = ?1 THEN COALESCE(?2, title) ELSE title END,
+                persona = CASE WHEN persona = ?3 THEN ?4 ELSE persona END,
+                provider_id = CASE WHEN (provider_id, model) = (?5, ?6) THEN ?7 ELSE provider_id END,
+                model = CASE WHEN (provider_id, model) = (?5, ?6) THEN ?8 ELSE model END,
+                include_context = CASE WHEN include_context = ?9 THEN ?10 ELSE include_context END,
+                updated_at = MAX(updated_at, ?11)
+               WHERE ${SESSION_FILTER} AND ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
             )
             .bind(
               initialTitle,
               start && !current ? title : null,
+              current?.persona ?? null,
               persona,
+              current?.providerId ?? null,
+              current?.model ?? null,
               providerId,
               model,
+              current ? Number(current.includeContext) : null,
               Number(includeContext),
               stamp,
               id,
