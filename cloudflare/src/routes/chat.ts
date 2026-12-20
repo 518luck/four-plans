@@ -110,10 +110,9 @@ chatRoutes.get("/artifacts/:id/:name?", (c) =>
   downloadArtifact(c.var.db, c.req.param("id"), c.req.param("name")),
 );
 
-chatRoutes.put("/artifacts/:id/:name", async (c) => {
+chatRoutes.put("/artifacts/:id/:name", (c) => {
   const { id, name } = c.req.param();
-  await updateArtifact(c.var.db, id, name, c.req.raw);
-  return c.body(null, 204);
+  return updateArtifact(c.var.db, id, name, c.req.raw);
 });
 
 chatRoutes.get("/sessions", async (c) => {

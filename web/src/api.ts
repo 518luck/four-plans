@@ -121,8 +121,8 @@ export async function request<T>(
   } catch {
     throw new ApiError("暂时连接不上，请检查服务是否启动后重试", 0);
   }
-  if (response.status === 204) return undefined as T;
   if (response.ok && readSuccess) return readSuccess(response);
+  if (response.status === 204) return undefined as T;
   let body: { error?: string; code?: string };
   try {
     body = await response.json();

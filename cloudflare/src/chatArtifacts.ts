@@ -33,13 +33,13 @@ export function saveArtifacts(db: DB, id: string, files: Artifact[]) {
 export async function downloadArtifact(db: DB, id: string, name?: string) {
   const { results } = await db
     .prepare(
-      `SELECT a.name,a.data FROM ai_chat_artifacts a
+      `SELECT a.name,a.data,a.version FROM ai_chat_artifacts a
     JOIN ai_chat_messages m ON m.id=a.message_id
     JOIN ai_chat_sessions s ON s.id=m.session_id
     WHERE s.user_id=1 AND a.message_id=? AND (? IS NULL OR a.name=?) ORDER BY a.name`,
     )
     .bind(id, name ?? null, name ?? null)
-    .all<{ name: string; data: number[] }>();
+    .all<{ name: string; data: number[]; version: number }>();
   if (!results.length)
     throw new HttpError(404, "文件不存在或会话已删除", "not_found");
   const bytes = name
@@ -52,6 +52,7 @@ export async function downloadArtifact(db: DB, id: string, name?: string) {
       );
   return new Response(bytes, {
     headers: {
+      ...(name && { ETag: `"${results[0].version}"` }),
       "Content-Type": name ? "application/octet-stream" : "application/zip",
       "Content-Disposition":
         "attachment; filename*=UTF-8''" +
@@ -88,25 +89,38 @@ export async function updateArtifact(
     throw new HttpError(400, "文件损坏，无法保存");
   }
   if (required.size) throw new HttpError(400, "文件格式与原文件不符");
-  const result = await db
+  const expected = request.headers.get("If-Match");
+  if (!expected) throw new HttpError(428, "请重新打开文件后再保存");
+  const saved = await db
     .prepare(
-      `UPDATE ai_chat_artifacts SET data=?1
-     WHERE message_id=?2 AND name=?3 AND EXISTS (
+      `UPDATE ai_chat_artifacts SET data=?1, version=version+1
+     WHERE message_id=?2 AND name=?3 AND '"' || version || '"' = ?5 AND EXISTS (
        SELECT 1 FROM ai_chat_messages m JOIN ai_chat_sessions s ON s.id=m.session_id
        WHERE m.id=?2 AND s.user_id=1 AND m.role='assistant'
      ) AND (
        SELECT coalesce(sum(length(data)),0) FROM ai_chat_artifacts
        WHERE message_id=?2 AND name<>?3
-     ) <= ?4`,
+     ) <= ?4 RETURNING version`,
     )
-    .bind(bytes, id, name, SKILL_PACKAGE_MAX_BYTES - bytes.length)
-    .run();
-  if (!result.meta.changes) {
-    const file = await db
-      .prepare("SELECT 1 FROM ai_chat_artifacts WHERE message_id=? AND name=?")
-      .bind(id, name)
-      .first();
-    if (!file) throw new HttpError(404, "文件不存在或会话已删除", "not_found");
-    throw new HttpError(413, "每条回复的文件合计不能超过 6 MB");
-  }
+    .bind(bytes, id, name, SKILL_PACKAGE_MAX_BYTES - bytes.length, expected)
+    .first<{ version: number }>();
+  if (saved)
+    return new Response(null, {
+      status: 204,
+      headers: { ETag: `"${saved.version}"` },
+    });
+  const file = await db
+    .prepare(
+      "SELECT version FROM ai_chat_artifacts WHERE message_id=? AND name=?",
+    )
+    .bind(id, name)
+    .first<{ version: number }>();
+  if (!file) throw new HttpError(404, "文件不存在或会话已删除", "not_found");
+  if (expected !== `"${file.version}"`)
+    throw new HttpError(
+      412,
+      "文件已在其他窗口修改。请保留本次修改，重新打开最新文件后再编辑。",
+      "conflict",
+    );
+  throw new HttpError(413, "每条回复的文件合计不能超过 6 MB");
 }

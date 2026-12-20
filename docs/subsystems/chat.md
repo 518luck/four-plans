@@ -1,6 +1,6 @@
 # AI 聊天与多云
 
-[聊天页](../../web/src/AiChatPage.tsx)和[看板输入框](../../web/src/BoardChatInput.tsx)通过 [sendAiChatMessage](../../web/src/api.ts) 请求 `POST /api/chat/send`。Worker 使用 D1 的 `ai_chat_sessions` 存储会话设置与摘要，`ai_chat_messages` 保存完整消息。
+[聊天页](../../web/src/AiChatPage.tsx)的普通对话使用[后台任务](#普通聊天的后台任务)。多云对话和[看板输入框](../../web/src/BoardChatInput.tsx)通过 [sendAiChatMessage](../../web/src/api.ts) 请求 `POST /api/chat/send`。Worker 使用 D1 的 `ai_chat_sessions` 存储会话设置与摘要，`ai_chat_messages` 保存完整消息。
 
 [聊天路由](../../cloudflare/src/routes/chat.ts)处理发送、取消、会话、轨迹和附件。[工具与角色](../../cloudflare/src/routes/chatSettings.ts)、[技能](../../cloudflare/src/routes/skills.ts)、[助手与语音](../../cloudflare/src/routes/assistant.ts)、[MCP](../../cloudflare/src/routes/mcp.ts) 和[模型提供商](../../cloudflare/src/routes/providers.ts)分别管理配置接口。
 
@@ -226,6 +226,8 @@ console.log(result.text);
   - 只交付成功调用中指定的文件。每条回复最多 8 个，单文件最多 1 MB，合计不超过 6 MB。与助手回复在同一 D1 批次写入[交付文件表](../../cloudflare/migrations/0069_chat_artifacts.sql)。服务端在回复末尾附上[下载链接](../../cloudflare/src/chatArtifacts.ts)，登录后通过 `GET /api/chat/artifacts/:id/:name` 下载单个文件，省略文件名则打包为 ZIP。工具说明告知模型无需压缩脚本。同一条回复中成功交付的文件按文件名去重，达到两个时，工具结果提示模型系统会自动附加「打包下载 ZIP」链接。删除消息或会话会级联删除文件。
   - 普通聊天[文件面板](../../web/src/chatFiles/ChatFiles.tsx)按[回复 ID、文件名和下载地址](../../web/src/chatFiles/artifacts.ts)识别交付文件。点消息链接打开同组标签，右上角的侧栏图标打开最近一组。仅请求选中的文件并动态导入对应 Extend Word、Excel、PowerPoint 组件或 PDF.js。窄屏覆盖对话，关闭后返回原位置。PPTX、PDF 只读，DOCX、XLSX 默认预览，点击编辑后可修改。取消时重新载入原字节，保存失败保留当前编辑器。
   - 登录后通过 [PUT /api/chat/artifacts/:id/:name](../../cloudflare/src/routes/chat.ts) 提交 DOCX 或 XLSX 原始字节。[保存逻辑](../../cloudflare/src/chatArtifacts.ts)检查文件大小、Office 包目录与后缀，限同一条助手消息已有文件及原合计大小上限。成功后单文件和 ZIP 均读取最新内容，不保留旧版本，不改历史对话、模型上下文或同组其他文件。
+  - [迁移 0070](../../cloudflare/migrations/0070_chat_artifact_version.sql)给存量文件和新文件设置初始版本 1。单文件 GET 返回 `ETag`，[编辑器](../../web/src/chatFiles/ChatFiles.tsx)保存时通过 `If-Match` 提交打开时的版本。Worker 在写入时核对版本并递增，成功返回 204 和新 `ETag`。缺少版本返回 428，版本落后返回 412。两种情况都保留编辑内容，可下载本次提交的副本，取消编辑后重新读取最新版。
+  - [交付文件测试](../../cloudflare/test/skill-execution.test.mjs)使用旧库升级后已有的文件，同时保存两份改稿，核对单文件和 ZIP 均为唯一写入成功的版本。[客户端测试](../../web/test/chat-files.test.mjs)检查连续保存使用最新回执，冲突后不自动重试。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
 ## 回复何时生效
@@ -257,12 +259,13 @@ console.log(result.text);
 [聊天页](../../web/src/AiChatPage.tsx)参考 LibreChat 的后台任务和独立订阅逻辑，使用[任务接口](../../cloudflare/src/chatRuns.ts)和[共享事件类型](../../shared/chatRuns.ts)。[Wrangler](../../cloudflare/wrangler.jsonc) 的 `chat-runs-v1` 迁移创建 SQLite Durable Object，开发和生产均绑定 `CHAT_RUNS`。沿用当前单用户登录校验，所有设备经 Worker 访问同一用户实例。多云对话和看板气泡沿用直接发送。
 
 1. `POST /api/chat/runs` 使用客户端生成的请求 ID。服务端先校验输入、模型和权限，首轮写入临时标题并返回会话 ID。同一请求重复提交只返回原任务。同一会话已有任务时返回 409，不同会话独立执行。Pi、工具、文件保存和标题生成沿用已有流程，最终标题只替换未被重命名的临时标题。
+   - [保存回复](../../cloudflare/src/aiChat.ts)时，消息记录本轮实际使用的模型。首轮登记时已保存会话选项，结束时不再覆盖。续聊在同一条更新语句里核对会话选项，只写回仍与本轮开始时一致的值。角色和「结合我的计划与戒烟情况」分别核对，供应商和模型一起核对。
 2. [客户端](../../web/src/chatRuns.ts)在当前标签页按用户名记住请求 ID，受理后替换为会话 ID。刷新时先查询任务再读 D1 历史，按回复 ID 去重。切换会话、关页、断网只断开订阅。服务端通过 `waitUntil` 持有生成过程，包括模型与沙盒调用。
 3. `GET /api/chat/runs/:id/stream?after=N` 回放第 N 个完整 NDJSON 事件以后的内容，然后继续实时推送。多个窗口独立订阅；断流按已处理事件数退避重连。回到对话时重建当前轮正文、思考、工具状态与耗时。已提交的任务直接从历史加载。前端按会话切换次序和当前请求丢弃迟到响应。
 4. [侧栏](../../web/src/useChatRuns.ts)从 `GET /api/chat/runs` 获取每个会话最新的运行中或未读任务。页面可见时有任务每 3 秒检查，空闲每 15 秒检查，重新可见和恢复联网时立即检查。打开并看见结果后 `POST /api/chat/runs/:id/seen` 标记该轮及之前的结果已读。
 5. 只有用户主动停止才 `DELETE /api/chat/runs/:id`，先写入 D1 取消标记再终止生成。运行中的会话禁止删除，删除空闲会话会清理任务与快照。进行中事件仅保留在内存中，收到事件时每隔约 3 秒、工具状态变化及最后一位订阅者离开时保存快照。快照包括问题、已收正文、公开思考和工具摘要，不含附件原文和原始工具参数。成功后清除快照；实例重启时核对 D1 回复 ID，未提交的任务保留最近快照并标为中断，不自动重跑工具。
 
-[订阅测试](../../web/test/chat-recovery.test.mjs)覆盖回执丢失、断流和离开。[任务测试](../../cloudflare/test/chat-runs.test.mjs)覆盖并发、重放、取消、权限、中断恢复和沙盒文件交付。浏览器验证首轮刷新、两个会话交替生成、未读状态、多窗口订阅、关闭后回到历史、停止后刷新及续聊。
+[订阅测试](../../web/test/chat-recovery.test.mjs)覆盖回执丢失、断流和离开。[任务测试](../../cloudflare/test/chat-runs.test.mjs)覆盖并发、重放、取消、权限、中断恢复和沙盒文件交付。首轮与续聊都在收到部分回复后修改会话选项，再让生成结束，核对任务结果、历史消息和会话设置。浏览器验证首轮刷新、两个会话交替生成、未读状态、多窗口订阅、关闭后回到历史、停止后刷新及续聊。
 
 普通聊天、多云对话和看板气泡均请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
 
