@@ -45,15 +45,19 @@ export type ChatMessageRow = AiChatMessage & {
   usage_json: string | null;
   proposal_json: string | null;
   attachments_json: string;
+  tool_calls_json?: string;
 };
 
 export function readChatMessage({
   usage_json,
   proposal_json,
   attachments_json,
+  tool_calls_json,
   ...message
 }: ChatMessageRow): AiChatMessage {
   if (!message.thinking) delete message.thinking;
+  if (tool_calls_json && tool_calls_json !== "[]")
+    message.toolCalls = JSON.parse(tool_calls_json);
   if (attachments_json && attachments_json !== "[]")
     message.attachments = JSON.parse(attachments_json);
   if (usage_json) message.usage = JSON.parse(usage_json);

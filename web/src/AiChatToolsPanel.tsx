@@ -43,6 +43,7 @@ import {
   History,
   CalendarClock,
   ShieldCheck,
+  ListTree,
   Minimize2,
   CigaretteOff,
   Files,
@@ -139,6 +140,15 @@ const toolDetails: Record<
       "需开启「查看近期计划」和「历史检索」。多云先查询计划，再给出草案。你可以补充要求或取消，点击确认后才执行。下一轮对话保存后或跨日后草案失效。若计划有变动，整批不改。关闭工具不会撤回已生成的草案。",
     example: "把上周没做完的两项计划改到明天，先让我看看。",
   },
+  tool_summary: {
+    Icon: ListTree,
+    scope:
+      "普通聊天里，助手每连续调用一批工具，回复中就会出现一行摘要。展开可查看每次调用的中文用途、工具原名和执行状态。",
+    condition:
+      "程序根据执行记录统计次数。模型写出的进度说明仍显示为正文。生成摘要无需再请求模型，也不额外消耗 Token。",
+    example:
+      "同一段里调用两次 read，会显示「读取附件 2 次」。即使读的是同一个文件，也按两次调用计数。",
+  },
   watchdog: {
     Icon: ShieldCheck,
     scope:
@@ -203,13 +213,21 @@ const toolDetails: Record<
 const modeLabels = { off: "已关闭", on_demand: "按需调用", auto: "自动调用" };
 
 function alwaysEnabled(name: string) {
-  return name === "compact_context" || name === "watchdog";
+  return (
+    name === "compact_context" || name === "watchdog" || name === "tool_summary"
+  );
 }
 
 function toolFields(name: string) {
   const details = toolDetails[name];
   if (!details) return [];
   if (name === "generate_title") return [["发送内容", details.scope]];
+  if (name === "tool_summary")
+    return [
+      ["显示位置", details.scope],
+      ["生成方式", details.condition],
+      ["计数示例", details.example],
+    ];
   const labels =
     name === "watchdog"
       ? ["判断方式", "重试与复查", "何时停止"]
@@ -320,6 +338,11 @@ function ToolDetails({
         {tool.name === "watchdog" && (
           <p className="rounded-lg bg-muted p-3 text-sm leading-relaxed">
             检查由程序自动完成，无需额外调用模型。发送下一条消息时，去重记录会清空。
+          </p>
+        )}
+        {tool.name === "tool_summary" && (
+          <p className="rounded-lg bg-muted p-3 text-sm leading-relaxed">
+            点「原理」试着展开示例，查看对应源码。要核对某次真实调用的参数和结果，请打开那次聊天的「轨迹」。
           </p>
         )}
         {children}
@@ -580,6 +603,7 @@ const extensionKinds = {
   generate_title: "Prompt",
   compact_context: "Context Management",
   watchdog: "Guardrail",
+  tool_summary: "Observability",
 };
 
 const sections = {

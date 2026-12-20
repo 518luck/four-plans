@@ -9,6 +9,7 @@ import {
 } from "./chatAttachments";
 import {
   replyThinking,
+  replyToolCalls,
   type TraceFrame,
   type TracePage,
   type TraceRun,
@@ -159,7 +160,14 @@ export async function getAiChatSession(
          WHERE t.assistant_message_id = message.id
            AND item.value ->> '$.kind' = 'message'
            AND item.value ->> '$.state' = 'complete'
-           AND trim(item.value ->> '$.thinking') <> '') AS thinking
+           AND trim(item.value ->> '$.thinking') <> '') AS thinking,
+        (SELECT json_group_array(json_object(
+            'id', item.value ->> '$.id', 'toolName', item.value ->> '$.toolName',
+            'state', item.value ->> '$.state', 'replyOffset', coalesce(item.value ->> '$.replyOffset', 0)))
+         FROM ai_chat_trajectories AS t, json_each(t.records_json) AS item
+         WHERE t.assistant_message_id = message.id
+           AND item.value ->> '$.kind' = 'tool'
+           AND item.value ->> '$.toolName' <> '') AS tool_calls_json
       FROM ai_chat_messages AS message WHERE session_id = ? ORDER BY created_at, rowid`,
     )
     .bind(id)
@@ -516,6 +524,7 @@ export async function sendAiChatMessage(
       content: reply.text + artifactLinks(replyId, artifacts),
       proposal,
       thinking: replyThinking(trace?.run),
+      toolCalls: replyToolCalls(trace?.run),
       usage: reply.usage,
       model,
       createdAt: stamp,

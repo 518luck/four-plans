@@ -5,6 +5,7 @@ import { after, before, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createServer } from "vite";
+import { parseHTML } from "linkedom";
 
 let vite;
 let ChatMarkdown;
@@ -23,6 +24,60 @@ after(() => vite?.close());
 function render(text, props) {
   return renderToStaticMarkup(createElement(ChatMarkdown, { text, ...props }));
 }
+
+test("工具摘要跟随正文播放，连续调用合并，新的正文隔开下一组", async () => {
+  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
+  const first = "我先看看。";
+  const second = "再搜一下。";
+  const offset = first.length + second.length;
+  const calls = [
+    { id: "a", toolName: "read", state: "complete", replyOffset: first.length },
+    { id: "b", toolName: "read", state: "complete", replyOffset: first.length },
+    { id: "c", toolName: "grep", state: "failed", replyOffset: first.length },
+    {
+      id: "d",
+      toolName: "mcp__weather__query",
+      state: "running",
+      replyOffset: offset,
+    },
+  ];
+  const body = (text, additions) =>
+    parseHTML(
+      renderToStaticMarkup(
+        createElement(ReplyContent, {
+          text,
+          calls,
+          streaming: true,
+          additions,
+        }),
+      ),
+    ).document;
+  assert.equal(body("我先").querySelector("button"), null);
+  assert.equal(body(first).querySelectorAll("button").length, 1);
+  const reply = body(first + second + "**已找到**", [
+    { start: 2, time: 0 },
+    { start: offset, time: 50 },
+  ]);
+  const text = Array.from(
+    reply.querySelectorAll(".ai-chat-markdown, button"),
+    (el) => el.textContent,
+  );
+  assert.deepEqual(text, [
+    first,
+    "读取附件 2 次 · 搜索附件 1 次 · 1 次失败",
+    second,
+    "调用 MCP 工具 1 次 · 执行中",
+    "已找到",
+  ]);
+  assert.equal(
+    reply.querySelector("strong .ai-chat-addition").textContent,
+    "已找到",
+  );
+  assert.equal(
+    reply.querySelector("button").getAttribute("aria-expanded"),
+    "false",
+  );
+});
 
 test("chat Markdown renders the syntax sample and keeps raw HTML as text", async () => {
   const text = await readFile(

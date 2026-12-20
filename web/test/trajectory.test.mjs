@@ -187,6 +187,35 @@ test("chat shows only public thoughts from active and successful model steps", (
   assert.equal(replyThinking(run), "第一步\n\n第二步");
 });
 
+test("工具摘要按记录 ID 更新，不重复统计同一次执行，也不带出参数和结果", () => {
+  const stream = createTraceStream();
+  stream.start("a", "查计划");
+  const tool = { ...run.records[2], state: "running", replyOffset: 5 };
+  const receive = (seq, record) => stream.receive({ runId: "a", seq, record });
+  receive(1, tool);
+  assert.deepEqual(stream.toolCalls(), [
+    { id: "a", state: "running", toolName: "read_plans", replyOffset: 5 },
+  ]);
+  receive(2, { ...tool, text: "中间结果" });
+  receive(3, { ...tool, state: "complete" });
+  receive(2, tool);
+  receive(4, { ...tool, id: "b", state: "failed" });
+  const calls = stream.toolCalls();
+  assert.deepEqual(
+    calls.map(({ state }) => state),
+    ["complete", "failed"],
+  );
+  receive(5, record("compress", "compacted", 3, 4));
+  receive(6, record("msg", "message", 4, 5, { state: "running" }));
+  stream.append("回复正文");
+  assert.equal(stream.toolCalls(), calls);
+  receive(7, { ...tool, id: "c" });
+  stream.finish("a", "interrupted");
+  assert.equal(stream.toolCalls().at(-1).state, "interrupted");
+  stream.start("next", "下一轮");
+  assert.equal(stream.toolCalls(), undefined);
+});
+
 test("thinking bursts play progressively and reply text never restarts them", (t) => {
   const frames = [];
   globalThis.requestAnimationFrame = (draw) => frames.push(draw);

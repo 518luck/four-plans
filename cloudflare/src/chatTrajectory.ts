@@ -149,7 +149,7 @@ export function createTrajectory(
     });
   }
 
-  function receive(event: AgentEvent) {
+  function receive(event: AgentEvent, replyText: string) {
     if (!current) return;
     if (event.type === "message_update") {
       const u = event.assistantMessageEvent;
@@ -233,6 +233,8 @@ export function createTrajectory(
         args: displayJson(args),
       };
       record.startedAt = Date.now();
+      // Use the untruncated model text, trimmed like the visible reply.
+      record.replyOffset = replyText.trim().length;
       if (tool)
         record.schema = displayJson({
           name: tool.name,

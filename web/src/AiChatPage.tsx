@@ -51,6 +51,7 @@ import {
   useRef,
   useMemo,
   useState,
+  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -90,7 +91,8 @@ import {
 } from "./api";
 import { chatRoleOptions } from "./aiChatRoles";
 import PlanProposalCard from "./PlanProposalCard";
-import ChatMarkdown, { revealText } from "./ChatMarkdown";
+import { revealText } from "./ChatMarkdown";
+import { ReplyContent } from "./ChatToolSummary";
 import ChatHistoryActions from "./ChatHistoryActions";
 import ChatSidebar from "./ChatSidebar";
 import SidebarTopAction from "./SidebarTopAction";
@@ -195,22 +197,33 @@ function useLineGrowth(additions?: ReplyFrame["additions"]) {
   return body;
 }
 
+const noSubscription = () => () => {};
+const noCalls = () => undefined;
+
 function AssistantReply({
   viewport,
   reply,
   trace,
   thinking,
+  toolCalls,
   children,
 }: {
   viewport: RefObject<HTMLDivElement | null>;
   reply: ChatReply;
   trace?: TraceStream;
   thinking?: string;
+  toolCalls?: AiChatMessage["toolCalls"];
   children?: ReactNode;
 }) {
   const frame = useChatReply(reply);
+  const liveCalls = useSyncExternalStore(
+    trace?.subscribe ?? noSubscription,
+    trace?.toolCalls ?? noCalls,
+    noCalls,
+  );
+  const calls = toolCalls ?? liveCalls;
   const [expanded, setExpanded] = useState<boolean>();
-  const thinkingNow = !!trace && !frame.text;
+  const thinkingNow = !!trace && !frame.text && !calls;
   const open = expanded ?? thinkingNow;
   const thought = useChatReply(
     trace?.thinking ?? thinking ?? "",
@@ -266,11 +279,14 @@ function AssistantReply({
             </CollapsibleContent>
           </Collapsible>
         )}
-        {(frame.text || !thought.text) && (
+        {(frame.text || calls || !thought.text) && (
           <Bubble variant="ghost" className="w-full">
-            <BubbleContent ref={replyBody} className="w-full">
-              {frame.text ? (
-                <ChatMarkdown {...frame} />
+            <BubbleContent
+              ref={replyBody}
+              className="flex w-full flex-col gap-2.5"
+            >
+              {frame.text || calls ? (
+                <ReplyContent {...frame} calls={calls} />
               ) : (
                 <p className="ai-chat-wait" role="status">
                   <Spinner /> 正在生成回复…
@@ -991,6 +1007,7 @@ export default function AiChatPage({
             viewport={viewport}
             reply={message.content}
             thinking={"model" in message ? message.thinking : undefined}
+            toolCalls={"model" in message ? message.toolCalls : undefined}
             trace={
               space === "chat" && !("model" in message) ? trace : undefined
             }

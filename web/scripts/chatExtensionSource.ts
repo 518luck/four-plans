@@ -42,6 +42,10 @@ const mcpConfig = sourceFile("mcpConfig.mts", "shared/");
 const connections = sourceFile("mcpConnections.ts", "web/src/");
 const extensions = sourceFile("chatExtensions.ts");
 const tools = sourceFile("chatTools.ts");
+const trajectory = sourceFile("chatTrajectory.ts");
+const traceStream = sourceFile("trajectory/stream.ts", "web/src/");
+const reply = sourceFile("trajectory.ts", "shared/");
+const activity = sourceFile("ChatToolSummary.tsx", "web/src/");
 const plans = sourceFile("planTools.ts");
 const boardTools = sourceFile("boardTools.ts");
 const changes = sourceFile("boardChanges.ts");
@@ -107,6 +111,26 @@ export const chatExtensionSource = {
   watchdogResult: [
     model(/refreshableTools: \[/),
     loop(/afterToolCall: async/, /^    \},$/),
+  ],
+  toolSummaryEvents: [
+    loop(/trajectory\?\.receive\(event, completed\)/),
+    trajectory(/function publish\(record:/, /^  }/),
+    trajectory(/if \(event.type === "tool_execution_start"/, /^  }/),
+  ],
+  toolSummaryRecords: [
+    traceStream(/function replace\(run:/, /^  }/),
+    reply(/^export function replyToolCalls/, /^}/),
+  ],
+  toolSummaryGroups: [
+    loop(/const full = contentText/, /completed \+= full/),
+    trajectory(/record\.replyOffset =/),
+    activity(/^function groupToolCalls/, /^}/),
+    activity(/^const actions =/, /^}/),
+    activity(/^function summarize/, /^}/),
+  ],
+  toolSummaryHistory: [
+    chat(/toolCalls: replyToolCalls/),
+    chat(/\(SELECT json_group_array\(json_object\(/, /AS tool_calls_json/),
   ],
   mcpDiscovery: [
     mcpConfig(/^export function isActiveMcpServer/, /^}/),

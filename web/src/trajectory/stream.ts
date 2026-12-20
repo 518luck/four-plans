@@ -1,5 +1,6 @@
 import {
   replyThinking,
+  replyToolCalls,
   type TraceFrame,
   type TraceRun,
   type TraceRecord,
@@ -8,6 +9,7 @@ import {
 // One store per open chat. The chat page itself never subscribes to token updates.
 export function createTraceStream() {
   let runs: TraceRun[] = [];
+  let toolCalls: ReturnType<typeof replyToolCalls>;
   let seq = 0;
   let scheduled = false;
   const listeners = new Set<() => void>();
@@ -18,7 +20,8 @@ export function createTraceStream() {
       listeners.delete(fn);
     };
   }
-  function update(run: TraceRun) {
+  function update(run: TraceRun, toolsChanged = true) {
+    if (toolsChanged) toolCalls = replyToolCalls(run);
     runs =
       runs.at(-1)?.id === run.id ? [...runs.slice(0, -1), run] : [...runs, run];
     if (listeners.size && !scheduled) {
@@ -33,11 +36,12 @@ export function createTraceStream() {
     const records = run.records.slice();
     const index = records.findIndex((r) => r.id === item.id);
     records[index < 0 ? records.length : index] = item;
-    update({ ...run, records });
+    update({ ...run, records }, item.kind === "tool");
   }
   return {
     results,
     snapshot: () => runs,
+    toolCalls: () => toolCalls,
     thinking: {
       subscribe(update: (text: string) => void) {
         let previous = "";

@@ -260,6 +260,7 @@ export interface AiChatTool {
   group?: "system" | "attachments";
   extension?:
     | { name: "watchdog" }
+    | { name: "tool_summary" }
     | { name: "compact_context"; defaults: ChatCompactionSettings }
     | {
         name: "generate_title";
@@ -666,6 +667,7 @@ export type PlanProposal =
 export interface AiChatMessage {
   proposal?: PlanProposal;
   thinking?: string;
+  toolCalls?: import("./trajectory").ReplyToolCall[];
   attachments?: import("./chatAttachments.mjs").ChatAttachment[];
   usage?: ChatUsage;
   role: "user" | "assistant";

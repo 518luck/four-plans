@@ -126,6 +126,14 @@ function catalog(value: string | null): AiChatTool[] {
       mode: "auto",
       extension: { name: "watchdog" },
     },
+    {
+      name: "tool_summary",
+      label: "工具调用摘要",
+      description:
+        "在回复中汇总连续的工具调用，展开可查看每次调用的工具名和状态。由程序统计，无需额外调用模型。",
+      mode: "auto",
+      extension: { name: "tool_summary" },
+    },
   );
   return tools;
 }
@@ -144,7 +152,11 @@ export async function updateChatTool(
 ) {
   const { name, mode } = body;
   const title = name === "generate_title";
-  if (name === "compact_context" || name === "watchdog")
+  if (
+    name === "compact_context" ||
+    name === "watchdog" ||
+    name === "tool_summary"
+  )
     return bad("这项扩展由系统自动管理，不能修改");
   if (
     typeof name !== "string" ||

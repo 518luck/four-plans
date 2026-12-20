@@ -120,7 +120,7 @@ export async function runAgent({
   let streamed = "";
   let lastInput: readonly Message[] = [];
   const emit: AgentEventSink = (event) => {
-    trajectory?.receive(event);
+    trajectory?.receive(event, completed);
     if (event.type === "message_update") {
       const update = event.assistantMessageEvent;
       if (update.type === "text_delta") {

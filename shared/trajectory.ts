@@ -30,6 +30,7 @@ export interface TraceRecord {
   callId?: string;
   parentCallId?: string;
   toolName?: string;
+  replyOffset?: number;
   args?: string;
   schema?: string;
   tools?: string[];
@@ -44,6 +45,22 @@ export interface TraceRun {
   id: string;
   state: TraceState;
   records: TraceRecord[];
+}
+
+export interface ReplyToolCall {
+  id: string;
+  toolName: string;
+  state: TraceState;
+  replyOffset: number;
+}
+
+export function replyToolCalls(run?: TraceRun) {
+  const calls: ReplyToolCall[] = [];
+  for (const { kind, id, toolName, state, replyOffset } of run?.records ?? []) {
+    if (kind === "tool" && toolName)
+      calls.push({ id, toolName, state, replyOffset: replyOffset ?? 0 });
+  }
+  return calls.length ? calls : undefined;
 }
 
 export function replyThinking(run?: TraceRun) {

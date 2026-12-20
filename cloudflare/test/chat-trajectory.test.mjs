@@ -152,7 +152,24 @@ test("Pi records parallel calls once, streams before text and replays the same s
   const url = path(session.id);
   const detail = await (await f.send("GET", url)).json();
   assert.equal(detail.messages.length, 2);
+  assert.deepEqual(
+    assistantMessage.toolCalls,
+    rows
+      .slice(3, 5)
+      .map(({ id, toolName, state }) => ({
+        id,
+        toolName,
+        state,
+        replyOffset: 0,
+      })),
+  );
+  assert.deepEqual(detail.messages[1], assistantMessage);
+  assert.equal(detail.messages[0].toolCalls, undefined);
   assert.doesNotMatch(JSON.stringify(detail), /trajectory|call_0/);
+  assert.doesNotMatch(
+    JSON.stringify(detail),
+    /完成项目说明|schema|args|tool_calls_json/,
+  );
   const history = await (await f.send("GET", url + "/trajectory")).json();
   assert.deepEqual(history, {
     nextCursor: null,
@@ -207,6 +224,74 @@ test("text-only stream separates reported thinking from chat and keeps failed se
   assert.equal(messages.length, 2);
   assert.equal(messages[0].thinking, undefined);
   assert.deepEqual(messages[1], assistantMessage);
+});
+
+test("工具摘要按可见正文分组，重开会话能还原位置且不会进入后续模型输入", async (t) => {
+  const requests = [];
+  const first = "  我查查📅。\n\n";
+  const second = "再看看戒烟进度。";
+  const f = await setup(t, async (req) => {
+    const body = await req.json();
+    requests.push(body);
+    if (requests.length > 2) return completion("查好了。", body);
+    const plan = requests.length === 1;
+    const name = plan ? "read_plans" : "read_quit_summary";
+    const delta = {
+      content: plan ? first : second,
+      tool_calls: [
+        {
+          index: 0,
+          id: "call_0",
+          type: "function",
+          function: { name, arguments: "{}" },
+        },
+      ],
+    };
+    const choices = [{ index: 0, delta, finish_reason: "tool_calls" }];
+    return new Response(
+      "data: " +
+        JSON.stringify({ model: body.model, choices }) +
+        "\n\ndata: [DONE]\n\n",
+      {
+        headers: { "Content-Type": "text/event-stream" },
+      },
+    );
+  });
+  const frames = await events(await f.send("POST", send, input, stream));
+  assert.equal(frames.at(-1).type, "done", JSON.stringify(frames.at(-1)));
+  const { assistantMessage, session } = frames.at(-1).result;
+  assert.equal(requests.length, 3);
+  assert.equal(assistantMessage.content, (first + second).trim() + "查好了。");
+  const calls = assistantMessage.toolCalls;
+  assert.deepEqual(
+    calls.map(({ toolName, state, replyOffset }) => [
+      toolName,
+      state,
+      replyOffset,
+    ]),
+    [
+      ["read_plans", "complete", first.trim().length],
+      ["read_quit_summary", "complete", (first + second).trim().length],
+    ],
+  );
+  assert.notEqual(calls[0].id, calls[1].id);
+  const { messages } = await (await f.send("GET", path(session.id))).json();
+  assert.deepEqual(messages[1], assistantMessage);
+  const follow = await (
+    await f.send("POST", send, {
+      ...input,
+      sessionId: session.id,
+      content: "继续",
+    })
+  ).json();
+  assert.equal(follow.assistantMessage.toolCalls, undefined);
+  assert.equal(requests.length, 4);
+  const previous = requests.at(-1).messages.find((m) => m.role === "assistant");
+  assert.equal(previous.content, assistantMessage.content);
+  assert.doesNotMatch(
+    JSON.stringify(previous),
+    /toolCalls|tool_calls|replyOffset|查看近期计划/,
+  );
 });
 
 test("late answer after explicit cancellation leaves only an interrupted trace in the existing session", async (t) => {

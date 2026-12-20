@@ -5,6 +5,7 @@ import type {
 } from "../../shared/contracts";
 import type { ActiveChatModel } from "./aiChatModels";
 import { Step } from "./ChatPrinciple";
+import { ReplyContent } from "./ChatToolSummary";
 
 export default function ChatExtensionPrinciple({
   activeModel,
@@ -30,7 +31,86 @@ export default function ChatExtensionPrinciple({
         defaults={extension.defaults}
       />
     );
+  if (extension.name === "tool_summary") return <ToolSummarySteps />;
   return <WatchdogSteps stopCondition={details.example} />;
+}
+
+function ToolSummarySteps() {
+  const first = "我先查一下附件。";
+  const second = "找到了两份文档，我再搜一下交付日期。";
+  return (
+    <>
+      <Step
+        step="toolSummaryEvents"
+        title="1. 谁在报告进度？"
+        guide="Pi 把工具的开始、更新和结束事件交给采集器。publish 把同一条记录的新状态发给网页。"
+      >
+        <p>
+          「我先查一下附件」是模型写的正文。「读取附件 2
+          次」由程序根据工具执行事件生成。工具结果会交回模型，模型可以接着回答，也可以继续用工具。
+        </p>
+      </Step>
+      <Step
+        step="toolSummaryRecords"
+        title="2. 如何避免重复计数？"
+        guide="replace 按记录 id 更新同一行。replyToolCalls 只提取工具记录，忽略公开思考、生成标题和压缩历史等步骤。"
+      >
+        <p>
+          一次 <code>read</code>{" "}
+          从「执行中」变成「已完成」，只算一次。再发起一次调用就有新的记录
+          ID。失败和中断也计入调用次数，界面会单独标明状态。
+        </p>
+      </Step>
+      <Step
+        step="toolSummaryGroups"
+        title="3. 如何分组和命名？"
+        guide="replyOffset 表示调用前已有多少正文。groupToolCalls 按位置分组，toolAction 查出中文名称，summarize 在每组里按名称计数。"
+      >
+        <p>
+          试着展开下面两行。连续两次 <code>read</code>{" "}
+          合在一起。助手又说了一句话，之后的 <code>grep</code> 就另起一组。
+        </p>
+        <div className="mt-2 flex min-w-0 flex-col gap-2 rounded-lg bg-muted p-3">
+          <span className="text-xs text-muted-foreground">
+            示例 · 不会读取真实附件
+          </span>
+          <ReplyContent
+            text={first + second}
+            streaming={false}
+            calls={[
+              {
+                id: "a",
+                toolName: "read",
+                state: "complete",
+                replyOffset: first.length,
+              },
+              {
+                id: "b",
+                toolName: "read",
+                state: "complete",
+                replyOffset: first.length,
+              },
+              {
+                id: "c",
+                toolName: "grep",
+                state: "complete",
+                replyOffset: first.length + second.length,
+              },
+            ]}
+          />
+        </div>
+      </Step>
+      <Step
+        step="toolSummaryHistory"
+        title="4. 重开聊天会重跑吗？"
+        guide="getAiChatSession 按回复 ID 查找已保存的轨迹，只取记录 ID、工具名、状态和正文位置。"
+      >
+        <p>
+          不会。网页用已保存的记录还原摘要。调用参数和结果可在对应对话的「轨迹」里核对。复制、朗读和下一轮对话都只使用原来的回复正文。
+        </p>
+      </Step>
+    </>
+  );
 }
 
 function TitleSteps({

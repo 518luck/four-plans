@@ -67,6 +67,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   await set("read_plans", "off", 401);
   await setup(f);
   await set("load_skill", "off", 400);
+  await set("tool_summary", "off", 400);
   await set("read_plans", "invalid", 400);
   await json(
     f,
@@ -88,8 +89,15 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["generate_title", "off"],
     ["compact_context", "auto"],
     ["watchdog", "auto"],
+    ["tool_summary", "auto"],
   ]);
   const { tools } = await json(f, "GET", toolsPath);
+  assert.deepEqual(
+    tools.find((tool) => tool.name === "tool_summary").extension,
+    {
+      name: "tool_summary",
+    },
+  );
   const namesInGroup = (group) =>
     tools.filter((tool) => tool.group === group).map((tool) => tool.name);
   assert.deepEqual(namesInGroup("system"), [
@@ -137,6 +145,7 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["generate_title", "off"],
     ["compact_context", "auto"],
     ["watchdog", "auto"],
+    ["tool_summary", "auto"],
   ]);
   await send({ sessionId: session.id });
   assert.deepEqual(names(requests[1]), ["read_plans"]);

@@ -29,6 +29,10 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
     watchdogLoop,
     watchdogKey,
     watchdogResult,
+    toolSummaryEvents,
+    toolSummaryRecords,
+    toolSummaryGroups,
+    toolSummaryHistory,
     mcpDiscovery,
     mcpPermissions,
     mcpDeclaration,
@@ -77,6 +81,22 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   assert.match(
     code(watchdogResult),
     /refreshableTools: .*read_history[\s\S]*afterToolCall[\s\S]*attempt\.result === text/,
+  );
+  assert.match(
+    code(toolSummaryEvents),
+    /tool_execution_start[\s\S]*tool_execution_end/,
+  );
+  assert.match(
+    code(toolSummaryRecords),
+    /r\.id === item\.id[\s\S]*kind === "tool"/,
+  );
+  assert.match(
+    code(toolSummaryGroups),
+    /replyOffset[\s\S]*读取附件[\s\S]*counts\.set/,
+  );
+  assert.match(
+    code(toolSummaryHistory),
+    /replyToolCalls[\s\S]*tool_calls_json/,
   );
   assert.match(
     code(mcpDiscovery),
@@ -475,6 +495,7 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
   );
   const items = [
     { name: "watchdog", extension: { name: "watchdog" } },
+    { name: "tool_summary", extension: { name: "tool_summary" } },
     { name: "compact_context", extension: { name: "compact_context" } },
     {
       name: "generate_title",
@@ -567,7 +588,17 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
     extensions.querySelectorAll('[data-slot="card-title"] [data-slot="badge"]'),
     (badge) => badge.textContent,
   );
-  assert.deepEqual(labels, ["Guardrail", "Context Management", "Prompt"]);
+  assert.deepEqual(labels, [
+    "Guardrail",
+    "Observability",
+    "Context Management",
+    "Prompt",
+  ]);
+  const card = Array.from(extensions.querySelectorAll("li")).find((el) =>
+    el.textContent.includes("tool_summary"),
+  );
+  assert.match(card.textContent, /始终启用/);
+  assert.equal(card.querySelector('[role="switch"]'), null);
 });
 
 test("role cards show the saved selection beside the name and keep editing separate from the switch", async (t) => {
