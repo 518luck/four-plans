@@ -31,9 +31,11 @@ Wrangler 正常退出、报错或被中断时，启动脚本取消等待并按�
 
 镜像构建时安装 Python 3、python-docx、python-pptx、openpyxl、XlsxWriter、Pillow、LibreOffice、Poppler、Chromium 和中文字体。修改 Dockerfile 后需重新构建镜像，先确认重启不会打断其他任务。执行时容器断网，无法临时下载依赖。可在普通聊天中请求生成 Word、PPT、Excel 和 PDF，检查回复中的单文件和 ZIP 下载。
 
-默认发布和 CI 使用顶层配置，支持选择技能和按需读取资料。线上执行脚本和生成文件需要 [Workers Paid 和 Cloudflare Containers](https://developers.cloudflare.com/containers/platform/pricing/) 并启用沙盒绑定。本地启用 Docker 不会更改云端套餐。
+线上使用 [`production` 环境](../cloudflare/wrangler.jsonc)的 `SKILL_SANDBOX` [服务绑定](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)。私有 Worker `four-plans-skills` 通过 [Workers VPC](https://developers.cloudflare.com/workers-vpc/get-started/) 和 Cloudflare Tunnel 访问京东云。主站保留 Workers Free，D1、浏览器、定时触发器和静态资源沿用原配置。VPC 在公测期间对所有 Workers 套餐免费，公测结束时复查定价。京东云主机按原套餐计费。
 
-需要检查容器构建时，先执行 `pnpm build` 和 `node web/scripts/prepareHealthBooks.mjs`，再运行 `pnpm --dir cloudflare exec wrangler deploy --env sandbox --dry-run`。这一步只在本地打包。若确定线上要启用容器，先核对套餐、令牌权限和用量预算，再把 [deploy 脚本](../cloudflare/package.json)最后一步改为 `wrangler deploy --env sandbox`。两个环境指向同名 Worker 和同一生产 D1，修改域名、浏览器或数据库绑定时需同步更新两处。
+[部署脚本](../cloudflare/package.json)和 CI 使用 `--env production`。顶层用于无 Docker 的本地开发，`sandbox` 用于有 Docker 的本地开发，两者都不会调用京东云。修改 D1、浏览器或变量时同步核对三处配置。用 `pnpm --dir cloudflare run pretest` 检查生产绑定。仅在检查本地容器构建时，先执行 `pnpm build` 和 `node web/scripts/prepareHealthBooks.mjs`，再运行 `pnpm --dir cloudflare exec wrangler deploy --env sandbox --dry-run`。
+
+私有 Worker 和京东云服务单独维护。首次部署、密钥轮换、更新执行镜像和故障排查见[沙盒运维说明](../sandbox/README.md)。应用的 GitHub Actions 沿用 Workers 脚本和 D1 编辑权限。私网绑定权限和任务密钥只在部署私有 Worker 时需要。
 
 ## 一次性 Docker 资源
 

@@ -1,0 +1,24 @@
+[Unit]
+Description=Four Plans private Docker engine for skills
+After=local-fs.target
+
+[Service]
+Type=notify
+Environment=PATH=/opt/four-plans-skills/docker:/usr/sbin:/usr/bin:/sbin:/bin
+RuntimeDirectory=four-plans-engine
+RuntimeDirectoryMode=0700
+StateDirectory=four-plans-engine
+StateDirectoryMode=0700
+ExecStart=/opt/four-plans-skills/docker/dockerd \
+    --host=unix:///run/four-plans-engine/docker.sock --group=root \
+    --data-root=/var/lib/four-plans-engine --exec-root=/run/four-plans-engine/exec \
+    --pidfile=/run/four-plans-engine/docker.pid --bridge=none \
+    --ip-forward=false --ip-masq=false --iptables=false --ip6tables=false \
+    --userland-proxy=false --log-driver=none
+Delegate=yes
+KillMode=mixed
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

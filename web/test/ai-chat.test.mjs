@@ -124,7 +124,7 @@ test("requests keep their deadline and caller cancellation, including the chat t
 
   assert.deepEqual(
     deadlines.map(({ ms }) => ms),
-    [12_000, 190_000, 55_000],
+    [12_000, 490_000, 55_000],
   );
   deadlines[0].controller.abort();
   assert.equal(signals[0].aborted, true);

@@ -1,0 +1,15 @@
+- id: run
+  execute-command: /opt/four-plans-skills/run.sh
+  command-working-directory: /run/four-plans-skills
+  include-command-output-in-response: true
+  pass-file-to-command:
+    - source: entire-payload
+      envname: SKILL_JOB
+  trigger-rule:
+    match:
+      type: value
+      value: 'Bearer {{ getenv "JOB_KEY" }}'
+      parameter:
+        source: header
+        name: Authorization
+  trigger-rule-mismatch-http-response-code: 403

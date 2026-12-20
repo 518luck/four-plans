@@ -299,6 +299,9 @@ export async function prepareChatSkills(
         }
         instructions = file.content;
       }
+      // Imported packages sometimes describe a previous, read-only installation.
+      if (execution && path === "SKILL.md")
+        instructions += `\n\n【四格计划当前环境】本轮已启用 run_skill。使用此技能的脚本或模板时，每次调用都要传入 "name":"${name}"，否则沙盒中没有该技能的文件。用上面清单中的相对路径直接访问文件。技能中关于四格计划只能读取脚本的旧环境说明已过时。遵守用户本轮的执行范围，只报告实际运行结果。`;
       if (messageTokens(instructions) > limits.document)
         throw new Error(
           "技能正文超过当前模型的读取预算，请使用更大上下文的模型",

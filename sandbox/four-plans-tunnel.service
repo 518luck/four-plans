@@ -1,0 +1,20 @@
+[Unit]
+Description=Cloudflare private tunnel to Four Plans skills
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+DynamicUser=yes
+LoadCredential=tunnel.token:/etc/four-plans-skills/tunnel.token
+ExecStart=/opt/four-plans-skills/cloudflared tunnel --no-autoupdate \
+    --protocol quic --edge-ip-version 4 --metrics 127.0.0.1:18380 \
+    run --token-file ${CREDENTIALS_DIRECTORY}/tunnel.token
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

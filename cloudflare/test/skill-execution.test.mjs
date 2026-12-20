@@ -7,15 +7,26 @@ import { completion, disableChatTitles } from "./chat-fixture.mjs";
 
 // Keep the production Worker, Pi loop, D1 and download routes. Replace only the
 // external model and Docker execution boundary for the Miniflare regression.
-async function setup(t, steps, { frontmatter = "", install = true } = {}) {
+async function setup(
+  t,
+  steps,
+  {
+    frontmatter = "",
+    install = true,
+    service,
+    instructions = "写成稿后校验。",
+  } = {},
+) {
   const requests = [];
-  const f = await fixture(t, {
-    script:
-      (await readFile(
-        new URL("../.wrangler/test-worker/index.js", import.meta.url),
-        "utf8",
-      )) +
-      `
+  const sandbox = service
+    ? { serviceBindings: { SKILL_SANDBOX: service } }
+    : {
+        script:
+          (await readFile(
+            new URL("../.wrangler/test-worker/index.js", import.meta.url),
+            "utf8",
+          )) +
+          `
     import { DurableObject as BaseBox } from "cloudflare:workers";
     export class Box extends BaseBox {
       async run(pack,job) {
@@ -31,7 +42,10 @@ async function setup(t, steps, { frontmatter = "", install = true } = {}) {
         return {output, log:["检查通过", JSON.stringify(job.commands)]};
       }
     }`,
-    durableObjects: { SKILL_SANDBOX: "Box" },
+        durableObjects: { SKILL_SANDBOX: "Box" },
+      };
+  const f = await fixture(t, {
+    ...sandbox,
     outboundService: async (req) => {
       const body = await req.json();
       const call = steps[requests.length];
@@ -53,7 +67,7 @@ async function setup(t, steps, { frontmatter = "", install = true } = {}) {
   assert.equal(provider.status, 200);
   if (install) {
     const saved = await f.send("PUT", "/api/chat/skills", {
-      markdown: `---\nname: author\ndescription: 写文章\n${frontmatter}---\n写成稿后校验。`,
+      markdown: `---\nname: author\ndescription: 写文章\n${frontmatter}---\n${instructions}`,
       files: [{ path: "scripts/check.py", base64: btoa("print(1)") }],
     });
     assert.ok(saved.ok);
@@ -92,6 +106,7 @@ test("skill results are downloadable after a failed check and repair, and cascad
   assert.doesNotMatch(requests[2].messages.at(-1).content, /打包下载 ZIP/);
   assert.match(requests[3].messages.at(-1).content, /打包下载 ZIP/);
   assert.match(requests[2].messages.at(-1).content, /篇幅不足/);
+  assert.match(requests[2].messages.at(-1).content, /已销毁.*files.*全文/);
   assert.match(requests[3].messages.at(-1).content, /检查通过/);
   const url = "/api/chat/artifacts/" + assistantMessage.id;
   assert.ok(assistantMessage.content.includes("[打包下载 ZIP](" + url + ")"));
@@ -201,6 +216,7 @@ test("a check without outputs returns the command log and creates no download", 
     },
   ]);
   assert.match(requests[1].messages.at(-1).content, /检查通过/);
+  assert.match(requests[1].messages.at(-1).content, /工作目录已销毁/);
   assert.doesNotMatch(requests[1].messages.at(-1).content, /已生成/);
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
 });
@@ -235,5 +251,92 @@ test("a skill can opt out of model activation and execution", async (t) => {
   );
   assert.match(requests[1].messages.at(-1).content, /禁止模型自主调用/);
   assert.match(requests[2].messages.at(-1).content, /请先用 load_skill/);
+  assert.doesNotMatch(assistantMessage.content, /artifacts/);
+});
+
+test("the private service receives only the active package and job, and returns ordered binary files", async (t) => {
+  const calls = [];
+  const job = run("正文");
+  const { f, requests, assistantMessage } = await setup(
+    t,
+    [run("未激活"), activate, job],
+    {
+      instructions: "四格计划只读脚本。",
+      async service(request) {
+        calls.push({
+          url: request.url,
+          method: request.method,
+          auth: request.headers.get("Authorization"),
+          body: await request.json(),
+        });
+        return Response.json({
+          log: ["脚本已执行"],
+          files: [Buffer.from("正文").toString("base64"), "/wAB"],
+        });
+      },
+    },
+  );
+  assert.equal(calls.length, 1, requests.at(-1).messages.at(-1).content);
+  const [call] = calls;
+  assert.equal(call.url, "https://skills.internal/run");
+  assert.equal(call.method, "POST");
+  assert.equal(call.auth, null);
+  assert.deepEqual(Object.keys(call.body).sort(), ["job", "pack"]);
+  assert.deepEqual(call.body.job, job.args);
+  assert.deepEqual(call.body.pack.files, [
+    { path: "scripts/check.py", base64: btoa("print(1)") },
+  ]);
+  assert.match(call.body.pack.markdown, /四格计划只读脚本。$/);
+  assert.match(
+    requests[2].messages.at(-1).content,
+    /四格计划只读脚本。.*本轮已启用 run_skill.*"name":"author"/s,
+  );
+  assert.match(requests.at(-1).messages.at(-1).content, /脚本已执行/);
+  const url = "/api/chat/artifacts/" + assistantMessage.id;
+  const zip = await f.send("GET", url);
+  const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+  assert.equal(new TextDecoder().decode(files["文章.md"]), "正文");
+  assert.deepEqual([...files["cover.png"]], [255, 0, 1]);
+});
+
+test("standalone remote failures and incomplete or oversized replies never publish files", async (t) => {
+  const responses = [
+    new Response("private service detail", { status: 502 }),
+    Response.json({ log: ["第一步成功"], error: "命令退出码 1" }),
+    Response.json({ log: [], files: ["YQ=="] }),
+    Response.json({ log: [], files: ["YQ==", ""] }),
+    Response.json({
+      log: [],
+      files: ["YQ==", Buffer.alloc(1024 * 1024 + 1).toString("base64")],
+    }),
+  ];
+  const jobs = [];
+  const { requests, assistantMessage } = await setup(
+    t,
+    responses.map((_, i) => ({
+      name: "run_skill",
+      args: {
+        commands: [["python3", "-c", "print(" + i + ")"]],
+        outputs: ["a.txt", "b.txt"],
+      },
+    })),
+    {
+      install: false,
+      async service(request) {
+        jobs.push(await request.json());
+        return responses.shift();
+      },
+    },
+  );
+  assert.equal(jobs.length, 5, requests.at(-1).messages.at(-1).content);
+  assert.ok(jobs.every((job) => !("pack" in job)));
+  assert.match(requests[1].messages.at(-1).content, /暂时不可用/);
+  assert.doesNotMatch(
+    requests[1].messages.at(-1).content,
+    /private service detail/,
+  );
+  assert.match(requests[2].messages.at(-1).content, /第一步成功.*命令退出码/s);
+  for (const request of requests.slice(3))
+    assert.match(request.messages.at(-1).content, /无效/);
   assert.doesNotMatch(assistantMessage.content, /artifacts/);
 });

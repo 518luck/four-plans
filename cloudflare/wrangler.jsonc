@@ -1,5 +1,5 @@
 {
-  "$schema": "../node_modules/wrangler/config-schema.json",
+  "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "four-plans",
   "account_id": "82416f760d0bb34c6649cdc0561d9167",
   "main": "src/index.ts",
@@ -28,6 +28,24 @@
   },
   "observability": { "enabled": true },
   "env": {
+    "production": {
+      "name": "four-plans",
+      "browser": { "binding": "BROWSER" },
+      "vars": {
+        "PUBLIC_ORIGIN": "https://four-plans.zhangluck598.workers.dev",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "four-plans",
+          "database_id": "5982a73b-752c-4b32-b1ac-6b7acbb25809",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "services": [
+        { "binding": "SKILL_SANDBOX", "service": "four-plans-skills" },
+      ],
+    },
     "sandbox": {
       "name": "four-plans",
       "main": "src/sandboxWorker.ts",

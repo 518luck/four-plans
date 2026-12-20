@@ -1,0 +1,16 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "four-plans-skills",
+  "main": "src/skillGateway.ts",
+  "compatibility_date": "2026-10-01",
+  "compatibility_flags": ["enable_request_signal"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "secrets": { "required": ["JOB_KEY"] },
+  "vpc_services": [
+    {
+      "binding": "RUNNER",
+      "service_id": "01a292f7-95d3-73a1-9d3c-d55d489532fa",
+    },
+  ],
+}

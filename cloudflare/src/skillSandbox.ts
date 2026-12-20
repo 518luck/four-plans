@@ -1,14 +1,24 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { arr, obj, opt, str, type Static } from "@earendil-works/pi-schema";
 import {
+  arr,
+  compile,
+  obj,
+  opt,
+  str,
+  union,
+  type Static,
+} from "@earendil-works/pi-schema";
+import {
+  AI_CHAT_SKILL_FILE_MAX_BYTES,
   SKILL_PACKAGE_MAX_BYTES,
   type SkillPackage,
 } from "../../shared/contracts";
+import { readBoundedJson } from "./auth";
 import type { Artifact } from "./chatArtifacts";
-import type { SkillSandbox } from "./sandboxWorker";
+import type { Env } from "./http";
 
 export type SkillExecution = {
-  sandbox: DurableObjectNamespace<SkillSandbox>;
+  sandbox: NonNullable<Env["SKILL_SANDBOX"]>;
   artifacts: Artifact[];
 };
 
@@ -31,7 +41,11 @@ const runParameters = obj({
           description: "写入的完整 UTF-8 文本，可包含临时 Python 或 Bash 脚本",
         }),
       }),
-      { maxItems: 8 },
+      {
+        maxItems: 8,
+        description:
+          '每项都必须包含文件名和完整内容，例如 {"name":"build.py","content":"print(123)"}。技能包已包含的文件无需重传。',
+      },
     ),
   ),
   commands: opt(
@@ -45,10 +59,51 @@ const runParameters = obj({
     maxItems: 8,
     uniqueItems: true,
     description:
-      "仅列出需要交付的文件名。单个最多 1 MB，合计 6 MB。只做检查时传 []。",
+      "本次要交付的文件名。生成后即使还要检查，也要在本次列出，下一次调用无法访问。单个最多 1 MB，合计 6 MB。仅检查无需交付时传 []。",
   }),
 });
 export type SkillJob = Static<typeof runParameters>;
+
+const commandLog = arr(str({ maxLength: 4096 }), { maxItems: 8 });
+const remoteResult = compile(
+  union([
+    obj({ log: commandLog, error: str({ maxLength: 2000 }) }),
+    obj({ log: commandLog, files: arr(str(), { maxItems: 8 }) }),
+  ]),
+);
+
+// The private service only returns file contents, in the requested order.
+// Filenames in links and D1 always come from the validated tool arguments.
+async function runRemote(
+  sandbox: Fetcher,
+  pack: SkillPackage | undefined,
+  job: SkillJob,
+  signal?: AbortSignal,
+) {
+  const response = await sandbox.fetch("https://skills.internal/run", {
+    method: "POST",
+    body: JSON.stringify({ pack, job }),
+    headers: { "Content-Type": "application/json" },
+    redirect: "manual",
+    signal,
+  });
+  if (!response.ok) throw Error("技能沙盒暂时不可用，请稍后重试");
+  const result = await readBoundedJson(
+    response,
+    Math.ceil(SKILL_PACKAGE_MAX_BYTES / 3) * 4 + 128 * 1024,
+  );
+  const invalid = Error("技能沙盒返回的文件或日志无效");
+  if (!remoteResult.check(result)) throw invalid;
+  if ("error" in result) return result;
+  if (result.files.length !== job.outputs.length) throw invalid;
+  const output = result.files.map((base64, index): Artifact => {
+    const data = Uint8Array.fromBase64(base64, { lastChunkHandling: "strict" });
+    if (!data.length || data.length > AI_CHAT_SKILL_FILE_MAX_BYTES)
+      throw invalid;
+    return { name: job.outputs[index], data };
+  });
+  return { log: result.log, output };
+}
 
 export function runSkillTool(
   execution: SkillExecution,
@@ -60,7 +115,7 @@ export function runSkillTool(
     description:
       "在独立、断网的 Linux 沙盒执行脚本和生成可下载文件，无需安装技能。每次都是全新的 /workspace，可选技能包解压在此。先写 files，再运行 commands，最后读取 outputs。" +
       "用 Python 3 编写并执行生成脚本，已装 python-docx、python-pptx、openpyxl、XlsxWriter、Pillow 和中文字体 Noto Sans CJK SC。可用 Bash、LibreOffice 无界面转换和 chromium-headless-shell --no-sandbox --disable-dev-shm-usage 渲染 HTML。" +
-      "按真实格式生成并核对结果。可用 pdfinfo 检查 PDF 页数、pdftotext 检查内容。失败后修正并重传所需内容。" +
+      "直接按已装依赖编写脚本。把生成和检查放进同一次调用的 commands，检查通过后由 outputs 交付。图片用 Pillow 检查，环境未安装 NumPy。可用 pdfinfo 检查 PDF 页数、pdftotext 检查内容。每次调用结束都会销毁工作目录，无法跨调用修改上次的脚本。" +
       "同一条回复中成功交付两个或更多不同名的文件时，系统自动附加「打包下载 ZIP」链接。打包时只需在 outputs 列出各原文件，无需压缩脚本。不要因技能包缺少脚本而声称无法打包，也不要编造链接。",
     parameters: runParameters,
     executionMode: "sequential",
@@ -69,11 +124,20 @@ export function runSkillTool(
         throw Error("请提供要执行的命令或要交付的文件");
       const pack = job.name ? await getActivePackage(job.name) : undefined;
       signal?.throwIfAborted();
-      const box = execution.sandbox.getByName(crypto.randomUUID());
-      const result = await box.run(pack, job);
+      const { sandbox } = execution;
+      const result =
+        "fetch" in sandbox
+          ? await runRemote(sandbox, pack, job, signal)
+          : await sandbox.getByName(crypto.randomUUID()).run(pack, job);
       signal?.throwIfAborted();
       if ("error" in result)
-        throw Error([...result.log, result.error].join("\n"));
+        throw Error(
+          [
+            ...result.log,
+            result.error,
+            "本次沙盒已销毁。重试请在 files 重新提交所需脚本的修正版全文和输入文件。",
+          ].join("\n"),
+        );
       const merged = new Map(execution.artifacts.map((f) => [f.name, f]));
       for (const file of result.output) merged.set(file.name, file);
       const all = [...merged.values()];
@@ -84,6 +148,8 @@ export function runSkillTool(
         throw Error("每条回复最多交付 8 个文件、合计 6 MB");
       execution.artifacts.splice(0, execution.artifacts.length, ...all);
       const log = [...result.log];
+      if (!result.output.length)
+        log.push("本次执行成功，工作目录已销毁，没有交付文件。");
       if (result.output.length)
         log.push(
           "已生成，系统将附上下载链接：" +
@@ -94,7 +160,7 @@ export function runSkillTool(
           "本条回复将自动附上「打包下载 ZIP」链接，用户可一键下载全部文件。",
         );
       return {
-        content: [{ type: "text", text: log.join("\n") || "执行成功" }],
+        content: [{ type: "text", text: log.join("\n") }],
         details: undefined,
       };
     },

@@ -1,0 +1,27 @@
+[Unit]
+Description=Four Plans private skill job endpoint
+After=four-plans-engine.service
+Requires=four-plans-engine.service
+
+[Service]
+RuntimeDirectory=four-plans-skills
+RuntimeDirectoryMode=0700
+Environment=PATH=/opt/four-plans-skills/docker:/usr/bin:/bin
+Environment=DOCKER_HOST=unix:///run/four-plans-engine/docker.sock
+EnvironmentFile=/etc/four-plans-skills/job.env
+ExecStartPre=/bin/sh -c 'test -n "$$JOB_KEY"'
+ExecStart=/opt/four-plans-skills/webhook -ip 127.0.0.1 -port 18379 \
+    -http-methods POST -template -hooks /opt/four-plans-skills/hooks.yaml
+UMask=0077
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+CapabilityBoundingSet=
+MemoryMax=256M
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
