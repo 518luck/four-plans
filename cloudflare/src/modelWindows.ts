@@ -20,7 +20,10 @@ const glm = {
 };
 const catalogs = new Map<
   string,
-  Record<string, { contextWindow: number; input?: readonly string[] }>
+  Record<
+    string,
+    { contextWindow: number; maxTokens?: number; input?: readonly string[] }
+  >
 >([
   [
     "https://api.deepseek.com",
@@ -116,10 +119,8 @@ const catalogs = new Map<
 ]);
 
 // Use Pi's declaration only for a matching provider. Custom endpoints negotiate on send.
-export function catalogImageInput(baseUrl: string, modelId: string) {
-  return catalogs
-    .get(URL.parse(baseUrl)?.origin ?? "")
-    ?.[modelId]?.input?.includes("image");
+export function catalogModel(baseUrl: string, modelId: string) {
+  return catalogs.get(URL.parse(baseUrl)?.origin ?? "")?.[modelId];
 }
 
 export function withCatalogWindows(

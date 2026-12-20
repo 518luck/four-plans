@@ -1,3 +1,4 @@
+import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
 import {
   runAgentLoop,
   runAgentLoopContinue,
@@ -141,14 +142,19 @@ export async function runAgent({
     streamed = "";
   };
   const request: StreamFn = (activeModel, context, options) => {
-    trajectory?.begin(
-      activeModel.id,
-      activeModel.provider,
-      tools,
-      requestOptions ?? {},
-    );
+    // Pi reserves 4096 tokens for estimation error. Tiny windows already
+    // reserve a quarter for output when preparing input.
+    const { contextWindow, maxTokens: limit } = activeModel;
+    const maxTokens =
+      contextWindow > 0 && contextWindow <= 4096
+        ? Math.min(limit, Math.ceil(contextWindow / 4))
+        : clampMaxTokensToContext(activeModel, context, limit);
+    trajectory?.begin(activeModel.id, activeModel.provider, tools, {
+      ...requestOptions,
+      maxTokens,
+    });
     lastInput = [...context.messages];
-    return stream(activeModel, context, options);
+    return stream({ ...activeModel, maxTokens }, context, options);
   };
   // Shared by parallel calls and overflow recovery, reset on the next user turn.
   const attempts = new Map<

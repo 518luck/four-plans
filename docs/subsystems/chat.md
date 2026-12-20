@@ -156,7 +156,9 @@ console.log(result.text);
 
 扩展按需返回 `system`、`context`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。`system` 是必要指令，`context` 的 `text` 会按剩余空间裁剪，再用 JSON 引用并附上 `instruction`。`transformHistory` 接收和返回 `{ history, summary }`，同时用于压缩和生成回复。只有该来源至少一个工具进入请求时才附带一次对应说明。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
 
-[Pi 1.10.0 的 `runAgentLoop`](https://github.com/earendil-works/pi/blob/v1.10.0/packages/agent/src/agent-loop.ts) 将整批工具结果交回模型，直到模型给出不含工具请求的回复。每条消息的串行、并行调用均不设固定总次数。有工具时，[供应商流](../../cloudflare/src/chatStreams.ts)保持 `toolChoice: "auto"`。[模型请求](../../cloudflare/src/chatModel.ts)和工具执行共用用户取消信号。工具轮默认限时 45 秒，提供 `run_skill` 时为模型编写脚本、运行和修正多种文件合计预留 8 分钟，单次容器仍限 90 秒，单次输出预算从 2,048 提升到 32,768 Token，供模型思考、脚本和输入数据共用。仍受模型输出上限、上下文窗口和每批结果预算限制。达到输出上限且未生成正文时，提示降低思考强度或拆分请求。[网页](../../web/src/api.ts)在普通聊天中按[沙盒时限](../../shared/contracts.ts)额外预留 10 秒给标题生成和保存，多云维持 55 秒。各工具的权限和写入限制独立生效。
+普通聊天和技能执行优先使用供应商声明的 `maxOutputTokens`，缺失时从[同源的 Pi 模型目录](../../cloudflare/src/modelWindows.ts)读取 `maxTokens`。两者都未知时才采用保守预算。主请求给回复预留的输入空间最多为 Pi 的压缩预留量，避免大输出上限挤掉历史。[每次模型调用](../../cloudflare/src/agent/loop.ts)都用 Pi 的 `clampMaxTokensToContext` 按实际上下文缩减输出，工具返回后重新计算，轨迹记录最终请求值。窗口不超过 4,096 Token 时，Pi 的固定安全余量会占满窗口，沿用小窗口四分之一的预留量。思考、脚本和回答共享本次输出额度。参见[模型上限测试](../../cloudflare/test/ai-chat.test.mjs)与[工具多轮测试](../../cloudflare/test/skill-execution.test.mjs)。
+
+[Pi 1.10.0 的 `runAgentLoop`](https://github.com/earendil-works/pi/blob/v1.10.0/packages/agent/src/agent-loop.ts) 将整批工具结果交回模型，直到模型给出不含工具请求的回复。每条消息的串行、并行调用均不设固定总次数。有工具时，[供应商流](../../cloudflare/src/chatStreams.ts)保持 `toolChoice: "auto"`。[模型请求](../../cloudflare/src/chatModel.ts)和工具执行共用用户取消信号。工具轮默认限时 45 秒，提供 `run_skill` 时为模型编写脚本、运行和修正多种文件合计预留 8 分钟，单次容器仍限 90 秒。达到输出上限且未生成正文时，提示降低思考强度或拆分请求。[网页](../../web/src/api.ts)在普通聊天中按[沙盒时限](../../shared/contracts.ts)额外预留 10 秒给标题生成和保存，多云维持 55 秒。各工具的权限和写入限制独立生效。
 
 [Watchdog](../../cloudflare/src/agent/loop.ts) 在工具执行前按工具名和已校验参数去重。对象键递归排序，数组顺序保留。同批并行和溢出恢复共用本轮记录。同批相同调用只执行一次。后续步骤允许失败重试，read_plans、read_history、read_quit_summary 还可复查成功结果。复查内容完全相同则提示沿用上次结果，有变化则返回新内容。相同调用累计最多执行两次。下一条用户消息清空去重记录。
 

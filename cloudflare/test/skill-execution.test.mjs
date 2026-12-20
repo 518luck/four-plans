@@ -14,6 +14,7 @@ async function setup(
     frontmatter = "",
     install = true,
     service,
+    usage,
     instructions = "写成稿后校验。",
   } = {},
 ) {
@@ -50,7 +51,7 @@ async function setup(
       const body = await req.json();
       const call = steps[requests.length];
       requests.push(body);
-      return completion("已完成", body, call ? [call] : []);
+      return completion("已完成", body, call ? [call] : [], usage);
     },
   });
   await f.setup();
@@ -63,6 +64,7 @@ async function setup(
     apiKey: "fixture-key",
     baseUrl: "https://chat.local.test",
     defaultModel: model,
+    models: [{ id: model, contextWindow: 128_000, maxOutputTokens: 65_536 }],
   });
   assert.equal(provider.status, 200);
   if (install) {
@@ -93,13 +95,31 @@ function run(content, name = "文章.md") {
     },
   };
 }
+test("工具返回后按 Pi 统计的剩余上下文重新分配输出，轨迹与请求一致", async (t) => {
+  const { f, requests, session } = await setup(t, [activate], {
+    usage: { prompt_tokens: 99_000, completion_tokens: 1_000 },
+  });
+  assert.equal(requests[0].max_tokens, 65_536);
+  assert.ok(requests[1].max_tokens > 0 && requests[1].max_tokens < 28_000);
+  const res = await f.send(
+    "GET",
+    "/api/chat/sessions/" + session.id + "/trajectory",
+  );
+  const { runs } = await res.json();
+  const messages = runs[0].records.filter((r) => r.kind === "message");
+  assert.deepEqual(
+    messages.map((r) => r.options.maxTokens),
+    requests.map((r) => r.max_tokens),
+  );
+});
+
 test("skill results are downloadable after a failed check and repair, and cascade with the chat", async (t) => {
   const { f, requests, session, assistantMessage } = await setup(t, [
     activate,
     run("short"),
     run("正文"),
   ]);
-  assert.equal(requests[0].max_tokens, 32_768);
+  assert.ok(requests.every((request) => request.max_tokens === 65_536));
   const tool = requests[0].tools.find((t) => t.function.name === "run_skill");
   assert.match(tool.function.description, /自动.*打包下载 ZIP/);
   assert.match(tool.function.description, /无需.*压缩脚本/);

@@ -1058,6 +1058,49 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   );
 });
 
+test("普通聊天采用 Pi 官方输出上限，区分同名代理和供应商声明，按剩余窗口缩减", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (req) => {
+      const body = await req.json();
+      calls.push(body);
+      return completion("好", body);
+    },
+  });
+  await f.setup();
+  await disableChatTitles(f);
+  const model = "deepseek-flash";
+  const official = "https://api.deepseek.com/v1";
+  async function send(baseUrl, limits, content = "你好") {
+    await json(f, "PUT", "/api/settings/llm-providers", {
+      id: binding.providerId,
+      name: "测试",
+      protocol: "openai",
+      apiKey: "fixture-key",
+      baseUrl,
+      defaultModel: model,
+      models: [{ id: model, ...limits }],
+    });
+    await json(f, "POST", sendPath, {
+      ...binding,
+      model,
+      content,
+      includeContext: false,
+    });
+    return calls.at(-1).max_tokens;
+  }
+  assert.equal(await send(official, {}), 384_000);
+  assert.equal(await send(official, { contextWindow: 1_000_000 }), 384_000);
+  assert.equal(await send(official, { maxOutputTokens: 48_000 }), 48_000);
+  const proxy = "https://chat.local.test";
+  assert.notEqual(await send(proxy, {}), 384_000);
+  const limits = { contextWindow: 16_384, maxOutputTokens: 16_384 };
+  const short = await send(proxy, limits);
+  assert.ok(short > 4096 && short < limits.contextWindow);
+  const long = await send(proxy, limits, "读书会".repeat(800));
+  assert.ok(long > 0 && long < short);
+});
+
 test("Pi 从官方目录识别 1M 窗口，跨页读取历史，只在超过 983,616 Token 后压缩", async (t) => {
   const calls = [];
   const f = await fixture(t, {

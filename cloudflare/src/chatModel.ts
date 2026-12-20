@@ -3,7 +3,7 @@ import type { ChatTrajectory } from "./chatTrajectory";
 import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
 import { DEFAULT_COMPACTION_SETTINGS } from "@earendil-works/pi-coding-agent/compaction";
 import { compactionPlan, modelWindow } from "../../shared/chatWindow.mjs";
-import { catalogImageInput, withCatalogWindows } from "./modelWindows";
+import { catalogModel, withCatalogWindows } from "./modelWindows";
 import {
   isContextOverflow,
   type ImageContent,
@@ -29,32 +29,45 @@ const defaultReplyTokens = 2048;
 export function chatModelLimits(
   provider: StoredLlmProvider,
   modelId: string,
-  replyTokens = defaultReplyTokens,
+  fallbackTokens = defaultReplyTokens,
 ) {
   const saved = provider.models.find(({ id }) => id === modelId);
   const [spec] = withCatalogWindows(provider.baseUrl, [
     saved ?? { id: modelId },
   ]);
   const { contextWindow, inputTokenLimit } = modelWindow(spec);
+  const catalog = catalogModel(provider.baseUrl, modelId);
+  const declared = spec.maxOutputTokens ?? catalog?.maxTokens;
+  const plan = compactionPlan(spec, DEFAULT_COMPACTION_SETTINGS);
+  // Only auxiliary requests and unknown models use the conservative window cap.
   const maxOutputTokens = Math.min(
-    spec.maxOutputTokens ?? Infinity,
+    declared ?? Infinity,
     contextWindow ? Math.max(1, Math.floor(contextWindow / 4)) : Infinity,
   );
-  const outputTokens = llmOutputTokens(
-    provider.protocol,
-    modelId,
+  const replyTokens =
+    declared ??
+    llmOutputTokens(
+      provider.protocol,
+      modelId,
+      fallbackTokens,
+      maxOutputTokens,
+    );
+  // Do not subtract the entire model maximum from history.
+  const outputTokens = Math.min(
     replyTokens,
-    maxOutputTokens,
+    plan?.settings.reserveTokens ?? Infinity,
   );
   const inputTokens = Math.min(
     inputTokenLimit ?? Infinity,
     contextWindow === undefined ? Infinity : contextWindow - outputTokens,
   );
   return {
-    contextWindow: contextWindow ?? inputTokenLimit ?? 0,
-    plan: compactionPlan(spec, DEFAULT_COMPACTION_SETTINGS),
+    contextWindow: contextWindow ?? 0,
+    plan,
+    replyTokens,
     inputTokens,
     maxOutputTokens,
+    imageInput: catalog?.input?.includes("image") !== false,
   };
 }
 
@@ -85,9 +98,11 @@ export function createChatModel(
   trajectory?: ChatTrajectory,
   sandboxEnabled = false,
 ) {
-  // Reasoning and the entire file-generation script share one output budget.
-  const replyTokens = sandboxEnabled ? 32_768 : defaultReplyTokens;
-  const limits = chatModelLimits(provider, modelId, replyTokens);
+  const limits = chatModelLimits(
+    provider,
+    modelId,
+    sandboxEnabled ? 32_768 : defaultReplyTokens,
+  );
   const reasoningEffort = getReasoningOptions(
     provider.protocol,
     modelId,
@@ -95,7 +110,7 @@ export function createChatModel(
   if (requestedEffort !== undefined && !reasoningEffort)
     bad("当前模型不支持所选思考强度");
 
-  const imageInput = catalogImageInput(provider.baseUrl, modelId) !== false;
+  const { imageInput } = limits;
   const model: Model<"anthropic-messages" | "openai-completions"> = {
     id: modelId,
     name: modelId,
@@ -109,7 +124,7 @@ export function createChatModel(
     input: imageInput ? ["text", "image"] : ["text"],
     cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: limits.contextWindow,
-    maxTokens: replyTokens,
+    maxTokens: limits.replyTokens,
   };
 
   function prepareHistory(history: TextMessage[]) {
@@ -190,13 +205,9 @@ export function createChatModel(
     onDelta,
   }: ChatRequest) {
     const canRunSkills = tools.some((t) => t.name === "run_skill");
-    const activeModel = canRunSkills
-      ? model
-      : { ...model, maxTokens: defaultReplyTokens };
     const streams = createChatStreams(
       provider,
-      activeModel,
-      limits.maxOutputTokens,
+      model,
       reasoningEffort,
       Boolean(onDelta),
       trajectory?.thinking,
@@ -209,7 +220,7 @@ export function createChatModel(
     const run = (withTools: boolean) =>
       runAgent({
         refreshableTools: ["read_plans", "read_history", "read_quit_summary"],
-        model: activeModel,
+        model,
         prompt,
         images,
         history,
@@ -230,12 +241,6 @@ export function createChatModel(
         requestOptions: {
           protocol: provider.protocol,
           tools: withTools,
-          maxTokens: llmOutputTokens(
-            provider.protocol,
-            modelId,
-            activeModel.maxTokens,
-            limits.maxOutputTokens,
-          ),
           ...(reasoningEffort && { reasoningEffort }),
         },
         system: withTools ? system : systemWithoutTools,

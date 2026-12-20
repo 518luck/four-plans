@@ -19,7 +19,6 @@ import {
 import { assistantMessage, type TextMessage } from "./agent/loop";
 import { HttpError } from "./domain";
 import {
-  llmOutputTokens,
   normalizeAdviceEndpoint,
   requestLlmMessages,
   type StoredLlmProvider,
@@ -57,7 +56,6 @@ function rejectsTools(message: string, error?: ProviderToolError) {
 export function createChatStreams(
   provider: StoredLlmProvider,
   model: Model<"anthropic-messages" | "openai-completions">,
-  maxOutputTokens: number,
   reasoningEffort: ReasoningEffort | undefined,
   streaming: boolean,
   onThinking?: (text: string) => void,
@@ -89,8 +87,9 @@ export function createChatStreams(
     void requestLlmMessages(provider, activeModel.id, {
       system: getCurrentSystemPrompt(context.messages),
       messages: conversation,
+      // This budget already includes reasoning, so cap the text adapter at the same value.
       maxTokens: activeModel.maxTokens,
-      maxOutputTokens,
+      maxOutputTokens: activeModel.maxTokens,
       reasoningEffort,
       timeoutMs: chatTimeout,
       signal: options?.signal,
@@ -147,7 +146,7 @@ export function createChatStreams(
     getReasoningOptions(provider.protocol, modelId)?.defaultLevel;
   const reasoningModel = isOpenAiReasoningModel(modelId);
   const deepSeek = modelId.startsWith("deepseek-");
-  const streamPi: StreamFn = (_model, context, options) => {
+  const streamPi: StreamFn = (activeModel, context, options) => {
     modelRequests++;
     providerErrorStatus = undefined;
     failure = undefined;
@@ -163,12 +162,7 @@ export function createChatStreams(
       apiKey: provider.apiKey,
       cacheRetention: "none",
       maxRetries: 0,
-      maxTokens: llmOutputTokens(
-        provider.protocol,
-        modelId,
-        model.maxTokens,
-        maxOutputTokens,
-      ),
+      maxTokens: activeModel.maxTokens,
       signal: options?.signal,
       // Preserve the configured endpoint, including when it already contains the API path.
       fetch: async (input, init) => {
