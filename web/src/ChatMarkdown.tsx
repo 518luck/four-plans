@@ -21,6 +21,28 @@ const options: MarkdownToJSX.Options = {
 
 const fade = { animationDuration: fadeDuration + "ms" };
 
+export function revealText(
+  text: string,
+  additions?: ReplyFrame["additions"],
+  start = 0,
+  end = text.length,
+): ReactNode {
+  if (!additions?.length || end <= additions[0].start)
+    return text.slice(start, end);
+  const parts: ReactNode[] = [text.slice(start, additions[0].start)];
+  for (const [index, part] of additions.entries()) {
+    const from = Math.max(start, part.start);
+    const to = Math.min(end, additions[index + 1]?.start ?? end);
+    if (from < to)
+      parts.push(
+        <span className="ai-chat-addition" key={from} style={fade}>
+          {text.slice(from, to)}
+        </span>,
+      );
+  }
+  return parts;
+}
+
 // Keep emphasis (including Chinese text next to **), inline code and their widths
 // stable until the delimiter arrives. The Markdown parser handles links and tables.
 function preview(text: string) {
@@ -50,19 +72,7 @@ const ChatMarkdown = memo(function ChatMarkdown({
     const start = text.indexOf(value, cursor);
     if (start < 0) return value;
     cursor = start + value.length;
-    if (cursor <= additions[0].start) return value;
-    const parts: ReactNode[] = [text.slice(start, additions[0].start)];
-    for (const [index, part] of additions.entries()) {
-      const from = Math.max(start, part.start);
-      const to = Math.min(cursor, additions[index + 1]?.start ?? cursor);
-      if (from < to)
-        parts.push(
-          <span className="ai-chat-addition" key={from} style={fade}>
-            {text.slice(from, to)}
-          </span>,
-        );
-    }
-    return parts;
+    return revealText(text, additions, start, cursor);
   }
 
   const content = compiler(streaming ? preview(text) : text, {

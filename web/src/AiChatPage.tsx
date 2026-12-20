@@ -23,7 +23,6 @@ import {
   useMessageScrollerScrollable,
 } from "@/components/ui/message-scroller";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { replyThinking } from "../../shared/trajectory";
 import { createTraceStream, type TraceStream } from "./trajectory/stream";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -52,7 +51,6 @@ import {
   useRef,
   useMemo,
   useState,
-  useSyncExternalStore,
   type ReactNode,
   type RefObject,
 } from "react";
@@ -92,7 +90,7 @@ import {
 } from "./api";
 import { chatRoleOptions } from "./aiChatRoles";
 import PlanProposalCard from "./PlanProposalCard";
-import ChatMarkdown from "./ChatMarkdown";
+import ChatMarkdown, { revealText } from "./ChatMarkdown";
 import ChatHistoryActions from "./ChatHistoryActions";
 import ChatSidebar from "./ChatSidebar";
 import SidebarTopAction from "./SidebarTopAction";
@@ -105,7 +103,11 @@ import ChatModelSelect from "./ChatModelSelect";
 import { ChatContextMeter, TurnUsage } from "./ChatUsage";
 import MascotChatProfile from "./MascotChatProfile";
 import { useChatModels } from "./aiChatModels";
-import { createChatStream, type ChatReply } from "./chatStream";
+import {
+  createChatStream,
+  type ChatReply,
+  type ReplyFrame,
+} from "./chatStream";
 import type { BoopFaceUpdate } from "./interactions";
 import { useChatDictation } from "./useChatDictation";
 import { useChatHistory } from "./useChatHistory";
@@ -169,8 +171,28 @@ function InterruptedTurn() {
   return null;
 }
 
-function subscribeToHistory() {
-  return () => {};
+// Measure each stream independently so a new reply line never replays the
+// growth of the thinking panel above it.
+function useLineGrowth(additions?: ReplyFrame["additions"]) {
+  const body = useRef<HTMLDivElement>(null);
+  const previousHeight = useRef(0);
+  useLayoutEffect(() => {
+    const element = body.current;
+    if (!element || !additions) {
+      previousHeight.current = 0;
+      return;
+    }
+    const height = element.offsetHeight;
+    const previous = previousHeight.current;
+    if (additions.length && previous && height > previous) {
+      element.animate(
+        { marginBottom: [previous - height + "px", "0px"] },
+        { duration: 160, easing: "ease-out", composite: "add" },
+      );
+    }
+    previousHeight.current = height;
+  }, [additions]);
+  return body;
 }
 
 function AssistantReply({
@@ -187,48 +209,37 @@ function AssistantReply({
   children?: ReactNode;
 }) {
   const frame = useChatReply(reply);
-  const thought = useSyncExternalStore(
-    trace?.subscribe ?? subscribeToHistory,
-    () => (trace ? replyThinking(trace.snapshot().at(-1)) : thinking),
-  );
   const [expanded, setExpanded] = useState<boolean>();
   const thinkingNow = !!trace && !frame.text;
-  const replyBody = useRef<HTMLDivElement>(null);
-  const previousHeight = useRef(0);
-
-  const thoughtBody = useRef<HTMLDivElement>(null);
-  const previousThoughtHeight = useRef(0);
-  const { scrollToEnd } = useMessageScroller();
   const open = expanded ?? thinkingNow;
+  const thought = useChatReply(
+    trace?.thinking ?? thinking ?? "",
+    !trace || open,
+  );
+  const replyBody = useLineGrowth(frame.additions);
+  const thoughtBody = useLineGrowth(open ? thought.additions : undefined);
+  const { scrollToEnd } = useMessageScroller();
+  const followThinking = !!trace && open && !!thought.text;
+  const panel = useRef<HTMLDivElement>(null);
 
-  // The scroller observes resizes on the next frame. Keep the text below
-  // thinking still on this paint only if the reader was already at the end.
+  // Follow each step of the line animation before paint, but leave readers
+  // who scrolled up in place.
   useLayoutEffect(() => {
     const view = viewport.current;
-    const height = trace && open ? thoughtBody.current?.offsetHeight ?? 0 : 0;
-    const previous = previousThoughtHeight.current;
-    previousThoughtHeight.current = height;
-    if (!view || !previous || height <= previous) return;
-    const gap = view.scrollHeight - view.scrollTop - view.clientHeight;
-    if (gap > 0 && gap <= height - previous + 1) {
-      scrollToEnd({ behavior: "instant" });
-    }
-  }, [thought, open, trace, viewport, scrollToEnd]);
-
-  // Thinking can grow between text packets. Only ease new lines in the reply body.
-  useLayoutEffect(() => {
-    const element = replyBody.current;
-    if (!element || !frame.additions?.length) return;
-    const height = element.offsetHeight;
-    const previous = previousHeight.current;
-    if (previous && height > previous) {
-      element.animate(
-        { marginBottom: [previous - height + "px", "0px"] },
-        { duration: 160, easing: "ease-out", composite: "add" },
-      );
-    }
-    previousHeight.current = height;
-  }, [frame.additions, frame.streaming]);
+    const element = panel.current;
+    if (!view || !element || !followThinking) return;
+    let previous = element.offsetHeight;
+    const observer = new ResizeObserver(() => {
+      const height = element.offsetHeight;
+      const growth = height - previous;
+      previous = height;
+      if (growth <= 0) return;
+      const gap = view.scrollHeight - view.scrollTop - view.clientHeight;
+      if (gap > 0 && gap <= growth + 1) scrollToEnd({ behavior: "instant" });
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [followThinking, viewport, scrollToEnd]);
 
   return (
     <Message
@@ -237,7 +248,7 @@ function AssistantReply({
       className={frame.additions?.length ? "overflow-clip" : undefined}
     >
       <MessageContent className="self-start">
-        {thought && (
+        {thought.text && (
           <Collapsible
             className="ai-chat-thinking"
             open={open}
@@ -248,12 +259,14 @@ function AssistantReply({
               {thinkingNow ? "正在思考…" : "思考过程"}
               <ChevronDown />
             </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div ref={thoughtBody}>{thought}</div>
+            <CollapsibleContent ref={panel}>
+              <div ref={thoughtBody}>
+                {revealText(thought.text, thought.additions)}
+              </div>
             </CollapsibleContent>
           </Collapsible>
         )}
-        {(frame.text || !thought) && (
+        {(frame.text || !thought.text) && (
           <Bubble variant="ghost" className="w-full">
             <BubbleContent ref={replyBody} className="w-full">
               {frame.text ? (

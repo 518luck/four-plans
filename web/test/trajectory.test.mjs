@@ -15,6 +15,7 @@ import {
   trajectoryTimelineFocusIndexes,
 } from "../src/trajectory/timeline.ts";
 import { replyThinking } from "../../shared/trajectory.ts";
+import { createReplyPlayback } from "../src/chatStream.ts";
 import { createTraceStream } from "../src/trajectory/stream.ts";
 
 const record = (id, kind, startedAt, endedAt, extra = {}) => ({
@@ -184,6 +185,48 @@ test("chat shows only public thoughts from active and successful model steps", (
     { kind: "message", state: "running", thinking: "第二步" },
   );
   assert.equal(replyThinking(run), "第一步\n\n第二步");
+});
+
+test("thinking bursts play progressively and reply text never restarts them", (t) => {
+  const frames = [];
+  globalThis.requestAnimationFrame = (draw) => frames.push(draw);
+  t.after(() => {
+    delete globalThis.requestAnimationFrame;
+  });
+  const trace = createTraceStream();
+  const step = record("m", "message", 0, undefined, {
+    state: "running",
+    thinking: "第一步",
+  });
+  trace.receive({ runId: "one", seq: 1, record: step });
+  const playback = createReplyPlayback();
+  const received = [];
+  const stop = trace.thinking.subscribe((text) => {
+    playback.receive(text, received.length * 300);
+    received.push(text);
+  });
+  const first = playback.advance(250);
+  assert.equal(first.text, "第一步");
+  trace.append("正文");
+  frames.shift()();
+  assert.deepEqual(received, ["第一步"]);
+
+  const burst = "继续分析。".repeat(25);
+  trace.receive({ runId: "one", seq: 2, id: "m", thinkingDelta: burst });
+  frames.shift()();
+  const partial = playback.advance(330);
+  assert.ok(partial.text.startsWith("第一步") && partial.text.length > 3);
+  assert.deepEqual(partial.additions[0], first.additions[0]);
+  assert.equal(partial.additions.at(-1).start, first.text.length);
+  assert.ok(partial.text.length < received[1].length);
+  assert.equal(playback.advance(550).text, "第一步" + burst);
+
+  trace.receive({ runId: "one", seq: 3, record: { ...step, state: "failed" } });
+  frames.shift()();
+  assert.deepEqual(playback.advance(620), { text: "", additions: [] });
+  stop();
+  trace.receive({ runId: "one", seq: 4, record: step });
+  assert.equal(frames.length, 0);
 });
 
 test("split NDJSON, duplicate events and final text share a single live row with independent thinking", async (t) => {

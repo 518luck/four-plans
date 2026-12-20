@@ -8,12 +8,15 @@ import { createServer } from "vite";
 
 let vite;
 let ChatMarkdown;
+let revealText;
 before(async () => {
   vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
   });
-  ChatMarkdown = (await vite.ssrLoadModule("/src/ChatMarkdown.tsx")).default;
+  ({ default: ChatMarkdown, revealText } = await vite.ssrLoadModule(
+    "/src/ChatMarkdown.tsx",
+  ));
 });
 after(() => vite?.close());
 
@@ -114,4 +117,19 @@ test("only the new part of a reply fades, preserving Markdown and escaped HTML",
   assert.match(html, /<code[^>]*><span [^>]*>run\(\)<\/span>/);
   assert.match(html, /&lt;b&gt;原文&lt;\/b&gt;/);
   assert.doesNotMatch(render(text), /ai-chat-addition/);
+});
+
+test("thinking keeps plain text and fades only the newest characters", () => {
+  const previous = "## 思考\n**保留原文**\n";
+  const text = previous + "<br>👩🏽‍💻";
+  const html = renderToStaticMarkup(
+    revealText(text, [
+      { start: previous.length, time: 0 },
+      { start: previous.length + 4, time: 16 },
+    ]),
+  );
+  assert.ok(html.startsWith(previous));
+  assert.equal(html.match(/class="ai-chat-addition"/g).length, 2);
+  assert.equal(html.replace(/<[^>]+>/g, ""), previous + "&lt;br&gt;👩🏽‍💻");
+  assert.equal(revealText(text), text);
 });

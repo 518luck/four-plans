@@ -23,7 +23,8 @@ export function createChatStream() {
   };
 }
 
-export type ChatReply = string | ReturnType<typeof createChatStream>;
+export type ChatReply =
+  string | Pick<ReturnType<typeof createChatStream>, "subscribe">;
 
 const graphemes = new Intl.Segmenter();
 export const fadeDuration = 320;

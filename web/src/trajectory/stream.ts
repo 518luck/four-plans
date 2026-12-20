@@ -1,8 +1,9 @@
-import type {
-  TraceFrame,
-  TraceRun,
-  TraceRecord,
-} from "../../../shared/trajectory";
+import {
+  replyThinking,
+  type TraceFrame,
+  type TraceRun,
+  type TraceRecord,
+} from "../../../shared/trajectory.ts";
 
 // One store per open chat. The chat page itself never subscribes to token updates.
 export function createTraceStream() {
@@ -11,6 +12,12 @@ export function createTraceStream() {
   let scheduled = false;
   const listeners = new Set<() => void>();
   const results = new Map<string, string>();
+  function subscribe(fn: () => void) {
+    listeners.add(fn);
+    return () => {
+      listeners.delete(fn);
+    };
+  }
   function update(run: TraceRun) {
     runs =
       runs.at(-1)?.id === run.id ? [...runs.slice(0, -1), run] : [...runs, run];
@@ -31,12 +38,20 @@ export function createTraceStream() {
   return {
     results,
     snapshot: () => runs,
-    subscribe(fn: () => void) {
-      listeners.add(fn);
-      return () => {
-        listeners.delete(fn);
-      };
+    thinking: {
+      subscribe(update: (text: string) => void) {
+        let previous = "";
+        const notify = () => {
+          const text = replyThinking(runs.at(-1)) ?? "";
+          if (text === previous) return;
+          previous = text;
+          update(text);
+        };
+        notify();
+        return subscribe(notify);
+      },
     },
+    subscribe,
     start(id: string, text: string) {
       seq = 0;
       update({
