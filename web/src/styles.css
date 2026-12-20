@@ -888,6 +888,9 @@ summary {
   min-width: 0;
   overflow-anchor: none;
 }
+.is-ai-chat .main-content {
+  min-height: 0;
+}
 /* 固定滚动条占位，切换长短页面时保持内容对齐。 */
 .main-content,
 .ai-chat-section-page,
@@ -947,7 +950,8 @@ summary {
 .workspace-content > * {
   flex-shrink: 0;
 }
-.app-shell:not(.is-ai-chat) .workspace > .main-content,
+/* 聊天脚本和样式尚未加载时，状态提示也要占满工作区。 */
+.workspace > .main-content,
 .workspace-content > :not([hidden]):has(> :is(.page-loading, .page-failure)),
 .plan-page {
   display: flex;
@@ -1308,7 +1312,6 @@ summary {
   height: 50px;
   grid-template-rows: 1fr 1fr;
   gap: 6px;
-  margin-block: 8px 2px;
   position: relative;
   transform-origin: center;
   animation: page-failure-tilt 3.8s ease-in-out infinite;
@@ -2832,6 +2835,13 @@ number-flow-react {
     --workspace-header-height: 52px;
     --workspace-gutter: clamp(12px, 4vw, 25px);
     --workspace-inset: 0px;
+  }
+  .app-shell.is-ai-chat {
+    height: 100dvh;
+    min-height: 0;
+  }
+  .is-ai-chat .page-header {
+    flex-shrink: 0;
   }
   .sidebar-quick-rail,
   .sidebar {

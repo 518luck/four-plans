@@ -6,6 +6,8 @@ import react from "@vitejs/plugin-react";
 import { chatExtensionSource } from "./scripts/chatExtensionSource.ts";
 
 export default defineConfig({
+  // 其他工作区复用 node_modules 跑测试时，不能替换本地开发服务的依赖缓存。
+  cacheDir: ".cache/vite",
   define: { __CHAT_EXTENSION_SOURCE__: chatExtensionSource },
   plugins: [
     react(),
