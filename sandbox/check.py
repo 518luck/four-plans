@@ -1,8 +1,9 @@
-"""Run on the sandbox host. Uses only synthetic inputs and the loopback endpoint."""
+"""Run on the sandbox host. Pass --web to also capture a public HTTPS page."""
 
 import base64
 import io
 import json
+import sys
 from pathlib import Path
 import urllib.error
 import urllib.request
@@ -29,10 +30,15 @@ else:
 
 script = """
 import os
+import json
+import urllib.request
 from pathlib import Path
 from docx import Document
 from pptx import Presentation
 from openpyxl import Workbook
+with urllib.request.urlopen("http://127.0.0.1:18091/health") as response:
+    assert json.load(response)["status"] == "healthy"
+assert not Path("/https.sock").exists()
 assert os.geteuid() != 0
 assert os.statvfs('/').f_flag & os.ST_RDONLY
 assert os.listdir('/sys/class/net') == ['lo']
@@ -83,4 +89,29 @@ missing = run({"outputs": ["a.docx"]}, key)
 assert "No such file" in missing.get("error", ""), missing.get("error")
 failed = run({"commands": [["bash", "-c", "exit 7"]], "outputs": []}, key)
 assert "退出码 7" in failed.get("error", ""), failed.get("error")
-print("PASS: authentication, isolation, package, Office, PDF, fresh workspace")
+collision = run({"files": [{"name": "same", "content": "a"}] * 2, "outputs": ["same"]}, key)
+assert "文件重名" in collision.get("error", "") and "files" not in collision
+link = run({"commands": [["ln", "-s", "/etc/hosts", "link"]], "outputs": ["link"]}, key)
+assert link.get("error") and "files" not in link
+literal = "a 'b' $(echo expanded); c"
+args = run({"commands": [["echo", literal]] * 12, "outputs": []}, key)
+assert args["log"] == ["echo\n" + literal] * 12, args.get("error")
+large = run({"commands": [["python3", "-c", "print('中'*22000)"]], "outputs": []}, key)
+assert "64 KB" in large.get("error", ""), large.get("error")
+for url in ("http://example.org/", "https://127.0.0.1/", "https://169.254.169.254/"):
+    bad = run({"webUrl": url, "outputs": ["page.png"]}, key)
+    assert "公网 HTTPS" in bad.get("error", ""), bad.get("error")
+print("PASS: authentication, aiod, isolation, package, Office, PDF, argv and limits")
+if "--web" in sys.argv:
+    page = run({
+        "webUrl": "https://www.gov.cn/",
+        "commands": [["python3", "-c",
+            "from pathlib import Path; from PIL import Image; "
+            "assert not Path('/https.sock').exists(); "
+            "assert '中国政府网' in Path('page.html').read_text(); "
+            "im=Image.open('page.png'); assert im.size==(1366,768); im.verify()"]],
+        "outputs": ["page.png"],
+    }, key)
+    assert "error" not in page, page.get("error")
+    assert base64.b64decode(page["files"][0]).startswith(b"\x89PNG")
+    print("PASS: HTTPS capture, isolated offline processing, PNG")

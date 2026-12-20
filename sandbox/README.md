@@ -1,17 +1,19 @@
-# 京东云技能沙盒
+# 京东云精简版 AIO Sandbox
 
 普通聊天的 `run_skill` 把任务和可选技能包交给 `four-plans-skills`。该 [Worker](../cloudflare/src/skillGateway.ts) 关闭公网入口和预览地址，通过 [VPC Service](https://developers.cloudflare.com/workers-vpc/configuration/vpc-services/) 访问 Tunnel 另一端的 `127.0.0.1:18379`。用户登录、模型调用、聊天记录及交付文件仍由四格计划负责。京东云不需要模型密钥、D1 权限、用户 Cookie 或公网入站规则。
 
-[webhook](https://github.com/adnanh/webhook) 只接受通过密钥检查的 POST。它将请求临时写入 `/run/four-plans-skills`，调用固定的 [run.sh](run.sh)，返回后删除该文件。宿主机只运行固定的 Docker 命令。输入从标准输入传入，只有容器内的 [runner.py](runner.py) 解析任务和运行模型指定的命令。不要启用 webhook 的 verbose、debug 或文件日志，这些选项可能记录任务内容。
+[webhook](https://github.com/adnanh/webhook) 只接受通过密钥检查的 POST。它将请求临时写入 `/run/four-plans-skills`，调用固定的 [run.sh](run.sh)，返回后删除该文件。宿主机只解析可选的网页地址，模型命令只在容器内运行。不要启用 webhook 的 verbose、debug 或文件日志，这些选项可能记录任务内容。
 
-- 每次一个容器，1 CPU、768 MiB、128 个进程，最长 90 秒。2 GB 主机同时只接一个任务，忙时返回提示。
-- 断网、非 root、只读根文件系统、移除全部 capabilities。容器只挂载只读执行脚本，工作目录和临时目录使用内存文件系统。Docker 套接字只留在宿主机。
+- [runner.py](runner.py) 在任务容器内启动官方 [aiod 1.1.0](https://sandbox.agent-infra.com/daemon/start/quick-start)，仅监听容器回环地址。使用 [文件接口](https://sandbox.agent-infra.com/daemon/basic/file) 写入技能包和文本、二进制输入，通过 [Bash 接口](https://sandbox.agent-infra.com/daemon/basic/bash) 执行逐参数转义的命令。输出仍用同一个文件描述符检查普通文件、拒绝符号链接并限量读取。没有公网 MCP 入口，无需给助手添加 MCP 或安装名叫 run_skill 的技能。
+- 传入 `webUrl` 时，[web.py](web.py) 只接受公开 HTTPS 域名，解析一次并限制为公网 IPv4 的 443 端口。独立的 Chromium 容器只收到网址，通过 socat 临时 Unix 套接字访问固定目标，保留证书校验。它不接收技能包、脚本或用户账户。页面渲染后先清理浏览容器和通道，再把 `page.html` 和 `page.png` 作为输入交给断网的 AIO 容器。每个输入最多 2 MiB，下载上限仍为 1 MiB。第三方资源、跨域重定向和需登录的网站可能加载不全。仅传公开链接，不传含口令或签名的 URL。
+- 任务串行，每次最多一个容器，1 CPU、768 MiB、128 个进程，最长 90 秒。2 GB 主机同时只接一个任务，忙时返回提示。
+- 两个容器都用 `--network none`、非 root、只读根文件系统，移除全部 capabilities。执行组件和阶段输入只读挂载，工作目录和临时目录使用内存文件系统。Docker 套接字只留在宿主机。
 - 每次任务的命令和日志均不限制条数，共用任务时限与响应大小预算。单个命令最多输出 64 KiB，取前 2,000 个字符。每次回复最多交付 8 个文件，单个最多 1 MiB，合计最多 6 MiB。主站按请求顺序匹配内容与文件名，保留原有的下载鉴权和 ZIP 功能。
 - 使用独立的 Docker 引擎。执行镜像和进程共用宿主机内核，按单用户、可信技能场景维护。定期更新宿主机、Docker 和执行镜像。
 
 ## 检查当前实例
 
-在京东云上运行以下命令。三个服务均应为 active，Tunnel 就绪检查应返回 200。首次运行或更新后，在空闲时从仓库根目录执行 `ssh jd python3 - < sandbox/check.py`，验证错误密钥、断网、文件隔离、技能脚本和四种办公文件。
+在京东云上运行以下命令。三个服务均应为 active，Tunnel 就绪检查应返回 200。首次运行或更新后，在空闲时从仓库根目录执行 `ssh jd python3 - < sandbox/check.py`，验证错误密钥、AIO 健康检查、断网、文件隔离、技能脚本、命令转义、输出上限和四种办公文件。执行 `ssh jd python3 - --web < sandbox/check.py` 还会抓取中国政府网，检查实际截图、页面内容和执行容器没有抓取套接字。
 
 ```sh
 systemctl is-active four-plans-engine four-plans-skills four-plans-tunnel
@@ -45,15 +47,22 @@ printf 'JOB_KEY=%s\n' "$(openssl rand -hex 32)" > job.env
 
 ### 配置京东云
 
-在 Ubuntu 24.04 x86-64 主机上，以 root 安装下列程序。当前使用 [Docker Engine 静态包](https://docs.docker.com/engine/install/binaries/) 29.10.2、[cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/) 2026.12.2 和 Ubuntu 的 webhook 2.8.0。核对发行包及校验和后，将 Docker 静态包内的可执行文件放入 `/opt/four-plans-skills/docker/`，把 `cloudflared` 与 `webhook` 放入 `/opt/four-plans-skills/`。安装本目录中的脚本和服务文件。
+在 Ubuntu 24.04 x86-64 主机上，以 root 安装下列程序。当前使用 [Docker Engine 静态包](https://docs.docker.com/engine/install/binaries/) 29.10.2、[cloudflared](https://developers.cloudflare.com/cloudflare-one/networks/connectors/cloudflare-tunnel/downloads/) 2026.12.2 和 Ubuntu 的 webhook 2.8.0。核对发行包及校验和后，将 Docker 静态包内的可执行文件放入 `/opt/four-plans-skills/docker/`，把 `cloudflared` 与 `webhook` 放入 `/opt/four-plans-skills/`。将本目录文件复制到京东云的空临时目录，进入该目录。先运行 [prepare-aio.sh](prepare-aio.sh) 校验并解包官方 aiod、Debian socat 和 libwrap，宿主机还需系统自带的 Python 3、libwrap0、OpenSSL 3、util-linux 和 dpkg。首次安装执行以下命令。
 
 ```sh
+set -eu
+bash prepare-aio.sh
+install -d -m 0755 /opt/four-plans-skills/aio
+install -m 0755 aio/aiod aio/socat /opt/four-plans-skills/aio/
+install -m 0644 aio/runner.py aio/web.py aio/libwrap.so.0 /opt/four-plans-skills/aio/
 install -m 0755 run.sh /opt/four-plans-skills/
-install -m 0644 runner.py hooks.yaml /opt/four-plans-skills/
+install -m 0644 hooks.yaml /opt/four-plans-skills/
 install -m 0644 four-plans-{engine,skills,tunnel}.service /etc/systemd/system/
 systemctl daemon-reload
 systemctl enable --now four-plans-engine four-plans-tunnel
 ```
+
+后续更新时在同一文件系统准备完整的 `aio/` 与 `run.sh`，取得 `/run/four-plans-skills/run.lock` 的排他锁后再替换。保留上一版，释放锁后运行自检。若失败，在空闲时恢复原目录和脚本。只换执行组件不用重启服务。
 
 镜像复用仓库的 [Dockerfile](../cloudflare/Dockerfile)。在有 Docker 的构建机上从仓库根目录执行，或导出已有的同一版本 linux/amd64 镜像。构建机通过 SSH 传递归档，服务器不需要访问 Docker Hub。
 

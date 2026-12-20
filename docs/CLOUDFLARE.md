@@ -19,7 +19,7 @@
 
 ## 聊天技能沙盒
 
-本地和生产环境共用私有 Worker `four-plans-skills` 和京东云的执行容器。每个任务使用全新的工作目录，两端共用一个执行名额。运行脚本时会把本次任务、输入文件和选中的完整技能包发给京东云。只使用可信技能，避免把凭据写入技能或脚本。
+本地和生产环境共用私有 Worker `four-plans-skills` 和京东云的精简版 AIO Sandbox。可选网页抓取和脚本执行分属两个按顺序销毁的容器，脚本始终断网。每个任务使用全新的工作目录，两端共用一个执行名额。运行脚本时会把本次任务、输入文件和选中的完整技能包发给京东云。只使用可信技能，避免把凭据写入技能或脚本。
 
 [顶层配置](../cloudflare/wrangler.jsonc)只对 `SKILL_SANDBOX` 设置 [`remote: true`](https://developers.cloudflare.com/workers/local-development/#remote-bindings)。`pnpm dev` 和 `pnpm start` 使用本地 Wrangler，聊天、D1、静态资源和浏览器绑定在本机运行，无需启动 Docker。不要使用 `wrangler dev --local`，它会禁用远程绑定。也不要使用 `--remote`，它会将整个 Worker 放到远端。
 

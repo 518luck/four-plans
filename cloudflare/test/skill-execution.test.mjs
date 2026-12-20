@@ -18,7 +18,7 @@ async function runJob(request) {
   );
   return Response.json({
     files,
-    log: ["检查通过", JSON.stringify(job.commands)],
+    log: ["检查通过", JSON.stringify(job.commands ?? [])],
   });
 }
 
@@ -217,6 +217,30 @@ test("without installed skills a standalone job can generate and convert files, 
     const file = await f.send("GET", url + "/" + encodeURIComponent(name));
     assert.equal(await file.text(), name);
   }
+});
+
+test("run_skill 可向京东云请求公开网页截图，仍通过会话鉴权下载", async (t) => {
+  const received = [];
+  const job = { webUrl: "https://example.org/", outputs: ["page.png"] };
+  const { f, requests, assistantMessage } = await setup(
+    t,
+    [
+      { name: "run_skill", args: { ...job, webUrl: "file:///etc/hosts" } },
+      { name: "run_skill", args: job },
+    ],
+    {
+      install: false,
+      service: async (req) => {
+        received.push(await req.clone().json());
+        return runJob(req);
+      },
+    },
+  );
+  assert.match(requests[1].messages.at(-1).content, /Validation failed/);
+  assert.deepEqual(received, [{ job }]);
+  const path = "/api/chat/artifacts/" + assistantMessage.id + "/page.png";
+  assert.equal((await f.mf.dispatchFetch(origin + path)).status, 401);
+  assert.equal(await (await f.send("GET", path)).text(), "page.png");
 });
 
 test("a check without outputs returns the command log and creates no download", async (t) => {
