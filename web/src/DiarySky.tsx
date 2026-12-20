@@ -128,9 +128,9 @@ export default memo(function DiarySky({
             cy="0"
             r={layout.月.radius - inset}
           >
-            <stop offset=".94" stopColor="white" />
-            <stop offset=".962" stopColor="white" stopOpacity=".88" />
-            <stop offset=".978" stopColor="white" stopOpacity="0" />
+            <stop offset=".96" stopColor="white" />
+            <stop offset=".973" stopColor="white" stopOpacity=".88" />
+            <stop offset=".985" stopColor="white" stopOpacity="0" />
           </radialGradient>
           <mask
             id={id + "-margin"}
@@ -153,7 +153,7 @@ export default memo(function DiarySky({
           <g
             transform={
               desktop
-                ? "translate(27 -125)"
+                ? "translate(19 -105) scale(.7)"
                 : "translate(69 -217) rotate(90) scale(1.12)"
             }
           >
@@ -173,7 +173,7 @@ export default memo(function DiarySky({
             <g
               transform={
                 desktop
-                  ? "translate(35 128) rotate(5.4)"
+                  ? "translate(20 115) rotate(5.4) scale(.7)"
                   : "translate(72 215) rotate(66) scale(.92)"
               }
             >
@@ -183,7 +183,7 @@ export default memo(function DiarySky({
             <g
               transform={
                 desktop
-                  ? "translate(26 128)"
+                  ? "translate(18 115) scale(.7)"
                   : "translate(67 217) rotate(90) scale(1.12)"
               }
             >
@@ -204,7 +204,7 @@ export default memo(function DiarySky({
           return (
             <g
               key={unit}
-              transform={`translate(${center + layout[unit].radius} 0) ${desktop ? "" : "rotate(90) scale(1.4)"}`}
+              transform={`translate(${center + layout[unit].radius} 0) ${desktop ? "scale(.7)" : "rotate(90) scale(1.4)"}`}
             >
               <circle r="12.3" fill="var(--workspace-background)" />
               <circle

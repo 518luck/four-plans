@@ -26,12 +26,12 @@ const glideMs = 170;
 
 // 数字和轨道共用圆心，inset 是数字到轨道的距离。窄屏把整个表盘转向上方。
 const vertical = {
-  width: 224,
+  width: 144,
   height: 544,
-  center: -470,
-  inset: 33,
-  日: { radius: 670, slots: 80 },
-  月: { radius: 604, slots: 48 },
+  center: -682,
+  inset: 24,
+  日: { radius: 813, slots: 100 },
+  月: { radius: 766, slots: 64 },
 };
 const horizontal = {
   width: 344,
