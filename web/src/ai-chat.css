@@ -1565,6 +1565,9 @@
 }
 
 .ai-chat-thinking [data-slot="collapsible-content"] > div {
+  max-height: 200px;
+  overflow-y: auto;
+  scrollbar-width: thin;
   margin-block: 6px;
   padding-inline-start: 14px;
   border-inline-start: 2px solid var(--border);

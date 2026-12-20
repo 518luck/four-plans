@@ -280,6 +280,16 @@ function AssistantReply({
   const { scrollToEnd } = useMessageScroller();
   const followThinking = !!trace && open && !!thought.text;
   const panel = useRef<HTMLDivElement>(null);
+  const atThinkingEnd = useRef(true);
+
+  useLayoutEffect(() => {
+    if (!followThinking) {
+      atThinkingEnd.current = true;
+      return;
+    }
+    const body = thoughtBody.current;
+    if (body && atThinkingEnd.current) body.scrollTop = body.scrollHeight;
+  }, [followThinking, thought.text, thoughtBody]);
 
   // Follow each step of the line animation before paint, but leave readers
   // who scrolled up in place.
@@ -318,7 +328,13 @@ function AssistantReply({
               <ChevronDown />
             </CollapsibleTrigger>
             <CollapsibleContent ref={panel}>
-              <div ref={thoughtBody}>
+              <div
+                ref={thoughtBody}
+                onScroll={({ currentTarget: body }) => {
+                  atThinkingEnd.current =
+                    body.scrollHeight - body.scrollTop - body.clientHeight <= 2;
+                }}
+              >
                 {revealText(thought.text, thought.additions)}
               </div>
             </CollapsibleContent>
