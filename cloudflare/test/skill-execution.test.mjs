@@ -77,9 +77,15 @@ test("skill results are downloadable after a failed check and repair, and cascad
     run("正文"),
   ]);
   assert.equal(requests[0].max_tokens, 8192);
+  const tool = requests[0].tools.find((t) => t.function.name === "run_skill");
+  assert.match(tool.function.description, /自动.*打包下载 ZIP/);
+  assert.match(tool.function.description, /无需.*压缩脚本/);
+  assert.doesNotMatch(requests[2].messages.at(-1).content, /打包下载 ZIP/);
+  assert.match(requests[3].messages.at(-1).content, /打包下载 ZIP/);
   assert.match(requests[2].messages.at(-1).content, /篇幅不足/);
   assert.match(requests[3].messages.at(-1).content, /检查通过/);
   const url = "/api/chat/artifacts/" + assistantMessage.id;
+  assert.ok(assistantMessage.content.includes("[打包下载 ZIP](" + url + ")"));
   assert.ok(assistantMessage.content.includes(url + "/%E6%96%87%E7%AB%A0.md"));
   assert.equal((await f.mf.dispatchFetch(origin + url)).status, 401);
   const file = await f.send("GET", url + "/" + encodeURIComponent("文章.md"));
@@ -103,6 +109,26 @@ test("skill results are downloadable after a failed check and repair, and cascad
     0,
   );
 });
+test("ZIP feedback counts distinct files across successful calls in one reply", async (t) => {
+  function single(name, content) {
+    const job = run(content, name);
+    job.args.outputs = [name];
+    return job;
+  }
+  const { requests, assistantMessage } = await setup(t, [
+    activate,
+    single("文章.md", "初稿"),
+    single("文章.md", "修订稿"),
+    single("附录.md", "附录"),
+  ]);
+  for (const request of requests.slice(2, 4)) {
+    assert.match(request.messages.at(-1).content, /文章.md/);
+    assert.doesNotMatch(request.messages.at(-1).content, /打包下载 ZIP/);
+  }
+  assert.match(requests[4].messages.at(-1).content, /打包下载 ZIP/);
+  assert.match(assistantMessage.content, /打包下载 ZIP/);
+});
+
 test("skill execution requires activation, rejects traversal and never publishes failed outputs", async (t) => {
   const { requests, assistantMessage, f } = await setup(t, [
     run("unread"),

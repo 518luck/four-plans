@@ -65,7 +65,8 @@ export function runSkillTool(
     name: "run_skill",
     label: "运行技能",
     description:
-      "在全新离线 Linux 沙盒中完成一次交付。工作目录是技能根目录。files 写入文稿等文本，scripts 按顺序运行包内脚本，args 为独立命令行参数。render 按顺序替换模板原文，渲染 1440×810 PNG。outputs 列出要下载的文件名。失败请修正后重传，调用间不共享文件。",
+      "在全新离线 Linux 沙盒中完成一次交付。工作目录是技能根目录。files 写入文稿等文本，scripts 按顺序运行包内脚本，args 为独立命令行参数。render 按顺序替换模板原文，渲染 1440×810 PNG。outputs 列出要下载的文件名。失败请修正后重传，调用间不共享文件。" +
+      "同一条回复中成功交付两个或更多不同名的文件时，系统自动附加「打包下载 ZIP」链接。打包时只需在 outputs 列出各原文件，无需压缩脚本。不要因技能包缺少脚本而声称无法打包，也不要编造链接。",
     parameters: runParameters,
     executionMode: "sequential",
     execute: async (_id, job, signal) => {
@@ -91,7 +92,10 @@ export function runSkillTool(
             text:
               result.log.join("\n") +
               "\n已生成，系统将附上下载链接：" +
-              all.map((f) => f.name).join("、"),
+              all.map((f) => f.name).join("、") +
+              (all.length > 1
+                ? "\n本条回复将自动附上「打包下载 ZIP」链接，用户可一键下载全部文件。"
+                : ""),
           },
         ],
         details: undefined,
