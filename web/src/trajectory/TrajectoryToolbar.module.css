@@ -140,9 +140,11 @@
 .searchInput {
   min-width: 0;
   width: 100%;
+  height: 100%;
   padding: 0;
   border: 0;
   outline: 0;
+  box-shadow: none;
   color: var(--dsw-alias-label-primary);
   background: transparent;
   font: var(--dsw-font-xxs-12);
