@@ -23,13 +23,14 @@ import { boardTools, type BoardToolName } from "../../shared/boardTools";
 import type { ReplyToolCall, TraceState } from "../../shared/trajectory";
 import ChatMarkdown from "./ChatMarkdown";
 import type { ReplyFrame } from "./chatStream";
+import { skillLabel } from "./trajectory/stream";
 
 const actions = new Map<string, [string, LucideIcon]>([
   ["ls", ["列出附件", Files]],
   ["grep", ["搜索附件", Search]],
   ["read", ["读取附件", BookOpen]],
   ["load_skill", ["读取技能", BookOpen]],
-  ["run_skill", ["运行技能与生成文件", Terminal]],
+  ["run_skill", ["运行技能", Terminal]],
   ["read_plans", ["查看近期计划", CalendarCheck]],
   ["create_plan", ["创建计划", CalendarCheck]],
   ["propose_reschedule", ["拟定改期草案", CalendarCheck]],
@@ -105,7 +106,7 @@ const ChatToolSummary = memo(function ChatToolSummary({
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent>
         <Trace>
-          {calls.map(({ id, toolName, state }) => {
+          {calls.map(({ id, toolName, state, skillName }) => {
             const [action, ActionIcon] = toolAction(toolName);
             return (
               <TraceLine key={id} status={status(state)}>
@@ -113,7 +114,13 @@ const ChatToolSummary = memo(function ChatToolSummary({
                   <ActionIcon />
                 </TraceIcon>
                 <TraceTitle title={toolName}>
-                  {action} <code className="text-xs">{toolName}</code>
+                  {action}{" "}
+                  {skillName
+                    ? skillLabel(skillName)
+                    : toolName !== "load_skill" &&
+                      toolName !== "run_skill" && (
+                        <code className="text-xs">{toolName}</code>
+                      )}
                 </TraceTitle>
                 <TraceDescription>{states[state]}</TraceDescription>
               </TraceLine>

@@ -226,6 +226,11 @@ export function createTrajectory(
         toolName,
         args: displayJson(args),
       };
+      if (
+        (toolName === "load_skill" || toolName === "run_skill") &&
+        typeof args?.name === "string"
+      )
+        record.skillName = args.name.trim().slice(0, 128);
       record.startedAt = Date.now();
       // Use the untruncated model text, trimmed like the visible reply.
       record.replyOffset = replyText.trim().length;

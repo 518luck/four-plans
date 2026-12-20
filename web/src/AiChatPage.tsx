@@ -47,6 +47,7 @@ import { Input } from "@/components/ui/input";
 import {
   lazy,
   useEffect,
+  useEffectEvent,
   useId,
   useLayoutEffect,
   useRef,
@@ -116,6 +117,12 @@ import {
 } from "./chatStream";
 import type { BoopFaceUpdate } from "./interactions";
 import { useChatDictation } from "./useChatDictation";
+import {
+  saveChatSnapshot,
+  takeChatSnapshot,
+  streamChat,
+  type ChatSnapshot,
+} from "./chatRecovery";
 import { useChatHistory } from "./useChatHistory";
 import { useChatReply } from "./useChatReply";
 import type { MascotSettingsState } from "./useMascotSettings";
@@ -137,6 +144,7 @@ export type ChatDestination =
   | { section: "assistant-config"; voiceProviderId: string };
 
 type FailedTurn = {
+  snapshot?: ChatSnapshot;
   id: string;
   content: string;
   files: ChatFile[];
@@ -365,6 +373,7 @@ function AssistantReply({
 }
 
 export default function AiChatPage({
+  username,
   config,
   mascotName,
   mascotSkin,
@@ -378,6 +387,7 @@ export default function AiChatPage({
   onMascotChange,
   onUnauthorized,
 }: {
+  username: string;
   config: MascotSettingsState;
   mascotName: string;
   mascotSkin: BoopFaceSkin | null;
@@ -459,6 +469,8 @@ export default function AiChatPage({
     content: string;
     files: ChatFile[];
     id: string;
+    input: ChatSnapshot["input"];
+    restoring?: ChatSnapshot;
     startedAt: number;
     reply: ReturnType<typeof createChatStream>;
   } | null>(null);
@@ -828,12 +840,74 @@ export default function AiChatPage({
       setError("消息需为 1–4000 字");
       return;
     }
-    const request = {
-      id: Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-        byte.toString(16).padStart(2, "0"),
+    await deliver({
+      sessionId: space === "chat" ? session?.id : undefined,
+      space,
+      requestId: Array.from(
+        crypto.getRandomValues(new Uint8Array(16)),
+        (byte) => byte.toString(16).padStart(2, "0"),
       ).join(""),
-      controller: new AbortController(),
+      content,
+      attachments: attachments.length ? attachments : undefined,
+      persona: space === "chat" && !session ? draftPersona : undefined,
+      includeContext,
+      ...selected,
+      reasoningEffort: effortOverride,
+    });
+  }
+
+  const checkpoint = useEffectEvent(() => {
+    if (pendingSend?.space === "chat") {
+      saveChatSnapshot(
+        username,
+        pendingSend.restoring ?? {
+          input: pendingSend.input,
+          startedAt: performance.timeOrigin + pendingSend.startedAt,
+          hadFiles: !!pendingSend.files.length,
+          reply: pendingSend.reply.snapshot(),
+          toolCalls: trace.toolCalls(),
+        },
+      );
+    } else if (conversations.chat.failed?.snapshot) {
+      saveChatSnapshot(username, conversations.chat.failed.snapshot);
+    }
+  });
+  const restore = useEffectEvent(() => {
+    if (space !== "chat" || sendRequest.current) return;
+    const snapshot = takeChatSnapshot(username);
+    if (!snapshot) return;
+    const { providerId, model, persona, includeContext, reasoningEffort } =
+      snapshot.input;
+    patchConversation(
+      {
+        options: { providerId, model, persona, includeContext },
+        preferredEffort: reasoningEffort,
+      },
+      "chat",
+    );
+    void deliver(snapshot.input, snapshot);
+  });
+  useEffect(() => {
+    let mounted = true;
+    queueMicrotask(() => {
+      if (mounted) restore();
+    });
+    window.addEventListener("pagehide", checkpoint);
+    return () => {
+      mounted = false;
+      window.removeEventListener("pagehide", checkpoint);
     };
+  }, [username]);
+
+  async function deliver(
+    input: ChatSnapshot["input"],
+    snapshot?: ChatSnapshot,
+  ) {
+    const { content } = input;
+    let attachments = input.attachments ?? [];
+    let restoring = snapshot;
+    let previous = messages;
+    const request = { id: input.requestId, controller: new AbortController() };
     sendRequest.current = request;
     setCopied("");
     if (
@@ -859,35 +933,57 @@ export default function AiChatPage({
       files: attachments,
       id: request.id,
       reply,
-      startedAt: performance.now(),
+      input,
+      restoring,
+      startedAt: snapshot
+        ? snapshot.startedAt - performance.timeOrigin
+        : performance.now(),
     });
     try {
-      const result = await sendAiChatMessage(
-        {
-          sessionId: space === "chat" ? session?.id : undefined,
-          space,
-          requestId: request.id,
-          content,
-          attachments: attachments.length ? attachments : undefined,
-          persona: space === "chat" && !session ? draftPersona : undefined,
-          includeContext,
-          ...selected,
-          reasoningEffort: effortOverride,
-        },
-        request.controller.signal,
-        (text) => {
-          reply.append(text);
-          if (space === "chat") trace.append(text);
-        },
-        space === "chat" ? trace.receive : undefined,
-      );
+      if (snapshot && input.sessionId) {
+        const loaded = await getAiChatSession(input.sessionId);
+        if (sendRequest.current !== request) return;
+        patchConversation({ detail: loaded });
+        previous = loaded.messages;
+        if (previous.some((m) => m.id === request.id)) {
+          trace.finish(request.id, "complete");
+          return;
+        }
+      }
+      const result =
+        space === "chat"
+          ? await streamChat(
+              input,
+              request.controller.signal,
+              (text) => {
+                reply.append(text);
+                trace.append(text);
+              },
+              trace.receive,
+              snapshot
+                ? (files) => {
+                    restoring = undefined;
+                    attachments = files;
+                    setPendingSend((pending) =>
+                      pending?.id === request.id
+                        ? { ...pending, files, restoring: undefined }
+                        : pending,
+                    );
+                  }
+                : undefined,
+            )
+          : await sendAiChatMessage(
+              input,
+              request.controller.signal,
+              reply.append,
+            );
       if (sendRequest.current !== request) return;
       if (result.createdPlanId || result.createdPlanTagId) onReloadBoard();
       if (result.boardView) onBoardView(result.boardView);
       trace.finish(request.id, "complete");
       const turn = [result.userMessage, result.assistantMessage];
       const nextMessages = [
-        ...messages.map((m): AiChatMessage =>
+        ...previous.map((m): AiChatMessage =>
           m.proposal?.state === "pending"
             ? { ...m, proposal: { ...m.proposal, state: "superseded" } }
             : m,
@@ -933,9 +1029,20 @@ export default function AiChatPage({
               id: request.id,
               content,
               files: attachments,
-              error,
-              reply: reply.snapshot(),
-              ...(space === "chat" && trace.failedReply(request.id)),
+              error: restoring?.hadFiles
+                ? error + " 请编辑问题并重新添加附件。"
+                : error,
+              reply: restoring?.reply ?? reply.snapshot(),
+              ...(restoring
+                ? {
+                    snapshot: restoring,
+                    toolCalls: restoring.toolCalls?.map((call) =>
+                      call.state === "running"
+                        ? { ...call, state: "interrupted" }
+                        : call,
+                    ),
+                  }
+                : space === "chat" && trace.failedReply(request.id)),
             },
           }),
         );
@@ -1657,7 +1764,13 @@ export default function AiChatPage({
                                     type="button"
                                     size="sm"
                                     variant="outline"
-                                    disabled={!canSend || hasInput}
+                                    disabled={
+                                      !canSend ||
+                                      hasInput ||
+                                      (!!failed.snapshot?.input.sessionId &&
+                                        !session) ||
+                                      failed.snapshot?.hadFiles
+                                    }
                                     onClick={() =>
                                       void send(failed.content, failed.files)
                                     }
@@ -1684,7 +1797,8 @@ export default function AiChatPage({
                                     <Pencil />
                                     编辑问题
                                   </Button>
-                                  {failed.toolCalls?.length ? (
+                                  {!failed.snapshot &&
+                                  failed.toolCalls?.length ? (
                                     <Button
                                       type="button"
                                       size="sm"

@@ -247,6 +247,11 @@ test("the model sees the directory first and only receives the requested skill b
   const turn = await send("帮我整理周报");
   assert.equal(turn.session.persona, role.id);
   assert.equal(turn.assistantMessage.content, "已整理周报。");
+  const [call] = turn.assistantMessage.toolCalls;
+  assert.equal(call.skillName, "weekly-review");
+  assert.equal("args" in call, false);
+  const history = await json(f, "GET", "/api/chat/sessions/" + turn.session.id);
+  assert.deepEqual(history.messages.at(-1).toolCalls, [call]);
 
   const [first, second] = requests;
   const system = first.messages[0].content;

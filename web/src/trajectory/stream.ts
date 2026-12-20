@@ -6,6 +6,17 @@ import {
   type TraceRecord,
 } from "../../../shared/trajectory.ts";
 
+const officeSkills = new Map([
+  ["office-docx", "Word 文档"],
+  ["office-pptx", "PPT 演示文稿"],
+  ["office-xlsx", "Excel 表格"],
+  ["office-pdf", "PDF 文档"],
+]);
+
+export function skillLabel(name: string) {
+  return officeSkills.get(name) ?? name;
+}
+
 // One store per open chat. The chat page itself never subscribes to token updates.
 export function createTraceStream() {
   let runs: TraceRun[] = [];
@@ -52,7 +63,18 @@ export function createTraceStream() {
           return "正在生成标题";
         case "tool":
         case "subtool":
-          if (active.toolName === "run_skill") return "正在运行技能";
+          if (
+            active.toolName === "run_skill" ||
+            active.toolName === "load_skill"
+          ) {
+            const action =
+              active.toolName === "run_skill" ? "正在运行" : "正在读取";
+            return (
+              action +
+              "技能" +
+              (active.skillName ? " · " + skillLabel(active.skillName) : "")
+            );
+          }
           return active.toolName
             ? "正在执行工具 " + active.toolName
             : "正在执行工具";

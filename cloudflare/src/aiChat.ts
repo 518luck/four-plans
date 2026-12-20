@@ -161,9 +161,10 @@ export async function getAiChatSession(
            AND item.value ->> '$.kind' = 'message'
            AND item.value ->> '$.state' = 'complete'
            AND trim(item.value ->> '$.thinking') <> '') AS thinking,
-        (SELECT json_group_array(json_object(
+        (SELECT json_group_array(json_patch(json_object(
             'id', item.value ->> '$.id', 'toolName', item.value ->> '$.toolName',
-            'state', item.value ->> '$.state', 'replyOffset', coalesce(item.value ->> '$.replyOffset', 0)))
+            'state', item.value ->> '$.state', 'replyOffset', coalesce(item.value ->> '$.replyOffset', 0)),
+            json_object('skillName', item.value ->> '$.skillName')))
          FROM ai_chat_trajectories AS t, json_each(t.records_json) AS item
          WHERE t.assistant_message_id = message.id
            AND item.value ->> '$.kind' = 'tool'

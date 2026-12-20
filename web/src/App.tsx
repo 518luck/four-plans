@@ -1461,6 +1461,7 @@ export default function App() {
           {view === "chat" && (
             <DeferredSection fallback={pageLoading}>
               <AiChatPage
+                username={session.user.username}
                 config={mascotSettings}
                 mascotName={mascotAppearance.name}
                 mascotSkin={mascotAppearance.skins[theme]}

@@ -252,6 +252,10 @@ console.log(result.text);
 
 ## 流式显示
 
+普通聊天用[共享工作线程](../../web/src/chatSend.worker.ts)按请求 ID 持有一次发送和当前轮的事件。刷新时[聊天页](../../web/src/AiChatPage.tsx)在本标签页按用户暂存问题、选项、耗时起点、已收正文和工具摘要，不暂存附件、思考或工具参数。重新进入时先按会话 ID 补齐已有历史，已提交的回复按请求 ID 去重。[恢复逻辑](../../web/src/chatRecovery.ts)只向原线程请求回放，再接收后续事件，不重新提交问题。主动停止沿用原取消接口。
+
+浏览器未保留共享线程时，页面显示中断提示、问题和已收内容，用户可主动重试或编辑。附件需重新添加。此机制仅用于同一标签页刷新，不保证关闭浏览器后继续运行。多云对话和看板气泡保持原发送方式。详见[刷新恢复测试](../../web/test/chat-recovery.test.mjs)。
+
 普通聊天、多云对话和看板气泡均请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
 
 普通聊天和多云对话发送失败时，本轮问题、附件、已收到的正文和错误提示留在当前消息列表。普通聊天保留本轮公开思考和工具摘要，可点「查看轨迹」检查调用。错误提示不展示原始工具参数。点「重试」用原问题和附件重新发送，点「编辑问题」恢复草稿。已有新输入时禁用这两个操作以免覆盖草稿。失败内容仅在当前页面展示，不写入历史或下轮上下文。主动停止仍直接恢复草稿。
@@ -260,9 +264,9 @@ console.log(result.text);
 
 普通聊天的当前回复通过[轨迹流](../../web/src/trajectory/stream.ts)订阅模型公开返回的思考，按步骤合并，排除失败、中断和非模型记录。收到思考时展开，正文或工具摘要出现后收起，手动切换优先。展开时，思考原文与正文共用逐帧播放和新增文字淡入效果，各自独立推进。折叠期间直接接收全文，重新展开不重播。完成后使用 `assistantMessage.thinking`，[会话详情](../../cloudflare/src/aiChat.ts)按回复 ID 从已保存的轨迹中只提取成功模型步骤的思考。没有思考时省略该字段和折叠区。正文、复制、朗读与后续模型输入均不拼接思考。验证时在生成中切换折叠状态，检查正文出现、重新打开会话和没有轨迹的旧回复。
 
-[轨迹采集器](../../cloudflare/src/chatTrajectory.ts)在工具开始时用[循环](../../cloudflare/src/agent/loop.ts)已完成的正文计算 `replyOffset`，与回复一样去除首尾空白后取 JavaScript 字符串长度。[轨迹流](../../web/src/trajectory/stream.ts)按记录 ID 更新状态，重复帧不增加计数。[实时与完成回复](../../shared/trajectory.ts)和[重新读取会话](../../cloudflare/src/aiChat.ts)只给摘要提供记录 ID、工具名、状态和正文位置。旧工具记录没有位置时归到回复开头，没有工具记录就不显示摘要。
+[轨迹采集器](../../cloudflare/src/chatTrajectory.ts)在工具开始时用[循环](../../cloudflare/src/agent/loop.ts)已完成的正文计算 `replyOffset`，与回复一样去除首尾空白后取 JavaScript 字符串长度。[轨迹流](../../web/src/trajectory/stream.ts)按记录 ID 更新状态，重复帧不增加计数。[实时与完成回复](../../shared/trajectory.ts)和[重新读取会话](../../cloudflare/src/aiChat.ts)给摘要提供记录 ID、工具名、状态和正文位置。读取或运行技能时额外提取技能名，正文摘要不包含脚本、原始参数或结果。旧工具记录没有位置时归到回复开头，没有工具记录就不显示摘要。
 
-[回复组件](../../web/src/ChatToolSummary.tsx)在正文播放到对应位置时插入一行摘要。同一位置的调用按中文用途计数，失败和中断包含在次数里并另标状态。展开后按开始顺序展示原名和状态。名称过长时单行省略。工具摘要不写入正文，不进入后续模型请求、复制或朗读。详见[流式记录测试](../../web/test/trajectory.test.mjs)、[正文与分组测试](../../web/test/chat-markdown.test.mjs)和[历史读写测试](../../cloudflare/test/chat-trajectory.test.mjs)。
+[回复组件](../../web/src/ChatToolSummary.tsx)在正文播放到对应位置时插入一行摘要。同一位置的调用按中文用途计数，失败和中断包含在次数里并另标状态。展开后按开始顺序展示操作和状态。办公技能显示 Word 文档、Excel 表格、PPT 演示文稿或 PDF 文档，其他技能显示实际名称。名称过长时单行省略。工具摘要不写入正文，不进入后续模型请求、复制或朗读。详见[流式记录测试](../../web/test/trajectory.test.mjs)、[正文与分组测试](../../web/test/chat-markdown.test.mjs)和[历史读写测试](../../cloudflare/test/chat-trajectory.test.mjs)。
 
 普通聊天和多云对话中，用户文字气泡右下方提供「复制消息」，发送中也可使用。与「复制回复」共用复制反馈，只复制该条消息的文字并保留换行，不包含附件。
 

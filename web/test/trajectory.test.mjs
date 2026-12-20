@@ -443,6 +443,10 @@ test("输入栏按实时事件切换阶段，跨工具轮次且结束后清空",
   send("m", "message", { preparingTool: true });
   assert.equal(trace.activity(), "正在准备工具调用");
   send("m", "message", { state: "complete" });
+  send("skill", "tool", { toolName: "load_skill", skillName: "office-docx" });
+  assert.equal(trace.activity(), "正在读取技能 · Word 文档");
+  assert.equal(trace.toolCalls().at(-1).skillName, "office-docx");
+  send("skill", "tool", { state: "complete" });
   send("a", "tool", { toolName: "run_skill" });
   send("b", "tool", { toolName: "read" });
   send("b", "tool", { state: "complete" });

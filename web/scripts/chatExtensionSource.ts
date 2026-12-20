@@ -130,7 +130,7 @@ export const chatExtensionSource = {
   ],
   toolSummaryHistory: [
     chat(/toolCalls: replyToolCalls/),
-    chat(/\(SELECT json_group_array\(json_object\(/, /AS tool_calls_json/),
+    chat(/\(SELECT json_group_array\(/, /AS tool_calls_json/),
   ],
   mcpDiscovery: [
     mcpConfig(/^export function isActiveMcpServer/, /^}/),
