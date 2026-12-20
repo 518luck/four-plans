@@ -15,6 +15,7 @@
   },
   "browser": { "binding": "BROWSER" },
   "vars": { "PUBLIC_ORIGIN": "https://four-plans.zhangluck598.workers.dev" },
+  "durable_objects": { "bindings": [{ "name": "CHAT_RUNS", "class_name": "ChatRuns" }] },
   "d1_databases": [
     {
       "binding": "DB",
@@ -23,6 +24,7 @@
       "migrations_dir": "migrations",
     },
   ],
+  "migrations": [{ "tag": "chat-runs-v1", "new_sqlite_classes": ["ChatRuns"] }],
   "triggers": {
     "crons": ["* * * * *", "17 20 * * *", "5 10,16 * * *"],
   },
@@ -41,6 +43,7 @@
       "vars": {
         "PUBLIC_ORIGIN": "https://four-plans.zhangluck598.workers.dev",
       },
+      "durable_objects": { "bindings": [{ "name": "CHAT_RUNS", "class_name": "ChatRuns" }] },
       "d1_databases": [
         {
           "binding": "DB",

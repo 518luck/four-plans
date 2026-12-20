@@ -128,3 +128,5 @@ export default {
     await runScheduledTasks(env.DB, now);
   },
 } satisfies ExportedHandler<Env>;
+
+export { ChatRuns } from "./chatRuns";

@@ -33,6 +33,7 @@ export async function fixture(
     ),
     compatibilityDate: "2026-10-01",
     compatibilityFlags: ["enable_request_signal"],
+    durableObjects: { CHAT_RUNS: { className: "ChatRuns", useSQLite: true } },
     d1Databases: { DB: "fixture" },
     d1Persist: persist,
     bindings: {

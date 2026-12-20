@@ -295,7 +295,11 @@ export async function sendAiChatMessage(
   body: Record<string, unknown>,
   now: Date,
   source:
-    | { sessionToken: string; sandbox?: Env["SKILL_SANDBOX"] }
+    | {
+        sessionToken: string;
+        sandbox?: Env["SKILL_SANDBOX"];
+        onStart?: (session: AiChatSessionSummary, content: string) => void;
+      }
     | { scheduledTask: string },
   signal?: AbortSignal,
   onDelta?: (text: string) => void,
@@ -405,6 +409,35 @@ export async function sendAiChatMessage(
   await requirePendingSend(db, requestId);
   if (images.length && !chatModel.imageInput)
     bad("当前模型不支持图片，请切换到视觉模型");
+  const id = dailyId ?? current?.id ?? randomToken(12);
+  const stamp = now.toISOString();
+  const start = "onStart" in source ? source.onStart : undefined;
+  const initialTitle = [...content].slice(0, 24).join("");
+  if (start) {
+    if (space !== "chat") bad("只有普通聊天支持后台生成");
+    if (current) start(current, content);
+    else {
+      const row = await db
+        .prepare(
+          `INSERT INTO ai_chat_sessions
+       (id, title, persona, provider_id, model, include_context, space, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 'chat', ?, ?) RETURNING ${SESSION_COLUMNS}`,
+        )
+        .bind(
+          id,
+          initialTitle,
+          persona,
+          providerId,
+          model,
+          Number(includeContext),
+          stamp,
+          stamp,
+        )
+        .first<SessionRow>();
+      if (!row) return missingSession();
+      start(sessionSummary(row), content);
+    }
+  }
   let proposal: PlanProposal | undefined;
   let newPlan: Task | undefined;
   const boardTurn: BoardTurn | undefined =
@@ -504,8 +537,6 @@ export async function sendAiChatMessage(
     if (generated)
       reply.usage.turn = turnUsage([reply.usage.turn, generated.usage]);
 
-    const id = dailyId ?? current?.id ?? randomToken(12);
-    const stamp = now.toISOString();
     const userMessage: AiChatMessage = {
       id: randomToken(12),
       role: "user",
@@ -533,25 +564,29 @@ export async function sendAiChatMessage(
         : [...(generated?.title || opening?.title || firstSentence || content)]
             .slice(0, 24)
             .join("");
-    const saveSession = current
-      ? db
-          .prepare(
-            `UPDATE ai_chat_sessions SET persona = ?, provider_id = ?,
+    const saveSession =
+      current || start
+        ? db
+            .prepare(
+              `UPDATE ai_chat_sessions SET title = CASE WHEN title = ? THEN COALESCE(?, title) ELSE title END,
+        persona = ?, provider_id = ?,
         model = ?, include_context = ?, updated_at = MAX(updated_at, ?)
         WHERE ${SESSION_FILTER} AND ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
-          )
-          .bind(
-            persona,
-            providerId,
-            model,
-            Number(includeContext),
-            stamp,
-            id,
-            requestId,
-          )
-      : db
-          .prepare(
-            `INSERT INTO ai_chat_sessions
+            )
+            .bind(
+              initialTitle,
+              start && !current ? title : null,
+              persona,
+              providerId,
+              model,
+              Number(includeContext),
+              stamp,
+              id,
+              requestId,
+            )
+        : db
+            .prepare(
+              `INSERT INTO ai_chat_sessions
         (id, title, persona, provider_id, model, include_context, space, created_at, updated_at)
         SELECT ?, ?, ?, ?, ?, ?, ?, ?, ? WHERE ${SEND_PENDING}
         ON CONFLICT(id) DO UPDATE SET
@@ -560,19 +595,19 @@ export async function sendAiChatMessage(
           updated_at = MAX(ai_chat_sessions.updated_at, excluded.updated_at)
         WHERE excluded.space = 'mascot' AND ai_chat_sessions.space = 'mascot'
         RETURNING ${SESSION_COLUMNS}`,
-          )
-          .bind(
-            id,
-            title,
-            persona,
-            providerId,
-            model,
-            Number(includeContext),
-            space,
-            stamp,
-            stamp,
-            requestId,
-          );
+            )
+            .bind(
+              id,
+              title,
+              persona,
+              providerId,
+              model,
+              Number(includeContext),
+              space,
+              stamp,
+              stamp,
+              requestId,
+            );
     const messages = [userMessage, assistantMessage];
     if (opening)
       messages.unshift({
@@ -654,12 +689,12 @@ export async function sendAiChatMessage(
       boardView: boardTurn?.view,
     };
   } catch (error) {
-    if (trace && current && trace.run.records.length) {
+    if (trace && (current || start) && trace.run.records.length) {
       const interrupted =
         signal?.aborted || (error instanceof HttpError && error.status === 499);
       const run = trace.finish(interrupted ? "interrupted" : "failed");
       try {
-        await saveTrajectory(db, current.id, now.toISOString(), run).run();
+        await saveTrajectory(db, id, now.toISOString(), run).run();
       } catch {
         // A failed snapshot must not replace the original cancellation or error.
         console.warn("未能保存中断的聊天轨迹");

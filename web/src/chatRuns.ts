@@ -1,0 +1,117 @@
+import type {
+  AiChatSendInput,
+  AiChatSendResponse,
+} from "../../shared/contracts";
+import { AI_CHAT_SANDBOX_TIMEOUT_MS } from "../../shared/contracts.ts";
+import type { ChatRun, ChatProgress, RunEvent } from "../../shared/chatRuns";
+import type { TraceFrame } from "../../shared/trajectory";
+import { ApiError, request, readChatEvents } from "./api.ts";
+
+const base = "/api/chat/runs";
+export type ChatInput = AiChatSendInput & { requestId: string };
+export const listRuns = () => request<ChatRun[]>(base);
+export const sessionRun = (id: string) =>
+  request<(ChatProgress & { prior: ChatProgress[] }) | null>(
+    base + "?session=" + encodeURIComponent(id),
+  );
+export const readRun = (id: string) => request<ChatProgress>(base + "/" + id);
+export const stopRun = (id: string) =>
+  request<void>(base + "/" + id, { method: "DELETE" });
+export const markSeen = (id: string) =>
+  request<void>(base + "/" + id + "/seen", { method: "POST" });
+
+// Keep just the navigation target, never the question, files or tool results.
+export function lastChat(user: string, id?: string | null) {
+  const key = "chat:selection:" + user;
+  try {
+    if (id === null) sessionStorage.removeItem(key);
+    else if (id) sessionStorage.setItem(key, id);
+    else return sessionStorage.getItem(key);
+  } catch {
+    /* Storage is optional. */
+  }
+}
+
+function pause(ms: number, signal: AbortSignal) {
+  return new Promise<void>((resolve) => {
+    function done() {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", done);
+      resolve();
+    }
+    const timer = setTimeout(done, ms);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+export async function startRun(input: ChatInput, signal: AbortSignal) {
+  const body = JSON.stringify(input);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request<ChatRun>(base, { method: "POST", body, signal });
+    } catch (error) {
+      if (
+        signal.aborted ||
+        !(error instanceof ApiError) ||
+        (error.status > 0 && error.status < 500) ||
+        attempt >= 2
+      )
+        throw error;
+      await pause(400 * 2 ** attempt, signal);
+      signal.throwIfAborted();
+    }
+  }
+}
+
+type End =
+  | { type: "done"; result: AiChatSendResponse }
+  | { type: "saved" }
+  | { type: "partial"; progress: ChatProgress };
+export async function followRun(
+  id: string,
+  signal: AbortSignal,
+  delta: (text: string) => void,
+  trace: (frame: TraceFrame) => void,
+  reconnect: (value: boolean) => void,
+): Promise<End> {
+  let cursor = 0;
+  let retries = 0;
+  while (true) {
+    signal.throwIfAborted();
+    try {
+      return await request<End>(
+        base + "/" + id + "/stream?after=" + cursor,
+        { signal, timeoutMs: AI_CHAT_SANDBOX_TIMEOUT_MS + 30000 },
+        async (response) => {
+          reconnect(false);
+          for await (const event of readChatEvents<RunEvent>(response)) {
+            signal.throwIfAborted();
+            switch (event.type) {
+              case "delta":
+                delta(event.text);
+                break;
+              case "trajectory":
+                trace(event);
+                break;
+              case "error":
+                return { type: "partial", progress: await readRun(id) };
+              default:
+                return event;
+            }
+            cursor++;
+            retries = 0;
+          }
+          throw new ApiError("回复连接中断", 502);
+        },
+      );
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof ApiError)) throw error;
+      if (error.status === 404 || error.status === 409)
+        return { type: "saved" };
+      if (error.status > 0 && error.status < 500) throw error;
+      reconnect(true);
+      await pause(Math.min(500 * 2 ** retries++, 8000), signal);
+    }
+  }
+}

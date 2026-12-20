@@ -531,11 +531,9 @@ export function getChatTrajectory(
   );
 }
 
-async function readChatStream(
+export async function* readChatEvents<T>(
   response: Response,
-  onDelta: (text: string) => void,
-  onTrace?: (frame: TraceFrame) => void,
-) {
+): AsyncGenerator<T> {
   const reader = response.body
     ?.pipeThrough(new TextDecoderStream())
     .getReader();
@@ -548,19 +546,7 @@ async function readChatStream(
       buffer = done ? "" : lines.pop()!;
       for (const line of lines) {
         if (!line.trim()) continue;
-        const event: AiChatStreamEvent = JSON.parse(line);
-        switch (event.type) {
-          case "trajectory":
-            onTrace?.(event);
-            break;
-          case "delta":
-            onDelta(event.text);
-            break;
-          case "done":
-            return event.result;
-          case "error":
-            throw new ApiError(event.error, event.status, event.code);
-        }
+        yield JSON.parse(line);
       }
       if (done) throw new ApiError("回复传输中断，请重试", 502);
     }
@@ -571,6 +557,28 @@ async function readChatStream(
     void reader.cancel().catch(() => {});
     reader.releaseLock();
   }
+}
+
+async function readChatStream(
+  response: Response,
+  onDelta: (text: string) => void,
+  onTrace?: (frame: TraceFrame) => void,
+) {
+  for await (const event of readChatEvents<AiChatStreamEvent>(response)) {
+    switch (event.type) {
+      case "trajectory":
+        onTrace?.(event);
+        break;
+      case "delta":
+        onDelta(event.text);
+        break;
+      case "done":
+        return event.result;
+      case "error":
+        throw new ApiError(event.error, event.status, event.code);
+    }
+  }
+  throw new ApiError("回复传输中断，请重试", 502);
 }
 
 export function sendAiChatMessage(

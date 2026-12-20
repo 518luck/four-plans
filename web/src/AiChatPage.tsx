@@ -121,12 +121,17 @@ import {
 import type { BoopFaceUpdate } from "./interactions";
 import { useChatDictation } from "./useChatDictation";
 import {
-  saveChatSnapshot,
-  takeChatSnapshot,
-  streamChat,
-  type ChatSnapshot,
-} from "./chatRecovery";
-import { useChatHistory } from "./useChatHistory";
+  followRun,
+  lastChat,
+  readRun,
+  sessionRun,
+  startRun,
+  stopRun,
+  type ChatInput,
+} from "./chatRuns";
+import type { ChatProgress as RunProgress } from "../../shared/chatRuns";
+import { useChatRuns } from "./useChatRuns";
+import { mergeChatSessions, useChatHistory } from "./useChatHistory";
 import { useChatReply } from "./useChatReply";
 import type { MascotSettingsState } from "./useMascotSettings";
 import "./ai-chat.css";
@@ -147,7 +152,8 @@ export type ChatDestination =
   | { section: "assistant-config"; voiceProviderId: string };
 
 type FailedTurn = {
-  snapshot?: ChatSnapshot;
+  progress?: RunProgress;
+  needsFiles?: boolean;
   id: string;
   content: string;
   files: ChatFile[];
@@ -165,6 +171,7 @@ const emptyConversation = {
   draft: "",
   files: [] as ChatFile[],
   failed: undefined as FailedTurn | undefined,
+  prior: [] as RunProgress[],
   notice: "",
 };
 
@@ -229,7 +236,9 @@ function ChatProgress({
   trace,
   startedAt,
   stopping,
+  reconnecting,
 }: {
+  reconnecting?: boolean;
   trace: TraceStream;
   startedAt: number;
   stopping: boolean;
@@ -247,7 +256,11 @@ function ChatProgress({
     <div className="ai-chat-notice ai-chat-progress">
       <Spinner aria-hidden="true" />
       <span className="truncate" role="status">
-        {stopping ? "正在停止" : activity || "正在完成请求"}
+        {stopping
+          ? "正在停止"
+          : reconnecting
+            ? "连接中断，正在重新连接"
+            : activity || "正在完成请求"}
       </span>
       <span className="shrink-0 tabular-nums" role="timer">
         已用 {elapsed >= 60 && Math.floor(elapsed / 60) + " 分 "}
@@ -448,9 +461,11 @@ export default function AiChatPage({
   const viewport = useRef<HTMLDivElement>(null);
   const traceVisible = section === "chat" && traceOpen;
   function resetTrace() {
-    setTrace(createTraceStream());
+    const next = createTraceStream();
+    setTrace(next);
     setTraceOpen(false);
     setTraceVisited(false);
+    return next;
   }
   useLayoutEffect(() => {
     const el = composer.current;
@@ -476,8 +491,13 @@ export default function AiChatPage({
   const inConversation = section === "chat" || section === "mascot";
   const space = section === "mascot" ? "mascot" : "chat";
   const showDiary = section === "diary";
+  const visibleChat = useRef(true);
+  useLayoutEffect(() => {
+    visibleChat.current = section === "chat";
+  }, [section]);
   const { roles, roleLoadError } = config;
   const chatHistory = useChatHistory("chat", onUnauthorized);
+  const jobs = useChatRuns(onUnauthorized);
   const [mascotConversation, setMascotConversation] =
     useState<MascotConversation>();
   const [mascotLoadError, setMascotLoadError] = useState("");
@@ -493,6 +513,7 @@ export default function AiChatPage({
     draft,
     files,
     failed,
+    prior,
     notice,
   } = conversations[space];
   const [chatLoadingId, setChatLoadingId] = useState<string | null>(null);
@@ -503,14 +524,15 @@ export default function AiChatPage({
     content: string;
     files: ChatFile[];
     id: string;
-    input: ChatSnapshot["input"];
-    restoring?: ChatSnapshot;
+    admitted: boolean;
+    reconnecting?: boolean;
     startedAt: number;
     reply: ReturnType<typeof createChatStream>;
   } | null>(null);
   const pending = pendingSend?.space === space ? pendingSend : null;
   const turn = pending ?? failed;
   const waitingForMascot = pendingSend?.space === "mascot";
+
   const [stopping, setStopping] = useState(false);
   const [error, setError] = useState("");
   const [historyAction, setHistoryAction] = useState<HistoryAction | null>(
@@ -550,6 +572,11 @@ export default function AiChatPage({
       : (session?.persona ?? draftPersona ?? config.settings?.persona);
   const includeContext = options.includeContext ?? true;
   const busy = Boolean(pendingSend || chatLoadingId || saving || stopping);
+  const navigationLocked =
+    waitingForMascot ||
+    (!!pendingSend && !pendingSend.admitted) ||
+    saving ||
+    stopping;
   const micLabel = dictation.listening ? "结束听写" : "中文听写";
   const isEmpty =
     !traceVisible && space === "chat" && !detail && !turn && !loadingId;
@@ -740,11 +767,12 @@ export default function AiChatPage({
   }
 
   function clearComposer() {
-    resetTrace();
+    const next = resetTrace();
     dictation.cancel();
     setError("");
     setCopied("");
     setHistoryAction(null);
+    return next;
   }
 
   function continueInChat() {
@@ -785,7 +813,18 @@ export default function AiChatPage({
     openSection("chat");
   }
 
+  function leaveStream() {
+    const request = sendRequest.current;
+    if (!request) return;
+    sendRequest.current = null;
+    request.controller.abort();
+    setPendingSend(null);
+    setStopping(false);
+  }
+
   function newChat() {
+    leaveStream();
+    lastChat(username, null);
     selection.current++;
     setChatLoadingId(null);
     patchConversation(emptyConversation, "chat");
@@ -793,14 +832,23 @@ export default function AiChatPage({
     openSection("chat");
   }
 
-  async function openSession(id: string, run?: ScheduledChatRun) {
+  async function openSession(
+    id: string,
+    run?: ScheduledChatRun,
+    reload = false,
+  ) {
     openSection("chat");
     const same = id === conversations.chat.detail?.session.id;
-    if (same && !run && !chatLoadingId && section === "chat") return;
+    if (same && !run && !reload && !chatLoadingId && section === "chat") return;
+    if (waitingForMascot) return;
+    leaveStream();
+    lastChat(username, id);
     const request = ++selection.current;
     setChatLoadingId(id);
-    clearComposer();
+    const nextTrace = clearComposer();
     try {
+      // Read status before history. A completed turn may commit between the two.
+      const job = await sessionRun(id);
       const loaded = await getAiChatSession(id);
       if (request !== selection.current) return;
       chatHistory.save(loaded.session);
@@ -809,8 +857,13 @@ export default function AiChatPage({
         : -1;
       patchConversation(
         {
-          ...(same ? conversations.chat : emptyConversation),
+          ...(!same && emptyConversation),
           detail: loaded,
+          prior: job?.prior ?? [],
+          failed:
+            job && (job.state === "failed" || job.state === "interrupted")
+              ? failedRun(job, [])
+              : undefined,
           runMessageId:
             replyIndex > 0 ? loaded.messages[replyIndex - 1].id : undefined,
           preferredEffort:
@@ -822,8 +875,27 @@ export default function AiChatPage({
         },
         "chat",
       );
+      if (
+        job &&
+        job.state === "running" &&
+        !loaded.messages.some((m) => m.id === job.id)
+      ) {
+        void deliver(
+          {
+            sessionId: id,
+            space: "chat",
+            content: job.content,
+            requestId: job.id,
+          },
+          { job, loaded, trace: nextTrace },
+        );
+      } else if (job && !document.hidden) void jobs.seen(job.id);
     } catch (cause) {
-      if (request === selection.current) report(cause);
+      if (request === selection.current) {
+        if (cause instanceof ApiError && cause.status === 404)
+          lastChat(username, null);
+        report(cause);
+      }
     } finally {
       if (request === selection.current) setChatLoadingId(null);
     }
@@ -853,9 +925,11 @@ export default function AiChatPage({
     try {
       await deleteAiChatSession(id);
       chatHistory.remove(id);
+      jobs.remove(id);
       setScheduleRevision((n) => n + 1);
       setHistoryAction(null);
       if (conversations.chat.detail?.session.id === id) {
+        lastChat(username, null);
         resetTrace();
         if (space === "chat") dictation.cancel();
         patchConversation(emptyConversation, "chat");
@@ -890,61 +964,99 @@ export default function AiChatPage({
     });
   }
 
-  const checkpoint = useEffectEvent(() => {
-    if (pendingSend?.space === "chat") {
-      saveChatSnapshot(
-        username,
-        pendingSend.restoring ?? {
-          input: pendingSend.input,
-          startedAt: performance.timeOrigin + pendingSend.startedAt,
-          hadFiles: !!pendingSend.files.length,
-          reply: pendingSend.reply.snapshot(),
-          toolCalls: trace.toolCalls(),
-        },
-      );
-    } else if (conversations.chat.failed?.snapshot) {
-      saveChatSnapshot(username, conversations.chat.failed.snapshot);
+  const restore = useEffectEvent(async () => {
+    const initialSelection = selection.current;
+    const id = lastChat(username);
+    if (!id || space !== "chat" || sendRequest.current || section !== "chat")
+      return;
+    if (/^[a-f0-9]{24}$/.test(id)) return openSession(id);
+    if (!/^[a-f0-9]{32}$/.test(id)) return;
+    // A refresh may race the start acknowledgement. Look up the request only.
+    for (
+      let attempt = 0;
+      attempt < 5 &&
+      selection.current === initialSelection &&
+      !sendRequest.current;
+      attempt++
+    ) {
+      try {
+        const job = await readRun(id);
+        if (selection.current === initialSelection && !sendRequest.current)
+          await openSession(job.session.id);
+        return;
+      } catch (cause) {
+        if (!(cause instanceof ApiError) || cause.status !== 404)
+          return report(cause);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
     }
-  });
-  const restore = useEffectEvent(() => {
-    if (space !== "chat" || sendRequest.current) return;
-    const snapshot = takeChatSnapshot(username);
-    if (!snapshot) return;
-    const { providerId, model, persona, includeContext, reasoningEffort } =
-      snapshot.input;
-    patchConversation(
-      {
-        options: { providerId, model, persona, includeContext },
-        preferredEffort: reasoningEffort,
-      },
-      "chat",
-    );
-    void deliver(snapshot.input, snapshot);
   });
   useEffect(() => {
     let mounted = true;
     queueMicrotask(() => {
-      if (mounted) restore();
+      if (mounted) void restore();
     });
-    window.addEventListener("pagehide", checkpoint);
     return () => {
       mounted = false;
-      window.removeEventListener("pagehide", checkpoint);
     };
   }, [username]);
 
+  // A different tab can start or complete the selected conversation.
+  const syncSelected = useEffectEvent(() => {
+    const job = jobs.runs.find((run) => run.session.id === session?.id);
+    if (
+      !job ||
+      section !== "chat" ||
+      document.hidden ||
+      busy ||
+      hasInput ||
+      chatFiles.editing
+    )
+      return;
+    if (failed?.id === job.id || messages.some((m) => m.id === job.id)) {
+      if (job.unread) void jobs.seen(job.id);
+      return;
+    }
+    void openSession(job.session.id, undefined, true);
+  });
+  useEffect(() => {
+    syncSelected();
+  }, [jobs.runs, section]);
+
+  function failedRun(job: RunProgress, files: ChatFile[]): FailedTurn {
+    const needsFiles = job.hadFiles && !files.length;
+    return {
+      progress: job,
+      id: job.id,
+      content: job.content,
+      files,
+      reply: job.reply,
+      thinking: job.thinking,
+      toolCalls: job.toolCalls,
+      needsFiles,
+      error:
+        (job.error || "生成已中断") + (needsFiles ? "，请重新添加附件。" : ""),
+    };
+  }
+
   async function deliver(
-    input: ChatSnapshot["input"],
-    snapshot?: ChatSnapshot,
+    input: ChatInput,
+    resume?: {
+      job: RunProgress;
+      loaded: AiChatSessionDetail;
+      trace: TraceStream;
+    },
   ) {
-    const { content } = input;
-    let attachments = input.attachments ?? [];
-    let restoring = snapshot;
-    let previous = messages;
+    const { content, attachments = [] } = input;
+    const space = input.space ?? "chat";
+    const stream = resume?.trace ?? trace;
+    const previous = resume?.loaded.messages ?? messages;
     const request = { id: input.requestId, controller: new AbortController() };
+    const signal = request.controller.signal;
     sendRequest.current = request;
     setCopied("");
     if (
+      !resume &&
       isEmpty &&
       !window.matchMedia("(prefers-reduced-motion: reduce)").matches
     ) {
@@ -952,14 +1064,22 @@ export default function AiChatPage({
         textarea.current?.form?.getBoundingClientRect() ?? null;
     }
     setError("");
-    patchConversation({
-      draft: "",
-      files: [],
-      notice: "",
-      failed: undefined,
-      runMessageId: undefined,
-    });
-    if (space === "chat") trace.start(request.id, content);
+    if (!resume)
+      patchConversation(
+        {
+          draft: "",
+          files: [],
+          notice: "",
+          failed: undefined,
+          prior: failed?.progress ? [...prior, failed.progress] : prior,
+          runMessageId: undefined,
+        },
+        space,
+      );
+    if (space === "chat") {
+      stream.start(request.id, content);
+      lastChat(username, input.sessionId ?? request.id);
+    }
     const reply = createChatStream();
     setPendingSend({
       space,
@@ -967,54 +1087,73 @@ export default function AiChatPage({
       files: attachments,
       id: request.id,
       reply,
-      input,
-      restoring,
-      startedAt: snapshot
-        ? snapshot.startedAt - performance.timeOrigin
+      admitted: !!resume,
+      startedAt: resume
+        ? performance.now() - Math.max(0, Date.now() - resume.job.startedAt)
         : performance.now(),
     });
     try {
-      if (snapshot && input.sessionId) {
-        const loaded = await getAiChatSession(input.sessionId);
+      let result;
+      if (space === "chat") {
+        const job = resume?.job ?? (await startRun(input, signal));
         if (sendRequest.current !== request) return;
-        patchConversation({ detail: loaded });
-        previous = loaded.messages;
-        if (previous.some((m) => m.id === request.id)) {
-          trace.finish(request.id, "complete");
+        const sid = job.session.id;
+        lastChat(username, sid);
+        jobs.update(job);
+        if (!resume) {
+          chatHistory.save(job.session);
+          patchConversation(
+            { detail: { session: job.session, messages: previous } },
+            "chat",
+          );
+          setPendingSend((p) =>
+            p?.id === job.id ? { ...p, admitted: true } : p,
+          );
+        }
+        const end = await followRun(
+          job.id,
+          signal,
+          (text) => {
+            reply.append(text);
+            stream.append(text);
+          },
+          stream.receive,
+          (reconnecting) =>
+            setPendingSend((p) =>
+              p?.id === job.id ? { ...p, reconnecting } : p,
+            ),
+        );
+        if (sendRequest.current !== request) return;
+        if (end.type === "partial") {
+          stream.finish(
+            job.id,
+            end.progress.state === "interrupted" ? "interrupted" : "failed",
+          );
+          patchConversation(
+            { failed: failedRun(end.progress, attachments) },
+            "chat",
+          );
+          if (!document.hidden && visibleChat.current) void jobs.seen(job.id);
           return;
         }
-      }
-      const result =
-        space === "chat"
-          ? await streamChat(
-              input,
-              request.controller.signal,
-              (text) => {
-                reply.append(text);
-                trace.append(text);
-              },
-              trace.receive,
-              snapshot
-                ? (files) => {
-                    restoring = undefined;
-                    attachments = files;
-                    setPendingSend((pending) =>
-                      pending?.id === request.id
-                        ? { ...pending, files, restoring: undefined }
-                        : pending,
-                    );
-                  }
-                : undefined,
-            )
-          : await sendAiChatMessage(
-              input,
-              request.controller.signal,
-              reply.append,
-            );
+        if (end.type === "saved") {
+          const loaded = await getAiChatSession(sid);
+          if (sendRequest.current !== request) return;
+          if (!loaded.messages.some((item) => item.id === job.id))
+            throw new ApiError("未找到这轮回复，请重新打开对话查看", 404);
+          stream.finish(job.id, "complete");
+          applySession(loaded.session);
+          patchConversation({ detail: loaded }, "chat");
+          if (!document.hidden && visibleChat.current) void jobs.seen(job.id);
+          return;
+        }
+        result = end.result;
+        if (!document.hidden && visibleChat.current) void jobs.seen(job.id);
+      } else result = await sendAiChatMessage(input, signal, reply.append);
       if (sendRequest.current !== request) return;
       if (result.createdPlanId || result.createdPlanTagId) onReloadBoard();
       if (result.boardView) onBoardView(result.boardView);
-      trace.finish(request.id, "complete");
+      stream.finish(request.id, "complete");
       const turn = [result.userMessage, result.assistantMessage];
       const nextMessages = [
         ...previous.map((m): AiChatMessage =>
@@ -1026,12 +1165,15 @@ export default function AiChatPage({
       ];
       if (space === "chat") {
         applySession(result.session);
-        patchConversation({
-          detail: {
-            session: result.session,
-            messages: nextMessages,
+        patchConversation(
+          {
+            detail: {
+              session: result.session,
+              messages: nextMessages,
+            },
           },
-        });
+          "chat",
+        );
       } else {
         // Keep the completed turn visible while the daily conversation refreshes.
         const date = beijingDate(new Date(result.userMessage.createdAt));
@@ -1044,44 +1186,39 @@ export default function AiChatPage({
       onMascotChange({ waiting: false, action: "affirm" });
     } catch (cause) {
       if (sendRequest.current !== request) return;
-      trace.finish(
-        request.id,
-        cause instanceof ApiError && cause.status === 499
-          ? "interrupted"
-          : "failed",
-      );
-      if (cause instanceof ApiError && cause.status === 499) {
-        patchConversation({
-          draft: content,
-          files: attachments,
-          notice: "已停止生成",
-        });
-      } else {
-        report(cause, (error) =>
-          patchConversation({
+      stream.finish(request.id, "failed");
+      if (
+        cause instanceof ApiError &&
+        cause.code === "run_active" &&
+        input.sessionId
+      ) {
+        void openSession(input.sessionId, undefined, true);
+        patchConversation(
+          {
+            draft: content,
+            files: attachments,
+            notice: "此对话正在生成，已保留未发送的问题。",
+          },
+          "chat",
+        );
+        return;
+      }
+      report(cause, (error) =>
+        patchConversation(
+          {
             failed: {
               id: request.id,
               content,
               files: attachments,
-              error: restoring?.hadFiles
-                ? error + " 请编辑问题并重新添加附件。"
-                : error,
-              reply: restoring?.reply ?? reply.snapshot(),
-              ...(restoring
-                ? {
-                    snapshot: restoring,
-                    toolCalls: restoring.toolCalls?.map((call) =>
-                      call.state === "running"
-                        ? { ...call, state: "interrupted" }
-                        : call,
-                    ),
-                  }
-                : space === "chat" && trace.failedReply(request.id)),
+              error,
+              reply: reply.snapshot(),
+              ...(space === "chat" && stream.failedReply(request.id)),
             },
-          }),
-        );
-        onMascotChange({ waiting: false, action: "failure" });
-      }
+          },
+          space,
+        ),
+      );
+      onMascotChange({ waiting: false, action: "failure" });
     } finally {
       if (sendRequest.current === request) {
         sendRequest.current = null;
@@ -1097,6 +1234,10 @@ export default function AiChatPage({
     setStopping(true);
     setError("");
     try {
+      if (pending.space === "chat") {
+        await stopRun(request.id);
+        return;
+      }
       const outcome = await cancelAiChatSend(request.id);
       if (sendRequest.current !== request || outcome === "completed") return;
       sendRequest.current = null;
@@ -1112,26 +1253,54 @@ export default function AiChatPage({
     } catch (cause) {
       if (sendRequest.current !== request) return;
       setStopping(false);
+      if (cause instanceof ApiError && cause.code === "already_completed")
+        return;
       report(cause, (message) => setError("停止生成失败 · " + message));
     }
   }
 
   // Draft changes should not rebuild every message and attachment.
-  const thread = useMemo(
-    () =>
-      turn
-        ? [
-            ...messages,
-            { role: "user" as const, id: "pending", content: turn.content },
-            {
-              role: "assistant" as const,
-              id: turn.id,
-              content: turn.reply,
-            },
-          ]
-        : messages,
-    [messages, turn],
-  );
+  const thread = useMemo(() => {
+    // Only the view contains unfinished turns. Context, files and usage use committed messages.
+    const history = prior.length
+      ? [
+          ...messages,
+          ...prior.flatMap<AiChatMessage & { interruption?: string }>((job) => {
+            const createdAt = new Date(job.startedAt).toISOString();
+            return [
+              {
+                id: "question-" + job.id,
+                role: "user" as const,
+                content: job.content,
+                model: "",
+                createdAt,
+              },
+              {
+                id: job.id,
+                role: "assistant" as const,
+                content: job.reply,
+                model: "",
+                createdAt,
+                thinking: job.thinking,
+                toolCalls: job.toolCalls,
+                interruption: job.error || "生成已中断",
+              },
+            ];
+          }),
+        ].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+      : messages;
+    return turn
+      ? [
+          ...history,
+          { role: "user" as const, id: "pending", content: turn.content },
+          {
+            role: "assistant" as const,
+            id: turn.id,
+            content: turn.reply,
+          },
+        ]
+      : history;
+  }, [messages, prior, turn]);
 
   async function decide(id: string, decision: "apply" | "cancel") {
     setSaving(true);
@@ -1267,7 +1436,12 @@ export default function AiChatPage({
             {"model" in message && (
               <MessageFooter>
                 {copyButton(message)}
-                <span className="truncate">{message.model}</span>
+                <span className="truncate">
+                  {"interruption" in message &&
+                  typeof message.interruption === "string"
+                    ? message.interruption
+                    : message.model}
+                </span>
                 {message.usage && <TurnUsage usage={message.usage} />}
               </MessageFooter>
             )}
@@ -1335,7 +1509,18 @@ export default function AiChatPage({
   );
 
   function renderHistory() {
-    const history = chatHistory;
+    const activeJobs = new Map(jobs.runs.map((job) => [job.session.id, job]));
+    const history = {
+      ...chatHistory,
+      sessions: mergeChatSessions(
+        jobs.runs.map((job) => job.session),
+        chatHistory.sessions,
+      ).sort(
+        (a, b) =>
+          Number(activeJobs.get(b.id)?.state === "running") -
+          Number(activeJobs.get(a.id)?.state === "running"),
+      ),
+    };
     const active = section === "chat";
     return (
       <CollapsibleContent className="ai-chat-history-list" keepMounted>
@@ -1418,15 +1603,32 @@ export default function AiChatPage({
                   className="ai-chat-history-title"
                   title={title}
                   aria-current={active && currentId === id ? "true" : undefined}
-                  disabled={Boolean(pendingSend) || saving || chatFiles.editing}
+                  disabled={navigationLocked || chatFiles.editing}
                   onClick={() => void openSession(id)}
                 >
+                  {activeJobs.get(id)?.state === "running" ? (
+                    <Spinner
+                      className="mr-1 inline size-3 align-middle"
+                      role="status"
+                      aria-label="正在生成"
+                    />
+                  ) : activeJobs.get(id)?.unread ? (
+                    <span
+                      className="mr-1 inline-block size-2 rounded-full bg-primary"
+                      role="status"
+                      aria-label="未读回复"
+                    />
+                  ) : null}
                   {title}
                 </Button>
                 <ChatHistoryActions
                   title={title}
                   pinned={pinned}
-                  disabled={busy || chatFiles.editing}
+                  disabled={
+                    navigationLocked ||
+                    chatFiles.editing ||
+                    activeJobs.get(id)?.state === "running"
+                  }
                   onPin={() => {
                     setHistoryAction({ id, kind: "pin" });
                     void saveSession(id, { pinned: !pinned });
@@ -1558,7 +1760,7 @@ export default function AiChatPage({
         <div className="ai-chat-sidebar-top">
           <SidebarTopAction
             icon={SquarePen}
-            disabled={Boolean(pendingSend) || saving || chatFiles.editing}
+            disabled={navigationLocked || chatFiles.editing}
             onClick={newChat}
           >
             新聊天
@@ -1799,11 +2001,7 @@ export default function AiChatPage({
                                     size="sm"
                                     variant="outline"
                                     disabled={
-                                      !canSend ||
-                                      hasInput ||
-                                      (!!failed.snapshot?.input.sessionId &&
-                                        !session) ||
-                                      failed.snapshot?.hadFiles
+                                      !canSend || hasInput || failed.needsFiles
                                     }
                                     onClick={() =>
                                       void send(failed.content, failed.files)
@@ -1821,6 +2019,9 @@ export default function AiChatPage({
                                     }
                                     onClick={() => {
                                       patchConversation({
+                                        prior: failed.progress
+                                          ? [...prior, failed.progress]
+                                          : prior,
                                         draft: failed.content,
                                         files: failed.files,
                                         failed: undefined,
@@ -1831,8 +2032,7 @@ export default function AiChatPage({
                                     <Pencil />
                                     编辑问题
                                   </Button>
-                                  {!failed.snapshot &&
-                                  failed.toolCalls?.length ? (
+                                  {failed.toolCalls?.length ? (
                                     <Button
                                       type="button"
                                       size="sm"
@@ -1954,6 +2154,7 @@ export default function AiChatPage({
                 trace={trace}
                 startedAt={pending.startedAt}
                 stopping={stopping}
+                reconnecting={pending.reconnecting}
               />
             )}
             <form
@@ -1998,7 +2199,10 @@ export default function AiChatPage({
                     className="chat-tool"
                     aria-label="停止生成"
                     title="停止生成"
-                    disabled={stopping}
+                    disabled={
+                      stopping ||
+                      (pending.space === "chat" && !pending.admitted)
+                    }
                     onClick={(event) => {
                       event.preventDefault();
                       void stop();

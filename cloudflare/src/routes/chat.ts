@@ -13,7 +13,6 @@ import { input, cookieToken } from "../auth";
 import { mascotSessionId } from "../mascotConversation";
 import {
   cancelAiChatSend,
-  deleteAiChatSession,
   getAiChatSession,
   getChatTrajectory,
   listAiChatSessions,
@@ -96,6 +95,17 @@ function streamAiChatSend(
 
 export const chatRoutes = new Hono<ApiEnv>();
 
+// The authenticated workspace has one owner (users.id = 1). Route all browsers
+// to the same coordinator, including deletes so they cannot race a late save.
+async function forwardRun(namespace: DurableObjectNamespace, request: Request) {
+  const response = await namespace.getByName("user:1").fetch(request);
+  return new Response(response.body, response);
+}
+
+chatRoutes.on(["POST", "GET", "DELETE"], ["/runs", "/runs/*"], (c) =>
+  forwardRun(c.env.CHAT_RUNS, c.req.raw),
+);
+
 chatRoutes.get("/artifacts/:id/:name?", (c) =>
   downloadArtifact(c.var.db, c.req.param("id"), c.req.param("name")),
 );
@@ -166,8 +176,7 @@ chatRoutes.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
 });
 
 chatRoutes.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
-  await deleteAiChatSession(c.var.db, c.req.param("id"));
-  return c.body(null, 204);
+  return forwardRun(c.env.CHAT_RUNS, c.req.raw);
 });
 
 chatRoutes.post("/send", async (c) => {
