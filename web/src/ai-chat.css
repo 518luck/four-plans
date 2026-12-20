@@ -1786,16 +1786,15 @@
 .ai-chat-topbar .ai-chat-view-tabs {
   flex: none;
   margin-inline-start: auto;
-  align-self: end;
-  margin-inline-end: clamp(0px, 2vw, 28px);
+  align-self: stretch;
 }
 .ai-chat-view-tabs [data-slot="tabs-list"] {
   padding: 0;
-  height: 35px;
+  height: 100%;
   gap: 12px;
 }
 .ai-chat-view-tabs [data-slot="tabs-trigger"] {
-  padding: 10px 10px 9px;
+  padding: 0 10px;
   font-size: 13px;
   line-height: 16px;
   font-weight: 500;
@@ -1831,12 +1830,4 @@
 }
 .ai-chat-stage[data-trajectory] .ai-chat-compose-area > * {
   pointer-events: auto;
-}
-@media (width <= 900px) {
-  .ai-chat-topbar .ai-chat-view-tabs {
-    margin-inline-end: 0;
-  }
-  .ai-chat-view-tabs [data-slot="tabs-list"] {
-    height: 44px;
-  }
 }
