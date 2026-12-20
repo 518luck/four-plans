@@ -37,6 +37,8 @@ Wrangler 正常退出、报错或被中断时，启动脚本取消等待并按�
 
 ## 一次性 Docker 资源
 
+任务脚本在启动子进程前就监听 SIGINT 和 SIGTERM，收到中断时转发给任务，等它退出后再按本次标识清理。用[中断测试](../cloudflare/test/docker-task.test.mjs)核对清理范围和退出码。
+
 根启动脚本继续自动检测 Docker。使用默认 Docker 命令时，[本地构建入口](../scripts/wrangler-docker.sh)给 Wrangler 的 SkillSandbox 临时镜像标记运行 ID 和原始标签，并限制按镜像查找容器的范围。每次根服务退出后，[清理脚本](../scripts/docker-task.mjs)复查标签及所有容器的引用。仅删除同一任务、原始单标签、无引用的临时镜像。保留基础镜像、代理镜像、构建缓存和交付物。自定义 `WRANGLER_DOCKER_BIN` 继续使用原配置，不接管其构建。
 
 项目沙盒当前不创建 Docker 数据卷。另做 Docker 测试时，用 `node scripts/docker-task.mjs sh 测试脚本路径` 包裹一次任务。脚本内只给一次性资源添加标记，记录创建命令返回的 ID 和名称。按需使用下列命令，测试容器自行用 `--rm` 或在退出处理里按 ID 删除，先释放卷引用。

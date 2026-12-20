@@ -102,6 +102,9 @@ if (import.meta.main) {
   if (!command) throw Error("需要指定任务命令");
   const task = "four-plans-" + randomUUID();
   console.log("Docker 临时资源任务", task);
+  // The command can signal its parent before spawn() returns.
+  process.on("SIGINT", () => interrupt("SIGINT"));
+  process.on("SIGTERM", () => interrupt("SIGTERM"));
   const child = spawn(command, args, {
     stdio: "inherit",
     detached: process.platform !== "win32",
@@ -117,8 +120,6 @@ if (import.meta.main) {
     if (process.platform === "win32") child.kill(signal);
     else process.kill(-child.pid, signal);
   }
-  process.on("SIGINT", () => interrupt("SIGINT"));
-  process.on("SIGTERM", () => interrupt("SIGTERM"));
   try {
     const [code, signal] = await once(child, "close");
     process.exitCode = code ?? (signal === "SIGINT" ? 130 : 143);
