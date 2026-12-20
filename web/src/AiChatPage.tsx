@@ -54,6 +54,7 @@ import {
   useState,
   useSyncExternalStore,
   type ReactNode,
+  type RefObject,
 } from "react";
 import {
   ArrowUp,
@@ -173,11 +174,13 @@ function subscribeToHistory() {
 }
 
 function AssistantReply({
+  viewport,
   reply,
   trace,
   thinking,
   children,
 }: {
+  viewport: RefObject<HTMLDivElement | null>;
   reply: ChatReply;
   trace?: TraceStream;
   thinking?: string;
@@ -190,12 +193,31 @@ function AssistantReply({
   );
   const [expanded, setExpanded] = useState<boolean>();
   const thinkingNow = !!trace && !frame.text;
-  const content = useRef<HTMLDivElement>(null);
+  const replyBody = useRef<HTMLDivElement>(null);
   const previousHeight = useRef(0);
 
-  // Ease the new line into view without restarting a scroll animation on every token.
+  const thoughtBody = useRef<HTMLDivElement>(null);
+  const previousThoughtHeight = useRef(0);
+  const { scrollToEnd } = useMessageScroller();
+  const open = expanded ?? thinkingNow;
+
+  // The scroller observes resizes on the next frame. Keep the text below
+  // thinking still on this paint only if the reader was already at the end.
   useLayoutEffect(() => {
-    const element = content.current;
+    const view = viewport.current;
+    const height = trace && open ? thoughtBody.current?.offsetHeight ?? 0 : 0;
+    const previous = previousThoughtHeight.current;
+    previousThoughtHeight.current = height;
+    if (!view || !previous || height <= previous) return;
+    const gap = view.scrollHeight - view.scrollTop - view.clientHeight;
+    if (gap > 0 && gap <= height - previous + 1) {
+      scrollToEnd({ behavior: "instant" });
+    }
+  }, [thought, open, trace, viewport, scrollToEnd]);
+
+  // Thinking can grow between text packets. Only ease new lines in the reply body.
+  useLayoutEffect(() => {
+    const element = replyBody.current;
     if (!element || !frame.additions?.length) return;
     const height = element.offsetHeight;
     const previous = previousHeight.current;
@@ -214,11 +236,11 @@ function AssistantReply({
       aria-busy={frame.streaming}
       className={frame.additions?.length ? "overflow-clip" : undefined}
     >
-      <MessageContent ref={content} className="self-start">
+      <MessageContent className="self-start">
         {thought && (
           <Collapsible
             className="ai-chat-thinking"
-            open={expanded ?? thinkingNow}
+            open={open}
             onOpenChange={setExpanded}
           >
             <CollapsibleTrigger>
@@ -227,13 +249,13 @@ function AssistantReply({
               <ChevronDown />
             </CollapsibleTrigger>
             <CollapsibleContent>
-              <div>{thought}</div>
+              <div ref={thoughtBody}>{thought}</div>
             </CollapsibleContent>
           </Collapsible>
         )}
         {(frame.text || !thought) && (
           <Bubble variant="ghost" className="w-full">
-            <BubbleContent className="w-full">
+            <BubbleContent ref={replyBody} className="w-full">
               {frame.text ? (
                 <ChatMarkdown {...frame} />
               ) : (
@@ -953,6 +975,7 @@ export default function AiChatPage({
           </Message>
         ) : (
           <AssistantReply
+            viewport={viewport}
             reply={message.content}
             thinking={"model" in message ? message.thinking : undefined}
             trace={
