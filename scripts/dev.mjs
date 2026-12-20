@@ -5,23 +5,20 @@ import path from "node:path";
 import {
   root,
   applyLocalMigrations,
-  wranglerDevArgs,
-  wranglerDevEnv,
+  checkPort,
+  startWrangler,
 } from "./wrangler.mjs";
 
 const host = process.env.HOST || "127.0.0.1";
 
+await checkPort(host, 5178);
+await checkPort(host, 8792);
 await mkdir(path.join(root, "web/dist"), { recursive: true });
 await prepareHealthBooks();
 await applyLocalMigrations();
 
 const children = [
-  spawn("pnpm", wranglerDevArgs(host, 8792), {
-    cwd: root,
-    env: wranglerDevEnv(),
-    stdio: "inherit",
-    detached: process.platform !== "win32",
-  }),
+  startWrangler(host, 8792, process.platform !== "win32"),
   spawn("pnpm", ["--dir", "web", "dev"], {
     cwd: root,
     env: { ...process.env, HOST: host },
@@ -50,7 +47,6 @@ function stop(code = 0) {
   signalChildren("SIGTERM");
   setTimeout(() => {
     signalChildren("SIGKILL");
-    process.exit(code);
   }, 2000).unref();
 }
 

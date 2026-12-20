@@ -1,8 +1,11 @@
+import { randomUUID } from "node:crypto";
+import { createServer } from "node:net";
 import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { rootCertificates } from "node:tls";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { watchSandbox } from "./sandbox.mjs";
 
 export const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -33,7 +36,45 @@ export async function applyLocalMigrations() {
   });
 }
 
-export function wranglerDevArgs(host, port) {
+export function checkPort(host, port) {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once("error", (error) =>
+      reject(
+        error.code === "EADDRINUSE"
+          ? new Error(
+              `${host}:${port} 已被占用，请先核实已有服务是否适合复用。`,
+            )
+          : error,
+      ),
+    );
+    server.listen({ host, port: Number(port) }, () => server.close(resolve));
+  });
+}
+
+export function startWrangler(host, port, detached = false) {
+  const docker = spawnSync("docker", ["info"], {
+    stdio: "ignore",
+    timeout: 5000,
+  });
+  const worker = docker.status === 0 ? "four-plans-" + randomUUID() : undefined;
+  if (!worker) console.log("Docker 未运行，技能仅支持读取。");
+  const env = { ...wranglerDevEnv() };
+  if (worker && !env.WRANGLER_DOCKER_BIN) {
+    env.FOUR_PLANS_TASK = worker;
+    env.WRANGLER_DOCKER_BIN = path.join(root, "scripts/wrangler-docker.sh");
+  }
+  const child = spawn("pnpm", wranglerDevArgs(host, port, worker), {
+    cwd: root,
+    env,
+    stdio: "inherit",
+    detached,
+  });
+  if (worker) watchSandbox(worker, child);
+  return child;
+}
+
+export function wranglerDevArgs(host, port, worker) {
   const args = [
     "--dir",
     "cloudflare",
@@ -45,16 +86,7 @@ export function wranglerDevArgs(host, port) {
     "--port",
     String(port),
   ];
-  if (
-    spawnSync("docker", ["info"], { stdio: "ignore", timeout: 5000 }).status ===
-    0
-  ) {
-    args.push("--env", "sandbox");
-  } else {
-    console.log(
-      "Docker 未运行，技能仅支持读取。启动 Docker 并重启本地服务可执行技能。",
-    );
-  }
+  if (worker) args.push("--env", "sandbox", "--name", worker);
   const hasDevVars = existsSync(path.join(root, "cloudflare/.dev.vars"));
   if (process.env.BOOTSTRAP_TOKEN) {
     args.push("--var", `BOOTSTRAP_TOKEN:${process.env.BOOTSTRAP_TOKEN}`);

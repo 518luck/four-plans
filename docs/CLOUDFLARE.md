@@ -2,15 +2,55 @@
 
 项目使用一个 Worker 同时提供前端静态资源和 `/api/*` 接口，D1 保存数据（本地开发通过 Wrangler 模拟运行时和本地 D1）。云端创建了独立的生产数据库，不会导入本地测试账号和计划。
 
+## 本地服务检查
+
+按[项目复用规则](../AGENTS.md#本地服务复用)，在准备书库、构建或迁移之前检查。根目录的 `pnpm dev` 和 `pnpm start` 先检查目标端口。端口占用时在书库准备和迁移前退出，不接管进程。确认兼容后直接访问已有地址。自定义端口和独立入口仍需主动检查。
+
+| 入口 | 核对已有服务时要区分的行为 |
+| --- | --- |
+| [`pnpm dev`](../scripts/dev.mjs) | 准备书库并应用本地 D1 迁移，再启动 Wrangler（8792）和 Vite（5178，严格端口）。[Vite](../web/vite.config.ts) 将 API 转到 `127.0.0.1:8792`。 |
+| [`pnpm start`](../scripts/start.mjs) | 要求已有 `web/dist/index.html`，准备书库并迁移，再由 Wrangler 提供构建产物和 API。检查 `HOST`、`PORT`（默认 8792）和构建版本。 |
+| [`pnpm --dir web dev`](../web/package.json) | 单独启动 Vite，仍会访问固定的 API 目标。 |
+| [`pnpm --dir cloudflare dev`](../cloudflare/package.json) 或直接运行 Wrangler | 前者准备书库并以顶层配置启动 8792，不走根脚本的迁移和 Docker 检测。直接调用时核对实际参数、环境和持久化目录。 |
+
+1. 在 macOS 用 `lsof -nP -iTCP -sTCP:LISTEN` 查实际监听，包括自定义端口。用 `lsof -a -p PID -d cwd` 核对工作区，沿父进程核对启动方式、环境和绑定，避免输出密钥。检查代码版本、未提交改动和热更新影响。容器可用 `docker ps -a --filter name=four-plans` 辅助定位，不能凭名称或端口判断归属。
+2. 确认目标是本地项目后，匿名请求实际地址的 [`GET /api/health`](../cloudflare/src/index.ts)，例如 `curl -q --noproxy '*' --max-time 3 http://127.0.0.1:8792/api/health`。检查 Vite 时也核对代理目标和前端内容。返回 200 和 `{"status":"ok"}` 只能证明 API 与 D1 可读，不能证明构建、迁移或沙盒能力匹配。
+3. 核实其他任务是否允许共享，尤其注意热更新、重建 `web/dist` 和迁移。换端口不会隔离默认 D1，同主机不同端口也共享 Cookie。用独立浏览器会话，写入测试使用独立数据，不在借用实例上初始化、迁移或重置。保留[测试 fixture](../cloudflare/test/fixture.mjs) 的临时 D1 和下述每次技能执行的独立容器，不把 workerd 的 proxy 当作应用入口。
+
 ## 聊天技能沙盒
 
-[本地启动脚本](../scripts/wrangler.mjs)检测 `docker info`，可用时 `pnpm dev` 和 `pnpm start` 选择 [Wrangler 的 sandbox 环境](../cloudflare/wrangler.jsonc)。首次运行需下载和构建[镜像](../cloudflare/Dockerfile)，其中的 `sandbox-shim` 与 [Sandbox SDK](https://developers.cloudflare.com/sandbox/reference/files/) 版本保持一致。启动日志应出现 `SKILL_SANDBOX`。Docker 未运行时使用默认配置，启动 Docker 后重启项目即可。两种配置使用同一份本地 D1。
+[本地启动脚本](../scripts/wrangler.mjs)检测 `docker info`，可用时 `pnpm dev` 和 `pnpm start` 选择 [Wrangler 的 sandbox 环境](../cloudflare/wrangler.jsonc)。首次运行需下载和构建[镜像](../cloudflare/Dockerfile)，其中的 `sandbox-shim` 与 [Sandbox SDK](https://developers.cloudflare.com/sandbox/reference/files/) 版本保持一致。启动日志应出现 `SKILL_SANDBOX`。Docker 未运行时使用默认配置。已启动的默认实例不会因 Docker 上线而自动获得沙盒绑定。两种配置使用同一份本地 D1。
 
-镜像构建时安装 Python 3、python-docx、python-pptx、openpyxl、XlsxWriter、Pillow、LibreOffice、Poppler、Chromium 和中文字体。修改 Dockerfile 后重启本地服务以重新构建。执行时容器断网，无法临时下载依赖。可在普通聊天中请求生成 Word、PPT、Excel 和 PDF，检查回复中的单文件和 ZIP 下载。
+[技能工具](../cloudflare/src/skillSandbox.ts)每次调用 `run_skill` 都用随机 ID 获取独立实例。[沙盒 Worker](../cloudflare/src/sandboxWorker.ts) 在 `run` 中启动容器，在 `finally` 中调用 `container.destroy()`。本地 workerd 另建一个配对的网络代理，即使任务禁用互联网也会出现。正常情况下代理在执行容器之后才删除。此期间重载或退出可能留下代理。
+
+根脚本为每次运行生成唯一的本地 Worker 名称。[清理脚本](../scripts/sandbox.mjs)只处理该实例。执行容器销毁后，等待 30 秒让 workerd 回收代理。收到代理销毁事件就取消等待。若仍只剩配对代理，核对完整 ID、镜像、状态、挂载和重启策略，停止后检查写入层，仅有临时证书或没有写入时删除。
+
+Wrangler 正常退出、报错或被中断时，启动脚本取消等待并按本次实例标识复查，补上漏掉的销毁事件。先处理与代理共享网络的本次执行容器，再复查代理。执行容器只允许临时进程标记。发现其他文件时保留容器并报告。本实例无剩余容器后，只清理其随机名称对应的 SkillSandbox 元数据目录。先核对文件和 SQLite 表，发现未知内容则保留。直接运行 Wrangler、强制杀死启动脚本或 Docker 不可用时无法保证自动收尾，按[项目手册](../AGENTS.md#本地服务复用)检查原始 ID。保留共享镜像、D1 和持久卷。
+
+用[本地服务测试](../cloudflare/test/local-services.test.mjs)检查端口冲突与清理范围。真实验证使用独立工作区与测试数据，记录完整任务 ID，分别检查正常完成、命令失败后立即重载、执行期间中断。退出后核对全部容器（包括已停止的容器）和原有会话。
+
+镜像构建时安装 Python 3、python-docx、python-pptx、openpyxl、XlsxWriter、Pillow、LibreOffice、Poppler、Chromium 和中文字体。修改 Dockerfile 后需重新构建镜像，先确认重启不会打断其他任务。执行时容器断网，无法临时下载依赖。可在普通聊天中请求生成 Word、PPT、Excel 和 PDF，检查回复中的单文件和 ZIP 下载。
 
 默认发布和 CI 使用顶层配置，支持选择技能和按需读取资料。线上执行脚本和生成文件需要 [Workers Paid 和 Cloudflare Containers](https://developers.cloudflare.com/containers/platform/pricing/) 并启用沙盒绑定。本地启用 Docker 不会更改云端套餐。
 
 需要检查容器构建时，先执行 `pnpm build` 和 `node web/scripts/prepareHealthBooks.mjs`，再运行 `pnpm --dir cloudflare exec wrangler deploy --env sandbox --dry-run`。这一步只在本地打包。若确定线上要启用容器，先核对套餐、令牌权限和用量预算，再把 [deploy 脚本](../cloudflare/package.json)最后一步改为 `wrangler deploy --env sandbox`。两个环境指向同名 Worker 和同一生产 D1，修改域名、浏览器或数据库绑定时需同步更新两处。
+
+## 一次性 Docker 资源
+
+根启动脚本继续自动检测 Docker。使用默认 Docker 命令时，[本地构建入口](../scripts/wrangler-docker.sh)给 Wrangler 的 SkillSandbox 临时镜像标记运行 ID 和原始标签，并限制按镜像查找容器的范围。每次根服务退出后，[清理脚本](../scripts/docker-task.mjs)复查标签及所有容器的引用。仅删除同一任务、原始单标签、无引用的临时镜像。保留基础镜像、代理镜像、构建缓存和交付物。自定义 `WRANGLER_DOCKER_BIN` 继续使用原配置，不接管其构建。
+
+项目沙盒当前不创建 Docker 数据卷。另做 Docker 测试时，用 `node scripts/docker-task.mjs sh 测试脚本路径` 包裹一次任务。脚本内只给一次性资源添加标记，记录创建命令返回的 ID 和名称。按需使用下列命令，测试容器自行用 `--rm` 或在退出处理里按 ID 删除，先释放卷引用。
+
+```sh
+anonymous=$(docker volume create --label "$FOUR_PLANS_TEMP_LABEL")
+named=$(docker volume create --label "$FOUR_PLANS_TEMP_LABEL" "$FOUR_PLANS_TASK-scratch")
+tag="$FOUR_PLANS_TASK:test"
+docker build --label "$FOUR_PLANS_TEMP_LABEL" --label "io.four-plans.build-tag=$tag" -t "$tag" .
+```
+
+命令成功、失败或收到 SIGINT / SIGTERM 后，入口按任务标记复查。只检查本任务明确创建的本地卷，包括 Docker 标记的匿名卷和本次运行命名的卷。已停止的容器也算引用。检查空卷时使用本机已有的 `python:3.12-slim-bookworm` 启动断网、只读、自动删除的短时检查容器，禁止拉取。非空、无法核验、外部驱动、额外标签或挂载选项的卷保留并报告。不要给共享资源或交付物加临时标签。带 `io.four-plans.keep` 的资源保留。
+
+未标记的历史资源、绕过入口创建的资源、进程被强杀或 Docker 失联时，创建者按[手册](../AGENTS.md#本地服务复用)用原始记录复查。核对 `docker ps -a --no-trunc`、`docker image inspect` 和 `docker volume inspect`，对无法确认的数据逐项报告。见[清理范围测试](../cloudflare/test/docker-task.test.mjs)。
 
 ## 静态资源缓存
 

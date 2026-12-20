@@ -1,12 +1,11 @@
 import { prepareHealthBooks } from "../web/scripts/prepareHealthBooks.mjs";
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 import {
   root,
   applyLocalMigrations,
-  wranglerDevArgs,
-  wranglerDevEnv,
+  checkPort,
+  startWrangler,
 } from "./wrangler.mjs";
 
 if (!existsSync(path.join(root, "web/dist/index.html"))) {
@@ -17,20 +16,23 @@ if (!existsSync(path.join(root, "web/dist/index.html"))) {
 const host = process.env.HOST || "127.0.0.1";
 const port = process.env.PORT || "8792";
 
+await checkPort(host, port);
 await prepareHealthBooks();
 await applyLocalMigrations();
 
-const child = spawn("pnpm", wranglerDevArgs(host, port), {
-  cwd: root,
-  stdio: "inherit",
-  env: wranglerDevEnv(),
-});
-
+const child = startWrangler(host, port, process.platform !== "win32");
 child.on("error", (error) => {
   console.error(error.message);
-  process.exit(1);
+  process.exitCode = 1;
 });
-child.on("exit", (code) => process.exit(code || 0));
+child.on("exit", (code) => {
+  process.exitCode = code || 0;
+});
 
-process.on("SIGINT", () => child.kill("SIGINT"));
-process.on("SIGTERM", () => child.kill("SIGTERM"));
+function stop(signal) {
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  if (process.platform === "win32") child.kill(signal);
+  else if (child.pid) process.kill(-child.pid, signal);
+}
+process.on("SIGINT", () => stop("SIGINT"));
+process.on("SIGTERM", () => stop("SIGTERM"));
