@@ -38,6 +38,10 @@ from pptx import Presentation
 from openpyxl import Workbook
 with urllib.request.urlopen("http://127.0.0.1:18091/health") as response:
     assert json.load(response)["status"] == "healthy"
+cgroup = Path("/sys/fs/cgroup")
+quota, period = map(int, (cgroup / "cpu.max").read_text().split())
+assert quota == 2 * period, (quota, period)
+assert int((cgroup / "memory.max").read_text()) == 1280 * 1024 * 1024
 assert not Path("/https.sock").exists()
 assert os.geteuid() != 0
 assert os.statvfs('/').f_flag & os.ST_RDONLY

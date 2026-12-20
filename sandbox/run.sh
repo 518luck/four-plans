@@ -40,7 +40,7 @@ container() {
   timeout -k 2s "$((90-SECONDS))s" docker run --rm --init -i --pull=never --cidfile "$cidfile" \
     --label "four-plans.run=$run_id" --network none --read-only --user 65534:65534 \
     --cap-drop ALL --security-opt no-new-privileges --pids-limit 128 \
-    --cpus 1 --memory 768m --memory-swap 768m --ulimit nofile=512:512 \
+    --cpus 2 --memory 1280m --memory-swap 1280m --ulimit nofile=512:512 \
     --tmpfs /workspace:rw,nosuid,nodev,size=96m,mode=1777 \
     --tmpfs /tmp:rw,nosuid,nodev,size=160m,mode=1777 \
     "$@" --mount "type=bind,src=$aio,dst=/opt/aio,readonly" \
