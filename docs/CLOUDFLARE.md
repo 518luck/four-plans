@@ -11,37 +11,37 @@
 | [`pnpm dev`](../scripts/dev.mjs) | 准备书库并应用本地 D1 迁移，再启动 Wrangler（8792）和 Vite（5178，严格端口）。[Vite](../web/vite.config.ts) 将 API 转到 `127.0.0.1:8792`。 |
 | [`pnpm start`](../scripts/start.mjs) | 要求已有 `web/dist/index.html`，准备书库并迁移，再由 Wrangler 提供构建产物和 API。检查 `HOST`、`PORT`（默认 8792）和构建版本。 |
 | [`pnpm --dir web dev`](../web/package.json) | 单独启动 Vite，仍会访问固定的 API 目标。 |
-| [`pnpm --dir cloudflare dev`](../cloudflare/package.json) 或直接运行 Wrangler | 前者准备书库并以顶层配置启动 8792，不走根脚本的迁移和 Docker 检测。直接调用时核对实际参数、环境和持久化目录。 |
+| [`pnpm --dir cloudflare dev`](../cloudflare/package.json) 或直接运行 Wrangler | 前者准备书库并以顶层配置启动 8792，不走根脚本的迁移。直接调用时核对实际参数、环境和持久化目录。 |
 
-1. 在 macOS 用 `lsof -nP -iTCP -sTCP:LISTEN` 查实际监听，包括自定义端口。用 `lsof -a -p PID -d cwd` 核对工作区，沿父进程核对启动方式、环境和绑定，避免输出密钥。检查代码版本、未提交改动和热更新影响。容器可用 `docker ps -a --filter name=four-plans` 辅助定位，不能凭名称或端口判断归属。
+1. 在 macOS 用 `lsof -nP -iTCP -sTCP:LISTEN` 查实际监听，包括自定义端口。用 `lsof -a -p PID -d cwd` 核对工作区，沿父进程核对启动方式、环境和绑定，避免输出密钥。检查代码版本、未提交改动和热更新影响。
 2. 确认目标是本地项目后，匿名请求实际地址的 [`GET /api/health`](../cloudflare/src/index.ts)，例如 `curl -q --noproxy '*' --max-time 3 http://127.0.0.1:8792/api/health`。检查 Vite 时也核对代理目标和前端内容。返回 200 和 `{"status":"ok"}` 只能证明 API 与 D1 可读，不能证明构建、迁移或沙盒能力匹配。
-3. 核实其他任务是否允许共享，尤其注意热更新、重建 `web/dist` 和迁移。换端口不会隔离默认 D1，同主机不同端口也共享 Cookie。用独立浏览器会话，写入测试使用独立数据，不在借用实例上初始化、迁移或重置。保留[测试 fixture](../cloudflare/test/fixture.mjs) 的临时 D1 和下述每次技能执行的独立容器，不把 workerd 的 proxy 当作应用入口。
+3. 核实其他任务是否允许共享，尤其注意热更新、重建 `web/dist` 和迁移。换端口不会隔离默认 D1，同主机不同端口也共享 Cookie。用独立浏览器会话，写入测试使用独立数据，不在借用实例上初始化、迁移或重置。保留[测试 fixture](../cloudflare/test/fixture.mjs) 的临时 D1，测试时避免写入日常开发库。
 
 ## 聊天技能沙盒
 
-[本地启动脚本](../scripts/wrangler.mjs)检测 `docker info`，可用时 `pnpm dev` 和 `pnpm start` 选择 [Wrangler 的 sandbox 环境](../cloudflare/wrangler.jsonc)。首次运行需下载和构建[镜像](../cloudflare/Dockerfile)，其中的 `sandbox-shim` 与 [Sandbox SDK](https://developers.cloudflare.com/sandbox/reference/files/) 版本保持一致。启动日志应出现 `SKILL_SANDBOX`。Docker 未运行时使用默认配置。已启动的默认实例不会因 Docker 上线而自动获得沙盒绑定。两种配置使用同一份本地 D1。
+本地和生产环境共用私有 Worker `four-plans-skills` 和京东云的执行容器。每个任务使用全新的工作目录，两端共用一个执行名额。运行脚本时会把本次任务、输入文件和选中的完整技能包发给京东云。只使用可信技能，避免把凭据写入技能或脚本。
 
-[技能工具](../cloudflare/src/skillSandbox.ts)每次调用 `run_skill` 都用随机 ID 获取独立实例。[沙盒 Worker](../cloudflare/src/sandboxWorker.ts) 在 `run` 中启动容器，在 `finally` 中调用 `container.destroy()`。本地 workerd 另建一个配对的网络代理，即使任务禁用互联网也会出现。正常情况下代理在执行容器之后才删除。此期间重载或退出可能留下代理。
+[顶层配置](../cloudflare/wrangler.jsonc)只对 `SKILL_SANDBOX` 设置 [`remote: true`](https://developers.cloudflare.com/workers/local-development/#remote-bindings)。`pnpm dev` 和 `pnpm start` 使用本地 Wrangler，聊天、D1、静态资源和浏览器绑定在本机运行，无需启动 Docker。不要使用 `wrangler dev --local`，它会禁用远程绑定。也不要使用 `--remote`，它会将整个 Worker 放到远端。
 
-根脚本为每次运行生成唯一的本地 Worker 名称。[清理脚本](../scripts/sandbox.mjs)只处理该实例。执行容器销毁后，等待 30 秒让 workerd 回收代理。收到代理销毁事件就取消等待。若仍只剩配对代理，核对完整 ID、镜像、状态、挂载和重启策略，停止后检查写入层，仅有临时证书或没有写入时删除。
+首次运行先用 `pnpm --dir cloudflare exec wrangler whoami` 确认 Wrangler 有权访问项目账号。已有有效登录可直接使用。需要独立授权时，在仓库根目录运行以下命令，按浏览器提示完成登录。命名配置仅在本机绑定到当前项目的 `cloudflare` 目录，该目录选择不会收窄账号本身的授权范围。
 
-Wrangler 正常退出、报错或被中断时，启动脚本取消等待并按本次实例标识复查，补上漏掉的销毁事件。先处理与代理共享网络的本次执行容器，再复查代理。执行容器只允许临时进程标记。发现其他文件时保留容器并报告。本实例无剩余容器后，只清理其随机名称对应的 SkillSandbox 元数据目录。先核对文件和 SQLite 表，发现未知内容则保留。直接运行 Wrangler、强制杀死启动脚本或 Docker 不可用时无法保证自动收尾，按[项目手册](../AGENTS.md#本地服务复用)检查原始 ID。保留共享镜像、D1 和持久卷。
+```sh
+pnpm --dir cloudflare exec wrangler auth create four-plans-local --scopes account:read user:read workers_scripts:write
+pnpm --dir cloudflare exec wrangler auth activate four-plans-local
+pnpm --dir cloudflare exec wrangler whoami
+```
 
-用[本地服务测试](../cloudflare/test/local-services.test.mjs)检查端口冲突与清理范围。真实验证使用独立工作区与测试数据，记录完整任务 ID，分别检查正常完成、命令失败后立即重载、执行期间中断。退出后核对全部容器（包括已停止的容器）和原有会话。
-
-镜像构建时安装 Python 3、python-docx、python-pptx、openpyxl、XlsxWriter、Pillow、LibreOffice、Poppler、Chromium 和中文字体。修改 Dockerfile 后需重新构建镜像，先确认重启不会打断其他任务。执行时容器断网，无法临时下载依赖。可在普通聊天中请求生成 Word、PPT、Excel 和 PDF，检查回复中的单文件和 ZIP 下载。
+启动日志应显示 `DB` 为 `local`、`SKILL_SANDBOX (four-plans-skills)` 为 `remote`。连接失败时检查网络、登录和项目账号。用[本地服务测试](../cloudflare/test/local-services.test.mjs)检查端口和启动参数，用[绑定测试](../cloudflare/test/skill-gateway.test.mjs)核对两端配置。实际验证用独立本地 D1，在普通聊天请求 Word、PPT、Excel 和 PDF，在轨迹中核对 `run_skill` 并下载原件和 ZIP。
 
 线上使用 [`production` 环境](../cloudflare/wrangler.jsonc)的 `SKILL_SANDBOX` [服务绑定](https://developers.cloudflare.com/workers/runtime-apis/bindings/service-bindings/)。私有 Worker `four-plans-skills` 通过 [Workers VPC](https://developers.cloudflare.com/workers-vpc/get-started/) 和 Cloudflare Tunnel 访问京东云。主站保留 Workers Free，D1、浏览器、定时触发器和静态资源沿用原配置。VPC 在公测期间对所有 Workers 套餐免费，公测结束时复查定价。京东云主机按原套餐计费。
 
-[部署脚本](../cloudflare/package.json)和 CI 使用 `--env production`。顶层用于无 Docker 的本地开发，`sandbox` 用于有 Docker 的本地开发，两者都不会调用京东云。修改 D1、浏览器或变量时同步核对三处配置。用 `pnpm --dir cloudflare run pretest` 检查生产绑定。仅在检查本地容器构建时，先执行 `pnpm build` 和 `node web/scripts/prepareHealthBooks.mjs`，再运行 `pnpm --dir cloudflare exec wrangler deploy --env sandbox --dry-run`。
+[部署脚本](../cloudflare/package.json)和 CI 使用 `--env production`。修改 D1、浏览器或变量时同步核对顶层和生产配置。用 `pnpm --dir cloudflare run pretest` 检查生产绑定。
 
 私有 Worker 和京东云服务单独维护。首次部署、密钥轮换、更新执行镜像和故障排查见[沙盒运维说明](../sandbox/README.md)。应用的 GitHub Actions 沿用 Workers 脚本和 D1 编辑权限。私网绑定权限和任务密钥只在部署私有 Worker 时需要。
 
 ## 一次性 Docker 资源
 
 任务脚本在启动子进程前就监听 SIGINT 和 SIGTERM，收到中断时转发给任务，等它退出后再按本次标识清理。用[中断测试](../cloudflare/test/docker-task.test.mjs)核对清理范围和退出码。
-
-根启动脚本继续自动检测 Docker。使用默认 Docker 命令时，[本地构建入口](../scripts/wrangler-docker.sh)给 Wrangler 的 SkillSandbox 临时镜像标记运行 ID 和原始标签，并限制按镜像查找容器的范围。每次根服务退出后，[清理脚本](../scripts/docker-task.mjs)复查标签及所有容器的引用。仅删除同一任务、原始单标签、无引用的临时镜像。保留基础镜像、代理镜像、构建缓存和交付物。自定义 `WRANGLER_DOCKER_BIN` 继续使用原配置，不接管其构建。
 
 项目沙盒当前不创建 Docker 数据卷。另做 Docker 测试时，用 `node scripts/docker-task.mjs sh 测试脚本路径` 包裹一次任务。脚本内只给一次性资源添加标记，记录创建命令返回的 ID 和名称。按需使用下列命令，测试容器自行用 `--rm` 或在退出处理里按 ID 删除，先释放卷引用。
 

@@ -1,12 +1,29 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { unzipSync } from "fflate";
 import { fixture, origin } from "./fixture.mjs";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";
 
+async function runJob(request) {
+  const { pack, job } = await request.json();
+  if (job.name)
+    assert.ok(pack.files.some((file) => file.path === job.commands[0][1]));
+  else assert.equal(pack, undefined);
+  if (job.files?.[0].content === "short")
+    return Response.json({ error: "篇幅不足", log: [] });
+  const files = job.outputs.map((name) =>
+    Buffer.from(
+      job.files?.find((f) => f.name === name)?.content ?? name,
+    ).toString("base64"),
+  );
+  return Response.json({
+    files,
+    log: ["检查通过", JSON.stringify(job.commands)],
+  });
+}
+
 // Keep the production Worker, Pi loop, D1 and download routes. Replace only the
-// external model and Docker execution boundary for the Miniflare regression.
+// external model and private service for the Miniflare regression.
 async function setup(
   t,
   steps,
@@ -19,34 +36,8 @@ async function setup(
   } = {},
 ) {
   const requests = [];
-  const sandbox = service
-    ? { serviceBindings: { SKILL_SANDBOX: service } }
-    : {
-        script:
-          (await readFile(
-            new URL("../.wrangler/test-worker/index.js", import.meta.url),
-            "utf8",
-          )) +
-          `
-    import { DurableObject as BaseBox } from "cloudflare:workers";
-    export class Box extends BaseBox {
-      async run(pack,job) {
-        if (job.name) {
-          if (!pack.files.some(f => f.path === job.commands[0][1])) throw Error("missing script");
-        } else if (pack) {
-          throw Error("standalone command received a skill package");
-        }
-        if (job.files?.[0].content === "short") return {error:"篇幅不足",log:[],output:[]};
-        const output = job.outputs.map(name => ({
-          name, data:new TextEncoder().encode(job.files?.find(f => f.name===name)?.content ?? name)
-        }));
-        return {output, log:["检查通过", JSON.stringify(job.commands)]};
-      }
-    }`,
-        durableObjects: { SKILL_SANDBOX: "Box" },
-      };
   const f = await fixture(t, {
-    ...sandbox,
+    serviceBindings: { SKILL_SANDBOX: service ?? runJob },
     outboundService: async (req) => {
       const body = await req.json();
       const call = steps[requests.length];

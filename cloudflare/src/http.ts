@@ -1,8 +1,7 @@
 import { HttpError, bad } from "./domain";
-import type { SkillSandbox } from "./sandboxWorker";
 
 export interface Env {
-  SKILL_SANDBOX?: DurableObjectNamespace<SkillSandbox> | Fetcher;
+  SKILL_SANDBOX?: Fetcher;
   DB: D1Database;
   ASSETS: Fetcher;
   BROWSER: BrowserRun;

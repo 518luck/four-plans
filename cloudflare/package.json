@@ -19,7 +19,6 @@
     "wrangler": "4.147.0"
   },
   "dependencies": {
-    "@cloudflare/sandbox": "1.0.3",
     "@earendil-works/pi-agent-core": "1.10.0",
     "@earendil-works/pi-ai": "1.10.0",
     "@earendil-works/pi-coding-agent": "1.10.0",

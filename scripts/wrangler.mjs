@@ -1,11 +1,9 @@
-import { randomUUID } from "node:crypto";
 import { createServer } from "node:net";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { rootCertificates } from "node:tls";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { watchSandbox } from "./sandbox.mjs";
 
 export const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -53,28 +51,15 @@ export function checkPort(host, port) {
 }
 
 export function startWrangler(host, port, detached = false) {
-  const docker = spawnSync("docker", ["info"], {
-    stdio: "ignore",
-    timeout: 5000,
-  });
-  const worker = docker.status === 0 ? "four-plans-" + randomUUID() : undefined;
-  if (!worker) console.log("Docker 未运行，技能仅支持读取。");
-  const env = { ...wranglerDevEnv() };
-  if (worker && !env.WRANGLER_DOCKER_BIN) {
-    env.FOUR_PLANS_TASK = worker;
-    env.WRANGLER_DOCKER_BIN = path.join(root, "scripts/wrangler-docker.sh");
-  }
-  const child = spawn("pnpm", wranglerDevArgs(host, port, worker), {
+  return spawn("pnpm", wranglerDevArgs(host, port), {
     cwd: root,
-    env,
+    env: wranglerDevEnv(),
     stdio: "inherit",
     detached,
   });
-  if (worker) watchSandbox(worker, child);
-  return child;
 }
 
-export function wranglerDevArgs(host, port, worker) {
+export function wranglerDevArgs(host, port) {
   const args = [
     "--dir",
     "cloudflare",
@@ -86,7 +71,6 @@ export function wranglerDevArgs(host, port, worker) {
     "--port",
     String(port),
   ];
-  if (worker) args.push("--env", "sandbox", "--name", worker);
   const hasDevVars = existsSync(path.join(root, "cloudflare/.dev.vars"));
   if (process.env.BOOTSTRAP_TOKEN) {
     args.push("--var", `BOOTSTRAP_TOKEN:${process.env.BOOTSTRAP_TOKEN}`);

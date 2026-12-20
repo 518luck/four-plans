@@ -62,7 +62,7 @@ const runParameters = obj({
       "本次要交付的文件名。生成后即使还要检查，也要在本次列出，下一次调用无法访问。单个最多 1 MB，合计 6 MB。仅检查无需交付时传 []。",
   }),
 });
-export type SkillJob = Static<typeof runParameters>;
+type SkillJob = Static<typeof runParameters>;
 
 const commandLog = arr(str({ maxLength: 4096 }), { maxItems: 8 });
 const remoteResult = compile(
@@ -124,11 +124,7 @@ export function runSkillTool(
         throw Error("请提供要执行的命令或要交付的文件");
       const pack = job.name ? await getActivePackage(job.name) : undefined;
       signal?.throwIfAborted();
-      const { sandbox } = execution;
-      const result =
-        "fetch" in sandbox
-          ? await runRemote(sandbox, pack, job, signal)
-          : await sandbox.getByName(crypto.randomUUID()).run(pack, job);
+      const result = await runRemote(execution.sandbox, pack, job, signal);
       signal?.throwIfAborted();
       if ("error" in result)
         throw Error(

@@ -40,12 +40,11 @@ test("the gateway only posts to the fixed VPC hook and does not forward user hea
   assert.equal(await outgoing.text(), body);
 });
 
-test("production uses the private service, local Docker stays local and the base config is read-only", async () => {
+test("local development uses only the remote skill service and keeps D1 local", async () => {
   const { unstable_readConfig } = await import("wrangler");
   const config = (file, env = "") =>
     unstable_readConfig({ config: `${import.meta.dirname}/../${file}`, env });
-  const base = config("wrangler.jsonc");
-  const local = config("wrangler.jsonc", "sandbox");
+  const local = config("wrangler.jsonc");
   const online = config("wrangler.jsonc", "production");
   const gateway = config("wrangler.skills.jsonc");
   assert.deepEqual(online.services, [
@@ -56,10 +55,13 @@ test("production uses the private service, local Docker stays local and the base
   assert.equal(gateway.preview_urls, false);
   assert.deepEqual(gateway.secrets.required, ["JOB_KEY"]);
   assert.equal(gateway.vpc_services[0].binding, "RUNNER");
-  assert.equal(base.services.length, 0);
-  assert.equal(local.services.length, 0);
-  assert.equal(local.durable_objects.bindings[0].name, "SKILL_SANDBOX");
-  assert.equal(online.name, base.name);
+  assert.deepEqual(local.services, [
+    { binding: "SKILL_SANDBOX", service: gateway.name, remote: true },
+  ]);
+  assert.equal(local.containers?.length ?? 0, 0);
+  assert.ok(!local.d1_databases[0].remote);
+  assert.ok(!local.browser.remote);
+  assert.equal(online.name, local.name);
   for (const key of ["d1_databases", "vars", "browser", "triggers", "assets"])
-    assert.deepEqual(online[key], base[key]);
+    assert.deepEqual(online[key], local[key]);
 });
