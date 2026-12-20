@@ -78,7 +78,7 @@
 
 Pi 参考版本为源码提交 `203feefb97725c489576acdab3669b173778442d`，包版本 `1.8.0`。
 
-当前代码接入 `1.7.0`，它提供本次使用的相同循环与流接口，满足项目安装时的 pnpm 发布年龄检查。聊天循环沿用现有文本供应商的请求与错误处理；角色工具、每日会话和日终总结按下文阶段交付。[Pi 1.7.0 发布记录](https://github.com/earendil-works/pi/releases/tag/v1.7.0)
+最初接入 `1.7.0` 时，该版本满足 pnpm 的发布年龄检查。[当前依赖](../cloudflare/package.json)已统一升级到 [Pi 1.10.0](https://github.com/earendil-works/pi/releases/tag/v1.10.0)。聊天循环沿用现有文本供应商的请求与错误处理。
 
 会话层按当前模型的输入预算自动压缩。系统扩展只展示规则，实际执行可在轨迹查看。D1 保留完整聊天，摘要与边界随成功回复一起提交。详见[聊天子系统](subsystems/chat.md)和[会话压缩实现](../cloudflare/src/chatCompaction.ts)。
 

@@ -61,7 +61,8 @@ function PackageContents({ preview }: { preview: AiChatSkillPreview }) {
       {hasScripts && (
         <Alert className="mt-3">
           <AlertDescription>
-            此技能包包含脚本。助手可以查看源码，但无法运行脚本，相关步骤需要外部环境。
+            启用沙盒的普通聊天可离线运行包内的 Python 和 Bash
+            脚本。未启用沙盒时只能读取脚本。请先检查脚本内容，只启用可信技能。
           </AlertDescription>
         </Alert>
       )}

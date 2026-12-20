@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { rootCertificates } from "node:tls";
 import path from "node:path";
@@ -45,6 +45,16 @@ export function wranglerDevArgs(host, port) {
     "--port",
     String(port),
   ];
+  if (
+    spawnSync("docker", ["info"], { stdio: "ignore", timeout: 5000 }).status ===
+    0
+  ) {
+    args.push("--env", "sandbox");
+  } else {
+    console.log(
+      "Docker 未运行，技能仅支持读取。启动 Docker 并重启本地服务可执行技能。",
+    );
+  }
   const hasDevVars = existsSync(path.join(root, "cloudflare/.dev.vars"));
   if (process.env.BOOTSTRAP_TOKEN) {
     args.push("--var", `BOOTSTRAP_TOKEN:${process.env.BOOTSTRAP_TOKEN}`);

@@ -1,3 +1,5 @@
+import { artifactLinks, saveArtifacts, type Artifact } from "./chatArtifacts";
+import type { Env } from "./http";
 import { fileKind } from "../../shared/chatAttachments.mjs";
 import {
   attachmentColumns,
@@ -287,7 +289,9 @@ export async function sendAiChatMessage(
   db: DB,
   body: Record<string, unknown>,
   now: Date,
-  source: { sessionToken: string } | { scheduledTask: string },
+  source:
+    | { sessionToken: string; sandbox?: Env["SKILL_SANDBOX"] }
+    | { scheduledTask: string },
   signal?: AbortSignal,
   onDelta?: (text: string) => void,
   onTrace?: (frame: TraceFrame) => void,
@@ -384,11 +388,14 @@ export async function sendAiChatMessage(
           onTrace,
         )
       : undefined;
+  const sandbox =
+    space === "chat" && "sessionToken" in source ? source.sandbox : undefined;
   const chatModel = createChatModel(
     provider,
     model,
     body.reasoningEffort,
     trace,
+    Boolean(sandbox),
   );
   await requirePendingSend(db, requestId);
   if (images.length && !chatModel.imageInput)
@@ -397,7 +404,9 @@ export async function sendAiChatMessage(
   let newPlan: Task | undefined;
   const boardTurn: BoardTurn | undefined =
     "sessionToken" in source && includeContext ? {} : undefined;
+  const artifacts: Artifact[] = [];
   const extensions = chatExtensions(db, {
+    skillExecution: sandbox ? { sandbox, artifacts } : undefined,
     boardTurn,
     onCreatePlan:
       "sessionToken" in source && allowCreate
@@ -504,7 +513,7 @@ export async function sendAiChatMessage(
       // Inserting the reply last marks this request as completed in the same transaction.
       id: replyId,
       role: "assistant",
-      content: reply.text,
+      content: reply.text + artifactLinks(replyId, artifacts),
       proposal,
       thinking: replyThinking(trace?.run),
       usage: reply.usage,
@@ -612,6 +621,7 @@ export async function sendAiChatMessage(
         .bind(id, requestId),
     );
     writes.push(...saveMessages, ...saveAttachments(db, userMessage.id, files));
+    writes.push(...saveArtifacts(db, replyId, artifacts));
     if (boardTurn?.tag)
       writes.push(insertTag(db, boardTurn.tag, userMessage.id));
     if (newPlan) writes.push(insertTask(db, newPlan, userMessage.id));

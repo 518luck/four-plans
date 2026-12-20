@@ -470,7 +470,12 @@ test("load_skill discloses paths on activation, then reads only the selected tex
     await ask("references/usage.md"),
     "Use $weekly to write the report.",
   );
-  assert.match(await ask("assets/nested/图.png"), /二进制/);
+  const image = await ask("assets/nested/图.png");
+  assert.equal(
+    image.at(-1).image_url.url,
+    "data:image/png;base64," +
+      packets["assets/nested/图.png"].toString("base64"),
+  );
   assert.match(await ask("../other"), /找不到/);
   assert.equal(
     await ask("scripts/run.py"),

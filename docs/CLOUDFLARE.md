@@ -2,6 +2,14 @@
 
 项目使用一个 Worker 同时提供前端静态资源和 `/api/*` 接口，D1 保存数据（本地开发通过 Wrangler 模拟运行时和本地 D1）。云端创建了独立的生产数据库，不会导入本地测试账号和计划。
 
+## 聊天技能沙盒
+
+[本地启动脚本](../scripts/wrangler.mjs)检测 `docker info`，可用时 `pnpm dev` 和 `pnpm start` 选择 [Wrangler 的 sandbox 环境](../cloudflare/wrangler.jsonc)。首次运行需下载和构建[镜像](../cloudflare/Dockerfile)，其中的 `sandbox-shim` 与 [Sandbox SDK](https://developers.cloudflare.com/sandbox/reference/files/) 版本保持一致。启动日志应出现 `SKILL_SANDBOX`。Docker 未运行时使用默认配置，启动 Docker 后重启项目即可。两种配置使用同一份本地 D1。
+
+默认发布和 CI 使用顶层配置，支持选择技能和按需读取资料。线上运行 Python、Bash 和 Chromium 需要 [Workers Paid 和 Cloudflare Containers](https://developers.cloudflare.com/containers/pricing/)。本地启用 Docker 不会更改云端套餐。
+
+需要检查容器构建时，先执行 `pnpm build` 和 `node web/scripts/prepareHealthBooks.mjs`，再运行 `pnpm --dir cloudflare exec wrangler deploy --env sandbox --dry-run`。这一步只在本地打包。若确定线上要启用容器，先核对套餐、令牌权限和用量预算，再把 [deploy 脚本](../cloudflare/package.json)最后一步改为 `wrangler deploy --env sandbox`。两个环境指向同名 Worker 和同一生产 D1，修改域名、浏览器或数据库绑定时需同步更新两处。
+
 ## 静态资源缓存
 
 [静态响应头](../web/public/_headers)对 Vite 生成的 `/assets/*` 和戒烟图集 `/quit-thumbnails/*` 设置一年不可变缓存。两个目录只存放文件名含内容哈希的资源，修改内容时同步更换 URL。入口 HTML、固定地址的 PDF.js 文件和 `/api/*` 不使用这条规则。

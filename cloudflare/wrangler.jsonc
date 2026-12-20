@@ -24,7 +24,39 @@
     },
   ],
   "triggers": {
-    "crons": ["* * * * *", "17 20 * * *", "5 10,16 * * *"]
+    "crons": ["* * * * *", "17 20 * * *", "5 10,16 * * *"],
   },
   "observability": { "enabled": true },
+  "env": {
+    "sandbox": {
+      "name": "four-plans",
+      "main": "src/sandboxWorker.ts",
+      "compatibility_flags": ["enable_request_signal", "nodejs_compat"],
+      "browser": { "binding": "BROWSER" },
+      "vars": {
+        "PUBLIC_ORIGIN": "https://four-plans.zhangluck598.workers.dev",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "four-plans",
+          "database_id": "5982a73b-752c-4b32-b1ac-6b7acbb25809",
+          "migrations_dir": "migrations",
+        },
+      ],
+      "durable_objects": {
+        "bindings": [{ "name": "SKILL_SANDBOX", "class_name": "SkillSandbox" }],
+      },
+      "containers": [
+        {
+          "class_name": "SkillSandbox",
+          "scheduling_policy": "durable_object",
+          "images": { "sandbox": { "dockerfile": "./Dockerfile" } },
+        },
+      ],
+      "exports": {
+        "SkillSandbox": { "type": "durable-object", "storage": "sqlite" },
+      },
+    },
+  },
 }

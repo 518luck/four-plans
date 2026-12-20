@@ -21,9 +21,13 @@ import {
   type StoredLlmProvider,
 } from "./llm";
 
-const replyTokens = 2048;
+const defaultReplyTokens = 2048;
 
-export function chatModelLimits(provider: StoredLlmProvider, modelId: string) {
+export function chatModelLimits(
+  provider: StoredLlmProvider,
+  modelId: string,
+  replyTokens = defaultReplyTokens,
+) {
   const saved = provider.models.find(({ id }) => id === modelId);
   const [spec] = withCatalogWindows(provider.baseUrl, [
     saved ?? { id: modelId },
@@ -76,8 +80,11 @@ export function createChatModel(
   modelId: string,
   requestedEffort: unknown,
   trajectory?: ChatTrajectory,
+  sandboxEnabled = false,
 ) {
-  const limits = chatModelLimits(provider, modelId);
+  // A single tool call can contain the entire manuscript and cover copy.
+  const replyTokens = sandboxEnabled ? 8192 : defaultReplyTokens;
+  const limits = chatModelLimits(provider, modelId, replyTokens);
   const reasoningEffort = getReasoningOptions(
     provider.protocol,
     modelId,
@@ -179,21 +186,25 @@ export function createChatModel(
     signal,
     onDelta,
   }: ChatRequest) {
+    const canRunSkills = tools.some((t) => t.name === "run_skill");
+    const activeModel = canRunSkills
+      ? model
+      : { ...model, maxTokens: defaultReplyTokens };
     const streams = createChatStreams(
       provider,
-      model,
+      activeModel,
       limits.maxOutputTokens,
       reasoningEffort,
       Boolean(onDelta),
       trajectory?.thinking,
     );
-    const timeout = AbortSignal.timeout(chatTimeout);
+    const timeout = AbortSignal.timeout(canRunSkills ? 180_000 : chatTimeout);
     const toolRunSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let attemptedRecovery = false;
     const run = (withTools: boolean) =>
       runAgent({
         refreshableTools: ["read_plans", "read_history", "read_quit_summary"],
-        model,
+        model: activeModel,
         prompt,
         images,
         history,
@@ -217,7 +228,7 @@ export function createChatModel(
           maxTokens: llmOutputTokens(
             provider.protocol,
             modelId,
-            replyTokens,
+            activeModel.maxTokens,
             limits.maxOutputTokens,
           ),
           ...(reasoningEffort && { reasoningEffort }),

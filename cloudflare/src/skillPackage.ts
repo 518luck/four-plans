@@ -1,5 +1,5 @@
 import { unzipSync, zipSync } from "fflate";
-import { isMap, isScalar, parseDocument } from "yaml";
+import { parseSkill } from "agents/skills";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   SKILL_PACKAGE_MAX_BYTES,
@@ -10,78 +10,51 @@ import {
 } from "../../shared/contracts";
 import { bad, HttpError } from "./domain";
 
-export function splitSkillMarkdown(markdown: string) {
-  const start = /^\uFEFF?---[ \t]*\r?\n/.exec(markdown);
-  if (!start) return bad("SKILL.md 须以 YAML 元数据区开头（---）");
-  const content = markdown.slice(start[0].length);
-  const end = /^---[ \t]*(?:\r?\n|$)/m.exec(content);
-  if (!end) return bad("SKILL.md 的 YAML 元数据区缺少结束标记（---）");
-  return {
-    yaml: content.slice(0, end.index),
-    instructions: content.slice(end.index + end[0].length),
-  };
-}
-
 export function parseSkillMarkdown(markdown: string) {
   if (
     new TextEncoder().encode(markdown).byteLength > AI_CHAT_SKILL_FILE_MAX_BYTES
   )
     throw new HttpError(413, "SKILL.md 超过 1 MB");
 
-  const { yaml, instructions } = splitSkillMarkdown(markdown);
-  const document = parseDocument(yaml, { prettyErrors: false });
-  if (document.errors.length || !isMap(document.contents))
-    return bad("SKILL.md 的 YAML 元数据格式不正确");
-
-  const rawName = document.get("name");
-  const name =
-    typeof rawName === "string" ? rawName.trim().normalize("NFKC") : "";
-  if (
-    [...name].length > 64 ||
-    name !== name.toLowerCase() ||
-    !/^[\p{L}\p{N}]+(?:-[\p{L}\p{N}]+)*$/u.test(name)
-  )
-    return bad("name 须为 1–64 个字符，使用小写字母、数字或单个连字符");
-
-  const rawDescription = document.get("description");
-  const description =
-    typeof rawDescription === "string" ? rawDescription.trim() : "";
-  if (!description || [...description].length > 1024)
-    return bad("description 须为 1–1024 个字符，请填写技能用途和适用场景");
-  if (!instructions.trim()) return bad("请在 YAML 元数据区之后填写技能指令");
-
-  function optional(key: string) {
-    const value = document.get(key);
-    if (value == null) return undefined;
-    if (typeof value !== "string" || !value.trim())
-      return bad(`${key} 需要填写文本`);
-    return value.trim();
+  const skill = parseSkill(markdown);
+  // Keep vendor-specific nested metadata in the original file. The SDK only
+  // exposes its scalar entries to the preview.
+  const issue = skill.ok
+    ? skill.warnings.find((warning) => warning.code !== "invalid-metadata")
+    : skill.error;
+  if (issue || !skill.ok) {
+    switch (issue?.code) {
+      case "invalid-name":
+        return bad("name 须为 1–64 个字符，使用小写字母、数字或单个连字符");
+      case "invalid-description":
+        return bad("description 须为 1–1024 个字符，请填写技能用途和适用场景");
+      case "invalid-compatibility":
+        return bad("compatibility 须为 1–500 个字符");
+      case "invalid-license":
+        return bad("license 需要填写文本");
+      case "invalid-allowed-tools":
+        return bad("allowed-tools 须为文本或工具名列表");
+      default:
+        return bad("请检查 SKILL.md 顶部的 YAML 元数据和两行 --- 分隔符");
+    }
   }
-  const compatibility = optional("compatibility");
-  if (compatibility && [...compatibility].length > 500)
-    return bad("compatibility 不能超过 500 个字符");
-  // Preserve vendor-specific extensions in the original YAML. Only expose
-  // standard string pairs as display metadata.
-  const extra = document.get("metadata");
-  const metadata: Record<string, string> | undefined = isMap(extra)
-    ? Object.fromEntries(
-        extra.items.flatMap(({ key, value }) =>
-          isScalar(key) &&
-          isScalar(value) &&
-          typeof key.value === "string" &&
-          typeof value.value === "string"
-            ? [[key.value, value.value]]
-            : [],
-        ),
-      )
-    : undefined;
+  const {
+    name,
+    description,
+    body,
+    metadata,
+    compatibility,
+    license,
+    allowedTools,
+  } = skill.value;
+  if (!body.trim()) return bad("请在 YAML 元数据区之后填写技能指令");
   return {
     name,
     description,
-    metadata,
+    metadata: Object.keys(metadata).length ? metadata : undefined,
     compatibility,
-    license: optional("license"),
-    allowedTools: optional("allowed-tools"),
+    license,
+    allowedTools: allowedTools.join(" ") || undefined,
   };
 }
 

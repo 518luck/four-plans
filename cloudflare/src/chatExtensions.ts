@@ -17,6 +17,7 @@ import { personalityTuning } from "../../shared/mascotPersonalities.mjs";
 import type { ExtensionSource } from "./agent/extensions";
 import { roleExtension } from "./aiChatRoles";
 import { prepareChatSkills } from "./aiChatSkills";
+import type { SkillExecution } from "./skillSandbox";
 import { openingInstructions, type ChatOpening } from "./chatOpening";
 import { prepareBuiltInTools } from "./chatTools";
 import { diaryExtension } from "./mascotDiary";
@@ -41,6 +42,7 @@ export function chatExtensions(
     role,
     useGeneralRole,
     sessionId,
+    skillExecution,
     settings,
     opening,
     tools,
@@ -56,6 +58,7 @@ export function chatExtensions(
     role: AiChatRole;
     useGeneralRole: boolean;
     sessionId?: string;
+    skillExecution?: SkillExecution;
     settings: MascotChatSettings;
     opening: ChatOpening | null;
     tools: AiChatTool[];
@@ -89,7 +92,9 @@ export function chatExtensions(
     sources.push(({ inputBudget }) =>
       prepareFileTools(db, sessionId, files, tools, inputBudget, imageInput),
     );
-  sources.push(({ inputBudget }) => prepareChatSkills(db, inputBudget));
+  sources.push(({ inputBudget }) =>
+    prepareChatSkills(db, inputBudget, imageInput, skillExecution),
+  );
   if (includeContext) sources.push(() => prepareBuiltInTools(db, now, tools));
   const enabled = (name: string) =>
     tools.some((t) => t.name === name && t.mode === "on_demand");

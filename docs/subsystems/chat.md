@@ -90,7 +90,7 @@
 - [定时聊天](scheduled-tasks.md#定时聊天)同样调用 `sendAiChatMessage`。新会话以任务名称为标题，用户消息保留任务说明原文。点「打开聊天」重新读取会话，使用 `MessageScroller` 定位到选中轮次的任务说明和回复，后续可直接发消息。
 - `includeContext` 控制这一轮能否使用内置的计划和戒烟记录。多云还会单独读取[手写记忆和已保存的多云日记](diary.md)。跨天后从新的会话读取聊天历史。
 - [loadChatContext](../../cloudflare/src/chatCompaction.ts) 按 D1 行号分页读取上次摘要边界之后的历史，应用角色过滤，转为 Pi 的会话条目。分页大小只控制每次读取量。末尾追加本轮提问和图片供 Pi 计量并标记保留边界。`estimateContextTokens` 采用同一模型最近一次实际的 `contextTokens` 加后续消息估算量。缺少上报时使用请求组装阶段的中文文本估算、指令、工具、本轮输入与旧摘要预留量。
-- 直接使用 [Pi 1.7.0 的压缩模块](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/compaction/compaction.ts)。[pnpm 补丁](../../patches/@earendil-works__pi-coding-agent@1.7.0.patch)只调整包的 `package.json`，导出 `./compaction` 并在 Workers 打包时排除命令行、文件系统和默认供应商入口。升级时同步核对三个 Pi 包、补丁、[许可](../../web/public/pi-LICENSE.txt)与前端源码定位。
+- 直接使用 [Pi 1.10.0 的压缩模块](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/compaction/compaction.ts)。[pnpm 补丁](../../patches/@earendil-works__pi-coding-agent@1.10.0.patch)只调整包的 `package.json`，导出 `./compaction` 并在 Workers 打包时排除命令行、文件系统和默认供应商入口。升级时同步核对三个 Pi 包、补丁、[许可](../../web/public/pi-LICENSE.txt)与前端源码定位。
 - [窗口计算](../../shared/chatWindow.mts)把完整窗口与独立最大输入中较小的已知值交给 Pi。`shouldCompact` 仅在预计用量严格超过该值减预留量时触发。`DEFAULT_COMPACTION_SETTINGS` 默认预留 16,384 Token，保留目标 20,000 Token。小窗口的预留量最多为上限的四分之一（向上取整），保留目标最多为一半（向下取整）。例如 1,000,000 的阈值为 983,616。主请求另按输出限制核算可用输入，不重复从 Pi 阈值扣减回复额度。两种上限均未知时跳过预防压缩。此时[工具读取预算](../../cloudflare/src/agent/context.ts)仍单独限制附件文本每页 3,000 字符、技能目录 3,000 Token 和单篇技能正文 6,000 Token。
 - `prepareCompaction` 根据近期原文目标选择 `firstKeptEntryId`，由前一条消息确定 D1 边界。Pi 可以切分一轮对话，并分别概括历史与这轮的前半段。如果没有可切分的前缀或保留部分仍超过请求空间，则用零保留目标再交给 Pi 处理，保留本轮提问。历史原文始终可查。
 - [摘要请求](../../cloudflare/src/piSummary.ts)通过 `compact` 生成，由自定义 `streamFn` 将 Pi 的系统指令、较早消息和旧摘要交给[当前聊天模型](../../cloudflare/src/chatModel.ts)。仅在摘要请求本身超出输入上限时拆小请求，单条过长时按字符拆分，每次继续调用 Pi 合并。所有请求成功后随主回复提交新摘要与边界。摘要请求失败或供应商报告输出截断时，沿用旧进度和能放下的近期原文。
@@ -99,9 +99,9 @@
 
 ### 上下文占比和每轮用量
 
-- [Pi 循环](../../cloudflare/src/agent/loop.ts)在最后一次模型请求时保留裁剪后的输入快照，将它与最终回复交给 Pi 的 `estimateContextTokens`。按[上游计算规则](https://github.com/earendil-works/pi/blob/v1.7.0/packages/coding-agent/src/core/agent-session.ts)，优先用最近一次有效用量，之后的消息按内容估算。压缩后从包含新摘要的请求重新计算。草稿、生成中的内容、失败或停止的回复都不改变已保存的数值。
+- [Pi 循环](../../cloudflare/src/agent/loop.ts)在最后一次模型请求时保留裁剪后的输入快照，将它与最终回复交给 Pi 的 `estimateContextTokens`。按[上游计算规则](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/agent-session.ts)，优先用最近一次有效用量，之后的消息按内容估算。压缩后从包含新摘要的请求重新计算。草稿、生成中的内容、失败或停止的回复都不改变已保存的数值。
 - [输入栏](../../web/src/ChatUsage.tsx)只取当前会话最后一条已保存回复的上下文 Token 数，除以当前所选模型的窗口大小再乘 100。新会话从 0 开始，估算值标「约」。没有占比时只显示圆环，窄屏也保留这个入口。弹窗首行并排显示首字耗时和均速（tok/s），下方列出本轮 Token 数和上下文。上下文数字用 K、M 缩写，悬停可查看精确值。旧回复仅显示已知数据，完全没有数据时隐藏入口。
-- [共享模型窗口](../../shared/chatWindow.mts)供[供应商设置](../../web/src/LlmProvidersPanel.tsx)、聊天占比、扩展详情和[模型请求](../../cloudflare/src/chatModel.ts)使用。优先读取已保存的 `contextWindow`，缺失时按官方地址与模型 ID [匹配 Pi 目录及预设资料](../../cloudflare/src/modelWindows.ts)。目录值标为「参考」，不回写配置。相同模型 ID 的自定义代理独立处理。聊天页不再临时请求模型列表。
+- [共享模型窗口](../../shared/chatWindow.mts)供[供应商设置](../../web/src/LlmProvidersPanel.tsx)、聊天占比、扩展详情和[模型请求](../../cloudflare/src/chatModel.ts)使用。优先读取已保存的 `contextWindow`，缺失时按官方地址与模型 ID [匹配 Pi 目录及预设资料](../../cloudflare/src/modelWindows.ts)。[Anthropic 预设](../../web/src/llmProviders.ts)直接使用 Pi 中仍在服务的型号和窗口，更新预设不修改已保存的模型。目录值标为「参考」，不回写配置。相同模型 ID 的自定义代理独立处理。聊天页不再临时请求模型列表。
 - 用户在供应商设置中[拉取模型并保存](../../cloudflare/src/llm.ts)后，各入口同步使用报告值。长列表优先保留已配置的模型。[DeepSeek](https://api-docs.deepseek.com/api/list-models) 的 `context_window`、[Mistral](https://docs.mistral.ai/api/endpoint/models) 的 `max_context_length` 和 OpenRouter 的 `context_length` 表示窗口。[Gemini](https://ai.google.dev/api/models) 的 `inputTokenLimit` 单独约束最大输入，只有该值时不计算完整窗口占比。
 - [本轮用量](../../cloudflare/src/chatUsage.ts)累加本次发送中生成标题、压缩历史、调用工具前后和最终回复的模型用量。工具路径使用 Pi 的统计，[纯文本路径](../../cloudflare/src/llmUsage.ts)统一 OpenAI 和 Anthropic 的输入、缓存读取、缓存写入及输出，避免重复计算缓存和推理 Token。只有部分请求上报时标「≥」，缺失时省略对应数字。点击回复下方的 Token 数或耗时可查看明细及总耗时。估算值只用于上下文。
 - [计时](../../cloudflare/src/aiChat.ts)从 Worker 开始处理本轮发送算起。流式回复首次收到非空白的可见文本时记录 `timing.firstTextMs`，忽略推理片段和工具参数。生成完成时记录 `timing.elapsedMs`，包含等待、标题生成、历史摘要和工具调用。均速为本轮上报的输出 Token 总数除以总秒数。用量不完整、没有计时或总耗时为零时不显示均速。非流式回复不记录首字耗时。
@@ -155,11 +155,11 @@ console.log(result.text);
 
 扩展按需返回 `system`、`context`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。`system` 是必要指令，`context` 的 `text` 会按剩余空间裁剪，再用 JSON 引用并附上 `instruction`。`transformHistory` 接收和返回 `{ history, summary }`，同时用于压缩和生成回复。只有该来源至少一个工具进入请求时才附带一次对应说明。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
 
-[Pi 1.7.0 的 `runAgentLoop`](https://github.com/earendil-works/pi/blob/v1.7.0/packages/agent/src/agent-loop.ts) 将整批工具结果交回模型，直到模型给出不含工具请求的回复。每条消息的串行、并行调用均不设固定总次数。有工具时，[供应商流](../../cloudflare/src/chatStreams.ts)保持 `toolChoice: "auto"`。[模型请求](../../cloudflare/src/chatModel.ts)和工具执行共用 45 秒超时与用户取消信号，每批结果仍须通过上下文预算检查。各工具的权限和写入限制独立生效。
+[Pi 1.10.0 的 `runAgentLoop`](https://github.com/earendil-works/pi/blob/v1.10.0/packages/agent/src/agent-loop.ts) 将整批工具结果交回模型，直到模型给出不含工具请求的回复。每条消息的串行、并行调用均不设固定总次数。有工具时，[供应商流](../../cloudflare/src/chatStreams.ts)保持 `toolChoice: "auto"`。[模型请求](../../cloudflare/src/chatModel.ts)和工具执行共用用户取消信号。工具轮默认限时 45 秒，提供 `run_skill` 时延长至 180 秒，单次输出预算从 2,048 提升到 8,192 Token，以容纳正文和模板参数。仍受模型输出上限、上下文窗口和每批结果预算限制。各工具的权限和写入限制独立生效。
 
 [Watchdog](../../cloudflare/src/agent/loop.ts) 在工具执行前按工具名和已校验参数去重。对象键递归排序，数组顺序保留。同批并行和溢出恢复共用本轮记录。同批相同调用只执行一次。后续步骤允许失败重试，read_plans、read_history、read_quit_summary 还可复查成功结果。复查内容完全相同则提示沿用上次结果，有变化则返回新内容。相同调用累计最多执行两次。下一条用户消息清空去重记录。
 
-首次跨批拦截会提醒模型沿用已有结果或调整参数。同一请求再次被拦截时，`beforeToolCall` 返回 `terminate` 标记。[Pi 的批次终止规则](https://github.com/earendil-works/pi/blob/v1.7.0/packages/agent/README.md#with-tool-calls)要求所有结果都有该标记才停止。混合批次中的新请求照常执行。因重复而终止时返回错误，不把开场白当成最终回复保存。见[并行与混合批次](../../cloudflare/test/agent.test.mjs)、[连续读取附件](../../cloudflare/test/chat-attachments.test.mjs)和[重复调用与落库](../../cloudflare/test/chat-tools.test.mjs)。
+首次跨批拦截会提醒模型沿用已有结果或调整参数。同一请求再次被拦截时，`beforeToolCall` 返回 `terminate` 标记。[Pi 的批次终止规则](https://github.com/earendil-works/pi/blob/v1.10.0/packages/agent/README.md#with-tool-calls)要求所有结果都有该标记才停止。混合批次中的新请求照常执行。因重复而终止时返回错误，不把开场白当成最终回复保存。见[并行与混合批次](../../cloudflare/test/agent.test.mjs)、[连续读取附件](../../cloudflare/test/chat-attachments.test.mjs)和[重复调用与落库](../../cloudflare/test/chat-tools.test.mjs)。
 
 ## 更多与聊天能力
 
@@ -207,13 +207,15 @@ console.log(result.text);
   - 进入[技能市场](../../web/src/SkillDiscovery.tsx)后，市场搜索替代本地筛选，已添加技能的筛选词不外发。前端按来源并行请求 `GET /api/chat/skills/discover`，按各自顺序[交错合并并按来源链接去重](../../web/src/skillMarket.ts)。单个来源失败可单独重试。切换来源、提交搜索或更换榜单后取消旧列表请求。浏览器可私有缓存列表 60 秒。
   - [Worker](../../cloudflare/src/skillMarket.ts) 在登录校验后按 `source` 请求公开目录。ClawHub 使用[官方接口](https://docs.openclaw.ai/clawhub/http-api)，保留非可疑条目，按分类、排序和游标翻页。skills.sh 使用官网公开的 `/api/skills/{view}/{page}` 和 `/api/search`，按页读取热门榜和趋势榜。关键词搜索分别请求最多 60 和 100 条。GitHub 通过公开仓库的文件树列出技能，前端筛选当前仓库，粘贴文件链接时直接定位文件。市场按需展示后续结果，部分常用技能有本地中文简介。
   - [在线预览](../../cloudflare/src/skillMarket.ts)通过 `GET /api/chat/skills/preview` 按 [SkillReference](../../shared/contracts.ts) 下载 ClawHub 指定作者的技能 ZIP，或从 GitHub 仓库归档中只解压所选 `SKILL.md` 所在目录。skills.sh 的 GitHub 条目先定位唯一目录，再校验 YAML 名称。独立站条目链接至详情页。外部请求不带用户凭据，不跟随重定向。GitHub 仓库归档超过 24 MB 时，可单独上传技能目录。
-  - [本地预览](../../web/src/AiChatSkillsPanel.tsx)将选中的文件夹在浏览器打包，和 ZIP、单个 Markdown 一样通过 `POST /api/chat/skills/preview` 读取。[预览接口](../../cloudflare/src/routes/skills.ts)按 `Content-Type` 识别 `application/zip`，忽略大小写和附加参数。[技能包解析](../../cloudflare/src/skillPackage.ts)检查相对路径、唯一的 `SKILL.md`、大小、YAML 和正文。包内最多 256 个文件，每个不超过 1 MB，解压后合计不超过 6 MB，本地 ZIP 与 ClawHub 归档上限 6.5 MB。按 [Agent Skills 客户端指南](https://agentskills.io/client-implementation/adding-skills-support)对原目录和 `name` 不一致的情况给出提示，以 `name` 为导出目录。保留 YAML 原文和扩展字段。
+  - [本地预览](../../web/src/AiChatSkillsPanel.tsx)将选中的文件夹在浏览器打包，和 ZIP、单个 Markdown 一样通过 `POST /api/chat/skills/preview` 读取。[预览接口](../../cloudflare/src/routes/skills.ts)按 `Content-Type` 识别 `application/zip`，忽略大小写和附加参数。[技能包解析](../../cloudflare/src/skillPackage.ts)检查相对路径、唯一的 `SKILL.md`、大小和非空正文，使用 [Cloudflare Agents SDK](https://developers.cloudflare.com/agents/skills/) 的 `parseSkill` 校验 YAML。包内最多 256 个文件，每个不超过 1 MB，解压后合计不超过 6 MB，本地 ZIP 与 ClawHub 归档上限 6.5 MB。按 [Agent Skills 客户端指南](https://agentskills.io/client-implementation/adding-skills-support)对原目录和 `name` 不一致的情况给出提示，以 `name` 为导出目录。保留 YAML 原文和扩展字段。
   - 「创建技能」和已添加的技能卡片共用[技能编辑器](../../web/src/SkillEditor.tsx)。[文件树](../../web/src/SkillFileTree.tsx)按上级目录分组，`SKILL.md` 置顶。展开、收起和选中目录是独立操作。新增或移动到折叠目录的文件会自动显示。编辑区顶部可返回上级，路径旁的「…」提供重命名、移动、替换文本和删除操作。
   - [文本编辑区](../../web/src/SkillSourceEditor.tsx)按需加载 CodeMirror，显示行号、自动折行并按文件名加载语法。Markdown 可同时高亮 YAML 头部。未知格式按纯文本编辑，二进制附件单独预览和替换。[草稿](../../web/src/skillFiles.ts)保留 `SKILL.md` 全文、UTF-8 文本与二进制附件，空目录只存在于草稿。关闭未保存的编辑需确认，ZIP 始终下载已保存版本。
   - [技能导入预览](../../web/src/SkillPreview.tsx)用纯文本显示文件，提示兼容性、脚本限制、工具声明与同名覆盖。搜索、预览、取消和读取失败不写库。`PUT /api/chat/skills` 重新校验正文和附件。新建包传 `originalName: null`，编辑传原技能名，修改 `SKILL.md` 的 `name` 即可改名。新建或改名遇到重名返回 409，原技能已不存在时编辑返回 404，均保留草稿。只有确认导入时省略该字段，允许整包覆盖同名技能。
   - 仅在改名保存时，[validateFiles](../../cloudflare/src/skillPackage.ts)同步更新本次提交的 UTF-8 文本附件中的完整技能名，包括 `$技能名`、技能路径、配置字段、引号或反引号中的名称。带连字符的独立名称也会更新，普通单词需要明确的引用标记。保留文件路径、二进制附件和手写的 `SKILL.md` 正文。按更新后的内容校验单文件与整包大小，超限时整次保存失败。
   - [saveSkill](../../cloudflare/src/aiChatSkills.ts)在 D1 同一批次内保存整包。改名时先按原记录的启停状态写入新名称，成功后删除旧记录并通过[附件外键](../../cloudflare/migrations/0043_ai_chat_skill_files.sql)级联清除旧文件，再按新名称写入草稿中的附件。同名编辑和导入覆盖也保留启停状态。保存成功后[技能列表](../../web/src/AiChatSkillsPanel.tsx)移除旧名称并展示新卡片。`GET /api/chat/skills/package?name=...` 读取已保存的完整包，加 `download=1` 导出 ZIP。
-  - `load_skill` 默认返回正文和相对路径清单，传 `path` 则只读该技能中指定的 UTF-8 文本。每次读取都检查启用状态和当前模型预算。二进制文件随包导出。脚本可作为文本文件编辑和保存，`allowed-tools` 不改变工具权限。当前 Worker 没有隔离的脚本执行环境。
+  - [技能加载](../../cloudflare/src/aiChatSkills.ts)在首次访问时从 D1 读取指定技能包，用 `agents/skills` 的 `manifest` 和 `loadSkillCatalog` 建立本轮目录。模型调用 `load_skill` 时，`activate` 返回正文和附件路径。指定相对路径后通过 `readResource` 读取文本，支持视觉的模型也能读取 PNG、JPEG。每次读取和执行前检查技能启用状态。模型不能自主调用声明了 `disable-model-invocation` 的技能，`allowed-tools` 不改变工具权限。
+  - 仅绑定 `SKILL_SANDBOX` 的普通交互聊天提供 [run_skill](../../cloudflare/src/skillSandbox.ts)。工具按顺序运行，要求本轮先读取对应的 `SKILL.md`。[沙盒 Worker](../../cloudflare/src/sandboxWorker.ts)每次新建离线 Linux 容器，通过 `@cloudflare/sandbox` 的 `Files` 写入完整技能包和本轮文稿。工作目录为 `/workspace`。按参数数组依次执行包内 `scripts/` 下的 Python 或 Bash 文件，按需替换 HTML 模板中的文案并用 Chromium 渲染 1440 × 810 PNG。单次限时 30 秒，完成或失败后销毁容器。失败时模型可根据日志修正参数并重试。配置见[部署说明](../CLOUDFLARE.md#聊天技能沙盒)。
+  - 只交付成功调用中指定的文件。每条回复最多 8 个，单文件最多 1 MB，合计不超过 6 MB。与助手回复在同一 D1 批次写入[交付文件表](../../cloudflare/migrations/0069_chat_artifacts.sql)。服务端在回复末尾附上[下载链接](../../cloudflare/src/chatArtifacts.ts)，登录后通过 `GET /api/chat/artifacts/:id/:name` 下载单个文件，省略文件名则打包为 ZIP。删除消息或会话会级联删除文件。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
 ## 回复何时生效
@@ -293,6 +295,8 @@ console.log(result.text);
 分别从普通聊天和多云进入「更多 → 系统操作 → 角色」，检查标记跟随各自的选择。筛掉选中角色时，其他卡片不应出现标记。清空搜索后检查原标记恢复。点头像、角色名、标记、说明和留白，或用 Tab 聚焦卡片后按回车或空格，确认打开对应角色的编辑弹窗。单独操作开关应只切换启停状态。修改角色名称、停用和重新启用后再核对标记。
 
 在桌面与手机上打开没有技能的账号，分别从居中入口创建或导入第一个技能，检查列表页头保留三个操作，搜索无匹配时显示「没有匹配的结果」。用[技能包测试](../../cloudflare/test/skill-package.test.mjs)中的目录结构验证文件夹、ZIP 和单文件预览，切换脚本、参考资料和二进制资源，导入后从编辑器下载并比对内容。用[编辑器测试](../../web/test/skill-editor.test.mjs)核对目录分组、路径冲突、目录移动、文件大小与二进制往返。折叠目录后向其中添加文件，检查自动展开、选中和路径导航。检查深浅色下的行号、长行折行、语法高亮以及同路径替换后的内容。新建和编辑都要切换文件、保存后重新打开，检查重名和校验失败时保留草稿，取消修改或放弃草稿时不写库。改名后核对 `agents/openai.yaml`、下载的 ZIP 和 `load_skill` 读到的引用，检查相似名称及二进制内容保持不变。
+
+用[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)验证先读取再运行、检查失败重试、文件名限制、下载鉴权和级联删除。启动 Docker 和本地服务，导入带模板、封面、统计及检查脚本的写作技能。只在普通聊天描述写作、检查、PNG 和下载需求。检查工具轨迹中的技能选择、附件读取、脚本实际输出与渲染结果，刷新会话后核对单文件与 ZIP 内容一致。未启用容器时应只提供 `load_skill`。
 
 打开「技能 → 技能市场」，检查来源切换、榜单、分类、加载更多、中文搜索、单个来源限流重试、GitHub 仓库及文件链接。预览返回后核对搜索词，导入后停用并再次导入同名技能，刷新后应保持停用。用[市场列表测试](../../web/test/skill-market.test.mjs)、[前端请求测试](../../web/test/ai-chat.test.mjs)、[ClawHub 测试](../../cloudflare/test/clawhub.test.mjs)和[其他来源测试](../../cloudflare/test/skill-market.test.mjs)验证来源区分、分页、登录、只读预览、限流和无效内容。
 

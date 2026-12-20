@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { parseAccept } from "hono/utils/accept";
 import { type ApiEnv, type DB, apiError } from "../http";
+import { downloadArtifact } from "../chatArtifacts";
 import { readAttachment, readImage } from "../chatAttachments";
 import {
   maxAttachmentBytes,
@@ -40,6 +41,7 @@ function streamAiChatSend(
   body: Record<string, unknown>,
   now: Date,
   sessionToken: string,
+  sandbox: ApiEnv["Bindings"]["SKILL_SANDBOX"],
   requestSignal: AbortSignal,
   includeTrace: boolean,
   ctx: Pick<ExecutionContext, "waitUntil">,
@@ -74,7 +76,7 @@ function streamAiChatSend(
       db,
       body,
       now,
-      { sessionToken },
+      { sessionToken, sandbox },
       signal,
       (text) => emit({ type: "delta", text }),
       includeTrace ? emit : undefined,
@@ -93,6 +95,10 @@ function streamAiChatSend(
 }
 
 export const chatRoutes = new Hono<ApiEnv>();
+
+chatRoutes.get("/artifacts/:id/:name?", (c) =>
+  downloadArtifact(c.var.db, c.req.param("id"), c.req.param("name")),
+);
 
 chatRoutes.get("/sessions", async (c) => {
   return c.json(
@@ -185,6 +191,7 @@ chatRoutes.post("/send", async (c) => {
       body,
       now,
       cookieToken(request),
+      c.env.SKILL_SANDBOX,
       request.signal,
       format === "trajectory",
       c.executionCtx,
@@ -194,7 +201,7 @@ chatRoutes.post("/send", async (c) => {
       db,
       body,
       now,
-      { sessionToken: cookieToken(request) },
+      { sessionToken: cookieToken(request), sandbox: c.env.SKILL_SANDBOX },
       request.signal,
     ),
   );

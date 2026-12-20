@@ -75,11 +75,7 @@ export const LLM_PROVIDERS: readonly LlmProviderPreset[] = [
     protocol: "anthropic",
     baseUrl: "https://api.anthropic.com/v1",
     defaultModel: "claude-sonnet-5-5",
-    models: [
-      "claude-sonnet-5-5",
-      "claude-sonnet-4-5",
-      "claude-3-5-haiku-latest",
-    ],
+    models: ["claude-sonnet-5-5", "claude-sonnet-4-6", "claude-haiku-4-5"],
   },
   {
     id: "gemini",

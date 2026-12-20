@@ -32,13 +32,7 @@ const catalogs = new Map<
     },
   ],
   ["https://api.openai.com", OPENAI_MODELS],
-  [
-    "https://api.anthropic.com",
-    {
-      ...ANTHROPIC_MODELS,
-      "claude-3-5-haiku-latest": { contextWindow: 200_000 },
-    },
-  ],
+  ["https://api.anthropic.com", ANTHROPIC_MODELS],
   ["https://generativelanguage.googleapis.com", GOOGLE_MODELS],
   [
     "https://dashscope.aliyuncs.com",

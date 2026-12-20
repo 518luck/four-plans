@@ -1,10 +1,14 @@
 import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { stringify } from "yaml";
 import {
-  parseSkillMarkdown,
-  splitSkillMarkdown,
-  validateFiles,
-} from "./skillPackage";
+  isModelInvocable,
+  loadSkillCatalog,
+  manifest,
+  parseSkill,
+  type SkillManifestResource,
+} from "agents/skills";
+import { runSkillTool, type SkillExecution } from "./skillSandbox";
+import { stringify } from "yaml";
+import { parseSkillMarkdown, validateFiles } from "./skillPackage";
 import {
   type SkillFile,
   type AiChatSkillMetadata,
@@ -145,11 +149,13 @@ async function saveSkill(
   throw new HttpError(409, "同名技能已存在，请换一个名称", "skill_exists");
 }
 
-export async function getSkillPackage(db: DB, name: string) {
+async function readPackage(db: DB, name: string, enabledOnly: boolean) {
   const [main, resources] = await db.batch([
     db
-      .prepare("SELECT markdown FROM ai_chat_skills WHERE user_id=1 AND name=?")
-      .bind(name),
+      .prepare(
+        "SELECT markdown FROM ai_chat_skills WHERE user_id=1 AND name=? AND (?=0 OR enabled=1)",
+      )
+      .bind(name, Number(enabledOnly)),
     db
       .prepare(
         "SELECT path,base64 FROM ai_chat_skill_files WHERE user_id=1 AND name=? ORDER BY path",
@@ -160,54 +166,72 @@ export async function getSkillPackage(db: DB, name: string) {
     ?.markdown;
   if (!markdown) throw new HttpError(404, "找不到这项技能", "not_found");
   return {
-    ...parseSkillMarkdown(markdown),
     markdown,
     files: resources.results as SkillFile[],
   };
 }
 
-async function readSkillText(db: DB, name: string, path: string) {
-  if (path === "SKILL.md") {
-    const row = await db
-      .prepare(
-        `SELECT markdown, (SELECT json_group_array(path) FROM ai_chat_skill_files f
-          WHERE f.user_id=s.user_id AND f.name=s.name) AS paths
-        FROM ai_chat_skills s WHERE user_id=1 AND name=? AND enabled=1`,
-      )
-      .bind(name)
-      .first<{ markdown: string; paths: string }>();
-    if (!row) throw new Error("这项技能已不可用");
-    const { instructions } = splitSkillMarkdown(row.markdown);
-    return row.paths === "[]"
-      ? instructions
-      : instructions +
-          "\n\n可按相对路径读取的技能文件（脚本只读）\n" +
-          row.paths;
-  }
-  const data = await db
-    .prepare(
-      `SELECT base64 FROM ai_chat_skill_files JOIN ai_chat_skills USING(user_id,name)
-     WHERE user_id=1 AND name=? AND enabled=1 AND path=?`,
-    )
-    .bind(name, path)
-    .first<string>("base64");
-  if (data == null)
-    throw new Error("找不到该文件或技能已停用，请核对包内相对路径");
+export async function getSkillPackage(db: DB, name: string) {
+  const pack = await readPackage(db, name, false);
+  return { ...parseSkillMarkdown(pack.markdown), ...pack };
+}
+
+function resource({ path, base64 }: SkillFile): SkillManifestResource {
   try {
     const content = new TextDecoder("utf-8", {
       fatal: true,
       ignoreBOM: false,
-    }).decode(Uint8Array.fromBase64(data));
-    if (!content.includes("\0")) return content;
+    }).decode(Uint8Array.fromBase64(base64));
+    if (!content.includes("\0")) return { path, content, encoding: "text" };
   } catch {
-    // Non-text assets remain available in the exported package.
+    /* Binary resources stay encoded until a visual model or the sandbox needs them. */
   }
-  throw new Error("二进制资源无法作为文本读取，可在技能详情下载完整技能包");
+  return { path, content: base64, encoding: "base64" };
 }
 
-export async function prepareChatSkills(db: DB, inputBudget: number) {
+async function activate(db: DB, name: string) {
+  const pack = await readPackage(db, name, true);
+  const parsed = parseSkill(pack.markdown);
+  if (!parsed.ok) throw parsed.error;
+  if (!isModelInvocable(parsed.value)) throw Error("该技能禁止模型自主调用");
+  const { description, body, metadata, compatibility, license, allowedTools } =
+    parsed.value;
+  const source = manifest({
+    id: "d1",
+    skills: [
+      {
+        name,
+        description,
+        body,
+        metadata,
+        compatibility,
+        license,
+        allowedTools: allowedTools.join(" "),
+        resources: pack.files.map(resource),
+      },
+    ],
+  });
+  const catalog = await loadSkillCatalog([source]);
+  const activation = catalog.activate(name);
+  if (!activation.ok) throw activation.error;
+  return {
+    pack,
+    catalog,
+    instructions: pack.files.length ? activation.value : parsed.value.body,
+  };
+}
+
+export async function prepareChatSkills(
+  db: DB,
+  inputBudget: number,
+  imageInput: boolean,
+  execution?: SkillExecution,
+) {
   const guide =
-    "以下是可用的 Agent Skills。根据名称和描述判断是否适用于当前请求。适用时先用 load_skill 读取指令，再按需用同一工具的 path 读取包内文本。脚本只读，不能执行，技能声明不授予额外工具权限。";
+    "以下是可用的 Agent Skills。根据名称和描述判断是否适用。先用 load_skill 读取指令，再按需用 path 读取包内资源。技能声明不授予额外工具权限。" +
+    (execution
+      ? "执行能力以本轮工具为准，技能内的环境说明可能已过时。如有 run_skill，用户要文件、配图或检查时用它执行，按结果修正。系统自动附加下载链接，不要虚构链接。"
+      : "脚本只读，不能执行。");
   const catalog: AiChatSkillMetadata[] = [];
   const limits = toolReadLimits(inputBudget);
   let remaining = limits.page - messageTokens(guide);
@@ -225,11 +249,12 @@ export async function prepareChatSkills(db: DB, inputBudget: number) {
   if (!catalog.length) return { tools: [] };
 
   const available = new Set(catalog.map(({ name }) => name));
+  const active = new Map<string, Awaited<ReturnType<typeof activate>>>();
   const tool: AgentTool = {
     name: "load_skill",
     label: "读取技能",
     description:
-      "读取指定技能的指令与文件清单，或按相对路径读取其中一个文本文件。",
+      "读取指定技能的指令与文件清单，或按相对路径读取其中一个文本文件或图片。",
     parameters: {
       type: "object",
       properties: {
@@ -250,20 +275,63 @@ export async function prepareChatSkills(db: DB, inputBudget: number) {
       if (typeof name !== "string" || !available.has(name))
         throw new Error("请使用技能目录中的名称");
       if (typeof path !== "string") throw new Error("请使用包内相对路径");
-      const instructions = await readSkillText(
-        db,
-        name,
-        path.replace(/^\.\//, ""),
-      );
+      const loaded = active.get(name) ?? (await activate(db, name));
+      if (active.has(name)) await requireEnabled(db, name);
+      let instructions = loaded.instructions;
+      if (path !== "SKILL.md") {
+        const read = await loaded.catalog.readResource({
+          name,
+          path: path.replace(/^\.\//, ""),
+        });
+        if (!read.ok) throw Error("找不到该文件，请核对包内相对路径");
+        const file = read.value.resource;
+        if (file.encoding === "base64") {
+          if (
+            imageInput &&
+            (file.mimeType === "image/png" || file.mimeType === "image/jpeg")
+          )
+            return {
+              content: [
+                { type: "image", mimeType: file.mimeType, data: file.content },
+              ],
+              details: undefined,
+            };
+          throw Error("二进制资源无法作为文本读取，图片请使用视觉模型");
+        }
+        instructions = file.content;
+      }
       if (messageTokens(instructions) > limits.document)
         throw new Error(
           "技能正文超过当前模型的读取预算，请使用更大上下文的模型",
         );
+      if (path === "SKILL.md") active.set(name, loaded);
       return {
         content: [{ type: "text", text: instructions }],
         details: undefined,
       };
     },
   };
-  return { tools: [tool], toolPrompt: `${guide}\n${JSON.stringify(catalog)}` };
+  const tools = [tool];
+  if (execution)
+    tools.push(
+      runSkillTool(execution, async (name) => {
+        const skill = active.get(name);
+        if (!skill) throw Error("请先用 load_skill 读取此技能的指令");
+        await requireEnabled(db, name);
+        return skill.pack;
+      }),
+    );
+  return { tools, toolPrompt: `${guide}\n${JSON.stringify(catalog)}` };
+}
+
+async function requireEnabled(db: DB, name: string) {
+  if (
+    !(await db
+      .prepare(
+        "SELECT 1 FROM ai_chat_skills WHERE user_id=1 AND name=? AND enabled=1",
+      )
+      .bind(name)
+      .first())
+  )
+    throw Error("技能已停用或删除");
 }
