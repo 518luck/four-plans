@@ -249,6 +249,120 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   assert.equal(main.querySelectorAll('a[download="b.txt"]').length, 2);
 });
 
+test("文件浮窗保留已收起的摘要时，停靠标签不渲染浮层标题和固定按钮", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  const live = [];
+  const layout = {
+    expanded: true,
+    floats: ["file"],
+    nodes: {
+      right: { kind: "pane", host: "dock", activeTabId: "summary" },
+      file: { kind: "pane", host: "float", activeTabId: "sheet" },
+    },
+    tabs: { summary: { kind: "guide" }, sheet: { kind: "artifact" } },
+  };
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ runs: [], outputs: [], nextCursor: null }),
+  );
+  async function render(expanded) {
+    await act(async () =>
+      root.render(
+        createElement(ChatPlugins, {
+          toolbar,
+          sessionId: "a".repeat(24),
+          messages: [],
+          files: { panel: (_, summary) => summary },
+          overview: {
+            dock: { surface: { layout: { ...layout, expanded } } },
+            stream: { subscribe: () => () => {}, snapshot: () => live },
+            sides: { items: [] },
+          },
+        }),
+      ),
+    );
+    assert.equal(main.querySelectorAll("[data-slot-error]").length, 0);
+    assert.ok(main.querySelector(".chat-summary"));
+    assert.equal(main.querySelector('[aria-label="固定到右侧"]'), null);
+  }
+  await render(true);
+  await render(false);
+  await render(true);
+});
+
+test("侧聊草稿跨面板卸载和会话切换保留，删除分支后清除", async (t) => {
+  const { root, main } = mount(t);
+  const { SideThread, useSideChats } = await vite.ssrLoadModule(
+    "/src/chatDock/SideChat.tsx",
+  );
+  const first = "1".repeat(24),
+    second = "2".repeat(24);
+  const dock = { store: {}, surface: { layout: { tabs: {} } } };
+  const branch = { id: first, inherited: 0 };
+  let sides;
+  t.mock.method(globalThis, "fetch", async (path, init) => {
+    if (init.method === "DELETE") return new Response(null, { status: 204 });
+    if (path.endsWith("/branches")) return Response.json([]);
+    if (path.includes("/runs?")) return Response.json(null);
+    return Response.json({
+      messages: [
+        {
+          id: "a".repeat(32),
+          role: "assistant",
+          content: "调整安排",
+          proposal: {
+            kind: "reschedule",
+            state: "pending",
+            moves: [
+              {
+                id: "meeting",
+                title: "例会",
+                version: 1,
+                from: "2026-10-13",
+                deadline: "2026-10-13",
+                date: "2026-10-14",
+              },
+            ],
+          },
+        },
+      ],
+    });
+  });
+  function Session({ parent, id }) {
+    sides = useSideChats(parent, dock);
+    return id
+      ? createElement(SideThread, {
+          key: id,
+          side: { id, inherited: 0 },
+          drafts: sides.drafts,
+          refresh: sides.refresh,
+        })
+      : null;
+  }
+  async function show(parent, id) {
+    await act(async () => root.render(createElement(Session, { parent, id })));
+    return main.querySelector("textarea")?.value;
+  }
+  const parent = "a".repeat(24);
+  await show(parent, first);
+  const revise = [...main.querySelectorAll("button")].find(
+    (button) => button.textContent === "补充要求",
+  );
+  await act(() => revise.click());
+  const draft = main.querySelector("textarea").value;
+  assert.equal(draft, "请调整以上方案，");
+  await show(parent, null);
+  assert.equal(await show(parent, first), draft);
+  assert.equal(await show("b".repeat(24), second), "");
+  assert.equal(await show(parent, first), draft);
+  await show(parent, null);
+  window.confirm = () => true;
+  t.after(() => {
+    delete globalThis.confirm;
+  });
+  await act(() => sides.remove(branch));
+  assert.equal(await show(parent, first), "");
+});
+
 test("文件插件和另一个插槽共享资源，保存发布新值，最后一个持有者释放请求", async (t) => {
   const { root, toolbar, main } = mount(t);
   const host = createChatHost();

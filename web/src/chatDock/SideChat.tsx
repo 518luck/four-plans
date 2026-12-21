@@ -5,7 +5,9 @@ import {
   useState,
   useCallback,
   useLayoutEffect,
+  useSyncExternalStore,
 } from "react";
+import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
 import { ArrowUp, Square, CornerDownRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -29,6 +31,10 @@ import { clearSidebarLayout } from "@deepseek-ai/dsh-client-ui-sidebar-right/src
 
 export function useSideChats(parent: string, dock: ChatDock) {
   const path = "/api/chat/sessions/" + parent + "/branches";
+  // Keep drafts scoped to this chat page, independent of DockKit tab lifetimes.
+  const [drafts] = useState(() =>
+    createSnapshotStore<Record<string, string>>({}),
+  );
   const [items, set] = useState<SideChat[]>([]);
   const [error, fail] = useState("");
   const [busy, working] = useState(false);
@@ -100,6 +106,9 @@ export function useSideChats(parent: string, dock: ChatDock) {
     if (!window.confirm("删除这段侧边聊天及其文件？主会话会保留。")) return;
     try {
       await deleteAiChatSession(side.id);
+      drafts.update((values) => {
+        delete values[side.id];
+      });
       clearSidebarLayout(side.id);
       if (current.current !== dock.store) return;
       for (const tab of Object.values(dock.surface.layout.tabs))
@@ -110,22 +119,34 @@ export function useSideChats(parent: string, dock: ChatDock) {
       fail((e as Error).message);
     }
   }
-  return { create, items, busy, open, remove, refresh, error };
+  return { create, items, busy, open, remove, refresh, error, drafts };
 }
 export type Sides = ReturnType<typeof useSideChats>;
 export function SideThread({
   side,
+  drafts,
   refresh,
   locate,
   onReloadBoard,
 }: {
   side: SideChat;
+  drafts: Sides["drafts"];
   refresh: Sides["refresh"];
   locate: () => void;
   onReloadBoard: () => void;
 }) {
   const [messages, set] = useState<AiChatMessage[]>([]);
-  const [draft, write] = useState("");
+  const id = side.id;
+  const draft = useSyncExternalStore(
+    drafts.subscribe,
+    () => drafts.getSnapshot()[id] ?? "",
+  );
+  function write(text: string) {
+    drafts.update((values) => {
+      if (text) values[id] = text;
+      else delete values[id];
+    });
+  }
   const [pending, show] = useState<{
     question: string;
     answer: string;
@@ -156,7 +177,6 @@ export function SideThread({
   const scroll = useRef<HTMLDivElement>(null);
   const lifetime = useRef<AbortController | null>(null);
   const atEnd = useRef(true);
-  const id = side.id;
   useLayoutEffect(() => {
     const el = scroll.current;
     if (el && atEnd.current) el.scrollTop = el.scrollHeight;
@@ -250,7 +270,7 @@ export function SideThread({
         signal,
       );
       signal.throwIfAborted();
-      write("");
+      if (drafts.getSnapshot()[id] === draft) write("");
       void refresh();
       await follow(job.id, question, signal);
     } catch (e) {

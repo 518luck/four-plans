@@ -24,6 +24,7 @@ export const filePlugin = {
           return createElement(SideThread, {
             key: id,
             side,
+            drafts: overview.sides.drafts,
             refresh: overview.sides.refresh,
             onReloadBoard: overview.onReloadBoard,
             locate: () => overview.locate(side.cut),

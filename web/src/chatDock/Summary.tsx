@@ -132,6 +132,8 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
 const SummaryContext = createContext<ReturnType<typeof useSummary> | null>(
   null,
 );
+// A collapsed dock can still mount its selected tab alongside a floating file.
+const InSummaryPopover = createContext(false);
 export function SummaryScope({
   sessionId,
   view,
@@ -193,7 +195,7 @@ function Entry({ overview, summary, files }: Props) {
           if ((e.target as Element).closest("[data-dismiss]")) setOpen(false);
         }}
       >
-        {summary}
+        <InSummaryPopover value={true}>{summary}</InSummaryPopover>
       </PopoverContent>
     </Popover>
   );
@@ -213,10 +215,11 @@ function Header({
   overview,
   files,
 }: Props & { overview: Overview }) {
-  const { docked, setOpen } = useContext(SummaryContext)!;
+  const { setOpen } = useContext(SummaryContext)!;
+  const inPopover = useContext(InSummaryPopover);
   return (
     <div className="chat-summary-head">
-      {!docked && <PopoverTitle>摘要</PopoverTitle>}
+      {inPopover && <PopoverTitle>摘要</PopoverTitle>}
       {sessionBinding && <SessionStatus session={sessionBinding.session} />}
       <div className="ml-auto flex">
         <Button
@@ -231,7 +234,7 @@ function Header({
         >
           <MessageSquarePlus />
         </Button>
-        {!docked && (
+        {inPopover && (
           <Button
             variant="ghost"
             size="icon-sm"
