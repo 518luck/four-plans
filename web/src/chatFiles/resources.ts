@@ -65,12 +65,12 @@ type Frame = RemoteResult<ArrayBuffer>;
 export function createArtifactResources() {
   // The registry owns subscriptions and pins. Only its currently open streams
   // need a destination for successful saves made in this host.
-  const streams = new Map<string, ReadableStreamDefaultController<Frame>>();
+  const streams = new Map<string, (value: ArrayBuffer) => void>();
   const provider: ResourceProvider<"chat-artifact"> = {
     protocol: "chat-artifact",
     open(address, { signal }) {
       return new ReadableStream<Frame>({
-        async start(stream) {
+        start(stream) {
           const url = artifactUrl(address);
           if (!url) {
             stream.enqueue({
@@ -80,7 +80,12 @@ export function createArtifactResources() {
             stream.close();
             return;
           }
-          streams.set(url, stream);
+          // Reopening during a save can start a GET that still sees the old bytes.
+          let saved = false;
+          streams.set(url, (value) => {
+            saved = true;
+            stream.enqueue({ ok: true, value });
+          });
           signal.addEventListener(
             "abort",
             () => {
@@ -89,13 +94,13 @@ export function createArtifactResources() {
             },
             { once: true },
           );
-          try {
-            const value = await request(url, { signal }, (response) =>
-              response.arrayBuffer(),
-            );
-            if (!signal.aborted) stream.enqueue({ ok: true, value });
-          } catch (cause) {
-            if (!signal.aborted)
+          request(url, { signal }, (response) => response.arrayBuffer()).then(
+            (value) => {
+              if (!signal.aborted && !saved)
+                stream.enqueue({ ok: true, value });
+            },
+            (cause) => {
+              if (signal.aborted || saved) return;
               stream.enqueue({
                 ok: false,
                 error: new RemoteError(
@@ -105,7 +110,8 @@ export function createArtifactResources() {
                   { cause },
                 ),
               });
-          }
+            },
+          );
         },
       });
     },
@@ -119,7 +125,7 @@ export function createArtifactResources() {
       headers: { "Content-Type": "application/octet-stream" },
       body: data,
     });
-    streams.get(url)?.enqueue({ ok: true, value: data });
+    streams.get(url)?.(data);
   }
   return { provider, saveArtifact };
 }

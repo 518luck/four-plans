@@ -186,9 +186,9 @@ console.log(result.text);
 
 [宿主](../../web/src/chatPlugins/host.tsx)在安装插槽渲染器后，直接注册 `@deepseek-ai/dsh-client-resources` 随包发布的 `src/client/index.ts`。上游插件提供 `ctx.resources` 和插槽的 `useResource`。同一宿主内，订阅者与 `pin` 按地址共享读取和快照。最后一个持有者释放时，上游取消读取并清空快照。插件卸载时注销协议，重新注册时由上游恢复仍被持有的资源。
 
-[文件资源提供者](../../web/src/chatFiles/resources.ts)处理 `dsh-resource://chat-artifact/<回复 ID>/<编码文件名>` 及其只读版本，同时按固定会话 ID 和附件路径识别只读原件。按[交付链接](../../web/src/chatFiles/artifacts.ts)的格式验证地址，读写原有的同源文件接口。Word、Excel、PPT 和 PDF 预览共享这一协议。保存成功后向当前宿主仍打开的流发布新内容，保存失败保留原值。未保存的编辑状态归[文件面板](../../web/src/chatFiles/ChatFiles.tsx)管理。跨标签页的外部修改要再次打开文件才会读取。
+[文件资源提供者](../../web/src/chatFiles/resources.ts)处理 `dsh-resource://chat-artifact/<回复 ID>/<编码文件名>` 及其只读版本，同时按固定会话 ID 和附件路径识别只读原件。按[交付链接](../../web/src/chatFiles/artifacts.ts)的格式验证地址，读写原有的同源文件接口。Word、Excel、PPT 和 PDF 预览共享这一协议。保存成功后向当前宿主仍打开的流发布新内容。如果保存期间重新打开文件，忽略这条流中迟到的初始读取结果和错误。保存失败保留原值。未保存的编辑状态归[文件面板](../../web/src/chatFiles/ChatFiles.tsx)管理。跨标签页的外部修改要再次打开文件才会读取。
 
-[插件测试](../../web/test/chat-plugins.test.mjs)验证两个插槽和一个 pin 只发起一次读取、保存成功与失败、最后释放、非法路径、401 和取消后的迟到响应。手动验证时修改 Excel 单元格，保存后检查预览，切换会话后重新打开并核对下载文件。开发模式下 React StrictMode 可能先取消一次订阅再重新读取。
+[插件测试](../../web/test/chat-plugins.test.mjs)验证两个插槽和一个 pin 只发起一次读取、保存成功与失败、最后释放、非法路径、401、取消后的迟到响应和保存期间重开文件时的读写顺序。手动验证时修改 Excel 单元格，保存后检查预览，切换会话后重新打开并核对下载文件。开发模式下 React StrictMode 可能先取消一次订阅再重新读取。
 
 [迁移 0070](../../cloudflare/migrations/0070_chat_artifact_versions.sql)给交付表增加版本表和更新触发器。保存内容改变时，旧字节在同一事务中进入只读版本表。按消息和文件名读取 `/versions` 或 `/versions/:version`，删除交付时级联删除。下载 ZIP、后续修改和原链接仍使用当前内容。跨回复同名交付在摘要中按时间排列，未覆盖彼此。[交付测试](../../cloudflare/test/skill-execution.test.mjs)覆盖从 0069 带数据升级、字节一致、跨文件拒绝和删除清理。
 

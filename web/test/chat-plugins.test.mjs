@@ -452,6 +452,35 @@ test("文件插件和另一个插槽共享资源，保存发布新值，最后�
   assert.equal(source.getSnapshot().status, "none");
 });
 
+test("保存期间重新打开文件，较早的读取不能覆盖已保存的内容", async (t) => {
+  const { createArtifactResources } = await loadSsrModule(
+    "/src/chatFiles/resources.ts",
+  );
+  const { provider, saveArtifact } = createArtifactResources();
+  const address = "dsh-resource://chat-artifact/abc/plan.docx";
+  const saved = new TextEncoder().encode("新稿").buffer;
+  const fetch = t.mock.method(globalThis, "fetch");
+  for (const status of [200, 500]) {
+    const put = Promise.withResolvers();
+    const get = Promise.withResolvers();
+    fetch.mock.mockImplementation((_, init) =>
+      init.method === "PUT" ? put.promise : get.promise,
+    );
+    const pending = saveArtifact(address, saved);
+    const controller = new AbortController();
+    const reader = provider
+      .open(address, { signal: controller.signal })
+      .getReader();
+    put.resolve(new Response(null, { status: 204 }));
+    await pending;
+    get.resolve(new Response("旧稿", { status }));
+    await new Promise((resolve) => setImmediate(resolve));
+    controller.abort();
+    assert.deepEqual((await reader.read()).value, { ok: true, value: saved });
+    assert.equal((await reader.read()).done, true);
+  }
+});
+
 test("文件资源拒绝无效路径，保留鉴权错误，取消读取后丢弃旧响应", async (t) => {
   const host = createChatHost();
   t.after(() =>
