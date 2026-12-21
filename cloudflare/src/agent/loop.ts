@@ -1,3 +1,4 @@
+import type { PiTurn } from "../chatSessions/piTurn";
 import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
 import {
   runAgentLoop,
@@ -78,6 +79,7 @@ export async function runAgent({
   signal,
   onDelta,
   trajectory,
+  turn,
   requestOptions,
   recover,
 }: {
@@ -93,6 +95,7 @@ export async function runAgent({
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
   trajectory?: ChatTrajectory;
+  turn?: PiTurn;
   recover?: (reply: AssistantMessage) => Promise<
     | {
         history: TextMessage[];
@@ -121,6 +124,7 @@ export async function runAgent({
   let streamed = "";
   let lastInput: readonly Message[] = [];
   const emit: AgentEventSink = (event) => {
+    turn?.receive(event);
     trajectory?.receive(event, completed);
     if (event.type === "message_update") {
       const update = event.assistantMessageEvent;
@@ -149,10 +153,14 @@ export async function runAgent({
       contextWindow > 0 && contextWindow <= 4096
         ? Math.min(limit, Math.ceil(contextWindow / 4))
         : clampMaxTokensToContext(activeModel, context, limit);
-    trajectory?.begin(activeModel.id, activeModel.provider, tools, {
-      ...requestOptions,
-      maxTokens,
-    });
+    const requestSettings = { ...requestOptions, maxTokens };
+    turn?.begin(activeModel, context, requestSettings);
+    trajectory?.begin(
+      activeModel.id,
+      activeModel.provider,
+      tools,
+      requestSettings,
+    );
     lastInput = [...context.messages];
     return stream({ ...activeModel, maxTokens }, context, options);
   };

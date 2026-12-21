@@ -9,6 +9,7 @@ import {
   type PersonalityOverrides,
 } from "../../shared/mascotPersonalities.mjs";
 import { bad, boolean, text } from "./domain";
+import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { requireLlmProvider } from "./llm";
 import { requireAiChatRole } from "./aiChatRoles";
 
@@ -142,7 +143,9 @@ const defaultMascotSettings: MascotChatSettings = {
   personality: defaultPersonality,
 };
 
-function parseMascotSettings(value: string): MascotChatSettings {
+type ChatSettings = MascotChatSettings & { agentReasoningEffort?: string };
+
+function parseMascotSettings(value: string): ChatSettings {
   const settings = JSON.parse(value);
   return {
     ...settings,
@@ -152,7 +155,7 @@ function parseMascotSettings(value: string): MascotChatSettings {
   };
 }
 
-export async function loadMascotSettings(db: DB): Promise<MascotChatSettings> {
+export async function loadMascotSettings(db: DB): Promise<ChatSettings> {
   const value = await db
     .prepare("SELECT value FROM settings WHERE key = 'mascot_chat_settings'")
     .first<string>("value");
@@ -163,9 +166,11 @@ export async function saveMascotSettings(
   db: DB,
   body: Record<string, unknown>,
   stamp: string,
-): Promise<MascotChatSettings> {
+  agentReasoningEffort?: string,
+): Promise<ChatSettings> {
   const changes: Partial<Omit<MascotChatSettings, "mascotPersona">> & {
     mascotPersona?: string | null;
+    agentReasoningEffort?: string | null;
   } = {};
   if (body.persona !== undefined) {
     changes.persona = text(body.persona);
@@ -231,8 +236,17 @@ export async function saveMascotSettings(
   if (body.providerId !== undefined || body.model !== undefined) {
     const providerId = text(body.providerId, "").trim();
     const model = text(body.model, "").trim();
-    if (providerId || model)
-      await requireLlmProvider(db, { providerId, model });
+    if (providerId || model) {
+      const provider = await requireLlmProvider(db, { providerId, model });
+      if (
+        agentReasoningEffort !== undefined &&
+        !getReasoningOptions(provider.protocol, model)?.levels.some(
+          (level) => level === agentReasoningEffort,
+        )
+      )
+        bad("当前模型不支持所选思考强度");
+    }
+    changes.agentReasoningEffort = agentReasoningEffort ?? null;
     changes.providerId = providerId;
     changes.model = model;
   }

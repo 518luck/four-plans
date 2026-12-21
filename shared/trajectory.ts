@@ -40,6 +40,9 @@ export interface TraceRecord {
   instruction?: string;
   compaction?: { trigger: string; retained: number; batch: number };
   source?: string;
+  inputs?: { name: string; messageId: string }[];
+  links?: { url: string; title?: string }[];
+  created?: { plan?: string; tag?: string };
 }
 
 export interface TraceRun {

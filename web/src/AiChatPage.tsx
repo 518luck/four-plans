@@ -1,6 +1,10 @@
+import { clearSidebarLayout } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/persistence.ts";
 import type { ReplyThought } from "../../shared/trajectory";
 import WorkspaceContent from "./WorkspaceContent";
 import type { ChatFile } from "../../shared/chatAttachments.mts";
+import { useSideChats } from "./chatDock/SideChat";
+import { originalUpload, type UploadHost } from "./chatDock/upload";
+import { ChatPlugins } from "./chatPlugins/ChatPlugins";
 import { useChatFiles } from "./chatFiles/ChatFiles";
 import { ChatTurnNavigator } from "./ChatTurnNavigator";
 import { ChatAttachments } from "./ChatAttachments";
@@ -73,6 +77,7 @@ import {
   Smile,
   Square,
   SquarePen,
+  MessageSquarePlus,
   X,
 } from "lucide-react";
 import type {
@@ -174,7 +179,13 @@ const emptyConversation = {
   notice: "",
 };
 
-function RunPosition({ messageId }: { messageId: string }) {
+function RunPosition({
+  messageId,
+  request,
+}: {
+  messageId: string;
+  request?: object;
+}) {
   const { scrollToMessage } = useMessageScroller();
   useLayoutEffect(() => {
     // Offscreen items get their actual height only after the jump.
@@ -189,7 +200,7 @@ function RunPosition({ messageId }: { messageId: string }) {
       frame = requestAnimationFrame(position);
     });
     return () => cancelAnimationFrame(frame);
-  }, [messageId, scrollToMessage]);
+  }, [messageId, scrollToMessage, request]);
   return null;
 }
 
@@ -450,6 +461,7 @@ export default function AiChatPage({
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [section, setSection] = useState<ChatSection>("chat");
   const [trace, setTrace] = useState(createTraceStream);
+  const [jump, setJump] = useState<{ id: string; trajectory: boolean }>();
   const [traceOpen, setTraceOpen] = useState(false);
   const [traceVisited, setTraceVisited] = useState(false);
   const composer = useRef<HTMLDivElement>(null);
@@ -458,6 +470,7 @@ export default function AiChatPage({
   function resetTrace() {
     const next = createTraceStream();
     setTrace(next);
+    setJump(undefined);
     setTraceOpen(false);
     setTraceVisited(false);
     return next;
@@ -578,7 +591,13 @@ export default function AiChatPage({
   const messages =
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
-  const chatFiles = useChatFiles(messages, onUnauthorized);
+  const uploadHost = useRef<UploadHost["current"]>(null);
+  const [chatToolbar, setChatToolbar] = useState<HTMLElement | null>(null);
+  const chatFiles = useChatFiles(session?.id ?? "", messages, onUnauthorized);
+  const sides = useSideChats(
+    section === "chat" ? (session?.id ?? "") : "",
+    chatFiles.dock,
+  );
   const explicitBinding =
     session || (newOptions.providerId ? newOptions : null);
   const models = useChatModels(
@@ -919,6 +938,7 @@ export default function AiChatPage({
     setError("");
     try {
       await deleteAiChatSession(id);
+      clearSidebarLayout(id);
       chatHistory.remove(id);
       jobs.remove(id);
       setScheduleRevision((n) => n + 1);
@@ -1090,7 +1110,9 @@ export default function AiChatPage({
     try {
       let result;
       if (space === "chat") {
-        const job = resume?.job ?? (await startRun(input, signal));
+        const job =
+          resume?.job ??
+          (await startRun(input, signal, originalUpload(input, uploadHost)));
         if (sendRequest.current !== request) return;
         const sid = job.session.id;
         lastChat(username, sid);
@@ -1362,6 +1384,22 @@ export default function AiChatPage({
     }
 
     // The failed reply owns the retry control below the memoized history.
+    const branchButton = (id: string) =>
+      space === "chat" &&
+      session &&
+      /^(?:[a-f0-9]{24}|[a-f0-9]{32})$/.test(id) &&
+      pending?.id !== id && (
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          aria-label="从此消息发起侧边聊天"
+          title="从此消息发起侧边聊天"
+          disabled={chatFiles.editing || sides.busy}
+          onClick={() => void sides.create(id)}
+        >
+          <MessageSquarePlus />
+        </Button>
+      );
     const rows = failed ? thread.slice(0, -1) : thread;
     return rows.map((message, index) => (
       <MessageScrollerItem
@@ -1416,6 +1454,7 @@ export default function AiChatPage({
                     </Button>
                   )}
                   {message.content && copyButton(message)}
+                  {branchButton(message.id)}
                 </MessageFooter>
               )}
             </MessageContent>
@@ -1463,6 +1502,7 @@ export default function AiChatPage({
             {"model" in message && message.content && (
               <MessageFooter>
                 {copyButton(message)}
+                {branchButton(message.id)}
                 <span className="truncate">{message.model}</span>
                 {message.usage && <TurnUsage usage={message.usage} />}
               </MessageFooter>
@@ -1483,6 +1523,9 @@ export default function AiChatPage({
     copied,
     busy,
     editDisabled,
+    sides.busy,
+    chatFiles.editing,
+    chatFiles.dock.store,
   ]);
 
   const modelPicker = {
@@ -1733,7 +1776,7 @@ export default function AiChatPage({
         aria-label="关闭聊天侧栏"
         onClick={() => setDrawerOpen(false)}
       />
-      <header className="ai-chat-topbar workspace-header">
+      <header ref={setChatToolbar} className="ai-chat-topbar workspace-header">
         <WorkspaceBreadcrumb
           page={pageLabel[section]}
           onOpenOverview={onOpenOverview}
@@ -1773,7 +1816,6 @@ export default function AiChatPage({
             </TabsList>
           </Tabs>
         )}
-        {section === "chat" && chatFiles.toggle}
         {section === "mascot" && (
           <MascotChatProfile
             name={mascotName}
@@ -1952,6 +1994,9 @@ export default function AiChatPage({
               }
               autoScroll
             >
+              {jump && !jump.trajectory && !traceVisible && (
+                <RunPosition request={jump} messageId={jump.id} />
+              )}
               <MessageScroller className="ai-chat-scroll" inert={traceVisible}>
                 <MessageScrollerViewport ref={viewport}>
                   <MessageScrollerContent
@@ -2070,6 +2115,7 @@ export default function AiChatPage({
                 failure={<LoadFailure compact />}
               >
                 <TrajectoryView
+                  target={jump?.trajectory ? jump : undefined}
                   sessionId={conversations.chat.detail?.session.id}
                   messages={conversations.chat.detail?.messages ?? []}
                   stream={trace}
@@ -2243,7 +2289,34 @@ export default function AiChatPage({
             </form>
           </div>
         </div>
-        {section === "chat" && chatFiles.panel}
+        {section === "chat" && (
+          <ChatPlugins
+            uploadHost={uploadHost}
+            sessionId={session?.id}
+            toolbar={chatToolbar}
+            overview={{
+              sides,
+              onReloadBoard,
+              dock: chatFiles.dock,
+              stream: trace,
+              active: pending?.id,
+              stop,
+              locate: (id, trajectory = false) => {
+                if (
+                  !chatFiles.editing &&
+                  (matchMedia("(max-width:1050px)").matches ||
+                    chatFiles.dock.surface.layout.mode === "fullscreen")
+                )
+                  chatFiles.dock.collapse();
+                setTraceOpen(trajectory);
+                if (trajectory) setTraceVisited(true);
+                setJump({ id, trajectory });
+              },
+            }}
+            files={chatFiles}
+            messages={messages}
+          />
+        )}
       </div>
     </section>
   );

@@ -1,26 +1,23 @@
+import SelectField from "../SelectField";
 import {
   lazy,
   useMemo,
-  useRef,
+  type ReactNode,
   useState,
   useEffect,
   type MouseEvent,
 } from "react";
-import {
-  Download,
-  FileText,
-  Maximize2,
-  Minimize2,
-  Presentation,
-  Sheet,
-} from "lucide-react";
+import { Download, FileText, Presentation, Sheet } from "lucide-react";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { request, ApiError } from "../api";
+import { ApiError, request } from "../api";
+import { artifactAddress, type FileResources } from "./resources";
 import LazySection from "../LazySection";
-import { replyFiles, type ChatArtifact } from "./artifacts";
+import { originalFile, replyFiles, type ChatArtifact } from "./artifacts";
 import type { AiChatMessage } from "../../../shared/contracts";
 import { loading, ViewerFailure } from "./Viewer";
 import "./files.css";
+import Panel from "../chatDock/Panel";
+import { useDock } from "../chatDock/dock";
 
 const viewers = {
   docx: lazy(() => import("./Word")),
@@ -51,6 +48,7 @@ function FilePanelIcon() {
 }
 
 export function useChatFiles(
+  sessionId: string,
   messages: AiChatMessage[],
   onUnauthorized: () => void,
 ) {
@@ -58,27 +56,22 @@ export function useChatFiles(
     () => messages.map(replyFiles).filter((group) => group.length),
     [messages],
   );
-  const [url, select] = useState("");
-  const [editing, setEditing] = useState(false);
-  const group = groups.find((files) => files.some((file) => file.url === url));
-  const active = group?.find((file) => file.url === url);
-  const [expanded, expand] = useState(false);
-  const tab = useRef<HTMLButtonElement>(null);
-  useEffect(() => {
-    const list = tab.current?.parentElement;
-    if (list) {
-      const observer = new ResizeObserver(() =>
-        tab.current?.scrollIntoView({ block: "nearest", inline: "nearest" }),
-      );
-      observer.observe(list);
-      return () => observer.disconnect();
-    }
-    if (!active) {
-      select("");
-      expand(false);
-      setEditing(false);
-    }
-  }, [active?.url]);
+  const originals = useMemo(
+    () =>
+      messages.flatMap((m) =>
+        (m.attachments ?? []).flatMap(
+          (file) => originalFile(sessionId, file) ?? [],
+        ),
+      ),
+    [sessionId, messages],
+  );
+  const dock = useDock(sessionId);
+  const [editor, setEditor] = useState("");
+  const editing = !!editor;
+  const { layout } = dock.surface;
+  const show = (file: ChatArtifact) => {
+    if (!editing) dock.open("artifact", file.name, file.url);
+  };
   function onClick(event: MouseEvent) {
     if (
       event.defaultPrevented ||
@@ -97,7 +90,7 @@ export function useChatFiles(
     )
       return;
     event.preventDefault();
-    if (!editing) select(href);
+    show(groups.flat().find((f) => f.url === href)!);
   }
   const toggle = groups.length > 0 && (
     <Button
@@ -105,112 +98,123 @@ export function useChatFiles(
       variant="ghost"
       disabled={editing}
       aria-label="文件"
-      title={active ? "收起文件" : "打开文件"}
-      aria-expanded={!!active}
-      onClick={() => select(active ? "" : groups.at(-1)![0].url)}
+      title="打开文件"
+      onClick={() => show(groups.at(-1)![0])}
     >
       <FilePanelIcon />
     </Button>
   );
-  const panel = active && group && (
-    <aside
-      className="chat-files"
-      data-expanded={expanded}
-      aria-label="会话文件"
-    >
-      <div className="chat-files-head">
-        <div className="chat-file-list">
-          {group.map((file) => {
-            const Icon = icons[file.format];
-            return (
-              <Button
-                key={file.url}
-                size="sm"
-                variant="ghost"
-                ref={file === active ? tab : undefined}
-                title={file.name}
-                aria-pressed={file === active}
-                disabled={editing && file !== active}
-                onClick={() => select(file.url)}
-              >
-                <Icon />
-                <span className="truncate">{file.name}</span>
-              </Button>
-            );
-          })}
-        </div>
-        {!editing && (
-          <a
-            className={buttonVariants({ variant: "ghost", size: "icon-sm" })}
-            href={url}
-            download={active.name}
-            title="下载文件"
-            aria-label="下载文件"
-          >
-            <Download />
-          </a>
-        )}
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          className="chat-file-expand"
-          aria-label={expanded ? "还原文件面板" : "放大文件面板"}
-          onClick={() => expand(!expanded)}
-        >
-          {expanded ? <Minimize2 /> : <Maximize2 />}
-        </Button>
-        <Button
-          variant="ghost"
-          size="icon-sm"
-          disabled={editing}
-          aria-label="收起文件"
-          title="收起文件"
-          onClick={() => select("")}
-        >
-          <FilePanelIcon />
-        </Button>
-      </div>
-      <FileContent
-        key={url}
-        artifact={active}
+  const panel = (
+    resources: FileResources,
+    summary?: ReactNode,
+    side?: (id: string) => ReactNode,
+  ) =>
+    (layout.expanded || layout.floats.length > 0) && (
+      <Panel
+        dock={dock}
         editing={editing}
-        setEditing={setEditing}
-        onUnauthorized={onUnauthorized}
+        renderTab={(tab) => {
+          if (tab.kind === "guide") return summary;
+          if (tab.kind === "side") return side?.(tab.contentId);
+          const active =
+            groups.flat().find((file) => file.url === tab.contentId) ??
+            originals.find((file) => file.url === tab.contentId);
+          if (!active) return <p className="p-3">当前会话中找不到这个文件</p>;
+          return (
+            <div className="chat-files" aria-label="会话文件">
+              <div className="chat-files-head">
+                <div className="chat-file-list">
+                  {(active.original ? [active] : groups.flat()).map((file) => {
+                    const Icon = icons[file.format];
+                    return (
+                      <Button
+                        key={file.url}
+                        size="sm"
+                        variant="ghost"
+                        title={file.name}
+                        aria-pressed={active === file}
+                        disabled={editing}
+                        onClick={() => show(file)}
+                      >
+                        <Icon />
+                        <span className="truncate">{file.name}</span>
+                      </Button>
+                    );
+                  })}
+                </div>
+                {!editing && (
+                  <a
+                    className={buttonVariants({
+                      variant: "ghost",
+                      size: "icon-sm",
+                    })}
+                    href={active.url}
+                    download={active.name}
+                    title="下载文件"
+                    aria-label="下载文件"
+                  >
+                    <Download />
+                  </a>
+                )}
+              </div>
+              <FileContent
+                {...resources}
+                artifact={active}
+                locked={!!active.original || (editing && editor !== tab.id)}
+                editing={editor === tab.id}
+                setEditing={(value) => setEditor(value ? tab.id : "")}
+                onUnauthorized={onUnauthorized}
+              />
+            </div>
+          );
+        }}
       />
-    </aside>
-  );
-  return { onClick, toggle, panel, editing };
+    );
+  return { onClick, toggle, panel, editing, dock, show };
 }
 
 function FileContent({
+  useResource,
+  saveArtifact,
   artifact,
   editing,
+  locked,
   setEditing,
   onUnauthorized,
-}: {
+}: FileResources & {
   artifact: ChatArtifact;
   editing: boolean;
+  locked: boolean;
   setEditing: (editing: boolean) => void;
   onUnauthorized: () => void;
 }) {
-  const [data, setData] = useState<ArrayBuffer>();
   const [error, setError] = useState("");
   const [version, reset] = useState(0);
+  const [revisions, versions] =
+    useState<{ id: number; replacedAt: string }[]>();
+  const [revision, view] = useState("");
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const Viewer = viewers[artifact.format];
   const { url, name } = artifact;
+  const selected = revision ? url + "/versions/" + revision : url;
+  const address = artifactAddress(selected);
+  async function loadHistory() {
+    setError("");
+    try {
+      versions(
+        await request<{ id: number; replacedAt: string }[]>(url + "/versions"),
+      );
+    } catch (e) {
+      setError((e as Error).message);
+    }
+  }
+  const { value: data, failure } = useResource<"chat-artifact">(address);
   useEffect(() => {
-    const controller = new AbortController();
-    request(url, { signal: controller.signal }, (res) =>
-      res.arrayBuffer(),
-    ).then(setData, (cause) => {
-      if (controller.signal.aborted) return;
-      if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError(cause.message);
-    });
-    return () => controller.abort();
-  }, [url, onUnauthorized]);
+    if (failure?.cause instanceof ApiError && failure.cause.status === 401)
+      onUnauthorized();
+  }, [failure, onUnauthorized]);
+  const message = error || failure?.message;
   function cancel() {
     setEditing(false);
     setError("");
@@ -221,12 +225,8 @@ function FileContent({
     setError("");
     try {
       const bytes = await exportBytes();
-      await request(url, {
-        method: "PUT",
-        headers: { "Content-Type": "application/octet-stream" },
-        body: bytes,
-      });
-      setData(bytes);
+      await saveArtifact(address, bytes);
+      versions(undefined);
       setSaved(true);
       cancel();
     } catch (cause) {
@@ -241,9 +241,45 @@ function FileContent({
   }
   return (
     <>
-      {error && (
+      {!artifact.original &&
+        !editing &&
+        ["docx", "xlsx"].includes(artifact.format) && (
+          <div className="chat-file-versions">
+            {revisions === undefined ? (
+              <button onClick={() => void loadHistory()}>版本历史</button>
+            ) : revisions.length ? (
+              <>
+                <SelectField
+                  aria-label="版本历史"
+                  value={revision}
+                  onValueChange={view}
+                  size="sm"
+                  items={[
+                    { value: "", label: "当前版本" },
+                    ...revisions.map((entry, i) => ({
+                      value: String(entry.id),
+                      label:
+                        "历史版本 " +
+                        (revisions.length - i) +
+                        " · " +
+                        new Date(entry.replacedAt).toLocaleString("zh-CN"),
+                    })),
+                  ]}
+                />
+                {revision && (
+                  <a href={selected} download={name}>
+                    下载此版本
+                  </a>
+                )}
+              </>
+            ) : (
+              <span>暂无历史版本</span>
+            )}
+          </div>
+        )}
+      {message && (
         <p role="alert" className="p-3 text-sm text-destructive">
-          {error}
+          {message}
         </p>
       )}
       {saved && (
@@ -259,7 +295,7 @@ function FileContent({
       <div className="chat-file-body" inert={saving}>
         {data ? (
           <LazySection
-            key={version}
+            key={selected + ":" + version}
             fallback={loading}
             failure={<ViewerFailure cancel={editing ? cancel : undefined} />}
           >
@@ -267,6 +303,7 @@ function FileContent({
               name={name}
               data={data}
               editing={editing}
+              readOnly={!!revision || locked}
               edit={() => {
                 setSaved(false);
                 setEditing(true);
@@ -276,7 +313,7 @@ function FileContent({
             />
           </LazySection>
         ) : (
-          !error && loading
+          !message && loading
         )}
       </div>
     </>

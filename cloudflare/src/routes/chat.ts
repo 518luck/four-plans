@@ -1,7 +1,12 @@
+import { overviewRun } from "../../../shared/chatOverview";
 import { Hono } from "hono";
 import { parseAccept } from "hono/utils/accept";
 import { type ApiEnv, type DB, apiError } from "../http";
-import { downloadArtifact, updateArtifact } from "../chatArtifacts";
+import {
+  artifactHistory,
+  downloadArtifact,
+  updateArtifact,
+} from "../chatArtifacts";
 import { readAttachment, readImage } from "../chatAttachments";
 import {
   maxAttachmentBytes,
@@ -15,7 +20,6 @@ import {
   cancelAiChatSend,
   getAiChatSession,
   getChatTrajectory,
-  listAiChatSessions,
   sendAiChatMessage,
   updateAiChatSession,
 } from "../aiChat";
@@ -102,6 +106,11 @@ async function forwardRun(namespace: DurableObjectNamespace, request: Request) {
   return new Response(response.body, response);
 }
 
+chatRoutes.on(["POST", "GET"], "/dsh/api/*", async (c) => {
+  const response = await c.env.CHAT_RUNS.getByName("user:1").fetch(c.req.raw);
+  return response.webSocket ? response : new Response(response.body, response);
+});
+
 chatRoutes.on(["POST", "GET", "DELETE"], ["/runs", "/runs/*"], (c) =>
   forwardRun(c.env.CHAT_RUNS, c.req.raw),
 );
@@ -110,22 +119,34 @@ chatRoutes.get("/artifacts/:id/:name?", (c) =>
   downloadArtifact(c.var.db, c.req.param("id"), c.req.param("name")),
 );
 
+chatRoutes.get("/artifacts/:id/:name/versions", async (c) =>
+  c.json(
+    await artifactHistory(c.var.db, c.req.param("id"), c.req.param("name")),
+  ),
+);
+chatRoutes.get(
+  "/artifacts/:id/:name/versions/:version{[1-9][0-9]{0,14}}",
+  (c) =>
+    downloadArtifact(
+      c.var.db,
+      c.req.param("id"),
+      c.req.param("name"),
+      Number(c.req.param("version")),
+    ),
+);
 chatRoutes.put("/artifacts/:id/:name", async (c) => {
   const { id, name } = c.req.param();
   await updateArtifact(c.var.db, id, name, c.req.raw);
   return c.body(null, 204);
 });
 
-chatRoutes.get("/sessions", async (c) => {
-  return c.json(
-    await listAiChatSessions(
-      c.var.db,
-      c.req.query("space") ?? null,
-      c.req.query("cursor") ?? null,
-    ),
-  );
-});
-
+chatRoutes.get("/sessions", (c) => forwardRun(c.env.CHAT_RUNS, c.req.raw));
+chatRoutes.on(["GET", "POST"], "/sessions/:id{[a-f0-9]{24}}/branches", (c) =>
+  forwardRun(c.env.CHAT_RUNS, c.req.raw),
+);
+chatRoutes.get("/sessions/:id{[a-f0-9]{24}}/originals/:path?", (c) =>
+  forwardRun(c.env.CHAT_RUNS, c.req.raw),
+);
 const attachmentPath =
   "/sessions/:id{mascot|[a-f0-9]{24}}/attachments/:path{[a-f0-9]{16}}";
 chatRoutes.on(
@@ -147,6 +168,29 @@ chatRoutes.on(
     });
   },
 );
+
+chatRoutes.get("/sessions/:id{[a-f0-9]{24}}/overview", async (c) => {
+  const session = c.req.param("id");
+  const { runs, nextCursor } = await getChatTrajectory(
+    c.var.db,
+    session,
+    c.req.query("before") ?? null,
+  );
+  const { results: outputs } = await c.var.db
+    .prepare(
+      `SELECT a.message_id AS messageId,a.name FROM ai_chat_artifacts a
+ JOIN ai_chat_messages m ON m.id=a.message_id
+ WHERE m.session_id=? AND m.role='assistant' AND m.id IN (SELECT value FROM json_each(?))
+ ORDER BY m.created_at,m.rowid,a.name`,
+    )
+    .bind(session, JSON.stringify(runs.map((r) => r.id)))
+    .all();
+  return c.json({
+    runs: runs.filter((run) => run.records.length).map(overviewRun),
+    outputs,
+    nextCursor,
+  });
+});
 
 chatRoutes.get("/sessions/:id{[a-f0-9]{24}}/trajectory", async (c) => {
   return c.json(
@@ -172,7 +216,26 @@ chatRoutes.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
     "model",
     "includeContext",
   ]);
-  return c.json(await updateAiChatSession(db, c.req.param("id"), body, stamp));
+  const session = await updateAiChatSession(db, c.req.param("id"), body, stamp);
+  if (session.space === "chat" && body.pinned !== undefined) {
+    // The existing D1 update is authoritative. Forward only its validated
+    // pin state, never replay the edit if the registry is unavailable.
+    try {
+      const result = await forwardRun(
+        c.env.CHAT_RUNS,
+        new Request(c.req.url, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ pinned: session.pinned }),
+        }),
+      );
+      if (!result.ok)
+        console.warn("DSH 置顶同步失败", session.id, result.status);
+    } catch {
+      console.warn("DSH 置顶同步失败", session.id);
+    }
+  }
+  return c.json(session);
 });
 
 chatRoutes.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {

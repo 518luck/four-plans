@@ -100,3 +100,108 @@ test("unsupported methods and malformed paths retain the API 404 response", asyn
   assert.equal(await head.text(), "");
   checkHeaders(head);
 });
+
+test(
+  "会话网关校验登录、同源和只读方法，退出时关闭存量连接",
+  { timeout: 8000 },
+  async (t) => {
+    const f = await fixture(t);
+    const root = "/api/chat/dsh/api/";
+    const upgrade = (headers = {}) =>
+      f.send("GET", root + "remote.mux", undefined, {
+        Upgrade: "websocket",
+        ...headers,
+      });
+    assert.equal((await upgrade()).status, 401);
+    await f.setup();
+    assert.equal((await upgrade({ Origin: "https://other.test" })).status, 403);
+    for (const method of [
+      "session/prompt",
+      "session/cancel",
+      "session/create",
+      "session/uploadFileBinary",
+      "file",
+      "commands/execute",
+    ])
+      assert.equal((await f.send("POST", root + method, {})).status, 404);
+    const response = await upgrade();
+    assert.equal(response.status, 101);
+    const socket = response.webSocket;
+    socket.accept();
+    const next = new Promise((resolve) =>
+      socket.addEventListener("message", (e) => resolve(JSON.parse(e.data)), {
+        once: true,
+      }),
+    );
+    socket.send(
+      JSON.stringify({
+        type: "open",
+        streamId: "one",
+        endpoint: "session/prompt",
+        payload: { args: {} },
+      }),
+    );
+    const rejected = await next;
+    assert.equal(rejected.type, "error");
+    assert.equal(rejected.error.code, "gateway/method-unavailable");
+    const end = new Promise((resolve) =>
+      socket.addEventListener("close", resolve, { once: true }),
+    );
+    assert.equal((await f.send("POST", "/api/logout")).status, 204);
+    assert.equal((await end).code, 1008);
+  },
+);
+
+test("修改密码只关闭被撤销的会话连接", { timeout: 8000 }, async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  async function connect() {
+    const response = await f.send(
+      "GET",
+      "/api/chat/dsh/api/remote.mux",
+      undefined,
+      { Upgrade: "websocket" },
+    );
+    assert.equal(response.status, 101);
+    response.webSocket.accept();
+    return response.webSocket;
+  }
+  const other = await connect();
+  const end = new Promise((resolve) =>
+    other.addEventListener("close", resolve, { once: true }),
+  );
+  assert.equal(
+    (
+      await f.send("POST", "/api/login", {
+        username: "测试空间",
+        password: "test-password-42",
+      })
+    ).status,
+    200,
+  );
+  const kept = await connect();
+  try {
+    const response = await f.send("PUT", "/api/account/password", {
+      currentPassword: "test-password-42",
+      newPassword: "new-password-98",
+    });
+    assert.equal(response.status, 200, await response.text());
+    assert.equal((await end).code, 1008);
+    const next = new Promise((resolve) =>
+      kept.addEventListener("message", (e) => resolve(JSON.parse(e.data)), {
+        once: true,
+      }),
+    );
+    kept.send(
+      JSON.stringify({
+        type: "open",
+        streamId: "one",
+        endpoint: "$events",
+        payload: { args: {} },
+      }),
+    );
+    assert.equal((await next).value.type, "ready");
+  } finally {
+    kept.close(1000, "done");
+  }
+});

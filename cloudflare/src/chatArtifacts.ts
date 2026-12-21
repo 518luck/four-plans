@@ -30,15 +30,38 @@ export function saveArtifacts(db: DB, id: string, files: Artifact[]) {
   );
 }
 
-export async function downloadArtifact(db: DB, id: string, name?: string) {
+export async function artifactHistory(db: DB, id: string, name: string) {
   const { results } = await db
     .prepare(
-      `SELECT a.name,a.data FROM ai_chat_artifacts a
+      `SELECT v.id,v.replaced_at AS replacedAt FROM ai_chat_artifact_versions v
+ JOIN ai_chat_messages m ON m.id=v.message_id JOIN ai_chat_sessions s ON s.id=m.session_id
+ WHERE s.user_id=1 AND v.message_id=? AND v.name=? ORDER BY v.id DESC`,
+    )
+    .bind(id, name)
+    .all();
+  return results;
+}
+export async function downloadArtifact(
+  db: DB,
+  id: string,
+  name?: string,
+  version?: number,
+) {
+  const table =
+    version !== undefined ? "ai_chat_artifact_versions" : "ai_chat_artifacts";
+  const { results } = await db
+    .prepare(
+      `SELECT a.name,a.data FROM ${table} a
     JOIN ai_chat_messages m ON m.id=a.message_id
     JOIN ai_chat_sessions s ON s.id=m.session_id
-    WHERE s.user_id=1 AND a.message_id=? AND (? IS NULL OR a.name=?) ORDER BY a.name`,
+    WHERE s.user_id=1 AND a.message_id=? AND (? IS NULL OR a.name=?) ${version !== undefined ? "AND a.id=?" : ""} ORDER BY a.name`,
     )
-    .bind(id, name ?? null, name ?? null)
+    .bind(
+      id,
+      name ?? null,
+      name ?? null,
+      ...(version === undefined ? [] : [version]),
+    )
     .all<{ name: string; data: number[] }>();
   if (!results.length)
     throw new HttpError(404, "文件不存在或会话已删除", "not_found");
@@ -138,11 +161,11 @@ export async function artifactInput(
     sessionId &&
     (await db
       .prepare(
-        `SELECT a.data ${sessionFiles} AND a.name=? AND (? IS NULL OR a.message_id=?)
+        `SELECT a.data,a.message_id AS messageId ${sessionFiles} AND a.name=? AND (? IS NULL OR a.message_id=?)
      ${newestFirst} LIMIT 1`,
       )
       .bind(sessionId, name, messageId ?? null, messageId ?? null)
-      .first<{ data: number[] }>());
+      .first<{ data: number[]; messageId: string }>());
   if (!file) throw Error("当前会话找不到交付文件：" + name);
-  return new Uint8Array(file.data);
+  return { data: new Uint8Array(file.data), messageId: file.messageId };
 }

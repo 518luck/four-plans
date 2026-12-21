@@ -1,3 +1,5 @@
+import { isWebTool, webReferences } from "../../shared/chatOverview";
+import { displayJsonValue, displayToolText } from "./chatSessions/display";
 import type { AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
 import { contentText } from "@earendil-works/pi-ai";
 import { HttpError } from "./domain";
@@ -11,13 +13,7 @@ import type {
 // Only pass display data across the boundary. Never serialize a Pi message,
 // provider options, system context or an MCP connection wholesale.
 function displayJson(value: unknown) {
-  const json = JSON.stringify(value, (key, field) =>
-    /^(?:api[_-]?key|authorization|cookie|set-cookie|password|(?:access|refresh|auth)[_-]?token|(?:client[_-]?)?secret|headers|token)$/i.test(
-      key,
-    )
-      ? "[已隐藏]"
-      : field,
-  );
+  const json = displayJsonValue(value);
   return limited(json ?? "");
 }
 function limited(text: string) {
@@ -36,16 +32,7 @@ function resultText(value: unknown) {
     value.content
       .flatMap((block) => {
         if (block?.type !== "text" || typeof block.text !== "string") return [];
-        const text = block.text;
-        if (/^\s*[\[{]/.test(text)) {
-          try {
-            const safe = displayJson(JSON.parse(text));
-            if (safe.includes("[已隐藏]")) return [safe];
-          } catch {
-            // Tool text can also be Markdown or truncated JSON.
-          }
-        }
-        return [text];
+        return [displayToolText(block.text)];
       })
       .join("\n"),
   );
@@ -264,6 +251,16 @@ export function createTrajectory(
         : resultText(event.result);
       if (event.isError && !call.text) call.error = "工具调用失败";
       const live = details?.trajectoryResult;
+      // Resolve actual input IDs at execution time. A tool may request the
+      // latest same-name file without including its message ID in the call.
+      if (!event.isError && call.toolName) {
+        const refs = webReferences();
+        if (call.toolName === "run_skill") {
+          if (details?.sources?.length) call.inputs = details.sources;
+          refs.link(details?.webUrl);
+        } else if (isWebTool(call.toolName)) refs.collect(live);
+        if (refs.links.length) call.links = refs.links;
+      }
       publish(
         call,
         !event.isError && live !== undefined ? displayJson(live) : undefined,
@@ -339,6 +336,23 @@ export function createTrajectory(
     current.error = "模型上下文已超限";
     publish(current);
   }
-  return { run, begin, receive, thinking, auxiliary, finish, overflow };
+  function nativeReply(text: string, usage?: ChatTokenCounts) {
+    if (!current) return;
+    current.text = limited(text);
+    current.state = "complete";
+    current.endedAt = Date.now();
+    current.usage = usage;
+    publish(current);
+  }
+  return {
+    run,
+    begin,
+    receive,
+    thinking,
+    auxiliary,
+    finish,
+    overflow,
+    nativeReply,
+  };
 }
 export type ChatTrajectory = ReturnType<typeof createTrajectory>;

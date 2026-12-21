@@ -1,5 +1,6 @@
 export type ChatArtifact = {
   name: string;
+  original?: true;
   url: string;
   format: "docx" | "xlsx" | "pptx" | "pdf";
 };
@@ -28,4 +29,25 @@ export function replyFiles(message: {
       });
   }
   return files;
+}
+
+// An upload remains read-only even if its name matches a generated file.
+export function originalFile(
+  session: string,
+  file: { name: string; path: string },
+): ChatArtifact | undefined {
+  const format = file.name.split(".").pop()?.toLowerCase();
+  if (
+    format !== "docx" &&
+    format !== "xlsx" &&
+    format !== "pdf" &&
+    format !== "pptx"
+  )
+    return;
+  return {
+    original: true,
+    name: file.name,
+    format,
+    url: "/api/chat/sessions/" + session + "/originals/" + file.path,
+  };
 }

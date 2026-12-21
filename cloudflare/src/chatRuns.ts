@@ -1,15 +1,18 @@
+import { nativeDiscussion, type NativeDiscussion } from "./chatSessions/native";
+import { Branches } from "./chatSessions/branches";
+import { browserSession } from "./chatSessions/browser";
+import { startPiTurn, type PiTurn } from "./chatSessions/piTurn";
+import { createSessionHost } from "./chatSessions/host";
 import {
   cancelAiChatSend,
   deleteAiChatSession,
+  listAiChatSessions,
   sendAiChatMessage,
 } from "./aiChat";
 import { input, cookieToken } from "./auth";
 import { apiError, type Env } from "./http";
 import { bad, HttpError } from "./domain";
-import {
-  maxAttachmentBytes,
-  maxMediaLength,
-} from "../../shared/chatAttachments.mjs";
+import { splitUpload, messageLimit } from "./chatSessions/originals";
 import {
   replyThinking,
   replyToolCalls,
@@ -116,6 +119,23 @@ function readProgress(row: Stored): ChatProgress {
 
 export class ChatRuns {
   private sql: SqlStorage;
+  private host?: ReturnType<typeof createSessionHost>;
+
+  private async sessions() {
+    const host = await (this.host ??= createSessionHost(
+      this.ctx.storage,
+      this.env.DB,
+    ).catch((error) => {
+      this.host = undefined;
+      throw error;
+    }));
+    await host.refreshProviders();
+    return host;
+  }
+
+  private branches: Branches;
+  private forking = new Set<string>();
+  private browsers = new Map<WebSocket, string>();
   private live = new Map<string, LiveReply>();
   private starting = new Map<string, Promise<ChatRun>>();
   private busy = new Set<string>();
@@ -125,6 +145,7 @@ export class ChatRuns {
     private env: Env,
   ) {
     this.sql = ctx.storage.sql;
+    this.branches = new Branches(this.sql);
     this.sql.exec(`CREATE TABLE IF NOT EXISTS runs(
       id TEXT PRIMARY KEY, session TEXT NOT NULL, state TEXT NOT NULL,
       info TEXT NOT NULL, partial TEXT NOT NULL, unread INTEGER NOT NULL
@@ -149,7 +170,10 @@ export class ChatRuns {
             info,
             saved
               ? {}
-              : { ...JSON.parse(row.partial), error: "后台任务中断，生成未完成" },
+              : {
+                  ...JSON.parse(row.partial),
+                  error: "后台任务中断，生成未完成",
+                },
           );
         }
       });
@@ -181,8 +205,9 @@ export class ChatRuns {
   }
 
   private async start(request: Request) {
+    const upload = await splitUpload(request);
     const body = await input(
-      request,
+      upload.manifest,
       [
         "requestId",
         "sessionId",
@@ -195,8 +220,14 @@ export class ChatRuns {
         "includeContext",
         "reasoningEffort",
       ],
-      64 * 1024 + 6 * maxAttachmentBytes + maxMediaLength,
+      messageLimit,
     );
+    if (
+      upload.streams &&
+      (!Array.isArray(body.attachments) ||
+        body.attachments.length !== upload.streams.length)
+    )
+      bad("原始附件与清单不匹配");
     const id = body.requestId;
     if (
       typeof id !== "string" ||
@@ -204,10 +235,10 @@ export class ChatRuns {
       body.space !== "chat"
     )
       throw new HttpError(400, "普通聊天请求无效");
-    const row = this.row(id);
-    if (row) return readInfo(row);
     const pending = this.starting.get(id);
     if (pending) return pending;
+    const row = this.row(id);
+    if (row) return readInfo(row);
     const sessionId = body.sessionId;
     if (
       sessionId !== undefined &&
@@ -231,6 +262,7 @@ export class ChatRuns {
     const controller = new AbortController();
     const startedAt = Date.now();
     let live: LiveReply | undefined;
+    let turn: PiTurn | NativeDiscussion | undefined;
     const checkpoint = () => {
       if (live && live.info.state === "running") {
         this.save(live.info, live.partial());
@@ -255,7 +287,7 @@ export class ChatRuns {
       {
         sessionToken: cookieToken(request),
         sandbox: this.env.SKILL_SANDBOX,
-        onStart: (session, content) => {
+        onStart: async (session, content, prompt, files, settings) => {
           const info: ChatRun = {
             id,
             session,
@@ -274,7 +306,54 @@ export class ChatRuns {
             this.ctx.waitUntil(this.alarm());
           this.busy.add(session.id);
           checkpoint();
-          accept({ ...info });
+          if (!upload.streams) accept({ ...info });
+          else
+            files.forEach((file, index) => {
+              file.originalStream = upload.streams?.[index];
+            });
+          try {
+            const host = await this.sessions();
+            host.refreshDefaults(settings);
+            const open = await host.openSession(session, controller.signal);
+            if (
+              this.branches.child(session.id) &&
+              !session.includeContext &&
+              !files.length &&
+              open.session.header.origin === "side" &&
+              body.persona === undefined &&
+              body.includeContext === undefined &&
+              body.providerId === undefined &&
+              body.model === undefined &&
+              body.reasoningEffort === undefined &&
+              !open.session
+                .snapshotEvents()
+                .some(
+                  (event) =>
+                    event.type === "user/message" &&
+                    event.data.content.some((part) => part.type !== "text"),
+                )
+            ) {
+              turn = nativeDiscussion(
+                host.ctx,
+                open,
+                id,
+                prompt,
+                controller.signal,
+                { provider: session.providerId, model: session.model },
+              );
+              return turn;
+            }
+            turn = await startPiTurn(open, files, id, prompt, controller);
+            if (upload.streams) {
+              await upload.finish();
+              accept({ ...info });
+            }
+            return turn;
+          } catch (error) {
+            if (upload.streams) throw error;
+            // DSH is an observer. Never retry a provider call or a tool on its behalf.
+            console.warn("DSH 会话记录启动失败", id);
+          }
         },
       },
       controller.signal,
@@ -282,17 +361,20 @@ export class ChatRuns {
       publish,
     )
       .then(
-        (result) => {
+        async (result) => {
           if (!live) throw new Error("未创建普通聊天任务");
           live.info.state = "complete";
           live.info.session = result.session;
           this.save(live.info, {});
+          await turn?.finish();
           live.publish({ type: "done", result });
         },
-        (cause) => {
+        async (cause) => {
           const error = apiError(cause);
+          if (upload.streams) reject(error);
           if (!live) return reject(error);
           live.info.state = error.status === 499 ? "interrupted" : "failed";
+          await turn?.finish(error);
           this.save(live.info, { ...live.partial(), error: error.message });
           live.publish({
             type: "error",
@@ -320,16 +402,96 @@ export class ChatRuns {
   async fetch(request: Request) {
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/revoke" && request.method === "POST") {
+        const { tokenHash, keepCurrent } = await request.json<{
+          tokenHash: string;
+          keepCurrent: boolean;
+        }>();
+        for (const [socket, login] of this.browsers)
+          if ((login === tokenHash) !== keepCurrent)
+            socket.close(1008, "Login revoked");
+        return empty();
+      }
       const path = url.pathname.slice("/api/chat/".length);
       const method = request.method;
+      if (path.startsWith("dsh/api/"))
+        return await browserSession(
+          (await this.sessions()).ctx,
+          request,
+          this.env,
+          this.browsers,
+        );
       const db = this.env.DB.withSession("first-primary");
+      if (path === "sessions" && method === "GET")
+        return Response.json(
+          await listAiChatSessions(
+            db,
+            url.searchParams.get("space"),
+            url.searchParams.get("cursor"),
+            this.branches.ids(),
+          ),
+        );
+      const branch = /^sessions\/([a-f0-9]{24})\/branches$/.exec(path);
+      if (branch) {
+        const parent = branch[1];
+        if (method === "GET")
+          return Response.json(await this.branches.list(db, parent));
+        const { messageId } = await input(request, ["messageId"]);
+        if (
+          this.forking.has(parent) ||
+          (this.busy.has(parent) &&
+            ![...this.live.values()].some(
+              (job) => job.info.session.id === parent,
+            ))
+        )
+          throw new HttpError(409, "会话正在更新", "run_active");
+        this.forking.add(parent);
+        try {
+          return Response.json(
+            await this.branches.create(
+              db,
+              await this.sessions(),
+              parent,
+              messageId,
+              new Date(this.env.TEST_NOW || Date.now()).toISOString(),
+            ),
+          );
+        } finally {
+          this.forking.delete(parent);
+        }
+      }
+      const original =
+        /^sessions\/([a-f0-9]{24})\/originals(?:\/([a-f0-9]{16}))?$/.exec(path);
+      if (original && method === "GET") {
+        const host = await this.sessions();
+        return original[2]
+          ? await host.originals.download(
+              host.ctx,
+              db,
+              original[1],
+              original[2],
+            )
+          : Response.json(host.originals.list(original[1]));
+      }
+      if (method === "PATCH" && path.startsWith("sessions/")) {
+        const { pinned } = await input(request, ["pinned"]);
+        if (typeof pinned !== "boolean")
+          throw new HttpError(400, "置顶状态无效");
+        const host = await this.sessions();
+        await host.setPinned(path.slice("sessions/".length), pinned);
+        return empty();
+      }
       if (method === "DELETE" && path.startsWith("sessions/")) {
         const session = path.slice("sessions/".length);
-        if (this.busy.has(session))
+        this.branches.ensureRemovable(session);
+        if (this.busy.has(session) || this.forking.has(session))
           throw new HttpError(409, "请先停止生成再删除会话", "run_active");
         this.busy.add(session);
         try {
+          const host = await this.sessions();
           await deleteAiChatSession(db, session);
+          this.branches.remove(session);
+          await host.remove(session);
           this.sql.exec("DELETE FROM runs WHERE session=?", session);
           return empty();
         } finally {
@@ -361,7 +523,7 @@ export class ChatRuns {
         const rows = this.sql
           .exec<Stored>(
             `SELECT info,unread FROM runs WHERE rowid IN (
-          SELECT MAX(rowid) FROM runs WHERE state='running' OR unread=1 GROUP BY session
+          SELECT MAX(rowid) FROM runs WHERE (state='running' OR unread=1) AND session NOT IN (SELECT id FROM chat_branches) GROUP BY session
         ) ORDER BY rowid DESC`,
           )
           .toArray();

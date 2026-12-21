@@ -232,6 +232,17 @@ test("标签随回复创建，可同时用于新旧计划，工具与编辑器�
       ];
     },
   ]);
+  const overview = async (response) =>
+    (
+      await json(
+        "GET",
+        "/api/chat/sessions/" + response.session.id + "/overview",
+      )
+    ).runs.at(-1).created;
+  assert.deepEqual(await overview(result), { tag: "办公", plan: "新任务" });
+  const duplicate = await send([tag]);
+  assert.equal(duplicate.createdPlanTagId, undefined);
+  assert.equal(await overview(duplicate), undefined);
   const tagId = result.createdPlanTagId;
   assert.ok(tagId, outputs().join("\n"));
   assert.deepEqual((await f.board()).buckets.week[0].tagIds, [tagId]);

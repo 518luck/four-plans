@@ -1,0 +1,6 @@
+diff --git a/src/storage.ts b/src/storage.ts
+--- a/src/storage.ts
++++ b/src/storage.ts
+@@ -34 +34 @@
+-import type { SessionWriteLease } from './lease.ts'
++type SessionWriteLease = { release(): Promise<void> }

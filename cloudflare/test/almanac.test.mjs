@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import worker from "../.wrangler/test-worker/index.js";
+import worker from "./node-worker.mjs";
 import { fixture, applyMigration } from "./fixture.mjs";
 import { almanacSource } from "../../shared/pmo.ts";
 import { almanac } from "../src/almanacData.ts";

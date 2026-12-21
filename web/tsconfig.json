@@ -1,10 +1,28 @@
 {
   "compilerOptions": {
     "target": "ES2022",
-    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "lib": [
+      "ES2022",
+      "DOM",
+      "DOM.Iterable",
+      "DOM.AsyncIterable"
+    ],
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "paths": { "@/*": ["./src/*"] },
+    "paths": {
+      "@/*": [
+        "./src/*"
+      ],
+      "@deepseek-ai/dsh-client-ui-slots/client": [
+        "./node_modules/@deepseek-ai/dsh-client-ui-slots/src/client/index.ts"
+      ],
+      "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/*": [
+        "./node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/types/client/*"
+      ],
+      "@deepseek-ai/dsh-client-ui-primitives/src/client/*": [
+        "./node_modules/@deepseek-ai/dsh-client-ui-primitives/lib/types/client/*"
+      ]
+    },
     "allowImportingTsExtensions": true,
     "jsx": "react-jsx",
     "strict": true,
@@ -14,7 +32,13 @@
     "noEmit": true,
     "esModuleInterop": true,
     "allowSyntheticDefaultImports": true,
-    "types": ["vite/client", "node"]
+    "types": [
+      "vite/client",
+      "node"
+    ]
   },
-  "include": ["src", "vite.config.ts"]
+  "include": [
+    "src",
+    "vite.config.ts"
+  ]
 }

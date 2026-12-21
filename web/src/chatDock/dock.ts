@@ -1,0 +1,66 @@
+import { createSidebarRightStore } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/stores.ts";
+import { pageAddress } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/contract/seed.ts";
+import type {
+  DockIntents,
+  PaneId,
+} from "@deepseek-ai/dsh-client-ui-dockkit/client";
+import { useMemo, useSyncExternalStore } from "react";
+
+const guide = { kind: "guide", title: "摘要" };
+const surfaces = createSidebarRightStore(() => guide);
+export function createDock(id: string) {
+  const store = surfaces.create(id || undefined);
+  const a = store.actions;
+  a.open(id);
+  function open(
+    kind: string,
+    title: string,
+    contentId: string,
+    paneId?: PaneId,
+  ) {
+    let selected;
+    a.openContent(id, { kind, title, contentId, paneId }, (tab) => {
+      selected = tab;
+    });
+    return selected;
+  }
+  const summary = (pane?: PaneId) =>
+    open(guide.kind, guide.title, pageAddress(guide.kind), pane);
+  const intents: DockIntents = {
+    addTab: summary,
+    focusPane: (p) => a.focusPane(id, p),
+    focusTab: (t) => a.focusTab(id, t),
+    splitPane: (p) => a.splitPane(id, p),
+    closeTab: (t) => a.closeTab(id, t),
+    duplicateTab: (t) => a.duplicateTab(id, t),
+    floatTab: (t, r) => a.floatTab(id, t, r),
+    unfloatPane: (p) => a.unfloatPane(id, p),
+    placeTab: (t, p, i) => a.placeTab(id, t, p, i),
+    dropTab: (t, p, z) => a.dropTab(id, t, p, z),
+    moveFloat: (p, x, y) => a.moveFloat(id, p, x, y),
+    resizeFloat: (p, r) => a.resizeFloat(id, p, r),
+    resizeSplit: (s, v) => a.resizeSplit(id, s, v),
+  };
+  return {
+    store,
+    summary,
+    open,
+    intents,
+    collapse: () => a.setExpanded(id, false),
+    mode: (full: boolean) => a.setMode(id, full ? "fullscreen" : "push"),
+    undo: () => a.undo(id),
+    redo: () => a.redo(id),
+  };
+}
+
+export function useDock(id: string) {
+  const dock = useMemo(() => createDock(id), [id]);
+  const { store } = dock;
+  const state = useSyncExternalStore(
+    store.subscribe,
+    store.getSnapshot,
+    store.getSnapshot,
+  );
+  return { ...dock, surface: state.bySession[id] };
+}
+export type ChatDock = ReturnType<typeof useDock>;

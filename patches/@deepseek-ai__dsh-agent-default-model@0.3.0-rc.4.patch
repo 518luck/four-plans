@@ -1,0 +1,23 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -54,5 +54,5 @@
+ 		const entry = this.ownerContext.fiber.entry;
+-		if (entry === void 0) return;
++		if (entry === void 0 && !this.config.persist) return;
+ 		const editor = this.ctx.get("configEditor");
+-		if (editor === void 0) return;
++		if (editor === void 0 && !this.config.persist) return;
+ 		const config = {
+@@ -62,3 +62,3 @@
+ 		};
+-		const saved = this.saves.then(() => editor.edit(entry, () => config));
++		const saved = this.saves.then(() => this.config.persist ? this.config.persist(config) : editor.edit(entry, () => config));
+ 		this.saves = saved.catch(() => {});
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -12,2 +12,3 @@
+ export interface Config {
++    persist?(selection: {provider: string; model: string; reasoningEffort?: string}): Promise<void>;
+     /** Registered provider route. */

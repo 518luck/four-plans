@@ -1,9 +1,13 @@
+import { withExtensions } from "./agent/extensions";
+import type { NativeDiscussion } from "./chatSessions/native";
+import type { PiTurn } from "./chatSessions/piTurn";
 import { artifactLinks, saveArtifacts, type Artifact } from "./chatArtifacts";
 import type { Env } from "./http";
 import { fileKind } from "../../shared/chatAttachments.mjs";
 import {
   attachmentColumns,
   parseAttachments,
+  type PendingFile,
   fileInfo,
   saveAttachments,
 } from "./chatAttachments";
@@ -110,6 +114,7 @@ export async function listAiChatSessions(
   db: DB,
   space: string | null,
   cursor: string | null,
+  excluded: string[] = [],
 ): Promise<AiChatSessionPage> {
   const selectedSpace = chatSpace(space);
   const pageSize = 100;
@@ -130,10 +135,10 @@ export async function listAiChatSessions(
   const { results } = await db
     .prepare(
       `SELECT ${SESSION_COLUMNS}, rowid AS rowNumber FROM ai_chat_sessions
-       WHERE user_id = 1 AND space = ? ${boundary}
+       WHERE user_id = 1 AND space = ? AND id NOT IN (SELECT value FROM json_each(?)) ${boundary}
        ORDER BY pinned DESC, updated_at DESC, rowid DESC LIMIT ?`,
     )
-    .bind(selectedSpace, ...parameters, pageSize + 1)
+    .bind(selectedSpace, JSON.stringify(excluded), ...parameters, pageSize + 1)
     .all<SessionRow & { rowNumber: number }>();
   const last = results[pageSize - 1];
   return {
@@ -298,7 +303,13 @@ export async function sendAiChatMessage(
     | {
         sessionToken: string;
         sandbox?: Env["SKILL_SANDBOX"];
-        onStart?: (session: AiChatSessionSummary, content: string) => void;
+        onStart?: (
+          session: AiChatSessionSummary,
+          content: string,
+          prompt: string,
+          files: PendingFile[],
+          settings: Awaited<ReturnType<typeof loadMascotSettings>>,
+        ) => Promise<PiTurn | NativeDiscussion | undefined>;
       }
     | { scheduledTask: string },
   signal?: AbortSignal,
@@ -402,7 +413,11 @@ export async function sendAiChatMessage(
   const chatModel = createChatModel(
     provider,
     model,
-    body.reasoningEffort,
+    body.reasoningEffort === undefined &&
+      space === "chat" &&
+      defaults === settings
+      ? settings.agentReasoningEffort
+      : body.reasoningEffort,
     trace,
     Boolean(sandbox),
   );
@@ -413,9 +428,10 @@ export async function sendAiChatMessage(
   const stamp = now.toISOString();
   const start = "onStart" in source ? source.onStart : undefined;
   const initialTitle = [...content].slice(0, 24).join("");
+  let turn: PiTurn | NativeDiscussion | undefined;
   if (start) {
     if (space !== "chat") bad("只有普通聊天支持后台生成");
-    if (current) start(current, content);
+    if (current) turn = await start(current, content, prompt, files, settings);
     else {
       const row = await db
         .prepare(
@@ -435,8 +451,9 @@ export async function sendAiChatMessage(
         )
         .first<SessionRow>();
       if (!row) return missingSession();
-      start(sessionSummary(row), content);
+      turn = await start(sessionSummary(row), content, prompt, files, settings);
     }
+    if (!turn || !("native" in turn)) chatModel.attachTurn(turn);
   }
   let proposal: PlanProposal | undefined;
   let newPlan: Task | undefined;
@@ -444,6 +461,7 @@ export async function sendAiChatMessage(
     "sessionToken" in source && includeContext ? {} : undefined;
   const artifacts: Artifact[] = [];
   const extensions = chatExtensions(db, {
+    discussionOnly: !!turn && "native" in turn,
     skillExecution: sandbox ? { sandbox, artifacts } : undefined,
     boardTurn,
     onCreatePlan:
@@ -477,40 +495,51 @@ export async function sendAiChatMessage(
     }));
   }
   try {
-    const { reply, context } = await runChatAgent({
-      model: chatModel,
-      prompt,
-      images,
-      requireAttachmentTools: files.length > images.length,
-      signal,
-      onDelta: onDelta
-        ? (text) => {
-            if (firstTextMs === undefined && text.trim()) {
-              firstTextMs = Math.round(performance.now() - startedAt);
+    const publishText = onDelta
+      ? (text: string) => {
+          if (firstTextMs === undefined && text.trim())
+            firstTextMs = Math.round(performance.now() - startedAt);
+          onDelta(text);
+        }
+      : undefined;
+    const generate = () =>
+      runChatAgent({
+        model: chatModel,
+        prompt,
+        images,
+        requireAttachmentTools: files.length > images.length,
+        signal,
+        onDelta: publishText,
+        extensions,
+        history: opening ? [{ role: "assistant", content: opening.text }] : [],
+        loadContext: current
+          ? async (fixedTokens, filterHistory, overflow) => {
+              if (overflow) await requirePendingSend(db, requestId);
+              const context = await loadChatContext(
+                db,
+                current.id,
+                chatModel,
+                { prompt, images },
+                fixedTokens,
+                filterHistory,
+                signal,
+                overflow,
+              );
+              if (context.checkpoint) await requirePendingSend(db, requestId);
+              return context;
             }
-            onDelta(text);
-          }
-        : undefined,
-      extensions,
-      history: opening ? [{ role: "assistant", content: opening.text }] : [],
-      loadContext: current
-        ? async (fixedTokens, filterHistory, overflow) => {
-            if (overflow) await requirePendingSend(db, requestId);
-            const context = await loadChatContext(
-              db,
-              current.id,
-              chatModel,
-              { prompt, images },
-              fixedTokens,
-              filterHistory,
-              signal,
-              overflow,
-            );
-            if (context.checkpoint) await requirePendingSend(db, requestId);
-            return context;
-          }
-        : undefined,
-    });
+          : undefined,
+      });
+    const run = turn;
+    const { reply, context } = await (run && "native" in run
+      ? withExtensions(
+          extensions,
+          { prompt, inputBudget: chatModel.inputTokens, signal },
+          (ext) => run.native(trace!, ext.prepare().system, publishText),
+        )
+      : run
+        ? run.run(generate)
+        : generate());
     if (signal?.aborted) cancelledSend();
     const titleTool = tools.find(({ name }) => name === "generate_title");
     const generated =
@@ -666,10 +695,15 @@ export async function sendAiChatMessage(
     if (boardTurn?.tag)
       writes.push(insertTag(db, boardTurn.tag, userMessage.id));
     if (newPlan) writes.push(insertTask(db, newPlan, userMessage.id));
-    if (trace)
-      writes.push(
-        saveTrajectory(db, id, stamp, trace.finish("complete"), userMessage.id),
-      );
+    if (trace) {
+      const run = trace.finish("complete");
+      // Tool success can mean "already exists". Only persist creation receipts
+      // alongside the real INSERTs, never on a failed or cancelled trace.
+      const input = run.records.find((record) => record.kind === "user");
+      if (input && (newPlan || boardTurn?.tag))
+        input.created = { plan: newPlan?.title, tag: boardTurn?.tag?.name };
+      writes.push(saveTrajectory(db, id, stamp, run, userMessage.id));
+    }
     const [saved] = await db.batch<SessionRow>(writes);
     const row = saved.results[0];
     if (!row) {

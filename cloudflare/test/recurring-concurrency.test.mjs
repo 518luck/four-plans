@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import worker from "../.wrangler/test-worker/index.js";
+import worker from "./node-worker.mjs";
 import { fixture } from "./fixture.mjs";
 
 test(

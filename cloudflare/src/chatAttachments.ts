@@ -9,7 +9,8 @@ import { randomToken } from "./auth";
 import { bad, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
-export type PendingFile = ChatAttachment & ChatFile;
+export type PendingFile = ChatAttachment &
+  ChatFile & { originalStream?: AsyncIterable<Uint8Array> };
 
 function validImage({ data, mimeType }: ChatImage) {
   try {

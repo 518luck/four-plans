@@ -4,6 +4,7 @@ export type ViewerProps = {
   data: ArrayBuffer;
   name: string;
   editing: boolean;
+  readOnly?: boolean;
   edit: () => void;
   cancel: () => void;
   save: (exportBytes: () => Promise<ArrayBuffer>) => void;

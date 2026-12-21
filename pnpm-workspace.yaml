@@ -5,9 +5,20 @@ packages:
 allowBuilds:
   core-js-pure: false
   esbuild: true
+  koffi: false
   protobufjs: false
   workerd: true
 
 patchedDependencies:
   '@earendil-works/pi-coding-agent@1.10.0': patches/@earendil-works__pi-coding-agent@1.10.0.patch
   boopface@0.9.0: patches/boopface@0.9.0.patch
+  '@deepseek-ai/dsh-llm@0.3.0-rc.4': patches/@deepseek-ai__dsh-llm@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-session-persistence-jsonl@0.3.0-rc.4': patches/@deepseek-ai__dsh-session-persistence-jsonl@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-session-query-sqlite@0.3.0-rc.4': patches/@deepseek-ai__dsh-session-query-sqlite@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-attachment-local@0.3.0-rc.4': patches/@deepseek-ai__dsh-attachment-local@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-agent-default-model@0.3.0-rc.4': patches/@deepseek-ai__dsh-agent-default-model@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-agent-loop@0.3.0-rc.4': patches/@deepseek-ai__dsh-agent-loop@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-llm-pi-ai@0.3.0-rc.4': patches/@deepseek-ai__dsh-llm-pi-ai@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-storage-sqlite@0.3.0-rc.4': patches/@deepseek-ai__dsh-storage-sqlite@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-workspace@0.3.0-rc.4': patches/@deepseek-ai__dsh-workspace@0.3.0-rc.4.patch
+  '@deepseek-ai/dsh-api-gateway@0.3.0-rc.4': patches/@deepseek-ai__dsh-api-gateway@0.3.0-rc.4.patch

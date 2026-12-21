@@ -27,3 +27,11 @@ export type RunEvent =
   | AiChatStreamEvent
   | { type: "saved" }
   | { type: "partial"; progress: ChatProgress };
+
+export type SideChat = {
+  id: string;
+  title: string;
+  cut: string;
+  inherited: number;
+  state: ChatRunState | null;
+};

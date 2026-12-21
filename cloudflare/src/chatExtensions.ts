@@ -37,6 +37,7 @@ function personalityExtension(settings: MascotChatSettings) {
 export function chatExtensions(
   db: Pick<D1Database, "prepare" | "batch">,
   {
+    discussionOnly,
     now,
     space,
     role,
@@ -53,6 +54,7 @@ export function chatExtensions(
     boardTurn,
     onCreatePlan,
   }: {
+    discussionOnly?: boolean;
     now: Date;
     space: AiChatSpace;
     role: AiChatRole;
@@ -83,6 +85,9 @@ export function chatExtensions(
     system:
       "用自然、专业的语言帮助用户深入讨论。按问题需要展开，用 Markdown 段落、标题或列表组织较长回复。不要编造用户记录或替用户做医学诊断。",
   }));
+  // Tool-free DSH discussions share the same role, tone and instruction budget.
+  // Do not acquire MCP connections or grant tools to a discussion without context.
+  if (discussionOnly) return sources;
   if (opening) sources.push(() => ({ system: openingInstructions(opening) }));
   if (space === "mascot")
     sources.push(() => diaryExtension(db, now, settings.mascotMemory));

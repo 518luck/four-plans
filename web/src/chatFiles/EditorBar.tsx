@@ -46,6 +46,7 @@ function FormatMenu({
 }
 
 export default function EditorBar({
+  readOnly,
   editing,
   edit,
   cancel,
@@ -165,7 +166,7 @@ export default function EditorBar({
           </div>
         </>
       ) : (
-        <Button size="sm" variant="outline" onClick={edit}>
+        <Button size="sm" variant="outline" disabled={readOnly} onClick={edit}>
           <PencilLine />
           编辑
         </Button>

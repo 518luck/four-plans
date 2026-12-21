@@ -139,6 +139,14 @@ async function importTable(file: File) {
 }
 
 export async function importChatFile(file: File): Promise<ChatFile> {
+  const draft = await extract(file);
+  originals.set(draft, file);
+  return draft;
+}
+// Draft replacement (including a text edit) deliberately drops this association.
+// No File enters the JSON manifest, model context or browser storage.
+export const originals = new WeakMap<ChatFile, File>();
+async function extract(file: File): Promise<ChatFile> {
   if (file.size > 20 * 1024 * 1024)
     throw new Error("单个原始文件不能超过 20 MB");
   const name = file.name;

@@ -167,6 +167,7 @@ export function runSkillTool(
       if (outputs.length > 8 || new Set(outputs).size !== outputs.length)
         throw Error("交付与中间文件合计最多 8 个，文件名不可重复");
       const inputs = [];
+      const sources: { name: string; messageId: string }[] = [];
       let size = 0;
       const names = new Set(job.files?.map((f) => f.name));
       for (const { name, messageId } of refs) {
@@ -176,8 +177,11 @@ export function runSkillTool(
           ? undefined
           : (scratch.get(name) ??
             execution.artifacts.find((f) => f.name === name));
-        const data =
-          local?.data ?? (await artifactInput(db, sessionId, name, messageId));
+        const selected =
+          local ?? (await artifactInput(db, sessionId, name, messageId));
+        if ("messageId" in selected)
+          sources.push({ name, messageId: selected.messageId });
+        const { data } = selected;
         size += data.length;
         if (size > SKILL_PACKAGE_MAX_BYTES)
           throw Error("输入文件合计最多 6 MB");
@@ -244,7 +248,7 @@ export function runSkillTool(
         );
       return {
         content: [{ type: "text", text: log.join("\n") }, ...images],
-        details: undefined,
+        details: { sources, webUrl: job.webUrl },
       };
     },
   };

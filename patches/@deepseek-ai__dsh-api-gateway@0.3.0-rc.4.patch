@@ -1,0 +1,45 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -379,3 +379,3 @@
+ 			for (const socket of this.server.clients) {
+-				if (socket.readyState !== WebSocket.OPEN) continue;
++				if (socket.readyState !== 1 /* OPEN */) continue;
+ 				const missed = this.missedHeartbeats.get(socket);
+@@ -557,3 +557,3 @@
+ 	async sendFailure(streamId, error) {
+-		if (this.socket.readyState !== WebSocket.OPEN) return;
++		if (this.socket.readyState !== 1 /* OPEN */) return;
+ 		try {
+@@ -573,3 +573,3 @@
+ 	async backlogDrained(signal) {
+-		while (this.queuedBytes > this.streamOutboxBytes && this.socket.readyState === WebSocket.OPEN && !signal.aborted) {
++		while (this.queuedBytes > this.streamOutboxBytes && this.socket.readyState === 1 /* OPEN */ && !signal.aborted) {
+ 			this.drained ??= Promise.withResolvers();
+@@ -604,3 +604,3 @@
+ 		const delivery = this.writes.then(() => new Promise((resolve, reject) => {
+-			if (this.socket.readyState !== WebSocket.OPEN) {
++			if (this.socket.readyState !== 1 /* OPEN */) {
+ 				settled();
+@@ -1869,2 +1869,6 @@
+ //#endregion
++// WebSocketPair performs the upgrade, compression and control frames.
++export function serveRemoteStreams(socket, open, failure) {
++	return new RemoteStreamMuxConnection(socket, open, failure, DEFAULT_STREAM_INBOX_BYTES, DEFAULT_STREAM_OUTBOX_BYTES, false, () => {}).run();
++}
+ export { TypertGatewayError, TypertGatewayService, TypertGatewayService as default };
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -140,2 +140,11 @@
+ }
++export declare function serveRemoteStreams(socket: {
++    readonly readyState: number;
++    readonly bufferedAmount: number;
++    once(event: 'close' | 'error', listener: () => void): void;
++    on(event: 'message' | 'pong', listener: (value: unknown, binary: boolean) => void): void;
++    terminate(): void;
++    close(code: number, reason: string): void;
++    send(text: string, options: {compress: boolean}, done: (error?: Error) => void): void;
++}, open: (endpoint: string, payload: unknown, uplink: AsyncIterable<unknown>, control: AbortController) => Promise<AsyncIterable<unknown>>, failure: TypertGatewayWireStream['failure']): Promise<void>;
+ export default TypertGatewayService;

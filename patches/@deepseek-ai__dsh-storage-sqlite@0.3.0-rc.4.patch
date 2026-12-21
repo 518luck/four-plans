@@ -1,0 +1,90 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -1,5 +1,4 @@
+ import z from "@deepseek-ai/schemastery";
+ import { StorageError, UNIT_NAME_RE, storageBackendServiceKey } from "@deepseek-ai/dsh-storage";
+-import { DatabaseSync } from "node:sqlite";
+ import { mkdir, open } from "node:fs/promises";
+ import { dirname, resolve } from "node:path";
+@@ -51,4 +50,5 @@
+ 		await createDatabaseFile(actual);
+ 	}
++	const { DatabaseSync } = await import("node:sqlite");
+ 	const db = new DatabaseSync(actual);
+ 	try {
+@@ -65,4 +65,8 @@
+ 	const { user_version: onDisk } = db.prepare("PRAGMA user_version").get();
+ 	if (onDisk !== 0 && onDisk !== 1) throw new StorageError("version-mismatch", `storage database at "${path}" has schema version ${onDisk}, incompatible with this build (1)`);
++	ensureTables(db);
++	if (onDisk === 0) db.exec(`PRAGMA user_version = 1`);
++}
++function ensureTables(db) {
+ 	db.exec(`
+     CREATE TABLE IF NOT EXISTS units (
+@@ -77,5 +81,4 @@
+     ) STRICT
+   `);
+-	if (onDisk === 0) db.exec(`PRAGMA user_version = 1`);
+ }
+ /**
+@@ -208,8 +211,16 @@
+ 			return;
+ 		}
++		const apply = () => {
++			const changed = operation() > 0;
++			if (this.needsVersionStamp && changed) this.db.prepare("UPDATE units SET version = ? WHERE name = ?").run(this.descriptor.version, this.descriptor.name);
++			return changed;
++		};
++		if (this.db.transactionSync) {
++			if (this.db.transactionSync(apply)) this.needsVersionStamp = false;
++			return;
++		}
+ 		this.db.exec("BEGIN IMMEDIATE");
+ 		try {
+-			const changed = operation() > 0;
+-			if (this.needsVersionStamp && changed) this.db.prepare("UPDATE units SET version = ? WHERE name = ?").run(this.descriptor.version, this.descriptor.name);
++			const changed = apply();
+ 			this.db.exec("COMMIT");
+ 			if (changed) this.needsVersionStamp = false;
+@@ -295,5 +306,5 @@
+ 	*/
+ 	constructor(config) {
+-		this.ready = openDatabase(config.path, config.journalMode);
++		this.ready = config.openDatabase ? Promise.resolve(config.openDatabase(ensureTables, STORAGE_SQLITE_SCHEMA_VERSION)) : openDatabase(config.path, config.journalMode);
+ 		this.ready.catch(() => {});
+ 	}
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -43,4 +43,17 @@
+  * close the backend and recreate it before further use.
+  */
++export interface HostedDatabase {
++    exec(sql: string): void;
++    prepare(sql: string): {
++        all(...args: (string | number)[]): unknown[];
++        get(...args: (string | number)[]): unknown;
++        run(...args: (string | number)[]): { changes: number };
++    };
++    transactionSync<T>(apply: () => T): T;
++    close(): void;
++}
++export interface HostedConfig {
++    openDatabase(ensureTables: (db: HostedDatabase) => void, version: number): HostedDatabase;
++}
+ export declare class SqliteStorageBackend implements StorageBackend {
+     /** The key-value facet; the only shape this backend serves. */
+@@ -54,5 +67,5 @@
+      * @param config - Validated plugin configuration.
+      */
+-    constructor(config: Config);
++    constructor(config: Config | HostedConfig);
+     private openUnit;
+     private materializeUnit;
+@@ -72,4 +85,4 @@
+  * @param config - Validated plugin configuration.
+  */
+-export declare function apply(ctx: Context, config: Config): void;
++export declare function apply(ctx: Context, config: Config | HostedConfig): void;
+ //# sourceMappingURL=index.d.ts.map

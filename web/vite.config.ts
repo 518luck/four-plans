@@ -5,9 +5,15 @@ import { viteStaticCopy } from "vite-plugin-static-copy";
 import react from "@vitejs/plugin-react";
 import { chatExtensionSource } from "./scripts/chatExtensionSource.ts";
 
+const testing = !!process.env.NODE_TEST_CONTEXT;
+
 export default defineConfig({
-  // 其他工作区复用 node_modules 跑测试时，不能替换本地开发服务的依赖缓存。
-  cacheDir: ".cache/vite",
+  // Node 测试只用 ssrLoadModule。隔离开发缓存，避免每次启动都扫描整个前端。
+  cacheDir: testing ? ".cache/vite-test" : ".cache/vite",
+  // DSH 的 TSX 源码在 node_modules 内，开发时需显式预构建它引用的 CommonJS 模块。
+  optimizeDeps: testing
+    ? { noDiscovery: true }
+    : { include: ["use-sync-external-store/shim/with-selector"] },
   define: { __CHAT_EXTENSION_SOURCE__: chatExtensionSource },
   plugins: [
     react(),
@@ -58,7 +64,39 @@ export default defineConfig({
     },
   },
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) },
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      "@deepseek-ai/dsh-client-ui-primitives/client": fileURLToPath(
+        new URL("./src/chatDock/primitives.ts", import.meta.url),
+      ),
+      // DSH's prebuilt /client entry registers with its own browser module loader.
+      ...Object.fromEntries(
+        [
+          "client-ui-slots",
+          "client-ui-dockkit",
+          "client-connection",
+          "typert-registry",
+          "api-gateway",
+          "client-file-upload",
+          "api-session-controller",
+        ].map((name) => [
+          `@deepseek-ai/dsh-${name}/client`,
+          fileURLToPath(
+            new URL(
+              `./node_modules/@deepseek-ai/dsh-${name}/src/client/index.ts`,
+              import.meta.url,
+            ),
+          ),
+        ]),
+      ),
+    },
+  },
+  ssr: {
+    noExternal: [
+      "@deepseek-ai/dsh-client-ui-dockkit",
+      "@deepseek-ai/dsh-client-ui-sidebar-right",
+      "@deepseek-ai/dsh-client-ui-primitives",
+    ],
   },
   server: {
     host: process.env.HOST || "127.0.0.1",
@@ -66,6 +104,7 @@ export default defineConfig({
       "^/api(?:[/?]|$)": {
         target: "http://127.0.0.1:8792",
         changeOrigin: false,
+        ws: true,
       },
     },
   },

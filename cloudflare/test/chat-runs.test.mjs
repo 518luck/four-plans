@@ -1,9 +1,14 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { getPersistPath, getDurableObjectUniqueKey } from "miniflare";
+import { expandAssistantStream } from "@deepseek-ai/dsh-llm";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
-import { ChatRuns } from "../.wrangler/test-worker/index.js";
+import { ChatRuns } from "./node-worker.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { fixture } from "./fixture.mjs";
+import { fixture, workerModules } from "./fixture.mjs";
 import { chatEvents, completion, disableChatTitles } from "./chat-fixture.mjs";
 
 const runs = "/api/chat/runs";
@@ -24,14 +29,36 @@ async function json(f, method, path, body) {
   assert.equal(response.status, 200, await response.clone().text());
   return response.json();
 }
-async function setup(t, { titles = false, empty = false } = {}) {
+async function setup(
+  t,
+  {
+    titles = false,
+    empty = false,
+    resourcePersistencePath,
+    respond,
+    queryWorker,
+  } = {},
+) {
   let calls = 0;
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());
   const f = await fixture(t, {
+    resourcePersistencePath,
+    ...(queryWorker
+      ? {
+          modules: [
+            {
+              type: "ESModule",
+              path: join(import.meta.dirname, "query-worker.mjs"),
+            },
+            ...workerModules,
+          ],
+        }
+      : {}),
     outboundService: async (req) => {
       calls++;
       const body = await req.json();
+      if (respond) return respond(body, calls);
       if (empty && calls === 1) return completion("", body);
       if (calls > 1) return completion("另一个对话", body);
       return new Response(
@@ -359,4 +386,908 @@ test("首轮模型失败后重新打开仍可重试，同一 ID 不自动重跑"
     (await json(f, "GET", sessions + "/" + first.session.id)).messages.length,
     2,
   );
+});
+
+async function recorded(t, options = {}) {
+  const dir = await mkdtemp(join(tmpdir(), "four-plans-sessions-"));
+  try {
+    const setupResult = await setup(t, {
+      ...options,
+      resourcePersistencePath: dir,
+    });
+    const ns = await setupResult.f.mf.getDurableObjectNamespace("CHAT_RUNS");
+    const id = ns.idFromName("user:1").toString();
+    const file = join(
+      getPersistPath("do", dir, dir),
+      getDurableObjectUniqueKey("ChatRuns", ""),
+      id + ".sqlite",
+    );
+    function rows(table, sessionId) {
+      const store = new DatabaseSync(file, { readOnly: true });
+      try {
+        return store
+          .prepare(
+            "SELECT * FROM " +
+              table +
+              " WHERE id=?" +
+              (table === "dsh_events" ? " ORDER BY seq" : ""),
+          )
+          .all(sessionId);
+      } finally {
+        store.close();
+      }
+    }
+    return {
+      ...setupResult,
+      events: (sid) =>
+        rows("dsh_events", sid).map((row) => JSON.parse(row.body)),
+      sessions: (sid) => rows("dsh_sessions", sid),
+    };
+  } finally {
+    t.after(() => rm(dir, { recursive: true, force: true }));
+  }
+}
+
+test("DSH 逐段回放、同一请求幂等、跨轮恢复及删除", async (t) => {
+  const run = await recorded(t);
+  const { f, release } = run;
+  const job = await json(f, "POST", runs, start(a));
+  const sid = job.session.id;
+  release();
+  await frames(f, a);
+  const events = run.events(sid);
+  assert.deepEqual(
+    events.map((e) => e.type),
+    [
+      "turn/start",
+      "step/start",
+      "user/message",
+      "model/selection",
+      "request/header",
+      "request/context",
+      "session/title",
+      "assistant/message",
+      "step/end",
+      "turn/end",
+    ],
+  );
+  assert.deepEqual(events[3].data, {
+    provider: "fixture",
+    model: "fixture-model",
+  });
+  assert.equal(events[2].data.id, a);
+  assert.equal(events[2].data.content[0].text, "问题a");
+  assert.equal(events[4].data.reason, "initial");
+  assert.equal(events[6].data.title, "问题a");
+  const reply = events[7].data;
+  assert.equal(reply.message.content[0].text, "前半段后半段");
+  const chunks = expandAssistantStream(reply.stream).map((e) => e.chunk);
+  assert.deepEqual(
+    chunks.filter((c) => c.type === "text-delta").map((c) => c.text),
+    ["前半段", "后半段"],
+  );
+  assert.equal(chunks.at(-1).reason.kind, "stop");
+  assert.equal(events.at(-1).data.reason.kind, "completed");
+  await json(f, "POST", runs, start(a));
+  await json(f, "POST", runs, start(b, sid));
+  await frames(f, b);
+  const both = run.events(sid);
+  assert.deepEqual(
+    both.filter((e) => e.type === "turn/start").map((e) => e.data.turn),
+    [1, 2],
+  );
+  assert.deepEqual(
+    both.filter((e) => e.type === "request/header").map((e) => e.data.reason),
+    ["initial", "resume"],
+  );
+  assert.equal(both.filter((e) => e.type === "model/selection").length, 1);
+  assert.equal(run.calls(), 2);
+  assert.equal((await f.send("DELETE", sessions + "/" + sid)).status, 204);
+  assert.deepEqual(run.sessions(sid), []);
+  assert.deepEqual(run.events(sid), []);
+});
+
+test("DSH 同一轮工具调用、公开思考、用量和最终回复可回放，按步骤配对重复 ID", async (t) => {
+  const run = await recorded(t, {
+    respond: (body, call) => {
+      if (call === 3)
+        return completion("查好了", body, [], {
+          prompt_tokens: 100,
+          completion_tokens: 20,
+          total_tokens: 120,
+        });
+      const name = call === 1 ? "read_plans" : "read_quit_summary";
+      const delta = {
+        reasoning_content: "检查" + call,
+        tool_calls: [
+          {
+            index: 0,
+            id: "call_0",
+            type: "function",
+            function: { name, arguments: "{}" },
+          },
+        ],
+      };
+      return new Response(
+        "data: " +
+          JSON.stringify({
+            model: body.model,
+            choices: [{ index: 0, delta, finish_reason: "tool_calls" }],
+          }) +
+          "\n\ndata: [DONE]\n\n",
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  const { session } = await json(run.f, "POST", runs, {
+    ...start(a),
+    includeContext: true,
+  });
+  await frames(run.f, a);
+  const events = run.events(session.id);
+  assert.equal(run.calls(), 3);
+  assert.deepEqual(
+    events.filter((e) => e.type === "turn/start").map((e) => e.data.turn),
+    [1],
+  );
+  const replies = events.filter((e) => e.type === "assistant/message");
+  assert.deepEqual(
+    replies.map((e) => e.data.step),
+    [1, 2, 3],
+  );
+  assert.equal(replies[0].data.message.content[0].text, "检查1");
+  assert.equal(replies[2].data.message.content[0].text, "查好了");
+  assert.equal(replies[2].data.usage.totalTokens, 120);
+  const tools = events.filter((e) => e.type === "tool/call");
+  assert.deepEqual(
+    tools.map((e) => e.data.name),
+    ["read_plans", "read_quit_summary"],
+  );
+  const results = events.filter((e) => e.type === "tool/result");
+  assert.equal(results.length, 2);
+  for (const [i, event] of results.entries()) {
+    assert.deepEqual(event.sourceEventSeqs, [tools[i].seq]);
+    assert.equal(event.data.step, i + 1);
+    assert.equal(event.data.message.toolCallId, tools[i].data.callId);
+    assert.equal(event.data.message.isError, false);
+  }
+  assert.doesNotMatch(JSON.stringify(events), /fixture-key|thinkingSignature/);
+  assert.equal(events.at(-1).data.reason.kind, "completed");
+});
+
+test("DSH 工具被拒绝后仍在原步骤重试，只记录一次用户输入和成功回复", async (t) => {
+  const run = await recorded(t, {
+    respond: (body, call) => {
+      if (call === 1)
+        return Response.json(
+          { error: { message: "Tool calling is not supported" } },
+          { status: 400 },
+        );
+      return new Response(
+        'data: {"choices":[{"delta":{"reasoning_content":"公开思考"}}]}\n\ndata: {"choices":[{"delta":{"content":"回答"}}]}\n\ndata: [DONE]\n\n',
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  const { session } = await json(run.f, "POST", runs, {
+    ...start(a),
+    includeContext: true,
+  });
+  await frames(run.f, a);
+  const events = run.events(session.id);
+  assert.equal(run.calls(), 2);
+  const select = (type) => events.filter((e) => e.type === type);
+  assert.equal(select("user/message").length, 1);
+  assert.equal(select("step/start").length, 1);
+  assert.equal(select("assistant/attempt").length, 1);
+  assert.equal(select("assistant/message").length, 1);
+  assert.deepEqual(
+    select("request/header").map((e) => e.data.reason),
+    ["initial", "change"],
+  );
+  assert.ok(select("request/header")[0].data.header.tools.length > 0);
+  assert.equal(select("request/header")[1].data.header.tools, undefined);
+  assert.deepEqual(select("assistant/message")[0].data.message.content, [
+    { type: "reasoning", text: "公开思考" },
+    { type: "text", text: "回答" },
+  ]);
+  assert.equal(events.at(-1).data.reason.kind, "completed");
+});
+
+test("DSH 主动停止只保留收到的前缀，标记中断且不重放迟到内容", async (t) => {
+  const run = await recorded(t);
+  const { f } = run;
+  const { session } = await json(f, "POST", runs, start(a));
+  await prefix(f, a);
+  assert.equal((await f.send("DELETE", runs + "/" + a)).status, 204);
+  run.release();
+  await frames(f, a);
+  const events = run.events(session.id);
+  const partial = events.find((e) => e.type === "assistant/message");
+  assert.equal(partial?.data.interrupted, true);
+  assert.equal(partial.data.message.content[0].text, "前半段");
+  assert.doesNotMatch(JSON.stringify(events), /后半段/);
+  assert.deepEqual(events.at(-1).data.reason, {
+    kind: "aborted",
+    reason: { kind: "user" },
+  });
+  assert.equal(
+    (await json(f, "GET", sessions + "/" + session.id)).messages.length,
+    0,
+  );
+});
+
+test("DSH 工具参数和返回内容脱敏，失败结果关联原调用", async (t) => {
+  const run = await recorded(t, {
+    respond: (body, call) =>
+      call === 1
+        ? completion("", body, [
+            {
+              name: "nonexistent",
+              args: { api_key: "test-secret-do-not-log" },
+            },
+          ])
+        : completion("工具失败", body),
+  });
+  const { session } = await json(run.f, "POST", runs, {
+    ...start(a),
+    includeContext: true,
+  });
+  await frames(run.f, a);
+  const events = run.events(session.id);
+  const call = events.find((e) => e.type === "tool/call");
+  assert.equal(JSON.parse(call.data.arguments).api_key, "[已隐藏]");
+  const result = events.find((e) => e.type === "tool/result");
+  assert.equal(result.data.message.isError, true);
+  assert.deepEqual(result.sourceEventSeqs, [call.seq]);
+  assert.doesNotMatch(JSON.stringify(events), /test-secret-do-not-log/);
+});
+
+test("DSH 无回复失败只保存尝试和错误，下一轮仍能恢复", async (t) => {
+  const run = await recorded(t, { empty: true });
+  const { session } = await json(run.f, "POST", runs, start(a));
+  await frames(run.f, a);
+  const events = run.events(session.id);
+  assert.equal(events.filter((e) => e.type === "assistant/attempt").length, 1);
+  assert.equal(
+    events.some((e) => e.type === "assistant/message"),
+    false,
+  );
+  assert.equal(events.at(-1).data.reason.kind, "error");
+  assert.equal(events.at(-1).data.reason.error.code, "ai_empty");
+  await json(run.f, "POST", runs, start(b, session.id));
+  await frames(run.f, b);
+  const all = run.events(session.id);
+  assert.equal(all.at(-1).data.reason.kind, "completed");
+  assert.equal(all.at(-1).data.turn, 2);
+  assert.equal(all.filter((e) => e.type === "assistant/message").length, 1);
+});
+
+test("DSH SessionQuery 在 Worker 内检索生成中和已完成的 Pi 消息", async (t) => {
+  const { f, release, calls } = await recorded(t, {
+    queryWorker: true,
+  });
+  const { session } = await json(f, "POST", runs, start(a));
+  await prefix(f, a);
+  async function inspect(text) {
+    const namespace = await f.mf.getDurableObjectNamespace("CHAT_RUNS");
+    const stub = namespace.get(namespace.idFromName("user:1"));
+    const params = new URLSearchParams({ id: session.id, q: text });
+    const response = await stub.fetch("https://local.test/query?" + params);
+    assert.equal(response.status, 200, await response.clone().text());
+    return response.json();
+  }
+  const live = await inspect("问题a");
+  assert.equal(live.source, "live");
+  assert.equal(live.sessions.length, 1);
+  assert.equal(live.sessions[0].live, true);
+  assert.equal(live.events[0].type, "user/message");
+  release();
+  await frames(f, a);
+  const cold = await inspect("前半段后半段");
+  assert.equal(cold.source, "prepared");
+  assert.equal(cold.sessions[0].live, false);
+  assert.equal(cold.events[0].type, "assistant/message");
+  await f.now("2026-10-13T01:01:00Z");
+  assert.deepEqual(await inspect("前半段后半段"), cold);
+  assert.equal(
+    (await f.send("DELETE", sessions + "/" + session.id)).status,
+    204,
+  );
+  assert.equal(calls(), 1);
+});
+
+test("DSH 附件在 Worker 中经 Pi 记录，重载后可读取文件和图片变体", async (t) => {
+  const { f, calls, events, release } = await recorded(t, {
+    queryWorker: true,
+  });
+  const data =
+    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAPklEQVR4AQEzAMz/AFBGZIBQRmSAUEZkgFBGZIAAUEZkgFBGZIBQRmSAUEZkgABQRmSAUEZkgFBGZIBQRmSAwAIRuY3rFgoAAAAASUVORK5CYII=";
+  const attachments = [
+    { name: "note.txt", text: "测试附件" },
+    {
+      name: "picture.png",
+      text: "",
+      images: [{ mimeType: "image/png", data }],
+    },
+  ];
+  const { session } = await json(f, "POST", runs, { ...start(a), attachments });
+  release();
+  await frames(f, a);
+  const log = events(session.id);
+  const message = log.find((e) => e.type === "user/message").data;
+  assert.deepEqual(
+    message.content.map((c) => c.type),
+    ["text", "file", "image"],
+  );
+  assert.equal(message.source.rpcId, a);
+  assert.ok(!JSON.stringify(log).includes(data));
+  async function read() {
+    const ns = await f.mf.getDurableObjectNamespace("CHAT_RUNS");
+    const stub = ns.get(ns.idFromName("user:1"));
+    const response = await stub.fetch(
+      "https://local.test/attachment?id=" + session.id,
+    );
+    return response.json();
+  }
+  const result = await read();
+  assert.deepEqual(result, { text: "测试附件", width: 2, type: "image/webp" });
+  await f.now("2026-10-13T01:02:00Z");
+  assert.deepEqual(await read(), result);
+  assert.equal(calls(), 1);
+  assert.equal(
+    (await f.send("DELETE", sessions + "/" + session.id)).status,
+    204,
+  );
+});
+
+async function inspectAgent(f, id, method = "GET", selections) {
+  const namespace = await f.mf.getDurableObjectNamespace("CHAT_RUNS");
+  const stub = namespace.get(namespace.idFromName("user:1"));
+  const response = await stub.fetch(
+    "https://local.test/agent?" + new URLSearchParams({ id }),
+    { method, body: JSON.stringify(selections) },
+  );
+  assert.equal(response.status, 200, await response.clone().text());
+  return response.json();
+}
+
+test("DSH AgentDefaultModel 顺序保存，失败不阻塞后续写入，Pi 临时选型不污染默认配置", async (t) => {
+  const { f, release, calls } = await recorded(t, { queryWorker: true });
+  const selection = {
+    provider: "fixture",
+    model: "deepseek-v4-flash",
+    reasoningEffort: "high",
+  };
+  const saved = await inspectAgent(f, "", "POST", [
+    { provider: "fixture", model: "fixture-model" },
+    { provider: "missing", model: "bad" },
+    { ...selection, reasoningEffort: "invalid" },
+    selection,
+  ]);
+  assert.deepEqual(saved.saves, [
+    "fulfilled",
+    "rejected",
+    "rejected",
+    "fulfilled",
+  ]);
+  assert.deepEqual(saved.defaults, selection);
+  const { session } = await json(f, "POST", runs, start(a));
+  await prefix(f, a);
+  const live = await inspectAgent(f, session.id);
+  release();
+  await frames(f, a);
+  assert.deepEqual(live.agent, {
+    status: "running",
+    same: true,
+    model: { provider: "fixture", model: "fixture-model" },
+  });
+  assert.deepEqual(live.defaults, selection);
+  assert.equal((await inspectAgent(f, session.id)).agent, null);
+  await f.now("2026-10-13T01:02:00Z");
+  assert.deepEqual((await inspectAgent(f, session.id)).defaults, selection);
+  assert.equal(calls(), 1);
+});
+
+test("DSH Agent 取消会中止同一轮 Pi 请求并释放实例", async (t) => {
+  const { f, release, calls, events } = await recorded(t, {
+    queryWorker: true,
+  });
+  const { session } = await json(f, "POST", runs, start(a));
+  await prefix(f, a);
+  await inspectAgent(f, session.id, "DELETE");
+  release();
+  await frames(f, a);
+  const stopped = await json(f, "GET", runs + "/" + a);
+  assert.equal(stopped.state, "interrupted");
+  assert.equal(stopped.reply, "前半段");
+  assert.equal(
+    (await json(f, "GET", sessions + "/" + session.id)).messages.length,
+    0,
+  );
+  assert.deepEqual(events(session.id).at(-1).data.reason, {
+    kind: "aborted",
+    reason: { kind: "user" },
+  });
+  assert.equal((await inspectAgent(f, session.id)).agent, null);
+  assert.equal(calls(), 1);
+});
+
+test("DSH AgentDefaultModel 用于未指定模型的普通聊天，更换账号模型清除原思考强度", async (t) => {
+  const { f, events, release, calls } = await recorded(t, {
+    queryWorker: true,
+  });
+  const choice = {
+    provider: "fixture",
+    model: "deepseek-v4-flash",
+    reasoningEffort: "low",
+  };
+  await inspectAgent(f, "", "POST", [choice]);
+  const request = { ...start(a), providerId: undefined, model: undefined };
+  const { session } = await json(f, "POST", runs, request);
+  release();
+  await frames(f, a);
+  assert.deepEqual(
+    events(session.id).find((e) => e.type === "model/selection")?.data,
+    choice,
+  );
+  await json(f, "PUT", "/api/assistant/settings", {
+    providerId: "fixture",
+    model: "fixture-model",
+  });
+  const next = await json(f, "POST", runs, { ...request, requestId: b });
+  await frames(f, b);
+  const expected = { provider: "fixture", model: "fixture-model" };
+  assert.deepEqual((await inspectAgent(f, "")).defaults, expected);
+  assert.deepEqual(
+    events(next.session.id).find((e) => e.type === "model/selection")?.data,
+    expected,
+  );
+  assert.equal(calls(), 2);
+});
+
+async function inspectWorkspace(f, id, action) {
+  const namespace = await f.mf.getDurableObjectNamespace("CHAT_RUNS");
+  const stub = namespace.get(namespace.idFromName("user:1"));
+  const params = new URLSearchParams({ id });
+  if (action === "stop") params.set("stop", "1");
+  const response = await stub.fetch("https://local.test/workspace?" + params, {
+    method: action ? "POST" : "GET",
+  });
+  assert.equal(response.status, 200, await response.clone().text());
+  return response.json();
+}
+
+test("DSH WorkspaceRegistry 后台任务校验活动状态，跨请求和重建保留归属，删除后清除登记", async (t) => {
+  const { f, release, calls } = await recorded(t, { queryWorker: true });
+  const { session } = await json(f, "POST", runs, start(a));
+  await prefix(f, a);
+  const live = await inspectWorkspace(f, session.id, "archive");
+  release();
+  await frames(f, a);
+  assert.deepEqual(live.refused, [{ kind: "turn" }]);
+  assert.deepEqual(live.members, [session.id]);
+  assert.equal(live.status, "ok");
+  const second = await json(f, "POST", runs, start(b));
+  await frames(f, b);
+  assert.equal(calls(), 2);
+  const next = await inspectWorkspace(f, second.session.id);
+  assert.deepEqual(next.members, [second.session.id, session.id]);
+  await json(f, "PATCH", sessions + "/" + session.id, { pinned: true });
+  assert.deepEqual((await inspectWorkspace(f, session.id)).pinned, [
+    session.id,
+  ]);
+  await f.now("2026-10-13T01:02:00Z");
+  const cold = await inspectWorkspace(f, session.id);
+  assert.equal(cold.id, live.id);
+  assert.deepEqual(cold.members, next.members);
+  assert.deepEqual(cold.pinned, [session.id]);
+  await json(f, "PATCH", sessions + "/" + session.id, { pinned: false });
+  assert.deepEqual((await inspectWorkspace(f, session.id)).pinned, []);
+  assert.deepEqual(
+    (await inspectWorkspace(f, session.id, "archive")).archived,
+    [session.id],
+  );
+  assert.equal(
+    (await f.send("DELETE", sessions + "/" + session.id)).status,
+    204,
+  );
+  const after = await inspectWorkspace(f, session.id);
+  assert.deepEqual(after.members, [second.session.id]);
+  assert.deepEqual(after.archived, []);
+});
+
+test("DSH WorkspaceRegistry 显式停止并归档会中断 Pi 且保留已收到的片段", async (t) => {
+  const { f, release, calls } = await recorded(t, { queryWorker: true });
+  const { session } = await json(f, "POST", runs, start(a));
+  await prefix(f, a);
+  const stopped = await inspectWorkspace(f, session.id, "stop");
+  release();
+  await frames(f, a);
+  const result = await json(f, "GET", runs + "/" + a);
+  assert.equal(result.state, "interrupted");
+  assert.equal(result.reply, "前半段");
+  assert.deepEqual(stopped.archived, [session.id]);
+  assert.equal(calls(), 1);
+});
+
+test(
+  "DSH Session Controller 在 Pi 生成中重连可见已输出内容，网关停止后仅保留前缀",
+  { timeout: 10000 },
+  async (t) => {
+    const { f, release, calls } = await recorded(t, { queryWorker: true });
+    const { session } = await json(f, "POST", runs, start(a));
+    await prefix(f, a);
+    async function inspect(method = "GET") {
+      const ns = await f.mf.getDurableObjectNamespace("CHAT_RUNS");
+      const stub = ns.get(ns.idFromName("user:1"));
+      const response = await stub.fetch(
+        "https://local.test/follow?id=" + session.id,
+        { method },
+      );
+      assert.equal(response.status, 200, await response.clone().text());
+      return response.json();
+    }
+    const { frame, state } = await inspect();
+    assert.equal(state.running, true);
+    assert.equal(frame.type, "snapshot");
+    assert.equal(frame.cursor, state.cursor);
+    assert.ok(frame.assistantStream.revision > 0);
+    const attempt = frame.assistantStream.activeAttempt;
+    assert.equal(
+      expandAssistantStream(attempt.stream).find(
+        (e) => e.chunk.type === "text-delta",
+      ).chunk.text,
+      "前半段",
+    );
+    assert.deepEqual(
+      (await inspect()).frame.assistantStream,
+      frame.assistantStream,
+    );
+    assert.deepEqual(await inspect("DELETE"), { accepted: true });
+    release();
+    await frames(f, a);
+    await f.now("2026-10-13T01:01:00Z");
+    const cold = await inspect();
+    assert.equal(cold.state.active, false);
+    assert.equal(cold.frame.assistantStream.activeAttempt, undefined);
+    const reply = cold.frame.records.find(
+      (r) => r.event.type === "assistant/message",
+    ).event.data;
+    assert.equal(reply.interrupted, true);
+    assert.equal(reply.message.content[0].text, "前半段");
+    assert.equal(calls(), 1);
+  },
+);
+
+test(
+  "DSH 浏览器客户端复用网关连接，跟随 Pi、重连、再次发送与释放",
+  { timeout: 18000 },
+  async (t) => {
+    const { f, release, calls } = await setup(t);
+    const { startClient } = await import("../../web/test/session-client.mjs");
+    const {
+      session: { id },
+    } = await json(f, "POST", runs, start(a));
+    await prefix(f, a);
+    const { host, sockets } = await startClient(f);
+    const { sessions: controller } = host.ctx;
+    const off = host.openSession(id);
+    let session;
+    async function until(label, predicate) {
+      for (let i = 0; i < 130; i++) {
+        if (predicate()) return;
+        await delay(25);
+      }
+      assert.fail(
+        label +
+          " " +
+          JSON.stringify({
+            sockets: sockets.map((s) => s.readyState),
+            list: controller.list.getSnapshot().phase,
+            state: session?.getSnapshot(),
+          }).slice(0, 600),
+      );
+    }
+    try {
+      await until("会话目录", () => controller.binding(id));
+      session = controller.binding(id).session;
+      const { eventSource } = controller.binding(id);
+      await until("首次跟随", () => session.getSnapshot().openState === "open");
+      assert.equal(session.getSnapshot().running, true);
+      assert.equal(sockets.length, 1);
+      assert.ok(
+        eventSource
+          .getSnapshot()
+          .entries.some((e) => e.event.type === "user/message"),
+      );
+      const liveText = () =>
+        eventSource
+          .getSnapshot()
+          .entries.filter(
+            (e) =>
+              e.event.type === "assistant/live-chunk" &&
+              e.event.data.chunk.type === "text-delta",
+          )
+          .map((e) => e.event.data.chunk.text)
+          .join("");
+      assert.equal(liveText(), "前半段");
+      sockets[0].close();
+      await until(
+        "重连",
+        () =>
+          sockets.length >= 2 &&
+          session.getSnapshot().openState === "open" &&
+          host.ctx.connection.generation.getSnapshot()?.id > 1,
+      );
+      await until("重连补齐片段", () => liveText() === "前半段");
+      release();
+      await frames(f, a);
+      const replies = () =>
+        eventSource
+          .getSnapshot()
+          .entries.filter((e) => e.event.type === "assistant/message");
+      await until(
+        "第一轮结束",
+        () => replies().length === 1 && !session.getSnapshot().running,
+      );
+      assert.equal(
+        replies()[0].event.data.message.content[0].text,
+        "前半段后半段",
+      );
+      assert.equal(liveText(), "");
+      await json(f, "POST", runs, start(b, id));
+      await frames(f, b);
+      await until("连续两轮", () => replies().length === 2);
+      const page = async (beforeSeq) => {
+        const result = await host.ctx.remote.session.page({
+          address: { kind: "session", sessionId: id },
+          maxMessages: 1,
+          beforeSeq,
+        });
+        assert.equal(result.ok, true, result.error?.message);
+        return result.value;
+      };
+      const newest = await page();
+      assert.equal(newest.hasMore, true);
+      const firstSeq = newest.records[0].event.seq;
+      const previous = await page(firstSeq);
+      assert.ok(previous.records.length);
+      assert.ok(previous.records.every((r) => r.event.seq < firstSeq));
+      assert.equal(calls(), 2);
+      off();
+      await until("释放", () => !controller.binding(id));
+      const close = host.openSession(id);
+      await until("重新打开", () => controller.binding(id));
+      const cold = controller.binding(id);
+      await until(
+        "冷读",
+        () => cold.session.getSnapshot().openState === "open",
+      );
+      assert.equal(
+        cold.eventSource
+          .getSnapshot()
+          .entries.filter((e) => e.event.type === "assistant/message").length,
+        2,
+      );
+      close();
+      assert.equal((await f.send("DELETE", sessions + "/" + id)).status, 204);
+      await until("删除", () => !controller.list.getSnapshot().byId[id]);
+    } finally {
+      release();
+      await host.dispose();
+    }
+  },
+);
+test(
+  "DSH 浏览器客户端等待新会话入列，卸载后 Pi 仍完成生成",
+  { timeout: 15000 },
+  async (t) => {
+    const { f, release, calls } = await setup(t);
+    const { startClient } = await import("../../web/test/session-client.mjs");
+    const { host } = await startClient(f);
+    const { sessions: controller } = host.ctx;
+    let id;
+    try {
+      for (
+        let i = 0;
+        i < 120 && controller.list.getSnapshot().phase !== "ready";
+        i++
+      )
+        await delay(25);
+      assert.equal(controller.list.getSnapshot().phase, "ready");
+      const leave = host.openSession("legacy");
+      assert.equal(controller.binding("legacy"), undefined);
+      leave();
+      const job = await json(f, "POST", runs, start(a));
+      id = job.session.id;
+      host.openSession(id);
+      await prefix(f, a);
+      const snapshot = () => controller.binding(id)?.session.getSnapshot();
+      for (let i = 0; i < 120 && snapshot()?.openState !== "open"; i++)
+        await delay(25);
+      assert.equal(snapshot()?.openState, "open");
+      assert.equal(snapshot().running, true);
+    } finally {
+      await host.dispose();
+      release();
+    }
+    await frames(f, a);
+    const history = await json(f, "GET", sessions + "/" + id);
+    assert.equal(history.messages.at(-1).content, "前半段后半段");
+    assert.equal(calls(), 1);
+  },
+);
+
+test("原文件随请求流式入库，重复发送不重复生成，跨会话读取失败，删除清理", async (t) => {
+  const { f, release, calls } = await setup(t, {
+    respond: (request, n) => {
+      if (n === 1) {
+        const [{ path }] = JSON.parse(
+          request.messages.at(-1).content.split("附件清单：")[1],
+        );
+        return completion("", request, [{ name: "read", args: { path } }]);
+      }
+      assert.match(JSON.stringify(request.messages.at(-1)), /提取的内容/);
+      return completion("读完了", request);
+    },
+  });
+  const body = {
+    ...start(a),
+    attachments: [{ name: "城市.txt", text: "提取的内容" }],
+  };
+  const raw = new TextEncoder().encode("真实原文\r\n");
+  const meta = new TextEncoder().encode(JSON.stringify(body));
+  const send = () =>
+    f.send("POST", runs, new Uint8Array([...meta, ...raw]), {
+      "Content-Type": "application/vnd.four-plans.chat",
+      "X-Chat-Sizes": meta.length + "," + raw.length,
+    });
+  const res = await send();
+  assert.equal(res.status, 200, await res.clone().text());
+  const {
+    session: { id },
+  } = await res.json();
+  release();
+  await frames(f, a);
+  assert.equal((await send()).status, 200);
+  assert.equal(calls(), 2);
+  const base = sessions + "/" + id;
+  const history = await json(f, "GET", base);
+  assert.ok(
+    history.messages.length,
+    JSON.stringify(await json(f, "GET", runs + "/" + a)).slice(0, 850),
+  );
+  const path = history.messages[0].attachments[0].path;
+  assert.deepEqual(await json(f, "GET", base + "/originals"), [path]);
+  const get = async (id) =>
+    f.send("GET", sessions + "/" + id + "/originals/" + path);
+  const file = await get(id);
+  assert.equal(file.status, 200);
+  assert.deepEqual(new Uint8Array(await file.arrayBuffer()), raw);
+  assert.equal((await get("1".repeat(24))).status, 404);
+  assert.equal((await f.send("DELETE", base)).status, 204);
+  assert.equal((await get(id)).status, 404);
+});
+
+test("侧聊复用分支切点，独立运行，主会话不继承侧聊消息", async (t) => {
+  const seen = [];
+  const { f, calls } = await setup(t, {
+    respond: (body, n) => {
+      seen.push(JSON.stringify(body.messages));
+      return completion("轮次" + n, body);
+    },
+  });
+  const {
+    session: { id },
+  } = await json(f, "POST", runs, start(a));
+  await frames(f, a);
+  await json(f, "POST", runs, start(b, id));
+  await frames(f, b);
+  const path = sessions + "/" + id + "/branches";
+  assert.equal(
+    (await f.send("POST", path, { messageId: "d".repeat(32) })).status,
+    404,
+  );
+  const side = await json(f, "POST", path, { messageId: a });
+  assert.equal(side.inherited, 2);
+  const send = async (id, sessionId, content) => {
+    await json(f, "POST", runs, {
+      requestId: id,
+      space: "chat",
+      sessionId,
+      content,
+    });
+    await frames(f, id);
+  };
+  await send("c".repeat(32), side.id, "侧聊私有");
+  const trace = await json(f, "GET", sessions + "/" + side.id + "/trajectory");
+  assert.equal(
+    trace.runs.at(-1).records.find((r) => r.options?.engine)?.options.engine,
+    "DSH",
+    JSON.stringify(
+      trace.runs.at(-1).records.map((r) => [r.kind, r.options]),
+    ).slice(-350),
+  );
+  assert.match(seen[2], /四格计划的 AI 助手/);
+  assert.match(seen[2], /轮次1/);
+  assert.doesNotMatch(seen[2], /轮次2/);
+  await send("d".repeat(32), id, "主会话继续");
+  assert.doesNotMatch(seen[3], /侧聊私有/);
+  await send("e".repeat(32), side.id, "侧聊第二轮");
+  assert.match(seen[4], /侧聊私有/);
+  assert.doesNotMatch(seen[4], /主会话继续/);
+  assert.equal(calls(), 5);
+  const overview = await json(f, "GET", sessions + "/" + side.id + "/overview");
+  assert.equal(overview.runs.length, 2);
+  assert.equal(overview.runs.at(-1).label, "侧聊第二轮");
+  assert.ok(overview.runs.every((run) => !("records" in run)));
+  assert.deepEqual(
+    (await json(f, "GET", sessions + "?space=chat")).sessions.map((s) => s.id),
+    [id],
+  );
+  assert.equal((await json(f, "GET", path))[0].state, "complete");
+  assert.equal((await f.send("DELETE", sessions + "/" + id)).status, 409);
+  assert.equal((await f.send("DELETE", sessions + "/" + side.id)).status, 204);
+  assert.deepEqual(await json(f, "GET", path), []);
+});
+
+test("主会话与原生侧聊并行，重复提交复用同一任务，停止分支不影响主会话", async (t) => {
+  const gate = Promise.withResolvers();
+  t.after(() => gate.resolve());
+  const { f, calls } = await setup(t, {
+    respond: async (body, n) => {
+      if (n === 1) return completion("第一轮", body);
+      if (n === 3) return completion("主会话仍可生成", body);
+      const stream = completion("前半段", body);
+      const first = (await stream.text()).split("\n\n")[0];
+      return new Response(
+        new ReadableStream({
+          async start(c) {
+            c.enqueue(new TextEncoder().encode(first + "\n\n"));
+            await gate.promise;
+            try {
+              c.close();
+            } catch {}
+          },
+        }),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  const {
+    session: { id },
+  } = await json(f, "POST", runs, start(a));
+  await frames(f, a);
+  const parent = sessions + "/" + id;
+  const user = (await json(f, "GET", parent)).messages[0];
+  const child = await json(f, "POST", parent + "/branches", {
+    messageId: user.id,
+  });
+  assert.equal(child.inherited, 1);
+  const input = {
+    space: "chat",
+    requestId: b,
+    sessionId: child.id,
+    content: "继续分支",
+  };
+  await json(f, "POST", runs, input);
+  await prefix(f, b);
+  await json(f, "POST", runs, input);
+  const c = "c".repeat(32);
+  await json(f, "POST", runs, start(c, id));
+  await frames(f, c);
+  assert.equal(
+    (await json(f, "GET", parent)).messages.at(-1).content,
+    "主会话仍可生成",
+  );
+  assert.equal((await f.send("DELETE", runs + "/" + b)).status, 204);
+  gate.resolve();
+  await frames(f, b);
+  assert.equal((await json(f, "GET", runs + "/" + b)).state, "interrupted");
+  assert.equal(
+    (await json(f, "GET", sessions + "/" + child.id)).messages.length,
+    1,
+  );
+  assert.equal(calls(), 3);
 });

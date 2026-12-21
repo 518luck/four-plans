@@ -1,0 +1,58 @@
+import { useLayoutEffect, useState } from "react";
+import { filePlugin } from "../chatFiles/plugin";
+import { createChatHost, ChatSurface, type ChatSlotProps } from "./host";
+
+import { summaryPlugin } from "../chatDock/Summary";
+const plugins = [filePlugin, summaryPlugin];
+
+export function ChatPlugins({
+  uploadHost,
+  sessionId,
+  toolbar,
+  ...view
+}: ChatSlotProps & {
+  uploadHost?: import("../chatDock/upload").UploadHost;
+  sessionId?: string;
+  toolbar: HTMLElement | null;
+}) {
+  const [host, setHost] = useState<ReturnType<typeof createChatHost>>();
+  const [active, setActive] = useState<string>();
+  useLayoutEffect(() => {
+    const instance = createChatHost();
+    for (const plugin of plugins) instance.ctx.plugin(plugin);
+    setHost(instance);
+    let disposed = false;
+    async function start() {
+      try {
+        if (window.location?.origin) {
+          const client = await import("./sessionClient");
+          if (!disposed)
+            await client.installSessionClient(
+              instance.ctx,
+              client.browserTransport(),
+            );
+        }
+        return instance.ctx;
+      } catch (error) {
+        if (!disposed) console.warn("会话客户端加载失败", error);
+        return instance.ctx;
+      }
+    }
+    const ready = start();
+    if (uploadHost) uploadHost.current = ready;
+    return () => {
+      if (uploadHost?.current === ready) uploadHost.current = null;
+      disposed = true;
+      void instance.dispose();
+    };
+  }, []);
+  useLayoutEffect(() => {
+    if (!host) return;
+    setActive(sessionId);
+    if (sessionId) return host.openSession(sessionId);
+  }, [host, sessionId]);
+
+  // Don't pass a new conversation's data to the previous session's plugins.
+  if (!host || !toolbar || !sessionId || active !== sessionId) return null;
+  return <ChatSurface value={{ toolbar, view }}>{host.root}</ChatSurface>;
+}

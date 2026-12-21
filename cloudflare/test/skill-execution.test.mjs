@@ -28,6 +28,7 @@ async function setup(
   t,
   steps,
   {
+    migrationCount,
     frontmatter = "",
     install = true,
     contextWindow = 128_000,
@@ -37,18 +38,22 @@ async function setup(
   } = {},
 ) {
   const requests = [];
-  const f = await fixture(t, {
-    serviceBindings: { SKILL_SANDBOX: service ?? runJob },
-    outboundService: async (req) => {
-      const body = await req.json();
-      const call =
-        typeof steps === "function"
-          ? steps(body, requests)
-          : steps[requests.length];
-      requests.push(body);
-      return completion("已完成", body, call ? [call] : [], usage);
+  const f = await fixture(
+    t,
+    {
+      serviceBindings: { SKILL_SANDBOX: service ?? runJob },
+      outboundService: async (req) => {
+        const body = await req.json();
+        const call =
+          typeof steps === "function"
+            ? steps(body, requests)
+            : steps[requests.length];
+        requests.push(body);
+        return completion("已完成", body, call ? [call] : [], usage);
+      },
     },
-  });
+    migrationCount,
+  );
   await f.setup();
   await disableChatTitles(f);
   const model = "fixture-model";
@@ -236,7 +241,7 @@ test("without installed skills a standalone job can generate and convert files, 
 test("run_skill 可向京东云请求公开网页截图，仍通过会话鉴权下载", async (t) => {
   const received = [];
   const job = { webUrl: "https://example.org/", outputs: ["page.png"] };
-  const { f, requests, assistantMessage } = await setup(
+  const { f, requests, assistantMessage, session } = await setup(
     t,
     [
       { name: "run_skill", args: { ...job, webUrl: "file:///etc/hosts" } },
@@ -252,6 +257,15 @@ test("run_skill 可向京东云请求公开网页截图，仍通过会话鉴权�
   );
   assert.match(requests[1].messages.at(-1).content, /Validation failed/);
   assert.deepEqual(received, [{ job }]);
+  const overview = await (
+    await f.send("GET", "/api/chat/sessions/" + session.id + "/overview")
+  ).json();
+  assert.deepEqual(overview.runs[0].links, [
+    { url: job.webUrl, title: "example.org" },
+  ]);
+  assert.deepEqual(overview.outputs, [
+    { messageId: assistantMessage.id, name: "page.png" },
+  ]);
   const path = "/api/chat/artifacts/" + assistantMessage.id + "/page.png";
   assert.equal((await f.mf.dispatchFetch(origin + path)).status, 401);
   assert.equal(await (await f.send("GET", path)).text(), "page.png");
@@ -428,9 +442,23 @@ test("standalone remote failures and incomplete or oversized replies never publi
 test("Word、Excel 编辑保存后单文件及 ZIP 读取新版，拒绝格式错误、只读和新增文件", async (t) => {
   const job = run("原件", "执行单.docx");
   job.args.outputs = ["执行单.docx", "预算.xlsx", "介绍.pptx", "手册.pdf"];
-  const { f, assistantMessage, session } = await setup(t, [activate, job]);
+  const { f, assistantMessage, session } = await setup(t, [activate, job], {
+    migrationCount: 69,
+  });
   const url = "/api/chat/artifacts/" + assistantMessage.id;
   const doc = url + "/" + encodeURIComponent("执行单.docx");
+  assert.equal(await (await f.send("GET", doc)).text(), "原件");
+  await f.migrateTo();
+  assert.deepEqual(await (await f.send("GET", doc + "/versions")).json(), []);
+  const main = "/api/chat/sessions/" + session.id;
+  const overview = await (await f.send("GET", main + "/overview")).json();
+  assert.equal(overview.outputs.length, 4);
+  assert.ok(overview.outputs.every((f) => f.messageId === assistantMessage.id));
+  const branch = await (await f.send("POST", main + "/branches", {})).json();
+  assert.equal(branch.inherited, 2);
+  const child = "/api/chat/sessions/" + branch.id;
+  assert.equal((await (await f.send("GET", child)).json()).messages.length, 2);
+  assert.equal((await f.send("DELETE", child)).status, 204);
   const sheet = url + "/" + encodeURIComponent("预算.xlsx");
   const office = (part) =>
     zipSync({
@@ -465,13 +493,28 @@ test("Word、Excel 编辑保存后单文件及 ZIP 读取新版，拒绝格式�
       bytes,
     );
   }
+  const history = async () => (await f.send("GET", doc + "/versions")).json();
+  const versions = await history();
+  assert.equal(versions.length, 1);
+  const previous = doc + "/versions/" + versions[0].id;
+  assert.equal(await (await f.send("GET", previous)).text(), "原件");
+  assert.equal(
+    (await f.send("GET", sheet + "/versions/" + versions[0].id)).status,
+    404,
+  );
+  assert.equal((await f.send("PUT", doc, word)).status, 204);
+  assert.deepEqual(await history(), versions);
   const files = unzipSync(
     new Uint8Array(await (await f.send("GET", url)).arrayBuffer()),
   );
   assert.deepEqual(files["执行单.docx"], word);
   assert.deepEqual(files["预算.xlsx"], excel);
   await f.send("DELETE", "/api/chat/sessions/" + session.id);
+  assert.equal((await f.send("GET", previous)).status, 404);
+  assert.deepEqual(await history(), []);
   assert.equal((await f.send("PUT", doc, word)).status, 404);
+  assert.deepEqual(await history(), []);
+  assert.equal((await f.send("GET", previous)).status, 404);
 });
 
 test("替换交付文件按同一条回复的新总量限制 6 MB，超限保留原件", async (t) => {
@@ -610,6 +653,13 @@ test("本轮保留中间文件、交付后可续改，跨轮读手改新版本�
     assert.equal(r.status, 200, await r.clone().text());
   }
   await more(session.id, { name });
+  const overview = await (
+    await f.send("GET", "/api/chat/sessions/" + session.id + "/overview")
+  ).json();
+  assert.deepEqual(overview.runs[0].inputs, []);
+  assert.deepEqual(overview.runs[1].inputs, [
+    { name, messageId: assistantMessage.id },
+  ]);
   assert.deepEqual(calls[3], [
     { name, base64: Buffer.from(updated).toString("base64") },
   ]);

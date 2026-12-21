@@ -115,11 +115,13 @@ function useHistory(sessionId: string | undefined, onUnauthorized: () => void) {
 
 const preference = "four-plans.trajectory.duration";
 export default function TrajectoryView({
+  target,
   sessionId,
   messages,
   stream,
   onUnauthorized,
 }: {
+  target?: { id: string };
   sessionId?: string;
   messages: AiChatMessage[];
   stream: TraceStream;
@@ -205,6 +207,20 @@ export default function TrajectoryView({
     }
     return history.cursor ? history.read(history.cursor) : false;
   }
+  const reached = useRef<typeof target>(undefined);
+  useEffect(() => {
+    if (!target || reached.current === target || history.busy || history.error)
+      return;
+    const cell =
+      rows.find((row) => row.run === target.id && row.kind === "user") ??
+      rows.find((row) => row.run === target.id);
+    if (!cell && earlier) {
+      void loadOlder();
+      return;
+    }
+    reached.current = target;
+    if (cell) choose(cell, false, true);
+  });
   return (
     <section className={css.root} aria-label="运行轨迹">
       <div className={bar.root} role="toolbar" aria-label="轨迹工具栏">

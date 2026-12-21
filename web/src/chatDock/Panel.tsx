@@ -1,0 +1,137 @@
+import {
+  DockLayout,
+  dockPaneIds,
+  type DockLabels,
+  type TabRenderer,
+} from "@deepseek-ai/dsh-client-ui-dockkit/client";
+import { canCloseTab } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/stores.ts";
+import { ICON_SYMBOLS } from "@deepseek-ai/dsh-client-ui-primitives/src/client/icons/index.tsx";
+import { Maximize2, Minimize2, PanelRightClose } from "lucide-react";
+import type { ChatDock } from "./dock";
+import "./dock.css";
+const labels: DockLabels = {
+  emptyPane: "空面板",
+  splitPane: "拆分面板",
+  splitPaneDisabled: "已达到面板上限",
+  splitPaneNarrow: "面板空间不足",
+  closeTab: "关闭标签页",
+  addTab: "打开摘要",
+  dockFloat: "停靠到右侧",
+  closeFloat: "关闭浮窗",
+  dropZone: {
+    center: "移到此处",
+    left: "左侧",
+    right: "右侧",
+    top: "上方",
+    bottom: "下方",
+  },
+};
+// Only the four static npm glyphs used by DockKit. The desktop theme normally
+// provides this document sprite. Never accept user-supplied SVG here.
+const symbols = (
+  [
+    "dsw-icon-panel-left-outline-regular",
+    "dsw-icon-close-fill-regular",
+    "dsw-icon-close-outline-regular",
+    "dsw-icon-plus-outline-regular",
+  ] as const
+)
+  .map((id) =>
+    ICON_SYMBOLS[id]
+      .replace("<svg ", '<symbol id="' + id + '" ')
+      .replace("</svg>", "</symbol>"),
+  )
+  .join("");
+export default function Panel({
+  dock,
+  renderTab,
+  editing,
+}: {
+  dock: ChatDock;
+  renderTab: TabRenderer;
+  editing: boolean;
+}) {
+  const { surface, intents } = dock;
+  const { layout } = surface;
+  const full = layout.mode === "fullscreen";
+  const Icon = full ? Minimize2 : Maximize2;
+  return (
+    <aside
+      className="chat-dock"
+      aria-label="会话面板"
+      data-full={full}
+      data-open={layout.expanded}
+      data-wide={Object.values(layout.tabs).some((t) => t.kind !== "guide")}
+    >
+      <svg
+        width="0"
+        height="0"
+        style={{ position: "absolute" }}
+        aria-hidden="true"
+        dangerouslySetInnerHTML={{ __html: symbols }}
+      />
+      <DockLayout
+        state={layout}
+        canSplit={!editing && dockPaneIds(layout).length < 2}
+        dropZones="horizontal"
+        minPaneFraction={0.2}
+        canCloseTab={(id) => !editing && canCloseTab(surface, id)}
+        intents={intents}
+        labels={labels}
+        renderTab={renderTab}
+        keepMounted={(tab) => tab.kind === "side" || editing}
+        renderTabMenuItems={(tab, dismiss) => (
+          <>
+            <button
+              role="menuitem"
+              disabled={editing}
+              onClick={() => {
+                dismiss();
+                intents.floatTab(tab.id);
+              }}
+            >
+              移到浮窗
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                dismiss();
+                dock.undo();
+              }}
+              disabled={editing}
+            >
+              撤销布局
+            </button>
+            <button
+              role="menuitem"
+              onClick={() => {
+                dismiss();
+                dock.redo();
+              }}
+              disabled={editing}
+            >
+              重做布局
+            </button>
+          </>
+        )}
+        chrome={
+          <div className="chat-dock-actions">
+            <button
+              aria-label={full ? "还原面板" : "放大面板"}
+              onClick={() => dock.mode(!full)}
+            >
+              <Icon />
+            </button>
+            <button
+              aria-label="收起面板"
+              disabled={editing}
+              onClick={dock.collapse}
+            >
+              <PanelRightClose />
+            </button>
+          </div>
+        }
+      />
+    </aside>
+  );
+}

@@ -1,26 +1,9 @@
-.ai-chat-main:has(.chat-files) {
-  container: file-workspace / inline-size;
-  position: relative;
-  flex-direction: row;
-}
-.ai-chat-main:has(.chat-files) .ai-chat-stage {
-  min-width: 0;
-}
 .chat-files {
+  height: 100%;
   display: flex;
   flex-direction: column;
-  width: 52%;
+  min-width: 0;
   background: var(--background);
-  border-inline-start: 1px solid var(--border);
-}
-.chat-files[data-expanded="true"] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  z-index: 5;
-}
-.ai-chat-stage:has(+ .chat-files[data-expanded="true"]) {
-  visibility: hidden;
 }
 .chat-files-head,
 .chat-file-tools,
@@ -77,16 +60,23 @@
   background: #f2f3f5;
   color: #202124;
 }
-@container file-workspace (width < 860px) {
-  .ai-chat-stage:has(+ .chat-files),
-  .chat-file-expand {
-    display: none;
-  }
-  .chat-files {
-    width: 100%;
-    border: 0;
-  }
-}
 .chat-file-tools .chat-file-list {
   flex-basis: 100%;
+}
+.chat-file-versions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 12px;
+  color: var(--muted);
+  font-size: 12px;
+}
+.chat-file-versions [role="combobox"] {
+  min-width: 0;
+  max-width: 75%;
+}
+.chat-file-versions button:hover,
+.chat-file-versions a:hover {
+  color: var(--foreground);
+  cursor: pointer;
 }

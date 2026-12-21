@@ -1,0 +1,24 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -719,4 +719,11 @@
+ 		});
+ 	}
++	/** Host notification after permanent deletion from session persistence. */
++	invalidateSession(id) {
++		this.headers.delete(id);
++		this.sessionPaths.delete(id);
++		this.missingSessionPaths.delete(id);
++		this.invalidSessionPaths.delete(id);
++	}
+ 	/**
+ 	* Whether a session is live, header-indexed, or present in a fresh
+diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
+--- a/lib/types/index.d.ts
++++ b/lib/types/index.d.ts
+@@ -313,4 +313,5 @@
+      */
+     unpinSession(sessionId: SessionId): Promise<void>;
++    invalidateSession(sessionId: SessionId): void;
+     /**
+      * Whether a session is live, header-indexed, or present in a fresh

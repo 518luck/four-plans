@@ -1,0 +1,200 @@
+import type { Context } from "@deepseek-ai/cordis";
+import CredentialProvider, {
+  credentialRef,
+  type CredentialRef,
+} from "@deepseek-ai/dsh-credentials";
+import LlmRuntime from "@deepseek-ai/dsh-llm";
+import * as PiAi from "@deepseek-ai/dsh-llm-pi-ai";
+import { DOUBAO_SPEECH_ID, modelKind } from "../../../shared/modelCatalog.mjs";
+import {
+  getReasoningOptions,
+  isOpenAiReasoningModel,
+} from "../../../shared/llmEndpoint.mjs";
+import { randomToken } from "../auth";
+import {
+  loadLlmProviders,
+  normalizeAdviceEndpoint,
+  type StoredLlmProvider,
+} from "../llm";
+import { catalogModel } from "../modelWindows";
+
+type Route = {
+  ref: CredentialRef;
+  baseUrl: string;
+  protocol: StoredLlmProvider["protocol"];
+  signature: string;
+  registration: PiAi.PiAiProviderRegistration;
+};
+
+// D1 is the only credential store. Resolve at dispatch, including for a
+// prepared call. A new endpoint must never supply a key to an old route.
+class ProviderKeys extends CredentialProvider {
+  constructor(
+    ctx: Context,
+    private db: D1Database,
+    private routes: Map<string, Route>,
+  ) {
+    super(ctx);
+  }
+  async resolve(ref: CredentialRef) {
+    const found = Array.from(this.routes).find(
+      ([, route]) => route.ref === ref,
+    );
+    if (!found) return;
+    const [id, route] = found;
+    const providers = await loadLlmProviders(
+      this.db.withSession("first-primary"),
+    );
+    const provider = providers.find(
+      (p) =>
+        p.id === id &&
+        p.baseUrl === route.baseUrl &&
+        p.protocol === route.protocol,
+    );
+    if (provider?.apiKey) return { value: provider.apiKey, source: "d1" };
+  }
+  async describe(ref: CredentialRef) {
+    const credential = await this.resolve(ref);
+    return {
+      configured: !!credential,
+      writable: false,
+      source: credential?.source,
+    };
+  }
+  // Settings owns writes. The application stores API keys, no OAuth records.
+  async readRecord() {
+    return undefined;
+  }
+  async listRecords() {
+    return [];
+  }
+  async describeRecord() {
+    return { configured: false, writable: false };
+  }
+  async set(): Promise<never> {
+    throw new Error("请在供应商设置中管理密钥");
+  }
+  unset = this.set;
+  modifyRecord = this.set;
+  deleteRecord = this.set;
+}
+
+function profileFor(
+  provider: StoredLlmProvider,
+): PiAi.PiAiProviderProfile | undefined {
+  const anthropic = provider.protocol === "anthropic";
+  const models: PiAi.PiAiModelProfile[] = [];
+  for (const m of provider.models) {
+    if (modelKind(m) !== "text") continue;
+    const catalog = catalogModel(provider.baseUrl, m.id);
+    const levels = getReasoningOptions(provider.protocol, m.id)?.levels;
+    const reasoning = isOpenAiReasoningModel(m.id);
+    models.push({
+      id: m.id,
+      name: m.label,
+      contextWindow: m.contextWindow ?? catalog?.contextWindow,
+      maxTokens: m.maxOutputTokens ?? catalog?.maxTokens,
+      input:
+        catalog?.input?.includes("image") === false
+          ? ["text"]
+          : ["text", "image"],
+      reasoningEfforts:
+        levels &&
+        Object.fromEntries(
+          levels.map((level) =>
+            level === "none" ? ["off", null] : [level, level],
+          ),
+        ),
+      compat: anthropic
+        ? undefined
+        : {
+            maxTokensField: reasoning ? "max_completion_tokens" : "max_tokens",
+            supportsDeveloperRole: reasoning,
+            supportsStore: false,
+            supportsUsageInStreaming: true,
+            ...(m.id.startsWith("deepseek-") && {
+              thinkingFormat: "deepseek",
+              requiresReasoningContentOnAssistantMessages: true,
+            }),
+          },
+    });
+  }
+  // Empty lists mean "use all built-ins" upstream, not a disabled route.
+  if (!models.length) return;
+  const endpoint = new URL(
+    normalizeAdviceEndpoint(provider.baseUrl, provider.protocol),
+  );
+  endpoint.search = "";
+  endpoint.hash = "";
+  endpoint.pathname = endpoint.pathname.replace(
+    anthropic ? /\/v1\/messages$/ : /\/chat\/completions$/,
+    "",
+  );
+  return {
+    displayName: provider.name,
+    api: anthropic ? "anthropic-messages" : "openai-completions",
+    baseURL: endpoint.toString().replace(/\/$/, ""),
+    models,
+  };
+}
+
+export async function installLlm(ctx: Context, db?: D1Database) {
+  const routes = new Map<string, Route>();
+  await ctx.plugin(LlmRuntime);
+  if (db) new ProviderKeys(ctx, db, routes);
+  // SDKs concatenate paths before parsing the URL. Keep a configured
+  // query string and custom API path intact, along with SDK-only parameters.
+  ctx.on("llm-pi-ai/request-fetch", (id, ref, next) => {
+    const route = routes.get(id);
+    if (!route || route.ref !== ref) return next();
+    const endpoint = normalizeAdviceEndpoint(route.baseUrl, route.protocol);
+    return (input, init) => {
+      const target = new URL(endpoint);
+      const requestUrl = new URL(input instanceof Request ? input.url : input);
+      requestUrl.searchParams.forEach((value, key) => {
+        if (!target.searchParams.has(key))
+          target.searchParams.append(key, value);
+      });
+      return fetch(
+        input instanceof Request ? new Request(target, input) : target,
+        init,
+      );
+    };
+  });
+  await ctx.plugin(PiAi, {});
+  // Keep the plugin and its prepared snapshots alive across settings edits.
+  return async function refreshProviders() {
+    if (!db) return;
+    const providers = await loadLlmProviders(db.withSession("first-primary"));
+    const removed = new Set(routes.keys());
+    for (const provider of providers) {
+      const { id, baseUrl, protocol, name, models } = provider;
+      if (id === DOUBAO_SPEECH_ID || !provider.apiKey) continue;
+      const existing = routes.get(id);
+      const sameEndpoint =
+        existing?.baseUrl === baseUrl && existing.protocol === protocol;
+      // Leave the adapter's model collection and prefix caches intact when
+      // only a credential changed. Never retain a key in the comparison.
+      const signature = JSON.stringify([name, models]);
+      if (sameEndpoint && existing.signature === signature) {
+        removed.delete(id);
+        continue;
+      }
+      const profile = profileFor(provider);
+      if (!profile) continue;
+      removed.delete(id);
+      const ref = sameEndpoint
+        ? existing.ref
+        : credentialRef("FOUR_PLANS_" + randomToken(12));
+      profile.apiKeyEnv = ref;
+      if (existing) existing.registration.replace(profile);
+      const registration =
+        existing?.registration ?? ctx.piAiProviders.register(id, profile);
+      routes.set(id, { ref, baseUrl, protocol, signature, registration });
+    }
+    for (const id of removed) {
+      routes.get(id)?.registration();
+      routes.delete(id);
+    }
+  };
+}

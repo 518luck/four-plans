@@ -31,6 +31,22 @@ export async function currentUser(
   return row ? String(row.username) : null;
 }
 
+// HTTP authentication is checked on each request. Notify the account DO
+// so an already-open session subscription also stops at revocation.
+async function revokeChatConnections(
+  namespace: DurableObjectNamespace,
+  tokenHash: string,
+  keepCurrent: boolean,
+) {
+  const response = await namespace
+    .getByName("user:1")
+    .fetch("https://chat.internal/revoke", {
+      method: "POST",
+      body: JSON.stringify({ tokenHash, keepCurrent }),
+    });
+  if (!response.ok) throw new Error("会话连接清理失败");
+}
+
 async function newSession(
   db: DB,
   request: Request,
@@ -168,15 +184,22 @@ accountRoutes.put("/account/password", async (c) => {
       .prepare("DELETE FROM sessions WHERE user_id=1 AND token_hash<>?")
       .bind(currentTokenHash),
   ]);
+  c.executionCtx.waitUntil(
+    revokeChatConnections(c.env.CHAT_RUNS, currentTokenHash, true),
+  );
   return c.json({ status: "ok" });
 });
 
 accountRoutes.post("/logout", async (c) => {
   const request = c.req.raw;
+  const tokenHash = await hash(cookieToken(request));
   await c.var.db
     .prepare("DELETE FROM sessions WHERE token_hash=?")
-    .bind(await hash(cookieToken(request)))
+    .bind(tokenHash)
     .run();
+  c.executionCtx.waitUntil(
+    revokeChatConnections(c.env.CHAT_RUNS, tokenHash, false),
+  );
   return new Response(null, {
     status: 204,
     headers: { "Set-Cookie": sessionCookie("", request, true) },

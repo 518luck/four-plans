@@ -50,7 +50,7 @@ test("生产构建只在进入对应功能时加载大模块", async () => {
   assert.ok(scripts <= 20, `入口需要 ${scripts} 个脚本`);
   excludes(
     "App",
-    /\/(three|@milkdown|@rc-component\/picker|@vant\/area-data)\//,
+    /\/(three|@deepseek-ai|@milkdown|@rc-component\/picker|@vant\/area-data)\//,
   );
   excludes(
     "AiChatPage",
@@ -63,6 +63,9 @@ test("生产构建只在进入对应功能时加载大模块", async () => {
     "QuitSmokingPanel",
   ])
     excludes(page, /\/(DatePicker|DiaryMarkdownEditor)\.tsx$/);
+  excludes("AiChatPage", /\/dsh-api-session-controller\//);
+  for (const chunk of chunks.values())
+    assert.doesNotMatch(chunk.code, /window\.__ModuleLoader__/, chunk.fileName);
   excludes("HealthPage", /\/HealthReading\.tsx$/);
   excludes("DatePicker", /\/@rc-component\/picker\/\w+\/PickerPanel\//);
   excludes("SavingsPage", /\/(echarts|zrender)\//);

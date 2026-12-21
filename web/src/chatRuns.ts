@@ -44,10 +44,15 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
-export async function startRun(input: ChatInput, signal: AbortSignal) {
+export async function startRun(
+  input: ChatInput,
+  signal: AbortSignal,
+  upload?: (signal: AbortSignal) => Promise<ChatRun>,
+) {
   const body = JSON.stringify(input);
   for (let attempt = 0; ; attempt++) {
     try {
+      if (upload) return await upload(signal);
       return await request<ChatRun>(base, { method: "POST", body, signal });
     } catch (error) {
       if (

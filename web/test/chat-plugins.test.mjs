@@ -1,0 +1,359 @@
+import assert from "node:assert/strict";
+import { test, before, after } from "node:test";
+import { resolve } from "node:path";
+import { createElement, act, StrictMode, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  createSnapshotStore,
+  defineStore,
+} from "@deepseek-ai/dsh-client-store";
+import { parseHTML } from "linkedom";
+import { createServer } from "vite";
+
+let vite;
+let createChatHost, ChatSurface, ChatPlugins;
+before(async () => {
+  vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  ({ createChatHost, ChatSurface } = await vite.ssrLoadModule(
+    "/src/chatPlugins/host.tsx",
+  ));
+  ({ ChatPlugins } = await vite.ssrLoadModule(
+    "/src/chatPlugins/ChatPlugins.tsx",
+  ));
+});
+after(() => vite?.close());
+
+test("DSH 注册表随插件卸载释放插槽，再加载时无残留", async (t) => {
+  const host = createChatHost();
+  t.after(() =>
+    act(async () => {
+      await host.dispose();
+    }),
+  );
+  const { ctx } = host;
+  const name = "chat.toolbar";
+  const plugin = {
+    name: "test-action",
+    inject: ["slots"],
+    apply(c) {
+      c.slots.register({ name, id: "action", order: 1 }, () => null);
+    },
+  };
+  for (let i = 0; i < 2; i++) {
+    const extension = ctx.plugin(plugin);
+    await extension;
+    assert.equal(ctx.slots.entries(name).length, 1);
+    await extension.dispose();
+    assert.equal(ctx.slots.entries(name).length, 0);
+  }
+});
+
+function mount(t) {
+  const { window } = parseHTML(
+    "<html><body><header></header><main></main></body></html>",
+  );
+  const { document } = window;
+  Object.assign(globalThis, {
+    window,
+    document,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  });
+  const toolbar = document.querySelector("header");
+  const main = document.querySelector("main");
+  const root = createRoot(main);
+  t.after(async () => {
+    await act(() => root.unmount());
+    delete globalThis.window;
+    delete globalThis.document;
+    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+  });
+  return { root, toolbar, main };
+}
+
+test("同一会话的两个插件共享 DSH Store，重新打开会话时释放旧状态", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  const host = createChatHost();
+  t.after(() =>
+    act(async () => {
+      await host.dispose();
+    }),
+  );
+  const store = defineStore({
+    init: () => ({ count: 0 }),
+    actions: {
+      increment(state) {
+        state.count++;
+      },
+    },
+  });
+  for (const name of ["chat.toolbar", "chat.panels"]) {
+    await host.ctx.plugin({
+      name,
+      inject: ["slots"],
+      apply(ctx) {
+        ctx.slots.register(
+          { name, id: "counter", order: 1, store },
+          ({ sessionId, useStore, actions }) =>
+            createElement(
+              "button",
+              { onClick: actions.increment },
+              sessionId + useStore((state) => state.count),
+            ),
+        );
+      },
+    });
+  }
+  const value = { toolbar, view: { messages: [], files: {} } };
+  await act(() =>
+    root.render(createElement(ChatSurface, { value }, host.root)),
+  );
+  for (const id of ["a", "b", "a"]) {
+    let close;
+    await act(async () => {
+      close = host.openSession(id);
+    });
+    assert.equal(main.textContent, id + "0");
+    await act(() => toolbar.querySelector("button").click());
+    assert.equal(main.textContent, id + "1");
+    await act(async () => {
+      close();
+    });
+    assert.equal(toolbar.textContent, "");
+    assert.equal(main.textContent, "");
+  }
+});
+
+test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  let mounts = 0;
+  function Panel() {
+    const [id] = useState(() => ++mounts);
+    return createElement("aside", null, id);
+  }
+  async function show(sessionId, label) {
+    const files = {
+      toggle: createElement("button", null, label),
+      panel: () => createElement(Panel),
+    };
+    await act(async () =>
+      root.render(
+        createElement(
+          StrictMode,
+          null,
+          createElement(ChatPlugins, {
+            sessionId,
+            toolbar,
+            files,
+            messages: [],
+          }),
+        ),
+      ),
+    );
+  }
+  await show(undefined, "新聊天");
+  assert.equal(toolbar.children.length, 0);
+  await show("a", "A");
+  assert.equal(toolbar.textContent, "A");
+  const first = main.querySelector("aside");
+  assert.ok(first);
+  await show("a", "A2");
+  assert.equal(toolbar.textContent, "A2");
+  assert.equal(main.querySelector("aside"), first);
+  await show("b", "B");
+  assert.equal(toolbar.textContent, "B");
+  assert.notEqual(main.querySelector("aside"), first);
+  assert.equal(main.querySelectorAll("aside").length, 1);
+  await act(() => root.render(null));
+  assert.equal(toolbar.children.length, 0);
+  assert.equal(main.children.length, 0);
+});
+
+test("文件插件和另一个插槽共享资源，保存发布新值，最后一个持有者释放请求", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  const host = createChatHost();
+  t.after(() =>
+    act(async () => {
+      await host.dispose();
+    }),
+  );
+  const { filePlugin } = await vite.ssrLoadModule("/src/chatFiles/plugin.ts");
+  const { artifactAddress } = await vite.ssrLoadModule(
+    "/src/chatFiles/resources.ts",
+  );
+  const url = "/api/chat/artifacts/abc/" + encodeURIComponent("表格.xlsx");
+  const address = artifactAddress(url);
+  const requests = [];
+  const fetch = t.mock.method(globalThis, "fetch", async (path, init) => {
+    requests.push({ path, ...init });
+    return init.method === "PUT"
+      ? new Response(null, { status: 204 })
+      : new Response("A");
+  });
+  const files = host.ctx.plugin(filePlugin);
+  await files;
+  const source = host.ctx.resources.source(address);
+  assert.equal(source.getSnapshot().status, "loading");
+  assert.equal(fetch.mock.callCount(), 0);
+  const pin = new AbortController();
+  host.ctx.resources.pin(address, pin.signal);
+  const render = ({ useResource }) => {
+    const { value, status } = useResource(address);
+    return value ? new TextDecoder().decode(value) : status;
+  };
+  await host.ctx.plugin({
+    name: "second-reader",
+    inject: ["slots"],
+    apply(ctx) {
+      ctx.slots.register(
+        { name: "chat.toolbar", id: "reader", order: 2 },
+        render,
+      );
+    },
+  });
+  let save;
+  const value = {
+    toolbar,
+    view: {
+      messages: [],
+      files: {
+        toggle: null,
+        panel(props) {
+          save = props.saveArtifact;
+          return createElement(render, props);
+        },
+      },
+    },
+  };
+  const close = host.openSession("a");
+  await act(async () =>
+    root.render(createElement(ChatSurface, { value }, host.root)),
+  );
+  assert.equal(toolbar.textContent, "A");
+  assert.equal(main.textContent, "A");
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].path, url);
+  const bytes = new TextEncoder().encode("B").buffer;
+  await assert.rejects(
+    save("dsh-resource://chat-artifact/abc/%2Fsecret.pdf", bytes),
+    /文件地址无效/,
+  );
+  assert.equal(requests.length, 1);
+  const original = artifactAddress(
+    "/api/chat/sessions/" + "a".repeat(24) + "/originals/" + "b".repeat(16),
+  );
+  await assert.rejects(save(original, bytes));
+  await assert.rejects(save(address + "/versions/1", bytes));
+  await act(() => save(address, bytes));
+  assert.equal(requests[1].path, url);
+  assert.equal(requests[1].method, "PUT");
+  assert.equal(toolbar.textContent, "B");
+  assert.equal(main.textContent, "B");
+  fetch.mock.mockImplementation(
+    async () => new Response(null, { status: 500 }),
+  );
+  await assert.rejects(save(address, new TextEncoder().encode("C").buffer));
+  assert.equal(main.textContent, "B");
+  assert.equal(toolbar.textContent, "B");
+  await act(async () => {
+    close();
+  });
+  assert.equal(requests[0].signal.aborted, false);
+  pin.abort();
+  assert.equal(requests[0].signal.aborted, true);
+  assert.equal(source.getSnapshot().value, undefined);
+  await act(async () => {
+    await files.dispose();
+  });
+  assert.equal(source.getSnapshot().status, "none");
+});
+
+test("文件资源拒绝无效路径，保留鉴权错误，取消读取后丢弃旧响应", async (t) => {
+  const host = createChatHost();
+  t.after(() =>
+    act(async () => {
+      await host.dispose();
+    }),
+  );
+  const { filePlugin } = await vite.ssrLoadModule("/src/chatFiles/plugin.ts");
+  await host.ctx.plugin(filePlugin);
+  const { resources } = host.ctx;
+  const late = Promise.withResolvers();
+  const fetch = t.mock.method(globalThis, "fetch", async () => late.promise);
+  const bad = resources.source(
+    "dsh-resource://chat-artifact/abc/%2Fsecret.pdf",
+  );
+  const wait = (source) =>
+    new Promise((resolve) => {
+      const off = source.subscribe(() => {
+        if (source.getSnapshot().status !== "loading") resolve(off);
+      });
+    });
+  const stop = await wait(bad);
+  assert.equal(bad.getSnapshot().failure.code, "gateway/bad-request");
+  assert.equal(fetch.mock.callCount(), 0);
+  stop();
+  const source = resources.source("dsh-resource://chat-artifact/abc/test.pdf");
+  const off = source.subscribe(() => {});
+  off();
+  assert.ok(fetch.mock.calls[0].arguments[1].signal.aborted);
+  fetch.mock.mockImplementation(async () =>
+    Response.json({ error: "未登录" }, { status: 401 }),
+  );
+  const release = await wait(source);
+  late.resolve(new Response("stale"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(source.getSnapshot().failure.cause.status, 401);
+  assert.equal(source.getSnapshot().value, undefined);
+  release();
+});
+
+test("延迟进入目录的会话只持有一次，工具栏和面板共享绑定", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  const host = createChatHost();
+  t.after(() =>
+    act(async () => {
+      await host.dispose();
+    }),
+  );
+  for (const name of ["chat.toolbar", "chat.panels"]) {
+    host.ctx.slots.register(
+      { name, id: "session", order: 1 },
+      ({ sessionId, sessionBinding }) =>
+        sessionId + (sessionBinding?.session.id ?? "-"),
+    );
+  }
+  const value = { toolbar, view: { messages: [], files: {} } };
+  let close;
+  await act(async () => {
+    close = host.openSession("abc");
+    root.render(createElement(ChatSurface, { value }, host.root));
+  });
+  const list = createSnapshotStore({ byId: {} });
+  const changes = [];
+  await act(async () => {
+    host.ctx.provide("sessions", {
+      list,
+      retain(id, { source }) {
+        changes.push([id, source]);
+        return {
+          binding: { session: { id } },
+          release: () => changes.push("release"),
+        };
+      },
+    });
+  });
+  assert.equal(main.textContent, "abc-");
+  await act(async () => {
+    list.set({ byId: { abc: {} } });
+    list.set({ byId: { abc: {} } });
+  });
+  assert.equal(main.textContent, "abcabc");
+  assert.equal(toolbar.textContent, "abcabc");
+  await act(async () => {
+    close();
+  });
+  assert.deepEqual(changes, [["abc", "chatPage"], "release"]);
+});

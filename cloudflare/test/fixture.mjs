@@ -18,6 +18,17 @@ export async function applyMigration(db, sql) {
   );
   await db.batch(statements);
 }
+const workerDir = path.resolve(import.meta.dirname, "../.wrangler/test-worker");
+export const workerModules = [
+  { type: "ESModule", path: path.join(workerDir, "index.js") },
+  ...(await readdir(workerDir))
+    .filter((file) => file.endsWith(".wasm"))
+    .map((file) => ({
+      type: "CompiledWasm",
+      path: path.join(workerDir, file),
+    })),
+];
+
 export async function fixture(
   t,
   overrides = {},
@@ -25,12 +36,8 @@ export async function fixture(
 ) {
   const persist = await mkdtemp(path.join(tmpdir(), "four-plans-d1-"));
   const options = {
-    modules: true,
+    modules: workerModules,
     cf: false,
-    scriptPath: path.resolve(
-      import.meta.dirname,
-      "../.wrangler/test-worker/index.js",
-    ),
     compatibilityDate: "2026-10-01",
     compatibilityFlags: ["enable_request_signal"],
     durableObjects: { CHAT_RUNS: { className: "ChatRuns", useSQLite: true } },

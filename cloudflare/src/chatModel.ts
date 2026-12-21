@@ -1,3 +1,4 @@
+import type { PiTurn } from "./chatSessions/piTurn";
 import type { TraceRecord } from "../../shared/trajectory";
 import type { ChatTrajectory } from "./chatTrajectory";
 import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
@@ -137,6 +138,7 @@ export function createChatModel(
     return history;
   }
 
+  let turn: PiTurn | undefined;
   const summaries: (ChatTokenCounts | undefined)[] = [];
 
   async function summarize(
@@ -210,7 +212,12 @@ export function createChatModel(
       model,
       reasoningEffort,
       Boolean(onDelta),
-      trajectory?.thinking,
+      turn
+        ? (delta) => {
+            turn?.thinking(delta);
+            trajectory?.thinking(delta);
+          }
+        : trajectory?.thinking,
     );
     const timeout = AbortSignal.timeout(
       canRunSkills ? AI_CHAT_SANDBOX_TIMEOUT_MS : chatTimeout,
@@ -226,6 +233,7 @@ export function createChatModel(
         history,
         onDelta,
         trajectory,
+        turn,
         recover: async (reply) => {
           if (attemptedRecovery || !streams.overflow(reply)) return;
           attemptedRecovery = true;
@@ -304,6 +312,9 @@ export function createChatModel(
   return {
     imageInput,
     piModel: model,
+    attachTurn(observer: PiTurn | undefined) {
+      turn = observer;
+    },
     plan: limits.plan,
     inputTokens: limits.inputTokens,
     prepareHistory,

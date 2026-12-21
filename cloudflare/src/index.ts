@@ -110,6 +110,7 @@ export default {
     if (pathname !== "/api" && !pathname.startsWith("/api/"))
       return env.ASSETS.fetch(request);
     const response = await api.fetch(request, env, ctx);
+    if (response.webSocket) return response;
     if (!response.headers.has("Cache-Control")) {
       response.headers.set("Cache-Control", "no-store");
     }

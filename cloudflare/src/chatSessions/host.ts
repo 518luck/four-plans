@@ -1,0 +1,130 @@
+import { installBrowserEvents } from "./browser";
+import { installController } from "./controller";
+import { forgetWorkspaceSession, installWorkspaces } from "./workspace";
+import { installUploads } from "./uploads";
+import { Context } from "@deepseek-ai/cordis";
+import { installAgents, agentOptions } from "./agents";
+import { SessionId, buildSessionHeader } from "@deepseek-ai/dsh-session";
+import PersistedSessionData from "@deepseek-ai/dsh-session-data-persisted";
+import SessionProjections from "@deepseek-ai/dsh-session-projection";
+import SessionStore from "@deepseek-ai/dsh-session-store";
+import type { AiChatSessionSummary } from "../../../shared/contracts";
+import { installSessionQuery } from "./query";
+import { SessionDatabase } from "./persistence";
+
+// One registry per ChatRuns object. Each write owns its SessionData handle
+// only for the duration of the operation, including the final live drain.
+export async function createSessionHost(
+  storage: DurableObjectStorage,
+  database?: D1Database,
+) {
+  const ctx = new Context();
+  try {
+    const db = new SessionDatabase(ctx, storage);
+    await ctx.plugin(PersistedSessionData);
+    await ctx.plugin(SessionStore);
+    await ctx.plugin(SessionProjections);
+    const { refreshProviders, refreshDefaults } = await installAgents(
+      ctx,
+      database,
+    );
+    const { path, workspaceForNewSession } = await installWorkspaces(
+      ctx,
+      storage,
+    );
+    const uploads = await installUploads(ctx, storage);
+    const index = await installSessionQuery(ctx, storage);
+    await installController(ctx, path);
+    const notifyRemoved = installBrowserEvents(ctx);
+    async function setPinned(sessionId: string, pinned: boolean) {
+      const id = SessionId(sessionId);
+      const registry = ctx.workspaceRegistry;
+      if (!pinned) return registry.unpinSession(id);
+      // D1 may also contain direct sends without a DSH event log.
+      if (registry.archivedSessionIds.includes(id)) return;
+      if (ctx.sessions.get(id) || (await db.stat(id)))
+        await registry.pinSession(id);
+    }
+    async function openSession(
+      summary: AiChatSessionSummary,
+      signal?: AbortSignal,
+    ) {
+      const id = SessionId(summary.id);
+      const options = agentOptions(ctx, summary.providerId, summary.model);
+      // createFromData preserves the D1 creation timestamp. AgentLoop owns
+      // the writable handle from handoff through setup, rollback and disposal.
+      const stored = await db.stat(id, { signal });
+      const workspace = stored ? undefined : await workspaceForNewSession();
+      const handle = !workspace
+        ? await ctx.agents.resume({
+            resumeSessionId: id,
+            agentOptions: options,
+            signal,
+          })
+        : await ctx.agents.createFromData(
+            await ctx.sessionData.create(
+              buildSessionHeader(id, {
+                createdAt: Date.parse(summary.createdAt),
+                cwd: workspace.path,
+              }),
+              { signal },
+            ),
+            { mode: "create", agentOptions: options, signal },
+          );
+      const { agent } = handle;
+      const { session, model } = agent;
+      try {
+        // Resume preserves explicit detach/move decisions and never invents
+        // a cwd for a historical header.
+        await workspace?.attachSession(id);
+        if (summary.pinned !== undefined) await setPinned(id, summary.pinned);
+      } catch (error) {
+        await handle.dispose();
+        throw error;
+      }
+      return {
+        agent,
+        session,
+        model,
+        prepare: uploads.prepare,
+        cancel: () => ctx.sessionController.cancel({ sessionId: id }),
+        nextTurn: ctx.agents.turnBoundaryOf(session).lastTurn + 1,
+        async close() {
+          try {
+            await ctx.sessions.flush(session);
+            await storage.sync();
+          } finally {
+            await handle.dispose();
+          }
+        },
+      };
+    }
+
+    return {
+      ctx,
+      originals: uploads.originals,
+      openSession,
+      setPinned,
+      refreshProviders,
+      refreshDefaults,
+      remove(id: string) {
+        storage.transactionSync(() => {
+          db.remove(SessionId(id));
+          index.remove(id);
+          uploads.originals.remove(id);
+          uploads.io.remove(id);
+        });
+        notifyRemoved(SessionId(id));
+        return forgetWorkspaceSession(ctx, SessionId(id));
+      },
+      dispose: () => ctx.fiber.dispose(),
+    };
+  } catch (error) {
+    await ctx.fiber.dispose();
+    throw error;
+  }
+}
+
+export type OpenSession = Awaited<
+  ReturnType<Awaited<ReturnType<typeof createSessionHost>>["openSession"]>
+>;

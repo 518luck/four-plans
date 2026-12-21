@@ -1,0 +1,64 @@
+diff --git a/lib/index.js b/lib/index.js
+--- a/lib/index.js
++++ b/lib/index.js
+@@ -62,5 +62,7 @@
+ 		}
+ 		db.exec(`PRAGMA journal_mode = ${journalMode.toUpperCase()}`);
++		db.exec(`PRAGMA application_id = ${SESSION_QUERY_SQLITE_APPLICATION_ID}`);
+ 		ensurePersistentSchema(db);
++		db.exec(`PRAGMA user_version = 8`);
+ 		ensureTemporarySchema(db);
+ 		return db;
+@@ -82,5 +84,4 @@
+ }
+ function ensurePersistentSchema(db) {
+-	db.exec(`PRAGMA application_id = ${SESSION_QUERY_SQLITE_APPLICATION_ID}`);
+ 	db.exec(`
+     CREATE TABLE IF NOT EXISTS search_state (
+@@ -116,5 +117,4 @@
+     )
+   `);
+-	db.exec(`PRAGMA user_version = 8`);
+ }
+ function ensureTemporarySchema(db) {
+@@ -607,5 +607,5 @@
+ 	}
+ 	async _open() {
+-		this._db = await openSearchDatabase(this.config.path, this.config.journalMode);
++		this._db = this.openIndex ? this.openIndex(ensurePersistentSchema, ensureTemporarySchema, () => { this._globalGeneration += 1; }) : await openSearchDatabase(this.config.path, this.config.journalMode);
+ 		const state = this._db.prepare("SELECT global_generation FROM search_state WHERE singleton = 1").get();
+ 		this._globalGeneration = state.global_generation;
+@@ -679,16 +679,22 @@
+ 			let began = false;
+ 			try {
+-				db.exec("BEGIN IMMEDIATE");
+-				began = true;
+-				for (const row of persistentDeletes) this._deleteSession("persisted", row.id);
+-				for (const entry of persistentChanges) {
+-					/* v8 ignore next -- observation loads every entry whose revision differs */
+-					if (entry.loaded === void 0) throw new Error(`missing loaded revision for session "${entry.header.id}"`);
+-					this._replacePersistedSession(entry.loaded, entry.revision, nextMainGeneration);
++				const apply = () => {
++					for (const row of persistentDeletes) this._deleteSession("persisted", row.id);
++					for (const entry of persistentChanges) {
++						/* v8 ignore next -- observation loads every entry whose revision differs */
++						if (entry.loaded === void 0) throw new Error(`missing loaded revision for session "${entry.header.id}"`);
++						this._replacePersistedSession(entry.loaded, entry.revision, nextMainGeneration);
++					}
++					if (persistentChanges.length > 0 || persistentDeletes.length > 0) db.prepare("UPDATE search_state SET global_generation = ? WHERE singleton = 1").run(nextMainGeneration);
++					for (const row of liveDeletes) this._deleteSession("live", row.id);
++					for (const { entry, generation, persisted } of liveReplacements) this._replaceLiveSession(entry, generation, persisted);
++				};
++				if (db.transactionSync) db.transactionSync(apply);
++				else {
++					db.exec("BEGIN IMMEDIATE");
++					began = true;
++					apply();
++					db.exec("COMMIT");
+ 				}
+-				if (persistentChanges.length > 0 || persistentDeletes.length > 0) db.prepare("UPDATE search_state SET global_generation = ? WHERE singleton = 1").run(nextMainGeneration);
+-				for (const row of liveDeletes) this._deleteSession("live", row.id);
+-				for (const { entry, generation, persisted } of liveReplacements) this._replaceLiveSession(entry, generation, persisted);
+-				db.exec("COMMIT");
+ 			} catch (error) {
+ 				/* v8 ignore next -- a BEGIN failure has no transaction to roll back; the common wrapper still reports it. */

@@ -1,0 +1,209 @@
+:root {
+  --dsh-content-font-size-secondary: 13px;
+  --dsw-alias-bg-base: var(--background);
+  --dsw-alias-bg-layer-2: var(--surface);
+  --dsw-alias-border-l2: var(--border);
+  --dsw-alias-border-l4: var(--border);
+  --dsw-alias-brand-primary-new-colorprimary-new-color: var(--primary);
+  --dsw-alias-interactive-bg-hover: var(--surface-muted);
+  --dsw-alias-label-primary: var(--foreground);
+  --dsw-alias-label-secondary: var(--muted);
+  --dsw-alias-label-caption: var(--muted);
+  --dsw-alias-label-tertiary: var(--muted);
+  --dsw-alias-markdown-tag: var(--surface-muted);
+  --dsw-elevation-prominent: 0 6px 24px #0002;
+  --dsw-radius-lg: 12px;
+  --dsw-radius-panel: 14px;
+  --dsw-radius-md: 8px;
+  --dsw-radius-sm: 5px;
+  --dsh-dockkit-float-layer: 35;
+  --dsh-dockkit-dock-layer: 1;
+}
+.ai-chat-main:has(.chat-dock) {
+  position: relative;
+  flex-direction: row;
+}
+.ai-chat-main:has(.chat-dock) .ai-chat-stage {
+  min-width: 0;
+}
+.chat-dock {
+  display: flex;
+  flex: none;
+  min-height: 0;
+  min-width: 0;
+  width: clamp(310px, 31%, 396px);
+  background: var(--background);
+  border-inline-start: 1px solid var(--border);
+  font-size: 13px;
+}
+.chat-dock[data-open="false"] {
+  width: 0;
+  border: none;
+}
+.chat-dock[data-open="true"][data-wide="true"] {
+  width: 52%;
+}
+.ai-chat-main .chat-dock[data-full="true"][data-open="true"] {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  z-index: 5;
+}
+.chat-dock-actions {
+  display: flex;
+  gap: 2px;
+  padding-inline-end: 6px;
+}
+.chat-dock-actions button,
+.chat-summary button {
+  border-radius: 6px;
+  cursor: pointer;
+}
+.chat-dock-actions button {
+  padding: 6px;
+  color: var(--muted);
+}
+.chat-dock-actions svg,
+.chat-summary svg {
+  width: 15px;
+  height: 15px;
+  flex: none;
+}
+.chat-dock-actions button:hover,
+.chat-summary button:hover {
+  background: var(--surface-muted);
+  color: var(--foreground);
+}
+.chat-summary {
+  padding: 12px 14px;
+  font-size: 13px;
+  color: var(--foreground);
+  min-width: 0;
+}
+.chat-summary section + section {
+  margin-top: 16px;
+}
+.chat-summary h3,
+.chat-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0 0 4px;
+  padding: 0 7px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+.chat-summary button,
+.chat-summary a {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  max-width: 100%;
+  min-width: 0;
+  text-align: left;
+  padding: 6px 7px;
+}
+.chat-summary :is(button, a) > span {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.chat-summary-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+.chat-summary-row > :first-child {
+  flex: 1;
+}
+.chat-summary-row > :not(:first-child) {
+  color: var(--muted);
+}
+.chat-summary-pop {
+  width: min(344px, calc(100vw - 24px));
+  max-height: min(72dvh, var(--available-height));
+  overflow: auto;
+  padding: 0;
+  border-radius: 14px;
+  gap: 0;
+}
+.chat-summary-head {
+  padding: 10px 14px 0;
+  margin: 0;
+  font-size: 14px;
+  color: var(--foreground);
+}
+@media (max-width: 1050px) {
+  .ai-chat-main .chat-dock[data-open="true"] {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    width: 100%;
+    border: 0;
+  }
+  .chat-dock-actions button:first-child {
+    display: none;
+  }
+}
+.side-thread {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+}
+.side-origin {
+  align-self: start;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--muted);
+  cursor: pointer;
+}
+.side-log {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  padding: 2px 4px;
+  overflow-wrap: anywhere;
+}
+.side-log > p {
+  margin: 16px 0 12px auto;
+  padding: 8px 12px;
+  border-radius: 12px;
+  max-width: 87%;
+  width: fit-content;
+  background: var(--surface-muted);
+  white-space: pre-wrap;
+}
+.side-thread form {
+  padding: 10px;
+  display: flex;
+  align-items: end;
+  gap: 6px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+}
+.side-thread textarea {
+  flex: 1;
+  resize: none;
+  min-width: 0;
+  outline: none;
+}
+.side-thread form:focus-within {
+  border-color: var(--muted);
+}
+.side-log [role="alert"] {
+  color: var(--destructive);
+  padding: 8px 0;
+}
+.side-log [role="alert"] button {
+  text-decoration: underline;
+}
+
+.chat-summary .text-muted {
+  color: var(--muted);
+}
