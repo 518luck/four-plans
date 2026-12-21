@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
 import test from "node:test";
 import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { loadSsrModule } from "./ssr.mjs";
 import { diaryDaylight, diaryMoon } from "../src/diary-sky/calendar.ts";
 import {
   createGlobeProjection,
@@ -164,12 +163,7 @@ test("太阳自转时耀斑沿球面移动，高光保留色彩，转满一圈�
 });
 
 test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: DiaryDateDial } = await vite.ssrLoadModule(
+  const { default: DiaryDateDial } = await loadSsrModule(
     "/src/DiaryDateDial.tsx",
   );
   let now;
