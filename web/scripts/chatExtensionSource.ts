@@ -30,10 +30,10 @@ const title = sourceFile("chatTitle.ts");
 const compact = sourceFile("chatCompaction.ts");
 const summary = sourceFile("piSummary.ts");
 const windows = sourceFile("chatWindow.mts", "shared/");
-const pi = sourceFile(
-  "compaction.js",
-  "cloudflare/node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/",
-);
+const piDirectory =
+  "cloudflare/node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/";
+const pi = sourceFile("compaction.js", piDirectory);
+const piUtils = sourceFile("utils.js", piDirectory);
 const loop = sourceFile("agent/loop.ts");
 const model = sourceFile("chatModel.ts");
 const streams = sourceFile("chatStreams.ts");
@@ -88,6 +88,12 @@ export const chatExtensionSource = {
     pi(/^function findProjectedCutPoint/, /^    const suffix =/),
   ],
   compactSummary: [
+    piUtils(/^export const SUMMARIZATION_SYSTEM_PROMPT =/, /`;$/),
+    pi(
+      /^const SUMMARIZATION_PROMPT =/,
+      /^\$\{UPDATE_SUMMARIZATION_INSTRUCTIONS\}/,
+    ),
+    pi(/^const TURN_PREFIX_SUMMARIZATION_PROMPT =/, /`;$/),
     compact(/const summary = await runPiSummary/, /^  } catch/),
     summary(/const result = await compact\(/, /return result.summary/),
     pi(/^export async function compact\(/, /\/\/ Compute file lists/),

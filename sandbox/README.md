@@ -11,6 +11,47 @@
 - 每次任务的命令和日志均不限制条数，共用任务时限与响应大小预算。单个命令最多输出 64 KiB，取前 2,000 个字符。每次回复最多交付 8 个文件，单个最多 1 MiB，合计最多 6 MiB。主站按请求顺序匹配内容与文件名，保留原有的下载鉴权和 ZIP 功能。
 - 使用独立的 Docker 引擎。执行镜像和进程共用宿主机内核，按单用户、可信技能场景维护。定期更新宿主机、Docker 和执行镜像。
 
+## 办公技能与续改
+
+[官方技能包](../cloudflare/office/README.md)随主站发布。运行环境有变化时，按[日常更新](#日常更新)先发布京东云沙盒。旧镜像缺少 Node.js 与部分脚本依赖，旧 runner 不会写入续改所需的二进制文件。新镜像将 Node 模块放在 `/opt/office/node_modules`，运行时不安装依赖。LibreOffice 采用 Debian 标准包并以无界面模式运行。Bookworm 7.4 的 `libreoffice-calc-nogui` 在官方 `recalc.py` 运行 Basic 宏时会崩溃，单纯转换 PDF 或生成 XLSX 无法发现此问题。
+
+Worker 按模型指定的文件名和可选消息 ID 查当前会话，单独把结果编码在任务顶层的 `inputs` 中。runner 写入这些二进制文件时复用 AIO 的文件接口和重名检查。Worker 将 `keep` 和 `outputs` 合成一个返回清单，只发布后者，前者只存活到本轮结束。所有任务仍使用新容器。检查脚本验证 Node/Python 依赖，并把第一次任务的工作簿交给第二次任务修改。
+
+## 日常更新
+
+在仓库根目录运行 `make deploy-sandbox`。构建机需要 Python 3.9+、tar 和已有的 `ssh jd` 权限。仅在远端缺少对应镜像时需要支持 linux/amd64 和 OCI 目录导出的 Docker Buildx。使用 Docker Desktop 时启用 containerd 镜像存储。无需复制密钥、重启 Tunnel 或在主站 GitHub Actions 中配置 SSH。
+
+| 变化 | 本机构建 | SSH 上传 | 线上操作 |
+| --- | --- | --- | --- |
+| 无变化 | 跳过 | 无文件 | 核对版本，完整自检 |
+| runner、web、run 或自检文件 | 跳过 | 变更文件和校验清单 | 复用镜像，成套切换并自检 |
+| 镜像输入变化 | 目标标签不存在时运行 BuildKit | 缺失的压缩层、OCI 元数据和变更文件 | Docker 加载，成套切换并自检 |
+
+1. [发布工具](deploy.py)复制快照，用构建上下文的 SHA-256 标记镜像。目前只有 Dockerfile 和 .dockerignore，所有依赖在 Dockerfile 中声明。新增 COPY 输入时，同时加入 `snapshot` 的文件列表并在 .dockerignore 放行。基础镜像远端标签的漂移不会触发发布，升级时显式更改 Dockerfile 中的版本或摘要。
+2. 大型系统包在稳定的独立层中，Node 使用单独构建阶段和 [COPY --link](https://docs.docker.com/reference/dockerfile/#copy---link)，pip 与 npm 使用 [BuildKit 缓存](https://docs.docker.com/build/cache/optimize/)。PDF 依赖放在 Python 末层。变更同一层中的包仍会替换整个层，前一层变化也可能使其后继 RUN 重建。
+3. BuildKit [导出 OCI 目录](https://docs.docker.com/build/exporters/oci-docker/)，保留分层 gzip 压缩。通过专用引擎附带的 `ctr content ls -q` 只读查询 moby 命名空间，按压缩内容摘要去重。SSH 流式发送 tar，服务器校验后通过 `docker image load` 导入，复用已有层。依赖现场 Docker Engine 29 的 containerd 镜像存储和 [引擎配置](four-plans-engine.service)。升级引擎后先验证缺层导入，禁止直接写入内容存储。缺层或摘要错误会中止发布。
+4. 最终版本取决于完整镜像 ID、三个执行脚本、切换脚本、自检及官方技能包。发布锁覆盖上传、切换和自检。临时目录中复用未改动文件，校验完整版本后才运行[切换脚本](activate.sh)。先核对镜像 ID、amd64 平台和构建标签，再持有任务锁备份至 `rollback.*`，在锁内替换文件和镜像 ID。等待正在执行的任务正常结束，超时不强制终止。无变化跳过备份和切换。
+5. 释放任务锁后执行 `check.py --office deploy/vendor.json`，运行官方 Word 校验、PPT 标题提取和 PDF 表单检查，跨任务修改工作簿，用官方 Excel 技能验证公式和重算结果。核对 Tunnel、线上镜像 ID 和全部文件。只有出现 `Verified` 才算成功。切换或自检失败时重新取得任务锁，恢复原版。若是首次安装，没有可恢复的旧镜像，修复后重新发布。变更网页抓取逻辑时另做 `--web` 检查。
+
+日志中的 `CACHED` 表示 BuildKit 步骤命中。压缩耗时计入 OCI 导出，无第二次全量压缩。上传大小为交给 SSH 的 tar 字节数，含清单与填充，不含 SSH 协议开销。上传计时包含建立上传连接和等待远端解包确认。完整自检单列。失败后按下节核对服务和 `/etc/four-plans-skills/image`，与日志的 `Previous release` 比对，不手工覆盖单个脚本。
+
+### 为什么使用 SSH
+
+[Registry](https://distribution.github.io/distribution/spec/api/) 也按摘要去重，单机自建需要维护服务、鉴权和存储。[GHCR](https://docs.github.com/en/billing/concepts/product-billing/github-packages) 当前免收容器镜像存储和带宽费，但私有拉取需要凭据和稳定的跨境访问。[京东云镜像仓库](https://www.jdcloud.com/cn/products/container-registry) 可考虑用于多节点分发，需要单独确认地域、网络、配额与价格。当前只有一台主机，复用已有 SSH 和 Docker，不增加常驻服务、仓库账号和额外付费资源。
+
+### 发布实测
+
+旧流程每次都全量传输。上一版镜像压缩层合计 704.13 MiB，再压缩归档约 702 MiB，单上传约 410 秒，冷构建加发布约 15 分钟。以下为同一京东云实例的单次记录，包含 SSH 往返和校验。耗时单位为秒，网络和缓存状态会影响结果。
+
+| 场景 | 构建 | 分层压缩及导出 | 上传量 | 上传 | 加载 | 自检 | 总计 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 首次从旧版升级，已预构建 | 2.20 | 6.20 | 640.36 MiB | 390.98 | 33.87 | 19.43 | 459.18 |
+| 仅 run.sh 注释和 check.py 自检增强 | 跳过 | 跳过 | 20 KiB | 0.52 | 跳过 | 19.02 | 20.37 |
+| 无变更 | 跳过 | 跳过 | 0 B | 跳过 | 跳过 | 18.39 | 19.50 |
+| 仅 pypdf 从 6.12.0 升到 6.12.1 | 8.90 | 6.67 | 17.50 MiB | 11.35 | 3.30 | 19.18 | 50.06 |
+
+首次重排系统层的预构建另耗 432.09 秒，含压缩导出 24.3 秒。线上首次升级复用 4/11 层。空缓存场景在本机隔离目录按 0/11 层命中测试，全量 tar 约 683.55 MiB，实际载入本地 Docker 并启动断网容器，未清空线上缓存。依赖更新复用 9/11 层共 665.30 MiB，变化的两层为 PDF 依赖和 99 字节的工作目录层。最终镜像压缩层合计 682.78 MiB。可运行 `python3 -B -m unittest sandbox.test_deploy` 复查传输范围。
+
 ## 检查当前实例
 
 在京东云上运行以下命令。三个服务均应为 active，Tunnel 就绪检查应返回 200。首次运行或更新后，在空闲时从仓库根目录执行 `ssh jd python3 - < sandbox/check.py`，验证错误密钥、AIO 健康检查、断网、文件隔离、技能脚本、命令转义、输出上限和四种办公文件。执行 `ssh jd python3 - --web < sandbox/check.py` 还会抓取中国政府网，检查实际截图、页面内容和执行容器没有抓取套接字。
@@ -62,28 +103,11 @@ systemctl daemon-reload
 systemctl enable --now four-plans-engine four-plans-tunnel
 ```
 
-后续更新时在同一文件系统准备完整的 `aio/` 与 `run.sh`，取得 `/run/four-plans-skills/run.lock` 的排他锁后再替换。保留上一版，释放锁后运行自检。若失败，在空闲时恢复原目录和脚本。只换执行组件不用重启服务。
+### 首次安装镜像
 
-镜像复用仓库的 [Dockerfile](../cloudflare/Dockerfile)。在有 Docker 的构建机上从仓库根目录执行，或导出已有的同一版本 linux/amd64 镜像。构建机通过 SSH 传递归档，服务器不需要访问 Docker Hub。
+以下步骤只在尚未安装沙盒时使用。已有服务统一走[日常更新](#日常更新)。
 
-```sh
-docker buildx build --platform linux/amd64 --load -t four-plans-skills:office cloudflare
-docker image save four-plans-skills:office | zstd -o office.tar.zst
-shasum -a 256 office.tar.zst > office.tar.zst.sha256
-```
-
-将两个文件传到服务器的私有临时目录。执行下面的命令，使用实际载入的镜像标签，按完整 ID 固定版本。更新时记录原 ID，空闲时切换。有问题时把原 ID 写回 `image`。
-
-```sh
-set -eu
-sha256sum -c office.tar.zst.sha256
-export PATH=/opt/four-plans-skills/docker:$PATH
-export DOCKER_HOST=unix:///run/four-plans-engine/docker.sock
-zstd -dc office.tar.zst | docker image load
-id=$(docker image inspect --format '{{.Id}}' four-plans-skills:office)
-printf '%s\n' "$id" > /etc/four-plans-skills/image
-systemctl enable --now four-plans-skills
-```
+完成上面的引擎、执行组件、鉴权和 Tunnel 配置后，在京东云上执行 `systemctl enable --now four-plans-skills`，先不要接入业务流量。在构建机仓库根目录执行 `make deploy-sandbox`。空引擎会接收所有层。确认 `Verified` 和四种文件自检通过后再绑定私有 Worker。
 
 ### 发布私有 Worker
 

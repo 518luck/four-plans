@@ -30,6 +30,7 @@ async function setup(
   {
     frontmatter = "",
     install = true,
+    contextWindow = 128_000,
     service,
     usage,
     instructions = "写成稿后校验。",
@@ -40,7 +41,10 @@ async function setup(
     serviceBindings: { SKILL_SANDBOX: service ?? runJob },
     outboundService: async (req) => {
       const body = await req.json();
-      const call = steps[requests.length];
+      const call =
+        typeof steps === "function"
+          ? steps(body, requests)
+          : steps[requests.length];
       requests.push(body);
       return completion("已完成", body, call ? [call] : [], usage);
     },
@@ -55,7 +59,13 @@ async function setup(
     apiKey: "fixture-key",
     baseUrl: "https://chat.local.test",
     defaultModel: model,
-    models: [{ id: model, contextWindow: 128_000, maxOutputTokens: 65_536 }],
+    models: [
+      {
+        id: model,
+        contextWindow,
+        maxOutputTokens: Math.min(65_536, contextWindow - 2048),
+      },
+    ],
   });
   assert.equal(provider.status, 200);
   if (install) {
@@ -202,7 +212,11 @@ test("without installed skills a standalone job can generate and convert files, 
   );
   const names = requests[0].tools.map((t) => t.function.name);
   assert.ok(names.includes("run_skill"));
-  assert.ok(!names.includes("load_skill"));
+  assert.ok(names.includes("load_skill"));
+  assert.doesNotMatch(
+    JSON.stringify(requests[0]),
+    /scripts\/office|Creating with pptxgenjs/,
+  );
   assert.ok(
     requests[1].messages.at(-1).content.includes(JSON.stringify(commands)),
   );
@@ -488,4 +502,173 @@ test("替换交付文件按同一条回复的新总量限制 6 MB，超限保留
     .bind(id)
     .run();
   assert.equal((await f.send("PUT", path, bytes)).status, 204);
+});
+
+test("内置官方技能按需加载原包，包含校验资源和许可证", async (t) => {
+  const sizes = { docx: 61, pptx: 58, xlsx: 53, pdf: 12 };
+  const steps = Object.keys(sizes).flatMap((ext) => [
+    { name: "load_skill", args: { name: "office-" + ext } },
+    {
+      name: "run_skill",
+      args: { name: "office-" + ext, commands: [["true"]], outputs: [] },
+    },
+  ]);
+  const seen = [];
+  const { requests } = await setup(t, steps, {
+    install: false,
+    service: async (req) => {
+      const { pack, job } = await req.json();
+      const ext = job.name.slice(7);
+      seen.push([ext, pack.files.length + 1]);
+      assert.ok(pack.markdown.includes("name: " + ext));
+      assert.match(
+        atob(pack.files.find((f) => f.path === "LICENSE.txt").base64),
+        /Apache License/,
+      );
+      if (ext !== "pdf")
+        assert.ok(pack.files.some((f) => f.path.endsWith("wml.xsd")));
+      return Response.json({ files: [], log: ["OK"] });
+    },
+  });
+  const initial = JSON.stringify(requests[0]);
+  for (const ext of Object.keys(sizes))
+    assert.ok(initial.includes("office-" + ext));
+  assert.doesNotMatch(initial, /scripts\/office|Verify the output|\.xsd/);
+  assert.match(requests[1].messages.at(-1).content, /Verify the output/);
+  assert.deepEqual(seen, Object.entries(sizes));
+  assert.match(requests.at(-1).messages.at(-1).content, /OK/);
+});
+
+test("较小窗口只读 PPT 所需章节", async (t) => {
+  const steps = [{ name: "load_skill", args: { name: "office-pptx" } }];
+  const { f, requests, session } = await setup(t, steps, {
+    contextWindow: 16384,
+    install: false,
+  });
+  const text = requests[1].messages.at(-1).content;
+  assert.match(text, /offset=\d+/);
+  const offset = Number(text.match(/(\d+) QA \(Required\)/)[1]);
+  steps[requests.length] = {
+    name: "load_skill",
+    args: { name: "office-pptx", offset },
+  };
+  const res = await f.send("POST", "/api/chat/send", {
+    content: "看质检章节",
+    sessionId: session.id,
+  });
+  assert.equal(res.status, 200, await res.clone().text());
+  assert.match(requests.at(-1).messages.at(-1).content, /## QA \(Required\)/);
+});
+
+test("本轮保留中间文件、交付后可续改，跨轮读手改新版本并隔离会话", async (t) => {
+  const name = "预算.xlsx";
+  const job = (args) => ({
+    name: "run_skill",
+    args: { commands: [["python3", "edit.py"]], outputs: [], ...args },
+  });
+  const steps = [
+    job({ keep: ["draft.xlsx"] }),
+    job({ inputs: [{ name: "draft.xlsx" }], outputs: [name] }),
+    job({ inputs: [{ name }], outputs: [name] }),
+  ];
+  const calls = [];
+  const { f, requests, session, assistantMessage } = await setup(t, steps, {
+    install: false,
+    service: async (req) => {
+      const { inputs, job } = await req.json();
+      calls.push(inputs);
+      return Response.json({
+        files: job.outputs.map(() => btoa("version" + calls.length)),
+        log: ["OK"],
+      });
+    },
+  });
+  assert.equal(calls.length, 3);
+  assert.deepEqual(calls[1], [
+    { name: "draft.xlsx", base64: btoa("version1") },
+  ]);
+  assert.deepEqual(calls[2], [{ name, base64: btoa("version2") }]);
+  assert.doesNotMatch(assistantMessage.content, /draft/);
+  const path = "/api/chat/artifacts/" + assistantMessage.id + "/";
+  assert.equal((await f.send("GET", path + "draft.xlsx")).status, 404);
+  const file = path + encodeURIComponent(name);
+  assert.equal(await (await f.send("GET", file)).text(), "version3");
+  const updated = zipSync({
+    "[Content_Types].xml": Buffer.from("<Types/>"),
+    "xl/workbook.xml": Buffer.from("<root>编辑后</root>"),
+  });
+  assert.equal((await f.send("PUT", file, updated)).status, 204);
+  async function more(sessionId, ref) {
+    steps[requests.length] = job({ inputs: [ref], outputs: [name] });
+    const r = await f.send("POST", "/api/chat/send", {
+      content: "读取最新版",
+      sessionId,
+      providerId: "fixture",
+      model: "fixture-model",
+      includeContext: false,
+    });
+    assert.equal(r.status, 200, await r.clone().text());
+  }
+  await more(session.id, { name });
+  assert.deepEqual(calls[3], [
+    { name, base64: Buffer.from(updated).toString("base64") },
+  ]);
+  assert.ok(JSON.stringify(requests.at(-2)).includes(assistantMessage.id));
+  assert.deepEqual(
+    new Uint8Array(await (await f.send("GET", file)).arrayBuffer()),
+    updated,
+  );
+  await more(undefined, { name, messageId: assistantMessage.id });
+  assert.equal(calls.length, 4);
+  assert.match(requests.at(-1).messages.at(-1).content, /当前会话找不到/);
+});
+
+test("8K 连续翻阅 PPT 技能时可保留最新页与工具配对", async (t) => {
+  const pages = [];
+  const { requests } = await setup(
+    t,
+    (body, prev) => {
+      const last = body.messages.at(-1).content;
+      const offset = Number(last.match(/offset=(\d+)/)?.[1]);
+      if (prev.length) pages.push(last);
+      if (prev.length && !offset) return;
+      return {
+        name: "load_skill",
+        args: { name: "office-pptx", offset: offset || 0 },
+      };
+    },
+    { contextWindow: 8192, install: false },
+  );
+  assert.ok(pages.length >= 3);
+  assert.match(pages.at(-1), /## Dependencies|pdftoppm/);
+  assert.ok(
+    requests
+      .at(-1)
+      .messages.some((m) => m.role === "user" && m.content === "交付文件"),
+  );
+  assert.ok(
+    requests
+      .at(-1)
+      .messages.some((m) => m.role === "tool" && m.content.includes("已收起")),
+  );
+});
+
+test("仅保留的渲染图返回视觉模型且不会发布下载链接", async (t) => {
+  const png =
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lBwAAAAASUVORK5CYII=";
+  const { assistantMessage, requests } = await setup(
+    t,
+    [
+      {
+        name: "run_skill",
+        args: { keep: ["view.png"], outputs: [], commands: [["render"]] },
+      },
+    ],
+    {
+      install: false,
+      service: () => Response.json({ log: ["render"], files: [png] }),
+    },
+  );
+  assert.ok(JSON.stringify(requests[1].messages).includes(png));
+  assert.doesNotMatch(assistantMessage.content, /artifacts/);
 });

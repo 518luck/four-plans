@@ -110,3 +110,39 @@ export async function updateArtifact(
     throw new HttpError(413, "每条回复的文件合计不能超过 6 MB");
   }
 }
+
+const sessionFiles = `FROM ai_chat_artifacts a
+ JOIN ai_chat_messages m ON m.id=a.message_id
+ JOIN ai_chat_sessions s ON s.id=m.session_id
+ WHERE s.user_id=1 AND m.session_id=? AND m.role='assistant'`;
+const newestFirst = "ORDER BY m.created_at DESC, m.rowid DESC, a.name";
+
+export async function recentArtifacts(db: DB, sessionId: string) {
+  const { results } = await db
+    .prepare(
+      `SELECT a.name, a.message_id AS messageId ${sessionFiles} ${newestFirst} LIMIT 8`,
+    )
+    .bind(sessionId)
+    .all<{ name: string; messageId: string }>();
+  return results;
+}
+
+// Fetch at tool execution time, so a manual save since the last turn is visible.
+export async function artifactInput(
+  db: DB,
+  sessionId: string | undefined,
+  name: string,
+  messageId?: string,
+) {
+  const file =
+    sessionId &&
+    (await db
+      .prepare(
+        `SELECT a.data ${sessionFiles} AND a.name=? AND (? IS NULL OR a.message_id=?)
+     ${newestFirst} LIMIT 1`,
+      )
+      .bind(sessionId, name, messageId ?? null, messageId ?? null)
+      .first<{ data: number[] }>());
+  if (!file) throw Error("当前会话找不到交付文件：" + name);
+  return new Uint8Array(file.data);
+}

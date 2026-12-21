@@ -28,6 +28,8 @@
 
 ## 自动提交与部署
 
+京东云沙盒统一用 `make deploy-sandbox` 成套发布，无需再次提醒。修改 `cloudflare/Dockerfile`、镜像依赖、`sandbox/{runner.py,web.py,run.sh,activate.sh,deploy.py,check.py}` 或官方办公技能包后，运行 `python3 -B -m unittest sandbox.test_deploy` 和相关检查，主站发布前在有 `ssh jd` 权限的构建机上发布。增加镜像输入时同步更新 `sandbox/deploy.py` 的构建上下文与 `cloudflare/.dockerignore`。脚本改动复用镜像，镜像改动只传缺层，不在京东云构建。按[沙盒发布说明](sandbox/README.md#日常更新)确认完整自检、官方 Excel 重算及 `Verified`，记录版本、传输量和分段耗时。失败时核实回滚结果，不单独覆盖线上脚本或镜像。
+
 除非用户另有要求，本地按[分级测试](docs/code-standards.md#分级测试)验证本次改动及其影响范围。数据库迁移按实际影响分级，低风险且范围明确时，验证迁移和受影响的读写路径。涉及登录、权限、核心架构、高风险迁移或影响范围不明时，执行本地全量回归。验证后有新改动，只重跑受影响的检查。
 
 本地必需检查通过后，自动提交本次任务的改动并推送到 `origin/main`。推送成功后报告提交号并结束任务。云端测试、生产部署和线上验证由 [Cloudflare 工作流](.github/workflows/cloudflare.yml) 自动执行。除非用户明确要求，否则不等待或监控 GitHub Actions。

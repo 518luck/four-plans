@@ -2,6 +2,8 @@
 # webhook writes a unique request file on /run and deletes it after this call.
 set -eu
 unset JOB_KEY
+# activate.sh uses this lock to switch the image and scripts together.
+# Hold it through both containers and cleanup, including the capture phase.
 exec 9>run.lock
 if ! flock -n 9; then
   echo '{"log":[],"error":"技能沙盒正在执行其他任务，请稍后重试"}'

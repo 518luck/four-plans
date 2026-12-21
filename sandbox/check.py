@@ -10,10 +10,10 @@ import urllib.request
 import zipfile
 
 
-def run(job, key, pack=None):
+def run(job, key, pack=None, inputs=None):
     request = urllib.request.Request(
         "http://127.0.0.1:18379/hooks/run",
-        data=json.dumps({"pack": pack, "job": job}).encode(),
+        data=json.dumps({"pack": pack, "job": job, "inputs": inputs or []}).encode(),
         headers={"Content-Type": "application/json", "Authorization": "Bearer " + key},
     )
     with urllib.request.urlopen(request, timeout=100) as response:
@@ -34,6 +34,7 @@ import json
 import urllib.request
 from pathlib import Path
 from docx import Document
+from docx.oxml.ns import qn
 from pptx import Presentation
 from openpyxl import Workbook
 with urllib.request.urlopen("http://127.0.0.1:18091/health") as response:
@@ -50,10 +51,12 @@ assert not {'JOB_KEY', 'DOCKER_HOST', 'SKILL_JOB'} & os.environ.keys()
 assert Path('SKILL.md').is_file()
 assert Path('assets/input.txt').read_text() == '测试'
 doc = Document()
+# The stock python-docx template lacks the required zoom percentage.
+doc.settings.element.find(qn("w:zoom")).set(qn("w:percent"), "100")
 doc.add_paragraph(Path('标题.txt').read_text())
 doc.save('a.docx')
 slides = Presentation()
-slides.slides.add_slide(slides.slide_layouts[0])
+slides.slides.add_slide(slides.slide_layouts[0]).shapes.title.text = "Sandbox slides"
 slides.save('b.pptx')
 book = Workbook()
 book.active['A1'] = '=1+2'
@@ -66,13 +69,42 @@ pack = {
         for path, data in [("scripts/test.py", script), ("assets/input.txt", "测试")]
     ],
 }
+official_checks = []
+workbook_pack = None
+verify = []
+if "--office" in sys.argv:
+    archives = json.loads(Path(sys.argv[sys.argv.index("--office") + 1]).read_text())
+    for kind in ("docx", "pptx", "pdf", "xlsx"):
+        with zipfile.ZipFile(io.BytesIO(base64.b64decode(archives["office-" + kind]))) as skill:
+            prefix = "" if kind == "xlsx" else kind + "/"
+            resources = [
+                {"path": prefix + name, "base64": base64.b64encode(skill.read(name)).decode()}
+                for name in skill.namelist() if name != "SKILL.md" and not name.endswith("/")
+            ]
+            if kind == "xlsx":
+                workbook_pack = {"markdown": skill.read("SKILL.md").decode(), "files": resources}
+            else:
+                pack["files"].extend(resources)
+    official_checks = [
+        ["python3", "docx/scripts/office/validate.py", "a.docx"],
+        ["python3", "pptx/scripts/slide_text.py", "b.pptx"],
+        ["python3", "pdf/scripts/check_fillable_fields.py", "a.pdf"],
+    ]
+    verify = [
+        ["python3", "scripts/recalc.py", "c.xlsx"],
+        ["python3", "-c", "from openpyxl import load_workbook; "
+         "assert load_workbook('c.xlsx',data_only=True).active['A1'].value == 5"],
+    ]
 result = run(
     {
         "files": [{"name": "标题.txt", "content": "四格计划"}],
         "commands": [
+            ["node", "-e", "for(const n of ['docx','pptxgenjs','jszip','sharp']) require(n)"],
+            ["python3", "-c", "import defusedxml, lxml, pdf2image, pypdf, pdfplumber, pandas, markitdown"],
             ["python3", "scripts/test.py"],
             ["libreoffice", "--headless", "--convert-to", "pdf", "a.docx"],
             ["pdfinfo", "a.pdf"],
+            *official_checks,
         ],
         "outputs": ["a.docx", "b.pptx", "c.xlsx", "a.pdf"],
     },
@@ -89,6 +121,27 @@ for data, entry in [
     with zipfile.ZipFile(io.BytesIO(data)) as archive:
         assert entry in archive.namelist() and archive.testzip() is None
 assert pdf.startswith(b"%PDF-")
+if official_checks:
+    assert "Sandbox slides" in result["log"][-2]
+    assert "does not have fillable form fields" in result["log"][-1]
+    print("PASS: official Word validation, PowerPoint text extraction and PDF field check")
+edited = run(
+    {
+        "commands": [["python3", "-c",
+            "from openpyxl import load_workbook; w=load_workbook('c.xlsx'); "
+            "assert w.active['A1'].value == '=1+2'; "
+            "w.active['A1']='=2+3'; w.save('c.xlsx')"], *verify],
+        "outputs": ["c.xlsx"],
+    },
+    key,
+    pack=workbook_pack,
+    inputs=[{"name": "c.xlsx", "base64": result["files"][2]}],
+)
+assert "error" not in edited, edited.get("error")
+with zipfile.ZipFile(io.BytesIO(base64.b64decode(edited["files"][0]))) as archive:
+    assert b"<f>2+3</f>" in archive.read("xl/worksheets/sheet1.xml")
+if workbook_pack:
+    print("PASS: official Excel skill recalculated the edited workbook")
 missing = run({"outputs": ["a.docx"]}, key)
 assert "No such file" in missing.get("error", ""), missing.get("error")
 failed = run({"commands": [["bash", "-c", "exit 7"]], "outputs": []}, key)

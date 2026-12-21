@@ -63,6 +63,12 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
     code(compactSummary),
     /previousSummary[\s\S]*await compact\([\s\S]*model\.summarize[\s\S]*function compact\([\s\S]*<previous-summary>[\s\S]*compacted_through/,
   );
+  const prompts = code(compactSummary);
+  assert.equal(prompts.match(/^## Critical Context$/gm)?.length, 2);
+  assert.match(
+    prompts,
+    /## Original Request[\s\S]*## Context Needed to Continue/,
+  );
   for (const step of [compactTrigger, compactRetention, compactSummary]) {
     assert.ok(
       step.some(({ file }) =>
@@ -131,6 +137,48 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
       file,
     );
   }
+});
+
+test("上下文压缩原理直接展示六节摘要和三个进度子项，提供更新和拆分模板", async (t) => {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: Principle } = await vite.ssrLoadModule(
+    "/src/ChatExtensionPrinciple.tsx",
+  );
+  const { document } = parseHTML(
+    renderToStaticMarkup(
+      createElement(Principle, {
+        activeModel: {},
+        extension: {
+          name: "compact_context",
+          defaults: { reserveTokens: 16384, keepRecentTokens: 20000 },
+        },
+      }),
+    ),
+  );
+  const list = document.querySelector(
+    '[role="tablist"][aria-label="结构化摘要模板"]',
+  );
+  assert.deepEqual(
+    Array.from(list.querySelectorAll('[role="tab"]'), (tab) => tab.textContent),
+    ["首次生成", "增量更新", "单轮拆分"],
+  );
+  const template = document.querySelector('[role="tabpanel"] pre').textContent;
+  assert.deepEqual(template.match(/^#{2,3} .+$/gm), [
+    "## 目标",
+    "## 约束与偏好",
+    "## 当前进度",
+    "### 已完成",
+    "### 进行中",
+    "### 遇到的阻碍",
+    "## 关键决策",
+    "## 下一步计划",
+    "## 关键上下文",
+  ]);
+  assert.match(template, /- \[x\][\s\S]*- \[ \]/);
 });
 
 test("catalog search matches any visible field and ignores case and surrounding spaces", () => {

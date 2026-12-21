@@ -1,3 +1,4 @@
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { compactionPlan, modelWindow } from "../../shared/chatWindow.mts";
 import type {
   AiChatTool,
@@ -243,6 +244,109 @@ export function CompactionWindow({ activeModel, defaults }: WindowProps) {
   );
 }
 
+const summaryTemplates = [
+  {
+    id: "initial",
+    label: "首次生成",
+    description:
+      "第一次压缩时，模型从较早的对话中提取六类信息，供后续对话使用。",
+    markdown: `## 目标
+[用户想完成什么？有多个目标时逐项列出]
+
+## 约束与偏好
+- [用户明确提出的限制、偏好或要求，未提及时填「无」]
+
+## 当前进度
+### 已完成
+- [x] [已完成的任务或修改]
+### 进行中
+- [ ] [正在做的事]
+### 遇到的阻碍
+- [阻止任务继续推进的问题]
+
+## 关键决策
+- **[决定]**（[简要理由]）
+
+## 下一步计划
+1. [按执行顺序列出后续行动]
+
+## 关键上下文
+- [继续任务需要的数据、示例或参考资料，没有则填「无」]`,
+  },
+  {
+    id: "update",
+    label: "增量更新",
+    description:
+      "再次压缩时，模型把新进展合并进旧摘要，输出完整的六节内容。例如，任务完成后会从「进行中」移到「已完成」。",
+    markdown: `## 目标
+[保留原有目标，补充新增目标]
+
+## 约束与偏好
+- [保留仍适用的要求，补充新发现的限制和偏好]
+
+## 当前进度
+### 已完成
+- [x] [保留之前完成的事项，加入本次完成的事项]
+### 进行中
+- [ ] [更新仍在进行的任务]
+### 遇到的阻碍
+- [列出当前阻碍，移除已解决的问题]
+
+## 关键决策
+- **[决定]**（[简要理由]，保留先前决定并补充新决定）
+
+## 下一步计划
+1. [根据最新进度重新安排后续行动]
+
+## 关键上下文
+- [保留重要资料，补充新信息，移除不再相关的内容]`,
+  },
+  {
+    id: "split",
+    label: "单轮拆分",
+    description:
+      "如果切分点落在同一轮问答中间，Pi 会把这轮的前半段单独概括，附在历史摘要后。模型只总结已看到的内容，后半段保留原文。",
+    markdown: `## 原始请求
+[用户在这一轮提出了什么请求？]
+
+## 已有进展
+- [前半段已经做出的关键决定和完成的工作]
+
+## 继续所需的上下文
+- [理解后半段需要哪些信息？不要推测后续消息]`,
+  },
+];
+
+function SummaryTemplates() {
+  return (
+    <Tabs defaultValue="initial" className="my-2 min-w-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h4 className="font-semibold">结构化摘要模板</h4>
+        <TabsList aria-label="结构化摘要模板">
+          {summaryTemplates.map(({ id, label }) => (
+            <TabsTrigger key={id} value={id} className="text-xs">
+              {label}
+            </TabsTrigger>
+          ))}
+        </TabsList>
+      </div>
+      {summaryTemplates.map(({ id, description, markdown }) => (
+        <TabsContent key={id} value={id}>
+          <p>{description}</p>
+          <figure className="mt-2 rounded-lg bg-muted p-3">
+            <figcaption className="mb-2 text-xs text-muted-foreground">
+              Markdown · 中文对照
+            </figcaption>
+            <pre className="text-sm leading-5 wrap-anywhere whitespace-pre-wrap">
+              <code>{markdown}</code>
+            </pre>
+          </figure>
+        </TabsContent>
+      ))}
+    </Tabs>
+  );
+}
+
 function CompactionSteps({ activeModel, defaults }: WindowProps) {
   return (
     <>
@@ -280,17 +384,22 @@ function CompactionSteps({ activeModel, defaults }: WindowProps) {
       <Step
         step="compactSummary"
         title="3. 怎样更新摘要？"
-        guide="compact 负责组织摘要请求。项目把 Pi 生成的提示词交给当前聊天模型，用 checkpoint 记录已压缩到哪条消息。"
+        guide="对照 Pi 的英文模板，查看 generateSummaryWithUsage 如何根据 previousSummary 选择首次生成或增量更新。单轮拆分时，compact 还会追加前半轮的摘要。项目用 checkpoint 记录已压缩到哪条消息。"
       >
         <p>
-          Pi 把较早消息放进 <code>&lt;conversation&gt;</code>，已有的摘要放进{" "}
-          <code>&lt;previous-summary&gt;</code>
-          ，请当前模型更新目标、约束、进展、决定和下一步。摘要请求本身也会消耗
-          Token。
+          Pi 把待压缩的消息放进 <code>&lt;conversation&gt;</code>
+          ，有旧摘要时再用 <code>&lt;previous-summary&gt;</code>{" "}
+          附上。当前聊天模型按提示词中的 Markdown
+          模板输出摘要，程序把它保存为文本。
+        </p>
+        <SummaryTemplates />
+        <p>
+          Pi
+          要求保留文件路径、函数名和报错原文。四格计划还要求用简洁中文区分用户陈述和助手建议，并以用户最新的更正为准。点「源码」可查看英文模板和项目追加的提示词。
         </p>
         <p>
-          如果一次装不下，系统分批调用
-          Pi。新摘要和进度随本轮回答一起保存，原文仍可查看。摘要失败时沿用旧进度。若模型在输出正文前报告超限，且还有历史可压缩，应急压缩成功后只重试一次。
+          如果一次装不下，系统分批调用 Pi，每批都会额外消耗
+          Token。新摘要和进度随本轮回答一起保存，原文仍可查看。摘要失败时沿用旧进度。若模型在输出正文前报告超限，且还有历史可压缩，应急压缩成功后只重试一次。
         </p>
       </Step>
       <p className="text-xs text-muted-foreground">

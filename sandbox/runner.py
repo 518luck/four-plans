@@ -111,6 +111,9 @@ def execute(request, log):
                 relative(file["path"], nested=True),
                 file["base64"], "base64",
             )
+    # The Worker resolves these bytes from the current turn or session only.
+    for file in request.get("inputs", []):
+        write(relative(file["name"]), file["base64"], "base64")
     for file in job.get("files", []):
         if file["name"] == "SKILL.md":
             raise ValueError("文件重名：SKILL.md")

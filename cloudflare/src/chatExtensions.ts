@@ -93,7 +93,7 @@ export function chatExtensions(
       prepareFileTools(db, sessionId, files, tools, inputBudget, imageInput),
     );
   sources.push(({ inputBudget }) =>
-    prepareChatSkills(db, inputBudget, imageInput, skillExecution),
+    prepareChatSkills(db, inputBudget, imageInput, skillExecution, sessionId),
   );
   if (includeContext) sources.push(() => prepareBuiltInTools(db, now, tools));
   const enabled = (name: string) =>

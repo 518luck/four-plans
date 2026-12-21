@@ -37,7 +37,7 @@ pnpm --dir cloudflare exec wrangler whoami
 
 [部署脚本](../cloudflare/package.json)和 CI 使用 `--env production`。修改 D1、浏览器或变量时同步核对顶层和生产配置。用 `pnpm --dir cloudflare run pretest` 检查生产绑定。
 
-私有 Worker 和京东云服务单独维护。首次部署、密钥轮换、更新执行镜像和故障排查见[沙盒运维说明](../sandbox/README.md)。应用的 GitHub Actions 沿用 Workers 脚本和 D1 编辑权限。私网绑定权限和任务密钥只在部署私有 Worker 时需要。
+京东云沙盒运行环境有改动时，主站发布前在有京东云 SSH 权限的构建机执行 `make deploy-sandbox`。脚本更新复用服务器镜像。镜像输入变化时在本机构建，按 SHA-256 经 SSH 补齐缺少的 OCI 层。镜像和脚本按同一版本切换，每次都执行完整自检，切换或自检失败恢复上一版。首次部署、日常更新、密钥轮换和故障排查见[沙盒运维说明](../sandbox/README.md)。应用的 GitHub Actions 沿用 Workers 脚本和 D1 编辑权限。私网绑定权限和任务密钥只在部署私有 Worker 时需要。
 
 ## 一次性 Docker 资源
 

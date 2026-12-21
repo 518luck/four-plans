@@ -98,12 +98,21 @@ export function prepareContext(
   ) => {
     if (messages.at(-1)?.role !== "toolResult") return messages;
     let remaining = room;
+    const priorPages: number[] = [];
     for (
       let i = messages.length - 1;
       i >= 0 && messages[i].role !== "user";
       i--
     ) {
       const message = messages[i];
+      if (
+        i < messages.length - 1 &&
+        message.role === "toolResult" &&
+        message.toolName === "load_skill" &&
+        !message.isError &&
+        message.content.every((block) => block.type === "text")
+      )
+        priorPages.push(i);
       if (
         message.role === "toolResult" &&
         message.content.some((block) => block.type === "image")
@@ -112,7 +121,30 @@ export function prepareContext(
       } else if ("content" in message)
         remaining -= messageTokens(JSON.stringify(message.content));
     }
-    const fit = fitHistory(history, remaining);
+    // Pi retains the complete transcript. Only compact earlier skill reads in
+    // this request, preserving tool call/result pairs and the newest page.
+    let fit = fitHistory(history, remaining);
+    if (fit.remaining < 0 && priorPages.length) {
+      messages = messages.slice();
+      for (const index of priorPages.reverse()) {
+        const item = messages[index];
+        if (item.role !== "toolResult") continue;
+        const content = [
+          {
+            type: "text" as const,
+            text: "已收起较早的技能内容，按需用 offset 读取。",
+          },
+        ];
+        const saved =
+          messageTokens(JSON.stringify(item.content)) -
+          messageTokens(JSON.stringify(content));
+        if (saved <= 0) continue;
+        messages[index] = { ...item, content };
+        remaining += saved;
+        fit = fitHistory(history, remaining);
+        if (fit.remaining >= 0) break;
+      }
+    }
     if (fit.remaining < 0)
       throw new AgentError(
         "工具返回的内容超出模型的输入上限，请缩小查询范围或换用更大窗口的模型",
