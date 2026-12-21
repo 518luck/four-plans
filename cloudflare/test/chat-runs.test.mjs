@@ -1,4 +1,5 @@
 import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 import { ChatRuns } from "../.wrangler/test-worker/index.js";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -234,6 +235,7 @@ test(
     release();
     assert.equal(halted.state, "interrupted");
     assert.equal(halted.reply, "前半段");
+    assert.equal(halted.error, "后台任务中断，生成未完成");
     assert.equal(
       (await json(f, "POST", runs, start(a))).session.id,
       job.session.id,
@@ -241,9 +243,12 @@ test(
     assert.equal(calls(), 2);
   },
 );
+// workerd uses its own clock. The long run covers two 70s cleanup cycles
+// without slowing down the default suite.
+const idleMs = process.env.TEST_CHAT_IDLE === "1" ? 150_000 : 0;
 test(
   "沙盒后台生成时可另聊，断开后回放工具进度，完成的文件可下载并通过历史重新打开",
-  { timeout: 15000 },
+  { timeout: 15000 + idleMs },
   async (t) => {
     const entered = Promise.withResolvers(),
       release = Promise.withResolvers();
@@ -303,6 +308,7 @@ test(
     }
     await json(f, "POST", runs, start(b));
     await frames(f, b);
+    if (idleMs) await delay(idleMs);
     assert.equal((await json(f, "GET", runs + "/" + a)).state, "running");
     release.resolve();
     const end = await frames(f, a);

@@ -3,6 +3,7 @@ import { HttpError, bad } from "./domain";
 export interface Env {
   SKILL_SANDBOX?: Fetcher;
   CHAT_RUNS: DurableObjectNamespace;
+  LOCAL_CHAT_KEEPALIVE?: boolean;
   DB: D1Database;
   ASSETS: Fetcher;
   BROWSER: BrowserRun;

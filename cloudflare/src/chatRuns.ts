@@ -149,10 +149,16 @@ export class ChatRuns {
             info,
             saved
               ? {}
-              : { ...JSON.parse(row.partial), error: "服务重启，生成已中断" },
+              : { ...JSON.parse(row.partial), error: "后台任务中断，生成未完成" },
           );
         }
       });
+  }
+
+  // Local workerd can evict an object with waitUntil work after 70s without
+  // requests. One alarm per object keeps it active even with no browsers open.
+  async alarm() {
+    if (this.live.size) await this.ctx.storage.setAlarm(Date.now() + 45_000);
   }
 
   private save(info: ChatRun, partial: object) {
@@ -264,6 +270,8 @@ export class ChatRuns {
             Array.isArray(body.attachments) && !!body.attachments.length,
           );
           this.live.set(id, live);
+          if (this.env.LOCAL_CHAT_KEEPALIVE && this.live.size === 1)
+            this.ctx.waitUntil(this.alarm());
           this.busy.add(session.id);
           checkpoint();
           accept({ ...info });
@@ -301,6 +309,8 @@ export class ChatRuns {
         if (live) {
           this.busy.delete(live.info.session.id);
           live.close();
+          if (this.env.LOCAL_CHAT_KEEPALIVE && !this.live.size)
+            this.ctx.waitUntil(this.ctx.storage.deleteAlarm());
         }
       });
     this.ctx.waitUntil(work);

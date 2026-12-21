@@ -38,6 +38,7 @@ export async function fixture(
     d1Persist: persist,
     bindings: {
       BOOTSTRAP_TOKEN: "fixture-init-key",
+      LOCAL_CHAT_KEEPALIVE: true,
       TEST_NOW: "2026-10-13T01:00:00Z",
       QUOTE_URL: "invalid-url",
     },

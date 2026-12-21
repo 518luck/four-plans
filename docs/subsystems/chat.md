@@ -262,7 +262,9 @@ console.log(result.text);
 4. [侧栏](../../web/src/useChatRuns.ts)从 `GET /api/chat/runs` 获取每个会话最新的运行中或未读任务。页面可见时有任务每 3 秒检查，空闲每 15 秒检查，重新可见和恢复联网时立即检查。打开并看见结果后 `POST /api/chat/runs/:id/seen` 标记该轮及之前的结果已读。
 5. 只有用户主动停止才 `DELETE /api/chat/runs/:id`，先写入 D1 取消标记再终止生成。运行中的会话禁止删除，删除空闲会话会清理任务与快照。进行中事件仅保留在内存中，收到事件时每隔约 3 秒、工具状态变化及最后一位订阅者离开时保存快照。快照包括问题、已收正文、公开思考和工具摘要，不含附件原文和原始工具参数。成功后清除快照；实例重启时核对 D1 回复 ID，未提交的任务保留最近快照并标为中断，不自动重跑工具。
 
-[订阅测试](../../web/test/chat-recovery.test.mjs)覆盖回执丢失、断流和离开。[任务测试](../../cloudflare/test/chat-runs.test.mjs)覆盖并发、重放、取消、权限、中断恢复和沙盒文件交付。浏览器验证首轮刷新、两个会话交替生成、未读状态、多窗口订阅、关闭后回到历史、停止后刷新及续聊。
+页面隐藏时[侧栏轮询](../../web/src/useChatRuns.ts)暂停。当前[本地 workerd 的清理逻辑](https://github.com/cloudflare/workerd/blob/v1.20261001.1/src/workerd/server/server.c%2B%2B#L1506-L1535)可能回收超过 70 秒没有客户端访问的对象，即使生成仍在进行。[本地配置](../../cloudflare/wrangler.jsonc)启用 `LOCAL_CHAT_KEEPALIVE`，同一对象的任务共用一个 [Alarm](https://developers.cloudflare.com/durable-objects/api/alarms/)。首个任务受理时安排，仍有任务时每 45 秒续约，最后一个任务结束时撤销。Alarm 不发起模型或工具调用。生产环境关闭该选项，沿用 `waitUntil`。
+
+[订阅测试](../../web/test/chat-recovery.test.mjs)覆盖回执丢失、断流和离开。[任务测试](../../cloudflare/test/chat-runs.test.mjs)覆盖并发、重放、取消、权限、中断恢复和沙盒文件交付。运行 `pnpm --dir cloudflare run pretest` 后执行 `TEST_CHAT_IDLE=1 node --test cloudflare/test/chat-runs.test.mjs`，让模拟沙盒在无订阅、无轮询的情况下等待 150 秒，检查另一轮结束后原任务仍可完成且只执行一次。浏览器验证首轮刷新、两个会话交替生成、未读状态、多窗口订阅、切换标签页、关闭后回到历史、停止后刷新及续聊。
 
 普通聊天、多云对话和看板气泡均请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
 

@@ -14,7 +14,10 @@
     "run_worker_first": ["/api/*"],
   },
   "browser": { "binding": "BROWSER" },
-  "vars": { "PUBLIC_ORIGIN": "https://four-plans.zhangluck598.workers.dev" },
+  "vars": {
+    "PUBLIC_ORIGIN": "https://four-plans.zhangluck598.workers.dev",
+    "LOCAL_CHAT_KEEPALIVE": true,
+  },
   "durable_objects": { "bindings": [{ "name": "CHAT_RUNS", "class_name": "ChatRuns" }] },
   "d1_databases": [
     {
@@ -41,6 +44,7 @@
       "name": "four-plans",
       "browser": { "binding": "BROWSER" },
       "vars": {
+        "LOCAL_CHAT_KEEPALIVE": false,
         "PUBLIC_ORIGIN": "https://four-plans.zhangluck598.workers.dev",
       },
       "durable_objects": { "bindings": [{ "name": "CHAT_RUNS", "class_name": "ChatRuns" }] },

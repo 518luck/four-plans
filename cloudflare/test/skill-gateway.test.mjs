@@ -62,6 +62,8 @@ test("local development uses only the remote skill service and keeps D1 local", 
   assert.ok(!local.d1_databases[0].remote);
   assert.ok(!local.browser.remote);
   assert.equal(online.name, local.name);
-  for (const key of ["d1_databases", "vars", "browser", "triggers", "assets"])
+  assert.equal(local.vars.LOCAL_CHAT_KEEPALIVE, true);
+  assert.deepEqual(online.vars, { ...local.vars, LOCAL_CHAT_KEEPALIVE: false });
+  for (const key of ["d1_databases", "browser", "triggers", "assets"])
     assert.deepEqual(online[key], local[key]);
 });
