@@ -67,6 +67,52 @@ test("同一正文位置按顺序穿插独立思考与工具，未播放到的�
   ]);
 });
 
+test("失败原因只接在最后一段思考或正文之后，无步骤和收起工具时也可见", async () => {
+  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
+  const error = "服务重启，生成已中断";
+  const calls = [
+    { id: "a", toolName: "run_skill", state: "complete", replyOffset: 0 },
+  ];
+  const thoughts = [{ id: "b", text: "最后一步", afterTools: 1 }];
+  const renderReply = (props) =>
+    parseHTML(
+      renderToStaticMarkup(
+        createElement(ReplyContent, {
+          text: "",
+          streaming: false,
+          error,
+          renderThought: (step) =>
+            createElement("span", { key: step.id }, step.text),
+          ...props,
+        }),
+      ),
+    ).document;
+  const grouped = renderReply({ calls, thoughts });
+  const last = grouped.querySelector(".ai-chat-steps > :last-child");
+  assert.equal(last.textContent, error);
+  assert.equal(last.previousElementSibling.textContent, "最后一步");
+  const thoughtOnly = renderReply({
+    thoughts: [{ id: "m", text: "思考过程", afterTools: 0 }],
+  });
+  assert.equal(
+    thoughtOnly.querySelector('[role="alert"]').previousElementSibling
+      .textContent,
+    "思考过程",
+  );
+  for (const props of [{}, { calls }, { calls, thoughts, text: "部分正文" }]) {
+    const doc = renderReply(props);
+    assert.equal(doc.querySelectorAll('[role="alert"]').length, 1);
+    const reason = doc.querySelector('[role="alert"]');
+    assert.equal(reason.textContent, error);
+    assert.equal(
+      reason.closest('[data-slot="trace-collapsible-content"]'),
+      null,
+    );
+    if (props.text)
+      assert.equal(reason.previousElementSibling.textContent, props.text);
+  }
+});
+
 test("工具摘要跟随正文播放，连续调用合并，新的正文隔开下一组", async () => {
   const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
   const first = "我先看看。";

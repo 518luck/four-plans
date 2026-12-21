@@ -61,7 +61,6 @@ import {
 } from "react";
 import {
   ArrowUp,
-  CircleAlert,
   Pencil,
   RotateCcw,
   Check,
@@ -351,6 +350,7 @@ function AssistantReply({
   trace,
   thinking,
   toolCalls,
+  error,
   children,
 }: {
   viewport: RefObject<HTMLDivElement | null>;
@@ -358,6 +358,7 @@ function AssistantReply({
   trace?: TraceStream;
   thinking?: AiChatMessage["thinking"];
   toolCalls?: AiChatMessage["toolCalls"];
+  error?: string;
   children?: ReactNode;
 }) {
   const frame = useChatReply(reply);
@@ -385,6 +386,7 @@ function AssistantReply({
     [viewport, trace],
   );
   const replyBody = useLineGrowth(frame.additions);
+  const hasContent = frame.text || calls || thoughts || error;
   return (
     <Message
       aria-label="助手回复"
@@ -392,17 +394,18 @@ function AssistantReply({
       className={frame.additions?.length ? "overflow-clip" : undefined}
     >
       <MessageContent className="self-start">
-        {(frame.text || calls || thoughts || (frame.streaming && !trace)) && (
+        {(hasContent || (frame.streaming && !trace)) && (
           <Bubble variant="ghost" className="w-full">
             <BubbleContent
               ref={replyBody}
               className="flex w-full flex-col gap-2.5"
             >
-              {frame.text || calls || thoughts ? (
+              {hasContent ? (
                 <ReplyContent
                   {...frame}
                   calls={calls}
                   thoughts={thoughts}
+                  error={error}
                   renderThought={renderThought}
                 />
               ) : (
@@ -1330,6 +1333,7 @@ export default function AiChatPage({
     }
   }
 
+  const editDisabled = !!failed && (busy || dictation.listening || hasInput);
   const threadItems = useMemo(() => {
     async function copy({
       id,
@@ -1365,7 +1369,7 @@ export default function AiChatPage({
       );
     }
 
-    // The failed reply owns live retry/edit controls below the memoized history.
+    // The failed reply owns the retry control below the memoized history.
     const rows = failed ? thread.slice(0, -1) : thread;
     return rows.map((message, index) => (
       <MessageScrollerItem
@@ -1389,16 +1393,38 @@ export default function AiChatPage({
                 />
               )}
               {message.content && (
-                <>
-                  <Bubble align="end" variant="muted">
-                    <BubbleContent className="whitespace-pre-wrap">
-                      {message.content}
-                    </BubbleContent>
-                  </Bubble>
-                  <MessageFooter className="px-0">
-                    {copyButton(message)}
-                  </MessageFooter>
-                </>
+                <Bubble align="end" variant="muted">
+                  <BubbleContent className="whitespace-pre-wrap">
+                    {message.content}
+                  </BubbleContent>
+                </Bubble>
+              )}
+              {(message.content || (message.id === "pending" && failed)) && (
+                <MessageFooter className="px-0">
+                  {message.id === "pending" && failed && (
+                    <Button
+                      variant="ghost"
+                      size="icon-xs"
+                      aria-label="编辑问题"
+                      title="编辑问题"
+                      disabled={editDisabled}
+                      onClick={() => {
+                        patchConversation({
+                          prior: failed.progress
+                            ? [...prior, failed.progress]
+                            : prior,
+                          draft: failed.content,
+                          files: failed.files,
+                          failed: undefined,
+                        });
+                        textarea.current?.focus();
+                      }}
+                    >
+                      <Pencil />
+                    </Button>
+                  )}
+                  {message.content && copyButton(message)}
+                </MessageFooter>
               )}
             </MessageContent>
           </Message>
@@ -1408,6 +1434,12 @@ export default function AiChatPage({
             reply={message.content}
             thinking={"model" in message ? message.thinking : undefined}
             toolCalls={"model" in message ? message.toolCalls : undefined}
+            error={
+              "interruption" in message &&
+              typeof message.interruption === "string"
+                ? message.interruption
+                : undefined
+            }
             trace={
               space === "chat" && !("model" in message) ? trace : undefined
             }
@@ -1433,15 +1465,10 @@ export default function AiChatPage({
                 onDecide={(decision) => void decide(message.id, decision)}
               />
             )}
-            {"model" in message && (
+            {"model" in message && message.content && (
               <MessageFooter>
                 {copyButton(message)}
-                <span className="truncate">
-                  {"interruption" in message &&
-                  typeof message.interruption === "string"
-                    ? message.interruption
-                    : message.model}
-                </span>
+                <span className="truncate">{message.model}</span>
                 {message.usage && <TurnUsage usage={message.usage} />}
               </MessageFooter>
             )}
@@ -1449,7 +1476,18 @@ export default function AiChatPage({
         )}
       </MessageScrollerItem>
     ));
-  }, [thread, turn, failed, session?.id, space, trace, copied, busy]);
+  }, [
+    thread,
+    turn,
+    failed,
+    prior,
+    session?.id,
+    space,
+    trace,
+    copied,
+    busy,
+    editDisabled,
+  ]);
 
   const modelPicker = {
     models,
@@ -1989,64 +2027,25 @@ export default function AiChatPage({
                               reply={failed.reply}
                               thinking={failed.thinking}
                               toolCalls={failed.toolCalls}
+                              error={failed.error}
                             >
-                              <Alert className="mt-1 w-fit max-w-full border-destructive/20 bg-destructive/5">
-                                <CircleAlert className="text-destructive" />
-                                <AlertDescription className="text-foreground wrap-anywhere">
-                                  {failed.error}
-                                </AlertDescription>
-                                <div className="col-start-2 mt-2 flex flex-wrap items-center gap-2">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="outline"
-                                    disabled={
-                                      !canSend || hasInput || failed.needsFiles
-                                    }
-                                    onClick={() =>
-                                      void send(failed.content, failed.files)
-                                    }
-                                  >
-                                    <RotateCcw />
-                                    重试
-                                  </Button>
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    variant="ghost"
-                                    disabled={
-                                      busy || dictation.listening || hasInput
-                                    }
-                                    onClick={() => {
-                                      patchConversation({
-                                        prior: failed.progress
-                                          ? [...prior, failed.progress]
-                                          : prior,
-                                        draft: failed.content,
-                                        files: failed.files,
-                                        failed: undefined,
-                                      });
-                                      textarea.current?.focus();
-                                    }}
-                                  >
-                                    <Pencil />
-                                    编辑问题
-                                  </Button>
-                                  {failed.toolCalls?.length ? (
-                                    <Button
-                                      type="button"
-                                      size="sm"
-                                      variant="ghost"
-                                      onClick={() => {
-                                        setTraceVisited(true);
-                                        setTraceOpen(true);
-                                      }}
-                                    >
-                                      查看轨迹
-                                    </Button>
-                                  ) : null}
-                                </div>
-                              </Alert>
+                              <MessageFooter>
+                                <Button
+                                  type="button"
+                                  size="icon-xs"
+                                  variant="ghost"
+                                  aria-label="重试"
+                                  title="重试"
+                                  disabled={
+                                    !canSend || hasInput || failed.needsFiles
+                                  }
+                                  onClick={() =>
+                                    void send(failed.content, failed.files)
+                                  }
+                                >
+                                  <RotateCcw />
+                                </Button>
+                              </MessageFooter>
                             </AssistantReply>
                           </MessageScrollerItem>
                         )}

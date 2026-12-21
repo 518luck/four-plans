@@ -2,6 +2,7 @@ import { memo, useMemo, useState, type ReactNode } from "react";
 import {
   BookOpen,
   CalendarCheck,
+  CircleAlert,
   Files,
   Plug,
   Search,
@@ -77,18 +78,32 @@ function summarize(calls: ReplyToolCall[]) {
 type Step = ReplyToolCall | ReplyThought;
 type RenderThought = (step: ReplyThought) => ReactNode;
 
+function ReplyError({ error }: { error: string }) {
+  return (
+    <TraceLine status="error" role="alert" className="min-h-7 text-xs">
+      <TraceIcon>
+        <CircleAlert className="size-3.5" />
+      </TraceIcon>
+      <span className="min-w-0 wrap-anywhere">{error}</span>
+    </TraceLine>
+  );
+}
+
 const ChatToolSummary = memo(function ChatToolSummary({
   steps,
   renderThought,
+  error,
 }: {
   steps: Step[];
   renderThought?: RenderThought;
+  error?: string;
 }) {
   const [expanded, setExpanded] = useState<boolean>();
   const calls = steps.filter((step) => "toolName" in step);
   const title = summarize(calls);
   const [, Icon] = toolAction(calls[0]?.toolName ?? "");
   const hasThoughts = steps.length > calls.length;
+  const open = expanded ?? hasThoughts;
   const failed = calls.filter((call) => call.state === "failed").length;
   const running = calls.some((call) => call.state === "running");
   const interrupted = calls.some((call) => call.state === "interrupted");
@@ -100,7 +115,7 @@ const ChatToolSummary = memo(function ChatToolSummary({
     .filter(Boolean)
     .join(" · ");
   return (
-    <TraceCollapsible open={expanded ?? hasThoughts} onOpenChange={setExpanded}>
+    <TraceCollapsible open={open} onOpenChange={setExpanded}>
       {calls.length > 0 && (
         <TraceCollapsibleTrigger
           className="min-h-7"
@@ -143,8 +158,10 @@ const ChatToolSummary = memo(function ChatToolSummary({
               </TraceLine>
             );
           })}
+          {open && error && <ReplyError error={error} />}
         </Trace>
       </TraceCollapsibleContent>
+      {!open && error && <ReplyError error={error} />}
     </TraceCollapsible>
   );
 });
@@ -178,6 +195,7 @@ export function ReplyContent({
   calls,
   thoughts,
   renderThought,
+  error,
 }: {
   text: string;
   additions?: ReplyFrame["additions"];
@@ -185,6 +203,7 @@ export function ReplyContent({
   calls?: ReplyToolCall[];
   thoughts?: ReplyThought[];
   renderThought?: RenderThought;
+  error?: string;
 }) {
   const groups = useMemo(() => groupToolCalls(calls, thoughts), [calls, thoughts]);
   const parts: ReactNode[] = [];
@@ -217,9 +236,12 @@ export function ReplyContent({
         key={"steps-" + replyOffset}
         steps={group}
         renderThought={renderThought}
+        error={replyOffset === text.length ? error : undefined}
       />,
     );
   }
   markdown(text.length);
+  if (error && !groups.has(text.length))
+    parts.push(<ReplyError key="error" error={error} />);
   return parts;
 }
