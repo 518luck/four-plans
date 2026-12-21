@@ -231,50 +231,32 @@ function useLineGrowth(additions?: ReplyFrame["additions"]) {
 const noSubscription = () => () => {};
 const noCalls = () => undefined;
 
-function ChatProgress({
-  trace,
-  startedAt,
-  stopping,
-  reconnecting,
-}: {
-  reconnecting?: boolean;
-  trace: TraceStream;
-  startedAt: number;
-  stopping: boolean;
-}) {
-  const activity = useSyncExternalStore(trace.subscribe, trace.activity);
-  const [elapsed, setElapsed] = useState(0);
+function ReplyTimer({ startedAt }: { startedAt: number }) {
+  const [elapsed, setElapsed] = useState(() =>
+    Math.floor((performance.now() - startedAt) / 1000),
+  );
   useEffect(() => {
-    const tick = () =>
+    const timer = window.setInterval(() => {
       setElapsed(Math.floor((performance.now() - startedAt) / 1000));
-    tick();
-    const timer = window.setInterval(tick, 1000);
+    }, 1000);
     return () => window.clearInterval(timer);
   }, [startedAt]);
   return (
-    <div className="ai-chat-notice ai-chat-progress">
-      <Spinner aria-hidden="true" />
-      <span className="truncate" role="status">
-        {stopping
-          ? "正在停止"
-          : reconnecting
-            ? "连接中断，正在重新连接"
-            : activity || "正在完成请求"}
-      </span>
-      <span className="shrink-0 tabular-nums" role="timer">
-        已用 {elapsed >= 60 && Math.floor(elapsed / 60) + " 分 "}
-        {elapsed % 60} 秒
-      </span>
-    </div>
+    <span className="tabular-nums" role="timer">
+      {elapsed >= 60 && Math.floor(elapsed / 60) + "m"}
+      {elapsed % 60}s
+    </span>
   );
 }
 
 function ThinkingStep({
   step,
+  startedAt,
   trace,
   viewport,
 }: {
   step: ReplyThought;
+  startedAt?: number;
   trace?: TraceStream;
   viewport: RefObject<HTMLDivElement | null>;
 }) {
@@ -326,7 +308,14 @@ function ThinkingStep({
       onOpenChange={setExpanded}
     >
       <CollapsibleTrigger>
-        思考过程
+        <span
+          className={
+            startedAt !== undefined ? "motion-safe:shimmer" : undefined
+          }
+        >
+          思考过程
+        </span>
+        {startedAt !== undefined && <ReplyTimer startedAt={startedAt} />}
         <ChevronRight aria-hidden="true" />
       </CollapsibleTrigger>
       <CollapsibleContent ref={panel}>
@@ -347,6 +336,7 @@ function ThinkingStep({
 function AssistantReply({
   viewport,
   reply,
+  startedAt,
   trace,
   thinking,
   toolCalls,
@@ -355,6 +345,7 @@ function AssistantReply({
 }: {
   viewport: RefObject<HTMLDivElement | null>;
   reply: ChatReply;
+  startedAt?: number;
   trace?: TraceStream;
   thinking?: AiChatMessage["thinking"];
   toolCalls?: AiChatMessage["toolCalls"];
@@ -379,11 +370,12 @@ function AssistantReply({
       <ThinkingStep
         key={step.id}
         step={step}
+        startedAt={step === thoughts?.[0] ? startedAt : undefined}
         viewport={viewport}
         trace={trace}
       />
     ),
-    [viewport, trace],
+    [viewport, trace, thoughts, startedAt],
   );
   const replyBody = useLineGrowth(frame.additions);
   const hasContent = frame.text || calls || thoughts || error;
@@ -1432,6 +1424,9 @@ export default function AiChatPage({
           <AssistantReply
             viewport={viewport}
             reply={message.content}
+            startedAt={
+              message.id === pending?.id ? pending.startedAt : undefined
+            }
             thinking={"model" in message ? message.thinking : undefined}
             toolCalls={"model" in message ? message.toolCalls : undefined}
             error={
@@ -1478,6 +1473,7 @@ export default function AiChatPage({
     ));
   }, [
     thread,
+    pending,
     turn,
     failed,
     prior,
@@ -2148,13 +2144,10 @@ export default function AiChatPage({
                 正在听写…
               </p>
             )}
-            {pending && space === "chat" && (
-              <ChatProgress
-                trace={trace}
-                startedAt={pending.startedAt}
-                stopping={stopping}
-                reconnecting={pending.reconnecting}
-              />
+            {pending?.reconnecting && !stopping && (
+              <p className="ai-chat-notice" role="status">
+                连接中断，正在重新连接
+              </p>
             )}
             <form
               className="chat-bar ai-chat-composer"

@@ -53,7 +53,6 @@ function toolAction(name: string): [string, LucideIcon] {
 
 const states = {
   running: "执行中",
-  complete: "已完成",
   failed: "失败",
   interrupted: "已中断",
 };
@@ -154,7 +153,9 @@ const ChatToolSummary = memo(function ChatToolSummary({
                         <code className="text-xs">{toolName}</code>
                       )}
                 </TraceTitle>
-                <TraceDescription>{states[state]}</TraceDescription>
+                {state !== "complete" && (
+                  <TraceDescription>{states[state]}</TraceDescription>
+                )}
               </TraceLine>
             );
           })}
@@ -205,7 +206,10 @@ export function ReplyContent({
   renderThought?: RenderThought;
   error?: string;
 }) {
-  const groups = useMemo(() => groupToolCalls(calls, thoughts), [calls, thoughts]);
+  const groups = useMemo(
+    () => groupToolCalls(calls, thoughts),
+    [calls, thoughts],
+  );
   const parts: ReactNode[] = [];
   let start = 0;
   function markdown(end: number) {

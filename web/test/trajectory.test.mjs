@@ -422,7 +422,7 @@ test("标题独立占用模型时间线，支持搜索输入及失败原因", ()
   assert.match(searchable(cell), /generate_title/);
 });
 
-test("输入栏按实时事件切换阶段，跨工具轮次且结束后清空", () => {
+test("长思考切到工具准备时结束活跃状态，技能名称保留在调用明细", () => {
   const trace = createTraceStream();
   let seq = 0;
   const send = (id, kind, extra = {}) =>
@@ -436,39 +436,21 @@ test("输入栏按实时事件切换阶段，跨工具轮次且结束后清空",
       }),
     });
   trace.start("one", "读书会");
-  assert.equal(trace.activity(), "正在发送");
   send("m", "message");
-  assert.equal(trace.activity(), "等待模型响应");
+  const thinking = "长".repeat(25000);
   trace.receive({
     runId: "one",
     seq: ++seq,
     id: "m",
-    thinkingDelta: "长".repeat(25000),
+    thinkingDelta: thinking,
   });
-  assert.equal(trace.activity(), "正在思考");
-  send("m", "message", { preparingTool: true });
-  assert.equal(trace.activity(), "正在准备工具调用");
-  send("m", "message", { state: "complete" });
+  assert.equal(trace.thoughts()[0].active, true);
+  assert.equal(trace.thoughts()[0].text, thinking);
+  send("m", "message", { thinking, preparingTool: true });
+  assert.equal(trace.thoughts()[0].active, undefined);
+  send("m", "message", { thinking, state: "complete" });
   send("skill", "tool", { toolName: "load_skill", skillName: "office-docx" });
-  assert.equal(trace.activity(), "正在读取技能 · Word 文档");
   assert.equal(trace.toolCalls().at(-1).skillName, "office-docx");
-  send("skill", "tool", { state: "complete" });
-  send("a", "tool", { toolName: "run_skill" });
-  send("b", "tool", { toolName: "read" });
-  send("b", "tool", { state: "complete" });
-  assert.equal(trace.activity(), "正在运行技能");
-  send("a", "tool", { state: "complete" });
-  send("c", "compacted");
-  assert.equal(trace.activity(), "正在压缩上下文");
-  send("c", "compacted", { state: "complete" });
-  send("next", "message");
-  trace.append("预算");
-  assert.equal(trace.activity(), "正在生成回复");
-  send("next", "message", { state: "complete" });
-  send("t", "generate_title");
-  assert.equal(trace.activity(), "正在生成标题");
-  trace.finish("one", "interrupted");
-  assert.equal(trace.activity(), "");
 });
 
 test("失败回复保留本轮公开思考和调用顺序，不带出工具参数", () => {

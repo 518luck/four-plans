@@ -62,41 +62,6 @@ export function createTraceStream() {
   return {
     results,
     snapshot: () => runs,
-    activity() {
-      const run = runs.at(-1);
-      if (!run || run.state !== "running") return "";
-      const active = run.records.find((item) => item.state === "running");
-      switch (active?.kind) {
-        case "compacted":
-          return "正在压缩上下文";
-        case "generate_title":
-          return "正在生成标题";
-        case "tool":
-        case "subtool":
-          if (
-            active.toolName === "run_skill" ||
-            active.toolName === "load_skill"
-          ) {
-            const action =
-              active.toolName === "run_skill" ? "正在运行" : "正在读取";
-            return (
-              action +
-              "技能" +
-              (active.skillName ? " · " + skillLabel(active.skillName) : "")
-            );
-          }
-          return active.toolName
-            ? "正在执行工具 " + active.toolName
-            : "正在执行工具";
-        case "message":
-          if (active.preparingTool) return "正在准备工具调用";
-          if (active.text) return "正在生成回复";
-          if (active.thinking) return "正在思考";
-          return "等待模型响应";
-        default:
-          return run.records.at(-1)?.kind === "user" ? "正在发送" : "正在处理";
-      }
-    },
     toolCalls: () => toolCalls,
     failedReply(id: string) {
       const run = runs.at(-1);

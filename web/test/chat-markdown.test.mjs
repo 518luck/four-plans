@@ -67,6 +67,31 @@ test("同一正文位置按顺序穿插独立思考与工具，未播放到的�
   ]);
 });
 
+test("工具明细省略成功状态，保留执行中、失败和中断提示", async () => {
+  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
+  const html = renderToStaticMarkup(
+    createElement(ReplyContent, {
+      text: "",
+      streaming: true,
+      thoughts: [{ id: "m", text: "整理", afterTools: 0 }],
+      calls: ["complete", "running", "failed", "interrupted"].map((state) => ({
+        id: state,
+        state,
+        toolName: "load_skill",
+        skillName: "office-docx",
+        replyOffset: 0,
+      })),
+    }),
+  );
+  const rows = parseHTML(html).document.querySelectorAll(".ai-chat-steps > *");
+  assert.deepEqual(
+    Array.from(rows, (row) => row.textContent),
+    ["", "执行中", "失败", "已中断"].map(
+      (state) => "加载技能 Word 文档" + state,
+    ),
+  );
+});
+
 test("失败原因只接在最后一段思考或正文之后，无步骤和收起工具时也可见", async () => {
   const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
   const error = "服务重启，生成已中断";
