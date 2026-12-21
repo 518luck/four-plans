@@ -170,13 +170,13 @@ console.log(result.text);
 
 [ChatPlugins](../../web/src/chatPlugins/ChatPlugins.tsx) 在普通聊天页挂载时创建一个 Cordis 上下文，按内置插件列表注册。每次打开会话创建独立的子上下文并绑定会话 Store。切换时释放上一会话的绑定，离开聊天页时释放宿主。没有会话时不渲染会话插槽。
 
-新插件在列表注册后，通过 `ctx.slots.register` 向 `chat.toolbar`、`chat.panels` 和 `chat.summary` 贡献顶栏控件、面板和摘要分组，从插槽参数读取会话 ID 和消息。控制器就绪且会话已入列时，插件还可读取 [sessionBinding](#dsh-session-controller-客户端)。[文件插件](../../web/src/chatFiles/plugin.ts) 复用现有文件预览和编辑状态，顶栏通过 React Portal 保持原位置。这里沿用四格计划的页面和数据来源，不加载 DSH 的应用外壳或远程插件。见[插件生命周期测试](../../web/test/chat-plugins.test.mjs)。
+新插件在列表注册后，通过 `ctx.slots.register` 向 `chat.toolbar`、`chat.panels` 和 `chat.summary` 贡献顶栏控件、面板和摘要分组，从插槽参数读取会话 ID 和消息。控制器就绪且会话已入列时，插件还可读取 [sessionBinding](#dsh-session-controller-客户端)。[文件插件](../../web/src/chatFiles/plugin.ts) 提供资源和面板，顶栏通过 React Portal 显示会话摘要入口。这里沿用四格计划的页面和数据来源，不加载 DSH 的应用外壳或远程插件。见[插件生命周期测试](../../web/test/chat-plugins.test.mjs)。
 
 ### DockKit 与会话摘要
 
 普通聊天通过 [DockKit 面板](../../web/src/chatDock/Panel.tsx) 和[会话布局](../../web/src/chatDock/dock.ts)直接使用官方 0.3.0-rc.4 的 DockLayout、SidebarRight Store、canCloseTab、布局校验和持久化模块。沿用 [DeepSeek 许可](../../web/public/deepseek-trajectory-LICENSE.txt)，随包保留 [Cordis 许可](../../web/public/cordis-LICENSE.txt)。默认 guide 页承载摘要，文件和侧聊各有独立标签。按会话保存停靠、展开、当前标签、分栏和浮窗，支持撤销和重做。窄屏覆盖聊天区域，收起面板保留会话。编辑期间保留编辑器挂载并限制关闭和切换文件。上游桌面外壳要求本地目录、快捷键和指南页，四格计划提供自己的页面内容、样式变量和中文标签。[组件入口](../../web/src/chatDock/primitives.ts)直接导出随包源码，避免无关的桌面终端和高亮器进入聊天包。
 
-[摘要插件](../../web/src/chatDock/Summary.tsx)将同一个会话列表插槽渲染在浮层和固定面板中。通过已有 SessionBinding 读取活动状态，用 ChatRuns 的请求 ID 定位和取消任务。打开时按轨迹游标读取 `GET /api/chat/sessions/:id/overview`，每页最多 12 轮。[服务端和实时帧](../../shared/chatOverview.ts)共用投影，只返回任务名、状态、工具进度、来源和已提交的新建记录。文件列表来自同会话 D1 交付表。摘要不调用模型，不加载文件正文或完整思考。来源只记录成功读取的附件、业务查询和可识别的网页工具输出，未记录的外部资料无法反推。沙盒执行成功后记录 webUrl 和实际读取的历史交付文件 ID，排除临时文件。MCP 结构化检索结果只提取标题和网址。相同网址去除片段后去重。点定位图标打开对应消息或[轨迹](../../web/src/trajectory/TrajectoryView.tsx)。
+[摘要插件](../../web/src/chatDock/Summary.tsx)在面板收起时用浮层展示会话插槽。面板展开时，顶栏入口切到已有摘要或收起当前摘要，浮窗已显示摘要时将它置前。浮层固定到右侧和分栏显示共用同一会话的摘要分页与附件原件请求，关闭最后一个摘要或切换会话时取消未完成的请求。通过已有 SessionBinding 读取活动状态，用 ChatRuns 的请求 ID 定位和取消任务。打开时按轨迹游标读取 `GET /api/chat/sessions/:id/overview`，每页最多 12 轮。[服务端和实时帧](../../shared/chatOverview.ts)共用投影，只返回任务名、状态、工具进度、来源和已提交的新建记录。文件列表来自同会话 D1 交付表。摘要不调用模型，不加载文件正文或完整思考。来源只记录成功读取的附件、业务查询和可识别的网页工具输出，未记录的外部资料无法反推。沙盒执行成功后记录 webUrl 和实际读取的历史交付文件 ID，排除临时文件。MCP 结构化检索结果只提取标题和网址。相同网址去除片段后去重。点定位图标打开对应消息或[轨迹](../../web/src/trajectory/TrajectoryView.tsx)。
 
 [业务变更](../../web/src/chatDock/aggregate.ts)仅收录已应用草案，以及与任务和标签 INSERT 在同一 D1 批次中提交的创建记录。复用同名标签、未确认、取消或失败都不算新建。旧轨迹没有创建记录时不推测成功。多云定时日记独立执行，没有普通会话归属。
 
@@ -373,7 +373,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - [本地配置](../../cloudflare/wrangler.jsonc)仅对该服务设置 `remote: true`。Wrangler 通过[远程绑定](https://developers.cloudflare.com/workers/local-development/#remote-bindings)调用线上私有 Worker，应用和 D1 留在本机。两端共用一个执行名额和相同的超时、文件限制。
   - [镜像](../../cloudflare/Dockerfile)预装 Node.js、docx、PptxGenJS、Python 文档库、Bash、LibreOffice、Poppler、Chromium 和中文字体。生成 Word、PPT、Excel，转换 PDF 或用模板制作 PNG 都走同一套命令和文件接口。[发布工具](../../sandbox/deploy.py)在构建机按镜像输入复用 BuildKit 缓存，按京东云已有内容摘要补齐缺失层。[切换脚本](../../sandbox/activate.sh)将镜像 ID 和执行脚本绑定为一版，等待当前任务结束后切换，执行包含官方 Excel 公式重算的自检。配置见[部署说明](../CLOUDFLARE.md#聊天技能沙盒)。
   - 只交付成功调用中指定的文件。每条回复最多 8 个，单文件最多 1 MB，合计不超过 6 MB。与助手回复在同一 D1 批次写入[交付文件表](../../cloudflare/migrations/0069_chat_artifacts.sql)。服务端在回复末尾附上[下载链接](../../cloudflare/src/chatArtifacts.ts)，登录后通过 `GET /api/chat/artifacts/:id/:name` 下载单个文件，省略文件名则打包为 ZIP。工具说明告知模型无需压缩脚本。同一条回复中成功交付的文件按文件名去重，达到两个时，工具结果提示模型系统会自动附加「打包下载 ZIP」链接。删除消息或会话会级联删除文件。
-  - 普通聊天[文件面板](../../web/src/chatFiles/ChatFiles.tsx)按[回复 ID、文件名和下载地址](../../web/src/chatFiles/artifacts.ts)识别交付文件。点消息链接打开同组标签，右上角的侧栏图标打开最近一组。仅请求选中的文件并动态导入对应 Extend Word、Excel、PowerPoint 组件或 PDF.js。窄屏覆盖对话，关闭后返回原位置。PPTX、PDF 只读，DOCX、XLSX 默认预览，点击编辑后可修改。取消时重新载入原字节，保存失败保留当前编辑器。
+  - 普通聊天[文件面板](../../web/src/chatFiles/ChatFiles.tsx)按[回复 ID、文件名和下载地址](../../web/src/chatFiles/artifacts.ts)识别交付文件。点消息链接或摘要中的输出文件打开对应 DockKit 标签，重复打开时定位到现有标签。下载链接跟随当前预览版本。仅请求选中的文件并动态导入对应 Extend Word、Excel、PowerPoint 组件或 PDF.js。窄屏覆盖对话，关闭后返回原位置。PPTX、PDF 只读，DOCX、XLSX 默认预览，点击编辑后可修改。取消时重新载入原字节，保存失败保留当前编辑器。
   - 登录后通过 [PUT /api/chat/artifacts/:id/:name](../../cloudflare/src/routes/chat.ts) 提交 DOCX 或 XLSX 原始字节。[保存逻辑](../../cloudflare/src/chatArtifacts.ts)检查文件大小、Office 包目录与后缀，限同一条助手消息已有文件及原合计大小上限。成功后单文件和 ZIP 均读取最新内容，不保留旧版本，不改历史对话或同组其他文件。下次模型请求该文件时读取保存后的字节，无需重新上传。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 

@@ -30,10 +30,7 @@ export interface ChatSlotProps {
   overview?: import("../chatDock/Summary").Overview;
   summary?: ReactNode;
   messages: readonly AiChatMessage[];
-  files: Pick<
-    ReturnType<typeof useChatFiles>,
-    "toggle" | "panel" | "editing" | "show"
-  >;
+  files: Pick<ReturnType<typeof useChatFiles>, "panel" | "editing" | "show">;
 }
 
 type ChatSlot = { kind: "list"; scope: "session"; owner: ChatSlotProps };

@@ -11,10 +11,6 @@ export const filePlugin = {
     const { provider, saveArtifact } = createArtifactResources();
     ctx.effect(() => ctx.resources.register(provider));
     ctx.slots.register(
-      { name: "chat.toolbar", id: "files", order: 10 },
-      ({ files }: ChatSlotProps) => files.toggle,
-    );
-    ctx.slots.register(
       { name: "chat.panels", id: "files", order: 10 },
       ({
         files,

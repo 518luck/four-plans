@@ -7,8 +7,8 @@ import {
   useEffect,
   type MouseEvent,
 } from "react";
-import { Download, FileText, Presentation, Sheet } from "lucide-react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Download } from "lucide-react";
+import { buttonVariants } from "@/components/ui/button";
 import { ApiError, request } from "../api";
 import { artifactAddress, type FileResources } from "./resources";
 import LazySection from "../LazySection";
@@ -25,37 +25,13 @@ const viewers = {
   pptx: lazy(() => import("./Slides")),
   pdf: lazy(() => import("./Pdf")),
 };
-const icons = {
-  docx: FileText,
-  xlsx: Sheet,
-  pptx: Presentation,
-  pdf: FileText,
-};
-
-function FilePanelIcon() {
-  return (
-    <svg
-      aria-hidden="true"
-      viewBox="0 0 16 16"
-      fill="none"
-      stroke="currentColor"
-      strokeLinecap="round"
-    >
-      <rect x="2" y="3" width="12" height="10" rx="2" />
-      <path d="M11.5 5.5v5" />
-    </svg>
-  );
-}
 
 export function useChatFiles(
   sessionId: string,
   messages: AiChatMessage[],
   onUnauthorized: () => void,
 ) {
-  const groups = useMemo(
-    () => messages.map(replyFiles).filter((group) => group.length),
-    [messages],
-  );
+  const artifacts = useMemo(() => messages.flatMap(replyFiles), [messages]);
   const originals = useMemo(
     () =>
       messages.flatMap((m) =>
@@ -84,26 +60,11 @@ export function useChatFiles(
     const href = (event.target as Element)
       .closest(".ai-chat-markdown a")
       ?.getAttribute("href");
-    if (
-      !href ||
-      !groups.some((files) => files.some((file) => file.url === href))
-    )
-      return;
+    const file = artifacts.find((item) => item.url === href);
+    if (!file) return;
     event.preventDefault();
-    show(groups.flat().find((f) => f.url === href)!);
+    show(file);
   }
-  const toggle = groups.length > 0 && (
-    <Button
-      size="icon-sm"
-      variant="ghost"
-      disabled={editing}
-      aria-label="文件"
-      title="打开文件"
-      onClick={() => show(groups.at(-1)![0])}
-    >
-      <FilePanelIcon />
-    </Button>
-  );
   const panel = (
     resources: FileResources,
     summary?: ReactNode,
@@ -117,46 +78,11 @@ export function useChatFiles(
           if (tab.kind === "guide") return summary;
           if (tab.kind === "side") return side?.(tab.contentId);
           const active =
-            groups.flat().find((file) => file.url === tab.contentId) ??
+            artifacts.find((file) => file.url === tab.contentId) ??
             originals.find((file) => file.url === tab.contentId);
           if (!active) return <p className="p-3">当前会话中找不到这个文件</p>;
           return (
             <div className="chat-files" aria-label="会话文件">
-              <div className="chat-files-head">
-                <div className="chat-file-list">
-                  {(active.original ? [active] : groups.flat()).map((file) => {
-                    const Icon = icons[file.format];
-                    return (
-                      <Button
-                        key={file.url}
-                        size="sm"
-                        variant="ghost"
-                        title={file.name}
-                        aria-pressed={active === file}
-                        disabled={editing}
-                        onClick={() => show(file)}
-                      >
-                        <Icon />
-                        <span className="truncate">{file.name}</span>
-                      </Button>
-                    );
-                  })}
-                </div>
-                {!editing && (
-                  <a
-                    className={buttonVariants({
-                      variant: "ghost",
-                      size: "icon-sm",
-                    })}
-                    href={active.url}
-                    download={active.name}
-                    title="下载文件"
-                    aria-label="下载文件"
-                  >
-                    <Download />
-                  </a>
-                )}
-              </div>
               <FileContent
                 {...resources}
                 artifact={active}
@@ -170,7 +96,7 @@ export function useChatFiles(
         }}
       />
     );
-  return { onClick, toggle, panel, editing, dock, show };
+  return { onClick, panel, editing, dock, show };
 }
 
 function FileContent({
@@ -241,42 +167,48 @@ function FileContent({
   }
   return (
     <>
-      {!artifact.original &&
-        !editing &&
-        ["docx", "xlsx"].includes(artifact.format) && (
-          <div className="chat-file-versions">
-            {revisions === undefined ? (
+      {!editing && (
+        <div className="chat-file-versions">
+          {!artifact.original &&
+            ["docx", "xlsx"].includes(artifact.format) &&
+            (revisions === undefined ? (
               <button onClick={() => void loadHistory()}>版本历史</button>
             ) : revisions.length ? (
-              <>
-                <SelectField
-                  aria-label="版本历史"
-                  value={revision}
-                  onValueChange={view}
-                  size="sm"
-                  items={[
-                    { value: "", label: "当前版本" },
-                    ...revisions.map((entry, i) => ({
-                      value: String(entry.id),
-                      label:
-                        "历史版本 " +
-                        (revisions.length - i) +
-                        " · " +
-                        new Date(entry.replacedAt).toLocaleString("zh-CN"),
-                    })),
-                  ]}
-                />
-                {revision && (
-                  <a href={selected} download={name}>
-                    下载此版本
-                  </a>
-                )}
-              </>
+              <SelectField
+                aria-label="版本历史"
+                value={revision}
+                onValueChange={view}
+                size="sm"
+                items={[
+                  { value: "", label: "当前版本" },
+                  ...revisions.map((entry, i) => ({
+                    value: String(entry.id),
+                    label:
+                      "历史版本 " +
+                      (revisions.length - i) +
+                      " · " +
+                      new Date(entry.replacedAt).toLocaleString("zh-CN"),
+                  })),
+                ]}
+              />
             ) : (
               <span>暂无历史版本</span>
-            )}
-          </div>
-        )}
+            ))}
+          <a
+            className={buttonVariants({
+              variant: "ghost",
+              size: "icon-sm",
+              className: "ml-auto",
+            })}
+            href={selected}
+            download={name}
+            title={revision ? "下载此版本" : "下载文件"}
+            aria-label={revision ? "下载此版本" : "下载文件"}
+          >
+            <Download />
+          </a>
+        </div>
+      )}
       {message && (
         <p role="alert" className="p-3 text-sm text-destructive">
           {message}

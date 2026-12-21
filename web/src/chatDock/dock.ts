@@ -1,6 +1,7 @@
 import { createSidebarRightStore } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/stores.ts";
 import { pageAddress } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/contract/seed.ts";
 import type {
+  LayoutState,
   DockIntents,
   PaneId,
 } from "@deepseek-ai/dsh-client-ui-dockkit/client";
@@ -8,6 +9,14 @@ import { useMemo, useSyncExternalStore } from "react";
 
 const guide = { kind: "guide", title: "摘要" };
 const surfaces = createSidebarRightStore(() => guide);
+export function visibleSummary(layout: LayoutState) {
+  for (const pane of Object.values(layout.nodes)) {
+    if (pane.kind !== "pane" || !pane.activeTabId) continue;
+    if (!layout.expanded && pane.host === "dock") continue;
+    if (layout.tabs[pane.activeTabId].kind === guide.kind) return pane;
+  }
+}
+
 export function createDock(id: string) {
   const store = surfaces.create(id || undefined);
   const a = store.actions;
@@ -19,9 +28,14 @@ export function createDock(id: string) {
     paneId?: PaneId,
   ) {
     let selected;
-    a.openContent(id, { kind, title, contentId, paneId }, (tab) => {
-      selected = tab;
-    });
+    const destination = kind === guide.kind && !paneId ? "sidebar" : undefined;
+    a.openContent(
+      id,
+      { kind, title, contentId, paneId, destination },
+      (tab) => {
+        selected = tab;
+      },
+    );
     return selected;
   }
   const summary = (pane?: PaneId) =>

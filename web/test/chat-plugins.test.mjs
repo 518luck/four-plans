@@ -59,6 +59,7 @@ function mount(t) {
   Object.assign(globalThis, {
     window,
     document,
+    HTMLElement: window.HTMLElement,
     IS_REACT_ACT_ENVIRONMENT: true,
   });
   const toolbar = document.querySelector("header");
@@ -66,6 +67,7 @@ function mount(t) {
   const root = createRoot(main);
   t.after(async () => {
     await act(() => root.unmount());
+    delete globalThis.HTMLElement;
     delete globalThis.window;
     delete globalThis.document;
     delete globalThis.IS_REACT_ACT_ENVIRONMENT;
@@ -129,14 +131,13 @@ test("同一会话的两个插件共享 DSH Store，重新打开会话时释放�
 test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t) => {
   const { root, toolbar, main } = mount(t);
   let mounts = 0;
-  function Panel() {
+  function Panel({ label }) {
     const [id] = useState(() => ++mounts);
-    return createElement("aside", null, id);
+    return createElement("aside", { "data-label": label }, id);
   }
   async function show(sessionId, label) {
     const files = {
-      toggle: createElement("button", null, label),
-      panel: () => createElement(Panel),
+      panel: () => createElement(Panel, { label }),
     };
     await act(async () =>
       root.render(
@@ -145,6 +146,9 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
           null,
           createElement(ChatPlugins, {
             sessionId,
+            overview: {
+              dock: { surface: { layout: { expanded: true, nodes: {} } } },
+            },
             toolbar,
             files,
             messages: [],
@@ -152,23 +156,97 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
         ),
       ),
     );
+    if (!sessionId) return;
+    assert.equal(
+      toolbar.querySelectorAll('button[aria-label="会话摘要"]').length,
+      1,
+    );
+    assert.equal(toolbar.querySelectorAll("button").length, 1);
+    assert.equal(main.querySelector("aside").dataset.label, label);
   }
   await show(undefined, "新聊天");
   assert.equal(toolbar.children.length, 0);
   await show("a", "A");
-  assert.equal(toolbar.textContent, "A");
   const first = main.querySelector("aside");
   assert.ok(first);
   await show("a", "A2");
-  assert.equal(toolbar.textContent, "A2");
   assert.equal(main.querySelector("aside"), first);
   await show("b", "B");
-  assert.equal(toolbar.textContent, "B");
   assert.notEqual(main.querySelector("aside"), first);
   assert.equal(main.querySelectorAll("aside").length, 1);
   await act(() => root.render(null));
   assert.equal(toolbar.children.length, 0);
   assert.equal(main.children.length, 0);
+});
+
+test("分栏共享摘要分页和附件请求，收起后释放，切换会话清空上次结果", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (path, { signal }) => {
+    requests.push({ path, signal });
+    if (path.endsWith("/originals")) return Response.json([]);
+    const older = path.endsWith("?before=cursor");
+    return Response.json({
+      runs: [],
+      outputs: older
+        ? [{ name: path.split("/")[4] + ".txt", messageId: "abc" }]
+        : [],
+      nextCursor: older ? null : "cursor",
+    });
+  });
+  const live = [];
+  const stream = { subscribe: () => () => {}, snapshot: () => live };
+  const messages = [
+    {
+      role: "user",
+      id: "q",
+      attachments: [{ path: "abc", name: "输入.txt", size: 8 }],
+    },
+  ];
+  const pane = { kind: "pane", host: "dock", activeTabId: "guide" };
+  const files = {
+    panel: (_, summary) => createElement("aside", null, summary, summary),
+  };
+  async function show(sessionId, visible) {
+    const layout = {
+      expanded: true,
+      nodes: visible ? { left: pane, right: pane } : {},
+      tabs: { guide: { kind: "guide" } },
+    };
+    await act(async () =>
+      root.render(
+        createElement(ChatPlugins, {
+          toolbar,
+          sessionId,
+          files,
+          messages,
+          overview: {
+            dock: { surface: { layout } },
+            stream,
+            sides: { items: [] },
+          },
+        }),
+      ),
+    );
+  }
+  await show("a", true);
+  assert.deepEqual(
+    requests.map((x) => x.path),
+    [
+      "/api/chat/sessions/a/originals",
+      "/api/chat/sessions/a/overview",
+      "/api/chat/sessions/a/overview?before=cursor",
+    ],
+  );
+  assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 2);
+  await show("a", true);
+  assert.equal(requests.length, 3);
+  await show("a", false);
+  assert.ok(requests.every((x) => x.signal.aborted));
+  await show("b", true);
+  assert.equal(requests.length, 6);
+  assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 0);
+  assert.equal(main.querySelectorAll('a[download="b.txt"]').length, 2);
 });
 
 test("文件插件和另一个插槽共享资源，保存发布新值，最后一个持有者释放请求", async (t) => {
@@ -219,7 +297,6 @@ test("文件插件和另一个插槽共享资源，保存发布新值，最后�
     view: {
       messages: [],
       files: {
-        toggle: null,
         panel(props) {
           save = props.saveArtifact;
           return createElement(render, props);

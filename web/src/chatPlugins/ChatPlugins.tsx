@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from "react";
 import { filePlugin } from "../chatFiles/plugin";
 import { createChatHost, ChatSurface, type ChatSlotProps } from "./host";
 
-import { summaryPlugin } from "../chatDock/Summary";
+import { summaryPlugin, SummaryScope } from "../chatDock/Summary";
 const plugins = [filePlugin, summaryPlugin];
 
 export function ChatPlugins({
@@ -54,5 +54,9 @@ export function ChatPlugins({
 
   // Don't pass a new conversation's data to the previous session's plugins.
   if (!host || !toolbar || !sessionId || active !== sessionId) return null;
-  return <ChatSurface value={{ toolbar, view }}>{host.root}</ChatSurface>;
+  return (
+    <SummaryScope key={sessionId} sessionId={sessionId} view={view}>
+      <ChatSurface value={{ toolbar, view }}>{host.root}</ChatSurface>
+    </SummaryScope>
+  );
 }

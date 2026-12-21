@@ -17,11 +17,15 @@ test("DockKit 按会话保存分栏、浮窗和选中标签，支持撤销与恢
   t.after(() => {
     delete globalThis.localStorage;
   });
-  const { createDock } = await vite.ssrLoadModule("/src/chatDock/dock.ts");
+  const { createDock, visibleSummary } = await vite.ssrLoadModule(
+    "/src/chatDock/dock.ts",
+  );
   const dock = createDock("one");
   const layout = () => dock.store.getSnapshot().bySession.one.layout;
   assert.equal(layout().expanded, false);
+  assert.equal(visibleSummary(layout()), undefined);
   dock.summary();
+  const guide = visibleSummary(layout()).activeTabId;
   const tab = dock.open(
     "artifact",
     "测试.docx",
@@ -33,6 +37,18 @@ test("DockKit 按会话保存分栏、浮窗和选中标签，支持撤销与恢
     tab,
   );
   assert.equal(Object.keys(layout().tabs).length, 2);
+  assert.equal(visibleSummary(layout()), undefined);
+  dock.summary();
+  assert.equal(visibleSummary(layout()).activeTabId, guide);
+  assert.equal(Object.keys(layout().tabs).length, 2);
+  dock.intents.floatTab(guide);
+  dock.collapse();
+  assert.equal(visibleSummary(layout()).host, "float");
+  dock.summary();
+  assert.equal(visibleSummary(layout()).host, "dock");
+  assert.equal(layout().floats.length, 0);
+  assert.equal(Object.keys(layout().tabs).length, 2);
+  dock.intents.focusTab(tab);
   dock.intents.splitPane(layout().activePaneId);
   assert.equal(layout().nodes[layout().rootId].kind, "split");
   dock.intents.floatTab(tab);

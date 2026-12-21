@@ -1,5 +1,7 @@
 import { originalFile } from "../chatFiles/artifacts";
 import {
+  createContext,
+  useContext,
   useEffect,
   useState,
   useSyncExternalStore,
@@ -33,7 +35,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { ChatSlotProps } from "../chatPlugins/host";
 import { overviewRun, type OverviewPage } from "../../../shared/chatOverview";
 import type { TraceStream } from "../trajectory/stream";
-import type { ChatDock } from "./dock";
+import { visibleSummary, type ChatDock } from "./dock";
 import { ChatAttachments } from "../ChatAttachments";
 import { request } from "../api";
 import { summarize } from "./aggregate";
@@ -65,89 +67,18 @@ function SessionStatus({
     </span>
   ) : null;
 }
-function Entry({ overview, summary, files, sessionBinding, messages }: Props) {
-  const [open, set] = useState(false);
-  if (!overview) return null;
-  const { dock } = overview;
-  return (
-    <Popover open={open} onOpenChange={set}>
-      <PopoverTrigger
-        render={
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title="会话摘要"
-            aria-label="会话摘要"
-          />
-        }
-      >
-        <ListTree size={17} />
-      </PopoverTrigger>
-      <PopoverContent
-        align="end"
-        sideOffset={8}
-        className="chat-summary-pop"
-        onClick={(e) => {
-          if ((e.target as Element).closest("[data-dismiss]")) set(false);
-        }}
-      >
-        <div className="chat-summary-head">
-          <PopoverTitle>摘要</PopoverTitle>
-          {sessionBinding && <SessionStatus session={sessionBinding.session} />}
-          <div className="flex">
-            <Button
-              size="icon-sm"
-              variant="ghost"
-              disabled={
-                !messages.length || files.editing || overview.sides.busy
-              }
-              title="新建侧边聊天"
-              aria-label="新建侧边聊天"
-              onClick={async () => {
-                if (await overview.sides.create()) set(false);
-              }}
-            >
-              <MessageSquarePlus />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              disabled={files.editing}
-              title="固定到右侧"
-              aria-label="固定到右侧"
-              onClick={() => {
-                set(false);
-                dock.summary();
-              }}
-            >
-              <PanelRight />
-            </Button>
-          </div>
-        </div>
-        {summary}
-      </PopoverContent>
-    </Popover>
-  );
-}
-
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section>
-      <h3>{title}</h3>
-      {children}
-    </section>
-  );
-}
-function Body({
-  messages,
-  overview,
-  sessionId,
-  files,
-}: Props & { overview: Overview }) {
-  const { stream, locate, active } = overview;
-  const live = useSyncExternalStore(stream.subscribe, stream.snapshot);
+function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
+  const [open, setOpen] = useState(false);
+  const layout = overview?.dock.surface.layout;
+  const visible = layout && visibleSummary(layout);
+  const docked = !!visible || !!layout?.expanded;
+  const enabled = !!visible || (open && !docked);
+  const active = overview?.active;
+  useEffect(() => {
+    if (docked) setOpen(false);
+  }, [docked]);
   const [originals, available] = useState<string[]>([]);
-  const [history, set] = useState<OverviewPage>({
+  const [history, setHistory] = useState<OverviewPage>({
     runs: [],
     outputs: [],
     nextCursor: null,
@@ -155,12 +86,15 @@ function Body({
   const [error, fail] = useState(false);
   const [retry, refresh] = useState(0);
   useEffect(() => {
+    if (!enabled) return;
     const controller = new AbortController();
     if (messages.some((m) => m.attachments?.length))
       void request<string[]>("/api/chat/sessions/" + sessionId + "/originals", {
         signal: controller.signal,
       })
-        .then(available)
+        .then((paths) => {
+          if (!controller.signal.aborted) available(paths);
+        })
         .catch(() => {
           if (!controller.signal.aborted) fail(true);
         });
@@ -185,13 +119,145 @@ function Body({
         collected.outputs.unshift(...page.outputs);
         cursor = page.nextCursor;
       } while (cursor);
-      set(collected);
+      setHistory(collected);
     }
     void load().catch(() => {
       if (!controller.signal.aborted) fail(true);
     });
     return () => controller.abort();
-  }, [sessionId, retry, messages.length, active]);
+  }, [sessionId, retry, messages.length, active, enabled]);
+  return { open, setOpen, visible, docked, history, originals, error, refresh };
+}
+
+const SummaryContext = createContext<ReturnType<typeof useSummary> | null>(
+  null,
+);
+export function SummaryScope({
+  sessionId,
+  view,
+  children,
+}: {
+  sessionId: string;
+  view: ChatSlotProps;
+  children: ReactNode;
+}) {
+  const state = useSummary(sessionId, view);
+  return <SummaryContext value={state}>{children}</SummaryContext>;
+}
+
+function Entry({ overview, summary, files }: Props) {
+  const state = useContext(SummaryContext);
+  if (!overview || !state) return null;
+  const { dock } = overview;
+  const { open, setOpen, visible } = state;
+  if (state.docked) {
+    const collapse = visible?.host === "dock";
+    return (
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        title={collapse ? "收起摘要" : "会话摘要"}
+        aria-label="会话摘要"
+        aria-expanded={!!visible}
+        disabled={files.editing}
+        onClick={() => {
+          if (collapse) dock.collapse();
+          else if (visible?.activeTabId)
+            dock.intents.focusTab(visible.activeTabId);
+          else dock.summary();
+        }}
+      >
+        <ListTree size={17} />
+      </Button>
+    );
+  }
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="会话摘要"
+            aria-label="会话摘要"
+          />
+        }
+      >
+        <ListTree size={17} />
+      </PopoverTrigger>
+      <PopoverContent
+        align="end"
+        sideOffset={8}
+        className="chat-summary-pop"
+        onClick={(e) => {
+          if ((e.target as Element).closest("[data-dismiss]")) setOpen(false);
+        }}
+      >
+        {summary}
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function Group({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section>
+      <h3>{title}</h3>
+      {children}
+    </section>
+  );
+}
+function Header({
+  sessionBinding,
+  messages,
+  overview,
+  files,
+}: Props & { overview: Overview }) {
+  const { docked, setOpen } = useContext(SummaryContext)!;
+  return (
+    <div className="chat-summary-head">
+      {!docked && <PopoverTitle>摘要</PopoverTitle>}
+      {sessionBinding && <SessionStatus session={sessionBinding.session} />}
+      <div className="ml-auto flex">
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          disabled={!messages.length || files.editing || overview.sides.busy}
+          title="新建侧边聊天"
+          aria-label="新建侧边聊天"
+          onClick={async () => {
+            if (await overview.sides.create()) setOpen(false);
+          }}
+        >
+          <MessageSquarePlus />
+        </Button>
+        {!docked && (
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            disabled={files.editing}
+            title="固定到右侧"
+            aria-label="固定到右侧"
+            onClick={() => {
+              overview.dock.summary();
+            }}
+          >
+            <PanelRight />
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+function Body({
+  messages,
+  overview,
+  sessionId,
+  files,
+}: Props & { overview: Overview }) {
+  const { stream, locate, active } = overview;
+  const live = useSyncExternalStore(stream.subscribe, stream.snapshot);
+  const { history, originals, error, refresh } = useContext(SummaryContext)!;
   const tasks = new Map(history.runs.map((r) => [r.id, r]));
   for (const run of live)
     if (!tasks.has(run.id)) tasks.set(run.id, overviewRun(run));
@@ -237,9 +303,11 @@ function Body({
                       <span>{name}</span>
                     </a>
                   )}
-                  <a href={file.url} download={name} aria-label="下载">
-                    <Download />
-                  </a>
+                  {file.preview && (
+                    <a href={file.url} download={name} aria-label="下载">
+                      <Download />
+                    </a>
+                  )}
                   {show(file.url.split("/")[4])}
                 </div>
               ))}
@@ -408,7 +476,12 @@ export const summaryPlugin = {
     ctx.slots.register(
       { name: "chat.summary", id: "overview", order: 10 },
       (props: Props) =>
-        props.overview ? <Body {...props} overview={props.overview} /> : null,
+        props.overview ? (
+          <>
+            <Header {...props} overview={props.overview} />
+            <Body {...props} overview={props.overview} />
+          </>
+        ) : null,
     );
   },
 };
