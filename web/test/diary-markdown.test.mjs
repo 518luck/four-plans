@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
 import test from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { loadSsrModule } from "./ssr.mjs";
 import {
   Editor,
   defaultValueCtx,
@@ -63,13 +62,8 @@ async function createEditor(input = markdown) {
   return editor.create();
 }
 
-test("diary previews render empty paragraphs and line breaks while keeping code and other HTML literal", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { DiaryPreview } = await vite.ssrLoadModule("/src/DiaryGallery.tsx");
+test("diary previews render empty paragraphs and line breaks while keeping code and other HTML literal", async () => {
+  const { DiaryPreview } = await loadSsrModule("/src/DiaryGallery.tsx");
   const content = [
     "# 标题",
     "<br />",

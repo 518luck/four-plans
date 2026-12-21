@@ -431,8 +431,8 @@ function WatchdogSteps({ stopCondition }: { stopCondition: string }) {
           没有固定的总次数上限。例如，模型可以先搜索附件，再分三次读取不同段落，最后根据四次调用的结果回答。
         </p>
         <p className="text-muted-foreground">
-          工具和模型共用本轮的 45
-          秒超时时间。每次请求还要能放进模型的上下文窗口。
+          工具和模型共用本轮的时间。默认限时 45 秒，提供 run_skill 时为 8
+          分钟。每次请求还要能放进模型的上下文窗口。
         </p>
       </Step>
       <Step
@@ -465,10 +465,10 @@ function WatchdogSteps({ stopCondition }: { stopCondition: string }) {
       <Step
         step="watchdogResult"
         title="3. 何时能再次调用？"
-        guide="上一步的 beforeToolCall 会检查上次是否失败、已执行次数和允许复查的工具列表 refreshableTools。执行后，afterToolCall 记录成败，并比较两次查询返回的内容。"
+        guide="beforeToolCall 检查执行次数、上次结果和允许复查的工具。对于 load_skill，还会核对上次读到的文本是否仍在发给模型的请求里。"
       >
         <p>
-          首次执行失败后，模型可以在下一批重试一次。首次成功后，只有「查看近期计划」「历史检索」和「查看戒烟进度」可以用相同参数复查一次。每轮相同请求最多执行两次。
+          首次执行失败后，模型可以在下一批重试一次。首次成功后，「查看近期计划」「历史检索」和「查看戒烟进度」可以复查一次。技能文本因上下文不足被收起后，模型可以用原参数重读一次。每轮相同请求最多执行两次。
         </p>
         <p>
           例如，复查骑行计划时，内容有变化就返回新结果，完全相同就提醒模型沿用上次结果。

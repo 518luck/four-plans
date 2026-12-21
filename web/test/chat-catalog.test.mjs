@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { parseHTML } from "linkedom";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { loadSsrModule } from "./ssr.mjs";
 import { chatExtensionSource } from "../scripts/chatExtensionSource.ts";
 import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
 import {
@@ -139,13 +139,8 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   }
 });
 
-test("上下文压缩原理直接展示六节摘要和三个进度子项，提供更新和拆分模板", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Principle } = await vite.ssrLoadModule(
+test("上下文压缩原理直接展示六节摘要和三个进度子项，提供更新和拆分模板", async () => {
+  const { default: Principle } = await loadSsrModule(
     "/src/ChatExtensionPrinciple.tsx",
   );
   const { document } = parseHTML(
@@ -190,13 +185,8 @@ test("catalog search matches any visible field and ignores case and surrounding 
   assert.equal(matchesCatalog(".*", ...tool), false);
 });
 
-test("更多按选中的 MCP、工具或定时任务展示对应分组、横向标签和搜索框", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: More } = await vite.ssrLoadModule("/src/ChatMorePanel.tsx");
+test("更多按选中的 MCP、工具或定时任务展示对应分组、横向标签和搜索框", async () => {
+  const { default: More } = await loadSsrModule("/src/ChatMorePanel.tsx");
   function render(tab) {
     return renderToStaticMarkup(
       createElement(More, {
@@ -248,13 +238,8 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
   assert.ok(schedule.querySelector('input[aria-label="搜索定时任务"]'));
 });
 
-test("内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Principle, toolGuides } = await vite.ssrLoadModule(
+test("内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async () => {
+  const { default: Principle, toolGuides } = await loadSsrModule(
     "/src/ChatToolPrinciple.tsx",
   );
   const cases = {
@@ -393,15 +378,8 @@ test("内置工具的原理分别展示对应的调用参数、启用条件和�
   }
 });
 
-test("内置工具默认合并为一张表，表头下拉菜单筛选分类，搜索时保留工具类型和开关", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Tools } = await vite.ssrLoadModule(
-    "/src/AiChatToolsPanel.tsx",
-  );
+test("内置工具默认合并为一张表，表头下拉菜单筛选分类，搜索时保留工具类型和开关", async () => {
+  const { default: Tools } = await loadSsrModule("/src/AiChatToolsPanel.tsx");
   const items = [
     ["read_plans", "查看近期计划", "system"],
     ["read_quit_summary", "查看戒烟进度", "system"],
@@ -499,15 +477,8 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   assert.match(render("无匹配工具"), /没有匹配的结果/);
 });
 
-test("计划总览确认卡区分同名任务，已执行或跨日的卡片不再显示确认按钮", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Card } = await vite.ssrLoadModule(
-    "/src/PlanProposalCard.tsx",
-  );
+test("计划总览确认卡区分同名任务，已执行或跨日的卡片不再显示确认按钮", async () => {
+  const { default: Card } = await loadSsrModule("/src/PlanProposalCard.tsx");
   const render = (state, date = beijingDate()) =>
     renderToStaticMarkup(
       createElement(Card, {
@@ -532,15 +503,8 @@ test("计划总览确认卡区分同名任务，已执行或跨日的卡片不�
   assert.doesNotMatch(expired, /确认执行/);
 });
 
-test("记忆与感知展示记忆、授权和话题，工具与扩展各自独立", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Tools } = await vite.ssrLoadModule(
-    "/src/AiChatToolsPanel.tsx",
-  );
+test("记忆与感知展示记忆、授权和话题，工具与扩展各自独立", async () => {
+  const { default: Tools } = await loadSsrModule("/src/AiChatToolsPanel.tsx");
   const items = [
     { name: "watchdog", extension: { name: "watchdog" } },
     { name: "tool_summary", extension: { name: "tool_summary" } },
@@ -559,9 +523,7 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
     description: "",
     mode: "auto",
   }));
-  const { default: Memory } = await vite.ssrLoadModule(
-    "/src/MascotMemoryPanel.tsx",
-  );
+  const { default: Memory } = await loadSsrModule("/src/MascotMemoryPanel.tsx");
   const catalog = {
     items: [
       ...items,
@@ -649,15 +611,8 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
   assert.equal(card.querySelector('[role="switch"]'), null);
 });
 
-test("role cards show the saved selection beside the name and keep editing separate from the switch", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Roles } = await vite.ssrLoadModule(
-    "/src/AiChatRolesPanel.tsx",
-  );
+test("role cards show the saved selection beside the name and keep editing separate from the switch", async () => {
+  const { default: Roles } = await loadSsrModule("/src/AiChatRolesPanel.tsx");
   const role = {
     id: "custom_writer",
     name: "写作教练",
@@ -688,15 +643,8 @@ test("role cards show the saved selection beside the name and keep editing separ
   }
 });
 
-test("MCP offers a single connection alongside batch editing", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Panel } = await vite.ssrLoadModule(
-    "/src/McpConfigPanel.tsx",
-  );
+test("MCP offers a single connection alongside batch editing", async () => {
+  const { default: Panel } = await loadSsrModule("/src/McpConfigPanel.tsx");
   const html = renderToStaticMarkup(
     createElement(Panel, { visible: true, search: "" }),
   );
@@ -704,15 +652,8 @@ test("MCP offers a single connection alongside batch editing", async (t) => {
   assert.match(html, /批量编辑/);
 });
 
-test("MCP 原理用固定示例区分工具发现、授权、模型声明和远程调用", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Principle } = await vite.ssrLoadModule(
-    "/src/McpPrinciple.tsx",
-  );
+test("MCP 原理用固定示例区分工具发现、授权、模型声明和远程调用", async () => {
+  const { default: Principle } = await loadSsrModule("/src/McpPrinciple.tsx");
   const { document } = parseHTML(
     renderToStaticMarkup(createElement(Principle)),
   );
@@ -734,13 +675,8 @@ test("MCP 原理用固定示例区分工具发现、授权、模型声明和远�
   );
 });
 
-test("MCP cards show the full tool count even when search matches just one tool", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Card } = await vite.ssrLoadModule("/src/McpServerCard.tsx");
+test("MCP cards show the full tool count even when search matches just one tool", async () => {
+  const { default: Card } = await loadSsrModule("/src/McpServerCard.tsx");
   const config = {
     mcpServers: {
       notes: { url: "https://notes.test/mcp", allowedTools: ["read_note"] },

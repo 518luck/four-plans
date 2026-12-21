@@ -173,17 +173,30 @@ export async function runAgent({
       failed: boolean;
       warned?: boolean;
       result?: string;
+      skillPage?: string;
     }
   >();
   const config: AgentLoopConfig = {
     beforeToolCall: async ({ toolCall, args, assistantMessage }) => {
       const key = callKey(toolCall.name, args);
       const prior = attempts.get(key);
+      // A compacted page is still in Pi's transcript, but the model can no longer use it.
+      const page = prior?.skillPage;
+      const reread =
+        page !== undefined &&
+        !lastInput.some(
+          (m) =>
+            m.role === "toolResult" &&
+            m.toolName === "load_skill" &&
+            contentText(m.content) === page,
+        );
       if (
         prior &&
         (prior.batch === assistantMessage ||
           prior.count >= 2 ||
-          (!prior.failed && !refreshableTools.includes(toolCall.name)))
+          (!prior.failed &&
+            !reread &&
+            !refreshableTools.includes(toolCall.name)))
       ) {
         // Give the model a chance to correct a repeat across turns. Pi stops
         // only if every call in a batch asks to terminate.
@@ -207,7 +220,10 @@ export async function runAgent({
       const attempt = attempts.get(callKey(toolCall.name, args));
       if (!attempt) return;
       attempt.failed = isError;
-      if (isError || !refreshableTools.includes(toolCall.name)) return;
+      if (isError) return;
+      if (toolCall.name === "load_skill" && result.content[0]?.type === "text")
+        attempt.skillPage = result.content[0].text;
+      if (!refreshableTools.includes(toolCall.name)) return;
       const text = JSON.stringify(result.content);
       if (attempt.result === text)
         return {

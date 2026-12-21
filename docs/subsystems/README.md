@@ -33,7 +33,7 @@
 
 [入口 HTML](../../web/index.html)在首屏绘制前读取本机主题和配色。[生产构建](../../web/vite.config.ts)合并多页共用的图标、基础控件和动画依赖，页面功能保留独立入口。[构建测试](../../web/test/static-loading.test.mjs)检查入口脚本数量、各页实际依赖与[静态资源缓存](../CLOUDFLARE.md#静态资源缓存)。
 
-本地开发时，[Vite](../../web/vite.config.ts) 使用工作区的 `web/.cache/vite`。Node 测试使用独立的 `web/.cache/vite-test`，关闭客户端依赖自动扫描。[前端测试](../../web/package.json)按文件串行运行，避免多个 Vite 实例同时预构建依赖。验证时保持开发服务开启，运行日记和[聊天插件测试](../../web/test/chat-plugins.test.mjs)，再打开聊天页检查脚本请求。DSH 插件运行时随聊天页加载，由[构建测试](../../web/test/static-loading.test.mjs)确认不会进入应用首屏。
+本地开发时，[Vite](../../web/vite.config.ts) 使用工作区的 `web/.cache/vite`。[组件测试](../../web/test/ssr.mjs)按测试文件延迟创建并复用一个 Vite 实例，文件内测试结束后关闭。Node 测试使用独立的 `web/.cache/vite-test`，关闭客户端依赖自动扫描。[前端测试](../../web/package.json)按文件串行运行，避免多个 Vite 实例同时预构建依赖。验证时保持开发服务开启，运行日记和[聊天插件测试](../../web/test/chat-plugins.test.mjs)，再打开聊天页检查脚本请求。DSH 插件运行时随聊天页加载，由[构建测试](../../web/test/static-loading.test.mjs)确认不会进入应用首屏。
 
 切换页面时，[DeferredSection](../../web/src/LazySection.tsx) 先显示导航和加载提示，代码就绪后再展示内容。计划、持久计划和个人日记共用[按需加载的编辑器](../../web/src/LazyMarkdownEditor.tsx)。列表和预览无需下载正文编辑器。
 

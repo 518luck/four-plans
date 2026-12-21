@@ -1,32 +1,25 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { after, before, test } from "node:test";
+import { before, test } from "node:test";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { loadSsrModule } from "./ssr.mjs";
 import { parseHTML } from "linkedom";
 
-let vite;
 let ChatMarkdown;
 let revealText;
 before(async () => {
-  vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  ({ default: ChatMarkdown, revealText } = await vite.ssrLoadModule(
+  ({ default: ChatMarkdown, revealText } = await loadSsrModule(
     "/src/ChatMarkdown.tsx",
   ));
 });
-after(() => vite?.close());
 
 function render(text, props) {
   return renderToStaticMarkup(createElement(ChatMarkdown, { text, ...props }));
 }
 
 test("同一正文位置按顺序穿插独立思考与工具，未播放到的步骤保持隐藏", async () => {
-  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
+  const { ReplyContent } = await loadSsrModule("/src/ChatToolSummary.tsx");
   const calls = [0, 0, 3].map((replyOffset, i) => ({
     id: "t" + i,
     toolName: "read",
@@ -68,7 +61,7 @@ test("同一正文位置按顺序穿插独立思考与工具，未播放到的�
 });
 
 test("工具明细省略成功状态，保留执行中、失败和中断提示", async () => {
-  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
+  const { ReplyContent } = await loadSsrModule("/src/ChatToolSummary.tsx");
   const html = renderToStaticMarkup(
     createElement(ReplyContent, {
       text: "",
@@ -93,7 +86,7 @@ test("工具明细省略成功状态，保留执行中、失败和中断提示",
 });
 
 test("失败原因只接在最后一段思考或正文之后，无步骤和收起工具时也可见", async () => {
-  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
+  const { ReplyContent } = await loadSsrModule("/src/ChatToolSummary.tsx");
   const error = "服务重启，生成已中断";
   const calls = [
     { id: "a", toolName: "run_skill", state: "complete", replyOffset: 0 },
@@ -139,7 +132,7 @@ test("失败原因只接在最后一段思考或正文之后，无步骤和收�
 });
 
 test("工具摘要跟随正文播放，连续调用合并，新的正文隔开下一组", async () => {
-  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
+  const { ReplyContent } = await loadSsrModule("/src/ChatToolSummary.tsx");
   const first = "我先看看。";
   const second = "再搜一下。";
   const offset = first.length + second.length;

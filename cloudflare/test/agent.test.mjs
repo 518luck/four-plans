@@ -383,6 +383,35 @@ test("Watchdog blocks equivalent calls in a batch and across steps, resetting on
   assert.equal(count, 2);
 });
 
+test("同批重复读取、仍可见的技能页和已执行的脚本都不会再次调用", async () => {
+  const calls = [];
+  const read = () => fauxToolCall("load_skill", { name: "office-pptx" });
+  const run = () => fauxToolCall("run_skill", { outputs: ["示例.pptx"] });
+  const { provider, requests } = scriptedModel(
+    fauxAssistantMessage([read(), read()], { stopReason: "toolUse" }),
+    fauxAssistantMessage([read(), run()], { stopReason: "toolUse" }),
+    fauxAssistantMessage(run(), { stopReason: "toolUse" }),
+    fauxAssistantMessage("完成"),
+  );
+  const tools = ["load_skill", "run_skill"].map((name) => ({
+    ...lookup,
+    name,
+    execute() {
+      calls.push(name);
+      return lookup.execute();
+    },
+  }));
+  await runAgent({ ...provider, tools, prompt: "生成演示文稿" });
+  assert.deepEqual(calls, ["load_skill", "run_skill"]);
+  assert.deepEqual(
+    requests
+      .at(-1)
+      .filter((m) => m.role === "toolResult")
+      .map((m) => m.isError),
+    [false, true, true, false, true],
+  );
+});
+
 test("Watchdog allows one failure retry or fresh lookup, and never dispatches a third identical request", async () => {
   for (const first of ["throw", "error", "same", "changed"]) {
     let calls = 0;
