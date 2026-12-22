@@ -1,101 +1,21 @@
 import { overviewRun } from "../../../shared/chatOverview";
 import { Hono } from "hono";
-import { parseAccept } from "hono/utils/accept";
-import { type ApiEnv, type DB, apiError } from "../http";
+import { type ApiEnv } from "../http";
 import {
   artifactHistory,
   downloadArtifact,
   updateArtifact,
 } from "../chatArtifacts";
 import { readAttachment, readImage } from "../chatAttachments";
-import {
-  maxAttachmentBytes,
-  maxMediaLength,
-} from "../../../shared/chatAttachments.mjs";
-import type { AiChatStreamEvent } from "../../../shared/contracts";
 import { beijingDate } from "../../../shared/planDates.mjs";
-import { input, cookieToken } from "../auth";
+import { input } from "../auth";
 import { mascotSessionId } from "../mascotConversation";
 import {
   cancelAiChatSend,
   getAiChatSession,
   getChatTrajectory,
-  sendAiChatMessage,
   updateAiChatSession,
 } from "../aiChat";
-
-function chatResponseFormat(accept = "") {
-  for (const { type, params, q } of parseAccept(accept)) {
-    if (q === 0) continue;
-    const mediaType = type.toLowerCase();
-    if (mediaType === "application/json") return "json";
-    if (mediaType === "application/x-ndjson") {
-      const trace = Object.entries(params).some(
-        ([name, value]) => name.toLowerCase() === "trajectory" && value === "1",
-      );
-      return trace ? "trajectory" : "ndjson";
-    }
-  }
-  return "json";
-}
-
-function streamAiChatSend(
-  db: DB,
-  body: Record<string, unknown>,
-  now: Date,
-  sessionToken: string,
-  sandbox: ApiEnv["Bindings"]["SKILL_SANDBOX"],
-  requestSignal: AbortSignal,
-  includeTrace: boolean,
-  ctx: Pick<ExecutionContext, "waitUntil">,
-): Promise<Response> {
-  const disconnect = new AbortController();
-  const signal = AbortSignal.any([requestSignal, disconnect.signal]);
-  const encoder = new TextEncoder();
-  return new Promise((resolve, reject) => {
-    let output: ReadableStreamDefaultController<Uint8Array> | undefined;
-    function emit(event: AiChatStreamEvent) {
-      if (disconnect.signal.aborted) return;
-      // Keep normal HTTP errors until the first event commits the response.
-      if (!output) {
-        const stream = new ReadableStream<Uint8Array>({
-          start(controller) {
-            output = controller;
-          },
-          cancel() {
-            disconnect.abort();
-          },
-        });
-        resolve(
-          new Response(stream, {
-            headers: { "Content-Type": "application/x-ndjson; charset=utf-8" },
-          }),
-        );
-      }
-      output!.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
-    }
-
-    const sending = sendAiChatMessage(
-      db,
-      body,
-      now,
-      { sessionToken, sandbox },
-      signal,
-      (text) => emit({ type: "delta", text }),
-      includeTrace ? emit : undefined,
-    )
-      .then((result) => emit({ type: "done", result }))
-      .catch((cause) => {
-        if (!output) return reject(cause);
-        const { status, message: error, code } = apiError(cause);
-        emit({ type: "error", status, error, code });
-      })
-      .finally(() => {
-        if (!disconnect.signal.aborted) output?.close();
-      });
-    ctx.waitUntil(sending);
-  });
-}
 
 export const chatRoutes = new Hono<ApiEnv>();
 
@@ -186,6 +106,7 @@ chatRoutes.get("/sessions/:id{[a-f0-9]{24}}/overview", async (c) => {
     .bind(session, JSON.stringify(runs.map((r) => r.id)))
     .all();
   return c.json({
+    turnIds: runs.map((r) => r.id),
     runs: runs.filter((run) => run.records.length).map(overviewRun),
     outputs,
     nextCursor,
@@ -242,61 +163,7 @@ chatRoutes.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
   return forwardRun(c.env.CHAT_RUNS, c.req.raw);
 });
 
-chatRoutes.post("/send", async (c) => {
-  const { db, now } = c.var;
-  const request = c.req.raw;
-  const body = await input(
-    request,
-    [
-      "sessionId",
-      "requestId",
-      "attachments",
-      "content",
-      "persona",
-      "providerId",
-      "model",
-      "includeContext",
-      "reasoningEffort",
-      "opening",
-      "space",
-    ],
-    64 * 1024 + 6 * maxAttachmentBytes + maxMediaLength,
-  );
-  // Synchronous sends do not use branch permissions or the per-session lock.
-  if (
-    typeof body.sessionId === "string" &&
-    /^[a-f0-9]{24}$/.test(body.sessionId)
-  ) {
-    const guard = await forwardRun(
-      c.env.CHAT_RUNS,
-      new Request(
-        new URL("/direct-send?session=" + body.sessionId, request.url),
-      ),
-    );
-    if (!guard.ok) return guard;
-  }
-  const format = chatResponseFormat(c.req.header("Accept"));
-  if (format !== "json")
-    return streamAiChatSend(
-      db,
-      body,
-      now,
-      cookieToken(request),
-      c.env.SKILL_SANDBOX,
-      request.signal,
-      format === "trajectory",
-      c.executionCtx,
-    );
-  return c.json(
-    await sendAiChatMessage(
-      db,
-      body,
-      now,
-      { sessionToken: cookieToken(request), sandbox: c.env.SKILL_SANDBOX },
-      request.signal,
-    ),
-  );
-});
+chatRoutes.post("/send", (c) => forwardRun(c.env.CHAT_RUNS, c.req.raw));
 
 chatRoutes.delete("/send/:id{[a-f0-9]{32}}", async (c) => {
   const { db, now } = c.var;

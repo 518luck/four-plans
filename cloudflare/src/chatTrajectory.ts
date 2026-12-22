@@ -191,35 +191,26 @@ export function createTrajectory(
     publish(current);
     if (!failed)
       for (const b of content) {
-        if (b.type === "toolCall")
-          calls.set(b.id, {
-            id: id + "-call-" + step + "-" + calls.size,
-            step,
-            kind: "tool",
-            text: "",
-            state: "running",
-            callId: b.id,
-            toolName: b.name,
-            args: displayJson(b.arguments),
-          });
+        if (b.type === "toolCall") calls.set(b.id, toolRecord(b));
       }
   }
-  function toolStart(
-    { id: toolCallId, name: toolName, arguments: args }: ToolCall,
-    replyText: string,
-  ) {
-    if (!current) return;
-    const tool = catalog.find((item) => item.name === toolName);
-    const record = calls.get(toolCallId) ?? {
+  function toolRecord(call: ToolCall): TraceRecord {
+    return {
       id: id + "-call-" + step + "-" + calls.size,
       step,
       kind: "tool",
       text: "",
       state: "running",
-      callId: toolCallId,
-      toolName,
-      args: displayJson(args),
+      callId: call.id,
+      toolName: call.name,
+      args: displayJson(call.arguments),
     };
+  }
+  function toolStart(call: ToolCall, replyText: string) {
+    if (!current) return;
+    const { id: toolCallId, name: toolName, arguments: args } = call;
+    const tool = catalog.find((item) => item.name === toolName);
+    const record = calls.get(toolCallId) ?? toolRecord(call);
     if (
       (toolName === "load_skill" || toolName === "run_skill") &&
       typeof args?.name === "string"

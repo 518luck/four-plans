@@ -15,7 +15,6 @@ import {
   isOpenAiReasoningModel,
   sameLlmOrigin,
 } from "../../shared/llmEndpoint.mjs";
-import { tokenCounts, type ProviderUsage, type UsageReport } from "./llmUsage";
 import { withCatalogWindows } from "./modelWindows";
 import { randomToken } from "./auth";
 import { bad, boolean, HttpError, text } from "./domain";
@@ -559,189 +558,30 @@ function joinTextBlocks(content: unknown): string {
     .join("");
 }
 
-function readModelStream(
-  body: ReadableStream,
-  anthropic: boolean,
-  signal: AbortSignal,
-  onDelta: (text: string) => void,
-  onUsage?: UsageReport,
-  onThinking?: (text: string) => void,
-  onProviderError?: (message: string) => void,
-): Promise<string> {
-  signal.throwIfAborted();
-  const source = EventSource.from(body);
-  return new Promise((resolve, reject) => {
-    let reply = "";
-    let usage: ProviderUsage | undefined;
-    let reason: "stop" | "length" = "stop";
-    function close() {
-      signal.removeEventListener("abort", fail);
-      source.close();
-    }
-    function fail() {
-      close();
-      reject(new HttpError(400, "模型回复流中断，请重试", "ai_failed"));
-    }
-    function finish() {
-      close();
-      onUsage?.(tokenCounts(usage, anthropic), reason);
-      resolve(reply);
-    }
-    function receive(event: Event) {
-      if (
-        !(event instanceof MessageEvent) ||
-        source.readyState === EventSource.CLOSED
-      )
-        return;
-      if (!anthropic && event.data === "[DONE]") return finish();
-      try {
-        const data = JSON.parse(event.data) as {
-          type?: string;
-          error?: unknown;
-          content_block?: { type?: string; text?: string };
-          delta?: {
-            type?: string;
-            text?: string;
-            thinking?: string;
-            stop_reason?: string;
-          };
-          message?: { usage?: ProviderUsage };
-          usage?: ProviderUsage;
-          choices?: {
-            delta?: { content?: unknown; reasoning_content?: string };
-            finish_reason?: string;
-            usage?: ProviderUsage;
-          }[];
-        };
-        if (data.error || data.type === "error" || event.type === "error") {
-          onProviderError?.(JSON.stringify(data.error ?? data));
-          return fail();
-        }
-        // OpenAI may send usage in a separate trailer with no choices.
-        if (
-          anthropic
-            ? data.delta?.stop_reason === "max_tokens"
-            : data.choices?.[0]?.finish_reason === "length"
-        )
-          reason = "length";
-        const thinking = anthropic
-          ? data.delta?.type === "thinking_delta"
-            ? data.delta.thinking
-            : undefined
-          : data.choices?.[0]?.delta?.reasoning_content;
-        if (typeof thinking === "string" && thinking) onThinking?.(thinking);
-        let delta: unknown;
-        if (anthropic) {
-          // Anthropic starts with input/cache and updates cumulative output.
-          if (data.type === "message_start") usage = data.message?.usage;
-          if (data.type === "message_delta" && data.usage) {
-            const updates = Object.entries(data.usage).filter(
-              ([, value]) => value != null,
-            );
-            usage = { ...usage, ...Object.fromEntries(updates) };
-          }
-          if (data.type === "message_stop") return finish();
-          if (
-            data.type === "content_block_start" &&
-            data.content_block?.type === "text"
-          ) {
-            delta = data.content_block.text;
-          } else if (
-            data.type === "content_block_delta" &&
-            data.delta?.type === "text_delta"
-          ) {
-            delta = data.delta.text;
-          }
-        } else {
-          usage = data.usage ?? data.choices?.[0]?.usage ?? usage;
-          const content = data.choices?.[0]?.delta?.content;
-          delta =
-            typeof content === "string" ? content : joinTextBlocks(content);
-        }
-        if (typeof delta === "string" && delta) {
-          reply += delta;
-          onDelta(delta);
-        }
-      } catch {
-        fail();
-      }
-    }
-    source.addEventListener("message", receive);
-    if (anthropic) {
-      source.addEventListener("message_start", receive);
-      source.addEventListener("message_delta", receive);
-      source.addEventListener("content_block_start", receive);
-      source.addEventListener("content_block_delta", receive);
-      source.addEventListener("message_stop", receive);
-    }
-    // The provider's error event and a transport EOF before the stop marker both fail the turn.
-    source.addEventListener("error", (event) =>
-      event instanceof MessageEvent ? receive(event) : fail(),
-    );
-    signal.addEventListener("abort", fail, { once: true });
-  });
-}
-
-export function requestLlmText(
-  provider: LlmConnection,
-  model: string,
-  {
-    user,
-    ...options
-  }: {
-    system: string;
-    user: string;
-    maxTokens?: number;
-    maxOutputTokens?: number;
-    reasoningEffort?: ReasoningEffort;
-    temperature?: number;
-    timeoutMs?: number;
-    signal?: AbortSignal;
-    onUsage?: UsageReport;
-    onOptions?: (options: Record<string, string | number | boolean>) => void;
-  },
-): Promise<string> {
-  return requestLlmMessages(provider, model, {
-    ...options,
-    messages: [{ role: "user", content: user }],
-  });
-}
-
-export async function requestLlmMessages(
+export async function requestLlmText(
   provider: LlmConnection,
   model: string,
   {
     system,
-    messages,
+    user,
     maxTokens,
     maxOutputTokens,
     temperature,
     reasoningEffort,
     timeoutMs,
     signal: clientSignal,
-    onDelta,
-    onThinking,
-    onProviderError,
-    requireComplete,
-    onUsage,
-    onOptions,
   }: {
     system: string;
-    messages: { role: "user" | "assistant"; content: string }[];
+    user: string;
     maxTokens?: number;
     maxOutputTokens?: number;
     temperature?: number;
     reasoningEffort?: ReasoningEffort;
     timeoutMs?: number;
     signal?: AbortSignal;
-    onDelta?: (text: string) => void;
-    onThinking?: (text: string) => void;
-    onProviderError?: (message: string) => void;
-    requireComplete?: boolean;
-    onUsage?: UsageReport;
-    onOptions?: (options: Record<string, string | number | boolean>) => void;
   },
 ): Promise<string> {
+  const messages = [{ role: "user", content: user }];
   const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
   const anthropic = provider.protocol === "anthropic";
   const reasoningModel = !anthropic && isOpenAiReasoningModel(model);
@@ -761,7 +601,6 @@ export async function requestLlmMessages(
         : { reasoning_effort: effort };
   const headers = llmHeaders(provider.protocol, provider.apiKey);
   headers.set("Content-Type", "application/json");
-  if (onDelta) headers.set("Accept", "text/event-stream");
   const timeout = AbortSignal.timeout(
     timeoutMs ?? (reasoningModel ? 45_000 : 8_000),
   );
@@ -788,8 +627,6 @@ export async function requestLlmMessages(
         }
       : {
           model,
-          ...(onDelta &&
-            onUsage && { stream_options: { include_usage: true } }),
           ...(reasoningModel
             ? { max_completion_tokens: outputTokens }
             : { max_tokens: outputTokens, temperature }),
@@ -799,33 +636,10 @@ export async function requestLlmMessages(
             ...messages,
           ],
         };
-    if (onOptions) {
-      const options: Record<string, string | number | boolean> = {
-        protocol: provider.protocol,
-        timeoutMs: timeoutMs ?? (reasoningModel ? 45000 : 8000),
-        stream: Boolean(onDelta),
-      };
-      for (const [key, value] of Object.entries(body)) {
-        if (
-          [
-            "max_tokens",
-            "max_completion_tokens",
-            "temperature",
-            "reasoning_effort",
-          ].includes(key) &&
-          (typeof value === "string" || typeof value === "number")
-        )
-          options[key] = value;
-      }
-      if (effortParams.thinking) options.thinking = effortParams.thinking.type;
-      if (effortParams.output_config)
-        options.effort = effortParams.output_config.effort;
-      onOptions(options);
-    }
     response = await fetch(endpoint, {
       method: "POST",
       headers,
-      body: JSON.stringify(onDelta ? { ...body, stream: true } : body),
+      body: JSON.stringify(body),
       signal,
     });
   } catch (error) {
@@ -842,11 +656,7 @@ export async function requestLlmMessages(
   }
 
   if (!response.ok) {
-    if (onProviderError && [400, 413, 422].includes(response.status)) {
-      onProviderError(
-        `${response.status} ${await response.text().catch(() => "")}`,
-      );
-    } else void response.body?.cancel().catch(() => {});
+    void response.body?.cancel().catch(() => {});
     throw new HttpError(
       400,
       `模型接口返回错误（HTTP ${response.status}）`,
@@ -856,50 +666,18 @@ export async function requestLlmMessages(
 
   let reply = "";
   try {
-    if (onDelta) {
-      if (response.body)
-        reply = (
-          await readModelStream(
-            response.body,
-            anthropic,
-            signal,
-            onDelta,
-            onUsage,
-            onThinking,
-            onProviderError,
-          )
-        ).trim();
-    } else {
-      const data = (await response.json().catch(() => null)) as {
-        error?: unknown;
-        content?: unknown;
-        usage?: ProviderUsage;
-        stop_reason?: string;
-        choices?: Array<{
-          finish_reason?: string;
-          message?: { content?: unknown };
-          usage?: ProviderUsage;
-        }>;
-      } | null;
-      if (data?.error) onProviderError?.(JSON.stringify(data.error));
-      const limited =
-        data?.stop_reason === "max_tokens" ||
-        data?.choices?.[0]?.finish_reason === "length";
-      onUsage?.(
-        tokenCounts(data?.usage ?? data?.choices?.[0]?.usage, anthropic),
-        limited ? "length" : "stop",
-      );
-      if (requireComplete && limited)
-        throw new HttpError(400, "模型输出达到上限，摘要不完整", "ai_failed");
-      const content = anthropic
-        ? data?.content
-        : data?.choices?.[0]?.message?.content;
-      reply = (
-        !anthropic && typeof content === "string"
-          ? content
-          : joinTextBlocks(content)
-      ).trim();
-    }
+    const data = (await response.json().catch(() => null)) as {
+      content?: unknown;
+      choices?: Array<{ message?: { content?: unknown } }>;
+    } | null;
+    const content = anthropic
+      ? data?.content
+      : data?.choices?.[0]?.message?.content;
+    reply = (
+      !anthropic && typeof content === "string"
+        ? content
+        : joinTextBlocks(content)
+    ).trim();
   } finally {
     if (clientSignal?.aborted)
       throw new HttpError(499, "已停止生成", "cancelled");

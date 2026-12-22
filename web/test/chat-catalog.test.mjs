@@ -45,7 +45,10 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   );
   assert.match(code(titleTrigger), /newChat[\s\S]*await generateChatTitle\(/);
   assert.match(code(titleRequest), /JSON\.stringify\(\{ question, answer \}\)/);
-  assert.match(code(titleRequest), /requestLlmText[\s\S]*system: instruction/);
+  assert.match(
+    code(titleRequest),
+    /requestChatText[\s\S]*system: instruction[\s\S]*installLlm[\s\S]*ctx\.llm\.stream[\s\S]*system: options\.system/,
+  );
   assert.match(
     code(titleResult),
     /slice\(0, 24\)[\s\S]*generated\?\.title.*firstSentence/,

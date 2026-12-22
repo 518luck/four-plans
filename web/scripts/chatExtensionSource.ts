@@ -27,6 +27,7 @@ function sourceFile(name: string, base = "cloudflare/src/") {
 
 const chat = sourceFile("aiChat.ts");
 const title = sourceFile("chatTitle.ts");
+const auxiliary = sourceFile("chatAuxiliary.ts");
 const compact = sourceFile("chatCompaction.ts");
 const summary = sourceFile("piSummary.ts");
 const windows = sourceFile("chatWindow.mts", "shared/");
@@ -73,6 +74,7 @@ export const chatExtensionSource = {
   titleRequest: [
     title(/^export async function generateChatTitle/, /const user =/),
     title(/const settle =/, /^\s*\}\);$/),
+    auxiliary(/const refresh = await installLlm/, /^    \}\);$/),
   ],
   titleResult: [
     title(/const line = result/, /^\}$/),
@@ -111,7 +113,7 @@ export const chatExtensionSource = {
   watchdogLoop: [
     streams(/export const chatTimeout =/),
     model(/const timeout = AbortSignal\.timeout/, /const toolRunSignal =/),
-    model(/signal: tools\.length/),
+    model(/signal: toolRunSignal/),
     loop(/signal\?\.addEventListener/, /await agent\.whenIdle/),
     dsh(
       /const result = await this.loopCtx.tools.execute/,
@@ -126,6 +128,7 @@ export const chatExtensionSource = {
   watchdogResult: [
     model(/refreshableTools: \[/),
     toolBatch(/afterToolCall: async/, /^    \},$/),
+    toolBatch(/if \(isError && !validated/, /^      \}$/),
   ],
   toolSummaryEvents: [
     toolBatch(/onUpdate: \(partialResult\)/, /toolProgress/),

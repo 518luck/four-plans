@@ -7,6 +7,7 @@ import {
   type TranscriptContext,
   type Api,
   type AssistantMessage,
+  type AssistantMessageEvent,
   type ImageContent,
   type Message,
   type Model,
@@ -23,15 +24,20 @@ import {
   MessageId,
   ReasoningEffortId,
   type GenerateOptions,
+  type StreamChunk,
 } from "@deepseek-ai/dsh-llm";
 import { AgentError, assistantMessage, type TextMessage } from "./messages.ts";
 import { transientAgent } from "./runtime.ts";
 import { checkToolNames, installTools } from "./tools.ts";
+import { toStreamChunks } from "@deepseek-ai/dsh-llm-pi-ai";
+import { requestInput } from "./request.ts";
 import { chatChunks } from "./stream.ts";
 
 export async function runAgent({
   model,
   stream,
+  install,
+  transport,
   prompt,
   images = [],
   history = [],
@@ -48,7 +54,13 @@ export async function runAgent({
   withoutTools,
 }: {
   model: Model<Api>;
-  stream: StreamFn;
+  stream?: StreamFn;
+  install?: Parameters<typeof transientAgent>[3];
+  transport?: (
+    fetcher: typeof fetch,
+    context: TranscriptContext,
+    maxTokens: number,
+  ) => typeof fetch;
   prompt: string;
   images?: ImageContent[];
   history?: TextMessage[];
@@ -62,7 +74,7 @@ export async function runAgent({
   turn?: ChatTurn;
   withoutTools?: (
     reply: AssistantMessage,
-  ) => { system: string; stream: StreamFn } | undefined;
+  ) => { system: string; stream?: StreamFn } | undefined;
   recover?: (
     reply: AssistantMessage,
     withTools: boolean,
@@ -104,7 +116,7 @@ export async function runAgent({
   }
   const temporary = turn
     ? undefined
-    : await transientAgent(model.provider, model.id, signal);
+    : await transientAgent(model.provider, model.id, signal, install);
   const agent = turn?.agent ?? temporary!.agent;
   const messages: Message[] = [
     {
@@ -171,15 +183,52 @@ export async function runAgent({
       },
       { global: true },
     );
-    async function* dispatch(options: GenerateOptions) {
+    const replay = new WeakMap<AssistantMessage, unknown>();
+    type Observe = (
+      events: AsyncIterable<AssistantMessageEvent>,
+    ) => AsyncIterable<AssistantMessageEvent>;
+    let observe: Observe;
+    agent.ctx.on(
+      "llm-pi-ai/request-hooks",
+      (options, next) => {
+        if (options.sessionId !== agent.id) return next();
+        return {
+          ...next(),
+          ...requestInput(context, replay, turn?.userImages),
+          observe,
+        };
+      },
+      { global: true },
+    );
+    if (transport)
+      agent.ctx.on(
+        "llm-pi-ai/request-fetch",
+        (_provider, _ref, options, next) => {
+          const fetcher = next();
+          if (options.sessionId !== agent.id) return fetcher;
+          if (!fetcher) throw new AgentError("模型供应商已变更，请重新发送");
+          return transport(fetcher, context, maxTokens);
+        },
+        { global: true, prepend: true },
+      );
+    async function* dispatch(
+      options: GenerateOptions,
+      next: () => AsyncIterable<StreamChunk>,
+    ) {
       attempt.reply = undefined;
       attempt.overflow = false;
-      const events = await stream({ ...model, maxTokens }, context, {
-        signal: options.signal,
-      });
+      const events =
+        stream &&
+        (await stream({ ...model, maxTokens }, context, {
+          signal: options.signal,
+        }));
       yield* chatChunks(
-        events,
-        model.contextWindow,
+        (tap) => {
+          observe = tap;
+          return events
+            ? toStreamChunks(tap(events), model.contextWindow, options.signal)
+            : next();
+        },
         options.signal!,
         (event) => {
           trajectory?.update(event);
@@ -188,7 +237,8 @@ export async function runAgent({
             onDelta?.(event.delta);
           }
         },
-        (message, failure) => {
+        (message, failure, replayState) => {
+          if (replayState) replay.set(message, replayState);
           attempt.reply = message;
           attempt.overflow = failure === CONTEXT_WINDOW_EXCEEDED_CODE;
           usage.push(message.usage);
@@ -208,7 +258,7 @@ export async function runAgent({
     agent.ctx.on(
       "llm/stream",
       (options, next) =>
-        options.sessionId === agent.id ? dispatch(options) : next(),
+        options.sessionId === agent.id ? dispatch(options, next) : next(),
       { global: true },
     );
     agent.ctx.on(
@@ -282,6 +332,13 @@ export async function runAgent({
       );
     await agent.whenIdle();
     if (failed) throw failed;
+    if (loopError instanceof LlmError && !attempt.reply && !signal?.aborted) {
+      throw new AgentError(
+        ["NO_ADAPTER", "MISSING_CREDENTIAL"].includes(loopError.code)
+          ? "模型供应商配置已变更，请重新选择"
+          : "模型请求未完成，请重试",
+      );
+    }
     // The caller maps the SDK response to its precise HTTP status and
     // distinguishes an empty reply from an exhausted output budget.
     if (

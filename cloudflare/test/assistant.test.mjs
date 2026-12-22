@@ -109,6 +109,7 @@ test("streaming chat decodes fragmented provider events and forwards only visibl
       { type: "delta", text: "你好" },
       { type: "delta", text: "！" },
     ]);
+    assert.equal(frames.at(-1).type, "done", protocol);
     assert.equal(frames.at(-1).result.assistantMessage.content, "你好！");
     const { timing, ...counts } = frames.at(-1).result.assistantMessage.usage;
     assert.ok(timing.firstTextMs >= 0 && timing.firstTextMs <= timing.elapsedMs);
@@ -308,7 +309,7 @@ test("both provider protocols only receive the relevant plan and quit data after
         body,
       });
       const calls = requests.length === 1 ? tools : [];
-      return request.url.endsWith("/messages")
+      return new URL(request.url).pathname.endsWith("/messages")
         ? anthropicReply(body.model, calls)
         : completion("今天已经完成了一项。", body, calls, {
             prompt_tokens: calls.length ? 100 : 300,
@@ -420,6 +421,7 @@ test("both provider protocols only receive the relevant plan and quit data after
       assert.deepEqual(body.messages.slice(1), [{ role: "user", ...question }]);
     } else {
       assert.equal(url.pathname, "/v1/messages");
+      assert.equal(url.searchParams.get("beta"), "true");
       assert.equal(headers.get("x-api-key"), "fixture-api-key");
       assert.match(system, /戒烟监督者/);
       assert.deepEqual(body.messages, [{ role: "user", ...question }]);

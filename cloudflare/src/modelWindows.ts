@@ -135,3 +135,14 @@ export function withCatalogWindows(
     return catalogContextWindow ? { ...model, catalogContextWindow } : model;
   });
 }
+
+export function chatModelSpec(baseUrl: string, model: QuitAdviceModelOption) {
+  const catalog = catalogModel(baseUrl, model.id);
+  const [spec] = withCatalogWindows(baseUrl, [model]);
+  return {
+    spec,
+    contextWindow: spec.contextWindow ?? spec.catalogContextWindow,
+    maxTokens: spec.maxOutputTokens ?? catalog?.maxTokens,
+    imageInput: catalog?.input?.includes("image") !== false,
+  };
+}

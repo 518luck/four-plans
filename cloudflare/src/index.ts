@@ -126,7 +126,7 @@ export default {
       await syncHealthNews(env.DB, now);
       return;
     }
-    await runScheduledTasks(env.DB, now);
+    await runScheduledTasks(env.DB, now, env.CHAT_RUNS);
   },
 } satisfies ExportedHandler<Env>;
 

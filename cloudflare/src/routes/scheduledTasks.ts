@@ -246,7 +246,7 @@ scheduledTaskRoutes.post("/:id{[a-f0-9]{24}}/run", async (c) => {
   const id = c.req.param("id");
   const row = await requireScheduledChat(db, id);
   await input(c.req.raw, []);
-  if (!(await runScheduledChat(db, row, now))) conflict();
+  if (!(await runScheduledChat(db, row, now, c.env.CHAT_RUNS))) conflict();
   return c.json(chatTask(await requireScheduledChat(db, id)));
 });
 

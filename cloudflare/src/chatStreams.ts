@@ -1,30 +1,17 @@
-import type { StreamFn } from "@earendil-works/pi-agent-core";
 import {
-  contentText,
-  createAssistantMessageEventStream,
-  getCurrentSystemPrompt,
+  SseDecoder,
+  type ServerSentEvent,
+} from "@earendil-works/pi-ai/utils/sse";
+import {
   getCurrentTools,
   isContextOverflow,
   type AssistantMessage,
-  type Model,
-  type StreamOptions,
+  type TranscriptContext,
 } from "@earendil-works/pi-ai";
-import { stream as streamAnthropic } from "@earendil-works/pi-ai/api/anthropic-messages";
-import { stream as streamOpenAi } from "@earendil-works/pi-ai/api/openai-completions";
-import type { ChatTokenCounts, ReasoningEffort } from "../../shared/contracts";
-import {
-  getReasoningOptions,
-  isOpenAiReasoningModel,
-} from "../../shared/llmEndpoint.mjs";
-import { assistantMessage, type TextMessage } from "./agent/messages";
+import type { ReasoningEffort } from "../../shared/contracts";
+import { isOpenAiReasoningModel } from "../../shared/llmEndpoint.mjs";
 import { HttpError } from "./domain";
-import {
-  openAiCompatibility,
-  normalizeAdviceEndpoint,
-  requestLlmMessages,
-  type StoredLlmProvider,
-} from "./llm";
-
+import type { StoredLlmProvider } from "./llm";
 export const chatTimeout = 45_000;
 
 type ProviderToolError = { code?: string; param?: string };
@@ -56,225 +43,138 @@ function rejectsTools(message: string, error?: ProviderToolError) {
 
 export function createChatStreams(
   provider: StoredLlmProvider,
-  model: Model<"anthropic-messages" | "openai-completions">,
+  model: { id: string; contextWindow: number },
   reasoningEffort: ReasoningEffort | undefined,
   streaming: boolean,
+  onOptions?: (options: Record<string, string | number | boolean>) => void,
 ) {
   const modelId = model.id;
   let failure: unknown;
   let errorMessage: string | undefined;
-  const streamText: StreamFn = (activeModel, context, options) => {
-    // A text retry supersedes the rejected tool request.
-    providerErrorStatus = undefined;
-    failure = undefined;
-    errorMessage = undefined;
-    const assistant = (text: string) => assistantMessage(activeModel, text);
-    const stream = createAssistantMessageEventStream();
-    const pending: AssistantMessage = {
-      ...assistant(""),
-      stopReason: "pending",
-    };
-    const conversation = context.messages.flatMap((message): TextMessage[] =>
-      message.role === "user" || message.role === "assistant"
-        ? [{ role: message.role, content: contentText(message.content) }]
-        : [],
-    );
-    let usage: ChatTokenCounts | undefined;
-    let stopReason: "stop" | "length" = "stop";
-    let streamedText = "";
-    let thinking = "";
-    stream.push({ type: "start", partial: { ...pending, content: [] } });
-
-    void requestLlmMessages(provider, activeModel.id, {
-      system: getCurrentSystemPrompt(context.messages),
-      messages: conversation,
-      // This budget already includes reasoning, so cap the text adapter at the same value.
-      maxTokens: activeModel.maxTokens,
-      maxOutputTokens: activeModel.maxTokens,
-      reasoningEffort,
-      timeoutMs: chatTimeout,
-      signal: options?.signal,
-      onThinking: (delta) => {
-        if (!thinking)
-          stream.push({
-            type: "thinking_start",
-            contentIndex: 0,
-            partial: pending,
-          });
-        thinking += delta;
-        stream.push({
-          type: "thinking_delta",
-          contentIndex: 0,
-          delta,
-          partial: { ...pending, content: [{ type: "thinking", thinking }] },
-        });
-      },
-      onProviderError: (message) => {
-        errorMessage = message;
-      },
-      onUsage: (value, reason) => {
-        usage = value;
-        stopReason = reason;
-      },
-      onDelta: streaming
-        ? (delta) => {
-            if (!streamedText)
-              stream.push({
-                type: "text_start",
-                contentIndex: thinking ? 1 : 0,
-                partial: pending,
-              });
-            streamedText += delta;
-            stream.push({
-              type: "text_delta",
-              contentIndex: thinking ? 1 : 0,
-              delta,
-              partial: { ...assistant(streamedText), stopReason: "pending" },
-            });
-          }
-        : undefined,
-    }).then(complete, (error: unknown) => {
-      // Let DSH classify silent overflow before treating a completed response as empty.
-      if (
-        error instanceof HttpError &&
-        error.code === "ai_empty" &&
-        !errorMessage
-      )
-        return complete("");
-      failure = error;
-      const reason = options?.signal?.aborted ? "aborted" : "error";
-      stream.push({
-        type: "error",
-        reason,
-        error: {
-          ...pending,
-          stopReason: reason,
-          ...(error instanceof HttpError && { errorMessage: error.code }),
-        },
-      });
-    });
-    function complete(reply: string) {
-      const message = assistant(reply);
-      message.stopReason = stopReason;
-      if (usage) Object.assign(message.usage, usage);
-      if (thinking) {
-        message.content.unshift({ type: "thinking", thinking });
-        stream.push({
-          type: "thinking_end",
-          contentIndex: 0,
-          content: thinking,
-          partial: message,
-        });
-      }
-      if (streaming)
-        stream.push({
-          type: "text_end",
-          contentIndex: thinking ? 1 : 0,
-          content: reply,
-          partial: message,
-        });
-      stream.push({ type: "done", reason: stopReason, message });
-    }
-    return stream;
-  };
 
   let modelRequests = 0;
   let providerErrorStatus: number | undefined;
   let providerToolError: ProviderToolError | undefined;
-  const endpoint = normalizeAdviceEndpoint(provider.baseUrl, provider.protocol);
-  const effort =
-    reasoningEffort ??
-    getReasoningOptions(provider.protocol, modelId)?.defaultLevel;
-  const reasoningModel = isOpenAiReasoningModel(modelId);
-  const deepSeek = modelId.startsWith("deepseek-");
-  const streamPi: StreamFn = (activeModel, context, options) => {
-    modelRequests++;
-    providerErrorStatus = undefined;
-    failure = undefined;
-    errorMessage = undefined;
-    const hasImages = context.messages.some(
+  const anthropic = provider.protocol === "anthropic";
+  const effort = reasoningEffort;
+  function transport(
+    send: typeof fetch,
+    context: TranscriptContext | undefined,
+    maxTokens: number,
+  ): typeof fetch {
+    const images = context?.messages.some(
       (m) =>
         Array.isArray(m.content) && m.content.some((b) => b.type === "image"),
     );
-    const toolChoice = getCurrentTools(context.messages).length
-      ? "auto"
-      : undefined;
-    const streamOptions: StreamOptions = {
-      apiKey: provider.apiKey,
-      cacheRetention: "none",
-      maxRetries: 0,
-      maxTokens: activeModel.maxTokens,
-      signal: options?.signal,
-      // Preserve the configured endpoint, including when it already contains the API path.
-      fetch: async (input, init) => {
-        const response = await fetch(
-          input instanceof Request ? new Request(endpoint, input) : endpoint,
-          init,
-        );
+    const plain =
+      !context || (!getCurrentTools(context.messages).length && !images);
+    return async (input, init) => {
+      modelRequests++;
+      failure =
+        errorMessage =
+        providerErrorStatus =
+        providerToolError =
+          undefined;
+      // Avoid a second copy of image data for ordinary SDK requests.
+      if (
+        (plain && (!streaming || modelId.startsWith("deepseek-"))) ||
+        (anthropic && (plain || effort)) ||
+        effort === "none" ||
+        (model.contextWindow > 0 && model.contextWindow <= 4096)
+      ) {
+        const req = new Request(input, init);
+        const body = await req.json<Record<string, unknown>>();
+        if (plain && modelId.startsWith("deepseek-") && effort !== "none")
+          delete body.thinking;
+        if (plain && !streaming) {
+          delete body.stream;
+          delete body.stream_options;
+        }
+        if (model.contextWindow > 0 && model.contextWindow <= 4096)
+          body[
+            "max_completion_tokens" in body
+              ? "max_completion_tokens"
+              : "max_tokens"
+          ] = maxTokens;
+        if (plain)
+          for (const msg of body.messages as { content: unknown }[]) {
+            if (
+              Array.isArray(msg.content) &&
+              msg.content.length === 1 &&
+              msg.content[0].type === "text"
+            )
+              msg.content = msg.content[0].text;
+          }
+        if (anthropic) {
+          if (effort) body.output_config = { effort };
+        } else if (effort === "none" && isOpenAiReasoningModel(modelId))
+          body.reasoning_effort = "none";
+        if (onOptions) {
+          const reported: Record<string, string | number | boolean> = {
+            protocol: provider.protocol,
+            stream: !!body.stream,
+          };
+          for (const field of [
+            "max_tokens",
+            "max_completion_tokens",
+            "reasoning_effort",
+          ]) {
+            const value = body[field];
+            if (typeof value === "number" || typeof value === "string")
+              reported[field] = value;
+          }
+          if (anthropic && effort) reported.effort = effort;
+          if (body.thinking)
+            reported.thinking = (body.thinking as { type: string }).type;
+          onOptions(reported);
+        }
+        input = req.url;
+        init = {
+          ...init,
+          method: req.method,
+          headers: req.headers,
+          signal: req.signal,
+          body: JSON.stringify(body),
+        };
+      }
+      const response = await send(input, init);
+      if (!response.ok) {
+        providerErrorStatus = response.status;
         if (response.status === 413) errorMessage = "413";
         if (canRejectTools(response.status)) {
-          const body = await response
+          const errorBody = await response
             .clone()
             .json<{ error?: ProviderToolError }>()
             .catch(() => null);
-          providerToolError = body?.error;
-          if (body?.error && response.status !== 501)
-            errorMessage = JSON.stringify(body.error);
+          providerToolError = errorBody?.error;
+          if (providerToolError && response.status !== 501)
+            errorMessage = JSON.stringify(providerToolError);
         }
+        failure = new HttpError(
+          400,
+          images && (response.status === 400 || response.status === 422)
+            ? "模型未接受图片，请检查图片或更换支持视觉的模型"
+            : `模型接口返回错误（HTTP ${response.status}）`,
+          "ai_failed",
+        );
         return response;
-      },
-      onResponse: ({ status }) => {
-        if (status >= 400) {
-          providerErrorStatus = status;
-          failure = new HttpError(
-            400,
-            hasImages && (status === 400 || status === 422)
-              ? "模型未接受图片，请检查图片或更换支持视觉的模型"
-              : `模型接口返回错误（HTTP ${status}）`,
-            "ai_failed",
-          );
-        }
-      },
+      }
+      if (response.headers.get("content-type")?.includes("application/json"))
+        return asEvents(response, anthropic);
+      if (plain && response.body)
+        return completionStream(
+          response,
+          response.body,
+          anthropic,
+          (message) => {
+            errorMessage = message;
+          },
+        );
+      return response;
     };
-
-    if (provider.protocol === "anthropic")
-      return streamAnthropic(
-        { ...model, api: "anthropic-messages", compat: undefined },
-        context,
-        {
-          ...streamOptions,
-          toolChoice,
-          onPayload: (payload) =>
-            effort
-              ? { ...(payload as object), output_config: { effort } }
-              : undefined,
-        },
-      );
-
-    return streamOpenAi(
-      {
-        ...model,
-        api: "openai-completions",
-        reasoning:
-          deepSeek || Boolean(effort && effort !== "none") || reasoningModel,
-        compat: openAiCompatibility(modelId),
-      },
-      context,
-      {
-        ...streamOptions,
-        toolChoice,
-        reasoningEffort: effort === "none" ? undefined : effort,
-        onPayload: (payload) =>
-          effort === "none" && reasoningModel
-            ? { ...(payload as object), reasoning_effort: "none" }
-            : undefined,
-      },
-    );
-  };
-
+  }
   return {
-    streamText,
-    streamPi,
+    transport,
     overflow(reply: AssistantMessage, overflow: boolean) {
       if (providerErrorStatus && ![400, 413, 422].includes(providerErrorStatus))
         return false;
@@ -295,4 +195,168 @@ export function createChatStreams(
       return failure;
     },
   };
+}
+
+function frame(data: object, event?: string) {
+  return (
+    (event ? "event: " + event + "\n" : "") +
+    "data: " +
+    JSON.stringify(data) +
+    "\n\n"
+  );
+}
+
+// The SDK consumes provider events. A non-streaming text endpoint can return
+// a single JSON message instead. Preserve its finish reason and usage.
+async function asEvents(response: Response, anthropic: boolean) {
+  const result = await response.json<{
+    error?: unknown;
+    id?: string;
+    model?: string;
+    usage?: unknown;
+    stop_reason?: string;
+    content?: { type: string; text?: string; thinking?: string }[];
+    choices?: { message: unknown; finish_reason?: string }[];
+  }>();
+  const events: string[] = [];
+  function push(data: object, event?: string) {
+    events.push(frame(data, event));
+  }
+  if (result.error) push({ error: result.error }, "error");
+  else if (anthropic) {
+    push(
+      {
+        type: "message_start",
+        message: { ...result, usage: result.usage ?? {}, content: [] },
+      },
+      "message_start",
+    );
+    for (const [index, part] of (result.content ?? []).entries()) {
+      push(
+        {
+          type: "content_block_start",
+          index,
+          content_block: { ...part, text: "", thinking: "" },
+        },
+        "content_block_start",
+      );
+      const delta =
+        part.type === "thinking"
+          ? { type: "thinking_delta", thinking: part.thinking }
+          : { type: "text_delta", text: part.text };
+      push(
+        { type: "content_block_delta", index, delta },
+        "content_block_delta",
+      );
+      push({ type: "content_block_stop", index }, "content_block_stop");
+    }
+    push(
+      {
+        type: "message_delta",
+        delta: { stop_reason: result.stop_reason ?? "end_turn" },
+        usage: result.usage ?? {},
+      },
+      "message_delta",
+    );
+    push({ type: "message_stop" }, "message_stop");
+  } else {
+    const first = result.choices?.[0];
+    push({
+      id: result.id,
+      model: result.model,
+      choices: [
+        {
+          index: 0,
+          delta: first?.message ?? {},
+          finish_reason: first?.finish_reason ?? "stop",
+        },
+      ],
+      usage: result.usage,
+    });
+    events.push("data: [DONE]\n\n");
+  }
+  return new Response(events.join(""), {
+    headers: { "Content-Type": "text/event-stream" },
+  });
+}
+
+// Preserve the SDK's framing and error handling. Some text endpoints only
+// send [DONE], or include their first text on a block start instead of a delta.
+function completionStream(
+  response: Response,
+  body: ReadableStream<Uint8Array>,
+  anthropic: boolean,
+  report: (message: string) => void,
+) {
+  const decoder = new SseDecoder();
+  const encoder = new TextEncoder();
+  let finished = false;
+  function normalize({ raw, data }: ServerSentEvent) {
+    const original = raw.join("\n") + "\n\n";
+    if (!anthropic && data.trim() === "[DONE]") {
+      return finished
+        ? original
+        : 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' +
+            original;
+    }
+    if (
+      !/"(content_block_start|message_delta|message_stop|finish_reason|error)"/.test(
+        data,
+      )
+    )
+      return original;
+    let event;
+    try {
+      event = JSON.parse(data);
+    } catch {
+      return original;
+    }
+    if (event?.error) report(data);
+    if (!anthropic) {
+      finished ||= !!event?.choices?.[0]?.finish_reason;
+      return original;
+    }
+    if (event?.type === "message_delta") {
+      finished ||= !!event.delta?.stop_reason;
+      return event.delta
+        ? original
+        : frame({ ...event, delta: {} }, event.type);
+    }
+    if (!finished && event?.type === "message_stop") {
+      return (
+        frame(
+          { type: "message_delta", delta: { stop_reason: "end_turn" } },
+          "message_delta",
+        ) + original
+      );
+    }
+    const block = event?.content_block;
+    if (
+      event?.type !== "content_block_start" ||
+      block?.type !== "text" ||
+      !block.text
+    )
+      return original;
+    const delta = { type: "text_delta", text: block.text };
+    return (
+      frame({ ...event, content_block: { ...block, text: "" } }, event.type) +
+      frame(
+        { type: "content_block_delta", index: event.index, delta },
+        "content_block_delta",
+      )
+    );
+  }
+  const stream = body.pipeThrough(
+    new TransformStream<Uint8Array, Uint8Array>({
+      transform(chunk, out) {
+        for (const event of decoder.push(chunk))
+          out.enqueue(encoder.encode(normalize(event)));
+      },
+      flush(out) {
+        for (const event of decoder.end())
+          out.enqueue(encoder.encode(normalize(event)));
+      },
+    }),
+  );
+  return new Response(stream, response);
 }

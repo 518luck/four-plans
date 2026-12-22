@@ -63,16 +63,17 @@ function compose(
   );
 
   // Reserve each source's instructions only when one of its tools fits.
-  function fit(history: TextMessage[]) {
+  function fit(history: TextMessage[], admitted?: AgentTool[]) {
     const tools: AgentTool[] = [];
     const prompts = new Set<string>();
     let tokens = chatTextTokens(baseSystem, prompt, history);
     for (const { tool, prompt } of candidates) {
+      if (admitted && !admitted.includes(tool)) continue;
       const { name, description, parameters } = tool;
       const size =
         messageTokens(JSON.stringify({ name, description, parameters })) +
         (!prompt || prompts.has(prompt) ? 0 : messageTokens(prompt));
-      if (tokens + size > inputBudget) continue;
+      if (!admitted && tokens + size > inputBudget) continue;
       tokens += size;
       tools.push(tool);
       if (prompt) prompts.add(prompt);
@@ -87,10 +88,14 @@ function compose(
     return input;
   };
 
-  function prepare(history: TextMessage[] = [], summary?: ContextText) {
+  function prepare(
+    history: TextMessage[] = [],
+    summary?: ContextText,
+    admitted?: AgentTool[],
+  ) {
     const filtered = filterHistory({ history, summary: summary?.text ?? "" });
     history = prepareHistory?.(filtered.history) ?? filtered.history;
-    const { tools, tokens, prompts } = fit(history);
+    const { tools, tokens, prompts } = fit(history, admitted);
     const contexts = extensions.flatMap((ext) =>
       ext.context ? [ext.context] : [],
     );

@@ -23,6 +23,7 @@ export async function transientAgent(
   provider: string,
   model: string,
   signal?: AbortSignal,
+  install?: (ctx: Context) => Promise<void>,
 ) {
   const ctx = new Context();
   try {
@@ -30,7 +31,8 @@ export async function transientAgent(
     await ctx.plugin(SessionStore);
     await ctx.plugin(SessionProjections);
     await ctx.plugin(AgentRegistry);
-    await ctx.plugin(LlmRuntime);
+    if (install) await install(ctx);
+    else await ctx.plugin(LlmRuntime);
     await installLoop(ctx);
     const data = await ctx.sessionData.create(
       SessionId(crypto.randomUUID()),

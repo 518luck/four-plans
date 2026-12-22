@@ -114,10 +114,14 @@ export async function collectDiaryNotices(db: DB) {
   return results;
 }
 
-export async function runScheduledTasks(db: DB, now: Date) {
+export async function runScheduledTasks(
+  db: DB,
+  now: Date,
+  runs: DurableObjectNamespace,
+) {
   await Promise.all([
     sendScheduledReminders(db, now),
     runDiaryTask(db, now, "scheduled"),
-    runDueChats(db, now),
+    runDueChats(db, now, runs),
   ]);
 }

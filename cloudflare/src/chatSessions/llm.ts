@@ -14,7 +14,7 @@ import {
   normalizeAdviceEndpoint,
   type StoredLlmProvider,
 } from "../llm";
-import { catalogModel } from "../modelWindows";
+import { chatModelSpec } from "../modelWindows";
 
 type Route = {
   ref: CredentialRef;
@@ -84,17 +84,17 @@ function profileFor(
   const models: PiAi.PiAiModelProfile[] = [];
   for (const m of provider.models) {
     if (modelKind(m) !== "text") continue;
-    const catalog = catalogModel(provider.baseUrl, m.id);
+    const { contextWindow, maxTokens, imageInput } = chatModelSpec(
+      provider.baseUrl,
+      m,
+    );
     const levels = getReasoningOptions(provider.protocol, m.id)?.levels;
     models.push({
       id: m.id,
       name: m.label,
-      contextWindow: m.contextWindow ?? catalog?.contextWindow,
-      maxTokens: m.maxOutputTokens ?? catalog?.maxTokens,
-      input:
-        catalog?.input?.includes("image") === false
-          ? ["text"]
-          : ["text", "image"],
+      contextWindow,
+      maxTokens,
+      input: imageInput ? ["text", "image"] : ["text"],
       reasoningEfforts:
         levels &&
         Object.fromEntries(
@@ -118,6 +118,7 @@ function profileFor(
   );
   return {
     displayName: provider.name,
+    cacheRetention: "none",
     api: anthropic ? "anthropic-messages" : "openai-completions",
     baseURL: endpoint.toString().replace(/\/$/, ""),
     models,
@@ -130,7 +131,7 @@ export async function installLlm(ctx: Context, db: D1Database) {
   new ProviderKeys(ctx, db, routes);
   // SDKs concatenate paths before parsing the URL. Keep a configured
   // query string and custom API path intact, along with SDK-only parameters.
-  ctx.on("llm-pi-ai/request-fetch", (id, ref, next) => {
+  ctx.on("llm-pi-ai/request-fetch", (id, ref, _options, next) => {
     const route = routes.get(id);
     if (!route || route.ref !== ref) return next();
     const endpoint = normalizeAdviceEndpoint(route.baseUrl, route.protocol);
@@ -150,11 +151,9 @@ export async function installLlm(ctx: Context, db: D1Database) {
   await ctx.plugin(PiAi, {});
   // Keep the plugin and its prepared snapshots alive across settings edits.
   return async function refreshProviders(
-    snapshot?: StoredLlmProvider[],
+    providers: StoredLlmProvider[],
     active: { providerId: string; model: string }[] = [],
   ) {
-    const providers =
-      snapshot ?? (await loadLlmProviders(db.withSession("first-primary")));
     const removed = new Set(routes.keys());
     for (const provider of providers) {
       const { id, baseUrl, protocol, name } = provider;

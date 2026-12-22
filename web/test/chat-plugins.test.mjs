@@ -203,6 +203,11 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
     const older = path.endsWith("?before=cursor");
     return Response.json({
       runs: [],
+      turnIds: older
+        ? ["abc"]
+        : messages.length > 1
+          ? ["initial", "another"]
+          : ["initial"],
       outputs: older
         ? [{ name: path.split("/")[4] + ".txt", messageId: "abc" }]
         : [],
@@ -269,9 +274,13 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   assert.equal(requests.length, 3);
   messages.push({ role: "assistant", id: "another", content: "新增回复" });
   await show("a", true);
-  assert.equal(requests.length, 6);
+  assert.deepEqual(
+    requests.slice(3).map((x) => x.path),
+    ["/api/chat/sessions/a/overview"],
+  );
+  assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 2);
   await show("b", true);
-  assert.equal(requests.length, 9);
+  assert.equal(requests.length, 7);
   assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 0);
   assert.equal(main.querySelectorAll('a[download="b.txt"]').length, 2);
 });

@@ -1,31 +1,46 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -2324,2 +2324,3 @@
- 					...profileOptions(profile, reasoning, apiKey),
-+					fetch: this.config.requestFetch?.(options.provider, profile.apiKeyEnv),
- 					onResponse: (response) => {
-@@ -3497,2 +3498,3 @@
- 		prepareHeaders: (request, headers) => ctx.waterfall("llm-pi-ai/request-headers", request, headers, () => headers),
-+		requestFetch: (provider, ref) => ctx.waterfall("llm-pi-ai/request-fetch", provider, ref, () => void 0),
- 		resolveAttachments: () => ctx.get("attachments"),
-@@ -3574 +3576 @@
+@@ -2275,0 +2276,2 @@
++			const hooks = this.config.requestHooks?.(options);
++			if (hooks?.input) options = { ...options, ...hooks.input };
+@@ -2313,0 +2316 @@
++				hooks?.inlineImages?.(converted);
+@@ -2323 +2326 @@
+-				const iterator = toStreamChunks(snapshot.models.streamSimple(model, context, {
++				const events = snapshot.models.streamSimple(model, context, {
+@@ -2324,0 +2328,2 @@
++					fetch: this.config.requestFetch?.(options.provider, profile.apiKeyEnv, options),
++					...hooks?.toolChoice ? { toolChoice: hooks.toolChoice } : {},
+@@ -2333 +2338,2 @@
+-				}), model.contextWindow, options.signal, model.id, digest, () => lastResponse)[Symbol.asyncIterator]();
++				});
++				const iterator = toStreamChunks(hooks?.observe?.(events) ?? events, model.contextWindow, options.signal, model.id, digest, () => lastResponse)[Symbol.asyncIterator]();
+@@ -3497,0 +3504,2 @@
++		requestHooks: (options) => ctx.waterfall("llm-pi-ai/request-hooks", options, () => void 0),
++		requestFetch: (provider, ref, options) => ctx.waterfall("llm-pi-ai/request-fetch", provider, ref, options, () => void 0),
+@@ -3574 +3582 @@
 -export { Config, PiAiAdapter, apply, inject, name, supportedProtocols };
 +export { Config, PiAiAdapter, apply, inject, name, supportedProtocols, toStreamChunks };
 diff --git a/lib/types/adapter.d.ts b/lib/types/adapter.d.ts
 --- a/lib/types/adapter.d.ts
 +++ b/lib/types/adapter.d.ts
-@@ -68,2 +68,3 @@
-     prepareHeaders?: (request: PiAiRequestHeaderContext, headers: Headers) => Headers;
-+    requestFetch?: (provider: string, ref?: string) => typeof fetch | undefined;
-     /** Resolve the optional durable attachment service at request time. */
+@@ -34,0 +35,7 @@
++
++export interface RequestHooks {
++    input?: Pick<GenerateOptions, "messages" | "system" | "tools" | "toolHistory">;
++    inlineImages?: (context: import("@earendil-works/pi-ai").Context) => void;
++    toolChoice?: "auto";
++    observe?: (events: AsyncIterable<import("@earendil-works/pi-ai").AssistantMessageEvent>) => AsyncIterable<import("@earendil-works/pi-ai").AssistantMessageEvent>;
++}
+@@ -68,0 +76,2 @@
++    requestHooks?: (options: GenerateOptions) => RequestHooks | undefined;
++    requestFetch?: (provider: string, ref: string | undefined, options: GenerateOptions) => typeof fetch | undefined;
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
-@@ -1 +1,2 @@
+@@ -0,0 +1 @@
 +export { toStreamChunks } from './stream.ts';
- import type { Context } from '@deepseek-ai/cordis';
-@@ -28,2 +29,3 @@
-         'llm-pi-ai/request-headers'(request: PiAiRequestHeaderContext, headers: Headers, next: () => Headers): Headers;
-+        'llm-pi-ai/request-fetch'(provider: string, ref: string | undefined, next: () => typeof fetch | undefined): typeof fetch | undefined;
-     }
+@@ -28,0 +30,2 @@
++        'llm-pi-ai/request-hooks'(options: import('@deepseek-ai/dsh-llm').GenerateOptions, next: () => import('./adapter.ts').RequestHooks | undefined): import('./adapter.ts').RequestHooks | undefined;
++        'llm-pi-ai/request-fetch'(provider: string, ref: string | undefined, options: import('@deepseek-ai/dsh-llm').GenerateOptions, next: () => typeof fetch | undefined): typeof fetch | undefined;

@@ -606,3 +606,80 @@ for (const reason of ["stop", "length"])
     assert.equal(result.text, "完成");
     assert.equal(result.usage.length, 2);
   });
+
+test("unregistered tools and invalid arguments cannot bypass the turn watchdog", async () => {
+  let runs = 0;
+  const tool = {
+    ...lookup,
+    parameters: {
+      type: "object",
+      properties: { n: { type: "number" } },
+      required: ["n"],
+    },
+    execute: async () => {
+      runs++;
+      return lookup.execute();
+    },
+  };
+  for (const name of ["missing", "lookup"]) {
+    const invalid = () =>
+      fauxAssistantMessage(fauxToolCall(name, {}), { stopReason: "toolUse" });
+    const { provider, requests } = scriptedModel(
+      invalid(),
+      invalid(),
+      invalid(),
+      invalid(),
+      fauxAssistantMessage("too late"),
+    );
+    await assert.rejects(
+      runAgent({ ...provider, prompt: "查询", tools: [tool] }),
+      /重复相同/,
+    );
+    assert.equal(requests.length, 3);
+    const correction = scriptedModel(
+      invalid(),
+      invalid(),
+      fauxAssistantMessage(
+        [fauxToolCall(name, {}), fauxToolCall("lookup", { n: 1 })],
+        { stopReason: "toolUse" },
+      ),
+      fauxAssistantMessage("done"),
+    );
+    assert.equal(
+      (
+        await runAgent({
+          ...correction.provider,
+          prompt: "查询",
+          tools: [tool],
+        })
+      ).text,
+      "done",
+    );
+  }
+  assert.equal(runs, 2);
+});
+
+test("compression keeps the admitted tools and their prompts together", async () => {
+  await withExtensions(
+    [
+      () => ({ tools: [lookup], toolPrompt: "use lookup" }),
+      () => ({
+        tools: [{ ...lookup, name: "big", description: "大".repeat(210) }],
+        toolPrompt: "use big",
+      }),
+    ],
+    { prompt: "查", inputBudget: 500 },
+    async (ext) => {
+      const first = ext.prepare([{ role: "user", content: "旧".repeat(230) }]);
+      assert.deepEqual(first.tools, [lookup]);
+      const next = ext.prepare(
+        [],
+        { instruction: "摘要", text: "旧" },
+        first.tools,
+      );
+      assert.deepEqual(next.tools, first.tools);
+      assert.match(next.system, /use lookup/);
+      assert.doesNotMatch(next.system, /use big/);
+    },
+  );
+});

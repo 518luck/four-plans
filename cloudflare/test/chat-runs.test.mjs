@@ -58,7 +58,7 @@ async function setup(
     outboundService: async (req) => {
       calls++;
       const body = await req.json();
-      if (respond) return respond(body, calls);
+      if (respond) return respond(body, calls, req.headers);
       if (empty && calls === 1) return completion("", body);
       if (calls > 1) return completion("另一个对话", body);
       return new Response(
@@ -126,6 +126,9 @@ test(
     const cursor = await prefix(f, a);
     assert.equal((await f.send("POST", runs, start(b, sid))).status, 409);
     assert.equal((await f.send("DELETE", sessions + "/" + sid)).status, 409);
+    for (const body of [start(b, sid), start(a)]) {
+      assert.equal((await f.send("POST", "/api/chat/send", body)).status, 409);
+    }
     const other = await json(f, "POST", runs, start(b));
     assert.notEqual(other.session.id, sid);
     assert.match((await frames(f, b)).at(-1).type, /done|saved/);
@@ -1218,6 +1221,54 @@ test(
   },
 );
 
+for (const revoke of [false, true])
+  test("业务工具续轮重新校验供应商" + (revoke ? "撤销" : "换钥"), async (t) => {
+    const keys = [];
+    const gate = Promise.withResolvers();
+    const called = Promise.withResolvers();
+    const { f } = await setup(t, {
+      respond: async (body, n, headers) => {
+        keys.push(headers.get("Authorization"));
+        if (n === 1) {
+          called.resolve();
+          await gate.promise;
+          return completion("", body, ["read_plans"]);
+        }
+        return completion("完成", body);
+      },
+    });
+    await json(f, "POST", runs, { ...start(a), includeContext: true });
+    const live = await f.send("GET", runs + "/" + a + "/stream");
+    try {
+      await called.promise;
+      await json(f, "PUT", "/api/settings/llm-providers", {
+        id: "fixture",
+        name: "测试",
+        protocol: "openai",
+        baseUrl: "https://chat.local.test",
+        defaultModel: "fixture-model",
+        ...(revoke
+          ? { apiKey: "", clearApiKey: true }
+          : { apiKey: "new-fixture-key" }),
+      });
+    } finally {
+      gate.resolve();
+    }
+    const result = (await Array.fromAsync(chatEvents(live))).at(-1);
+    assert.deepEqual(
+      keys,
+      revoke
+        ? ["Bearer fixture-key"]
+        : ["Bearer fixture-key", "Bearer new-fixture-key"],
+    );
+    assert.equal(result.type, revoke ? "error" : "done");
+    if (revoke) assert.equal(result.status, 400);
+    const restored = await json(f, "GET", runs + "/" + a);
+    assert.equal(restored.state, revoke ? "failed" : "complete");
+    assert.doesNotMatch(JSON.stringify(restored), /fixture-key/);
+    assert.doesNotMatch(JSON.stringify(result), /fixture-key/);
+  });
+
 test("原文件随请求流式入库，重复发送不重复生成，跨会话读取失败，删除清理", async (t) => {
   const { f, release, calls } = await setup(t, {
     respond: (request, n) => {
@@ -1258,6 +1309,20 @@ test("原文件随请求流式入库，重复发送不重复生成，跨会话�
     JSON.stringify(await json(f, "GET", runs + "/" + a)).slice(0, 850),
   );
   const path = history.messages[0].attachments[0].path;
+  assert.deepEqual(await json(f, "GET", base + "/originals"), [path]);
+  const badMeta = new TextEncoder().encode(
+    JSON.stringify({ ...body, ...start(b, id) }),
+  );
+  const rejected = await f.send(
+    "POST",
+    runs,
+    new Uint8Array([...badMeta, ...raw, 42]),
+    {
+      "Content-Type": "application/vnd.four-plans.chat",
+      "X-Chat-Sizes": badMeta.length + "," + raw.length,
+    },
+  );
+  assert.equal(rejected.status, 400);
   assert.deepEqual(await json(f, "GET", base + "/originals"), [path]);
   const get = async (id) =>
     f.send("GET", sessions + "/" + id + "/originals/" + path);

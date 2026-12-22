@@ -4,28 +4,22 @@ import type { TraceRecord } from "../../shared/trajectory";
 import type { ChatTrajectory } from "./chatTrajectory";
 import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { DEFAULT_COMPACTION_SETTINGS } from "@earendil-works/pi-coding-agent/compaction";
-import { compactionPlan, modelWindow } from "../../shared/chatWindow.mjs";
-import { catalogModel, withCatalogWindows } from "./modelWindows";
-import {
-  isContextOverflow,
-  type ImageContent,
-  type Model,
-} from "@earendil-works/pi-ai";
+import { compactionPlan } from "../../shared/chatWindow.mjs";
+import { chatModelSpec } from "./modelWindows";
+import { type ImageContent, type Model } from "@earendil-works/pi-ai";
 import {
   AI_CHAT_SANDBOX_TIMEOUT_MS,
   type ChatTokenCounts,
 } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
-import { assistantMessage, type TextMessage } from "./agent/messages";
+import type { TextMessage } from "./agent/messages";
 import { runAgent } from "./agent/loop";
+import { requestChatText } from "./chatAuxiliary";
+import { installLlm } from "./chatSessions/llm";
 import { chatTimeout, createChatStreams } from "./chatStreams";
 import { chatUsage } from "./chatUsage";
 import { bad, HttpError } from "./domain";
-import {
-  llmOutputTokens,
-  requestLlmMessages,
-  type StoredLlmProvider,
-} from "./llm";
+import { llmOutputTokens, type StoredLlmProvider } from "./llm";
 
 const defaultReplyTokens = 2048;
 
@@ -35,12 +29,13 @@ export function chatModelLimits(
   fallbackTokens = defaultReplyTokens,
 ) {
   const saved = provider.models.find(({ id }) => id === modelId);
-  const [spec] = withCatalogWindows(provider.baseUrl, [
-    saved ?? { id: modelId },
-  ]);
-  const { contextWindow, inputTokenLimit } = modelWindow(spec);
-  const catalog = catalogModel(provider.baseUrl, modelId);
-  const declared = spec.maxOutputTokens ?? catalog?.maxTokens;
+  const {
+    spec,
+    contextWindow,
+    maxTokens: declared,
+    imageInput,
+  } = chatModelSpec(provider.baseUrl, saved ?? { id: modelId });
+  const { inputTokenLimit } = spec;
   const plan = compactionPlan(spec, DEFAULT_COMPACTION_SETTINGS);
   // Only auxiliary requests and unknown models use the conservative window cap.
   const maxOutputTokens = Math.min(
@@ -70,7 +65,7 @@ export function chatModelLimits(
     replyTokens,
     inputTokens,
     maxOutputTokens,
-    imageInput: catalog?.input?.includes("image") !== false,
+    imageInput,
   };
 }
 
@@ -96,6 +91,7 @@ type ChatRequest = {
 };
 
 export function createChatModel(
+  database: D1Database,
   provider: StoredLlmProvider,
   modelId: string,
   requestedEffort: unknown,
@@ -107,10 +103,11 @@ export function createChatModel(
     modelId,
     sandboxEnabled ? 32_768 : defaultReplyTokens,
   );
-  const reasoningEffort = getReasoningOptions(
-    provider.protocol,
-    modelId,
-  )?.levels.find((level) => level === requestedEffort);
+  const reasoning = getReasoningOptions(provider.protocol, modelId);
+  const reasoningEffort =
+    requestedEffort === undefined
+      ? reasoning?.defaultLevel
+      : reasoning?.levels.find((level) => level === requestedEffort);
   if (requestedEffort !== undefined && !reasoningEffort)
     bad("当前模型不支持所选思考强度");
 
@@ -160,23 +157,10 @@ export function createChatModel(
     );
     let counts: ChatTokenCounts | undefined;
     try {
-      const output = await requestLlmMessages(provider, modelId, {
+      const output = await requestChatText(database, provider, modelId, {
         system,
-        messages: [{ role: "user", content: user }],
+        user,
         requireComplete: true,
-        onProviderError: (errorMessage) => {
-          if (
-            isContextOverflow(
-              {
-                ...assistantMessage(model, ""),
-                stopReason: "error",
-                errorMessage,
-              },
-              model.contextWindow,
-            )
-          )
-            throw new HttpError(413, "摘要请求超出输入上限");
-        },
         maxTokens,
         signal,
         maxOutputTokens: limits.maxOutputTokens,
@@ -249,9 +233,15 @@ export function createChatModel(
       system,
       tools,
       transformContext,
-      signal: tools.length || images.length ? toolRunSignal : signal,
-      stream:
-        tools.length || images.length ? streams.streamPi : streams.streamText,
+      signal: toolRunSignal,
+      async install(ctx) {
+        const refresh = await installLlm(ctx, database);
+        await refresh(
+          [provider],
+          [{ providerId: provider.id, model: modelId }],
+        );
+      },
+      transport: streams.transport,
       withoutTools(reply) {
         if (
           attemptedRecovery ||
@@ -261,12 +251,11 @@ export function createChatModel(
         if (requireAttachmentTools) bad("当前模型不支持附件工具，请更换模型");
         return {
           system: systemWithoutTools,
-          stream: images.length ? streams.streamPi : streams.streamText,
         };
       },
     });
     if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
-    if ((tools.length || images.length) && timeout.aborted)
+    if (timeout.aborted)
       throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
     if (result.reply && streams.overflow(result.reply, result.overflow)) {
       trajectory?.overflow();

@@ -47,7 +47,10 @@ export function runChatAgent({
       if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
       const fixedTokens = ext.reserve(history) + imageTokens;
       let context = await loadContext?.(fixedTokens, ext.filterHistory);
-      function prepare(context?: ChatContext) {
+      function prepare(
+        context?: ChatContext,
+        admitted?: Parameters<typeof ext.prepare>[2],
+      ) {
         if (signal?.aborted)
           throw new HttpError(499, "已停止生成", "cancelled");
         const summary = context?.summary
@@ -57,7 +60,11 @@ export function runChatAgent({
               text: context.summary,
             }
           : undefined;
-        return ext.prepare([...(context?.history ?? []), ...history], summary);
+        return ext.prepare(
+          [...(context?.history ?? []), ...history],
+          summary,
+          admitted,
+        );
       }
       const input = prepare(context);
       if (
@@ -79,7 +86,7 @@ export function runChatAgent({
           );
           if (!next.checkpoint) return;
           context = next;
-          return prepare(next);
+          return prepare(next, input.tools);
         },
         images,
         onDelta,

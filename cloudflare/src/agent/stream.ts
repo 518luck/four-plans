@@ -1,4 +1,3 @@
-import { toStreamChunks } from "@deepseek-ai/dsh-llm-pi-ai";
 import {
   CONTEXT_WINDOW_EXCEEDED_CODE,
   ToolCallId,
@@ -13,14 +12,23 @@ import { displayJsonValue } from "../chatSessions/display.ts";
 // Keep provider replay material (signatures, private reasoning and raw tool
 // input) in the current request only. The controller publishes these chunks.
 export async function* chatChunks(
-  events: AsyncIterable<AssistantMessageEvent>,
-  window: number,
+  dispatch: (
+    observe: (
+      events: AsyncIterable<AssistantMessageEvent>,
+    ) => AsyncIterable<AssistantMessageEvent>,
+  ) => AsyncIterable<StreamChunk>,
   signal: AbortSignal,
   update: (event: AssistantMessageEvent) => void,
-  finish: (reply: AssistantMessage, failure?: string) => void,
+  finish: (
+    reply: AssistantMessage,
+    failure?: string,
+    replayState?: unknown,
+  ) => void,
 ): AsyncGenerator<StreamChunk> {
   let reply: AssistantMessage | undefined;
-  async function* visible(): AsyncGenerator<AssistantMessageEvent> {
+  async function* visible(
+    events: AsyncIterable<AssistantMessageEvent>,
+  ): AsyncGenerator<AssistantMessageEvent> {
     for await (const event of events) {
       signal.throwIfAborted();
       if (event.type === "done" || event.type === "error") {
@@ -52,7 +60,7 @@ export async function* chatChunks(
     number,
     Extract<StreamChunk, { type: "tool-call-delta" }>[]
   >();
-  for await (const chunk of toStreamChunks(visible(), window, signal)) {
+  for await (const chunk of dispatch(visible)) {
     if (chunk.type === "tool-call-delta") {
       const parts = buffered.get(chunk.index) ?? [];
       Object.defineProperty(chunk, Symbol.for("four-plans.receivedAt"), {
@@ -108,7 +116,7 @@ export async function* chatChunks(
         };
         return;
       }
-      if (reply) finish(reply, failure?.code);
+      if (reply) finish(reply, failure?.code, chunk.replayState);
       if (chunk.reason.kind === "error" || chunk.reason.kind === "aborted") {
         yield {
           type: "finish",

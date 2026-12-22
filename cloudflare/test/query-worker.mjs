@@ -68,7 +68,10 @@ export class ChatRuns extends Coordinator {
     }
     if (url.pathname === "/llm") {
       const host = await this.sessions();
-      await host.refreshProviders();
+      const stored = await this.env.DB.prepare(
+        "SELECT value FROM settings WHERE key='llm_providers'",
+      ).first("value");
+      await host.refreshProviders(stored ? JSON.parse(stored) : []);
       const { ctx } = host;
       const { provider, model, action, reasoningEffort, tools } =
         await request.json();

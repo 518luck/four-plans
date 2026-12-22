@@ -138,7 +138,7 @@ function TitleSteps({
       <Step
         step="titleRequest"
         title="2. 模型会收到什么？"
-        guide="在 generateChatTitle 里，instruction 是标题提示词，question 和 answer 是首轮问答。程序用 binding 指定的模型或本轮聊天模型，通过 requestLlmText 发出请求。"
+        guide="在 generateChatTitle 里，instruction 是标题提示词，question 和 answer 是首轮问答。程序用 binding 指定的模型或本轮聊天模型，由 requestChatText 调用 DSH 的 ctx.llm.stream 生成标题。"
       >
         <p>
           程序把你的提问 <code>content</code> 和最终回答 <code>reply.text</code>{" "}
@@ -465,7 +465,7 @@ function WatchdogSteps({ stopCondition }: { stopCondition: string }) {
       <Step
         step="watchdogResult"
         title="3. 何时能再次调用？"
-        guide="上一步的 beforeToolCall 会检查上次是否失败、已执行次数和允许复查的工具列表 refreshableTools。执行后，afterToolCall 记录成败，并比较两次查询返回的内容。"
+        guide="上一步的 beforeToolCall 会检查上次是否失败、已执行次数和允许复查的工具列表 refreshableTools。执行后，afterToolCall 记录成败，并比较两次查询返回的内容。工具不存在或参数无效时，同一请求每批只计一次。累计三批后，如果整批请求都应停止，就结束生成。"
       >
         <p>
           首次执行失败后，模型可以在下一批重试一次。首次成功后，只有「查看近期计划」「历史检索」和「查看戒烟进度」可以用相同参数复查一次。每轮相同请求最多执行两次。

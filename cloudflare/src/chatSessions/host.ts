@@ -96,7 +96,7 @@ export async function createSessionHost(
             { mode: "create", agentOptions: options, signal },
           );
       const { agent } = handle;
-      const { session, model } = agent;
+      const { session } = agent;
       try {
         // Resume preserves explicit detach/move decisions and never invents
         // a cwd for a historical header.
@@ -109,7 +109,6 @@ export async function createSessionHost(
       return {
         agent,
         session,
-        model,
         prepare: uploads.prepare,
         prompt(requestId: string, text: string, signal: AbortSignal) {
           return ctx.typertGateway.invoke({

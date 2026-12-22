@@ -80,58 +80,91 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
   }, [docked]);
   const [originals, available] = useState<string[]>([]);
   const [history, setHistory] = useState<OverviewPage>({
+    turnIds: [],
     runs: [],
     outputs: [],
     nextCursor: null,
   });
   const [error, fail] = useState(false);
   const [retry, refresh] = useState(0);
-  const cached = useRef(false);
+  const cache = useRef<{
+    sessionId: string;
+    history?: OverviewPage;
+    files?: string;
+    revision?: string;
+  }>({ sessionId });
   const last = messages.at(-1)?.id;
+  const revision = JSON.stringify([messages.length, last, active, retry]);
+  const files = enabled
+    ? messages.flatMap((m) => m.attachments?.map((a) => a.path) ?? []).join(",")
+    : "";
   useEffect(() => {
-    cached.current = false;
-  }, [sessionId, retry, messages.length, last, active]);
-  useEffect(() => {
-    if (!enabled || cached.current) return;
+    if (!enabled) return;
+    if (cache.current.sessionId !== sessionId) cache.current = { sessionId };
+    const saved = cache.current;
+    if (saved.revision === revision && saved.files === files) return;
     const controller = new AbortController();
+    const { signal } = controller;
+    const url = "/api/chat/sessions/" + sessionId;
     async function load() {
+      const previous = saved.history;
+      const anchor = previous?.turnIds.at(-1);
+      const pages: OverviewPage[] = [];
       let cursor: string | null = null;
-      const collected: OverviewPage = {
-        runs: [],
-        outputs: [],
-        nextCursor: null,
-      };
       do {
         const page: OverviewPage = await request(
-          "/api/chat/sessions/" +
-            sessionId +
+          url +
             "/overview" +
             (cursor ? "?before=" + encodeURIComponent(cursor) : ""),
-          { signal: controller.signal },
+          { signal },
         );
-        if (controller.signal.aborted) return;
-        collected.runs.unshift(...page.runs);
-        collected.outputs.unshift(...page.outputs);
+        if (signal.aborted) return;
+        // Render the latest turns immediately, but only cache a complete history.
+        if (!previous && pages.length === 0 && page.nextCursor)
+          setHistory(page);
+        pages.push(page);
         cursor = page.nextCursor;
+        // Include the overlapping page: a formerly running trace may have settled.
+        if (cursor && previous && anchor && page.turnIds.includes(anchor)) {
+          const keep = previous.turnIds.indexOf(page.turnIds[0]);
+          if (keep < 0) continue;
+          const ids = previous.turnIds.slice(0, keep);
+          const known = new Set(ids);
+          pages.push({
+            turnIds: ids,
+            runs: previous.runs.filter((r) => known.has(r.id)),
+            outputs: previous.outputs.filter((o) => known.has(o.messageId)),
+            nextCursor: null,
+          });
+          break;
+        }
       } while (cursor);
-      return collected;
+      pages.reverse();
+      const merged = {
+        turnIds: pages.flatMap((p) => p.turnIds),
+        runs: pages.flatMap((p) => p.runs),
+        outputs: pages.flatMap((p) => p.outputs),
+        nextCursor: null,
+      };
+      saved.history = merged;
+      saved.revision = revision;
+      setHistory(merged);
+    }
+    async function paths() {
+      if (saved.files === files) return;
+      const entries = files
+        ? await request<string[]>(url + "/originals", { signal })
+        : [];
+      if (signal.aborted) return;
+      saved.files = files;
+      available(entries);
     }
     fail(false);
-    const paths = messages.some((m) => m.attachments?.length)
-      ? request<string[]>("/api/chat/sessions/" + sessionId + "/originals", {
-          signal: controller.signal,
-        })
-      : [];
-    void Promise.allSettled([paths, load()]).then(([files, pages]) => {
-      if (controller.signal.aborted) return;
-      if (files.status === "fulfilled") available(files.value);
-      if (pages.status === "fulfilled" && pages.value) setHistory(pages.value);
-      cached.current =
-        files.status === "fulfilled" && pages.status === "fulfilled";
-      fail(!cached.current);
+    void Promise.all([paths(), load()]).catch(() => {
+      if (!signal.aborted) fail(true);
     });
     return () => controller.abort();
-  }, [sessionId, retry, messages.length, last, active, enabled]);
+  }, [sessionId, revision, files, enabled]);
   return {
     enabled,
     open,

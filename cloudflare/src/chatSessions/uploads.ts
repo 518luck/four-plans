@@ -55,6 +55,25 @@ export async function installUploads(
     const owner = ctx.agents.get(session.id);
     if (owner?.session !== session) throw new Error("会话已关闭");
     const receipts: FileUploadReceiptId[] = [];
+    const imageSlots: boolean[] = [];
+    const links: (() => void)[] = [];
+    // Pin each complete object until the agent has flushed its user event.
+    // A failed manifest or abandoned upload owns no permanent path.
+    const pending = "pending:" + requestId;
+    owner.ctx.effect(
+      () => () => storage.transactionSync(() => io.remove(pending)),
+    );
+    function stage(
+      value: { receiptId: FileUploadReceiptId },
+      attachmentId: string,
+    ) {
+      storage.sql.exec(
+        "INSERT OR IGNORE INTO dsh_attachment_refs VALUES(?,?)",
+        pending,
+        attachmentId,
+      );
+      receipts.push(value.receiptId);
+    }
     const common = { sessionId: session.id, signal };
     for (const file of files) {
       if (file.originalStream) {
@@ -63,10 +82,8 @@ export async function installUploads(
           name: file.name,
           data: file.originalStream,
         });
-        storage.transactionSync(() =>
-          originals.link(session.id, file.path, original.file),
-        );
-        receipts.push(original.receiptId);
+        links.push(() => originals.link(session.id, file.path, original.file));
+        stage(original, original.file.attachmentId);
         delete file.originalStream;
       }
       const kind = fileKind(file.name);
@@ -74,10 +91,12 @@ export async function installUploads(
         // Keep the searchable text separate from the original bytes.
         const name = kind === "text" ? file.name : file.name + ".txt";
         const bytes = new TextEncoder().encode(file.text);
-        receipts.push(
-          (await service.uploadStream({ ...common, name, data: one(bytes) }))
-            .receiptId,
-        );
+        const text = await service.uploadStream({
+          ...common,
+          name,
+          data: one(bytes),
+        });
+        stage(text, text.file.attachmentId);
       }
       let page = 0;
       for (const image of file.images ?? []) {
@@ -85,16 +104,14 @@ export async function installUploads(
         const bytes = Buffer.from(image.data, "base64");
         if (bytes.toString("base64") !== image.data)
           throw new Error("图片编码无效");
-        receipts.push(
-          (
-            await service.uploadImageStream({
-              ...common,
-              name,
-              mediaType: image.mimeType,
-              data: one(bytes),
-            })
-          ).receiptId,
-        );
+        const uploaded = await service.uploadImageStream({
+          ...common,
+          name,
+          mediaType: image.mimeType,
+          data: one(bytes),
+        });
+        imageSlots.push(kind === "image");
+        stage(uploaded, uploaded.image.attachmentId);
       }
     }
     const content = await ctx.attachments.admitPromptContent(
@@ -105,7 +122,20 @@ export async function installUploads(
       }),
     );
     signal.throwIfAborted();
-    return { content, binding: service.bindPrompt(owner, receipts, requestId) };
+    const userImages = content
+      .filter((block) => block.type === "image")
+      .filter((_, i) => imageSlots[i]);
+    return {
+      content,
+      userImages,
+      commitOriginals() {
+        if (links.length)
+          storage.transactionSync(() => {
+            for (const link of links) link();
+          });
+      },
+      binding: service.bindPrompt(owner, receipts, requestId),
+    };
   }
   return { io, prepare, originals };
 }

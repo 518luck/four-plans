@@ -1,3 +1,8 @@
+import {
+  directInput,
+  chatResponseFormat,
+  streamAiChatSend,
+} from "./chatDirect";
 import { Branches } from "./chatSessions/branches";
 import { browserSession } from "./chatSessions/browser";
 import { prepareTurn, type ChatTurn } from "./chatSessions/turn";
@@ -211,6 +216,69 @@ export class ChatRuns {
       .toArray()[0];
   }
 
+  private directIds = new Set<string>();
+  private reserve(id?: string, sessionId?: string) {
+    if (id && (this.directIds.has(id) || this.starting.has(id)))
+      throw new HttpError(409, "此请求正在生成", "run_active");
+    if (sessionId && this.busy.has(sessionId))
+      throw new HttpError(
+        409,
+        "此对话正在生成，请等待或停止当前回复",
+        "run_active",
+      );
+    if (sessionId) this.busy.add(sessionId);
+  }
+
+  private async direct(request: Request, scheduled: boolean) {
+    const db = this.env.DB.withSession("first-primary");
+    const now = new Date(this.env.TEST_NOW || Date.now());
+    const { body, scheduledTask } = scheduled
+      ? await request.json<{
+          body: Record<string, unknown>;
+          scheduledTask: string;
+        }>()
+      : { body: await directInput(request), scheduledTask: undefined };
+    const session =
+      typeof body.sessionId === "string" ? body.sessionId : undefined;
+    const id = typeof body.requestId === "string" ? body.requestId : undefined;
+    if (session && this.branches.child(session))
+      throw new HttpError(409, "侧边聊天请通过后台任务发送", "side_chat");
+    const format = chatResponseFormat(request.headers.get("Accept") ?? "");
+    this.reserve(id, session);
+    if (id) this.directIds.add(id);
+    const release = () => {
+      if (id) this.directIds.delete(id);
+      if (session) this.busy.delete(session);
+    };
+    const database = this.env.DB;
+    const source =
+      scheduledTask !== undefined
+        ? { scheduledTask, database }
+        : {
+            sessionToken: cookieToken(request),
+            sandbox: this.env.SKILL_SANDBOX,
+            database,
+          };
+    if (!scheduled && format !== "json")
+      return streamAiChatSend(
+        db,
+        body,
+        now,
+        source,
+        request,
+        format === "trajectory",
+        release,
+        this.ctx,
+      );
+    try {
+      return Response.json(
+        await sendAiChatMessage(db, body, now, source, request.signal),
+      );
+    } finally {
+      release();
+    }
+  }
+
   private async start(request: Request) {
     const upload = await splitUpload(request);
     const body = await input(
@@ -252,13 +320,7 @@ export class ChatRuns {
       (typeof sessionId !== "string" || !/^[a-f0-9]{24}$/.test(sessionId))
     )
       throw new HttpError(400, "会话编号无效");
-    if (sessionId && this.busy.has(sessionId))
-      throw new HttpError(
-        409,
-        "此对话正在生成，请等待或停止当前回复",
-        "run_active",
-      );
-    if (sessionId) this.busy.add(sessionId);
+    this.reserve(id, sessionId);
     let accept!: (info: ChatRun) => void;
     let reject!: (cause: unknown) => void;
     const ready = new Promise<ChatRun>((resolve, fail) => {
@@ -293,6 +355,7 @@ export class ChatRuns {
       body,
       new Date(this.env.TEST_NOW || startedAt),
       {
+        database: this.env.DB,
         sessionToken: cookieToken(request),
         sandbox: this.env.SKILL_SANDBOX,
         side: !!sessionId && this.branches.child(sessionId),
@@ -397,11 +460,12 @@ export class ChatRuns {
   async fetch(request: Request) {
     try {
       const url = new URL(request.url);
-      if (url.pathname === "/direct-send" && request.method === "GET") {
-        if (this.branches.child(url.searchParams.get("session") ?? ""))
-          throw new HttpError(409, "侧边聊天请通过后台任务发送", "side_chat");
-        return empty();
-      }
+      if (
+        request.method === "POST" &&
+        (url.pathname === "/scheduled-send" ||
+          url.pathname === "/api/chat/send")
+      )
+        return await this.direct(request, url.pathname === "/scheduled-send");
       if (url.pathname === "/revoke" && request.method === "POST") {
         const { tokenHash, keepCurrent } = await request.json<{
           tokenHash: string;

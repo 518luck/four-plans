@@ -147,8 +147,8 @@
 | [聊天路由](../cloudflare/src/routes/chat.ts) | `streamAiChatSend` 第一次 emit 才提交 HTTP 响应 | 参数、登录、会话、模型等前置错误仍走 HTTP。首条轨迹帧也会提交响应，此后错误必须发带状态码的 error 帧。为首帧提前导致的错误形式变化补测试 |
 | [发送与保存](../cloudflare/src/aiChat.ts) | 用户与助手共用 `now` 时间戳，助手 ID 优先取 `requestId`，成功才批量保存；取消先到为 499，已保存再取消为 409 | 每次普通聊天发送建立采集器，先确定稳定的回复 ID，成功批次内把轨迹关联到该回复。首轮在 done 前按请求 ID 暂存，成功后接上真实会话 ID |
 | [聊天 Agent](../cloudflare/src/chatAgent.ts)、[扩展](../cloudflare/src/agent/extensions.ts)、[模型](../cloudflare/src/chatModel.ts) | 历史、角色、工具和摘要按预算准备；工具协议被拒时可能重新走纯文本 | 向下传本轮采集器，记录最终实际请求用到的内容及可公开选项。拒绝工具后重试保留失败尝试与新请求差异，不重复用户输入 |
-| [DSH 循环](../cloudflare/src/agent/loop.ts) 与 [两条流路径](../cloudflare/src/chatStreams.ts) | 工具与纯文本都经过 `runAgent`，按请求记录步骤和用量 | 在 DSH 的 `agent/request` 处记步骤起点，分别接收模型流和工具事件。同一用户轮次可包含多个步骤和失败尝试 |
-| [纯文本解析](../cloudflare/src/llm.ts)、[用量归一](../cloudflare/src/llmUsage.ts)、[整轮统计](../cloudflare/src/chatUsage.ts) | 纯文本 SSE 只提取正文，现有 `firstTextMs` 从整轮开始到首段非空白可见文本。现有用量没有独立推理字段 | 可观察到首 token 时另记步骤时间。未观测到的推理、非流式 TTFT、缺失用量留空。每步保留提供方上报的数据，输入合计含缓存读写，输出已含推理，不能重复相加 |
+| [DSH 循环](../cloudflare/src/agent/loop.ts) 与 [协议适配](../cloudflare/src/chatStreams.ts) | 工具与纯文本都经过 `runAgent`，按请求记录步骤和用量 | 在 DSH 的 `agent/request` 处记步骤起点，分别接收模型流和工具事件。同一用户轮次可包含多个步骤和失败尝试 |
+| [模型流](../cloudflare/src/agent/stream.ts)、[辅助请求](../cloudflare/src/chatAuxiliary.ts)、[整轮统计](../cloudflare/src/chatUsage.ts) | 官方适配器统一处理文本和工具事件，现有 `firstTextMs` 从整轮开始到首段非空白可见文本。现有用量没有独立推理字段 | 可观察到首 token 时另记步骤时间。未观测到的推理、非流式 TTFT、缺失用量留空。每步保留提供方上报的数据，输入合计含缓存读写，输出已含推理，不能重复相加 |
 | [压缩](../cloudflare/src/chatCompaction.ts)、[标题](../cloudflare/src/chatTitle.ts) | 摘要可能失败后继续原会话；自动标题可并行使用其他模型，两者可能计入整轮用量 | 实际调用 `summarize` 时记压缩请求。标题为本项目辅助请求，单独标注在用量核对中，不造工具行、不占额度、不混入助手 TTFT |
 | [MCP](../cloudflare/src/mcpTools.ts)、[定时聊天](../cloudflare/src/scheduledChats.ts)、[看板](../web/src/BoardChatInput.tsx) | MCP 结果转成最多 16000 字符文本；定时任务直接调用发送函数；看板进入多云 | 轨迹记录实际交给模型的结果。普通定时聊天无浏览器流也要保存。多云与看板沿用原契约和存储范围 |
 

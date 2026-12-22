@@ -60,6 +60,8 @@ export async function prepareTurn(
         }),
       );
     },
+    userImages: uploads?.userImages,
+    commitOriginals: uploads?.commitOriginals,
     async finish() {
       uploads?.binding[Symbol.dispose]();
       try {

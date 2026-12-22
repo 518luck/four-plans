@@ -63,6 +63,40 @@ async function scheduler(t, answer = () => "今天先写周报。") {
   };
 }
 
+test("a scheduled follow-up cannot run tools while the same session is busy", async (t) => {
+  const gate = Promise.withResolvers(),
+    started = Promise.withResolvers();
+  const { setup, run, history, create, json, calls } = await scheduler(
+    t,
+    async (body) => {
+      if (body.messages.at(-1).content === "进行中") {
+        started.resolve();
+        await gate.promise;
+      }
+      return "ok";
+    },
+  );
+  await setup();
+  const task = await create();
+  await run(task.id);
+  const [{ sessionId }] = (await history(task.id)).runs;
+  const pending = json("POST", "/api/chat/send", {
+    sessionId,
+    content: "进行中",
+  });
+  try {
+    await started.promise;
+    await run(task.id);
+    const [failure] = (await history(task.id)).runs;
+    assert.equal(failure.status, "failed");
+    assert.match(failure.error, /正在生成/);
+    assert.equal(calls.length, 2);
+  } finally {
+    gate.resolve();
+    await pending;
+  }
+});
+
 test("scheduled chat migration preserves existing messages and diary schedules", async (t) => {
   const f = await fixture(t, {}, 39);
   await f.setup();

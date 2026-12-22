@@ -58,7 +58,7 @@ export async function startRun(
   signal: AbortSignal,
   upload?: (signal: AbortSignal) => Promise<ChatRun>,
 ) {
-  const body = JSON.stringify(input);
+  const body = upload ? undefined : JSON.stringify(input);
   for (let attempt = 0; ; attempt++) {
     try {
       if (upload) return await upload(signal);

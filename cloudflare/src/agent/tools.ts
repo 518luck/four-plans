@@ -104,6 +104,10 @@ export function installTools(
   replyText: () => string,
 ) {
   const hooks = watchdog(refreshable);
+  // Unknown tools fail in DSH. Invalid arguments fail in Pi before beforeToolCall.
+  // Count those results once per model step, separately from actual execution.
+  const validated = new Set<string>();
+  const rejected = new Map<string, { step: AssistantMessage; count: number }>();
   const unregister: (() => void)[] = [];
   const outcomes = new Map<string, AgentToolCallOutcome>();
   const calls = new Map<string, ToolCall>();
@@ -113,6 +117,7 @@ export function installTools(
   function admit(message: AssistantMessage) {
     batch = message;
     calls.clear();
+    validated.clear();
     outcomes.clear();
     terminated = 0;
     sequential = false;
@@ -158,6 +163,10 @@ export function installTools(
             throw new AgentError("工具调用与当前步骤不匹配");
           const outcome = await runToolCall(call, {
             ...hooks,
+            beforeToolCall(input, signal) {
+              validated.add(call.id);
+              return hooks.beforeToolCall!(input, signal);
+            },
             tools,
             assistantMessage: batch,
             context: { messages, tools },
@@ -212,6 +221,14 @@ export function installTools(
         details: {},
       };
       const isError = message.isError || !!outcome?.isError;
+      if (isError && !validated.has(call.id)) {
+        const key = callKey(call.name, call.arguments);
+        const prior = rejected.get(key);
+        const count =
+          prior?.step === batch ? prior.count : (prior?.count ?? 0) + 1;
+        rejected.set(key, { step: batch, count });
+        if (count >= 3) terminated++;
+      }
       trajectory?.toolEnd(call.id, result, isError, outcome?.durationMs);
       messages.push({
         role: "toolResult",

@@ -7,7 +7,7 @@ import type {
 } from "../../shared/contracts";
 import { nextChatRun } from "../../shared/chatSchedule.mjs";
 import { randomToken } from "./auth";
-import { sendAiChatMessage } from "./aiChat";
+import type { AiChatSendResponse } from "../../shared/contracts";
 import { bad, HttpError } from "./domain";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
@@ -92,7 +92,12 @@ export async function collectChatNotices(db: DB) {
   return results;
 }
 
-export async function runScheduledChat(db: DB, task: TaskRow, now: Date) {
+export async function runScheduledChat(
+  db: DB,
+  task: TaskRow,
+  now: Date,
+  runs: DurableObjectNamespace,
+) {
   const config: ScheduledChatInput = JSON.parse(task.config);
   const stamp = now.toISOString();
   const due = task.nextRunAt && task.nextRunAt <= stamp ? task.nextRunAt : null;
@@ -133,19 +138,31 @@ export async function runScheduledChat(db: DB, task: TaskRow, now: Date) {
 
   const notify = Boolean(due && config.notification !== "off");
   try {
-    const { session, assistantMessage } = await sendAiChatMessage(
-      db,
-      {
-        requestId: id,
-        sessionId: config.newChat ? undefined : (task.sessionId ?? undefined),
-        content: config.prompt,
-        providerId: config.providerId,
-        model: config.model,
-        reasoningEffort: config.reasoningEffort,
-      },
-      now,
-      { scheduledTask: config.name },
-    );
+    const response = await runs
+      .getByName("user:1")
+      .fetch("https://chat.internal/scheduled-send", {
+        method: "POST",
+        body: JSON.stringify({
+          scheduledTask: config.name,
+          body: {
+            requestId: id,
+            sessionId: config.newChat
+              ? undefined
+              : (task.sessionId ?? undefined),
+            content: config.prompt,
+            providerId: config.providerId,
+            model: config.model,
+            reasoningEffort: config.reasoningEffort,
+          },
+        }),
+      });
+    if (!response.ok)
+      throw new HttpError(
+        response.status,
+        (await response.json<{ error: string }>()).error,
+      );
+    const { session, assistantMessage } =
+      await response.json<AiChatSendResponse>();
     const importantOnly = config.notification === "important";
     await db.batch([
       db
@@ -184,7 +201,11 @@ export async function runScheduledChat(db: DB, task: TaskRow, now: Date) {
   return true;
 }
 
-export async function runDueChats(db: DB, now: Date) {
+export async function runDueChats(
+  db: DB,
+  now: Date,
+  runs: DurableObjectNamespace,
+) {
   // A disconnected manual request must not leave the next occurrence blocked.
   // Keep D1 capacity for tools, diary and reminders. Other due tasks stay queued.
   const [, due] = await db.batch<TaskRow>([
@@ -204,5 +225,7 @@ export async function runDueChats(db: DB, now: Date) {
       )
       .bind(now.toISOString()),
   ]);
-  await Promise.all(due.results.map((task) => runScheduledChat(db, task, now)));
+  await Promise.all(
+    due.results.map((task) => runScheduledChat(db, task, now, runs)),
+  );
 }

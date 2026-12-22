@@ -3,15 +3,12 @@ import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import type { ChatTrajectory } from "./chatTrajectory";
 import { HttpError } from "./domain";
 import { chatTextTokens } from "./agent/context";
+import { requestChatText } from "./chatAuxiliary";
 import { chatModelLimits } from "./chatModel";
-import {
-  requestLlmText,
-  requireLlmProvider,
-  type StoredLlmProvider,
-} from "./llm";
+import { requireLlmProvider, type StoredLlmProvider } from "./llm";
 
 export async function generateChatTitle(
-  db: Pick<D1Database, "prepare">,
+  db: D1Database,
   provider: StoredLlmProvider,
   model: string,
   binding: ChatModelBinding | undefined,
@@ -38,7 +35,7 @@ export async function generateChatTitle(
     const limits = chatModelLimits(provider, model);
     if (chatTextTokens(instruction, user) > limits.inputTokens)
       throw new HttpError(400, "首轮问答超出标题模型的输入上限");
-    const result = await requestLlmText(provider, model, {
+    const result = await requestChatText(db, provider, model, {
       system: instruction,
       onOptions: settle?.options,
       user,

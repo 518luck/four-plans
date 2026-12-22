@@ -302,7 +302,7 @@ export async function sendAiChatMessage(
   db: DB,
   body: Record<string, unknown>,
   now: Date,
-  source:
+  source: { database: D1Database } & (
     | {
         sessionToken: string;
         sandbox?: Env["SKILL_SANDBOX"];
@@ -319,7 +319,8 @@ export async function sendAiChatMessage(
           },
         ) => Promise<ChatTurn | undefined>;
       }
-    | { scheduledTask: string },
+    | { scheduledTask: string }
+  ),
   signal?: AbortSignal,
   onDelta?: (text: string) => void,
   onTrace?: (frame: TraceFrame) => void,
@@ -422,6 +423,7 @@ export async function sendAiChatMessage(
   const sandbox =
     space === "chat" && "sessionToken" in source ? source.sandbox : undefined;
   const chatModel = createChatModel(
+    source.database,
     provider,
     model,
     body.reasoningEffort === undefined &&
@@ -555,7 +557,7 @@ export async function sendAiChatMessage(
       titleTool?.mode === "auto" &&
       titleTool.extension?.name === "generate_title"
         ? await generateChatTitle(
-            db,
+            source.database,
             provider,
             model,
             titleTool.binding,
@@ -722,6 +724,7 @@ export async function sendAiChatMessage(
       await requirePendingSend(db, requestId);
       return missingSession();
     }
+    turn?.commitOriginals?.();
     return {
       session: sessionSummary(row),
       userMessage,

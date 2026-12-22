@@ -1,6 +1,7 @@
 import type { TraceRun } from "./trajectory";
 
 export type OverviewPage = {
+  turnIds: string[];
   runs: ReturnType<typeof overviewRun>[];
   outputs: { messageId: string; name: string }[];
   nextCursor: string | null;

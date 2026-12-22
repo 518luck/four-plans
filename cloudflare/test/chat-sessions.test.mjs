@@ -12,7 +12,10 @@ const summary = {
 async function recordModel(host, summary) {
   const open = await host.openSession(summary);
   try {
-    open.model.select({ provider: summary.providerId, model: summary.model });
+    open.agent.model.select({
+      provider: summary.providerId,
+      model: summary.model,
+    });
   } finally {
     await open.close();
   }
@@ -259,7 +262,10 @@ test("DSH SessionQuery 实时观察、历史投影、分支追溯和读取窗口
   const host = await f.restart();
   const q = host.ctx.sessionQuery;
   const open = await host.openSession(summary);
-  open.model.select({ provider: summary.providerId, model: summary.model });
+  open.agent.model.select({
+    provider: summary.providerId,
+    model: summary.model,
+  });
   const live = await q.observeSession(summary.id);
   try {
     assert.equal(live.source, "live");
@@ -663,6 +669,29 @@ test("DSH 附件多会话共用与最后一次删除，批量图片验证不发�
     { code: "IMAGE_TYPE_MISMATCH" },
   );
   assert.equal(f.db.prepare("SELECT count(*) n FROM dsh_objects").get().n, 0);
+  const abandoned = await host.openSession({ ...summary, id: "abandon" });
+  const prepared = await abandoned.prepare(
+    abandoned.session,
+    [
+      {
+        name: "doc.docx",
+        path: "a".repeat(16),
+        text: "same",
+        originalStream: (async function* () {
+          yield new Uint8Array([1, 2, 3]);
+        })(),
+      },
+    ],
+    "abandon",
+    new AbortController().signal,
+  );
+  prepared.binding[Symbol.dispose]();
+  await abandoned.close();
+  assert.equal(f.db.prepare("SELECT count(*) n FROM dsh_objects").get().n, 0);
+  assert.equal(
+    f.db.prepare("SELECT count(*) n FROM chat_originals").get().n,
+    0,
+  );
   for (const id of ["one", "two"]) {
     const open = await host.openSession({ ...summary, id });
     const { content, binding } = await open.prepare(
@@ -728,12 +757,12 @@ test("DSH Agent 注册与释放、默认模型动态更新、会话选择优先�
   assert.equal(open.agent.status, "idle");
   await assert.rejects(host.openSession(blank));
   assert.equal(ctx.agents.get(summary.id), open.agent);
-  assert.deepEqual(open.model.current(), {
+  assert.deepEqual(open.agent.model.current(), {
     provider: "fixture",
     model: "initial",
   });
   host.refreshDefaults({ providerId: "fixture", model: "first" });
-  assert.deepEqual(open.model.current(), {
+  assert.deepEqual(open.agent.model.current(), {
     provider: "fixture",
     model: "first",
   });
@@ -742,15 +771,15 @@ test("DSH Agent 注册与释放、默认模型动态更新、会话选择优先�
     model: "second",
     agentReasoningEffort: "high",
   });
-  assert.deepEqual(open.model.current(), {
+  assert.deepEqual(open.agent.model.current(), {
     provider: "fixture",
     model: "second",
     reasoningEffort: "high",
   });
   const choice = { provider: "another", model: "third" };
-  open.model.select(choice);
+  open.agent.model.select(choice);
   host.refreshDefaults({ providerId: "fixture", model: "fourth" });
-  assert.deepEqual(open.model.current(), choice);
+  assert.deepEqual(open.agent.model.current(), choice);
   await open.close();
   assert.equal(ctx.agents.get(summary.id), undefined);
   assert.equal(ctx.sessions.get(summary.id), undefined);
@@ -767,7 +796,7 @@ test("DSH Agent 注册与释放、默认模型动态更新、会话选择优先�
   assert.equal(ctx.agents.get(summary.id), undefined);
   const resumed = await host.openSession(blank);
   assert.notEqual(resumed.agent, open.agent);
-  assert.deepEqual(resumed.model.current(), choice);
+  assert.deepEqual(resumed.agent.model.current(), choice);
   await resumed.close();
 });
 
@@ -1152,7 +1181,10 @@ test("恢复队列仅移除同会话确认终止的请求，未知请求保持�
       },
       { global: true },
     );
-    next.model.select({ provider: session.providerId, model: session.model });
+    next.agent.model.select({
+      provider: session.providerId,
+      model: session.model,
+    });
     next.agent.followup({ ...message, id: "new" });
     await next.agent.whenIdle();
     assert.equal(calls, 1);
