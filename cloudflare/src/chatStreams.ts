@@ -16,7 +16,7 @@ import {
   getReasoningOptions,
   isOpenAiReasoningModel,
 } from "../../shared/llmEndpoint.mjs";
-import { assistantMessage, type TextMessage } from "./agent/loop";
+import { assistantMessage, type TextMessage } from "./agent/messages";
 import { HttpError } from "./domain";
 import {
   openAiCompatibility,
@@ -59,7 +59,6 @@ export function createChatStreams(
   model: Model<"anthropic-messages" | "openai-completions">,
   reasoningEffort: ReasoningEffort | undefined,
   streaming: boolean,
-  onThinking?: (text: string) => void,
 ) {
   const modelId = model.id;
   let failure: unknown;
@@ -82,9 +81,9 @@ export function createChatStreams(
     );
     let usage: ChatTokenCounts | undefined;
     let streamedText = "";
+    let thinking = "";
     stream.push({ type: "start", partial: { ...pending, content: [] } });
-    if (streaming)
-      stream.push({ type: "text_start", contentIndex: 0, partial: pending });
+
     void requestLlmMessages(provider, activeModel.id, {
       system: getCurrentSystemPrompt(context.messages),
       messages: conversation,
@@ -94,7 +93,21 @@ export function createChatStreams(
       reasoningEffort,
       timeoutMs: chatTimeout,
       signal: options?.signal,
-      onThinking,
+      onThinking: (delta) => {
+        if (!thinking)
+          stream.push({
+            type: "thinking_start",
+            contentIndex: 0,
+            partial: pending,
+          });
+        thinking += delta;
+        stream.push({
+          type: "thinking_delta",
+          contentIndex: 0,
+          delta,
+          partial: { ...pending, content: [{ type: "thinking", thinking }] },
+        });
+      },
       onProviderError: (message) => {
         errorMessage = message;
       },
@@ -103,10 +116,16 @@ export function createChatStreams(
       },
       onDelta: streaming
         ? (delta) => {
+            if (!streamedText)
+              stream.push({
+                type: "text_start",
+                contentIndex: thinking ? 1 : 0,
+                partial: pending,
+              });
             streamedText += delta;
             stream.push({
               type: "text_delta",
-              contentIndex: 0,
+              contentIndex: thinking ? 1 : 0,
               delta,
               partial: { ...assistant(streamedText), stopReason: "pending" },
             });
@@ -116,10 +135,19 @@ export function createChatStreams(
       (reply) => {
         const message = assistant(reply);
         if (usage) Object.assign(message.usage, usage);
+        if (thinking) {
+          message.content.unshift({ type: "thinking", thinking });
+          stream.push({
+            type: "thinking_end",
+            contentIndex: 0,
+            content: thinking,
+            partial: message,
+          });
+        }
         if (streaming)
           stream.push({
             type: "text_end",
-            contentIndex: 0,
+            contentIndex: thinking ? 1 : 0,
             content: reply,
             partial: message,
           });
@@ -131,7 +159,11 @@ export function createChatStreams(
         stream.push({
           type: "error",
           reason,
-          error: { ...pending, stopReason: reason },
+          error: {
+            ...pending,
+            stopReason: reason,
+            ...(error instanceof HttpError && { errorMessage: error.code }),
+          },
         });
       },
     );

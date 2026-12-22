@@ -44,7 +44,7 @@ function ToolSummarySteps() {
       <Step
         step="toolSummaryEvents"
         title="1. 谁在报告进度？"
-        guide="Pi 把工具的开始、更新和结束事件交给采集器。publish 把同一条记录的新状态发给网页。"
+        guide="采集器从 DSH 会话收到工具开始与结束事件，从 Pi 单次调用收到进度更新。publish 把同一条记录的新状态发给网页。"
       >
         <p>
           「我先查一下附件」是模型写的正文。「读取附件 2
@@ -425,7 +425,7 @@ function WatchdogSteps({ stopCondition }: { stopCondition: string }) {
       <Step
         step="watchdogLoop"
         title="1. 一轮能调用几次工具？"
-        guide="runAgentLoop 是 Pi 提供的循环。它把工具结果交回模型，让模型决定下一步。signal 负责传递超时和手动停止的信号。"
+        guide="DSH 的 AgentLoop 调度工具，把每批结果交回模型，让模型决定下一步。signal 负责传递超时和手动停止的信号。"
       >
         <p>
           没有固定的总次数上限。例如，模型可以先搜索附件，再分三次读取不同段落，最后根据四次调用的结果回答。
@@ -438,7 +438,7 @@ function WatchdogSteps({ stopCondition }: { stopCondition: string }) {
       <Step
         step="watchdogKey"
         title="2. 如何判断重复？"
-        guide="callKey 把工具名和校验后的参数转成字符串。beforeToolCall 用它查询本轮的执行记录。跨批拦截时先提醒模型，再次拦截时返回 terminate 标记。Pi 只在整批都带有这个标记时停止循环。"
+        guide="callKey 把工具名和校验后的参数转成字符串。beforeToolCall 用它查询本轮的执行记录。跨批拦截时先提醒模型，再次拦截时返回 terminate 标记。DSH 在检查重复调用时，只有整批都带有这个标记时停止循环。"
       >
         <p>
           程序会逐层排序对象的字段名，保留数组元素的顺序。只调换字段位置，仍算同一次查询。换了关键词或页码，就算新查询。

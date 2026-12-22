@@ -161,7 +161,7 @@ export async function browserSession(
         throw new Error("Login expired");
       }
       // The DSH client requests activation on follow. A read must never take
-      // the writer lease needed by the next Pi turn.
+      // the writer lease needed by the next AgentLoop turn.
       if (
         endpoint === "session/follow" &&
         payload &&

@@ -8,7 +8,7 @@ import {
   getCurrentSystemPrompt,
 } from "@earendil-works/pi-ai";
 import { chatTextTokens } from "./agent/context";
-import { assistantMessage } from "./agent/loop";
+import { assistantMessage } from "./agent/messages";
 import type { ChatModel } from "./chatModel";
 import { HttpError } from "./domain";
 

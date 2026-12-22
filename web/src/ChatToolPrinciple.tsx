@@ -182,11 +182,11 @@ export default function ChatToolPrinciple({
       <Step
         step="toolDispatch"
         title="2. 模型怎样调用？"
-        guide="看四格计划如何计算工具声明占用的输入空间。Pi 按名称查找工具，用 validateToolArguments 校验参数，调用 execute，再把结果加入对话。"
+        guide="看四格计划如何计算工具声明占用的输入空间。DSH 调度工具，Pi 的 runToolCall 按名称查找工具，用 validateToolArguments 校验参数并调用 execute。DSH 按顺序记录结果。"
       >
         <p>
           输入空间足够时，模型会看到工具声明。它根据提问决定是否调用，并给出工具名和参数。四格计划通过
-          Pi 执行工具，把结果交回模型生成回答。
+          DSH 执行工具，把结果交回模型生成回答。
         </p>
         <div className="grid gap-2 rounded-lg bg-muted p-3">
           <p>示例提问「{question}」</p>

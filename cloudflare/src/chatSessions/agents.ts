@@ -1,11 +1,8 @@
 import type { Context } from "@deepseek-ai/cordis";
 import AgentRegistry, { type AgentOptions } from "@deepseek-ai/dsh-agent";
 import AgentDefaultModel from "@deepseek-ai/dsh-agent-default-model";
-import AgentLoop from "@deepseek-ai/dsh-agent-loop";
+import { installLoop } from "../agent/runtime";
 import { installLlm } from "./llm";
-import SystemPrompt from "@deepseek-ai/dsh-system-prompt";
-import * as NativeRegistry from "@deepseek-ai/dsh-tool-registry-native";
-import ToolsService from "@deepseek-ai/dsh-tools";
 import { loadMascotSettings, saveMascotSettings } from "../assistant";
 
 type Settings = Awaited<ReturnType<typeof loadMascotSettings>>;
@@ -40,10 +37,7 @@ export async function installAgents(ctx: Context, db: D1Database) {
   });
   await ctx.plugin(AgentRegistry);
   const refreshProviders = await installLlm(ctx, db);
-  await ctx.plugin(SystemPrompt, {});
-  await ctx.plugin(ToolsService);
-  await ctx.plugin(NativeRegistry, {});
-  await ctx.plugin(AgentLoop, {});
+  await installLoop(ctx);
   return { refreshProviders, refreshDefaults: refresh };
 }
 

@@ -88,7 +88,6 @@ export async function createSessionHost(
         model,
         prepare: uploads.prepare,
         cancel: () => ctx.sessionController.cancel({ sessionId: id }),
-        nextTurn: ctx.agents.turnBoundaryOf(session).lastTurn + 1,
         async close() {
           try {
             await ctx.sessions.flush(session);

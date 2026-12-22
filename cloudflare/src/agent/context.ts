@@ -3,7 +3,7 @@ import {
   estimateTextTokens,
   estimateTextAndImageContentTokens,
 } from "@earendil-works/pi-ai/utils/estimate";
-import { AgentError, type TextMessage } from "./loop.ts";
+import { AgentError, type TextMessage } from "./messages.ts";
 
 export type ContextText = { instruction: string; text: string };
 
@@ -92,7 +92,7 @@ export function prepareContext(
     };
   }
 
-  // Pi keeps the original transcript. Fit optional context again after each tool batch.
+  // The turn keeps the original transcript. Fit optional context again after each tool batch.
   const transformContext: AgentLoopConfig["transformContext"] = async (
     messages,
   ) => {
@@ -121,7 +121,7 @@ export function prepareContext(
       } else if ("content" in message)
         remaining -= messageTokens(JSON.stringify(message.content));
     }
-    // Pi retains the complete transcript. Only compact earlier skill reads in
+    // The turn retains the complete transcript. Only compact earlier skill reads in
     // this request, preserving tool call/result pairs and the newest page.
     let fit = fitHistory(history, remaining);
     if (fit.remaining < 0 && priorPages.length) {

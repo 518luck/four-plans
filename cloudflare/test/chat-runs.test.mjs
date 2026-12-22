@@ -439,10 +439,13 @@ test("DSH 逐段回放、同一请求幂等、跨轮恢复及删除", async (t) 
   assert.deepEqual(
     events.map((e) => e.type),
     [
-      "turn/start",
-      "step/start",
-      "user/message",
       "model/selection",
+      "agent/inbox/spliced",
+      "turn/start",
+      "agent/inbox/spliced",
+      "step/start",
+      "system/message",
+      "user/message",
       "request/header",
       "request/context",
       "session/title",
@@ -451,15 +454,15 @@ test("DSH 逐段回放、同一请求幂等、跨轮恢复及删除", async (t) 
       "turn/end",
     ],
   );
-  assert.deepEqual(events[3].data, {
+  assert.deepEqual(events[0].data, {
     provider: "fixture",
     model: "fixture-model",
   });
-  assert.equal(events[2].data.id, a);
-  assert.equal(events[2].data.content[0].text, "问题a");
-  assert.equal(events[4].data.reason, "initial");
-  assert.equal(events[6].data.title, "问题a");
-  const reply = events[7].data;
+  assert.equal(events[6].data.id, a);
+  assert.equal(events[6].data.content[0].text, "问题a");
+  assert.equal(events[7].data.reason, "initial");
+  assert.equal(events[9].data.title, "问题a");
+  const reply = events[10].data;
   assert.equal(reply.message.content[0].text, "前半段后半段");
   const chunks = expandAssistantStream(reply.stream).map((e) => e.chunk);
   assert.deepEqual(
@@ -553,6 +556,79 @@ test("DSH 同一轮工具调用、公开思考、用量和最终回复可回放�
   }
   assert.doesNotMatch(JSON.stringify(events), /fixture-key|thinkingSignature/);
   assert.equal(events.at(-1).data.reason.kind, "completed");
+});
+
+test("DSH 在工具执行后溢出时只重试当前步骤，保留结果并提交压缩边界", async (t) => {
+  const requests = [];
+  const run = await recorded(t, {
+    respond(body, call) {
+      requests.push(body);
+      if (call === 1) return completion("已记住", body);
+      if (call === 2) return completion("", body, ["read_plans"]);
+      if (call === 3)
+        return Response.json(
+          {
+            error: {
+              code: "context_length_exceeded",
+              message: "private-overflow",
+            },
+          },
+          { status: 400 },
+        );
+      if (call === 4) return completion("压缩后的约定", body);
+      return completion("查询完成", body);
+    },
+  });
+  const { session } = await json(run.f, "POST", runs, {
+    ...start(a),
+    content: "之前的约定".repeat(160),
+  });
+  const previous = (await frames(run.f, a)).at(-1).result.assistantMessage.id;
+  const input = { ...start(b, session.id), includeContext: true };
+  await json(run.f, "POST", runs, input);
+  const result = (await frames(run.f, b)).at(-1);
+  assert.equal(result.type, "done", JSON.stringify(result).slice(0, 200));
+  assert.equal(result.result.assistantMessage.content, "查询完成");
+  assert.equal(requests.length, 5);
+  assert.match(
+    requests[3].messages[0].content,
+    /context summarization assistant/,
+  );
+  assert.match(requests[4].messages[0].content, /压缩后的约定/);
+  assert.deepEqual(
+    requests[4].messages.slice(-3),
+    requests[2].messages.slice(-3),
+  );
+  assert.deepEqual(
+    requests[4].messages.slice(-3).map((m) => m.role),
+    ["user", "assistant", "tool"],
+  );
+  const events = run.events(session.id);
+  const select = (type) => events.filter((e) => e.type === type);
+  assert.equal(select("user/message").length, 2);
+  assert.equal(select("tool/call").length, 1);
+  assert.equal(select("tool/result").length, 1);
+  assert.deepEqual(
+    select("assistant/attempt").map((e) => e.data.step),
+    [2],
+  );
+  assert.deepEqual(
+    select("step/start").map((e) => e.data.step),
+    [1, 1, 2],
+  );
+  assert.equal(events.at(-1).data.reason.kind, "completed");
+  assert.doesNotMatch(JSON.stringify(events), /private-overflow/);
+  assert.deepEqual(
+    await run.f.db
+      .prepare(
+        "SELECT compacted_through,context_summary FROM ai_chat_sessions WHERE id=?",
+      )
+      .bind(session.id)
+      .first(),
+    { compacted_through: previous, context_summary: "压缩后的约定" },
+  );
+  assert.equal((await json(run.f, "POST", runs, input)).state, "complete");
+  assert.equal(run.calls(), 5);
 });
 
 test("DSH 工具被拒绝后仍在原步骤重试，只记录一次用户输入和成功回复", async (t) => {
@@ -663,7 +739,7 @@ test("DSH 无回复失败只保存尝试和错误，下一轮仍能恢复", asyn
   assert.equal(all.filter((e) => e.type === "assistant/message").length, 1);
 });
 
-test("DSH SessionQuery 在 Worker 内检索生成中和已完成的 Pi 消息", async (t) => {
+test("DSH SessionQuery 在 Worker 内检索生成中和已完成的消息", async (t) => {
   const { f, release, calls } = await recorded(t, {
     queryWorker: true,
   });
@@ -697,7 +773,7 @@ test("DSH SessionQuery 在 Worker 内检索生成中和已完成的 Pi 消息", 
   assert.equal(calls(), 1);
 });
 
-test("DSH 附件在 Worker 中经 Pi 记录，重载后可读取文件和图片变体", async (t) => {
+test("DSH 附件在 Worker 中经原生循环记录，重载后可读取文件和图片变体", async (t) => {
   const { f, calls, events, release } = await recorded(t, {
     queryWorker: true,
   });
@@ -752,7 +828,7 @@ async function inspectAgent(f, id, method = "GET", selections) {
   return response.json();
 }
 
-test("DSH AgentDefaultModel 顺序保存，失败不阻塞后续写入，Pi 临时选型不污染默认配置", async (t) => {
+test("DSH AgentDefaultModel 顺序保存，失败不阻塞后续写入，临时选型不污染默认配置", async (t) => {
   const { f, release, calls } = await recorded(t, { queryWorker: true });
   const selection = {
     provider: "fixture",
@@ -789,7 +865,7 @@ test("DSH AgentDefaultModel 顺序保存，失败不阻塞后续写入，Pi 临�
   assert.equal(calls(), 1);
 });
 
-test("DSH Agent 取消会中止同一轮 Pi 请求并释放实例", async (t) => {
+test("DSH Agent 取消会中止同一轮模型请求并释放实例", async (t) => {
   const { f, release, calls, events } = await recorded(t, {
     queryWorker: true,
   });
@@ -811,6 +887,29 @@ test("DSH Agent 取消会中止同一轮 Pi 请求并释放实例", async (t) =>
   });
   assert.equal((await inspectAgent(f, session.id)).agent, null);
   assert.equal(calls(), 1);
+});
+
+test("续聊切换到手填模型时，DSH 准备和实际请求均使用本轮选型", async (t) => {
+  const models = [];
+  const run = await recorded(t, {
+    respond(body) {
+      models.push(body.model);
+      return completion("收到", body);
+    },
+  });
+  const { session } = await json(run.f, "POST", runs, start(a));
+  await frames(run.f, a);
+  const changed = { ...start(b, session.id), model: "manual-text-model" };
+  await json(run.f, "POST", runs, changed);
+  assert.equal((await frames(run.f, b)).at(-1).type, "done");
+  assert.deepEqual(models, ["fixture-model", changed.model]);
+  assert.deepEqual(
+    run
+      .events(session.id)
+      .filter((event) => event.type === "model/selection")
+      .map((event) => event.data.model),
+    models,
+  );
 });
 
 test("DSH AgentDefaultModel 用于未指定模型的普通聊天，更换账号模型清除原思考强度", async (t) => {
@@ -897,7 +996,7 @@ test("DSH WorkspaceRegistry 后台任务校验活动状态，跨请求和重建�
   assert.deepEqual(after.archived, []);
 });
 
-test("DSH WorkspaceRegistry 显式停止并归档会中断 Pi 且保留已收到的片段", async (t) => {
+test("DSH WorkspaceRegistry 显式停止并归档会中断生成且保留已收到的片段", async (t) => {
   const { f, release, calls } = await recorded(t, { queryWorker: true });
   const { session } = await json(f, "POST", runs, start(a));
   await prefix(f, a);
@@ -912,7 +1011,7 @@ test("DSH WorkspaceRegistry 显式停止并归档会中断 Pi 且保留已收到
 });
 
 test(
-  "DSH Session Controller 在 Pi 生成中重连可见已输出内容，网关停止后仅保留前缀",
+  "DSH Session Controller 在生成中重连可见已输出内容，网关停止后仅保留前缀",
   { timeout: 10000 },
   async (t) => {
     const { f, release, calls } = await recorded(t, { queryWorker: true });
@@ -961,7 +1060,7 @@ test(
 );
 
 test(
-  "DSH 浏览器客户端复用网关连接，跟随 Pi、重连、再次发送与释放",
+  "DSH 浏览器客户端复用网关连接，跟随原生循环、重连、再次发送与释放",
   { timeout: 18000 },
   async (t) => {
     const { f, release, calls } = await setup(t);
@@ -1080,7 +1179,7 @@ test(
   },
 );
 test(
-  "DSH 浏览器客户端等待新会话入列，卸载后 Pi 仍完成生成",
+  "DSH 浏览器客户端等待新会话入列，卸载后后台仍完成生成",
   { timeout: 15000 },
   async (t) => {
     const { f, release, calls } = await setup(t);

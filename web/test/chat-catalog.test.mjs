@@ -41,7 +41,7 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   const code = (parts) => parts.map((part) => part.code).join("\n");
   assert.match(
     code(chatExtensionSource.toolDispatch),
-    /inputBudget[\s\S]*validateToolArguments[\s\S]*prepared\.tool\.execute[\s\S]*currentContext\.messages\.push\(result\)/,
+    /inputBudget[\s\S]*tools.register[\s\S]*runToolCall[\s\S]*validateToolArguments[\s\S]*prepared\.tool\.execute[\s\S]*messages\.push\(\{[\s\S]*role: "toolResult"/,
   );
   assert.match(code(titleTrigger), /newChat[\s\S]*await generateChatTitle\(/);
   assert.match(code(titleRequest), /JSON\.stringify\(\{ question, answer \}\)/);
@@ -78,7 +78,7 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   }
   assert.match(
     code(watchdogLoop),
-    /chatTimeout = 45_000[\s\S]*toolRunSignal[\s\S]*runAgentLoop\([\s\S]*signal,/,
+    /chatTimeout = 45_000[\s\S]*toolRunSignal[\s\S]*signal[\s\S]*agent.followup[\s\S]*agent.whenIdle[\s\S]*tools.execute/,
   );
   assert.match(
     code(watchdogKey),

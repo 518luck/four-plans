@@ -1,66 +1,20 @@
 diff --git a/lib/index.js b/lib/index.js
 --- a/lib/index.js
 +++ b/lib/index.js
-@@ -429,5 +429,5 @@
- 	/** Snapshot one chunk once, then feed durable compaction, assembly, and live publication. */
+@@ -430 +430 @@
 -	push(chunk) {
 +	push(chunk, time = Date.now()) {
- 		const timed = this.accumulator.push({
+@@ -432 +432 @@
 -			time: Date.now(),
 +			time,
- 			chunk
-@@ -589,3 +589,3 @@
- 	get status() {
--		return this.phase.kind === "idle" || this.phase.kind === "maintenance" ? "idle" : "running";
-+		return this.phase.kind === "idle" || (this.phase.kind === "maintenance" && !this.phase.external) ? "idle" : "running";
- 	}
-@@ -623,3 +623,3 @@
- 	}
--	runMaintenance(job) {
-+	runMaintenance(job, external = false) {
- 		if (this.phase.kind !== "idle") throw new Error(`agent "${this.id}" already has active work`);
-@@ -628,2 +628,3 @@
- 			kind: "maintenance",
-+			external,
- 			abort: new AbortController(),
-@@ -640,3 +641,3 @@
- 					kind: "idle",
--					lastTurn: maintenance.lastTurn
-+					lastTurn: external ? this.loopCtx.agents.turnBoundaryOf(this.session).lastTurn : maintenance.lastTurn
- 				});
-@@ -882,5 +883,3 @@
- 			}, startsRequestSeries, signal);
--			const live = new AssistantStreamAttempt(this.session.id, ++this.assistantAttemptCounter, () => ++this.assistantStreamRevision, turn, step, (frame) => {
--				this.dispatch.emit("agent/assistant-stream", { frame });
--			});
-+			const live = createStreamAttempt(this, turn, step);
- 			let started = false;
-@@ -1639 +1638,12 @@
- export { AgentLoop, AgentLoop as default, DEFAULT_MAX_PARALLEL_TOOL_CALLS };
-+
-+export function runExternalTurn(agent, job) {
-+	if (!(agent instanceof ReactLoopAgent)) throw new TypeError("Expected a live AgentLoop agent");
-+	return agent.runMaintenance(signal => agent.loopCtx.agents.withInitiator(agent, () => job(signal)), true);
-+}
-+
-+export function createStreamAttempt(agent, turn, step) {
-+	return new AssistantStreamAttempt(agent.session.id, ++agent.assistantAttemptCounter, () => ++agent.assistantStreamRevision, turn, step, (frame) => {
-+		agent.dispatch.emit("agent/assistant-stream", { frame });
-+	});
-+}
-diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
---- a/lib/types/index.d.ts
-+++ b/lib/types/index.d.ts
-@@ -31,2 +31,4 @@
- }
-+export declare function runExternalTurn<T>(agent: Agent, job: (signal: AbortSignal) => Promise<T>): Promise<T>;
-+export declare function createStreamAttempt(agent: Agent, turn: number, step: number): import("./assistant-stream.js").AssistantStreamAttempt;
- /** Concrete agent driver service that registers its creation factory on `ctx.agents`. */
-diff --git a/lib/types/assistant-stream.d.ts b/lib/types/assistant-stream.d.ts
---- a/lib/types/assistant-stream.d.ts
-+++ b/lib/types/assistant-stream.d.ts
-@@ -30,3 +30,3 @@
-     /** Snapshot one chunk once, then feed durable compaction, assembly, and live publication. */
--    push(chunk: StreamChunk): void;
-+    push(chunk: StreamChunk, time?: number): void;
-     /**
+@@ -854,0 +855 @@
++		let requestTools = assembly.tools;
+@@ -879 +880 @@
+-			const request = this.buildRequest(config, preparedCall, assembly.tools, {
++			const request = this.buildRequest(config, preparedCall, requestTools, {
+@@ -894 +895,2 @@
+-					live.push(chunk);
++					const receivedAt = chunk[Symbol.for("four-plans.receivedAt")];
++					live.push(receivedAt === void 0 ? chunk : { ...chunk }, receivedAt);
+@@ -949,0 +952 @@
++					if (action.omitTools === true) requestTools = [];

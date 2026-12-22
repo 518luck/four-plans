@@ -1,6 +1,6 @@
 import { withExtensions } from "./agent/extensions";
 import type { NativeDiscussion } from "./chatSessions/native";
-import type { PiTurn } from "./chatSessions/piTurn";
+import type { ChatTurn } from "./chatSessions/turn";
 import { artifactLinks, saveArtifacts, type Artifact } from "./chatArtifacts";
 import type { Env } from "./http";
 import { fileKind } from "../../shared/chatAttachments.mjs";
@@ -319,7 +319,7 @@ export async function sendAiChatMessage(
             providers: StoredLlmProvider[];
             discussionOnly: boolean;
           },
-        ) => Promise<PiTurn | NativeDiscussion | undefined>;
+        ) => Promise<ChatTurn | NativeDiscussion | undefined>;
       }
     | { scheduledTask: string },
   signal?: AbortSignal,
@@ -441,7 +441,7 @@ export async function sendAiChatMessage(
   const stamp = now.toISOString();
   const start = "onStart" in source ? source.onStart : undefined;
   const initialTitle = [...content].slice(0, 24).join("");
-  let turn: PiTurn | NativeDiscussion | undefined;
+  let turn: ChatTurn | NativeDiscussion | undefined;
   if (start) {
     if (space !== "chat") bad("只有普通聊天支持后台生成");
     const input = {
@@ -452,7 +452,7 @@ export async function sendAiChatMessage(
       providers,
       discussionOnly,
     };
-    if (current) turn = await start(current, input);
+    if (current) turn = await start({ ...current, providerId, model }, input);
     else {
       const row = await db
         .prepare(
@@ -558,9 +558,7 @@ export async function sendAiChatMessage(
           { prompt, inputBudget: chatModel.inputTokens, signal },
           (ext) => run.native(trace!, ext.prepare().system, publishText),
         )
-      : run
-        ? run.run(generate)
-        : generate());
+      : generate());
     if (signal?.aborted) cancelledSend();
     const titleTool = tools.find(({ name }) => name === "generate_title");
     const generated =

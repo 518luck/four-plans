@@ -5,7 +5,7 @@ import {
   type ExtensionSource,
   type HistoryFilter,
 } from "./agent/extensions";
-import { AgentError, type TextMessage } from "./agent/loop";
+import { AgentError, type TextMessage } from "./agent/messages";
 import type { ChatContext } from "./chatCompaction";
 import type { ChatModel } from "./chatModel";
 import { HttpError } from "./domain";

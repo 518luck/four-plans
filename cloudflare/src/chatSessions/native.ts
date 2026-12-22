@@ -52,8 +52,8 @@ export async function matchesDiscussionHistory(
   );
 }
 
-// A side discussion can use the native loop only with a real DSH prefix.
-// A D1-only fork must instead feed Pi its saved history.
+// Only a complete DSH prefix can be sent directly through Controller.prompt.
+// Other branches supply their saved D1 history to the same AgentLoop.
 export function nativeDiscussion(
   ctx: Context,
   open: OpenSession,

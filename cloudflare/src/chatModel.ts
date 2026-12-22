@@ -1,4 +1,4 @@
-import type { PiTurn } from "./chatSessions/piTurn";
+import type { ChatTurn } from "./chatSessions/turn";
 import type { TraceRecord } from "../../shared/trajectory";
 import type { ChatTrajectory } from "./chatTrajectory";
 import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
@@ -15,7 +15,8 @@ import {
   type ChatTokenCounts,
 } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
-import { assistantMessage, runAgent, type TextMessage } from "./agent/loop";
+import { assistantMessage, type TextMessage } from "./agent/messages";
+import { runAgent } from "./agent/loop";
 import { chatTimeout, createChatStreams } from "./chatStreams";
 import { chatUsage } from "./chatUsage";
 import { bad, HttpError } from "./domain";
@@ -138,7 +139,7 @@ export function createChatModel(
     return history;
   }
 
-  let turn: PiTurn | undefined;
+  let turn: ChatTurn | undefined;
   const summaries: (ChatTokenCounts | undefined)[] = [];
 
   async function summarize(
@@ -212,64 +213,56 @@ export function createChatModel(
       model,
       reasoningEffort,
       Boolean(onDelta),
-      turn
-        ? (delta) => {
-            turn?.thinking(delta);
-            trajectory?.thinking(delta);
-          }
-        : trajectory?.thinking,
     );
     const timeout = AbortSignal.timeout(
       canRunSkills ? AI_CHAT_SANDBOX_TIMEOUT_MS : chatTimeout,
     );
     const toolRunSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let attemptedRecovery = false;
-    const run = (withTools: boolean) =>
-      runAgent({
-        refreshableTools: ["read_plans", "read_history", "read_quit_summary"],
-        model,
-        prompt,
-        images,
-        history,
-        onDelta,
-        trajectory,
-        turn,
-        recover: async (reply) => {
-          if (attemptedRecovery || !streams.overflow(reply)) return;
-          attemptedRecovery = true;
-          trajectory?.overflow();
-          const next = await recover();
-          if (!next) return;
-          return {
-            history: next.history,
-            system: withTools ? next.system : next.systemWithoutTools,
-            transformContext: withTools ? next.transformContext : undefined,
-          };
-        },
-        requestOptions: {
-          protocol: provider.protocol,
-          tools: withTools,
-          ...(reasoningEffort && { reasoningEffort }),
-        },
-        system: withTools ? system : systemWithoutTools,
-        tools: withTools ? tools : [],
-        transformContext: withTools ? transformContext : undefined,
-        signal: tools.length || images.length ? toolRunSignal : signal,
-        stream:
-          withTools || images.length ? streams.streamPi : streams.streamText,
-      });
-    let result = await run(Boolean(tools.length));
-    if (
-      tools.length &&
-      !attemptedRecovery &&
-      !result.text &&
-      !toolRunSignal.aborted &&
-      result.reply?.stopReason === "error" &&
-      streams.rejectedTools(result.reply.errorMessage ?? "")
-    ) {
-      if (requireAttachmentTools) bad("当前模型不支持附件工具，请更换模型");
-      result = await run(false);
-    }
+    const result = await runAgent({
+      refreshableTools: ["read_plans", "read_history", "read_quit_summary"],
+      model,
+      prompt,
+      images,
+      history,
+      onDelta,
+      trajectory,
+      turn,
+      recover: async (reply, withTools) => {
+        if (attemptedRecovery || !streams.overflow(reply)) return;
+        attemptedRecovery = true;
+        trajectory?.overflow();
+        const next = await recover();
+        if (!next) return;
+        return {
+          history: next.history,
+          system: withTools ? next.system : next.systemWithoutTools,
+          transformContext: withTools ? next.transformContext : undefined,
+        };
+      },
+      requestOptions: {
+        protocol: provider.protocol,
+        ...(reasoningEffort && { reasoningEffort }),
+      },
+      system,
+      tools,
+      transformContext,
+      signal: tools.length || images.length ? toolRunSignal : signal,
+      stream:
+        tools.length || images.length ? streams.streamPi : streams.streamText,
+      withoutTools(reply) {
+        if (
+          attemptedRecovery ||
+          !streams.rejectedTools(reply.errorMessage ?? "")
+        )
+          return;
+        if (requireAttachmentTools) bad("当前模型不支持附件工具，请更换模型");
+        return {
+          system: systemWithoutTools,
+          stream: images.length ? streams.streamPi : streams.streamText,
+        };
+      },
+    });
     if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
     if ((tools.length || images.length) && timeout.aborted)
       throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
@@ -312,7 +305,7 @@ export function createChatModel(
   return {
     imageInput,
     piModel: model,
-    attachTurn(observer: PiTurn | undefined) {
+    attachTurn(observer: ChatTurn | undefined) {
       turn = observer;
     },
     plan: limits.plan,

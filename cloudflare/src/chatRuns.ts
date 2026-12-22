@@ -5,7 +5,7 @@ import {
 } from "./chatSessions/native";
 import { Branches } from "./chatSessions/branches";
 import { browserSession } from "./chatSessions/browser";
-import { startPiTurn, type PiTurn } from "./chatSessions/piTurn";
+import { prepareTurn, type ChatTurn } from "./chatSessions/turn";
 import { createSessionHost } from "./chatSessions/host";
 import {
   cancelAiChatSend,
@@ -264,7 +264,7 @@ export class ChatRuns {
     const controller = new AbortController();
     const startedAt = Date.now();
     let live: LiveReply | undefined;
-    let turn: PiTurn | NativeDiscussion | undefined;
+    let turn: ChatTurn | NativeDiscussion | undefined;
     const checkpoint = () => {
       if (live && live.info.state === "running") {
         this.save(live.info, live.partial());
@@ -320,7 +320,10 @@ export class ChatRuns {
             });
           try {
             const host = await this.sessions();
-            await host.refreshProviders(providers);
+            await host.refreshProviders(
+              providers,
+              [...this.live.values()].map((run) => run.info.session),
+            );
             host.refreshDefaults(settings);
             const open = await host.openSession(session, controller.signal);
             if (
@@ -345,7 +348,7 @@ export class ChatRuns {
               );
               return turn;
             }
-            turn = await startPiTurn(open, files, id, prompt, controller);
+            turn = await prepareTurn(open, files, id, prompt, controller);
             if (upload.streams) {
               await upload.finish();
               accept({ ...info });
@@ -353,7 +356,7 @@ export class ChatRuns {
             return turn;
           } catch (error) {
             if (upload.streams) throw error;
-            // DSH is an observer. Never retry a provider call or a tool on its behalf.
+            // Admission has not dispatched a model. Run a transient Agent if the log is unavailable.
             console.warn("DSH 会话记录启动失败", id);
           }
         },
@@ -376,7 +379,7 @@ export class ChatRuns {
           if (upload.streams) reject(error);
           if (!live) return reject(error);
           live.info.state = error.status === 499 ? "interrupted" : "failed";
-          await turn?.finish(error);
+          await turn?.finish();
           this.save(live.info, { ...live.partial(), error: error.message });
           live.publish({
             type: "error",

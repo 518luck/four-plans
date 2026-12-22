@@ -9,6 +9,9 @@ diff --git a/lib/index.js b/lib/index.js
  		prepareHeaders: (request, headers) => ctx.waterfall("llm-pi-ai/request-headers", request, headers, () => headers),
 +		requestFetch: (provider, ref) => ctx.waterfall("llm-pi-ai/request-fetch", provider, ref, () => void 0),
  		resolveAttachments: () => ctx.get("attachments"),
+@@ -3574 +3576 @@
+-export { Config, PiAiAdapter, apply, inject, name, supportedProtocols };
++export { Config, PiAiAdapter, apply, inject, name, supportedProtocols, toStreamChunks };
 diff --git a/lib/types/adapter.d.ts b/lib/types/adapter.d.ts
 --- a/lib/types/adapter.d.ts
 +++ b/lib/types/adapter.d.ts
@@ -19,7 +22,10 @@ diff --git a/lib/types/adapter.d.ts b/lib/types/adapter.d.ts
 diff --git a/lib/types/index.d.ts b/lib/types/index.d.ts
 --- a/lib/types/index.d.ts
 +++ b/lib/types/index.d.ts
-@@ -28,2 +28,3 @@
+@@ -1 +1,2 @@
++export { toStreamChunks } from './stream.ts';
+ import type { Context } from '@deepseek-ai/cordis';
+@@ -28,2 +29,3 @@
          'llm-pi-ai/request-headers'(request: PiAiRequestHeaderContext, headers: Headers, next: () => Headers): Headers;
 +        'llm-pi-ai/request-fetch'(provider: string, ref: string | undefined, next: () => typeof fetch | undefined): typeof fetch | undefined;
      }

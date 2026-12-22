@@ -1,15 +1,15 @@
-import type { PiTurn } from "../chatSessions/piTurn";
+import type { ChatTurn } from "../chatSessions/turn";
 import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
-import {
-  runAgentLoop,
-  runAgentLoopContinue,
-  type AgentEventSink,
-  type AgentTool,
-  type AgentLoopConfig,
-  type StreamFn,
+import type {
+  AgentEventSink,
+  AgentTool,
+  AgentLoopConfig,
+  StreamFn,
 } from "@earendil-works/pi-agent-core";
 import {
   contentText,
+  normalizeContext,
+  type TranscriptContext,
   type Api,
   type AssistantMessage,
   type ImageContent,
@@ -20,51 +20,17 @@ import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 
 import type { ChatTrajectory } from "../chatTrajectory";
 
-export class AgentError extends Error {}
-
-function callKey(name: string, args: unknown) {
-  return JSON.stringify([name, args], (_, value) =>
-    value && typeof value === "object" && !Array.isArray(value)
-      ? Object.fromEntries(
-          Object.keys(value)
-            .sort()
-            .map((key) => [key, value[key]]),
-        )
-      : value,
-  );
-}
-
-export function checkToolNames(tools: AgentTool[], names = new Set<string>()) {
-  for (const { name } of tools) {
-    if (names.has(name)) throw new AgentError(`工具名称重复：${name}`);
-    names.add(name);
-  }
-}
-
-export type TextMessage = { role: "user" | "assistant"; content: string };
-
-export function assistantMessage(
-  model: Model<Api>,
-  text: string,
-): AssistantMessage {
-  return {
-    role: "assistant",
-    content: [{ type: "text", text }],
-    api: model.api,
-    provider: model.provider,
-    model: model.id,
-    usage: {
-      input: 0,
-      output: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 0,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    },
-    stopReason: "stop",
-    timestamp: Date.now(),
-  };
-}
+import {
+  LlmError,
+  freezeMessage,
+  MessageId,
+  ReasoningEffortId,
+  type GenerateOptions,
+} from "@deepseek-ai/dsh-llm";
+import { assistantMessage, type TextMessage } from "./messages.ts";
+import { transientAgent } from "./runtime.ts";
+import { checkToolNames, installTools } from "./tools.ts";
+import { chatChunks } from "./stream.ts";
 
 export async function runAgent({
   model,
@@ -82,6 +48,7 @@ export async function runAgent({
   turn,
   requestOptions,
   recover,
+  withoutTools,
 }: {
   model: Model<Api>;
   stream: StreamFn;
@@ -95,8 +62,14 @@ export async function runAgent({
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
   trajectory?: ChatTrajectory;
-  turn?: PiTurn;
-  recover?: (reply: AssistantMessage) => Promise<
+  turn?: ChatTurn;
+  withoutTools?: (
+    reply: AssistantMessage,
+  ) => { system: string; stream: StreamFn } | undefined;
+  recover?: (
+    reply: AssistantMessage,
+    withTools: boolean,
+  ) => Promise<
     | {
         history: TextMessage[];
         system: string;
@@ -124,7 +97,6 @@ export async function runAgent({
   let streamed = "";
   let lastInput: readonly Message[] = [];
   const emit: AgentEventSink = (event) => {
-    turn?.receive(event);
     trajectory?.receive(event, completed);
     if (event.type === "message_update") {
       const update = event.assistantMessageEvent;
@@ -145,143 +117,192 @@ export async function runAgent({
     completed += full;
     streamed = "";
   };
-  const request: StreamFn = (activeModel, context, options) => {
-    // Pi reserves 4096 tokens for estimation error. Tiny windows already
-    // reserve a quarter for output when preparing input.
-    const { contextWindow, maxTokens: limit } = activeModel;
-    const maxTokens =
-      contextWindow > 0 && contextWindow <= 4096
-        ? Math.min(limit, Math.ceil(contextWindow / 4))
-        : clampMaxTokensToContext(activeModel, context, limit);
-    const requestSettings = { ...requestOptions, maxTokens };
-    turn?.begin(activeModel, context, requestSettings);
-    trajectory?.begin(
-      activeModel.id,
-      activeModel.provider,
-      tools,
-      requestSettings,
-    );
-    lastInput = [...context.messages];
-    return stream({ ...activeModel, maxTokens }, context, options);
-  };
-  // Shared by parallel calls and overflow recovery, reset on the next user turn.
-  const attempts = new Map<
-    string,
+  const temporary = turn
+    ? undefined
+    : await transientAgent(model.provider, model.id, signal);
+  const agent = turn?.agent ?? temporary!.agent;
+  const messages: Message[] = [
     {
-      batch: AssistantMessage;
-      count: number;
-      failed: boolean;
-      warned?: boolean;
-      result?: string;
-    }
-  >();
-  const config: AgentLoopConfig = {
-    beforeToolCall: async ({ toolCall, args, assistantMessage }) => {
-      const key = callKey(toolCall.name, args);
-      const prior = attempts.get(key);
-      if (
-        prior &&
-        (prior.batch === assistantMessage ||
-          prior.count >= 2 ||
-          (!prior.failed && !refreshableTools.includes(toolCall.name)))
-      ) {
-        // Give the model a chance to correct a repeat across turns. Pi stops
-        // only if every call in a batch asks to terminate.
-        const terminate = prior.warned;
-        if (prior.batch !== assistantMessage) prior.warned = true;
-        return {
-          block: true,
-          terminate,
-          reason:
-            "已拦截本轮重复调用。请使用已有结果，信息不足时说明缺口或调整查询条件。",
-        };
-      }
-      attempts.set(key, {
-        batch: assistantMessage,
-        count: (prior?.count ?? 0) + 1,
-        failed: false,
-        result: prior?.result,
-      });
+      role: "user",
+      content: images.length
+        ? [{ type: "text", text: prompt }, ...images]
+        : prompt,
+      timestamp,
     },
-    afterToolCall: async ({ toolCall, args, isError, result }) => {
-      const attempt = attempts.get(callKey(toolCall.name, args));
-      if (!attempt) return;
-      attempt.failed = isError;
-      if (isError || !refreshableTools.includes(toolCall.name)) return;
-      const text = JSON.stringify(result.content);
-      if (attempt.result === text)
-        return {
-          content: [
-            {
-              type: "text",
-              text: "复查结果与上次完全相同，请使用上一份结果。",
-            },
-          ],
-        };
-      attempt.result = text;
-    },
-    model,
-    transformContext,
-    convertToLlm: (items) =>
-      items.filter(
-        (item): item is Message =>
-          item.role === "system" ||
-          item.role === "user" ||
-          item.role === "assistant" ||
-          item.role === "toolResult",
-      ),
+  ];
+  const attempt: { reply?: AssistantMessage } = {};
+  const usage: AssistantMessage["usage"][] = [];
+  let failed: unknown;
+  let context: TranscriptContext;
+  let maxTokens: number;
+  const stop = () => agent.cancel({ kind: "user" });
+  const cancelled = () => {
+    if (!signal?.aborted) turn?.controller.abort();
   };
-  const output = await runAgentLoop(
-    [
-      {
-        role: "user",
-        content: images.length
-          ? [{ type: "text", text: prompt }, ...images]
-          : prompt,
-        timestamp,
+  try {
+    const batch = installTools(agent, tools, refreshableTools, emit, messages);
+    agent.ctx.on(
+      "agent/request",
+      async (event, next) => {
+        const config = await next();
+        if (event.agent !== agent) return config;
+        event.signal.addEventListener("abort", cancelled, { once: true });
+        try {
+          batch.checkResult();
+          const input = [...baseMessages(history, system), ...messages];
+          const current = transformContext
+            ? await transformContext(input, event.signal)
+            : input;
+          context = normalizeContext({
+            messages: current.filter(
+              (item): item is Message =>
+                item.role === "system" ||
+                item.role === "user" ||
+                item.role === "assistant" ||
+                item.role === "toolResult",
+            ),
+            tools,
+          });
+          const { contextWindow, maxTokens: limit } = model;
+          // The SDK reserves 4096 tokens for estimation error. Small windows
+          // already reserve a quarter for output when preparing input.
+          maxTokens =
+            contextWindow > 0 && contextWindow <= 4096
+              ? Math.min(limit, Math.ceil(contextWindow / 4))
+              : clampMaxTokensToContext(model, context, limit);
+          lastInput = [...context.messages];
+          trajectory?.begin(model.id, model.provider, tools, {
+            ...requestOptions,
+            maxTokens,
+            tools: !!tools.length,
+            engine: "DSH",
+          });
+          return { ...config, maxTokens };
+        } catch (error) {
+          failed = error;
+          throw new Error("准备模型上下文失败");
+        }
       },
-    ],
-    { messages: baseMessages(history, system), tools },
-    config,
-    emit,
-    signal,
-    request,
-  );
-  const failed = output.at(-1);
-  if (
-    recover &&
-    failed?.role === "assistant" &&
-    !streamed &&
-    !contentText(failed.content) &&
-    !signal?.aborted
-  ) {
-    const next = await recover(failed);
-    if (next && !signal?.aborted) {
-      // Keep the current user input, tool declarations and completed tool results.
-      // Only the rejected assistant message is removed. Never replay tool execution.
-      const resumed = await runAgentLoopContinue(
-        {
-          messages: [
-            ...baseMessages(next.history, next.system),
-            ...output.slice(0, -1),
-          ],
-          tools,
+      { global: true },
+    );
+    async function* dispatch(options: GenerateOptions) {
+      attempt.reply = undefined;
+      const events = await stream({ ...model, maxTokens }, context, {
+        signal: options.signal,
+      });
+      yield* chatChunks(
+        events,
+        model.contextWindow,
+        options.signal!,
+        (event) => {
+          if ("partial" in event)
+            void emit({
+              type: "message_update",
+              message: event.partial,
+              assistantMessageEvent: event,
+            });
         },
-        { ...config, transformContext: next.transformContext },
-        emit,
-        signal,
-        request,
+        (message) => {
+          attempt.reply = message;
+          usage.push(message.usage);
+          void emit({ type: "message_end", message });
+          if (
+            message.stopReason === "error" ||
+            message.stopReason === "aborted"
+          )
+            return;
+          batch.admit(message);
+          messages.push(message);
+        },
       );
-      output.push(...resumed);
     }
+    agent.ctx.on(
+      "llm/stream",
+      (options, next) =>
+        options.sessionId === agent.id ? dispatch(options) : next(),
+      { global: true },
+    );
+    agent.ctx.on(
+      "agent/request-error",
+      async (event, next) => {
+        const { reply } = attempt;
+        if (
+          event.agent !== agent ||
+          !reply ||
+          streamed ||
+          contentText(reply.content) ||
+          event.signal.aborted
+        )
+          return next();
+        try {
+          // Replace only the history prefix. DSH retries this step, preserving
+          // the completed tool batch and the turn's duplicate-call guard.
+          const reduced = await recover?.(reply, !!tools.length);
+          if (reduced) {
+            ({ history, system, transformContext } = reduced);
+            return { kind: "retry" as const };
+          }
+          const plain = tools.length && !completed && withoutTools?.(reply);
+          if (plain) {
+            tools = [];
+            ({ system, stream } = plain);
+            transformContext = undefined;
+            return { kind: "retry" as const, omitTools: true };
+          }
+        } catch (error) {
+          failed = error;
+        }
+        return next();
+      },
+      { global: true },
+    );
+    let loopError: unknown;
+    agent.ctx.on(
+      "agent/error",
+      (event) => {
+        if (event.agent === agent) loopError = event.error;
+      },
+      { global: true },
+    );
+    const effort = requestOptions?.reasoningEffort;
+    agent.model.select({
+      provider: model.provider,
+      model: model.id,
+      ...(typeof effort === "string" && {
+        reasoningEffort: ReasoningEffortId(effort === "none" ? "off" : effort),
+      }),
+    });
+    signal?.throwIfAborted();
+    signal?.addEventListener("abort", stop, { once: true });
+    agent.followup(
+      turn?.message ??
+        freezeMessage({
+          id: MessageId(crypto.randomUUID()),
+          role: "user",
+          source: { kind: "user" },
+          content: [{ type: "text", text: prompt }],
+        }),
+    );
+    await agent.whenIdle();
+    if (failed) throw failed;
+    // The caller maps the SDK response to its precise HTTP status and
+    // distinguishes an empty reply from an exhausted output budget.
+    if (
+      loopError &&
+      !signal?.aborted &&
+      !(
+        loopError instanceof LlmError &&
+        (loopError.code === "ai_empty" ||
+          attempt.reply?.stopReason === "error" ||
+          attempt.reply?.stopReason === "aborted")
+      )
+    )
+      throw loopError;
+  } finally {
+    signal?.removeEventListener("abort", stop);
+    await temporary?.close();
   }
-  const last = output.at(-1);
-  if (last?.role === "toolResult" && last.isError)
-    throw new AgentError("模型仍在重复相同的工具请求，已停止本轮生成");
-  const reply = last?.role === "assistant" ? last : undefined;
-  const usage = output.flatMap((message) =>
-    message.role === "assistant" ? [message.usage] : [],
-  );
+  const { reply } = attempt;
   // Use the actual final request after any tool results and context trimming.
   const contextUsage = estimateContextTokens(
     reply ? [...lastInput, reply] : lastInput,

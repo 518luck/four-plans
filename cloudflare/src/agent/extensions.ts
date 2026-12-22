@@ -5,7 +5,8 @@ import {
   prepareContext,
   type ContextText,
 } from "./context.ts";
-import { AgentError, checkToolNames, type TextMessage } from "./loop.ts";
+import { checkToolNames } from "./tools.ts";
+import { AgentError, type TextMessage } from "./messages.ts";
 
 type History<T> = { history: T[]; summary: string };
 export type HistoryFilter = <T extends TextMessage>(

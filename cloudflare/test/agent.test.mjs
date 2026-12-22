@@ -26,7 +26,7 @@ function scriptedModel(...replies) {
   const requests = [];
   faux.setResponses(
     replies.map((reply) => ({ messages }) => {
-      // Pi appends the reply and tool results to this array as the loop advances.
+      // Capture this step separately from the later tool continuation.
       requests.push([...messages]);
       return reply;
     }),
@@ -37,7 +37,7 @@ function scriptedModel(...replies) {
   };
 }
 
-test("the Pi loop chats with just a model, stream and prompt", async () => {
+test("the DSH loop chats with just a model, stream and prompt", async () => {
   const { provider, requests } = scriptedModel(fauxAssistantMessage("你好！"));
   const answer = await runAgent({ ...provider, prompt: "你好" });
   const [received] = requests;
@@ -250,7 +250,7 @@ test("the last message may carry all or just the rest of the answer after a tool
   }
 });
 
-test("Pi runs a large parallel batch and continues when a later batch mixes blocked and new calls", async () => {
+test("DSH runs a large parallel batch and continues when a later batch mixes blocked and new calls", async () => {
   const batch = (...ids) =>
     fauxAssistantMessage(
       ids.map((id) => fauxToolCall("lookup", { id })),
@@ -433,4 +433,58 @@ test("Watchdog allows one failure retry or fresh lookup, and never dispatches a 
     );
     assert.equal(requests[3].at(-1).isError, true);
   }
+});
+
+test("DSH routes malformed arguments through Pi validation without running the tool or exposing private diagnostics", async () => {
+  const { provider, requests } = scriptedModel(
+    fauxAssistantMessage("请修正参数"),
+  );
+  let count = 0;
+  const tool = {
+    ...lookup,
+    execute: async () => {
+      count++;
+      return lookup.execute();
+    },
+  };
+  const call = {
+    ...fauxToolCall("lookup", {}),
+    argumentsError: "malformed-private-token",
+  };
+  const message = fauxAssistantMessage([call], { stopReason: "toolUse" });
+  let first = true;
+  const stream = (...args) => {
+    if (!first) return provider.stream(...args);
+    first = false;
+    const output = createAssistantMessageEventStream();
+    output.push({ type: "toolcall_start", contentIndex: 0, partial: message });
+    output.push({
+      type: "toolcall_delta",
+      contentIndex: 0,
+      partial: message,
+      delta: "malformed-private-token",
+    });
+    output.push({
+      type: "toolcall_end",
+      contentIndex: 0,
+      toolCall: call,
+      partial: message,
+    });
+    output.push({ type: "done", reason: "toolUse", message });
+    return output;
+  };
+  const answer = await runAgent({
+    ...provider,
+    stream,
+    tools: [tool],
+    prompt: "查询",
+  });
+  assert.equal(answer.text, "请修正参数");
+  assert.equal(count, 0);
+  assert.equal(requests.length, 1);
+  const result = requests[0].at(-1);
+  assert.equal(result.role, "toolResult");
+  assert.equal(result.isError, true);
+  assert.match(contentText(result.content), /Invalid arguments/);
+  assert.doesNotMatch(JSON.stringify(result), /malformed-private-token/);
 });

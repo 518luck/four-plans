@@ -8,7 +8,7 @@ import type { ImageContent } from "@earendil-works/pi-ai";
 import type { ChatUsage } from "../../shared/contracts";
 import { messageTokens } from "./agent/context";
 import type { HistoryFilter } from "./agent/extensions";
-import { assistantMessage, type TextMessage } from "./agent/loop";
+import { assistantMessage, type TextMessage } from "./agent/messages";
 import type { ChatModel } from "./chatModel";
 import { HttpError } from "./domain";
 import { runPiSummary } from "./piSummary";

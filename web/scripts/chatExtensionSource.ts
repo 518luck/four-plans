@@ -34,6 +34,11 @@ const piDirectory =
   "cloudflare/node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/";
 const pi = sourceFile("compaction.js", piDirectory);
 const piUtils = sourceFile("utils.js", piDirectory);
+const toolBatch = sourceFile("agent/tools.ts");
+const dsh = sourceFile(
+  "agent.ts",
+  "cloudflare/node_modules/@deepseek-ai/dsh-agent-loop/src/",
+);
 const loop = sourceFile("agent/loop.ts");
 const model = sourceFile("chatModel.ts");
 const streams = sourceFile("chatStreams.ts");
@@ -107,16 +112,20 @@ export const chatExtensionSource = {
     streams(/export const chatTimeout =/),
     model(/const timeout = AbortSignal\.timeout/, /const toolRunSignal =/),
     model(/signal: tools\.length/),
-    loop(/const output = await runAgentLoop\(/, /^  \);$/),
+    loop(/signal\?\.addEventListener/, /await agent\.whenIdle/),
+    dsh(
+      /const result = await this.loopCtx.tools.execute/,
+      /maxParallelToolCalls, toolStep/,
+    ),
   ],
   watchdogKey: [
-    loop(/^function callKey/, /^\}$/),
-    loop(/const attempts = new Map/, /^\s*>\(\);$/),
-    loop(/beforeToolCall: async/, /^    \},$/),
+    toolBatch(/^function callKey/, /^\}$/),
+    toolBatch(/const attempts = new Map/, /^\s*>\(\);$/),
+    toolBatch(/beforeToolCall: async/, /^    \},$/),
   ],
   watchdogResult: [
     model(/refreshableTools: \[/),
-    loop(/afterToolCall: async/, /^    \},$/),
+    toolBatch(/afterToolCall: async/, /^    \},$/),
   ],
   toolSummaryEvents: [
     loop(/trajectory\?\.receive\(event, completed\)/),
@@ -159,12 +168,14 @@ export const chatExtensionSource = {
       /const \{ name, description, parameters }/,
       /tools\.push\(tool\)/,
     ),
+    toolBatch(/agent.ctx.tools.register/, /host: "independent"/),
+    toolBatch(/const outcome = await runToolCall/, /signal: exec.signal/),
     agent(
       /const tool = tools\.find/,
       /const validatedArgs = validateToolArguments/,
     ),
     agent(/const result = await prepared\.tool\.execute/, /^        }\);/),
-    agent(/const executedToolBatch =/, /^                }$/),
+    toolBatch(/messages.push\(\{/, /timestamp: Date.now/),
   ],
   queryTools: [
     extensions(/if \(includeContext\) sources\.push/),

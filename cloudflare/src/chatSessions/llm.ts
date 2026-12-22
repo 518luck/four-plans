@@ -149,12 +149,22 @@ export async function installLlm(ctx: Context, db: D1Database) {
   });
   await ctx.plugin(PiAi, {});
   // Keep the plugin and its prepared snapshots alive across settings edits.
-  return async function refreshProviders(snapshot?: StoredLlmProvider[]) {
+  return async function refreshProviders(
+    snapshot?: StoredLlmProvider[],
+    active: { providerId: string; model: string }[] = [],
+  ) {
     const providers =
       snapshot ?? (await loadLlmProviders(db.withSession("first-primary")));
     const removed = new Set(routes.keys());
     for (const provider of providers) {
-      const { id, baseUrl, protocol, name, models } = provider;
+      const { id, baseUrl, protocol, name } = provider;
+      // selectLlmProvider also admits manual text model IDs. Keep them in
+      // the adapter snapshot while any admitted turn still needs them.
+      const models = [...provider.models];
+      for (const { providerId, model } of active) {
+        if (providerId === id && !models.some((m) => m.id === model))
+          models.push({ id: model });
+      }
       if (id === DOUBAO_SPEECH_ID || !provider.apiKey) continue;
       const existing = routes.get(id);
       const sameEndpoint =
@@ -166,7 +176,7 @@ export async function installLlm(ctx: Context, db: D1Database) {
         removed.delete(id);
         continue;
       }
-      const profile = profileFor(provider);
+      const profile = profileFor({ ...provider, models });
       if (!profile) continue;
       removed.delete(id);
       const ref = sameEndpoint
