@@ -1,10 +1,14 @@
-import type { AgentLoopConfig } from "@earendil-works/pi-agent-core";
+import type { Message } from "@earendil-works/pi-ai";
 import {
   estimateTextTokens,
   estimateTextAndImageContentTokens,
 } from "@earendil-works/pi-ai/utils/estimate";
 import { AgentError, type TextMessage } from "./messages.ts";
 
+export type TransformContext = (
+  messages: Message[],
+  signal?: AbortSignal,
+) => Promise<Message[]>;
 export type ContextText = { instruction: string; text: string };
 
 // Tool pages stay bounded even when the provider gives no context limit.
@@ -93,9 +97,7 @@ export function prepareContext(
   }
 
   // The turn keeps the original transcript. Fit optional context again after each tool batch.
-  const transformContext: AgentLoopConfig["transformContext"] = async (
-    messages,
-  ) => {
+  const transformContext: TransformContext = async (messages) => {
     if (messages.at(-1)?.role !== "toolResult") return messages;
     let remaining = room;
     const priorPages: number[] = [];

@@ -90,7 +90,7 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   );
   assert.match(
     code(toolSummaryEvents),
-    /tool_execution_start[\s\S]*tool_execution_end/,
+    /toolProgress[\s\S]*tool\/call[\s\S]*toolStart[\s\S]*tool\/result[\s\S]*toolEnd[\s\S]*isError \? "failed" : "complete"/,
   );
   assert.match(
     code(toolSummaryRecords),

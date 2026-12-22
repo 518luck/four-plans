@@ -2101,6 +2101,105 @@ test("only matching official models get a display window from Pi when the provid
   assert.deepEqual(proxy.provider.models, provider.models);
 });
 
+test("纯文本协议保留空回复的结束原因和用量，区分静默超限和正常空回复", async (t) => {
+  let calls = 0;
+  let scenario;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      calls++;
+      const { stream } = await request.json();
+      const { reason, input } = scenario;
+      const usage = { prompt_tokens: input, completion_tokens: 0 };
+      const choice = { finish_reason: reason, message: { content: "" } };
+      if (!stream) return Response.json({ choices: [choice], usage });
+      const frames = [
+        { choices: [{ delta: {}, finish_reason: reason }] },
+        { choices: [], usage },
+      ];
+      return new Response(
+        frames.map((frame) => "data: " + JSON.stringify(frame) + "\n\n").join("") + "data: [DONE]\n\n",
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  await f.setup();
+  await addProvider(f, { contextWindow: 8000 });
+  await disableChatTitles(f);
+  const turn = { ...binding, content: "继续", includeContext: false };
+  for (scenario of [
+    { reason: "stop", input: 8100, code: "ai_failed", error: /上下文已超限/ },
+    { reason: "length", input: 8000, code: "ai_failed", error: /上下文已超限/ },
+    { reason: "stop", input: 100, code: "ai_empty", error: /有效文本/ },
+    { reason: "length", input: 100, code: "ai_empty", error: /输出上限/ },
+  ]) {
+    const jsonResult = await json(f, "POST", sendPath, turn, 400);
+    const stream = await f.send("POST", sendPath, turn, { Accept: "application/x-ndjson" });
+    // The direct route sends HTTP errors until it publishes the first delta.
+    assert.equal(stream.status, 400);
+    for (const result of [jsonResult, await stream.json()]) {
+      assert.equal(result.code, scenario.code);
+      assert.match(result.error, scenario.error);
+    }
+  }
+  assert.equal(calls, 8);
+});
+
+test("Anthropic 文本请求保留 max_tokens 和分帧用量，零输出满窗不误报空回复", async (t) => {
+  const modes = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const { stream } = await request.json();
+      modes.push(Boolean(stream));
+      const usage = { input_tokens: 8000, output_tokens: 0 };
+      if (!stream) return Response.json({ content: [], stop_reason: "max_tokens", usage });
+      const frames = [
+        { type: "message_start", message: { usage: { input_tokens: 8000 } } },
+        { type: "message_delta", delta: { stop_reason: "max_tokens" }, usage: { output_tokens: 0 } },
+        { type: "message_stop" },
+      ];
+      return new Response(
+        frames.map((frame) => "event: " + frame.type + "\ndata: " + JSON.stringify(frame) + "\n\n").join(""),
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  await f.setup();
+  await disableChatTitles(f);
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    id: "native", name: "Native", protocol: "anthropic", apiKey: "fixture-key",
+    baseUrl: "https://native.local.test", models: [{ id: "claude-test", contextWindow: 8000 }],
+  });
+  const turn = { providerId: "native", model: "claude-test", content: "继续", includeContext: false };
+  for (const Accept of ["application/json", "application/x-ndjson"]) {
+    const response = await f.send("POST", sendPath, turn, { Accept });
+    assert.equal(response.status, 400);
+    assert.match((await response.json()).error, /上下文已超限/);
+  }
+  assert.deepEqual(modes, [false, true]);
+});
+
+test("已有正文的静默溢出返回明确错误，不重发也不保存部分回答", async (t) => {
+  let calls = 0;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      calls++;
+      return completion("部分回答", await request.json(), [], {
+        prompt_tokens: 9000, completion_tokens: 5, total_tokens: 9005,
+      });
+    },
+  });
+  await f.setup();
+  await addProvider(f, { contextWindow: 8000 });
+  await disableChatTitles(f);
+  const result = await json(f, "POST", sendPath, {
+    ...binding, content: "继续", includeContext: false,
+  }, 400);
+  assert.equal(result.code, "ai_failed");
+  assert.match(result.error, /上下文已超限/);
+  assert.equal(calls, 1);
+  assert.equal(await f.db.prepare("SELECT count(*) FROM ai_chat_messages").first("count(*)"), 0);
+});
+
 test("上下文溢出后压缩并重试一次，失败、限流和部分输出不推进摘要", async (t) => {
   let mode = "initial";
   const calls = [];

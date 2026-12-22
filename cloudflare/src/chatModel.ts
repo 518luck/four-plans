@@ -1,7 +1,8 @@
+import type { TransformContext } from "./agent/context";
 import type { ChatTurn } from "./chatSessions/turn";
 import type { TraceRecord } from "../../shared/trajectory";
 import type { ChatTrajectory } from "./chatTrajectory";
-import type { AgentTool, AgentLoopConfig } from "@earendil-works/pi-agent-core";
+import type { AgentTool } from "@earendil-works/pi-agent-core";
 import { DEFAULT_COMPACTION_SETTINGS } from "@earendil-works/pi-coding-agent/compaction";
 import { compactionPlan, modelWindow } from "../../shared/chatWindow.mjs";
 import { catalogModel, withCatalogWindows } from "./modelWindows";
@@ -74,6 +75,7 @@ export function chatModelLimits(
 }
 
 type ChatRequest = {
+  turn?: ChatTurn;
   prompt: string;
   images?: ImageContent[];
   history: TextMessage[];
@@ -88,7 +90,7 @@ type ChatRequest = {
       >
     | undefined
   >;
-  transformContext: AgentLoopConfig["transformContext"];
+  transformContext: TransformContext | undefined;
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
 };
@@ -139,7 +141,6 @@ export function createChatModel(
     return history;
   }
 
-  let turn: ChatTurn | undefined;
   const summaries: (ChatTokenCounts | undefined)[] = [];
 
   async function summarize(
@@ -196,6 +197,7 @@ export function createChatModel(
 
   async function respond({
     prompt,
+    turn,
     images = [],
     history,
     system,
@@ -228,8 +230,8 @@ export function createChatModel(
       onDelta,
       trajectory,
       turn,
-      recover: async (reply, withTools) => {
-        if (attemptedRecovery || !streams.overflow(reply)) return;
+      recover: async (reply, withTools, overflow) => {
+        if (attemptedRecovery || !streams.overflow(reply, overflow)) return;
         attemptedRecovery = true;
         trajectory?.overflow();
         const next = await recover();
@@ -266,7 +268,7 @@ export function createChatModel(
     if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
     if ((tools.length || images.length) && timeout.aborted)
       throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
-    if (result.reply && !result.text && streams.overflow(result.reply)) {
+    if (result.reply && streams.overflow(result.reply, result.overflow)) {
       trajectory?.overflow();
       throw new HttpError(
         400,
@@ -305,9 +307,6 @@ export function createChatModel(
   return {
     imageInput,
     piModel: model,
-    attachTurn(observer: ChatTurn | undefined) {
-      turn = observer;
-    },
     plan: limits.plan,
     inputTokens: limits.inputTokens,
     prepareHistory,

@@ -573,6 +573,7 @@ function readModelStream(
   return new Promise((resolve, reject) => {
     let reply = "";
     let usage: ProviderUsage | undefined;
+    let reason: "stop" | "length" = "stop";
     function close() {
       signal.removeEventListener("abort", fail);
       source.close();
@@ -583,7 +584,7 @@ function readModelStream(
     }
     function finish() {
       close();
-      onUsage?.(tokenCounts(usage, anthropic));
+      onUsage?.(tokenCounts(usage, anthropic), reason);
       resolve(reply);
     }
     function receive(event: Event) {
@@ -598,11 +599,17 @@ function readModelStream(
           type?: string;
           error?: unknown;
           content_block?: { type?: string; text?: string };
-          delta?: { type?: string; text?: string; thinking?: string };
+          delta?: {
+            type?: string;
+            text?: string;
+            thinking?: string;
+            stop_reason?: string;
+          };
           message?: { usage?: ProviderUsage };
           usage?: ProviderUsage;
           choices?: {
             delta?: { content?: unknown; reasoning_content?: string };
+            finish_reason?: string;
             usage?: ProviderUsage;
           }[];
         };
@@ -610,6 +617,13 @@ function readModelStream(
           onProviderError?.(JSON.stringify(data.error ?? data));
           return fail();
         }
+        // OpenAI may send usage in a separate trailer with no choices.
+        if (
+          anthropic
+            ? data.delta?.stop_reason === "max_tokens"
+            : data.choices?.[0]?.finish_reason === "length"
+        )
+          reason = "length";
         const thinking = anthropic
           ? data.delta?.type === "thinking_delta"
             ? data.delta.thinking
@@ -868,14 +882,14 @@ export async function requestLlmMessages(
         }>;
       } | null;
       if (data?.error) onProviderError?.(JSON.stringify(data.error));
+      const limited =
+        data?.stop_reason === "max_tokens" ||
+        data?.choices?.[0]?.finish_reason === "length";
       onUsage?.(
         tokenCounts(data?.usage ?? data?.choices?.[0]?.usage, anthropic),
+        limited ? "length" : "stop",
       );
-      if (
-        requireComplete &&
-        (data?.stop_reason === "max_tokens" ||
-          data?.choices?.[0]?.finish_reason === "length")
-      )
+      if (requireComplete && limited)
         throw new HttpError(400, "模型输出达到上限，摘要不完整", "ai_failed");
       const content = anthropic
         ? data?.content

@@ -1,11 +1,6 @@
 import type { ChatTurn } from "../chatSessions/turn";
 import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
-import type {
-  AgentEventSink,
-  AgentTool,
-  AgentLoopConfig,
-  StreamFn,
-} from "@earendil-works/pi-agent-core";
+import type { AgentTool, StreamFn } from "@earendil-works/pi-agent-core";
 import {
   contentText,
   normalizeContext,
@@ -18,16 +13,18 @@ import {
 } from "@earendil-works/pi-ai";
 import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
 
+import type { TransformContext } from "./context";
 import type { ChatTrajectory } from "../chatTrajectory";
 
 import {
+  CONTEXT_WINDOW_EXCEEDED_CODE,
   LlmError,
   freezeMessage,
   MessageId,
   ReasoningEffortId,
   type GenerateOptions,
 } from "@deepseek-ai/dsh-llm";
-import { assistantMessage, type TextMessage } from "./messages.ts";
+import { AgentError, assistantMessage, type TextMessage } from "./messages.ts";
 import { transientAgent } from "./runtime.ts";
 import { checkToolNames, installTools } from "./tools.ts";
 import { chatChunks } from "./stream.ts";
@@ -58,7 +55,7 @@ export async function runAgent({
   system?: string;
   tools?: AgentTool[];
   refreshableTools?: string[];
-  transformContext?: AgentLoopConfig["transformContext"];
+  transformContext?: TransformContext;
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
   trajectory?: ChatTrajectory;
@@ -69,11 +66,12 @@ export async function runAgent({
   recover?: (
     reply: AssistantMessage,
     withTools: boolean,
+    overflow: boolean,
   ) => Promise<
     | {
         history: TextMessage[];
         system: string;
-        transformContext: AgentLoopConfig["transformContext"];
+        transformContext?: TransformContext;
       }
     | undefined
   >;
@@ -96,27 +94,14 @@ export async function runAgent({
   let completed = "";
   let streamed = "";
   let lastInput: readonly Message[] = [];
-  const emit: AgentEventSink = (event) => {
-    trajectory?.receive(event, completed);
-    if (event.type === "message_update") {
-      const update = event.assistantMessageEvent;
-      if (update.type === "text_delta") {
-        streamed += update.delta;
-        onDelta?.(update.delta);
-      }
-    }
-    if (event.type !== "message_end" || event.message.role !== "assistant")
-      return;
-    const { content, stopReason } = event.message;
-    if (stopReason === "error" || stopReason === "aborted") return;
-
+  function acceptText({ content }: AssistantMessage) {
     // Some providers deliver the complete text only at the end of a message.
     const full = contentText(content, "");
     if (full.length > streamed.length && full.startsWith(streamed))
       onDelta?.(full.slice(streamed.length));
     completed += full;
     streamed = "";
-  };
+  }
   const temporary = turn
     ? undefined
     : await transientAgent(model.provider, model.id, signal);
@@ -130,7 +115,9 @@ export async function runAgent({
       timestamp,
     },
   ];
-  const attempt: { reply?: AssistantMessage } = {};
+  const attempt: { reply?: AssistantMessage; overflow: boolean } = {
+    overflow: false,
+  };
   const usage: AssistantMessage["usage"][] = [];
   let failed: unknown;
   let context: TranscriptContext;
@@ -140,7 +127,14 @@ export async function runAgent({
     if (!signal?.aborted) turn?.controller.abort();
   };
   try {
-    const batch = installTools(agent, tools, refreshableTools, emit, messages);
+    const batch = installTools(
+      agent,
+      tools,
+      refreshableTools,
+      messages,
+      trajectory,
+      () => completed,
+    );
     agent.ctx.on(
       "agent/request",
       async (event, next) => {
@@ -153,16 +147,8 @@ export async function runAgent({
           const current = transformContext
             ? await transformContext(input, event.signal)
             : input;
-          context = normalizeContext({
-            messages: current.filter(
-              (item): item is Message =>
-                item.role === "system" ||
-                item.role === "user" ||
-                item.role === "assistant" ||
-                item.role === "toolResult",
-            ),
-            tools,
-          });
+          const { tools } = batch;
+          context = normalizeContext({ messages: current, tools });
           const { contextWindow, maxTokens: limit } = model;
           // The SDK reserves 4096 tokens for estimation error. Small windows
           // already reserve a quarter for output when preparing input.
@@ -187,6 +173,7 @@ export async function runAgent({
     );
     async function* dispatch(options: GenerateOptions) {
       attempt.reply = undefined;
+      attempt.overflow = false;
       const events = await stream({ ...model, maxTokens }, context, {
         signal: options.signal,
       });
@@ -195,23 +182,25 @@ export async function runAgent({
         model.contextWindow,
         options.signal!,
         (event) => {
-          if ("partial" in event)
-            void emit({
-              type: "message_update",
-              message: event.partial,
-              assistantMessageEvent: event,
-            });
+          trajectory?.update(event);
+          if (event.type === "text_delta") {
+            streamed += event.delta;
+            onDelta?.(event.delta);
+          }
         },
-        (message) => {
+        (message, failure) => {
           attempt.reply = message;
+          attempt.overflow = failure === CONTEXT_WINDOW_EXCEEDED_CODE;
           usage.push(message.usage);
-          void emit({ type: "message_end", message });
-          if (
-            message.stopReason === "error" ||
-            message.stopReason === "aborted"
-          )
-            return;
-          batch.admit(message);
+          trajectory?.finishMessage(message, !!failure);
+          if (failure) return;
+          try {
+            batch.admit(message);
+          } catch (error) {
+            failed = error;
+            throw error;
+          }
+          acceptText(message);
           messages.push(message);
         },
       );
@@ -237,14 +226,19 @@ export async function runAgent({
         try {
           // Replace only the history prefix. DSH retries this step, preserving
           // the completed tool batch and the turn's duplicate-call guard.
-          const reduced = await recover?.(reply, !!tools.length);
+          const reduced = await recover?.(
+            reply,
+            !!batch.tools.length,
+            attempt.overflow,
+          );
           if (reduced) {
             ({ history, system, transformContext } = reduced);
             return { kind: "retry" as const };
           }
-          const plain = tools.length && !completed && withoutTools?.(reply);
+          const plain =
+            batch.tools.length && !completed && withoutTools?.(reply);
           if (plain) {
-            tools = [];
+            batch.disable();
             ({ system, stream } = plain);
             transformContext = undefined;
             return { kind: "retry" as const, omitTools: true };
@@ -274,15 +268,18 @@ export async function runAgent({
     });
     signal?.throwIfAborted();
     signal?.addEventListener("abort", stop, { once: true });
-    agent.followup(
-      turn?.message ??
+    if (agent.inbox.nextStep.length || agent.inbox.nextTurn.length)
+      throw new AgentError("会话仍有待处理消息");
+    if (turn) await turn.enqueue();
+    else
+      agent.followup(
         freezeMessage({
           id: MessageId(crypto.randomUUID()),
           role: "user",
           source: { kind: "user" },
           content: [{ type: "text", text: prompt }],
         }),
-    );
+      );
     await agent.whenIdle();
     if (failed) throw failed;
     // The caller maps the SDK response to its precise HTTP status and
@@ -292,7 +289,8 @@ export async function runAgent({
       !signal?.aborted &&
       !(
         loopError instanceof LlmError &&
-        (loopError.code === "ai_empty" ||
+        (attempt.overflow ||
+          loopError.code === "ai_empty" ||
           attempt.reply?.stopReason === "error" ||
           attempt.reply?.stopReason === "aborted")
       )
@@ -314,6 +312,7 @@ export async function runAgent({
     !contentText(reply.content).trim();
   return {
     reply,
+    overflow: attempt.overflow,
     usage,
     contextUsage,
     text: emptyReply ? "" : completed + streamed,

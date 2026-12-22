@@ -1064,3 +1064,106 @@ test(
     }
   },
 );
+
+test("恢复队列仅移除同会话确认终止的请求，未知请求保持原样", async (t) => {
+  const f = fixture(t);
+  const first = await f.restart();
+  const seed = await first.openSession(summary);
+  const message = {
+    role: "user",
+    source: { kind: "user" },
+    content: [{ type: "text", text: "待处理" }],
+  };
+  seed.agent.send({ ...message, id: "old" }, "next-turn", false);
+  seed.agent.send(
+    { ...message, id: "generated", source: { kind: "user", rpcId: "rpc" } },
+    "next-step",
+    false,
+  );
+  const header = { ...seed.session.header, id: "child" };
+  const events = structuredClone(seed.session.snapshotEvents());
+  await seed.close();
+  const writer = await first.ctx.sessionPersistence.create(header);
+  await writer.append(events);
+  await writer.close();
+  const session = { ...summary, id: header.id };
+  const insert = (id, owner, state) =>
+    f.db
+      .prepare("INSERT OR REPLACE INTO runs VALUES(?,?,?,?,?,0)")
+      .run(
+        id,
+        owner.id,
+        state,
+        JSON.stringify({ id, session: owner, state }),
+        "{}",
+      );
+  insert("old", session, "interrupted");
+  const host = await f.restart();
+  const blocked = () =>
+    assert.rejects(
+      host.openSession(session),
+      (err) => err.code === "pending_input",
+    );
+  await blocked();
+  insert("rpc", summary, "complete");
+  await blocked();
+  insert("rpc", session, "running");
+  await blocked();
+  const restored = await host.ctx.sessionData.open(header.id, { mode: "read" });
+  assert.deepEqual(
+    restored.snapshotEvents().filter((e) => e.type === "agent/inbox/spliced"),
+    events.filter((e) => e.type === "agent/inbox/spliced"),
+  );
+  await restored.close();
+  insert("rpc", session, "complete");
+  async function verifyEmpty(host) {
+    const opened = await host.openSession(session);
+    assert.equal(
+      opened.agent.inbox.nextStep.length + opened.agent.inbox.nextTurn.length,
+      0,
+    );
+    await opened.close();
+  }
+  await verifyEmpty(host);
+  const fresh = await f.restart();
+  await verifyEmpty(fresh);
+  const log = await fresh.ctx.sessionData.open(header.id, { mode: "read" });
+  const splices = (events) =>
+    events.filter((e) => e.type === "agent/inbox/spliced");
+  assert.equal(
+    splices(log.snapshotEvents()).length,
+    splices(events).length + 2,
+  );
+  await log.close();
+
+  const next = await fresh.openSession(session);
+  let calls = 0;
+  try {
+    next.agent.ctx.on(
+      "llm/stream",
+      async function* () {
+        calls++;
+        yield {
+          type: "block-end",
+          index: 0,
+          block: { type: "text", text: "完成" },
+        };
+        yield { type: "finish", reason: { kind: "stop" } };
+      },
+      { global: true },
+    );
+    next.model.select({ provider: session.providerId, model: session.model });
+    next.agent.followup({ ...message, id: "new" });
+    await next.agent.whenIdle();
+    assert.equal(calls, 1);
+    const saved = next.session.snapshotEvents();
+    assert.deepEqual(
+      saved.filter((e) => e.type === "user/message").map((e) => e.data.id),
+      ["new"],
+    );
+    assert.equal(saved.filter((e) => e.type === "assistant/message").length, 1);
+    assert.equal(saved.at(-1).data.reason.kind, "completed");
+  } finally {
+    await next.close();
+  }
+});

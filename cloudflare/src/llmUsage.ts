@@ -1,6 +1,9 @@
 import type { ChatTokenCounts } from "../../shared/contracts";
 
-export type UsageReport = (counts: ChatTokenCounts | undefined) => void;
+export type UsageReport = (
+  counts: ChatTokenCounts | undefined,
+  reason: "stop" | "length",
+) => void;
 
 // Text-only requests bypass Pi's streaming providers. Keep the same cache accounting.
 export type ProviderUsage = {

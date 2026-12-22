@@ -1,5 +1,3 @@
-import { withExtensions } from "./agent/extensions";
-import type { NativeDiscussion } from "./chatSessions/native";
 import type { ChatTurn } from "./chatSessions/turn";
 import { artifactLinks, saveArtifacts, type Artifact } from "./chatArtifacts";
 import type { Env } from "./http";
@@ -319,7 +317,7 @@ export async function sendAiChatMessage(
             providers: StoredLlmProvider[];
             discussionOnly: boolean;
           },
-        ) => Promise<ChatTurn | NativeDiscussion | undefined>;
+        ) => Promise<ChatTurn | undefined>;
       }
     | { scheduledTask: string },
   signal?: AbortSignal,
@@ -441,7 +439,7 @@ export async function sendAiChatMessage(
   const stamp = now.toISOString();
   const start = "onStart" in source ? source.onStart : undefined;
   const initialTitle = [...content].slice(0, 24).join("");
-  let turn: ChatTurn | NativeDiscussion | undefined;
+  let turn: ChatTurn | undefined;
   if (start) {
     if (space !== "chat") bad("只有普通聊天支持后台生成");
     const input = {
@@ -474,7 +472,6 @@ export async function sendAiChatMessage(
       if (!row) return missingSession();
       turn = await start(sessionSummary(row), input);
     }
-    if (!turn || !("native" in turn)) chatModel.attachTurn(turn);
   }
   let proposal: PlanProposal | undefined;
   let newPlan: Task | undefined;
@@ -523,42 +520,34 @@ export async function sendAiChatMessage(
           onDelta(text);
         }
       : undefined;
-    const generate = () =>
-      runChatAgent({
-        model: chatModel,
-        prompt,
-        images,
-        requireAttachmentTools: files.length > images.length,
-        signal,
-        onDelta: publishText,
-        extensions,
-        history: opening ? [{ role: "assistant", content: opening.text }] : [],
-        loadContext: current
-          ? async (fixedTokens, filterHistory, overflow) => {
-              if (overflow) await requirePendingSend(db, requestId);
-              const context = await loadChatContext(
-                db,
-                current.id,
-                chatModel,
-                { prompt, images },
-                fixedTokens,
-                filterHistory,
-                signal,
-                overflow,
-              );
-              if (context.checkpoint) await requirePendingSend(db, requestId);
-              return context;
-            }
-          : undefined,
-      });
-    const run = turn;
-    const { reply, context } = await (run && "native" in run
-      ? withExtensions(
-          extensions,
-          { prompt, inputBudget: chatModel.inputTokens, signal },
-          (ext) => run.native(trace!, ext.prepare().system, publishText),
-        )
-      : generate());
+    const { reply, context } = await runChatAgent({
+      turn,
+      model: chatModel,
+      prompt,
+      images,
+      requireAttachmentTools: files.length > images.length,
+      signal,
+      onDelta: publishText,
+      extensions,
+      history: opening ? [{ role: "assistant", content: opening.text }] : [],
+      loadContext: current
+        ? async (fixedTokens, filterHistory, overflow) => {
+            if (overflow) await requirePendingSend(db, requestId);
+            const context = await loadChatContext(
+              db,
+              current.id,
+              chatModel,
+              { prompt, images },
+              fixedTokens,
+              filterHistory,
+              signal,
+              overflow,
+            );
+            if (context.checkpoint) await requirePendingSend(db, requestId);
+            return context;
+          }
+        : undefined,
+    });
     if (signal?.aborted) cancelledSend();
     const titleTool = tools.find(({ name }) => name === "generate_title");
     const generated =

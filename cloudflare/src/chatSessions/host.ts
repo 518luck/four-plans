@@ -1,3 +1,4 @@
+import { HttpError } from "../domain";
 import { installBrowserEvents } from "./browser";
 import { installController } from "./controller";
 import { forgetWorkspaceSession, installWorkspaces } from "./workspace";
@@ -17,6 +18,7 @@ import { SessionDatabase } from "./persistence";
 export async function createSessionHost(
   storage: DurableObjectStorage,
   database: D1Database,
+  isFinished: (sessionId: string, requestId: string) => boolean,
 ) {
   const ctx = new Context();
   try {
@@ -58,6 +60,28 @@ export async function createSessionHost(
       const handle = !workspace
         ? await ctx.agents.resume({
             resumeSessionId: id,
+            // AgentLoop restores interrupted messages before setup. ChatRuns
+            // has already reconciled abandoned requests against D1. Validate
+            // the whole inbox before committing any durable removal.
+            setup(_, { inbox }) {
+              const pending = [...inbox.nextTurn, ...inbox.nextStep];
+              for (const { id: messageId, source } of pending) {
+                if (
+                  source.kind !== "user" ||
+                  !isFinished(id, "rpcId" in source ? source.rpcId : messageId)
+                )
+                  throw new HttpError(
+                    409,
+                    "会话中有未确认的待处理消息，已暂停发送",
+                    "pending_input",
+                  );
+              }
+              return {
+                commit() {
+                  for (const message of pending) inbox.remove(message.id);
+                },
+              };
+            },
             agentOptions: options,
             signal,
           })
@@ -87,7 +111,22 @@ export async function createSessionHost(
         session,
         model,
         prepare: uploads.prepare,
-        cancel: () => ctx.sessionController.cancel({ sessionId: id }),
+        prompt(requestId: string, text: string, signal: AbortSignal) {
+          return ctx.typertGateway.invoke({
+            peer: ctx.connection.browserPeer,
+            namespace: "session",
+            method: "prompt",
+            args: {
+              request: {
+                sessionId: id,
+                requestId,
+                mode: "queue",
+                content: [{ type: "text", text }],
+              },
+            },
+            signal,
+          });
+        },
         async close() {
           try {
             await ctx.sessions.flush(session);

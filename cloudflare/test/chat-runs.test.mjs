@@ -1429,3 +1429,64 @@ test("混合历史侧聊完整继承 D1 上下文，指定模型仍只可讨论"
   }
   assert.match(JSON.stringify(seen[3].messages), /继续讨论.*回复3/);
 });
+
+test("纯讨论侧聊经 Controller 入队后同样能压缩恢复，不改写主会话", async (t) => {
+  const requests = [];
+  const run = await recorded(t, {
+    respond(body, n) {
+      requests.push(body);
+      if (n === 2)
+        return Response.json(
+          {
+            error: {
+              code: "context_length_exceeded",
+              message: "context length exceeded",
+            },
+          },
+          { status: 400 },
+        );
+      return completion(["", "已记录", "", "分支摘要", "分支回复"][n], body);
+    },
+  });
+  const { session } = await json(run.f, "POST", runs, {
+    ...start(a),
+    content: "主会话约定".repeat(160),
+  });
+  await frames(run.f, a);
+  const side = await json(
+    run.f,
+    "POST",
+    sessions + "/" + session.id + "/branches",
+    {},
+  );
+  const turn = {
+    sessionId: side.id,
+    requestId: b,
+    space: "chat",
+    content: "继续",
+  };
+  await json(run.f, "POST", runs, turn);
+  const result = (await frames(run.f, b)).at(-1);
+  assert.equal(result.type, "done", JSON.stringify(result).slice(0, 200));
+  assert.equal(result.result.assistantMessage.content, "分支回复");
+  assert.match(JSON.stringify(requests[1].messages), /主会话约定/);
+  assert.match(
+    requests[2].messages[0].content,
+    /context summarization assistant/,
+  );
+  assert.match(requests[3].messages[0].content, /分支摘要/);
+  assert.ok(requests.slice(1).every((req) => !req.tools?.length));
+  const messages = run
+    .events(side.id)
+    .filter((e) => e.type === "user/message" && e.data.source.rpcId === b);
+  assert.equal(messages.length, 1);
+  const summary = (id) =>
+    run.f.db
+      .prepare("SELECT context_summary FROM ai_chat_sessions WHERE id=?")
+      .bind(id)
+      .first("context_summary");
+  assert.equal(await summary(side.id), "分支摘要");
+  assert.ok(!(await summary(session.id)));
+  assert.equal((await json(run.f, "POST", runs, turn)).state, "complete");
+  assert.equal(run.calls(), 4);
+});

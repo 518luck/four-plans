@@ -147,7 +147,7 @@
 | [聊天路由](../cloudflare/src/routes/chat.ts) | `streamAiChatSend` 第一次 emit 才提交 HTTP 响应 | 参数、登录、会话、模型等前置错误仍走 HTTP。首条轨迹帧也会提交响应，此后错误必须发带状态码的 error 帧。为首帧提前导致的错误形式变化补测试 |
 | [发送与保存](../cloudflare/src/aiChat.ts) | 用户与助手共用 `now` 时间戳，助手 ID 优先取 `requestId`，成功才批量保存；取消先到为 499，已保存再取消为 409 | 每次普通聊天发送建立采集器，先确定稳定的回复 ID，成功批次内把轨迹关联到该回复。首轮在 done 前按请求 ID 暂存，成功后接上真实会话 ID |
 | [聊天 Agent](../cloudflare/src/chatAgent.ts)、[扩展](../cloudflare/src/agent/extensions.ts)、[模型](../cloudflare/src/chatModel.ts) | 历史、角色、工具和摘要按预算准备；工具协议被拒时可能重新走纯文本 | 向下传本轮采集器，记录最终实际请求用到的内容及可公开选项。拒绝工具后重试保留失败尝试与新请求差异，不重复用户输入 |
-| [Pi 循环](../cloudflare/src/agent/loop.ts) 与 [两条流路径](../cloudflare/src/chatStreams.ts) | 工具与纯文本都经过 `runAgent`，目前只向外推正文，返回时已合并各步。工具额度为每轮 3 次 | 在传给 `runAgentLoop` 的实际 stream 回调处记步骤起点，在事件回调收增量、最终消息和工具执行。不要把 Pi 每次 `turn_start` 算作新用户轮次 |
+| [DSH 循环](../cloudflare/src/agent/loop.ts) 与 [两条流路径](../cloudflare/src/chatStreams.ts) | 工具与纯文本都经过 `runAgent`，按请求记录步骤和用量 | 在 DSH 的 `agent/request` 处记步骤起点，分别接收模型流和工具事件。同一用户轮次可包含多个步骤和失败尝试 |
 | [纯文本解析](../cloudflare/src/llm.ts)、[用量归一](../cloudflare/src/llmUsage.ts)、[整轮统计](../cloudflare/src/chatUsage.ts) | 纯文本 SSE 只提取正文，现有 `firstTextMs` 从整轮开始到首段非空白可见文本。现有用量没有独立推理字段 | 可观察到首 token 时另记步骤时间。未观测到的推理、非流式 TTFT、缺失用量留空。每步保留提供方上报的数据，输入合计含缓存读写，输出已含推理，不能重复相加 |
 | [压缩](../cloudflare/src/chatCompaction.ts)、[标题](../cloudflare/src/chatTitle.ts) | 摘要可能失败后继续原会话；自动标题可并行使用其他模型，两者可能计入整轮用量 | 实际调用 `summarize` 时记压缩请求。标题为本项目辅助请求，单独标注在用量核对中，不造工具行、不占额度、不混入助手 TTFT |
 | [MCP](../cloudflare/src/mcpTools.ts)、[定时聊天](../cloudflare/src/scheduledChats.ts)、[看板](../web/src/BoardChatInput.tsx) | MCP 结果转成最多 16000 字符文本；定时任务直接调用发送函数；看板进入多云 | 轨迹记录实际交给模型的结果。普通定时聊天无浏览器流也要保存。多云与看板沿用原契约和存储范围 |
@@ -164,11 +164,11 @@
 | 内容 | 文本与公开内容块、调用时工具名称、参数、可展示结果、当时 Schema、模型和安全选项。仅有解析后的参数时标为序列化值，不能声称复制得到原始字节 |
 | 统计 | 每次请求独立记录 input、cacheRead、cacheWrite、output、可用的 reasoning。累计基于已加载快照按请求顺序计算，不能把 `usage.turn` 再加到请求上。标题等差额可解释，缺报保留「未报告用量」 |
 
-本地核对了 [Worker 依赖](../cloudflare/package.json) 中 Pi 1.7.0 的 `dist/types.d.ts` 和 `dist/agent-loop.js`。按以下事件顺序实现。
+[Worker 依赖](../cloudflare/package.json) 中的 DSH 0.3.0-rc.4 负责调度，Pi 1.10.0 提供模型流和单次工具调用。按以下事件顺序采集。
 
 1. 用户提交后先在本地显示用户行。Worker 完成校验，开始主请求或压缩后发送首批轨迹记录。每帧带 `runId`、递增帧序号、`recordId` 和操作（建立、追加、定稿）。同一轮的帧序号与记录初始顺序分离。文本 `delta` 可携带当前助手记录 ID，供两处消费一次，避免重复传输正文。
-2. 在实际模型调用前建请求边界。仅处理助手角色的 `message_update` 和 `message_end`。从 `text_delta / thinking_delta / toolcall_delta` 获取可观测时刻，空的 start 事件不算首 token。收到可展示内容后建立助手行。只有结束事件带全文时用定稿覆盖，保留原补尾逻辑。失败尝试留状态，无输出不造结果链接。
-3. 按调用声明建立顺序，`tool_execution_start / update / end` 按 ID 配对。参数准备不算实际执行；Pi 对未执行的工具也可能发事件，缺少 `durationMs` 时不能据此声称执行成功。忽略随后重复的 `toolResult` 消息行。先落实现有配额和错误判断，超额批次不能出现已执行工具。
+2. 在实际模型调用前建请求边界。直接接收助手增量和定稿。从 `text_delta / thinking_delta / toolcall_delta` 获取可观测时刻，空的 start 事件不算首 token。收到可展示内容后建立助手行。只有结束事件带全文时用定稿覆盖，保留原补尾逻辑。失败尝试留状态，无输出不造结果链接。
+3. 按调用声明建立顺序，DSH 的 `tool/call` 和 `tool/result` 按 ID 配对。Pi 单次调用通过 `onUpdate` 更新进度。参数准备不算实际执行，拒绝或失败的调用不能计为成功。
 4. 同一轮中的纯文本重试共用采集器。最后的正文、用量和保存结果仍由 `done` 确认。切换视图不改变 `AbortController`。停止、断流、错误时结束运行态，恢复草稿，保留本次可见的中断行。取消返回 409 时等待已完成结果，不覆盖成失败。新建、删除、换会话时丢弃旧读取结果。
 
 ### 5.3 历史、保存与数据边界

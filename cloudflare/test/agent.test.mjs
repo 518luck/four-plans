@@ -488,3 +488,121 @@ test("DSH routes malformed arguments through Pi validation without running the t
   assert.match(contentText(result.content), /Invalid arguments/);
   assert.doesNotMatch(JSON.stringify(result), /malformed-private-token/);
 });
+
+test("禁用工具后拒绝供应商再次下发的调用", async () => {
+  let executed = 0;
+  const { provider, requests } = scriptedModel(
+    fauxAssistantMessage("", {
+      stopReason: "error",
+      errorMessage: "tools unsupported",
+    }),
+    fauxAssistantMessage(fauxToolCall("lookup", {}), { stopReason: "toolUse" }),
+    fauxAssistantMessage("不应续跑"),
+  );
+  await assert.rejects(
+    runAgent({
+      ...provider,
+      prompt: "查询",
+      tools: [
+        {
+          ...lookup,
+          execute: async () => {
+            executed++;
+            return lookup.execute();
+          },
+        },
+      ],
+      withoutTools: () => ({ stream: provider.stream, system: "仅文本" }),
+    }),
+    /工具已禁用/,
+  );
+  assert.equal(executed, 0);
+  assert.equal(requests.length, 2);
+  assert.deepEqual(getCurrentTools(requests[1]), []);
+});
+
+test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", async (t) => {
+  const { transientAgent } = await import("../src/agent/runtime.ts");
+  const { provider, requests } = scriptedModel(
+    fauxAssistantMessage(fauxToolCall("lookup", { token: "review-marker" }), {
+      stopReason: "toolUse",
+    }),
+    fauxAssistantMessage("参数有误"),
+  );
+  const runtime = await transientAgent(
+    provider.model.provider,
+    provider.model.id,
+  );
+  t.after(() => runtime.close());
+  let executed = 0;
+  await runAgent({
+    ...provider,
+    prompt: "查询",
+    turn: {
+      ...runtime,
+      controller: new AbortController(),
+      enqueue: () =>
+        runtime.agent.followup({
+          id: "test",
+          role: "user",
+          source: { kind: "user" },
+          content: [{ type: "text", text: "查询" }],
+        }),
+    },
+    tools: [
+      {
+        ...lookup,
+        parameters: {
+          type: "object",
+          properties: { limit: { type: "integer" } },
+          required: ["limit"],
+        },
+        execute: async () => {
+          executed++;
+          return lookup.execute();
+        },
+      },
+    ],
+  });
+  assert.equal(executed, 0);
+  const result = runtime.agent.session
+    .snapshotEvents()
+    .find((e) => e.type === "tool/result").data.message;
+  assert.equal(result.isError, true);
+  assert.doesNotMatch(
+    JSON.stringify(runtime.agent.session.snapshotEvents()),
+    /review-marker/,
+  );
+  assert.doesNotMatch(JSON.stringify(requests[1].at(-1)), /review-marker/);
+});
+
+for (const reason of ["stop", "length"])
+  test("静默溢出 " + reason + " 重试不带失败消息", async () => {
+    const requests = [];
+    const model = { ...createFauxCore({}).getModel(), contextWindow: 8000 };
+    const result = await runAgent({
+      model,
+      prompt: "查询",
+      stream: (_, context) => {
+        requests.push(context.messages.map((m) => m.role));
+        const first = requests.length === 1;
+        const r = first
+          ? fauxAssistantMessage("", { stopReason: reason })
+          : fauxAssistantMessage("完成");
+        const input = first ? (reason === "stop" ? 8100 : 8000) : 100;
+        r.usage = {
+          ...r.usage,
+          input,
+          output: first ? 0 : 1,
+          totalTokens: input + (first ? 0 : 1),
+        };
+        const stream = createAssistantMessageEventStream();
+        stream.push({ type: "done", reason: r.stopReason, message: r });
+        return stream;
+      },
+      recover: async () => ({ history: [], system: "摘要" }),
+    });
+    assert.deepEqual(requests, [["user"], ["system", "user"]]);
+    assert.equal(result.text, "完成");
+    assert.equal(result.usage.length, 2);
+  });

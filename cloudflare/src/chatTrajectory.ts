@@ -1,7 +1,15 @@
 import { isWebTool, webReferences } from "../../shared/chatOverview";
 import { displayJsonValue, displayToolText } from "./chatSessions/display";
-import type { AgentEvent, AgentTool } from "@earendil-works/pi-agent-core";
-import { contentText } from "@earendil-works/pi-ai";
+import type {
+  AgentToolCallOutcome,
+  AgentTool,
+} from "@earendil-works/pi-agent-core";
+import {
+  contentText,
+  type AssistantMessageEvent,
+  type AssistantMessage,
+  type ToolCall,
+} from "@earendil-works/pi-ai";
 import { HttpError } from "./domain";
 import type { ChatTokenCounts } from "../../shared/contracts";
 import type {
@@ -131,141 +139,142 @@ export function createTrajectory(
     });
   }
 
-  function receive(event: AgentEvent, replyText: string) {
+  function update(u: AssistantMessageEvent) {
     if (!current) return;
-    if (event.type === "message_update") {
-      const u = event.assistantMessageEvent;
-      if (u.type === "thinking_delta") {
-        const block = u.partial.content[u.contentIndex];
-        if (block?.type === "thinking" && !block.redacted) thinking(u.delta);
-      }
-      if (u.type === "toolcall_start") {
-        current.firstTokenAt ??= Date.now();
-        // Only the live frame needs this phase. Never stream partial arguments.
-        publish({ ...current, preparingTool: true });
-      } else if (
-        (u.type === "text_delta" || u.type === "toolcall_delta") &&
-        u.delta &&
-        current.firstTokenAt === undefined
-      ) {
-        current.firstTokenAt = Date.now();
-        publish(current);
-      }
-      if (u.type === "text_delta") current.text += u.delta;
+    if (u.type === "thinking_delta") {
+      const block = u.partial.content[u.contentIndex];
+      if (block?.type === "thinking" && !block.redacted) thinking(u.delta);
     }
-    if (event.type === "message_end" && event.message.role === "assistant") {
-      const { content, usage, stopReason } = event.message;
-      const failed = stopReason === "error" || stopReason === "aborted";
-      current.state =
-        stopReason === "aborted"
-          ? "interrupted"
-          : failed
-            ? "failed"
-            : "complete";
-      current.endedAt = Date.now();
-      current.text = limited(contentText(content, "") || current.text);
-      const thought = content
-        .flatMap((b) =>
-          b.type === "thinking" && !b.redacted ? [b.thinking] : [],
-        )
-        .join("\n");
-      if (thought) current.thinking = thought;
-      if (usage?.totalTokens) {
-        const { input, output, cacheRead, cacheWrite, totalTokens, reasoning } =
-          usage;
-        current.usage = {
-          input,
-          output,
-          cacheRead,
-          cacheWrite,
-          totalTokens,
-          reasoning,
-        };
-      }
-      if (failed)
-        current.error = stopReason === "aborted" ? "已中断" : "模型请求失败";
-      publish(current);
-      if (!failed)
-        for (const b of content) {
-          if (b.type === "toolCall")
-            calls.set(b.id, {
-              id: id + "-call-" + step + "-" + calls.size,
-              step,
-              kind: "tool",
-              text: "",
-              state: "running",
-              callId: b.id,
-              toolName: b.name,
-              args: displayJson(b.arguments),
-            });
-        }
-    }
-    if (event.type === "tool_execution_start") {
-      const { toolCallId, toolName, args } = event;
-      const tool = catalog.find((item) => item.name === toolName);
-      const record = calls.get(toolCallId) ?? {
-        id: id + "-call-" + step + "-" + calls.size,
-        step,
-        kind: "tool",
-        text: "",
-        state: "running",
-        callId: toolCallId,
-        toolName,
-        args: displayJson(args),
-      };
-      if (
-        (toolName === "load_skill" || toolName === "run_skill") &&
-        typeof args?.name === "string"
-      )
-        record.skillName = args.name.trim().slice(0, 128);
-      record.startedAt = Date.now();
-      // Use the untruncated model text, trimmed like the visible reply.
-      record.replyOffset = replyText.trim().length;
-      if (tool)
-        record.schema = displayJson({
-          name: tool.name,
-          description: tool.description,
-          parameters: tool.parameters,
-        });
-      calls.set(toolCallId, record);
-      records.push(record);
-      publish(record);
-    }
-    if (
-      event.type === "tool_execution_update" ||
-      event.type === "tool_execution_end"
+    if (u.type === "toolcall_start") {
+      current.firstTokenAt ??= Date.now();
+      // Only the live frame needs this phase. Never stream partial arguments.
+      publish({ ...current, preparingTool: true });
+    } else if (
+      (u.type === "text_delta" || u.type === "toolcall_delta") &&
+      u.delta &&
+      current.firstTokenAt === undefined
     ) {
-      const call = calls.get(event.toolCallId);
-      if (!call) return;
-      if (event.type === "tool_execution_update") {
-        call.text = resultText(event.partialResult);
-        publish(call);
-        return;
-      }
-      call.state = event.isError ? "failed" : "complete";
-      call.endedAt = Date.now();
-      call.durationMs = event.durationMs;
-      const details = event.result?.details;
-      call.text = details?.structuredOnly
-        ? displayJson(details.trajectoryResult).slice(0, 16000)
-        : resultText(event.result);
-      if (event.isError && !call.text) call.error = "工具调用失败";
-      const live = details?.trajectoryResult;
-      // Resolve actual input IDs at execution time. A tool may request the
-      // latest same-name file without including its message ID in the call.
-      if (!event.isError && call.toolName) {
-        const refs = webReferences();
-        if (call.toolName === "run_skill") {
-          if (details?.sources?.length) call.inputs = details.sources;
-          refs.link(details?.webUrl);
-        } else if (isWebTool(call.toolName)) refs.collect(live);
-        if (refs.links.length) call.links = refs.links;
-      }
-      publish(
-        call,
-        !event.isError && live !== undefined ? displayJson(live) : undefined,
-      );
+      current.firstTokenAt = Date.now();
+      publish(current);
     }
+    if (u.type === "text_delta") current.text += u.delta;
+  }
+  function finishMessage(
+    { content, usage, stopReason }: AssistantMessage,
+    failed: boolean,
+  ) {
+    if (!current) return;
+    current.state =
+      stopReason === "aborted" ? "interrupted" : failed ? "failed" : "complete";
+    current.endedAt = Date.now();
+    current.text = limited(contentText(content, "") || current.text);
+    const thought = content
+      .flatMap((b) =>
+        b.type === "thinking" && !b.redacted ? [b.thinking] : [],
+      )
+      .join("\n");
+    if (thought) current.thinking = thought;
+    if (usage?.totalTokens) {
+      const { input, output, cacheRead, cacheWrite, totalTokens, reasoning } =
+        usage;
+      current.usage = {
+        input,
+        output,
+        cacheRead,
+        cacheWrite,
+        totalTokens,
+        reasoning,
+      };
+    }
+    if (failed)
+      current.error = stopReason === "aborted" ? "已中断" : "模型请求失败";
+    publish(current);
+    if (!failed)
+      for (const b of content) {
+        if (b.type === "toolCall")
+          calls.set(b.id, {
+            id: id + "-call-" + step + "-" + calls.size,
+            step,
+            kind: "tool",
+            text: "",
+            state: "running",
+            callId: b.id,
+            toolName: b.name,
+            args: displayJson(b.arguments),
+          });
+      }
+  }
+  function toolStart(
+    { id: toolCallId, name: toolName, arguments: args }: ToolCall,
+    replyText: string,
+  ) {
+    if (!current) return;
+    const tool = catalog.find((item) => item.name === toolName);
+    const record = calls.get(toolCallId) ?? {
+      id: id + "-call-" + step + "-" + calls.size,
+      step,
+      kind: "tool",
+      text: "",
+      state: "running",
+      callId: toolCallId,
+      toolName,
+      args: displayJson(args),
+    };
+    if (
+      (toolName === "load_skill" || toolName === "run_skill") &&
+      typeof args?.name === "string"
+    )
+      record.skillName = args.name.trim().slice(0, 128);
+    record.startedAt = Date.now();
+    // Use the untruncated model text, trimmed like the visible reply.
+    record.replyOffset = replyText.trim().length;
+    if (tool)
+      record.schema = displayJson({
+        name: tool.name,
+        description: tool.description,
+        parameters: tool.parameters,
+      });
+    calls.set(toolCallId, record);
+    records.push(record);
+    publish(record);
+  }
+  function toolProgress(id: string, partial: AgentToolCallOutcome["result"]) {
+    const call = calls.get(id);
+    if (!call) return;
+    call.text = resultText(partial);
+    publish(call);
+  }
+  function toolEnd(
+    id: string,
+    result: AgentToolCallOutcome["result"],
+    isError: boolean,
+    durationMs?: number,
+  ) {
+    const call = calls.get(id);
+    if (!call) return;
+    call.state = isError ? "failed" : "complete";
+    call.endedAt = Date.now();
+    call.durationMs = durationMs;
+    const details = result.details;
+    call.text = details?.structuredOnly
+      ? displayJson(details.trajectoryResult).slice(0, 16000)
+      : resultText(result);
+    if (isError && !call.text) call.error = "工具调用失败";
+    const live = details?.trajectoryResult;
+    // Resolve actual input IDs at execution time. A tool may request the
+    // latest same-name file without including its message ID in the call.
+    if (!isError && call.toolName) {
+      const refs = webReferences();
+      if (call.toolName === "run_skill") {
+        if (details?.sources?.length) call.inputs = details.sources;
+        refs.link(details?.webUrl);
+      } else if (isWebTool(call.toolName)) refs.collect(live);
+      if (refs.links.length) call.links = refs.links;
+    }
+    publish(
+      call,
+      !isError && live !== undefined ? displayJson(live) : undefined,
+    );
   }
 
   function auxiliary(
@@ -336,23 +345,17 @@ export function createTrajectory(
     current.error = "模型上下文已超限";
     publish(current);
   }
-  function nativeReply(text: string, usage?: ChatTokenCounts) {
-    if (!current) return;
-    current.text = limited(text);
-    current.state = "complete";
-    current.endedAt = Date.now();
-    current.usage = usage;
-    publish(current);
-  }
   return {
     run,
     begin,
-    receive,
-    thinking,
+    update,
+    finishMessage,
+    toolStart,
+    toolProgress,
+    toolEnd,
     auxiliary,
     finish,
     overflow,
-    nativeReply,
   };
 }
 export type ChatTrajectory = ReturnType<typeof createTrajectory>;

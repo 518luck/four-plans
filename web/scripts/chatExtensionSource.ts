@@ -128,9 +128,10 @@ export const chatExtensionSource = {
     toolBatch(/afterToolCall: async/, /^    \},$/),
   ],
   toolSummaryEvents: [
-    loop(/trajectory\?\.receive\(event, completed\)/),
+    toolBatch(/onUpdate: \(partialResult\)/, /toolProgress/),
+    toolBatch(/if \(event.type === "tool\/call"/, /trajectory\?\.toolEnd/),
     trajectory(/function publish\(record:/, /^  }/),
-    trajectory(/if \(event.type === "tool_execution_start"/, /^  }/),
+    trajectory(/function toolStart\(/, /^  function auxiliary/),
   ],
   toolSummaryRecords: [
     traceStream(/function replace\(run:/, /^  }/),

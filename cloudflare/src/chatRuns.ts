@@ -1,8 +1,3 @@
-import {
-  matchesDiscussionHistory,
-  nativeDiscussion,
-  type NativeDiscussion,
-} from "./chatSessions/native";
 import { Branches } from "./chatSessions/branches";
 import { browserSession } from "./chatSessions/browser";
 import { prepareTurn, type ChatTurn } from "./chatSessions/turn";
@@ -129,6 +124,16 @@ export class ChatRuns {
     return (this.host ??= createSessionHost(
       this.ctx.storage,
       this.env.DB,
+      (sessionId, requestId) => {
+        const row = this.row(requestId);
+        if (!row) return false;
+        const info = readInfo(row);
+        return (
+          info.id === requestId &&
+          info.session.id === sessionId &&
+          ["complete", "failed", "interrupted"].includes(info.state)
+        );
+      },
     ).catch((error) => {
       this.host = undefined;
       throw error;
@@ -264,7 +269,7 @@ export class ChatRuns {
     const controller = new AbortController();
     const startedAt = Date.now();
     let live: LiveReply | undefined;
-    let turn: ChatTurn | NativeDiscussion | undefined;
+    let turn: ChatTurn | undefined;
     const checkpoint = () => {
       if (live && live.info.state === "running") {
         this.save(live.info, live.partial());
@@ -326,36 +331,21 @@ export class ChatRuns {
             );
             host.refreshDefaults(settings);
             const open = await host.openSession(session, controller.signal);
-            if (
-              discussionOnly &&
-              body.persona === undefined &&
-              body.includeContext === undefined &&
-              body.providerId === undefined &&
-              body.model === undefined &&
-              body.reasoningEffort === undefined &&
-              (await matchesDiscussionHistory(db, open).catch(() => {
-                console.warn("侧聊历史核对失败", id);
-                return false;
-              }))
-            ) {
-              turn = nativeDiscussion(
-                host.ctx,
-                open,
-                id,
-                prompt,
-                controller.signal,
-                { provider: session.providerId, model: session.model },
-              );
-              return turn;
-            }
-            turn = await prepareTurn(open, files, id, prompt, controller);
+            turn = await prepareTurn(
+              open,
+              files,
+              id,
+              prompt,
+              controller,
+              discussionOnly,
+            );
             if (upload.streams) {
               await upload.finish();
               accept({ ...info });
             }
             return turn;
           } catch (error) {
-            if (upload.streams) throw error;
+            if (upload.streams || error instanceof HttpError) throw error;
             // Admission has not dispatched a model. Run a transient Agent if the log is unavailable.
             console.warn("DSH 会话记录启动失败", id);
           }

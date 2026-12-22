@@ -80,6 +80,7 @@ export function createChatStreams(
         : [],
     );
     let usage: ChatTokenCounts | undefined;
+    let stopReason: "stop" | "length" = "stop";
     let streamedText = "";
     let thinking = "";
     stream.push({ type: "start", partial: { ...pending, content: [] } });
@@ -111,8 +112,9 @@ export function createChatStreams(
       onProviderError: (message) => {
         errorMessage = message;
       },
-      onUsage: (value) => {
+      onUsage: (value, reason) => {
         usage = value;
+        stopReason = reason;
       },
       onDelta: streaming
         ? (delta) => {
@@ -131,42 +133,48 @@ export function createChatStreams(
             });
           }
         : undefined,
-    }).then(
-      (reply) => {
-        const message = assistant(reply);
-        if (usage) Object.assign(message.usage, usage);
-        if (thinking) {
-          message.content.unshift({ type: "thinking", thinking });
-          stream.push({
-            type: "thinking_end",
-            contentIndex: 0,
-            content: thinking,
-            partial: message,
-          });
-        }
-        if (streaming)
-          stream.push({
-            type: "text_end",
-            contentIndex: thinking ? 1 : 0,
-            content: reply,
-            partial: message,
-          });
-        stream.push({ type: "done", reason: "stop", message });
-      },
-      (error: unknown) => {
-        failure = error;
-        const reason = options?.signal?.aborted ? "aborted" : "error";
+    }).then(complete, (error: unknown) => {
+      // Let DSH classify silent overflow before treating a completed response as empty.
+      if (
+        error instanceof HttpError &&
+        error.code === "ai_empty" &&
+        !errorMessage
+      )
+        return complete("");
+      failure = error;
+      const reason = options?.signal?.aborted ? "aborted" : "error";
+      stream.push({
+        type: "error",
+        reason,
+        error: {
+          ...pending,
+          stopReason: reason,
+          ...(error instanceof HttpError && { errorMessage: error.code }),
+        },
+      });
+    });
+    function complete(reply: string) {
+      const message = assistant(reply);
+      message.stopReason = stopReason;
+      if (usage) Object.assign(message.usage, usage);
+      if (thinking) {
+        message.content.unshift({ type: "thinking", thinking });
         stream.push({
-          type: "error",
-          reason,
-          error: {
-            ...pending,
-            stopReason: reason,
-            ...(error instanceof HttpError && { errorMessage: error.code }),
-          },
+          type: "thinking_end",
+          contentIndex: 0,
+          content: thinking,
+          partial: message,
         });
-      },
-    );
+      }
+      if (streaming)
+        stream.push({
+          type: "text_end",
+          contentIndex: thinking ? 1 : 0,
+          content: reply,
+          partial: message,
+        });
+      stream.push({ type: "done", reason: stopReason, message });
+    }
     return stream;
   };
 
@@ -267,12 +275,13 @@ export function createChatStreams(
   return {
     streamText,
     streamPi,
-    overflow(reply: AssistantMessage) {
+    overflow(reply: AssistantMessage, overflow: boolean) {
       if (providerErrorStatus && ![400, 413, 422].includes(providerErrorStatus))
         return false;
-      return isContextOverflow(
-        errorMessage ? { ...reply, errorMessage } : reply,
-        model.contextWindow,
+      return (
+        overflow ||
+        (!!errorMessage &&
+          isContextOverflow({ ...reply, errorMessage }, model.contextWindow))
       );
     },
     rejectedTools(message: string) {

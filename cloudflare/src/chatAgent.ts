@@ -1,3 +1,4 @@
+import type { ChatTurn } from "./chatSessions/turn";
 import type { ImageContent } from "@earendil-works/pi-ai";
 import { estimateTextAndImageContentTokens } from "@earendil-works/pi-ai/utils/estimate";
 import {
@@ -12,6 +13,7 @@ import { HttpError } from "./domain";
 
 export function runChatAgent({
   model,
+  turn,
   prompt,
   images = [],
   extensions = [],
@@ -22,6 +24,7 @@ export function runChatAgent({
   onDelta,
 }: {
   model: ChatModel;
+  turn?: ChatTurn;
   prompt: string;
   images?: ImageContent[];
   extensions?: ExtensionSource[];
@@ -66,6 +69,7 @@ export function runChatAgent({
         throw new AgentError("模型输入窗口不足以使用附件工具，请更换模型");
       const reply = await model.respond({
         ...input,
+        turn,
         recover: async () => {
           if (!loadContext || !context?.history.length) return;
           const next = await loadContext(

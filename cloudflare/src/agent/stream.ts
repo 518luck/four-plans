@@ -1,5 +1,9 @@
 import { toStreamChunks } from "@deepseek-ai/dsh-llm-pi-ai";
-import { ToolCallId, type StreamChunk } from "@deepseek-ai/dsh-llm";
+import {
+  CONTEXT_WINDOW_EXCEEDED_CODE,
+  ToolCallId,
+  type StreamChunk,
+} from "@deepseek-ai/dsh-llm";
 import type {
   AssistantMessage,
   AssistantMessageEvent,
@@ -13,7 +17,7 @@ export async function* chatChunks(
   window: number,
   signal: AbortSignal,
   update: (event: AssistantMessageEvent) => void,
-  finish: (reply: AssistantMessage) => void,
+  finish: (reply: AssistantMessage, failure?: string) => void,
 ): AsyncGenerator<StreamChunk> {
   let reply: AssistantMessage | undefined;
   async function* visible(): AsyncGenerator<AssistantMessageEvent> {
@@ -21,7 +25,6 @@ export async function* chatChunks(
       signal.throwIfAborted();
       if (event.type === "done" || event.type === "error") {
         reply = event.type === "done" ? event.message : event.error;
-        finish(reply);
       } else if ("contentIndex" in event) {
         const part = event.partial.content[event.contentIndex];
         if (part?.type === "thinking" && part.redacted) continue;
@@ -80,16 +83,22 @@ export async function* chatChunks(
       }
     }
     if (chunk.type === "finish") {
+      const failure =
+        chunk.reason.kind === "error" || chunk.reason.kind === "aborted"
+          ? chunk.reason.failure
+          : undefined;
       if (
-        reply?.errorMessage === "ai_empty" ||
-        (reply &&
-          (reply.stopReason === "stop" || reply.stopReason === "length") &&
-          !reply.content.some(
-            (block) =>
-              block.type === "toolCall" ||
-              (block.type === "text" && block.text.trim()),
-          ))
+        failure?.code !== CONTEXT_WINDOW_EXCEEDED_CODE &&
+        (reply?.errorMessage === "ai_empty" ||
+          (reply &&
+            (reply.stopReason === "stop" || reply.stopReason === "length") &&
+            !reply.content.some(
+              (block) =>
+                block.type === "toolCall" ||
+                (block.type === "text" && block.text.trim()),
+            )))
       ) {
+        if (reply) finish(reply, "ai_empty");
         yield {
           type: "finish",
           reason: {
@@ -99,14 +108,14 @@ export async function* chatChunks(
         };
         return;
       }
+      if (reply) finish(reply, failure?.code);
       if (chunk.reason.kind === "error" || chunk.reason.kind === "aborted") {
-        const failure = chunk.reason.failure;
         yield {
           type: "finish",
           reason: {
             kind: chunk.reason.kind,
             failure: {
-              code: failure.code,
+              code: chunk.reason.failure.code,
               message: "模型请求未完成",
             },
           },

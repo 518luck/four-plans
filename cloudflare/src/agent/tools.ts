@@ -1,9 +1,9 @@
+import type { ChatTrajectory } from "../chatTrajectory";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import {
   runToolCall,
   type AgentTool,
   type AgentToolCallOutcome,
-  type AgentEventSink,
   type ToolCallHooks,
 } from "@earendil-works/pi-agent-core";
 import type {
@@ -99,10 +99,12 @@ export function installTools(
   agent: Agent,
   tools: AgentTool[],
   refreshable: string[],
-  emit: AgentEventSink,
   messages: Message[],
+  trajectory: ChatTrajectory | undefined,
+  replyText: () => string,
 ) {
   const hooks = watchdog(refreshable);
+  const unregister: (() => void)[] = [];
   const outcomes = new Map<string, AgentToolCallOutcome>();
   const calls = new Map<string, ToolCall>();
   let batch: AssistantMessage;
@@ -116,6 +118,7 @@ export function installTools(
     sequential = false;
     for (const call of message.content)
       if (call.type === "toolCall") {
+        if (!tools.length) throw new AgentError("工具已禁用，已拒绝本次调用");
         if (calls.has(call.id)) throw new AgentError("同一批工具调用编号重复");
         calls.set(
           call.id,
@@ -137,45 +140,55 @@ export function installTools(
       throw new AgentError("模型仍在重复相同的工具请求，已停止本轮生成");
   }
   for (const tool of tools) {
-    agent.ctx.tools.register({
-      name: tool.name,
-      description: tool.description,
-      parameters: JSON.parse(displayJsonValue(tool.parameters)),
-      host: "independent",
-      isConcurrencySafe: () => !sequential,
-      output: {
-        schema: { type: "array", items: { type: "string" } },
-        render: (_, value) =>
-          (value as string[]).map((text) => ({ type: "text", text })),
-      },
-      async execute(_, exec) {
-        const call = calls.get(exec.callId);
-        if (!call || call.name !== tool.name)
-          throw new AgentError("工具调用与当前步骤不匹配");
-        const outcome = await runToolCall(call, {
-          ...hooks,
-          tools,
-          assistantMessage: batch,
-          context: { messages, tools },
-          signal: exec.signal,
-          onUpdate: (partialResult) =>
-            emit({
-              type: "tool_execution_update",
-              toolCallId: call.id,
-              toolName: call.name,
-              args: call.arguments,
-              partialResult,
-            }),
-        });
-        outcomes.set(exec.callId, outcome);
-        if (outcome.result.terminate) terminated++;
-        const safe = (outcome.result.content ?? []).flatMap((block) =>
-          block.type === "text" ? [displayToolText(block.text)] : [],
-        );
-        if (outcome.isError) throw new Error(safe.join("\n") || "工具调用失败");
-        return safe;
-      },
-    });
+    unregister.push(
+      agent.ctx.tools.register({
+        name: tool.name,
+        description: tool.description,
+        parameters: JSON.parse(displayJsonValue(tool.parameters)),
+        host: "independent",
+        isConcurrencySafe: () => !sequential,
+        output: {
+          schema: { type: "array", items: { type: "string" } },
+          render: (_, value) =>
+            (value as string[]).map((text) => ({ type: "text", text })),
+        },
+        async execute(_, exec) {
+          const call = calls.get(exec.callId);
+          if (!tools.includes(tool) || !call || call.name !== tool.name)
+            throw new AgentError("工具调用与当前步骤不匹配");
+          const outcome = await runToolCall(call, {
+            ...hooks,
+            tools,
+            assistantMessage: batch,
+            context: { messages, tools },
+            signal: exec.signal,
+            onUpdate: (partialResult) =>
+              trajectory?.toolProgress(call.id, partialResult),
+          });
+          // Pi includes the original arguments in validation diagnostics.
+          // Sanitize before either the durable result or the next model step.
+          if (
+            outcome.isError &&
+            displayJsonValue(call.arguments).includes("[已隐藏]")
+          ) {
+            outcome.result.content = [
+              {
+                type: "text",
+                text: "工具调用失败，含敏感参数的错误详情已隐藏",
+              },
+            ];
+          }
+          outcomes.set(exec.callId, outcome);
+          if (outcome.result.terminate) terminated++;
+          const safe = (outcome.result.content ?? []).flatMap((block) =>
+            block.type === "text" ? [displayToolText(block.text)] : [],
+          );
+          if (outcome.isError)
+            throw new Error(safe.join("\n") || "工具调用失败");
+          return safe;
+        },
+      }),
+    );
   }
   agent.ctx.on(
     "session/event",
@@ -183,13 +196,7 @@ export function installTools(
       if (session !== agent.session) return;
       if (event.type === "tool/call") {
         const call = calls.get(event.data.callId);
-        if (call)
-          void emit({
-            type: "tool_execution_start",
-            toolCallId: call.id,
-            toolName: call.name,
-            args: call.arguments,
-          });
+        if (call) trajectory?.toolStart(call, replyText());
       }
       if (event.type !== "tool/result") return;
       const message = event.data.message;
@@ -205,14 +212,7 @@ export function installTools(
         details: {},
       };
       const isError = message.isError || !!outcome?.isError;
-      void emit({
-        type: "tool_execution_end",
-        toolCallId: call.id,
-        toolName: call.name,
-        result,
-        isError,
-        durationMs: outcome?.durationMs,
-      });
+      trajectory?.toolEnd(call.id, result, isError, outcome?.durationMs);
       messages.push({
         role: "toolResult",
         toolCallId: call.id,
@@ -227,5 +227,15 @@ export function installTools(
     },
     { global: true },
   );
-  return { admit, checkResult };
+  return {
+    admit,
+    checkResult,
+    get tools() {
+      return tools;
+    },
+    disable() {
+      tools = [];
+      for (const dispose of unregister) dispose();
+    },
+  };
 }
