@@ -87,7 +87,7 @@
 
 ## 会话与上下文
 
-- [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。
+- [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。省略编号或从前一天的会话接话时，[ChatRuns](../../cloudflare/src/chatRuns.ts) 在读取当天历史前占用当天会话，已有请求生成时返回 409。JSON 和流式发送在结束时释放同一编号，见[并发测试](../../cloudflare/test/chat-runs.test.mjs)。
 - [定时聊天](scheduled-tasks.md#定时聊天)同样调用 `sendAiChatMessage`。新会话以任务名称为标题，用户消息保留任务说明原文。点「打开聊天」重新读取会话，使用 `MessageScroller` 定位到选中轮次的任务说明和回复，后续可直接发消息。
 - `includeContext` 控制这一轮能否使用内置的计划和戒烟记录。多云还会单独读取[手写记忆和已保存的多云日记](diary.md)。跨天后从新的会话读取聊天历史。
 - [loadChatContext](../../cloudflare/src/chatCompaction.ts) 按 D1 行号分页读取摘要边界后的全部历史，再应用角色过滤。普通聊天、多云和定时聊天共用 D1 的原文、摘要与进度。用同一模型最近一次实际上报的上下文用量加后续内容估算本次输入。没有统计时，合计指令、工具、旧摘要、未压缩历史和本轮输入。
@@ -365,7 +365,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 ## 回复何时生效
 
-1. [聊天接口](../../cloudflare/src/routes/chat.ts)中直接发送的 `/send` 默认返回 JSON。普通聊天页使用下文的后台任务。客户端同时指定 JSON 和 NDJSON 时，按 `Accept` 的权重选择，忽略权重为零的项。只有选中的 `application/x-ndjson` 带有 `trajectory=1` 时才推送轨迹事件。请求 NDJSON 时，[streamAiChatSend](../../cloudflare/src/routes/chat.ts) 在首个事件前保留 HTTP 错误。开始传输后，前端 `readChatStream` 逐段显示 `delta`，收到 `done` 才确认成功，收到 `error` 或提前断流则报错。Worker 对每条模型消息只补发尚未推送的结尾。工具调用前的开场白不能代替最终答案，最后一条回复为空时返回 `ai_empty`，本轮消息和摘要进度都不写入。
+1. [聊天接口](../../cloudflare/src/routes/chat.ts)中直接发送的 `/send` 默认返回 JSON。普通聊天页使用下文的后台任务。客户端同时指定 JSON 和 NDJSON 时，按 `Accept` 的权重选择，忽略权重为零的项。只有选中的 `application/x-ndjson` 带有 `trajectory=1` 时才推送轨迹事件。请求 NDJSON 时，[streamAiChatSend](../../cloudflare/src/chatDirect.ts) 在首个事件前保留 HTTP 错误。开始传输后，前端 `readChatStream` 逐段显示 `delta`，收到 `done` 才确认成功，收到 `error` 或提前断流则报错。Worker 对每条模型消息只补发尚未推送的结尾。工具调用前的开场白不能代替最终答案，最后一条回复为空时返回 `ai_empty`，本轮消息和摘要进度都不写入。
 2. 生成成功后，Worker 批量写入会话、适用的摘要进度和本轮消息。若有主动开场，连同开场一起保存。传入的 `requestId` 作为回复 ID，避免重试重复写入。已保存的多云开场可由 `completedOpening` 取回。
 3. 聊天页停止生成时，`cancelAiChatSend` 用请求 ID 记录取消。取消先完成则迟到回复不能写入。回复已保存时取消接口返回 409，前端保留已完成的发送结果。
 
