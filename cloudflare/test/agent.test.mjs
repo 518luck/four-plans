@@ -409,6 +409,35 @@ test("Watchdog blocks equivalent calls in a batch and across steps, resetting on
   assert.equal(count, 2);
 });
 
+test("仍可见的技能页、同批请求和成功执行的脚本不能重复调用", async () => {
+  const calls = [];
+  const read = () => fauxToolCall("load_skill", { name: "office-pptx" });
+  const run = () => fauxToolCall("run_skill", { outputs: ["示例.pptx"] });
+  const { provider, requests } = scriptedModel(
+    fauxAssistantMessage([read(), read()], { stopReason: "toolUse" }),
+    fauxAssistantMessage([read(), run()], { stopReason: "toolUse" }),
+    fauxAssistantMessage(run(), { stopReason: "toolUse" }),
+    fauxAssistantMessage("完成"),
+  );
+  const tools = ["load_skill", "run_skill"].map((name) => ({
+    ...lookup,
+    name,
+    execute() {
+      calls.push(name);
+      return lookup.execute();
+    },
+  }));
+  await runAgent({ ...provider, tools, prompt: "生成演示文稿" });
+  assert.deepEqual(calls, ["load_skill", "run_skill"]);
+  assert.deepEqual(
+    requests
+      .at(-1)
+      .messages.filter((m) => m.role === "tool")
+      .map((m) => m.isError),
+    [false, true, true, false, true],
+  );
+});
+
 test("Watchdog allows one failure retry or fresh lookup, and never dispatches a third identical request", async () => {
   for (const first of ["throw", "error", "same", "changed"]) {
     let calls = 0;
@@ -635,6 +664,44 @@ for (const reason of ["stop", "length"])
     assert.equal(result.text, "完成");
     assert.equal(result.usage.length, 2);
   });
+
+test("工具结果挤出旧历史后，下一步不再按被移除的内容扣减输出额度", async () => {
+  const call = fauxAssistantMessage(fauxToolCall("lookup", {}), {
+    stopReason: "toolUse",
+  });
+  call.usage = { ...call.usage, input: 5590, output: 10, totalTokens: 5600 };
+  const { provider, requests } = scriptedModel(
+    call,
+    fauxAssistantMessage("完成"),
+  );
+  const tool = {
+    ...lookup,
+    execute: async () => ({ content: [fauxText("新".repeat(1700))] }),
+  };
+  const budgets = [];
+  await withExtensions(
+    [() => ({ tools: [tool] })],
+    { prompt: "查询", inputBudget: 7000 },
+    (ext) =>
+      runAgent({
+        ...provider,
+        ...ext.prepare([
+          { role: "user", content: "旧".repeat(5500) },
+          { role: "assistant", content: "知道了" },
+        ]),
+        stream(model, context) {
+          budgets.push(model.maxTokens);
+          return provider.stream(model, context);
+        },
+      }),
+  );
+  assert.equal(requests[0].messages.length, 3);
+  assert.deepEqual(
+    requests[1].messages.map((m) => m.role),
+    ["user", "assistant", "tool"],
+  );
+  assert.equal(budgets[1], modelRoute.maxTokens);
+});
 
 test("工具执行后应急压缩会按新历史重新计算输出额度", async () => {
   const call = fauxAssistantMessage(fauxToolCall("lookup", {}), {

@@ -140,11 +140,11 @@
 
 扩展按需返回 `system`、`context`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。`system` 是必要指令，`context` 的 `text` 会按剩余空间裁剪，再用 JSON 引用并附上 `instruction`。`transformHistory` 接收和返回 `{ history, summary }`，同时用于压缩和生成回复。只有该来源至少一个工具进入请求时才附带一次对应说明。溢出重试固定首次准入的工具集合，根据这个集合重算提示和历史预算。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
 
-普通聊天和技能执行优先使用供应商声明的 `maxOutputTokens`，缺失时从[DSH 适配器的同源模型目录](../../cloudflare/src/modelWindows.ts)读取 `maxTokens`。两者都未知时才采用保守预算。主请求给回复预留的输入空间最多为压缩预留量，避免大输出上限挤掉历史。[每次模型调用](../../cloudflare/src/agent/loop.ts)都按当前上下文和 4,096 Token 余量缩减输出，工具返回后重新计算，轨迹记录最终请求值。窗口不超过 4,096 Token 时，固定安全余量会占满窗口，沿用小窗口四分之一的预留量。思考、脚本和回答共享本次输出额度。参见[模型上限测试](../../cloudflare/test/ai-chat.test.mjs)与[工具多轮测试](../../cloudflare/test/skill-execution.test.mjs)。
+普通聊天和技能执行优先使用供应商声明的 `maxOutputTokens`，缺失时从[DSH 适配器的同源模型目录](../../cloudflare/src/modelWindows.ts)读取 `maxTokens`。两者都未知时才采用保守预算。主请求给回复预留的输入空间最多为压缩预留量，避免大输出上限挤掉历史。[每次模型调用](../../cloudflare/src/agent/loop.ts)都按当前上下文和 4,096 Token 余量缩减输出，工具返回后重新计算，轨迹记录最终请求值。只有保留原输入时才沿用上一步的用量。移除旧对话、缩短可选上下文或收起技能页后，按当前请求重新估算，见[循环测试](../../cloudflare/test/agent.test.mjs)。窗口不超过 4,096 Token 时，固定安全余量会占满窗口，沿用小窗口四分之一的预留量。思考、脚本和回答共享本次输出额度。参见[模型上限测试](../../cloudflare/test/ai-chat.test.mjs)与[工具多轮测试](../../cloudflare/test/skill-execution.test.mjs)。
 
 [工具注册](../../cloudflare/src/agent/tools.ts)将本轮通过权限及预算检查的工具按 Agent 作用域注册到 DSH。官方 ToolsService 调度批次、处理取消和按调用顺序写入结果。批次包含串行工具时整批串行。DSH 直接执行所注册工具的回调。执行前由 `@cfworker/json-schema` 校验参数，支持文件名正则、长度和数组去重。参数有效后执行重复调用检查，并记录进度、错误和耗时。工具结果的完整内容只在当前请求链中参与下一步推理。每条消息的串行、并行调用均不设固定总次数。未知工具和参数校验失败在 DSH 结果事件中按工具名和参数计数，同一步的相同错误只算一次。第三次重复时，只有整批调用都要求停止才结束本轮。有工具时，[供应商流](../../cloudflare/src/chatStreams.ts)保持 `toolChoice: "auto"`。[模型请求](../../cloudflare/src/chatModel.ts)和工具执行共用用户取消信号。工具轮默认限时 45 秒，提供 `run_skill` 时为模型编写脚本、运行和修正多种文件合计预留 8 分钟，单次容器仍限 90 秒。达到输出上限且未生成正文时，提示降低思考强度或拆分请求。[网页](../../web/src/api.ts)在普通聊天中按[沙盒时限](../../shared/contracts.ts)额外预留 10 秒给标题生成和保存，多云维持 55 秒。各工具的权限和写入限制独立生效。
 
-[Watchdog](../../cloudflare/src/agent/tools.ts) 在工具执行前按工具名和已校验参数去重。对象键递归排序，数组顺序保留。同批并行和溢出恢复共用本轮记录。同批相同调用只执行一次。后续步骤允许失败重试，read_plans、read_history、read_quit_summary 还可复查成功结果。复查内容完全相同则提示沿用上次结果，有变化则返回新内容。相同调用累计最多执行两次。下一条用户消息清空去重记录。
+[Watchdog](../../cloudflare/src/agent/tools.ts) 在工具执行前按工具名和已校验参数去重。对象键递归排序，数组顺序保留。同批并行和溢出恢复共用本轮记录。同批相同调用只执行一次。后续步骤允许失败重试，read_plans、read_history、read_quit_summary 还可复查成功结果。复查内容完全相同则提示沿用上次结果，有变化则返回新内容。若上次读取的 `load_skill` 文本已从模型输入中收起，允许用原参数重读一次，返回完整页面。仍可见的文本、图片和成功执行的脚本不适用。相同调用累计最多执行两次。下一条用户消息清空去重记录。
 
 首次跨批拦截会提醒模型沿用已有结果或调整参数。同一请求再次被拦截时，`beforeToolCall` 返回 `terminate` 标记。`checkResult` 要求所有结果都有该标记才停止。混合批次中的新请求照常执行。因重复而终止时返回错误，不把开场白当成最终回复保存。见[并行与混合批次](../../cloudflare/test/agent.test.mjs)、[连续读取附件](../../cloudflare/test/chat-attachments.test.mjs)和[重复调用与落库](../../cloudflare/test/chat-tools.test.mjs)。
 

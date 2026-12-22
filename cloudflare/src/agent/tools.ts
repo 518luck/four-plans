@@ -26,7 +26,7 @@ export function checkToolNames(tools: AgentTool[], names = new Set<string>()) {
   }
 }
 
-function watchdog(refreshableTools: string[]) {
+function watchdog(refreshableTools: string[], input: () => TurnMessage[]) {
   // Shared by parallel calls and overflow recovery, reset on the next user turn.
   const attempts = new Map<
     string,
@@ -36,6 +36,7 @@ function watchdog(refreshableTools: string[]) {
       failed: boolean;
       warned?: boolean;
       result?: string;
+      skillPage?: string;
     }
   >();
   return {
@@ -45,11 +46,23 @@ function watchdog(refreshableTools: string[]) {
     ) => {
       const key = callKey(toolCall.name, toolCall.arguments);
       const prior = attempts.get(key);
+      // The durable tool log can still contain pages missing from the model request.
+      const page = prior?.skillPage;
+      const reread =
+        page !== undefined &&
+        !input().some(
+          (m) =>
+            m.role === "tool" &&
+            m.toolName === "load_skill" &&
+            m.content.some((b) => b.type === "text" && b.text === page),
+        );
       if (
         prior &&
         (prior.batch === assistantMessage ||
           prior.count >= 2 ||
-          (!prior.failed && !refreshableTools.includes(toolCall.name)))
+          (!prior.failed &&
+            !reread &&
+            !refreshableTools.includes(toolCall.name)))
       ) {
         // Give the model a chance to correct a repeat across turns. Stop
         // only if every call in a batch asks to terminate.
@@ -73,7 +86,10 @@ function watchdog(refreshableTools: string[]) {
       const attempt = attempts.get(callKey(toolCall.name, toolCall.arguments));
       if (!attempt) return;
       attempt.failed = !!result.isError;
-      if (result.isError || !refreshableTools.includes(toolCall.name)) return;
+      if (result.isError) return;
+      if (toolCall.name === "load_skill" && result.content[0]?.type === "text")
+        attempt.skillPage = result.content[0].text;
+      if (!refreshableTools.includes(toolCall.name)) return;
       const text = JSON.stringify(result.content);
       if (attempt.result === text)
         return {
@@ -98,8 +114,9 @@ export function installTools(
   messages: TurnMessage[],
   trajectory: ChatTrajectory | undefined,
   replyText: () => string,
+  input: () => TurnMessage[],
 ) {
-  const hooks = watchdog(refreshable);
+  const hooks = watchdog(refreshable, input);
   // Unknown tools fail in DSH. Invalid arguments fail before execution.
   // Count those results once per model step, separately from actual execution.
   const validated = new Set<string>();

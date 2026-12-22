@@ -156,6 +156,7 @@ export async function runAgent({
       messages,
       trajectory,
       () => completed,
+      () => context.messages,
     );
     agent.ctx.on(
       "agent/request",
@@ -179,7 +180,11 @@ export async function runAgent({
             })),
           };
           const { contextWindow, maxTokens: limit } = model;
-          inputTokens = contextTokens(context, lastUsage);
+          // Usage from the previous step includes any history or skill pages just removed.
+          inputTokens = contextTokens(
+            context,
+            current === input ? lastUsage : 0,
+          );
           // The provider applies its own margin. Small windows reserve a quarter for output.
           maxTokens =
             contextWindow > 0 && contextWindow <= 4096
