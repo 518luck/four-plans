@@ -394,8 +394,9 @@ function LlmProviderForm({
       >
         <div className="llm-provider-details">
           <Label>
-            名称
+            <span className="sr-only">名称</span>
             <Input
+              aria-label="名称"
               value={draft.name}
               placeholder="为供应商命名"
               onChange={(event) => edit({ name: event.target.value })}
