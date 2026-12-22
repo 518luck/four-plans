@@ -18,7 +18,7 @@ import {
 } from "../api";
 import {
   followRun,
-  sessionRun,
+  restoreChatRun,
   startRun,
   stopRun,
   markSeen,
@@ -35,12 +35,39 @@ export function useSideChats(parent: string, dock: ChatDock) {
   const [drafts] = useState(() =>
     createSnapshotStore<Record<string, string>>({}),
   );
+  // A tab owns its subscription. The page owns a send until admission.
+  const [admissions] = useState(
+    () =>
+      new Map<
+        string,
+        {
+          requestId: string;
+          draft: string;
+          controller: AbortController;
+          pending?: ReturnType<typeof startRun>;
+        }
+      >(),
+  );
+  useEffect(
+    () => () => {
+      for (const entry of admissions.values()) entry.controller.abort();
+      admissions.clear();
+    },
+    [admissions],
+  );
   const [items, set] = useState<SideChat[]>([]);
   const [error, fail] = useState("");
   const [busy, working] = useState(false);
   const version = useRef(0);
+  const current = useRef<typeof dock.store | null>(dock.store);
+  useLayoutEffect(() => {
+    current.current = dock.store;
+    return () => {
+      current.current = null;
+    };
+  }, [dock.store]);
   const refresh = useCallback(async () => {
-    if (!parent) return;
+    if (!parent || current.current !== dock.store) return;
     const n = ++version.current;
     try {
       const list = await request<SideChat[]>(path);
@@ -51,7 +78,7 @@ export function useSideChats(parent: string, dock: ChatDock) {
     } catch (e) {
       if (n === version.current) fail((e as Error).message);
     }
-  }, [path, parent]);
+  }, [path, parent, dock.store]);
   useLayoutEffect(() => {
     set([]);
     fail("");
@@ -61,18 +88,23 @@ export function useSideChats(parent: string, dock: ChatDock) {
       version.current++;
     };
   }, [refresh]);
-  const running = items.some((s) => s.state === "running");
+  const [following] = useState(() => new Map<string, AbortSignal>());
   useEffect(() => {
+    const running = items.filter((s) => s.state === "running").map((s) => s.id);
     function update() {
       if (!document.hidden) void refresh();
     }
-    const timer = running ? window.setInterval(update, 4500) : undefined;
+    const timer = running.length
+      ? window.setInterval(() => {
+          if (running.some((id) => !following.has(id))) update();
+        }, 4500)
+      : undefined;
     document.addEventListener("visibilitychange", update);
     return () => {
       clearInterval(timer);
       document.removeEventListener("visibilitychange", update);
     };
-  }, [running, refresh]);
+  }, [items, following, refresh]);
   const open = (s: SideChat) => dock.open("side", s.title, s.id);
   const create = async (messageId?: string) => {
     if (!parent || busy) return;
@@ -95,17 +127,12 @@ export function useSideChats(parent: string, dock: ChatDock) {
       if (current.current === here) working(false);
     }
   };
-  const current = useRef<typeof dock.store | null>(dock.store);
-  useLayoutEffect(() => {
-    current.current = dock.store;
-    return () => {
-      current.current = null;
-    };
-  }, [dock.store]);
   async function remove(side: SideChat) {
     if (!window.confirm("删除这段侧边聊天及其文件？主会话会保留。")) return;
     try {
       await deleteAiChatSession(side.id);
+      admissions.get(side.id)?.controller.abort();
+      admissions.delete(side.id);
       drafts.update((values) => {
         delete values[side.id];
       });
@@ -119,19 +146,28 @@ export function useSideChats(parent: string, dock: ChatDock) {
       fail((e as Error).message);
     }
   }
-  return { create, items, busy, open, remove, refresh, error, drafts };
+  return {
+    create,
+    items,
+    busy,
+    open,
+    remove,
+    refresh,
+    error,
+    drafts,
+    admissions,
+    following,
+  };
 }
 export type Sides = ReturnType<typeof useSideChats>;
 export function SideThread({
   side,
-  drafts,
-  refresh,
+  sides: { drafts, admissions, refresh, following },
   locate,
   onReloadBoard,
 }: {
   side: SideChat;
-  drafts: Sides["drafts"];
-  refresh: Sides["refresh"];
+  sides: Pick<Sides, "drafts" | "admissions" | "refresh" | "following">;
   locate: () => void;
   onReloadBoard: () => void;
 }) {
@@ -146,6 +182,12 @@ export function SideThread({
       if (text) values[id] = text;
       else delete values[id];
     });
+  }
+  function accepted(requestId: string) {
+    const entry = admissions.get(id);
+    if (entry?.requestId !== requestId) return;
+    admissions.delete(id);
+    if (drafts.getSnapshot()[id] === entry.draft) write("");
   }
   const [pending, show] = useState<{
     question: string;
@@ -189,6 +231,7 @@ export function SideThread({
     reconnect(false);
     activity("");
     show({ question, answer: "", id: run });
+    following.set(id, signal);
     const end = await followRun(
       run,
       signal,
@@ -202,19 +245,25 @@ export function SideThread({
           );
       },
       reconnect,
-    );
+    ).finally(() => {
+      if (following.get(id) === signal) following.delete(id);
+    });
     signal.throwIfAborted();
     if (end.type === "partial") {
       const p = end.progress;
       show({ question, answer: p.reply ?? "", id: run });
       fail(p.state === "interrupted" ? "已停止生成" : p.error || "生成失败");
     } else {
-      if (
-        end.type === "done" &&
-        (end.result.createdPlanId || end.result.createdPlanTagId)
-      )
-        onReloadBoard();
-      await history(signal);
+      if (end.type === "done") {
+        const {
+          userMessage,
+          assistantMessage,
+          createdPlanId,
+          createdPlanTagId,
+        } = end.result;
+        if (createdPlanId || createdPlanTagId) onReloadBoard();
+        set((messages) => [...messages, userMessage, assistantMessage]);
+      } else await history(signal);
       if (!signal.aborted) show(null);
     }
     if (!signal.aborted) {
@@ -230,14 +279,30 @@ export function SideThread({
       load(true);
       fail("");
       show(null);
-      const run = await sessionRun(id);
-      await history(signal);
+      const admission = admissions.get(id);
+      const failure = await admission?.pending?.then(
+        () => undefined,
+        (error: Error) => error,
+      );
+      signal.throwIfAborted();
+      const { job: run, loaded, follow: resume } = await restoreChatRun(id);
       if (signal.aborted) return;
+      set(loaded.messages.slice(side.inherited));
       load(false);
-      if (run?.state === "running") {
+      if (
+        admission &&
+        (run?.id === admission.requestId ||
+          loaded.messages.some((m) => m.id === admission.requestId))
+      )
+        accepted(admission.requestId);
+      else if (failure) fail(failure.message);
+      if (run && resume) {
         work(true);
         await follow(run.id, run.content, signal);
-      } else if (run && run.state !== "complete") {
+      } else if (
+        run &&
+        (run.state === "failed" || run.state === "interrupted")
+      ) {
         show({ question: run.content, answer: run.reply, id: run.id });
         fail(run.error || "生成已中断");
       }
@@ -257,25 +322,42 @@ export function SideThread({
   async function submit() {
     const signal = lifetime.current?.signal;
     const question = draft.trim();
-    if (!signal || signal.aborted || !question || busy || saving || loading)
+    if (
+      !signal ||
+      signal.aborted ||
+      !question ||
+      busy ||
+      saving ||
+      loading ||
+      admissions.get(id)?.pending
+    )
       return;
     atEnd.current = true;
     show(null);
     work(true);
     fail("");
-    const requestId = crypto.randomUUID().replaceAll("-", "");
+    const previous = admissions.get(id);
+    const requestId =
+      previous?.draft === draft
+        ? previous.requestId
+        : crypto.randomUUID().replaceAll("-", "");
+    const controller = new AbortController();
+    const pending = startRun(
+      { space: "chat", sessionId: id, requestId, content: question },
+      controller.signal,
+    );
+    admissions.set(id, { draft, requestId, controller, pending });
     try {
-      const job = await startRun(
-        { space: "chat", sessionId: id, requestId, content: question },
-        signal,
-      );
-      signal.throwIfAborted();
-      if (drafts.getSnapshot()[id] === draft) write("");
+      const job = await pending;
+      accepted(job.id);
       void refresh();
+      signal.throwIfAborted();
       await follow(job.id, question, signal);
     } catch (e) {
       if (!signal.aborted) fail((e as Error).message);
     } finally {
+      const entry = admissions.get(id);
+      if (entry?.pending === pending) delete entry.pending;
       if (!signal.aborted) work(false);
     }
   }

@@ -16,7 +16,7 @@ import { SessionDatabase } from "./persistence";
 // only for the duration of the operation, including the final live drain.
 export async function createSessionHost(
   storage: DurableObjectStorage,
-  database?: D1Database,
+  database: D1Database,
 ) {
   const ctx = new Context();
   try {

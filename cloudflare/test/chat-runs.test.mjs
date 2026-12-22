@@ -1291,3 +1291,42 @@ test("主会话与原生侧聊并行，重复提交复用同一任务，停止�
   );
   assert.equal(calls(), 3);
 });
+
+test("混合历史侧聊完整继承 D1 上下文，指定模型仍只可讨论", async (t) => {
+  const seen = [];
+  const { f, calls } = await setup(t, {
+    respond: (body, n) => {
+      seen.push(body);
+      return completion("回复" + n, body);
+    },
+  });
+  const {
+    session: { id },
+  } = await json(f, "POST", "/api/chat/send", start(a));
+  await json(f, "POST", runs, start(b, id));
+  await frames(f, b);
+  const side = await json(f, "POST", sessions + "/" + id + "/branches", {});
+  assert.equal(side.inherited, 4);
+  assert.equal(
+    (await f.send("POST", "/api/chat/send", start("e".repeat(32), side.id)))
+      .status,
+    409,
+  );
+  const c = "c".repeat(32);
+  await json(f, "POST", runs, {
+    requestId: c,
+    sessionId: side.id,
+    space: "chat",
+    content: "继续讨论",
+  });
+  await frames(f, c);
+  const d = "d".repeat(32);
+  await json(f, "POST", runs, start(d, side.id));
+  await frames(f, d);
+  assert.equal(calls(), 4);
+  for (const body of seen.slice(2)) {
+    assert.match(JSON.stringify(body.messages), /问题a.*回复1.*问题b.*回复2/);
+    assert.equal(body.tools?.length ?? 0, 0);
+  }
+  assert.match(JSON.stringify(seen[3].messages), /继续讨论.*回复3/);
+});

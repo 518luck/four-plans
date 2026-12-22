@@ -36,7 +36,12 @@ import { randomToken } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mjs";
 import { bad, boolean, HttpError, text } from "./domain";
-import { requireLlmProvider } from "./llm";
+import {
+  loadLlmProviders,
+  requireLlmProvider,
+  selectLlmProvider,
+  type StoredLlmProvider,
+} from "./llm";
 import { readChatMessage, turnUsage, type ChatMessageRow } from "./chatUsage";
 import { generateChatTitle } from "./chatTitle";
 import { listChatTools } from "./chatTools";
@@ -303,12 +308,17 @@ export async function sendAiChatMessage(
     | {
         sessionToken: string;
         sandbox?: Env["SKILL_SANDBOX"];
+        side?: boolean;
         onStart?: (
           session: AiChatSessionSummary,
-          content: string,
-          prompt: string,
-          files: PendingFile[],
-          settings: Awaited<ReturnType<typeof loadMascotSettings>>,
+          turn: {
+            content: string;
+            prompt: string;
+            files: PendingFile[];
+            settings: Awaited<ReturnType<typeof loadMascotSettings>>;
+            providers: StoredLlmProvider[];
+            discussionOnly: boolean;
+          },
         ) => Promise<PiTurn | NativeDiscussion | undefined>;
       }
     | { scheduledTask: string },
@@ -393,10 +403,13 @@ export async function sendAiChatMessage(
   const allowCreate =
     space === "mascot" ? options.includeContext !== false : includeContext;
   const newChat = !current && space === "chat" && "sessionToken" in source;
-  const [provider, tools] = await Promise.all([
-    requireLlmProvider(db, { providerId, model }),
-    listChatTools(db),
+  const discussionOnly =
+    "side" in source && !!source.side && !includeContext && !files.length;
+  const [providers, tools] = await Promise.all([
+    loadLlmProviders(db),
+    discussionOnly ? [] : listChatTools(db),
   ]);
+  const provider = selectLlmProvider(providers, { providerId, model });
   const replyId = requestId ?? randomToken(12);
   const trace =
     space === "chat"
@@ -431,7 +444,15 @@ export async function sendAiChatMessage(
   let turn: PiTurn | NativeDiscussion | undefined;
   if (start) {
     if (space !== "chat") bad("只有普通聊天支持后台生成");
-    if (current) turn = await start(current, content, prompt, files, settings);
+    const input = {
+      content,
+      prompt,
+      files,
+      settings,
+      providers,
+      discussionOnly,
+    };
+    if (current) turn = await start(current, input);
     else {
       const row = await db
         .prepare(
@@ -451,7 +472,7 @@ export async function sendAiChatMessage(
         )
         .first<SessionRow>();
       if (!row) return missingSession();
-      turn = await start(sessionSummary(row), content, prompt, files, settings);
+      turn = await start(sessionSummary(row), input);
     }
     if (!turn || !("native" in turn)) chatModel.attachTurn(turn);
   }
@@ -461,7 +482,7 @@ export async function sendAiChatMessage(
     "sessionToken" in source && includeContext ? {} : undefined;
   const artifacts: Artifact[] = [];
   const extensions = chatExtensions(db, {
-    discussionOnly: !!turn && "native" in turn,
+    discussionOnly,
     skillExecution: sandbox ? { sandbox, artifacts } : undefined,
     boardTurn,
     onCreatePlan:

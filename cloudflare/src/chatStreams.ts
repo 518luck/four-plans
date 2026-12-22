@@ -19,6 +19,7 @@ import {
 import { assistantMessage, type TextMessage } from "./agent/loop";
 import { HttpError } from "./domain";
 import {
+  openAiCompatibility,
   normalizeAdviceEndpoint,
   requestLlmMessages,
   type StoredLlmProvider,
@@ -216,18 +217,7 @@ export function createChatStreams(
         api: "openai-completions",
         reasoning:
           deepSeek || Boolean(effort && effort !== "none") || reasoningModel,
-        compat: {
-          maxTokensField: reasoningModel
-            ? "max_completion_tokens"
-            : "max_tokens",
-          supportsDeveloperRole: reasoningModel,
-          supportsStore: false,
-          supportsUsageInStreaming: true,
-          ...(deepSeek && {
-            thinkingFormat: "deepseek",
-            requiresReasoningContentOnAssistantMessages: true,
-          }),
-        },
+        compat: openAiCompatibility(modelId),
       },
       context,
       {

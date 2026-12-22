@@ -5,15 +5,24 @@ import type {
 import { AI_CHAT_SANDBOX_TIMEOUT_MS } from "../../shared/contracts.ts";
 import type { ChatRun, ChatProgress, RunEvent } from "../../shared/chatRuns";
 import type { TraceFrame } from "../../shared/trajectory";
-import { ApiError, request, readChatEvents } from "./api.ts";
+import { ApiError, getAiChatSession, request, readChatEvents } from "./api.ts";
 
 const base = "/api/chat/runs";
 export type ChatInput = AiChatSendInput & { requestId: string };
 export const listRuns = () => request<ChatRun[]>(base);
-export const sessionRun = (id: string) =>
+const sessionRun = (id: string) =>
   request<(ChatProgress & { prior: ChatProgress[] }) | null>(
     base + "?session=" + encodeURIComponent(id),
   );
+// A reply can commit between the status and history reads.
+export async function restoreChatRun(id: string) {
+  const job = await sessionRun(id);
+  const loaded = await getAiChatSession(id);
+  const follow =
+    job?.state === "running" &&
+    !loaded.messages.some((message) => message.id === job.id);
+  return { job, loaded, follow };
+}
 export const readRun = (id: string) => request<ChatProgress>(base + "/" + id);
 export const stopRun = (id: string) =>
   request<void>(base + "/" + id, { method: "DELETE" });

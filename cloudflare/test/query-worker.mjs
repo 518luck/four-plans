@@ -68,6 +68,7 @@ export class ChatRuns extends Coordinator {
     }
     if (url.pathname === "/llm") {
       const host = await this.sessions();
+      await host.refreshProviders();
       const { ctx } = host;
       const { provider, model, action, reasoningEffort, tools } =
         await request.json();

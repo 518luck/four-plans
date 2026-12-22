@@ -19,19 +19,18 @@ type Cut = {
 // fork operation at the D1 cut, leaving the child cold until its first send.
 async function forkLog(ctx: Context, parent: string, child: string, cut: Cut) {
   const sessionId = SessionId(parent);
-  if (!cut.reply || !(await ctx.sessionPersistence.stat(sessionId)))
-    return false;
+  if (!cut.reply || !(await ctx.sessionPersistence.stat(sessionId))) return;
   using source = await ctx.sessionQuery.observeSession(sessionId);
   const events = source.events;
   const start = events.findIndex(
     (e) => e.type === "user/message" && e.data.id === cut.reply,
   );
-  if (start < 0) return false;
+  if (start < 0) return;
   const end =
     cut.role === "user"
       ? start
       : events.findIndex((e, i) => i > start && e.type === "turn/end");
-  if (end < 0) return false;
+  if (end < 0) return;
   const id = SessionId(child);
   const data = await source.data.fork(id, {
     at: events[end].seq,
@@ -47,7 +46,6 @@ async function forkLog(ctx: Context, parent: string, child: string, cut: Cut) {
       await workspace.attachSession(id);
       break;
     }
-  return true;
 }
 
 export class Branches {

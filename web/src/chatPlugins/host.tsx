@@ -30,8 +30,15 @@ export interface ChatSlotProps {
   overview?: import("../chatDock/Summary").Overview;
   summary?: ReactNode;
   messages: readonly AiChatMessage[];
-  files: Pick<ReturnType<typeof useChatFiles>, "panel" | "editing" | "show">;
+  files: Pick<
+    ReturnType<typeof useChatFiles>,
+    "renderFile" | "editing" | "show"
+  >;
 }
+
+export type TabProps = ChatSlotProps & {
+  tab: import("@deepseek-ai/dsh-client-ui-dockkit/client").TabRecord;
+};
 
 type ChatSlot = { kind: "list"; scope: "session"; owner: ChatSlotProps };
 
@@ -39,6 +46,7 @@ declare module "@deepseek-ai/dsh-client-ui-slots/client" {
   interface SlotMap {
     "chat.toolbar": ChatSlot;
     "chat.panels": ChatSlot;
+    "chat.tab": ChatSlot & { owner: TabProps };
     "chat.summary": ChatSlot;
   }
   interface SlotScopeTargetMap {
@@ -109,6 +117,8 @@ export function createChatHost() {
     ChatFrame,
   );
 
+  // Only visible consumers need a second, full DSH event subscription.
+  const observing = createSnapshotStore(false);
   function openSession(sessionId: string) {
     const fiber = ctx.plugin({
       name: "chat-session",
@@ -134,23 +144,41 @@ export function createChatHost() {
         owner.inject(["sessions"], (scope) => {
           const { sessions } = scope;
           let reference: SessionReference | undefined;
-          function connect() {
-            if (!sessions.list.getSnapshot().byId[id]) return;
-            off();
-            reference = sessions.retain(id, { source: "chatPage" });
+          let off: (() => void) | undefined;
+          function sync() {
+            const enabled = observing.getSnapshot();
+            if (
+              enabled &&
+              !reference &&
+              !sessions.list.getSnapshot().byId[id]
+            ) {
+              off ??= sessions.list.subscribe(sync);
+              return;
+            }
+            // retain/release synchronously publish directory changes.
+            off?.();
+            off = undefined;
+            if (enabled === !!reference) return;
+            if (enabled)
+              reference = sessions.retain(id, { source: "chatPage" });
+            else {
+              reference?.release();
+              reference = undefined;
+            }
             const previous = binding;
             binding = {
               ...binding,
-              props: { sessionId, sessionBinding: reference.binding },
+              props: { sessionId, sessionBinding: reference?.binding },
             };
             if (current.getSnapshot() === previous) current.set(binding);
           }
-          const off = sessions.list.subscribe(connect);
+          const unwatch = observing.subscribe(sync);
           scope.effect(() => () => {
-            off();
+            unwatch();
+            off?.();
             reference?.release();
           });
-          connect();
+          sync();
         });
       },
     });
@@ -160,5 +188,11 @@ export function createChatHost() {
   }
 
   const root: ReactNode = slots.renderSlot("root", {});
-  return { ctx, root, openSession, dispose: () => ctx.fiber.dispose() };
+  return {
+    ctx,
+    root,
+    openSession,
+    observing,
+    dispose: () => ctx.fiber.dispose(),
+  };
 }

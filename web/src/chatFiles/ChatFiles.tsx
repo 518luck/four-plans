@@ -1,12 +1,5 @@
 import SelectField from "../SelectField";
-import {
-  lazy,
-  useMemo,
-  type ReactNode,
-  useState,
-  useEffect,
-  type MouseEvent,
-} from "react";
+import { lazy, useMemo, useState, useEffect, type MouseEvent } from "react";
 import { Download } from "lucide-react";
 import { buttonVariants } from "@/components/ui/button";
 import { ApiError, request } from "../api";
@@ -16,8 +9,8 @@ import { originalFile, replyFiles, type ChatArtifact } from "./artifacts";
 import type { AiChatMessage } from "../../../shared/contracts";
 import { loading, ViewerFailure } from "./Viewer";
 import "./files.css";
-import Panel from "../chatDock/Panel";
-import { useDock } from "../chatDock/dock";
+import type { ChatDock } from "../chatDock/dock";
+import type { TabRecord } from "@deepseek-ai/dsh-client-ui-dockkit/client";
 
 const viewers = {
   docx: lazy(() => import("./Word")),
@@ -27,6 +20,7 @@ const viewers = {
 };
 
 export function useChatFiles(
+  dock: ChatDock,
   sessionId: string,
   messages: AiChatMessage[],
   onUnauthorized: () => void,
@@ -41,10 +35,8 @@ export function useChatFiles(
       ),
     [sessionId, messages],
   );
-  const dock = useDock(sessionId);
   const [editor, setEditor] = useState("");
   const editing = !!editor;
-  const { layout } = dock.surface;
   const show = (file: ChatArtifact) => {
     if (!editing) dock.open("artifact", file.name, file.url);
   };
@@ -65,38 +57,25 @@ export function useChatFiles(
     event.preventDefault();
     show(file);
   }
-  const panel = (
-    resources: FileResources,
-    summary?: ReactNode,
-    side?: (id: string) => ReactNode,
-  ) =>
-    (layout.expanded || layout.floats.length > 0) && (
-      <Panel
-        dock={dock}
-        editing={editing}
-        renderTab={(tab) => {
-          if (tab.kind === "guide") return summary;
-          if (tab.kind === "side") return side?.(tab.contentId);
-          const active =
-            artifacts.find((file) => file.url === tab.contentId) ??
-            originals.find((file) => file.url === tab.contentId);
-          if (!active) return <p className="p-3">当前会话中找不到这个文件</p>;
-          return (
-            <div className="chat-files" aria-label="会话文件">
-              <FileContent
-                {...resources}
-                artifact={active}
-                locked={!!active.original || (editing && editor !== tab.id)}
-                editing={editor === tab.id}
-                setEditing={(value) => setEditor(value ? tab.id : "")}
-                onUnauthorized={onUnauthorized}
-              />
-            </div>
-          );
-        }}
-      />
+  function renderFile(resources: FileResources, tab: TabRecord) {
+    const active =
+      artifacts.find((file) => file.url === tab.contentId) ??
+      originals.find((file) => file.url === tab.contentId);
+    if (!active) return <p className="p-3">当前会话中找不到这个文件</p>;
+    return (
+      <div className="chat-files" aria-label="会话文件">
+        <FileContent
+          {...resources}
+          artifact={active}
+          locked={!!active.original || (editing && editor !== tab.id)}
+          editing={editor === tab.id}
+          setEditing={(value) => setEditor(value ? tab.id : "")}
+          onUnauthorized={onUnauthorized}
+        />
+      </div>
     );
-  return { onClick, panel, editing, dock, show };
+  }
+  return { onClick, renderFile, editing, show };
 }
 
 function FileContent({

@@ -19,6 +19,17 @@ async function recordModel(host, summary) {
 }
 function fixture(t) {
   const db = new DatabaseSync(":memory:");
+  // Mirror the D1 settings reads made by the production Agent host.
+  db.exec(
+    "CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)",
+  );
+  const DB = {
+    withSession: () => ({
+      prepare: (sql) => ({
+        first: async (column) => db.prepare(sql).get()?.[column] ?? null,
+      }),
+    }),
+  };
   const storage = {
     sql: {
       exec(sql, ...args) {
@@ -58,7 +69,7 @@ function fixture(t) {
     db,
     async restart() {
       await host?.dispose();
-      host = await new ChatRuns({ storage }, {}).sessions();
+      host = await new ChatRuns({ storage }, { DB }).sessions();
       return host;
     },
   };
@@ -701,7 +712,13 @@ test("DSH 图片保留 JPEG 原件，缩小后仍满足模型请求限制", asyn
 });
 
 test("DSH Agent 注册与释放、默认模型动态更新、会话选择优先并可恢复", async (t) => {
-  const host = await fixture(t).restart();
+  const f = fixture(t);
+  f.db
+    .prepare(
+      "INSERT INTO settings VALUES ('mascot_chat_settings', ?, datetime('now'))",
+    )
+    .run(JSON.stringify({ providerId: "fixture", model: "initial" }));
+  const host = await f.restart();
   const { ctx } = host;
   const blank = { ...summary, providerId: "", model: "" };
   await assert.rejects(host.openSession(blank, AbortSignal.abort()));
@@ -711,6 +728,10 @@ test("DSH Agent 注册与释放、默认模型动态更新、会话选择优先�
   assert.equal(open.agent.status, "idle");
   await assert.rejects(host.openSession(blank));
   assert.equal(ctx.agents.get(summary.id), open.agent);
+  assert.deepEqual(open.model.current(), {
+    provider: "fixture",
+    model: "initial",
+  });
   host.refreshDefaults({ providerId: "fixture", model: "first" });
   assert.deepEqual(open.model.current(), {
     provider: "fixture",

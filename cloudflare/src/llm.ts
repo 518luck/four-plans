@@ -36,17 +36,38 @@ export async function loadLlmProviders(db: DB): Promise<StoredLlmProvider[]> {
   return value ? JSON.parse(value) : [];
 }
 
+export function openAiCompatibility(model: string) {
+  const reasoningModel = isOpenAiReasoningModel(model);
+  const deepSeek = model.startsWith("deepseek-");
+  return {
+    maxTokensField: reasoningModel ? "max_completion_tokens" : "max_tokens",
+    supportsDeveloperRole: reasoningModel,
+    supportsStore: false,
+    supportsUsageInStreaming: true,
+    ...(deepSeek && {
+      thinkingFormat: "deepseek" as const,
+      requiresReasoningContentOnAssistantMessages: true,
+    }),
+  } as const;
+}
+
 export async function requireLlmProvider(
   db: DB,
+  selection: { providerId: string; model: string },
+  kind: "text" | "speech" = "text",
+) {
+  return selectLlmProvider(await loadLlmProviders(db), selection, kind);
+}
+
+export function selectLlmProvider(
+  providers: StoredLlmProvider[],
   { providerId, model }: { providerId: string; model: string },
   kind: "text" | "speech" = "text",
 ) {
   if (!providerId || !model) bad("请先选择一个已配置的模型");
   if (model.length > 256 || /[\s\p{Cc}]/u.test(model))
     bad("模型 ID 格式不正确");
-  const provider = (await loadLlmProviders(db)).find(
-    ({ id }) => id === providerId,
-  );
+  const provider = providers.find(({ id }) => id === providerId);
   if (!provider?.apiKey || !provider.baseUrl)
     throw new HttpError(400, "请选择已配置 API Key 的模型供应商");
   const entry = provider.models.find((option) => option.id === model);

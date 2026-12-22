@@ -1,7 +1,5 @@
-import { createElement } from "react";
-import { SideThread } from "../chatDock/SideChat";
 import type { Context } from "@deepseek-ai/cordis";
-import type { ChatSlotProps } from "../chatPlugins/host";
+import type { TabProps } from "../chatPlugins/host";
 import { createArtifactResources, type FileResources } from "./resources";
 
 export const filePlugin = {
@@ -11,25 +9,15 @@ export const filePlugin = {
     const { provider, saveArtifact } = createArtifactResources();
     ctx.effect(() => ctx.resources.register(provider));
     ctx.slots.register(
-      { name: "chat.panels", id: "files", order: 10 },
+      { name: "chat.tab", id: "files", order: 30 },
       ({
+        tab,
         files,
         useResource,
-        summary,
-        overview,
-      }: ChatSlotProps & Pick<FileResources, "useResource">) =>
-        files.panel({ useResource, saveArtifact }, summary, (id) => {
-          const side = overview?.sides.items.find((item) => item.id === id);
-          if (!overview || !side) return null;
-          return createElement(SideThread, {
-            key: id,
-            side,
-            drafts: overview.sides.drafts,
-            refresh: overview.sides.refresh,
-            onReloadBoard: overview.onReloadBoard,
-            locate: () => overview.locate(side.cut),
-          });
-        }),
+      }: TabProps & Pick<FileResources, "useResource">) =>
+        tab.kind === "artifact"
+          ? files.renderFile({ useResource, saveArtifact }, tab)
+          : null,
     );
   },
 };

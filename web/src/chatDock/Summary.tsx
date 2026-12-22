@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useState,
+  useRef,
   useSyncExternalStore,
   type ReactNode,
 } from "react";
@@ -32,7 +33,7 @@ import {
   PopoverTitle,
 } from "@/components/ui/popover";
 import type { Context } from "@deepseek-ai/cordis";
-import type { ChatSlotProps } from "../chatPlugins/host";
+import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
 import { overviewRun, type OverviewPage } from "../../../shared/chatOverview";
 import type { TraceStream } from "../trajectory/stream";
 import { visibleSummary, type ChatDock } from "./dock";
@@ -85,21 +86,15 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
   });
   const [error, fail] = useState(false);
   const [retry, refresh] = useState(0);
+  const cached = useRef(false);
+  const last = messages.at(-1)?.id;
   useEffect(() => {
-    if (!enabled) return;
+    cached.current = false;
+  }, [sessionId, retry, messages.length, last, active]);
+  useEffect(() => {
+    if (!enabled || cached.current) return;
     const controller = new AbortController();
-    if (messages.some((m) => m.attachments?.length))
-      void request<string[]>("/api/chat/sessions/" + sessionId + "/originals", {
-        signal: controller.signal,
-      })
-        .then((paths) => {
-          if (!controller.signal.aborted) available(paths);
-        })
-        .catch(() => {
-          if (!controller.signal.aborted) fail(true);
-        });
     async function load() {
-      fail(false);
       let cursor: string | null = null;
       const collected: OverviewPage = {
         runs: [],
@@ -119,14 +114,35 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
         collected.outputs.unshift(...page.outputs);
         cursor = page.nextCursor;
       } while (cursor);
-      setHistory(collected);
+      return collected;
     }
-    void load().catch(() => {
-      if (!controller.signal.aborted) fail(true);
+    fail(false);
+    const paths = messages.some((m) => m.attachments?.length)
+      ? request<string[]>("/api/chat/sessions/" + sessionId + "/originals", {
+          signal: controller.signal,
+        })
+      : [];
+    void Promise.allSettled([paths, load()]).then(([files, pages]) => {
+      if (controller.signal.aborted) return;
+      if (files.status === "fulfilled") available(files.value);
+      if (pages.status === "fulfilled" && pages.value) setHistory(pages.value);
+      cached.current =
+        files.status === "fulfilled" && pages.status === "fulfilled";
+      fail(!cached.current);
     });
     return () => controller.abort();
-  }, [sessionId, retry, messages.length, active, enabled]);
-  return { open, setOpen, visible, docked, history, originals, error, refresh };
+  }, [sessionId, retry, messages.length, last, active, enabled]);
+  return {
+    enabled,
+    open,
+    setOpen,
+    visible,
+    docked,
+    history,
+    originals,
+    error,
+    refresh,
+  };
 }
 
 const SummaryContext = createContext<ReturnType<typeof useSummary> | null>(
@@ -135,15 +151,22 @@ const SummaryContext = createContext<ReturnType<typeof useSummary> | null>(
 // A collapsed dock can still mount its selected tab alongside a floating file.
 const InSummaryPopover = createContext(false);
 export function SummaryScope({
+  observe,
   sessionId,
   view,
   children,
 }: {
   sessionId: string;
+  observe: (enabled: boolean) => void;
   view: ChatSlotProps;
   children: ReactNode;
 }) {
   const state = useSummary(sessionId, view);
+  useEffect(() => {
+    if (!state.enabled) return;
+    observe(true);
+    return () => observe(false);
+  }, [state.enabled, observe]);
   return <SummaryContext value={state}>{children}</SummaryContext>;
 }
 
@@ -472,6 +495,10 @@ export const summaryPlugin = {
   name: "chat-summary",
   inject: ["slots"],
   apply(ctx: Context) {
+    ctx.slots.register(
+      { name: "chat.tab", id: "summary", order: 10 },
+      ({ tab, summary }: TabProps) => (tab.kind === "guide" ? summary : null),
+    );
     ctx.slots.register(
       { name: "chat.toolbar", id: "overview", order: 20 },
       Entry,

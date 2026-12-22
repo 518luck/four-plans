@@ -1,4 +1,8 @@
-import { nativeDiscussion, type NativeDiscussion } from "./chatSessions/native";
+import {
+  matchesDiscussionHistory,
+  nativeDiscussion,
+  type NativeDiscussion,
+} from "./chatSessions/native";
 import { Branches } from "./chatSessions/branches";
 import { browserSession } from "./chatSessions/browser";
 import { startPiTurn, type PiTurn } from "./chatSessions/piTurn";
@@ -121,16 +125,14 @@ export class ChatRuns {
   private sql: SqlStorage;
   private host?: ReturnType<typeof createSessionHost>;
 
-  private async sessions() {
-    const host = await (this.host ??= createSessionHost(
+  private sessions() {
+    return (this.host ??= createSessionHost(
       this.ctx.storage,
       this.env.DB,
     ).catch((error) => {
       this.host = undefined;
       throw error;
     }));
-    await host.refreshProviders();
-    return host;
   }
 
   private branches: Branches;
@@ -280,14 +282,19 @@ export class ChatRuns {
       )
         checkpoint();
     };
+    const db = this.env.DB.withSession("first-primary");
     const work = sendAiChatMessage(
-      this.env.DB.withSession("first-primary"),
+      db,
       body,
       new Date(this.env.TEST_NOW || startedAt),
       {
         sessionToken: cookieToken(request),
         sandbox: this.env.SKILL_SANDBOX,
-        onStart: async (session, content, prompt, files, settings) => {
+        side: !!sessionId && this.branches.child(sessionId),
+        onStart: async (
+          session,
+          { content, prompt, files, settings, providers, discussionOnly },
+        ) => {
           const info: ChatRun = {
             id,
             session,
@@ -313,25 +320,20 @@ export class ChatRuns {
             });
           try {
             const host = await this.sessions();
+            await host.refreshProviders(providers);
             host.refreshDefaults(settings);
             const open = await host.openSession(session, controller.signal);
             if (
-              this.branches.child(session.id) &&
-              !session.includeContext &&
-              !files.length &&
-              open.session.header.origin === "side" &&
+              discussionOnly &&
               body.persona === undefined &&
               body.includeContext === undefined &&
               body.providerId === undefined &&
               body.model === undefined &&
               body.reasoningEffort === undefined &&
-              !open.session
-                .snapshotEvents()
-                .some(
-                  (event) =>
-                    event.type === "user/message" &&
-                    event.data.content.some((part) => part.type !== "text"),
-                )
+              (await matchesDiscussionHistory(db, open).catch(() => {
+                console.warn("侧聊历史核对失败", id);
+                return false;
+              }))
             ) {
               turn = nativeDiscussion(
                 host.ctx,
@@ -402,6 +404,11 @@ export class ChatRuns {
   async fetch(request: Request) {
     try {
       const url = new URL(request.url);
+      if (url.pathname === "/direct-send" && request.method === "GET") {
+        if (this.branches.child(url.searchParams.get("session") ?? ""))
+          throw new HttpError(409, "侧边聊天请通过后台任务发送", "side_chat");
+        return empty();
+      }
       if (url.pathname === "/revoke" && request.method === "POST") {
         const { tokenHash, keepCurrent } = await request.json<{
           tokenHash: string;

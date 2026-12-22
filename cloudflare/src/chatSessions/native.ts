@@ -4,6 +4,54 @@ import type { OpenSession } from "./host";
 import type { ChatTrajectory } from "../chatTrajectory";
 import { HttpError } from "../domain";
 
+// A fork can end at the right event and still lack earlier D1-only turns.
+// Compare text in order, including existing branches with fresh inherited ids.
+export async function matchesDiscussionHistory(
+  db: D1DatabaseSession,
+  { session }: OpenSession,
+) {
+  if (session.header.origin !== "side") return false;
+  const history: { role: string; content: string }[] = [];
+  for (const event of session.snapshotEvents()) {
+    if (event.type === "turn/end" && event.data.reason.kind !== "completed")
+      return false;
+    if (event.type === "user/message") {
+      const parts = event.data.content;
+      if (parts.some((part) => part.type !== "text")) return false;
+      history.push({
+        role: "user",
+        content: parts
+          .flatMap((part) => (part.type === "text" ? [part.text] : []))
+          .join(""),
+      });
+    } else if (event.type === "assistant/message") {
+      const parts = event.data.message.content;
+      if (parts.some((part) => part.type === "tool-call")) return false;
+      history.push({
+        role: "assistant",
+        content: parts
+          .flatMap((part) => (part.type === "text" ? [part.text] : []))
+          .join("")
+          .trim(),
+      });
+    }
+  }
+  if (!history.length) return false;
+  const { results } = await db
+    .prepare(
+      "SELECT role,content FROM ai_chat_messages WHERE session_id=? ORDER BY rowid",
+    )
+    .bind(session.id)
+    .all<{ role: string; content: string }>();
+  return (
+    results.length === history.length &&
+    results.every(
+      ({ role, content }, i) =>
+        role === history[i].role && content === history[i].content,
+    )
+  );
+}
+
 // A side discussion can use the native loop only with a real DSH prefix.
 // A D1-only fork must instead feed Pi its saved history.
 export function nativeDiscussion(

@@ -6,13 +6,11 @@ import CredentialProvider, {
 import LlmRuntime from "@deepseek-ai/dsh-llm";
 import * as PiAi from "@deepseek-ai/dsh-llm-pi-ai";
 import { DOUBAO_SPEECH_ID, modelKind } from "../../../shared/modelCatalog.mjs";
-import {
-  getReasoningOptions,
-  isOpenAiReasoningModel,
-} from "../../../shared/llmEndpoint.mjs";
+import { getReasoningOptions } from "../../../shared/llmEndpoint.mjs";
 import { randomToken } from "../auth";
 import {
   loadLlmProviders,
+  openAiCompatibility,
   normalizeAdviceEndpoint,
   type StoredLlmProvider,
 } from "../llm";
@@ -88,7 +86,6 @@ function profileFor(
     if (modelKind(m) !== "text") continue;
     const catalog = catalogModel(provider.baseUrl, m.id);
     const levels = getReasoningOptions(provider.protocol, m.id)?.levels;
-    const reasoning = isOpenAiReasoningModel(m.id);
     models.push({
       id: m.id,
       name: m.label,
@@ -105,18 +102,7 @@ function profileFor(
             level === "none" ? ["off", null] : [level, level],
           ),
         ),
-      compat: anthropic
-        ? undefined
-        : {
-            maxTokensField: reasoning ? "max_completion_tokens" : "max_tokens",
-            supportsDeveloperRole: reasoning,
-            supportsStore: false,
-            supportsUsageInStreaming: true,
-            ...(m.id.startsWith("deepseek-") && {
-              thinkingFormat: "deepseek",
-              requiresReasoningContentOnAssistantMessages: true,
-            }),
-          },
+      compat: anthropic ? undefined : openAiCompatibility(m.id),
     });
   }
   // Empty lists mean "use all built-ins" upstream, not a disabled route.
@@ -138,10 +124,10 @@ function profileFor(
   };
 }
 
-export async function installLlm(ctx: Context, db?: D1Database) {
+export async function installLlm(ctx: Context, db: D1Database) {
   const routes = new Map<string, Route>();
   await ctx.plugin(LlmRuntime);
-  if (db) new ProviderKeys(ctx, db, routes);
+  new ProviderKeys(ctx, db, routes);
   // SDKs concatenate paths before parsing the URL. Keep a configured
   // query string and custom API path intact, along with SDK-only parameters.
   ctx.on("llm-pi-ai/request-fetch", (id, ref, next) => {
@@ -163,9 +149,9 @@ export async function installLlm(ctx: Context, db?: D1Database) {
   });
   await ctx.plugin(PiAi, {});
   // Keep the plugin and its prepared snapshots alive across settings edits.
-  return async function refreshProviders() {
-    if (!db) return;
-    const providers = await loadLlmProviders(db.withSession("first-primary"));
+  return async function refreshProviders(snapshot?: StoredLlmProvider[]) {
+    const providers =
+      snapshot ?? (await loadLlmProviders(db.withSession("first-primary")));
     const removed = new Set(routes.keys());
     for (const provider of providers) {
       const { id, baseUrl, protocol, name, models } = provider;

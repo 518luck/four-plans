@@ -15,6 +15,18 @@ let createChatHost, ChatSurface, ChatPlugins;
 before(async () => {
   vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
+    // Linkedom has no pane geometry. Exercise the real slot tree with a
+    // deterministic layout and leave DockKit positioning to browser tests.
+    plugins: [
+      {
+        name: "test-pane-layout",
+        enforce: "pre",
+        load(id) {
+          if (id.endsWith("/chatDock/Panel.tsx"))
+            return "export default ({dock, renderTab}) => dock.renderTabs(renderTab)";
+        },
+      },
+    ],
     server: { middlewareMode: true, ws: false, watch: null },
   });
   ({ createChatHost, ChatSurface } = await vite.ssrLoadModule(
@@ -137,7 +149,7 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
   }
   async function show(sessionId, label) {
     const files = {
-      panel: () => createElement(Panel, { label }),
+      renderFile: () => createElement(Panel, { label }),
     };
     await act(async () =>
       root.render(
@@ -147,7 +159,10 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
           createElement(ChatPlugins, {
             sessionId,
             overview: {
-              dock: { surface: { layout: { expanded: true, nodes: {} } } },
+              dock: {
+                surface: { layout: { expanded: true, nodes: {} } },
+                renderTabs: (render) => render({ kind: "artifact" }),
+              },
             },
             toolbar,
             files,
@@ -204,9 +219,7 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
     },
   ];
   const pane = { kind: "pane", host: "dock", activeTabId: "guide" };
-  const files = {
-    panel: (_, summary) => createElement("aside", null, summary, summary),
-  };
+  const files = {};
   async function show(sessionId, visible) {
     const layout = {
       expanded: true,
@@ -221,7 +234,16 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
           files,
           messages,
           overview: {
-            dock: { surface: { layout } },
+            dock: {
+              surface: { layout },
+              renderTabs: (render) =>
+                createElement(
+                  "aside",
+                  null,
+                  render(layout.tabs.guide),
+                  render(layout.tabs.guide),
+                ),
+            },
             stream,
             sides: { items: [] },
           },
@@ -243,8 +265,13 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   assert.equal(requests.length, 3);
   await show("a", false);
   assert.ok(requests.every((x) => x.signal.aborted));
-  await show("b", true);
+  await show("a", true);
+  assert.equal(requests.length, 3);
+  messages.push({ role: "assistant", id: "another", content: "新增回复" });
+  await show("a", true);
   assert.equal(requests.length, 6);
+  await show("b", true);
+  assert.equal(requests.length, 9);
   assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 0);
   assert.equal(main.querySelectorAll('a[download="b.txt"]').length, 2);
 });
@@ -271,9 +298,12 @@ test("文件浮窗保留已收起的摘要时，停靠标签不渲染浮层标�
           toolbar,
           sessionId: "a".repeat(24),
           messages: [],
-          files: { panel: (_, summary) => summary },
+          files: {},
           overview: {
-            dock: { surface: { layout: { ...layout, expanded } } },
+            dock: {
+              surface: { layout: { ...layout, expanded } },
+              renderTabs: (render) => render(layout.tabs.summary),
+            },
             stream: { subscribe: () => () => {}, snapshot: () => live },
             sides: { items: [] },
           },
@@ -333,8 +363,7 @@ test("侧聊草稿跨面板卸载和会话切换保留，删除分支后清除",
       ? createElement(SideThread, {
           key: id,
           side: { id, inherited: 0 },
-          drafts: sides.drafts,
-          refresh: sides.refresh,
+          sides,
         })
       : null;
   }
@@ -384,6 +413,8 @@ test("文件插件和另一个插槽共享资源，保存发布新值，最后�
       ? new Response(null, { status: 204 })
       : new Response("A");
   });
+  const { dockPlugin } = await vite.ssrLoadModule("/src/chatDock/plugin.tsx");
+  await host.ctx.plugin(dockPlugin);
   const files = host.ctx.plugin(filePlugin);
   await files;
   const source = host.ctx.resources.source(address);
@@ -410,8 +441,14 @@ test("文件插件和另一个插槽共享资源，保存发布新值，最后�
     toolbar,
     view: {
       messages: [],
+      overview: {
+        dock: {
+          surface: { layout: { expanded: true } },
+          renderTabs: (render) => render({ kind: "artifact" }),
+        },
+      },
       files: {
-        panel(props) {
+        renderFile(props) {
           save = props.saveArtifact;
           return createElement(render, props);
         },
@@ -469,6 +506,8 @@ test("文件资源拒绝无效路径，保留鉴权错误，取消读取后丢�
     }),
   );
   const { filePlugin } = await vite.ssrLoadModule("/src/chatFiles/plugin.ts");
+  const { dockPlugin } = await vite.ssrLoadModule("/src/chatDock/plugin.tsx");
+  await host.ctx.plugin(dockPlugin);
   await host.ctx.plugin(filePlugin);
   const { resources } = host.ctx;
   const late = Promise.withResolvers();
@@ -529,6 +568,8 @@ test("延迟进入目录的会话只持有一次，工具栏和面板共享绑�
       list,
       retain(id, { source }) {
         changes.push([id, source]);
+        // The real controller publishes a directory update during retain.
+        if (changes.length === 1) list.set({ byId: { abc: {} } });
         return {
           binding: { session: { id } },
           release: () => changes.push("release"),
@@ -537,14 +578,134 @@ test("延迟进入目录的会话只持有一次，工具栏和面板共享绑�
     });
   });
   assert.equal(main.textContent, "abc-");
+  assert.deepEqual(changes, []);
+  await act(() => host.observing.set(true));
   await act(async () => {
     list.set({ byId: { abc: {} } });
     list.set({ byId: { abc: {} } });
   });
   assert.equal(main.textContent, "abcabc");
   assert.equal(toolbar.textContent, "abcabc");
+  await act(() => host.observing.set(false));
+  assert.equal(main.textContent, "abc-");
+  assert.deepEqual(changes, [["abc", "chatPage"], "release"]);
+  await act(() => host.observing.set(true));
   await act(async () => {
     close();
   });
-  assert.deepEqual(changes, [["abc", "chatPage"], "release"]);
+  assert.deepEqual(changes, [
+    ["abc", "chatPage"],
+    "release",
+    ["abc", "chatPage"],
+    "release",
+  ]);
+});
+
+test("侧聊恢复时回复已经入库，不再订阅同一轮", async (t) => {
+  const { root, main } = mount(t);
+  const { SideThread } = await vite.ssrLoadModule("/src/chatDock/SideChat.tsx");
+  const run = { id: "a".repeat(32), state: "running", content: "刚刚提交" };
+  const paths = [];
+  t.mock.method(globalThis, "fetch", async (path) => {
+    paths.push(path);
+    if (path.includes("/runs?")) return Response.json(run);
+    if (path.includes("/runs/")) return new Response(null, { status: 404 });
+    return Response.json({
+      messages: [
+        { role: "user", id: "q", content: run.content },
+        { role: "assistant", id: run.id, content: "已保存" },
+      ],
+    });
+  });
+  await act(async () =>
+    root.render(
+      createElement(SideThread, {
+        side: { id: "1".repeat(24), inherited: 0 },
+        sides: {
+          drafts: createSnapshotStore({}),
+          refresh: () => {},
+          admissions: new Map(),
+          following: new Map(),
+        },
+      }),
+    ),
+  );
+  assert.equal(paths.filter((path) => path.includes("/stream")).length, 0);
+  assert.equal(main.querySelector(".side-log").textContent, "刚刚提交已保存");
+});
+
+test("侧聊受理期间卸载再打开，保留在途请求且不会重复发送", async (t) => {
+  const { root, main } = mount(t);
+  const { SideThread, useSideChats } = await vite.ssrLoadModule(
+    "/src/chatDock/SideChat.tsx",
+  );
+  const id = "1".repeat(24);
+  const dock = { store: {} };
+  const gate = Promise.withResolvers();
+  let sides,
+    run,
+    posts = 0;
+  t.mock.method(globalThis, "fetch", async (path, init) => {
+    if (path.endsWith("/branches")) return Response.json([]);
+    if (path.endsWith("/runs") && init.method === "POST") {
+      posts++;
+      const body = JSON.parse(init.body);
+      run = { id: body.requestId, content: body.content, state: "complete" };
+      await gate.promise;
+      init.signal.throwIfAborted();
+      return Response.json(run);
+    }
+    if (path.includes("/runs?")) return Response.json(run ?? null);
+    return Response.json({
+      messages: run
+        ? [{ id: run.id, role: "assistant", content: "已完成" }]
+        : [],
+    });
+  });
+  function Page({ open }) {
+    sides = useSideChats("a".repeat(24), dock);
+    return open
+      ? createElement(SideThread, { sides, side: { id, inherited: 0 } })
+      : null;
+  }
+  const show = (open) =>
+    act(async () => root.render(createElement(Page, { open })));
+  await show(true);
+  await act(() => sides.drafts.set({ [id]: "这条只发一次" }));
+  await act(async () =>
+    main
+      .querySelector("form")
+      .dispatchEvent(
+        new window.Event("submit", { bubbles: true, cancelable: true }),
+      ),
+  );
+  assert.equal(posts, 1);
+  await show(false);
+  await show(true);
+  assert.equal(main.querySelector("button[type=submit]").disabled, true);
+  await act(async () => gate.resolve());
+  assert.equal(main.querySelector("textarea").value, "");
+  assert.equal(main.querySelector(".side-log").textContent, "已完成");
+  assert.equal(posts, 1);
+});
+
+test("卸载文件插件不会卸载右栏、摘要或侧聊标签", async (t) => {
+  const host = createChatHost();
+  t.after(() => host.dispose());
+  const { ctx } = host;
+  const { dockPlugin } = await vite.ssrLoadModule("/src/chatDock/plugin.tsx");
+  const { summaryPlugin } = await vite.ssrLoadModule(
+    "/src/chatDock/Summary.tsx",
+  );
+  const { filePlugin } = await vite.ssrLoadModule("/src/chatFiles/plugin.ts");
+  await ctx.plugin(dockPlugin);
+  await ctx.plugin(summaryPlugin);
+  const base = ctx.slots.entries("chat.tab");
+  assert.equal(base.length, 2);
+  const files = ctx.plugin(filePlugin);
+  await files;
+  assert.equal(ctx.slots.entries("chat.tab").length, 3);
+  await files.dispose();
+  assert.equal(ctx.slots.entries("chat.panels").length, 1);
+  assert.deepEqual(ctx.slots.entries("chat.tab"), base);
 });

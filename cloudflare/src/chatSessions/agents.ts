@@ -12,13 +12,13 @@ type Settings = Awaited<ReturnType<typeof loadMascotSettings>>;
 
 // Use the account's existing chat preferences. A per-turn override must
 // never write a new account default or retain provider credentials.
-export async function installAgents(ctx: Context, db?: D1Database) {
+export async function installAgents(ctx: Context, db: D1Database) {
   let current: Pick<Settings, "providerId" | "model" | "agentReasoningEffort"> =
     { providerId: "", model: "" };
   function refresh({ providerId, model, agentReasoningEffort }: Settings) {
     current = { providerId, model, agentReasoningEffort };
   }
-  if (db) refresh(await loadMascotSettings(db.withSession("first-primary")));
+  refresh(await loadMascotSettings(db.withSession("first-primary")));
   new AgentDefaultModel(ctx, {
     provider: { get: () => current.providerId },
     model: { get: () => current.model },
@@ -28,17 +28,15 @@ export async function installAgents(ctx: Context, db?: D1Database) {
           ? "off"
           : current.agentReasoningEffort,
     },
-    persist: db
-      ? async ({ provider, model, reasoningEffort }) => {
-          const saved = await saveMascotSettings(
-            db.withSession("first-primary"),
-            { providerId: provider, model },
-            new Date().toISOString(),
-            reasoningEffort === "off" ? "none" : reasoningEffort,
-          );
-          refresh(saved);
-        }
-      : undefined,
+    persist: async ({ provider, model, reasoningEffort }) => {
+      const saved = await saveMascotSettings(
+        db.withSession("first-primary"),
+        { providerId: provider, model },
+        new Date().toISOString(),
+        reasoningEffort === "off" ? "none" : reasoningEffort,
+      );
+      refresh(saved);
+    },
   });
   await ctx.plugin(AgentRegistry);
   const refreshProviders = await installLlm(ctx, db);

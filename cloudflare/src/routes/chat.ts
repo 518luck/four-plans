@@ -262,6 +262,19 @@ chatRoutes.post("/send", async (c) => {
     ],
     64 * 1024 + 6 * maxAttachmentBytes + maxMediaLength,
   );
+  // Synchronous sends do not use branch permissions or the per-session lock.
+  if (
+    typeof body.sessionId === "string" &&
+    /^[a-f0-9]{24}$/.test(body.sessionId)
+  ) {
+    const guard = await forwardRun(
+      c.env.CHAT_RUNS,
+      new Request(
+        new URL("/direct-send?session=" + body.sessionId, request.url),
+      ),
+    );
+    if (!guard.ok) return guard;
+  }
   const format = chatResponseFormat(c.req.header("Accept"));
   if (format !== "json")
     return streamAiChatSend(

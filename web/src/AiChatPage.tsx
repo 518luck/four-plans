@@ -2,6 +2,7 @@ import { clearSidebarLayout } from "@deepseek-ai/dsh-client-ui-sidebar-right/src
 import type { ReplyThought } from "../../shared/trajectory";
 import WorkspaceContent from "./WorkspaceContent";
 import type { ChatFile } from "../../shared/chatAttachments.mts";
+import { useDock } from "./chatDock/dock";
 import { useSideChats } from "./chatDock/SideChat";
 import { originalUpload, type UploadHost } from "./chatDock/upload";
 import { ChatPlugins } from "./chatPlugins/ChatPlugins";
@@ -128,7 +129,7 @@ import {
   followRun,
   lastChat,
   readRun,
-  sessionRun,
+  restoreChatRun,
   startRun,
   stopRun,
   type ChatInput,
@@ -593,10 +594,16 @@ export default function AiChatPage({
     [];
   const uploadHost = useRef<UploadHost["current"]>(null);
   const [chatToolbar, setChatToolbar] = useState<HTMLElement | null>(null);
-  const chatFiles = useChatFiles(session?.id ?? "", messages, onUnauthorized);
+  const dock = useDock(session?.id ?? "");
+  const chatFiles = useChatFiles(
+    dock,
+    session?.id ?? "",
+    messages,
+    onUnauthorized,
+  );
   const sides = useSideChats(
     section === "chat" ? (session?.id ?? "") : "",
-    chatFiles.dock,
+    dock,
   );
   const explicitBinding =
     session || (newOptions.providerId ? newOptions : null);
@@ -861,9 +868,7 @@ export default function AiChatPage({
     setChatLoadingId(id);
     const nextTrace = clearComposer();
     try {
-      // Read status before history. A completed turn may commit between the two.
-      const job = await sessionRun(id);
-      const loaded = await getAiChatSession(id);
+      const { job, loaded, follow } = await restoreChatRun(id);
       if (request !== selection.current) return;
       chatHistory.save(loaded.session);
       const replyIndex = run
@@ -889,11 +894,7 @@ export default function AiChatPage({
         },
         "chat",
       );
-      if (
-        job &&
-        job.state === "running" &&
-        !loaded.messages.some((m) => m.id === job.id)
-      ) {
+      if (job && follow) {
         void deliver(
           {
             sessionId: id,
@@ -1525,7 +1526,7 @@ export default function AiChatPage({
     editDisabled,
     sides.busy,
     chatFiles.editing,
-    chatFiles.dock.store,
+    dock.store,
   ]);
 
   const modelPicker = {
@@ -2297,7 +2298,7 @@ export default function AiChatPage({
             overview={{
               sides,
               onReloadBoard,
-              dock: chatFiles.dock,
+              dock,
               stream: trace,
               active: pending?.id,
               stop,
@@ -2305,9 +2306,9 @@ export default function AiChatPage({
                 if (
                   !chatFiles.editing &&
                   (matchMedia("(max-width:1050px)").matches ||
-                    chatFiles.dock.surface.layout.mode === "fullscreen")
+                    dock.surface.layout.mode === "fullscreen")
                 )
-                  chatFiles.dock.collapse();
+                  dock.collapse();
                 setTraceOpen(trajectory);
                 if (trajectory) setTraceVisited(true);
                 setJump({ id, trajectory });

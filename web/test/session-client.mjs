@@ -19,6 +19,7 @@ export async function startClient(f) {
       "/src/chatPlugins/sessionClient.ts",
     );
     host = createChatHost();
+    host.observing.set(true);
     await installSessionClient(host.ctx, {
       streamBaseUrl: "https://local.test/api/chat/dsh/",
       fetch: (path, init) =>
