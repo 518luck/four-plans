@@ -75,7 +75,7 @@ test("only the selected NDJSON media type can opt in to trajectory events", asyn
   }
 });
 
-test("Pi records parallel calls once, streams before text and replays the same sanitized rows", async (t) => {
+test("DSH records parallel calls once, streams before text and replays the same sanitized rows", async (t) => {
   const calls = [];
   const f = await setup(t, async (req) => {
     const body = await req.json();

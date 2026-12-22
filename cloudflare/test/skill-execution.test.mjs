@@ -22,7 +22,7 @@ async function runJob(request) {
   });
 }
 
-// Keep the production Worker, Pi loop, D1 and download routes. Replace only the
+// Keep the production Worker, DSH loop, D1 and download routes. Replace only the
 // external model and private service for the Miniflare regression.
 async function setup(
   t,
@@ -101,7 +101,7 @@ function run(content, name = "文章.md") {
     },
   };
 }
-test("工具返回后按 Pi 统计的剩余上下文重新分配输出，轨迹与请求一致", async (t) => {
+test("工具返回后按供应商统计的剩余上下文重新分配输出，轨迹与请求一致", async (t) => {
   const { f, requests, session } = await setup(t, [activate], {
     usage: { prompt_tokens: 99_000, completion_tokens: 1_000 },
   });

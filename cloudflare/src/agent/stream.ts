@@ -3,11 +3,24 @@ import {
   ToolCallId,
   type StreamChunk,
 } from "@deepseek-ai/dsh-llm";
-import type {
-  AssistantMessage,
-  AssistantMessageEvent,
-} from "@earendil-works/pi-ai";
+import type { toStreamChunks } from "@deepseek-ai/dsh-llm-pi-ai";
 import { displayJsonValue } from "../chatSessions/display.ts";
+
+export type AssistantMessageEvent =
+  Parameters<typeof toStreamChunks>[0] extends AsyncIterable<infer E>
+    ? E
+    : never;
+export type AssistantMessage = Extract<
+  AssistantMessageEvent,
+  { type: "done" }
+>["message"];
+export type ToolCall = Extract<
+  AssistantMessage["content"][number],
+  { type: "toolCall" }
+>;
+export function contentText(content: AssistantMessage["content"]) {
+  return content.flatMap((b) => (b.type === "text" ? [b.text] : [])).join("");
+}
 
 // Keep provider replay material (signatures, private reasoning and raw tool
 // input) in the current request only. The controller publishes these chunks.
@@ -39,8 +52,7 @@ export async function* chatChunks(
         update(event);
       }
       if (event.type === "toolcall_end" && event.toolCall.argumentsError) {
-        // Leave the original error on the SDK call for runToolCall's
-        // validator. Never publish the malformed fragment or its diagnostic.
+        // Only the tool validator may see the malformed fragment and error.
         buffered.delete(event.contentIndex);
         yield {
           ...event,

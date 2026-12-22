@@ -1,26 +1,32 @@
-import type { Api, AssistantMessage, Model } from "@earendil-works/pi-ai";
+import type { RequestMessage, ToolSchema } from "@deepseek-ai/dsh-llm";
+
 export class AgentError extends Error {}
 export type TextMessage = { role: "user" | "assistant"; content: string };
-
-export function assistantMessage(
-  model: Model<Api>,
-  text: string,
-): AssistantMessage {
-  return {
-    role: "assistant",
-    content: [{ type: "text", text }],
-    api: model.api,
-    provider: model.provider,
-    model: model.id,
-    usage: {
-      input: 0,
-      output: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      totalTokens: 0,
-      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
-    },
-    stopReason: "stop",
-    timestamp: Date.now(),
+export type ImageContent = { type: "image"; data: string; mimeType: string };
+export type ToolResult = {
+  content: ({ type: "text"; text: string } | ImageContent)[];
+  details?: Record<string, unknown> & {
+    structuredOnly?: boolean;
+    sources?: { name: string; messageId: string }[];
+    webUrl?: string;
   };
+  isError?: boolean;
+  terminate?: boolean;
+};
+export interface AgentTool<Args = Record<string, unknown>> extends ToolSchema {
+  label: string;
+  executionMode?: "sequential" | "parallel";
+  execute(
+    id: string,
+    args: Args,
+    signal: AbortSignal,
+    onUpdate: (result: ToolResult) => void,
+  ): Promise<ToolResult>;
 }
+
+// Inline bytes only live in this turn. DSH persists attachment references.
+export type TurnMessage = RequestMessage & {
+  images?: ImageContent[];
+  toolName?: string;
+};
+export type TurnContext = { messages: TurnMessage[]; tools: ToolSchema[] };

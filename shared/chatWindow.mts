@@ -12,7 +12,13 @@ export function modelWindow(spec?: QuitAdviceModelOption) {
   };
 }
 
-// A separate input limit can constrain Pi without changing the advertised context window.
+export const DEFAULT_COMPACTION_SETTINGS = {
+  enabled: true,
+  reserveTokens: 16384,
+  keepRecentTokens: 20000,
+};
+
+// A separate input limit can constrain the request without changing the advertised context window.
 export function compactionPlan(
   spec: QuitAdviceModelOption | undefined,
   defaults: ChatCompactionSettings,

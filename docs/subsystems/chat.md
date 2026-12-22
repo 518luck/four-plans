@@ -26,7 +26,7 @@
 - 文本和代码共用[正文视图](../../web/src/styles.css)（`.attachment-editor`），桌面使用[大弹窗](README.md#弹窗尺寸)，宽度不超过 640px 的视口使用全屏。文件名作为无障碍标题。修改后可保存或取消，Esc 放弃本次编辑。合并后不超过 4,000 字时可放回输入框。已发送的附件只读。
 - [浏览器导入](../../web/src/chatFileImport.ts)按需加载解析库。图片用浏览器解码，最长边 2,000 像素，转换为 PNG 或 JPEG，动图仅保留静帧。PDF.js 提取带页码的文字和页面图，[Vite](../../web/vite.config.ts)提供字符映射、字体和解码资源。Mammoth 提取 DOCX 正文。SheetJS 将 XLS、XLSX、CSV 和 TSV 转成带工作表名、行号和列标的文本。纯文本和代码按 UTF-8 解码。Office 文档仅上传提取内容，PDF 上传文本和分页图，均不存储原始文档。
 - [附件限制](../../shared/chatAttachments.mts)为每条消息最多 4 个文件，导入前单个文件上限 20 MiB。正文合计不超过 512 KiB。图片及 PDF 页面合计最多 40 张，Base64 编码后每张上限 1.5 MiB，合计上限 6 MiB。Worker 校验类型、大小与图片签名。发送成功后[附件](../../cloudflare/src/chatAttachments.ts)随消息同批写入 [D1](../../cloudflare/migrations/0045_ai_chat_attachments.sql)，[图像按页存储](../../cloudflare/migrations/0046_chat_attachment_images.sql)，删除消息时级联清除。历史列表只返回元数据。`GET /api/chat/sessions/:id/attachments/:path` 读取文字，追加 `/pages/:page` 按页返回图像。两者均限制在所属会话，`mascot` 对应当天的助手会话。
-- 本轮独立图片通过 [Pi 消息](../../cloudflare/src/agent/loop.ts)的图像块随提问直发。模型由 [Pi 的供应商目录](../../cloudflare/src/modelWindows.ts)按地址和 ID 判断，明确只支持文本的模型拒绝新图，未知模型交给所选接口判断。供应商拒绝工具时，仅图片和正文的请求可保留图片重试。模型输入预算按 Pi 的图片估算扣除。轨迹记录附件清单和返回文字，不写入图片数据。
+- 本轮独立图片通过 [DSH 消息](../../cloudflare/src/agent/loop.ts)的图像块随提问直发。模型由 [DSH 官方 Pi-AI 适配器的供应商目录](../../cloudflare/src/modelWindows.ts)按地址和 ID 判断，明确只支持文本的模型拒绝新图，未知模型交给所选接口判断。供应商拒绝工具时，仅图片和正文的请求可保留图片重试。模型输入预算按每张图片 1,372 Token 预留。轨迹记录附件清单和返回文字，不写入图片数据。
 - [文件工具](../../cloudflare/src/chatFileTools.ts)沿用 [Pi v1.7.0](https://github.com/earendil-works/pi/tree/v1.7.0/packages/coding-agent/src/core/tools) 的只读工具接口，`path` 是当前会话内的标识。除独立图片外，模型先看到清单。`ls` 分页列出附件，`grep` 搜索提取文本，`read` 按行读取，行号从 1 开始，截断时提示续读位置，超长行可指定 `column`。表格可按 `sheet` 和 `range` 读取（如 B2:D10）。历史图片和 PDF 指定页（`page`）由工具返回图像块，扫描页没有 OCR 搜索。
 - 三项工具默认按需开启，独立于计划与戒烟开关。无附件的会话和定时任务不加载文件工具。新文档和文本依赖搜索或读取工具。两者都关闭、上下文不足或供应商拒绝所需工具时，发送失败时保留原问题和附件，点「编辑问题」可恢复草稿。
 
@@ -90,21 +90,21 @@
 - [aiChat.ts](../../cloudflare/src/aiChat.ts) 的 `sendAiChatMessage` 按会话所属的 `space` 选择路径。普通聊天可新建或按 ID 续聊。多云使用 [mascotSessionId](../../cloudflare/src/mascotConversation.ts) 按北京时间日期确定当天会话，看板接话也写入这条会话。
 - [定时聊天](scheduled-tasks.md#定时聊天)同样调用 `sendAiChatMessage`。新会话以任务名称为标题，用户消息保留任务说明原文。点「打开聊天」重新读取会话，使用 `MessageScroller` 定位到选中轮次的任务说明和回复，后续可直接发消息。
 - `includeContext` 控制这一轮能否使用内置的计划和戒烟记录。多云还会单独读取[手写记忆和已保存的多云日记](diary.md)。跨天后从新的会话读取聊天历史。
-- [loadChatContext](../../cloudflare/src/chatCompaction.ts) 按 D1 行号分页读取上次摘要边界之后的历史，应用角色过滤，转为 Pi 的会话条目。分页大小只控制每次读取量。末尾追加本轮提问和图片供 Pi 计量并标记保留边界。`estimateContextTokens` 采用同一模型最近一次实际的 `contextTokens` 加后续消息估算量。缺少上报时使用请求组装阶段的中文文本估算、指令、工具、本轮输入与旧摘要预留量。
-- 直接使用 [Pi 1.10.0 的压缩模块](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/compaction/compaction.ts)。[pnpm 补丁](../../patches/@earendil-works__pi-coding-agent@1.10.0.patch)只调整包的 `package.json`，导出 `./compaction` 并在 Workers 打包时排除命令行、文件系统和默认供应商入口。升级时同步核对三个 Pi 包、补丁、[许可](../../web/public/pi-LICENSE.txt)与前端源码定位。
-- [窗口计算](../../shared/chatWindow.mts)把完整窗口与独立最大输入中较小的已知值交给 Pi。`shouldCompact` 仅在预计用量严格超过该值减预留量时触发。`DEFAULT_COMPACTION_SETTINGS` 默认预留 16,384 Token，保留目标 20,000 Token。小窗口的预留量最多为上限的四分之一（向上取整），保留目标最多为一半（向下取整）。例如 1,000,000 的阈值为 983,616。主请求另按输出限制核算可用输入，不重复从 Pi 阈值扣减回复额度。两种上限均未知时跳过预防压缩。此时[工具读取预算](../../cloudflare/src/agent/context.ts)仍单独限制附件文本每页 3,000 字符、技能目录 3,000 Token 和单篇技能正文 6,000 Token。
-- `prepareCompaction` 根据近期原文目标选择 `firstKeptEntryId`，由前一条消息确定 D1 边界。Pi 可以切分一轮对话，并分别概括历史与这轮的前半段。如果没有可切分的前缀或保留部分仍超过请求空间，则用零保留目标再交给 Pi 处理，保留本轮提问。历史原文始终可查。
-- [摘要请求](../../cloudflare/src/piSummary.ts)通过 `compact` 生成，由自定义 `streamFn` 将 Pi 的系统指令、较早消息和旧摘要交给[当前聊天模型](../../cloudflare/src/chatModel.ts)。仅在摘要请求本身超出输入上限时拆小请求，单条过长时按字符拆分，每次继续调用 Pi 合并。所有请求成功后随主回复提交新摘要与边界。摘要请求失败或供应商报告输出截断时，沿用旧进度和能放下的近期原文。
-- **应急压缩**。主回复在预估阈值以下也可能被供应商拒绝。[模型流](../../cloudflare/src/chatStreams.ts)先采用 DSH `toStreamChunks` 的结束判定，再用 Pi 的 `isContextOverflow` 补充识别协议层截获的错误。[聊天传输](../../cloudflare/src/chatStreams.ts)配合官方适配器保留 OpenAI 和 Anthropic 返回的结束原因及用量，包括空正文和独立的流式用量帧。输入超窗但返回 stop、窗口已满且零输出的 length 均优先按超限处理。失败尝试保留用量，不写入下一步模型上下文。已输出正文时返回明确的超限错误，不重发。当前失败请求尚未输出正文、会话仍有历史原文时，以零保留目标调用 Pi，把剩余可用历史合并进摘要。已有本轮预防摘要时从其边界继续。成功后[循环](../../cloudflare/src/agent/loop.ts)在 DSH 的 `agent/request-error` 钩子里申请原步骤重试一次，保留本轮提问、附件、已执行的工具调用和结果，移除失败回复。轨迹区分超限请求、应急压缩和后续请求。没有可压缩历史、压缩失败、取消或再次超限时不再重试。失败不写消息、不提交摘要边界。见[流式和非流式回归](../../cloudflare/test/ai-chat.test.mjs)与[工具结果复用](../../cloudflare/test/chat-tools.test.mjs)。
+- [loadChatContext](../../cloudflare/src/chatCompaction.ts) 按 D1 行号分页读取摘要边界后的全部历史，再应用角色过滤。普通聊天、多云和定时聊天共用 D1 的原文、摘要与进度。用同一模型最近一次实际上报的上下文用量加后续内容估算本次输入。没有统计时，合计指令、工具、旧摘要、未压缩历史和本轮输入。
+- [计量](../../cloudflare/src/agent/context.ts)使用 DSH 的 `dsh-token-meter/estimate`。输入预算另按每个汉字一个 Token 估算。历史保留目标只计文字和图片，排除消息结构开销。[摘要补丁](../../patches/@deepseek-ai__dsh-compaction-basic@0.3.0-rc.4.patch)只导出包内已有的 `summarizeWithLlm` 和 `COMPACTION_INSTRUCTION`，便于在保留 D1 保存边界的情况下调用同一版本的摘要生成器。升级时同步核对两个导出和[前端源码定位](../../web/scripts/chatExtensionSource.ts)。
+- [窗口计算](../../shared/chatWindow.mts)取完整窗口与独立最大输入中较小的已知值。仅在预计用量严格超过该值减预留量时触发。`DEFAULT_COMPACTION_SETTINGS` 默认预留 16,384 Token，保留目标 20,000 Token。小窗口的预留量最多为上限的四分之一（向上取整），保留目标最多为一半（向下取整）。例如 1,000,000 的阈值为 983,616。主请求另按输出限制核算可用输入，不重复从压缩阈值扣减回复额度。两种上限均未知时跳过预防压缩。此时[工具读取预算](../../cloudflare/src/agent/context.ts)仍单独限制附件文本每页 3,000 字符、技能目录 3,000 Token 和单篇技能正文 6,000 Token。
+- `retainedStart` 从当前提问和图片向前计量，达到保留目标时，用第一条保留原文的 ID 反查 D1 边界，避免被角色过滤掉的消息改变偏移量。若切分点落在问答中间，单独概括前半轮。无可切分前缀或保留部分仍超出请求预算时，概括全部可用历史，保留本轮提问。原文始终可查。
+- [摘要请求](../../cloudflare/src/chatSummary.ts)使用与前端共用的[中文模板](../../shared/summaryTemplates.ts)。[辅助调用](../../cloudflare/src/chatAuxiliary.ts)在临时 Agent 中向 DSH 传入摘要指令、过滤后的历史和旧摘要。DSH 追加交接指令并通过当前聊天模型生成摘要。仅在摘要请求本身超出上限时分批，单条过长时按字符切分，每批接续上一批的摘要。全部成功后随主回复一起保存新摘要和边界。失败或输出被截断时，沿用旧进度和能放下的近期原文。
+- **应急压缩**。主回复在预估阈值以下也可能被供应商拒绝。[模型流](../../cloudflare/src/chatStreams.ts)先采用 DSH `toStreamChunks` 的结束判定，再用适配器的 `mapStopReason` 补充识别协议层截获的错误。[聊天传输](../../cloudflare/src/chatStreams.ts)配合官方适配器保留 OpenAI 和 Anthropic 返回的结束原因及用量，包括空正文和独立的流式用量帧。输入超窗但返回 stop、窗口已满且零输出的 length 均优先按超限处理。失败尝试保留用量，不写入下一步模型上下文。已输出正文时返回明确的超限错误，不重发。当前失败请求尚未输出正文、会话仍有历史原文时，以零保留目标调用 DSH，把剩余可用历史合并进摘要。已有本轮预防摘要时从其边界继续。成功后[循环](../../cloudflare/src/agent/loop.ts)在 DSH 的 `agent/request-error` 钩子里申请原步骤重试一次，保留本轮提问、附件、已执行的工具调用和结果，移除失败回复。重试按新历史重算可用输出额度，旧用量只计入本轮消耗。轨迹区分超限请求、应急压缩和后续请求。没有可压缩历史、压缩失败、取消或再次超限时不再重试。失败不写消息、不提交摘要边界。见[流式和非流式回归](../../cloudflare/test/ai-chat.test.mjs)与[工具结果复用](../../cloudflare/test/chat-tools.test.mjs)。
 - 多云没有戒烟档案、从默认戒烟教练切换为通用助手时，[角色扩展](../../cloudflare/src/aiChatRoles.ts)会核对当前问题和当天会话中的用户原话。用户未主动提及时，生成摘要和回复都要过滤助手先前主动给出的戒烟建议，包括旧摘要中的相关句子。聊天原文保持不变。
 
 ### 上下文占比和每轮用量
 
-- [DSH 循环](../../cloudflare/src/agent/loop.ts)在最后一次模型请求时保留裁剪后的输入快照，将它与最终回复交给 Pi 的 `estimateContextTokens`。按[上游计算规则](https://github.com/earendil-works/pi/blob/v1.10.0/packages/coding-agent/src/core/agent-session.ts)，优先用最近一次有效用量，之后的消息按内容估算。压缩后从包含新摘要的请求重新计算。草稿、生成中的内容、失败或停止的回复都不改变已保存的数值。
+- [DSH 循环](../../cloudflare/src/agent/loop.ts)优先使用最后一步的实际用量。模型未报告时，用 DSH 估算最终输入和回答，标记为估算。工具返回后用上一步的用量加工具结果估算。草稿、生成中的内容、失败和停止的回复不改变已保存的数值。
 - [输入栏](../../web/src/ChatUsage.tsx)只取当前会话最后一条已保存回复的上下文 Token 数，除以当前所选模型的窗口大小再乘 100。新会话从 0 开始，估算值标「约」。没有占比时只显示圆环，窄屏也保留这个入口。弹窗首行并排显示首字耗时和均速（tok/s），下方列出本轮 Token 数和上下文。上下文数字用 K、M 缩写，悬停可查看精确值。旧回复仅显示已知数据，完全没有数据时隐藏入口。
-- [共享模型窗口](../../shared/chatWindow.mts)供[供应商设置](../../web/src/LlmProvidersPanel.tsx)、聊天占比、扩展详情和[模型请求](../../cloudflare/src/chatModel.ts)使用。优先读取已保存的 `contextWindow`，缺失时按官方地址与模型 ID [匹配 Pi 目录及预设资料](../../cloudflare/src/modelWindows.ts)。[Anthropic 预设](../../web/src/llmProviders.ts)直接使用 Pi 中仍在服务的型号和窗口，更新预设不修改已保存的模型。目录值标为「参考」，不回写配置。相同模型 ID 的自定义代理独立处理。聊天页不再临时请求模型列表。
+- [共享模型窗口](../../shared/chatWindow.mts)供[供应商设置](../../web/src/LlmProvidersPanel.tsx)、聊天占比、扩展详情和[模型请求](../../cloudflare/src/chatModel.ts)使用。优先读取已保存的 `contextWindow`，缺失时按官方地址与模型 ID [匹配 DSH 适配器目录及预设资料](../../cloudflare/src/modelWindows.ts)。[Anthropic 预设](../../web/src/llmProviders.ts)直接使用 Pi 中仍在服务的型号和窗口，更新预设不修改已保存的模型。目录值标为「参考」，不回写配置。相同模型 ID 的自定义代理独立处理。聊天页不再临时请求模型列表。
 - 用户在供应商设置中[拉取模型并保存](../../cloudflare/src/llm.ts)后，各入口同步使用报告值。长列表优先保留已配置的模型。[DeepSeek](https://api-docs.deepseek.com/api/list-models) 的 `context_window`、[Mistral](https://docs.mistral.ai/api/endpoint/models) 的 `max_context_length` 和 OpenRouter 的 `context_length` 表示窗口。[Gemini](https://ai.google.dev/api/models) 的 `inputTokenLimit` 单独约束最大输入，只有该值时不计算完整窗口占比。
-- [本轮用量](../../cloudflare/src/chatUsage.ts)累加本次发送中生成标题、压缩历史、调用工具前后和最终回复的模型用量。聊天和[辅助请求](../../cloudflare/src/chatAuxiliary.ts)使用官方 Pi-AI 适配器的统计，统一 OpenAI 和 Anthropic 的输入、缓存读取、缓存写入及输出，避免重复计算缓存和推理 Token。只有部分请求上报时标「≥」，缺失时省略对应数字。点击回复下方的 Token 数或耗时可查看明细及总耗时。估算值只用于上下文。
+- [本轮用量](../../cloudflare/src/chatUsage.ts)累加本次发送中生成标题、压缩历史、调用工具前后和最终回复的模型用量。聊天和[辅助请求](../../cloudflare/src/chatAuxiliary.ts)使用官方 Pi-AI 适配器的统计，统一 OpenAI 和 Anthropic 的输入、缓存读取、缓存写入及输出，避免重复计算缓存和推理 Token。即使 DSH 拒绝截断的摘要，也会计入供应商已上报的用量。只有部分请求上报时标「≥」，缺失时省略对应数字。点击回复下方的 Token 数或耗时可查看明细及总耗时。估算值只用于上下文。
 - [计时](../../cloudflare/src/aiChat.ts)从 Worker 开始处理本轮发送算起。流式回复首次收到非空白的可见文本时记录 `timing.firstTextMs`，忽略推理片段和工具参数。生成完成时记录 `timing.elapsedMs`，包含等待、标题生成、历史摘要和工具调用。均速为本轮上报的输出 Token 总数除以总秒数。用量不完整、没有计时或总耗时为零时不显示均速。非流式回复不记录首字耗时。
 - [迁移 0041](../../cloudflare/migrations/0041_ai_chat_usage.sql)为消息增加可空的 `usage_json`。成功回复与用量在同一批次写入，发送结果、会话详情和[多云当天记录](../../cloudflare/src/mascotConversation.ts)共用 `AiChatMessage.usage`。旧消息、用户消息和主动开场白没有这个字段。
 
@@ -128,7 +128,7 @@
 
 ## DSH 循环与扩展
 
-[runAgent](../../cloudflare/src/agent/loop.ts) 将本轮请求交给官方 DSH AgentLoop。普通聊天使用 ChatRuns 打开的持久 Agent。直接发送、多云和定时聊天通过[同一插件装配](../../cloudflare/src/agent/runtime.ts)创建内存会话，结束后释放，不额外写入 DSH 会话列表。两者均由上游调度模型、工具、取消与重试。旧发送接口和定时任务也进入 [ChatRuns](../../cloudflare/src/chatRuns.ts)，与后台发送共享请求 ID 和已有会话的排他检查。同步流持锁到生成结束，提前返回首个增量时不释放。Pi 提供消息格式、供应商流、单次工具调用和压缩算法。
+[runAgent](../../cloudflare/src/agent/loop.ts) 将本轮请求交给官方 DSH AgentLoop。普通聊天使用 ChatRuns 打开的持久 Agent。直接发送、多云和定时聊天通过[同一插件装配](../../cloudflare/src/agent/runtime.ts)创建内存会话，结束后释放，不额外写入 DSH 会话列表。两者均由上游调度模型、工具、取消与重试。旧发送接口和定时任务也进入 [ChatRuns](../../cloudflare/src/chatRuns.ts)，与后台发送共享请求 ID 和已有会话的排他检查。同步流持锁到生成结束，提前返回首个增量时不释放。消息、工具、计量和摘要使用 DSH。业务代码和测试没有直接依赖 Pi 包。官方 `dsh-llm-pi-ai` 适配器仍通过 Pi 访问多供应商模型。
 
 四格计划每次发送时分三步接入业务。
 
@@ -136,33 +136,17 @@
 2. [chatExtensions](../../cloudflare/src/chatExtensions.ts) 按场景选择本轮的身份、角色、性格、开场、日记、技能、内置工具和 MCP。[withExtensions](../../cloudflare/src/agent/extensions.ts) 并行准备本地扩展，成功后才进入 `connect` 阶段连接 MCP。发现同名工具时终止本轮。每条退出路径都会清理已取得的资源。
 3. [runChatAgent](../../cloudflare/src/chatAgent.ts) 为工具预留空间，再根据实际历史选择能放入请求的工具。[上下文预算](../../cloudflare/src/agent/context.ts)优先保留本轮问题与必要指令，用剩余空间依次容纳摘要和日记。每批工具返回后重新估算，空间不足时先缩短可选内容，再移除最早的完整对话。问题、指令和工具结果仍然超限时返回错误，保留用户原文。[模型适配](../../cloudflare/src/chatModel.ts) 负责模型限制、思考强度、摘要请求和[供应商流](../../cloudflare/src/chatStreams.ts)。仅当本轮没有依赖工具读取的新文件、供应商首次请求明确拒绝工具，且尚未输出或调用工具时，才去掉工具及其说明重试一次。
 
-新增能力时，在对应业务模块实现 `ExtensionSource`，再在 `chatExtensions` 中按需加入。下面的示例只为当前一轮添加一条指令。使用 Node.js 24 在 `cloudflare/` 目录可直接运行，模拟模型无需密钥。
-
-```js
-import { createFauxCore, fauxAssistantMessage } from "@earendil-works/pi-ai";
-import { runAgent } from "./src/agent/loop.ts";
-import { withExtensions } from "./src/agent/extensions.ts";
-
-const model = createFauxCore({});
-model.setResponses([fauxAssistantMessage("你好！")]);
-const concise = () => ({ system: "用一句话回答。" });
-const result = await withExtensions(
-  [concise],
-  { prompt: "你好", inputBudget: 2048 },
-  (ext) => runAgent({ model: model.getModel(), stream: model.stream, ...ext.prepare() }),
-);
-console.log(result.text);
-```
+新增能力时，在对应业务模块实现 `ExtensionSource`，再在 `chatExtensions` 中按需加入。参考[扩展和工具测试](../../cloudflare/test/agent.test.mjs)中的 `scriptedModel` 与 `withExtensions`。在根目录执行 `node --test cloudflare/test/agent.test.mjs` 可用模拟流验证单轮指令、会话历史、工具调度与取消，无需密钥。
 
 扩展按需返回 `system`、`context`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。`system` 是必要指令，`context` 的 `text` 会按剩余空间裁剪，再用 JSON 引用并附上 `instruction`。`transformHistory` 接收和返回 `{ history, summary }`，同时用于压缩和生成回复。只有该来源至少一个工具进入请求时才附带一次对应说明。溢出重试固定首次准入的工具集合，根据这个集合重算提示和历史预算。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
 
-普通聊天和技能执行优先使用供应商声明的 `maxOutputTokens`，缺失时从[同源的 Pi 模型目录](../../cloudflare/src/modelWindows.ts)读取 `maxTokens`。两者都未知时才采用保守预算。主请求给回复预留的输入空间最多为 Pi 的压缩预留量，避免大输出上限挤掉历史。[每次模型调用](../../cloudflare/src/agent/loop.ts)都用 Pi 的 `clampMaxTokensToContext` 按实际上下文缩减输出，工具返回后重新计算，轨迹记录最终请求值。窗口不超过 4,096 Token 时，Pi 的固定安全余量会占满窗口，沿用小窗口四分之一的预留量。思考、脚本和回答共享本次输出额度。参见[模型上限测试](../../cloudflare/test/ai-chat.test.mjs)与[工具多轮测试](../../cloudflare/test/skill-execution.test.mjs)。
+普通聊天和技能执行优先使用供应商声明的 `maxOutputTokens`，缺失时从[DSH 适配器的同源模型目录](../../cloudflare/src/modelWindows.ts)读取 `maxTokens`。两者都未知时才采用保守预算。主请求给回复预留的输入空间最多为压缩预留量，避免大输出上限挤掉历史。[每次模型调用](../../cloudflare/src/agent/loop.ts)都按当前上下文和 4,096 Token 余量缩减输出，工具返回后重新计算，轨迹记录最终请求值。窗口不超过 4,096 Token 时，固定安全余量会占满窗口，沿用小窗口四分之一的预留量。思考、脚本和回答共享本次输出额度。参见[模型上限测试](../../cloudflare/test/ai-chat.test.mjs)与[工具多轮测试](../../cloudflare/test/skill-execution.test.mjs)。
 
-[工具注册](../../cloudflare/src/agent/tools.ts)将本轮通过权限及预算检查的工具按 Agent 作用域注册到 DSH。官方 ToolsService 调度批次、处理取消和按调用顺序写入结果。批次包含串行工具时整批串行。每个调用交给 Pi 1.10.0 的 `runToolCall`，保留参数准备、校验、执行前后钩子、进度、错误和耗时。工具结果的完整内容只在当前请求链中参与下一步推理。每条消息的串行、并行调用均不设固定总次数。未知工具和参数校验失败在 DSH 结果事件中按工具名和参数计数，同一步的相同错误只算一次。第三次重复时，只有整批调用都要求停止才结束本轮。有工具时，[供应商流](../../cloudflare/src/chatStreams.ts)保持 `toolChoice: "auto"`。[模型请求](../../cloudflare/src/chatModel.ts)和工具执行共用用户取消信号。工具轮默认限时 45 秒，提供 `run_skill` 时为模型编写脚本、运行和修正多种文件合计预留 8 分钟，单次容器仍限 90 秒。达到输出上限且未生成正文时，提示降低思考强度或拆分请求。[网页](../../web/src/api.ts)在普通聊天中按[沙盒时限](../../shared/contracts.ts)额外预留 10 秒给标题生成和保存，多云维持 55 秒。各工具的权限和写入限制独立生效。
+[工具注册](../../cloudflare/src/agent/tools.ts)将本轮通过权限及预算检查的工具按 Agent 作用域注册到 DSH。官方 ToolsService 调度批次、处理取消和按调用顺序写入结果。批次包含串行工具时整批串行。DSH 直接执行所注册工具的回调。执行前由 `@cfworker/json-schema` 校验参数，支持文件名正则、长度和数组去重。参数有效后执行重复调用检查，并记录进度、错误和耗时。工具结果的完整内容只在当前请求链中参与下一步推理。每条消息的串行、并行调用均不设固定总次数。未知工具和参数校验失败在 DSH 结果事件中按工具名和参数计数，同一步的相同错误只算一次。第三次重复时，只有整批调用都要求停止才结束本轮。有工具时，[供应商流](../../cloudflare/src/chatStreams.ts)保持 `toolChoice: "auto"`。[模型请求](../../cloudflare/src/chatModel.ts)和工具执行共用用户取消信号。工具轮默认限时 45 秒，提供 `run_skill` 时为模型编写脚本、运行和修正多种文件合计预留 8 分钟，单次容器仍限 90 秒。达到输出上限且未生成正文时，提示降低思考强度或拆分请求。[网页](../../web/src/api.ts)在普通聊天中按[沙盒时限](../../shared/contracts.ts)额外预留 10 秒给标题生成和保存，多云维持 55 秒。各工具的权限和写入限制独立生效。
 
 [Watchdog](../../cloudflare/src/agent/tools.ts) 在工具执行前按工具名和已校验参数去重。对象键递归排序，数组顺序保留。同批并行和溢出恢复共用本轮记录。同批相同调用只执行一次。后续步骤允许失败重试，read_plans、read_history、read_quit_summary 还可复查成功结果。复查内容完全相同则提示沿用上次结果，有变化则返回新内容。相同调用累计最多执行两次。下一条用户消息清空去重记录。
 
-首次跨批拦截会提醒模型沿用已有结果或调整参数。同一请求再次被拦截时，`beforeToolCall` 返回 `terminate` 标记。[Pi 的批次终止规则](https://github.com/earendil-works/pi/blob/v1.10.0/packages/agent/README.md#with-tool-calls)要求所有结果都有该标记才停止。混合批次中的新请求照常执行。因重复而终止时返回错误，不把开场白当成最终回复保存。见[并行与混合批次](../../cloudflare/test/agent.test.mjs)、[连续读取附件](../../cloudflare/test/chat-attachments.test.mjs)和[重复调用与落库](../../cloudflare/test/chat-tools.test.mjs)。
+首次跨批拦截会提醒模型沿用已有结果或调整参数。同一请求再次被拦截时，`beforeToolCall` 返回 `terminate` 标记。`checkResult` 要求所有结果都有该标记才停止。混合批次中的新请求照常执行。因重复而终止时返回错误，不把开场白当成最终回复保存。见[并行与混合批次](../../cloudflare/test/agent.test.mjs)、[连续读取附件](../../cloudflare/test/chat-attachments.test.mjs)和[重复调用与落库](../../cloudflare/test/chat-tools.test.mjs)。
 
 ## 聊天页插件
 
@@ -206,10 +190,10 @@ console.log(result.text);
 
 - 每个后台请求对应一个 DSH 轮次。官方 `turnBoundary` 投影恢复轮次编号，Controller 入队的 `source.rpcId` 对应后台请求 ID，其余使用用户消息 ID。每次成功的模型调用及其工具批次占一个步骤。模型拒绝工具后去掉工具重试、上下文超限重试都在原步骤保留 `assistant/attempt`，不会重复写入用户消息。
 - 上游在入队前记录选型，按原生顺序记录收件箱变更、轮次、步骤、用户消息、请求头及上下文。每次 `agent/request` 根据历史、摘要和当前工具结果重新计算有效输入与回复预算。手填的文本模型仅在本轮通过供应商校验后补入活动模型目录，不修改账号配置。
-- [模型流](../../cloudflare/src/agent/stream.ts)通过按会话隔离的 `llm/stream` 调用官方下游分发。适配器返回的流经脱敏后交给会话，原始 SDK 事件只用于当前轮的轨迹、用量与工具执行。原生 AssistantStreamAttempt 负责实时发布、持久化、取消后的前缀和未完成调用恢复。轨迹直接接收模型增量和定稿、DSH `tool/call` 和 `tool/result`、Pi 单次调用的进度，省去中间的 AgentEvent 转换。
-- [字段脱敏](../../cloudflare/src/chatSessions/display.ts)与现有轨迹共用。只有完整参数经检查且与 Pi 解析结果一致时，才保留其原始分片。用户消息记录提示词清单和已接收的附件引用，二进制内容单独存放。工具结果收录面向模型的文本，不收录私有 details。私密思考、签名、系统上下文和供应商连接配置不进入模型输出记录。网页的标题生成、压缩摘要和工具临时进度仍由原轨迹提供。非法参数不向订阅发送原始片段。Pi 校验仍会拒绝该调用，并将失败结果交给模型修正。含敏感字段的调用失败时，先隐藏可能回显参数的诊断，再写入会话、轨迹及模型续轮。
+- [模型流](../../cloudflare/src/agent/stream.ts)通过按会话隔离的 `llm/stream` 调用官方下游分发。适配器返回的流经脱敏后交给会话，原始 SDK 事件只用于当前轮的轨迹、用量与工具执行。原生 AssistantStreamAttempt 负责实时发布、持久化、取消后的前缀和未完成调用恢复。轨迹直接接收模型增量和定稿、DSH `tool/call` 和 `tool/result`、工具执行回调的进度，省去中间的 AgentEvent 转换。
+- [字段脱敏](../../cloudflare/src/chatSessions/display.ts)与现有轨迹共用。只有完整参数经检查且与 Pi 解析结果一致时，才保留其原始分片。用户消息记录提示词清单和已接收的附件引用，二进制内容单独存放。工具结果收录面向模型的文本，不收录私有 details。私密思考、签名、系统上下文和供应商连接配置不进入模型输出记录。网页的标题生成、压缩摘要和工具临时进度仍由原轨迹提供。非法参数不向订阅发送原始片段。调用前的校验会拒绝该调用，并将失败结果交给模型修正。含敏感字段的调用失败时，先隐藏可能回显参数的诊断，再写入会话、轨迹及模型续轮。
 
-[依赖](../../cloudflare/package.json)固定使用官方 Cordis 4.2.1 和 DSH 0.3.0-rc.4。[Wrangler](../../cloudflare/wrangler.jsonc) 将 rrule 指向同版本的默认导出入口。[pnpm 配置](../../pnpm-workspace.yaml)禁用 Worker 不使用的 koffi 原生构建，并应用十处 DSH 版本补丁。dsh-llm 从静态 JSON 导入版本，JSONL 句柄通过 release 方法声明写锁类型，避免引入 POSIX 依赖。查询、附件、默认模型、Agent 循环、Pi 供应商适配器、工作区、SQLite 存储和 API Gateway 的补丁见下文。升级时复核随包源码入口、补丁和构建产物。
+[依赖](../../cloudflare/package.json)固定使用官方 Cordis 4.2.1 和 DSH 0.3.0-rc.4。[Wrangler](../../cloudflare/wrangler.jsonc) 将 rrule 指向同版本的默认导出入口。[pnpm 配置](../../pnpm-workspace.yaml)禁用 Worker 不使用的 koffi 原生构建，并应用十一处 DSH 版本补丁。dsh-llm 从静态 JSON 导入版本，JSONL 句柄通过 release 方法声明写锁类型，避免引入 POSIX 依赖。查询、附件、默认模型、Agent 循环、Pi 供应商适配器、工作区、SQLite 存储和 API Gateway 的补丁见下文。升级时复核随包源码入口、补丁和构建产物。
 
 [会话测试](../../cloudflare/test/chat-sessions.test.mjs)覆盖重启回放、模型去重、分支继承、互斥写入、中断修复、损坏日志、服务级刷新和批量回滚。[后台生成测试](../../cloudflare/test/chat-runs.test.mjs)通过真实 Worker 接口发起模拟供应商请求，检查隔离的 Durable Object 数据库、跨轮恢复、流回放、重复工具 ID、重试、取消、脱敏、失败恢复和会话删除结果。
 
@@ -225,7 +209,7 @@ console.log(result.text);
 
 [上传宿主](../../cloudflare/src/chatSessions/uploads.ts)使用官方 0.3.0-rc.4 的 AttachmentStore、LocalAttachmentStore、FileUploads、CommandRuntime、ConnectionAuthentication 和 HostConnectionService。FileUploads 直接使用 npm 包，保留流式和 Base64 上传、会话级回执、提交与回滚、消息到达和关闭时回收。上传插件通过 `ctx.agents.get(session.id)` 查询当前 Agent 并校验 Session 对象身份，关闭再打开同一 ID 也无法复用旧回执。官方流式路由只注册到宿主内部的 Connection。Session Controller 安装上游 Agent 解析器，内部上传可以恢复有工作目录的持久化会话。删除会话后上传返回 `session/not-found`。
 
-普通聊天仍使用[现有附件格式](../../shared/chatAttachments.mts)。后台生成时，[轮次准备](../../cloudflare/src/chatSessions/turn.ts)把正文和图片按顺序交给上传服务，接收回执后绑定请求 ID。首条用户事件携带结构化引用，进入日志后由 FileUploads 消费回执。[浏览器](../../web/src/chatDock/upload.ts)在普通聊天中使用官方 FileUploadRuntime.post 发送清单和原始文件组成的 Blob，首轮没有会话 ID 时也可一次提交。尺寸由 X-Chat-Sizes 声明，单文件上限 20 MiB。[后台](../../cloudflare/src/chatSessions/originals.ts)按顺序拆流并校验长度，在受理前由 FileUploads.uploadStream 入库。提取文本和图片继续用于原有 Pi 文件工具。上传期间按请求临时引用对象，关闭 Agent 时释放临时引用，保留共享对象和已落盘事件。只有 D1 消息保存成功才在 SQLite 事务中登记原件下载路径。上传失败不发起模型请求。原件下载同时核对账号内的会话、D1 消息附件路径和 DO 引用。编辑文本会解除草稿与原件的关联。历史清单继续可读，无法还原从未上传的原件。
+普通聊天仍使用[现有附件格式](../../shared/chatAttachments.mts)。后台生成时，[轮次准备](../../cloudflare/src/chatSessions/turn.ts)把正文和图片按顺序交给上传服务，接收回执后绑定请求 ID。首条用户事件携带结构化引用，进入日志后由 FileUploads 消费回执。[浏览器](../../web/src/chatDock/upload.ts)在普通聊天中使用官方 FileUploadRuntime.post 发送清单和原始文件组成的 Blob，首轮没有会话 ID 时也可一次提交。尺寸由 X-Chat-Sizes 声明，单文件上限 20 MiB。[后台](../../cloudflare/src/chatSessions/originals.ts)按顺序拆流并校验长度，在受理前由 FileUploads.uploadStream 入库。提取文本和图片继续用于会话文件工具。上传期间按请求临时引用对象，关闭 Agent 时释放临时引用，保留共享对象和已落盘事件。只有 D1 消息保存成功才在 SQLite 事务中登记原件下载路径。上传失败不发起模型请求。原件下载同时核对账号内的会话、D1 消息附件路径和 DO 引用。编辑文本会解除草稿与原件的关联。历史清单继续可读，无法还原从未上传的原件。
 
 [版本补丁](../../patches/@deepseek-ai__dsh-attachment-local@0.3.0-rc.4.patch)给官方本地存储增加 Worker 数据读写和图像编解码入口，保留 Node 路径。[对象存储](../../cloudflare/src/chatSessions/objects.ts)在账号独享的 Durable Object 中按 64 KiB 分块、按 SHA-256 去重。SQLite 事务发布内容和文件名，临时分块在退出上传时清除，重建宿主时清理未发布分块。Worker 不提供本地磁盘路径。会话引用随用户事件和分支继承写入，最后一个引用会话删除时清理原件、别名和变体。和上游一样，已发布但从未写入会话的对象不属于回执清理范围。
 
@@ -243,11 +227,11 @@ console.log(result.text);
 
 #### DSH LLM 与供应商
 
-[LLM 宿主](../../cloudflare/src/chatSessions/llm.ts)在每个 ChatRuns 中注册官方 LlmRuntime、`dsh-llm-pi-ai` 插件和只读 CredentialProvider。[后台任务](../../cloudflare/src/chatRuns.ts)在受理时复用本轮模型选择已读取的 [D1 供应商](../../cloudflare/src/llm.ts)列表。只读会话、文件和布局操作不刷新供应商。Pi 和 DSH 共用 OpenAI 请求的兼容选项。只注册有密钥且包含文本模型的供应商。新增、修改和撤销通过官方 `piAiProviders.register`、`replace` 和注册句柄完成。仅轮换密钥时复用原适配器和模型集合。官方适配器配置只持有密钥引用，调用时从 D1 重新读取并核对供应商 ID、协议和原始地址。主聊、侧聊、同步发送、定时聊天、标题和历史压缩均通过官方适配器逐步解析凭据，工具执行期间换钥会在下一步生效。密钥写入仍走现有设置接口。
+[LLM 宿主](../../cloudflare/src/chatSessions/llm.ts)在每个 ChatRuns 中注册官方 LlmRuntime、`dsh-llm-pi-ai` 插件和只读 CredentialProvider。[后台任务](../../cloudflare/src/chatRuns.ts)在受理时复用本轮模型选择已读取的 [D1 供应商](../../cloudflare/src/llm.ts)列表。只读会话、文件和布局操作不刷新供应商。只注册有密钥且包含文本模型的供应商。新增、修改和撤销通过官方 `piAiProviders.register`、`replace` 和注册句柄完成。仅轮换密钥时复用原适配器和模型集合。官方适配器配置只持有密钥引用，调用时从 D1 重新读取并核对供应商 ID、协议和原始地址。主聊、侧聊、同步发送、定时聊天、标题和历史压缩均通过官方适配器逐步解析凭据，工具执行期间换钥会在下一步生效。密钥写入仍走现有设置接口。
 
-OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-messages`。模型名称、窗口、输出上限、图片能力和思考级别来自已保存的选项、[模型目录](../../cloudflare/src/modelWindows.ts)和[协议规则](../../shared/llmEndpoint.mts)。四格计划保存的 `none` 在 DSH 中对应 `off`。上游负责模型校验、准备调用、图像预算、流式转换、工具参数、用量和结束原因。[请求补丁](../../patches/@deepseek-ai__dsh-llm-pi-ai@0.3.0-rc.4.patch)额外导出包内原有的 `toStreamChunks`，并为 Pi 的 fetch 选项增加 Cordis 钩子，按配置恢复完整路径及查询参数，保留 SDK 附加的参数。[请求投影](../../cloudflare/src/agent/request.ts)把 D1 已压缩历史和当轮的未脱敏工具结果交给官方转换器。适配器的请求钩子只在本轮会话命中时提供输入和 SDK 事件观察器。已上传的用户图片走官方附件投影，只有同步发送和工具产生的内联图片需要在前缀校验前补回。签名和原始参数仅在本轮内存中保留。标题和上下文压缩通过独立的短生命周期 LLM 实例发出，完成后释放，不写入对话日志。上游继续负责供应商快照、模型与凭据校验、思考前缀校验、空闲超时、流转换、迭代器清理和取消。
+OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-messages`。模型名称、窗口、输出上限、图片能力和思考级别来自已保存的选项、[模型目录](../../cloudflare/src/modelWindows.ts)和[协议规则](../../shared/llmEndpoint.mts)。四格计划保存的 `none` 在 DSH 中对应 `off`。上游负责模型校验、准备调用、图像预算、流式转换、工具参数、用量和结束原因。[请求补丁](../../patches/@deepseek-ai__dsh-llm-pi-ai@0.3.0-rc.4.patch)额外导出包内的 `catalogModels`、`mapStopReason`、`toStreamChunks` 和请求钩子类型，并为 Pi 的 fetch 选项增加 Cordis 钩子，按配置恢复完整路径及查询参数，保留 SDK 附加的参数。[请求投影](../../cloudflare/src/agent/request.ts)把 D1 已压缩历史和当轮的未脱敏工具结果交给官方转换器。适配器的请求钩子只在本轮会话命中时提供输入和 SDK 事件观察器。已上传的用户图片走官方附件投影，只有同步发送和工具产生的内联图片需要在前缀校验前补回。签名和原始参数仅在本轮内存中保留。标题和上下文压缩通过独立的短生命周期 LLM 实例发出，完成后释放，不写入对话日志。上游继续负责供应商快照、模型与凭据校验、思考前缀校验、空闲超时、流转换、迭代器清理和取消。
 
-[协议适配](../../cloudflare/src/chatStreams.ts)保持非流式文本接口的 JSON 请求，把单条 JSON 响应转为 SDK 所需的事件，复用 Pi 的 SseDecoder 处理分片，兼容只发 `[DONE]` 的文本接口、Anthropic 起始帧正文和独立的用量帧，保留小窗口的输出预算。只有收到明确的结束标记才补全缺失的结束原因。单元测试可注入 Pi 模拟流，业务发送统一调用官方适配器。
+[协议适配](../../cloudflare/src/chatStreams.ts)保持非流式文本接口的 JSON 请求，把单条 JSON 响应转为 SDK 所需的事件，使用 `eventsource-parser` 处理分片，兼容只发 `[DONE]` 的文本接口、Anthropic 起始帧正文和独立的用量帧，保留小窗口的输出预算。只有收到明确的结束标记才补全缺失的结束原因。单元测试可注入适配器模拟流，业务发送统一调用官方适配器。
 
 [LLM 测试](../../cloudflare/test/chat-llm.test.mjs)通过[仅测试入口](../../cloudflare/test/query-worker.mjs)在 workerd 内调用官方适配器，模拟两种供应商响应，覆盖热更新、密钥轮换和清除、思考强度、工具调用、错误、流取消及默认模型恢复。原生 AgentLoop 测试通过 `followup` 发起一次调用，等待空闲并关闭会话，再由 SessionQuery 读回应答。业务工具及超限恢复见[后台测试](../../cloudflare/test/chat-runs.test.mjs)。
 
@@ -333,7 +317,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 - [内置工具](../../cloudflare/src/chatTools.ts) 在服务端注册。[工具页](../../web/src/AiChatToolsPanel.tsx) 通过 `GET /api/chat/tools` 读取开关，`PATCH` 一次只改一个工具，保存在 `settings.chat_tool_modes`。
   - 工具表格默认显示「全部」，每行显示工具名称、分类、技术标签、说明和开关。表头的「全部分类」下拉菜单按服务端目录的 `group` 筛选，显示每类的匹配数和当前选项。选中后按钮显示分类名。窄屏表头保留工具名称和分类菜单。「内置工具」标题和启用统计仅供读屏，表格紧接顶部导航。启用数和总数不受筛选影响。「界面感知」（`system`）下按工具详情的 `page` 分为「计划总览」（见[看板工具](board.md#聊天操作计划总览)）、「戒烟」（查看戒烟进度）和「历史」（历史检索）。每次打开菜单时，「界面感知」与「聊天」默认展开。点击分组标题可独立收起或展开该组，菜单保持打开，筛选结果不变。每个选项显示图标和匹配数。顶部「全部」显示所有工具，「全部界面」只选中界面感知下的所有子项和未指定页面的站内工具。「聊天」下的[会话附件](../../cloudflare/src/chatFileTools.ts)（`attachments`）单独成类，包含列出、搜索和读取附件。表格按菜单顺序排列，搜索覆盖所有分类，也可匹配完整路径。隐藏没有匹配项的分类，原分类没有结果时显示「全部」中的匹配项，清空搜索后恢复原选择。见[目录测试](../../web/test/chat-catalog.test.mjs)和[注册测试](../../cloudflare/test/chat-tools.test.mjs)。
   - 点击工具行打开配置，依次展示工具标识、状态和开关、使用范围、调用条件和提问示例。弹窗与行尾共用开关和保存逻辑，修改成功后同步显示服务端返回的状态，下一条消息生效。保存失败时保留原值并提示。工具关闭或缺少上游授权时仍可查看说明，关闭弹窗后保留分类和搜索词。
-  - 内置工具与 MCP、系统扩展共用 [PrincipleModal](../../web/src/ChatPrinciple.tsx)。点右上角「原理」查看[内置工具原理](../../web/src/ChatToolPrinciple.tsx)，按工具说明何时提供声明、Pi 如何按名称校验和执行、结果如何返回或保存。每个示例沿用该工具的提问并展示固定参数。每步「源码」展示构建时[从项目、DSH 和 Pi 提取的片段](../../web/scripts/chatExtensionSource.ts)及行号。查看示例和源码不执行工具、不读取个人记录。点「返回」或按 Esc 回到配置并保留滚动位置。点「×」或遮罩直接关闭。
+  - 内置工具与 MCP、系统扩展共用 [PrincipleModal](../../web/src/ChatPrinciple.tsx)。点右上角「原理」查看[内置工具原理](../../web/src/ChatToolPrinciple.tsx)，按工具说明何时提供声明、DSH 如何调度和执行、结果如何返回或保存。每个示例沿用该工具的提问并展示固定参数。每步「源码」展示构建时[从项目和 DSH 提取的片段](../../web/scripts/chatExtensionSource.ts)及行号。查看示例和源码不执行工具、不读取个人记录。点「返回」或按 Esc 回到配置并保留滚动位置。点「×」或遮罩直接关闭。
   - 计划和戒烟查询接受按需开启（`on_demand`）和关闭（`off`）。未设置或原先选了自动附带的查询均按开启处理。开启时仅提供工具声明，模型调用后才读取记录。关闭的工具不会进入本轮工具列表，也不会读取或附带对应记录。若本轮 `includeContext` 为假，两项均不加载。已有对话和日记按各自的规则保留。计划沿用[看板](board.md)的持久计划补齐规则、剩余天数分栏和格内排序，先列今天计划，再列三天计划，合计最多六条。
   - [创建计划](../../cloudflare/src/planTools.ts)（`create_plan`）默认关闭，与 `read_plans` 独立。开启后，[聊天扩展](../../cloudflare/src/chatExtensions.ts)只向用户发送的普通聊天和多云对话提供工具，定时任务不加载。普通聊天遵循会话的 `includeContext`，显式关闭时不提供。看板接话默认暂停查询仍可按用户要求创建。工具声明附带当前北京时间，指示模型只在用户明确要求新增时调用，信息不足先询问。每轮最多成功一次，回复和计划[一起保存](board.md#写入与刷新)。见[工具测试](../../cloudflare/test/chat-tools.test.mjs)和[定时聊天测试](../../cloudflare/test/scheduled-chats.test.mjs)。
   - [计划总览的四格查询和操作](board.md#聊天操作计划总览)默认关闭。[聊天扩展](../../cloudflare/src/chatExtensions.ts)只在允许结合记录的用户对话加载这些工具，定时任务不加载。修改既有计划需开启两项查询和对应操作。普通聊天与多云均可在回复中确认、取消或补充要求。配置示例、原理和源码索引见[看板工具目录](../../web/src/boardToolCatalog.ts)和[目录测试](../../web/test/chat-catalog.test.mjs)。
@@ -343,9 +327,9 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - 允许话题 `careTopics` 每行一个，最多 10 个，每个 1–24 个字符。设置后模型必须返回其中一个原名才能发起关心。开关和频率自动保存，文本需主动保存。
 - 「更多 → 扩展与自动化 → 扩展」使用工具配置接口，展示系统自动执行的功能。扩展不注册为模型可选工具。仅标题生成支持设置执行模型及系统提示词。模型选择自动保存，提示词需点「保存提示词」，上限 4000 个字符。「恢复默认」先还原编辑框，保存时通过空字符串清除覆盖值。修改只影响后续调用。
   - 各项扩展的[详情](../../web/src/AiChatToolsPanel.tsx)和[原理](../../web/src/ChatExtensionPrinciple.tsx)通过 [PrincipleModal](../../web/src/ChatPrinciple.tsx) 在同一个[固定高度弹窗](README.md#弹窗尺寸)中切换，标题始终为扩展名称。「原理」和「返回」在关闭按钮左侧等宽切换，均为纯文字。两页正文独立滚动。查看原理时隐藏详情，点「返回」或按 Esc（[Modal](../../web/src/Modal.tsx) 的 `onEscapeKey`）回到详情，保留提示词草稿和滚动位置。点「×」或遮罩直接关闭弹窗，丢弃未保存的修改。
-  - [Vite 配置](../../web/vite.config.ts)通过 [chatExtensionSource](../../web/scripts/chatExtensionSource.ts) 在构建时按代码定位前端、Worker、共享模块及已安装的 DSH 和 Pi 源码节选。每步「源码」展示阅读提示、文件、行号和对应片段。窗口与阈值使用当前所选模型和工具接口返回的 Pi 默认值。打开原理页无需读取会话内容、调用模型或执行工具。
+  - [Vite 配置](../../web/vite.config.ts)通过 [chatExtensionSource](../../web/scripts/chatExtensionSource.ts) 在构建时按代码定位前端、Worker、共享模块及已安装的 DSH 源码节选。每步「源码」展示阅读提示、文件、行号和对应片段。窗口与阈值使用当前所选模型和工具接口返回的默认值。打开原理页无需读取会话内容、调用模型或执行工具。
   - [自动生成标题](../../cloudflare/src/chatTitle.ts)（`generate_title`）默认开启（`auto`）。详情提示发送范围和额外 Token 消耗。原理页对照已保存的标题提示词与示例问答，分步说明触发条件、模型请求和标题处理。选择标题模型后自动保存。保存失败时在弹窗内提示并保留原值。卡片开关关闭（`off`）后仍可查看详情，保留所选模型并禁用选择器。单独提交 `providerId` 和 `model`，校验文本模型后写入 `titleModel`。两项同时传空字符串可恢复跟随首轮实际使用的聊天模型。
-  - [上下文自动压缩](../../cloudflare/src/chatCompaction.ts)（`compact_context`）始终启用。详情只读。详情和原理使用当前聊天模型的窗口、最大输入、阈值和保留目标，原理逐步展示 Pi 用量判断、原文切分和增量摘要。普通聊天和多云均用当前聊天模型完成压缩。接口拒绝修改开关、模型或提示词，忽略旧的独立压缩配置。每批轨迹记录触发条件、本批消息或片段数、计划保留的原文条数，以及实际请求和结果。
+  - [上下文自动压缩](../../cloudflare/src/chatCompaction.ts)（`compact_context`）始终启用。详情只读。详情和原理使用当前聊天模型的窗口、最大输入、阈值和保留目标，原理逐步展示用量判断、原文切分和增量摘要。普通聊天和多云均用当前聊天模型完成压缩。接口拒绝修改开关、模型或提示词，忽略旧的独立压缩配置。每批轨迹记录触发条件、本批消息或片段数、计划保留的原文条数，以及实际请求和结果。
   - [工具调用摘要](../../web/src/ChatToolSummary.tsx)（`tool_summary`）始终启用。它是普通聊天的展示功能，原理页用固定的附件调用演示分组和状态，复用对话中的组件。查看示例和源码不读取个人轨迹。
   - [重复调用保护](../../cloudflare/src/agent/tools.ts)（`watchdog`）始终启用，详情只读。原理页展示 DSH 工具循环和超时设置，用两次字段顺序不同的 `read_history` 请求说明参数比较、失败重试、结果复查和停止条件。[聊天模型](../../cloudflare/src/chatModel.ts)指定可复查的工具。
 - [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示名称、协议、描述和工具总数，开关单独保存。服务列表按可用宽度显示一至三列。末行和搜索结果中的卡片保持列宽，只有一个服务时也不拉伸。保存失败时开关保持原值，弹窗保留输入供重试。
@@ -371,7 +355,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - 仅绑定 `SKILL_SANDBOX` 的普通交互聊天提供 [run_skill](../../cloudflare/src/skillSandbox.ts)。未安装技能也可直接运行。指定 `name` 时必须在本轮先通过 `load_skill` 读取该技能的 `SKILL.md`，运行前再次确认技能仍启用。
   - [执行工具](../../cloudflare/src/skillSandbox.ts)提交本轮任务、选择的文件和已激活的技能包。仅当模型传入 `webUrl` 时，先用独立的京东云 Chromium 容器抓取单个公网 HTTPS 站点，收回联网通道。再在全新的断网容器内由官方 aiod 把可选的 `page.html`、`page.png`、技能包、`inputs` 二进制原件与 `files` 中的 UTF-8 文件写入 `/workspace`，通过 Bash 接口依次执行逐参数转义的 `commands` 数组，只读取 `outputs` 中列出的文件。传空列表可以只检查。命令和返回日志均不按条数限制。单次执行共用 90 秒，仍限制每条命令的输出、单条日志长度和响应总大小。结束后销毁容器。通过 `keep` 暂存的文件仅本轮可用，视觉模型可接收其中的 PNG/JPEG 缩略图。单次暂存与交付合计最多 8 个文件、6 MB，未列出的脚本不会保留。命令报错或只检查不交付时，工具结果会提醒模型本次工作目录已销毁。
   - 本轮 `inputs` 按名优先取暂存和已交付的文件，否则在执行时读取[本会话最新同名文件](../../cloudflare/src/chatArtifacts.ts)。指定 `messageId` 则直接读取对应回复的最新版，禁止跨会话。系统只提供最近 8 个文件的名称和消息 ID。跨轮续改写入新的助手回复，旧回复保留用户保存的内容。文件名和正文仅为数据。
-  - 本地和生产环境的 `SKILL_SANDBOX` 都连接[私有 Worker](../../cloudflare/src/skillGateway.ts)。它只向固定的 VPC 服务路径添加任务密钥，借助 Tunnel 到达[京东云](../../sandbox/README.md)。[执行脚本](../../sandbox/runner.py)按请求顺序返回文件内容和有限的命令日志。应用用 Pi Schema 校验返回结构，核对数量与每个文件的大小，按原请求命名。服务不可用、任务失败或文件不完整时，工具报告错误，本次调用不发布文件。
+  - 本地和生产环境的 `SKILL_SANDBOX` 都连接[私有 Worker](../../cloudflare/src/skillGateway.ts)。它只向固定的 VPC 服务路径添加任务密钥，借助 Tunnel 到达[京东云](../../sandbox/README.md)。[执行脚本](../../sandbox/runner.py)按请求顺序返回文件内容和有限的命令日志。应用用 `@cfworker/json-schema` 校验返回结构，核对数量与每个文件的大小，按原请求命名。服务不可用、任务失败或文件不完整时，工具报告错误，本次调用不发布文件。
   - [本地配置](../../cloudflare/wrangler.jsonc)仅对该服务设置 `remote: true`。Wrangler 通过[远程绑定](https://developers.cloudflare.com/workers/local-development/#remote-bindings)调用线上私有 Worker，应用和 D1 留在本机。两端共用一个执行名额和相同的超时、文件限制。
   - [镜像](../../cloudflare/Dockerfile)预装 Node.js、docx、PptxGenJS、Python 文档库、Bash、LibreOffice、Poppler、Chromium 和中文字体。生成 Word、PPT、Excel，转换 PDF 或用模板制作 PNG 都走同一套命令和文件接口。[发布工具](../../sandbox/deploy.py)在构建机按镜像输入复用 BuildKit 缓存，按京东云已有内容摘要补齐缺失层。[切换脚本](../../sandbox/activate.sh)将镜像 ID 和执行脚本绑定为一版，等待当前任务结束后切换，执行包含官方 Excel 公式重算的自检。配置见[部署说明](../CLOUDFLARE.md#聊天技能沙盒)。
   - 只交付成功调用中指定的文件。每条回复最多 8 个，单文件最多 1 MB，合计不超过 6 MB。与助手回复在同一 D1 批次写入[交付文件表](../../cloudflare/migrations/0069_chat_artifacts.sql)。服务端在回复末尾附上[下载链接](../../cloudflare/src/chatArtifacts.ts)，登录后通过 `GET /api/chat/artifacts/:id/:name` 下载单个文件，省略文件名则打包为 ZIP。工具说明告知模型无需压缩脚本。同一条回复中成功交付的文件按文件名去重，达到两个时，工具结果提示模型系统会自动附加「打包下载 ZIP」链接。删除消息或会话会级联删除文件。
@@ -445,7 +429,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 打开内置工具的「原理」页并逐步展开源码，核对[工具名、示例参数和对应代码](../../web/test/chat-catalog.test.mjs)。在桌面、手机横屏和竖屏确认标题和按钮不移位，长代码在正文内换行滚动，返回与关闭行为和系统扩展一致。核对切换和展开期间未发出工具调用或配置请求。在列表和配置中分别修改「查看近期计划」，核对双方和重新打开后的状态、改期依赖提示与失败后重试。检查关闭的「创建计划」仍能查看原理。
 
-在「更多 → 扩展与自动化 → 扩展」逐一打开各项卡片。确认压缩、重复调用保护和工具调用摘要均显示「始终启用」，无开关、模型选择器和编辑框。分别选择目录窗口、已保存窗口和未知窗口，核对输入栏与详情、原理中的窗口一致。验证 1,000,000 Token 窗口的阈值为 983,616，未知上限时提示应急压缩。核对同批相同查询只执行一次且仍可继续翻页的示例。检查长对话的压缩轨迹，核对每批输入、保留条数和摘要。编辑标题提示词后打开「原理」，确认示例使用已保存的提示词。在桌面、手机横竖屏下分别展开和收起各步「源码」，检查文件、行号、长行换行和结果示例。核对同一视口下设置和原理的边界相同，输入长提示词和滚动源码时标题与关闭按钮不移动。核对「原理」和「返回」在关闭按钮左边的同一位置，标题左边缘保持对齐，滚到源码末尾时「返回」仍可见。检查两页的标题均为当前扩展的名称，「原理」和「返回」都只显示文字。点「返回」或按 Esc 后应保留设置草稿和滚动位置，焦点回到「原理」。在详情页和展开源码的原理页分别点「×」和弹窗外的遮罩，一次就应回到扩展列表，重新打开只显示已保存的提示词。保存并刷新，验证恢复默认。[目录测试](../../web/test/chat-catalog.test.mjs)核对各项扩展的节选与项目及 Pi 源码的对应关系。切换模型，刷新后重新打开核对选择。用卡片开关停用标题生成，确认没有打开弹窗，再点卡片查看已保存的模型。重新开启后确认选择未变，再手动选回「跟随聊天模型」。用先打招呼再提问的完整消息新建普通聊天，核对侧栏、顶栏和刷新后的标题。用附件和「这个是什么东西？」新建普通聊天，在轨迹中搜索 `generate_title`，检查输入包含回答、输出与侧栏一致，刷新后仍可查看。检查扩展单项及整体折叠，核对提示词与参数，确认更改配置不影响历史快照。改名后继续提问，确认标题保留。[标题测试](../../cloudflare/test/chat-title.test.mjs)覆盖跟随聊天模型、独立绑定、消息范围、用量、停用、失败和取消。
+在「更多 → 扩展与自动化 → 扩展」逐一打开各项卡片。确认压缩、重复调用保护和工具调用摘要均显示「始终启用」，无开关、模型选择器和编辑框。分别选择目录窗口、已保存窗口和未知窗口，核对输入栏与详情、原理中的窗口一致。验证 1,000,000 Token 窗口的阈值为 983,616，未知上限时提示应急压缩。核对同批相同查询只执行一次且仍可继续翻页的示例。检查长对话的压缩轨迹，核对每批输入、保留条数和摘要。编辑标题提示词后打开「原理」，确认示例使用已保存的提示词。在桌面、手机横竖屏下分别展开和收起各步「源码」，检查文件、行号、长行换行和结果示例。核对同一视口下设置和原理的边界相同，输入长提示词和滚动源码时标题与关闭按钮不移动。核对「原理」和「返回」在关闭按钮左边的同一位置，标题左边缘保持对齐，滚到源码末尾时「返回」仍可见。检查两页的标题均为当前扩展的名称，「原理」和「返回」都只显示文字。点「返回」或按 Esc 后应保留设置草稿和滚动位置，焦点回到「原理」。在详情页和展开源码的原理页分别点「×」和弹窗外的遮罩，一次就应回到扩展列表，重新打开只显示已保存的提示词。保存并刷新，验证恢复默认。[目录测试](../../web/test/chat-catalog.test.mjs)核对各项扩展的节选与项目及 DSH 源码的对应关系。切换模型，刷新后重新打开核对选择。用卡片开关停用标题生成，确认没有打开弹窗，再点卡片查看已保存的模型。重新开启后确认选择未变，再手动选回「跟随聊天模型」。用先打招呼再提问的完整消息新建普通聊天，核对侧栏、顶栏和刷新后的标题。用附件和「这个是什么东西？」新建普通聊天，在轨迹中搜索 `generate_title`，检查输入包含回答、输出与侧栏一致，刷新后仍可查看。检查扩展单项及整体折叠，核对提示词与参数，确认更改配置不影响历史快照。改名后继续提问，确认标题保留。[标题测试](../../cloudflare/test/chat-title.test.mjs)覆盖跟随聊天模型、独立绑定、消息范围、用量、停用、失败和取消。
 
 在桌面和手机打开「记忆与感知」，保存偏好、话题和关心频率，刷新核对。清空后先撤销，再确认遗忘，核对多云日记仍可单独管理。搜索来源，检查「工具」关闭计划读取时两项计划来源均暂停。先授权「我的日记」再单独开启搭话查阅，撤销授权后检查此处也已关闭。验证模型选择静默时总览不弹出搭话。
 

@@ -1,5 +1,5 @@
 import { replyThinking, replyToolCalls } from "../../shared/trajectory";
-import type { ContextUsageEstimate } from "@earendil-works/pi-ai/utils/estimate";
+
 import type {
   AiChatMessage,
   ChatTokenCounts,
@@ -7,12 +7,12 @@ import type {
 } from "../../shared/contracts";
 
 export function chatUsage(
-  context: ContextUsageEstimate,
+  context: { tokens: number; estimated: boolean },
   calls: (ChatTokenCounts | undefined)[],
 ): ChatUsage {
   return {
     contextTokens: context.tokens,
-    estimated: context.lastUsageIndex === null || context.trailingTokens > 0,
+    estimated: context.estimated,
     turn: turnUsage(calls),
   };
 }

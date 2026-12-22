@@ -1,4 +1,4 @@
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentTool } from "./agent/messages";
 import {
   Client,
   StreamableHTTPClientTransport,

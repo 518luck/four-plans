@@ -1,6 +1,6 @@
 // Adapted from Pi coding-agent v1.7.0 core/tools/{ls,read,grep}.ts (MIT,
 // see ../../web/public/pi-LICENSE.txt). Paths are opaque session attachment IDs.
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentTool } from "./agent/messages";
 import { fileKind } from "../../shared/chatAttachments.mjs";
 import type { AiChatTool } from "../../shared/contracts";
 import {
@@ -208,7 +208,7 @@ export async function prepareFileTools(
       (!sessionId || !(await listAttachments(db, sessionId, 1)).length))
   )
     return {};
-  // Leave room for the question and other results in the same Pi turn.
+  // Leave room for the question and other results in the same turn.
   const budget = Math.min(8000, toolReadLimits(inputBudget).page);
   const tools: AgentTool[] = enabled.map(({ name, label, description }) => ({
     name,

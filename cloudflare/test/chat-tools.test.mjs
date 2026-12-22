@@ -472,7 +472,7 @@ test("changing tools, MCP or skills never changes the other sources or the role"
   );
 });
 
-test("Pi lets the model answer after a duplicate warning and stops a batch that ignores it", async (t) => {
+test("DSH lets the model answer after a duplicate warning and stops a batch that ignores it", async (t) => {
   const choices = [];
   let ignoreWarning = true;
   const f = await fixture(t, {

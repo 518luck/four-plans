@@ -1,13 +1,8 @@
-import {
-  SseDecoder,
-  type ServerSentEvent,
-} from "@earendil-works/pi-ai/utils/sse";
-import {
-  getCurrentTools,
-  isContextOverflow,
-  type AssistantMessage,
-  type TranscriptContext,
-} from "@earendil-works/pi-ai";
+import { createParser, type EventSourceMessage } from "eventsource-parser";
+import { mapStopReason } from "@deepseek-ai/dsh-llm-pi-ai";
+import { CONTEXT_WINDOW_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
+import type { AssistantMessage } from "./agent/stream";
+import type { TurnContext } from "./agent/messages";
 import type { ReasoningEffort } from "../../shared/contracts";
 import { isOpenAiReasoningModel } from "../../shared/llmEndpoint.mjs";
 import { HttpError } from "./domain";
@@ -59,15 +54,13 @@ export function createChatStreams(
   const effort = reasoningEffort;
   function transport(
     send: typeof fetch,
-    context: TranscriptContext | undefined,
+    context: TurnContext | undefined,
     maxTokens: number,
   ): typeof fetch {
     const images = context?.messages.some(
-      (m) =>
-        Array.isArray(m.content) && m.content.some((b) => b.type === "image"),
+      (m) => m.images?.length || m.content.some((b) => b.type === "image"),
     );
-    const plain =
-      !context || (!getCurrentTools(context.messages).length && !images);
+    const plain = !context || (!context.tools.length && !images);
     return async (input, init) => {
       modelRequests++;
       failure =
@@ -178,10 +171,15 @@ export function createChatStreams(
     overflow(reply: AssistantMessage, overflow: boolean) {
       if (providerErrorStatus && ![400, 413, 422].includes(providerErrorStatus))
         return false;
+      if (overflow || providerErrorStatus === 413) return true;
+      if (!errorMessage) return false;
+      const reason = mapStopReason(
+        { ...reply, errorMessage },
+        model.contextWindow,
+      );
       return (
-        overflow ||
-        (!!errorMessage &&
-          isContextOverflow({ ...reply, errorMessage }, model.contextWindow))
+        reason.kind === "error" &&
+        reason.failure.code === CONTEXT_WINDOW_EXCEEDED_CODE
       );
     },
     rejectedTools(message: string) {
@@ -288,11 +286,17 @@ function completionStream(
   anthropic: boolean,
   report: (message: string) => void,
 ) {
-  const decoder = new SseDecoder();
+  const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let finished = false;
-  function normalize({ raw, data }: ServerSentEvent) {
-    const original = raw.join("\n") + "\n\n";
+  function normalize({ event: name, data }: EventSourceMessage) {
+    const original =
+      (name ? "event: " + name + "\n" : "") +
+      data
+        .split("\n")
+        .map((line) => "data: " + line + "\n")
+        .join("") +
+      "\n";
     if (!anthropic && data.trim() === "[DONE]") {
       return finished
         ? original
@@ -346,15 +350,19 @@ function completionStream(
       )
     );
   }
+  let parser: ReturnType<typeof createParser>;
   const stream = body.pipeThrough(
     new TransformStream<Uint8Array, Uint8Array>({
-      transform(chunk, out) {
-        for (const event of decoder.push(chunk))
-          out.enqueue(encoder.encode(normalize(event)));
+      start(out) {
+        parser = createParser({
+          onEvent: (event) => out.enqueue(encoder.encode(normalize(event))),
+        });
       },
-      flush(out) {
-        for (const event of decoder.end())
-          out.enqueue(encoder.encode(normalize(event)));
+      transform(chunk) {
+        parser.feed(decoder.decode(chunk, { stream: true }));
+      },
+      flush() {
+        parser.feed(decoder.decode() + "\n\n");
       },
     }),
   );

@@ -134,7 +134,7 @@ export class Branches {
       "侧边聊天";
     try {
       await forkLog(host.ctx, parent, id, cut);
-      // Store the exact inherited text prefix for Pi compaction, with fresh ids.
+      // Store the exact inherited text prefix for compaction, with fresh ids.
       // Never copy pending actions, billing data, write permissions or tool runs.
       const [, messages] = await db.batch([
         db

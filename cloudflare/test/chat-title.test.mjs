@@ -384,7 +384,8 @@ test("自动压缩忽略旧设置并跟随聊天模型，失败保留对话，�
   assert.equal(step.model, chat.model);
   assert.equal(step.text, "旧消息摘要");
   assert.match(step.instruction, /context summarization assistant/);
-  assert.match(step.prompt, /## Key Decisions/);
+  assert.match(step.prompt, /## 关键决策/);
+  assert.match(calls.at(-2).body.messages.at(-1).content, /CONTEXT CHECKPOINT COMPACTION/);
   assert.equal(step.compaction.retained, 0);
   assert.equal(step.compaction.batch, 4);
   assert.equal(step.options.max_tokens, 2048);
@@ -397,7 +398,7 @@ test("自动压缩忽略旧设置并跟随聊天模型，失败保留对话，�
   assert.match(calls.at(-1).body.messages[0].content, /旧消息摘要/);
 });
 
-test("Pi 的摘要被供应商截断时沿用旧摘要和边界，不把半段摘要交给主回复", async (t) => {
+test("DSH 的摘要被供应商截断时沿用旧摘要和边界，不把半段摘要交给主回复", async (t) => {
   const { f, json, calls } = await setup(
     t,
     (body) => {
@@ -406,6 +407,7 @@ test("Pi 的摘要被供应商截断时沿用旧摘要和边界，不把半段�
           choices: [
             { message: { content: "被截断的摘要" }, finish_reason: "length" },
           ],
+          usage: { prompt_tokens: 20, completion_tokens: 5, total_tokens: 25 },
         });
       }
       return completion("正常回答", body, [], {
@@ -425,7 +427,11 @@ test("Pi 的摘要被供应商截断时沿用旧摘要和边界，不把半段�
     .prepare("UPDATE ai_chat_sessions SET context_summary=? WHERE id=?")
     .bind("原有摘要", session.id)
     .run();
-  await json("POST", send, { sessionId: session.id, content: "下一轮" });
+  const { assistantMessage } = await json("POST", send, {
+    sessionId: session.id,
+    content: "下一轮",
+  });
+  assert.equal(assistantMessage.usage.turn.totalTokens, 60_008 + 25);
   assert.equal(calls.length, 3);
   assert.match(
     calls[1].body.messages[1].content,

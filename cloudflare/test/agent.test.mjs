@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import {
-  contentText,
-  createAssistantMessageEventStream,
-  createFauxCore,
-  fauxAssistantMessage,
-  fauxText,
-  fauxToolCall,
-  getCurrentSystemPrompt,
-  getCurrentTools,
-} from "@earendil-works/pi-ai";
+import { extractTextContent as contentText } from "@deepseek-ai/dsh-llm/message";
 import { withExtensions } from "../src/agent/extensions.ts";
 import { runAgent } from "../src/agent/loop.ts";
 
@@ -21,20 +12,42 @@ const lookup = {
   execute: async () => ({ content: [{ type: "text", text: "42" }] }),
 };
 
-function scriptedModel(...replies) {
-  const faux = createFauxCore({});
-  const requests = [];
-  faux.setResponses(
-    replies.map((reply) => ({ messages }) => {
-      // Capture this step separately from the later tool continuation.
-      requests.push([...messages]);
-      return reply;
-    }),
-  );
+const modelRoute = {
+  id: "script",
+  provider: "fixture",
+  contextWindow: 8000,
+  maxTokens: 1000,
+};
+const fauxText = (text) => ({ type: "text", text });
+const fauxToolCall = (name, args) => ({
+  type: "toolCall",
+  name,
+  arguments: args,
+  id: crypto.randomUUID(),
+});
+function fauxAssistantMessage(body, options = {}) {
   return {
-    provider: { model: faux.getModel(), stream: faux.stream },
-    requests,
+    role: "assistant",
+    api: "openai-completions",
+    provider: modelRoute.provider,
+    model: modelRoute.id,
+    content: typeof body === "string" ? [fauxText(body)] : [body].flat(),
+    stopReason: "stop",
+    usage: { input: 0, output: 0, totalTokens: 0, cacheRead: 0, cacheWrite: 0 },
+    ...options,
   };
+}
+
+function scriptedModel(...replies) {
+  const requests = [];
+  const stream = async function* (_, context) {
+    requests.push(context);
+    const reply = replies.shift();
+    assert.ok(reply, "unexpected extra model request");
+    if (reply.stopReason === "error") yield { type: "error", error: reply };
+    else yield { type: "done", reason: reply.stopReason, message: reply };
+  };
+  return { provider: { model: modelRoute, stream }, requests };
 }
 
 test("the DSH loop chats with just a model, stream and prompt", async () => {
@@ -43,10 +56,10 @@ test("the DSH loop chats with just a model, stream and prompt", async () => {
   const [received] = requests;
   assert.equal(answer.text, "你好！");
   assert.deepEqual(
-    received.map(({ role, content }) => [role, content]),
+    received.messages.map(({ role, content }) => [role, contentText(content)]),
     [["user", "你好"]],
   );
-  assert.deepEqual(getCurrentTools(received), []);
+  assert.deepEqual(received.tools, []);
 });
 
 test("extensions supply history, instructions and a callable tool for only one turn", async () => {
@@ -94,23 +107,28 @@ test("extensions supply history, instructions and a callable tool for only one t
   assert.equal(deltas.join(""), answer.text);
   const [first, second] = requests;
   assert.equal(
-    getCurrentSystemPrompt(first),
+    contentText(first.messages[0].content),
     "简短回复\n当前项目 A\n用工具查询",
   );
   assert.deepEqual(
-    getCurrentTools(first).map(({ name }) => name),
+    first.tools.map(({ name }) => name),
     ["lookup"],
   );
   assert.deepEqual(
-    first.filter((m) => m.role !== "system").map((m) => contentText(m.content)),
+    first.messages
+      .filter((m) => m.role !== "system")
+      .map((m) => contentText(m.content)),
     ["查什么？", "查编号"],
   );
-  assert.equal(second.at(-1).role, "toolResult");
-  assert.equal(contentText(second.at(-1).content), "42");
+  assert.equal(second.messages.at(-1).role, "tool");
+  assert.equal(contentText(second.messages.at(-1).content), "42");
 
   await runAgent({ ...provider, prompt: "再见" });
-  assert.equal(getCurrentSystemPrompt(requests[2]), "");
-  assert.deepEqual(getCurrentTools(requests[2]), []);
+  assert.equal(
+    requests[2].messages.some((m) => m.role === "system"),
+    false,
+  );
+  assert.deepEqual(requests[2].tools, []);
 });
 
 test("a tool that no longer fits after loading history leaves no instructions behind", async () => {
@@ -220,7 +238,7 @@ test("the last message may carry all or just the rest of the answer after a tool
         first = false;
         return provider.stream(...args);
       }
-      const output = createAssistantMessageEventStream();
+      const output = [];
       if (prefix) {
         const partial = fauxAssistantMessage(prefix, { stopReason: "pending" });
         output.push({ type: "start", partial });
@@ -280,7 +298,7 @@ test("DSH runs a large parallel batch and continues when a later batch mixes blo
   assert.deepEqual(
     requests
       .at(-1)
-      .filter((m) => m.role === "toolResult")
+      .messages.filter((m) => m.role === "tool")
       .map((m) => m.isError),
     [false, false, false, false, true, true, false],
   );
@@ -336,12 +354,20 @@ test("tool results displace old history before the current question, and fail if
       assert.equal(requests.length, 1);
     } else {
       assert.equal((await result).text, "完成");
-      assert.equal(requests[0].filter((m) => m.role === "user").length, 2);
+      assert.equal(
+        requests[0].messages.filter((m) => m.role === "user").length,
+        2,
+      );
       assert.deepEqual(
-        requests[1].filter((m) => m.role === "user").map((m) => m.content),
+        requests[1].messages
+          .filter((m) => m.role === "user")
+          .map((m) => contentText(m.content)),
         [turn.prompt],
       );
-      assert.equal(contentText(requests[1].at(-1).content), "新".repeat(size));
+      assert.equal(
+        contentText(requests[1].messages.at(-1).content),
+        "新".repeat(size),
+      );
     }
     assert.equal(original.length, 2);
   }
@@ -374,8 +400,8 @@ test("Watchdog blocks equivalent calls in a batch and across steps, resetting on
   const run = () => runAgent({ ...provider, tools: [tool], prompt: "查一下" });
   assert.equal((await run()).text, "收到");
   assert.equal(count, 1);
-  const errors = requests[2].filter(
-    (m) => m.role === "toolResult" && m.isError,
+  const errors = requests[2].messages.filter(
+    (m) => m.role === "tool" && m.isError,
   );
   assert.equal(errors.length, 2);
   assert.match(JSON.stringify(errors), /拦截本轮重复/);
@@ -424,18 +450,18 @@ test("Watchdog allows one failure retry or fresh lookup, and never dispatches a 
     });
     assert.equal(calls, 2, first);
     assert.match(
-      JSON.stringify(requests[2].at(-1).content),
+      JSON.stringify(requests[2].messages.at(-1).content),
       first === "same"
         ? /完全相同/
         : first === "changed"
           ? /已更新/
           : /原始结果/,
     );
-    assert.equal(requests[3].at(-1).isError, true);
+    assert.equal(requests[3].messages.at(-1).isError, true);
   }
 });
 
-test("DSH routes malformed arguments through Pi validation without running the tool or exposing private diagnostics", async () => {
+test("DSH routes malformed arguments through validation without running the tool or exposing private diagnostics", async () => {
   const { provider, requests } = scriptedModel(
     fauxAssistantMessage("请修正参数"),
   );
@@ -456,7 +482,7 @@ test("DSH routes malformed arguments through Pi validation without running the t
   const stream = (...args) => {
     if (!first) return provider.stream(...args);
     first = false;
-    const output = createAssistantMessageEventStream();
+    const output = [];
     output.push({ type: "toolcall_start", contentIndex: 0, partial: message });
     output.push({
       type: "toolcall_delta",
@@ -482,8 +508,8 @@ test("DSH routes malformed arguments through Pi validation without running the t
   assert.equal(answer.text, "请修正参数");
   assert.equal(count, 0);
   assert.equal(requests.length, 1);
-  const result = requests[0].at(-1);
-  assert.equal(result.role, "toolResult");
+  const result = requests[0].messages.at(-1);
+  assert.equal(result.role, "tool");
   assert.equal(result.isError, true);
   assert.match(contentText(result.content), /Invalid arguments/);
   assert.doesNotMatch(JSON.stringify(result), /malformed-private-token/);
@@ -518,7 +544,7 @@ test("禁用工具后拒绝供应商再次下发的调用", async () => {
   );
   assert.equal(executed, 0);
   assert.equal(requests.length, 2);
-  assert.deepEqual(getCurrentTools(requests[1]), []);
+  assert.deepEqual(requests[1].tools, []);
 });
 
 test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", async (t) => {
@@ -573,13 +599,16 @@ test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", 
     JSON.stringify(runtime.agent.session.snapshotEvents()),
     /review-marker/,
   );
-  assert.doesNotMatch(JSON.stringify(requests[1].at(-1)), /review-marker/);
+  assert.doesNotMatch(
+    JSON.stringify(requests[1].messages.at(-1)),
+    /review-marker/,
+  );
 });
 
 for (const reason of ["stop", "length"])
   test("静默溢出 " + reason + " 重试不带失败消息", async () => {
     const requests = [];
-    const model = { ...createFauxCore({}).getModel(), contextWindow: 8000 };
+    const model = { ...modelRoute, contextWindow: 8000 };
     const result = await runAgent({
       model,
       prompt: "查询",
@@ -596,7 +625,7 @@ for (const reason of ["stop", "length"])
           output: first ? 0 : 1,
           totalTokens: input + (first ? 0 : 1),
         };
-        const stream = createAssistantMessageEventStream();
+        const stream = [];
         stream.push({ type: "done", reason: r.stopReason, message: r });
         return stream;
       },
@@ -606,6 +635,60 @@ for (const reason of ["stop", "length"])
     assert.equal(result.text, "完成");
     assert.equal(result.usage.length, 2);
   });
+
+test("工具执行后应急压缩会按新历史重新计算输出额度", async () => {
+  const call = fauxAssistantMessage(fauxToolCall("lookup", {}), {
+    stopReason: "toolUse",
+  });
+  call.usage = { ...call.usage, input: 7790, output: 10, totalTokens: 7800 };
+  const { provider, requests } = scriptedModel(
+    call,
+    fauxAssistantMessage("", {
+      stopReason: "error",
+      errorMessage: "context length exceeded",
+    }),
+    fauxAssistantMessage("完成"),
+  );
+  const budgets = [];
+  const result = await runAgent({
+    ...provider,
+    stream: (model, context) => {
+      budgets.push(model.maxTokens);
+      return provider.stream(model, context);
+    },
+    history: [{ role: "user", content: "较早的记录" }],
+    prompt: "查询",
+    tools: [lookup],
+    recover: async () => ({ history: [], system: "摘要" }),
+  });
+  assert.equal(result.text, "完成");
+  assert.deepEqual(
+    requests[2].messages.map((m) => m.role),
+    ["system", "user", "assistant", "tool"],
+  );
+  assert.equal(budgets[2], modelRoute.maxTokens);
+});
+
+test("隐藏敏感参数的错误详情时仍会停止反复调用", async () => {
+  const request = () =>
+    fauxAssistantMessage(fauxToolCall("lookup", { token: "private-value" }), {
+      stopReason: "toolUse",
+    });
+  const { provider, requests } = scriptedModel(
+    request(),
+    request(),
+    request(),
+    fauxAssistantMessage("不应再请求"),
+  );
+  await assert.rejects(
+    runAgent({ ...provider, prompt: "查询", tools: [lookup] }),
+    /重复相同/,
+  );
+  assert.equal(requests.length, 3);
+  const warning = requests[2].messages.at(-1);
+  assert.match(contentText(warning.content), /已隐藏/);
+  assert.doesNotMatch(JSON.stringify(warning), /private-value/);
+});
 
 test("unregistered tools and invalid arguments cannot bypass the turn watchdog", async () => {
   let runs = 0;

@@ -1,128 +1,67 @@
 import {
   createAssistantMessage,
-  createToolResultMessage,
   ToolCallId,
   type ContentBlock,
-  type RequestMessage,
 } from "@deepseek-ai/dsh-llm";
-import {
-  getCurrentSystemPrompt,
-  getCurrentTools,
-  type TranscriptContext,
-  type Context,
-  type AssistantMessage,
-  type ImageContent,
-} from "@earendil-works/pi-ai";
+import type { RequestHooks } from "@deepseek-ai/dsh-llm-pi-ai";
+import type { TurnContext } from "./messages.ts";
+import type { AssistantMessage } from "./stream.ts";
 
-// D1 owns the compacted prefix. Session events intentionally store redacted
-// calls, so native replay metadata and private arguments stay in this turn.
-export function requestInput(
-  { messages }: TranscriptContext,
-  replay: WeakMap<AssistantMessage, unknown>,
-  userImages: ContentBlock[] = [],
-) {
-  let imageIndex = 0;
-  const input: RequestMessage[] = [];
-  const inline = new Map<
-    number,
-    Array<{ index: number; image: ImageContent }>
-  >();
-  for (const message of messages) {
-    if (message.role === "system") continue;
-    const content: ContentBlock[] = [];
-    if (typeof message.content === "string")
-      content.push({ type: "text", text: message.content });
-    else
-      for (const [index, block] of message.content.entries()) {
-        switch (block.type) {
-          case "text":
-            content.push({ type: "text", text: block.text });
-            break;
-          case "thinking":
-            content.push({ type: "reasoning", text: block.thinking });
-            break;
-          case "toolCall":
-            content.push({
-              type: "tool-call",
-              id: ToolCallId(block.id),
-              name: block.name,
-              arguments: JSON.stringify(
-                block.argumentsError ? {} : block.arguments,
-              ),
-            });
-            break;
-          case "image": {
-            const stored =
-              message.role === "user" ? userImages[imageIndex++] : undefined;
-            if (stored) {
-              content.push(stored);
-              break;
-            }
-            const parts = inline.get(input.length) ?? [];
-            parts.push({ index, image: block });
-            inline.set(input.length, parts);
-            break;
-          }
-        }
-      }
-    if (message.role === "assistant")
-      input.push(
-        createAssistantMessage({
-          source: {
-            model: message.model,
-            provider: message.provider,
-            replayState: replay.get(message),
-          },
-          content,
-        }),
-      );
-    else if (message.role === "toolResult")
-      input.push(
-        createToolResultMessage({
-          callId: ToolCallId(message.toolCallId),
-          isError: message.isError,
-          content,
-        }),
-      );
-    else input.push({ role: "user", content });
+// The durable log holds redacted arguments. Keep replay data on this turn's
+// private DSH messages only, so the provider can verify tool continuations.
+export function assistantInput(reply: AssistantMessage, replayState: unknown) {
+  const content: ContentBlock[] = [];
+  for (const part of reply.content) {
+    if (part.type === "text") content.push({ type: "text", text: part.text });
+    if (part.type === "thinking")
+      content.push({ type: "reasoning", text: part.thinking });
+    if (part.type === "toolCall")
+      content.push({
+        type: "tool-call",
+        id: ToolCallId(part.id),
+        name: part.name,
+        arguments: JSON.stringify(part.argumentsError ? {} : part.arguments),
+      });
   }
-  const tools = getCurrentTools(messages).map(
-    ({ name, description, parameters }) => ({
-      name,
-      description,
-      parameters: { ...parameters },
-    }),
-  );
+  return createAssistantMessage({
+    source: { model: reply.model, provider: reply.provider, replayState },
+    content,
+  });
+}
+
+export function requestInput({ messages, tools }: TurnContext): RequestHooks {
+  const input = messages.filter((m) => m.role !== "system");
   return {
     input: {
-      messages: input,
-      system: getCurrentSystemPrompt(messages),
+      messages: input.map(({ images: _, toolName: __, ...message }) => message),
       tools,
       toolHistory: undefined,
+      system:
+        messages[0]?.role === "system"
+          ? messages[0].content
+              .map((b) => (b.type === "text" ? b.text : ""))
+              .join("\n")
+          : "",
     },
-    toolChoice: tools.length ? ("auto" as const) : undefined,
-    // Direct sends and image-returning tools can carry bytes without any
-    // durable attachment. Restore them before the adapter binds prefix hashes.
-    inlineImages(context: Context) {
+    toolChoice: tools.length ? "auto" : undefined,
+    inlineImages(context) {
       for (const [position, msg] of context.messages.entries()) {
-        if (
-          !inline.has(position) &&
+        const images = input[position]?.images;
+        if (images?.length) {
+          if (
+            (msg.role !== "user" && msg.role !== "toolResult") ||
+            !Array.isArray(msg.content)
+          )
+            throw new Error("图片与会话位置不匹配");
+          msg.content.push(...images);
+        } else if (
           msg.role === "user" &&
           Array.isArray(msg.content) &&
           msg.content.length === 1 &&
           msg.content[0].type === "text"
-        )
+        ) {
           msg.content = msg.content[0].text;
-      }
-      for (const [position, parts] of inline) {
-        const msg = context.messages[position];
-        if (
-          (msg.role !== "user" && msg.role !== "toolResult") ||
-          !Array.isArray(msg.content)
-        )
-          throw new Error("图片与会话位置不匹配");
-        for (const { index, image } of parts)
-          msg.content.splice(index, 0, image);
+        }
       }
     },
   };

@@ -1,20 +1,11 @@
-import { ANTHROPIC_MODELS } from "@earendil-works/pi-ai/providers/anthropic.models";
-import { DEEPSEEK_MODELS } from "@earendil-works/pi-ai/providers/deepseek.models";
-import { GOOGLE_MODELS } from "@earendil-works/pi-ai/providers/google.models";
-import { MINIMAX_CN_MODELS } from "@earendil-works/pi-ai/providers/minimax-cn.models";
-import { MISTRAL_MODELS } from "@earendil-works/pi-ai/providers/mistral.models";
-import { MOONSHOTAI_CN_MODELS } from "@earendil-works/pi-ai/providers/moonshotai-cn.models";
-import { OPENAI_MODELS } from "@earendil-works/pi-ai/providers/openai.models";
-import { OPENROUTER_MODELS } from "@earendil-works/pi-ai/providers/openrouter.models";
-import { XAI_MODELS } from "@earendil-works/pi-ai/providers/xai.models";
-import { XIAOMI_MODELS } from "@earendil-works/pi-ai/providers/xiaomi.models";
-import { ZAI_MODELS } from "@earendil-works/pi-ai/providers/zai.models";
+import { catalogModels } from "@deepseek-ai/dsh-llm-pi-ai";
 import type { QuitAdviceModelOption } from "../../shared/contracts";
 
 // Use the same origin-scoped references for chat requests and the public model list.
 // A custom proxy may expose a model with the same ID and a different window.
+const deepseek = Object.fromEntries(catalogModels("deepseek"));
 const glm = {
-  ...ZAI_MODELS,
+  ...Object.fromEntries(catalogModels("zai")),
   "glm-4.5": { contextWindow: 128_000 },
   "glm-4.5-air": { contextWindow: 128_000 },
 };
@@ -28,15 +19,18 @@ const catalogs = new Map<
   [
     "https://api.deepseek.com",
     {
-      ...DEEPSEEK_MODELS,
-      "deepseek-v4-flash": DEEPSEEK_MODELS["deepseek-flash"],
-      "deepseek-chat": DEEPSEEK_MODELS["deepseek-flash"],
-      "deepseek-reasoner": DEEPSEEK_MODELS["deepseek-flash"],
+      ...deepseek,
+      "deepseek-v4-flash": deepseek["deepseek-flash"],
+      "deepseek-chat": deepseek["deepseek-flash"],
+      "deepseek-reasoner": deepseek["deepseek-flash"],
     },
   ],
-  ["https://api.openai.com", OPENAI_MODELS],
-  ["https://api.anthropic.com", ANTHROPIC_MODELS],
-  ["https://generativelanguage.googleapis.com", GOOGLE_MODELS],
+  ["https://api.openai.com", Object.fromEntries(catalogModels("openai"))],
+  ["https://api.anthropic.com", Object.fromEntries(catalogModels("anthropic"))],
+  [
+    "https://generativelanguage.googleapis.com",
+    Object.fromEntries(catalogModels("google")),
+  ],
   [
     "https://dashscope.aliyuncs.com",
     {
@@ -52,7 +46,7 @@ const catalogs = new Map<
   [
     "https://api.moonshot.cn",
     {
-      ...MOONSHOTAI_CN_MODELS,
+      ...Object.fromEntries(catalogModels("moonshotai-cn")),
       "moonshot-v1-8k": { contextWindow: 8_192 },
       "kimi-k2-0711-preview": { contextWindow: 131_072 },
     },
@@ -60,14 +54,14 @@ const catalogs = new Map<
   [
     "https://api.minimax.cn",
     {
-      ...MINIMAX_CN_MODELS,
+      ...Object.fromEntries(catalogModels("minimax-cn")),
       "MiniMax-M1": { contextWindow: 1_000_000 },
     },
   ],
   [
     "https://api.xiaomimimo.com",
     {
-      ...XIAOMI_MODELS,
+      ...Object.fromEntries(catalogModels("xiaomi")),
       "mimo-v2.5-pro": { contextWindow: 1_048_576 },
     },
   ],
@@ -103,16 +97,16 @@ const catalogs = new Map<
   [
     "https://api.x.ai",
     {
-      ...XAI_MODELS,
+      ...Object.fromEntries(catalogModels("xai")),
       "grok-3": { contextWindow: 131_072 },
       "grok-3-mini": { contextWindow: 131_072 },
     },
   ],
-  ["https://api.mistral.ai", MISTRAL_MODELS],
+  ["https://api.mistral.ai", Object.fromEntries(catalogModels("mistral"))],
   [
     "https://openrouter.ai",
     {
-      ...OPENROUTER_MODELS,
+      ...Object.fromEntries(catalogModels("openrouter")),
       "anthropic/claude-sonnet-4": { contextWindow: 200_000 },
     },
   ],

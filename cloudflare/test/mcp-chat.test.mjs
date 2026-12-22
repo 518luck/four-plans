@@ -121,7 +121,7 @@ test("MCP declarations share the model's input budget with chat history", async 
   assert.doesNotMatch(requests.at(-1).messages[0].content, /MCP|load_skill/);
 });
 
-test("Pi exposes authorized MCP tools and closes stateful sessions", async (t) => {
+test("DSH exposes authorized MCP tools and closes stateful sessions", async (t) => {
   const calls = [];
   const requests = [];
   const discovery = [];

@@ -1,4 +1,4 @@
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentTool } from "./agent/messages";
 import { boardTools, type BoardToolName } from "../../shared/boardTools";
 import {
   BUCKET_ORDER,

@@ -1,24 +1,17 @@
-import {
-  DEFAULT_COMPACTION_SETTINGS,
-  estimateContextTokens,
-  prepareCompaction,
-  shouldCompact,
-} from "@earendil-works/pi-coding-agent/compaction";
-import type { ImageContent } from "@earendil-works/pi-ai";
+import type { ImageContent, TextMessage } from "./agent/messages";
+import { imageTokens, messageTokens } from "./agent/context";
+import { estimateContent } from "@deepseek-ai/dsh-token-meter/estimate";
 import type { ChatUsage } from "../../shared/contracts";
-import { messageTokens } from "./agent/context";
 import type { HistoryFilter } from "./agent/extensions";
-import { assistantMessage, type TextMessage } from "./agent/messages";
 import type { ChatModel } from "./chatModel";
 import { HttpError } from "./domain";
-import { runPiSummary } from "./piSummary";
+import { summarizeHistory } from "./chatSummary";
 
 type HistoryRow = TextMessage & {
   id: string;
   position: number;
   model: string;
   usage_json: string | null;
-  timestamp: string;
 };
 type PendingTurn = { prompt: string; images: ImageContent[] };
 type Checkpoint = { summary: string; through: string; position: number };
@@ -34,9 +27,9 @@ async function readHistory(
   after: number,
 ) {
   const rows: HistoryRow[] = [];
-  // Pages limit D1 response size only. Pi sees the complete unsummarized transcript.
+  // Pages limit D1 response size only. Read through the end before selecting a boundary.
   const query = db.prepare(
-    `SELECT id, rowid AS position, role, model, usage_json, created_at AS timestamp,
+    `SELECT id, rowid AS position, role, model, usage_json,
       content || COALESCE(char(10) || CASE WHEN proposal_json->>'$.kind'='board'
         THEN '计划总览操作记录：' ELSE '计划改期记录：' END || proposal_json, '') AS content
      FROM ai_chat_messages WHERE session_id = ? AND rowid > ? ORDER BY rowid LIMIT 128`,
@@ -49,50 +42,48 @@ async function readHistory(
   }
 }
 
-function piEntries(
+// The retention target counts original text only, excluding block framing.
+const framing = estimateContent([{ type: "text", text: "" }]);
+function textTokens(text: string) {
+  return estimateContent([{ type: "text", text }]) - framing;
+}
+
+function historyEstimate(
   rows: HistoryRow[],
-  model: ChatModel,
-  { prompt, images }: PendingTurn,
+  modelId: string,
+  pending: PendingTurn,
+  fixedTokens: number,
+  summary: string,
 ) {
-  const entries: Parameters<typeof prepareCompaction>[0] = rows.map(
-    ({ id, role, content, timestamp, usage_json, model: previousModel }, i) => {
-      const message =
-        role === "assistant"
-          ? assistantMessage(model.piModel, content)
-          : { role, content, timestamp: Date.parse(timestamp) };
-      if (
-        message.role === "assistant" &&
-        previousModel === model.piModel.id &&
-        usage_json
-      ) {
-        const usage: ChatUsage = JSON.parse(usage_json);
-        // The turn total also includes independent calls. Only the final context counts.
-        if (!usage.estimated) message.usage.totalTokens = usage.contextTokens;
-      }
-      return {
-        type: "message",
-        id,
-        timestamp,
-        parentId: rows[i - 1]?.id ?? null,
-        message,
-      };
-    },
+  // Provider usage includes the previous prompt and tools. Only add new content.
+  let tail = textTokens(pending.prompt) + imageTokens(pending.images);
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (row.role === "assistant" && row.model === modelId && row.usage_json) {
+      const usage: ChatUsage = JSON.parse(row.usage_json);
+      if (!usage.estimated && usage.contextTokens)
+        return usage.contextTokens + tail;
+    }
+    tail += messageTokens(row.content);
+  }
+  return rows.reduce(
+    (n, row) => n + messageTokens(row.content),
+    fixedTokens + messageTokens(summary),
   );
-  // The pending user turn can be kept even when overflow requires summarizing all history.
-  entries.push({
-    type: "message",
-    id: "pending",
-    parentId: rows.at(-1)?.id ?? null,
-    timestamp: new Date().toISOString(),
-    message: {
-      role: "user",
-      content: images.length
-        ? [{ type: "text", text: prompt }, ...images]
-        : prompt,
-      timestamp: Date.now(),
-    },
-  });
-  return entries;
+}
+
+function retainedStart(
+  rows: HistoryRow[],
+  pending: PendingTurn,
+  keepRecentTokens: number,
+) {
+  let tokens = textTokens(pending.prompt) + imageTokens(pending.images);
+  let start = rows.length;
+  while (start > 0 && tokens < keepRecentTokens) {
+    tokens += textTokens(rows[--start].content);
+  }
+  // If usage alone triggers compaction there may be no suffix large enough.
+  return start || rows.length;
 }
 
 export async function loadChatContext(
@@ -135,54 +126,42 @@ export async function loadChatContext(
     history: rows,
     summary: checkpoint.summary,
   });
-  const entries = piEntries(filtered.history, model, pending);
-  const usage = estimateContextTokens(
-    entries.flatMap((entry) =>
-      entry.type === "message" ? [entry.message] : [],
-    ),
+  const estimated = historyEstimate(
+    filtered.history,
+    model.modelId,
+    pending,
+    fixedTokens,
+    filtered.summary,
   );
-  // A reported usage already includes instructions and tools. Without it, include
-  // their reservation and use the same Chinese text estimate as request fitting.
-  const estimated =
-    usage.lastUsageIndex === null
-      ? filtered.history.reduce(
-          (n, row) => n + messageTokens(row.content),
-          fixedTokens + messageTokens(filtered.summary),
-        )
-      : usage.tokens;
   let trigger = "模型报告上下文溢出，应急压缩后重试一次";
+  let keepRecentTokens = 0;
   if (!overflow) {
-    if (!plan || !shouldCompact(estimated, plan.limit, plan.settings))
-      return fallback;
-    trigger = `Pi 预计上下文 ${estimated} Token，超过 ${plan.threshold} Token（上限 ${plan.limit}）`;
+    if (!plan || estimated <= plan.threshold) return fallback;
+    keepRecentTokens = plan.settings.keepRecentTokens;
+    trigger = `预计上下文 ${estimated} Token，超过 ${plan.threshold} Token（上限 ${plan.limit}）`;
   }
 
-  const settings = plan?.settings ?? DEFAULT_COMPACTION_SETTINGS;
-  let preparation = overflow ? undefined : prepareCompaction(entries, settings);
-  let cut = preparation
-    ? rows.findIndex((row) => row.id === preparation?.firstKeptEntryId)
-    : -1;
-  // A single retained message can exceed the entire request after a model switch.
-  // Let Pi keep only the pending turn if the retained text would be dropped on send.
+  const visible = filtered.history;
+  let start = retainedStart(visible, pending, keepRecentTokens);
   if (
-    cut < 0 ||
-    history
-      .slice(cut)
+    visible
+      .slice(start)
       .reduce((n, row) => n + messageTokens(row.content), fixedTokens) >
-      model.inputTokens
-  ) {
-    preparation = prepareCompaction(entries, {
-      ...settings,
-      keepRecentTokens: 0,
-    });
-    cut = rows.length;
-  }
-  if (!preparation) return fallback;
+    model.inputTokens
+  )
+    start = visible.length;
+  // Translate the filtered cutoff back to the original D1 row sequence.
+  const cut =
+    start === visible.length
+      ? rows.length
+      : rows.findIndex((row) => row.id === visible[start].id);
   const boundary = rows[cut - 1];
-  if (!boundary) return fallback;
+  if (!boundary || !start) return fallback;
   try {
-    const summary = await runPiSummary(
-      { ...preparation, previousSummary: filtered.summary },
+    const summary = await summarizeHistory(
+      visible.slice(0, start),
+      filtered.summary,
+      visible[start]?.role === "assistant",
       model,
       trigger,
       history.length - cut,

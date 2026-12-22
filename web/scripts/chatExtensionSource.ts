@@ -29,12 +29,13 @@ const chat = sourceFile("aiChat.ts");
 const title = sourceFile("chatTitle.ts");
 const auxiliary = sourceFile("chatAuxiliary.ts");
 const compact = sourceFile("chatCompaction.ts");
-const summary = sourceFile("piSummary.ts");
+const summary = sourceFile("chatSummary.ts");
 const windows = sourceFile("chatWindow.mts", "shared/");
-const piDirectory =
-  "cloudflare/node_modules/@earendil-works/pi-coding-agent/dist/core/compaction/";
-const pi = sourceFile("compaction.js", piDirectory);
-const piUtils = sourceFile("utils.js", piDirectory);
+const templates = sourceFile("summaryTemplates.ts", "shared/");
+const summarizer = sourceFile(
+  "summarizer.ts",
+  "cloudflare/node_modules/@deepseek-ai/dsh-compaction-basic/src/",
+);
 const toolBatch = sourceFile("agent/tools.ts");
 const dsh = sourceFile(
   "agent.ts",
@@ -61,11 +62,6 @@ const proposal = sourceFile("planProposal.ts");
 const history = sourceFile("mascotHistory.ts");
 const files = sourceFile("chatFileTools.ts");
 const attachments = sourceFile("chatAttachments.ts");
-const agent = sourceFile(
-  "agent-loop.js",
-  "cloudflare/node_modules/@earendil-works/pi-agent-core/dist/",
-);
-
 export const chatExtensionSource = {
   titleTrigger: [
     chat(/const newChat =/),
@@ -74,40 +70,34 @@ export const chatExtensionSource = {
   titleRequest: [
     title(/^export async function generateChatTitle/, /const user =/),
     title(/const settle =/, /^\s*\}\);$/),
-    auxiliary(/const refresh = await installLlm/, /^    \}\);$/),
+    auxiliary(/const refresh = await installLlm/, /^  }$/),
+    auxiliary(/const chunks = ctx.llm.stream/, /^    \}\);$/),
   ],
   titleResult: [
     title(/const line = result/, /^\}$/),
     chat(/const firstSentence =/, /\.join\(""\);/),
   ],
   compactTrigger: [
-    pi(/^export const DEFAULT_COMPACTION_SETTINGS/, /^};/),
-    pi(/^export function estimateContextTokens/, /^}/),
-    pi(/^export function shouldCompact/, /^}/),
+    windows(/^export const DEFAULT_COMPACTION_SETTINGS/, /^};/),
     windows(/^export function modelWindow/, /^}/),
     windows(/^export function compactionPlan/, /^}/),
     model(/^export function chatModelLimits/, /^}/),
-    compact(/const usage = estimateContextTokens/, /^  }$/),
+    compact(/^function historyEstimate/, /^}/),
+    compact(/const estimated = historyEstimate/, /^  }$/),
   ],
   compactRetention: [
-    compact(/const settings = plan\?/, /if \(!boundary\)/),
-    pi(/^export function prepareCompaction/, /const historyEnd =/),
-    pi(/^function findProjectedCutPoint/, /^    const suffix =/),
+    compact(/^function retainedStart/, /^}/),
+    compact(/const visible = filtered.history/, /if \(!boundary/),
   ],
   compactSummary: [
-    piUtils(/^export const SUMMARIZATION_SYSTEM_PROMPT =/, /`;$/),
-    pi(
-      /^const SUMMARIZATION_PROMPT =/,
-      /^\$\{UPDATE_SUMMARIZATION_INSTRUCTIONS\}/,
+    templates(/^export const summaryTemplates/, /^\];/),
+    summary(/^const system =/, /^}/),
+    auxiliary(
+      /const result = await summarizeWithLlm/,
+      /return extractTextContent/,
     ),
-    pi(/^const TURN_PREFIX_SUMMARIZATION_PROMPT =/, /`;$/),
-    compact(/const summary = await runPiSummary/, /^  } catch/),
-    summary(/const result = await compact\(/, /return result.summary/),
-    pi(/^export async function compact\(/, /\/\/ Compute file lists/),
-    pi(
-      /^export async function generateSummaryWithUsage/,
-      /const response = await completeSummarization/,
-    ),
+    summarizer(/^const COMPACTION_INSTRUCTION/, /^\].join/),
+    summarizer(/^export async function summarizeWithLlm/, /^}/),
     chat(/if \(context\?\.checkpoint\) \{/, /^    \}$/),
   ],
   watchdogLoop: [
@@ -123,15 +113,15 @@ export const chatExtensionSource = {
   watchdogKey: [
     toolBatch(/^function callKey/, /^\}$/),
     toolBatch(/const attempts = new Map/, /^\s*>\(\);$/),
-    toolBatch(/beforeToolCall: async/, /^    \},$/),
+    toolBatch(/beforeToolCall:/, /^    \},$/),
   ],
   watchdogResult: [
     model(/refreshableTools: \[/),
-    toolBatch(/afterToolCall: async/, /^    \},$/),
+    toolBatch(/afterToolCall:/, /^    \},$/),
     toolBatch(/if \(isError && !validated/, /^      \}$/),
   ],
   toolSummaryEvents: [
-    toolBatch(/onUpdate: \(partialResult\)/, /toolProgress/),
+    toolBatch(/\(partialResult\) =>/, /toolProgress/),
     toolBatch(/if \(event.type === "tool\/call"/, /trajectory\?\.toolEnd/),
     trajectory(/function publish\(record:/, /^  }/),
     trajectory(/function toolStart\(/, /^  function auxiliary/),
@@ -173,13 +163,8 @@ export const chatExtensionSource = {
       /tools\.push\(tool\)/,
     ),
     toolBatch(/agent.ctx.tools.register/, /host: "independent"/),
-    toolBatch(/const outcome = await runToolCall/, /signal: exec.signal/),
-    agent(
-      /const tool = tools\.find/,
-      /const validatedArgs = validateToolArguments/,
-    ),
-    agent(/const result = await prepared\.tool\.execute/, /^        }\);/),
-    toolBatch(/messages.push\(\{/, /timestamp: Date.now/),
+    toolBatch(/const validation = validator.validate/, /return safe;/),
+    toolBatch(/messages.push\(\{/, /^      \}\);/),
   ],
   queryTools: [
     extensions(/if \(includeContext\) sources\.push/),

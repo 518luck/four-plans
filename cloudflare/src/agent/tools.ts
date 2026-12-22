@@ -1,16 +1,9 @@
 import type { ChatTrajectory } from "../chatTrajectory";
 import type { Agent } from "@deepseek-ai/dsh-agent";
-import {
-  runToolCall,
-  type AgentTool,
-  type AgentToolCallOutcome,
-  type ToolCallHooks,
-} from "@earendil-works/pi-agent-core";
-import type {
-  AssistantMessage,
-  Message,
-  ToolCall,
-} from "@earendil-works/pi-ai";
+import { Validator } from "@cfworker/json-schema";
+import { createToolResultMessage, ToolCallId } from "@deepseek-ai/dsh-llm";
+import type { AgentTool, TurnMessage, ToolResult } from "./messages.ts";
+import type { AssistantMessage, ToolCall } from "./stream.ts";
 import { displayJsonValue, displayToolText } from "../chatSessions/display.ts";
 import { AgentError } from "./messages.ts";
 
@@ -33,7 +26,7 @@ export function checkToolNames(tools: AgentTool[], names = new Set<string>()) {
   }
 }
 
-function watchdog(refreshableTools: string[]): ToolCallHooks {
+function watchdog(refreshableTools: string[]) {
   // Shared by parallel calls and overflow recovery, reset on the next user turn.
   const attempts = new Map<
     string,
@@ -46,8 +39,11 @@ function watchdog(refreshableTools: string[]): ToolCallHooks {
     }
   >();
   return {
-    beforeToolCall: async ({ toolCall, args, assistantMessage }) => {
-      const key = callKey(toolCall.name, args);
+    beforeToolCall: (
+      toolCall: ToolCall,
+      assistantMessage: AssistantMessage,
+    ) => {
+      const key = callKey(toolCall.name, toolCall.arguments);
       const prior = attempts.get(key);
       if (
         prior &&
@@ -73,17 +69,17 @@ function watchdog(refreshableTools: string[]): ToolCallHooks {
         result: prior?.result,
       });
     },
-    afterToolCall: async ({ toolCall, args, isError, result }) => {
-      const attempt = attempts.get(callKey(toolCall.name, args));
+    afterToolCall: (toolCall: ToolCall, result: ToolResult) => {
+      const attempt = attempts.get(callKey(toolCall.name, toolCall.arguments));
       if (!attempt) return;
-      attempt.failed = isError;
-      if (isError || !refreshableTools.includes(toolCall.name)) return;
+      attempt.failed = !!result.isError;
+      if (result.isError || !refreshableTools.includes(toolCall.name)) return;
       const text = JSON.stringify(result.content);
       if (attempt.result === text)
         return {
           content: [
             {
-              type: "text",
+              type: "text" as const,
               text: "复查结果与上次完全相同，请使用上一份结果。",
             },
           ],
@@ -99,17 +95,20 @@ export function installTools(
   agent: Agent,
   tools: AgentTool[],
   refreshable: string[],
-  messages: Message[],
+  messages: TurnMessage[],
   trajectory: ChatTrajectory | undefined,
   replyText: () => string,
 ) {
   const hooks = watchdog(refreshable);
-  // Unknown tools fail in DSH. Invalid arguments fail in Pi before beforeToolCall.
+  // Unknown tools fail in DSH. Invalid arguments fail before execution.
   // Count those results once per model step, separately from actual execution.
   const validated = new Set<string>();
   const rejected = new Map<string, { step: AssistantMessage; count: number }>();
   const unregister: (() => void)[] = [];
-  const outcomes = new Map<string, AgentToolCallOutcome>();
+  const outcomes = new Map<
+    string,
+    { result: ToolResult; durationMs: number }
+  >();
   const calls = new Map<string, ToolCall>();
   let batch: AssistantMessage;
   let sequential = false;
@@ -145,6 +144,7 @@ export function installTools(
       throw new AgentError("模型仍在重复相同的工具请求，已停止本轮生成");
   }
   for (const tool of tools) {
+    const validator = new Validator(tool.parameters);
     unregister.push(
       agent.ctx.tools.register({
         name: tool.name,
@@ -161,38 +161,60 @@ export function installTools(
           const call = calls.get(exec.callId);
           if (!tools.includes(tool) || !call || call.name !== tool.name)
             throw new AgentError("工具调用与当前步骤不匹配");
-          const outcome = await runToolCall(call, {
-            ...hooks,
-            beforeToolCall(input, signal) {
-              validated.add(call.id);
-              return hooks.beforeToolCall!(input, signal);
-            },
-            tools,
-            assistantMessage: batch,
-            context: { messages, tools },
-            signal: exec.signal,
-            onUpdate: (partialResult) =>
-              trajectory?.toolProgress(call.id, partialResult),
+          const started = Date.now();
+          const args = call.arguments;
+          let result: ToolResult;
+          const errorResult = (text: string): ToolResult => ({
+            isError: true,
+            content: [{ type: "text", text }],
           });
-          // Pi includes the original arguments in validation diagnostics.
-          // Sanitize before either the durable result or the next model step.
-          if (
-            outcome.isError &&
-            displayJsonValue(call.arguments).includes("[已隐藏]")
-          ) {
-            outcome.result.content = [
-              {
-                type: "text",
-                text: "工具调用失败，含敏感参数的错误详情已隐藏",
-              },
-            ];
+          const validation = validator.validate(args);
+          if (call.argumentsError || !validation.valid) {
+            result = errorResult(
+              call.argumentsError
+                ? "Invalid arguments: 工具参数不是有效的 JSON"
+                : "Validation failed: 请检查工具参数 " +
+                    validation.errors.at(-1)?.keywordLocation,
+            );
+          } else {
+            validated.add(call.id);
+            const blocked = hooks.beforeToolCall(call, batch);
+            if (blocked) {
+              result = {
+                ...errorResult(blocked.reason),
+                terminate: blocked.terminate,
+              };
+            } else {
+              try {
+                exec.signal.throwIfAborted();
+                result = await tool.execute(
+                  call.id,
+                  args,
+                  exec.signal,
+                  (partialResult) =>
+                    trajectory?.toolProgress(call.id, partialResult),
+                );
+              } catch (error) {
+                exec.signal.throwIfAborted();
+                result = errorResult(
+                  error instanceof Error ? error.message : "工具调用失败",
+                );
+              }
+              const update = hooks.afterToolCall(call, result);
+              if (update) result.content = update.content;
+            }
           }
-          outcomes.set(exec.callId, outcome);
-          if (outcome.result.terminate) terminated++;
-          const safe = (outcome.result.content ?? []).flatMap((block) =>
+          if (result.terminate) terminated++;
+          if (result.isError && displayJsonValue(args).includes("[已隐藏]"))
+            result = errorResult("工具调用失败，含敏感参数的错误详情已隐藏");
+          outcomes.set(exec.callId, {
+            result,
+            durationMs: Date.now() - started,
+          });
+          const safe = result.content.flatMap((block) =>
             block.type === "text" ? [displayToolText(block.text)] : [],
           );
-          if (outcome.isError)
+          if (result.isError)
             throw new Error(safe.join("\n") || "工具调用失败");
           return safe;
         },
@@ -220,7 +242,7 @@ export function installTools(
         ),
         details: {},
       };
-      const isError = message.isError || !!outcome?.isError;
+      const isError = message.isError || !!outcome?.result.isError;
       if (isError && !validated.has(call.id)) {
         const key = callKey(call.name, call.arguments);
         const prior = rejected.get(key);
@@ -231,15 +253,13 @@ export function installTools(
       }
       trajectory?.toolEnd(call.id, result, isError, outcome?.durationMs);
       messages.push({
-        role: "toolResult",
-        toolCallId: call.id,
+        ...createToolResultMessage({
+          callId: ToolCallId(call.id),
+          isError,
+          content: result.content.filter((b) => b.type === "text"),
+        }),
         toolName: call.name,
-        content: result.content ?? [],
-        details: result.details,
-        usage: outcome?.result.usage,
-        isError,
-        durationMs: outcome?.durationMs,
-        timestamp: Date.now(),
+        images: result.content.filter((b) => b.type === "image"),
       });
     },
     { global: true },

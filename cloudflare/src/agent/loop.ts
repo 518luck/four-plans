@@ -1,23 +1,24 @@
 import type { ChatTurn } from "../chatSessions/turn";
-import { clampMaxTokensToContext } from "@earendil-works/pi-ai/api/simple-options";
-import type { AgentTool, StreamFn } from "@earendil-works/pi-agent-core";
+import {
+  AgentError,
+  type AgentTool,
+  type TurnContext,
+  type TurnMessage,
+  type ImageContent,
+  type TextMessage,
+} from "./messages.ts";
 import {
   contentText,
-  normalizeContext,
-  type TranscriptContext,
-  type Api,
+  chatChunks,
   type AssistantMessage,
   type AssistantMessageEvent,
-  type ImageContent,
-  type Message,
-  type Model,
-} from "@earendil-works/pi-ai";
-import { estimateContextTokens } from "@earendil-works/pi-ai/utils/estimate";
-
-import type { TransformContext } from "./context";
+} from "./stream.ts";
+import { contextTokens, type TransformContext } from "./context.ts";
 import type { ChatTrajectory } from "../chatTrajectory";
 
 import {
+  createSystemMessage,
+  createAssistantMessage,
   CONTEXT_WINDOW_EXCEEDED_CODE,
   LlmError,
   freezeMessage,
@@ -26,12 +27,22 @@ import {
   type GenerateOptions,
   type StreamChunk,
 } from "@deepseek-ai/dsh-llm";
-import { AgentError, assistantMessage, type TextMessage } from "./messages.ts";
 import { transientAgent } from "./runtime.ts";
 import { checkToolNames, installTools } from "./tools.ts";
 import { toStreamChunks } from "@deepseek-ai/dsh-llm-pi-ai";
-import { requestInput } from "./request.ts";
-import { chatChunks } from "./stream.ts";
+import { assistantInput, requestInput } from "./request.ts";
+
+export type ModelRoute = {
+  provider: string;
+  id: string;
+  contextWindow: number;
+  maxTokens: number;
+};
+type StreamFn = (
+  model: ModelRoute,
+  context: TurnContext,
+  options: { signal?: AbortSignal },
+) => AsyncIterable<AssistantMessageEvent>;
 
 export async function runAgent({
   model,
@@ -53,12 +64,12 @@ export async function runAgent({
   recover,
   withoutTools,
 }: {
-  model: Model<Api>;
+  model: ModelRoute;
   stream?: StreamFn;
   install?: Parameters<typeof transientAgent>[3];
   transport?: (
     fetcher: typeof fetch,
-    context: TranscriptContext,
+    context: TurnContext,
     maxTokens: number,
   ) => typeof fetch;
   prompt: string;
@@ -90,25 +101,26 @@ export async function runAgent({
   requestOptions?: Record<string, string | number | boolean>;
 }) {
   checkToolNames(tools);
-  const timestamp = Date.now();
   function baseMessages(history: TextMessage[], system?: string) {
-    const messages: Message[] = history.map(({ role, content }) =>
+    const messages: TurnMessage[] = history.map(({ role, content }) =>
       role === "assistant"
-        ? assistantMessage(model, content)
-        : { role, content, timestamp },
+        ? createAssistantMessage({
+            source: { model: model.id, provider: model.provider },
+            content: [{ type: "text", text: content }],
+          })
+        : { role, content: [{ type: "text", text: content }] },
     );
-    if (system)
-      messages.unshift({ role: "system", content: system, timestamp });
-
+    if (system) messages.unshift(createSystemMessage(system));
     return messages;
   }
 
   let completed = "";
   let streamed = "";
-  let lastInput: readonly Message[] = [];
+  let inputTokens = 0;
+  let lastUsage = 0;
   function acceptText({ content }: AssistantMessage) {
     // Some providers deliver the complete text only at the end of a message.
-    const full = contentText(content, "");
+    const full = contentText(content);
     if (full.length > streamed.length && full.startsWith(streamed))
       onDelta?.(full.slice(streamed.length));
     completed += full;
@@ -118,13 +130,11 @@ export async function runAgent({
     ? undefined
     : await transientAgent(model.provider, model.id, signal, install);
   const agent = turn?.agent ?? temporary!.agent;
-  const messages: Message[] = [
+  const messages: TurnMessage[] = [
     {
       role: "user",
-      content: images.length
-        ? [{ type: "text", text: prompt }, ...images]
-        : prompt,
-      timestamp,
+      content: [{ type: "text", text: prompt }, ...(turn?.userImages ?? [])],
+      images: turn?.userImages?.length ? undefined : images,
     },
   ];
   const attempt: { reply?: AssistantMessage; overflow: boolean } = {
@@ -132,7 +142,7 @@ export async function runAgent({
   };
   const usage: AssistantMessage["usage"][] = [];
   let failed: unknown;
-  let context: TranscriptContext;
+  let context: TurnContext;
   let maxTokens: number;
   const stop = () => agent.cancel({ kind: "user" });
   const cancelled = () => {
@@ -160,15 +170,26 @@ export async function runAgent({
             ? await transformContext(input, event.signal)
             : input;
           const { tools } = batch;
-          context = normalizeContext({ messages: current, tools });
+          context = {
+            messages: current,
+            tools: tools.map(({ name, description, parameters }) => ({
+              name,
+              description,
+              parameters,
+            })),
+          };
           const { contextWindow, maxTokens: limit } = model;
-          // The SDK reserves 4096 tokens for estimation error. Small windows
-          // already reserve a quarter for output when preparing input.
+          inputTokens = contextTokens(context, lastUsage);
+          // The provider applies its own margin. Small windows reserve a quarter for output.
           maxTokens =
             contextWindow > 0 && contextWindow <= 4096
               ? Math.min(limit, Math.ceil(contextWindow / 4))
-              : clampMaxTokensToContext(model, context, limit);
-          lastInput = [...context.messages];
+              : contextWindow > 0
+                ? Math.min(
+                    limit,
+                    Math.max(1, contextWindow - inputTokens - 4096),
+                  )
+                : limit;
           trajectory?.begin(model.id, model.provider, tools, {
             ...requestOptions,
             maxTokens,
@@ -183,7 +204,7 @@ export async function runAgent({
       },
       { global: true },
     );
-    const replay = new WeakMap<AssistantMessage, unknown>();
+
     type Observe = (
       events: AsyncIterable<AssistantMessageEvent>,
     ) => AsyncIterable<AssistantMessageEvent>;
@@ -194,7 +215,7 @@ export async function runAgent({
         if (options.sessionId !== agent.id) return next();
         return {
           ...next(),
-          ...requestInput(context, replay, turn?.userImages),
+          ...requestInput(context),
           observe,
         };
       },
@@ -238,7 +259,6 @@ export async function runAgent({
           }
         },
         (message, failure, replayState) => {
-          if (replayState) replay.set(message, replayState);
           attempt.reply = message;
           attempt.overflow = failure === CONTEXT_WINDOW_EXCEEDED_CODE;
           usage.push(message.usage);
@@ -251,7 +271,8 @@ export async function runAgent({
             throw error;
           }
           acceptText(message);
-          messages.push(message);
+          messages.push(assistantInput(message, replayState));
+          lastUsage = message.usage.totalTokens;
         },
       );
     }
@@ -283,6 +304,7 @@ export async function runAgent({
           );
           if (reduced) {
             ({ history, system, transformContext } = reduced);
+            lastUsage = 0;
             return { kind: "retry" as const };
           }
           const plain =
@@ -290,6 +312,7 @@ export async function runAgent({
           if (plain) {
             batch.disable();
             ({ system, stream } = plain);
+            lastUsage = 0;
             transformContext = undefined;
             return { kind: "retry" as const, omitTools: true };
           }
@@ -359,9 +382,18 @@ export async function runAgent({
   }
   const { reply } = attempt;
   // Use the actual final request after any tool results and context trimming.
-  const contextUsage = estimateContextTokens(
-    reply ? [...lastInput, reply] : lastInput,
-  );
+  const contextUsage = {
+    tokens:
+      reply?.usage.totalTokens ||
+      inputTokens +
+        (reply
+          ? contextTokens({
+              messages: [assistantInput(reply, undefined)],
+              tools: [],
+            })
+          : 0),
+    estimated: !reply?.usage.totalTokens,
+  };
   // A preamble from an earlier tool turn cannot stand in for the answer.
   const emptyReply =
     reply &&

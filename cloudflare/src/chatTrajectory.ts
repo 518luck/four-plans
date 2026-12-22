@@ -1,15 +1,12 @@
 import { isWebTool, webReferences } from "../../shared/chatOverview";
 import { displayJsonValue, displayToolText } from "./chatSessions/display";
-import type {
-  AgentToolCallOutcome,
-  AgentTool,
-} from "@earendil-works/pi-agent-core";
+import type { AgentTool, ToolResult } from "./agent/messages";
 import {
   contentText,
   type AssistantMessageEvent,
   type AssistantMessage,
   type ToolCall,
-} from "@earendil-works/pi-ai";
+} from "./agent/stream";
 import { HttpError } from "./domain";
 import type { ChatTokenCounts } from "../../shared/contracts";
 import type {
@@ -167,7 +164,7 @@ export function createTrajectory(
     current.state =
       stopReason === "aborted" ? "interrupted" : failed ? "failed" : "complete";
     current.endedAt = Date.now();
-    current.text = limited(contentText(content, "") || current.text);
+    current.text = limited(contentText(content) || current.text);
     const thought = content
       .flatMap((b) =>
         b.type === "thinking" && !b.redacted ? [b.thinking] : [],
@@ -229,7 +226,7 @@ export function createTrajectory(
     records.push(record);
     publish(record);
   }
-  function toolProgress(id: string, partial: AgentToolCallOutcome["result"]) {
+  function toolProgress(id: string, partial: ToolResult) {
     const call = calls.get(id);
     if (!call) return;
     call.text = resultText(partial);
@@ -237,7 +234,7 @@ export function createTrajectory(
   }
   function toolEnd(
     id: string,
-    result: AgentToolCallOutcome["result"],
+    result: ToolResult,
     isError: boolean,
     durationMs?: number,
   ) {

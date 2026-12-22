@@ -2,7 +2,14 @@ import { Context } from "@deepseek-ai/cordis";
 import {
   CONTEXT_WINDOW_EXCEEDED_CODE,
   ReasoningEffortId,
+  createSystemMessage,
+  createUserMessage,
+  LlmError,
+  type TokenUsage,
 } from "@deepseek-ai/dsh-llm";
+import { summarizeWithLlm } from "@deepseek-ai/dsh-compaction-basic";
+import { extractTextContent } from "@deepseek-ai/dsh-llm/message";
+import { transientAgent } from "./agent/runtime";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { installLlm } from "./chatSessions/llm";
 import { createChatStreams } from "./chatStreams";
@@ -20,7 +27,7 @@ export async function requestChatText(
   options: {
     user: string;
     system: string;
-    requireComplete?: boolean;
+    compaction?: boolean;
     timeoutMs: number;
     maxTokens: number;
     maxOutputTokens: number;
@@ -30,7 +37,6 @@ export async function requestChatText(
     onUsage: (counts: ChatTokenCounts | undefined) => void;
   },
 ) {
-  const ctx = new Context();
   const timeout = AbortSignal.timeout(options.timeoutMs);
   const signal = options.signal
     ? AbortSignal.any([options.signal, timeout])
@@ -55,9 +61,29 @@ export async function requestChatText(
     false,
     options.onOptions,
   );
-  try {
+  function recordUsage(u: TokenUsage) {
+    options.onUsage(
+      u.totalTokens
+        ? {
+            input: u.inputTokens,
+            output: u.outputTokens,
+            cacheRead: u.cacheReadTokens ?? 0,
+            cacheWrite: u.cacheWriteTokens ?? 0,
+            totalTokens: u.totalTokens,
+          }
+        : undefined,
+    );
+  }
+  async function install(ctx: Context) {
     const refresh = await installLlm(ctx, db);
     await refresh([provider], [{ providerId: provider.id, model }]);
+    // DSH rejects truncated summaries after the provider has reported usage.
+    ctx.on("llm/stream", async function* (_, next) {
+      for await (const chunk of next()) {
+        if (chunk.type === "usage") recordUsage(chunk.usage);
+        yield chunk;
+      }
+    });
     ctx.on(
       "llm-pi-ai/request-fetch",
       (_provider, _ref, _options, next) => {
@@ -67,6 +93,51 @@ export async function requestChatText(
       },
       { prepend: true },
     );
+  }
+  if (options.compaction) {
+    const runtime = await transientAgent(provider.id, model, signal, install);
+    try {
+      const result = await summarizeWithLlm(
+        runtime.agent.ctx,
+        {
+          summarizationProvider: provider.id,
+          summarizationModel: model,
+          maxTokens,
+        },
+        {
+          messages: [
+            createSystemMessage(options.system),
+            createUserMessage({
+              source: { kind: "user" },
+              content: [{ type: "text", text: options.user }],
+            }),
+          ],
+        },
+        runtime.agent,
+        undefined,
+        signal,
+      );
+      return extractTextContent(result.summary).trim();
+    } catch (error) {
+      if (options.signal?.aborted)
+        throw new HttpError(499, "已停止生成", "cancelled");
+      if (timeout.aborted)
+        throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
+      if (
+        error instanceof LlmError &&
+        error.code === CONTEXT_WINDOW_EXCEEDED_CODE
+      )
+        throw new HttpError(413, "摘要请求超出输入上限");
+      throw (
+        streams.failure ?? new HttpError(400, "模型未返回完整摘要", "ai_failed")
+      );
+    } finally {
+      await runtime.close();
+    }
+  }
+  const ctx = new Context();
+  try {
+    await install(ctx);
     const chunks = ctx.llm.stream({
       provider: provider.id,
       model,
@@ -84,20 +155,6 @@ export async function requestChatText(
     for await (const chunk of chunks) {
       if (chunk.type === "block-end" && chunk.block.type === "text")
         answer += chunk.block.text;
-      if (chunk.type === "usage") {
-        const u = chunk.usage;
-        options.onUsage(
-          u.totalTokens
-            ? {
-                input: u.inputTokens,
-                output: u.outputTokens,
-                cacheRead: u.cacheReadTokens ?? 0,
-                cacheWrite: u.cacheWriteTokens ?? 0,
-                totalTokens: u.totalTokens,
-              }
-            : undefined,
-        );
-      }
       if (chunk.type !== "finish") continue;
       if (signal.aborted) break;
       if (chunk.reason.kind === "error" || chunk.reason.kind === "aborted") {
@@ -108,8 +165,6 @@ export async function requestChatText(
           new HttpError(400, "模型未返回有效文本", "ai_empty")
         );
       }
-      if (options.requireComplete && chunk.reason.kind === "max-tokens")
-        throw new HttpError(400, "模型输出达到上限，摘要不完整", "ai_failed");
       if (answer.trim()) return answer.trim();
     }
     if (options.signal?.aborted)

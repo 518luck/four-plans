@@ -52,7 +52,7 @@ async function setup(t, respond, protocol = "openai") {
   return { f, calls, send };
 }
 
-test("文件首轮只发清单，Pi 查关键词、按行读取，续聊可列出和读取历史附件", async (t) => {
+test("文件首轮只发清单，DSH 调用工具查关键词、按行读取，续聊可列出和读取历史附件", async (t) => {
   let path;
   const { f, calls, send } = await setup(t, (body, n) => {
     if (n === 1) {
@@ -325,7 +325,7 @@ test("图片直传独立于附件工具，不支持图像时保留错误，不�
   );
 });
 
-test("Pi 标注为纯文本的模型在联网前拒绝图片", async (t) => {
+test("适配器目录标注为纯文本的模型在联网前拒绝图片", async (t) => {
   const { f, send, calls } = await setup(t);
   const model = "deepseek-v4-pro";
   const result = await f.send("PUT", "/api/settings/llm-providers", {
@@ -364,7 +364,7 @@ test("表格只返回指定工作表及单元格范围", async (t) => {
   assert.doesNotMatch(result, /隐藏|旧值|月份/);
 });
 
-test("供应商拒绝工具后 Pi 仍然携带本轮图片重试", async (t) => {
+test("供应商拒绝工具后 DSH 仍然携带本轮图片重试", async (t) => {
   const { calls, send } = await setup(t, (_, n) =>
     n === 1
       ? Response.json(

@@ -65,7 +65,7 @@ test("provider reports override references and input limits stay separate", () =
   assert.equal(input.inputTokenLimit, 16_000);
 });
 
-test("压缩按当前模型的有效上限和 Pi 设置推算，未知窗口不设阈值", () => {
+test("压缩按当前模型的有效上限和压缩设置推算，未知窗口不设阈值", () => {
   const defaults = {
     enabled: true,
     reserveTokens: 16_384,

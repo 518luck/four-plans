@@ -1,14 +1,15 @@
-import type { Message } from "@earendil-works/pi-ai";
 import {
-  estimateTextTokens,
-  estimateTextAndImageContentTokens,
-} from "@earendil-works/pi-ai/utils/estimate";
+  estimateContent,
+  ROLE_OVERHEAD,
+} from "@deepseek-ai/dsh-token-meter/estimate";
+import { createSystemMessage } from "@deepseek-ai/dsh-llm";
+import type { TurnMessage, TurnContext, ImageContent } from "./messages.ts";
 import { AgentError, type TextMessage } from "./messages.ts";
 
 export type TransformContext = (
-  messages: Message[],
+  messages: TurnMessage[],
   signal?: AbortSignal,
-) => Promise<Message[]>;
+) => Promise<TurnMessage[]>;
 export type ContextText = { instruction: string; text: string };
 
 // Tool pages stay bounded even when the provider gives no context limit.
@@ -19,9 +20,30 @@ export function toolReadLimits(inputBudget: number) {
 }
 
 export function messageTokens(text: string) {
-  // Pi's average characters-per-token estimate is less conservative for Chinese.
+  // Reserve one token per Han character in addition to metering the other text.
   const otherText = text.replace(/\p{Script=Han}/gu, "");
-  return 4 + text.length - otherText.length + estimateTextTokens(otherText);
+  return (
+    text.length -
+    otherText.length +
+    estimateContent([{ type: "text", text: otherText }])
+  );
+}
+
+// Image bytes are not tokenized as base64 text.
+export function imageTokens(images: ImageContent[] = []) {
+  return images.length * 1372;
+}
+
+export function contextTokens({ messages, tools }: TurnContext, lastUsage = 0) {
+  let tokens = 0;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    // Reported usage already includes the tool schemas and the assistant reply.
+    if (lastUsage && m.role === "assistant") return lastUsage + tokens;
+    tokens +=
+      ROLE_OVERHEAD + estimateContent(m.content) + imageTokens(m.images);
+  }
+  return tokens + (tools.length ? messageTokens(JSON.stringify(tools)) : 0);
 }
 
 // Fit the quoted text rather than cutting an escaped JSON string in half.
@@ -98,7 +120,7 @@ export function prepareContext(
 
   // The turn keeps the original transcript. Fit optional context again after each tool batch.
   const transformContext: TransformContext = async (messages) => {
-    if (messages.at(-1)?.role !== "toolResult") return messages;
+    if (messages.at(-1)?.role !== "tool") return messages;
     let remaining = room;
     const priorPages: number[] = [];
     for (
@@ -109,19 +131,16 @@ export function prepareContext(
       const message = messages[i];
       if (
         i < messages.length - 1 &&
-        message.role === "toolResult" &&
+        message.role === "tool" &&
         message.toolName === "load_skill" &&
         !message.isError &&
+        !message.images?.length &&
         message.content.every((block) => block.type === "text")
       )
         priorPages.push(i);
-      if (
-        message.role === "toolResult" &&
-        message.content.some((block) => block.type === "image")
-      ) {
-        remaining -= estimateTextAndImageContentTokens(message.content);
-      } else if ("content" in message)
-        remaining -= messageTokens(JSON.stringify(message.content));
+      remaining -=
+        messageTokens(JSON.stringify(message.content)) +
+        imageTokens(message.images);
     }
     // The turn retains the complete transcript. Only compact earlier skill reads in
     // this request, preserving tool call/result pairs and the newest page.
@@ -130,7 +149,7 @@ export function prepareContext(
       messages = messages.slice();
       for (const index of priorPages.reverse()) {
         const item = messages[index];
-        if (item.role !== "toolResult") continue;
+        if (item.role !== "tool") continue;
         const content = [
           {
             type: "text" as const,
@@ -155,7 +174,7 @@ export function prepareContext(
     const first = messages[0];
     if (first.role !== "system") return messages.slice(fit.start);
     return [
-      { ...first, content: instructions(fit.remaining).system },
+      createSystemMessage(instructions(fit.remaining).system),
       ...messages.slice(1 + fit.start),
     ];
   };

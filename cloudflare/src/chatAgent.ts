@@ -1,6 +1,6 @@
 import type { ChatTurn } from "./chatSessions/turn";
-import type { ImageContent } from "@earendil-works/pi-ai";
-import { estimateTextAndImageContentTokens } from "@earendil-works/pi-ai/utils/estimate";
+import type { ImageContent } from "./agent/messages";
+import { imageTokens as estimateImages } from "./agent/context";
 import {
   withExtensions,
   type ExtensionSource,
@@ -38,7 +38,7 @@ export function runChatAgent({
   signal?: AbortSignal;
   onDelta?: (text: string) => void;
 }) {
-  const imageTokens = estimateTextAndImageContentTokens(images);
+  const imageTokens = estimateImages(images);
   const inputBudget = model.inputTokens - imageTokens;
   return withExtensions(
     extensions,

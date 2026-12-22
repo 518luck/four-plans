@@ -18,7 +18,7 @@ import { parseMcpConfig } from "../../shared/mcpConfig.mts";
 import { boardTools } from "../../shared/boardTools.ts";
 import { beijingDate } from "../../shared/planDates.mts";
 
-test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目或 Pi 源码", async () => {
+test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目或 DSH 源码", async () => {
   const {
     titleTrigger,
     titleRequest,
@@ -41,7 +41,7 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   const code = (parts) => parts.map((part) => part.code).join("\n");
   assert.match(
     code(chatExtensionSource.toolDispatch),
-    /inputBudget[\s\S]*tools.register[\s\S]*runToolCall[\s\S]*validateToolArguments[\s\S]*prepared\.tool\.execute[\s\S]*messages\.push\(\{[\s\S]*role: "toolResult"/,
+    /inputBudget[\s\S]*tools.register[\s\S]*validator\.validate[\s\S]*tool\.execute[\s\S]*messages\.push\(\{[\s\S]*createToolResultMessage/,
   );
   assert.match(code(titleTrigger), /newChat[\s\S]*await generateChatTitle\(/);
   assert.match(code(titleRequest), /JSON\.stringify\(\{ question, answer \}\)/);
@@ -55,30 +55,22 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   );
   assert.match(
     code(compactTrigger),
-    /DEFAULT_COMPACTION_SETTINGS[\s\S]*contextTokens > contextWindow - settings.reserveTokens[\s\S]*catalogContextWindow[\s\S]*!shouldCompact\(/,
+    /DEFAULT_COMPACTION_SETTINGS[\s\S]*catalogContextWindow[\s\S]*limit - settings.reserveTokens[\s\S]*usage.contextTokens[\s\S]*estimated <= plan.threshold/,
   );
   assert.doesNotMatch(code(compactTrigger), /historyLimit|12_000/);
   assert.match(
     code(compactRetention),
-    /prepareCompaction\(entries[\s\S]*firstKeptEntryId[\s\S]*function findProjectedCutPoint[\s\S]*accumulatedTokens >= keepRecentTokens/,
+    /retainedStart[\s\S]*tokens < keepRecentTokens[\s\S]*rows\[cut - 1\]/,
   );
   assert.match(
     code(compactSummary),
-    /previousSummary[\s\S]*await compact\([\s\S]*model\.summarize[\s\S]*function compact\([\s\S]*<previous-summary>[\s\S]*compacted_through/,
+    /## 关键决策[\s\S]*previousSummary[\s\S]*<previous-summary>[\s\S]*model\.summarize[\s\S]*await summarizeWithLlm[\s\S]*CONTEXT CHECKPOINT COMPACTION[\s\S]*ctx.llm.stream[\s\S]*compacted_through/,
   );
-  const prompts = code(compactSummary);
-  assert.equal(prompts.match(/^## Critical Context$/gm)?.length, 2);
-  assert.match(
-    prompts,
-    /## Original Request[\s\S]*## Context Needed to Continue/,
+  assert.ok(
+    compactSummary.some(({ file }) =>
+      file.endsWith("dsh-compaction-basic/src/summarizer.ts"),
+    ),
   );
-  for (const step of [compactTrigger, compactRetention, compactSummary]) {
-    assert.ok(
-      step.some(({ file }) =>
-        file.endsWith("pi-coding-agent/dist/core/compaction/compaction.js"),
-      ),
-    );
-  }
   assert.match(
     code(watchdogLoop),
     /chatTimeout = 45_000[\s\S]*toolRunSignal[\s\S]*signal[\s\S]*agent.followup[\s\S]*agent.whenIdle[\s\S]*tools.execute/,

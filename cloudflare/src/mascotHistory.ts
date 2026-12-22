@@ -1,4 +1,4 @@
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import type { AgentTool } from "./agent/messages";
 import { taskDeadline } from "../../shared/planDates.mjs";
 import { trimmedDiaryContent } from "./diaryNotes";
 import { bad, parseDate, taskFromRow, type Row } from "./domain";

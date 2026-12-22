@@ -1,5 +1,5 @@
-import { DEFAULT_COMPACTION_SETTINGS } from "@earendil-works/pi-coding-agent/compaction";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
+import { DEFAULT_COMPACTION_SETTINGS } from "../../shared/chatWindow.mjs";
+import type { AgentTool } from "./agent/messages";
 import type { AiChatTool, ChatModelBinding } from "../../shared/contracts";
 import { bad, text } from "./domain";
 import { createPlan, recentPlans } from "./planTools";

@@ -62,12 +62,12 @@ export async function* chatEvents(response) {
   assert.equal(pending, "");
 }
 
-// Decode the plain text transcript sent by the installed Pi coding agent.
-export function piSummaryInput(prompt) {
+// Decode the plain text transcript sent by the DSH summary request.
+export function summaryInput(prompt) {
   const conversation = prompt.match(
     /^<conversation>\n([\s\S]*?)\n<\/conversation>/,
   );
-  assert.ok(conversation, "expected Pi's conversation envelope");
+  assert.ok(conversation, "expected the conversation envelope");
   return {
     previousSummary:
       prompt.match(

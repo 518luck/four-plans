@@ -2,17 +2,17 @@ import type { TransformContext } from "./agent/context";
 import type { ChatTurn } from "./chatSessions/turn";
 import type { TraceRecord } from "../../shared/trajectory";
 import type { ChatTrajectory } from "./chatTrajectory";
-import type { AgentTool } from "@earendil-works/pi-agent-core";
-import { DEFAULT_COMPACTION_SETTINGS } from "@earendil-works/pi-coding-agent/compaction";
-import { compactionPlan } from "../../shared/chatWindow.mjs";
+import type { AgentTool, ImageContent, TextMessage } from "./agent/messages";
+import {
+  DEFAULT_COMPACTION_SETTINGS,
+  compactionPlan,
+} from "../../shared/chatWindow.mjs";
 import { chatModelSpec } from "./modelWindows";
-import { type ImageContent, type Model } from "@earendil-works/pi-ai";
 import {
   AI_CHAT_SANDBOX_TIMEOUT_MS,
   type ChatTokenCounts,
 } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
-import type { TextMessage } from "./agent/messages";
 import { runAgent } from "./agent/loop";
 import { requestChatText } from "./chatAuxiliary";
 import { installLlm } from "./chatSessions/llm";
@@ -112,18 +112,9 @@ export function createChatModel(
     bad("当前模型不支持所选思考强度");
 
   const { imageInput } = limits;
-  const model: Model<"anthropic-messages" | "openai-completions"> = {
+  const model = {
     id: modelId,
-    name: modelId,
-    api:
-      provider.protocol === "anthropic"
-        ? "anthropic-messages"
-        : "openai-completions",
     provider: provider.id,
-    baseUrl: provider.baseUrl,
-    reasoning: Boolean(reasoningEffort && reasoningEffort !== "none"),
-    input: imageInput ? ["text", "image"] : ["text"],
-    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 },
     contextWindow: limits.contextWindow,
     maxTokens: limits.replyTokens,
   };
@@ -160,7 +151,7 @@ export function createChatModel(
       const output = await requestChatText(database, provider, modelId, {
         system,
         user,
-        requireComplete: true,
+        compaction: true,
         maxTokens,
         signal,
         maxOutputTokens: limits.maxOutputTokens,
@@ -295,7 +286,7 @@ export function createChatModel(
 
   return {
     imageInput,
-    piModel: model,
+    modelId,
     plan: limits.plan,
     inputTokens: limits.inputTokens,
     prepareHistory,

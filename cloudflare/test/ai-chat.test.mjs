@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { messageTokens } from "../src/agent/context.ts";
-import { chatEvents, completion, disableChatTitles, piSummaryInput } from "./chat-fixture.mjs";
+import { chatEvents, completion, disableChatTitles, summaryInput } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
 const sessions = "/api/chat/sessions";
@@ -1101,7 +1101,7 @@ test("普通聊天采用 Pi 官方输出上限，区分同名代理和供应商�
   assert.ok(long > 0 && long < short);
 });
 
-test("Pi 从官方目录识别 1M 窗口，跨页读取历史，只在超过 983,616 Token 后压缩", async (t) => {
+test("DSH 适配器从官方目录识别 1M 窗口，跨页读取历史，只在超过 983,616 Token 后压缩", async (t) => {
   const calls = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
@@ -1163,12 +1163,12 @@ test("Pi 从官方目录识别 1M 窗口，跨页读取历史，只在超过 983
   await send("甲");
   assert.equal(calls[1].messages.length, 144);
   assert.equal(calls[1].messages[1].content, "最早的约定");
-  await send("乙"); // Pi estimates one token for this question. Equality does not trigger.
+  await send("乙"); // Estimate one token for this question. Equality does not trigger.
   assert.equal(calls.length, 3);
   await send("丙");
   assert.equal(calls.length, 5);
   assert.match(calls[3].messages[0].content, /context summarization assistant/);
-  const compressed = piSummaryInput(calls[3].messages[1].content);
+  const compressed = summaryInput(calls[3].messages[1].content);
   assert.equal(compressed.messages[0].content, "最早的约定");
   assert.equal(compressed.messages.length + calls[4].messages.length - 2, 146);
   assert.match(calls[4].messages[0].content, /保留先前约定/);
@@ -1196,7 +1196,7 @@ test("Pi 从官方目录识别 1M 窗口，跨页读取历史，只在超过 983
   await send("使用已保存的小窗口");
   assert.match(calls[7].messages[0].content, /context summarization assistant/);
   assert.equal(
-    piSummaryInput(calls[7].messages[1].content).previousSummary,
+    summaryInput(calls[7].messages[1].content).previousSummary,
     "保留先前约定",
   );
 });
@@ -1210,7 +1210,7 @@ test("chat compacts older turns, reuses its summary, and leaves the full history
     outboundService: async (request) => {
       sent = await request.json();
       if (sent.messages[0].content.startsWith("You are a context summarization assistant")) {
-        summaries.push(piSummaryInput(sent.messages[1].content));
+        summaries.push(summaryInput(sent.messages[1].content));
         return completion(`较早聊天摘要 ${summaries.length}`, {}, [], {
           prompt_tokens: 1000,
           completion_tokens: 100,
@@ -1396,7 +1396,7 @@ test("token budget compacts short message lists and failed attempts do not advan
   failSummary = false;
   failReply = true;
   await json(f, "POST", sendPath, turn, 400);
-  // Pi summarizes the history and the prefix of the split turn separately.
+  // The summarizer handles the history and the prefix of the split turn separately.
   assert.equal(summaryAttempts, 3);
   assert.equal(await readCheckpoint(), "");
 
@@ -1465,7 +1465,7 @@ test("chat uses the selected model window instead of the fixed message count", a
   const summary = batches[0], reply = requests.at(-1);
   const source = requests.slice(0,27).flatMap(({messages}) => [messages.at(-1).content, "收到。"]);
   const compressed = batches.flatMap(({messages}, index) => {
-    const input = piSummaryInput(messages[1].content);
+    const input = summaryInput(messages[1].content);
     if (index) assert.equal(input.previousSummary.trim(), "较早约定的摘要。");
     return input.messages.map(m => m.content);
   });
@@ -1475,7 +1475,7 @@ test("chat uses the selected model window instead of the fixed message count", a
   assert.deepEqual([...compressed, ...retained.map(m => m.content)], source);
   assert.match(summary.messages[0].content, /^You are a context summarization assistant/);
   assert.equal(summary.model, "small-window");
-  assert.equal(piSummaryInput(summary.messages[1].content).messages[0].content, original);
+  assert.equal(summaryInput(summary.messages[1].content).messages[0].content, original);
   assert.match(reply.messages[0].content, /较早约定的摘要/);
   assert.ok(reply.messages.some(({ content }) => content.startsWith("第 26 条")));
   assert.equal(reply.max_tokens, 600);
@@ -1946,7 +1946,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
       const body = await request.json();
       calls.push(body.messages);
       if (body.messages[0].content.startsWith("You are a context summarization assistant")) {
-        const input = piSummaryInput(body.messages[1].content);
+        const input = summaryInput(body.messages[1].content);
         return completion(
           input.messages.some((m) => m.content.includes("聊聊戒烟"))
             ? "会议在三点。聊聊戒烟。"
@@ -1987,7 +1987,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
     );
   await addTurns("extra");
   await json(f, "POST", sendPath, turn);
-  const compact = piSummaryInput(calls.at(-2)[1].content);
+  const compact = summaryInput(calls.at(-2)[1].content);
   assert.equal(compact.messages[1].content, "会议在三点。");
   assert.doesNotMatch(calls.at(-1)[0].content, /聊聊戒烟/);
   const saved = await json(f, "GET", sessions + "/" + session.id);
@@ -2005,7 +2005,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
   await addTurns("neutral");
   await json(f, "POST", sendPath, turn);
   assert.equal(
-    piSummaryInput(calls.at(-2)[1].content).previousSummary,
+    summaryInput(calls.at(-2)[1].content).previousSummary,
     "会议在三点。",
   );
   await restoreOldSummary();
@@ -2013,7 +2013,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
   assert.match(calls.at(-1)[0].content, /助手建议聊聊戒烟/);
   await addTurns("later");
   await json(f, "POST", sendPath, turn);
-  const next = piSummaryInput(calls.at(-2)[1].content);
+  const next = summaryInput(calls.at(-2)[1].content);
   assert.ok(
     next.messages.some(
       (m) => m.role === "user" && m.content === "我想聊聊戒烟",
@@ -2024,7 +2024,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
   assert.match(calls.at(-1)[0].content, /聊聊戒烟/);
 });
 
-test("Pi summary requests respect the input limit even for a single long message", async (t) => {
+test("DSH summary requests respect the input limit even for a single long message", async (t) => {
   const requests = [];
   const quoteText = '"'.repeat(9000);
   const f = await fixture(t, {
@@ -2054,7 +2054,7 @@ test("Pi summary requests respect the input limit even for a single long message
   await json(f, "POST", sendPath, { sessionId: session.id, content: "继续。" });
   const fragments = requests.slice(1, -1).flatMap((messages) => {
     assert.match(messages[0].content, /^You are a context summarization assistant/);
-    return piSummaryInput(messages[1].content).messages;
+    return summaryInput(messages[1].content).messages;
   });
   assert.ok(fragments.length > 2);
   assert.equal(fragments[0].content, "举个例子。");
@@ -2251,7 +2251,7 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
   assert.equal(events.at(-1).type, "done");
   assert.equal(events.filter(e => e.type === "delta").map(e => e.text).join(""), "继续回答");
   assert.equal(calls.length, 3);
-  assert.equal(piSummaryInput(calls[1].messages[1].content).messages.length, 2);
+  assert.equal(summaryInput(calls[1].messages[1].content).messages.length, 2);
   assert.match(calls[2].messages[0].content, /保留旧约定/);
   assert.equal(calls[2].messages.length, 2);
   assert.deepEqual(calls[2].messages.at(-1), { role: "user", content: "继续" });
@@ -2271,7 +2271,7 @@ test("预防压缩后仍收到 HTTP 413，继续合并本轮摘要且只提交�
     outboundService: async (request) => {
       const body = await request.json();
       if (body.messages[0].content.startsWith("You are a context summarization assistant")) {
-        summaries.push(piSummaryInput(body.messages[1].content));
+        summaries.push(summaryInput(body.messages[1].content));
         return completion("阶段摘要" + summaries.length);
       }
       replies++;
@@ -2313,7 +2313,7 @@ test("实际窗口小于配置时，应急摘要也分批处理超长单轮", as
       const tokens = body.messages.reduce((sum, m) => sum + messageTokens(m.content), 64);
       if (tokens > 2600) return Response.json({ error: { message: "prompt is too long" } }, { status: 400 });
       if (body.messages[0].content.startsWith("You are a context summarization assistant")) {
-        batches.push(piSummaryInput(body.messages[1].content));
+        batches.push(summaryInput(body.messages[1].content));
         return completion("摘要" + batches.length);
       }
       return completion("答复", body);
