@@ -30,22 +30,30 @@ export function originalUpload(input: ChatInput, host: UploadHost) {
     ",",
   );
   return async (signal: AbortSignal): Promise<ChatRun> => {
-    const ctx = await host.current;
-    if (!ctx) throw new Error("文件上传服务尚未就绪");
     signal.throwIfAborted();
-    const carrier = ctx.fileUpload as typeof ctx.fileUpload & Carrier;
+    const ready = host.current;
+    if (!ready) throw new Error("文件上传服务尚未就绪");
     // Bound stalled transfers without cutting off large files on slow links.
     const idle = new AbortController();
+    const attempt = AbortSignal.any([signal, idle.signal]);
     const deadline = () => setTimeout(() => idle.abort(), 30_000);
     let timer = deadline();
     let sent = 0;
     let response;
     try {
+      // The shared client can still be loading. Stop only this attempt, and
+      // never start a late upload after cancellation or an idle timeout.
+      const stopped = new Promise<never>((_, reject) => {
+        attempt.onabort = () => reject(attempt.reason);
+      });
+      const ctx = await Promise.race([ready, stopped]);
+      attempt.throwIfAborted();
+      const carrier = ctx.fileUpload as typeof ctx.fileUpload & Carrier;
       response = await carrier.post({
         path: "/api/chat/runs",
         body,
         headers: { "Content-Type": body.type, "X-Chat-Sizes": sizes },
-        signal: AbortSignal.any([signal, idle.signal]),
+        signal: attempt,
         onProgress({ loaded }) {
           if (loaded <= sent) return;
           sent = loaded;
@@ -59,6 +67,7 @@ export function originalUpload(input: ChatInput, host: UploadHost) {
         throw new ApiError("原始附件上传超时，请重试", 0);
       throw new ApiError("原始附件传输中断，请重试", 0);
     } finally {
+      attempt.onabort = null;
       clearTimeout(timer);
     }
     let result;

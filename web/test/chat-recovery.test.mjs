@@ -103,9 +103,13 @@ test("普通发送的空回执或错误任务不能算受理，三次不明仍�
   assert.deepEqual(sent, [id, id, id]);
 });
 
-test("原件上传空回执或异常 2xx 用同一请求重试", async () => {
+async function inputWithOriginal() {
   const attachment = await importChatFile(new File(["附件原文"], "a.txt"));
-  const data = { ...input, attachments: [attachment] };
+  return { ...input, attachments: [attachment] };
+}
+
+test("原件上传空回执或异常 2xx 用同一请求重试", async () => {
+  const data = await inputWithOriginal();
   const sent = [];
   const upload = originalUpload(data, {
     current: Promise.resolve({
@@ -127,9 +131,44 @@ test("原件上传空回执或异常 2xx 用同一请求重试", async () => {
   assert.deepEqual(sent, [id, id, id]);
 });
 
+test("上传服务还在加载时，停止等待立即生效，迟到的服务不能补发", async (t) => {
+  const data = await inputWithOriginal();
+  const ready = Promise.withResolvers();
+  const post = t.mock.fn();
+  const upload = originalUpload(data, { current: ready.promise });
+  const caller = new AbortController();
+  const result = startRun(data, caller.signal, upload);
+  caller.abort();
+  await assert.rejects(Promise.race([result, new Promise(setImmediate)]), {
+    name: "AbortError",
+  });
+  ready.resolve({ fileUpload: { post } });
+  await new Promise(setImmediate);
+  assert.equal(post.mock.callCount(), 0);
+});
+
+test("等待上传服务也计入无进度超时，只有下一次尝试能发送原件", async (t) => {
+  const data = await inputWithOriginal();
+  const ready = Promise.withResolvers();
+  const post = t.mock.fn(async () => ({
+    status: 200,
+    body: JSON.stringify(job),
+  }));
+  const upload = originalUpload(data, { current: ready.promise });
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const result = startRun(data, new AbortController().signal, upload);
+  t.mock.timers.tick(30_000);
+  await new Promise(setImmediate);
+  ready.resolve({ fileUpload: { post } });
+  await new Promise(setImmediate);
+  assert.equal(post.mock.callCount(), 0);
+  t.mock.timers.tick(400);
+  assert.deepEqual(await result, job);
+  assert.equal(post.mock.callCount(), 1);
+});
+
 test("慢速原件有进度时继续上传，无进度超时只中止本次尝试", async (t) => {
-  const attachment = await importChatFile(new File(["附件原文"], "a.txt"));
-  const data = { ...input, attachments: [attachment] };
+  const data = await inputWithOriginal();
   const caller = new AbortController();
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const attempts = [];
@@ -170,8 +209,7 @@ test("慢速原件有进度时继续上传，无进度超时只中止本次尝�
 });
 
 test("原件上传断网和网关返回 HTML 时，以同一请求和完整文件重试", async () => {
-  const attachment = await importChatFile(new File(["附件原文"], "a.txt"));
-  const data = { ...input, attachments: [attachment] };
+  const data = await inputWithOriginal();
   const sent = [];
   const upload = originalUpload(data, {
     current: Promise.resolve({
@@ -201,8 +239,7 @@ test("原件上传断网和网关返回 HTML 时，以同一请求和完整文�
 });
 
 test("原件受理结果不明时允许重试，明确拒绝或取消后停止", async () => {
-  const attachment = await importChatFile(new File(["附件原文"], "a.txt"));
-  const data = { ...input, attachments: [attachment] };
+  const data = await inputWithOriginal();
   const controller = new AbortController();
   let calls = 0;
   const upload = originalUpload(data, {
