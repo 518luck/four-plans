@@ -527,7 +527,7 @@ export default function DiaryDateDial({
         <DiarySky
           desktop={desktop}
           period={period}
-          date={dayAt(current)}
+          date={day}
           layout={layout}
         />
         <DialRing
