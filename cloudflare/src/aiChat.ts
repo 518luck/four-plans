@@ -307,6 +307,7 @@ export async function sendAiChatMessage(
         sessionToken: string;
         sandbox?: Env["SKILL_SANDBOX"];
         side?: boolean;
+        reserveDaily?: (id: string) => void;
         onStart?: (
           session: AiChatSessionSummary,
           turn: {
@@ -377,10 +378,11 @@ export async function sendAiChatMessage(
     (opening ? "mascot" : (requestedSpace ?? "chat"));
   const dailyId =
     space === "mascot" ? await mascotSessionId(beijingDate(now)) : null;
-  const current =
-    dailyId && dailyId !== requestedSession?.id
-      ? await findSession(db, dailyId)
-      : requestedSession;
+  let current = requestedSession;
+  if (dailyId && dailyId !== requestedSession?.id) {
+    if ("reserveDaily" in source) source.reserveDaily?.(dailyId);
+    current = await findSession(db, dailyId);
+  }
   const defaults =
     current ?? (!options.providerId && !options.model ? settings : null);
   const providerId = options.providerId || defaults?.providerId || "";

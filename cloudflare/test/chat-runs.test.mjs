@@ -108,6 +108,48 @@ async function frames(f, id, after = 0) {
     output.push(event);
   return output;
 }
+test("多云按当天会话互斥，省略会话编号也不能并发生成", async (t) => {
+  const entered = Promise.withResolvers();
+  const gate = Promise.withResolvers();
+  const { f, calls } = await setup(t, {
+    async respond(body, n) {
+      if (n === 2) {
+        entered.resolve();
+        await gate.promise;
+      }
+      return completion("回答" + n, body);
+    },
+  });
+  const path = "/api/chat/send";
+  const input = { ...start(a), space: "mascot" };
+  const { session } = await json(f, "POST", path, input);
+  const pending = json(f, "POST", path, { ...input, requestId: b });
+  const next = { ...input, requestId: "c".repeat(32), content: "接着聊" };
+  try {
+    await Promise.race([entered.promise, pending]);
+    for (const sessionId of [session.id, undefined]) {
+      const res = await f.send(
+        "POST",
+        path,
+        { ...next, sessionId },
+        { Accept: "application/x-ndjson" },
+      );
+      assert.equal(res.status, 409);
+      assert.equal((await res.json()).code, "run_active");
+    }
+    assert.equal(calls(), 2);
+  } finally {
+    gate.resolve();
+    await pending;
+  }
+  assert.equal((await json(f, "POST", path, next)).session.id, session.id);
+  const { messages } = await json(f, "GET", sessions + "/" + session.id);
+  assert.deepEqual(
+    messages.filter((m) => m.role === "assistant").map((m) => m.content),
+    ["回答1", "回答2", "回答3"],
+  );
+});
+
 test(
   "后台生成先登记，断开后并行聊天，按位置补发，同一请求只运行一次",
   { timeout: 15000 },

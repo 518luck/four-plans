@@ -673,15 +673,17 @@ test("本轮保留中间文件、交付后可续改，跨轮读手改新版本�
   assert.match(requests.at(-1).messages.at(-1).content, /当前会话找不到/);
 });
 
-test("8K 连续翻阅 PPT 技能时可保留最新页与工具配对", async (t) => {
+test("8K 连续翻阅 PPT 技能时保留最新页与工具配对，收起的首页可重读", async (t) => {
   const pages = [];
+  let rereading = false;
   const { requests } = await setup(
     t,
     (body, prev) => {
+      if (rereading) return;
       const last = body.messages.at(-1).content;
       const offset = Number(last.match(/offset=(\d+)/)?.[1]);
       if (prev.length) pages.push(last);
-      if (prev.length && !offset) return;
+      if (prev.length && !offset) rereading = true;
       return {
         name: "load_skill",
         args: { name: "office-pptx", offset: offset || 0 },
@@ -691,15 +693,14 @@ test("8K 连续翻阅 PPT 技能时可保留最新页与工具配对", async (t)
   );
   assert.ok(pages.length >= 3);
   assert.match(pages.at(-1), /## Dependencies|pdftoppm/);
-  assert.ok(
-    requests
-      .at(-1)
-      .messages.some((m) => m.role === "user" && m.content === "交付文件"),
-  );
-  assert.ok(
-    requests
-      .at(-1)
-      .messages.some((m) => m.role === "tool" && m.content.includes("已收起")),
+  const before = requests.at(-2).messages;
+  const after = requests.at(-1).messages;
+  assert.ok(after.some((m) => m.role === "user" && m.content === "交付文件"));
+  assert.match(before.find((m) => m.role === "tool").content, /已收起/);
+  assert.equal(after.at(-1).content, pages[0]);
+  assert.deepEqual(
+    after.filter((m) => m.role === "tool").map((m) => m.tool_call_id),
+    after.flatMap((m) => m.tool_calls?.map((call) => call.id) ?? []),
   );
 });
 

@@ -173,10 +173,11 @@ export function prepareContext(
     if (!fit.start && !contexts.length) return messages;
     const first = messages[0];
     if (first.role !== "system") return messages.slice(fit.start);
-    return [
-      createSystemMessage(instructions(fit.remaining).system),
-      ...messages.slice(1 + fit.start),
-    ];
+    const { system } = instructions(fit.remaining);
+    const block = first.content[0];
+    if (!fit.start && block?.type === "text" && block.text === system)
+      return messages;
+    return [createSystemMessage(system), ...messages.slice(1 + fit.start)];
   };
 
   return { history, transformContext, ...instructions(room) };
