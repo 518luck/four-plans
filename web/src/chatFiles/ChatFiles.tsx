@@ -36,6 +36,7 @@ export function useChatFiles(
     [sessionId, messages],
   );
   const [editor, setEditor] = useState("");
+  useEffect(() => setEditor(""), [sessionId]);
   const editing = !!editor;
   const show = (file: ChatArtifact) => {
     if (!editing) dock.open("artifact", file.name, file.url);

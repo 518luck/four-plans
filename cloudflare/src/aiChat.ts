@@ -306,6 +306,7 @@ export async function sendAiChatMessage(
     | {
         sessionToken: string;
         sandbox?: Env["SKILL_SANDBOX"];
+        reserveDaily?: (sessionId: string) => void;
         side?: boolean;
         onStart?: (
           session: AiChatSessionSummary,
@@ -377,6 +378,9 @@ export async function sendAiChatMessage(
     (opening ? "mascot" : (requestedSpace ?? "chat"));
   const dailyId =
     space === "mascot" ? await mascotSessionId(beijingDate(now)) : null;
+  // Board openings and mascot chat share today's conversation, even when
+  // the caller omitted the session id or supplied yesterday's.
+  if (dailyId && "reserveDaily" in source) source.reserveDaily?.(dailyId);
   const current =
     dailyId && dailyId !== requestedSession?.id
       ? await findSession(db, dailyId)

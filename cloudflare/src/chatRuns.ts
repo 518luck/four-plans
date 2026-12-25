@@ -238,7 +238,7 @@ export class ChatRuns {
           scheduledTask: string;
         }>()
       : { body: await directInput(request), scheduledTask: undefined };
-    const session =
+    let session =
       typeof body.sessionId === "string" ? body.sessionId : undefined;
     const id = typeof body.requestId === "string" ? body.requestId : undefined;
     if (session && this.branches.child(session))
@@ -258,6 +258,12 @@ export class ChatRuns {
             sessionToken: cookieToken(request),
             sandbox: this.env.SKILL_SANDBOX,
             database,
+            reserveDaily: (today: string) => {
+              if (session === today) return;
+              this.reserve(undefined, today);
+              if (session) this.busy.delete(session);
+              session = today;
+            },
           };
     if (!scheduled && format !== "json")
       return streamAiChatSend(

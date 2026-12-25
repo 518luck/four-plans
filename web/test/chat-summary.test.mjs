@@ -2,6 +2,29 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { overviewRun } from "../../shared/chatOverview.ts";
 import { summarize } from "../src/chatDock/aggregate.ts";
+
+test("网页结果的顶层来源与 data、results 列表一起收集并按网址去重", () => {
+  const records = [
+    { title: "正文", url: "https://example.org/page", data: { text: "内容" } },
+    {
+      title: "目录",
+      link: "https://example.org/",
+      results: [{ url: "https://example.org/page#part" }],
+      data: [{ title: "附件", url: "https://example.org/file" }],
+    },
+  ].map((result) => ({
+    kind: "tool",
+    toolName: "mcp__search__web_search",
+    state: "complete",
+    text: JSON.stringify(result),
+  }));
+  assert.deepEqual(overviewRun({ id: "a", records }).links, [
+    { title: "正文", url: "https://example.org/page" },
+    { title: "目录", url: "https://example.org/" },
+    { title: "附件", url: "https://example.org/file" },
+  ]);
+});
+
 test("摘要只显示已提交的操作和真实交付物，区分版本与附件读取轨迹", () => {
   const messages = [
     {

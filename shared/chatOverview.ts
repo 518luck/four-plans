@@ -99,15 +99,15 @@ export function webReferences() {
 
   function collect(data: unknown) {
     if (!data || typeof data !== "object") return;
-    const hits = Array.isArray(data)
-      ? data
-      : "results" in data
-        ? data.results
-        : "data" in data
-          ? data.data
-          : [data];
-    if (Array.isArray(hits))
+    const groups = [
+      Array.isArray(data) ? data : [data],
+      "results" in data && data.results,
+      "data" in data && data.data,
+    ];
+    for (const hits of groups) {
+      if (!Array.isArray(hits)) continue;
       for (const hit of hits) link(hit?.url ?? hit?.link, hit?.title);
+    }
   }
   return { links, link, collect };
 }

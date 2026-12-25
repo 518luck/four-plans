@@ -9,6 +9,7 @@ import {
 } from "@deepseek-ai/dsh-client-store";
 import { parseHTML } from "linkedom";
 import { createServer } from "vite";
+import { beijingDate } from "../../shared/planDates.mts";
 
 let vite;
 let createChatHost, ChatSurface, ChatPlugins;
@@ -197,16 +198,29 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
 test("分栏共享摘要分页和附件请求，收起后释放，切换会话清空上次结果", async (t) => {
   const { root, toolbar, main } = mount(t);
   const requests = [];
+  let failedId;
   t.mock.method(globalThis, "fetch", async (path, { signal }) => {
     requests.push({ path, signal });
     if (path.endsWith("/originals")) return Response.json([]);
     const older = path.endsWith("?before=cursor");
     return Response.json({
-      runs: [],
+      runs:
+        !older && failedId
+          ? [
+              {
+                id: failedId,
+                label: "另一页的任务",
+                state: "failed",
+                reads: [],
+                inputs: [],
+                links: [],
+              },
+            ]
+          : [],
       turnIds: older
         ? ["abc"]
         : messages.length > 1
-          ? ["initial", "another"]
+          ? ["initial", "another", ...(failedId ? [failedId] : [])]
           : ["initial"],
       outputs: older
         ? [{ name: path.split("/")[4] + ".txt", messageId: "abc" }]
@@ -239,6 +253,7 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
           files,
           messages,
           overview: {
+            failedId,
             dock: {
               surface: { layout },
               renderTabs: (render) =>
@@ -283,6 +298,16 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   assert.equal(requests.length, 7);
   assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 0);
   assert.equal(main.querySelectorAll('a[download="b.txt"]').length, 2);
+  // A failed turn in another tab leaves the committed messages unchanged.
+  failedId = "failed-in-another-tab";
+  await show("b", true);
+  assert.match(main.textContent, /另一页的任务失败/);
+  await show("b", false);
+  await show("b", true);
+  assert.deepEqual(
+    requests.slice(7).map((x) => x.path),
+    ["/api/chat/sessions/b/overview"],
+  );
 });
 
 test("文件浮窗保留已收起的摘要时，停靠标签不渲染浮层标题和固定按钮", async (t) => {
@@ -386,8 +411,11 @@ test("侧聊草稿跨面板卸载和会话切换保留，删除分支后清除",
     (button) => button.textContent === "补充要求",
   );
   await act(() => revise.click());
-  const draft = main.querySelector("textarea").value;
-  assert.equal(draft, "请调整以上方案，");
+  assert.equal(main.querySelector("textarea").value, "请调整以上方案，");
+  const draft = "请保留周三下午的例会";
+  await act(() => sides.drafts.set({ [first]: draft }));
+  await act(() => revise.click());
+  assert.equal(main.querySelector("textarea").value, draft);
   await show(parent, null);
   assert.equal(await show(parent, first), draft);
   assert.equal(await show("b".repeat(24), second), "");
@@ -608,6 +636,82 @@ test("延迟进入目录的会话只持有一次，工具栏和面板共享绑�
     ["abc", "chatPage"],
     "release",
   ]);
+});
+
+test("侧聊收到新回复时旧草案失效，保留新草案并执行看板视图操作", async (t) => {
+  const { root, main, toolbar } = mount(t);
+  const id = "1".repeat(24);
+  const run = {
+    id: "b".repeat(32),
+    state: "running",
+    content: "改成六点并展开今天",
+  };
+  const boardView = { focus: "today", refreshQuote: true };
+  const views = [];
+  const proposal = (to) => ({
+    kind: "board",
+    state: "pending",
+    date: beijingDate(),
+    changes: [],
+    cutoff: { from: "04:00", to },
+  });
+  const messages = [
+    {
+      role: "assistant",
+      id: "a".repeat(32),
+      content: "调整到五点",
+      proposal: proposal("05:00"),
+    },
+  ];
+  t.mock.method(globalThis, "fetch", async (path) => {
+    if (path.includes("/runs?")) return Response.json(run);
+    if (path.endsWith("/seen")) return new Response(null, { status: 204 });
+    if (path.includes("/stream")) {
+      const result = {
+        boardView,
+        userMessage: { role: "user", id: "q", content: run.content },
+        assistantMessage: {
+          role: "assistant",
+          id: run.id,
+          content: "调整到六点",
+          proposal: proposal("06:00"),
+        },
+      };
+      run.state = "complete";
+      messages[0].proposal.state = "superseded";
+      messages.push(result.userMessage, result.assistantMessage);
+      return new Response(JSON.stringify({ type: "done", result }) + "\n");
+    }
+    return Response.json({ messages });
+  });
+  const page = createElement(ChatPlugins, {
+    sessionId: "2".repeat(24),
+    toolbar,
+    files: {},
+    messages: [],
+    overview: {
+      dock: {
+        surface: { layout: { expanded: true, nodes: {} } },
+        renderTabs: (render) => render({ kind: "side", contentId: id }),
+      },
+      sides: {
+        items: [{ id, inherited: 0 }],
+        drafts: createSnapshotStore({}),
+        refresh: () => {},
+        admissions: new Map(),
+        following: new Map(),
+      },
+      onBoardView: (view) => views.push(view),
+    },
+  });
+  await act(async () => root.render(page));
+  const log = main.querySelector(".side-log").textContent;
+  assert.match(log, /调整到五点.*已失效.*调整到六点.*待确认/);
+  assert.equal(log.match(/确认执行/g)?.length, 1);
+  await act(async () => root.render(null));
+  await act(async () => root.render(page));
+  assert.equal(main.querySelector(".side-log").textContent, log);
+  assert.deepEqual(views, [boardView]);
 });
 
 test("侧聊恢复时回复已经入库，不再订阅同一轮", async (t) => {

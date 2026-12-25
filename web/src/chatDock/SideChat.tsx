@@ -17,6 +17,7 @@ import {
   request,
 } from "../api";
 import {
+  appendChatTurn,
   followRun,
   restoreChatRun,
   startRun,
@@ -24,7 +25,7 @@ import {
   markSeen,
 } from "../chatRuns";
 import type { SideChat } from "../../../shared/chatRuns";
-import type { AiChatMessage } from "../../../shared/contracts";
+import type { AiChatMessage, BoardView } from "../../../shared/contracts";
 import ChatMarkdown from "../ChatMarkdown";
 import type { ChatDock } from "./dock";
 import { clearSidebarLayout } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/persistence.ts";
@@ -165,11 +166,13 @@ export function SideThread({
   sides: { drafts, admissions, refresh, following },
   locate,
   onReloadBoard,
+  onBoardView,
 }: {
   side: SideChat;
   sides: Pick<Sides, "drafts" | "admissions" | "refresh" | "following">;
   locate: () => void;
   onReloadBoard: () => void;
+  onBoardView: (view: BoardView) => void;
 }) {
   const [messages, set] = useState<AiChatMessage[]>([]);
   const id = side.id;
@@ -217,6 +220,7 @@ export function SideThread({
   }
   const [retry, retryLoad] = useState(0);
   const scroll = useRef<HTMLDivElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
   const lifetime = useRef<AbortController | null>(null);
   const atEnd = useRef(true);
   useLayoutEffect(() => {
@@ -260,9 +264,13 @@ export function SideThread({
           assistantMessage,
           createdPlanId,
           createdPlanTagId,
+          boardView,
         } = end.result;
         if (createdPlanId || createdPlanTagId) onReloadBoard();
-        set((messages) => [...messages, userMessage, assistantMessage]);
+        if (boardView) onBoardView(boardView);
+        set((messages) =>
+          appendChatTurn(messages, userMessage, assistantMessage),
+        );
       } else await history(signal);
       if (!signal.aborted) show(null);
     }
@@ -385,7 +393,10 @@ export function SideThread({
                 <PlanProposalCard
                   proposal={m.proposal}
                   disabled={busy || saving}
-                  onRevise={() => write("请调整以上方案，")}
+                  onRevise={() => {
+                    if (!draft) write("请调整以上方案，");
+                    textarea.current?.focus();
+                  }}
                   onDecide={(value) => void decide(m.id, value)}
                 />
               )}
@@ -422,6 +433,7 @@ export function SideThread({
         }}
       >
         <textarea
+          ref={textarea}
           aria-label="侧边聊天内容"
           value={draft}
           rows={2}

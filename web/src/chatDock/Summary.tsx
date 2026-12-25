@@ -33,6 +33,7 @@ import {
   PopoverTitle,
 } from "@/components/ui/popover";
 import type { Context } from "@deepseek-ai/cordis";
+import type { BoardView } from "../../../shared/contracts";
 import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
 import { overviewRun, type OverviewPage } from "../../../shared/chatOverview";
 import type { TraceStream } from "../trajectory/stream";
@@ -46,7 +47,9 @@ export type Overview = {
   stream: TraceStream;
   locate: (id: string, trajectory?: boolean) => void;
   active?: string;
+  failedId?: string;
   onReloadBoard: () => void;
+  onBoardView: (view: BoardView) => void;
   stop: () => void;
 };
 type Props = ChatSlotProps & {
@@ -94,7 +97,14 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
     revision?: string;
   }>({ sessionId });
   const last = messages.at(-1)?.id;
-  const revision = JSON.stringify([messages.length, last, active, retry]);
+  // Another tab can finish a failed run without adding a committed message.
+  const revision = JSON.stringify([
+    messages.length,
+    last,
+    active,
+    overview?.failedId,
+    retry,
+  ]);
   const files = enabled
     ? messages.flatMap((m) => m.attachments?.map((a) => a.path) ?? []).join(",")
     : "";

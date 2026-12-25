@@ -167,6 +167,34 @@ test(
   },
 );
 test(
+  "多云按北京日期互斥，流式发送持有会话直到生成结束",
+  { timeout: 15000 },
+  async (t) => {
+    const { f, release, calls } = await setup(t);
+    const path = "/api/chat/send";
+    const send = (id) => ({ ...start(id), space: "mascot" });
+    const response = await f.send("POST", path, send(a), {
+      Accept: "application/x-ndjson",
+    });
+    const events = chatEvents(response);
+    try {
+      assert.equal((await events.next()).value.text, "前半段");
+      const blocked = await f.send("POST", path, send(b));
+      assert.equal(blocked.status, 409);
+      assert.equal((await blocked.json()).code, "run_active");
+      assert.equal(calls(), 1);
+    } finally {
+      release();
+    }
+    const done = (await Array.fromAsync(events)).at(-1);
+    assert.equal(done.type, "done");
+    const next = await json(f, "POST", path, send(b));
+    assert.equal(next.session.id, done.result.session.id);
+    assert.equal(calls(), 2);
+  },
+);
+
+test(
   "停止保留部分文本，迟到内容不写入正式消息，重复停止不影响下一轮",
   { timeout: 15000 },
   async (t) => {

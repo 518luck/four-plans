@@ -547,7 +547,7 @@ async function fetchAnthropicOutputLimit(
   return limit;
 }
 
-function joinTextBlocks(content: unknown): string {
+export function joinTextBlocks(content: unknown): string {
   if (!Array.isArray(content)) return "";
   return content
     .map((block: { type?: unknown; text?: unknown } | null) =>

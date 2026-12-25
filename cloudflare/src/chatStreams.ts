@@ -6,7 +6,7 @@ import type { TurnContext } from "./agent/messages";
 import type { ReasoningEffort } from "../../shared/contracts";
 import { isOpenAiReasoningModel } from "../../shared/llmEndpoint.mjs";
 import { HttpError } from "./domain";
-import type { StoredLlmProvider } from "./llm";
+import { joinTextBlocks, type StoredLlmProvider } from "./llm";
 export const chatTimeout = 45_000;
 
 type ProviderToolError = { code?: string; param?: string };
@@ -152,16 +152,20 @@ export function createChatStreams(
         );
         return response;
       }
+      // Some SDK errors only keep the message. Retain the provider's code
+      // for overflow detection without changing the error sent to the SDK.
+      function report(message: string) {
+        errorMessage = message;
+      }
       if (response.headers.get("content-type")?.includes("application/json"))
-        return asEvents(response, anthropic);
-      if (plain && response.body)
+        return asEvents(response, anthropic, report);
+      if ((plain || !anthropic) && response.body)
         return completionStream(
           response,
           response.body,
           anthropic,
-          (message) => {
-            errorMessage = message;
-          },
+          plain,
+          report,
         );
       return response;
     };
@@ -204,24 +208,39 @@ function frame(data: object, event?: string) {
   );
 }
 
-// The SDK consumes provider events. A non-streaming text endpoint can return
-// a single JSON message instead. Preserve its finish reason and usage.
-async function asEvents(response: Response, anthropic: boolean) {
+// The SDK consumes provider events. Some endpoints return one JSON message
+// even when tools are enabled and the SDK requested a stream.
+async function asEvents(
+  response: Response,
+  anthropic: boolean,
+  report: (message: string) => void,
+) {
   const result = await response.json<{
     error?: unknown;
     id?: string;
     model?: string;
     usage?: unknown;
     stop_reason?: string;
-    content?: { type: string; text?: string; thinking?: string }[];
-    choices?: { message: unknown; finish_reason?: string }[];
+    content?: {
+      type: string;
+      text?: string;
+      thinking?: string;
+      input?: unknown;
+    }[];
+    choices?: {
+      message?: { content?: unknown };
+      finish_reason?: string;
+      usage?: unknown;
+    }[];
   }>();
   const events: string[] = [];
   function push(data: object, event?: string) {
     events.push(frame(data, event));
   }
-  if (result.error) push({ error: result.error }, "error");
-  else if (anthropic) {
+  if (result.error) {
+    report(JSON.stringify(result.error));
+    push({ error: result.error }, "error");
+  } else if (anthropic) {
     push(
       {
         type: "message_start",
@@ -234,14 +253,22 @@ async function asEvents(response: Response, anthropic: boolean) {
         {
           type: "content_block_start",
           index,
-          content_block: { ...part, text: "", thinking: "" },
+          content_block:
+            part.type === "tool_use"
+              ? { ...part, input: {} }
+              : { ...part, text: "", thinking: "" },
         },
         "content_block_start",
       );
       const delta =
-        part.type === "thinking"
-          ? { type: "thinking_delta", thinking: part.thinking }
-          : { type: "text_delta", text: part.text };
+        part.type === "tool_use"
+          ? {
+              type: "input_json_delta",
+              partial_json: JSON.stringify(part.input ?? {}),
+            }
+          : part.type === "thinking"
+            ? { type: "thinking_delta", thinking: part.thinking }
+            : { type: "text_delta", text: part.text };
       push(
         { type: "content_block_delta", index, delta },
         "content_block_delta",
@@ -259,17 +286,20 @@ async function asEvents(response: Response, anthropic: boolean) {
     push({ type: "message_stop" }, "message_stop");
   } else {
     const first = result.choices?.[0];
+    const delta = first?.message ?? {};
+    if (Array.isArray(delta.content))
+      delta.content = joinTextBlocks(delta.content);
     push({
       id: result.id,
       model: result.model,
       choices: [
         {
           index: 0,
-          delta: first?.message ?? {},
+          delta,
           finish_reason: first?.finish_reason ?? "stop",
         },
       ],
-      usage: result.usage,
+      usage: result.usage ?? first?.usage,
     });
     events.push("data: [DONE]\n\n");
   }
@@ -284,6 +314,7 @@ function completionStream(
   response: Response,
   body: ReadableStream<Uint8Array>,
   anthropic: boolean,
+  plain: boolean,
   report: (message: string) => void,
 ) {
   const decoder = new TextDecoder();
@@ -297,14 +328,14 @@ function completionStream(
         .map((line) => "data: " + line + "\n")
         .join("") +
       "\n";
-    if (!anthropic && data.trim() === "[DONE]") {
+    if (plain && !anthropic && data.trim() === "[DONE]") {
       return finished
         ? original
         : 'data: {"choices":[{"delta":{},"finish_reason":"stop"}]}\n\n' +
             original;
     }
     if (
-      !/"(content_block_start|message_delta|message_stop|finish_reason|error)"/.test(
+      !/"(?:content_block_start|message_delta|message_stop|finish_reason|error)"|"content"\s*:\s*\[/.test(
         data,
       )
     )
@@ -317,7 +348,12 @@ function completionStream(
     }
     if (event?.error) report(data);
     if (!anthropic) {
-      finished ||= !!event?.choices?.[0]?.finish_reason;
+      const choice = event?.choices?.[0];
+      finished ||= !!choice?.finish_reason;
+      if (Array.isArray(choice?.delta?.content)) {
+        choice.delta.content = joinTextBlocks(choice.delta.content);
+        return frame(event, name);
+      }
       return original;
     }
     if (event?.type === "message_delta") {

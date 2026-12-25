@@ -1,4 +1,5 @@
 import type {
+  AiChatMessage,
   AiChatSendInput,
   AiChatSendResponse,
 } from "../../shared/contracts";
@@ -6,6 +7,23 @@ import { AI_CHAT_SANDBOX_TIMEOUT_MS } from "../../shared/contracts.ts";
 import type { ChatRun, ChatProgress, RunEvent } from "../../shared/chatRuns";
 import type { TraceFrame } from "../../shared/trajectory";
 import { ApiError, getAiChatSession, request, readChatEvents } from "./api.ts";
+
+// A successful turn supersedes all older pending proposals in the same D1 batch.
+export function appendChatTurn(
+  messages: AiChatMessage[],
+  userMessage: AiChatMessage,
+  assistantMessage: AiChatMessage,
+): AiChatMessage[] {
+  return [
+    ...messages.map((m): AiChatMessage =>
+      m.proposal?.state === "pending"
+        ? { ...m, proposal: { ...m.proposal, state: "superseded" } }
+        : m,
+    ),
+    userMessage,
+    assistantMessage,
+  ];
+}
 
 const base = "/api/chat/runs";
 export type ChatInput = AiChatSendInput & { requestId: string };
@@ -53,6 +71,14 @@ function pause(ms: number, signal: AbortSignal) {
   });
 }
 
+// A missing acknowledgement may hide a run the server already accepted.
+export function admissionUncertain(error: unknown) {
+  return (
+    error instanceof ApiError &&
+    (error.status === 0 || error.status === 200 || error.status >= 500)
+  );
+}
+
 export async function startRun(
   input: ChatInput,
   signal: AbortSignal,
@@ -64,12 +90,7 @@ export async function startRun(
       if (upload) return await upload(signal);
       return await request<ChatRun>(base, { method: "POST", body, signal });
     } catch (error) {
-      if (
-        signal.aborted ||
-        !(error instanceof ApiError) ||
-        (error.status > 0 && error.status < 500) ||
-        attempt >= 2
-      )
+      if (signal.aborted || !admissionUncertain(error) || attempt >= 2)
         throw error;
       await pause(400 * 2 ** attempt, signal);
       signal.throwIfAborted();

@@ -27,6 +27,15 @@ export class AttachmentObjects implements StorageIO {
     ) WITHOUT ROWID;
     CREATE INDEX IF NOT EXISTS dsh_ref_owner ON dsh_attachment_refs(owner);
     DELETE FROM dsh_chunks WHERE key GLOB 'pending:*';`);
+    // On a cold start no upload is still running. A stopped Agent may not
+    // have released its pins, including pins on already published objects.
+    const abandoned = this.sql
+      .exec<{ session: string }>(
+        "SELECT DISTINCT session FROM dsh_attachment_refs WHERE session GLOB 'pending:*'",
+      )
+      .toArray();
+    for (const { session } of abandoned)
+      storage.transactionSync(() => this.remove(session));
   }
 
   private insert(key: string, seq: number, data: Uint8Array) {

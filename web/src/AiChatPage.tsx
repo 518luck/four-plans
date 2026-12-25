@@ -126,6 +126,8 @@ import {
 import type { BoopFaceUpdate } from "./interactions";
 import { useChatDictation } from "./useChatDictation";
 import {
+  admissionUncertain,
+  appendChatTurn,
   followRun,
   lastChat,
   readRun,
@@ -158,6 +160,7 @@ export type ChatDestination =
 
 type FailedTurn = {
   progress?: RunProgress;
+  unconfirmed?: ChatInput;
   needsFiles?: boolean;
   id: string;
   content: string;
@@ -595,9 +598,11 @@ export default function AiChatPage({
   const uploadHost = useRef<UploadHost["current"]>(null);
   const [chatToolbar, setChatToolbar] = useState<HTMLElement | null>(null);
   const dock = useDock(session?.id ?? "");
+  const pluginSession =
+    section === "chat" && currentId === session?.id ? currentId : undefined;
   const chatFiles = useChatFiles(
     dock,
-    session?.id ?? "",
+    pluginSession ?? "",
     messages,
     onUnauthorized,
   );
@@ -957,9 +962,12 @@ export default function AiChatPage({
     }
   }
 
-  async function send(content = draft.trim(), attachments = files) {
+  async function send(retry?: FailedTurn) {
+    const content = retry?.content ?? draft.trim();
+    const attachments = retry?.files ?? files;
     if ((!content && !attachments.length) || !canSend || sendRequest.current)
       return;
+    if (retry?.unconfirmed) return deliver(retry.unconfirmed);
     if ([...content].length > 4000) {
       setError("消息需为 1–4000 字");
       return;
@@ -1108,12 +1116,14 @@ export default function AiChatPage({
         ? performance.now() - Math.max(0, Date.now() - resume.job.startedAt)
         : performance.now(),
     });
+    let awaitingAdmission = space === "chat" && !resume;
     try {
       let result;
       if (space === "chat") {
         const job =
           resume?.job ??
           (await startRun(input, signal, originalUpload(input, uploadHost)));
+        awaitingAdmission = false;
         if (sendRequest.current !== request) return;
         const sid = job.session.id;
         lastChat(username, sid);
@@ -1172,15 +1182,11 @@ export default function AiChatPage({
       if (result.createdPlanId || result.createdPlanTagId) onReloadBoard();
       if (result.boardView) onBoardView(result.boardView);
       stream.finish(request.id, "complete");
-      const turn = [result.userMessage, result.assistantMessage];
-      const nextMessages = [
-        ...previous.map((m): AiChatMessage =>
-          m.proposal?.state === "pending"
-            ? { ...m, proposal: { ...m.proposal, state: "superseded" } }
-            : m,
-        ),
-        ...turn,
-      ];
+      const nextMessages = appendChatTurn(
+        previous,
+        result.userMessage,
+        result.assistantMessage,
+      );
       if (space === "chat") {
         applySession(result.session);
         patchConversation(
@@ -1198,7 +1204,10 @@ export default function AiChatPage({
         setMascotConversation({
           date,
           persona: result.session.persona,
-          messages: mascotConversation?.date === date ? nextMessages : turn,
+          messages:
+            mascotConversation?.date === date
+              ? nextMessages
+              : [result.userMessage, result.assistantMessage],
         });
       }
       onMascotChange({ waiting: false, action: "affirm" });
@@ -1226,6 +1235,10 @@ export default function AiChatPage({
           {
             failed: {
               id: request.id,
+              unconfirmed:
+                awaitingAdmission && admissionUncertain(cause)
+                  ? input
+                  : undefined,
               content,
               files: attachments,
               error,
@@ -1384,12 +1397,12 @@ export default function AiChatPage({
       );
     }
 
-    // The failed reply owns the retry control below the memoized history.
+    // Interrupted replies in the timeline have run IDs but no stored message.
+    const committed = new Set(messages.map((message) => message.id));
     const branchButton = (id: string) =>
       space === "chat" &&
       session &&
-      /^(?:[a-f0-9]{24}|[a-f0-9]{32})$/.test(id) &&
-      pending?.id !== id && (
+      committed.has(id) && (
         <Button
           size="icon-sm"
           variant="ghost"
@@ -1401,6 +1414,7 @@ export default function AiChatPage({
           <MessageSquarePlus />
         </Button>
       );
+    // The failed reply owns the retry control below the memoized history.
     const rows = failed ? thread.slice(0, -1) : thread;
     return rows.map((message, index) => (
       <MessageScrollerItem
@@ -1514,6 +1528,7 @@ export default function AiChatPage({
     ));
   }, [
     thread,
+    messages,
     pending,
     turn,
     failed,
@@ -2081,9 +2096,7 @@ export default function AiChatPage({
                                   disabled={
                                     !canSend || hasInput || failed.needsFiles
                                   }
-                                  onClick={() =>
-                                    void send(failed.content, failed.files)
-                                  }
+                                  onClick={() => void send(failed)}
                                 >
                                   <RotateCcw />
                                 </Button>
@@ -2293,14 +2306,16 @@ export default function AiChatPage({
         {section === "chat" && (
           <ChatPlugins
             uploadHost={uploadHost}
-            sessionId={session?.id}
+            sessionId={pluginSession}
             toolbar={chatToolbar}
             overview={{
               sides,
               onReloadBoard,
+              onBoardView,
               dock,
               stream: trace,
               active: pending?.id,
+              failedId: failed?.progress?.id,
               stop,
               locate: (id, trajectory = false) => {
                 if (

@@ -1,8 +1,8 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type { ChatInput } from "../chatRuns";
 import type { ChatRun } from "../../../shared/chatRuns";
-import { ApiError } from "../api";
-import { originals } from "../chatFileImport";
+import { ApiError } from "../api.ts";
+import { originals } from "../chatFileImport.ts";
 
 // FileUploadService declares the session-addressed shortcuts. Its official
 // FileUploadRuntime also publishes the raw background carrier, needed here
@@ -33,19 +33,32 @@ export function originalUpload(input: ChatInput, host: UploadHost) {
     if (!ctx) throw new Error("文件上传服务尚未就绪");
     signal.throwIfAborted();
     const carrier = ctx.fileUpload as typeof ctx.fileUpload & Carrier;
-    const response = await carrier.post({
-      path: "/api/chat/runs",
-      body,
-      headers: { "Content-Type": body.type, "X-Chat-Sizes": sizes },
-      signal,
-    });
-    const result = JSON.parse(response.body);
+    let response;
+    try {
+      response = await carrier.post({
+        path: "/api/chat/runs",
+        body,
+        headers: { "Content-Type": body.type, "X-Chat-Sizes": sizes },
+        signal,
+      });
+    } catch {
+      signal.throwIfAborted();
+      throw new ApiError("原始附件传输中断，请重试", 0);
+    }
+    let result;
+    try {
+      result = JSON.parse(response.body);
+    } catch {
+      throw new ApiError("上传服务返回异常，请重试", response.status);
+    }
     if (response.status !== 200)
       throw new ApiError(
-        result.error ?? "上传失败",
+        result?.error ?? "上传失败",
         response.status,
-        result.code,
+        result?.code,
       );
+    if (result?.id !== input.requestId || !result?.session?.id)
+      throw new ApiError("上传服务返回异常，请重试", response.status);
     return result;
   };
 }

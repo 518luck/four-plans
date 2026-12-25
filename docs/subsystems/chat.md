@@ -24,7 +24,7 @@
 - 计划总览、普通聊天和多云对话共用[输入框](../../web/src/ChatMessageInput.tsx)和[附件卡片](../../web/src/ChatAttachments.tsx)。支持「＋ → 添加图片或文件」、拖到输入框和粘贴截图。非空文本粘贴达到 2,000 字或 12 行时自动生成 TXT。读取期间显示进度，完成后整批加入草稿。可删除、放大图片、翻阅 PDF、查看提取内容。仅发送附件时系统补充阅读请求。普通聊天和多云对话发送期间，在用户消息上方靠右显示同尺寸的附件卡片，图片使用本地缩略图，发送成功后可打开已保存的附件。
 - 草稿和已发送的图片、PDF 共用 [ImagePreview](../../web/src/ChatAttachments.tsx)。图片和 PDF 页面在不透明的纯黑背景上居中显示，点击切换适应窗口和原始尺寸。只有多页 PDF 显示翻页控件，翻页后恢复适应窗口。点击空白处、右上角关闭按钮或按 Esc 退出预览。
 - 文本和代码共用[正文视图](../../web/src/styles.css)（`.attachment-editor`），桌面使用[大弹窗](README.md#弹窗尺寸)，宽度不超过 640px 的视口使用全屏。文件名作为无障碍标题。修改后可保存或取消，Esc 放弃本次编辑。合并后不超过 4,000 字时可放回输入框。已发送的附件只读。
-- [浏览器导入](../../web/src/chatFileImport.ts)按需加载解析库。图片用浏览器解码，最长边 2,000 像素，转换为 PNG 或 JPEG，动图仅保留静帧。PDF.js 提取带页码的文字和页面图，[Vite](../../web/vite.config.ts)提供字符映射、字体和解码资源。Mammoth 提取 DOCX 正文。SheetJS 将 XLS、XLSX、CSV 和 TSV 转成带工作表名、行号和列标的文本。纯文本和代码按 UTF-8 解码。Office 文档仅上传提取内容，PDF 上传文本和分页图，均不存储原始文档。
+- [浏览器导入](../../web/src/chatFileImport.ts)按需加载解析库。图片用浏览器解码，最长边 2,000 像素，转换为 PNG 或 JPEG，动图仅保留静帧。PDF.js 提取带页码的文字和页面图，[Vite](../../web/vite.config.ts)提供字符映射、字体和解码资源。Mammoth 提取 DOCX 正文。SheetJS 将 XLS、XLSX、CSV 和 TSV 转成带工作表名、行号和列标的文本。纯文本和代码按 UTF-8 解码。普通聊天随提取内容一并上传关联的原件，多云对话只发送提取内容和图片。
 - [附件限制](../../shared/chatAttachments.mts)为每条消息最多 4 个文件，导入前单个文件上限 20 MiB。正文合计不超过 512 KiB。图片及 PDF 页面合计最多 40 张，Base64 编码后每张上限 1.5 MiB，合计上限 6 MiB。Worker 校验类型、大小与图片签名。发送成功后[附件](../../cloudflare/src/chatAttachments.ts)随消息同批写入 [D1](../../cloudflare/migrations/0045_ai_chat_attachments.sql)，[图像按页存储](../../cloudflare/migrations/0046_chat_attachment_images.sql)，删除消息时级联清除。历史列表只返回元数据。`GET /api/chat/sessions/:id/attachments/:path` 读取文字，追加 `/pages/:page` 按页返回图像。两者均限制在所属会话，`mascot` 对应当天的助手会话。
 - 本轮独立图片通过 [DSH 消息](../../cloudflare/src/agent/loop.ts)的图像块随提问直发。模型由 [DSH 官方 Pi-AI 适配器的供应商目录](../../cloudflare/src/modelWindows.ts)按地址和 ID 判断，明确只支持文本的模型拒绝新图，未知模型交给所选接口判断。供应商拒绝工具时，仅图片和正文的请求可保留图片重试。模型输入预算按每张图片 1,372 Token 预留。轨迹记录附件清单和返回文字，不写入图片数据。
 - [文件工具](../../cloudflare/src/chatFileTools.ts)沿用 [Pi v1.7.0](https://github.com/earendil-works/pi/tree/v1.7.0/packages/coding-agent/src/core/tools) 的只读工具接口，`path` 是当前会话内的标识。除独立图片外，模型先看到清单。`ls` 分页列出附件，`grep` 搜索提取文本，`read` 按行读取，行号从 1 开始，截断时提示续读位置，超长行可指定 `column`。表格可按 `sheet` 和 `range` 读取（如 B2:D10）。历史图片和 PDF 指定页（`page`）由工具返回图像块，扫描页没有 OCR 搜索。
@@ -128,7 +128,7 @@
 
 ## DSH 循环与扩展
 
-[runAgent](../../cloudflare/src/agent/loop.ts) 将本轮请求交给官方 DSH AgentLoop。普通聊天使用 ChatRuns 打开的持久 Agent。直接发送、多云和定时聊天通过[同一插件装配](../../cloudflare/src/agent/runtime.ts)创建内存会话，结束后释放，不额外写入 DSH 会话列表。两者均由上游调度模型、工具、取消与重试。旧发送接口和定时任务也进入 [ChatRuns](../../cloudflare/src/chatRuns.ts)，与后台发送共享请求 ID 和已有会话的排他检查。同步流持锁到生成结束，提前返回首个增量时不释放。消息、工具、计量和摘要使用 DSH。业务代码和测试没有直接依赖 Pi 包。官方 `dsh-llm-pi-ai` 适配器仍通过 Pi 访问多供应商模型。
+[runAgent](../../cloudflare/src/agent/loop.ts) 将本轮请求交给官方 DSH AgentLoop。普通聊天使用 ChatRuns 打开的持久 Agent。直接发送、多云和定时聊天通过[同一插件装配](../../cloudflare/src/agent/runtime.ts)创建内存会话，结束后释放，不额外写入 DSH 会话列表。两者均由上游调度模型、工具、取消与重试。旧发送接口和定时任务也进入 [ChatRuns](../../cloudflare/src/chatRuns.ts)，与后台发送共享请求 ID 和已有会话的排他检查。多云对话和看板开场按北京时间当天的实际会话互斥，包括未指定会话或传入昨日会话的请求。同步流持锁到生成结束，提前返回首个增量时不释放。消息、工具、计量和摘要使用 DSH。业务代码和测试没有直接依赖 Pi 包。官方 `dsh-llm-pi-ai` 适配器仍通过 Pi 访问多供应商模型。
 
 四格计划每次发送时分三步接入业务。
 
@@ -160,7 +160,7 @@
 
 普通聊天通过 [DockKit 面板](../../web/src/chatDock/Panel.tsx) 和[会话布局](../../web/src/chatDock/dock.ts)直接使用官方 0.3.0-rc.4 的 DockLayout、SidebarRight Store、canCloseTab、布局校验和持久化模块。沿用 [DeepSeek 许可](../../web/public/deepseek-trajectory-LICENSE.txt)，随包保留 [Cordis 许可](../../web/public/cordis-LICENSE.txt)。默认 guide 页承载摘要，文件和侧聊各有独立标签。按会话保存停靠、展开、当前标签、分栏和浮窗，支持撤销和重做。窄屏覆盖聊天区域，收起面板保留会话。编辑期间保留编辑器挂载并限制关闭和切换文件。上游桌面外壳要求本地目录、快捷键和指南页，四格计划提供自己的页面内容、样式变量和中文标签。[组件入口](../../web/src/chatDock/primitives.ts)直接导出随包源码，避免无关的桌面终端和高亮器进入聊天包。
 
-[摘要插件](../../web/src/chatDock/Summary.tsx)在面板收起时用浮层展示会话插槽。面板展开时，顶栏入口切到已有摘要或收起当前摘要，浮窗已显示摘要时将它置前。文件浮窗仍打开时，DockKit 会保留已收起的摘要标签。浮层标题和固定按钮仅在实际的 Popover 内渲染。浮层固定到右侧和分栏显示共用同一会话的摘要分页与附件原件请求，关闭最后一个摘要或切换会话时取消未完成的请求。首次打开先展示最新页，再串行补齐历史。同一会话重开时复用已完整读取的结果。新回复、任务状态变化或重试时，从最新页读取到上次缓存的最后一轮，替换重叠页并保留更早的历史。分页用所有轮次 ID 作锚点，包含没有轨迹的旧回复。仅在附件路径变化或原件请求失败后重新查询原件。失败和取消的结果不进入缓存。通过已有 SessionBinding 读取活动状态，用 ChatRuns 的请求 ID 定位和取消任务。打开时按轨迹游标读取 `GET /api/chat/sessions/:id/overview`，每页最多 12 轮。[服务端和实时帧](../../shared/chatOverview.ts)共用投影，只返回任务名、状态、工具进度、来源和已提交的新建记录。文件列表来自同会话 D1 交付表。摘要不调用模型，不加载文件正文或完整思考。来源只记录成功读取的附件、业务查询和可识别的网页工具输出，未记录的外部资料无法反推。沙盒执行成功后记录 webUrl 和实际读取的历史交付文件 ID，排除临时文件。MCP 结构化检索结果只提取标题和网址。相同网址去除片段后去重。点定位图标打开对应消息或[轨迹](../../web/src/trajectory/TrajectoryView.tsx)。
+[摘要插件](../../web/src/chatDock/Summary.tsx)在面板收起时用浮层展示会话插槽。面板展开时，顶栏入口切到已有摘要或收起当前摘要，浮窗已显示摘要时将它置前。文件浮窗仍打开时，DockKit 会保留已收起的摘要标签。浮层标题和固定按钮仅在实际的 Popover 内渲染。浮层固定到右侧和分栏显示共用同一会话的摘要分页与附件原件请求，关闭最后一个摘要或切换会话时取消未完成的请求。首次打开先展示最新页，再串行补齐历史。同一会话重开时复用已完整读取的结果。新回复、活动或失败任务 ID 变化（含其他标签页同步的中断记录）、手动重试时，从最新页读取到上次缓存的最后一轮，替换重叠页并保留更早的历史。分页用所有轮次 ID 作锚点，包含没有轨迹的旧回复。仅在附件路径变化或原件请求失败后重新查询原件。失败和取消的结果不进入缓存。通过已有 SessionBinding 读取活动状态，用 ChatRuns 的请求 ID 定位和取消任务。打开时按轨迹游标读取 `GET /api/chat/sessions/:id/overview`，每页最多 12 轮。[服务端和实时帧](../../shared/chatOverview.ts)共用投影，只返回任务名、状态、工具进度、来源和已提交的新建记录。文件列表来自同会话 D1 交付表。摘要不调用模型，不加载文件正文或完整思考。来源只记录成功读取的附件、业务查询和可识别的网页工具输出，未记录的外部资料无法反推。沙盒执行成功后记录 webUrl 和实际读取的历史交付文件 ID，排除临时文件。MCP 结构化检索结果同时检查顶层和 `results`、`data` 数组，只提取标题和网址。相同网址去除片段后去重。点定位图标打开对应消息或[轨迹](../../web/src/trajectory/TrajectoryView.tsx)。
 
 [业务变更](../../web/src/chatDock/aggregate.ts)仅收录已应用草案，以及与任务和标签 INSERT 在同一 D1 批次中提交的创建记录。复用同名标签、未确认、取消或失败都不算新建。旧轨迹没有创建记录时不推测成功。多云定时日记独立执行，没有普通会话归属。
 
@@ -170,7 +170,7 @@
 
 [宿主](../../web/src/chatPlugins/host.tsx)在安装插槽渲染器后，直接注册 `@deepseek-ai/dsh-client-resources` 随包发布的 `src/client/index.ts`。上游插件提供 `ctx.resources` 和插槽的 `useResource`。同一宿主内，订阅者与 `pin` 按地址共享读取和快照。最后一个持有者释放时，上游取消读取并清空快照。插件卸载时注销协议，重新注册时由上游恢复仍被持有的资源。
 
-[文件资源提供者](../../web/src/chatFiles/resources.ts)处理 `dsh-resource://chat-artifact/<回复 ID>/<编码文件名>` 及其只读版本，同时按固定会话 ID 和附件路径识别只读原件。按[交付链接](../../web/src/chatFiles/artifacts.ts)的格式验证地址，读写原有的同源文件接口。Word、Excel、PPT 和 PDF 预览共享这一协议。保存成功后向当前宿主仍打开的流发布新内容，保存失败保留原值。未保存的编辑状态归[文件面板](../../web/src/chatFiles/ChatFiles.tsx)管理。跨标签页的外部修改要再次打开文件才会读取。
+[文件资源提供者](../../web/src/chatFiles/resources.ts)处理 `dsh-resource://chat-artifact/<回复 ID>/<编码文件名>` 及其只读版本，同时按固定会话 ID 和附件路径识别只读原件。按[交付链接](../../web/src/chatFiles/artifacts.ts)的格式验证地址，读写原有的同源文件接口。Word、Excel、PPT 和 PDF 预览共享这一协议。保存成功后向当前宿主仍打开的流发布新内容，保存失败保留原值。未保存的编辑状态归[文件面板](../../web/src/chatFiles/ChatFiles.tsx)管理。切换到另一会话时，加载期间卸载旧会话的插件面板并清除编辑状态。同一会话同步任务状态时保留面板。跨标签页的外部修改要再次打开文件才会读取。
 
 [插件测试](../../web/test/chat-plugins.test.mjs)验证两个插槽和一个 pin 只发起一次读取、保存成功与失败、最后释放、非法路径、401 和取消后的迟到响应。手动验证时修改 Excel 单元格，保存后检查预览，切换会话后重新打开并核对下载文件。开发模式下 React StrictMode 可能先取消一次订阅再重新读取。
 
@@ -211,7 +211,7 @@
 
 普通聊天仍使用[现有附件格式](../../shared/chatAttachments.mts)。后台生成时，[轮次准备](../../cloudflare/src/chatSessions/turn.ts)把正文和图片按顺序交给上传服务，接收回执后绑定请求 ID。首条用户事件携带结构化引用，进入日志后由 FileUploads 消费回执。[浏览器](../../web/src/chatDock/upload.ts)在普通聊天中使用官方 FileUploadRuntime.post 发送清单和原始文件组成的 Blob，首轮没有会话 ID 时也可一次提交。尺寸由 X-Chat-Sizes 声明，单文件上限 20 MiB。[后台](../../cloudflare/src/chatSessions/originals.ts)按顺序拆流并校验长度，在受理前由 FileUploads.uploadStream 入库。提取文本和图片继续用于会话文件工具。上传期间按请求临时引用对象，关闭 Agent 时释放临时引用，保留共享对象和已落盘事件。只有 D1 消息保存成功才在 SQLite 事务中登记原件下载路径。上传失败不发起模型请求。原件下载同时核对账号内的会话、D1 消息附件路径和 DO 引用。编辑文本会解除草稿与原件的关联。历史清单继续可读，无法还原从未上传的原件。
 
-[版本补丁](../../patches/@deepseek-ai__dsh-attachment-local@0.3.0-rc.4.patch)给官方本地存储增加 Worker 数据读写和图像编解码入口，保留 Node 路径。[对象存储](../../cloudflare/src/chatSessions/objects.ts)在账号独享的 Durable Object 中按 64 KiB 分块、按 SHA-256 去重。SQLite 事务发布内容和文件名，临时分块在退出上传时清除，重建宿主时清理未发布分块。Worker 不提供本地磁盘路径。会话引用随用户事件和分支继承写入，最后一个引用会话删除时清理原件、别名和变体。和上游一样，已发布但从未写入会话的对象不属于回执清理范围。
+[版本补丁](../../patches/@deepseek-ai__dsh-attachment-local@0.3.0-rc.4.patch)给官方本地存储增加 Worker 数据读写和图像编解码入口，保留 Node 路径。[对象存储](../../cloudflare/src/chatSessions/objects.ts)在账号独享的 Durable Object 中按 64 KiB 分块、按 SHA-256 去重。SQLite 事务发布内容和文件名，临时分块在退出上传时清除，重建宿主时清理未发布分块，并释放中断上传遗留的 `pending:请求 ID` 临时引用。其他会话仍引用的内容继续保留。Worker 不提供本地磁盘路径。会话引用随用户事件和分支继承写入，最后一个引用会话删除时清理原件、别名和变体。和上游一样，已发布但从未写入会话的对象不属于回执清理范围。
 
 [图像编解码](../../cloudflare/src/chatSessions/raster.ts)使用 image-size、Photon 和 libwebp WebAssembly。Worker 不加载原生 Sharp。普通聊天的页面和图片限额沿用项目配置，解码上限为 2048 × 2048 个像素，每次只处理一张。上游仍负责批量校验、归一化策略、编码质量阶梯、按字节预算缩放、变体缓存和并发请求共享。不同编解码器的输出字节和色彩管理可能有差异。参见[附件和回执测试](../../cloudflare/test/chat-sessions.test.mjs)和[后台消息重载测试](../../cloudflare/test/chat-runs.test.mjs)。
 
@@ -231,7 +231,7 @@
 
 OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-messages`。模型名称、窗口、输出上限、图片能力和思考级别来自已保存的选项、[模型目录](../../cloudflare/src/modelWindows.ts)和[协议规则](../../shared/llmEndpoint.mts)。四格计划保存的 `none` 在 DSH 中对应 `off`。上游负责模型校验、准备调用、图像预算、流式转换、工具参数、用量和结束原因。[请求补丁](../../patches/@deepseek-ai__dsh-llm-pi-ai@0.3.0-rc.4.patch)额外导出包内的 `catalogModels`、`mapStopReason`、`toStreamChunks` 和请求钩子类型，并为 Pi 的 fetch 选项增加 Cordis 钩子，按配置恢复完整路径及查询参数，保留 SDK 附加的参数。[请求投影](../../cloudflare/src/agent/request.ts)把 D1 已压缩历史和当轮的未脱敏工具结果交给官方转换器。适配器的请求钩子只在本轮会话命中时提供输入和 SDK 事件观察器。已上传的用户图片走官方附件投影，只有同步发送和工具产生的内联图片需要在前缀校验前补回。签名和原始参数仅在本轮内存中保留。标题和上下文压缩通过独立的短生命周期 LLM 实例发出，完成后释放，不写入对话日志。上游继续负责供应商快照、模型与凭据校验、思考前缀校验、空闲超时、流转换、迭代器清理和取消。
 
-[协议适配](../../cloudflare/src/chatStreams.ts)保持非流式文本接口的 JSON 请求，把单条 JSON 响应转为 SDK 所需的事件，使用 `eventsource-parser` 处理分片，兼容只发 `[DONE]` 的文本接口、Anthropic 起始帧正文和独立的用量帧，保留小窗口的输出预算。只有收到明确的结束标记才补全缺失的结束原因。单元测试可注入适配器模拟流，业务发送统一调用官方适配器。
+[协议适配](../../cloudflare/src/chatStreams.ts)保持非流式文本接口的 JSON 请求，把单条 JSON 响应转为 SDK 所需的事件，使用 `eventsource-parser` 处理分片，兼容只发 `[DONE]` 的文本接口、Anthropic 起始帧正文和独立的用量帧，保留小窗口的输出预算。OpenAI 兼容接口的 JSON 和流式回复按顺序拼接文本块，顶层缺少用量时读取首个 choice 的统计。HTTP 200 的 JSON 错误也按供应商错误码判断上下文溢出。Anthropic JSON 工具调用通过输入增量传递参数，支持思考强度的自建模型使用自适应思考，沿用本轮输出上限。只有纯文本接口收到明确的结束标记才补全缺失的结束原因。单元测试可注入适配器模拟流，业务发送统一调用官方适配器。
 
 [LLM 测试](../../cloudflare/test/chat-llm.test.mjs)通过[仅测试入口](../../cloudflare/test/query-worker.mjs)在 workerd 内调用官方适配器，模拟两种供应商响应，覆盖热更新、密钥轮换和清除、思考强度、工具调用、错误、流取消及默认模型恢复。原生 AgentLoop 测试通过 `followup` 发起一次调用，等待空闲并关闭会话，再由 SessionQuery 读回应答。业务工具及超限恢复见[后台测试](../../cloudflare/test/chat-runs.test.mjs)。
 
@@ -270,9 +270,9 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 ### 侧边聊天和执行链
 
-[分支服务](../../cloudflare/src/chatSessions/branches.ts)在 `/sessions/:id/branches` 列出或创建侧聊。现有路由要求 24 位十六进制会话 ID，且 Agent 按轮次释放。上游 Controller.fork 分配自己的 ID 并保留 Agent，因此宿主用 SessionQuery.observeSession 选择用户事件或完成轮次，调用官方 SessionData.fork，刷新后关闭句柄并登记工作区。D1 批量写入新的子会话和截点以内的文字快照，保留独立 ID，不复制待执行草案或计费数据。旧会话缺少 DSH 事件时使用 D1 文字快照。DO 的 chat_branches 保存父子关系、起点和继承条数，主列表、未读列表排除子会话。D1 和 DO 分别提交，不具备跨库事务。主会话有侧聊时拒绝直接删除。
+[分支服务](../../cloudflare/src/chatSessions/branches.ts)在 `/sessions/:id/branches` 列出或创建侧聊。聊天页仅在已写入 D1 的消息旁显示分支入口，正在生成和中断的内容不能作为分支起点。现有路由要求 24 位十六进制会话 ID，且 Agent 按轮次释放。上游 Controller.fork 分配自己的 ID 并保留 Agent，因此宿主用 SessionQuery.observeSession 选择用户事件或完成轮次，调用官方 SessionData.fork，刷新后关闭句柄并登记工作区。D1 批量写入新的子会话和截点以内的文字快照，保留独立 ID，不复制待执行草案或计费数据。旧会话缺少 DSH 事件时使用 D1 文字快照。DO 的 chat_branches 保存父子关系、起点和继承条数，主列表、未读列表排除子会话。D1 和 DO 分别提交，不具备跨库事务。主会话有侧聊时拒绝直接删除。
 
-[侧聊面板](../../web/src/chatDock/SideChat.tsx)使用聊天页内的 DSH SnapshotStore 按子会话 ID 保存草稿。收起、关闭标签或切换会话后重开仍能继续输入。受理请求和请求 ID 由聊天页管理。切换标签不会中断受理，重开时等待受理结果。同一草稿在受理结果不明时重试复用请求 ID。发送受理后只清除已提交的原文，删除分支成功后清除该分支的草稿。草稿不写入浏览器存储或数据库，聊天页卸载后释放。侧聊订阅随组件卸载释放，后台任务继续。见[面板生命周期测试](../../web/test/chat-plugins.test.mjs)。重开时和主会话共用[恢复判断](../../web/src/chatRuns.ts)，先查询任务再读取历史，已保存的回复不再订阅。侧聊只展示继承记录后的消息。实时订阅期间跳过对应的分支列表轮询，收到完整回复后直接追加本轮消息。主会话从不回读子会话内容。
+[侧聊面板](../../web/src/chatDock/SideChat.tsx)使用聊天页内的 DSH SnapshotStore 按子会话 ID 保存草稿。收起、关闭标签或切换会话后重开仍能继续输入。「补充要求」聚焦输入框，只在草稿为空时填入提示语。受理请求和请求 ID 由聊天页管理。切换标签不会中断受理，重开时等待受理结果。同一草稿在受理结果不明时重试复用请求 ID。发送受理后只清除已提交的原文，删除分支成功后清除该分支的草稿。草稿不写入浏览器存储或数据库，聊天页卸载后释放。侧聊订阅随组件卸载释放，后台任务继续。见[面板生命周期测试](../../web/test/chat-plugins.test.mjs)。重开时和主会话共用[恢复判断](../../web/src/chatRuns.ts)，先查询任务再读取历史，已保存的回复不再订阅。侧聊只展示继承记录后的消息。实时订阅期间跳过对应的分支列表轮询，收到完整回复后应用看板视图操作，并与主聊共用追加消息逻辑，将本会话之前待确认的草案标为已失效。主会话从不回读子会话内容。
 
 [ChatRuns](../../cloudflare/src/chatRuns.ts)负责唯一请求受理、并发互斥、保活、取消和结果入库。旧的直接发送入口 `/send` 不接受子会话 ID。无附件且关闭个人上下文的侧聊只讨论，不挂载文件、技能、MCP 或业务工具。持久会话通过宿主 Typert Gateway 调用 Session Controller 的 `prompt` 一次，入队前已挂载与主会话相同的[执行逻辑](../../cloudflare/src/agent/loop.ts)。所有侧聊从 D1 读取分支历史及独立摘要，复用主会话的模型预算、压缩、错误恢复、取消和用量统计。显式选模型或历史中有 D1 独有消息都不切换执行链。开始执行后失败不会换入口重试。回归见[并发、取消和分支隔离](../../cloudflare/test/chat-runs.test.mjs)。
 
@@ -360,7 +360,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - [镜像](../../cloudflare/Dockerfile)预装 Node.js、docx、PptxGenJS、Python 文档库、Bash、LibreOffice、Poppler、Chromium 和中文字体。生成 Word、PPT、Excel，转换 PDF 或用模板制作 PNG 都走同一套命令和文件接口。[发布工具](../../sandbox/deploy.py)在构建机按镜像输入复用 BuildKit 缓存，按京东云已有内容摘要补齐缺失层。[切换脚本](../../sandbox/activate.sh)将镜像 ID 和执行脚本绑定为一版，等待当前任务结束后切换，执行包含官方 Excel 公式重算的自检。配置见[部署说明](../CLOUDFLARE.md#聊天技能沙盒)。
   - 只交付成功调用中指定的文件。每条回复最多 8 个，单文件最多 1 MB，合计不超过 6 MB。与助手回复在同一 D1 批次写入[交付文件表](../../cloudflare/migrations/0069_chat_artifacts.sql)。服务端在回复末尾附上[下载链接](../../cloudflare/src/chatArtifacts.ts)，登录后通过 `GET /api/chat/artifacts/:id/:name` 下载单个文件，省略文件名则打包为 ZIP。工具说明告知模型无需压缩脚本。同一条回复中成功交付的文件按文件名去重，达到两个时，工具结果提示模型系统会自动附加「打包下载 ZIP」链接。删除消息或会话会级联删除文件。
   - 普通聊天[文件面板](../../web/src/chatFiles/ChatFiles.tsx)按[回复 ID、文件名和下载地址](../../web/src/chatFiles/artifacts.ts)识别交付文件。点消息链接或摘要中的输出文件打开对应 DockKit 标签，重复打开时定位到现有标签。下载链接跟随当前预览版本。仅请求选中的文件并动态导入对应 Extend Word、Excel、PowerPoint 组件或 PDF.js。窄屏覆盖对话，关闭后返回原位置。PPTX、PDF 只读，DOCX、XLSX 默认预览，点击编辑后可修改。取消时重新载入原字节，保存失败保留当前编辑器。
-  - 登录后通过 [PUT /api/chat/artifacts/:id/:name](../../cloudflare/src/routes/chat.ts) 提交 DOCX 或 XLSX 原始字节。[保存逻辑](../../cloudflare/src/chatArtifacts.ts)检查文件大小、Office 包目录与后缀，限同一条助手消息已有文件及原合计大小上限。成功后单文件和 ZIP 均读取最新内容，不保留旧版本，不改历史对话或同组其他文件。下次模型请求该文件时读取保存后的字节，无需重新上传。
+  - 登录后通过 [PUT /api/chat/artifacts/:id/:name](../../cloudflare/src/routes/chat.ts) 提交 DOCX 或 XLSX 原始字节。[保存逻辑](../../cloudflare/src/chatArtifacts.ts)检查文件大小、Office 包目录与后缀，限同一条助手消息已有文件及原合计大小上限。成功后单文件和 ZIP 均读取最新内容，旧版本可只读查看和下载，不改历史对话或同组其他文件。下次模型请求该文件时读取保存后的字节，无需重新上传。
 - [角色页](../../web/src/AiChatRolesPanel.tsx) 通过 `PATCH /api/chat/roles/:id` 单独更新 `enabled`。[迁移 0035](../../cloudflare/migrations/0035_ai_chat_role_enabled.sql) 默认开启已有和新建角色。停用后仍能编辑，保存内容不改变开关。[角色选项](../../web/src/aiChatRoles.ts) 仅为已保存的选择保留停用标记，不能再选用。Worker 拒绝显式指定已停用的角色，保留设置和历史会话中的角色 ID。普通聊天、多云对话和[主动搭话](../../cloudflare/src/mascotSmallTalk.ts) 跳过已停用角色的身份与指令，重新启用后恢复。全部关闭也可继续聊天。
 
 ## 回复何时生效
@@ -403,7 +403,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 普通聊天、多云对话和看板气泡均请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
 
-普通聊天和多云对话发送失败时，当前消息列表保留本轮问题、附件和已收到的正文。[回复组件](../../web/src/ChatToolSummary.tsx)把失败原因接在最后一组思考和工具的末尾。收起分组时原因仍可见。若最后是正文，原因显示在正文下方。没有步骤或正文时直接显示原因。提示不展示原始工具参数。当前失败回复下方只显示重试图标，点击后重新发送原问题和附件。原问题下方的铅笔图标可恢复草稿。已有新输入时禁用这两个操作。普通聊天可从顶部「轨迹」查看调用。已受理的失败或停止记录保留在任务快照中，续聊后仍可查看，不写入下轮模型上下文。刷新或切换后，带附件的问题需先编辑并重新添加附件才能发送。多云对话只在当前页面保留失败内容，主动停止恢复草稿。
+普通聊天和多云对话发送失败时，当前消息列表保留本轮问题、附件和已收到的正文。[回复组件](../../web/src/ChatToolSummary.tsx)把失败原因接在最后一组思考和工具的末尾。收起分组时原因仍可见。若最后是正文，原因显示在正文下方。没有步骤或正文时直接显示原因。提示不展示原始工具参数。当前失败回复下方只显示重试图标，点击后重新发送原问题和附件。普通聊天提交时遇到断网、服务端错误或原件上传回执无效，会自动重试两次。受理结果仍不明时，当前页面的重试沿用原请求 ID 和参数。已确认生成失败后重试使用新 ID。原问题下方的铅笔图标可恢复草稿。已有新输入时禁用这两个操作。普通聊天可从顶部「轨迹」查看调用。已受理的失败或停止记录保留在任务快照中，续聊后仍可查看，不写入下轮模型上下文。刷新或切换后，带附件的问题需先编辑并重新添加附件才能发送。多云对话只在当前页面保留失败内容，主动停止恢复草稿。
 
 普通聊天生成期间，[ThinkingStep](../../web/src/AiChatPage.tsx) 只在本轮第一处「思考过程」标题上显示滑动高亮和总耗时。开启「减少动态效果」时仅显示静态标题和计时。ReplyTimer 从发送开始按浏览器单调时钟每秒更新，跨工具轮次不中断，结束后连同高亮一起清除。没有公开思考时不显示计时。输入栏上方保留断线重连提示。验证时用多段思考核对 `27s`、`1m27s` 的显示和计时器数量，检查折叠和展开不重置计时。
 

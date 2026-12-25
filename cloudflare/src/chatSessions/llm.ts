@@ -102,7 +102,11 @@ function profileFor(
             level === "none" ? ["off", null] : [level, level],
           ),
         ),
-      compat: anthropic ? undefined : openAiCompatibility(m.id),
+      // A custom provider ID has no Anthropic catalog defaults. Use effort
+      // within the chosen output limit instead of adding a second token budget.
+      compat: anthropic
+        ? levels && { forceAdaptiveThinking: true }
+        : openAiCompatibility(m.id),
     });
   }
   // Empty lists mean "use all built-ins" upstream, not a disabled route.

@@ -468,6 +468,8 @@ test("reasoning effort applies to one turn in the selected model's protocol", as
   assert.equal(calls.at(-1).reasoning_effort, undefined);
   await send({ sessionId, providerId: "native" });
   assert.deepEqual(calls.at(-1).output_config, { effort: "high" });
+  assert.equal(calls.at(-1).max_tokens, 2048);
+  assert.equal(calls.at(-1).thinking.type, "adaptive");
   await send({ model: "gpt-4o-mini" });
   assert.equal(calls.at(-1).reasoning_effort, undefined);
   assert.equal(calls.at(-1).max_tokens, 2048);
@@ -2101,6 +2103,78 @@ test("only matching official models get a display window from Pi when the provid
   assert.deepEqual(proxy.provider.models, provider.models);
 });
 
+test("OpenAI 兼容接口的 JSON 和流式文本块按顺序拼接，保留 choice 用量", async (t) => {
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const { stream } = await request.json();
+      const content = [
+        { type: "text", text: "甲" },
+        { type: "other", text: "忽略" },
+        { type: "text", text: "乙" },
+      ];
+      const usage = { prompt_tokens: 100, completion_tokens: 30 };
+      if (!stream) return Response.json({ choices: [{ message: { content }, usage }] });
+      const frames = [
+        { choices: [{ delta: { content } }] },
+        { choices: [{ delta: {}, finish_reason: "stop", usage }] },
+      ];
+      return new Response(
+        frames.map((frame) => "data: " + JSON.stringify(frame) + "\n\n").join("") + "data: [DONE]\n\n",
+        { headers: { "Content-Type": "text/event-stream" } },
+      );
+    },
+  });
+  await f.setup();
+  await addProvider(f);
+  await disableChatTitles(f);
+  const turn = { ...binding, content: "继续", includeContext: false };
+  const results = [await json(f, "POST", sendPath, turn)];
+  for (const includeContext of [false, true]) {
+    const response = await f.send("POST", sendPath, { ...turn, includeContext }, {
+      Accept: "application/x-ndjson",
+    });
+    const events = await Array.fromAsync(chatEvents(response));
+    assert.deepEqual(events.filter((e) => e.type === "delta").map((e) => e.text), ["甲乙"]);
+    results.push(events.at(-1).result);
+  }
+  for (const { assistantMessage } of results) {
+    assert.equal(assistantMessage.content, "甲乙");
+    assert.equal(assistantMessage.usage.contextTokens, 130);
+    assert.equal(assistantMessage.usage.turn.totalTokens, 130);
+  }
+});
+
+test("自建 Anthropic 供应商保留 JSON 工具参数，思考不额外占用回复和标题预算", async (t) => {
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      calls.push(body);
+      if (calls.length === 1) {
+        const [{ path }] = JSON.parse(body.messages.at(-1).content.split("附件清单：")[1]);
+        return Response.json({
+          content: [{ type: "tool_use", name: "read", id: "call_1", input: { path, offset: 2 } }],
+          stop_reason: "tool_use",
+        });
+      }
+      return Response.json({ content: [{ type: "text", text: "收到" }] });
+    },
+  });
+  await f.setup();
+  const model = "claude-sonnet-5-5";
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    id: "native", name: "Native", protocol: "anthropic", apiKey: "fixture-key",
+    baseUrl: "https://native.local.test", models: [{ id: model, contextWindow: 4096, maxOutputTokens: 600 }],
+  });
+  await json(f, "POST", sendPath, {
+    providerId: "native", model, includeContext: false, content: "读取第二行",
+    attachments: [{ name: "记录.txt", text: "第一行\n周五预算 800" }],
+  });
+  assert.deepEqual(calls.map((body) => body.max_tokens), [600, 600, 96]);
+  for (const body of calls) assert.equal(body.thinking.type, "adaptive");
+  assert.equal(calls[1].messages.at(-1).content[0].content, "2: 周五预算 800");
+});
+
 test("纯文本协议保留空回复的结束原因和用量，区分静默超限和正常空回复", async (t) => {
   let calls = 0;
   let scenario;
@@ -2214,6 +2288,7 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
         return completion("保留旧约定", body);
       }
       if (mode === "rate") return Response.json(overflow, { status: 429 });
+      if (mode === "json" && calls.length === 1) return Response.json(overflow);
       if (mode === "partial" || (mode === "stream" && calls.length === 1)) {
         const prefix = mode === "partial" ? 'data: {"choices":[{"delta":{"content":"前半段"}}]}\n\n' : "";
         return new Response(prefix + "data: " + JSON.stringify(overflow) + "\n\n", {
@@ -2262,6 +2337,13 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
   assert.match(records.find(r => r.kind === "compacted").compaction.trigger, /溢出/);
   assert.equal(records.filter(r => r.kind === "user").length, 1);
   assert.deepEqual(records.filter(r => r.kind === "message").map(r => r.state), ["failed", "complete"]);
+  // A gateway may carry the overflow code only in an HTTP 200 JSON error.
+  mode = "json";
+  calls.length = 0;
+  const result = await json(f, "POST", sendPath, turn);
+  assert.equal(result.assistantMessage.content, "继续回答");
+  assert.equal(calls.length, 3);
+  assert.equal(summaryInput(calls[1].messages[1].content).previousSummary, "保留旧约定");
 });
 
 test("预防压缩后仍收到 HTTP 413，继续合并本轮摘要且只提交最终边界", async (t) => {

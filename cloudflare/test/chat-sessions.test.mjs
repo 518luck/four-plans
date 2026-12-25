@@ -715,6 +715,32 @@ test("DSH 附件多会话共用与最后一次删除，批量图片验证不发�
   assert.equal(f.db.prepare("SELECT count(*) n FROM dsh_objects").get().n, 0);
 });
 
+test("宿主重启时释放中断上传的临时引用，仍有会话引用的原件保留到删除", async (t) => {
+  const f = fixture(t);
+  const host = await f.restart();
+  const refs = f.db.prepare("INSERT INTO dsh_attachment_refs VALUES (?,?)");
+  for (const name of ["shared.txt", "abandoned.txt"]) {
+    const file = await host.ctx.attachments.saveFile({
+      name,
+      data: new TextEncoder().encode(name),
+    });
+    // Recreate the durable rows left by a restart before the Agent disposer ran.
+    refs.run("pending:upload", file.attachmentId);
+    if (name === "shared.txt") refs.run(summary.id, file.attachmentId);
+  }
+  const next = await f.restart();
+  const files = () =>
+    f.db
+      .prepare("SELECT name FROM dsh_file_names")
+      .all()
+      .map((r) => r.name);
+  assert.deepEqual(files(), ["shared.txt"]);
+  await next.remove(summary.id);
+  assert.deepEqual(files(), []);
+  for (const table of ["dsh_chunks", "dsh_objects", "dsh_attachment_refs"])
+    assert.equal(f.db.prepare("SELECT count(*) n FROM " + table).get().n, 0);
+});
+
 test("DSH 图片保留 JPEG 原件，缩小后仍满足模型请求限制", async (t) => {
   const f = fixture(t);
   const { ctx } = await f.restart();
