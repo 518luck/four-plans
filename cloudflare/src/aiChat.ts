@@ -607,21 +607,33 @@ export async function sendAiChatMessage(
         : [...(generated?.title || opening?.title || firstSentence || content)]
             .slice(0, 24)
             .join("");
+    // A retry can reconnect to a turn that started before the user changed
+    // settings. Keep later edits and always update provider and model together.
+    const initial = current ?? { persona, providerId, model, includeContext };
     const saveSession =
       current || start
         ? db
             .prepare(
               `UPDATE ai_chat_sessions SET title = CASE WHEN title = ? THEN COALESCE(?, title) ELSE title END,
-        persona = ?, provider_id = ?,
-        model = ?, include_context = ?, updated_at = MAX(updated_at, ?)
+        persona = CASE WHEN persona = ? THEN ? ELSE persona END,
+        provider_id = CASE WHEN (provider_id, model) = (?, ?) THEN ? ELSE provider_id END,
+        model = CASE WHEN (provider_id, model) = (?, ?) THEN ? ELSE model END,
+        include_context = CASE WHEN include_context = ? THEN ? ELSE include_context END,
+        updated_at = MAX(updated_at, ?)
         WHERE ${SESSION_FILTER} AND ${SEND_PENDING} RETURNING ${SESSION_COLUMNS}`,
             )
             .bind(
               initialTitle,
               start && !current ? title : null,
+              initial.persona,
               persona,
+              initial.providerId,
+              initial.model,
               providerId,
+              initial.providerId,
+              initial.model,
               model,
+              Number(initial.includeContext),
               Number(includeContext),
               stamp,
               id,

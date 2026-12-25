@@ -91,9 +91,12 @@ export function summarize(
       if (Object.hasOwn(readTools, key))
         sources.set(key, { run: run.id, label: readTools[key] });
     }
-    for (const { url, title } of run.links)
-      if (!sources.has(url))
-        sources.set(url, { run: run.id, label: title || url, url });
+    for (const { url, title } of run.links) {
+      const saved = sources.get(url);
+      if (!saved) sources.set(url, { run: run.id, label: title || url, url });
+      else if (title && saved.label === new URL(url).hostname)
+        saved.label = title;
+    }
   }
   return { outputs, attachments, changes, sources };
 }

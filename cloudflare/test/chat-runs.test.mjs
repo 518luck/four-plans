@@ -380,6 +380,52 @@ test(
   },
 );
 
+test(
+  "回执丢失后修改会话，接回正在生成的原任务不回滚模型和个人上下文",
+  { timeout: 15000 },
+  async (t) => {
+    const gate = Promise.withResolvers();
+    const { f, calls } = await setup(t, {
+      async respond(body) {
+        await gate.promise;
+        return completion("原任务完成", body);
+      },
+    });
+    await json(f, "PUT", "/api/settings/llm-providers", {
+      id: "second",
+      name: "另一个供应商",
+      protocol: "openai",
+      apiKey: "fixture-key",
+      baseUrl: "https://other.local.test",
+      defaultModel: "other-model",
+    });
+    const original = { ...start(a), includeContext: true };
+    const { session } = await json(f, "POST", runs, original);
+    const path = sessions + "/" + session.id;
+    const changes = {
+      providerId: "second",
+      model: "other-model",
+      includeContext: false,
+    };
+    try {
+      await json(f, "PATCH", path, changes);
+      const duplicate = await json(f, "POST", runs, {
+        ...original,
+        ...changes,
+      });
+      assert.equal(duplicate.session.id, session.id);
+    } finally {
+      gate.resolve();
+    }
+    await frames(f, a);
+    const loaded = await json(f, "GET", path);
+    assert.equal(calls(), 1);
+    assert.equal(loaded.messages.at(-1).model, original.model);
+    for (const [key, value] of Object.entries(changes))
+      assert.equal(loaded.session[key], value);
+  },
+);
+
 test("首轮临时标题可直接打开，生成结果尊重手动改名", async (t) => {
   const { f, release } = await setup(t, { titles: true });
   const first = await json(f, "POST", runs, start(a));

@@ -42,7 +42,7 @@ type Props =
       onInsert: (text: string) => void;
       disabled: boolean;
     }
-  | { files: ChatFile[]; pending: true | "failed" }
+  | { files: ChatFile[]; pending: true | "failed" | "confirm" | "restore" }
   | { files: ChatAttachment[]; sessionId: string };
 
 function imageSource(
@@ -245,10 +245,14 @@ export function ChatAttachments(props: Props) {
                 <AttachmentTitle title={item.name}>{name}</AttachmentTitle>
                 <AttachmentDescription>
                   {pending ? (
-                    props.pending === "failed" ? (
-                      "未发送"
-                    ) : (
+                    props.pending === true ? (
                       "发送中…"
+                    ) : (
+                      {
+                        failed: "未发送",
+                        confirm: "待确认",
+                        restore: "已受理",
+                      }[props.pending]
                     )
                   ) : (
                     <>

@@ -32,6 +32,7 @@ import {
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { createTraceStream, type TraceStream } from "./trajectory/stream";
 import { Spinner } from "@/components/ui/spinner";
+import { toast } from "@/components/ui/toast";
 import {
   Collapsible,
   CollapsibleContent,
@@ -160,7 +161,7 @@ export type ChatDestination =
 
 type FailedTurn = {
   progress?: RunProgress;
-  unconfirmed?: ChatInput;
+  recovery?: { kind: "confirm" } | { kind: "restore"; sessionId: string };
   needsFiles?: boolean;
   id: string;
   content: string;
@@ -542,6 +543,8 @@ export default function AiChatPage({
     reply: ReturnType<typeof createChatStream>;
   } | null>(null);
   const pending = pendingSend?.space === space ? pendingSend : null;
+  const stopLabel =
+    pending?.space === "chat" && !pending.admitted ? "停止等待" : "停止生成";
   const turn = pending ?? failed;
   const waitingForMascot = pendingSend?.space === "mascot";
 
@@ -606,6 +609,30 @@ export default function AiChatPage({
     messages,
     onUnauthorized,
   );
+  const canLeaveChat = useCallback(() => {
+    if (!chatFiles.editing) return true;
+    toast.add({ type: "info", title: "请先保存或取消文件编辑。" });
+    return false;
+  }, [chatFiles.editing]);
+  // A reply can arrive after an editor opened, even in a hidden side tab.
+  const [pendingBoard, setPendingBoard] = useState<BoardView>();
+  function requestBoardView(view: BoardView) {
+    if (view.focus || view.completed) setPendingBoard(view);
+    else onBoardView(view);
+  }
+  const applyBoardView = useEffectEvent(onBoardView);
+  useEffect(() => {
+    if (!pendingBoard) return;
+    if (chatFiles.editing) {
+      toast.add({
+        type: "info",
+        title: "保存或取消文件编辑后将打开计划总览。",
+      });
+      return;
+    }
+    setPendingBoard(undefined);
+    applyBoardView(pendingBoard);
+  }, [pendingBoard, chatFiles.editing]);
   const sides = useSideChats(
     section === "chat" ? (session?.id ?? "") : "",
     dock,
@@ -662,6 +689,8 @@ export default function AiChatPage({
 
   useEffect(() => {
     if (!destination) return;
+    onDestinationOpened();
+    if (!canLeaveChat()) return;
     if (destination.section === "schedule") {
       setScheduledTaskId(destination.taskId);
       setScheduleRevision((n) => n + 1);
@@ -676,8 +705,7 @@ export default function AiChatPage({
       destination.section === "schedule" ? "more" : destination.section,
     );
     setDrawerOpen(false);
-    onDestinationOpened();
-  }, [destination, onDestinationOpened]);
+  }, [destination, onDestinationOpened, canLeaveChat]);
 
   // Toggling the default role can change which role the Worker assigns to the mascot.
   const defaultRoleEnabled = roles?.find(
@@ -858,6 +886,16 @@ export default function AiChatPage({
     openSection("chat");
   }
 
+  // Before a first receipt there is no session ID to PATCH. Persist the
+  // user's local choices when this particular turn is found by retry or poll.
+  function saveFirstOptions(jobId: string, saved: AiChatSessionSummary) {
+    const { detail, failed, options } = conversations.chat;
+    if (detail || failed?.id !== jobId || !failed.recovery) return;
+    const keys = Object.keys(options) as (keyof AiChatSessionPatch)[];
+    if (keys.some((key) => options[key] !== saved[key]))
+      return updateAiChatSession(saved.id, options);
+  }
+
   async function openSession(
     id: string,
     run?: ScheduledChatRun,
@@ -875,6 +913,14 @@ export default function AiChatPage({
     try {
       const { job, loaded, follow } = await restoreChatRun(id);
       if (request !== selection.current) return;
+      const local = conversations.chat.failed;
+      const recovering = job && local?.id === job.id;
+      const localFiles = recovering ? local.files : [];
+      if (recovering) {
+        const save = saveFirstOptions(job.id, loaded.session);
+        if (save) loaded.session = await save;
+        if (request !== selection.current) return;
+      }
       chatHistory.save(loaded.session);
       const replyIndex = run
         ? loaded.messages.findIndex((message) => message.id === run.id)
@@ -886,14 +932,14 @@ export default function AiChatPage({
           prior: job?.prior ?? [],
           failed:
             job && (job.state === "failed" || job.state === "interrupted")
-              ? failedRun(job, [])
+              ? failedRun(job, localFiles)
               : undefined,
           runMessageId:
             replyIndex > 0 ? loaded.messages[replyIndex - 1].id : undefined,
           preferredEffort:
             run && loaded.session.model === run.model
               ? (run.reasoningEffort ?? undefined)
-              : same
+              : same || recovering
                 ? conversations.chat.preferredEffort
                 : undefined,
         },
@@ -905,6 +951,7 @@ export default function AiChatPage({
             sessionId: id,
             space: "chat",
             content: job.content,
+            attachments: localFiles,
             requestId: job.id,
           },
           { job, loaded, trace: nextTrace },
@@ -967,7 +1014,10 @@ export default function AiChatPage({
     const attachments = retry?.files ?? files;
     if ((!content && !attachments.length) || !canSend || sendRequest.current)
       return;
-    if (retry?.unconfirmed) return deliver(retry.unconfirmed);
+    // Once admitted, retry only the read. A missing receipt instead reuses
+    // the idempotency key with the user's current model and context choices.
+    if (retry?.recovery?.kind === "restore")
+      return openSession(retry.recovery.sessionId, undefined, true);
     if ([...content].length > 4000) {
       setError("消息需为 1–4000 字");
       return;
@@ -975,10 +1025,12 @@ export default function AiChatPage({
     await deliver({
       sessionId: space === "chat" ? session?.id : undefined,
       space,
-      requestId: Array.from(
-        crypto.getRandomValues(new Uint8Array(16)),
-        (byte) => byte.toString(16).padStart(2, "0"),
-      ).join(""),
+      requestId:
+        retry?.recovery?.kind === "confirm"
+          ? retry.id
+          : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+              byte.toString(16).padStart(2, "0"),
+            ).join(""),
       content,
       attachments: attachments.length ? attachments : undefined,
       persona: space === "chat" && !session ? draftPersona : undefined,
@@ -1027,7 +1079,9 @@ export default function AiChatPage({
 
   // A different tab can start or complete the selected conversation.
   const syncSelected = useEffectEvent(() => {
-    const job = jobs.runs.find((run) => run.session.id === session?.id);
+    const job = jobs.runs.find((run) =>
+      failed?.recovery ? run.id === failed.id : run.session.id === session?.id,
+    );
     if (
       !job ||
       section !== "chat" ||
@@ -1037,7 +1091,10 @@ export default function AiChatPage({
       chatFiles.editing
     )
       return;
-    if (failed?.id === job.id || messages.some((m) => m.id === job.id)) {
+    if (
+      failed?.progress?.id === job.id ||
+      messages.some((m) => m.id === job.id)
+    ) {
       if (job.unread) void jobs.seen(job.id);
       return;
     }
@@ -1116,24 +1173,30 @@ export default function AiChatPage({
         ? performance.now() - Math.max(0, Date.now() - resume.job.startedAt)
         : performance.now(),
     });
-    let awaitingAdmission = space === "chat" && !resume;
+    let admittedId = resume?.job.session.id;
     try {
       let result;
       if (space === "chat") {
         const job =
           resume?.job ??
           (await startRun(input, signal, originalUpload(input, uploadHost)));
-        awaitingAdmission = false;
+        admittedId = job.session.id;
         if (sendRequest.current !== request) return;
         const sid = job.session.id;
         lastChat(username, sid);
         jobs.update(job);
         if (!resume) {
-          chatHistory.save(job.session);
-          patchConversation(
-            { detail: { session: job.session, messages: previous } },
-            "chat",
-          );
+          // The admission snapshot can predate settings edited before a retry.
+          if (!session) {
+            const save = saveFirstOptions(job.id, job.session);
+            const saved = save ? await save : job.session;
+            if (sendRequest.current !== request) return;
+            chatHistory.save(saved);
+            patchConversation(
+              { detail: { session: saved, messages: previous } },
+              "chat",
+            );
+          }
           setPendingSend((p) =>
             p?.id === job.id ? { ...p, admitted: true } : p,
           );
@@ -1180,7 +1243,7 @@ export default function AiChatPage({
       } else result = await sendAiChatMessage(input, signal, reply.append);
       if (sendRequest.current !== request) return;
       if (result.createdPlanId || result.createdPlanTagId) onReloadBoard();
-      if (result.boardView) onBoardView(result.boardView);
+      if (result.boardView) requestBoardView(result.boardView);
       stream.finish(request.id, "complete");
       const nextMessages = appendChatTurn(
         previous,
@@ -1213,6 +1276,11 @@ export default function AiChatPage({
       onMascotChange({ waiting: false, action: "affirm" });
     } catch (cause) {
       if (sendRequest.current !== request) return;
+      if (signal.aborted && !admittedId)
+        cause = new ApiError(
+          "已停止等待，尚未确认是否受理。重试会沿用原请求。",
+          0,
+        );
       stream.finish(request.id, "failed");
       if (
         cause instanceof ApiError &&
@@ -1235,9 +1303,10 @@ export default function AiChatPage({
           {
             failed: {
               id: request.id,
-              unconfirmed:
-                awaitingAdmission && admissionUncertain(cause)
-                  ? input
+              recovery: admittedId
+                ? { kind: "restore", sessionId: admittedId }
+                : space === "chat" && admissionUncertain(cause)
+                  ? { kind: "confirm" }
                   : undefined,
               content,
               files: attachments,
@@ -1266,6 +1335,10 @@ export default function AiChatPage({
     setError("");
     try {
       if (pending.space === "chat") {
+        if (!pending.admitted) {
+          request.controller.abort();
+          return;
+        }
         await stopRun(request.id);
         return;
       }
@@ -1433,7 +1506,7 @@ export default function AiChatPage({
               )}
               {message.id === "pending" && turn && turn.files.length > 0 && (
                 <ChatAttachments
-                  pending={failed ? "failed" : true}
+                  pending={failed ? (failed.recovery?.kind ?? "failed") : true}
                   files={turn.files}
                 />
               )}
@@ -1581,7 +1654,10 @@ export default function AiChatPage({
                   </DropdownMenuRadioItem>
                 ))}
               </DropdownMenuRadioGroup>
-              <DropdownMenuItem onClick={openRoleCatalog}>
+              <DropdownMenuItem
+                disabled={chatFiles.editing}
+                onClick={openRoleCatalog}
+              >
                 管理角色…
               </DropdownMenuItem>
             </DropdownMenuGroup>
@@ -1795,7 +1871,9 @@ export default function AiChatPage({
       <header ref={setChatToolbar} className="ai-chat-topbar workspace-header">
         <WorkspaceBreadcrumb
           page={pageLabel[section]}
-          onOpenOverview={onOpenOverview}
+          onOpenOverview={() => {
+            if (canLeaveChat()) onOpenOverview();
+          }}
         />
         <Button
           variant="ghost"
@@ -2168,6 +2246,7 @@ export default function AiChatPage({
                       variant="ghost"
                       type="button"
                       className="ai-chat-link"
+                      disabled={chatFiles.editing}
                       onClick={onOpenProviders}
                     >
                       去配置模型供应商
@@ -2249,12 +2328,9 @@ export default function AiChatPage({
                     size="icon"
                     type="button"
                     className="chat-tool"
-                    aria-label="停止生成"
-                    title="停止生成"
-                    disabled={
-                      stopping ||
-                      (pending.space === "chat" && !pending.admitted)
-                    }
+                    aria-label={stopLabel}
+                    title={stopLabel}
+                    disabled={stopping}
                     onClick={(event) => {
                       event.preventDefault();
                       void stop();
@@ -2311,7 +2387,7 @@ export default function AiChatPage({
             overview={{
               sides,
               onReloadBoard,
-              onBoardView,
+              onBoardView: requestBoardView,
               dock,
               stream: trace,
               active: pending?.id,

@@ -198,29 +198,28 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
 test("分栏共享摘要分页和附件请求，收起后释放，切换会话清空上次结果", async (t) => {
   const { root, toolbar, main } = mount(t);
   const requests = [];
+  const jumps = [];
   let failedId;
+  const failures = [];
   t.mock.method(globalThis, "fetch", async (path, { signal }) => {
     requests.push({ path, signal });
     if (path.endsWith("/originals")) return Response.json([]);
     const older = path.endsWith("?before=cursor");
     return Response.json({
-      runs:
-        !older && failedId
-          ? [
-              {
-                id: failedId,
-                label: "另一页的任务",
-                state: "failed",
-                reads: [],
-                inputs: [],
-                links: [],
-              },
-            ]
-          : [],
+      runs: older
+        ? []
+        : failures.map((id) => ({
+            id,
+            label: id,
+            state: "failed",
+            reads: [],
+            inputs: [],
+            links: [],
+          })),
       turnIds: older
         ? ["abc"]
         : messages.length > 1
-          ? ["initial", "another", ...(failedId ? [failedId] : [])]
+          ? ["initial", "another", ...failures]
           : ["initial"],
       outputs: older
         ? [{ name: path.split("/")[4] + ".txt", messageId: "abc" }]
@@ -254,6 +253,7 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
           messages,
           overview: {
             failedId,
+            locate: (id, trace) => jumps.push([id, trace]),
             dock: {
               surface: { layout },
               renderTabs: (render) =>
@@ -281,6 +281,17 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
     ],
   );
   assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 2);
+  // The delivery is on the server, but only the question is loaded here.
+  main
+    .querySelector('a[download="a.txt"]')
+    .closest(".chat-summary-row")
+    .querySelector("button")
+    .click();
+  main.querySelector('[title="定位消息"]').click();
+  assert.deepEqual(jumps, [
+    ["abc", true],
+    ["q", false],
+  ]);
   await show("a", true);
   assert.equal(requests.length, 3);
   await show("a", false);
@@ -299,7 +310,8 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   assert.equal(main.querySelectorAll('a[download="a.txt"]').length, 0);
   assert.equal(main.querySelectorAll('a[download="b.txt"]').length, 2);
   // A failed turn in another tab leaves the committed messages unchanged.
-  failedId = "failed-in-another-tab";
+  failedId = "另一页的任务";
+  failures.push(failedId);
   await show("b", true);
   assert.match(main.textContent, /另一页的任务失败/);
   await show("b", false);
@@ -307,6 +319,25 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   assert.deepEqual(
     requests.slice(7).map((x) => x.path),
     ["/api/chat/sessions/b/overview"],
+  );
+  // The sending tab already marked the next failure as seen. Neither the
+  // unread list nor the committed messages will change in this tab.
+  await show("b", false);
+  failures.push("另一页已读");
+  const resume = () =>
+    act(async () => {
+      document.dispatchEvent(new window.Event("visibilitychange"));
+    });
+  await resume();
+  assert.equal(requests.length, 8);
+  await show("b", true);
+  assert.match(main.textContent, /另一页已读失败/);
+  failures.push("固定期间已读");
+  await resume();
+  assert.match(main.textContent, /固定期间已读失败/);
+  assert.deepEqual(
+    requests.slice(8).map((x) => x.path),
+    Array(2).fill("/api/chat/sessions/b/overview"),
   );
 });
 
@@ -763,7 +794,12 @@ test("侧聊受理期间卸载再打开，保留在途请求且不会重复发�
     if (path.endsWith("/runs") && init.method === "POST") {
       posts++;
       const body = JSON.parse(init.body);
-      run = { id: body.requestId, content: body.content, state: "complete" };
+      run = {
+        id: body.requestId,
+        session: { id },
+        content: body.content,
+        state: "complete",
+      };
       await gate.promise;
       init.signal.throwIfAborted();
       return Response.json(run);

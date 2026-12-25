@@ -14,6 +14,7 @@ type Carrier = {
     body: Blob;
     headers: Record<string, string>;
     signal: AbortSignal;
+    onProgress: (progress: { loaded: number }) => void;
   }): Promise<{ body: string; status: number }>;
 };
 
@@ -33,17 +34,32 @@ export function originalUpload(input: ChatInput, host: UploadHost) {
     if (!ctx) throw new Error("文件上传服务尚未就绪");
     signal.throwIfAborted();
     const carrier = ctx.fileUpload as typeof ctx.fileUpload & Carrier;
+    // Bound stalled transfers without cutting off large files on slow links.
+    const idle = new AbortController();
+    const deadline = () => setTimeout(() => idle.abort(), 30_000);
+    let timer = deadline();
+    let sent = 0;
     let response;
     try {
       response = await carrier.post({
         path: "/api/chat/runs",
         body,
         headers: { "Content-Type": body.type, "X-Chat-Sizes": sizes },
-        signal,
+        signal: AbortSignal.any([signal, idle.signal]),
+        onProgress({ loaded }) {
+          if (loaded <= sent) return;
+          sent = loaded;
+          clearTimeout(timer);
+          timer = deadline();
+        },
       });
     } catch {
       signal.throwIfAborted();
+      if (idle.signal.aborted)
+        throw new ApiError("原始附件上传超时，请重试", 0);
       throw new ApiError("原始附件传输中断，请重试", 0);
+    } finally {
+      clearTimeout(timer);
     }
     let result;
     try {
@@ -57,8 +73,6 @@ export function originalUpload(input: ChatInput, host: UploadHost) {
         response.status,
         result?.code,
       );
-    if (result?.id !== input.requestId || !result?.session?.id)
-      throw new ApiError("上传服务返回异常，请重试", response.status);
     return result;
   };
 }

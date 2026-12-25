@@ -90,6 +90,15 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
   });
   const [error, fail] = useState(false);
   const [retry, refresh] = useState(0);
+  // A different tab can finish and mark a task as seen between polls.
+  // Revalidate on return, deferring the request while the summary is closed.
+  useEffect(() => {
+    function resume() {
+      if (!document.hidden) refresh((n) => n + 1);
+    }
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, []);
   const cache = useRef<{
     sessionId: string;
     history?: OverviewPage;
@@ -335,7 +344,10 @@ function Body({
     [...tasks.values()],
     history.outputs,
   );
-  const show = (id: string, trace = false) => (
+  // A refreshed overview can include replies read in another tab before
+  // this tab has their messages. The trajectory can fetch those turns.
+  const messageIds = new Set(messages.map((message) => message.id));
+  const show = (id: string, trace = !messageIds.has(id)) => (
     <button
       data-dismiss
       title={trace ? "查看轨迹" : "定位消息"}
@@ -438,7 +450,11 @@ function Body({
               ) : (
                 <button
                   data-dismiss
-                  onClick={() => locate(s.message ?? s.run, !s.message)}
+                  onClick={() =>
+                    s.message && messageIds.has(s.message)
+                      ? locate(s.message)
+                      : locate(s.run, true)
+                  }
                 >
                   <BookOpen />
                   <span>{s.label}</span>
@@ -512,7 +528,11 @@ function Body({
       {!!changes.length && (
         <Group title="业务变更">
           {changes.map(({ message, label }, i) => (
-            <button data-dismiss key={i} onClick={() => locate(message)}>
+            <button
+              data-dismiss
+              key={i}
+              onClick={() => locate(message, !messageIds.has(message))}
+            >
               <Check />
               <span>{label}</span>
             </button>

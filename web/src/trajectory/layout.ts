@@ -67,10 +67,15 @@ export function withLegacy(runs: TraceRun[], messages: AiChatMessage[]) {
 }
 
 export function layout(history: TraceRun[], live: TraceRun[], limit: number) {
-  const ids = new Set(live.map((run) => run.id));
-  const stored = history.filter((run) => !ids.has(run.id));
+  // A refresh can bring in later turns from another tab. Keep the server's
+  // order while retaining local records and appending any unsaved turns.
+  const runs = new Map(history.map((run) => [run.id, run]));
+  for (const run of live) runs.set(run.id, run);
+  const liveIds = new Set(live.map((run) => run.id));
+  let historyEnd = history.length;
+  while (historyEnd && liveIds.has(history[historyEnd - 1].id)) historyEnd--;
   let previous: TraceRecord | undefined;
-  const all = [...stored, ...live].map((run) => ({
+  const all = [...runs.values()].map((run) => ({
     ...run,
     records: run.records.flatMap(
       (record): (TraceRecord & { changes?: string })[] => {
@@ -108,8 +113,7 @@ export function layout(history: TraceRun[], live: TraceRun[], limit: number) {
   const offset = (history[0]?.turn ?? 1) - 1;
   let skip = Math.max(
     0,
-    all.slice(0, stored.length).reduce((n, r) => n + r.records.length, 0) -
-      limit,
+    all.slice(0, historyEnd).reduce((n, r) => n + r.records.length, 0) - limit,
   );
   const hasEarlier = skip > 0;
   const turns: TrajectoryTurnModel[] = [];

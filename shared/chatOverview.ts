@@ -87,11 +87,10 @@ export function webReferences() {
       )
         return;
       url.hash = "";
-      if (links.some((item) => item.url === url.href)) return;
-      links.push({
-        url: url.href,
-        title: typeof title === "string" && title ? title : url.hostname,
-      });
+      const label = (typeof title === "string" && title.trim()) || url.hostname;
+      const existing = links.find((item) => item.url === url.href);
+      if (!existing) links.push({ url: url.href, title: label });
+      else if (existing.title === url.hostname) existing.title = label;
     } catch {
       /* tool output may be free text */
     }

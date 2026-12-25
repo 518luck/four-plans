@@ -171,6 +171,33 @@ test("history window keeps absolute turn numbers and merges live rows and system
   assert.equal(layout(history, [], 50).rows.length, 25);
   assert.equal(history.at(-1).records.length, 3);
 });
+test("跨标签页刷新轨迹时，已完成的本地轮次保持原位，新的实时轮次追加到末尾", () => {
+  const history = [
+    { id: "local", turn: 6, records: [record("stored", "user", 0)] },
+    {
+      id: "other",
+      turn: 7,
+      state: "failed",
+      records: [record("other", "user", 1)],
+    },
+  ];
+  const live = [
+    { id: "local", state: "complete", records: [record("local", "user", 0)] },
+    { id: "sending", state: "running", records: [record("next", "user", 2)] },
+  ];
+  assert.deepEqual(
+    layout(history, live, 50).rows.map((r) => [r.turn, r.id]),
+    [
+      [6, "local"],
+      [7, "other"],
+      [8, "next"],
+    ],
+  );
+  assert.deepEqual(
+    layout(history, live, 1).rows.map((r) => r.id),
+    ["other", "next"],
+  );
+});
 test("chat shows only public thoughts from active and successful model steps", () => {
   const run = {
     records: [

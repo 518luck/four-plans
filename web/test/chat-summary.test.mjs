@@ -3,6 +3,31 @@ import assert from "node:assert/strict";
 import { overviewRun } from "../../shared/chatOverview.ts";
 import { summarize } from "../src/chatDock/aggregate.ts";
 
+test("同网址后续的真实标题能补全域名占位，已有标题不会被覆盖", () => {
+  const url = "https://example.org/guide";
+  const records = [
+    {
+      kind: "tool",
+      toolName: "mcp__search__web_search",
+      state: "complete",
+      text: JSON.stringify({
+        url,
+        results: [{ url: url + "#overview", title: "维护手册" }],
+        data: [{ url, title: "另一标题" }],
+      }),
+    },
+  ];
+  const run = overviewRun({ id: "a", records });
+  assert.deepEqual(run.links, [{ url, title: "维护手册" }]);
+  const previous = overviewRun({
+    id: "prev",
+    records: [{ ...records[0], text: JSON.stringify({ url }) }],
+  });
+  const { sources } = summarize([], [previous, run], []);
+  assert.equal(sources.size, 1);
+  assert.equal(sources.get(url).label, "维护手册");
+});
+
 test("网页结果的顶层来源与 data、results 列表一起收集并按网址去重", () => {
   const records = [
     { title: "正文", url: "https://example.org/page", data: { text: "内容" } },

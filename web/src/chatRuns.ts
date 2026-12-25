@@ -75,7 +75,9 @@ function pause(ms: number, signal: AbortSignal) {
 export function admissionUncertain(error: unknown) {
   return (
     error instanceof ApiError &&
-    (error.status === 0 || error.status === 200 || error.status >= 500)
+    (error.status === 0 ||
+      (error.status >= 200 && error.status < 300) ||
+      error.status >= 500)
   );
 }
 
@@ -87,8 +89,18 @@ export async function startRun(
   const body = upload ? undefined : JSON.stringify(input);
   for (let attempt = 0; ; attempt++) {
     try {
-      if (upload) return await upload(signal);
-      return await request<ChatRun>(base, { method: "POST", body, signal });
+      const job = upload
+        ? await upload(signal)
+        : await request<ChatRun>(base, { method: "POST", body, signal });
+      if (
+        job?.id !== input.requestId ||
+        typeof job.session?.id !== "string" ||
+        !/^[a-f0-9]{24}$/.test(job.session.id) ||
+        (input.sessionId && job.session.id !== input.sessionId) ||
+        !["running", "complete", "failed", "interrupted"].includes(job.state)
+      )
+        throw new ApiError("未收到有效的任务回执，请重试", 200);
+      return job;
     } catch (error) {
       if (signal.aborted || !admissionUncertain(error) || attempt >= 2)
         throw error;

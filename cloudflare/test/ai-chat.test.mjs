@@ -2144,18 +2144,34 @@ test("OpenAI 兼容接口的 JSON 和流式文本块按顺序拼接，保留 cho
   }
 });
 
-test("自建 Anthropic 供应商保留 JSON 工具参数，思考不额外占用回复和标题预算", async (t) => {
+test("自建 Anthropic 供应商保留 JSON 和 SSE 工具参数，思考不额外占用回复和标题预算", async (t) => {
   const calls = [];
+  let mode;
   const f = await fixture(t, {
     outboundService: async (request) => {
       const body = await request.json();
       calls.push(body);
       if (calls.length === 1) {
         const [{ path }] = JSON.parse(body.messages.at(-1).content.split("附件清单：")[1]);
-        return Response.json({
-          content: [{ type: "tool_use", name: "read", id: "call_1", input: { path, offset: 2 } }],
-          stop_reason: "tool_use",
-        });
+        const tool = { type: "tool_use", name: "read", id: "call_1", input: { path, offset: 2 } };
+        if (mode === "json") return Response.json({ content: [tool], stop_reason: "tool_use" });
+        // Real deltas take precedence over an initial snapshot.
+        const input = mode === "start" ? tool.input : mode === "both" ? { path, offset: 1 } : {};
+        const parts = mode === "start" ? [] : ['{"path":' + JSON.stringify(path), ',"offset":2}'];
+        const frames = [
+          { type: "message_start", message: { usage: { input_tokens: 40 } } },
+          { type: "content_block_start", index: 0, content_block: { ...tool, input } },
+          ...parts.map((partial_json) => ({
+            type: "content_block_delta", index: 0, delta: { type: "input_json_delta", partial_json },
+          })),
+          { type: "content_block_stop", index: 0 },
+          { type: "message_delta", delta: { stop_reason: "tool_use" }, usage: { output_tokens: 10 } },
+          { type: "message_stop" },
+        ];
+        return new Response(
+          frames.map((frame) => "event: " + frame.type + "\ndata: " + JSON.stringify(frame) + "\n\n").join(""),
+          { headers: { "Content-Type": "text/event-stream" } },
+        );
       }
       return Response.json({ content: [{ type: "text", text: "收到" }] });
     },
@@ -2166,13 +2182,16 @@ test("自建 Anthropic 供应商保留 JSON 工具参数，思考不额外占用
     id: "native", name: "Native", protocol: "anthropic", apiKey: "fixture-key",
     baseUrl: "https://native.local.test", models: [{ id: model, contextWindow: 4096, maxOutputTokens: 600 }],
   });
-  await json(f, "POST", sendPath, {
-    providerId: "native", model, includeContext: false, content: "读取第二行",
-    attachments: [{ name: "记录.txt", text: "第一行\n周五预算 800" }],
-  });
-  assert.deepEqual(calls.map((body) => body.max_tokens), [600, 600, 96]);
-  for (const body of calls) assert.equal(body.thinking.type, "adaptive");
-  assert.equal(calls[1].messages.at(-1).content[0].content, "2: 周五预算 800");
+  for (mode of ["json", "delta", "start", "both"]) {
+    calls.length = 0;
+    await json(f, "POST", sendPath, {
+      providerId: "native", model, includeContext: false, content: "读取第二行",
+      attachments: [{ name: "记录.txt", text: "第一行\n周五预算 800" }],
+    });
+    assert.deepEqual(calls.map((body) => body.max_tokens), [600, 600, 96]);
+    for (const body of calls) assert.equal(body.thinking.type, "adaptive");
+    assert.equal(calls[1].messages.at(-1).content[0].content, "2: 周五预算 800", mode);
+  }
 });
 
 test("纯文本协议保留空回复的结束原因和用量，区分静默超限和正常空回复", async (t) => {
@@ -2387,13 +2406,18 @@ test("预防压缩后仍收到 HTTP 413，继续合并本轮摘要且只提交�
 test("实际窗口小于配置时，应急摘要也分批处理超长单轮", async (t) => {
   const batches = [];
   const original = "约定".repeat(1800);
+  let status;
   let active = false;
   const f = await fixture(t, {
     outboundService: async (request) => {
       const body = await request.json();
       if (!active) return completion("已记录", body);
       const tokens = body.messages.reduce((sum, m) => sum + messageTokens(m.content), 64);
-      if (tokens > 2600) return Response.json({ error: { message: "prompt is too long" } }, { status: 400 });
+      if (tokens > 2600) {
+        const error = status === 400 ? { message: "prompt is too long" }
+          : { code: "context_length_exceeded", message: "detail" };
+        return Response.json({ error }, { status });
+      }
       if (body.messages[0].content.startsWith("You are a context summarization assistant")) {
         batches.push(summaryInput(body.messages[1].content));
         return completion("摘要" + batches.length);
@@ -2404,13 +2428,17 @@ test("实际窗口小于配置时，应急摘要也分批处理超长单轮", as
   await f.setup();
   await addProvider(f);
   await disableChatTitles(f);
-  const { session } = await json(f, "POST", sendPath, {
-    ...binding, content: original, includeContext: false,
-  });
-  active = true;
-  const result = await json(f, "POST", sendPath, { sessionId: session.id, content: "继续" });
-  assert.equal(result.assistantMessage.content, "答复");
-  assert.ok(batches.length > 1);
-  assert.equal(batches[1].previousSummary, "摘要1");
-  assert.equal(batches.flatMap(b => b.messages).map(m => m.content).join(""), original + "已记录");
+  for (status of [400, 200]) {
+    batches.length = 0;
+    active = false;
+    const { session } = await json(f, "POST", sendPath, {
+      ...binding, content: original, includeContext: false,
+    });
+    active = true;
+    const result = await json(f, "POST", sendPath, { sessionId: session.id, content: "继续" });
+    assert.equal(result.assistantMessage.content, "答复");
+    assert.ok(batches.length > 1);
+    assert.equal(batches[1].previousSummary, "摘要1");
+    assert.equal(batches.flatMap(b => b.messages).map(m => m.content).join(""), original + "已记录");
+  }
 });

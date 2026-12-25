@@ -61,6 +61,10 @@ export async function requestChatText(
     false,
     options.onOptions,
   );
+  function checkOverflow(code?: string) {
+    if (streams.overflow(undefined, code === CONTEXT_WINDOW_EXCEEDED_CODE))
+      throw new HttpError(413, "摘要请求超出输入上限");
+  }
   function recordUsage(u: TokenUsage) {
     options.onUsage(
       u.totalTokens
@@ -123,11 +127,7 @@ export async function requestChatText(
         throw new HttpError(499, "已停止生成", "cancelled");
       if (timeout.aborted)
         throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
-      if (
-        error instanceof LlmError &&
-        error.code === CONTEXT_WINDOW_EXCEEDED_CODE
-      )
-        throw new HttpError(413, "摘要请求超出输入上限");
+      checkOverflow(error instanceof LlmError ? error.code : undefined);
       throw (
         streams.failure ?? new HttpError(400, "模型未返回完整摘要", "ai_failed")
       );
@@ -158,8 +158,7 @@ export async function requestChatText(
       if (chunk.type !== "finish") continue;
       if (signal.aborted) break;
       if (chunk.reason.kind === "error" || chunk.reason.kind === "aborted") {
-        if (chunk.reason.failure.code === CONTEXT_WINDOW_EXCEEDED_CODE)
-          throw new HttpError(413, "摘要请求超出输入上限");
+        checkOverflow(chunk.reason.failure.code);
         throw (
           streams.failure ??
           new HttpError(400, "模型未返回有效文本", "ai_empty")

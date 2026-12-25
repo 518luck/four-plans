@@ -208,12 +208,26 @@ export default function TrajectoryView({
     return history.cursor ? history.read(history.cursor) : false;
   }
   const reached = useRef<typeof target>(undefined);
+  const refreshed = useRef(target);
   useEffect(() => {
     if (!target || reached.current === target || history.busy || history.error)
       return;
     const cell =
       rows.find((row) => row.run === target.id && row.kind === "user") ??
       rows.find((row) => row.run === target.id);
+    // A summary refreshed after switching tabs may link to a newer turn.
+    // Check the latest page once before walking back through older pages.
+    if (
+      !cell &&
+      sessionId &&
+      refreshed.current !== target &&
+      !stored.some((run) => run.id === target.id) &&
+      !live.some((run) => run.id === target.id)
+    ) {
+      refreshed.current = target;
+      void history.read(null);
+      return;
+    }
     if (!cell && earlier) {
       void loadOlder();
       return;

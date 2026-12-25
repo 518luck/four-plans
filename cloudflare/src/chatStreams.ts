@@ -1,6 +1,9 @@
 import { createParser, type EventSourceMessage } from "eventsource-parser";
 import { mapStopReason } from "@deepseek-ai/dsh-llm-pi-ai";
-import { CONTEXT_WINDOW_EXCEEDED_CODE } from "@deepseek-ai/dsh-llm";
+import {
+  CONTEXT_WINDOW_EXCEEDED_CODE,
+  isContextWindowExceededError,
+} from "@deepseek-ai/dsh-llm";
 import type { AssistantMessage } from "./agent/stream";
 import type { TurnContext } from "./agent/messages";
 import type { ReasoningEffort } from "../../shared/contracts";
@@ -159,7 +162,7 @@ export function createChatStreams(
       }
       if (response.headers.get("content-type")?.includes("application/json"))
         return asEvents(response, anthropic, report);
-      if ((plain || !anthropic) && response.body)
+      if (response.body)
         return completionStream(
           response,
           response.body,
@@ -172,11 +175,13 @@ export function createChatStreams(
   }
   return {
     transport,
-    overflow(reply: AssistantMessage, overflow: boolean) {
+    overflow(reply: AssistantMessage | undefined, overflow: boolean) {
       if (providerErrorStatus && ![400, 413, 422].includes(providerErrorStatus))
         return false;
       if (overflow || providerErrorStatus === 413) return true;
       if (!errorMessage) return false;
+      // The DSH summarizer only exposes the failure, not the assistant message.
+      if (!reply) return isContextWindowExceededError(errorMessage);
       const reason = mapStopReason(
         { ...reply, errorMessage },
         model.contextWindow,
@@ -206,6 +211,13 @@ function frame(data: object, event?: string) {
     JSON.stringify(data) +
     "\n\n"
   );
+}
+
+function toolInputDelta(input: unknown) {
+  return {
+    type: "input_json_delta",
+    partial_json: JSON.stringify(input ?? {}),
+  };
 }
 
 // The SDK consumes provider events. Some endpoints return one JSON message
@@ -262,10 +274,7 @@ async function asEvents(
       );
       const delta =
         part.type === "tool_use"
-          ? {
-              type: "input_json_delta",
-              partial_json: JSON.stringify(part.input ?? {}),
-            }
+          ? toolInputDelta(part.input)
           : part.type === "thinking"
             ? { type: "thinking_delta", thinking: part.thinking }
             : { type: "text_delta", text: part.text };
@@ -320,6 +329,7 @@ function completionStream(
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let finished = false;
+  const initialInputs = new Map<number, object>();
   function normalize({ event: name, data }: EventSourceMessage) {
     const original =
       (name ? "event: " + name + "\n" : "") +
@@ -335,6 +345,7 @@ function completionStream(
             original;
     }
     if (
+      !initialInputs.size &&
       !/"(?:content_block_start|message_delta|message_stop|finish_reason|error)"|"content"\s*:\s*\[/.test(
         data,
       )
@@ -356,6 +367,30 @@ function completionStream(
       }
       return original;
     }
+    // The SDK finalizes arguments from deltas alone. Some gateways put all
+    // input on the start frame. Prefer actual deltas when both are present.
+    const block = event?.content_block;
+    if (event?.type === "content_block_start" && block?.type === "tool_use") {
+      if (block.input && Object.keys(block.input).length)
+        initialInputs.set(event.index, block.input);
+    } else if (
+      event?.type === "content_block_delta" &&
+      event.delta?.type === "input_json_delta" &&
+      event.delta.partial_json
+    ) {
+      initialInputs.delete(event.index);
+    } else if (event?.type === "content_block_stop") {
+      const { index } = event;
+      const input = initialInputs.get(index);
+      if (input) {
+        initialInputs.delete(index);
+        const type = "content_block_delta";
+        return (
+          frame({ type, index, delta: toolInputDelta(input) }, type) + original
+        );
+      }
+    }
+    if (!plain) return original;
     if (event?.type === "message_delta") {
       finished ||= !!event.delta?.stop_reason;
       return event.delta
@@ -370,7 +405,6 @@ function completionStream(
         ) + original
       );
     }
-    const block = event?.content_block;
     if (
       event?.type !== "content_block_start" ||
       block?.type !== "text" ||
