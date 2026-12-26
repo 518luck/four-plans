@@ -758,7 +758,10 @@ export default function AiChatToolsPanel({
 
   function renderExtensions(items: AiChatTool[]) {
     return (
-      <ul className="ai-chat-catalog" aria-label={category + "列表"}>
+      <ul
+        className="ai-chat-catalog is-grid auto-rows-fr"
+        aria-label={category + "列表"}
+      >
         {showAdvice && (
           <QuitAdviceExtension
             config={config}

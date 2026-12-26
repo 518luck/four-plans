@@ -381,6 +381,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - 用户手写 `mascotMemory` 最多 1,000 个字符，可修改或清空。多云日记沿用原编辑入口。搭话来源中仅多云日记默认开启。个人日记须同时开启 `personalDiaryAccess` 和 `carePersonalDiary`，关闭前者也关闭后者。
   - 允许话题 `careTopics` 每行一个，最多 10 个，每个 1–24 个字符。设置后模型必须返回其中一个原名才能发起关心。开关和频率自动保存，文本需主动保存。
 - 「更多 → 扩展与自动化 → 扩展」展示系统自动执行的功能。扩展不注册为模型可选工具。
+  - [系统扩展卡片](../../web/src/AiChatToolsPanel.tsx)等宽等高，随可用宽度排成三列、两列或单列。末行未排满或搜索后只剩一项时，卡片仍占一列。
   - [AI 戒烟劝告](../../web/src/QuitAdviceExtension.tsx)卡片使用[独立的戒烟设置接口](quit.md#戒烟劝告的模型与开关)，支持搜索、启停、测试生成和跳转到模型分配页。从戒烟页点「劝告设置」直接打开扩展标签。
   - 聊天扩展使用工具配置接口，仅标题生成支持在详情中设置执行模型及系统提示词。模型选择自动保存，提示词需点「保存提示词」，上限 4000 个字符。「恢复默认」先还原编辑框，保存时通过空字符串清除覆盖值。修改只影响后续调用。
   - 聊天扩展的[详情](../../web/src/AiChatToolsPanel.tsx)和[原理](../../web/src/ChatExtensionPrinciple.tsx)通过 [PrincipleModal](../../web/src/ChatPrinciple.tsx) 在同一个[固定高度弹窗](README.md#弹窗尺寸)中切换，标题始终为扩展名称。「原理」和「返回」在关闭按钮左侧等宽切换，均为纯文字。两页正文独立滚动。查看原理时隐藏详情，点「返回」或按 Esc（[Modal](../../web/src/Modal.tsx) 的 `onEscapeKey`）回到详情，保留提示词草稿和滚动位置。点「×」或遮罩直接关闭弹窗，丢弃未保存的修改。
