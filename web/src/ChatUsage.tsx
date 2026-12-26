@@ -13,6 +13,7 @@ import type { getChatModels } from "./aiChatModels";
 import {
   chatContext,
   formatDuration,
+  formatElapsed,
   formatTokens,
   outputSpeed,
 } from "./chatContext";
@@ -166,9 +167,12 @@ function TurnSummary({ usage }: { usage: ChatUsage }) {
 
 export function TurnUsage({ usage }: { usage: ChatUsage }) {
   const { turn, timing } = usage;
-  const summary = turn
-    ? turnTotal(turn)
-    : timing && formatDuration(timing.elapsedMs);
+  const summary = [
+    turn && turnTotal(turn),
+    timing && "总耗时 " + formatElapsed(timing.elapsedMs),
+  ]
+    .filter(Boolean)
+    .join(" · ");
   if (!summary) return null;
   return (
     <Popover>

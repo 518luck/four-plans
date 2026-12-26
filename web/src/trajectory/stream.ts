@@ -54,6 +54,7 @@ export function createTraceStream() {
     const changed =
       item.kind === "message" &&
       (prev?.state !== item.state ||
+        prev?.thinkingDurationMs !== item.thinkingDurationMs ||
         prev?.preparingTool !== item.preparingTool ||
         !!prev?.text !== !!item.text ||
         !!prev?.thinking?.trim() !== !!item.thinking?.trim());

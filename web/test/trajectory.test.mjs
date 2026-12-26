@@ -220,6 +220,44 @@ test("chat shows only public thoughts from active and successful model steps", (
   ]);
 });
 
+test("思考单独起止，工具执行和后续正文不延长上一段耗时", () => {
+  const trace = createTraceStream();
+  let seq = 0;
+  const receive = (record) =>
+    trace.receive({ runId: "one", seq: ++seq, record });
+  const first = record("m1", "message", 10, undefined, {
+    text: "",
+    state: "running",
+    thinkingStartedAt: 1000,
+  });
+  receive(first);
+  trace.receive({ runId: "one", seq: ++seq, id: "m1", thinkingDelta: "规划" });
+  assert.equal(trace.thoughts()[0].startedAt, 1000);
+  const stopped = { ...first, thinking: "规划", thinkingDurationMs: 3200 };
+  receive(stopped);
+  const frozen = { id: "m1", text: "规划", afterTools: 0, durationMs: 3200 };
+  assert.deepEqual(trace.thoughts(), [frozen]);
+  receive({ ...stopped, preparingTool: true });
+  receive({ ...stopped, state: "complete", endedAt: 5000 });
+  receive(record("t", "tool", 5000, 60000, { toolName: "run_skill" }));
+  const second = record("m2", "message", 60000, undefined, {
+    text: "",
+    state: "running",
+    thinking: "检查",
+    thinkingStartedAt: 61000,
+  });
+  receive(second);
+  const next = { id: "m2", text: "检查", afterTools: 1 };
+  assert.deepEqual(trace.thoughts(), [
+    frozen,
+    { ...next, active: true, startedAt: 61000 },
+  ]);
+  receive({ ...second, thinkingDurationMs: 0 });
+  trace.append("完成");
+  trace.finish("one", "complete");
+  assert.deepEqual(trace.thoughts(), [frozen, { ...next, durationMs: 0 }]);
+});
+
 test("工具摘要按记录 ID 更新，不重复统计同一次执行，也不带出参数和结果", () => {
   const stream = createTraceStream();
   stream.start("a", "查计划");

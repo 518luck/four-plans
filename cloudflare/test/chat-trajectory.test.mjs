@@ -260,6 +260,52 @@ test("text-only stream separates reported thinking from chat and keeps failed se
   assert.deepEqual(messages[1], assistantMessage);
 });
 
+test("两段思考分别在准备工具和输出正文时停止计时，重开会话保留各自的耗时", async (t) => {
+  let step = 0;
+  const f = await setup(t, async (req) => {
+    const first = ++step === 1;
+    const delta = { reasoning_content: first ? "检查计划" : "再次确认" };
+    const response = completion(
+      "查好了。",
+      await req.json(),
+      first ? ["read_plans"] : [],
+    );
+    return new Response(
+      "data: " +
+        JSON.stringify({ choices: [{ delta }] }) +
+        "\n\n" +
+        (await response.text()),
+      { headers: response.headers },
+    );
+  });
+  const frames = await events(await f.send("POST", send, input, stream));
+  assert.equal(frames.at(-1).type, "done", JSON.stringify(frames.at(-1)));
+  const { assistantMessage, session } = frames.at(-1).result;
+  const thoughts = assistantMessage.thinking;
+  assert.equal(thoughts.length, 2);
+  for (const [index, thought] of thoughts.entries()) {
+    const delta = frames.findIndex(
+      (frame) => frame.id === thought.id && frame.thinkingDelta,
+    );
+    const start = frames[delta - 1].record;
+    assert.equal(start.id, thought.id);
+    assert.equal(start.thinkingStartedAt, start.firstTokenAt);
+    assert.equal(start.thinkingDurationMs, undefined);
+    const stop = frames[delta + 1].record;
+    assert.equal(stop.id, thought.id);
+    assert.equal(stop.state, "running");
+    assert.equal(stop.text, "");
+    if (index === 0) assert.equal(stop.preparingTool, true);
+    else assert.equal(frames[delta + 2].type, "delta");
+    assert.ok(stop.thinkingDurationMs >= 0);
+    assert.equal(thought.durationMs, stop.thinkingDurationMs);
+    assert.equal(thought.startedAt, undefined);
+    assert.equal(thought.afterTools, index);
+  }
+  const { messages } = await (await f.send("GET", path(session.id))).json();
+  assert.deepEqual(messages[1].thinking, thoughts);
+});
+
 test("工具摘要按可见正文分组，重开会话能还原位置且不会进入后续模型输入", async (t) => {
   const requests = [];
   const first = "  我查查📅。\n\n";

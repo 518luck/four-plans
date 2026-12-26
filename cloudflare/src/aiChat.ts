@@ -166,6 +166,7 @@ export async function getAiChatSession(
         (SELECT json_group_array(json_object(
             'id', item.value ->> '$.id', 'kind', item.value ->> '$.kind',
             'state', item.value ->> '$.state', 'thinking', item.value ->> '$.thinking',
+            'thinkingDurationMs', item.value ->> '$.thinkingDurationMs',
             'skillName', item.value ->> '$.skillName', 'toolName', item.value ->> '$.toolName',
             'replyOffset', item.value ->> '$.replyOffset') ORDER BY item.key)
          FROM ai_chat_trajectories AS t, json_each(t.records_json) AS item

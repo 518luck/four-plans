@@ -27,6 +27,8 @@ export interface TraceRecord {
   usage?: ChatTokenCounts & { reasoning?: number };
   error?: string;
   thinking?: string;
+  thinkingStartedAt?: number;
+  thinkingDurationMs?: number;
   preparingTool?: boolean;
   callId?: string;
   parentCallId?: string;
@@ -88,6 +90,8 @@ export interface ReplyThought {
   // Several tools and thoughts can share a single position in the reply text.
   afterTools: number;
   active?: true;
+  startedAt?: number;
+  durationMs?: number;
 }
 
 export function replyThinking(
@@ -103,12 +107,20 @@ export function replyThinking(
     if (!includeFailed && state !== "running" && state !== "complete") continue;
     const text = record.thinking?.trim();
     if (!text) continue;
-    const active = state === "running" && !record.text && !record.preparingTool;
+    const { thinkingStartedAt, thinkingDurationMs } = record;
+    const active =
+      state === "running" &&
+      thinkingDurationMs == null &&
+      !record.text &&
+      !record.preparingTool;
     thoughts.push({
       id,
       text,
       afterTools,
       ...(active && { active: true as const }),
+      ...(active &&
+        thinkingStartedAt != null && { startedAt: thinkingStartedAt }),
+      ...(thinkingDurationMs != null && { durationMs: thinkingDurationMs }),
     });
   }
   return thoughts.length ? thoughts : undefined;

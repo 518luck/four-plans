@@ -15,6 +15,13 @@ export function formatDuration(ms: number) {
   return ms < 1000 ? ms + " ms" : (ms / 1000).toFixed(2) + " s";
 }
 
+export function formatElapsed(ms: number) {
+  if (ms < 1000) return "<1s";
+  const seconds = Math.floor(ms / 1000);
+  const minutes = Math.floor(seconds / 60);
+  return (minutes ? minutes + "m" : "") + (seconds % 60) + "s";
+}
+
 export function chatContext(messages: AiChatMessage[], contextWindow?: number) {
   const usage = messages.at(-1)?.usage;
   const tokens = messages.length ? usage?.contextTokens : 0;

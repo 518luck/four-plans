@@ -25,6 +25,20 @@ function render(text, props) {
   return renderToStaticMarkup(createElement(ChatMarkdown, { text, ...props }));
 }
 
+test("回复底部同时显示 Token 和整轮总耗时，缺失的统计不补零", async () => {
+  const { TurnUsage } = await vite.ssrLoadModule("/src/ChatUsage.tsx");
+  const label = (usage) =>
+    parseHTML(
+      renderToStaticMarkup(createElement(TurnUsage, { usage })),
+    ).document.querySelector("button")?.textContent;
+  const turn = { totalTokens: 300 };
+  const timing = { elapsedMs: 85999 };
+  assert.equal(label({ turn, timing }), "300 tokens · 总耗时 1m25s");
+  assert.equal(label({ timing: { elapsedMs: 0 } }), "总耗时 <1s");
+  assert.equal(label({ turn }), "300 tokens");
+  assert.equal(label({}), undefined);
+});
+
 test("同一正文位置按顺序穿插独立思考与工具，未播放到的步骤保持隐藏", async () => {
   const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
   const calls = [0, 0, 3].map((replyOffset, i) => ({

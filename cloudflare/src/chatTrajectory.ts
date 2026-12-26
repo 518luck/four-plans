@@ -124,8 +124,11 @@ export function createTrajectory(
 
   function thinking(delta: string) {
     if (!current || !delta) return;
-    current.firstTokenAt ??= Date.now();
-    if (!current.thinking) publish(current);
+    if (current.thinkingStartedAt === undefined) {
+      current.thinkingStartedAt = Date.now();
+      current.firstTokenAt ??= current.thinkingStartedAt;
+      publish(current);
+    }
     current.thinking = (current.thinking ?? "") + delta;
     emit?.({
       type: "trajectory",
@@ -136,6 +139,19 @@ export function createTrajectory(
     });
   }
 
+  function stopThinking(record: TraceRecord) {
+    if (
+      record.thinkingStartedAt === undefined ||
+      record.thinkingDurationMs !== undefined
+    )
+      return false;
+    record.thinkingDurationMs = Math.max(
+      0,
+      (record.endedAt ?? Date.now()) - record.thinkingStartedAt,
+    );
+    return true;
+  }
+
   function update(u: AssistantMessageEvent) {
     if (!current) return;
     if (u.type === "thinking_delta") {
@@ -144,8 +160,19 @@ export function createTrajectory(
     }
     if (u.type === "toolcall_start") {
       current.firstTokenAt ??= Date.now();
+      stopThinking(current);
       // Only the live frame needs this phase. Never stream partial arguments.
       publish({ ...current, preparingTool: true });
+    } else if (
+      (u.type === "thinking_end" ||
+        u.type === "text_start" ||
+        u.type === "text_delta" ||
+        u.type === "toolcall_delta") &&
+      stopThinking(current)
+    ) {
+      // Some providers only close the thinking block after the answer.
+      // Publish before the text delta, which the client appends separately.
+      publish(current);
     } else if (
       (u.type === "text_delta" || u.type === "toolcall_delta") &&
       u.delta &&
@@ -164,6 +191,7 @@ export function createTrajectory(
     current.state =
       stopReason === "aborted" ? "interrupted" : failed ? "failed" : "complete";
     current.endedAt = Date.now();
+    stopThinking(current);
     current.text = limited(contentText(content) || current.text);
     const thought = content
       .flatMap((b) =>
@@ -313,6 +341,7 @@ export function createTrajectory(
       if (record.state === "running") {
         record.state = state === "interrupted" ? "interrupted" : "failed";
         record.endedAt = Date.now();
+        stopThinking(record);
         publish(record);
       }
     }
@@ -330,6 +359,7 @@ export function createTrajectory(
   function overflow() {
     if (!current || current.error === "模型上下文已超限") return;
     current.state = "failed";
+    stopThinking(current);
     current.error = "模型上下文已超限";
     publish(current);
   }

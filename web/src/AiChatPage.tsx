@@ -117,6 +117,7 @@ import PageLoading from "./PageLoading";
 import { ChatMessageInput } from "./ChatMessageInput";
 import ChatModelSelect from "./ChatModelSelect";
 import { ChatContextMeter, TurnUsage } from "./ChatUsage";
+import { formatElapsed } from "./chatContext";
 import MascotChatProfile from "./MascotChatProfile";
 import { useChatModels } from "./aiChatModels";
 import {
@@ -248,31 +249,26 @@ const noSubscription = () => () => {};
 const noCalls = () => undefined;
 
 function ReplyTimer({ startedAt }: { startedAt: number }) {
-  const [elapsed, setElapsed] = useState(() =>
-    Math.floor((performance.now() - startedAt) / 1000),
-  );
+  const [elapsed, setElapsed] = useState(() => performance.now() - startedAt);
   useEffect(() => {
     const timer = window.setInterval(() => {
-      setElapsed(Math.floor((performance.now() - startedAt) / 1000));
+      setElapsed(performance.now() - startedAt);
     }, 1000);
     return () => window.clearInterval(timer);
   }, [startedAt]);
   return (
     <span className="tabular-nums" role="timer">
-      {elapsed >= 60 && Math.floor(elapsed / 60) + "m"}
-      {elapsed % 60}s
+      {formatElapsed(elapsed)}
     </span>
   );
 }
 
 function ThinkingStep({
   step,
-  startedAt,
   trace,
   viewport,
 }: {
   step: ReplyThought;
-  startedAt?: number;
   trace?: TraceStream;
   viewport: RefObject<HTMLDivElement | null>;
 }) {
@@ -324,14 +320,15 @@ function ThinkingStep({
       onOpenChange={setExpanded}
     >
       <CollapsibleTrigger>
-        <span
-          className={
-            startedAt !== undefined ? "motion-safe:shimmer" : undefined
-          }
-        >
+        <span className={step.active ? "motion-safe:shimmer" : undefined}>
           思考过程
         </span>
-        {startedAt !== undefined && <ReplyTimer startedAt={startedAt} />}
+        {step.active && step.startedAt !== undefined && (
+          <ReplyTimer startedAt={step.startedAt - performance.timeOrigin} />
+        )}
+        {step.durationMs !== undefined && (
+          <span className="tabular-nums">{formatElapsed(step.durationMs)}</span>
+        )}
         <ChevronRight aria-hidden="true" />
       </CollapsibleTrigger>
       <CollapsibleContent ref={panel}>
@@ -386,12 +383,11 @@ function AssistantReply({
       <ThinkingStep
         key={step.id}
         step={step}
-        startedAt={step === thoughts?.[0] ? startedAt : undefined}
         viewport={viewport}
         trace={trace}
       />
     ),
-    [viewport, trace, thoughts, startedAt],
+    [viewport, trace],
   );
   const replyBody = useLineGrowth(frame.additions);
   const hasContent = frame.text || calls || thoughts || error;
@@ -423,6 +419,11 @@ function AssistantReply({
               )}
             </BubbleContent>
           </Bubble>
+        )}
+        {startedAt !== undefined && (
+          <MessageFooter className="h-6 gap-1 px-0">
+            总耗时 <ReplyTimer startedAt={startedAt} />
+          </MessageFooter>
         )}
         {!frame.streaming && children}
       </MessageContent>
