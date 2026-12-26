@@ -1,4 +1,4 @@
-import { ChevronDown, Radar, SlidersHorizontal } from "lucide-react";
+import { ChevronDown, SlidersHorizontal } from "lucide-react";
 import { productGuide, productPages } from "../../shared/productContext";
 import { beijingDate } from "../../shared/planDates.mts";
 import { beijingTime } from "../../shared/chatSchedule.mts";
@@ -8,19 +8,10 @@ import {
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import {
-  Field,
-  FieldContent,
-  FieldDescription,
-  FieldLabel,
-} from "@/components/ui/field";
-import { Switch } from "@/components/ui/switch";
 import { listAiChatSkills } from "./api";
 import { useChatCatalog, type useToolCatalog } from "./useChatCatalog";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
-import PageLoading from "./PageLoading";
-import type { MascotSettingsState } from "./useMascotSettings";
 
 const globalEntries = [
   {
@@ -112,60 +103,18 @@ function RuntimePreview({ catalog }: { catalog: ToolCatalog }) {
 
 export default function MascotContextPanel({
   visible,
-  config,
   catalog,
   search,
   onTabChange,
   onUnauthorized,
 }: {
   visible: boolean;
-  config: MascotSettingsState;
   catalog: ToolCatalog;
   search: string;
   onTabChange: (tab: "skills" | "tools") => void;
   onUnauthorized: () => void;
 }) {
-  const { settings, saving, save } = config;
   if (!visible) return null;
-  if (!settings)
-    return config.settingsLoadError ? (
-      <p role="alert">
-        {config.settingsLoadError}{" "}
-        <Button variant="outline" size="sm" onClick={config.reload}>
-          重试
-        </Button>
-      </p>
-    ) : (
-      <PageLoading>正在读取感知范围…</PageLoading>
-    );
-
-  const sources = [
-    {
-      field: "careDiary",
-      label: "多云日记",
-      description: "近 7 天的正文或自动便签，最多 3 篇。",
-      checked: settings.careDiary !== false,
-    },
-    {
-      field: "carePersonalDiary",
-      label: "我的日记",
-      description: "近 7 天最多 3 篇个人日记，每篇前 240 个字符。",
-      hint: settings.personalDiaryAccess
-        ? ""
-        : "需先在「助手配置」中允许查阅「我的日记」。",
-      checked: !!settings.carePersonalDiary,
-    },
-  ] as const;
-  const filtered = sources.filter((source) =>
-    matchesCatalog(
-      search,
-      "感知范围",
-      "记录来源",
-      "Context",
-      source.label,
-      source.description,
-    ),
-  );
   const globals = globalEntries.filter((entry) =>
     matchesCatalog(
       search,
@@ -181,52 +130,9 @@ export default function MascotContextPanel({
     <section aria-labelledby="context-heading">
       <header className="ai-chat-catalog-heading">
         <h1 id="context-heading">感知范围</h1>
-        {saving && (
-          <span className="ai-chat-catalog-message" role="status">
-            正在保存…
-          </span>
-        )}
-        <p>选择多云可以参考的个人记录，查看对话中可用的产品信息和技能。</p>
-        {config.saveError?.field === "context" && (
-          <p role="alert" className="ai-chat-catalog-error">
-            {config.saveError.message}
-          </p>
-        )}
+        <p>查看多云在对话中可以参考的产品信息、技能和页面信息。</p>
       </header>
-      <ul className="ai-chat-catalog mascot-context" aria-label="感知范围设置">
-        {filtered.length > 0 && (
-          <ChatCatalogCard
-            icon={<Radar aria-hidden="true" size={19} />}
-            title={<h2>记录来源</h2>}
-            kind="Context"
-          >
-            <div className="grid gap-4">
-              <p>
-                登录问候和主动关心时，多云会把允许参考的记录发给所选模型。开关自动保存。
-              </p>
-              {filtered.map((source) => {
-                const { field, label, description, checked } = source;
-                const hint = "hint" in source && source.hint;
-                return (
-                  <Field key={field} orientation="horizontal">
-                    <FieldContent>
-                      <FieldLabel htmlFor={field}>{label}</FieldLabel>
-                      <FieldDescription>{hint || description}</FieldDescription>
-                    </FieldContent>
-                    <Switch
-                      id={field}
-                      disabled={saving || (!!hint && !checked)}
-                      checked={checked}
-                      onCheckedChange={(next) =>
-                        void save({ [field]: next }, "context")
-                      }
-                    />
-                  </Field>
-                );
-              })}
-            </div>
-          </ChatCatalogCard>
-        )}
+      <ul className="ai-chat-catalog" aria-label="感知范围设置">
         {globals.length > 0 && (
           <ChatCatalogCard
             icon={<SlidersHorizontal aria-hidden="true" size={19} />}
@@ -279,7 +185,7 @@ export default function MascotContextPanel({
           </ChatCatalogCard>
         )}
       </ul>
-      {!filtered.length && !globals.length && <ChatCatalogNoResults />}
+      {!globals.length && <ChatCatalogNoResults />}
     </section>
   );
 }

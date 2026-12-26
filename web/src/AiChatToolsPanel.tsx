@@ -3,7 +3,11 @@ import FeishuReminderExtension, {
   matchesReminderExtension,
   type ReminderExtensionState,
 } from "./FeishuReminderExtension";
-import MascotExtensions, { matchesMascotExtensions } from "./MascotExtensions";
+import MascotExtensions, {
+  DiaryExtensions,
+  matchesMascotExtensions,
+  matchingDiaryExtensions,
+} from "./MascotExtensions";
 import QuitAdviceExtension, {
   matchesAdviceExtension,
 } from "./QuitAdviceExtension";
@@ -543,7 +547,7 @@ const sections = {
   extensions: {
     category: "扩展",
     title: "扩展",
-    intro: "管理用户扩展，查看系统扩展的原理和源码。",
+    intro: "管理用户扩展和系统扩展，开关自动保存。",
   },
 };
 export default function AiChatToolsPanel({
@@ -610,6 +614,8 @@ export default function AiChatToolsPanel({
     section === "extensions" && matchesCatalog(search, "系统扩展")
       ? ""
       : search;
+  const diaries =
+    section === "extensions" ? matchingDiaryExtensions(systemSearch) : [];
   const userMatches = section === "extensions" && {
     reminder: matchesReminderExtension(userSearch),
     advice: matchesAdviceExtension(userSearch),
@@ -637,7 +643,8 @@ export default function AiChatToolsPanel({
     !matches?.length || section === "extensions" ? [] : toolFilters(matches);
   const filters = groups.flatMap((group) => group.filters);
   const active = filters.find(({ id }) => id === selectedGroup) ?? filters[0];
-  const savingMessage = saving && (
+  const savingMessage = (saving ||
+    (section === "extensions" && config.saving)) && (
     <span role="status" className="ai-chat-catalog-message">
       正在保存…
     </span>
@@ -762,7 +769,8 @@ export default function AiChatToolsPanel({
   function renderTable(entries: AiChatTool[], label: string) {
     const categories = new Map<string, AiChatTool[]>();
     for (const tool of entries) {
-      const name = toolDetails[tool.name]?.page ?? (toolCategory(tool) || "其他");
+      const name =
+        toolDetails[tool.name]?.page ?? (toolCategory(tool) || "其他");
       const rows = categories.get(name);
       if (rows) rows.push(tool);
       else categories.set(name, [tool]);
@@ -843,6 +851,7 @@ export default function AiChatToolsPanel({
             </ChatCatalogCard>
           );
         })}
+        <DiaryExtensions entries={diaries} config={config} />
       </ul>
     );
   }
@@ -862,7 +871,7 @@ export default function AiChatToolsPanel({
       </header>
       {!detail && errorMessage}
       {!tools && !loadError && <PageLoading>正在加载{category}…</PageLoading>}
-      {matches && !matches.length && !showUserExtensions && (
+      {matches && !matches.length && !diaries.length && !showUserExtensions && (
         <ChatCatalogNoResults />
       )}
       {section === "tools" &&
@@ -896,10 +905,10 @@ export default function AiChatToolsPanel({
           </ul>
         </div>
       )}
-      {section === "extensions" && !!matches?.length && (
+      {section === "extensions" && (!!matches?.length || !!diaries.length) && (
         <div className="ai-chat-catalog-group">
           <h2>系统扩展</h2>
-          {renderSystemExtensions(matches)}
+          {renderSystemExtensions(matches ?? [])}
         </div>
       )}
       {detail && (

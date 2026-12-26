@@ -564,7 +564,7 @@ test("计划总览确认卡区分同名任务，已执行或跨日的卡片不�
   assert.doesNotMatch(expired, /确认执行/);
 });
 
-test("感知范围包含记录来源和全局配置，长期记忆和主动关心归入用户扩展", async (t) => {
+test("感知范围只保留全局配置，两项日记归入系统扩展，长期记忆和主动关心留在用户扩展", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -602,21 +602,24 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
       careTopics: ["旅行"],
     },
   };
-  function render(search = "", settings = {}) {
+  function render(search = "") {
     return parseHTML(
       renderToStaticMarkup(
         createElement(Context, {
           visible: true,
           search,
           catalog,
-          config: { settings: { ...config.settings, ...settings } },
         }),
       ),
     ).document;
   }
   const titles = (result, selector) =>
     Array.from(result.querySelectorAll(selector), (el) => el.textContent);
-  const groups = ["产品文档", "Skills · 技能", "Runtime Context · 运行时上下文"];
+  const groups = [
+    "产品文档",
+    "Skills · 技能",
+    "Runtime Context · 运行时上下文",
+  ];
   function checkGroups(result, expected) {
     const triggers = titles(result, "[aria-expanded]");
     assert.equal(triggers.length, expected.length);
@@ -627,23 +630,13 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
   const page = render();
   assert.equal(page.querySelector("h1").textContent, "感知范围");
   const list = page.querySelector('[aria-label="感知范围设置"]');
-  assert.deepEqual(titles(list, "h2"), ["记录来源", "全局配置"]);
+  assert.deepEqual(titles(list, "h2"), ["全局配置"]);
   checkGroups(list, groups);
-  assert.deepEqual(titles(list, "label"), ["多云日记", "我的日记"]);
-  assert.equal(page.querySelectorAll('[role="switch"]').length, 2);
+  assert.equal(page.querySelectorAll('[role="switch"]').length, 0);
   assert.equal(page.querySelector('[aria-label="允许主动关心"]'), null);
   assert.equal(page.querySelectorAll("table").length, 0);
   assert.doesNotMatch(page.toString(), /Rule|关键词匹配|创建计划|计划改期草案/);
   assert.equal(page.querySelector("textarea"), null);
-  assert.equal(page.querySelector("#careDiary").hasAttribute("checked"), true);
-  assert.ok(page.querySelector("#carePersonalDiary").hasAttribute("disabled"));
-  const personal = render("我的日记", { personalDiaryAccess: true });
-  assert.deepEqual(titles(personal, "h2"), ["记录来源"]);
-  assert.equal(personal.querySelectorAll('[role="switch"]').length, 1);
-  assert.equal(
-    personal.querySelector("#carePersonalDiary").hasAttribute("disabled"),
-    false,
-  );
   for (const [search, expected] of [
     ["全局配置", groups],
     ["产品文档", [groups[0]]],
@@ -657,16 +650,29 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
     checkGroups(result, expected);
     assert.doesNotMatch(result.toString(), /没有匹配的结果/);
   }
-  for (const search of ["普通计划", "持久计划", "旅行", "海边", "Rule"]) {
+  for (const search of [
+    "记录来源",
+    "多云日记",
+    "我的日记",
+    "普通计划",
+    "持久计划",
+    "旅行",
+    "海边",
+    "Rule",
+  ]) {
     const empty = render(search);
     assert.deepEqual(titles(empty, "h2"), []);
     assert.equal(empty.toString().match(/没有匹配的结果/g)?.length, 1);
   }
   const cleared = render("");
-  assert.deepEqual(titles(cleared, "h2"), ["记录来源", "全局配置"]);
-  assert.equal(cleared.querySelectorAll('[role="switch"]').length, 2);
+  assert.deepEqual(titles(cleared, "h2"), ["全局配置"]);
+  assert.equal(cleared.querySelectorAll('[role="switch"]').length, 0);
   checkGroups(cleared, groups);
-  function renderExtensions(search = "", toolCatalog = catalog) {
+  function renderExtensions(
+    search = "",
+    toolCatalog = catalog,
+    state = config,
+  ) {
     return parseHTML(
       renderToStaticMarkup(
         createElement(Tools, {
@@ -683,7 +689,7 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
               webhookSecret: "private-secret",
             },
           },
-          config: { ...config, available: [] },
+          config: { ...state, available: [] },
         }),
       ),
     ).document;
@@ -731,10 +737,54 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
   }
   const system = renderExtensions("系统扩展");
   assert.deepEqual(titles(system, "h2"), ["系统扩展"]);
-  assert.deepEqual(
-    titles(system, "h3"),
-    items.map((item) => item.label),
+  const diaries = ["多云日记", "我的日记"];
+  assert.deepEqual(titles(system, "h3"), [
+    ...items.map((item) => item.label),
+    ...diaries,
+  ]);
+  const diaryList = renderExtensions("日记");
+  assert.deepEqual(titles(diaryList, "h2"), ["系统扩展"]);
+  assert.deepEqual(titles(diaryList, "h3"), diaries);
+  assert.doesNotMatch(diaryList.toString(), /没有匹配的结果/);
+  assert.match(diaryList.toString(), /助手配置/);
+  const diarySwitch = (page, label) =>
+    page.querySelector(`[role="switch"][aria-label="${label}"]`);
+  assert.equal(
+    diarySwitch(diaryList, "多云日记").getAttribute("aria-checked"),
+    "true",
   );
+  assert.equal(
+    diarySwitch(diaryList, "我的日记").getAttribute("aria-checked"),
+    "false",
+  );
+  assert.equal(
+    diarySwitch(diaryList, "我的日记").getAttribute("aria-disabled"),
+    "true",
+  );
+  const authorized = renderExtensions("我的日记", catalog, {
+    settings: { personalDiaryAccess: true, carePersonalDiary: true },
+  });
+  assert.deepEqual(titles(authorized, "h3"), ["我的日记"]);
+  const personal = diarySwitch(authorized, "我的日记");
+  assert.notEqual(personal.getAttribute("aria-disabled"), "true");
+  assert.equal(personal.getAttribute("aria-checked"), "true");
+  assert.doesNotMatch(authorized.toString(), /需先在/);
+  const failed = renderExtensions(
+    "多云日记",
+    { items: null, loadError: "工具读取失败" },
+    {
+      settings: { careDiary: false },
+      saveError: { field: "careDiary", message: "日记设置保存失败" },
+    },
+  );
+  assert.deepEqual(titles(failed, "h3"), ["多云日记"]);
+  assert.equal(
+    diarySwitch(failed, "多云日记").getAttribute("aria-checked"),
+    "false",
+  );
+  assert.match(failed.toString(), /日记设置保存失败/);
+  for (const search of ["普通计划", "持久计划"])
+    assert.match(renderExtensions(search).toString(), /没有匹配的结果/);
   for (const search of ["清醒提醒", "测试生成", "帮我缓一缓"]) {
     const result = renderExtensions(search);
     assert.deepEqual(titles(result, "h2"), ["用户扩展"]);
@@ -779,6 +829,8 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
     "Observability",
     "Context Management",
     "Prompt",
+    "Context",
+    "Context",
   ]);
   const card = Array.from(extensions.querySelectorAll("li")).find((el) =>
     el.textContent.includes("tool_summary"),

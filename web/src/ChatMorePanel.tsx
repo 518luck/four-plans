@@ -242,7 +242,6 @@ export default function ChatMorePanel({
         <TabsContent value="context" keepMounted>
           <MascotContextPanel
             visible={visible && tab === "context"}
-            config={config}
             catalog={catalog}
             search={searches.context}
             onTabChange={onTabChange}

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useReducedMotion } from "motion/react";
 import {
+  BookLock,
   BookOpen,
   Brain,
   ChevronRight,
@@ -46,7 +47,7 @@ export function matchesMascotExtensions(
       search,
       titles.memory,
       "Memory",
-      "偏好 经历 多云日记",
+      "偏好 经历",
       settings?.mascotMemory ?? "",
     ),
     care: matchesCatalog(
@@ -59,6 +60,98 @@ export function matchesMascotExtensions(
       settings?.careTopics?.join("\n") ?? "",
     ),
   };
+}
+
+function SettingsStatus({ config }: { config: MascotSettingsState }) {
+  const { settingsLoadError } = config;
+  return (
+    <li className="ai-chat-catalog-message self-center">
+      {settingsLoadError ? (
+        <div role="alert">
+          {settingsLoadError}{" "}
+          <Button variant="outline" size="sm" onClick={config.reload}>
+            重试
+          </Button>
+        </div>
+      ) : (
+        <span role="status">正在读取助手设置…</span>
+      )}
+    </li>
+  );
+}
+
+const diaryExtensions = [
+  {
+    field: "careDiary",
+    label: "多云日记",
+    Icon: BookOpen,
+    description:
+      "登录问候和主动关心时，将近 7 天的正文或自动便签发给所选模型，最多 3 篇，每篇取前 240 个字符。",
+  },
+  {
+    field: "carePersonalDiary",
+    label: "我的日记",
+    Icon: BookLock,
+    description:
+      "仅在主动关心时，将近 7 天的个人日记发给所选模型，最多 3 篇，每篇取前 240 个字符。",
+  },
+] as const;
+
+export function matchingDiaryExtensions(search: string) {
+  return diaryExtensions.filter(({ label, description }) =>
+    matchesCatalog(search, "Context", "记录来源", label, description),
+  );
+}
+
+export function DiaryExtensions({
+  entries,
+  config,
+}: {
+  entries: ReturnType<typeof matchingDiaryExtensions>;
+  config: MascotSettingsState;
+}) {
+  const { settings, saving, save, saveError } = config;
+  if (!entries.length) return null;
+  if (!settings) return <SettingsStatus config={config} />;
+  return entries.map(({ field, label, description, Icon }) => {
+    const personal = field === "carePersonalDiary";
+    const checked = personal
+      ? !!settings.carePersonalDiary
+      : settings.careDiary !== false;
+    const needsAccess = personal && !settings.personalDiaryAccess;
+    return (
+      <ChatCatalogCard
+        key={field}
+        icon={<Icon size={19} aria-hidden="true" />}
+        title={<h3>{label}</h3>}
+        kind="Context"
+        toggle={
+          <Switch
+            id={field}
+            aria-label={label}
+            aria-describedby={`${field}-description`}
+            disabled={saving || (needsAccess && !checked)}
+            checked={checked}
+            onCheckedChange={(next) => void save({ [field]: next }, field)}
+          />
+        }
+      >
+        <div id={`${field}-description`}>
+          <p>{description}</p>
+          {needsAccess && (
+            <div className="mt-2" role="note">
+              需先在「助手配置」中允许查阅「我的日记」。
+            </div>
+          )}
+        </div>
+        {saveError?.field === field && (
+          <div role="alert" className="ai-chat-catalog-error">
+            {saveError.message}
+          </div>
+        )}
+      </ChatCatalogCard>
+    );
+  });
 }
 
 export default function MascotExtensions({
@@ -78,23 +171,9 @@ export default function MascotExtensions({
     const timer = window.setTimeout(() => setRevertingCare(false), 180);
     return () => window.clearTimeout(timer);
   }, [revertingCare]);
-  const { settings, settingsLoadError, saving, save, saveError } = config;
+  const { settings, saving, save, saveError } = config;
   if (!matches.memory && !matches.care) return null;
-  if (!settings)
-    return (
-      <li className="ai-chat-catalog-message self-center">
-        {settingsLoadError ? (
-          <div role="alert">
-            {settingsLoadError}{" "}
-            <Button variant="outline" size="sm" onClick={config.reload}>
-              重试
-            </Button>
-          </div>
-        ) : (
-          <span role="status">正在读取助手设置…</span>
-        )}
-      </li>
-    );
+  if (!settings) return <SettingsStatus config={config} />;
 
   const tuning = personalityTuning(
     settings.personality,

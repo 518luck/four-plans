@@ -29,7 +29,8 @@ type SaveField =
   | "personalDiaryAccess"
   | "memory"
   | "care"
-  | "context";
+  | "careDiary"
+  | "carePersonalDiary";
 
 export function useMascotSettings(
   username: string | undefined,

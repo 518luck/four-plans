@@ -100,9 +100,9 @@ export default function MascotSettingsPanel({
               允许助手查阅「我的日记」
             </FieldLabel>
             <FieldDescription>
-              在助手对话中按需把相关片段发给所选模型。主动关心时查阅还需在「能力
-              →
-              感知范围」中单独开启。关闭此处会一并撤销授权，已有聊天记录会保留。
+              助手会在对话中按需把相关片段发给所选模型。要在主动关心时使用，还需在「插件
+              → 扩展 →
+              系统扩展」开启「我的日记」。撤销授权会同步关闭该开关，已有聊天记录会保留。
             </FieldDescription>
             {config.saveError?.field === "personalDiaryAccess" && (
               <FieldError>{config.saveError.message}</FieldError>
