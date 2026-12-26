@@ -390,7 +390,7 @@ test("both provider protocols only receive the relevant plan and quit data after
       protocol === "openai" ? body.messages[0].content : body.system[0].text;
     assert.deepEqual(
       body.tools.map((tool) => (tool.function ?? tool).name),
-      tools,
+      ["load_skill", ...tools],
     );
     assert.doesNotMatch(
       JSON.stringify(body),

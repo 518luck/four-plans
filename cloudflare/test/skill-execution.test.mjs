@@ -31,6 +31,7 @@ async function setup(
     migrationCount,
     frontmatter = "",
     install = true,
+    includeContext = false,
     contextWindow = 128_000,
     service,
     handleStructuredLogs,
@@ -86,12 +87,36 @@ async function setup(
     providerId: "fixture",
     model,
     content: "交付文件",
-    includeContext: false,
+    includeContext,
   });
   assert.equal(reply.status, 200, await reply.clone().text());
   return { f, requests, ...(await reply.json()) };
 }
 const activate = { name: "load_skill", args: { name: "author" } };
+
+test("产品知识库只能按需查阅，不能作为执行包发送到沙盒", async (t) => {
+  const name = "four-plans-doc";
+  let jobs = 0;
+  const { requests } = await setup(
+    t,
+    [
+      { name: "load_skill", args: { name } },
+      { name: "run_skill", args: { name, outputs: ["manual.md"] } },
+    ],
+    {
+      install: false,
+      includeContext: true,
+      service: async () => {
+        jobs++;
+        return new Response(null, { status: 500 });
+      },
+    },
+  );
+  assert.match(requests[1].messages.at(-1).content, /references\/plans\.md/);
+  assert.match(requests[2].messages.at(-1).content, /产品知识库仅供查阅/);
+  assert.equal(jobs, 0);
+});
+
 function run(content, name = "文章.md") {
   return {
     name: "run_skill",

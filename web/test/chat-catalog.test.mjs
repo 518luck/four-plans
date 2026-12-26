@@ -564,7 +564,7 @@ test("计划总览确认卡区分同名任务，已执行或跨日的卡片不�
   assert.doesNotMatch(expired, /确认执行/);
 });
 
-test("感知范围只保留全局配置，两项日记归入系统扩展，长期记忆和主动关心留在用户扩展", async (t) => {
+test("感知范围分开显示系统和用户技能，日记、长期记忆和主动关心留在扩展", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -616,8 +616,8 @@ test("感知范围只保留全局配置，两项日记归入系统扩展，长�
   const titles = (result, selector) =>
     Array.from(result.querySelectorAll(selector), (el) => el.textContent);
   const groups = [
-    "产品文档",
-    "Skills · 技能",
+    "系统 Skills",
+    "用户 Skills",
     "Runtime Context · 运行时上下文",
   ];
   function checkGroups(result, expected) {
@@ -632,6 +632,7 @@ test("感知范围只保留全局配置，两项日记归入系统扩展，长�
   const list = page.querySelector('[aria-label="感知范围设置"]');
   assert.deepEqual(titles(list, "h2"), ["全局配置"]);
   checkGroups(list, groups);
+  assert.match(list.textContent, /四格计划产品知识库/);
   assert.equal(page.querySelectorAll('[role="switch"]').length, 0);
   assert.equal(page.querySelector('[aria-label="允许主动关心"]'), null);
   assert.equal(page.querySelectorAll("table").length, 0);
@@ -640,8 +641,15 @@ test("感知范围只保留全局配置，两项日记归入系统扩展，长�
   for (const [search, expected] of [
     ["全局配置", groups],
     ["产品文档", [groups[0]]],
-    [" sKiLLs ", [groups[1]]],
-    ["技能", [groups[1]]],
+    ["系统技能", [groups[0]]],
+    [" SYSTEM skills ", [groups[0]]],
+    ["four-plans-doc", [groups[0]]],
+    ["产品手册", [groups[0]]],
+    ["Excel", [groups[0]]],
+    ["用户技能", [groups[1]]],
+    ["User Skills", [groups[1]]],
+    [" sKiLLs ", groups.slice(0, 2)],
+    ["技能", groups.slice(0, 2)],
     [" runtime context ", [groups[2]]],
     ["运行时上下文", [groups[2]]],
   ]) {

@@ -879,6 +879,7 @@
 
 .mascot-global {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 16px;
 
   [data-slot="collapsible-trigger"] {
@@ -887,6 +888,15 @@
 
   [data-slot="collapsible-trigger"]:is(:hover, [aria-expanded="true"]) {
     color: var(--accent);
+  }
+
+  .ai-chat-markdown > * + * {
+    margin-top: 8px;
+  }
+
+  .ai-chat-markdown > h3 {
+    display: block;
+    font-size: 14px;
   }
 }
 

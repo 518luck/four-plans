@@ -1,16 +1,106 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
-import { disableChatTitles } from "./chat-fixture.mjs";
+import { completion, disableChatTitles } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
 const skillsPath = "/api/chat/skills";
+const productRoot = new URL("../skills/four-plans-doc/", import.meta.url);
 
 async function json(f, method, path, body, expected = 200) {
   const response = await f.send(method, path, body);
   assert.equal(response.status, expected, await response.clone().text());
   return response.json();
 }
+
+test("产品技能只读，个人技能创建、导入和改名都不能覆盖它", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const name = "four-plans-doc";
+  const markdown = await readFile(new URL("SKILL.md", productRoot), "utf8");
+  const user = {
+    name: "meeting",
+    description: "会议",
+    instructions: "整理纪要",
+  };
+  const saved = await json(f, "POST", skillsPath, user, 201);
+  await json(f, "POST", skillsPath, { ...user, name }, 409);
+  await json(f, "PUT", skillsPath, { markdown }, 409);
+  await json(f, "PUT", skillsPath, { markdown, originalName: user.name }, 409);
+  await json(f, "PATCH", skillsPath, { name, enabled: false }, 404);
+  assert.deepEqual(await json(f, "GET", skillsPath), { skills: [saved] });
+});
+
+test("多云和普通聊天均能按目录读取同一份手册，一次只发请求的章节", async (t) => {
+  const name = "four-plans-doc";
+  const requests = [];
+  const calls = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body);
+      const args = calls.shift();
+      return completion(
+        "已查阅",
+        body,
+        args ? [{ name: "load_skill", args }] : [],
+      );
+    },
+  });
+  await f.setup();
+  await disableChatTitles(f);
+  const binding = { providerId: "fixture", model: "fixture-model" };
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    id: binding.providerId,
+    name: "测试供应商",
+    protocol: "openai",
+    apiKey: "fixture-key",
+    baseUrl: "https://chat.local.test",
+    defaultModel: binding.model,
+  });
+  const send = (space) =>
+    json(f, "POST", "/api/chat/send", {
+      ...binding,
+      space,
+      content: "怎么调计划星级？",
+    });
+  calls.push({ name }, { name, path: "references/plans.md" });
+  const turn = await send("mascot");
+  assert.equal(turn.assistantMessage.content, "已查阅");
+  assert.equal(requests.length, 3);
+  const [initial, loaded, answer] = requests;
+  assert.match(initial.messages[0].content, /four-plans-doc/);
+  assert.doesNotMatch(
+    JSON.stringify(initial),
+    /references\/|set_plan_importance/,
+  );
+  const directory = loaded.messages.at(-1).content;
+  const files = await readdir(new URL("references/", productRoot));
+  for (const file of files)
+    assert.ok(directory.includes("references/" + file), file);
+  assert.doesNotMatch(directory, /set_plan_importance/);
+  assert.equal(
+    answer.messages.at(-1).content,
+    await readFile(new URL("references/plans.md", productRoot), "utf8"),
+  );
+  assert.equal(
+    answer.tools.some((tool) => tool.function.name === "set_plan_importance"),
+    false,
+  );
+  calls.push({ name, path: "references/../SKILL.md" });
+  await send("chat");
+  assert.match(requests.at(-1).messages.at(-1).content, /找不到该文件/);
+  for (const file of files) {
+    const path = "references/" + file;
+    calls.push({ name, path });
+    await send("chat");
+    assert.equal(
+      requests.at(-1).messages.at(-1).content,
+      await readFile(new URL(path, productRoot), "utf8"),
+      path,
+    );
+  }
+});
 
 test("SKILL.md import validates YAML, preserves Markdown and lists only metadata", async (t) => {
   const f = await fixture(t);

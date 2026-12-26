@@ -6,7 +6,9 @@ import {
   parseSkill,
   type SkillManifestResource,
 } from "agents/skills";
-import { officePackage, officeSkills } from "./officeSkills";
+import { officeSkills, productSkillName } from "../../shared/systemSkills";
+import { officePackage } from "./officeSkills";
+import { productFiles, productIndexTokens, productSkill } from "./productSkill";
 import { recentArtifacts } from "./chatArtifacts";
 import { runSkillTool, type SkillExecution } from "./skillSandbox";
 import { stringify } from "yaml";
@@ -70,6 +72,12 @@ async function saveSkill(
   originalName: unknown,
 ) {
   const { name, description } = parseSkillMarkdown(markdown);
+  if (name === productSkillName)
+    throw new HttpError(
+      409,
+      "系统技能名称已保留，请换一个名称",
+      "skill_exists",
+    );
   const original = originalName == null ? originalName : text(originalName);
   const files = validateFiles(
     markdown,
@@ -265,6 +273,7 @@ export async function prepareChatSkills(
   db: DB,
   inputBudget: number,
   imageInput: boolean,
+  includeProductSkill: boolean,
   execution?: SkillExecution,
   sessionId?: string,
 ) {
@@ -278,8 +287,9 @@ export async function prepareChatSkills(
   let remaining = limits.page - messageTokens(guide);
   const { results } = await db
     .prepare(
-      "SELECT name, description FROM ai_chat_skills WHERE user_id = 1 AND enabled = 1 ORDER BY name",
+      "SELECT name, description FROM ai_chat_skills WHERE user_id = 1 AND enabled = 1 AND name != ? ORDER BY name",
     )
+    .bind(productSkillName)
     .all<AiChatSkillMetadata>();
   const builtins = new Set<string>();
   if (execution) {
@@ -289,6 +299,10 @@ export async function prepareChatSkills(
       results.unshift(skill);
     }
   }
+  // Leave room for existing tools and their results on small models. Offer
+  // the manual only when the topic index fits in one skill read.
+  if (includeProductSkill && productIndexTokens <= limits.page)
+    results.push(productSkill);
   for (const skill of results) {
     const size = messageTokens(JSON.stringify(skill));
     if (size > remaining) continue;
@@ -334,6 +348,16 @@ export async function prepareChatSkills(
         throw new HttpError(400, "请使用技能目录中的名称");
       if (typeof path !== "string")
         throw new HttpError(400, "请使用包内相对路径");
+      if (name === productSkillName) {
+        const text = productFiles.get(path.replace(/^\.\//, ""));
+        if (!text) throw new HttpError(400, "找不到该文件，请核对包内相对路径");
+        return {
+          content: [
+            { type: "text", text: skillPage(text, offset, limits.page) },
+          ],
+          details: undefined,
+        };
+      }
       const loaded =
         active.get(name) ?? (await activate(db, name, builtins.has(name)));
       if (active.has(name) && !builtins.has(name))
@@ -380,6 +404,8 @@ export async function prepareChatSkills(
   if (execution)
     tools.push(
       runSkillTool(execution, db, sessionId, imageInput, async (name) => {
+        if (name === productSkillName)
+          throw new HttpError(400, "产品知识库仅供查阅，不能执行");
         const skill = active.get(name);
         if (!skill)
           throw new HttpError(400, "请先用 load_skill 读取此技能的指令");

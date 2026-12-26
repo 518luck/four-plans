@@ -44,6 +44,7 @@ export function chatExtensions(
     filterQuitHistory,
     sessionId,
     skillExecution,
+    includeProductSkill,
     settings,
     opening,
     tools,
@@ -61,6 +62,7 @@ export function chatExtensions(
     filterQuitHistory: boolean;
     sessionId?: string;
     skillExecution?: SkillExecution;
+    includeProductSkill: boolean;
     settings: MascotChatSettings;
     opening: ChatOpening | null;
     tools: AiChatTool[];
@@ -102,7 +104,14 @@ export function chatExtensions(
       prepareFileTools(db, sessionId, files, tools, inputBudget, imageInput),
     );
   sources.push(({ inputBudget }) =>
-    prepareChatSkills(db, inputBudget, imageInput, skillExecution, sessionId),
+    prepareChatSkills(
+      db,
+      inputBudget,
+      imageInput,
+      includeProductSkill,
+      skillExecution,
+      sessionId,
+    ),
   );
   if (includeContext) sources.push(() => prepareBuiltInTools(db, now, tools));
   const enabled = (name: string) =>

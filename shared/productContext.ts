@@ -38,11 +38,3 @@ export const productPages = {
 } as const;
 
 export type ProductPage = keyof typeof productPages;
-
-export const productGuide = [
-  "计划总览按今天、三天、周、月分格管理任务。需要重复打卡的目标可在「持久计划」中设置。",
-  `「${productPages.tools}」可以查看工具的用途、开关和提问示例。修改已有计划前需确认操作卡片。`,
-  `「${productPages.context}」的全局配置说明对话可以参考的信息。`,
-  `在「${productPages.extensions} → 系统扩展」设置登录问候和主动关心可参考的日记。`,
-  `在「${productPages.skills}」创建、导入或启用技能。技能只提供操作指引，不授予额外权限。`,
-];

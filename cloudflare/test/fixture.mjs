@@ -22,9 +22,13 @@ const workerDir = path.resolve(import.meta.dirname, "../.wrangler/test-worker");
 export const workerModules = [
   { type: "ESModule", path: path.join(workerDir, "index.js") },
   ...(await readdir(workerDir))
-    .filter((file) => file.endsWith(".wasm"))
+    .filter(
+      (file) =>
+        file.endsWith(".wasm") ||
+        (file.endsWith(".md") && file !== "README.md"),
+    )
     .map((file) => ({
-      type: "CompiledWasm",
+      type: file.endsWith(".wasm") ? "CompiledWasm" : "Text",
       path: path.join(workerDir, file),
     })),
 ];

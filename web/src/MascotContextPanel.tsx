@@ -1,5 +1,7 @@
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
-import { productGuide, productPages } from "../../shared/productContext";
+import { useState } from "react";
+import { productPages } from "../../shared/productContext";
+import { officeSkills, productSkillName } from "../../shared/systemSkills";
 import { beijingDate } from "../../shared/planDates.mts";
 import { beijingTime } from "../../shared/chatSchedule.mts";
 import { Button } from "@/components/ui/button";
@@ -10,28 +12,111 @@ import {
 } from "@/components/ui/collapsible";
 import { listAiChatSkills } from "./api";
 import { useChatCatalog, type useToolCatalog } from "./useChatCatalog";
-import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
+import {
+  ChatCatalogCard,
+  ChatCatalogKind,
+  ChatCatalogNoResults,
+} from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
+import ChatMarkdown from "./ChatMarkdown";
+import { productManual } from "./productManual";
+import SelectField from "./SelectField";
 
 const globalEntries = [
   {
-    id: "docs",
-    label: "产品文档",
-    description: "四格计划的功能说明、操作步骤和设置入口。",
+    id: "system",
+    label: "系统 Skills",
+    description: "四格计划产品知识库和内置办公技能。",
+    keywords: [
+      "系统技能",
+      "System Skills",
+      "产品文档",
+      "产品手册",
+      productSkillName,
+      ...officeSkills.flatMap(({ name, description }) => [name, description]),
+    ],
   },
   {
     id: "skills",
-    label: "Skills · 技能",
-    description: "沿用「插件 → 技能」中启用的技能，按需读取。",
+    label: "用户 Skills",
+    description: "按需读取你在「插件 → 技能」中启用的个人技能。",
+    keywords: ["用户技能", "个人技能", "User Skills"],
   },
   {
     id: "runtime",
     label: "Runtime Context · 运行时上下文",
     description: "提问时所在的页面、北京时间和本轮可用的操作。",
+    keywords: [],
   },
 ] as const;
 
-function SkillSummary({ onUnauthorized }: { onUnauthorized: () => void }) {
+function ProductManual() {
+  const [index, setIndex] = useState(0);
+  const topic = productManual[index];
+  return (
+    <div className="mt-2 grid min-w-0 gap-2">
+      <SelectField
+        aria-label="产品手册主题"
+        size="sm"
+        className="max-w-sm"
+        items={productManual.map(({ title }, value) => ({
+          label: title,
+          value,
+        }))}
+        value={index}
+        onValueChange={setIndex}
+      />
+      <article
+        key={topic.path}
+        aria-label={topic.title}
+        tabIndex={0}
+        className="max-h-[min(40dvh,360px)] min-w-0 overflow-auto rounded-md bg-card p-3 leading-relaxed text-foreground"
+      >
+        <ChatMarkdown text={topic.markdown} />
+      </article>
+    </div>
+  );
+}
+
+function SystemSkills() {
+  return (
+    <>
+      <div className="flex flex-wrap items-center gap-2">
+        <strong className="font-medium text-foreground">
+          四格计划产品知识库
+        </strong>
+        <ChatCatalogKind kind={productSkillName} />
+        <span className="text-xs">内置只读</span>
+      </div>
+      <p>
+        开启上下文后，支持工具调用的模型可以在普通聊天和多云对话中查阅功能说明与操作步骤。查阅手册不会读取个人记录。
+      </p>
+      <Collapsible>
+        <CollapsibleTrigger className="flex items-center gap-1 rounded-md py-1 font-medium">
+          查看产品手册
+          <ChevronDown aria-hidden="true" className="size-4" />
+        </CollapsibleTrigger>
+        <CollapsibleContent>
+          <ProductManual />
+        </CollapsibleContent>
+      </Collapsible>
+      <div className="grid gap-2 border-t border-border pt-3">
+        <strong className="font-medium text-foreground">内置办公技能</strong>
+        <p>仅在已配置沙盒、模型支持工具调用的普通聊天中按需使用。</p>
+        <ul className="grid gap-2">
+          {officeSkills.map(({ name, description }) => (
+            <li key={name} className="flex flex-wrap items-center gap-2">
+              <ChatCatalogKind kind={name} />
+              {description}
+            </li>
+          ))}
+        </ul>
+      </div>
+    </>
+  );
+}
+
+function UserSkills({ onUnauthorized }: { onUnauthorized: () => void }) {
   const { items, loadError, retry } = useChatCatalog(
     true,
     listAiChatSkills,
@@ -124,6 +209,7 @@ export default function MascotContextPanel({
       entry.id,
       entry.label,
       entry.description,
+      ...entry.keywords,
     ),
   );
   return (
@@ -159,13 +245,12 @@ export default function MascotContextPanel({
                   </CollapsibleTrigger>
                   <CollapsibleContent>
                     <div className="mt-2 grid gap-2 rounded-lg bg-background p-3 text-[13px] wrap-anywhere">
-                      {id === "docs" &&
-                        productGuide.map((line) => <p key={line}>{line}</p>)}
+                      {id === "system" && <SystemSkills />}
                       {id === "skills" && (
-                        <SkillSummary onUnauthorized={onUnauthorized} />
+                        <UserSkills onUnauthorized={onUnauthorized} />
                       )}
                       {id === "runtime" && <RuntimePreview catalog={catalog} />}
-                      {id !== "docs" && (
+                      {id !== "system" && (
                         <Button
                           className="justify-self-start"
                           variant="outline"

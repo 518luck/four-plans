@@ -990,6 +990,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   assert.equal(upstream[0].max_tokens, 2048);
   assert.match(upstream[0].messages[0].content, /可爱鼓励者/);
   assert.deepEqual(upstream[0].tools.map((tool) => tool.function.name), [
+    "load_skill",
     "read_plans",
     "read_quit_summary",
   ]);

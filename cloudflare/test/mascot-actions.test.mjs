@@ -402,15 +402,17 @@ test("工具开关控制实际声明，关闭历史检索会暂停改期，系�
   await set("propose_reschedule", "auto", 400);
   await set("propose_reschedule", "off");
   assert.deepEqual(await names(), [
+    "load_skill",
     "read_plans",
     "read_quit_summary",
     "read_history",
   ]);
   await set("read_history", "off");
   await set("propose_reschedule", "on_demand");
-  assert.deepEqual(await names(), ["read_plans", "read_quit_summary"]);
+  assert.deepEqual(await names(), ["load_skill", "read_plans", "read_quit_summary"]);
   await set("read_history", "on_demand");
   assert.deepEqual(await names(), [
+    "load_skill",
     "read_plans",
     "read_quit_summary",
     "read_history",

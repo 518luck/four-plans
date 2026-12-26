@@ -34,11 +34,7 @@ import type { BoardTurn } from "./boardTools";
 import { randomToken } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mjs";
-import {
-  productGuide,
-  productPages,
-  type ProductPage,
-} from "../../shared/productContext";
+import { productPages, type ProductPage } from "../../shared/productContext";
 import { bad, boolean, HttpError, text } from "./domain";
 import { featureModel } from "../../shared/modelDefaults.mjs";
 import { loadLlmProviders, requireLlmProvider, selectLlmProvider } from "./llm";
@@ -567,8 +563,11 @@ export async function prepareAiChatMessage(
   const boardTurn: BoardTurn | undefined =
     "sessionToken" in source && includeContext ? {} : undefined;
   const artifacts: Artifact[] = [];
+  const includeProductSkill =
+    includeContext && "sessionToken" in source && !source.side;
   const extensions = chatExtensions(db, {
     discussionOnly,
+    includeProductSkill,
     skillExecution: sandbox ? { sandbox, artifacts } : undefined,
     boardTurn,
     onCreatePlan:
@@ -600,13 +599,13 @@ export async function prepareAiChatMessage(
     extensions.push(() => ({
       system: `这条消息由用户设置的定时任务发送。当前北京时间为 ${beijingDate(now)} ${beijingTime(now)}。直接执行本次请求并报告结果，如有未完成的部分请说明原因。`,
     }));
-  } else if (includeContext && !source.side) {
+  } else if (includeProductSkill) {
     // Use only the space left after history, tools and existing context.
     extensions.push(() => ({
       context: {
         instruction:
-          "以下是本轮提问的页面、时间和产品说明。能执行的操作以本轮实际提供的工具为准。",
-        text: `提问页面：${productPages[page ?? space]}。北京时间：${beijingDate(now)} ${beijingTime(now)}。\n${productGuide.join("\n")}`,
+          "以下是本轮提问的页面和时间。能执行的操作以本轮实际提供的工具为准。",
+        text: `提问页面：${productPages[page ?? space]}。北京时间：${beijingDate(now)} ${beijingTime(now)}。`,
       },
     }));
   }

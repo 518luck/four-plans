@@ -1,8 +1,15 @@
-// Wrangler supplies compiled WebAssembly modules. Mirror that import shape
+// Wrangler supplies text and compiled WebAssembly modules. Mirror those imports
 // when a Node unit test loads the same bundle outside workerd.
 import { registerHooks } from "node:module";
 const hooks = registerHooks({
   load(url, context, next) {
+    if (url.endsWith(".md"))
+      return {
+        shortCircuit: true,
+        format: "module",
+        source:
+          'import {readFileSync} from "node:fs"; export default readFileSync(new URL(import.meta.url), "utf8");',
+      };
     if (!url.endsWith(".wasm")) return next(url, context);
     return {
       shortCircuit: true,

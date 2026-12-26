@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";
 import { boardTools } from "../../shared/boardTools.ts";
-import { productGuide, productPages } from "../../shared/productContext.ts";
+import { productPages } from "../../shared/productContext.ts";
 import { fixture } from "./fixture.mjs";
 
 const toolsPath = "/api/chat/tools";
@@ -32,7 +32,7 @@ async function setup(f) {
   });
 }
 
-test("产品说明和提问页面只随本轮上下文发送，页面标识不授予工具权限", async (t) => {
+test("产品技能目录和提问页面只随本轮上下文发送，页面标识不授予工具权限", async (t) => {
   const requests = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
@@ -59,7 +59,8 @@ test("产品说明和提问页面只随本轮上下文发送，页面标识不�
   const system = () => requests.at(-1).messages[0].content;
   assert.ok(system().includes(`提问页面：${productPages.context}`));
   assert.match(system(), /北京时间：2026-10-13 09:00/);
-  for (const line of productGuide) assert.ok(system().includes(line), line);
+  assert.match(system(), /four-plans-doc/);
+  assert.doesNotMatch(system(), /references\/|计划总览按今天|按主题读取/);
   const tools = names(requests.at(-1));
 
   await send({ space: "mascot" });
@@ -71,7 +72,7 @@ test("产品说明和提问页面只随本轮上下文发送，页面标识不�
 
   await send({ space: "mascot", page: "board", includeContext: false });
   assert.doesNotMatch(system(), /提问页面：|北京时间：2026-10-13 09:00/);
-  assert.ok(!system().includes(productGuide[0]));
+  assert.doesNotMatch(system(), /four-plans-doc/);
   assert.deepEqual(names(requests.at(-1)), []);
 });
 
@@ -89,7 +90,11 @@ test("built-in tools only read records on demand and disappear from the next tur
       const last = body.messages.at(-1);
       const tools =
         last.role === "user" && last.content === "查看记录"
-          ? names(body).slice(0, 1)
+          ? names(body)
+              .filter(
+                (name) => name === "read_plans" || name === "read_quit_summary",
+              )
+              .slice(0, 1)
           : [];
       return completion("已回复", body, tools);
     },
@@ -163,7 +168,11 @@ test("built-in tools only read records on demand and disappear from the next tur
   });
   const { session } = await send({ content: "你好" });
   assert.equal(requests.length, 1);
-  assert.deepEqual(names(requests[0]), ["read_plans", "read_quit_summary"]);
+  assert.deepEqual(names(requests[0]), [
+    "load_skill",
+    "read_plans",
+    "read_quit_summary",
+  ]);
   assert.doesNotMatch(JSON.stringify(requests[0]), /准备项目说明|本轮无烟：/);
 
   // Existing preferences keep off, while a previously attached record becomes on-demand.
@@ -192,7 +201,7 @@ test("built-in tools only read records on demand and disappear from the next tur
     ["tool_summary", "auto"],
   ]);
   await send({ sessionId: session.id });
-  assert.deepEqual(names(requests[1]), ["read_plans"]);
+  assert.deepEqual(names(requests[1]), ["load_skill", "read_plans"]);
   assert.doesNotMatch(
     JSON.stringify(requests[1]),
     /准备项目说明|本轮无烟|read_quit_summary/,
@@ -204,7 +213,11 @@ test("built-in tools only read records on demand and disappear from the next tur
   await set("read_plans", "off");
   await set("read_quit_summary", "on_demand");
   await send({ space: "mascot", includeContext: true });
-  assert.deepEqual(names(requests[3]), ["read_quit_summary", "read_history"]);
+  assert.deepEqual(names(requests[3]), [
+    "load_skill",
+    "read_quit_summary",
+    "read_history",
+  ]);
   assert.doesNotMatch(
     JSON.stringify(requests[3]),
     /准备项目说明|read_plans|本轮无烟：/,
@@ -216,24 +229,24 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.doesNotMatch(JSON.stringify(requests[5]), /本轮无烟：|准备项目说明/);
 
   await send({ content: "纯文本" });
-  assert.deepEqual(names(requests[6]), ["read_quit_summary"]);
+  assert.deepEqual(names(requests[6]), ["load_skill", "read_quit_summary"]);
   assert.deepEqual(names(requests[7]), []);
   assert.doesNotMatch(
     JSON.stringify(requests[7]),
-    /本轮无烟：|准备项目说明|read_quit_summary/,
+    /本轮无烟：|准备项目说明|read_quit_summary|four-plans-doc|load_skill/,
   );
   await set("read_quit_summary", "off");
   await send({ sessionId: session.id });
-  assert.deepEqual(names(requests[8]), []);
+  assert.deepEqual(names(requests[8]), ["load_skill"]);
   const noRecords =
     /本轮无烟|准备项目说明|read_plans|read_quit_summary|查询个人记录|今日 \/ 三天任务/;
   assert.doesNotMatch(JSON.stringify(requests[8]), noRecords);
   await send({ space: "mascot", content: "你好" });
-  assert.deepEqual(names(requests[9]), ["read_history"]);
+  assert.deepEqual(names(requests[9]), ["load_skill", "read_history"]);
   assert.doesNotMatch(JSON.stringify(requests[9]), noRecords);
   await set("read_plans", "on_demand");
   await send({ sessionId: session.id, content: "你好" });
-  assert.deepEqual(names(requests[10]), ["read_plans"]);
+  assert.deepEqual(names(requests[10]), ["load_skill", "read_plans"]);
   assert.doesNotMatch(
     JSON.stringify(requests[10]),
     /准备项目说明|read_quit_summary/,
@@ -499,14 +512,22 @@ test("changing tools, MCP or skills never changes the other sources or the role"
   assert.doesNotMatch(first.system, /daily-review/);
   await changeSkill("weekly-review", false);
   const second = await send();
-  assert.deepEqual(second.tools, ["mcp__notes__lookup", "read_plans"]);
-  assert.doesNotMatch(second.system, /load_skill|weekly-review|daily-review/);
+  assert.deepEqual(second.tools, [
+    "load_skill",
+    "mcp__notes__lookup",
+    "read_plans",
+  ]);
+  assert.match(second.system, /four-plans-doc/);
+  assert.doesNotMatch(second.system, /weekly-review|daily-review/);
   await configure(false);
   await changeSkill("daily-review", true);
   const third = await send(false);
   assert.deepEqual(third.tools, ["load_skill"]);
   assert.match(third.system, /daily-review/);
-  assert.doesNotMatch(third.system, /MCP|weekly-review|今日 \/ 三天任务/);
+  assert.doesNotMatch(
+    third.system,
+    /MCP|weekly-review|four-plans-doc|今日 \/ 三天任务/,
+  );
   assert.equal(discovery, 2);
   assert.deepEqual(
     (await json(f, "GET", "/api/chat/roles")).roles.find(
