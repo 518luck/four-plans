@@ -5,6 +5,7 @@ import {
 } from "../../shared/modelCatalog.mjs";
 import { bad, HttpError, text } from "./domain";
 import { requireLlmProvider, speechEndpoint } from "./llm";
+import { applyProviderHeaders } from "./llmHeaders";
 import { requestNativeSpeech } from "./nativeSpeech";
 
 type DB = Pick<D1Database, "prepare">;
@@ -79,10 +80,13 @@ export async function synthesizeSpeech(
       : await fetch(speechEndpoint(provider.baseUrl), {
           method: "POST",
           redirect: "manual",
-          headers: {
-            Authorization: `Bearer ${provider.apiKey}`,
-            "Content-Type": "application/json",
-          },
+          headers: applyProviderHeaders(
+            new Headers({
+              Authorization: `Bearer ${provider.apiKey}`,
+              "Content-Type": "application/json",
+            }),
+            provider.headers,
+          ),
           body: JSON.stringify({
             model: binding.model,
             voice: binding.voice,

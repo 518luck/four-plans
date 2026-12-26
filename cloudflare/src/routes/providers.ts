@@ -31,6 +31,7 @@ providerRoutes.put("/", async (c) => {
       "defaultModel",
       "models",
       "apiKey",
+      "headers",
       "clearApiKey",
     ],
     128 * 1024,
@@ -49,6 +50,7 @@ providerRoutes.post("/models", async (c) => {
     "protocol",
     "baseUrl",
     "apiKey",
+    "headers",
   ]);
   return c.json(await fetchAiModels(c.var.db, body));
 });
@@ -60,6 +62,7 @@ providerRoutes.post("/test", async (c) => {
     "baseUrl",
     "model",
     "apiKey",
+    "headers",
   ]);
   const reply = await testLlmProvider(
     await resolveLlmConnection(c.var.db, body),

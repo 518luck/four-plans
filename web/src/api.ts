@@ -18,6 +18,7 @@ export type {
   QuitEvent,
   QuitTriggerStat,
   LlmProviderConfig,
+  LlmProviderHeader,
   MascotChatSettings,
   QuitAdvice,
   QuitAdviceFavorite,
@@ -654,6 +655,7 @@ type LlmConnectionInput = {
   protocol: QuitAdviceProtocol;
   baseUrl: string;
   apiKey?: string;
+  headers?: LlmProviderConfig["headers"];
 };
 
 export function fetchLlmModels(input: LlmConnectionInput) {

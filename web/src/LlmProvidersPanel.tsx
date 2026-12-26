@@ -1,4 +1,9 @@
 import { Button } from "@/components/ui/button";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import SelectField from "./SelectField";
@@ -10,10 +15,13 @@ import {
   speechModels,
 } from "../../shared/modelCatalog.mts";
 import { useState, type FormEvent } from "react";
-import { Globe, Plus, RefreshCw } from "lucide-react";
+import { ChevronDown, Globe, Plus, RefreshCw, Trash2 } from "lucide-react";
 import providerIcons from "./provider-icons.svg";
 import { modelWindow } from "../../shared/chatWindow.mts";
-import { sameLlmOrigin } from "../../shared/llmEndpoint.mts";
+import {
+  providerHeaderError,
+  sameLlmOrigin,
+} from "../../shared/llmEndpoint.mts";
 import {
   ApiError,
   deleteLlmProvider,
@@ -21,6 +29,7 @@ import {
   saveLlmProvider,
   testLlmProvider,
   type LlmProviderConfig,
+  type LlmProviderHeader,
   type QuitAdviceModelOption,
   type QuitAdviceProtocol,
 } from "./api";
@@ -242,6 +251,8 @@ export default function LlmProvidersPanel({
 }
 
 function createDraft(saved?: LlmProviderConfig, preset?: LlmProviderPreset) {
+  const headers: LlmProviderHeader[] =
+    saved?.headers?.map(({ name }) => ({ name })) ?? [];
   return {
     name: saved?.name ?? preset?.name ?? "",
     protocol: saved?.protocol ?? preset?.protocol ?? "openai",
@@ -252,6 +263,8 @@ function createDraft(saved?: LlmProviderConfig, preset?: LlmProviderPreset) {
       preset?.models.map<QuitAdviceModelOption>((id) => ({ id })) ??
       [],
     apiKey: "",
+    headers,
+    headerOrigin: URL.parse(saved?.baseUrl ?? "")?.origin,
   };
 }
 
@@ -284,6 +297,7 @@ function LlmProviderForm({
   );
   const [modelSearch, setModelSearch] = useState({ text: "", speech: "" });
   const [speechId, setSpeechId] = useState("");
+  const [headersOpen, setHeadersOpen] = useState(false);
   const catalog = {
     id: saved?.id ?? preset?.id ?? "",
     protocol: draft.protocol,
@@ -319,15 +333,29 @@ function LlmProviderForm({
     ({ id }) => id === defaultModel,
   )?.maxOutputTokens;
   const apiKey = draft.apiKey.trim() || undefined;
+  const sameOrigin = saved && sameLlmOrigin(saved.baseUrl, baseUrl);
+  const origin = URL.parse(baseUrl)?.origin;
+  const savedHeaders = sameOrigin ? saved.headers : undefined;
+  // A draft for another host must not clear the original host's saved headers.
+  const changedOrigin = draft.headerOrigin && draft.headerOrigin !== origin;
+  const rows = changedOrigin ? (savedHeaders ?? []) : draft.headers;
+  const previous = rows.map(({ name }) =>
+    savedHeaders?.find(
+      (header) => header.name.toLowerCase() === name.trim().toLowerCase(),
+    ),
+  );
+  const headers = rows.map(({ name, value }, index) => ({
+    name: name.trim(),
+    value: value || (previous[index] ? undefined : ""),
+  }));
   const connection = {
     providerId: saved?.id,
     protocol: draft.protocol,
     baseUrl,
     apiKey,
+    headers,
   };
-  const reuseKey = Boolean(
-    saved?.hasApiKey && sameLlmOrigin(saved.baseUrl, baseUrl),
-  );
+  const reuseKey = saved?.hasApiKey && sameOrigin;
   const canConnect = Boolean(baseUrl && (apiKey || reuseKey));
 
   function edit(input: Partial<typeof draft>) {
@@ -335,7 +363,17 @@ function LlmProviderForm({
     setResult(null);
   }
 
+  function editHeaders(headers: LlmProviderHeader[]) {
+    edit({ headers, headerOrigin: origin });
+  }
+
   async function run(action: PendingAction, perform: () => Promise<void>) {
+    const error = providerHeaderError(headers);
+    if (action !== "delete" && error) {
+      setHeadersOpen(true);
+      setResult({ ok: false, text: error });
+      return;
+    }
     setPending(action);
     setResult(null);
     try {
@@ -398,6 +436,7 @@ function LlmProviderForm({
         defaultModel,
         models: draft.models,
         apiKey,
+        headers,
       });
       setDraft(createDraft(response.provider));
       onSaved(response);
@@ -489,6 +528,91 @@ function LlmProviderForm({
               </small>
             )}
           </Label>
+          <Collapsible open={headersOpen} onOpenChange={setHeadersOpen}>
+            <CollapsibleTrigger
+              render={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="w-full justify-start"
+                />
+              }
+            >
+              <ChevronDown aria-hidden="true" />
+              高级设置
+              <span className="ml-auto text-xs text-muted-foreground">
+                自定义请求头 · {rows.length}
+              </span>
+            </CollapsibleTrigger>
+            <CollapsibleContent>
+              <div className="grid gap-2 px-1 pt-2 pb-1">
+                {rows.map(({ name, value }, index) => {
+                  function update(header: LlmProviderHeader) {
+                    editHeaders(
+                      rows.map((row, i) => (i === index ? header : row)),
+                    );
+                  }
+                  return (
+                    <div key={index} className="flex items-center gap-1.5">
+                      <Input
+                        className="flex-1"
+                        aria-label={`请求头名称 ${index + 1}`}
+                        placeholder="User-Agent"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={name}
+                        onChange={(e) =>
+                          update({ name: e.target.value, value })
+                        }
+                      />
+                      <Input
+                        className={
+                          name.trim().toLowerCase() === "user-agent"
+                            ? "flex-[1.3]"
+                            : "flex-[1.3] llm-api-key-input"
+                        }
+                        aria-label={`请求头值 ${index + 1}`}
+                        placeholder={previous[index] ? "留空保留" : "请求头值"}
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={value ?? previous[index]?.value ?? ""}
+                        onChange={(e) =>
+                          update({ name, value: e.target.value })
+                        }
+                      />
+                      <Button
+                        type="button"
+                        size="icon-sm"
+                        variant="ghost"
+                        aria-label={`删除请求头 ${index + 1}`}
+                        onClick={() =>
+                          editHeaders(rows.filter((_, i) => i !== index))
+                        }
+                      >
+                        <Trash2 aria-hidden="true" />
+                      </Button>
+                    </div>
+                  );
+                })}
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => editHeaders([...rows, { name: "" }])}
+                >
+                  <Plus aria-hidden="true" /> 添加请求头
+                </Button>
+                <p className="text-xs leading-relaxed text-muted-foreground">
+                  自定义值会覆盖同名请求头。除 User-Agent
+                  外，已保存的值不会显示。
+                </p>
+              </div>
+            </CollapsibleContent>
+          </Collapsible>
+          {changedOrigin && !sameOrigin && draft.headers.length > 0 && (
+            <small>服务地址已变更，原请求头不会沿用。</small>
+          )}
           {nativeApi === "doubao" && (
             <p className="llm-hint" id="llm-voice-key-hint">
               请填写豆包语音控制台的 API Key，并开通语音合成 3.0。

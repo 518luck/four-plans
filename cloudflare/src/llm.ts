@@ -16,17 +16,26 @@ import {
   sameLlmOrigin,
 } from "../../shared/llmEndpoint.mjs";
 import { withCatalogWindows } from "./modelWindows";
+import {
+  applyProviderHeaders,
+  resolveProviderHeaders,
+  type ProviderHeader,
+} from "./llmHeaders";
 import { randomToken } from "./auth";
 import { bad, boolean, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
 export type StoredLlmProvider = Omit<
   LlmProviderConfig,
-  "hasApiKey" | "apiKeyMasked"
+  "hasApiKey" | "apiKeyMasked" | "headers"
 > & {
   apiKey: string;
+  headers?: ProviderHeader[];
 };
-type LlmConnection = Pick<StoredLlmProvider, "protocol" | "baseUrl" | "apiKey">;
+type LlmConnection = Pick<
+  StoredLlmProvider,
+  "protocol" | "baseUrl" | "apiKey" | "headers"
+>;
 
 export async function loadLlmProviders(db: DB): Promise<StoredLlmProvider[]> {
   const value = await db
@@ -87,6 +96,7 @@ export function selectLlmProvider(
 
 export function toPublicLlmProvider({
   apiKey,
+  headers,
   ...provider
 }: StoredLlmProvider): LlmProviderConfig {
   return {
@@ -102,6 +112,9 @@ export function toPublicLlmProvider({
         : (provider.models.find((m) => modelKind(m) === "text")?.id ?? ""),
     hasApiKey: Boolean(apiKey),
     apiKeyMasked: apiKey ? maskApiKey(apiKey) : undefined,
+    headers: headers?.map(({ name, value }) =>
+      name.toLowerCase() === "user-agent" ? { name, value } : { name },
+    ),
   };
 }
 
@@ -144,6 +157,12 @@ export async function saveLlmProvider(
     bad("默认聊天模型需为文本模型");
   if (protocol !== "openai" && models.some((m) => modelKind(m) === "speech"))
     bad("语音合成需要 OpenAI 兼容接口");
+  const saved =
+    input.id === undefined
+      ? undefined
+      : (await loadLlmProviders(db)).find((item) => item.id === id);
+  const reusable =
+    saved && sameLlmOrigin(saved.baseUrl, baseUrl) ? saved : undefined;
   const entry: StoredLlmProvider = {
     id,
     name,
@@ -152,13 +171,10 @@ export async function saveLlmProvider(
     defaultModel,
     models,
     apiKey: clearApiKey ? "" : apiKey,
+    headers: resolveProviderHeaders(input.headers, reusable?.headers),
   };
-  let keySourceUrl: string | null = null;
-  if (input.id !== undefined && !apiKey && !clearApiKey) {
-    const saved = (await loadLlmProviders(db)).find((item) => item.id === id);
-    if (saved && sameLlmOrigin(saved.baseUrl, baseUrl))
-      keySourceUrl = saved.baseUrl;
-  }
+  const keySourceUrl =
+    !apiKey && !clearApiKey ? (reusable?.baseUrl ?? null) : null;
   // Only retain a key if its endpoint still matches the one we checked.
   const value = await db
     .prepare(
@@ -226,14 +242,15 @@ export async function resolveLlmConnection(
   const baseUrl = text(input.baseUrl, saved?.baseUrl ?? "").trim();
   if (!baseUrl) bad("请先填写模型 API 地址");
   parseEndpointUrl(baseUrl);
-  const apiKey =
-    text(input.apiKey, "").trim() ||
-    (saved && sameLlmOrigin(saved.baseUrl, baseUrl) ? saved.apiKey : "");
-  if (!apiKey) bad("请先填写 API Key");
+  const reusable =
+    saved && sameLlmOrigin(saved.baseUrl, baseUrl) ? saved : undefined;
+  const apiKey = text(input.apiKey, "").trim() || reusable?.apiKey;
+  if (!apiKey) return bad("请先填写 API Key");
   return {
     protocol,
     baseUrl,
     apiKey,
+    headers: resolveProviderHeaders(input.headers, reusable?.headers),
     model: text(input.model, "").trim() || saved?.defaultModel || "",
     savedModels: saved?.models,
   };
@@ -331,29 +348,35 @@ function normalizeModelsEndpoint(rawUrl: string, protocol: QuitAdviceProtocol) {
   return { url, fallbackPath };
 }
 
-function llmHeaders(protocol: QuitAdviceProtocol, apiKey: string): Headers {
+function llmHeaders(
+  { protocol, apiKey, headers: custom }: LlmConnection,
+  json = false,
+) {
   const headers = new Headers();
+  if (json) headers.set("Content-Type", "application/json");
   if (protocol === "anthropic") {
     headers.set("x-api-key", apiKey);
     headers.set("anthropic-version", "2023-06-01");
   } else {
     headers.set("Authorization", `Bearer ${apiKey}`);
   }
-  return headers;
+  return applyProviderHeaders(headers, custom);
 }
 
 export async function fetchAiModels(
   db: DB,
   input: Record<string, unknown>,
 ): Promise<QuitAdviceModelsResponse> {
-  const { protocol, baseUrl, apiKey, savedModels } = await resolveLlmConnection(
-    db,
-    input,
-  );
+  const connection = await resolveLlmConnection(db, input);
+  const { protocol, baseUrl, savedModels } = connection;
   const { url, fallbackPath } = normalizeModelsEndpoint(baseUrl, protocol);
   const signal = AbortSignal.timeout(8000);
   try {
-    const options = { headers: llmHeaders(protocol, apiKey), signal };
+    const options: RequestInit = {
+      headers: llmHeaders(connection),
+      signal,
+      redirect: connection.headers ? "manual" : "follow",
+    };
     let response = await fetch(url, options);
     if (response.status === 404 && fallbackPath) {
       void response.body?.cancel().catch(() => {});
@@ -599,8 +622,7 @@ export async function requestLlmText(
       : anthropic && effort
         ? { output_config: { effort } }
         : { reasoning_effort: effort };
-  const headers = llmHeaders(provider.protocol, provider.apiKey);
-  headers.set("Content-Type", "application/json");
+  const headers = llmHeaders(provider, true);
   const timeout = AbortSignal.timeout(
     timeoutMs ?? (reasoningModel ? 45_000 : 8_000),
   );
@@ -638,6 +660,7 @@ export async function requestLlmText(
         };
     response = await fetch(endpoint, {
       method: "POST",
+      redirect: provider.headers ? "manual" : "follow",
       headers,
       body: JSON.stringify(body),
       signal,

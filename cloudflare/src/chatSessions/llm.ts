@@ -14,12 +14,14 @@ import {
   normalizeAdviceEndpoint,
   type StoredLlmProvider,
 } from "../llm";
+import { applyProviderHeaders } from "../llmHeaders";
 import { chatModelSpec } from "../modelWindows";
 
 type Route = {
   ref: CredentialRef;
   baseUrl: string;
   protocol: StoredLlmProvider["protocol"];
+  headers?: StoredLlmProvider["headers"];
   signature: string;
   registration: PiAi.PiAiProviderRegistration;
 };
@@ -49,6 +51,9 @@ class ProviderKeys extends CredentialProvider {
         p.baseUrl === route.baseUrl &&
         p.protocol === route.protocol,
     );
+    // Pi resolves the credential before request-fetch on every dispatch.
+    // Keep these values out of the provider profile and its signature.
+    route.headers = provider?.headers;
     if (provider?.apiKey) return { value: provider.apiKey, source: "d1" };
   }
   async describe(ref: CredentialRef) {
@@ -139,6 +144,7 @@ export async function installLlm(ctx: Context, db: D1Database) {
     const route = routes.get(id);
     if (!route || route.ref !== ref) return next();
     const endpoint = normalizeAdviceEndpoint(route.baseUrl, route.protocol);
+    const custom = route.headers;
     return (input, init) => {
       const target = new URL(endpoint);
       const requestUrl = new URL(input instanceof Request ? input.url : input);
@@ -146,10 +152,13 @@ export async function installLlm(ctx: Context, db: D1Database) {
         if (!target.searchParams.has(key))
           target.searchParams.append(key, value);
       });
-      return fetch(
-        input instanceof Request ? new Request(target, input) : target,
-        init,
-      );
+      const destination =
+        input instanceof Request ? new Request(target, input) : target;
+      if (!custom?.length) return fetch(destination, init);
+      // Apply after Pi and the SDK have set their own User-Agent.
+      const request = new Request(destination, init);
+      applyProviderHeaders(request.headers, custom);
+      return fetch(request, { redirect: "manual" });
     };
   });
   await ctx.plugin(PiAi, {});

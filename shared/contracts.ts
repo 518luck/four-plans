@@ -224,6 +224,11 @@ export interface QuitAdviceModelOption {
 export interface QuitAdviceModelsResponse {
   models: QuitAdviceModelOption[];
 }
+export interface LlmProviderHeader {
+  name: string;
+  /** Omitted values keep the saved header on the same origin. */
+  value?: string;
+}
 export interface LlmProviderConfig {
   id: string;
   name: string;
@@ -233,6 +238,7 @@ export interface LlmProviderConfig {
   models: QuitAdviceModelOption[];
   hasApiKey: boolean;
   apiKeyMasked?: string;
+  headers?: LlmProviderHeader[];
 }
 export interface AiChatRoleInput {
   name: string;

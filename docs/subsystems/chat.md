@@ -228,6 +228,10 @@
 
 #### DSH LLM 与供应商
 
+「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。拉取和测试使用当前草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
+
+[请求头合并](../../cloudflare/src/llmHeaders.ts)在协议默认值之后执行。聊天在每步读取凭据时取同一条供应商记录，最终发送前覆盖 SDK 写入的 `User-Agent` 等字段。请求头值不进入模型配置和轨迹。携带自定义头时不自动跟随重定向，语音文件下载不携带这些头。[供应商测试](../../cloudflare/test/llm-headers.test.mjs)、[聊天适配器测试](../../cloudflare/test/chat-llm.test.mjs)和[语音测试](../../cloudflare/test/speech.test.mjs)核对实际请求、修改和删除、换源及轨迹脱敏。手动验证时创建并重新打开供应商，检查已保存的请求头，在手机端修改、删除并测试连通。把地址改到另一站点，添加再删除一行，切回原站点保存，确认原站点的请求头仍然有效。
+
 [供应商列表](../../web/src/LlmProvidersPanel.tsx)按模型 API 地址的主机名匹配[预设](../../web/src/llmProviders.ts)，在名称左侧显示 16 像素的[品牌图标](../../web/src/provider-icons.svg)。文本和语音共用这套图标。未匹配的自定义地址保存后，浏览器只从该地址的源请求 `/favicon.ico`，不附带接口路径、查询参数或来源页，加载失败显示地球图标。图标来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，随应用分发[许可证](../../web/public/lobe-icons-LICENSE.txt)。
 
 [OpenCode Console](https://opencode.ai/docs/zen/) 使用 OpenAI 兼容接口，默认模型为 `deepseek-v4.1-flash`，参考窗口取自 Pi 的 `opencode` 目录。[预设测试](../../web/test/llm-providers.test.mjs)检查地址匹配和图标覆盖，[供应商接口测试](../../cloudflare/test/quit-advice.test.mjs)检查参考窗口。验证时在桌面和手机上切换文本与语音，保存再编辑自定义地址，核对图标、配置状态和重新打开后的字段。

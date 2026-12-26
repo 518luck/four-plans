@@ -1,4 +1,8 @@
-import type { QuitAdviceProtocol, ReasoningEffort } from "./contracts";
+import type {
+  LlmProviderHeader,
+  QuitAdviceProtocol,
+  ReasoningEffort,
+} from "./contracts";
 
 interface ReasoningOptions {
   levels: readonly ReasoningEffort[];
@@ -98,5 +102,41 @@ export function sameLlmOrigin(first: string, second: string): boolean {
     );
   } catch {
     return false;
+  }
+}
+
+// Fetch owns routing and message framing. Provider-level headers, including
+// User-Agent and the authentication fields, may override SDK defaults.
+const transportHeaders = new Set([
+  "host",
+  "content-length",
+  "transfer-encoding",
+  "connection",
+  "upgrade",
+  "keep-alive",
+  "proxy-connection",
+  "te",
+  "trailer",
+]);
+
+export function providerHeaderError(headers: readonly LlmProviderHeader[]) {
+  const names = new Set<string>();
+  for (const header of headers) {
+    if (typeof header?.name !== "string" || !header.name.trim())
+      return "请填写请求头名称";
+    const { name, value } = header;
+    if (value !== undefined && (typeof value !== "string" || !value.trim()))
+      return "请填写请求头的值";
+    if (value !== undefined && /\p{Cc}/u.test(value))
+      return "请求头的值不能包含换行或控制字符";
+    try {
+      new Headers([[name, value ?? ""]]);
+    } catch {
+      return "请求头名称或值不符合 HTTP 格式";
+    }
+    const key = name.toLowerCase();
+    if (transportHeaders.has(key)) return `请求头 ${name} 由系统管理`;
+    if (names.has(key)) return `请求头 ${name} 重复，请只保留一项`;
+    names.add(key);
   }
 }

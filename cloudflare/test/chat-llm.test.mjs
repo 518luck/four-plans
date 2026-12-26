@@ -37,6 +37,8 @@ async function setup(
       calls.push({
         url: req.url,
         key: req.headers.get("authorization") ?? req.headers.get("x-api-key"),
+        agent: req.headers.get("user-agent"),
+        project: req.headers.get("x-project-id"),
         body,
       });
       return respond(body);
@@ -100,6 +102,52 @@ test("DSH LLM 从 D1 注册文本模型，使用官方流式适配器和实时�
   );
   assert.deepEqual(await invoke(), []);
   assert.equal(calls.length, 2);
+});
+
+test("DSH LLM 自定义请求头覆盖 SDK 默认值，同一端点更新和清空后立即生效", async (t) => {
+  const { save, invoke, calls } = await setup(t);
+  await save({
+    ...provider,
+    headers: [
+      { name: "User-Agent", value: "RelayClient/1" },
+      { name: "X-Project-ID", value: "fixture-secret-project" },
+    ],
+  });
+  await invoke({ ...route, action: "native" });
+  assert.equal(calls[0].agent, "RelayClient/1");
+  assert.equal(calls[0].project, "fixture-secret-project");
+  assert.equal(calls[0].key, "Bearer fixture-secret");
+
+  await save({
+    ...provider,
+    headers: [
+      { name: "user-agent", value: "RelayClient/2" },
+      { name: "Authorization", value: "Token fixture-secret-custom" },
+    ],
+  });
+  await invoke(route);
+  assert.equal(calls[1].agent, "RelayClient/2");
+  assert.equal(calls[1].project, null);
+  assert.equal(calls[1].key, "Token fixture-secret-custom");
+
+  await save({ ...provider, headers: [] });
+  await invoke(route);
+  assert.doesNotMatch(calls[2].agent, /RelayClient/);
+  assert.equal(calls[2].key, "Bearer fixture-secret");
+});
+
+test("DSH LLM 不随重定向转发供应商请求头", async (t) => {
+  const { save, invoke, calls } = await setup(t, () =>
+    Response.redirect("https://other.test/redirect", 307),
+  );
+  await save({
+    ...provider,
+    headers: [{ name: "X-Project-ID", value: "fixture-secret-project" }],
+  });
+  const { chunks } = await invoke(route);
+  assert.equal(chunks.at(-1).reason.kind, "error");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].url, provider.baseUrl);
 });
 
 test("DSH LLM 通过官方模型校验、思考强度和工具调用路径，拒绝未声明的强度", async (t) => {
@@ -179,6 +227,7 @@ test("DSH LLM 热更新到 Anthropic，保留完整端点和请求参数", async
     apiKey: "fixture-secret-anthropic",
     baseUrl,
     protocol: "anthropic",
+    headers: [{ name: "User-Agent", value: "RelayClient/3" }],
     models: [{ id: "demo", contextWindow: 32000, maxOutputTokens: 1024 }],
   });
   const { info } = await invoke({ ...route, action: "models" });
@@ -194,6 +243,7 @@ test("DSH LLM 热更新到 Anthropic，保留完整端点和请求参数", async
     "新答复",
   );
   assert.equal(calls[0].key, "fixture-secret-anthropic");
+  assert.equal(calls[0].agent, "RelayClient/3");
   const url = new URL(calls[0].url);
   assert.equal(url.pathname, "/gateway/v1/messages");
   assert.equal(url.searchParams.get("revision"), "2");

@@ -14,11 +14,13 @@ const binding = {
 test("native voice previews decode Doubao, MiniMax and Qwen responses without changing the saved voice", async (t) => {
   const audio = Uint8Array.of(73, 68, 51, 32);
   const calls = [];
+  const headers = [];
   const signedUrl =
     "http://dashscope-result-bj.oss-cn-beijing.aliyuncs.com/voice.wav?Signature=fixture";
   const f = await fixture(t, {
     outboundService: async (request) => {
       const url = new URL(request.url);
+      headers.push(request.headers);
       calls.push({
         url: request.url,
         method: request.method,
@@ -98,6 +100,10 @@ test("native voice previews decode Doubao, MiniMax and Qwen responses without ch
       baseUrl,
       defaultModel,
       apiKey: `${providerId}-key`,
+      headers: [
+        { name: "User-Agent", value: "SpeechClient/1" },
+        { name: "X-Project-ID", value: providerId },
+      ],
     });
     assert.equal(response.status, 200);
     const preview = { providerId, model, voice };
@@ -122,6 +128,12 @@ test("native voice previews decode Doubao, MiniMax and Qwen responses without ch
     );
   }
   const [doubao, minimax, qwen, download] = calls;
+  for (const [i, [providerId]] of providers.entries()) {
+    assert.equal(headers[i].get("user-agent"), "SpeechClient/1");
+    assert.equal(headers[i].get("x-project-id"), providerId);
+  }
+  assert.notEqual(headers[3].get("user-agent"), "SpeechClient/1");
+  assert.equal(headers[3].get("x-project-id"), null);
   assert.deepEqual(doubao, {
     url: "https://voice.cn-beijing.volces.com/api/v3/text-to-speech/multi_female_tuanzi_v3_uranus_bigtts/streaming",
     method: "POST",
@@ -193,6 +205,8 @@ test("speech uses its own saved binding and the current provider credentials; pr
       calls.push({
         url: req.url,
         key: req.headers.get("Authorization"),
+        agent: req.headers.get("User-Agent"),
+        project: req.headers.get("X-Project-ID"),
         body: await req.json(),
       });
       return new Response(bytes, { headers: { "Content-Type": "audio/mpeg" } });
@@ -215,6 +229,10 @@ test("speech uses its own saved binding and the current provider credentials; pr
     baseUrl: "https://voice.test/gateway/chat/completions",
     defaultModel: "chat-only",
     apiKey: "fixture-one",
+    headers: [
+      { name: "user-agent", value: "SpeechClient/2" },
+      { name: "X-Project-ID", value: "voice-preview" },
+    ],
   };
   assert.equal((await f.send("PUT", providerPath, provider)).status, 200);
   const sample = { ...binding, voice: "preview-only" };
@@ -223,6 +241,8 @@ test("speech uses its own saved binding and the current provider credentials; pr
     preview: sample,
   });
   assert.equal(preview.status, 200, await preview.text());
+  assert.equal(calls[0].agent, "SpeechClient/2");
+  assert.equal(calls[0].project, "voice-preview");
   assert.equal(await (await f.send("GET", settingsPath)).json(), null);
   assert.deepEqual(
     await (await f.send("PUT", settingsPath, binding)).json(),
@@ -240,8 +260,13 @@ test("speech uses its own saved binding and the current provider credentials; pr
   );
   assert.deepEqual(await (await f.send("GET", settingsPath)).json(), binding);
   assert.equal(
-    (await f.send("PUT", providerPath, { ...provider, apiKey: "fixture-two" }))
-      .status,
+    (
+      await f.send("PUT", providerPath, {
+        ...provider,
+        apiKey: "fixture-two",
+        headers: [{ name: "User-Agent", value: "SpeechClient/3" }],
+      })
+    ).status,
     200,
   );
   const r = await f.send("POST", speechPath, { text: "自动朗读" });
@@ -254,6 +279,8 @@ test("speech uses its own saved binding and the current provider credentials; pr
   assert.deepEqual(calls[1], {
     url: "https://voice.test/gateway/audio/speech",
     key: "Bearer fixture-two",
+    agent: "SpeechClient/3",
+    project: null,
     body: {
       input: "自动朗读",
       model: binding.model,
