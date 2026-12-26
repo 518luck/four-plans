@@ -564,7 +564,7 @@ test("计划总览确认卡区分同名任务，已执行或跨日的卡片不�
   assert.doesNotMatch(expired, /确认执行/);
 });
 
-test("感知范围分开显示系统和用户技能，日记、长期记忆和主动关心留在扩展", async (t) => {
+test("感知范围展示全局共用项和各页面关联，日记、长期记忆和主动关心留在扩展", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -591,7 +591,7 @@ test("感知范围分开显示系统和用户技能，日记、长期记忆和�
     description: "",
     mode: "auto",
   }));
-  const { default: Context } = await vite.ssrLoadModule(
+  const { PerceptionOverview } = await vite.ssrLoadModule(
     "/src/MascotContextPanel.tsx",
   );
   const catalog = { items };
@@ -602,80 +602,104 @@ test("感知范围分开显示系统和用户技能，日记、长期记忆和�
       careTopics: ["旅行"],
     },
   };
+  const { perceptionCatalog } = await vite.ssrLoadModule(
+    "/src/perceptionCatalog.ts",
+  );
+  const { productPages } = await import("../../shared/productContext.ts");
+  const options = perceptionCatalog(
+    [{ name: "weekly-review", description: "每周复盘", enabled: true }],
+    [
+      ...items,
+      {
+        name: "read_plans",
+        label: "查看近期计划",
+        mode: "on_demand",
+        description: "",
+      },
+    ],
+    {
+      mcpServers: {
+        demo: {
+          url: "https://private.test/mcp",
+          displayName: "天气服务",
+          headers: { Authorization: "private-secret" },
+        },
+      },
+    },
+  );
+  assert.equal(new Set(options.map(({ id }) => id)).size, options.length);
+  assert.doesNotMatch(JSON.stringify(options), /private-secret|private.test/);
+  const scopes = {
+    global: ["builtin:four-plans-doc", "context:runtime"],
+    board: ["context:runtime", "tool:read_plans", "extension:compact_context"],
+    chat: ["skill:weekly-review", "mcp:demo"],
+  };
   function render(search = "") {
     return parseHTML(
       renderToStaticMarkup(
-        createElement(Context, {
-          visible: true,
+        createElement(PerceptionOverview, {
           search,
-          catalog,
+          scopes,
+          options,
+          onEdit() {},
         }),
       ),
     ).document;
   }
   const titles = (result, selector) =>
     Array.from(result.querySelectorAll(selector), (el) => el.textContent);
-  const groups = [
-    "系统 Skills",
-    "用户 Skills",
-    "Runtime Context · 运行时上下文",
-  ];
-  function checkGroups(result, expected) {
-    const triggers = titles(result, "[aria-expanded]");
-    assert.equal(triggers.length, expected.length);
-    expected.forEach((name, index) => {
-      assert.ok(triggers[index].includes(name), name);
-    });
-  }
   const page = render();
-  assert.equal(page.querySelector("h1").textContent, "感知范围");
-  const list = page.querySelector('[aria-label="感知范围设置"]');
-  assert.deepEqual(titles(list, "h2"), ["全局配置"]);
-  checkGroups(list, groups);
-  assert.match(list.textContent, /四格计划产品知识库/);
-  assert.equal(page.querySelectorAll('[role="switch"]').length, 0);
-  assert.equal(page.querySelector('[aria-label="允许主动关心"]'), null);
-  assert.equal(page.querySelectorAll("table").length, 0);
-  assert.doesNotMatch(page.toString(), /Rule|关键词匹配|创建计划|计划改期草案/);
-  assert.equal(page.querySelector("textarea"), null);
-  for (const [search, expected] of [
-    ["全局配置", groups],
-    ["产品文档", [groups[0]]],
-    ["系统技能", [groups[0]]],
-    [" SYSTEM skills ", [groups[0]]],
-    ["four-plans-doc", [groups[0]]],
-    ["产品手册", [groups[0]]],
-    ["Excel", [groups[0]]],
-    ["用户技能", [groups[1]]],
-    ["User Skills", [groups[1]]],
-    [" sKiLLs ", groups.slice(0, 2)],
-    ["技能", groups.slice(0, 2)],
-    [" runtime context ", [groups[2]]],
-    ["运行时上下文", [groups[2]]],
-  ]) {
-    const result = render(search);
-    assert.deepEqual(titles(result, "h2"), ["全局配置"]);
-    checkGroups(result, expected);
-    assert.doesNotMatch(result.toString(), /没有匹配的结果/);
-  }
+  assert.deepEqual(titles(page, "h2"), ["全局感知", "页面感知"]);
+  const shared = page.querySelector('[aria-label="全局感知设置"]');
+  assert.match(shared.textContent, /四格计划产品知识库.*运行时上下文/);
+  const cards = '[aria-label="页面感知配置"] button';
+  const names = Array.from(page.querySelectorAll(cards), (el) =>
+    el.getAttribute("aria-label"),
+  );
+  assert.deepEqual(
+    names.sort(),
+    Object.values(productPages)
+      .map((name) => "配置" + name)
+      .sort(),
+  );
+  assert.doesNotMatch(
+    page.querySelector('[aria-label="配置计划总览"]').textContent,
+    /运行时上下文/,
+  );
+  assert.match(
+    page.querySelector('[aria-label="配置计划总览"]').textContent,
+    /查看近期计划.*compact_context/,
+  );
+  assert.match(
+    page.querySelector('[aria-label="配置AI 聊天"]').textContent,
+    /weekly-review.*天气服务/,
+  );
+  assert.match(
+    page.querySelector('[aria-label="配置多云对话"]').textContent,
+    /沿用全局感知/,
+  );
+  assert.equal(page.querySelector('[role="switch"], textarea'), null);
   for (const search of [
-    "记录来源",
-    "多云日记",
-    "我的日记",
-    "普通计划",
-    "持久计划",
-    "旅行",
-    "海边",
-    "Rule",
+    "全局感知",
+    "项目手册",
+    "four-plans-doc",
+    " runtime context ",
   ]) {
-    const empty = render(search);
-    assert.deepEqual(titles(empty, "h2"), []);
-    assert.equal(empty.toString().match(/没有匹配的结果/g)?.length, 1);
+    assert.deepEqual(titles(render(search), "h2"), ["全局感知"]);
   }
-  const cleared = render("");
-  assert.deepEqual(titles(cleared, "h2"), ["全局配置"]);
-  assert.equal(cleared.querySelectorAll('[role="switch"]').length, 0);
-  checkGroups(cleared, groups);
+  for (const search of ["计划总览", "read_plans", "compact_context"]) {
+    assert.deepEqual(
+      titles(render(search), cards),
+      titles(page, '[aria-label="配置计划总览"]'),
+    );
+  }
+  for (const search of ["AI 聊天", "每周复盘", "天气服务"]) {
+    assert.deepEqual(
+      titles(render(search), cards),
+      titles(page, '[aria-label="配置AI 聊天"]'),
+    );
+  }
+  assert.match(render("private-secret").toString(), /没有匹配的结果/);
   function renderExtensions(
     search = "",
     toolCatalog = catalog,

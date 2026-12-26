@@ -37,6 +37,10 @@ const memoryDescription =
   "在多云对话和主动关心时参考你写下的偏好与经历。普通聊天不会读取。";
 const careDescription =
   "开启后，多云在计划总览问候或定时搭话时，会决定关心你、聊点别的，或保持安静。到点提醒照常。";
+export const mascotExtensions = {
+  memory: { title: titles.memory, description: memoryDescription },
+  care: { title: titles.care, description: careDescription },
+};
 
 export function matchesMascotExtensions(
   search: string,
@@ -80,7 +84,7 @@ function SettingsStatus({ config }: { config: MascotSettingsState }) {
   );
 }
 
-const diaryExtensions = [
+export const diaryExtensions = [
   {
     field: "careDiary",
     label: "多云日记",

@@ -1,5 +1,8 @@
 import { useEffect, useState } from "react";
-import type { AiChatToolPatch } from "../../shared/contracts";
+import type {
+  AiChatSkillSummary,
+  AiChatToolPatch,
+} from "../../shared/contracts";
 import { ApiError, listChatTools, updateChatTool } from "./api";
 
 export function useChatCatalog<T>(
@@ -35,6 +38,10 @@ export function useChatCatalog<T>(
     retry: () => setAttempt((value) => value + 1),
   };
 }
+
+export type SkillCatalog = ReturnType<
+  typeof useChatCatalog<AiChatSkillSummary[]>
+>;
 
 export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
   const catalog = useChatCatalog(visible, listChatTools, onUnauthorized);

@@ -18,7 +18,12 @@ test("用户技能加载时可以查看和筛选五项只读内置技能", async
   function render(search) {
     return parseHTML(
       renderToStaticMarkup(
-        createElement(Skills, { visible: true, marketOpen: false, search }),
+        createElement(Skills, {
+          visible: true,
+          marketOpen: false,
+          search,
+          skillCatalog: { items: null },
+        }),
       ),
     ).document;
   }
@@ -48,6 +53,7 @@ test("用户技能加载时可以查看和筛选五项只读内置技能", async
   for (const [search, title] of [
     ["four-plans-doc", "四格计划产品知识库"],
     [" eXceL ", "Excel"],
+    ["项目手册", "四格计划产品知识库"],
   ]) {
     const cards = render(search).querySelectorAll(`${group} li`);
     assert.equal(cards.length, 1);

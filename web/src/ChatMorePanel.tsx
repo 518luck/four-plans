@@ -33,7 +33,8 @@ import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import type { ActiveChatModel } from "./aiChatModels";
 import AiChatToolsPanel from "./AiChatToolsPanel";
-import { useToolCatalog } from "./useChatCatalog";
+import { useChatCatalog, useToolCatalog } from "./useChatCatalog";
+import { listAiChatSkills } from "./api";
 import MascotContextPanel from "./MascotContextPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
 import McpConfigPanel from "./McpConfigPanel";
@@ -101,6 +102,11 @@ export default function ChatMorePanel({
 
   const rolesVisible = visible && tab === "roles";
 
+  const skillCatalog = useChatCatalog(
+    visible && (tab === "context" || tab === "skills"),
+    listAiChatSkills,
+    onUnauthorized,
+  );
   const catalog = useToolCatalog(
     visible && ["tools", "context", "extensions"].includes(tab),
     onUnauthorized,
@@ -237,14 +243,15 @@ export default function ChatMorePanel({
             searchField}
         </div>
         {toolPanel("tools")}
-        <TabsContent value="context" keepMounted>
-          <MascotContextPanel
-            visible={visible && tab === "context"}
-            catalog={catalog}
-            search={searches.context}
-            onTabChange={onTabChange}
-            onUnauthorized={onUnauthorized}
-          />
+        <TabsContent value="context">
+          {visible && tab === "context" && (
+            <MascotContextPanel
+              catalog={catalog}
+              skillCatalog={skillCatalog}
+              search={searches.context}
+              onUnauthorized={onUnauthorized}
+            />
+          )}
         </TabsContent>
         {toolPanel("extensions")}
         <TabsContent value="mcp" keepMounted>
@@ -257,6 +264,7 @@ export default function ChatMorePanel({
         <TabsContent value="skills" keepMounted>
           <AiChatSkillsPanel
             visible={visible && tab === "skills"}
+            skillCatalog={skillCatalog}
             search={searches.skills}
             marketOpen={marketOpen}
             setMarketOpen={setMarketOpen}

@@ -1,0 +1,80 @@
+.perception-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.perception-page {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  width: 100%;
+  height: 100%;
+  padding: 16px;
+  border: 1px solid var(--sidebar-edge);
+  border-radius: var(--theme-radius-lg, 13px);
+  background: var(--surface);
+  text-align: left;
+  cursor: pointer;
+}
+
+.perception-page .ai-chat-catalog-icon {
+  width: 34px;
+  height: 34px;
+}
+
+.perception-page:has(.perception-tags) .ai-chat-catalog-icon {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+}
+
+.perception-tags [data-slot="badge"] {
+  color: var(--foreground);
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 18%, var(--surface));
+}
+
+.perception-tags svg {
+  color: var(--accent);
+}
+
+.perception-filters [aria-pressed="true"] {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+}
+
+.context-option {
+  height: 100%;
+  padding: 12px;
+  gap: 12px;
+  line-height: 1.45;
+  color: var(--foreground);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--theme-radius-md, 9px);
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.context-option:has([aria-checked="true"]) {
+  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 35%, var(--border));
+}
+
+.context-option:has([data-disabled]) {
+  cursor: default;
+}
+
+.perception-page:is(:hover, :focus-visible),
+.context-option:not(:has([data-disabled])):is(:hover, :focus-within) {
+  border-color: var(--accent);
+}
+
+.perception-note {
+  color: var(--muted);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 1px 5px;
+  font-size: 11px;
+  font-weight: 400;
+}

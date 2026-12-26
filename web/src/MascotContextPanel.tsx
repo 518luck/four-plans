@@ -1,245 +1,307 @@
-import { ChevronDown, SlidersHorizontal } from "lucide-react";
-import { productPages } from "../../shared/productContext";
-import { officeSkills, productSkillName } from "../../shared/systemSkills";
-import { beijingDate } from "../../shared/planDates.mts";
-import { beijingTime } from "../../shared/chatSchedule.mts";
+import { useState } from "react";
+import {
+  ChevronRight,
+  Sparkles,
+  Wrench,
+  Plug,
+  Puzzle,
+  Clock3,
+  type LucideIcon,
+  Globe2,
+  LayoutGrid,
+  MessagesSquare,
+  PanelsTopLeft,
+  Bot,
+  BookOpen,
+  Activity,
+  MapPin,
+  Settings,
+  Wallet,
+  CalendarCheck,
+  ChartColumn,
+  Tag,
+  Pencil,
+} from "lucide-react";
+import { productPages, type ProductPage } from "../../shared/productContext";
+import type {
+  PerceptionScope,
+  PerceptionScopes,
+} from "../../shared/perception";
+import type { McpConfig } from "../../shared/mcpConfig.mts";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
-import { listAiChatSkills } from "./api";
-import { useChatCatalog, type useToolCatalog } from "./useChatCatalog";
-import {
-  ChatCatalogCard,
-  ChatCatalogKind,
-  ChatCatalogNoResults,
-} from "./ChatCatalogCard";
+import { ApiError, jsonBody, request } from "./api";
+import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
-import ProductManual from "./ProductManualReader";
+import {
+  useChatCatalog,
+  type SkillCatalog,
+  type useToolCatalog,
+} from "./useChatCatalog";
+import {
+  matchesPerception,
+  perceptionCatalog,
+  type PerceptionOption,
+} from "./perceptionCatalog";
+import PerceptionEditor from "./PerceptionEditor";
+import "./perception.css";
 
-const globalEntries = [
-  {
-    id: "system",
-    label: "系统 Skills",
-    description: "四格计划产品知识库和内置办公技能。",
-    keywords: [
-      "系统技能",
-      "System Skills",
-      "产品文档",
-      "产品手册",
-      productSkillName,
-      ...officeSkills.flatMap(({ name, description }) => [name, description]),
-    ],
-  },
-  {
-    id: "skills",
-    label: "用户 Skills",
-    description: "按需读取你在「插件 → 技能」中启用的个人技能。",
-    keywords: ["用户技能", "个人技能", "User Skills"],
-  },
-  {
-    id: "runtime",
-    label: "Runtime Context · 运行时上下文",
-    description: "提问时所在的页面、北京时间和本轮可用的操作。",
-    keywords: [],
-  },
-] as const;
+const endpoint = "/api/assistant/perception";
+type Preferences = { scopes: PerceptionScopes };
+async function loadPreferences(signal: AbortSignal) {
+  const [preferences, mcp] = await Promise.all([
+    request<Preferences>(endpoint, { signal }),
+    request<McpConfig>("/api/settings/mcp", { signal }),
+  ]);
+  return { ...preferences, mcp };
+}
 
-function SystemSkills() {
+const icons: Partial<Record<ProductPage, LucideIcon>> = {
+  board: LayoutGrid,
+  chat: MessagesSquare,
+  mascot: Bot,
+  diary: BookOpen,
+  health: Activity,
+  "life-map": MapPin,
+  settings: Settings,
+  savings: Wallet,
+  recurring: CalendarCheck,
+  statistics: ChartColumn,
+  tags: Tag,
+};
+const featured: ProductPage[] = ["board", "chat", "mascot"];
+const pages = [
+  ...featured,
+  ...(Object.keys(productPages) as ProductPage[]).filter(
+    (id) => !featured.includes(id),
+  ),
+];
+
+const itemIcons: Record<string, LucideIcon> = {
+  builtin: Sparkles,
+  skill: Sparkles,
+  tool: Wrench,
+  mcp: Plug,
+  extension: Puzzle,
+  context: Clock3,
+};
+
+function ScopeTags({
+  ids,
+  options,
+}: {
+  ids: string[];
+  options: Map<string, PerceptionOption>;
+}) {
   return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
-        <strong className="font-medium text-foreground">
-          四格计划产品知识库
-        </strong>
-        <ChatCatalogKind kind={productSkillName} />
-        <span className="text-xs">内置只读</span>
-      </div>
-      <p>
-        开启上下文后，支持工具调用的模型可以在普通聊天和多云对话中查阅功能说明与操作步骤。查阅手册不会读取个人记录。
-      </p>
-      <Collapsible>
-        <CollapsibleTrigger className="flex items-center gap-1 rounded-md py-1 font-medium">
-          查看产品手册
-          <ChevronDown aria-hidden="true" className="size-4" />
-        </CollapsibleTrigger>
-        <CollapsibleContent className="[&_article]:max-h-[min(40dvh,360px)]">
-          <ProductManual />
-        </CollapsibleContent>
-      </Collapsible>
-      <div className="grid gap-2 border-t border-border pt-3">
-        <strong className="font-medium text-foreground">内置办公技能</strong>
-        <p>仅在已配置沙盒、模型支持工具调用的普通聊天中按需使用。</p>
-        <ul className="grid gap-2">
-          {officeSkills.map(({ name, description }) => (
-            <li key={name} className="flex flex-wrap items-center gap-2">
-              <ChatCatalogKind kind={name} />
-              {description}
-            </li>
-          ))}
-        </ul>
-      </div>
-    </>
+    <span className="perception-tags">
+      {ids.map((id) => {
+        const [type, name] = id.split(":");
+        const Icon = itemIcons[type];
+        const item = options.get(id);
+        return (
+          <Badge
+            key={id}
+            variant="outline"
+            title={item?.group}
+            className="h-auto max-w-full gap-1.5 rounded-md py-1 text-left font-normal whitespace-normal wrap-anywhere"
+          >
+            <Icon aria-hidden="true" />
+            {item?.title ?? `已移除 · ${name}`}
+            {item?.disabled && " · 已停用"}
+          </Badge>
+        );
+      })}
+    </span>
   );
 }
 
-function UserSkills({ onUnauthorized }: { onUnauthorized: () => void }) {
-  const { items, loadError, retry } = useChatCatalog(
-    true,
-    listAiChatSkills,
-    onUnauthorized,
+export function PerceptionOverview({
+  search,
+  scopes,
+  options,
+  onEdit,
+}: {
+  search: string;
+  scopes: PerceptionScopes;
+  options: PerceptionOption[];
+  onEdit: (scope: PerceptionScope) => void;
+}) {
+  const byId = new Map(options.map((o) => [o.id, o]));
+  const global = scopes.global ?? [];
+  const query = matchesCatalog(search, "感知范围") ? "" : search;
+  function matchesItems(ids: string[]) {
+    return ids.some((id) => {
+      const item = byId.get(id);
+      return item ? matchesPerception(query, item) : matchesCatalog(query, id);
+    });
+  }
+  const showGlobal =
+    matchesCatalog(query, "全局感知", "全局配置", "Global", "共用") ||
+    matchesItems(global);
+  const localItems = (page: ProductPage) =>
+    (scopes[page] ?? []).filter((id) => !global.includes(id));
+  const matches = pages.filter(
+    (page) =>
+      matchesCatalog(query, productPages[page], page, "页面感知") ||
+      matchesItems(localItems(page)),
   );
-  if (loadError)
-    return (
-      <div role="alert">
-        {loadError}{" "}
-        <Button variant="outline" size="sm" onClick={retry}>
-          重试
-        </Button>
-      </div>
-    );
-  if (!items) return <p role="status">正在读取技能…</p>;
-  const enabled = items.filter((skill) => skill.enabled);
+  if (!showGlobal && !matches.length) return <ChatCatalogNoResults />;
   return (
     <>
-      <p>
-        {enabled.length
-          ? `已启用的个人技能（${enabled.length}）`
-          : "尚未启用个人技能。"}
-      </p>
-      {enabled.length > 0 && (
-        <ul className="grid list-disc gap-1 pl-5">
-          {enabled.map(({ name }) => (
-            <li key={name}>{name}</li>
-          ))}
+      {showGlobal && (
+        <ul className="ai-chat-catalog" aria-label="全局感知设置">
+          <ChatCatalogCard
+            icon={<Globe2 size={20} aria-hidden="true" />}
+            title={<h2>全局感知</h2>}
+            kind="Global"
+            toggle={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => onEdit("global")}
+              >
+                <Pencil aria-hidden="true" data-icon="inline-start" />
+                配置共用项
+              </Button>
+            }
+          >
+            <div className="perception-shared grid gap-2">
+              <p>所有页面共用，保存后同步更新。</p>
+              {global.length ? (
+                <ScopeTags ids={global} options={byId} />
+              ) : (
+                <p>尚未关联共用项</p>
+              )}
+            </div>
+          </ChatCatalogCard>
         </ul>
       )}
-      <p>多云先查看技能名称和用途，需要时再读取步骤。技能不会增加工具权限。</p>
-    </>
-  );
-}
-
-type ToolCatalog = ReturnType<typeof useToolCatalog>;
-
-function RuntimePreview({ catalog }: { catalog: ToolCatalog }) {
-  const enabledTools = catalog.items?.filter(
-    (t) => t.mode === "on_demand",
-  ).length;
-  const now = new Date();
-  return (
-    <>
-      <p>当前页面　{productPages.context}</p>
-      <p>
-        预览时间　{beijingDate(now)} {beijingTime(now)}（北京）
-      </p>
-      <p>
-        结合上下文提问时，系统会附上当前页面名称和北京时间。页面正文不随这项信息发送。
-      </p>
-      {catalog.loadError && (
-        <div role="alert">
-          {catalog.loadError}{" "}
-          <Button variant="outline" size="sm" onClick={catalog.retry}>
-            重试
-          </Button>
-        </div>
-      )}
-      {enabledTools !== undefined && (
-        <p>
-          已开启 {enabledTools}{" "}
-          项内置工具。每轮可用的工具还取决于对话设置和模型支持。
-        </p>
+      {matches.length > 0 && (
+        <section className="mt-5 grid gap-3" aria-label="页面感知">
+          <div className="flex items-baseline gap-2">
+            <h2 className="text-base font-semibold">页面感知</h2>
+            <span className="text-xs text-muted-foreground">
+              {matches.length} 个页面
+            </span>
+          </div>
+          <ul className="ai-chat-catalog is-grid" aria-label="页面感知配置">
+            {matches.map((page) => {
+              const Icon = icons[page] ?? PanelsTopLeft;
+              const local = localItems(page);
+              const name = productPages[page];
+              return (
+                <li key={page}>
+                  <button
+                    type="button"
+                    className="perception-page"
+                    aria-label={`配置${name}`}
+                    aria-haspopup="dialog"
+                    onClick={() => onEdit(page)}
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <span className="ai-chat-catalog-icon">
+                        <Icon size={18} aria-hidden="true" />
+                      </span>
+                      <span className="min-w-0 flex-1 text-[15px] font-semibold wrap-anywhere">
+                        {name}
+                      </span>
+                      <ChevronRight
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden="true"
+                      />
+                    </span>
+                    {local.length ? (
+                      <ScopeTags ids={local} options={byId} />
+                    ) : (
+                      <span className="text-[13px] text-muted-foreground">
+                        沿用全局感知
+                      </span>
+                    )}
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
     </>
   );
 }
 
 export default function MascotContextPanel({
-  visible,
   catalog,
+  skillCatalog,
   search,
-  onTabChange,
   onUnauthorized,
 }: {
-  visible: boolean;
-  catalog: ToolCatalog;
+  catalog: ReturnType<typeof useToolCatalog>;
+  skillCatalog: SkillCatalog;
   search: string;
-  onTabChange: (tab: "skills" | "tools") => void;
   onUnauthorized: () => void;
 }) {
-  if (!visible) return null;
-  const globals = globalEntries.filter((entry) =>
-    matchesCatalog(
-      search,
-      "感知范围",
-      "全局配置",
-      "Global",
-      entry.id,
-      entry.label,
-      entry.description,
-      ...entry.keywords,
-    ),
+  const preferences = useChatCatalog(true, loadPreferences, onUnauthorized);
+  const [editing, setEditing] = useState<PerceptionScope | null>(null);
+  const { items, setItems } = preferences;
+  const failed = [preferences, catalog, skillCatalog].find(
+    (entry) => entry.loadError,
   );
+  const options =
+    items && catalog.items && skillCatalog.items
+      ? perceptionCatalog(skillCatalog.items, catalog.items, items.mcp)
+      : null;
+  async function save(scope: PerceptionScope, selected: string[]) {
+    try {
+      const { scopes } = await request<Preferences>(endpoint, {
+        method: "PUT",
+        body: jsonBody({ scope, items: selected }),
+      });
+      setItems((current) => current && { ...current, scopes });
+      setEditing(null);
+    } catch (error) {
+      if (error instanceof ApiError && error.status === 401) onUnauthorized();
+      throw error;
+    }
+  }
   return (
     <section aria-labelledby="context-heading">
       <header className="ai-chat-catalog-heading">
         <h1 id="context-heading">感知范围</h1>
-        <p>查看多云在对话中可以参考的产品信息、技能和页面信息。</p>
+        <p>
+          在这里整理各个页面关联的能力。选择仅用于展示，已启用的技能在任何页面都能调用。
+        </p>
       </header>
-      <ul className="ai-chat-catalog" aria-label="感知范围设置">
-        {globals.length > 0 && (
-          <ChatCatalogCard
-            icon={<SlidersHorizontal aria-hidden="true" size={19} />}
-            title={<h2>全局配置</h2>}
-            kind="Global"
-          >
-            <div className="mascot-global">
-              <p>
-                多云可以结合产品说明、已启用的技能和当前页面，回答问题并协助操作。
-              </p>
-              {globals.map(({ id, label, description }) => (
-                <Collapsible key={id}>
-                  <CollapsibleTrigger className="flex w-full items-start justify-between gap-3 rounded-md text-left">
-                    <span className="grid min-w-0 gap-1">
-                      <span className="font-medium leading-snug">{label}</span>
-                      <span className="text-[13px] leading-[1.6] text-muted-foreground">
-                        {description}
-                      </span>
-                    </span>
-                    <ChevronDown
-                      className="mt-0.5 size-4 shrink-0 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                  </CollapsibleTrigger>
-                  <CollapsibleContent>
-                    <div className="mt-2 grid gap-2 rounded-lg bg-background p-3 text-[13px] wrap-anywhere">
-                      {id === "system" && <SystemSkills />}
-                      {id === "skills" && (
-                        <UserSkills onUnauthorized={onUnauthorized} />
-                      )}
-                      {id === "runtime" && <RuntimePreview catalog={catalog} />}
-                      {id !== "system" && (
-                        <Button
-                          className="justify-self-start"
-                          variant="outline"
-                          size="sm"
-                          onClick={() =>
-                            onTabChange(id === "skills" ? "skills" : "tools")
-                          }
-                        >
-                          {id === "skills" ? "管理技能" : "查看工具"}
-                        </Button>
-                      )}
-                    </div>
-                  </CollapsibleContent>
-                </Collapsible>
-              ))}
-            </div>
-          </ChatCatalogCard>
-        )}
-      </ul>
-      {!globals.length && <ChatCatalogNoResults />}
+      {failed ? (
+        <p role="alert" className="ai-chat-catalog-error">
+          {failed.loadError}{" "}
+          <Button variant="outline" size="sm" onClick={failed.retry}>
+            重试
+          </Button>
+        </p>
+      ) : !items || !options ? (
+        <p className="ai-chat-catalog-message" role="status">
+          正在读取感知配置…
+        </p>
+      ) : (
+        <>
+          <PerceptionOverview
+            search={search}
+            scopes={items.scopes}
+            options={options}
+            onEdit={setEditing}
+          />
+          {editing && (
+            <PerceptionEditor
+              scope={editing}
+              scopes={items.scopes}
+              options={options}
+              onSave={save}
+              onClose={() => setEditing(null)}
+            />
+          )}
+        </>
+      )}
     </section>
   );
 }

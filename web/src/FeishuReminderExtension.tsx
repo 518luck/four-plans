@@ -10,6 +10,7 @@ import ReminderSettingsPanel from "./ReminderSettingsPanel";
 const title = "飞书机器人提醒";
 const description =
   "通过飞书自定义机器人推送计划提醒和戒烟 15 分钟回访。两类提醒可分别开启。";
+export const reminderExtension = { title, description };
 
 export function matchesReminderExtension(search: string) {
   return matchesCatalog(

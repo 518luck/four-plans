@@ -18,6 +18,7 @@ import type { MascotSettingsState } from "./useMascotSettings";
 const title = "AI 戒烟劝告";
 const description =
   "戒烟页可见时，每 5 分钟更新清醒提醒。生成和测试会向模型发送戒烟统计，救急时还会发送诱因、补充说明和近期建议。";
+export const adviceExtension = { title, description };
 
 export function matchesAdviceExtension(search: string) {
   return matchesCatalog(

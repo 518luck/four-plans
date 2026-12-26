@@ -7,12 +7,23 @@ import {
 } from "../speech";
 import { input, cookieToken } from "../auth";
 import { loadMascotSettings, saveMascotSettings } from "../assistant";
+import { loadPerception, savePerception } from "../perception";
 import { applyTextModel } from "../defaultModels";
 import { generateSmallTalk } from "../mascotSmallTalk";
 import { decideProposal } from "../planProposal";
 import { loadMascotConversation } from "../mascotConversation";
 
 export const assistantRoutes = new Hono<ApiEnv>();
+
+assistantRoutes.get("/perception", async (c) =>
+  c.json({ scopes: await loadPerception(c.var.db) }),
+);
+
+assistantRoutes.put("/perception", async (c) => {
+  const { db, stamp } = c.var;
+  const body = await input(c.req.raw, ["scope", "items"], 64 * 1024);
+  return c.json({ scopes: await savePerception(db, body, stamp) });
+});
 
 assistantRoutes.get("/settings", async (c) =>
   c.json(await loadMascotSettings(c.var.db)),

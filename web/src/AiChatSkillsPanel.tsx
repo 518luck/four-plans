@@ -22,7 +22,7 @@ import {
   Sparkles,
   Upload,
 } from "lucide-react";
-import { productSkillName, officeSkills } from "../../shared/systemSkills";
+import { productSkillName } from "../../shared/systemSkills";
 import {
   SKILL_PACKAGE_MAX_BYTES,
   SKILL_PACKAGE_MAX_FILES,
@@ -33,23 +33,24 @@ import {
 import {
   ApiError,
   type SkillPreviewTarget,
-  listAiChatSkills,
   setAiChatSkillEnabled,
 } from "./api";
 import { matchesCatalog } from "./chatCatalog";
-import { skillLabel } from "./trajectory/stream";
+import {
+  filterBuiltinSkills,
+  productTitle,
+  productDescription,
+} from "./skillCatalog";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import SkillEditor from "./SkillEditor";
 import SkillDiscovery from "./SkillDiscovery";
 import SkillPreview from "./SkillPreview";
-import { useChatCatalog } from "./useChatCatalog";
+import type { SkillCatalog } from "./useChatCatalog";
 import Modal from "./Modal";
 import ProductManual from "./ProductManualReader";
 
 type SkillAction = "创建" | "保存" | "导入" | "启用" | "停用";
 
-const productTitle = "四格计划产品知识库";
-const productDescription = "查看功能入口、操作步骤和使用条件。";
 const officeIcons = new Map([
   ["office-docx", FileText],
   ["office-pptx", Presentation],
@@ -59,12 +60,14 @@ const officeIcons = new Map([
 
 export default function AiChatSkillsPanel({
   visible,
+  skillCatalog,
   search,
   marketOpen,
   setMarketOpen,
   onUnauthorized,
 }: {
   visible: boolean;
+  skillCatalog: SkillCatalog;
   search: string;
   marketOpen: boolean;
   setMarketOpen: (open: boolean) => void;
@@ -72,12 +75,7 @@ export default function AiChatSkillsPanel({
 }) {
   const headingId = useId();
   const fileInput = useRef<HTMLInputElement>(null);
-  const {
-    items: skills,
-    setItems: setSkills,
-    loadError,
-    retry,
-  } = useChatCatalog(visible, listAiChatSkills, onUnauthorized);
+  const { items: skills, setItems: setSkills, loadError, retry } = skillCatalog;
   const [error, setError] = useState("");
   const [status, setStatus] = useState("");
   const [target, setTarget] = useState<SkillPreviewTarget | null>(null);
@@ -204,28 +202,9 @@ export default function AiChatSkillsPanel({
     skills?.filter(({ name, description }) =>
       matchesCatalog(search, "用户技能", "用户 Skills", name, description),
     ) ?? [];
-  const showBuiltins = matchesCatalog(search, "内置技能", "内置 Skills");
-  const showProduct =
-    showBuiltins ||
-    matchesCatalog(
-      search,
-      "产品文档",
-      "产品手册",
-      productTitle,
-      productSkillName,
-      productDescription,
-    );
-  const offices = officeSkills.filter(
-    ({ name, description }) =>
-      showBuiltins ||
-      matchesCatalog(
-        search,
-        "内置办公技能",
-        name,
-        skillLabel(name),
-        description,
-      ),
-  );
+  const builtins = filterBuiltinSkills(search);
+  const showProduct = builtins.some(({ name }) => name === productSkillName);
+  const offices = builtins.filter(({ name }) => name !== productSkillName);
   const showEmpty =
     skills?.length === 0 && matchesCatalog(search, "用户技能", "用户 Skills");
   const actions = (
@@ -409,7 +388,7 @@ export default function AiChatSkillsPanel({
           )}
         </div>
       )}
-      {(showProduct || offices.length > 0) && (
+      {builtins.length > 0 && (
         <div className="ai-chat-catalog-group">
           <h2>内置技能</h2>
           <ul className="ai-chat-catalog is-grid" aria-label="内置技能">
@@ -438,14 +417,14 @@ export default function AiChatSkillsPanel({
                 <p>{productDescription}</p>
               </ChatCatalogCard>
             )}
-            {offices.map(({ name, description }) => {
+            {offices.map(({ name, title, description }) => {
               const Icon = officeIcons.get(name) ?? FileText;
               return (
                 <ChatCatalogCard
                   key={name}
                   kind={name}
                   icon={<Icon aria-hidden="true" size={19} />}
-                  title={<h3>{skillLabel(name)}</h3>}
+                  title={<h3>{title}</h3>}
                 >
                   <p>{description}</p>
                   {skills?.some(
@@ -462,11 +441,9 @@ export default function AiChatSkillsPanel({
           )}
         </div>
       )}
-      {skills &&
-        !matches.length &&
-        !showEmpty &&
-        !showProduct &&
-        !offices.length && <ChatCatalogNoResults />}
+      {skills && !matches.length && !showEmpty && !builtins.length && (
+        <ChatCatalogNoResults />
+      )}
       {status && (
         <p className="ai-chat-catalog-message" role="status">
           {status}
