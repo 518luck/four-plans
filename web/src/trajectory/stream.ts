@@ -103,6 +103,12 @@ export function createTraceStream() {
         ],
       });
     },
+    restore(snapshot: { seq: number; records: TraceRecord[] }) {
+      const run = runs.at(-1);
+      if (!run || snapshot.seq < seq || !snapshot.records.length) return;
+      seq = snapshot.seq;
+      update({ ...run, records: snapshot.records });
+    },
     receive(frame: TraceFrame) {
       const last = runs.at(-1);
       if (last?.id !== frame.runId) seq = 0;
@@ -128,11 +134,11 @@ export function createTraceStream() {
           });
       }
     },
-    append(text: string) {
+    liveText(text: string) {
       const run = runs.at(-1);
       const item = run?.records.at(-1);
       if (run && item?.kind === "message" && item.state === "running")
-        replace(run, { ...item, text: item.text + text });
+        replace(run, { ...item, text });
     },
     finish(id: string, state: TraceRun["state"]) {
       const run = runs.at(-1);

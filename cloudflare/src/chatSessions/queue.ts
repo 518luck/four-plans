@@ -7,7 +7,7 @@ import {
   type UserMessage,
 } from "@deepseek-ai/dsh-llm";
 import { SessionId } from "@deepseek-ai/dsh-session";
-import type { QueuedChatMessage } from "../../../shared/chatRuns";
+
 import type { ChatAttachment } from "../../../shared/chatAttachments.mjs";
 import { bad, HttpError, text } from "../domain";
 import { boundedText } from "../aiChat";
@@ -39,24 +39,6 @@ export function queuedInput(message: InboxItem, session: string) {
     reasoningEffort: message.reasoningEffort,
     queued: message,
   };
-}
-
-export function queueItems(
-  messages: readonly UserMessage[],
-  session: string,
-): QueuedChatMessage[] {
-  return messages.flatMap((message) => {
-    const item = queuedInput(message, session);
-    if (!item) return [];
-    const fileNames = item.queued.queuedFiles?.map((file) => file.name);
-    return [
-      {
-        id: message.id,
-        content: item.content,
-        ...(fileNames && { fileNames }),
-      },
-    ];
-  });
 }
 
 // DSH keeps the ordered blocks. Rebuild the file tools' view without

@@ -37,7 +37,7 @@ export async function createSessionHost(
     const uploads = await installUploads(ctx, storage);
     const index = await installSessionQuery(ctx, storage);
     await installController(ctx, path);
-    const notifyRemoved = installBrowserEvents(ctx);
+    const browser = installBrowserEvents(ctx);
     async function setPinned(sessionId: string, pinned: boolean) {
       const id = SessionId(sessionId);
       const registry = ctx.workspaceRegistry;
@@ -163,6 +163,7 @@ export async function createSessionHost(
     return {
       ctx,
       uploads,
+      notify: browser.notify,
       openSession,
       setPinned,
       refreshProviders,
@@ -181,7 +182,7 @@ export async function createSessionHost(
           uploads.io.removeQueue(id);
           uploads.io.remove(id);
         });
-        notifyRemoved(SessionId(id));
+        browser.removed(SessionId(id));
         return forgetWorkspaceSession(ctx, SessionId(id));
       },
       dispose: () => ctx.fiber.dispose(),

@@ -1,14 +1,16 @@
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { Check, ListOrdered, Paperclip, Pencil, Play, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { ChatRun, QueuedChatMessage } from "../../shared/chatRuns";
 import type { UploadHost } from "./chatDock/upload";
 import { chatQueue, type QueueInput } from "./chatRuns";
-import { ApiError } from "./api";
+import { watchClient, watchSession } from "./chatPlugins/observe";
+import { queueItems } from "../../shared/chatRuns";
 
 export function useChatQueue(
   sessionId: string | undefined,
+  host: UploadHost,
   runId: string | undefined,
   onResume: (run: ChatRun) => void,
   onError: (cause: unknown) => void,
@@ -17,35 +19,27 @@ export function useChatQueue(
     session: string;
     items: QueuedChatMessage[];
   }>();
-  const [reload, setReload] = useState(0);
   const [saving, setSaving] = useState(false);
-  const revision = useRef(0);
-  const report = useEffectEvent(onError);
   useEffect(() => {
     if (!sessionId) return;
-    const api = chatQueue(sessionId);
-    const refresh = () => {
-      if (document.hidden) return;
-      const request = ++revision.current;
-      void api.list().then(
-        (messages) => {
-          if (request === revision.current)
-            setQueue({ session: sessionId, items: messages });
-        },
-        (cause) => {
-          if (request === revision.current) report(cause);
-        },
-      );
-    };
-    refresh();
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("online", refresh);
-    return () => {
-      revision.current++;
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("online", refresh);
-    };
-  }, [sessionId, runId, reload]);
+    const id = sessionId;
+    return watchClient(host, (ctx) =>
+      watchSession(ctx, sessionId, ({ session }) => {
+        const inbox = session.projections.faceOf("inbox");
+        function sync() {
+          const value = inbox.getSnapshot() as
+            { "next-turn"?: Parameters<typeof queueItems>[0] } | undefined;
+          setQueue({
+            session: id,
+            items: queueItems(value?.["next-turn"] ?? [], id),
+          });
+        }
+        const off = inbox.subscribe(sync);
+        sync();
+        return off;
+      }),
+    );
+  }, [host, sessionId]);
 
   async function save(
     action: (
@@ -56,14 +50,9 @@ export function useChatQueue(
     setSaving(true);
     try {
       const result = await action(chatQueue(sessionId));
-      revision.current++;
-      if (Array.isArray(result))
-        setQueue({ session: sessionId, items: result });
-      else onResume(result);
+      if (!Array.isArray(result)) onResume(result);
       return true;
     } catch (cause) {
-      if (cause instanceof ApiError && [404, 409].includes(cause.status))
-        setReload((n) => n + 1);
       onError(cause);
       return false;
     } finally {
@@ -71,10 +60,12 @@ export function useChatQueue(
     }
   }
   return {
-    items: queue && queue.session === sessionId ? queue.items : [],
+    items:
+      queue && queue.session === sessionId
+        ? queue.items.filter((item) => item.id !== runId)
+        : [],
     saving,
-    add: (input: QueueInput, host: UploadHost) =>
-      save((api) => api.add(input, host)),
+    add: (input: QueueInput) => save((api) => api.add(input, host)),
     edit: (message: QueuedChatMessage) => save((api) => api.edit(message)),
     remove: (id: string) => save((api) => api.remove(id)),
     resume: () => save((api) => api.resume()),

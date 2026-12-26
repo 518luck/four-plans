@@ -1,8 +1,5 @@
-import type {
-  SessionBinding,
-  SessionReference,
-} from "@deepseek-ai/dsh-api-session-controller/client";
-import { SessionId } from "@deepseek-ai/dsh-session/types";
+import type { SessionBinding } from "@deepseek-ai/dsh-api-session-controller/client";
+import { watchSession } from "./observe";
 import { Context } from "@deepseek-ai/cordis";
 import * as resources from "@deepseek-ai/dsh-client-resources/src/client/index.ts";
 import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
@@ -117,13 +114,12 @@ export function createChatHost() {
     ChatFrame,
   );
 
-  // Only visible consumers need a second, full DSH event subscription.
+  // The summary retains the same binding as the reply and inbox while visible.
   const observing = createSnapshotStore(false);
   function openSession(sessionId: string) {
     const fiber = ctx.plugin({
       name: "chat-session",
       apply(owner: Context) {
-        const id = SessionId(sessionId);
         let binding: ScopedStandardSourceBinding = {
           ctx: owner,
           key: sessionId,
@@ -142,41 +138,27 @@ export function createChatHost() {
         // Files and local stores remain usable while the client loads.
         // D1-only conversations don't acquire a writer or a phantom log.
         owner.inject(["sessions"], (scope) => {
-          const { sessions } = scope;
-          let reference: SessionReference | undefined;
-          let off: (() => void) | undefined;
-          function sync() {
-            const enabled = observing.getSnapshot();
-            if (
-              enabled &&
-              !reference &&
-              !sessions.list.getSnapshot().byId[id]
-            ) {
-              off ??= sessions.list.subscribe(sync);
-              return;
-            }
-            // retain/release synchronously publish directory changes.
-            off?.();
-            off = undefined;
-            if (enabled === !!reference) return;
-            if (enabled)
-              reference = sessions.retain(id, { source: "chatPage" });
-            else {
-              reference?.release();
-              reference = undefined;
-            }
+          let release: (() => void) | undefined;
+          function update(sessionBinding?: SessionBinding) {
             const previous = binding;
-            binding = {
-              ...binding,
-              props: { sessionId, sessionBinding: reference?.binding },
-            };
+            binding = { ...binding, props: { sessionId, sessionBinding } };
             if (current.getSnapshot() === previous) current.set(binding);
+          }
+          function sync() {
+            if (observing.getSnapshot()) {
+              release ??= watchSession(scope, sessionId, (session) => {
+                update(session);
+                return () => update();
+              });
+            } else {
+              release?.();
+              release = undefined;
+            }
           }
           const unwatch = observing.subscribe(sync);
           scope.effect(() => () => {
             unwatch();
-            off?.();
-            reference?.release();
+            release?.();
           });
           sync();
         });

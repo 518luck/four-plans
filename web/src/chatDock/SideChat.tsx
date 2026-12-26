@@ -17,20 +17,21 @@ import {
   request,
 } from "../api";
 import {
-  appendChatTurn,
   followRun,
   restoreChatRun,
   startRun,
   stopRun,
   markSeen,
 } from "../chatRuns";
-import type { SideChat } from "../../../shared/chatRuns";
+import type { UploadHost } from "./upload";
+import { watchClient, watchRuns } from "../chatPlugins/observe";
+import type { ChatRun, SideChat } from "../../../shared/chatRuns";
 import type { AiChatMessage, BoardView } from "../../../shared/contracts";
 import ChatMarkdown from "../ChatMarkdown";
 import type { ChatDock } from "./dock";
 import { clearSidebarLayout } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/persistence.ts";
 
-export function useSideChats(parent: string, dock: ChatDock) {
+export function useSideChats(parent: string, dock: ChatDock, host: UploadHost) {
   const path = "/api/chat/sessions/" + parent + "/branches";
   // Keep drafts scoped to this chat page, independent of DockKit tab lifetimes.
   const [drafts] = useState(() =>
@@ -89,23 +90,22 @@ export function useSideChats(parent: string, dock: ChatDock) {
       version.current++;
     };
   }, [refresh]);
-  const [following] = useState(() => new Map<string, AbortSignal>());
   useEffect(() => {
-    const running = items.filter((s) => s.state === "running").map((s) => s.id);
-    function update() {
+    if (!parent) return;
+    const update = () => {
       if (!document.hidden) void refresh();
-    }
-    const timer = running.length
-      ? window.setInterval(() => {
-          if (running.some((id) => !following.has(id))) update();
-        }, 4500)
-      : undefined;
+    };
+    const stop = watchClient(host, (ctx) =>
+      watchRuns(ctx, update, (notice) => {
+        if (notice.type === "state" && notice.side) update();
+      }),
+    );
     document.addEventListener("visibilitychange", update);
     return () => {
-      clearInterval(timer);
+      stop();
       document.removeEventListener("visibilitychange", update);
     };
-  }, [items, following, refresh]);
+  }, [parent, host, refresh]);
   const open = (s: SideChat) => dock.open("side", s.title, s.id);
   const create = async (messageId?: string) => {
     if (!parent || busy) return;
@@ -153,23 +153,22 @@ export function useSideChats(parent: string, dock: ChatDock) {
     busy,
     open,
     remove,
-    refresh,
     error,
     drafts,
     admissions,
-    following,
+    host,
   };
 }
 export type Sides = ReturnType<typeof useSideChats>;
 export function SideThread({
   side,
-  sides: { drafts, admissions, refresh, following },
+  sides: { drafts, admissions, host },
   locate,
   onReloadBoard,
   onBoardView,
 }: {
   side: SideChat;
-  sides: Pick<Sides, "drafts" | "admissions" | "refresh" | "following">;
+  sides: Pick<Sides, "drafts" | "admissions" | "host">;
   locate: () => void;
   onReloadBoard: () => void;
   onBoardView: (view: BoardView) => void;
@@ -231,53 +230,41 @@ export function SideThread({
     const detail = await getAiChatSession(id);
     if (!signal.aborted) set(detail.messages.slice(side.inherited));
   }
-  async function follow(run: string, question: string, signal: AbortSignal) {
+  async function follow(job: ChatRun, question: string, signal: AbortSignal) {
+    const run = job.id;
     reconnect(false);
     activity("");
     show({ question, answer: "", id: run });
-    following.set(id, signal);
     const end = await followRun(
-      run,
+      host,
+      job,
       signal,
-      (part) => show((p) => p && { ...p, answer: p.answer + part }),
+      (answer) => show((p) => p && { ...p, answer }),
       (frame) => {
-        if ("record" in frame && frame.record.kind === "tool")
-          activity(
-            frame.record.state === "running"
-              ? (frame.record.toolName ?? "")
-              : "",
-          );
+        const record =
+          "records" in frame
+            ? frame.records.at(-1)
+            : "record" in frame
+              ? frame.record
+              : undefined;
+        if (record?.kind === "tool")
+          activity(record.state === "running" ? (record.toolName ?? "") : "");
       },
       reconnect,
-    ).finally(() => {
-      if (following.get(id) === signal) following.delete(id);
-    });
+    );
     signal.throwIfAborted();
     if (end.type === "partial") {
       const p = end.progress;
       show({ question, answer: p.reply ?? "", id: run });
       fail(p.state === "interrupted" ? "已停止生成" : p.error || "生成失败");
     } else {
-      if (end.type === "done") {
-        const {
-          userMessage,
-          assistantMessage,
-          createdPlanId,
-          createdPlanTagId,
-          boardView,
-        } = end.result;
-        if (createdPlanId || createdPlanTagId) onReloadBoard();
-        if (boardView) onBoardView(boardView);
-        set((messages) =>
-          appendChatTurn(messages, userMessage, assistantMessage),
-        );
-      } else await history(signal);
+      if (end.effects?.createdPlanId || end.effects?.createdPlanTagId)
+        onReloadBoard();
+      if (end.effects?.boardView) onBoardView(end.effects.boardView);
+      await history(signal);
       if (!signal.aborted) show(null);
     }
-    if (!signal.aborted) {
-      await markSeen(run);
-      void refresh();
-    }
+    if (!signal.aborted) await markSeen(run);
   }
   useEffect(() => {
     const controller = new AbortController();
@@ -306,7 +293,7 @@ export function SideThread({
       else if (failure) fail(failure.message);
       if (run && resume) {
         work(true);
-        await follow(run.id, run.content, signal);
+        await follow(run, run.content, signal);
       } else if (
         run &&
         (run.state === "failed" || run.state === "interrupted")
@@ -327,6 +314,16 @@ export function SideThread({
       });
     return () => controller.abort();
   }, [id, retry]);
+  // A second window may start this thread while it is open here.
+  useEffect(() => {
+    if (
+      side.state === "running" &&
+      !busy &&
+      !loading &&
+      !admissions.get(id)?.pending
+    )
+      retryLoad((value) => value + 1);
+  }, [side.state]);
   async function submit() {
     const signal = lifetime.current?.signal;
     const question = draft.trim();
@@ -358,9 +355,8 @@ export function SideThread({
     try {
       const job = await pending;
       accepted(job.id);
-      void refresh();
       signal.throwIfAborted();
-      await follow(job.id, question, signal);
+      await follow(job, question, signal);
     } catch (e) {
       if (!signal.aborted) fail((e as Error).message);
     } finally {

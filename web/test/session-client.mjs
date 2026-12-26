@@ -58,7 +58,11 @@ export async function startClient(f) {
         return client;
       },
     });
-    return { host, sockets };
+    const { followRun } = await vite.ssrLoadModule("/src/chatRuns.ts");
+    const { watchRuns } = await vite.ssrLoadModule(
+      "/src/chatPlugins/observe.ts",
+    );
+    return { host, sockets, followRun, watchRuns };
   } catch (error) {
     await host?.dispose();
     throw error;

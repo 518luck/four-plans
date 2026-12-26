@@ -6,13 +6,14 @@ import {
 } from "@deepseek-ai/dsh-api-gateway";
 import { REMOTE_EVENT_STREAM_ENDPOINT } from "@deepseek-ai/dsh-api-gateway/stream-protocol";
 import type { SessionId } from "@deepseek-ai/dsh-session";
+import type { RunNotice } from "../../../shared/chatRuns";
 import type { Env } from "../http";
 import { cookieToken, hash } from "../auth";
 
 // An idle Agent can be released after a batch. Only a durable deletion
 // removes a conversation from the browser catalog.
 export function installBrowserEvents(ctx: Context) {
-  let remove!: (id: SessionId) => void;
+  let send: ((event: string, ...args: unknown[]) => void) | undefined;
   ctx.effect(() =>
     ctx.typertGateway.registerRemoteEvents(
       (signal) =>
@@ -33,7 +34,7 @@ export function installBrowserEvents(ctx: Context) {
             ctx.on("api-session/error", (id, message) =>
               emit("api-session/error", id, message),
             );
-            remove = (id) => emit("api-session/removed", id);
+            send = emit;
             signal.addEventListener("abort", () => queue.close(), {
               once: true,
             });
@@ -42,7 +43,13 @@ export function installBrowserEvents(ctx: Context) {
       { home: "" },
     ),
   );
-  return (id: SessionId) => remove(id);
+  return {
+    removed: (id: SessionId) => send?.("api-session/removed", id),
+    // Remote Events require lossless JSON. Drop optional undefined fields
+    // and detach the public record before its next in-place progress update.
+    notify: (notice: RunNotice) =>
+      send?.("chat/run", JSON.parse(JSON.stringify(notice))),
+  };
 }
 
 // Preserve the upstream mux's frame validation, stream budgets, cancellation

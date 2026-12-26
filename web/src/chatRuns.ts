@@ -1,31 +1,19 @@
-import type { AiChatMessage, AiChatSendInput } from "../../shared/contracts";
-import { AI_CHAT_SANDBOX_TIMEOUT_MS } from "../../shared/contracts.ts";
+import type { AiChatSendInput } from "../../shared/contracts";
+import {
+  connectionOf,
+  watchReply,
+  watchSession,
+} from "./chatPlugins/observe.ts";
 import type {
   ChatRun,
   ChatProgress,
   QueuedChatMessage,
-  RunEvent,
+  RunEffects,
+  RunSnapshot,
 } from "../../shared/chatRuns";
 import type { TraceFrame } from "../../shared/trajectory";
-import { ApiError, getAiChatSession, request, readChatEvents } from "./api.ts";
+import { ApiError, getAiChatSession, request } from "./api.ts";
 import { originalUpload, type UploadHost } from "./chatDock/upload.ts";
-
-// A successful turn supersedes all older pending proposals in the same D1 batch.
-export function appendChatTurn(
-  messages: AiChatMessage[],
-  userMessage: AiChatMessage,
-  assistantMessage: AiChatMessage,
-): AiChatMessage[] {
-  return [
-    ...messages.map((m): AiChatMessage =>
-      m.proposal?.state === "pending"
-        ? { ...m, proposal: { ...m.proposal, state: "superseded" } }
-        : m,
-    ),
-    userMessage,
-    assistantMessage,
-  ];
-}
 
 const base = "/api/chat/runs";
 export type ChatInput = AiChatSendInput & { requestId: string };
@@ -41,7 +29,6 @@ export function newRequestId() {
 export function chatQueue(session: string) {
   const path = base + "/queue/" + session;
   return {
-    list: () => request<QueuedChatMessage[]>(path),
     add: (input: QueueInput, host: UploadHost) =>
       submitMessage<QueuedChatMessage[]>(
         path,
@@ -160,52 +147,119 @@ async function submitMessage<T>(
   }
 }
 
-type End = Extract<RunEvent, { type: "done" | "saved" | "partial" }>;
+type End =
+  | { type: "saved"; next?: ChatRun; effects?: RunEffects }
+  | { type: "partial"; progress: ChatProgress };
+
+export type TraceUpdate = TraceFrame | NonNullable<RunSnapshot["trace"]>;
+
+// Controller subscriptions carry the reply. Only business state needs a
+// snapshot when attaching to an existing turn or after a connection reset.
 export async function followRun(
-  id: string,
+  host: UploadHost,
+  job: Pick<ChatRun, "id" | "session">,
   signal: AbortSignal,
-  delta: (text: string) => void,
-  trace: (frame: TraceFrame) => void,
+  show: (text: string, live: string) => void,
+  trace: (frame: TraceUpdate) => void,
   reconnect: (value: boolean) => void,
 ): Promise<End> {
-  let cursor = 0;
-  let retries = 0;
-  while (true) {
-    signal.throwIfAborted();
+  const { id, session } = job;
+  const ctx = await host.current;
+  signal.throwIfAborted();
+  const done = Promise.withResolvers<End>();
+  const cleanup: (() => void)[] = [];
+  let request = 0;
+  let pending: TraceFrame[] | undefined;
+  const abort = () => done.reject(signal.reason);
+  async function snapshot(attempt = 0) {
+    const generation = ++request;
+    pending = [];
     try {
-      return await request<End>(
-        base + "/" + id + "/stream?after=" + cursor,
-        { signal, timeoutMs: AI_CHAT_SANDBOX_TIMEOUT_MS + 30000 },
-        async (response) => {
-          reconnect(false);
-          for await (const event of readChatEvents<RunEvent>(response)) {
-            signal.throwIfAborted();
-            switch (event.type) {
-              case "delta":
-                delta(event.text);
-                break;
-              case "trajectory":
-                trace(event);
-                break;
-              case "error":
-                return { type: "partial", progress: await readRun(id) };
-              default:
-                return event;
-            }
-            cursor++;
-            retries = 0;
-          }
-          throw new ApiError("回复连接中断", 502);
-        },
-      );
+      const progress = await requestSnapshot(id, signal);
+      if (generation !== request || signal.aborted) return;
+      if (progress.state !== "running" && !progress.settling) {
+        done.resolve(
+          progress.state === "complete"
+            ? { type: "saved" }
+            : { type: "partial", progress },
+        );
+        return;
+      }
+      if (!ctx?.get("sessions"))
+        throw new Error("会话客户端未连接，请重新打开对话");
+      if (progress.trace) trace(progress.trace);
+      for (const frame of pending)
+        if (frame.seq > (progress.trace?.seq ?? 0)) trace(frame);
+      pending = undefined;
     } catch (error) {
-      signal.throwIfAborted();
-      if (!(error instanceof ApiError)) throw error;
-      if (error.status === 404 || error.status === 409)
-        return { type: "saved" };
-      if (error.status > 0 && error.status < 500) throw error;
-      reconnect(true);
-      await pause(Math.min(500 * 2 ** retries++, 8000), signal);
+      if (generation !== request || signal.aborted) return;
+      if (ctx?.get("sessions") && admissionUncertain(error)) {
+        // A transport reset will request a fresh baseline on the next generation.
+        if (!connectionOf(ctx).generation.getSnapshot()) return;
+        if (attempt < 2) {
+          await pause(400 * 2 ** attempt, signal);
+          if (generation === request && !signal.aborted)
+            return void snapshot(attempt + 1);
+          return;
+        }
+      }
+      done.reject(error);
     }
   }
+  signal.addEventListener("abort", abort, { once: true });
+  try {
+    if (ctx?.get("sessions")) {
+      cleanup.push(
+        ctx.remote.$on("chat/run", (notice) => {
+          if (notice.type === "trajectory" && notice.runId === id) {
+            if (pending) pending.push(notice);
+            else trace(notice);
+          }
+          if (notice.type !== "state" || notice.job.id !== id) return;
+          if (notice.job.state === "complete")
+            done.resolve({
+              type: "saved",
+              next: notice.next,
+              effects: notice.effects,
+            });
+          else if (notice.job.state !== "running") void snapshot();
+        }),
+      );
+      const connection = connectionOf(ctx).generation;
+      cleanup.push(
+        connection.subscribe(() => {
+          const online = !!connection.getSnapshot();
+          reconnect(!online);
+          if (online) void snapshot();
+        }),
+      );
+      cleanup.push(
+        watchSession(ctx, session.id, (binding) => {
+          const unlisten = watchReply(binding, id, show);
+          const state = binding.session;
+          let running = state.getSnapshot().running;
+          const off = state.subscribe(() => {
+            const next = state.getSnapshot();
+            if (next.removed) done.reject(new ApiError("会话已删除", 404));
+            if (running && !next.running) void snapshot();
+            running = next.running;
+          });
+          return () => {
+            off();
+            unlisten();
+          };
+        }),
+      );
+    }
+    void snapshot();
+    return await done.promise;
+  } finally {
+    request++;
+    signal.removeEventListener("abort", abort);
+    for (const off of cleanup) off();
+  }
+}
+
+function requestSnapshot(id: string, signal: AbortSignal) {
+  return request<RunSnapshot>(base + "/" + id + "?trace=1", { signal });
 }

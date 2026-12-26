@@ -35,60 +35,102 @@ test("刷新只保存当前会话标识，不把问题、文件和轨迹写入�
   lastChat("甲", null);
   assert.equal(data.size, 0);
 });
-test("启动回执丢失时重试同一请求 ID；订阅断流只读取未收到的完整帧", async (t) => {
-  const sent = [],
-    urls = [],
-    items = [],
-    states = [];
+test("启动回执丢失时重试同一请求 ID", async (t) => {
+  const sent = [];
   t.mock.method(globalThis, "fetch", async (url, options) => {
-    if (options.method === "POST") {
-      sent.push(JSON.parse(options.body));
-      if (sent.length === 1) throw Error("ack lost");
-      return Response.json(job);
-    }
-    urls.push(url);
-    if (urls.length === 1)
-      return new Response(
-        '{"type":"delta","text":"甲"}\n{"type":"trajectory","seq":1}\n{"type":"del',
-      );
-    return new Response('{"type":"delta","text":"乙"}\n{"type":"saved"}\n');
+    assert.equal(url, "/api/chat/runs");
+    sent.push(JSON.parse(options.body));
+    if (sent.length === 1) throw Error("ack lost");
+    return Response.json(job);
   });
-  const controller = new AbortController();
-  await startRun(input, controller.signal);
-  const result = await followRun(
-    id,
-    controller.signal,
-    (text) => items.push(text),
-    (frame) => items.push(frame.seq),
-    (status) => states.push(status),
-  );
+  assert.deepEqual(await startRun(input, new AbortController().signal), job);
   assert.deepEqual(sent, [input, input]);
-  assert.deepEqual(
-    urls,
-    [0, 2].map((n) => "/api/chat/runs/" + id + "/stream?after=" + n),
-  );
-  assert.deepEqual(items, ["甲", 1, "乙"]);
-  assert.deepEqual(states, [false, true, false]);
-  assert.equal(result.type, "saved");
 });
-test("离开会话只断开订阅，不发送取消，也不继续重连", async (t) => {
+
+function client() {
+  const listeners = new Set();
+  const generation = {
+    getSnapshot: () => ({ id: 1 }),
+    subscribe: () => () => {},
+  };
+  const ctx = {
+    get: (name) => (name === "connection" ? { generation } : ctx.sessions),
+    remote: {
+      $on(name, listener) {
+        assert.equal(name, "chat/run");
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    sessions: {
+      list: { subscribe: () => () => {}, getSnapshot: () => ({ byId: {} }) },
+    },
+  };
+  return {
+    host: { current: Promise.resolve(ctx) },
+    listeners,
+    emit(event) {
+      for (const listener of listeners) listener(event);
+    },
+  };
+}
+
+test("离开会话只释放订阅，不发送取消或继续重试", async (t) => {
   const controller = new AbortController();
-  const calls = t.mock.method(
-    globalThis,
-    "fetch",
-    async () => new Response('{"type":"delta","text":"正文"}\n'),
-  );
+  const { host, listeners } = client();
+  const calls = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.method, undefined);
+    assert.equal(url, "/api/chat/runs/" + id + "?trace=1");
+    controller.abort();
+    return Response.json(job);
+  });
   await assert.rejects(
     followRun(
-      id,
+      host,
+      job,
       controller.signal,
-      () => controller.abort(),
+      () => {},
       () => {},
       () => {},
     ),
     { name: "AbortError" },
   );
   assert.equal(calls.mock.callCount(), 1);
+  assert.equal(listeners.size, 0);
+});
+
+test("重连合并业务轨迹基线与增量，相同序号只展示一次", async (t) => {
+  const { host, emit, listeners } = client();
+  const frames = [];
+  t.mock.method(globalThis, "fetch", async () => {
+    for (const seq of [1, 2, 3])
+      emit({
+        type: "trajectory",
+        runId: id,
+        seq,
+        id: "think",
+        thinkingDelta: "思",
+      });
+    return Response.json({
+      ...job,
+      trace: { seq: 2, records: [{ id: "think", thinking: "思思" }] },
+    });
+  });
+  const end = await followRun(
+    host,
+    job,
+    new AbortController().signal,
+    () => {},
+    (frame) => {
+      frames.push(frame.seq);
+      if (frame.seq === 3)
+        emit({ type: "state", job: { ...job, state: "complete" } });
+    },
+    () => {},
+  );
+  assert.equal(end.type, "saved");
+  assert.deepEqual(frames, [2, 3]);
+  assert.equal(listeners.size, 0);
 });
 
 test("待发消息按会话增删改，手动恢复只接收新任务回执", async (t) => {
@@ -101,14 +143,7 @@ test("待发消息按会话增删改，手动恢复只接收新任务回执", as
   const edited = { ...first, content: "第二问，保留换行\n补充" };
   const next = { ...job, id: requestId };
   const calls = [];
-  const replies = [
-    [],
-    [first],
-    [first, second],
-    [edited, second],
-    [edited],
-    next,
-  ];
+  const replies = [[first], [first, second], [edited, second], [edited], next];
   t.mock.method(globalThis, "fetch", async (url, { method = "GET", body }) => {
     calls.push([method, url, body && JSON.parse(body)]);
     return Response.json(replies.shift());
@@ -118,7 +153,6 @@ test("待发消息按会话增删改，手动恢复只接收新任务回执", as
     content: first.content,
     reasoningEffort: "high",
   };
-  assert.deepEqual(await queue.list(), []);
   assert.deepEqual(await queue.add(message), [first]);
   const another = { requestId: second.id, content: second.content };
   assert.deepEqual(await queue.add(another), [first, second]);
@@ -126,7 +160,6 @@ test("待发消息按会话增删改，手动恢复只接收新任务回执", as
   assert.deepEqual(await queue.remove(second.id), [edited]);
   assert.deepEqual(await queue.resume(), next);
   assert.deepEqual(calls, [
-    ["GET", path, undefined],
     ["POST", path, message],
     ["POST", path, another],
     ["POST", path + "/" + first.id, { content: edited.content }],
@@ -173,17 +206,20 @@ test("收到排队任务回执，恢复时上一轮已保存且下一轮无需�
   const next = { ...job, id: newRequestId() };
   const nextJob = { ...next, content: "第二问", prior: [] };
   const messages = [{ id: job.id, role: "assistant", content: "第一问的回答" }];
-  const done = { type: "done", result: { session: job.session }, next };
+  const { host, emit } = client();
   const calls = [];
   t.mock.method(globalThis, "fetch", async (url, { method = "GET" }) => {
     calls.push([method, url]);
-    if (url.includes("/stream"))
-      return new Response(JSON.stringify(done) + "\n");
+    if (url.includes("?trace=1")) {
+      emit({ type: "state", job: { ...job, state: "complete" }, next });
+      return Response.json(job);
+    }
     if (url.includes("?session=")) return Response.json(nextJob);
     return Response.json({ session: job.session, messages });
   });
   const end = await followRun(
-    job.id,
+    host,
+    job,
     new AbortController().signal,
     () => {},
     () => {},
@@ -195,7 +231,7 @@ test("收到排队任务回执，恢复时上一轮已保存且下一轮无需�
   assert.deepEqual(restored.job, nextJob);
   assert.deepEqual(restored.loaded.messages, messages);
   assert.deepEqual(calls, [
-    ["GET", "/api/chat/runs/" + job.id + "/stream?after=0"],
+    ["GET", "/api/chat/runs/" + job.id + "?trace=1"],
     ["GET", "/api/chat/runs?session=" + job.session.id],
     ["GET", "/api/chat/sessions/" + job.session.id],
   ]);
@@ -340,4 +376,24 @@ test("原件受理结果不明时允许重试，明确拒绝或取消后停止",
     name: "AbortError",
   });
   assert.equal(calls, 3);
+});
+
+test("运行中业务快照短暂断网后重新读取，不重复发送问题", async (t) => {
+  const { host, listeners } = client();
+  const calls = t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.method, undefined);
+    if (calls.mock.callCount() === 0) throw Error("offline");
+    return Response.json({ ...job, state: "complete" });
+  });
+  const end = await followRun(
+    host,
+    job,
+    new AbortController().signal,
+    () => {},
+    () => {},
+    () => {},
+  );
+  assert.equal(end.type, "saved");
+  assert.equal(calls.mock.callCount(), 2);
+  assert.equal(listeners.size, 0);
 });

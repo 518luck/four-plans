@@ -197,7 +197,7 @@
 
 [依赖](../../cloudflare/package.json)固定使用官方 Cordis 4.2.1 和 DSH 0.3.0-rc.4。[Wrangler](../../cloudflare/wrangler.jsonc) 将 rrule 指向同版本的默认导出入口。[pnpm 配置](../../pnpm-workspace.yaml)禁用 Worker 不使用的 koffi 原生构建，并应用十一处 DSH 版本补丁。dsh-llm 从静态 JSON 导入版本，JSONL 句柄通过 release 方法声明写锁类型，避免引入 POSIX 依赖。查询、附件、默认模型、Agent 循环、Pi 供应商适配器、工作区、SQLite 存储和 API Gateway 的补丁见下文。升级时复核随包源码入口、补丁和构建产物。
 
-[会话测试](../../cloudflare/test/chat-sessions.test.mjs)覆盖重启回放、模型去重、分支继承、互斥写入、中断修复、损坏日志、服务级刷新和批量回滚。[后台生成测试](../../cloudflare/test/chat-runs.test.mjs)通过真实 Worker 接口发起模拟供应商请求，检查隔离的 Durable Object 数据库、跨轮恢复、流回放、重复工具 ID、重试、取消、脱敏、失败恢复和会话删除结果。
+[会话测试](../../cloudflare/test/chat-sessions.test.mjs)覆盖重启回放、模型去重、分支继承、互斥写入、中断修复、损坏日志、服务级刷新和批量回滚。[后台生成测试](../../cloudflare/test/chat-runs.test.mjs)通过真实 Worker 接口发起模拟供应商请求，检查隔离的 Durable Object 数据库、跨轮恢复、DSH 订阅和重连、重复工具 ID、重试、取消、脱敏、失败恢复和会话删除结果。
 
 #### DSH 会话查询
 
@@ -270,7 +270,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 [普通聊天页](../../web/src/chatPlugins/ChatPlugins.tsx)按需加载[客户端](../../web/src/chatPlugins/sessionClient.ts)。[前端依赖](../../web/package.json)固定使用 DSH 0.3.0-rc.4。[Vite](../../web/vite.config.ts)将依赖桌面模块加载器的客户端入口指向 npm 包内源码。Cordis 按顺序加载 Connection、TypertRegistry、API Gateway、命令、子代理、上传和会话描述符，再安装上传服务和完整的 Session Controller。聊天发送、取消和附件读写继续走四格计划的接口。
 
-[插件宿主](../../web/src/chatPlugins/host.tsx)在摘要可见且当前 ID 已进入会话列表时调用 `sessions.retain`，最后一个摘要关闭时释放。主对话的后台任务和回复流独立于面板。顶栏和面板通过可选的 `sessionBinding` 读取 `session` 和 `eventSource`，用 `session.getSnapshot().openState` 判断打开结果。切换时释放引用，离开时销毁宿主。只有 D1 历史的会话仍可显示消息和文件，打开时不创建事件日志。
+[普通聊天、侧聊、收件箱和摘要](../../web/src/chatPlugins/observe.ts)共用同一客户端。会话 ID 进入 `session/control` 目录后，每个使用方通过 `sessions.retain` 持有同一会话的绑定，共享一条被动 `session/follow`。使用方退出时释放自己的引用。摘要仅在面板可见时由[插件宿主](../../web/src/chatPlugins/host.tsx)持有。仅在 D1 中存在的历史仍可显示消息和文件，打开时不会创建 DSH 日志。
 
 [聊天路由](../../cloudflare/src/routes/chat.ts)将登录后的 `/api/chat/dsh/api/` 请求交给当前账户的 ChatRuns。[Worker 连接](../../cloudflare/src/chatSessions/browser.ts)仅允许 HTTP 读取 session 的 list、events、page、search、projections、state。同源 WebSocket 通过 `remote.mux` 承载 `$events`、`session/control`、`session/follow`。跟随强制被动读取，避免占用下一轮的写锁。只有持久会话删除才广播移除。退出登录或改密时断开相应订阅，过期后拒绝新流和下行数据，后台任务独立运行。
 
@@ -282,7 +282,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 [分支服务](../../cloudflare/src/chatSessions/branches.ts)在 `/sessions/:id/branches` 列出或创建侧聊。聊天页仅在已写入 D1 的消息旁显示分支入口，正在生成和中断的内容不能作为分支起点。现有路由要求 24 位十六进制会话 ID，且队列处理完毕后释放 Agent。上游 Controller.fork 分配自己的 ID 并保留 Agent，因此宿主用 SessionQuery.observeSession 选择用户事件或完成轮次，调用官方 SessionData.fork，刷新后关闭句柄并登记工作区。D1 批量写入新的子会话和截点以内的文字快照，保留独立 ID，不复制待执行草案或计费数据。旧会话缺少 DSH 事件时使用 D1 文字快照。DO 的 chat_branches 保存父子关系、起点和继承条数，主列表、未读列表排除子会话。D1 和 DO 分别提交，不具备跨库事务。主会话有侧聊时拒绝直接删除。
 
-[侧聊面板](../../web/src/chatDock/SideChat.tsx)使用聊天页内的 DSH SnapshotStore 按子会话 ID 保存草稿。收起、关闭标签或切换会话后重开仍能继续输入。「补充要求」聚焦输入框，只在草稿为空时填入提示语。受理请求和请求 ID 由聊天页管理。切换标签不会中断受理，重开时等待受理结果。同一草稿在受理结果不明时重试复用请求 ID。发送受理后只清除已提交的原文，删除分支成功后清除该分支的草稿。草稿不写入浏览器存储或数据库，聊天页卸载后释放。侧聊订阅随组件卸载释放，后台任务继续。见[面板生命周期测试](../../web/test/chat-plugins.test.mjs)。重开时和主会话共用[恢复判断](../../web/src/chatRuns.ts)，先查询任务再读取历史，已保存的回复不再订阅。侧聊只展示继承记录后的消息。实时订阅期间跳过对应的分支列表轮询，收到完整回复后应用看板视图操作，并与主聊共用追加消息逻辑，将本会话之前待确认的草案标为已失效。主会话从不回读子会话内容。
+[侧聊面板](../../web/src/chatDock/SideChat.tsx)使用聊天页内的 DSH SnapshotStore 按子会话 ID 保存草稿。收起、关闭标签或切换会话后重开仍能继续输入。「补充要求」聚焦输入框，只在草稿为空时填入提示语。受理请求和请求 ID 由聊天页管理。切换标签不会中断受理，重开时等待受理结果。同一草稿在受理结果不明时重试复用请求 ID。发送受理后只清除已提交的原文，删除分支成功后清除该分支的草稿。草稿不写入浏览器存储或数据库，聊天页卸载后释放。侧聊订阅随组件卸载释放，后台任务继续。见[面板生命周期测试](../../web/test/chat-plugins.test.mjs)。重开时和主会话共用[恢复判断](../../web/src/chatRuns.ts)，先查询任务再读取历史，已保存的回复不再订阅。侧聊只展示继承记录后的消息。分支列表在侧聊状态变化、重连和页面重新可见时刷新。收到提交回执后应用看板操作并从 D1 读回消息及草案状态。主会话从不回读子会话内容。
 
 [ChatRuns](../../cloudflare/src/chatRuns.ts)负责唯一请求受理、并发互斥、保活、取消和结果入库。旧的直接发送入口 `/send` 不接受子会话 ID。无附件且关闭个人上下文的侧聊只讨论，不挂载文件、技能、MCP 或业务工具。持久会话通过宿主 Typert Gateway 调用 Session Controller 的 `prompt` 一次，入队前已挂载与主会话相同的[执行逻辑](../../cloudflare/src/agent/loop.ts)。所有侧聊从 D1 读取分支历史及独立摘要，复用主会话的模型预算、压缩、错误恢复、取消和用量统计。显式选模型或历史中有 D1 独有消息都不切换执行链。开始执行后失败不会换入口重试。回归见[并发、取消和分支隔离](../../cloudflare/test/chat-runs.test.mjs)。
 
@@ -298,7 +298,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 **会话列表**　四格计划的 `GET /api/chat/sessions` 返回 `sessions` 和 `nextCursor`。将该响应直接交给 Gateway 客户端会失败。DSH 调用 `api/session/list`，入参在 `payload.args._request`，响应要求 `server-response`、匹配的 `rpcId` 和包含 `value.items` 的成功结果。
 
-**历史与恢复**　连接先收 `$events` 的 ready 帧，再通过 `session/control` 获取投影基线。`session/follow` 快照携带会话头、按序记录、游标、投影的 `asOfSeq` 和生成流的 `revision`。打开后需检查 `openState`，仅等待 `ready` 不能排除错误。模拟重连时控制流重建，仍健康的跟随流继续使用。单独断开跟随流后，客户端重新订阅。[运行进度](../../shared/chatRuns.ts)和[轨迹](../../shared/trajectory.ts)目前按生成任务组织，不能直接提供跨任务连续的会话记录和投影版本。
+**历史与恢复**　连接先收 `$events` 的 ready 帧，再通过 `session/control` 获取投影基线。`session/follow` 快照携带会话头、按序记录、游标、投影的 `asOfSeq` 和生成流的 `revision`。打开后需检查 `openState`，仅等待 `ready` 不能排除错误。模拟重连时控制流重建，仍健康的跟随流继续使用。单独断开跟随流后，客户端重新订阅。跨轮历史和投影版本由 DSH 管理。[业务回执](../../shared/chatRuns.ts)和[轨迹](../../shared/trajectory.ts)按请求 ID 关联。
 
 **Session Controller 服务端**　用 Wrangler 4.147.0 和 workerd 1.20261001.1 验证原版服务端入口，按顺序遇到以下问题。实验未修改上游源码和项目的 Worker 配置。
 
@@ -399,26 +399,27 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 ### 普通聊天的后台任务
 
-[聊天页](../../web/src/AiChatPage.tsx)参考 LibreChat 的后台任务和独立订阅逻辑，使用[任务接口](../../cloudflare/src/chatRuns.ts)和[共享事件类型](../../shared/chatRuns.ts)。[Wrangler](../../cloudflare/wrangler.jsonc) 的 `chat-runs-v1` 迁移创建 SQLite Durable Object，开发和生产均绑定 `CHAT_RUNS`。沿用当前单用户登录校验，所有设备经 Worker 访问同一用户实例。多云对话和看板气泡沿用直接发送。
+[聊天页](../../web/src/AiChatPage.tsx)使用 DSH 会话订阅、[任务接口](../../cloudflare/src/chatRuns.ts)和[共享事件类型](../../shared/chatRuns.ts)。[Wrangler](../../cloudflare/wrangler.jsonc) 的 `chat-runs-v1` 迁移创建 SQLite Durable Object，开发和生产均绑定 `CHAT_RUNS`。沿用当前单用户登录校验，所有设备经 Worker 访问同一用户实例。多云对话和看板气泡沿用直接发送。
 
 1. `POST /api/chat/runs` 使用客户端生成的请求 ID。服务端先校验输入、模型和权限，首轮写入临时标题并返回会话 ID。同一请求重复提交只返回原任务。同一会话已有任务时返回 409，不同会话独立执行。DSH 驱动模型和工具，四格计划保存文件并生成标题，最终标题只替换未被重命名的临时标题。[保存回复](../../cloudflare/src/aiChat.ts)时分别核对角色、供应商和模型组合、个人上下文开关，保留生成期间已修改的会话设置。
 2. [客户端](../../web/src/chatRuns.ts)在当前标签页按用户名记住请求 ID，受理后替换为会话 ID。刷新时先查询任务再读 D1 历史，按回复 ID 去重。切换会话、关页、断网只断开订阅。服务端通过 `waitUntil` 持有生成过程，包括模型与沙盒调用。
-3. `GET /api/chat/runs/:id/stream?after=N` 回放第 N 个完整 NDJSON 事件以后的内容，然后继续实时推送。多个窗口独立订阅；断流按已处理事件数退避重连。回到对话时重建当前轮正文、思考、工具状态与耗时。已提交的任务直接从历史加载。前端按会话切换次序和当前请求丢弃迟到响应。
-4. [侧栏](../../web/src/useChatRuns.ts)从 `GET /api/chat/runs` 获取每个会话最新的运行中或未读任务。页面可见时有任务每 3 秒检查，空闲每 15 秒检查，重新可见和恢复联网时立即检查。未确认受理时按请求 ID 匹配任务，首轮还没有会话 ID 也可恢复。手动重试和轮询接回首轮时，拿到会话 ID 后将用户在等待期间修改的选项保存到原会话。先读回结果或接续订阅，看见结果后再用 `POST /api/chat/runs/:id/seen` 标记该轮及之前的结果已读。
-5. 只有用户主动停止才 `DELETE /api/chat/runs/:id`，先写入 D1 取消标记再终止生成。运行中的会话禁止删除，删除空闲会话会清理任务与快照。进行中事件仅保留在内存中，收到事件时每隔约 3 秒、工具状态变化及最后一位订阅者离开时保存快照。快照包括问题、已收正文、公开思考和工具摘要，不含附件原文和原始工具参数。成功后清除快照；实例重启时核对 D1 回复 ID，未提交的任务保留最近快照并标为中断，不自动重跑工具。
+3. [会话订阅](../../web/src/chatPlugins/observe.ts)从 `session/control` 获取会话和运行状态，从 `session/follow` 读取历史与实时正文。按 `user/message` 的 ID 或侧聊的 `source.rpcId` 选中当前请求。模型消息落盘时用正式文本替换实时片段。切换会话时释放引用，重连由官方客户端恢复。普通聊天和侧聊不再维护独立的 NDJSON 回放接口或字节缓存。
+4. 同一网关的 `$events` 转发 `chat/run` 业务事件，包括轨迹、任务受理与提交结果、下一轮回执、看板操作和已读通知。开始跟随、连接恢复或运行转为空闲时，[客户端](../../web/src/chatRuns.ts)按需读 `GET /api/chat/runs/:id?trace=1`，按序号合并快照与接收中的轨迹增量。DSH 空闲不代表 D1 提交成功。完成后按消息 ID 从 D1 读回正式回复、文件和草案状态。
+5. [侧栏](../../web/src/useChatRuns.ts)初次打开、重新可见、联网和会话删除时用 `GET /api/chat/runs` 对齐运行中或未读的任务。平时按事件更新，无定时轮询。首轮受理回执未知时仍按原请求 ID 查找，会话确认后保留用户在等待期间修改的选项。看见结果后用 `POST /api/chat/runs/:id/seen` 标记该轮及之前的结果已读。
+6. 只有主动停止才 `DELETE /api/chat/runs/:id`，先写入 D1 取消标记再终止生成。运行中禁止删除会话，删除空闲会话时清理任务与快照。Durable Object 的 `runs` 表保留请求幂等、会话摘要、任务状态和未读标记。运行时复用[轨迹采集器](../../cloudflare/src/chatTrajectory.ts)的记录，收到事件时约每 3 秒及工具状态变化时保存中断快照，包含问题、已收正文、公开思考和工具摘要。成功后清空快照。实例重建时核对 D1 回复 ID，未提交的任务保留最近快照并标为中断，不自动重跑工具。
 
 **普通聊天的排队追问**
 
-- [队列接口](../../cloudflare/src/chatSessions/queue.ts)使用 DSH 的 `inbox.nextTurn` 作为唯一待发记录。`GET /api/chat/runs/queue/:session` 读取活动收件箱或持久化投影，`POST` 用请求 ID 追加文字、附件和可选的思考强度。允许只发附件。对 `/:id` 使用 `POST` 只替换文字块，`DELETE` 移除整条消息。普通发送接口维持同会话互斥。
+- [队列接口](../../cloudflare/src/chatSessions/queue.ts)使用 DSH 的 `inbox.nextTurn` 作为唯一待发记录。[输入框](../../web/src/ChatQueue.tsx)订阅 Inbox 的 `next-turn` 投影，按目标会话过滤，使用[共享转换](../../shared/chatRuns.ts)展示文字和文件名。`POST /api/chat/runs/queue/:session` 用请求 ID 追加文字、附件和可选的思考强度。允许只发附件。对 `/:id` 使用 `POST` 只替换文字块，`DELETE` 移除整条消息。普通发送接口维持同会话互斥。
 - 排队复用[普通上传](#dsh-附件和上传)的清单、原件流和大小限制。DSH 在同一条待发消息内保存文件和图片引用，四格计划按附件记录路径、页数等清单信息和是否有原件。队列列表只返回 ID、正文和文件名。准备下一轮时按引用读取提取文本和图片，原件复用上传时的引用。待发项的引用在 `user/message` 写入时转交会话，移除待发项或删除会话时释放。
-- DSH AgentLoop 管理连续轮次，按顺序消费待发消息。业务订阅每轮独立提交，提交失败时阻止后续模型请求。`done.next` 带回新任务回执，网页沿用任务恢复和流订阅，保留正在输入的草稿。
+- DSH AgentLoop 管理连续轮次，按顺序消费待发消息。业务订阅每轮独立提交，提交失败时阻止后续模型请求。`chat/run` 状态事件的 `next` 带回新任务回执，网页按新请求 ID 继续跟随，保留正在输入的草稿。
 - 停止或失败后保留剩余队列，`POST /api/chat/runs/queue/:session/resume` 从队首继续。DSH 0.3.0-rc.4 没有单独的唤醒接口，只有手动继续时才同步取出队尾并用 `followup` 放回原位唤醒 Agent。正常连续生成不会重复入队。验证时在一轮生成中连续追问、编辑和删除，刷新后确认队列仍在。覆盖连续三轮共用 Agent、生成时切换模型、D1 提交失败后暂停和继续、上传中上一轮完成、停止后重启并继续发送图文、原件下载、共用附件移除、无人订阅时的逐轮回复和切换会话时的隔离。
 
-页面隐藏时[侧栏轮询](../../web/src/useChatRuns.ts)暂停。当前[本地 workerd 的清理逻辑](https://github.com/cloudflare/workerd/blob/v1.20261001.1/src/workerd/server/server.c%2B%2B#L1506-L1535)可能回收超过 70 秒没有客户端访问的对象，即使生成仍在进行。[本地配置](../../cloudflare/wrangler.jsonc)启用 `LOCAL_CHAT_KEEPALIVE`，同一对象的任务共用一个 [Alarm](https://developers.cloudflare.com/durable-objects/api/alarms/)。首个任务受理时安排，仍有任务时每 45 秒续约，最后一个任务结束时撤销。Alarm 不发起模型或工具调用。生产环境关闭该选项，沿用 `waitUntil`。
+当前[本地 workerd 的清理逻辑](https://github.com/cloudflare/workerd/blob/v1.20261001.1/src/workerd/server/server.c%2B%2B#L1506-L1535)可能回收超过 70 秒没有客户端访问的对象，即使生成仍在进行。[本地配置](../../cloudflare/wrangler.jsonc)启用 `LOCAL_CHAT_KEEPALIVE`，同一对象的任务共用一个 [Alarm](https://developers.cloudflare.com/durable-objects/api/alarms/)。首个任务受理时安排，仍有任务时每 45 秒续约，最后一个任务结束时撤销。Alarm 不发起模型或工具调用。生产环境关闭该选项，沿用 `waitUntil`。
 
-[订阅测试](../../web/test/chat-recovery.test.mjs)覆盖回执丢失、断流和离开。[任务测试](../../cloudflare/test/chat-runs.test.mjs)覆盖并发、重放、取消、权限、中断恢复和沙盒文件交付。运行 `pnpm --dir cloudflare run pretest` 后执行 `TEST_CHAT_IDLE=1 node --test cloudflare/test/chat-runs.test.mjs`，让模拟沙盒在无订阅、无轮询的情况下等待 150 秒，检查另一轮结束后原任务仍可完成且只执行一次。浏览器验证首轮刷新、两个会话交替生成、未读状态、多窗口订阅、切换标签页、关闭后回到历史、停止后刷新及续聊。模拟回执丢失后修改设置、停止上传和结果读取失败，核对请求 ID、模型调用次数与开关状态。在另一标签页读完失败任务后，从原页摘要定位到新轨迹，核对原页刚生成的回复仍排在新轨迹之前。编辑 Excel 时让侧聊返回计划总览，检查保存后重开的值、保存失败后的修改和取消后的跳转。
+[订阅测试](../../web/test/chat-recovery.test.mjs)覆盖回执丢失、断流和离开。[任务测试](../../cloudflare/test/chat-runs.test.mjs)覆盖双窗口同步、断线恢复、连续回复、取消、权限、中断恢复和沙盒文件交付。运行 `pnpm --dir cloudflare run pretest` 后执行 `TEST_CHAT_IDLE=1 node --test cloudflare/test/chat-runs.test.mjs`，让模拟沙盒在无订阅、无轮询的情况下等待 150 秒，检查另一轮结束后原任务仍可完成且只执行一次。浏览器验证首轮刷新、两个会话交替生成、未读状态、多窗口订阅、切换标签页、关闭后回到历史、停止后刷新及续聊。模拟回执丢失后修改设置、停止上传和结果读取失败，核对请求 ID、模型调用次数与开关状态。在另一标签页读完失败任务后，从原页摘要定位到新轨迹，核对原页刚生成的回复仍排在新轨迹之前。编辑 Excel 时让侧聊返回计划总览，检查保存后重开的值、保存失败后的修改和取消后的跳转。
 
-普通聊天、多云对话和看板气泡均请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
+普通聊天和侧聊使用 DSH 会话事件。多云对话和看板气泡通过直接发送接口请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
 
 普通聊天和多云对话发送失败时，当前消息列表保留本轮问题、附件和已收到的正文。[回复组件](../../web/src/ChatToolSummary.tsx)把失败原因接在最后一组思考和工具的末尾。收起分组时原因仍可见。若最后是正文，原因显示在正文下方。没有步骤或正文时直接显示原因。提示不展示原始工具参数。当前失败回复下方只显示重试图标。普通聊天的[任务提交](../../web/src/chatRuns.ts)统一校验消息和[原件上传](../../web/src/chatDock/upload.ts)回执中的请求 ID、会话 ID 和任务状态。断网、服务端错误、无效的 2xx 回执或原件上传连续 30 秒没有进度时，最多用同一请求自动重试两次。上传字节数增加时重新计时。明确拒绝和主动停止等待不自动重试。拿到回执前，「停止等待」只中止本地等待，服务端可能已收到请求。受理不明时在当前页手动重试沿用原请求 ID、问题和附件。若已受理，接回原任务，保留当前会话设置。若尚未受理，使用当前设置提交。已受理后读取结果失败，重试只重新读取会话和任务，不再次提交问题。已确认生成失败后重试使用新 ID。原问题下方的铅笔图标可恢复草稿。已有新输入时禁用这两个操作。普通聊天可从顶部「轨迹」查看调用。已受理的失败或停止记录保留在任务快照中，续聊后仍可查看，不写入下轮模型上下文。刷新或切换后，带附件的问题需先编辑并重新添加附件才能发送。多云对话只在当前页面保留失败内容，主动停止恢复草稿。
 

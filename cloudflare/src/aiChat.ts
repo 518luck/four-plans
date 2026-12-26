@@ -319,6 +319,7 @@ export async function sendAiChatMessage(
             settings: Awaited<ReturnType<typeof loadMascotSettings>>;
             providers: StoredLlmProvider[];
             discussionOnly: boolean;
+            trace: TraceRun;
           },
         ) => Promise<ChatTurn | undefined>;
       }
@@ -460,6 +461,7 @@ export async function sendAiChatMessage(
       settings,
       providers,
       discussionOnly,
+      trace: trace!.run,
     };
     if (current) turn = await start({ ...current, providerId, model }, input);
     else {

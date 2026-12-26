@@ -131,7 +131,6 @@ import type { BoopFaceUpdate } from "./interactions";
 import { useChatDictation } from "./useChatDictation";
 import {
   admissionUncertain,
-  appendChatTurn,
   followRun,
   lastChat,
   newRequestId,
@@ -514,7 +513,8 @@ export default function AiChatPage({
   }, [section]);
   const { roles, roleLoadError } = config;
   const chatHistory = useChatHistory("chat", onUnauthorized);
-  const jobs = useChatRuns(onUnauthorized);
+  const uploadHost = useRef<UploadHost["current"]>(null);
+  const jobs = useChatRuns(onUnauthorized, uploadHost, section === "chat");
   const [mascotConversation, setMascotConversation] =
     useState<MascotConversation>();
   const [mascotLoadError, setMascotLoadError] = useState("");
@@ -599,6 +599,7 @@ export default function AiChatPage({
     section === "chat" && currentId === session?.id ? currentId : undefined;
   const queue = useChatQueue(
     pluginSession,
+    uploadHost,
     pending?.admitted ? pending.id : undefined,
     jobs.update,
     report,
@@ -621,7 +622,6 @@ export default function AiChatPage({
   const messages =
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
-  const uploadHost = useRef<UploadHost["current"]>(null);
   const [chatToolbar, setChatToolbar] = useState<HTMLElement | null>(null);
   const dock = useDock(session?.id ?? "");
   const chatFiles = useChatFiles(
@@ -657,6 +657,7 @@ export default function AiChatPage({
   const sides = useSideChats(
     section === "chat" ? (session?.id ?? "") : "",
     dock,
+    uploadHost,
   );
   const explicitBinding =
     session || (newOptions.providerId ? newOptions : null);
@@ -911,7 +912,7 @@ export default function AiChatPage({
   }
 
   // Before a first receipt there is no session ID to PATCH. Persist the
-  // user's local choices when this particular turn is found by retry or poll.
+  // user's local choices when this particular turn is found by retry or subscription.
   function saveFirstOptions(jobId: string, saved: AiChatSessionSummary) {
     const { detail, failed, options } = conversations.chat;
     if (detail || failed?.id !== jobId || !failed.recovery) return;
@@ -1056,7 +1057,7 @@ export default function AiChatPage({
     };
     if (enqueue) {
       setError("");
-      if (await queue.add(message, uploadHost)) {
+      if (await queue.add(message)) {
         patchConversation({ draft: "", files: [], notice: "" }, "chat");
         textarea.current?.focus({ preventScroll: true });
       }
@@ -1079,24 +1080,13 @@ export default function AiChatPage({
       return;
     if (/^[a-f0-9]{24}$/.test(id)) return openSession(id);
     if (!/^[a-f0-9]{32}$/.test(id)) return;
-    // A refresh may race the start acknowledgement. Look up the request only.
-    for (
-      let attempt = 0;
-      attempt < 5 &&
-      selection.current === initialSelection &&
-      !sendRequest.current;
-      attempt++
-    ) {
-      try {
-        const job = await readRun(id);
-        if (selection.current === initialSelection && !sendRequest.current)
-          await openSession(job.session.id);
-        return;
-      } catch (cause) {
-        if (!(cause instanceof ApiError) || cause.status !== 404)
-          return report(cause);
-        await new Promise((resolve) => setTimeout(resolve, 500));
-      }
+    // If admission is still pending, its receipt will reach syncSelected.
+    try {
+      const job = await readRun(id);
+      if (selection.current === initialSelection && !sendRequest.current)
+        await openSession(job.session.id);
+    } catch (cause) {
+      if (!(cause instanceof ApiError) || cause.status !== 404) report(cause);
     }
   });
   useEffect(() => {
@@ -1111,11 +1101,15 @@ export default function AiChatPage({
 
   // A different tab can start or complete the selected conversation.
   const syncSelected = useEffectEvent(() => {
+    const requestId = failed?.recovery
+      ? failed.id
+      : !session && lastChat(username);
     const job = jobs.runs.find((run) =>
-      failed?.recovery ? run.id === failed.id : run.session.id === session?.id,
+      requestId ? run.id === requestId : run.session.id === session?.id,
     );
     if (
       !job ||
+      (job.state === "running" && failed?.recovery?.kind === "restore") ||
       section !== "chat" ||
       document.hidden ||
       busy ||
@@ -1134,7 +1128,7 @@ export default function AiChatPage({
   });
   useEffect(() => {
     syncSelected();
-  }, [jobs.runs, section, queue.saving]);
+  }, [jobs.runs, section, !!pendingSend, queue.saving]);
 
   function failedRun(job: RunProgress, files: ChatFile[]): FailedTurn {
     const needsFiles = job.hadFiles && !files.length;
@@ -1207,7 +1201,6 @@ export default function AiChatPage({
     });
     let admittedId = resume?.job.session.id;
     try {
-      let result;
       if (space === "chat") {
         const job =
           resume?.job ??
@@ -1234,13 +1227,15 @@ export default function AiChatPage({
           );
         }
         const end = await followRun(
-          job.id,
+          uploadHost,
+          job,
           signal,
-          (text) => {
-            reply.append(text);
-            stream.append(text);
+          (text, live) => {
+            reply.replace(text);
+            if (live) stream.liveText(live);
           },
-          stream.receive,
+          (frame) =>
+            "records" in frame ? stream.restore(frame) : stream.receive(frame),
           (reconnecting) =>
             setPendingSend((p) =>
               p?.id === job.id ? { ...p, reconnecting } : p,
@@ -1259,53 +1254,36 @@ export default function AiChatPage({
           if (!document.hidden && visibleChat.current) void jobs.seen(job.id);
           return;
         }
-        if (end.type === "saved") {
-          const loaded = await getAiChatSession(sid);
-          if (sendRequest.current !== request) return;
-          if (!loaded.messages.some((item) => item.id === job.id))
-            throw new ApiError("未找到这轮回复，请重新打开对话查看", 404);
-          stream.finish(job.id, "complete");
-          applySession(loaded.session);
-          patchConversation({ detail: loaded }, "chat");
-          if (!document.hidden && visibleChat.current) void jobs.seen(job.id);
-          return;
-        }
-        result = end.result;
         if (end.next) jobs.update(end.next);
+        if (end.effects?.createdPlanId || end.effects?.createdPlanTagId)
+          onReloadBoard();
+        if (end.effects?.boardView) requestBoardView(end.effects.boardView);
+        const loaded = await getAiChatSession(sid);
+        if (sendRequest.current !== request) return;
+        if (!loaded.messages.some((item) => item.id === job.id))
+          throw new ApiError("未找到这轮回复，请重新打开对话查看", 404);
+        stream.finish(job.id, "complete");
+        applySession(loaded.session);
+        patchConversation({ detail: loaded }, "chat");
         if (!document.hidden && visibleChat.current) void jobs.seen(job.id);
-      } else result = await sendAiChatMessage(input, signal, reply.append);
+        onMascotChange({ waiting: false, action: "affirm" });
+        return;
+      }
+      const result = await sendAiChatMessage(input, signal, reply.append);
       if (sendRequest.current !== request) return;
       if (result.createdPlanId || result.createdPlanTagId) onReloadBoard();
       if (result.boardView) requestBoardView(result.boardView);
       stream.finish(request.id, "complete");
-      const nextMessages = appendChatTurn(
-        previous,
-        result.userMessage,
-        result.assistantMessage,
-      );
-      if (space === "chat") {
-        applySession(result.session);
-        patchConversation(
-          {
-            detail: {
-              session: result.session,
-              messages: nextMessages,
-            },
-          },
-          "chat",
-        );
-      } else {
-        // Keep the completed turn visible while the daily conversation refreshes.
-        const date = beijingDate(new Date(result.userMessage.createdAt));
-        setMascotConversation({
-          date,
-          persona: result.session.persona,
-          messages:
-            mascotConversation?.date === date
-              ? nextMessages
-              : [result.userMessage, result.assistantMessage],
-        });
-      }
+      // Keep the completed turn visible while the daily conversation refreshes.
+      const date = beijingDate(new Date(result.userMessage.createdAt));
+      setMascotConversation({
+        date,
+        persona: result.session.persona,
+        messages:
+          mascotConversation?.date === date
+            ? [...previous, result.userMessage, result.assistantMessage]
+            : [result.userMessage, result.assistantMessage],
+      });
       onMascotChange({ waiting: false, action: "affirm" });
     } catch (cause) {
       if (sendRequest.current !== request) return;
@@ -2432,7 +2410,7 @@ export default function AiChatPage({
             </form>
           </div>
         </div>
-        {section === "chat" && (
+        {(section === "chat" || pendingSend?.space === "chat") && (
           <ChatPlugins
             uploadHost={uploadHost}
             sessionId={pluginSession}

@@ -9,7 +9,6 @@ import { prepareTurn, type ChatTurn } from "./chatSessions/turn";
 import { runSession, type ExecuteTurn } from "./chatSessions/business";
 import { createSessionHost, type OpenSession } from "./chatSessions/host";
 import {
-  queueItems,
   queuedFiles,
   queuedInput,
   readQueue,
@@ -27,100 +26,64 @@ import {
 } from "./aiChat";
 import { input, cookieToken } from "./auth";
 import { apiError, type Env } from "./http";
-import { bad, HttpError } from "./domain";
+import { HttpError } from "./domain";
 import { chatUpload, type ChatUpload } from "./chatSessions/originals";
 import {
   replyThinking,
   replyToolCalls,
-  type TraceRecord,
+  type TraceRun,
 } from "../../shared/trajectory";
-import type { ChatProgress, ChatRun, RunEvent } from "../../shared/chatRuns";
+import {
+  queueItems,
+  type ChatProgress,
+  type ChatRun,
+  type RunEffects,
+} from "../../shared/chatRuns";
 
-type Stored = { info: string; partial: string; unread: number };
-const encoder = new TextEncoder();
-const line = (event: RunEvent) => encoder.encode(JSON.stringify(event) + "\n");
-const ndjson = { "Content-Type": "application/x-ndjson" };
+type Stored = Pick<ChatRun, "id" | "state"> & {
+  info: string;
+  partial: string;
+  unread: number;
+};
 const empty = () => new Response(null, { status: 204 });
 const missing = () => new HttpError(404, "生成任务不存在", "not_found");
 
-// The cursor counts whole frames, including text deltas. Replaying the prefix
-// and registering a listener are synchronous, so no event can fall in between.
-class LiveReply {
-  events: Uint8Array[] = [];
+// Keep only the running business operation. The existing trajectory owns
+// its records. The Session Controller owns transient text and replay.
+class ActiveRun {
   queueWrites = new Set<Promise<unknown>>();
-  listeners = new Set<ReadableStreamDefaultController<Uint8Array>>();
-  records = new Map<string, TraceRecord>();
-  text = "";
   lastSaved = 0;
-
+  seq = 0;
   constructor(
     public controller: AbortController,
     public info: ChatRun,
     private content: string,
     private hadFiles: boolean,
+    public trace: TraceRun,
   ) {}
 
   partial() {
-    const trace = { records: [...this.records.values()] };
     return {
       content: this.content,
       hadFiles: this.hadFiles,
-      reply: this.text.trim(),
-      thinking: replyThinking(trace, true),
-      toolCalls: replyToolCalls(trace),
+      reply: this.trace.records
+        .filter((r) => r.kind === "message")
+        .map((r) => r.text)
+        .join("")
+        .trim(),
+      thinking: replyThinking(this.trace, true),
+      toolCalls: replyToolCalls(this.trace),
     };
-  }
-
-  publish(event: RunEvent) {
-    if (event.type === "delta") this.text += event.text;
-    if (event.type === "trajectory") {
-      if ("record" in event)
-        this.records.set(event.record.id, { ...event.record });
-      else {
-        const record = this.records.get(event.id);
-        if (record)
-          record.thinking = (record.thinking ?? "") + event.thinkingDelta;
-      }
-    }
-    const frame = line(event);
-    this.events.push(frame);
-    for (const listener of this.listeners) {
-      try {
-        listener.enqueue(frame);
-      } catch {
-        this.listeners.delete(listener);
-      }
-    }
-  }
-
-  subscribe(after: number, signal: AbortSignal, checkpoint: () => void) {
-    if (!Number.isSafeInteger(after) || after < 0 || after > this.events.length)
-      bad("无效的回复位置");
-    let listener: ReadableStreamDefaultController<Uint8Array>;
-    const leave = () => {
-      if (this.listeners.delete(listener) && !this.listeners.size) checkpoint();
-    };
-    const stream = new ReadableStream<Uint8Array>({
-      start: (controller) => {
-        listener = controller;
-        for (let i = after; i < this.events.length; i++)
-          controller.enqueue(this.events[i]);
-        this.listeners.add(controller);
-        signal.addEventListener("abort", leave, { once: true });
-      },
-      cancel: leave,
-    });
-    return new Response(stream, { headers: ndjson });
-  }
-
-  close() {
-    for (const listener of this.listeners) listener.close();
-    this.listeners.clear();
   }
 }
 
 function readInfo(row: Stored): ChatRun {
-  return { ...JSON.parse(row.info), unread: !!row.unread };
+  return {
+    ...JSON.parse(row.info),
+    id: row.id,
+    state: row.state,
+    unread: !!row.unread,
+  };
 }
 function readProgress(row: Stored): ChatProgress {
   const info = readInfo(row);
@@ -161,7 +124,7 @@ export class ChatRuns {
   private branches: Branches;
   private forking = new Set<string>();
   private browsers = new Map<WebSocket, string>();
-  private live = new Map<string, LiveReply>();
+  private live = new Map<string, ActiveRun>();
   private starting = new Map<string, Promise<ChatRun>>();
   private busy = new Set<string>();
 
@@ -217,7 +180,7 @@ export class ChatRuns {
       info.id,
       info.session.id,
       info.state,
-      JSON.stringify(info),
+      JSON.stringify({ session: info.session, startedAt: info.startedAt }),
       JSON.stringify(partial),
       info.state === "running" ? 0 : 1,
     );
@@ -385,7 +348,7 @@ export class ChatRuns {
     const sessionId = session.id;
     const controller = new AbortController();
     const startedAt = Date.now();
-    let live: LiveReply | undefined;
+    let live: ActiveRun | undefined;
     let turn: ChatTurn | undefined;
     const checkpoint = () => {
       if (live && live.info.state === "running") {
@@ -393,22 +356,19 @@ export class ChatRuns {
         live.lastSaved = Date.now();
       }
     };
-    const publish = (event: RunEvent) => {
+    const side = !!sessionId && this.branches.child(sessionId);
+    let notify:
+      Awaited<ReturnType<typeof createSessionHost>>["notify"] | undefined;
+    const finish = (next?: ChatRun, effects?: RunEffects) => {
       if (!live) return;
-      live.publish(event);
-      if (
-        Date.now() - live.lastSaved > 3000 ||
-        (event.type === "trajectory" &&
-          "record" in event &&
-          event.record.kind === "tool")
-      )
-        checkpoint();
-    };
-    const finish = (event: RunEvent) => {
-      if (!live) return;
-      live.publish(event);
       this.live.delete(id);
-      live.close();
+      notify?.({
+        type: "state",
+        job: { ...live.info, unread: true },
+        side,
+        next,
+        effects,
+      });
       if (this.env.LOCAL_CHAT_KEEPALIVE && !this.live.size)
         this.ctx.waitUntil(this.ctx.storage.deleteAlarm());
     };
@@ -424,10 +384,18 @@ export class ChatRuns {
         queuedFiles: queued?.queuedFiles
           ? this.sessions().then(({ ctx }) => queuedFiles(ctx, queued))
           : undefined,
-        side: !!sessionId && this.branches.child(sessionId),
+        side,
         onStart: async (
           summary,
-          { content, prompt, files, settings, providers, discussionOnly },
+          {
+            content,
+            prompt,
+            files,
+            settings,
+            providers,
+            discussionOnly,
+            trace,
+          },
         ) => {
           const info: ChatRun = {
             id,
@@ -439,11 +407,18 @@ export class ChatRuns {
           session.id = summary.id;
           this.busy.add(summary.id);
           const admit = () => {
-            live = new LiveReply(controller, info, content, !!files.length);
+            live = new ActiveRun(
+              controller,
+              info,
+              content,
+              !!files.length,
+              trace,
+            );
             this.live.set(id, live);
             if (this.env.LOCAL_CHAT_KEEPALIVE && this.live.size === 1)
               this.ctx.waitUntil(this.alarm());
             checkpoint();
+            notify?.({ type: "state", job: { ...info }, side });
             admission?.resolve({ ...info });
           };
           if (upload?.streams)
@@ -452,6 +427,7 @@ export class ChatRuns {
             });
           try {
             const host = await this.sessions();
+            notify = host.notify;
             await host.refreshProviders(
               providers,
               [...this.live.values()]
@@ -483,8 +459,19 @@ export class ChatRuns {
         },
       },
       controller.signal,
-      (text) => publish({ type: "delta", text }),
-      publish,
+      () => {
+        if (live && Date.now() - live.lastSaved > 3000) checkpoint();
+      },
+      (frame) => {
+        if (!live) return;
+        live.seq = frame.seq;
+        notify?.(frame);
+        if (
+          Date.now() - live.lastSaved > 3000 ||
+          ("record" in frame && frame.record.kind === "tool")
+        )
+          checkpoint();
+      },
     )
       .then(
         (result) => {
@@ -494,25 +481,27 @@ export class ChatRuns {
           this.save(live.info, {});
           return {
             ok: true,
-            publish: (next?: ChatRun) => finish({ type: "done", result, next }),
+            publish: (next?: ChatRun) => {
+              const { createdPlanId, createdPlanTagId, boardView } = result;
+              finish(next, { createdPlanId, createdPlanTagId, boardView });
+            },
           };
         },
         (cause) => {
           const error = apiError(cause);
           if (live) {
             live.info.state = error.status === 499 ? "interrupted" : "failed";
-            this.save(live.info, { ...live.partial(), error: error.message });
+            this.save(live.info, {
+              ...live.partial(),
+              error: error.message,
+              status: error.status,
+            });
           }
           return {
             ok: false,
             publish: () => {
               admission?.reject(error);
-              finish({
-                type: "error",
-                status: error.status,
-                error: error.message,
-                code: error.code,
-              });
+              finish();
             },
           };
         },
@@ -528,20 +517,16 @@ export class ChatRuns {
     const { method } = request;
     if (this.branches.child(session)) throw missing();
     const resume = method === "POST" && item === "resume";
-    const list = method === "GET" && !item;
-    if (!list && method !== "POST" && !(method === "DELETE" && item))
-      throw missing();
+    if (method !== "POST" && !(method === "DELETE" && item)) throw missing();
     const row = this.latestRun(session);
-    if (!row && list) return [];
     if (!row) throw missing();
     const latest = readInfo(row);
     const host = await this.sessions();
-    if (list || resume) {
+    if (resume) {
       // Admission precedes the first step, when DSH claims the selected input.
       const messages = (await readQueue(host.ctx, session)).filter(
         (m) => m.id !== latest.id,
       );
-      if (list) return queueItems(messages, session);
       const next = messages[0] && queuedInput(messages[0], session);
       if (!next) throw missing();
       return this.launch(next, cookieToken(request));
@@ -728,47 +713,39 @@ export class ChatRuns {
         }
         const rows = this.sql
           .exec<Stored>(
-            `SELECT info,unread FROM runs WHERE rowid IN (
+            `SELECT id,state,info,unread FROM runs WHERE rowid IN (
           SELECT MAX(rowid) FROM runs WHERE (state='running' OR unread=1) AND session NOT IN (SELECT id FROM chat_branches) GROUP BY session
         ) ORDER BY rowid DESC`,
           )
           .toArray();
         return Response.json(rows.map(readInfo));
       }
-      const match = /^runs\/([a-f0-9]{32})(?:\/(stream|seen))?$/.exec(path);
+      const match = /^runs\/([a-f0-9]{32})(?:\/(seen))?$/.exec(path);
       if (!match) throw missing();
       const [, id, action] = match;
       const row = this.row(id);
       if (!row) throw missing();
       const job = this.live.get(id);
-      if (method === "GET" && !action) return Response.json(readProgress(row));
+      if (method === "GET" && !action) {
+        const progress = readProgress(row);
+        if (!job) return Response.json(progress);
+        return Response.json({
+          ...progress,
+          ...job.partial(),
+          settling: progress.state !== "running",
+          ...(url.searchParams.has("trace") && {
+            trace: { seq: job.seq, records: job.trace.records },
+          }),
+        });
+      }
       if (action === "seen" && method === "POST") {
         this.sql.exec(
           "UPDATE runs SET unread=0 WHERE session=? AND rowid <= (SELECT rowid FROM runs WHERE id=?) AND state!='running'",
           readInfo(row).session.id,
           id,
         );
+        (await this.host)?.notify({ type: "seen", id });
         return empty();
-      }
-      if (action === "stream" && method === "GET") {
-        if (job)
-          return job.subscribe(
-            Number(url.searchParams.get("after")),
-            request.signal,
-            () => {
-              if (job.info.state === "running")
-                this.save(job.info, job.partial());
-            },
-          );
-        const info = readInfo(row);
-        return new Response(
-          line(
-            info.state === "complete"
-              ? { type: "saved" }
-              : { type: "partial", progress: readProgress(row) },
-          ),
-          { headers: ndjson },
-        );
       }
       if (!action && method === "DELETE") {
         if (readInfo(row).state === "complete")

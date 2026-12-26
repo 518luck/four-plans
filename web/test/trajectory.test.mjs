@@ -253,7 +253,7 @@ test("思考单独起止，工具执行和后续正文不延长上一段耗时",
     { ...next, active: true, startedAt: 61000 },
   ]);
   receive({ ...second, thinkingDurationMs: 0 });
-  trace.append("完成");
+  trace.liveText("完成");
   trace.finish("one", "complete");
   assert.deepEqual(trace.thoughts(), [frozen, { ...next, durationMs: 0 }]);
 });
@@ -278,7 +278,7 @@ test("工具摘要按记录 ID 更新，不重复统计同一次执行，也不�
   );
   receive(5, record("compress", "compacted", 3, 4));
   receive(6, record("msg", "message", 4, 5, { state: "running" }));
-  stream.append("回复正文");
+  stream.liveText("回复正文");
   assert.equal(stream.toolCalls(), calls);
   receive(7, { ...tool, id: "c" });
   stream.finish("a", "interrupted");
@@ -307,7 +307,7 @@ test("thinking bursts play progressively and reply text never restarts them", (t
   });
   const first = playback.advance(250);
   assert.equal(first.text, "第一步");
-  trace.append("正文");
+  trace.liveText("正文");
   frames.shift()();
   assert.deepEqual(received, ["第一步"]);
 
@@ -373,7 +373,7 @@ test("split NDJSON, duplicate events and final text share a single live row with
     await sendAiChatMessage(
       {},
       new AbortController().signal,
-      trace.append,
+      trace.liveText,
       trace.receive,
     ),
     { ok: true },
@@ -387,7 +387,7 @@ test("split NDJSON, duplicate events and final text share a single live row with
     seq: 3,
     record: { ...item, text: "完整回答", state: "complete" },
   });
-  trace.append("回答");
+  trace.liveText("回答");
   trace.finish("one", "interrupted");
   trace.receive({ ...initial, seq: 4 });
   const [last] = trace.snapshot()[0].records;
@@ -552,4 +552,18 @@ test("失败回复保留本轮公开思考和调用顺序，不带出工具参�
   trace.start("two", "另一轮");
   trace.finish("two", "failed");
   assert.equal(trace.failedReply("two"), undefined);
+});
+
+test("重新跟随会话时，轨迹快照和实时正文不重复追加", () => {
+  const stream = createTraceStream();
+  stream.start("a", "问题");
+  const message = record("m", "message", 0, undefined, {
+    text: "前半段",
+    state: "running",
+  });
+  stream.restore({ seq: 4, records: [message] });
+  stream.liveText("前半段");
+  stream.liveText("前半段后半段");
+  stream.restore({ seq: 3, records: [message] });
+  assert.equal(stream.snapshot()[0].records.at(-1).text, "前半段后半段");
 });
