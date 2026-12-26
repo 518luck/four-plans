@@ -22,7 +22,6 @@ import {
   Puzzle,
   Radar,
   Search,
-  SlidersHorizontal,
   Smile,
   Sparkles,
   UserRound,
@@ -59,18 +58,8 @@ const systemTabs = [
 ] as const;
 
 const groups = [
-  {
-    id: "system",
-    label: "系统操作",
-    icon: SlidersHorizontal,
-    tabs: systemTabs,
-  },
-  {
-    id: "automation",
-    label: "扩展与自动化",
-    icon: Puzzle,
-    tabs: automationTabs,
-  },
+  { id: "automation", label: "插件", tabs: automationTabs },
+  { id: "system", label: "感知系统", tabs: systemTabs },
 ] as const;
 
 type Group = (typeof groups)[number];
@@ -222,9 +211,8 @@ export default function ChatMorePanel({
                     if (selected) onTabChange(lastTab.current[selected.id]);
                   }}
                 >
-                  {groups.map(({ id, label, icon: Icon }) => (
+                  {groups.map(({ id, label }) => (
                     <DropdownMenuRadioItem key={id} value={id} closeOnClick>
-                      <Icon aria-hidden="true" />
                       {label}
                     </DropdownMenuRadioItem>
                   ))}

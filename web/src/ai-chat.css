@@ -391,8 +391,8 @@
 }
 
 .ai-chat-more-navigation .ai-chat-more-picker {
-  /* 按最长的六字分组名预留空间，切换时保持箭头和标签位置不变。 */
-  min-width: calc(6em + 42px);
+  /* 按最长的四字分组名预留空间，切换时保持箭头和标签位置不变。 */
+  min-width: calc(4em + 42px);
   justify-content: space-between;
   transition-property: color, background-color, border-color, box-shadow;
   height: 37px;
@@ -411,14 +411,12 @@
 }
 
 .ai-chat-more-groups {
-  width: 196px;
   padding: 7px;
 }
 
 .ai-chat-more-groups [role="menuitemradio"] {
   min-height: 40px;
   padding-inline: 14px;
-  gap: 12px;
   color: var(--muted);
 }
 
@@ -1116,7 +1114,7 @@
   }
 
   .ai-chat-more-navigation .ai-chat-more-picker {
-    min-width: calc(6em + 28px);
+    min-width: calc(4em + 28px);
     padding-inline: 4px;
     gap: 4px;
   }

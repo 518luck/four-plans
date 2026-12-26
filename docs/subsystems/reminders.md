@@ -1,6 +1,6 @@
 # 飞书提醒与戒烟回访
 
-在「AI 聊天 → 更多 → 扩展与自动化 → 扩展」的「用户扩展」下点[飞书机器人提醒](../../web/src/FeishuReminderExtension.tsx)，打开设置弹窗。计划提醒和[戒烟回访](quit.md)各有自己的开关，共用 Webhook 地址和可选的签名密钥。点击「发送测试消息」会向当前填写的地址实际发送消息。
+在「AI 聊天 → 更多 → 插件 → 扩展」的「用户扩展」下点[飞书机器人提醒](../../web/src/FeishuReminderExtension.tsx)，打开设置弹窗。计划提醒和[戒烟回访](quit.md)各有自己的开关，共用 Webhook 地址和可选的签名密钥。点击「发送测试消息」会向当前填写的地址实际发送消息。
 
 卡片按已保存的设置显示「未配置」「已停用」「仅计划提醒」「仅戒烟回访」或「全部启用」。[提醒表单](../../web/src/ReminderSettingsPanel.tsx)从看板数据读取设置，通过[提醒接口](../../cloudflare/src/routes/reminders.ts) `PUT /api/settings/reminder` 保存到 D1 的 `settings`。保存成功后更新[看板状态](../../web/src/boardUpdates.ts)并关闭弹窗。
 

@@ -1006,7 +1006,7 @@ test("戒烟劝告和救急仅在开启后跟随默认模型，单独指定时�
   for (const path of [advicePath, rescue]) {
     const disabled = await json(f, "POST", path, {}, 400);
     assert.equal(disabled.code, "ai_not_configured");
-    assert.match(disabled.error, /扩展与自动化 → 扩展.*AI 戒烟劝告/);
+    assert.match(disabled.error, /插件 → 扩展.*AI 戒烟劝告/);
   }
   assert.deepEqual(requests, []);
 

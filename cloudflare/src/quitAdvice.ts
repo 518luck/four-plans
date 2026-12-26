@@ -77,7 +77,7 @@ async function requireAdviceBinding(db: DB) {
   if (!target) {
     throw new HttpError(
       400,
-      "请在「AI 聊天 → 更多 → 扩展与自动化 → 扩展」中开启「AI 戒烟劝告」，并确认模型可用",
+      "请在「AI 聊天 → 更多 → 插件 → 扩展」中开启「AI 戒烟劝告」，并确认模型可用",
       "ai_not_configured",
     );
   }
