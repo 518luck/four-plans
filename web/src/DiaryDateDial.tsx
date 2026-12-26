@@ -74,6 +74,8 @@ const DialRing = memo(function DialRing({
   turn,
   unit,
   position,
+  offset,
+  setOffset,
   valueAt,
   counts,
   selected,
@@ -83,6 +85,8 @@ const DialRing = memo(function DialRing({
   turn: ReturnType<typeof createDiaryTurn>;
   unit: "月" | "日";
   position: number;
+  offset: number;
+  setOffset: (offset: number) => void;
   valueAt: (position: number) => string;
   counts: Map<string, number>;
   selected: string;
@@ -97,7 +101,6 @@ const DialRing = memo(function DialRing({
   const step = 360 / slots;
   const radians = (2 * Math.PI) / slots;
   const dotPitch = (radius * radians) / 3;
-  const [offset, setOffset] = useState(0);
   const selectedButton = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (dial.current?.querySelector(".diary-dial-value:focus"))
@@ -135,7 +138,7 @@ const DialRing = memo(function DialRing({
     const m = motion.current;
     m.value = m.target = m.selected;
     setOffset(0);
-  }, [stop]);
+  }, [stop, setOffset]);
   useLayoutEffect(() => {
     select.current = onSelect;
     const m = motion.current;
@@ -452,6 +455,8 @@ export default function DiaryDateDial({
     return { counts, latest, years: [...years] };
   }, [entries]);
   const [preview, setPreview] = useState<string | null>(null);
+  const [dayOffset, setDayOffset] = useState(0);
+  const [monthOffset, setMonthOffset] = useState(0);
   const [turn] = useState(() => createDiaryTurn(setPreview));
   const desktop = useMediaQuery("(width > 1050px)", { noSsr: true });
   useLayoutEffect(() => {
@@ -471,6 +476,22 @@ export default function DiaryDateDial({
     return value.length > 7 ? value : (latest.get(value) ?? value + "-01");
   }
   const day = dayAt(selected);
+  const dayPosition = diaryDays.index(day);
+  const monthPosition = diaryMonths.index(month);
+  // 从指定日期拨到相邻月份时，过半格后仍从原来的那天过渡，不能换成本月默认日。
+  const [monthOrigin, setMonthOrigin] = useState(day);
+  if (!monthOffset && monthOrigin !== day) setMonthOrigin(day);
+  const offset = night ? dayOffset || monthOffset : 0;
+  let neighbor = day;
+  if (offset) {
+    // 刻度的偏移方向与读数相反。
+    const direction = -Math.sign(offset);
+    if (dayOffset) neighbor = diaryDays.valueAt(dayPosition + direction);
+    else {
+      const other = diaryMonths.valueAt(monthPosition + direction);
+      neighbor = monthOrigin.startsWith(other) ? monthOrigin : dayAt(other);
+    }
+  }
   const previousYear = years.find((y) => y < year);
   const nextYear = [...years].reverse().find((y) => y > year);
   const monthCount = failed || !entries ? "—" : (counts.get(month) ?? 0);
@@ -528,20 +549,26 @@ export default function DiaryDateDial({
           desktop={desktop}
           period={period}
           date={day}
+          neighbor={neighbor}
+          progress={Math.abs(offset)}
           layout={layout}
         />
         <DialRing
           {...shared}
           unit="日"
           selected={selection ?? ""}
-          position={diaryDays.index(day)}
+          position={dayPosition}
+          offset={dayOffset}
+          setOffset={setDayOffset}
           valueAt={diaryDays.valueAt}
         />
         <DialRing
           {...shared}
           unit="月"
           selected={selection ? month : ""}
-          position={diaryMonths.index(month)}
+          position={monthPosition}
+          offset={monthOffset}
+          setOffset={setMonthOffset}
           valueAt={diaryMonths.valueAt}
         />
         <Tooltip>

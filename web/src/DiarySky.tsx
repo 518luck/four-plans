@@ -1,4 +1,4 @@
-import { memo, useId, useRef } from "react";
+import { memo, useId, useMemo, useRef } from "react";
 import { daylight, diaryMoon, type Period } from "./diary-sky/calendar";
 import {
   degrees,
@@ -90,6 +90,8 @@ type Props = {
   desktop: boolean;
   period: Period;
   date: string;
+  neighbor: string;
+  progress: number;
   layout: DialLayout;
 };
 
@@ -97,6 +99,8 @@ export default memo(function DiarySky({
   desktop,
   period,
   date,
+  neighbor,
+  progress,
   layout,
 }: Props) {
   const id = useId();
@@ -104,8 +108,21 @@ export default memo(function DiarySky({
   const { width, height, center, inset } = layout;
   const viewBox = `0 ${-height / 2} ${width} ${height}`;
   const month = Number(date.slice(5, 7));
-  const orb = period === "night" ? diaryMoon(date) : period;
+  const orb = useMemo(
+    () => (period === "night" ? diaryMoon(date) : period),
+    [date, period],
+  );
+  const adjacent = useMemo(
+    () =>
+      period === "night" && neighbor !== date ? diaryMoon(neighbor) : null,
+    [date, neighbor, period],
+  );
   const night = typeof orb !== "string";
+  const phase = night ? orb.fraction : 0;
+  // 农历月底到初一走过 1 和 0 的接缝，不反向经过满月。
+  let delta = adjacent ? adjacent.fraction - phase : 0;
+  if (Math.abs(delta) > 0.5) delta -= Math.sign(delta);
+  const light = (phase + delta * progress + 1) % 1;
   const label = night ? `月亮，${orb.label}，${month} 月星图` : labels[orb];
   return (
     <>
@@ -164,7 +181,7 @@ export default memo(function DiarySky({
               slot={night ? orb.slot : daylight.indexOf(orb) * 3}
             />
             {night ? (
-              <RotatingGlobe phase={orb.fraction} />
+              <RotatingGlobe phase={light} />
             ) : (
               <Sun id={id} period={orb} miniSun={miniSun} />
             )}
@@ -224,7 +241,7 @@ export default memo(function DiarySky({
               )}
               {night ? (
                 inner ? (
-                  <MoonMarker id={id} phase={orb.fraction} radius={6.83} />
+                  <MoonMarker id={id} phase={light} radius={6.83} />
                 ) : (
                   <NorthStar id={id} />
                 )

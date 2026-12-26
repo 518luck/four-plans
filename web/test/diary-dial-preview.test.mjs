@@ -27,7 +27,10 @@ test("连续拨动表盘时，月球明暗和星图跟随预览日期，不等�
     addEventListener() {},
     removeEventListener() {},
   };
-  window.matchMedia = () => media;
+  window.matchMedia = (query) =>
+    query.includes("prefers-reduced-motion")
+      ? media
+      : { ...media, matches: true };
   window.setTimeout = (...args) => globalThis.setTimeout(...args);
   window.clearTimeout = (...args) => globalThis.clearTimeout(...args);
   window.requestAnimationFrame = (callback) =>
@@ -167,4 +170,48 @@ test("连续拨动表盘时，月球明暗和星图跟随预览日期，不等�
   await act(async () => t.mock.timers.tick(95));
   assert.deepEqual(commits, ["2027-01-08"]);
   assert.match(label(), /腊月初一 · 新月，1 月星图/);
+
+  // 从初一往回滚不到半格，读数仍是初一，月影应逐帧变亮且不绕过满月。
+  media.matches = false;
+  let frame;
+  globalThis.requestAnimationFrame = (callback) => {
+    frame = callback;
+    return 1;
+  };
+  const newMoon = alpha();
+  async function scroll(ring, deltaY) {
+    const event = new window.Event("wheel");
+    Object.assign(event, { deltaY, deltaMode: 0 });
+    await act(() => {
+      ring.dispatchEvent(event);
+    });
+    return performance.now();
+  }
+  const now = await scroll(dayRing, -45);
+  await act(() => frame(now + 20));
+  const first = alpha();
+  await act(() => frame(now + 50));
+  assert.ok(newMoon < first && first < alpha());
+  assert.ok(alpha() < before / 2);
+  assert.match(label(), /腊月初一 · 新月/);
+  assert.ok(document.querySelector(".diary-hands > g:first-child path"));
+  await act(async () => t.mock.timers.tick(95));
+  await act(() => frame(now + 600));
+  await act(() => frame(now + 620));
+  assert.equal(alpha(), newMoon);
+  assert.deepEqual(commits, ["2027-01-08"]);
+
+  // 从 1 月 8 日拨到 2 月，越过半格后也不能改为从 1 月 1 日开始过渡。
+  const start = await scroll(document.querySelector('[data-ring="月"]'), 100);
+  await act(() => frame(start + 30));
+  const january = alpha();
+  await act(() => frame(start + 55));
+  const february = alpha();
+  assert.match(label(), /2 月星图/);
+  assert.deepEqual(commits, ["2027-01-08"]);
+  await act(async () => t.mock.timers.tick(95));
+  await act(() => frame(start + 600));
+  await act(() => frame(start + 620));
+  assert.ok(newMoon < january && january < february && february < alpha());
+  assert.deepEqual(commits, ["2027-01-08", "2027-02"]);
 });
