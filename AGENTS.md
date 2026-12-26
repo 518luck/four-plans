@@ -23,6 +23,8 @@
 - **排查本地问题时，先查前后端日志。** 主动查看仓库根目录的 `.logs/browser.log`（前端）和 `.logs/worker.log`（后端），按故障时间、事件名和请求编号对照，必要时查同目录的轮转归档。
 - 本地日志缺失或没有相关记录时，先按[本地日志说明](docs/CLOUDFLARE.md#本地日志)核对启动方式和采集范围，再复现问题并检查新增日志。
 - **排查线上问题时，先查 Cloudflare 日志。** 按[生产配置](cloudflare/wrangler.jsonc)确认账号和 Worker `four-plans`，通过 Workers Observability API 或控制台的 [Workers Logs](https://developers.cloudflare.com/workers/observability/logs/workers-logs/) 查故障时段的历史记录，按路由、事件名和请求编号筛选。线上浏览器错误只在客户端控制台输出。
+- 本机查历史日志优先用 Cloudflare CLI 的只读配置 `four-plans-logs`。从生产配置读取 `account_id` 作为本次命令的 `CLOUDFLARE_ACCOUNT_ID`，运行 `npm exec --yes --package=cf@1.4.0 -- cf o11y telemetry query --profile four-plans-logs --body "$query"`，无需切换 Wrangler 开发登录。
+  [查询 JSON](https://developers.cloudflare.com/api/observability/telemetry/methods/query/) 需包含 `queryId`，使用 `view: "events"` 和 `preview: true`，按毫秒时间戳限定 `timeframe`。在 `parameters` 中指定数据集 `cloudflare-workers`，按 `$metadata.service` 等于 `four-plans` 过滤。
 - 需要实时复现时，在仓库根目录运行 `pnpm --dir cloudflare exec wrangler tail --env production --format pretty`，按需加过滤条件，排查结束后关闭监听。实时监听只能看到连接后的事件。历史查询权限不足时明确说明，不能把查询失败当作没有报错。
 - 结合原始报错 `message`、堆栈 `stack`、异常链 `cause` 和第三方响应 `upstreamBody` 判断原因，不能只看统一错误码。反馈时只引用已脱敏的相关内容。
 
