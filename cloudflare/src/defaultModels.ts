@@ -1,5 +1,4 @@
 import {
-  defaultModelFeatures,
   modelFeatures,
   textModelTargets,
   type ApplyTextModelInput,
@@ -45,16 +44,12 @@ export async function applyTextModel(
     );
   }
 
-  // 全部应用时，基础功能跟随全局。原本跟随会话的功能需要显式绑定。
+  // 重设同一个全局模型也要移除所有功能的独立绑定。
+  const override = all ? null : binding;
   const featureModels = Object.fromEntries(
     modelFeatures
       .filter((name) => targets.includes(name))
-      .map((name) => [
-        name,
-        all && defaultModelFeatures.some((key) => key === name)
-          ? null
-          : binding,
-      ]),
+      .map((name) => [name, override]),
   );
   if (Object.keys(featureModels).length) {
     const current = all ? await loadMascotSettings(db) : null;
@@ -70,13 +65,11 @@ export async function applyTextModel(
     );
   }
   if (targets.includes("title"))
-    patch("chat_tool_modes", { titleModel: binding });
+    patch("chat_tool_modes", { titleModel: override });
   if (targets.includes("advice"))
-    patch(
-      "quit_advice_settings",
-      all ? { providerId: "", model: "" } : { providerId, model },
-      { enabled: false },
-    );
+    patch("quit_advice_settings", override ?? { providerId: "", model: "" }, {
+      enabled: false,
+    });
 
   await db.batch(writes);
   const [settings, tools, advice] = await Promise.all([

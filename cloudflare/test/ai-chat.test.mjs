@@ -1167,7 +1167,9 @@ test("DSH 适配器从官方目录识别 1M 窗口，跨页读取历史，只在
   assert.equal(calls[1].messages[1].content, "最早的约定");
   await send("乙"); // Estimate one token for this question. Equality does not trigger.
   assert.equal(calls.length, 3);
+  const globalModel = { providerId: binding.providerId, model: "global-model" };
   await json(f, "PUT", "/api/assistant/settings", {
+    ...globalModel,
     featureModels: { compaction: { providerId: binding.providerId, model: "summary-only" } },
   });
   await send("丙");
@@ -1202,6 +1204,8 @@ test("DSH 适配器从官方目录识别 1M 窗口，跨页读取历史，只在
   assert.equal(override.contextWindow, 16_000);
   assert.equal(override.catalogContextWindow, undefined);
   await send("使用已保存的小窗口");
+  assert.equal(calls[7].model, globalModel.model);
+  assert.equal(calls.at(-1).model, model);
   assert.match(calls[7].messages[0].content, /context summarization assistant/);
   assert.equal(
     summaryInput(calls[7].messages[1].content).previousSummary,

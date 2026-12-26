@@ -190,7 +190,7 @@ const toolDetails: Record<
   compact_context: {
     Icon: Minimize2,
     scope:
-      "摘要模型会读取本会话的旧摘要和较早的消息。默认沿用当前聊天模型，也可在「个人设置 → 模型供应商 → 默认模型」中单独选择。每次生成摘要都会额外消耗 Token，聊天记录仍保留原文。",
+      "摘要模型会读取本会话的旧摘要和较早的消息。默认使用全局模型，未设置时沿用当前聊天模型。可在「个人设置 → 模型供应商 → 默认模型」中单独选择。每次生成摘要都会额外消耗 Token，聊天记录仍保留原文。",
     condition:
       "系统会在发送前检查上下文占用。超过阈值时，先压缩历史，再回答本轮问题。若模型在回答前报告超限，系统会尝试应急压缩并重试一次。",
     example:
@@ -569,6 +569,9 @@ export default function AiChatToolsPanel({
   const detail = tools?.find((t) => t.name === detailName);
   const { category, title, intro } = sections[section];
   const compression = config.settings?.featureModels?.compaction;
+  const inheritLabel = config.settings?.providerId
+    ? "跟随默认"
+    : "跟随聊天模型";
   const disabled = (name: string) =>
     tools?.some((t) => t.name === name && t.mode === "off");
   function status(tool: AiChatTool) {
@@ -768,7 +771,7 @@ export default function AiChatToolsPanel({
                 <p className="mt-2 break-all">
                   {compression
                     ? compression.providerId + " · " + compression.model
-                    : "跟随聊天模型"}{" "}
+                    : inheritLabel}{" "}
                   · 系统管理
                 </p>
               )}
@@ -776,7 +779,7 @@ export default function AiChatToolsPanel({
                 <p className="mt-2 break-all">
                   {tool.binding
                     ? tool.binding.providerId + " · " + tool.binding.model
-                    : "跟随聊天模型"}{" "}
+                    : inheritLabel}{" "}
                   ·{" "}
                   {tool.extension.prompt === tool.extension.defaultPrompt
                     ? "默认提示词"
@@ -822,7 +825,7 @@ export default function AiChatToolsPanel({
             <FieldGroup className="flex-1">
               <ModelSelectField
                 label="执行模型"
-                inheritLabel="跟随聊天模型"
+                inheritLabel={inheritLabel}
                 providers={config.available}
                 value={detail.binding}
                 disabled={saving || detail.mode === "off"}

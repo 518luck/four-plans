@@ -31,7 +31,10 @@ export async function generateChatTitle(
   );
   let usage: ChatTokenCounts | undefined;
   try {
-    if (binding) {
+    if (
+      binding &&
+      (binding.providerId !== provider.id || binding.model !== model)
+    ) {
       provider = await requireLlmProvider(db, binding);
       model = binding.model;
     }

@@ -156,6 +156,10 @@ function parseMascotSettings(value: string): ChatSettings {
   };
 }
 
+export function globalTextModel({ providerId, model }: MascotChatSettings) {
+  return providerId && model ? { providerId, model } : undefined;
+}
+
 export async function loadMascotSettings(db: DB): Promise<ChatSettings> {
   const value = await db
     .prepare("SELECT value FROM settings WHERE key = 'mascot_chat_settings'")

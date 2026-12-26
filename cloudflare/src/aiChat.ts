@@ -49,7 +49,7 @@ import { requireAiChatRole, resolveChatRole } from "./aiChatRoles";
 import { loadChatContext } from "./chatCompaction";
 import { resolveOpening } from "./chatOpening";
 import { mascotSessionId } from "./mascotConversation";
-import { loadMascotSettings } from "./assistant";
+import { globalTextModel, loadMascotSettings } from "./assistant";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 type SessionRow = Omit<AiChatSessionSummary, "includeContext" | "pinned"> & {
@@ -482,7 +482,8 @@ export async function prepareAiChatMessage(
       : undefined;
   const sandbox =
     space === "chat" && "sessionToken" in source ? source.sandbox : undefined;
-  const compression = settings.featureModels?.compaction;
+  const globalModel = globalTextModel(settings);
+  const compression = settings.featureModels?.compaction ?? globalModel;
   const chatModel = createChatModel(
     source.database,
     provider,
@@ -640,7 +641,7 @@ export async function prepareAiChatMessage(
             id,
             provider,
             model,
-            titleTool.binding,
+            titleTool.binding ?? globalModel,
             titleTool.extension.prompt,
             content,
             reply.text,

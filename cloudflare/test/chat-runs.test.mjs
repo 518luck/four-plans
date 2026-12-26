@@ -2072,7 +2072,7 @@ test("侧聊复用分支切点，独立运行，主会话不继承侧聊消息",
   assert.deepEqual(await json(f, "GET", path), []);
 });
 
-test("侧聊在创建时选择独立模型，取消设置后新分支继承主聊，已有分支不变", async (t) => {
+test("侧聊创建时依次使用单独设置、全局默认、主会话模型，已有分支不变", async (t) => {
   const sent = [];
   const { f, events } = await recorded(t, {
     respond(body, n, headers) {
@@ -2094,12 +2094,12 @@ test("侧聊在创建时选择独立模型，取消设置后新分支继承主�
     baseUrl: "https://other.local.test",
     defaultModel: side.model,
   });
-  await json(f, "PUT", settings, { featureModels: { side } });
+  const globalModel = { providerId: side.providerId, model: "global-model" };
+  await json(f, "PUT", settings, { ...globalModel, featureModels: { side } });
   const custom = await json(f, "POST", path, { messageId: a });
-  await json(f, "PUT", settings, {
-    ...side,
-    featureModels: { chat: side },
-  });
+  await json(f, "PUT", settings, { featureModels: { chat: side } });
+  const following = await json(f, "POST", path, {});
+  await json(f, "PUT", settings, { providerId: "", model: "" });
   const inherited = await json(f, "POST", path, {});
   // The side panel sends just the child id and content, with no model override.
   const send = async (sessionId, requestId) => {
@@ -2112,10 +2112,12 @@ test("侧聊在创建时选择独立模型，取消设置后新分支继承主�
     assert.equal((await waitRun(f, requestId)).state, "complete");
   };
   await send(custom.id, b);
-  await send(inherited.id, "c".repeat(32));
+  await send(following.id, "c".repeat(32));
+  await send(inherited.id, "d".repeat(32));
   assert.deepEqual(sent, [
     ["fixture-model", "Bearer fixture-key"],
     ["side-model", "Bearer side-key"],
+    [globalModel.model, "Bearer side-key"],
     ["fixture-model", "Bearer fixture-key"],
   ]);
   const detail = await json(f, "GET", sessions + "/" + custom.id);
@@ -2139,7 +2141,7 @@ test("侧聊在创建时选择独立模型，取消设置后新分支继承主�
     200,
   );
   assert.equal((await f.send("POST", path, {})).status, 400);
-  assert.equal((await json(f, "GET", path)).length, 2);
+  assert.equal((await json(f, "GET", path)).length, 3);
 });
 
 test("主会话与原生侧聊并行，重复提交复用同一任务，停止分支不影响主会话", async (t) => {

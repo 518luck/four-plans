@@ -1,7 +1,7 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { requestIdentity } from "../../../shared/chatRuns";
 import { SessionId } from "@deepseek-ai/dsh-session";
-import { loadMascotSettings } from "../assistant";
+import { globalTextModel, loadMascotSettings } from "../assistant";
 import { randomToken } from "../auth";
 import { HttpError, bad } from "../domain";
 import { requireLlmProvider } from "../llm";
@@ -133,7 +133,8 @@ export class Branches {
       .bind(parent, message ?? null)
       .first<Cut>();
     if (!cut) throw new HttpError(404, "找不到分支起点", "not_found");
-    const binding = (await loadMascotSettings(db)).featureModels?.side;
+    const settings = await loadMascotSettings(db);
+    const binding = settings.featureModels?.side ?? globalTextModel(settings);
     if (binding) await requireLlmProvider(db, binding);
     const id = randomToken(12);
     const title =

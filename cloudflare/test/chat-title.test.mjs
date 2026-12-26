@@ -43,7 +43,7 @@ async function setup(t, respond, contextWindow, handleStructuredLogs) {
   return { f, json, calls, tool };
 }
 
-test("首次提问默认按本轮实际模型概括完整问题，标题和回复一起保存", async (t) => {
+test("无全局默认时按本轮实际模型概括完整问题，标题和回复一起保存", async (t) => {
   const { calls, json, tool } = await setup(t, (body, index) =>
     completion(
       index === 2 ? "标题：“苏州园林周末游”\n说明" : "先去拙政园。",
@@ -115,10 +115,12 @@ test("首次提问默认按本轮实际模型概括完整问题，标题和回�
   );
 });
 
-test("可单独选择标题模型、停用后再开启或恢复跟随，回复始终使用聊天模型", async (t) => {
+test("标题可单独设置、停用再开启或恢复跟随全局默认，回复始终使用聊天模型", async (t) => {
   const { f, json, calls, tool } = await setup(t, (body) =>
     completion(body.model === "small" ? "周末游" : "正常回复", body),
   );
+  const globalModel = { providerId: custom.providerId, model: "global-model" };
+  await json("PUT", "/api/assistant/settings", globalModel);
   for (const patch of [
     { name, providerId: "missing", model: "unknown" },
     { name, providerId: "titles", model: "speech" },
@@ -169,8 +171,9 @@ test("可单独选择标题模型、停用后再开启或恢复跟随，回复�
   assert.equal((await tool()).binding, undefined);
   await json("POST", send, { ...chat, content });
   assert.equal(calls.length, 5);
-  assert.equal(calls[4].host, "chat.test");
-  assert.equal(calls[4].body.model, chat.model);
+  assert.equal(calls[3].body.model, chat.model);
+  assert.equal(calls[4].host, "titles.test");
+  assert.equal(calls[4].body.model, globalModel.model);
 });
 
 test("标题模型失败或返回空白时保留首句，长标题按字符截断，不影响聊天回复", async (t) => {

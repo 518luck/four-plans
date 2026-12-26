@@ -291,27 +291,20 @@
 }
 
 .model-default-grid label,
-.model-scope-heading label,
-.model-target label {
+.model-target {
   font-size: 13px;
 }
 
-.model-default-source .llm-hint {
+.llm-default-form .llm-hint {
   margin-top: 8px;
   font-size: 12px;
 }
 
-.model-scope-heading,
 .model-targets-heading {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px 14px;
-}
-
-.model-scope-heading {
-  margin-top: 16px;
-  justify-content: space-between;
 }
 
 .model-targets {
@@ -326,25 +319,10 @@
   grid-template-columns: auto minmax(0, 1fr);
   align-items: center;
   gap: 6px;
-  min-height: 52px;
+  min-height: 48px;
   border-top: 1px solid var(--sidebar-edge);
 }
 
-.model-target label {
-  cursor: pointer;
-  min-height: 36px;
-}
-
-.model-apply-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 12px;
-  margin-top: 18px;
-}
-
-.model-apply-row .llm-hint,
 .model-default-section p {
   font-size: 12px;
   line-height: 1.7;
@@ -377,11 +355,6 @@
   margin-right: 8px;
 }
 
-.model-target [data-slot="checkbox"][data-unchecked],
-.model-scope-heading [data-slot="radio-group-item"][data-unchecked] {
-  border-color: color-mix(in srgb, var(--foreground) 32%, transparent);
-}
-
 .model-switch-row p {
   flex: 1 1 300px;
 }
@@ -401,6 +374,25 @@
   }
 }
 
+@container settings-content (600px < width <= 880px) {
+  .model-default-source {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px 14px;
+  }
+  .model-default-grid {
+    width: 100%;
+    margin: 4px 0;
+  }
+  .model-default-source > button {
+    width: auto;
+  }
+  .model-default-source .llm-hint {
+    margin: 0;
+  }
+}
+
 @container settings-content (max-width: 600px) {
   .model-default-grid {
     grid-template-columns: minmax(0, 1fr);
@@ -415,21 +407,6 @@
   }
   .model-targets-heading {
     column-gap: 8px;
-  }
-  .model-default-source .llm-hint {
-    overflow: hidden;
-    white-space: nowrap;
-    text-overflow: ellipsis;
-  }
-  .model-apply-row {
-    flex-direction: column-reverse;
-    align-items: stretch;
-    gap: 8px;
-    margin-top: 12px;
-  }
-  .model-apply-row > div:last-child {
-    justify-content: flex-end;
-    scroll-margin-bottom: 82px;
   }
 }
 

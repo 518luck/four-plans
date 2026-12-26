@@ -46,7 +46,7 @@ async function workspace(t) {
   return { f, json, read, provider, apply };
 }
 
-test("全部应用和清除保留功能开关、提示词、语音、已保存任务及已有对话", async (t) => {
+test("更换或清除全局模型时移除独立绑定，保留开关、提示词、语音、任务和对话", async (t) => {
   const { json, read, apply } = await workspace(t);
   const old = model("old");
   const next = model("new");
@@ -57,6 +57,8 @@ test("全部应用和清除保留功能开关、提示词、语音、已保存�
     "smallTalk",
     "scheduled",
     "diary",
+    "side",
+    "compaction",
   ];
   const featureModels = Object.fromEntries(
     chatFeatures.map((name) => [name, old]),
@@ -93,15 +95,17 @@ test("全部应用和清除保留功能开关、提示词、语音、已保存�
   const priorTasks = await json("GET", tasks);
   const chat = await json("POST", "/api/chat/send", { content: "开始对话" });
   const before = await read();
+  await json("PATCH", tools, { name: "generate_title", ...old });
   const saved = await apply(next, "all");
   assert.deepEqual(saved.settings, {
     ...before.settings,
     ...next,
-    featureModels: { side: next, compaction: next },
+    featureModels: {},
   });
   assert.deepEqual(saved.advice, { enabled: true, ...clear });
-  assert.deepEqual(title(saved), { ...title(before), binding: next });
+  assert.deepEqual(saved.tools, before.tools);
   assert.deepEqual(saved, await read());
+  await apply(old, [...chatFeatures, "title", "advice"]);
   const cleared = await apply(clear, "all");
   assert.deepEqual(cleared.settings, {
     ...before.settings,
@@ -181,8 +185,8 @@ test("自定义仅覆盖选中项，保留失效绑定和全局模型，关闭�
   assert.deepEqual(everyTarget.tools, saved.tools);
 });
 
-test("用当前默认模型覆盖其他功能时保留思考强度，换模型时才清除", async (t) => {
-  const { f, apply } = await workspace(t);
+test("重新设置同一全局模型移除独立绑定并保留思考强度，换模型时才清除", async (t) => {
+  const { f, read, apply } = await workspace(t);
   const current = model("first");
   await apply(current, "all");
   await f.db
@@ -191,10 +195,19 @@ test("用当前默认模型覆盖其他功能时保留思考强度，换模型�
        WHERE key = 'mascot_chat_settings'`,
     )
     .run();
-  await apply(model("other"), ["chat"]);
+  const custom = await apply(model("other"), [
+    "chat",
+    "side",
+    "compaction",
+    "title",
+    "advice",
+  ]);
+  assert.equal(custom.settings.agentReasoningEffort, "high");
   const same = await apply(current, "all");
-  assert.equal(same.settings.agentReasoningEffort, "high");
-  assert.equal(same.settings.featureModels.chat, undefined);
+  assert.deepEqual(same.settings, { ...custom.settings, featureModels: {} });
+  assert.equal(title(same).binding, undefined);
+  assert.deepEqual(same.advice, { enabled: false, ...clear });
+  assert.deepEqual(await read(), same);
   const changed = await apply(model("other"), "all");
   assert.equal(changed.settings.agentReasoningEffort, undefined);
 });
@@ -232,7 +245,8 @@ test("校验必填绑定、文本模型和非空的有效目标，拒绝非法�
 
 test("批量更新最后一项失败时，D1 回滚已写入的聊天和标题模型", async (t) => {
   const { f, read, apply } = await workspace(t);
-  const before = await apply(model("old"), "all");
+  await apply(model("old"), "all");
+  const before = await apply(model("other"), ["side", "title", "advice"]);
   await f.db
     .prepare(
       "CREATE TRIGGER reject_advice BEFORE UPDATE ON settings WHEN NEW.key='quit_advice_settings' BEGIN SELECT RAISE(ABORT,'fixture'); END",

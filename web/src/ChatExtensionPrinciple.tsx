@@ -133,13 +133,13 @@ function TitleSteps({
       >
         <p>{condition}</p>
         <p className="text-muted-foreground">
-          即使跟随聊天模型，生成标题也是一次独立请求，会额外消耗 Token。
+          生成标题会单独请求模型，额外消耗 Token。
         </p>
       </Step>
       <Step
         step="titleRequest"
         title="2. 模型会收到什么？"
-        guide="在 generateChatTitle 里，instruction 是标题提示词，question 和 answer 是首轮问答。程序用 binding 指定的模型或本轮聊天模型，由 requestChatText 调用 DSH 的 ctx.llm.stream 生成标题。"
+        guide="在 generateChatTitle 里，instruction 是标题提示词，question 和 answer 是首轮问答。程序优先使用单独设置的标题模型，其次使用全局默认模型。两者都未设置时使用本轮聊天模型。requestChatText 调用 DSH 的 ctx.llm.stream 生成标题。"
       >
         <p>
           程序把你的提问 <code>content</code> 和最终回答 <code>reply.text</code>{" "}
@@ -315,8 +315,7 @@ function CompactionSteps({ activeModel, defaults }: WindowProps) {
         <p>
           系统把待压缩的消息放进 <code>&lt;conversation&gt;</code>
           ，有旧摘要时再用 <code>&lt;previous-summary&gt;</code>{" "}
-          附上。当前聊天模型按提示词中的 Markdown
-          模板输出摘要，程序把它保存为文本。
+          附上。摘要模型按提示词中的 Markdown 模板输出摘要，程序把它保存为文本。
         </p>
         <SummaryTemplates />
         <p>

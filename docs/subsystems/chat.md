@@ -236,18 +236,17 @@
 
 「个人设置 → 模型供应商」依次展示「文本模型」「语音模型」「默认模型」。[供应商表单](../../web/src/LlmProvidersPanel.tsx)在搜索框旁拉取模型，支持输入模型 ID 手动添加。测试连通使用右侧高亮的文本模型。筛选后优先保留可见的选择，否则高亮首项。没有匹配项时禁用测试。测试选择只在当前页面生效，保存供应商不会把测试选择写成聊天默认值。
 
-[默认模型](../../web/src/DefaultModelPanel.tsx)左侧选择供应商和文本模型。切换供应商时选中该供应商的默认文本模型，缺少默认值时选首个文本模型，也可手填模型 ID。模型下方可以设置全局默认和选择批量应用范围。
+[默认模型](../../web/src/DefaultModelPanel.tsx)左侧选择供应商和文本模型。切换供应商时选中该供应商的默认文本模型，缺少默认值时选首个文本模型，也可手填模型 ID。
 
-- 「设置全局默认」和「清除全局默认」通过 [useMascotSettings](../../web/src/useMascotSettings.ts) 只更新[全局配置](../../cloudflare/src/assistant.ts)，保留单独设置和批量勾选。未绑定时，手动聊天按[可用模型列表](../../web/src/aiChatModels.ts)自动选择，自动调用需要明确配置。
-- [各项功能](../../shared/modelDefaults.mts)右侧的[模型下拉框](../../web/src/FeatureModelPicker.tsx)可按供应商、模型名称或 ID 搜索已配置的文本模型，包含已保存的手填 ID。点选或按回车确认会用 `targets: [功能名]` 立即保存单项，选择跟随项则清除该绑定。失败时保留原值并在对应行显示错误。搜索、关闭列表和勾选功能都不写入。勾选只控制批量应用范围。
-- 「全选」后点「应用到全部 10 项」会更新全局默认值。普通聊天、多云对话、询问多云、主动搭话与关心、定时聊天、多云日记和戒烟劝告改为跟随全局。侧边聊天、上下文压缩和自动生成标题明确指定所选模型，即便聊天临时换了模型也继续使用。只在更换全局模型时清除原模型的默认思考强度。
-- 点「自定义」从空选开始，从全选中取消某一项则保留其他勾选。应用时仅为勾选项指定模型，即使逐项选满也保留全局默认值。「恢复跟随」移除勾选项的单独设置，侧边聊天、上下文压缩和标题恢复跟随会话，其他功能跟随全局。
+- 点「设置全局默认」更新全局模型，并清除[全部 10 项功能](../../shared/modelDefaults.mts)的单独设置。只要还有一项自定义，就能用同一模型再次设置全局默认。只有更换全局模型时才清除原模型的默认思考强度。
+- [功能模型下拉框](../../web/src/FeatureModelPicker.tsx)支持按供应商、模型名称或 ID 搜索已配置的文本模型，包括已保存的手填 ID。点选或按回车确认立即保存单项。选「跟随默认」清除该项的独立绑定。搜索、退出和编辑左侧草稿均不写入。保存失败时保留原值并在操作处显示错误。
+- 选择「未选择供应商」后点「清除全局默认」，通过 [useMascotSettings](../../web/src/useMascotSettings.ts) 只清除[全局配置](../../cloudflare/src/assistant.ts)中的模型，保留单项自定义。未绑定时，手动聊天按[可用模型列表](../../web/src/aiChatModels.ts)自动选择，自动调用需要明确配置。
 
-[批量保存](../../cloudflare/src/defaultModels.ts)使用 `PUT /api/assistant/default-models`，传入 `providerId`、`model` 和 `targets`。范围可以是 `"all"` 或非空功能名数组。两个模型字段同时传空表示清除。服务端校验目标和文本模型后，在同一 D1 批次中更新涉及的聊天设置、标题工具和戒烟劝告绑定，再回传三份配置。保留未选项、功能开关、提示词、已有会话和固定模型的任务。
+[模型保存接口](../../cloudflare/src/defaultModels.ts)使用 `PUT /api/assistant/default-models`，传入 `providerId`、`model` 和 `targets`。设置全局默认传 `"all"`，单项保存传只含对应功能名的数组，恢复跟随时两个模型字段同时传空。服务端校验目标和文本模型后，在同一 D1 批次中更新涉及的聊天设置、标题工具和戒烟劝告绑定，再回传三份配置。功能开关、提示词、已有会话、固定模型的任务及语音保持不变。
 
-[主动搭话](../../cloudflare/src/mascotSmallTalk.ts)的四种触发、预览和主动关心使用同一选择。[侧聊](../../cloudflare/src/chatSessions/branches.ts)创建时默认继承主会话模型，可通过 `side` 指定新分支的模型。[上下文压缩](../../cloudflare/src/chatModel.ts)默认使用会话模型。单独配置 `compaction` 后，仍由会话窗口决定压缩时机和保留范围，按摘要模型的窗口分批发送，轨迹和用量记录实际调用。自动标题可单独指定模型，和扩展页共用工具设置。[戒烟劝告](quit.md#戒烟劝告的模型与开关)保留单独启用开关。[朗读和试听](../../web/src/MascotSpeechPanel.tsx)使用语音模型和音色。任务执行时的选择见[定时任务](scheduled-tasks.md#配置与触发)。
+[主动搭话](../../cloudflare/src/mascotSmallTalk.ts)的四种触发、预览和主动关心使用同一选择。新建[侧聊](../../cloudflare/src/chatSessions/branches.ts)、[上下文压缩](../../cloudflare/src/chatModel.ts)及[自动标题](../../cloudflare/src/aiChat.ts)都优先使用单项指定的模型，其次使用全局默认，两项均未设置时才使用会话模型。压缩时机和保留范围由会话窗口决定，摘要按摘要模型的窗口分批发送，轨迹和用量记录实际调用。自动标题可单独指定模型，和扩展页共用工具设置。[戒烟劝告](quit.md#戒烟劝告的模型与开关)保留单独启用开关。[朗读和试听](../../web/src/MascotSpeechPanel.tsx)使用语音模型和音色。任务执行时的选择见[定时任务](scheduled-tasks.md#配置与触发)。
 
-验证时在桌面和手机检查跨供应商筛选、键盘确认和退出、单项选择和恢复、设置全局默认、自定义勾选及全选覆盖。保存后刷新核对十项及开关，模拟保存失败后重试。[批量保存测试](../../cloudflare/test/default-models.test.mjs)检查未选项、思考强度和整批回滚。[供应商测试](../../web/test/llm-providers.test.mjs)检查默认文本模型的选择。测试供应商连通不应改写已保存的选择。[设置接口测试](../../cloudflare/test/assistant.test.mjs)验证覆盖、清空、无效输入和实际选用的模型。[前端选择测试](../../web/test/ai-chat.test.mjs)验证同名模型、手填 ID、手选优先和已删除供应商。
+验证时在桌面和手机检查跨供应商筛选、键盘确认和退出、单项选择和恢复、更换或重设同一全局默认模型。保存后刷新核对十项及开关，模拟保存失败后重试。[默认模型测试](../../cloudflare/test/default-models.test.mjs)检查独立绑定清除、思考强度和整批回滚。[供应商测试](../../web/test/llm-providers.test.mjs)检查默认文本模型的选择。测试供应商连通不应改写已保存的选择。[设置接口测试](../../cloudflare/test/assistant.test.mjs)验证覆盖、清空、无效输入和实际选用的模型。[前端选择测试](../../web/test/ai-chat.test.mjs)验证同名模型、手填 ID、手选优先和已删除供应商。
 
 「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。拉取和测试使用当前草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
 
@@ -300,7 +299,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 ### 侧边聊天和执行链
 
-[分支服务](../../cloudflare/src/chatSessions/branches.ts)在 `/sessions/:id/branches` 列出或创建侧聊。聊天页仅在已写入 D1 的消息旁显示分支入口，正在生成和中断的内容不能作为分支起点。现有路由要求 24 位十六进制会话 ID，且队列处理完毕后释放 Agent。上游 Controller.fork 分配自己的 ID 并保留 Agent，因此宿主用 SessionQuery.observeSession 选择用户事件或完成轮次，调用官方 SessionData.fork，刷新后关闭句柄并登记工作区。新侧聊使用单独指定的模型，未指定时复制主会话的选择。已指定的模型失效时提示重新配置。D1 批量写入新的子会话和截点以内的文字快照，保留独立 ID，不复制待执行草案或计费数据。旧会话缺少 DSH 事件时使用 D1 文字快照。DO 的 chat_branches 保存父子关系、起点和继承条数，主列表、未读列表排除子会话。D1 和 DO 分别提交，不具备跨库事务。主会话有侧聊时拒绝直接删除。
+[分支服务](../../cloudflare/src/chatSessions/branches.ts)在 `/sessions/:id/branches` 列出或创建侧聊。聊天页仅在已写入 D1 的消息旁显示分支入口，正在生成和中断的内容不能作为分支起点。现有路由要求 24 位十六进制会话 ID，且队列处理完毕后释放 Agent。上游 Controller.fork 分配自己的 ID 并保留 Agent，因此宿主用 SessionQuery.observeSession 选择用户事件或完成轮次，调用官方 SessionData.fork，刷新后关闭句柄并登记工作区。新侧聊按单独设置、全局默认、主会话模型的顺序选择，在创建时保存选中的模型。已指定的模型失效时提示重新配置。D1 批量写入新的子会话和截点以内的文字快照，保留独立 ID，不复制待执行草案或计费数据。旧会话缺少 DSH 事件时使用 D1 文字快照。DO 的 chat_branches 保存父子关系、起点和继承条数，主列表、未读列表排除子会话。D1 和 DO 分别提交，不具备跨库事务。主会话有侧聊时拒绝直接删除。
 
 [侧聊面板](../../web/src/chatDock/SideChat.tsx)使用聊天页内的 DSH SnapshotStore 按子会话 ID 保存草稿。收起、关闭标签或切换会话后重开仍能继续输入。「补充要求」聚焦输入框，只在草稿为空时填入提示语。受理请求和请求 ID 由聊天页管理。切换标签不会中断受理，重开时等待受理结果。同一草稿在受理结果不明时重试复用请求 ID。发送受理后只清除已提交的原文，删除分支成功后清除该分支的草稿。草稿不写入浏览器存储或数据库，聊天页卸载后释放。侧聊订阅随组件卸载释放，后台任务继续。见[面板生命周期测试](../../web/test/chat-plugins.test.mjs)。重开时和主会话共用[恢复判断](../../web/src/chatRuns.ts)，先查询任务再读取历史，已保存的回复不再订阅。侧聊只展示继承记录后的消息。分支列表在侧聊状态变化、重连和页面重新可见时刷新。收到提交回执后应用看板操作并从 D1 读回消息及草案状态。主会话从不回读子会话内容。
 
@@ -358,8 +357,8 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 - 「更多 → 扩展与自动化 → 扩展」使用工具配置接口，展示系统自动执行的功能。扩展不注册为模型可选工具。仅标题生成支持设置执行模型及系统提示词。模型选择自动保存，提示词需点「保存提示词」，上限 4000 个字符。「恢复默认」先还原编辑框，保存时通过空字符串清除覆盖值。修改只影响后续调用。
   - 各项扩展的[详情](../../web/src/AiChatToolsPanel.tsx)和[原理](../../web/src/ChatExtensionPrinciple.tsx)通过 [PrincipleModal](../../web/src/ChatPrinciple.tsx) 在同一个[固定高度弹窗](README.md#弹窗尺寸)中切换，标题始终为扩展名称。「原理」和「返回」在关闭按钮左侧等宽切换，均为纯文字。两页正文独立滚动。查看原理时隐藏详情，点「返回」或按 Esc（[Modal](../../web/src/Modal.tsx) 的 `onEscapeKey`）回到详情，保留提示词草稿和滚动位置。点「×」或遮罩直接关闭弹窗，丢弃未保存的修改。
   - [Vite 配置](../../web/vite.config.ts)通过 [chatExtensionSource](../../web/scripts/chatExtensionSource.ts) 在构建时按代码定位前端、Worker、共享模块及已安装的 DSH 源码节选。每步「源码」展示阅读提示、文件、行号和对应片段。窗口与阈值使用当前所选模型和工具接口返回的默认值。打开原理页无需读取会话内容、调用模型或执行工具。
-  - [自动生成标题](../../cloudflare/src/chatTitle.ts)（`generate_title`）默认开启（`auto`）。详情提示发送范围和额外 Token 消耗。原理页对照已保存的标题提示词与示例问答，分步说明触发条件、模型请求和标题处理。选择标题模型后自动保存。保存失败时在弹窗内提示并保留原值。卡片开关关闭（`off`）后仍可查看详情，保留所选模型并禁用选择器。单独提交 `providerId` 和 `model`，校验文本模型后写入 `titleModel`。两项同时传空字符串可恢复跟随首轮实际使用的聊天模型。
-  - [上下文自动压缩](../../cloudflare/src/chatCompaction.ts)（`compact_context`）始终启用。详情只读。详情和原理使用当前聊天模型的窗口、最大输入、阈值和保留目标，原理逐步展示用量判断、原文切分和增量摘要。摘要模型默认跟随当前会话，也可在个人设置的「默认模型」中单独指定。扩展接口保持只读。每批轨迹记录触发条件、本批消息或片段数、计划保留的原文条数，以及实际请求和结果。
+  - [自动生成标题](../../cloudflare/src/chatTitle.ts)（`generate_title`）默认开启（`auto`）。详情提示发送范围和额外 Token 消耗。原理页对照已保存的标题提示词与示例问答，分步说明触发条件、模型请求和标题处理。选择标题模型后自动保存。保存失败时在弹窗内提示并保留原值。卡片开关关闭（`off`）后仍可查看详情，保留所选模型并禁用选择器。单独提交 `providerId` 和 `model`，校验文本模型后写入 `titleModel`。两项同时传空字符串可恢复跟随全局默认，未设全局默认时沿用首轮聊天模型。
+  - [上下文自动压缩](../../cloudflare/src/chatCompaction.ts)（`compact_context`）始终启用。详情只读。详情和原理使用当前聊天模型的窗口、最大输入、阈值和保留目标，原理逐步展示用量判断、原文切分和增量摘要。可在个人设置的「默认模型」中单独指定摘要模型，未指定时使用全局默认，两者都未设置时沿用当前会话模型。扩展接口保持只读。每批轨迹记录触发条件、本批消息或片段数、计划保留的原文条数，以及实际请求和结果。
   - [工具调用摘要](../../web/src/ChatToolSummary.tsx)（`tool_summary`）始终启用。它是普通聊天的展示功能，原理页用固定的附件调用演示分组和状态，复用对话中的组件。查看示例和源码不读取个人轨迹。
   - [重复调用保护](../../cloudflare/src/agent/tools.ts)（`watchdog`）始终启用，详情只读。原理页展示 DSH 工具循环和超时设置，用两次字段顺序不同的 `read_history` 请求说明参数比较、失败重试、结果复查和停止条件。[聊天模型](../../cloudflare/src/chatModel.ts)指定可复查的工具。
 - [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示名称、协议、描述和工具总数，开关单独保存。服务列表按可用宽度显示一至三列。末行和搜索结果中的卡片保持列宽，只有一个服务时也不拉伸。保存失败时开关保持原值，弹窗保留输入供重试。
