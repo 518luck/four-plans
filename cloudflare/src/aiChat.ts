@@ -35,6 +35,7 @@ import { randomToken } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mjs";
 import { bad, boolean, HttpError, text } from "./domain";
+import { featureModel } from "../../shared/modelDefaults.mjs";
 import { loadLlmProviders, requireLlmProvider, selectLlmProvider } from "./llm";
 import { readChatMessage, turnUsage, type ChatMessageRow } from "./chatUsage";
 import { generateChatTitle } from "./chatTitle";
@@ -438,7 +439,10 @@ export async function prepareAiChatMessage(
       ? await findSession(db, dailyId)
       : requestedSession;
   const defaults =
-    current ?? (!options.providerId && !options.model ? settings : null);
+    current ??
+    (!options.providerId && !options.model
+      ? featureModel(settings, space)
+      : null);
   const providerId = options.providerId || defaults?.providerId || "";
   const model = options.model || defaults?.model || "";
   const identity = await resolveChatRole(
@@ -478,17 +482,21 @@ export async function prepareAiChatMessage(
       : undefined;
   const sandbox =
     space === "chat" && "sessionToken" in source ? source.sandbox : undefined;
+  const compression = settings.featureModels?.compaction;
   const chatModel = createChatModel(
     source.database,
     provider,
     model,
     body.reasoningEffort === undefined &&
       space === "chat" &&
-      defaults === settings
+      !current &&
+      defaults &&
+      !settings.featureModels?.chat
       ? settings.agentReasoningEffort
       : body.reasoningEffort,
     trace,
     Boolean(sandbox),
+    compression && { binding: compression, providers },
   );
   await requirePendingSend(db, requestId);
   if (images.length && !chatModel.imageInput)

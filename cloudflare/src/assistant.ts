@@ -10,7 +10,8 @@ import {
 } from "../../shared/mascotPersonalities.mjs";
 import { bad, boolean, text } from "./domain";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
-import { requireLlmProvider } from "./llm";
+import { loadLlmProviders, requireLlmProvider, selectLlmProvider } from "./llm";
+import { modelFeatures } from "../../shared/modelDefaults.mjs";
 import { requireAiChatRole } from "./aiChatRoles";
 
 type DB = Pick<D1Database, "prepare">;
@@ -233,6 +234,29 @@ export async function saveMascotSettings(
     changes.personalityOverrides = readPersonalityOverrides(
       body.personalityOverrides,
     );
+  if (body.featureModels !== undefined) {
+    const raw = body.featureModels;
+    if (!raw || typeof raw !== "object" || Array.isArray(raw))
+      return bad("功能模型配置格式不正确");
+    const providers = await loadLlmProviders(db);
+    changes.featureModels = {};
+    for (const [key, value] of Object.entries(raw)) {
+      const feature = modelFeatures.find((name) => name === key);
+      if (
+        !feature ||
+        !value ||
+        typeof value !== "object" ||
+        Array.isArray(value)
+      )
+        return bad("请选择有效的功能和模型");
+      const binding = {
+        providerId: text(value.providerId).trim(),
+        model: text(value.model).trim(),
+      };
+      selectLlmProvider(providers, binding);
+      changes.featureModels[feature] = binding;
+    }
+  }
   if (body.providerId !== undefined || body.model !== undefined) {
     const providerId = text(body.providerId, "").trim();
     const model = text(body.model, "").trim();
@@ -250,20 +274,26 @@ export async function saveMascotSettings(
     changes.providerId = providerId;
     changes.model = model;
   }
-  // The override editor submits a replacement map. An empty map restores defaults.
+  // Replace submitted maps so removed overrides don't survive JSON Merge Patch.
+  const clear = {
+    ...(changes.personalityOverrides && { personalityOverrides: null }),
+    ...(changes.featureModels && { featureModels: null }),
+  };
   const value = await db
     .prepare(
       `INSERT INTO settings(key, value, updated_at)
        VALUES('mascot_chat_settings', json_patch(?1, ?2), ?3)
        ON CONFLICT(key) DO UPDATE SET value = json_patch(
-         CASE WHEN json_type(?2, '$.personalityOverrides') = 'object'
-           THEN json_remove(settings.value, '$.personalityOverrides')
-           ELSE settings.value END,
-         ?2
+         json_patch(settings.value, ?4), ?2
        ), updated_at = excluded.updated_at
        RETURNING value`,
     )
-    .bind(JSON.stringify(defaultMascotSettings), JSON.stringify(changes), stamp)
+    .bind(
+      JSON.stringify(defaultMascotSettings),
+      JSON.stringify(changes),
+      stamp,
+      JSON.stringify(clear),
+    )
     .first<string>("value");
   return parseMascotSettings(value!);
 }

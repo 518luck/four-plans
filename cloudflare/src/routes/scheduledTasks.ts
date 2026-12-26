@@ -25,6 +25,7 @@ import {
   listScheduledChats,
   requireScheduledChat,
   runScheduledChat,
+  scheduledDefault,
 } from "../scheduledChats";
 
 function readSchedule(value: unknown): ChatSchedule {
@@ -93,9 +94,22 @@ function readNotification(
   return notification;
 }
 
-async function readModel(db: DB, body: Record<string, unknown>) {
+async function readModel(
+  db: DB,
+  body: Record<string, unknown>,
+  feature: "scheduled" | "diary",
+) {
   const providerId = text(body.providerId).trim();
   const model = text(body.model).trim();
+  if (feature === "scheduled" && !providerId && !model) {
+    if (body.reasoningEffort !== undefined)
+      return bad("指定思考强度时，请同时选择模型");
+    const binding = await scheduledDefault(db);
+    if (!binding.providerId || !binding.model)
+      return bad("请在「个人设置 → 模型供应商 → 默认模型」中设置定时聊天模型");
+    await requireLlmProvider(db, binding);
+    return { providerId, model };
+  }
   const provider = await requireLlmProvider(db, { providerId, model });
   const reasoningEffort = getReasoningOptions(
     provider.protocol,
@@ -126,7 +140,7 @@ async function readTask(db: DB, request: Request): Promise<ScheduledChatInput> {
     schedule: readSchedule(body.schedule),
     notification: readNotification(body),
     newChat: body.newChat === undefined ? false : boolean(body.newChat),
-    ...(await readModel(db, body)),
+    ...(await readModel(db, body, "scheduled")),
   };
 }
 
@@ -155,7 +169,7 @@ async function readDiaryTask(
     ...((body.providerId !== undefined ||
       body.model !== undefined ||
       body.reasoningEffort !== undefined) &&
-      (await readModel(db, body))),
+      (await readModel(db, body, "diary"))),
   };
 }
 

@@ -4,7 +4,6 @@ import { getReasoningOptions } from "../../shared/llmEndpoint.mts";
 import type {
   ChatModelBinding,
   LlmProviderConfig,
-  MascotChatSettings,
   ReasoningEffort,
 } from "../../shared/contracts";
 
@@ -31,7 +30,7 @@ function modelLabel(providerName: string, name: string) {
 
 export function getChatModels(
   available: LlmProviderConfig[],
-  preferred: MascotChatSettings | null,
+  preferred: ChatModelBinding | null,
   explicit: Partial<ChatModelBinding> | null,
   preferredEffort?: ReasoningEffort,
 ) {

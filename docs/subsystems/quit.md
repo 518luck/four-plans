@@ -4,6 +4,12 @@
 
 [QuitSmokingPanel](../../web/src/QuitSmokingPanel.tsx) 通过 [戒烟路由](../../cloudflare/src/routes/quit.ts) 管理个人设定和事件，校验与写入由 [quit.ts](../../cloudflare/src/quit.ts) 处理。模型绑定与试运行使用[戒烟建议设置接口](../../cloudflare/src/routes/advice.ts)。[QuitCoachPanel](../../web/src/QuitCoachPanel.tsx) 单独通过 `/api/quit/coach` 管理救急动作和反馈。
 
+## 戒烟劝告的模型与开关
+
+[清醒提醒](../../web/src/QuitAdviceCard.tsx)和「帮我缓一缓」「换个方法」共用[个人设置 → 模型供应商 → 默认模型 → 戒烟劝告](../../web/src/AiAdviceSettingsPanel.tsx)。点「模型设置」可直接定位到默认模型页的戒烟劝告开关。默认关闭，配置全局默认模型不会自动开启。开启并保存后，进入戒烟追踪会向所选模型发送戒烟统计，页面可见时每 5 分钟更新劝告。生成救急动作时会发送诱因、补充说明和近期建议。手动点击「测试生成」会把戒烟统计发给当前表单选中的模型，不会保存设置。
+
+[戒烟模型选择](../../cloudflare/src/quitAdvice.ts)在 `quit_advice_settings` 中用空的 `providerId` 和 `model` 表示「跟随默认模型」。每次生成时重新读取[全局默认模型](../../cloudflare/src/assistant.ts)。单独指定戒烟模型时只使用该绑定，无需配置全局默认模型。关闭功能或所选模型不可用时，追踪页引导设置，停止自动请求。模型生成失败时显示错误并提供重试。收藏夹和手动添加的内容仍可使用。
+
 ## 记录与统计
 
 无烟时长的时、分、秒与工资时钟共用 [ClockNumber](../../web/src/ClockNumber.tsx)，按两位数字显示。实时指标、里程碑进度和[设定刻度尺](../../web/src/interactions.tsx)使用 NumberFlow。跨分钟时秒数从 59 进位到 00，开启「减少动态效果」后保持计时并关闭滚动。
@@ -38,7 +44,7 @@
 
 ## 验证
 
-按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[事件和导出](../../cloudflare/test/quit-smoking.test.mjs)、[救急生成失败](../../cloudflare/test/quit-advice.test.mjs)和[回访、时间窗口与重置](../../cloudflare/test/quit-coach.test.mjs)。
+按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[事件和导出](../../cloudflare/test/quit-smoking.test.mjs)、[戒烟劝告开关、默认模型切换、独立绑定与救急生成失败](../../cloudflare/test/quit-advice.test.mjs)和[回访、时间窗口与重置](../../cloudflare/test/quit-coach.test.mjs)。
 
 [演示时间轴测试](../../web/test/quit-lung.test.mjs)检查受损与改善的方向和各阶段的停留位置。桌面和手机上检查自动循环、暂停、拖动、阶段跳转与末尾续播。滚出视口或切到后台时暂停，低帧率下按实际可见播放时间推进，开启「减少动态效果」时不自动播放。播放中展开短文并确认进度停住，切换阶段后检查提示、文章和来源。禁用 WebGL 后，确认仍可阅读三篇短文和切换下方图集。
 

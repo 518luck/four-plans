@@ -54,13 +54,9 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { useId, useState, type ReactNode } from "react";
-import type {
-  AiChatTool,
-  AiChatToolPatch,
-  ChatModelBinding,
-} from "../../shared/contracts";
-import { type ActiveChatModel, useChatModels } from "./aiChatModels";
-import { ApiError, listChatTools, updateChatTool } from "./api";
+import type { AiChatTool, AiChatToolPatch } from "../../shared/contracts";
+import type { ActiveChatModel } from "./aiChatModels";
+
 import { matchesCatalog } from "./chatCatalog";
 import { boardTools, type BoardToolName } from "../../shared/boardTools";
 import { boardCatalog } from "./boardToolCatalog";
@@ -74,8 +70,8 @@ import ChatExtensionPrinciple, {
 } from "./ChatExtensionPrinciple";
 import { PrincipleModal } from "./ChatPrinciple";
 import ChatToolPrinciple, { toolGuides } from "./ChatToolPrinciple";
-import SelectField from "./SelectField";
-import { useChatCatalog } from "./useChatCatalog";
+import ModelSelectField from "./ModelSelectField";
+import type { useToolCatalog } from "./useChatCatalog";
 import type { MascotSettingsState } from "./useMascotSettings";
 
 const queryCondition =
@@ -194,7 +190,7 @@ const toolDetails: Record<
   compact_context: {
     Icon: Minimize2,
     scope:
-      "当前聊天模型会读取本会话的旧摘要和较早的消息，生成新摘要。每次生成摘要都会额外消耗 Token，聊天记录仍保留原文。",
+      "摘要模型会读取本会话的旧摘要和较早的消息。默认沿用当前聊天模型，也可在「个人设置 → 模型供应商 → 默认模型」中单独选择。每次生成摘要都会额外消耗 Token，聊天记录仍保留原文。",
     condition:
       "系统会在发送前检查上下文占用。超过阈值时，先压缩历史，再回答本轮问题。若模型在回答前报告超限，系统会尝试应急压缩并重试一次。",
     example:
@@ -351,63 +347,6 @@ function ToolDetails({
   );
 }
 
-function ExtensionModelSelect({
-  config,
-  binding,
-  disabled,
-  onChange,
-}: {
-  config: MascotSettingsState;
-  binding?: ChatModelBinding;
-  disabled: boolean;
-  onChange: (binding: ChatModelBinding) => void;
-}) {
-  const id = useId();
-  const { groups, selected } = useChatModels(
-    config.available,
-    config.settings,
-    binding ?? null,
-  );
-  const items = [
-    {
-      value: "",
-      label: "跟随聊天模型",
-      binding: { providerId: "", model: "" },
-    },
-    ...groups.flatMap((provider) =>
-      provider.models.map((model) => ({
-        value: provider.id + ":" + model.id,
-        label: provider.name + " · " + model.label,
-        binding: { providerId: provider.id, model: model.id },
-      })),
-    ),
-  ];
-  const value = binding ? binding.providerId + ":" + binding.model : "";
-  const unavailable = binding && !selected;
-  return (
-    <Field>
-      <FieldLabel htmlFor={id}>执行模型</FieldLabel>
-      <SelectField
-        id={id}
-        disabled={disabled || (!binding && !groups.length)}
-        value={value}
-        items={
-          unavailable
-            ? [
-                ...items,
-                { value, label: binding.model + "（不可用）", disabled: true },
-              ]
-            : items
-        }
-        onValueChange={(next) => {
-          const item = items.find(({ value }) => value === next);
-          if (item) onChange(item.binding);
-        }}
-      />
-    </Field>
-  );
-}
-
 function PromptEditor({
   extension,
   disabled,
@@ -461,25 +400,6 @@ function PromptEditor({
       </div>
     </Field>
   );
-}
-
-export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
-  const catalog = useChatCatalog(visible, listChatTools, onUnauthorized);
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState("");
-  async function save(patch: AiChatToolPatch) {
-    setSaving(true);
-    setError("");
-    try {
-      catalog.setItems(await updateChatTool(patch));
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  }
-  return { ...catalog, saving, error, setError, save };
 }
 
 const toolGroups = {
@@ -648,6 +568,7 @@ export default function AiChatToolsPanel({
   if (!visible) return null;
   const detail = tools?.find((t) => t.name === detailName);
   const { category, title, intro } = sections[section];
+  const compression = config.settings?.featureModels?.compaction;
   const disabled = (name: string) =>
     tools?.some((t) => t.name === name && t.mode === "off");
   function status(tool: AiChatTool) {
@@ -844,7 +765,12 @@ export default function AiChatToolsPanel({
                 {toolDetails[name]?.summary ?? description}
               </p>
               {tool.extension.name === "compact_context" && (
-                <p className="mt-2">跟随聊天模型 · 系统管理</p>
+                <p className="mt-2 break-all">
+                  {compression
+                    ? compression.providerId + " · " + compression.model
+                    : "跟随聊天模型"}{" "}
+                  · 系统管理
+                </p>
               )}
               {tool.extension.name === "generate_title" && (
                 <p className="mt-2 break-all">
@@ -894,12 +820,17 @@ export default function AiChatToolsPanel({
         >
           {detail.extension?.name === "generate_title" && (
             <FieldGroup className="flex-1">
-              <ExtensionModelSelect
-                config={config}
-                binding={detail.binding}
+              <ModelSelectField
+                label="执行模型"
+                inheritLabel="跟随聊天模型"
+                providers={config.available}
+                value={detail.binding}
                 disabled={saving || detail.mode === "off"}
                 onChange={(next) =>
-                  void save({ name: "generate_title", ...next })
+                  void save({
+                    name: "generate_title",
+                    ...(next ?? { providerId: "", model: "" }),
+                  })
                 }
               />
               <PromptEditor

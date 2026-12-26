@@ -251,9 +251,7 @@
   margin: 0;
 }
 
-.settings-section
-  :is(.llm-connection-fields, .llm-default-form, .mascot-persona-field)
-  label {
+.settings-section :is(.llm-connection-fields, .mascot-persona-field) label {
   display: grid;
   grid-template-columns: 7em minmax(0, 1fr);
   column-gap: clamp(8px, 1.5cqi, 16px);
@@ -266,12 +264,45 @@
 
 .llm-default-form fieldset {
   min-width: 0;
-  max-width: 480px;
 }
-
-.llm-default-form .settings-reminder-actions,
-.llm-default-form .llm-hint {
+.llm-default-form h3,
+.model-default-section h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.model-default-section {
+  display: grid;
+  gap: 12px;
+  padding: 20px 0;
+  border-top: 1px solid var(--sidebar-edge);
+}
+.llm-default-form {
+  padding-bottom: 20px;
+}
+.llm-default-form .llm-hint,
+.model-default-section .llm-hint {
+  margin: 4px 0 0;
+  line-height: 1.6;
+}
+.settings-section .model-default-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px 24px;
+  align-items: center;
+}
+.settings-section .model-default-grid label {
+  align-items: flex-start;
+  min-width: 0;
+  max-width: none;
+}
+.llm-default-form .settings-reminder-actions {
+  flex-wrap: wrap;
   margin: 0;
+}
+@container settings-content (max-width: 600px) {
+  .settings-section .model-default-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 @container settings-content (min-width: 940px) {

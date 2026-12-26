@@ -36,6 +36,7 @@ import type {
   ScheduledTaskList,
 } from "../../shared/contracts";
 import { diaryNextRun, diarySchedule } from "../../shared/chatSchedule.mts";
+import { featureModel } from "../../shared/modelDefaults.mts";
 import { ApiError, jsonBody, request } from "./api";
 import { ChatCatalogKind, ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
@@ -73,13 +74,25 @@ export type ScheduleNavigation = {
   onOpenDiary: () => void;
 };
 
-function listRows(data: ScheduledTaskList, mascotName: string) {
+function listRows(
+  data: ScheduledTaskList,
+  mascotName: string,
+  settings: MascotSettingsState["settings"],
+) {
+  function modelLabel(task: ScheduledChat | MascotDiarySchedule) {
+    if (task.model) return task.model;
+    const model =
+      settings &&
+      featureModel(settings, "id" in task ? "scheduled" : "diary").model;
+    return model ? `跟随默认模型 · ${model}` : "跟随默认模型";
+  }
   const { diary } = data;
   const next = diaryNextRun(diary);
   const state = !diary.enabled ? "paused" : next ? "active" : "completed";
   const rows = data.tasks.map((task) => ({
     id: task.id,
     name: task.name,
+    model: modelLabel(task),
     prompt: task.prompt,
     state: task.state,
     icon: icons[task.schedule.repeat],
@@ -91,6 +104,7 @@ function listRows(data: ScheduledTaskList, mascotName: string) {
   rows.push({
     id: "mascot-diary",
     name: diary.name ?? `${mascotName}日记`,
+    model: modelLabel(diary),
     prompt: diary.prompt ?? diaryDescription,
     state,
     icon: NotebookPen,
@@ -152,20 +166,15 @@ export default function ScheduledTasksPanel({
     action: "run" | "toggle" | "delete";
   }>();
   const details = useRef<HTMLElement>(null);
-  const rows = visible && data ? listRows(data, mascotName) : [];
+  const rows =
+    visible && data ? listRows(data, mascotName, config.settings) : [];
   const selected = rows.find((item) => item.id === selectedId);
   const task = selected?.task;
   const busy = Boolean(pending || task?.lastStatus === "running");
   const matches = rows.filter(
     (row) =>
       (filter === "all" || row.state === filter) &&
-      matchesCatalog(
-        search,
-        row.name,
-        row.prompt,
-        row.repeat,
-        row.task ? row.task.model : (data?.diary.model ?? ""),
-      ),
+      matchesCatalog(search, row.name, row.prompt, row.repeat, row.model),
   );
 
   function refresh() {
@@ -588,6 +597,7 @@ export default function ScheduledTasksPanel({
                 <ScheduledRunHistory
                   key={`${task.lastRunId}-${task.lastStatus}-${navigation.revision}`}
                   task={task}
+                  modelLabel={selected.model}
                   onOpenChat={onOpenChat}
                   onUnauthorized={onUnauthorized}
                 />

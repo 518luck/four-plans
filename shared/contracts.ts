@@ -1,3 +1,4 @@
+import type { ModelFeature } from "./modelDefaults.mjs";
 import type {
   MascotPersonalityId,
   PersonalityOverrides,
@@ -194,9 +195,8 @@ export interface QuitAdvice {
   id: string;
   text: string;
   category: string;
-  source: "ai" | "builtin";
-  model?: string;
-  fallbackReason?: string;
+  source: "ai";
+  model: string;
   createdAt: string;
 }
 export interface QuitAdviceFavorite {
@@ -255,7 +255,7 @@ export const AI_CHAT_ROLE_LIMITS = {
   description: 160,
   instructions: 4000,
 } as const;
-export type ChatModelBinding = Pick<MascotChatSettings, "providerId" | "model">;
+export type ChatModelBinding = { providerId: string; model: string };
 export type AiChatToolMode = "on_demand" | "auto" | "off";
 export interface ChatCompactionSettings {
   enabled: boolean;
@@ -336,6 +336,7 @@ export interface SpeechBinding {
   voice: string;
 }
 export interface MascotChatSettings {
+  featureModels?: Partial<Record<ModelFeature, ChatModelBinding>>;
   providerId: string;
   model: string;
   persona: string;

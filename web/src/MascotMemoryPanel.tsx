@@ -10,7 +10,7 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
-import type { useToolCatalog } from "./AiChatToolsPanel";
+import type { useToolCatalog } from "./useChatCatalog";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
 import PageLoading from "./PageLoading";
@@ -60,8 +60,8 @@ export default function MascotMemoryPanel({
   );
   const paused = !tuning.proactive
     ? `当前性格「${tuning.label}」已关闭主动搭话。`
-    : config.providers && !config.bound
-      ? "请先在助手配置中选择聊天模型。"
+    : config.providers && !config.smallTalkReady
+      ? "请先在「个人设置 → 模型供应商 → 默认模型」中设置主动搭话模型。"
       : "";
   const planAccess = catalog.items?.some(
     (tool) => tool.name === "read_plans" && tool.mode === "on_demand",

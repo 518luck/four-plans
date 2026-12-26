@@ -203,6 +203,67 @@ test("编辑已暂停的单次任务时也要校验未来的运行时间", async
   assert.equal(resumed.nextRunAt, "2026-10-13T01:01:00.000Z");
 });
 
+test("定时聊天跟随当前默认模型，固定选择、已执行的模型和缺失配置各自独立", async (t) => {
+  const { f, setup, json, create, list, tick, calls, history, run } =
+    await scheduler(t);
+  await setup();
+  const settings = "/api/assistant/settings";
+  const follow = {
+    ...template,
+    providerId: "",
+    model: "",
+    reasoningEffort: undefined,
+  };
+  const missing = await json("POST", path, follow, 400);
+  assert.match(missing.error, /默认模型/);
+  const scheduled = { providerId: template.providerId, model: template.model };
+  await json("PUT", settings, {
+    providerId: template.providerId,
+    model: "chat-model",
+    featureModels: { scheduled },
+  });
+  for (const invalid of [
+    { providerId: template.providerId },
+    { model: template.model },
+    { reasoningEffort: "high" },
+  ])
+    await json("POST", path, { ...follow, ...invalid }, 400);
+
+  const task = await create(follow);
+  assert.equal(task.providerId, "");
+  assert.equal(task.model, "");
+  assert.deepEqual((await list()).tasks, [task]);
+  await run(task.id);
+  await json("PUT", settings, { featureModels: {} });
+  await f.now("2026-10-13T01:15:00Z");
+  await tick();
+  const [second, first] = (await history(task.id)).runs;
+  assert.equal(first.model, scheduled.model);
+  assert.equal(second.model, "chat-model");
+  assert.equal(second.sessionId, first.sessionId);
+  assert.ok(second.sessionId);
+  assert.deepEqual(
+    calls.map((body) => body.model),
+    [scheduled.model, "chat-model"],
+  );
+
+  const url = path + "/" + task.id;
+  const fixed = await json("PUT", url, template);
+  assert.equal(fixed.model, template.model);
+  await run(task.id);
+  assert.equal(calls.at(-1).model, template.model);
+  assert.equal(calls.at(-1).reasoning_effort, "xhigh");
+  const updated = await json("PUT", url, follow);
+  assert.equal(updated.model, "");
+  assert.equal(updated.reasoningEffort, undefined);
+  await json("PUT", settings, { providerId: "", model: "" });
+  await run(task.id);
+  const [failed] = (await history(task.id)).runs;
+  assert.equal(failed.status, "failed");
+  assert.match(failed.error, /默认模型/);
+  assert.equal(calls.length, 3, "默认模型清空后不沿用原会话模型");
+});
+
 test("scheduled runs use the real chat agent, save model effort and history, and include manual follow-ups", async (t) => {
   const { f, setup, json, create, tick, calls, history, list, notices, run } =
     await scheduler(t, (body) => {

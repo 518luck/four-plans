@@ -9,17 +9,20 @@ import {
   type LlmProviderConfig,
   type QuitAdviceSettings,
 } from "./api";
-import LlmBindingFields from "./LlmBindingFields";
+import { getChatModels, type ChatModelBinding } from "./aiChatModels";
+import ModelSelectField from "./ModelSelectField";
 import { isTextProvider } from "./llmProviders";
 
 export default function AiAdviceSettingsPanel({
   providers,
+  defaultModel,
   onOpenProviders,
   onNotify,
   onUnauthorized,
   onChanged,
 }: {
   providers: LlmProviderConfig[] | null;
+  defaultModel: ChatModelBinding | null;
   onOpenProviders: () => void;
   onNotify: (msg: string, error?: boolean) => void;
   onUnauthorized: () => void;
@@ -29,12 +32,6 @@ export default function AiAdviceSettingsPanel({
   const [loadError, setLoadError] = useState("");
   const [pending, setPending] = useState<"save" | "test" | null>(null);
   const [preview, setPreview] = useState("");
-  const available = providers?.filter(isTextProvider) ?? [];
-  const provider = available.find(({ id }) => id === settings?.providerId);
-  const canGenerate = Boolean(
-    provider && (settings?.model.trim() || provider.defaultModel),
-  );
-
   useEffect(() => {
     let active = true;
     void getAdviceSettings()
@@ -62,13 +59,31 @@ export default function AiAdviceSettingsPanel({
     );
   }
 
+  const available = providers?.filter(isTextProvider) ?? [];
+  const binding = settings.providerId
+    ? {
+        providerId: settings.providerId,
+        model:
+          settings.model ||
+          available.find(({ id }) => id === settings.providerId)
+            ?.defaultModel ||
+          "",
+      }
+    : undefined;
+  const { groups, selected } = getChatModels(
+    available,
+    defaultModel,
+    binding ?? null,
+  );
+  const canGenerate = Boolean(settings.enabled && selected);
+
   function edit(next: QuitAdviceSettings) {
     setSettings(next);
     setPreview("");
   }
 
   async function run(action: "save" | "test") {
-    if (!settings) return;
+    if (!settings || (settings.enabled && !canGenerate)) return;
     setPending(action);
     setPreview("");
     try {
@@ -104,41 +119,59 @@ export default function AiAdviceSettingsPanel({
     <form onSubmit={handleSave}>
       <div className="settings-row llm-advice-toggle">
         <span>
-          启用大模型实时生成劝告
+          启用 AI 戒烟劝告
           <small>
-            开启后，「帮我缓一缓」会请 AI
-            给出当下能做的事。关闭时，日常劝告使用精选内容。
+            开启并保存后，「清醒提醒」会在进入戒烟追踪时向所选模型发送戒烟统计，页面可见时每
+            5 分钟更新一次。「帮我缓一缓」会发送诱因和近期建议。
           </small>
         </span>
         <Switch
           checked={settings.enabled}
           disabled={Boolean(pending)}
           onCheckedChange={(enabled) => edit({ ...settings, enabled })}
-          aria-label="启用大模型实时生成劝告"
+          aria-label="启用 AI 戒烟劝告"
         />
       </div>
       <fieldset
-        className="settings-field-group llm-advice-fields"
+        className="llm-advice-fields grid gap-2"
         disabled={Boolean(pending)}
       >
         {settings.enabled &&
           (providers === null ? (
             <p className="llm-hint" role="status">
-              请在模型供应商模块读取配置。
+              正在读取模型供应商…
             </p>
-          ) : available.length === 0 ? (
+          ) : groups.length === 0 ? (
             <div className="settings-reminder-fallback">
-              <p>请先保存一个带 API Key 的模型供应商。</p>
+              <p>请先添加带 API Key 和可用文本模型的供应商。</p>
               <Button variant="outline" type="button" onClick={onOpenProviders}>
                 去配置模型供应商
               </Button>
             </div>
           ) : (
-            <LlmBindingFields
-              providers={available}
-              binding={settings}
-              onChange={(binding) => edit({ ...settings, ...binding })}
-            />
+            <>
+              <ModelSelectField
+                label="戒烟模型"
+                providers={available}
+                value={binding}
+                onChange={(next) =>
+                  edit({
+                    enabled: settings.enabled,
+                    providerId: next?.providerId ?? "",
+                    model: next?.model ?? "",
+                  })
+                }
+                inheritLabel="跟随默认模型"
+                disabled={Boolean(pending)}
+              />
+              <p className="llm-hint" role="status">
+                {canGenerate
+                  ? "点击「测试生成」会将当前戒烟统计发送给所选模型。"
+                  : binding
+                    ? "原模型不可用，请重新选择。"
+                    : "请先保存默认模型，或单独选择戒烟模型。"}
+              </p>
+            </>
           ))}
         <div className="settings-reminder-actions">
           {settings.enabled && (

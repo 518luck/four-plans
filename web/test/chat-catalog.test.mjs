@@ -64,7 +64,7 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   );
   assert.match(
     code(compactSummary),
-    /## 关键决策[\s\S]*previousSummary[\s\S]*<previous-summary>[\s\S]*model\.summarize[\s\S]*await summarizeWithLlm[\s\S]*CONTEXT CHECKPOINT COMPACTION[\s\S]*ctx.llm.stream[\s\S]*compacted_through/,
+    /## 关键决策[\s\S]*previousSummary[\s\S]*<previous-summary>[\s\S]*summaryModel\.summarize[\s\S]*selectLlmProvider[\s\S]*requestChatText[\s\S]*await summarizeWithLlm[\s\S]*CONTEXT CHECKPOINT COMPACTION[\s\S]*ctx.llm.stream[\s\S]*compacted_through/,
   );
   assert.ok(
     compactSummary.some(({ file }) =>

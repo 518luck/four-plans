@@ -407,6 +407,40 @@ test("a short input budget keeps the newest message and still rejects repeated n
   assert.equal(requests.length, 2);
 });
 
+test("多云日记按运行时的日记默认模型生成，任务单独绑定优先", async (t) => {
+  const { f, configure, json, run, set, state, requests } = await diaryFixture(
+    t,
+    (body) => `写于 ${body.model}`,
+  );
+  await f.setup();
+  await configure();
+  await set(false, "22:00");
+  const settings = "/api/assistant/settings";
+  await json("PUT", settings, {
+    featureModels: { diary: { ...binding, model: "gpt-5" } },
+  });
+  assert.equal((await state()).model, undefined);
+  assert.equal((await run()).state, "ai");
+  assert.equal(requests[0].model, "gpt-5");
+  assert.equal(requests[0].reasoning_effort, "minimal");
+
+  await f.now("2026-10-14T02:00:00Z");
+  await json("PUT", schedule, {
+    enabled: false,
+    time: "22:00",
+    ...binding,
+    model: "gpt-5.4",
+  });
+  assert.equal((await run()).state, "ai");
+  assert.equal(requests[1].model, "gpt-5.4");
+
+  await f.now("2026-10-15T02:00:00Z");
+  await set(false, "22:00");
+  await json("PUT", settings, { featureModels: {} });
+  assert.equal((await run()).state, "ai");
+  assert.equal(requests[2].model, binding.model);
+});
+
 test("diary editor saves the shared task fields and uses them for automatic and manual notes", async (t) => {
   const { f, configure, json, tick, run, state, chat, requests } =
     await diaryFixture(t, () => "今天的小事，值得记一笔。");

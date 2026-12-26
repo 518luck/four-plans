@@ -2,6 +2,7 @@ import type { MascotDiarySchedule } from "../../shared/contracts";
 import { logger } from "../../shared/logger";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { personalityTuning } from "../../shared/mascotPersonalities.mjs";
+import { featureModel } from "../../shared/modelDefaults.mjs";
 import { addDays, inclusiveDays } from "../../shared/planDates.mjs";
 import { chatTextTokens } from "./agent/context";
 import { loadMascotSettings } from "./assistant";
@@ -83,7 +84,9 @@ async function composeDiary(
   const { date } = task;
   const settings = await loadMascotSettings(db);
   const { personality, personalityOverrides } = settings;
-  const { providerId, model } = task.providerId ? task : settings;
+  const { providerId, model } = task.providerId
+    ? task
+    : featureModel(settings, "diary");
   if (!providerId || !model) return;
   const provider = await requireLlmProvider(db, { providerId, model });
   const limits = chatModelLimits(provider, model);

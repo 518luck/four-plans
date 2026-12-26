@@ -9,8 +9,8 @@ import {
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -33,6 +33,7 @@ import type {
   ScheduledChatInput,
 } from "../../shared/contracts";
 import { diarySchedule } from "../../shared/chatSchedule.mts";
+import { featureModel } from "../../shared/modelDefaults.mts";
 import { beijingDate } from "../../shared/planDates.mts";
 import { effortLabels, useChatModels } from "./aiChatModels";
 import { ApiError, jsonBody, request } from "./api";
@@ -188,11 +189,14 @@ export default function ScheduledTaskEditor({
   const [effort, setEffort] = useState(task?.reasoningEffort);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const followAssistant = Boolean(diary && !binding);
+  const followDefault = !binding;
+  const defaultModel = config.settings
+    ? featureModel(config.settings, diary ? "diary" : "scheduled")
+    : null;
   const models = useChatModels(
     config.available,
-    diary ? null : config.settings,
-    binding ?? (diary && config.bound ? config.settings : null),
+    null,
+    binding ?? defaultModel,
     effort,
   );
   const modelError =
@@ -202,7 +206,7 @@ export default function ScheduledTaskEditor({
   const valid = Boolean(
     prompt.trim() &&
     schedule.time &&
-    (models.selected || followAssistant) &&
+    (models.selected || (diary && followDefault)) &&
     (schedule.repeat !== "weekly" || schedule.weekdays.length),
   );
 
@@ -237,10 +241,10 @@ export default function ScheduledTaskEditor({
             },
           ),
         );
-      } else if (models.selected) {
+      } else {
         const input: ScheduledChatInput = {
           ...fields,
-          ...models.selected,
+          ...(binding ?? { providerId: "", model: "" }),
           schedule,
           newChat: independent,
         };
@@ -300,9 +304,7 @@ export default function ScheduledTaskEditor({
             </Field>
           </FieldGroup>
           <ScheduleFields schedule={schedule} onChange={setSchedule} />
-          <Collapsible
-            defaultOpen={!loading && !models.selected && !followAssistant}
-          >
+          <Collapsible defaultOpen={!loading && !models.selected}>
             <CollapsibleTrigger
               render={<Button type="button" size="sm" variant="ghost" />}
             >
@@ -356,7 +358,9 @@ export default function ScheduledTaskEditor({
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       id={id + "-model"}
-                      disabled={(!models.groups.length && !diary) || saving}
+                      disabled={
+                        (!models.groups.length && followDefault) || saving
+                      }
                       render={
                         <Button
                           variant="ghost"
@@ -366,8 +370,8 @@ export default function ScheduledTaskEditor({
                       }
                     >
                       <span className="truncate">
-                        {followAssistant
-                          ? "跟随助手配置"
+                        {followDefault
+                          ? "跟随默认模型"
                           : (models.selectedLabel ??
                             (loading ? "正在读取…" : "选择模型"))}
                       </span>
@@ -378,20 +382,26 @@ export default function ScheduledTaskEditor({
                       className="chat-model-list"
                       aria-label="选择模型"
                     >
-                      {diary && (
-                        <DropdownMenuGroup>
-                          <DropdownMenuItem
-                            onClick={() => {
-                              setBinding(undefined);
-                              setEffort(undefined);
-                            }}
-                          >
-                            跟随助手配置
-                          </DropdownMenuItem>
-                        </DropdownMenuGroup>
-                      )}
+                      <DropdownMenuRadioGroup
+                        value={followDefault ? "default" : null}
+                      >
+                        <DropdownMenuRadioItem
+                          value="default"
+                          closeOnClick
+                          onClick={() => {
+                            setBinding(undefined);
+                            setEffort(undefined);
+                          }}
+                        >
+                          跟随默认模型
+                        </DropdownMenuRadioItem>
+                      </DropdownMenuRadioGroup>
                       <ChatModelMenuItems
-                        models={models}
+                        models={
+                          followDefault
+                            ? { ...models, selected: undefined }
+                            : models
+                        }
                         onChange={(value) => {
                           setBinding(value);
                           if (
@@ -403,11 +413,10 @@ export default function ScheduledTaskEditor({
                       />
                     </DropdownMenuContent>
                   </DropdownMenu>
-                  {followAssistant && !loading && !modelError && (
+                  {followDefault && models.selectedLabel && (
                     <FieldDescription>
-                      {models.selectedLabel
-                        ? `当前使用 ${models.selectedLabel}。单独设置思考强度会固定此模型。`
-                        : "未配置助手模型，将使用备用问候。"}
+                      当前使用 {models.providerName} · {models.selectedLabel}。
+                      {models.reasoning && "单独设置思考强度会固定此模型。"}
                     </FieldDescription>
                   )}
                 </Field>
@@ -424,7 +433,7 @@ export default function ScheduledTaskEditor({
                       {
                         value: "" as const,
                         label:
-                          followAssistant && models.reasoning
+                          diary && followDefault && models.reasoning
                             ? `自动（${effortLabels[models.reasoning.levels[0]]}）`
                             : models.selected && !models.reasoning
                               ? "此模型不支持调整"
@@ -436,7 +445,7 @@ export default function ScheduledTaskEditor({
                       })) ?? []),
                     ]}
                     onValueChange={(value) => {
-                      if (followAssistant && value) setBinding(models.selected);
+                      if (followDefault && value) setBinding(models.selected);
                       setEffort(value || undefined);
                     }}
                   />
@@ -458,24 +467,19 @@ export default function ScheduledTaskEditor({
             </FieldError>
           ) : (
             !loading &&
-            !models.selected &&
-            !followAssistant && (
+            !models.selected && (
               <FieldError>
-                {models.groups.length ? (
-                  "请在「高级」中重新选择可用的模型。"
-                ) : (
-                  <>
-                    请先配置聊天模型。
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="sm"
-                      onClick={onOpenProviders}
-                    >
-                      去配置模型供应商
-                    </Button>
-                  </>
-                )}
+                {models.groups.length > 0 && "可在「高级」中选择可用的模型。"}
+                {followDefault && diary && "未配置时将使用备用问候。"}
+                请前往「个人设置 → 模型供应商 → 默认模型」配置。
+                <Button
+                  type="button"
+                  variant="link"
+                  size="sm"
+                  onClick={onOpenProviders}
+                >
+                  去配置默认模型
+                </Button>
               </FieldError>
             )
           )}

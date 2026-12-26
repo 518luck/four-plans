@@ -121,6 +121,7 @@ import ChatModelSelect from "./ChatModelSelect";
 import { ChatContextMeter, TurnUsage } from "./ChatUsage";
 import { formatElapsed } from "./chatContext";
 import MascotChatProfile from "./MascotChatProfile";
+import { featureModel } from "../../shared/modelDefaults.mts";
 import { useChatModels } from "./aiChatModels";
 import {
   createChatStream,
@@ -463,7 +464,7 @@ export default function AiChatPage({
   onReloadBoard: () => void;
   onBoardView: (view: BoardView) => void;
   onOpenOverview: () => void;
-  onOpenProviders: () => void;
+  onOpenProviders: (tab?: "default" | "text") => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
 }) {
@@ -665,7 +666,7 @@ export default function AiChatPage({
     session || (newOptions.providerId ? newOptions : null);
   const models = useChatModels(
     config.available,
-    config.settings,
+    config.settings && featureModel(config.settings, space),
     explicitBinding,
     preferredEffort,
   );
@@ -2067,7 +2068,7 @@ export default function AiChatPage({
                   revision: scheduleRevision,
                   onSelect: setScheduledTaskId,
                   onOpenDiary: () => openSection("diary"),
-                  onOpenProviders,
+                  onOpenProviders: () => onOpenProviders("default"),
                   onOpenChat: busy
                     ? undefined
                     : (run) => {
@@ -2263,7 +2264,7 @@ export default function AiChatPage({
                       type="button"
                       className="ai-chat-link"
                       disabled={chatFiles.editing}
-                      onClick={onOpenProviders}
+                      onClick={() => onOpenProviders()}
                     >
                       去配置模型供应商
                     </Button>

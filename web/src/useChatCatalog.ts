@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { ApiError } from "./api";
+import type { AiChatToolPatch } from "../../shared/contracts";
+import { ApiError, listChatTools, updateChatTool } from "./api";
 
 export function useChatCatalog<T>(
   visible: boolean,
@@ -33,4 +34,23 @@ export function useChatCatalog<T>(
     loadError,
     retry: () => setAttempt((value) => value + 1),
   };
+}
+
+export function useToolCatalog(visible: boolean, onUnauthorized: () => void) {
+  const catalog = useChatCatalog(visible, listChatTools, onUnauthorized);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  async function save(patch: AiChatToolPatch) {
+    setSaving(true);
+    setError("");
+    try {
+      catalog.setItems(await updateChatTool(patch));
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
+      else setError((cause as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return { ...catalog, saving, error, setError, save };
 }

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { featureModel, defaultModelFeatures } from "../../shared/modelDefaults.mts";
 import { getChatModels } from "../src/aiChatModels.ts";
 import { chatRoleOptions } from "../src/aiChatRoles.ts";
 import { mergeChatSessions } from "../src/useChatHistory.ts";
@@ -25,6 +26,33 @@ const provider = (id) => ({
 const available = [provider("first"), provider("preferred")];
 const preferred = { providerId: "preferred", model: "manual-id" };
 const missing = { providerId: "removed", model: "other" };
+
+test("分功能模型随默认值切换，手选模型优先，已删除的供应商不会被替换", () => {
+  const fixed = { providerId: "first", model: "first-default" };
+  const settings = { ...preferred, featureModels: { board: fixed } };
+  for (const key of defaultModelFeatures) {
+    assert.deepEqual(
+      featureModel(settings, key),
+      key === "board" ? fixed : preferred,
+    );
+  }
+  const board = featureModel(settings, "board");
+  assert.deepEqual(
+    getChatModels(available, board, preferred).selected,
+    preferred,
+  );
+  const changed = { ...settings, model: "new" };
+  assert.equal(featureModel(changed, "mascot").model, "new");
+  assert.deepEqual(featureModel(changed, "board"), fixed);
+  assert.equal(
+    getChatModels(available.slice(1), board, null).selected,
+    undefined,
+  );
+  assert.equal(
+    featureModel({ ...changed, featureModels: {} }, "board").model,
+    "new",
+  );
+});
 
 test("online skills use the selected publisher and import only the previewed file", async (t) => {
   const query = "复盘 & 周报";

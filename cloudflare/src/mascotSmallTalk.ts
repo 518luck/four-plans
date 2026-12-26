@@ -12,6 +12,7 @@ import {
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { chatTextTokens } from "./agent/context";
+import { featureModel } from "../../shared/modelDefaults.mjs";
 import { chatModelLimits } from "./chatModel";
 import { loadWelcomeDiary } from "./mascotDiary";
 import { carePrompt, parseCareDecision, prepareCare } from "./mascotCare";
@@ -91,8 +92,9 @@ export async function generateSmallTalk(
   )
     return bad("无效的近期搭话");
   const settings = await loadMascotSettings(db);
-  if (!settings.providerId || !settings.model)
-    return bad("请先在 AI 聊天设置中配置聊天模型");
+  const binding = featureModel(settings, "smallTalk");
+  if (!binding.providerId || !binding.model)
+    return bad("请先在个人设置 → 模型供应商 → 默认模型中配置主动搭话模型");
   let tuning = personalityTuning(
     settings.personality,
     settings.personalityOverrides,
@@ -104,9 +106,9 @@ export async function generateSmallTalk(
   }
   if (!tuning.proactive) return bad(`「${tuning.label}」已关闭主动搭话`);
   const history = recentSmallTalk(recent, tuning.recentCount);
-  const provider = await requireLlmProvider(db, settings);
+  const provider = await requireLlmProvider(db, binding);
   const { role } = await resolveMascotRole(db, settings);
-  const spec = provider.models.find(({ id }) => id === settings.model);
+  const spec = provider.models.find(({ id }) => id === binding.model);
   const today = beijingDate(now);
   const care =
     settings.careEnabled &&
@@ -151,7 +153,7 @@ export async function generateSmallTalk(
     });
   let user = prompt();
   if (scene === "welcome" || care) {
-    const { inputTokens } = chatModelLimits(provider, settings.model);
+    const { inputTokens } = chatModelLimits(provider, binding.model);
     while (chatTextTokens(system, user) > inputTokens) {
       if (care && care.records.length > 1) care.records.pop();
       else if (diary.length > 1) diary.pop();
@@ -162,11 +164,11 @@ export async function generateSmallTalk(
       user = prompt();
     }
   }
-  const raw = await requestLlmText(provider, settings.model, {
+  const raw = await requestLlmText(provider, binding.model, {
     system,
     user,
     maxOutputTokens: spec?.maxOutputTokens,
-    reasoningEffort: getReasoningOptions(provider.protocol, settings.model)
+    reasoningEffort: getReasoningOptions(provider.protocol, binding.model)
       ?.levels[0],
     timeoutMs: 15_000,
     signal,

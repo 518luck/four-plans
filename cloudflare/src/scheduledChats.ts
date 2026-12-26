@@ -6,6 +6,8 @@ import type {
   ScheduledChatRun,
 } from "../../shared/contracts";
 import { nextChatRun } from "../../shared/chatSchedule.mjs";
+import { featureModel } from "../../shared/modelDefaults.mjs";
+import { loadMascotSettings } from "./assistant";
 import { randomToken } from "./auth";
 import type { AiChatSendResponse } from "../../shared/contracts";
 import { bad, HttpError } from "./domain";
@@ -92,6 +94,10 @@ export async function collectChatNotices(db: DB) {
   return results;
 }
 
+export async function scheduledDefault(db: DB) {
+  return featureModel(await loadMascotSettings(db), "scheduled");
+}
+
 export async function runScheduledChat(
   db: DB,
   task: TaskRow,
@@ -99,6 +105,9 @@ export async function runScheduledChat(
   runs: DurableObjectNamespace,
 ) {
   const config: ScheduledChatInput = JSON.parse(task.config);
+  const { providerId, model } = config.providerId
+    ? config
+    : await scheduledDefault(db);
   const stamp = now.toISOString();
   const due = task.nextRunAt && task.nextRunAt <= stamp ? task.nextRunAt : null;
   const id = randomToken(16);
@@ -114,7 +123,7 @@ export async function runScheduledChat(
       id,
       stamp,
       due,
-      config.model,
+      model,
       config.reasoningEffort ?? null,
       task.id,
       task.config,
@@ -138,6 +147,9 @@ export async function runScheduledChat(
 
   const notify = Boolean(due && config.notification !== "off");
   try {
+    // An empty binding would let chat reuse the previous session's model.
+    if (!providerId || !model)
+      bad("请在「个人设置 → 模型供应商 → 默认模型」中设置定时聊天模型");
     const response = await runs
       .getByName("user:1")
       .fetch("https://chat.internal/scheduled-send", {
@@ -150,8 +162,8 @@ export async function runScheduledChat(
               ? undefined
               : (task.sessionId ?? undefined),
             content: config.prompt,
-            providerId: config.providerId,
-            model: config.model,
+            providerId,
+            model,
             reasoningEffort: config.reasoningEffort,
           },
         }),

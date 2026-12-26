@@ -1,8 +1,10 @@
 import type { Context } from "@deepseek-ai/cordis";
 import { requestIdentity } from "../../../shared/chatRuns";
 import { SessionId } from "@deepseek-ai/dsh-session";
+import { loadMascotSettings } from "../assistant";
 import { randomToken } from "../auth";
 import { HttpError, bad } from "../domain";
+import { requireLlmProvider } from "../llm";
 import type { createSessionHost } from "./host";
 import type { Receipts } from "./receipts";
 
@@ -131,6 +133,8 @@ export class Branches {
       .bind(parent, message ?? null)
       .first<Cut>();
     if (!cut) throw new HttpError(404, "找不到分支起点", "not_found");
+    const binding = (await loadMascotSettings(db)).featureModels?.side;
+    if (binding) await requireLlmProvider(db, binding);
     const id = randomToken(12);
     const title =
       Array.from(cut.content.trim().split("\n")[0]).slice(0, 30).join("") ||
@@ -143,9 +147,18 @@ export class Branches {
         db
           .prepare(
             `INSERT INTO ai_chat_sessions(id,title,persona,provider_id,model,include_context,space,created_at,updated_at)
-     SELECT ?,?,persona,provider_id,model,include_context,'chat',?,? FROM ai_chat_sessions WHERE id=? AND user_id=1 AND space='chat'`,
+     SELECT ?,?,persona,COALESCE(?,provider_id),COALESCE(?,model),include_context,'chat',?,?
+     FROM ai_chat_sessions WHERE id=? AND user_id=1 AND space='chat'`,
           )
-          .bind(id, title, stamp, stamp, parent),
+          .bind(
+            id,
+            title,
+            binding?.providerId ?? null,
+            binding?.model ?? null,
+            stamp,
+            stamp,
+            parent,
+          ),
         db
           .prepare(
             `INSERT INTO ai_chat_messages (id,session_id,role,content,model,created_at)

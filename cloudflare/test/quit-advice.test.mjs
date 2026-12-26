@@ -745,7 +745,7 @@ test("unavailable or invalid rescue generation returns an error and leaves the e
   assert.equal(calls, 6);
 });
 
-test("quit advice binds configured providers and models, falls back and keeps favorites", async (t) => {
+test("quit advice binds configured providers and models, reports errors and keeps favorites", async (t) => {
   const requests = [];
   let upstreamStatus = 200;
   const reply = "先停下来， 喝杯水再决定。";
@@ -784,13 +784,8 @@ test("quit advice binds configured providers and models, falls back and keeps fa
     providerId: "",
     model: "",
   });
-  const builtin = await json(f, "POST", advicePath, {});
-  assert.equal(builtin.source, "builtin");
-  const nextBuiltin = await json(f, "POST", advicePath, {
-    excludeText: builtin.text,
-  });
-  assert.equal(nextBuiltin.source, "builtin");
-  assert.notEqual(nextBuiltin.text, builtin.text);
+  assert.equal((await json(f, "POST", advicePath, {}, 400)).code, "ai_not_configured");
+  assert.equal(requests.length, 0);
 
   await json(
     f,
@@ -901,9 +896,7 @@ test("quit advice binds configured providers and models, falls back and keeps fa
   assert.match(messages.body.messages[0].content, /上一条劝告/);
 
   upstreamStatus = 500;
-  const failed = await json(f, "POST", advicePath, {});
-  assert.equal(failed.source, "builtin");
-  assert.ok(failed.fallbackReason);
+  assert.equal((await json(f, "POST", advicePath, {}, 400)).code, "ai_failed");
   assert.equal(
     (await json(f, "POST", `${settingsPath}/test`, {}, 400)).code,
     "ai_failed",
@@ -935,9 +928,83 @@ test("quit advice binds configured providers and models, falls back and keeps fa
 
   const count = requests.length;
   await json(f, "PUT", providersPath, { ...anthropic, clearApiKey: true });
-  assert.equal((await json(f, "POST", advicePath, {})).source, "builtin");
+  assert.equal((await json(f, "POST", advicePath, {}, 400)).code, "ai_not_configured");
   await json(f, "DELETE", `${providersPath}/${anthropic.id}`);
-  assert.equal((await json(f, "POST", advicePath, {})).source, "builtin");
+  assert.equal((await json(f, "POST", advicePath, {}, 400)).code, "ai_not_configured");
   assert.equal((await json(f, "GET", "/api/quit")).aiEnabled, false);
   assert.equal(requests.length, count);
+});
+
+test("戒烟劝告和救急仅在开启后跟随默认模型，单独指定时不改用其他供应商", async (t) => {
+  const requests = [];
+  const advice = "先给自己一点时间。";
+  let content = advice;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const { model } = await request.json();
+      requests.push([new URL(request.url).host, model]);
+      return Response.json({ choices: [{ message: { content } }] });
+    },
+  });
+  await f.setup();
+  const first = { providerId: deepseek.id, model: deepseek.defaultModel };
+  const second = { providerId: "other", model: "other-model" };
+  const follow = { providerId: "", model: "" };
+  const enabled = { enabled: true, ...follow };
+  const rescue = "/api/quit/coach/episodes";
+  const preview = settingsPath + "/test";
+  const setDefault = (binding) =>
+    json(f, "PUT", "/api/assistant/settings", binding);
+
+  await json(f, "PUT", providersPath, deepseek);
+  await json(f, "PUT", providersPath, {
+    ...deepseek,
+    id: second.providerId,
+    baseUrl: "https://other.example.com",
+    defaultModel: second.model,
+  });
+  await json(f, "PUT", settingsPath, enabled, 400);
+  await json(f, "POST", preview, follow, 400);
+  await setDefault(first);
+  await json(f, "PUT", settingsPath, { ...enabled, model: "missing-provider" }, 400);
+  await json(f, "PUT", settingsPath, { ...enabled, ...first, model: "tts-1" }, 400);
+  assert.equal((await json(f, "GET", "/api/quit")).aiEnabled, false);
+  for (const path of [advicePath, rescue]) {
+    assert.equal((await json(f, "POST", path, {}, 400)).code, "ai_not_configured");
+  }
+  assert.deepEqual(requests, []);
+
+  await json(f, "PUT", settingsPath, enabled);
+  assert.deepEqual(await json(f, "GET", settingsPath), enabled);
+  assert.equal((await json(f, "GET", "/api/quit")).aiEnabled, true);
+  assert.equal((await json(f, "POST", preview, follow)).advice.model, first.model);
+  await setDefault(second);
+  assert.equal((await json(f, "POST", advicePath, {})).model, second.model);
+  content = JSON.stringify({ title: "换个位置", text: "去窗边站一会儿。" });
+  await json(f, "POST", rescue, {}, 201);
+  content = advice;
+  assert.deepEqual(requests, [
+    ["api.deepseek.com", first.model],
+    ["other.example.com", second.model],
+    ["other.example.com", second.model],
+  ]);
+
+  await setDefault(follow);
+  assert.equal((await json(f, "GET", "/api/quit")).aiEnabled, false);
+  await json(f, "POST", advicePath, {}, 400);
+  await json(f, "POST", preview, follow, 400);
+  assert.equal(requests.length, 3);
+
+  const override = { enabled: true, ...first };
+  await json(f, "PUT", settingsPath, override);
+  await setDefault(second);
+  assert.equal((await json(f, "POST", preview, follow)).advice.model, second.model);
+  assert.deepEqual(await json(f, "GET", settingsPath), override);
+  assert.equal((await json(f, "POST", advicePath, {})).model, first.model);
+  await json(f, "DELETE", providersPath + "/" + first.providerId);
+  await json(f, "POST", advicePath, {}, 400);
+  await json(f, "POST", preview, {}, 400);
+  await json(f, "PUT", settingsPath, { ...override, enabled: false });
+  assert.equal((await json(f, "GET", "/api/quit")).aiEnabled, false);
+  assert.equal(requests.length, 5);
 });

@@ -10,6 +10,7 @@ import {
 import { chatModelSpec } from "./modelWindows";
 import {
   AI_CHAT_SANDBOX_TIMEOUT_MS,
+  type ChatModelBinding,
   type ChatTokenCounts,
 } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
@@ -19,7 +20,11 @@ import { installLlm } from "./chatSessions/llm";
 import { chatTimeout, createChatStreams } from "./chatStreams";
 import { chatUsage } from "./chatUsage";
 import { bad, HttpError } from "./domain";
-import { llmOutputTokens, type StoredLlmProvider } from "./llm";
+import {
+  llmOutputTokens,
+  selectLlmProvider,
+  type StoredLlmProvider,
+} from "./llm";
 
 const defaultReplyTokens = 2048;
 
@@ -97,6 +102,7 @@ export function createChatModel(
   requestedEffort: unknown,
   trajectory?: ChatTrajectory,
   sandboxEnabled = false,
+  compression?: { binding: ChatModelBinding; providers: StoredLlmProvider[] },
 ) {
   const limits = chatModelLimits(
     provider,
@@ -131,42 +137,52 @@ export function createChatModel(
 
   const summaries: (ChatTokenCounts | undefined)[] = [];
 
-  async function summarize(
-    system: string,
-    user: string,
-    maxTokens: number,
-    compaction: NonNullable<TraceRecord["compaction"]>,
-    signal?: AbortSignal,
-  ) {
-    const settle = trajectory?.auxiliary(
-      "compacted",
-      modelId,
-      provider.id,
-      system,
-      user,
-      compaction,
-    );
-    let counts: ChatTokenCounts | undefined;
-    try {
-      const output = await requestChatText(database, provider, modelId, {
+  // Only resolve a separate provider when history actually needs compression.
+  function summaryModel() {
+    const target = compression
+      ? selectLlmProvider(compression.providers, compression.binding)
+      : provider;
+    const id = compression?.binding.model ?? modelId;
+    const budget = compression ? chatModelLimits(target, id) : limits;
+    return { inputTokens: budget.inputTokens, summarize };
+
+    async function summarize(
+      system: string,
+      user: string,
+      maxTokens: number,
+      compaction: NonNullable<TraceRecord["compaction"]>,
+      signal?: AbortSignal,
+    ) {
+      const settle = trajectory?.auxiliary(
+        "compacted",
+        id,
+        target.id,
         system,
         user,
-        compaction: true,
-        maxTokens,
-        signal,
-        maxOutputTokens: limits.maxOutputTokens,
-        timeoutMs: chatTimeout,
-        onOptions: settle?.options,
-        onUsage: (usage) => {
-          counts = usage;
-          summaries.push(usage);
-        },
-      });
-      settle?.(output, counts);
-      return output;
-    } catch (error) {
-      settle?.(undefined, counts, error);
-      throw error;
+        compaction,
+      );
+      let counts: ChatTokenCounts | undefined;
+      try {
+        const output = await requestChatText(database, target, id, {
+          system,
+          user,
+          compaction: true,
+          maxTokens,
+          signal,
+          maxOutputTokens: budget.maxOutputTokens,
+          timeoutMs: chatTimeout,
+          onOptions: settle?.options,
+          onUsage: (usage) => {
+            counts = usage;
+            summaries.push(usage);
+          },
+        });
+        settle?.(output, counts);
+        return output;
+      } catch (error) {
+        settle?.(undefined, counts, error);
+        throw error;
+      }
     }
   }
 
@@ -293,7 +309,7 @@ export function createChatModel(
     plan: limits.plan,
     inputTokens: limits.inputTokens,
     prepareHistory,
-    summarize,
+    summaryModel,
     prepare,
   };
 }

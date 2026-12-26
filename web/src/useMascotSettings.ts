@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
+import { featureModel } from "../../shared/modelDefaults.mts";
 import { isTextProvider } from "./llmProviders";
 import type {
   AiChatRole,
@@ -155,8 +156,9 @@ export function useMascotSettings(
     () => providers?.filter(isTextProvider) ?? [],
     [providers],
   );
-  const bound = Boolean(
-    settings?.model && available.some(({ id }) => id === settings.providerId),
+  const smallTalk = settings && featureModel(settings, "smallTalk");
+  const smallTalkReady = Boolean(
+    smallTalk?.model && available.some(({ id }) => id === smallTalk.providerId),
   );
 
   function changePersona(persona: string) {
@@ -173,7 +175,7 @@ export function useMascotSettings(
     providers,
     setProviders,
     available,
-    bound,
+    smallTalkReady,
     providerLoadError,
     settings,
     settingsLoadError,

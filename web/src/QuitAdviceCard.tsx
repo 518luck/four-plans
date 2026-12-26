@@ -52,21 +52,21 @@ export default function QuitAdviceCard({
 }) {
   const reduced = useReducedMotion();
   const [advice, setAdvice] = useState<QuitAdvice | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(aiEnabled);
+  const [error, setError] = useState("");
   const [favBusy, setFavBusy] = useState(false);
   const [customText, setCustomText] = useState("");
   const lastLoadedAt = useRef(0);
   const currentTextRef = useRef("");
   currentTextRef.current = advice?.text || "";
   const requestSeq = useRef(0);
-  const onNotifyRef = useRef(onNotify);
-  onNotifyRef.current = onNotify;
   const onUnauthorizedRef = useRef(onUnauthorized);
   onUnauthorizedRef.current = onUnauthorized;
 
   const loadAdvice = useCallback(async (exclude = "") => {
     const seq = ++requestSeq.current;
     setLoading(true);
+    setError("");
     try {
       const next = await fetchQuitAdvice(exclude);
       if (seq !== requestSeq.current) return;
@@ -78,57 +78,45 @@ export default function QuitAdviceCard({
         onUnauthorizedRef.current();
         return;
       }
-      onNotifyRef.current(
-        err instanceof Error ? err.message : "暂时无法获取戒烟劝告",
-        true,
-      );
+      setAdvice(null);
+      setError(err instanceof Error ? err.message : "暂时无法获取戒烟劝告");
     } finally {
       if (seq === requestSeq.current) setLoading(false);
     }
   }, []);
 
-  // 每次进入界面或大模型设置变化时自动刷新一条
   useEffect(() => {
-    void loadAdvice(currentTextRef.current);
-  }, [refreshTrigger, loadAdvice]);
+    if (aiEnabled) void loadAdvice(currentTextRef.current);
+    else {
+      setAdvice(null);
+      setLoading(false);
+    }
+    return () => {
+      requestSeq.current++;
+    };
+  }, [aiEnabled, refreshTrigger, loadAdvice]);
 
-  // 页面处于打开且可见状态时，每 5 分钟自动刷新一条
   useEffect(() => {
+    if (!aiEnabled || loading || !advice) return;
     let timer: number | undefined;
     const scheduleNext = () => {
       window.clearTimeout(timer);
-      if (document.hidden || !advice || !lastLoadedAt.current) return;
-      const elapsed = Date.now() - lastLoadedAt.current;
-      const wait = Math.max(0, AUTO_REFRESH_MS - elapsed);
-      timer = window.setTimeout(() => {
-        if (!document.hidden) {
-          void loadAdvice(currentTextRef.current);
-        }
-        scheduleNext();
-      }, wait);
+      if (document.hidden) return;
+      const remaining = lastLoadedAt.current + AUTO_REFRESH_MS - Date.now();
+      timer = window.setTimeout(
+        () => {
+          if (!document.hidden) void loadAdvice(advice.text);
+        },
+        Math.max(0, remaining),
+      );
     };
-
-    const onVisibility = () => {
-      if (document.hidden) {
-        window.clearTimeout(timer);
-        return;
-      }
-      if (
-        lastLoadedAt.current > 0 &&
-        Date.now() - lastLoadedAt.current >= AUTO_REFRESH_MS
-      ) {
-        void loadAdvice(currentTextRef.current);
-      }
-      scheduleNext();
-    };
-
     scheduleNext();
-    document.addEventListener("visibilitychange", onVisibility);
+    document.addEventListener("visibilitychange", scheduleNext);
     return () => {
       window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", onVisibility);
+      document.removeEventListener("visibilitychange", scheduleNext);
     };
-  }, [loadAdvice, advice?.id]);
+  }, [aiEnabled, loadAdvice, loading, advice]);
 
   const matchedFavorite = advice
     ? favorites.find((item) => item.text === advice.text)
@@ -215,17 +203,14 @@ export default function QuitAdviceCard({
           <div className="quit-advice-badges">
             <span className="quit-advice-source">
               <Sparkles size={12} />
-              {advice?.source === "ai"
-                ? `AI 定制劝告${advice.model ? ` · ${advice.model}` : ""}`
-                : advice?.category || "戒烟劝告"}
+              {advice ? `清醒提醒 · ${advice.model}` : "清醒提醒"}
             </span>
-            <span className="quit-advice-hint">
-              每 5 分钟更新
-              {advice?.fallbackReason ? ` · ${advice.fallbackReason}` : ""}
-            </span>
+            {aiEnabled && advice && (
+              <span className="quit-advice-hint">每 5 分钟更新</span>
+            )}
           </div>
           <div className="quit-advice-actions">
-            {!aiEnabled && onOpenSettings && (
+            {(!aiEnabled || error) && onOpenSettings && (
               <Button
                 variant="ghost"
                 type="button"
@@ -236,35 +221,43 @@ export default function QuitAdviceCard({
                 模型设置
               </Button>
             )}
-            <Button
-              variant="ghost"
-              type="button"
-              className={`quit-text-action${matchedFavorite ? " is-active" : ""}`}
-              disabled={!advice || favBusy}
-              onClick={() => void toggleFavoriteCurrent()}
-            >
-              <Bookmark
-                size={12}
-                fill={matchedFavorite ? "currentColor" : "none"}
-              />
-              {matchedFavorite ? "已收藏" : "收藏"}
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              type="button"
-              className="quote-refresh"
-              disabled={loading}
-              aria-label="换一条"
-              title="换一条"
-              onClick={() => void loadAdvice(currentTextRef.current)}
-            >
-              {loading ? (
-                <LoaderCircle size={12} className="spin" aria-hidden="true" />
-              ) : (
-                <RefreshCw size={12} aria-hidden="true" />
-              )}
-            </Button>
+            {aiEnabled && (
+              <>
+                <Button
+                  variant="ghost"
+                  type="button"
+                  className={`quit-text-action${matchedFavorite ? " is-active" : ""}`}
+                  disabled={!advice || favBusy}
+                  onClick={() => void toggleFavoriteCurrent()}
+                >
+                  <Bookmark
+                    size={12}
+                    fill={matchedFavorite ? "currentColor" : "none"}
+                  />
+                  {matchedFavorite ? "已收藏" : "收藏"}
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  type="button"
+                  className="quote-refresh"
+                  disabled={loading}
+                  aria-label={error ? "重试" : "换一条"}
+                  title={error ? "重试" : "换一条"}
+                  onClick={() => void loadAdvice(currentTextRef.current)}
+                >
+                  {loading ? (
+                    <LoaderCircle
+                      size={12}
+                      className="spin"
+                      aria-hidden="true"
+                    />
+                  ) : (
+                    <RefreshCw size={12} aria-hidden="true" />
+                  )}
+                </Button>
+              </>
+            )}
             <CollapsibleTrigger
               render={<Button variant="ghost" />}
               type="button"
@@ -276,30 +269,41 @@ export default function QuitAdviceCard({
           </div>
         </div>
 
-        <AnimatePresence mode="wait" initial={false}>
-          {loading && !advice ? (
-            <motion.p
-              key="loading"
-              className="quit-advice-text is-muted"
-              initial={reduced ? false : { opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={reduced ? undefined : { opacity: 0 }}
-            >
-              正在为你准备一句劝告…
-            </motion.p>
-          ) : advice ? (
-            <motion.p
-              key={advice.id}
-              className="quit-advice-text"
-              initial={reduced ? false : { opacity: 0, y: 4 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={reduced ? undefined : { opacity: 0, y: -4 }}
-              transition={{ duration: 0.2, ease: "easeOut" }}
-            >
-              {advice.text}
-            </motion.p>
-          ) : null}
-        </AnimatePresence>
+        {!aiEnabled ? (
+          <p className="quit-advice-text is-muted">
+            请在「个人设置 → 模型供应商 →
+            默认模型」中启用戒烟劝告，并确认所选模型可用。
+          </p>
+        ) : error ? (
+          <p className="quit-advice-text is-muted" role="alert">
+            {error}
+          </p>
+        ) : (
+          <AnimatePresence mode="wait" initial={false}>
+            {loading && !advice ? (
+              <motion.p
+                key="loading"
+                className="quit-advice-text is-muted"
+                initial={reduced ? false : { opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={reduced ? undefined : { opacity: 0 }}
+              >
+                正在为你准备一句劝告…
+              </motion.p>
+            ) : advice ? (
+              <motion.p
+                key={advice.id}
+                className="quit-advice-text"
+                initial={reduced ? false : { opacity: 0, y: 4 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduced ? undefined : { opacity: 0, y: -4 }}
+                transition={{ duration: 0.2, ease: "easeOut" }}
+              >
+                {advice.text}
+              </motion.p>
+            ) : null}
+          </AnimatePresence>
+        )}
       </div>
 
       <CollapsibleContent>

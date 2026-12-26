@@ -67,7 +67,7 @@
 - 每种性格都有独立的 `proactive` 开关，默认只有「沉默寡言」关闭。设置未读到或开关关闭时跳过问候、重要计划开场和所有闲聊。关闭时取消生成并撤下还没接话的普通开场，保留到点提醒和用户发起的对话。[搭话接口](../../cloudflare/src/mascotSmallTalk.ts)在调用模型前也检查开关。
 - [语音朗读](../../web/src/MascotSpeechPanel.tsx)在一行内显示开关、音色、试听和配置入口。弹窗中可选择供应商、模型和音色，试听不保存。保存后才可在[本机](../../web/src/useMascotAppearance.ts)开启自动朗读。
 
-[主动关心](../../cloudflare/src/mascotCare.ts)默认关闭。已配置聊天模型、允许主动搭话且开启 `careEnabled` 时，仅在真实登录问候和定时搭话中启用。预览、操作和完成场景不进入关心流程。Worker 先检查频率，符合条件才加载手写记忆及已授权的[日记片段](diary.md#登录问候)、[普通计划](board.md)与[打卡进度](recurring.md#生成日与打卡日)。两类计划还需开启 `read_plans`。关闭主动关心或未到间隔时保留原有普通搭话。到点提醒仍由看板优先处理。
+[主动关心](../../cloudflare/src/mascotCare.ts)默认关闭。已配置「主动搭话与关心」使用的模型、允许主动搭话且开启 `careEnabled` 时，仅在真实登录问候和定时搭话中启用。预览、操作和完成场景不进入关心流程。Worker 先检查频率，符合条件才加载手写记忆及已授权的[日记片段](diary.md#登录问候)、[普通计划](board.md)与[打卡进度](recurring.md#生成日与打卡日)。两类计划还需开启 `read_plans`。关闭主动关心或未到间隔时保留原有普通搭话。到点提醒仍由看板优先处理。
 
 [搭话接口](../../cloudflare/src/mascotSmallTalk.ts)在原有一次模型请求中附带角色、性格、日期、可用记录和允许话题。模型选择 `care`、`chat` 或 `silent`。静默、格式不符、无记录却提出关心或话题不允许时返回 JSON `null`，[总览](../../web/src/usePlanOpening.ts)跳过本次展示。只有有效且未重复的关心才写入 `settings.mascot_care`，保存最近日期和话题名称去空白、转小写后的哈希及日期。按北京时间每 1、3 或 7 天最多一次，同名话题至少间隔 7 天。话题留空时由模型命名，近义词不会自动合并。关心标记和原文一起签名，接话时允许按需查记录，普通闲聊首轮仍默认关闭查询。见[权限、静默、频率和接话测试](../../cloudflare/test/mascot-actions.test.mjs)。
 
@@ -98,7 +98,7 @@
 - [计量](../../cloudflare/src/agent/context.ts)使用 DSH 的 `dsh-token-meter/estimate`。输入预算另按每个汉字一个 Token 估算。历史保留目标只计文字和图片，排除消息结构开销。[摘要补丁](../../patches/@deepseek-ai__dsh-compaction-basic@0.3.0-rc.4.patch)只导出包内已有的 `summarizeWithLlm` 和 `COMPACTION_INSTRUCTION`，便于在保留 D1 保存边界的情况下调用同一版本的摘要生成器。升级时同步核对两个导出和[前端源码定位](../../web/scripts/chatExtensionSource.ts)。
 - [窗口计算](../../shared/chatWindow.mts)取完整窗口与独立最大输入中较小的已知值。仅在预计用量严格超过该值减预留量时触发。`DEFAULT_COMPACTION_SETTINGS` 默认预留 16,384 Token，保留目标 20,000 Token。小窗口的预留量最多为上限的四分之一（向上取整），保留目标最多为一半（向下取整）。例如 1,000,000 的阈值为 983,616。主请求另按输出限制核算可用输入，不重复从压缩阈值扣减回复额度。两种上限均未知时跳过预防压缩。此时[工具读取预算](../../cloudflare/src/agent/context.ts)仍单独限制附件文本每页 3,000 字符、技能目录 3,000 Token 和单篇技能正文 6,000 Token。
 - `retainedStart` 从当前提问和图片向前计量，达到保留目标时，用第一条保留原文的 ID 反查 D1 边界，避免被角色过滤掉的消息改变偏移量。若切分点落在问答中间，单独概括前半轮。无可切分前缀或保留部分仍超出请求预算时，概括全部可用历史，保留本轮提问。原文始终可查。
-- [摘要请求](../../cloudflare/src/chatSummary.ts)使用与前端共用的[中文模板](../../shared/summaryTemplates.ts)。[辅助调用](../../cloudflare/src/chatAuxiliary.ts)在临时 Agent 中向 DSH 传入摘要指令、过滤后的历史和旧摘要。DSH 追加交接指令并通过当前聊天模型生成摘要。仅在摘要请求本身超出上限时分批，单条过长时按字符切分，每批接续上一批的摘要。全部成功后随主回复一起保存新摘要和边界。失败或输出被截断时，沿用旧进度和能放下的近期原文。
+- [摘要请求](../../cloudflare/src/chatSummary.ts)使用与前端共用的[中文模板](../../shared/summaryTemplates.ts)。[辅助调用](../../cloudflare/src/chatAuxiliary.ts)在临时 Agent 中向 DSH 传入摘要指令、过滤后的历史和旧摘要。DSH 追加交接指令并通过所选摘要模型生成摘要。仅在摘要请求本身超出上限时分批，单条过长时按字符切分，每批接续上一批的摘要。全部成功后随主回复一起保存新摘要和边界。失败或输出被截断时，沿用旧进度和能放下的近期原文。
 - **应急压缩**。主回复在预估阈值以下也可能被供应商拒绝。[模型流](../../cloudflare/src/chatStreams.ts)先采用 DSH `toStreamChunks` 的结束判定，再用适配器的 `mapStopReason` 补充识别协议层截获的错误。[聊天传输](../../cloudflare/src/chatStreams.ts)配合官方适配器保留 OpenAI 和 Anthropic 返回的结束原因及用量，包括空正文和独立的流式用量帧。输入超窗但返回 stop、窗口已满且零输出的 length 均优先按超限处理。失败尝试保留用量，不写入下一步模型上下文。已输出正文时返回明确的超限错误，不重发。当前失败请求尚未输出正文、会话仍有历史原文时，以零保留目标调用 DSH，把剩余可用历史合并进摘要。已有本轮预防摘要时从其边界继续。成功后[循环](../../cloudflare/src/agent/loop.ts)在 DSH 的 `agent/request-error` 钩子里申请原步骤重试一次，保留本轮提问、附件、已执行的工具调用和结果，移除失败回复。重试按新历史重算可用输出额度，旧用量只计入本轮消耗。轨迹区分超限请求、应急压缩和后续请求。没有可压缩历史、压缩失败、取消或再次超限时不再重试。失败不写消息、不提交摘要边界。见[流式和非流式回归](../../cloudflare/test/ai-chat.test.mjs)与[工具结果复用](../../cloudflare/test/chat-tools.test.mjs)。
 - 多云没有戒烟档案、从默认戒烟教练切换为通用助手时，[角色扩展](../../cloudflare/src/aiChatRoles.ts)会核对当前问题和当天会话中的用户原话。用户未主动提及时，生成摘要和回复都要过滤助手先前主动给出的戒烟建议，包括旧摘要中的相关句子。聊天原文保持不变。
 
@@ -236,7 +236,11 @@
 
 「个人设置 → 模型供应商」依次展示「文本模型」「语音模型」「默认模型」。[供应商表单](../../web/src/LlmProvidersPanel.tsx)在搜索框旁拉取模型，支持输入模型 ID 手动添加。测试连通使用右侧高亮的文本模型。筛选后优先保留可见的选择，否则高亮首项。没有匹配项时禁用测试。测试选择只在当前页面生效，保存供应商不会把测试选择写成聊天默认值。
 
-[默认模型](../../web/src/ChatSettingsPanel.tsx)通过 [useMascotSettings](../../web/src/useMascotSettings.ts) 读写 `/api/assistant/settings` 的 `providerId` 和 `model`，沿用原有绑定。「AI 聊天设置」只管理默认身份。未绑定时按[聊天模型选择规则](../../web/src/aiChatModels.ts)展示自动选用的模型。验证时选中另一个模型测试并保存供应商，确认聊天默认值不变。再到「默认模型」切换、保存并刷新，核对已保存的值和解除绑定后的自动选择。
+[默认模型](../../web/src/DefaultModelPanel.tsx)通过 [useMascotSettings](../../web/src/useMascotSettings.ts) 读写 `/api/assistant/settings`。已有 `providerId` 和 `model` 作为全局默认值。[功能模型](../../shared/modelDefaults.mts)覆盖普通聊天、多云对话、询问多云、主动搭话与关心、定时聊天和多云日记。选「跟随默认模型」会删除对应的 `featureModels` 条目。[保存接口](../../cloudflare/src/assistant.ts)仅接受已配置的文本供应商和有效功能名。提交的覆盖表整体替换，省略该字段时保留。更改默认值不会重写已有会话或固定模型的任务。未绑定时，手动聊天按[可用模型列表](../../web/src/aiChatModels.ts)自动选择，自动调用需要明确配置。
+
+[主动搭话](../../cloudflare/src/mascotSmallTalk.ts)的四种触发、预览和主动关心使用同一选择。[侧聊](../../cloudflare/src/chatSessions/branches.ts)创建时默认继承主会话模型，可通过 `side` 指定新分支的模型。[上下文压缩](../../cloudflare/src/chatModel.ts)默认使用会话模型。单独配置 `compaction` 后，仍由会话窗口决定压缩时机和保留范围，按摘要模型的窗口分批发送，轨迹和用量记录实际调用。自动标题可单独指定模型，和扩展页共用工具设置。[戒烟劝告](quit.md#戒烟劝告的模型与开关)保留单独启用开关。[朗读和试听](../../web/src/MascotSpeechPanel.tsx)使用语音模型和音色。任务执行时的选择见[定时任务](scheduled-tasks.md#配置与触发)。
+
+验证时在桌面和手机改动全局值，单独指定功能模型，保存并刷新，再恢复跟随。测试供应商连通不应改写已保存的选择。[设置接口测试](../../cloudflare/test/assistant.test.mjs)验证覆盖、清空、无效输入和实际选用的模型。[前端选择测试](../../web/test/ai-chat.test.mjs)验证手选优先和已删除供应商。
 
 「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。拉取和测试使用当前草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
 
@@ -289,7 +293,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 ### 侧边聊天和执行链
 
-[分支服务](../../cloudflare/src/chatSessions/branches.ts)在 `/sessions/:id/branches` 列出或创建侧聊。聊天页仅在已写入 D1 的消息旁显示分支入口，正在生成和中断的内容不能作为分支起点。现有路由要求 24 位十六进制会话 ID，且队列处理完毕后释放 Agent。上游 Controller.fork 分配自己的 ID 并保留 Agent，因此宿主用 SessionQuery.observeSession 选择用户事件或完成轮次，调用官方 SessionData.fork，刷新后关闭句柄并登记工作区。D1 批量写入新的子会话和截点以内的文字快照，保留独立 ID，不复制待执行草案或计费数据。旧会话缺少 DSH 事件时使用 D1 文字快照。DO 的 chat_branches 保存父子关系、起点和继承条数，主列表、未读列表排除子会话。D1 和 DO 分别提交，不具备跨库事务。主会话有侧聊时拒绝直接删除。
+[分支服务](../../cloudflare/src/chatSessions/branches.ts)在 `/sessions/:id/branches` 列出或创建侧聊。聊天页仅在已写入 D1 的消息旁显示分支入口，正在生成和中断的内容不能作为分支起点。现有路由要求 24 位十六进制会话 ID，且队列处理完毕后释放 Agent。上游 Controller.fork 分配自己的 ID 并保留 Agent，因此宿主用 SessionQuery.observeSession 选择用户事件或完成轮次，调用官方 SessionData.fork，刷新后关闭句柄并登记工作区。新侧聊使用单独指定的模型，未指定时复制主会话的选择。已指定的模型失效时提示重新配置。D1 批量写入新的子会话和截点以内的文字快照，保留独立 ID，不复制待执行草案或计费数据。旧会话缺少 DSH 事件时使用 D1 文字快照。DO 的 chat_branches 保存父子关系、起点和继承条数，主列表、未读列表排除子会话。D1 和 DO 分别提交，不具备跨库事务。主会话有侧聊时拒绝直接删除。
 
 [侧聊面板](../../web/src/chatDock/SideChat.tsx)使用聊天页内的 DSH SnapshotStore 按子会话 ID 保存草稿。收起、关闭标签或切换会话后重开仍能继续输入。「补充要求」聚焦输入框，只在草稿为空时填入提示语。受理请求和请求 ID 由聊天页管理。切换标签不会中断受理，重开时等待受理结果。同一草稿在受理结果不明时重试复用请求 ID。发送受理后只清除已提交的原文，删除分支成功后清除该分支的草稿。草稿不写入浏览器存储或数据库，聊天页卸载后释放。侧聊订阅随组件卸载释放，后台任务继续。见[面板生命周期测试](../../web/test/chat-plugins.test.mjs)。重开时和主会话共用[恢复判断](../../web/src/chatRuns.ts)，先查询任务再读取历史，已保存的回复不再订阅。侧聊只展示继承记录后的消息。分支列表在侧聊状态变化、重连和页面重新可见时刷新。收到提交回执后应用看板操作并从 D1 读回消息及草案状态。主会话从不回读子会话内容。
 
@@ -348,7 +352,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - 各项扩展的[详情](../../web/src/AiChatToolsPanel.tsx)和[原理](../../web/src/ChatExtensionPrinciple.tsx)通过 [PrincipleModal](../../web/src/ChatPrinciple.tsx) 在同一个[固定高度弹窗](README.md#弹窗尺寸)中切换，标题始终为扩展名称。「原理」和「返回」在关闭按钮左侧等宽切换，均为纯文字。两页正文独立滚动。查看原理时隐藏详情，点「返回」或按 Esc（[Modal](../../web/src/Modal.tsx) 的 `onEscapeKey`）回到详情，保留提示词草稿和滚动位置。点「×」或遮罩直接关闭弹窗，丢弃未保存的修改。
   - [Vite 配置](../../web/vite.config.ts)通过 [chatExtensionSource](../../web/scripts/chatExtensionSource.ts) 在构建时按代码定位前端、Worker、共享模块及已安装的 DSH 源码节选。每步「源码」展示阅读提示、文件、行号和对应片段。窗口与阈值使用当前所选模型和工具接口返回的默认值。打开原理页无需读取会话内容、调用模型或执行工具。
   - [自动生成标题](../../cloudflare/src/chatTitle.ts)（`generate_title`）默认开启（`auto`）。详情提示发送范围和额外 Token 消耗。原理页对照已保存的标题提示词与示例问答，分步说明触发条件、模型请求和标题处理。选择标题模型后自动保存。保存失败时在弹窗内提示并保留原值。卡片开关关闭（`off`）后仍可查看详情，保留所选模型并禁用选择器。单独提交 `providerId` 和 `model`，校验文本模型后写入 `titleModel`。两项同时传空字符串可恢复跟随首轮实际使用的聊天模型。
-  - [上下文自动压缩](../../cloudflare/src/chatCompaction.ts)（`compact_context`）始终启用。详情只读。详情和原理使用当前聊天模型的窗口、最大输入、阈值和保留目标，原理逐步展示用量判断、原文切分和增量摘要。普通聊天和多云均用当前聊天模型完成压缩。接口拒绝修改开关、模型或提示词，忽略旧的独立压缩配置。每批轨迹记录触发条件、本批消息或片段数、计划保留的原文条数，以及实际请求和结果。
+  - [上下文自动压缩](../../cloudflare/src/chatCompaction.ts)（`compact_context`）始终启用。详情只读。详情和原理使用当前聊天模型的窗口、最大输入、阈值和保留目标，原理逐步展示用量判断、原文切分和增量摘要。摘要模型默认跟随当前会话，也可在个人设置的「默认模型」中单独指定。扩展接口保持只读。每批轨迹记录触发条件、本批消息或片段数、计划保留的原文条数，以及实际请求和结果。
   - [工具调用摘要](../../web/src/ChatToolSummary.tsx)（`tool_summary`）始终启用。它是普通聊天的展示功能，原理页用固定的附件调用演示分组和状态，复用对话中的组件。查看示例和源码不读取个人轨迹。
   - [重复调用保护](../../cloudflare/src/agent/tools.ts)（`watchdog`）始终启用，详情只读。原理页展示 DSH 工具循环和超时设置，用两次字段顺序不同的 `read_history` 请求说明参数比较、失败重试、结果复查和停止条件。[聊天模型](../../cloudflare/src/chatModel.ts)指定可复查的工具。
 - [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示名称、协议、描述和工具总数，开关单独保存。服务列表按可用宽度显示一至三列。末行和搜索结果中的卡片保持列宽，只有一个服务时也不拉伸。保存失败时开关保持原值，弹窗保留输入供重试。

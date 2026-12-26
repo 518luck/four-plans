@@ -2072,6 +2072,76 @@ test("侧聊复用分支切点，独立运行，主会话不继承侧聊消息",
   assert.deepEqual(await json(f, "GET", path), []);
 });
 
+test("侧聊在创建时选择独立模型，取消设置后新分支继承主聊，已有分支不变", async (t) => {
+  const sent = [];
+  const { f, events } = await recorded(t, {
+    respond(body, n, headers) {
+      sent.push([body.model, headers.get("authorization")]);
+      return completion("回复" + n, body);
+    },
+  });
+  const { session } = await json(f, "POST", runs, start(a));
+  await waitRun(f, a);
+  const path = sessions + "/" + session.id + "/branches";
+  const settings = "/api/assistant/settings";
+  const providers = "/api/settings/llm-providers";
+  const side = { providerId: "other", model: "side-model" };
+  await json(f, "PUT", providers, {
+    id: side.providerId,
+    name: "侧聊",
+    protocol: "openai",
+    apiKey: "side-key",
+    baseUrl: "https://other.local.test",
+    defaultModel: side.model,
+  });
+  await json(f, "PUT", settings, { featureModels: { side } });
+  const custom = await json(f, "POST", path, { messageId: a });
+  await json(f, "PUT", settings, {
+    ...side,
+    featureModels: { chat: side },
+  });
+  const inherited = await json(f, "POST", path, {});
+  // The side panel sends just the child id and content, with no model override.
+  const send = async (sessionId, requestId) => {
+    await json(f, "POST", runs, {
+      space: "chat",
+      sessionId,
+      requestId,
+      content: "继续讨论",
+    });
+    assert.equal((await waitRun(f, requestId)).state, "complete");
+  };
+  await send(custom.id, b);
+  await send(inherited.id, "c".repeat(32));
+  assert.deepEqual(sent, [
+    ["fixture-model", "Bearer fixture-key"],
+    ["side-model", "Bearer side-key"],
+    ["fixture-model", "Bearer fixture-key"],
+  ]);
+  const detail = await json(f, "GET", sessions + "/" + custom.id);
+  assert.equal(detail.session.providerId, side.providerId);
+  assert.equal(detail.session.model, side.model);
+  assert.equal(detail.messages[1].model, "fixture-model");
+  assert.equal(detail.messages.at(-1).model, side.model);
+  assert.deepEqual(
+    events(custom.id).findLast((event) => event.type === "model/selection")
+      .data,
+    { provider: side.providerId, model: side.model },
+  );
+  assert.equal(
+    (await json(f, "GET", sessions + "/" + session.id)).session.model,
+    "fixture-model",
+  );
+
+  await json(f, "PUT", settings, { featureModels: { side } });
+  assert.equal(
+    (await f.send("DELETE", providers + "/" + side.providerId)).status,
+    200,
+  );
+  assert.equal((await f.send("POST", path, {})).status, 400);
+  assert.equal((await json(f, "GET", path)).length, 2);
+});
+
 test("主会话与原生侧聊并行，重复提交复用同一任务，停止分支不影响主会话", async (t) => {
   const gate = Promise.withResolvers();
   t.after(() => gate.resolve());

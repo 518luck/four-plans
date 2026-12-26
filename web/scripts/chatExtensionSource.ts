@@ -93,6 +93,7 @@ export const chatExtensionSource = {
   compactSummary: [
     templates(/^export const summaryTemplates/, /^\];/),
     summary(/^const system =/, /^}/),
+    model(/^  function summaryModel\(/, /^  }/),
     auxiliary(
       /const result = await summarizeWithLlm/,
       /return extractTextContent/,

@@ -23,6 +23,7 @@ assistantRoutes.put("/settings", async (c) => {
     c.req.raw,
     [
       "providerId",
+      "featureModels",
       "model",
       "persona",
       "mascotPersona",

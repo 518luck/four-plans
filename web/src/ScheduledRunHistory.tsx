@@ -115,7 +115,8 @@ function RunResult({
   return (
     <div className="schedule-result">
       <p className="schedule-meta">
-        {run.scheduledAt ? "定时运行" : "手动运行"} · {run.model}
+        {run.scheduledAt ? "定时运行" : "手动运行"} ·{" "}
+        {run.model || "未配置模型"}
         {run.reasoningEffort && ` · ${effortLabels[run.reasoningEffort]}`}
       </p>
       {run.status === "running" ? (
@@ -152,10 +153,12 @@ function RunResult({
 
 export default function ScheduledRunHistory({
   task,
+  modelLabel,
   onOpenChat,
   onUnauthorized,
 }: {
   task: ScheduledChat;
+  modelLabel: string;
   onOpenChat?: OpenChat;
   onUnauthorized: () => void;
 }) {
@@ -214,7 +217,7 @@ export default function ScheduledRunHistory({
             <p className="schedule-meta">任务说明</p>
             <p className="whitespace-pre-wrap">{task.prompt}</p>
             <p className="schedule-meta">
-              {task.model} ·{" "}
+              {modelLabel} ·{" "}
               {task.reasoningEffort
                 ? effortLabels[task.reasoningEffort]
                 : "模型默认"}{" "}

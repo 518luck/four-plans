@@ -779,3 +779,64 @@ test("主动搭话支持放宽字数并保留接话，设置和场景参数越�
   await json(f, "POST", chatPath, { ...question, opening });
   assert.equal(calls, 2);
 });
+
+test("按功能保存模型，独立选择优先，恢复跟随时使用最新全局模型", async (t) => {
+  const models = [];
+  const f = await fixture(t, {
+    outboundService: async (req) => {
+      const body = await req.json();
+      models.push(body.model);
+      return completion("今天过得怎么样？", body);
+    },
+  });
+  await f.setup();
+  await disableChatTitles(f);
+  await addProvider(f, "openai");
+  const bind = (model) => ({ providerId: "openai", model });
+  const featureModels = {
+    chat: bind("normal"),
+    mascot: bind("mascot"),
+    board: bind("board"),
+    smallTalk: bind("greetings"),
+    scheduled: bind("scheduled"),
+    diary: bind("diary"),
+  };
+  const save = (fields, status) => json(f, "PUT", settingsPath, fields, status);
+  await save({ ...bind("global"), featureModels });
+  await save({ persona: "general" });
+  assert.deepEqual(
+    (await json(f, "GET", settingsPath)).featureModels,
+    featureModels,
+  );
+  const chat = (options = {}) =>
+    json(f, "POST", chatPath, { ...question, ...options });
+  const greet = () => json(f, "POST", smallTalkPath, { scene: "welcome" });
+  const first = await chat();
+  await chat({ space: "mascot" });
+  await chat(bind("explicit"));
+  await greet();
+  assert.deepEqual(models, ["normal", "mascot", "explicit", "greetings"]);
+  for (const invalid of [
+    "chat",
+    [],
+    null,
+    { other: bind("x") },
+    { board: null },
+    { chat: { providerId: "openai" } },
+    { diary: bind("bad model") },
+    { scheduled: { providerId: "missing", model: "x" } },
+  ]) {
+    await save({ ...bind("should-not-save"), featureModels: invalid }, 400);
+  }
+  assert.equal((await json(f, "GET", settingsPath)).model, "global");
+  await save({ ...bind("changed"), featureModels: { board: bind("board") } });
+  assert.deepEqual((await json(f, "GET", settingsPath)).featureModels, {
+    board: bind("board"),
+  });
+  await chat();
+  await chat({ sessionId: first.session.id });
+  await greet();
+  assert.deepEqual(models.slice(-3), ["changed", "normal", "changed"]);
+  await save({ featureModels: {} });
+  assert.deepEqual((await json(f, "GET", settingsPath)).featureModels, {});
+});

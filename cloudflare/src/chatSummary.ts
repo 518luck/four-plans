@@ -17,6 +17,7 @@ export async function summarizeHistory(
   retained: number,
   signal?: AbortSignal,
 ) {
+  const summaryModel = model.summaryModel();
   async function batch(
     rows: TextMessage[],
     previous: string,
@@ -43,10 +44,10 @@ export async function summarizeHistory(
       // The DSH summarizer appends its own final instruction.
       if (
         chatTextTokens(system, user) + messageTokens(COMPACTION_INSTRUCTION) >
-        model.inputTokens
+        summaryModel.inputTokens
       )
         throw new HttpError(413, "摘要请求超出输入上限");
-      return await model.summarize(
+      return await summaryModel.summarize(
         system,
         user,
         2048,

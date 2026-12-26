@@ -310,7 +310,7 @@ function CompactionSteps({ activeModel, defaults }: WindowProps) {
       <Step
         step="compactSummary"
         title="3. 怎样更新摘要？"
-        guide="四格计划根据旧摘要和切分位置选择模板。DSH 用当前模型生成摘要，四格计划记录已压缩到哪条消息。"
+        guide="四格计划根据旧摘要和切分位置选择模板。DSH 用所选摘要模型生成摘要，四格计划记录已压缩到哪条消息。"
       >
         <p>
           系统把待压缩的消息放进 <code>&lt;conversation&gt;</code>

@@ -247,7 +247,7 @@ export default function MascotSpeechPanel({
                       size="xs"
                       type="button"
                       onClick={() => {
-                        stop.current();
+                        edit(null);
                         onOpenProviders();
                       }}
                     >

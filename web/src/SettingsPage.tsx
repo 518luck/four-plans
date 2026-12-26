@@ -10,7 +10,6 @@ import {
   Activity,
   ArrowDownToLine,
   Bell,
-  Bot,
   Cpu,
   MessageCircle,
   SlidersHorizontal,
@@ -21,7 +20,11 @@ import AccountProfilePanel from "./AccountProfilePanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
-import ChatSettingsPanel, { DefaultModelPanel } from "./ChatSettingsPanel";
+import ChatSettingsPanel from "./ChatSettingsPanel";
+import DefaultModelPanel, { TitleModelSettings } from "./DefaultModelPanel";
+import MascotSpeechPanel from "./MascotSpeechPanel";
+import type { MascotAppearance } from "./useMascotAppearance";
+import type { SpeechSettingsState } from "./useSpeechSettings";
 import {
   isSidebarWidgetId,
   sidebarWidgetOptions,
@@ -37,6 +40,8 @@ interface Props {
   user: AccountUser;
   onProfileSaved: (user: AccountUser) => void;
   mascotSettings: MascotSettingsState;
+  mascotAppearance: MascotAppearance;
+  speechSettings: SpeechSettingsState;
   onPickVoice: (providerId: string) => void;
   navigationContainer: HTMLElement | null;
   target?: SettingsTarget;
@@ -60,21 +65,22 @@ const SECTIONS = [
   { id: "appearance", label: "外观与体验", icon: SlidersHorizontal },
   { id: "llm-providers", label: "模型供应商", icon: Cpu },
   { id: "mascot-chat", label: "AI 聊天设置", icon: MessageCircle },
-  { id: "ai-advice", label: "AI 动态劝告", icon: Bot },
   { id: "reminders", label: "飞书提醒", icon: Bell },
   { id: "resources", label: "资源用量", icon: Activity },
 ] as const;
 
 export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
 export type SettingsTarget = {
-  section: SettingsSectionId;
-  providerKind?: "text" | "speech";
+  section: SettingsSectionId | "ai-advice";
+  providerKind?: "text" | "speech" | "default";
 };
 
 export default function SettingsPage({
   user,
   onProfileSaved,
   mascotSettings,
+  mascotAppearance,
+  speechSettings,
   onPickVoice,
   navigationContainer,
   target,
@@ -100,6 +106,13 @@ export default function SettingsPage({
 
   useEffect(() => {
     if (!target) return;
+    if (target.section === "ai-advice") {
+      if (!showDefaultModel) {
+        selectProviderTab("default");
+        return;
+      }
+      if (!providers && !providerLoadError) return;
+    }
     const frame = requestAnimationFrame(() => {
       if (target.section === "llm-providers")
         selectProviderTab(target.providerKind ?? "text");
@@ -107,7 +120,7 @@ export default function SettingsPage({
       onSectionOpened();
     });
     return () => cancelAnimationFrame(frame);
-  }, [target, onSectionOpened]);
+  }, [target, onSectionOpened, showDefaultModel, providers, providerLoadError]);
 
   function selectProviderTab(tab: "text" | "speech" | "default") {
     setShowDefaultModel(tab === "default");
@@ -119,9 +132,12 @@ export default function SettingsPage({
     jumpTo("llm-providers");
   }
 
-  function jumpTo(id: SettingsSectionId) {
-    setActiveSection(id);
-    const el = document.getElementById(`settings-sec-${id}`);
+  function jumpTo(id: SettingsTarget["section"]) {
+    const section = id === "ai-advice" ? "llm-providers" : id;
+    setActiveSection(section);
+    const el =
+      document.getElementById(`settings-sec-${id}`) ??
+      document.getElementById(`settings-sec-${section}`);
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -286,6 +302,41 @@ export default function SettingsPage({
                   config={mascotSettings}
                   onOpenProviders={openTextProviders}
                   onNotify={onNotify}
+                  onChanged={onAdviceChanged}
+                />
+                <TitleModelSettings
+                  config={mascotSettings}
+                  active={showDefaultModel}
+                  onUnauthorized={onUnauthorized}
+                />
+                <section
+                  id="settings-sec-ai-advice"
+                  className="model-default-section"
+                >
+                  <h3>戒烟劝告</h3>
+                  <AiAdviceSettingsPanel
+                    providers={providers}
+                    defaultModel={
+                      mascotSettings.settings?.providerId
+                        ? mascotSettings.settings
+                        : null
+                    }
+                    onOpenProviders={openTextProviders}
+                    onNotify={onNotify}
+                    onChanged={onAdviceChanged}
+                    onUnauthorized={onUnauthorized}
+                  />
+                </section>
+                <MascotSpeechPanel
+                  speech={speechSettings}
+                  providers={providers}
+                  providerError={providerLoadError}
+                  onReloadProviders={reload}
+                  appearance={mascotAppearance}
+                  onOpenProviders={() => {
+                    selectProviderTab("speech");
+                    jumpTo("llm-providers");
+                  }}
                 />
               </LlmProvidersPanel>
             ) : (
@@ -309,23 +360,6 @@ export default function SettingsPage({
               <h2 id="settings-chat-title">AI 聊天设置</h2>
             </div>
             <ChatSettingsPanel config={mascotSettings} />
-          </section>
-
-          <section
-            id="settings-sec-ai-advice"
-            className="settings-section"
-            aria-label="AI 动态戒烟劝告"
-          >
-            <div className="settings-section-head">
-              <h2>AI 动态戒烟劝告</h2>
-            </div>
-            <AiAdviceSettingsPanel
-              providers={providers}
-              onOpenProviders={openTextProviders}
-              onNotify={onNotify}
-              onChanged={onAdviceChanged}
-              onUnauthorized={onUnauthorized}
-            />
           </section>
 
           {/* 飞书机器人提醒 */}

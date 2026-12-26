@@ -1517,7 +1517,9 @@ export default function App() {
                   </DeferredSection>
                 )}
                 onOpenOverview={resetView}
-                onOpenProviders={() => openSettingsSection("llm-providers")}
+                onOpenProviders={(tab) =>
+                  openSettingsSection("llm-providers", tab)
+                }
                 onMascotChange={updateAiChatMascot}
                 onUnauthorized={handleSessionExpired}
               />
@@ -1716,6 +1718,8 @@ export default function App() {
                     )
                   }
                   mascotSettings={mascotSettings}
+                  mascotAppearance={mascotAppearance}
+                  speechSettings={speechSettings}
                   onPickVoice={(voiceProviderId) => {
                     setChatDestination({
                       section: "assistant-config",

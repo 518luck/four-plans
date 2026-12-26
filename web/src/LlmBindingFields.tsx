@@ -12,12 +12,10 @@ export default function LlmBindingFields({
   providers,
   binding,
   onChange,
-  allowUnbound = false,
 }: {
   providers: LlmProviderConfig[];
   binding: ModelBinding;
   onChange: (binding: ModelBinding) => void;
-  allowUnbound?: boolean;
 }) {
   const provider = providers.find(({ id }) => id === binding.providerId);
   const textModels =
@@ -28,13 +26,18 @@ export default function LlmBindingFields({
       <Label>
         已配供应商
         <SelectField
-          value={provider?.id ?? ""}
+          value={binding.providerId}
           items={[
-            {
-              value: "",
-              label: allowUnbound ? "未绑定模型供应商" : "选择模型供应商",
-              disabled: !allowUnbound,
-            },
+            { value: "", label: "未绑定模型供应商" },
+            ...(binding.providerId && !provider
+              ? [
+                  {
+                    value: binding.providerId,
+                    label: "原供应商不可用",
+                    disabled: true,
+                  },
+                ]
+              : []),
             ...providers.map(({ id, name, protocol }) => ({
               value: id,
               label: `${name} · ${LLM_PROTOCOL_LABELS[protocol]}`,
@@ -47,14 +50,8 @@ export default function LlmBindingFields({
               model: next?.defaultModel ?? "",
             });
           }}
-          required={!allowUnbound}
         />
       </Label>
-      {binding.providerId && !provider && (
-        <p className="llm-hint" role="status">
-          当前绑定的供应商不可用，请重新选择。
-        </p>
-      )}
       {provider && (
         <Label>
           选用模型

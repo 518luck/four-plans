@@ -15,6 +15,7 @@ import type {
   ReasoningEffort,
   SpeechBinding,
 } from "../../shared/contracts";
+import { featureModel } from "../../shared/modelDefaults.mts";
 import ChatModelSelect from "./ChatModelSelect";
 import MascotReplyBubble, { MascotReplyPortal } from "./MascotReplyBubble";
 import { useChatModels, type ChatModelBinding } from "./aiChatModels";
@@ -87,7 +88,7 @@ export default function WorkspaceChatInput({
   const hasInput = !!message || files.length > 0;
   const models = useChatModels(
     config.available,
-    config.settings,
+    config.settings && featureModel(config.settings, "board"),
     chosenModel,
     preferredEffort,
   );
@@ -123,7 +124,7 @@ export default function WorkspaceChatInput({
     personality: config.settings?.personality,
     personalityOverrides: config.settings?.personalityOverrides,
     mascotPersona: config.settings?.mascotPersona,
-    smallTalkEnabled: config.bound,
+    smallTalkEnabled: config.smallTalkReady,
     composing,
   });
   const [speechError, setSpeechError] = useState("");
@@ -248,10 +249,6 @@ export default function WorkspaceChatInput({
         setTopic({ ...activeTopic, replied: true });
         firstSend.current = null;
       }
-      setChosenModel({
-        providerId: result.session.providerId,
-        model: result.session.model,
-      });
       setHasProposal(result.assistantMessage.proposal?.state === "pending");
       setDraft("");
       setFiles([]);
@@ -395,7 +392,12 @@ export default function WorkspaceChatInput({
             disabled={pending}
             loading={loadingModel}
             onChange={(binding) => {
-              setChosenModel(binding);
+              setChosenModel(
+                binding.providerId === models.defaultModel?.providerId &&
+                  binding.model === models.defaultModel.model
+                  ? null
+                  : binding,
+              );
               setError("");
             }}
           />
