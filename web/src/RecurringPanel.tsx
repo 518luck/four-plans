@@ -220,7 +220,11 @@ export default function RecurringPanel({
         </div>
       ) : (
         <section aria-label="持久计划列表">
-          <div ref={listRef} className="recurring-list">
+          <div
+            ref={listRef}
+            className="recurring-list"
+            data-scroll-area="recurring"
+          >
             {plans.map((plan) => {
               const status = statusLabel(plan);
               const open = detail?.id === plan.id;

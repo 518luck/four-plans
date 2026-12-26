@@ -123,7 +123,10 @@ export default function SavingsLedger({
               }}
             />
             <h2 className="pt-2 pb-1 text-sm font-medium">最近记录</h2>
-            <div className="savings-recent savings-scroll">
+            <div
+              className="savings-recent savings-scroll"
+              data-scroll-area="recent"
+            >
               {entries.length ? (
                 entries.map(renderRecent)
               ) : (

@@ -44,13 +44,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import {
-  type ReactNode,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+import { type ReactNode, useMemo, useRef, useState } from "react";
 import {
   type Board,
   type Bucket,
@@ -212,6 +206,7 @@ export default function PlanReviewList({
   const pageSelected = rows.length > 0 && selectedRows.length === rows.length;
 
   function changePage(next: number) {
+    scrollRegion.current?.scrollTo({ top: 0 });
     setPage(next);
     setSelection(new Set());
   }
@@ -226,10 +221,6 @@ export default function PlanReviewList({
       return next;
     });
   }
-
-  useLayoutEffect(() => {
-    scrollRegion.current?.scrollTo({ top: 0 });
-  }, [page, query, type, origin, newestFirst]);
 
   return (
     <section
@@ -331,7 +322,11 @@ export default function PlanReviewList({
         {toolbarTrailing}
       </div>
 
-      <div ref={scrollRegion} className="trash-table-region min-h-0 flex-1">
+      <div
+        ref={scrollRegion}
+        className="trash-table-region min-h-0 flex-1"
+        data-scroll-area={inTrash ? undefined : "review"}
+      >
         <Table className="table-fixed" aria-label={label + "计划列表"}>
           <TableHeader>
             <TableRow>

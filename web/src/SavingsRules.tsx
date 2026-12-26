@@ -167,7 +167,10 @@ export function PendingExpenses({
         </p>
       )}
       {rows.length > 0 && (
-        <div className="savings-scroll flex flex-col gap-3 p-1">
+        <div
+          className="savings-scroll flex flex-col gap-3 p-1"
+          data-scroll-area="pending"
+        >
           {rows.map(({ key, rule, date, amount, checked }) => (
             <div className="flex items-center gap-3" key={key}>
               <label className="flex min-w-0 flex-1 cursor-pointer items-center gap-3">

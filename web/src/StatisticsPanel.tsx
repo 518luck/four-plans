@@ -16,6 +16,7 @@ import {
   useEffect,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   type Ref,
   useMemo,
   useRef,
@@ -390,6 +391,7 @@ function StatisticsContent({
   }>();
   const card = useRef<HTMLElement>(null);
   const scroller = useRef<HTMLDivElement>(null);
+  const displayedRange = useRef("");
   const cells = useRef<(HTMLButtonElement | null)[]>([]);
   const tooltipId = useId();
   const weeks = useMemo(() => makeWeeks(statistics.days), [statistics.days]);
@@ -403,7 +405,11 @@ function StatisticsContent({
       week.days.find((day) => day?.date === statistics.start);
     return day ? [{ index, label: `${Number(day.date.slice(5, 7))}月` }] : [];
   });
-  useEffect(() => {
+  useLayoutEffect(() => {
+    // 同一日期范围重复挂载布局效果时，保留已恢复的横向位置。
+    const range = `${statistics.start}/${statistics.end}`;
+    if (displayedRange.current === range) return;
+    displayedRange.current = range;
     setActiveIndex(statistics.days.length - 1);
     setTooltip(null);
     const element = scroller.current;
@@ -412,7 +418,7 @@ function StatisticsContent({
         0,
         element.scrollWidth - element.clientWidth,
       );
-  }, [statistics.end, weeks.length, statistics.days.length, setTooltip]);
+  }, [statistics.start, statistics.end, statistics.days.length, setTooltip]);
   useEffect(() => {
     setRipple(null);
     if (!autoRipple || reduceMotion || !weeks.length) return;
@@ -599,6 +605,7 @@ function StatisticsContent({
         </header>
         <div
           className="activity-scroller"
+          data-scroll-area="activity"
           ref={scroller}
           onScroll={() => {
             const element = document.activeElement;

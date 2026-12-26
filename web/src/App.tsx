@@ -1,4 +1,5 @@
 import { readPreference, savePreference } from "./localPreferences";
+import { trackWorkspaceScroll } from "./workspaceScroll";
 import { preload } from "react-dom";
 import WorkspaceContent from "./WorkspaceContent";
 import PageLoading, { BrandMark } from "./PageLoading";
@@ -734,6 +735,10 @@ export default function App() {
     return () => window.clearTimeout(timer);
   }, [expandedBucket, reduceMotion]);
   const username = session?.user?.username;
+  useEffect(() => {
+    if (username && mainContent.current)
+      return trackWorkspaceScroll(mainContent.current, username, view);
+  }, [username, view]);
   const openScheduledChat = useCallback((taskId: string) => {
     setChatDestination({ section: "schedule", taskId });
     setView("chat");
@@ -1947,6 +1952,7 @@ export default function App() {
                             layoutDependency={expandedBucket}
                             layoutScroll
                             className="card-content"
+                            data-scroll-area={bucket}
                           >
                             {pending.length ? (
                               <div className="task-list">
