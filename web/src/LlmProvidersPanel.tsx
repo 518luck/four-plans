@@ -462,9 +462,8 @@ function LlmProviderForm({
       >
         <div className="llm-provider-details">
           <Label>
-            <span className="sr-only">名称</span>
+            名称
             <Input
-              aria-label="名称"
               value={draft.name}
               placeholder="为供应商命名"
               onChange={(event) => edit({ name: event.target.value })}
@@ -502,9 +501,11 @@ function LlmProviderForm({
           </Label>
           <Label>
             <span>
-              API Key{" "}
+              API Key
               {reuseKey && (
-                <span className="optional">已存 {saved?.apiKeyMasked}</span>
+                <span className="mt-1 block text-[10px] font-normal text-muted-foreground">
+                  已存 {saved.apiKeyMasked}
+                </span>
               )}
             </span>
             <Input
@@ -523,7 +524,7 @@ function LlmProviderForm({
               onChange={(event) => edit({ apiKey: event.target.value })}
             />
             {saved?.hasApiKey && !reuseKey && (
-              <small>
+              <small className="col-span-full text-left leading-normal">
                 服务地址已变更。请填写新地址的 API Key，留空保存会清除原密钥。
               </small>
             )}

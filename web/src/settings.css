@@ -248,10 +248,14 @@
 }
 
 .settings-section .llm-connection-fields label {
+  display: grid;
+  grid-template-columns: 7em minmax(0, 1fr);
+  column-gap: 8px;
   max-width: none;
+  text-align: right;
 }
 
-@container settings-content (min-width: 860px) {
+@container settings-content (min-width: 940px) {
   .settings-section .llm-connection-fields {
     grid-template-columns: minmax(0, 9fr) minmax(0, 10fr);
     grid-template-rows: auto auto 1fr;
@@ -299,8 +303,7 @@
   gap: 8px;
 }
 
-.llm-provider-toolbar input,
-.llm-model-input label {
+.llm-provider-toolbar input {
   min-width: 0;
   flex: 1;
 }
@@ -385,13 +388,19 @@
 
 .llm-model-input {
   display: flex;
-  align-items: flex-end;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
   gap: 8px;
+}
+
+.llm-model-input label {
+  flex: 1 1 240px;
+  min-width: 0;
 }
 
 .llm-model-input [data-slot="button"] {
   flex: 0 0 auto;
-  min-height: 38px;
   padding: 6px 10px;
   border-radius: var(--theme-radius-md, 8px);
   font-size: 12px;
@@ -468,7 +477,7 @@
   }
 }
 
-@container settings-content (max-width: 540px) {
+@container settings-content (max-width: 600px) {
   .llm-config-layout {
     grid-template-columns: minmax(0, 1fr);
     gap: 16px;
