@@ -939,7 +939,7 @@ function LlmProviderForm({
               </Button>
             )}
           {saved && (
-            <Button variant="outline" type="button" onClick={handleDelete}>
+            <Button variant="destructive" type="button" onClick={handleDelete}>
               {pending === "delete" ? "删除中…" : "删除配置"}
             </Button>
           )}

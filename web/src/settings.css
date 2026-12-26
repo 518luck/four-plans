@@ -221,13 +221,18 @@
 .llm-config-layout {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
-  align-items: start;
   gap: 24px;
+}
+
+.llm-connection-form {
+  display: grid;
+  min-width: 0;
 }
 
 .settings-section .llm-connection-fields {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 1fr;
   align-items: start;
 }
 
@@ -389,29 +394,7 @@
 @container settings-content (min-width: 940px) {
   .settings-section .llm-connection-fields {
     grid-template-columns: minmax(0, 9fr) minmax(0, 10fr);
-    grid-template-rows: auto auto 1fr;
-    grid-template-areas:
-      "details models"
-      "actions models"
-      "status models";
     gap: 12px 24px;
-  }
-
-  .llm-provider-details {
-    grid-area: details;
-  }
-
-  .llm-model-panel {
-    grid-area: models;
-  }
-
-  .llm-connection-fields > .settings-reminder-actions {
-    grid-area: actions;
-    margin-top: 0;
-  }
-
-  .llm-connection-fields > .reminder-test-status {
-    grid-area: status;
   }
 }
 
@@ -420,7 +403,10 @@
 }
 
 .llm-connection-fields .settings-reminder-actions {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
   flex-wrap: wrap;
+  margin-top: 0;
 }
 
 .llm-provider-toolbar {
@@ -563,6 +549,7 @@
 }
 
 .llm-connection-fields .reminder-test-status {
+  grid-column: 1 / -1;
   margin: 0;
   overflow-wrap: anywhere;
 }
