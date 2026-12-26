@@ -151,7 +151,7 @@ export default function LlmProvidersPanel({
 
   return (
     <Tabs
-      className="gap-4"
+      className="llm-provider-tabs gap-4"
       value={showDefaultModel ? "default" : kind}
       onValueChange={(tab) => {
         if (tab !== "text" && tab !== "speech" && tab !== "default") return;
@@ -173,7 +173,12 @@ export default function LlmProvidersPanel({
           默认模型
         </TabsTrigger>
       </TabsList>
-      <TabsContent value={kind} className="llm-config-layout" keepMounted>
+      <TabsContent
+        value={kind}
+        className="llm-config-layout"
+        keepMounted
+        hidden={false}
+      >
         <div className="settings-field-group llm-provider-picker">
           <div className="llm-provider-toolbar">
             <Input
@@ -283,7 +288,7 @@ export default function LlmProvidersPanel({
           }}
         />
       </TabsContent>
-      <TabsContent value="default" keepMounted>
+      <TabsContent value="default" keepMounted hidden={false}>
         {children}
       </TabsContent>
     </Tabs>

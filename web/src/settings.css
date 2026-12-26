@@ -214,8 +214,32 @@
   color: #ef4444;
 }
 
-#settings-sec-llm-providers [role="tabpanel"][inert] {
-  display: none;
+/* Both panels size the same row, including while the defaults load. */
+.llm-provider-tabs {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.llm-provider-tabs > [role="tabpanel"] {
+  grid-area: 2 / 1;
+  align-self: start;
+}
+
+.llm-provider-tabs > [role="tabpanel"][inert] {
+  visibility: hidden;
+}
+
+.llm-provider-tabs > [inert] :is(.llm-connection-form, .llm-default-form) {
+  opacity: 0.65;
+}
+
+.llm-connection-form,
+.llm-default-form {
+  transition: opacity 140ms ease-out;
+
+  @starting-style {
+    opacity: 0.65;
+  }
 }
 
 .llm-config-layout {
