@@ -108,7 +108,7 @@ export default function BlogPage({
   useLayoutEffect(() => {
     if (creating && editorReady)
       top.current
-        ?.querySelector<HTMLInputElement>("#blog-title")
+        ?.querySelector<HTMLTextAreaElement>("#blog-title")
         ?.focus({ preventScroll: true });
   }, [creating, editorReady]);
 

@@ -13,7 +13,7 @@ test("文章标题输入框使用固定字段名并关闭浏览器自动填充",
   let attributes = null;
   new Visitor({
     JSXOpeningElement(node) {
-      if (node.name.name !== "Input") return;
+      if (node.name.name !== "Textarea") return;
       const value = (name) =>
         node.attributes.find((attr) => attr.name?.name === name)?.value?.value;
       if (value("aria-label") === "文章标题")

@@ -494,7 +494,7 @@ export default function BlogLibrary({
               </ToggleGroupItem>
               <ToggleGroupItem value="title">按标题</ToggleGroupItem>
             </ToggleGroup>
-            {tags?.length ? (
+            {!!tags?.length && (
               <div className="blog-tag-filter">
                 <SelectField
                   aria-label="按标签筛选文章"
@@ -509,8 +509,6 @@ export default function BlogLibrary({
                   onValueChange={setTagFilter}
                 />
               </div>
-            ) : (
-              <span>标签</span>
             )}
             <span>所在位置</span>
             <span className="text-right">更新时间</span>

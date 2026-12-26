@@ -13,6 +13,7 @@ import {
 import { blockPlugin } from "@milkdown/kit/plugin/block";
 import { listenerConfigCtx } from "@milkdown/kit/plugin/listener";
 import { Selection } from "@milkdown/kit/prose/state";
+import type { EditorProps } from "@milkdown/kit/prose/view";
 import type { MarkdownNode } from "@milkdown/kit/transformer";
 import { setMarkdown } from "@milkdown/kit/utils";
 import { basicSetup } from "codemirror";
@@ -210,6 +211,7 @@ type Props = {
   readOnly: boolean;
   dialog: HTMLElement | null;
   toolbarContainer?: HTMLElement | null;
+  decorations?: EditorProps["decorations"];
   hideBlockHandle?: boolean;
   onChange: (markdown: string) => void;
   onInitialized?: () => void;
@@ -223,6 +225,7 @@ export default function DiaryMarkdownEditor({
   readOnly,
   dialog,
   toolbarContainer,
+  decorations,
   hideBlockHandle = false,
   onInitialized,
   onChange,
@@ -303,6 +306,7 @@ export default function DiaryMarkdownEditor({
       ctx.set(listenerConfigCtx, { debounce: 0 });
       ctx.update(editorViewOptionsCtx, (options) => ({
         ...options,
+        decorations: decorations ?? options.decorations,
         attributes: {
           role: "textbox",
           "aria-label": `${label}正文`,
@@ -354,6 +358,7 @@ export default function DiaryMarkdownEditor({
       void creation.then(() => crepe.destroy()).catch(console.error);
     };
   }, [
+    decorations,
     hideBlockHandle,
     label,
     markdown,
@@ -380,7 +385,7 @@ export default function DiaryMarkdownEditor({
       // 正文可能比表单晚加载，保留用户已聚焦的输入框或已展开的选择器。
       if (
         dialog?.querySelector(
-          'input:focus, [aria-haspopup][aria-expanded="true"]',
+          'input:focus, textarea:focus, [aria-haspopup][aria-expanded="true"]',
         )
       )
         return;

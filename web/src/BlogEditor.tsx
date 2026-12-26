@@ -1,8 +1,8 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { History } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import {
   BLOG_CONTENT_LIMIT,
@@ -13,6 +13,8 @@ import {
 import { ApiError, jsonBody, request } from "./api";
 import MarkdownEditor from "./DiaryMarkdownEditor";
 import BlogOutline from "./BlogOutline";
+import MeetingDemo from "./MeetingDemo";
+import { meetingDecorations } from "./meetingDecorations";
 import TagPicker from "./TagPicker";
 import type { TagDraft } from "./TagDialog";
 import { changedTagIds } from "./tags";
@@ -53,6 +55,8 @@ export default function BlogEditor({
   const [container, setContainer] = useState<HTMLFormElement | null>(null);
   const focusAfterSave = useRef<HTMLElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
+  const [demo, setDemo] = useState<HTMLElement | null>(null);
+  const decorations = useMemo(() => meetingDecorations(setDemo), []);
   const [title, setTitle] = useState(post?.title ?? "");
   const [tagIds, setTagIds] = useState(post?.tagIds ?? []);
   const changedTags = changedTagIds(post?.tagIds ?? [], tagIds, tags);
@@ -153,18 +157,26 @@ export default function BlogEditor({
         }}
       >
         <div className="min-w-0">
-          <Input
+          <Textarea
             aria-label="文章标题"
             placeholder="文章标题"
             id="blog-title"
             name="blog-title"
             autoComplete="off"
-            className="h-auto border-0 bg-transparent px-0 text-2xl font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
+            rows={1}
+            className="min-h-0 resize-none border-0 bg-transparent p-0 text-2xl leading-snug font-semibold shadow-none focus-visible:ring-0 md:text-3xl dark:bg-transparent"
             maxLength={BLOG_TITLE_LIMIT}
             value={title}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                container?.requestSubmit();
+              }
+            }}
             onChange={(e) => {
-              setTitle(e.target.value);
-              onDraftTitleChange?.(e.target.value);
+              const value = e.target.value.replace(/[\r\n]+/g, " ");
+              setTitle(value);
+              onDraftTitleChange?.(value);
             }}
           />
         </div>
@@ -176,10 +188,12 @@ export default function BlogEditor({
             readOnly={false}
             dialog={container}
             toolbarContainer={toolbar}
+            decorations={decorations}
             hideBlockHandle
             onInitialized={onInitialized}
             onChange={setContent}
           />
+          {demo && createPortal(<MeetingDemo />, demo)}
         </div>
         {actionsContainer &&
           createPortal(

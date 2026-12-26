@@ -8,16 +8,90 @@
   --diary-gutter: 0px;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: [controls] auto [writing] auto;
-  row-gap: 18px;
+  row-gap: 22px;
   height: auto;
+}
+
+.blog-editor-form #blog-title {
+  letter-spacing: -0.02em;
+  text-wrap: balance;
+}
+
+.blog-editor-form .diary-markdown-body .milkdown {
+  background: transparent;
+  --crepe-base-font-size: 16px;
 }
 
 .blog-editor-form .milkdown .ProseMirror {
   --crepe-color-selected: light-dark(#bde5e8, #31585e);
 }
 
+.blog-editor-form .milkdown .ProseMirror p {
+  line-height: 1.75;
+  text-wrap: pretty;
+}
+
+.blog-editor-form .milkdown .ProseMirror > p {
+  padding: 0;
+  margin-block: 14px;
+}
+
+.blog-editor-form .milkdown .ProseMirror > :is(h1, h2, h3, h4, h5, h6) {
+  scroll-margin-top: 20px;
+  margin-block: 1.6em 0.45em;
+  padding: 0;
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+  text-wrap: balance;
+}
+.blog-editor-form .milkdown .ProseMirror h1 {
+  font-size: clamp(22px, 3vw, 26px);
+}
+.blog-editor-form .milkdown .ProseMirror h2 {
+  font-size: clamp(20px, 2.5vw, 22px);
+}
+.blog-editor-form .milkdown .ProseMirror h3 {
+  font-size: 18px;
+}
+.blog-editor-form .milkdown .ProseMirror :is(h4, h5, h6) {
+  font-size: 16px;
+}
+.blog-editor-form .milkdown .ProseMirror > :is(h1, h2, h3, h4, h5, h6) + p {
+  margin-top: 0;
+}
+.blog-editor-form .milkdown .ProseMirror blockquote {
+  padding-left: 18px;
+  color: var(--secondary);
+}
+.blog-editor-form .milkdown .ProseMirror a {
+  text-decoration-color: var(--muted);
+  text-underline-offset: 0.2em;
+}
+.blog-editor-form
+  .milkdown
+  .ProseMirror
+  :is(.milkdown-table-block, .milkdown-code-block) {
+  margin-block: 20px;
+  font-size: 14px;
+}
+.blog-editor-form .milkdown .milkdown-table-block :is(th, td) {
+  padding: 8px clamp(6px, 1vw, 14px);
+  border-color: color-mix(in srgb, var(--border) 55%, transparent);
+}
+.blog-editor-form .milkdown .milkdown-table-block th {
+  background: var(--surface-muted);
+  font-weight: 600;
+}
+.blog-editor-form .milkdown .milkdown-table-block p {
+  padding: 0;
+  line-height: 1.6;
+}
+.blog-editor-form .milkdown .milkdown-list-item-block li .label-wrapper {
+  color: var(--secondary);
+}
+
 /* 让跨过行内代码的文字选区保持连续、等高。 */
-.blog-editor-form .ProseMirror :not(pre) > code {
+.blog-editor-form .milkdown .ProseMirror :not(pre) > code {
   display: inline;
   padding: 0;
 }
@@ -108,20 +182,23 @@
 .blog-writing {
   display: flex;
   align-items: flex-start;
-  gap: var(--workspace-gutter);
+  justify-content: center;
+  gap: clamp(24px, 3vw, 56px);
+  padding-top: 8px;
 }
 .blog-writing > form {
   min-width: 0;
+  max-width: 704px;
   flex: 1;
 }
 .blog-outline {
   position: sticky;
-  top: 24px;
+  top: 28px;
   --outline-width: clamp(175px, 18vw, 280px);
   flex: 0 0 var(--outline-width);
   overflow: clip;
   min-width: 0;
-  font-size: 14px;
+  font-size: 13px;
 }
 .blog-outline[data-hidden] {
   flex-basis: 24px;
@@ -141,7 +218,7 @@
   width: var(--outline-width);
   margin-top: 6px;
   padding-left: 6px;
-  border-left: 2px solid var(--border);
+  border-left: 1px solid var(--border);
   max-height: calc(100dvh - 210px);
   overflow: auto;
   scrollbar-width: thin;
@@ -169,6 +246,13 @@
   grid-template-columns: 18px minmax(0, 1fr);
   color: var(--secondary);
 }
+.blog-outline-row:has([aria-expanded]) {
+  color: var(--foreground);
+  font-weight: 500;
+}
+.blog-outline-entry:not(:first-child, [inert]):has([aria-expanded]) {
+  margin-top: 6px;
+}
 .blog-outline-row button {
   text-align: left;
   overflow-wrap: anywhere;
@@ -187,13 +271,14 @@
   color: var(--foreground);
 }
 .blog-outline-row button[aria-current] {
+  color: var(--blog-highlight);
   font-weight: 600;
 }
 .blog-outline-marker {
   position: absolute;
   inset: 0 auto 0 -6px;
   width: 2px;
-  background: var(--foreground);
+  background: var(--blog-highlight);
 }
 @media (prefers-reduced-motion: no-preference) {
   .blog-outline {
@@ -229,10 +314,6 @@
   .blog-outline {
     display: none;
   }
-}
-
-.blog-editor-form .ProseMirror > :is(h1, h2, h3, h4, h5, h6) {
-  scroll-margin-top: 20px;
 }
 
 .workspace:has(.blog-actions) {
@@ -342,35 +423,40 @@
     clamp(108px, 16%, 220px) 88px;
   align-items: center;
   column-gap: clamp(12px, 1.6vw, 32px);
-  font-size: 14px;
+  font-size: 13px;
   color: var(--secondary);
-  padding-inline: 8px;
+  padding-inline: 12px;
+}
+.blog-list-header,
+.blog-list {
+  max-width: 1040px;
+  margin-inline: auto;
+}
+@media (width > 900px) {
+  .blog-list-header:not(:has(.blog-tag-filter)),
+  .blog-list-header:not(:has(.blog-tag-filter)) + .blog-list .blog-read {
+    grid-template-columns: minmax(0, 1fr) clamp(108px, 20%, 220px) 88px;
+    grid-template-areas:
+      "title folder date"
+      "excerpt folder date";
+  }
 }
 .blog-list-header {
-  border-bottom: 1px solid var(--sidebar-edge);
+  margin-bottom: 8px;
 }
 .blog-folder-actions {
   display: none;
 }
 .blog-sort {
-  margin-left: -8px;
-}
-.blog-sort [aria-pressed] {
-  height: 40px;
-  border-radius: 0;
-  border-bottom: 2px solid transparent;
-  margin-bottom: -1px;
+  margin-left: -10px;
 }
 .blog-sort [aria-pressed="true"] {
   color: var(--blog-highlight);
-  background: transparent;
-  border-bottom-color: currentColor;
+  background: var(--surface-muted);
+  font-weight: 600;
 }
 .blog-list {
   margin-bottom: 28px;
-}
-.blog-list > li {
-  border-bottom: 1px solid var(--sidebar-edge);
 }
 .blog-tags,
 .blog-tag-filter {
@@ -400,8 +486,9 @@
   grid-template-areas:
     "title tags folder date"
     "excerpt tags folder date";
-  row-gap: 3px;
-  padding-block: 9px;
+  row-gap: 5px;
+  padding-block: 15px;
+  border-radius: var(--radius-md);
   cursor: pointer;
   text-align: left;
 }
@@ -409,13 +496,14 @@
   grid-area: title;
   color: var(--foreground);
   font-size: 16px;
-  font-weight: 400;
+  font-weight: 550;
   line-height: 1.45;
   overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 .blog-excerpt {
   grid-area: excerpt;
-  font-size: 13px;
+  font-size: 14px;
   line-height: 1.5;
   color: color-mix(in srgb, var(--muted) 80%, var(--foreground));
 }
@@ -434,6 +522,7 @@
   grid-area: date;
   text-align: right;
   font-variant-numeric: tabular-nums;
+  color: var(--muted);
 }
 .blog-read:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--blog-highlight) 5%, transparent);
