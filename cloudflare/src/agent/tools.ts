@@ -1,3 +1,4 @@
+import type { Context } from "@deepseek-ai/cordis";
 import type { ChatTrajectory } from "../chatTrajectory";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import { Validator } from "@cfworker/json-schema";
@@ -92,6 +93,7 @@ function watchdog(refreshableTools: string[]) {
 // DSH owns scheduling, cancellation, recovery and ordered log commits. The
 // original SDK call/result (including image bytes) lives for this turn only.
 export function installTools(
+  ctx: Context,
   agent: Agent,
   tools: AgentTool[],
   refreshable: string[],
@@ -105,6 +107,7 @@ export function installTools(
   const validated = new Set<string>();
   const rejected = new Map<string, { step: AssistantMessage; count: number }>();
   const unregister: (() => void)[] = [];
+  ctx.effect(() => disable);
   const outcomes = new Map<
     string,
     { result: ToolResult; durationMs: number }
@@ -221,7 +224,7 @@ export function installTools(
       }),
     );
   }
-  const off = agent.ctx.on(
+  ctx.on(
     "session/event",
     (session, event) => {
       if (session !== agent.session) return;
@@ -273,10 +276,6 @@ export function installTools(
     checkResult,
     get tools() {
       return tools;
-    },
-    dispose() {
-      off();
-      disable();
     },
     disable,
   };

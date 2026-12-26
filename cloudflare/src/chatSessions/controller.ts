@@ -2,6 +2,10 @@ import type { Context } from "@deepseek-ai/cordis";
 import TypertGateway from "@deepseek-ai/dsh-api-gateway";
 import RemoteAccess from "@deepseek-ai/dsh-api-remote-access";
 import { TYPERT as access } from "@deepseek-ai/dsh-api-remote-access/typert";
+import type {
+  SessionPromptRequest,
+  SessionUpdateQueueRequest,
+} from "@deepseek-ai/dsh-api-session-controller/types";
 import SessionController from "@deepseek-ai/dsh-api-session-controller";
 import { TYPERT as session } from "@deepseek-ai/dsh-api-session-controller/typert";
 import { TYPERT as uploads } from "@deepseek-ai/dsh-client-file-upload/typert";
@@ -37,4 +41,24 @@ export async function installController(ctx: Context, cwd: string) {
   await ctx.plugin(SessionController, {});
   if (!ctx.get("sessionController"))
     throw new Error("DSH Session Controller 未启动");
+}
+
+// Keep writes inside the trusted Worker. Browsers have only the read gateway.
+export function sessionCommand(
+  ctx: Context,
+  ...[method, request, signal]:
+    | [
+        "prompt",
+        Omit<SessionPromptRequest, "requestId"> & { requestId: string },
+        AbortSignal,
+      ]
+    | ["updateQueue", SessionUpdateQueueRequest]
+) {
+  return ctx.typertGateway.invoke({
+    peer: ctx.connection.browserPeer,
+    namespace: "session",
+    method,
+    args: { request },
+    signal,
+  });
 }

@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
-import { ChatRuns } from "./node-worker.mjs";
+import { ChatHost, memoryKv } from "./node-worker.mjs";
 
 const summary = {
   id: "parent",
@@ -27,6 +27,7 @@ function fixture(t) {
     "CREATE TABLE settings(key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL)",
   );
   const DB = {
+    prepare: () => ({ bind: () => ({ first: async () => null }) }),
     withSession: () => ({
       prepare: (sql) => ({
         first: async (column) => db.prepare(sql).get()?.[column] ?? null,
@@ -34,6 +35,7 @@ function fixture(t) {
     }),
   };
   const storage = {
+    kv: memoryKv(),
     sql: {
       exec(sql, ...args) {
         if (sql.startsWith("CREATE")) return db.exec(sql);
@@ -70,9 +72,10 @@ function fixture(t) {
   });
   return {
     db,
+    storage,
     async restart() {
       await host?.dispose();
-      host = await new ChatRuns({ storage }, { DB }).sessions();
+      host = await new ChatHost({ storage }, { DB }).sessions();
       return host;
     },
   };
@@ -1143,16 +1146,18 @@ test("恢复队列仅移除同会话确认终止的请求，未知请求保持�
   await writer.close();
   const session = { ...summary, id: header.id };
   const insert = (id, owner, state) =>
-    f.db
-      .prepare("INSERT OR REPLACE INTO runs VALUES(?,?,?,?,?,0)")
-      .run(
-        id,
-        owner.id,
-        state,
-        JSON.stringify({ id, session: owner, state }),
-        "{}",
-      );
+    f.storage.kv.put("chat:last:" + owner.id, {
+      id,
+      state,
+      failed: [],
+      unread: false,
+      startedAt: 0,
+    });
   insert("old", session, "interrupted");
+  f.storage.kv.put("chat:draft:old", {
+    sessionId: session.id,
+    state: "interrupted",
+  });
   const host = await f.restart();
   const blocked = () =>
     assert.rejects(

@@ -1,0 +1,252 @@
+import { Hono } from "hono";
+import {
+  cancelAiChatSend,
+  deleteAiChatSession,
+  listAiChatSessions,
+} from "./aiChat";
+import { input } from "./auth";
+import { directResponse } from "./chatDirect";
+import { Branches } from "./chatSessions/branches";
+import { browserSession } from "./chatSessions/browser";
+import { createSessionHost } from "./chatSessions/host";
+import { Receipts } from "./chatSessions/receipts";
+import { submit, type ActiveReply } from "./chatSessions/reply";
+import { changeQueue } from "./chatSessions/changeQueue";
+import { HttpError } from "./domain";
+import { apiErrorResponse, type Env } from "./http";
+import type { ChatRun } from "../../shared/chatRuns";
+
+// One account owns the DSH registry and the authenticated browser peers.
+// Reservations include work before agent creation and after the D1 commit.
+export class ChatHost {
+  private host?: ReturnType<typeof createSessionHost>;
+  readonly browsers = new Map<WebSocket, string>();
+  readonly active = new Map<string, ActiveReply>();
+  readonly admissions = new Map<string, Promise<ChatRun> | null>();
+  readonly busy = new Set<string>();
+  readonly forking = new Set<string>();
+  readonly branches: Branches;
+  readonly receipts: Receipts;
+
+  constructor(
+    readonly ctx: DurableObjectState,
+    readonly env: Env,
+  ) {
+    this.branches = new Branches(ctx.storage.sql);
+    this.receipts = new Receipts(ctx.storage, env.DB);
+    this.receipts.restore(ctx);
+  }
+
+  get db() {
+    return this.env.DB.withSession("first-primary");
+  }
+  get now() {
+    return new Date(this.env.TEST_NOW || Date.now());
+  }
+
+  sessions() {
+    return (this.host ??= createSessionHost(
+      this.ctx.storage,
+      this.env.DB,
+      (session, id) => this.receipts.finished(session, id),
+    ).catch((error) => {
+      this.host = undefined;
+      throw error;
+    }));
+  }
+
+  async seen(session: string, id: string) {
+    this.receipts.seen(session, id);
+    (await this.host)?.notify({ type: "seen", id });
+  }
+
+  reserve(session?: string) {
+    if (!session) return;
+    if (this.busy.has(session))
+      throw new HttpError(
+        409,
+        "此对话正在生成，请等待或停止当前回复",
+        "run_active",
+      );
+    this.busy.add(session);
+  }
+
+  // Local workerd can evict a busy object after 70s without requests.
+  async alarm() {
+    if (this.active.size) await this.ctx.storage.setAlarm(Date.now() + 45000);
+  }
+
+  fetch(request: Request) {
+    return routes.fetch(request, this);
+  }
+}
+
+const routes = new Hono<{ Bindings: ChatHost }>();
+const empty = () => new Response(null, { status: 204 });
+const missing = () => new HttpError(404, "生成任务不存在", "not_found");
+
+routes.onError(apiErrorResponse);
+routes.notFound(() => {
+  throw missing();
+});
+routes.post("/scheduled-send", (c) => directResponse(c.env, c.req.raw, true));
+routes.post("/revoke", async (c) => {
+  const { tokenHash, keepCurrent } = await c.req.json<{
+    tokenHash: string;
+    keepCurrent: boolean;
+  }>();
+  for (const [socket, login] of c.env.browsers)
+    if ((login === tokenHash) !== keepCurrent)
+      socket.close(1008, "Login revoked");
+  return empty();
+});
+
+const chat = routes.basePath("/api/chat");
+chat.post("/send", (c) => directResponse(c.env, c.req.raw, false));
+chat.all("/dsh/api/*", async (c) => {
+  const host = await c.env.sessions();
+  return browserSession(host.ctx, c.req.raw, c.env.env, c.env.browsers);
+});
+chat.get("/sessions", async (c) =>
+  c.json(
+    await listAiChatSessions(
+      c.env.db,
+      c.req.query("space") ?? null,
+      c.req.query("cursor") ?? null,
+      c.env.branches.ids(),
+    ),
+  ),
+);
+chat.get("/sessions/:id{[a-f0-9]{24}}/branches", async (c) =>
+  c.json(
+    await c.env.branches.list(c.env.db, c.req.param("id"), c.env.receipts),
+  ),
+);
+chat.post("/sessions/:id{[a-f0-9]{24}}/branches", async (c) => {
+  const parent = c.req.param("id");
+  const { messageId } = await input(c.req.raw, ["messageId"]);
+  const { forking, busy, active, branches } = c.env;
+  if (
+    forking.has(parent) ||
+    (busy.has(parent) &&
+      ![...active.values()].some((job) => job.info.session.id === parent))
+  )
+    throw new HttpError(409, "会话正在更新", "run_active");
+  forking.add(parent);
+  try {
+    return c.json(
+      await branches.create(
+        c.env.db,
+        await c.env.sessions(),
+        parent,
+        messageId,
+        c.env.now.toISOString(),
+      ),
+    );
+  } finally {
+    forking.delete(parent);
+  }
+});
+chat.get("/sessions/:id{[a-f0-9]{24}}/originals", async (c) =>
+  c.json((await c.env.sessions()).uploads.originals.list(c.req.param("id"))),
+);
+chat.get(
+  "/sessions/:id{[a-f0-9]{24}}/originals/:file{[a-f0-9]{16}}",
+  async (c) => {
+    const host = await c.env.sessions();
+    return host.uploads.originals.download(
+      host.ctx,
+      c.env.db,
+      c.req.param("id"),
+      c.req.param("file"),
+    );
+  },
+);
+chat.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
+  const { pinned } = await input(c.req.raw, ["pinned"]);
+  if (typeof pinned !== "boolean") throw new HttpError(400, "置顶状态无效");
+  await (await c.env.sessions()).setPinned(c.req.param("id"), pinned);
+  return empty();
+});
+chat.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
+  const session = c.req.param("id");
+  const { branches, busy, forking, receipts } = c.env;
+  branches.ensureRemovable(session);
+  if (busy.has(session) || forking.has(session))
+    throw new HttpError(409, "请先停止生成再删除会话", "run_active");
+  busy.add(session);
+  try {
+    const host = await c.env.sessions();
+    await deleteAiChatSession(c.env.db, session);
+    branches.remove(session);
+    await host.remove(session);
+    receipts.remove(session);
+    return empty();
+  } finally {
+    busy.delete(session);
+  }
+});
+
+chat.post("/runs", async (c) => c.json(await submit(c.env, c.req.raw)));
+chat.on(
+  ["POST", "DELETE"],
+  [
+    "/runs/queue/:id{[a-f0-9]{24}}",
+    "/runs/queue/:id{[a-f0-9]{24}}/:item{resume|[a-f0-9]{32}}",
+  ],
+  async (c) =>
+    c.json(
+      await changeQueue(
+        c.env,
+        c.req.raw,
+        c.req.param("id"),
+        c.req.param("item"),
+      ),
+    ),
+);
+chat.get("/runs", async (c) => {
+  const session = c.req.query("session");
+  return c.json(
+    session
+      ? await c.env.receipts.history(session)
+      : await c.env.receipts.list(c.env.branches.ids()),
+  );
+});
+chat.get("/runs/:id{[a-f0-9]{32}}", async (c) => {
+  const id = c.req.param("id");
+  const job = c.env.active.get(id);
+  if (job?.info.state === "running")
+    return c.json({
+      ...job.info,
+      ...job.partial(),
+      ...(c.req.query("trace") !== undefined && {
+        trace: { seq: job.seq, records: job.trace.records },
+      }),
+    });
+  const receipt = await c.env.receipts.read(id);
+  if (!receipt) throw missing();
+  return c.json({
+    ...receipt,
+    ...(c.env.active.has(id) && { settling: true }),
+  });
+});
+chat.post("/runs/:id{[a-f0-9]{32}}/seen", async (c) => {
+  const id = c.req.param("id");
+  const job = await c.env.receipts.read(id);
+  if (!job) throw missing();
+  await c.env.seen(job.session.id, id);
+  return empty();
+});
+chat.delete("/runs/:id{[a-f0-9]{32}}", async (c) => {
+  const id = c.req.param("id");
+  const job = c.env.active.get(id);
+  const receipt = job?.info ?? (await c.env.receipts.read(id));
+  if (!receipt) throw missing();
+  if (receipt.state === "complete")
+    throw new HttpError(409, "回复已生成", "already_completed");
+  if (job && !job.controller.signal.aborted) {
+    await cancelAiChatSend(c.env.db, id, c.env.now);
+    job.controller.abort();
+  }
+  return empty();
+});

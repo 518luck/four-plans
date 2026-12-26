@@ -1,9 +1,10 @@
 import type { Context } from "@deepseek-ai/cordis";
+import { requestIdentity } from "../../../shared/chatRuns";
 import { SessionId } from "@deepseek-ai/dsh-session";
 import { randomToken } from "../auth";
 import { HttpError, bad } from "../domain";
 import type { createSessionHost } from "./host";
-import type { SideChat } from "../../../shared/chatRuns";
+import type { Receipts } from "./receipts";
 
 type Host = Awaited<ReturnType<typeof createSessionHost>>;
 type Cut = {
@@ -14,7 +15,7 @@ type Cut = {
   reply: string | null;
 };
 
-// Controller.fork chooses a session-UUID and retains an Agent. ChatRuns owns
+// Controller.fork chooses a session-UUID and retains an Agent. The application owns
 // 24-hex ids and a per-turn writer. Reuse its exact observation and SessionData
 // fork operation at the D1 cut, leaving the child cold until its first send.
 async function forkLog(ctx: Context, parent: string, child: string, cut: Cut) {
@@ -23,7 +24,7 @@ async function forkLog(ctx: Context, parent: string, child: string, cut: Cut) {
   using source = await ctx.sessionQuery.observeSession(sessionId);
   const events = source.events;
   const start = events.findIndex(
-    (e) => e.type === "user/message" && e.data.id === cut.reply,
+    (e) => e.type === "user/message" && requestIdentity(e.data) === cut.reply,
   );
   if (start < 0) return;
   const end =
@@ -66,16 +67,14 @@ export class Branches {
         .length > 0
     );
   }
-  async list(db: D1DatabaseSession, parent: string) {
+  async list(db: D1DatabaseSession, parent: string, receipts: Receipts) {
     const rows = this.sql
       .exec<{
         id: string;
         cut: string;
         inherited: number;
-        state: SideChat["state"];
       }>(
-        `SELECT b.id,b.cut,b.inherited,
-    (SELECT state FROM runs WHERE session=b.id ORDER BY rowid DESC LIMIT 1) AS state
+        `SELECT b.id,b.cut,b.inherited
     FROM chat_branches b WHERE parent=? ORDER BY created DESC,rowid DESC`,
         parent,
       )
@@ -90,7 +89,11 @@ export class Branches {
     const titles = new Map(results.map((row) => [row.id, row.title]));
     return rows
       .filter((r) => titles.has(r.id))
-      .map((row) => ({ ...row, title: titles.get(row.id)! }));
+      .map((row) => ({
+        ...row,
+        title: titles.get(row.id)!,
+        state: receipts.latest(row.id)?.state ?? null,
+      }));
   }
   ensureRemovable(id: string) {
     if (

@@ -1,5 +1,7 @@
+import type { Context } from "@deepseek-ai/cordis";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import type { ChatRun } from "../../../shared/chatRuns";
+import { withAgentPlugin } from "../agent/runtime";
 import { queuedInput } from "./queue";
 
 type Followup = NonNullable<ReturnType<typeof queuedInput>>;
@@ -43,14 +45,19 @@ export async function runSession(
 
   let current = bind();
   let previous: Outcome | undefined;
-  const off: (() => void)[] = [];
   try {
     const initial = await current.ready;
     if (!initial) return;
     const { agent, enqueue } = initial;
     let owner = current;
-    off.push(
-      agent.ctx.on(
+    // One scoped Cordis plugin for the entire queue. The agent can outlive
+    // this batch when there is a paused inbox. Dispose its listeners as a unit.
+    await withAgentPlugin(agent.ctx, "four-plans-chat", subscribe, async () => {
+      await enqueue();
+      await agent.whenIdle();
+    });
+    function subscribe(ctx: Context) {
+      ctx.on(
         "session/event",
         (session, event) => {
           if (session !== agent.session) return;
@@ -67,8 +74,8 @@ export async function runSession(
           if (event.type === "turn/end") owner.end.resolve();
         },
         { global: true },
-      ),
-      agent.ctx.on(
+      );
+      ctx.on(
         "agent/turn-stopping",
         async (event) => {
           if (event.agent !== agent || agent.inbox.nextStep.length) return;
@@ -86,8 +93,8 @@ export async function runSession(
           await current.ready;
         },
         { global: true },
-      ),
-      agent.ctx.on(
+      );
+      ctx.on(
         "agent/pre-step",
         async (event, next) => {
           if (event.agent === agent && event.step === 1) {
@@ -103,14 +110,11 @@ export async function runSession(
           return next();
         },
         { global: true },
-      ),
-    );
-    await enqueue();
-    await agent.whenIdle();
+      );
+    }
   } catch (error) {
     current.end.reject(error);
   } finally {
-    for (const dispose of off) dispose();
     current.end.resolve();
     const saved = await current.saved.finally(release);
     previous?.publish();

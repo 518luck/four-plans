@@ -77,7 +77,7 @@ function missingSession(): never {
   throw new HttpError(404, "聊天会话不存在", "not_found");
 }
 
-async function findSession(db: DB, id: string) {
+export async function findSession(db: DB, id: string) {
   const row = await db
     .prepare(
       `SELECT ${SESSION_COLUMNS} FROM ai_chat_sessions WHERE ${SESSION_FILTER}`,
@@ -85,6 +85,29 @@ async function findSession(db: DB, id: string) {
     .bind(id)
     .first<SessionRow>();
   return row ? sessionSummary(row) : null;
+}
+
+export async function chatSummaries(db: DB, ids: string[]) {
+  if (!ids.length) return new Map<string, AiChatSessionSummary>();
+  const { results } = await db
+    .prepare(
+      `SELECT ${SESSION_COLUMNS} FROM ai_chat_sessions WHERE user_id=1 AND id IN (SELECT value FROM json_each(?))`,
+    )
+    .bind(JSON.stringify(ids))
+    .all<SessionRow>();
+  return new Map(results.map((row) => [row.id, sessionSummary(row)]));
+}
+
+export async function findChatReply(db: DB, id: string) {
+  const row = await db
+    .prepare(
+      "SELECT session_id AS sessionId, created_at AS createdAt FROM ai_chat_messages WHERE id=? AND role='assistant'",
+    )
+    .bind(id)
+    .first<{ sessionId: string; createdAt: string }>();
+  return (
+    row && { sessionId: row.sessionId, startedAt: Date.parse(row.createdAt) }
+  );
 }
 
 async function requireSession(db: DB, id: string) {
@@ -318,7 +341,6 @@ export async function sendAiChatMessage(
             files: PendingFile[];
             settings: Awaited<ReturnType<typeof loadMascotSettings>>;
             providers: StoredLlmProvider[];
-            discussionOnly: boolean;
             trace: TraceRun;
           },
         ) => Promise<ChatTurn | undefined>;
@@ -460,7 +482,6 @@ export async function sendAiChatMessage(
       files,
       settings,
       providers,
-      discussionOnly,
       trace: trace!.run,
     };
     if (current) turn = await start({ ...current, providerId, model }, input);

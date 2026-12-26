@@ -1,3 +1,4 @@
+import { sessionCommand } from "./controller";
 import type { ExecuteTurn } from "./business";
 import { HttpError } from "../domain";
 import {
@@ -15,7 +16,6 @@ export async function prepareTurn(
   requestId: string,
   prompt: string,
   controller: AbortController,
-  discussionOnly: boolean,
   execute: ExecuteTurn,
   queued?: UserMessage,
 ) {
@@ -59,8 +59,7 @@ export async function prepareTurn(
   return {
     agent,
     controller,
-    // Controller owns admission for discussion branches. Install the same
-    // request and recovery hooks as every other turn before waking the agent.
+    // Install the business plugin before the first input wakes the agent.
     execute: () =>
       execute({
         agent,
@@ -74,8 +73,18 @@ export async function prepareTurn(
             agent.followup(tail);
             return;
           }
-          if (discussionOnly) {
-            await open.prompt(requestId, prompt, signal);
+          if (!files.length) {
+            await sessionCommand(
+              open.ctx,
+              "prompt",
+              {
+                sessionId: agent.id,
+                requestId,
+                mode: "queue",
+                content: [{ type: "text", text: prompt }],
+              },
+              signal,
+            );
             return;
           }
           agent.followup(

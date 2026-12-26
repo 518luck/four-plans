@@ -1,3 +1,4 @@
+import type { Context } from "@deepseek-ai/cordis";
 import type { ChatTurn } from "../chatSessions/turn";
 import {
   AgentError,
@@ -27,7 +28,7 @@ import {
   type GenerateOptions,
   type StreamChunk,
 } from "@deepseek-ai/dsh-llm";
-import { transientAgent } from "./runtime.ts";
+import { transientAgent, withAgentPlugin } from "./runtime.ts";
 import { checkToolNames, installTools } from "./tools.ts";
 import { toStreamChunks } from "@deepseek-ai/dsh-llm-pi-ai";
 import { assistantInput, requestInput } from "./request.ts";
@@ -145,18 +146,13 @@ export async function runAgent({
   let context: TurnContext;
   let maxTokens: number;
   const stop = () => agent.cancel({ kind: "user" }, { keepInbox: true });
-  // A shared Agent outlives its per-turn request, transport and error hooks.
-  const cleanup: Array<() => void> = [];
-  const on: typeof agent.ctx.on = (name, listener, options) => {
-    const off = agent.ctx.on(name, listener, options);
-    cleanup.push(off);
-    return off;
-  };
+  let loopError: unknown;
   const cancelled = () => {
     if (!signal?.aborted) turn?.controller.abort();
   };
-  try {
+  function subscribe(ctx: Context) {
     const batch = installTools(
+      ctx,
       agent,
       tools,
       refreshableTools,
@@ -164,8 +160,7 @@ export async function runAgent({
       trajectory,
       () => completed,
     );
-    cleanup.push(batch.dispose);
-    on(
+    ctx.on(
       "agent/request",
       async (event, next) => {
         const config = await next();
@@ -217,7 +212,7 @@ export async function runAgent({
       events: AsyncIterable<AssistantMessageEvent>,
     ) => AsyncIterable<AssistantMessageEvent>;
     let observe: Observe;
-    on(
+    ctx.on(
       "llm-pi-ai/request-hooks",
       (options, next) => {
         if (options.sessionId !== agent.id) return next();
@@ -230,7 +225,7 @@ export async function runAgent({
       { global: true },
     );
     if (transport)
-      on(
+      ctx.on(
         "llm-pi-ai/request-fetch",
         (_provider, _ref, options, next) => {
           const fetcher = next();
@@ -284,13 +279,13 @@ export async function runAgent({
         },
       );
     }
-    on(
+    ctx.on(
       "llm/stream",
       (options, next) =>
         options.sessionId === agent.id ? dispatch(options, next) : next(),
       { global: true },
     );
-    on(
+    ctx.on(
       "agent/request-error",
       async (event, next) => {
         const { reply } = attempt;
@@ -331,38 +326,51 @@ export async function runAgent({
       },
       { global: true },
     );
-    let loopError: unknown;
-    on(
+    ctx.on(
       "agent/error",
       (event) => {
         if (event.agent === agent) loopError = event.error;
       },
       { global: true },
     );
-    const effort = requestOptions?.reasoningEffort;
-    agent.model.select({
-      provider: model.provider,
-      model: model.id,
-      ...(typeof effort === "string" && {
-        reasoningEffort: ReasoningEffortId(effort === "none" ? "off" : effort),
-      }),
-    });
-    signal?.throwIfAborted();
-    signal?.addEventListener("abort", stop, { once: true });
-    if (agent.inbox.nextStep.length || (!turn && agent.inbox.nextTurn.length))
-      throw new AgentError("会话仍有待处理消息");
-    if (turn) await turn.execute();
-    else {
-      agent.followup(
-        freezeMessage({
-          id: MessageId(crypto.randomUUID()),
-          role: "user",
-          source: { kind: "user" },
-          content: [{ type: "text", text: prompt }],
-        }),
-      );
-      await agent.whenIdle();
-    }
+  }
+  try {
+    await withAgentPlugin(
+      agent.ctx,
+      "four-plans-model",
+      subscribe,
+      async () => {
+        const effort = requestOptions?.reasoningEffort;
+        agent.model.select({
+          provider: model.provider,
+          model: model.id,
+          ...(typeof effort === "string" && {
+            reasoningEffort: ReasoningEffortId(
+              effort === "none" ? "off" : effort,
+            ),
+          }),
+        });
+        signal?.throwIfAborted();
+        signal?.addEventListener("abort", stop, { once: true });
+        if (
+          agent.inbox.nextStep.length ||
+          (!turn && agent.inbox.nextTurn.length)
+        )
+          throw new AgentError("会话仍有待处理消息");
+        if (turn) await turn.execute();
+        else {
+          agent.followup(
+            freezeMessage({
+              id: MessageId(crypto.randomUUID()),
+              role: "user",
+              source: { kind: "user" },
+              content: [{ type: "text", text: prompt }],
+            }),
+          );
+          await agent.whenIdle();
+        }
+      },
+    );
     if (failed) throw failed;
     if (loopError instanceof LlmError && !attempt.reply && !signal?.aborted) {
       throw new AgentError(
@@ -387,7 +395,6 @@ export async function runAgent({
       throw loopError;
   } finally {
     signal?.removeEventListener("abort", stop);
-    for (const off of cleanup) off();
     await temporary?.close();
   }
   const { reply } = attempt;

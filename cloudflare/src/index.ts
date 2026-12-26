@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { syncAlmanac } from "./almanac";
 import { HttpError } from "./domain";
 import { syncHealthNews } from "./healthNews";
-import { apiError, type ApiEnv, type Env } from "./http";
+import { apiErrorResponse, type ApiEnv, type Env } from "./http";
 import { runScheduledTasks } from "./scheduledTasks";
 import {
   currentUser,
@@ -37,13 +37,7 @@ const api = new Hono<ApiEnv>({
     request.method === "HEAD" ? "/api" : new URL(request.url).pathname,
 });
 
-api.onError((error) => {
-  const failure = apiError(error);
-  return Response.json(
-    { error: failure.message, code: failure.code },
-    { status: failure.status },
-  );
-});
+api.onError(apiErrorResponse);
 api.notFound((c) => c.json({ error: "接口不存在", code: "not_found" }, 404));
 
 api.use("*", async (c, next) => {
@@ -130,4 +124,5 @@ export default {
   },
 } satisfies ExportedHandler<Env>;
 
-export { ChatRuns } from "./chatRuns";
+// The deployed Durable Object namespace owns DSH logs and original files.
+export { ChatHost as ChatRuns } from "./chatHost";

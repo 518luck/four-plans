@@ -1,6 +1,8 @@
 import { parseAccept } from "hono/utils/accept";
 import type { AiChatStreamEvent } from "../../shared/contracts";
-import { input } from "./auth";
+import type { ChatHost } from "./chatHost";
+import { HttpError } from "./domain";
+import { input, cookieToken } from "./auth";
 import { type DB, apiError } from "./http";
 import { messageLimit } from "./chatSessions/originals";
 import { sendAiChatMessage } from "./aiChat";
@@ -97,4 +99,65 @@ export function streamAiChatSend(
       });
     ctx.waitUntil(sending);
   });
+}
+
+export async function directResponse(
+  account: ChatHost,
+  request: Request,
+  scheduled: boolean,
+) {
+  const db = account.db;
+  const now = account.now;
+  const { body, scheduledTask } = scheduled
+    ? await request.json<{
+        body: Record<string, unknown>;
+        scheduledTask: string;
+      }>()
+    : { body: await directInput(request), scheduledTask: undefined };
+  let session = typeof body.sessionId === "string" ? body.sessionId : undefined;
+  const id = typeof body.requestId === "string" ? body.requestId : undefined;
+  if (session && account.branches.child(session))
+    throw new HttpError(409, "侧边聊天请通过后台任务发送", "side_chat");
+  const format = chatResponseFormat(request.headers.get("Accept") ?? "");
+  if (id && (account.admissions.has(id) || account.active.has(id)))
+    throw new HttpError(409, "此请求正在生成", "run_active");
+  account.reserve(session);
+  if (id) account.admissions.set(id, null);
+  const release = () => {
+    if (id) account.admissions.delete(id);
+    if (session) account.busy.delete(session);
+  };
+  const database = account.env.DB;
+  const source =
+    scheduledTask !== undefined
+      ? { scheduledTask, database }
+      : {
+          sessionToken: cookieToken(request),
+          sandbox: account.env.SKILL_SANDBOX,
+          database,
+          reserveDaily: (today: string) => {
+            if (session === today) return;
+            account.reserve(today);
+            if (session) account.busy.delete(session);
+            session = today;
+          },
+        };
+  if (!scheduled && format !== "json")
+    return streamAiChatSend(
+      db,
+      body,
+      now,
+      source,
+      request,
+      format === "trajectory",
+      release,
+      account.ctx,
+    );
+  try {
+    return Response.json(
+      await sendAiChatMessage(db, body, now, source, request.signal),
+    );
+  } finally {
+    release();
+  }
 }

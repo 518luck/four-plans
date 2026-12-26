@@ -1,3 +1,4 @@
+import { requestIdentity } from "../../../shared/chatRuns";
 import { HttpError } from "../domain";
 import type { MessageId } from "@deepseek-ai/dsh-llm";
 import { installBrowserEvents } from "./browser";
@@ -14,11 +15,11 @@ import type { AiChatSessionSummary } from "../../../shared/contracts";
 import { installSessionQuery } from "./query";
 import { SessionDatabase } from "./persistence";
 
-// One registry per ChatRuns object. Consecutive turns share one writer.
+// One registry per account. Consecutive turns share one writer.
 export async function createSessionHost(
   storage: DurableObjectStorage,
   database: D1Database,
-  isFinished: (sessionId: string, requestId: string) => boolean,
+  isFinished: (sessionId: string, requestId: string) => Promise<boolean>,
 ) {
   const ctx = new Context();
   try {
@@ -73,21 +74,24 @@ export async function createSessionHost(
       const handle = !workspace
         ? await ctx.agents.resume({
             resumeSessionId: id,
-            // AgentLoop restores interrupted messages before setup. ChatRuns
+            // AgentLoop restores interrupted messages before setup. The host
             // has already reconciled abandoned requests against D1. Validate
             // the whole inbox before committing any durable removal.
-            setup(_, { inbox }) {
+            async setup(_, { inbox }) {
               // A fork inherits the log up to the selected reply, never
               // the parent's unclaimed follow-ups at that point.
               const remove: MessageId[] = [];
               for (const message of [...inbox.nextTurn, ...inbox.nextStep]) {
                 const { id: messageId, source } = message;
                 if ("queuedFor" in message) {
-                  if (message.queuedFor === id && !isFinished(id, messageId))
+                  if (
+                    message.queuedFor === id &&
+                    !(await isFinished(id, messageId))
+                  )
                     continue;
                 } else if (
                   source.kind !== "user" ||
-                  !isFinished(id, "rpcId" in source ? source.rpcId : messageId)
+                  !(await isFinished(id, requestIdentity(message)))
                 )
                   throw new HttpError(
                     409,
@@ -127,26 +131,11 @@ export async function createSessionHost(
         throw error;
       }
       const open = {
+        ctx,
         agent,
         session,
         prepare: uploads.prepare,
         commitOriginals: uploads.commitOriginals,
-        prompt(requestId: string, text: string, signal: AbortSignal) {
-          return ctx.typertGateway.invoke({
-            peer: ctx.connection.browserPeer,
-            namespace: "session",
-            method: "prompt",
-            args: {
-              request: {
-                sessionId: id,
-                requestId,
-                mode: "queue",
-                content: [{ type: "text", text }],
-              },
-            },
-            signal,
-          });
-        },
         async close() {
           try {
             await ctx.sessions.flush(session);

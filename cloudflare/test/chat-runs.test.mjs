@@ -5,8 +5,8 @@ import { getPersistPath, getDurableObjectUniqueKey } from "miniflare";
 import { expandAssistantStream } from "@deepseek-ai/dsh-llm";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
-import { queueItems } from "../../shared/chatRuns.ts";
-import { ChatRuns } from "./node-worker.mjs";
+import { queueItems, requestIdentity } from "../../shared/chatRuns.ts";
+import { ChatHost, memoryKv } from "./node-worker.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { fixture, workerModules } from "./fixture.mjs";
@@ -205,7 +205,7 @@ test(
       (e) => e.type === "agent/inbox/spliced",
     );
     assert.deepEqual(
-      pending.flatMap((e) => e.data.inserted.map((m) => m.id)),
+      pending.flatMap((e) => e.data.inserted.map(requestIdentity)),
       [a, d, c, b],
     );
     await json(f, "POST", queue + "/" + d, { content: "第二问" });
@@ -229,7 +229,7 @@ test(
     assert.deepEqual(
       events(session.id)
         .filter((e) => e.type === "user/message")
-        .map((e) => e.data.id),
+        .map((e) => requestIdentity(e.data)),
       [a, d, b],
     );
     // Reopening the handle for each prompt logs a "resume" header.
@@ -377,7 +377,7 @@ test(
     assert.deepEqual(
       events(session.id)
         .filter((e) => e.type === "user/message")
-        .map((e) => e.data.id),
+        .map((e) => requestIdentity(e.data)),
       [a, b, c],
     );
   },
@@ -452,6 +452,8 @@ test(
     assert.equal(done.type, "done");
     const next = await json(f, "POST", path, send(b));
     assert.equal(next.session.id, done.result.session.id);
+    assert.equal((await f.send("GET", runs + "/" + a)).status, 404);
+    assert.equal((await f.send("POST", runs, start(a))).status, 409);
     assert.equal(calls(), 2);
   },
 );
@@ -517,6 +519,8 @@ test(
     let startup;
     const ctx = {
       storage: {
+        kv: memoryKv(),
+        transactionSync: (fn) => fn(),
         sql: {
           exec(query, ...args) {
             if (query.startsWith("CREATE")) return store.exec(query);
@@ -530,7 +534,9 @@ test(
       },
     };
     const env = { DB: f.db };
-    new ChatRuns(ctx, env);
+    store.exec(
+      "CREATE TABLE runs(id TEXT PRIMARY KEY,session TEXT,state TEXT,info TEXT,partial TEXT,unread INTEGER)",
+    );
     for (const info of [job, second]) {
       store
         .prepare("INSERT INTO runs VALUES (?,?,?,?,?,0)")
@@ -542,7 +548,7 @@ test(
           JSON.stringify({ content: "问题", reply: "前半段" }),
         );
     }
-    const recovered = new ChatRuns(ctx, env);
+    const recovered = new ChatHost(ctx, env);
     await startup;
     const get = async (id) =>
       (
@@ -551,7 +557,27 @@ test(
         )
       ).json();
     assert.equal((await get(b)).state, "complete");
+    assert.equal(ctx.storage.kv.get("chat:draft:" + b), undefined);
+    assert.equal(
+      ctx.storage.kv.get("chat:last:" + second.session.id).unread,
+      true,
+    );
+    const again = new ChatHost(ctx, env);
+    assert.equal(again.receipts.latest(job.session.id).state, "interrupted");
     const halted = await get(a);
+    again.receipts.remove(job.session.id);
+    assert.equal(ctx.storage.kv.get("chat:draft:" + a), undefined);
+    assert.deepEqual(
+      store
+        .prepare("SELECT id FROM runs")
+        .all()
+        .map((row) => row.id),
+      [b],
+    );
+    assert.equal(
+      new ChatHost(ctx, env).receipts.latest(job.session.id),
+      undefined,
+    );
     release();
     assert.equal(halted.state, "interrupted");
     assert.equal(halted.reply, "前半段");
@@ -759,6 +785,41 @@ async function recorded(t, options = {}) {
   }
 }
 
+test("新账户不建 runs 表，成功回复只用 D1 重试，重启后未读和旧回执互不覆盖", async (t) => {
+  const { f, query, calls, release } = await recorded(t, { queryWorker: true });
+  const { session } = await json(f, "POST", runs, start(a));
+  release();
+  await waitRun(f, a);
+  await json(f, "POST", runs, start(b, session.id));
+  await waitRun(f, b);
+  assert.deepEqual(
+    query("SELECT name FROM sqlite_schema WHERE name='runs'"),
+    [],
+  );
+  await f.now("2026-10-13T01:03:00Z");
+  const ns = await f.mf.getDurableObjectNamespace("CHAT_RUNS");
+  const keys = await ns
+    .get(ns.idFromName("user:1"))
+    .fetch("https://local.test/receipt-keys");
+  assert.deepEqual(await keys.json(), ["chat:last:" + session.id]);
+  const replay = await json(f, "POST", runs, start(a));
+  assert.equal(replay.session.id, session.id);
+  assert.equal(replay.state, "complete");
+  assert.equal(replay.unread, false);
+  assert.equal((await f.send("POST", runs + "/" + a + "/seen")).status, 204);
+  assert.deepEqual(
+    (await json(f, "GET", runs)).map((item) => item.id),
+    [b],
+  );
+  assert.equal((await f.send("POST", runs + "/" + b + "/seen")).status, 204);
+  assert.deepEqual(await json(f, "GET", runs), []);
+  assert.equal(
+    (await json(f, "GET", sessions + "/" + session.id)).messages.length,
+    4,
+  );
+  assert.equal(calls(), 2);
+});
+
 test("DSH 逐段回放、同一请求幂等、跨轮恢复及删除", async (t) => {
   const run = await recorded(t);
   const { f, release } = run;
@@ -789,7 +850,7 @@ test("DSH 逐段回放、同一请求幂等、跨轮恢复及删除", async (t) 
     provider: "fixture",
     model: "fixture-model",
   });
-  assert.equal(events[6].data.id, a);
+  assert.equal(events[6].data.source.rpcId, a);
   assert.equal(events[6].data.content[0].text, "问题a");
   assert.equal(events[7].data.reason, "initial");
   assert.equal(events[9].data.title, "问题a");

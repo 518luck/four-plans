@@ -1,13 +1,20 @@
-// Test-only access to the real ChatRuns host without publishing raw DSH
+// Test-only access to the real chat host without publishing raw DSH
 // events or an extra RPC method on the application Worker.
 import worker, {
-  ChatRuns as Coordinator,
+  ChatRuns as ChatHost,
 } from "../.wrangler/test-worker/index.js";
 export default worker;
 
-export class ChatRuns extends Coordinator {
+export class ChatRuns extends ChatHost {
   async fetch(request) {
     const url = new URL(request.url);
+    if (url.pathname === "/receipt-keys")
+      return Response.json(
+        Array.from(
+          this.ctx.storage.kv.list({ prefix: "chat:" }),
+          ([key]) => key,
+        ),
+      );
     if (url.pathname === "/follow") {
       const { ctx } = await this.sessions();
       const sessionId = url.searchParams.get("id");

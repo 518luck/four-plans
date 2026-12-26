@@ -47,3 +47,11 @@ export function apiError(error: unknown): HttpError {
   );
   return new HttpError(500, "暂时无法保存，请稍后重试", "internal");
 }
+
+export function apiErrorResponse(error: unknown) {
+  const failure = apiError(error);
+  return Response.json(
+    { error: failure.message, code: failure.code },
+    { status: failure.status },
+  );
+}

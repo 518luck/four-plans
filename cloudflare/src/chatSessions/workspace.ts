@@ -12,7 +12,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 // Only translate the official backend's table identifiers. Workspace data
-// shares a Durable Object database with runs and the session event log.
+// shares a Durable Object database with the session event log.
 function storageSql(sql: string) {
   return sql.replace(
     /\b(units|unit_globals|u_[a-z0-9_]+)\b/g,

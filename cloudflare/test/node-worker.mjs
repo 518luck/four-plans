@@ -15,5 +15,26 @@ const hooks = registerHooks({
 const bundle = await import("../.wrangler/test-worker/index.js").finally(() =>
   hooks.deregister(),
 );
-export const ChatRuns = bundle.ChatRuns;
+export const ChatHost = bundle.ChatRuns;
+
+// Mirrors the synchronous DO storage API for tests using Node's in-memory SQLite.
+export function memoryKv() {
+  const entries = new Map();
+  return {
+    get(key) {
+      return structuredClone(entries.get(key));
+    },
+    put(key, value) {
+      entries.set(key, structuredClone(value));
+    },
+    delete(key) {
+      return entries.delete(key);
+    },
+    list({ prefix }) {
+      return structuredClone(
+        [...entries].filter(([key]) => key.startsWith(prefix)),
+      );
+    },
+  };
+}
 export default bundle.default;

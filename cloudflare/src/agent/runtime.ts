@@ -17,6 +17,23 @@ export async function installLoop(ctx: Context) {
   await ctx.plugin(AgentLoop, {});
 }
 
+// An Agent can survive multiple model calls, queued replies and pauses.
+// Keep subscriptions alive only for the operation that installed them.
+export async function withAgentPlugin(
+  ctx: Context,
+  name: string,
+  apply: (scope: Context) => void,
+  run: () => Promise<void>,
+) {
+  const plugin = ctx.plugin({ name, apply });
+  try {
+    await plugin;
+    await run();
+  } finally {
+    await plugin.dispose();
+  }
+}
+
 // Without a persistence service the official SessionData plugin uses its
 // in-memory log. Direct sends keep their D1 owner and never join the chat list.
 export async function transientAgent(

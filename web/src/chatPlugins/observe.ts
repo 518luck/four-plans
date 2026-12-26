@@ -2,7 +2,7 @@ import type { ConnectionHandle } from "@deepseek-ai/dsh-client-connection/client
 import type { Context } from "@deepseek-ai/cordis";
 import type { SessionBinding } from "@deepseek-ai/dsh-api-session-controller/client";
 import type {} from "@deepseek-ai/dsh-typert-protocol";
-import type { RunNotice } from "../../../shared/chatRuns";
+import { requestIdentity, type RunNotice } from "../../../shared/chatRuns.ts";
 import type { UploadHost } from "../chatDock/upload";
 
 declare module "@deepseek-ai/cordis" {
@@ -122,9 +122,7 @@ export function watchReply(
     for (const { event } of append ? change.entries : snapshot.entries) {
       if (event.type === "turn/start") selected = false;
       if (event.type === "user/message") {
-        const { id, source } = event.data;
-        selected =
-          id === requestId || ("rpcId" in source && source.rpcId === requestId);
+        selected = requestIdentity(event.data) === requestId;
       }
       if (!selected) continue;
       if (

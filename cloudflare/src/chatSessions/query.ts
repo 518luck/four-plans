@@ -25,7 +25,7 @@ class QueryIndex {
     this.invalidate = invalidate;
     this.transactionSync(() => {
       // PRAGMA user_version belongs to the whole database. Upgrade only
-      // our derived tables, leaving runs and canonical events untouched.
+      // our derived tables, leaving application data and canonical events untouched.
       this.exec(
         "CREATE TABLE IF NOT EXISTS dsh_query_meta(version INTEGER NOT NULL)",
       );

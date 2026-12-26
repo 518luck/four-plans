@@ -87,3 +87,12 @@ export function queueItems(
     ];
   });
 }
+
+// Controller-created inputs carry a generated message id and the client's
+// stable request id in the source. Direct Inbox writes carry the latter as id.
+export function requestIdentity(message: { id: string; source: object }) {
+  const { source } = message;
+  return "rpcId" in source && typeof source.rpcId === "string"
+    ? source.rpcId
+    : message.id;
+}

@@ -1,3 +1,4 @@
+import { sessionCommand } from "./controller";
 import { Buffer } from "node:buffer";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import type { Context } from "@deepseek-ai/cordis";
@@ -114,12 +115,11 @@ export async function appendQueue(
     : undefined;
   using binding = prepared?.binding;
   if (upload.finish) await upload.finish();
-  inbox.append(
-    "next-turn",
+  agent.send(
     freezeMessage({
       id: MessageId(id),
       role: "user",
-      source: { kind: "user", ...(prepared && { rpcId: id }) },
+      source: { kind: "user", rpcId: id },
       queuedFor: agent.id,
       ...(body.reasoningEffort !== undefined && {
         reasoningEffort: text(body.reasoningEffort),
@@ -132,11 +132,14 @@ export async function appendQueue(
       }),
       content: [{ type: "text", text: content }, ...(prepared?.content ?? [])],
     }),
+    "next-turn",
+    false,
   );
   binding?.commit();
 }
 
-export function editQueue(
+export async function editQueue(
+  ctx: Context,
   agent: Agent,
   itemId: string,
   body: Record<string, unknown> | null,
@@ -145,11 +148,19 @@ export function editQueue(
   const item = inbox.nextTurn.find((m) => m.id === itemId);
   if (!item || !queuedInput(item, agent.id))
     throw new HttpError(409, "消息已不在队列中", "queue_changed");
-  if (!body) {
-    inbox.remove(item.id);
+  const text = body ? queueText(body.content, item.content.length > 1) : "";
+  if (!body || item.content.length === 1) {
+    await sessionCommand(ctx, "updateQueue", {
+      sessionId: agent.id,
+      itemId: item.id,
+      action: body
+        ? { kind: "edit", content: [{ type: "text", text }] }
+        : { kind: "remove" },
+    });
     return;
   }
-  const text = queueText(body.content, item.content.length > 1);
+  // Controller.edit replaces the whole content with text. Keep file references.
+
   inbox.replace(
     item.id,
     freezeMessage({
