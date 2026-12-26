@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FieldError } from "@/components/ui/field";
@@ -17,7 +17,8 @@ import type {
   QuitAdviceSettings,
 } from "../../shared/contracts";
 import { ApiError, getAdviceSettings } from "./api";
-import { modelLabel } from "./aiChatModels";
+import { adviceModelBinding, featureModelOptions } from "./aiChatModels";
+import FeatureModelPicker from "./FeatureModelPicker";
 import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmBindingFields from "./LlmBindingFields";
 import { useToolCatalog } from "./useChatCatalog";
@@ -101,13 +102,12 @@ export default function DefaultModelPanel({
         </div>
       ) : (
         <TextDefaults
-          key={JSON.stringify([settings.providerId, settings.model])}
           settings={settings}
           providers={available}
           bindings={{
             ...settings.featureModels,
             title: title.binding,
-            advice: advice.providerId ? advice : undefined,
+            advice: adviceModelBinding(available, advice),
           }}
           busy={busy}
           saving={config.saving}
@@ -122,14 +122,16 @@ export default function DefaultModelPanel({
             tools.setItems(result.tools);
             setAdvice(result.advice);
             onChanged();
-            const count =
-              input.targets === "all"
-                ? textModelTargets.length
-                : input.targets.length;
+            const targets =
+              input.targets === "all" ? textModelTargets : input.targets;
+            const label =
+              targets.length === 1
+                ? featureLabels[targets[0]]
+                : `${targets.length} 项功能`;
             onNotify(
               input.model
-                ? `已将 ${input.model} 应用到 ${count} 项功能`
-                : `${count} 项功能已恢复跟随`,
+                ? `已将 ${input.model} 应用到${label}`
+                : `${label}已恢复跟随`,
             );
           }}
           onSaveDefault={async (binding) => {
@@ -236,6 +238,9 @@ function TextDefaults({
     model: settings.model,
   });
   const [scope, setScope] = useState<ApplyTextModelInput["targets"]>("all");
+  const [action, setAction] = useState<"global" | "batch" | TextModelTarget>(
+    "batch",
+  );
   const all = scope === "all";
   const selected = all ? textModelTargets : scope;
   const { providerId } = binding;
@@ -247,12 +252,18 @@ function TextDefaults({
   const canApply = !busy && valid && selected.length > 0;
   const canRestore = !all && selected.some((key) => bindings[key]);
   const count = selected.length;
-  function describe(value: ChatModelBinding) {
-    const source = providers.find((p) => p.id === value.providerId);
-    if (!source) return "原供应商不可用";
-    const id = value.model || source.defaultModel;
-    const name = source.models.find((option) => option.id === id)?.label || id;
-    return source.name + " · " + modelLabel(source.name, name);
+  const options = useMemo(
+    () =>
+      featureModelOptions(providers, [settings, ...Object.values(bindings)]),
+    [providers, settings, bindings],
+  );
+  const currentDefault = options.find(
+    (item) =>
+      item.providerId === settings.providerId && item.model === settings.model,
+  );
+  function applyBatch(value: ChatModelBinding) {
+    setAction("batch");
+    void onApply({ ...value, targets: scope });
   }
   return (
     <section className="llm-default-form" aria-label="默认文本模型">
@@ -266,17 +277,32 @@ function TextDefaults({
               onChange={setBinding}
             />
           </fieldset>
+          <Button
+            type="button"
+            variant="outline"
+            className="w-full"
+            disabled={busy || !changed || (!valid && Boolean(providerId))}
+            onClick={() => {
+              setAction("global");
+              void onSaveDefault({ providerId, model });
+            }}
+          >
+            {saving && action === "global"
+              ? "保存中…"
+              : !providerId && settings.providerId
+                ? "清除全局默认"
+                : "设置全局默认"}
+          </Button>
+          {action === "global" && error && <FieldError>{error}</FieldError>}
           <p
             className="llm-hint wrap-anywhere"
             title={settings.model}
             role="status"
           >
             {settings.providerId
-              ? "当前默认为 " + describe(settings)
+              ? "当前默认 · " + (currentDefault?.label ?? "原模型不可用")
               : "尚未设置默认模型"}
           </p>
-        </div>
-        <div className="min-w-0">
           <div className="model-scope-heading">
             <h3>应用范围</h3>
             <RadioGroup
@@ -295,6 +321,14 @@ function TextDefaults({
                 自定义
               </Label>
             </RadioGroup>
+          </div>
+        </div>
+        <div className="min-w-0">
+          <div className="model-targets-heading">
+            <h3>功能模型</h3>
+            <span className="text-xs text-muted-foreground">
+              单项选择自动保存
+            </span>
             <span
               className="ms-auto text-xs text-muted-foreground tabular-nums"
               role="status"
@@ -303,13 +337,9 @@ function TextDefaults({
             </span>
           </div>
           <div className="model-targets" role="group" aria-label="选择功能">
-            {textModelTargets.map((key) => {
-              const current = bindings[key];
-              const label = current
-                ? describe(current)
-                : (inheritLabels[key] ?? "跟随默认");
-              return (
-                <Label key={key} className="model-target">
+            {textModelTargets.map((key) => (
+              <div key={key} className="model-target">
+                <Label>
                   <Checkbox
                     checked={selected.includes(key)}
                     aria-label={featureLabels[key]}
@@ -322,15 +352,27 @@ function TextDefaults({
                       )
                     }
                   />
-                  <span>{featureLabels[key]}</span>
-                  <small
-                    title={current ? label + " · " + current.model : label}
-                  >
-                    {label}
-                  </small>
+                  {featureLabels[key]}
                 </Label>
-              );
-            })}
+                <FeatureModelPicker
+                  name={featureLabels[key]}
+                  inherit={inheritLabels[key] ?? "跟随默认"}
+                  binding={bindings[key]}
+                  options={options}
+                  disabled={busy}
+                  saving={saving && action === key}
+                  onChange={(value) => {
+                    setAction(key);
+                    void onApply({ ...value, targets: [key] });
+                  }}
+                />
+                {action === key && error && (
+                  <FieldError className="col-span-full pb-2">
+                    {error}
+                  </FieldError>
+                )}
+              </div>
+            ))}
           </div>
         </div>
       </div>
@@ -338,30 +380,18 @@ function TextDefaults({
         <div className="llm-hint">
           <p>
             {all
-              ? "全选会覆盖各功能的模型设置，保留已有会话和固定任务的模型。"
-              : "只修改勾选的功能，默认模型和其他功能保持不变。"}
+              ? "应用到全部会更新全局默认并覆盖单项设置，已有会话和固定任务保持不变。"
+              : "批量应用只修改勾选的功能，全局默认和其他功能保持不变。"}
           </p>
-          {(selected.includes("side") || selected.includes("compaction")) && (
-            <p>侧聊和上下文压缩会把聊天记录发送给所选模型。</p>
-          )}
+          <p>侧聊和上下文压缩会把聊天记录发送给所选模型。</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          {all && changed && (valid || !providerId) && (
-            <Button
-              type="button"
-              variant="ghost"
-              disabled={busy}
-              onClick={() => void onSaveDefault({ providerId, model })}
-            >
-              {providerId ? "仅改默认模型" : "清除默认模型"}
-            </Button>
-          )}
           {canRestore && (
             <Button
               type="button"
               variant="ghost"
               disabled={busy}
-              onClick={() => void onApply({ ...empty, targets: scope })}
+              onClick={() => applyBatch(empty)}
             >
               恢复跟随
             </Button>
@@ -369,9 +399,9 @@ function TextDefaults({
           <Button
             type="button"
             disabled={!canApply}
-            onClick={() => void onApply({ providerId, model, targets: scope })}
+            onClick={() => applyBatch({ providerId, model })}
           >
-            {saving
+            {saving && action === "batch"
               ? "保存中…"
               : count
                 ? `应用到${all ? "全部" : "所选"} ${count} 项`
@@ -379,7 +409,7 @@ function TextDefaults({
           </Button>
         </div>
       </div>
-      {error && <FieldError>{error}</FieldError>}
+      {action === "batch" && error && <FieldError>{error}</FieldError>}
     </section>
   );
 }

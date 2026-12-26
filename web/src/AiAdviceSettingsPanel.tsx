@@ -9,7 +9,11 @@ import {
   type LlmProviderConfig,
   type QuitAdviceSettings,
 } from "./api";
-import { useChatModels, type ChatModelBinding } from "./aiChatModels";
+import {
+  adviceModelBinding,
+  useChatModels,
+  type ChatModelBinding,
+} from "./aiChatModels";
 
 export default function AiAdviceSettingsPanel({
   providers,
@@ -36,14 +40,7 @@ export default function AiAdviceSettingsPanel({
   const { selected, providerName, selectedLabel } = useChatModels(
     providers,
     defaultModel,
-    providerId
-      ? {
-          providerId,
-          model:
-            model ||
-            providers.find(({ id }) => id === providerId)?.defaultModel,
-        }
-      : null,
+    adviceModelBinding(providers, settings) ?? null,
   );
 
   useEffect(() => {

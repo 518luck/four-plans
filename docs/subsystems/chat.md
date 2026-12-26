@@ -236,17 +236,18 @@
 
 「个人设置 → 模型供应商」依次展示「文本模型」「语音模型」「默认模型」。[供应商表单](../../web/src/LlmProvidersPanel.tsx)在搜索框旁拉取模型，支持输入模型 ID 手动添加。测试连通使用右侧高亮的文本模型。筛选后优先保留可见的选择，否则高亮首项。没有匹配项时禁用测试。测试选择只在当前页面生效，保存供应商不会把测试选择写成聊天默认值。
 
-[默认模型](../../web/src/DefaultModelPanel.tsx)先选供应商和文本模型，再选应用范围。切换供应商会选中该供应商的默认文本模型，缺少默认值时选首个文本模型，也可手填模型 ID。清单显示[各项功能](../../shared/modelDefaults.mts)当前保存的模型或跟随方式。勾选本身不保存。
+[默认模型](../../web/src/DefaultModelPanel.tsx)左侧选择供应商和文本模型。切换供应商时选中该供应商的默认文本模型，缺少默认值时选首个文本模型，也可手填模型 ID。模型下方可以设置全局默认和选择批量应用范围。
 
+- 「设置全局默认」和「清除全局默认」通过 [useMascotSettings](../../web/src/useMascotSettings.ts) 只更新[全局配置](../../cloudflare/src/assistant.ts)，保留单独设置和批量勾选。未绑定时，手动聊天按[可用模型列表](../../web/src/aiChatModels.ts)自动选择，自动调用需要明确配置。
+- [各项功能](../../shared/modelDefaults.mts)右侧的[模型下拉框](../../web/src/FeatureModelPicker.tsx)可按供应商、模型名称或 ID 搜索已配置的文本模型，包含已保存的手填 ID。点选或按回车确认会用 `targets: [功能名]` 立即保存单项，选择跟随项则清除该绑定。失败时保留原值并在对应行显示错误。搜索、关闭列表和勾选功能都不写入。勾选只控制批量应用范围。
 - 「全选」后点「应用到全部 10 项」会更新全局默认值。普通聊天、多云对话、询问多云、主动搭话与关心、定时聊天、多云日记和戒烟劝告改为跟随全局。侧边聊天、上下文压缩和自动生成标题明确指定所选模型，即便聊天临时换了模型也继续使用。只在更换全局模型时清除原模型的默认思考强度。
 - 点「自定义」从空选开始，从全选中取消某一项则保留其他勾选。应用时仅为勾选项指定模型，即使逐项选满也保留全局默认值。「恢复跟随」移除勾选项的单独设置，侧边聊天、上下文压缩和标题恢复跟随会话，其他功能跟随全局。
-- 「仅改默认模型」和「清除默认模型」通过 [useMascotSettings](../../web/src/useMascotSettings.ts) 只更新 [全局配置](../../cloudflare/src/assistant.ts)，不动各项单独设置。未绑定时，手动聊天按[可用模型列表](../../web/src/aiChatModels.ts)自动选择，自动调用需要明确配置。
 
 [批量保存](../../cloudflare/src/defaultModels.ts)使用 `PUT /api/assistant/default-models`，传入 `providerId`、`model` 和 `targets`。范围可以是 `"all"` 或非空功能名数组。两个模型字段同时传空表示清除。服务端校验目标和文本模型后，在同一 D1 批次中更新涉及的聊天设置、标题工具和戒烟劝告绑定，再回传三份配置。保留未选项、功能开关、提示词、已有会话和固定模型的任务。
 
 [主动搭话](../../cloudflare/src/mascotSmallTalk.ts)的四种触发、预览和主动关心使用同一选择。[侧聊](../../cloudflare/src/chatSessions/branches.ts)创建时默认继承主会话模型，可通过 `side` 指定新分支的模型。[上下文压缩](../../cloudflare/src/chatModel.ts)默认使用会话模型。单独配置 `compaction` 后，仍由会话窗口决定压缩时机和保留范围，按摘要模型的窗口分批发送，轨迹和用量记录实际调用。自动标题可单独指定模型，和扩展页共用工具设置。[戒烟劝告](quit.md#戒烟劝告的模型与开关)保留单独启用开关。[朗读和试听](../../web/src/MascotSpeechPanel.tsx)使用语音模型和音色。任务执行时的选择见[定时任务](scheduled-tasks.md#配置与触发)。
 
-验证时在桌面和手机检查全选覆盖、自定义勾选、恢复跟随和仅改默认模型，保存后刷新核对十项及开关。模拟保存失败后重试。[批量保存测试](../../cloudflare/test/default-models.test.mjs)检查未选项、思考强度和整批回滚。[供应商测试](../../web/test/llm-providers.test.mjs)检查默认文本模型的选择。测试供应商连通不应改写已保存的选择。[设置接口测试](../../cloudflare/test/assistant.test.mjs)验证覆盖、清空、无效输入和实际选用的模型。[前端选择测试](../../web/test/ai-chat.test.mjs)验证手选优先和已删除供应商。
+验证时在桌面和手机检查跨供应商筛选、键盘确认和退出、单项选择和恢复、设置全局默认、自定义勾选及全选覆盖。保存后刷新核对十项及开关，模拟保存失败后重试。[批量保存测试](../../cloudflare/test/default-models.test.mjs)检查未选项、思考强度和整批回滚。[供应商测试](../../web/test/llm-providers.test.mjs)检查默认文本模型的选择。测试供应商连通不应改写已保存的选择。[设置接口测试](../../cloudflare/test/assistant.test.mjs)验证覆盖、清空、无效输入和实际选用的模型。[前端选择测试](../../web/test/ai-chat.test.mjs)验证同名模型、手填 ID、手选优先和已删除供应商。
 
 「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。拉取和测试使用当前草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
 

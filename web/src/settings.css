@@ -285,52 +285,54 @@
 
 .model-default-grid {
   display: grid;
-  gap: 16px;
+  gap: 14px;
   min-width: 0;
-  margin: 18px 0 14px;
+  margin: 14px 0;
 }
 
 .model-default-grid label,
-.model-scope-heading label {
+.model-scope-heading label,
+.model-target label {
   font-size: 13px;
 }
 
-.model-scope-heading {
+.model-default-source .llm-hint {
+  margin-top: 8px;
+  font-size: 12px;
+}
+
+.model-scope-heading,
+.model-targets-heading {
   display: flex;
   align-items: center;
-  gap: 24px;
-  margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px 14px;
+}
+
+.model-scope-heading {
+  margin-top: 16px;
+  justify-content: space-between;
 }
 
 .model-targets {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  column-gap: 4cqi;
+  column-gap: 3cqi;
+  margin-top: 12px;
 }
 
 .model-target {
   display: grid;
-  grid-template-columns: auto auto minmax(0, 1fr);
-  gap: 10px;
-  min-height: 42px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 6px;
+  min-height: 52px;
   border-top: 1px solid var(--sidebar-edge);
-  font-size: 13px;
-  line-height: 1.5;
+}
+
+.model-target label {
   cursor: pointer;
-}
-
-.model-target:hover {
-  background: var(--surface-muted);
-}
-
-.model-target small {
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  color: var(--muted);
-  font-size: 12px;
-  font-weight: 400;
-  text-align: right;
+  min-height: 36px;
 }
 
 .model-apply-row {
@@ -400,25 +402,19 @@
 }
 
 @container settings-content (max-width: 600px) {
-  .model-scope-heading {
-    gap: 12px;
-    flex-wrap: wrap;
-  }
   .model-default-grid {
     grid-template-columns: minmax(0, 1fr);
     gap: 10px;
   }
-  .model-target {
-    grid-template-columns: auto minmax(0, 1fr);
-    gap: 0 8px;
-    padding: 6px 0;
+  .model-targets {
+    grid-template-columns: minmax(0, 1fr);
+    margin-top: 8px;
   }
-  .model-target small {
-    grid-column: 2;
-    text-align: left;
-    font-size: 11px;
-    white-space: normal;
-    overflow-wrap: anywhere;
+  .model-target {
+    min-height: 42px;
+  }
+  .model-targets-heading {
+    column-gap: 8px;
   }
   .model-default-source .llm-hint {
     overflow: hidden;

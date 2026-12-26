@@ -1,7 +1,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { featureModel, defaultModelFeatures } from "../../shared/modelDefaults.mts";
-import { getChatModels } from "../src/aiChatModels.ts";
+import {
+  adviceModelBinding,
+  featureModelOptions,
+  getChatModels,
+} from "../src/aiChatModels.ts";
 import { chatRoleOptions } from "../src/aiChatRoles.ts";
 import { mergeChatSessions } from "../src/useChatHistory.ts";
 import { isConfiguredProvider } from "../src/llmProviders.ts";
@@ -26,6 +30,64 @@ const provider = (id) => ({
 const available = [provider("first"), provider("preferred")];
 const preferred = { providerId: "preferred", model: "manual-id" };
 const missing = { providerId: "removed", model: "other" };
+
+test("功能下拉按供应商区分同名模型，支持搜索名称、ID 和手填的文本模型", () => {
+  const providers = [
+    {
+      ...provider("first"),
+      name: "Acme",
+      defaultModel: "shared",
+      models: [
+        { id: "shared", label: "Acme-轻量版" },
+        { id: "voice", kind: "speech" },
+        { id: "image", kind: "other" },
+      ],
+    },
+    { ...provider("preferred"), models: [{ id: "shared" }] },
+  ];
+  const options = featureModelOptions(providers, [
+    preferred,
+    preferred,
+    missing,
+    { providerId: "first", model: "voice" },
+    { providerId: "first", model: "gpt-4o-mini-tts" },
+    undefined,
+  ]);
+  assert.deepEqual(
+    options.map(({ providerId, model }) => [providerId, model]),
+    [
+      ["first", "shared"],
+      ["preferred", "shared"],
+      ["preferred", "preferred-default"],
+      ["preferred", "manual-id"],
+    ],
+  );
+  assert.equal(options[0].label, "Acme · 轻量版");
+  for (const query of ["acme", "轻量版", "acme-轻量版", "shared"]) {
+    assert.ok(options[0].search.includes(query));
+  }
+});
+
+test("戒烟劝告单独指定供应商时，功能下拉和测试生成使用同一默认模型", () => {
+  const advice = { enabled: true, providerId: "first", model: "" };
+  const binding = adviceModelBinding(available, advice);
+  assert.deepEqual(binding, { providerId: "first", model: "first-default" });
+  assert.deepEqual(
+    getChatModels(available, preferred, binding).selected,
+    binding,
+  );
+  assert.deepEqual(adviceModelBinding(available, preferred), preferred);
+  assert.equal(
+    adviceModelBinding(available, { providerId: "", model: "" }),
+    undefined,
+  );
+  const remaining = available.slice(1);
+  assert.equal(
+    getChatModels(remaining, preferred, adviceModelBinding(remaining, advice))
+      .selected,
+    undefined,
+  );
+});
 
 test("分功能模型随默认值切换，手选模型优先，已删除的供应商不会被替换", () => {
   const fixed = { providerId: "first", model: "first-default" };

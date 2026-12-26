@@ -2,13 +2,13 @@
 
 从[健康导航](health.md)打开「戒烟追踪」或其子页「回访记录」，对应 `#quit` 和 `#quit-followups`。两个页面共用戒烟面板，回访页可通过面包屑返回戒烟追踪。戒烟记录独立于每日健康和健康趋势。
 
-[QuitSmokingPanel](../../web/src/QuitSmokingPanel.tsx) 通过 [戒烟路由](../../cloudflare/src/routes/quit.ts) 管理个人设定和事件，校验与写入由 [quit.ts](../../cloudflare/src/quit.ts) 处理。批量选择模型使用[默认模型接口](../../cloudflare/src/defaultModels.ts)，开关与试运行使用[戒烟建议设置接口](../../cloudflare/src/routes/advice.ts)。[QuitCoachPanel](../../web/src/QuitCoachPanel.tsx) 单独通过 `/api/quit/coach` 管理救急动作和反馈。
+[QuitSmokingPanel](../../web/src/QuitSmokingPanel.tsx) 通过 [戒烟路由](../../cloudflare/src/routes/quit.ts) 管理个人设定和事件，校验与写入由 [quit.ts](../../cloudflare/src/quit.ts) 处理。单项和批量选择模型使用[默认模型接口](../../cloudflare/src/defaultModels.ts)，开关与试运行使用[戒烟建议设置接口](../../cloudflare/src/routes/advice.ts)。[QuitCoachPanel](../../web/src/QuitCoachPanel.tsx) 单独通过 `/api/quit/coach` 管理救急动作和反馈。
 
 ## 戒烟劝告的模型与开关
 
-[清醒提醒](../../web/src/QuitAdviceCard.tsx)和「帮我缓一缓」「换个方法」共用[个人设置 → 模型供应商 → 默认模型 → 戒烟劝告](../../web/src/AiAdviceSettingsPanel.tsx)。点「模型设置」可直接定位到默认模型页的戒烟劝告开关。默认关闭，批量应用模型不会自动开启。手动切换开关时立即保存，保存失败保留原状态。开启后，进入戒烟追踪会向所选模型发送戒烟统计，页面可见时每 5 分钟更新劝告。生成救急动作时会发送诱因、补充说明和近期建议。「测试生成」旁显示已应用的戒烟模型。测试会把戒烟统计发给该模型，保持开关原状态，不应用尚未提交的模型选择。
+[清醒提醒](../../web/src/QuitAdviceCard.tsx)和「帮我缓一缓」「换个方法」共用[个人设置 → 模型供应商 → 默认模型 → 戒烟劝告](../../web/src/AiAdviceSettingsPanel.tsx)。点「模型设置」可直接定位到默认模型页的戒烟劝告开关。默认关闭，选择或批量应用模型不会自动开启。手动切换开关时立即保存，保存失败保留原状态。开启后，进入戒烟追踪会向所选模型发送戒烟统计，页面可见时每 5 分钟更新劝告。生成救急动作时会发送诱因、补充说明和近期建议。「测试生成」旁显示已应用的戒烟模型。测试会把戒烟统计发给该模型，保持开关原状态，不应用尚未提交的模型选择。
 
-[戒烟模型选择](../../cloudflare/src/quitAdvice.ts)在 `quit_advice_settings` 中用空的 `providerId` 和 `model` 表示「跟随默认模型」。每次生成时重新读取[全局默认模型](../../cloudflare/src/assistant.ts)。在[默认模型](../../web/src/DefaultModelPanel.tsx)用「自定义」勾选「戒烟劝告」可以单独指定模型，无需配置全局默认模型。全选覆盖或对戒烟劝告点「恢复跟随」后重新使用全局默认模型，开关保持不变。关闭功能或所选模型不可用时，追踪页引导设置，停止自动请求。模型生成失败时显示错误并提供重试。收藏夹和手动添加的内容仍可使用。
+[戒烟模型选择](../../cloudflare/src/quitAdvice.ts)在 `quit_advice_settings` 中用空的 `providerId` 和 `model` 表示「跟随默认模型」。每次生成时重新读取[全局默认模型](../../cloudflare/src/assistant.ts)。在[默认模型](../../web/src/DefaultModelPanel.tsx)中打开「戒烟劝告」右侧的下拉框，选择文本模型即保存，也可以通过「自定义」批量应用。单独指定模型时无需配置全局默认。只指定供应商时，[下拉框和测试生成](../../web/src/aiChatModels.ts)都显示该供应商的默认模型。选「跟随默认」、批量恢复跟随或全选覆盖后重新使用全局默认模型，开关保持不变。关闭功能或所选模型不可用时，追踪页引导设置，停止自动请求。模型生成失败时显示错误并提供重试。收藏夹和手动添加的内容仍可使用。
 
 ## 记录与统计
 

@@ -28,6 +28,65 @@ export function modelLabel(providerName: string, name: string) {
   return label !== rest && label ? label : name;
 }
 
+function textModels(
+  provider: LlmProviderConfig,
+  bindings: (Partial<ChatModelBinding> | null | undefined)[],
+) {
+  const models = new Map(
+    provider.models
+      .filter((model) => modelKind(model) === "text")
+      .map(({ id, label }) => [id, label]),
+  );
+  // A saved binding can use a model ID entered by hand.
+  for (const binding of bindings) {
+    if (
+      binding?.providerId === provider.id &&
+      binding.model &&
+      modelKind(
+        provider.models.find((m) => m.id === binding.model) ?? {
+          id: binding.model,
+        },
+      ) === "text" &&
+      !models.has(binding.model)
+    ) {
+      models.set(binding.model, undefined);
+    }
+  }
+  return models;
+}
+
+export function adviceModelBinding(
+  providers: LlmProviderConfig[],
+  { providerId, model }: ChatModelBinding,
+) {
+  if (!providerId) return;
+  return {
+    providerId,
+    model:
+      model ||
+      providers.find(({ id }) => id === providerId)?.defaultModel ||
+      "",
+  };
+}
+
+export function featureModelOptions(
+  available: LlmProviderConfig[],
+  bindings: (ChatModelBinding | undefined)[],
+) {
+  return available.flatMap((provider) => {
+    const models = textModels(provider, [
+      { providerId: provider.id, model: provider.defaultModel },
+      ...bindings,
+    ]);
+    return [...models].map(([model, name]) => ({
+      providerId: provider.id,
+      model,
+      label: provider.name + " · " + modelLabel(provider.name, name || model),
+      search: [provider.name, name, model].join(" ").toLowerCase(),
+    }));
+  });
+}
+
 export function getChatModels(
   available: LlmProviderConfig[],
   preferred: ChatModelBinding | null,
@@ -36,26 +95,7 @@ export function getChatModels(
 ) {
   const groups = available
     .map((provider) => {
-      const models = new Map(
-        provider.models
-          .filter((model) => modelKind(model) === "text")
-          .map(({ id, label }) => [id, label]),
-      );
-      // A saved binding can use a model ID entered by hand.
-      for (const binding of [preferred, explicit]) {
-        if (
-          binding?.providerId === provider.id &&
-          binding.model &&
-          modelKind(
-            provider.models.find((m) => m.id === binding.model) ?? {
-              id: binding.model,
-            },
-          ) === "text" &&
-          !models.has(binding.model)
-        ) {
-          models.set(binding.model, undefined);
-        }
-      }
+      const models = textModels(provider, [preferred, explicit]);
       return {
         ...provider,
         models: [...models].map(([id, label]) => ({
