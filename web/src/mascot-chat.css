@@ -172,7 +172,7 @@
   color: #ffacac;
 }
 
-.board-chat-topic span {
+.workspace-chat-topic span {
   overflow-wrap: anywhere;
   margin-inline-end: 10px;
 }

@@ -1,4 +1,4 @@
-.workspace:has(.blog-actions) .board-chat-bar {
+.workspace:has(.blog-actions) .workspace-chat-bar {
   /* 滚动长文时无需逐帧模糊输入框背后的正文。 */
   backdrop-filter: none;
   background: var(--surface);
@@ -217,7 +217,7 @@
   display: flex;
   align-items: flex-start;
   justify-content: center;
-  gap: clamp(24px, 3vw, 56px);
+  gap: var(--blog-outline-gap);
   padding-top: 8px;
 }
 .blog-writing > form {
@@ -227,14 +227,10 @@
 .blog-outline {
   position: sticky;
   top: 28px;
-  --outline-width: clamp(175px, 18vw, 280px);
-  flex: 0 0 var(--outline-width);
+  flex: 0 0 var(--blog-outline-size);
   overflow: clip;
   min-width: 0;
   font-size: 13px;
-}
-.blog-outline[data-hidden] {
-  flex-basis: 24px;
 }
 .blog-outline-header {
   display: flex;
@@ -248,7 +244,7 @@
   font-weight: 600;
 }
 .blog-outline-list {
-  width: var(--outline-width);
+  width: var(--blog-outline-width);
   margin-top: 6px;
   padding-left: 6px;
   border-left: 1px solid var(--border);
@@ -352,6 +348,20 @@
 
 .workspace:has(.blog-actions) {
   --blog-highlight: var(--workspace-selection-foreground, var(--accent));
+  --blog-outline-gap: clamp(24px, 3vw, 56px);
+  --blog-outline-width: clamp(175px, 18vw, 280px);
+  --blog-outline-size: var(--blog-outline-width);
+}
+
+@media (width > 900px) {
+  .workspace:has(.blog-actions):has(.blog-outline) {
+    --workspace-aside-width: calc(
+      var(--blog-outline-size) + var(--blog-outline-gap)
+    );
+  }
+  .workspace:has(.blog-actions):has(.blog-outline[data-hidden]) {
+    --blog-outline-size: 24px;
+  }
 }
 
 [data-slot="alert-dialog-description"]:has(.blog-delete-list) {

@@ -1,6 +1,6 @@
 # 攒钱
 
-从「其他 → 攒钱」或 `#savings` 打开记账，从子菜单「设置」或 `#savings-settings` 打开设置，从「收支明细」或 `#savings-ledger` 打开独立明细页。三页共用 [SavingsPage](../../web/src/SavingsPage.tsx)。[App](../../web/src/App.tsx) 在三页都隐藏底部聊天输入，避免遮挡金额。页面切换月份时取消旧请求，保留账本以外的工资设置、当前存款和贷款。
+从「其他 → 攒钱」或 `#savings` 打开记账，从子菜单「设置」或 `#savings-settings` 打开设置，从「收支明细」或 `#savings-ledger` 打开独立明细页。三页共用 [SavingsPage](../../web/src/SavingsPage.tsx)。三页底部都显示[工作区输入框](chat.md#对话输入栏)。桌面四格布局按输入框上方的剩余高度排列，留出 16px 间距，最近记录可独立滚动。页面切换月份时取消旧请求，保留账本以外的工资设置、当前存款和贷款。
 
 ## 记账入口
 

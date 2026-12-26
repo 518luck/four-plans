@@ -1512,13 +1512,13 @@ summary {
 .board-grid {
   --board-card-height: 240px;
   --board-card-gap: 14px;
-  margin-block: var(--board-card-gap);
+  margin-top: var(--board-card-gap);
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--board-card-gap);
   align-items: stretch;
 }
-.board-chat-input {
+.workspace-chat-input {
   --chat-offset: max(env(safe-area-inset-bottom), 12px);
   --chat-width: 512px;
   --chat-ball: 52px;
@@ -1529,6 +1529,14 @@ summary {
   pointer-events: none;
   width: 100%;
   margin-top: auto;
+  transition: padding-right 220ms ease-out;
+}
+.workspace-content > .workspace-chat-input {
+  padding-top: 16px;
+}
+/* 输入框和状态提示共用正文的可用宽度，收起后气泡停在工作区右侧。 */
+.workspace-chat-input[data-collapsed="false"] {
+  padding-right: var(--workspace-aside-width, 0px);
 }
 .chat-bar {
   --chat-radius: var(--theme-radius-4xl, 26px);
@@ -1547,7 +1555,7 @@ summary {
   box-shadow: var(--theme-shadow, 0 3px 14px rgb(0 0 0 / 6%));
   color: var(--foreground);
 }
-.board-chat-bar {
+.workspace-chat-bar {
   --chat-transition: 320ms ease-in-out;
   /* 用右边距定位按钮，让输入栏缩短时只从左侧收拢。 */
   justify-content: flex-end;
@@ -1561,7 +1569,7 @@ summary {
     width var(--chat-transition),
     margin-right var(--chat-transition);
 }
-.board-chat-input[data-collapsed="true"] .board-chat-bar {
+.workspace-chat-input[data-collapsed="true"] .workspace-chat-bar {
   width: var(--chat-ball);
   margin-right: 0;
 }
@@ -1637,11 +1645,11 @@ summary {
   flex-basis: 100%;
   padding-inline: 4px;
 }
-.board-chat-bar .chat-controls > [data-slot="attachment-group"] {
+.workspace-chat-bar .chat-controls > [data-slot="attachment-group"] {
   flex-wrap: nowrap;
   overflow-x: auto;
 }
-.board-chat-bar
+.workspace-chat-bar
   .chat-controls:not([inert]):has(> [data-slot="attachment-group"]) {
   max-height: 212px;
 }
@@ -1650,7 +1658,7 @@ summary {
   padding: 0;
   color: inherit;
 }
-.board-chat-bar .chat-controls {
+.workspace-chat-bar .chat-controls {
   /* Keep the draft at its editing width while the shell rolls up around it. */
   flex: none;
   width: calc(
@@ -1662,12 +1670,12 @@ summary {
     opacity 120ms ease 180ms,
     max-height var(--chat-transition);
 }
-.board-chat-bar .chat-controls[inert] {
+.workspace-chat-bar .chat-controls[inert] {
   opacity: 0;
   max-height: 0;
   transition-delay: 0ms;
 }
-.board-chat-toggle {
+.workspace-chat-toggle {
   width: calc(var(--chat-ball) - 2px);
   height: auto;
   aspect-ratio: 1;
@@ -1677,13 +1685,13 @@ summary {
   border-radius: max(0px, var(--chat-radius) - 1px);
   color: var(--muted);
 }
-.board-chat-toggle[aria-expanded="true"] {
+.workspace-chat-toggle[aria-expanded="true"] {
   background-clip: content-box;
 }
-.board-chat-toggle:hover {
+.workspace-chat-toggle:hover {
   color: var(--foreground);
 }
-.board-chat-toggle[aria-expanded="false"] {
+.workspace-chat-toggle[aria-expanded="false"] {
   color: var(--foreground);
   background: radial-gradient(
     circle at 32% 22%,
@@ -1692,11 +1700,11 @@ summary {
     var(--border)
   );
 }
-.board-chat-toggle span {
+.workspace-chat-toggle span {
   display: grid;
   transition: transform var(--chat-transition);
 }
-.board-chat-toggle[aria-expanded="false"] span {
+.workspace-chat-toggle[aria-expanded="false"] span {
   transform: rotate(360deg);
 }
 .chat-bar textarea {
@@ -1724,17 +1732,17 @@ summary {
   border-radius: var(--chat-control-radius);
 }
 [data-align="inline-start"] .chat-tool:hover,
-.board-chat-send:hover:enabled {
+.workspace-chat-send:hover:enabled {
   background: color-mix(in srgb, var(--foreground) 8%, transparent);
 }
 .chat-bar button:focus-visible {
   outline: 2px solid var(--secondary);
   outline-offset: 1px;
 }
-.board-chat-bar .board-chat-toggle:focus-visible {
+.workspace-chat-bar .workspace-chat-toggle:focus-visible {
   outline-offset: -4px;
 }
-.board-chat-send {
+.workspace-chat-send {
   flex: none;
   height: 36px;
   padding: 0 10px;
@@ -2012,7 +2020,7 @@ summary {
   display: block;
   color: var(--muted);
 }
-.board-chat-notice {
+.workspace-chat-notice {
   pointer-events: auto;
   width: fit-content;
   max-width: min(100%, var(--chat-width));
@@ -2024,7 +2032,7 @@ summary {
   color: var(--secondary);
   font-size: 13px;
 }
-.board-chat-notice button {
+.workspace-chat-notice button {
   text-decoration: underline;
 }
 .plan-card {
@@ -5167,13 +5175,19 @@ number-flow-react {
 }
 @media (width > 900px) {
   .savings-page:has(.savings-entry-panel:not([hidden])) {
-    height: 100%;
-    padding-bottom: 0;
+    flex: 1;
   }
 }
 @container savings (width >= 840px) {
   .savings-entry-panel {
     height: 100%;
+  }
+  @media (width > 900px) {
+    .savings-entry-panel {
+      /* 按工作区余高布局，长账本只在格子内滚动。 */
+      contain: size;
+      min-height: 380px;
+    }
   }
   @media (height < 780px) {
     .savings-quick [data-slot="field-group"] {
@@ -5187,7 +5201,6 @@ number-flow-react {
     --column-gap: clamp(32px, 5cqi, 80px);
     --divider: color-mix(in srgb, var(--foreground) 12%, transparent);
     height: 100%;
-    min-height: 380px;
     grid-template-rows: repeat(2, minmax(0, 1fr));
     align-items: stretch;
     gap: 40px var(--column-gap);
@@ -5195,7 +5208,7 @@ number-flow-react {
   }
   @media (width <= 900px) {
     .savings-dashboard {
-      height: 75dvh;
+      height: max(380px, 75dvh);
     }
   }
   .savings-dashboard::before,

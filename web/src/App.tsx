@@ -121,7 +121,7 @@ import { BoardUpdates } from "./boardUpdates";
 import TaskRow from "./TaskRow";
 import { useTaskDrag } from "./useTaskDrag";
 import type { TagDraft } from "./TagDialog";
-import BoardChatInput from "./BoardChatInput";
+import WorkspaceChatInput from "./WorkspaceChatInput";
 import StarSea from "./StarSea";
 import RecurringCutoffSettings from "./RecurringCutoffSettings";
 import type { RecurringPlanActions } from "./RecurringPanel";
@@ -494,13 +494,6 @@ export default function App() {
     view === "savings" ||
     view === "savings-settings" ||
     view === "savings-ledger";
-  const hideMascot =
-    isHealthView(view) ||
-    inSavings ||
-    view === "life-map" ||
-    view === "life-map-places" ||
-    view === "life-map-calendar" ||
-    view === "life-map-assets";
   const pageTitle = navigation.find(([key]) => key === view)![1];
   const parentView =
     inSavings && view !== "savings"
@@ -1310,6 +1303,40 @@ export default function App() {
     );
   }
 
+  const workspaceChat = (
+    <WorkspaceChatInput
+      key={session.user.username}
+      board={sync === "synced" ? currentBoard : null}
+      onOverview={view === "board"}
+      username={session.user.username}
+      openingBlocked={Boolean(
+        busy || editor || remove || showRules || activeDrag,
+      )}
+      speechBinding={
+        mascotAppearance.readAloud &&
+        mascotSettings.providers?.some(
+          (p) =>
+            p.protocol === "openai" &&
+            p.hasApiKey &&
+            p.id === speechSettings.binding?.providerId,
+        )
+          ? speechSettings.binding
+          : null
+      }
+      onSpeaking={setMascotSpeaking}
+      config={mascotSettings}
+      mascotName={mascotAppearance.name}
+      replyAnchor={replyAnchor}
+      onReloadBoard={() => void loadBoard()}
+      onBoardView={applyBoardView}
+      onReviewProposal={() => {
+        setChatDestination({ section: "mascot" });
+        setView("chat");
+      }}
+      onMascotChange={updateAiChatMascot}
+      onUnauthorized={handleSessionExpired}
+    />
+  );
   const pageLoading = <PageLoading>正在打开{pageTitle}…</PageLoading>;
   return (
     <div className={view === "chat" ? "app-shell is-ai-chat" : "app-shell"}>
@@ -1463,6 +1490,7 @@ export default function App() {
           {view === "chat" && (
             <DeferredSection fallback={pageLoading}>
               <AiChatPage
+                workspaceChat={workspaceChat}
                 username={session.user.username}
                 config={mascotSettings}
                 mascotName={mascotAppearance.name}
@@ -2005,40 +2033,7 @@ export default function App() {
                 </LayoutGroup>
               </>
             )}
-            {view !== "chat" && view !== "diary" && !hideMascot && (
-              <BoardChatInput
-                key={session.user.username}
-                board={sync === "synced" ? currentBoard : null}
-                onOverview={view === "board"}
-                username={session.user.username}
-                openingBlocked={Boolean(
-                  busy || editor || remove || showRules || activeDrag,
-                )}
-                speechBinding={
-                  mascotAppearance.readAloud &&
-                  mascotSettings.providers?.some(
-                    (p) =>
-                      p.protocol === "openai" &&
-                      p.hasApiKey &&
-                      p.id === speechSettings.binding?.providerId,
-                  )
-                    ? speechSettings.binding
-                    : null
-                }
-                onSpeaking={setMascotSpeaking}
-                config={mascotSettings}
-                mascotName={mascotAppearance.name}
-                replyAnchor={replyAnchor}
-                onReloadBoard={() => void loadBoard()}
-                onBoardView={applyBoardView}
-                onReviewProposal={() => {
-                  setChatDestination({ section: "mascot" });
-                  setView("chat");
-                }}
-                onMascotChange={updateAiChatMascot}
-                onUnauthorized={handleSessionExpired}
-              />
-            )}
+            {view !== "chat" && workspaceChat}
           </WorkspaceContent>
         </main>
       </div>

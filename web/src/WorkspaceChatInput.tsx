@@ -27,7 +27,7 @@ import { speakMascot } from "./mascotSpeech";
 import { useChatDictation } from "./useChatDictation";
 import type { MascotSettingsState } from "./useMascotSettings";
 
-export default function BoardChatInput({
+export default function WorkspaceChatInput({
   board,
   onOverview,
   openingBlocked,
@@ -267,7 +267,7 @@ export default function BoardChatInput({
   return (
     <form
       ref={composer}
-      className="board-chat-input"
+      className="workspace-chat-input"
       data-collapsed={collapsed}
       aria-label={`向${mascotName}提问`}
       onSubmit={(event) => {
@@ -318,7 +318,10 @@ export default function BoardChatInput({
         )}
       </MascotReplyPortal>
       {topic && onOverview && (
-        <div className="board-chat-notice board-chat-topic" hidden={collapsed}>
+        <div
+          className="workspace-chat-notice workspace-chat-topic"
+          hidden={collapsed}
+        >
           <span>正在聊「{topic.title}」</span>
           <Button variant="ghost" type="button" onClick={leaveTopic}>
             退出话题
@@ -327,7 +330,7 @@ export default function BoardChatInput({
       )}
       {notice ? (
         <p
-          className="board-chat-notice"
+          className="workspace-chat-notice"
           hidden={collapsed}
           id={noticeId}
           role="alert"
@@ -341,7 +344,7 @@ export default function BoardChatInput({
         </p>
       ) : status ? (
         <p
-          className="board-chat-notice"
+          className="workspace-chat-notice"
           hidden={collapsed}
           id={noticeId}
           role="status"
@@ -349,7 +352,7 @@ export default function BoardChatInput({
           {status}
         </p>
       ) : null}
-      <div className="chat-bar board-chat-bar">
+      <div className="chat-bar workspace-chat-bar">
         <ChatMessageInput
           ref={input}
           id={controlsId}
@@ -388,7 +391,7 @@ export default function BoardChatInput({
             <Button
               variant="ghost"
               type="submit"
-              className="board-chat-send"
+              className="workspace-chat-send"
               aria-label="发送消息"
               disabled={!canSend}
             >
@@ -399,7 +402,7 @@ export default function BoardChatInput({
         <Button
           variant="ghost"
           type="button"
-          className="board-chat-toggle"
+          className="workspace-chat-toggle"
           aria-controls={controlsId}
           aria-expanded={!collapsed}
           aria-label={toggleLabel}

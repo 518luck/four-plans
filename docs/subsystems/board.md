@@ -33,7 +33,7 @@
 
 ## 写入与刷新
 
-[聊天创建计划](../../cloudflare/src/planTools.ts)和看板表单共用 [buildTask 和 insertTask](../../cloudflare/src/tasks.ts)。工具只准备一项普通计划，拒绝过去的开始日期和已过的提醒时刻。[发送消息](../../cloudflare/src/aiChat.ts)使用同一批 D1 语句保存对话和任务，插入任务以本轮新用户消息存在为条件。模型报错或取消时不写入。成功后响应带 `createdPlanId`，[看板输入框](../../web/src/BoardChatInput.tsx)和[聊天页](../../web/src/AiChatPage.tsx)据此刷新看板。验证时从两个入口分别添加单日和周计划，刷新后核对分格、星级、备注、标签和提醒，见[计划工具测试](../../cloudflare/test/chat-tools.test.mjs)。
+[聊天创建计划](../../cloudflare/src/planTools.ts)和看板表单共用 [buildTask 和 insertTask](../../cloudflare/src/tasks.ts)。工具只准备一项普通计划，拒绝过去的开始日期和已过的提醒时刻。[发送消息](../../cloudflare/src/aiChat.ts)使用同一批 D1 语句保存对话和任务，插入任务以本轮新用户消息存在为条件。模型报错或取消时不写入。成功后响应带 `createdPlanId`，[工作区输入框](../../web/src/WorkspaceChatInput.tsx)和[聊天页](../../web/src/AiChatPage.tsx)据此刷新看板。验证时从两个入口分别添加单日和周计划，刷新后核对分格、星级、备注、标签和提醒，见[计划工具测试](../../cloudflare/test/chat-tools.test.mjs)。
 
 [拖动预览](../../web/src/useTaskDrag.ts)在动画帧中读取最新指针坐标并移动，释放时按实际落点判定目标格。长任务列表允许浏览器跳过屏外行的布局和绘制。
 

@@ -434,6 +434,7 @@ function AssistantReply({
 }
 
 export default function AiChatPage({
+  workspaceChat,
   username,
   config,
   mascotName,
@@ -448,6 +449,7 @@ export default function AiChatPage({
   onMascotChange,
   onUnauthorized,
 }: {
+  workspaceChat: ReactNode;
   username: string;
   config: MascotSettingsState;
   mascotName: string;
@@ -2413,6 +2415,7 @@ export default function AiChatPage({
             </form>
           </div>
         </div>
+        {!inConversation && workspaceChat}
         {(section === "chat" || pendingSend?.space === "chat") && (
           <ChatPlugins
             uploadHost={uploadHost}

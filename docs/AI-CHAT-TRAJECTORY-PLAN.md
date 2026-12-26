@@ -150,7 +150,7 @@
 | [DSH 循环](../cloudflare/src/agent/loop.ts) 与 [协议适配](../cloudflare/src/chatStreams.ts) | 工具与纯文本都经过 `runAgent`，按请求记录步骤和用量 | 在 DSH 的 `agent/request` 处记步骤起点，分别接收模型流和工具事件。同一用户轮次可包含多个步骤和失败尝试 |
 | [模型流](../cloudflare/src/agent/stream.ts)、[辅助请求](../cloudflare/src/chatAuxiliary.ts)、[整轮统计](../cloudflare/src/chatUsage.ts) | 官方适配器统一处理文本和工具事件，现有 `firstTextMs` 从整轮开始到首段非空白可见文本。现有用量没有独立推理字段 | 可观察到首 token 时另记步骤时间。未观测到的推理、非流式 TTFT、缺失用量留空。每步保留提供方上报的数据，输入合计含缓存读写，输出已含推理，不能重复相加 |
 | [压缩](../cloudflare/src/chatCompaction.ts)、[标题](../cloudflare/src/chatTitle.ts) | 摘要可能失败后继续原会话；自动标题可并行使用其他模型，两者可能计入整轮用量 | 实际调用 `summarize` 时记压缩请求。标题为本项目辅助请求，单独标注在用量核对中，不造工具行、不占额度、不混入助手 TTFT |
-| [MCP](../cloudflare/src/mcpTools.ts)、[定时聊天](../cloudflare/src/scheduledChats.ts)、[看板](../web/src/BoardChatInput.tsx) | MCP 结果转成最多 16000 字符文本；定时任务直接调用发送函数；看板进入多云 | 轨迹记录实际交给模型的结果。普通定时聊天无浏览器流也要保存。多云与看板沿用原契约和存储范围 |
+| [MCP](../cloudflare/src/mcpTools.ts)、[定时聊天](../cloudflare/src/scheduledChats.ts)、[看板](../web/src/WorkspaceChatInput.tsx) | MCP 结果转成最多 16000 字符文本；定时任务直接调用发送函数；看板进入多云 | 轨迹记录实际交给模型的结果。普通定时聊天无浏览器流也要保存。多云与看板沿用原契约和存储范围 |
 
 ### 5.2 记录模型与实时传输
 

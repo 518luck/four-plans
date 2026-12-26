@@ -2,7 +2,7 @@
 
 [快捷导航](../../web/src/SidebarQuickRail.tsx)和手机主导航都有一级入口「健康」。点击后打开「每日健康」（`#health`）。桌面侧栏和手机页首列出相同的页面。从健康切到「其他」默认进入「我的日记」。
 
-- 身体健康、心理健康、社会健康、生活保障的地址依次为 `#health-physical`、`#health-mental`、`#health-social`、`#health-life`。四页与首页共用 [HealthPage](../../web/src/HealthPage.tsx)，隐藏底部聊天栏。内容宽度不足 720px 时详情卡片改为单列。
+- 身体健康、心理健康、社会健康、生活保障的地址依次为 `#health-physical`、`#health-mental`、`#health-social`、`#health-life`。四页与首页共用 [HealthPage](../../web/src/HealthPage.tsx)，底部显示[工作区输入框](chat.md#对话输入栏)。内容宽度不足 720px 时详情卡片改为单列。
 - [戒烟追踪](quit.md)（`#quit`）单独成页，「回访记录」（`#quit-followups`）是它的子页。两个页面继续使用戒烟面板。
 - [App](../../web/src/App.tsx) 按地址打开页面。进入、切换和离开健康分组时保留浏览历史，前进或后退时同步当前页、导航选中项和面包屑。
 

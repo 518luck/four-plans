@@ -302,6 +302,14 @@
   min-height: 0;
 }
 
+.ai-chat-main > .workspace-chat-input {
+  position: static;
+  flex: none;
+  width: calc(100% - 2 * var(--workspace-gutter));
+  max-width: var(--workspace-content-width);
+  margin: 0 auto max(20px, env(safe-area-inset-bottom));
+}
+
 .ai-chat-stage[hidden],
 .mascot-diary-wrap[hidden] {
   display: none;
