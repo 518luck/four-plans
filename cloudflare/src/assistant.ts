@@ -137,7 +137,7 @@ function readPersonalityOverrides(value: unknown): PersonalityOverrides {
   return overrides;
 }
 
-const defaultMascotSettings: MascotChatSettings = {
+export const defaultMascotSettings: MascotChatSettings = {
   providerId: "",
   model: "",
   persona: "quit_coach",

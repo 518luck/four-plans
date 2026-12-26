@@ -57,7 +57,7 @@ type PanelProps = {
   onUnauthorized: () => void;
 };
 
-function ProviderIcon({ baseUrl }: { baseUrl: string }) {
+export function ProviderIcon({ baseUrl }: { baseUrl: string }) {
   const [failed, setFailed] = useState(false);
   const icon = providerIcon(baseUrl);
   if (icon?.symbol)

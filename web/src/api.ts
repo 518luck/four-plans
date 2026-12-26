@@ -1,3 +1,4 @@
+import type { ApplyTextModelInput } from "../../shared/modelDefaults.mts";
 import type { TraceFrame, TracePage } from "../../shared/trajectory";
 export type {
   Bucket,
@@ -356,6 +357,17 @@ export function saveMascotSettings(settings: Partial<MascotChatSettings>) {
   return request<MascotChatSettings>("/api/assistant/settings", {
     method: "PUT",
     body: jsonBody(settings),
+  });
+}
+
+export function applyTextModel(input: ApplyTextModelInput) {
+  return request<{
+    settings: MascotChatSettings;
+    tools: AiChatTool[];
+    advice: QuitAdviceSettings;
+  }>("/api/assistant/default-models", {
+    method: "PUT",
+    body: jsonBody(input),
   });
 }
 

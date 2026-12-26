@@ -18,10 +18,9 @@ import {
 import type { AccountUser } from "../../shared/contracts";
 import AccountProfilePanel from "./AccountProfilePanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";
-import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
 import ChatSettingsPanel from "./ChatSettingsPanel";
-import DefaultModelPanel, { TitleModelSettings } from "./DefaultModelPanel";
+import DefaultModelPanel from "./DefaultModelPanel";
 import MascotSpeechPanel from "./MascotSpeechPanel";
 import type { MascotAppearance } from "./useMascotAppearance";
 import type { SpeechSettingsState } from "./useSpeechSettings";
@@ -100,6 +99,7 @@ export default function SettingsPage({
 }: Props) {
   const [providerKind, setProviderKind] = useState<"text" | "speech">("text");
   const [showDefaultModel, setShowDefaultModel] = useState(false);
+  const [adviceSection, setAdviceSection] = useState<HTMLElement | null>(null);
   const [activeSection, setActiveSection] =
     useState<SettingsSectionId>("profile");
   const { providers, setProviders, providerLoadError, reload } = mascotSettings;
@@ -111,7 +111,7 @@ export default function SettingsPage({
         selectProviderTab("default");
         return;
       }
-      if (!providers && !providerLoadError) return;
+      if (!adviceSection && !providerLoadError) return;
     }
     const frame = requestAnimationFrame(() => {
       if (target.section === "llm-providers")
@@ -120,7 +120,13 @@ export default function SettingsPage({
       onSectionOpened();
     });
     return () => cancelAnimationFrame(frame);
-  }, [target, onSectionOpened, showDefaultModel, providers, providerLoadError]);
+  }, [
+    target,
+    onSectionOpened,
+    showDefaultModel,
+    adviceSection,
+    providerLoadError,
+  ]);
 
   function selectProviderTab(tab: "text" | "speech" | "default") {
     setShowDefaultModel(tab === "default");
@@ -300,33 +306,13 @@ export default function SettingsPage({
               >
                 <DefaultModelPanel
                   config={mascotSettings}
+                  active={showDefaultModel}
+                  adviceRef={setAdviceSection}
+                  onUnauthorized={onUnauthorized}
                   onOpenProviders={openTextProviders}
                   onNotify={onNotify}
                   onChanged={onAdviceChanged}
                 />
-                <TitleModelSettings
-                  config={mascotSettings}
-                  active={showDefaultModel}
-                  onUnauthorized={onUnauthorized}
-                />
-                <section
-                  id="settings-sec-ai-advice"
-                  className="model-default-section"
-                >
-                  <h3>戒烟劝告</h3>
-                  <AiAdviceSettingsPanel
-                    providers={providers}
-                    defaultModel={
-                      mascotSettings.settings?.providerId
-                        ? mascotSettings.settings
-                        : null
-                    }
-                    onOpenProviders={openTextProviders}
-                    onNotify={onNotify}
-                    onChanged={onAdviceChanged}
-                    onUnauthorized={onUnauthorized}
-                  />
-                </section>
                 <MascotSpeechPanel
                   speech={speechSettings}
                   providers={providers}

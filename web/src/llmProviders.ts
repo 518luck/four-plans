@@ -47,20 +47,22 @@ export function isConfiguredProvider(provider: LlmProviderConfig): boolean {
   return Boolean(provider.baseUrl && provider.hasApiKey);
 }
 
+export function defaultTextModel(provider?: LlmProviderConfig) {
+  if (!provider) return "";
+  const { models, defaultModel } = provider;
+  const preferred = models.find((m) => m.id === defaultModel) ?? {
+    id: defaultModel,
+  };
+  if (defaultModel && modelKind(preferred) === "text") return defaultModel;
+  return models.find((m) => modelKind(m) === "text")?.id ?? "";
+}
+
 export function isTextProvider(provider: LlmProviderConfig) {
   return (
     provider.id !== DOUBAO_SPEECH_ID &&
     isConfiguredProvider(provider) &&
-    (provider.models.some((m) => modelKind(m) === "text") ||
-      (!provider.models.length && !speechModels(provider).length) ||
-      Boolean(
-        provider.defaultModel &&
-        modelKind(
-          provider.models.find((m) => m.id === provider.defaultModel) ?? {
-            id: provider.defaultModel,
-          },
-        ) === "text",
-      ))
+    (Boolean(defaultTextModel(provider)) ||
+      (!provider.models.length && !speechModels(provider).length))
   );
 }
 

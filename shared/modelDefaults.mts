@@ -26,3 +26,9 @@ export function featureModel(
     }
   );
 }
+
+export const textModelTargets = [...modelFeatures, "title", "advice"] as const;
+export type TextModelTarget = (typeof textModelTargets)[number];
+export type ApplyTextModelInput = ChatModelBinding & {
+  targets: "all" | TextModelTarget[];
+};

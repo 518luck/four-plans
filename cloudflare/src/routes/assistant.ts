@@ -7,6 +7,7 @@ import {
 } from "../speech";
 import { input, cookieToken } from "../auth";
 import { loadMascotSettings, saveMascotSettings } from "../assistant";
+import { applyTextModel } from "../defaultModels";
 import { generateSmallTalk } from "../mascotSmallTalk";
 import { decideProposal } from "../planProposal";
 import { loadMascotConversation } from "../mascotConversation";
@@ -42,6 +43,12 @@ assistantRoutes.put("/settings", async (c) => {
     256 * 1024,
   );
   return c.json(await saveMascotSettings(db, body, stamp));
+});
+
+assistantRoutes.put("/default-models", async (c) => {
+  const { db, stamp } = c.var;
+  const body = await input(c.req.raw, ["providerId", "model", "targets"]);
+  return c.json(await applyTextModel(db, body, stamp));
 });
 
 assistantRoutes.get("/conversation", async (c) => {

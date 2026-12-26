@@ -3,9 +3,29 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import {
   LLM_PROVIDERS,
+  defaultTextModel,
   getTestModelOptions,
   providerIcon,
 } from "../src/llmProviders.ts";
+
+test("切换供应商优先选择默认文本模型，跳过语音并保留手填模型", () => {
+  const voice = { id: "voice", kind: "speech" };
+  const provider = { models: [voice, { id: "first" }, { id: "next" }] };
+  assert.equal(defaultTextModel({ ...provider, defaultModel: "next" }), "next");
+  assert.equal(
+    defaultTextModel({ ...provider, defaultModel: "manual" }),
+    "manual",
+  );
+  assert.equal(
+    defaultTextModel({ ...provider, defaultModel: "voice" }),
+    "first",
+  );
+  assert.equal(
+    defaultTextModel({ models: [voice], defaultModel: "voice" }),
+    "",
+  );
+  assert.equal(defaultTextModel(), "");
+});
 
 test("测试连通只使用可见的文本模型，清空搜索后恢复手选项", () => {
   const models = [

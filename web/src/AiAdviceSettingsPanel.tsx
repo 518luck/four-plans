@@ -1,101 +1,68 @@
+import { useEffect, useState } from "react";
 import { Switch } from "@/components/ui/switch";
 import { Button } from "@/components/ui/button";
-import { useEffect, useState, type FormEvent } from "react";
+import { Label } from "@/components/ui/label";
 import {
   ApiError,
-  getAdviceSettings,
   saveAdviceSettings,
   testAdviceSettings,
   type LlmProviderConfig,
   type QuitAdviceSettings,
 } from "./api";
-import { getChatModels, type ChatModelBinding } from "./aiChatModels";
-import ModelSelectField from "./ModelSelectField";
-import { isTextProvider } from "./llmProviders";
+import { useChatModels, type ChatModelBinding } from "./aiChatModels";
 
 export default function AiAdviceSettingsPanel({
   providers,
   defaultModel,
-  onOpenProviders,
+  settings,
+  disabled,
   onNotify,
   onUnauthorized,
-  onChanged,
+  onSaving,
+  onSaved,
 }: {
-  providers: LlmProviderConfig[] | null;
+  providers: LlmProviderConfig[];
   defaultModel: ChatModelBinding | null;
-  onOpenProviders: () => void;
+  settings: QuitAdviceSettings;
+  disabled: boolean;
   onNotify: (msg: string, error?: boolean) => void;
   onUnauthorized: () => void;
-  onChanged: () => void;
+  onSaving: (saving: boolean) => void;
+  onSaved: (settings: QuitAdviceSettings) => void;
 }) {
-  const [settings, setSettings] = useState<QuitAdviceSettings | null>(null);
-  const [loadError, setLoadError] = useState("");
   const [pending, setPending] = useState<"save" | "test" | null>(null);
   const [preview, setPreview] = useState("");
-  useEffect(() => {
-    let active = true;
-    void getAdviceSettings()
-      .then((value) => {
-        if (active) setSettings(value);
-      })
-      .catch((error) => {
-        if (!active) return;
-        if (error instanceof ApiError && error.status === 401) onUnauthorized();
-        else
-          setLoadError(
-            error instanceof Error ? error.message : "暂时无法读取劝告设置",
-          );
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
-
-  if (!settings) {
-    return (
-      <p className="llm-hint" role="status">
-        {loadError || "正在读取劝告设置…"}
-      </p>
-    );
-  }
-
-  const available = providers?.filter(isTextProvider) ?? [];
-  const binding = settings.providerId
-    ? {
-        providerId: settings.providerId,
-        model:
-          settings.model ||
-          available.find(({ id }) => id === settings.providerId)
-            ?.defaultModel ||
-          "",
-      }
-    : undefined;
-  const { groups, selected } = getChatModels(
-    available,
+  const { enabled, providerId, model } = settings;
+  const { selected, providerName, selectedLabel } = useChatModels(
+    providers,
     defaultModel,
-    binding ?? null,
+    providerId
+      ? {
+          providerId,
+          model:
+            model ||
+            providers.find(({ id }) => id === providerId)?.defaultModel,
+        }
+      : null,
   );
-  const canGenerate = Boolean(settings.enabled && selected);
 
-  function edit(next: QuitAdviceSettings) {
-    setSettings(next);
+  useEffect(() => {
     setPreview("");
-  }
+  }, [selected?.providerId, selected?.model]);
 
   async function run(action: "save" | "test") {
-    if (!settings || (settings.enabled && !canGenerate)) return;
+    if (disabled || (!selected && (action === "test" || !enabled))) return;
     setPending(action);
+    onSaving(true);
     setPreview("");
     try {
       if (action === "save") {
-        setSettings(await saveAdviceSettings(settings));
-        onChanged();
-        onNotify("AI 戒烟劝告设置已保存");
-      } else {
-        const { advice } = await testAdviceSettings({
-          providerId: settings.providerId,
-          model: settings.model,
-        });
+        onSaved(
+          await saveAdviceSettings({ enabled: !enabled, providerId, model }),
+        );
+        onNotify(enabled ? "已关闭 AI 戒烟劝告" : "已开启 AI 戒烟劝告");
+      } else if (selected) {
+        const { advice } = await testAdviceSettings(selected);
         setPreview(advice.text);
       }
     } catch (error) {
@@ -107,93 +74,56 @@ export default function AiAdviceSettingsPanel({
         );
     } finally {
       setPending(null);
+      onSaving(false);
     }
   }
 
-  function handleSave(event: FormEvent) {
-    event.preventDefault();
-    void run("save");
-  }
-
   return (
-    <form onSubmit={handleSave}>
-      <div className="settings-row llm-advice-toggle">
-        <span>
-          启用 AI 戒烟劝告
-          <small>
-            开启并保存后，「清醒提醒」会在进入戒烟追踪时向所选模型发送戒烟统计，页面可见时每
-            5 分钟更新一次。「帮我缓一缓」会发送诱因和近期建议。
-          </small>
-        </span>
-        <Switch
-          checked={settings.enabled}
-          disabled={Boolean(pending)}
-          onCheckedChange={(enabled) => edit({ ...settings, enabled })}
-          aria-label="启用 AI 戒烟劝告"
-        />
-      </div>
-      <fieldset
-        className="llm-advice-fields grid gap-2"
-        disabled={Boolean(pending)}
-      >
-        {settings.enabled &&
-          (providers === null ? (
-            <p className="llm-hint" role="status">
-              正在读取模型供应商…
-            </p>
-          ) : groups.length === 0 ? (
-            <div className="settings-reminder-fallback">
-              <p>请先添加带 API Key 和可用文本模型的供应商。</p>
-              <Button variant="outline" type="button" onClick={onOpenProviders}>
-                去配置模型供应商
-              </Button>
-            </div>
-          ) : (
-            <>
-              <ModelSelectField
-                label="戒烟模型"
-                providers={available}
-                value={binding}
-                onChange={(next) =>
-                  edit({
-                    enabled: settings.enabled,
-                    providerId: next?.providerId ?? "",
-                    model: next?.model ?? "",
-                  })
-                }
-                inheritLabel="跟随默认模型"
-                disabled={Boolean(pending)}
-              />
-              <p className="llm-hint" role="status">
-                {canGenerate
-                  ? "点击「测试生成」会将当前戒烟统计发送给所选模型。"
-                  : binding
-                    ? "原模型不可用，请重新选择。"
-                    : "请先保存默认模型，或单独选择戒烟模型。"}
-              </p>
-            </>
-          ))}
-        <div className="settings-reminder-actions">
-          {settings.enabled && (
+    <>
+      <div className="model-switch-row">
+        <Label>
+          AI 戒烟劝告
+          <Switch
+            checked={enabled}
+            disabled={disabled || (!enabled && !selected)}
+            onCheckedChange={() => void run("save")}
+            aria-label="启用 AI 戒烟劝告"
+          />
+        </Label>
+        <p>
+          开启后，戒烟页可见时每 5
+          分钟更新清醒提醒。生成和测试会发送戒烟统计，救急时还会发送诱因和近期建议。
+        </p>
+        {selected && (
+          <div className="ms-auto flex min-w-0 items-center gap-3">
+            <span
+              className="truncate text-xs text-muted-foreground"
+              title={selected.model}
+            >
+              测试使用 {providerName} · {selectedLabel}
+            </span>
             <Button
               variant="outline"
+              size="sm"
               type="button"
-              disabled={!canGenerate}
+              disabled={disabled}
               onClick={() => void run("test")}
             >
               {pending === "test" ? "生成中…" : "测试生成"}
             </Button>
-          )}
-          <Button type="submit" disabled={settings.enabled && !canGenerate}>
-            {pending === "save" ? "保存中…" : "保存设置"}
-          </Button>
-        </div>
-        {canGenerate && preview && (
-          <p className="reminder-test-status success" role="status">
-            {preview}
-          </p>
+          </div>
         )}
-      </fieldset>
-    </form>
+      </div>
+      {!selected && (
+        <p className="llm-hint" role="status">
+          请在上方为戒烟劝告应用可用的文本模型。
+        </p>
+      )}
+      {preview && (
+        <p className="reminder-test-status success" role="status">
+          {preview}
+        </p>
+      )}
+    </>
   );
 }

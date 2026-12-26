@@ -150,13 +150,6 @@
   }
 }
 
-/* Model binding settings */
-.mascot-binding-status p {
-  margin: 0 0 8px;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .settings-section .mascot-persona-field {
   margin-bottom: 16px;
 }

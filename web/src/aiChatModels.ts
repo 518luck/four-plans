@@ -19,7 +19,7 @@ export const effortLabels: Record<ReasoningEffort, string> = {
   max: "最高",
 };
 
-function modelLabel(providerName: string, name: string) {
+export function modelLabel(providerName: string, name: string) {
   const provider = providerName.trim();
   if (!provider || !name.toLowerCase().startsWith(provider.toLowerCase()))
     return name;

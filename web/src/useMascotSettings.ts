@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useState, type RefObject } from "react";
-import { featureModel } from "../../shared/modelDefaults.mts";
+import {
+  featureModel,
+  type ApplyTextModelInput,
+} from "../../shared/modelDefaults.mts";
 import { isTextProvider } from "./llmProviders";
 import type {
   AiChatRole,
@@ -9,6 +12,7 @@ import type {
 } from "../../shared/contracts";
 import {
   ApiError,
+  applyTextModel,
   getLlmProviders,
   getMascotSettings,
   listAiChatRoles,
@@ -125,31 +129,41 @@ export function useMascotSettings(
     return saved;
   }
 
-  async function save(
+  async function persist<T extends { settings: MascotChatSettings }>(
     next: Partial<MascotChatSettings>,
-    field: SaveField = "chat",
-  ): Promise<boolean> {
-    if (saving) return false;
+    field: SaveField,
+    write: () => Promise<T>,
+  ): Promise<T | undefined> {
+    if (saving) return;
     const generation = sessionGeneration.current;
     setPendingSettings(next);
     setSaveError(null);
     try {
-      const saved = await saveMascotSettings(next);
-      if (generation !== sessionGeneration.current) return false;
-      setSettings(saved);
-      return true;
+      const saved = await write();
+      if (generation !== sessionGeneration.current) return;
+      setSettings(saved.settings);
+      return saved;
     } catch (error) {
-      if (generation !== sessionGeneration.current) return false;
+      if (generation !== sessionGeneration.current) return;
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
       else
         setSaveError({
           field,
           message: (error as Error).message,
         });
-      return false;
     } finally {
       if (generation === sessionGeneration.current) setPendingSettings(null);
     }
+  }
+
+  async function save(
+    next: Partial<MascotChatSettings>,
+    field: SaveField = "chat",
+  ) {
+    const result = await persist(next, field, async () => ({
+      settings: await saveMascotSettings(next),
+    }));
+    return Boolean(result);
   }
 
   const available = useMemo(
@@ -194,6 +208,8 @@ export function useMascotSettings(
     selectedPersonality: pendingSettings?.personality ?? settings?.personality,
     reload: () => setReloadCount((count) => count + 1),
     save,
+    applyModel: (input: ApplyTextModelInput) =>
+      persist(input, "defaultModel", () => applyTextModel(input)),
     changePersona,
     changeMascotPersona,
   };

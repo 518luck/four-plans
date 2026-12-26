@@ -1,69 +1,197 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { FieldGroup, FieldError } from "@/components/ui/field";
+import { Checkbox } from "@/components/ui/checkbox";
+import { FieldError } from "@/components/ui/field";
+import { Label } from "@/components/ui/label";
+import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Switch } from "@/components/ui/switch";
 import {
-  modelFeatures,
-  type ModelFeature,
+  textModelTargets,
+  type ApplyTextModelInput,
+  type TextModelTarget,
 } from "../../shared/modelDefaults.mts";
 import type {
   ChatModelBinding,
+  LlmProviderConfig,
   MascotChatSettings,
+  QuitAdviceSettings,
 } from "../../shared/contracts";
-import { useChatModels } from "./aiChatModels";
+import { ApiError, getAdviceSettings } from "./api";
+import { modelLabel } from "./aiChatModels";
+import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmBindingFields from "./LlmBindingFields";
-import ModelSelectField from "./ModelSelectField";
 import { useToolCatalog } from "./useChatCatalog";
 import type { MascotSettingsState } from "./useMascotSettings";
 
 type Props = {
   config: MascotSettingsState;
+  active: boolean;
+  adviceRef: (section: HTMLElement | null) => void;
+  onUnauthorized: () => void;
   onOpenProviders: () => void;
   onNotify: (msg: string, error?: boolean) => void;
   onChanged: () => void;
 };
 
-export default function DefaultModelPanel(props: Props) {
-  const { settings, settingsLoadError, reload, available } = props.config;
-  if (!settings) {
-    return (
-      <div className="mascot-binding-status" role="status">
-        <p>{settingsLoadError || "正在读取默认模型…"}</p>
-        {settingsLoadError && (
-          <Button variant="outline" type="button" onClick={reload}>
+export default function DefaultModelPanel({
+  config,
+  active,
+  adviceRef,
+  onUnauthorized,
+  onOpenProviders,
+  onNotify,
+  onChanged,
+}: Props) {
+  const { settings, settingsLoadError, available } = config;
+  const tools = useToolCatalog(active, onUnauthorized);
+  const title = tools.items?.find((tool) => tool.name === "generate_title");
+  const [advice, setAdvice] = useState<QuitAdviceSettings | null>(null);
+  const [adviceError, setAdviceError] = useState("");
+  const [savingAdvice, setSavingAdvice] = useState(false);
+  useEffect(() => {
+    if (!active || advice || adviceError) return;
+    let cancelled = false;
+    void getAdviceSettings().then(
+      (result) => {
+        if (!cancelled) setAdvice(result);
+      },
+      (error: Error) => {
+        if (cancelled) return;
+        if (error instanceof ApiError && error.status === 401) onUnauthorized();
+        else setAdviceError(error.message);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [active, advice, adviceError, onUnauthorized]);
+
+  const loadError = settingsLoadError || tools.loadError || adviceError;
+  const busy = config.saving || tools.saving || savingAdvice;
+  return (
+    <>
+      {loadError ? (
+        <div role="alert" className="settings-reminder-fallback">
+          {loadError}
+          <Button
+            variant="outline"
+            type="button"
+            onClick={() => {
+              if (settingsLoadError) config.reload();
+              if (tools.loadError) tools.retry();
+              setAdviceError("");
+            }}
+          >
             重新读取
           </Button>
-        )}
-      </div>
-    );
-  }
-  if (!available.length) {
-    return (
-      <div className="mascot-binding-status">
-        <p>
-          {settings.providerId && "原默认模型已不可用。"}
-          请先配置带 API Key 的文本模型供应商。
+        </div>
+      ) : !settings || !title || !advice ? (
+        <p className="llm-hint" role="status">
+          正在读取默认模型…
         </p>
-        <Button variant="outline" type="button" onClick={props.onOpenProviders}>
-          去配置模型供应商
-        </Button>
-      </div>
-    );
-  }
-  return (
-    <TextDefaults
-      key={JSON.stringify([
-        settings.providerId,
-        settings.model,
-        settings.featureModels,
-      ])}
-      {...props}
-      settings={settings}
-    />
+      ) : !available.length ? (
+        <div className="settings-reminder-fallback pb-4">
+          <p>
+            {settings.providerId && "原默认模型已不可用。"}请先配置带 API Key
+            的文本模型供应商。
+          </p>
+          <Button variant="outline" type="button" onClick={onOpenProviders}>
+            去配置模型供应商
+          </Button>
+        </div>
+      ) : (
+        <TextDefaults
+          key={JSON.stringify([settings.providerId, settings.model])}
+          settings={settings}
+          providers={available}
+          bindings={{
+            ...settings.featureModels,
+            title: title.binding,
+            advice: advice.providerId ? advice : undefined,
+          }}
+          busy={busy}
+          saving={config.saving}
+          error={
+            config.saveError?.field === "defaultModel"
+              ? config.saveError.message
+              : ""
+          }
+          onApply={async (input) => {
+            const result = await config.applyModel(input);
+            if (!result) return;
+            tools.setItems(result.tools);
+            setAdvice(result.advice);
+            onChanged();
+            const count =
+              input.targets === "all"
+                ? textModelTargets.length
+                : input.targets.length;
+            onNotify(
+              input.model
+                ? `已将 ${input.model} 应用到 ${count} 项功能`
+                : `${count} 项功能已恢复跟随`,
+            );
+          }}
+          onSaveDefault={async (binding) => {
+            if (await config.save(binding, "defaultModel")) {
+              onChanged();
+              onNotify(
+                binding.providerId
+                  ? "已更新默认模型，单独设置已保留"
+                  : "已清除默认模型，单独设置已保留",
+              );
+            }
+          }}
+        />
+      )}
+      {title && (
+        <section className="model-default-section">
+          <div className="model-switch-row">
+            <Label>
+              自动生成标题
+              <Switch
+                aria-label="自动生成标题"
+                checked={title.mode !== "off"}
+                disabled={busy}
+                onCheckedChange={(checked) =>
+                  void tools.save({
+                    name: "generate_title",
+                    mode: checked ? "auto" : "off",
+                  })
+                }
+              />
+            </Label>
+            <p>将新聊天的首轮问答发给标题模型，生成会话标题。</p>
+          </div>
+          {tools.error && <FieldError>{tools.error}</FieldError>}
+        </section>
+      )}
+      <section
+        id="settings-sec-ai-advice"
+        ref={loadError || (advice && settings && title) ? adviceRef : undefined}
+        className="model-default-section"
+      >
+        {advice && settings && (
+          <AiAdviceSettingsPanel
+            providers={available}
+            defaultModel={settings.providerId ? settings : null}
+            settings={advice}
+            disabled={busy}
+            onSaving={setSavingAdvice}
+            onSaved={(value) => {
+              setAdvice(value);
+              onChanged();
+            }}
+            onUnauthorized={onUnauthorized}
+            onNotify={onNotify}
+          />
+        )}
+      </section>
+    </>
   );
 }
 
-const featureLabels: Record<ModelFeature, string> = {
+const featureLabels: Record<TextModelTarget, string> = {
   chat: "普通聊天",
   mascot: "多云对话",
   board: "询问多云",
@@ -72,195 +200,185 @@ const featureLabels: Record<ModelFeature, string> = {
   diary: "多云日记",
   side: "侧边聊天",
   compaction: "上下文压缩",
+  title: "自动生成标题",
+  advice: "戒烟劝告",
 };
+
+const inheritLabels: Partial<Record<TextModelTarget, string>> = {
+  side: "跟随主会话",
+  compaction: "跟随当前会话",
+  title: "跟随聊天模型",
+};
+
+const empty = { providerId: "", model: "" };
 
 function TextDefaults({
   settings,
-  config,
-  onNotify,
-  onChanged,
-}: Props & { settings: MascotChatSettings }) {
-  const { available, saving } = config;
-  const [binding, setBinding] = useState({
+  providers,
+  bindings,
+  busy,
+  saving,
+  error,
+  onApply,
+  onSaveDefault,
+}: {
+  settings: MascotChatSettings;
+  providers: LlmProviderConfig[];
+  bindings: Partial<Record<TextModelTarget, ChatModelBinding>>;
+  busy: boolean;
+  saving: boolean;
+  error: string;
+  onApply: (input: ApplyTextModelInput) => Promise<void>;
+  onSaveDefault: (binding: ChatModelBinding) => Promise<void>;
+}) {
+  const [binding, setBinding] = useState<ChatModelBinding>({
     providerId: settings.providerId,
     model: settings.model,
   });
-  const [overrides, setOverrides] = useState(settings.featureModels ?? {});
-  const provider = available.find(({ id }) => id === binding.providerId);
-  const model = binding.model.trim() || provider?.defaultModel || "";
-  const { defaultModel, providerName } = useChatModels(
-    available,
-    settings,
-    null,
-  );
-  const hasBinding = Boolean(settings.providerId || settings.model);
-  const globalChanged =
-    binding.providerId !== settings.providerId || model !== settings.model;
-  const overridesChanged = modelFeatures.some((key) => {
-    const last = settings.featureModels?.[key];
-    const next = overrides[key];
-    return last?.providerId !== next?.providerId || last?.model !== next?.model;
-  });
-  const valid =
-    (!globalChanged || !binding.providerId || (provider && model)) &&
-    (!overridesChanged ||
-      Object.values(overrides).every((value) =>
-        available.some((p) => p.id === value.providerId),
-      ));
-  const canSave = valid && !saving && (globalChanged || overridesChanged);
-  function editFeature(key: ModelFeature, value?: ChatModelBinding) {
-    const next = { ...overrides };
-    if (value) next[key] = value;
-    else delete next[key];
-    setOverrides(next);
+  const [scope, setScope] = useState<ApplyTextModelInput["targets"]>("all");
+  const all = scope === "all";
+  const selected = all ? textModelTargets : scope;
+  const { providerId } = binding;
+  const provider = providers.find((p) => p.id === providerId);
+  const model = binding.model.trim();
+  const changed =
+    providerId !== settings.providerId || model !== settings.model;
+  const valid = Boolean(provider && model);
+  const canApply = !busy && valid && selected.length > 0;
+  const canRestore = !all && selected.some((key) => bindings[key]);
+  const count = selected.length;
+  function describe(value: ChatModelBinding) {
+    const source = providers.find((p) => p.id === value.providerId);
+    if (!source) return "原供应商不可用";
+    const id = value.model || source.defaultModel;
+    const name = source.models.find((option) => option.id === id)?.label || id;
+    return source.name + " · " + modelLabel(source.name, name);
   }
   return (
-    <form
-      className="llm-default-form"
-      onSubmit={async (event) => {
-        event.preventDefault();
-        if (!canSave) return;
-        const saved = await config.save(
-          {
-            ...(globalChanged && { providerId: binding.providerId, model }),
-            ...(overridesChanged && { featureModels: overrides }),
-          },
-          "defaultModel",
-        );
-        if (saved) {
-          onChanged();
-          onNotify("默认模型已保存");
-        }
-      }}
-    >
-      <fieldset className="settings-field-group" disabled={saving}>
-        <div>
+    <section className="llm-default-form" aria-label="默认文本模型">
+      <div className="model-default-layout">
+        <div className="model-default-source">
           <h3>默认文本模型</h3>
-          <p className="llm-hint wrap-anywhere" role="status">
-            {hasBinding
-              ? defaultModel
-                ? `当前使用 ${providerName} · ${defaultModel.model}。更换后，所有跟随默认的功能会一起切换。`
-                : "原默认模型已不可用，请重新选择供应商。"
-              : "选择并保存一个模型，供下方功能共用。未绑定时，只有手动聊天会自动选择可用模型。"}
-          </p>
-        </div>
-        <div className="model-default-grid">
-          <LlmBindingFields
-            providers={available}
-            binding={binding}
-            onChange={setBinding}
-          />
-        </div>
-        <div>
-          <h3>按功能选择</h3>
-          <p className="llm-hint">
-            已有会话和指定了模型的任务保留原选择。单独选择侧边聊天或上下文压缩模型时，对应的聊天记录会发送给所选模型。
-          </p>
-        </div>
-        <FieldGroup className="model-default-grid">
-          {modelFeatures.map((feature) => (
-            <ModelSelectField
-              key={feature}
-              label={featureLabels[feature]}
-              providers={available}
-              inheritLabel={
-                feature === "side"
-                  ? "跟随主会话模型"
-                  : feature === "compaction"
-                    ? "跟随当前会话模型"
-                    : "跟随默认模型"
-              }
-              value={overrides[feature]}
-              onChange={(next) => editFeature(feature, next)}
-              disabled={saving}
+          <fieldset disabled={busy} className="model-default-grid">
+            <LlmBindingFields
+              providers={providers}
+              binding={binding}
+              onChange={setBinding}
             />
-          ))}
-        </FieldGroup>
-        <div className="settings-reminder-actions">
-          <Button type="submit" disabled={!canSave}>
-            {saving ? "保存中…" : "保存默认模型"}
-          </Button>
-          {Object.keys(overrides).length > 0 && (
+          </fieldset>
+          <p
+            className="llm-hint wrap-anywhere"
+            title={settings.model}
+            role="status"
+          >
+            {settings.providerId
+              ? "当前默认为 " + describe(settings)
+              : "尚未设置默认模型"}
+          </p>
+        </div>
+        <div className="min-w-0">
+          <div className="model-scope-heading">
+            <h3>应用范围</h3>
+            <RadioGroup
+              aria-label="应用范围"
+              value={all ? "all" : "custom"}
+              disabled={busy}
+              onValueChange={(value) => setScope(value === "all" ? "all" : [])}
+              className="flex w-fit items-center gap-5"
+            >
+              <Label>
+                <RadioGroupItem value="all" />
+                全选
+              </Label>
+              <Label>
+                <RadioGroupItem value="custom" />
+                自定义
+              </Label>
+            </RadioGroup>
+            <span
+              className="ms-auto text-xs text-muted-foreground tabular-nums"
+              role="status"
+            >
+              已选 {count} / {textModelTargets.length}
+            </span>
+          </div>
+          <div className="model-targets" role="group" aria-label="选择功能">
+            {textModelTargets.map((key) => {
+              const current = bindings[key];
+              const label = current
+                ? describe(current)
+                : (inheritLabels[key] ?? "跟随默认");
+              return (
+                <Label key={key} className="model-target">
+                  <Checkbox
+                    checked={selected.includes(key)}
+                    aria-label={featureLabels[key]}
+                    disabled={busy}
+                    onCheckedChange={(checked) =>
+                      setScope(
+                        checked
+                          ? [...selected, key]
+                          : selected.filter((item) => item !== key),
+                      )
+                    }
+                  />
+                  <span>{featureLabels[key]}</span>
+                  <small
+                    title={current ? label + " · " + current.model : label}
+                  >
+                    {label}
+                  </small>
+                </Label>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+      <div className="model-apply-row">
+        <div className="llm-hint">
+          <p>
+            {all
+              ? "全选会覆盖各功能的模型设置，保留已有会话和固定任务的模型。"
+              : "只修改勾选的功能，默认模型和其他功能保持不变。"}
+          </p>
+          {(selected.includes("side") || selected.includes("compaction")) && (
+            <p>侧聊和上下文压缩会把聊天记录发送给所选模型。</p>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-2">
+          {all && changed && (valid || !providerId) && (
             <Button
               type="button"
               variant="ghost"
-              onClick={() => setOverrides({})}
+              disabled={busy}
+              onClick={() => void onSaveDefault({ providerId, model })}
             >
-              恢复各项默认选择
+              {providerId ? "仅改默认模型" : "清除默认模型"}
             </Button>
           )}
+          {canRestore && (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={busy}
+              onClick={() => void onApply({ ...empty, targets: scope })}
+            >
+              恢复跟随
+            </Button>
+          )}
+          <Button
+            type="button"
+            disabled={!canApply}
+            onClick={() => void onApply({ providerId, model, targets: scope })}
+          >
+            {saving
+              ? "保存中…"
+              : count
+                ? `应用到${all ? "全部" : "所选"} ${count} 项`
+                : "请先选择功能"}
+          </Button>
         </div>
-        {!valid && (
-          <FieldError>请选择可用的模型，或取消不可用的绑定。</FieldError>
-        )}
-        {config.saveError?.field === "defaultModel" && (
-          <FieldError>{config.saveError.message}</FieldError>
-        )}
-      </fieldset>
-    </form>
-  );
-}
-
-export function TitleModelSettings({
-  config,
-  active,
-  onUnauthorized,
-}: {
-  config: MascotSettingsState;
-  active: boolean;
-  onUnauthorized: () => void;
-}) {
-  const { items, save, saving, error, loadError, retry } = useToolCatalog(
-    active,
-    onUnauthorized,
-  );
-  const title = items?.find((tool) => tool.name === "generate_title");
-  if (loadError)
-    return (
-      <div role="alert">
-        {loadError}{" "}
-        <Button variant="link" type="button" onClick={retry}>
-          重新读取
-        </Button>
       </div>
-    );
-  if (!title) return null;
-  return (
-    <section className="model-default-section">
-      <div className="flex items-center gap-3">
-        <h3>自动生成标题</h3>
-        <Switch
-          aria-label="自动生成标题"
-          checked={title.mode !== "off"}
-          disabled={saving}
-          onCheckedChange={(checked) =>
-            void save({
-              name: "generate_title",
-              mode: checked ? "auto" : "off",
-            })
-          }
-        />
-      </div>
-      {title.mode !== "off" && (
-        <div className="model-default-grid">
-          <ModelSelectField
-            label="标题模型"
-            providers={config.available}
-            value={title.binding}
-            inheritLabel="跟随聊天模型"
-            disabled={saving}
-            onChange={(value) =>
-              void save({
-                name: "generate_title",
-                ...(value ?? { providerId: "", model: "" }),
-              })
-            }
-          />
-          <p className="llm-hint">
-            普通聊天会将首轮问答发给标题模型。这里的更改自动保存，与「扩展」同步。
-          </p>
-        </div>
-      )}
       {error && <FieldError>{error}</FieldError>}
     </section>
   );
