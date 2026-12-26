@@ -1655,7 +1655,43 @@ summary {
   max-height: 130px;
   overflow-y: auto;
   flex-basis: 100%;
+  align-items: flex-start;
   padding-inline: 4px;
+}
+.chat-controls [data-slot="attachment"]:has(> [data-variant="image"]) {
+  width: 120px;
+  min-width: 0;
+  padding: 0;
+  border-radius: var(--theme-radius-lg, 10px);
+  border-color: color-mix(in srgb, var(--foreground) 10%, transparent);
+
+  [data-slot="attachment-media"] {
+    width: 100%;
+    border-radius: inherit;
+  }
+  [data-slot="attachment-content"] {
+    display: none;
+  }
+  [data-slot="attachment-trigger"] {
+    border-radius: inherit;
+    cursor: zoom-in;
+  }
+  [data-slot="attachment-actions"] {
+    position: absolute;
+    top: 4px;
+    right: 4px;
+  }
+  [data-slot="attachment-action"] {
+    border-radius: 50%;
+    background: rgb(0 0 0 / 65%);
+    color: white;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    &:not(:hover, :focus-within) [data-slot="attachment-actions"] {
+      opacity: 0;
+      pointer-events: none;
+    }
+  }
 }
 .workspace-chat-bar .chat-controls > [data-slot="attachment-group"] {
   flex-wrap: nowrap;
@@ -1663,7 +1699,7 @@ summary {
 }
 .workspace-chat-bar
   .chat-controls:not([inert]):has(> [data-slot="attachment-group"]) {
-  max-height: 212px;
+  max-height: calc(130px + 4px + 140px);
 }
 .chat-controls [data-slot="input-group-addon"] {
   gap: 4px;
