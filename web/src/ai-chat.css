@@ -295,6 +295,7 @@
 }
 
 .ai-chat-main {
+  container-type: inline-size;
   display: flex;
   grid-area: 2 / 2;
   flex-direction: column;

@@ -354,11 +354,6 @@
 }
 
 @media (width > 900px) {
-  .workspace:has(.blog-actions):has(.blog-outline) {
-    --workspace-aside-width: calc(
-      var(--blog-outline-size) + var(--blog-outline-gap)
-    );
-  }
   .workspace:has(.blog-actions):has(.blog-outline[data-hidden]) {
     --blog-outline-size: 24px;
   }

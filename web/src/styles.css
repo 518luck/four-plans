@@ -363,7 +363,7 @@ summary {
   --workspace-gutter: clamp(18px, 1.8vw, 28px);
   --workspace-content-width: clamp(1440px, 74vw, 1760px);
   --sidebar-edge: var(--border);
-  --workspace-inset: calc(var(--quick-rail-width) + var(--sidebar-width));
+  --workspace-inset: calc(var(--quick-rail-width) + var(--sidebar-width) + 1px);
   display: flex;
   flex-direction: column;
   min-height: 100dvh;
@@ -434,10 +434,6 @@ summary {
   :root[data-palette="doom-64"] .workspace::before,
   :root[data-palette="doom-64"] .workspace::after {
     clip-path: polygon(0 0, 66px 0, 54px 24px, 48px 60px, 31px 80px, 0 103px);
-  }
-
-  .app-shell.is-ai-chat {
-    --workspace-inset: var(--quick-rail-width);
   }
 
   .is-ai-chat .workspace {
@@ -885,6 +881,7 @@ summary {
   flex-shrink: 0;
 }
 .main-content {
+  container-type: inline-size;
   min-width: 0;
   overflow-anchor: none;
 }
@@ -1518,10 +1515,22 @@ summary {
   gap: var(--board-card-gap);
   align-items: stretch;
 }
+/* 只对收起和展开做过渡，切换侧栏或调整窗口时立即对齐。 */
+@property --workspace-chat-open {
+  syntax: "<number>";
+  inherits: false;
+  initial-value: 1;
+}
 .workspace-chat-input {
   --chat-offset: max(env(safe-area-inset-bottom), 12px);
   --chat-width: 512px;
   --chat-ball: 52px;
+  --chat-transition: 320ms ease-in-out;
+  /* 主栏左侧是导航和边框，右侧包含滚动条。补齐较窄的一侧，让输入框和提示在窗口居中。 */
+  --right-inset: calc(100vw - var(--workspace-inset) - 100cqw);
+  --chat-balance: calc(
+    (var(--workspace-inset) - var(--right-inset)) * var(--workspace-chat-open)
+  );
   position: sticky;
   bottom: var(--chat-offset);
   z-index: 4;
@@ -1529,14 +1538,15 @@ summary {
   pointer-events: none;
   width: 100%;
   margin-top: auto;
-  transition: padding-right 220ms ease-out;
+  padding-inline: max(0px, -1 * var(--chat-balance))
+    max(0px, var(--chat-balance));
+  transition: --workspace-chat-open var(--chat-transition);
 }
 .workspace-content > .workspace-chat-input {
   padding-top: 16px;
 }
-/* 输入框和状态提示共用正文的可用宽度，收起后气泡停在工作区右侧。 */
-.workspace-chat-input[data-collapsed="false"] {
-  padding-right: var(--workspace-aside-width, 0px);
+.workspace-chat-input[data-collapsed="true"] {
+  --workspace-chat-open: 0;
 }
 .chat-bar {
   --chat-radius: var(--theme-radius-4xl, 26px);
@@ -1556,7 +1566,6 @@ summary {
   color: var(--foreground);
 }
 .workspace-chat-bar {
-  --chat-transition: 320ms ease-in-out;
   /* 用右边距定位按钮，让输入栏缩短时只从左侧收拢。 */
   justify-content: flex-end;
   width: min(100%, var(--chat-width));

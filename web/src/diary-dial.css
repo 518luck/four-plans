@@ -21,9 +21,6 @@
 }
 
 @media (width > 1050px) {
-  .main-content:has(> .workspace-content > .personal-diary-wrap:not([hidden])) {
-    container-type: inline-size;
-  }
   .diary-dial {
     /* 工作区与居中内容的宽度差平分到两侧。表盘优先借用左侧空白。 */
     --dial-space: calc((100cqw - 100%) / 2);
