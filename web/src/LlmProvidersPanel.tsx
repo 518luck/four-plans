@@ -9,6 +9,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Tooltip,
+  TooltipContent,
+  TooltipTrigger,
+} from "@/components/ui/tooltip";
 import SelectField from "./SelectField";
 import { formatTokens } from "./chatContext";
 import {
@@ -18,7 +23,14 @@ import {
   speechModels,
 } from "../../shared/modelCatalog.mts";
 import { useState, type FormEvent, type ReactNode } from "react";
-import { ChevronDown, Globe, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  CircleHelp,
+  Globe,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from "lucide-react";
 import providerIcons from "./provider-icons.svg";
 import { modelWindow } from "../../shared/chatWindow.mts";
 import {
@@ -312,6 +324,32 @@ function createDraft(saved?: LlmProviderConfig, preset?: LlmProviderPreset) {
   };
 }
 
+function BillingHelp({ hint }: { hint: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Tooltip open={open} onOpenChange={setOpen}>
+      <TooltipTrigger
+        type="button"
+        aria-label="计费方式说明"
+        aria-describedby={open ? "llm-billing-hint" : undefined}
+        delay={200}
+        closeOnClick={false}
+        onClick={() => setOpen(!open)}
+        className="inline-flex size-6 cursor-help! items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+      >
+        <CircleHelp size={14} aria-hidden="true" />
+      </TooltipTrigger>
+      <TooltipContent
+        id="llm-billing-hint"
+        role="tooltip"
+        className="max-w-[min(18rem,calc(100vw-2rem))] leading-relaxed"
+      >
+        {hint}
+      </TooltipContent>
+    </Tooltip>
+  );
+}
+
 function LlmProviderForm({
   kind,
   saved,
@@ -571,24 +609,18 @@ function LlmProviderForm({
             />
           </Label>
           {kind === "text" && draft.protocol === "openai" && billing && (
-            <Label>
-              计费方式
+            <Field orientation="horizontal" className="llm-field-row">
+              <span className="flex items-center">
+                计费方式
+                {subscription && <BillingHelp hint={subscription.hint} />}
+              </span>
               <SelectField
                 aria-label="计费方式"
                 items={billing.items}
                 value={billing.value}
-                aria-describedby={subscription ? "llm-billing-hint" : undefined}
                 onValueChange={changeAddress}
               />
-              {subscription && (
-                <small
-                  id="llm-billing-hint"
-                  className="col-start-2 text-left text-xs font-normal leading-normal text-muted-foreground"
-                >
-                  {subscription.hint}
-                </small>
-              )}
-            </Label>
+            </Field>
           )}
           <Label>
             接口协议
@@ -666,7 +698,7 @@ function LlmProviderForm({
             </CollapsibleTrigger>
             <CollapsibleContent className="-mx-1">
               <FieldGroup className="llm-advanced-fields gap-2 px-1 pt-2 pb-1">
-                <Field orientation="horizontal" className="llm-header-actions">
+                <Field orientation="horizontal" className="llm-field-row">
                   <span>自定义请求头</span>
                   <Button
                     type="button"

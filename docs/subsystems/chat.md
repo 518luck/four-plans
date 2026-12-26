@@ -260,7 +260,7 @@
 
 [供应商列表](../../web/src/LlmProvidersPanel.tsx)按模型 API 地址的主机名匹配[预设](../../web/src/llmProviders.ts)，在名称左侧显示 16 像素的[品牌图标](../../web/src/provider-icons.svg)。文本和语音共用这套图标。未匹配的自定义地址保存后，浏览器只从该地址的源请求 `/favicon.ico`，不附带接口路径、查询参数或来源页，加载失败显示地球图标。图标来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，随应用分发[许可证](../../web/public/lobe-icons-LICENSE.txt)。
 
-「计费方式」只在有独立可用订阅地址的 OpenAI 兼容文本[预设](../../web/src/llmProviders.ts)中显示。新配置默认按量付费。表单从 `baseUrl` 识别选项，保留手填地址，未匹配时显示「自定义地址」。切换时填入对应地址和预设模型，切回已存地址时恢复其模型。拉取与测试读取草稿，保存后才更新原供应商记录。共用同一 API 地址的套餐、限定指定客户端或仅限个人交互的套餐不单列。
+「计费方式」只在有独立可用订阅地址的 OpenAI 兼容文本[预设](../../web/src/llmProviders.ts)中显示。新配置默认按量付费。选中订阅后，悬停、键盘聚焦或轻触标签旁的问号，通过[悬停提示](README.md#悬停提示)查看套餐说明。提示不占用表单行高。表单从 `baseUrl` 识别选项，保留手填地址，未匹配时显示「自定义地址」。切换时填入对应地址和预设模型，切回已存地址时恢复其模型。拉取与测试读取草稿，保存后才更新原供应商记录。共用同一 API 地址的套餐、限定指定客户端或仅限个人交互的套餐不单列。
 
 - [OpenCode Go](https://opencode.ai/docs/console/go/) 的三个档位共用订阅地址。两个计费方式均预设 `deepseek-v4.1-flash`，参考窗口取自 Pi 的 `opencode` 目录。按[会话要求](https://opencode.ai/docs/console/harnesses#sessions)，仅在官方 Go 路径为生成请求补充客户端标识与 `x-opencode-session`。[聊天和标题](../../cloudflare/src/chatSessions/llm.ts)沿用业务会话 ID，[连通测试等独立请求](../../cloudflare/src/llm.ts)使用临时 ID。用户配置的请求头优先。
 - [Step Plan](https://platform.stepfun.com/docs/zh/step-plan/integrations/reasoning-api) 与按量接口共用 Step API Key。两个地址都预设 [Step 3.7 Flash](https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash) 和 [Step 5](https://platform.stepfun.com/docs/zh/guides/models/step-5)。

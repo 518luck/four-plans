@@ -257,7 +257,7 @@
 }
 
 .settings-section :is(.llm-connection-fields, .mascot-persona-field) label,
-.llm-header-actions {
+.llm-field-row {
   display: grid;
   grid-template-columns: 7em minmax(0, 1fr);
   column-gap: clamp(8px, 1.5cqi, 16px);
@@ -273,7 +273,7 @@
   container-type: normal;
 }
 
-.llm-header-actions {
+.llm-field-row {
   font-size: 12.5px;
   font-weight: 500;
 }
