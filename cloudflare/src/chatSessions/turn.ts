@@ -44,15 +44,8 @@ export async function prepareTurn(
     agent,
     controller,
     async enqueue() {
-      if (queued) {
-        // Only explicit resume calls enqueue for a queued prompt. rc.4 has
-        // no wake(), so put the tail back with followup to preserve FIFO.
-        const [tail] = agent.inbox.splice("next-turn", -1, 1, []);
-        if (!tail) throw new Error("消息队列为空");
-        agent.followup(tail);
-        return;
-      }
-      if (!files.length) {
+      const waiting = agent.inbox.nextTurn.length > 0;
+      if (!waiting && !files.length) {
         await sessionCommand(
           open.ctx,
           "prompt",
@@ -66,8 +59,8 @@ export async function prepareTurn(
         );
         return;
       }
-      agent.followup(
-        freezeMessage({
+      if (!queued) {
+        const message = freezeMessage({
           id: MessageId(requestId),
           role: "user",
           source: { kind: "user", ...(uploads && { rpcId: requestId }) },
@@ -75,8 +68,15 @@ export async function prepareTurn(
             { type: "text", text: prompt },
             ...(uploads?.content ?? []),
           ],
-        }),
-      );
+        });
+        if (!waiting) return agent.followup(message);
+        // Follow-ups may arrive while the admitted prompt connects to MCP.
+        agent.inbox.prepend("next-turn", message);
+      }
+      // rc.4 has no wake(). Restore the tail with followup to preserve FIFO.
+      const [tail] = agent.inbox.splice("next-turn", -1, 1, []);
+      if (!tail) throw new Error("消息队列为空");
+      agent.followup(tail);
     },
     userImages,
     commitOriginals: files.some((file) => file.original)

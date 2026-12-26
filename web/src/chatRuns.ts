@@ -38,7 +38,14 @@ export function chatQueue(session: string) {
         (items) =>
           Array.isArray(items) &&
           items.some((item) => item?.id === input.requestId),
-      ),
+      ).catch(async (error) => {
+        // The inbox may have advanced between a lost receipt and its retry.
+        if (error instanceof ApiError && error.status === 409) {
+          const job = await readRun(input.requestId).catch(() => undefined);
+          if (job?.id === input.requestId && job.session.id === session) return;
+        }
+        throw error;
+      }),
     edit: ({ id, content }: QueuedChatMessage) =>
       request<QueuedChatMessage[]>(path + "/" + id, {
         method: "POST",

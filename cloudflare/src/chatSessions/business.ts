@@ -37,7 +37,7 @@ type Notice = Extract<RunNotice, { type: "state" }>;
 
 // Configure the selected model before DSH captures it and its available tools.
 // A queued reply never enqueues, calls a provider, or starts another driver.
-async function attach(reply: Reply) {
+export async function attach(reply: Reply) {
   const { turn, plan } = reply;
   const request = await plan.prepare(turn);
   let read!: ReturnType<typeof installModel>;
@@ -72,10 +72,10 @@ export async function followSession(
   side: boolean,
   notify: (event: RunNotice) => void,
   release: () => Promise<void>,
+  model?: Awaited<ReturnType<typeof attach>>,
 ) {
   const { agent } = first.turn;
   let current = first;
-  let model: Awaited<ReturnType<typeof attach>> | undefined;
   let saved: Notice | undefined;
   async function close() {
     await model?.close();
@@ -168,7 +168,7 @@ export async function followSession(
   });
   try {
     await plugin;
-    model = await attach(first);
+    model ??= await attach(first);
     await first.turn.enqueue();
     await agent.whenIdle();
     // Cancellation and model errors skip turn-stopping. AgentLoop contains

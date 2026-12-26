@@ -5,7 +5,7 @@ import { prepareAiChatMessage } from "../aiChat";
 import { replyThinking, replyToolCalls } from "../../../shared/trajectory";
 import type { ChatRun } from "../../../shared/chatRuns";
 import { prepareTurn } from "./turn";
-import { followSession } from "./business";
+import { attach, followSession } from "./business";
 import { queuedFiles, type InboxItem } from "./queue";
 import { chatUpload, type ChatUpload } from "./originals";
 import type { OpenSession } from "./host";
@@ -195,6 +195,12 @@ async function accept(
       return { info, writer, turn, plan, partial, accept };
     }
     const first = await prepare(body, upload);
+    // A rejected resume must leave the inbox item editable and unacknowledged.
+    const model = body.queued
+      ? await attach(first).catch(async (error) => {
+          throw await first.plan.failure(error);
+        })
+      : undefined;
     first.accept();
     if (account.env.LOCAL_CHAT_KEEPALIVE)
       account.ctx.waitUntil(account.alarm());
@@ -206,6 +212,7 @@ async function accept(
         side,
         host.notify,
         release,
+        model,
       ),
     );
     return first.info;

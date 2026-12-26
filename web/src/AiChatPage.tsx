@@ -1128,7 +1128,7 @@ export default function AiChatPage({
   });
   useEffect(() => {
     syncSelected();
-  }, [jobs.runs, section, !!pendingSend, queue.saving]);
+  }, [jobs.runs, section, !!pendingSend, queue.saving, chatFiles.editing]);
 
   function failedRun(job: RunProgress, files: ChatFile[]): FailedTurn {
     const needsFiles = job.hadFiles && !files.length;
@@ -2183,7 +2183,10 @@ export default function AiChatPage({
                                   aria-label="重试"
                                   title="重试"
                                   disabled={
-                                    !canSend || hasInput || failed.needsFiles
+                                    !canSend ||
+                                    hasInput ||
+                                    failed.needsFiles ||
+                                    (queueMode && !failed.recovery)
                                   }
                                   onClick={() => void send(failed)}
                                 >

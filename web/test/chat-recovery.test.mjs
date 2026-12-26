@@ -168,6 +168,30 @@ test("待发消息按会话增删改，手动恢复只接收新任务回执", as
   ]);
 });
 
+test("排队回执丢失后消息已被消费，按原请求和会话确认，未受理时保留错误", async (t) => {
+  const queue = chatQueue(job.session.id);
+  const calls = [];
+  let receipt = Response.json({ ...job, state: "complete" });
+  t.mock.method(globalThis, "fetch", async (url, { method, body }) => {
+    if (method === "POST") {
+      calls.push(JSON.parse(body).requestId);
+      if (calls.length === 1) throw Error("ack lost");
+      return Response.json(
+        { error: "当前回复已结束，请直接发送", code: "queue_changed" },
+        { status: 409 },
+      );
+    }
+    assert.equal(url, "/api/chat/runs/" + id);
+    return receipt;
+  });
+  await queue.add(input);
+  assert.deepEqual(calls, [id, id]);
+  receipt = Response.json({ ...job, session: { id: "b".repeat(24) } });
+  await assert.rejects(queue.add(input), /当前回复已结束/);
+  receipt = Response.json({ error: "未找到" }, { status: 404 });
+  await assert.rejects(queue.add(input), /当前回复已结束/);
+});
+
 test("仅附件排队沿用原件上传，编辑只提交文字", async (t) => {
   const file = await importChatFile(new File(["原文"], "示例.txt"));
   const input = { requestId: id, content: "", attachments: [file] };

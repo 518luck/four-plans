@@ -432,6 +432,86 @@ test(
   },
 );
 
+test("手动恢复附件前检查可用工具，未通过时保留队首且可以编辑、继续发送", async (t) => {
+  const { f, release, calls } = await setup(t);
+  const { session } = await json(f, "POST", runs, start(a));
+  const queue = runs + "/queue/" + session.id;
+  await prefix(f, a);
+  const attachments = [{ name: "笔记.txt", text: "会议记录" }];
+  const pending = await json(f, "POST", queue, {
+    requestId: b,
+    content: "读一下笔记",
+    attachments,
+  });
+  assert.equal((await f.send("DELETE", runs + "/" + a)).status, 204);
+  release();
+  await waitRun(f, a);
+  for (const name of ["read", "grep"])
+    await json(f, "PATCH", "/api/chat/tools", { name, mode: "off" });
+  const rejected = await f.send("POST", queue + "/resume");
+  assert.equal(rejected.status, 400);
+  assert.match((await rejected.json()).error, /读取附件/);
+  assert.equal((await f.send("GET", runs + "/" + b)).status, 404);
+  assert.deepEqual(await inbox(f, session.id), pending);
+  await json(f, "POST", queue + "/" + b, { content: "总结笔记" });
+  await json(f, "PATCH", "/api/chat/tools", {
+    name: "read",
+    mode: "on_demand",
+  });
+  assert.equal((await json(f, "POST", queue + "/resume")).id, b);
+  assert.equal((await waitRun(f, b)).state, "complete");
+  assert.equal(calls(), 2);
+  assert.deepEqual(await inbox(f, session.id), []);
+});
+
+test(
+  "收到首轮回执后立即追加消息，工具初始化不会让追问抢先执行",
+  { timeout: 15000 },
+  async (t) => {
+    const gate = Promise.withResolvers();
+    t.after(() => gate.resolve());
+    const prompts = [];
+    const { f } = await setup(t, {
+      async respond(body) {
+        if (body.method) {
+          if (body.method === "notifications/initialized")
+            return new Response(null, { status: 202 });
+          await gate.promise;
+          const result =
+            body.method === "initialize"
+              ? {
+                  protocolVersion: "2025-11-25",
+                  serverInfo: { name: "fixture", version: "1" },
+                  capabilities: { tools: {} },
+                }
+              : { tools: [] };
+          return Response.json({ jsonrpc: "2.0", id: body.id, result });
+        }
+        prompts.push(body.messages.at(-1).content);
+        return completion("回答", body);
+      },
+    });
+    await json(f, "PUT", "/api/settings/mcp", {
+      mcpServers: {
+        fixture: {
+          url: "https://other.local.test/mcp",
+          allowedTools: ["lookup"],
+        },
+      },
+    });
+    const { session } = await json(f, "POST", runs, start(a));
+    await json(f, "POST", runs + "/queue/" + session.id, {
+      requestId: b,
+      content: "第二问",
+    });
+    assert.deepEqual(prompts, []);
+    gate.resolve();
+    assert.equal((await waitRun(f, a)).state, "complete");
+    assert.equal((await waitRun(f, b)).state, "complete");
+    assert.deepEqual(prompts, ["问题a", "第二问"]);
+  },
+);
+
 test(
   "停止生成和模型失败均暂停队列，手动继续只发送剩余消息",
   { timeout: 15000 },

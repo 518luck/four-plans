@@ -42,15 +42,12 @@ export function useChatQueue(
   }, [host, sessionId]);
 
   async function save(
-    action: (
-      api: ReturnType<typeof chatQueue>,
-    ) => Promise<QueuedChatMessage[] | ChatRun>,
+    action: (api: ReturnType<typeof chatQueue>) => Promise<unknown>,
   ) {
     if (!sessionId || saving) return false;
     setSaving(true);
     try {
-      const result = await action(chatQueue(sessionId));
-      if (!Array.isArray(result)) onResume(result);
+      await action(chatQueue(sessionId));
       return true;
     } catch (cause) {
       onError(cause);
@@ -68,7 +65,7 @@ export function useChatQueue(
     add: (input: QueueInput) => save((api) => api.add(input, host)),
     edit: (message: QueuedChatMessage) => save((api) => api.edit(message)),
     remove: (id: string) => save((api) => api.remove(id)),
-    resume: () => save((api) => api.resume()),
+    resume: () => save(async (api) => onResume(await api.resume())),
   };
 }
 
