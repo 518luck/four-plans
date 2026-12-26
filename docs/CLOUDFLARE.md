@@ -64,9 +64,13 @@ docker build --label "$FOUR_PLANS_TEMP_LABEL" --label "io.four-plans.build-tag=$
 
 ## 健康科普私人书库
 
-`pnpm dev`、`pnpm start` 和 `pnpm --dir cloudflare run deploy` 启动前运行[书库准备脚本](../web/scripts/prepareHealthBooks.mjs)。首次在干净的工作区运行需要访问 WHO 和国家卫健委。脚本只补缺失的书目。已有 `cloudflare/health-originals/books.json` 时复用项目文件。可单独执行 `node web/scripts/prepareHealthBooks.mjs` 检查或补齐。需要在另一台主机部署相同版本时，可私下复制这份文件。
+`pnpm dev`、`pnpm start` 和 `pnpm --dir cloudflare run deploy` 先运行[书库准备脚本](../web/scripts/prepareHealthBooks.mjs)。脚本按原文网址复用 `cloudflare/health-originals/books.json`，只向 WHO 和国家卫健委下载缺项，移除已从目录删除的书目。可单独执行 `node web/scripts/prepareHealthBooks.mjs` 检查或补齐。需要在另一台主机部署相同版本时，可私下复制这份文件。
 
-书库文件由 Git 忽略，只在打包 Worker 时编入服务端。公开仓库和前端构建产物不含这些原文。自动部署在独立的部署任务中从原站生成书库，若准备失败则停止发布，保留现有部署。测试使用[简短样例](../cloudflare/test/health-books.json)，不访问原站。发布检查验证未登录访问私人书库、最新入库、分类目录和文章正文均返回 401。
+[生产部署](../.github/workflows/cloudflare.yml)先恢复最近一份解析器版本匹配的缓存。[缓存脚本](../web/scripts/cacheHealthBooks.mjs)用 `production` 环境密钥和 AES-256-GCM 校验、解密书库。原文齐全时不访问原站。首次部署、缓存被清理、密钥轮换或解析器变化后会重新下载。书目变化时按网址增删，全部准备成功后才保存新缓存。若原网址不变但需要更新正文，在 GitHub Actions 中删除对应的 `health-books-v1-` 缓存，本地移走 `books.json` 后再运行准备脚本。
+
+公开仓库的 [Pull Request 可以读取默认分支缓存](https://docs.github.com/en/actions/reference/workflows-and-actions/dependency-caching)。Actions 只缓存 `cloudflare/health-originals/books.enc`，只在部署任务的书库准备步骤传入密钥。未配置密钥时跳过跨部署缓存。Git 忽略整个书库目录，明文只打包到 Worker，前端构建产物不含原文。
+
+每份资料单次下载超时为 45 秒。网络错误、HTTP 408、429 和 5xx 在 1 秒、2 秒后各重试一次。其他 HTTP 错误和正文解析错误直接报告来源网址。准备失败时不更新缓存，停止发布，不执行 D1 迁移或替换 Worker。用[书库测试](../web/test/health-books.test.mjs)核对加密复用与重试。Worker 测试使用[简短样例](../cloudflare/test/health-books.json)，不访问原站。发布检查验证未登录访问私人书库、最新入库、分类目录和文章正文均返回 401。
 
 [循证健康知识库](subsystems/health.md#循证健康知识库)通过独立的 Cron `5 10,16 * * *` 每天北京时间 18:05 和 00:05 检查 Cochrane 中文站，并通过 Europe PMC 核对 PubMed。D1 迁移 [0061](../cloudflare/migrations/0061_health_reviews.sql) 删除旧的医院稿件归档和同步时间，启用系统综述表。核验失败时不新增条目，外站恢复后再次检查。macOS 本地 Wrangler 通过[启动脚本](../scripts/wrangler.mjs)使用 Node 内置的受信根证书，保留已有的 `NODE_EXTRA_CA_CERTS` 设置。
 
@@ -79,6 +83,7 @@ docker build --label "$FOUR_PLANS_TEMP_LABEL" --label "io.four-plans.build-tag=$
 | 类型             | 名称                    | 内容                                         |
 | ---------------- | ----------------------- | -------------------------------------------- |
 | Actions Secret   | `CLOUDFLARE_API_TOKEN`  | 限定部署账号的 Workers 脚本编辑、D1 编辑令牌 |
+| production 环境 Secret | `HEALTH_BOOKS_CACHE_KEY` | 独立生成的 32 字节随机密钥，编码为 64 位十六进制字符串 |
 | Actions Variable | `CLOUDFLARE_ACCOUNT_ID` | `wrangler.jsonc` 中的部署账号                |
 | Worker Secret    | `BOOTSTRAP_TOKEN`       | 首次创建个人账号的私密初始化密钥             |
 

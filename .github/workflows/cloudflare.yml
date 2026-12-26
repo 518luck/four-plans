@@ -60,6 +60,24 @@ jobs:
         with:
           name: web-dist
           path: web/dist
+      - name: Restore encrypted health books
+        id: restore-books
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cloudflare/health-originals/books.enc
+          key: health-books-v1-${{ hashFiles('web/src/healthBooks.ts', 'web/scripts/healthHandbook.ts') }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: health-books-v1-${{ hashFiles('web/src/healthBooks.ts', 'web/scripts/healthHandbook.ts') }}-
+      - name: Prepare health books
+        id: books
+        env:
+          HEALTH_BOOKS_CACHE_KEY: ${{ secrets.HEALTH_BOOKS_CACHE_KEY }}
+        run: node web/scripts/cacheHealthBooks.mjs
+      - name: Save encrypted health books
+        if: steps.books.outputs.updated == 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: cloudflare/health-originals/books.enc
+          key: ${{ steps.restore-books.outputs.cache-primary-key }}
       - name: Migrate D1 and deploy Worker
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}

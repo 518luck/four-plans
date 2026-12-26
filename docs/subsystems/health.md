@@ -30,7 +30,7 @@
 
 [迁移 0061](../../cloudflare/migrations/0061_health_reviews.sql) 删除仅含原北京市卫健委自动收录内容的旧表，清空同步时间，新建 `health_reviews`。不改个人健康记录、站内解读或机构延伸阅读。综述全文摘要只存于当前部署的 D1，不写入仓库或浏览器持久存储。
 
-[书库准备脚本](../../web/scripts/prepareHealthBooks.mjs)按专题目录中的原始地址去重，把 16 篇 WHO 中文原文和国家卫健委整本《释义》写入项目的私有文件 `cloudflare/health-originals/books.json`。[文章提取](../../web/src/healthBooks.ts)保留标题、日期、列表、表格和问答顺序。[《释义》文本提取](../../web/scripts/healthHandbook.ts)用 PDF.js 合并换行、去掉页码，保留正文、条号和参考文献。WHO 原文显示来源、日期及原网址，参见[网站版权说明](https://www.who.int/zh/about/policies/copyright)。
+[书库准备脚本](../../web/scripts/prepareHealthBooks.mjs)按专题目录中的原始地址去重，把 16 篇 WHO 中文原文和国家卫健委整本《释义》写入项目的私有文件 `cloudflare/health-originals/books.json`。生产部署复用[加密书库缓存](../CLOUDFLARE.md#健康科普私人书库)，只补齐缺项，下载重试后仍有缺项时停止发布。[文章提取](../../web/src/healthBooks.ts)保留标题、日期、列表、表格和问答顺序。[《释义》文本提取](../../web/scripts/healthHandbook.ts)用 PDF.js 合并换行、去掉页码，保留正文、条号和参考文献。WHO 原文显示来源、日期及原网址，参见[网站版权说明](https://www.who.int/zh/about/policies/copyright)。
 
 [健康阅读路由](../../cloudflare/src/routes/health.ts)通过包内导入 `#health-books` 把正文编入服务端，登录后提供整套书库。[原文阅读器](../../web/src/healthPublication.tsx)在进入每日健康时一次载入，仅在当前应用运行期间复用。不向浏览器存储读写书库，点击条目无需联网或解析 PDF。换设备登录同一部署即可使用同一份资料。首次打开应用仍需连接自己的服务。若载入失败，打开文章时重试。CDC 英文原文由浏览器直接读取，NIMH 英文原文通过 [Worker 的固定地址](../../cloudflare/src/health.ts)读取。阅读器重建文字和排版，不挂载原站的脚本、图片、嵌入内容或跳转链接。
 
@@ -79,6 +79,6 @@
 
 在桌面和手机上切换健康与其他分组，检查七个入口的选中状态、刷新、前进后退和面包屑返回。核对四个分组在导航和趋势明细中的跳转。点击分组标题应留在每日健康页。切换有记录和无记录的日期，核对分组计数、汇总、对勾、加号与原始条目。检查默认页 12 个入口、来源、译文标记、章节跳转和《释义》原条号。确认综述加载慢或失败时仍能读指南。切换到「专题阅读」检查跨日后四组选读轮换和动态总数。打开「研究资料」展开分类目录。核对综述日期、DOI、PubMed 和官网链接。使用超过一页的综述验证翻页、返回、筛除方案和撤稿、清理旧源、保留健康记录和跨时段更新。展开各组延伸阅读，直接进入阅读器后返回。从科普目录分别打开 28 个专题，核对窄屏滚动、原文目录定位、条号和页码。在新浏览器中确认只向当前部署读取一次书库，不访问中文来源或写入浏览器存储。页面加载后断网核对 17 份原文和 13 篇译文。检查英文资料默认显示译文、英文加载失败时可切回中文、两种语言切换后各自保留进度。核对 CDC 睡眠表格、WHO 问答和整本《释义》的参考文献，检查同页不同条目的定位、加载失败重试和返回目录后的焦点及滚动位置。按 Esc 关闭后应留在每日健康，选中日期不变。
 
-按[分级测试](../code-standards.md#分级测试)执行两端类型检查、[概览与时长测试](../../web/test/health.test.mjs)、[选择器测试](../../web/test/dropdowns.test.mjs)、[接口、读写及迁移测试](../../cloudflare/test/health.test.mjs)和[系统综述同步测试](../../cloudflare/test/health-news.test.mjs)。运行 Worker 测试前先执行 `pnpm --dir cloudflare run pretest`。
+按[分级测试](../code-standards.md#分级测试)执行两端类型检查、[概览与时长测试](../../web/test/health.test.mjs)、[书库缓存与下载重试测试](../../web/test/health-books.test.mjs)、[选择器测试](../../web/test/dropdowns.test.mjs)、[接口、读写及迁移测试](../../cloudflare/test/health.test.mjs)和[系统综述同步测试](../../cloudflare/test/health-news.test.mjs)。运行 Worker 测试前先执行 `pnpm --dir cloudflare run pretest`。
 
 在独立测试账号中用桌面和手机视口逐组新建各类记录，重开编辑核对选填项和多选标签。修改后刷新，检查改期、补记、跨夜、同日多条、冲突、删除和保存失败重试。检查深浅主题下四幅分组插画和每日选读的排版，逐一点击 12 个维度确认记录入口。选择快捷记录后刷新，核对原记录、饮水合计、压力来源、跨月和闰年报表及对照项切换。展开日期与时间面板，确认 Esc 只关闭最内层。
