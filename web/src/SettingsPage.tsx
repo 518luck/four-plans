@@ -5,7 +5,7 @@ import { Label } from "@/components/ui/label";
 import SelectField from "./SelectField";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { request, type ReminderSettings } from "./api";
+import { ApiError, request, type ReminderSettings } from "./api";
 import {
   Activity,
   ArrowDownToLine,
@@ -131,7 +131,8 @@ export default function SettingsPage({
       setTimeout(() => URL.revokeObjectURL(url), 1000);
       onNotify("计划已导出");
     } catch (error) {
-      onNotify((error as Error).message, true);
+      if (error instanceof ApiError && error.status === 401) onUnauthorized();
+      else onNotify((error as Error).message, true);
     }
   }
 
@@ -362,7 +363,7 @@ export default function SettingsPage({
               <h2>运行资源用量</h2>
               <p>实时查看 Cloudflare Workers 与 D1 数据库存储占用状态。</p>
             </div>
-            <ResourcePanel />
+            <ResourcePanel onUnauthorized={onUnauthorized} />
           </section>
         </div>
       </div>

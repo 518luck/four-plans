@@ -2,6 +2,8 @@
 
 [ReminderSettingsPanel](../../web/src/ReminderSettingsPanel.tsx) 从看板数据读取提醒设置，通过[提醒接口](../../cloudflare/src/routes/reminders.ts) `PUT /api/settings/reminder` 保存到 D1 的 `settings`。计划提醒和[戒烟回访](quit.md)共用 Webhook，各有自己的开关。面板的测试按钮会向目标地址实际发送消息。
 
+看板刷新后，面板只保留本地改过的字段，其余字段采用最新设置。保存成功后清空本地改动。只有地址和密钥都与测试时一致，面板才显示该次测试结果。见[看板刷新测试](../../web/test/board-refresh.test.mjs)。
+
 ## 计划提醒
 
 1. [计划编辑器](../../web/src/TaskEditor.tsx)给新建或尚未设提醒的计划预填默认提前量。已有提醒沿用原值，0 表示准时提醒。[validateTask](../../cloudflare/src/domain.ts) 在有提醒时间时将缺省的提醒日设为计划日。[updateTask](../../cloudflare/src/tasks.ts) 在计划改期且未另传提醒日时同步改期。提醒日期、时间或提前量变更会清除已发送标记。

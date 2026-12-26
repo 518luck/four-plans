@@ -449,7 +449,8 @@ export async function getRecurringHistory(
   let run = 0;
 
   for (const r of records) {
-    if (r.date <= today) {
+    // Moving the cutoff later can put an existing check-in after the current day.
+    if (r.status !== "upcoming") {
       passedDays++;
       if (r.status === "completed") {
         completedDays++;
@@ -507,10 +508,6 @@ export async function checkInRecurringPlan(
   if (targetDate < start || targetDate > end) {
     bad("打卡日期超出目标计划周期");
   }
-  if (targetDate > today) {
-    bad("不能为未来日期打卡");
-  }
-
   const revision = await db
     .prepare(
       "SELECT status,end_date FROM recurring_revisions WHERE plan_id=? AND effective_date<=? ORDER BY effective_date DESC LIMIT 1",
@@ -525,7 +522,7 @@ export async function checkInRecurringPlan(
     bad("该日期不在有效打卡周期内");
   }
 
-  await generateRecurringTasks(db, now);
+  if (targetDate <= today) await generateRecurringTasks(db, now);
   const occurrence = await db
     .prepare(
       "SELECT task_id FROM recurring_occurrences WHERE plan_id=? AND scheduled_date=?",
@@ -537,6 +534,12 @@ export async function checkInRecurringPlan(
     .prepare("SELECT * FROM tasks WHERE id=? AND user_id=1")
     .bind(occurrence ? String(occurrence.task_id) : "")
     .first<Row>();
+  if (
+    targetDate > today &&
+    (!existing?.done || existing.deleted_at || body.done !== false)
+  ) {
+    bad("不能为未来日期打卡");
+  }
   if (!existing) {
     throw new HttpError(409, "这次打卡记录已永久删除，无法恢复", "purged");
   }

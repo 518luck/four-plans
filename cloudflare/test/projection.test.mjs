@@ -283,6 +283,48 @@ test("a deleted check-in counts as missed after cutoff in both the card and hist
   await checkMissed(1);
 });
 
+test("推迟换日时间后，已有打卡仍计入进度且只能撤销，不能提前重打", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const date = "2026-10-13";
+  const plan = await (
+    await f.send("POST", "/api/recurring", {
+      title: "晨读",
+      start: date,
+      end: "2026-10-14",
+    })
+  ).json();
+  const path = `/api/recurring/${plan.id}`;
+  const checkin = (done) => f.send("POST", path + "/checkin", { date, done });
+  assert.equal((await checkin(true)).status, 200);
+  const saved = await f.send("PUT", "/api/settings/recurring-cutoff", {
+    cutoffTime: "10:00",
+  });
+  assert.equal(saved.status, 200);
+
+  const board = await f.board();
+  assert.equal(board.recurringDate, "2026-10-12");
+  assert.equal(board.recurringPlans[0].completed, 1);
+  const history = await (await f.send("GET", path + "/records")).json();
+  assert.equal(history.records[0].status, "completed");
+  assert.equal(history.completedDays, 1);
+  assert.equal(history.passedDays, 1);
+  assert.equal(history.longestStreak, 1);
+  assert.equal(history.currentStreak, 0);
+
+  const undo = await checkin(false);
+  assert.equal(undo.status, 200, await undo.clone().text());
+  const updated = await undo.json();
+  assert.equal(updated.records[0].status, "upcoming");
+  assert.equal(updated.passedDays, 0);
+  assert.equal(updated.completedDays, 0);
+  assert.equal((await checkin(false)).status, 400);
+  assert.equal((await checkin(true)).status, 400);
+
+  await f.now("2026-10-13T10:00:00+08:00");
+  assert.equal((await (await checkin(true)).json()).currentStreak, 1);
+});
+
 test("a saved recurring cutoff persists and changes the switch time to the minute", async (t) => {
   const f = await fixture(t);
   await f.setup();

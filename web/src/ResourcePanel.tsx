@@ -1,7 +1,7 @@
 import { Button } from "@/components/ui/button";
 import { useEffect, useState } from "react";
 import { CloudOff, Cloud, Cpu, Database, RotateCw } from "lucide-react";
-import { request } from "./api";
+import { ApiError, request } from "./api";
 import "./resources.css";
 
 type ResourceUsage = {
@@ -22,7 +22,11 @@ function bytes(value: number | null | undefined) {
   return `${(value / 1024 ** exponent).toFixed(exponent ? 1 : 0)} ${units[exponent]}`;
 }
 
-export default function ResourcePanel() {
+export default function ResourcePanel({
+  onUnauthorized,
+}: {
+  onUnauthorized: () => void;
+}) {
   const [usage, setUsage] = useState<ResourceUsage | null>(null);
   const [status, setStatus] = useState<"loading" | "ready" | "failed">(
     "loading",
@@ -44,8 +48,10 @@ export default function ResourcePanel() {
           setUsage(result);
           setStatus("ready");
         }
-      } catch {
-        if (!controller.signal.aborted) setStatus("failed");
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (error instanceof ApiError && error.status === 401) onUnauthorized();
+        else setStatus("failed");
       } finally {
         pending = false;
       }
@@ -59,7 +65,7 @@ export default function ResourcePanel() {
       clearInterval(interval);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [refresh]);
+  }, [onUnauthorized, refresh]);
   const loading = status === "loading";
   const connected = status === "ready" && usage?.cloudflareConnected;
   return (

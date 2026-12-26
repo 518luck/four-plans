@@ -104,7 +104,7 @@ export default function RecurringPanel({
     view: RecurringDetailView;
     draft: RecurringPlan | null;
   } | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<RecurringPlan | null>(null);
 
   const requestEditorClose = useRef<() => void>(null);
   const listRef = useRef<HTMLDivElement>(null);
@@ -137,7 +137,9 @@ export default function RecurringPanel({
     listRef.current.scrollBy({ left: offset, behavior: "smooth" });
   };
 
-  const deletingPlan = plans?.find((plan) => plan.id === deleting);
+  const deletingPlan = plans?.find(
+    (plan) => plan.id === deleting?.id && plan.version === deleting.version,
+  );
 
   function openDetail(plan: RecurringPlan, view: RecurringDetailView) {
     setDetail({ id: plan.id, view, draft: view === "plan" ? plan : null });
@@ -332,7 +334,7 @@ export default function RecurringPanel({
                         className="ml-auto"
                         aria-label={`删除持久计划：${plan.title}`}
                         disabled={busy}
-                        onClick={() => setDeleting(plan.id)}
+                        onClick={() => setDeleting(plan)}
                       >
                         <Trash2 data-icon="inline-start" aria-hidden="true" />
                         删除

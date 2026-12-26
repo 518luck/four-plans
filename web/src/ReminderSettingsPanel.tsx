@@ -18,24 +18,34 @@ export default function ReminderSettingsPanel({
   onNotify: (msg: string, error?: boolean) => void;
   onUnauthorized: () => void;
 }) {
-  const [enabled, setEnabled] = useState(initialSettings.enabled);
-  const [quitFollowupEnabled, setQuitFollowupEnabled] = useState(
-    initialSettings.quitFollowupEnabled,
-  );
+  // 看板会自动同步，未编辑的字段始终使用最新设置。
+  const [draft, setDraft] = useState<Partial<ReminderSettings>>({});
+  const {
+    enabled,
+    quitFollowupEnabled,
+    webhookUrl,
+    webhookSecret,
+    defaultAdvance,
+  } = { ...initialSettings, ...draft };
   const usesWebhook = enabled || quitFollowupEnabled;
-  const [webhookUrl, setWebhookUrl] = useState(initialSettings.webhookUrl);
-  const [webhookSecret, setWebhookSecret] = useState(
-    initialSettings.webhookSecret,
-  );
-  const [defaultAdvance, setDefaultAdvance] = useState(
-    initialSettings.defaultAdvance,
-  );
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
   const [testResult, setTestResult] = useState<{
+    webhookUrl: string;
+    webhookSecret: string;
     ok: boolean;
     msg: string;
   } | null>(null);
+
+  function edit<K extends keyof ReminderSettings>(
+    key: K,
+    value: ReminderSettings[K],
+  ) {
+    const next = { ...draft };
+    if (value === initialSettings[key]) delete next[key];
+    else next[key] = value;
+    setDraft(next);
+  }
 
   async function handleSave(event: FormEvent) {
     event.preventDefault();
@@ -56,6 +66,7 @@ export default function ReminderSettingsPanel({
         }),
       });
       onSaved(saved);
+      setDraft({});
       onNotify("飞书提醒偏好已保存");
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) onUnauthorized();
@@ -83,13 +94,20 @@ export default function ReminderSettingsPanel({
           }),
         },
       );
-      setTestResult({ ok: true, msg: res.message || "测试消息发送成功！" });
+      setTestResult({
+        webhookUrl,
+        webhookSecret,
+        ok: true,
+        msg: res.message || "测试消息发送成功！",
+      });
     } catch (err) {
       if (err instanceof ApiError && err.status === 401) {
         onUnauthorized();
         return;
       }
       setTestResult({
+        webhookUrl,
+        webhookSecret,
         ok: false,
         msg: err instanceof Error ? err.message : "发送失败，请检查配置",
       });
@@ -106,7 +124,8 @@ export default function ReminderSettingsPanel({
         </span>
         <Switch
           checked={enabled}
-          onCheckedChange={setEnabled}
+          disabled={saving}
+          onCheckedChange={(value) => edit("enabled", value)}
           aria-label="启用飞书定时提醒"
         />
       </div>
@@ -114,7 +133,8 @@ export default function ReminderSettingsPanel({
         <span>戒烟 15 分钟回访推送到飞书</span>
         <Switch
           checked={quitFollowupEnabled}
-          onCheckedChange={setQuitFollowupEnabled}
+          disabled={saving}
+          onCheckedChange={(value) => edit("quitFollowupEnabled", value)}
           aria-label="戒烟 15 分钟回访推送到飞书"
         />
       </div>
@@ -124,7 +144,8 @@ export default function ReminderSettingsPanel({
             默认提前提醒偏好
             <ReminderAdvanceSelect
               value={defaultAdvance}
-              onChange={setDefaultAdvance}
+              disabled={saving}
+              onChange={(value) => edit("defaultAdvance", value)}
             />
           </Label>
         )}
@@ -136,7 +157,8 @@ export default function ReminderSettingsPanel({
                 type="url"
                 placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..."
                 value={webhookUrl}
-                onChange={(e) => setWebhookUrl(e.target.value)}
+                disabled={saving}
+                onChange={(e) => edit("webhookUrl", e.target.value)}
                 required
               />
             </Label>
@@ -146,7 +168,8 @@ export default function ReminderSettingsPanel({
                 type="password"
                 placeholder="若机器人开启了安全设置中的签名校验请填写"
                 value={webhookSecret}
-                onChange={(e) => setWebhookSecret(e.target.value)}
+                disabled={saving}
+                onChange={(e) => edit("webhookSecret", e.target.value)}
               />
             </Label>
           </>
@@ -176,13 +199,15 @@ export default function ReminderSettingsPanel({
             保存设置
           </Button>
         </div>
-        {usesWebhook && testResult && (
-          <div
-            className={`reminder-test-status ${testResult.ok ? "success" : "error"}`}
-          >
-            {testResult.msg}
-          </div>
-        )}
+        {usesWebhook &&
+          testResult?.webhookUrl === webhookUrl &&
+          testResult.webhookSecret === webhookSecret && (
+            <div
+              className={`reminder-test-status ${testResult.ok ? "success" : "error"}`}
+            >
+              {testResult.msg}
+            </div>
+          )}
       </form>
     </div>
   );

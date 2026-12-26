@@ -1112,17 +1112,19 @@ export default function App() {
   async function logout() {
     try {
       await request("/api/logout", { method: "POST" });
-      ++sequence.current;
-      setSession({ configured: true, user: null });
-      clearBoard();
-      clearQuitWarningCache();
-      setExpandedBucket(null);
-      endDrag();
-      setDailyQuote(null);
-      setView("board");
     } catch (error) {
-      notify((error as Error).message, true);
+      if (!(error instanceof ApiError) || error.status !== 401) {
+        notify((error as Error).message, true);
+        return;
+      }
     }
+    setSession({ configured: true, user: null });
+    clearBoard();
+    clearQuitWarningCache();
+    setExpandedBucket(null);
+    endDrag();
+    setDailyQuote(null);
+    setView("board");
   }
   if (!session)
     return (
