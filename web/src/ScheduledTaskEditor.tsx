@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import type {
   ChatSchedule,
@@ -150,7 +151,6 @@ export default function ScheduledTaskEditor({
   config,
   onClose,
   onSaved,
-  onOpenProviders,
   onUnauthorized,
 }: {
   task?: ScheduledChat | MascotDiarySchedule;
@@ -158,7 +158,6 @@ export default function ScheduledTaskEditor({
   config: MascotSettingsState;
   onClose: () => void;
   onSaved: (task: ScheduledChat | MascotDiarySchedule) => void;
-  onOpenProviders: () => void;
   onUnauthorized: () => void;
 }) {
   const id = useId();
@@ -203,16 +202,28 @@ export default function ScheduledTaskEditor({
     config.providerLoadError || (!binding && config.settingsLoadError);
   const loading =
     !modelError && (!config.providers || (!binding && !config.settings));
-  const valid = Boolean(
+  const fieldsValid = Boolean(
     prompt.trim() &&
     schedule.time &&
-    (models.selected || (diary && followDefault)) &&
     (schedule.repeat !== "weekly" || schedule.weekdays.length),
   );
 
+  const canSubmit =
+    !saving && !loading && !modelError && (!models.selected || fieldsValid);
+
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (!valid || saving) return;
+    if (!canSubmit) return;
+    if (!models.selected) {
+      toast.add({
+        type: "warning",
+        title: diary ? "没有可用的日记模型" : "没有可用的定时聊天模型",
+        description: models.groups.length
+          ? "请在「高级」中选择模型，或前往「个人设置 → 模型供应商 → 模型分配」设置默认模型。"
+          : "请在「个人设置 → 模型供应商 → 模型分配」中选择模型。",
+      });
+      return;
+    }
     const fields = {
       name,
       prompt,
@@ -304,7 +315,7 @@ export default function ScheduledTaskEditor({
             </Field>
           </FieldGroup>
           <ScheduleFields schedule={schedule} onChange={setSchedule} />
-          <Collapsible defaultOpen={!loading && !models.selected}>
+          <Collapsible>
             <CollapsibleTrigger
               render={<Button type="button" size="sm" variant="ghost" />}
             >
@@ -453,7 +464,7 @@ export default function ScheduledTaskEditor({
               </FieldGroup>
             </CollapsibleContent>
           </Collapsible>
-          {modelError ? (
+          {modelError && (
             <FieldError>
               {modelError}{" "}
               <Button
@@ -465,23 +476,6 @@ export default function ScheduledTaskEditor({
                 重试
               </Button>
             </FieldError>
-          ) : (
-            !loading &&
-            !models.selected && (
-              <FieldError>
-                {models.groups.length > 0 && "可在「高级」中选择可用的模型。"}
-                {followDefault && diary && "未配置时将使用备用问候。"}
-                请前往「个人设置 → 模型供应商 → 模型分配」配置。
-                <Button
-                  type="button"
-                  variant="link"
-                  size="sm"
-                  onClick={onOpenProviders}
-                >
-                  去分配模型
-                </Button>
-              </FieldError>
-            )
           )}
           {error && <FieldError>{error}</FieldError>}
         </fieldset>
@@ -494,7 +488,11 @@ export default function ScheduledTaskEditor({
           >
             取消
           </Button>
-          <Button type="submit" disabled={!valid || saving}>
+          <Button
+            type="submit"
+            formNoValidate={!models.selected}
+            disabled={!canSubmit}
+          >
             {saving && <Spinner data-icon="inline-start" />}
             {task ? "保存" : "创建"}
           </Button>

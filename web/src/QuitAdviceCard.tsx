@@ -267,11 +267,7 @@ export default function QuitAdviceCard({
           </div>
         </div>
 
-        {!aiEnabled ? (
-          <p className="quit-advice-text is-muted">
-            点「劝告设置」，在「用户扩展」中开启「AI 戒烟劝告」并确认模型可用。
-          </p>
-        ) : error ? (
+        {!aiEnabled ? null : error ? (
           <p className="quit-advice-text is-muted" role="alert">
             {error}
           </p>

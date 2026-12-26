@@ -149,7 +149,6 @@ export default function ScheduledTasksPanel({
     onSelect,
     onOpenDiary,
     onOpenChat,
-    onOpenProviders,
     onChatUpdated,
   } = navigation;
   const [data, setData] = useState<ScheduledTaskList>();
@@ -625,7 +624,6 @@ export default function ScheduledTasksPanel({
           config={config}
           onSaved={saved}
           onClose={() => setEditor(undefined)}
-          onOpenProviders={onOpenProviders}
           onUnauthorized={onUnauthorized}
         />
       )}

@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useReducedMotion } from "motion/react";
 import {
   BookOpen,
   Brain,
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/field";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { ChatCatalogCard } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
@@ -69,6 +71,13 @@ export default function MascotExtensions({
   onOpenDiary: () => void;
 }) {
   const [editor, setEditor] = useState<keyof typeof titles>();
+  const [revertingCare, setRevertingCare] = useState(false);
+  const reducedMotion = useReducedMotion();
+  useEffect(() => {
+    if (!revertingCare) return;
+    const timer = window.setTimeout(() => setRevertingCare(false), 180);
+    return () => window.clearTimeout(timer);
+  }, [revertingCare]);
   const { settings, settingsLoadError, saving, save, saveError } = config;
   if (!matches.memory && !matches.care) return null;
   if (!settings)
@@ -91,12 +100,26 @@ export default function MascotExtensions({
     settings.personality,
     settings.personalityOverrides,
   );
-  const paused = !tuning.proactive
-    ? `当前性格「${tuning.label}」已关闭主动搭话。`
-    : config.providers && !config.smallTalkReady
-      ? "请先在「个人设置 → 模型供应商 → 模型分配」中设置主动搭话模型。"
-      : "";
+  const paused = tuning.proactive
+    ? ""
+    : `当前性格「${tuning.label}」已关闭主动搭话。`;
   const interval = settings.careIntervalDays ?? 1;
+  const loadingProviders = !config.providers && !config.providerLoadError;
+
+  function toggleCare(careEnabled: boolean) {
+    if (careEnabled && !config.smallTalkReady) {
+      if (!reducedMotion) setRevertingCare(true);
+      toast.add({
+        type: config.providerLoadError ? "error" : "warning",
+        title: config.providerLoadError || "没有可用的主动搭话模型",
+        description: config.providerLoadError
+          ? undefined
+          : "请在「个人设置 → 模型供应商 → 模型分配」中为「主动搭话与关心」选择模型。",
+      });
+      return;
+    }
+    void save({ careEnabled }, "care");
+  }
 
   function trigger(field: keyof typeof titles) {
     return (
@@ -140,11 +163,10 @@ export default function MascotExtensions({
           toggle={
             <Switch
               aria-label="允许主动关心"
-              checked={!!settings.careEnabled}
-              disabled={saving}
-              onCheckedChange={(careEnabled) =>
-                void save({ careEnabled }, "care")
-              }
+              checked={!!settings.careEnabled || revertingCare}
+              readOnly={revertingCare}
+              disabled={saving || (!settings.careEnabled && loadingProviders)}
+              onCheckedChange={toggleCare}
             />
           }
         >

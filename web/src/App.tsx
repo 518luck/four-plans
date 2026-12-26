@@ -134,6 +134,7 @@ import type { SettingsTarget } from "./SettingsPage";
 import { useSpeechSettings } from "./useSpeechSettings";
 import { useMascotSettings } from "./useMascotSettings";
 import { useScheduledChatNotices } from "./useScheduledChatNotices";
+import MascotSetup, { useMascotSetup } from "./MascotSetup";
 import { useMascotAppearance } from "./useMascotAppearance";
 import {
   useThemePreferences,
@@ -753,6 +754,7 @@ export default function App() {
     handleSessionExpired,
     sessionGeneration,
   );
+  const mascotSetup = useMascotSetup(username, mascotSettings);
   const personalityLabel =
     mascotSettings.selectedPersonality &&
     personalityTuning(
@@ -1284,7 +1286,7 @@ export default function App() {
       onOverview={view === "board"}
       username={session.user.username}
       openingBlocked={Boolean(
-        busy || editor || remove || showRules || activeDrag,
+        mascotSetup.open || busy || editor || remove || showRules || activeDrag,
       )}
       speechBinding={
         mascotAppearance.readAloud &&
@@ -1348,6 +1350,13 @@ export default function App() {
                     : undefined
                 }
               />
+              {mascotSetup.open && (
+                <MascotSetup
+                  appearance={mascotAppearance}
+                  onDismiss={mascotSetup.dismiss}
+                  onConfigure={() => openSettingsSection("llm-providers", "text")}
+                />
+              )}
               {personalityLabel && (
                 <Badge
                   variant="secondary"

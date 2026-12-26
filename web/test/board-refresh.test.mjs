@@ -251,3 +251,125 @@ test("资源用量读取失败可重试，刷新时会话失效通知应用退�
   );
   assert.equal(onUnauthorized.mock.callCount(), 1);
 });
+
+test("定时聊天和多云日记只在提交时提醒缺少模型，保留表单且不写入", async (t) => {
+  const render = await mount(t, "/src/ScheduledTaskEditor.tsx");
+  const { toast } = await vite.ssrLoadModule("/src/components/ui/toast.tsx");
+  const notify = t.mock.method(toast, "add", () => {});
+  const request = t.mock.method(globalThis, "fetch", async (_, { body }) =>
+    Response.json(JSON.parse(body)),
+  );
+  const config = { providers: [], available: [], settings: {} };
+  const chat = { id: "daily", prompt: "列出今天的重点" };
+  const diary = { enabled: false, time: "22:00", prompt: "记下今天的事" };
+  const onSaved = t.mock.fn();
+  const submit = () =>
+    act(() =>
+      document
+        .querySelector("form")
+        .dispatchEvent(new window.Event("submit", { bubbles: true })),
+    );
+  const button = () => document.querySelector('button[type="submit"]');
+
+  for (const [index, task] of [undefined, chat, diary].entries()) {
+    await render({ key: index, task, config, onSaved, mascotName: "多云" });
+    assert.doesNotMatch(document.body.textContent, /模型分配|去分配模型/);
+    assert.equal(notify.mock.callCount(), index);
+    assert.equal(button().disabled, false);
+    if (!task) assert.ok(button().hasAttribute("formNoValidate"));
+    await submit();
+    assert.equal(notify.mock.callCount(), index + 1);
+    const [notice] = notify.mock.calls[index].arguments;
+    assert.match(notice.title, task === diary ? /日记/ : /定时聊天/);
+    assert.match(notice.description, /模型分配/);
+    assert.equal(
+      document.querySelector("textarea").defaultValue,
+      task?.prompt ?? "",
+    );
+  }
+  assert.equal(request.mock.callCount(), 0);
+  assert.equal(onSaved.mock.callCount(), 0);
+
+  const provider = { id: "demo", name: "示例", models: [{ id: "text" }] };
+  await render({
+    key: 2,
+    task: diary,
+    config: {
+      providers: [provider],
+      available: [provider],
+      settings: { providerId: provider.id, model: "text" },
+    },
+    onSaved,
+    mascotName: "多云",
+  });
+  await submit();
+  assert.equal(notify.mock.callCount(), 3);
+  assert.equal(request.mock.callCount(), 1);
+  assert.equal(onSaved.mock.calls[0].arguments[0].prompt, diary.prompt);
+});
+
+test("缺少模型时打开主动关心会提示并回弹，已开启的仍可关闭", async (t) => {
+  const render = await mount(t, "/src/MascotExtensions.tsx");
+  const { toast } = await vite.ssrLoadModule("/src/components/ui/toast.tsx");
+  const notify = t.mock.method(toast, "add", () => {});
+  const save = t.mock.fn();
+  const show = (careEnabled, smallTalkReady) =>
+    render({
+      matches: { memory: false, care: true },
+      config: {
+        settings: { personality: "easygoing", careEnabled },
+        providers: [],
+        smallTalkReady,
+        save,
+      },
+    });
+  window.PointerEvent = window.Event;
+  const control = () => document.querySelector('[aria-label="允许主动关心"]');
+  function toggle(next) {
+    document.querySelector('input[type="checkbox"]').checked = next;
+    return act(() => control().click());
+  }
+  await show(false, false);
+  assert.doesNotMatch(document.body.textContent, /模型分配/);
+  await act(() =>
+    document.querySelector('[aria-label="扩展详情：主动关心"]').click(),
+  );
+  assert.doesNotMatch(
+    document.querySelector('[role="dialog"]').textContent,
+    /模型分配/,
+  );
+  await act(() => document.querySelector('[aria-label="关闭弹窗"]').click());
+  assert.equal(notify.mock.callCount(), 0);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  await toggle(true);
+  const [notice] = notify.mock.calls[0].arguments;
+  assert.match(notice.title, /没有.*模型/);
+  assert.match(notice.description, /模型分配/);
+  assert.equal(control().getAttribute("aria-checked"), "true");
+  await act(async () => t.mock.timers.tick(500));
+  assert.equal(control().getAttribute("aria-checked"), "false");
+  assert.equal(save.mock.callCount(), 0);
+
+  await show(true, false);
+  await toggle(false);
+  await show(false, true);
+  await toggle(true);
+  assert.equal(notify.mock.callCount(), 1);
+  assert.deepEqual(
+    save.mock.calls.map((call) => call.arguments),
+    [
+      [{ careEnabled: false }, "care"],
+      [{ careEnabled: true }, "care"],
+    ],
+  );
+});
+
+test("关闭戒烟劝告时不显示引导正文，保留设置和收藏夹", async (t) => {
+  const render = await mount(t, "/src/QuitAdviceCard.tsx");
+  const onOpenSettings = t.mock.fn();
+  await render({ aiEnabled: false, favorites: [], onOpenSettings });
+  assert.match(document.body.textContent, /清醒提醒.*收藏夹/);
+  assert.equal(document.querySelectorAll(".quit-advice-text").length, 0);
+  await clickButton("劝告设置");
+  assert.equal(onOpenSettings.mock.callCount(), 1);
+});
