@@ -395,6 +395,7 @@ export async function fetchAiModels(
         400,
         `模型列表接口返回错误（HTTP ${status}）${detail}`,
         "ai_failed",
+        { upstreamStatus: status, reason: "http_error" },
       );
     }
 
@@ -558,15 +559,29 @@ async function fetchAnthropicOutputLimit(
       502,
       `无法读取 Claude 模型的输出上限（HTTP ${response.status}）`,
       "ai_failed",
+      { upstreamStatus: response.status, reason: "model_limit_http_error" },
     );
   }
-  const data = (await response.json().catch(() => null)) as {
+  const missingLimit = "供应商未提供 Claude 模型的输出上限";
+  const data = (await response.json().catch((cause) => {
+    throw new HttpError(502, missingLimit, "ai_failed", {
+      upstreamStatus: response.status,
+      reason:
+        cause instanceof SyntaxError
+          ? "model_limit_invalid_json"
+          : "model_limit_read_failed",
+      cause,
+    });
+  })) as {
     max_tokens?: unknown;
     max_output_tokens?: unknown;
   } | null;
   const limit = positiveTokenLimit(data?.max_tokens, data?.max_output_tokens);
   if (limit === undefined)
-    throw new HttpError(502, "供应商未提供 Claude 模型的输出上限", "ai_failed");
+    throw new HttpError(502, missingLimit, "ai_failed", {
+      upstreamStatus: response.status,
+      reason: "missing_model_limit",
+    });
   return limit;
 }
 
@@ -675,6 +690,7 @@ export async function requestLlmText(
         ? "模型请求超时，请稍后重试"
         : "无法连接模型接口，请检查模型 API 地址",
       "ai_failed",
+      { reason: timeout.aborted ? "timeout" : "request_failed", cause: error },
     );
   }
 
@@ -684,12 +700,19 @@ export async function requestLlmText(
       400,
       `模型接口返回错误（HTTP ${response.status}）`,
       "ai_failed",
+      { upstreamStatus: response.status, reason: "http_error" },
     );
   }
 
   let reply = "";
   try {
-    const data = (await response.json().catch(() => null)) as {
+    const data = (await response.json().catch((cause) => {
+      throw new HttpError(400, "模型未返回有效文本", "ai_empty", {
+        upstreamStatus: response.status,
+        reason: cause instanceof SyntaxError ? "invalid_json" : "read_failed",
+        cause,
+      });
+    })) as {
       content?: unknown;
       choices?: Array<{ message?: { content?: unknown } }>;
     } | null;
@@ -705,9 +728,17 @@ export async function requestLlmText(
     if (clientSignal?.aborted)
       throw new HttpError(499, "已停止生成", "cancelled");
     if (timeout.aborted)
-      throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
+      throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed", {
+        upstreamStatus: response.status,
+        reason: "timeout",
+        cause: timeout.reason,
+      });
   }
-  if (!reply) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+  if (!reply)
+    throw new HttpError(400, "模型未返回有效文本", "ai_empty", {
+      upstreamStatus: response.status,
+      reason: "empty_reply",
+    });
   return reply;
 }
 

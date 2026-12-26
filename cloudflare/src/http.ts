@@ -43,9 +43,15 @@ export function positiveId(value: string, label: string) {
 }
 
 export function httpErrorFields(error: unknown) {
-  return error instanceof HttpError
-    ? { errorCode: error.code, upstreamStatus: error.upstreamStatus }
-    : errorFields(error);
+  if (!(error instanceof HttpError)) return errorFields(error);
+  const { code, upstreamStatus, upstreamCode, reason, cause } = error;
+  return {
+    errorCode: code,
+    ...(upstreamStatus !== undefined && { upstreamStatus }),
+    ...(upstreamCode !== undefined && { upstreamCode }),
+    ...(reason && { reason }),
+    ...(cause !== undefined && errorFields(cause)),
+  };
 }
 
 export function apiError(

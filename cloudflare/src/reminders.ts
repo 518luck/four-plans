@@ -154,27 +154,45 @@ async function sendFeishuNotification(
       400,
       `飞书服务响应错误 (HTTP ${res.status}): ${errText}`,
       "webhook_failed",
-      res.status,
+      { upstreamStatus: res.status, reason: "http_error" },
     );
   }
-  const resData = (await res.json().catch(() => null)) as {
-    code?: number;
-    StatusCode?: number;
+  const missingReceipt = "未收到飞书的成功回执，请检查 Webhook 地址";
+  const resData = (await res.json().catch((cause) => {
+    throw new HttpError(400, missingReceipt, "webhook_failed", {
+      upstreamStatus: res.status,
+      reason: cause instanceof SyntaxError ? "invalid_json" : "read_failed",
+      cause,
+    });
+  })) as {
+    code?: unknown;
+    StatusCode?: unknown;
     msg?: string;
   } | null;
   const codes = [resData?.code, resData?.StatusCode].filter(
     (code) => code !== undefined,
   );
   const error = codes.find((code) => code !== 0);
-  if (!codes.length || error !== undefined)
+  if (!codes.length || error !== undefined) {
+    const upstreamCode =
+      typeof error === "number" && Number.isSafeInteger(error)
+        ? error
+        : undefined;
     throw new HttpError(
       400,
-      error
-        ? `飞书推送失败 (${error}): ${resData?.msg || ""}`
-        : "未收到飞书的成功回执，请检查 Webhook 地址",
+      error ? `飞书推送失败 (${error}): ${resData?.msg || ""}` : missingReceipt,
       "webhook_failed",
-      res.status,
+      {
+        upstreamStatus: res.status,
+        upstreamCode,
+        reason: !codes.length
+          ? "missing_receipt"
+          : upstreamCode === undefined
+            ? "invalid_receipt"
+            : "rejected",
+      },
     );
+  }
 }
 
 export function pendingReminderAt(task: Task, today: string) {

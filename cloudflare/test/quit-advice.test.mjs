@@ -749,7 +749,11 @@ test("quit advice binds configured providers and models, reports errors and keep
   const requests = [];
   let upstreamStatus = 200;
   const reply = "先停下来， 喝杯水再决定。";
+  const errors = [];
   const f = await fixture(t, {
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") errors.push(message);
+    },
     outboundService: async (request) => {
       requests.push({
         url: request.url,
@@ -896,7 +900,14 @@ test("quit advice binds configured providers and models, reports errors and keep
   assert.match(messages.body.messages[0].content, /上一条劝告/);
 
   upstreamStatus = 500;
-  assert.equal((await json(f, "POST", advicePath, {}, 400)).code, "ai_failed");
+  assert.deepEqual(await json(f, "POST", advicePath, {}, 400), {
+    code: "ai_failed",
+    error: "模型接口返回错误（HTTP 500）",
+  });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /event\W+quit\.advice_failed/);
+  assert.match(errors[0], /upstreamStatus\W+500\b/);
+  assert.doesNotMatch(errors[0], /upstream error|先停下来/);
   assert.equal(
     (await json(f, "POST", `${settingsPath}/test`, {}, 400)).code,
     "ai_failed",

@@ -15,7 +15,12 @@
 
 ## 应用日志
 
-前端和 Worker 统一使用[共享日志入口](../shared/logger.ts)，业务代码避免直接调用 `console`。每次传入一个对象，`event` 用稳定的「模块.事件」名称，按需附带任务或请求编号、状态码等字段。用 `errorFields(error)` 提取异常类型和代码位置。不要记录异常原文、完整 URL、请求和响应正文、密钥或用户内容。见[应用日志说明](subsystems/README.md#应用日志)。
+前端和 Worker 统一使用[共享日志入口](../shared/logger.ts)。每条日志传入一个对象，用稳定的 `event` 表示「模块.事件」，附带定位这次操作所需的任务编号、日期或请求编号。见[应用日志说明](subsystems/README.md#应用日志)。
+
+- **保留原因。** 用户提示和业务错误码可以复用。包装底层异常时用 `cause` 保留原异常。在能判断原因的地方保留上游 HTTP 状态、经校验的服务错误码或具体失败原因。不要从提示文案反推原因。
+- **只记一次。** 在决定如何处理这次失败的地方记录。原样向上抛出时无需逐层重复记录。用 `errorFields(error)` 提取异常类型和代码位置，Worker 的 `HttpError` 用 [httpErrorFields](../cloudflare/src/http.ts) 提取诊断字段。
+- **保护私密数据。** `reason` 使用代码中定义的固定值。不要直接输出整个异常、未审查的异常消息、完整 URL、请求或响应正文、密钥及用户内容。
+- **验证可区分性。** 用两种返回相同业务码的故障验证日志能区分原因，检查每次失败的日志条数、私密内容未被记录和客户端响应。参考[日记](../cloudflare/test/diary-schedule.test.mjs)和[提醒](../cloudflare/test/reminder-dates.test.mjs)测试。
 
 ## 测试
 

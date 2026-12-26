@@ -78,27 +78,39 @@ async function diaryFixture(
   };
 }
 
-test("定时日记生成失败只记录一次日期和错误码，不输出模型回执", async (t) => {
-  const warnings = [];
-  const { f, configure, set, tick, requests } = await diaryFixture(
-    t,
-    () => new Response("private-response", { status: 503 }),
-    ({ level, message }) => {
-      if (level === "warn") warnings.push(message);
-    },
-  );
-  await f.setup();
-  await configure();
-  await set(true, "08:00");
-  await tick();
-  await tick();
-  assert.equal(requests.length, 1);
-  assert.equal(warnings.length, 1);
-  assert.match(warnings[0], /event\W+diary\.generation_failed/);
-  assert.match(warnings[0], /date\W+2026-10-13/);
-  assert.match(warnings[0], /errorCode\W+ai_failed/);
-  assert.doesNotMatch(warnings[0], /private-response|fixture/);
-});
+for (const [status, body, code, reason] of [
+  [401, "private-response", "ai_failed", "http_error"],
+  [429, "private-response", "ai_failed", "http_error"],
+  [503, "private-response", "ai_failed", "http_error"],
+  [200, "private-response", "ai_empty", "invalid_json"],
+  [200, "{}", "ai_empty", "empty_reply"],
+]) {
+  test(`定时日记失败只告警一次并保留原因，HTTP ${status} ${reason}`, async (t) => {
+    const warnings = [];
+    const { f, configure, set, tick, requests } = await diaryFixture(
+      t,
+      () => new Response(body, { status }),
+      ({ level, message }) => {
+        if (level === "warn") warnings.push(message);
+      },
+    );
+    await f.setup();
+    await configure();
+    await set(true, "08:00");
+    await tick();
+    await tick();
+    assert.equal(requests.length, 1);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /event\W+diary\.generation_failed/);
+    assert.match(warnings[0], /date\W+2026-10-13/);
+    assert.match(warnings[0], new RegExp("errorCode\\W+" + code));
+    assert.match(warnings[0], new RegExp("upstreamStatus\\W+" + status));
+    assert.match(warnings[0], new RegExp("reason\\W+" + reason));
+    if (reason === "invalid_json")
+      assert.match(warnings[0], /errorType\W+SyntaxError/);
+    assert.doesNotMatch(warnings[0], /private-response|fixture|chat\.test/);
+  });
+}
 
 test("the draft migration preserves existing entries, their versions and intentional blanks", async (t) => {
   const f = await fixture(t, {}, 35);

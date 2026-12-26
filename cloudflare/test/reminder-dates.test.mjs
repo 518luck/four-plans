@@ -294,6 +294,37 @@ test("飞书提醒失败只记录一次任务编号和错误码，省略正文�
   assert.doesNotMatch(errors[0], /private-|webhook\.test/);
 });
 
+test("飞书返回 HTTP 200 时日志区分解析失败、缺少回执和明确拒绝", async (t) => {
+  const replies = [
+    new Response("<html>private-body</html>"),
+    Response.json({ msg: "private-message" }),
+    Response.json({ code: 0, StatusCode: 1, msg: "private-rejection" }),
+    Response.json({ code: "private-code" }),
+  ];
+  const errors = [];
+  const f = await reminders(
+    t,
+    (count) => replies[count - 1],
+    ({ level, message }) => {
+      if (level === "error") errors.push(message);
+    },
+  );
+  await f.create({ title: "private-title" });
+  for (const i of replies.keys()) {
+    await f.trigger();
+    assert.equal(errors.length, i + 1);
+    assert.match(errors[i], /event\W+reminder\.send_failed/);
+    assert.match(errors[i], /upstreamStatus\W+200\b/);
+    assert.doesNotMatch(errors[i], /private-|webhook\.test/);
+  }
+  assert.match(errors[0], /reason\W+invalid_json/);
+  assert.match(errors[0], /errorType\W+SyntaxError/);
+  assert.match(errors[1], /reason\W+missing_receipt/);
+  assert.match(errors[2], /reason\W+rejected/);
+  assert.match(errors[2], /upstreamCode\W+1\b/);
+  assert.match(errors[3], /reason\W+invalid_receipt/);
+});
+
 test("飞书没有确认成功时，测试发送报错，定时提醒保留重试机会", async (t) => {
   const replies = [
     new Response("<html>请登录</html>"),

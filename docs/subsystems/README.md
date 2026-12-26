@@ -33,7 +33,9 @@
 
 前端和 Worker 共用 [logger](../../shared/logger.ts) 导出的 `loglevel` 实例。浏览器日志留在本地控制台，Worker 沿用 [Cloudflare 日志采集](../../cloudflare/wrangler.jsonc)。
 
-[API 异常处理](../../cloudflare/src/http.ts)用 `api.unexpected_error` 记录意外异常。HTTP 请求附带方法和路由模板，[后台聊天](../../cloudflare/src/chatSessions/business.ts)附带 `sessionId` 和 `requestId`。预期的 `HttpError` 沿用原有响应。排查飞书提醒时按 `reminder.send_failed` 和 `taskId` 查找失败记录。`errorCode` 是应用错误码，`upstreamStatus` 是第三方服务返回的 HTTP 状态码。见[路由测试](../../cloudflare/test/routes.test.mjs)、[后台聊天测试](../../cloudflare/test/chat-runs.test.mjs)和[提醒测试](../../cloudflare/test/reminder-dates.test.mjs)。
+[API 异常处理](../../cloudflare/src/http.ts)用 `api.unexpected_error` 记录意外异常。HTTP 请求附带方法和路由模板，[后台聊天](../../cloudflare/src/chatSessions/business.ts)附带 `sessionId` 和 `requestId`。预期的 `HttpError` 沿用原有响应。见[路由测试](../../cloudflare/test/routes.test.mjs)和[后台聊天测试](../../cloudflare/test/chat-runs.test.mjs)。
+
+排查[日记生成](scheduled-tasks.md#多云日记)、[提醒发送](reminders.md#两种发送结果)或[戒烟劝告](../../cloudflare/test/quit-advice.test.mjs)时，先按事件和发生时间查找，再看 `reason`（失败原因）、`upstreamStatus`（上游 HTTP 状态）和 `upstreamCode`（上游业务码）。`errorCode` 是应用错误码。包装底层异常时，[HttpError](../../cloudflare/src/domain.ts) 用 `cause` 保留原异常，日志只提取其类型和可识别的代码位置。
 
 ## 按需加载
 

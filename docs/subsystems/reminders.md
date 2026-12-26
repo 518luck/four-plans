@@ -17,6 +17,8 @@
 - **计划提醒**发送前通过条件更新[领取任务](../../cloudflare/migrations/0050_reminder_claim.sql)，同一任务只有领取成功的执行者发送。发送失败释放领取，执行中断超过五分钟可重新领取。成功后检查日期、时间、提前量及任务状态是否仍匹配，再写入 `reminded_at`。请求期间改期的提醒不会被旧回执标记为已发送。失败会记录错误，仍在扫描范围内的任务下次可以重试。
 - **戒烟回访**由 [sendDueQuitFollowups](../../cloudflare/src/quitCoach.ts) 先标记已领取的到期记录，再发送通用提示。成功后另记发送时间，失败也不会再次领取。用户是否已反馈由回访记录决定。
 
+排查计划提醒时按 `reminder.send_failed` 和 `taskId` 查找记录。若 `upstreamStatus` 为 200，检查 `reason`。非 JSON 回执为 `invalid_json`，缺少状态码为 `missing_receipt`，状态码类型或数值不合法为 `invalid_receipt`，明确拒绝为 `rejected` 并附带飞书的数字错误码 `upstreamCode`。日志不包含 Webhook 地址、提醒正文或回执原文。
+
 ## 验证
 
 按[分级测试](../code-standards.md#分级测试)选择受影响的场景。使用模拟出站请求的[提醒日期测试](../../cloudflare/test/reminder-dates.test.mjs)验证跨午夜、改期和过期行为，用[回访测试](../../cloudflare/test/quit-coach.test.mjs)验证独立开关、并发领取和失败处理。

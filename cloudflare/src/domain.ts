@@ -23,13 +23,24 @@ import type {
 } from "../../shared/contracts";
 export type Row = Record<string, unknown>;
 export class HttpError extends Error {
+  readonly upstreamStatus?: number;
+  readonly upstreamCode?: number;
+  readonly reason?: string;
+
   constructor(
     public status: number,
     message: string,
     public code = "invalid",
-    public upstreamStatus?: number,
+    options: ErrorOptions & {
+      upstreamStatus?: number;
+      upstreamCode?: number;
+      reason?: string;
+    } = {},
   ) {
-    super(message);
+    super(message, options);
+    this.upstreamStatus = options.upstreamStatus;
+    this.upstreamCode = options.upstreamCode;
+    this.reason = options.reason;
   }
 }
 export const bad = (message: string): never => {

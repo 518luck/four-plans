@@ -8,6 +8,7 @@ import { chatTextTokens } from "./agent/context";
 import { loadMascotSettings } from "./assistant";
 import { chatModelLimits } from "./chatModel";
 import { HttpError } from "./domain";
+import { httpErrorFields } from "./http";
 import { requestLlmText, requireLlmProvider } from "./llm";
 
 type DB = Pick<D1Database, "prepare">;
@@ -184,7 +185,7 @@ export async function writeMascotDiary(db: DB, task: MascotDiarySchedule) {
     logger.warn({
       event: "diary.generation_failed",
       date,
-      errorCode: error.code,
+      ...httpErrorFields(error),
     });
   }
   if (content)

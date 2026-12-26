@@ -56,7 +56,7 @@ async function download(url: string) {
       502,
       "证据来源 HTTP " + response.status,
       "health_source_failed",
-      response.status,
+      { upstreamStatus: response.status },
     );
   return response;
 }
