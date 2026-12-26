@@ -628,28 +628,64 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
   assert.match(render("旅行").toString(), /主动关心/);
   assert.match(render("海边").toString(), /长期记忆/);
   assert.match(render("Rule").toString(), /没有匹配的结果/);
-  function renderExtensions(search = "") {
+  function renderExtensions(search = "", toolCatalog = catalog) {
     return parseHTML(
       renderToStaticMarkup(
         createElement(Tools, {
           section: "extensions",
           visible: true,
           search,
-          catalog,
+          catalog: toolCatalog,
+          reminders: {
+            settings: {
+              enabled: false,
+              quitFollowupEnabled: true,
+              defaultAdvance: 5,
+              webhookUrl: "https://example.org/hook",
+              webhookSecret: "private-secret",
+            },
+          },
           config: { ...config, available: [] },
         }),
       ),
     ).document;
   }
   const extensions = renderExtensions();
-  for (const search of ["戒烟", "清醒提醒", "测试生成", "帮我缓一缓"]) {
+  const titles = (result, selector) =>
+    Array.from(result.querySelectorAll(selector), (el) => el.textContent);
+  assert.deepEqual(titles(extensions, "h2"), ["系统扩展", "用户扩展"]);
+  assert.deepEqual(titles(extensions, '[aria-label="用户扩展"] h3'), [
+    "飞书机器人提醒",
+  ]);
+  assert.match(extensions.toString(), /仅戒烟回访/);
+  assert.doesNotMatch(extensions.toString(), /example.org|private-secret/);
+  assert.deepEqual(titles(renderExtensions("戒烟"), "h3"), [
+    "AI 戒烟劝告",
+    "飞书机器人提醒",
+  ]);
+  for (const search of ["清醒提醒", "测试生成", "帮我缓一缓"]) {
     const result = renderExtensions(search);
-    assert.deepEqual(
-      Array.from(result.querySelectorAll("h2"), (el) => el.textContent),
-      ["AI 戒烟劝告"],
+    assert.deepEqual(titles(result, "h2"), ["系统扩展"]);
+    assert.deepEqual(titles(result, "h3"), ["AI 戒烟劝告"]);
+    assert.doesNotMatch(result.toString(), /没有匹配的结果/);
+  }
+  for (const search of ["用户扩展", "飞书提醒", " WebHook ", "戒烟回访"]) {
+    const result = renderExtensions(search);
+    assert.deepEqual(titles(result, "h2"), ["用户扩展"]);
+    assert.ok(
+      result.querySelector(
+        'button[aria-label="扩展详情：飞书机器人提醒"][aria-haspopup="dialog"]',
+      ),
     );
     assert.doesNotMatch(result.toString(), /没有匹配的结果/);
   }
+  assert.deepEqual(
+    titles(
+      renderExtensions("飞书", { items: null, loadError: "工具读取失败" }),
+      "h3",
+    ),
+    ["飞书机器人提醒"],
+  );
   const adviceSwitch = '[role="switch"][aria-label="启用 AI 戒烟劝告"]';
   assert.ok(extensions.querySelector(adviceSwitch));
   assert.equal(
@@ -667,6 +703,7 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
     "Observability",
     "Context Management",
     "Prompt",
+    "Webhook",
   ]);
   const card = Array.from(extensions.querySelectorAll("li")).find((el) =>
     el.textContent.includes("tool_summary"),

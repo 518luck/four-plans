@@ -145,11 +145,6 @@
   padding-bottom: 2px;
 }
 
-.settings-section .reminder-settings-section > .settings-row {
-  padding: 10px 0 14px;
-  border-bottom: 0;
-}
-
 /* 表单字段：直接落在背景上，限制舒适的桌面最大宽度，无任何嵌套方框 */
 .settings-section .settings-field-group {
   display: flex;
@@ -197,21 +192,6 @@
   font-size: 12px;
   padding: 8px 14px;
   border-radius: var(--theme-radius-md, 7px);
-}
-.reminder-test-status {
-  font-size: 11px;
-  line-height: 1.4;
-  margin-top: 6px;
-  padding: 6px 10px;
-  border-radius: var(--theme-radius-sm, 6px);
-}
-.reminder-test-status.success {
-  background: rgba(16, 185, 129, 0.1);
-  color: #10b981;
-}
-.reminder-test-status.error {
-  background: rgba(239, 68, 68, 0.1);
-  color: #ef4444;
 }
 
 /* Both panels size the same row, including while the defaults load. */

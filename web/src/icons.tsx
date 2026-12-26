@@ -4,7 +4,6 @@ import type { IconHandle } from "@animateicons/react";
 import { ActivityIcon } from "@animateicons/react/lucide/activity-icon";
 import { ArchiveIcon } from "@animateicons/react/lucide/archive-icon";
 import { ArrowRightIcon } from "@animateicons/react/lucide/arrow-right-icon";
-import { BellIcon } from "@animateicons/react/lucide/bell-icon";
 import { BookOpenIcon } from "@animateicons/react/lucide/book-open-icon";
 import { BotIcon } from "@animateicons/react/lucide/bot-icon";
 import { BrainIcon } from "@animateicons/react/lucide/brain-icon";
@@ -119,7 +118,6 @@ export const ArrowDownToLine = animatedIcon(
   Static.ArrowDownToLine,
 );
 export const ArrowRight = animatedIcon(ArrowRightIcon, Static.ArrowRight);
-export const Bell = animatedIcon(BellIcon, Static.Bell);
 export const BookOpen = animatedIcon(BookOpenIcon, Static.BookOpen);
 export const Bot = animatedIcon(BotIcon, Static.Bot);
 export const Brain = animatedIcon(BrainIcon, Static.Brain);

@@ -1,8 +1,10 @@
 # 飞书提醒与戒烟回访
 
-[ReminderSettingsPanel](../../web/src/ReminderSettingsPanel.tsx) 从看板数据读取提醒设置，通过[提醒接口](../../cloudflare/src/routes/reminders.ts) `PUT /api/settings/reminder` 保存到 D1 的 `settings`。计划提醒和[戒烟回访](quit.md)共用 Webhook，各有自己的开关。面板的测试按钮会向目标地址实际发送消息。
+在「AI 聊天 → 更多 → 扩展与自动化 → 扩展」的「用户扩展」下点[飞书机器人提醒](../../web/src/FeishuReminderExtension.tsx)，打开设置弹窗。计划提醒和[戒烟回访](quit.md)各有自己的开关，共用 Webhook 地址和可选的签名密钥。点击「发送测试消息」会向当前填写的地址实际发送消息。
 
-看板刷新后，面板只保留本地改过的字段，其余字段采用最新设置。保存成功后清空本地改动。只有地址和密钥都与测试时一致，面板才显示该次测试结果。见[看板刷新测试](../../web/test/board-refresh.test.mjs)。
+卡片按已保存的设置显示「未配置」「已停用」「仅计划提醒」「仅戒烟回访」或「全部启用」。[提醒表单](../../web/src/ReminderSettingsPanel.tsx)从看板数据读取设置，通过[提醒接口](../../cloudflare/src/routes/reminders.ts) `PUT /api/settings/reminder` 保存到 D1 的 `settings`。保存成功后更新[看板状态](../../web/src/boardUpdates.ts)并关闭弹窗。
+
+看板刷新后，表单只保留本地改过的字段，其余字段采用最新设置。只有地址和密钥都与测试时一致，表单才显示该次测试结果。见[看板刷新测试](../../web/test/board-refresh.test.mjs)。
 
 ## 计划提醒
 
@@ -22,5 +24,7 @@
 [戒烟回访](../../cloudflare/src/quitCoach.ts)失败时按 `quit.followup_failed` 和 `episodeId` 查找记录。`stage` 为 `send` 表示发送失败，为 `mark_sent` 表示已发送但未能写入发送时间。
 
 ## 验证
+
+在桌面和手机上搜索「飞书」或「Webhook」，核对[扩展列表](../../web/test/chat-catalog.test.mjs)只显示匹配的用户扩展。分别开启计划提醒和戒烟回访，保存后重新打开，核对两个开关和卡片状态。更改默认提前量后，新建计划应采用新值，已有提醒应保留原值。
 
 按[分级测试](../code-standards.md#分级测试)选择受影响的场景。使用模拟出站请求的[提醒日期测试](../../cloudflare/test/reminder-dates.test.mjs)验证跨午夜、改期和过期行为，用[回访测试](../../cloudflare/test/quit-coach.test.mjs)验证独立开关、并发领取和失败处理。

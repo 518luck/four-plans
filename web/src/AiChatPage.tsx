@@ -146,6 +146,7 @@ import type { ChatProgress as RunProgress } from "../../shared/chatRuns";
 import { useChatRuns } from "./useChatRuns";
 import { mergeChatSessions, useChatHistory } from "./useChatHistory";
 import { useChatReply } from "./useChatReply";
+import type { ReminderExtensionState } from "./FeishuReminderExtension";
 import type { MascotSettingsState } from "./useMascotSettings";
 import "./ai-chat.css";
 
@@ -439,6 +440,7 @@ export default function AiChatPage({
   workspaceChat,
   username,
   config,
+  reminders,
   mascotName,
   mascotSkin,
   assistantSettings,
@@ -454,6 +456,7 @@ export default function AiChatPage({
   workspaceChat: ReactNode;
   username: string;
   config: MascotSettingsState;
+  reminders: ReminderExtensionState;
   mascotName: string;
   mascotSkin: BoopFaceSkin | null;
   assistantSettings: (
@@ -2075,6 +2078,7 @@ export default function AiChatPage({
                 activeModel={models}
                 visible={section === "more"}
                 tab={moreTab}
+                reminders={reminders}
                 onTabChange={setMoreTab}
                 config={config}
                 mascotName={mascotName}

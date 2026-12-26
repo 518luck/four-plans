@@ -41,6 +41,7 @@ import McpConfigPanel from "./McpConfigPanel";
 import ScheduledTasksPanel, {
   type ScheduleNavigation,
 } from "./ScheduledTasksPanel";
+import type { ReminderExtensionState } from "./FeishuReminderExtension";
 import type { MascotSettingsState } from "./useMascotSettings";
 
 const automationTabs = [
@@ -81,6 +82,7 @@ export default function ChatMorePanel({
   tab,
   onTabChange,
   config,
+  reminders,
   mascotName,
   schedule,
   selectedRoleId,
@@ -91,6 +93,7 @@ export default function ChatMorePanel({
   tab: ChatMoreTab;
   onTabChange: (tab: ChatMoreTab) => void;
   config: MascotSettingsState;
+  reminders: ReminderExtensionState;
   mascotName: string;
   schedule: ScheduleNavigation;
   selectedRoleId?: string;
@@ -173,6 +176,7 @@ export default function ChatMorePanel({
         <AiChatToolsPanel
           activeModel={activeModel}
           section={section}
+          reminders={reminders}
           catalog={catalog}
           visible={visible && tab === section}
           search={searches[section]}

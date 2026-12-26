@@ -1471,6 +1471,16 @@ export default function App() {
                 mascotSkin={mascotAppearance.skins[theme]}
                 destination={chatDestination}
                 onDestinationOpened={() => setChatDestination(null)}
+                reminders={{
+                  settings: board?.reminderSettings,
+                  loading: sync === "loading",
+                  onRetry: loadBoard,
+                  onSaved: (settings) => {
+                    boardUpdates.current.setReminderSettings(settings);
+                    displayBoard();
+                    notify("飞书提醒设置已保存");
+                  },
+                }}
                 onReloadBoard={() => void loadBoard()}
                 onBoardView={applyBoardView}
                 assistantSettings={(voiceProviderId, onManageRoles) => (
@@ -1709,14 +1719,7 @@ export default function App() {
                   onChangeAutoRipple={setAutoRipple}
                   sidebarWidget={sidebarWidget}
                   onChangeSidebarWidget={changeSidebarWidget}
-                  reminderSettings={board?.reminderSettings}
-                  loadingBoard={sync === "loading"}
-                  onReloadBoard={() => void loadBoard()}
-                  onReminderSaved={(newSettings) => {
-                    boardUpdates.current.setReminderSettings(newSettings);
-                    displayBoard();
-                  }}
-                  onNotify={(msg, isError) => notify(msg, isError)}
+                  onNotify={notify}
                   onUnauthorized={handleSessionExpired}
                 />
               </DeferredSection>

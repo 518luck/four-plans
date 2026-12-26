@@ -5,18 +5,16 @@ import { Label } from "@/components/ui/label";
 import SelectField from "./SelectField";
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { ApiError, request, type ReminderSettings } from "./api";
+import { ApiError, request } from "./api";
 import {
   Activity,
   ArrowDownToLine,
-  Bell,
   Cpu,
   SlidersHorizontal,
   UserRound,
 } from "./icons";
 import type { AccountUser } from "../../shared/contracts";
 import AccountProfilePanel from "./AccountProfilePanel";
-import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
 import DefaultModelPanel from "./DefaultModelPanel";
 import {
@@ -43,10 +41,6 @@ interface Props {
   onChangeAutoRipple: (checked: boolean) => void;
   sidebarWidget: SidebarWidgetId;
   onChangeSidebarWidget: (widget: SidebarWidgetId) => void;
-  reminderSettings?: ReminderSettings | null;
-  loadingBoard: boolean;
-  onReloadBoard: () => void;
-  onReminderSaved: (settings: ReminderSettings) => void;
   onNotify: (msg: string, error?: boolean) => void;
   onUnauthorized: () => void;
 }
@@ -55,7 +49,6 @@ const SECTIONS = [
   { id: "profile", label: "个人资料", icon: UserRound },
   { id: "appearance", label: "外观与体验", icon: SlidersHorizontal },
   { id: "llm-providers", label: "模型供应商", icon: Cpu },
-  { id: "reminders", label: "飞书提醒", icon: Bell },
   { id: "resources", label: "资源用量", icon: Activity },
 ] as const;
 
@@ -78,10 +71,6 @@ export default function SettingsPage({
   onChangeAutoRipple,
   sidebarWidget,
   onChangeSidebarWidget,
-  reminderSettings,
-  loadingBoard,
-  onReloadBoard,
-  onReminderSaved,
   onNotify,
   onUnauthorized,
 }: Props) {
@@ -288,42 +277,6 @@ export default function SettingsPage({
                     重新读取
                   </Button>
                 )}
-              </div>
-            )}
-          </section>
-
-          {/* 飞书机器人提醒 */}
-          <section
-            id="settings-sec-reminders"
-            className="settings-section"
-            aria-label="飞书机器人提醒"
-          >
-            <div className="settings-section-head">
-              <h2>飞书机器人提醒偏好</h2>
-              <p>配置自定义机器人 Webhook 地址与默认提前提醒时间。</p>
-            </div>
-            {reminderSettings ? (
-              <ReminderSettingsPanel
-                initialSettings={reminderSettings}
-                onSaved={onReminderSaved}
-                onNotify={onNotify}
-                onUnauthorized={onUnauthorized}
-              />
-            ) : (
-              <div className="settings-reminder-fallback" role="status">
-                <p>
-                  {loadingBoard
-                    ? "正在读取飞书提醒设置…"
-                    : "暂时无法读取飞书提醒设置，请重试。"}
-                </p>
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={loadingBoard}
-                  onClick={onReloadBoard}
-                >
-                  重新读取设置
-                </Button>
               </div>
             )}
           </section>

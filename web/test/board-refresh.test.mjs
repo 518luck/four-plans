@@ -12,12 +12,19 @@ before(async () => {
     root: resolve(import.meta.dirname, ".."),
     plugins: [
       {
-        name: "inline-confirm",
+        name: "inline-dialogs",
         enforce: "pre",
         load(id) {
-          // linkedom 没有弹窗所需的焦点和布局，直接渲染确认文案。
+          // linkedom 没有弹窗所需的焦点和布局，直接渲染弹窗内容。
           if (id.endsWith("/ConfirmDialog.tsx"))
             return "export default ({ title }) => title";
+          if (id.endsWith("/Modal.tsx"))
+            return `export default ({ children, onClose }) => (
+              <div role="dialog">
+                <button aria-label="关闭弹窗" onClick={onClose} />
+                {children}
+              </div>
+            )`;
         },
       },
     ],
@@ -89,8 +96,26 @@ test("持久计划删除确认只对打开时的版本有效", async (t) => {
   assert.equal(confirm(), false);
 });
 
-test("看板刷新后保留本地改动，保存飞书提醒沿用最新的其他设置", async (t) => {
-  const render = await mount(t, "/src/ReminderSettingsPanel.tsx");
+function clickButton(label) {
+  return act(() =>
+    [...document.querySelectorAll("button")]
+      .find((button) => button.textContent.includes(label))
+      .click(),
+  );
+}
+
+test("飞书提醒扩展读取失败后可以重新读取", async (t) => {
+  const render = await mount(t, "/src/FeishuReminderExtension.tsx");
+  const onRetry = t.mock.fn();
+  await render({ loading: true, onRetry });
+  assert.doesNotMatch(document.body.textContent, /重新读取/);
+  await render({ loading: false, onRetry });
+  await clickButton("重新读取");
+  assert.equal(onRetry.mock.callCount(), 1);
+});
+
+test("飞书提醒扩展关闭时丢弃草稿，保存时合并看板刷新后的设置", async (t) => {
+  const render = await mount(t, "/src/FeishuReminderExtension.tsx");
   const original = {
     enabled: false,
     quitFollowupEnabled: true,
@@ -110,22 +135,38 @@ test("看板刷新后保留本地改动，保存飞书提醒沿用最新的其�
     saved.push(JSON.parse(body));
     return Response.json(saved.at(-1));
   });
-  const show = (initialSettings) =>
-    render({ initialSettings, onSaved() {}, onNotify() {} });
-  await show(original);
-  // linkedom 没有原生点击复选框时的自动切换。
+  const onSaved = t.mock.fn();
+  const show = (settings) => render({ settings, loading: false, onSaved });
+  const open = () =>
+    act(() => document.querySelector('button[aria-haspopup="dialog"]').click());
+  const dialog = () => document.querySelector('[role="dialog"]');
+  const switches = () =>
+    Array.from(dialog().querySelectorAll('[role="switch"]'), (element) =>
+      element.getAttribute("aria-checked"),
+    );
   window.PointerEvent = window.Event;
-  document.querySelector('input[type="checkbox"]').checked = true;
-  await act(() => document.querySelector('[role="switch"]').click());
-  assert.equal(
-    document.querySelector('[role="switch"]').getAttribute("aria-checked"),
-    "true",
-  );
-  await act(() =>
-    [...document.querySelectorAll("button")]
-      .find((button) => button.textContent.includes("发送测试消息"))
-      .click(),
-  );
+  function toggle(index, checked) {
+    // linkedom 没有原生点击复选框时的自动切换。
+    const input = dialog().querySelectorAll('input[type="checkbox"]')[index];
+    input.checked = checked;
+    const control = dialog().querySelectorAll('[role="switch"]')[index];
+    return act(() => control.click());
+  }
+  await show(original);
+  assert.equal(dialog(), null);
+  await open();
+  assert.deepEqual(switches(), ["false", "true"]);
+  await toggle(1, false);
+  assert.deepEqual(switches(), ["false", "false"]);
+  assert.equal(dialog().querySelector('input[type="url"]'), null);
+  await act(() => document.querySelector('[aria-label="关闭弹窗"]').click());
+  assert.equal(dialog(), null);
+  assert.deepEqual(saved, []);
+  await open();
+  assert.deepEqual(switches(), ["false", "true"]);
+  await toggle(0, true);
+  assert.deepEqual(switches(), ["true", "true"]);
+  await clickButton("发送测试消息");
   assert.match(document.body.textContent, /测试通过/);
   await show(updated);
   assert.equal(
@@ -139,6 +180,17 @@ test("看板刷新后保留本地改动，保存飞书提醒沿用最新的其�
       .dispatchEvent(new window.Event("submit", { bubbles: true })),
   );
   assert.deepEqual(saved, [{ ...updated, enabled: true }]);
+  assert.equal(dialog(), null);
+  assert.equal(onSaved.mock.callCount(), 1);
+  const [settings] = onSaved.mock.calls[0].arguments;
+  assert.deepEqual(settings, saved[0]);
+  await show(settings);
+  await open();
+  assert.deepEqual(switches(), ["true", "true"]);
+  assert.equal(
+    dialog().querySelector('input[type="password"]').value,
+    updated.webhookSecret,
+  );
 });
 
 test("资源用量读取失败可重试，刷新时会话失效通知应用退出", async (t) => {

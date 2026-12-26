@@ -363,7 +363,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 从侧栏进入[更多](../../web/src/ChatMorePanel.tsx)后，保留全局快捷栏、聊天侧栏和面包屑。内容区顶部的下拉菜单只切换分组，右侧一行标签随分组更新。切换分组时，下拉箭头和四个标签的位置保持不变。「系统操作」包含工具、记忆与感知、角色和[性格](../../web/src/MascotPersonalitiesPanel.tsx)，「扩展与自动化」包含 MCP、技能、扩展和[定时任务](scheduled-tasks.md)。首次切到「系统操作」显示工具。两组分别保留上次选择的标签，切回聊天后再打开「更多」会回到离开时的标签。窄屏将搜索框移到导航下方。切换标签时下划线横向滑动，内容直接切换。开启「减少动态效果」时立即切换。输入栏和助手配置的「管理角色」直接打开「系统操作 → 角色」。[角色](../../cloudflare/src/aiChatRoles.ts) 提供身份与指令，不决定工具和技能的开关。定时聊天的每次执行都沿用普通聊天的工具循环和重复调用保护。
 
-内置工具使用[表格](../../web/src/AiChatToolsPanel.tsx)。记忆与感知、MCP、技能、扩展、角色和性格共用[卡片](../../web/src/ChatCatalogCard.tsx)，随可用宽度从三列变为两列、单列，MCP、技能列表和角色的末行卡片与上方各列等宽并靠左排列，其余列表的末行卡片均分空间。表格、卡片和定时任务列表共用技术标签。角色指令和性格口吻均为 `System Prompt`，内置工具为 `Tool`，记忆与感知分别为 `Memory`、`Context`、`AI`，服务为 `MCP`，技能和技能市场为 `Skill`。扩展按标识区分 AI 戒烟劝告 `AI`、自动生成标题 `Prompt`、上下文自动压缩 `Context Management`、重复调用保护 `Guardrail` 和工具调用摘要 `Observability`。定时任务列表显示 `Scheduler`，点击任务查看运行详情。[更多面板](../../web/src/ChatMorePanel.tsx)独立管理当前标签和各页搜索词，只渲染当前页的列表。聊天页可直接打开角色或定时任务，进入助手的角色页时按需读取每日对话。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，保存 MCP 配置时保留被筛掉的服务。
+内置工具使用[表格](../../web/src/AiChatToolsPanel.tsx)。记忆与感知、MCP、技能、扩展、角色和性格共用[卡片](../../web/src/ChatCatalogCard.tsx)，随可用宽度从三列变为两列、单列，MCP、技能列表、角色和扩展的末行卡片与上方各列等宽并靠左排列，其余列表的末行卡片均分空间。表格、卡片和定时任务列表共用技术标签。角色指令和性格口吻均为 `System Prompt`，内置工具为 `Tool`，记忆与感知分别为 `Memory`、`Context`、`AI`，服务为 `MCP`，技能和技能市场为 `Skill`。扩展按标识区分 AI 戒烟劝告 `AI`、自动生成标题 `Prompt`、上下文自动压缩 `Context Management`、重复调用保护 `Guardrail`、工具调用摘要 `Observability` 和飞书机器人提醒 `Webhook`。定时任务列表显示 `Scheduler`，点击任务查看运行详情。[更多面板](../../web/src/ChatMorePanel.tsx)独立管理当前标签和各页搜索词，只渲染当前页的列表。聊天页可直接打开角色或定时任务，进入助手的角色页时按需读取每日对话。[本地搜索](../../web/src/chatCatalog.ts)忽略首尾空格和英文大小写，匹配卡片名称和说明、工具标识或 MCP 服务的协议、地址、工具名、标题和说明。筛选只影响显示，保存 MCP 配置时保留被筛掉的服务。
 
 「更多」的[标签面板](../../web/src/ai-chat.css)在工作区右边缘显示纵向滚动条，列表与顶部导航、搜索框对齐。滚动工具列表时表头保持可见。工具按「计划总览」「戒烟」「历史」「会话附件」等分类分组，各组标题旁显示当前匹配的工具数。搜索或筛选后只显示有结果的组。窗口高度不超过 540px 时，导航和列表随页面一起滚动。
 
@@ -382,8 +382,8 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 - [更多 → 系统操作 → 记忆与感知](../../web/src/MascotMemoryPanel.tsx)分为长期记忆、感知范围和主动关心。通过 [助手设置](../../cloudflare/src/assistant.ts) 单独保存开关、频率、记忆和话题。搜索匹配卡片、来源、记忆和话题。缺少模型、性格停用主动搭话或权限不足时显示原因。计划总览工具只在工具页配置，工具目录不返回关心条目，旧条目标识也不能再更新。
   - 用户手写 `mascotMemory` 最多 1,000 个字符，可修改或清空。多云日记沿用原编辑入口。搭话来源中仅多云日记默认开启。个人日记须同时开启 `personalDiaryAccess` 和 `carePersonalDiary`，关闭前者也关闭后者。
   - 允许话题 `careTopics` 每行一个，最多 10 个，每个 1–24 个字符。设置后模型必须返回其中一个原名才能发起关心。开关和频率自动保存，文本需主动保存。
-- 「更多 → 扩展与自动化 → 扩展」展示系统自动执行的功能。扩展不注册为模型可选工具。
-  - [系统扩展卡片](../../web/src/AiChatToolsPanel.tsx)等宽等高，随可用宽度排成三列、两列或单列。末行未排满或搜索后只剩一项时，卡片仍占一列。
+- 「更多 → 扩展与自动化 → 扩展」依次显示「系统扩展」和「用户扩展」，共用搜索框。两类功能都不注册为模型可选工具。
+  - [扩展卡片](../../web/src/AiChatToolsPanel.tsx)在各自分组内等宽等高，随可用宽度排成三列、两列或单列。末行未排满或搜索后只剩一项时，卡片仍占一列。
   - [AI 戒烟劝告](../../web/src/QuitAdviceExtension.tsx)卡片使用[独立的戒烟设置接口](quit.md#戒烟劝告的模型与开关)，支持搜索、启停、测试生成和跳转到模型分配页。从戒烟页点「劝告设置」直接打开扩展标签。
   - 聊天扩展使用工具配置接口，仅标题生成支持在详情中设置执行模型及系统提示词。模型选择自动保存，提示词需点「保存提示词」，上限 4000 个字符。「恢复默认」先还原编辑框，保存时通过空字符串清除覆盖值。修改只影响后续调用。
   - 聊天扩展的[详情](../../web/src/AiChatToolsPanel.tsx)和[原理](../../web/src/ChatExtensionPrinciple.tsx)通过 [PrincipleModal](../../web/src/ChatPrinciple.tsx) 在同一个[固定高度弹窗](README.md#弹窗尺寸)中切换，标题始终为扩展名称。「原理」和「返回」在关闭按钮左侧等宽切换，均为纯文字。两页正文独立滚动。查看原理时隐藏详情，点「返回」或按 Esc（[Modal](../../web/src/Modal.tsx) 的 `onEscapeKey`）回到详情，保留提示词草稿和滚动位置。点「×」或遮罩直接关闭弹窗，丢弃未保存的修改。
@@ -392,6 +392,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - [上下文自动压缩](../../cloudflare/src/chatCompaction.ts)（`compact_context`）始终启用。详情只读。详情和原理使用当前聊天模型的窗口、最大输入、阈值和保留目标，原理逐步展示用量判断、原文切分和增量摘要。可在个人设置的「模型分配」中单独指定摘要模型，未指定时使用全局默认，两者都未设置时沿用当前会话模型。扩展接口保持只读。每批轨迹记录触发条件、本批消息或片段数、计划保留的原文条数，以及实际请求和结果。
   - [工具调用摘要](../../web/src/ChatToolSummary.tsx)（`tool_summary`）始终启用。它是普通聊天的展示功能，原理页用固定的附件调用演示分组和状态，复用对话中的组件。查看示例和源码不读取个人轨迹。
   - [重复调用保护](../../cloudflare/src/agent/tools.ts)（`watchdog`）始终启用，详情只读。原理页展示 DSH 工具循环和超时设置，用两次字段顺序不同的 `read_history` 请求说明参数比较、失败重试、结果复查和停止条件。[聊天模型](../../cloudflare/src/chatModel.ts)指定可复查的工具。
+  - 「用户扩展」下的[飞书机器人提醒](../../web/src/FeishuReminderExtension.tsx)卡片显示 `Webhook` 标签和配置状态。点击打开同名的[设置弹窗](reminders.md)。
 - [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示名称、协议、描述和工具总数，开关单独保存。服务列表按可用宽度显示一至三列。末行和搜索结果中的卡片保持列宽，只有一个服务时也不拉伸。保存失败时开关保持原值，弹窗保留输入供重试。
   - 新建、编辑和批量编辑共用系统扩展的 [PrincipleModal](../../web/src/ChatPrinciple.tsx)。默认显示配置，标题栏的「原理」切换到 [MCP 原理](../../web/src/McpPrinciple.tsx)，用固定天气示例解释工具发现、授权、模型收到的声明和远程调用。每步可展开构建时提取的[源码和行号](../../web/scripts/chatExtensionSource.ts)。示例不读取实际配置，切换页面不保存、不重新抓取工具、不调用模型。点「返回」或按 Esc 回到原来的滚动位置，保留草稿、校验提示、搜索词和勾选。点「×」或遮罩直接关闭。
   - 页头「连接 MCP」和服务卡片共用[服务编辑器](../../web/src/McpServerEditor.tsx)，依次展示名称、描述、单个服务的 JSON 配置和工具列表。新增时标识不能与已有服务重复，编辑时标识固定。名称默认使用 `mcpServers` 的键，修改显示名保留工具标识和授权。可选字段 `displayName` 和 `description` 随配置保存，供卡片展示和搜索。工具读取失败时仍可编辑并保存服务。

@@ -1,4 +1,8 @@
 import PageLoading from "./PageLoading";
+import FeishuReminderExtension, {
+  matchesReminderExtension,
+  type ReminderExtensionState,
+} from "./FeishuReminderExtension";
 import QuitAdviceExtension, {
   matchesAdviceExtension,
 } from "./QuitAdviceExtension";
@@ -537,8 +541,8 @@ const sections = {
   },
   extensions: {
     category: "扩展",
-    title: "系统扩展",
-    intro: "管理标题生成和 AI 戒烟劝告，查看聊天扩展的原理和源码。",
+    title: "扩展",
+    intro: "管理自动执行的功能，配置飞书提醒，查看聊天扩展的原理和源码。",
   },
 };
 export default function AiChatToolsPanel({
@@ -548,6 +552,7 @@ export default function AiChatToolsPanel({
   visible,
   search,
   config,
+  reminders,
   onOpenDefaults,
   onUnauthorized,
 }: {
@@ -557,6 +562,7 @@ export default function AiChatToolsPanel({
   visible: boolean;
   search: string;
   config: MascotSettingsState;
+  reminders: ReminderExtensionState;
   onOpenDefaults: () => void;
   onUnauthorized: () => void;
 }) {
@@ -596,14 +602,22 @@ export default function AiChatToolsPanel({
     if (tool.name === "propose_reschedule" && disabled("read_history"))
       return "需先开启「历史检索」";
   }
-  const showAdvice = section === "extensions" && matchesAdviceExtension(search);
+  const systemSearch =
+    section === "extensions" && matchesCatalog(search, "系统扩展")
+      ? ""
+      : search;
+  const showAdvice =
+    section === "extensions" && matchesAdviceExtension(systemSearch);
+  const showReminder =
+    section === "extensions" &&
+    (matchesCatalog(search, "用户扩展") || matchesReminderExtension(search));
   const items = tools?.filter((tool) =>
     section === "extensions" ? !!tool.extension : !tool.extension,
   );
   const matches = items?.filter((tool) => {
     const { name, label, description } = tool;
     return matchesCatalog(
-      search,
+      systemSearch,
       name,
       label,
       description,
@@ -779,11 +793,11 @@ export default function AiChatToolsPanel({
     );
   }
 
-  function renderExtensions(items: AiChatTool[]) {
+  function renderSystemExtensions(items: AiChatTool[]) {
     return (
       <ul
         className="ai-chat-catalog is-grid auto-rows-fr"
-        aria-label={category + "列表"}
+        aria-label="系统扩展"
       >
         {showAdvice && (
           <QuitAdviceExtension
@@ -802,7 +816,7 @@ export default function AiChatToolsPanel({
               kind={extensionKinds[tool.extension.name]}
               trigger={detailsTrigger(tool)}
               icon={<Icon size={19} aria-hidden="true" />}
-              title={<h2>{label}</h2>}
+              title={<h3>{label}</h3>}
               toggle={toggle(tool)}
             >
               <p id={`${headingId}-${name}`}>
@@ -849,14 +863,32 @@ export default function AiChatToolsPanel({
       </header>
       {!detail && errorMessage}
       {!tools && !loadError && <PageLoading>正在加载{category}…</PageLoading>}
-      {matches &&
-        (!matches.length && !showAdvice ? (
-          <ChatCatalogNoResults />
-        ) : section === "extensions" ? (
-          renderExtensions(matches)
-        ) : (
-          renderTable(active.entries, active.label)
-        ))}
+      {matches && !matches.length && !showAdvice && !showReminder && (
+        <ChatCatalogNoResults />
+      )}
+      {section === "tools" &&
+        active &&
+        renderTable(active.entries, active.label)}
+      {section === "extensions" && (showAdvice || !!matches?.length) && (
+        <div className="ai-chat-catalog-group">
+          <h2>系统扩展</h2>
+          {renderSystemExtensions(matches ?? [])}
+        </div>
+      )}
+      {showReminder && (
+        <div className="ai-chat-catalog-group">
+          <h2>用户扩展</h2>
+          <ul
+            className="ai-chat-catalog is-grid auto-rows-fr"
+            aria-label="用户扩展"
+          >
+            <FeishuReminderExtension
+              {...reminders}
+              onUnauthorized={onUnauthorized}
+            />
+          </ul>
+        </div>
+      )}
       {detail && (
         <ToolDetails
           activeModel={activeModel}

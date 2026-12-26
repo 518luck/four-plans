@@ -88,7 +88,7 @@ export default function QuitAdviceExtension({
     <ChatCatalogCard
       icon={<CigaretteOff size={19} aria-hidden="true" />}
       kind="AI"
-      title={<h2>{title}</h2>}
+      title={<h3>{title}</h3>}
       toggle={
         <Switch
           aria-label={"启用 " + title}
