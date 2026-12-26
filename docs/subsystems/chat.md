@@ -10,6 +10,7 @@
 
 - 看板、普通聊天和多云对话共用[消息输入框](../../web/src/ChatMessageInput.tsx)和[模型与思考强度选择器](../../web/src/ChatModelSelect.tsx)。[共用样式](../../web/src/styles.css)里的 `.chat-bar` 统一单行高度、圆角、内边距和阴影，[深色主题](../../web/src/frosted-workspace.css)也共用同一套背景和边框。各入口单独控制宽度。普通聊天和多云对话中，手动或自动换行后，正文占满整行，滚动条靠右，加号和发送等操作独占底栏。右上角可放大或收起编辑区，保留草稿和附件。清空或发送后恢复单行布局。
 - 「＋」提供[图片和文件](#图片和文件)和中英文[听写](../../web/src/useChatDictation.ts)。回车发送，Shift + 回车换行，输入法选词时不发送。
+- 普通主聊天受理后可继续输入文字。空草稿显示停止按钮，有文字时按回车或点「加入队列」。[待发列表](../../web/src/ChatQueue.tsx)在输入栏上方显示顺序，支持编辑、移除和暂停后继续发送。附件仍在空闲时发送。多云和侧聊保持原有发送方式。
 - 普通聊天和多云对话的[消息滚动区](../../web/src/components/ui/message-scroller.tsx)占满聊天面板宽度，滚动条贴着面板右边缘。[聊天布局](../../web/src/ai-chat.css)单独限制消息列和输入栏的宽度。
 - [新聊天布局](../../web/src/ai-chat.css)仅在 `.ai-chat-stage.is-empty` 下按窗口宽度缩放输入栏，窄屏保留工作区两侧留白。首次发送时，[聊天页](../../web/src/AiChatPage.tsx)记下输入框的位置和尺寸，在消息出现时将它平滑移到底部并调整到与消息列等宽。后续发送、打开历史对话或开启「减少动态效果」时跳过动画。
 - 看板保留窄版布局、文字发送按钮和右侧双箭头。双箭头按钮不随多行草稿拉高。收起时，输入栏从左侧缩短，右端按钮直接移到工作区内容右缘，成为 52 × 52px 的气泡。窄屏上按钮已靠右时原地收起。收起会结束听写并保留草稿和附件，展开时焦点回到输入框。
@@ -219,7 +220,7 @@
 
 [Agent 宿主](../../cloudflare/src/chatSessions/agents.ts)使用官方 AgentDefaultModel。初始化时从 [D1 聊天设置](../../cloudflare/src/assistant.ts)读取默认供应商、模型和可选思考强度，每次开始后台生成时使用本次读取的账号设置刷新。未指定模型的新普通聊天可使用账号默认思考强度。显式选择优先，实际使用的模型进入会话投影，单轮选择不会修改账号设置。[默认模型补丁](../../patches/@deepseek-ai__dsh-agent-default-model@0.3.0-rc.4.patch)允许 Worker 将保存操作交给 D1，沿用上游顺序写入、失败后继续和原配置编辑器路径。更换模型时清除旧的默认思考强度。
 
-[会话宿主](../../cloudflare/src/chatSessions/host.ts)通过官方 AgentRegistry 和 AgentLoop 创建、恢复及释放实例。新会话用 `createFromData` 保留 D1 创建时间，已有会话用 `resume` 打开。写入期间上传与查询共享同一个活动 Session。上游负责独占、初始化失败时回滚和释放句柄。ChatRuns 先用 D1 提交标记核对中断的任务。AgentLoop 还原收件箱后，宿主在 `setup` 核对两类队列中的所有消息，只有全部对应同会话已结束任务才在 `commit` 逐条移出。未知、跨会话或仍在运行的请求会保留队列，返回 `pending_input`，本轮不派发模型。
+[会话宿主](../../cloudflare/src/chatSessions/host.ts)通过官方 AgentRegistry 和 AgentLoop 创建、恢复及释放实例。新会话用 `createFromData` 保留 D1 创建时间，已有会话用 `resume` 打开。写入期间上传与查询共享同一个活动 Session。上游负责独占、初始化失败时回滚和释放句柄。ChatRuns 先用 D1 提交标记核对中断的任务。AgentLoop 还原收件箱后，宿主在 `setup` 保留标有本会话 `queuedFor` 的待发消息，移除已结束任务和分支继承的父会话待发项。其他输入须全部对应同会话的已结束任务，才能在 `commit` 中清理。遇到未确认的输入会保留队列并返回 `pending_input`，本轮不派发模型。
 
 [循环补丁](../../patches/@deepseek-ai__dsh-agent-loop@0.3.0-rc.4.patch)只处理两处适配。供应商明确拒绝工具时，原步骤重试按宿主指示撤去请求头中的工具。宿主同时注销本轮工具，模型声明和执行校验共用一个可用工具列表，拒绝降级后再下发的工具调用。经过完整校验才发布的工具参数分片带原始接收时间，入库前移除时间标记。普通请求保持上游行为，无外部轮次入口。
 
@@ -396,6 +397,12 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 3. `GET /api/chat/runs/:id/stream?after=N` 回放第 N 个完整 NDJSON 事件以后的内容，然后继续实时推送。多个窗口独立订阅；断流按已处理事件数退避重连。回到对话时重建当前轮正文、思考、工具状态与耗时。已提交的任务直接从历史加载。前端按会话切换次序和当前请求丢弃迟到响应。
 4. [侧栏](../../web/src/useChatRuns.ts)从 `GET /api/chat/runs` 获取每个会话最新的运行中或未读任务。页面可见时有任务每 3 秒检查，空闲每 15 秒检查，重新可见和恢复联网时立即检查。未确认受理时按请求 ID 匹配任务，首轮还没有会话 ID 也可恢复。手动重试和轮询接回首轮时，拿到会话 ID 后将用户在等待期间修改的选项保存到原会话。先读回结果或接续订阅，看见结果后再用 `POST /api/chat/runs/:id/seen` 标记该轮及之前的结果已读。
 5. 只有用户主动停止才 `DELETE /api/chat/runs/:id`，先写入 D1 取消标记再终止生成。运行中的会话禁止删除，删除空闲会话会清理任务与快照。进行中事件仅保留在内存中，收到事件时每隔约 3 秒、工具状态变化及最后一位订阅者离开时保存快照。快照包括问题、已收正文、公开思考和工具摘要，不含附件原文和原始工具参数。成功后清除快照；实例重启时核对 D1 回复 ID，未提交的任务保留最近快照并标为中断，不自动重跑工具。
+
+**普通聊天的排队追问**
+
+- [队列接口](../../cloudflare/src/chatSessions/queue.ts)使用 DSH 的 `inbox.nextTurn` 作为唯一待发记录。`GET /api/chat/runs/queue/:session` 读取活动收件箱或持久化投影，`POST` 用请求 ID 追加文字和可选的思考强度。对 `/:id` 使用 `POST` 编辑、`DELETE` 移除。普通发送接口维持同会话互斥。
+- [AgentLoop 补丁](../../patches/@deepseek-ai__dsh-agent-loop@0.3.0-rc.4.patch)仅对 [ChatRuns 所持的 Agent](../../cloudflare/src/chatSessions/agents.ts) 开启 `singleTurn`。每次 `followup` 领取队首一条，停止和释放实例时保留待发项。当前回复提交到 D1、释放写入句柄后，ChatRuns 用最新会话历史和设置启动下一轮，每轮独立记账。`done.next` 带回新任务回执，网页沿用任务恢复和流订阅，保留正在输入的草稿。
+- 停止或失败后保留剩余队列，`POST /api/chat/runs/queue/:session/resume` 从队首继续。验证时在一轮生成中连续追问、编辑和删除，刷新后确认队列仍在，检查无人订阅时的逐轮回复、停止后的继续发送和切换会话时的隔离。
 
 页面隐藏时[侧栏轮询](../../web/src/useChatRuns.ts)暂停。当前[本地 workerd 的清理逻辑](https://github.com/cloudflare/workerd/blob/v1.20261001.1/src/workerd/server/server.c%2B%2B#L1506-L1535)可能回收超过 70 秒没有客户端访问的对象，即使生成仍在进行。[本地配置](../../cloudflare/wrangler.jsonc)启用 `LOCAL_CHAT_KEEPALIVE`，同一对象的任务共用一个 [Alarm](https://developers.cloudflare.com/durable-objects/api/alarms/)。首个任务受理时安排，仍有任务时每 45 秒续约，最后一个任务结束时撤销。Alarm 不发起模型或工具调用。生产环境关闭该选项，沿用 `waitUntil`。
 

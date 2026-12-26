@@ -1,10 +1,11 @@
-import type {
-  AiChatMessage,
-  AiChatSendInput,
-  AiChatSendResponse,
-} from "../../shared/contracts";
+import type { AiChatMessage, AiChatSendInput } from "../../shared/contracts";
 import { AI_CHAT_SANDBOX_TIMEOUT_MS } from "../../shared/contracts.ts";
-import type { ChatRun, ChatProgress, RunEvent } from "../../shared/chatRuns";
+import type {
+  ChatRun,
+  ChatProgress,
+  QueuedChatMessage,
+  RunEvent,
+} from "../../shared/chatRuns";
 import type { TraceFrame } from "../../shared/trajectory";
 import { ApiError, getAiChatSession, request, readChatEvents } from "./api.ts";
 
@@ -27,6 +28,32 @@ export function appendChatTurn(
 
 const base = "/api/chat/runs";
 export type ChatInput = AiChatSendInput & { requestId: string };
+export function newRequestId() {
+  return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+}
+export function chatQueue(session: string) {
+  const path = base + "/queue/" + session;
+  return {
+    list: () => request<QueuedChatMessage[]>(path),
+    add: (
+      input: Pick<ChatInput, "requestId" | "content" | "reasoningEffort">,
+    ) =>
+      request<QueuedChatMessage[]>(path, {
+        method: "POST",
+        body: JSON.stringify(input),
+      }),
+    edit: ({ id, content }: QueuedChatMessage) =>
+      request<QueuedChatMessage[]>(path + "/" + id, {
+        method: "POST",
+        body: JSON.stringify({ content }),
+      }),
+    remove: (id: string) =>
+      request<QueuedChatMessage[]>(path + "/" + id, { method: "DELETE" }),
+    resume: () => request<ChatRun>(path + "/resume", { method: "POST" }),
+  };
+}
 export const listRuns = () => request<ChatRun[]>(base);
 const sessionRun = (id: string) =>
   request<(ChatProgress & { prior: ChatProgress[] }) | null>(
@@ -110,10 +137,7 @@ export async function startRun(
   }
 }
 
-type End =
-  | { type: "done"; result: AiChatSendResponse }
-  | { type: "saved" }
-  | { type: "partial"; progress: ChatProgress };
+type End = Extract<RunEvent, { type: "done" | "saved" | "partial" }>;
 export async function followRun(
   id: string,
   signal: AbortSignal,

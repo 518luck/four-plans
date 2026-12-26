@@ -1,4 +1,5 @@
 import { HttpError } from "../domain";
+import type { MessageId } from "@deepseek-ai/dsh-llm";
 import { installBrowserEvents } from "./browser";
 import { installController } from "./controller";
 import { forgetWorkspaceSession, installWorkspaces } from "./workspace";
@@ -64,9 +65,15 @@ export async function createSessionHost(
             // has already reconciled abandoned requests against D1. Validate
             // the whole inbox before committing any durable removal.
             setup(_, { inbox }) {
-              const pending = [...inbox.nextTurn, ...inbox.nextStep];
-              for (const { id: messageId, source } of pending) {
-                if (
+              // A fork inherits the log up to the selected reply, never
+              // the parent's unclaimed follow-ups at that point.
+              const remove: MessageId[] = [];
+              for (const message of [...inbox.nextTurn, ...inbox.nextStep]) {
+                const { id: messageId, source } = message;
+                if ("queuedFor" in message) {
+                  if (message.queuedFor === id && !isFinished(id, messageId))
+                    continue;
+                } else if (
                   source.kind !== "user" ||
                   !isFinished(id, "rpcId" in source ? source.rpcId : messageId)
                 )
@@ -75,10 +82,11 @@ export async function createSessionHost(
                     "会话中有未确认的待处理消息，已暂停发送",
                     "pending_input",
                   );
+                remove.push(messageId);
               }
               return {
                 commit() {
-                  for (const message of pending) inbox.remove(message.id);
+                  for (const id of remove) inbox.remove(id);
                 },
               };
             },

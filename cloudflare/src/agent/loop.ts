@@ -341,7 +341,7 @@ export async function runAgent({
     });
     signal?.throwIfAborted();
     signal?.addEventListener("abort", stop, { once: true });
-    if (agent.inbox.nextStep.length || agent.inbox.nextTurn.length)
+    if (agent.inbox.nextStep.length || (!turn && agent.inbox.nextTurn.length))
       throw new AgentError("会话仍有待处理消息");
     if (turn) await turn.enqueue();
     else

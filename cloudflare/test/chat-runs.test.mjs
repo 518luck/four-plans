@@ -167,6 +167,111 @@ test(
   },
 );
 test(
+  "生成时可编辑和移除排队消息，无订阅时仍按顺序逐轮读取上次回复",
+  { timeout: 15000 },
+  async (t) => {
+    const gate = Promise.withResolvers();
+    const first = Promise.withResolvers();
+    const last = Promise.withResolvers();
+    t.after(() => gate.resolve());
+    const inputs = [];
+    const { f, events } = await recorded(t, {
+      async respond(body, n) {
+        inputs.push(body.messages.slice(1).map((m) => m.content));
+        if (n === 1) first.resolve();
+        if (n === 3) last.resolve();
+        await gate.promise;
+        return completion("回答" + n, body);
+      },
+    });
+    const { session } = await json(f, "POST", runs, start(a));
+    const queue = runs + "/queue/" + session.id;
+    const c = "c".repeat(32);
+    const d = "d".repeat(32);
+    await first.promise;
+    await json(f, "POST", queue, { requestId: d, content: "初稿" });
+    await json(f, "POST", queue, { requestId: c, content: "移除我" });
+    await json(f, "POST", queue, { requestId: b, content: "第三问" });
+    const pending = events(session.id).filter(
+      (e) => e.type === "agent/inbox/spliced",
+    );
+    assert.deepEqual(
+      pending.flatMap((e) => e.data.inserted.map((m) => m.id)),
+      [a, d, c, b],
+    );
+    await json(f, "POST", queue + "/" + d, { content: "第二问" });
+    assert.deepEqual(await json(f, "DELETE", queue + "/" + c), [
+      { id: d, content: "第二问" },
+      { id: b, content: "第三问" },
+    ]);
+    gate.resolve();
+    await last.promise;
+    await frames(f, b);
+    const history = await json(f, "GET", sessions + "/" + session.id);
+    const expected = ["问题a", "回答1", "第二问", "回答2", "第三问", "回答3"];
+    assert.deepEqual(
+      history.messages.map((m) => m.content),
+      expected,
+    );
+    assert.deepEqual(
+      inputs,
+      [1, 3, 5].map((n) => expected.slice(0, n)),
+    );
+    assert.deepEqual(
+      events(session.id)
+        .filter((e) => e.type === "user/message")
+        .map((e) => e.data.id),
+      [a, d, b],
+    );
+    assert.deepEqual(await json(f, "GET", queue), []);
+  },
+);
+test(
+  "停止生成和模型失败均暂停队列，手动继续只发送剩余消息",
+  { timeout: 15000 },
+  async (t) => {
+    const entered = Promise.withResolvers();
+    const gate = Promise.withResolvers();
+    t.after(() => gate.resolve());
+    const { f, calls } = await setup(t, {
+      async respond(body, n) {
+        entered.resolve();
+        await gate.promise;
+        return completion(n === 2 ? "" : "完成", body);
+      },
+    });
+    const { session } = await json(f, "POST", runs, start(a));
+    const queue = runs + "/queue/" + session.id;
+    const c = "c".repeat(32);
+    await entered.promise;
+    await json(f, "POST", queue, { requestId: b, content: "第二问" });
+    await json(f, "POST", queue, { requestId: c, content: "第三问" });
+    assert.equal((await f.send("DELETE", runs + "/" + a)).status, 204);
+    gate.resolve();
+    await frames(f, a);
+    assert.equal((await json(f, "GET", runs + "/" + a)).state, "interrupted");
+    await f.now("2026-10-13T01:02:00Z");
+    assert.deepEqual(await json(f, "GET", queue), [
+      { id: b, content: "第二问" },
+      { id: c, content: "第三问" },
+    ]);
+    assert.equal((await json(f, "POST", queue + "/resume")).id, b);
+    await frames(f, b);
+    assert.equal((await json(f, "GET", runs + "/" + b)).state, "failed");
+    assert.deepEqual(await json(f, "GET", queue), [
+      { id: c, content: "第三问" },
+    ]);
+    assert.equal((await json(f, "POST", queue + "/resume")).id, c);
+    await frames(f, c);
+    const history = await json(f, "GET", sessions + "/" + session.id);
+    assert.deepEqual(
+      history.messages.map((m) => m.content),
+      ["第三问", "完成"],
+    );
+    assert.equal(calls(), 3);
+  },
+);
+test(
   "多云按北京日期互斥，流式发送持有会话直到生成结束",
   { timeout: 15000 },
   async (t) => {

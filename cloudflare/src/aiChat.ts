@@ -91,7 +91,7 @@ async function requireSession(db: DB, id: string) {
   return (await findSession(db, id)) ?? missingSession();
 }
 
-function boundedText(value: unknown, max: number, label: string) {
+export function boundedText(value: unknown, max: number, label: string) {
   const result = text(value).trim();
   if (!result || [...result].length > max) bad(`${label}需为 1–${max} 字`);
   return result;

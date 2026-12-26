@@ -6,6 +6,8 @@ import type {
 
 export type ChatRunState = "running" | "complete" | "failed" | "interrupted";
 
+export type QueuedChatMessage = { id: string; content: string };
+
 export type ChatRun = {
   id: string;
   session: AiChatSessionSummary;
@@ -24,7 +26,7 @@ export type ChatProgress = ChatRun & {
 };
 
 export type RunEvent =
-  | AiChatStreamEvent
+  | (AiChatStreamEvent & { next?: ChatRun })
   | { type: "saved" }
   | { type: "partial"; progress: ChatProgress };
 

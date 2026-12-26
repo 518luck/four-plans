@@ -47,9 +47,11 @@ export function agentOptions(
   ctx: Context,
   providerId: string,
   model: string,
-): AgentOptions {
+): AgentOptions & { singleTurn: true } {
   const defaults = ctx.agentDefaultModel;
   return {
+    // ChatRuns commits each reply before starting the next DSH inbox item.
+    singleTurn: true,
     get provider() {
       return providerId || defaults.currentSelection().provider;
     },

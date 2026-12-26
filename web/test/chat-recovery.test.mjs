@@ -2,7 +2,10 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   admissionUncertain,
+  chatQueue,
   followRun,
+  newRequestId,
+  restoreChatRun,
   startRun,
   lastChat,
 } from "../src/chatRuns.ts";
@@ -86,6 +89,82 @@ test("离开会话只断开订阅，不发送取消，也不继续重连", async
     { name: "AbortError" },
   );
   assert.equal(calls.mock.callCount(), 1);
+});
+
+test("待发消息按会话增删改，手动恢复只接收新任务回执", async (t) => {
+  const queue = chatQueue(job.session.id);
+  const path = "/api/chat/runs/queue/" + job.session.id;
+  const requestId = newRequestId();
+  assert.match(requestId, /^[a-f0-9]{32}$/);
+  const first = { id: requestId, content: "第二问" };
+  const second = { id: newRequestId(), content: "第三问" };
+  const edited = { ...first, content: "第二问，保留换行\n补充" };
+  const next = { ...job, id: requestId };
+  const calls = [];
+  const replies = [
+    [],
+    [first],
+    [first, second],
+    [edited, second],
+    [edited],
+    next,
+  ];
+  t.mock.method(globalThis, "fetch", async (url, { method = "GET", body }) => {
+    calls.push([method, url, body && JSON.parse(body)]);
+    return Response.json(replies.shift());
+  });
+  const message = {
+    requestId,
+    content: first.content,
+    reasoningEffort: "high",
+  };
+  assert.deepEqual(await queue.list(), []);
+  assert.deepEqual(await queue.add(message), [first]);
+  const another = { requestId: second.id, content: second.content };
+  assert.deepEqual(await queue.add(another), [first, second]);
+  assert.deepEqual(await queue.edit(edited), [edited, second]);
+  assert.deepEqual(await queue.remove(second.id), [edited]);
+  assert.deepEqual(await queue.resume(), next);
+  assert.deepEqual(calls, [
+    ["GET", path, undefined],
+    ["POST", path, message],
+    ["POST", path, another],
+    ["POST", path + "/" + first.id, { content: edited.content }],
+    ["DELETE", path + "/" + second.id, undefined],
+    ["POST", path + "/resume", undefined],
+  ]);
+});
+
+test("收到排队任务回执，恢复时上一轮已保存且下一轮无需重复提交", async (t) => {
+  const next = { ...job, id: newRequestId() };
+  const nextJob = { ...next, content: "第二问", prior: [] };
+  const messages = [{ id: job.id, role: "assistant", content: "第一问的回答" }];
+  const done = { type: "done", result: { session: job.session }, next };
+  const calls = [];
+  t.mock.method(globalThis, "fetch", async (url, { method = "GET" }) => {
+    calls.push([method, url]);
+    if (url.includes("/stream"))
+      return new Response(JSON.stringify(done) + "\n");
+    if (url.includes("?session=")) return Response.json(nextJob);
+    return Response.json({ session: job.session, messages });
+  });
+  const end = await followRun(
+    job.id,
+    new AbortController().signal,
+    () => {},
+    () => {},
+    () => {},
+  );
+  assert.deepEqual(end.next, next);
+  const restored = await restoreChatRun(end.next.session.id);
+  assert.equal(restored.follow, true);
+  assert.deepEqual(restored.job, nextJob);
+  assert.deepEqual(restored.loaded.messages, messages);
+  assert.deepEqual(calls, [
+    ["GET", "/api/chat/runs/" + job.id + "/stream?after=0"],
+    ["GET", "/api/chat/runs?session=" + job.session.id],
+    ["GET", "/api/chat/sessions/" + job.session.id],
+  ]);
 });
 
 test("普通发送的空回执或错误任务不能算受理，三次不明仍保留原请求", async (t) => {

@@ -7,14 +7,26 @@ diff --git a/lib/index.js b/lib/index.js
 @@ -432 +432 @@
 -			time: Date.now(),
 +			time,
-@@ -854,0 +855 @@
+@@ -605,0 +606,5 @@
++		if (this.options.singleTurn) {
++			if (this.inbox.nextTurn[0]?.id !== input.id) this.inbox.prepend("next-turn", input);
++			this.wakeDriver();
++			return;
++		}
+@@ -616 +621 @@
+-			if (!options.keepInbox) this.inbox.clear();
++			if (!options.keepInbox && !this.options.singleTurn) this.inbox.clear();
+@@ -843 +848 @@
+-		if (!this.inbox.hasPending) return false;
++		if (this.options.singleTurn || !this.inbox.hasPending) return false;
+@@ -854,0 +860 @@
 +		let requestTools = assembly.tools;
-@@ -879 +880 @@
+@@ -879 +885 @@
 -			const request = this.buildRequest(config, preparedCall, assembly.tools, {
 +			const request = this.buildRequest(config, preparedCall, requestTools, {
-@@ -894 +895,2 @@
+@@ -894 +900,2 @@
 -					live.push(chunk);
 +					const receivedAt = chunk[Symbol.for("four-plans.receivedAt")];
 +					live.push(receivedAt === void 0 ? chunk : { ...chunk }, receivedAt);
-@@ -949,0 +952 @@
+@@ -949,0 +957 @@
 +					if (action.omitTools === true) requestTools = [];

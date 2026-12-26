@@ -8,6 +8,13 @@ import { browserSession } from "./chatSessions/browser";
 import { prepareTurn, type ChatTurn } from "./chatSessions/turn";
 import { createSessionHost } from "./chatSessions/host";
 import {
+  queueItems,
+  queuedInput,
+  readQueue,
+  updateQueue,
+} from "./chatSessions/queue";
+import { SessionId } from "@deepseek-ai/dsh-session";
+import {
   cancelAiChatSend,
   deleteAiChatSession,
   listAiChatSessions,
@@ -216,6 +223,15 @@ export class ChatRuns {
       .toArray()[0];
   }
 
+  private latestRun(session: string) {
+    return this.sql
+      .exec<Stored>(
+        "SELECT * FROM runs WHERE session=? ORDER BY rowid DESC LIMIT 1",
+        session,
+      )
+      .toArray()[0];
+  }
+
   private directIds = new Set<string>();
   private reserve(id?: string, sessionId?: string) {
     if (id && (this.directIds.has(id) || this.starting.has(id)))
@@ -309,6 +325,14 @@ export class ChatRuns {
         body.attachments.length !== upload.streams.length)
     )
       bad("原始附件与清单不匹配");
+    return this.launch(body, cookieToken(request), upload);
+  }
+
+  private async launch(
+    body: Record<string, unknown>,
+    sessionToken: string,
+    upload?: Awaited<ReturnType<typeof splitUpload>>,
+  ): Promise<ChatRun> {
     const id = body.requestId;
     if (
       typeof id !== "string" ||
@@ -362,7 +386,7 @@ export class ChatRuns {
       new Date(this.env.TEST_NOW || startedAt),
       {
         database: this.env.DB,
-        sessionToken: cookieToken(request),
+        sessionToken,
         sandbox: this.env.SKILL_SANDBOX,
         side: !!sessionId && this.branches.child(sessionId),
         onStart: async (
@@ -387,8 +411,7 @@ export class ChatRuns {
             this.ctx.waitUntil(this.alarm());
           this.busy.add(session.id);
           checkpoint();
-          if (!upload.streams) accept({ ...info });
-          else
+          if (upload?.streams)
             files.forEach((file, index) => {
               file.originalStream = upload.streams?.[index];
             });
@@ -408,13 +431,13 @@ export class ChatRuns {
               controller,
               discussionOnly,
             );
-            if (upload.streams) {
-              await upload.finish();
-              accept({ ...info });
-            }
+            if (upload?.streams) await upload.finish();
+            accept({ ...info });
             return turn;
           } catch (error) {
-            if (upload.streams || error instanceof HttpError) throw error;
+            if (upload?.streams) throw error;
+            accept({ ...info });
+            if (error instanceof HttpError) throw error;
             // Admission has not dispatched a model. Run a transient Agent if the log is unavailable.
             console.warn("DSH 会话记录启动失败", id);
           }
@@ -430,12 +453,26 @@ export class ChatRuns {
           live.info.state = "complete";
           live.info.session = result.session;
           this.save(live.info, {});
+          const head = turn?.agent.inbox.nextTurn[0];
+          const queued = head && queuedInput(head, result.session.id);
           await turn?.finish();
-          live.publish({ type: "done", result });
+          this.busy.delete(result.session.id);
+          // D1 now contains the preceding reply and DSH has released its writer.
+          // Re-enter normal admission for fresh history, tools and accounting.
+          let next: ChatRun | undefined;
+          if (queued) {
+            try {
+              next = await this.launch(queued, sessionToken);
+            } catch {
+              // Admission did not claim the message. Leave it available to resume.
+              console.warn("排队消息未能启动", queued.requestId);
+            }
+          }
+          live.publish({ type: "done", result, next });
         },
         async (cause) => {
           const error = apiError(cause);
-          if (upload.streams) reject(error);
+          if (upload?.streams) reject(error);
           if (!live) return reject(error);
           live.info.state = error.status === 499 ? "interrupted" : "failed";
           await turn?.finish();
@@ -451,9 +488,10 @@ export class ChatRuns {
       .finally(() => {
         this.starting.delete(id);
         this.live.delete(id);
-        if (sessionId) this.busy.delete(sessionId);
+        const session = live?.info.session.id ?? sessionId;
+        if (session && live?.info.state !== "complete")
+          this.busy.delete(session);
         if (live) {
-          this.busy.delete(live.info.session.id);
           live.close();
           if (this.env.LOCAL_CHAT_KEEPALIVE && !this.live.size)
             this.ctx.waitUntil(this.ctx.storage.deleteAlarm());
@@ -461,6 +499,65 @@ export class ChatRuns {
       });
     this.ctx.waitUntil(work);
     return ready;
+  }
+
+  private async queue(request: Request, session: string, item?: string) {
+    const { method } = request;
+    if (this.branches.child(session)) throw missing();
+    const resume = method === "POST" && item === "resume";
+    const list = method === "GET" && !item;
+    if (!list && method !== "POST" && !(method === "DELETE" && item))
+      throw missing();
+    const body =
+      method === "POST" && !resume
+        ? await input(
+            request,
+            item ? ["content"] : ["requestId", "content", "reasoningEffort"],
+          )
+        : null;
+    const row = this.latestRun(session);
+    if (!row && list) return [];
+    if (!row) throw missing();
+    const latest = readInfo(row);
+    const host = await this.sessions();
+    if (list || resume) {
+      // Admission precedes the first step, when DSH claims the selected input.
+      const messages = (await readQueue(host.ctx, session)).filter(
+        (m) => m.id !== latest.id,
+      );
+      if (list) return queueItems(messages, session);
+      const next = messages[0] && queuedInput(messages[0], session);
+      if (!next) throw missing();
+      return this.launch(next, cookieToken(request));
+    }
+    if (item === latest.id)
+      throw new HttpError(409, "消息已不在队列中", "queue_changed");
+    if (typeof body?.requestId === "string" && this.row(body.requestId))
+      throw new HttpError(409, "此请求已受理", "run_active");
+    const agent = host.ctx.agents.get(SessionId(session));
+    if (latest.state === "running" && agent) {
+      const items = updateQueue(agent, item, body);
+      await host.ctx.sessions.flush(agent.session);
+      return items.filter((m) => m.id !== latest.id);
+    }
+    // An idle queue is parked after a stop or error. Only "resume" can wake it.
+    this.reserve(undefined, session);
+    try {
+      const open = await host.openSession(latest.session);
+      try {
+        if (!open.agent.inbox.nextTurn.length)
+          throw new HttpError(
+            409,
+            "当前回复已结束，请直接发送",
+            "queue_changed",
+          );
+        return updateQueue(open.agent, item, body);
+      } finally {
+        await open.close();
+      }
+    } finally {
+      this.busy.delete(session);
+    }
   }
 
   async fetch(request: Request) {
@@ -568,19 +665,18 @@ export class ChatRuns {
           this.busy.delete(session);
         }
       }
+      const queue =
+        /^runs\/queue\/([a-f0-9]{24})(?:\/(resume|[a-f0-9]{32}))?$/.exec(path);
+      if (queue)
+        return Response.json(await this.queue(request, queue[1], queue[2]));
       if (path === "runs" && method === "POST")
         return Response.json(await this.start(request));
       if (path === "runs" && method === "GET") {
         const session = url.searchParams.get("session");
         if (session) {
-          const rows = this.sql
-            .exec<Stored>(
-              "SELECT * FROM runs WHERE session=? ORDER BY rowid DESC LIMIT 1",
-              session,
-            )
-            .toArray();
-          if (!rows.length) return Response.json(null);
-          const latest = readProgress(rows[0]);
+          const row = this.latestRun(session);
+          if (!row) return Response.json(null);
+          const latest = readProgress(row);
           const prior = this.sql
             .exec<Stored>(
               "SELECT * FROM runs WHERE session=? AND state IN ('failed','interrupted') AND id<>? ORDER BY rowid",

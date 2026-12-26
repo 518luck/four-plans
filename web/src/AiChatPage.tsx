@@ -67,6 +67,7 @@ import {
 } from "react";
 import {
   ArrowUp,
+  ListPlus,
   Pencil,
   RotateCcw,
   Check,
@@ -115,6 +116,7 @@ import type { ChatMoreTab } from "./ChatMorePanel";
 import { DeferredSection, LoadFailure } from "./LazySection";
 import PageLoading from "./PageLoading";
 import { ChatMessageInput } from "./ChatMessageInput";
+import { ChatQueue, useChatQueue } from "./ChatQueue";
 import ChatModelSelect from "./ChatModelSelect";
 import { ChatContextMeter, TurnUsage } from "./ChatUsage";
 import { formatElapsed } from "./chatContext";
@@ -132,6 +134,7 @@ import {
   appendChatTurn,
   followRun,
   lastChat,
+  newRequestId,
   readRun,
   restoreChatRun,
   startRun,
@@ -532,7 +535,12 @@ export default function AiChatPage({
   } = conversations[space];
   const [chatLoadingId, setChatLoadingId] = useState<string | null>(null);
   const currentId = chatLoadingId ?? conversations.chat.detail?.session.id;
-  const loadingId = space === "chat" ? chatLoadingId : null;
+  // Picking up a queued turn refreshes this same session. Keep its thread and
+  // composer mounted while reading the latest history.
+  const loadingId =
+    space === "chat" && chatLoadingId !== detail?.session.id
+      ? chatLoadingId
+      : null;
   const [pendingSend, setPendingSend] = useState<{
     space: AiChatSpace;
     content: string;
@@ -587,10 +595,24 @@ export default function AiChatPage({
       ? mascotConversation?.persona
       : (session?.persona ?? draftPersona ?? config.settings?.persona);
   const includeContext = options.includeContext ?? true;
-  const busy = Boolean(pendingSend || chatLoadingId || saving || stopping);
+  const pluginSession =
+    section === "chat" && currentId === session?.id ? currentId : undefined;
+  const queue = useChatQueue(
+    pluginSession,
+    pending?.admitted ? pending.id : undefined,
+    jobs.update,
+    report,
+  );
+  const queueMode = Boolean(
+    pluginSession && (pending ? pending.admitted : queue.items.length),
+  );
+  const busy = Boolean(
+    pendingSend || chatLoadingId || saving || stopping || queue.saving,
+  );
   const navigationLocked =
     waitingForMascot ||
     (!!pendingSend && !pendingSend.admitted) ||
+    queue.saving ||
     saving ||
     stopping;
   const micLabel = dictation.listening ? "结束听写" : "中文听写";
@@ -602,8 +624,6 @@ export default function AiChatPage({
   const uploadHost = useRef<UploadHost["current"]>(null);
   const [chatToolbar, setChatToolbar] = useState<HTMLElement | null>(null);
   const dock = useDock(session?.id ?? "");
-  const pluginSession =
-    section === "chat" && currentId === session?.id ? currentId : undefined;
   const chatFiles = useChatFiles(
     dock,
     pluginSession ?? "",
@@ -649,6 +669,10 @@ export default function AiChatPage({
   const { options: modelOptions, selected, effortOverride } = models;
   const hasInput = !!draft.trim() || files.length > 0;
   const canSend = Boolean(selected && !busy && !dictation.listening);
+  const queueDisabled = queue.saving || saving || stopping || !!chatLoadingId;
+  const canQueue =
+    queueMode && !queueDisabled && !dictation.listening && !files.length;
+  const sendLabel = queueMode ? "加入队列" : "发送消息";
   const modelLoadError =
     config.providerLoadError || (!explicitBinding && config.settingsLoadError);
   const modelsLoading =
@@ -910,7 +934,7 @@ export default function AiChatPage({
     lastChat(username, id);
     const request = ++selection.current;
     setChatLoadingId(id);
-    const nextTrace = clearComposer();
+    const nextTrace = same && reload ? trace : clearComposer();
     try {
       const { job, loaded, follow } = await restoreChatRun(id);
       if (request !== selection.current) return;
@@ -1013,8 +1037,9 @@ export default function AiChatPage({
   async function send(retry?: FailedTurn) {
     const content = retry?.content ?? draft.trim();
     const attachments = retry?.files ?? files;
-    if ((!content && !attachments.length) || !canSend || sendRequest.current)
-      return;
+    if (!content && !attachments.length) return;
+    const enqueue = queueMode && !retry;
+    if (enqueue ? !canQueue : !canSend || sendRequest.current) return;
     // Once admitted, retry only the read. A missing receipt instead reuses
     // the idempotency key with the user's current model and context choices.
     if (retry?.recovery?.kind === "restore")
@@ -1023,15 +1048,19 @@ export default function AiChatPage({
       setError("消息需为 1–4000 字");
       return;
     }
+    if (enqueue) {
+      setError("");
+      if (await queue.add(content, effortOverride)) {
+        patchConversation({ draft: "", notice: "" }, "chat");
+        textarea.current?.focus({ preventScroll: true });
+      }
+      return;
+    }
     await deliver({
       sessionId: space === "chat" ? session?.id : undefined,
       space,
       requestId:
-        retry?.recovery?.kind === "confirm"
-          ? retry.id
-          : Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
-              byte.toString(16).padStart(2, "0"),
-            ).join(""),
+        retry?.recovery?.kind === "confirm" ? retry.id : newRequestId(),
       content,
       attachments: attachments.length ? attachments : undefined,
       persona: space === "chat" && !session ? draftPersona : undefined,
@@ -1088,7 +1117,7 @@ export default function AiChatPage({
       section !== "chat" ||
       document.hidden ||
       busy ||
-      hasInput ||
+      (hasInput && job.session.id !== session?.id) ||
       chatFiles.editing
     )
       return;
@@ -1103,7 +1132,7 @@ export default function AiChatPage({
   });
   useEffect(() => {
     syncSelected();
-  }, [jobs.runs, section]);
+  }, [jobs.runs, section, queue.saving]);
 
   function failedRun(job: RunProgress, files: ChatFile[]): FailedTurn {
     const needsFiles = job.hadFiles && !files.length;
@@ -1240,6 +1269,7 @@ export default function AiChatPage({
           return;
         }
         result = end.result;
+        if (end.next) jobs.update(end.next);
         if (!document.hidden && visibleChat.current) void jobs.seen(job.id);
       } else result = await sendAiChatMessage(input, signal, reply.append);
       if (sendRequest.current !== request) return;
@@ -2289,6 +2319,19 @@ export default function AiChatPage({
                 连接中断，正在重新连接
               </p>
             )}
+            {queueMode && files.length > 0 && (
+              <p className="ai-chat-notice" role="status">
+                附件已保留，等回复和排队消息处理完后再发送。
+              </p>
+            )}
+            {pluginSession && (
+              <ChatQueue
+                key={pluginSession}
+                queue={queue}
+                running={!!pending || !!chatLoadingId}
+                disabled={queueDisabled}
+              />
+            )}
             <form
               className="chat-bar ai-chat-composer"
               onSubmit={(event) => {
@@ -2303,12 +2346,18 @@ export default function AiChatPage({
                 files={files}
                 onError={setError}
                 onFiles={(files) => patchConversation({ files, notice: "" })}
-                readOnly={Boolean(pending || loadingId)}
-                disabled={busy}
+                readOnly={Boolean(
+                  (pending && !queueMode) || loadingId || queue.saving,
+                )}
+                disabled={busy || queueMode}
                 expandable
                 label="聊天消息"
                 placeholder={
-                  space === "mascot" ? `询问${mascotName}` : "询问 AI"
+                  queueMode
+                    ? "排队发送追问"
+                    : space === "mascot"
+                      ? `询问${mascotName}`
+                      : "询问 AI"
                 }
                 onChange={(text) => {
                   patchConversation({ draft: text, notice: "" });
@@ -2323,7 +2372,7 @@ export default function AiChatPage({
                     <ChatContextMeter messages={messages} models={models} />
                   )}
                 <ChatModelSelect {...modelPicker} />
-                {pending ? (
+                {pending && !(queueMode && hasInput && !files.length) ? (
                   <Button
                     variant="default"
                     size="icon"
@@ -2369,11 +2418,11 @@ export default function AiChatPage({
                     size="icon"
                     type="submit"
                     className="chat-tool"
-                    aria-label="发送消息"
-                    title="发送消息"
-                    disabled={!canSend}
+                    aria-label={sendLabel}
+                    title={sendLabel}
+                    disabled={queueMode ? !canQueue : !canSend}
                   >
-                    <ArrowUp />
+                    {queueMode ? <ListPlus /> : <ArrowUp />}
                   </Button>
                 )}
               </ChatMessageInput>
