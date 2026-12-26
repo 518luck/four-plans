@@ -6,20 +6,31 @@
 
 .blog-editor-form.diary-dialog-form {
   --diary-gutter: 0px;
+  --blog-body-size: clamp(16px, 1.4vw, 17px);
+  font-size: var(--blog-body-size);
+  max-width: 40ic;
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: [controls] auto [writing] auto;
-  row-gap: 22px;
+  row-gap: 18px;
   height: auto;
 }
 
+.blog-editor-form #blog-title,
+.blog-editor-form .milkdown .ProseMirror,
+.blog-read,
+.blog-outline {
+  text-autospace: normal;
+  line-break: strict;
+}
+
 .blog-editor-form #blog-title {
-  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
   text-wrap: balance;
 }
 
 .blog-editor-form .diary-markdown-body .milkdown {
   background: transparent;
-  --crepe-base-font-size: 16px;
+  --crepe-base-font-size: var(--blog-body-size);
 }
 
 .blog-editor-form .milkdown .ProseMirror {
@@ -33,15 +44,14 @@
 
 .blog-editor-form .milkdown .ProseMirror > p {
   padding: 0;
-  margin-block: 14px;
+  margin-block: 1em;
 }
 
 .blog-editor-form .milkdown .ProseMirror > :is(h1, h2, h3, h4, h5, h6) {
   scroll-margin-top: 20px;
-  margin-block: 1.6em 0.45em;
+  margin-block: 1.75em 0.45em;
   padding: 0;
-  line-height: 1.4;
-  letter-spacing: -0.012em;
+  line-height: 1.35;
   text-wrap: balance;
 }
 .blog-editor-form .milkdown .ProseMirror h1 {
@@ -51,10 +61,10 @@
   font-size: clamp(20px, 2.5vw, 22px);
 }
 .blog-editor-form .milkdown .ProseMirror h3 {
-  font-size: 18px;
+  font-size: 1.125em;
 }
 .blog-editor-form .milkdown .ProseMirror :is(h4, h5, h6) {
-  font-size: 16px;
+  font-size: 1em;
 }
 .blog-editor-form .milkdown .ProseMirror > :is(h1, h2, h3, h4, h5, h6) + p {
   margin-top: 0;
@@ -75,8 +85,15 @@
   font-size: 14px;
 }
 .blog-editor-form .milkdown .milkdown-table-block :is(th, td) {
-  padding: 8px clamp(6px, 1vw, 14px);
+  padding: 8px clamp(6px, 1vw, 9px);
   border-color: color-mix(in srgb, var(--border) 55%, transparent);
+}
+.blog-editor-form .milkdown .milkdown-table-block .table-wrapper {
+  overflow-x: auto;
+}
+.blog-editor-form .milkdown .milkdown-table-block table.children {
+  --default-cell-min-width: 6.5em;
+  table-layout: auto;
 }
 .blog-editor-form .milkdown .milkdown-table-block th {
   background: var(--surface-muted);
@@ -85,9 +102,26 @@
 .blog-editor-form .milkdown .milkdown-table-block p {
   padding: 0;
   line-height: 1.6;
+  text-wrap: balance;
 }
 .blog-editor-form .milkdown .milkdown-list-item-block li .label-wrapper {
   color: var(--secondary);
+}
+.blog-editor-form .milkdown .milkdown-list-item-block li .label-wrapper svg {
+  fill: currentColor;
+}
+.blog-editor-form
+  .milkdown
+  .milkdown-list-item-block
+  .children
+  > .content-dom
+  > p {
+  padding-block: 2px;
+}
+
+.blog-editor-form .milkdown .ProseMirror :is(code, .milkdown-code-block) {
+  text-autospace: no-autospace;
+  line-break: auto;
 }
 
 /* 让跨过行内代码的文字选区保持连续、等高。 */
@@ -188,7 +222,6 @@
 }
 .blog-writing > form {
   min-width: 0;
-  max-width: 704px;
   flex: 1;
 }
 .blog-outline {
@@ -256,6 +289,7 @@
 .blog-outline-row button {
   text-align: left;
   overflow-wrap: anywhere;
+  text-wrap: pretty;
   line-height: 1.5;
   padding-block: 4px;
   cursor: pointer;

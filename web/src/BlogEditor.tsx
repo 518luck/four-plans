@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { History } from "lucide-react";
 import { createPortal } from "react-dom";
 import { Button } from "@/components/ui/button";
@@ -13,8 +13,6 @@ import {
 import { ApiError, jsonBody, request } from "./api";
 import MarkdownEditor from "./DiaryMarkdownEditor";
 import BlogOutline from "./BlogOutline";
-import MeetingDemo from "./MeetingDemo";
-import { meetingDecorations } from "./meetingDecorations";
 import TagPicker from "./TagPicker";
 import type { TagDraft } from "./TagDialog";
 import { changedTagIds } from "./tags";
@@ -55,8 +53,6 @@ export default function BlogEditor({
   const [container, setContainer] = useState<HTMLFormElement | null>(null);
   const focusAfterSave = useRef<HTMLElement | null>(null);
   const [toolbar, setToolbar] = useState<HTMLDivElement | null>(null);
-  const [demo, setDemo] = useState<HTMLElement | null>(null);
-  const decorations = useMemo(() => meetingDecorations(setDemo), []);
   const [title, setTitle] = useState(post?.title ?? "");
   const [tagIds, setTagIds] = useState(post?.tagIds ?? []);
   const changedTags = changedTagIds(post?.tagIds ?? [], tagIds, tags);
@@ -188,12 +184,10 @@ export default function BlogEditor({
             readOnly={false}
             dialog={container}
             toolbarContainer={toolbar}
-            decorations={decorations}
             hideBlockHandle
             onInitialized={onInitialized}
             onChange={setContent}
           />
-          {demo && createPortal(<MeetingDemo />, demo)}
         </div>
         {actionsContainer &&
           createPortal(
