@@ -70,6 +70,8 @@ const catalogs = new Map<
   [
     "https://api.stepfun.com",
     {
+      "step-3.7-flash": { contextWindow: 256_000 },
+      "step-5": { contextWindow: 1_000_000 },
       "step-2-mini": { contextWindow: 8_000 },
       "step-1-8k": { contextWindow: 8_000 },
     },
@@ -89,10 +91,10 @@ const catalogs = new Map<
     },
   ],
   [
-    "https://api.hunyuan.cloud.tencent.com",
+    "https://tokenhub.tencentmaas.com",
     {
-      "hunyuan-turbos-latest": { contextWindow: 44_000 },
-      "hunyuan-lite": { contextWindow: 256_000 },
+      "hy4-flash": { contextWindow: 1_048_576 },
+      hy4: { contextWindow: 1_048_576 },
     },
   ],
   [

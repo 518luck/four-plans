@@ -45,6 +45,50 @@ async function setup(t) {
   return { f, calls, bodies, send };
 }
 
+test("OpenCode Go 使用订阅地址，聊天和标题共用会话，按量及其他站点不带 Go 请求头", async (t) => {
+  const { f, calls, send } = await setup(t);
+  const go = "https://opencode.ai/inference/go/openai/v1";
+  const paid = "https://opencode.ai/inference/openai/v1";
+  await send("", { ...provider, baseUrl: paid, apiKey: "fixture-key" });
+  await send("test", connection);
+  assert.equal(calls[0].url, paid + "/chat/completions");
+  assert.equal(calls[0].headers.get("x-opencode-session"), null);
+
+  const draft = { ...connection, baseUrl: go };
+  await send("models", draft);
+  assert.equal(calls[1].url, go + "/models");
+  await send("test", draft);
+  assert.equal(calls[2].url, go + "/chat/completions");
+  assert.ok(calls[2].headers.get("x-opencode-session"));
+  assert.equal((await send("")).providers[0].baseUrl, paid);
+
+  await send("", { ...provider, baseUrl: go });
+  assert.equal((await send("")).providers[0].baseUrl, go);
+  const response = await f.send("POST", "/api/chat/send", {
+    ...connection,
+    model: "demo",
+    content: "读书计划",
+    includeContext: false,
+  });
+  assert.equal(response.status, 200);
+  const { session } = await response.json();
+  assert.equal(calls.length, 5);
+  for (const { url, headers } of calls.slice(3)) {
+    assert.equal(url, go + "/chat/completions");
+    assert.equal(headers.get("x-opencode-session"), session.id);
+    assert.match(headers.get("user-agent"), /four-plans/i);
+    assert.equal(headers.get("authorization"), "Bearer fixture-key");
+  }
+  await send("test", { ...draft, headers: [ua] });
+  assert.equal(calls.at(-1).headers.get("user-agent"), ua.value);
+  await send("test", {
+    ...draft,
+    baseUrl: go.replace("opencode.ai", "other.test"),
+    apiKey: "other-key",
+  });
+  assert.equal(calls.at(-1).headers.get("x-opencode-session"), null);
+});
+
 test("额外请求体随供应商保存和清空，连通测试可临时改写，换站不沿用", async (t) => {
   const { calls, bodies, send } = await setup(t);
   const extraBody = {

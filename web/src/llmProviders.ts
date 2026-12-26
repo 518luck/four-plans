@@ -73,6 +73,38 @@ export interface LlmProviderPreset {
   baseUrl: string;
   defaultModel: string;
   models: readonly string[];
+  subscription?: {
+    label: string;
+    baseUrl: string;
+    hint: string;
+    models?: readonly string[];
+    separateKey?: boolean;
+  };
+}
+
+// The saved address is the source of truth, including when it was edited by hand.
+export function providerBilling(
+  preset: LlmProviderPreset | undefined,
+  baseUrl: string,
+) {
+  if (!preset?.subscription) return;
+  const { subscription } = preset;
+  const url = URL.parse(baseUrl);
+  const address = url?.href
+    .replace(/\/+$/, "")
+    .replace(/\/chat\/completions$/, "");
+  const items = [
+    { value: preset.baseUrl, label: "按量付费" },
+    { value: subscription.baseUrl, label: subscription.label },
+  ];
+  const value = items.find((item) => item.value === address)?.value;
+  return {
+    value: value ?? "custom",
+    items: value
+      ? items
+      : [...items, { value: "custom", label: "自定义地址", disabled: true }],
+    subscribed: value === subscription.baseUrl,
+  };
 }
 
 export const LLM_PROTOCOL_LABELS: Record<QuitAdviceProtocol, string> = {
@@ -102,6 +134,11 @@ export const LLM_PROVIDERS: readonly LlmProviderPreset[] = [
     name: "OpenCode",
     protocol: "openai",
     baseUrl: "https://opencode.ai/inference/openai/v1",
+    subscription: {
+      label: "Go 订阅",
+      baseUrl: "https://opencode.ai/inference/go/openai/v1",
+      hint: "适用于 Go、Go Plus 和 Go Teams。",
+    },
     defaultModel: "deepseek-v4.1-flash",
     models: ["deepseek-v4.1-flash", "deepseek-v4-pro"],
   },
@@ -190,8 +227,13 @@ export const LLM_PROVIDERS: readonly LlmProviderPreset[] = [
     name: "阶跃星辰 (StepFun)",
     protocol: "openai",
     baseUrl: "https://api.stepfun.com/v1",
-    defaultModel: "step-2-mini",
-    models: ["step-2-mini", "step-1-8k"],
+    subscription: {
+      label: "Step Plan 订阅",
+      baseUrl: "https://api.stepfun.com/step_plan/v1",
+      hint: "使用 Step API Key，消耗 Step Plan 套餐额度。",
+    },
+    defaultModel: "step-3.7-flash",
+    models: ["step-3.7-flash", "step-5"],
   },
   {
     id: "doubao",
@@ -221,9 +263,16 @@ export const LLM_PROVIDERS: readonly LlmProviderPreset[] = [
     id: "hunyuan",
     name: "腾讯云混元",
     protocol: "openai",
-    baseUrl: "https://api.hunyuan.cloud.tencent.com/v1",
-    defaultModel: "hunyuan-turbos-latest",
-    models: ["hunyuan-turbos-latest", "hunyuan-lite"],
+    baseUrl: "https://tokenhub.tencentmaas.com/v1",
+    subscription: {
+      label: "Token Plan 企业版",
+      baseUrl: "https://tokenhub.tencentmaas.com/plan/v3",
+      hint: "使用企业版套餐专属 API Key。轻享套餐仅支持 auto，专业套餐可手动添加模型。",
+      models: ["auto"],
+      separateKey: true,
+    },
+    defaultModel: "hy4-flash",
+    models: ["hy4-flash", "hy4"],
   },
   {
     id: "grok",

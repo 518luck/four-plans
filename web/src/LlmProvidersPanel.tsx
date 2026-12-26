@@ -43,6 +43,7 @@ import {
   getTestModelOptions,
   isConfiguredProvider,
   matchesModel,
+  providerBilling,
   providerIcon,
   type LlmProviderPreset,
 } from "./llmProviders";
@@ -372,8 +373,19 @@ function LlmProviderForm({
     setSpeechId("");
   }
   const baseUrl = draft.baseUrl.trim();
+  const billing = providerBilling(preset, baseUrl);
+  const savedBilling = saved && providerBilling(preset, saved.baseUrl);
+  const subscription = billing?.subscribed ? preset?.subscription : undefined;
+  const needsPlanKey = Boolean(
+    saved?.hasApiKey &&
+    preset?.subscription?.separateKey &&
+    savedBilling?.subscribed !== billing?.subscribed,
+  );
   // A connection test never changes the provider's saved preference.
-  const providerDefault = saved?.defaultModel ?? preset?.defaultModel;
+  const providerDefault =
+    saved && savedBilling?.value === billing?.value
+      ? saved.defaultModel
+      : (subscription?.models?.[0] ?? preset?.defaultModel);
   const defaultModel =
     textOptions.find(({ id }) => id === providerDefault)?.id ?? "";
   const apiKey = draft.apiKey.trim() || undefined;
@@ -402,12 +414,45 @@ function LlmProviderForm({
     apiKey,
     headers,
   };
-  const reuseKey = saved?.hasApiKey && sameOrigin;
+  const reuseKey = saved?.hasApiKey && sameOrigin && !needsPlanKey;
   const canConnect = Boolean(baseUrl && (apiKey || reuseKey));
 
   function edit(input: Partial<typeof draft>) {
     setDraft({ ...draft, ...input });
     setResult(null);
+  }
+
+  function changeAddress(address: string) {
+    const next = providerBilling(preset, address);
+    if (
+      kind !== "text" ||
+      draft.protocol !== "openai" ||
+      !preset?.subscription ||
+      !next ||
+      next.value === "custom"
+    ) {
+      edit({ baseUrl: address, models: [] });
+      return;
+    }
+    if (next.value === billing?.value) {
+      edit({ baseUrl: address });
+      return;
+    }
+    const modelIds = next.subscribed
+      ? (preset.subscription.models ?? preset.models)
+      : preset.models;
+    edit({
+      baseUrl: address,
+      models:
+        saved && savedBilling?.value === next.value
+          ? saved.models
+          : modelIds.map((id) => ({ id })),
+      apiKey:
+        preset.subscription.separateKey || !sameLlmOrigin(baseUrl, address)
+          ? ""
+          : draft.apiKey,
+    });
+    setModelSearch({ ...modelSearch, text: "" });
   }
 
   function editAdvanced(input: Partial<typeof advanced>) {
@@ -525,6 +570,26 @@ function LlmProviderForm({
               required
             />
           </Label>
+          {kind === "text" && draft.protocol === "openai" && billing && (
+            <Label>
+              计费方式
+              <SelectField
+                aria-label="计费方式"
+                items={billing.items}
+                value={billing.value}
+                aria-describedby={subscription ? "llm-billing-hint" : undefined}
+                onValueChange={changeAddress}
+              />
+              {subscription && (
+                <small
+                  id="llm-billing-hint"
+                  className="col-start-2 text-left text-xs font-normal leading-normal text-muted-foreground"
+                >
+                  {subscription.hint}
+                </small>
+              )}
+            </Label>
+          )}
           <Label>
             接口协议
             <SelectField
@@ -548,9 +613,7 @@ function LlmProviderForm({
               value={draft.baseUrl}
               readOnly={catalog.id === DOUBAO_SPEECH_ID}
               placeholder="https://"
-              onChange={(event) =>
-                edit({ baseUrl: event.target.value, models: [] })
-              }
+              onChange={(event) => changeAddress(event.target.value)}
               required
             />
           </Label>
@@ -575,12 +638,15 @@ function LlmProviderForm({
                   : undefined
               }
               placeholder={reuseKey ? "留空保留已存 Key" : "输入 API Key"}
+              required={needsPlanKey}
               value={draft.apiKey}
               onChange={(event) => edit({ apiKey: event.target.value })}
             />
             {saved?.hasApiKey && !reuseKey && (
               <small className="col-span-full text-left leading-normal">
-                服务地址已变更。请填写新地址的 API Key，留空保存会清除原密钥。
+                {needsPlanKey
+                  ? "切换计费方式需填写对应的 API Key。"
+                  : "服务地址已变更。请填写新地址的 API Key，留空保存会清除原密钥。"}
               </small>
             )}
           </Label>
@@ -922,7 +988,10 @@ function LlmProviderForm({
           )}
           <Button
             type="submit"
-            disabled={kind === "speech" && Boolean(customId)}
+            disabled={
+              (kind === "speech" && Boolean(customId)) ||
+              (needsPlanKey && !apiKey)
+            }
           >
             {pending === "save" ? "保存中…" : "保存供应商"}
           </Button>

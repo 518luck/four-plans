@@ -260,7 +260,13 @@
 
 [供应商列表](../../web/src/LlmProvidersPanel.tsx)按模型 API 地址的主机名匹配[预设](../../web/src/llmProviders.ts)，在名称左侧显示 16 像素的[品牌图标](../../web/src/provider-icons.svg)。文本和语音共用这套图标。未匹配的自定义地址保存后，浏览器只从该地址的源请求 `/favicon.ico`，不附带接口路径、查询参数或来源页，加载失败显示地球图标。图标来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，随应用分发[许可证](../../web/public/lobe-icons-LICENSE.txt)。
 
-[OpenCode Console](https://opencode.ai/docs/zen/) 使用 OpenAI 兼容接口，默认模型为 `deepseek-v4.1-flash`，参考窗口取自 Pi 的 `opencode` 目录。[预设测试](../../web/test/llm-providers.test.mjs)检查地址匹配和图标覆盖，[供应商接口测试](../../cloudflare/test/quit-advice.test.mjs)检查参考窗口。验证时在桌面和手机上切换文本与语音，保存再编辑自定义地址，核对图标、配置状态和重新打开后的字段。
+「计费方式」只在有独立可用订阅地址的 OpenAI 兼容文本[预设](../../web/src/llmProviders.ts)中显示。新配置默认按量付费。表单从 `baseUrl` 识别选项，保留手填地址，未匹配时显示「自定义地址」。切换时填入对应地址和预设模型，切回已存地址时恢复其模型。拉取与测试读取草稿，保存后才更新原供应商记录。共用同一 API 地址的套餐、限定指定客户端或仅限个人交互的套餐不单列。
+
+- [OpenCode Go](https://opencode.ai/docs/console/go/) 的三个档位共用订阅地址。两个计费方式均预设 `deepseek-v4.1-flash`，参考窗口取自 Pi 的 `opencode` 目录。按[会话要求](https://opencode.ai/docs/console/harnesses#sessions)，仅在官方 Go 路径为生成请求补充客户端标识与 `x-opencode-session`。[聊天和标题](../../cloudflare/src/chatSessions/llm.ts)沿用业务会话 ID，[连通测试等独立请求](../../cloudflare/src/llm.ts)使用临时 ID。用户配置的请求头优先。
+- [Step Plan](https://platform.stepfun.com/docs/zh/step-plan/integrations/reasoning-api) 与按量接口共用 Step API Key。两个地址都预设 [Step 3.7 Flash](https://platform.stepfun.com/docs/zh/guides/models/step-3.7-flash) 和 [Step 5](https://platform.stepfun.com/docs/zh/guides/models/step-5)。
+- 腾讯云混元按量接口使用 [TokenHub](https://cloud.tencent.com/document/product/1823/130051)。[企业版轻享](https://cloud.tencent.com/document/product/1823/131173)和[专业套餐](https://cloud.tencent.com/document/product/1823/130659)均可选 `auto`，路由目标不固定，不推断上下文窗口。按量与订阅需分别申请 Key，即使同源，切换时表单也要求更换已保存的 Key。
+
+[预设测试](../../web/test/llm-providers.test.mjs)检查地址识别和图标覆盖，[供应商接口测试](../../cloudflare/test/quit-advice.test.mjs)检查参考窗口，[请求头测试](../../cloudflare/test/llm-headers.test.mjs)检查 Go 请求路径和会话隔离。验证时在桌面和手机上用键盘和点选切换计费方式，检查 Esc 取消、保存并重新打开、手填地址、腾讯云换钥及语音页不展示计费选项。
 
 [LLM 宿主](../../cloudflare/src/chatSessions/llm.ts)在每个 Cordis 宿主中注册官方 LlmRuntime、`dsh-llm-pi-ai` 插件和只读 CredentialProvider。[回复处理](../../cloudflare/src/chatSessions/reply.ts)在受理时复用本轮模型选择已读取的 [D1 供应商](../../cloudflare/src/llm.ts)列表，通过官方 `ctx.agents.list()` 和 `agent.model.current()` 保留已打开会话的模型。只读会话、文件和布局操作不刷新供应商。只注册有密钥且包含文本模型的供应商。新增、修改和撤销通过官方 `piAiProviders.register`、`replace` 和注册句柄完成。仅轮换密钥时复用原适配器和模型集合。官方适配器配置只持有密钥引用，调用时从 D1 重新读取并核对供应商 ID、协议和原始地址。主聊、侧聊、同步发送、定时聊天、标题和历史压缩均通过官方适配器逐步解析凭据，工具执行期间换钥会在下一步生效。密钥写入仍走现有设置接口。
 

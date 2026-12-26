@@ -14,7 +14,11 @@ import {
   normalizeAdviceEndpoint,
   type StoredLlmProvider,
 } from "../llm";
-import { applyProviderHeaders, mergeProviderBody } from "../llmHeaders";
+import {
+  applyProviderHeaders,
+  mergeProviderBody,
+  openCodeGoHeaders,
+} from "../llmHeaders";
 import { chatModelSpec } from "../modelWindows";
 
 type Route = {
@@ -163,9 +167,12 @@ export async function installLlm(
       });
       const destination =
         input instanceof Request ? new Request(target, input) : target;
-      if (!headers?.length && !extraBody) return fetch(destination, init);
+      const goHeaders = openCodeGoHeaders(target, sessionId);
+      if (!headers?.length && !extraBody && !goHeaders)
+        return fetch(destination, init);
       // Apply after Pi and the SDK have set their own User-Agent.
       const request = new Request(destination, init);
+      applyProviderHeaders(request.headers, goHeaders);
       applyProviderHeaders(request.headers, headers);
       if (!extraBody) return fetch(request, { redirect: "manual" });
       const body = await request.json<Record<string, unknown>>();

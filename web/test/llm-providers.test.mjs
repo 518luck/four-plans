@@ -6,6 +6,7 @@ import {
   LLM_PROVIDERS,
   defaultTextModel,
   getTestModelOptions,
+  providerBilling,
   providerIcon,
 } from "../src/llmProviders.ts";
 
@@ -100,9 +101,68 @@ test("自定义图标只请求站点根目录，忽略凭据和接口参数", ()
   assert.equal(providerIcon("data:text/plain,example"), undefined);
 });
 
-test("OpenCode 使用兼容 Chat Completions 的接口和预设模型", () => {
+test("只有支持独立订阅接口的预设展示计费方式，保存的两类地址都能识别", () => {
+  const endpoints = {
+    opencode: [
+      "https://opencode.ai/inference/openai/v1",
+      "https://opencode.ai/inference/go/openai/v1",
+      "Go 订阅",
+    ],
+    stepfun: [
+      "https://api.stepfun.com/v1",
+      "https://api.stepfun.com/step_plan/v1",
+      "Step Plan 订阅",
+    ],
+    hunyuan: [
+      "https://tokenhub.tencentmaas.com/v1",
+      "https://tokenhub.tencentmaas.com/plan/v3",
+      "Token Plan 企业版",
+    ],
+  };
+  for (const preset of LLM_PROVIDERS) {
+    const { id, baseUrl } = preset;
+    if (!endpoints[id]) {
+      assert.equal(providerBilling(preset, baseUrl), undefined, id);
+      continue;
+    }
+    const [paid, plan, label] = endpoints[id];
+    assert.equal(preset.protocol, "openai");
+    assert.equal(baseUrl, paid);
+    assert.ok(
+      preset.defaultModel && preset.models.includes(preset.defaultModel),
+    );
+    const billing = providerBilling(preset, paid);
+    assert.equal(billing.value, paid);
+    assert.equal(billing.subscribed, false);
+    assert.deepEqual(billing.items, [
+      { value: paid, label: "按量付费" },
+      { value: plan, label },
+    ]);
+    for (const address of [plan, plan + "/", plan + "/chat/completions/"]) {
+      const selected = providerBilling(preset, address);
+      assert.equal(selected.value, plan);
+      assert.equal(selected.subscribed, true);
+      assert.deepEqual(providerIcon(address), { symbol: id });
+    }
+  }
+  const tencent = LLM_PROVIDERS.find(({ id }) => id === "hunyuan");
+  assert.deepEqual(tencent.subscription.models, ["auto"]);
+  assert.equal(tencent.subscription.separateKey, true);
+});
+
+test("手动地址保留自定义状态，同名自定义供应商不自动套用官方计费选项", () => {
   const preset = LLM_PROVIDERS.find(({ id }) => id === "opencode");
-  assert.equal(preset.protocol, "openai");
-  assert.equal(preset.baseUrl, "https://opencode.ai/inference/openai/v1");
-  assert.ok(preset.defaultModel && preset.models.includes(preset.defaultModel));
+  const plan = preset.subscription.baseUrl;
+  for (const address of [
+    "",
+    "https://opencode.ai/proxy",
+    plan + "?region=cn",
+    plan.replace("opencode.ai", "other.test"),
+  ]) {
+    const billing = providerBilling(preset, address);
+    assert.equal(billing.value, "custom");
+    assert.equal(billing.subscribed, false);
+    assert.ok(billing.items.some((item) => item.label === "自定义地址"));
+  }
+  assert.equal(providerBilling(undefined, plan), undefined);
 });

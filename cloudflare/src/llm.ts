@@ -19,6 +19,7 @@ import { withCatalogWindows } from "./modelWindows";
 import {
   applyProviderHeaders,
   mergeProviderBody,
+  openCodeGoHeaders,
   providerSecrets,
   resolveExtraBody,
   resolveProviderHeaders,
@@ -356,10 +357,13 @@ function normalizeModelsEndpoint(rawUrl: string, protocol: QuitAdviceProtocol) {
 
 function llmHeaders(
   { protocol, apiKey, headers: custom }: LlmConnection,
-  json = false,
+  chatEndpoint?: string,
 ) {
   const headers = new Headers();
-  if (json) headers.set("Content-Type", "application/json");
+  if (chatEndpoint) {
+    headers.set("Content-Type", "application/json");
+    applyProviderHeaders(headers, openCodeGoHeaders(new URL(chatEndpoint)));
+  }
   if (protocol === "anthropic") {
     headers.set("x-api-key", apiKey);
     headers.set("anthropic-version", "2023-06-01");
@@ -657,7 +661,7 @@ export async function requestLlmText(
       : anthropic && effort
         ? { output_config: { effort } }
         : { reasoning_effort: effort };
-  const headers = llmHeaders(provider, true);
+  const headers = llmHeaders(provider, endpoint);
   const secrets = [
     ...providerSecrets(provider),
     system,
