@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
+import { toast } from "@/components/ui/toast";
 import {
   Tooltip,
   TooltipContent,
@@ -402,9 +403,6 @@ function LlmProviderForm({
   onDeleted: (providers: LlmProviderConfig[]) => void;
 }) {
   const [draft, setDraft] = useState(() => createDraft(saved, preset));
-  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(
-    null,
-  );
   const [modelSearch, setModelSearch] = useState({ text: "", speech: "" });
   const [speechId, setSpeechId] = useState("");
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -481,7 +479,6 @@ function LlmProviderForm({
 
   function edit(input: Partial<typeof draft>) {
     setDraft({ ...draft, ...input });
-    setResult(null);
   }
 
   function changeAddress(address: string) {
@@ -533,20 +530,30 @@ function LlmProviderForm({
         : {});
     if (typeof extraBody === "string") {
       setAdvancedOpen(true);
-      setResult({ ok: false, text: extraBody });
+      onNotify(extraBody, true);
       return;
     }
     setPending(action);
-    setResult(null);
     try {
       await perform(extraBody);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) {
         onUnauthorized();
       } else {
-        setResult({
-          ok: false,
-          text: error instanceof Error ? error.message : "操作失败，请重试",
+        toast.add({
+          type: "error",
+          title: {
+            test: "连接失败",
+            models: "拉取模型失败",
+            save: "保存供应商失败",
+            delete: "删除配置失败",
+          }[action],
+          description: (
+            <span className="wrap-anywhere">
+              {error instanceof Error ? error.message : "请稍后重试"}
+            </span>
+          ),
+          timeout: 6500,
         });
       }
     } finally {
@@ -579,12 +586,16 @@ function LlmProviderForm({
   function handleRefresh() {
     void run("models", async () => {
       const models = await refreshModels("models");
-      setResult({
-        ok: true,
-        text: models.length
-          ? `已拉取 ${models.length} 个${kind === "speech" ? "语音" : "文本"}模型`
-          : "未返回这一类型的模型，可手动填写模型 ID。",
-      });
+      const modelType = kind === "speech" ? "语音" : "文本";
+      if (models.length) {
+        onNotify(`已拉取 ${models.length} 个${modelType}模型`);
+      } else {
+        toast.add({
+          type: "info",
+          title: `未返回${modelType}模型`,
+          description: "可手动填写模型 ID 添加。",
+        });
+      }
     });
   }
 
@@ -607,7 +618,17 @@ function LlmProviderForm({
         extraBody,
         model: model.id,
       });
-      setResult({ ok: true, text: `连接成功。${message}。模型回复：${reply}` });
+      toast.add({
+        type: "success",
+        title: "连接成功",
+        description: (
+          <span className="wrap-anywhere">
+            {reply}
+            <br />
+            {message}
+          </span>
+        ),
+      });
     });
   }
 
@@ -874,10 +895,9 @@ function LlmProviderForm({
               placeholder="搜索模型名称或 ID"
               autoComplete="off"
               value={modelSearch[kind]}
-              onChange={(event) => {
-                setModelSearch({ ...modelSearch, [kind]: event.target.value });
-                setResult(null);
-              }}
+              onChange={(event) =>
+                setModelSearch({ ...modelSearch, [kind]: event.target.value })
+              }
               onKeyDown={(event) => {
                 if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                   event.preventDefault();
@@ -911,10 +931,7 @@ function LlmProviderForm({
                   variant={testModel?.id === id ? "default" : "outline"}
                   className="llm-model-option"
                   aria-pressed={testModel?.id === id}
-                  onClick={() => {
-                    onSelectModel(id);
-                    setResult(null);
-                  }}
+                  onClick={() => onSelectModel(id)}
                 >
                   {id}
                 </Button>
@@ -1056,14 +1073,6 @@ function LlmProviderForm({
             </Button>
           )}
         </div>
-        {result && (
-          <p
-            className={`reminder-test-status ${result.ok ? "success" : "error"}`}
-            role={result.ok ? "status" : "alert"}
-          >
-            {result.text}
-          </p>
-        )}
       </fieldset>
     </form>
   );
