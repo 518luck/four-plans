@@ -433,7 +433,18 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
     Array.from(document.querySelectorAll("thead th"), (el) => el.textContent),
     ["工具名称", "全部分类", "技术标签", "说明", "启用"],
   );
-  const rows = document.querySelectorAll("tbody tr");
+  const groupTitles = (doc) =>
+    Array.from(doc.querySelectorAll('tbody th[scope="rowgroup"]'), (th) =>
+      th.textContent.trim(),
+    );
+  assert.deepEqual(groupTitles(document), [
+    "计划总览 3 项",
+    "戒烟 1 项",
+    "历史 1 项",
+    "界面感知 1 项",
+    "会话附件 1 项",
+  ]);
+  const rows = document.querySelectorAll("tbody tr[data-group]");
   assert.equal(rows.length, items.length);
   assert.deepEqual(
     Array.from(rows, (row) => [
@@ -468,6 +479,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   );
   assert.match(render("直接新增"), /工具详情：创建计划/);
   const filtered = render(" CREATE_Plan ");
+  assert.deepEqual(groupTitles(parseHTML(filtered).document), ["计划总览 1 项"]);
   assert.match(filtered, /已启用 6 项，共 7 项/);
   assert.match(filtered, /工具分类：全部，1 项/);
   assert.match(filtered, /工具详情：创建计划/);

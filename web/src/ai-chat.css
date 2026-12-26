@@ -491,7 +491,7 @@
 .ai-chat-tool-table {
   table-layout: fixed;
 
-  th:first-child {
+  thead th:first-child {
     width: clamp(220px, 26cqi, 300px);
   }
 
@@ -516,7 +516,7 @@
     color: var(--muted);
   }
 
-  th:last-child {
+  thead th:last-child {
     width: 72px;
   }
 
@@ -531,6 +531,12 @@
 
 @container chat-more (max-width: 680px) {
   .ai-chat-tool-table {
+    &,
+    thead,
+    tbody {
+      display: block;
+    }
+
     thead tr {
       display: flex;
       align-items: center;
@@ -562,6 +568,12 @@
       gap: 6px 10px;
     }
 
+    tbody th {
+      grid-column: 1 / -1;
+      height: auto;
+    }
+
+    tbody th,
     tbody td {
       padding: 0;
     }

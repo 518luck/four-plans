@@ -740,6 +740,14 @@ export default function AiChatToolsPanel({
   }
 
   function renderTable(entries: AiChatTool[], label: string) {
+    const categories = new Map<string, AiChatTool[]>();
+    for (const tool of entries) {
+      const name = toolDetails[tool.name]?.page ?? (toolCategory(tool) || "其他");
+      const rows = categories.get(name);
+      if (rows) rows.push(tool);
+      else categories.set(name, [tool]);
+    }
+
     return (
       <Table className="ai-chat-tool-table" aria-label={label + " · " + title}>
         <TableHeader>
@@ -751,7 +759,22 @@ export default function AiChatToolsPanel({
             <TableHead>启用</TableHead>
           </TableRow>
         </TableHeader>
-        <TableBody>{entries.map(renderRow)}</TableBody>
+        {Array.from(categories, ([name, rows]) => (
+          <TableBody key={name}>
+            <TableRow>
+              <TableHead scope="rowgroup" colSpan={5}>
+                <div className="flex items-center gap-2">
+                  <span className="font-semibold">{name}</span>{" "}
+                  <span className="text-xs font-normal text-muted-foreground">
+                    {rows.length} 项
+                  </span>
+                  <span className="ml-1 h-px flex-1 bg-border" />
+                </div>
+              </TableHead>
+            </TableRow>
+            {rows.map(renderRow)}
+          </TableBody>
+        ))}
       </Table>
     );
   }
