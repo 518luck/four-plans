@@ -869,12 +869,6 @@ export default function AiChatToolsPanel({
       {section === "tools" &&
         active &&
         renderTable(active.entries, active.label)}
-      {section === "extensions" && (showAdvice || !!matches?.length) && (
-        <div className="ai-chat-catalog-group">
-          <h2>系统扩展</h2>
-          {renderSystemExtensions(matches ?? [])}
-        </div>
-      )}
       {showReminder && (
         <div className="ai-chat-catalog-group">
           <h2>用户扩展</h2>
@@ -887,6 +881,12 @@ export default function AiChatToolsPanel({
               onUnauthorized={onUnauthorized}
             />
           </ul>
+        </div>
+      )}
+      {section === "extensions" && (showAdvice || !!matches?.length) && (
+        <div className="ai-chat-catalog-group">
+          <h2>系统扩展</h2>
+          {renderSystemExtensions(matches ?? [])}
         </div>
       )}
       {detail && (
