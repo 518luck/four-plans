@@ -26,6 +26,18 @@ before(async () => {
 });
 after(() => vite.close());
 
+test("刷新后按地址打开当前栏目，根地址和未知地址打开计划总览", async () => {
+  const { navigation, viewHash, viewFromHash } = await vite.ssrLoadModule(
+    "/src/SidebarQuickRail.tsx",
+  );
+  for (const [view, label] of navigation) {
+    const hash = viewHash(view);
+    assert.equal(hash, view === "board" ? "" : `#${view}`, label);
+    assert.equal(viewFromHash(hash), view, label);
+  }
+  assert.equal(viewFromHash("#unknown"), "board");
+});
+
 async function mount(t, path) {
   const { default: Panel } = await vite.ssrLoadModule(path);
   const { window } = parseHTML("<html><body><main></main></body></html>");

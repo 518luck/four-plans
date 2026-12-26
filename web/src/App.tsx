@@ -108,6 +108,8 @@ import SidebarQuickRail, {
   otherNavigation,
   otherNavigationChildren,
   quitNavigation,
+  viewFromHash,
+  viewHash,
   workspaceNavigation,
   type View,
 } from "./SidebarQuickRail";
@@ -463,29 +465,13 @@ function AuthScreen({
   );
 }
 
-const linkedViews: readonly View[] = [
-  "chat",
-  "blog",
-  "life-map",
-  "life-map-assets",
-  "life-map-places",
-  "life-map-calendar",
-  "savings",
-  "savings-settings",
-  "savings-ledger",
-  ...healthNavigation.map(([key]) => key),
-  ...quitNavigation.map(([key]) => key),
-];
-
-function linkedView() {
-  return linkedViews.find((view) => location.hash === `#${view}`);
-}
-
 export default function App() {
   const reduceMotion = useReducedMotion();
   const mainContent = useRef<HTMLElement>(null);
-  const [view, setView] = useState<View>(() => linkedView() ?? "board");
-  const [personalDiaryOpened, setPersonalDiaryOpened] = useState(false);
+  const [view, setView] = useState(() => viewFromHash(location.hash));
+  const [personalDiaryOpened, setPersonalDiaryOpened] = useState(
+    view === "diary",
+  );
   const [blogDirty, setBlogDirty] = useState(false);
   const inOther = isOtherView(view);
   const inHealth = inHealthSection(view);
@@ -508,25 +494,19 @@ export default function App() {
     if (view !== "life-map-assets") setMapOpened(view === "life-map");
     mainContent.current?.scrollTo({ top: 0, behavior: "auto" });
     window.scrollTo({ top: 0, behavior: "auto" });
-    const previous = linkedView();
+    const previous = viewFromHash(location.hash);
     if (view === previous) return;
-    const url = linkedViews.includes(view)
-      ? "#" + view
-      : previous
-        ? location.pathname + location.search
-        : location.href;
+    const url = viewHash(view) || location.pathname + location.search;
     // Keep the previous page in history when entering, switching or leaving health.
-    if (inHealth || (previous && inHealthSection(previous))) {
-      history.pushState(view, "", url);
+    if (inHealth || inHealthSection(previous)) {
+      history.pushState(null, "", url);
     } else {
-      history.replaceState(view, "", url);
+      history.replaceState(null, "", url);
     }
   }, [view, inHealth]);
   useEffect(() => {
-    function restore(event: PopStateEvent) {
-      const page =
-        linkedView() ?? navigation.find(([key]) => key === event.state)?.[0];
-      if (!page) return;
+    function restore() {
+      const page = viewFromHash(location.hash);
       if (page === "diary") setPersonalDiaryOpened(true);
       setView(page);
     }

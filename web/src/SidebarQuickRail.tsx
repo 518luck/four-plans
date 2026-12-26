@@ -109,6 +109,14 @@ export type SavingsView =
 export type HealthView = (typeof healthNavigation)[number][0];
 export type QuitView = (typeof quitNavigation)[number][0];
 
+export function viewHash(view: View) {
+  return view === "board" ? "" : `#${view}`;
+}
+
+export function viewFromHash(hash: string): View {
+  return navigation.find(([key]) => viewHash(key) === hash)?.[0] ?? "board";
+}
+
 export function isHealthView(view: View): view is HealthView {
   return healthNavigation.some(([key]) => key === view);
 }
