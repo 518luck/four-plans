@@ -516,6 +516,13 @@
   overflow-y: auto;
 }
 
+@container settings-content (min-width: 940px) {
+  .llm-model-options {
+    /* Nine single-line rows fit above the model details and actions. */
+    max-height: 306px;
+  }
+}
+
 .llm-model-option {
   max-width: 100%;
   height: auto;
