@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { rootCertificates } from "node:tls";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { captureWorkerLogs } from "./localLogs.mjs";
 
 export const root = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -51,12 +52,15 @@ export function checkPort(host, port) {
 }
 
 export function startWrangler(host, port, detached = false) {
-  return spawn("pnpm", wranglerDevArgs(host, port), {
+  const child = spawn("pnpm", wranglerDevArgs(host, port), {
     cwd: root,
     env: wranglerDevEnv(),
-    stdio: "inherit",
+    stdio: ["inherit", "pipe", "inherit"],
     detached,
   });
+  captureWorkerLogs(child.stdout);
+  child.stdout.pipe(process.stdout, { end: false });
+  return child;
 }
 
 export function wranglerDevArgs(host, port) {
@@ -70,6 +74,8 @@ export function wranglerDevArgs(host, port) {
     host,
     "--port",
     String(port),
+    "--define",
+    "FOUR_PLANS_LOCAL_LOG:true",
   ];
   const hasDevVars = existsSync(path.join(root, "cloudflare/.dev.vars"));
   if (process.env.BOOTSTRAP_TOKEN) {

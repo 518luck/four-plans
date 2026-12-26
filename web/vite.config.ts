@@ -3,6 +3,7 @@ import tailwindcss from "@tailwindcss/vite";
 import { defineConfig } from "vite";
 import { viteStaticCopy } from "vite-plugin-static-copy";
 import react from "@vitejs/plugin-react";
+import { browserLogs } from "./scripts/browserLogs.ts";
 import { chatExtensionSource } from "./scripts/chatExtensionSource.ts";
 
 const testing = !!process.env.NODE_TEST_CONTEXT;
@@ -16,6 +17,7 @@ export default defineConfig({
     : { include: ["use-sync-external-store/shim/with-selector"] },
   define: { __CHAT_EXTENSION_SOURCE__: chatExtensionSource },
   plugins: [
+    !testing && browserLogs(),
     react(),
     tailwindcss(),
     viteStaticCopy({
@@ -99,6 +101,18 @@ export default defineConfig({
     ],
   },
   server: {
+    // 自定义 deny 会替换 Vite 的默认值，保留默认限制并禁止读取本地日志。
+    fs: {
+      deny: [
+        ".env",
+        ".env.*",
+        "*.{crt,pem,key,p12,pfx,cer,der}",
+        ".npmrc",
+        ".yarnrc.yml",
+        "**/.git/**",
+        "**/.logs/**",
+      ],
+    },
     host: process.env.HOST || "127.0.0.1",
     proxy: {
       "^/api(?:[/?]|$)": {

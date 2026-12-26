@@ -1,8 +1,76 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import * as logging from "../../shared/logger.ts";
+import { upstreamDetails } from "../../shared/upstream.ts";
 
 const { errorFields, redactLogText } = logging;
+
+test("默认只输出警告与错误，控制台收到含级别和时间的结构化对象", async (t) => {
+  const records = [];
+  for (const level of ["debug", "info", "warn", "error"]) {
+    t.mock.method(console, level, (entry) => records.push([level, entry]));
+  }
+  const { logger } = await import("../../shared/logger.ts?console");
+  logger.debug({ event: "test.debug" });
+  logger.info({ event: "test.info" });
+  logger.warn({ event: "test.warn" });
+  logger.error({ event: "test.error" });
+  assert.deepEqual(
+    records.map(([method, entry]) => [method, entry.level, entry.event]),
+    [
+      ["warn", 40, "test.warn"],
+      ["error", 50, "test.error"],
+    ],
+  );
+  for (const [, entry] of records) assert.ok(Number.isFinite(entry.time));
+});
+
+test("本地 Worker 每次失败只输出一行，保留上游诊断和脱敏异常链", async (t) => {
+  globalThis.FOUR_PLANS_LOCAL_LOG = true;
+  t.after(() => delete globalThis.FOUR_PLANS_LOCAL_LOG);
+  const lines = [];
+  t.mock.method(console, "log", (line) => lines.push(line));
+  const { logger } = await import("../../shared/logger.ts?local-worker");
+  const response = new Response(null, {
+    status: 429,
+    headers: { "x-request-id": "req-42" },
+  });
+  const failure = new Error("模型请求失败", {
+    cause: new Error("Connection refused, token=private-key"),
+  });
+  logger.error({
+    event: "api.request_failed",
+    ...upstreamDetails(response, "Quota exceeded.\nRetry later, private-key", [
+      "private-key",
+    ]),
+    ...errorFields(failure),
+  });
+  assert.equal(lines.length, 1);
+  assert.match(lines[0], /^\[four-plans:log\]\{.*\}$/);
+  assert.doesNotMatch(lines[0], /private-key/);
+  const entry = JSON.parse(lines[0].slice("[four-plans:log]".length));
+  assert.equal(entry.level, 50);
+  assert.ok(Number.isFinite(entry.time));
+  assert.equal(entry.event, "api.request_failed");
+  assert.equal(entry.upstreamStatus, 429);
+  assert.equal(entry.upstreamRequestId, "req-42");
+  assert.equal(entry.upstreamBody, "Quota exceeded.\nRetry later, [REDACTED]");
+  assert.equal(entry.cause.message, "Connection refused, token=[REDACTED]");
+  assert.match(entry.cause.stack, /logger.test.mjs/);
+
+  // 模拟本地 Wrangler 按管道块分别解码，边界可能落在汉字或 emoji 中间。
+  const detail = "中文😀".repeat(12_000) + '结束 "quoted"\n';
+  logger.warn({ event: "api.request_failed", upstreamBody: detail });
+  const bytes = Buffer.from(lines[1]);
+  const chunks = [];
+  for (let i = 0; i < bytes.length; i += 65536) {
+    chunks.push(bytes.subarray(i, i + 65536).toString());
+  }
+  assert.equal(
+    JSON.parse(chunks.join("").slice("[four-plans:log]".length)).upstreamBody,
+    detail,
+  );
+});
 
 test("保留数据库的原始描述、错误码和调用栈，遮盖 SQL 内的值", () => {
   for (const code of ["SQLITE_ERROR", "SQLITE_CONSTRAINT"]) {

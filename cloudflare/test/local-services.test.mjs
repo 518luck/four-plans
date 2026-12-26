@@ -20,6 +20,7 @@ test("开发入口保持本地运行，并允许使用配置中的远程绑定",
   assert.ok(args.includes("dev"));
   assert.equal(args[args.indexOf("--ip") + 1], "127.0.0.1");
   assert.equal(args[args.indexOf("--port") + 1], "8792");
+  assert.equal(args[args.indexOf("--define") + 1], "FOUR_PLANS_LOCAL_LOG:true");
   for (const option of ["--local", "--remote", "--env", "--name"])
     assert.ok(!args.includes(option));
 });

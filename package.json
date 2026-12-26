@@ -14,10 +14,11 @@
     "deploy": "pnpm --dir web build && pnpm --dir cloudflare run deploy"
   },
   "devDependencies": {
-    "prettier": "3.9.10"
+    "prettier": "3.9.10",
+    "rotating-file-stream": "4.0.0"
   },
   "dependencies": {
     "diff": "8.0.4",
-    "loglevel": "1.9.2"
+    "pino": "10.4.0"
   }
 }

@@ -1,4 +1,5 @@
-import log from "loglevel";
+/// <reference path="./pino-browser.d.ts" />
+import pino from "pino/browser.js";
 import { redactLogText } from "./logRedaction.ts";
 
 export { redactLogText };
@@ -19,10 +20,48 @@ type LogEntry = {
     string | number | boolean | null | undefined | LoggedError | LoggedError[];
 };
 
+// Wrangler 只在本地启动时定义此常量，Vite 只在开发页面提供热更新通道。
+declare const FOUR_PLANS_LOCAL_LOG: boolean;
+const localWorker =
+  typeof FOUR_PLANS_LOCAL_LOG !== "undefined" && FOUR_PLANS_LOCAL_LOG;
+const hot = (
+  import.meta as ImportMeta & {
+    hot?: { send(event: string, data: object): void };
+  }
+).hot;
+
+function writeLocalRecord(record: object) {
+  let json = JSON.stringify(record);
+  // Miniflare 按管道块分别解码，长行可能在汉字中间断开。JSON.parse 会还原原文。
+  if (json.length > 16 * 1024) {
+    json = json.replace(
+      /[\u0080-\uffff]/g,
+      (unit) => "\\u" + unit.charCodeAt(0).toString(16).padStart(4, "0"),
+    );
+  }
+  console.log("[four-plans:log]" + json);
+}
+
 export const logger: Record<
   "debug" | "info" | "warn" | "error",
   (entry: LogEntry) => void
-> = log.getLogger("four-plans");
+> = pino({
+  level: "warn",
+  browser: {
+    asObject: true,
+    // 只给本地 Node 进程发送已脱敏的应用日志，避免收集 Wrangler 的其他输出。
+    write: localWorker ? writeLocalRecord : undefined,
+    transmit: hot && {
+      send(_, { ts, level, messages }) {
+        hot.send("four-plans:log", {
+          ...messages[0],
+          time: ts,
+          level: level.value,
+        });
+      },
+    },
+  },
+});
 
 function thrownText(value: unknown) {
   if (typeof value === "string") return value;

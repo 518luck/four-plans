@@ -17,6 +17,16 @@
 2. 确认目标是本地项目后，匿名请求实际地址的 [`GET /api/health`](../cloudflare/src/index.ts)，例如 `curl -q --noproxy '*' --max-time 3 http://127.0.0.1:8792/api/health`。检查 Vite 时也核对代理目标和前端内容。返回 200 和 `{"status":"ok"}` 只能证明 API 与 D1 可读，不能证明构建、迁移或沙盒能力匹配。
 3. 核实其他任务是否允许共享，尤其注意热更新、重建 `web/dist` 和迁移。换端口不会隔离默认 D1，同主机不同端口也共享 Cookie。用独立浏览器会话，写入测试使用独立数据，不在借用实例上初始化、迁移或重置。保留[测试 fixture](../cloudflare/test/fixture.mjs) 的临时 D1，测试时避免写入日常开发库。
 
+## 本地日志
+
+从仓库根目录启动服务后，可按时间和 `event` 查看 `.logs/` 下的逐行 JSON。[应用日志](subsystems/README.md#应用日志)保留脱敏后的上游响应、请求编号、异常堆栈和原因链。
+
+- `pnpm dev` 和 `pnpm start` 由[本地启动脚本](../scripts/wrangler.mjs)保留终端输出，只把 Worker 的 Pino 日志写入 `.logs/worker.log`。单独运行 Wrangler 时没有这一步。
+- `pnpm dev` 或 `pnpm --dir web dev` 下，[Vite 插件](../web/scripts/browserLogs.ts)通过热更新连接接收浏览器的 Pino 日志，首次收到时打开 `.logs/browser.log`。浏览器仍保留控制台输出。`pnpm start` 使用构建产物，和线上一样没有浏览器日志回传。
+- [文件写入](../scripts/localLogs.mjs)使用 `rotating-file-stream`。两份日志各自在本地午夜或写满 10 MiB 时轮转，重启后重新打开文件也检查是否跨日。单条日志完整写入，可能略超阈值。每次轮转结束后，各自最多保留 7 份归档，归档总量各不超过 50 MiB，超限自动删除最早的归档。当前文件另计。
+
+Git 忽略整个 `.logs/` 目录，[Vite](../web/vite.config.ts) 禁止直接读取其中的文件。验证见[浏览器日志测试](../web/test/browser-logs.test.mjs)和[本地日志测试](../cloudflare/test/local-logs.test.mjs)。
+
 ## 聊天技能沙盒
 
 本地和生产环境共用私有 Worker `four-plans-skills` 和京东云的精简版 AIO Sandbox。可选网页抓取和脚本执行分属两个按顺序销毁的容器，脚本始终断网。每个任务使用全新的工作目录，两端共用一个执行名额。运行脚本时会把本次任务、输入文件和选中的完整技能包发给京东云。只使用可信技能，避免把凭据写入技能或脚本。

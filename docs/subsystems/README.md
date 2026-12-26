@@ -31,7 +31,7 @@
 
 ## 应用日志
 
-前端和 Worker 共用 [logger](../../shared/logger.ts) 导出的 `loglevel` 实例。浏览器日志留在本地控制台，Worker 沿用 [Cloudflare 日志采集](../../cloudflare/wrangler.jsonc)。
+前端和 Worker 通过[共享入口](../../shared/logger.ts)使用 Pino，默认记录警告和错误。开发时，浏览器日志通过 [Vite 热更新通道](../../web/scripts/browserLogs.ts)写入 `.logs/browser.log`，[本地 Worker](../../scripts/wrangler.mjs) 的日志写入 `.logs/worker.log`。两份日志各自按大小和日期轮转，详见[本地日志](../CLOUDFLARE.md#本地日志)。线上浏览器只输出到控制台，Worker 使用 [Cloudflare 日志采集](../../cloudflare/wrangler.jsonc)。
 
 [共享异常字段](../../shared/logger.ts)保留原始异常类型 `errorType`、消息 `message` 和堆栈 `stack`，通过 `cause` 逐层查看包装前的错误，批量失败的子错误在 `errors` 中。`location` 标出首个脚本位置，`causeType`、`causeLocation` 和 `sourceCode` 便于按底层类型、位置和错误码查找。见[异常字段测试](../../web/test/logger.test.mjs)。
 
