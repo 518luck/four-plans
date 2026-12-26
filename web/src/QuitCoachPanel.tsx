@@ -276,7 +276,7 @@ export default function QuitCoachPanel({
                 type="button"
                 onClick={onOpenSettings}
               >
-                模型设置
+                劝告设置
               </Button>
             ) : (
               <Button

@@ -992,7 +992,9 @@ test("戒烟劝告和救急仅在开启后跟随默认模型，单独指定时�
   await json(f, "PUT", settingsPath, { ...enabled, ...first, model: "tts-1" }, 400);
   assert.equal((await json(f, "GET", "/api/quit")).aiEnabled, false);
   for (const path of [advicePath, rescue]) {
-    assert.equal((await json(f, "POST", path, {}, 400)).code, "ai_not_configured");
+    const disabled = await json(f, "POST", path, {}, 400);
+    assert.equal(disabled.code, "ai_not_configured");
+    assert.match(disabled.error, /扩展与自动化 → 扩展.*AI 戒烟劝告/);
   }
   assert.deepEqual(requests, []);
 

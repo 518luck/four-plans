@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
 import {
@@ -9,12 +9,10 @@ import type {
   ChatModelBinding,
   LlmProviderConfig,
   MascotChatSettings,
-  QuitAdviceSettings,
 } from "../../shared/contracts";
-import { ApiError, getAdviceSettings, listChatTools } from "./api";
+import { getAdviceSettings, listChatTools } from "./api";
 import { adviceModelBinding, featureModelOptions } from "./aiChatModels";
 import FeatureModelPicker from "./FeatureModelPicker";
-import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmBindingFields from "./LlmBindingFields";
 import { useChatCatalog } from "./useChatCatalog";
 import type { MascotSettingsState } from "./useMascotSettings";
@@ -22,143 +20,96 @@ import type { MascotSettingsState } from "./useMascotSettings";
 type Props = {
   config: MascotSettingsState;
   active: boolean;
-  adviceRef: (section: HTMLElement | null) => void;
   onUnauthorized: () => void;
   onOpenProviders: () => void;
   onNotify: (msg: string, error?: boolean) => void;
-  onChanged: () => void;
 };
 
 export default function DefaultModelPanel({
   config,
   active,
-  adviceRef,
   onUnauthorized,
   onOpenProviders,
   onNotify,
-  onChanged,
 }: Props) {
   const { settings, settingsLoadError, available } = config;
   const tools = useChatCatalog(active, listChatTools, onUnauthorized);
   const title = tools.items?.find((tool) => tool.name === "generate_title");
-  const [advice, setAdvice] = useState<QuitAdviceSettings | null>(null);
-  const [adviceError, setAdviceError] = useState("");
-  const [savingAdvice, setSavingAdvice] = useState(false);
-  useEffect(() => {
-    if (!active || advice || adviceError) return;
-    let cancelled = false;
-    void getAdviceSettings().then(
-      (result) => {
-        if (!cancelled) setAdvice(result);
-      },
-      (error: Error) => {
-        if (cancelled) return;
-        if (error instanceof ApiError && error.status === 401) onUnauthorized();
-        else setAdviceError(error.message);
-      },
+  const advice = useChatCatalog(active, getAdviceSettings, onUnauthorized);
+  const loadError = settingsLoadError || tools.loadError || advice.loadError;
+  if (loadError)
+    return (
+      <div role="alert" className="settings-reminder-fallback">
+        {loadError}
+        <Button
+          variant="outline"
+          type="button"
+          onClick={() => {
+            if (settingsLoadError) config.reload();
+            if (tools.loadError) tools.retry();
+            if (advice.loadError) advice.retry();
+          }}
+        >
+          重新读取
+        </Button>
+      </div>
     );
-    return () => {
-      cancelled = true;
-    };
-  }, [active, advice, adviceError, onUnauthorized]);
-
-  const loadError = settingsLoadError || tools.loadError || adviceError;
-  const busy = config.saving || savingAdvice;
-  return (
-    <>
-      {loadError ? (
-        <div role="alert" className="settings-reminder-fallback">
-          {loadError}
-          <Button
-            variant="outline"
-            type="button"
-            onClick={() => {
-              if (settingsLoadError) config.reload();
-              if (tools.loadError) tools.retry();
-              setAdviceError("");
-            }}
-          >
-            重新读取
-          </Button>
-        </div>
-      ) : !settings || !title || !advice ? (
-        <p className="llm-hint" role="status">
-          正在读取默认模型…
+  if (!settings || !title || !advice.items)
+    return (
+      <p className="llm-hint" role="status">
+        正在读取默认模型…
+      </p>
+    );
+  if (!available.length)
+    return (
+      <div className="settings-reminder-fallback pb-4">
+        <p>
+          {settings.providerId && "原默认模型已不可用。"}请先配置带 API Key
+          的文本模型供应商。
         </p>
-      ) : !available.length ? (
-        <div className="settings-reminder-fallback pb-4">
-          <p>
-            {settings.providerId && "原默认模型已不可用。"}请先配置带 API Key
-            的文本模型供应商。
-          </p>
-          <Button variant="outline" type="button" onClick={onOpenProviders}>
-            去配置模型供应商
-          </Button>
-        </div>
-      ) : (
-        <TextDefaults
-          settings={settings}
-          providers={available}
-          bindings={{
-            ...settings.featureModels,
-            title: title.binding,
-            advice: adviceModelBinding(available, advice),
-          }}
-          busy={busy}
-          saving={config.saving}
-          error={
-            config.saveError?.field === "defaultModel"
-              ? config.saveError.message
-              : ""
+        <Button variant="outline" type="button" onClick={onOpenProviders}>
+          去配置模型供应商
+        </Button>
+      </div>
+    );
+  return (
+    <TextDefaults
+      settings={settings}
+      providers={available}
+      bindings={{
+        ...settings.featureModels,
+        title: title.binding,
+        advice: adviceModelBinding(available, advice.items),
+      }}
+      saving={config.saving}
+      error={
+        config.saveError?.field === "defaultModel"
+          ? config.saveError.message
+          : ""
+      }
+      onSave={async (target, binding) => {
+        if (target === "global" && !binding.providerId) {
+          if (await config.save(binding, "defaultModel")) {
+            onNotify("已清除全局默认，单独设置已保留");
           }
-          onSave={async (target, binding) => {
-            if (target === "global" && !binding.providerId) {
-              if (await config.save(binding, "defaultModel")) {
-                onChanged();
-                onNotify("已清除全局默认，单独设置已保留");
-              }
-              return;
-            }
-            const result = await config.applyModel({
-              ...binding,
-              targets: target === "global" ? "all" : [target],
-            });
-            if (!result) return;
-            tools.setItems(result.tools);
-            setAdvice(result.advice);
-            onChanged();
-            onNotify(
-              target === "global"
-                ? "所有功能已跟随全局默认模型"
-                : binding.model
-                  ? `${featureLabels[target]}已使用 ${binding.model}`
-                  : `${featureLabels[target]}已恢复跟随`,
-            );
-          }}
-        />
-      )}
-      <section
-        id="settings-sec-ai-advice"
-        ref={loadError || (advice && settings && title) ? adviceRef : undefined}
-        className="model-default-section"
-      >
-        {advice && settings && (
-          <AiAdviceSettingsPanel
-            providers={available}
-            defaultModel={settings.providerId ? settings : null}
-            settings={advice}
-            disabled={busy}
-            onSaving={setSavingAdvice}
-            onSaved={(value) => {
-              setAdvice(value);
-              onChanged();
-            }}
-            onUnauthorized={onUnauthorized}
-            onNotify={onNotify}
-          />
-        )}
-      </section>
-    </>
+          return;
+        }
+        const result = await config.applyModel({
+          ...binding,
+          targets: target === "global" ? "all" : [target],
+        });
+        if (!result) return;
+        tools.setItems(result.tools);
+        advice.setItems(result.advice);
+        onNotify(
+          target === "global"
+            ? "所有功能已跟随全局默认模型"
+            : binding.model
+              ? `${featureLabels[target]}已使用 ${binding.model}`
+              : `${featureLabels[target]}已恢复跟随`,
+        );
+      }}
+    />
   );
 }
 
@@ -187,7 +138,6 @@ function TextDefaults({
   settings,
   providers,
   bindings,
-  busy,
   saving,
   error,
   onSave,
@@ -195,7 +145,6 @@ function TextDefaults({
   settings: MascotChatSettings;
   providers: LlmProviderConfig[];
   bindings: Partial<Record<TextModelTarget, ChatModelBinding>>;
-  busy: boolean;
   saving: boolean;
   error: string;
   onSave: (target: Target, binding: ChatModelBinding) => Promise<void>;
@@ -231,7 +180,7 @@ function TextDefaults({
       <div className="model-default-layout">
         <div className="model-default-source">
           <h3>默认文本模型</h3>
-          <fieldset disabled={busy} className="model-default-grid">
+          <fieldset disabled={saving} className="model-default-grid">
             <LlmBindingFields
               providers={providers}
               binding={binding}
@@ -241,7 +190,7 @@ function TextDefaults({
           <Button
             type="button"
             className="w-full"
-            disabled={busy || !canSave}
+            disabled={saving || !canSave}
             onClick={() => save("global", { providerId, model })}
           >
             {saving && action === "global"
@@ -284,7 +233,7 @@ function TextDefaults({
                   }
                   binding={bindings[key]}
                   options={options}
-                  disabled={busy}
+                  disabled={saving}
                   saving={saving && action === key}
                   onChange={(value) => save(key, value)}
                 />

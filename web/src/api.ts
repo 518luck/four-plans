@@ -357,8 +357,8 @@ export async function deleteQuitAdviceFavorite(
   );
 }
 
-export async function getAdviceSettings(): Promise<QuitAdviceSettings> {
-  return request<QuitAdviceSettings>("/api/settings/advice");
+export async function getAdviceSettings(signal: AbortSignal) {
+  return request<QuitAdviceSettings>("/api/settings/advice", { signal });
 }
 
 export function saveAdviceSettings(input: QuitAdviceSettings) {

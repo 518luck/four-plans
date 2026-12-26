@@ -616,22 +616,41 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
   assert.match(render("旅行").toString(), /主动关心/);
   assert.match(render("海边").toString(), /长期记忆/);
   assert.match(render("Rule").toString(), /没有匹配的结果/);
-  const extensions = parseHTML(
-    renderToStaticMarkup(
-      createElement(Tools, {
-        section: "extensions",
-        visible: true,
-        search: "",
-        catalog,
-        config,
-      }),
-    ),
-  ).document;
+  function renderExtensions(search = "") {
+    return parseHTML(
+      renderToStaticMarkup(
+        createElement(Tools, {
+          section: "extensions",
+          visible: true,
+          search,
+          catalog,
+          config: { ...config, available: [] },
+        }),
+      ),
+    ).document;
+  }
+  const extensions = renderExtensions();
+  for (const search of ["戒烟", "清醒提醒", "测试生成", "帮我缓一缓"]) {
+    const result = renderExtensions(search);
+    assert.deepEqual(
+      Array.from(result.querySelectorAll("h2"), (el) => el.textContent),
+      ["AI 戒烟劝告"],
+    );
+    assert.doesNotMatch(result.toString(), /没有匹配的结果/);
+  }
+  const adviceSwitch = '[role="switch"][aria-label="启用 AI 戒烟劝告"]';
+  assert.ok(extensions.querySelector(adviceSwitch));
+  assert.equal(
+    renderExtensions("generate_title").querySelector(adviceSwitch),
+    null,
+  );
+  assert.match(renderExtensions("不存在的扩展").toString(), /没有匹配的结果/);
   const labels = Array.from(
     extensions.querySelectorAll('[data-slot="card-title"] [data-slot="badge"]'),
     (badge) => badge.textContent,
   );
   assert.deepEqual(labels, [
+    "AI",
     "Guardrail",
     "Observability",
     "Context Management",

@@ -4,10 +4,10 @@ import { ApiError, listChatTools, updateChatTool } from "./api";
 
 export function useChatCatalog<T>(
   visible: boolean,
-  load: (signal: AbortSignal) => Promise<T[]>,
+  load: (signal: AbortSignal) => Promise<T>,
   onUnauthorized: () => void,
 ) {
-  const [items, setItems] = useState<T[] | null>(null);
+  const [items, setItems] = useState<T | null>(null);
   const [loadError, setLoadError] = useState("");
   const [attempt, setAttempt] = useState(0);
 

@@ -36,7 +36,6 @@ const AUTO_REFRESH_MS = 5 * 60 * 1000;
 export default function QuitAdviceCard({
   favorites,
   aiEnabled,
-  refreshTrigger = 0,
   onFavoritesChange,
   onOpenSettings,
   onNotify,
@@ -44,7 +43,6 @@ export default function QuitAdviceCard({
 }: {
   favorites: QuitAdviceFavorite[];
   aiEnabled: boolean;
-  refreshTrigger?: number;
   onFavoritesChange: (favorites: QuitAdviceFavorite[]) => void;
   onOpenSettings?: () => void;
   onNotify: (msg: string, error?: boolean) => void;
@@ -94,7 +92,7 @@ export default function QuitAdviceCard({
     return () => {
       requestSeq.current++;
     };
-  }, [aiEnabled, refreshTrigger, loadAdvice]);
+  }, [aiEnabled, loadAdvice]);
 
   useEffect(() => {
     if (!aiEnabled || loading || !advice) return;
@@ -218,7 +216,7 @@ export default function QuitAdviceCard({
                 onClick={onOpenSettings}
               >
                 <SlidersHorizontal size={12} />
-                模型设置
+                劝告设置
               </Button>
             )}
             {aiEnabled && (
@@ -271,8 +269,7 @@ export default function QuitAdviceCard({
 
         {!aiEnabled ? (
           <p className="quit-advice-text is-muted">
-            请在「个人设置 → 模型供应商 →
-            默认模型」中启用戒烟劝告，并确认所选模型可用。
+            点「劝告设置」，在系统扩展中开启「AI 戒烟劝告」并确认模型可用。
           </p>
         ) : error ? (
           <p className="quit-advice-text is-muted" role="alert">

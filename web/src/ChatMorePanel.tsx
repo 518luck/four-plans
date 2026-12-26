@@ -183,6 +183,8 @@ export default function ChatMorePanel({
           catalog={catalog}
           visible={visible && tab === section}
           search={searches[section]}
+          onOpenDefaults={schedule.onOpenProviders}
+          onUnauthorized={onUnauthorized}
           config={config}
         />
       </TabsContent>

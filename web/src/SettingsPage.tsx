@@ -21,9 +21,6 @@ import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
 import ChatSettingsPanel from "./ChatSettingsPanel";
 import DefaultModelPanel from "./DefaultModelPanel";
-import MascotSpeechPanel from "./MascotSpeechPanel";
-import type { MascotAppearance } from "./useMascotAppearance";
-import type { SpeechSettingsState } from "./useSpeechSettings";
 import {
   isSidebarWidgetId,
   sidebarWidgetOptions,
@@ -39,8 +36,6 @@ interface Props {
   user: AccountUser;
   onProfileSaved: (user: AccountUser) => void;
   mascotSettings: MascotSettingsState;
-  mascotAppearance: MascotAppearance;
-  speechSettings: SpeechSettingsState;
   onPickVoice: (providerId: string) => void;
   navigationContainer: HTMLElement | null;
   target?: SettingsTarget;
@@ -54,7 +49,6 @@ interface Props {
   loadingBoard: boolean;
   onReloadBoard: () => void;
   onReminderSaved: (settings: ReminderSettings) => void;
-  onAdviceChanged: () => void;
   onNotify: (msg: string, error?: boolean) => void;
   onUnauthorized: () => void;
 }
@@ -70,7 +64,7 @@ const SECTIONS = [
 
 export type SettingsSectionId = (typeof SECTIONS)[number]["id"];
 export type SettingsTarget = {
-  section: SettingsSectionId | "ai-advice";
+  section: SettingsSectionId;
   providerKind?: "text" | "speech" | "default";
 };
 
@@ -78,8 +72,6 @@ export default function SettingsPage({
   user,
   onProfileSaved,
   mascotSettings,
-  mascotAppearance,
-  speechSettings,
   onPickVoice,
   navigationContainer,
   target,
@@ -93,26 +85,17 @@ export default function SettingsPage({
   loadingBoard,
   onReloadBoard,
   onReminderSaved,
-  onAdviceChanged,
   onNotify,
   onUnauthorized,
 }: Props) {
   const [providerKind, setProviderKind] = useState<"text" | "speech">("text");
   const [showDefaultModel, setShowDefaultModel] = useState(false);
-  const [adviceSection, setAdviceSection] = useState<HTMLElement | null>(null);
   const [activeSection, setActiveSection] =
     useState<SettingsSectionId>("profile");
   const { providers, setProviders, providerLoadError, reload } = mascotSettings;
 
   useEffect(() => {
     if (!target) return;
-    if (target.section === "ai-advice") {
-      if (!showDefaultModel) {
-        selectProviderTab("default");
-        return;
-      }
-      if (!adviceSection && !providerLoadError) return;
-    }
     const frame = requestAnimationFrame(() => {
       if (target.section === "llm-providers")
         selectProviderTab(target.providerKind ?? "text");
@@ -120,13 +103,7 @@ export default function SettingsPage({
       onSectionOpened();
     });
     return () => cancelAnimationFrame(frame);
-  }, [
-    target,
-    onSectionOpened,
-    showDefaultModel,
-    adviceSection,
-    providerLoadError,
-  ]);
+  }, [target, onSectionOpened]);
 
   function selectProviderTab(tab: "text" | "speech" | "default") {
     setShowDefaultModel(tab === "default");
@@ -138,12 +115,9 @@ export default function SettingsPage({
     jumpTo("llm-providers");
   }
 
-  function jumpTo(id: SettingsTarget["section"]) {
-    const section = id === "ai-advice" ? "llm-providers" : id;
-    setActiveSection(section);
-    const el =
-      document.getElementById(`settings-sec-${id}`) ??
-      document.getElementById(`settings-sec-${section}`);
+  function jumpTo(id: SettingsSectionId) {
+    setActiveSection(id);
+    const el = document.getElementById(`settings-sec-${id}`);
     el?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
@@ -297,32 +271,16 @@ export default function SettingsPage({
                 onTabChange={selectProviderTab}
                 providers={providers}
                 onPickVoice={onPickVoice}
-                onChange={(next) => {
-                  setProviders(next);
-                  onAdviceChanged();
-                }}
+                onChange={setProviders}
                 onNotify={onNotify}
                 onUnauthorized={onUnauthorized}
               >
                 <DefaultModelPanel
                   config={mascotSettings}
                   active={showDefaultModel}
-                  adviceRef={setAdviceSection}
                   onUnauthorized={onUnauthorized}
                   onOpenProviders={openTextProviders}
                   onNotify={onNotify}
-                  onChanged={onAdviceChanged}
-                />
-                <MascotSpeechPanel
-                  speech={speechSettings}
-                  providers={providers}
-                  providerError={providerLoadError}
-                  onReloadProviders={reload}
-                  appearance={mascotAppearance}
-                  onOpenProviders={() => {
-                    selectProviderTab("speech");
-                    jumpTo("llm-providers");
-                  }}
                 />
               </LlmProvidersPanel>
             ) : (

@@ -160,7 +160,7 @@ type HistoryAction =
 type ChatSection = "chat" | "mascot" | "diary" | "assistant-config" | "more";
 
 export type ChatDestination =
-  | { section: "chat" | "mascot" }
+  | { section: "chat" | "mascot" | "extensions" }
   | { section: "schedule"; taskId: string }
   | { section: "assistant-config"; voiceProviderId: string };
 
@@ -720,18 +720,22 @@ export default function AiChatPage({
     if (!destination) return;
     onDestinationOpened();
     if (!canLeaveChat()) return;
-    if (destination.section === "schedule") {
+    const { section } = destination;
+    if (section === "schedule") {
       setScheduledTaskId(destination.taskId);
       setScheduleRevision((n) => n + 1);
-      setMoreTab("schedule");
-    } else if (destination.section !== "chat") setAssistantOpen(true);
+    }
+    if (section === "schedule" || section === "extensions") {
+      setMoreTab(section);
+      setSection("more");
+    } else {
+      if (section !== "chat") setAssistantOpen(true);
+      setSection(section);
+    }
     setVoiceProviderId(
       destination.section === "assistant-config"
         ? destination.voiceProviderId
         : undefined,
-    );
-    setSection(
-      destination.section === "schedule" ? "more" : destination.section,
     );
     setDrawerOpen(false);
   }, [destination, onDestinationOpened, canLeaveChat]);

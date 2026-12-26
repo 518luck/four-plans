@@ -636,7 +636,6 @@ export default function App() {
     endDrag,
   } = useTaskDrag(desktopScrollPane, moveTask);
   const [showRules, setShowRules] = useState(false);
-  const [adviceConfigVersion, setAdviceConfigVersion] = useState(0);
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
   const [refreshingQuote, setRefreshingQuote] = useState(false);
   const [sidebarWidget, setSidebarWidget] = useState<SidebarWidgetId>(() => {
@@ -1676,8 +1675,10 @@ export default function App() {
                   mascotName={mascotAppearance.name}
                   onNotify={notify}
                   onMascotChange={updateMascot}
-                  onOpenSettings={() => openSettingsSection("ai-advice")}
-                  adviceConfigVersion={adviceConfigVersion}
+                  onOpenSettings={() => {
+                    setChatDestination({ section: "extensions" });
+                    setView("chat");
+                  }}
                   onUnauthorized={handleSessionExpired}
                 />
               </DeferredSection>
@@ -1693,8 +1694,6 @@ export default function App() {
                     )
                   }
                   mascotSettings={mascotSettings}
-                  mascotAppearance={mascotAppearance}
-                  speechSettings={speechSettings}
                   onPickVoice={(voiceProviderId) => {
                     setChatDestination({
                       section: "assistant-config",
@@ -1717,7 +1716,6 @@ export default function App() {
                     boardUpdates.current.setReminderSettings(newSettings);
                     displayBoard();
                   }}
-                  onAdviceChanged={() => setAdviceConfigVersion((v) => v + 1)}
                   onNotify={(msg, isError) => notify(msg, isError)}
                   onUnauthorized={handleSessionExpired}
                 />

@@ -1,4 +1,7 @@
 import PageLoading from "./PageLoading";
+import QuitAdviceExtension, {
+  matchesAdviceExtension,
+} from "./QuitAdviceExtension";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -535,7 +538,7 @@ const sections = {
   extensions: {
     category: "扩展",
     title: "系统扩展",
-    intro: "配置标题生成，查看各项扩展的运行原理和源码。",
+    intro: "管理标题生成和 AI 戒烟劝告，查看聊天扩展的原理和源码。",
   },
 };
 export default function AiChatToolsPanel({
@@ -545,6 +548,8 @@ export default function AiChatToolsPanel({
   visible,
   search,
   config,
+  onOpenDefaults,
+  onUnauthorized,
 }: {
   activeModel: ActiveChatModel;
   section: keyof typeof sections;
@@ -552,6 +557,8 @@ export default function AiChatToolsPanel({
   visible: boolean;
   search: string;
   config: MascotSettingsState;
+  onOpenDefaults: () => void;
+  onUnauthorized: () => void;
 }) {
   const headingId = useId();
   const {
@@ -589,6 +596,7 @@ export default function AiChatToolsPanel({
     if (tool.name === "propose_reschedule" && disabled("read_history"))
       return "需先开启「历史检索」";
   }
+  const showAdvice = section === "extensions" && matchesAdviceExtension(search);
   const items = tools?.filter((tool) =>
     section === "extensions" ? !!tool.extension : !tool.extension,
   );
@@ -751,6 +759,13 @@ export default function AiChatToolsPanel({
   function renderExtensions(items: AiChatTool[]) {
     return (
       <ul className="ai-chat-catalog" aria-label={category + "列表"}>
+        {showAdvice && (
+          <QuitAdviceExtension
+            config={config}
+            onOpenDefaults={onOpenDefaults}
+            onUnauthorized={onUnauthorized}
+          />
+        )}
         {items.map((tool) => {
           const { name, label, description } = tool;
           const Icon = toolDetails[name]?.Icon ?? Wrench;
@@ -808,11 +823,14 @@ export default function AiChatToolsPanel({
       </header>
       {!detail && errorMessage}
       {!tools && !loadError && <PageLoading>正在加载{category}…</PageLoading>}
-      {matches?.length
-        ? section === "extensions"
-          ? renderExtensions(matches)
-          : renderTable(active.entries, active.label)
-        : matches && <ChatCatalogNoResults />}
+      {matches &&
+        (!matches.length && !showAdvice ? (
+          <ChatCatalogNoResults />
+        ) : section === "extensions" ? (
+          renderExtensions(matches)
+        ) : (
+          renderTable(active.entries, active.label)
+        ))}
       {detail && (
         <ToolDetails
           activeModel={activeModel}

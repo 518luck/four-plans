@@ -323,42 +323,6 @@
   border-top: 1px solid var(--sidebar-edge);
 }
 
-.model-default-section p {
-  font-size: 12px;
-  line-height: 1.7;
-  color: var(--muted);
-}
-
-.model-default-section {
-  display: grid;
-  gap: 8px;
-  padding: 16px 0;
-  border-top: 1px solid var(--sidebar-edge);
-}
-
-.model-switch-row {
-  display: flex;
-  align-items: center;
-  gap: 10px 20px;
-  flex-wrap: wrap;
-}
-
-.model-switch-row label {
-  justify-content: space-between;
-  gap: 12px;
-  width: 130px;
-}
-#settings-sec-llm-providers .mascot-speech-section label {
-  width: 86px;
-}
-#settings-sec-llm-providers .mascot-speech-section [role="switch"] {
-  margin-right: 8px;
-}
-
-.model-switch-row p {
-  flex: 1 1 300px;
-}
-
 @container settings-content (max-width: 880px) {
   .model-default-layout {
     grid-template-columns: minmax(0, 1fr);
@@ -586,8 +550,7 @@
   white-space: nowrap;
 }
 
-.llm-connection-fields .reminder-test-status,
-.model-default-section .reminder-test-status {
+.llm-connection-fields .reminder-test-status {
   margin: 0;
   overflow-wrap: anywhere;
 }

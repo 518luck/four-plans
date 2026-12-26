@@ -319,7 +319,6 @@ export default function QuitSmokingPanel({
   onMascotChange,
   onUnauthorized,
   onOpenSettings,
-  adviceConfigVersion = 0,
 }: {
   view: QuitView;
   title: string;
@@ -329,7 +328,6 @@ export default function QuitSmokingPanel({
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
   onOpenSettings?: () => void;
-  adviceConfigVersion?: number;
 }) {
   const showTracking = view === "quit";
   const reduceMotion = useReducedMotion();
@@ -1117,7 +1115,6 @@ export default function QuitSmokingPanel({
           <QuitAdviceCard
             favorites={state?.favorites ?? []}
             aiEnabled={state?.aiEnabled ?? false}
-            refreshTrigger={adviceConfigVersion}
             onFavoritesChange={(favs) => void handleFavoritesChange(favs)}
             onOpenSettings={onOpenSettings}
             onNotify={onNotify}
