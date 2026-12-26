@@ -436,6 +436,14 @@
   flex: 1;
 }
 
+.llm-model-panel .llm-provider-toolbar {
+  flex-wrap: wrap;
+}
+
+.llm-model-panel .llm-provider-toolbar input {
+  flex-basis: 10rem;
+}
+
 .llm-provider-option.llm-custom-provider {
   flex: 0 0 auto;
   justify-content: center;

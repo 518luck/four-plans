@@ -1209,6 +1209,53 @@ test("DSH 适配器从官方目录识别 1M 窗口，跨页读取历史，只在
   );
 });
 
+test("只设置单模型压缩阈值时，超过阈值才压缩，轨迹不虚构窗口", async (t) => {
+  const summaries = [];
+  let mainPrompt;
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      const prompt = body.messages[1].content;
+      if (prompt.startsWith("<conversation>")) {
+        summaries.push(summaryInput(prompt));
+        return completion("约定周五见", body);
+      }
+      const content = body.messages.at(-1).content;
+      mainPrompt = body.messages[0].content;
+      return completion("收到", body, [], {
+        prompt_tokens: content === "甲" ? 127_989 : 127_990,
+        completion_tokens: 10,
+      });
+    },
+  });
+  await f.setup();
+  await disableChatTitles(f);
+  await addProvider(f, { custom: true, compactionThreshold: 128_000 });
+  const { session } = await json(f, "POST", sendPath, {
+    ...binding,
+    includeContext: false,
+    content: "甲",
+  });
+  const send = (content) =>
+    json(f, "POST", sendPath, { sessionId: session.id, content });
+  await send("乙");
+  assert.equal(summaries.length, 0);
+  await send("丙");
+  assert.equal(summaries.length, 1);
+  assert.equal(summaries[0].messages[0].content, "甲");
+  assert.match(mainPrompt, /约定周五见/);
+  const { runs } = await json(
+    f,
+    "GET",
+    sessions + "/" + session.id + "/trajectory",
+  );
+  const { trigger } = runs
+    .flatMap((run) => run.records)
+    .find((r) => r.kind === "compacted").compaction;
+  assert.match(trigger, /128001.*128000/);
+  assert.doesNotMatch(trigger, /上限|Infinity|undefined/);
+});
+
 test("chat compacts older turns, reuses its summary, and leaves the full history readable", async (t) => {
   let fail = false;
   let sent;

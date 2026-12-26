@@ -65,7 +65,7 @@ test("provider reports override references and input limits stay separate", () =
   assert.equal(input.inputTokenLimit, 16_000);
 });
 
-test("压缩按当前模型的有效上限和压缩设置推算，未知窗口不设阈值", () => {
+test("压缩按当前模型的有效上限和压缩设置推算，窗口未知时不推算阈值", () => {
   const defaults = {
     enabled: true,
     reserveTokens: 16_384,
@@ -89,6 +89,29 @@ test("压缩按当前模型的有效上限和压缩设置推算，未知窗口�
     reduced.threshold,
   );
   assert.equal(compactionPlan({ id: "unknown" }, defaults), undefined);
+});
+
+test("单模型压缩阈值独立于窗口和输入预算，并受实际可用上限约束", () => {
+  const defaults = {
+    enabled: true,
+    reserveTokens: 16_384,
+    keepRecentTokens: 20_000,
+  };
+  const model = { id: "custom", custom: true, compactionThreshold: 128_000 };
+  const manual = compactionPlan(model, defaults);
+  assert.equal(manual.threshold, 128_000);
+  assert.equal(manual.limit, undefined);
+  assert.equal(modelWindow(model).contextWindow, undefined);
+  const large = compactionPlan({ ...model, contextWindow: 512_000 }, defaults);
+  assert.equal(large.threshold, 128_000);
+  assert.equal(large.limit, 512_000);
+  assert.deepEqual(large.settings, defaults);
+  const smaller = compactionPlan(
+    { ...model, catalogContextWindow: 512_000, inputTokenLimit: 128_000 },
+    defaults,
+  );
+  assert.equal(smaller.threshold, 111_616);
+  assert.equal(smaller.limit, 128_000);
 });
 
 test("turn speed counts only reported output over the entire elapsed time", () => {

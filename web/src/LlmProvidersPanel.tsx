@@ -16,6 +16,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import SelectField from "./SelectField";
+import CustomModelDialog from "./CustomModelDialog";
 import { formatTokens } from "./chatContext";
 import {
   DOUBAO_SPEECH_ID,
@@ -23,7 +24,14 @@ import {
   nativeSpeechApi,
   speechModels,
 } from "../../shared/modelCatalog.mts";
-import { useId, useState, type FormEvent, type ReactNode } from "react";
+import {
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import {
   ChevronDown,
   CircleHelp,
@@ -58,6 +66,7 @@ import {
   getTestModelOptions,
   isConfiguredProvider,
   matchesModel,
+  mergeProviderModels,
   providerBilling,
   providerHeaderDraft,
   providerIcon,
@@ -412,6 +421,9 @@ function LlmProviderForm({
   const [draft, setDraft] = useState(() => createDraft(saved, preset));
   const [modelSearch, setModelSearch] = useState({ text: "", speech: "" });
   const [speechId, setSpeechId] = useState("");
+  const [customModel, setCustomModel] = useState<
+    QuitAdviceModelOption | "new"
+  >();
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const catalog = {
     id: saved?.id ?? preset?.id ?? "",
@@ -420,14 +432,23 @@ function LlmProviderForm({
     models: draft.models,
   };
   const nativeApi = kind === "speech" ? nativeSpeechApi(catalog) : undefined;
-  const { textOptions, visibleTextOptions, testModel, manualId } =
-    getTestModelOptions(draft.models, modelSearch.text, testModelId);
+  const { textOptions, visibleTextOptions, testModel } = getTestModelOptions(
+    draft.models,
+    modelSearch.text,
+    testModelId,
+  );
+  const textList = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    if (testModelId)
+      textList.current
+        ?.querySelector('[aria-pressed="true"]')
+        ?.scrollIntoView({ block: "nearest" });
+  }, [testModelId]);
   const speechOptions = speechModels(catalog);
   const modelQuery = modelSearch[kind].trim().toLowerCase();
   const visibleSpeechOptions = speechOptions.filter((m) =>
     matchesModel(m, modelQuery),
   );
-  const canAddText = kind === "text" && Boolean(manualId);
   const hasModels = (kind === "text" ? textOptions : speechOptions).length > 0;
   const customId = speechId.trim();
   function addSpeech() {
@@ -594,24 +615,18 @@ function LlmProviderForm({
 
   async function refreshModels(action: "models" | "test") {
     const { models } = await fetchLlmModels(connection);
-    // Testing must keep the current draft, including manually added IDs.
-    const merged = new Map(
-      draft.models
-        .filter(
-          (m) =>
-            action === "test" ||
-            kind === "speech" ||
-            modelKind(m) === "speech" ||
-            m.id === saved?.defaultModel,
-        )
-        .map((m) => [m.id, m]),
+    const merged = mergeProviderModels(
+      draft.models,
+      models,
+      action === "test" || kind === "speech",
+      saved?.defaultModel,
     );
-    for (const model of models) {
-      if (merged.get(model.id)?.kind !== "speech") merged.set(model.id, model);
-    }
-    edit({ models: [...merged.values()] });
+    edit({ models: merged });
     if (action === "models") setModelSearch({ ...modelSearch, [kind]: "" });
-    return models.filter((m) => modelKind(merged.get(m.id)!) === kind);
+    const included = new Set(
+      merged.filter((m) => modelKind(m) === kind).map((m) => m.id),
+    );
+    return models.filter((m) => included.has(m.id));
   }
 
   function handleRefresh() {
@@ -624,7 +639,10 @@ function LlmProviderForm({
         toast.add({
           type: "info",
           title: `未返回${modelType}模型`,
-          description: "可手动填写模型 ID 添加。",
+          description:
+            kind === "text"
+              ? "点击「添加自定义模型」填写模型 ID。"
+              : "可手动填写语音模型 ID。",
         });
       }
     });
@@ -705,7 +723,7 @@ function LlmProviderForm({
     });
   }
 
-  return (
+  const form = (
     <form className="llm-connection-form" onSubmit={handleSave}>
       <fieldset
         className="settings-field-group llm-connection-fields"
@@ -1002,20 +1020,33 @@ function LlmProviderForm({
               }}
             />
             {!nativeApi && (
-              <Button
-                variant="outline"
-                type="button"
-                disabled={!canConnect}
-                onClick={handleRefresh}
-              >
-                <RefreshCw data-icon="inline-start" aria-hidden="true" />
-                {pending === "models" ? "拉取中…" : "拉取模型"}
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="outline"
+                  type="button"
+                  disabled={!canConnect}
+                  onClick={handleRefresh}
+                >
+                  <RefreshCw data-icon="inline-start" aria-hidden="true" />
+                  {pending === "models" ? "拉取中…" : "拉取模型"}
+                </Button>
+                {kind === "text" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setCustomModel("new")}
+                  >
+                    <Plus data-icon="inline-start" aria-hidden="true" />
+                    添加自定义模型
+                  </Button>
+                )}
+              </div>
             )}
           </div>
           {kind === "text" && visibleTextOptions.length > 0 && (
             <div
               key={modelQuery}
+              ref={textList}
               className="llm-model-options"
               role="group"
               aria-label="可选模型"
@@ -1035,20 +1066,20 @@ function LlmProviderForm({
               ))}
             </div>
           )}
-          {kind === "text" && testModel && <ModelDetails model={testModel} />}
-          {canAddText && (
-            <Button
-              type="button"
-              variant="outline"
-              className="min-w-0 justify-start"
-              onClick={() => {
-                edit({ models: [...draft.models, { id: manualId }] });
-                onSelectModel(manualId);
-              }}
-            >
-              <Plus data-icon="inline-start" aria-hidden="true" />
-              添加模型 <span className="truncate">{manualId}</span>
-            </Button>
+          {kind === "text" && testModel && (
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <ModelDetails model={testModel} />
+              {testModel.custom && (
+                <Button
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  onClick={() => setCustomModel(testModel)}
+                >
+                  编辑自定义模型
+                </Button>
+              )}
+            </div>
           )}
           {kind === "speech" && visibleSpeechOptions.length > 0 && (
             <ul
@@ -1080,17 +1111,16 @@ function LlmProviderForm({
               ))}
             </ul>
           )}
-          {!canAddText &&
-            (kind === "text" ? visibleTextOptions : visibleSpeechOptions)
-              .length === 0 && (
-              <p className="llm-hint" role="status">
-                {hasModels || modelQuery
-                  ? "没有匹配的模型"
-                  : kind === "text"
-                    ? "拉取模型，或在搜索框输入模型 ID 添加。"
-                    : "暂无可选模型"}
-              </p>
-            )}
+          {(kind === "text" ? visibleTextOptions : visibleSpeechOptions)
+            .length === 0 && (
+            <p className="llm-hint" role="status">
+              {hasModels || modelQuery
+                ? "没有匹配的模型"
+                : kind === "text"
+                  ? "拉取模型，或点击「添加自定义模型」。"
+                  : "暂无可选模型"}
+            </p>
+          )}
           {kind === "speech" && (
             <>
               {catalog.id === "openai" && (
@@ -1122,6 +1152,7 @@ function LlmProviderForm({
                     !customId ||
                     /\s/u.test(customId) ||
                     customId === defaultModel ||
+                    draft.models.some((m) => m.id === customId && m.custom) ||
                     modelKind(
                       draft.models.find((m) => m.id === customId) ?? {
                         id: customId,
@@ -1177,5 +1208,33 @@ function LlmProviderForm({
         </div>
       </fieldset>
     </form>
+  );
+
+  return (
+    <>
+      {form}
+      {customModel && (
+        <CustomModelDialog
+          model={customModel === "new" ? undefined : customModel}
+          models={draft.models}
+          onClose={() => setCustomModel(undefined)}
+          onRemove={() => {
+            edit({ models: draft.models.filter((m) => m !== customModel) });
+            onSelectModel("");
+            setCustomModel(undefined);
+          }}
+          onSave={(model) => {
+            const models =
+              customModel === "new"
+                ? [...draft.models, model]
+                : draft.models.map((m) => (m === customModel ? model : m));
+            edit({ models });
+            setModelSearch({ ...modelSearch, text: "" });
+            onSelectModel(model.id);
+            setCustomModel(undefined);
+          }}
+        />
+      )}
+    </>
   );
 }

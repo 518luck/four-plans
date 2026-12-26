@@ -140,7 +140,8 @@ export async function loadChatContext(
   if (!overflow) {
     if (!plan || estimated <= plan.threshold) return fallback;
     keepRecentTokens = plan.settings.keepRecentTokens;
-    trigger = `预计上下文 ${estimated} Token，超过 ${plan.threshold} Token（上限 ${plan.limit}）`;
+    trigger = `预计上下文 ${estimated} Token，超过 ${plan.threshold} Token`;
+    if (plan.limit !== undefined) trigger += `（上限 ${plan.limit}）`;
   }
 
   const visible = filtered.history;

@@ -68,23 +68,54 @@ export function getTestModelOptions(
   search: string,
   selectedId?: string,
 ) {
-  const id = search.trim();
-  const query = id.toLowerCase();
+  const query = search.trim().toLowerCase();
   const textOptions = models.filter((m) => modelKind(m) === "text");
   const visibleTextOptions = textOptions.filter((m) => matchesModel(m, query));
   const testModel =
     visibleTextOptions.find((m) => m.id === selectedId) ??
     visibleTextOptions[0];
-  const manualId =
-    !visibleTextOptions.length &&
-    id.length > 0 &&
-    id.length <= 256 &&
-    !/[\s\p{Cc}]/u.test(id) &&
-    modelKind({ id }) === "text" &&
-    !models.some((m) => m.id === id)
-      ? id
-      : "";
-  return { textOptions, visibleTextOptions, testModel, manualId };
+  return { textOptions, visibleTextOptions, testModel };
+}
+
+export function mergeProviderModels(
+  current: QuitAdviceModelOption[],
+  fetched: QuitAdviceModelOption[],
+  keepAll: boolean,
+  defaultId?: string,
+) {
+  const merged = new Map(
+    current
+      .filter(
+        (m) =>
+          keepAll ||
+          m.custom ||
+          modelKind(m) === "speech" ||
+          m.id === defaultId,
+      )
+      .map((m) => [m.id, m]),
+  );
+  for (const model of fetched) {
+    const existing = merged.get(model.id);
+    if (!existing?.custom && existing?.kind !== "speech")
+      merged.set(model.id, model);
+  }
+  return [...merged.values()];
+}
+
+export function parseModelTokens(value: string) {
+  const text = value.trim();
+  if (!text) return;
+  const match = /^(\d+)([km]?)$/i.exec(text);
+  if (!match) return NaN;
+  const unit = match[2].toUpperCase();
+  return Number(match[1]) * (unit === "M" ? 1000000 : unit === "K" ? 1000 : 1);
+}
+
+export function modelTokensText(value?: number) {
+  if (value === undefined) return "";
+  if (value % 1000000 === 0) return value / 1000000 + "M";
+  if (value % 1000 === 0) return value / 1000 + "K";
+  return String(value);
 }
 
 export function isConfiguredProvider(provider: LlmProviderConfig): boolean {

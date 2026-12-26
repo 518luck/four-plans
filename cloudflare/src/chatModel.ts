@@ -16,6 +16,7 @@ import {
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import type { AgentRequest, AgentResult } from "./agent/loop";
 import { requestChatText } from "./chatAuxiliary";
+import { imageProjection } from "./chatSessions/images";
 import { installLlm } from "./chatSessions/llm";
 import { chatTimeout, createChatStreams } from "./chatStreams";
 import { chatUsage } from "./chatUsage";
@@ -71,6 +72,8 @@ export function chatModelLimits(
     inputTokens,
     maxOutputTokens,
     imageInput,
+    maxImages: spec.maxImages,
+    maxImageDimension: spec.maxImageDimension,
   };
 }
 
@@ -225,6 +228,7 @@ export function createChatModel(
       trajectory,
       controller: turn?.controller,
       userImages: turn?.userImages,
+      projectImages: imageProjection(model, limits, turn?.agent.ctx),
       recover: async (reply, withTools, overflow) => {
         if (attemptedRecovery || !streams.overflow(reply, overflow)) return;
         attemptedRecovery = true;
@@ -345,6 +349,7 @@ export function createChatModel(
   }
   return {
     imageInput,
+    maxImages: limits.maxImages,
     modelId,
     plan: limits.plan,
     inputTokens: limits.inputTokens,

@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { customModelError } from "../../shared/customModel.mts";
 import { extraBodyError } from "../../shared/llmEndpoint.mts";
 import {
   LLM_PROVIDERS,
   automaticHeaders,
   defaultTextModel,
   getTestModelOptions,
+  mergeProviderModels,
+  parseModelTokens,
+  modelTokensText,
   providerBilling,
   providerHeaderDraft,
   providerIcon,
@@ -123,16 +127,94 @@ test("测试连通只使用可见的文本模型，清空搜索后恢复手选�
   assert.equal(options(" 快速 ").testModel.id, "flash");
   assert.equal(options("voice").testModel, undefined);
   assert.equal(options("").testModel.id, "pro");
-  assert.equal(options("fl").manualId, "");
+  assert.equal(options("fl").testModel.id, "flash");
 });
 
-test("手动添加保留模型 ID 的大小写，排除已存在的模型、语音和非法 ID", () => {
-  const models = [{ id: "custom", kind: "speech" }];
-  const manual = getTestModelOptions(models, " Acme/Model-V2 ");
-  assert.equal(manual.testModel, undefined);
-  assert.equal(manual.manualId, "Acme/Model-V2");
-  for (const id of ["", "custom", "gpt-4o-mini-tts", "bad id", "x".repeat(257)])
-    assert.equal(getTestModelOptions(models, id).manualId, "");
+test("自定义模型独立于搜索，支持已有模型的前缀、完整大小写和可选参数", () => {
+  const model = { custom: true, id: "Acme/Model-V2" };
+  assert.equal(customModelError(model), undefined);
+  assert.equal(
+    customModelError({
+      ...model,
+      label: "测试模型",
+      contextWindow: 128000,
+      maxOutputTokens: 32000,
+      maxImages: 8,
+      maxImageDimension: 1024,
+      compactionThreshold: 80000,
+    }),
+    undefined,
+  );
+  for (const id of ["", "gpt-4o-mini-tts", "bad id", "x".repeat(257)])
+    assert.equal(customModelError({ ...model, id })?.field, "id");
+  assert.equal(
+    customModelError({ ...model, maxImages: 1.5 })?.field,
+    "maxImages",
+  );
+  assert.equal(
+    customModelError({ ...model, maxImageDimension: 256 })?.field,
+    "maxImageDimension",
+  );
+  assert.equal(
+    customModelError({ ...model, contextWindow: 8192, maxOutputTokens: 16384 })
+      ?.field,
+    "maxOutputTokens",
+  );
+  assert.equal(
+    customModelError({
+      ...model,
+      contextWindow: 8192,
+      compactionThreshold: 8192,
+    })?.field,
+    "compactionThreshold",
+  );
+  assert.equal(
+    getTestModelOptions([{ id: model.id + "-lite" }, model], model.id, model.id)
+      .testModel,
+    model,
+  );
+});
+
+test("自定义模型 Token 数支持 K、M，重开不丢精度", () => {
+  assert.equal(parseModelTokens(" 128k "), 128000);
+  assert.equal(parseModelTokens("1M"), 1000000);
+  assert.equal(parseModelTokens(""), undefined);
+  for (const count of [8192, 256000, 1048576, 1000000])
+    assert.equal(parseModelTokens(modelTokensText(count)), count);
+  for (const value of ["1.2", "5Ki", "5k,8K", "-1", "3e6"])
+    assert.equal(
+      customModelError({ id: "x", contextWindow: parseModelTokens(value) })
+        ?.field,
+      "contextWindow",
+    );
+});
+
+test("拉取保留自定义、语音和默认模型，测试连通还保留未返回的其余草稿", () => {
+  const custom = {
+    id: "Acme/Model",
+    custom: true,
+    maxImages: 8,
+    contextWindow: 128000,
+  };
+  const voice = { id: "voice", kind: "speech" };
+  const old = { id: "removed" };
+  const preferred = { id: "preferred" };
+  const draft = [old, custom, voice, preferred];
+  const fetched = [
+    { id: "Acme/Model", contextWindow: 5000 },
+    { id: "new" },
+    { id: "voice" },
+  ];
+  assert.deepEqual(mergeProviderModels(draft, fetched, false, preferred.id), [
+    custom,
+    voice,
+    preferred,
+    { id: "new" },
+  ]);
+  assert.deepEqual(mergeProviderModels(draft, fetched, true), [
+    ...draft,
+    { id: "new" },
+  ]);
 });
 
 test("文本与语音预设都有本地图标，同一主机的自定义路径沿用品牌图标", () => {

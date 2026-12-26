@@ -504,6 +504,10 @@ export async function prepareAiChatMessage(
   await requirePendingSend(db, requestId);
   if (images.length && !chatModel.imageInput)
     bad("当前模型不支持图片，请切换到视觉模型");
+  if (chatModel.maxImages && images.length > chatModel.maxImages)
+    bad(
+      `当前模型每次请求最多支持 ${chatModel.maxImages} 张图片，请减少图片或更换模型`,
+    );
   const stamp = now.toISOString();
   const background = "background" in source && source.background;
   const initialTitle = [...content].slice(0, 24).join("");

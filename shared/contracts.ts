@@ -213,6 +213,10 @@ export interface QuitAdviceSettings {
   model: string;
 }
 export interface QuitAdviceModelOption {
+  custom?: true;
+  maxImages?: number;
+  maxImageDimension?: 768 | 1024 | 2048;
+  compactionThreshold?: number;
   kind?: "speech" | "other";
   id: string;
   label?: string;

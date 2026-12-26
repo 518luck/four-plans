@@ -206,6 +206,7 @@ export function CompactionWindow({ activeModel, defaults }: WindowProps) {
   const { spec, providerName, selectedLabel } = activeModel;
   const { contextWindow, catalogWindow, inputTokenLimit } = modelWindow(spec);
   const plan = compactionPlan(spec, defaults);
+  const custom = spec?.compactionThreshold;
   return (
     <div className="grid gap-2 rounded-lg bg-muted p-3 text-sm leading-relaxed tabular-nums">
       <p className="font-medium wrap-anywhere">
@@ -227,8 +228,16 @@ export function CompactionWindow({ activeModel, defaults }: WindowProps) {
       {plan ? (
         <>
           <p>
-            压缩阈值为 {tokens(plan.limit)} −{" "}
-            {tokens(plan.settings.reserveTokens)} ={" "}
+            {custom !== undefined && custom > plan.threshold && (
+              <>自定义阈值为 {tokens(custom)} Token，扣除预留量后，</>
+            )}
+            {custom === plan.threshold ? "自定义压缩阈值为 " : "压缩阈值为 "}
+            {custom !== plan.threshold && plan.limit !== undefined && (
+              <>
+                {tokens(plan.limit)} − {tokens(plan.settings.reserveTokens)}{" "}
+                ={" "}
+              </>
+            )}
             <strong>{tokens(plan.threshold)}</strong> Token
           </p>
           <p>
@@ -281,16 +290,16 @@ function CompactionSteps({ activeModel, defaults }: WindowProps) {
       <Step
         step="compactTrigger"
         title="1. 何时触发压缩？"
-        guide="compactionPlan 取上下文窗口和最大输入中较小的值。预计用量超过阈值时才提前压缩。"
+        guide="预计用量超过压缩阈值时才提前压缩。未设置阈值时，根据模型的上下文窗口和最大输入自动计算。"
       >
         <CompactionWindow activeModel={activeModel} defaults={defaults} />
         <p>
           系统优先使用同一模型最近一次上报的上下文用量，加上后续消息的估算值。没有可用统计时，系统会估算指令、工具说明、旧摘要、历史和本轮输入。
         </p>
         <p>
-          系统默认预留 {tokens(defaults.reserveTokens)}{" "}
-          Token。对较小的窗口，项目将预留量限制在可用上限的四分之一左右。模型配置优先，缺失时按官方地址和模型
-          ID 查目录。
+          系统取上下文窗口和最大输入中较小的已知值，扣除预留量后得到自动阈值。默认预留{" "}
+          {tokens(defaults.reserveTokens)} Token，小窗口最多预留约四分之一。
+          自定义阈值可以让压缩提前，也可在窗口未知时单独使用。
         </p>
       </Step>
       <Step

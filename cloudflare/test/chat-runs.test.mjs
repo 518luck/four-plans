@@ -1,3 +1,5 @@
+import { PhotonImage } from "@cf-wasm/photon";
+import { imageSize } from "image-size";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -35,6 +37,7 @@ async function setup(
   {
     titles = false,
     extraBody,
+    models,
     empty = false,
     resourcePersistencePath,
     handleStructuredLogs,
@@ -90,6 +93,7 @@ async function setup(
     apiKey: "fixture-key",
     baseUrl: "https://chat.local.test",
     defaultModel: "fixture-model",
+    models,
     extraBody,
   });
   return { f, release: gate.resolve, calls: () => calls };
@@ -1379,6 +1383,115 @@ const attachments = [
     images: [{ mimeType: "image/png", data: pngData }],
   },
 ];
+
+test("单模型限制用户图片和工具图片总数，不截掉超限的图片", async (t) => {
+  let path;
+  const { f, calls } = await setup(t, {
+    models: [{ id: "fixture-model", custom: true, maxImages: 1 }],
+    respond(body, n) {
+      return completion(
+        "收到",
+        body,
+        n === 2 ? [{ name: "read", args: { path } }] : [],
+      );
+    },
+  });
+  const photo = attachments[1];
+  const direct = { ...start(a), attachments: [photo] };
+  const excess = await f.send("POST", runs, {
+    ...direct,
+    attachments: [photo, { ...photo, name: "other.png" }],
+  });
+  assert.equal(excess.status, 400);
+  assert.match((await excess.json()).error, /最多.*1.*张/);
+  assert.equal(calls(), 0);
+
+  const { session } = await json(f, "POST", runs, { ...direct, requestId: b });
+  assert.equal((await waitRun(f, b)).state, "complete");
+  const { messages } = await json(f, "GET", sessions + "/" + session.id);
+  path = messages[0].attachments[0].path;
+  const response = await f.send("POST", "/api/chat/send", {
+    ...direct,
+    requestId: undefined,
+    sessionId: session.id,
+  });
+  assert.equal(response.status, 400);
+  assert.match((await response.json()).error, /最多.*1.*张/);
+  assert.equal(calls(), 2);
+});
+
+test("单模型图片尺寸覆盖 DSH 附件、多云与工具，不改原图和同供应商其他模型", async (t) => {
+  const large = new PhotonImage(
+    new Uint8Array(1536 * 512 * 4).fill(255),
+    1536,
+    512,
+  );
+  const data = Buffer.from(large.get_bytes()).toString("base64");
+  large.free();
+  const photo = {
+    name: "照片.png",
+    text: "",
+    images: [{ mimeType: "image/png", data }],
+  };
+  const sizes = [];
+  let path;
+  const { f } = await setup(t, {
+    models: [
+      { id: "fixture-model", custom: true, maxImageDimension: 768 },
+      { id: "original" },
+    ],
+    respond(body, n) {
+      for (const message of body.messages) {
+        if (!Array.isArray(message.content)) continue;
+        for (const item of message.content) {
+          if (item.type !== "image_url") continue;
+          const bytes = Buffer.from(item.image_url.url.split(",")[1], "base64");
+          const { width, height } = imageSize(bytes);
+          sizes.push([width, height]);
+        }
+      }
+      return completion(
+        "收到",
+        body,
+        n === 2 ? [{ name: "read", args: { path } }] : [],
+      );
+    },
+  });
+  const { session } = await json(f, "POST", runs, {
+    ...start(a),
+    attachments: [photo],
+  });
+  assert.equal((await waitRun(f, a)).state, "complete");
+  const { messages } = await json(f, "GET", sessions + "/" + session.id);
+  path = messages[0].attachments[0].path;
+  const preview = await f.send(
+    "GET",
+    sessions + "/" + session.id + "/attachments/" + path + "/pages/1",
+  );
+  assert.equal(
+    Buffer.from(await preview.arrayBuffer()).toString("base64"),
+    data,
+  );
+
+  const direct = { ...start(b), requestId: undefined };
+  await json(f, "POST", "/api/chat/send", { ...direct, sessionId: session.id });
+  await json(f, "POST", "/api/chat/send", {
+    ...direct,
+    space: "mascot",
+    attachments: [photo],
+  });
+  await json(f, "POST", "/api/chat/send", {
+    ...direct,
+    model: "original",
+    attachments: [photo],
+  });
+  assert.deepEqual(sizes, [
+    [768, 256],
+    [768, 256],
+    [768, 256],
+    [1536, 512],
+  ]);
+});
 
 test("DSH 附件在 Worker 中经原生循环记录，重载后可读取文件和图片变体", async (t) => {
   const { f, calls, events, release } = await recorded(t, {

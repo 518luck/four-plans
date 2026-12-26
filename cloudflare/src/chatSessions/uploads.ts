@@ -2,6 +2,7 @@ import { Originals } from "./originals";
 import { Buffer } from "node:buffer";
 import type { Context } from "@deepseek-ai/cordis";
 import LocalAttachmentStore, {
+  DEFAULT_MAX_IMAGE_DIMENSION,
   useImageCodec,
 } from "@deepseek-ai/dsh-attachment-local";
 import {
@@ -25,6 +26,15 @@ import { imageCodec } from "./raster";
 
 useImageCodec(imageCodec);
 
+export const imageLimits = {
+  maxImagesPerMessage: maxPages,
+  maxImageBytes: (maxImageLength * 3) / 4,
+  maxMessageImageBytes: (maxMediaLength * 3) / 4,
+  maxImagePixels: 2048 * 2048,
+  maxImageDimension: DEFAULT_MAX_IMAGE_DIMENSION,
+  mediaTypes: ["image/png", "image/jpeg", "image/webp", "image/gif"],
+} as const;
+
 export async function installUploads(
   ctx: Context,
   storage: DurableObjectStorage,
@@ -33,10 +43,7 @@ export async function installUploads(
   const io = new AttachmentObjects(storage);
   new LocalAttachmentStore(ctx, {
     io,
-    maxImagesPerMessage: maxPages,
-    maxImageBytes: (maxImageLength * 3) / 4,
-    maxMessageImageBytes: (maxMediaLength * 3) / 4,
-    maxImagePixels: 2048 * 2048,
+    ...imageLimits,
     imageCompressionConcurrency: 1,
   });
   await ctx.plugin(CommandRuntime);

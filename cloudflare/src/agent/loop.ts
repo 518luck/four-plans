@@ -62,6 +62,7 @@ export type AgentRequest = {
   tools?: AgentTool[];
   refreshableTools?: string[];
   transformContext?: TransformContext;
+  projectImages?: TransformContext;
   signal?: AbortSignal;
   onDelta?: (delta: string) => void;
   trajectory?: ChatTrajectory;
@@ -130,6 +131,7 @@ export function installModel(
     tools = [],
     refreshableTools = [],
     transformContext,
+    projectImages,
     signal,
     onDelta,
     trajectory,
@@ -206,7 +208,9 @@ export function installModel(
         : input;
       const { tools } = batch;
       context = {
-        messages: current,
+        messages: projectImages
+          ? await projectImages(current, event.signal)
+          : current,
         tools: tools.map(({ name, description, parameters }) => ({
           name,
           description,

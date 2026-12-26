@@ -3,6 +3,7 @@ import {
   modelKind,
   nativeSpeechApi,
 } from "../../shared/modelCatalog.mjs";
+import { customModelError } from "../../shared/customModel.mjs";
 import type {
   LlmProviderConfig,
   QuitAdviceModelOption,
@@ -150,8 +151,8 @@ export async function saveLlmProvider(
     bad("豆包语音需使用官方语音地址及语音模型");
 
   const items = input.models ?? [];
-  if (!Array.isArray(items)) bad("模型列表格式不正确");
-  const models = normalizeModelOptions(items as unknown[], protocol);
+  if (!Array.isArray(items)) return bad("模型列表格式不正确");
+  const models = normalizeModelOptions(items, protocol, "settings");
   if (defaultModel && !models.some((model) => model.id === defaultModel)) {
     models.unshift({ id: defaultModel });
   }
@@ -421,7 +422,10 @@ export async function fetchAiModels(
       });
     }
     return {
-      models: withCatalogWindows(baseUrl, normalizeModelOptions(items, protocol)),
+      models: withCatalogWindows(
+        baseUrl,
+        normalizeModelOptions(items, protocol, "upstream"),
+      ),
     };
   } catch (error) {
     if (error instanceof HttpError && !signal.aborted) throw error;
@@ -454,13 +458,33 @@ function parseProtocol(
   throw new HttpError(400, "请选择有效的模型接口协议");
 }
 
+function savedCustomModel(item: QuitAdviceModelOption): QuitAdviceModelOption {
+  if (item.custom !== true) bad("自定义模型标记不正确");
+  const error = customModelError(item);
+  if (error) bad(error.message);
+  return {
+    id: item.id,
+    custom: true,
+    label: item.label?.trim() || undefined,
+    contextWindow: item.contextWindow,
+    maxOutputTokens: item.maxOutputTokens,
+    maxImages: item.maxImages,
+    maxImageDimension: item.maxImageDimension,
+    compactionThreshold: item.compactionThreshold,
+  };
+}
+
 function normalizeModelOptions(
   items: unknown[],
   protocol: QuitAdviceProtocol,
+  source: "settings" | "upstream",
 ): QuitAdviceModelOption[] {
-  const models: QuitAdviceModelOption[] = [];
-  const seen = new Set<string>();
+  const models = new Map<string, QuitAdviceModelOption>();
   for (const item of items as ({
+    custom?: unknown;
+    maxImages?: unknown;
+    maxImageDimension?: unknown;
+    compactionThreshold?: unknown;
     id?: unknown;
     label?: unknown;
     kind?: unknown;
@@ -485,13 +509,28 @@ function normalizeModelOptions(
       max_completion_tokens?: unknown;
     };
   } | null)[]) {
+    // Only the user's settings can mark a model as custom or set request limits.
+    if (
+      source === "settings" &&
+      item &&
+      (item.custom !== undefined ||
+        item.maxImages !== undefined ||
+        item.maxImageDimension !== undefined ||
+        item.compactionThreshold !== undefined)
+    ) {
+      const model = savedCustomModel(item as QuitAdviceModelOption);
+      if (models.has(model.id)) bad("模型 ID 已存在");
+      models.set(model.id, model);
+      continue;
+    }
     const id =
       typeof item?.id === "string"
         ? item.id.trim()
         : typeof item?.name === "string" && item.name.startsWith("models/")
           ? item.name.slice("models/".length)
           : "";
-    if (!id || seen.has(id)) continue;
+    if (models.get(id)?.custom) bad("模型 ID 已存在");
+    if (!id || models.has(id)) continue;
     const label = [
       item?.label,
       item?.display_name,
@@ -539,10 +578,9 @@ function normalizeModelOptions(
       if (maxOutputTokens !== undefined)
         option.maxOutputTokens = maxOutputTokens;
     }
-    models.push(option);
-    seen.add(id);
+    models.set(id, option);
   }
-  return models;
+  return [...models.values()];
 }
 
 function positiveTokenLimit(...values: unknown[]): number | undefined {
