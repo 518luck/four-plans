@@ -654,24 +654,34 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
   const titles = (result, selector) =>
     Array.from(result.querySelectorAll(selector), (el) => el.textContent);
   assert.deepEqual(titles(extensions, "h2"), ["用户扩展", "系统扩展"]);
-  assert.deepEqual(titles(extensions, '[aria-label="用户扩展"] h3'), [
-    "飞书机器人提醒",
-  ]);
+  const userExtensions = ["飞书机器人提醒", "AI 戒烟劝告"];
+  assert.deepEqual(
+    titles(extensions, '[aria-label="用户扩展"] h3'),
+    userExtensions,
+  );
   assert.match(extensions.toString(), /仅戒烟回访/);
   assert.doesNotMatch(extensions.toString(), /example.org|private-secret/);
-  assert.deepEqual(titles(renderExtensions("戒烟"), "h3"), [
-    "飞书机器人提醒",
-    "AI 戒烟劝告",
-  ]);
+  for (const search of ["用户扩展", "戒烟"]) {
+    const result = renderExtensions(search);
+    assert.deepEqual(titles(result, "h2"), ["用户扩展"]);
+    assert.deepEqual(titles(result, "h3"), userExtensions);
+  }
+  const system = renderExtensions("系统扩展");
+  assert.deepEqual(titles(system, "h2"), ["系统扩展"]);
+  assert.deepEqual(
+    titles(system, "h3"),
+    items.map((item) => item.label),
+  );
   for (const search of ["清醒提醒", "测试生成", "帮我缓一缓"]) {
     const result = renderExtensions(search);
-    assert.deepEqual(titles(result, "h2"), ["系统扩展"]);
+    assert.deepEqual(titles(result, "h2"), ["用户扩展"]);
     assert.deepEqual(titles(result, "h3"), ["AI 戒烟劝告"]);
     assert.doesNotMatch(result.toString(), /没有匹配的结果/);
   }
-  for (const search of ["用户扩展", "飞书提醒", " WebHook ", "戒烟回访"]) {
+  for (const search of ["飞书提醒", " WebHook ", "戒烟回访"]) {
     const result = renderExtensions(search);
     assert.deepEqual(titles(result, "h2"), ["用户扩展"]);
+    assert.deepEqual(titles(result, "h3"), ["飞书机器人提醒"]);
     assert.ok(
       result.querySelector(
         'button[aria-label="扩展详情：飞书机器人提醒"][aria-haspopup="dialog"]',
@@ -681,10 +691,10 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
   }
   assert.deepEqual(
     titles(
-      renderExtensions("飞书", { items: null, loadError: "工具读取失败" }),
+      renderExtensions("用户扩展", { items: null, loadError: "工具读取失败" }),
       "h3",
     ),
-    ["飞书机器人提醒"],
+    userExtensions,
   );
   const adviceSwitch = '[role="switch"][aria-label="启用 AI 戒烟劝告"]';
   assert.ok(extensions.querySelector(adviceSwitch));
