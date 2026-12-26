@@ -1537,7 +1537,9 @@ summary {
   z-index: 4;
   container-type: inline-size;
   pointer-events: none;
-  width: 100%;
+  /* 收起时靠主栏右侧，不受居中正文的最大宽度限制。 */
+  align-self: center;
+  width: calc(100cqw - 2 * var(--workspace-gutter));
   margin-top: auto;
   padding-inline: max(0px, -1 * var(--chat-balance))
     max(0px, var(--chat-balance));
