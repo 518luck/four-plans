@@ -23,7 +23,7 @@ import {
   nativeSpeechApi,
   speechModels,
 } from "../../shared/modelCatalog.mts";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useId, useState, type FormEvent, type ReactNode } from "react";
 import {
   ChevronDown,
   CircleHelp,
@@ -325,23 +325,24 @@ function createDraft(saved?: LlmProviderConfig, preset?: LlmProviderPreset) {
   };
 }
 
-function BillingHelp({ hint }: { hint: string }) {
+function FieldHelp({ label, hint }: { label: string; hint: string }) {
+  const hintId = useId();
   const [open, setOpen] = useState(false);
   return (
     <Tooltip open={open} onOpenChange={setOpen}>
       <TooltipTrigger
         type="button"
-        aria-label="计费方式说明"
-        aria-describedby={open ? "llm-billing-hint" : undefined}
+        aria-label={label}
+        aria-describedby={open ? hintId : undefined}
         delay={200}
         closeOnClick={false}
         onClick={() => setOpen(!open)}
-        className="inline-flex size-6 cursor-help! items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
+        className="inline-flex size-6 shrink-0 cursor-help! items-center justify-center rounded-full text-muted-foreground hover:text-foreground"
       >
         <CircleHelp size={14} aria-hidden="true" />
       </TooltipTrigger>
       <TooltipContent
-        id="llm-billing-hint"
+        id={hintId}
         role="tooltip"
         className="max-w-[min(18rem,calc(100vw-2rem))] leading-relaxed"
       >
@@ -694,7 +695,9 @@ function LlmProviderForm({
             <Field orientation="horizontal" className="llm-field-row">
               <span className="flex items-center">
                 计费方式
-                {subscription && <BillingHelp hint={subscription.hint} />}
+                {subscription && (
+                  <FieldHelp label="计费方式说明" hint={subscription.hint} />
+                )}
               </span>
               <SelectField
                 aria-label="计费方式"
@@ -1014,14 +1017,22 @@ function LlmProviderForm({
                 </p>
               )}
               <div className="llm-model-input">
-                <Label>
-                  添加语音模型
+                <div className="flex min-w-0 flex-[1_1_240px] items-center">
+                  <Label htmlFor="llm-speech-model" className="shrink-0">
+                    添加语音模型
+                  </Label>
+                  <FieldHelp
+                    label="添加语音模型说明"
+                    hint="保存供应商后，可在「助手配置 → 语音朗读」选择模型和音色并试听。"
+                  />
                   <Input
+                    id="llm-speech-model"
+                    className="ml-1"
                     value={speechId}
                     placeholder="输入语音合成模型 ID"
                     onChange={(e) => setSpeechId(e.target.value)}
                   />
-                </Label>
+                </div>
                 <Button
                   variant="outline"
                   type="button"
@@ -1041,9 +1052,6 @@ function LlmProviderForm({
                   添加模型
                 </Button>
               </div>
-              <p className="llm-hint">
-                保存供应商后，可在「助手配置 → 语音朗读」选择模型和音色并试听。
-              </p>
             </>
           )}
         </div>
