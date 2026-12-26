@@ -1,12 +1,36 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { extraBodyError } from "../../shared/llmEndpoint.mts";
 import {
   LLM_PROVIDERS,
   defaultTextModel,
   getTestModelOptions,
   providerIcon,
 } from "../src/llmProviders.ts";
+
+test("供应商额外请求体允许自定义参数，提示冲突的系统字段", () => {
+  assert.equal(extraBodyError({}), undefined);
+  assert.equal(
+    extraBodyError({
+      prompt_cache_key: "${sessionId}",
+      metadata: { model: "abc" },
+      temperature: 0,
+    }),
+    undefined,
+  );
+  for (const invalid of [null, 1, [], "abc"])
+    assert.match(extraBodyError(invalid), /JSON 对象/);
+  for (const key of [
+    "model",
+    "tools",
+    "max_tokens",
+    "input",
+    "voice",
+    "stream",
+  ])
+    assert.ok(extraBodyError({ [key]: "foo" }).includes(key));
+});
 
 test("切换供应商优先选择默认文本模型，跳过语音并保留手填模型", () => {
   const voice = { id: "voice", kind: "speech" };

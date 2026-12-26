@@ -18,7 +18,9 @@ import {
 import { withCatalogWindows } from "./modelWindows";
 import {
   applyProviderHeaders,
+  mergeProviderBody,
   providerSecrets,
+  resolveExtraBody,
   resolveProviderHeaders,
   type ProviderHeader,
 } from "./llmHeaders";
@@ -36,7 +38,7 @@ export type StoredLlmProvider = Omit<
 };
 type LlmConnection = Pick<
   StoredLlmProvider,
-  "protocol" | "baseUrl" | "apiKey" | "headers"
+  "protocol" | "baseUrl" | "apiKey" | "headers" | "extraBody"
 >;
 
 export async function loadLlmProviders(db: DB): Promise<StoredLlmProvider[]> {
@@ -174,6 +176,7 @@ export async function saveLlmProvider(
     models,
     apiKey: clearApiKey ? "" : apiKey,
     headers: resolveProviderHeaders(input.headers, reusable?.headers),
+    extraBody: resolveExtraBody(input.extraBody, reusable?.extraBody),
   };
   const keySourceUrl =
     !apiKey && !clearApiKey ? (reusable?.baseUrl ?? null) : null;
@@ -253,6 +256,7 @@ export async function resolveLlmConnection(
     baseUrl,
     apiKey,
     headers: resolveProviderHeaders(input.headers, reusable?.headers),
+    extraBody: resolveExtraBody(input.extraBody, reusable?.extraBody),
     model: text(input.model, "").trim() || saved?.defaultModel || "",
     savedModels: saved?.models,
   };
@@ -698,9 +702,9 @@ export async function requestLlmText(
         };
     response = await fetch(endpoint, {
       method: "POST",
-      redirect: provider.headers ? "manual" : "follow",
+      redirect: provider.headers || provider.extraBody ? "manual" : "follow",
       headers,
-      body: JSON.stringify(body),
+      body: JSON.stringify(mergeProviderBody(body, provider.extraBody)),
       signal,
     });
   } catch (error) {

@@ -136,6 +136,69 @@ test("DSH LLM 自定义请求头覆盖 SDK 默认值，同一端点更新和清�
   assert.equal(calls[2].key, "Bearer fixture-secret");
 });
 
+test("DSH LLM 按当前会话合并额外请求体，更新和清空后立即生效", async (t) => {
+  const { save, invoke, calls } = await setup(t);
+  await save({
+    ...provider,
+    headers: [{ name: "User-Agent", value: "RelayClient/1" }],
+    extraBody: { prompt_cache_key: "${sessionId}", metadata: { tier: 1 } },
+  });
+  const result = await invoke({ ...route, action: "controller" });
+  assert.ok(result.sessionId);
+  assert.equal(calls[0].body.prompt_cache_key, result.sessionId);
+  assert.equal(calls[0].body.metadata.tier, 1);
+  assert.equal(calls[0].body.model, route.model);
+  assert.equal(calls[0].agent, "RelayClient/1");
+
+  await save({
+    ...provider,
+    extraBody: { prompt_cache_key: "chat-${sessionId}", metadata: { tier: 2 } },
+  });
+  await invoke({ ...route, action: "native" });
+  assert.equal(calls[1].body.prompt_cache_key, "chat-native");
+  assert.equal(calls[1].body.metadata.tier, 2);
+
+  await invoke(route);
+  assert.equal(calls[2].body.prompt_cache_key, undefined);
+  assert.equal(calls[2].body.metadata.tier, 2);
+
+  await save({ ...provider, extraBody: {} });
+  await invoke(route);
+  assert.equal(calls[3].body.prompt_cache_key, undefined);
+  assert.equal(calls[3].body.metadata, undefined);
+});
+
+test("聊天、自动标题和多云对话的额外请求体使用 D1 会话 ID", async (t) => {
+  const { save, f, calls } = await setup(t);
+  await save({
+    ...provider,
+    extraBody: { prompt_cache_key: "fixture-secret-${sessionId}" },
+  });
+  const send = async (space) => {
+    const response = await f.send("POST", "/api/chat/send", {
+      space,
+      providerId: provider.id,
+      model: route.model,
+      content: "你好",
+      includeContext: false,
+    });
+    const text = await response.text();
+    assert.equal(response.status, 200, text);
+    assert.doesNotMatch(text, /fixture-secret/);
+    return JSON.parse(text).session.id;
+  };
+  const chat = await send("chat");
+  const mascot = await send("mascot");
+  assert.notEqual(chat, mascot);
+  assert.deepEqual(
+    calls.map(({ body }) => body.prompt_cache_key),
+    [chat, chat, mascot].map((id) => "fixture-secret-" + id),
+  );
+  const trace = await f.send("GET", `/api/chat/sessions/${chat}/trajectory`);
+  assert.equal(trace.status, 200);
+  assert.doesNotMatch(await trace.text(), /fixture-secret|prompt_cache_key/);
+});
+
 test("DSH LLM 不随重定向转发供应商请求头", async (t) => {
   const { save, invoke, calls } = await setup(t, () =>
     Response.redirect("https://other.test/redirect", 307),
@@ -228,6 +291,7 @@ test("DSH LLM 热更新到 Anthropic，保留完整端点和请求参数", async
     baseUrl,
     protocol: "anthropic",
     headers: [{ name: "User-Agent", value: "RelayClient/3" }],
+    extraBody: { metadata: { user_id: "workspace-1" } },
     models: [{ id: "demo", contextWindow: 32000, maxOutputTokens: 1024 }],
   });
   const { info } = await invoke({ ...route, action: "models" });
@@ -244,6 +308,7 @@ test("DSH LLM 热更新到 Anthropic，保留完整端点和请求参数", async
   );
   assert.equal(calls[0].key, "fixture-secret-anthropic");
   assert.equal(calls[0].agent, "RelayClient/3");
+  assert.equal(calls[0].body.metadata.user_id, "workspace-1");
   const url = new URL(calls[0].url);
   assert.equal(url.pathname, "/gateway/v1/messages");
   assert.equal(url.searchParams.get("revision"), "2");

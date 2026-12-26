@@ -44,6 +44,7 @@ function rejectsTools(message: string, error?: ProviderToolError) {
 
 export function createChatStreams(
   provider: StoredLlmProvider,
+  sessionId: string,
   model: { id: string; contextWindow: number },
   reasoningEffort: ReasoningEffort | undefined,
   streaming: boolean,
@@ -76,7 +77,7 @@ export function createChatStreams(
       upstream = undefined;
       lastResponse = undefined;
       secrets = [
-        ...providerSecrets(provider),
+        ...providerSecrets(provider, sessionId),
         ...privateInputs,
         ...(context?.messages.flatMap((message) =>
           message.content.flatMap((part) =>

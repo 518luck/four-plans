@@ -34,6 +34,7 @@ async function setup(
   t,
   {
     titles = false,
+    extraBody,
     empty = false,
     resourcePersistencePath,
     handleStructuredLogs,
@@ -89,6 +90,7 @@ async function setup(
     apiKey: "fixture-key",
     baseUrl: "https://chat.local.test",
     defaultModel: "fixture-model",
+    extraBody,
   });
   return { f, release: gate.resolve, calls: () => calls };
 }
@@ -131,6 +133,23 @@ async function savedMessage(f, id) {
   const history = await json(f, "GET", sessions + "/" + job.session.id);
   return history.messages.find((m) => m.id === id);
 }
+
+test("后台聊天首轮和续聊的额外请求体都使用业务会话 ID", async (t) => {
+  const requests = [];
+  const { f } = await setup(t, {
+    extraBody: { metadata: { tags: ["thread-${sessionId}"] } },
+    respond(body) {
+      requests.push(body.metadata);
+      return completion("已记录", body);
+    },
+  });
+  const { session } = await json(f, "POST", runs, start(a));
+  assert.equal((await waitRun(f, a)).state, "complete");
+  await json(f, "POST", runs, start(b, session.id));
+  assert.equal((await waitRun(f, b)).state, "complete");
+  const expected = { tags: ["thread-" + session.id] };
+  assert.deepEqual(requests, [expected, expected]);
+});
 
 test(
   "后台生成先登记，允许并行聊天，同一请求只运行一次，旧回放接口已移除",

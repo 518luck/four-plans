@@ -6,7 +6,11 @@ import {
 } from "../../shared/modelCatalog.mjs";
 import { bad, HttpError, text } from "./domain";
 import { requireLlmProvider, speechEndpoint } from "./llm";
-import { applyProviderHeaders, providerSecrets } from "./llmHeaders";
+import {
+  applyProviderHeaders,
+  mergeProviderBody,
+  providerSecrets,
+} from "./llmHeaders";
 import { requestNativeSpeech } from "./nativeSpeech";
 
 type DB = Pick<D1Database, "prepare">;
@@ -96,12 +100,17 @@ export async function synthesizeSpeech(
             }),
             provider.headers,
           ),
-          body: JSON.stringify({
-            model: binding.model,
-            voice: binding.voice,
-            input,
-            response_format: format,
-          }),
+          body: JSON.stringify(
+            mergeProviderBody(
+              {
+                model: binding.model,
+                voice: binding.voice,
+                input,
+                response_format: format,
+              },
+              provider.extraBody,
+            ),
+          ),
           signal,
         });
   } catch (error) {

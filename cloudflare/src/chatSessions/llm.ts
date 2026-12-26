@@ -14,7 +14,7 @@ import {
   normalizeAdviceEndpoint,
   type StoredLlmProvider,
 } from "../llm";
-import { applyProviderHeaders } from "../llmHeaders";
+import { applyProviderHeaders, mergeProviderBody } from "../llmHeaders";
 import { chatModelSpec } from "../modelWindows";
 
 type Route = {
@@ -22,6 +22,7 @@ type Route = {
   baseUrl: string;
   protocol: StoredLlmProvider["protocol"];
   headers?: StoredLlmProvider["headers"];
+  extraBody?: StoredLlmProvider["extraBody"];
   signature: string;
   registration: PiAi.PiAiProviderRegistration;
 };
@@ -54,6 +55,7 @@ class ProviderKeys extends CredentialProvider {
     // Pi resolves the credential before request-fetch on every dispatch.
     // Keep these values out of the provider profile and its signature.
     route.headers = provider?.headers;
+    route.extraBody = provider?.extraBody;
     if (provider?.apiKey) return { value: provider.apiKey, source: "d1" };
   }
   async describe(ref: CredentialRef) {
@@ -134,18 +136,25 @@ function profileFor(
   };
 }
 
-export async function installLlm(ctx: Context, db: D1Database) {
+export async function installLlm(
+  ctx: Context,
+  db: D1Database,
+  chatSessionId?: string,
+) {
   const routes = new Map<string, Route>();
   await ctx.plugin(LlmRuntime);
   new ProviderKeys(ctx, db, routes);
   // SDKs concatenate paths before parsing the URL. Keep a configured
   // query string and custom API path intact, along with SDK-only parameters.
-  ctx.on("llm-pi-ai/request-fetch", (id, ref, _options, next) => {
+  ctx.on("llm-pi-ai/request-fetch", (id, ref, options, next) => {
     const route = routes.get(id);
     if (!route || route.ref !== ref) return next();
     const endpoint = normalizeAdviceEndpoint(route.baseUrl, route.protocol);
-    const custom = route.headers;
-    return (input, init) => {
+    const { headers, extraBody } = route;
+    // Transient agents have their own ID. A shared host supplies the current
+    // conversation on each dispatch, never on the provider route.
+    const sessionId = chatSessionId ?? options.sessionId;
+    return async (input, init) => {
       const target = new URL(endpoint);
       const requestUrl = new URL(input instanceof Request ? input.url : input);
       requestUrl.searchParams.forEach((value, key) => {
@@ -154,11 +163,20 @@ export async function installLlm(ctx: Context, db: D1Database) {
       });
       const destination =
         input instanceof Request ? new Request(target, input) : target;
-      if (!custom?.length) return fetch(destination, init);
+      if (!headers?.length && !extraBody) return fetch(destination, init);
       // Apply after Pi and the SDK have set their own User-Agent.
       const request = new Request(destination, init);
-      applyProviderHeaders(request.headers, custom);
-      return fetch(request, { redirect: "manual" });
+      applyProviderHeaders(request.headers, headers);
+      if (!extraBody) return fetch(request, { redirect: "manual" });
+      const body = await request.json<Record<string, unknown>>();
+      return fetch(target, {
+        ...init,
+        method: request.method,
+        headers: request.headers,
+        signal: request.signal,
+        redirect: "manual",
+        body: JSON.stringify(mergeProviderBody(body, extraBody, sessionId)),
+      });
     };
   });
   await ctx.plugin(PiAi, {});

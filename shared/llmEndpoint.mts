@@ -140,3 +140,38 @@ export function providerHeaderError(headers: readonly LlmProviderHeader[]) {
     names.add(key);
   }
 }
+
+// The application owns message contents, tool permissions and response framing.
+const managedFields = new Set([
+  "model",
+  "model_id",
+  "messages",
+  "input",
+  "text",
+  "voice",
+  "system",
+  "tools",
+  "tool_choice",
+  "functions",
+  "function_call",
+  "stream",
+  "stream_options",
+  "max_tokens",
+  "max_completion_tokens",
+  "max_output_tokens",
+  "output_format",
+  "response_format",
+  "voice_setting",
+  "audio_setting",
+  "api_key",
+  "authorization",
+]);
+
+export function extraBodyError(value: unknown): string | undefined {
+  if (!value || typeof value !== "object" || Array.isArray(value))
+    return "额外请求体必须是 JSON 对象";
+  for (const field of Object.keys(value)) {
+    if (managedFields.has(field.toLowerCase()))
+      return `额外请求体不能覆盖系统字段 ${field}`;
+  }
+}

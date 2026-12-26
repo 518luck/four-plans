@@ -3,7 +3,7 @@ import type { SpeechBinding } from "../../shared/contracts";
 import type { NativeSpeechApi } from "../../shared/modelCatalog.mjs";
 import { HttpError } from "./domain";
 import type { StoredLlmProvider } from "./llm";
-import { applyProviderHeaders } from "./llmHeaders";
+import { applyProviderHeaders, mergeProviderBody } from "./llmHeaders";
 
 export async function requestNativeSpeech(
   api: NativeSpeechApi,
@@ -51,7 +51,7 @@ export async function requestNativeSpeech(
         new Headers({ ...authorization, "Content-Type": "application/json" }),
         provider.headers,
       ),
-      body: JSON.stringify(body),
+      body: JSON.stringify(mergeProviderBody(body, provider.extraBody)),
       signal,
     });
   }

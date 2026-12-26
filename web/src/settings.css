@@ -173,6 +173,7 @@
 }
 
 .settings-section .settings-field-group input,
+.settings-section .llm-provider-details textarea,
 .settings-section .settings-field-group [data-slot="select-trigger"] {
   background-color: var(--surface);
   border: 1px solid var(--border);
@@ -250,7 +251,8 @@
   margin: 0;
 }
 
-.settings-section :is(.llm-connection-fields, .mascot-persona-field) label {
+.settings-section :is(.llm-connection-fields, .mascot-persona-field) label,
+.llm-header-actions {
   display: grid;
   grid-template-columns: 7em minmax(0, 1fr);
   column-gap: clamp(8px, 1.5cqi, 16px);
@@ -259,6 +261,16 @@
 
 .settings-section .llm-connection-fields label {
   max-width: none;
+}
+
+.llm-advanced-fields {
+  /* Use the same container for the column gap as the connection fields. */
+  container-type: normal;
+}
+
+.llm-header-actions {
+  font-size: 12.5px;
+  font-weight: 500;
 }
 
 /* 默认模型 */

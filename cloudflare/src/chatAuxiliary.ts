@@ -25,6 +25,7 @@ export async function requestChatText(
   provider: StoredLlmProvider,
   model: string,
   options: {
+    sessionId: string;
     user: string;
     system: string;
     compaction?: boolean;
@@ -57,6 +58,7 @@ export async function requestChatText(
   );
   const streams = createChatStreams(
     provider,
+    options.sessionId,
     { id: model, contextWindow: contextWindow ?? 0 },
     effort,
     false,
@@ -86,7 +88,7 @@ export async function requestChatText(
     );
   }
   async function install(ctx: Context) {
-    const refresh = await installLlm(ctx, db);
+    const refresh = await installLlm(ctx, db, options.sessionId);
     await refresh([provider], [{ providerId: provider.id, model }]);
     // DSH rejects truncated summaries after the provider has reported usage.
     ctx.on("llm/stream", async function* (_, next) {

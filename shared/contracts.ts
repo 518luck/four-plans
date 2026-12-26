@@ -239,6 +239,7 @@ export interface LlmProviderConfig {
   hasApiKey: boolean;
   apiKeyMasked?: string;
   headers?: LlmProviderHeader[];
+  extraBody?: Record<string, unknown>;
 }
 export interface AiChatRoleInput {
   name: string;

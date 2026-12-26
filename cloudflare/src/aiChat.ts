@@ -484,8 +484,10 @@ export async function prepareAiChatMessage(
     space === "chat" && "sessionToken" in source ? source.sandbox : undefined;
   const globalModel = globalTextModel(settings);
   const compression = settings.featureModels?.compaction ?? globalModel;
+  const id = dailyId ?? current?.id ?? randomToken(12);
   const chatModel = createChatModel(
     source.database,
+    id,
     provider,
     model,
     body.reasoningEffort === undefined &&
@@ -502,7 +504,6 @@ export async function prepareAiChatMessage(
   await requirePendingSend(db, requestId);
   if (images.length && !chatModel.imageInput)
     bad("当前模型不支持图片，请切换到视觉模型");
-  const id = dailyId ?? current?.id ?? randomToken(12);
   const stamp = now.toISOString();
   const background = "background" in source && source.background;
   const initialTitle = [...content].slice(0, 24).join("");

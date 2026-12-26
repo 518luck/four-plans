@@ -745,7 +745,12 @@ export function fetchLlmModels(input: LlmConnectionInput) {
   });
 }
 
-export function testLlmProvider(input: LlmConnectionInput & { model: string }) {
+export function testLlmProvider(
+  input: LlmConnectionInput & {
+    model: string;
+    extraBody?: LlmProviderConfig["extraBody"];
+  },
+) {
   return request<{ status: "ok"; reply: string }>(
     `${LLM_PROVIDERS_PATH}/test`,
     {

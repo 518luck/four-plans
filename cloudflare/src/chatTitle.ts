@@ -44,6 +44,7 @@ export async function generateChatTitle(
         reason: "context_overflow",
       });
     const result = await requestChatText(db, provider, model, {
+      sessionId,
       system: instruction,
       onOptions: settle?.options,
       user,

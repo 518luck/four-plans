@@ -13,7 +13,9 @@ const binding = {
 
 test("语音合成保留 HTTP 和业务拒绝原文，屏蔽密钥、朗读内容和音色", async (t) => {
   const replies = [
-    new Response("Too many requests: private-key", { status: 429 }),
+    new Response("Too many requests: private-key for private-project", {
+      status: 429,
+    }),
     Response.json({
       base_resp: {
         status_code: 1001,
@@ -37,6 +39,7 @@ test("语音合成保留 HTTP 和业务拒绝原文，屏蔽密钥、朗读内�
     baseUrl: "https://api.minimaxi.com/v1",
     defaultModel: "MiniMax-M2.7",
     apiKey: "private-key",
+    extraBody: { metadata: { tags: ["private-project"] } },
   });
   assert.equal(provider.status, 200);
   for (const reason of [
@@ -63,7 +66,7 @@ test("语音合成保留 HTTP 和业务拒绝原文，屏蔽密钥、朗读内�
   assert.match(failures[0], /upstreamStatus\W+429/);
   assert.match(failures[1], /upstreamStatus\W+200/);
   assert.match(failures[1], /upstreamCode\W+1001/);
-  assert.match(failures[0], /Too many requests: \[REDACTED\]/);
+  assert.match(failures[0], /Too many requests: \[REDACTED\] for \[REDACTED\]/);
   assert.match(failures[1], /Rejected \[REDACTED\] for \[REDACTED\]/);
   assert.match(failures[3], /Malformed reply/);
   assert.doesNotMatch(failures.join(" "), /private-/);
@@ -205,6 +208,7 @@ test("native voice previews decode Doubao, MiniMax and Qwen responses without ch
       baseUrl,
       defaultModel,
       apiKey: `${providerId}-key`,
+      extraBody: { metadata: { source: providerId } },
       headers: [
         { name: "User-Agent", value: "SpeechClient/1" },
         { name: "X-Project-ID", value: providerId },
@@ -246,6 +250,7 @@ test("native voice previews decode Doubao, MiniMax and Qwen responses without ch
     key: "doubao-voice-key",
     body: {
       model_id: "doubao-seed-tts-3.0",
+      metadata: { source: "doubao-voice" },
       text: "你好",
       output_format: { format: "mp3", sample_rate: 24000 },
       enable_markdown_filter: true,
@@ -258,12 +263,14 @@ test("native voice previews decode Doubao, MiniMax and Qwen responses without ch
     "Chinese (Mandarin)_Warm_Bestie",
   );
   assert.equal(minimax.body.output_format, "hex");
+  assert.deepEqual(minimax.body.metadata, { source: "minimax" });
   assert.equal(
     qwen.url,
     "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation",
   );
   assert.equal(qwen.authorization, "Bearer qwen-key");
   assert.deepEqual(qwen.body, {
+    metadata: { source: "qwen" },
     model: "qwen3-tts-flash",
     input: { text: "你好", voice: "Cherry" },
   });
@@ -334,6 +341,7 @@ test("speech uses its own saved binding and the current provider credentials; pr
     baseUrl: "https://voice.test/gateway/chat/completions",
     defaultModel: "chat-only",
     apiKey: "fixture-one",
+    extraBody: { speed: 1.2, prompt_cache_key: "${sessionId}" },
     headers: [
       { name: "user-agent", value: "SpeechClient/2" },
       { name: "X-Project-ID", value: "voice-preview" },
@@ -348,6 +356,7 @@ test("speech uses its own saved binding and the current provider credentials; pr
   assert.equal(preview.status, 200, await preview.text());
   assert.equal(calls[0].agent, "SpeechClient/2");
   assert.equal(calls[0].project, "voice-preview");
+  assert.equal(calls[0].body.speed, 1.2);
   assert.equal(await (await f.send("GET", settingsPath)).json(), null);
   assert.deepEqual(
     await (await f.send("PUT", settingsPath, binding)).json(),
@@ -388,6 +397,7 @@ test("speech uses its own saved binding and the current provider credentials; pr
     project: null,
     body: {
       input: "自动朗读",
+      speed: 1.2,
       model: binding.model,
       voice: binding.voice,
       response_format: "mp3",

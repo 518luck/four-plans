@@ -17,6 +17,7 @@ const connection = { providerId: provider.id };
 
 async function setup(t) {
   const calls = [];
+  const bodies = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
       calls.push(request);
@@ -24,7 +25,9 @@ async function setup(t) {
         return Response.redirect("https://other.test/redirected", 307);
       if (request.method === "GET")
         return Response.json({ data: [{ id: "demo" }] });
-      return completion("ok", await request.json());
+      const body = await request.json();
+      bodies.push(body);
+      return completion("ok", body);
     },
   });
   await f.setup();
@@ -39,8 +42,70 @@ async function setup(t) {
     assert.doesNotMatch(data, /private-header/);
     return JSON.parse(data);
   }
-  return { f, calls, send };
+  return { f, calls, bodies, send };
 }
+
+test("额外请求体随供应商保存和清空，连通测试可临时改写，换站不沿用", async (t) => {
+  const { calls, bodies, send } = await setup(t);
+  const extraBody = {
+    metadata: { tags: ["demo", 2], enabled: false },
+    temperature: 0,
+    prompt_cache_key: "${sessionId}",
+    context: { id: "chat-${sessionId}" },
+  };
+  const draft = {
+    ...provider,
+    apiKey: "fixture-key",
+    headers: [ua],
+    extraBody,
+  };
+  const { provider: saved } = await send("", draft);
+  assert.deepEqual(saved.extraBody, extraBody);
+  assert.deepEqual((await send("")).providers, [saved]);
+  await send("models", connection);
+  assert.equal(calls[0].body, null);
+  await send("test", { ...connection, extraBody: { temperature: 0.25 } });
+  assert.equal(bodies[0].temperature, 0.25);
+  assert.equal(bodies[0].metadata, undefined);
+  await send("", { ...provider, name: "更新名称" });
+  await send("test", connection);
+  assert.equal(calls.at(-1).headers.get(ua.name), ua.value);
+  assert.equal(bodies[1].model, provider.defaultModel);
+  assert.deepEqual(bodies[1].metadata, extraBody.metadata);
+  assert.equal(bodies[1].temperature, 0);
+  assert.equal(bodies[1].prompt_cache_key, undefined);
+  assert.equal(bodies[1].context, undefined);
+  const other = { baseUrl: "https://other.test/v1", apiKey: "other-key" };
+  await send("test", { ...connection, ...other });
+  assert.equal(bodies[2].metadata, undefined);
+  await send("", { ...provider, extraBody: {} });
+  await send("test", connection);
+  assert.equal(bodies[3].metadata, undefined);
+  assert.equal((await send("")).providers[0].extraBody, undefined);
+  await send("", draft);
+  assert.equal(
+    (await send("", { ...provider, ...other })).provider.extraBody,
+    undefined,
+  );
+});
+
+test("额外请求体只接受对象，不能覆盖消息、模型、工具或流式协议", async (t) => {
+  const { calls, send } = await setup(t);
+  await send("", { ...provider, apiKey: "fixture-key" });
+  for (const extraBody of [
+    null,
+    "foo",
+    [],
+    { model: "x" },
+    { messages: [] },
+    { tools: [] },
+    { stream: true },
+  ]) {
+    await send("", { ...provider, extraBody }, 400);
+    await send("test", { ...connection, extraBody }, 400);
+  }
+  assert.equal(calls.length, 0);
+});
 
 test("流式聊天和自动标题使用同一供应商的请求头，实时和保存的轨迹均不含凭据", async (t) => {
   const { f, calls, send } = await setup(t);

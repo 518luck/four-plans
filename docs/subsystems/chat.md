@@ -248,9 +248,13 @@
 
 验证时在桌面和手机检查跨供应商筛选、键盘确认和退出、单项选择和恢复、更换或重设同一全局默认模型。保存后刷新核对十项模型选择，模拟保存失败后重试。关闭自动生成标题和 AI 戒烟劝告，在个人设置中分别更换这两项的模型并重设全局默认，回到扩展页确认开关仍然关闭。[默认模型测试](../../cloudflare/test/default-models.test.mjs)检查独立绑定清除、思考强度和整批回滚。[供应商测试](../../web/test/llm-providers.test.mjs)检查默认文本模型的选择。测试供应商连通不应改写已保存的选择。[设置接口测试](../../cloudflare/test/assistant.test.mjs)验证覆盖、清空、无效输入和实际选用的模型。[前端选择测试](../../web/test/ai-chat.test.mjs)验证同名模型、手填 ID、手选优先和已删除供应商。
 
-「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。「高级设置」与上方的 API Key 标签左对齐，箭头在文字右侧，收起时不显示请求头数量。展开后可添加、修改或删除请求头。拉取和测试使用当前草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
+「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头和额外请求体](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。「高级设置」与上方的 API Key 标签左对齐，箭头在文字右侧，收起时不显示请求头数量。展开后可添加、修改或删除请求头。拉取模型和测试连通使用当前请求头草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
 
 [请求头合并](../../cloudflare/src/llmHeaders.ts)在协议默认值之后执行。聊天在每步读取凭据时取同一条供应商记录，最终发送前覆盖 SDK 写入的 `User-Agent` 等字段。请求头值不进入模型配置和轨迹。携带自定义头时不自动跟随重定向，语音文件下载不携带这些头。[供应商测试](../../cloudflare/test/llm-headers.test.mjs)、[聊天适配器测试](../../cloudflare/test/chat-llm.test.mjs)和[语音测试](../../cloudflare/test/speech.test.mjs)核对实际请求、修改和删除、换源及轨迹脱敏。手动验证时创建并重新打开供应商，检查已保存的请求头，在手机端修改、删除并测试连通。把地址改到另一站点，添加再删除一行，切回原站点保存，确认原站点的请求头仍然有效。
+
+「额外请求体」保存为同一条供应商配置的 `extraBody`。只接受 JSON 对象，字段明文回显。省略时沿用同源配置，提交 `{}` 清空。它在[发送前](../../cloudflare/src/llmHeaders.ts)按顶层字段合并，允许指定 `temperature` 等参数。模型、消息、工具、流式协议、输出上限和语音格式等由应用管理，遇到冲突会提示字段名。测试连通使用未保存的草稿。拉取模型与下载语音文件都不带请求体。
+
+[聊天适配器](../../cloudflare/src/chatSessions/llm.ts)在每次调用时读取配置，把字符串值中的 `${sessionId}` 替换为当前业务会话 ID。[后台聊天](../../cloudflare/test/chat-runs.test.mjs)首轮和续聊共用同一 ID。直聊、多云对话、标题和压缩都传入对应的会话 ID。没有会话的[文本请求](../../cloudflare/src/llm.ts)、[兼容语音](../../cloudflare/src/speech.ts)和[原生语音](../../cloudflare/src/nativeSpeech.ts)省略含该变量的整个顶层字段。配置了额外请求体的请求不自动跟随重定向。验证时分别在文本和语音页新建、保存、重新打开和清空 JSON，检查无效 JSON 的提示、换源隔离与测试连通的实际参数。
 
 [供应商列表](../../web/src/LlmProvidersPanel.tsx)按模型 API 地址的主机名匹配[预设](../../web/src/llmProviders.ts)，在名称左侧显示 16 像素的[品牌图标](../../web/src/provider-icons.svg)。文本和语音共用这套图标。未匹配的自定义地址保存后，浏览器只从该地址的源请求 `/favicon.ico`，不附带接口路径、查询参数或来源页，加载失败显示地球图标。图标来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，随应用分发[许可证](../../web/public/lobe-icons-LICENSE.txt)。
 

@@ -97,6 +97,7 @@ type ChatRequest = {
 
 export function createChatModel(
   database: D1Database,
+  sessionId: string,
   provider: StoredLlmProvider,
   modelId: string,
   requestedEffort: unknown,
@@ -164,6 +165,7 @@ export function createChatModel(
       let counts: ChatTokenCounts | undefined;
       try {
         const output = await requestChatText(database, target, id, {
+          sessionId,
           system,
           user,
           compaction: true,
@@ -203,6 +205,7 @@ export function createChatModel(
     const canRunSkills = tools.some((t) => t.name === "run_skill");
     const streams = createChatStreams(
       provider,
+      sessionId,
       model,
       reasoningEffort,
       Boolean(onDelta),
@@ -243,7 +246,7 @@ export function createChatModel(
       transformContext,
       signal: toolRunSignal,
       async install(ctx) {
-        const refresh = await installLlm(ctx, database);
+        const refresh = await installLlm(ctx, database, sessionId);
         await refresh(
           [provider],
           [{ providerId: provider.id, model: modelId }],

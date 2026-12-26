@@ -32,6 +32,7 @@ providerRoutes.put("/", async (c) => {
       "models",
       "apiKey",
       "headers",
+      "extraBody",
       "clearApiKey",
     ],
     128 * 1024,
@@ -56,14 +57,19 @@ providerRoutes.post("/models", async (c) => {
 });
 
 providerRoutes.post("/test", async (c) => {
-  const body = await input(c.req.raw, [
-    "providerId",
-    "protocol",
-    "baseUrl",
-    "model",
-    "apiKey",
-    "headers",
-  ]);
+  const body = await input(
+    c.req.raw,
+    [
+      "providerId",
+      "protocol",
+      "baseUrl",
+      "model",
+      "apiKey",
+      "headers",
+      "extraBody",
+    ],
+    128 * 1024,
+  );
   const reply = await testLlmProvider(
     await resolveLlmConnection(c.var.db, body),
   );
