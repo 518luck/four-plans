@@ -248,7 +248,7 @@
 
 验证时在桌面和手机检查跨供应商筛选、键盘确认和退出、单项选择和恢复、更换或重设同一全局默认模型。保存后刷新核对十项模型选择，模拟保存失败后重试。关闭自动生成标题和 AI 戒烟劝告，在个人设置中分别更换这两项的模型并重设全局默认，回到扩展页确认开关仍然关闭。[默认模型测试](../../cloudflare/test/default-models.test.mjs)检查独立绑定清除、思考强度和整批回滚。[供应商测试](../../web/test/llm-providers.test.mjs)检查默认文本模型的选择。测试供应商连通不应改写已保存的选择。[设置接口测试](../../cloudflare/test/assistant.test.mjs)验证覆盖、清空、无效输入和实际选用的模型。[前端选择测试](../../web/test/ai-chat.test.mjs)验证同名模型、手填 ID、手选优先和已删除供应商。
 
-「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。拉取和测试使用当前草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
+「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。「高级设置」与上方的 API Key 标签左对齐，箭头在文字右侧，收起时不显示请求头数量。展开后可添加、修改或删除请求头。拉取和测试使用当前草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
 
 [请求头合并](../../cloudflare/src/llmHeaders.ts)在协议默认值之后执行。聊天在每步读取凭据时取同一条供应商记录，最终发送前覆盖 SDK 写入的 `User-Agent` 等字段。请求头值不进入模型配置和轨迹。携带自定义头时不自动跟随重定向，语音文件下载不携带这些头。[供应商测试](../../cloudflare/test/llm-headers.test.mjs)、[聊天适配器测试](../../cloudflare/test/chat-llm.test.mjs)和[语音测试](../../cloudflare/test/speech.test.mjs)核对实际请求、修改和删除、换源及轨迹脱敏。手动验证时创建并重新打开供应商，检查已保存的请求头，在手机端修改、删除并测试连通。把地址改到另一站点，添加再删除一行，切回原站点保存，确认原站点的请求头仍然有效。
 

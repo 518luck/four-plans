@@ -558,17 +558,14 @@ function LlmProviderForm({
                   type="button"
                   variant="ghost"
                   size="sm"
-                  className="w-full justify-start"
+                  className="w-full justify-start border-0 px-0 text-[12.5px]"
                 />
               }
             >
-              <ChevronDown aria-hidden="true" />
               高级设置
-              <span className="ml-auto text-xs text-muted-foreground">
-                自定义请求头 · {rows.length}
-              </span>
+              <ChevronDown aria-hidden="true" />
             </CollapsibleTrigger>
-            <CollapsibleContent>
+            <CollapsibleContent className="-mx-1">
               <div className="grid gap-2 px-1 pt-2 pb-1">
                 {rows.map(({ name, value }, index) => {
                   function update(header: LlmProviderHeader) {
