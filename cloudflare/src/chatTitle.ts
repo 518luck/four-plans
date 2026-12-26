@@ -47,6 +47,7 @@ export async function generateChatTitle(
       system: instruction,
       onOptions: settle?.options,
       user,
+      privateInputs: [question, answer],
       reasoningEffort:
         model.startsWith("deepseek-") &&
         getReasoningOptions(provider.protocol, model)?.levels.includes("none")

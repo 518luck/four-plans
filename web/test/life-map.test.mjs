@@ -401,3 +401,36 @@ test("regional scenery remains anchored when a scroll buffer refills", () => {
       .map((s) => [s.day, s.piece, s.x]),
   );
 });
+
+test("区县接口被限流时保留失败正文和请求编号，隐藏个人位置和请求凭证", async (t) => {
+  const { logger } = await import("../../shared/logger.ts");
+  const warnings = [];
+  t.mock.method(logger, "warn", (entry) => warnings.push(entry));
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json(
+      {
+        error: {
+          message: "District lookup rate exceeded",
+          token: "private-token",
+        },
+        request_id: "geo-429",
+        latitude: 30.26,
+      },
+      { status: 429 },
+    ),
+  );
+  const place = await locatePlace({
+    longitude: 120.15,
+    latitude: 30.26,
+    accuracy: 15,
+  });
+  assert.equal(place.level, "城市");
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0].upstreamStatus, 429);
+  assert.equal(warnings[0].upstreamRequestId, "geo-429");
+  assert.equal(
+    JSON.parse(warnings[0].upstreamBody).error.message,
+    "District lookup rate exceeded",
+  );
+  assert.doesNotMatch(JSON.stringify(warnings), /private-token|30\.26/);
+});

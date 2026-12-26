@@ -1,4 +1,5 @@
 import { errorFields, logger } from "../../shared/logger.ts";
+import { upstreamDetails } from "../../shared/upstream.ts";
 import type { HealthArticle, HealthArticleContent } from "../../shared/health";
 import { createElement, Fragment, type ReactNode } from "react";
 import { request } from "./api";
@@ -90,6 +91,7 @@ async function downloadEnglish(url: string, signal: AbortSignal) {
   const timeout = AbortSignal.timeout(30000);
   let response: Response | undefined;
   let reason = "network";
+  let failureBody: string | undefined;
   try {
     response = await fetch(url, {
       credentials: "omit",
@@ -97,6 +99,8 @@ async function downloadEnglish(url: string, signal: AbortSignal) {
       signal: AbortSignal.any([signal, timeout]),
     });
     if (!response.ok) {
+      reason = "read_failed";
+      failureBody = await response.text();
       reason = "http_error";
       throw new Error("无法读取原文");
     }
@@ -108,9 +112,9 @@ async function downloadEnglish(url: string, signal: AbortSignal) {
     if (!signal.aborted)
       logger.warn({
         event: "health.publication_failed",
-        upstreamStatus: response?.status,
+        ...(response && upstreamDetails(response, failureBody, [url])),
         reason: timeout.aborted ? "timeout" : reason,
-        ...errorFields(error),
+        ...errorFields(error, [url]),
       });
     throw error;
   }

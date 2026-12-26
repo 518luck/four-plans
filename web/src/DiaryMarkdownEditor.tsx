@@ -344,7 +344,7 @@ export default function DiaryMarkdownEditor({
         if (disposed) return;
         logger.error({
           event: "diary.editor_load_failed",
-          ...errorFields(error),
+          ...errorFields(error, [draft.current]),
         });
         setRichStatus("error");
       });
@@ -360,7 +360,7 @@ export default function DiaryMarkdownEditor({
         .catch((error) => {
           logger.error({
             event: "diary.editor_destroy_failed",
-            ...errorFields(error),
+            ...errorFields(error, [draft.current]),
           });
         });
     };
@@ -482,7 +482,7 @@ export default function DiaryMarkdownEditor({
       } catch (error) {
         logger.error({
           event: "diary.editor_conversion_failed",
-          ...errorFields(error),
+          ...errorFields(error, [draft.current]),
         });
         setConversionError(true);
         return;

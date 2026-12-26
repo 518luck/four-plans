@@ -1465,7 +1465,10 @@ export default function AiChatPage({
         await navigator.clipboard.writeText(content);
         setCopied(id);
       } catch (error) {
-        logger.warn({ event: "clipboard.copy_failed", ...errorFields(error) });
+        logger.warn({
+          event: "clipboard.copy_failed",
+          ...errorFields(error, [content]),
+        });
         setError("复制失败，请选中文字手动复制");
       }
     }

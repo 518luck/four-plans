@@ -179,7 +179,11 @@ test("标题可单独设置、停用再开启或恢复跟随全局默认，回�
 test("标题模型失败或返回空白时保留首句，长标题按字符截断，不影响聊天回复", async (t) => {
   const warnings = [];
   const { json, calls } = await setup(t, (body, index) => {
-    if (index === 2) return new Response("private-response", { status: 503 });
+    if (index === 2)
+      return new Response("No healthy replicas for test-key", {
+        status: 503,
+        headers: { "x-request-id": "title-503" },
+      });
     if (index === 4) return completion("  ");
     if (index === 6) return completion("园🌳".repeat(20));
     return completion("已回复", body);
@@ -206,7 +210,12 @@ test("标题模型失败或返回空白时保留首句，长标题按字符截�
       assert.match(warning, /chat\.title_failed/);
       assert.ok(warning.includes(session.id));
       assert.match(warning, calls.length === 2 ? /upstreamStatus\W+503\b/ : /upstreamStatus\W+200\b/);
-      assert.doesNotMatch(warning, /private-response|园林|已回复|test-key/);
+      if (calls.length === 2) {
+        assert.match(warning, /No healthy replicas/);
+        assert.match(warning, /title-503/);
+        assert.doesNotMatch(JSON.stringify(run), /No healthy replicas/);
+      }
+      assert.doesNotMatch(warning, /园林|已回复|test-key/);
       assert.match(
         step.error,
         calls.length === 2 ? /HTTP 503/ : /未返回有效文本/,

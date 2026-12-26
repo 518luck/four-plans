@@ -1,3 +1,4 @@
+import { readUpstreamJson, upstreamDetails, upstreamError } from "./upstream";
 import type {
   QuitWarningItem,
   QuitWarningMode,
@@ -42,7 +43,8 @@ const WARNING_SOURCE_SPECS: WarningSourceSpec[] = [
   {
     category: "焦油与炭末黑肺",
     tag: "炭末沉积",
-    summary: "吸入烟尘与焦油远超纤毛清理上限，导致炭末永久沉着并诱发肺间质纤维化。",
+    summary:
+      "吸入烟尘与焦油远超纤毛清理上限，导致炭末永久沉着并诱发肺间质纤维化。",
     detailNote:
       "肺间质与淋巴管周围沉积的黑色炭末微粒难以被代谢排出，伴随慢性炎症与不可逆肺功能下降。",
     type: "category",
@@ -51,7 +53,8 @@ const WARNING_SOURCE_SPECS: WarningSourceSpec[] = [
   {
     category: "肺气肿与肺大泡",
     tag: "肺泡破裂空洞",
-    summary: "肺泡壁破裂融合形成大量不可逆空腔或肺大泡，造成严重换气不足与憋喘。",
+    summary:
+      "肺泡壁破裂融合形成大量不可逆空腔或肺大泡，造成严重换气不足与憋喘。",
     detailNote:
       "吸烟是慢性阻塞性肺疾病与肺气肿的最主要诱因，一旦肺泡壁被破坏并形成蜂窝状空洞便无法恢复原状。",
     type: "category",
@@ -72,7 +75,8 @@ const RECOVERY_SOURCE_SPECS: WarningSourceSpec[] = [
   {
     category: "呼吸道纤毛再生",
     tag: "纤毛清扫重启",
-    summary: "戒烟 1 个月左右，曾被烟雾熏瘫的纤毛重新长出并清扫黏液与焦油残留。",
+    summary:
+      "戒烟 1 个月左右，曾被烟雾熏瘫的纤毛重新长出并清扫黏液与焦油残留。",
     detailNote:
       "支气管上皮表面的密集纤毛是肺部天然清道夫。停止吸烟数周后纤毛恢复整齐摆动，晨咳、痰多和胸闷都会随之明显缓解。",
     type: "category",
@@ -81,7 +85,8 @@ const RECOVERY_SOURCE_SPECS: WarningSourceSpec[] = [
   {
     category: "健康肺叶本来面貌",
     tag: "守住干净肺叶",
-    summary: "正常健康肺叶柔软有弹性、血氧交换畅通——戒烟正是在守住这份轻松呼吸。",
+    summary:
+      "正常健康肺叶柔软有弹性、血氧交换畅通——戒烟正是在守住这份轻松呼吸。",
     detailNote:
       "每一小时远离一氧化碳和焦油，血液携氧能力就多恢复一分，肺泡毛细血管循环和全身精力状态也会逐渐回到正常水平。",
     type: "titles",
@@ -91,7 +96,8 @@ const RECOVERY_SOURCE_SPECS: WarningSourceSpec[] = [
   {
     category: "健康肺泡结构",
     tag: "血氧高效交换",
-    summary: "通畅洁净的肺泡囊让吸入的每一口氧气顺畅进入血液，告别浑身沉重疲惫。",
+    summary:
+      "通畅洁净的肺泡囊让吸入的每一口氧气顺畅进入血液，告别浑身沉重疲惫。",
     detailNote:
       "减少烟雾刺激后，支气管逐渐舒张、肺泡弹性减缓流失，日常快走、爬楼和夜间睡眠的含氧舒适度都会明显提高。",
     type: "category",
@@ -240,19 +246,19 @@ async function fetchSourceSpec(
   });
   if (!response.ok) {
     throw new HttpError(502, "Wikimedia API 请求失败", "upstream_unavailable", {
-      upstreamStatus: response.status,
+      ...(await upstreamError(response)),
       reason: "http_error",
     });
   }
-  const payload = (await response.json().catch((cause) => {
-    throw new HttpError(502, "Wikimedia API 回执无效", "upstream_unavailable", {
-      upstreamStatus: response.status,
-      reason: cause instanceof SyntaxError ? "invalid_json" : "read_failed",
-      cause,
-    });
-  })) as {
+  const { data: payload, raw } = await readUpstreamJson<{
     query?: { pages?: Record<string, WikimediaPage> };
-  };
+    error?: unknown;
+  }>(response, 502, "Wikimedia API 回执无效", "upstream_unavailable");
+  if (payload?.error)
+    throw new HttpError(502, "Wikimedia API 请求失败", "upstream_unavailable", {
+      ...upstreamDetails(response, raw),
+      reason: "rejected",
+    });
   const pages = Object.values(payload.query?.pages || {});
   const items: QuitWarningItem[] = [];
 
@@ -273,7 +279,8 @@ async function fetchSourceSpec(
     }
 
     const rawDesc = stripHtml(info.extmetadata?.ImageDescription?.value);
-    const artist = stripHtml(info.extmetadata?.Artist?.value) || "Wikimedia Commons";
+    const artist =
+      stripHtml(info.extmetadata?.Artist?.value) || "Wikimedia Commons";
     const license =
       stripHtml(info.extmetadata?.LicenseShortName?.value) || "Open License";
     const shortTitle = cleanTitle(page.title);
@@ -311,11 +318,16 @@ function shuffle<T>(arr: T[]): T[] {
 async function loadWarningPool(mode: QuitWarningMode): Promise<CachedPool> {
   const nowMs = Date.now();
   const existing = memoryCacheByMode[mode];
-  if (existing && existing.items.length > 0 && nowMs - existing.fetchedAt < CACHE_TTL_MS) {
+  if (
+    existing &&
+    existing.items.length > 0 &&
+    nowMs - existing.fetchedAt < CACHE_TTL_MS
+  ) {
     return existing;
   }
 
-  const specs = mode === "recovery" ? RECOVERY_SOURCE_SPECS : WARNING_SOURCE_SPECS;
+  const specs =
+    mode === "recovery" ? RECOVERY_SOURCE_SPECS : WARNING_SOURCE_SPECS;
   const settled = await Promise.allSettled(specs.map(fetchSourceSpec));
   const deduped = new Map<string, QuitWarningItem>();
   for (const result of settled) {
@@ -346,7 +358,9 @@ async function loadWarningPool(mode: QuitWarningMode): Promise<CachedPool> {
       502,
       "暂时无法从 Wikimedia 医学图库获取图片，请稍后重试",
       "upstream_unavailable",
-      firstFailure ? { cause: firstFailure.reason } : { reason: "empty_gallery" },
+      firstFailure
+        ? { cause: firstFailure.reason }
+        : { reason: "empty_gallery" },
     );
   }
   if (!items.length && existing) return existing;
@@ -362,7 +376,8 @@ export async function pickQuitWarnings(options: {
   limit?: number;
   excludeIds?: string[];
 }): Promise<QuitWarningsResponse> {
-  const mode: QuitWarningMode = options.mode === "recovery" ? "recovery" : "warning";
+  const mode: QuitWarningMode =
+    options.mode === "recovery" ? "recovery" : "warning";
   const limit = Math.min(8, Math.max(1, options.limit ?? 4));
   const excludeSet = new Set(options.excludeIds || []);
   const pool = await loadWarningPool(mode);
@@ -411,8 +426,15 @@ export async function proxyQuitWarningImage(
   } catch {
     throw new HttpError(400, "图片地址格式无效");
   }
-  if (parsed.protocol !== "https:" || !ALLOWED_IMAGE_HOSTS.has(parsed.hostname)) {
-    throw new HttpError(403, "仅允许代理 Wikimedia 医学图库图片", "forbidden_host");
+  if (
+    parsed.protocol !== "https:" ||
+    !ALLOWED_IMAGE_HOSTS.has(parsed.hostname)
+  ) {
+    throw new HttpError(
+      403,
+      "仅允许代理 Wikimedia 医学图库图片",
+      "forbidden_host",
+    );
   }
 
   const upstream = await fetch(parsed.toString(), {
@@ -420,15 +442,20 @@ export async function proxyQuitWarningImage(
     signal: AbortSignal.timeout(10000),
   });
   if (!upstream.ok) {
-    throw new HttpError(502, `加载警示图片失败 (HTTP ${upstream.status})`, "upstream_error", {
-      upstreamStatus: upstream.status,
-      reason: "http_error",
-    });
+    throw new HttpError(
+      502,
+      `加载警示图片失败 (HTTP ${upstream.status})`,
+      "upstream_error",
+      {
+        ...(await upstreamError(upstream)),
+        reason: "http_error",
+      },
+    );
   }
   const contentType = upstream.headers.get("content-type") || "image/jpeg";
   if (!contentType.startsWith("image/")) {
     throw new HttpError(502, "上游返回非图片资源", "invalid_media", {
-      upstreamStatus: upstream.status,
+      ...(await upstreamError(upstream)),
       reason: "invalid_media",
     });
   }

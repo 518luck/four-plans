@@ -9,6 +9,7 @@ import {
   startRun,
   lastChat,
 } from "../src/chatRuns.ts";
+import { logger } from "../../shared/logger.ts";
 import { originalUpload } from "../src/chatDock/upload.ts";
 import { importChatFile } from "../src/chatFileImport.ts";
 const id = "c".repeat(32);
@@ -373,7 +374,9 @@ test("原件上传断网和网关返回 HTML 时，以同一请求和完整文�
   }
 });
 
-test("原件受理结果不明时允许重试，明确拒绝或取消后停止", async () => {
+test("原件受理结果不明时允许重试，明确拒绝或取消后停止", async (t) => {
+  const logs = [];
+  t.mock.method(logger, "warn", (entry) => logs.push(entry));
   const attachment = await importChatFile(new File(["附件原文"], "a.txt"));
   const data = { ...input, attachments: [attachment] };
   const controller = new AbortController();
@@ -384,7 +387,8 @@ test("原件受理结果不明时允许重试，明确拒绝或取消后停止",
         async post() {
           calls++;
           if (calls === 1) return { status: 200, body: "{" };
-          if (calls === 2) return { status: 413, body: "Too large" };
+          if (calls === 2)
+            return { status: 413, body: "Too large a.txt 附件原文" };
           controller.abort();
           throw new Error("aborted");
         },
@@ -400,6 +404,11 @@ test("原件受理结果不明时允许重试，明确拒绝或取消后停止",
     name: "AbortError",
   });
   assert.equal(calls, 3);
+  assert.equal(logs.length, 1);
+  assert.equal(logs[0].upstreamStatus, 413);
+  assert.equal(logs[0].upstreamBody, "Too large [REDACTED] [REDACTED]");
+  assert.equal(logs[0].causeType, "SyntaxError");
+  assert.doesNotMatch(JSON.stringify(logs), /a\.txt|附件原文/);
 });
 
 test("运行中业务快照短暂断网后重新读取，不重复发送问题", async (t) => {

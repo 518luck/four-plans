@@ -2303,10 +2303,46 @@ test("已有正文的静默溢出返回明确错误，不重发也不保存部�
   assert.equal(await f.db.prepare("SELECT count(*) FROM ai_chat_messages").first("count(*)"), 0);
 });
 
+test("模型 HTTP 200 错误保留完整错误信封，只遮盖凭证和回显的提问", async (t) => {
+  const failures = [];
+  const content = "仅供测试的私人问题";
+  const f = await fixture(t, {
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") failures.push(message);
+    },
+    outboundService: () => Response.json({
+      request_id: "provider-quota-42",
+      error: {
+        code: "insufficient_quota",
+        type: "billing_error",
+        message: "Your account has insufficient balance.",
+        detail: "Account fixture-key rejected: " + content,
+        token: "private-token",
+      },
+    }),
+  });
+  await f.setup();
+  await addProvider(f);
+  await disableChatTitles(f);
+  const result = await json(f, "POST", sendPath, { ...binding, content }, 400);
+  assert.equal(failures.length, 1);
+  assert.match(failures[0], /upstreamStatus\W+200/);
+  assert.match(failures[0], /upstreamRequestId\W+provider-quota-42/);
+  assert.match(failures[0], /upstreamBody.*insufficient_quota.*billing_error.*Your account has insufficient balance\./);
+  assert.doesNotMatch(failures[0], /fixture-key|private-token|仅供测试的私人问题/);
+  assert.doesNotMatch(JSON.stringify(result), /fixture-key|private-token|insufficient_quota|balance/);
+});
+
 test("上下文溢出后压缩并重试一次，失败、限流和部分输出不推进摘要", async (t) => {
   let mode = "initial";
   const calls = [];
-  const overflow = { error: { code: "context_length_exceeded", message: "private-provider-detail" } };
+  const overflow = {
+    error: {
+      code: "context_length_exceeded",
+      message: "Input exceeded 8192 tokens for fixture-key",
+      token: "private-provider-detail",
+    },
+  };
   const failures = [];
   const f = await fixture(t, {
     handleStructuredLogs({ level, message }) {
@@ -2320,12 +2356,14 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
         if (mode === "summary-failure") return new Response(null, { status: 503 });
         return completion("保留旧约定", body);
       }
-      if (mode === "rate") return Response.json(overflow, { status: 429 });
+      if (mode === "rate") return Response.json(overflow, {
+        status: 429, headers: { "request-id": "upstream-rate-429" },
+      });
       if (mode === "json" && calls.length === 1) return Response.json(overflow);
       if (mode === "partial" || (mode === "stream" && calls.length === 1)) {
         const prefix = mode === "partial" ? 'data: {"choices":[{"delta":{"content":"前半段"}}]}\n\n' : "";
         return new Response(prefix + "data: " + JSON.stringify(overflow) + "\n\n", {
-          headers: { "Content-Type": "text/event-stream" },
+          headers: { "Content-Type": "text/event-stream", "x-request-id": "upstream-stream-200" },
         });
       }
       if (mode === "always" || calls.length === 1)
@@ -2349,12 +2387,24 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
     calls.length = 0;
     failures.length = 0;
     const result = mode === "partial" ? (await stream()).at(-1) : await json(f, "POST", sendPath, turn, 400);
-    assert.doesNotMatch(JSON.stringify(result), /private-provider-detail/);
-    assert.doesNotMatch(failures.join("\n"), /private-provider-detail|旧约定|fixture-key/);
+    assert.doesNotMatch(JSON.stringify(result), /Input exceeded|private-provider-detail|fixture-key/, scenario);
+    // Miniflare may deliver structured logs after the response body closes.
+    await t.waitFor(() => {
+      assert.ok(failures.some((entry) => entry.includes("api.request_failed")), scenario);
+      if (scenario === "summary-failure")
+        assert.ok(failures.some((entry) => entry.includes("chat.summary_failed")), scenario);
+    });
+    assert.doesNotMatch(failures.join("\n"), /private-provider-detail|旧约定|fixture-key|前半段/, scenario);
+    if (scenario !== "summary-failure") {
+      assert.match(failures.join("\n"), /Input exceeded 8192 tokens/, scenario);
+      assert.match(failures.join("\n"), /context_length_exceeded/, scenario);
+    }
+    if (scenario === "partial") assert.match(failures[0], /upstream-stream-200/);
     if (scenario === "rate") {
       assert.equal(failures.length, 1);
       assert.match(failures[0], /api\.request_failed/);
       assert.match(failures[0], /upstreamStatus\W+429\b/);
+      assert.match(failures[0], /upstream-rate-429/);
     }
     if (scenario === "summary-failure") {
       const summaries = failures.filter((entry) => entry.includes("chat.summary_failed"));
@@ -2378,7 +2428,7 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
   assert.deepEqual(calls[2].messages.at(-1), { role: "user", content: "继续" });
   assert.equal((await read()).summary, "保留旧约定");
   const { runs } = await json(f, "GET", sessions + "/" + session.id + "/trajectory");
-  assert.doesNotMatch(JSON.stringify(runs), /private-provider-detail/);
+  assert.doesNotMatch(JSON.stringify(runs), /Input exceeded|private-provider-detail|fixture-key/);
   const records = runs.find(r => r.id === events.at(-1).result.assistantMessage.id).records;
   assert.match(records.find(r => r.kind === "compacted").compaction.trigger, /溢出/);
   assert.equal(records.filter(r => r.kind === "user").length, 1);

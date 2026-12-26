@@ -685,7 +685,8 @@ test("rescue generates and retains the model's concrete action, including when a
 test("unavailable or invalid rescue generation returns an error and leaves the episode unchanged", async (t) => {
   const path = "/api/quit/coach/episodes";
   let calls = 0;
-  let upstream = () => new Response(null, { status: 503 });
+  let upstream = () =>
+    new Response("Provider unreachable: 请帮我缓解私人烦恼", { status: 503 });
   const errors = [];
   const f = await fixture(t, {
     handleStructuredLogs({ level, message }) {
@@ -710,7 +711,13 @@ test("unavailable or invalid rescue generation returns an error and leaves the e
     model: "test-rescue",
   });
 
-  const unavailable = await json(f, "POST", path, {}, 502);
+  const unavailable = await json(
+    f,
+    "POST",
+    path,
+    { message: "请帮我缓解私人烦恼" },
+    502,
+  );
   assert.equal(unavailable.comfort, undefined);
   assert.deepEqual(await readEpisodes(), []);
 
@@ -741,8 +748,10 @@ test("unavailable or invalid rescue generation returns an error and leaves the e
   assert.equal(repeated.code, "ai_invalid");
   assert.equal(errors.length, 4);
   assert.match(errors[0], /upstreamStatus\W+503/);
+  assert.match(errors[0], /Provider unreachable: \[REDACTED\]/);
+  assert.doesNotMatch(errors[0], /私人烦恼/);
   assert.match(errors[1], /reason\W+invalid_json/);
-  assert.match(errors[1], /errorType\W+SyntaxError/);
+  assert.match(errors[1], /causeType\W+SyntaxError/);
   assert.match(errors[2], /reason\W+invalid_suggestion/);
   assert.match(errors[3], /reason\W+duplicate_suggestion/);
   assert.doesNotMatch(errors.join(" "), /换个位置|只有安慰|另一个场景|sk-secret/);
@@ -918,7 +927,8 @@ test("quit advice binds configured providers and models, reports errors and keep
   assert.equal(errors.length, 1);
   assert.match(errors[0], /event\W+quit\.advice_failed/);
   assert.match(errors[0], /upstreamStatus\W+500\b/);
-  assert.doesNotMatch(errors[0], /upstream error|先停下来/);
+  assert.match(errors[0], /upstream error/);
+  assert.doesNotMatch(errors[0], /先停下来/);
   assert.equal(
     (await json(f, "POST", `${settingsPath}/test`, {}, 400)).code,
     "ai_failed",

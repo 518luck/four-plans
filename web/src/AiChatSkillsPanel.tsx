@@ -159,7 +159,10 @@ export default function AiChatSkillsPanel({
       } catch (error) {
         logger.warn({
           event: "skill.folder_import_failed",
-          ...errorFields(error),
+          ...errorFields(
+            error,
+            files.flatMap((file) => [file.webkitRelativePath, file.name]),
+          ),
         });
         setError("无法读取技能文件夹，请检查文件或选择 ZIP 包");
       } finally {

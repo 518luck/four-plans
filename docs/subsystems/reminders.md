@@ -17,7 +17,7 @@
 - **计划提醒**发送前通过条件更新[领取任务](../../cloudflare/migrations/0050_reminder_claim.sql)，同一任务只有领取成功的执行者发送。发送失败释放领取，执行中断超过五分钟可重新领取。成功后检查日期、时间、提前量及任务状态是否仍匹配，再写入 `reminded_at`。请求期间改期的提醒不会被旧回执标记为已发送。失败会记录错误，仍在扫描范围内的任务下次可以重试。
 - **戒烟回访**由 [sendDueQuitFollowups](../../cloudflare/src/quitCoach.ts) 先标记已领取的到期记录，再发送通用提示。成功后另记发送时间，失败也不会再次领取。用户是否已反馈由回访记录决定。
 
-排查计划提醒时按 `reminder.send_failed` 和 `taskId` 查找记录。若 `upstreamStatus` 为 200，检查 `reason`。非 JSON 回执为 `invalid_json`，缺少状态码为 `missing_receipt`，状态码类型或数值不合法为 `invalid_receipt`，明确拒绝为 `rejected` 并附带飞书的数字错误码 `upstreamCode`。日志不包含 Webhook 地址、提醒正文或回执原文。
+排查计划提醒时按 `reminder.send_failed` 和 `taskId` 查找记录。若 `upstreamStatus` 为 200，检查 `reason`。非 JSON 回执为 `invalid_json`，缺少状态码为 `missing_receipt`，状态码类型或数值不合法为 `invalid_receipt`，明确拒绝为 `rejected` 并附带飞书的数字错误码 `upstreamCode`。[应用日志](README.md#应用日志)中 `upstreamBody` 保留飞书的失败回执原文，包括 JSON 中的 `msg` 或网关错误文本，`upstreamRequestId` 保留飞书返回的请求编号（包括 `X-Tt-Logid`）。对回显的 Webhook 地址、密钥、签名、计划标题和备注脱敏。测试发送失败时，页面显示 HTTP 状态或数字错误码和操作提示。
 
 [戒烟回访](../../cloudflare/src/quitCoach.ts)失败时按 `quit.followup_failed` 和 `episodeId` 查找记录。`stage` 为 `send` 表示发送失败，为 `mark_sent` 表示已发送但未能写入发送时间。
 

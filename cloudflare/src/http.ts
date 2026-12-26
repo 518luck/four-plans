@@ -1,7 +1,7 @@
 import type { Context } from "hono";
 import { routePath } from "hono/route";
-import { errorFields, logger } from "../../shared/logger";
-import { HttpError, bad } from "./domain";
+import { errorFields, logger, redactLogText } from "../../shared/logger.ts";
+import { HttpError, bad } from "./domain.ts";
 
 export interface Env {
   SKILL_SANDBOX?: Fetcher;
@@ -43,21 +43,50 @@ export function positiveId(value: string, label: string) {
   return id;
 }
 
-export function httpErrorFields(error: unknown) {
-  if (!(error instanceof HttpError)) return errorFields(error);
-  // 业务层可能把上游 HttpError 再包装成面向用户的错误。
-  const source = error.cause instanceof HttpError ? error.cause : error;
-  const upstreamStatus = error.upstreamStatus ?? source.upstreamStatus;
-  const upstreamCode = error.upstreamCode ?? source.upstreamCode;
-  const reason = error.reason ?? source.reason;
-  const cause = source.cause;
+export function httpErrorFields(
+  error: unknown,
+  secrets: readonly string[] = [],
+) {
+  // Keep each wrapper's stack and collect diagnostics even across multiple causes.
+  const seen = new Set<Error>();
+  const sensitive = [...secrets];
+  let errorCode,
+    causeCode,
+    upstreamStatus,
+    upstreamCode,
+    upstreamRequestId,
+    upstreamBody,
+    reason;
+  let current = error;
+  while (current instanceof Error && !seen.has(current)) {
+    seen.add(current);
+    if (current instanceof HttpError) {
+      errorCode ??= current.code;
+      if (current.code !== errorCode) causeCode = current.code;
+      upstreamStatus ??= current.upstreamStatus;
+      upstreamCode ??= current.upstreamCode;
+      upstreamBody ??= current.upstreamBody;
+      upstreamRequestId ??= current.upstreamRequestId;
+      reason ??= current.reason;
+      if (current.secrets) sensitive.push(...current.secrets);
+    }
+    current = current.cause;
+  }
+  const fields = errorFields(error, sensitive);
+  if (fields.code === errorCode) delete fields.code;
   return {
-    errorCode: error.code,
-    ...(source.code !== error.code && { causeCode: source.code }),
+    ...(errorCode && { errorCode }),
+    ...(causeCode && { causeCode }),
     ...(upstreamStatus !== undefined && { upstreamStatus }),
     ...(upstreamCode !== undefined && { upstreamCode }),
+    ...(upstreamBody && {
+      upstreamBody: redactLogText(upstreamBody, sensitive),
+    }),
+    ...(upstreamRequestId && {
+      upstreamRequestId: redactLogText(upstreamRequestId, sensitive),
+    }),
     ...(reason && { reason }),
-    ...errorFields(cause ?? source),
+    ...fields,
   };
 }
 
@@ -93,7 +122,7 @@ export function apiError(
   logger.error({
     event: failureEvent ?? "api.unexpected_error",
     ...context,
-    ...errorFields(error),
+    ...httpErrorFields(error),
   });
   return new HttpError(500, "暂时无法保存，请稍后重试", "internal", {
     cause: error,

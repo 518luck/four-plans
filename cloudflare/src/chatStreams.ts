@@ -9,6 +9,9 @@ import type { TurnContext } from "./agent/messages";
 import type { ReasoningEffort } from "../../shared/contracts";
 import { isOpenAiReasoningModel } from "../../shared/llmEndpoint.mjs";
 import { HttpError } from "./domain";
+import { providerSecrets } from "./llmHeaders";
+import { upstreamDetails } from "./upstream";
+import { redactLogText } from "../../shared/logger";
 import { joinTextBlocks, type StoredLlmProvider } from "./llm";
 export const chatTimeout = 45_000;
 
@@ -45,10 +48,13 @@ export function createChatStreams(
   reasoningEffort: ReasoningEffort | undefined,
   streaming: boolean,
   onOptions?: (options: Record<string, string | number | boolean>) => void,
+  privateInputs: readonly string[] = [],
 ) {
   const modelId = model.id;
   let failure: HttpError | undefined;
-  let upstreamStatus: number | undefined;
+  let upstream: ReturnType<typeof upstreamDetails> | undefined;
+  let secrets: readonly string[] = [];
+  let lastResponse: Response | undefined;
   let transportError: { reason: string; cause: unknown } | undefined;
   let errorMessage: string | undefined;
 
@@ -67,7 +73,17 @@ export function createChatStreams(
     const plain = !context || (!context.tools.length && !images);
     return async (input, init) => {
       modelRequests++;
-      upstreamStatus = undefined;
+      upstream = undefined;
+      lastResponse = undefined;
+      secrets = [
+        ...providerSecrets(provider),
+        ...privateInputs,
+        ...(context?.messages.flatMap((message) =>
+          message.content.flatMap((part) =>
+            part.type === "text" ? [part.text] : [],
+          ),
+        ) ?? []),
+      ];
       transportError = undefined;
       failure = errorMessage = providerToolError = undefined;
       // Avoid a second copy of image data for ordinary SDK requests.
@@ -141,15 +157,25 @@ export function createChatStreams(
         transportError = { reason: "request_failed", cause };
         throw cause;
       }
-      upstreamStatus = response.status;
+      lastResponse = response;
       if (!response.ok) {
+        // The SDK still needs the original response. Parse its error envelope
+        // before redaction so masking never changes overflow or retry behavior.
+        let body: string | undefined;
+        let readError: unknown;
+        try {
+          body = await response.clone().text();
+        } catch (cause) {
+          readError = cause;
+        }
+        upstream = upstreamDetails(response, body, secrets);
         if (response.status === 413) errorMessage = "413";
-        if (canRejectTools(response.status)) {
-          const errorBody = await response
-            .clone()
-            .json<{ error?: ProviderToolError }>()
-            .catch(() => null);
-          providerToolError = errorBody?.error;
+        if (body && canRejectTools(response.status)) {
+          try {
+            providerToolError = JSON.parse(body)?.error;
+          } catch {
+            // Plain text is also a valid error response, retained above.
+          }
           if (providerToolError && response.status !== 501)
             errorMessage = JSON.stringify(providerToolError);
         }
@@ -159,14 +185,14 @@ export function createChatStreams(
             ? "模型未接受图片，请检查图片或更换支持视觉的模型"
             : `模型接口返回错误（HTTP ${response.status}）`,
           "ai_failed",
-          { upstreamStatus, reason: "http_error" },
+          { ...upstream, reason: "http_error", cause: readError, secrets },
         );
         return response;
       }
-      // Some SDK errors only keep the message. Retain the provider's code
-      // for overflow detection without changing the error sent to the SDK.
-      function report(message: string) {
+      // Only capture the failed event, never the surrounding answer stream.
+      function report(message: string, body: string = message) {
         errorMessage = message;
+        upstream = upstreamDetails(response, body, secrets);
       }
       if (response.headers.get("content-type")?.includes("application/json")) {
         try {
@@ -219,8 +245,20 @@ export function createChatStreams(
         rejectsTools(message, providerToolError)
       );
     },
-    diagnostics(reason: string, cause?: unknown) {
-      return { upstreamStatus, reason, cause, ...transportError };
+    diagnostics(reason: string, cause?: unknown, sdkMessage?: string) {
+      return {
+        ...(upstream ??
+          (lastResponse && upstreamDetails(lastResponse, undefined, secrets))),
+        ...(!upstream?.upstreamBody &&
+          !transportError &&
+          sdkMessage && {
+            upstreamBody: redactLogText(sdkMessage, secrets),
+          }),
+        reason,
+        cause: failure?.cause ?? cause,
+        secrets,
+        ...transportError,
+      };
     },
     get failure() {
       return failure;
@@ -249,9 +287,10 @@ function toolInputDelta(input: unknown) {
 async function asEvents(
   response: Response,
   anthropic: boolean,
-  report: (message: string) => void,
+  report: (message: string, body?: string) => void,
 ) {
-  const result = await response.json<{
+  const body = await response.text();
+  let result: {
     error?: unknown;
     id?: string;
     model?: string;
@@ -268,13 +307,19 @@ async function asEvents(
       finish_reason?: string;
       usage?: unknown;
     }[];
-  }>();
+  };
+  try {
+    result = JSON.parse(body);
+  } catch (error) {
+    report("", body);
+    throw error;
+  }
   const events: string[] = [];
   function push(data: object, event?: string) {
     events.push(frame(data, event));
   }
   if (result.error) {
-    report(JSON.stringify(result.error));
+    report(JSON.stringify(result.error), body);
     push({ error: result.error }, "error");
   } else if (anthropic) {
     push(
@@ -362,6 +407,7 @@ function completionStream(
         .map((line) => "data: " + line + "\n")
         .join("") +
       "\n";
+    if (name === "error") report(data);
     if (plain && !anthropic && data.trim() === "[DONE]") {
       return finished
         ? original
@@ -381,7 +427,7 @@ function completionStream(
     } catch {
       return original;
     }
-    if (event?.error) report(data);
+    if (event?.error && name !== "error") report(data);
     if (!anthropic) {
       const choice = event?.choices?.[0];
       finished ||= !!choice?.finish_reason;

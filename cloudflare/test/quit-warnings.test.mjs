@@ -2,14 +2,14 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
 
-test("图库并发请求失败时各来源只记录一次，保留不同原因且不暴露回执", async (t) => {
+test("图库并发请求失败时各来源只记录一次，保留不同原因和错误原文", async (t) => {
   const errors = [];
   const warnings = [];
   const f = await fixture(t, {
     outboundService(request) {
       const params = new URL(request.url).searchParams;
       const status = params.has("titles") ? 503 : 200;
-      return new Response("private-body", { status });
+      return new Response("Service offline: token=private-body", { status });
     },
     handleStructuredLogs({ level, message }) {
       if (level === "error") errors.push(message);
@@ -26,9 +26,14 @@ test("图库并发请求失败时各来源只记录一次，保留不同原因�
   for (const [i, warning] of warnings.entries()) {
     assert.match(warning, new RegExp("sourceIndex\\W+" + (i + 1)));
     assert.match(warning, /reason\W+invalid_json/);
-    assert.match(warning, /errorType\W+SyntaxError/);
+    assert.match(warning, /causeType\W+SyntaxError/);
   }
-  assert.doesNotMatch([...errors, ...warnings].join(" "), /private-body|wikimedia\.org/);
+  for (const error of [...errors, ...warnings])
+    assert.match(error, /Service offline/);
+  assert.doesNotMatch(
+    [...errors, ...warnings].join(" "),
+    /private-body|wikimedia\.org/,
+  );
 });
 
 test("quit warnings API fetches Wikimedia pool, caches, deduplicates, and proxies safely", async (t) => {

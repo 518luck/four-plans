@@ -1,4 +1,5 @@
 import { errorFields, logger } from "../../shared/logger.ts";
+import { upstreamDetails } from "../../shared/upstream.ts";
 import type { ApplyTextModelInput } from "../../shared/modelDefaults.mts";
 import type { TraceFrame, TracePage } from "../../shared/trajectory";
 export type {
@@ -98,6 +99,7 @@ export class ApiError extends Error {
   status: number;
   code?: string;
   reason?: string;
+  upstream?: ReturnType<typeof upstreamDetails>;
   constructor(
     message: string,
     status: number,
@@ -121,6 +123,7 @@ export async function request<T>(
   readSuccess?: (response: Response) => Promise<T>,
 ): Promise<T> {
   let response: Response | undefined;
+  let failureBody: string | undefined;
   const timeout = AbortSignal.timeout(timeoutMs);
   try {
     response = await fetch(url, {
@@ -131,25 +134,36 @@ export async function request<T>(
     });
     if (response.status === 204) return undefined as T;
     if (response.ok && readSuccess) return await readSuccess(response);
-    const body = await response.json();
-    if (!response.ok)
+    if (!response.ok) {
+      failureBody = await response.text();
+      const body = JSON.parse(failureBody);
+      if (typeof body?.error === "string" && body.error)
+        throw new ApiError(body.error, response.status, body.code);
       throw new ApiError(
-        body?.error || "操作未完成，请稍后重试",
+        "操作未完成，请稍后重试",
         response.status,
         body?.code,
+        {
+          reason: "invalid_error_response",
+        },
       );
-    return body as T;
+    }
+    return (await response.json()) as T;
   } catch (cause) {
     // 服务端返回的业务错误已在 Worker 处理，浏览器只记录本地失败。
     if (cause instanceof ApiError && !cause.reason) throw cause;
     const status = response?.status ?? 0;
-    const error = cause instanceof ApiError ? cause.cause : cause;
     let reason: string | undefined;
     if (timeout.aborted) reason = "timeout";
     else if (cause instanceof ApiError) reason = cause.reason;
     else if (!response) reason = "network";
     else if (cause instanceof SyntaxError) reason = "invalid_json";
     else reason = "read_failed";
+    const secrets = [url, typeof options.body === "string" ? options.body : ""];
+    const upstream =
+      response && !response.ok
+        ? upstreamDetails(response, failureBody, secrets)
+        : undefined;
     // 后台聊天在恢复重试结束后统一报告这次操作的结果。
     if (!signal?.aborted && !deferFailureLog) {
       logger.warn({
@@ -160,18 +174,24 @@ export async function request<T>(
         )?.[1],
         status,
         reason,
-        ...(error !== undefined && errorFields(error)),
+        ...upstream,
+        ...errorFields(cause, secrets),
       });
     }
-    if (cause instanceof ApiError || (response?.ok && readSuccess)) throw cause;
-    throw new ApiError(
-      response
-        ? "服务返回异常，请稍后重试"
-        : "暂时连接不上，请检查服务是否启动后重试",
-      status,
-      undefined,
-      { cause, reason },
-    );
+    if (response?.ok && readSuccess) throw cause;
+    const failure =
+      cause instanceof ApiError
+        ? cause
+        : new ApiError(
+            response
+              ? "服务返回异常，请稍后重试"
+              : "暂时连接不上，请检查服务是否启动后重试",
+            status,
+            undefined,
+            { cause, reason },
+          );
+    if (deferFailureLog) failure.upstream = upstream;
+    throw failure;
   }
 }
 export const jsonBody = (value: unknown) => JSON.stringify(value);

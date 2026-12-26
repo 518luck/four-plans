@@ -9,7 +9,11 @@ export function readPreference(
   try {
     return globalThis[area]?.getItem(key);
   } catch (error) {
-    logger.warn({ event: "storage.read_failed", area, ...errorFields(error) });
+    logger.warn({
+      event: "storage.read_failed",
+      area,
+      ...errorFields(error, [key]),
+    });
     return null;
   }
 }
@@ -30,7 +34,7 @@ export function savePreference(
     logger.warn({
       event: value === null ? "storage.remove_failed" : "storage.write_failed",
       area,
-      ...errorFields(error),
+      ...errorFields(error, value === null ? [key] : [key, value]),
     });
     return false;
   }

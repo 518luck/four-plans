@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { logger } from "../../shared/logger.ts";
+import { HttpError } from "../src/domain.ts";
 import { extractTextContent as contentText } from "@deepseek-ai/dsh-llm/message";
 import { withExtensions } from "../src/agent/extensions.ts";
 import { runAgent, installModel } from "../src/agent/loop.ts";
@@ -555,9 +556,12 @@ test("工具的数据库和程序异常只记一次，不把诊断原文发给�
   const warnings = [];
   t.mock.method(logger, "warn", (entry) => warnings.push(entry));
   for (const error of [
-    new Error("D1_ERROR: select private-value: SQLITE_ERROR"),
-    new TypeError("private-stack-message"),
-    new Error("请先选择文件"),
+    new Error("D1_ERROR: select 'private-value': SQLITE_ERROR"),
+    new TypeError("attachment decoder crashed", {
+      cause: new Error("Bad frame, token=private-token"),
+    }),
+    new Error("Connection reset, api_key=private-key"),
+    new HttpError(400, "请先选择文件"),
   ]) {
     const { provider, requests } = scriptedModel(
       fauxAssistantMessage(fauxToolCall("lookup", {}), { stopReason: "toolUse" }),
@@ -580,11 +584,17 @@ test("工具的数据库和程序异常只记一次，不把诊断原文发给�
     assert.equal(contentText(requests[1].messages.at(-1).content), expected);
     assert.equal(trace[0].content[0].text, expected);
   }
-  assert.equal(warnings.length, 2);
+  assert.equal(warnings.length, 3);
   assert.equal(warnings[0].event, "chat.tool_failed");
   assert.equal(warnings[0].sourceCode, "SQLITE_ERROR");
   assert.equal(warnings[1].errorType, "TypeError");
-  assert.doesNotMatch(JSON.stringify(warnings), /private|lookup|请先选择文件/);
+  assert.match(warnings[0].message, /D1_ERROR: select/);
+  assert.equal(warnings[1].message, "attachment decoder crashed");
+  assert.match(warnings[1].stack, /agent.test.mjs:/);
+  assert.match(warnings[1].cause.message, /Bad frame/);
+  assert.match(warnings[1].cause.stack, /agent.test.mjs:/);
+  assert.match(warnings[2].message, /Connection reset/);
+  assert.doesNotMatch(JSON.stringify(warnings), /private-value|private-token|private-key|请先选择文件/);
 });
 
 test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", async (t) => {

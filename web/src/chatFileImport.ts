@@ -182,7 +182,7 @@ async function extract(file: File): Promise<ChatFile> {
     logger.warn({
       event: "chat.file_import_failed",
       kind,
-      ...errorFields(error),
+      ...errorFields(error, [name]),
     });
     throw new Error(
       kind === "text"

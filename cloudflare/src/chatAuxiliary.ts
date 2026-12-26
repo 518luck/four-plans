@@ -34,6 +34,7 @@ export async function requestChatText(
     reasoningEffort?: ReasoningEffort;
     signal?: AbortSignal;
     onOptions?: (options: Record<string, string | number | boolean>) => void;
+    privateInputs?: readonly string[];
     onUsage: (counts: ChatTokenCounts | undefined) => void;
   },
 ) {
@@ -60,6 +61,7 @@ export async function requestChatText(
     effort,
     false,
     options.onOptions,
+    [options.system, options.user, ...(options.privateInputs ?? [])],
   );
   function checkOverflow(code?: string, cause?: unknown) {
     if (streams.overflow(undefined, code === CONTEXT_WINDOW_EXCEEDED_CODE))
@@ -132,8 +134,8 @@ export async function requestChatText(
         throw new HttpError(499, "已停止生成", "cancelled");
       if (timeout.aborted)
         throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed", {
+          ...streams.diagnostics("timeout", error),
           reason: "timeout",
-          cause: error,
         });
       checkOverflow(error instanceof LlmError ? error.code : undefined, error);
       throw (
@@ -179,7 +181,11 @@ export async function requestChatText(
             400,
             "模型未返回有效文本",
             "ai_empty",
-            streams.diagnostics("provider_error"),
+            streams.diagnostics(
+              "provider_error",
+              undefined,
+              chunk.reason.failure.message,
+            ),
           )
         );
       }
@@ -189,8 +195,8 @@ export async function requestChatText(
       throw new HttpError(499, "已停止生成", "cancelled");
     if (timeout.aborted)
       throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed", {
+        ...streams.diagnostics("timeout", timeout.reason),
         reason: "timeout",
-        cause: timeout.reason,
       });
     throw new HttpError(
       400,

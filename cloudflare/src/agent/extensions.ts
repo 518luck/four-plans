@@ -1,5 +1,6 @@
 import type { AgentTool } from "./messages.ts";
-import { logger, errorFields } from "../../../shared/logger.ts";
+import { logger } from "../../../shared/logger.ts";
+import { httpErrorFields } from "../http.ts";
 import {
   chatTextTokens,
   messageTokens,
@@ -155,7 +156,7 @@ export async function openExtensions(sources: ExtensionSource[], turn: Turn) {
       if (result.status === "rejected")
         logger.warn({
           event: "chat.extension_close_failed",
-          ...errorFields(result.reason),
+          ...httpErrorFields(result.reason, [turn.prompt]),
         });
   }
   try {

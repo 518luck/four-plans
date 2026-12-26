@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { useState } from "react";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import { useCascaderAreaData } from "@vant/area-data";
@@ -58,7 +59,7 @@ function currentCoordinates() {
   return new Promise<GeolocationCoordinates>((resolve, reject) => {
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => resolve(coords),
-      ({ code }) =>
+      ({ code, message }) =>
         reject(
           new LocationError(
             code === 1
@@ -66,6 +67,7 @@ function currentCoordinates() {
               : code === 3
                 ? "定位超时，请重试或手动填写。"
                 : "暂时无法获取位置，请重试或手动填写。",
+            { cause: { code, message } },
           ),
         ),
       { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 },
@@ -105,6 +107,7 @@ function PlaceSearch({
         );
       } else setLocationMessage("当前位置未匹配到城市，请手动填写。");
     } catch (error) {
+      logger.warn({ event: "life_map.location_failed", ...errorFields(error) });
       setLocationMessage(
         error instanceof LocationError
           ? error.message

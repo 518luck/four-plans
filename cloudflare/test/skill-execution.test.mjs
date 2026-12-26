@@ -401,7 +401,9 @@ test("the private service receives only the active package and job, and returns 
 
 test("standalone remote failures and incomplete or oversized replies never publish files", async (t) => {
   const responses = [
-    new Response("private service detail", { status: 502 }),
+    new Response("Runner offline. token=private-token", {
+      status: 502, headers: { "x-request-id": "runner-502" },
+    }),
     Response.json({ log: ["第一步成功"], error: "命令退出码 1" }),
     Response.json({ log: [], files: ["YQ=="] }),
     Response.json({ log: [], files: ["YQ==", ""] }),
@@ -434,19 +436,22 @@ test("standalone remote failures and incomplete or oversized replies never publi
     },
   );
   assert.equal(jobs.length, 6, requests.at(-1).messages.at(-1).content);
-  assert.equal(warnings.length, 5);
+  assert.equal(warnings.length, 6);
   assert.match(warnings[0], /upstreamStatus\W+502\b/);
-  assert.match(warnings[1], /reason\W+file_count/);
-  assert.match(warnings[2], /reason\W+empty_file/);
-  assert.match(warnings[3], /reason\W+invalid_base64/);
-  assert.match(warnings[3], /errorType\W+SyntaxError/);
-  assert.match(warnings[4], /reason\W+file_too_large/);
+  assert.match(warnings[0], /Runner offline/);
+  assert.match(warnings[0], /runner-502/);
+  assert.match(warnings[1], /命令退出码 1/);
+  assert.match(warnings[2], /reason\W+file_count/);
+  assert.match(warnings[3], /reason\W+empty_file/);
+  assert.match(warnings[4], /reason\W+invalid_base64/);
+  assert.match(warnings[4], /causeType\W+SyntaxError/);
+  assert.match(warnings[5], /reason\W+file_too_large/);
   assert.doesNotMatch(warnings.join("\n"), /private|第一步成功|YQ==|python3|a\.txt/);
   assert.ok(jobs.every((job) => !("pack" in job)));
   assert.match(requests[1].messages.at(-1).content, /暂时不可用/);
   assert.doesNotMatch(
     requests[1].messages.at(-1).content,
-    /private service detail/,
+    /Runner offline|private-token/,
   );
   assert.match(requests[2].messages.at(-1).content, /第一步成功.*命令退出码/s);
   for (const request of requests.slice(3))

@@ -10,7 +10,8 @@ import { readBoundedJson } from "./auth";
 import { artifactInput, type Artifact } from "./chatArtifacts";
 import { httpErrorFields, type DB, type Env } from "./http";
 import { HttpError } from "./domain";
-import { logger } from "../../shared/logger";
+import { upstreamDetails, upstreamError } from "./upstream";
+import { logger, redactLogText } from "../../shared/logger";
 
 export type SkillExecution = {
   sandbox: NonNullable<Env["SKILL_SANDBOX"]>;
@@ -162,26 +163,52 @@ async function runRemote(
     redirect: "manual",
     signal,
   });
-  const upstreamStatus = response.status;
+  const secrets = [
+    ...inputs.map(({ base64 }) => base64),
+    ...(job.files ?? []).map(({ content }) => content),
+    ...(job.commands ?? []).flat(),
+    ...(job.webUrl ? [job.webUrl] : []),
+    ...job.outputs,
+  ];
   if (!response.ok)
     throw new HttpError(
       502,
       "技能沙盒暂时不可用，请稍后重试",
       "sandbox_failed",
-      { upstreamStatus, reason: "http_error" },
+      {
+        ...(await upstreamError(response, secrets)),
+        reason: "http_error",
+        secrets,
+      },
     );
   const result = await readBoundedJson(
     response,
     Math.ceil(SKILL_PACKAGE_MAX_BYTES / 3) * 4 + 128 * 1024,
+    secrets,
   );
   const invalid = (reason: string, cause?: unknown) =>
     new HttpError(502, "技能沙盒返回的文件或日志无效", "sandbox_failed", {
-      upstreamStatus,
+      ...upstreamDetails(response, undefined, secrets),
       reason,
+      secrets,
       cause,
     });
   if (!validResult(result)) throw invalid("invalid_response");
-  if ("error" in result) return result;
+  if ("error" in result) {
+    // Command output can contain arbitrary file contents. Keep only the
+    // runner's diagnostic and correlation ID in application logs.
+    logger.warn({
+      event: "skill.sandbox_failed",
+      reason: "execution_failed",
+      ...upstreamDetails(response, { error: result.error }, secrets),
+    });
+    return {
+      error: redactLogText(result.error, secrets),
+      // Command output goes back to the same tool caller. Keep step labels
+      // and filenames available for repair, while masking credential patterns.
+      log: result.log.map((line) => redactLogText(line)),
+    };
+  }
   if (result.files.length !== job.outputs.length) throw invalid("file_count");
   const output = result.files.map((base64, index): Artifact => {
     let data;
@@ -219,18 +246,18 @@ export function runSkillTool(
     executionMode: "sequential",
     execute: async (_id, { inputs: refs = [], keep = [], ...job }, signal) => {
       if (!job.commands?.length && !job.outputs.length && !keep.length)
-        throw Error("请提供要执行的命令或要交付的文件");
+        throw new HttpError(400, "请提供要执行的命令或要交付的文件");
       const pack = job.name ? await getActivePackage(job.name) : undefined;
       signal?.throwIfAborted();
       const outputs = [...job.outputs, ...keep];
       if (outputs.length > 8 || new Set(outputs).size !== outputs.length)
-        throw Error("交付与中间文件合计最多 8 个，文件名不可重复");
+        throw new HttpError(400, "交付与中间文件合计最多 8 个，文件名不可重复");
       const inputs = [];
       const sources: { name: string; messageId: string }[] = [];
       let size = 0;
       const names = new Set(job.files?.map((f) => f.name));
       for (const { name, messageId } of refs) {
-        if (names.has(name)) throw Error("输入文件重名：" + name);
+        if (names.has(name)) throw new HttpError(400, "输入文件重名：" + name);
         names.add(name);
         const local = messageId
           ? undefined
@@ -243,7 +270,7 @@ export function runSkillTool(
         const { data } = selected;
         size += data.length;
         if (size > SKILL_PACKAGE_MAX_BYTES)
-          throw Error("输入文件合计最多 6 MB");
+          throw new HttpError(400, "输入文件合计最多 6 MB");
         inputs.push({ name, base64: data.toBase64() });
       }
       const result = await runRemote(
@@ -271,17 +298,20 @@ export function runSkillTool(
           sessionId,
           ...httpErrorFields(error),
         });
-        throw error;
+        return { error: error.message };
       });
       signal?.throwIfAborted();
-      if ("error" in result)
-        throw Error(
-          [
-            ...result.log,
-            result.error,
-            "本次沙盒已销毁。重试请在 files 重新提交所需脚本的修正版全文，已有文件可通过 inputs 读回。",
-          ].join("\n"),
-        );
+      if ("error" in result) {
+        const text =
+          "log" in result
+            ? [
+                ...result.log,
+                result.error,
+                "本次沙盒已销毁。重试请在 files 重新提交所需脚本的修正版全文，已有文件可通过 inputs 读回。",
+              ].join("\n")
+            : result.error;
+        return { isError: true, content: [{ type: "text", text }] };
+      }
       const merged = new Map(execution.artifacts.map((f) => [f.name, f]));
       const staged = new Map(scratch);
       const images = [];
@@ -305,13 +335,16 @@ export function runSkillTool(
         [...staged.values()].reduce((n, f) => n + f.data.length, 0) >
           SKILL_PACKAGE_MAX_BYTES
       )
-        throw Error("本轮中间文件最多 8 个、合计 6 MB，请复用中间文件名");
+        throw new HttpError(
+          400,
+          "本轮中间文件最多 8 个、合计 6 MB，请复用中间文件名",
+        );
       const all = [...merged.values()];
       if (
         all.length > 8 ||
         all.reduce((n, f) => n + f.data.length, 0) > SKILL_PACKAGE_MAX_BYTES
       )
-        throw Error("每条回复最多交付 8 个文件、合计 6 MB");
+        throw new HttpError(400, "每条回复最多交付 8 个文件、合计 6 MB");
       scratch = staged;
       execution.artifacts.splice(0, execution.artifacts.length, ...all);
       const log = [...result.log];

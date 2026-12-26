@@ -494,7 +494,8 @@ test("DSH lets the model answer after a duplicate warning and stops a batch that
   assert.match(error.error, /重复.*工具/);
   assert.equal(errors.length, 1);
   assert.match(errors[0], /reason\W+repeated_tool_call/);
-  assert.doesNotMatch(errors[0], /查计划|重复相同|read_plans/);
+  assert.match(errors[0], /模型仍在重复相同的工具请求/);
+  assert.doesNotMatch(errors[0], /查计划|read_plans/);
   assert.deepEqual(choices, ["auto", "auto", "auto", "auto"]);
   assert.equal(
     await f.db.prepare("SELECT COUNT(*) AS n FROM ai_chat_messages").first("n"),

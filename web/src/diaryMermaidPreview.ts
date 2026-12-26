@@ -54,7 +54,7 @@ export function renderDiaryMermaidPreview(
       else
         logger.debug({
           event: "diary.diagram_render_failed",
-          ...errorFields(error),
+          ...errorFields(error, [source]),
         });
       applyPreview(previewMessage("无法渲染 Mermaid 图表。"));
     });

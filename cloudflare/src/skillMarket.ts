@@ -5,6 +5,7 @@ import {
 } from "../../shared/contracts";
 import { unpackSkill } from "./skillPackage";
 import { readBoundedBytes } from "./auth";
+import { upstreamDetails, upstreamError } from "./upstream";
 import { bad, HttpError } from "./domain";
 
 const identifier = /^[a-z0-9][a-z0-9._-]{0,127}$/i;
@@ -23,14 +24,17 @@ async function readMarket(
         : "GitHub";
   const timeout = AbortSignal.timeout(kind === "archive" ? 25_000 : 9_000);
   const archive = kind === "archive";
-  let upstreamStatus: number | undefined;
+  const secrets = ["q", "cursor"].flatMap((key) =>
+    url.searchParams.getAll(key),
+  );
+  let response: Response | undefined;
   try {
-    const response = await fetch(url, {
+    response = await fetch(url, {
       signal: AbortSignal.any([signal, timeout]),
       redirect: "manual",
       headers: { "User-Agent": "Four-Plans" },
     });
-    upstreamStatus = response.status;
+
     if (
       response.status === 429 ||
       (response.status === 403 &&
@@ -42,7 +46,11 @@ async function readMarket(
         429,
         `${site} 请求过于频繁，请${wait}重试`,
         "rate_limit",
-        { upstreamStatus, reason: "rate_limit" },
+        {
+          ...(await upstreamError(response, secrets)),
+          secrets,
+          reason: "rate_limit",
+        },
       );
     }
     if (
@@ -55,14 +63,22 @@ async function readMarket(
           ? "无法读取 GitHub 公开仓库，请核对链接和分支"
           : "这项技能暂时无法获取，请核对来源和文件路径",
         "not_found",
-        { upstreamStatus, reason: "not_found" },
+        {
+          ...(await upstreamError(response, secrets)),
+          secrets,
+          reason: "not_found",
+        },
       );
     if (!response.ok)
       throw new HttpError(
         502,
         `暂时无法读取 ${site}，请稍后重试`,
         "upstream_unavailable",
-        { upstreamStatus, reason: "http_error" },
+        {
+          ...(await upstreamError(response, secrets)),
+          secrets,
+          reason: "http_error",
+        },
       );
     const bytes = await readBoundedBytes(
       response,
@@ -74,14 +90,15 @@ async function readMarket(
           ? 4 * 1024 * 1024
           : catalogBytes,
     );
-    return { bytes, upstreamStatus };
+    return { bytes, response, secrets };
   } catch (error) {
+    const details = response && upstreamDetails(response, undefined, secrets);
     if (timeout.aborted)
       throw new HttpError(
         504,
         `连接 ${site} 超时，请重试`,
         "upstream_timeout",
-        { upstreamStatus, reason: "timeout", cause: error },
+        { ...details, secrets, reason: "timeout", cause: error },
       );
     if (error instanceof HttpError) {
       if (error.status === 413 && kind === "tree")
@@ -105,12 +122,13 @@ async function readMarket(
       `暂时无法读取 ${site}，请稍后重试`,
       "upstream_unavailable",
       {
-        upstreamStatus,
+        ...details,
+        secrets,
         reason: signal.aborted
           ? "client_aborted"
           : error instanceof HttpError
             ? error.reason
-            : upstreamStatus === undefined
+            : response === undefined
               ? "request_failed"
               : "read_failed",
         cause: error,
@@ -120,16 +138,18 @@ async function readMarket(
 }
 
 function parseCatalog(
-  { bytes, upstreamStatus }: Awaited<ReturnType<typeof readMarket>>,
+  { bytes, response, secrets }: Awaited<ReturnType<typeof readMarket>>,
   key: string,
 ) {
   const invalid = "技能目录返回的列表格式不正确";
+  const body = new TextDecoder().decode(bytes);
   let data;
   try {
-    data = JSON.parse(new TextDecoder().decode(bytes));
+    data = JSON.parse(body);
   } catch (cause) {
     throw new HttpError(502, invalid, "upstream_error", {
-      upstreamStatus,
+      ...upstreamDetails(response, body, secrets),
+      secrets,
       reason: "invalid_json",
       cause,
     });
@@ -137,7 +157,8 @@ function parseCatalog(
   const rows: unknown = data?.[key];
   if (!Array.isArray(rows))
     throw new HttpError(502, invalid, "upstream_error", {
-      upstreamStatus,
+      ...upstreamDetails(response, body, secrets),
+      secrets,
       reason: "missing_list",
     });
   return { data, rows };

@@ -1,3 +1,4 @@
+import { upstreamError } from "./upstream";
 import type { SpeechBinding } from "../../shared/contracts";
 import {
   nativeSpeechApi,
@@ -5,7 +6,7 @@ import {
 } from "../../shared/modelCatalog.mjs";
 import { bad, HttpError, text } from "./domain";
 import { requireLlmProvider, speechEndpoint } from "./llm";
-import { applyProviderHeaders } from "./llmHeaders";
+import { applyProviderHeaders, providerSecrets } from "./llmHeaders";
 import { requestNativeSpeech } from "./nativeSpeech";
 
 type DB = Pick<D1Database, "prepare">;
@@ -70,13 +71,21 @@ export async function synthesizeSpeech(
     return bad(`${binding.model} 每段朗读最多 ${limit} 字`);
   const provider = await speechProvider(db, binding);
   const api = nativeSpeechApi(provider);
+  const secrets = [...providerSecrets(provider), input, binding.voice];
   const format = api === "qwen" || binding.model === "glm-tts" ? "wav" : "mp3";
   const timeout = AbortSignal.timeout(45_000);
   const signal = AbortSignal.any([clientSignal, timeout]);
   let response: Response;
   try {
     response = api
-      ? await requestNativeSpeech(api, provider, binding, input, signal)
+      ? await requestNativeSpeech(
+          api,
+          provider,
+          binding,
+          input,
+          signal,
+          secrets,
+        )
       : await fetch(speechEndpoint(provider.baseUrl), {
           method: "POST",
           redirect: "manual",
@@ -103,6 +112,7 @@ export async function synthesizeSpeech(
       throw new HttpError(502, "语音供应商返回的音频格式不正确", "invalid", {
         reason: "invalid_audio",
         cause: error,
+        secrets,
       });
     throw new HttpError(
       502,
@@ -110,7 +120,11 @@ export async function synthesizeSpeech(
         ? "语音合成超时，请重试"
         : "无法连接语音供应商，请检查 API 地址",
       "invalid",
-      { reason: timeout.aborted ? "timeout" : "request_failed", cause: error },
+      {
+        reason: timeout.aborted ? "timeout" : "request_failed",
+        cause: error,
+        secrets,
+      },
     );
   }
   const type = response.headers
@@ -123,7 +137,6 @@ export async function synthesizeSpeech(
     !response.body ||
     !(type?.startsWith("audio/") || type === "application/octet-stream")
   ) {
-    void response.body?.cancel().catch(() => {});
     throw new HttpError(
       502,
       response.ok
@@ -131,7 +144,8 @@ export async function synthesizeSpeech(
         : `语音合成失败（HTTP ${response.status}），请检查供应商、语音模型和音色`,
       "invalid",
       {
-        upstreamStatus: response.status,
+        ...(await upstreamError(response, secrets)),
+        secrets,
         reason: !response.ok
           ? "http_error"
           : !response.body

@@ -119,6 +119,11 @@ export async function generateRescueSuggestion(
         user: attempt
           ? user + "\n刚才的回答重复了，请重新构思一个不同的具体动作。"
           : user,
+        privateInputs: [
+          context.trigger ?? "",
+          context.message,
+          ...context.recent.flatMap(({ title, text }) => [title, text]),
+        ],
         maxTokens: 420,
         temperature: 0.9,
         signal,
@@ -142,7 +147,7 @@ export async function generateRescueSuggestion(
         502,
         "模型没有返回完整的戒烟建议，请再试一次",
         "ai_invalid",
-        { reason: "invalid_json", cause },
+        { reason: "invalid_json", cause, secrets: [reply] },
       );
     }
     const title = typeof parsed?.title === "string" ? parsed.title.trim() : "";
@@ -304,6 +309,7 @@ async function requestAiAdvice(
   const reply = await requestLlmText(provider, model, {
     system: SYSTEM_PROMPT,
     user: buildAdvicePrompt(state, now, excludeText),
+    privateInputs: [excludeText, ...state.triggerStats.map((item) => item.tag)],
     maxTokens: 180,
     temperature: 0.9,
   });

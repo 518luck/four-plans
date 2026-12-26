@@ -1,5 +1,10 @@
+import {
+  readUpstreamJson,
+  upstreamDetails,
+  upstreamError,
+} from "./upstream.ts";
 import type { HolidaySchedule } from "../../shared/contracts";
-import { HttpError } from "./domain";
+import { HttpError } from "./domain.ts";
 
 // holiday-cn locates the annual notice. Only publish dates that also appear
 // in the State Council text, including workdays and cross-year breaks.
@@ -9,12 +14,13 @@ type Listing = {
   days: { date: string; isOffDay: boolean }[];
 };
 
-function unverified(reason: string, upstreamStatus?: number, cause?: unknown) {
-  return new HttpError(502, "暂时无法核实放假调休安排", "unverified", {
-    reason,
-    upstreamStatus,
-    cause,
-  });
+const unavailable = "暂时无法核实放假调休安排";
+
+function unverified(
+  reason: string,
+  details?: ErrorOptions & ReturnType<typeof upstreamDetails>,
+) {
+  return new HttpError(502, unavailable, "unverified", { reason, ...details });
 }
 
 function noticeDate(text: string, year: number, month?: number) {
@@ -94,20 +100,20 @@ export async function holidaySchedule(
     options,
   );
   if (response.status === 404) return null;
-  if (!response.ok) throw unverified("listing_http_error", response.status);
-  const {
-    year: listedYear,
-    papers,
-    days,
-  } = (await response.json().catch((cause) => {
+  if (!response.ok)
+    throw unverified("listing_http_error", await upstreamError(response));
+  const { data: listing, raw } = await readUpstreamJson<Listing>(
+    response,
+    502,
+    unavailable,
+    "unverified",
+  );
+  if (listing?.year !== year)
     throw unverified(
-      cause instanceof SyntaxError ? "invalid_json" : "read_failed",
-      response.status,
-      cause,
+      "listing_year_mismatch",
+      upstreamDetails(response, listing?.year ? undefined : raw),
     );
-  })) as Listing;
-  if (listedYear !== year)
-    throw unverified("listing_year_mismatch", response.status);
+  const { papers, days } = listing;
   const source = papers[0]?.replace(/^http:/, "https:");
   if (
     papers.length !== 1 ||
@@ -115,9 +121,10 @@ export async function holidaySchedule(
       source,
     )
   )
-    throw unverified("unverified_source", response.status);
+    throw unverified("unverified_source", upstreamDetails(response));
   const notice = await fetch(source, options);
-  if (!notice.ok) throw unverified("notice_http_error", notice.status);
+  if (!notice.ok)
+    throw unverified("notice_http_error", await upstreamError(notice));
   const { off, work } = readNotice(year, await notice.text());
   const expected = new Map<string, boolean>();
   for (const d of off) expected.set(d, true);

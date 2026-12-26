@@ -167,6 +167,13 @@ export async function generateSmallTalk(
   const raw = await requestLlmText(provider, binding.model, {
     system,
     user,
+    privateInputs: [
+      ...recentLines,
+      ...diary.map((entry) => entry.content),
+      ...(care?.records.flatMap((entry) =>
+        Object.values(entry).filter((v): v is string => typeof v === "string"),
+      ) ?? []),
+    ],
     maxOutputTokens: spec?.maxOutputTokens,
     reasoningEffort: getReasoningOptions(provider.protocol, binding.model)
       ?.levels[0],

@@ -1,6 +1,7 @@
 import type { AgentTool } from "./agent/messages";
 import {
   Client,
+  ProtocolError,
   SdkError,
   SdkErrorCode,
   SdkHttpError,
@@ -13,16 +14,46 @@ import {
   type McpDiscovery,
   type RemoteMcpServer,
 } from "../../shared/mcpConfig.mjs";
-import { errorFields, logger } from "../../shared/logger";
+import { logger, redactLogText } from "../../shared/logger";
+import { HttpError } from "./domain";
+import { httpErrorFields } from "./http";
+import { upstreamDetails, upstreamError } from "./upstream";
 
-function mcpWarning(event: `mcp.${string}`, error: unknown) {
+function mcpSecrets(server: RemoteMcpServer) {
+  return [
+    server.url,
+    ...new URL(server.url).searchParams.values(),
+    ...Object.values(server.headers ?? {}),
+  ];
+}
+
+function mcpWarning(
+  event: `mcp.${string}`,
+  error: unknown,
+  secrets: readonly string[],
+) {
+  const source = error instanceof HttpError ? error.cause : error;
+  const fields = httpErrorFields(error, secrets);
   logger.warn({
     event,
-    ...errorFields(error),
-    ...(error instanceof SdkHttpError && { upstreamStatus: error.status }),
-    ...(error instanceof SdkError && {
+    ...fields,
+    ...(source instanceof ProtocolError && {
+      upstreamCode: source.code,
+      upstreamBody:
+        fields.upstreamBody ??
+        redactLogText(
+          JSON.stringify({
+            code: source.code,
+            message: source.message,
+            data: source.data,
+          }),
+          secrets,
+        ),
+    }),
+    ...(source instanceof SdkHttpError && { upstreamStatus: source.status }),
+    ...(source instanceof SdkError && {
       reason:
-        error.code === SdkErrorCode.RequestTimeout ? "timeout" : error.code,
+        source.code === SdkErrorCode.RequestTimeout ? "timeout" : source.code,
     }),
   });
 }
@@ -33,22 +64,47 @@ const closeTimeout = 1_000;
 
 async function openMcpServer(server: RemoteMcpServer, signal?: AbortSignal) {
   const url = new URL(server.url);
+  const secrets = mcpSecrets(server);
+  // Discovery is sequential. Keep response metadata until the SDK has
+  // completed its fallback/negotiation; tool calls may later run in parallel.
+  let discovering = true;
+  let discovery: ReturnType<typeof upstreamDetails> | undefined;
   const client = new Client({ name: "four-plans", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(url, {
     requestInit: { headers: server.headers, redirect: "manual" },
-    fetch: (input, init) => {
-      if (init?.method !== "DELETE") return fetch(input, init);
-      const timeout = AbortSignal.timeout(closeTimeout);
-      return fetch(input, {
-        ...init,
-        signal: init.signal ? AbortSignal.any([timeout, init.signal]) : timeout,
-      });
+    fetch: async (input, init) => {
+      if (init?.method === "DELETE") {
+        const timeout = AbortSignal.timeout(closeTimeout);
+        init = {
+          ...init,
+          signal: init.signal
+            ? AbortSignal.any([timeout, init.signal])
+            : timeout,
+        };
+      }
+      if (discovering && init?.method === "POST") discovery = undefined;
+      const response = await fetch(input, init);
+      if (discovering && init?.method === "POST") {
+        discovery = response.ok
+          ? upstreamDetails(response, undefined, secrets)
+          : await upstreamError(response.clone(), secrets);
+      } else if (
+        !response.ok &&
+        !(response.status === 405 && init?.method !== "POST")
+      ) {
+        throw new HttpError(502, "MCP 服务请求失败", "mcp_failed", {
+          ...(await upstreamError(response, secrets)),
+          reason: "http_error",
+          secrets,
+        });
+      }
+      return response;
     },
   });
   const close = () =>
     transport
       .terminateSession()
-      .catch((error) => mcpWarning("mcp.terminate_failed", error))
+      .catch((error) => mcpWarning("mcp.terminate_failed", error, secrets))
       .finally(() => client.close());
   const discoverySignal = AbortSignal.any([
     AbortSignal.timeout(discoveryTimeout),
@@ -59,10 +115,19 @@ async function openMcpServer(server: RemoteMcpServer, signal?: AbortSignal) {
     const { tools } = await client.listTools(undefined, {
       signal: discoverySignal,
     });
+    discovering = false;
+    discovery = undefined;
     return { client, close, tools };
   } catch (cause) {
-    await close().catch((error) => mcpWarning("mcp.close_failed", error));
-    throw cause;
+    await close().catch((error) =>
+      mcpWarning("mcp.close_failed", error, secrets),
+    );
+    if (!discovery) throw cause;
+    throw new HttpError(502, "MCP 服务发现失败", "mcp_failed", {
+      ...discovery,
+      cause,
+      secrets,
+    });
   }
 }
 
@@ -89,7 +154,8 @@ export async function discoverMcpTools(
           await connection.close();
         }
       } catch (error) {
-        if (!signal?.aborted) mcpWarning("mcp.discovery_failed", error);
+        if (!signal?.aborted)
+          mcpWarning("mcp.discovery_failed", error, mcpSecrets(server));
         return [
           name,
           {
@@ -110,11 +176,13 @@ export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
       const allowedTools = new Set(mcpAllowedTools(server));
       if (!allowedTools.size) return;
       const connection = await openMcpServer(server, signal).catch((error) => {
-        if (!signal?.aborted) mcpWarning("mcp.connection_failed", error);
+        if (!signal?.aborted)
+          mcpWarning("mcp.connection_failed", error, mcpSecrets(server));
       });
       if (!connection) return;
       return {
         ...connection,
+        secrets: mcpSecrets(server),
         name,
         tools: connection.tools.filter(
           (tool) =>
@@ -146,11 +214,40 @@ export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
         description: tool.description ?? tool.title ?? tool.name,
         parameters: tool.inputSchema,
         execute: async (_id, args, toolSignal) => {
+          const secrets = [
+            ...connection.secrets,
+            ...Object.values(args).filter(
+              (value): value is string => typeof value === "string",
+            ),
+          ];
           try {
             const result = await connection.client.callTool(
               { name: tool.name, arguments: args as Record<string, unknown> },
               { signal: toolSignal, timeout: callTimeout },
             );
+            if (result.isError) {
+              logger.warn({
+                event: "mcp.call_failed",
+                reason: "tool_error",
+                upstreamBody: redactLogText(
+                  JSON.stringify({
+                    error: result.content.flatMap((item) =>
+                      item.type === "text"
+                        ? [redactLogText(item.text, secrets)]
+                        : [],
+                    ),
+                    structuredContent: result.structuredContent,
+                  }),
+                  secrets,
+                ),
+              });
+              return {
+                isError: true,
+                content: [
+                  { type: "text", text: `MCP 工具「${tool.name}」执行失败。` },
+                ],
+              };
+            }
             const content = result.content.flatMap((item) =>
               item.type === "text" ? [item.text] : [],
             );
@@ -176,10 +273,17 @@ export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
               isError: result.isError,
             };
           } catch (cause) {
-            if (!toolSignal.aborted) mcpWarning("mcp.call_failed", cause);
-            throw new Error(`MCP 工具「${tool.name}」暂时无法返回结果。`, {
-              cause,
-            });
+            if (!toolSignal.aborted)
+              mcpWarning("mcp.call_failed", cause, secrets);
+            return {
+              isError: true,
+              content: [
+                {
+                  type: "text",
+                  text: `MCP 工具「${tool.name}」暂时无法返回结果。`,
+                },
+              ],
+            };
           }
         },
       });
@@ -193,9 +297,13 @@ export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
       const closed = await Promise.allSettled(
         connections.map((connection) => connection?.close()),
       );
-      for (const result of closed)
+      for (const [index, result] of closed.entries())
         if (result.status === "rejected")
-          mcpWarning("mcp.close_failed", result.reason);
+          mcpWarning(
+            "mcp.close_failed",
+            result.reason,
+            connections[index]?.secrets ?? [],
+          );
     },
   };
 }

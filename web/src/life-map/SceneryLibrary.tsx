@@ -84,7 +84,7 @@ const SceneryCard = memo(function SceneryCard({
               logger.warn({
                 event: "storage.write_failed",
                 area: "localStorage",
-                ...errorFields(error),
+                ...errorFields(error, [encodeURIComponent(username)]),
               });
               onNotify("无法保存素材开关，请检查浏览器存储设置", true);
             }

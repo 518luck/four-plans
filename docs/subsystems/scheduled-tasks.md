@@ -16,6 +16,8 @@
 - [时间计算](../../shared/chatSchedule.mts)按北京时间安排一次、每天、周一到周五、每周所选日或每月指定日。周一为 1，周日为 7。短月没有指定日时取最后一天。新建、编辑或恢复从下一个将来的时刻开始。一次性任务在新建、编辑和恢复时都需要未来的日期时间。编辑已暂停的任务也校验时间，通过后仍保持暂停，恢复时才写入下次运行时间。执行后任务结束，重新编辑日期时间可以再次安排。
 - [迁移](../../cloudflare/migrations/0040_scheduled_chats.sql)新增 `scheduled_chats` 和 `scheduled_chat_runs`。前者保存配置、状态、下次执行的 UTC 时间和最近一次成功的会话。后者记录时间、状态、实际模型、强度、回复引用和错误。已有日记和聊天数据不变。
 
+[定时入口](../../cloudflare/src/index.ts)对未处理的异常记录 `scheduled.run_failed`，附带 `cron`、脱敏后的异常消息、完整堆栈和原因链，并保持失败状态。聊天宿主已经记录的模型错误，在定时执行记录中只保留用户提示。
+
 ### 执行与历史
 
 1. [runDueChats](../../cloudflare/src/scheduledChats.ts) 按到期先后每分钟最多取两项，为同一轮的日记、提醒和聊天工具预留 [D1 请求额度](https://developers.cloudflare.com/d1/platform/limits/)。余下的到期任务下一轮继续。错过多期只执行一次，按当前时间计算下一期。
@@ -44,7 +46,7 @@
 3. 任务中省略 `providerId` 和 `model` 时，每次执行使用「多云日记」的默认模型及最低可用思考强度。单独指定模型和强度后优先使用任务设置。写作使用多云当前的[性格名称和回复口吻](../../shared/mascotPersonalities.mts)。[主动搭话的开关及生成规则](chat.md#性格设置)不影响日记。任务说明作为写作要求传给模型。取含当天在内近 14 天最多 8 条用户原话，每条最多 240 字。前 3 天最多两条自动便签仅用于避重。开启「仅参考当天的对话」时只计算当天的聊天情况，不向模型发送旧消息或旧便签。不读取普通聊天、个人日记、计划或助手回复，不调用聊天工具。
 4. [模型输入预算](../../cloudflare/src/chatModel.ts)不足时，先从请求中去掉旧便签，再去掉较早的消息。Worker 仍用第 3 步读到的全部便签查重。未选模型、无法容纳输入、模型失败、输出为空、过长或与其中任一便签完全重复时，保留备用问候。成功时只更新当日尚在的草稿。[日记预览与记忆](diary.md#多云日记预览)独立决定如何展示和保存。
 
-[模型请求](../../cloudflare/src/llm.ts)抛出 `HttpError` 时，日记任务记录一次 `diary.generation_failed` 告警，附带日期和应用错误码。按 `upstreamStatus` 区分 401、429 和 503。HTTP 200 时，`reason` 为 `invalid_json` 表示无法解析 JSON，`empty_reply` 表示解析成功但没有可用文本。见[定时日记测试](../../cloudflare/test/diary-schedule.test.mjs)。
+[模型请求](../../cloudflare/src/llm.ts)抛出 `HttpError` 时，日记任务记录一次 `diary.generation_failed` 告警，附带日期和应用错误码。用 `upstreamStatus`、`upstreamRequestId` 和脱敏后的 `upstreamBody` 查看供应商状态、请求编号和具体报错。写作要求、用户原话和旧便签用于过滤回显。HTTP 200 时，`reason` 为 `invalid_json` 表示无法解析 JSON，`empty_reply` 表示解析成功但没有可用文本。见[定时日记测试](../../cloudflare/test/diary-schedule.test.mjs)。
 
 ## 验证
 

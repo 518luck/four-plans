@@ -1,4 +1,5 @@
 import { errorFields, logger } from "../../../shared/logger.ts";
+import { upstreamDetails } from "../../../shared/upstream.ts";
 import contains from "@turf/boolean-point-in-polygon";
 import distance from "@turf/point-to-line-distance";
 import { areaList } from "@vant/area-data";
@@ -66,6 +67,8 @@ export async function locatePlace({
   if (city.code.endsWith("00")) {
     const timeout = AbortSignal.timeout(5000);
     let response: Response | undefined;
+    const sensitive = [String(longitude), String(latitude), city.code];
+    let raw: string | undefined;
     try {
       response = await fetch(
         `https://geo.datav.aliyun.com/areas_v3/bound/${city.code}_full.json`,
@@ -75,15 +78,16 @@ export async function locatePlace({
           credentials: "omit",
         },
       );
+      raw = await response.text();
       if (response.ok) {
-        const { features } = await response.json();
+        const { features } = JSON.parse(raw);
         const district = districtAt(point, accuracy, features);
         if (district)
           return { name: city.name + " · " + district, level: "区县" };
       } else {
         logger.warn({
           event: "life_map.district_failed",
-          upstreamStatus: response.status,
+          ...upstreamDetails(response, raw, sensitive),
           reason: "http_error",
         });
       }
@@ -91,7 +95,12 @@ export async function locatePlace({
       // The offline city match remains useful without district boundaries.
       logger.warn({
         event: "life_map.district_failed",
-        upstreamStatus: response?.status,
+        ...(response &&
+          upstreamDetails(
+            response,
+            error instanceof SyntaxError ? raw : undefined,
+            sensitive,
+          )),
         reason: timeout.aborted
           ? "timeout"
           : !response
@@ -99,7 +108,7 @@ export async function locatePlace({
             : error instanceof SyntaxError
               ? "invalid_json"
               : "boundary_failed",
-        ...errorFields(error),
+        ...errorFields(error, sensitive),
       });
     }
   }

@@ -11,14 +11,17 @@ const binding = {
   voice: "reader:soft",
 };
 
-test("语音合成区分 HTTP 失败、供应商拒绝和缺少音频，不记录回执和朗读内容", async (t) => {
+test("语音合成保留 HTTP 和业务拒绝原文，屏蔽密钥、朗读内容和音色", async (t) => {
   const replies = [
-    new Response("private-body", { status: 429 }),
+    new Response("Too many requests: private-key", { status: 429 }),
     Response.json({
-      base_resp: { status_code: 1001, status_msg: "private-receipt" },
+      base_resp: {
+        status_code: 1001,
+        status_msg: "Rejected private-text for private-voice",
+      },
     }),
     Response.json({ base_resp: { status_code: 0 } }),
-    new Response("private-invalid"),
+    new Response("Malformed reply"),
   ];
   const failures = [];
   const f = await fixture(t, {
@@ -56,11 +59,61 @@ test("语音合成区分 HTTP 失败、供应商拒绝和缺少音频，不记�
   }
   assert.equal(failures.length, 4);
   assert.match(failures[3], /upstreamStatus\W+200/);
-  assert.match(failures[3], /errorType\W+SyntaxError/);
+  assert.match(failures[3], /causeType\W+SyntaxError/);
   assert.match(failures[0], /upstreamStatus\W+429/);
   assert.match(failures[1], /upstreamStatus\W+200/);
   assert.match(failures[1], /upstreamCode\W+1001/);
+  assert.match(failures[0], /Too many requests: \[REDACTED\]/);
+  assert.match(failures[1], /Rejected \[REDACTED\] for \[REDACTED\]/);
+  assert.match(failures[3], /Malformed reply/);
   assert.doesNotMatch(failures.join(" "), /private-/);
+});
+
+test("豆包流式和普通错误保留失败帧，省略已收到的音频", async (t) => {
+  const replies = [
+    '{"event":"audio","audio":"SUQ="}\n{"event":"error","message":"Audio rejected"}',
+    '{"event":"final","reason":"TTS_SESSION_ABORTED"}',
+    '{"code":"quota","message":"Voice quota exceeded"}',
+  ];
+  const failures = [];
+  const f = await fixture(t, {
+    outboundService: () =>
+      new Response(replies.shift(), {
+        headers: { "X-Tt-Logid": "voice-stream" },
+      }),
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") failures.push(message);
+    },
+  });
+  await f.setup();
+  const provider = await f.send("PUT", providerPath, {
+    id: "doubao-voice",
+    name: "doubao-voice",
+    baseUrl: "https://voice.cn-beijing.volces.com",
+    defaultModel: "",
+    apiKey: "private-key",
+  });
+  assert.equal(provider.status, 200);
+  for (const expected of [
+    /Audio rejected/,
+    /TTS_SESSION_ABORTED/,
+    /Voice quota exceeded/,
+  ]) {
+    const res = await f.send("POST", speechPath, {
+      text: "private-text",
+      preview: {
+        providerId: "doubao-voice",
+        model: "doubao-seed-tts-3.0",
+        voice: "multi_female_tuanzi_v3_uranus_bigtts",
+      },
+    });
+    assert.equal(res.status, 502);
+    assert.doesNotMatch(await res.text(), expected);
+    assert.match(failures.at(-1), expected);
+    assert.match(failures.at(-1), /upstreamRequestId\W+voice-stream/);
+    assert.doesNotMatch(failures.at(-1), /SUQ=|private-/);
+  }
+  assert.equal(failures.length, 3);
 });
 
 test("native voice previews decode Doubao, MiniMax and Qwen responses without changing the saved voice", async (t) => {

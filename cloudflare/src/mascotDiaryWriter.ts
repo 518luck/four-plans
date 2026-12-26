@@ -144,6 +144,11 @@ async function composeDiary(
     await requestLlmText(provider, model, {
       system,
       user,
+      privateInputs: [
+        task.prompt ?? "",
+        ...turns.map((turn) => turn.text),
+        ...promptNotes,
+      ],
       maxTokens: 160,
       maxOutputTokens: limits.maxOutputTokens,
       reasoningEffort: task.providerId

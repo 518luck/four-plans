@@ -463,10 +463,10 @@ ChatHost 是 Durable Object 的 HTTP 和存储入口，持有账号的 DSH 宿�
 
 ## 失败排查
 
-- 主请求失败由 [API 边界](../../cloudflare/src/http.ts)记录。检查 `api.request_failed` 的 `upstreamStatus` 和 `reason`，例如限流对应 429，空回复对应 `empty_reply`。[模型流](../../cloudflare/src/chatStreams.ts)只保留最后一次尝试的诊断信息，工具降级、拆分摘要或压缩重试成功后不会把中间尝试当成主请求失败。
+- 主请求失败由 [API 边界](../../cloudflare/src/http.ts)记录。先查 `api.request_failed` 的 `upstreamStatus`、`reason` 和 `upstreamRequestId`，再读 `upstreamBody` 中供应商的原始错误。非 2xx 响应、HTTP 200 返回的 JSON 错误和流中的错误帧各自保留原文。应用按[日志规范](../code-standards.md#应用日志)遮盖凭证、隐私字段与回显的对话文本，正常回复和错误帧之前的流式正文不进入日志。[模型流](../../cloudflare/src/chatStreams.ts)只保留最后一次尝试的诊断信息，工具降级、拆分摘要或压缩重试成功后不会把中间尝试当成主请求失败。
 - 标题或摘要生成失败时仍可保留主回复。按会话编号查找 `chat.title_failed` 或 `chat.summary_failed`。排队消息准备失败时查找 `chat.queue_prepare_failed` 及该消息的请求编号。见[标题测试](../../cloudflare/test/chat-title.test.mjs)和[上下文测试](../../cloudflare/test/ai-chat.test.mjs)。
-- [工具执行](../../cloudflare/src/agent/tools.ts)中的 SQLite 和程序异常记为 `chat.tool_failed`，模型和轨迹仅收到「工具调用失败」。参数校验错误仍向模型提供可修正的信息。见[工具测试](../../cloudflare/test/agent.test.mjs)。
-- MCP 服务无法发现、连接或调用时，分别查找 `mcp.discovery_failed`、`mcp.connection_failed` 和 `mcp.call_failed`。技能目录区分 HTTP 失败、无效 JSON 和缺少列表。沙盒服务或交付文件异常记录 `skill.sandbox_failed`，不写入命令、文件或回执内容。见 [MCP 测试](../../cloudflare/test/mcp-config.test.mjs)、[技能市场测试](../../cloudflare/test/skill-market.test.mjs)和[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)。
+- [工具执行](../../cloudflare/src/agent/tools.ts)中的 SQLite 和程序异常记为 `chat.tool_failed`。通过 `message`、`stack` 和 `cause` 查看脱敏后的异常消息、调用栈及底层原因。模型和轨迹仅收到「工具调用失败」。参数校验错误仍向模型提供可修正的信息。见[工具测试](../../cloudflare/test/agent.test.mjs)。
+- MCP 服务无法发现、连接或调用时，分别查找 `mcp.discovery_failed`、`mcp.connection_failed` 和 `mcp.call_failed`。MCP 发现失败保留上游响应、请求编号与 SDK 异常。技能目录保留 HTTP 失败、无效 JSON 和缺少列表时的上游原文。沙盒服务、执行或交付文件异常记录 `skill.sandbox_failed`。命令执行失败保留回执的 `error`，命令、文件与标准输出不写入应用日志。见 [MCP 测试](../../cloudflare/test/mcp-config.test.mjs)、[技能市场测试](../../cloudflare/test/skill-market.test.mjs)和[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)。
 
 ## 验证
 

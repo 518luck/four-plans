@@ -4,13 +4,13 @@ import {
   TASK_IMPORTANCE_LEVELS,
   TASK_NOTES_LIMIT,
   TASK_TITLE_LIMIT,
-} from "../../shared/contracts";
+} from "../../shared/contracts.ts";
 import {
   addDays,
   beijingDate,
   inclusiveDays,
   taskDeadline,
-} from "../../shared/planDates.mjs";
+} from "../../shared/planDates.mts";
 import type {
   Task,
   TaskImportance,
@@ -20,27 +20,44 @@ import type {
   QuitProfile,
   QuitEvent,
   QuitEventKind,
-} from "../../shared/contracts";
+} from "../../shared/contracts.ts";
 export type Row = Record<string, unknown>;
 export class HttpError extends Error {
+  readonly status: number;
+  readonly code: string;
   readonly upstreamStatus?: number;
   readonly upstreamCode?: number;
+  readonly upstreamBody?: string;
+  readonly upstreamRequestId?: string;
   readonly reason?: string;
+  // Keep masking inputs off enumerable fields and JSON responses.
+  readonly #secrets?: readonly string[];
+  get secrets() {
+    return this.#secrets;
+  }
 
   constructor(
-    public status: number,
+    status: number,
     message: string,
-    public code = "invalid",
+    code = "invalid",
     options: ErrorOptions & {
       upstreamStatus?: number;
       upstreamCode?: number;
+      upstreamBody?: string;
+      upstreamRequestId?: string;
+      secrets?: readonly string[];
       reason?: string;
     } = {},
   ) {
     super(message, options);
+    this.status = status;
+    this.code = code;
     this.upstreamStatus = options.upstreamStatus;
     this.upstreamCode = options.upstreamCode;
     this.reason = options.reason;
+    this.upstreamBody = options.upstreamBody;
+    this.upstreamRequestId = options.upstreamRequestId;
+    this.#secrets = options.secrets;
   }
 }
 export const bad = (message: string): never => {

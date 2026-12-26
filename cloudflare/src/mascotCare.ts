@@ -128,7 +128,7 @@ export function parseCareDecision(raw: string) {
     logger.warn({
       event: "mascot.care_decision_failed",
       reason: "invalid_json",
-      ...errorFields(error),
+      ...errorFields(error, [raw]),
     });
     return null;
   }

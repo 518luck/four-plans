@@ -31,7 +31,7 @@ export function useDisabledScenery(username: string) {
       logger.warn({
         event: "storage.read_failed",
         area: "localStorage",
-        ...errorFields(error),
+        ...errorFields(error, [key]),
       });
       return new Set<Asset>();
     }

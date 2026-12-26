@@ -166,6 +166,6 @@ export async function artifactInput(
       )
       .bind(sessionId, name, messageId ?? null, messageId ?? null)
       .first<{ data: number[]; messageId: string }>());
-  if (!file) throw Error("当前会话找不到交付文件：" + name);
+  if (!file) throw new HttpError(400, "当前会话找不到交付文件：" + name);
   return { data: new Uint8Array(file.data), messageId: file.messageId };
 }

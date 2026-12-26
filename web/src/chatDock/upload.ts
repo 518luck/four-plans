@@ -2,6 +2,7 @@ import type { Context } from "@deepseek-ai/cordis";
 import type { ChatInput } from "../chatRuns";
 import type { ChatRun } from "../../../shared/chatRuns";
 import { ApiError } from "../api.ts";
+import { redactLogText } from "../../../shared/logger.ts";
 import { originals } from "../chatFileImport.ts";
 
 // FileUploadService declares the session-addressed shortcuts. Its official
@@ -71,23 +72,38 @@ export function originalUpload<T = ChatRun>(
     } finally {
       clearTimeout(timer);
     }
-    let result;
+    const { status, body: reply } = response;
+    let result, cause;
     try {
-      result = JSON.parse(response.body);
-    } catch (cause) {
-      throw new ApiError(
-        "上传服务返回异常，请重试",
-        response.status,
-        undefined,
-        { cause, reason: "invalid_upload_json" },
-      );
+      result = JSON.parse(reply);
+    } catch (error) {
+      cause = error;
     }
-    if (response.status !== 200)
-      throw new ApiError(
-        result?.error ?? "上传失败",
-        response.status,
-        result?.code,
-      );
-    return result;
+    if (!cause && status === 200) return result;
+    if (typeof result?.error === "string")
+      throw new ApiError(result.error, status, result.code);
+
+    // DSH 上传走独立传输，网关失败仍在重试耗尽后记录一次。
+    const failure = new ApiError(
+      cause ? "上传服务返回异常，请重试" : "上传失败",
+      status,
+      result?.code,
+      {
+        cause,
+        reason: cause ? "invalid_upload_json" : "invalid_upload_receipt",
+      },
+    );
+    if (status >= 400)
+      failure.upstream = {
+        upstreamStatus: status,
+        upstreamBody: redactLogText(reply, [
+          input.content,
+          ...(input.attachments ?? []).flatMap((file) => [
+            file.name,
+            file.text,
+          ]),
+        ]),
+      };
+    throw failure;
   };
 }

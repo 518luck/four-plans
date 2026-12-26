@@ -1,3 +1,4 @@
+import { readUpstreamJson, upstreamDetails, upstreamError } from "./upstream";
 import {
   PLAN_BUCKETS,
   type ReminderSettings,
@@ -125,6 +126,7 @@ async function sendFeishuNotification(
   secret: string,
   title: string,
   text: string,
+  privateFields: string[] = [],
 ): Promise<void> {
   const payload: Record<string, unknown> = {
     msg_type: "post",
@@ -137,38 +139,38 @@ async function sendFeishuNotification(
       },
     },
   };
+  const secrets = [webhookUrl, secret, title, text, ...privateFields];
   if (secret) {
     const timestamp = Math.floor(Date.now() / 1000);
     const sign = await generateFeishuSign(timestamp, secret);
     payload.timestamp = String(timestamp);
     payload.sign = sign;
+    secrets.push(sign);
   }
   const res = await fetch(webhookUrl, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+  }).catch((cause) => {
+    throw new HttpError(502, "无法连接飞书服务，请稍后重试", "webhook_failed", {
+      cause,
+      secrets,
+      reason: "request_failed",
+    });
   });
   if (!res.ok) {
-    const errText = await res.text();
     throw new HttpError(
       400,
-      `飞书服务响应错误 (HTTP ${res.status}): ${errText}`,
+      `飞书服务响应错误 (HTTP ${res.status})`,
       "webhook_failed",
-      { upstreamStatus: res.status, reason: "http_error" },
+      { ...(await upstreamError(res, secrets)), reason: "http_error", secrets },
     );
   }
   const missingReceipt = "未收到飞书的成功回执，请检查 Webhook 地址";
-  const resData = (await res.json().catch((cause) => {
-    throw new HttpError(400, missingReceipt, "webhook_failed", {
-      upstreamStatus: res.status,
-      reason: cause instanceof SyntaxError ? "invalid_json" : "read_failed",
-      cause,
-    });
-  })) as {
+  const { data: resData, raw } = await readUpstreamJson<{
     code?: unknown;
     StatusCode?: unknown;
-    msg?: string;
-  } | null;
+  } | null>(res, 400, missingReceipt, "webhook_failed", secrets);
   const codes = [resData?.code, resData?.StatusCode].filter(
     (code) => code !== undefined,
   );
@@ -180,10 +182,12 @@ async function sendFeishuNotification(
         : undefined;
     throw new HttpError(
       400,
-      error ? `飞书推送失败 (${error}): ${resData?.msg || ""}` : missingReceipt,
+      upstreamCode !== undefined
+        ? `飞书推送失败 (${upstreamCode})，请检查机器人设置`
+        : missingReceipt,
       "webhook_failed",
       {
-        upstreamStatus: res.status,
+        ...upstreamDetails(res, raw, secrets),
         upstreamCode,
         reason: !codes.length
           ? "missing_receipt"
@@ -261,6 +265,7 @@ async function checkAndSendReminders(
         settings.webhookSecret,
         "四格计划 · 提醒",
         lines.join("\n"),
+        [task.title, task.notes],
       );
     } catch (error) {
       logger.error({

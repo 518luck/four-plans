@@ -1,3 +1,4 @@
+import { upstreamError } from "../upstream";
 import { Hono } from "hono";
 import type { ApiEnv, DB } from "../http";
 import { HttpError, bad, text, type Row } from "../domain";
@@ -46,7 +47,8 @@ async function revokeChatConnections(
     });
   if (!response.ok)
     throw new HttpError(500, "暂时无法保存，请稍后重试", "internal", {
-      upstreamStatus: response.status,
+      ...(await upstreamError(response, [tokenHash])),
+      secrets: [tokenHash],
       reason: "session_revoke_failed",
     });
 }

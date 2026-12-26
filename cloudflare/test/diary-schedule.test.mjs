@@ -79,10 +79,10 @@ async function diaryFixture(
 }
 
 for (const [status, body, code, reason] of [
-  [401, "private-response", "ai_failed", "http_error"],
-  [429, "private-response", "ai_failed", "http_error"],
-  [503, "private-response", "ai_failed", "http_error"],
-  [200, "private-response", "ai_empty", "invalid_json"],
+  [401, "Invalid credential fixture", "ai_failed", "http_error"],
+  [429, "Rate limit exceeded", "ai_failed", "http_error"],
+  [503, "Service unavailable", "ai_failed", "http_error"],
+  [200, "Gateway offline", "ai_empty", "invalid_json"],
   [200, "{}", "ai_empty", "empty_reply"],
 ]) {
   test(`定时日记失败只告警一次并保留原因，HTTP ${status} ${reason}`, async (t) => {
@@ -107,8 +107,9 @@ for (const [status, body, code, reason] of [
     assert.match(warnings[0], new RegExp("upstreamStatus\\W+" + status));
     assert.match(warnings[0], new RegExp("reason\\W+" + reason));
     if (reason === "invalid_json")
-      assert.match(warnings[0], /errorType\W+SyntaxError/);
-    assert.doesNotMatch(warnings[0], /private-response|fixture|chat\.test/);
+      assert.match(warnings[0], /causeType\W+SyntaxError/);
+    assert.ok(warnings[0].includes(body.replace("fixture", "[REDACTED]")));
+    assert.doesNotMatch(warnings[0], /fixture|chat\.test/);
   });
 }
 

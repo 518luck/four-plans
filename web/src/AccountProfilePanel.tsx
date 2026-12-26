@@ -109,7 +109,7 @@ function ProfileEditor({
       if (cause instanceof Error && cause.cause)
         logger.warn({
           event: "account.avatar_decode_failed",
-          ...errorFields(cause.cause),
+          ...errorFields(cause, [file.name]),
         });
       setError(
         cause instanceof Error ? cause.message : "头像处理失败，请重新选择。",

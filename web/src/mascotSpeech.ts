@@ -1,4 +1,4 @@
-import { errorFields, logger } from "../../shared/logger.ts";
+import { errorFields, logger, redactLogText } from "../../shared/logger.ts";
 import type { SpeechBinding } from "../../shared/contracts";
 import { speechCharacterLimit } from "../../shared/modelCatalog.mts";
 import { request } from "./api";
@@ -75,7 +75,10 @@ export function speakMascot(
       await audio.play();
     } catch (error) {
       if (received && !signal.aborted)
-        logger.warn({ event: "speech.playback_failed", ...errorFields(error) });
+        logger.warn({
+          event: "speech.playback_failed",
+          ...errorFields(error, [text, ...chunks]),
+        });
       fail(
         error instanceof DOMException && error.name === "NotAllowedError"
           ? "浏览器限制了自动播放，点击页面后可朗读下一条"
@@ -97,6 +100,9 @@ export function speakMascot(
     logger.warn({
       event: "speech.playback_failed",
       mediaCode: audio.error?.code,
+      message:
+        audio.error?.message &&
+        redactLogText(audio.error.message, [text, ...chunks]),
     });
     fail("音频播放失败，请检查音色和语音模型");
   };

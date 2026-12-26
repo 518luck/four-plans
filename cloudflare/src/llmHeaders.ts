@@ -29,3 +29,19 @@ export function applyProviderHeaders(
   for (const { name, value } of custom ?? []) headers.set(name, value);
   return headers;
 }
+
+export function providerSecrets(provider: {
+  apiKey: string;
+  baseUrl: string;
+  headers?: readonly ProviderHeader[];
+}) {
+  const url = URL.parse(provider.baseUrl);
+  const secrets = [provider.apiKey, ...(url?.searchParams.values() ?? [])];
+  for (const { name, value } of provider.headers ?? []) {
+    if (name.toLowerCase() === "user-agent") continue;
+    secrets.push(value);
+    if (name.toLowerCase() === "authorization")
+      secrets.push(value.replace(/^\S+\s+/, ""));
+  }
+  return secrets;
+}

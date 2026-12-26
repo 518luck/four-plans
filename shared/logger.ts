@@ -1,8 +1,22 @@
 import log from "loglevel";
+import { redactLogText } from "./logRedaction.ts";
+
+export { redactLogText };
+
+type LoggedError = {
+  errorType: string;
+  message: string;
+  stack?: string;
+  location?: string;
+  code?: string;
+  cause?: LoggedError;
+  errors?: LoggedError[];
+};
 
 type LogEntry = {
   event: `${string}.${string}`;
-  [field: string]: string | number | boolean | null | undefined;
+  [field: string]:
+    string | number | boolean | null | undefined | LoggedError | LoggedError[];
 };
 
 export const logger: Record<
@@ -10,89 +24,71 @@ export const logger: Record<
   (entry: LogEntry) => void
 > = log.getLogger("four-plans");
 
-// name 和 code 可以来自第三方响应，仅记录已知的运行时标识。
-const errorNames = new Set([
-  "TypeError",
-  "SyntaxError",
-  "RangeError",
-  "ReferenceError",
-  "URIError",
-  "AggregateError",
-  "AbortError",
-  "TimeoutError",
-  "NetworkError",
-  "SecurityError",
-  "QuotaExceededError",
-  "InvalidStateError",
-  "NotAllowedError",
-  "NotSupportedError",
-  "DataError",
-  "EncodingError",
-  "NotReadableError",
-  "NotFoundError",
-  "DataCloneError",
-  "InvalidCharacterError",
-]);
-const sourceCodes = new Set([
-  "ECONNRESET",
-  "ECONNREFUSED",
-  "ETIMEDOUT",
-  "ENOTFOUND",
-  "EAI_AGAIN",
-  "SQLITE_ERROR",
-  "SQLITE_BUSY",
-  "SQLITE_LOCKED",
-  "SQLITE_READONLY",
-  "SQLITE_IOERR",
-  "SQLITE_CORRUPT",
-  "SQLITE_FULL",
-  "SQLITE_TOOBIG",
-  "SQLITE_CONSTRAINT",
-  "SQLITE_CONSTRAINT_UNIQUE",
-  "SQLITE_CONSTRAINT_FOREIGNKEY",
-  "SQLITE_CONSTRAINT_NOTNULL",
-  "SQLITE_CONSTRAINT_PRIMARYKEY",
-  "SQLITE_MISMATCH",
-]);
-
-function sourceCode(error: Error) {
-  if (
-    "code" in error &&
-    typeof error.code === "string" &&
-    sourceCodes.has(error.code)
-  )
-    return error.code;
-  // D1 常把 SQLite 错误码放在消息末尾，前面可能包含 SQL 和用户数据。
-  if (typeof error.message !== "string") return;
-  const code = error.message.match(/:\s*(SQLITE_[A-Z_]+)$/)?.[1];
-  return code && sourceCodes.has(code) ? code : undefined;
-}
-
-function location(error: Error) {
-  // V8 的 at ... 和 Firefox 的 function@...，仅保留脚本名和行列号。
-  if (typeof error.stack !== "string") return;
-  const frame = error.stack.match(
-    /^(?:[ \t]+at (?:[^\n]*? \()?|[^\s@]*@)(?:[^?#\n]*\/)?([\w.-]+\.[cm]?[jt]sx?)(?:[?#][^\n]*)?:(\d+):(\d+)\)?$/m,
-  );
-  if (frame) return `${frame[1]}:${frame[2]}:${frame[3]}`;
-}
-
-export function errorFields(error: unknown) {
-  if (!(error instanceof Error)) return { errorType: "unknown" };
-  let root = error;
-  const seen = new Set<Error>();
-  while (root.cause instanceof Error && !seen.has(root.cause)) {
-    seen.add(root);
-    root = root.cause;
+function thrownText(value: unknown) {
+  if (typeof value === "string") return value;
+  try {
+    return JSON.stringify(value) ?? String(value);
+  } catch {
+    return Object.prototype.toString.call(value);
   }
-  const code = sourceCode(root) ?? sourceCode(error);
+}
+
+// V8 和 Firefox 都可能在堆栈中带上本地目录、账号和查询参数。
+// 每一帧保留函数名、脚本名、行列号。
+function stackFrames(stack: string) {
+  return stack.replace(
+    /^(.*?(?:at (?:async )?|@|\())(?:(?:https?|file):\/\/|\/|[a-z]:\\)[^\n]*[\\/]([^\\/\n:?#]+)(?:[?#][^\n]*)?:(\d+):(\d+)(\)?)$/gim,
+    "$1$2:$3:$4$5",
+  );
+}
+
+export function errorFields(error: unknown, secrets: readonly string[] = []) {
+  const seen = new Set<Error>();
+  const clean = (text: string) => redactLogText(text, secrets);
+  function describe(value: unknown): LoggedError {
+    if (!(value instanceof Error))
+      return { errorType: "unknown", message: clean(thrownText(value)) };
+    const message = clean(value.message);
+    const fields: LoggedError = { errorType: clean(value.name), message };
+    if (
+      "code" in value &&
+      (typeof value.code === "string" || typeof value.code === "number")
+    )
+      fields.code = clean(String(value.code));
+    if (typeof value.stack === "string") {
+      fields.stack = clean(
+        stackFrames(value.stack.replace(value.message, () => message)),
+      );
+      fields.location = fields.stack.match(
+        /^(?:\s*at .*?|[^\s@]*@)([\w.-]+\.[cm]?[jt]sx?:\d+:\d+)\)?$/m,
+      )?.[1];
+    }
+    seen.add(value);
+    if (value.cause !== undefined && !seen.has(value.cause as Error))
+      fields.cause = describe(value.cause);
+    if (value instanceof AggregateError)
+      fields.errors = value.errors
+        .filter((item) => !seen.has(item))
+        .map(describe);
+    seen.delete(value);
+    return fields;
+  }
+
+  const fields = describe(error);
+  let root = fields;
+  while (root.cause) root = root.cause;
+  // 业务码留在所属错误层，sourceCode 仅表示运行时或数据库的底层代码。
+  const code =
+    root.message.match(/:\s*(SQLITE_[A-Z_]+)$/)?.[1] ??
+    [root.code, fields.code].find(
+      (value) => value && /^(?:E[A-Z]+|(?:ERR|SQLITE)_[A-Z0-9_]+)$/.test(value),
+    );
   return {
-    errorType: errorNames.has(error.name) ? error.name : "Error",
-    location: location(error),
+    ...fields,
     ...(code && { sourceCode: code }),
-    ...(root !== error && {
-      causeType: errorNames.has(root.name) ? root.name : "Error",
-      causeLocation: location(root),
+    ...(root !== fields && {
+      causeType: root.errorType,
+      causeLocation: root.location,
     }),
   };
 }

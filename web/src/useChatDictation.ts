@@ -1,4 +1,4 @@
-import { errorFields, logger } from "../../shared/logger.ts";
+import { errorFields, logger, redactLogText } from "../../shared/logger.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // The DOM library types the result events but omits the recognition constructor.
@@ -93,7 +93,8 @@ export function useChatDictation(
       if (event.error !== "aborted" && event.error !== "no-speech")
         logger.warn({
           event: "speech.recognition_failed",
-          reason: Object.hasOwn(errors, event.error) ? event.error : "unknown",
+          reason: redactLogText(event.error),
+          message: event.message && redactLogText(event.message),
         });
       finish(errors[event.error] ?? "语音识别失败，请再试一次。");
     };

@@ -20,7 +20,7 @@ test("only the api path segment goes through the API router", async (t) => {
   assert.equal((await send("GET", "/api/missing")).status, 401);
 });
 
-test("API 仅为意外异常记录方法和路由，省略查询参数及数据库错误原文", async (t) => {
+test("API 记录 D1 原始异常、堆栈和原因链，省略查询参数", async (t) => {
   const errors = [];
   // 空库让读取用户的接口抛出真实的 D1 异常。
   const { send } = await fixture(
@@ -41,15 +41,35 @@ test("API 仅为意外异常记录方法和路由，省略查询参数及数据�
   assert.match(errors[0], /sourceCode\W+SQLITE_ERROR/);
   assert.match(errors[0], /method\W+GET/);
   assert.match(errors[0], /\/api\/session/);
-  assert.doesNotMatch(errors[0], /private-value|no such table|D1_ERROR/);
+  assert.match(errors[0], /D1_ERROR: no such table: users/);
+  assert.match(errors[0], /stack\W+Error: D1_ERROR/);
+  assert.match(errors[0], /cause\W+errorType/);
+  assert.doesNotMatch(errors[0], /private-value/);
 });
 
-test("API 区分模型列表故障和用户输入错误，每次上游失败只记一次且不保存正文", async (t) => {
+test("模型列表失败只记录一次第三方原文和请求编号，屏蔽密钥、请求头和隐私回显", async (t) => {
   const failures = [];
   const replies = [
-    new Response("private-body", { status: 401 }),
-    new Response("private-invalid"),
-    Response.json({ secret: "private-text" }),
+    Response.json(
+      {
+        error: {
+          code: "invalid_key",
+          message: "Key rejected: private-key (private-header)",
+        },
+        prompt: "private-input",
+      },
+      { status: 401, headers: { "x-request-id": "upstream-401" } },
+    ),
+    new Response("Gateway offline: private-header (private-query-secret)"),
+    Response.json({
+      request_id: "upstream-200",
+      error: {
+        type: "insufficient_quota",
+        code: "quota_exceeded",
+        message: "Your account has insufficient balance.",
+      },
+      secret: "private-text",
+    }),
   ];
   const f = await fixture(t, {
     outboundService: () => replies.shift(),
@@ -69,11 +89,17 @@ test("API 区分模型列表故障和用户输入错误，每次上游失败只�
     "invalid_model_list",
   ].entries()) {
     const res = await f.send("POST", path, {
-      baseUrl: "https://private-base.test",
+      baseUrl: "https://private-base.test?key=private-query-secret",
       apiKey: "private-key",
+      headers: [{ name: "X-Access-Token", value: "private-header" }],
     });
     assert.equal(res.status, 400);
-    assert.equal((await res.json()).code, "ai_failed");
+    const result = await res.json();
+    assert.equal(result.code, "ai_failed");
+    assert.doesNotMatch(
+      JSON.stringify(result),
+      /private-|Key rejected|Gateway offline|insufficient balance/,
+    );
     assert.equal(failures.length, index + 1);
     assert.match(failures[index], /api\.request_failed/);
     assert.match(failures[index], /\/api\/settings\/llm-providers\/models/);
@@ -81,8 +107,16 @@ test("API 区分模型列表故障和用户输入错误，每次上游失败只�
     assert.doesNotMatch(failures[index], /private-/);
   }
   assert.match(failures[0], /upstreamStatus\W+401/);
+  assert.match(failures[0], /upstreamRequestId\W+upstream-401/);
+  assert.match(failures[0], /upstreamBody.*invalid_key/);
+  assert.match(failures[0], /Key rejected: \[REDACTED\] \(\[REDACTED\]\)/);
+  assert.match(failures[1], /Gateway offline: \[REDACTED\]/);
+  assert.match(failures[2], /upstreamRequestId\W+upstream-200/);
+  assert.match(failures[2], /insufficient_quota/);
+  assert.match(failures[2], /quota_exceeded/);
+  assert.match(failures[2], /Your account has insufficient balance\./);
   assert.match(failures[1], /upstreamStatus\W+200/);
-  assert.match(failures[1], /errorType\W+SyntaxError/);
+  assert.match(failures[1], /causeType\W+SyntaxError/);
 });
 
 test("only exact public routes run before the session check", async (t) => {

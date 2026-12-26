@@ -18,9 +18,11 @@ import {
 import { withCatalogWindows } from "./modelWindows";
 import {
   applyProviderHeaders,
+  providerSecrets,
   resolveProviderHeaders,
   type ProviderHeader,
 } from "./llmHeaders";
+import { readUpstreamJson, upstreamDetails, upstreamError } from "./upstream";
 import { randomToken } from "./auth";
 import { bad, boolean, HttpError, text } from "./domain";
 
@@ -371,17 +373,19 @@ export async function fetchAiModels(
   const { protocol, baseUrl, savedModels } = connection;
   const { url, fallbackPath } = normalizeModelsEndpoint(baseUrl, protocol);
   const signal = AbortSignal.timeout(8000);
-  let upstreamStatus: number | undefined;
+  const secrets = providerSecrets(connection);
+  let response: Response | undefined;
   try {
     const options: RequestInit = {
       headers: llmHeaders(connection),
       signal,
       redirect: connection.headers ? "manual" : "follow",
     };
-    let response = await fetch(url, options);
+    response = await fetch(url, options);
     if (response.status === 404 && fallbackPath) {
       void response.body?.cancel().catch(() => {});
       url.pathname = fallbackPath;
+      response = undefined;
       response = await fetch(url, options);
     }
     if (!response.ok) {
@@ -396,17 +400,21 @@ export async function fetchAiModels(
         400,
         `模型列表接口返回错误（HTTP ${status}）${detail}`,
         "ai_failed",
-        { upstreamStatus: status, reason: "http_error" },
+        {
+          ...(await upstreamError(response, secrets)),
+          reason: "http_error",
+          secrets,
+        },
       );
     }
 
-    upstreamStatus = response.status;
-    const data = (await response.json()) as
-      { data?: unknown; models?: unknown } | unknown[] | null;
+    const { data, raw } = await readUpstreamJson<
+      { data?: unknown; models?: unknown } | unknown[] | null
+    >(response, 400, "模型列表接口返回的格式不正确", "ai_failed", secrets);
     const items = Array.isArray(data) ? data : (data?.data ?? data?.models);
     if (!Array.isArray(items)) {
       throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed", {
-        upstreamStatus,
+        ...upstreamDetails(response, raw, secrets),
         reason: "invalid_model_list",
       });
     }
@@ -425,29 +433,22 @@ export async function fetchAiModels(
       ),
     };
   } catch (error) {
-    if (error instanceof HttpError) throw error;
-    if (signal.aborted) {
-      throw new HttpError(400, "拉取模型列表超时，请稍后重试", "ai_failed", {
-        upstreamStatus,
-        reason: "timeout",
-        cause: error,
-      });
-    }
-    if (error instanceof SyntaxError) {
-      throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed", {
-        upstreamStatus,
-        reason: "invalid_json",
-        cause: error,
-      });
-    }
+    if (error instanceof HttpError && !signal.aborted) throw error;
     throw new HttpError(
       400,
-      "无法连接模型列表接口，请检查模型 API 地址",
+      signal.aborted
+        ? "拉取模型列表超时，请稍后重试"
+        : "无法连接模型列表接口，请检查模型 API 地址",
       "ai_failed",
       {
-        upstreamStatus,
-        reason: upstreamStatus === undefined ? "request_failed" : "read_failed",
+        ...(response && upstreamDetails(response, undefined, secrets)),
+        reason: signal.aborted
+          ? "timeout"
+          : response
+            ? "read_failed"
+            : "request_failed",
         cause: error,
+        secrets,
       },
     );
   }
@@ -567,37 +568,32 @@ async function fetchAnthropicOutputLimit(
   model: string,
   headers: Headers,
   signal: AbortSignal,
+  secrets: readonly string[],
 ) {
   const { url } = normalizeModelsEndpoint(baseUrl, "anthropic");
   url.pathname += `/${encodeURIComponent(model)}`;
   const response = await fetch(url, { headers, signal, redirect: "manual" });
   if (!response.ok) {
-    void response.body?.cancel().catch(() => {});
     throw new HttpError(
       502,
       `无法读取 Claude 模型的输出上限（HTTP ${response.status}）`,
       "ai_failed",
-      { upstreamStatus: response.status, reason: "model_limit_http_error" },
+      {
+        ...(await upstreamError(response, secrets)),
+        reason: "model_limit_http_error",
+        secrets,
+      },
     );
   }
   const missingLimit = "供应商未提供 Claude 模型的输出上限";
-  const data = (await response.json().catch((cause) => {
-    throw new HttpError(502, missingLimit, "ai_failed", {
-      upstreamStatus: response.status,
-      reason:
-        cause instanceof SyntaxError
-          ? "model_limit_invalid_json"
-          : "model_limit_read_failed",
-      cause,
-    });
-  })) as {
+  const { data, raw } = await readUpstreamJson<{
     max_tokens?: unknown;
     max_output_tokens?: unknown;
-  } | null;
+  } | null>(response, 502, missingLimit, "ai_failed", secrets, "model_limit_");
   const limit = positiveTokenLimit(data?.max_tokens, data?.max_output_tokens);
   if (limit === undefined)
     throw new HttpError(502, missingLimit, "ai_failed", {
-      upstreamStatus: response.status,
+      ...upstreamDetails(response, raw, secrets),
       reason: "missing_model_limit",
     });
   return limit;
@@ -620,6 +616,7 @@ export async function requestLlmText(
   {
     system,
     user,
+    privateInputs = [],
     maxTokens,
     maxOutputTokens,
     temperature,
@@ -629,6 +626,7 @@ export async function requestLlmText(
   }: {
     system: string;
     user: string;
+    privateInputs?: readonly string[];
     maxTokens?: number;
     maxOutputTokens?: number;
     temperature?: number;
@@ -656,6 +654,12 @@ export async function requestLlmText(
         ? { output_config: { effort } }
         : { reasoning_effort: effort };
   const headers = llmHeaders(provider, true);
+  const secrets = [
+    ...providerSecrets(provider),
+    system,
+    user,
+    ...privateInputs,
+  ];
   const timeout = AbortSignal.timeout(
     timeoutMs ?? (reasoningModel ? 45_000 : 8_000),
   );
@@ -675,6 +679,7 @@ export async function requestLlmText(
               model,
               headers,
               signal,
+              secrets,
             )),
           system,
           messages,
@@ -708,56 +713,56 @@ export async function requestLlmText(
         ? "模型请求超时，请稍后重试"
         : "无法连接模型接口，请检查模型 API 地址",
       "ai_failed",
-      { reason: timeout.aborted ? "timeout" : "request_failed", cause: error },
+      {
+        reason: timeout.aborted ? "timeout" : "request_failed",
+        cause: error,
+        secrets,
+      },
     );
   }
 
   if (!response.ok) {
-    void response.body?.cancel().catch(() => {});
     throw new HttpError(
       400,
       `模型接口返回错误（HTTP ${response.status}）`,
       "ai_failed",
-      { upstreamStatus: response.status, reason: "http_error" },
+      {
+        ...(await upstreamError(response, secrets)),
+        reason: "http_error",
+        secrets,
+      },
     );
   }
 
-  let reply = "";
   try {
-    const data = (await response.json().catch((cause) => {
-      throw new HttpError(400, "模型未返回有效文本", "ai_empty", {
-        upstreamStatus: response.status,
-        reason: cause instanceof SyntaxError ? "invalid_json" : "read_failed",
-        cause,
-      });
-    })) as {
+    const { data, raw } = await readUpstreamJson<{
       content?: unknown;
       choices?: Array<{ message?: { content?: unknown } }>;
-    } | null;
+    } | null>(response, 400, "模型未返回有效文本", "ai_empty", secrets);
     const content = anthropic
       ? data?.content
       : data?.choices?.[0]?.message?.content;
-    reply = (
+    const reply = (
       !anthropic && typeof content === "string"
         ? content
         : joinTextBlocks(content)
     ).trim();
+    if (!reply)
+      throw new HttpError(400, "模型未返回有效文本", "ai_empty", {
+        ...upstreamDetails(response, raw, secrets),
+        reason: "empty_reply",
+      });
+    return reply;
   } finally {
     if (clientSignal?.aborted)
       throw new HttpError(499, "已停止生成", "cancelled");
     if (timeout.aborted)
       throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed", {
-        upstreamStatus: response.status,
+        ...upstreamDetails(response, undefined, secrets),
         reason: "timeout",
         cause: timeout.reason,
       });
   }
-  if (!reply)
-    throw new HttpError(400, "模型未返回有效文本", "ai_empty", {
-      upstreamStatus: response.status,
-      reason: "empty_reply",
-    });
-  return reply;
 }
 
 export function llmOutputTokens(

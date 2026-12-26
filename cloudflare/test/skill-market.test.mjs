@@ -9,11 +9,13 @@ const preview = (ref) => path + "/preview?" + new URLSearchParams(ref);
 const github = (link) => discover({ source: "github", link });
 const markdown = "---\nname: team-report\ndescription: 周报\n---\n总结本周。";
 
-test("技能目录区分上游 HTTP 失败、无效 JSON 和缺少列表，不记录查询或响应", async (t) => {
+test("技能目录区分上游 HTTP 失败、无效 JSON 和缺少列表，保留原始诊断并隐藏查询和密钥", async (t) => {
   const responses = [
-    new Response("private-response", { status: 503 }),
-    new Response("private-response"),
-    Response.json({ detail: "private-response" }),
+    new Response("Search service unavailable for private-query", {
+      status: 503, headers: { "x-request-id": "search-503" },
+    }),
+    new Response("Bad gateway password=private-secret"),
+    Response.json({ detail: "Invalid filter", api_key: "private-api-key" }),
   ];
   const errors = [];
   const f = await fixture(t, {
@@ -32,7 +34,11 @@ test("技能目录区分上游 HTTP 失败、无效 JSON 和缺少列表，不�
   assert.equal(errors.length, 3);
   assert.match(errors[0], /upstreamStatus\W+503\b/);
   assert.match(errors[1], /reason\W+invalid_json/);
-  assert.match(errors[1], /errorType\W+SyntaxError/);
+  assert.match(errors[0], /Search service unavailable/);
+  assert.match(errors[0], /search-503/);
+  assert.match(errors[1], /causeType\W+SyntaxError/);
+  assert.match(errors[1], /Bad gateway/);
+  assert.match(errors[2], /Invalid filter/);
   assert.match(errors[2], /reason\W+missing_list/);
   assert.doesNotMatch(errors.join("\n"), /private-/);
 });

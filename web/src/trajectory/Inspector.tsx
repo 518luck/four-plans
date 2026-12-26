@@ -74,7 +74,7 @@ function Payload({
             } catch (error) {
               logger.warn({
                 event: "clipboard.copy_failed",
-                ...errorFields(error),
+                ...errorFields(error, [text]),
               });
               setStatus("复制失败");
             }

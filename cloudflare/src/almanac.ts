@@ -1,3 +1,5 @@
+import { readUpstreamJson, upstreamDetails, upstreamError } from "./upstream";
+import { HttpError } from "./domain";
 import {
   almanacSource,
   annualEditions,
@@ -40,10 +42,29 @@ async function editionText(env: Env, bytes: Uint8Array) {
     </script>`,
     waitForSelector: { selector: "#almanac", timeout: 30000 },
   });
-  if (!response.ok) throw new Error("云端解析历书失败 " + response.status);
-  const { result } = await response.json<BrowserRunContentSuccessResponse>();
+  if (!response.ok)
+    throw new HttpError(
+      502,
+      "云端解析历书失败 " + response.status,
+      "almanac_failed",
+      await upstreamError(response),
+    );
+  const { data, raw } =
+    await readUpstreamJson<BrowserRunContentSuccessResponse>(
+      response,
+      502,
+      "云端解析历书失败",
+      "almanac_failed",
+    );
+  const result = data?.result;
   const text = /<body id="almanac">([^<]+)<\/body>/.exec(result)?.[1];
-  if (!text) throw new Error("未读取到历书正文");
+  if (!text)
+    throw new HttpError(
+      502,
+      "未读取到历书正文",
+      "almanac_failed",
+      upstreamDetails(response, result ? undefined : raw),
+    );
   return text;
 }
 
@@ -55,7 +76,13 @@ export async function syncAlmanac(env: Env) {
     signal: AbortSignal.timeout(30000),
   } as const;
   const index = await fetch(almanacSource, options);
-  if (!index.ok) throw new Error("读取历书目录失败 " + index.status);
+  if (!index.ok)
+    throw new HttpError(
+      502,
+      "读取历书目录失败 " + index.status,
+      "almanac_failed",
+      await upstreamError(index),
+    );
   const files = annualEditions(await index.text());
   const file = files.get(year);
   if (!file) {
@@ -69,7 +96,12 @@ export async function syncAlmanac(env: Env) {
     !pdf.ok ||
     !pdf.headers.get("Content-Type")?.startsWith("application/pdf")
   )
-    throw new Error("下载历书失败 " + year);
+    throw new HttpError(
+      502,
+      "下载历书失败 " + year,
+      "almanac_failed",
+      await upstreamError(pdf),
+    );
   const text = await editionText(env, await pdf.bytes());
   const updated = appendEdition(known, year, text);
   const dates = { [year]: updated[year], [year + 1]: updated[year + 1] };

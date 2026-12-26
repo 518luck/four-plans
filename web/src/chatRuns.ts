@@ -1,4 +1,4 @@
-import { errorFields, logger } from "../../shared/logger.ts";
+import { errorFields, logger, redactLogText } from "../../shared/logger.ts";
 import { readPreference, savePreference } from "./localPreferences.ts";
 import type { AiChatSendInput } from "../../shared/contracts";
 import {
@@ -130,17 +130,21 @@ function reportFailure(
   event: "chat.submission_failed" | "chat.snapshot_failed",
   error: unknown,
   attempts: number,
+  secrets?: string[],
 ) {
   if (error instanceof ApiError && !error.reason) return;
-  const cause = error instanceof ApiError ? error.cause : error;
   logger.warn({
     event,
     attempts,
     ...(error instanceof ApiError && {
       reason: error.reason,
       status: error.status,
+      ...error.upstream,
+      ...(error.upstream?.upstreamBody && {
+        upstreamBody: redactLogText(error.upstream.upstreamBody, secrets),
+      }),
     }),
-    ...(cause !== undefined && errorFields(cause)),
+    ...errorFields(error, secrets),
   });
 }
 
@@ -170,7 +174,10 @@ async function submitMessage<T>(
     } catch (error) {
       if (signal.aborted) throw error;
       if (!admissionUncertain(error) || attempt >= 2) {
-        reportFailure("chat.submission_failed", error, attempt + 1);
+        reportFailure("chat.submission_failed", error, attempt + 1, [
+          input.content,
+          ...(input.attachments ?? []).map((file) => file.name),
+        ]);
         throw error;
       }
       await pause(400 * 2 ** attempt, signal);

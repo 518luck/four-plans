@@ -270,11 +270,15 @@ test("a failed delivery releases the reminder for the next tick", async (t) => {
   assert.equal(f.notifications.length, 2);
 });
 
-test("飞书提醒失败只记录一次任务编号和错误码，省略正文、地址和回执", async (t) => {
+test("飞书提醒失败保留错误原文和请求编号，隐藏计划内容和地址", async (t) => {
   const errors = [];
   const f = await reminders(
     t,
-    () => new Response("private-response", { status: 502 }),
+    () =>
+      new Response(
+        "Gateway timeout at https://webhook.test/reminder (private-title private-notes)",
+        { status: 502, headers: { "x-tt-logid": "gateway-trace" } },
+      ),
     ({ level, message }) => {
       if (level === "error") errors.push(message);
     },
@@ -291,15 +295,26 @@ test("飞书提醒失败只记录一次任务编号和错误码，省略正文�
   assert.match(errors[0], new RegExp(`taskId\\W+${task.id}`));
   assert.match(errors[0], /errorCode\W+webhook_failed/);
   assert.match(errors[0], /upstreamStatus\W+502/);
+  assert.match(errors[0], /upstreamBody\W+Gateway timeout at/);
+  assert.match(errors[0], /upstreamRequestId\W+gateway-trace/);
+  assert.match(errors[0], /\[REDACTED\]/);
   assert.doesNotMatch(errors[0], /private-|webhook\.test/);
 });
 
 test("飞书返回 HTTP 200 时日志区分解析失败、缺少回执和明确拒绝", async (t) => {
   const replies = [
-    new Response("<html>private-body</html>"),
-    Response.json({ msg: "private-message" }),
-    Response.json({ code: 0, StatusCode: 1, msg: "private-rejection" }),
-    Response.json({ code: "private-code" }),
+    new Response("<html>Gateway timeout</html>"),
+    Response.json({ msg: "Missing authorization" }),
+    Response.json(
+      {
+        code: 0,
+        StatusCode: 1,
+        msg: "sign match failed",
+        sign: "private-sign",
+      },
+      { headers: { "X-Tt-Logid": "feishu-rejected" } },
+    ),
+    Response.json({ code: "bad_request" }),
   ];
   const errors = [];
   const f = await reminders(
@@ -318,11 +333,41 @@ test("飞书返回 HTTP 200 时日志区分解析失败、缺少回执和明确�
     assert.doesNotMatch(errors[i], /private-|webhook\.test/);
   }
   assert.match(errors[0], /reason\W+invalid_json/);
-  assert.match(errors[0], /errorType\W+SyntaxError/);
+  assert.match(errors[0], /causeType\W+SyntaxError/);
   assert.match(errors[1], /reason\W+missing_receipt/);
   assert.match(errors[2], /reason\W+rejected/);
   assert.match(errors[2], /upstreamCode\W+1\b/);
   assert.match(errors[3], /reason\W+invalid_receipt/);
+  assert.match(errors[0], /<html>Gateway timeout<\/html>/);
+  assert.match(errors[1], /Missing authorization/);
+  assert.match(errors[2], /sign match failed/);
+  assert.match(errors[2], /upstreamRequestId\W+feishu-rejected/);
+  assert.match(errors[3], /bad_request/);
+});
+
+test("测试发送保留飞书的错误原话，客户端只显示可操作的提示", async (t) => {
+  const errors = [];
+  const f = await reminders(
+    t,
+    () =>
+      Response.json({
+        code: 19021,
+        msg: "sign match failed",
+        token: "private-token",
+      }),
+    ({ level, message }) => {
+      if (level === "error") errors.push(message);
+    },
+  );
+  const res = await f.send("POST", "/api/settings/reminder/test", {});
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), {
+    code: "webhook_failed",
+    error: "飞书推送失败 (19021)，请检查机器人设置",
+  });
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /sign match failed/);
+  assert.doesNotMatch(errors[0], /private-token/);
 });
 
 test("飞书没有确认成功时，测试发送报错，定时提醒保留重试机会", async (t) => {

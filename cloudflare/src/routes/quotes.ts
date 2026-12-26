@@ -1,3 +1,4 @@
+import { upstreamError, upstreamDetails } from "../upstream";
 import { Hono } from "hono";
 import { httpErrorFields, type ApiEnv, type DB, type Env } from "../http";
 import { logger } from "../../../shared/logger";
@@ -52,7 +53,7 @@ async function quote(
     );
     if (!response.ok)
       throw new HttpError(502, "语录服务不可用", "quote_unavailable", {
-        upstreamStatus: response.status,
+        ...(await upstreamError(response)),
         reason: "http_error",
       });
     const body = (await readBoundedJson(response)) as {
@@ -65,7 +66,7 @@ async function quote(
         : "";
     if (!value || [...value].length > 160)
       throw new HttpError(502, "语录内容无效", "quote_unavailable", {
-        upstreamStatus: response.status,
+        ...upstreamDetails(response, body),
         reason: "invalid_quote",
       });
     if (value !== previous) {

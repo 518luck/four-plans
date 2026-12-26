@@ -141,7 +141,7 @@ function FileContent({
         logger.warn({
           event: "chat.file_export_failed",
           format: artifact.format,
-          ...errorFields(cause),
+          ...errorFields(cause, [name, url]),
         });
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else

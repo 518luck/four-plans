@@ -1,8 +1,14 @@
+import { logger } from "../../shared/logger";
 import { Hono } from "hono";
 import { syncAlmanac } from "./almanac";
 import { HttpError } from "./domain";
 import { syncHealthNews } from "./healthNews";
-import { apiErrorResponse, type ApiEnv, type Env } from "./http";
+import {
+  apiErrorResponse,
+  httpErrorFields,
+  type ApiEnv,
+  type Env,
+} from "./http";
 import { runScheduledTasks } from "./scheduledTasks";
 import {
   currentUser,
@@ -114,13 +120,21 @@ export default {
     return response;
   },
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
-    if (controller.cron === "17 20 * * *") return syncAlmanac(env);
-    const now = new Date(env.TEST_NOW || Date.now());
-    if (controller.cron === "5 10,16 * * *") {
-      await syncHealthNews(env.DB, now);
-      return;
+    const { cron } = controller;
+    try {
+      if (cron === "17 20 * * *") return await syncAlmanac(env);
+      const now = new Date(env.TEST_NOW || Date.now());
+      if (cron === "5 10,16 * * *") {
+        await syncHealthNews(env.DB, now);
+        return;
+      }
+      await runScheduledTasks(env.DB, now, env.CHAT_RUNS);
+    } catch (error) {
+      const fields = httpErrorFields(error);
+      logger.error({ event: "scheduled.run_failed", cron, ...fields });
+      // Preserve the failed trigger without exposing the raw exception in platform logs.
+      throw new Error(fields.message);
     }
-    await runScheduledTasks(env.DB, now, env.CHAT_RUNS);
   },
 } satisfies ExportedHandler<Env>;
 

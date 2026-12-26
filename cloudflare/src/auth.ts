@@ -1,3 +1,4 @@
+import { upstreamDetails } from "./upstream";
 import { bad, HttpError, text } from "./domain";
 import { requestMediaType } from "./http";
 const encoder = new TextEncoder();
@@ -101,7 +102,7 @@ export async function readBoundedBytes(
       "提交的数据格式不正确",
       "invalid",
       source instanceof Response
-        ? { upstreamStatus: source.status, reason: "missing_body" }
+        ? { ...upstreamDetails(source), reason: "missing_body" }
         : undefined,
     );
   let size = 0;
@@ -117,7 +118,7 @@ export async function readBoundedBytes(
         "提交的数据过大",
         "invalid",
         source instanceof Response
-          ? { upstreamStatus: source.status, reason: "response_too_large" }
+          ? { ...upstreamDetails(source), reason: "response_too_large" }
           : undefined,
       );
     }
@@ -135,6 +136,7 @@ export async function readBoundedBytes(
 export async function readBoundedJson(
   source: Request | Response,
   maxBytes = 16384,
+  secrets?: readonly string[],
 ): Promise<unknown> {
   const value = await readBoundedText(source, maxBytes);
   try {
@@ -145,7 +147,12 @@ export async function readBoundedJson(
       "提交的数据格式不正确",
       "invalid",
       source instanceof Response
-        ? { upstreamStatus: source.status, reason: "invalid_json", cause }
+        ? {
+            ...upstreamDetails(source, value, secrets),
+            reason: "invalid_json",
+            cause,
+            secrets,
+          }
         : undefined,
     );
   }

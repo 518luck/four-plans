@@ -197,7 +197,8 @@ async function activate(db: DB, name: string, builtin: boolean) {
     : await readPackage(db, name, true);
   const parsed = parseSkill(pack.markdown);
   if (!parsed.ok) throw parsed.error;
-  if (!isModelInvocable(parsed.value)) throw Error("该技能禁止模型自主调用");
+  if (!isModelInvocable(parsed.value))
+    throw new HttpError(400, "该技能禁止模型自主调用");
   const { description, body, metadata, compatibility, license, allowedTools } =
     parsed.value;
   const source = manifest({
@@ -233,7 +234,7 @@ function skillPage(text: string, offset: number, budget: number) {
     return text;
   const chars = Array.from(text);
   if (!Number.isSafeInteger(offset) || offset < 0 || offset >= chars.length)
-    throw Error("技能读取位置无效");
+    throw new HttpError(400, "技能读取位置无效");
   const headings = offset
     ? ""
     : Array.from(text.matchAll(/^## (.+)$/gm))
@@ -256,7 +257,7 @@ function skillPage(text: string, offset: number, budget: number) {
     if (messageTokens(JSON.stringify(page(end))) <= budget) low = end;
     else high = end - 1;
   }
-  if (low === offset) throw Error("当前模型的技能读取预算不足");
+  if (low === offset) throw new HttpError(400, "当前模型的技能读取预算不足");
   return page(low);
 }
 
@@ -330,8 +331,9 @@ export async function prepareChatSkills(
         offset?: number;
       };
       if (typeof name !== "string" || !available.has(name))
-        throw new Error("请使用技能目录中的名称");
-      if (typeof path !== "string") throw new Error("请使用包内相对路径");
+        throw new HttpError(400, "请使用技能目录中的名称");
+      if (typeof path !== "string")
+        throw new HttpError(400, "请使用包内相对路径");
       const loaded =
         active.get(name) ?? (await activate(db, name, builtins.has(name)));
       if (active.has(name) && !builtins.has(name))
@@ -342,7 +344,8 @@ export async function prepareChatSkills(
           name,
           path: path.replace(/^\.\//, ""),
         });
-        if (!read.ok) throw Error("找不到该文件，请核对包内相对路径");
+        if (!read.ok)
+          throw new HttpError(400, "找不到该文件，请核对包内相对路径");
         const file = read.value.resource;
         if (file.encoding === "base64") {
           if (
@@ -355,7 +358,10 @@ export async function prepareChatSkills(
               ],
               details: undefined,
             };
-          throw Error("二进制资源无法作为文本读取，图片请使用视觉模型");
+          throw new HttpError(
+            400,
+            "二进制资源无法作为文本读取，图片请使用视觉模型",
+          );
         }
         instructions = file.content;
       }
@@ -375,7 +381,8 @@ export async function prepareChatSkills(
     tools.push(
       runSkillTool(execution, db, sessionId, imageInput, async (name) => {
         const skill = active.get(name);
-        if (!skill) throw Error("请先用 load_skill 读取此技能的指令");
+        if (!skill)
+          throw new HttpError(400, "请先用 load_skill 读取此技能的指令");
         if (!builtins.has(name)) await requireEnabled(db, name);
         return skill.pack;
       }),
@@ -406,5 +413,5 @@ async function requireEnabled(db: DB, name: string) {
       .bind(name)
       .first())
   )
-    throw Error("技能已停用或删除");
+    throw new HttpError(400, "技能已停用或删除");
 }

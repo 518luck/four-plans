@@ -1,4 +1,5 @@
 import { overviewRun } from "../../../shared/chatOverview";
+import { upstreamError } from "../upstream";
 import { errorFields, logger } from "../../../shared/logger";
 import { Hono } from "hono";
 import { type ApiEnv } from "../http";
@@ -151,12 +152,16 @@ chatRoutes.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
           body: JSON.stringify({ pinned: session.pinned }),
         }),
       );
-      if (!result.ok)
+      if (!result.ok) {
+        const { cause, ...details } = await upstreamError(result);
         logger.warn({
           event: "chat.pin_sync_failed",
           sessionId: session.id,
           status: result.status,
+          ...details,
+          ...(cause !== undefined && errorFields(cause)),
         });
+      }
     } catch (error) {
       logger.warn({
         event: "chat.pin_sync_failed",

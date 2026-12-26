@@ -11,7 +11,7 @@ import {
   type PendingFile,
 } from "./chatAttachments";
 import { toolReadLimits } from "./agent/context";
-import { bad } from "./domain";
+import { bad, HttpError } from "./domain";
 
 export const fileTools = {
   ls: {
@@ -134,7 +134,7 @@ function tableLines(lines: string[], { sheet, range }: Args) {
   const bounds = range
     ?.toUpperCase()
     .match(/^([A-Z]{1,3})([1-9]\d*)(?::([A-Z]{1,3})([1-9]\d*))?$/);
-  if (range && !bounds) throw new Error("表格区域应为 B2 或 B2:D10");
+  if (range && !bounds) throw new HttpError(400, "表格区域应为 B2 或 B2:D10");
   const start = bounds?.[1] ?? "A",
     end = bounds?.[3] ?? bounds?.[1] ?? "XFD";
   const first = Number(bounds?.[2] ?? 1),
@@ -142,7 +142,7 @@ function tableLines(lines: string[], { sheet, range }: Args) {
   const from = lines.findIndex((line) =>
     sheet ? line === "工作表：" + sheet : line.startsWith("工作表："),
   );
-  if (from < 0) throw new Error("未找到工作表，请先按行读取查看名称");
+  if (from < 0) throw new HttpError(400, "未找到工作表，请先按行读取查看名称");
   const result = [lines[from]];
   for (const line of lines.slice(from + 1)) {
     if (line.startsWith("工作表：")) break;
@@ -162,7 +162,7 @@ function grepLines(
   { pattern, offset = 1, limit = 20 }: Args,
   budget: number,
 ) {
-  if (!pattern?.trim()) throw new Error("请提供搜索关键词");
+  if (!pattern?.trim()) throw new HttpError(400, "请提供搜索关键词");
   const keyword = pattern.toLowerCase();
   const hits: string[] = [];
   for (let i = offset - 1; i < lines.length; i++) {
@@ -242,21 +242,23 @@ export async function prepareFileTools(
           (sessionId && args.path
             ? await readAttachment(db, sessionId, args.path)
             : null);
-        if (!file) throw new Error("当前会话中没有该附件");
+        if (!file) throw new HttpError(400, "当前会话中没有该附件");
         const kind = fileKind(file.name);
         if (kind === "image" || args.page !== undefined) {
-          if (name === "grep") throw new Error("无法搜索图片，请用 read 查看");
+          if (name === "grep")
+            throw new HttpError(400, "无法搜索图片，请用 read 查看");
           if (kind !== "image" && kind !== "pdf")
-            throw new Error("只有 PDF 支持按页查看");
+            throw new HttpError(400, "只有 PDF 支持按页查看");
           if (!imageInput)
-            throw new Error(
+            throw new HttpError(
+              400,
               "当前模型不支持图片，请读取已提取的文字或切换到视觉模型",
             );
           const page = args.page ?? 1;
           const image = current
             ? current.images?.[page - 1]
             : await readImage(db, sessionId!, args.path!, page);
-          if (!image) throw new Error("附件页码超出范围");
+          if (!image) throw new HttpError(400, "附件页码超出范围");
           return {
             content: [
               {
@@ -271,7 +273,7 @@ export async function prepareFileTools(
         let lines = file.text.split(/\r\n?|\n/);
         if (args.sheet || args.range) {
           if (kind !== "table")
-            throw new Error("只有表格支持按工作表和区域读取");
+            throw new HttpError(400, "只有表格支持按工作表和区域读取");
           lines = tableLines(lines, args);
         }
         result =

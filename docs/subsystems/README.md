@@ -33,13 +33,15 @@
 
 前端和 Worker 共用 [logger](../../shared/logger.ts) 导出的 `loglevel` 实例。浏览器日志留在本地控制台，Worker 沿用 [Cloudflare 日志采集](../../cloudflare/wrangler.jsonc)。
 
-[共享异常字段](../../shared/logger.ts)保留异常类型和脚本名、行列号，沿 `cause` 提取源头的 `causeType`、`causeLocation`。仅将已知的网络和 SQLite 错误码写入 `sourceCode`，省略异常原文、完整 URL 和查询参数。见[异常字段测试](../../web/test/logger.test.mjs)。
+[共享异常字段](../../shared/logger.ts)保留原始异常类型 `errorType`、消息 `message` 和堆栈 `stack`，通过 `cause` 逐层查看包装前的错误，批量失败的子错误在 `errors` 中。`location` 标出首个脚本位置，`causeType`、`causeLocation` 和 `sourceCode` 便于按底层类型、位置和错误码查找。见[异常字段测试](../../web/test/logger.test.mjs)。
 
-[浏览器请求](../../web/src/api.ts)用 `client.request_failed` 区分断网、超时、响应读取和聊天流解析失败。主动取消和服务端返回的业务错误不重复记录。[聊天任务](../../web/src/chatRuns.ts)重试后仍失败时，才记录本次提交或快照读取的故障。浏览器存储、文件、音频和资源加载失败保留原有提示或降级路径，日志不包含存储键值、文件名或正文。见[浏览器异常测试](../../web/test/client-errors.test.mjs)。
+[脱敏规则](../../shared/logRedaction.ts)把凭证、用户输入等敏感字段和调用方指定的敏感值替换为 `[REDACTED]`。解析器回显的用户片段、SQL 字符串值、URL 凭证和查询参数也需要遮盖。堆栈中每帧保留函数、脚本名和行列号，去掉本地目录和网址。自由文本中的任意私人内容无法仅凭格式可靠识别，新增调用点时要传入已知的敏感值。
+
+[浏览器请求](../../web/src/api.ts)用 `client.request_failed` 区分断网、超时、响应读取和聊天流解析失败。未按约定返回错误的网关响应也保留脱敏后的报错文本。主动取消和服务端返回的业务错误不重复记录。[聊天任务](../../web/src/chatRuns.ts)重试后仍失败时，才记录本次提交或快照读取的故障。浏览器存储、文件、音频和资源加载失败保留原有提示或降级路径。见[浏览器异常测试](../../web/test/client-errors.test.mjs)。
 
 [API 异常处理](../../cloudflare/src/http.ts)在返回错误时记录一次失败。意外异常使用 `api.unexpected_error`。5xx 和带有上游状态、具体原因或底层异常的 `HttpError` 使用 `api.request_failed`，其中[戒烟劝告](../../cloudflare/src/routes/quit.ts)沿用 `quit.advice_failed`。HTTP 请求附带方法和路由模板，[后台聊天](../../cloudflare/src/chatSessions/business.ts)附带 `sessionId` 和 `requestId`。普通输入校验、未登录和主动取消保持静默。见[路由测试](../../cloudflare/test/routes.test.mjs)和[后台聊天测试](../../cloudflare/test/chat-runs.test.mjs)。
 
-排查[日记生成](scheduled-tasks.md#多云日记)、[提醒发送](reminders.md#两种发送结果)、[语音合成](../../cloudflare/test/speech.test.mjs)或[戒烟救急](../../cloudflare/test/quit-advice.test.mjs)时，先按事件和时间查找。`status` 和 `errorCode` 表示应用响应，`upstreamStatus` 和 `upstreamCode` 表示上游 HTTP 状态和数字业务码，`reason` 表示具体原因。业务层通过 [HttpError](../../cloudflare/src/domain.ts) 的 `cause` 保留原异常，内外错误码不同时用 `causeCode` 保留内层码。日志只提取可识别的类型、代码位置和受控的底层错误码。
+排查[日记生成](scheduled-tasks.md#多云日记)、[提醒发送](reminders.md#两种发送结果)、[语音合成](../../cloudflare/test/speech.test.mjs)或[戒烟救急](../../cloudflare/test/quit-advice.test.mjs)时，先按事件和时间查找。`status` 和 `errorCode` 表示应用响应，`upstreamStatus` 和 `upstreamCode` 表示上游 HTTP 状态和数字业务码，`reason` 表示具体原因。[上游错误字段](../../shared/upstream.ts)中的 `upstreamBody` 保存脱敏后的第三方报错原文，`upstreamRequestId` 优先取响应头，缺失时从 JSON 的 `request_id` 或 `requestId` 读取。第三方没有返回正文、请求编号或连接未建立时，对应字段可能为空。业务层通过 [HttpError](../../cloudflare/src/domain.ts) 的 `cause` 保留原异常，内外错误码不同时用 `causeCode` 保留内层码。
 
 排查[每日语录](../../cloudflare/src/routes/quotes.ts)时，结合 `reason` 和 `upstreamStatus` 区分内容缺失与上游 HTTP 失败。[主动关心](../../cloudflare/test/mascot-actions.test.mjs)返回 `silent` 时保持静默，无法解析或结构错误时记录 `mascot.care_decision_failed`。
 

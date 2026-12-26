@@ -375,7 +375,9 @@ test(
     assert.equal(errors.length, 1);
     assert.match(errors[0], /api\.unexpected_error/);
     assert.ok(errors[0].includes(a) && errors[0].includes(session.id));
-    assert.doesNotMatch(errors[0], /问题a|前半段|fixture/);
+    assert.match(errors[0], /fixture/);
+    assert.match(errors[0], /stack/);
+    assert.doesNotMatch(errors[0], /问题a|前半段/);
     assert.equal(events(session.id).at(-1).data.reason.kind, "error");
     assert.equal(calls(), 1);
     assert.deepEqual(await inbox(f, session.id), [

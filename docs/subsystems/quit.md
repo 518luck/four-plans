@@ -34,7 +34,7 @@
 
 宽屏先取四张、窄屏先取两张，其余卡片接近横向可视区域时单独加载。点击预览才通过原有图片代理读取大图，加载期间或失败时保留缩略图。新档案没有缩略图或缩略图加载失败时，该卡片直接使用代理。当前[站内缩略图](../../web/public/quit-thumbnails/)来自公开的 Wikimedia 档案，等比缩放到 512 × 640 以内并转为 AVIF，动图用首帧。[来源与授权](../../web/public/quit-thumbnail-credits.txt)按文件名记录。更新时使用 `wm-页面编号.文件内容 SHA-256 前十位.avif`，替换旧文件并更新署名。[静态缓存规则](../../web/public/_headers)对带内容指纹的缩略图、演示首帧和相关构建文件设置一年缓存，不改变个人数据和图片代理的访问规则。
 
-[图库接口](../../cloudflare/src/quitWarnings.ts)用 `quit.gallery_source_failed` 记录失败来源的序号和原因。没有可用图片时，首个来源的失败由 [API 统一记录](README.md#应用日志)，不再重复告警。所有来源均成功返回但没有可用图片时，失败原因为 `empty_gallery`。
+[图库接口](../../cloudflare/src/quitWarnings.ts)用 `quit.gallery_source_failed` 记录失败来源的序号和原因。HTTP 失败和 HTTP 200 的 Wikimedia 业务错误均保留脱敏后的错误原文及请求编号，见[应用日志](README.md#应用日志)。没有可用图片时，首个来源的失败由 [API 统一记录](README.md#应用日志)，不再重复告警。所有来源均成功返回但没有可用图片时，失败原因为 `empty_gallery`。
 
 ## 救急与回访
 

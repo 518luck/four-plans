@@ -1,3 +1,4 @@
+import { upstreamError } from "./upstream";
 import { isDimension, validateDimension } from "../../shared/healthDimensions";
 import {
   dreams,
@@ -221,7 +222,7 @@ export async function readSelfCare(signal: AbortSignal) {
     response.headers.get("Content-Type")?.split(";")[0] !== "text/html"
   )
     throw new HttpError(502, "暂时无法读取官方资料", "source_unavailable", {
-      upstreamStatus: response.status,
+      ...(await upstreamError(response)),
       reason: response.status !== 200 ? "http_error" : "invalid_media",
     });
   return new Response(response.body, {

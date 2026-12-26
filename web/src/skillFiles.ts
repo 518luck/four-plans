@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   SKILL_PACKAGE_MAX_BYTES,
@@ -149,10 +150,20 @@ export async function uploadEntries(
   for (const file of uploads) {
     if (file.size > AI_CHAT_SKILL_FILE_MAX_BYTES)
       throw new Error(file.name + " 超过 1 MB");
+    let bytes: ArrayBuffer;
+    try {
+      bytes = await file.arrayBuffer();
+    } catch (error) {
+      logger.warn({
+        event: "skill.file_read_failed",
+        ...errorFields(error, [file.name, file.webkitRelativePath]),
+      });
+      throw error;
+    }
     addEntry(
       next,
       replace ?? directory + file.name,
-      readContent(new Uint8Array(await file.arrayBuffer())),
+      readContent(new Uint8Array(bytes)),
     );
   }
   return next;

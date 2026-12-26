@@ -7,7 +7,9 @@ import type { AgentTool, TurnMessage, ToolResult } from "./messages.ts";
 import type { AssistantMessage, ToolCall } from "./stream.ts";
 import { displayJsonValue, displayToolText } from "../chatSessions/display.ts";
 import { AgentError } from "./messages.ts";
-import { logger, errorFields } from "../../../shared/logger.ts";
+import { HttpError } from "../domain.ts";
+import { logger } from "../../../shared/logger.ts";
+import { httpErrorFields } from "../http.ts";
 
 function callKey(name: string, args: unknown) {
   return JSON.stringify([name, args], (_, value) =>
@@ -212,23 +214,25 @@ export function installTools(
                 );
               } catch (error) {
                 exec.signal.throwIfAborted();
-                // Operational failures never reach the API boundary. Neither
-                // SQL nor runtime diagnostics belong in the model or trace.
-                const fields = errorFields(error);
-                const unexpected =
-                  ("sourceCode" in fields &&
-                    fields.sourceCode?.startsWith("SQLITE_")) ||
-                  error instanceof TypeError ||
-                  error instanceof ReferenceError ||
-                  error instanceof SyntaxError ||
-                  error instanceof RangeError;
-                if (unexpected)
-                  logger.warn({ event: "chat.tool_failed", ...fields });
-                result = errorResult(
-                  !unexpected && error instanceof Error
-                    ? error.message
-                    : "工具调用失败",
-                );
+                // User-correctable HTTP validation errors are safe tool feedback.
+                // All other exceptions, including a plain Error, stay in logs.
+                const validationError =
+                  error instanceof HttpError &&
+                  error.status >= 400 &&
+                  error.status < 500 &&
+                  error.cause === undefined &&
+                  error.upstreamStatus === undefined;
+                if (validationError) result = errorResult(error.message);
+                else {
+                  const inputs = Object.values(args).filter(
+                    (value): value is string => typeof value === "string",
+                  );
+                  logger.warn({
+                    event: "chat.tool_failed",
+                    ...httpErrorFields(error, inputs),
+                  });
+                  result = errorResult("工具调用失败");
+                }
               }
               const update = hooks.afterToolCall(call, result);
               if (update) result.content = update.content;

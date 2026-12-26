@@ -256,7 +256,15 @@ export function createChatModel(
           !streams.rejectedTools(reply.errorMessage ?? "")
         )
           return;
-        if (requireAttachmentTools) bad("当前模型不支持附件工具，请更换模型");
+        if (requireAttachmentTools)
+          throw new HttpError(
+            400,
+            "当前模型不支持附件工具，请更换模型",
+            "invalid",
+            {
+              cause: streams.failure,
+            },
+          );
         return {
           system: systemWithoutTools,
         };
@@ -267,8 +275,8 @@ export function createChatModel(
       if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
       if (timeout.aborted)
         throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed", {
+          ...streams.diagnostics("timeout", timeout.reason),
           reason: "timeout",
-          cause: timeout.reason,
         });
       if (result.reply && streams.overflow(result.reply, result.overflow)) {
         trajectory?.overflow();
@@ -276,7 +284,11 @@ export function createChatModel(
           400,
           "模型上下文已超限，请缩短消息或换用更大窗口的模型",
           "ai_failed",
-          streams.diagnostics("context_overflow", result.cause),
+          streams.diagnostics(
+            "context_overflow",
+            result.cause,
+            result.reply.errorMessage,
+          ),
         );
       }
       if (streams.failure !== undefined) throw streams.failure;
@@ -286,7 +298,11 @@ export function createChatModel(
           400,
           "模型接口无法完成请求",
           "ai_failed",
-          streams.diagnostics("provider_error", result.cause),
+          streams.diagnostics(
+            "provider_error",
+            result.cause,
+            reply.errorMessage,
+          ),
         );
       if (
         !reply ||

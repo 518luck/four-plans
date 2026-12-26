@@ -28,7 +28,7 @@
 
 - 农历与节气仅取自[中国科学院紫金山天文台历书](https://pmo.cas.cn/xwdt2019/kpdt2019/202203/t20220309_6386774.html)。服务端[基础历表](../../cloudflare/src/almanacData.ts)覆盖 1821 年 1 月至 2028 年 2 月。合订本保留当年历书中的农历日期，节气采用正文的北京时间日期。自 2027 年起使用年度《日历资料》，每册附次年 1、2 月。
 - [定时同步](../../cloudflare/src/almanac.ts)每天北京时间 04:17 在独立的 [Worker 任务](../../cloudflare/src/index.ts)中运行。按已收录的最后一个年份查[官网目录](../../shared/pmo.ts)，只在新册发布后下载对应 PDF。Cloudflare Browser Run 使用本站的 PDF.js 读取文本。[历书校验](../../cloudflare/src/annualAlmanac.ts)检查编制单位、年份、14 个月的天数、农历月序和日序、跨年衔接及节气顺序，并与前一册附带的 1、2 月逐日核对。
-- 每次通过校验后向 [D1 共享历表](../../cloudflare/migrations/0053_life_map_almanac.sql)追加一册，按年份去重，保存日期、来源和同步时间。目录缺年、下载或校验失败时保留原表，定时任务报错并在次日重试。无需用户打开页面。运行 [`node scripts/update-almanac.mjs`](../../scripts/update-almanac.mjs)可重建基础历表，日常同步不需要运行脚本。
+- 每次通过校验后向 [D1 共享历表](../../cloudflare/migrations/0053_life_map_almanac.sql)追加一册，按年份去重，保存日期、来源和同步时间。目录缺年、下载或校验失败时保留原表，定时任务报错并在次日重试。通过 [scheduled.run_failed](scheduled-tasks.md#执行与历史) 查看失败原因和上游请求编号，历书下载、云端解析和假期接口的错误回执按[应用日志](README.md#应用日志)脱敏。无需用户打开页面。运行 [`node scripts/update-almanac.mjs`](../../scripts/update-almanac.mjs)可重建基础历表，日常同步不需要运行脚本。
 - [客户端](../../web/src/life-map/useAlmanac.ts)进入人生地图和页面重新获得焦点时请求 `GET /api/life-map/almanac`。登录后返回基础历表与后续发布的日期，不触发官网请求，不在设备上持久化。读取失败时保留页面上已有的日期并提示。超出收录范围保留公历节日、个人记录和放假调休，不推算缺失日期。
 - [日期查询](../../web/src/life-map/almanac.ts)按北京时间的公历日期匹配。农历节日只匹配正月、五月等常规月份，除夕取正月初一前一天，清明按节气确定。同日节日可并列。画卷轴线标节日，悬停和快速选日还可查看节气。
 - [放假安排](../../web/src/life-map/useHolidaySchedule.ts)只在打开月历或切换所需年份时按需同步，十二月还核对次年元旦通知，一月兼顾上年日期。登录后调用 `GET /api/life-map/holidays?year=YYYY`，只发送年份。[Worker](../../cloudflare/src/holidaySchedule.ts)从 [holiday-cn](https://github.com/NateScarlet/holiday-cn) 找到公告链接，直接读取中国政府网的国务院办公厅年度通知，核对年份、七个节日、休假区间和补班日期。两边每个日期和休班属性一致才返回公告网址、放假及补班日期，浏览器可缓存六小时。公告里的连休起点与节日当天分别显示。
