@@ -423,7 +423,14 @@
     justify-content: space-between;
   }
 }
-@media (max-height: 540px) {
+@container chat-main (height > 470px) {
+  .schedule-list,
+  .schedule-detail-body {
+    padding-bottom: var(--chat-scroll-end);
+    scroll-padding-bottom: var(--chat-scroll-end);
+  }
+}
+@container chat-main (height <= 470px) {
   .schedule-page {
     height: auto;
   }

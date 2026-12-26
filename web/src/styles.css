@@ -362,6 +362,9 @@ summary {
   --workspace-radius: var(--theme-radius-xl, 20px);
   --workspace-header-height: 48px;
   --workspace-gutter: clamp(18px, 1.8vw, 28px);
+  --workspace-bottom: max(20px, env(safe-area-inset-bottom));
+  --workspace-chat-height: 0px;
+  --chat-ball: 52px;
   --workspace-content-width: clamp(1440px, 74vw, 1760px);
   --sidebar-edge: var(--border);
   --workspace-inset: calc(var(--quick-rail-width) + var(--sidebar-width) + 1px);
@@ -943,7 +946,7 @@ summary {
   width: 100%;
   max-width: calc(var(--workspace-content-width) + 2 * var(--workspace-gutter));
   margin-inline: auto;
-  padding: 20px var(--workspace-gutter) max(20px, env(safe-area-inset-bottom));
+  padding: 20px var(--workspace-gutter) var(--workspace-bottom);
 }
 .workspace-content > * {
   flex-shrink: 0;
@@ -1547,9 +1550,7 @@ summary {
   initial-value: 1;
 }
 .workspace-chat-input {
-  --chat-offset: max(env(safe-area-inset-bottom), 12px);
   --chat-width: 512px;
-  --chat-ball: 52px;
   --chat-transition: 320ms ease-in-out;
   /* 主栏左侧是导航和边框，右侧包含滚动条。补齐较窄的一侧，让输入框和提示在窗口居中。 */
   --right-inset: calc(100vw - var(--workspace-inset) - 100cqw);
@@ -1557,7 +1558,7 @@ summary {
     (var(--workspace-inset) - var(--right-inset)) * var(--workspace-chat-open)
   );
   position: sticky;
-  bottom: var(--chat-offset);
+  bottom: var(--workspace-bottom);
   z-index: 4;
   container-type: inline-size;
   pointer-events: none;
@@ -1565,12 +1566,10 @@ summary {
   align-self: center;
   width: calc(100cqw - 2 * var(--workspace-gutter));
   margin-top: auto;
+  padding-top: 8px;
   padding-inline: max(0px, -1 * var(--chat-balance))
     max(0px, var(--chat-balance));
   transition: --workspace-chat-open var(--chat-transition);
-}
-.workspace-content > .workspace-chat-input {
-  padding-top: 16px;
 }
 .workspace-chat-input[data-collapsed="true"] {
   --workspace-chat-open: 0;
@@ -1725,6 +1724,17 @@ summary {
 .workspace-chat-bar .chat-controls > [data-slot="attachment-group"] {
   flex-wrap: nowrap;
   overflow-x: auto;
+}
+/* 横屏时让附件和草稿同时可见，保留上方列表的操作空间。 */
+@media (max-height: 540px) {
+  .workspace-chat-bar .chat-image-tile {
+    width: 48px;
+  }
+  .workspace-chat-bar
+    .chat-controls:has(> [data-slot="attachment-group"])
+    textarea {
+    max-height: 34px;
+  }
 }
 .workspace-chat-bar
   .chat-controls:not([inert]):has(> [data-slot="attachment-group"]) {
@@ -2857,10 +2867,10 @@ number-flow-react {
     white-space: nowrap;
   }
   .board-grid {
-    /* Fit both rows between the overview and the chat bar on tall screens. */
+    /* 两排卡片用满总览下方的空间，输入框浮在卡片上方。 */
     --board-card-height: max(
       240px,
-      (100dvh - 380px - var(--board-card-gap)) / 2
+      (100dvh - 320px - var(--board-card-gap)) / 2
     );
   }
 }
@@ -5261,9 +5271,15 @@ number-flow-react {
   }
   @media (width > 900px) {
     .savings-entry-panel {
-      /* 按工作区余高布局，长账本只在格子内滚动。 */
+      /* 四格延伸到输入框下方，底部两格分别避开气泡或展开的输入栏。 */
+      height: calc(100% + var(--workspace-chat-height));
       contain: size;
       min-height: 380px;
+    }
+    .savings-summary,
+    .workspace-content:has(> .workspace-chat-input[data-collapsed="false"])
+      .spending-chart {
+      padding-bottom: var(--workspace-chat-height);
     }
   }
   @media (height < 780px) {

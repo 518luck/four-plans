@@ -6,6 +6,7 @@ import {
   useEffect,
   useEffectEvent,
   useId,
+  useLayoutEffect,
   useRef,
   useState,
 } from "react";
@@ -70,6 +71,24 @@ export default function WorkspaceChatInput({
     username,
     onUnauthorized,
   );
+  const ready = collapsed !== null;
+  // 独立滚动的列表只在末尾避开输入框，跟随多行草稿、附件和提示的实际高度。
+  useLayoutEffect(() => {
+    const form = composer.current;
+    const host = form?.parentElement;
+    if (!form || !host) return;
+    const observer = new ResizeObserver(([entry]) => {
+      host.style.setProperty(
+        "--workspace-chat-height",
+        entry.borderBoxSize[0].blockSize + "px",
+      );
+    });
+    observer.observe(form, { box: "border-box" });
+    return () => {
+      observer.disconnect();
+      host.style.removeProperty("--workspace-chat-height");
+    };
+  }, [ready]);
   const toggleLabel = `${collapsed ? "展开" : "收起"}询问${mascotName}`;
   const [files, setFiles] = useState<ChatFile[]>([]);
   const [draft, setDraft] = useState("");
@@ -275,7 +294,7 @@ export default function WorkspaceChatInput({
     }
   }
 
-  if (collapsed === null) return null;
+  if (!ready) return null;
   return (
     <form
       ref={composer}

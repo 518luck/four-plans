@@ -16,6 +16,7 @@ async function workspace(t, path) {
   const { window } = parseHTML("<html><body><main></main></body></html>");
   window.document.visibilityState = "visible";
   const saved = new Map();
+  const observers = new Map();
   const globals = {
     window,
     document: window.document,
@@ -23,6 +24,15 @@ async function workspace(t, path) {
     Element: window.Element,
     IS_REACT_ACT_ENVIRONMENT: true,
     requestAnimationFrame: (fn) => fn(),
+    ResizeObserver: class {
+      constructor(callback) {
+        this.observe = (element) => {
+          this.element = element;
+          observers.set(element, callback);
+        };
+        this.disconnect = () => observers.delete(this.element);
+      }
+    },
     localStorage: {
       getItem: (key) => saved.get(key) ?? null,
       setItem: (key, value) => saved.set(key, value),
@@ -35,8 +45,37 @@ async function workspace(t, path) {
     await act(() => root.unmount());
     for (const key of Object.keys(globals)) delete globalThis[key];
   });
-  return { component, window, saved, main, root };
+  return { component, window, saved, main, root, observers };
 }
+
+test("独立滚动区按提问栏实际高度避让，离开后清除占位", async (t) => {
+  const { component, main, root, observers } = await workspace(
+    t,
+    "/src/WorkspaceChatInput.tsx",
+  );
+  t.mock.method(globalThis, "fetch", async () =>
+    Response.json({ collapsed: true }),
+  );
+  await act(() =>
+    root.render(
+      createElement(component.default, {
+        username: "first",
+        mascotName: "多云",
+        config: { available: [] },
+        onMascotChange() {},
+      }),
+    ),
+  );
+  const resize = observers.get(main.querySelector("form"));
+  const height = () => main.style.getPropertyValue("--workspace-chat-height");
+  for (const blockSize of [60, 128, 60]) {
+    resize([{ borderBoxSize: [{ blockSize }] }]);
+    assert.equal(height(), blockSize + "px");
+  }
+  await act(() => root.render(null));
+  assert.equal(observers.size, 0);
+  assert.ok(!height());
+});
 
 test("工作区提问栏按账号同步选择，切回前台时读取其他设备的改动", async (t) => {
   const { component, window, saved, main, root } = await workspace(

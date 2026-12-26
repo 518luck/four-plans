@@ -561,7 +561,7 @@ export default function PlanReviewList({
         </Table>
       </div>
 
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
+      <div className="trash-pagination flex shrink-0 flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
         <span role="status">共 {results.length} 项</span>
         {items.length > 0 && (
           <nav aria-label={label + "分页"} className="flex items-center gap-2">

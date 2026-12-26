@@ -5,6 +5,30 @@
   }
 }
 
+/* 气泡与分页共用底栏。展开后仅在两侧放得下页数和按钮时共用。 */
+.trash-page:has(.trash-pagination):has(
+    ~ .workspace-chat-input[data-collapsed="true"]
+  ) {
+  margin-bottom: calc(-1 * var(--workspace-chat-height));
+
+  .trash-pagination {
+    min-height: var(--chat-ball);
+    padding-right: calc(var(--chat-ball) + 12px);
+  }
+}
+
+@container (width >= 1080px) {
+  .trash-page:has(.trash-pagination):has(
+      ~ .workspace-chat-input[data-collapsed="false"]
+    ) {
+    margin-bottom: calc(-1 * var(--workspace-chat-height));
+
+    .trash-pagination {
+      min-height: var(--workspace-chat-height);
+    }
+  }
+}
+
 .trash-table-region {
   overflow: auto;
   scrollbar-width: thin;

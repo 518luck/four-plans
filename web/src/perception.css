@@ -8,8 +8,8 @@
   min-height: 108px;
 }
 
-/* 横屏时让四格与提示并排，给顶部导航和搜索框留出空间。 */
-@media (max-height: 540px) {
+/* 主栏较矮时让四格与提示并排，给顶部导航和搜索框留出空间。 */
+@container chat-main (height <= 470px) {
   .ai-chat-more-page:has(.perception-panel > .page-loading) {
     > .workspace-content,
     .ai-chat-more-panels {
@@ -21,9 +21,8 @@
       margin-top: 0;
     }
 
-    ~ .workspace-chat-input[data-collapsed="true"] {
-      position: absolute;
-      bottom: 0;
+    &:has(~ .workspace-chat-input[data-collapsed="false"]) {
+      padding-bottom: var(--chat-scroll-end);
     }
 
     .perception-panel .ai-chat-catalog-heading {

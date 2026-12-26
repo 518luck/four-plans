@@ -295,7 +295,10 @@
 }
 
 .ai-chat-main {
-  container-type: inline-size;
+  --chat-scroll-end: calc(
+    var(--workspace-bottom) + var(--workspace-chat-height)
+  );
+  container: chat-main / size;
   display: flex;
   grid-area: 2 / 2;
   flex-direction: column;
@@ -303,10 +306,13 @@
   min-height: 0;
 }
 
+.ai-chat-main:has(> .workspace-chat-input) {
+  position: relative;
+  isolation: isolate;
+}
+
 .ai-chat-main > .workspace-chat-input {
-  position: static;
-  flex: none;
-  margin: 0 auto max(20px, env(safe-area-inset-bottom));
+  position: absolute;
 }
 
 .ai-chat-stage[hidden],
@@ -319,22 +325,28 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+  scroll-padding-bottom: var(--chat-scroll-end);
+
+  > .workspace-content {
+    padding-bottom: var(--chat-scroll-end);
+  }
 
   &:not([hidden]):has(
-    .page-failure,
-    > .page-loading,
-    :is(.workspace-content, .settings-section) > .page-loading
-  ) {
+      .page-failure,
+      > .page-loading,
+      :is(.workspace-content, .settings-section) > .page-loading
+    ) {
     scrollbar-gutter: auto;
 
     > * {
       min-height: 100%;
     }
 
-    /* 右下角的气泡不占整行，让提示在整个主栏居中。 */
-    & ~ .workspace-chat-input[data-collapsed="true"] {
-      position: absolute;
-      bottom: 0;
+    > .workspace-content {
+      padding-bottom: var(--workspace-bottom);
+    }
+    &:has(~ .workspace-chat-input[data-collapsed="false"]) {
+      padding-bottom: var(--chat-scroll-end);
     }
   }
 }
@@ -358,10 +370,15 @@
   initial-value: 0px;
 }
 
-@media (height > 540px) {
+@container chat-main (height > 470px) {
   .ai-chat-section-page.ai-chat-more-page {
     --chat-more-width: 100cqi;
     scrollbar-gutter: auto;
+
+    /* 标签栏固定时，只有下面的列表需要在滚动末尾避开输入框。 */
+    > .workspace-content {
+      padding-bottom: 0;
+    }
   }
 
   .ai-chat-more-panels > [role="tabpanel"] {
@@ -370,6 +387,13 @@
     padding-inline: var(--side-gap);
     overflow-y: auto;
     scrollbar-width: thin;
+  }
+
+  .ai-chat-more-page:not([data-tab="schedule"])
+    .ai-chat-more-panels
+    > [role="tabpanel"] {
+    padding-bottom: var(--chat-scroll-end);
+    scroll-padding-bottom: var(--chat-scroll-end);
   }
 }
 
@@ -1117,11 +1141,15 @@
   }
 }
 
-/* 横屏时让标签、列表和保存栏一起滚动，给编辑区留出空间。 */
-@media (max-height: 540px) {
+/* 主栏较矮时让标签、表头和列表一起滚动，给悬浮输入框留出空间。 */
+@container chat-main (height <= 470px) {
   .ai-chat-more-page > .workspace-content,
   .ai-chat-more-panels {
     height: auto;
+  }
+
+  .ai-chat-tool-table thead {
+    position: static;
   }
 }
 
