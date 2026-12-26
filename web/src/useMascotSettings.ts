@@ -3,7 +3,7 @@ import {
   featureModel,
   type ApplyTextModelInput,
 } from "../../shared/modelDefaults.mts";
-import { isTextProvider } from "./llmProviders";
+import { isTextProvider } from "./llmProviders.ts";
 import type {
   AiChatRole,
   AiChatRoleInput,
@@ -19,10 +19,9 @@ import {
   saveAiChatRole,
   saveMascotSettings,
   setAiChatRoleEnabled,
-} from "./api";
+} from "./api.ts";
 
 type SaveField =
-  | "chat"
   | "defaultModel"
   | "personality"
   | "personalityCatalog"
@@ -156,10 +155,7 @@ export function useMascotSettings(
     }
   }
 
-  async function save(
-    next: Partial<MascotChatSettings>,
-    field: SaveField = "chat",
-  ) {
+  async function save(next: Partial<MascotChatSettings>, field: SaveField) {
     const result = await persist(next, field, async () => ({
       settings: await saveMascotSettings(next),
     }));
@@ -175,13 +171,11 @@ export function useMascotSettings(
     smallTalk?.model && available.some(({ id }) => id === smallTalk.providerId),
   );
 
-  function changePersona(persona: string) {
-    if (!settings || persona === settings.persona) return;
-    void save({ persona });
-  }
+  const selectedMascotPersona =
+    pendingSettings?.mascotPersona ?? settings?.mascotPersona ?? "general";
 
   function changeMascotPersona(mascotPersona: string) {
-    if (!settings || mascotPersona === (settings.mascotPersona ?? "")) return;
+    if (!settings || mascotPersona === selectedMascotPersona) return;
     void save({ mascotPersona }, "mascotRole");
   }
 
@@ -201,16 +195,12 @@ export function useMascotSettings(
       updateRole(setAiChatRoleEnabled(id, enabled)),
     saveError,
     saving,
-    selectedPersona:
-      pendingSettings?.persona ?? settings?.persona ?? "quit_coach",
-    selectedMascotPersona:
-      pendingSettings?.mascotPersona ?? settings?.mascotPersona ?? "",
+    selectedMascotPersona,
     selectedPersonality: pendingSettings?.personality ?? settings?.personality,
     reload: () => setReloadCount((count) => count + 1),
     save,
     applyModel: (input: ApplyTextModelInput) =>
       persist(input, "defaultModel", () => applyTextModel(input)),
-    changePersona,
     changeMascotPersona,
   };
 }

@@ -37,17 +37,6 @@ export default function MascotSettingsPanel({
   theme: MascotTheme;
   config: MascotSettingsState;
 }) {
-  const defaultRole = chatRoleOptions(
-    config.roles ?? [],
-    config.selectedPersona,
-  ).find(({ value }) => value === config.selectedPersona);
-  const generalRole = config.roles?.find(
-    ({ id, enabled }) => id === "general" && enabled,
-  );
-  const followsCoach =
-    !config.selectedMascotPersona &&
-    defaultRole?.value === "quit_coach" &&
-    !defaultRole.disabled;
   const disabled = !config.settings || config.saving;
   const loadError = config.settingsLoadError || config.roleLoadError;
 
@@ -91,30 +80,12 @@ export default function MascotSettingsPanel({
             id="mascot-role"
             value={config.selectedMascotPersona}
             disabled={disabled || !config.roles}
-            aria-describedby={followsCoach ? "mascot-role-note" : undefined}
             onValueChange={config.changeMascotPersona}
-            items={[
-              {
-                value: "",
-                label: defaultRole
-                  ? `跟随默认 · ${defaultRole.label}`
-                  : "跟随 AI 聊天默认角色",
-              },
-              ...chatRoleOptions(
-                config.roles ?? [],
-                config.selectedMascotPersona,
-              ),
-            ]}
+            items={chatRoleOptions(
+              config.roles ?? [],
+              config.selectedMascotPersona,
+            )}
           />
-          {followsCoach && (
-            <small
-              id="mascot-role-note"
-              className="text-xs text-muted-foreground"
-            >
-              没有戒烟档案时
-              {generalRole ? `使用${generalRole.name}` : "不使用角色"}
-            </small>
-          )}
           {config.saveError?.field === "mascotRole" && (
             <FieldError>{config.saveError.message}</FieldError>
           )}

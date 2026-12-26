@@ -340,7 +340,6 @@ export interface MascotChatSettings {
   featureModels?: Partial<Record<ModelFeature, ChatModelBinding>>;
   providerId: string;
   model: string;
-  persona: string;
   mascotPersona?: string;
   personalDiaryAccess?: boolean;
   mascotMemory?: string;
@@ -591,6 +590,7 @@ export interface AiChatSessionSummary {
   id: string;
   title: string;
   pinned: boolean;
+  // 普通聊天用空字符串表示无角色。更新时省略 persona 会保留当前选择。
   persona: string;
   providerId: string;
   model: string;

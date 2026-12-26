@@ -12,7 +12,7 @@ const settingsPath = "/api/assistant/settings";
 const chatPath = "/api/chat/send";
 const providersPath = "/api/settings/llm-providers";
 const question = { content: "聊聊我的计划" };
-const unbound = { providerId: "", model: "", persona: "quit_coach", personality: "easygoing" };
+const unbound = { providerId: "", model: "", personality: "easygoing" };
 
 async function json(f, method, path, body, status = 200) {
   const response = await f.send(method, path, body);
@@ -148,7 +148,7 @@ test("streaming chat decodes fragmented provider events and forwards only visibl
   }
 });
 
-test("chat preferences require login and roles can be saved without a binding", async (t) => {
+test("chat preferences require login and the mascot role can be saved without a binding", async (t) => {
   const f = await fixture(t);
   await json(f, "GET", settingsPath, undefined, 401);
   await json(f, "PUT", settingsPath, unbound, 401);
@@ -156,23 +156,25 @@ test("chat preferences require login and roles can be saved without a binding", 
   await f.setup();
   assert.deepEqual(await json(f, "GET", settingsPath), unbound);
 
-  for (const persona of [
+  for (const mascotPersona of [
     "strict_coach",
     "warm_cheer",
     "general",
     "quit_coach",
   ]) {
-    const settings = { ...unbound, persona };
+    const settings = { ...unbound, mascotPersona };
     assert.deepEqual(await json(f, "PUT", settingsPath, settings), settings);
     assert.deepEqual(await json(f, "GET", settingsPath), settings);
   }
+  await json(f, "PUT", settingsPath, { mascotPersona: "" });
   const value = await f.db
     .prepare("SELECT value FROM settings WHERE key = 'mascot_chat_settings'")
     .first("value");
   assert.deepEqual(JSON.parse(value), unbound);
 
   for (const settings of [
-    { ...unbound, persona: "toString" },
+    { ...unbound, persona: "general" },
+    { ...unbound, mascotPersona: "toString" },
     { ...unbound, providerId: "openai" },
     { ...unbound, model: "fixture-model" },
     { ...unbound, providerId: "missing", model: "fixture-model" },
@@ -203,9 +205,7 @@ test("independent assistant settings updates preserve fields saved elsewhere", a
   const binding = { providerId: "openai", model: "fixture-model" };
   await json(f, "PUT", settingsPath, binding);
   await json(f, "PUT", settingsPath, { personality: "chatty" });
-  await json(f, "PUT", settingsPath, { persona: "general" });
-
-  const preferences = { ...binding, persona: "general", personality: "chatty" };
+  const preferences = { ...binding, personality: "chatty" };
   assert.deepEqual(
     await json(f, "PUT", settingsPath, { mascotPersona: "warm_cheer" }),
     { ...preferences, mascotPersona: "warm_cheer" },
@@ -232,7 +232,6 @@ test("单项恢复和全部重置都保留模型和角色，下一轮回复使�
   const other = {
     providerId: "openai",
     model: "fixture-model",
-    persona: "general",
     mascotPersona: "warm_cheer",
   };
   const chatty = { ...personalityTuning("chatty"), voice: "多聊聊电影。" };
@@ -248,14 +247,14 @@ test("单项恢复和全部重置都保留模型和角色，下一轮回复使�
     personality: "chatty",
     personalityOverrides: { quiet },
   });
-  await json(f, "POST", chatPath, question);
+  await json(f, "POST", chatPath, { ...question, space: "mascot" });
   assert.ok(system.includes(personalityTuning("chatty").voice));
   assert.ok(!system.includes(chatty.voice));
 
   const reset = { personality: defaultPersonality, personalityOverrides: {} };
   await json(f, "PUT", settingsPath, reset);
   assert.deepEqual(await json(f, "GET", settingsPath), { ...other, ...reset });
-  await json(f, "POST", chatPath, question);
+  await json(f, "POST", chatPath, { ...question, space: "mascot" });
   assert.ok(system.includes(personalityTuning(defaultPersonality).voice));
 });
 
@@ -358,10 +357,10 @@ test("both provider protocols only receive the relevant plan and quit data after
     await json(f, "PUT", settingsPath, {
       providerId: protocol,
       model: "fixture-model",
-      persona,
     });
     const response = await json(f, "POST", chatPath, {
       ...question,
+      persona,
       providerId: protocol,
       model: "fixture-model",
     });
@@ -447,7 +446,6 @@ test("chat projects the same tasks as the board and generates today's recurring 
   await json(f, "PUT", settingsPath, {
     providerId: "openai",
     model: "fixture-model",
-    persona: "general",
   });
   await f.create("week", "2026-10-12", "周目标收尾");
   await f.create("three", "2026-10-14", "三天任务收尾");
@@ -637,7 +635,6 @@ test("主动搭话按性格应用四个场景、字数及避重范围，预览�
   const settings = {
     providerId: "openai",
     model: "fixture-model",
-    persona: "general",
     personality: "quiet",
     personalityOverrides: { quiet, easygoing },
   };
@@ -705,7 +702,7 @@ test("主动搭话按性格应用四个场景、字数及避重范围，预览�
   });
 
   await json(f, "PUT", settingsPath, { personality: "quiet" });
-  await json(f, "POST", chatPath, question);
+  await json(f, "POST", chatPath, { ...question, space: "mascot" });
   assert.match(calls.at(-1)[0].content, /聊天性格是「小星星」/);
   await json(f, "PUT", settingsPath, { personalityOverrides: {} });
   await generate("timed", 400);
@@ -738,7 +735,6 @@ test("主动搭话支持放宽字数并保留接话，设置和场景参数越�
     providerId: "openai",
     model: "fixture-model",
     personality: "cheerful",
-    persona: "general",
     personalityOverrides: { cheerful: tuning },
   });
   for (const invalid of [
@@ -803,7 +799,7 @@ test("按功能保存模型，独立选择优先，恢复跟随时使用最新�
   };
   const save = (fields, status) => json(f, "PUT", settingsPath, fields, status);
   await save({ ...bind("global"), featureModels });
-  await save({ persona: "general" });
+  await save({ mascotPersona: "general" });
   assert.deepEqual(
     (await json(f, "GET", settingsPath)).featureModels,
     featureModels,

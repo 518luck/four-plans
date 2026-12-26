@@ -31,6 +31,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react";
+import { useChatRoleMention, type ChatRoleMention } from "./useChatRoleMention";
 import type { useChatDictation } from "./useChatDictation";
 
 interface Props {
@@ -50,6 +51,7 @@ interface Props {
   onChange: (text: string) => void;
   dictation: ReturnType<typeof useChatDictation>;
   menu?: ReactNode;
+  roleMention?: ChatRoleMention;
   children: ReactNode;
 }
 
@@ -70,10 +72,19 @@ export function ChatMessageInput({
   onChange,
   dictation,
   menu,
+  roleMention,
   children,
 }: Props) {
   const picker = useRef<HTMLInputElement>(null);
   const [reading, setReading] = useState(false);
+  const mention = useChatRoleMention(
+    ref,
+    value,
+    onChange,
+    readOnly || disabled || reading || dictation.listening
+      ? undefined
+      : roleMention,
+  );
   const [layout, setLayout] = useState<"inline" | "stacked" | "expanded">(
     "inline",
   );
@@ -219,7 +230,9 @@ export function ChatMessageInput({
           </DropdownMenuContent>
         </DropdownMenu>
       </InputGroupAddon>
+      {mention.popup}
       <InputGroupTextarea
+        {...mention.props}
         ref={ref}
         rows={1}
         enterKeyHint="send"
@@ -245,12 +258,9 @@ export function ChatMessageInput({
           updateFiles([...files, { name: `粘贴文本 ${i}.txt`, text }]);
         }}
         onKeyDown={(event) => {
-          if (
-            event.key !== "Enter" ||
-            event.shiftKey ||
-            event.nativeEvent.isComposing ||
-            event.keyCode === 229
-          )
+          if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+          mention.onKeyDown(event);
+          if (event.defaultPrevented || event.key !== "Enter" || event.shiftKey)
             return;
           event.preventDefault();
           if (!reading) event.currentTarget.form?.requestSubmit();

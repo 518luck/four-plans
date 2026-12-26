@@ -105,7 +105,7 @@ import {
   sendAiChatMessage,
   updateAiChatSession,
 } from "./api";
-import { chatRoleOptions } from "./aiChatRoles";
+import { chatRoleOptions, leadingRoleMention } from "./aiChatRoles";
 import PlanProposalCard from "./PlanProposalCard";
 import { revealText } from "./ChatMarkdown";
 import { ReplyContent } from "./ChatToolSummary";
@@ -501,7 +501,6 @@ export default function AiChatPage({
     return () => observer.disconnect();
   }, [traceVisible]);
   const [moreTab, setMoreTab] = useState<ChatMoreTab>();
-  const [viewingMascotRoles, setViewingMascotRoles] = useState(false);
   const [scheduledTaskId, setScheduledTaskId] = useState<string>();
   const [scheduleRevision, setScheduleRevision] = useState(0);
   const [roleSpace, setRoleSpace] = useState<AiChatSpace>("chat");
@@ -591,13 +590,12 @@ export default function AiChatPage({
   );
   const session = detail?.session;
   const options = session ?? newOptions;
-  const draftPersona = roles?.find(
-    ({ id, enabled }) => enabled && id === newOptions.persona,
-  )?.id;
   const persona =
-    space === "mascot"
-      ? mascotConversation?.persona
-      : (session?.persona ?? draftPersona ?? config.settings?.persona);
+    session?.persona ??
+    roles?.find(({ id, enabled }) => enabled && id === newOptions.persona)
+      ?.id ??
+    "";
+  const roleOptions = chatRoleOptions(roles ?? [], persona);
   const includeContext = options.includeContext ?? true;
   const pluginSession =
     section === "chat" && currentId === session?.id ? currentId : undefined;
@@ -740,15 +738,8 @@ export default function AiChatPage({
     setDrawerOpen(false);
   }, [destination, onDestinationOpened, canLeaveChat]);
 
-  // Toggling the default role can change which role the Worker assigns to the mascot.
-  const defaultRoleEnabled = roles?.find(
-    ({ id }) => id === config.settings?.persona,
-  )?.enabled;
-  const needsMascotConversation =
-    section === "mascot" ||
-    (viewingMascotRoles && !config.settings?.mascotPersona);
   useEffect(() => {
-    if (!needsMascotConversation || waitingForMascot) return;
+    if (section !== "mascot" || waitingForMascot) return;
     let day = beijingDate();
     let load: AbortController | undefined;
     function refresh() {
@@ -784,9 +775,8 @@ export default function AiChatPage({
     };
   }, [
     config.settings?.mascotPersona,
-    defaultRoleEnabled,
     mascotReload,
-    needsMascotConversation,
+    section,
     onUnauthorized,
     waitingForMascot,
   ]);
@@ -1007,8 +997,10 @@ export default function AiChatPage({
     try {
       applySession(await updateAiChatSession(id, patch));
       setHistoryAction(null);
+      return true;
     } catch (cause) {
       report(cause);
+      return false;
     } finally {
       setSaving(false);
     }
@@ -1043,11 +1035,22 @@ export default function AiChatPage({
   }
 
   async function send(retry?: FailedTurn) {
-    const content = retry?.content ?? draft.trim();
-    const attachments = retry?.files ?? files;
-    if (!content && !attachments.length) return;
     const enqueue = queueMode && !retry;
     if (enqueue ? !canQueue : !canSend || sendRequest.current) return;
+    const mention =
+      space === "chat" && !enqueue && !retry
+        ? leadingRoleMention(draft, roleOptions)
+        : undefined;
+    const content = retry?.content ?? mention?.content ?? draft.trim();
+    const attachments = retry?.files ?? files;
+    if (mention) {
+      if (session && session.persona !== mention.persona) {
+        if (!(await saveSession(session.id, { persona: mention.persona })))
+          return;
+      } else if (!session) changeOptions({ persona: mention.persona });
+      patchConversation({ draft: content });
+    }
+    if (!content && !attachments.length) return;
     // Once admitted, retry only the read. A missing receipt instead reuses
     // the idempotency key with the user's current model and context choices.
     if (retry?.recovery?.kind === "restore")
@@ -1074,7 +1077,10 @@ export default function AiChatPage({
     await deliver({
       sessionId: space === "chat" ? session?.id : undefined,
       space,
-      persona: space === "chat" && !session ? draftPersona : undefined,
+      persona:
+        space === "chat" && !session
+          ? (mention?.persona ?? persona)
+          : undefined,
       includeContext,
       ...selected,
       ...message,
@@ -1650,10 +1656,10 @@ export default function AiChatPage({
     onEffortChange: (preferredEffort?: ReasoningEffort) =>
       patchConversation({ preferredEffort }),
   };
-  const roleOptions = chatRoleOptions(roles ?? [], persona);
   const role = roleOptions.find(({ value }) => value === persona);
   const roleLabel =
-    role?.label ?? (roleLoadError ? "角色读取失败" : "默认身份");
+    role?.label ??
+    (roleLoadError ? "角色读取失败" : persona ? "角色不可用" : "无角色");
   const chatOptions = space === "chat" && (
     <>
       <DropdownMenuGroup>
@@ -1665,9 +1671,12 @@ export default function AiChatPage({
           <DropdownMenuSubContent className="max-w-[calc(100vw-1.5rem)]">
             <DropdownMenuGroup>
               <DropdownMenuRadioGroup
-                value={persona ?? ""}
+                value={persona}
                 onValueChange={(value) => changeOptions({ persona: value })}
               >
+                <DropdownMenuRadioItem value="" closeOnClick>
+                  无角色
+                </DropdownMenuRadioItem>
                 {roleOptions.map(({ value, label, disabled }) => (
                   <DropdownMenuRadioItem
                     key={value}
@@ -1939,8 +1948,6 @@ export default function AiChatPage({
           <MascotChatProfile
             name={mascotName}
             skin={mascotSkin}
-            role={role}
-            roleError={Boolean(roleLoadError || mascotLoadError)}
             config={config}
             modelPicker={modelPicker}
             modelError={Boolean(modelLoadError)}
@@ -2069,9 +2076,6 @@ export default function AiChatPage({
                 visible={section === "more"}
                 tab={moreTab}
                 onTabChange={setMoreTab}
-                onMascotRolesVisible={
-                  roleSpace === "mascot" ? setViewingMascotRoles : undefined
-                }
                 config={config}
                 mascotName={mascotName}
                 schedule={{
@@ -2089,8 +2093,7 @@ export default function AiChatPage({
                 }}
                 selectedRoleId={
                   roleSpace === "mascot"
-                    ? (config.settings?.mascotPersona ??
-                      mascotConversation?.persona)
+                    ? config.selectedMascotPersona
                     : persona
                 }
                 onUnauthorized={onUnauthorized}
@@ -2324,6 +2327,24 @@ export default function AiChatPage({
                 disabled={queueDisabled}
               />
             )}
+            {space === "chat" && persona && !loadingId && (
+              <Button
+                variant="secondary"
+                type="button"
+                size="sm"
+                className="mb-2 ml-2 max-w-[calc(100%-1rem)] rounded-full"
+                aria-label={`取消角色：${roleLabel}`}
+                title={`取消角色：${roleLabel}`}
+                disabled={busy || queueMode}
+                onClick={() => {
+                  changeOptions({ persona: "" });
+                  textarea.current?.focus({ preventScroll: true });
+                }}
+              >
+                <span className="truncate">@{roleLabel}</span>
+                <X data-icon="inline-end" />
+              </Button>
+            )}
             <form
               className="chat-bar ai-chat-composer"
               onSubmit={(event) => {
@@ -2349,7 +2370,15 @@ export default function AiChatPage({
                     ? "排队发送追问"
                     : space === "mascot"
                       ? `询问${mascotName}`
-                      : "询问 AI"
+                      : "询问 AI，@ 选角色"
+                }
+                roleMention={
+                  section === "chat" && !queueMode
+                    ? {
+                        options: roleOptions,
+                        onSelect: (value) => changeOptions({ persona: value }),
+                      }
+                    : undefined
                 }
                 onChange={(text) => {
                   patchConversation({ draft: text, notice: "" });

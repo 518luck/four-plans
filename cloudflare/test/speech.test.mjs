@@ -230,7 +230,6 @@ test("native voice previews decode Doubao, MiniMax and Qwen responses without ch
         await f.send("PUT", "/api/assistant/settings", {
           providerId,
           model,
-          persona: "general",
         })
       ).status,
       400,
@@ -367,7 +366,6 @@ test("speech uses its own saved binding and the current provider credentials; pr
       await f.send("PUT", "/api/assistant/settings", {
         providerId: "",
         model: "",
-        persona: "general",
       })
     ).status,
     200,
@@ -499,7 +497,6 @@ test("a mixed catalog preserves speech aliases, blocks them for chat and plays G
   const textAttempt = await f.send("PUT", "/api/assistant/settings", {
     providerId: "glm",
     model: "my-reader",
-    persona: "general",
   });
   assert.equal(textAttempt.status, 400);
   assert.equal(

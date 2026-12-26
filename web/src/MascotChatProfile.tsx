@@ -111,16 +111,12 @@ function ProfileMenu({
 export default function MascotChatProfile({
   name,
   skin,
-  role,
-  roleError,
   config,
   modelPicker,
   modelError,
 }: {
   name: string;
   skin: BoopFaceSkin | null;
-  role?: ReturnType<typeof chatRoleOptions>[number];
-  roleError: boolean;
   config: MascotSettingsState;
   modelPicker: ChatModelSelectProps;
   modelError: boolean;
@@ -148,9 +144,11 @@ export default function MascotChatProfile({
     config.roles ?? [],
     selectedMascotPersona,
   );
-  const roleLabel = roleError
-    ? "角色读取失败"
-    : (role?.label ?? "正在读取角色…");
+  const role = roleOptions.find(({ value }) => value === selectedMascotPersona);
+  const roleLabel =
+    config.settingsLoadError || config.roleLoadError
+      ? "角色读取失败"
+      : (role?.label ?? "正在读取角色…");
   const customRole = role?.value.startsWith("custom_") && !role.disabled;
   const { reasoning } = models;
   const modelLabel =
@@ -201,9 +199,6 @@ export default function MascotChatProfile({
                 value={selectedMascotPersona}
                 onValueChange={config.changeMascotPersona}
               >
-                <DropdownMenuRadioItem value="" closeOnClick>
-                  跟随 AI 聊天默认角色
-                </DropdownMenuRadioItem>
                 {roleOptions.map(({ value, label, disabled }) => (
                   <DropdownMenuRadioItem
                     key={value}

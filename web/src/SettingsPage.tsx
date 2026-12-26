@@ -11,7 +11,6 @@ import {
   ArrowDownToLine,
   Bell,
   Cpu,
-  MessageCircle,
   SlidersHorizontal,
   UserRound,
 } from "./icons";
@@ -19,7 +18,6 @@ import type { AccountUser } from "../../shared/contracts";
 import AccountProfilePanel from "./AccountProfilePanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
-import ChatSettingsPanel from "./ChatSettingsPanel";
 import DefaultModelPanel from "./DefaultModelPanel";
 import {
   isSidebarWidgetId,
@@ -57,7 +55,6 @@ const SECTIONS = [
   { id: "profile", label: "个人资料", icon: UserRound },
   { id: "appearance", label: "外观与体验", icon: SlidersHorizontal },
   { id: "llm-providers", label: "模型供应商", icon: Cpu },
-  { id: "mascot-chat", label: "AI 聊天设置", icon: MessageCircle },
   { id: "reminders", label: "飞书提醒", icon: Bell },
   { id: "resources", label: "资源用量", icon: Activity },
 ] as const;
@@ -293,17 +290,6 @@ export default function SettingsPage({
                 )}
               </div>
             )}
-          </section>
-
-          <section
-            id="settings-sec-mascot-chat"
-            className="settings-section"
-            aria-labelledby="settings-chat-title"
-          >
-            <div className="settings-section-head">
-              <h2 id="settings-chat-title">AI 聊天设置</h2>
-            </div>
-            <ChatSettingsPanel config={mascotSettings} />
           </section>
 
           {/* 飞书机器人提醒 */}

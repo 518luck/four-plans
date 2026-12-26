@@ -38,7 +38,6 @@ test("per-personality adjustments persist and are used when replying to a greeti
   };
   const settings = {
     ...binding,
-    persona: "general",
     personality: "chatty",
     personalityOverrides: { chatty: tuning },
   };
@@ -77,7 +76,7 @@ async function addProvider(f, limits) {
   });
 }
 
-test("the mascot role applies to its chat and generated small talk independently of the chat default", async (t) => {
+test("the mascot role applies to its chat and generated small talk only", async (t) => {
   const prompts = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
@@ -93,39 +92,35 @@ test("the mascot role applies to its chat and generated small talk independently
     instructions: "擅长发掘日常观察中的灵感。",
   }, 201);
   const path = "/api/assistant/settings";
-  const preferences = { ...binding, persona: "general" };
-  await json(f, "PUT", path, { ...preferences, mascotPersona: `custom_${missingId}` }, 400);
-  await json(f, "PUT", path, { ...preferences, mascotPersona: role.id });
-  await json(f, "PUT", path, { ...preferences, personality: "chatty" });
+  await json(f, "PUT", path, { ...binding, mascotPersona: `custom_${missingId}` }, 400);
+  await json(f, "PUT", path, { ...binding, mascotPersona: role.id });
+  await json(f, "PUT", path, { personality: "chatty" });
   const saved = await json(f, "GET", path);
-  assert.equal(saved.persona, "general");
+  assert.ok(!Object.hasOwn(saved, "persona"));
   assert.equal(saved.mascotPersona, role.id);
 
   const message = { ...binding, content: "你好", includeContext: false };
   const chat = await json(f, "POST", sendPath, message);
   const mascot = await json(f, "POST", sendPath, { ...message, space: "mascot" });
-  assert.equal(chat.session.persona, "general");
+  assert.equal(chat.session.persona, "");
   assert.equal(mascot.session.persona, role.id);
-  assert.match(prompts[0], /通用助手/);
+  assert.doesNotMatch(prompts[0], /通用助手|当前角色|灵感伙伴|话痨/);
   assert.ok(prompts[1].includes(role.instructions));
   await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
   assert.ok(prompts[2].includes(role.instructions));
   assert.match(prompts[2], /话痨/);
 
-  const reset = await json(f, "PUT", path, {
-    ...preferences,
-    persona: role.id,
-    mascotPersona: "",
-  });
+  const reset = await json(f, "PUT", path, { mascotPersona: "" });
   assert.equal(reset.mascotPersona, undefined);
   const resumed = await json(f, "POST", sendPath, { ...message, space: "mascot" });
-  assert.equal(resumed.session.persona, role.id);
-  assert.ok(prompts[3].includes(role.instructions));
+  assert.equal(resumed.session.persona, "general");
+  assert.match(prompts[3], /通用助手/);
   await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
-  assert.ok(prompts[4].includes(role.instructions));
+  assert.match(prompts[4], /通用助手/);
+  assert.doesNotMatch(prompts.slice(3).join(""), /灵感伙伴/);
 });
 
-test("the mascot only inherits the quit role when a quit profile exists", async (t) => {
+test("the mascot uses the quit role only when explicitly selected, even with a quit profile", async (t) => {
   let messages;
   const relevantReply = "会议在下午三点。";
   const offTopicReply = relevantReply + "顺便问一句，想聊聊戒烟或者烟瘾吗？";
@@ -141,10 +136,7 @@ test("the mascot only inherits the quit role when a quit profile exists", async 
   });
   await f.setup();
   await addProvider(f);
-  await json(f, "PUT", "/api/assistant/settings", {
-    ...binding,
-    persona: "quit_coach",
-  });
+  await json(f, "PUT", "/api/assistant/settings", binding);
   await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
   assert.match(messages[0].content, /通用助手/);
   assert.doesNotMatch(messages[0].content, /戒烟监督者/);
@@ -185,11 +177,12 @@ test("the mascot only inherits the quit role when a quit profile exists", async 
     cigarettesPerPack: 20,
     pricePerPack: 24,
   });
-  const tracked = await json(f, "POST", sendPath, { ...request, content: "我的戒烟进度怎么样？" });
-  assert.equal(tracked.session.persona, "quit_coach");
+  const tracked = await json(f, "POST", sendPath, request);
+  assert.equal(tracked.session.persona, "general");
   assert.doesNotMatch(messages[0].content, /本轮无烟/);
+  assert.equal(messages.find(({ role }) => role === "assistant")?.content, offTopicReply);
   await json(f, "POST", "/api/assistant/small-talk", { scene: "timed" });
-  assert.match(messages[0].content, /戒烟监督者/);
+  assert.doesNotMatch(messages[0].content, /戒烟监督者/);
 });
 
 test("created chat roles are private and supply the instructions for new and ongoing chats", async (t) => {
@@ -252,9 +245,16 @@ test("created chat roles are private and supply the instructions for new and ong
   assert.equal(next.session.persona, role.id);
   assert.ok(systems[1].includes(instructions));
   assert.ok(!systems[1].includes(input.instructions));
+
+  const cleared = await json(f, "PATCH", sessionPath, { persona: "" });
+  assert.equal(cleared.persona, "");
+  assert.equal((await json(f, "GET", sessionPath)).session.persona, "");
+  await json(f, "POST", sendPath, { sessionId: first.session.id, content: "继续" });
+  assert.doesNotMatch(systems[2], /当前角色|写作教练|聊天性格/);
+  assert.ok(!systems[2].includes(instructions));
 });
 
-test("existing conversations and the default identity use the editable original roles", async (t) => {
+test("existing conversations and explicit selections use the editable original roles", async (t) => {
   const systems = [];
   const f = await fixture(t, {
     outboundService: async (request) => {
@@ -266,8 +266,8 @@ test("existing conversations and the default identity use the editable original 
   await addProvider(f);
   await disableChatTitles(f);
   const persona = "strict_coach";
-  await json(f, "PUT", "/api/assistant/settings", { ...binding, persona });
-  const existing = await json(f, "POST", sendPath, { content: "你好", includeContext: false });
+  await json(f, "PUT", "/api/assistant/settings", binding);
+  const existing = await json(f, "POST", sendPath, { persona, content: "你好", includeContext: false });
   assert.equal(existing.session.persona, persona);
   assert.match(systems[0], /帮你抓住重点，把行动落到今天。/);
 
@@ -279,7 +279,7 @@ test("existing conversations and the default identity use the editable original 
   assert.deepEqual(await json(f, "PUT", `/api/chat/roles/${persona}`, change), { id: persona, ...change, enabled: true });
   const continued = await json(f, "POST", sendPath, { sessionId: existing.session.id, content: "接着聊" });
   assert.equal(continued.session.persona, persona);
-  const fresh = await json(f, "POST", sendPath, { content: "开始新的对话", includeContext: false });
+  const fresh = await json(f, "POST", sendPath, { persona, content: "开始新的对话", includeContext: false });
   assert.equal(fresh.session.persona, persona);
   for (const system of systems.slice(1)) {
     assert.ok(system.includes(change.name) && system.includes(change.instructions));
@@ -355,16 +355,14 @@ test("disabled roles pause saved chat and mascot instructions and cannot be sele
   const persona = role.id;
   await json(f, "PUT", settings, {
     ...binding,
-    persona,
     mascotPersona: persona,
   });
   const message = { content: "你好", includeContext: false };
-  const { session } = await json(f, "POST", sendPath, message);
+  const { session } = await json(f, "POST", sendPath, { ...message, persona });
   const resume = { content: "继续", sessionId: session.id };
   const toggle = (enabled) =>
     json(f, "PATCH", `/api/chat/roles/${persona}`, { enabled });
   await toggle(false);
-  await json(f, "PUT", settings, { persona }, 400);
   await json(f, "PUT", settings, { mascotPersona: persona }, 400);
   await json(f, "PATCH", `${sessions}/${session.id}`, { persona }, 400);
   for (const space of ["chat", "mascot"])
@@ -968,10 +966,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   await f.setup();
   await addProvider(f);
   await disableChatTitles(f);
-  await json(f, "PUT", "/api/assistant/settings", {
-    ...binding,
-    persona: "warm_cheer",
-  });
+  await json(f, "PUT", "/api/assistant/settings", binding);
   await f.create("today", "2026-10-13", "准备汇报");
   await json(f, "PUT", "/api/quit/profile", {
     startedAt: "2026-10-10T00:00:00Z",
@@ -981,6 +976,7 @@ test("chat saves ordered turns, shares context and personas, and supports rename
   });
   const content = "字".repeat(26) + "。第二句话。";
   const first = await json(f, "POST", sendPath, {
+    persona: "warm_cheer",
     content: " " + content + " ",
   });
   const id = first.session.id;
@@ -1848,7 +1844,7 @@ test("没有计划也可以接闲聊，开场与后续回复保存在同一会�
   await f.setup();
   await addProvider(f);
   await json(f, "PUT", "/api/assistant/settings", {
-    ...binding, persona: "general", personality: "chatty",
+    ...binding, personality: "chatty",
   });
   const opening = await json(f, "POST", "/api/assistant/small-talk", {
     scene: "timed", recent: ["刚刚聊过午休。"],
@@ -1905,18 +1901,22 @@ test("性格随设置保存，续聊使用新语气并保留看到的原始开�
   });
   await f.setup();
   const path = "/api/assistant/settings";
-  const old = { providerId: "", model: "", persona: "general" };
+  const old = { providerId: "", model: "" };
   await f.db
     .prepare(
       "INSERT OR REPLACE INTO settings(key,value,updated_at) VALUES('mascot_chat_settings',?,?)",
     )
-    .bind(JSON.stringify(old), new Date().toISOString())
+    .bind(JSON.stringify({ ...old, persona: "quit_coach" }), new Date().toISOString())
     .run();
   assert.deepEqual(await json(f, "GET", path), {
     ...old,
     personality: "easygoing",
   });
   await json(f, "PUT", path, { ...old, personality: "chatty" });
+  const value = await f.db
+    .prepare("SELECT value FROM settings WHERE key = 'mascot_chat_settings'")
+    .first("value");
+  assert.ok(!Object.hasOwn(JSON.parse(value), "persona"));
   await json(f, "PUT", path, { ...old, personality: "toString" }, 400);
   assert.equal((await json(f, "PUT", path, old)).personality, "chatty");
   await addProvider(f);
@@ -1970,10 +1970,7 @@ test("the general mascot filters unsolicited smoking advice before compaction an
   });
   await f.setup();
   await addProvider(f, {inputTokenLimit: 6000});
-  await json(f, "PUT", "/api/assistant/settings", {
-    ...binding,
-    persona: "quit_coach",
-  });
+  await json(f, "PUT", "/api/assistant/settings", binding);
   const turn = {
     content: "会议是什么时间？",
     space: "mascot",
@@ -2461,7 +2458,7 @@ test("预防压缩后仍收到 HTTP 413，继续合并本轮摘要且只提交�
   await addProvider(f, {inputTokenLimit: 6000});
   await disableChatTitles(f);
   const { session } = await json(f, "POST", sendPath, {
-    ...binding, content: "第一轮", includeContext: false,
+    ...binding, persona: "quit_coach", content: "第一轮", includeContext: false,
   });
   const insert = f.db.prepare(
     "INSERT INTO ai_chat_messages (id, session_id, role, content, model, created_at) VALUES (?, ?, ?, ?, ?, ?)",

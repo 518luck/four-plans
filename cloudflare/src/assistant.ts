@@ -140,7 +140,6 @@ function readPersonalityOverrides(value: unknown): PersonalityOverrides {
 export const defaultMascotSettings: MascotChatSettings = {
   providerId: "",
   model: "",
-  persona: "quit_coach",
   personality: defaultPersonality,
 };
 
@@ -148,6 +147,7 @@ type ChatSettings = MascotChatSettings & { agentReasoningEffort?: string };
 
 function parseMascotSettings(value: string): ChatSettings {
   const settings = JSON.parse(value);
+  delete settings.persona;
   return {
     ...settings,
     personality: isPersonality(settings.personality)
@@ -177,13 +177,9 @@ export async function saveMascotSettings(
     mascotPersona?: string | null;
     agentReasoningEffort?: string | null;
   } = {};
-  if (body.persona !== undefined) {
-    changes.persona = text(body.persona);
-    await requireAiChatRole(db, changes.persona);
-  }
   if (body.mascotPersona !== undefined) {
     changes.mascotPersona = text(body.mascotPersona) || null;
-    if (changes.mascotPersona && changes.mascotPersona !== changes.persona)
+    if (changes.mascotPersona)
       await requireAiChatRole(db, changes.mascotPersona);
   }
   for (const field of [
@@ -280,6 +276,7 @@ export async function saveMascotSettings(
   }
   // Replace submitted maps so removed overrides don't survive JSON Merge Patch.
   const clear = {
+    persona: null,
     ...(changes.personalityOverrides && { personalityOverrides: null }),
     ...(changes.featureModels && { featureModels: null }),
   };

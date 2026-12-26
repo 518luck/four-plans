@@ -215,7 +215,7 @@ export async function updateAiChatSession(
     body.pinned === undefined ? null : Number(boolean(body.pinned));
   const pinOnly = pinned !== null && Object.keys(body).length === 1;
   const { persona, providerId, model, includeContext } = chatOptions(body);
-  if (persona !== null) await requireAiChatRole(db, persona);
+  if (persona) await requireAiChatRole(db, persona);
   if (providerId !== null || model !== null) {
     const session = await requireSession(db, id);
     const binding = {
@@ -452,7 +452,7 @@ export async function prepareAiChatMessage(
     options.persona,
     current?.persona,
   );
-  const persona = identity.role.id;
+  const persona = identity.role?.id ?? "";
   const includeContext =
     options.includeContext ??
     (space === "mascot"
@@ -476,7 +476,7 @@ export async function prepareAiChatMessage(
           replyId,
           prompt,
           "scheduledTask" in source ? "定时任务" : "用户",
-          identity.role.enabled ? identity.role.instructions : "",
+          identity.role?.enabled ? identity.role.instructions : "",
           onTrace,
         )
       : undefined;
@@ -511,7 +511,7 @@ export async function prepareAiChatMessage(
   let createSession: (() => Promise<unknown>) | undefined;
   if (background) {
     if (space !== "chat") bad("只有普通聊天支持后台生成");
-    if (current) session = { ...current, providerId, model };
+    if (current) session = { ...current, persona, providerId, model };
     else {
       // Publish a new conversation only after the Agent and upload are ready.
       session = {

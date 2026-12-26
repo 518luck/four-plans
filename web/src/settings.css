@@ -288,7 +288,7 @@
   margin: 0;
 }
 
-.settings-section :is(.llm-provider-details, .mascot-persona-field) label,
+.settings-section .llm-provider-details label,
 .llm-field-row {
   display: grid;
   grid-template-columns: 7em minmax(0, 1fr);

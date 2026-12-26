@@ -66,7 +66,7 @@ test("更换或清除全局模型时移除独立绑定，保留开关、提示�
   const preserved = {
     mascotMemory: "偏好短句",
     careEnabled: true,
-    persona: "general",
+    mascotPersona: "general",
   };
   await json("PUT", settings, { ...old, ...preserved, featureModels });
   await json("PATCH", tools, { name: "generate_title", mode: "off" });

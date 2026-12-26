@@ -41,7 +41,7 @@ export function chatExtensions(
     now,
     space,
     role,
-    useGeneralRole,
+    filterQuitHistory,
     sessionId,
     skillExecution,
     settings,
@@ -57,8 +57,8 @@ export function chatExtensions(
     discussionOnly?: boolean;
     now: Date;
     space: AiChatSpace;
-    role: AiChatRole;
-    useGeneralRole: boolean;
+    role: AiChatRole | null;
+    filterQuitHistory: boolean;
     sessionId?: string;
     skillExecution?: SkillExecution;
     settings: MascotChatSettings;
@@ -77,10 +77,14 @@ export function chatExtensions(
       system:
         "你是四格计划的 AI 助手。优先回答用户当前的问题，只参考与当前问题直接相关的个人记录。用户的个人情况以用户明确说过的话或相关记录为准，助手此前的回复不能作为依据。补充建议和追问也要围绕当前话题。",
     }),
-    ({ prompt }) => roleExtension(db, role, useGeneralRole, prompt, sessionId),
   ];
-  if (!role.enabled || !role.id.startsWith("custom_"))
-    sources.push(() => personalityExtension(settings));
+  if (role) {
+    sources.push(({ prompt }) =>
+      roleExtension(db, role, filterQuitHistory, prompt, sessionId),
+    );
+    if (!role.enabled || !role.id.startsWith("custom_"))
+      sources.push(() => personalityExtension(settings));
+  }
   sources.push(() => ({
     system:
       "用自然、专业的语言帮助用户深入讨论。按问题需要展开，用 Markdown 段落、标题或列表组织较长回复。不要编造用户记录或替用户做医学诊断。",

@@ -134,6 +134,51 @@ async function savedMessage(f, id) {
   return history.messages.find((m) => m.id === id);
 }
 
+test("普通聊天忽略旧默认身份，指定、切换和取消角色只影响当前会话", async (t) => {
+  let system;
+  const { f } = await setup(t, {
+    respond(body) {
+      system = body.messages[0].content;
+      return completion("收到", body);
+    },
+  });
+  await f.db
+    .prepare(
+      "INSERT OR REPLACE INTO settings(key,value,updated_at) VALUES('mascot_chat_settings',?,?)",
+    )
+    .bind(
+      JSON.stringify({ persona: "quit_coach", personality: "chatty" }),
+      new Date().toISOString(),
+    )
+    .run();
+  const send = async (key, sessionId, persona) => {
+    const input = { ...start(key.repeat(32), sessionId), persona };
+    const { session } = await json(f, "POST", runs, input);
+    const result = await waitRun(f, input.requestId);
+    assert.equal(result.state, "complete");
+    const saved = await json(f, "GET", sessions + "/" + session.id);
+    assert.equal(session.persona, saved.session.persona);
+    return saved.session;
+  };
+  const neutral = /当前角色|戒烟监督者|通用助手|聊天性格|可爱鼓励者|励志监督者/;
+  const first = await send("a");
+  assert.equal(first.persona, "");
+  assert.doesNotMatch(system, neutral);
+  assert.equal((await send("b", first.id, "warm_cheer")).persona, "warm_cheer");
+  assert.match(system, /可爱鼓励者/);
+  assert.equal((await send("c")).persona, "");
+  assert.doesNotMatch(system, neutral);
+  assert.equal((await send("d", first.id)).persona, "warm_cheer");
+  assert.match(system, /可爱鼓励者/);
+  assert.equal((await send("e", first.id, "strict_coach")).persona, "strict_coach");
+  assert.match(system, /励志监督者/);
+  assert.doesNotMatch(system, /可爱鼓励者/);
+  assert.equal((await send("f", first.id, "")).persona, "");
+  assert.doesNotMatch(system, neutral);
+  assert.equal((await send("1", first.id)).persona, "");
+  assert.doesNotMatch(system, neutral);
+});
+
 test("后台聊天首轮和续聊的额外请求体都使用业务会话 ID", async (t) => {
   const requests = [];
   const { f } = await setup(t, {
@@ -2041,7 +2086,7 @@ test("侧聊复用分支切点，独立运行，主会话不继承侧聊消息",
   });
   const {
     session: { id },
-  } = await json(f, "POST", runs, start(a));
+  } = await json(f, "POST", runs, { ...start(a), persona: "strict_coach" });
   await waitRun(f, a);
   await json(f, "POST", runs, start(b, id));
   await waitRun(f, b);
@@ -2071,11 +2116,15 @@ test("侧聊复用分支切点，独立运行，主会话不继承侧聊消息",
     ).slice(-350),
   );
   assert.match(seen[2], /四格计划的 AI 助手/);
+  assert.match(seen[2], /励志监督者/);
   assert.match(seen[2], /轮次1/);
   assert.doesNotMatch(seen[2], /轮次2/);
+  await json(f, "PATCH", sessions + "/" + side.id, { persona: "" });
   await send("d".repeat(32), id, "主会话继续");
+  assert.match(seen[3], /励志监督者/);
   assert.doesNotMatch(seen[3], /侧聊私有/);
   await send("e".repeat(32), side.id, "侧聊第二轮");
+  assert.doesNotMatch(seen[4], /励志监督者|当前角色|聊天性格/);
   assert.match(seen[4], /侧聊私有/);
   assert.doesNotMatch(seen[4], /主会话继续/);
   assert.equal(calls(), 5);

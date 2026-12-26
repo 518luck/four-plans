@@ -26,7 +26,6 @@ assistantRoutes.put("/settings", async (c) => {
       "providerId",
       "featureModels",
       "model",
-      "persona",
       "mascotPersona",
       "personality",
       "personalityOverrides",

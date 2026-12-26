@@ -58,22 +58,15 @@ export async function requireAiChatRole(db: DB, id: string) {
 
 export async function resolveMascotRole(
   db: DB,
-  settings: Pick<MascotChatSettings, "persona" | "mascotPersona">,
+  settings: Pick<MascotChatSettings, "mascotPersona">,
 ) {
-  const role = await loadAiChatRole(
-    db,
-    settings.mascotPersona ?? settings.persona,
-  );
-  const useGeneralRole =
-    role.enabled &&
-    !settings.mascotPersona &&
-    role.id === "quit_coach" &&
-    !(await db
-      .prepare("SELECT 1 FROM quit_profiles WHERE user_id = 1")
-      .first());
   return {
-    role: useGeneralRole ? await loadAiChatRole(db, "general") : role,
-    useGeneralRole,
+    role: await loadAiChatRole(db, settings.mascotPersona ?? "general"),
+    filterQuitHistory:
+      !settings.mascotPersona &&
+      !(await db
+        .prepare("SELECT 1 FROM quit_profiles WHERE user_id = 1")
+        .first()),
   };
 }
 
@@ -84,15 +77,16 @@ export async function resolveChatRole(
   selected: string | null,
   saved?: string,
 ) {
-  if (selected !== null)
+  if (selected)
     return {
       role: await requireAiChatRole(db, selected),
-      useGeneralRole: false,
+      filterQuitHistory: false,
     };
   if (space === "mascot") return resolveMascotRole(db, settings);
+  // Omitted keeps this conversation's role. An empty string clears it.
   return {
-    role: await loadAiChatRole(db, saved ?? settings.persona),
-    useGeneralRole: false,
+    role: selected === null && saved ? await loadAiChatRole(db, saved) : null,
+    filterQuitHistory: false,
   };
 }
 
@@ -166,7 +160,7 @@ async function userRaisedQuitTopic(db: DB, sessionId: string) {
 export async function roleExtension(
   db: DB,
   role: AiChatRole,
-  useGeneralRole: boolean,
+  filterQuitHistory: boolean,
   prompt: string,
   sessionId?: string,
 ): Promise<AgentExtension> {
@@ -186,7 +180,7 @@ export async function roleExtension(
 
   // A previous assistant's smoking advice is not evidence that the user smokes.
   if (
-    !useGeneralRole ||
+    !filterQuitHistory ||
     quitTopic.test(prompt) ||
     (sessionId && (await userRaisedQuitTopic(db, sessionId)))
   )

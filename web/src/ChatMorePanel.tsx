@@ -80,7 +80,6 @@ export default function ChatMorePanel({
   visible,
   tab,
   onTabChange,
-  onMascotRolesVisible,
   config,
   mascotName,
   schedule,
@@ -91,7 +90,6 @@ export default function ChatMorePanel({
   visible: boolean;
   tab: ChatMoreTab;
   onTabChange: (tab: ChatMoreTab) => void;
-  onMascotRolesVisible?: (visible: boolean) => void;
   config: MascotSettingsState;
   mascotName: string;
   schedule: ScheduleNavigation;
@@ -110,11 +108,6 @@ export default function ChatMorePanel({
   }, [group, tab]);
 
   const rolesVisible = visible && tab === "roles";
-  useEffect(() => {
-    if (!rolesVisible || !onMascotRolesVisible) return;
-    onMascotRolesVisible(true);
-    return () => onMascotRolesVisible(false);
-  }, [rolesVisible, onMascotRolesVisible]);
 
   const catalog = useToolCatalog(
     visible && ["tools", "memory", "extensions"].includes(tab),
