@@ -6,6 +6,15 @@
   margin-bottom: 28px;
 }
 
+.diary-archive:has(.page-loading) {
+  flex: 1;
+  margin-bottom: 0;
+
+  .diary-results {
+    align-self: stretch;
+  }
+}
+
 .diary-dial {
   --dial-soft: color-mix(in srgb, var(--dial-tint) 48%, transparent);
   --dial-serif: Georgia, "Times New Roman", "Songti SC", serif;

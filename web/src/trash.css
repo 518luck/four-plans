@@ -1,6 +1,8 @@
 .workspace-content > .trash-page {
   flex: 1 1 0;
-  min-height: 16rem;
+  &:not(:has(> .page-loading)) {
+    min-height: 16rem;
+  }
 }
 
 .trash-table-region {

@@ -948,9 +948,32 @@ summary {
 .workspace-content > * {
   flex-shrink: 0;
 }
-/* 聊天脚本和样式尚未加载时，状态提示也要占满工作区。 */
+/* 只为可见的页面提示让出空间，忽略后台保留的日记和画卷。 */
+.main-content:has(
+  > .workspace-content :is(.page-loading, .page-failure):not([hidden] *)
+) {
+  /* 展开的输入框已经按右侧滚动条宽度补偿了位置。 */
+  &:has(> .workspace-content > .workspace-chat-input[data-collapsed="true"]) {
+    scrollbar-gutter: stable both-edges;
+  }
+
+  /* 收起的气泡不占整行。画卷下有足迹列表时仍给末行留出空间。 */
+  > .workspace-content:not(:has(.map-stops:not([hidden] *)))
+    > .workspace-chat-input[data-collapsed="true"] {
+    padding-top: 0;
+    margin-top: calc(-1 * var(--chat-ball));
+  }
+}
+/* 将主栏的剩余高度逐层传给提示，保留页面工具栏和日期表盘。 */
 .workspace > .main-content,
 .workspace-content > :not([hidden]):has(> :is(.page-loading, .page-failure)),
+:is(
+  .main-content > .workspace-content > *,
+  .life-map,
+  .life-map > *,
+  .personal-diary-wrap > .mascot-diary,
+  .diary-results
+):has(:is(.page-loading, .page-failure):not([hidden] *)),
 .plan-page {
   display: flex;
   flex: 1;
@@ -1287,6 +1310,7 @@ summary {
   animation: loading-appear 180ms ease-out 150ms backwards;
 }
 .main-content > .page-loading,
+.main-content > .workspace-content .page-loading,
 .workspace-content > .page-loading,
 .workspace-content > * > .page-loading {
   min-height: 108px;
