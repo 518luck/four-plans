@@ -139,7 +139,7 @@ export default function QuitAdviceExtension({
               title={
                 selected
                   ? modelLabel + " · 更换模型"
-                  : "前往默认模型选择戒烟劝告模型"
+                  : "前往「模型分配」选择戒烟劝告模型"
               }
             >
               <span className="truncate">{modelLabel}</span>

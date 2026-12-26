@@ -57,7 +57,7 @@ export default function DefaultModelPanel({
   if (!settings || !title || !advice.items)
     return (
       <p className="llm-hint" role="status">
-        正在读取默认模型…
+        正在读取模型分配…
       </p>
     );
   if (!available.length)
@@ -217,7 +217,7 @@ function TextDefaults({
         </div>
         <div className="min-w-0">
           <div className="model-targets-heading">
-            <h3>功能模型</h3>
+            <h3>按功能分配</h3>
             <span className="text-xs text-muted-foreground">
               单独选择模型后自动保存
             </span>

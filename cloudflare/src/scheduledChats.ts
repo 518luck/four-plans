@@ -151,7 +151,7 @@ export async function runScheduledChat(
   try {
     // An empty binding would let chat reuse the previous session's model.
     if (!providerId || !model)
-      bad("请在「个人设置 → 模型供应商 → 默认模型」中设置定时聊天模型");
+      bad("请在「个人设置 → 模型供应商 → 模型分配」中设置定时聊天模型");
     const response = await runs
       .getByName("user:1")
       .fetch("https://chat.internal/scheduled-send", {

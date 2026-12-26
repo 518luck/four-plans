@@ -106,7 +106,7 @@ async function readModel(
       return bad("指定思考强度时，请同时选择模型");
     const binding = await scheduledDefault(db);
     if (!binding.providerId || !binding.model)
-      return bad("请在「个人设置 → 模型供应商 → 默认模型」中设置定时聊天模型");
+      return bad("请在「个人设置 → 模型供应商 → 模型分配」中设置定时聊天模型");
     await requireLlmProvider(db, binding);
     return { providerId, model };
   }

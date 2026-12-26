@@ -173,7 +173,7 @@ export default function LlmProvidersPanel({
           语音模型
         </TabsTrigger>
         <TabsTrigger value="default" disabled={!!pending}>
-          默认模型
+          模型分配
         </TabsTrigger>
       </TabsList>
       <TabsContent

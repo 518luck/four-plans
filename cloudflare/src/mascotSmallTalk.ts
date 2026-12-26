@@ -94,7 +94,7 @@ export async function generateSmallTalk(
   const settings = await loadMascotSettings(db);
   const binding = featureModel(settings, "smallTalk");
   if (!binding.providerId || !binding.model)
-    return bad("请先在个人设置 → 模型供应商 → 默认模型中配置主动搭话模型");
+    return bad("请先在「个人设置 → 模型供应商 → 模型分配」中配置主动搭话模型");
   let tuning = personalityTuning(
     settings.personality,
     settings.personalityOverrides,

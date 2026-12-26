@@ -61,7 +61,7 @@ export default function MascotMemoryPanel({
   const paused = !tuning.proactive
     ? `当前性格「${tuning.label}」已关闭主动搭话。`
     : config.providers && !config.smallTalkReady
-      ? "请先在「个人设置 → 模型供应商 → 默认模型」中设置主动搭话模型。"
+      ? "请先在「个人设置 → 模型供应商 → 模型分配」中设置主动搭话模型。"
       : "";
   const planAccess = catalog.items?.some(
     (tool) => tool.name === "read_plans" && tool.mode === "on_demand",

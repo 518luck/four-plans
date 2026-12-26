@@ -471,14 +471,14 @@ export default function ScheduledTaskEditor({
               <FieldError>
                 {models.groups.length > 0 && "可在「高级」中选择可用的模型。"}
                 {followDefault && diary && "未配置时将使用备用问候。"}
-                请前往「个人设置 → 模型供应商 → 默认模型」配置。
+                请前往「个人设置 → 模型供应商 → 模型分配」配置。
                 <Button
                   type="button"
                   variant="link"
                   size="sm"
                   onClick={onOpenProviders}
                 >
-                  去配置默认模型
+                  去分配模型
                 </Button>
               </FieldError>
             )

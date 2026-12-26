@@ -215,7 +215,7 @@ test("定时聊天跟随当前默认模型，固定选择、已执行的模型�
     reasoningEffort: undefined,
   };
   const missing = await json("POST", path, follow, 400);
-  assert.match(missing.error, /默认模型/);
+  assert.match(missing.error, /模型供应商 → 模型分配/);
   const scheduled = { providerId: template.providerId, model: template.model };
   await json("PUT", settings, {
     providerId: template.providerId,
@@ -260,7 +260,7 @@ test("定时聊天跟随当前默认模型，固定选择、已执行的模型�
   await run(task.id);
   const [failed] = (await history(task.id)).runs;
   assert.equal(failed.status, "failed");
-  assert.match(failed.error, /默认模型/);
+  assert.match(failed.error, /模型供应商 → 模型分配/);
   assert.equal(calls.length, 3, "默认模型清空后不沿用原会话模型");
 });
 
