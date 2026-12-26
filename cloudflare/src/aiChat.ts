@@ -34,6 +34,11 @@ import type { BoardTurn } from "./boardTools";
 import { randomToken } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mjs";
+import {
+  productGuide,
+  productPages,
+  type ProductPage,
+} from "../../shared/productContext";
 import { bad, boolean, HttpError, text } from "./domain";
 import { featureModel } from "../../shared/modelDefaults.mjs";
 import { loadLlmProviders, requireLlmProvider, selectLlmProvider } from "./llm";
@@ -133,6 +138,12 @@ function chatOptions(body: Record<string, unknown>) {
 function chatSpace(value: unknown): AiChatSpace {
   if (value === "chat" || value === "mascot") return value;
   return bad("请选择有效的聊天空间");
+}
+
+function chatPage(value: unknown): ProductPage {
+  if (typeof value === "string" && Object.hasOwn(productPages, value))
+    return value as ProductPage;
+  return bad("提问页面无效");
 }
 
 export async function listAiChatSessions(
@@ -405,6 +416,7 @@ export async function prepareAiChatMessage(
   const options = chatOptions(body);
   const requestedSpace =
     body.space === undefined ? null : chatSpace(body.space);
+  const page = body.page === undefined ? undefined : chatPage(body.page);
   const requestedSession =
     body.sessionId === undefined
       ? null
@@ -587,6 +599,15 @@ export async function prepareAiChatMessage(
   if ("scheduledTask" in source) {
     extensions.push(() => ({
       system: `这条消息由用户设置的定时任务发送。当前北京时间为 ${beijingDate(now)} ${beijingTime(now)}。直接执行本次请求并报告结果，如有未完成的部分请说明原因。`,
+    }));
+  } else if (includeContext && !source.side) {
+    // Use only the space left after history, tools and existing context.
+    extensions.push(() => ({
+      context: {
+        instruction:
+          "以下是本轮提问的页面、时间和产品说明。能执行的操作以本轮实际提供的工具为准。",
+        text: `提问页面：${productPages[page ?? space]}。北京时间：${beijingDate(now)} ${beijingTime(now)}。\n${productGuide.join("\n")}`,
+      },
     }));
   }
   async function prepare(turn?: ChatTurn) {

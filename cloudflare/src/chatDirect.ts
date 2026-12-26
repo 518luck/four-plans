@@ -22,6 +22,7 @@ export function directInput(request: Request) {
       "reasoningEffort",
       "opening",
       "space",
+      "page",
     ],
     messageLimit,
   );

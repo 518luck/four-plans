@@ -737,6 +737,7 @@ export interface GeneratedSmallTalk {
 export type ConversationOpening = PlanOpening | GeneratedSmallTalk;
 export type AiChatSendInput = Omit<AiChatSessionPatch, "title" | "pinned"> & {
   space?: AiChatSpace;
+  page?: import("./productContext").ProductPage;
   opening?: ConversationOpening;
   attachments?: import("./chatAttachments.mjs").ChatFile[];
   reasoningEffort?: ReasoningEffort;

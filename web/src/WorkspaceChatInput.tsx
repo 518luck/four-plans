@@ -1,4 +1,5 @@
 import type { ChatFile } from "../../shared/chatAttachments.mts";
+import type { ProductPage } from "../../shared/productContext";
 import { Button } from "@/components/ui/button";
 import {
   useCallback,
@@ -31,7 +32,7 @@ import { useWorkspaceChatPreference } from "./useWorkspaceChatPreference";
 
 export default function WorkspaceChatInput({
   board,
-  onOverview,
+  page,
   openingBlocked,
   username,
   speechBinding,
@@ -46,7 +47,7 @@ export default function WorkspaceChatInput({
   onUnauthorized,
 }: {
   board: Board | null;
-  onOverview: boolean;
+  page: ProductPage;
   openingBlocked: boolean;
   username: string;
   speechBinding?: SpeechBinding | null;
@@ -60,6 +61,7 @@ export default function WorkspaceChatInput({
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
 }) {
+  const onOverview = page === "board";
   const noticeId = useId();
   const controlsId = useId();
   const composer = useRef<HTMLFormElement>(null);
@@ -231,6 +233,7 @@ export default function WorkspaceChatInput({
           content: message,
           attachments: files.length ? files : undefined,
           space: "mascot",
+          page,
           opening,
           requestId: opening ? firstSend.current?.id : undefined,
           ...selected,

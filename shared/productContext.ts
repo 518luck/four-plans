@@ -1,0 +1,47 @@
+// Only product-owned page names cross the chat boundary. Never send a URL,
+// search term, selected item or a title taken from the user's documents.
+export const productPages = {
+  board: "计划总览",
+  statistics: "计划统计",
+  recurring: "持久计划",
+  review: "搁置箱",
+  tags: "标签管理",
+  health: "每日健康",
+  "health-physical": "身体健康",
+  "health-mental": "心理健康",
+  "health-social": "社会健康",
+  "health-life": "生活保障",
+  quit: "戒烟追踪",
+  "quit-followups": "回访记录",
+  diary: "我的日记",
+  "life-map": "人生地图",
+  "life-map-calendar": "人生地图 → 节日日历",
+  "life-map-assets": "人生地图 → 素材库",
+  "life-map-places": "人生地图 → 我的地点",
+  savings: "攒钱",
+  "savings-ledger": "攒钱 → 收支明细",
+  "savings-settings": "攒钱 → 设置",
+  blog: "博客",
+  settings: "个人设置",
+  chat: "AI 聊天",
+  mascot: "多云对话",
+  "mascot-diary": "助手 → 日记",
+  "assistant-config": "助手 → 助手配置",
+  mcp: "更多 → 插件 → MCP",
+  skills: "更多 → 插件 → 技能",
+  extensions: "更多 → 插件 → 扩展",
+  schedule: "更多 → 插件 → 定时任务",
+  roles: "更多 → 插件 → 角色",
+  personalities: "更多 → 插件 → 性格",
+  tools: "更多 → 能力 → 工具",
+  context: "更多 → 能力 → 感知范围",
+} as const;
+
+export type ProductPage = keyof typeof productPages;
+
+export const productGuide = [
+  "计划总览按今天、三天、周、月分格管理任务。需要重复打卡的目标可在「持久计划」中设置。",
+  `「${productPages.tools}」可以查看工具的用途、开关和提问示例。修改已有计划前需确认操作卡片。`,
+  `「${productPages.context}」中，记录来源控制登录问候与主动关心可参考的资料，全局配置说明对话可以使用的信息。`,
+  `在「${productPages.skills}」创建、导入或启用技能。技能只提供操作指引，不授予额外权限。`,
+];

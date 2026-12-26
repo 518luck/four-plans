@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";
 import { boardTools } from "../../shared/boardTools.ts";
+import { productGuide, productPages } from "../../shared/productContext.ts";
 import { fixture } from "./fixture.mjs";
 
 const toolsPath = "/api/chat/tools";
@@ -30,6 +31,49 @@ async function setup(f) {
     defaultModel: model,
   });
 }
+
+test("产品说明和提问页面只随本轮上下文发送，页面标识不授予工具权限", async (t) => {
+  const requests = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      requests.push(body);
+      return completion("收到", body);
+    },
+  });
+  await setup(f);
+  const send = (extra, status = 200) =>
+    json(
+      f,
+      "POST",
+      sendPath,
+      { ...binding, content: "能做什么", ...extra },
+      status,
+    );
+  for (const page of ["自定义页面指令", "constructor", ["board"], null])
+    await send({ page }, 400);
+  assert.equal(requests.length, 0);
+
+  const { userMessage } = await send({ space: "mascot", page: "context" });
+  assert.equal(userMessage.content, "能做什么");
+  const system = () => requests.at(-1).messages[0].content;
+  assert.ok(system().includes(`提问页面：${productPages.context}`));
+  assert.match(system(), /北京时间：2026-10-13 09:00/);
+  for (const line of productGuide) assert.ok(system().includes(line), line);
+  const tools = names(requests.at(-1));
+
+  await send({ space: "mascot" });
+  assert.ok(system().includes(`提问页面：${productPages.mascot}`));
+  assert.ok(!system().includes(`提问页面：${productPages.context}`));
+  assert.deepEqual(names(requests.at(-1)), tools);
+  await send({ space: "chat" });
+  assert.ok(system().includes(`提问页面：${productPages.chat}`));
+
+  await send({ space: "mascot", page: "board", includeContext: false });
+  assert.doesNotMatch(system(), /提问页面：|北京时间：2026-10-13 09:00/);
+  assert.ok(!system().includes(productGuide[0]));
+  assert.deepEqual(names(requests.at(-1)), []);
+});
 
 test("built-in tools only read records on demand and disappear from the next turn when off", async (t) => {
   const requests = [];

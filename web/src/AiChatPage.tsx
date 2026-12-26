@@ -114,6 +114,7 @@ import ChatSidebar from "./ChatSidebar";
 import SidebarTopAction from "./SidebarTopAction";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
 import type { ChatMoreTab } from "./ChatMorePanel";
+import type { ProductPage } from "../../shared/productContext";
 import { DeferredSection, LoadFailure } from "./LazySection";
 import PageLoading from "./PageLoading";
 import { ChatMessageInput } from "./ChatMessageInput";
@@ -453,7 +454,7 @@ export default function AiChatPage({
   onMascotChange,
   onUnauthorized,
 }: {
-  workspaceChat: ReactNode;
+  workspaceChat: (page: ProductPage) => ReactNode;
   username: string;
   config: MascotSettingsState;
   reminders: ReminderExtensionState;
@@ -2460,7 +2461,14 @@ export default function AiChatPage({
             </form>
           </div>
         </div>
-        {!inConversation && workspaceChat}
+        {!inConversation &&
+          workspaceChat(
+            section === "more"
+              ? (moreTab ?? "mcp")
+              : section === "diary"
+                ? "mascot-diary"
+                : section,
+          )}
         {(section === "chat" || pendingSend?.space === "chat") && (
           <ChatPlugins
             uploadHost={uploadHost}

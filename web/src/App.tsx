@@ -5,6 +5,7 @@ import WorkspaceContent from "./WorkspaceContent";
 import PageLoading, { BrandMark } from "./PageLoading";
 import NumberFlow from "@number-flow/react";
 import { beijingDate } from "../../shared/planDates.mts";
+import type { ProductPage } from "../../shared/productContext";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { dateLabel } from "./dateLabels";
 import { Progress, ProgressValue } from "@/components/ui/progress";
@@ -1279,12 +1280,13 @@ export default function App() {
     );
   }
 
-  const workspaceChat = (
+  const chatUsername = session.user.username;
+  const workspaceChat = (page: ProductPage) => (
     <WorkspaceChatInput
-      key={session.user.username}
+      key={chatUsername}
       board={sync === "synced" ? currentBoard : null}
-      onOverview={view === "board"}
-      username={session.user.username}
+      page={page}
+      username={chatUsername}
       openingBlocked={Boolean(
         mascotSetup.open || busy || editor || remove || showRules || activeDrag,
       )}
@@ -2023,7 +2025,7 @@ export default function App() {
                 </LayoutGroup>
               </>
             )}
-            {view !== "chat" && workspaceChat}
+            {view !== "chat" && workspaceChat(view)}
           </WorkspaceContent>
         </main>
       </div>

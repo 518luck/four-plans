@@ -564,7 +564,7 @@ test("计划总览确认卡区分同名任务，已执行或跨日的卡片不�
   assert.doesNotMatch(expired, /确认执行/);
 });
 
-test("感知范围只管理记录来源，长期记忆和主动关心归入用户扩展", async (t) => {
+test("感知范围包含记录来源和全局配置，长期记忆和主动关心归入用户扩展", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -625,8 +625,21 @@ test("感知范围只管理记录来源，长期记忆和主动关心归入用�
       ),
     ).document;
   }
+  const titles = (result, selector) =>
+    Array.from(result.querySelectorAll(selector), (el) => el.textContent);
+  const groups = ["产品文档", "Skills · 技能", "Runtime Context · 运行时上下文"];
+  function checkGroups(result, expected) {
+    const triggers = titles(result, "[aria-expanded]");
+    assert.equal(triggers.length, expected.length);
+    expected.forEach((name, index) => {
+      assert.ok(triggers[index].includes(name), name);
+    });
+  }
   const page = render();
   assert.equal(page.querySelector("h1").textContent, "感知范围");
+  const list = page.querySelector('[aria-label="感知范围设置"]');
+  assert.deepEqual(titles(list, "h2"), ["记录来源", "全局配置"]);
+  checkGroups(list, groups);
   assert.equal(page.querySelectorAll('[role="switch"]').length, 4);
   assert.equal(page.querySelector('[aria-label="允许主动关心"]'), null);
   assert.equal(page.querySelectorAll("table").length, 0);
@@ -636,14 +649,35 @@ test("感知范围只管理记录来源，长期记忆和主动关心归入用�
   for (const name of ["carePlans", "careRecurring", "carePersonalDiary"])
     assert.ok(page.querySelector("#" + name).hasAttribute("disabled"));
   const personal = render("我的日记", { personalDiaryAccess: true });
+  assert.deepEqual(titles(personal, "h2"), ["记录来源"]);
   assert.equal(personal.querySelectorAll('[role="switch"]').length, 1);
   assert.equal(
     personal.querySelector("#carePersonalDiary").hasAttribute("disabled"),
     false,
   );
   assert.match(render("普通计划").toString(), /需先在「工具」中开启/);
-  for (const search of ["旅行", "海边", "Rule"])
-    assert.match(render(search).toString(), /没有匹配的结果/);
+  for (const [search, expected] of [
+    ["全局配置", groups],
+    ["产品文档", [groups[0]]],
+    [" sKiLLs ", [groups[1]]],
+    ["技能", [groups[1]]],
+    [" runtime context ", [groups[2]]],
+    ["运行时上下文", [groups[2]]],
+  ]) {
+    const result = render(search);
+    assert.deepEqual(titles(result, "h2"), ["全局配置"]);
+    checkGroups(result, expected);
+    assert.doesNotMatch(result.toString(), /没有匹配的结果/);
+  }
+  for (const search of ["旅行", "海边", "Rule"]) {
+    const empty = render(search);
+    assert.deepEqual(titles(empty, "h2"), []);
+    assert.equal(empty.toString().match(/没有匹配的结果/g)?.length, 1);
+  }
+  const cleared = render("");
+  assert.deepEqual(titles(cleared, "h2"), ["记录来源", "全局配置"]);
+  assert.equal(cleared.querySelectorAll('[role="switch"]').length, 4);
+  checkGroups(cleared, groups);
   function renderExtensions(search = "", toolCatalog = catalog) {
     return parseHTML(
       renderToStaticMarkup(
@@ -667,8 +701,6 @@ test("感知范围只管理记录来源，长期记忆和主动关心归入用�
     ).document;
   }
   const extensions = renderExtensions();
-  const titles = (result, selector) =>
-    Array.from(result.querySelectorAll(selector), (el) => el.textContent);
   assert.deepEqual(titles(extensions, "h2"), ["用户扩展", "系统扩展"]);
   const userExtensions = [
     "飞书机器人提醒",

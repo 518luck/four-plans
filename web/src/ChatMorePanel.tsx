@@ -245,6 +245,8 @@ export default function ChatMorePanel({
             config={config}
             catalog={catalog}
             search={searches.context}
+            onTabChange={onTabChange}
+            onUnauthorized={onUnauthorized}
           />
         </TabsContent>
         {toolPanel("extensions")}
