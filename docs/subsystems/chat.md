@@ -231,6 +231,10 @@
 
 #### DSH LLM 与供应商
 
+「个人设置 → 模型供应商」依次展示「文本模型」「语音模型」「默认模型」。[供应商表单](../../web/src/LlmProvidersPanel.tsx)在搜索框旁拉取模型，支持输入模型 ID 手动添加。测试连通使用右侧高亮的文本模型。筛选后优先保留可见的选择，否则高亮首项。没有匹配项时禁用测试。测试选择只在当前页面生效，保存供应商不会把测试选择写成聊天默认值。
+
+[默认模型](../../web/src/ChatSettingsPanel.tsx)通过 [useMascotSettings](../../web/src/useMascotSettings.ts) 读写 `/api/assistant/settings` 的 `providerId` 和 `model`，沿用原有绑定。「AI 聊天设置」只管理默认身份。未绑定时按[聊天模型选择规则](../../web/src/aiChatModels.ts)展示自动选用的模型。验证时选中另一个模型测试并保存供应商，确认聊天默认值不变。再到「默认模型」切换、保存并刷新，核对已保存的值和解除绑定后的自动选择。
+
 「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。拉取和测试使用当前草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
 
 [请求头合并](../../cloudflare/src/llmHeaders.ts)在协议默认值之后执行。聊天在每步读取凭据时取同一条供应商记录，最终发送前覆盖 SDK 写入的 `User-Agent` 等字段。请求头值不进入模型配置和轨迹。携带自定义头时不自动跟随重定向，语音文件下载不携带这些头。[供应商测试](../../cloudflare/test/llm-headers.test.mjs)、[聊天适配器测试](../../cloudflare/test/chat-llm.test.mjs)和[语音测试](../../cloudflare/test/speech.test.mjs)核对实际请求、修改和删除、换源及轨迹脱敏。手动验证时创建并重新打开供应商，检查已保存的请求头，在手机端修改、删除并测试连通。把地址改到另一站点，添加再删除一行，切回原站点保存，确认原站点的请求头仍然有效。

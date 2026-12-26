@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import { modelKind } from "../../shared/modelCatalog.mts";
 import { Autocomplete } from "@base-ui/react/autocomplete";
 import type { LlmProviderConfig } from "../../shared/contracts";
-import { LLM_PROTOCOL_LABELS } from "./llmProviders";
+import { LLM_PROTOCOL_LABELS, matchesModel } from "./llmProviders";
 
 type ModelBinding = { providerId: string; model: string };
 
@@ -20,6 +20,9 @@ export default function LlmBindingFields({
   allowUnbound?: boolean;
 }) {
   const provider = providers.find(({ id }) => id === binding.providerId);
+  const textModels =
+    provider?.models.filter((m) => modelKind(m) === "text") ?? [];
+  const hasSelection = textModels.some(({ id }) => id === binding.model);
   return (
     <>
       <Label>
@@ -56,15 +59,13 @@ export default function LlmBindingFields({
         <Label>
           选用模型
           <Autocomplete.Root
-            items={provider.models.filter((m) => modelKind(m) === "text")}
+            items={textModels}
             openOnInputClick
             value={binding.model}
             onValueChange={(model) => onChange({ ...binding, model })}
             itemToStringValue={(model) => model.id}
             filter={(model, query) =>
-              `${model.id} ${model.label ?? ""}`
-                .toLowerCase()
-                .includes(query.toLowerCase())
+              hasSelection || matchesModel(model, query.toLowerCase())
             }
           >
             <Autocomplete.Input

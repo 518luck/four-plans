@@ -6,6 +6,7 @@ import {
 } from "@/components/ui/collapsible";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import SelectField from "./SelectField";
 import { formatTokens } from "./chatContext";
 import {
@@ -14,7 +15,7 @@ import {
   nativeSpeechApi,
   speechModels,
 } from "../../shared/modelCatalog.mts";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import { ChevronDown, Globe, Plus, RefreshCw, Trash2 } from "lucide-react";
 import providerIcons from "./provider-icons.svg";
 import { modelWindow } from "../../shared/chatWindow.mts";
@@ -36,7 +37,9 @@ import {
 import {
   LLM_PROTOCOL_LABELS,
   LLM_PROVIDERS,
+  getTestModelOptions,
   isConfiguredProvider,
+  matchesModel,
   providerIcon,
   type LlmProviderPreset,
 } from "./llmProviders";
@@ -44,7 +47,9 @@ import {
 type PendingAction = "models" | "test" | "save" | "delete";
 type PanelProps = {
   kind: "text" | "speech";
-  onKindChange: (kind: "text" | "speech") => void;
+  showDefaultModel: boolean;
+  onTabChange: (tab: "text" | "speech" | "default") => void;
+  children: ReactNode;
   providers: LlmProviderConfig[];
   onChange: (providers: LlmProviderConfig[]) => void;
   onPickVoice: (providerId: string) => void;
@@ -78,14 +83,20 @@ function ProviderIcon({ baseUrl }: { baseUrl: string }) {
 
 export default function LlmProvidersPanel({
   kind,
-  onKindChange,
+  showDefaultModel,
+  onTabChange,
+  children,
   providers,
   onChange,
   onPickVoice,
   onNotify,
   onUnauthorized,
 }: PanelProps) {
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selection, setSelection] = useState<{
+    providerId: string;
+    testModelId?: string;
+  } | null>(null);
+  const selectedId = selection?.providerId;
   const [search, setSearch] = useState("");
   const [pending, setPending] = useState<PendingAction | null>(null);
   const savedById = new Map(
@@ -122,30 +133,30 @@ export default function LlmProvidersPanel({
   );
 
   return (
-    <>
-      <div
-        className="segmented-control model-kind-switch"
-        role="group"
-        aria-label="模型类型"
-      >
-        {(["text", "speech"] as const).map((type) => (
-          <Button
-            variant="ghost"
-            key={type}
-            type="button"
-            aria-pressed={kind === type}
-            disabled={Boolean(pending)}
-            onClick={() => {
-              onKindChange(type);
-              setSearch("");
-              if (selectedId === "") setSelectedId(null);
-            }}
-          >
-            {type === "text" ? "文本模型" : "语音模型"}
-          </Button>
-        ))}
-      </div>
-      <div className="llm-config-layout">
+    <Tabs
+      className="gap-4"
+      value={showDefaultModel ? "default" : kind}
+      onValueChange={(tab) => {
+        if (tab !== "text" && tab !== "speech" && tab !== "default") return;
+        if (tab !== "default" && tab !== kind) {
+          setSearch("");
+          if (selectedId === "") setSelection(null);
+        }
+        onTabChange(tab);
+      }}
+    >
+      <TabsList aria-label="模型设置">
+        <TabsTrigger value="text" disabled={!!pending}>
+          文本模型
+        </TabsTrigger>
+        <TabsTrigger value="speech" disabled={!!pending}>
+          语音模型
+        </TabsTrigger>
+        <TabsTrigger value="default" disabled={!!pending}>
+          默认模型
+        </TabsTrigger>
+      </TabsList>
+      <TabsContent value={kind} className="llm-config-layout" keepMounted>
         <div className="settings-field-group llm-provider-picker">
           <div className="llm-provider-toolbar">
             <Input
@@ -161,7 +172,7 @@ export default function LlmProvidersPanel({
               className="llm-provider-option llm-custom-provider"
               aria-pressed={!activeId}
               disabled={Boolean(pending)}
-              onClick={() => setSelectedId("")}
+              onClick={() => setSelection({ providerId: "" })}
             >
               <Plus size={14} aria-hidden="true" /> 自定义
             </Button>
@@ -187,7 +198,9 @@ export default function LlmProvidersPanel({
                   className="llm-provider-option"
                   aria-pressed={activeId === id}
                   disabled={Boolean(pending)}
-                  onClick={() => setSelectedId(id)}
+                  onClick={() => {
+                    if (activeId !== id) setSelection({ providerId: id });
+                  }}
                 >
                   <span className="llm-provider-name">
                     <ProviderIcon key={baseUrl} baseUrl={baseUrl} />
@@ -224,13 +237,20 @@ export default function LlmProvidersPanel({
           kind={kind}
           saved={saved}
           preset={preset}
+          testModelId={selection?.testModelId}
+          onSelectModel={(testModelId) =>
+            setSelection({ providerId: activeId, testModelId })
+          }
           pending={pending}
           setPending={setPending}
           onNotify={onNotify}
           onPickVoice={onPickVoice}
           onUnauthorized={onUnauthorized}
           onSaved={({ provider, providers: next }) => {
-            setSelectedId(provider.id);
+            setSelection({
+              providerId: provider.id,
+              testModelId: selection?.testModelId,
+            });
             if (
               query &&
               !provider.name.toLowerCase().includes(query) &&
@@ -241,12 +261,15 @@ export default function LlmProvidersPanel({
             onChange(next);
           }}
           onDeleted={(next) => {
-            setSelectedId(preset?.id ?? null);
+            setSelection(preset ? { providerId: preset.id } : null);
             onChange(next);
           }}
         />
-      </div>
-    </>
+      </TabsContent>
+      <TabsContent value="default" keepMounted>
+        {children}
+      </TabsContent>
+    </Tabs>
   );
 }
 
@@ -257,7 +280,6 @@ function createDraft(saved?: LlmProviderConfig, preset?: LlmProviderPreset) {
     name: saved?.name ?? preset?.name ?? "",
     protocol: saved?.protocol ?? preset?.protocol ?? "openai",
     baseUrl: saved?.baseUrl ?? preset?.baseUrl ?? "",
-    defaultModel: saved?.defaultModel ?? preset?.defaultModel ?? "",
     models:
       saved?.models ??
       preset?.models.map<QuitAdviceModelOption>((id) => ({ id })) ??
@@ -272,6 +294,8 @@ function LlmProviderForm({
   kind,
   saved,
   preset,
+  testModelId,
+  onSelectModel,
   pending,
   setPending,
   onNotify,
@@ -283,6 +307,8 @@ function LlmProviderForm({
   kind: "text" | "speech";
   saved?: LlmProviderConfig;
   preset?: LlmProviderPreset;
+  testModelId?: string;
+  onSelectModel: (id: string) => void;
   pending: PendingAction | null;
   setPending: (action: PendingAction | null) => void;
   onSaved: (result: {
@@ -305,17 +331,14 @@ function LlmProviderForm({
     models: draft.models,
   };
   const nativeApi = kind === "speech" ? nativeSpeechApi(catalog) : undefined;
-  const textOptions = draft.models.filter((m) => modelKind(m) === "text");
+  const { textOptions, visibleTextOptions, testModel, manualId } =
+    getTestModelOptions(draft.models, modelSearch.text, testModelId);
   const speechOptions = speechModels(catalog);
   const modelQuery = modelSearch[kind].trim().toLowerCase();
-  function matchesModel({ id, label }: QuitAdviceModelOption) {
-    return (
-      id.toLowerCase().includes(modelQuery) ||
-      label?.toLowerCase().includes(modelQuery)
-    );
-  }
-  const visibleTextOptions = textOptions.filter(matchesModel);
-  const visibleSpeechOptions = speechOptions.filter(matchesModel);
+  const visibleSpeechOptions = speechOptions.filter((m) =>
+    matchesModel(m, modelQuery),
+  );
+  const canAddText = kind === "text" && Boolean(manualId);
   const hasModels = (kind === "text" ? textOptions : speechOptions).length > 0;
   const customId = speechId.trim();
   function addSpeech() {
@@ -328,10 +351,10 @@ function LlmProviderForm({
     setSpeechId("");
   }
   const baseUrl = draft.baseUrl.trim();
-  const defaultModel = draft.defaultModel.trim();
-  const maxOutputTokens = textOptions.find(
-    ({ id }) => id === defaultModel,
-  )?.maxOutputTokens;
+  // A connection test never changes the provider's saved preference.
+  const providerDefault = saved?.defaultModel ?? preset?.defaultModel;
+  const defaultModel =
+    textOptions.find(({ id }) => id === providerDefault)?.id ?? "";
   const apiKey = draft.apiKey.trim() || undefined;
   const sameOrigin = saved && sameLlmOrigin(saved.baseUrl, baseUrl);
   const origin = URL.parse(baseUrl)?.origin;
@@ -397,7 +420,12 @@ function LlmProviderForm({
       const { models } = await fetchLlmModels(connection);
       const merged = new Map(
         draft.models
-          .filter((m) => kind === "speech" || modelKind(m) === "speech")
+          .filter(
+            (m) =>
+              kind === "speech" ||
+              modelKind(m) === "speech" ||
+              m.id === saved?.defaultModel,
+          )
           .map((m) => [m.id, m]),
       );
       for (const model of models) {
@@ -405,14 +433,8 @@ function LlmProviderForm({
         if (merged.get(model.id)?.kind !== "speech")
           merged.set(model.id, model);
       }
-      const firstText = [...merged.values()].find(
-        (m) => modelKind(m) === "text",
-      );
-      edit({
-        models: [...merged.values()],
-        defaultModel:
-          kind === "text" ? defaultModel || firstText?.id || "" : defaultModel,
-      });
+      edit({ models: [...merged.values()] });
+      setModelSearch({ ...modelSearch, [kind]: "" });
       const count = models.filter(
         (m) => modelKind(merged.get(m.id)!) === kind,
       ).length;
@@ -624,74 +646,37 @@ function LlmProviderForm({
               语音合成使用百炼北京地域的 API Key。
             </p>
           )}
-          {kind === "text" && (
-            <>
-              <div className="llm-model-input">
-                <Label>
-                  默认文本模型
-                  <Input
-                    placeholder="输入模型 ID"
-                    value={draft.defaultModel}
-                    onChange={(event) =>
-                      edit({ defaultModel: event.target.value })
-                    }
-                  />
-                </Label>
-                <Button
-                  variant="outline"
-                  type="button"
-                  disabled={!canConnect}
-                  onClick={refreshModels}
-                >
-                  <RefreshCw size={13} aria-hidden="true" />
-                  {pending === "models" ? "拉取中…" : "拉取模型"}
-                </Button>
-              </div>
-              {maxOutputTokens !== undefined && (
-                <p
-                  className="llm-hint"
-                  role="status"
-                  title={`${maxOutputTokens.toLocaleString("zh-CN")} tokens`}
-                >
-                  最大输出 {formatTokens(maxOutputTokens)} tokens
-                </p>
-              )}
-            </>
-          )}
         </div>
         <div className="llm-model-panel">
-          {kind === "speech" && (
-            <div className="speech-provider-label">
-              <strong>可用语音模型</strong>
-              {!nativeApi && (
-                <Button
-                  variant="outline"
-                  size="sm"
-                  type="button"
-                  disabled={!canConnect}
-                  onClick={refreshModels}
-                >
-                  <RefreshCw size={13} aria-hidden="true" />{" "}
-                  {pending === "models" ? "拉取中…" : "拉取模型"}
-                </Button>
-              )}
-            </div>
-          )}
-          <Input
-            type="search"
-            aria-label="搜索模型"
-            placeholder="搜索模型名称或 ID"
-            autoComplete="off"
-            value={modelSearch[kind]}
-            onChange={(event) =>
-              setModelSearch({ ...modelSearch, [kind]: event.target.value })
-            }
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-              }
-            }}
-          />
+          <div className="llm-provider-toolbar">
+            <Input
+              type="search"
+              aria-label="搜索模型"
+              placeholder="搜索模型名称或 ID"
+              autoComplete="off"
+              value={modelSearch[kind]}
+              onChange={(event) => {
+                setModelSearch({ ...modelSearch, [kind]: event.target.value });
+                setResult(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                  event.preventDefault();
+                }
+              }}
+            />
+            {!nativeApi && (
+              <Button
+                variant="outline"
+                type="button"
+                disabled={!canConnect}
+                onClick={refreshModels}
+              >
+                <RefreshCw data-icon="inline-start" aria-hidden="true" />
+                {pending === "models" ? "拉取中…" : "拉取模型"}
+              </Button>
+            )}
+          </div>
           {kind === "text" && visibleTextOptions.length > 0 && (
             <div
               key={modelQuery}
@@ -710,9 +695,12 @@ function LlmProviderForm({
                     key={id}
                     type="button"
                     className="llm-model-option"
-                    aria-pressed={defaultModel === id}
+                    aria-pressed={testModel?.id === id}
                     title={id}
-                    onClick={() => edit({ defaultModel: id })}
+                    onClick={() => {
+                      onSelectModel(id);
+                      setResult(null);
+                    }}
                   >
                     <span className="llm-model-name">
                       <span>{id}</span>
@@ -735,6 +723,28 @@ function LlmProviderForm({
                 );
               })}
             </div>
+          )}
+          {kind === "text" && testModel?.maxOutputTokens !== undefined && (
+            <p
+              className="llm-hint"
+              title={`${testModel.maxOutputTokens.toLocaleString("zh-CN")} tokens`}
+            >
+              最大输出 {formatTokens(testModel.maxOutputTokens)} tokens
+            </p>
+          )}
+          {canAddText && (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-w-0 justify-start"
+              onClick={() => {
+                edit({ models: [...draft.models, { id: manualId }] });
+                onSelectModel(manualId);
+              }}
+            >
+              <Plus data-icon="inline-start" aria-hidden="true" />
+              添加模型 <span className="truncate">{manualId}</span>
+            </Button>
           )}
           {kind === "speech" && visibleSpeechOptions.length > 0 && (
             <ul
@@ -766,12 +776,17 @@ function LlmProviderForm({
               ))}
             </ul>
           )}
-          {(kind === "text" ? visibleTextOptions : visibleSpeechOptions)
-            .length === 0 && (
-            <p className="llm-hint" role="status">
-              {hasModels ? "没有匹配的模型" : "暂无可选模型"}
-            </p>
-          )}
+          {!canAddText &&
+            (kind === "text" ? visibleTextOptions : visibleSpeechOptions)
+              .length === 0 && (
+              <p className="llm-hint" role="status">
+                {hasModels || modelQuery
+                  ? "没有匹配的模型"
+                  : kind === "text"
+                    ? "拉取模型，或在搜索框输入模型 ID 添加。"
+                    : "暂无可选模型"}
+              </p>
+            )}
           {kind === "speech" && (
             <>
               {catalog.id === "openai" && (
@@ -818,12 +833,12 @@ function LlmProviderForm({
             <Button
               variant="outline"
               type="button"
-              disabled={!canConnect || !defaultModel}
+              disabled={!canConnect || !testModel}
               onClick={() =>
                 void run("test", async () => {
                   const { reply } = await testLlmProvider({
                     ...connection,
-                    model: defaultModel,
+                    model: testModel.id,
                   });
                   setResult({ ok: true, text: `连接成功。模型回复：${reply}` });
                 })

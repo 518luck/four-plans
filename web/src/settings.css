@@ -213,6 +213,10 @@
   color: #ef4444;
 }
 
+#settings-sec-llm-providers [role="tabpanel"][inert] {
+  display: none;
+}
+
 .llm-config-layout {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
@@ -247,12 +251,27 @@
   margin: 0;
 }
 
-.settings-section .llm-connection-fields label {
+.settings-section
+  :is(.llm-connection-fields, .llm-default-form, .mascot-persona-field)
+  label {
   display: grid;
   grid-template-columns: 7em minmax(0, 1fr);
   column-gap: clamp(8px, 1.5cqi, 16px);
-  max-width: none;
   text-align: left;
+}
+
+.settings-section .llm-connection-fields label {
+  max-width: none;
+}
+
+.llm-default-form fieldset {
+  min-width: 0;
+  max-width: 480px;
+}
+
+.llm-default-form .settings-reminder-actions,
+.llm-default-form .llm-hint {
+  margin: 0;
 }
 
 @container settings-content (min-width: 940px) {
@@ -418,6 +437,7 @@
 .llm-model-option {
   flex: 0 0 auto;
   justify-content: space-between;
+  height: auto;
   min-height: 34px;
   padding: 5px 8px;
   border-color: var(--border);
@@ -427,6 +447,7 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  white-space: normal;
   overflow-wrap: anywhere;
 }
 
@@ -509,28 +530,6 @@
   border-top: 1px solid var(--sidebar-edge);
 }
 
-.speech-provider-label {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 8px;
-}
-
-.model-kind-switch {
-  gap: 3px;
-  margin-bottom: 18px;
-}
-.model-kind-switch button {
-  padding: 6px 13px;
-  color: var(--muted);
-  font-size: 13px;
-}
-.model-kind-switch button[aria-pressed="true"] {
-  background: var(--surface);
-  color: var(--foreground);
-  box-shadow: 0 1px 3px var(--focus-shadow);
-}
 .speech-model-list {
   display: flex;
   flex-wrap: wrap;

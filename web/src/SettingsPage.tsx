@@ -21,7 +21,7 @@ import AccountProfilePanel from "./AccountProfilePanel";
 import ReminderSettingsPanel from "./ReminderSettingsPanel";
 import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmProvidersPanel from "./LlmProvidersPanel";
-import ChatSettingsPanel from "./ChatSettingsPanel";
+import ChatSettingsPanel, { DefaultModelPanel } from "./ChatSettingsPanel";
 import {
   isSidebarWidgetId,
   sidebarWidgetOptions,
@@ -93,6 +93,7 @@ export default function SettingsPage({
   onUnauthorized,
 }: Props) {
   const [providerKind, setProviderKind] = useState<"text" | "speech">("text");
+  const [showDefaultModel, setShowDefaultModel] = useState(false);
   const [activeSection, setActiveSection] =
     useState<SettingsSectionId>("profile");
   const { providers, setProviders, providerLoadError, reload } = mascotSettings;
@@ -100,15 +101,21 @@ export default function SettingsPage({
   useEffect(() => {
     if (!target) return;
     const frame = requestAnimationFrame(() => {
-      if (target.providerKind) setProviderKind(target.providerKind);
+      if (target.section === "llm-providers")
+        selectProviderTab(target.providerKind ?? "text");
       jumpTo(target.section);
       onSectionOpened();
     });
     return () => cancelAnimationFrame(frame);
   }, [target, onSectionOpened]);
 
-  function openProviders(kind: "text" | "speech") {
-    setProviderKind(kind);
+  function selectProviderTab(tab: "text" | "speech" | "default") {
+    setShowDefaultModel(tab === "default");
+    if (tab !== "default") setProviderKind(tab);
+  }
+
+  function openTextProviders() {
+    selectProviderTab("text");
     jumpTo("llm-providers");
   }
 
@@ -264,7 +271,8 @@ export default function SettingsPage({
             {providers !== null ? (
               <LlmProvidersPanel
                 kind={providerKind}
-                onKindChange={setProviderKind}
+                showDefaultModel={showDefaultModel}
+                onTabChange={selectProviderTab}
                 providers={providers}
                 onPickVoice={onPickVoice}
                 onChange={(next) => {
@@ -273,7 +281,13 @@ export default function SettingsPage({
                 }}
                 onNotify={onNotify}
                 onUnauthorized={onUnauthorized}
-              />
+              >
+                <DefaultModelPanel
+                  config={mascotSettings}
+                  onOpenProviders={openTextProviders}
+                  onNotify={onNotify}
+                />
+              </LlmProvidersPanel>
             ) : (
               <div className="settings-reminder-fallback" role="status">
                 <p>{providerLoadError || "正在读取模型供应商…"}</p>
@@ -294,10 +308,7 @@ export default function SettingsPage({
             <div className="settings-section-head">
               <h2 id="settings-chat-title">AI 聊天设置</h2>
             </div>
-            <ChatSettingsPanel
-              config={mascotSettings}
-              onOpenProviders={() => openProviders("text")}
-            />
+            <ChatSettingsPanel config={mascotSettings} />
           </section>
 
           <section
@@ -310,7 +321,7 @@ export default function SettingsPage({
             </div>
             <AiAdviceSettingsPanel
               providers={providers}
-              onOpenProviders={() => openProviders("text")}
+              onOpenProviders={openTextProviders}
               onNotify={onNotify}
               onChanged={onAdviceChanged}
               onUnauthorized={onUnauthorized}

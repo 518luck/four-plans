@@ -1,7 +1,35 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { LLM_PROVIDERS, providerIcon } from "../src/llmProviders.ts";
+import {
+  LLM_PROVIDERS,
+  getTestModelOptions,
+  providerIcon,
+} from "../src/llmProviders.ts";
+
+test("测试连通只使用可见的文本模型，清空搜索后恢复手选项", () => {
+  const models = [
+    { id: "voice", kind: "speech" },
+    { id: "flash", label: "快速" },
+    { id: "pro", label: "深度" },
+  ];
+  const options = (query) => getTestModelOptions(models, query, "pro");
+  assert.equal(getTestModelOptions(models, "").testModel.id, "flash");
+  assert.equal(options("PRO").testModel.id, "pro");
+  assert.equal(options(" 快速 ").testModel.id, "flash");
+  assert.equal(options("voice").testModel, undefined);
+  assert.equal(options("").testModel.id, "pro");
+  assert.equal(options("fl").manualId, "");
+});
+
+test("手动添加保留模型 ID 的大小写，排除已存在的模型、语音和非法 ID", () => {
+  const models = [{ id: "custom", kind: "speech" }];
+  const manual = getTestModelOptions(models, " Acme/Model-V2 ");
+  assert.equal(manual.testModel, undefined);
+  assert.equal(manual.manualId, "Acme/Model-V2");
+  for (const id of ["", "custom", "gpt-4o-mini-tts", "bad id", "x".repeat(257)])
+    assert.equal(getTestModelOptions(models, id).manualId, "");
+});
 
 test("文本与语音预设都有本地图标，同一主机的自定义路径沿用品牌图标", () => {
   const icons = readFileSync(

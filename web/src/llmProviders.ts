@@ -6,8 +6,42 @@ import {
 } from "../../shared/modelCatalog.mts";
 import type {
   LlmProviderConfig,
+  QuitAdviceModelOption,
   QuitAdviceProtocol,
 } from "../../shared/contracts";
+
+export function matchesModel(
+  { id, label }: QuitAdviceModelOption,
+  query: string,
+) {
+  return (
+    id.toLowerCase().includes(query) || !!label?.toLowerCase().includes(query)
+  );
+}
+
+export function getTestModelOptions(
+  models: QuitAdviceModelOption[],
+  search: string,
+  selectedId?: string,
+) {
+  const id = search.trim();
+  const query = id.toLowerCase();
+  const textOptions = models.filter((m) => modelKind(m) === "text");
+  const visibleTextOptions = textOptions.filter((m) => matchesModel(m, query));
+  const testModel =
+    visibleTextOptions.find((m) => m.id === selectedId) ??
+    visibleTextOptions[0];
+  const manualId =
+    !visibleTextOptions.length &&
+    id.length > 0 &&
+    id.length <= 256 &&
+    !/[\s\p{Cc}]/u.test(id) &&
+    modelKind({ id }) === "text" &&
+    !models.some((m) => m.id === id)
+      ? id
+      : "";
+  return { textOptions, visibleTextOptions, testModel, manualId };
+}
 
 export function isConfiguredProvider(provider: LlmProviderConfig): boolean {
   return Boolean(provider.baseUrl && provider.hasApiKey);

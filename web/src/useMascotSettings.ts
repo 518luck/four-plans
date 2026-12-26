@@ -18,6 +18,7 @@ import {
 
 type SaveField =
   | "chat"
+  | "defaultModel"
   | "personality"
   | "personalityCatalog"
   | "mascotRole"
