@@ -248,6 +248,14 @@
   gap: 12px;
 }
 
+.llm-provider-details {
+  height: 328px;
+  overflow-y: auto;
+  /* Leave room for focus rings. The advanced fields include bottom padding. */
+  margin: -4px;
+  padding: 4px 4px 0;
+}
+
 .llm-model-panel {
   gap: 8px;
 }
@@ -396,6 +404,12 @@
     grid-template-columns: minmax(0, 9fr) minmax(0, 10fr);
     gap: 12px 24px;
   }
+
+  .llm-provider-details {
+    /* Match the 424px provider picker plus the scroll area's margins. */
+    grid-row: span 2;
+    height: 432px;
+  }
 }
 
 .llm-api-key-input:not(:placeholder-shown) {
@@ -403,7 +417,6 @@
 }
 
 .llm-connection-fields .settings-reminder-actions {
-  grid-column: 1 / -1;
   justify-content: flex-end;
   flex-wrap: wrap;
   margin-top: 0;
