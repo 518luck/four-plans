@@ -1,4 +1,9 @@
-import { freezeMessage, MessageId } from "@deepseek-ai/dsh-llm";
+import {
+  freezeMessage,
+  MessageId,
+  type UserMessage,
+} from "@deepseek-ai/dsh-llm";
+import { fileKind } from "../../../shared/chatAttachments.mjs";
 import type { OpenSession } from "./host";
 import type { PendingFile } from "../chatAttachments";
 
@@ -9,12 +14,13 @@ export async function prepareTurn(
   prompt: string,
   controller: AbortController,
   discussionOnly: boolean,
+  queued?: UserMessage,
 ) {
   const { agent, session } = open;
   const { signal } = controller;
-  const original = files.some((file) => file.originalStream);
   let uploads: Awaited<ReturnType<OpenSession["prepare"]>> | undefined;
-  if (files.length) {
+  if (files.length && !queued) {
+    const original = files.some((file) => file.originalStream);
     try {
       uploads = await open.prepare(session, files, requestId, signal);
     } catch (error) {
@@ -38,6 +44,13 @@ export async function prepareTurn(
       },
       { global: true },
     );
+  // Only standalone images are sent directly. PDF pages stay available to tools.
+  const imageSlots = files.flatMap((file) =>
+    (file.images ?? []).map(() => fileKind(file.name) === "image"),
+  );
+  const userImages = (queued?.content ?? uploads?.content)
+    ?.filter((block) => block.type === "image")
+    .filter((_, index) => imageSlots[index]);
   return {
     agent,
     controller,
@@ -49,19 +62,22 @@ export async function prepareTurn(
         return;
       }
       agent.followup(
-        freezeMessage({
-          id: MessageId(requestId),
-          role: "user",
-          source: { kind: "user", ...(uploads && { rpcId: requestId }) },
-          content: [
-            { type: "text", text: prompt },
-            ...(uploads?.content ?? []),
-          ],
-        }),
+        queued ??
+          freezeMessage({
+            id: MessageId(requestId),
+            role: "user",
+            source: { kind: "user", ...(uploads && { rpcId: requestId }) },
+            content: [
+              { type: "text", text: prompt },
+              ...(uploads?.content ?? []),
+            ],
+          }),
       );
     },
-    userImages: uploads?.userImages,
-    commitOriginals: uploads?.commitOriginals,
+    userImages,
+    commitOriginals: files.some((file) => file.original)
+      ? () => open.commitOriginals(session.id, files)
+      : undefined,
     async finish() {
       uploads?.binding[Symbol.dispose]();
       try {

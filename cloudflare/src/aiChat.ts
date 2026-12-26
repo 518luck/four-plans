@@ -309,6 +309,7 @@ export async function sendAiChatMessage(
         sandbox?: Env["SKILL_SANDBOX"];
         reserveDaily?: (sessionId: string) => void;
         side?: boolean;
+        queuedFiles?: Promise<PendingFile[]>;
         onStart?: (
           session: AiChatSessionSummary,
           turn: {
@@ -329,7 +330,10 @@ export async function sendAiChatMessage(
 ): Promise<AiChatSendResponse> {
   const startedAt = performance.now();
   let firstTextMs: number | undefined;
-  const files = parseAttachments(body.attachments);
+  const files =
+    "queuedFiles" in source && source.queuedFiles
+      ? await source.queuedFiles
+      : parseAttachments(body.attachments);
   const content =
     files.length && !text(body.content, "").trim()
       ? "请阅读附件并根据其中的请求作答。"

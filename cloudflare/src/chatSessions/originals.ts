@@ -1,5 +1,6 @@
 import type { Context } from "@deepseek-ai/cordis";
 import type { FileAttachmentRef } from "@deepseek-ai/dsh-attachment";
+import { input } from "../auth";
 import { bad, HttpError } from "../domain";
 import {
   maxAttachments,
@@ -11,7 +12,7 @@ export const messageLimit = 64 * 1024 + 6 * maxAttachmentBytes + maxMediaLength;
 
 // A JSON manifest followed by Files in the same order. The original is never
 // base64-expanded. Keep the browser request open until all streams are admitted.
-export async function splitUpload(request: Request) {
+async function splitUpload(request: Request) {
   if (request.headers.get("Content-Type") !== "application/vnd.four-plans.chat")
     return { manifest: request };
   const [size, ...sizes] = (request.headers.get("X-Chat-Sizes") ?? "")
@@ -61,6 +62,29 @@ export async function splitUpload(request: Request) {
     },
   };
 }
+
+export async function chatUpload(request: Request, fields: string[] = []) {
+  const upload = await splitUpload(request);
+  const body = await input(
+    upload.manifest,
+    ["requestId", "content", "attachments", "reasoningEffort", ...fields],
+    messageLimit,
+  );
+  if (
+    upload.streams &&
+    (!Array.isArray(body.attachments) ||
+      body.attachments.length !== upload.streams.length)
+  )
+    bad("原始附件与清单不匹配");
+  return {
+    body,
+    signal: request.signal,
+    streams: upload.streams,
+    finish: upload.finish,
+  };
+}
+
+export type ChatUpload = Awaited<ReturnType<typeof chatUpload>>;
 
 export class Originals {
   constructor(private sql: SqlStorage) {

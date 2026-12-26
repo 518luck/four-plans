@@ -118,6 +118,7 @@ export async function createSessionHost(
         agent,
         session,
         prepare: uploads.prepare,
+        commitOriginals: uploads.commitOriginals,
         prompt(requestId: string, text: string, signal: AbortSignal) {
           return ctx.typertGateway.invoke({
             peer: ctx.connection.browserPeer,
@@ -147,7 +148,7 @@ export async function createSessionHost(
 
     return {
       ctx,
-      originals: uploads.originals,
+      uploads,
       openSession,
       setPinned,
       refreshProviders,
@@ -157,6 +158,7 @@ export async function createSessionHost(
           db.remove(SessionId(id));
           index.remove(id);
           uploads.originals.remove(id);
+          uploads.io.removeQueue(id);
           uploads.io.remove(id);
         });
         notifyRemoved(SessionId(id));

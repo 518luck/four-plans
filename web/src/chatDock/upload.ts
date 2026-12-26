@@ -18,7 +18,11 @@ type Carrier = {
   }): Promise<{ body: string; status: number }>;
 };
 
-export function originalUpload(input: ChatInput, host: UploadHost) {
+export function originalUpload<T = ChatRun>(
+  input: ChatInput,
+  host: UploadHost,
+  path = "/api/chat/runs",
+) {
   const files = input.attachments?.map((file) => originals.get(file));
   if (!files?.some(Boolean)) return;
   const manifest = new Blob([JSON.stringify(input)]);
@@ -29,7 +33,7 @@ export function originalUpload(input: ChatInput, host: UploadHost) {
   const sizes = [manifest.size, ...files.map((file) => file?.size ?? 0)].join(
     ",",
   );
-  return async (signal: AbortSignal): Promise<ChatRun> => {
+  return async (signal: AbortSignal): Promise<T> => {
     const ctx = await host.current;
     if (!ctx) throw new Error("文件上传服务尚未就绪");
     signal.throwIfAborted();
@@ -42,7 +46,7 @@ export function originalUpload(input: ChatInput, host: UploadHost) {
     let response;
     try {
       response = await carrier.post({
-        path: "/api/chat/runs",
+        path,
         body,
         headers: { "Content-Type": body.type, "X-Chat-Sizes": sizes },
         signal: AbortSignal.any([signal, idle.signal]),

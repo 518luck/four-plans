@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { AttachmentError } from "@deepseek-ai/dsh-attachment";
 import type { Config } from "@deepseek-ai/dsh-attachment-local";
+import type { UserMessage } from "@deepseek-ai/dsh-llm";
 import type { SessionEvent } from "@deepseek-ai/dsh-session";
 
 type StorageIO = NonNullable<Config["io"]>;
@@ -171,6 +172,19 @@ export class AttachmentObjects implements StorageIO {
     return result;
   }
 
+  removeQueue(session: string, item?: string) {
+    const prefix = "queued:" + session + ":";
+    if (item)
+      return this.storage.transactionSync(() => this.remove(prefix + item));
+    const queued = this.sql
+      .exec<{ session: string }>(
+        "SELECT DISTINCT session FROM dsh_attachment_refs WHERE session GLOB ?",
+        prefix + "*",
+      )
+      .toArray();
+    for (const row of queued) this.remove(row.session);
+  }
+
   remove(id: string) {
     const refs = this.sql
       .exec<{ owner: string }>(
@@ -205,8 +219,23 @@ export function linkAttachments(
   id: string,
   event: SessionEvent,
 ) {
-  if (event.type !== "user/message") return;
-  for (const block of event.data.content)
+  if (event.type === "agent/inbox/spliced") {
+    for (const message of event.data.inserted)
+      if ("queuedFor" in message && message.queuedFor === id)
+        link(sql, "queued:" + id + ":" + message.id, message);
+  }
+  if (event.type === "user/message") {
+    link(sql, id, event.data);
+    if ("queuedFor" in event.data)
+      sql.exec(
+        "DELETE FROM dsh_attachment_refs WHERE session=?",
+        "queued:" + id + ":" + event.data.id,
+      );
+  }
+}
+
+function link(sql: SqlStorage, id: string, message: UserMessage) {
+  for (const block of message.content)
     if (block.type === "image" || block.type === "file")
       sql.exec(
         "INSERT OR IGNORE INTO dsh_attachment_refs VALUES(?,?)",

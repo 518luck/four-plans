@@ -10,7 +10,7 @@
 
 - 看板、普通聊天和多云对话共用[消息输入框](../../web/src/ChatMessageInput.tsx)和[模型与思考强度选择器](../../web/src/ChatModelSelect.tsx)。[共用样式](../../web/src/styles.css)里的 `.chat-bar` 统一单行高度、圆角、内边距和阴影，[深色主题](../../web/src/frosted-workspace.css)也共用同一套背景和边框。各入口单独控制宽度。普通聊天和多云对话中，手动或自动换行后，正文占满整行，滚动条靠右，加号和发送等操作独占底栏。右上角可放大或收起编辑区，保留草稿和附件。清空或发送后恢复单行布局。
 - 「＋」提供[图片和文件](#图片和文件)和中英文[听写](../../web/src/useChatDictation.ts)。回车发送，Shift + 回车换行，输入法选词时不发送。
-- 普通主聊天受理后可继续输入文字。空草稿显示停止按钮，有文字时按回车或点「加入队列」。[待发列表](../../web/src/ChatQueue.tsx)在输入栏上方显示顺序，支持编辑、移除和暂停后继续发送。附件仍在空闲时发送。多云和侧聊保持原有发送方式。
+- 普通主聊天受理后可继续输入文字、选择或拖入文件、粘贴图片和长文本。空草稿显示停止按钮，有文字或附件时按回车或点「加入队列」。[待发列表](../../web/src/ChatQueue.tsx)在输入栏上方显示顺序和文件名，支持编辑文字、移除整条消息和暂停后继续发送。多云和侧聊保持原有发送方式。
 - 普通聊天和多云对话的[消息滚动区](../../web/src/components/ui/message-scroller.tsx)占满聊天面板宽度，滚动条贴着面板右边缘。[聊天布局](../../web/src/ai-chat.css)单独限制消息列和输入栏的宽度。
 - [新聊天布局](../../web/src/ai-chat.css)仅在 `.ai-chat-stage.is-empty` 下按窗口宽度缩放输入栏，窄屏保留工作区两侧留白。首次发送时，[聊天页](../../web/src/AiChatPage.tsx)记下输入框的位置和尺寸，在消息出现时将它平滑移到底部并调整到与消息列等宽。后续发送、打开历史对话或开启「减少动态效果」时跳过动画。
 - 看板保留窄版布局、文字发送按钮和右侧双箭头。双箭头按钮不随多行草稿拉高。收起时，输入栏从左侧缩短，右端按钮直接移到工作区内容右缘，成为 52 × 52px 的气泡。窄屏上按钮已靠右时原地收起。收起会结束听写并保留草稿和附件，展开时焦点回到输入框。
@@ -404,9 +404,10 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 **普通聊天的排队追问**
 
-- [队列接口](../../cloudflare/src/chatSessions/queue.ts)使用 DSH 的 `inbox.nextTurn` 作为唯一待发记录。`GET /api/chat/runs/queue/:session` 读取活动收件箱或持久化投影，`POST` 用请求 ID 追加文字和可选的思考强度。对 `/:id` 使用 `POST` 编辑、`DELETE` 移除。普通发送接口维持同会话互斥。
+- [队列接口](../../cloudflare/src/chatSessions/queue.ts)使用 DSH 的 `inbox.nextTurn` 作为唯一待发记录。`GET /api/chat/runs/queue/:session` 读取活动收件箱或持久化投影，`POST` 用请求 ID 追加文字、附件和可选的思考强度。允许只发附件。对 `/:id` 使用 `POST` 只替换文字块，`DELETE` 移除整条消息。普通发送接口维持同会话互斥。
+- 排队复用[普通上传](#dsh-附件和上传)的清单、原件流和大小限制。DSH 在同一条待发消息内保存文件和图片引用，四格计划按附件记录路径、页数等清单信息和是否有原件。队列列表只返回 ID、正文和文件名。当前轮结束时等已开始的队列写入完成再关闭会话。领取消息后按引用读取提取文本和图片，原件复用上传时的引用。待发项的引用在 `user/message` 写入时转交会话，移除待发项或删除会话时释放。
 - [AgentLoop 补丁](../../patches/@deepseek-ai__dsh-agent-loop@0.3.0-rc.4.patch)仅对 [ChatRuns 所持的 Agent](../../cloudflare/src/chatSessions/agents.ts) 开启 `singleTurn`。每次 `followup` 领取队首一条，停止和释放实例时保留待发项。当前回复提交到 D1、释放写入句柄后，ChatRuns 用最新会话历史和设置启动下一轮，每轮独立记账。`done.next` 带回新任务回执，网页沿用任务恢复和流订阅，保留正在输入的草稿。
-- 停止或失败后保留剩余队列，`POST /api/chat/runs/queue/:session/resume` 从队首继续。验证时在一轮生成中连续追问、编辑和删除，刷新后确认队列仍在，检查无人订阅时的逐轮回复、停止后的继续发送和切换会话时的隔离。
+- 停止或失败后保留剩余队列，`POST /api/chat/runs/queue/:session/resume` 从队首继续。验证时在一轮生成中连续追问、编辑和删除，刷新后确认队列仍在。覆盖上传中上一轮完成、停止后重启并继续发送图文、原件下载、共用附件移除、无人订阅时的逐轮回复和切换会话时的隔离。
 
 页面隐藏时[侧栏轮询](../../web/src/useChatRuns.ts)暂停。当前[本地 workerd 的清理逻辑](https://github.com/cloudflare/workerd/blob/v1.20261001.1/src/workerd/server/server.c%2B%2B#L1506-L1535)可能回收超过 70 秒没有客户端访问的对象，即使生成仍在进行。[本地配置](../../cloudflare/wrangler.jsonc)启用 `LOCAL_CHAT_KEEPALIVE`，同一对象的任务共用一个 [Alarm](https://developers.cloudflare.com/durable-objects/api/alarms/)。首个任务受理时安排，仍有任务时每 45 秒续约，最后一个任务结束时撤销。Alarm 不发起模型或工具调用。生产环境关闭该选项，沿用 `waitUntil`。
 

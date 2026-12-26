@@ -670,8 +670,7 @@ export default function AiChatPage({
   const hasInput = !!draft.trim() || files.length > 0;
   const canSend = Boolean(selected && !busy && !dictation.listening);
   const queueDisabled = queue.saving || saving || stopping || !!chatLoadingId;
-  const canQueue =
-    queueMode && !queueDisabled && !dictation.listening && !files.length;
+  const canQueue = queueMode && !queueDisabled && !dictation.listening;
   const sendLabel = queueMode ? "加入队列" : "发送消息";
   const modelLoadError =
     config.providerLoadError || (!explicitBinding && config.settingsLoadError);
@@ -1048,10 +1047,17 @@ export default function AiChatPage({
       setError("消息需为 1–4000 字");
       return;
     }
+    const message = {
+      requestId:
+        retry?.recovery?.kind === "confirm" ? retry.id : newRequestId(),
+      content,
+      attachments: attachments.length ? attachments : undefined,
+      reasoningEffort: effortOverride,
+    };
     if (enqueue) {
       setError("");
-      if (await queue.add(content, effortOverride)) {
-        patchConversation({ draft: "", notice: "" }, "chat");
+      if (await queue.add(message, uploadHost)) {
+        patchConversation({ draft: "", files: [], notice: "" }, "chat");
         textarea.current?.focus({ preventScroll: true });
       }
       return;
@@ -1059,14 +1065,10 @@ export default function AiChatPage({
     await deliver({
       sessionId: space === "chat" ? session?.id : undefined,
       space,
-      requestId:
-        retry?.recovery?.kind === "confirm" ? retry.id : newRequestId(),
-      content,
-      attachments: attachments.length ? attachments : undefined,
       persona: space === "chat" && !session ? draftPersona : undefined,
       includeContext,
       ...selected,
-      reasoningEffort: effortOverride,
+      ...message,
     });
   }
 
@@ -2319,11 +2321,6 @@ export default function AiChatPage({
                 连接中断，正在重新连接
               </p>
             )}
-            {queueMode && files.length > 0 && (
-              <p className="ai-chat-notice" role="status">
-                附件已保留，等回复和排队消息处理完后再发送。
-              </p>
-            )}
             {pluginSession && (
               <ChatQueue
                 key={pluginSession}
@@ -2349,7 +2346,7 @@ export default function AiChatPage({
                 readOnly={Boolean(
                   (pending && !queueMode) || loadingId || queue.saving,
                 )}
-                disabled={busy || queueMode}
+                disabled={queueMode ? queueDisabled : busy}
                 expandable
                 label="聊天消息"
                 placeholder={
@@ -2364,7 +2361,7 @@ export default function AiChatPage({
                   setError("");
                 }}
                 dictation={dictation}
-                menu={chatOptions}
+                menu={!queueMode && chatOptions}
               >
                 {selected &&
                   !loadingId &&
@@ -2372,7 +2369,7 @@ export default function AiChatPage({
                     <ChatContextMeter messages={messages} models={models} />
                   )}
                 <ChatModelSelect {...modelPicker} />
-                {pending && !(queueMode && hasInput && !files.length) ? (
+                {pending && !dictation.listening && !(queueMode && hasInput) ? (
                   <Button
                     variant="default"
                     size="icon"
@@ -2422,7 +2419,13 @@ export default function AiChatPage({
                     title={sendLabel}
                     disabled={queueMode ? !canQueue : !canSend}
                   >
-                    {queueMode ? <ListPlus /> : <ArrowUp />}
+                    {queue.saving ? (
+                      <Spinner />
+                    ) : queueMode ? (
+                      <ListPlus />
+                    ) : (
+                      <ArrowUp />
+                    )}
                   </Button>
                 )}
               </ChatMessageInput>

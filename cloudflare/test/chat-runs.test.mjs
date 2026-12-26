@@ -584,26 +584,22 @@ async function recorded(t, options = {}) {
       getDurableObjectUniqueKey("ChatRuns", ""),
       id + ".sqlite",
     );
-    function rows(table, sessionId) {
+    function query(sql, ...args) {
       const store = new DatabaseSync(file, { readOnly: true });
       try {
-        return store
-          .prepare(
-            "SELECT * FROM " +
-              table +
-              " WHERE id=?" +
-              (table === "dsh_events" ? " ORDER BY seq" : ""),
-          )
-          .all(sessionId);
+        return store.prepare(sql).all(...args);
       } finally {
         store.close();
       }
     }
     return {
       ...setupResult,
+      query,
       events: (sid) =>
-        rows("dsh_events", sid).map((row) => JSON.parse(row.body)),
-      sessions: (sid) => rows("dsh_sessions", sid),
+        query("SELECT body FROM dsh_events WHERE id=? ORDER BY seq", sid).map(
+          (row) => JSON.parse(row.body),
+        ),
+      sessions: (sid) => query("SELECT * FROM dsh_sessions WHERE id=?", sid),
     };
   } finally {
     t.after(() => rm(dir, { recursive: true, force: true }));
@@ -955,20 +951,21 @@ test("DSH SessionQuery 在 Worker 内检索生成中和已完成的消息", asyn
   assert.equal(calls(), 1);
 });
 
+const pngData =
+  "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAPklEQVR4AQEzAMz/AFBGZIBQRmSAUEZkgFBGZIAAUEZkgFBGZIBQRmSAUEZkgABQRmSAUEZkgFBGZIBQRmSAwAIRuY3rFgoAAAAASUVORK5CYII=";
+const attachments = [
+  { name: "note.txt", text: "测试附件" },
+  {
+    name: "picture.png",
+    text: "",
+    images: [{ mimeType: "image/png", data: pngData }],
+  },
+];
+
 test("DSH 附件在 Worker 中经原生循环记录，重载后可读取文件和图片变体", async (t) => {
   const { f, calls, events, release } = await recorded(t, {
     queryWorker: true,
   });
-  const data =
-    "iVBORw0KGgoAAAANSUhEUgAAAAQAAAADCAYAAAC09K7GAAAAPklEQVR4AQEzAMz/AFBGZIBQRmSAUEZkgFBGZIAAUEZkgFBGZIBQRmSAUEZkgABQRmSAUEZkgFBGZIBQRmSAwAIRuY3rFgoAAAAASUVORK5CYII=";
-  const attachments = [
-    { name: "note.txt", text: "测试附件" },
-    {
-      name: "picture.png",
-      text: "",
-      images: [{ mimeType: "image/png", data }],
-    },
-  ];
   const { session } = await json(f, "POST", runs, { ...start(a), attachments });
   release();
   await frames(f, a);
@@ -979,7 +976,7 @@ test("DSH 附件在 Worker 中经原生循环记录，重载后可读取文件�
     ["text", "file", "image"],
   );
   assert.equal(message.source.rpcId, a);
-  assert.ok(!JSON.stringify(log).includes(data));
+  assert.ok(!JSON.stringify(log).includes(pngData));
   async function read() {
     const ns = await f.mf.getDurableObjectNamespace("CHAT_RUNS");
     const stub = ns.get(ns.idFromName("user:1"));
@@ -997,6 +994,147 @@ test("DSH 附件在 Worker 中经原生循环记录，重载后可读取文件�
     (await f.send("DELETE", sessions + "/" + session.id)).status,
     204,
   );
+});
+
+test(
+  "回复在原件上传中完成时，DSH 等文件入队后自动发送一次",
+  { timeout: 15000 },
+  async (t) => {
+    const { f, release, calls, query } = await recorded(t);
+    const { session } = await json(f, "POST", runs, start(a));
+    await prefix(f, a);
+    const queue = runs + "/queue/" + session.id;
+    const meta = Buffer.from(
+      JSON.stringify({
+        requestId: b,
+        content: "",
+        attachments: [attachments[0]],
+      }),
+    );
+    const ns = await f.mf.getDurableObjectNamespace("CHAT_RUNS");
+    const stub = ns.get(ns.idFromName("user:1"));
+    let stream;
+    const uploading = stub.fetch("https://local.test" + queue, {
+      method: "POST",
+      duplex: "half",
+      headers: {
+        "Content-Type": "application/vnd.four-plans.chat",
+        "X-Chat-Sizes": meta.length + ",2",
+      },
+      body: new ReadableStream({
+        start(c) {
+          stream = c;
+          c.enqueue(Buffer.concat([meta, Buffer.from("a")]));
+        },
+      }),
+    });
+    try {
+      await t.waitFor(
+        () =>
+          assert.ok(
+            query("SELECT 1 FROM dsh_chunks WHERE key GLOB 'pending:*'").length,
+          ),
+        { timeout: 5000 },
+      );
+      release();
+      await t.waitFor(
+        async () =>
+          assert.equal(
+            (await json(f, "GET", runs + "/" + a)).state,
+            "complete",
+          ),
+        { timeout: 5000 },
+      );
+    } finally {
+      stream.enqueue(Buffer.from("b"));
+      stream.close();
+    }
+    const response = await uploading;
+    assert.equal(response.status, 200, await response.clone().text());
+    await frames(f, a);
+    await frames(f, b);
+    assert.equal(calls(), 2);
+    const history = await json(f, "GET", sessions + "/" + session.id);
+    assert.equal(
+      history.messages[2].content,
+      "请阅读附件并根据其中的请求作答。",
+    );
+    assert.equal(history.messages[2].attachments[0].name, attachments[0].name);
+    assert.deepEqual(
+      query("SELECT DISTINCT session FROM dsh_attachment_refs").map(
+        (r) => r.session,
+      ),
+      [session.id],
+    );
+  },
+);
+
+test("DSH 仅附件入队，停止重启后编辑文字再继续，保留图片、提取正文和原件", async (t) => {
+  const { f, events, release, query } = await recorded(t);
+  const { session } = await json(f, "POST", runs, start(a));
+  await prefix(f, a);
+  const queue = runs + "/queue/" + session.id;
+  const meta = new TextEncoder().encode(
+    JSON.stringify({ requestId: b, content: "", attachments }),
+  );
+  const raw = new TextEncoder().encode("原始文件\r\n");
+  const response = await f.send(
+    "POST",
+    queue,
+    new Uint8Array([...meta, ...raw]),
+    {
+      "Content-Type": "application/vnd.four-plans.chat",
+      "X-Chat-Sizes": [meta.length, raw.length, 0].join(","),
+    },
+  );
+  assert.equal(response.status, 200, await response.clone().text());
+  const fileNames = attachments.map((file) => file.name);
+  assert.deepEqual((await response.json())[0].fileNames, fileNames);
+  const pending = events(session.id)
+    .filter((e) => e.type === "agent/inbox/spliced")
+    .flatMap((e) => e.data.inserted)
+    .find((m) => m.id === b);
+  assert.ok(pending.content.some((block) => block.type === "file"));
+  assert.ok(pending.content.some((block) => block.type === "image"));
+  assert.doesNotMatch(JSON.stringify(pending), /测试附件|原始文件|iVBORw0KGgo/);
+  assert.equal((await f.send("DELETE", runs + "/" + a)).status, 204);
+  release();
+  await frames(f, a);
+  await f.now("2026-10-13T01:02:00Z");
+  const extra = "c".repeat(32);
+  await json(f, "POST", queue, {
+    requestId: extra,
+    content: "移除我",
+    attachments: [attachments[0], { name: "临时.txt", text: "临时" }],
+  });
+  assert.deepEqual(await json(f, "DELETE", queue + "/" + extra), [
+    { id: b, content: "", fileNames },
+  ]);
+  assert.deepEqual(
+    query("SELECT 1 FROM dsh_file_names WHERE name='临时.txt'"),
+    [],
+  );
+  const content = "对照图片和文件";
+  assert.deepEqual(await json(f, "POST", queue + "/" + b, { content }), [
+    { id: b, content, fileNames },
+  ]);
+  assert.equal((await json(f, "POST", queue + "/resume")).id, b);
+  await frames(f, b);
+  const base = sessions + "/" + session.id;
+  const [question] = (await json(f, "GET", base)).messages;
+  assert.equal(question.content, content);
+  const [note, picture] = fileNames.map((name) =>
+    question.attachments.find((file) => file.name === name),
+  );
+  const files = base + "/attachments/";
+  assert.deepEqual(await json(f, "GET", files + note.path), attachments[0]);
+  const page = await f.send("GET", files + picture.path + "/pages/1");
+  assert.equal(
+    Buffer.from(await page.arrayBuffer()).toString("base64"),
+    pngData,
+  );
+  const original = await f.send("GET", base + "/originals/" + note.path);
+  assert.deepEqual(new Uint8Array(await original.arrayBuffer()), raw);
 });
 
 async function inspectAgent(f, id, method = "GET", selections) {

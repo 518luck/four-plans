@@ -1,3 +1,7 @@
+import type {
+  FileAttachmentRef,
+  ImageMediaType,
+} from "@deepseek-ai/dsh-attachment";
 import {
   attachmentError,
   maxAttachments,
@@ -9,8 +13,14 @@ import { randomToken } from "./auth";
 import { bad, HttpError, text } from "./domain";
 
 type DB = Pick<D1Database, "prepare">;
-export type PendingFile = ChatAttachment &
-  ChatFile & { originalStream?: AsyncIterable<Uint8Array> };
+// The browser submits PNG/JPEG. DSH can normalize a stored image to WebP.
+type StoredImage = { data: string; mimeType: ImageMediaType };
+export type PendingFile = ChatAttachment & {
+  text: string;
+  images?: StoredImage[];
+  originalStream?: AsyncIterable<Uint8Array>;
+  original?: FileAttachmentRef;
+};
 
 function validImage({ data, mimeType }: ChatImage) {
   try {
@@ -132,7 +142,7 @@ export async function readImage(
     JOIN ai_chat_attachment_images img ON img.path=file.path ${matchFile} AND img.page=?`,
     )
     .bind(sessionId, path, page)
-    .first<ChatImage>();
+    .first<StoredImage>();
   if (!image)
     throw new HttpError(404, "当前会话中没有该图片或页码", "not_found");
   return image;

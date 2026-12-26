@@ -9,10 +9,14 @@ import { prepareTurn, type ChatTurn } from "./chatSessions/turn";
 import { createSessionHost } from "./chatSessions/host";
 import {
   queueItems,
+  queuedFiles,
   queuedInput,
   readQueue,
-  updateQueue,
+  appendQueue,
+  editQueue,
+  type InboxItem,
 } from "./chatSessions/queue";
+import type { Agent } from "@deepseek-ai/dsh-agent";
 import { SessionId } from "@deepseek-ai/dsh-session";
 import {
   cancelAiChatSend,
@@ -23,7 +27,7 @@ import {
 import { input, cookieToken } from "./auth";
 import { apiError, type Env } from "./http";
 import { bad, HttpError } from "./domain";
-import { splitUpload, messageLimit } from "./chatSessions/originals";
+import { chatUpload, type ChatUpload } from "./chatSessions/originals";
 import {
   replyThinking,
   replyToolCalls,
@@ -42,6 +46,7 @@ const missing = () => new HttpError(404, "生成任务不存在", "not_found");
 // and registering a listener are synchronous, so no event can fall in between.
 class LiveReply {
   events: Uint8Array[] = [];
+  queueWrites = new Set<Promise<unknown>>();
   listeners = new Set<ReadableStreamDefaultController<Uint8Array>>();
   records = new Map<string, TraceRecord>();
   text = "";
@@ -302,38 +307,23 @@ export class ChatRuns {
   }
 
   private async start(request: Request) {
-    const upload = await splitUpload(request);
-    const body = await input(
-      upload.manifest,
-      [
-        "requestId",
-        "sessionId",
-        "space",
-        "content",
-        "persona",
-        "attachments",
-        "providerId",
-        "model",
-        "includeContext",
-        "reasoningEffort",
-      ],
-      messageLimit,
-    );
-    if (
-      upload.streams &&
-      (!Array.isArray(body.attachments) ||
-        body.attachments.length !== upload.streams.length)
-    )
-      bad("原始附件与清单不匹配");
-    return this.launch(body, cookieToken(request), upload);
+    const upload = await chatUpload(request, [
+      "sessionId",
+      "space",
+      "persona",
+      "providerId",
+      "model",
+      "includeContext",
+    ]);
+    return this.launch(upload.body, cookieToken(request), upload);
   }
 
   private async launch(
-    body: Record<string, unknown>,
+    body: Record<string, unknown> & { queued?: InboxItem },
     sessionToken: string,
-    upload?: Awaited<ReturnType<typeof splitUpload>>,
+    upload?: ChatUpload,
   ): Promise<ChatRun> {
-    const id = body.requestId;
+    const { requestId: id, queued } = body;
     if (
       typeof id !== "string" ||
       !/^[a-f0-9]{32}$/.test(id) ||
@@ -388,6 +378,9 @@ export class ChatRuns {
         database: this.env.DB,
         sessionToken,
         sandbox: this.env.SKILL_SANDBOX,
+        queuedFiles: queued?.queuedFiles
+          ? this.sessions().then(({ ctx }) => queuedFiles(ctx, queued))
+          : undefined,
         side: !!sessionId && this.branches.child(sessionId),
         onStart: async (
           session,
@@ -400,12 +393,7 @@ export class ChatRuns {
             state: "running",
             unread: false,
           };
-          live = new LiveReply(
-            controller,
-            info,
-            content,
-            Array.isArray(body.attachments) && !!body.attachments.length,
-          );
+          live = new LiveReply(controller, info, content, !!files.length);
           this.live.set(id, live);
           if (this.env.LOCAL_CHAT_KEEPALIVE && this.live.size === 1)
             this.ctx.waitUntil(this.alarm());
@@ -430,12 +418,13 @@ export class ChatRuns {
               prompt,
               controller,
               discussionOnly,
+              queued,
             );
-            if (upload?.streams) await upload.finish();
+            if (upload?.finish) await upload.finish();
             accept({ ...info });
             return turn;
           } catch (error) {
-            if (upload?.streams) throw error;
+            if (upload?.streams || queued) throw error;
             accept({ ...info });
             if (error instanceof HttpError) throw error;
             // Admission has not dispatched a model. Run a transient Agent if the log is unavailable.
@@ -453,6 +442,8 @@ export class ChatRuns {
           live.info.state = "complete";
           live.info.session = result.session;
           this.save(live.info, {});
+          // FileUploads receipts belong to this exact Session until inbox admission.
+          await Promise.allSettled(live.queueWrites);
           const head = turn?.agent.inbox.nextTurn[0];
           const queued = head && queuedInput(head, result.session.id);
           await turn?.finish();
@@ -472,9 +463,10 @@ export class ChatRuns {
         },
         async (cause) => {
           const error = apiError(cause);
-          if (upload?.streams) reject(error);
+          if (upload?.streams || queued) reject(error);
           if (!live) return reject(error);
           live.info.state = error.status === 499 ? "interrupted" : "failed";
+          await Promise.allSettled(live.queueWrites);
           await turn?.finish();
           this.save(live.info, { ...live.partial(), error: error.message });
           live.publish({
@@ -508,13 +500,6 @@ export class ChatRuns {
     const list = method === "GET" && !item;
     if (!list && method !== "POST" && !(method === "DELETE" && item))
       throw missing();
-    const body =
-      method === "POST" && !resume
-        ? await input(
-            request,
-            item ? ["content"] : ["requestId", "content", "reasoningEffort"],
-          )
-        : null;
     const row = this.latestRun(session);
     if (!row && list) return [];
     if (!row) throw missing();
@@ -532,13 +517,37 @@ export class ChatRuns {
     }
     if (item === latest.id)
       throw new HttpError(409, "消息已不在队列中", "queue_changed");
-    if (typeof body?.requestId === "string" && this.row(body.requestId))
-      throw new HttpError(409, "此请求已受理", "run_active");
-    const agent = host.ctx.agents.get(SessionId(session));
-    if (latest.state === "running" && agent) {
-      const items = updateQueue(agent, item, body);
+    const update = async (agent: Agent) => {
+      if (item) {
+        const body =
+          method === "POST" ? await input(request, ["content"]) : null;
+        editQueue(agent, item, body);
+      } else {
+        const upload = await chatUpload(request);
+        const id = upload.body.requestId;
+        if (typeof id === "string" && this.row(id))
+          throw new HttpError(409, "此请求已受理", "run_active");
+        await appendQueue(host, agent, upload);
+      }
       await host.ctx.sessions.flush(agent.session);
-      return items.filter((m) => m.id !== latest.id);
+      if (item && method === "DELETE") {
+        host.ctx.fileUploads.retirePrompt(agent, item);
+        host.uploads.io.removeQueue(session, item);
+      }
+      return queueItems(agent.inbox.nextTurn, session).filter(
+        (m) => m.id !== latest.id,
+      );
+    };
+    const agent = host.ctx.agents.get(SessionId(session));
+    const live = this.live.get(latest.id);
+    if (live?.info.state === "running" && agent) {
+      const write = update(agent);
+      live.queueWrites.add(write);
+      try {
+        return await write;
+      } finally {
+        live.queueWrites.delete(write);
+      }
     }
     // An idle queue is parked after a stop or error. Only "resume" can wake it.
     this.reserve(undefined, session);
@@ -551,7 +560,7 @@ export class ChatRuns {
             "当前回复已结束，请直接发送",
             "queue_changed",
           );
-        return updateQueue(open.agent, item, body);
+        return await update(open.agent);
       } finally {
         await open.close();
       }
@@ -632,13 +641,13 @@ export class ChatRuns {
       if (original && method === "GET") {
         const host = await this.sessions();
         return original[2]
-          ? await host.originals.download(
+          ? await host.uploads.originals.download(
               host.ctx,
               db,
               original[1],
               original[2],
             )
-          : Response.json(host.originals.list(original[1]));
+          : Response.json(host.uploads.originals.list(original[1]));
       }
       if (method === "PATCH" && path.startsWith("sessions/")) {
         const { pinned } = await input(request, ["pinned"]);

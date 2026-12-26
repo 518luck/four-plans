@@ -6,7 +6,11 @@ import type {
 
 export type ChatRunState = "running" | "complete" | "failed" | "interrupted";
 
-export type QueuedChatMessage = { id: string; content: string };
+export type QueuedChatMessage = {
+  id: string;
+  content: string;
+  fileNames?: string[];
+};
 
 export type ChatRun = {
   id: string;

@@ -1,10 +1,10 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
-import { Check, ListOrdered, Pencil, Play, X } from "lucide-react";
+import { Check, ListOrdered, Paperclip, Pencil, Play, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import type { ChatRun, QueuedChatMessage } from "../../shared/chatRuns";
-import type { ReasoningEffort } from "../../shared/contracts";
-import { chatQueue, newRequestId } from "./chatRuns";
+import type { UploadHost } from "./chatDock/upload";
+import { chatQueue, type QueueInput } from "./chatRuns";
 import { ApiError } from "./api";
 
 export function useChatQueue(
@@ -73,10 +73,8 @@ export function useChatQueue(
   return {
     items: queue && queue.session === sessionId ? queue.items : [],
     saving,
-    add: (content: string, reasoningEffort?: ReasoningEffort) =>
-      save((api) =>
-        api.add({ requestId: newRequestId(), content, reasoningEffort }),
-      ),
+    add: (input: QueueInput, host: UploadHost) =>
+      save((api) => api.add(input, host)),
     edit: (message: QueuedChatMessage) => save((api) => api.edit(message)),
     remove: (id: string) => save((api) => api.remove(id)),
     resume: () => save((api) => api.resume()),
@@ -121,10 +119,12 @@ export function ChatQueue({
       <ol className="max-h-[min(24dvh,10rem)] overflow-y-auto overscroll-contain">
         {queue.items.map((item, index) => {
           const editing = edit && edit.id === item.id;
+          const names = item.fileNames?.join("、");
+          const empty = !names && !edit?.content.trim();
           const saveLabel = editing ? "保存修改" : "编辑待发消息";
           const removeLabel = editing ? "取消编辑" : "移除待发消息";
           async function saveEdit() {
-            if (!edit || disabled || !edit.content.trim()) return;
+            if (!edit || disabled || empty) return;
             if (await queue.edit({ ...edit, content: edit.content.trim() }))
               setEdit(undefined);
           }
@@ -133,38 +133,52 @@ export function ChatQueue({
               <span className="w-5 shrink-0 text-center text-xs tabular-nums text-muted-foreground">
                 {index + 1}
               </span>
-              {editing ? (
-                <Textarea
-                  autoFocus
-                  aria-label="待发消息"
-                  className="my-1 max-h-24 min-h-8 flex-1 bg-card py-1"
-                  rows={1}
-                  value={edit.content}
-                  readOnly={disabled}
-                  onChange={(event) =>
-                    setEdit({ ...item, content: event.target.value })
-                  }
-                  onKeyDown={(event) => {
-                    if (event.nativeEvent.isComposing || event.keyCode === 229)
-                      return;
-                    if (event.key === "Escape") setEdit(undefined);
-                    if (event.key === "Enter" && !event.shiftKey) {
-                      event.preventDefault();
-                      void saveEdit();
+              <div className="min-w-0 flex-1">
+                {editing ? (
+                  <Textarea
+                    autoFocus
+                    aria-label="待发消息"
+                    className="my-1 max-h-24 min-h-8 bg-card py-1"
+                    rows={1}
+                    value={edit.content}
+                    readOnly={disabled}
+                    onChange={(event) =>
+                      setEdit({ ...item, content: event.target.value })
                     }
-                  }}
-                />
-              ) : (
-                <span className="flex-1 truncate" title={item.content}>
-                  {item.content}
-                </span>
-              )}
+                    onKeyDown={(event) => {
+                      if (
+                        event.nativeEvent.isComposing ||
+                        event.keyCode === 229
+                      )
+                        return;
+                      if (event.key === "Escape") setEdit(undefined);
+                      if (event.key === "Enter" && !event.shiftKey) {
+                        event.preventDefault();
+                        void saveEdit();
+                      }
+                    }}
+                  />
+                ) : (
+                  <span className="block truncate" title={item.content}>
+                    {item.content}
+                  </span>
+                )}
+                {names && (
+                  <span
+                    className="flex items-center gap-1 text-xs text-muted-foreground"
+                    title={names}
+                  >
+                    <Paperclip className="size-3 shrink-0" />
+                    <span className="truncate">{names}</span>
+                  </span>
+                )}
+              </div>
               <Button
                 size="icon-sm"
                 variant="ghost"
                 aria-label={saveLabel}
                 title={saveLabel}
-                disabled={disabled || (editing && !edit.content.trim())}
+                disabled={disabled || (editing && empty)}
                 onClick={() => (editing ? void saveEdit() : setEdit(item))}
               >
                 {editing ? <Check /> : <Pencil />}

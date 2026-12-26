@@ -8,6 +8,7 @@ import type {
 } from "../../shared/chatRuns";
 import type { TraceFrame } from "../../shared/trajectory";
 import { ApiError, getAiChatSession, request, readChatEvents } from "./api.ts";
+import { originalUpload, type UploadHost } from "./chatDock/upload.ts";
 
 // A successful turn supersedes all older pending proposals in the same D1 batch.
 export function appendChatTurn(
@@ -28,6 +29,10 @@ export function appendChatTurn(
 
 const base = "/api/chat/runs";
 export type ChatInput = AiChatSendInput & { requestId: string };
+export type QueueInput = Pick<
+  ChatInput,
+  "requestId" | "content" | "reasoningEffort" | "attachments"
+>;
 export function newRequestId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),
@@ -37,13 +42,16 @@ export function chatQueue(session: string) {
   const path = base + "/queue/" + session;
   return {
     list: () => request<QueuedChatMessage[]>(path),
-    add: (
-      input: Pick<ChatInput, "requestId" | "content" | "reasoningEffort">,
-    ) =>
-      request<QueuedChatMessage[]>(path, {
-        method: "POST",
-        body: JSON.stringify(input),
-      }),
+    add: (input: QueueInput, host: UploadHost) =>
+      submitMessage<QueuedChatMessage[]>(
+        path,
+        input,
+        new AbortController().signal,
+        originalUpload<QueuedChatMessage[]>(input, host, path),
+        (items) =>
+          Array.isArray(items) &&
+          items.some((item) => item?.id === input.requestId),
+      ),
     edit: ({ id, content }: QueuedChatMessage) =>
       request<QueuedChatMessage[]>(path + "/" + id, {
         method: "POST",
@@ -108,26 +116,41 @@ export function admissionUncertain(error: unknown) {
   );
 }
 
-export async function startRun(
+export function startRun(
   input: ChatInput,
   signal: AbortSignal,
   upload?: (signal: AbortSignal) => Promise<ChatRun>,
 ) {
+  return submitMessage<ChatRun>(
+    base,
+    input,
+    signal,
+    upload,
+    (job) =>
+      job?.id === input.requestId &&
+      typeof job.session?.id === "string" &&
+      /^[a-f0-9]{24}$/.test(job.session.id) &&
+      (!input.sessionId || job.session.id === input.sessionId) &&
+      ["running", "complete", "failed", "interrupted"].includes(job.state),
+  );
+}
+
+async function submitMessage<T>(
+  path: string,
+  input: ChatInput,
+  signal: AbortSignal,
+  upload: ((signal: AbortSignal) => Promise<T>) | undefined,
+  valid: (receipt: T) => boolean,
+) {
   const body = upload ? undefined : JSON.stringify(input);
   for (let attempt = 0; ; attempt++) {
     try {
-      const job = upload
+      const receipt = upload
         ? await upload(signal)
-        : await request<ChatRun>(base, { method: "POST", body, signal });
-      if (
-        job?.id !== input.requestId ||
-        typeof job.session?.id !== "string" ||
-        !/^[a-f0-9]{24}$/.test(job.session.id) ||
-        (input.sessionId && job.session.id !== input.sessionId) ||
-        !["running", "complete", "failed", "interrupted"].includes(job.state)
-      )
+        : await request<T>(path, { method: "POST", body, signal });
+      if (!valid(receipt))
         throw new ApiError("未收到有效的任务回执，请重试", 200);
-      return job;
+      return receipt;
     } catch (error) {
       if (signal.aborted || !admissionUncertain(error) || attempt >= 2)
         throw error;

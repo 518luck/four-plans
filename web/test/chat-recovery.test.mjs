@@ -135,6 +135,40 @@ test("待发消息按会话增删改，手动恢复只接收新任务回执", as
   ]);
 });
 
+test("仅附件排队沿用原件上传，编辑只提交文字", async (t) => {
+  const file = await importChatFile(new File(["原文"], "示例.txt"));
+  const input = { requestId: id, content: "", attachments: [file] };
+  const item = { id, content: "", fileNames: [file.name] };
+  const path = "/api/chat/runs/queue/" + job.session.id;
+  const queue = chatQueue(job.session.id);
+  const fileUpload = {
+    async post(request) {
+      assert.equal(request.path, path);
+      const [size, bytes] = request.headers["X-Chat-Sizes"]
+        .split(",")
+        .map(Number);
+      assert.equal(bytes, 6);
+      assert.deepEqual(
+        JSON.parse(await request.body.slice(0, size).text()),
+        input,
+      );
+      assert.equal(await request.body.slice(size).text(), "原文");
+      return { status: 200, body: JSON.stringify([item]) };
+    },
+  };
+  assert.deepEqual(
+    await queue.add(input, { current: Promise.resolve({ fileUpload }) }),
+    [item],
+  );
+  const edited = { ...item, content: "概括一下" };
+  t.mock.method(globalThis, "fetch", async (url, { body }) => {
+    assert.equal(url, path + "/" + id);
+    assert.deepEqual(JSON.parse(body), { content: edited.content });
+    return Response.json([edited]);
+  });
+  assert.deepEqual(await queue.edit(edited), [edited]);
+});
+
 test("收到排队任务回执，恢复时上一轮已保存且下一轮无需重复提交", async (t) => {
   const next = { ...job, id: newRequestId() };
   const nextJob = { ...next, content: "第二问", prior: [] };

@@ -55,8 +55,6 @@ export async function installUploads(
     const owner = ctx.agents.get(session.id);
     if (owner?.session !== session) throw new Error("会话已关闭");
     const receipts: FileUploadReceiptId[] = [];
-    const imageSlots: boolean[] = [];
-    const links: (() => void)[] = [];
     // Pin each complete object until the agent has flushed its user event.
     // A failed manifest or abandoned upload owns no permanent path.
     const pending = "pending:" + requestId;
@@ -82,7 +80,7 @@ export async function installUploads(
           name: file.name,
           data: file.originalStream,
         });
-        links.push(() => originals.link(session.id, file.path, original.file));
+        file.original = original.file;
         stage(original, original.file.attachmentId);
         delete file.originalStream;
       }
@@ -110,7 +108,6 @@ export async function installUploads(
           mediaType: image.mimeType,
           data: one(bytes),
         });
-        imageSlots.push(kind === "image");
         stage(uploaded, uploaded.image.attachmentId);
       }
     }
@@ -122,22 +119,18 @@ export async function installUploads(
       }),
     );
     signal.throwIfAborted();
-    const userImages = content
-      .filter((block) => block.type === "image")
-      .filter((_, i) => imageSlots[i]);
     return {
       content,
-      userImages,
-      commitOriginals() {
-        if (links.length)
-          storage.transactionSync(() => {
-            for (const link of links) link();
-          });
-      },
       binding: service.bindPrompt(owner, receipts, requestId),
     };
   }
-  return { io, prepare, originals };
+  function commitOriginals(session: string, files: PendingFile[]) {
+    storage.transactionSync(() => {
+      for (const file of files)
+        if (file.original) originals.link(session, file.path, file.original);
+    });
+  }
+  return { io, prepare, originals, commitOriginals };
 }
 
 async function* one(bytes: Uint8Array) {
