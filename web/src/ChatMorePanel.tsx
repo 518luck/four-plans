@@ -43,23 +43,23 @@ import ScheduledTasksPanel, {
 import type { ReminderExtensionState } from "./FeishuReminderExtension";
 import type { MascotSettingsState } from "./useMascotSettings";
 
-const automationTabs = [
+const pluginTabs = [
   { id: "mcp", name: "MCP", icon: Plug },
   { id: "skills", name: "技能", icon: Sparkles },
   { id: "extensions", name: "扩展", icon: Puzzle },
   { id: "schedule", name: "定时任务", icon: Clock3 },
-] as const;
-
-const systemTabs = [
-  { id: "tools", name: "工具", icon: Wrench },
-  { id: "context", name: "感知范围", icon: Radar },
   { id: "roles", name: "角色", icon: UserRound },
   { id: "personalities", name: "性格", icon: Smile },
 ] as const;
 
+const capabilityTabs = [
+  { id: "tools", name: "工具", icon: Wrench },
+  { id: "context", name: "感知范围", icon: Radar },
+] as const;
+
 const groups = [
-  { id: "automation", label: "插件", tabs: automationTabs },
-  { id: "system", label: "感知系统", tabs: systemTabs },
+  { id: "plugins", label: "插件", tabs: pluginTabs },
+  { id: "capabilities", label: "能力", tabs: capabilityTabs },
 ] as const;
 
 type Group = (typeof groups)[number];
@@ -92,8 +92,8 @@ export default function ChatMorePanel({
     entry.tabs.some((item) => item.id === tab),
   )!;
   const lastTab = useRef<Record<Group["id"], ChatMoreTab>>({
-    system: "tools",
-    automation: "mcp",
+    plugins: "mcp",
+    capabilities: "tools",
   });
   useEffect(() => {
     lastTab.current[group.id] = tab;

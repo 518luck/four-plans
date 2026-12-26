@@ -52,7 +52,7 @@
 
 ## 聊天操作计划总览
 
-「更多 → 感知系统 → 工具 → 计划总览」列出近期查询、创建、改期和[看板工具](../../shared/boardTools.ts)。[prepareBoardTools](../../cloudflare/src/boardTools.ts) 按开关提供声明。查看四格需同时启用 `read_plans` 和 `read_plan_board`。后者复用 [loadBoard](../../cloudflare/src/board.ts) 的归类及排序，返回今日重点、进度、打卡日、换日时间和四格数量。按格、状态、关键词分页，每页最多 6 项，只有按 ID 查询时才返回完整备注。`tagsOnly` 仅查计划标签，`quoteOnly` 仅读取今天已保存的语录。
+「更多 → 能力 → 工具 → 计划总览」列出近期查询、创建、改期和[看板工具](../../shared/boardTools.ts)。[prepareBoardTools](../../cloudflare/src/boardTools.ts) 按开关提供声明。查看四格需同时启用 `read_plans` 和 `read_plan_board`。后者复用 [loadBoard](../../cloudflare/src/board.ts) 的归类及排序，返回今日重点、进度、打卡日、换日时间和四格数量。按格、状态、关键词分页，每页最多 6 项，只有按 ID 查询时才返回完整备注。`tagsOnly` 仅查计划标签，`quoteOnly` 仅读取今天已保存的语录。
 
 - 编辑、勾选或撤销、调星、移动、改剩余天数、改提醒、关联标签、搁置和移入回收站，只能使用本轮查到的看板任务 ID。相同任务的修改合并，一张[确认卡](../../web/src/PlanProposalCard.tsx)最多包含 6 项，展示格名、位置、日期和实际改动。每日任务过期时间也需确认。搁置仅适用于未完成的普通计划，移入回收站保留恢复机会。
 - [确认接口](../../cloudflare/src/planProposal.ts)按消息 ID 读取已保存的草案。[执行时](../../cloudflare/src/boardChanges.ts)复用看板编辑校验，复查任务版本、位置、提醒和原换日时间。D1 批量更新草案状态及对应记录。确认或取消后不能重复执行，同一会话下一轮保存成功或北京日期改变后也不能再确认。

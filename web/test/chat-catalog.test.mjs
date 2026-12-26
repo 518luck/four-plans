@@ -206,6 +206,29 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
   const mcp = parseHTML(render("mcp")).document;
   const automation = mcp.querySelector('[role="tablist"]');
   assert.equal(automation.getAttribute("aria-label"), "插件");
+  assert.deepEqual(
+    Array.from(automation.querySelectorAll('[role="tab"]'), (el) =>
+      el.textContent.trim(),
+    ),
+    ["MCP", "技能", "扩展", "定时任务", "角色", "性格"],
+  );
+  for (const [tab, label] of [
+    ["roles", "角色"],
+    ["personalities", "性格"],
+  ]) {
+    const page = parseHTML(render(tab)).document;
+    assert.equal(
+      page.querySelector('[role="tablist"]').getAttribute("aria-label"),
+      "插件",
+    );
+    assert.equal(
+      page
+        .querySelector('[role="tab"][aria-selected="true"]')
+        .textContent.trim(),
+      label,
+    );
+    assert.ok(page.querySelector(`input[aria-label="搜索${label}"]`));
+  }
   assert.equal(
     automation.querySelector('[aria-selected="true"]').textContent.trim(),
     "MCP",
@@ -216,17 +239,17 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
   const { document } = parseHTML(html);
   const lists = document.querySelectorAll('[role="tablist"]');
   assert.equal(lists.length, 1);
-  assert.equal(lists[0].getAttribute("aria-label"), "感知系统");
+  assert.equal(lists[0].getAttribute("aria-label"), "能力");
   assert.notEqual(lists[0].getAttribute("aria-orientation"), "vertical");
   assert.deepEqual(
     Array.from(lists[0].querySelectorAll('[role="tab"]'), (el) =>
       el.textContent.trim(),
     ),
-    ["工具", "感知范围", "角色", "性格"],
+    ["工具", "感知范围"],
   );
   const trigger = lists[0].previousElementSibling;
   assert.equal(trigger.getAttribute("aria-haspopup"), "menu");
-  assert.equal(trigger.textContent.trim(), "感知系统");
+  assert.equal(trigger.textContent.trim(), "能力");
   assert.equal(trigger.getAttribute("aria-expanded"), "false");
   assert.doesNotMatch(html, /返回聊天|四格计划，返回计划总览/);
   assert.ok(document.querySelector('input[aria-label="搜索工具"]'));
@@ -479,7 +502,9 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   );
   assert.match(render("直接新增"), /工具详情：创建计划/);
   const filtered = render(" CREATE_Plan ");
-  assert.deepEqual(groupTitles(parseHTML(filtered).document), ["计划总览 1 项"]);
+  assert.deepEqual(groupTitles(parseHTML(filtered).document), [
+    "计划总览 1 项",
+  ]);
   assert.match(filtered, /已启用 6 项，共 7 项/);
   assert.match(filtered, /工具分类：全部，1 项/);
   assert.match(filtered, /工具详情：创建计划/);
