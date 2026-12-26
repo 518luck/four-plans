@@ -76,6 +76,45 @@ test("同一个接口区分断网、非 JSON 和响应读取失败，保留原�
   );
 });
 
+test("网关回显提交的计划或截断请求时，每次只记录一条脱敏诊断", async (t) => {
+  const logs = warnings(t);
+  const plan = { title: "private-title", notes: "private-notes" };
+  const replies = [
+    JSON.stringify({ message: "Rejected", request: plan }),
+    'Timeout: {"headers":{"X-Project":"private-key"},"files":[{"name":"private-file"',
+  ];
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async () =>
+      new Response(replies.shift(), {
+        status: 502,
+        headers: { "x-request-id": "gw-" + replies.length },
+      }),
+  );
+  for (const message of [
+    "操作未完成，请稍后重试",
+    "服务返回异常，请稍后重试",
+  ]) {
+    await assert.rejects(
+      request("/api/tasks", { method: "POST", body: JSON.stringify(plan) }),
+      { status: 502, message },
+    );
+  }
+  assert.deepEqual(
+    logs.map((entry) => [entry.status, entry.upstreamRequestId]),
+    [
+      [502, "gw-1"],
+      [502, "gw-0"],
+    ],
+  );
+  assert.deepEqual(JSON.parse(logs[0].upstreamBody), {
+    message: "Rejected",
+    request: "[REDACTED]",
+  });
+  assert.match(logs[1].upstreamBody, /Timeout/);
+});
+
 test("调用者主动取消、接口业务错误不重复告警，超时可识别", async (t) => {
   const logs = warnings(t);
   const timeout = new AbortController();

@@ -244,12 +244,58 @@ test("带前缀、嵌套和截断的 JSON 同样遮盖用户原文及凭证", ()
   }
 });
 
+test("拼接和截断的响应遮盖整个敏感对象与数组，保留前后诊断和栈帧", () => {
+  const header = JSON.stringify({ "X-Custom": 'private"}]text' });
+  const joined =
+    '{"message":"Busy","headers":' +
+    header +
+    "}\n" +
+    '{"files":[{"name":"private-name","info":[1,2]}],"code":"E_BUSY"}';
+  const cause = new Error('Timeout: {"inputs":[{"text":"private-input');
+  const fields = errorFields(new Error(joined, { cause }));
+  assert.match(fields.message, /Busy/);
+  assert.match(fields.message, /E_BUSY/);
+  assert.match(fields.cause.message, /Timeout/);
+  assert.match(fields.cause.stack, /logger\.test\.mjs/);
+  assert.doesNotMatch(JSON.stringify(fields), /private/);
+});
+
+test("截断在转义符或字符串内的括号旁时，敏感值仍被遮盖", () => {
+  const value = 'private-key"}]private-tail\\end';
+  for (const field of [
+    { password: value },
+    { headers: { "X-Custom": value } },
+    { files: [{ name: value }] },
+  ]) {
+    const body = JSON.stringify({ message: "Busy", ...field });
+    for (let end = body.indexOf("private"); end <= body.length; end++) {
+      const safe = redactLogText(body.slice(0, end));
+      assert.match(safe, /Busy/);
+      assert.doesNotMatch(safe, /private/);
+    }
+  }
+});
+
 test("精确指定的隐私正文即使是完整 JSON 也不在日志中展开", () => {
   const body = '{"触发原因":"私人文字"}';
   assert.equal(
     redactLogText("发生错误 " + body, [body]),
     "发生错误 [REDACTED]",
   );
+  const note = "笔记 " + body + " 结束";
+  assert.equal(
+    redactLogText("保存失败 " + note, [note]),
+    "保存失败 [REDACTED]",
+  );
+  const tag = "笔记 {标签}";
+  const response = {
+    message: "失败 " + tag,
+    data: { role: "user", text: "私人文字" },
+  };
+  assert.deepEqual(JSON.parse(redactLogText(JSON.stringify(response), [tag])), {
+    message: "失败 [REDACTED]",
+    data: { role: "user", text: "[REDACTED]" },
+  });
 });
 
 test("匿名 async 栈帧保留脚本和行列号，业务码不会冒充底层错误码", () => {
