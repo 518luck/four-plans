@@ -22,11 +22,11 @@ import { createChatStream, type ChatReply } from "./chatStream";
 import { ApiError, sendAiChatMessage } from "./api";
 import { ChatMessageInput } from "./ChatMessageInput";
 import type { BoopFaceUpdate } from "./interactions";
-import { readPreference, savePreference } from "./localPreferences";
 import { usePlanOpening, type PlanTopic } from "./usePlanOpening";
 import { speakMascot } from "./mascotSpeech";
 import { useChatDictation } from "./useChatDictation";
 import type { MascotSettingsState } from "./useMascotSettings";
+import { useWorkspaceChatPreference } from "./useWorkspaceChatPreference";
 
 export default function WorkspaceChatInput({
   board,
@@ -63,9 +63,9 @@ export default function WorkspaceChatInput({
   const controlsId = useId();
   const composer = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const collapsedKey = "four-plans-workspace-chat-collapsed-" + username;
-  const [collapsed, setCollapsed] = useState(
-    () => readPreference(collapsedKey) === "true",
+  const { collapsed, choose } = useWorkspaceChatPreference(
+    username,
+    onUnauthorized,
   );
   const toggleLabel = `${collapsed ? "展开" : "收起"}询问${mascotName}`;
   const [files, setFiles] = useState<ChatFile[]>([]);
@@ -162,19 +162,12 @@ export default function WorkspaceChatInput({
     if (!onOverview && topic) leaveTopic();
   }, [onOverview, topic, leaveTopic]);
 
-  function applyCollapsed(next: boolean) {
-    setCollapsed(next);
-    if (next && dictation.listening) dictation.stop();
-  }
-
-  const syncCollapsed = useEffectEvent((event: StorageEvent) => {
-    if (event.key === collapsedKey || event.key === null)
-      applyCollapsed(readPreference(collapsedKey) === "true");
+  const stopDictation = useEffectEvent(() => {
+    if (dictation.listening) dictation.stop();
   });
   useEffect(() => {
-    window.addEventListener("storage", syncCollapsed);
-    return () => window.removeEventListener("storage", syncCollapsed);
-  }, []);
+    if (collapsed) stopDictation();
+  }, [collapsed]);
 
   const typing = hasInput && !pending && !collapsed;
   const thinking = pending && reply === "";
@@ -282,6 +275,7 @@ export default function WorkspaceChatInput({
     }
   }
 
+  if (collapsed === null) return null;
   return (
     <form
       ref={composer}
@@ -426,8 +420,7 @@ export default function WorkspaceChatInput({
           aria-label={toggleLabel}
           title={toggleLabel}
           onClick={() => {
-            applyCollapsed(!collapsed);
-            savePreference(collapsedKey, String(!collapsed));
+            choose(!collapsed);
             if (collapsed) focusInput();
           }}
         >
