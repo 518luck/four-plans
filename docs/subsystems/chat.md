@@ -228,6 +228,10 @@
 
 #### DSH LLM 与供应商
 
+[供应商列表](../../web/src/LlmProvidersPanel.tsx)按模型 API 地址的主机名匹配[预设](../../web/src/llmProviders.ts)，在名称左侧显示 16 像素的[品牌图标](../../web/src/provider-icons.svg)。文本和语音共用这套图标。未匹配的自定义地址保存后，浏览器只从该地址的源请求 `/favicon.ico`，不附带接口路径、查询参数或来源页，加载失败显示地球图标。图标来自 [Lobe Icons](https://github.com/lobehub/lobe-icons)，随应用分发[许可证](../../web/public/lobe-icons-LICENSE.txt)。
+
+[OpenCode Console](https://opencode.ai/docs/zen/) 使用 OpenAI 兼容接口，默认模型为 `deepseek-v4.1-flash`，参考窗口取自 Pi 的 `opencode` 目录。[预设测试](../../web/test/llm-providers.test.mjs)检查地址匹配和图标覆盖，[供应商接口测试](../../cloudflare/test/quit-advice.test.mjs)检查参考窗口。验证时在桌面和手机上切换文本与语音，保存再编辑自定义地址，核对图标、配置状态和重新打开后的字段。
+
 [LLM 宿主](../../cloudflare/src/chatSessions/llm.ts)在每个 ChatRuns 中注册官方 LlmRuntime、`dsh-llm-pi-ai` 插件和只读 CredentialProvider。[后台任务](../../cloudflare/src/chatRuns.ts)在受理时复用本轮模型选择已读取的 [D1 供应商](../../cloudflare/src/llm.ts)列表。只读会话、文件和布局操作不刷新供应商。只注册有密钥且包含文本模型的供应商。新增、修改和撤销通过官方 `piAiProviders.register`、`replace` 和注册句柄完成。仅轮换密钥时复用原适配器和模型集合。官方适配器配置只持有密钥引用，调用时从 D1 重新读取并核对供应商 ID、协议和原始地址。主聊、侧聊、同步发送、定时聊天、标题和历史压缩均通过官方适配器逐步解析凭据，工具执行期间换钥会在下一步生效。密钥写入仍走现有设置接口。
 
 OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-messages`。模型名称、窗口、输出上限、图片能力和思考级别来自已保存的选项、[模型目录](../../cloudflare/src/modelWindows.ts)和[协议规则](../../shared/llmEndpoint.mts)。四格计划保存的 `none` 在 DSH 中对应 `off`。上游负责模型校验、准备调用、图像预算、流式转换、工具参数、用量和结束原因。[请求补丁](../../patches/@deepseek-ai__dsh-llm-pi-ai@0.3.0-rc.4.patch)额外导出包内的 `catalogModels`、`mapStopReason`、`toStreamChunks` 和请求钩子类型，并为 Pi 的 fetch 选项增加 Cordis 钩子，按配置恢复完整路径及查询参数，保留 SDK 附加的参数。[请求投影](../../cloudflare/src/agent/request.ts)把 D1 已压缩历史和当轮的未脱敏工具结果交给官方转换器。适配器的请求钩子只在本轮会话命中时提供输入和 SDK 事件观察器。已上传的用户图片走官方附件投影，只有同步发送和工具产生的内联图片需要在前缀校验前补回。签名和原始参数仅在本轮内存中保留。标题和上下文压缩通过独立的短生命周期 LLM 实例发出，完成后释放，不写入对话日志。上游继续负责供应商快照、模型与凭据校验、思考前缀校验、空闲超时、流转换、迭代器清理和取消。

@@ -62,6 +62,14 @@ export const LLM_PROVIDERS: readonly LlmProviderPreset[] = [
     models: ["gpt-4o-mini", "gpt-4.1-mini"],
   },
   {
+    id: "opencode",
+    name: "OpenCode",
+    protocol: "openai",
+    baseUrl: "https://opencode.ai/inference/openai/v1",
+    defaultModel: "deepseek-v4.1-flash",
+    models: ["deepseek-v4.1-flash", "deepseek-v4-pro"],
+  },
+  {
     id: "siliconflow",
     name: "硅基流动 (SiliconFlow)",
     protocol: "openai",
@@ -206,3 +214,14 @@ export const LLM_PROVIDERS: readonly LlmProviderPreset[] = [
     models: ["openai/gpt-4o-mini", "anthropic/claude-sonnet-4"],
   },
 ];
+
+const iconsByHost = new Map(
+  LLM_PROVIDERS.map(({ baseUrl, id }) => [new URL(baseUrl).hostname, id]),
+);
+
+export function providerIcon(baseUrl: string) {
+  const url = URL.parse(baseUrl);
+  if (url?.protocol !== "https:" && url?.protocol !== "http:") return;
+  const symbol = iconsByHost.get(url.hostname);
+  return symbol ? { symbol } : { favicon: `${url.origin}/favicon.ico` };
+}

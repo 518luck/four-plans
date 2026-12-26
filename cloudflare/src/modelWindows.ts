@@ -26,6 +26,7 @@ const catalogs = new Map<
     },
   ],
   ["https://api.openai.com", Object.fromEntries(catalogModels("openai"))],
+  ["https://opencode.ai", Object.fromEntries(catalogModels("opencode"))],
   ["https://api.anthropic.com", Object.fromEntries(catalogModels("anthropic"))],
   [
     "https://generativelanguage.googleapis.com",

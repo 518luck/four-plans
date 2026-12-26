@@ -333,7 +333,6 @@
 }
 
 .llm-provider-option {
-  flex-wrap: wrap;
   justify-content: space-between;
   min-height: 34px;
   padding: 5px 8px;
@@ -344,7 +343,6 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .llm-provider-status {

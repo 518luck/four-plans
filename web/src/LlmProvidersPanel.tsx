@@ -10,7 +10,8 @@ import {
   speechModels,
 } from "../../shared/modelCatalog.mts";
 import { useState, type FormEvent } from "react";
-import { Plus, RefreshCw } from "lucide-react";
+import { Globe, Plus, RefreshCw } from "lucide-react";
+import providerIcons from "./provider-icons.svg";
 import { modelWindow } from "../../shared/chatWindow.mts";
 import { sameLlmOrigin } from "../../shared/llmEndpoint.mts";
 import {
@@ -27,6 +28,7 @@ import {
   LLM_PROTOCOL_LABELS,
   LLM_PROVIDERS,
   isConfiguredProvider,
+  providerIcon,
   type LlmProviderPreset,
 } from "./llmProviders";
 
@@ -40,6 +42,30 @@ type PanelProps = {
   onNotify: (msg: string, error?: boolean) => void;
   onUnauthorized: () => void;
 };
+
+function ProviderIcon({ baseUrl }: { baseUrl: string }) {
+  const [failed, setFailed] = useState(false);
+  const icon = providerIcon(baseUrl);
+  if (icon?.symbol)
+    return (
+      <svg className="size-4" aria-hidden="true">
+        <use href={`${providerIcons}#${icon.symbol}`} />
+      </svg>
+    );
+  if (!icon?.favicon || failed)
+    return (
+      <Globe className="size-4 text-muted-foreground" aria-hidden="true" />
+    );
+  return (
+    <img
+      src={icon.favicon}
+      alt=""
+      className="size-4 shrink-0 object-contain"
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+    />
+  );
+}
 
 export default function LlmProvidersPanel({
   kind,
@@ -155,7 +181,10 @@ export default function LlmProvidersPanel({
                   onClick={() => setSelectedId(id)}
                 >
                   <span className="llm-provider-name">
-                    <strong>{name}</strong>
+                    <ProviderIcon key={baseUrl} baseUrl={baseUrl} />
+                    <strong className="truncate" title={name}>
+                      {name}
+                    </strong>
                     {configured && (
                       <span
                         className={`llm-provider-status${ready ? " is-configured" : ""}`}
