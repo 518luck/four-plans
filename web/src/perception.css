@@ -1,3 +1,42 @@
+.perception-panel:has(> .page-loading) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+
+.perception-panel > .page-loading {
+  min-height: 108px;
+}
+
+/* 横屏时让四格与提示并排，给顶部导航和搜索框留出空间。 */
+@media (max-height: 540px) {
+  .ai-chat-more-page:has(.perception-panel > .page-loading) {
+    > .workspace-content,
+    .ai-chat-more-panels {
+      height: 100%;
+      padding-bottom: 0;
+    }
+
+    .ai-chat-more-panels > [role="tabpanel"] {
+      margin-top: 0;
+    }
+
+    ~ .workspace-chat-input[data-collapsed="true"] {
+      position: absolute;
+      bottom: 0;
+    }
+
+    .perception-panel .ai-chat-catalog-heading {
+      display: none;
+    }
+
+    .perception-panel > .page-loading {
+      min-height: 36px;
+      flex-direction: row;
+    }
+  }
+}
+
 .perception-tags {
   display: flex;
   flex-wrap: wrap;

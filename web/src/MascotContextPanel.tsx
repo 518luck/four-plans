@@ -27,7 +27,6 @@ import type {
   PerceptionScope,
   PerceptionScopes,
 } from "../../shared/perception";
-import type { McpConfig } from "../../shared/mcpConfig.mts";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ApiError, jsonBody, request } from "./api";
@@ -35,6 +34,7 @@ import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
 import {
   useChatCatalog,
+  type McpCatalog,
   type SkillCatalog,
   type useToolCatalog,
 } from "./useChatCatalog";
@@ -43,17 +43,14 @@ import {
   perceptionCatalog,
   type PerceptionOption,
 } from "./perceptionCatalog";
+import PageLoading from "./PageLoading";
 import PerceptionEditor from "./PerceptionEditor";
 import "./perception.css";
 
 const endpoint = "/api/assistant/perception";
 type Preferences = { scopes: PerceptionScopes };
-async function loadPreferences(signal: AbortSignal) {
-  const [preferences, mcp] = await Promise.all([
-    request<Preferences>(endpoint, { signal }),
-    request<McpConfig>("/api/settings/mcp", { signal }),
-  ]);
-  return { ...preferences, mcp };
+function loadPreferences(signal: AbortSignal) {
+  return request<Preferences>(endpoint, { signal });
 }
 
 const icons: Partial<Record<ProductPage, LucideIcon>> = {
@@ -231,33 +228,39 @@ export function PerceptionOverview({
 }
 
 export default function MascotContextPanel({
+  visible,
+  mcpCatalog,
   catalog,
   skillCatalog,
   search,
   onUnauthorized,
 }: {
+  visible: boolean;
+  mcpCatalog: McpCatalog;
   catalog: ReturnType<typeof useToolCatalog>;
   skillCatalog: SkillCatalog;
   search: string;
   onUnauthorized: () => void;
 }) {
-  const preferences = useChatCatalog(true, loadPreferences, onUnauthorized);
+  const preferences = useChatCatalog(visible, loadPreferences, onUnauthorized);
   const [editing, setEditing] = useState<PerceptionScope | null>(null);
+  if (!visible) return null;
+
   const { items, setItems } = preferences;
-  const failed = [preferences, catalog, skillCatalog].find(
+  const failed = [preferences, catalog, skillCatalog, mcpCatalog].find(
     (entry) => entry.loadError,
   );
   const options =
-    items && catalog.items && skillCatalog.items
-      ? perceptionCatalog(skillCatalog.items, catalog.items, items.mcp)
+    items && catalog.items && skillCatalog.items && mcpCatalog.items
+      ? perceptionCatalog(skillCatalog.items, catalog.items, mcpCatalog.items)
       : null;
   async function save(scope: PerceptionScope, selected: string[]) {
     try {
-      const { scopes } = await request<Preferences>(endpoint, {
+      const saved = await request<Preferences>(endpoint, {
         method: "PUT",
         body: jsonBody({ scope, items: selected }),
       });
-      setItems((current) => current && { ...current, scopes });
+      setItems(saved);
       setEditing(null);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
@@ -265,7 +268,7 @@ export default function MascotContextPanel({
     }
   }
   return (
-    <section aria-labelledby="context-heading">
+    <section className="perception-panel" aria-labelledby="context-heading">
       <header className="ai-chat-catalog-heading">
         <h1 id="context-heading">感知范围</h1>
         <p>
@@ -280,9 +283,7 @@ export default function MascotContextPanel({
           </Button>
         </p>
       ) : !items || !options ? (
-        <p className="ai-chat-catalog-message" role="status">
-          正在读取感知配置…
-        </p>
+        <PageLoading>正在读取感知配置…</PageLoading>
       ) : (
         <>
           <PerceptionOverview

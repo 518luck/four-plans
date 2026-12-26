@@ -3,6 +3,7 @@ import type {
   AiChatSkillSummary,
   AiChatToolPatch,
 } from "../../shared/contracts";
+import type { McpConfig } from "../../shared/mcpConfig.mts";
 import { ApiError, listChatTools, updateChatTool } from "./api";
 
 export function useChatCatalog<T>(
@@ -38,6 +39,8 @@ export function useChatCatalog<T>(
     retry: () => setAttempt((value) => value + 1),
   };
 }
+
+export type McpCatalog = ReturnType<typeof useChatCatalog<McpConfig>>;
 
 export type SkillCatalog = ReturnType<
   typeof useChatCatalog<AiChatSkillSummary[]>

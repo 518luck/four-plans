@@ -390,6 +390,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - [计划总览的四格查询和操作](board.md#聊天操作计划总览)默认关闭。[聊天扩展](../../cloudflare/src/chatExtensions.ts)只在允许结合记录的用户对话加载这些工具，定时任务不加载。修改既有计划需开启两项查询和对应操作。普通聊天与多云均可在回复中确认、取消或补充要求。配置示例、原理和源码索引见[看板工具目录](../../web/src/boardToolCatalog.ts)和[目录测试](../../web/test/chat-catalog.test.mjs)。
   - [历史检索与改期草案](#搜索历史和确认改期)默认按需开启，分别支持关闭。关闭上游工具时只提示依赖条件，保留各自的开关。
 - [更多 → 能力 → 感知范围](../../web/src/MascotContextPanel.tsx)按[产品页面目录](../../shared/productContext.ts)展示全局感知和页面感知，支持按页面和关联项搜索。
+  - 首次读取时在标题下方的可用区域居中显示[四格加载提示](../../web/src/PageLoading.tsx)。视口高度不超过 540 像素时，加载期间收起标题，图标与提示文字并排。切换标签时保留已读取的感知配置。感知范围与 MCP 页共用服务配置，保存后同步更新，只有打开 MCP 页才会发起工具发现。
   - [配置窗口](../../web/src/PerceptionEditor.tsx)从[现有能力目录](../../web/src/perceptionCatalog.ts)选择技能、内置工具、MCP 服务、扩展和上下文。全局预设产品知识库和运行时上下文。页面展示额外关联，编辑时全局共用项只读。选择「仅用全局」并保存会清除本页关联。
   - [感知接口](../../cloudflare/src/perception.ts)通过 `GET /api/assistant/perception` 返回全部选择，`PUT` 传入 `scope` 和 `items` 仅更新一个范围。独立设置 `perception_scopes` 只保存条目标识，清空全局时保留空数组。聊天和工具执行均不读取这项设置，[回归测试](../../cloudflare/test/perception.test.mjs)覆盖未关联技能的跨页调用。
   - [工作区提问栏](../../web/src/WorkspaceChatInput.tsx)发送时只用 `page` 标识位置。[应用](../../web/src/App.tsx)提供页面标识，[聊天子页](../../web/src/AiChatPage.tsx)细分「更多」标签、助手配置和多云日记。[直接发送](../../cloudflare/src/chatDirect.ts)接受该字段，[准备请求](../../cloudflare/src/aiChat.ts)只允许[页面目录](../../shared/productContext.ts)中的标识，缺省按聊天空间取名。用户发起的普通聊天和多云对话在允许结合上下文时将页面名和北京时间放在最后一个可裁剪的上下文块，不把这些字段写进用户消息。侧聊和定时任务不附加此块，也不提供产品知识库。技能和操作仍取决于本轮实际提供的工具。见[工具测试](../../cloudflare/test/chat-tools.test.mjs)。

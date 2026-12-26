@@ -256,6 +256,15 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
   assert.match(html, /<h1[^>]*>内置工具<\/h1>/);
   assert.equal(html.match(/<h1\b/g)?.length, 1);
 
+  const context = parseHTML(render("context")).document;
+  const status = context.querySelector(
+    '[role="tabpanel"]:not([hidden]) [role="status"]',
+  );
+  assert.equal(status.textContent, "正在读取感知配置…");
+  assert.ok(status.querySelector(".brand-mark"));
+  assert.equal(context.querySelectorAll("h1").length, 1);
+  assert.equal(document.querySelector("#context-heading"), null);
+
   const schedule = parseHTML(render("schedule")).document;
   const group = schedule.querySelector('[role="tablist"]');
   assert.equal(group.getAttribute("aria-label"), "插件");
@@ -920,7 +929,11 @@ test("MCP offers a single connection alongside batch editing", async (t) => {
     "/src/McpConfigPanel.tsx",
   );
   const html = renderToStaticMarkup(
-    createElement(Panel, { visible: true, search: "" }),
+    createElement(Panel, {
+      visible: true,
+      search: "",
+      mcpCatalog: { items: null },
+    }),
   );
   assert.match(html, /连接 MCP/);
   assert.match(html, /批量编辑/);

@@ -16,6 +16,7 @@ import {
   type McpDiscovery,
 } from "../../shared/mcpConfig.mts";
 import { ApiError, jsonBody, request } from "./api";
+import type { McpCatalog } from "./useChatCatalog";
 import { searchMcpServers } from "./chatCatalog";
 import { ChatCatalogNoResults } from "./ChatCatalogCard";
 import { pendingMcpConnections } from "./mcpConnections";
@@ -25,20 +26,27 @@ import McpServerEditor from "./McpServerEditor";
 
 const endpoint = "/api/settings/mcp";
 
+export function loadMcpConfig(signal: AbortSignal) {
+  return request<McpConfig>(endpoint, { signal });
+}
+
 type Editor =
   { kind: "json" } | { kind: "server"; name?: string; search: string };
 
 export default function McpConfigPanel({
   visible,
+  mcpCatalog,
   search,
   onUnauthorized,
 }: {
   visible: boolean;
+  mcpCatalog: McpCatalog;
   search: string;
   onUnauthorized: () => void;
 }) {
-  const [config, setConfig] = useState<McpConfig>();
-  const [error, setError] = useState("");
+  const { items: config, setItems: setConfig, loadError, retry } = mcpCatalog;
+  const [saveError, setSaveError] = useState("");
+  const error = loadError || saveError;
   const [saving, setSaving] = useState(false);
   const [reload, setReload] = useState(0);
   const [editor, setEditor] = useState<Editor>();
@@ -47,22 +55,6 @@ export default function McpConfigPanel({
     () => visible && config && pendingMcpConnections(config, catalog),
     [visible, config, catalog],
   );
-
-  useEffect(() => {
-    if (!visible || config) return;
-    const controller = new AbortController();
-    setError("");
-    void request<McpConfig>(endpoint, { signal: controller.signal })
-      .then((result) => {
-        if (!controller.signal.aborted) setConfig(result);
-      })
-      .catch((cause: Error) => {
-        if (controller.signal.aborted) return;
-        if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-        else setError(cause.message);
-      });
-    return () => controller.abort();
-  }, [visible, config, reload, onUnauthorized]);
 
   useEffect(() => {
     if (!visible) setCatalog({});
@@ -113,14 +105,14 @@ export default function McpConfigPanel({
 
   function changeEditor(next?: Editor) {
     if (saving) return;
-    setError("");
+    setSaveError("");
     setEditor(next);
   }
 
   async function save(next: McpConfig, changedName?: string) {
     if (saving) return;
     setSaving(true);
-    setError("");
+    setSaveError("");
     try {
       const saved = await request<McpConfig>(endpoint, {
         method: "PUT",
@@ -135,7 +127,7 @@ export default function McpConfigPanel({
       } else setEditor(undefined);
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setError((cause as Error).message);
+      else setSaveError((cause as Error).message);
     } finally {
       setSaving(false);
     }
@@ -182,12 +174,7 @@ export default function McpConfigPanel({
           <AlertDescription>
             {error}
             {!config && (
-              <Button
-                variant="outline"
-                size="sm"
-                type="button"
-                onClick={() => setReload((value) => value + 1)}
-              >
+              <Button variant="outline" size="sm" type="button" onClick={retry}>
                 重试
               </Button>
             )}
@@ -238,7 +225,7 @@ export default function McpConfigPanel({
         <McpJsonEditor
           config={config}
           saving={saving}
-          saveError={error}
+          saveError={saveError}
           onClose={() => changeEditor()}
           onApply={save}
         />
@@ -250,7 +237,7 @@ export default function McpConfigPanel({
           entry={detail}
           initialSearch={editor.search}
           saving={saving}
-          saveError={error}
+          saveError={saveError}
           onClose={() => changeEditor()}
           onRefresh={refreshServer}
           onSave={save}

@@ -37,7 +37,7 @@ import { useChatCatalog, useToolCatalog } from "./useChatCatalog";
 import { listAiChatSkills } from "./api";
 import MascotContextPanel from "./MascotContextPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
-import McpConfigPanel from "./McpConfigPanel";
+import McpConfigPanel, { loadMcpConfig } from "./McpConfigPanel";
 import ScheduledTasksPanel, {
   type ScheduleNavigation,
 } from "./ScheduledTasksPanel";
@@ -102,6 +102,11 @@ export default function ChatMorePanel({
 
   const rolesVisible = visible && tab === "roles";
 
+  const mcpCatalog = useChatCatalog(
+    visible && (tab === "context" || tab === "mcp"),
+    loadMcpConfig,
+    onUnauthorized,
+  );
   const skillCatalog = useChatCatalog(
     visible && (tab === "context" || tab === "skills"),
     listAiChatSkills,
@@ -243,19 +248,20 @@ export default function ChatMorePanel({
             searchField}
         </div>
         {toolPanel("tools")}
-        <TabsContent value="context">
-          {visible && tab === "context" && (
-            <MascotContextPanel
-              catalog={catalog}
-              skillCatalog={skillCatalog}
-              search={searches.context}
-              onUnauthorized={onUnauthorized}
-            />
-          )}
+        <TabsContent value="context" keepMounted>
+          <MascotContextPanel
+            visible={visible && tab === "context"}
+            catalog={catalog}
+            skillCatalog={skillCatalog}
+            mcpCatalog={mcpCatalog}
+            search={searches.context}
+            onUnauthorized={onUnauthorized}
+          />
         </TabsContent>
         {toolPanel("extensions")}
         <TabsContent value="mcp" keepMounted>
           <McpConfigPanel
+            mcpCatalog={mcpCatalog}
             visible={visible && tab === "mcp"}
             search={searches.mcp}
             onUnauthorized={onUnauthorized}
