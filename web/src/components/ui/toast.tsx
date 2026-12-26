@@ -63,11 +63,12 @@ function Toast({ className, ...props }: ToastPrimitive.Root.Props) {
 }
 
 function ToastContent({ className, ...props }: ToastPrimitive.Content.Props) {
+  // Base UI measures this content to size the root. Keep its height intrinsic.
   return (
     <ToastPrimitive.Content
       data-slot="toast-content"
       className={cn(
-        "flex h-full items-start gap-2.5 overflow-hidden py-3.5 pr-3 pl-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
+        "flex items-start gap-2.5 overflow-hidden py-3.5 pr-3 pl-4 transition-opacity duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] data-behind:opacity-0 data-expanded:opacity-100",
         className,
       )}
       {...props}
