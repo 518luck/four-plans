@@ -218,7 +218,7 @@ export default function AiChatRolesPanel({
           return (
             <div key={name} className="ai-chat-catalog-group">
               <h2>{name}</h2>
-              <ul className="ai-chat-catalog" aria-label={name}>
+              <ul className="ai-chat-catalog is-grid" aria-label={name}>
                 {items.map((role) => (
                   <ChatCatalogCard
                     kind="System Prompt"
