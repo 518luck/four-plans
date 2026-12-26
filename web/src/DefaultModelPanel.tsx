@@ -1,8 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
-import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import {
   textModelTargets,
   type TextModelTarget,
@@ -13,12 +11,12 @@ import type {
   MascotChatSettings,
   QuitAdviceSettings,
 } from "../../shared/contracts";
-import { ApiError, getAdviceSettings } from "./api";
+import { ApiError, getAdviceSettings, listChatTools } from "./api";
 import { adviceModelBinding, featureModelOptions } from "./aiChatModels";
 import FeatureModelPicker from "./FeatureModelPicker";
 import AiAdviceSettingsPanel from "./AiAdviceSettingsPanel";
 import LlmBindingFields from "./LlmBindingFields";
-import { useToolCatalog } from "./useChatCatalog";
+import { useChatCatalog } from "./useChatCatalog";
 import type { MascotSettingsState } from "./useMascotSettings";
 
 type Props = {
@@ -41,7 +39,7 @@ export default function DefaultModelPanel({
   onChanged,
 }: Props) {
   const { settings, settingsLoadError, available } = config;
-  const tools = useToolCatalog(active, onUnauthorized);
+  const tools = useChatCatalog(active, listChatTools, onUnauthorized);
   const title = tools.items?.find((tool) => tool.name === "generate_title");
   const [advice, setAdvice] = useState<QuitAdviceSettings | null>(null);
   const [adviceError, setAdviceError] = useState("");
@@ -65,7 +63,7 @@ export default function DefaultModelPanel({
   }, [active, advice, adviceError, onUnauthorized]);
 
   const loadError = settingsLoadError || tools.loadError || adviceError;
-  const busy = config.saving || tools.saving || savingAdvice;
+  const busy = config.saving || savingAdvice;
   return (
     <>
       {loadError ? (
@@ -138,28 +136,6 @@ export default function DefaultModelPanel({
             );
           }}
         />
-      )}
-      {title && (
-        <section className="model-default-section">
-          <div className="model-switch-row">
-            <Label>
-              自动生成标题
-              <Switch
-                aria-label="自动生成标题"
-                checked={title.mode !== "off"}
-                disabled={busy}
-                onCheckedChange={(checked) =>
-                  void tools.save({
-                    name: "generate_title",
-                    mode: checked ? "auto" : "off",
-                  })
-                }
-              />
-            </Label>
-            <p>将新聊天的首轮问答发给标题模型，生成会话标题。</p>
-          </div>
-          {tools.error && <FieldError>{tools.error}</FieldError>}
-        </section>
       )}
       <section
         id="settings-sec-ai-advice"
@@ -321,7 +297,7 @@ function TextDefaults({
             ))}
           </div>
           <p className="llm-hint">
-            侧边聊天和上下文压缩会把聊天记录发送给对应模型。
+            侧边聊天和上下文压缩会向对应模型发送聊天记录，自动生成标题会向标题模型发送首轮问答。
           </p>
         </div>
       </div>

@@ -244,9 +244,9 @@
 
 [模型保存接口](../../cloudflare/src/defaultModels.ts)使用 `PUT /api/assistant/default-models`，传入 `providerId`、`model` 和 `targets`。设置全局默认传 `"all"`，单项保存传只含对应功能名的数组，恢复跟随时两个模型字段同时传空。服务端校验目标和文本模型后，在同一 D1 批次中更新涉及的聊天设置、标题工具和戒烟劝告绑定，再回传三份配置。功能开关、提示词、已有会话、固定模型的任务及语音保持不变。
 
-[主动搭话](../../cloudflare/src/mascotSmallTalk.ts)的四种触发、预览和主动关心使用同一选择。新建[侧聊](../../cloudflare/src/chatSessions/branches.ts)、[上下文压缩](../../cloudflare/src/chatModel.ts)及[自动标题](../../cloudflare/src/aiChat.ts)都优先使用单项指定的模型，其次使用全局默认，两项均未设置时才使用会话模型。压缩时机和保留范围由会话窗口决定，摘要按摘要模型的窗口分批发送，轨迹和用量记录实际调用。自动标题可单独指定模型，和扩展页共用工具设置。[戒烟劝告](quit.md#戒烟劝告的模型与开关)保留单独启用开关。[朗读和试听](../../web/src/MascotSpeechPanel.tsx)使用语音模型和音色。任务执行时的选择见[定时任务](scheduled-tasks.md#配置与触发)。
+[主动搭话](../../cloudflare/src/mascotSmallTalk.ts)的四种触发、预览和主动关心使用同一选择。新建[侧聊](../../cloudflare/src/chatSessions/branches.ts)、[上下文压缩](../../cloudflare/src/chatModel.ts)及[自动标题](../../cloudflare/src/aiChat.ts)都优先使用单项指定的模型，其次使用全局默认，两项均未设置时才使用会话模型。压缩时机和保留范围由会话窗口决定，摘要按摘要模型的窗口分批发送，轨迹和用量记录实际调用。「自动生成标题」的开关只在「更多 → 扩展与自动化 → 扩展」卡片上显示。个人设置和扩展详情共用标题模型，修改模型不改变启用状态。[戒烟劝告](quit.md#戒烟劝告的模型与开关)保留单独启用开关。[朗读和试听](../../web/src/MascotSpeechPanel.tsx)使用语音模型和音色。任务执行时的选择见[定时任务](scheduled-tasks.md#配置与触发)。
 
-验证时在桌面和手机检查跨供应商筛选、键盘确认和退出、单项选择和恢复、更换或重设同一全局默认模型。保存后刷新核对十项及开关，模拟保存失败后重试。[默认模型测试](../../cloudflare/test/default-models.test.mjs)检查独立绑定清除、思考强度和整批回滚。[供应商测试](../../web/test/llm-providers.test.mjs)检查默认文本模型的选择。测试供应商连通不应改写已保存的选择。[设置接口测试](../../cloudflare/test/assistant.test.mjs)验证覆盖、清空、无效输入和实际选用的模型。[前端选择测试](../../web/test/ai-chat.test.mjs)验证同名模型、手填 ID、手选优先和已删除供应商。
+验证时在桌面和手机检查跨供应商筛选、键盘确认和退出、单项选择和恢复、更换或重设同一全局默认模型。保存后刷新核对十项及开关，模拟保存失败后重试。关闭标题扩展后，在个人设置中更换标题模型、重设全局默认，确认扩展开关仍然关闭。[默认模型测试](../../cloudflare/test/default-models.test.mjs)检查独立绑定清除、思考强度和整批回滚。[供应商测试](../../web/test/llm-providers.test.mjs)检查默认文本模型的选择。测试供应商连通不应改写已保存的选择。[设置接口测试](../../cloudflare/test/assistant.test.mjs)验证覆盖、清空、无效输入和实际选用的模型。[前端选择测试](../../web/test/ai-chat.test.mjs)验证同名模型、手填 ID、手选优先和已删除供应商。
 
 「个人设置 → 模型供应商 → 高级设置」按供应商管理[自定义请求头](../../web/src/LlmProvidersPanel.tsx)。文本与语音共用配置。拉取和测试使用当前草稿，保存时随供应商写入 D1 的 `llm_providers`。前后端[共用校验](../../shared/llmEndpoint.mts)，按名称检查重复项，忽略大小写，拒绝换行、无效字段和由传输层管理的请求头。[接口](../../cloudflare/src/routes/providers.ts)只回显 `User-Agent` 的值。省略 `value` 时只复用同源同名的已存值，空数组删除整组，更换 URL 的协议、主机或端口须重新填写。
 
