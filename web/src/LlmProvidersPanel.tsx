@@ -602,15 +602,16 @@ function LlmProviderForm({
   function handleTest() {
     void run("test", async (extraBody) => {
       let model = testModel;
-      let message: string;
+      let count = 0;
+      let listError: string | undefined;
       try {
         const models = await refreshModels("test");
         model ??= models[0];
-        message = `已拉取 ${models.length} 个文本模型`;
+        count = models.length;
       } catch (error) {
         if (!model || (error instanceof ApiError && error.status === 401))
           throw error;
-        message = `拉取模型失败：${error instanceof Error ? error.message : "请稍后重试"}`;
+        listError = error instanceof Error ? error.message : "请稍后重试";
       }
       if (!model) throw new Error("未返回文本模型，请手动添加模型 ID。");
       const { reply } = await testLlmProvider({
@@ -619,14 +620,25 @@ function LlmProviderForm({
         model: model.id,
       });
       toast.add({
-        type: "success",
-        title: "连接成功",
-        description: (
-          <span className="wrap-anywhere">
+        type: listError ? "warning" : "success",
+        title: (
+          <span className="flex flex-wrap items-baseline gap-x-2">
+            连接成功
+            {!listError && (
+              <span className="text-xs font-normal text-muted-foreground">
+                已拉取 {count} 个文本模型
+              </span>
+            )}
+          </span>
+        ),
+        description: listError ? (
+          <>
             {reply}
             <br />
-            {message}
-          </span>
+            拉取模型失败：{listError}
+          </>
+        ) : (
+          reply
         ),
       });
     });

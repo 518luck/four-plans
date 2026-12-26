@@ -23,6 +23,7 @@
   --color-accent: var(--surface-muted);
   --color-accent-foreground: var(--foreground);
   --color-destructive: var(--destructive);
+  --color-success: #15845c;
   --color-border: var(--border);
   --color-input: var(--border);
   --color-ring: var(--focus-ring);
