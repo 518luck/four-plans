@@ -1,3 +1,4 @@
+import type { PerceptionScope } from "../../shared/perception";
 import WorkspaceContent from "./WorkspaceContent";
 import { Button } from "@/components/ui/button";
 import {
@@ -117,10 +118,15 @@ export default function ChatMorePanel({
     onUnauthorized,
   );
   const [marketOpen, setMarketOpen] = useState(false);
+  const [editingScope, setEditingScope] = useState<PerceptionScope | null>(
+    null,
+  );
+  const searchKey = tab === "context" && editingScope ? "contextDetail" : tab;
   const searchInput = useRef<HTMLInputElement>(null);
   const [searches, setSearches] = useState({
     tools: "",
     context: "",
+    contextDetail: "",
     mcp: "",
     skills: "",
     extensions: "",
@@ -129,12 +135,14 @@ export default function ChatMorePanel({
     personalities: "",
   });
   const searchLabel =
-    tab === "mcp"
-      ? "搜索 MCP 服务或工具"
-      : `搜索${group.tabs.find(({ id }) => id === tab)?.name}`;
+    searchKey === "contextDetail"
+      ? "搜索可关联的能力"
+      : tab === "mcp"
+        ? "搜索 MCP 服务或工具"
+        : `搜索${group.tabs.find(({ id }) => id === tab)?.name}`;
 
   function setSearch(value: string) {
-    setSearches((current) => ({ ...current, [tab]: value }));
+    setSearches((current) => ({ ...current, [searchKey]: value }));
   }
 
   const searchField = (
@@ -144,13 +152,13 @@ export default function ChatMorePanel({
         type="search"
         aria-label={searchLabel}
         placeholder={`${searchLabel}…`}
-        value={searches[tab]}
+        value={searches[searchKey]}
         onChange={(event) => setSearch(event.target.value)}
       />
       <InputGroupAddon>
         <Search aria-hidden="true" />
       </InputGroupAddon>
-      {searches[tab] && (
+      {searches[searchKey] && (
         <InputGroupAddon align="inline-end">
           <InputGroupButton
             size="icon-xs"
@@ -255,6 +263,12 @@ export default function ChatMorePanel({
             skillCatalog={skillCatalog}
             mcpCatalog={mcpCatalog}
             search={searches.context}
+            editing={editingScope}
+            detailQuery={searches.contextDetail}
+            onEdit={(scope) => {
+              setEditingScope(scope);
+              setSearches((current) => ({ ...current, contextDetail: "" }));
+            }}
             onUnauthorized={onUnauthorized}
           />
         </TabsContent>

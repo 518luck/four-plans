@@ -42,30 +42,6 @@
   gap: 6px;
 }
 
-.perception-page {
-  display: grid;
-  align-content: start;
-  gap: 12px;
-  width: 100%;
-  height: 100%;
-  padding: 16px;
-  border: 1px solid var(--sidebar-edge);
-  border-radius: var(--theme-radius-lg, 13px);
-  background: var(--surface);
-  text-align: left;
-  cursor: pointer;
-}
-
-.perception-page .ai-chat-catalog-icon {
-  width: 34px;
-  height: 34px;
-}
-
-.perception-page:has(.perception-tags) .ai-chat-catalog-icon {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 12%, var(--surface));
-}
-
 .perception-tags [data-slot="badge"] {
   color: var(--foreground);
   background: color-mix(in srgb, var(--accent) 6%, var(--surface));
@@ -103,7 +79,6 @@
   cursor: default;
 }
 
-.perception-page:is(:hover, :focus-visible),
 .context-option:not(:has([data-disabled])):is(:hover, :focus-within) {
   border-color: var(--accent);
 }
@@ -115,4 +90,212 @@
   padding: 1px 5px;
   font-size: 11px;
   font-weight: 400;
+}
+
+.perception-overview {
+  display: grid;
+  gap: 20px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.perception-overview [data-slot="table-container"] {
+  overflow: clip;
+}
+
+.perception-table {
+  table-layout: fixed;
+}
+
+.perception-table .perception-source {
+  width: 26%;
+  color: var(--muted);
+}
+.perception-source span {
+  color: var(--accent);
+}
+
+.perception-table .perception-count {
+  width: 14%;
+  font-variant-numeric: tabular-nums;
+}
+
+.perception-table .perception-action {
+  width: 106px;
+  text-align: center;
+}
+
+.perception-row {
+  position: relative;
+}
+
+.perception-action button {
+  position: relative;
+  color: var(--accent);
+  gap: 3px;
+}
+.perception-toggle {
+  width: 100%;
+  padding: 11px 12px 11px 16px;
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  font-weight: 500;
+  text-align: left;
+}
+.perception-toggle::after {
+  position: absolute;
+  content: "";
+  inset: 0;
+}
+.perception-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--theme-radius-md, 8px);
+  color: var(--muted);
+  background: var(--surface-muted);
+}
+.perception-global {
+  background: color-mix(in srgb, var(--accent) 5%, var(--surface));
+}
+.perception-global .perception-toggle {
+  font-weight: 600;
+  padding-block: 15px;
+  font-size: 15px;
+}
+.perception-global .perception-icon,
+.perception-toggle[aria-expanded="true"] .perception-icon {
+  background: color-mix(in srgb, var(--accent) 13%, var(--surface));
+  color: var(--accent);
+}
+.perception-summary {
+  display: grid;
+  gap: 10px;
+  padding: 14px 18px 16px 42px;
+  font-size: 13px;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--accent) 3%, var(--surface));
+}
+.perception-summary > div {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 14px;
+  align-items: baseline;
+}
+
+.perception-tabs {
+  max-width: 100%;
+  padding-inline: 0;
+  gap: 16px;
+}
+.perception-tabs button {
+  flex: none;
+}
+.perception-tabs button[data-active] {
+  color: var(--accent);
+}
+.perception-tabs button[data-active]::after {
+  background: currentColor;
+}
+
+.perception-editor-heading {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  padding-bottom: 10px;
+  background: var(--background);
+}
+@container chat-main (height > 470px) {
+  .perception-editor-heading {
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    padding-top: 8px;
+  }
+}
+.perception-editor-actions,
+.perception-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.perception-toolbar {
+  margin: 18px 0;
+  justify-content: space-between;
+}
+.perception-filters span {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.perception-choices {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+@container chat-more (max-width: 960px) {
+  .perception-choices {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container chat-more (max-width: 620px) {
+  /* 折叠区跨四列，窄屏保留零宽的来源列，避免右侧出现空列。 */
+  .perception-table .perception-source {
+    width: 0;
+    padding-inline: 0;
+    overflow: hidden;
+    visibility: hidden;
+  }
+  .perception-icon,
+  .perception-toggle [data-slot="badge"] {
+    display: none;
+  }
+  .perception-toggle {
+    gap: 6px;
+    padding: 13px 6px 13px 10px;
+    font-size: 13px;
+  }
+  .perception-table .perception-count {
+    width: 54px;
+    font-size: 13px;
+  }
+  .perception-table .perception-action {
+    width: 68px;
+    padding-inline: 0;
+  }
+  .perception-summary {
+    padding: 12px;
+  }
+  .perception-summary > div {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 6px;
+  }
+  .perception-tabs {
+    gap: 3px;
+    width: 100%;
+    justify-content: space-between;
+  }
+  .perception-tabs button {
+    padding-inline: 2px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .perception-editor-heading {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+  .perception-editor-actions {
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+  .perception-filters button {
+    padding-inline: 6px;
+    gap: 4px;
+  }
+  .perception-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }

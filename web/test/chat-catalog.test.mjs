@@ -600,8 +600,8 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     description: "",
     mode: "auto",
   }));
-  const { PerceptionOverview } = await vite.ssrLoadModule(
-    "/src/MascotContextPanel.tsx",
+  const { default: PerceptionOverview } = await vite.ssrLoadModule(
+    "/src/PerceptionOverview.tsx",
   );
   const catalog = { items };
   const config = {
@@ -658,35 +658,29 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   const titles = (result, selector) =>
     Array.from(result.querySelectorAll(selector), (el) => el.textContent);
   const page = render();
-  assert.deepEqual(titles(page, "h2"), ["全局感知", "页面感知"]);
-  const shared = page.querySelector('[aria-label="全局感知设置"]');
-  assert.match(shared.textContent, /四格计划产品知识库.*运行时上下文/);
-  const cards = '[aria-label="页面感知配置"] button';
-  const names = Array.from(page.querySelectorAll(cards), (el) =>
-    el.getAttribute("aria-label"),
-  );
-  assert.deepEqual(
-    names.sort(),
-    Object.values(productPages)
-      .map((name) => "配置" + name)
-      .sort(),
-  );
-  assert.doesNotMatch(
-    page.querySelector('[aria-label="配置计划总览"]').textContent,
-    /运行时上下文/,
-  );
-  assert.match(
-    page.querySelector('[aria-label="配置计划总览"]').textContent,
-    /查看近期计划.*compact_context/,
-  );
-  assert.match(
-    page.querySelector('[aria-label="配置AI 聊天"]').textContent,
-    /weekly-review.*天气服务/,
-  );
-  assert.match(
-    page.querySelector('[aria-label="配置多云对话"]').textContent,
-    /沿用全局感知/,
-  );
+  const global = 'table[aria-label="全局感知"]';
+  const rows = 'table[aria-label="页面感知配置"]';
+  const headings = (result) => titles(result, rows + " [aria-expanded]");
+  assert.match(page.querySelector(global).textContent, /全局.*2 项.*详情/);
+  assert.deepEqual(titles(page, '[role="tab"]'), [
+    "全部页面34",
+    "单独配置2",
+    "沿用全局32",
+  ]);
+  assert.deepEqual(headings(page).sort(), Object.values(productPages).sort());
+  for (const name of ["全局", ...Object.values(productPages)]) {
+    const toggle = page.querySelector(`button[aria-label="${name}"]`);
+    const details = page.querySelector(`button[aria-label="${name}详情"]`);
+    assert.equal(toggle.getAttribute("aria-expanded"), "false");
+    assert.equal(details.textContent.trim(), "详情");
+    assert.equal(details.hasAttribute("aria-haspopup"), false);
+  }
+  const row = (name) =>
+    page.querySelector(`button[aria-label="${name}"]`).closest("tr")
+      .textContent;
+  assert.match(row("计划总览"), /单独配置.*4 项/);
+  assert.match(row("AI 聊天"), /单独配置.*4 项/);
+  assert.match(row("多云对话"), /沿用全局.*2 项/);
   assert.equal(page.querySelector('[role="switch"], textarea'), null);
   for (const search of [
     "全局感知",
@@ -694,21 +688,50 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     "four-plans-doc",
     " runtime context ",
   ]) {
-    assert.deepEqual(titles(render(search), "h2"), ["全局感知"]);
+    assert.ok(render(search).querySelector(global));
+    assert.deepEqual(headings(render(search)), []);
   }
   for (const search of ["计划总览", "read_plans", "compact_context"]) {
-    assert.deepEqual(
-      titles(render(search), cards),
-      titles(page, '[aria-label="配置计划总览"]'),
-    );
+    assert.deepEqual(headings(render(search)), ["计划总览"]);
   }
   for (const search of ["AI 聊天", "每周复盘", "天气服务"]) {
-    assert.deepEqual(
-      titles(render(search), cards),
-      titles(page, '[aria-label="配置AI 聊天"]'),
-    );
+    assert.deepEqual(headings(render(search)), ["AI 聊天"]);
   }
   assert.match(render("private-secret").toString(), /没有匹配的结果/);
+
+  const { default: Editor } = await vite.ssrLoadModule(
+    "/src/PerceptionEditor.tsx",
+  );
+  const detail = (query) =>
+    parseHTML(
+      renderToStaticMarkup(
+        createElement(Editor, {
+          scope: "board",
+          scopes,
+          options,
+          query,
+          onSave() {},
+          onClose() {},
+        }),
+      ),
+    ).document;
+  const settings = detail("");
+  assert.equal(settings.querySelector("h1").textContent, "计划总览");
+  assert.equal(settings.querySelector('[role="dialog"]'), null);
+  const option = (name) =>
+    settings.querySelector(`[role="checkbox"][aria-label="${name}"]`);
+  assert.equal(option("运行时上下文").getAttribute("aria-checked"), "true");
+  assert.ok(
+    option("运行时上下文").hasAttribute("disabled") ||
+      option("运行时上下文").getAttribute("aria-disabled") === "true",
+  );
+  assert.equal(option("查看近期计划").getAttribute("aria-checked"), "true");
+  assert.equal(option("weekly-review").getAttribute("aria-checked"), "false");
+  assert.equal(
+    detail("每周复盘").querySelectorAll('[role="checkbox"]').length,
+    1,
+  );
+  assert.match(detail("无匹配项").toString(), /没有匹配的能力/);
   function renderExtensions(
     search = "",
     toolCatalog = catalog,

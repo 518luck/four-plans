@@ -872,8 +872,7 @@
   border-radius: 50%;
 }
 
-.ai-chat-catalog-card:has([aria-checked="true"], .perception-shared)
-  .ai-chat-catalog-icon {
+.ai-chat-catalog-card:has([aria-checked="true"]) .ai-chat-catalog-icon {
   --surface-muted: color-mix(in srgb, var(--accent) 11%, var(--surface));
   --muted: var(--accent);
 }
