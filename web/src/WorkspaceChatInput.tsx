@@ -22,6 +22,7 @@ import { createChatStream, type ChatReply } from "./chatStream";
 import { ApiError, sendAiChatMessage } from "./api";
 import { ChatMessageInput } from "./ChatMessageInput";
 import type { BoopFaceUpdate } from "./interactions";
+import { readPreference, savePreference } from "./localPreferences";
 import { usePlanOpening, type PlanTopic } from "./usePlanOpening";
 import { speakMascot } from "./mascotSpeech";
 import { useChatDictation } from "./useChatDictation";
@@ -62,7 +63,10 @@ export default function WorkspaceChatInput({
   const controlsId = useId();
   const composer = useRef<HTMLFormElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  const [collapsed, setCollapsed] = useState(false);
+  const collapsedKey = "four-plans-workspace-chat-collapsed-" + username;
+  const [collapsed, setCollapsed] = useState(
+    () => readPreference(collapsedKey) === "true",
+  );
   const toggleLabel = `${collapsed ? "展开" : "收起"}询问${mascotName}`;
   const [files, setFiles] = useState<ChatFile[]>([]);
   const [draft, setDraft] = useState("");
@@ -157,6 +161,20 @@ export default function WorkspaceChatInput({
   useEffect(() => {
     if (!onOverview && topic) leaveTopic();
   }, [onOverview, topic, leaveTopic]);
+
+  function applyCollapsed(next: boolean) {
+    setCollapsed(next);
+    if (next && dictation.listening) dictation.stop();
+  }
+
+  const syncCollapsed = useEffectEvent((event: StorageEvent) => {
+    if (event.key === collapsedKey || event.key === null)
+      applyCollapsed(readPreference(collapsedKey) === "true");
+  });
+  useEffect(() => {
+    window.addEventListener("storage", syncCollapsed);
+    return () => window.removeEventListener("storage", syncCollapsed);
+  }, []);
 
   const typing = hasInput && !pending && !collapsed;
   const thinking = pending && reply === "";
@@ -408,12 +426,9 @@ export default function WorkspaceChatInput({
           aria-label={toggleLabel}
           title={toggleLabel}
           onClick={() => {
-            setCollapsed(!collapsed);
-            if (collapsed) {
-              focusInput();
-            } else if (dictation.listening) {
-              dictation.stop();
-            }
+            applyCollapsed(!collapsed);
+            savePreference(collapsedKey, String(!collapsed));
+            if (collapsed) focusInput();
           }}
         >
           <span aria-hidden="true">

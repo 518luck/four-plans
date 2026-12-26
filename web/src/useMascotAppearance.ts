@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { readPreference, savePreference } from "./localPreferences";
 import { SKIN_NAMES, type BoopFaceSkin } from "boopface";
 import {
   readExpressions,
@@ -19,22 +20,6 @@ const keys = {
   expressions: "four-plans-mascot-expressions",
   readAloud: "four-plans-mascot-read-aloud",
 };
-
-function readPreference(key: string) {
-  try {
-    return localStorage.getItem(key);
-  } catch {
-    return null;
-  }
-}
-
-function savePreference(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // Keep the choice for this visit if browser storage is unavailable.
-  }
-}
 
 function readSkin(theme: MascotTheme): Skin {
   const saved = readPreference(keys[theme]);
