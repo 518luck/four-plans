@@ -259,7 +259,6 @@ export async function resolveLlmConnection(
     headers: resolveProviderHeaders(input.headers, reusable?.headers),
     extraBody: resolveExtraBody(input.extraBody, reusable?.extraBody),
     model: text(input.model, "").trim() || saved?.defaultModel || "",
-    savedModels: saved?.models,
   };
 }
 
@@ -378,7 +377,7 @@ export async function fetchAiModels(
   input: Record<string, unknown>,
 ): Promise<QuitAdviceModelsResponse> {
   const connection = await resolveLlmConnection(db, input);
-  const { protocol, baseUrl, savedModels } = connection;
+  const { protocol, baseUrl } = connection;
   const { url, fallbackPath } = normalizeModelsEndpoint(baseUrl, protocol);
   const signal = AbortSignal.timeout(8000);
   const secrets = providerSecrets(connection);
@@ -426,19 +425,8 @@ export async function fetchAiModels(
         reason: "invalid_model_list",
       });
     }
-    // Large catalogs such as OpenRouter can list a configured model past the cap.
-    const limit = 200;
-    if (items.length > limit && savedModels?.length) {
-      const configured = new Set(savedModels.map(({ id }) => id));
-      items.sort(
-        (a, b) => Number(configured.has(b?.id)) - Number(configured.has(a?.id)),
-      );
-    }
     return {
-      models: withCatalogWindows(
-        baseUrl,
-        normalizeModelOptions(items, protocol, limit),
-      ),
+      models: withCatalogWindows(baseUrl, normalizeModelOptions(items, protocol)),
     };
   } catch (error) {
     if (error instanceof HttpError && !signal.aborted) throw error;
@@ -474,7 +462,6 @@ function parseProtocol(
 function normalizeModelOptions(
   items: unknown[],
   protocol: QuitAdviceProtocol,
-  max = Infinity,
 ): QuitAdviceModelOption[] {
   const models: QuitAdviceModelOption[] = [];
   const seen = new Set<string>();
@@ -559,7 +546,6 @@ function normalizeModelOptions(
     }
     models.push(option);
     seen.add(id);
-    if (models.length === max) break;
   }
   return models;
 }

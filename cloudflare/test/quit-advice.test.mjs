@@ -254,7 +254,7 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
           { id: "  " },
           { id: 12 },
           null,
-          ...Array.from({ length: 200 }, (_, i) => ({
+          ...Array.from({ length: 1000 }, (_, i) => ({
             id: `gemini-${i}`,
             name: `Gemini model ${i} – published model description ${"x".repeat(60)}`,
           })),
@@ -271,13 +271,13 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
     baseUrl: `${gemini}/chat/completions/?route=default`,
     apiKey: "gemini-test-key",
   });
-  assert.equal(models.length, 200);
+  assert.equal(models.length, 1002);
   assert.deepEqual(models.slice(0, 2), [
     { id: "gemini-flash", label: "Gemini Flash" },
     { id: "gemini-pro" },
   ]);
-  assert.equal(models.at(-1).id, "gemini-197");
-  assert.ok(JSON.stringify(models).length > 16384);
+  assert.equal(models.at(-1).id, "gemini-999");
+  assert.ok(JSON.stringify(models).length > 128 * 1024);
   const { provider } = await json(f, "PUT", providersPath, {
     id: "gemini",
     name: "Google Gemini",
@@ -287,6 +287,8 @@ test("model discovery supports Gemini, DeepSeek fallback and Anthropic with save
     models,
   });
   assert.deepEqual(provider.models, models);
+  const { providers } = await json(f, "GET", providersPath);
+  assert.deepEqual(providers.find((p) => p.id === "gemini").models, models);
 
   assert.deepEqual(await json(f, "POST", path, { providerId: deepseek.id }), {
     models: deepseekModels,
@@ -420,7 +422,7 @@ test("discovery distinguishes context windows from input and output limits", asy
   const { models } = await json(f, "POST", providersPath + "/models", {
     providerId: "openrouter",
   });
-  assert.equal(models.length, 200);
+  assert.equal(models.length, 211);
   assert.deepEqual(models.find(({ id }) => id === "openai/gpt-4o-mini"), {
     id: "openai/gpt-4o-mini",
     contextWindow: 120_000,

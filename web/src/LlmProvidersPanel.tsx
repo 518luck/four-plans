@@ -350,6 +350,30 @@ function BillingHelp({ hint }: { hint: string }) {
   );
 }
 
+function ModelDetails({ model }: { model: QuitAdviceModelOption }) {
+  const { contextWindow, catalogWindow, inputTokenLimit } = modelWindow(model);
+  const windowTokens = contextWindow ?? inputTokenLimit;
+  const { label, maxOutputTokens } = model;
+  if (!label && !windowTokens && !maxOutputTokens) return null;
+
+  return (
+    <p className="llm-model-details" aria-live="polite">
+      {label && <span>{label}</span>}
+      {windowTokens !== undefined && (
+        <span title={`${windowTokens.toLocaleString("zh-CN")} tokens`}>
+          {catalogWindow ? "参考窗口" : contextWindow ? "上下文" : "最大输入"}{" "}
+          {formatTokens(windowTokens)} tokens
+        </span>
+      )}
+      {maxOutputTokens !== undefined && (
+        <span title={`${maxOutputTokens.toLocaleString("zh-CN")} tokens`}>
+          最大输出 {formatTokens(maxOutputTokens)} tokens
+        </span>
+      )}
+    </p>
+  );
+}
+
 function LlmProviderForm({
   kind,
   saved,
@@ -530,35 +554,60 @@ function LlmProviderForm({
     }
   }
 
-  function refreshModels() {
+  async function refreshModels(action: "models" | "test") {
+    const { models } = await fetchLlmModels(connection);
+    // Testing must keep the current draft, including manually added IDs.
+    const merged = new Map(
+      draft.models
+        .filter(
+          (m) =>
+            action === "test" ||
+            kind === "speech" ||
+            modelKind(m) === "speech" ||
+            m.id === saved?.defaultModel,
+        )
+        .map((m) => [m.id, m]),
+    );
+    for (const model of models) {
+      if (merged.get(model.id)?.kind !== "speech") merged.set(model.id, model);
+    }
+    edit({ models: [...merged.values()] });
+    if (action === "models") setModelSearch({ ...modelSearch, [kind]: "" });
+    return models.filter((m) => modelKind(merged.get(m.id)!) === kind);
+  }
+
+  function handleRefresh() {
     void run("models", async () => {
-      const { models } = await fetchLlmModels(connection);
-      const merged = new Map(
-        draft.models
-          .filter(
-            (m) =>
-              kind === "speech" ||
-              modelKind(m) === "speech" ||
-              m.id === saved?.defaultModel,
-          )
-          .map((m) => [m.id, m]),
-      );
-      for (const model of models) {
-        // Keep a custom speech classification when the provider only returns IDs.
-        if (merged.get(model.id)?.kind !== "speech")
-          merged.set(model.id, model);
-      }
-      edit({ models: [...merged.values()] });
-      setModelSearch({ ...modelSearch, [kind]: "" });
-      const count = models.filter(
-        (m) => modelKind(merged.get(m.id)!) === kind,
-      ).length;
+      const models = await refreshModels("models");
       setResult({
         ok: true,
-        text: count
-          ? `已拉取 ${count} 个${kind === "speech" ? "语音" : "文本"}模型`
+        text: models.length
+          ? `已拉取 ${models.length} 个${kind === "speech" ? "语音" : "文本"}模型`
           : "未返回这一类型的模型，可手动填写模型 ID。",
       });
+    });
+  }
+
+  function handleTest() {
+    void run("test", async (extraBody) => {
+      let model = testModel;
+      let message: string;
+      try {
+        const models = await refreshModels("test");
+        model ??= models[0];
+        message = `已拉取 ${models.length} 个文本模型`;
+      } catch (error) {
+        if (!model || (error instanceof ApiError && error.status === 401))
+          throw error;
+        message = `拉取模型失败：${error instanceof Error ? error.message : "请稍后重试"}`;
+      }
+      if (!model) throw new Error("未返回文本模型，请手动添加模型 ID。");
+      const { reply } = await testLlmProvider({
+        ...connection,
+        extraBody,
+        model: model.id,
+      });
+      setResult({ ok: true, text: `连接成功。${message}。模型回复：${reply}` });
     });
   }
 
@@ -840,7 +889,7 @@ function LlmProviderForm({
                 variant="outline"
                 type="button"
                 disabled={!canConnect}
-                onClick={refreshModels}
+                onClick={handleRefresh}
               >
                 <RefreshCw data-icon="inline-start" aria-hidden="true" />
                 {pending === "models" ? "拉取中…" : "拉取模型"}
@@ -854,54 +903,25 @@ function LlmProviderForm({
               role="group"
               aria-label="可选模型"
             >
-              {visibleTextOptions.map((option) => {
-                const { id, label } = option;
-                const { contextWindow, catalogWindow, inputTokenLimit } =
-                  modelWindow(option);
-                const windowTokens = contextWindow ?? inputTokenLimit;
-                return (
-                  <Button
-                    variant="ghost"
-                    key={id}
-                    type="button"
-                    className="llm-model-option"
-                    aria-pressed={testModel?.id === id}
-                    title={id}
-                    onClick={() => {
-                      onSelectModel(id);
-                      setResult(null);
-                    }}
-                  >
-                    <span className="llm-model-name">
-                      <span>{id}</span>
-                      {label && <small>{label}</small>}
-                    </span>
-                    {windowTokens !== undefined && (
-                      <small
-                        className="llm-model-window"
-                        title={`${windowTokens.toLocaleString("zh-CN")} tokens`}
-                      >
-                        {catalogWindow
-                          ? "参考窗口"
-                          : contextWindow
-                            ? "上下文"
-                            : "最大输入"}{" "}
-                        {formatTokens(windowTokens)} tokens
-                      </small>
-                    )}
-                  </Button>
-                );
-              })}
+              {visibleTextOptions.map(({ id }) => (
+                <Button
+                  key={id}
+                  type="button"
+                  size="sm"
+                  variant={testModel?.id === id ? "default" : "outline"}
+                  className="llm-model-option"
+                  aria-pressed={testModel?.id === id}
+                  onClick={() => {
+                    onSelectModel(id);
+                    setResult(null);
+                  }}
+                >
+                  {id}
+                </Button>
+              ))}
             </div>
           )}
-          {kind === "text" && testModel?.maxOutputTokens !== undefined && (
-            <p
-              className="llm-hint"
-              title={`${testModel.maxOutputTokens.toLocaleString("zh-CN")} tokens`}
-            >
-              最大输出 {formatTokens(testModel.maxOutputTokens)} tokens
-            </p>
-          )}
+          {kind === "text" && testModel && <ModelDetails model={testModel} />}
           {canAddText && (
             <Button
               type="button"
@@ -1003,17 +1023,8 @@ function LlmProviderForm({
             <Button
               variant="outline"
               type="button"
-              disabled={!canConnect || !testModel}
-              onClick={() =>
-                void run("test", async (extraBody) => {
-                  const { reply } = await testLlmProvider({
-                    ...connection,
-                    extraBody,
-                    model: testModel.id,
-                  });
-                  setResult({ ok: true, text: `连接成功。模型回复：${reply}` });
-                })
-              }
+              disabled={!canConnect || (!testModel && !!modelQuery)}
+              onClick={handleTest}
             >
               {pending === "test" ? "测试中…" : "测试连通"}
             </Button>

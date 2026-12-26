@@ -107,7 +107,7 @@
 - [DSH 循环](../../cloudflare/src/agent/loop.ts)优先使用最后一步的实际用量。模型未报告时，用 DSH 估算最终输入和回答，标记为估算。工具返回后用上一步的用量加工具结果估算。草稿、生成中的内容、失败和停止的回复不改变已保存的数值。
 - [输入栏](../../web/src/ChatUsage.tsx)只取当前会话最后一条已保存回复的上下文 Token 数，除以当前所选模型的窗口大小再乘 100。新会话从 0 开始，估算值标「约」。没有占比时只显示圆环，窄屏也保留这个入口。弹窗首行并排显示首字耗时和均速（tok/s），下方列出本轮 Token 数和上下文。上下文数字用 K、M 缩写，悬停可查看精确值。旧回复仅显示已知数据，完全没有数据时隐藏入口。
 - [共享模型窗口](../../shared/chatWindow.mts)供[供应商设置](../../web/src/LlmProvidersPanel.tsx)、聊天占比、扩展详情和[模型请求](../../cloudflare/src/chatModel.ts)使用。优先读取已保存的 `contextWindow`，缺失时按官方地址与模型 ID [匹配 DSH 适配器目录及预设资料](../../cloudflare/src/modelWindows.ts)。[Anthropic 预设](../../web/src/llmProviders.ts)直接使用 Pi 中仍在服务的型号和窗口，更新预设不修改已保存的模型。目录值标为「参考」，不回写配置。相同模型 ID 的自定义代理独立处理。聊天页不再临时请求模型列表。
-- 用户在供应商设置中[拉取模型并保存](../../cloudflare/src/llm.ts)后，各入口同步使用报告值。长列表优先保留已配置的模型。[DeepSeek](https://api-docs.deepseek.com/api/list-models) 的 `context_window`、[Mistral](https://docs.mistral.ai/api/endpoint/models) 的 `max_context_length` 和 OpenRouter 的 `context_length` 表示窗口。[Gemini](https://ai.google.dev/api/models) 的 `inputTokenLimit` 单独约束最大输入，只有该值时不计算完整窗口占比。
+- 用户在供应商设置中[拉取模型并保存](../../cloudflare/src/llm.ts)后，各入口同步使用报告值。手动拉取和测试连通均保留供应商单次响应中全部有效的模型，按 ID 去重。保存供应商的请求体上限为 1 MiB。[DeepSeek](https://api-docs.deepseek.com/api/list-models) 的 `context_window`、[Mistral](https://docs.mistral.ai/api/endpoint/models) 的 `max_context_length` 和 OpenRouter 的 `context_length` 表示窗口。[Gemini](https://ai.google.dev/api/models) 的 `inputTokenLimit` 单独约束最大输入，只有该值时不计算完整窗口占比。
 - [本轮用量](../../cloudflare/src/chatUsage.ts)累加本次发送中生成标题、压缩历史、调用工具前后和最终回复的模型用量。聊天和[辅助请求](../../cloudflare/src/chatAuxiliary.ts)使用官方 Pi-AI 适配器的统计，统一 OpenAI 和 Anthropic 的输入、缓存读取、缓存写入及输出，避免重复计算缓存和推理 Token。即使 DSH 拒绝截断的摘要，也会计入供应商已上报的用量。只有部分请求上报时标「≥」，缺失时省略对应数字。点击回复下方的 Token 数或耗时可查看明细及总耗时。估算值只用于上下文。
 - [计时](../../cloudflare/src/aiChat.ts)从 Worker 开始处理本轮发送算起。流式回复首次收到非空白的可见文本时记录 `timing.firstTextMs`，忽略推理片段和工具参数。生成完成时记录 `timing.elapsedMs`，包含等待、标题生成、历史摘要和工具调用。均速为本轮上报的输出 Token 总数除以总秒数。用量不完整、没有计时或总耗时为零时不显示均速。非流式回复不记录首字耗时。
 - [迁移 0041](../../cloudflare/migrations/0041_ai_chat_usage.sql)为消息增加可空的 `usage_json`。成功回复与用量在同一批次写入，发送结果、会话详情和[多云当天记录](../../cloudflare/src/mascotConversation.ts)共用 `AiChatMessage.usage`。旧消息、用户消息和主动开场白没有这个字段。
@@ -234,7 +234,9 @@
 
 #### DSH LLM 与供应商
 
-「个人设置 → 模型供应商」依次展示「文本模型」「语音模型」「默认模型」。默认模型页只负责选模型。自动生成标题和 AI 戒烟劝告的开关在系统扩展中，语音朗读开关在助手配置中。[供应商表单](../../web/src/LlmProvidersPanel.tsx)在搜索框旁拉取模型，支持输入模型 ID 手动添加。测试连通使用右侧高亮的文本模型。筛选后优先保留可见的选择，否则高亮首项。没有匹配项时禁用测试。测试选择只在当前页面生效，保存供应商不会把测试选择写成聊天默认值。
+「个人设置 → 模型供应商」依次展示「文本模型」「语音模型」「默认模型」。默认模型页只负责选模型。自动生成标题和 AI 戒烟劝告的开关在系统扩展中，语音朗读开关在助手配置中。[供应商表单](../../web/src/LlmProvidersPanel.tsx)在搜索框旁拉取模型，支持输入模型 ID 手动添加。文本模型按 ID 显示为可换行的标签，选中后在下方显示名称、窗口和最大输出等已知信息。筛选后优先保留可见的选择，否则高亮首项。搜索无匹配项时禁用测试。测试选择只在当前页面生效，保存供应商不会把测试选择写成聊天默认值。
+
+点击「测试连通」先拉取一次模型列表，合并到当前草稿，保留搜索词和手填项。只对点击时高亮的模型发起一次测试。列表原本为空时使用拉取到的首个文本模型。若供应商不支持模型列表，仍可测试已选模型。测试失败时已拉取的模型仍可选。只有点击「保存供应商」才写入配置。
 
 文本和语音共用[供应商表单布局](../../web/src/settings.css)。保存、测试和试听等操作在面板底部靠右排列。已保存的供应商在最右侧显示红色「删除配置」。窄屏放不下时按钮自动换行。
 

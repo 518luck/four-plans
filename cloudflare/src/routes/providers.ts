@@ -35,7 +35,7 @@ providerRoutes.put("/", async (c) => {
       "extraBody",
       "clearApiKey",
     ],
-    128 * 1024,
+    1024 * 1024,
   );
   return c.json(await saveLlmProvider(db, body, stamp));
 });
