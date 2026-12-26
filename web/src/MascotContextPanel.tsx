@@ -1,5 +1,4 @@
 import { ChevronDown, SlidersHorizontal } from "lucide-react";
-import { useState } from "react";
 import { productPages } from "../../shared/productContext";
 import { officeSkills, productSkillName } from "../../shared/systemSkills";
 import { beijingDate } from "../../shared/planDates.mts";
@@ -18,9 +17,7 @@ import {
   ChatCatalogNoResults,
 } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
-import ChatMarkdown from "./ChatMarkdown";
-import { productManual } from "./productManual";
-import SelectField from "./SelectField";
+import ProductManual from "./ProductManualReader";
 
 const globalEntries = [
   {
@@ -50,34 +47,6 @@ const globalEntries = [
   },
 ] as const;
 
-function ProductManual() {
-  const [index, setIndex] = useState(0);
-  const topic = productManual[index];
-  return (
-    <div className="mt-2 grid min-w-0 gap-2">
-      <SelectField
-        aria-label="产品手册主题"
-        size="sm"
-        className="max-w-sm"
-        items={productManual.map(({ title }, value) => ({
-          label: title,
-          value,
-        }))}
-        value={index}
-        onValueChange={setIndex}
-      />
-      <article
-        key={topic.path}
-        aria-label={topic.title}
-        tabIndex={0}
-        className="max-h-[min(40dvh,360px)] min-w-0 overflow-auto rounded-md bg-card p-3 leading-relaxed text-foreground"
-      >
-        <ChatMarkdown text={topic.markdown} />
-      </article>
-    </div>
-  );
-}
-
 function SystemSkills() {
   return (
     <>
@@ -96,7 +65,7 @@ function SystemSkills() {
           查看产品手册
           <ChevronDown aria-hidden="true" className="size-4" />
         </CollapsibleTrigger>
-        <CollapsibleContent>
+        <CollapsibleContent className="[&_article]:max-h-[min(40dvh,360px)]">
           <ProductManual />
         </CollapsibleContent>
       </Collapsible>

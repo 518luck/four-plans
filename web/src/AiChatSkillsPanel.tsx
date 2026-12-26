@@ -1,5 +1,4 @@
 import { errorFields, logger } from "../../shared/logger.ts";
-import PageLoading from "./PageLoading";
 import { Input } from "@/components/ui/input";
 import {
   DropdownMenu,
@@ -10,23 +9,20 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
-import {
-  Empty,
-  EmptyContent,
-  EmptyDescription,
-  EmptyHeader,
-  EmptyMedia,
-  EmptyTitle,
-} from "@/components/ui/empty";
 import { useId, useRef, useState } from "react";
 import {
+  BookOpen,
+  ChevronRight,
   Compass,
-  ListChecks,
-  PenLine,
+  File as FileIcon,
+  FileText,
   Plus,
+  Presentation,
+  Sheet,
   Sparkles,
   Upload,
 } from "lucide-react";
+import { productSkillName, officeSkills } from "../../shared/systemSkills";
 import {
   SKILL_PACKAGE_MAX_BYTES,
   SKILL_PACKAGE_MAX_FILES,
@@ -41,13 +37,25 @@ import {
   setAiChatSkillEnabled,
 } from "./api";
 import { matchesCatalog } from "./chatCatalog";
+import { skillLabel } from "./trajectory/stream";
 import { ChatCatalogCard, ChatCatalogNoResults } from "./ChatCatalogCard";
 import SkillEditor from "./SkillEditor";
 import SkillDiscovery from "./SkillDiscovery";
 import SkillPreview from "./SkillPreview";
 import { useChatCatalog } from "./useChatCatalog";
+import Modal from "./Modal";
+import ProductManual from "./ProductManualReader";
 
 type SkillAction = "创建" | "保存" | "导入" | "启用" | "停用";
+
+const productTitle = "四格计划产品知识库";
+const productDescription = "查看功能入口、操作步骤和使用条件。";
+const officeIcons = new Map([
+  ["office-docx", FileText],
+  ["office-pptx", Presentation],
+  ["office-xlsx", Sheet],
+  ["office-pdf", FileIcon],
+]);
 
 export default function AiChatSkillsPanel({
   visible,
@@ -75,6 +83,7 @@ export default function AiChatSkillsPanel({
   const [target, setTarget] = useState<SkillPreviewTarget | null>(null);
   const [editor, setEditor] = useState<{ name: string | null } | null>(null);
   const [saving, setSaving] = useState<SkillAction | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
   if (!visible) return null;
 
   function applySkill(
@@ -181,24 +190,7 @@ export default function AiChatSkillsPanel({
     setTarget({ source: "local", file });
   }
 
-  if (!skills)
-    return loadError ? (
-      <p className="ai-chat-catalog-error" role="alert">
-        {loadError}{" "}
-        <Button
-          variant="ghost"
-          type="button"
-          className="ai-chat-link"
-          onClick={retry}
-        >
-          重试
-        </Button>
-      </p>
-    ) : (
-      <PageLoading>正在加载技能…</PageLoading>
-    );
-
-  if (marketOpen)
+  if (marketOpen && skills)
     return (
       <SkillDiscovery
         skills={skills}
@@ -208,17 +200,40 @@ export default function AiChatSkillsPanel({
       />
     );
 
-  const empty = skills.length === 0;
-  const matches = skills.filter(({ name, description }) =>
-    matchesCatalog(search, name, description),
+  const matches =
+    skills?.filter(({ name, description }) =>
+      matchesCatalog(search, "用户技能", "用户 Skills", name, description),
+    ) ?? [];
+  const showBuiltins = matchesCatalog(search, "内置技能", "内置 Skills");
+  const showProduct =
+    showBuiltins ||
+    matchesCatalog(
+      search,
+      "产品文档",
+      "产品手册",
+      productTitle,
+      productSkillName,
+      productDescription,
+    );
+  const offices = officeSkills.filter(
+    ({ name, description }) =>
+      showBuiltins ||
+      matchesCatalog(
+        search,
+        "内置办公技能",
+        name,
+        skillLabel(name),
+        description,
+      ),
   );
-  const actionSize = empty ? "default" : "sm";
+  const showEmpty =
+    skills?.length === 0 && matchesCatalog(search, "用户技能", "用户 Skills");
   const actions = (
     <div className="ai-chat-catalog-actions skill-actions">
       <DropdownMenu>
         <DropdownMenuTrigger
-          disabled={Boolean(saving)}
-          render={<Button variant="outline" size={actionSize} type="button" />}
+          disabled={!skills || Boolean(saving)}
+          render={<Button variant="outline" size="sm" type="button" />}
         >
           <Upload data-icon="inline-start" aria-hidden="true" />{" "}
           {saving === "导入" ? "正在读取…" : "导入技能"}
@@ -236,26 +251,26 @@ export default function AiChatSkillsPanel({
       </DropdownMenu>
       <Button
         variant="outline"
-        size={actionSize}
+        size="sm"
         type="button"
         onClick={() => {
           setError("");
           setStatus("");
           setEditor({ name: null });
         }}
-        disabled={Boolean(saving)}
+        disabled={!skills || Boolean(saving)}
       >
         <Plus data-icon="inline-start" aria-hidden="true" /> 创建技能
       </Button>
       <Button
-        size={actionSize}
+        size="sm"
         type="button"
         onClick={() => {
           setError("");
           setStatus("");
           setMarketOpen(true);
         }}
-        disabled={Boolean(saving)}
+        disabled={!skills || Boolean(saving)}
       >
         <Compass data-icon="inline-start" aria-hidden="true" /> 技能市场
       </Button>
@@ -263,12 +278,7 @@ export default function AiChatSkillsPanel({
   );
 
   return (
-    <section
-      aria-labelledby={headingId}
-      className={
-        empty ? "flex min-h-5/6 flex-col justify-center text-center" : undefined
-      }
-    >
+    <section aria-labelledby={headingId}>
       <Input
         ref={fileInput}
         type="file"
@@ -280,41 +290,27 @@ export default function AiChatSkillsPanel({
             void importFiles(files, currentTarget.webkitdirectory);
         }}
       />
-      {empty ? (
-        <Empty className="skill-empty flex-none gap-6">
-          <EmptyHeader>
-            <EmptyMedia className="skill-empty-art" aria-hidden="true">
-              <span>
-                <PenLine />
-              </span>
-              <span>
-                <ListChecks />
-              </span>
-              <span>
-                <Sparkles className="size-7" />
-              </span>
-            </EmptyMedia>
-            <EmptyTitle>
-              <h1 id={headingId} className="text-xl font-semibold">
-                添加你的第一个技能
-              </h1>
-            </EmptyTitle>
-            <EmptyDescription>
-              让助手按你的习惯写周报、整理会议纪要。
-            </EmptyDescription>
-          </EmptyHeader>
-          <EmptyContent>{actions}</EmptyContent>
-        </Empty>
-      ) : (
-        <header className="ai-chat-catalog-heading">
-          <h1 id={headingId}>技能</h1>
-          <p>
-            导入技能文件夹、ZIP 或 SKILL.md。点击卡片可编辑文件或下载技能包。
-          </p>
-          {actions}
-        </header>
+      <header className="ai-chat-catalog-heading">
+        <h1 id={headingId}>技能</h1>
+        <p>点用户技能编辑或下载，点产品知识库查阅手册。</p>
+        {actions}
+      </header>
+      {manualOpen && (
+        <Modal
+          title={productTitle}
+          onClose={() => setManualOpen(false)}
+          size="lg"
+          fixedHeight
+        >
+          <div className="flex min-h-0 flex-col p-4 sm:p-6">
+            <p className="text-sm text-muted-foreground">
+              内置技能 · {productSkillName} · 只读
+            </p>
+            <ProductManual />
+          </div>
+        </Modal>
       )}
-      {target && (
+      {target && skills && (
         <SkillPreview
           target={target}
           skills={skills}
@@ -347,49 +343,130 @@ export default function AiChatSkillsPanel({
           {error}
         </p>
       )}
-      {matches.length ? (
-        <ul className="ai-chat-catalog is-grid" aria-label="技能列表">
-          {matches.map(({ name, description, enabled }) => (
-            <ChatCatalogCard
-              kind="Skill"
-              key={name}
-              icon={<Sparkles size={19} aria-hidden="true" />}
-              title={<h2>{name}</h2>}
-              trigger={
-                <Button
-                  variant="link"
-                  type="button"
-                  className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
-                  aria-label={`编辑技能 ${name}`}
-                  aria-haspopup="dialog"
-                  disabled={Boolean(saving)}
-                  onClick={() => {
-                    setError("");
-                    setStatus("");
-                    setEditor({ name });
-                  }}
-                />
-              }
-              toggle={
-                <Switch
-                  checked={enabled}
-                  disabled={Boolean(saving)}
-                  aria-label={`启用技能：${name}`}
-                  onCheckedChange={(value) =>
-                    void saveSkill(value ? "启用" : "停用", () =>
-                      setAiChatSkillEnabled(name, value),
-                    )
+      {(!skills || matches.length > 0 || showEmpty) && (
+        <div className="ai-chat-catalog-group">
+          <h2>用户技能</h2>
+          {loadError ? (
+            <p className="ai-chat-catalog-error" role="alert">
+              {loadError}{" "}
+              <Button
+                variant="ghost"
+                type="button"
+                className="ai-chat-link"
+                onClick={retry}
+              >
+                重试
+              </Button>
+            </p>
+          ) : !skills ? (
+            <p className="ai-chat-catalog-message" role="status">
+              正在加载用户技能…
+            </p>
+          ) : showEmpty ? (
+            <p className="ai-chat-catalog-message">
+              还没有用户技能。可以导入、创建或从技能市场添加。
+            </p>
+          ) : (
+            <ul className="ai-chat-catalog is-grid" aria-label="用户技能">
+              {matches.map(({ name, description, enabled }) => (
+                <ChatCatalogCard
+                  kind="Skill"
+                  key={name}
+                  icon={<Sparkles size={19} aria-hidden="true" />}
+                  title={<h3>{name}</h3>}
+                  trigger={
+                    <Button
+                      variant="link"
+                      type="button"
+                      className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+                      aria-label={`编辑技能 ${name}`}
+                      aria-haspopup="dialog"
+                      disabled={Boolean(saving)}
+                      onClick={() => {
+                        setError("");
+                        setStatus("");
+                        setEditor({ name });
+                      }}
+                    />
                   }
-                />
-              }
-            >
-              <p title={description}>{description}</p>
-            </ChatCatalogCard>
-          ))}
-        </ul>
-      ) : (
-        !empty && <ChatCatalogNoResults />
+                  toggle={
+                    <Switch
+                      checked={enabled}
+                      disabled={Boolean(saving)}
+                      aria-label={`启用技能：${name}`}
+                      onCheckedChange={(value) =>
+                        void saveSkill(value ? "启用" : "停用", () =>
+                          setAiChatSkillEnabled(name, value),
+                        )
+                      }
+                    />
+                  }
+                >
+                  <p title={description}>{description}</p>
+                </ChatCatalogCard>
+              ))}
+            </ul>
+          )}
+        </div>
       )}
+      {(showProduct || offices.length > 0) && (
+        <div className="ai-chat-catalog-group">
+          <h2>内置技能</h2>
+          <ul className="ai-chat-catalog is-grid" aria-label="内置技能">
+            {showProduct && (
+              <ChatCatalogCard
+                kind={productSkillName}
+                icon={<BookOpen size={19} aria-hidden="true" />}
+                title={<h3>{productTitle}</h3>}
+                trigger={
+                  <Button
+                    variant="link"
+                    type="button"
+                    className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+                    aria-label={`查看${productTitle}`}
+                    aria-haspopup="dialog"
+                    onClick={() => setManualOpen(true)}
+                  />
+                }
+                toggle={
+                  <ChevronRight
+                    className="size-4 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                }
+              >
+                <p>{productDescription}</p>
+              </ChatCatalogCard>
+            )}
+            {offices.map(({ name, description }) => {
+              const Icon = officeIcons.get(name) ?? FileText;
+              return (
+                <ChatCatalogCard
+                  key={name}
+                  kind={name}
+                  icon={<Icon aria-hidden="true" size={19} />}
+                  title={<h3>{skillLabel(name)}</h3>}
+                >
+                  <p>{description}</p>
+                  {skills?.some(
+                    (skill) => skill.enabled && skill.name === name,
+                  ) && <p>当前优先使用同名用户技能。</p>}
+                </ChatCatalogCard>
+              );
+            })}
+          </ul>
+          {offices.length > 0 && (
+            <p className="ai-chat-catalog-message">
+              配置执行沙盒后，可在支持工具调用的普通聊天中使用内置办公技能。
+            </p>
+          )}
+        </div>
+      )}
+      {skills &&
+        !matches.length &&
+        !showEmpty &&
+        !showProduct &&
+        !offices.length && <ChatCatalogNoResults />}
       {status && (
         <p className="ai-chat-catalog-message" role="status">
           {status}

@@ -17,7 +17,7 @@ description: 查询四格计划和多云的功能、入口、操作步骤、工�
 - 计划统计、搁置箱与标签 [计划管理](references/statistics.md)
 - 多云和聊天配置 [助手](references/assistant.md)
 - 工具开关、权限与 MCP [工具](references/tools.md)
-- 系统技能与个人技能 [技能](references/skills.md)
+- 内置技能与用户技能 [技能](references/skills.md)
 - 感知范围、全局配置、记忆与问候 [上下文](references/context.md)
 - 定时任务 [定时聊天](references/schedule.md)
 - 我的日记和多云日记 [日记](references/diary.md)
