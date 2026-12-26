@@ -3,7 +3,7 @@
     "target": "ES2022",
     "module": "ESNext",
     "moduleResolution": "bundler",
-    "lib": ["ES2022", "ESNext.TypedArrays"],
+    "lib": ["ES2022", "ES2024.Promise", "ESNext.TypedArrays"],
     "strict": true,
     "noUnusedLocals": true,
     "noUnusedParameters": true,

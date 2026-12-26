@@ -144,7 +144,14 @@ export async function runAgent({
   let failed: unknown;
   let context: TurnContext;
   let maxTokens: number;
-  const stop = () => agent.cancel({ kind: "user" });
+  const stop = () => agent.cancel({ kind: "user" }, { keepInbox: true });
+  // A shared Agent outlives its per-turn request, transport and error hooks.
+  const cleanup: Array<() => void> = [];
+  const on: typeof agent.ctx.on = (name, listener, options) => {
+    const off = agent.ctx.on(name, listener, options);
+    cleanup.push(off);
+    return off;
+  };
   const cancelled = () => {
     if (!signal?.aborted) turn?.controller.abort();
   };
@@ -157,7 +164,8 @@ export async function runAgent({
       trajectory,
       () => completed,
     );
-    agent.ctx.on(
+    cleanup.push(batch.dispose);
+    on(
       "agent/request",
       async (event, next) => {
         const config = await next();
@@ -209,7 +217,7 @@ export async function runAgent({
       events: AsyncIterable<AssistantMessageEvent>,
     ) => AsyncIterable<AssistantMessageEvent>;
     let observe: Observe;
-    agent.ctx.on(
+    on(
       "llm-pi-ai/request-hooks",
       (options, next) => {
         if (options.sessionId !== agent.id) return next();
@@ -222,7 +230,7 @@ export async function runAgent({
       { global: true },
     );
     if (transport)
-      agent.ctx.on(
+      on(
         "llm-pi-ai/request-fetch",
         (_provider, _ref, options, next) => {
           const fetcher = next();
@@ -276,13 +284,13 @@ export async function runAgent({
         },
       );
     }
-    agent.ctx.on(
+    on(
       "llm/stream",
       (options, next) =>
         options.sessionId === agent.id ? dispatch(options, next) : next(),
       { global: true },
     );
-    agent.ctx.on(
+    on(
       "agent/request-error",
       async (event, next) => {
         const { reply } = attempt;
@@ -324,7 +332,7 @@ export async function runAgent({
       { global: true },
     );
     let loopError: unknown;
-    agent.ctx.on(
+    on(
       "agent/error",
       (event) => {
         if (event.agent === agent) loopError = event.error;
@@ -343,8 +351,8 @@ export async function runAgent({
     signal?.addEventListener("abort", stop, { once: true });
     if (agent.inbox.nextStep.length || (!turn && agent.inbox.nextTurn.length))
       throw new AgentError("会话仍有待处理消息");
-    if (turn) await turn.enqueue();
-    else
+    if (turn) await turn.execute();
+    else {
       agent.followup(
         freezeMessage({
           id: MessageId(crypto.randomUUID()),
@@ -353,7 +361,8 @@ export async function runAgent({
           content: [{ type: "text", text: prompt }],
         }),
       );
-    await agent.whenIdle();
+      await agent.whenIdle();
+    }
     if (failed) throw failed;
     if (loopError instanceof LlmError && !attempt.reply && !signal?.aborted) {
       throw new AgentError(
@@ -378,6 +387,7 @@ export async function runAgent({
       throw loopError;
   } finally {
     signal?.removeEventListener("abort", stop);
+    for (const off of cleanup) off();
     await temporary?.close();
   }
   const { reply } = attempt;

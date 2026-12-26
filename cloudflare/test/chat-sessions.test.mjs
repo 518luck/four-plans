@@ -152,7 +152,7 @@ test("DSH 单写者、只读、取消、原始 Pi 事件拒绝及整批回滚", 
   const id = summary.id;
   const writer = await db.open(id, "write");
   await assert.rejects(db.open(id, "write"));
-  assert.throws(() => host.remove(id));
+  await assert.rejects(host.remove(id));
   const reader = await db.open(id, "read");
   await assert.rejects(reader.append([]));
   await reader.close();

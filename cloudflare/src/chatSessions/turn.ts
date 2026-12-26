@@ -1,3 +1,5 @@
+import type { ExecuteTurn } from "./business";
+import { HttpError } from "../domain";
 import {
   freezeMessage,
   MessageId,
@@ -14,9 +16,12 @@ export async function prepareTurn(
   prompt: string,
   controller: AbortController,
   discussionOnly: boolean,
+  execute: ExecuteTurn,
   queued?: UserMessage,
 ) {
   const { agent, session } = open;
+  if (agent.inbox.nextTurn[0]?.id !== queued?.id)
+    throw new HttpError(409, "请先继续发送或移除待发消息", "pending_input");
   const { signal } = controller;
   let uploads: Awaited<ReturnType<OpenSession["prepare"]>> | undefined;
   if (files.length && !queued) {
@@ -25,13 +30,13 @@ export async function prepareTurn(
       uploads = await open.prepare(session, files, requestId, signal);
     } catch (error) {
       if (original || signal.aborted) {
-        await open.close();
         throw error;
       }
       console.warn("DSH 附件记录失败", requestId);
     }
   }
-  if (uploads)
+  const off =
+    uploads &&
     agent.ctx.on(
       "session/event",
       (owner, event) => {
@@ -56,35 +61,43 @@ export async function prepareTurn(
     controller,
     // Controller owns admission for discussion branches. Install the same
     // request and recovery hooks as every other turn before waking the agent.
-    async enqueue() {
-      if (discussionOnly) {
-        await open.prompt(requestId, prompt, signal);
-        return;
-      }
-      agent.followup(
-        queued ??
-          freezeMessage({
-            id: MessageId(requestId),
-            role: "user",
-            source: { kind: "user", ...(uploads && { rpcId: requestId }) },
-            content: [
-              { type: "text", text: prompt },
-              ...(uploads?.content ?? []),
-            ],
-          }),
-      );
-    },
+    execute: () =>
+      execute({
+        agent,
+        expected: queued?.id,
+        enqueue: async () => {
+          if (queued) {
+            // Only explicit resume calls enqueue for a queued prompt. rc.4 has
+            // no wake(), so put the tail back with followup to preserve FIFO.
+            const [tail] = agent.inbox.splice("next-turn", -1, 1, []);
+            if (!tail) throw new Error("消息队列为空");
+            agent.followup(tail);
+            return;
+          }
+          if (discussionOnly) {
+            await open.prompt(requestId, prompt, signal);
+            return;
+          }
+          agent.followup(
+            freezeMessage({
+              id: MessageId(requestId),
+              role: "user",
+              source: { kind: "user", ...(uploads && { rpcId: requestId }) },
+              content: [
+                { type: "text", text: prompt },
+                ...(uploads?.content ?? []),
+              ],
+            }),
+          );
+        },
+      }),
     userImages,
     commitOriginals: files.some((file) => file.original)
       ? () => open.commitOriginals(session.id, files)
       : undefined,
-    async finish() {
+    finish() {
+      off?.();
       uploads?.binding[Symbol.dispose]();
-      try {
-        await open.close();
-      } catch {
-        console.warn("DSH 会话刷新失败", requestId);
-      }
     },
   };
 }

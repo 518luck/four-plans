@@ -6,7 +6,8 @@ import {
 import { Branches } from "./chatSessions/branches";
 import { browserSession } from "./chatSessions/browser";
 import { prepareTurn, type ChatTurn } from "./chatSessions/turn";
-import { createSessionHost } from "./chatSessions/host";
+import { runSession, type ExecuteTurn } from "./chatSessions/business";
+import { createSessionHost, type OpenSession } from "./chatSessions/host";
 import {
   queueItems,
   queuedFiles,
@@ -239,7 +240,10 @@ export class ChatRuns {
 
   private directIds = new Set<string>();
   private reserve(id?: string, sessionId?: string) {
-    if (id && (this.directIds.has(id) || this.starting.has(id)))
+    if (
+      id &&
+      (this.directIds.has(id) || this.starting.has(id) || this.live.has(id))
+    )
       throw new HttpError(409, "此请求正在生成", "run_active");
     if (sessionId && this.busy.has(sessionId))
       throw new HttpError(
@@ -323,7 +327,7 @@ export class ChatRuns {
     sessionToken: string,
     upload?: ChatUpload,
   ): Promise<ChatRun> {
-    const { requestId: id, queued } = body;
+    const { requestId: id } = body;
     if (
       typeof id !== "string" ||
       !/^[a-f0-9]{32}$/.test(id) ||
@@ -341,13 +345,44 @@ export class ChatRuns {
     )
       throw new HttpError(400, "会话编号无效");
     this.reserve(id, sessionId);
-    let accept!: (info: ChatRun) => void;
-    let reject!: (cause: unknown) => void;
-    const ready = new Promise<ChatRun>((resolve, fail) => {
-      accept = resolve;
-      reject = fail;
-    });
-    this.starting.set(id, ready);
+    const admission = Promise.withResolvers<ChatRun>();
+    this.starting.set(id, admission.promise);
+    const session: { open?: OpenSession; id?: string } = { id: sessionId };
+    const work = runSession(
+      (input, execute) =>
+        this.prepare(
+          session,
+          input ?? body,
+          sessionToken,
+          execute,
+          input ? undefined : { ...admission, upload },
+        ),
+      async () => {
+        try {
+          await session.open?.close();
+        } catch {
+          console.warn("DSH 会话刷新失败", id);
+        } finally {
+          if (session.id) this.busy.delete(session.id);
+        }
+      },
+    );
+    this.ctx.waitUntil(work);
+    // A retry during the following turn must see the persisted run state.
+    return admission.promise.finally(() => this.starting.delete(id));
+  }
+
+  private prepare(
+    session: { open?: OpenSession; id?: string },
+    body: Record<string, unknown> & { queued?: InboxItem },
+    sessionToken: string,
+    execute: ExecuteTurn,
+    admission?: PromiseWithResolvers<ChatRun> & { upload?: ChatUpload },
+  ) {
+    const { queued } = body;
+    const upload = admission?.upload;
+    const id = body.requestId as string;
+    const sessionId = session.id;
     const controller = new AbortController();
     const startedAt = Date.now();
     let live: LiveReply | undefined;
@@ -369,8 +404,16 @@ export class ChatRuns {
       )
         checkpoint();
     };
+    const finish = (event: RunEvent) => {
+      if (!live) return;
+      live.publish(event);
+      this.live.delete(id);
+      live.close();
+      if (this.env.LOCAL_CHAT_KEEPALIVE && !this.live.size)
+        this.ctx.waitUntil(this.ctx.storage.deleteAlarm());
+    };
     const db = this.env.DB.withSession("first-primary");
-    const work = sendAiChatMessage(
+    const saved = sendAiChatMessage(
       db,
       body,
       new Date(this.env.TEST_NOW || startedAt),
@@ -383,22 +426,26 @@ export class ChatRuns {
           : undefined,
         side: !!sessionId && this.branches.child(sessionId),
         onStart: async (
-          session,
+          summary,
           { content, prompt, files, settings, providers, discussionOnly },
         ) => {
           const info: ChatRun = {
             id,
-            session,
+            session: summary,
             startedAt,
             state: "running",
             unread: false,
           };
-          live = new LiveReply(controller, info, content, !!files.length);
-          this.live.set(id, live);
-          if (this.env.LOCAL_CHAT_KEEPALIVE && this.live.size === 1)
-            this.ctx.waitUntil(this.alarm());
-          this.busy.add(session.id);
-          checkpoint();
+          session.id = summary.id;
+          this.busy.add(summary.id);
+          const admit = () => {
+            live = new LiveReply(controller, info, content, !!files.length);
+            this.live.set(id, live);
+            if (this.env.LOCAL_CHAT_KEEPALIVE && this.live.size === 1)
+              this.ctx.waitUntil(this.alarm());
+            checkpoint();
+            admission?.resolve({ ...info });
+          };
           if (upload?.streams)
             files.forEach((file, index) => {
               file.originalStream = upload.streams?.[index];
@@ -407,26 +454,29 @@ export class ChatRuns {
             const host = await this.sessions();
             await host.refreshProviders(
               providers,
-              [...this.live.values()].map((run) => run.info.session),
+              [...this.live.values()]
+                .map((run) => run.info.session)
+                .concat(summary),
             );
             host.refreshDefaults(settings);
-            const open = await host.openSession(session, controller.signal);
+            session.open ??= await host.openSession(summary, controller.signal);
             turn = await prepareTurn(
-              open,
+              session.open,
               files,
               id,
               prompt,
               controller,
               discussionOnly,
+              execute,
               queued,
             );
             if (upload?.finish) await upload.finish();
-            accept({ ...info });
+            admit();
             return turn;
           } catch (error) {
-            if (upload?.streams || queued) throw error;
-            accept({ ...info });
-            if (error instanceof HttpError) throw error;
+            if (upload?.streams || queued || error instanceof HttpError)
+              throw error;
+            admit();
             // Admission has not dispatched a model. Run a transient Agent if the log is unavailable.
             console.warn("DSH 会话记录启动失败", id);
           }
@@ -437,60 +487,41 @@ export class ChatRuns {
       publish,
     )
       .then(
-        async (result) => {
+        (result) => {
           if (!live) throw new Error("未创建普通聊天任务");
           live.info.state = "complete";
           live.info.session = result.session;
           this.save(live.info, {});
-          // FileUploads receipts belong to this exact Session until inbox admission.
-          await Promise.allSettled(live.queueWrites);
-          const head = turn?.agent.inbox.nextTurn[0];
-          const queued = head && queuedInput(head, result.session.id);
-          await turn?.finish();
-          this.busy.delete(result.session.id);
-          // D1 now contains the preceding reply and DSH has released its writer.
-          // Re-enter normal admission for fresh history, tools and accounting.
-          let next: ChatRun | undefined;
-          if (queued) {
-            try {
-              next = await this.launch(queued, sessionToken);
-            } catch {
-              // Admission did not claim the message. Leave it available to resume.
-              console.warn("排队消息未能启动", queued.requestId);
-            }
-          }
-          live.publish({ type: "done", result, next });
+          return {
+            ok: true,
+            publish: (next?: ChatRun) => finish({ type: "done", result, next }),
+          };
         },
-        async (cause) => {
+        (cause) => {
           const error = apiError(cause);
-          if (upload?.streams || queued) reject(error);
-          if (!live) return reject(error);
-          live.info.state = error.status === 499 ? "interrupted" : "failed";
-          await Promise.allSettled(live.queueWrites);
-          await turn?.finish();
-          this.save(live.info, { ...live.partial(), error: error.message });
-          live.publish({
-            type: "error",
-            status: error.status,
-            error: error.message,
-            code: error.code,
-          });
+          if (live) {
+            live.info.state = error.status === 499 ? "interrupted" : "failed";
+            this.save(live.info, { ...live.partial(), error: error.message });
+          }
+          return {
+            ok: false,
+            publish: () => {
+              admission?.reject(error);
+              finish({
+                type: "error",
+                status: error.status,
+                error: error.message,
+                code: error.code,
+              });
+            },
+          };
         },
       )
-      .finally(() => {
-        this.starting.delete(id);
-        this.live.delete(id);
-        const session = live?.info.session.id ?? sessionId;
-        if (session && live?.info.state !== "complete")
-          this.busy.delete(session);
-        if (live) {
-          live.close();
-          if (this.env.LOCAL_CHAT_KEEPALIVE && !this.live.size)
-            this.ctx.waitUntil(this.ctx.storage.deleteAlarm());
-        }
+      .finally(async () => {
+        if (live) await Promise.allSettled(live.queueWrites);
+        turn?.finish();
       });
-    this.ctx.waitUntil(work);
-    return ready;
+    return { saved, info: () => live && { ...live.info } };
   }
 
   private async queue(request: Request, session: string, item?: string) {

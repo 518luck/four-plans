@@ -223,9 +223,160 @@ test(
         .map((e) => e.data.id),
       [a, d, b],
     );
+    // Reopening the handle for each prompt logs a "resume" header.
+    const log = events(session.id);
+    assert.deepEqual(
+      log.filter((e) => e.type === "turn/start").map((e) => e.data.turn),
+      [1, 2, 3],
+    );
+    assert.deepEqual(
+      log.filter((e) => e.type === "turn/end").map((e) => e.data.reason.kind),
+      ["completed", "completed", "completed"],
+    );
+    assert.ok(
+      !log.some(
+        (e) => e.type === "request/header" && e.data.reason === "resume",
+      ),
+    );
     assert.deepEqual(await json(f, "GET", queue), []);
   },
 );
+test(
+  "DSH 同一会话连续生成时先持久化请求，逐轮提交后使用最新选型和任务回执",
+  { timeout: 15000 },
+  async (t) => {
+    const gate = Promise.withResolvers();
+    const entered = Promise.withResolvers();
+    const second = Promise.withResolvers();
+    t.after(() => gate.resolve());
+    t.after(() => second.resolve());
+    const models = [];
+    const { f, events } = await recorded(t, {
+      async respond(body) {
+        models.push(body.model);
+        entered.resolve();
+        await (models.length === 1 ? gate : second).promise;
+        return completion("答" + models.length, body);
+      },
+    });
+    const { session } = await json(f, "POST", runs, start(a));
+    const queue = runs + "/queue/" + session.id;
+    await entered.promise;
+    assert.ok(events(session.id).some((e) => e.type === "request/context"));
+    const stream = await f.send("GET", runs + "/" + a + "/stream");
+    await json(f, "POST", queue, { requestId: b, content: "第二问" });
+    const model = "manual-text-model";
+    await json(f, "PATCH", sessions + "/" + session.id, { model });
+    gate.resolve();
+    const done = (await Array.fromAsync(chatEvents(stream))).at(-1);
+    assert.equal(done.type, "done");
+    assert.equal(done.next.id, b);
+    assert.equal(done.next.session.model, model);
+    const replay = await json(f, "POST", runs, start(a));
+    assert.equal(
+      (await f.send("POST", "/api/chat/send", start(b))).status,
+      409,
+    );
+    second.resolve();
+    assert.equal(replay.state, "complete");
+    await frames(f, b);
+    assert.deepEqual(models, ["fixture-model", model]);
+    const history = await json(f, "GET", sessions + "/" + session.id);
+    assert.deepEqual(
+      history.messages.map((m) => m.content),
+      ["问题a", "答1", "第二问", "答2"],
+    );
+    assert.deepEqual(
+      events(session.id)
+        .filter((e) => e.type === "model/selection")
+        .map((e) => e.data.model),
+      models,
+    );
+  },
+);
+
+test(
+  "D1 未提交时 DSH 停在当前轮，保留待发消息并允许手动继续",
+  { timeout: 15000 },
+  async (t) => {
+    const { f, events, release, calls } = await recorded(t);
+    const { session } = await json(f, "POST", runs, start(a));
+    const queue = runs + "/queue/" + session.id;
+    await prefix(f, a);
+    await json(f, "POST", queue, { requestId: b, content: "第二问" });
+    await f.db
+      .prepare(
+        "CREATE TRIGGER fail_reply BEFORE INSERT ON ai_chat_messages WHEN NEW.role='assistant' BEGIN SELECT RAISE(ABORT,'fixture'); END",
+      )
+      .run();
+    release();
+    await frames(f, a);
+    assert.equal((await json(f, "GET", runs + "/" + a)).state, "failed");
+    assert.equal(events(session.id).at(-1).data.reason.kind, "error");
+    assert.equal(calls(), 1);
+    assert.deepEqual(await json(f, "GET", queue), [
+      { id: b, content: "第二问" },
+    ]);
+    assert.equal(
+      (await f.send("POST", runs, start("c".repeat(32), session.id))).status,
+      409,
+    );
+    await f.db.prepare("DROP TRIGGER fail_reply").run();
+    assert.equal((await json(f, "POST", queue + "/resume")).id, b);
+    await frames(f, b);
+    assert.equal(calls(), 2);
+    const history = await json(f, "GET", sessions + "/" + session.id);
+    assert.deepEqual(
+      history.messages.map((m) => m.content),
+      ["第二问", "另一个对话"],
+    );
+  },
+);
+
+test(
+  "下一轮准备失败时保留原队列，恢复选型后继续且不重复发送",
+  { timeout: 15000 },
+  async (t) => {
+    const { f, release, calls, events } = await recorded(t);
+    const { session } = await json(f, "POST", runs, start(a));
+    const queue = runs + "/queue/" + session.id;
+    const c = "c".repeat(32);
+    await prefix(f, a);
+    const stream = await f.send("GET", runs + "/" + a + "/stream");
+    await json(f, "POST", queue, { requestId: b, content: "第二问" });
+    await json(f, "POST", queue, { requestId: c, content: "第三问" });
+    // The provider selected for the pending turn has been removed.
+    const setProvider = (id) =>
+      f.db
+        .prepare("UPDATE ai_chat_sessions SET provider_id=? WHERE id=?")
+        .bind(id, session.id)
+        .run();
+    await setProvider("removed-provider");
+    release();
+    const done = (await Array.fromAsync(chatEvents(stream))).at(-1);
+    assert.equal(done.type, "done");
+    assert.equal(done.next, undefined);
+    assert.equal(calls(), 1);
+    assert.deepEqual(await json(f, "GET", queue), [
+      { id: b, content: "第二问" },
+      { id: c, content: "第三问" },
+    ]);
+    assert.equal((await f.send("GET", runs + "/" + b)).status, 404);
+    await setProvider("fixture");
+    assert.equal((await json(f, "POST", queue + "/resume")).id, b);
+    await frames(f, b);
+    await frames(f, c);
+    assert.deepEqual(await json(f, "GET", queue), []);
+    assert.equal(calls(), 3);
+    assert.deepEqual(
+      events(session.id)
+        .filter((e) => e.type === "user/message")
+        .map((e) => e.data.id),
+      [a, b, c],
+    );
+  },
+);
+
 test(
   "停止生成和模型失败均暂停队列，手动继续只发送剩余消息",
   { timeout: 15000 },

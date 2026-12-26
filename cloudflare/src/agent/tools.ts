@@ -221,7 +221,7 @@ export function installTools(
       }),
     );
   }
-  agent.ctx.on(
+  const off = agent.ctx.on(
     "session/event",
     (session, event) => {
       if (session !== agent.session) return;
@@ -264,15 +264,20 @@ export function installTools(
     },
     { global: true },
   );
+  function disable() {
+    tools = [];
+    for (const dispose of unregister.splice(0)) dispose();
+  }
   return {
     admit,
     checkResult,
     get tools() {
       return tools;
     },
-    disable() {
-      tools = [];
-      for (const dispose of unregister) dispose();
+    dispose() {
+      off();
+      disable();
     },
+    disable,
   };
 }

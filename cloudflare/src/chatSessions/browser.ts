@@ -9,7 +9,7 @@ import type { SessionId } from "@deepseek-ai/dsh-session";
 import type { Env } from "../http";
 import { cookieToken, hash } from "../auth";
 
-// ChatRuns releases the Agent after every turn. Only a durable deletion
+// An idle Agent can be released after a batch. Only a durable deletion
 // removes a conversation from the browser catalog.
 export function installBrowserEvents(ctx: Context) {
   let remove!: (id: SessionId) => void;
@@ -161,7 +161,7 @@ export async function browserSession(
         throw new Error("Login expired");
       }
       // The DSH client requests activation on follow. A read must never take
-      // the writer lease needed by the next AgentLoop turn.
+      // the writer lease needed by the next AgentLoop driver.
       if (
         endpoint === "session/follow" &&
         payload &&

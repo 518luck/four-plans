@@ -221,8 +221,15 @@ export function linkAttachments(
 ) {
   if (event.type === "agent/inbox/spliced") {
     for (const message of event.data.inserted)
-      if ("queuedFor" in message && message.queuedFor === id)
+      if ("queuedFor" in message && message.queuedFor === id) {
         link(sql, "queued:" + id + ":" + message.id, message);
+        // The durable queue now owns the upload. A paused or multi-turn
+        // agent can outlive the prompt and its subsequent deletion.
+        sql.exec(
+          "DELETE FROM dsh_attachment_refs WHERE session=?",
+          "pending:" + message.id,
+        );
+      }
   }
   if (event.type === "user/message") {
     link(sql, id, event.data);

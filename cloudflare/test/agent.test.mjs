@@ -567,13 +567,15 @@ test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", 
     turn: {
       ...runtime,
       controller: new AbortController(),
-      enqueue: () =>
+      execute: async () => {
         runtime.agent.followup({
           id: "test",
           role: "user",
           source: { kind: "user" },
           content: [{ type: "text", text: "查询" }],
-        }),
+        });
+        await runtime.agent.whenIdle();
+      },
     },
     tools: [
       {

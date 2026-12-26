@@ -14,8 +14,7 @@ import type { AiChatSessionSummary } from "../../../shared/contracts";
 import { installSessionQuery } from "./query";
 import { SessionDatabase } from "./persistence";
 
-// One registry per ChatRuns object. Each write owns its SessionData handle
-// only for the duration of the operation, including the final live drain.
+// One registry per ChatRuns object. Consecutive turns share one writer.
 export async function createSessionHost(
   storage: DurableObjectStorage,
   database: D1Database,
@@ -48,7 +47,20 @@ export async function createSessionHost(
       if (ctx.sessions.get(id) || (await db.stat(id)))
         await registry.pinSession(id);
     }
+    // DSH disposal clears the live Inbox. Keep a paused writer attached until
+    // a resume, the last removal, or an explicit conversation deletion.
+    const parked = new Map<string, Awaited<ReturnType<typeof attachSession>>>();
     async function openSession(
+      summary: AiChatSessionSummary,
+      signal?: AbortSignal,
+    ) {
+      const open = parked.get(summary.id);
+      if (!open) return attachSession(summary, signal);
+      signal?.throwIfAborted();
+      parked.delete(summary.id);
+      return open;
+    }
+    async function attachSession(
       summary: AiChatSessionSummary,
       signal?: AbortSignal,
     ) {
@@ -114,7 +126,7 @@ export async function createSessionHost(
         await handle.dispose();
         throw error;
       }
-      return {
+      const open = {
         agent,
         session,
         prepare: uploads.prepare,
@@ -140,10 +152,12 @@ export async function createSessionHost(
             await ctx.sessions.flush(session);
             await storage.sync();
           } finally {
-            await handle.dispose();
+            if (agent.inbox.nextTurn.length) parked.set(id, open);
+            else await handle.dispose();
           }
         },
       };
+      return open;
     }
 
     return {
@@ -153,7 +167,13 @@ export async function createSessionHost(
       setPinned,
       refreshProviders,
       refreshDefaults,
-      remove(id: string) {
+      async remove(id: string) {
+        const open = parked.get(id);
+        if (open) {
+          parked.delete(id);
+          open.agent.inbox.clear();
+          await open.close();
+        }
         storage.transactionSync(() => {
           db.remove(SessionId(id));
           index.remove(id);
