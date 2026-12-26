@@ -1,5 +1,6 @@
 import { upstreamDetails } from "./upstream";
 import type { SpeechBinding } from "../../shared/contracts";
+import { providerProtocolHeaders } from "../../shared/llmEndpoint.mjs";
 import type { NativeSpeechApi } from "../../shared/modelCatalog.mjs";
 import { HttpError } from "./domain";
 import type { StoredLlmProvider } from "./llm";
@@ -39,16 +40,13 @@ export async function requestNativeSpeech(
     );
   }
 
-  function post(
-    path: string,
-    body: object,
-    authorization: Record<string, string>,
-  ) {
+  function post(path: string, body: object) {
+    const protocol = api === "doubao" ? "doubao" : "openai";
     return fetch(new URL(path, provider.baseUrl), {
       method: "POST",
       redirect: "manual",
       headers: applyProviderHeaders(
-        new Headers({ ...authorization, "Content-Type": "application/json" }),
+        new Headers(providerProtocolHeaders(protocol, provider.apiKey)),
         provider.headers,
       ),
       body: JSON.stringify(mergeProviderBody(body, provider.extraBody)),
@@ -65,7 +63,6 @@ export async function requestNativeSpeech(
         output_format: { format: "mp3", sample_rate: 24000 },
         enable_markdown_filter: true,
       },
-      { "X-Api-Key": provider.apiKey },
     );
     if (!response.ok) return response;
     const chunks: ArrayBuffer[] = [];
@@ -93,20 +90,15 @@ export async function requestNativeSpeech(
     throw rejectedSpeech(response, "incomplete_stream", lastEvent);
   }
 
-  const auth = { Authorization: `Bearer ${provider.apiKey}` };
   if (api === "minimax") {
-    const response = await post(
-      "/v1/t2a_v2",
-      {
-        model,
-        text,
-        stream: false,
-        voice_setting: { voice_id: voice },
-        audio_setting: { format: "mp3" },
-        output_format: "hex",
-      },
-      auth,
-    );
+    const response = await post("/v1/t2a_v2", {
+      model,
+      text,
+      stream: false,
+      voice_setting: { voice_id: voice },
+      audio_setting: { format: "mp3" },
+      output_format: "hex",
+    });
     if (!response.ok) return response;
     const raw = await response.text();
     const result = parseSpeechJson<{
@@ -131,7 +123,6 @@ export async function requestNativeSpeech(
       model,
       input: { text, voice },
     },
-    auth,
   );
   if (!response.ok) return response;
   const raw = await response.text();

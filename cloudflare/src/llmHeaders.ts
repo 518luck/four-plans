@@ -6,19 +6,6 @@ import { bad } from "./domain";
 
 export type ProviderHeader = { name: string; value: string };
 
-// https://opencode.ai/docs/console/harnesses#sessions
-export function openCodeGoHeaders(url: URL, sessionId?: string) {
-  if (
-    url.origin !== "https://opencode.ai" ||
-    !url.pathname.startsWith("/inference/go/")
-  )
-    return;
-  return [
-    { name: "User-Agent", value: "four-plans/0.1.0" },
-    { name: "x-opencode-session", value: sessionId ?? crypto.randomUUID() },
-  ];
-}
-
 export function resolveExtraBody(
   input: unknown,
   saved?: Record<string, unknown>,

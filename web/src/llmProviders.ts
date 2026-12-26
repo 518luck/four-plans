@@ -2,13 +2,57 @@ import {
   DOUBAO_SPEECH_ID,
   DOUBAO_SPEECH_ORIGIN,
   modelKind,
+  nativeSpeechApi,
   speechModels,
 } from "../../shared/modelCatalog.mts";
+import {
+  openCodeGoHeaders,
+  providerProtocolHeaders,
+} from "../../shared/llmEndpoint.mts";
 import type {
   LlmProviderConfig,
+  LlmProviderHeader,
   QuitAdviceModelOption,
   QuitAdviceProtocol,
 } from "../../shared/contracts";
+
+export function automaticHeaders(
+  provider: Pick<LlmProviderConfig, "id" | "baseUrl" | "protocol">,
+  kind: "text" | "speech",
+) {
+  const protocol =
+    kind === "speech" && nativeSpeechApi(provider) === "doubao"
+      ? "doubao"
+      : provider.protocol;
+  const go =
+    kind === "text"
+      ? openCodeGoHeaders(URL.parse(provider.baseUrl), "按会话自动生成")
+      : undefined;
+  // These values are input placeholders only. The Worker supplies the credentials.
+  const headers = providerProtocolHeaders(protocol, "<API Key>");
+  return [
+    ...(go ?? []),
+    ...Object.entries(headers).map(([name, value]) => ({ name, value })),
+  ];
+}
+
+export function providerHeaderDraft(saved?: LlmProviderConfig) {
+  const headers: LlmProviderHeader[] = [];
+  const overrides = new Map<string, LlmProviderHeader>();
+  if (saved?.headers) {
+    const defaults = automaticHeaders(
+      saved,
+      saved.id === DOUBAO_SPEECH_ID ? "speech" : "text",
+    );
+    for (const header of saved.headers) {
+      const key = header.name.toLowerCase();
+      if (defaults.some(({ name }) => name.toLowerCase() === key))
+        overrides.set(key, header);
+      else headers.push({ name: header.name });
+    }
+  }
+  return { headers, overrides };
+}
 
 export function matchesModel(
   { id, label }: QuitAdviceModelOption,

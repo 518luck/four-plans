@@ -6,7 +6,10 @@ import CredentialProvider, {
 import LlmRuntime from "@deepseek-ai/dsh-llm";
 import * as PiAi from "@deepseek-ai/dsh-llm-pi-ai";
 import { DOUBAO_SPEECH_ID, modelKind } from "../../../shared/modelCatalog.mjs";
-import { getReasoningOptions } from "../../../shared/llmEndpoint.mjs";
+import {
+  getReasoningOptions,
+  openCodeGoHeaders,
+} from "../../../shared/llmEndpoint.mjs";
 import { randomToken } from "../auth";
 import {
   loadLlmProviders,
@@ -14,11 +17,7 @@ import {
   normalizeAdviceEndpoint,
   type StoredLlmProvider,
 } from "../llm";
-import {
-  applyProviderHeaders,
-  mergeProviderBody,
-  openCodeGoHeaders,
-} from "../llmHeaders";
+import { applyProviderHeaders, mergeProviderBody } from "../llmHeaders";
 import { chatModelSpec } from "../modelWindows";
 
 type Route = {

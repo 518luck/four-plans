@@ -105,6 +105,37 @@ export function sameLlmOrigin(first: string, second: string): boolean {
   }
 }
 
+export function providerProtocolHeaders(
+  protocol: QuitAdviceProtocol | "doubao",
+  apiKey: string,
+  method: "GET" | "POST" = "POST",
+) {
+  const headers: Record<string, string> = {};
+  if (protocol === "anthropic") {
+    headers["x-api-key"] = apiKey;
+    headers["anthropic-version"] = "2023-06-01";
+  } else if (protocol === "doubao") {
+    headers["X-Api-Key"] = apiKey;
+  } else {
+    headers.Authorization = `Bearer ${apiKey}`;
+  }
+  if (method === "POST") headers["Content-Type"] = "application/json";
+  return headers;
+}
+
+// https://opencode.ai/docs/console/harnesses#sessions
+export function openCodeGoHeaders(url: URL | null, sessionId?: string) {
+  if (
+    url?.origin !== "https://opencode.ai" ||
+    !/^\/inference\/go(?:\/|$)/.test(url.pathname)
+  )
+    return;
+  return [
+    { name: "User-Agent", value: "four-plans/0.1.0" },
+    { name: "x-opencode-session", value: sessionId ?? crypto.randomUUID() },
+  ];
+}
+
 // Fetch owns routing and message framing. Provider-level headers, including
 // User-Agent and the authentication fields, may override SDK defaults.
 const transportHeaders = new Set([

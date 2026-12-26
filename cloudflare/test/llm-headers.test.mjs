@@ -57,6 +57,10 @@ test("OpenCode Go 使用订阅地址，聊天和标题共用会话，按量及�
   const draft = { ...connection, baseUrl: go };
   await send("models", draft);
   assert.equal(calls[1].url, go + "/models");
+  assert.equal(calls[1].headers.get("authorization"), "Bearer fixture-key");
+  assert.equal(calls[1].headers.get("content-type"), null);
+  assert.equal(calls[1].headers.get("x-opencode-session"), null);
+  assert.doesNotMatch(calls[1].headers.get("user-agent") ?? "", /four-plans/i);
   await send("test", draft);
   assert.equal(calls[2].url, go + "/chat/completions");
   assert.ok(calls[2].headers.get("x-opencode-session"));
@@ -87,6 +91,68 @@ test("OpenCode Go 使用订阅地址，聊天和标题共用会话，按量及�
     apiKey: "other-key",
   });
   assert.equal(calls.at(-1).headers.get("x-opencode-session"), null);
+});
+
+test("OpenCode Go 保留未编辑的覆盖值，清空后恢复默认鉴权和动态会话", async (t) => {
+  const { calls, send } = await setup(t);
+  const go = {
+    ...provider,
+    baseUrl: "https://opencode.ai/inference/go/openai/v1",
+  };
+  const headers = [
+    ua,
+    { name: "X-OpenCode-Session", value: "private-header-session" },
+    { name: "Authorization", value: "Token private-header-auth" },
+    { name: "Content-Type", value: "application/json; charset=utf-8" },
+  ];
+  await send("", { ...go, apiKey: "fixture-key", headers });
+  const [saved] = (await send("")).providers;
+  await send("test", {
+    ...connection,
+    headers: saved.headers.map(({ name }) => ({ name })),
+  });
+  for (const { name, value } of headers)
+    assert.equal(calls[0].headers.get(name), value);
+
+  await send("", { ...go, headers: [] });
+  assert.equal((await send("")).providers[0].headers, undefined);
+  await send("test", connection);
+  await send("test", connection);
+  for (const { headers } of calls.slice(1)) {
+    assert.equal(headers.get("authorization"), "Bearer fixture-key");
+    assert.equal(headers.get("content-type"), "application/json");
+    assert.match(headers.get("user-agent"), /^four-plans\//);
+    assert.ok(headers.get("x-opencode-session"));
+    assert.notEqual(
+      headers.get("x-opencode-session"),
+      "private-header-session",
+    );
+  }
+  assert.notEqual(
+    calls[1].headers.get("x-opencode-session"),
+    calls[2].headers.get("x-opencode-session"),
+  );
+});
+
+test("Anthropic 拉取模型时可覆盖和恢复版本与密钥", async (t) => {
+  const { calls, send } = await setup(t);
+  const draft = {
+    protocol: "anthropic",
+    baseUrl: "https://api.anthropic.com/v1",
+    apiKey: "fixture-key",
+  };
+  const headers = [
+    { name: "Anthropic-Version", value: "2023-01-01" },
+    { name: "X-Api-Key", value: "private-header-key" },
+  ];
+  await send("models", { ...draft, headers });
+  await send("models", { ...draft, headers: [] });
+  for (const { name, value } of headers)
+    assert.equal(calls[0].headers.get(name), value);
+  assert.equal(calls[1].headers.get("anthropic-version"), "2023-06-01");
+  assert.equal(calls[1].headers.get("x-api-key"), draft.apiKey);
+  assert.equal(calls[1].headers.get("authorization"), null);
+  assert.equal(calls[1].headers.get("content-type"), null);
 });
 
 test("额外请求体随供应商保存和清空，连通测试可临时改写，换站不沿用", async (t) => {

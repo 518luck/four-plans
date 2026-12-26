@@ -30,6 +30,7 @@ import {
   Globe,
   Plus,
   RefreshCw,
+  RotateCcw,
   Trash2,
 } from "lucide-react";
 import providerIcons from "./provider-icons.svg";
@@ -53,10 +54,12 @@ import {
 import {
   LLM_PROTOCOL_LABELS,
   LLM_PROVIDERS,
+  automaticHeaders,
   getTestModelOptions,
   isConfiguredProvider,
   matchesModel,
   providerBilling,
+  providerHeaderDraft,
   providerIcon,
   type LlmProviderPreset,
 } from "./llmProviders";
@@ -296,10 +299,8 @@ export default function LlmProvidersPanel({
 }
 
 function advancedDraft(saved?: LlmProviderConfig) {
-  const headers: LlmProviderHeader[] =
-    saved?.headers?.map(({ name }) => ({ name })) ?? [];
   return {
-    headers,
+    ...providerHeaderDraft(saved),
     extraBody: JSON.stringify(saved?.extraBody, null, 2) ?? "",
   };
 }
@@ -464,15 +465,22 @@ function LlmProviderForm({
     ? advancedDraft(sameOrigin ? saved : undefined)
     : draft.advanced;
   const rows = advanced.headers;
+  const defaults = automaticHeaders(catalog, kind);
   const previous = rows.map(({ name }) =>
     savedHeaders?.find(
       (header) => header.name.toLowerCase() === name.trim().toLowerCase(),
     ),
   );
-  const headers = rows.map(({ name, value }, index) => ({
+  const customHeaders = rows.map(({ name, value }, index) => ({
     name: name.trim(),
     value: value || (previous[index] ? undefined : ""),
   }));
+  const headers = [
+    ...defaults.flatMap(
+      ({ name }) => advanced.overrides.get(name.toLowerCase()) ?? [],
+    ),
+    ...customHeaders,
+  ];
   const connection = {
     providerId: saved?.id,
     protocol: draft.protocol,
@@ -524,11 +532,28 @@ function LlmProviderForm({
     edit({ advanced: { ...advanced, ...input }, advancedOrigin: origin });
   }
 
+  function changeOverride(name: string, value: string) {
+    const overrides = new Map(advanced.overrides);
+    const key = name.toLowerCase();
+    if (value.trim()) overrides.set(key, { name, value });
+    else overrides.delete(key);
+    editAdvanced({ overrides });
+  }
+
   async function run(
     action: PendingAction,
     perform: (extraBody: Record<string, unknown>) => Promise<void>,
   ) {
-    const headerError = action !== "delete" && providerHeaderError(headers);
+    const duplicate = defaults.find(({ name }) =>
+      customHeaders.some(
+        (row) => row.name.toLowerCase() === name.toLowerCase(),
+      ),
+    );
+    const headerError =
+      action !== "delete" &&
+      (duplicate
+        ? `请在「自动请求头」中修改 ${duplicate.name}，不要重复添加`
+        : providerHeaderError(headers));
     const extraBody =
       headerError ||
       (action === "save" || action === "test"
@@ -788,6 +813,56 @@ function LlmProviderForm({
             </CollapsibleTrigger>
             <CollapsibleContent className="-mx-1">
               <FieldGroup className="llm-advanced-fields gap-2 px-1 pt-2 pb-1">
+                <div className="flex items-center text-[12.5px] font-medium">
+                  自动请求头
+                  <FieldHelp
+                    label="自动请求头说明"
+                    hint="按请求类型自动填写。输入新值可覆盖，清空或点击恢复按钮即可恢复默认。保存后生效。"
+                  />
+                </div>
+                {defaults.map(({ name, value }) => {
+                  const override = advanced.overrides.get(name.toLowerCase());
+                  return (
+                    <Field
+                      key={name}
+                      orientation="horizontal"
+                      className="gap-2"
+                    >
+                      <span className="w-[min(44%,9rem)] shrink-0 text-xs wrap-anywhere">
+                        {name}
+                      </span>
+                      <Input
+                        className={
+                          name === "User-Agent" ||
+                          name === "Content-Type" ||
+                          name === "anthropic-version"
+                            ? "flex-1"
+                            : "flex-1 llm-api-key-input"
+                        }
+                        aria-label={name}
+                        placeholder={override ? "已自定义，值已隐藏" : value}
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        value={override?.value ?? ""}
+                        onChange={(event) =>
+                          changeOverride(name, event.target.value)
+                        }
+                      />
+                      {override && (
+                        <Button
+                          type="button"
+                          size="icon-sm"
+                          variant="ghost"
+                          aria-label={`恢复 ${name} 默认值`}
+                          title={`恢复默认值 · ${value}`}
+                          onClick={() => changeOverride(name, "")}
+                        >
+                          <RotateCcw aria-hidden="true" />
+                        </Button>
+                      )}
+                    </Field>
+                  );
+                })}
                 <Field orientation="horizontal" className="llm-field-row">
                   <span>自定义请求头</span>
                   <Button
@@ -893,7 +968,9 @@ function LlmProviderForm({
           </Collapsible>
           {changedOrigin &&
             !sameOrigin &&
-            (draft.advanced.headers.length > 0 || draft.advanced.extraBody) && (
+            (draft.advanced.headers.length > 0 ||
+              draft.advanced.overrides.size > 0 ||
+              draft.advanced.extraBody) && (
               <small>服务地址已变更，原高级设置不会沿用。</small>
             )}
           {nativeApi === "doubao" && (

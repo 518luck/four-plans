@@ -4,11 +4,70 @@ import { test } from "node:test";
 import { extraBodyError } from "../../shared/llmEndpoint.mts";
 import {
   LLM_PROVIDERS,
+  automaticHeaders,
   defaultTextModel,
   getTestModelOptions,
   providerBilling,
+  providerHeaderDraft,
   providerIcon,
 } from "../src/llmProviders.ts";
+
+test("自动请求头按实际接口、协议和模型类型展示，Go 会话和 API Key 只显示来源", () => {
+  const go = {
+    id: "custom",
+    protocol: "openai",
+    baseUrl: "https://opencode.ai/inference/go/openai/v1",
+  };
+  const names = (provider, kind = "text") =>
+    automaticHeaders(provider, kind).map(({ name }) => name);
+  const common = ["Authorization", "Content-Type"];
+  assert.deepEqual(names(go), ["User-Agent", "x-opencode-session", ...common]);
+  assert.deepEqual(names(go, "speech"), common);
+  for (const baseUrl of [
+    "https://opencode.ai/inference/openai/v1",
+    "https://opencode.ai/inference/gopher",
+    "https://opencode.ai.example.org/inference/go/openai/v1",
+    "https://",
+  ]) {
+    assert.deepEqual(names({ ...go, baseUrl }), common);
+  }
+  const fields = automaticHeaders(go, "text");
+  assert.match(fields.find((h) => h.name === "Authorization").value, /API Key/);
+  assert.match(
+    fields.find((h) => h.name === "x-opencode-session").value,
+    /会话/,
+  );
+  const preset = (id) => LLM_PROVIDERS.find((provider) => provider.id === id);
+  assert.deepEqual(names(preset("anthropic")), [
+    "x-api-key",
+    "anthropic-version",
+    "Content-Type",
+  ]);
+  assert.deepEqual(names(preset("doubao-voice"), "speech"), [
+    "X-Api-Key",
+    "Content-Type",
+  ]);
+  for (const id of ["openai", "minimax", "qwen"])
+    assert.deepEqual(names(preset(id), "speech"), common);
+});
+
+test("自动请求头只从已保存的同名覆盖恢复，保留其他自定义头", () => {
+  const saved = {
+    id: "opencode",
+    protocol: "openai",
+    baseUrl: "https://opencode.ai/inference/go/openai/v1",
+  };
+  assert.equal(providerHeaderDraft(saved).overrides.size, 0);
+  const headers = [
+    { name: "user-AGENT", value: "client/1" },
+    { name: "X-OpenCode-Session" },
+    { name: "X-Extra" },
+  ];
+  const draft = providerHeaderDraft({ ...saved, headers });
+  assert.deepEqual(draft.headers, [headers[2]]);
+  assert.deepEqual(draft.overrides.get("user-agent"), headers[0]);
+  assert.deepEqual(draft.overrides.get("x-opencode-session"), headers[1]);
+});
 
 test("供应商额外请求体允许自定义参数，提示冲突的系统字段", () => {
   assert.equal(extraBodyError({}), undefined);

@@ -1,5 +1,6 @@
 import { upstreamError } from "./upstream";
 import type { SpeechBinding } from "../../shared/contracts";
+import { providerProtocolHeaders } from "../../shared/llmEndpoint.mjs";
 import {
   nativeSpeechApi,
   speechCharacterLimit,
@@ -94,10 +95,7 @@ export async function synthesizeSpeech(
           method: "POST",
           redirect: "manual",
           headers: applyProviderHeaders(
-            new Headers({
-              Authorization: `Bearer ${provider.apiKey}`,
-              "Content-Type": "application/json",
-            }),
+            new Headers(providerProtocolHeaders("openai", provider.apiKey)),
             provider.headers,
           ),
           body: JSON.stringify(

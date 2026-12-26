@@ -13,13 +13,14 @@ import type {
 import {
   getReasoningOptions,
   isOpenAiReasoningModel,
+  openCodeGoHeaders,
+  providerProtocolHeaders,
   sameLlmOrigin,
 } from "../../shared/llmEndpoint.mjs";
 import { withCatalogWindows } from "./modelWindows";
 import {
   applyProviderHeaders,
   mergeProviderBody,
-  openCodeGoHeaders,
   providerSecrets,
   resolveExtraBody,
   resolveProviderHeaders,
@@ -358,17 +359,11 @@ function llmHeaders(
   { protocol, apiKey, headers: custom }: LlmConnection,
   chatEndpoint?: string,
 ) {
-  const headers = new Headers();
-  if (chatEndpoint) {
-    headers.set("Content-Type", "application/json");
+  const headers = new Headers(
+    providerProtocolHeaders(protocol, apiKey, chatEndpoint ? "POST" : "GET"),
+  );
+  if (chatEndpoint)
     applyProviderHeaders(headers, openCodeGoHeaders(new URL(chatEndpoint)));
-  }
-  if (protocol === "anthropic") {
-    headers.set("x-api-key", apiKey);
-    headers.set("anthropic-version", "2023-06-01");
-  } else {
-    headers.set("Authorization", `Bearer ${apiKey}`);
-  }
   return applyProviderHeaders(headers, custom);
 }
 
