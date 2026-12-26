@@ -335,6 +335,28 @@
   container: chat-more / inline-size;
 }
 
+/* 在进入居中的 chat-more 容器前，记下工作区的实际宽度。 */
+@property --chat-more-width {
+  syntax: "<length>";
+  inherits: true;
+  initial-value: 0px;
+}
+
+@media (height > 540px) {
+  .ai-chat-section-page.ai-chat-more-page {
+    --chat-more-width: 100cqi;
+    scrollbar-gutter: auto;
+  }
+
+  .ai-chat-more-panels > [role="tabpanel"] {
+    --side-gap: calc((var(--chat-more-width) - 100%) / 2);
+    margin-inline: calc(-1 * var(--side-gap));
+    padding-inline: var(--side-gap);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+
 .ai-chat-more-panels {
   height: 100%;
   gap: 0;
@@ -346,9 +368,7 @@
 }
 
 .ai-chat-more-panels > [role="tabpanel"] {
-  overflow-y: auto;
-  padding-top: 26px;
-  scrollbar-width: thin;
+  margin-top: 26px;
 }
 
 .ai-chat-more-page [data-slot="empty"] {
@@ -846,6 +866,10 @@
 }
 
 .ai-chat-more-page[data-tab="tools"] {
+  [data-slot="table-container"] {
+    overflow: clip;
+  }
+
   .ai-chat-catalog-icon {
     width: 34px;
     height: 34px;
@@ -1104,7 +1128,7 @@
 
 @container chat-more (max-width: 620px) {
   .ai-chat-more-panels > [role="tabpanel"] {
-    padding-top: 18px;
+    margin-top: 18px;
   }
 
   .ai-chat-catalog-heading {

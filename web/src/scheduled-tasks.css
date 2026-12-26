@@ -1,6 +1,6 @@
 .ai-chat-more-page[data-tab="schedule"] [role="tabpanel"] {
   min-height: 0;
-  padding-block: 0;
+  margin-top: 0;
 }
 .schedule-page {
   display: grid;
