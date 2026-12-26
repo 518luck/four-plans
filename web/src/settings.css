@@ -250,9 +250,9 @@
 .settings-section .llm-connection-fields label {
   display: grid;
   grid-template-columns: 7em minmax(0, 1fr);
-  column-gap: 8px;
+  column-gap: clamp(8px, 1.5cqi, 16px);
   max-width: none;
-  text-align: right;
+  text-align: left;
 }
 
 @container settings-content (min-width: 940px) {
