@@ -222,7 +222,7 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
     Array.from(lists[0].querySelectorAll('[role="tab"]'), (el) =>
       el.textContent.trim(),
     ),
-    ["工具", "记忆与感知", "角色", "性格"],
+    ["工具", "感知范围", "角色", "性格"],
   );
   const trigger = lists[0].previousElementSibling;
   assert.equal(trigger.getAttribute("aria-haspopup"), "menu");
@@ -539,7 +539,7 @@ test("计划总览确认卡区分同名任务，已执行或跨日的卡片不�
   assert.doesNotMatch(expired, /确认执行/);
 });
 
-test("记忆与感知展示记忆、授权和话题，工具与扩展各自独立", async (t) => {
+test("感知范围只管理记录来源，长期记忆和主动关心归入用户扩展", async (t) => {
   const vite = await createServer({
     root: resolve(import.meta.dirname, ".."),
     server: { middlewareMode: true, ws: false, watch: null },
@@ -566,8 +566,8 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
     description: "",
     mode: "auto",
   }));
-  const { default: Memory } = await vite.ssrLoadModule(
-    "/src/MascotMemoryPanel.tsx",
+  const { default: Context } = await vite.ssrLoadModule(
+    "/src/MascotContextPanel.tsx",
   );
   const catalog = {
     items: [
@@ -591,7 +591,7 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
   function render(search = "", settings = {}) {
     return parseHTML(
       renderToStaticMarkup(
-        createElement(Memory, {
+        createElement(Context, {
           visible: true,
           search,
           catalog,
@@ -601,23 +601,15 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
     ).document;
   }
   const page = render();
-  assert.deepEqual(
-    Array.from(page.querySelectorAll("h2"), (el) => el.textContent),
-    ["长期记忆", "感知范围", "主动关心"],
-  );
+  assert.equal(page.querySelector("h1").textContent, "感知范围");
+  assert.equal(page.querySelectorAll('[role="switch"]').length, 4);
+  assert.equal(page.querySelector('[aria-label="允许主动关心"]'), null);
   assert.equal(page.querySelectorAll("table").length, 0);
   assert.doesNotMatch(page.toString(), /Rule|关键词匹配|创建计划|计划改期草案/);
-  assert.equal(page.querySelector("#mascot-memory").textContent, "想去海边");
-  assert.equal(page.querySelector("#care-topics").textContent, "旅行");
+  assert.equal(page.querySelector("textarea"), null);
   assert.equal(page.querySelector("#careDiary").hasAttribute("checked"), true);
   for (const name of ["carePlans", "careRecurring", "carePersonalDiary"])
     assert.ok(page.querySelector("#" + name).hasAttribute("disabled"));
-  assert.equal(
-    page
-      .querySelector('[aria-label="允许主动关心"]')
-      .getAttribute("aria-checked"),
-    "false",
-  );
   const personal = render("我的日记", { personalDiaryAccess: true });
   assert.equal(personal.querySelectorAll('[role="switch"]').length, 1);
   assert.equal(
@@ -625,9 +617,8 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
     false,
   );
   assert.match(render("普通计划").toString(), /需先在「工具」中开启/);
-  assert.match(render("旅行").toString(), /主动关心/);
-  assert.match(render("海边").toString(), /长期记忆/);
-  assert.match(render("Rule").toString(), /没有匹配的结果/);
+  for (const search of ["旅行", "海边", "Rule"])
+    assert.match(render(search).toString(), /没有匹配的结果/);
   function renderExtensions(search = "", toolCatalog = catalog) {
     return parseHTML(
       renderToStaticMarkup(
@@ -654,17 +645,44 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
   const titles = (result, selector) =>
     Array.from(result.querySelectorAll(selector), (el) => el.textContent);
   assert.deepEqual(titles(extensions, "h2"), ["用户扩展", "系统扩展"]);
-  const userExtensions = ["飞书机器人提醒", "AI 戒烟劝告"];
+  const userExtensions = [
+    "飞书机器人提醒",
+    "AI 戒烟劝告",
+    "长期记忆",
+    "主动关心",
+  ];
   assert.deepEqual(
     titles(extensions, '[aria-label="用户扩展"] h3'),
     userExtensions,
   );
   assert.match(extensions.toString(), /仅戒烟回访/);
   assert.doesNotMatch(extensions.toString(), /example.org|private-secret/);
-  for (const search of ["用户扩展", "戒烟"]) {
+  assert.equal(
+    extensions
+      .querySelector('[aria-label="允许主动关心"]')
+      .getAttribute("aria-checked"),
+    "false",
+  );
+  assert.doesNotMatch(extensions.toString(), /想去海边|旅行/);
+  for (const name of ["长期记忆", "主动关心"]) {
+    assert.ok(
+      extensions.querySelector(
+        `button[aria-label="扩展详情：${name}"][aria-haspopup="dialog"]`,
+      ),
+    );
+  }
+  for (const [search, expected] of [
+    ["用户扩展", userExtensions],
+    ["戒烟", ["飞书机器人提醒", "AI 戒烟劝告"]],
+    ["海边", ["长期记忆"]],
+    [" Memory ", ["长期记忆"]],
+    ["旅行", ["主动关心"]],
+    ["关心频率", ["主动关心"]],
+  ]) {
     const result = renderExtensions(search);
     assert.deepEqual(titles(result, "h2"), ["用户扩展"]);
-    assert.deepEqual(titles(result, "h3"), userExtensions);
+    assert.deepEqual(titles(result, "h3"), expected);
+    assert.doesNotMatch(result.toString(), /没有匹配的结果/);
   }
   const system = renderExtensions("系统扩展");
   assert.deepEqual(titles(system, "h2"), ["系统扩展"]);
@@ -709,6 +727,8 @@ test("记忆与感知展示记忆、授权和话题，工具与扩展各自独�
   );
   assert.deepEqual(labels, [
     "Webhook",
+    "AI",
+    "Memory",
     "AI",
     "Guardrail",
     "Observability",

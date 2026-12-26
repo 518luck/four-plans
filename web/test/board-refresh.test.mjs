@@ -97,7 +97,7 @@ test("持久计划删除确认只对打开时的版本有效", async (t) => {
 });
 
 function clickButton(label) {
-  return act(() =>
+  return act(async () =>
     [...document.querySelectorAll("button")]
       .find((button) => button.textContent.includes(label))
       .click(),
@@ -191,6 +191,47 @@ test("飞书提醒扩展关闭时丢弃草稿，保存时合并看板刷新后�
     dialog().querySelector('input[type="password"]').value,
     updated.webhookSecret,
   );
+});
+
+test("长期记忆清空后可撤销，确认遗忘失败时保留草稿供重试", async (t) => {
+  const render = await mount(t, "/src/MascotExtensions.tsx");
+  const settings = { personality: "easygoing", mascotMemory: "喜欢徒步" };
+  const save = t.mock.fn(async () => true);
+  save.mock.mockImplementationOnce(async () => false);
+  const onOpenDiary = t.mock.fn();
+  const show = (saveError) =>
+    render({
+      matches: { memory: true, care: false },
+      config: { settings, save, saveError },
+      onOpenDiary,
+    });
+  await show();
+  assert.doesNotMatch(document.body.textContent, /喜欢徒步/);
+  await act(() =>
+    document.querySelector('[aria-label="扩展详情：长期记忆"]').click(),
+  );
+  const draft = () => document.querySelector("#mascot-memory").value;
+  await clickButton("清空");
+  assert.equal(draft(), "");
+  await clickButton("撤销");
+  assert.equal(draft(), settings.mascotMemory);
+  await clickButton("管理多云日记");
+  assert.equal(onOpenDiary.mock.callCount(), 1);
+  assert.equal(save.mock.callCount(), 0);
+
+  await clickButton("清空");
+  await clickButton("确认遗忘");
+  await show({ field: "memory", message: "保存失败" });
+  assert.match(
+    document.querySelector('[role="alert"]').textContent,
+    /保存失败/,
+  );
+  assert.equal(draft(), "");
+  await clickButton("确认遗忘");
+  assert.equal(document.querySelector('[role="dialog"]'), null);
+  assert.equal(save.mock.callCount(), 2);
+  for (const call of save.mock.calls)
+    assert.deepEqual(call.arguments, [{ mascotMemory: "" }, "memory"]);
 });
 
 test("资源用量读取失败可重试，刷新时会话失效通知应用退出", async (t) => {

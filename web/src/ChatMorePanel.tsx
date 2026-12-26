@@ -35,7 +35,7 @@ import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import type { ActiveChatModel } from "./aiChatModels";
 import AiChatToolsPanel from "./AiChatToolsPanel";
 import { useToolCatalog } from "./useChatCatalog";
-import MascotMemoryPanel from "./MascotMemoryPanel";
+import MascotContextPanel from "./MascotContextPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
 import McpConfigPanel from "./McpConfigPanel";
 import ScheduledTasksPanel, {
@@ -53,7 +53,7 @@ const automationTabs = [
 
 const systemTabs = [
   { id: "tools", name: "工具", icon: Wrench },
-  { id: "memory", name: "记忆与感知", icon: Radar },
+  { id: "context", name: "感知范围", icon: Radar },
   { id: "roles", name: "角色", icon: UserRound },
   { id: "personalities", name: "性格", icon: Smile },
 ] as const;
@@ -113,14 +113,14 @@ export default function ChatMorePanel({
   const rolesVisible = visible && tab === "roles";
 
   const catalog = useToolCatalog(
-    visible && ["tools", "memory", "extensions"].includes(tab),
+    visible && ["tools", "context", "extensions"].includes(tab),
     onUnauthorized,
   );
   const [marketOpen, setMarketOpen] = useState(false);
   const searchInput = useRef<HTMLInputElement>(null);
   const [searches, setSearches] = useState({
     tools: "",
-    memory: "",
+    context: "",
     mcp: "",
     skills: "",
     extensions: "",
@@ -181,6 +181,7 @@ export default function ChatMorePanel({
           visible={visible && tab === section}
           search={searches[section]}
           onOpenDefaults={schedule.onOpenProviders}
+          onOpenDiary={schedule.onOpenDiary}
           onUnauthorized={onUnauthorized}
           config={config}
         />
@@ -250,13 +251,12 @@ export default function ChatMorePanel({
             searchField}
         </div>
         {toolPanel("tools")}
-        <TabsContent value="memory" keepMounted>
-          <MascotMemoryPanel
-            visible={visible && tab === "memory"}
+        <TabsContent value="context" keepMounted>
+          <MascotContextPanel
+            visible={visible && tab === "context"}
             config={config}
             catalog={catalog}
-            search={searches.memory}
-            onOpenDiary={schedule.onOpenDiary}
+            search={searches.context}
           />
         </TabsContent>
         {toolPanel("extensions")}

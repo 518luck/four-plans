@@ -861,10 +861,8 @@
   flex: 1 1 30%;
 }
 
-.mascot-memory {
-  > li {
-    flex-basis: 320px;
-  }
+.mascot-context {
+  max-width: 680px;
 
   .ai-chat-catalog-card p {
     display: block;

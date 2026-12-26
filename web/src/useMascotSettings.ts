@@ -27,7 +27,9 @@ type SaveField =
   | "personalityCatalog"
   | "mascotRole"
   | "personalDiaryAccess"
-  | "memory";
+  | "memory"
+  | "care"
+  | "context";
 
 export function useMascotSettings(
   username: string | undefined,
@@ -194,6 +196,7 @@ export function useMascotSettings(
     setRoleEnabled: (id: string, enabled: boolean) =>
       updateRole(setAiChatRoleEnabled(id, enabled)),
     saveError,
+    clearSaveError: () => setSaveError(null),
     saving,
     selectedMascotPersona,
     selectedPersonality: pendingSettings?.personality ?? settings?.personality,
