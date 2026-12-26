@@ -319,6 +319,24 @@
   flex: 1;
   min-height: 0;
   overflow-y: auto;
+
+  &:not([hidden]):has(
+    .page-failure,
+    > .page-loading,
+    :is(.workspace-content, .settings-section) > .page-loading
+  ) {
+    scrollbar-gutter: auto;
+
+    > * {
+      min-height: 100%;
+    }
+
+    /* 右下角的气泡不占整行，让提示在整个主栏居中。 */
+    & ~ .workspace-chat-input[data-collapsed="true"] {
+      position: absolute;
+      bottom: 0;
+    }
+  }
 }
 
 .ai-chat-section-page > .workspace-content > h1 {
@@ -369,7 +387,7 @@
   margin-top: 26px;
 }
 
-.ai-chat-more-page [data-slot="empty"] {
+.ai-chat-more-panels [data-slot="empty"] {
   border-color: var(--border);
   background: var(--surface);
   padding-inline: 20px;
