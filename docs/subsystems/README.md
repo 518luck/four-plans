@@ -29,6 +29,12 @@
 
 [工作区路由](../../cloudflare/src/routes/workspace.ts)提供资源信息和数据导出。[每日语录](../../cloudflare/src/routes/quotes.ts)负责读取和更换语录。其余业务接口见上表各子系统的设计页。
 
+## 应用日志
+
+前端和 Worker 共用 [logger](../../shared/logger.ts) 导出的 `loglevel` 实例。浏览器日志留在本地控制台，Worker 沿用 [Cloudflare 日志采集](../../cloudflare/wrangler.jsonc)。
+
+[API 异常处理](../../cloudflare/src/http.ts)用 `api.unexpected_error` 记录意外异常。HTTP 请求附带方法和路由模板，[后台聊天](../../cloudflare/src/chatSessions/business.ts)附带 `sessionId` 和 `requestId`。预期的 `HttpError` 沿用原有响应。排查飞书提醒时按 `reminder.send_failed` 和 `taskId` 查找失败记录。`errorCode` 是应用错误码，`upstreamStatus` 是第三方服务返回的 HTTP 状态码。见[路由测试](../../cloudflare/test/routes.test.mjs)、[后台聊天测试](../../cloudflare/test/chat-runs.test.mjs)和[提醒测试](../../cloudflare/test/reminder-dates.test.mjs)。
+
 ## 按需加载
 
 [入口 HTML](../../web/index.html)在首屏绘制前读取本机主题和配色。[生产构建](../../web/vite.config.ts)合并多页共用的图标、基础控件和动画依赖，页面功能保留独立入口。[构建测试](../../web/test/static-loading.test.mjs)检查入口脚本数量、各页实际依赖与[静态资源缓存](../CLOUDFLARE.md#静态资源缓存)。

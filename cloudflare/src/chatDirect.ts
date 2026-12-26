@@ -90,7 +90,14 @@ export function streamAiChatSend(
       .then((result) => emit({ type: "done", result }))
       .catch((cause) => {
         if (!output) return reject(cause);
-        const { status, message: error, code } = apiError(cause);
+        const {
+          status,
+          message: error,
+          code,
+        } = apiError(cause, {
+          method: request.method,
+          route: "/api/chat/send",
+        });
         emit({ type: "error", status, error, code });
       })
       .finally(() => {

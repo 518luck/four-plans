@@ -36,6 +36,7 @@ async function setup(
     titles = false,
     empty = false,
     resourcePersistencePath,
+    handleStructuredLogs,
     respond,
     queryWorker,
   } = {},
@@ -45,6 +46,7 @@ async function setup(
   t.after(() => gate.resolve());
   const f = await fixture(t, {
     resourcePersistencePath,
+    handleStructuredLogs,
     ...(queryWorker
       ? {
           modules: [
@@ -352,7 +354,12 @@ test(
   "D1 未提交时 DSH 停在当前轮，保留待发消息并允许手动继续",
   { timeout: 15000 },
   async (t) => {
-    const { f, events, release, calls } = await recorded(t);
+    const errors = [];
+    const { f, events, release, calls } = await recorded(t, {
+      handleStructuredLogs({ level, message }) {
+        if (level === "error") errors.push(message);
+      },
+    });
     const { session } = await json(f, "POST", runs, start(a));
     const queue = runs + "/queue/" + session.id;
     await prefix(f, a);
@@ -365,6 +372,10 @@ test(
     release();
     await waitRun(f, a);
     assert.equal((await json(f, "GET", runs + "/" + a)).state, "failed");
+    assert.equal(errors.length, 1);
+    assert.match(errors[0], /api\.unexpected_error/);
+    assert.ok(errors[0].includes(a) && errors[0].includes(session.id));
+    assert.doesNotMatch(errors[0], /问题a|前半段|fixture/);
     assert.equal(events(session.id).at(-1).data.reason.kind, "error");
     assert.equal(calls(), 1);
     assert.deepEqual(await inbox(f, session.id), [

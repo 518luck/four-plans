@@ -17,6 +17,7 @@
     "prettier": "3.9.10"
   },
   "dependencies": {
-    "diff": "8.0.4"
+    "diff": "8.0.4",
+    "loglevel": "1.9.2"
   }
 }

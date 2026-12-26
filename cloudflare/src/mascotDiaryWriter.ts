@@ -1,4 +1,5 @@
 import type { MascotDiarySchedule } from "../../shared/contracts";
+import { logger } from "../../shared/logger";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { personalityTuning } from "../../shared/mascotPersonalities.mjs";
 import { addDays, inclusiveDays } from "../../shared/planDates.mjs";
@@ -177,7 +178,11 @@ export async function writeMascotDiary(db: DB, task: MascotDiarySchedule) {
     content = await composeDiary(db, task, end, rhythm);
   } catch (error) {
     if (!(error instanceof HttpError)) throw error;
-    console.warn("Mascot diary used a short note because generation failed.");
+    logger.warn({
+      event: "diary.generation_failed",
+      date,
+      errorCode: error.code,
+    });
   }
   if (content)
     await db

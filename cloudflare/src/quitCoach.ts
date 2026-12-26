@@ -9,6 +9,8 @@ import type {
   QuitCoachWindowStats,
   QuitTriggerStat,
 } from "../../shared/contracts";
+import { logger } from "../../shared/logger";
+import { httpErrorFields } from "./http";
 import { input, randomToken } from "./auth";
 import { bad, boolean, HttpError, text } from "./domain";
 import { generateRescueSuggestion, type RescueSuggestion } from "./quitAdvice";
@@ -676,8 +678,12 @@ export async function sendDueQuitFollowups(
           )
           .bind(nowMs, episode_id)
           .run();
-      } catch {
-        console.error("send quit followup failed");
+      } catch (error) {
+        logger.error({
+          event: "quit.followup_failed",
+          episodeId: episode_id,
+          ...httpErrorFields(error),
+        });
       }
     }),
   );

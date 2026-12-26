@@ -1,4 +1,5 @@
 import { overviewRun } from "../../../shared/chatOverview";
+import { errorFields, logger } from "../../../shared/logger";
 import { Hono } from "hono";
 import { type ApiEnv } from "../http";
 import {
@@ -151,9 +152,17 @@ chatRoutes.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
         }),
       );
       if (!result.ok)
-        console.warn("DSH 置顶同步失败", session.id, result.status);
-    } catch {
-      console.warn("DSH 置顶同步失败", session.id);
+        logger.warn({
+          event: "chat.pin_sync_failed",
+          sessionId: session.id,
+          status: result.status,
+        });
+    } catch (error) {
+      logger.warn({
+        event: "chat.pin_sync_failed",
+        sessionId: session.id,
+        ...errorFields(error),
+      });
     }
   }
   return c.json(session);

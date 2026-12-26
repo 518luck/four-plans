@@ -4,6 +4,8 @@ import {
   type Task,
 } from "../../shared/contracts";
 import { addDays, beijingDate, reminderAt } from "../../shared/planDates.mjs";
+import { logger } from "../../shared/logger";
+import { httpErrorFields } from "./http";
 import {
   bad,
   boolean,
@@ -152,6 +154,7 @@ async function sendFeishuNotification(
       400,
       `飞书服务响应错误 (HTTP ${res.status}): ${errText}`,
       "webhook_failed",
+      res.status,
     );
   }
   const resData = (await res.json().catch(() => null)) as {
@@ -170,6 +173,7 @@ async function sendFeishuNotification(
         ? `飞书推送失败 (${error}): ${resData?.msg || ""}`
         : "未收到飞书的成功回执，请检查 Webhook 地址",
       "webhook_failed",
+      res.status,
     );
 }
 
@@ -240,8 +244,12 @@ async function checkAndSendReminders(
         "四格计划 · 提醒",
         lines.join("\n"),
       );
-    } catch (e) {
-      console.error("send feishu reminder failed", e);
+    } catch (error) {
+      logger.error({
+        event: "reminder.send_failed",
+        taskId: task.id,
+        ...httpErrorFields(error),
+      });
       await db
         .prepare(
           "UPDATE tasks SET reminder_claimed_at=NULL WHERE id=? AND reminder_claimed_at=?",

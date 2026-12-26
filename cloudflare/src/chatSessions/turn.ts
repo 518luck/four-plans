@@ -6,6 +6,7 @@ import {
   type UserMessage,
 } from "@deepseek-ai/dsh-llm";
 import { fileKind } from "../../../shared/chatAttachments.mjs";
+import { errorFields, logger } from "../../../shared/logger";
 import type { OpenSession } from "./host";
 import type { PendingFile } from "../chatAttachments";
 
@@ -30,7 +31,11 @@ export async function prepareTurn(
       if (original || signal.aborted) {
         throw error;
       }
-      console.warn("DSH 附件记录失败", requestId);
+      logger.warn({
+        event: "chat.attachment_save_failed",
+        requestId,
+        ...errorFields(error),
+      });
     }
   }
   // Only standalone images are sent directly. PDF pages stay available to tools.

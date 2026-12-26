@@ -84,7 +84,10 @@ export async function followSession(
     await Promise.allSettled(current.writer.queueWrites);
   }
   async function fail(cause: unknown) {
-    const error = apiError(await current.plan.failure(cause));
+    const error = apiError(await current.plan.failure(cause), {
+      sessionId: current.info.session.id,
+      requestId: current.info.id,
+    });
     const job: ChatRun = {
       ...current.info,
       state: error.status === 499 ? "interrupted" : "failed",

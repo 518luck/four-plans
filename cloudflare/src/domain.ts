@@ -27,6 +27,7 @@ export class HttpError extends Error {
     public status: number,
     message: string,
     public code = "invalid",
+    public upstreamStatus?: number,
   ) {
     super(message);
   }

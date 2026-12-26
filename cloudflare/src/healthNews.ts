@@ -7,6 +7,9 @@ import {
 } from "../../shared/health";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mts";
+import { logger } from "../../shared/logger";
+import { HttpError } from "./domain";
+import { httpErrorFields } from "./http";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 const origin = new URL(healthNewsSource).origin;
@@ -48,7 +51,13 @@ async function download(url: string) {
     redirect: "manual",
     signal: AbortSignal.timeout(16000),
   });
-  if (!response.ok) throw new Error("证据来源 HTTP " + response.status);
+  if (!response.ok)
+    throw new HttpError(
+      502,
+      "证据来源 HTTP " + response.status,
+      "health_source_failed",
+      response.status,
+    );
   return response;
 }
 
@@ -252,7 +261,11 @@ async function refresh(db: DB, now: Date, last: string | null) {
     const batch = await Promise.all(
       paths.slice(i, i + 4).map((path) =>
         readReview(path).catch((error) => {
-          console.warn("未能读取系统综述", path, error);
+          logger.warn({
+            event: "health.review_read_failed",
+            path,
+            ...httpErrorFields(error),
+          });
           return null;
         }),
       ),
@@ -317,7 +330,7 @@ export async function syncHealthNews(
     .prepare("SELECT checked_at FROM health_news_sync WHERE id=1")
     .first<string>("checked_at");
   const task = refresh(db, now, last).catch((error) => {
-    console.warn("循证书库同步失败", error);
+    logger.warn({ event: "health.sync_failed", ...httpErrorFields(error) });
     return last;
   });
   // 访问已有书库时直接读本地数据。首次建库和定时任务等待核验完成。

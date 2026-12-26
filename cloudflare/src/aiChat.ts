@@ -2,6 +2,7 @@ import type { ChatTurn } from "./chatSessions/turn";
 import { artifactLinks, saveArtifacts, type Artifact } from "./chatArtifacts";
 import type { Env } from "./http";
 import { fileKind } from "../../shared/chatAttachments.mjs";
+import { errorFields, logger } from "../../shared/logger";
 import {
   attachmentColumns,
   parseAttachments,
@@ -823,9 +824,14 @@ export async function prepareAiChatMessage(
       const run = trace.finish(interrupted ? "interrupted" : "failed");
       try {
         await saveTrajectory(db, id, now.toISOString(), run).run();
-      } catch {
+      } catch (saveError) {
         // A failed snapshot must not replace the original cancellation or error.
-        console.warn("未能保存中断的聊天轨迹");
+        logger.warn({
+          event: "chat.trajectory_save_failed",
+          sessionId: id,
+          requestId,
+          ...errorFields(saveError),
+        });
       }
     }
     if (signal?.aborted) return new HttpError(499, "已停止生成", "cancelled");

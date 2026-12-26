@@ -4,6 +4,7 @@ import type { ChatHost } from "../chatHost";
 import { prepareAiChatMessage } from "../aiChat";
 import { replyThinking, replyToolCalls } from "../../../shared/trajectory";
 import type { ChatRun } from "../../../shared/chatRuns";
+import { errorFields, logger } from "../../../shared/logger";
 import { prepareTurn } from "./turn";
 import { attach, followSession } from "./business";
 import { queuedFiles, type InboxItem } from "./queue";
@@ -73,8 +74,13 @@ async function accept(
   async function release() {
     try {
       await open?.close();
-    } catch {
-      console.warn("DSH 会话刷新失败", id);
+    } catch (error) {
+      logger.warn({
+        event: "chat.session_flush_failed",
+        requestId: id,
+        sessionId: session,
+        ...errorFields(error),
+      });
     } finally {
       if (session) account.writers.delete(session);
       if (account.env.LOCAL_CHAT_KEEPALIVE && !account.writers.size)

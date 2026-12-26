@@ -3,10 +3,11 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { applyMigration, fixture, origin } from "./fixture.mjs";
 
-async function reminders(t, outbound) {
+async function reminders(t, outbound, handleStructuredLogs) {
   const notifications = [];
   const f = await fixture(t, {
     unsafeTriggerHandlers: true,
+    handleStructuredLogs,
     outboundService: async (request) => {
       notifications.push(await request.json());
       return (
@@ -267,6 +268,30 @@ test("a failed delivery releases the reminder for the next tick", async (t) => {
   await f.trigger();
   await f.trigger();
   assert.equal(f.notifications.length, 2);
+});
+
+test("飞书提醒失败只记录一次任务编号和错误码，省略正文、地址和回执", async (t) => {
+  const errors = [];
+  const f = await reminders(
+    t,
+    () => new Response("private-response", { status: 502 }),
+    ({ level, message }) => {
+      if (level === "error") errors.push(message);
+    },
+  );
+  const task = await f.create({
+    title: "private-title",
+    notes: "private-notes",
+  });
+  await f.trigger();
+
+  // Miniflare 将 Worker 输出的对象格式化成字符串。
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /event\W+reminder\.send_failed/);
+  assert.match(errors[0], new RegExp(`taskId\\W+${task.id}`));
+  assert.match(errors[0], /errorCode\W+webhook_failed/);
+  assert.match(errors[0], /upstreamStatus\W+502/);
+  assert.doesNotMatch(errors[0], /private-|webhook\.test/);
 });
 
 test("飞书没有确认成功时，测试发送报错，定时提醒保留重试机会", async (t) => {

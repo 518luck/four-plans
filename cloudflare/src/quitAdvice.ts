@@ -1,4 +1,6 @@
 import { DOUBAO_SPEECH_ID, modelKind } from "../../shared/modelCatalog.mjs";
+import { logger } from "../../shared/logger";
+import { httpErrorFields } from "./http";
 import type {
   QuitAdvice,
   QuitAdviceFavorite,
@@ -418,10 +420,10 @@ export async function generateQuitAdvice(
   try {
     return await requestAiAdvice(target, state, now, excludeText);
   } catch (err) {
-    console.error(
-      "quit advice ai failed",
-      err instanceof Error ? err.message : "unknown",
-    );
+    logger.error({
+      event: "quit.advice_failed",
+      ...httpErrorFields(err),
+    });
     return pickBuiltinAdvice(
       excludeText,
       now,

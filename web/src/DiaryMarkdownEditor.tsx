@@ -27,6 +27,7 @@ import {
   type MouseEvent,
 } from "react";
 import { createPortal } from "react-dom";
+import { errorFields, logger } from "../../shared/logger";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import {
   Tooltip,
@@ -341,7 +342,10 @@ export default function DiaryMarkdownEditor({
       })
       .catch((error: unknown) => {
         if (disposed) return;
-        console.error("日记可视化编辑器加载失败", error);
+        logger.error({
+          event: "diary.editor_load_failed",
+          ...errorFields(error),
+        });
         setRichStatus("error");
       });
 
@@ -351,7 +355,14 @@ export default function DiaryMarkdownEditor({
       sourceEditor.current = null;
       source.destroy();
       mount.remove();
-      void creation.then(() => crepe.destroy()).catch(console.error);
+      void creation
+        .then(() => crepe.destroy())
+        .catch((error) => {
+          logger.error({
+            event: "diary.editor_destroy_failed",
+            ...errorFields(error),
+          });
+        });
     };
   }, [
     hideBlockHandle,
@@ -469,7 +480,10 @@ export default function DiaryMarkdownEditor({
           crepe.setMarkdown(draft.current, { origin: "source" });
         }
       } catch (error) {
-        console.error("日记 Markdown 无法切换到可视化编辑", error);
+        logger.error({
+          event: "diary.editor_conversion_failed",
+          ...errorFields(error),
+        });
         setConversionError(true);
         return;
       }

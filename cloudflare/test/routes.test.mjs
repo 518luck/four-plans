@@ -20,6 +20,29 @@ test("only the api path segment goes through the API router", async (t) => {
   assert.equal((await send("GET", "/api/missing")).status, 401);
 });
 
+test("API 仅为意外异常记录方法和路由，省略查询参数及数据库错误原文", async (t) => {
+  const errors = [];
+  // 空库让读取用户的接口抛出真实的 D1 异常。
+  const { send } = await fixture(
+    t,
+    {
+      handleStructuredLogs({ level, message }) {
+        if (level === "error") errors.push(message);
+      },
+    },
+    0,
+  );
+  assert.equal((await send("GET", "/api/board")).status, 401);
+  const response = await send("GET", "/api/session?token=private-value");
+  assert.equal(response.status, 500);
+  assert.equal((await response.json()).code, "internal");
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /api\.unexpected_error/);
+  assert.match(errors[0], /method\W+GET/);
+  assert.match(errors[0], /\/api\/session/);
+  assert.doesNotMatch(errors[0], /private-value|no such table|D1_ERROR/);
+});
+
 test("only exact public routes run before the session check", async (t) => {
   const { send } = await fixture(t);
   const health = await send("GET", "/api/health");

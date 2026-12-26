@@ -1,4 +1,5 @@
 import { useLayoutEffect, useState } from "react";
+import { errorFields, logger } from "../../../shared/logger";
 import { dockPlugin } from "../chatDock/plugin";
 import { filePlugin } from "../chatFiles/plugin";
 import { createChatHost, ChatSurface, type ChatSlotProps } from "./host";
@@ -35,7 +36,12 @@ export function ChatPlugins({
         }
         return instance.ctx;
       } catch (error) {
-        if (!disposed) console.warn("会话客户端加载失败", error);
+        if (!disposed)
+          logger.warn({
+            event: "chat.client_load_failed",
+            sessionId,
+            ...errorFields(error),
+          });
         return instance.ctx;
       }
     }
