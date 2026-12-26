@@ -1,49 +1,16 @@
 import { cookieToken } from "../auth";
-import { apiError } from "../http";
 import { HttpError } from "../domain";
 import type { ChatHost } from "../chatHost";
-import { sendAiChatMessage } from "../aiChat";
-import {
-  replyThinking,
-  replyToolCalls,
-  type TraceRun,
-} from "../../../shared/trajectory";
-import type { ChatRun, RunEffects } from "../../../shared/chatRuns";
-import { prepareTurn, type ChatTurn } from "./turn";
-import { runSession, type ExecuteTurn } from "./business";
+import { prepareAiChatMessage } from "../aiChat";
+import { replyThinking, replyToolCalls } from "../../../shared/trajectory";
+import type { ChatRun } from "../../../shared/chatRuns";
+import { prepareTurn } from "./turn";
+import { followSession } from "./business";
 import { queuedFiles, type InboxItem } from "./queue";
 import { chatUpload, type ChatUpload } from "./originals";
-import type { createSessionHost, OpenSession } from "./host";
+import type { OpenSession } from "./host";
 
-// Keep only the running business operation. The existing trajectory owns
-// its records. The Session Controller owns transient text and replay.
-export class ActiveReply {
-  queueWrites = new Set<Promise<unknown>>();
-  lastSaved = 0;
-  seq = 0;
-  constructor(
-    public controller: AbortController,
-    public info: ChatRun,
-    private content: string,
-    private hadFiles: boolean,
-    public trace: TraceRun,
-  ) {}
-
-  partial() {
-    return {
-      content: this.content,
-      hadFiles: this.hadFiles,
-      reply: this.trace.records
-        .filter((r) => r.kind === "message")
-        .map((r) => r.text)
-        .join("")
-        .trim(),
-      thinking: replyThinking(this.trace, true),
-      toolCalls: replyToolCalls(this.trace),
-    };
-  }
-}
-
+type Input = Record<string, unknown> & { queued?: InboxItem };
 export async function submit(account: ChatHost, request: Request) {
   const upload = await chatUpload(request, [
     "sessionId",
@@ -56,238 +23,194 @@ export async function submit(account: ChatHost, request: Request) {
   return admit(account, upload.body, cookieToken(request), upload);
 }
 
+// Coalesce retries even before the first request has a session or an Agent.
+// After admission the durable receipt or the D1 assistant message owns the id.
 export async function admit(
   account: ChatHost,
-  body: Record<string, unknown> & { queued?: InboxItem },
+  body: Input,
   sessionToken: string,
   upload?: ChatUpload,
 ): Promise<ChatRun> {
-  const { requestId: id } = body;
+  const id = body.requestId;
   if (
     typeof id !== "string" ||
     !/^[a-f0-9]{32}$/.test(id) ||
     body.space !== "chat"
   )
     throw new HttpError(400, "普通聊天请求无效");
-  const previous = account.admissions.get(id);
-  if (previous === null)
+  const pending = account.admissions.get(id);
+  if (pending === null)
     throw new HttpError(409, "此请求正在生成", "run_active");
-  if (previous) return previous;
-  const active = account.active.get(id);
-  if (active) return { ...active.info };
-
-  const accepting = accept(id);
+  if (pending) return pending;
+  const accepting = accept(account, body, id, sessionToken, upload);
   account.admissions.set(id, accepting);
   try {
     return await accepting;
   } finally {
     account.admissions.delete(id);
   }
-
-  async function accept(id: string) {
-    const existing = await account.receipts.read(id);
-    if (existing) return existing;
-    const sessionId = body.sessionId;
-    if (
-      sessionId !== undefined &&
-      (typeof sessionId !== "string" || !/^[a-f0-9]{24}$/.test(sessionId))
-    )
-      throw new HttpError(400, "会话编号无效");
-    account.reserve(sessionId);
-    const admission = Promise.withResolvers<ChatRun>();
-
-    const session: { open?: OpenSession; id?: string } = { id: sessionId };
-    const work = runSession(
-      (input, execute) =>
-        prepareReply(
-          account,
-          session,
-          input ?? body,
-          sessionToken,
-          execute,
-          input ? undefined : { ...admission, upload },
-        ),
-      async () => {
-        try {
-          await session.open?.close();
-        } catch {
-          console.warn("DSH 会话刷新失败", id);
-        } finally {
-          if (session.id) account.busy.delete(session.id);
-        }
-      },
-    );
-    account.ctx.waitUntil(work);
-    return admission.promise;
-  }
 }
 
-function prepareReply(
+async function accept(
   account: ChatHost,
-  session: { open?: OpenSession; id?: string },
-  body: Record<string, unknown> & { queued?: InboxItem },
+  body: Input,
+  id: string,
   sessionToken: string,
-  execute: ExecuteTurn,
-  admission?: PromiseWithResolvers<ChatRun> & { upload?: ChatUpload },
+  upload?: ChatUpload,
 ) {
-  const { queued } = body;
-  const upload = admission?.upload;
-  const id = body.requestId as string;
-  const sessionId = session.id;
-  const controller = new AbortController();
-  const startedAt = Date.now();
-  let live: ActiveReply | undefined;
-  let turn: ChatTurn | undefined;
-  const checkpoint = () => {
-    if (live && live.info.state === "running") {
-      account.receipts.save(live.info, live.partial());
-      live.lastSaved = Date.now();
-    }
-  };
-  const side = !!sessionId && account.branches.child(sessionId);
-  let notify:
-    Awaited<ReturnType<typeof createSessionHost>>["notify"] | undefined;
-  const finish = (next?: ChatRun, effects?: RunEffects) => {
-    if (!live) return;
-    account.active.delete(id);
-    notify?.({
-      type: "state",
-      job: { ...live.info, unread: true },
-      side,
-      next,
-      effects,
-    });
-    if (account.env.LOCAL_CHAT_KEEPALIVE && !account.active.size)
-      account.ctx.waitUntil(account.ctx.storage.deleteAlarm());
-  };
-  const db = account.db;
-  const saved = sendAiChatMessage(
-    db,
-    body,
-    account.now,
-    {
-      database: account.env.DB,
-      sessionToken,
-      sandbox: account.env.SKILL_SANDBOX,
-      queuedFiles: queued?.queuedFiles
-        ? account.sessions().then(({ ctx }) => queuedFiles(ctx, queued))
-        : undefined,
-      side,
-      onStart: async (
-        summary,
-        { content, prompt, files, settings, providers, trace },
-      ) => {
-        const info: ChatRun = {
-          id,
-          session: summary,
-          startedAt,
-          state: "running",
-          unread: false,
-        };
-        session.id = summary.id;
-        account.busy.add(summary.id);
-        const admit = () => {
-          live = new ActiveReply(
-            controller,
-            info,
-            content,
-            !!files.length,
-            trace,
-          );
-          account.active.set(id, live);
-          if (account.env.LOCAL_CHAT_KEEPALIVE && account.active.size === 1)
-            account.ctx.waitUntil(account.alarm());
-          checkpoint();
-          notify?.({ type: "state", job: { ...info }, side });
-          admission?.resolve({ ...info });
-        };
-        if (upload?.streams)
-          files.forEach((file, index) => {
-            file.originalStream = upload.streams?.[index];
-          });
-        try {
-          const host = await account.sessions();
-          notify = host.notify;
-          await host.refreshProviders(
-            providers,
-            [...account.active.values()]
-              .map((run) => run.info.session)
-              .concat(summary),
-          );
-          host.refreshDefaults(settings);
-          session.open ??= await host.openSession(summary, controller.signal);
-          turn = await prepareTurn(
-            session.open,
-            files,
-            id,
-            prompt,
-            controller,
-            execute,
-            queued,
-          );
-          if (upload?.finish) await upload.finish();
-          admit();
-          return turn;
-        } catch (error) {
-          if (upload?.streams || queued || error instanceof HttpError)
-            throw error;
-          admit();
-          // Admission has not dispatched a model. Run a transient Agent if the log is unavailable.
-          console.warn("DSH 会话记录启动失败", id);
-        }
-      },
-    },
-    controller.signal,
-    () => {
-      if (live && Date.now() - live.lastSaved > 3000) checkpoint();
-    },
-    (frame) => {
-      if (!live) return;
-      live.seq = frame.seq;
-      notify?.(frame);
-      if (
-        Date.now() - live.lastSaved > 3000 ||
-        ("record" in frame && frame.record.kind === "tool")
-      )
-        checkpoint();
-    },
+  const existing = await account.receipts.read(id);
+  if (existing) return existing;
+  const sessionId = body.sessionId;
+  if (
+    sessionId !== undefined &&
+    (typeof sessionId !== "string" || !/^[a-f0-9]{24}$/.test(sessionId))
   )
-    .then(
-      (result) => {
-        if (!live) throw new Error("未创建普通聊天任务");
-        live.info.state = "complete";
-        live.info.session = result.session;
-        account.receipts.save(live.info, {});
+    throw new HttpError(400, "会话编号无效");
+  account.reserve(sessionId);
+  let open: OpenSession | undefined;
+  let session = sessionId;
+  const side = !!sessionId && account.branches.child(sessionId);
+  async function release() {
+    try {
+      await open?.close();
+    } catch {
+      console.warn("DSH 会话刷新失败", id);
+    } finally {
+      if (session) account.writers.delete(session);
+      if (account.env.LOCAL_CHAT_KEEPALIVE && !account.writers.size)
+        account.ctx.waitUntil(account.ctx.storage.deleteAlarm());
+    }
+  }
+  try {
+    const host = await account.sessions();
+    async function prepare(input: Input, upload?: ChatUpload) {
+      const controller = new AbortController();
+      const requestId = input.requestId as string;
+      const startedAt = Date.now();
+      let lastSaved = 0;
+      let seq = 0;
+      const { queued } = input;
+      const plan = await prepareAiChatMessage(
+        account.db,
+        input,
+        account.now,
+        {
+          database: account.env.DB,
+          sessionToken,
+          sandbox: account.env.SKILL_SANDBOX,
+          side,
+          background: true,
+          queuedFiles: queued?.queuedFiles
+            ? queuedFiles(host.ctx, queued)
+            : undefined,
+        },
+        controller.signal,
+        () => checkpoint(),
+        (frame) => {
+          seq = frame.seq;
+          host.notify(frame);
+          checkpoint("record" in frame && frame.record.kind === "tool");
+        },
+      );
+      if (!plan.session || !plan.trace) throw new Error("缺少聊天会话");
+      const { session: summary, files, content, trace } = plan;
+      if (!session) account.reserve(summary.id);
+      session = summary.id;
+      const info: ChatRun = {
+        id: requestId,
+        session: summary,
+        startedAt,
+        state: "running",
+        unread: false,
+      };
+      function partial() {
         return {
-          ok: true,
-          publish: (next?: ChatRun) => {
-            const { createdPlanId, createdPlanTagId, boardView } = result;
-            finish(next, { createdPlanId, createdPlanTagId, boardView });
-          },
+          content,
+          hadFiles: !!files.length,
+          reply: trace.records
+            .filter((r) => r.kind === "message")
+            .map((r) => r.text)
+            .join("")
+            .trim(),
+          thinking: replyThinking(trace, true),
+          toolCalls: replyToolCalls(trace),
         };
-      },
-      (cause) => {
-        const error = apiError(cause);
-        if (live) {
-          live.info.state = error.status === 499 ? "interrupted" : "failed";
-          account.receipts.save(live.info, {
-            ...live.partial(),
-            error: error.message,
-            status: error.status,
-          });
+      }
+      function checkpoint(force = false) {
+        if (!force && (!lastSaved || Date.now() - lastSaved <= 3000)) return;
+        account.receipts.save(info, partial());
+        lastSaved = Date.now();
+      }
+      if (upload?.streams)
+        files.forEach((file, index) => {
+          file.originalStream = upload.streams?.[index];
+        });
+      const models = host.ctx.agents.list().flatMap((agent) => {
+        const model = agent.model.current();
+        return model
+          ? [{ providerId: model.provider, model: model.model }]
+          : [];
+      });
+      await host.refreshProviders(plan.providers, [...models, summary]);
+      host.refreshDefaults(plan.settings);
+      open ??= await host.openSession(summary, controller.signal);
+      let turn;
+      try {
+        turn = await prepareTurn(
+          open,
+          files,
+          requestId,
+          plan.prompt,
+          controller,
+          queued,
+        );
+        await upload?.finish?.();
+        await plan.createSession?.();
+      } catch (error) {
+        turn?.finish();
+        if (plan.createSession) {
+          const draft = open;
+          open = undefined;
+          await draft.close();
+          await host.remove(summary.id);
         }
-        return {
-          ok: false,
-          publish: () => {
-            admission?.reject(error);
-            finish();
-          },
-        };
-      },
-    )
-    .finally(async () => {
-      if (live) await Promise.allSettled(live.queueWrites);
-      turn?.finish();
-    });
-  return { saved, info: () => live && { ...live.info } };
+        throw error;
+      }
+      const writer = {
+        id: requestId,
+        sessionId: summary.id,
+        controller,
+        queueWrites: new Set<Promise<unknown>>(),
+        snapshot: (includeTrace: boolean) => ({
+          ...info,
+          ...partial(),
+          ...(includeTrace && { trace: { seq, records: trace.records } }),
+        }),
+      };
+      function accept() {
+        checkpoint(true);
+        account.writers.set(summary.id, writer);
+        host.notify({ type: "state", job: info, side });
+      }
+      return { info, writer, turn, plan, partial, accept };
+    }
+    const first = await prepare(body, upload);
+    first.accept();
+    if (account.env.LOCAL_CHAT_KEEPALIVE)
+      account.ctx.waitUntil(account.alarm());
+    account.ctx.waitUntil(
+      followSession(
+        first,
+        prepare,
+        account.receipts,
+        side,
+        host.notify,
+        release,
+      ),
+    );
+    return first.info;
+  } catch (error) {
+    await release();
+    throw error;
+  }
 }

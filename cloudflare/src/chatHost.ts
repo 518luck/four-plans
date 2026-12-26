@@ -10,7 +10,8 @@ import { Branches } from "./chatSessions/branches";
 import { browserSession } from "./chatSessions/browser";
 import { createSessionHost } from "./chatSessions/host";
 import { Receipts } from "./chatSessions/receipts";
-import { submit, type ActiveReply } from "./chatSessions/reply";
+import { submit } from "./chatSessions/reply";
+import type { ReplyWriter } from "./chatSessions/business";
 import { changeQueue } from "./chatSessions/changeQueue";
 import { HttpError } from "./domain";
 import { apiErrorResponse, type Env } from "./http";
@@ -21,9 +22,10 @@ import type { ChatRun } from "../../shared/chatRuns";
 export class ChatHost {
   private host?: ReturnType<typeof createSessionHost>;
   readonly browsers = new Map<WebSocket, string>();
-  readonly active = new Map<string, ActiveReply>();
+  // One writer per session, including direct sends, uploads and deletion.
+  // A non-null value also carries the request's cancellation and trace.
+  readonly writers = new Map<string, ReplyWriter | null>();
   readonly admissions = new Map<string, Promise<ChatRun> | null>();
-  readonly busy = new Set<string>();
   readonly forking = new Set<string>();
   readonly branches: Branches;
   readonly receipts: Receipts;
@@ -62,18 +64,24 @@ export class ChatHost {
 
   reserve(session?: string) {
     if (!session) return;
-    if (this.busy.has(session))
+    if (this.writers.has(session))
       throw new HttpError(
         409,
         "此对话正在生成，请等待或停止当前回复",
         "run_active",
       );
-    this.busy.add(session);
+    this.writers.set(session, null);
+  }
+
+  writer(id: string) {
+    for (const writer of this.writers.values())
+      if (writer?.id === id) return writer;
   }
 
   // Local workerd can evict a busy object after 70s without requests.
   async alarm() {
-    if (this.active.size) await this.ctx.storage.setAlarm(Date.now() + 45000);
+    if ([...this.writers.values()].some(Boolean))
+      await this.ctx.storage.setAlarm(Date.now() + 45000);
   }
 
   fetch(request: Request) {
@@ -125,12 +133,8 @@ chat.get("/sessions/:id{[a-f0-9]{24}}/branches", async (c) =>
 chat.post("/sessions/:id{[a-f0-9]{24}}/branches", async (c) => {
   const parent = c.req.param("id");
   const { messageId } = await input(c.req.raw, ["messageId"]);
-  const { forking, busy, active, branches } = c.env;
-  if (
-    forking.has(parent) ||
-    (busy.has(parent) &&
-      ![...active.values()].some((job) => job.info.session.id === parent))
-  )
+  const { forking, writers, branches } = c.env;
+  if (forking.has(parent) || writers.get(parent) === null)
     throw new HttpError(409, "会话正在更新", "run_active");
   forking.add(parent);
   try {
@@ -170,11 +174,11 @@ chat.patch("/sessions/:id{[a-f0-9]{24}}", async (c) => {
 });
 chat.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
   const session = c.req.param("id");
-  const { branches, busy, forking, receipts } = c.env;
+  const { branches, writers, forking, receipts } = c.env;
   branches.ensureRemovable(session);
-  if (busy.has(session) || forking.has(session))
+  if (writers.has(session) || forking.has(session))
     throw new HttpError(409, "请先停止生成再删除会话", "run_active");
-  busy.add(session);
+  writers.set(session, null);
   try {
     const host = await c.env.sessions();
     await deleteAiChatSession(c.env.db, session);
@@ -183,7 +187,7 @@ chat.delete("/sessions/:id{[a-f0-9]{24}}", async (c) => {
     receipts.remove(session);
     return empty();
   } finally {
-    busy.delete(session);
+    writers.delete(session);
   }
 });
 
@@ -214,21 +218,12 @@ chat.get("/runs", async (c) => {
 });
 chat.get("/runs/:id{[a-f0-9]{32}}", async (c) => {
   const id = c.req.param("id");
-  const job = c.env.active.get(id);
-  if (job?.info.state === "running")
-    return c.json({
-      ...job.info,
-      ...job.partial(),
-      ...(c.req.query("trace") !== undefined && {
-        trace: { seq: job.seq, records: job.trace.records },
-      }),
-    });
+  const writer = c.env.writer(id);
+  if (writer && c.env.receipts.latest(writer.sessionId)?.state === "running")
+    return c.json(writer.snapshot(c.req.query("trace") !== undefined));
   const receipt = await c.env.receipts.read(id);
   if (!receipt) throw missing();
-  return c.json({
-    ...receipt,
-    ...(c.env.active.has(id) && { settling: true }),
-  });
+  return c.json({ ...receipt, ...(c.env.writer(id) && { settling: true }) });
 });
 chat.post("/runs/:id{[a-f0-9]{32}}/seen", async (c) => {
   const id = c.req.param("id");
@@ -239,8 +234,8 @@ chat.post("/runs/:id{[a-f0-9]{32}}/seen", async (c) => {
 });
 chat.delete("/runs/:id{[a-f0-9]{32}}", async (c) => {
   const id = c.req.param("id");
-  const job = c.env.active.get(id);
-  const receipt = job?.info ?? (await c.env.receipts.read(id));
+  const receipt = await c.env.receipts.read(id);
+  const job = c.env.writer(id);
   if (!receipt) throw missing();
   if (receipt.state === "complete")
     throw new HttpError(409, "回复已生成", "already_completed");

@@ -305,6 +305,50 @@ test(
 );
 
 test(
+  "DSH 作用域隔离并行会话的错误、下一轮与模型监听器",
+  { timeout: 15000 },
+  async (t) => {
+    const started = Promise.withResolvers(),
+      gate = Promise.withResolvers();
+    t.after(() => gate.resolve());
+    const { f, events, calls } = await recorded(t, {
+      async respond(body, n) {
+        if (n === 1) {
+          started.resolve();
+          await gate.promise;
+        }
+        return completion(n === 2 ? "" : "正常回答" + n, body);
+      },
+    });
+    const first = await json(f, "POST", runs, start(a));
+    await started.promise;
+    const c = "c".repeat(32);
+    await json(f, "POST", runs + "/queue/" + first.session.id, {
+      requestId: c,
+      content: "继续第一场对话",
+    });
+    const second = await json(f, "POST", runs, start(b));
+    assert.equal((await waitRun(f, b)).state, "failed");
+    assert.equal((await json(f, "GET", runs + "/" + a)).state, "running");
+    gate.resolve();
+    assert.equal((await waitRun(f, c)).state, "complete");
+    assert.equal(calls(), 3);
+    const ends = (id) =>
+      events(id)
+        .filter((e) => e.type === "turn/end")
+        .map((e) => e.data.reason.kind);
+    assert.deepEqual(ends(first.session.id), ["completed", "completed"]);
+    assert.deepEqual(ends(second.session.id), ["error"]);
+    assert.deepEqual(
+      (await json(f, "GET", sessions + "/" + first.session.id)).messages.map(
+        (m) => m.content,
+      ),
+      ["问题a", "正常回答1", "继续第一场对话", "正常回答3"],
+    );
+  },
+);
+
+test(
   "D1 未提交时 DSH 停在当前轮，保留待发消息并允许手动继续",
   { timeout: 15000 },
   async (t) => {
@@ -368,6 +412,11 @@ test(
       { id: c, content: "第三问" },
     ]);
     assert.equal((await f.send("GET", runs + "/" + b)).status, 404);
+    assert.equal(
+      events(session.id).find((event) => event.type === "turn/end").data.reason
+        .kind,
+      "completed",
+    );
     await setProvider("fixture");
     assert.equal((await json(f, "POST", queue + "/resume")).id, b);
     await waitRun(f, b);
@@ -1816,11 +1865,19 @@ test("原文件随请求流式入库，重复发送不重复生成，跨会话�
   };
   const raw = new TextEncoder().encode("真实原文\r\n");
   const meta = new TextEncoder().encode(JSON.stringify(body));
-  const send = () =>
+  const send = (size = raw.length) =>
     f.send("POST", runs, new Uint8Array([...meta, ...raw]), {
       "Content-Type": "application/vnd.four-plans.chat",
-      "X-Chat-Sizes": meta.length + "," + raw.length,
+      "X-Chat-Sizes": meta.length + "," + size,
     });
+  // A rejected upload has no prompt, receipt or published conversation.
+  assert.equal((await send(raw.length - 1)).status, 400);
+  assert.equal(calls(), 0);
+  assert.equal((await f.send("GET", runs + "/" + a)).status, 404);
+  assert.deepEqual(
+    (await json(f, "GET", sessions + "?space=chat")).sessions,
+    [],
+  );
   const res = await send();
   assert.equal(res.status, 200, await res.clone().text());
   const {

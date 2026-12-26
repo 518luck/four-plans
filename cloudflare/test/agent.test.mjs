@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { extractTextContent as contentText } from "@deepseek-ai/dsh-llm/message";
 import { withExtensions } from "../src/agent/extensions.ts";
-import { runAgent } from "../src/agent/loop.ts";
+import { runAgent, installModel } from "../src/agent/loop.ts";
 
 const lookup = {
   name: "lookup",
@@ -561,22 +561,10 @@ test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", 
   );
   t.after(() => runtime.close());
   let executed = 0;
-  await runAgent({
+  const { agent } = runtime;
+  const read = installModel(agent.ctx, agent, {
     ...provider,
     prompt: "查询",
-    turn: {
-      ...runtime,
-      controller: new AbortController(),
-      execute: async () => {
-        runtime.agent.followup({
-          id: "test",
-          role: "user",
-          source: { kind: "user" },
-          content: [{ type: "text", text: "查询" }],
-        });
-        await runtime.agent.whenIdle();
-      },
-    },
     tools: [
       {
         ...lookup,
@@ -592,6 +580,14 @@ test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", 
       },
     ],
   });
+  agent.followup({
+    id: "test",
+    role: "user",
+    source: { kind: "user" },
+    content: [{ type: "text", text: "查询" }],
+  });
+  await agent.whenIdle();
+  assert.equal(read().text, "参数有误");
   assert.equal(executed, 0);
   const result = runtime.agent.session
     .snapshotEvents()

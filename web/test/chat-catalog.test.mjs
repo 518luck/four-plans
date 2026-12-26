@@ -73,7 +73,7 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   );
   assert.match(
     code(watchdogLoop),
-    /chatTimeout = 45_000[\s\S]*toolRunSignal[\s\S]*signal[\s\S]*agent.followup[\s\S]*agent.whenIdle[\s\S]*tools.execute/,
+    /chatTimeout = 45_000[\s\S]*toolRunSignal[\s\S]*agent\.cancel[\s\S]*signal[\s\S]*first\.turn\.enqueue[\s\S]*agent\.whenIdle[\s\S]*tools.execute/,
   );
   assert.match(
     code(watchdogKey),

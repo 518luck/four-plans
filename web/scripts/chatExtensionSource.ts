@@ -42,6 +42,7 @@ const dsh = sourceFile(
   "cloudflare/node_modules/@deepseek-ai/dsh-agent-loop/src/",
 );
 const loop = sourceFile("agent/loop.ts");
+const business = sourceFile("chatSessions/business.ts");
 const model = sourceFile("chatModel.ts");
 const streams = sourceFile("chatStreams.ts");
 const mcp = sourceFile("mcpTools.ts");
@@ -104,7 +105,9 @@ export const chatExtensionSource = {
     streams(/export const chatTimeout =/),
     model(/const timeout = AbortSignal\.timeout/, /const toolRunSignal =/),
     model(/signal: toolRunSignal/),
-    loop(/signal\?\.addEventListener/, /await agent\.whenIdle/),
+    loop(/const stop = .*agent\.cancel/),
+    loop(/signal\?\.addEventListener/, /removeEventListener/),
+    business(/await first\.turn\.enqueue/, /await agent\.whenIdle/),
     dsh(
       /const result = await this.loopCtx.tools.execute/,
       /maxParallelToolCalls, toolStep/,

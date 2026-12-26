@@ -54,8 +54,8 @@ export async function changeQueue(
     );
   };
   const agent = host.ctx.agents.get(SessionId(session));
-  const live = account.active.get(latest.id);
-  if (live?.info.state === "running" && agent) {
+  const live = account.writers.get(session);
+  if (live && latest.state === "running" && agent) {
     const write = update(agent);
     live.queueWrites.add(write);
     try {
@@ -78,6 +78,6 @@ export async function changeQueue(
       await open.close();
     }
   } finally {
-    account.busy.delete(session);
+    account.writers.delete(session);
   }
 }

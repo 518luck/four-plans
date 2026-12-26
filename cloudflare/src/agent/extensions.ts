@@ -129,6 +129,15 @@ export async function withExtensions<T>(
   turn: Turn,
   run: (context: ReturnType<typeof compose>) => Promise<T>,
 ): Promise<T> {
+  const extensions = await openExtensions(sources, turn);
+  try {
+    return await run(extensions);
+  } finally {
+    await extensions.close();
+  }
+}
+
+export async function openExtensions(sources: ExtensionSource[], turn: Turn) {
   const local = sources.filter((source) => typeof source === "function");
   const results = await Promise.allSettled(
     local.map(async (load) => load(turn)),
@@ -136,6 +145,9 @@ export async function withExtensions<T>(
   const active = results.flatMap((result) =>
     result.status === "fulfilled" ? [result.value] : [],
   );
+  async function close() {
+    await Promise.allSettled(active.map(async (ext) => ext.close?.()));
+  }
   try {
     const failure = results.find((result) => result.status === "rejected");
     if (failure) throw failure.reason;
@@ -149,8 +161,9 @@ export async function withExtensions<T>(
       if (ext.system) system = requiredSystem(active, turn);
       checkToolNames(ext.tools ?? [], names);
     }
-    return await run(compose(active, system, turn));
-  } finally {
-    await Promise.allSettled(active.map(async (ext) => ext.close?.()));
+    return { ...compose(active, system, turn), close };
+  } catch (error) {
+    await close();
+    throw error;
   }
 }

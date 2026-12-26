@@ -13,7 +13,7 @@ import {
   type ChatTokenCounts,
 } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
-import { runAgent } from "./agent/loop";
+import type { AgentRequest, AgentResult } from "./agent/loop";
 import { requestChatText } from "./chatAuxiliary";
 import { installLlm } from "./chatSessions/llm";
 import { chatTimeout, createChatStreams } from "./chatStreams";
@@ -170,7 +170,7 @@ export function createChatModel(
     }
   }
 
-  async function respond({
+  function prepare({
     prompt,
     turn,
     images = [],
@@ -196,7 +196,7 @@ export function createChatModel(
     );
     const toolRunSignal = signal ? AbortSignal.any([signal, timeout]) : timeout;
     let attemptedRecovery = false;
-    const result = await runAgent({
+    const options: AgentRequest = {
       refreshableTools: ["read_plans", "read_history", "read_quit_summary"],
       model,
       prompt,
@@ -204,7 +204,8 @@ export function createChatModel(
       history,
       onDelta,
       trajectory,
-      turn,
+      controller: turn?.controller,
+      userImages: turn?.userImages,
       recover: async (reply, withTools, overflow) => {
         if (attemptedRecovery || !streams.overflow(reply, overflow)) return;
         attemptedRecovery = true;
@@ -244,46 +245,48 @@ export function createChatModel(
           system: systemWithoutTools,
         };
       },
-    });
-    if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
-    if (timeout.aborted)
-      throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
-    if (result.reply && streams.overflow(result.reply, result.overflow)) {
-      trajectory?.overflow();
-      throw new HttpError(
-        400,
-        "模型上下文已超限，请缩短消息或换用更大窗口的模型",
-        "ai_failed",
-      );
-    }
-    if (streams.failure !== undefined) throw streams.failure;
-    const { reply } = result;
-    if (reply?.stopReason === "error")
-      throw new HttpError(400, "模型接口无法完成请求", "ai_failed");
-    if (
-      !reply ||
-      (reply.stopReason !== "stop" && reply.stopReason !== "length")
-    )
-      throw new HttpError(400, "模型未返回有效文本", "ai_empty");
-    let text = result.text.trim();
-    if (!text && reply.stopReason === "length")
-      throw new HttpError(
-        400,
-        "模型已达到输出上限，未能完成回复。请降低思考强度或拆分请求",
-        "ai_empty",
-      );
-    if (!text) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
-    if (reply.stopReason === "length") {
-      const notice = "\n\n（已达到输出上限，回复可能不完整。）";
-      onDelta?.(notice);
-      text += notice;
-    }
-    return {
-      text,
-      usage: chatUsage(result.contextUsage, [...summaries, ...result.usage]),
     };
+    return { options, result };
+    function result(result: AgentResult) {
+      if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
+      if (timeout.aborted)
+        throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
+      if (result.reply && streams.overflow(result.reply, result.overflow)) {
+        trajectory?.overflow();
+        throw new HttpError(
+          400,
+          "模型上下文已超限，请缩短消息或换用更大窗口的模型",
+          "ai_failed",
+        );
+      }
+      if (streams.failure !== undefined) throw streams.failure;
+      const { reply } = result;
+      if (reply?.stopReason === "error")
+        throw new HttpError(400, "模型接口无法完成请求", "ai_failed");
+      if (
+        !reply ||
+        (reply.stopReason !== "stop" && reply.stopReason !== "length")
+      )
+        throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+      let text = result.text.trim();
+      if (!text && reply.stopReason === "length")
+        throw new HttpError(
+          400,
+          "模型已达到输出上限，未能完成回复。请降低思考强度或拆分请求",
+          "ai_empty",
+        );
+      if (!text) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+      if (reply.stopReason === "length") {
+        const notice = "\n\n（已达到输出上限，回复可能不完整。）";
+        onDelta?.(notice);
+        text += notice;
+      }
+      return {
+        text,
+        usage: chatUsage(result.contextUsage, [...summaries, ...result.usage]),
+      };
+    }
   }
-
   return {
     imageInput,
     modelId,
@@ -291,7 +294,7 @@ export function createChatModel(
     inputTokens: limits.inputTokens,
     prepareHistory,
     summarize,
-    respond,
+    prepare,
   };
 }
 

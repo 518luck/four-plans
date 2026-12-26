@@ -34,17 +34,14 @@ import { randomToken } from "./auth";
 import { beijingDate } from "../../shared/planDates.mjs";
 import { beijingTime } from "../../shared/chatSchedule.mjs";
 import { bad, boolean, HttpError, text } from "./domain";
-import {
-  loadLlmProviders,
-  requireLlmProvider,
-  selectLlmProvider,
-  type StoredLlmProvider,
-} from "./llm";
+import { loadLlmProviders, requireLlmProvider, selectLlmProvider } from "./llm";
 import { readChatMessage, turnUsage, type ChatMessageRow } from "./chatUsage";
 import { generateChatTitle } from "./chatTitle";
 import { listChatTools } from "./chatTools";
 import { createChatModel } from "./chatModel";
-import { runChatAgent } from "./chatAgent";
+import { AgentError } from "./agent/messages";
+import { runAgent } from "./agent/loop";
+import { prepareChatAgent, type ChatAnswer } from "./chatAgent";
 import { chatExtensions } from "./chatExtensions";
 import { requireAiChatRole, resolveChatRole } from "./aiChatRoles";
 import { loadChatContext } from "./chatCompaction";
@@ -322,35 +319,61 @@ async function completedOpening(db: DB, requestId: string, content: string) {
   return { session, userMessage, assistantMessage };
 }
 
+type ChatSource = { database: D1Database } & (
+  | {
+      sessionToken: string;
+      sandbox?: Env["SKILL_SANDBOX"];
+      reserveDaily?: (sessionId: string) => void;
+      side?: boolean;
+      queuedFiles?: Promise<PendingFile[]>;
+      background?: boolean;
+    }
+  | { scheduledTask: string }
+);
+
 export async function sendAiChatMessage(
   db: DB,
   body: Record<string, unknown>,
   now: Date,
-  source: { database: D1Database } & (
-    | {
-        sessionToken: string;
-        sandbox?: Env["SKILL_SANDBOX"];
-        reserveDaily?: (sessionId: string) => void;
-        side?: boolean;
-        queuedFiles?: Promise<PendingFile[]>;
-        onStart?: (
-          session: AiChatSessionSummary,
-          turn: {
-            content: string;
-            prompt: string;
-            files: PendingFile[];
-            settings: Awaited<ReturnType<typeof loadMascotSettings>>;
-            providers: StoredLlmProvider[];
-            trace: TraceRun;
-          },
-        ) => Promise<ChatTurn | undefined>;
-      }
-    | { scheduledTask: string }
-  ),
+  source: ChatSource,
   signal?: AbortSignal,
   onDelta?: (text: string) => void,
   onTrace?: (frame: TraceFrame) => void,
 ): Promise<AiChatSendResponse> {
+  const plan = await prepareAiChatMessage(
+    db,
+    body,
+    now,
+    source,
+    signal,
+    onDelta,
+    onTrace,
+  );
+  if (plan.completed) return plan.completed;
+  try {
+    const operation = await plan.prepare();
+    try {
+      const result = await runAgent(operation.options);
+      return await operation.commit(operation.result(result));
+    } finally {
+      await operation.close();
+    }
+  } catch (error) {
+    throw await plan.failure(error);
+  }
+}
+
+// Validate and construct the business input without starting a model request.
+// The session plugin owns the lifetime of the prepared request and its commit.
+export async function prepareAiChatMessage(
+  db: DB,
+  body: Record<string, unknown>,
+  now: Date,
+  source: ChatSource,
+  signal?: AbortSignal,
+  onDelta?: (text: string) => void,
+  onTrace?: (frame: TraceFrame) => void,
+) {
   const startedAt = performance.now();
   let firstTextMs: number | undefined;
   const files =
@@ -388,7 +411,7 @@ export async function sendAiChatMessage(
     bad("已有会话无法添加新的开场");
   if (body.opening !== undefined && requestId) {
     const completed = await completedOpening(db, requestId, content);
-    if (completed) return completed;
+    if (completed) return { completed };
   }
   const settings = await loadMascotSettings(db);
   const opening =
@@ -471,40 +494,45 @@ export async function sendAiChatMessage(
     bad("当前模型不支持图片，请切换到视觉模型");
   const id = dailyId ?? current?.id ?? randomToken(12);
   const stamp = now.toISOString();
-  const start = "onStart" in source ? source.onStart : undefined;
+  const background = "background" in source && source.background;
   const initialTitle = [...content].slice(0, 24).join("");
-  let turn: ChatTurn | undefined;
-  if (start) {
+  let session: AiChatSessionSummary | undefined;
+  let createSession: (() => Promise<unknown>) | undefined;
+  if (background) {
     if (space !== "chat") bad("只有普通聊天支持后台生成");
-    const input = {
-      content,
-      prompt,
-      files,
-      settings,
-      providers,
-      trace: trace!.run,
-    };
-    if (current) turn = await start({ ...current, providerId, model }, input);
+    if (current) session = { ...current, providerId, model };
     else {
-      const row = await db
-        .prepare(
-          `INSERT INTO ai_chat_sessions
+      // Publish a new conversation only after the Agent and upload are ready.
+      session = {
+        id,
+        title: initialTitle,
+        pinned: false,
+        persona,
+        providerId,
+        model,
+        includeContext,
+        space,
+        createdAt: stamp,
+        updatedAt: stamp,
+      };
+      createSession = () =>
+        db
+          .prepare(
+            `INSERT INTO ai_chat_sessions
        (id, title, persona, provider_id, model, include_context, space, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, 'chat', ?, ?) RETURNING ${SESSION_COLUMNS}`,
-        )
-        .bind(
-          id,
-          initialTitle,
-          persona,
-          providerId,
-          model,
-          Number(includeContext),
-          stamp,
-          stamp,
-        )
-        .first<SessionRow>();
-      if (!row) return missingSession();
-      turn = await start(sessionSummary(row), input);
+       VALUES (?, ?, ?, ?, ?, ?, 'chat', ?, ?)`,
+          )
+          .bind(
+            id,
+            initialTitle,
+            persona,
+            providerId,
+            model,
+            Number(includeContext),
+            stamp,
+            stamp,
+          )
+          .run();
     }
   }
   let proposal: PlanProposal | undefined;
@@ -546,7 +574,7 @@ export async function sendAiChatMessage(
       system: `这条消息由用户设置的定时任务发送。当前北京时间为 ${beijingDate(now)} ${beijingTime(now)}。直接执行本次请求并报告结果，如有未完成的部分请说明原因。`,
     }));
   }
-  try {
+  async function prepare(turn?: ChatTurn) {
     const publishText = onDelta
       ? (text: string) => {
           if (firstTextMs === undefined && text.trim())
@@ -554,7 +582,7 @@ export async function sendAiChatMessage(
           onDelta(text);
         }
       : undefined;
-    const { reply, context } = await runChatAgent({
+    const prepared = await prepareChatAgent({
       turn,
       model: chatModel,
       prompt,
@@ -582,6 +610,16 @@ export async function sendAiChatMessage(
           }
         : undefined,
     });
+    return {
+      ...prepared,
+      commit: (answer: ChatAnswer) => commit(answer, turn),
+    };
+  }
+
+  async function commit(
+    { reply, context }: ChatAnswer,
+    turn?: ChatTurn,
+  ): Promise<AiChatSendResponse> {
     if (signal?.aborted) cancelledSend();
     const titleTool = tools.find(({ name }) => name === "generate_title");
     const generated =
@@ -639,7 +677,7 @@ export async function sendAiChatMessage(
     // settings. Keep later edits and always update provider and model together.
     const initial = current ?? { persona, providerId, model, includeContext };
     const saveSession =
-      current || start
+      current || background
         ? db
             .prepare(
               `UPDATE ai_chat_sessions SET title = CASE WHEN title = ? THEN COALESCE(?, title) ELSE title END,
@@ -652,7 +690,7 @@ export async function sendAiChatMessage(
             )
             .bind(
               initialTitle,
-              start && !current ? title : null,
+              background && !current ? title : null,
               initial.persona,
               persona,
               initial.providerId,
@@ -777,8 +815,9 @@ export async function sendAiChatMessage(
       createdPlanTagId: boardTurn?.tag?.id,
       boardView: boardTurn?.view,
     };
-  } catch (error) {
-    if (trace && (current || start) && trace.run.records.length) {
+  }
+  async function failure(error: unknown) {
+    if (trace && (current || background) && trace.run.records.length) {
       const interrupted =
         signal?.aborted || (error instanceof HttpError && error.status === 499);
       const run = trace.finish(interrupted ? "interrupted" : "failed");
@@ -789,9 +828,29 @@ export async function sendAiChatMessage(
         console.warn("未能保存中断的聊天轨迹");
       }
     }
-    throw error;
+    if (signal?.aborted) return new HttpError(499, "已停止生成", "cancelled");
+    return error instanceof AgentError
+      ? new HttpError(400, error.message, "ai_failed")
+      : error;
   }
+  return {
+    session,
+    createSession,
+    content,
+    prompt,
+    files,
+    settings,
+    providers,
+    trace: trace?.run,
+    prepare,
+    failure,
+  };
 }
+
+export type ChatPlan = Extract<
+  Awaited<ReturnType<typeof prepareAiChatMessage>>,
+  { files: PendingFile[] }
+>;
 
 // The assistant INSERT has already consumed SEND_PENDING. Check this batch's
 // fresh user ID before attaching a successful trace to a reply.

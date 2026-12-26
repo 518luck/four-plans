@@ -119,13 +119,13 @@ export async function directResponse(
   if (session && account.branches.child(session))
     throw new HttpError(409, "侧边聊天请通过后台任务发送", "side_chat");
   const format = chatResponseFormat(request.headers.get("Accept") ?? "");
-  if (id && (account.admissions.has(id) || account.active.has(id)))
+  if (id && (account.admissions.has(id) || account.writer(id)))
     throw new HttpError(409, "此请求正在生成", "run_active");
   account.reserve(session);
   if (id) account.admissions.set(id, null);
   const release = () => {
     if (id) account.admissions.delete(id);
-    if (session) account.busy.delete(session);
+    if (session) account.writers.delete(session);
   };
   const database = account.env.DB;
   const source =
@@ -138,7 +138,7 @@ export async function directResponse(
           reserveDaily: (today: string) => {
             if (session === today) return;
             account.reserve(today);
-            if (session) account.busy.delete(session);
+            if (session) account.writers.delete(session);
             session = today;
           },
         };

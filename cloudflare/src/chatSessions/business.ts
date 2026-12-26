@@ -1,123 +1,187 @@
 import type { Context } from "@deepseek-ai/cordis";
-import type { Agent } from "@deepseek-ai/dsh-agent";
-import type { ChatRun } from "../../../shared/chatRuns";
-import { withAgentPlugin } from "../agent/runtime";
+import {
+  requestIdentity,
+  type ChatRun,
+  type ChatProgress,
+  type RunNotice,
+  type RunSnapshot,
+} from "../../../shared/chatRuns";
+import type { ChatPlan } from "../aiChat";
+import { apiError } from "../http";
+import { installModel } from "../agent/loop";
 import { queuedInput } from "./queue";
+import type { ChatTurn } from "./turn";
+import type { Receipts } from "./receipts";
 
-type Followup = NonNullable<ReturnType<typeof queuedInput>>;
-type Prepared = {
-  agent: Agent;
-  expected?: string;
-  enqueue: () => Promise<void>;
+// Only the HTTP-side resources that outlive a model call. AgentRegistry owns
+// running/idle, the Inbox owns pending messages and D1 owns committed replies.
+export interface ReplyWriter {
+  id: string;
+  sessionId: string;
+  controller: AbortController;
+  queueWrites: Set<Promise<unknown>>;
+  snapshot: (withTrace: boolean) => RunSnapshot;
+}
+type Reply = {
+  info: ChatRun;
+  accept: () => void;
+  writer: ReplyWriter;
+  turn: ChatTurn;
+  plan: ChatPlan;
+  partial: () => Pick<
+    ChatProgress,
+    "content" | "reply" | "hadFiles" | "thinking" | "toolCalls"
+  >;
 };
-type Outcome = { ok: boolean; publish: (next?: ChatRun) => void };
+type Notice = Extract<RunNotice, { type: "state" }>;
 
-export type ExecuteTurn = (prepared: Prepared) => Promise<void>;
+// Configure the selected model before DSH captures it and its available tools.
+// A queued reply never enqueues, calls a provider, or starts another driver.
+async function attach(reply: Reply) {
+  const { turn, plan } = reply;
+  const request = await plan.prepare(turn);
+  let read!: ReturnType<typeof installModel>;
+  const plugin = turn.agent.ctx.plugin({
+    name: "four-plans-model",
+    apply(ctx: Context) {
+      ctx.effect(() => request.close);
+      read = installModel(ctx, turn.agent, request.options);
+    },
+  });
+  try {
+    await plugin;
+  } catch (error) {
+    await plugin.dispose();
+    throw error;
+  }
+  return {
+    read: () => request.result(read()),
+    commit: request.commit,
+    close: () => plugin.dispose(),
+  };
+}
 
-// sendAiChatMessage prepares the request, waits inside runAgent, then commits
-// the reply to D1. Only AgentLoop claims prompts and drives the model.
-export async function runSession(
+// One subscription covers a whole batch. DSH starts each following turn and
+// returns its claim if the guard rejects before step/start.
+export async function followSession(
+  first: Reply,
   prepare: (
-    input: Followup | undefined,
-    execute: ExecuteTurn,
-  ) => {
-    info: () => ChatRun | undefined;
-    saved: Promise<Outcome>;
-  },
+    input: NonNullable<ReturnType<typeof queuedInput>>,
+  ) => Promise<Reply>,
+  receipts: Receipts,
+  side: boolean,
+  notify: (event: RunNotice) => void,
   release: () => Promise<void>,
 ) {
-  function bind(input?: Followup) {
-    const ready = Promise.withResolvers<Prepared | undefined>();
-    const end = Promise.withResolvers<void>();
-    const work = prepare(input, (prepared) => {
-      ready.resolve(prepared);
-      return end.promise;
-    });
-    // Validation failures and transient sends never enter the persistent loop.
-    const saved = work.saved.finally(() => ready.resolve(undefined));
-    return {
-      info: work.info,
-      ready: ready.promise,
-      end,
-      saved,
-    };
+  const { agent } = first.turn;
+  let current = first;
+  let model: Awaited<ReturnType<typeof attach>> | undefined;
+  let saved: Notice | undefined;
+  async function close() {
+    await model?.close();
+    model = undefined;
+    current.turn.finish();
+    await Promise.allSettled(current.writer.queueWrites);
   }
-
-  let current = bind();
-  let previous: Outcome | undefined;
-  try {
-    const initial = await current.ready;
-    if (!initial) return;
-    const { agent, enqueue } = initial;
-    let owner = current;
-    // One scoped Cordis plugin for the entire queue. The agent can outlive
-    // this batch when there is a paused inbox. Dispose its listeners as a unit.
-    await withAgentPlugin(agent.ctx, "four-plans-chat", subscribe, async () => {
-      await enqueue();
-      await agent.whenIdle();
+  async function fail(cause: unknown) {
+    const error = apiError(await current.plan.failure(cause));
+    const job: ChatRun = {
+      ...current.info,
+      state: error.status === 499 ? "interrupted" : "failed",
+      unread: true,
+    };
+    receipts.save(job, {
+      ...current.partial(),
+      error: error.message,
+      status: error.status,
     });
-    function subscribe(ctx: Context) {
-      ctx.on(
-        "session/event",
-        (session, event) => {
-          if (session !== agent.session) return;
-          if (event.type === "turn/start") {
-            owner = current;
-            const info = current.info();
-            if (previous && info) {
-              previous.publish(info);
-              previous = undefined;
-            }
-          }
-          // Errors and cancellation bypass the normal stopping hook. A
-          // successful turn can already have prepared its successor here.
-          if (event.type === "turn/end") owner.end.resolve();
-        },
-        { global: true },
-      );
-      ctx.on(
-        "agent/turn-stopping",
-        async (event) => {
-          if (event.agent !== agent || agent.inbox.nextStep.length) return;
-          current.end.resolve();
-          const saved = await current.saved;
-          if (!saved.ok) throw new Error("本轮未能提交，停止后续生成");
-          const head = agent.inbox.nextTurn[0];
-          if (!head) return;
-          const input = queuedInput(head, agent.id);
-          if (!input) throw new Error("无法确认排队消息归属");
-          // AgentLoop captures the model and tools before agent/pre-step.
-          // Load the next context here, leaving the inbox entirely to DSH.
-          previous = saved;
-          current = bind(input);
-          await current.ready;
-        },
-        { global: true },
-      );
-      ctx.on(
-        "agent/pre-step",
-        async (event, next) => {
-          if (event.agent === agent && event.step === 1) {
-            const prepared = await current.ready;
-            // Throw before step/start so DSH returns an unadmitted claim.
-            if (
-              !prepared ||
-              (prepared.expected &&
-                !event.messages.some((m) => m.id === prepared.expected))
-            )
-              throw new Error("无法准备排队消息，已暂停发送");
-          }
-          return next();
-        },
-        { global: true },
-      );
+    saved = { type: "state", job, side };
+    await close();
+  }
+  function subscribe(ctx: Context) {
+    ctx.on(
+      "session/event",
+      (session, event) => {
+        if (session !== agent.session) return;
+        if (
+          event.type === "user/message" &&
+          requestIdentity(event.data) === current.info.id
+        )
+          current.turn.commitUploads?.();
+      },
+      { global: true },
+    );
+    // DSH routes agent events to this agent's Cordis scope.
+    ctx.on("agent/turn-stopping", async () => {
+      if (agent.inbox.nextStep.length) return;
+      if (!model) throw new Error("本轮未准备");
+      const result = await model.commit(model.read());
+      const { createdPlanId, createdPlanTagId, boardView, session } = result;
+      const job: ChatRun = {
+        ...current.info,
+        session,
+        state: "complete",
+        unread: true,
+      };
+      receipts.save(job, {});
+      saved = {
+        type: "state",
+        job,
+        side,
+        effects: { createdPlanId, createdPlanTagId, boardView },
+      };
+      await close();
+      const head = agent.inbox.nextTurn[0];
+      if (!head) return;
+      const input = queuedInput(head, agent.id);
+      if (!input) return;
+      // A rejected next input must not mark the committed turn as failed.
+      // DSH returns the next claim on a pre-step exception.
+      try {
+        current = await prepare(input);
+        model = await attach(current);
+      } catch {
+        // Without a prepared model the pre-step guard returns the input.
+        // The application reports the error when the user retries explicitly.
+        return;
+      }
+    });
+    ctx.on("agent/pre-step", (event, next) => {
+      if (event.step === 1) {
+        if (
+          !model ||
+          !event.messages.some((m) => requestIdentity(m) === current.info.id)
+        )
+          throw new Error("无法准备排队消息，已暂停发送");
+        if (saved) {
+          current.accept();
+          notify({ ...saved, next: current.info });
+          saved = undefined;
+        }
+      }
+      return next();
+    });
+  }
+  const plugin = agent.ctx.plugin({
+    name: "four-plans-chat",
+    apply: subscribe,
+  });
+  try {
+    await plugin;
+    model = await attach(first);
+    await first.turn.enqueue();
+    await agent.whenIdle();
+    // Cancellation and model errors skip turn-stopping. AgentLoop contains
+    // driver errors; read the recorded SDK failure without committing.
+    if (!saved) {
+      model?.read();
+      throw new Error("生成未完成");
     }
   } catch (error) {
-    current.end.reject(error);
+    if (!saved) await fail(error);
   } finally {
-    current.end.resolve();
-    const saved = await current.saved.finally(release);
-    previous?.publish();
-    saved.publish();
+    if (model) await close();
+    await plugin.dispose().finally(release);
+    if (saved) notify(saved);
   }
 }
