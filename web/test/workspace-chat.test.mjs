@@ -166,3 +166,50 @@ test("助手只在本机账号首次读到配置且没有可用文本模型时�
   assert.equal(appearance.rename.mock.callCount(), 0);
   assert.equal(configure.mock.callCount(), 1);
 });
+
+test("历史图片读取短暂失败能恢复，连续失败提供重试，切换会话不保留错误", async (t) => {
+  const { component, window, main, root } = await workspace(
+    t,
+    "/src/ChatAttachments.tsx",
+  );
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const file = {
+    path: "d".repeat(16),
+    name: "image.png",
+    lines: 0,
+    size: 0,
+    pages: 1,
+  };
+  const show = (sessionId) =>
+    act(() =>
+      root.render(
+        createElement(component.ChatAttachments, {
+          files: [file],
+          sessionId,
+        }),
+      ),
+    );
+  const image = () => main.querySelector("img");
+  const fail = () =>
+    act(() => image().dispatchEvent(new window.Event("error")));
+  const retry = () => main.querySelector('[aria-label="重新加载 image.png"]');
+  const id = "a".repeat(24);
+  const path = `/api/chat/sessions/${id}/attachments/${file.path}/pages/1`;
+  await show(id);
+  assert.equal(image().getAttribute("src"), path);
+  await fail();
+  assert.equal(image(), null);
+  assert.ok(main.querySelector('[aria-label="正在重新加载图片"]'));
+  await act(() => t.mock.timers.tick(1000));
+  assert.equal(image().getAttribute("src"), path);
+  await fail();
+  assert.equal(image(), null);
+  assert.ok(retry());
+  await act(() => retry().click());
+  assert.equal(image().getAttribute("src"), path);
+  await fail();
+  await show("mascot");
+  await act(() => t.mock.timers.tick(1000));
+  assert.equal(image().getAttribute("src"), path.replace(id, "mascot"));
+  assert.equal(retry(), null);
+});

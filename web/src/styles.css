@@ -1655,10 +1655,9 @@ summary {
   max-height: 130px;
   overflow-y: auto;
   flex-basis: 100%;
-  align-items: flex-start;
   padding-inline: 4px;
 }
-.chat-controls [data-slot="attachment"]:has(> [data-variant="image"]) {
+:is(.chat-controls, .ai-chat-thread) .chat-image-tile {
   width: 120px;
   min-width: 0;
   padding: 0;
@@ -1692,6 +1691,12 @@ summary {
       pointer-events: none;
     }
   }
+}
+[data-slot="attachment-media"] .attachment-reload-label {
+  display: none;
+}
+.ai-chat-thread .chat-image-tile .attachment-reload-label {
+  display: inline;
 }
 .workspace-chat-bar .chat-controls > [data-slot="attachment-group"] {
   flex-wrap: nowrap;

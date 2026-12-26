@@ -16,15 +16,17 @@ import {
   DialogContent,
   DialogTitle,
 } from "@/components/ui/dialog";
+import { Spinner } from "@/components/ui/spinner";
 import { Textarea } from "@/components/ui/textarea";
 import {
   FileText,
   FileSpreadsheet,
+  RotateCw,
   X,
   ChevronLeft,
   ChevronRight,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   attachmentError,
   fileKind,
@@ -56,6 +58,73 @@ function imageSource(
   return `data:${image.mimeType};base64,${image.data}`;
 }
 
+function AttachmentImage({
+  src,
+  name,
+  preview = false,
+}: {
+  src: string;
+  name: string;
+  preview?: boolean;
+}) {
+  const [attempt, setAttempt] = useState<
+    "first" | "waiting" | "retry" | "failed"
+  >("first");
+  const [zoom, setZoom] = useState(false);
+  useEffect(() => {
+    if (attempt !== "waiting") return;
+    const timer = window.setTimeout(() => setAttempt("retry"), 600);
+    return () => window.clearTimeout(timer);
+  }, [attempt]);
+
+  if (attempt === "waiting") return <Spinner aria-label="正在重新加载图片" />;
+  if (attempt === "failed")
+    return (
+      <button
+        type="button"
+        className={cn(
+          "relative z-20 flex items-center justify-center gap-1 rounded-lg bg-popover text-xs text-foreground",
+          preview ? "px-4 py-2" : "size-full flex-col",
+        )}
+        aria-label={`重新加载 ${name}`}
+        onClick={() => setAttempt("first")}
+      >
+        <RotateCw className="size-4" />
+        <span className="attachment-reload-label">重新加载</span>
+      </button>
+    );
+
+  const image = (
+    <img
+      alt={preview ? name : ""}
+      loading={preview ? "eager" : "lazy"}
+      className={cn(
+        preview &&
+          (zoom
+            ? "max-w-none cursor-zoom-out"
+            : "attachment-preview-fit cursor-zoom-in"),
+      )}
+      src={src}
+      onError={() =>
+        setAttempt(
+          attempt === "first" && src.startsWith("/") ? "waiting" : "failed",
+        )
+      }
+    />
+  );
+  if (!preview) return image;
+  return (
+    <button
+      type="button"
+      className="block w-max"
+      aria-label={zoom ? "适应窗口" : "放大图片"}
+      onClick={() => setZoom(!zoom)}
+    >
+      {image}
+    </button>
+  );
+}
+
 function ImagePreview({
   file,
   sessionId,
@@ -66,14 +135,7 @@ function ImagePreview({
   onClose: () => void;
 }) {
   const [page, setPage] = useState(1);
-  const [zoom, setZoom] = useState(false);
-  const [failed, setFailed] = useState(false);
   const pages = "pages" in file ? file.pages : file.images!.length;
-  function go(next: number) {
-    setPage(next);
-    setZoom(false);
-    setFailed(false);
-  }
   return (
     <Dialog
       open
@@ -106,29 +168,11 @@ function ImagePreview({
           key={page}
           className="max-h-full max-w-full overflow-auto overscroll-contain"
         >
-          {failed ? (
-            <p role="alert" className="rounded-lg bg-popover px-4 py-2">
-              图片加载失败，请重新打开附件。
-            </p>
-          ) : (
-            <button
-              type="button"
-              className="block w-max"
-              aria-label={zoom ? "适应窗口" : "放大图片"}
-              onClick={() => setZoom(!zoom)}
-            >
-              <img
-                alt={file.name}
-                className={
-                  zoom
-                    ? "max-w-none cursor-zoom-out"
-                    : "attachment-preview-fit cursor-zoom-in"
-                }
-                src={imageSource(file, sessionId, page)}
-                onError={() => setFailed(true)}
-              />
-            </button>
-          )}
+          <AttachmentImage
+            preview
+            name={file.name}
+            src={imageSource(file, sessionId, page)}
+          />
         </div>
         {pages > 1 && (
           <div className="absolute bottom-2 flex items-center gap-2 rounded-full bg-popover px-1 py-0.5">
@@ -138,7 +182,7 @@ function ImagePreview({
               variant="ghost"
               disabled={page === 1}
               aria-label="上一页"
-              onClick={() => go(page - 1)}
+              onClick={() => setPage(page - 1)}
             >
               <ChevronLeft />
             </Button>
@@ -151,7 +195,7 @@ function ImagePreview({
               variant="ghost"
               disabled={page === pages}
               aria-label="下一页"
-              onClick={() => go(page + 1)}
+              onClick={() => setPage(page + 1)}
             >
               <ChevronRight />
             </Button>
@@ -208,7 +252,7 @@ export function ChatAttachments(props: Props) {
       : "";
   return (
     <>
-      <AttachmentGroup className="order-first max-w-full gap-2">
+      <AttachmentGroup className="order-first max-w-full items-start gap-2">
         {props.files.map((item, index) => {
           const draft = "text" in item;
           const kind = fileKind(item.name);
@@ -227,14 +271,15 @@ export function ChatAttachments(props: Props) {
               size="sm"
               className={cn(
                 "flex-nowrap",
+                kind === "image" && !pending && "chat-image-tile",
                 compact ? "min-w-0 w-[154px]" : "w-52",
               )}
             >
               <AttachmentMedia variant={kind === "image" ? "image" : "icon"}>
                 {kind === "image" ? (
-                  <img
-                    alt=""
-                    loading="lazy"
+                  <AttachmentImage
+                    key={sessionId}
+                    name={item.name}
                     src={imageSource(item, sessionId, 1)}
                   />
                 ) : (
