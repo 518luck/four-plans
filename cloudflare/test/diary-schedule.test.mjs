@@ -9,11 +9,16 @@ const schedule = "/api/scheduled-tasks/mascot-diary";
 const diary = "/api/assistant/diary";
 const binding = { providerId: "test", model: "test-model" };
 
-async function diaryFixture(t, respond = () => "那三块地砖，我还记得呢。") {
+async function diaryFixture(
+  t,
+  respond = () => "那三块地砖，我还记得呢。",
+  handleStructuredLogs,
+) {
   const requests = [];
   const chats = [];
   const f = await fixture(t, {
     unsafeTriggerHandlers: true,
+    handleStructuredLogs,
     outboundService: async (request) => {
       const body = await request.json();
       if (body.stream) {
@@ -72,6 +77,28 @@ async function diaryFixture(t, respond = () => "那三块地砖，我还记得�
     },
   };
 }
+
+test("定时日记生成失败只记录一次日期和错误码，不输出模型回执", async (t) => {
+  const warnings = [];
+  const { f, configure, set, tick, requests } = await diaryFixture(
+    t,
+    () => new Response("private-response", { status: 503 }),
+    ({ level, message }) => {
+      if (level === "warn") warnings.push(message);
+    },
+  );
+  await f.setup();
+  await configure();
+  await set(true, "08:00");
+  await tick();
+  await tick();
+  assert.equal(requests.length, 1);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /event\W+diary\.generation_failed/);
+  assert.match(warnings[0], /date\W+2026-10-13/);
+  assert.match(warnings[0], /errorCode\W+ai_failed/);
+  assert.doesNotMatch(warnings[0], /private-response|fixture/);
+});
 
 test("the draft migration preserves existing entries, their versions and intentional blanks", async (t) => {
   const f = await fixture(t, {}, 35);
