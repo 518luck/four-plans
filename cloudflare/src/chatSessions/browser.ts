@@ -7,7 +7,8 @@ import {
 import { REMOTE_EVENT_STREAM_ENDPOINT } from "@deepseek-ai/dsh-api-gateway/stream-protocol";
 import type { SessionId } from "@deepseek-ai/dsh-session";
 import type { RunNotice } from "../../../shared/chatRuns";
-import type { Env } from "../http";
+import { httpErrorFields, type Env } from "../http";
+import { logger } from "../../../shared/logger";
 import { cookieToken, hash } from "../auth";
 
 // An idle Agent can be released after a batch. Only a durable deletion
@@ -191,7 +192,14 @@ export async function browserSession(
     },
     wire.failure,
   )
-    .catch(() => server.close(1011, "Session stream failed"))
+    .catch((error) => {
+      if (!expired() && server.readyState === WebSocket.OPEN)
+        logger.warn({
+          event: "chat.session_stream_failed",
+          ...httpErrorFields(error),
+        });
+      server.close(1011, "Session stream failed");
+    })
     .finally(() => peer.dispose());
   return new Response(null, { status: 101, webSocket: client });
 }

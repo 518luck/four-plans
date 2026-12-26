@@ -95,7 +95,15 @@ export async function readBoundedBytes(
   maxBytes: number,
 ) {
   const reader = source.body?.getReader();
-  if (!reader) throw new HttpError(400, "提交的数据格式不正确");
+  if (!reader)
+    throw new HttpError(
+      400,
+      "提交的数据格式不正确",
+      "invalid",
+      source instanceof Response
+        ? { upstreamStatus: source.status, reason: "missing_body" }
+        : undefined,
+    );
   let size = 0;
   const chunks: Uint8Array[] = [];
   for (;;) {
@@ -104,7 +112,14 @@ export async function readBoundedBytes(
     size += value.byteLength;
     if (size > maxBytes) {
       await reader.cancel();
-      throw new HttpError(413, "提交的数据过大");
+      throw new HttpError(
+        413,
+        "提交的数据过大",
+        "invalid",
+        source instanceof Response
+          ? { upstreamStatus: source.status, reason: "response_too_large" }
+          : undefined,
+      );
     }
     chunks.push(value);
   }
@@ -124,8 +139,15 @@ export async function readBoundedJson(
   const value = await readBoundedText(source, maxBytes);
   try {
     return JSON.parse(value);
-  } catch {
-    throw new HttpError(400, "提交的数据格式不正确");
+  } catch (cause) {
+    throw new HttpError(
+      400,
+      "提交的数据格式不正确",
+      "invalid",
+      source instanceof Response
+        ? { upstreamStatus: source.status, reason: "invalid_json", cause }
+        : undefined,
+    );
   }
 }
 

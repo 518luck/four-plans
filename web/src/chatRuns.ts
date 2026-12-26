@@ -1,3 +1,5 @@
+import { errorFields, logger } from "../../shared/logger.ts";
+import { readPreference, savePreference } from "./localPreferences.ts";
 import type { AiChatSendInput } from "../../shared/contracts";
 import {
   connectionOf,
@@ -79,13 +81,8 @@ export const markSeen = (id: string) =>
 // Keep just the navigation target, never the question, files or tool results.
 export function lastChat(user: string, id?: string | null) {
   const key = "chat:selection:" + user;
-  try {
-    if (id === null) sessionStorage.removeItem(key);
-    else if (id) sessionStorage.setItem(key, id);
-    else return sessionStorage.getItem(key);
-  } catch {
-    /* Storage is optional. */
-  }
+  if (id === null || id) savePreference(key, id, "sessionStorage");
+  else return readPreference(key, "sessionStorage");
 }
 
 function pause(ms: number, signal: AbortSignal) {
@@ -129,6 +126,24 @@ export function startRun(
   );
 }
 
+function reportFailure(
+  event: "chat.submission_failed" | "chat.snapshot_failed",
+  error: unknown,
+  attempts: number,
+) {
+  if (error instanceof ApiError && !error.reason) return;
+  const cause = error instanceof ApiError ? error.cause : error;
+  logger.warn({
+    event,
+    attempts,
+    ...(error instanceof ApiError && {
+      reason: error.reason,
+      status: error.status,
+    }),
+    ...(cause !== undefined && errorFields(cause)),
+  });
+}
+
 async function submitMessage<T>(
   path: string,
   input: ChatInput,
@@ -141,13 +156,23 @@ async function submitMessage<T>(
     try {
       const receipt = upload
         ? await upload(signal)
-        : await request<T>(path, { method: "POST", body, signal });
+        : await request<T>(path, {
+            method: "POST",
+            body,
+            signal,
+            deferFailureLog: true,
+          });
       if (!valid(receipt))
-        throw new ApiError("未收到有效的任务回执，请重试", 200);
+        throw new ApiError("未收到有效的任务回执，请重试", 200, undefined, {
+          reason: "invalid_receipt",
+        });
       return receipt;
     } catch (error) {
-      if (signal.aborted || !admissionUncertain(error) || attempt >= 2)
+      if (signal.aborted) throw error;
+      if (!admissionUncertain(error) || attempt >= 2) {
+        reportFailure("chat.submission_failed", error, attempt + 1);
         throw error;
+      }
       await pause(400 * 2 ** attempt, signal);
       signal.throwIfAborted();
     }
@@ -210,6 +235,7 @@ export async function followRun(
           return;
         }
       }
+      reportFailure("chat.snapshot_failed", error, attempt + 1);
       done.reject(error);
     }
   }
@@ -268,5 +294,8 @@ export async function followRun(
 }
 
 function requestSnapshot(id: string, signal: AbortSignal) {
-  return request<RunSnapshot>(base + "/" + id + "?trace=1", { signal });
+  return request<RunSnapshot>(base + "/" + id + "?trace=1", {
+    signal,
+    deferFailureLog: true,
+  });
 }

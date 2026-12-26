@@ -2303,7 +2303,11 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
   let mode = "initial";
   const calls = [];
   const overflow = { error: { code: "context_length_exceeded", message: "private-provider-detail" } };
+  const failures = [];
   const f = await fixture(t, {
+    handleStructuredLogs({ level, message }) {
+      if (level === "error" || level === "warn") failures.push(message);
+    },
     outboundService: async (request) => {
       const body = await request.json();
       calls.push(body);
@@ -2339,8 +2343,21 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
   for (const [scenario, count] of [["rate", 1], ["partial", 1], ["summary-failure", 2], ["always", 3]]) {
     mode = scenario;
     calls.length = 0;
+    failures.length = 0;
     const result = mode === "partial" ? (await stream()).at(-1) : await json(f, "POST", sendPath, turn, 400);
     assert.doesNotMatch(JSON.stringify(result), /private-provider-detail/);
+    assert.doesNotMatch(failures.join("\n"), /private-provider-detail|旧约定|fixture-key/);
+    if (scenario === "rate") {
+      assert.equal(failures.length, 1);
+      assert.match(failures[0], /api\.request_failed/);
+      assert.match(failures[0], /upstreamStatus\W+429\b/);
+    }
+    if (scenario === "summary-failure") {
+      const summaries = failures.filter((entry) => entry.includes("chat.summary_failed"));
+      assert.equal(summaries.length, 1);
+      assert.match(summaries[0], /upstreamStatus\W+503\b/);
+      assert.ok(summaries[0].includes(session.id));
+    }
     assert.equal(calls.length, count, scenario);
     assert.deepEqual(await read(), { boundary: "", summary: "" });
     assert.equal((await json(f, "GET", sessions + "/" + session.id)).messages.length, 2);

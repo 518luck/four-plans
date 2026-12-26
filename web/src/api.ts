@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import type { ApplyTextModelInput } from "../../shared/modelDefaults.mts";
 import type { TraceFrame, TracePage } from "../../shared/trajectory";
 export type {
@@ -96,8 +97,15 @@ function llmTestTimeout(model?: string, protocol?: QuitAdviceProtocol) {
 export class ApiError extends Error {
   status: number;
   code?: string;
-  constructor(message: string, status: number, code?: string) {
-    super(message);
+  reason?: string;
+  constructor(
+    message: string,
+    status: number,
+    code?: string,
+    options?: ErrorOptions & { reason?: string },
+  ) {
+    super(message, options);
+    this.reason = options?.reason;
     this.status = status;
     this.code = code;
   }
@@ -107,37 +115,64 @@ export async function request<T>(
   {
     signal,
     timeoutMs = DEFAULT_TIMEOUT_MS,
+    deferFailureLog = false,
     ...options
-  }: RequestInit & { timeoutMs?: number } = {},
+  }: RequestInit & { timeoutMs?: number; deferFailureLog?: boolean } = {},
   readSuccess?: (response: Response) => Promise<T>,
 ): Promise<T> {
-  let response: Response;
+  let response: Response | undefined;
+  const timeout = AbortSignal.timeout(timeoutMs);
   try {
-    const timeout = AbortSignal.timeout(timeoutMs);
     response = await fetch(url, {
       credentials: "same-origin",
       ...options,
       signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
       headers: { "Content-Type": "application/json", ...options.headers },
     });
-  } catch {
-    throw new ApiError("暂时连接不上，请检查服务是否启动后重试", 0);
-  }
-  if (response.status === 204) return undefined as T;
-  if (response.ok && readSuccess) return readSuccess(response);
-  let body: { error?: string; code?: string };
-  try {
-    body = await response.json();
-  } catch {
-    throw new ApiError("服务返回异常，请稍后重试", response.status);
-  }
-  if (!response.ok)
+    if (response.status === 204) return undefined as T;
+    if (response.ok && readSuccess) return await readSuccess(response);
+    const body = await response.json();
+    if (!response.ok)
+      throw new ApiError(
+        body?.error || "操作未完成，请稍后重试",
+        response.status,
+        body?.code,
+      );
+    return body as T;
+  } catch (cause) {
+    // 服务端返回的业务错误已在 Worker 处理，浏览器只记录本地失败。
+    if (cause instanceof ApiError && !cause.reason) throw cause;
+    const status = response?.status ?? 0;
+    const error = cause instanceof ApiError ? cause.cause : cause;
+    let reason: string | undefined;
+    if (timeout.aborted) reason = "timeout";
+    else if (cause instanceof ApiError) reason = cause.reason;
+    else if (!response) reason = "network";
+    else if (cause instanceof SyntaxError) reason = "invalid_json";
+    else reason = "read_failed";
+    // 后台聊天在恢复重试结束后统一报告这次操作的结果。
+    if (!signal?.aborted && !deferFailureLog) {
+      logger.warn({
+        event: "client.request_failed",
+        method: options.method ?? "GET",
+        module: url.match(
+          /^\/api\/(account|assistant|blog|board|chat|diary|export|health-reading|health-records|life-map|login|logout|quit|quote|recurring|resources|savings|scheduled-tasks|session|settings|setup|statistics|tags|tasks|trash)(?:[/?]|$)/,
+        )?.[1],
+        status,
+        reason,
+        ...(error !== undefined && errorFields(error)),
+      });
+    }
+    if (cause instanceof ApiError || (response?.ok && readSuccess)) throw cause;
     throw new ApiError(
-      body.error || "操作未完成，请稍后重试",
-      response.status,
-      body.code,
+      response
+        ? "服务返回异常，请稍后重试"
+        : "暂时连接不上，请检查服务是否启动后重试",
+      status,
+      undefined,
+      { cause, reason },
     );
-  return body as T;
+  }
 }
 export const jsonBody = (value: unknown) => JSON.stringify(value);
 
@@ -193,7 +228,10 @@ async function runPlanBatch(requests: Promise<void>[], partialFailure: string) {
   );
   if (unauthorized) throw unauthorized.reason;
   if (failed.length === results.length) throw failed[0].reason;
-  throw new Error(partialFailure);
+  throw new AggregateError(
+    failed.map(({ reason }) => reason),
+    partialFailure,
+  );
 }
 
 export async function getRecurringRecords(
@@ -550,7 +588,10 @@ export async function* readChatEvents<T>(
   const reader = response.body
     ?.pipeThrough(new TextDecoderStream())
     .getReader();
-  if (!reader) throw new ApiError("没有收到回复，请重试", 502);
+  if (!reader)
+    throw new ApiError("没有收到回复，请重试", 502, undefined, {
+      reason: "missing_body",
+    });
   let buffer = "";
   try {
     for (;;) {
@@ -561,11 +602,18 @@ export async function* readChatEvents<T>(
         if (!line.trim()) continue;
         yield JSON.parse(line);
       }
-      if (done) throw new ApiError("回复传输中断，请重试", 502);
+      if (done)
+        throw new ApiError("回复传输中断，请重试", 502, undefined, {
+          reason: "stream_interrupted",
+        });
     }
   } catch (cause) {
     if (cause instanceof ApiError) throw cause;
-    throw new ApiError("回复传输中断，请重试", 502);
+    throw new ApiError("回复传输中断，请重试", 502, undefined, {
+      reason:
+        cause instanceof SyntaxError ? "invalid_frame" : "stream_read_failed",
+      cause,
+    });
   } finally {
     void reader.cancel().catch(() => {});
     reader.releaseLock();

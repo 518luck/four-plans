@@ -5,6 +5,8 @@ import type { ChatUsage } from "../../shared/contracts";
 import type { HistoryFilter } from "./agent/extensions";
 import type { ChatModel } from "./chatModel";
 import { HttpError } from "./domain";
+import { logger } from "../../shared/logger";
+import { httpErrorFields } from "./http";
 import { summarizeHistory } from "./chatSummary";
 
 type HistoryRow = TextMessage & {
@@ -183,6 +185,11 @@ export async function loadChatContext(
       error.code === "cancelled"
     )
       throw error;
+    logger.warn({
+      event: "chat.summary_failed",
+      sessionId,
+      ...httpErrorFields(error),
+    });
     return fallback;
   }
 }

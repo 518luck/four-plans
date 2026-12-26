@@ -61,9 +61,14 @@ export async function requestChatText(
     false,
     options.onOptions,
   );
-  function checkOverflow(code?: string) {
+  function checkOverflow(code?: string, cause?: unknown) {
     if (streams.overflow(undefined, code === CONTEXT_WINDOW_EXCEEDED_CODE))
-      throw new HttpError(413, "摘要请求超出输入上限");
+      throw new HttpError(
+        413,
+        "摘要请求超出输入上限",
+        "invalid",
+        streams.diagnostics("context_overflow", cause),
+      );
   }
   function recordUsage(u: TokenUsage) {
     options.onUsage(
@@ -126,10 +131,19 @@ export async function requestChatText(
       if (options.signal?.aborted)
         throw new HttpError(499, "已停止生成", "cancelled");
       if (timeout.aborted)
-        throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
-      checkOverflow(error instanceof LlmError ? error.code : undefined);
+        throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed", {
+          reason: "timeout",
+          cause: error,
+        });
+      checkOverflow(error instanceof LlmError ? error.code : undefined, error);
       throw (
-        streams.failure ?? new HttpError(400, "模型未返回完整摘要", "ai_failed")
+        streams.failure ??
+        new HttpError(
+          400,
+          "模型未返回完整摘要",
+          "ai_failed",
+          streams.diagnostics("incomplete_summary", error),
+        )
       );
     } finally {
       await runtime.close();
@@ -161,7 +175,12 @@ export async function requestChatText(
         checkOverflow(chunk.reason.failure.code);
         throw (
           streams.failure ??
-          new HttpError(400, "模型未返回有效文本", "ai_empty")
+          new HttpError(
+            400,
+            "模型未返回有效文本",
+            "ai_empty",
+            streams.diagnostics("provider_error"),
+          )
         );
       }
       if (answer.trim()) return answer.trim();
@@ -169,8 +188,16 @@ export async function requestChatText(
     if (options.signal?.aborted)
       throw new HttpError(499, "已停止生成", "cancelled");
     if (timeout.aborted)
-      throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
-    throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+      throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed", {
+        reason: "timeout",
+        cause: timeout.reason,
+      });
+    throw new HttpError(
+      400,
+      "模型未返回有效文本",
+      "ai_empty",
+      streams.diagnostics("empty_reply"),
+    );
   } finally {
     await ctx.fiber.dispose();
   }

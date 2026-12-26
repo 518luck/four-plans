@@ -1,5 +1,3 @@
-import { logger } from "../../shared/logger";
-import { httpErrorFields } from "./http";
 import type {
   QuitAdvice,
   QuitAdviceFavorite,
@@ -131,6 +129,7 @@ export async function generateRescueSuggestion(
         502,
         "这次没能生成新的戒烟建议，请稍后重试或检查模型设置",
         "ai_failed",
+        { cause: error },
       );
     }
     let parsed;
@@ -138,8 +137,13 @@ export async function generateRescueSuggestion(
       parsed = JSON.parse(
         reply.trim().replace(/^`{3}(?:json)?\s*|\s*`{3}$/gi, ""),
       );
-    } catch {
-      parsed = null;
+    } catch (cause) {
+      throw new HttpError(
+        502,
+        "模型没有返回完整的戒烟建议，请再试一次",
+        "ai_invalid",
+        { reason: "invalid_json", cause },
+      );
     }
     const title = typeof parsed?.title === "string" ? parsed.title.trim() : "";
     const text = typeof parsed?.text === "string" ? parsed.text.trim() : "";
@@ -153,6 +157,7 @@ export async function generateRescueSuggestion(
         502,
         "模型没有返回完整的戒烟建议，请再试一次",
         "ai_invalid",
+        { reason: "invalid_suggestion" },
       );
     }
     if (!context.recent.some((item) => item.text === text))
@@ -162,6 +167,7 @@ export async function generateRescueSuggestion(
     502,
     "这次生成的建议与最近的重复，请再试一次",
     "ai_invalid",
+    { reason: "duplicate_suggestion" },
   );
 }
 
@@ -303,7 +309,9 @@ async function requestAiAdvice(
   });
   const cleaned = cleanAdviceText(reply);
   if (!cleaned) {
-    throw new HttpError(400, "模型未返回有效劝告内容", "ai_empty");
+    throw new HttpError(400, "模型未返回有效劝告内容", "ai_empty", {
+      reason: "empty_advice",
+    });
   }
 
   return {
@@ -340,13 +348,5 @@ export async function generateQuitAdvice(
 ): Promise<QuitAdvice> {
   const target = await requireAdviceBinding(db);
   const state = await loadQuitSummary(db);
-  try {
-    return await requestAiAdvice(target, state, now, excludeText);
-  } catch (err) {
-    logger.error({
-      event: "quit.advice_failed",
-      ...httpErrorFields(err),
-    });
-    throw err;
-  }
+  return requestAiAdvice(target, state, now, excludeText);
 }

@@ -33,6 +33,7 @@ async function setup(
     install = true,
     contextWindow = 128_000,
     service,
+    handleStructuredLogs,
     usage,
     instructions = "写成稿后校验。",
   } = {},
@@ -42,6 +43,7 @@ async function setup(
     t,
     {
       serviceBindings: { SKILL_SANDBOX: service ?? runJob },
+      handleStructuredLogs,
       outboundService: async (req) => {
         const body = await req.json();
         const call =
@@ -403,12 +405,14 @@ test("standalone remote failures and incomplete or oversized replies never publi
     Response.json({ log: ["第一步成功"], error: "命令退出码 1" }),
     Response.json({ log: [], files: ["YQ=="] }),
     Response.json({ log: [], files: ["YQ==", ""] }),
+    Response.json({ log: [], files: ["YQ==", "private-invalid-base64!"] }),
     Response.json({
       log: [],
       files: ["YQ==", Buffer.alloc(1024 * 1024 + 1).toString("base64")],
     }),
   ];
   const jobs = [];
+  const warnings = [];
   const { requests, assistantMessage } = await setup(
     t,
     responses.map((_, i) => ({
@@ -420,13 +424,24 @@ test("standalone remote failures and incomplete or oversized replies never publi
     })),
     {
       install: false,
+      handleStructuredLogs({ level, message }) {
+        if (level === "warn") warnings.push(message);
+      },
       async service(request) {
         jobs.push(await request.json());
         return responses.shift();
       },
     },
   );
-  assert.equal(jobs.length, 5, requests.at(-1).messages.at(-1).content);
+  assert.equal(jobs.length, 6, requests.at(-1).messages.at(-1).content);
+  assert.equal(warnings.length, 5);
+  assert.match(warnings[0], /upstreamStatus\W+502\b/);
+  assert.match(warnings[1], /reason\W+file_count/);
+  assert.match(warnings[2], /reason\W+empty_file/);
+  assert.match(warnings[3], /reason\W+invalid_base64/);
+  assert.match(warnings[3], /errorType\W+SyntaxError/);
+  assert.match(warnings[4], /reason\W+file_too_large/);
+  assert.doesNotMatch(warnings.join("\n"), /private|第一步成功|YQ==|python3|a\.txt/);
   assert.ok(jobs.every((job) => !("pack" in job)));
   assert.match(requests[1].messages.at(-1).content, /暂时不可用/);
   assert.doesNotMatch(

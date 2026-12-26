@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import {
   useState,
   useEffect,
@@ -34,8 +35,13 @@ export function useChatRuns(
       try {
         await markSeen(id);
         forget(id);
-      } catch {
-        /* A later refresh can retry the read receipt. */
+      } catch (error) {
+        // API failures are reported by request. A later refresh can retry the receipt.
+        if (!(error instanceof ApiError))
+          logger.warn({
+            event: "chat.mark_seen_failed",
+            ...errorFields(error),
+          });
       }
     },
     [forget],
@@ -47,6 +53,8 @@ export function useChatRuns(
       if (revision.current === request) setRuns(items);
     } catch (error) {
       if (error instanceof ApiError && error.status === 401) onUnauthorized();
+      else if (!(error instanceof ApiError))
+        logger.warn({ event: "chat.list_runs_failed", ...errorFields(error) });
     }
   });
   useEffect(() => {

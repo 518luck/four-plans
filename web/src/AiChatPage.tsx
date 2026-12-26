@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { clearSidebarLayout } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/persistence.ts";
 import type { ReplyThought } from "../../shared/trajectory";
 import WorkspaceContent from "./WorkspaceContent";
@@ -1294,6 +1295,8 @@ export default function AiChatPage({
         cause = new ApiError(
           "已停止等待，尚未确认是否受理。重试会沿用原请求。",
           0,
+          undefined,
+          { cause },
         );
       stream.finish(request.id, "failed");
       if (
@@ -1457,7 +1460,8 @@ export default function AiChatPage({
       try {
         await navigator.clipboard.writeText(content);
         setCopied(id);
-      } catch {
+      } catch (error) {
+        logger.warn({ event: "clipboard.copy_failed", ...errorFields(error) });
         setError("复制失败，请选中文字手动复制");
       }
     }

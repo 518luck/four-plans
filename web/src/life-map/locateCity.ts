@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../../shared/logger.ts";
 import contains from "@turf/boolean-point-in-polygon";
 import distance from "@turf/point-to-line-distance";
 import { areaList } from "@vant/area-data";
@@ -63,11 +64,13 @@ export async function locatePlace({
   const city = cityAt(point);
   if (!city) return;
   if (city.code.endsWith("00")) {
+    const timeout = AbortSignal.timeout(5000);
+    let response: Response | undefined;
     try {
-      const response = await fetch(
+      response = await fetch(
         `https://geo.datav.aliyun.com/areas_v3/bound/${city.code}_full.json`,
         {
-          signal: AbortSignal.timeout(5000),
+          signal: timeout,
           referrerPolicy: "no-referrer",
           credentials: "omit",
         },
@@ -77,9 +80,27 @@ export async function locatePlace({
         const district = districtAt(point, accuracy, features);
         if (district)
           return { name: city.name + " · " + district, level: "区县" };
+      } else {
+        logger.warn({
+          event: "life_map.district_failed",
+          upstreamStatus: response.status,
+          reason: "http_error",
+        });
       }
-    } catch {
+    } catch (error) {
       // The offline city match remains useful without district boundaries.
+      logger.warn({
+        event: "life_map.district_failed",
+        upstreamStatus: response?.status,
+        reason: timeout.aborted
+          ? "timeout"
+          : !response
+            ? "network"
+            : error instanceof SyntaxError
+              ? "invalid_json"
+              : "boundary_failed",
+        ...errorFields(error),
+      });
     }
   }
   return { name: city.name, level: "城市" };

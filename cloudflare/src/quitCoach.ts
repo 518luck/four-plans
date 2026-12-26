@@ -670,8 +670,10 @@ export async function sendDueQuitFollowups(
     .all<{ episode_id: string }>();
   await Promise.all(
     results.map(async ({ episode_id }) => {
+      let stage = "send";
       try {
         await send();
+        stage = "mark_sent";
         await db
           .prepare(
             "UPDATE quit_coach_episodes SET push_sent_at_ms=? WHERE user_id=1 AND episode_id=?",
@@ -682,6 +684,7 @@ export async function sendDueQuitFollowups(
         logger.error({
           event: "quit.followup_failed",
           episodeId: episode_id,
+          stage,
           ...httpErrorFields(error),
         });
       }

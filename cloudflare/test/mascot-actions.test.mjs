@@ -7,11 +7,12 @@ import { completion, disableChatTitles } from "./chat-fixture.mjs";
 
 const binding = { providerId: "fixture", model: "fixture-model" };
 const settings = "/api/assistant/settings";
-async function setup(t) {
+async function setup(t, handleStructuredLogs) {
   const calls = [];
   const responses = [];
   const requests = [];
   const f = await fixture(t, {
+    handleStructuredLogs,
     outboundService: async (request) => {
       const body = await request.json();
       requests.push(body);
@@ -124,6 +125,26 @@ test("长期记忆只提供给多云，修改和清空后按最新内容读取",
   await json("PUT", settings, { mascotMemory: "" });
   await send("聊聊");
   assert.doesNotMatch(JSON.stringify(requests.at(-1)), /想去看海|考后想去徒步/);
+});
+
+test("主动关心的正常静默不记日志，格式错误保留原因并省略原文", async (t) => {
+  const warnings = [];
+  const { json, respond, talk } = await setup(t, ({ level, message }) => {
+    if (level === "warn") warnings.push(message);
+  });
+  await json("PUT", settings, { careEnabled: true });
+  respond({ kind: "silent" });
+  assert.equal(await talk(), null);
+  assert.equal(warnings.length, 0);
+  // 未指定下一条回复时，测试模型返回纯文本。
+  assert.equal(await talk(), null);
+  respond({ kind: "care", text: "私密内容" });
+  assert.equal(await talk(), null);
+  assert.equal(warnings.length, 2);
+  assert.match(warnings[0], /reason\W+invalid_json/);
+  assert.match(warnings[0], /errorType\W+SyntaxError/);
+  assert.match(warnings[1], /reason\W+invalid_decision/);
+  assert.doesNotMatch(warnings.join(" "), /今天好|私密内容|fixture/);
 });
 
 test("个人日记主动分享独立授权，限量、可撤销，不写入记忆或预览", async (t) => {

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { logger } from "../../shared/logger.ts";
 import { extractTextContent as contentText } from "@deepseek-ai/dsh-llm/message";
 import { withExtensions } from "../src/agent/extensions.ts";
 import { runAgent, installModel } from "../src/agent/loop.ts";
@@ -320,7 +321,7 @@ test("unusable local instructions do not start remote extensions", async () => {
       { prompt: "你好", inputBudget: 512 },
       async () => assert.fail("must not run"),
     ),
-    /输入上限/,
+    { message: /输入上限/, reason: "context_overflow" },
   );
   assert.equal(connections, 0);
 });
@@ -350,7 +351,10 @@ test("tool results displace old history before the current question, and fail if
       async (ext) => runAgent({ ...provider, ...ext.prepare(original) }),
     );
     if (size > turn.inputBudget) {
-      await assert.rejects(result, /工具.*输入上限/);
+      await assert.rejects(result, {
+        message: /工具.*输入上限/,
+        reason: "tool_context_overflow",
+      });
       assert.equal(requests.length, 1);
     } else {
       assert.equal((await result).text, "完成");
@@ -545,6 +549,42 @@ test("禁用工具后拒绝供应商再次下发的调用", async () => {
   assert.equal(executed, 0);
   assert.equal(requests.length, 2);
   assert.deepEqual(requests[1].tools, []);
+});
+
+test("工具的数据库和程序异常只记一次，不把诊断原文发给模型或轨迹", async (t) => {
+  const warnings = [];
+  t.mock.method(logger, "warn", (entry) => warnings.push(entry));
+  for (const error of [
+    new Error("D1_ERROR: select private-value: SQLITE_ERROR"),
+    new TypeError("private-stack-message"),
+    new Error("请先选择文件"),
+  ]) {
+    const { provider, requests } = scriptedModel(
+      fauxAssistantMessage(fauxToolCall("lookup", {}), { stopReason: "toolUse" }),
+      fauxAssistantMessage("已收到结果"),
+    );
+    const trace = [];
+    await runAgent({
+      ...provider,
+      prompt: "查询",
+      trajectory: {
+        begin() {},
+        finishMessage() {},
+        update() {},
+        toolStart() {},
+        toolEnd(_, result) { trace.push(result); },
+      },
+      tools: [{ ...lookup, execute: async () => { throw error; } }],
+    });
+    const expected = error.message === "请先选择文件" ? error.message : "工具调用失败";
+    assert.equal(contentText(requests[1].messages.at(-1).content), expected);
+    assert.equal(trace[0].content[0].text, expected);
+  }
+  assert.equal(warnings.length, 2);
+  assert.equal(warnings[0].event, "chat.tool_failed");
+  assert.equal(warnings[0].sourceCode, "SQLITE_ERROR");
+  assert.equal(warnings[1].errorType, "TypeError");
+  assert.doesNotMatch(JSON.stringify(warnings), /private|lookup|请先选择文件/);
 });
 
 test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", async (t) => {

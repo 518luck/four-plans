@@ -53,6 +53,7 @@ quitRoutes.post("/advice", async (c) => {
   const { db, now } = c.var;
   const body = await input(c.req.raw, ["excludeText"]);
   const excludeText = text(body.excludeText, "").trim();
+  c.set("failureEvent", "quit.advice_failed");
   return c.json(await generateQuitAdvice(db, now, excludeText));
 });
 

@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useInView, useReducedMotion } from "motion/react";
 import {
@@ -46,8 +47,10 @@ export default function QuitLungDemo() {
         model = createLungScene(canvas.current);
         setScene(model);
       })
-      .catch(() => {
-        if (active) setFailed(true);
+      .catch((error) => {
+        if (!active) return;
+        logger.warn({ event: "quit.lung_scene_failed", ...errorFields(error) });
+        setFailed(true);
       });
     return () => {
       active = false;

@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import PageLoading from "./PageLoading";
 import { Input } from "@/components/ui/input";
 import {
@@ -155,7 +156,11 @@ export default function AiChatSkillsPanel({
           files[0].webkitRelativePath.split("/")[0] + ".zip",
         );
         setTarget({ source: "local", file: zip });
-      } catch {
+      } catch (error) {
+        logger.warn({
+          event: "skill.folder_import_failed",
+          ...errorFields(error),
+        });
         setError("无法读取技能文件夹，请检查文件或选择 ZIP 包");
       } finally {
         setSaving(null);

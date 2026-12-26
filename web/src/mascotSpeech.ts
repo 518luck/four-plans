@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import type { SpeechBinding } from "../../shared/contracts";
 import { speechCharacterLimit } from "../../shared/modelCatalog.mts";
 import { request } from "./api";
@@ -23,7 +24,10 @@ export function speakMascot(
   const characters = Array.from(text);
   const chunks: string[] = [];
   for (let i = 0; i < characters.length; i += limit) {
-    const chunk = characters.slice(i, i + limit).join("").trim();
+    const chunk = characters
+      .slice(i, i + limit)
+      .join("")
+      .trim();
     if (chunk) chunks.push(chunk);
   }
   let index = 0;
@@ -47,6 +51,7 @@ export function speakMascot(
 
   async function playNext() {
     if (index === chunks.length) return stop();
+    let received = false;
     try {
       const blob = await request(
         "/api/assistant/speech",
@@ -59,12 +64,18 @@ export function speakMascot(
         (response) => response.blob(),
       );
       if (signal.aborted) return;
-      if (!blob.size) return fail("语音供应商返回了空音频");
+      received = true;
+      if (!blob.size) {
+        logger.warn({ event: "speech.empty_audio" });
+        return fail("语音供应商返回了空音频");
+      }
       if (url) URL.revokeObjectURL(url);
       url = URL.createObjectURL(blob);
       audio.src = url;
       await audio.play();
     } catch (error) {
+      if (received && !signal.aborted)
+        logger.warn({ event: "speech.playback_failed", ...errorFields(error) });
       fail(
         error instanceof DOMException && error.name === "NotAllowedError"
           ? "浏览器限制了自动播放，点击页面后可朗读下一条"
@@ -81,7 +92,14 @@ export function speakMascot(
   window.addEventListener("blur", stop, { signal });
   audio.onplaying = () => onSpeaking?.(true);
   audio.onended = () => void playNext();
-  audio.onerror = () => fail("音频播放失败，请检查音色和语音模型");
+  audio.onerror = () => {
+    if (signal.aborted) return;
+    logger.warn({
+      event: "speech.playback_failed",
+      mediaCode: audio.error?.code,
+    });
+    fail("音频播放失败，请检查音色和语音模型");
+  };
   void playNext();
   return stop;
 }

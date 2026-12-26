@@ -475,7 +475,11 @@ test("changing tools, MCP or skills never changes the other sources or the role"
 test("DSH lets the model answer after a duplicate warning and stops a batch that ignores it", async (t) => {
   const choices = [];
   let ignoreWarning = true;
+  const errors = [];
   const f = await fixture(t, {
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") errors.push(message);
+    },
     outboundService: async (request) => {
       const body = await request.json();
       choices.push(body.tool_choice);
@@ -488,6 +492,9 @@ test("DSH lets the model answer after a duplicate warning and stops a batch that
   const turn = { ...binding, content: "查计划" };
   const error = await json(f, "POST", sendPath, turn, 400);
   assert.match(error.error, /重复.*工具/);
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /reason\W+repeated_tool_call/);
+  assert.doesNotMatch(errors[0], /查计划|重复相同|read_plans/);
   assert.deepEqual(choices, ["auto", "auto", "auto", "auto"]);
   assert.equal(
     await f.db.prepare("SELECT COUNT(*) AS n FROM ai_chat_messages").first("n"),
@@ -497,6 +504,7 @@ test("DSH lets the model answer after a duplicate warning and stops a batch that
   ignoreWarning = false;
   const success = await json(f, "POST", sendPath, turn);
   assert.equal(success.assistantMessage.content, "结束");
+  assert.equal(errors.length, 1);
   assert.deepEqual(choices, ["auto", "auto", "auto", "auto"]);
 });
 

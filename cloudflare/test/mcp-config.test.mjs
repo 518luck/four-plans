@@ -65,7 +65,11 @@ test("MCP discovery lists every page without prior approval, executing tools or 
   const path = "/api/settings/mcp/discover";
   const requests = [];
   const closed = [];
+  const warnings = [];
   const f = await fixture(t, {
+    handleStructuredLogs({ level, message }) {
+      if (level === "warn") warnings.push(message);
+    },
     outboundService: async (request) => {
       const host = new URL(request.url).hostname;
       if (request.method === "DELETE") {
@@ -172,6 +176,10 @@ test("MCP discovery lists every page without prior approval, executing tools or 
   ]);
   assert.deepEqual(catalog.empty, { tools: [] });
   assert.ok(catalog.broken.error);
+  assert.equal(warnings.length, 1);
+  assert.match(warnings[0], /mcp\.discovery_failed/);
+  assert.match(warnings[0], /upstreamStatus\W+503\b/);
+  assert.doesNotMatch(warnings[0], /private|broken\.test/);
   assert.doesNotMatch(JSON.stringify(catalog), /private|inputSchema/);
   assert.deepEqual(
     requests.filter(

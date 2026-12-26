@@ -4,7 +4,8 @@ import type { ChatHost } from "../chatHost";
 import { prepareAiChatMessage } from "../aiChat";
 import { replyThinking, replyToolCalls } from "../../../shared/trajectory";
 import type { ChatRun } from "../../../shared/chatRuns";
-import { errorFields, logger } from "../../../shared/logger";
+import { logger } from "../../../shared/logger";
+import { httpErrorFields } from "../http";
 import { prepareTurn } from "./turn";
 import { attach, followSession } from "./business";
 import { queuedFiles, type InboxItem } from "./queue";
@@ -79,7 +80,7 @@ async function accept(
         event: "chat.session_flush_failed",
         requestId: id,
         sessionId: session,
-        ...errorFields(error),
+        ...httpErrorFields(error),
       });
     } finally {
       if (session) account.writers.delete(session);

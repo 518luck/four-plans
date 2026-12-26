@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { Component, Suspense, useDeferredValue, type ReactNode } from "react";
 import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -54,6 +55,10 @@ export default class LazySection extends Component<Props> {
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    logger.error({ event: "ui.section_failed", ...errorFields(error) });
   }
 
   render() {

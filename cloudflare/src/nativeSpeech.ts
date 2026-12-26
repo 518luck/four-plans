@@ -4,6 +4,18 @@ import { HttpError } from "./domain";
 import type { StoredLlmProvider } from "./llm";
 import { applyProviderHeaders } from "./llmHeaders";
 
+function parseSpeechJson<T>(text: string, upstreamStatus: number): T {
+  try {
+    return JSON.parse(text);
+  } catch (cause) {
+    throw new HttpError(502, "语音供应商返回的音频格式不正确", "invalid", {
+      upstreamStatus,
+      reason: "invalid_json",
+      cause,
+    });
+  }
+}
+
 export async function requestNativeSpeech(
   api: NativeSpeechApi,
   provider: StoredLlmProvider,
@@ -43,17 +55,22 @@ export async function requestNativeSpeech(
     const chunks: ArrayBuffer[] = [];
     for (const line of (await response.text()).split("\n")) {
       if (!line.trim()) continue;
-      const message = JSON.parse(line);
+      const message = parseSpeechJson<{
+        event?: string;
+        audio?: string;
+        reason?: string;
+      }>(line, response.status);
       if (message.event === "audio" && typeof message.audio === "string")
         chunks.push(Uint8Array.fromBase64(message.audio).buffer);
-      if (message.event === "error") throw rejectedSpeech();
+      if (message.event === "error")
+        throw rejectedSpeech(response.status, "rejected");
       if (
         message.event === "final" &&
         message.reason === "TTS_STREAM_FINAL_REASON_CLOSED"
       )
-        return mp3(chunks);
+        return mp3(chunks, response.status);
     }
-    throw rejectedSpeech();
+    throw rejectedSpeech(response.status, "incomplete_stream");
   }
 
   const auth = { Authorization: `Bearer ${provider.apiKey}` };
@@ -71,13 +88,20 @@ export async function requestNativeSpeech(
       auth,
     );
     if (!response.ok) return response;
-    const result = await response.json<{
+    const result = parseSpeechJson<{
       base_resp?: { status_code: number };
       data?: { audio: string };
-    }>();
-    if (result.base_resp?.status_code || !result.data?.audio)
-      throw rejectedSpeech();
-    return mp3([Uint8Array.fromHex(result.data.audio).buffer]);
+    }>(await response.text(), response.status);
+    const code = result.base_resp?.status_code;
+    if (code)
+      throw rejectedSpeech(
+        response.status,
+        "rejected",
+        Number.isSafeInteger(code) ? code : undefined,
+      );
+    if (!result.data?.audio)
+      throw rejectedSpeech(response.status, "empty_audio");
+    return mp3([Uint8Array.fromHex(result.data.audio).buffer], response.status);
   }
 
   const response = await post(
@@ -89,9 +113,9 @@ export async function requestNativeSpeech(
     auth,
   );
   if (!response.ok) return response;
-  const result = await response.json<{
+  const result = parseSpeechJson<{
     output?: { audio?: { url?: string } };
-  }>();
+  }>(await response.text(), response.status);
   const url = URL.parse(result.output?.audio?.url ?? "");
   // DashScope returns a signed OSS URL. Fetch only its result bucket over HTTPS.
   if (
@@ -102,21 +126,28 @@ export async function requestNativeSpeech(
     url.password ||
     url.port
   )
-    throw rejectedSpeech();
+    throw rejectedSpeech(response.status, "invalid_audio_url");
   url.protocol = "https:";
   return fetch(url, { redirect: "manual", signal });
 }
 
-function mp3(chunks: ArrayBuffer[]) {
-  if (!chunks.some((chunk) => chunk.byteLength)) throw rejectedSpeech();
+function mp3(chunks: ArrayBuffer[], status: number) {
+  if (!chunks.some((chunk) => chunk.byteLength))
+    throw rejectedSpeech(status, "empty_audio");
   return new Response(new Blob(chunks), {
     headers: { "Content-Type": "audio/mpeg" },
   });
 }
 
-function rejectedSpeech() {
+function rejectedSpeech(
+  upstreamStatus: number,
+  reason: string,
+  upstreamCode?: number,
+) {
   return new HttpError(
     502,
     "语音供应商未返回可播放的音频，请检查语音服务权限、模型和音色",
+    "invalid",
+    { upstreamStatus, reason, upstreamCode },
   );
 }

@@ -33,8 +33,11 @@ lifeMapRoutes.get("/holidays", async (c) => {
     if (schedule)
       response.headers.set("Cache-Control", "private, max-age=21600");
     return response;
-  } catch {
-    throw new HttpError(502, "暂时无法核实放假调休安排", "unverified");
+  } catch (cause) {
+    if (cause instanceof HttpError) throw cause;
+    throw new HttpError(502, "暂时无法核实放假调休安排", "unverified", {
+      cause,
+    });
   }
 });
 

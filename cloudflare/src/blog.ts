@@ -91,7 +91,10 @@ export async function writeBlogPost(
       )
       .bind(title, content, stamp, folder, parent, JSON.stringify(ids))
       .first<TaggedRow<BlogPost>>();
-    if (!post) throw new HttpError(500, "文章未保存");
+    if (!post)
+      throw new HttpError(500, "文章未保存", "invalid", {
+        reason: "post_not_saved",
+      });
     return withTags(post);
   }
 
@@ -175,7 +178,9 @@ export async function loadBlogRevision(
     throw new HttpError(404, "文章版本不存在", "not_found");
   const [base, ...deltas] = results;
   if (!base.snapshot || base.version + deltas.length !== version)
-    throw new HttpError(500, "文章版本记录不完整");
+    throw new HttpError(500, "文章版本记录不完整", "invalid", {
+      reason: "incomplete_history",
+    });
   let [title, content] = JSON.parse(base.payload) as [string, string];
   for (const row of deltas) {
     const [titleEdits, contentEdits] = JSON.parse(row.payload);

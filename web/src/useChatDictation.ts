@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 // The DOM library types the result events but omits the recognition constructor.
@@ -87,8 +88,15 @@ export function useChatDictation(
         }
       }
     };
-    recognition.onerror = (event) =>
+    recognition.onerror = (event) => {
+      if (active.current !== recognition) return;
+      if (event.error !== "aborted" && event.error !== "no-speech")
+        logger.warn({
+          event: "speech.recognition_failed",
+          reason: Object.hasOwn(errors, event.error) ? event.error : "unknown",
+        });
       finish(errors[event.error] ?? "语音识别失败，请再试一次。");
+    };
     recognition.onend = () => finish(heardSpeech ? "" : noSpeech);
 
     onError("");
@@ -96,6 +104,7 @@ export function useChatDictation(
     try {
       recognition.start();
     } catch (cause) {
+      logger.warn({ event: "speech.start_failed", ...errorFields(cause) });
       finish(
         cause instanceof DOMException && cause.name === "NotAllowedError"
           ? denied

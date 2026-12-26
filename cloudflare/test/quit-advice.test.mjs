@@ -686,7 +686,11 @@ test("unavailable or invalid rescue generation returns an error and leaves the e
   const path = "/api/quit/coach/episodes";
   let calls = 0;
   let upstream = () => new Response(null, { status: 503 });
+  const errors = [];
   const f = await fixture(t, {
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") errors.push(message);
+    },
     outboundService: () => {
       calls++;
       return upstream();
@@ -735,6 +739,13 @@ test("unavailable or invalid rescue generation returns an error and leaves the e
   upstream = () => completion(JSON.stringify(generated));
   const repeated = await json(f, "POST", path, replace, 502);
   assert.equal(repeated.code, "ai_invalid");
+  assert.equal(errors.length, 4);
+  assert.match(errors[0], /upstreamStatus\W+503/);
+  assert.match(errors[1], /reason\W+invalid_json/);
+  assert.match(errors[1], /errorType\W+SyntaxError/);
+  assert.match(errors[2], /reason\W+invalid_suggestion/);
+  assert.match(errors[3], /reason\W+duplicate_suggestion/);
+  assert.doesNotMatch(errors.join(" "), /换个位置|只有安慰|另一个场景|sk-secret/);
   assert.deepEqual(await readEpisodes(), [current.episode]);
   await f.now(current.episode.followupDueAt);
   await json(f, "DELETE", providersPath + "/" + deepseek.id);

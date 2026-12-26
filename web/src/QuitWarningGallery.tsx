@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -130,7 +131,9 @@ function getInitialRotation(): GalleryRotation {
       }
       mode = saved.mode === "recovery" ? "warning" : "recovery";
     }
-  } catch {}
+  } catch (error) {
+    logger.warn({ event: "quit.rotation_read_failed", ...errorFields(error) });
+  }
   return { mode, deadline: Date.now() + ROTATION_MS };
 }
 
@@ -167,7 +170,12 @@ export default function QuitWarningGallery({
     try {
       sessionStorage.setItem(ROTATION_STORAGE_KEY, JSON.stringify(rotation));
       localStorage.setItem(MODE_STORAGE_KEY, mode);
-    } catch {}
+    } catch (error) {
+      logger.warn({
+        event: "quit.rotation_write_failed",
+        ...errorFields(error),
+      });
+    }
   }, [mode, rotation]);
 
   useEffect(() => {

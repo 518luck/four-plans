@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import {
@@ -24,8 +25,10 @@ export default function Pdf({ data }: ViewerProps) {
       standardFontDataUrl: "/pdfjs/standard_fonts/",
       wasmUrl: "/pdfjs/wasm/",
     });
-    task.promise.then(setDoc, () => {
-      if (!task.destroyed) setError(true);
+    task.promise.then(setDoc, (error) => {
+      if (task.destroyed) return;
+      logger.warn({ event: "chat.pdf_open_failed", ...errorFields(error) });
+      setError(true);
     });
     return () => {
       void task.destroy();
@@ -50,8 +53,14 @@ export default function Pdf({ data }: ViewerProps) {
         task = p.render({ canvas, viewport });
         return task.promise;
       })
-      .catch(() => {
-        if (!cancelled) setError(true);
+      .catch((error) => {
+        if (cancelled) return;
+        logger.warn({
+          event: "chat.pdf_render_failed",
+          page,
+          ...errorFields(error),
+        });
+        setError(true);
       });
     return () => {
       cancelled = true;

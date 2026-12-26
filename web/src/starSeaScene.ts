@@ -18,17 +18,12 @@ export function createStarSea(host: HTMLDivElement) {
     powerPreference: "low-power",
   });
   if (!context) return;
-  let renderer: WebGLRenderer;
-  try {
-    renderer = new WebGLRenderer({
-      canvas,
-      context,
-      alpha: true,
-      depth: false,
-    });
-  } catch {
-    return;
-  }
+  const renderer = new WebGLRenderer({
+    canvas,
+    context,
+    alpha: true,
+    depth: false,
+  });
   renderer.setClearColor(0x000000, 0);
   const scene = new Scene();
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 10);

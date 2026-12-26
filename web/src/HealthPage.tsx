@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from "./localPreferences";
 import PageLoading from "./PageLoading";
 import { lazy, useState, useEffect } from "react";
 import {
@@ -83,15 +84,11 @@ const cards: Record<HealthKind, [LucideIcon, string, string]> = {
 const dailyKey = "health.daily";
 const allKinds = Object.keys(healthLabels) as HealthKind[];
 function readDaily(): HealthKind[] {
-  try {
-    const keys = localStorage.getItem(dailyKey)?.split(",") ?? [];
-    const daily = keys.filter((key): key is HealthKind =>
-      allKinds.some((k) => k === key),
-    );
-    if (daily.length && daily.length <= 6) return daily;
-  } catch {
-    /* Browser storage may be disabled. */
-  }
+  const keys = readPreference(dailyKey)?.split(",") ?? [];
+  const daily = keys.filter((key): key is HealthKind =>
+    allKinds.some((k) => k === key),
+  );
+  if (daily.length && daily.length <= 6) return daily;
   return defaultDaily;
 }
 
@@ -503,9 +500,7 @@ export default function HealthPage({
           initial={daily}
           onClose={() => setSettings(false)}
           onSave={(next) => {
-            try {
-              localStorage.setItem(dailyKey, next.join(","));
-            } catch {
+            if (!savePreference(dailyKey, next.join(","))) {
               onNotify("无法保存本机偏好，请检查浏览器设置", true);
               return;
             }

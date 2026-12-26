@@ -7,6 +7,7 @@ import type { AgentTool, TurnMessage, ToolResult } from "./messages.ts";
 import type { AssistantMessage, ToolCall } from "./stream.ts";
 import { displayJsonValue, displayToolText } from "../chatSessions/display.ts";
 import { AgentError } from "./messages.ts";
+import { logger, errorFields } from "../../../shared/logger.ts";
 
 function callKey(name: string, args: unknown) {
   return JSON.stringify([name, args], (_, value) =>
@@ -22,7 +23,8 @@ function callKey(name: string, args: unknown) {
 
 export function checkToolNames(tools: AgentTool[], names = new Set<string>()) {
   for (const { name } of tools) {
-    if (names.has(name)) throw new AgentError(`工具名称重复：${name}`);
+    if (names.has(name))
+      throw new AgentError("duplicate_tool_name", `工具名称重复：${name}`);
     names.add(name);
   }
 }
@@ -125,8 +127,13 @@ export function installTools(
     sequential = false;
     for (const call of message.content)
       if (call.type === "toolCall") {
-        if (!tools.length) throw new AgentError("工具已禁用，已拒绝本次调用");
-        if (calls.has(call.id)) throw new AgentError("同一批工具调用编号重复");
+        if (!tools.length)
+          throw new AgentError("tools_disabled", "工具已禁用，已拒绝本次调用");
+        if (calls.has(call.id))
+          throw new AgentError(
+            "duplicate_tool_call_id",
+            "同一批工具调用编号重复",
+          );
         calls.set(
           call.id,
           call.argumentsError
@@ -144,7 +151,10 @@ export function installTools(
   }
   function checkResult() {
     if (calls.size && terminated === calls.size)
-      throw new AgentError("模型仍在重复相同的工具请求，已停止本轮生成");
+      throw new AgentError(
+        "repeated_tool_call",
+        "模型仍在重复相同的工具请求，已停止本轮生成",
+      );
   }
   for (const tool of tools) {
     const validator = new Validator(tool.parameters);
@@ -163,7 +173,10 @@ export function installTools(
         async execute(_, exec) {
           const call = calls.get(exec.callId);
           if (!tools.includes(tool) || !call || call.name !== tool.name)
-            throw new AgentError("工具调用与当前步骤不匹配");
+            throw new AgentError(
+              "tool_call_mismatch",
+              "工具调用与当前步骤不匹配",
+            );
           const started = Date.now();
           const args = call.arguments;
           let result: ToolResult;
@@ -199,8 +212,22 @@ export function installTools(
                 );
               } catch (error) {
                 exec.signal.throwIfAborted();
+                // Operational failures never reach the API boundary. Neither
+                // SQL nor runtime diagnostics belong in the model or trace.
+                const fields = errorFields(error);
+                const unexpected =
+                  ("sourceCode" in fields &&
+                    fields.sourceCode?.startsWith("SQLITE_")) ||
+                  error instanceof TypeError ||
+                  error instanceof ReferenceError ||
+                  error instanceof SyntaxError ||
+                  error instanceof RangeError;
+                if (unexpected)
+                  logger.warn({ event: "chat.tool_failed", ...fields });
                 result = errorResult(
-                  error instanceof Error ? error.message : "工具调用失败",
+                  !unexpected && error instanceof Error
+                    ? error.message
+                    : "工具调用失败",
                 );
               }
               const update = hooks.afterToolCall(call, result);

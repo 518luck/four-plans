@@ -9,6 +9,34 @@ const preview = (ref) => path + "/preview?" + new URLSearchParams(ref);
 const github = (link) => discover({ source: "github", link });
 const markdown = "---\nname: team-report\ndescription: 周报\n---\n总结本周。";
 
+test("技能目录区分上游 HTTP 失败、无效 JSON 和缺少列表，不记录查询或响应", async (t) => {
+  const responses = [
+    new Response("private-response", { status: 503 }),
+    new Response("private-response"),
+    Response.json({ detail: "private-response" }),
+  ];
+  const errors = [];
+  const f = await fixture(t, {
+    outboundService: () => responses.shift(),
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") errors.push(message);
+    },
+  });
+  await f.setup();
+  const path = discover({ source: "skills.sh", q: "private-query" });
+  for (const code of ["upstream_unavailable", "upstream_error", "upstream_error"]) {
+    const response = await f.send("GET", path);
+    assert.equal(response.status, 502);
+    assert.equal((await response.json()).code, code);
+  }
+  assert.equal(errors.length, 3);
+  assert.match(errors[0], /upstreamStatus\W+503\b/);
+  assert.match(errors[1], /reason\W+invalid_json/);
+  assert.match(errors[1], /errorType\W+SyntaxError/);
+  assert.match(errors[2], /reason\W+missing_list/);
+  assert.doesNotMatch(errors.join("\n"), /private-/);
+});
+
 test("skills.sh rankings, search, site links and GitHub preview resolve the published name", async (t) => {
   const calls = [];
   const row = {

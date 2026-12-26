@@ -193,8 +193,8 @@ export function parseMcpConfig(source: string): McpConfig {
   let config: unknown;
   try {
     config = JSON.parse(source);
-  } catch {
-    throw new Error("JSON 格式有误，请检查括号、引号和逗号。");
+  } catch (cause) {
+    throw new Error("JSON 格式有误，请检查括号、引号和逗号。", { cause });
   }
   const validated = validateMcpConfig(config);
   if (

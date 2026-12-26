@@ -3,7 +3,9 @@ import type {
   QuitWarningMode,
   QuitWarningsResponse,
 } from "../../shared/contracts";
+import { logger } from "../../shared/logger";
 import { HttpError } from "./domain";
+import { httpErrorFields } from "./http";
 
 const WIKIMEDIA_API = "https://commons.wikimedia.org/w/api.php";
 const USER_AGENT =
@@ -237,9 +239,18 @@ async function fetchSourceSpec(
     signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) {
-    throw new Error(`Wikimedia API HTTP ${response.status}`);
+    throw new HttpError(502, "Wikimedia API 请求失败", "upstream_unavailable", {
+      upstreamStatus: response.status,
+      reason: "http_error",
+    });
   }
-  const payload = (await response.json()) as {
+  const payload = (await response.json().catch((cause) => {
+    throw new HttpError(502, "Wikimedia API 回执无效", "upstream_unavailable", {
+      upstreamStatus: response.status,
+      reason: cause instanceof SyntaxError ? "invalid_json" : "read_failed",
+      cause,
+    });
+  })) as {
     query?: { pages?: Record<string, WikimediaPage> };
   };
   const pages = Object.values(payload.query?.pages || {});
@@ -317,16 +328,28 @@ async function loadWarningPool(mode: QuitWarningMode): Promise<CachedPool> {
   }
 
   const items = Array.from(deduped.values());
-  if (items.length === 0) {
-    if (existing && existing.items.length > 0) {
-      return existing;
-    }
+  // 没有图片可用时，第一个来源的失败随 API 错误记录，避免重复。
+  const unavailable = !items.length && !existing?.items.length;
+  const firstFailure = unavailable
+    ? settled.find((result) => result.status === "rejected")
+    : undefined;
+  for (const [sourceIndex, result] of settled.entries()) {
+    if (result.status === "rejected" && result !== firstFailure)
+      logger.warn({
+        event: "quit.gallery_source_failed",
+        sourceIndex,
+        ...httpErrorFields(result.reason),
+      });
+  }
+  if (unavailable) {
     throw new HttpError(
       502,
       "暂时无法从 Wikimedia 医学图库获取图片，请稍后重试",
       "upstream_unavailable",
+      firstFailure ? { cause: firstFailure.reason } : { reason: "empty_gallery" },
     );
   }
+  if (!items.length && existing) return existing;
 
   const next = { items, fetchedAt: nowMs };
   memoryCacheByMode[mode] = next;
@@ -397,11 +420,17 @@ export async function proxyQuitWarningImage(
     signal: AbortSignal.timeout(10000),
   });
   if (!upstream.ok) {
-    throw new HttpError(502, `加载警示图片失败 (HTTP ${upstream.status})`, "upstream_error");
+    throw new HttpError(502, `加载警示图片失败 (HTTP ${upstream.status})`, "upstream_error", {
+      upstreamStatus: upstream.status,
+      reason: "http_error",
+    });
   }
   const contentType = upstream.headers.get("content-type") || "image/jpeg";
   if (!contentType.startsWith("image/")) {
-    throw new HttpError(502, "上游返回非图片资源", "invalid_media");
+    throw new HttpError(502, "上游返回非图片资源", "invalid_media", {
+      upstreamStatus: upstream.status,
+      reason: "invalid_media",
+    });
   }
 
   return new Response(upstream.body, {

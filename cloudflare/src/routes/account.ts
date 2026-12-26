@@ -44,7 +44,11 @@ async function revokeChatConnections(
       method: "POST",
       body: JSON.stringify({ tokenHash, keepCurrent }),
     });
-  if (!response.ok) throw new Error("会话连接清理失败");
+  if (!response.ok)
+    throw new HttpError(500, "暂时无法保存，请稍后重试", "internal", {
+      upstreamStatus: response.status,
+      reason: "session_revoke_failed",
+    });
 }
 
 async function newSession(

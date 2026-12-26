@@ -74,7 +74,10 @@ export async function prepareChatAgent({
       requireAttachmentTools &&
       !input.tools.some((tool) => tool.name === "read" || tool.name === "grep")
     )
-      throw new AgentError("模型输入窗口不足以使用附件工具，请更换模型");
+      throw new AgentError(
+        "attachment_context_overflow",
+        "模型输入窗口不足以使用附件工具，请更换模型",
+      );
     const request = model.prepare({
       ...input,
       turn,

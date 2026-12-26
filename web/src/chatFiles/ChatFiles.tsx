@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../../shared/logger.ts";
 import SelectField from "../SelectField";
 import { lazy, useMemo, useState, useEffect, type MouseEvent } from "react";
 import { Download } from "lucide-react";
@@ -136,6 +137,12 @@ function FileContent({
       setSaved(true);
       cancel();
     } catch (cause) {
+      if (!(cause instanceof ApiError))
+        logger.warn({
+          event: "chat.file_export_failed",
+          format: artifact.format,
+          ...errorFields(cause),
+        });
       if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
       else
         setError(

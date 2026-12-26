@@ -266,32 +266,53 @@ export function createChatModel(
     function result(result: AgentResult) {
       if (signal?.aborted) throw new HttpError(499, "已停止生成", "cancelled");
       if (timeout.aborted)
-        throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed");
+        throw new HttpError(400, "模型请求超时，请稍后重试", "ai_failed", {
+          reason: "timeout",
+          cause: timeout.reason,
+        });
       if (result.reply && streams.overflow(result.reply, result.overflow)) {
         trajectory?.overflow();
         throw new HttpError(
           400,
           "模型上下文已超限，请缩短消息或换用更大窗口的模型",
           "ai_failed",
+          streams.diagnostics("context_overflow", result.cause),
         );
       }
       if (streams.failure !== undefined) throw streams.failure;
       const { reply } = result;
       if (reply?.stopReason === "error")
-        throw new HttpError(400, "模型接口无法完成请求", "ai_failed");
+        throw new HttpError(
+          400,
+          "模型接口无法完成请求",
+          "ai_failed",
+          streams.diagnostics("provider_error", result.cause),
+        );
       if (
         !reply ||
         (reply.stopReason !== "stop" && reply.stopReason !== "length")
       )
-        throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+        throw new HttpError(
+          400,
+          "模型未返回有效文本",
+          "ai_empty",
+          streams.diagnostics("incomplete_reply", result.cause),
+        );
       let text = result.text.trim();
       if (!text && reply.stopReason === "length")
         throw new HttpError(
           400,
           "模型已达到输出上限，未能完成回复。请降低思考强度或拆分请求",
           "ai_empty",
+          streams.diagnostics("length", result.cause),
         );
-      if (!text) throw new HttpError(400, "模型未返回有效文本", "ai_empty");
+      if (!text)
+        throw new HttpError(
+          400,
+          "模型未返回有效文本",
+          "ai_empty",
+          streams.diagnostics("empty_reply", result.cause),
+        );
       if (reply.stopReason === "length") {
         const notice = "\n\n（已达到输出上限，回复可能不完整。）";
         onDelta?.(notice);

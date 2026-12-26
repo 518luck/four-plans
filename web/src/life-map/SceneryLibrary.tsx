@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { memo, useCallback, useLayoutEffect, useRef, useState } from "react";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
 import { filterScenery } from "./sceneryFilters";
@@ -79,7 +80,12 @@ const SceneryCard = memo(function SceneryCard({
           onCheckedChange={(checked) => {
             try {
               setEnabled(username, id, checked);
-            } catch {
+            } catch (error) {
+              logger.warn({
+                event: "storage.write_failed",
+                area: "localStorage",
+                ...errorFields(error),
+              });
               onNotify("无法保存素材开关，请检查浏览器存储设置", true);
             }
           }}

@@ -25,6 +25,7 @@ export type ApiEnv = {
     now: Date;
     stamp: string;
     username: string;
+    failureEvent?: `${string}.${string}`;
   };
 };
 
@@ -44,13 +45,19 @@ export function positiveId(value: string, label: string) {
 
 export function httpErrorFields(error: unknown) {
   if (!(error instanceof HttpError)) return errorFields(error);
-  const { code, upstreamStatus, upstreamCode, reason, cause } = error;
+  // 业务层可能把上游 HttpError 再包装成面向用户的错误。
+  const source = error.cause instanceof HttpError ? error.cause : error;
+  const upstreamStatus = error.upstreamStatus ?? source.upstreamStatus;
+  const upstreamCode = error.upstreamCode ?? source.upstreamCode;
+  const reason = error.reason ?? source.reason;
+  const cause = source.cause;
   return {
-    errorCode: code,
+    errorCode: error.code,
+    ...(source.code !== error.code && { causeCode: source.code }),
     ...(upstreamStatus !== undefined && { upstreamStatus }),
     ...(upstreamCode !== undefined && { upstreamCode }),
     ...(reason && { reason }),
-    ...(cause !== undefined && errorFields(cause)),
+    ...errorFields(cause ?? source),
   };
 }
 
@@ -59,21 +66,49 @@ export function apiError(
   context:
     | { method: string; route: string }
     | { sessionId: string; requestId: string },
+  failureEvent?: ApiEnv["Variables"]["failureEvent"],
 ): HttpError {
-  if (error instanceof HttpError) return error;
+  if (error instanceof HttpError) {
+    const cancelled =
+      error.status === 499 ||
+      error.code === "cancelled" ||
+      error.reason === "client_aborted";
+    if (
+      !cancelled &&
+      (error.status >= 500 ||
+        error.upstreamStatus !== undefined ||
+        error.upstreamCode !== undefined ||
+        error.reason ||
+        error.cause !== undefined)
+    ) {
+      logger.error({
+        event: failureEvent ?? "api.request_failed",
+        ...context,
+        status: error.status,
+        ...httpErrorFields(error),
+      });
+    }
+    return error;
+  }
   logger.error({
-    event: "api.unexpected_error",
+    event: failureEvent ?? "api.unexpected_error",
     ...context,
     ...errorFields(error),
   });
-  return new HttpError(500, "暂时无法保存，请稍后重试", "internal");
+  return new HttpError(500, "暂时无法保存，请稍后重试", "internal", {
+    cause: error,
+  });
 }
 
 export function apiErrorResponse(error: unknown, context: Context) {
-  const failure = apiError(error, {
-    method: context.req.method,
-    route: routePath(context),
-  });
+  const failure = apiError(
+    error,
+    {
+      method: context.req.method,
+      route: routePath(context),
+    },
+    context.var.failureEvent,
+  );
   return Response.json(
     { error: failure.message, code: failure.code },
     { status: failure.status },

@@ -1,4 +1,5 @@
 import type { AgentTool } from "./messages.ts";
+import { logger, errorFields } from "../../../shared/logger.ts";
 import {
   chatTextTokens,
   messageTokens,
@@ -47,6 +48,7 @@ function requiredSystem(
     .join("\n");
   if (chatTextTokens(baseSystem, prompt) > inputBudget)
     throw new AgentError(
+      "context_overflow",
       "消息和角色指令超出模型的输入上限，请缩短内容或换用更大窗口的模型",
     );
   return baseSystem;
@@ -146,7 +148,15 @@ export async function openExtensions(sources: ExtensionSource[], turn: Turn) {
     result.status === "fulfilled" ? [result.value] : [],
   );
   async function close() {
-    await Promise.allSettled(active.map(async (ext) => ext.close?.()));
+    const closed = await Promise.allSettled(
+      active.map(async (ext) => ext.close?.()),
+    );
+    for (const result of closed)
+      if (result.status === "rejected")
+        logger.warn({
+          event: "chat.extension_close_failed",
+          ...errorFields(result.reason),
+        });
   }
   try {
     const failure = results.find((result) => result.status === "rejected");

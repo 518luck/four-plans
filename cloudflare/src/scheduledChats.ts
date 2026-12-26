@@ -11,6 +11,7 @@ import { loadMascotSettings } from "./assistant";
 import { randomToken } from "./auth";
 import type { AiChatSendResponse } from "../../shared/contracts";
 import { bad, HttpError } from "./domain";
+import { errorFields, logger } from "../../shared/logger";
 
 type DB = Pick<D1Database, "prepare" | "batch">;
 type TaskRow = Pick<
@@ -146,6 +147,7 @@ export async function runScheduledChat(
   if (!claimed.results.length) return false;
 
   const notify = Boolean(due && config.notification !== "off");
+  let stage = "request";
   try {
     // An empty binding would let chat reuse the previous session's model.
     if (!providerId || !model)
@@ -168,6 +170,7 @@ export async function runScheduledChat(
           },
         }),
       });
+    stage = "read_response";
     if (!response.ok)
       throw new HttpError(
         response.status,
@@ -175,6 +178,7 @@ export async function runScheduledChat(
       );
     const { session, assistantMessage } =
       await response.json<AiChatSendResponse>();
+    stage = "save_result";
     const importantOnly = config.notification === "important";
     await db.batch([
       db
@@ -201,6 +205,15 @@ export async function runScheduledChat(
         ),
     ]);
   } catch (cause) {
+    // The chat host already logs failed model requests at its API boundary.
+    if (!(cause instanceof HttpError))
+      logger.error({
+        event: "chat.scheduled_run_failed",
+        taskId: task.id,
+        requestId: id,
+        stage,
+        ...errorFields(cause),
+      });
     const message =
       cause instanceof HttpError ? cause.message : "运行中断，请稍后重试";
     await db

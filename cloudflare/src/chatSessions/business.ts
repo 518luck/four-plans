@@ -7,7 +7,9 @@ import {
   type RunSnapshot,
 } from "../../../shared/chatRuns";
 import type { ChatPlan } from "../aiChat";
-import { apiError } from "../http";
+import { apiError, httpErrorFields } from "../http";
+import { HttpError } from "../domain";
+import { logger } from "../../../shared/logger";
 import { installModel } from "../agent/loop";
 import { queuedInput } from "./queue";
 import type { ChatTurn } from "./turn";
@@ -143,7 +145,14 @@ export async function followSession(
       try {
         current = await prepare(input);
         model = await attach(current);
-      } catch {
+      } catch (error) {
+        if (!(error instanceof HttpError && error.status === 499))
+          logger.warn({
+            event: "chat.queue_prepare_failed",
+            sessionId: input.sessionId,
+            requestId: input.requestId,
+            ...httpErrorFields(error),
+          });
         // Without a prepared model the pre-step guard returns the input.
         // The application reports the error when the user retries explicitly.
         return;

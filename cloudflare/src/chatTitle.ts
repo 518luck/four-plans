@@ -2,6 +2,8 @@ import type { ChatModelBinding, ChatTokenCounts } from "../../shared/contracts";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import type { ChatTrajectory } from "./chatTrajectory";
 import { HttpError } from "./domain";
+import { logger } from "../../shared/logger";
+import { httpErrorFields } from "./http";
 import { chatTextTokens } from "./agent/context";
 import { requestChatText } from "./chatAuxiliary";
 import { chatModelLimits } from "./chatModel";
@@ -9,6 +11,7 @@ import { requireLlmProvider, type StoredLlmProvider } from "./llm";
 
 export async function generateChatTitle(
   db: D1Database,
+  sessionId: string,
   provider: StoredLlmProvider,
   model: string,
   binding: ChatModelBinding | undefined,
@@ -34,7 +37,9 @@ export async function generateChatTitle(
     }
     const limits = chatModelLimits(provider, model);
     if (chatTextTokens(instruction, user) > limits.inputTokens)
-      throw new HttpError(400, "首轮问答超出标题模型的输入上限");
+      throw new HttpError(400, "首轮问答超出标题模型的输入上限", "invalid", {
+        reason: "context_overflow",
+      });
     const result = await requestChatText(db, provider, model, {
       system: instruction,
       onOptions: settle?.options,
@@ -57,12 +62,21 @@ export async function generateChatTitle(
       .replace(/^(?:标题[：:]\s*)?["“「]*/u, "")
       .replace(/["”」。！？!?]+$/u, "")
       .trim();
-    if (!line) throw new HttpError(400, "模型未返回有效标题");
+    if (!line)
+      throw new HttpError(400, "模型未返回有效标题", "invalid", {
+        reason: "empty_title",
+      });
     const title = [...line].slice(0, 24).join("");
     settle?.(title, usage);
     return { title, usage };
   } catch (error) {
     settle?.(undefined, usage, error);
+    if (!signal?.aborted)
+      logger.warn({
+        event: "chat.title_failed",
+        sessionId,
+        ...httpErrorFields(error),
+      });
     return { usage };
   }
 }

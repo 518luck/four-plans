@@ -179,15 +179,20 @@ export async function generateSmallTalk(
   if (!decision) return null;
   const { text, topic } = decision;
   if (!text)
-    throw new HttpError(502, "模型没有生成搭话，可以再试一次", "ai_empty");
+    throw new HttpError(502, "模型没有生成搭话，可以再试一次", "ai_empty", {
+      reason: "empty_reply",
+    });
   if ([...text].length > tuning.maxChars)
     throw new HttpError(
       502,
       `搭话超过 ${tuning.maxChars} 字，可以再试一次`,
       "ai_empty",
+      { reason: "reply_too_long" },
     );
   if (history.includes(text))
-    throw new HttpError(502, "搭话与最近的内容重复，可以再试一次", "ai_empty");
+    throw new HttpError(502, "搭话与最近的内容重复，可以再试一次", "ai_empty", {
+      reason: "duplicate_reply",
+    });
   if (
     topic &&
     (!care ||

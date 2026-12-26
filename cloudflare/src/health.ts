@@ -210,12 +210,20 @@ export async function readSelfCare(signal: AbortSignal) {
   const response = await fetch(
     "https://www.nimh.nih.gov/health/topics/caring-for-your-mental-health",
     { redirect: "manual", signal },
-  ).catch(() => null);
+  ).catch((cause) => {
+    throw new HttpError(502, "暂时无法读取官方资料", "source_unavailable", {
+      reason: signal.aborted ? "client_aborted" : "request_failed",
+      cause,
+    });
+  });
   if (
-    response?.status !== 200 ||
+    response.status !== 200 ||
     response.headers.get("Content-Type")?.split(";")[0] !== "text/html"
   )
-    throw new HttpError(502, "暂时无法读取官方资料", "source_unavailable");
+    throw new HttpError(502, "暂时无法读取官方资料", "source_unavailable", {
+      upstreamStatus: response.status,
+      reason: response.status !== 200 ? "http_error" : "invalid_media",
+    });
   return new Response(response.body, {
     headers: { "Content-Type": "text/plain; charset=utf-8" },
   });

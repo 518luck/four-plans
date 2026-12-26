@@ -168,6 +168,7 @@ export function prepareContext(
     }
     if (fit.remaining < 0)
       throw new AgentError(
+        "tool_context_overflow",
         "工具返回的内容超出模型的输入上限，请缩小查询范围或换用更大窗口的模型",
       );
     if (!fit.start && !contexts.length) return messages;

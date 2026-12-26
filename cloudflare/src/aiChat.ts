@@ -637,6 +637,7 @@ export async function prepareAiChatMessage(
       titleTool.extension?.name === "generate_title"
         ? await generateChatTitle(
             source.database,
+            id,
             provider,
             model,
             titleTool.binding,
@@ -844,7 +845,10 @@ export async function prepareAiChatMessage(
     }
     if (signal?.aborted) return new HttpError(499, "已停止生成", "cancelled");
     return error instanceof AgentError
-      ? new HttpError(400, error.message, "ai_failed")
+      ? new HttpError(400, error.message, "ai_failed", {
+          reason: error.reason,
+          cause: error,
+        })
       : error;
   }
   return {

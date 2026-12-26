@@ -23,12 +23,14 @@ async function readMarket(
         : "GitHub";
   const timeout = AbortSignal.timeout(kind === "archive" ? 25_000 : 9_000);
   const archive = kind === "archive";
+  let upstreamStatus: number | undefined;
   try {
     const response = await fetch(url, {
       signal: AbortSignal.any([signal, timeout]),
       redirect: "manual",
       headers: { "User-Agent": "Four-Plans" },
     });
+    upstreamStatus = response.status;
     if (
       response.status === 429 ||
       (response.status === 403 &&
@@ -40,6 +42,7 @@ async function readMarket(
         429,
         `${site} 请求过于频繁，请${wait}重试`,
         "rate_limit",
+        { upstreamStatus, reason: "rate_limit" },
       );
     }
     if (
@@ -52,9 +55,16 @@ async function readMarket(
           ? "无法读取 GitHub 公开仓库，请核对链接和分支"
           : "这项技能暂时无法获取，请核对来源和文件路径",
         "not_found",
+        { upstreamStatus, reason: "not_found" },
       );
-    if (!response.ok) throw new Error();
-    return await readBoundedBytes(
+    if (!response.ok)
+      throw new HttpError(
+        502,
+        `暂时无法读取 ${site}，请稍后重试`,
+        "upstream_unavailable",
+        { upstreamStatus, reason: "http_error" },
+      );
+    const bytes = await readBoundedBytes(
       response,
       archive
         ? site === "GitHub"
@@ -64,36 +74,73 @@ async function readMarket(
           ? 4 * 1024 * 1024
           : catalogBytes,
     );
+    return { bytes, upstreamStatus };
   } catch (error) {
     if (timeout.aborted)
-      throw new HttpError(504, `连接 ${site} 超时，请重试`, "upstream_timeout");
+      throw new HttpError(
+        504,
+        `连接 ${site} 超时，请重试`,
+        "upstream_timeout",
+        { upstreamStatus, reason: "timeout", cause: error },
+      );
     if (error instanceof HttpError) {
       if (error.status === 413 && kind === "tree")
-        return bad("仓库目录太大，请粘贴具体的 SKILL.md 链接");
+        throw new HttpError(
+          400,
+          "仓库目录太大，请粘贴具体的 SKILL.md 链接",
+          "invalid",
+          { cause: error },
+        );
       if (error.status === 413 && archive)
         throw new HttpError(
           413,
           "在线压缩包过大，请将对应技能目录单独打包成 ZIP 导入",
+          "invalid",
+          { cause: error },
         );
-      if (error.status === 429 || error.status === 404) throw error;
+      if ([429, 404, 502].includes(error.status)) throw error;
     }
     throw new HttpError(
       502,
       `暂时无法读取 ${site}，请稍后重试`,
       "upstream_unavailable",
+      {
+        upstreamStatus,
+        reason: signal.aborted
+          ? "client_aborted"
+          : error instanceof HttpError
+            ? error.reason
+            : upstreamStatus === undefined
+              ? "request_failed"
+              : "read_failed",
+        cause: error,
+      },
     );
   }
 }
 
-function parseCatalog(body: Uint8Array, key: string) {
+function parseCatalog(
+  { bytes, upstreamStatus }: Awaited<ReturnType<typeof readMarket>>,
+  key: string,
+) {
+  const invalid = "技能目录返回的列表格式不正确";
+  let data;
   try {
-    const data = JSON.parse(new TextDecoder().decode(body));
-    const rows: unknown = data?.[key];
-    if (Array.isArray(rows)) return { data, rows };
-  } catch {
-    // Upstream can return an HTML error page with status 200.
+    data = JSON.parse(new TextDecoder().decode(bytes));
+  } catch (cause) {
+    throw new HttpError(502, invalid, "upstream_error", {
+      upstreamStatus,
+      reason: "invalid_json",
+      cause,
+    });
   }
-  throw new HttpError(502, "技能目录返回的列表格式不正确", "upstream_error");
+  const rows: unknown = data?.[key];
+  if (!Array.isArray(rows))
+    throw new HttpError(502, invalid, "upstream_error", {
+      upstreamStatus,
+      reason: "missing_list",
+    });
+  return { data, rows };
 }
 
 function validRepo(repo: string) {
@@ -326,7 +373,8 @@ export async function previewSkill(
     } else return bad("无效的技能来源");
     url = new URL(`https://codeload.github.com/${repo}/zip/${ref}`);
   }
-  const preview = unpackSkill(await readMarket(url, signal, "archive"), path);
+  const { bytes } = await readMarket(url, signal, "archive");
+  const preview = unpackSkill(bytes, path);
   if (source === "skills.sh" && preview.name !== slug)
     return bad("文件中的技能名和 skills.sh 条目不一致，请从 GitHub 核对原文");
   return preview;

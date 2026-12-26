@@ -8,7 +8,9 @@ import {
 } from "../../shared/contracts";
 import { readBoundedJson } from "./auth";
 import { artifactInput, type Artifact } from "./chatArtifacts";
-import type { DB, Env } from "./http";
+import { httpErrorFields, type DB, type Env } from "./http";
+import { HttpError } from "./domain";
+import { logger } from "../../shared/logger";
 
 export type SkillExecution = {
   sandbox: NonNullable<Env["SKILL_SANDBOX"]>;
@@ -160,19 +162,36 @@ async function runRemote(
     redirect: "manual",
     signal,
   });
-  if (!response.ok) throw Error("技能沙盒暂时不可用，请稍后重试");
+  const upstreamStatus = response.status;
+  if (!response.ok)
+    throw new HttpError(
+      502,
+      "技能沙盒暂时不可用，请稍后重试",
+      "sandbox_failed",
+      { upstreamStatus, reason: "http_error" },
+    );
   const result = await readBoundedJson(
     response,
     Math.ceil(SKILL_PACKAGE_MAX_BYTES / 3) * 4 + 128 * 1024,
   );
-  const invalid = Error("技能沙盒返回的文件或日志无效");
-  if (!validResult(result)) throw invalid;
+  const invalid = (reason: string, cause?: unknown) =>
+    new HttpError(502, "技能沙盒返回的文件或日志无效", "sandbox_failed", {
+      upstreamStatus,
+      reason,
+      cause,
+    });
+  if (!validResult(result)) throw invalid("invalid_response");
   if ("error" in result) return result;
-  if (result.files.length !== job.outputs.length) throw invalid;
+  if (result.files.length !== job.outputs.length) throw invalid("file_count");
   const output = result.files.map((base64, index): Artifact => {
-    const data = Uint8Array.fromBase64(base64, { lastChunkHandling: "strict" });
+    let data;
+    try {
+      data = Uint8Array.fromBase64(base64, { lastChunkHandling: "strict" });
+    } catch (cause) {
+      throw invalid("invalid_base64", cause);
+    }
     if (!data.length || data.length > AI_CHAT_SKILL_FILE_MAX_BYTES)
-      throw invalid;
+      throw invalid(data.length ? "file_too_large" : "empty_file");
     return { name: job.outputs[index], data };
   });
   return { log: result.log, output };
@@ -233,7 +252,27 @@ export function runSkillTool(
         { ...job, outputs },
         inputs,
         signal,
-      );
+      ).catch((cause) => {
+        signal?.throwIfAborted();
+        const error =
+          cause instanceof HttpError
+            ? cause
+            : new HttpError(
+                502,
+                "技能沙盒暂时不可用，请稍后重试",
+                "sandbox_failed",
+                {
+                  reason: "request_failed",
+                  cause,
+                },
+              );
+        logger.warn({
+          event: "skill.sandbox_failed",
+          sessionId,
+          ...httpErrorFields(error),
+        });
+        throw error;
+      });
       signal?.throwIfAborted();
       if ("error" in result)
         throw Error(

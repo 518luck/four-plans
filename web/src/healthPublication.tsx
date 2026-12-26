@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import type { HealthArticle, HealthArticleContent } from "../../shared/health";
 import { createElement, Fragment, type ReactNode } from "react";
 import { request } from "./api";
@@ -86,13 +87,33 @@ async function downloadEnglish(url: string, signal: AbortSignal) {
     return request(url, { signal, timeoutMs: 30000 }, async (response) =>
       parseEnglish(await response.text()),
     );
-  const response = await fetch(url, {
-    credentials: "omit",
-    referrerPolicy: "no-referrer",
-    signal: AbortSignal.any([signal, AbortSignal.timeout(30000)]),
-  });
-  if (!response.ok) throw new Error("无法读取原文");
-  return parseEnglish(await response.text());
+  const timeout = AbortSignal.timeout(30000);
+  let response: Response | undefined;
+  let reason = "network";
+  try {
+    response = await fetch(url, {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.any([signal, timeout]),
+    });
+    if (!response.ok) {
+      reason = "http_error";
+      throw new Error("无法读取原文");
+    }
+    reason = "read_failed";
+    const html = await response.text();
+    reason = "invalid_article";
+    return parseEnglish(html);
+  } catch (error) {
+    if (!signal.aborted)
+      logger.warn({
+        event: "health.publication_failed",
+        upstreamStatus: response?.status,
+        reason: timeout.aborted ? "timeout" : reason,
+        ...errorFields(error),
+      });
+    throw error;
+  }
 }
 
 type Library = Record<string, Article | Paragraph[]>;

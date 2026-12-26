@@ -56,7 +56,7 @@ async function download(url: string) {
       502,
       "证据来源 HTTP " + response.status,
       "health_source_failed",
-      { upstreamStatus: response.status },
+      { upstreamStatus: response.status, reason: "http_error" },
     );
   return response;
 }
@@ -72,7 +72,13 @@ async function latestPaths() {
     })
     .transform(await download(healthNewsSource))
     .text();
-  if (!paths.length) throw new Error("未找到 Cochrane 最新综述");
+  if (!paths.length)
+    throw new HttpError(
+      502,
+      "未找到 Cochrane 最新综述",
+      "health_source_failed",
+      { reason: "missing_reviews" },
+    );
   return paths;
 }
 
@@ -194,7 +200,20 @@ async function pubmed(reviews: Review[]) {
   const response = await download(
     "https://www.ebi.ac.uk/europepmc/webservices/rest/search?" + params,
   );
-  const data = await response.json<{ resultList: { result: RecordInfo[] } }>();
+  const data = await response
+    .json<{ resultList: { result: RecordInfo[] } }>()
+    .catch((cause) => {
+      throw new HttpError(502, "文献索引读取失败", "health_source_failed", {
+        upstreamStatus: response.status,
+        reason: cause instanceof SyntaxError ? "invalid_json" : "read_failed",
+        cause,
+      });
+    });
+  if (!Array.isArray(data?.resultList?.result))
+    throw new HttpError(502, "文献索引格式不正确", "health_source_failed", {
+      upstreamStatus: response.status,
+      reason: "invalid_index",
+    });
   return new Map(
     data.resultList.result.map((record) => [record.doi?.toLowerCase(), record]),
   );

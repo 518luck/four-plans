@@ -1,3 +1,5 @@
+import { savePreference } from "./localPreferences";
+import { errorFields, logger } from "../../shared/logger.ts";
 import { useEffect, useLayoutEffect, useState, type MouseEvent } from "react";
 import { flushSync } from "react-dom";
 
@@ -45,16 +47,13 @@ function readPreferences(): ThemePreferences {
         dark: readPalette(paletteKeys.dark),
       },
     };
-  } catch {
+  } catch (error) {
+    logger.warn({
+      event: "storage.read_failed",
+      area: "localStorage",
+      ...errorFields(error),
+    });
     return defaults;
-  }
-}
-
-function storePreference(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value);
-  } catch {
-    // The current page can still switch themes without saving a preference.
   }
 }
 
@@ -104,7 +103,7 @@ export function useThemePreferences() {
   }, [theme, mode, palette]);
 
   function setMode(nextMode: ThemeMode) {
-    storePreference(modeKey, nextMode);
+    savePreference(modeKey, nextMode);
     setPreferences((current) => ({ ...current, mode: nextMode }));
   }
 
@@ -133,7 +132,7 @@ export function useThemePreferences() {
   }
 
   function setPalette(nextTheme: Theme, nextPalette: ThemePalette) {
-    storePreference(paletteKeys[nextTheme], nextPalette);
+    savePreference(paletteKeys[nextTheme], nextPalette);
     setPreferences((current) => ({
       ...current,
       palettes: { ...current.palettes, [nextTheme]: nextPalette },
@@ -141,9 +140,9 @@ export function useThemePreferences() {
   }
 
   function reset() {
-    storePreference(modeKey, defaults.mode);
-    storePreference(paletteKeys.light, defaults.palettes.light);
-    storePreference(paletteKeys.dark, defaults.palettes.dark);
+    savePreference(modeKey, defaults.mode);
+    savePreference(paletteKeys.light, defaults.palettes.light);
+    savePreference(paletteKeys.dark, defaults.palettes.dark);
     setPreferences(defaults);
   }
 

@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { markdown } from "@codemirror/lang-markdown";
 import { yamlFrontmatter } from "@codemirror/lang-yaml";
 import {
@@ -106,7 +107,13 @@ export default function SkillSourceEditor({
           if (active)
             view.dispatch({ effects: StateEffect.appendConfig.of(support) });
         },
-        () => {},
+        (error) => {
+          if (active)
+            logger.warn({
+              event: "skill.grammar_load_failed",
+              ...errorFields(error),
+            });
+        },
       );
     }
     return () => {

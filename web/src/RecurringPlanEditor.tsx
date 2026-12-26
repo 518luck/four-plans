@@ -1,9 +1,10 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
 import { useImperativeHandle, useState, type Ref } from "react";
 import { LoaderCircle, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
-import { type RecurringPlan } from "./api";
+import { ApiError, type RecurringPlan } from "./api";
 import { TASK_NOTES_LIMIT, TASK_TITLE_LIMIT } from "../../shared/contracts";
 import ConfirmDialog from "./ConfirmDialog";
 import RecurringScheduleFields, {
@@ -98,7 +99,9 @@ export default function RecurringPlanEditor({
     try {
       if (await onSave(input)) onClose();
       else setSaveFailed(true);
-    } catch {
+    } catch (error) {
+      if (!(error instanceof ApiError))
+        logger.error({ event: "recurring.save_failed", ...errorFields(error) });
       setSaveFailed(true);
     }
   }

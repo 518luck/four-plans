@@ -19,6 +19,8 @@
 
 排查计划提醒时按 `reminder.send_failed` 和 `taskId` 查找记录。若 `upstreamStatus` 为 200，检查 `reason`。非 JSON 回执为 `invalid_json`，缺少状态码为 `missing_receipt`，状态码类型或数值不合法为 `invalid_receipt`，明确拒绝为 `rejected` 并附带飞书的数字错误码 `upstreamCode`。日志不包含 Webhook 地址、提醒正文或回执原文。
 
+[戒烟回访](../../cloudflare/src/quitCoach.ts)失败时按 `quit.followup_failed` 和 `episodeId` 查找记录。`stage` 为 `send` 表示发送失败，为 `mark_sent` 表示已发送但未能写入发送时间。
+
 ## 验证
 
 按[分级测试](../code-standards.md#分级测试)选择受影响的场景。使用模拟出站请求的[提醒日期测试](../../cloudflare/test/reminder-dates.test.mjs)验证跨午夜、改期和过期行为，用[回访测试](../../cloudflare/test/quit-coach.test.mjs)验证独立开关、并发领取和失败处理。

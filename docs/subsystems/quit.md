@@ -34,6 +34,8 @@
 
 宽屏先取四张、窄屏先取两张，其余卡片接近横向可视区域时单独加载。点击预览才通过原有图片代理读取大图，加载期间或失败时保留缩略图。新档案没有缩略图或缩略图加载失败时，该卡片直接使用代理。当前[站内缩略图](../../web/public/quit-thumbnails/)来自公开的 Wikimedia 档案，等比缩放到 512 × 640 以内并转为 AVIF，动图用首帧。[来源与授权](../../web/public/quit-thumbnail-credits.txt)按文件名记录。更新时使用 `wm-页面编号.文件内容 SHA-256 前十位.avif`，替换旧文件并更新署名。[静态缓存规则](../../web/public/_headers)对带内容指纹的缩略图、演示首帧和相关构建文件设置一年缓存，不改变个人数据和图片代理的访问规则。
 
+[图库接口](../../cloudflare/src/quitWarnings.ts)用 `quit.gallery_source_failed` 记录失败来源的序号和原因。没有可用图片时，首个来源的失败由 [API 统一记录](README.md#应用日志)，不再重复告警。所有来源均成功返回但没有可用图片时，失败原因为 `empty_gallery`。
+
 ## 救急与回访
 
 1. [quitCoach.ts](../../cloudflare/src/quitCoach.ts) 的 `rescue` 可以在未填写设定时使用。生成动作前先检查是否需要直接返回提示。普通重复请求复用尚未到回访时间且未反馈的已生成动作。更换动作保留记录 ID 和原回访时间，[生成](../../cloudflare/src/quitAdvice.ts)失败不会覆盖原动作。

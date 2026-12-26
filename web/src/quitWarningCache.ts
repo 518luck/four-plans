@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import {
   getQuitWarnings,
   type QuitWarningItem,
@@ -168,7 +169,7 @@ const prefetchByMode: Partial<
 
 function writeStorage(state: WarningBatchState): void {
   try {
-    localStorage.setItem(
+    globalThis.localStorage?.setItem(
       STORAGE_KEYS[state.mode],
       JSON.stringify({
         items: state.items,
@@ -176,12 +177,17 @@ function writeStorage(state: WarningBatchState): void {
         switchedAt: state.switchedAt,
       }),
     );
-  } catch {}
+  } catch (error) {
+    logger.warn({
+      event: "quit.gallery_cache_write_failed",
+      ...errorFields(error),
+    });
+  }
 }
 
 function readStorage(mode: QuitWarningMode): WarningBatchState | null {
   try {
-    const raw = localStorage.getItem(STORAGE_KEYS[mode]);
+    const raw = globalThis.localStorage?.getItem(STORAGE_KEYS[mode]);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as Partial<WarningBatchState>;
     if (
@@ -197,7 +203,12 @@ function readStorage(mode: QuitWarningMode): WarningBatchState | null {
         isStarter: false,
       };
     }
-  } catch {}
+  } catch (error) {
+    logger.warn({
+      event: "quit.gallery_cache_read_failed",
+      ...errorFields(error),
+    });
+  }
   return null;
 }
 
@@ -278,7 +289,12 @@ export function clearQuitWarningCache(): void {
   delete prefetchByMode.warning;
   delete prefetchByMode.recovery;
   try {
-    localStorage.removeItem(STORAGE_KEYS.warning);
-    localStorage.removeItem(STORAGE_KEYS.recovery);
-  } catch {}
+    globalThis.localStorage?.removeItem(STORAGE_KEYS.warning);
+    globalThis.localStorage?.removeItem(STORAGE_KEYS.recovery);
+  } catch (error) {
+    logger.warn({
+      event: "quit.gallery_cache_clear_failed",
+      ...errorFields(error),
+    });
+  }
 }

@@ -371,6 +371,7 @@ export async function fetchAiModels(
   const { protocol, baseUrl, savedModels } = connection;
   const { url, fallbackPath } = normalizeModelsEndpoint(baseUrl, protocol);
   const signal = AbortSignal.timeout(8000);
+  let upstreamStatus: number | undefined;
   try {
     const options: RequestInit = {
       headers: llmHeaders(connection),
@@ -399,11 +400,15 @@ export async function fetchAiModels(
       );
     }
 
+    upstreamStatus = response.status;
     const data = (await response.json()) as
       { data?: unknown; models?: unknown } | unknown[] | null;
     const items = Array.isArray(data) ? data : (data?.data ?? data?.models);
     if (!Array.isArray(items)) {
-      throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed");
+      throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed", {
+        upstreamStatus,
+        reason: "invalid_model_list",
+      });
     }
     // Large catalogs such as OpenRouter can list a configured model past the cap.
     const limit = 200;
@@ -422,15 +427,28 @@ export async function fetchAiModels(
   } catch (error) {
     if (error instanceof HttpError) throw error;
     if (signal.aborted) {
-      throw new HttpError(400, "拉取模型列表超时，请稍后重试", "ai_failed");
+      throw new HttpError(400, "拉取模型列表超时，请稍后重试", "ai_failed", {
+        upstreamStatus,
+        reason: "timeout",
+        cause: error,
+      });
     }
     if (error instanceof SyntaxError) {
-      throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed");
+      throw new HttpError(400, "模型列表接口返回的格式不正确", "ai_failed", {
+        upstreamStatus,
+        reason: "invalid_json",
+        cause: error,
+      });
     }
     throw new HttpError(
       400,
       "无法连接模型列表接口，请检查模型 API 地址",
       "ai_failed",
+      {
+        upstreamStatus,
+        reason: upstreamStatus === undefined ? "request_failed" : "read_failed",
+        cause: error,
+      },
     );
   }
 }

@@ -38,9 +38,51 @@ test("API 仅为意外异常记录方法和路由，省略查询参数及数据�
   assert.equal((await response.json()).code, "internal");
   assert.equal(errors.length, 1);
   assert.match(errors[0], /api\.unexpected_error/);
+  assert.match(errors[0], /sourceCode\W+SQLITE_ERROR/);
   assert.match(errors[0], /method\W+GET/);
   assert.match(errors[0], /\/api\/session/);
   assert.doesNotMatch(errors[0], /private-value|no such table|D1_ERROR/);
+});
+
+test("API 区分模型列表故障和用户输入错误，每次上游失败只记一次且不保存正文", async (t) => {
+  const failures = [];
+  const replies = [
+    new Response("private-body", { status: 401 }),
+    new Response("private-invalid"),
+    Response.json({ secret: "private-text" }),
+  ];
+  const f = await fixture(t, {
+    outboundService: () => replies.shift(),
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") failures.push(message);
+    },
+  });
+  await f.setup();
+  const path = "/api/settings/llm-providers/models?token=private-query";
+  const invalid = new TextEncoder().encode("private-invalid");
+  assert.equal((await f.send("POST", path, invalid)).status, 400);
+  assert.equal((await f.send("POST", path, {})).status, 400);
+  assert.equal(failures.length, 0);
+  for (const [index, reason] of [
+    "http_error",
+    "invalid_json",
+    "invalid_model_list",
+  ].entries()) {
+    const res = await f.send("POST", path, {
+      baseUrl: "https://private-base.test",
+      apiKey: "private-key",
+    });
+    assert.equal(res.status, 400);
+    assert.equal((await res.json()).code, "ai_failed");
+    assert.equal(failures.length, index + 1);
+    assert.match(failures[index], /api\.request_failed/);
+    assert.match(failures[index], /\/api\/settings\/llm-providers\/models/);
+    assert.match(failures[index], new RegExp("reason\\W+" + reason));
+    assert.doesNotMatch(failures[index], /private-/);
+  }
+  assert.match(failures[0], /upstreamStatus\W+401/);
+  assert.match(failures[1], /upstreamStatus\W+200/);
+  assert.match(failures[1], /errorType\W+SyntaxError/);
 });
 
 test("only exact public routes run before the session check", async (t) => {

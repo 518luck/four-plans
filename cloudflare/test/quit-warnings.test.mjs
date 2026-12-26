@@ -2,6 +2,35 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
 
+test("图库并发请求失败时各来源只记录一次，保留不同原因且不暴露回执", async (t) => {
+  const errors = [];
+  const warnings = [];
+  const f = await fixture(t, {
+    outboundService(request) {
+      const params = new URL(request.url).searchParams;
+      const status = params.has("titles") ? 503 : 200;
+      return new Response("private-body", { status });
+    },
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") errors.push(message);
+      if (level === "warn") warnings.push(message);
+    },
+  });
+  await f.setup();
+  const response = await f.send("GET", "/api/quit/warnings");
+  assert.equal(response.status, 502);
+  assert.equal((await response.json()).code, "upstream_unavailable");
+  assert.equal(errors.length, 1);
+  assert.match(errors[0], /upstreamStatus\W+503/);
+  assert.equal(warnings.length, 3);
+  for (const [i, warning] of warnings.entries()) {
+    assert.match(warning, new RegExp("sourceIndex\\W+" + (i + 1)));
+    assert.match(warning, /reason\W+invalid_json/);
+    assert.match(warning, /errorType\W+SyntaxError/);
+  }
+  assert.doesNotMatch([...errors, ...warnings].join(" "), /private-body|wikimedia\.org/);
+});
+
 test("quit warnings API fetches Wikimedia pool, caches, deduplicates, and proxies safely", async (t) => {
   const upstreamCalls = [];
 

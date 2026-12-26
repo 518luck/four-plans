@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 let nextDiagramId = 0;
 let mermaidModule: Promise<typeof import("mermaid").default> | undefined;
 
@@ -31,8 +32,12 @@ export function renderDiaryMermaidPreview(
 
   const id = `diary-mermaid-${++nextDiagramId}`;
 
+  let loaded = false;
   void loadMermaid()
-    .then((mermaid) => mermaid.render(id, source))
+    .then((mermaid) => {
+      loaded = true;
+      return mermaid.render(id, source);
+    })
     .then(({ svg }) => {
       const image = document.createElement("img");
       image.className = "diary-mermaid-diagram";
@@ -40,7 +45,17 @@ export function renderDiaryMermaidPreview(
       image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
       applyPreview(image);
     })
-    .catch(() => {
+    .catch((error) => {
+      if (!loaded)
+        logger.warn({
+          event: "diary.diagram_load_failed",
+          ...errorFields(error),
+        });
+      else
+        logger.debug({
+          event: "diary.diagram_render_failed",
+          ...errorFields(error),
+        });
       applyPreview(previewMessage("无法渲染 Mermaid 图表。"));
     });
 

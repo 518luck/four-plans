@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import {
   fileKind,
   maxImageLength,
@@ -178,10 +179,16 @@ async function extract(file: File): Promise<ChatFile> {
   } catch (error) {
     if (error instanceof Error && /超过|图片过大/.test(error.message))
       throw error;
+    logger.warn({
+      event: "chat.file_import_failed",
+      kind,
+      ...errorFields(error),
+    });
     throw new Error(
       kind === "text"
         ? "请使用 UTF-8 编码的文本文件"
         : `无法读取「${name}」，请检查文件格式或移除密码`,
+      { cause: error },
     );
   }
 }

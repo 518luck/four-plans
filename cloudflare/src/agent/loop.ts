@@ -96,7 +96,8 @@ export async function runAgent(request: AgentRequest) {
   );
   try {
     const result = installModel(agent.ctx, agent, request);
-    if (agent.inbox.nextTurn.length) throw new AgentError("会话仍有待处理消息");
+    if (agent.inbox.nextTurn.length)
+      throw new AgentError("pending_turn", "会话仍有待处理消息");
     agent.followup(
       freezeMessage({
         id: MessageId(crypto.randomUUID()),
@@ -230,7 +231,7 @@ export function installModel(
       return { ...config, maxTokens };
     } catch (error) {
       failed = error;
-      throw new Error("准备模型上下文失败");
+      throw new Error("准备模型上下文失败", { cause: error });
     }
   });
 
@@ -256,7 +257,11 @@ export function installModel(
       (_provider, _ref, options, next) => {
         const fetcher = next();
         if (options.sessionId !== agent.id) return fetcher;
-        if (!fetcher) throw new AgentError("模型供应商已变更，请重新发送");
+        if (!fetcher)
+          throw new AgentError(
+            "provider_changed",
+            "模型供应商已变更，请重新发送",
+          );
         return transport(fetcher, context, maxTokens);
       },
       { global: true, prepend: true },
@@ -360,14 +365,17 @@ export function installModel(
   signal?.throwIfAborted();
   signal?.addEventListener("abort", stop, { once: true });
   ctx.effect(() => () => signal?.removeEventListener("abort", stop));
-  if (agent.inbox.nextStep.length) throw new AgentError("会话仍有待处理消息");
+  if (agent.inbox.nextStep.length)
+    throw new AgentError("pending_step", "会话仍有待处理消息");
   return function result() {
     if (failed) throw failed;
     if (loopError instanceof LlmError && !attempt.reply && !signal?.aborted) {
       throw new AgentError(
+        "loop_failed",
         ["NO_ADAPTER", "MISSING_CREDENTIAL"].includes(loopError.code)
           ? "模型供应商配置已变更，请重新选择"
           : "模型请求未完成，请重试",
+        { cause: loopError },
       );
     }
     // The caller maps the SDK response to its precise HTTP status and
@@ -406,6 +414,7 @@ export function installModel(
     return {
       reply,
       overflow: attempt.overflow,
+      cause: loopError,
       usage,
       contextUsage,
       text: emptyReply ? "" : completed + streamed,

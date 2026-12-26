@@ -100,12 +100,17 @@ export async function synthesizeSpeech(
       throw new HttpError(499, "朗读已停止", "cancelled");
     if (error instanceof HttpError) throw error;
     if (error instanceof SyntaxError)
-      throw new HttpError(502, "语音供应商返回的音频格式不正确");
+      throw new HttpError(502, "语音供应商返回的音频格式不正确", "invalid", {
+        reason: "invalid_audio",
+        cause: error,
+      });
     throw new HttpError(
       502,
       timeout.aborted
         ? "语音合成超时，请重试"
         : "无法连接语音供应商，请检查 API 地址",
+      "invalid",
+      { reason: timeout.aborted ? "timeout" : "request_failed", cause: error },
     );
   }
   const type = response.headers
@@ -124,6 +129,15 @@ export async function synthesizeSpeech(
       response.ok
         ? "供应商没有返回音频，请确认支持语音合成"
         : `语音合成失败（HTTP ${response.status}），请检查供应商、语音模型和音色`,
+      "invalid",
+      {
+        upstreamStatus: response.status,
+        reason: !response.ok
+          ? "http_error"
+          : !response.body
+            ? "empty_audio"
+            : "invalid_media",
+      },
     );
   }
   return new Response(response.body, {

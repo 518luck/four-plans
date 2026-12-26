@@ -6,7 +6,8 @@ import {
   type UserMessage,
 } from "@deepseek-ai/dsh-llm";
 import { fileKind } from "../../../shared/chatAttachments.mjs";
-import { errorFields, logger } from "../../../shared/logger";
+import { logger } from "../../../shared/logger";
+import { httpErrorFields } from "../http";
 import type { OpenSession } from "./host";
 import type { PendingFile } from "../chatAttachments";
 
@@ -34,7 +35,7 @@ export async function prepareTurn(
       logger.warn({
         event: "chat.attachment_save_failed",
         requestId,
-        ...errorFields(error),
+        ...httpErrorFields(error),
       });
     }
   }

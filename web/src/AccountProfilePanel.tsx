@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -30,8 +31,8 @@ async function prepareAvatar(file: File): Promise<string> {
     image.src = url;
     try {
       await image.decode();
-    } catch {
-      throw new Error("无法读取这张图片，请重新选择。");
+    } catch (cause) {
+      throw new Error("无法读取这张图片，请重新选择。", { cause });
     }
 
     const canvas = document.createElement("canvas");
@@ -105,6 +106,11 @@ function ProfileEditor({
     try {
       setAvatar(await prepareAvatar(file));
     } catch (cause) {
+      if (cause instanceof Error && cause.cause)
+        logger.warn({
+          event: "account.avatar_decode_failed",
+          ...errorFields(cause.cause),
+        });
       setError(
         cause instanceof Error ? cause.message : "头像处理失败，请重新选择。",
       );

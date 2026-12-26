@@ -1,5 +1,6 @@
 import type { MascotChatSettings, Task } from "../../shared/contracts";
 import { addDays, beijingDate, taskDeadline } from "../../shared/planDates.mjs";
+import { errorFields, logger } from "../../shared/logger";
 import { hash } from "./auth";
 import { listChatTools } from "./chatTools";
 import { trimmedDiaryContent } from "./diaryNotes";
@@ -123,14 +124,26 @@ export function parseCareDecision(raw: string) {
   let result;
   try {
     result = JSON.parse(raw);
-  } catch {
+  } catch (error) {
+    logger.warn({
+      event: "mascot.care_decision_failed",
+      reason: "invalid_json",
+      ...errorFields(error),
+    });
     return null;
   }
-  if (typeof result?.text !== "string") return null;
-  const text = result.text.replace(/\s+/g, " ").trim();
-  if (result.kind === "chat") return { text };
-  if (result.kind !== "care" || typeof result.topic !== "string") return null;
-  const topic = result.topic.trim();
-  if (!topic || topic.length > 24) return null;
-  return { text, topic };
+  if (result?.kind === "silent") return null;
+  if (typeof result?.text === "string") {
+    const text = result.text.replace(/\s+/g, " ").trim();
+    if (result.kind === "chat") return { text };
+    if (result.kind === "care" && typeof result.topic === "string") {
+      const topic = result.topic.trim();
+      if (topic && topic.length <= 24) return { text, topic };
+    }
+  }
+  logger.warn({
+    event: "mascot.care_decision_failed",
+    reason: "invalid_decision",
+  });
+  return null;
 }

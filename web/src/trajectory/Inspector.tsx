@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { useRef, useState, type ReactNode } from "react";
 import { Copy, X } from "lucide-react";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
@@ -70,7 +71,11 @@ function Payload({
             try {
               await navigator.clipboard.writeText(text);
               setStatus("已复制");
-            } catch {
+            } catch (error) {
+              logger.warn({
+                event: "clipboard.copy_failed",
+                ...errorFields(error),
+              });
               setStatus("复制失败");
             }
           }}

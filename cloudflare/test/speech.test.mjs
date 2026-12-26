@@ -11,6 +11,58 @@ const binding = {
   voice: "reader:soft",
 };
 
+test("语音合成区分 HTTP 失败、供应商拒绝和缺少音频，不记录回执和朗读内容", async (t) => {
+  const replies = [
+    new Response("private-body", { status: 429 }),
+    Response.json({
+      base_resp: { status_code: 1001, status_msg: "private-receipt" },
+    }),
+    Response.json({ base_resp: { status_code: 0 } }),
+    new Response("private-invalid"),
+  ];
+  const failures = [];
+  const f = await fixture(t, {
+    outboundService: () => replies.shift(),
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") failures.push(message);
+    },
+  });
+  await f.setup();
+  const provider = await f.send("PUT", providerPath, {
+    id: "minimax",
+    name: "minimax",
+    baseUrl: "https://api.minimaxi.com/v1",
+    defaultModel: "MiniMax-M2.7",
+    apiKey: "private-key",
+  });
+  assert.equal(provider.status, 200);
+  for (const reason of [
+    "http_error",
+    "rejected",
+    "empty_audio",
+    "invalid_json",
+  ]) {
+    const res = await f.send("POST", speechPath, {
+      text: "private-text",
+      preview: {
+        providerId: "minimax",
+        model: "speech-2.8-turbo",
+        voice: "private-voice",
+      },
+    });
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).code, "invalid");
+    assert.match(failures.at(-1), new RegExp("reason\\W+" + reason));
+  }
+  assert.equal(failures.length, 4);
+  assert.match(failures[3], /upstreamStatus\W+200/);
+  assert.match(failures[3], /errorType\W+SyntaxError/);
+  assert.match(failures[0], /upstreamStatus\W+429/);
+  assert.match(failures[1], /upstreamStatus\W+200/);
+  assert.match(failures[1], /upstreamCode\W+1001/);
+  assert.doesNotMatch(failures.join(" "), /private-/);
+});
+
 test("native voice previews decode Doubao, MiniMax and Qwen responses without changing the saved voice", async (t) => {
   const audio = Uint8Array.of(73, 68, 51, 32);
   const calls = [];

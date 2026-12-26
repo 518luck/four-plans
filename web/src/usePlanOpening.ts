@@ -1,3 +1,5 @@
+import { readPreference, savePreference } from "./localPreferences";
+import { errorFields, logger } from "../../shared/logger.ts";
 import { beijingDate } from "../../shared/planDates.mts";
 import {
   useCallback,
@@ -38,9 +40,7 @@ function welcomeKey(username: string) {
 }
 
 export function resetPlanWelcome(username: string) {
-  try {
-    sessionStorage.removeItem(welcomeKey(username));
-  } catch {}
+  savePreference(welcomeKey(username), null, "sessionStorage");
 }
 
 function readSeen(
@@ -50,15 +50,15 @@ function readSeen(
 ): SeenTopics {
   let previous = fallback;
   try {
-    const saved = JSON.parse(localStorage.getItem(key) || "null");
+    const saved = JSON.parse(readPreference(key) || "null");
     if (
       typeof saved?.date === "string" &&
       typeof saved.focus === "boolean" &&
       Array.isArray(saved.taskIds)
     )
       previous = saved;
-  } catch {
-    // Use this visit's record when browser storage is unavailable.
+  } catch (error) {
+    logger.warn({ event: "mascot.history_invalid", ...errorFields(error) });
   }
   return previous?.date === date
     ? previous
@@ -155,19 +155,15 @@ export function usePlanOpening({
         if (generating.current?.scene === "welcome")
           return reminder.checkedThrough;
         if (smallTalkEnabled && !welcomeAttempted.current) {
-          try {
-            welcomeAttempted.current =
-              sessionStorage.getItem(welcomeKey(username)) === "yes";
-          } catch {}
+          welcomeAttempted.current =
+            readPreference(welcomeKey(username), "sessionStorage") === "yes";
         }
         const ready = generated.current;
         let scene: SmallTalkScene | undefined;
         if (smallTalkEnabled && !welcomeAttempted.current) {
           scene = "welcome";
           welcomeAttempted.current = true;
-          try {
-            sessionStorage.setItem(welcomeKey(username), "yes");
-          } catch {}
+          savePreference(welcomeKey(username), "yes", "sessionStorage");
         } else if (ready?.date === date && ready.opening.scene === "welcome") {
           topic = smallTalkTopic(ready.opening);
         } else if (currentBoard) {
@@ -253,11 +249,7 @@ export function usePlanOpening({
         Math.random(),
         tuning.recentCount,
       );
-      try {
-        localStorage.setItem(key, JSON.stringify(seen.current));
-      } catch {
-        /* Keep the record in memory for this visit. */
-      }
+      savePreference(key, JSON.stringify(seen.current));
       setOffer(topic);
       return reminder.checkedThrough;
     },

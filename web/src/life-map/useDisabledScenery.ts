@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { useEffect, useState } from "react";
 import { effects, type Asset, type Effect } from "./sky";
 import { regionalIds } from "./regions";
@@ -26,7 +27,12 @@ export function useDisabledScenery(username: string) {
       return new Set(
         assets.filter((id) => localStorage.getItem(key + id) === "1"),
       );
-    } catch {
+    } catch (error) {
+      logger.warn({
+        event: "storage.read_failed",
+        area: "localStorage",
+        ...errorFields(error),
+      });
       return new Set<Asset>();
     }
   }

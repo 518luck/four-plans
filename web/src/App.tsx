@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from "./localPreferences";
 import { preload } from "react-dom";
 import WorkspaceContent from "./WorkspaceContent";
 import PageLoading, { BrandMark } from "./PageLoading";
@@ -658,29 +659,18 @@ export default function App() {
   const [dailyQuote, setDailyQuote] = useState<DailyQuote | null>(null);
   const [refreshingQuote, setRefreshingQuote] = useState(false);
   const [sidebarWidget, setSidebarWidget] = useState<SidebarWidgetId>(() => {
-    try {
-      const saved = localStorage.getItem("four-plans-sidebar-widget");
-      if (isSidebarWidgetId(saved)) return saved;
-    } catch {}
-    return "week";
+    const saved = readPreference("four-plans-sidebar-widget");
+    return isSidebarWidgetId(saved) ? saved : "week";
   });
   function changeSidebarWidget(widget: SidebarWidgetId) {
     setSidebarWidget(widget);
-    try {
-      localStorage.setItem("four-plans-sidebar-widget", widget);
-    } catch {}
+    savePreference("four-plans-sidebar-widget", widget);
   }
-  const [autoRipple, setAutoRipple] = useState(() => {
-    try {
-      return localStorage.getItem("four-plans-auto-ripple") !== "off";
-    } catch {
-      return true;
-    }
-  });
+  const [autoRipple, setAutoRipple] = useState(
+    () => readPreference("four-plans-auto-ripple") !== "off",
+  );
   useEffect(() => {
-    try {
-      localStorage.setItem("four-plans-auto-ripple", autoRipple ? "on" : "off");
-    } catch {}
+    savePreference("four-plans-auto-ripple", autoRipple ? "on" : "off");
   }, [autoRipple]);
   useEffect(() => {
     const sync = (event: StorageEvent) => {

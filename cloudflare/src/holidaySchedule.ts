@@ -1,4 +1,5 @@
 import type { HolidaySchedule } from "../../shared/contracts";
+import { HttpError } from "./domain";
 
 // holiday-cn locates the annual notice. Only publish dates that also appear
 // in the State Council text, including workdays and cross-year breaks.
@@ -8,9 +9,17 @@ type Listing = {
   days: { date: string; isOffDay: boolean }[];
 };
 
+function unverified(reason: string, upstreamStatus?: number, cause?: unknown) {
+  return new HttpError(502, "暂时无法核实放假调休安排", "unverified", {
+    reason,
+    upstreamStatus,
+    cause,
+  });
+}
+
 function noticeDate(text: string, year: number, month?: number) {
   const match = /^(?:(\d{4})年)?(?:(\d{1,2})月)?(\d{1,2})日$/.exec(text);
-  if (!match) throw new Error("无法识别公告日期");
+  if (!match) throw unverified("unrecognized_notice_date");
   const y = Number(match[1] ?? year),
     m = Number(match[2] ?? month),
     d = Number(match[3]);
@@ -19,14 +28,14 @@ function noticeDate(text: string, year: number, month?: number) {
     iso !==
     [y, String(m).padStart(2, "0"), String(d).padStart(2, "0")].join("-")
   )
-    throw new Error("公告日期无效");
+    throw unverified("invalid_notice_date");
   return iso;
 }
 
 function readNotice(year: number, html: string) {
   const text = html.replace(/<[^>]*>|\s|&nbsp;|（[^）]*）/g, "");
   if (!text.includes("国务院办公厅关于" + year + "年部分节假日安排的通知"))
-    throw new Error("公告年份不符");
+    throw unverified("notice_year_mismatch");
 
   const names = new Set([
     "元旦",
@@ -42,7 +51,7 @@ function readNotice(year: number, html: string) {
   const sections = text.split(/[一二三四五六七]、([^：。]{2,10})：/);
   for (let i = 1; i < sections.length; i += 2) {
     for (const name of sections[i].split("、")) {
-      if (!names.delete(name)) throw new Error("公告节日不符");
+      if (!names.delete(name)) throw unverified("unexpected_holiday");
     }
     const [breakText, next] = sections[i + 1].split("。");
     const [from, to] = breakText.split("放假")[0].split("至");
@@ -56,7 +65,7 @@ function readNotice(year: number, html: string) {
       count > 31 ||
       (stated && count !== Number(stated[1]))
     )
-      throw new Error("公告放假天数不符");
+      throw unverified("duration_mismatch");
     for (let n = 0; n < count; n++)
       off.push(
         new Date(Date.parse(first) + n * 86400000).toISOString().slice(0, 10),
@@ -65,11 +74,9 @@ function readNotice(year: number, html: string) {
       for (const date of next.slice(0, -2).split("、"))
         work.push(noticeDate(date, year));
   }
-  if (
-    names.size ||
-    new Set([...off, ...work]).size !== off.length + work.length
-  )
-    throw new Error("公告不完整或日期重复");
+  if (names.size) throw unverified("incomplete_notice");
+  if (new Set([...off, ...work]).size !== off.length + work.length)
+    throw unverified("duplicate_notice_date");
   return { off, work };
 }
 
@@ -87,27 +94,38 @@ export async function holidaySchedule(
     options,
   );
   if (response.status === 404) return null;
-  if (!response.ok) throw new Error("无法读取年度节假日");
-  const { year: listedYear, papers, days } = (await response.json()) as Listing;
+  if (!response.ok) throw unverified("listing_http_error", response.status);
+  const {
+    year: listedYear,
+    papers,
+    days,
+  } = (await response.json().catch((cause) => {
+    throw unverified(
+      cause instanceof SyntaxError ? "invalid_json" : "read_failed",
+      response.status,
+      cause,
+    );
+  })) as Listing;
+  if (listedYear !== year)
+    throw unverified("listing_year_mismatch", response.status);
   const source = papers[0]?.replace(/^http:/, "https:");
   if (
-    listedYear !== year ||
     papers.length !== 1 ||
     !/^https:\/\/www\.gov\.cn\/zhengce\/(?:zhengceku|content)\/[\d/-]+\/content_\d+\.htm$/.test(
       source,
     )
   )
-    throw new Error("公告来源未核实");
+    throw unverified("unverified_source", response.status);
   const notice = await fetch(source, options);
-  if (!notice.ok) throw new Error("无法读取公告");
+  if (!notice.ok) throw unverified("notice_http_error", notice.status);
   const { off, work } = readNotice(year, await notice.text());
   const expected = new Map<string, boolean>();
   for (const d of off) expected.set(d, true);
   for (const d of work) expected.set(d, false);
   for (const { date, isOffDay } of days) {
     if (expected.get(date) !== isOffDay || !expected.delete(date))
-      throw new Error("节假日与公告不符");
+      throw unverified("schedule_mismatch");
   }
-  if (expected.size) throw new Error("节假日数据缺失");
+  if (expected.size) throw unverified("missing_dates");
   return { source, off, work };
 }

@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { useEffect, useRef, useState } from "react";
 
 /** Decorative only: the overview remains usable while WebGL loads or is unavailable. */
@@ -12,8 +13,13 @@ export default function StarSea({ theme }: { theme: "light" | "dark" }) {
       .then(({ createStarSea }) => {
         if (active) dispose = createStarSea(host);
       })
-      .catch(() => {
+      .catch((error) => {
         // The CSS star field stays visible if WebGL cannot load.
+        if (active)
+          logger.warn({
+            event: "board.star_scene_failed",
+            ...errorFields(error),
+          });
       });
     return () => {
       active = false;
@@ -336,7 +342,12 @@ function WaveField3D() {
         renderer.forceContextLoss();
       };
     });
-    void loadingScene.catch(() => {
+    void loadingScene.catch((error) => {
+      if (!disposed)
+        logger.warn({
+          event: "board.wave_scene_failed",
+          ...errorFields(error),
+        });
       // Keep the static background if the optional WebGL scene is unavailable.
       disposed = true;
       cancelAnimationFrame(animId);

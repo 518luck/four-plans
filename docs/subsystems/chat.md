@@ -460,6 +460,13 @@ ChatHost 是 Durable Object 的 HTTP 和存储入口，持有账号的 DSH 宿�
 
 [ChatMarkdown](../../web/src/ChatMarkdown.tsx) 仅在预览时补齐未闭合的 Markdown，只让新增文字淡入。聊天页保留同一条回复，由 `MessageScroller` 跟随内容增长，向上翻阅时暂停跟随。[AssistantReply](../../web/src/AiChatPage.tsx) 分别测量思考和正文的高度，换行时平滑展开。思考内容在[聊天布局](../../web/src/ai-chat.css)中最多占 200px，短内容按实际高度显示。达到上限前，贴底的消息列表随思考区同步滚动。达到上限后，新增思考只在区内滚动。上翻暂停跟随，滚回底部或在生成中重新展开时恢复跟随。历史和失败回复展开时从头阅读。验证多步回复时，在首段正文出现后手动展开思考，保持在底部。后续思考成批到达时应分帧显示，换行时下方正文应保持稳定，继续输出正文时不应跳回顶部。折叠后再展开，检查已有文字不重复淡入。开启「减少动态效果」后检查文字直接显示。在桌面和手机上追加超过 200px 的思考，检查外层高度不再增长。向上翻阅后追加思考，检查阅读位置不变，滚回底部后继续跟随。重新打开历史消息，检查可以独立滚动到最后一行。收到 `done` 后以服务端保存的原文为准，复制和朗读也使用原文。停止成功、报错或断流会撤下预览并保留输入。
 
+## 失败排查
+
+- 主请求失败由 [API 边界](../../cloudflare/src/http.ts)记录。检查 `api.request_failed` 的 `upstreamStatus` 和 `reason`，例如限流对应 429，空回复对应 `empty_reply`。[模型流](../../cloudflare/src/chatStreams.ts)只保留最后一次尝试的诊断信息，工具降级、拆分摘要或压缩重试成功后不会把中间尝试当成主请求失败。
+- 标题或摘要生成失败时仍可保留主回复。按会话编号查找 `chat.title_failed` 或 `chat.summary_failed`。排队消息准备失败时查找 `chat.queue_prepare_failed` 及该消息的请求编号。见[标题测试](../../cloudflare/test/chat-title.test.mjs)和[上下文测试](../../cloudflare/test/ai-chat.test.mjs)。
+- [工具执行](../../cloudflare/src/agent/tools.ts)中的 SQLite 和程序异常记为 `chat.tool_failed`，模型和轨迹仅收到「工具调用失败」。参数校验错误仍向模型提供可修正的信息。见[工具测试](../../cloudflare/test/agent.test.mjs)。
+- MCP 服务无法发现、连接或调用时，分别查找 `mcp.discovery_failed`、`mcp.connection_failed` 和 `mcp.call_failed`。技能目录区分 HTTP 失败、无效 JSON 和缺少列表。沙盒服务或交付文件异常记录 `skill.sandbox_failed`，不写入命令、文件或回执内容。见 [MCP 测试](../../cloudflare/test/mcp-config.test.mjs)、[技能市场测试](../../cloudflare/test/skill-market.test.mjs)和[技能执行测试](../../cloudflare/test/skill-execution.test.mjs)。
+
 ## 验证
 
 [问题导航测试](../../web/test/chat-questions.test.mjs)覆盖问题与回复的对应关系、预览截断和当前问题选择。[流式测试](../../web/test/chat-stream.test.mjs)检查关闭预览后正文继续更新。在普通聊天和多云对话中检查 1 条和 2 条提问、799px 和 800px 宽度、深浅主题、键盘聚焦与回车跳转。在 2048px 宽屏打开长对话，检查滚动条贴着面板右边缘，消息列和输入栏保持原宽。长对话中跨屏跳转，确认目标问题在顶部、横线高亮并跟随滚动。生成中打开预览，检查完成后正文与预览一致，切换轨迹时导航消失。

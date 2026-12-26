@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from "../localPreferences";
 import {
   useCallback,
   useEffect,
@@ -138,7 +139,7 @@ export default function TrajectoryView({
     [stored, live, history.limit],
   );
   const [duration, setDuration] = useState(
-    () => localStorage.getItem(preference) === "true",
+    () => readPreference(preference) === "true",
   );
   const mode = duration ? "duration" : "sequence";
   const [range, setRange] = useState<TrajectoryTimeRange | null>(null);
@@ -248,7 +249,7 @@ export default function TrajectoryView({
               onClick={() => {
                 setRange(null);
                 setDuration(!duration);
-                localStorage.setItem(preference, String(!duration));
+                savePreference(preference, String(!duration));
               }}
             >
               <Clock3 className={bar.toggleIcon} />

@@ -47,11 +47,12 @@ export function createChatStreams(
   onOptions?: (options: Record<string, string | number | boolean>) => void,
 ) {
   const modelId = model.id;
-  let failure: unknown;
+  let failure: HttpError | undefined;
+  let upstreamStatus: number | undefined;
+  let transportError: { reason: string; cause: unknown } | undefined;
   let errorMessage: string | undefined;
 
   let modelRequests = 0;
-  let providerErrorStatus: number | undefined;
   let providerToolError: ProviderToolError | undefined;
   const anthropic = provider.protocol === "anthropic";
   const effort = reasoningEffort;
@@ -66,11 +67,9 @@ export function createChatStreams(
     const plain = !context || (!context.tools.length && !images);
     return async (input, init) => {
       modelRequests++;
-      failure =
-        errorMessage =
-        providerErrorStatus =
-        providerToolError =
-          undefined;
+      upstreamStatus = undefined;
+      transportError = undefined;
+      failure = errorMessage = providerToolError = undefined;
       // Avoid a second copy of image data for ordinary SDK requests.
       if (
         (plain && (!streaming || modelId.startsWith("deepseek-"))) ||
@@ -133,9 +132,17 @@ export function createChatStreams(
           body: JSON.stringify(body),
         };
       }
-      const response = await send(input, init);
+      // The SDK converts transport failures to messages. Keep the exception
+      // for the last attempt without logging intermediate retries.
+      let response: Response;
+      try {
+        response = await send(input, init);
+      } catch (cause) {
+        transportError = { reason: "request_failed", cause };
+        throw cause;
+      }
+      upstreamStatus = response.status;
       if (!response.ok) {
-        providerErrorStatus = response.status;
         if (response.status === 413) errorMessage = "413";
         if (canRejectTools(response.status)) {
           const errorBody = await response
@@ -152,6 +159,7 @@ export function createChatStreams(
             ? "模型未接受图片，请检查图片或更换支持视觉的模型"
             : `模型接口返回错误（HTTP ${response.status}）`,
           "ai_failed",
+          { upstreamStatus, reason: "http_error" },
         );
         return response;
       }
@@ -160,8 +168,20 @@ export function createChatStreams(
       function report(message: string) {
         errorMessage = message;
       }
-      if (response.headers.get("content-type")?.includes("application/json"))
-        return asEvents(response, anthropic, report);
+      if (response.headers.get("content-type")?.includes("application/json")) {
+        try {
+          return await asEvents(response, anthropic, report);
+        } catch (cause) {
+          transportError = {
+            reason:
+              cause instanceof SyntaxError
+                ? "invalid_json"
+                : "invalid_response",
+            cause,
+          };
+          throw cause;
+        }
+      }
       if (response.body)
         return completionStream(
           response,
@@ -176,6 +196,7 @@ export function createChatStreams(
   return {
     transport,
     overflow(reply: AssistantMessage | undefined, overflow: boolean) {
+      const providerErrorStatus = failure?.upstreamStatus;
       if (providerErrorStatus && ![400, 413, 422].includes(providerErrorStatus))
         return false;
       if (overflow || providerErrorStatus === 413) return true;
@@ -194,9 +215,12 @@ export function createChatStreams(
     rejectedTools(message: string) {
       return (
         modelRequests === 1 &&
-        canRejectTools(providerErrorStatus) &&
+        canRejectTools(failure?.upstreamStatus) &&
         rejectsTools(message, providerToolError)
       );
+    },
+    diagnostics(reason: string, cause?: unknown) {
+      return { upstreamStatus, reason, cause, ...transportError };
     },
     get failure() {
       return failure;

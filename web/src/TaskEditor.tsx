@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -19,7 +20,7 @@ import {
   TASK_NOTES_LIMIT,
   type Tag,
 } from "../../shared/contracts";
-import type { Bucket, Task } from "./api";
+import { ApiError, type Bucket, type Task } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import LazyDatePicker from "./LazyDatePicker";
 import type { TagDraft } from "./TagDialog";
@@ -155,7 +156,9 @@ export default function TaskEditor({
       });
       if (saved) onClose();
       else setSaveError(true);
-    } catch {
+    } catch (error) {
+      if (!(error instanceof ApiError))
+        logger.error({ event: "task.save_failed", ...errorFields(error) });
       setSaveError(true);
     } finally {
       setSaving(false);

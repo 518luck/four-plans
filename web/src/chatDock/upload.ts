@@ -57,19 +57,30 @@ export function originalUpload<T = ChatRun>(
           timer = deadline();
         },
       });
-    } catch {
+    } catch (cause) {
       signal.throwIfAborted();
       if (idle.signal.aborted)
-        throw new ApiError("原始附件上传超时，请重试", 0);
-      throw new ApiError("原始附件传输中断，请重试", 0);
+        throw new ApiError("原始附件上传超时，请重试", 0, undefined, {
+          cause,
+          reason: "upload_timeout",
+        });
+      throw new ApiError("原始附件传输中断，请重试", 0, undefined, {
+        cause,
+        reason: "upload_interrupted",
+      });
     } finally {
       clearTimeout(timer);
     }
     let result;
     try {
       result = JSON.parse(response.body);
-    } catch {
-      throw new ApiError("上传服务返回异常，请重试", response.status);
+    } catch (cause) {
+      throw new ApiError(
+        "上传服务返回异常，请重试",
+        response.status,
+        undefined,
+        { cause, reason: "invalid_upload_json" },
+      );
     }
     if (response.status !== 200)
       throw new ApiError(

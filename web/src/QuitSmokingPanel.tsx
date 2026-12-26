@@ -1,3 +1,4 @@
+import { readPreference, savePreference } from "./localPreferences";
 import PageLoading from "./PageLoading";
 import NumberFlow from "@number-flow/react";
 import { addDays, beijingDate } from "../../shared/planDates.mts";
@@ -126,19 +127,15 @@ const MOTIVATION_STORAGE_KEY = "four-plans-quit-start-motivation-idx";
 function pickNextMotivationIndex(current?: number): number {
   let prev = current;
   if (prev === undefined) {
-    try {
-      const saved = localStorage.getItem(MOTIVATION_STORAGE_KEY);
-      if (saved !== null) prev = Number(saved);
-    } catch {}
+    const saved = readPreference(MOTIVATION_STORAGE_KEY);
+    if (saved !== null) prev = Number(saved);
   }
   const len = START_MOTIVATIONS.length;
   const next =
     prev !== undefined && Number.isInteger(prev) && prev >= 0 && prev < len
       ? (prev + 1) % len
       : 0;
-  try {
-    localStorage.setItem(MOTIVATION_STORAGE_KEY, String(next));
-  } catch {}
+  savePreference(MOTIVATION_STORAGE_KEY, String(next));
   return next;
 }
 

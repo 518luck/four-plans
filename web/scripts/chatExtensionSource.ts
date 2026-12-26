@@ -70,7 +70,7 @@ export const chatExtensionSource = {
   ],
   titleRequest: [
     title(/^export async function generateChatTitle/, /const user =/),
-    title(/const settle =/, /^\s*\}\);$/),
+    title(/const settle =/, /^    \}\);$/),
     auxiliary(/const refresh = await installLlm/, /^  }$/),
     auxiliary(/const chunks = ctx.llm.stream/, /^    \}\);$/),
   ],

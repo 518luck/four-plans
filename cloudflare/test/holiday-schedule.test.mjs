@@ -27,7 +27,11 @@ test("only return leave and work days matching a complete annual government noti
     notice = html,
     missing = false;
   const calls = [];
+  const errors = [];
   const f = await fixture(t, {
+    handleStructuredLogs({ level, message }) {
+      if (level === "error") errors.push(message);
+    },
     outboundService(req) {
       calls.push(req.url);
       if (req.url.endsWith("2027.json"))
@@ -53,30 +57,49 @@ test("only return leave and work days matching a complete annual government noti
     archive.source,
   ]);
 
-  for (const change of [
-    (x) => x.days.pop(),
-    (x) => (x.days[0].isOffDay = false),
-    (x) => x.days.push(x.days[0]),
-    (x) => (x.days[0].date = "2027-02-29"),
-    (x) => (x.year = 2026),
-    (x) => (x.papers = ["https://example.com/notice"]),
+  async function verifyFailure(reason) {
+    const response = await load();
+    assert.equal(response.status, 502);
+    assert.deepEqual(await response.json(), {
+      code: "unverified",
+      error: "暂时无法核实放假调休安排",
+    });
+    assert.equal(errors.length, 1);
+    const log = errors.pop();
+    assert.match(log, new RegExp("reason\\W+" + reason + "\\b"));
+    assert.doesNotMatch(
+      log,
+      /国务院|春节|private-notice|https?:\/\/|gov\.cn|example\.com/,
+    );
+  }
+  for (const [change, reason] of [
+    [(x) => x.days.pop(), "missing_dates"],
+    [(x) => (x.days[0].isOffDay = false), "schedule_mismatch"],
+    [(x) => x.days.push(x.days[0]), "schedule_mismatch"],
+    [(x) => (x.days[0].date = "2027-02-29"), "schedule_mismatch"],
+    [(x) => (x.year = 2026), "listing_year_mismatch"],
+    [(x) => (x.papers = ["https://example.com/notice"]), "unverified_source"],
   ]) {
     schedule = listing();
     change(schedule);
-    assert.equal((await load()).status, 502);
+    await verifyFailure(reason);
   }
   assert.ok(!calls.includes("https://example.com/notice"));
   schedule = listing();
-  for (notice of [
-    html.replace("2027", "2026"),
-    html.replace("共9天", "共8天"),
-    html.replace("9月26日", "9月27日"),
-    "",
+  for (const [body, reason] of [
+    [html.replace("2027", "2026"), "notice_year_mismatch"],
+    [html.replace("共9天", "共8天"), "duration_mismatch"],
+    [html.replace("9月26日", "9月27日"), "schedule_mismatch"],
+    [html.replace("9月26日", "9月31日"), "invalid_notice_date"],
+    [html.replace("9月26日", "private-notice"), "unrecognized_notice_date"],
+    ["", "notice_year_mismatch"],
   ]) {
-    assert.equal((await load()).status, 502);
+    notice = body;
+    await verifyFailure(reason);
   }
   missing = true;
   const pending = await load();
   assert.equal(await pending.json(), null);
   assert.equal(pending.headers.get("Cache-Control"), "no-store");
+  assert.equal(errors.length, 0);
 });

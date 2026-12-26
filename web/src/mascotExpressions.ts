@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../shared/logger.ts";
 import type {
   BoopFace,
   BoopFaceAction,
@@ -243,7 +244,8 @@ export function actionsForScene(scene: Scene, rules: ExpressionRules) {
 function parse(saved: string | null) {
   try {
     return saved ? JSON.parse(saved) : null;
-  } catch {
+  } catch (error) {
+    logger.warn({ event: "mascot.expressions_invalid", ...errorFields(error) });
     return null;
   }
 }

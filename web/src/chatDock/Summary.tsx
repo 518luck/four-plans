@@ -1,3 +1,4 @@
+import { errorFields, logger } from "../../../shared/logger.ts";
 import { originalFile } from "../chatFiles/artifacts";
 import {
   createContext,
@@ -39,7 +40,7 @@ import { overviewRun, type OverviewPage } from "../../../shared/chatOverview";
 import type { TraceStream } from "../trajectory/stream";
 import { visibleSummary, type ChatDock } from "./dock";
 import { ChatAttachments } from "../ChatAttachments";
-import { request } from "../api";
+import { ApiError, request } from "../api";
 import { summarize } from "./aggregate";
 export type Overview = {
   sides: import("./SideChat").Sides;
@@ -179,8 +180,11 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
       available(entries);
     }
     fail(false);
-    void Promise.all([paths(), load()]).catch(() => {
-      if (!signal.aborted) fail(true);
+    void Promise.all([paths(), load()]).catch((error) => {
+      if (signal.aborted) return;
+      if (!(error instanceof ApiError))
+        logger.warn({ event: "chat.overview_failed", ...errorFields(error) });
+      fail(true);
     });
     return () => controller.abort();
   }, [sessionId, revision, files, enabled]);

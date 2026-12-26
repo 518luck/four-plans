@@ -33,9 +33,15 @@
 
 前端和 Worker 共用 [logger](../../shared/logger.ts) 导出的 `loglevel` 实例。浏览器日志留在本地控制台，Worker 沿用 [Cloudflare 日志采集](../../cloudflare/wrangler.jsonc)。
 
-[API 异常处理](../../cloudflare/src/http.ts)用 `api.unexpected_error` 记录意外异常。HTTP 请求附带方法和路由模板，[后台聊天](../../cloudflare/src/chatSessions/business.ts)附带 `sessionId` 和 `requestId`。预期的 `HttpError` 沿用原有响应。见[路由测试](../../cloudflare/test/routes.test.mjs)和[后台聊天测试](../../cloudflare/test/chat-runs.test.mjs)。
+[共享异常字段](../../shared/logger.ts)保留异常类型和脚本名、行列号，沿 `cause` 提取源头的 `causeType`、`causeLocation`。仅将已知的网络和 SQLite 错误码写入 `sourceCode`，省略异常原文、完整 URL 和查询参数。见[异常字段测试](../../web/test/logger.test.mjs)。
 
-排查[日记生成](scheduled-tasks.md#多云日记)、[提醒发送](reminders.md#两种发送结果)或[戒烟劝告](../../cloudflare/test/quit-advice.test.mjs)时，先按事件和发生时间查找，再看 `reason`（失败原因）、`upstreamStatus`（上游 HTTP 状态）和 `upstreamCode`（上游业务码）。`errorCode` 是应用错误码。包装底层异常时，[HttpError](../../cloudflare/src/domain.ts) 用 `cause` 保留原异常，日志只提取其类型和可识别的代码位置。
+[浏览器请求](../../web/src/api.ts)用 `client.request_failed` 区分断网、超时、响应读取和聊天流解析失败。主动取消和服务端返回的业务错误不重复记录。[聊天任务](../../web/src/chatRuns.ts)重试后仍失败时，才记录本次提交或快照读取的故障。浏览器存储、文件、音频和资源加载失败保留原有提示或降级路径，日志不包含存储键值、文件名或正文。见[浏览器异常测试](../../web/test/client-errors.test.mjs)。
+
+[API 异常处理](../../cloudflare/src/http.ts)在返回错误时记录一次失败。意外异常使用 `api.unexpected_error`。5xx 和带有上游状态、具体原因或底层异常的 `HttpError` 使用 `api.request_failed`，其中[戒烟劝告](../../cloudflare/src/routes/quit.ts)沿用 `quit.advice_failed`。HTTP 请求附带方法和路由模板，[后台聊天](../../cloudflare/src/chatSessions/business.ts)附带 `sessionId` 和 `requestId`。普通输入校验、未登录和主动取消保持静默。见[路由测试](../../cloudflare/test/routes.test.mjs)和[后台聊天测试](../../cloudflare/test/chat-runs.test.mjs)。
+
+排查[日记生成](scheduled-tasks.md#多云日记)、[提醒发送](reminders.md#两种发送结果)、[语音合成](../../cloudflare/test/speech.test.mjs)或[戒烟救急](../../cloudflare/test/quit-advice.test.mjs)时，先按事件和时间查找。`status` 和 `errorCode` 表示应用响应，`upstreamStatus` 和 `upstreamCode` 表示上游 HTTP 状态和数字业务码，`reason` 表示具体原因。业务层通过 [HttpError](../../cloudflare/src/domain.ts) 的 `cause` 保留原异常，内外错误码不同时用 `causeCode` 保留内层码。日志只提取可识别的类型、代码位置和受控的底层错误码。
+
+排查[每日语录](../../cloudflare/src/routes/quotes.ts)时，结合 `reason` 和 `upstreamStatus` 区分内容缺失与上游 HTTP 失败。[主动关心](../../cloudflare/test/mascot-actions.test.mjs)返回 `silent` 时保持静默，无法解析或结构错误时记录 `mascot.care_decision_failed`。
 
 ## 按需加载
 
