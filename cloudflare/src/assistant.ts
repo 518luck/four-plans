@@ -148,6 +148,8 @@ type ChatSettings = MascotChatSettings & { agentReasoningEffort?: string };
 function parseMascotSettings(value: string): ChatSettings {
   const settings = JSON.parse(value);
   delete settings.persona;
+  delete settings.carePlans;
+  delete settings.careRecurring;
   return {
     ...settings,
     personality: isPersonality(settings.personality)
@@ -186,8 +188,6 @@ export async function saveMascotSettings(
     "personalDiaryAccess",
     "careEnabled",
     "careDiary",
-    "carePlans",
-    "careRecurring",
     "carePersonalDiary",
   ] as const) {
     if (body[field] !== undefined) changes[field] = boolean(body[field]);
@@ -277,6 +277,8 @@ export async function saveMascotSettings(
   // Replace submitted maps so removed overrides don't survive JSON Merge Patch.
   const clear = {
     persona: null,
+    carePlans: null,
+    careRecurring: null,
     ...(changes.personalityOverrides && { personalityOverrides: null }),
     ...(changes.featureModels && { featureModels: null }),
   };

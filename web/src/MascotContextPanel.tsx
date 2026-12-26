@@ -76,7 +76,12 @@ function SkillSummary({ onUnauthorized }: { onUnauthorized: () => void }) {
   );
 }
 
-function RuntimePreview({ enabledTools }: { enabledTools?: number }) {
+type ToolCatalog = ReturnType<typeof useToolCatalog>;
+
+function RuntimePreview({ catalog }: { catalog: ToolCatalog }) {
+  const enabledTools = catalog.items?.filter(
+    (t) => t.mode === "on_demand",
+  ).length;
   const now = new Date();
   return (
     <>
@@ -87,6 +92,14 @@ function RuntimePreview({ enabledTools }: { enabledTools?: number }) {
       <p>
         结合上下文提问时，系统会附上当前页面名称和北京时间。页面正文不随这项信息发送。
       </p>
+      {catalog.loadError && (
+        <div role="alert">
+          {catalog.loadError}{" "}
+          <Button variant="outline" size="sm" onClick={catalog.retry}>
+            重试
+          </Button>
+        </div>
+      )}
       {enabledTools !== undefined && (
         <p>
           已开启 {enabledTools}{" "}
@@ -107,7 +120,7 @@ export default function MascotContextPanel({
 }: {
   visible: boolean;
   config: MascotSettingsState;
-  catalog: ReturnType<typeof useToolCatalog>;
+  catalog: ToolCatalog;
   search: string;
   onTabChange: (tab: "skills" | "tools") => void;
   onUnauthorized: () => void;
@@ -126,34 +139,12 @@ export default function MascotContextPanel({
       <PageLoading>正在读取感知范围…</PageLoading>
     );
 
-  const planAccess = catalog.items?.some(
-    (tool) => tool.name === "read_plans" && tool.mode === "on_demand",
-  );
-  const planHint = planAccess
-    ? ""
-    : catalog.items
-      ? "需先在「工具」中开启「查看近期计划」。"
-      : "正在读取计划权限…";
   const sources = [
     {
       field: "careDiary",
       label: "多云日记",
       description: "近 7 天的正文或自动便签，最多 3 篇。",
       checked: settings.careDiary !== false,
-    },
-    {
-      field: "carePlans",
-      label: "普通计划",
-      description: "近 60 天开始的未完成计划标题和截止日，最多 6 项。",
-      hint: planHint,
-      checked: !!settings.carePlans,
-    },
-    {
-      field: "careRecurring",
-      label: "持久计划",
-      description: "进行中的目标和近 7 天打卡进度，最多 6 项。",
-      hint: planHint,
-      checked: !!settings.careRecurring,
     },
     {
       field: "carePersonalDiary",
@@ -213,14 +204,6 @@ export default function MascotContextPanel({
               <p>
                 登录问候和主动关心时，多云会把允许参考的记录发给所选模型。开关自动保存。
               </p>
-              {catalog.loadError && (
-                <div role="alert">
-                  {catalog.loadError}{" "}
-                  <Button variant="outline" size="sm" onClick={catalog.retry}>
-                    重试
-                  </Button>
-                </div>
-              )}
               {filtered.map((source) => {
                 const { field, label, description, checked } = source;
                 const hint = "hint" in source && source.hint;
@@ -275,14 +258,7 @@ export default function MascotContextPanel({
                       {id === "skills" && (
                         <SkillSummary onUnauthorized={onUnauthorized} />
                       )}
-                      {id === "runtime" && (
-                        <RuntimePreview
-                          enabledTools={
-                            catalog.items?.filter((t) => t.mode === "on_demand")
-                              .length
-                          }
-                        />
-                      )}
+                      {id === "runtime" && <RuntimePreview catalog={catalog} />}
                       {id !== "docs" && (
                         <Button
                           className="justify-self-start"

@@ -594,18 +594,7 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
   const { default: Context } = await vite.ssrLoadModule(
     "/src/MascotContextPanel.tsx",
   );
-  const catalog = {
-    items: [
-      ...items,
-      {
-        name: "read_plans",
-        label: "查看近期计划",
-        mode: "off",
-        group: "system",
-        description: "",
-      },
-    ],
-  };
+  const catalog = { items };
   const config = {
     settings: {
       personality: "easygoing",
@@ -640,14 +629,14 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
   const list = page.querySelector('[aria-label="感知范围设置"]');
   assert.deepEqual(titles(list, "h2"), ["记录来源", "全局配置"]);
   checkGroups(list, groups);
-  assert.equal(page.querySelectorAll('[role="switch"]').length, 4);
+  assert.deepEqual(titles(list, "label"), ["多云日记", "我的日记"]);
+  assert.equal(page.querySelectorAll('[role="switch"]').length, 2);
   assert.equal(page.querySelector('[aria-label="允许主动关心"]'), null);
   assert.equal(page.querySelectorAll("table").length, 0);
   assert.doesNotMatch(page.toString(), /Rule|关键词匹配|创建计划|计划改期草案/);
   assert.equal(page.querySelector("textarea"), null);
   assert.equal(page.querySelector("#careDiary").hasAttribute("checked"), true);
-  for (const name of ["carePlans", "careRecurring", "carePersonalDiary"])
-    assert.ok(page.querySelector("#" + name).hasAttribute("disabled"));
+  assert.ok(page.querySelector("#carePersonalDiary").hasAttribute("disabled"));
   const personal = render("我的日记", { personalDiaryAccess: true });
   assert.deepEqual(titles(personal, "h2"), ["记录来源"]);
   assert.equal(personal.querySelectorAll('[role="switch"]').length, 1);
@@ -655,7 +644,6 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
     personal.querySelector("#carePersonalDiary").hasAttribute("disabled"),
     false,
   );
-  assert.match(render("普通计划").toString(), /需先在「工具」中开启/);
   for (const [search, expected] of [
     ["全局配置", groups],
     ["产品文档", [groups[0]]],
@@ -669,14 +657,14 @@ test("感知范围包含记录来源和全局配置，长期记忆和主动关�
     checkGroups(result, expected);
     assert.doesNotMatch(result.toString(), /没有匹配的结果/);
   }
-  for (const search of ["旅行", "海边", "Rule"]) {
+  for (const search of ["普通计划", "持久计划", "旅行", "海边", "Rule"]) {
     const empty = render(search);
     assert.deepEqual(titles(empty, "h2"), []);
     assert.equal(empty.toString().match(/没有匹配的结果/g)?.length, 1);
   }
   const cleared = render("");
   assert.deepEqual(titles(cleared, "h2"), ["记录来源", "全局配置"]);
-  assert.equal(cleared.querySelectorAll('[role="switch"]').length, 4);
+  assert.equal(cleared.querySelectorAll('[role="switch"]').length, 2);
   checkGroups(cleared, groups);
   function renderExtensions(search = "", toolCatalog = catalog) {
     return parseHTML(

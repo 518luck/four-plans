@@ -33,8 +33,6 @@ assistantRoutes.put("/settings", async (c) => {
       "mascotMemory",
       "careEnabled",
       "careDiary",
-      "carePlans",
-      "careRecurring",
       "carePersonalDiary",
       "careIntervalDays",
       "careTopics",

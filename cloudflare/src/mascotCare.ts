@@ -1,50 +1,11 @@
-import type { MascotChatSettings, Task } from "../../shared/contracts";
-import { addDays, beijingDate, taskDeadline } from "../../shared/planDates.mjs";
+import type { MascotChatSettings } from "../../shared/contracts";
+import { addDays, beijingDate } from "../../shared/planDates.mjs";
 import { errorFields, logger } from "../../shared/logger";
 import { hash } from "./auth";
-import { listChatTools } from "./chatTools";
 import { trimmedDiaryContent } from "./diaryNotes";
-import { loadRecurringSchedule } from "./recurringTasks";
 
 type DB = Pick<D1Database, "prepare">;
 type CareHistory = { last?: string; topics?: Record<string, string> };
-
-async function recentPlans(db: DB, today: string) {
-  const { results } = await db
-    .prepare(
-      `SELECT title, scheduled_date AS date, bucket, deadline FROM tasks
-     WHERE user_id=1 AND done=0 AND deleted_at IS NULL AND shelved_at IS NULL
-       AND recurring_id='' AND scheduled_date BETWEEN ? AND ?
-     ORDER BY scheduled_date DESC, importance DESC, id LIMIT 6`,
-    )
-    .bind(addDays(today, -59), today)
-    .all<Pick<Task, "title" | "date" | "bucket" | "deadline">>();
-  return results.map((task) => ({
-    未完成计划: task.title,
-    截止日: taskDeadline(task),
-  }));
-}
-
-async function recentCheckIns(db: DB, now: Date) {
-  const { date } = await loadRecurringSchedule(db, now);
-  const { results } = await db
-    .prepare(
-      `SELECT p.title, COUNT(*) AS total, SUM(t.done) AS done
-     FROM recurring_plans p JOIN recurring_occurrences o ON o.plan_id=p.id
-     JOIN tasks t ON t.id=o.task_id AND t.deleted_at IS NULL AND t.shelved_at IS NULL
-     WHERE p.user_id=1 AND p.status='active' AND ?1 BETWEEN p.start_date AND p.end_date
-       AND o.scheduled_date BETWEEN max(p.start_date, ?2) AND ?1
-     GROUP BY p.id ORDER BY p.id LIMIT 6`,
-    )
-    .bind(date, addDays(date, -6))
-    .all<{ title: string; total: number; done: number }>();
-  return results.map(({ title, total, done }) => ({
-    持久计划: title,
-    截至打卡日: date,
-    近七天打卡任务: total,
-    已完成: done,
-  }));
-}
 
 async function recentPersonalDiary(db: DB, today: string) {
   const { results } = await db
@@ -74,15 +35,8 @@ export async function prepareCare(
   const history: CareHistory = JSON.parse(value ?? "{}");
   if (history.last && history.last > cutoff) return;
 
-  const plans =
-    (settings.carePlans || settings.careRecurring) &&
-    (await listChatTools(db)).some(
-      (tool) => tool.name === "read_plans" && tool.mode === "on_demand",
-    );
   const records = [
     ...(settings.mascotMemory ? [{ 长期记忆: settings.mascotMemory }] : []),
-    ...(plans && settings.carePlans ? await recentPlans(db, today) : []),
-    ...(plans && settings.careRecurring ? await recentCheckIns(db, now) : []),
     ...(settings.personalDiaryAccess && settings.carePersonalDiary
       ? await recentPersonalDiary(db, today)
       : []),

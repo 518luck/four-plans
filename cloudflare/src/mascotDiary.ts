@@ -42,9 +42,19 @@ export async function diaryExtension(db: DB, now: Date, memory?: string) {
     : {};
 }
 
-async function loadDiaryDays(db: DB, first: string, last: string) {
+async function loadDiaryDays(
+  db: DB,
+  first: string,
+  last: string,
+  { includeTasks = true } = {},
+) {
   const start = new Date(`${first}T00:00:00+08:00`).toISOString();
   const end = new Date(`${addDays(last, 1)}T00:00:00+08:00`).toISOString();
+  const completedTasks = `SELECT date(completed_at, '+8 hours') AS day, 'task' AS kind, title, completed_at AS happened_at
+         FROM tasks
+        WHERE user_id = 1 AND done = 1 AND deleted_at IS NULL
+          AND completion_date_estimated = 0 AND completed_at >= ?1 AND completed_at < ?2
+       UNION ALL`;
   const [notes, drafts, events] = await Promise.all([
     db
       .prepare(
@@ -60,12 +70,8 @@ async function loadDiaryDays(db: DB, first: string, last: string) {
       .all<{ date: string; content: string; quiet: number }>(),
     db
       .prepare(
-        `SELECT date(completed_at, '+8 hours') AS day, 'task' AS kind, title, completed_at AS happened_at
-         FROM tasks
-        WHERE user_id = 1 AND done = 1 AND deleted_at IS NULL
-          AND completion_date_estimated = 0 AND completed_at >= ?1 AND completed_at < ?2
-       UNION ALL
-       SELECT date(message.created_at, '+8 hours') AS day, 'chat', session.title, MIN(message.created_at)
+        `${includeTasks ? completedTasks : ""}
+       SELECT date(message.created_at, '+8 hours') AS day, 'chat' AS kind, session.title, MIN(message.created_at) AS happened_at
          FROM ai_chat_messages AS message
          JOIN ai_chat_sessions AS session ON session.id = message.session_id
         WHERE session.user_id = 1 AND session.space = 'mascot' AND message.role = 'user'
@@ -112,7 +118,9 @@ async function loadDiaryDays(db: DB, first: string, last: string) {
 }
 
 export async function loadWelcomeDiary(db: DB, today: string) {
-  const days = await loadDiaryDays(db, addDays(today, -6), today);
+  const days = await loadDiaryDays(db, addDays(today, -6), today, {
+    includeTasks: false,
+  });
   return [...days]
     .filter(
       ([, { note, generated }]) =>

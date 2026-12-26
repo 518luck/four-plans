@@ -100,7 +100,7 @@ test("长期记忆只提供给多云，修改和清空后按最新内容读取",
   const { json, send, requests, talk } = await setup(t);
   for (const patch of [
     { mascotMemory: "云".repeat(1001) },
-    { carePlans: 1 },
+    { careDiary: 1 },
     { careEnabled: "true" },
     { careIntervalDays: 2 },
     { careTopics: "运动" },
@@ -189,46 +189,16 @@ test("个人日记主动分享独立授权，限量、可撤销，不写入记�
   );
 });
 
-test("普通计划需双开关，向模型提供真实截止日，签名关心可接续改期", async (t) => {
+test("用户接续已签名的关心时可以按需查计划和改期", async (t) => {
   const { f, talk, json, send, calls, requests, respond, context } =
     await setup(t);
-  for (const [title, patch] of [
-    ["完成", "done=1"],
-    ["删除", "deleted_at='a'"],
-    ["搁置", "shelved_at='2026-10-10T00:00:00Z'"],
-    ["持久", "recurring_id='r'"],
-    ["延期", "deadline='2026-10-16'"],
-  ]) {
-    const task = await f.create("three", "2026-10-01", title, 5);
-    await f.db
-      .prepare("UPDATE tasks SET " + patch + " WHERE id=?")
-      .bind(task.id)
-      .run();
-  }
-  await f.create("today", "2026-10-11", "只过期两天", 5);
   const plan = await f.create("week", "2026-10-04", "整理资料");
-  await json("PUT", settings, { careEnabled: true });
-  respond({ kind: "silent" });
-  await talk();
-  assert.deepEqual(context().近期记录, []);
-  await json("PUT", settings, { carePlans: true });
-  await json("PATCH", "/api/chat/tools", { name: "read_plans", mode: "off" });
-  respond({ kind: "silent" });
-  await talk();
-  assert.deepEqual(context().近期记录, []);
-  await json("PATCH", "/api/chat/tools", {
-    name: "read_plans",
-    mode: "on_demand",
-  });
-  respond({ kind: "care", topic: "资料", text: "要不要给整理资料留点时间？" });
+  await json("PUT", settings, { careEnabled: true, mascotMemory: "准备考试" });
+  respond({ kind: "care", topic: "考试", text: "复习还顺利吗？" });
   const opening = await talk();
   assert.equal(opening.care, true);
-  assert.equal(opening.text, "要不要给整理资料留点时间？");
-  assert.deepEqual(context().近期记录, [
-    { 未完成计划: "只过期两天", 截止日: "2026-10-11" },
-    { 未完成计划: "整理资料", 截止日: "2026-10-10" },
-    { 未完成计划: "延期", 截止日: "2026-10-16" },
-  ]);
+  assert.equal(opening.text, "复习还顺利吗？");
+  assert.deepEqual(context().近期记录, [{ 长期记忆: "准备考试" }]);
   calls.push(
     { name: "read_history", args: { source: "plans", keyword: "整理资料" } },
     {
@@ -236,7 +206,7 @@ test("普通计划需双开关，向模型提供真实截止日，签名关心�
       args: { moves: [{ id: plan.id, date: "2026-10-14" }] },
     },
   );
-  const draft = await send("改到明天吧", {
+  const draft = await send("帮我把整理资料改到明天吧", {
     opening,
     requestId: "d".repeat(32),
   });
@@ -554,40 +524,39 @@ test("关闭多云日记后登录问候和定时搭话均不带日记，无依�
   assert.deepEqual(context().多云日记, []);
 });
 
-test("持久计划单独授权，按打卡换日时间提供实际记录，关闭计划工具后暂停", async (t) => {
-  const { f, json, talk, context, respond } = await setup(t);
-  const plan = await json(
+test("即使旧设置允许读取两类计划，登录问候和定时关心也不附带计划或打卡", async (t) => {
+  const { f, json, talk, context, respond, requests } = await setup(t);
+  await f.create("today", "2026-10-13", "提交预算表");
+  await json(
     "POST",
     "/api/recurring",
-    { title: "阅读", start: "2026-10-13", end: "2026-10-22" },
+    { title: "每日练琴", start: "2026-10-13", end: "2026-10-22" },
     201,
   );
-  await json("PUT", settings, { careEnabled: true, careRecurring: true });
-  await f.now("2026-10-15T23:59:59Z");
-  await f.board("2026-10-16");
-  respond({ kind: "silent" });
-  await talk();
-  assert.equal(context().近期记录[0].截至打卡日, "2026-10-15");
-  await f.now("2026-10-16T00:00:00Z");
-  await f.board("2026-10-16");
+  await json("PATCH", "/api/chat/tools", {
+    name: "read_plans",
+    mode: "on_demand",
+  });
+  const current = await json("PUT", settings, { careEnabled: true });
+  const removed = { carePlans: true, careRecurring: true };
   await f.db
-    .prepare(
-      "UPDATE tasks SET done=1 WHERE recurring_id=? AND scheduled_date='2026-10-16'",
-    )
-    .bind(plan.id)
+    .prepare("UPDATE settings SET value=? WHERE key='mascot_chat_settings'")
+    .bind(JSON.stringify({ ...current, ...removed }))
     .run();
-  respond({ kind: "silent" });
-  await talk();
-  assert.deepEqual(context().近期记录, [
-    {
-      持久计划: "阅读",
-      截至打卡日: "2026-10-16",
-      近七天打卡任务: 4,
-      已完成: 1,
-    },
-  ]);
-  await json("PATCH", "/api/chat/tools", { name: "read_plans", mode: "off" });
-  respond({ kind: "silent" });
-  await talk();
-  assert.deepEqual(context().近期记录, []);
+
+  for (const scene of ["welcome", "timed"]) {
+    respond({ kind: "silent" });
+    await talk(scene);
+    assert.deepEqual(context().近期记录, []);
+    assert.doesNotMatch(JSON.stringify(requests.at(-1)), /提交预算表|每日练琴/);
+  }
+  assert.deepEqual(await json("GET", settings), current);
+  for (const key of Object.keys(removed))
+    await json("PUT", settings, { [key]: true }, 400);
+  const saved = await json("PUT", settings, { careDiary: false });
+  assert.deepEqual(saved, { ...current, careDiary: false });
+  const stored = await f.db
+    .prepare("SELECT value FROM settings WHERE key='mascot_chat_settings'")
+    .first("value");
+  assert.deepEqual(JSON.parse(stored), saved);
 });

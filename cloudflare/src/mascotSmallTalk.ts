@@ -170,9 +170,7 @@ export async function generateSmallTalk(
     privateInputs: [
       ...recentLines,
       ...diary.map((entry) => entry.content),
-      ...(care?.records.flatMap((entry) =>
-        Object.values(entry).filter((v): v is string => typeof v === "string"),
-      ) ?? []),
+      ...(care?.records.flatMap((entry) => Object.values(entry)) ?? []),
     ],
     maxOutputTokens: spec?.maxOutputTokens,
     reasoningEffort: getReasoningOptions(provider.protocol, binding.model)

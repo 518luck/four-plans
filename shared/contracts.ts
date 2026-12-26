@@ -349,8 +349,6 @@ export interface MascotChatSettings {
   mascotMemory?: string;
   careEnabled?: boolean;
   careDiary?: boolean;
-  carePlans?: boolean;
-  careRecurring?: boolean;
   carePersonalDiary?: boolean;
   careIntervalDays?: 1 | 3 | 7;
   careTopics?: string[];
