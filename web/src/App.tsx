@@ -780,14 +780,7 @@ export default function App() {
         if (active) setDailyQuote(q);
       })
       .catch(() => {
-        if (active)
-          setDailyQuote({
-            date: anchor,
-            text: "每天向前一点，也是一种坚持。",
-            author: "",
-            source: "内置文案",
-            fallback: true,
-          });
+        if (active) setDailyQuote(null);
       });
     return () => {
       active = false;
@@ -816,7 +809,12 @@ export default function App() {
       if (error instanceof ApiError && error.status === 401) {
         handleSessionExpired();
       } else {
-        notify("暂时无法刷新语录，请稍后重试", true);
+        notify(
+          error instanceof ApiError
+            ? error.message
+            : "暂时无法刷新语录，请稍后重试",
+          true,
+        );
       }
     } finally {
       setRefreshingQuote(false);
@@ -1763,19 +1761,15 @@ export default function App() {
                               aria-hidden="true"
                             />
                           </Button>
-                          {!dailyQuote.fallback && (
-                            <a
-                              className="quote-credit"
-                              href="https://api.vsaa.cn/detail/19"
-                              target="_blank"
-                              rel="noreferrer"
-                            >
-                              {dailyQuote.author
-                                ? `${dailyQuote.author} · `
-                                : ""}
-                              万象语录
-                            </a>
-                          )}
+                          <a
+                            className="quote-credit"
+                            href="https://api.vsaa.cn/detail/19"
+                            target="_blank"
+                            rel="noreferrer"
+                          >
+                            {dailyQuote.author ? `${dailyQuote.author} · ` : ""}
+                            万象语录
+                          </a>
                         </span>
                       </p>
                     )}

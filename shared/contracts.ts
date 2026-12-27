@@ -163,7 +163,6 @@ export interface DailyQuote {
   text: string;
   author: string;
   source: string;
-  fallback: boolean;
 }
 export type QuitEventKind = "craving" | "relapse";
 export interface QuitProfile {
@@ -424,13 +423,13 @@ export interface MascotDiarySettings {
 
 export interface MascotDiarySchedule extends MascotDiarySettings {
   date: string;
-  state: "idle" | "ai" | "fallback" | "saved";
+  state: "idle" | "running" | "failed" | "ai" | "saved";
 }
 
 export interface MascotDiaryEntry {
   date: string;
   content: string;
-  source: Exclude<MascotDiarySchedule["state"], "idle">;
+  source: "ai" | "saved";
 }
 
 export type ScheduleRule =

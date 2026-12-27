@@ -89,12 +89,15 @@ function listRows(
   const { diary } = data;
   const next = diaryNextRun(diary);
   const state = !diary.enabled ? "paused" : next ? "active" : "completed";
+  const lastStatus =
+    diary.state === "running" || diary.state === "failed" ? diary.state : null;
   const rows = data.tasks.map((task) => ({
     id: task.id,
     name: task.name,
     model: modelLabel(task),
     prompt: task.prompt,
     state: task.state,
+    lastStatus: task.lastStatus,
     icon: icons[task.schedule.repeat],
     next: task.nextRunAt,
     nextLabel: nextRunLabel(task),
@@ -107,13 +110,10 @@ function listRows(
     model: modelLabel(diary),
     prompt: diary.prompt ?? diaryDescription,
     state,
+    lastStatus,
     icon: NotebookPen,
     next,
-    nextLabel: !next
-      ? states[state]
-      : Date.parse(next) <= Date.now()
-        ? "即将运行"
-        : formatRunTime(next),
+    nextLabel: nextRunLabel({ state, lastStatus, nextRunAt: next }),
     repeat: repeatLabel(diarySchedule(diary)),
     task: undefined,
   });
@@ -165,11 +165,12 @@ export default function ScheduledTasksPanel({
     action: "run" | "toggle" | "delete";
   }>();
   const details = useRef<HTMLElement>(null);
+  const refreshing = useRef(false);
   const rows =
     visible && data ? listRows(data, mascotName, config.settings) : [];
   const selected = rows.find((item) => item.id === selectedId);
   const task = selected?.task;
-  const busy = Boolean(pending || task?.lastStatus === "running");
+  const busy = Boolean(pending || selected?.lastStatus === "running");
   const matches = rows.filter(
     (row) =>
       (filter === "all" || row.state === filter) &&
@@ -184,6 +185,7 @@ export default function ScheduledTasksPanel({
     if (!visible || pending) return;
     const controller = new AbortController();
     const { signal } = controller;
+    refreshing.current = true;
     void request<ScheduledTaskList>(endpoint, { signal })
       .then((result) => {
         if (!signal.aborted) {
@@ -195,16 +197,21 @@ export default function ScheduledTasksPanel({
         if (signal.aborted) return;
         if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
         else setLoadError(cause.message);
+      })
+      .finally(() => {
+        if (!signal.aborted) refreshing.current = false;
       });
     return () => controller.abort();
   }, [visible, revision, navigation.revision, pending, onUnauthorized]);
 
   useEffect(() => {
     if (!visible || pending || !data) return;
-    const running = data.tasks.some((item) => item.lastStatus === "running");
+    const running =
+      data.diary.state === "running" ||
+      data.tasks.some((item) => item.lastStatus === "running");
     const timer = window.setInterval(
       () => {
-        if (!document.hidden) refresh();
+        if (!document.hidden && !refreshing.current) refresh();
       },
       running ? 3000 : 30_000,
     );
@@ -282,7 +289,9 @@ export default function ScheduledTasksPanel({
           updateDiary(diary);
           if (
             diary.state === "saved" ||
-            (diary.date === item.date && item.state !== "idle")
+            (diary.date === item.date &&
+              item.state === "ai" &&
+              diary.state === "ai")
           ) {
             toast.add({
               id: "mascot-diary-already-written",
@@ -425,7 +434,7 @@ export default function ScheduledTasksPanel({
                     id: key,
                     icon: Icon,
                     name,
-                    task: chat,
+                    lastStatus,
                     nextLabel,
                     repeat,
                   }) => (
@@ -437,7 +446,7 @@ export default function ScheduledTasksPanel({
                         onClick={() => onSelect(key)}
                       >
                         <span className="schedule-name">
-                          {chat?.lastStatus === "running" ? (
+                          {lastStatus === "running" ? (
                             <Spinner />
                           ) : (
                             <Icon aria-hidden="true" />
@@ -446,9 +455,7 @@ export default function ScheduledTasksPanel({
                             {name}
                           </span>
                           <ChatCatalogKind kind="Scheduler" />
-                          {chat?.lastStatus === "failed" && (
-                            <small>上次失败</small>
-                          )}
+                          {lastStatus === "failed" && <small>上次失败</small>}
                         </span>
                         <span>{nextLabel}</span>
                         <span className="truncate" title={repeat}>
@@ -486,7 +493,9 @@ export default function ScheduledTasksPanel({
             <div>
               <h2 title={selected.name}>{selected.name}</h2>
               <p className="schedule-meta">
-                {states[selected.state]}
+                {selected.lastStatus === "running"
+                  ? "运行中"
+                  : states[selected.state]}
                 {selected.next && (
                   <>
                     {" "}
@@ -601,9 +610,11 @@ export default function ScheduledTasksPanel({
                   onUnauthorized={onUnauthorized}
                 />
               </>
-            ) : pending?.id === selected.id &&
-              pending.action === "run" &&
-              data.diary.state === "idle" ? (
+            ) : data.diary.state === "running" ||
+              (pending?.id === selected.id &&
+                pending.action === "run" &&
+                (data.diary.state === "idle" ||
+                  data.diary.state === "failed")) ? (
               <p className="ai-chat-wait" role="status">
                 <Spinner /> 正在写日记…
               </p>

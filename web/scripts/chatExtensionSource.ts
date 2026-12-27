@@ -223,7 +223,7 @@ export const chatExtensionSource = {
   boardQuote: [
     boardTools(/if \(name === "show_plan_board" \|\|/, /^    }$/),
     app(/^  async function refreshQuote/, /^  }$/),
-    sourceFile("routes/quotes.ts")(/const fallbackIndex =/, /const written =/),
+    sourceFile("routes/quotes.ts")(/let quoteText:/, /const written =/),
   ],
   quitProgress: [
     sourceFile("quitSummary.ts")(/const \[profileRow,/, /^  \]\);/),

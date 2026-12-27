@@ -252,6 +252,67 @@ test("资源用量读取失败可重试，刷新时会话失效通知应用退�
   assert.equal(onUnauthorized.mock.callCount(), 1);
 });
 
+async function openDiaryTask(t, readState) {
+  const render = await mount(t, "/src/ScheduledTasksPanel.tsx");
+  const date = "2026-12-12";
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  t.mock.method(globalThis, "fetch", async (url, { signal }) => {
+    if (url.endsWith("/entries")) return Response.json([]);
+    return Response.json({
+      tasks: [],
+      diary: {
+        date,
+        enabled: true,
+        time: "22:00",
+        rule: { repeat: "once", date },
+        state: await readState(signal),
+      },
+    });
+  });
+  await render({
+    visible: true,
+    search: "",
+    config: {},
+    mascotName: "多云",
+    navigation: { selectedId: "mascot-diary", revision: 0 },
+  });
+  return () => act(async () => t.mock.timers.tick(3000));
+}
+
+test("多云日记运行中显示进度并禁用任务操作，失败后恢复操作并标记失败", async (t) => {
+  let state = "running";
+  const poll = await openDiaryTask(t, () => state);
+  const list = () =>
+    document.querySelector('[aria-label="定时任务列表"]').textContent;
+  const disabled = (label) =>
+    document.querySelector(`[aria-label="${label}"]`).disabled;
+  assert.match(list(), /运行中/);
+  assert.doesNotMatch(document.body.textContent, /已结束/);
+  assert.equal(disabled("更多任务操作"), true);
+  assert.equal(disabled("编辑任务"), true);
+
+  state = "failed";
+  await poll();
+  assert.match(list(), /上次失败/);
+  assert.match(document.body.textContent, /日记生成失败/);
+  assert.equal(disabled("更多任务操作"), false);
+  assert.equal(disabled("编辑任务"), false);
+});
+
+test("多云日记轮询等待上一轮慢请求完成", async (t) => {
+  const slow = Promise.withResolvers();
+  const read = t.mock.fn(() => slow.promise);
+  read.mock.mockImplementationOnce(() => "running");
+  const poll = await openDiaryTask(t, read);
+  await poll();
+  const [signal] = read.mock.calls[1].arguments;
+  await poll();
+  assert.equal(signal.aborted, false);
+  assert.equal(read.mock.callCount(), 2);
+  await act(async () => slow.resolve("failed"));
+  assert.match(document.body.textContent, /日记生成失败/);
+});
+
 test("定时聊天和多云日记只在提交时提醒缺少模型，保留表单且不写入", async (t) => {
   const render = await mount(t, "/src/ScheduledTaskEditor.tsx");
   const { toast } = await vite.ssrLoadModule("/src/components/ui/toast.tsx");

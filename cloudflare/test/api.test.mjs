@@ -547,7 +547,7 @@ test("legacy paused and stopped recurring plans stay ended when edited", async (
   }
 });
 
-test("historic leap-year statistics, resource truth and cached quote fallback", async (t) => {
+test("historic leap-year statistics, resource truth and no fabricated quote on upstream failure", async (t) => {
   const f = await fixture(t);
   await f.setup();
   const task = await f.create("today", "2024-02-29", "历史任务");
@@ -575,10 +575,8 @@ test("historic leap-year statistics, resource truth and cached quote fallback", 
   assert.equal(resources.cloudflareConnected, true);
   assert.equal(resources.memory.usedBytes, null);
   assert.ok(resources.storage.usedBytes > 0);
-  const q = await (await f.send("GET", "/api/quote")).json();
-  assert.equal(q.fallback, true);
-  assert.ok(q.text);
-  assert.deepEqual(await (await f.send("GET", "/api/quote")).json(), q);
+  assert.equal((await f.send("GET", "/api/quote")).status, 502);
+  assert.equal(await f.db.prepare("SELECT 1 FROM daily_quotes").first(), null);
   const exported = await (await f.send("GET", "/api/export")).json();
   assert.equal(exported.formatVersion, 2);
   assert.equal(exported.tasks.length, 2);
@@ -597,8 +595,9 @@ test("historic leap-year statistics, resource truth and cached quote fallback", 
 
 test("refreshing the daily quote updates the cache and skips identical quotes", async (t) => {
   const first = "认真做好今天的事。";
-  const second = "慢慢走，也会到达。";
-  const texts = [first, second, second];
+  const second = "慢慢走， 也会到达。";
+  const texts = [first, second, second, "  慢慢走，\n  也会到达。"];
+  const author = "名".repeat(59) + "🌱著";
   let fetches = 0;
   const f = await fixture(t, {
     bindings: {
@@ -609,7 +608,10 @@ test("refreshing the daily quote updates the cache and skips identical quotes", 
     outboundService: () => {
       const text = texts[fetches++];
       return text
-        ? Response.json({ text: [text], author: ["语录作者"] })
+        ? Response.json({
+            text: [text],
+            author: [fetches === 2 ? author : "语录作者"],
+          })
         : new Response(null, { status: 503 });
     },
   });
@@ -624,19 +626,26 @@ test("refreshing the daily quote updates the cache and skips identical quotes", 
     assert.equal(response.status, 200);
     return response.json();
   };
+  await f.db
+    .prepare(
+      "INSERT INTO daily_quotes VALUES ('2026-10-13','旧内置语录','','内置文案',1)",
+    )
+    .run();
   assert.equal((await read()).text, first);
   const refreshed = await refresh(first);
   assert.equal(refreshed.text, second);
-  assert.equal(refreshed.author, "语录作者");
   assert.deepEqual(await read(), refreshed);
   assert.equal(fetches, 2);
-  const fallback = await refresh(second);
-  assert.notEqual(fallback.text, second);
-  assert.equal(fallback.fallback, true);
-  assert.equal(fallback.author, "");
-  const nextFallback = await refresh(fallback.text);
-  assert.notEqual(nextFallback.text, fallback.text);
-  assert.deepEqual(await read(), nextFallback);
+  for (const status of [409, 409, 502]) {
+    const response = await f.send("POST", "/api/quote", { text: second });
+    assert.equal(response.status, status);
+    assert.equal(
+      (await response.json()).code,
+      status === 409 ? "quote_unchanged" : "quote_unavailable",
+    );
+    assert.deepEqual(await read(), refreshed);
+  }
+  assert.equal(refreshed.author, author);
 });
 
 test("reminder settings and task reminder flow", async (t) => {

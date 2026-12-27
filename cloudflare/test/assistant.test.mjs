@@ -536,6 +536,9 @@ test("登录问候只参考近七天可见的多云正文和便签，草稿预�
   }, 201);
   const task = await f.create("today", "2026-10-13", "活动预览不进入问候");
   await json(f, "PATCH", "/api/tasks/" + task.id, { version: task.version, done: true });
+  await f.db.prepare(
+    "INSERT INTO mascot_diary_drafts(date, content, quiet, source) VALUES ('2026-10-12', '备用问候不进入问候', 0, 'fallback')",
+  ).run();
   await save("2026-10-06", "七天前");
   const first = await welcome();
   assert.equal(first.text, "生成的第 1 句问候");

@@ -286,6 +286,18 @@ test("提醒按提前量校验并跟随新日期，跨日后确认失效", async
 
 test("视图操作只交给当前客户端，换日时间确认后保存，过时的草案不能覆盖手动修改", async (t) => {
   const { f, send, decide, json, outputs } = await setup(t);
+  await f.db
+    .prepare(
+      "INSERT INTO daily_quotes VALUES ('2026-10-13','旧内置语录','','内置文案',1)",
+    )
+    .run();
+  await send([read({ quoteOnly: true })]);
+  assert.equal(JSON.parse(outputs()[0]).quote, null);
+  await f.db
+    .prepare(
+      "UPDATE daily_quotes SET text='真实语录',source='万象语录',fallback=0",
+    )
+    .run();
   const quote = await json("GET", "/api/quote");
   await send([read({ quoteOnly: true })]);
   assert.equal(JSON.parse(outputs()[0]).quote.text, quote.text);

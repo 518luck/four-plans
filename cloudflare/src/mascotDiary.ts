@@ -1,8 +1,7 @@
-import {
-  DIARY_NOTE_LIMIT,
-  type DiaryCard,
-  type MascotDiaryDay,
-  type DiaryNote,
+import type {
+  DiaryCard,
+  MascotDiaryDay,
+  DiaryNote,
 } from "../../shared/contracts";
 import { diaryMonthRange, trimmedDiaryContent } from "./diaryNotes";
 import { addDays, beijingDate } from "../../shared/planDates.mjs";
@@ -42,95 +41,38 @@ export async function diaryExtension(db: DB, now: Date, memory?: string) {
     : {};
 }
 
-async function loadDiaryDays(
-  db: DB,
-  first: string,
-  last: string,
-  { includeTasks = true } = {},
-) {
-  const start = new Date(`${first}T00:00:00+08:00`).toISOString();
-  const end = new Date(`${addDays(last, 1)}T00:00:00+08:00`).toISOString();
-  const completedTasks = `SELECT date(completed_at, '+8 hours') AS day, 'task' AS kind, title, completed_at AS happened_at
-         FROM tasks
-        WHERE user_id = 1 AND done = 1 AND deleted_at IS NULL
-          AND completion_date_estimated = 0 AND completed_at >= ?1 AND completed_at < ?2
-       UNION ALL`;
-  const [notes, drafts, events] = await Promise.all([
-    db
-      .prepare(
-        "SELECT note_key AS date, content, version FROM mascot_notes WHERE note_key BETWEEN ? AND ?",
-      )
-      .bind(first, last)
-      .all<DiaryNote & { date: string }>(),
-    db
-      .prepare(
-        "SELECT date, content, quiet FROM mascot_diary_drafts WHERE date BETWEEN ? AND ?",
-      )
-      .bind(first, last)
-      .all<{ date: string; content: string; quiet: number }>(),
-    db
-      .prepare(
-        `${includeTasks ? completedTasks : ""}
-       SELECT date(message.created_at, '+8 hours') AS day, 'chat' AS kind, session.title, MIN(message.created_at) AS happened_at
-         FROM ai_chat_messages AS message
-         JOIN ai_chat_sessions AS session ON session.id = message.session_id
-        WHERE session.user_id = 1 AND session.space = 'mascot' AND message.role = 'user'
-          AND message.created_at >= ?1 AND message.created_at < ?2
-        GROUP BY day, session.id
-       ORDER BY happened_at, kind, title`,
-      )
-      .bind(start, end)
-      .all<{ day: string; kind: "task" | "chat"; title: string }>(),
-  ]);
-  const days = new Map<string, MascotDiaryDay>();
-  const chatted = new Set<string>();
-  for (const { date, content, version } of notes.results)
-    days.set(date, { note: { content, version }, activities: [] });
-  for (const { day, kind, title } of events.results) {
-    if (kind === "chat") chatted.add(day);
-    const entry: MascotDiaryDay = days.get(day) ?? {
-      note: { content: "", version: 0 },
-      activities: [],
-    };
-    entry.activities.push(
-      kind === "task" ? `完成了「${title}」` : `聊了「${title}」`,
-    );
-    days.set(day, entry);
-  }
-  for (const { note, activities } of days.values()) {
-    if (note.version === 0)
-      note.content = activities
-        .map((item) => `- ${item}`)
-        .join("\n")
-        .slice(0, DIARY_NOTE_LIMIT);
-  }
-  for (const { date, content, quiet } of drafts.results) {
-    const entry = days.get(date);
-    // A later conversation supersedes a note about not chatting today.
-    if (entry?.note.version || (quiet && chatted.has(date))) continue;
-    days.set(date, {
-      note: { content, version: 0 },
-      generated: true,
-      activities: entry?.activities ?? [],
-    });
-  }
-  return days;
+// A conversation later on the same Beijing day supersedes a quiet note.
+// Keep the draft itself so a second run cannot write over it.
+export const visibleDiaryDraft = `source = 'ai' AND (quiet = 0 OR NOT EXISTS (
+  SELECT 1 FROM ai_chat_messages m JOIN ai_chat_sessions s ON s.id = m.session_id
+  WHERE s.user_id = 1 AND s.space = 'mascot' AND m.role = 'user'
+    AND m.created_at >= strftime('%Y-%m-%dT%H:%M:%fZ', mascot_diary_drafts.date, '-8 hours')
+    AND m.created_at < strftime('%Y-%m-%dT%H:%M:%fZ', mascot_diary_drafts.date, '+16 hours')
+))`;
+
+async function loadDiaryDays(db: DB, first: string, last: string) {
+  // Saving or clearing a note deletes its draft. Only drafts have version zero.
+  const { results } = await db
+    .prepare(
+      `SELECT note_key AS date, content, version FROM mascot_notes WHERE note_key BETWEEN ?1 AND ?2
+       UNION ALL
+       SELECT date, content, 0 FROM mascot_diary_drafts
+       WHERE date BETWEEN ?1 AND ?2 AND ${visibleDiaryDraft}
+       ORDER BY date DESC`,
+    )
+    .bind(first, last)
+    .all<DiaryNote & { date: string }>();
+  return results;
 }
 
 export async function loadWelcomeDiary(db: DB, today: string) {
-  const days = await loadDiaryDays(db, addDays(today, -6), today, {
-    includeTasks: false,
-  });
-  return [...days]
-    .filter(
-      ([, { note, generated }]) =>
-        (note.version > 0 || generated) && note.content.trim(),
-    )
-    .sort(([a], [b]) => b.localeCompare(a))
+  const days = await loadDiaryDays(db, addDays(today, -6), today);
+  return days
+    .filter(({ content }) => content.trim())
     .slice(0, 3)
-    .map(([date, { note }]) => ({
+    .map(({ date, content }) => ({
       date,
-      content: note.content.trim().slice(0, 240),
+      content: content.trim().slice(0, 240),
     }));
 }
 
@@ -138,10 +80,38 @@ export async function loadMascotDiary(
   db: DB,
   date: string,
 ): Promise<MascotDiaryDay> {
-  const days = await loadDiaryDays(db, date, date);
-  return (
-    days.get(date) ?? { note: { content: "", version: 0 }, activities: [] }
-  );
+  const [day] = await loadDiaryDays(db, date, date);
+  if (!day) return { note: { content: "", version: 0 }, activities: [] };
+  const { content, version } = day;
+  const note = { content, version };
+  if (!content.trim()) return { note, activities: [] };
+
+  const start = new Date(`${date}T00:00:00+08:00`).toISOString();
+  const end = new Date(`${addDays(date, 1)}T00:00:00+08:00`).toISOString();
+  const { results } = await db
+    .prepare(
+      `SELECT 'task' AS kind, title, completed_at AS happened_at
+         FROM tasks
+        WHERE user_id = 1 AND done = 1 AND deleted_at IS NULL
+          AND completion_date_estimated = 0 AND completed_at >= ?1 AND completed_at < ?2
+       UNION ALL
+       SELECT 'chat' AS kind, session.title, MIN(message.created_at) AS happened_at
+         FROM ai_chat_messages AS message
+         JOIN ai_chat_sessions AS session ON session.id = message.session_id
+        WHERE session.user_id = 1 AND session.space = 'mascot' AND message.role = 'user'
+          AND message.created_at >= ?1 AND message.created_at < ?2
+        GROUP BY session.id
+       ORDER BY happened_at, kind, title`,
+    )
+    .bind(start, end)
+    .all<{ kind: "task" | "chat"; title: string }>();
+  return {
+    note,
+    ...(version === 0 && { generated: true }),
+    activities: results.map(({ kind, title }) =>
+      kind === "task" ? `完成了「${title}」` : `聊了「${title}」`,
+    ),
+  };
 }
 
 export async function listMascotDiary(
@@ -151,10 +121,8 @@ export async function listMascotDiary(
 ): Promise<DiaryCard[]> {
   const [first, last] = diaryMonthRange(month, now);
   const days = await loadDiaryDays(db, first, last);
-  return [...days]
-    .sort(([a], [b]) => b.localeCompare(a))
-    .flatMap(([date, { note }]) => {
-      const content = note.content.trim();
-      return content ? [{ date, preview: content.slice(0, 360) }] : [];
-    });
+  return days.flatMap(({ date, content }) => {
+    const preview = content.trim().slice(0, 360);
+    return preview ? [{ date, preview }] : [];
+  });
 }

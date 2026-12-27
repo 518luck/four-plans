@@ -87,7 +87,9 @@ export function formatRunTime(value: string, today = beijingDate()) {
   return `${label} ${beijingTime(timestamp)}`;
 }
 
-export function nextRunLabel(task: ScheduledChat) {
+export function nextRunLabel(
+  task: Pick<ScheduledChat, "lastStatus" | "state" | "nextRunAt">,
+) {
   if (task.lastStatus === "running") return "运行中";
   if (!task.nextRunAt) return states[task.state];
   return Date.parse(task.nextRunAt) <= Date.now()

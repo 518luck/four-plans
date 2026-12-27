@@ -368,7 +368,7 @@ test("内置工具的原理分别展示对应的调用参数、启用条件和�
     refresh_daily_quote: [
       [],
       "prepareBoardTools",
-      /refreshQuote[\s\S]*fallbackIndex/,
+      /refreshQuote[\s\S]*quote_unchanged/,
     ],
     read_quit_summary: [
       [],

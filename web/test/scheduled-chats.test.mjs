@@ -113,7 +113,7 @@ test("diary list shows the next selected day including today's pending note and 
     "2026-12-11T13:45:00.000Z",
   );
   assert.equal(
-    next({ repeat: "once", date: diary.date }, { state: "fallback" }),
+    next({ repeat: "once", date: diary.date }, { state: "failed" }),
     null,
   );
   assert.equal(next({ repeat: "once", date: "2026-12-10" }), null);

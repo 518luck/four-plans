@@ -9,7 +9,7 @@ const diary = "/api/assistant/diary";
 const send = "/api/chat/send";
 const model = { providerId: "test", model: "test-model" };
 
-test("diary groups completed plans and saved mascot conversations by Shanghai date, and keeps user edits", async (t) => {
+test("daily activities never create a diary or fill its text and user edits are preserved", async (t) => {
   const f = await fixture(t, {
     outboundService: async (request) =>
       completion("可以。", await request.json()),
@@ -42,14 +42,9 @@ test("diary groups completed plans and saved mascot conversations by Shanghai da
   });
   await json("POST", send, { ...model, space: "mascot", content: "再补一段" });
   const record = await json("GET", diary);
-  assert.deepEqual(record.activities, [
-    "聊了「讨论周报结构」",
-    "完成了「整理周报」",
-  ]);
-  assert.deepEqual(record.note, {
-    version: 0,
-    content: "- 聊了「讨论周报结构」\n- 完成了「整理周报」",
-  });
+  assert.deepEqual(record.activities, []);
+  assert.deepEqual(record.note, { version: 0, content: "" });
+  assert.deepEqual(await json("GET", diary + "?month=2026-10"), []);
 
   const edited = { version: 0, content: "今天把周报整理好了。" };
   assert.deepEqual(await json("PUT", diary, edited), {
@@ -64,13 +59,15 @@ test("diary groups completed plans and saved mascot conversations by Shanghai da
   });
   const updated = await json("GET", diary);
   assert.equal(updated.note.content, edited.content);
-  assert.ok(updated.activities.includes("完成了「发送周报」"));
+  assert.deepEqual(updated.activities, [
+    "聊了「讨论周报结构」",
+    "完成了「发送周报」",
+    "完成了「整理周报」",
+  ]);
 
   await f.now("2026-10-13T16:00:00.000Z");
   await json("POST", send, { ...model, space: "mascot", content: "新的一天" });
-  assert.deepEqual((await json("GET", diary)).activities, [
-    "聊了「新的一天」",
-  ]);
+  assert.deepEqual((await json("GET", diary)).activities, []);
   const month = diary + "?month=2026-10";
   await json("PUT", diary + "?date=2026-09-30", {
     version: 0,
@@ -82,7 +79,6 @@ test("diary groups completed plans and saved mascot conversations by Shanghai da
     content: longEntry,
   });
   assert.deepEqual(await json("GET", month), [
-    { date: "2026-10-14", preview: "- 聊了「新的一天」" },
     { date: "2026-10-13", preview: edited.content },
     { date: "2026-10-01", preview: longEntry.slice(0, 360) },
   ]);

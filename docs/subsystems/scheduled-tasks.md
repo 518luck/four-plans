@@ -32,26 +32,26 @@
 在列表中点多云日记，或从多云日记墙进入[任务详情](../../web/src/DiaryScheduleDetails.tsx)。详情直接展示最近一篇正文，可展开历史记录或查看日记墙。右上角「⋯」提供立即运行、暂停和恢复，铅笔打开共用表单，「×」关闭详情。内置任务写入日记墙，不创建普通聊天，也不提供删除任务的操作。
 
 - `GET /api/scheduled-tasks/mascot-diary` 读取配置、当天日期和执行结果。未设置时默认暂停，预设每天 22:00。原有配置保留开关和时间，未指定重复规则时按每天执行。
-- `GET /api/scheduled-tasks/mascot-diary/entries` 由 [recentDiaryEntries](../../cloudflare/src/scheduledTasks.ts) 按北京时间日期倒序返回最近 10 篇自动便签、备用问候或已保存正文。显示日期和实际内容，手动保存的日记单独标识，清空后不再展示该篇。[日记墙](diary.md#多云日记预览)的活动预览不计入任务结果。
+- `GET /api/scheduled-tasks/mascot-diary/entries` 由 [recentDiaryEntries](../../cloudflare/src/scheduledTasks.ts) 按北京时间日期倒序返回最近 10 篇可见的 AI 便签或已保存正文。显示日期和实际内容，手动保存的日记单独标识，清空后不再展示该篇。[日记墙](diary.md#多云日记预览)上的当天活动不计入任务结果。
 - `PUT /api/scheduled-tasks/mascot-diary` 将名称、写作要求、重复规则 `rule`、时间 `time`、通知、上下文范围 `todayOnly`、模型和思考强度写入 D1 的 `settings.mascot_diary_schedule`。保存表单保留原启用状态。`PATCH` 只切换 `enabled`，保留其他配置。
 - `POST /api/scheduled-tasks/mascot-diary/run` 使用空对象立即执行今天的任务，无需开启定时。与自动执行共用 `runDiaryTask`，不接受指定其他日期或强制重写。
 
-列表和后台共用 [diaryNextRun](../../shared/chatSchedule.mts)，支持定时聊天的全部重复方式。自动执行要求已开启且已到所选日期的设定时刻。错过某一分钟可在当天补执行，换日后不补写过去的日期。当天已有用户保存记录（含空白）时返回 `saved`，已有便签时返回 `ai` 或 `fallback`，只有 `idle` 才会尝试生成。一次性任务安排在将来，当天已有记录时需另选日期。面板刷新只发起查询，不触发写入。
+列表和后台共用 [diaryNextRun](../../shared/chatSchedule.mts)，支持定时聊天的全部重复方式。自动执行要求已开启且已到所选日期的设定时刻。错过某一分钟可在当天补执行，换日后不补写过去的日期。当天已有用户保存记录（含空白）时返回 `saved`，已有 AI 便签时返回 `ai`。定时任务只在 `idle` 状态下执行。读取到 `running` 时，列表和详情显示「运行中」，暂停编辑和手动操作。面板每 3 秒查询状态，上一轮请求未完成时跳过本轮。失败后状态为 `failed`，列表标记「上次失败」，当天可以点「立即运行」重试。一次性任务安排在将来，当天已运行或已保存日记时需另选日期。
 
-通知默认关闭。[通知迁移](../../cloudflare/migrations/0042_mascot_diary_notifications.sql)给草稿增加 `notify` 标记，历史便签初始为 0。定时生成后按设置标记每次运行或重要更新（首次、内容变化、备用问候）。站内通知接口领取后清除标记。手动运行不产生通知。用户保存或清空日记时，对应草稿和待领取的通知一起移除。
+通知默认关闭。[通知迁移](../../cloudflare/migrations/0042_mascot_diary_notifications.sql)给草稿增加 `notify` 标记，历史便签初始为 0。定时生成成功后按设置标记每次成功或重要更新（首次、内容变化）。生成失败不通知。站内通知接口领取时清除标记，跳过旧备用问候及[被后续聊天取代的便签](diary.md#多云日记预览)。手动运行不产生通知。用户保存或清空日记时，对应草稿和待领取的通知一起移除。
 
 ## 写便签
 
 1. [writeMascotDiary](../../cloudflare/src/mascotDiaryWriter.ts) 按北京时间对多云对话中的用户消息日期去重，计算距上次聊天的天数、最近连续聊天的天数及此前的间隔。今天聊过时距离为 0，从未聊过时为 `null`。
-2. [自动草稿表](../../cloudflare/migrations/0036_mascot_diary_drafts.sql)以日期为主键。先检查当天没有已保存记录并插入备用问候，只有插入成功的调用才继续请求模型。并发执行、当天改时间和手动重复点击不会再调用模型。
-3. 任务中省略 `providerId` 和 `model` 时，每次执行使用「多云日记」的默认模型及最低可用思考强度。单独指定模型和强度后优先使用任务设置。写作使用多云当前的[性格名称和回复口吻](../../shared/mascotPersonalities.mts)。[主动搭话的开关及生成规则](chat.md#性格设置)不影响日记。任务说明作为写作要求传给模型。取含当天在内近 14 天最多 8 条用户原话，每条最多 240 字。前 3 天最多两条自动便签仅用于避重。开启「仅参考当天的对话」时只计算当天的聊天情况，不向模型发送旧消息或旧便签。不读取普通聊天、个人日记、计划或助手回复，不调用聊天工具。
-4. [模型输入预算](../../cloudflare/src/chatModel.ts)不足时，先从请求中去掉旧便签，再去掉较早的消息。Worker 仍用第 3 步读到的全部便签查重。未选模型、无法容纳输入、模型失败、输出为空、过长或与其中任一便签完全重复时，保留备用问候。成功时只更新当日尚在的草稿。[日记预览与记忆](diary.md#多云日记预览)独立决定如何展示和保存。
+2. [自动草稿表](../../cloudflare/migrations/0036_mascot_diary_drafts.sql)以日期为主键。在 `settings` 的 `mascot_diary_run` 单独记录最近一次尝试的时间和状态。先确认当天没有已保存记录或 AI 便签，再原子地标为运行中。并发执行只请求一次模型。若中途退出，满一分钟后可手动重试。
+3. 任务中省略 `providerId` 和 `model` 时，每次执行使用「多云日记」的默认模型及最低可用思考强度。接口允许省略模型并保存时间。页面提交时检查模型，执行时若已无可用模型则标记失败。单独指定模型和强度后优先使用任务设置。写作使用多云当前的[性格名称和回复口吻](../../shared/mascotPersonalities.mts)。[主动搭话的开关及生成规则](chat.md#性格设置)不影响日记。任务说明作为写作要求传给模型。取含当天在内近 14 天最多 8 条用户原话，每条最多 240 字。前 3 天最多两条 AI 便签仅用于避重，不读取旧备用问候。开启「仅参考当天的对话」时只计算当天的聊天情况，不向模型发送旧消息或旧便签。不读取普通聊天、个人日记、计划或助手回复，不调用聊天工具。
+4. [模型输入预算](../../cloudflare/src/chatModel.ts)不足时，先从请求中去掉旧便签，再去掉较早的消息。Worker 仍用第 3 步读到的全部便签查重。未选模型、无法容纳输入、模型失败、输出为空、截断、过长或与其中任一便签完全重复时，不写日记。只有生成成功且用户未保存或清空当天日记时才写入便签，可以替换当天的旧备用问候。[日记预览与记忆](diary.md#多云日记预览)独立决定如何展示和保存。
 
-[模型请求](../../cloudflare/src/llm.ts)抛出 `HttpError` 时，日记任务记录一次 `diary.generation_failed` 告警，附带日期和应用错误码。用 `upstreamStatus`、`upstreamRequestId` 和脱敏后的 `upstreamBody` 查看供应商状态、请求编号和具体报错。写作要求、用户原话和旧便签用于过滤回显。HTTP 200 时，`reason` 为 `invalid_json` 表示无法解析 JSON，`empty_reply` 表示解析成功但没有可用文本。见[定时日记测试](../../cloudflare/test/diary-schedule.test.mjs)。
+[模型请求](../../cloudflare/src/llm.ts)抛出 `HttpError` 时，日记任务记录一次 `diary.generation_failed` 告警，附带日期和应用错误码。用 `upstreamStatus`、`upstreamRequestId` 和脱敏后的 `upstreamBody` 查看供应商状态、请求编号和具体报错。写作要求、用户原话和旧便签用于过滤回显。HTTP 200 时，`reason` 为 `invalid_json` 表示无法解析 JSON，`empty_reply` 表示解析成功但没有可用文本，`incomplete_reply` 表示模型[未完整生成](chat.md#dsh-llm-与供应商)。见[定时日记测试](../../cloudflare/test/diary-schedule.test.mjs)。
 
 ## 验证
 
-[调度接口测试](../../cloudflare/test/scheduled-chats.test.mjs)使用临时 D1 和模拟模型，覆盖旧库升级、登录、定时与手动触发、工具、强度、连续追问、独立聊天、并发、失败、通知、历史分页和删除。[日期测试](../../web/test/scheduled-chats.test.mjs)覆盖北京时间、周末、月末、闰年和换年。[编辑器测试](../../web/test/board-refresh.test.mjs)覆盖定时聊天的新建和编辑，以及多云日记在缺少模型时的保存提示。
+[调度接口测试](../../cloudflare/test/scheduled-chats.test.mjs)使用临时 D1 和模拟模型，覆盖旧库升级、登录、定时与手动触发、工具、强度、连续追问、独立聊天、并发、失败、通知、历史分页和删除。[日期测试](../../web/test/scheduled-chats.test.mjs)覆盖北京时间、周末、月末、闰年和换年。[编辑器测试](../../web/test/board-refresh.test.mjs)覆盖定时聊天的新建和编辑，以及多云日记在缺少模型时的保存提示、运行状态和慢请求轮询。
 
 在桌面和手机端添加任务，展开高级设置，切换模型后检查强度选项。保存后重新打开，分别核对跟随默认和固定选择。修改功能默认模型，检查下次运行的请求和历史记录，确认不影响旧记录及指定了模型的任务。清空默认模型，检查配置提示和运行失败状态。立即运行两次，分别从最新和历史记录打开聊天并追问。切换新聊天开关再运行，检查会话和历史。刷新后检查暂停、恢复、搜索、筛选和删除操作。
 

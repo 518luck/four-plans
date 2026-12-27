@@ -335,9 +335,11 @@ export default function ScheduledTaskEditor({
                     <FieldDescription>
                       {notification === "important"
                         ? diary
-                          ? "首次写入、内容变化或使用备用问候时，在应用内提醒。"
+                          ? "首次写入或内容变化时，在应用内提醒。"
                           : "首次出结果、回复变化或运行失败时，在应用内提醒。"
-                        : "每次定时运行结束后，在应用内提醒。"}
+                        : diary
+                          ? "每次定时生成日记成功后，在应用内提醒。"
+                          : "每次定时运行结束后，在应用内提醒。"}
                     </FieldDescription>
                   )}
                 </Field>

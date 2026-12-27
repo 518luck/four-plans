@@ -361,7 +361,9 @@ export function prepareBoardTools(
       if (args.quoteOnly)
         return {
           quote: await db
-            .prepare("SELECT text,author,source FROM daily_quotes WHERE date=?")
+            .prepare(
+              "SELECT text,author,source FROM daily_quotes WHERE date=? AND fallback=0",
+            )
             .bind(today)
             .first(),
         };

@@ -123,7 +123,7 @@ export default function DiaryWall({
           <PenLine size={24} strokeWidth={1.4} aria-hidden="true" />
           <p>这个月还没有便签</p>
           <span>
-            完成计划或聊天后，这里会留下记录。也可以在「定时任务」里开启每日日记。
+            可以自己写日记，也可以在「定时任务」里选择模型，让助手每天写一篇。
           </span>
         </div>
       ) : (

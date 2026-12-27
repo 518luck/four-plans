@@ -18,7 +18,7 @@ import { ApiError, request } from "./api";
 import { diaryDescription } from "./scheduledChatView";
 import { HistoryItem, ResultPreview } from "./ScheduledRunHistory";
 
-const sources = { ai: "AI 便签", fallback: "备用问候", saved: "已保存" };
+const sources = { ai: "AI 便签", saved: "已保存" };
 
 export default function DiaryScheduleDetails({
   schedule,
@@ -75,6 +75,9 @@ export default function DiaryScheduleDetails({
 
   const [latest, ...older] = entries;
   const cleared = schedule.state === "saved" && latest?.date !== schedule.date;
+  const failed = schedule.state === "failed";
+  const failure =
+    "今天的日记生成失败，未写入内容。请检查模型设置后点「立即运行」重试。";
   const link = (
     <Button variant="ghost" size="sm" onClick={onOpenDiary}>
       查看日记墙 <ArrowUpRight data-icon="inline-end" />
@@ -86,7 +89,11 @@ export default function DiaryScheduleDetails({
         <EmptyHeader>
           <EmptyTitle>{cleared ? "今天的日记已清空" : "还没有日记"}</EmptyTitle>
           <EmptyDescription>
-            {cleared ? "今天不会再自动写入。" : diaryDescription}
+            {cleared
+              ? "今天不会再自动写入。"
+              : failed
+                ? failure
+                : diaryDescription}
           </EmptyDescription>
         </EmptyHeader>
         {link}
@@ -105,10 +112,15 @@ export default function DiaryScheduleDetails({
 
   return (
     <>
+      {failed && (
+        <p role="alert" className="schedule-meta">
+          {failure}
+        </p>
+      )}
       {cleared && <p className="schedule-meta">今天的日记已清空。</p>}
       <section>
         <h3 className="schedule-meta">
-          {latest.source === "saved" ? "已保存的日记" : "上次运行"}
+          {latest.source === "saved" ? "已保存的日记" : "最近生成的日记"}
           <time dateTime={latest.date}>{latest.date}</time>
         </h3>
         {preview(latest)}

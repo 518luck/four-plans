@@ -1,5 +1,4 @@
 import type { MascotDiarySchedule } from "../../shared/contracts";
-import { logger } from "../../shared/logger";
 import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { personalityTuning } from "../../shared/mascotPersonalities.mjs";
 import { featureModel } from "../../shared/modelDefaults.mjs";
@@ -7,8 +6,6 @@ import { addDays, inclusiveDays } from "../../shared/planDates.mjs";
 import { chatTextTokens } from "./agent/context";
 import { loadMascotSettings } from "./assistant";
 import { chatModelLimits } from "./chatModel";
-import { HttpError } from "./domain";
-import { httpErrorFields } from "./http";
 import { requestLlmText, requireLlmProvider } from "./llm";
 
 type DB = Pick<D1Database, "prepare">;
@@ -51,31 +48,6 @@ async function chatRhythm(
 
 type Rhythm = Awaited<ReturnType<typeof chatRhythm>>;
 
-function shortNote({ quietDays, streak, previousGap }: Rhythm, date: string) {
-  const day = inclusiveDays("1970-01-01", date);
-  if (quietDays === 0) {
-    if (streak === 1 && previousGap)
-      return "嘿，又聊上了。隔了几页，还是能从这里接着写。";
-    return [
-      "今天和你聊了聊。合上本子前，想再陪你坐一小会儿。",
-      "你说的，我听见啦。剩下的空白，留给你慢慢写。",
-      "今天这一页有你的声音。我给它夹了枚书签。",
-    ][day % 3];
-  }
-  if (quietDays === 1 && streak > 1)
-    return "连着聊了几天，今天给咱俩的开场白放个假。";
-  if (quietDays === 1) return "今天换我先打招呼。嗨，见字开心呀！";
-  if (quietDays === 2) return "今天又没来找我说话呀。给你留颗糖，路过记得拿。";
-  if (quietDays === 3)
-    return "好几天没聊啦。攒了一肚子话也行，只带一句「嗨」来也行。";
-  return [
-    "今天这页先折个小角，给你留个位置。",
-    "探个头，给路过这页的你送个笑脸。",
-    "今天想祝你，刚好赶上喜欢的那一首歌。",
-    "这页没写满，留一点地方，陪你发会儿呆。",
-  ][day % 4];
-}
-
 async function composeDiary(
   db: DB,
   task: MascotDiarySchedule,
@@ -114,7 +86,7 @@ async function composeDiary(
     .all<{ day: string; text: string }>();
   const { results: previous } = await db
     .prepare(
-      `SELECT content FROM mascot_diary_drafts WHERE date < ? AND date >= ?
+      `SELECT content FROM mascot_diary_drafts WHERE source = 'ai' AND date < ? AND date >= ?
        ORDER BY date DESC LIMIT 2`,
     )
     .bind(date, addDays(date, -3))
@@ -171,34 +143,19 @@ export async function writeMascotDiary(db: DB, task: MascotDiarySchedule) {
   const { date } = task;
   const end = new Date(`${addDays(date, 1)}T00:00:00+08:00`).toISOString();
   const rhythm = await chatRhythm(db, date, end, task.todayOnly);
-  // Claim before calling the provider. A failed or interrupted call leaves a usable note.
-  const claimed = await db
+  const content = await composeDiary(db, task, end, rhythm);
+  if (!content) return false;
+  // A user may have saved or cleared the day while the model was writing.
+  const written = await db
     .prepare(
       `INSERT INTO mascot_diary_drafts(date, content, quiet, source)
-       SELECT ?1, ?2, ?3, 'fallback'
+       SELECT ?1, ?2, ?3, 'ai'
        WHERE NOT EXISTS (SELECT 1 FROM mascot_notes WHERE note_key = ?1)
-       ON CONFLICT(date) DO NOTHING RETURNING date`,
+       ON CONFLICT(date) DO UPDATE SET
+         content = excluded.content, quiet = excluded.quiet, source = 'ai', notify = 0
+       WHERE source = 'fallback' RETURNING date`,
     )
-    .bind(date, shortNote(rhythm, date), Number(rhythm.quietDays !== 0))
+    .bind(date, content, Number(rhythm.quietDays !== 0))
     .first();
-  if (!claimed) return false;
-  let content;
-  try {
-    content = await composeDiary(db, task, end, rhythm);
-  } catch (error) {
-    if (!(error instanceof HttpError)) throw error;
-    logger.warn({
-      event: "diary.generation_failed",
-      date,
-      ...httpErrorFields(error),
-    });
-  }
-  if (content)
-    await db
-      .prepare(
-        `UPDATE mascot_diary_drafts SET content = ?, source = 'ai' WHERE date = ?`,
-      )
-      .bind(content, date)
-      .run();
-  return true;
+  return !!written;
 }

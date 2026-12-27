@@ -764,8 +764,26 @@ export async function requestLlmText(
   try {
     const { data, raw } = await readUpstreamJson<{
       content?: unknown;
-      choices?: Array<{ message?: { content?: unknown } }>;
+      stop_reason?: string;
+      choices?: Array<{
+        finish_reason?: string;
+        message?: { content?: unknown };
+      }>;
     } | null>(response, 400, "模型未返回有效文本", "ai_empty", secrets);
+    const reason = anthropic
+      ? data?.stop_reason
+      : data?.choices?.[0]?.finish_reason;
+    // These requests consume a single final answer, never a tool or continuation turn.
+    if (
+      reason != null &&
+      (anthropic
+        ? reason !== "end_turn" && reason !== "stop_sequence"
+        : reason !== "stop")
+    )
+      throw new HttpError(400, "模型未能完整生成文本", "ai_failed", {
+        ...upstreamDetails(response, raw, secrets),
+        reason: "incomplete_reply",
+      });
     const content = anthropic
       ? data?.content
       : data?.choices?.[0]?.message?.content;
