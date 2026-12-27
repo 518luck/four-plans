@@ -5,6 +5,10 @@ import { beijingDate } from "../../../shared/planDates.mjs";
 import { bad, HttpError, text } from "../domain";
 import { input, readBoundedJson } from "../auth";
 
+function normalizeQuote(value: string) {
+  return value.trim().replace(/\s+/g, " ");
+}
+
 async function quote(
   db: DB,
   env: Env,
@@ -45,7 +49,7 @@ async function quote(
     };
     quoteText =
       Array.isArray(body?.text) && typeof body.text[0] === "string"
-        ? body.text[0].trim().replace(/\s+/g, " ")
+        ? normalizeQuote(body.text[0])
         : "";
     if (!quoteText || [...quoteText].length > 160)
       throw new HttpError(502, unavailable, "quote_unavailable", {
@@ -92,7 +96,7 @@ quoteRoutes.get("/", (c) => {
 quoteRoutes.post("/", async (c) => {
   const { db, now } = c.var;
   const body = await input(c.req.raw, ["text"], 2048);
-  const previous = text(body.text);
+  const previous = normalizeQuote(text(body.text));
   if (!previous || [...previous].length > 160) bad("当前语录无效");
   return quote(db, c.env, now, previous);
 });

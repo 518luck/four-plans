@@ -4,7 +4,7 @@
 
 [看板和统计](../../cloudflare/src/routes/board.ts)、[普通计划与回收站](../../cloudflare/src/routes/tasks.ts)、[标签](../../cloudflare/src/routes/tags.ts)各自注册 HTTP 接口。持久计划的搁置和彻底删除由[持久计划路由](../../cloudflare/src/routes/recurring.ts)处理。
 
-[每日鼓励语](../../cloudflare/src/routes/quotes.ts)和[聊天工具](../../cloudflare/src/boardTools.ts)只读取当天从语录接口获取的真实缓存，忽略历史内置文案。没有可用语录且接口失败时，看板留空。手动换一句时先合并连续空白。内容相同返回 409（`quote_unchanged`），上游失败或内容无效返回 502（`quote_unavailable`），都保留原语录和署名。见[语录接口测试](../../cloudflare/test/api.test.mjs)。
+[每日鼓励语](../../cloudflare/src/routes/quotes.ts)和[聊天工具](../../cloudflare/src/boardTools.ts)只读取当天从语录接口获取的真实缓存，忽略历史内置文案。没有可用语录且接口失败时，看板留空。手动换一句时，当前语录和上游语录都先去掉首尾空白、合并连续空白再比较。当前语录只有空白时返回 400，不请求上游。内容相同返回 409（`quote_unchanged`），上游失败或内容无效返回 502（`quote_unavailable`），都保留原语录和署名。见[语录接口测试](../../cloudflare/test/api.test.mjs)。
 
 ## 读取与归类
 

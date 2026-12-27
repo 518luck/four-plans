@@ -596,7 +596,8 @@ test("historic leap-year statistics, resource truth and no fabricated quote on u
 test("refreshing the daily quote updates the cache and skips identical quotes", async (t) => {
   const first = "认真做好今天的事。";
   const second = "慢慢走， 也会到达。";
-  const texts = [first, second, second, "  慢慢走，\n  也会到达。"];
+  const spaced = "  慢慢走，\n  也会到达。";
+  const texts = [first, second];
   const author = "名".repeat(59) + "🌱著";
   let fetches = 0;
   const f = await fixture(t, {
@@ -606,7 +607,8 @@ test("refreshing the daily quote updates the cache and skips identical quotes", 
       QUOTE_URL: "https://quotes.test/encouragement",
     },
     outboundService: () => {
-      const text = texts[fetches++];
+      fetches++;
+      const text = texts.shift();
       return text
         ? Response.json({
             text: [text],
@@ -636,8 +638,14 @@ test("refreshing the daily quote updates the cache and skips identical quotes", 
   assert.equal(refreshed.text, second);
   assert.deepEqual(await read(), refreshed);
   assert.equal(fetches, 2);
-  for (const status of [409, 409, 502]) {
-    const response = await f.send("POST", "/api/quote", { text: second });
+  for (const [text, upstream, status] of [
+    [second, second, 409],
+    [second, spaced, 409],
+    [spaced, second, 409],
+    [second, null, 502],
+  ]) {
+    texts.push(upstream);
+    const response = await f.send("POST", "/api/quote", { text });
     assert.equal(response.status, status);
     assert.equal(
       (await response.json()).code,
@@ -646,6 +654,12 @@ test("refreshing the daily quote updates the cache and skips identical quotes", 
     assert.deepEqual(await read(), refreshed);
   }
   assert.equal(refreshed.author, author);
+  const beforeBlank = fetches;
+  assert.equal(
+    (await f.send("POST", "/api/quote", { text: " \t\n " })).status,
+    400,
+  );
+  assert.equal(fetches, beforeBlank);
 });
 
 test("reminder settings and task reminder flow", async (t) => {
