@@ -1299,6 +1299,7 @@ export default function App() {
           ? speechSettings.binding
           : null
       }
+      onSetup={mascotSetup.show}
       onSpeaking={setMascotSpeaking}
       config={mascotSettings}
       mascotName={mascotAppearance.name}
@@ -1353,6 +1354,7 @@ export default function App() {
               {mascotSetup.open && (
                 <MascotSetup
                   appearance={mascotAppearance}
+                  onSpeaking={setMascotSpeaking}
                   onDismiss={mascotSetup.dismiss}
                   onConfigure={() => openSettingsSection("llm-providers", "text")}
                 />
@@ -1509,6 +1511,7 @@ export default function App() {
                     />
                   </DeferredSection>
                 )}
+                onSetup={mascotSetup.show}
                 onOpenOverview={resetView}
                 onOpenProviders={(tab) =>
                   openSettingsSection("llm-providers", tab)

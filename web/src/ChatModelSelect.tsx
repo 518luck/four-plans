@@ -25,6 +25,7 @@ export interface ChatModelSelectProps {
   models: ReturnType<typeof getChatModels>;
   disabled: boolean;
   loading: boolean;
+  onSetup?: () => void;
   onChange: (binding: ChatModelBinding) => void;
   onEffortChange: (value: ReasoningEffort | undefined) => void;
 }
@@ -33,6 +34,7 @@ export default function ChatModelSelect({
   models,
   disabled,
   loading,
+  onSetup,
   onChange,
   onEffortChange,
 }: ChatModelSelectProps) {
@@ -59,6 +61,21 @@ export default function ChatModelSelect({
   const adjustable = levels && levels.length > 1 && effort !== undefined;
   const index = adjustable ? levels.indexOf(effort) : 0;
   const atMax = adjustable && index === levels.length - 1;
+
+  if (onSetup)
+    return (
+      <Button
+        variant="ghost"
+        size="sm"
+        type="button"
+        className="chat-model"
+        disabled={disabled}
+        title="打开模型配置引导"
+        onClick={onSetup}
+      >
+        暂无模型
+      </Button>
+    );
 
   function selectModel(binding: ChatModelBinding) {
     if (

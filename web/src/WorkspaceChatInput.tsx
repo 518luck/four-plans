@@ -38,6 +38,7 @@ export default function WorkspaceChatInput({
   username,
   speechBinding,
   onSpeaking,
+  onSetup,
   config,
   mascotName,
   replyAnchor,
@@ -53,6 +54,7 @@ export default function WorkspaceChatInput({
   username: string;
   speechBinding?: SpeechBinding | null;
   onSpeaking: (active: boolean) => void;
+  onSetup: () => void;
   config: MascotSettingsState;
   mascotName: string;
   replyAnchor: HTMLDivElement | null;
@@ -118,12 +120,11 @@ export default function WorkspaceChatInput({
     config.providerLoadError || (!chosenModel && config.settingsLoadError);
   const loadingModel =
     !configError && (!config.providers || (!chosenModel && !config.settings));
+  const setupModel =
+    !loadingModel && !configError && !groups.length ? onSetup : undefined;
   const modelNotice =
-    !loadingModel && !selected
-      ? configError ||
-        (groups.length
-          ? "请选择聊天模型。"
-          : "请先在个人设置中配置可用的聊天模型。")
+    !loadingModel && !selected && !setupModel
+      ? configError || "请选择聊天模型。"
       : "";
   const canSend = Boolean(
     hasInput &&
@@ -221,7 +222,8 @@ export default function WorkspaceChatInput({
   }
 
   async function send() {
-    if (!canSend || !selected || request.current) return;
+    if (!canSend || request.current) return;
+    if (!selected) return setupModel?.();
     if ([...message].length > 4000) {
       setError("消息需为 1–4000 字");
       return;
@@ -413,6 +415,7 @@ export default function WorkspaceChatInput({
             onEffortChange={setPreferredEffort}
             disabled={pending}
             loading={loadingModel}
+            onSetup={setupModel}
             onChange={(binding) => {
               setChosenModel(
                 binding.providerId === models.defaultModel?.providerId &&

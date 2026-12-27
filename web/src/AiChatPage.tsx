@@ -450,6 +450,7 @@ export default function AiChatPage({
   onReloadBoard,
   onBoardView,
   onOpenOverview,
+  onSetup,
   onOpenProviders,
   onMascotChange,
   onUnauthorized,
@@ -469,6 +470,7 @@ export default function AiChatPage({
   onReloadBoard: () => void;
   onBoardView: (view: BoardView) => void;
   onOpenOverview: () => void;
+  onSetup: () => void;
   onOpenProviders: (tab?: "default" | "text") => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
@@ -684,6 +686,15 @@ export default function AiChatPage({
   const modelsLoading =
     !modelLoadError &&
     (config.providers === null || (!explicitBinding && !config.settings));
+
+  const setupModel =
+    !modelLoadError &&
+    !modelsLoading &&
+    !modelOptions.length &&
+    !chatFiles.editing
+      ? onSetup
+      : undefined;
+  const canPrompt = setupModel && !busy && !dictation.listening && hasInput;
 
   useLayoutEffect(() => {
     const from = composerBeforeSend.current;
@@ -1040,6 +1051,7 @@ export default function AiChatPage({
 
   async function send(retry?: FailedTurn) {
     const enqueue = queueMode && !retry;
+    if (!retry && !enqueue && canPrompt) return onSetup();
     if (enqueue ? !canQueue : !canSend || sendRequest.current) return;
     const mention =
       space === "chat" && !enqueue && !retry
@@ -1656,6 +1668,7 @@ export default function AiChatPage({
     models,
     disabled: busy,
     loading: modelsLoading,
+    onSetup: setupModel,
     onChange: changeOptions,
     onEffortChange: (preferredEffort?: ReasoningEffort) =>
       patchConversation({ preferredEffort }),
@@ -2266,31 +2279,11 @@ export default function AiChatPage({
                   重试
                 </Button>
               </p>
-            ) : (
-              !modelsLoading &&
-              !selected && (
-                <div className="ai-chat-notice">
-                  <p>
-                    {modelOptions.length
-                      ? "原绑定的模型不可用，请重新选择聊天模型。"
-                      : config.available.length === 0
-                        ? "添加带 API Key 的模型供应商后，就可以开始聊天。"
-                        : "为已有供应商添加可用模型后，就可以开始聊天。"}
-                  </p>
-                  {!modelOptions.length && (
-                    <Button
-                      variant="ghost"
-                      type="button"
-                      className="ai-chat-link"
-                      disabled={chatFiles.editing}
-                      onClick={() => onOpenProviders()}
-                    >
-                      去配置模型供应商
-                    </Button>
-                  )}
-                </div>
-              )
-            )}
+            ) : !modelsLoading && !selected && modelOptions.length > 0 ? (
+              <p className="ai-chat-notice">
+                原绑定的模型不可用，请重新选择聊天模型。
+              </p>
+            ) : null}
             {error && !historyAction && (
               <p className="ai-chat-notice" role="alert">
                 {error}
@@ -2446,7 +2439,7 @@ export default function AiChatPage({
                     className="chat-tool"
                     aria-label={sendLabel}
                     title={sendLabel}
-                    disabled={queueMode ? !canQueue : !canSend}
+                    disabled={queueMode ? !canQueue : !canSend && !canPrompt}
                   >
                     {queue.saving ? (
                       <Spinner />

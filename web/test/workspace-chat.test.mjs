@@ -154,6 +154,7 @@ test("助手只在本机账号首次读到配置且没有可用文本模型时�
     "/src/MascotSetup.tsx",
   );
   const { default: Setup, useMascotSetup } = component;
+  const onSpeaking = t.mock.fn();
   const configure = t.mock.fn();
   const appearance = { name: "多云", rename: t.mock.fn() };
   function Welcome({ username, config }) {
@@ -161,6 +162,7 @@ test("助手只在本机账号首次读到配置且没有可用文本模型时�
     return setup.open
       ? createElement(Setup, {
           appearance,
+          onSpeaking,
           onDismiss: setup.dismiss,
           onConfigure: configure,
         })
@@ -204,6 +206,110 @@ test("助手只在本机账号首次读到配置且没有可用文本模型时�
   assert.equal(main.textContent, "");
   assert.equal(appearance.rename.mock.callCount(), 0);
   assert.equal(configure.mock.callCount(), 1);
+});
+
+test("未配置模型时助手用浏览器朗读，自动播放受限可以手动重听，关闭即停止", async (t) => {
+  const { component, window, main, root } = await workspace(
+    t,
+    "/src/MascotSetup.tsx",
+  );
+  const speak = t.mock.fn();
+  const cancel = t.mock.fn();
+  window.speechSynthesis = { speak, cancel };
+  window.SpeechSynthesisUtterance = class {
+    constructor(text) {
+      this.text = text;
+    }
+  };
+  t.after(() => {
+    delete window.speechSynthesis;
+    delete window.SpeechSynthesisUtterance;
+  });
+  const onSpeaking = t.mock.fn();
+  const render = () =>
+    act(() =>
+      root.render(
+        createElement(component.default, {
+          appearance: { name: "小雨", rename() {} },
+          onSpeaking,
+          onDismiss() {},
+          onConfigure() {},
+        }),
+      ),
+    );
+  await render();
+  await render();
+  assert.equal(speak.mock.callCount(), 1);
+  const first = speak.mock.calls[0].arguments[0];
+  assert.equal(first.lang, "zh-CN");
+  assert.match(first.text, /小雨.*模型/);
+  await act(() => first.onerror({ error: "not-allowed" }));
+  assert.match(main.textContent, /点击.*朗读/);
+  await act(() => main.querySelector('[aria-label="朗读配置提示"]').click());
+  assert.equal(speak.mock.callCount(), 2);
+  const again = speak.mock.calls[1].arguments[0];
+  await act(() => again.onstart());
+  assert.equal(onSpeaking.mock.calls.at(-1).arguments[0], true);
+  await act(() => root.render(null));
+  assert.equal(cancel.mock.callCount(), 1);
+  assert.equal(onSpeaking.mock.calls.at(-1).arguments[0], false);
+});
+
+test("工作区无模型时可以点击模型入口或提交消息唤起助手，不发送聊天请求", async (t) => {
+  const { component, window, main, root } = await workspace(
+    t,
+    "/src/WorkspaceChatInput.tsx",
+  );
+  const requests = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    requests.push(url);
+    return Response.json({ collapsed: false });
+  });
+  const onSetup = t.mock.fn();
+  const show = (providerLoadError = "") =>
+    act(() =>
+      root.render(
+        createElement(component.default, {
+          username: "first",
+          mascotName: "多云",
+          config: {
+            available: [],
+            providers: [],
+            settings: {},
+            providerLoadError,
+          },
+          onSetup,
+          onMascotChange() {},
+        }),
+      ),
+    );
+  await show();
+  await act(() => main.querySelector(".chat-model").click());
+  assert.equal(onSetup.mock.callCount(), 1);
+  const input = main.querySelector("textarea");
+  const paste = new window.Event("paste", { bubbles: true, cancelable: true });
+  paste.clipboardData = {
+    files: [],
+    getData: () => "待整理的计划\n".repeat(12),
+  };
+  await act(() => input.dispatchEvent(paste));
+  const send = () =>
+    act(() =>
+      main
+        .querySelector("form")
+        .dispatchEvent(
+          new window.Event("submit", { bubbles: true, cancelable: true }),
+        ),
+    );
+  await send();
+  assert.equal(onSetup.mock.callCount(), 2);
+  assert.match(main.textContent, /待整理的计划/);
+  assert.doesNotMatch(main.textContent, /请先在个人设置/);
+  await show("读取失败");
+  await send();
+  assert.equal(onSetup.mock.callCount(), 2);
+  assert.match(main.textContent, /读取失败.*重试/);
+  assert.ok(!requests.includes("/api/chat/send"));
 });
 
 test("历史图片读取短暂失败能恢复，连续失败提供重试，切换会话不保留错误", async (t) => {
