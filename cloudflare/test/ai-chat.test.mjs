@@ -1768,10 +1768,11 @@ test("Anthropic gets the real opener and failed first replies leave no chat behi
   );
 });
 
-test("主动搭话使用供应商的输出预算并接收返回的文案", async (t) => {
+test("主动搭话使用供应商的输出预算，只接收完整文案", async (t) => {
   const line = "要是想理一理今天的安排，我在这儿";
   const calls = [];
   const modelLookups = [];
+  let stopReason;
   let modelInfo = { max_tokens: 64000 };
   let redirectLookup = false;
   const f = await fixture(t, {
@@ -1786,8 +1787,12 @@ test("主动搭话使用供应商的输出预算并接收返回的文案", async
       calls.push(await request.json());
       return Response.json(
         url.hostname === "native.test"
-          ? { stop_reason: "max_tokens", content: [{ type: "text", text: line }] }
-          : { choices: [{ finish_reason: "length", message: { content: line } }] },
+          ? { stop_reason: stopReason, content: [{ type: "text", text: line }] }
+          : {
+              choices: [
+                { finish_reason: stopReason, message: { content: line } },
+              ],
+            },
       );
     },
   });
@@ -1795,13 +1800,22 @@ test("主动搭话使用供应商的输出预算并接收返回的文案", async
   await addProvider(f);
   const settingsPath = "/api/assistant/settings";
   await json(f, "PUT", settingsPath, { ...binding, model: "deepseek-flash" });
-  const generate = (status = 200) =>
-    json(f, "POST", "/api/assistant/small-talk", { scene: "timed" }, status);
+  function generate(reason, status = 200) {
+    stopReason = reason;
+    return json(
+      f,
+      "POST",
+      "/api/assistant/small-talk",
+      { scene: "timed" },
+      status,
+    );
+  }
 
-  assert.equal((await generate()).text, line);
+  assert.equal((await generate("stop")).text, line);
   assert.deepEqual(calls[0].thinking, { type: "disabled" });
   assert.ok(!Object.hasOwn(calls[0], "max_tokens"));
   assert.ok(!Object.hasOwn(calls[0], "max_completion_tokens"));
+  assert.equal((await generate("length", 400)).code, "ai_failed");
 
   await json(f, "PUT", "/api/settings/llm-providers", {
     id: "native",
@@ -1818,27 +1832,29 @@ test("主动搭话使用供应商的输出预算并接收返回的文案", async
     providerId: "native",
     model: "claude-sonnet-5-5",
   });
-  assert.equal((await generate()).text, line);
-  assert.equal(calls[1].max_tokens, 32000);
+  assert.equal((await generate("end_turn")).text, line);
+  assert.equal(calls.at(-1).max_tokens, 32000);
+  assert.equal((await generate("max_tokens", 400)).code, "ai_failed");
   assert.deepEqual(modelLookups, []);
 
   await json(f, "PUT", settingsPath, {
     providerId: "native",
     model: "claude-haiku-5-5",
   });
-  assert.equal((await generate()).text, line);
+  assert.equal((await generate("stop_sequence")).text, line);
   assert.deepEqual(modelLookups, ["/claude/v1/models/claude-haiku-5-5"]);
-  assert.equal(calls[2].max_tokens, 64000);
+  assert.equal(calls.at(-1).max_tokens, 64000);
+  assert.equal(calls.length, 5);
 
   modelInfo = {};
-  assert.equal((await generate(502)).code, "ai_failed");
-  assert.equal(calls.length, 3);
+  assert.equal((await generate("end_turn", 502)).code, "ai_failed");
+  assert.equal(calls.length, 5);
 
   modelLookups.length = 0;
   redirectLookup = true;
-  assert.match((await generate(502)).error, /HTTP 302/);
+  assert.match((await generate("end_turn", 502)).error, /HTTP 302/);
   assert.deepEqual(modelLookups, ["/claude/v1/models/claude-haiku-5-5"]);
-  assert.equal(calls.length, 3);
+  assert.equal(calls.length, 5);
 });
 
 test("沉默寡言默认不生成主动搭话，仍能回复提问和预览其他性格", async (t) => {

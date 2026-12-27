@@ -533,6 +533,51 @@ test("模型停在中间步骤时不写日记，完整回复可以在当天重�
   assert.equal((await json("GET", diary)).note.content, "模型返回的文本");
 });
 
+for (const protocol of ["openai", "anthropic"]) {
+  test(`${protocol} 停止原因缺失时也不能把工具调用前的文字写成日记`, async (t) => {
+    const warnings = [];
+    const text = "我先查一查";
+    const input = { title: "私密计划" };
+    const call = {
+      id: "call_1",
+      type: "function",
+      function: { name: "lookup", arguments: JSON.stringify(input) },
+    };
+    const final = "今天的便签。";
+    const replies =
+      protocol === "openai"
+        ? [
+            { choices: [{ message: { content: text, tool_calls: [call] } }] },
+            { choices: [{ message: { content: final, tool_calls: [] } }] },
+          ]
+        : [
+            {
+              content: [
+                { type: "text", text },
+                { type: "tool_use", id: "tool_1", name: "lookup", input },
+              ],
+            },
+            { content: [{ type: "text", text: final }] },
+          ];
+    const { f, configure, run, json } = await diaryFixture(
+      t,
+      () => Response.json(replies.shift()),
+      ({ level, message }) => {
+        if (level === "warn") warnings.push(message);
+      },
+    );
+    await f.setup();
+    await configure(undefined, protocol);
+    assert.equal((await run()).state, "failed");
+    assert.deepEqual(await json("GET", schedule + "/entries"), []);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /incomplete_reply/);
+    assert.doesNotMatch(warnings[0], /我先查一查|私密计划/);
+    assert.equal((await run()).state, "ai");
+    assert.equal((await json("GET", diary)).note.content, final);
+  });
+}
+
 test("blank, truncated and oversized results create no draft and never expose cleared notes", async (t) => {
   const answers = [
     "这句会被清空。",

@@ -243,7 +243,7 @@
 
 #### DSH LLM 与供应商
 
-模型连通测试、主动搭话、[多云日记](scheduled-tasks.md#写便签)和[戒烟劝告](quit.md#戒烟劝告的模型与开关)共用 [requestLlmText](../../cloudflare/src/llm.ts) 读取一次性文本回复。供应商返回停止原因时，OpenAI 格式接受 `stop`，Anthropic 格式接受 `end_turn` 和 `stop_sequence`。其他原因按未完成处理，即使已有部分文字也会报错。未提供停止原因时仍检查回复是否有正文。
+模型连通测试、主动搭话、[多云日记](scheduled-tasks.md#写便签)和[戒烟劝告](quit.md#戒烟劝告的模型与开关)共用 [requestLlmText](../../cloudflare/src/llm.ts) 读取一次性文本回复。供应商返回停止原因时，OpenAI 格式接受 `stop`，Anthropic 格式接受 `end_turn` 和 `stop_sequence`。其他原因按未完成处理，即使已有部分文字也会报错。即使未提供停止原因，非空的 `tool_calls` 或 `tool_use` 内容块也表示仍需执行工具，不能把中间文字当作最终回复。没有工具调用时仍检查正文是否为空。错误日志遮盖正文和工具参数。见[日记重试测试](../../cloudflare/test/diary-schedule.test.mjs)和[日志测试](../../web/test/logger.test.mjs)。
 
 供应商表单与模型分配面板共用同一行，只有当前面板可见、可交互。首次打开「模型分配」时，原表单保留所占高度。模拟慢速加载，用鼠标和方向键来回切换，检查下方「AI 聊天设置」不会在等待时突然上移，切回原供应商后仍能看到未保存的输入。
 

@@ -2,7 +2,7 @@ const hidden = "[REDACTED]";
 
 // 错误响应可以回显原始请求。保留 error、message、type、code、请求编号等诊断字段。
 const privateField =
-  /^(?:(?:x[-_])?(?:api[-_]?key|authorization|cookie|set[-_]?cookie|password|passphrase|(?:access|refresh|auth|id|session)?[-_]?token|(?:client[-_]?)?secret|private[-_]?key|signature)|headers|webhook(?:[-_]?url)?|session[-_]?id|e[-_]?mail|phone(?:[-_]?number)?|mobile|user[-_]?(?:name|id)|address|latitude|longitude|prompt|messages|content|body|inputs?|attachments?|files?|commands?|log|sql|bindings|audio|reasoning[_-]?content|thinking|image[_-]?url|sign)$/i;
+  /^(?:(?:x[-_])?(?:api[-_]?key|authorization|cookie|set[-_]?cookie|password|passphrase|(?:access|refresh|auth|id|session)?[-_]?token|(?:client[-_]?)?secret|private[-_]?key|signature)|headers|webhook(?:[-_]?url)?|session[-_]?id|e[-_]?mail|phone(?:[-_]?number)?|mobile|user[-_]?(?:name|id)|address|latitude|longitude|prompt|messages|tool_calls|content|body|inputs?|attachments?|files?|commands?|log|sql|bindings|audio|reasoning[_-]?content|thinking|image[_-]?url|sign)$/i;
 
 function redactText(text: string, secrets: readonly string[]) {
   for (const secret of secrets) {

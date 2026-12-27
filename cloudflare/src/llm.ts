@@ -767,26 +767,27 @@ export async function requestLlmText(
       stop_reason?: string;
       choices?: Array<{
         finish_reason?: string;
-        message?: { content?: unknown };
+        message?: { content?: unknown; tool_calls?: unknown[] };
       }>;
     } | null>(response, 400, "模型未返回有效文本", "ai_empty", secrets);
-    const reason = anthropic
-      ? data?.stop_reason
-      : data?.choices?.[0]?.finish_reason;
-    // These requests consume a single final answer, never a tool or continuation turn.
-    if (
-      reason != null &&
+    const choice = data?.choices?.[0];
+    const reason = anthropic ? data?.stop_reason : choice?.finish_reason;
+    const content = anthropic ? data?.content : choice?.message?.content;
+    // Gateways may omit the stop reason even when the reply asks to run a tool.
+    const callsTool = anthropic
+      ? Array.isArray(content) &&
+        content.some((block) => block?.type === "tool_use")
+      : Boolean(choice?.message?.tool_calls?.length);
+    const complete =
+      reason == null ||
       (anthropic
-        ? reason !== "end_turn" && reason !== "stop_sequence"
-        : reason !== "stop")
-    )
+        ? reason === "end_turn" || reason === "stop_sequence"
+        : reason === "stop");
+    if (callsTool || !complete)
       throw new HttpError(400, "模型未能完整生成文本", "ai_failed", {
         ...upstreamDetails(response, raw, secrets),
         reason: "incomplete_reply",
       });
-    const content = anthropic
-      ? data?.content
-      : data?.choices?.[0]?.message?.content;
     const reply = (
       !anthropic && typeof content === "string"
         ? content

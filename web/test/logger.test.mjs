@@ -139,6 +139,12 @@ test("不加改写地保留供应商诊断，嵌套的凭证和请求隐私逐�
         secret: "sensitive",
         headers: { "X-Custom": "sensitive" },
         messages: [{ role: "user", content: "sensitive" }],
+        tool_calls: [
+          {
+            type: "function",
+            function: { name: "lookup", arguments: '{"title":"sensitive"}' },
+          },
+        ],
         files: [{ name: "sensitive" }],
         log: ["sensitive"],
         commands: ["sensitive"],
