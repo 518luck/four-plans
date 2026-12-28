@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test, vi } from "vitest";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
+import { fireEvent } from "@testing-library/react";
 import { useChatHistory } from "../src/useChatHistory.ts";
 import ChatHistoryHeading from "../src/ChatHistoryHeading.tsx";
 import {
@@ -359,6 +360,20 @@ test("搜索结果分页去重，刷新按新匹配重建，保存只更新已�
     latest.current.sessions.map(({ id }) => id),
     ["found"],
   );
+});
+
+test("历史搜索与接口一样按码点限制关键词，首尾空白不占用额度", async (t) => {
+  const { main, current } = await historyHeading(t);
+  fireEvent.click(main.querySelector(".ai-chat-history-search-button"));
+  const input = main.querySelector('input[type="search"]');
+  const term = "😀".repeat(79) + "书";
+  const value = "  " + term + " ";
+  // 浏览器按 UTF-16 长度执行 maxlength，模拟输入事件不会自动截断。
+  assert.ok(input.maxLength < 0 || input.maxLength >= value.length);
+  fireEvent.change(input, { target: { value } });
+  assert.equal(current().query.trim(), term);
+  fireEvent.change(input, { target: { value: term + "多" } });
+  assert.equal(current().query.trim(), term);
 });
 
 test("最近标题行的搜索图标展开为输入框，清除、Esc 与点击外部按状态收起", async (t) => {

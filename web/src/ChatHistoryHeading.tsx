@@ -1,5 +1,6 @@
 import { useEffect, useRef } from "react";
 import { ChevronDown, Search, X } from "lucide-react";
+import { AI_CHAT_SEARCH_LIMIT } from "../../shared/contracts";
 import { CollapsibleTrigger } from "@/components/ui/collapsible";
 
 // Mirrors DSH's session search: collapsed to an icon beside the section title,
@@ -83,9 +84,17 @@ export default function ChatHistoryHeading({
           aria-hidden={searchOpen ? undefined : true}
           tabIndex={searchOpen ? 0 : -1}
           autoComplete="off"
-          maxLength={80}
           value={query}
-          onChange={(event) => onQueryChange(event.target.value)}
+          onChange={(event) => {
+            // 原生 maxlength 按 UTF-16 计数，会提前截断含表情的搜索词。
+            const value = event.target.value;
+            const term = [...value.trim()];
+            onQueryChange(
+              term.length > AI_CHAT_SEARCH_LIMIT
+                ? term.slice(0, AI_CHAT_SEARCH_LIMIT).join("")
+                : value,
+            );
+          }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing || event.key !== "Escape") return;
             event.preventDefault();

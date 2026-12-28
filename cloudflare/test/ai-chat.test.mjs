@@ -1048,7 +1048,13 @@ test("history search matches titles and message content literally and returns bo
     id: ids.contentCase,
     title: "大小写正文",
     at: "2026-10-08T12:00:00.000Z",
-    messages: [{ role: "user", content: "看看 Mixed Needle 在这里" }],
+    messages: [
+      {
+        role: "user",
+        content:
+          "错误 Mixed\nNeedle" + "😀".repeat(64) + "看看 Mixed Needle 在这里",
+      },
+    ],
   });
   await addChatSession(f, {
     id: ids.percent,
@@ -1106,7 +1112,10 @@ test("history search matches titles and message content literally and returns bo
     mixed.sessions.map(({ id }) => id),
     [ids.contentCase, ids.titleCase],
   );
-  assert.match(mixed.sessions[0].match, /Mixed Needle/);
+  assert.equal(
+    mixed.sessions[0].match,
+    "…" + "😀".repeat(5) + "看看 Mixed Needle 在这里",
+  );
   assert.equal("match" in mixed.sessions[1], false);
 
   assert.deepEqual(

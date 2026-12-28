@@ -18,6 +18,7 @@ import {
   type TraceRun,
 } from "../../shared/trajectory";
 import { createTrajectory } from "./chatTrajectory";
+import { AI_CHAT_SEARCH_LIMIT } from "../../shared/contracts";
 import type {
   AiChatMessage,
   PlanProposal,
@@ -142,7 +143,6 @@ function chatPage(value: unknown): ProductPage {
   return bad("提问页面无效");
 }
 
-const SEARCH_LIMIT = 80;
 const SNIPPET_BEFORE = 8;
 const SNIPPET_MAX = 56;
 
@@ -151,16 +151,19 @@ function lowerAscii(value: string) {
 }
 
 function matchSnippet(content: string, term: string) {
-  const text = content.replace(/\s+/g, " ").trim();
-  const folded = lowerAscii(text);
-  // 与 SQLite 的 lower() 一致，只折叠英文大小写。
-  const index = folded.indexOf(lowerAscii(term.replace(/\s+/g, " ")));
+  // 先按 SQLite 的字面规则定位，再折叠展示用的空白，避免命中更早的换行。
+  const index = lowerAscii(content).indexOf(lowerAscii(term));
   if (index < 0) return null;
-  const chars = [...text];
-  const hit = [...folded.slice(0, index)].length;
-  const from = Math.max(0, hit - SNIPPET_BEFORE);
-  const to = Math.min(chars.length, from + SNIPPET_MAX);
-  return `${from > 0 ? "…" : ""}${chars.slice(from, to).join("")}${to < chars.length ? "…" : ""}`;
+  const before = [...content.slice(0, index).trimStart().replace(/\s+/g, " ")];
+  const snippet = before.slice(-SNIPPET_BEFORE);
+  for (const char of content.slice(index).trimEnd().replace(/\s+/g, " ")) {
+    if (snippet.length === SNIPPET_MAX) {
+      snippet.push("…");
+      break;
+    }
+    snippet.push(char);
+  }
+  return (before.length > SNIPPET_BEFORE ? "…" : "") + snippet.join("");
 }
 
 export async function listAiChatSessions(
@@ -172,7 +175,8 @@ export async function listAiChatSessions(
 ): Promise<AiChatSessionPage> {
   const selectedSpace = chatSpace(space);
   const term = query === null ? "" : query.trim();
-  if ([...term].length > SEARCH_LIMIT) bad("搜索关键词需为 1–80 字");
+  if ([...term].length > AI_CHAT_SEARCH_LIMIT)
+    bad(`搜索关键词需为 1–${AI_CHAT_SEARCH_LIMIT} 字`);
   const searching = term.length > 0;
   const pageSize = 100;
   const position = cursor?.match(

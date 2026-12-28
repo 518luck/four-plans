@@ -587,6 +587,8 @@ export interface LifeMap {
   flags: LifeMapFlag[];
 }
 
+export const AI_CHAT_SEARCH_LIMIT = 80;
+
 export interface AiChatSessionSummary {
   id: string;
   title: string;
