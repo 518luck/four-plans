@@ -83,9 +83,6 @@ export default function MascotContextPanel({
       >
         <header className="ai-chat-catalog-heading">
           <h1 id="context-heading">感知范围</h1>
-          <p>
-            展开查看已选能力，点「详情」调整关联。已启用的技能仍可跨页面调用。
-          </p>
         </header>
         {failed ? (
           <p role="alert" className="ai-chat-catalog-error">

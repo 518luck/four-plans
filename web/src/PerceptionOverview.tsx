@@ -259,18 +259,13 @@ export default function PerceptionOverview({
       >
         <TableRow className="perception-row cursor-pointer">
           <TableCell className="p-0 whitespace-normal">
-            <CollapsibleTrigger className="perception-toggle" aria-label={name}>
-              <ChevronDown
-                size={15}
-                className="shrink-0 text-muted-foreground"
-                aria-hidden="true"
-              />
+            <div className="perception-scope">
               <span className="perception-icon">
                 <Icon size={17} aria-hidden="true" />
               </span>
               <span className="min-w-0 wrap-anywhere">{name}</span>
               {common && <ChatCatalogKind kind="Global" />}
-            </CollapsibleTrigger>
+            </div>
           </TableCell>
           <TableCell className="perception-source">
             {common ? (
@@ -283,15 +278,28 @@ export default function PerceptionOverview({
           </TableCell>
           <TableCell className="perception-count">{count} 项</TableCell>
           <TableCell className="perception-action">
-            <Button
-              size="sm"
-              variant="ghost"
-              type="button"
-              aria-label={`${name}详情`}
-              onClick={(event) => onEdit(scope, event.currentTarget)}
-            >
-              详情 <ChevronRight aria-hidden="true" data-icon="inline-end" />
-            </Button>
+            <div className="perception-actions">
+              <Button
+                size="sm"
+                variant="ghost"
+                type="button"
+                className="perception-detail"
+                aria-label={`${name}详情`}
+                onClick={(event) => onEdit(scope, event.currentTarget)}
+              >
+                详情 <ChevronRight aria-hidden="true" data-icon="inline-end" />
+              </Button>
+              <CollapsibleTrigger
+                className="perception-toggle"
+                aria-label={name}
+              >
+                <ChevronDown
+                  size={15}
+                  className="shrink-0 text-muted-foreground"
+                  aria-hidden="true"
+                />
+              </CollapsibleTrigger>
+            </div>
           </TableCell>
         </TableRow>
         <TableRow>
@@ -378,7 +386,6 @@ export default function PerceptionOverview({
                           className="p-0 whitespace-normal"
                         >
                           <CollapsibleTrigger className="perception-group-toggle">
-                            <ChevronDown size={15} aria-hidden="true" />
                             <Icon size={16} aria-hidden="true" />
                             <span className="perception-group-title">
                               {title}
@@ -386,6 +393,7 @@ export default function PerceptionOverview({
                             <span className="perception-group-count">
                               {entries.length} 个页面
                             </span>
+                            <ChevronDown size={15} aria-hidden="true" />
                           </CollapsibleTrigger>
                         </TableCell>
                       </TableRow>

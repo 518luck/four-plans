@@ -120,7 +120,7 @@
 }
 
 .perception-table .perception-action {
-  width: 106px;
+  width: 112px;
   text-align: center;
 }
 
@@ -128,24 +128,42 @@
   position: relative;
 }
 
-.perception-action button {
+.perception-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+}
+.perception-detail {
   position: relative;
+  z-index: 1;
   color: var(--accent);
   gap: 3px;
 }
+/* 展开按钮固定在行右侧，整行仍可点击展开。 */
 .perception-toggle {
-  width: 100%;
-  padding: 11px 12px 11px 16px;
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  font-weight: 500;
-  text-align: left;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+.perception-toggle:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  color: var(--accent);
 }
 .perception-toggle::after {
   position: absolute;
   content: "";
   inset: 0;
+}
+.perception-scope {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 11px 12px 11px 16px;
+  font-weight: 500;
 }
 .perception-icon {
   display: grid;
@@ -160,13 +178,13 @@
 .perception-global {
   background: color-mix(in srgb, var(--accent) 5%, var(--surface));
 }
-.perception-global .perception-toggle {
+.perception-global .perception-scope {
   font-weight: 600;
   padding-block: 15px;
   font-size: 15px;
 }
 .perception-global .perception-icon,
-.perception-toggle[aria-expanded="true"] .perception-icon {
+.perception-row:has(.perception-toggle[aria-expanded="true"]) .perception-icon {
   background: color-mix(in srgb, var(--accent) 13%, var(--surface));
   color: var(--accent);
 }
@@ -222,7 +240,7 @@
   width: 100%;
 }
 /* 二级页面相对模块标题向右缩进，左侧引导线标示层级。 */
-.perception-pages .perception-toggle {
+.perception-pages .perception-scope {
   padding-left: 46px;
 }
 .perception-pages .perception-summary {
@@ -309,10 +327,10 @@
     visibility: hidden;
   }
   .perception-icon,
-  .perception-toggle [data-slot="badge"] {
+  .perception-scope [data-slot="badge"] {
     display: none;
   }
-  .perception-toggle {
+  .perception-scope {
     gap: 6px;
     padding: 13px 6px 13px 10px;
     font-size: 13px;
@@ -323,7 +341,7 @@
   .perception-group-pages::before {
     left: 16px;
   }
-  .perception-pages .perception-toggle {
+  .perception-pages .perception-scope {
     padding-left: 28px;
   }
   .perception-pages .perception-summary {
@@ -334,7 +352,7 @@
     font-size: 13px;
   }
   .perception-table .perception-action {
-    width: 68px;
+    width: 96px;
     padding-inline: 0;
   }
   .perception-summary {

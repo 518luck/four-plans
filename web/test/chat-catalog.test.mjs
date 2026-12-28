@@ -634,7 +634,11 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   const page = render();
   const global = 'table[aria-label="全局感知"]';
   const rows = 'table[aria-label="页面感知配置"]';
-  const headings = (result) => titles(result, rows + " .perception-toggle");
+  const headings = (result) =>
+    Array.from(
+      result.querySelectorAll(rows + " .perception-pages .perception-toggle"),
+      (el) => el.getAttribute("aria-label"),
+    );
   const moduleGroups = (result) =>
     Array.from(
       result.querySelectorAll(rows + " .perception-group"),
