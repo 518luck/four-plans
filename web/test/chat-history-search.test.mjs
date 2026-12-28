@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { resolve } from "node:path";
 import { test } from "node:test";
 import { parseHTML } from "linkedom";
-import { act, createElement } from "react";
+import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { createServer } from "vite";
 
@@ -51,6 +51,67 @@ async function historyHook(t) {
         await new Promise((done) => setImmediate(done));
       }),
   };
+}
+
+async function historyHeading(t) {
+  const vite = await createServer({
+    root: resolve(import.meta.dirname, ".."),
+    server: { middlewareMode: true, ws: false, watch: null },
+  });
+  t.after(() => vite.close());
+  const { default: ChatHistoryHeading } = await vite.ssrLoadModule(
+    "/src/ChatHistoryHeading.tsx",
+  );
+  const { Collapsible, CollapsibleContent } = await vite.ssrLoadModule(
+    "/src/components/ui/collapsible.tsx",
+  );
+  const { window } = parseHTML("<html><body><main></main></body></html>");
+  const globals = {
+    window,
+    document: window.document,
+    HTMLElement: window.HTMLElement,
+    Element: window.Element,
+    Node: window.Node,
+    Event: window.Event,
+    IS_REACT_ACT_ENVIRONMENT: true,
+  };
+  Object.assign(globalThis, globals);
+  const main = window.document.querySelector("main");
+  const root = createRoot(main);
+  let latest = {};
+  function Harness() {
+    const [searchOpen, setSearchOpen] = useState(false);
+    const [query, setQuery] = useState("");
+    const [historyOpen, setHistoryOpen] = useState(true);
+    latest = {
+      searchOpen,
+      query,
+      historyOpen,
+      setQuery,
+      setSearchOpen,
+      setHistoryOpen,
+    };
+    return createElement(
+      Collapsible,
+      { open: historyOpen, onOpenChange: setHistoryOpen },
+      createElement(ChatHistoryHeading, {
+        searchOpen,
+        query,
+        onOpenChange: (open) => {
+          if (open) setHistoryOpen(true);
+          setSearchOpen(open);
+        },
+        onQueryChange: setQuery,
+      }),
+      createElement(CollapsibleContent, null, "列表"),
+    );
+  }
+  await act(() => root.render(createElement(Harness)));
+  t.after(async () => {
+    await act(() => root.unmount());
+    for (const key of Object.keys(globals)) delete globalThis[key];
+  });
+  return { main, window, current: () => latest };
 }
 
 const summary = (id, extra = {}) => ({
@@ -329,4 +390,98 @@ test("搜索结果分页去重，刷新按新匹配重建，保存只更新已�
     latest.current.sessions.map(({ id }) => id),
     ["found"],
   );
+});
+
+test("最近标题行的搜索图标展开为输入框，清除、Esc 与点击外部按状态收起", async (t) => {
+  const { main, window, current } = await historyHeading(t);
+  const label = () => main.querySelector(".ai-chat-history-label");
+  const search = () => main.querySelector(".ai-chat-history-search");
+  const button = () => main.querySelector(".ai-chat-history-search-button");
+  const input = () => main.querySelector(".ai-chat-history-search-input");
+  const clear = () => main.querySelector(".ai-chat-history-search-clear");
+  const focuses = [];
+  window.HTMLElement.prototype.focus = function () {
+    focuses.push(this);
+  };
+  async function keydown(key, isComposing = false) {
+    const event = new window.Event("keydown", {
+      bubbles: true,
+      cancelable: true,
+    });
+    event.key = key;
+    event.isComposing = isComposing;
+    await act(() => input().dispatchEvent(event));
+  }
+  async function outsideClick() {
+    await act(() =>
+      window.document.body.dispatchEvent(
+        new window.Event("click", { bubbles: true }),
+      ),
+    );
+  }
+
+  assert.equal(current().searchOpen, false);
+  assert.equal(button().getAttribute("aria-expanded"), "false");
+  assert.ok(!label().classList.contains("is-hidden"));
+  assert.ok(!search().classList.contains("is-expanded"));
+  assert.equal(input().getAttribute("tabindex"), "-1");
+  assert.equal(input().getAttribute("aria-hidden"), "true");
+  assert.equal(clear(), null);
+
+  await act(() => button().click());
+  assert.equal(current().searchOpen, true);
+  assert.equal(current().historyOpen, true);
+  assert.equal(button().getAttribute("aria-expanded"), "true");
+  assert.ok(label().classList.contains("is-hidden"));
+  assert.ok(search().classList.contains("is-expanded"));
+  assert.equal(input().getAttribute("tabindex"), "0");
+  assert.equal(input().getAttribute("aria-hidden"), null);
+  assert.ok(clear());
+  assert.equal(focuses.at(-1), input());
+  // linkedom has no focus tracking; let React's change-event polyfill see focus.
+  input().attachEvent = () => {};
+  input().detachEvent = () => {};
+  await act(() =>
+    input().dispatchEvent(new window.Event("focusin", { bubbles: true })),
+  );
+
+  await act(() => current().setQuery("读书"));
+  assert.equal(input().value, "读书");
+  assert.equal(current().query, "读书");
+  await outsideClick();
+  assert.equal(current().searchOpen, true);
+  assert.equal(current().query, "读书");
+
+  // Cancelling an IME composition with Esc must not close the search.
+  await keydown("Escape", true);
+  assert.equal(current().searchOpen, true);
+  assert.equal(current().query, "读书");
+  await keydown("Escape");
+  assert.equal(current().searchOpen, false);
+  assert.equal(current().query, "");
+  assert.equal(focuses.at(-1), button());
+  assert.ok(!label().classList.contains("is-hidden"));
+  assert.equal(clear(), null);
+
+  await act(() => button().click());
+  await act(() => current().setQuery("戒烟"));
+  assert.equal(input().value, "戒烟");
+  assert.equal(current().query, "戒烟");
+  await act(() => clear().click());
+  assert.equal(current().searchOpen, false);
+  assert.equal(current().query, "");
+  assert.equal(focuses.at(-1), button());
+
+  await act(() => button().click());
+  await outsideClick();
+  assert.equal(current().searchOpen, false);
+  assert.equal(current().query, "");
+
+  // Opening search from a collapsed list expands the list again.
+  await act(() => main.querySelector(".ai-chat-history-toggle").click());
+  assert.equal(current().historyOpen, false);
+  assert.equal(current().searchOpen, false);
+  await act(() => button().click());
+  assert.equal(current().historyOpen, true);
+  assert.equal(current().searchOpen, true);
 });

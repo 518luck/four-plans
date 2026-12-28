@@ -53,12 +53,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
-  InputGroup,
-  InputGroupAddon,
-  InputGroupButton,
-  InputGroupInput,
-} from "@/components/ui/input-group";
-import {
   lazy,
   useEffect,
   useCallback,
@@ -77,7 +71,6 @@ import {
   ListPlus,
   Pencil,
   RotateCcw,
-  Search,
   Check,
   ChevronDown,
   ChevronRight,
@@ -117,6 +110,7 @@ import PlanProposalCard from "./PlanProposalCard";
 import { revealText } from "./ChatMarkdown";
 import { ReplyContent } from "./ChatToolSummary";
 import ChatHistoryActions from "./ChatHistoryActions";
+import ChatHistoryHeading from "./ChatHistoryHeading";
 import ChatSidebar from "./ChatSidebar";
 import SidebarTopAction from "./SidebarTopAction";
 import WorkspaceBreadcrumb from "./WorkspaceBreadcrumb";
@@ -519,6 +513,8 @@ export default function AiChatPage({
   const [roleSpace, setRoleSpace] = useState<AiChatSpace>("chat");
   const [voiceProviderId, setVoiceProviderId] = useState<string>();
   const [assistantOpen, setAssistantOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(true);
+  const [historySearchOpen, setHistorySearchOpen] = useState(false);
   const [diaryOpened, setDiaryOpened] = useState(false);
   const inConversation = section === "chat" || section === "mascot";
   const space = section === "mascot" ? "mascot" : "chat";
@@ -602,7 +598,6 @@ export default function AiChatPage({
   } | null>(null);
   const selection = useRef(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const historySearchInput = useRef<HTMLInputElement>(null);
   const composerBeforeSend = useRef<DOMRect | null>(null);
   const dictation = useChatDictation(
     (update) => {
@@ -941,6 +936,7 @@ export default function AiChatPage({
   function newChat() {
     leaveStream();
     chatHistory.setQuery("");
+    setHistorySearchOpen(false);
     lastChat(username, null);
     selection.current++;
     setChatLoadingId(null);
@@ -1757,44 +1753,6 @@ export default function AiChatPage({
     const active = section === "chat";
     return (
       <CollapsibleContent className="ai-chat-history-list" keepMounted>
-        <div className="ai-chat-history-search">
-          <InputGroup>
-            <InputGroupAddon>
-              <Search aria-hidden="true" />
-            </InputGroupAddon>
-            <InputGroupInput
-              ref={historySearchInput}
-              type="search"
-              aria-label="搜索历史会话"
-              placeholder="搜索历史会话…"
-              maxLength={80}
-              value={chatHistory.query}
-              onChange={(event) => chatHistory.setQuery(event.target.value)}
-              onKeyDown={(event) => {
-                if (event.nativeEvent.isComposing) return;
-                if (event.key !== "Escape" || !chatHistory.query) return;
-                event.preventDefault();
-                event.stopPropagation();
-                chatHistory.setQuery("");
-              }}
-            />
-            {chatHistory.query && (
-              <InputGroupAddon align="inline-end">
-                <InputGroupButton
-                  size="icon-xs"
-                  aria-label="清空搜索"
-                  title="清空搜索"
-                  onClick={() => {
-                    chatHistory.setQuery("");
-                    historySearchInput.current?.focus();
-                  }}
-                >
-                  <X aria-hidden="true" />
-                </InputGroupButton>
-              </InputGroupAddon>
-            )}
-          </InputGroup>
-        </div>
         {historyPending ? (
           <p role="status">
             {historySearching ? "正在搜索…" : "正在加载历史…"}
@@ -2108,15 +2066,20 @@ export default function AiChatPage({
             <Ellipsis size={16} aria-hidden="true" /> 更多
           </Button>
           <Collapsible
-            defaultOpen
+            open={historyOpen}
+            onOpenChange={setHistoryOpen}
             className="ai-chat-history-section"
             render={<section aria-label="AI 聊天历史" />}
           >
-            <h2>
-              <CollapsibleTrigger className="ai-chat-history-toggle">
-                最近 <ChevronDown size={13} aria-hidden="true" />
-              </CollapsibleTrigger>
-            </h2>
+            <ChatHistoryHeading
+              searchOpen={historySearchOpen}
+              query={chatHistory.query}
+              onOpenChange={(open) => {
+                if (open) setHistoryOpen(true);
+                setHistorySearchOpen(open);
+              }}
+              onQueryChange={chatHistory.setQuery}
+            />
             {renderHistory()}
           </Collapsible>
         </div>
