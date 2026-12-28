@@ -2112,8 +2112,8 @@ test("主动搭话使用供应商的输出预算并接收返回的文案", async
       calls.push(await request.json());
       return Response.json(
         url.hostname === "native.test"
-          ? { stop_reason: "max_tokens", content: [{ type: "text", text: line }] }
-          : { choices: [{ finish_reason: "length", message: { content: line } }] },
+          ? { stop_reason: "end_turn", content: [{ type: "text", text: line }] }
+          : { choices: [{ finish_reason: "stop", message: { content: line } }] },
       );
     },
   });
