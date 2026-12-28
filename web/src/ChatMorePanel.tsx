@@ -262,6 +262,11 @@ export default function ChatMorePanel({
             catalog={catalog}
             skillCatalog={skillCatalog}
             mcpCatalog={mcpCatalog}
+            activeModel={activeModel}
+            config={config}
+            reminders={reminders}
+            onOpenDefaults={schedule.onOpenProviders}
+            onOpenDiary={schedule.onOpenDiary}
             search={searches.context}
             editing={editingScope}
             detailQuery={searches.contextDetail}

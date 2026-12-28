@@ -95,7 +95,7 @@ const toolPages = {
   历史: History,
 };
 
-const toolDetails: Record<
+export const toolDetails: Record<
   string,
   {
     Icon: LucideIcon;
@@ -220,10 +220,31 @@ const toolDetails: Record<
 
 const modeLabels = { off: "已关闭", on_demand: "按需调用", auto: "自动调用" };
 
-function alwaysEnabled(name: string) {
+export function alwaysEnabled(name: string) {
   return (
     name === "compact_context" || name === "watchdog" || name === "tool_summary"
   );
+}
+
+export function toolStatus(
+  tool: AiChatTool,
+  tools: AiChatTool[] | null | undefined,
+) {
+  if (tool.mode === "off") return;
+  const disabled = (name: string) =>
+    tools?.some((entry) => entry.name === name && entry.mode === "off");
+  const access = boardTools[tool.name as BoardToolName]?.access;
+  if (
+    (tool.name === "propose_reschedule" ||
+      access === "task" ||
+      access === "read") &&
+    disabled("read_plans")
+  )
+    return "需先开启「查看近期计划」";
+  if (access === "task" && disabled("read_plan_board"))
+    return "需先开启「查看计划总览」";
+  if (tool.name === "propose_reschedule" && disabled("read_history"))
+    return "需先开启「历史检索」";
 }
 
 function toolFields(name: string) {
@@ -254,7 +275,7 @@ function toolFields(name: string) {
   ]);
 }
 
-function ToolDetails({
+export function ToolDetails({
   activeModel,
   tool,
   status,
@@ -359,7 +380,7 @@ function ToolDetails({
   );
 }
 
-function PromptEditor({
+export function PromptEditor({
   extension,
   disabled,
   save,
@@ -531,7 +552,7 @@ function toolFilters(tools: AiChatTool[]) {
     .filter(({ filters }) => filters.length);
 }
 
-const extensionKinds = {
+export const extensionKinds = {
   generate_title: "Prompt",
   compact_context: "Context Management",
   watchdog: "Guardrail",
@@ -592,23 +613,7 @@ export default function AiChatToolsPanel({
   const inheritLabel = config.settings?.providerId
     ? "跟随默认"
     : "跟随聊天模型";
-  const disabled = (name: string) =>
-    tools?.some((t) => t.name === name && t.mode === "off");
-  function status(tool: AiChatTool) {
-    if (tool.mode === "off") return;
-    const access = boardTools[tool.name as BoardToolName]?.access;
-    if (
-      (tool.name === "propose_reschedule" ||
-        access === "task" ||
-        access === "read") &&
-      disabled("read_plans")
-    )
-      return "需先开启「查看近期计划」";
-    if (access === "task" && disabled("read_plan_board"))
-      return "需先开启「查看计划总览」";
-    if (tool.name === "propose_reschedule" && disabled("read_history"))
-      return "需先开启「历史检索」";
-  }
+  const status = (tool: AiChatTool) => toolStatus(tool, tools);
   const userSearch = matchesCatalog(search, "用户扩展") ? "" : search;
   const systemSearch =
     section === "extensions" && matchesCatalog(search, "系统扩展")

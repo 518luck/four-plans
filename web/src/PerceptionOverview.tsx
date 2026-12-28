@@ -6,20 +6,14 @@ import {
   CalendarCheck,
   ChartColumn,
   ChevronDown,
-  ChevronRight,
-  Clock3,
   Globe2,
   LayoutGrid,
   MapPin,
   MessagesSquare,
   PanelsTopLeft,
-  Plug,
-  Puzzle,
   Settings,
-  Sparkles,
   Tag,
   Wallet,
-  Wrench,
   type LucideIcon,
 } from "lucide-react";
 import { productPages, type ProductPage } from "../../shared/productContext";
@@ -27,7 +21,6 @@ import type {
   PerceptionScope,
   PerceptionScopes,
 } from "../../shared/perception";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Collapsible,
@@ -46,6 +39,9 @@ import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { ChatCatalogKind, ChatCatalogNoResults } from "./ChatCatalogCard";
 import { matchesCatalog } from "./chatCatalog";
 import { matchesPerception, type PerceptionOption } from "./perceptionCatalog";
+import PerceptionScopeItems, {
+  type PerceptionCapabilities,
+} from "./PerceptionScopeItems";
 
 const icons: Partial<Record<PerceptionScope, LucideIcon>> = {
   global: Globe2,
@@ -133,54 +129,17 @@ const pageGroups: PageGroup[] = [
   },
 ];
 
-const itemIcons: Record<string, LucideIcon> = {
-  builtin: Sparkles,
-  skill: Sparkles,
-  tool: Wrench,
-  mcp: Plug,
-  extension: Puzzle,
-  context: Clock3,
-};
-
-function ScopeTags({
-  ids,
-  options,
-}: {
-  ids: string[];
-  options: Map<string, PerceptionOption>;
-}) {
-  return (
-    <span className="perception-tags">
-      {ids.map((id) => {
-        const [type, name] = id.split(":");
-        const Icon = itemIcons[type];
-        const item = options.get(id);
-        return (
-          <Badge
-            key={id}
-            variant="outline"
-            title={item?.group}
-            className="h-auto max-w-full gap-1.5 rounded-md py-1 text-left font-normal whitespace-normal wrap-anywhere"
-          >
-            <Icon aria-hidden="true" />
-            {item?.title ?? `已移除 · ${name}`}
-            {item?.disabled && " · 已停用"}
-          </Badge>
-        );
-      })}
-    </span>
-  );
-}
-
 export default function PerceptionOverview({
   search,
   scopes,
   options,
+  capabilities,
   onEdit,
 }: {
   search: string;
   scopes: PerceptionScopes;
   options: PerceptionOption[];
+  capabilities: PerceptionCapabilities;
   onEdit: (scope: PerceptionScope, button: HTMLButtonElement) => void;
 }) {
   const [expanded, setExpanded] = useState<PerceptionScope | null>(null);
@@ -284,10 +243,10 @@ export default function PerceptionOverview({
                 variant="ghost"
                 type="button"
                 className="perception-detail"
-                aria-label={`${name}详情`}
+                aria-label={`${name}更多`}
                 onClick={(event) => onEdit(scope, event.currentTarget)}
               >
-                详情 <ChevronRight aria-hidden="true" data-icon="inline-end" />
+                更多
               </Button>
               <CollapsibleTrigger
                 className="perception-toggle"
@@ -307,18 +266,32 @@ export default function PerceptionOverview({
             <CollapsibleContent>
               <div className="perception-summary">
                 {!!global.length && (
-                  <div>
-                    <span>全局共用</span>
-                    <ScopeTags ids={global} options={byId} />
+                  <div className="perception-summary-group">
+                    <h3 className="perception-summary-title">全局共用</h3>
+                    <PerceptionScopeItems
+                      ids={global}
+                      options={options}
+                      label={`${name}全局共用`}
+                      capabilities={capabilities}
+                    />
                   </div>
                 )}
                 {!!local.length && (
-                  <div>
-                    <span>本页添加</span>
-                    <ScopeTags ids={local} options={byId} />
+                  <div className="perception-summary-group">
+                    <h3 className="perception-summary-title">本页添加</h3>
+                    <PerceptionScopeItems
+                      ids={local}
+                      options={options}
+                      label={`${name}本页添加`}
+                      capabilities={capabilities}
+                    />
                   </div>
                 )}
-                {!count && <p>暂无已选能力，可在「详情」中勾选。</p>}
+                {!count && (
+                  <p className="perception-summary-empty">
+                    暂无已选能力，可在「更多」中勾选。
+                  </p>
+                )}
               </div>
             </CollapsibleContent>
           </TableCell>

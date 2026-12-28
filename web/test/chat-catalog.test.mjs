@@ -650,7 +650,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
           .getAttribute("aria-expanded"),
       }),
     );
-  assert.match(page.querySelector(global).textContent, /全局.*2 项.*详情/);
+  assert.match(page.querySelector(global).textContent, /全局.*2 项.*更多/);
   assert.deepEqual(titles(page, '[role="tab"]'), [
     "全部页面34",
     "单独配置2",
@@ -678,9 +678,10 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   assert.deepEqual(headings(page).sort(), Object.values(productPages).sort());
   for (const name of ["全局", ...Object.values(productPages)]) {
     const toggle = page.querySelector(`button[aria-label="${name}"]`);
-    const details = page.querySelector(`button[aria-label="${name}详情"]`);
+    const details = page.querySelector(`button[aria-label="${name}更多"]`);
     assert.equal(toggle.getAttribute("aria-expanded"), "false");
-    assert.equal(details.textContent.trim(), "详情");
+    assert.equal(details.textContent.trim(), "更多");
+    assert.equal(details.querySelector("svg"), null);
     assert.equal(details.hasAttribute("aria-haspopup"), false);
   }
   const row = (name) =>

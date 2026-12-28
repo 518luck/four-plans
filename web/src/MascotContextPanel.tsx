@@ -13,8 +13,12 @@ import {
 } from "./useChatCatalog";
 import { perceptionCatalog } from "./perceptionCatalog";
 import PerceptionOverview from "./PerceptionOverview";
+import type { PerceptionCapabilities } from "./PerceptionScopeItems";
 import PageLoading from "./PageLoading";
 import PerceptionEditor from "./PerceptionEditor";
+import type { ActiveChatModel } from "./aiChatModels";
+import type { ReminderExtensionState } from "./FeishuReminderExtension";
+import type { MascotSettingsState } from "./useMascotSettings";
 import "./perception.css";
 
 const endpoint = "/api/assistant/perception";
@@ -32,6 +36,11 @@ export default function MascotContextPanel({
   catalog,
   skillCatalog,
   search,
+  activeModel,
+  config,
+  reminders,
+  onOpenDefaults,
+  onOpenDiary,
   onUnauthorized,
 }: {
   visible: boolean;
@@ -42,6 +51,11 @@ export default function MascotContextPanel({
   catalog: ReturnType<typeof useToolCatalog>;
   skillCatalog: SkillCatalog;
   search: string;
+  activeModel: ActiveChatModel;
+  config: MascotSettingsState;
+  reminders: ReminderExtensionState;
+  onOpenDefaults: () => void;
+  onOpenDiary: () => void;
   onUnauthorized: () => void;
 }) {
   const preferences = useChatCatalog(visible, loadPreferences, onUnauthorized);
@@ -61,6 +75,17 @@ export default function MascotContextPanel({
     items && catalog.items && skillCatalog.items && mcpCatalog.items
       ? perceptionCatalog(skillCatalog.items, catalog.items, mcpCatalog.items)
       : null;
+  const capabilities: PerceptionCapabilities = {
+    skillCatalog,
+    catalog,
+    mcpCatalog,
+    config,
+    reminders,
+    activeModel,
+    onOpenDefaults,
+    onOpenDiary,
+    onUnauthorized,
+  };
   async function save(scope: PerceptionScope, selected: string[]) {
     try {
       const saved = await request<Preferences>(endpoint, {
@@ -98,6 +123,7 @@ export default function MascotContextPanel({
             search={search}
             scopes={items.scopes}
             options={options}
+            capabilities={capabilities}
             onEdit={(scope, button) => {
               returnButton.current = button;
               onEdit(scope);

@@ -36,22 +36,6 @@
   }
 }
 
-.perception-tags {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.perception-tags [data-slot="badge"] {
-  color: var(--foreground);
-  background: color-mix(in srgb, var(--accent) 6%, var(--surface));
-  border-color: color-mix(in srgb, var(--accent) 18%, var(--surface));
-}
-
-.perception-tags svg {
-  color: var(--accent);
-}
-
 .perception-filters [aria-pressed="true"] {
   color: var(--accent);
   background: color-mix(in srgb, var(--accent) 13%, var(--surface));
@@ -248,17 +232,27 @@
 }
 .perception-summary {
   display: grid;
-  gap: 10px;
-  padding: 14px 18px 16px 42px;
-  font-size: 13px;
-  color: var(--muted);
+  gap: 18px;
+  padding: 16px 18px 18px 42px;
   background: color-mix(in srgb, var(--accent) 3%, var(--surface));
 }
-.perception-summary > div {
+.perception-summary-group {
   display: grid;
-  grid-template-columns: auto 1fr;
-  gap: 14px;
-  align-items: baseline;
+  gap: 10px;
+}
+.perception-summary-title {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.perception-summary-empty {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+.perception-missing-card {
+  align-self: start;
 }
 
 .perception-tabs {
@@ -357,10 +351,6 @@
   }
   .perception-summary {
     padding: 12px;
-  }
-  .perception-summary > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 6px;
   }
   .perception-tabs {
     gap: 3px;
