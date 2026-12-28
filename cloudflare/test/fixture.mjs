@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile, readdir, mkdtemp, rm } from "node:fs/promises";
+import { rmSync } from "node:fs";
+import { cp, readFile, readdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { Miniflare, convertV4MiniflareOptions } from "miniflare";
@@ -12,6 +13,7 @@ const migrations = await Promise.all(
     .sort()
     .map((name) => readFile(new URL(name, migrationDir), "utf8")),
 );
+const migrationStatements = migrations.map((sql) => splitSqlQuery(sql));
 export async function applyMigration(db, sql) {
   const statements = splitSqlQuery(sql).map((statement) =>
     db.prepare(statement),
@@ -33,20 +35,14 @@ export const workerModules = [
     })),
 ];
 
-export async function fixture(
-  t,
-  overrides = {},
-  migrationCount = migrations.length,
-) {
-  const persist = await mkdtemp(path.join(tmpdir(), "four-plans-d1-"));
-  const options = {
+function createOptions() {
+  return {
     modules: workerModules,
     cf: false,
     compatibilityDate: "2026-10-01",
     compatibilityFlags: ["enable_request_signal"],
     durableObjects: { CHAT_RUNS: { className: "ChatRuns", useSQLite: true } },
     d1Databases: { DB: "fixture" },
-    d1Persist: persist,
     bindings: {
       BOOTSTRAP_TOKEN: "fixture-init-key",
       LOCAL_CHAT_KEEPALIVE: true,
@@ -54,22 +50,79 @@ export async function fixture(
       QUOTE_URL: "invalid-url",
     },
     serviceBindings: { ASSETS: () => new Response("frontend") },
-    ...overrides,
   };
+}
+
+let templatePromise;
+function templateDirectory() {
+  templatePromise ??= (async () => {
+    // 每个 Vitest worker 只构建一次已执行全部迁移的 D1 模板，之后按测试复制，
+    // 避免为每个用例重放 70 个迁移。
+    const dir = await mkdtemp(path.join(tmpdir(), "four-plans-template-"));
+    process.once("exit", () => rmSync(dir, { recursive: true, force: true }));
+    try {
+      const mf = new Miniflare(
+        convertV4MiniflareOptions({
+          ...createOptions(),
+          resourcePersistencePath: dir,
+        }),
+      );
+      try {
+        const db = await mf.getD1Database("DB");
+        await db.batch(
+          migrationStatements.flat().map((statement) => db.prepare(statement)),
+        );
+      } finally {
+        await mf.dispose();
+      }
+      return dir;
+    } catch (error) {
+      templatePromise = undefined;
+      await rm(dir, { recursive: true, force: true });
+      throw error;
+    }
+  })();
+  return templatePromise;
+}
+
+export async function fixture(
+  t,
+  overrides = {},
+  migrationCount = migrations.length,
+) {
+  const options = { ...createOptions(), ...overrides };
+  const exposedPersistence = overrides.resourcePersistencePath !== undefined;
+  // 需要指定持久化目录或只迁移到旧版本时走原始迁移路径。
+  const useTemplate =
+    migrationCount === migrations.length && !exposedPersistence;
+  const persist = exposedPersistence
+    ? overrides.resourcePersistencePath
+    : await mkdtemp(path.join(tmpdir(), "four-plans-d1-"));
+  if (useTemplate) {
+    const template = await templateDirectory();
+    await cp(path.join(template, "d1"), path.join(persist, "d1"), {
+      recursive: true,
+    });
+  }
+  options.resourcePersistencePath = persist;
   const mf = new Miniflare(convertV4MiniflareOptions(options));
   t.onTestFinished(async () => {
     await mf.dispose();
-    await rm(persist, { recursive: true, force: true });
+    if (!exposedPersistence)
+      await rm(persist, { recursive: true, force: true });
   });
   let db = await mf.getD1Database("DB");
-  let applied = 0;
+  let applied = useTemplate ? migrations.length : 0;
   async function migrateTo(target = migrations.length) {
-    for (const migration of migrations.slice(applied, target)) {
-      await applyMigration(db, migration);
-      applied++;
+    if (target <= applied) return;
+    for (let index = applied; index < target; index++) {
+      await db.batch(
+        migrationStatements[index].map((statement) => db.prepare(statement)),
+      );
     }
+    applied = target;
   }
-  await migrateTo(migrationCount);
+  if (!useTemplate) await migrateTo(migrationCount);
   let cookie = "";
   const send = async (method, url, body, extraHeaders = {}) => {
     const response = await mf.dispatchFetch(origin + url, {
