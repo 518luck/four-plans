@@ -686,6 +686,17 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     { title: "更多", count: "8 个页面", expanded: "true" },
     { title: "设置", count: "1 个页面", expanded: "true" },
   ]);
+  assert.equal(
+    page.querySelectorAll(
+      rows + ' .perception-group-pages[data-slot="collapsible-content"]',
+    ).length,
+    6,
+  );
+  assert.equal(
+    page.querySelectorAll(rows + " .perception-pages .perception-toggle")
+      .length,
+    Object.keys(productPages).length,
+  );
   assert.deepEqual(headings(page).sort(), Object.values(productPages).sort());
   for (const name of ["全局", ...Object.values(productPages)]) {
     const toggle = page.querySelector(`button[aria-label="${name}"]`);

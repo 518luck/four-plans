@@ -173,6 +173,9 @@
 .perception-group-row {
   background: color-mix(in srgb, var(--foreground) 4%, var(--surface));
 }
+.perception-group-panel-row {
+  background: transparent;
+}
 .perception-group-toggle {
   display: flex;
   width: 100%;
@@ -200,6 +203,30 @@
   font-weight: 400;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+}
+.perception-group-pages {
+  position: relative;
+}
+.perception-group-pages::before {
+  content: "";
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  bottom: 0;
+  left: 32px;
+  width: 1px;
+  background: color-mix(in srgb, var(--foreground) 13%, transparent);
+  pointer-events: none;
+}
+.perception-pages {
+  width: 100%;
+}
+/* 二级页面相对模块标题向右缩进，左侧引导线标示层级。 */
+.perception-pages .perception-toggle {
+  padding-left: 46px;
+}
+.perception-pages .perception-summary {
+  padding-left: 64px;
 }
 .perception-summary {
   display: grid;
@@ -292,6 +319,15 @@
   }
   .perception-group-toggle {
     padding: 9px 10px;
+  }
+  .perception-group-pages::before {
+    left: 16px;
+  }
+  .perception-pages .perception-toggle {
+    padding-left: 28px;
+  }
+  .perception-pages .perception-summary {
+    padding-left: 28px;
   }
   .perception-table .perception-count {
     width: 54px;

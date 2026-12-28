@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Activity,
   BookOpen,
@@ -358,47 +358,53 @@ export default function PerceptionOverview({
                       <TableHead className="perception-action">操作</TableHead>
                     </TableRow>
                   </TableHeader>
-                  {groups.map(({ id: groupId, title, icon: Icon, entries }) => {
-                    const open = !collapsed.has(groupId);
-                    return (
-                      <Fragment key={groupId}>
-                        <Collapsible
-                          render={<TableBody className="perception-group" />}
-                          open={open}
-                          onOpenChange={(next) =>
-                            setCollapsed((current) => {
-                              const updated = new Set(current);
-                              if (next) updated.delete(groupId);
-                              else updated.add(groupId);
-                              return updated;
-                            })
-                          }
+                  {groups.map(({ id: groupId, title, icon: Icon, entries }) => (
+                    <Collapsible
+                      key={groupId}
+                      render={<TableBody className="perception-group" />}
+                      open={!collapsed.has(groupId)}
+                      onOpenChange={(next) =>
+                        setCollapsed((current) => {
+                          const updated = new Set(current);
+                          if (next) updated.delete(groupId);
+                          else updated.add(groupId);
+                          return updated;
+                        })
+                      }
+                    >
+                      <TableRow className="perception-group-row">
+                        <TableCell
+                          colSpan={4}
+                          className="p-0 whitespace-normal"
                         >
-                          <TableRow className="perception-group-row">
-                            <TableCell
-                              colSpan={4}
-                              className="p-0 whitespace-normal"
-                            >
-                              <CollapsibleTrigger className="perception-group-toggle">
-                                <ChevronDown size={15} aria-hidden="true" />
-                                <Icon size={16} aria-hidden="true" />
-                                <span className="perception-group-title">
-                                  {title}
-                                </span>
-                                <span className="perception-group-count">
-                                  {entries.length} 个页面
-                                </span>
-                              </CollapsibleTrigger>
-                            </TableCell>
-                          </TableRow>
-                        </Collapsible>
-                        {open &&
-                          entries.map(({ page, local }) =>
-                            scopeRow(page, local),
-                          )}
-                      </Fragment>
-                    );
-                  })}
+                          <CollapsibleTrigger className="perception-group-toggle">
+                            <ChevronDown size={15} aria-hidden="true" />
+                            <Icon size={16} aria-hidden="true" />
+                            <span className="perception-group-title">
+                              {title}
+                            </span>
+                            <span className="perception-group-count">
+                              {entries.length} 个页面
+                            </span>
+                          </CollapsibleTrigger>
+                        </TableCell>
+                      </TableRow>
+                      <TableRow className="perception-group-panel-row">
+                        <TableCell
+                          colSpan={4}
+                          className="p-0 whitespace-normal"
+                        >
+                          <CollapsibleContent className="perception-group-pages">
+                            <table className="perception-table perception-pages">
+                              {entries.map(({ page, local }) =>
+                                scopeRow(page, local),
+                              )}
+                            </table>
+                          </CollapsibleContent>
+                        </TableCell>
+                      </TableRow>
+                    </Collapsible>
+                  ))}
                 </Table>
               ) : (
                 <p
