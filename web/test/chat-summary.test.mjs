@@ -1,4 +1,5 @@
-import test from "node:test";
+// @vitest-environment node
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { overviewRun } from "../../shared/chatOverview.ts";
 import { summarize } from "../src/chatDock/aggregate.ts";

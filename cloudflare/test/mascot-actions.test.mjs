@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { readFile } from "node:fs/promises";
 import { fixture, applyMigration } from "./fixture.mjs";

@@ -354,7 +354,7 @@ HOST=0.0.0.0 pnpm dev
 | ------------ | ------------------------------------------- |
 | `pnpm dev`   | 启动本地 Workers + D1 运行时与 Vite         |
 | `pnpm check` | 检查前端与 Worker 的 TypeScript 类型        |
-| `pnpm test`  | 运行前端状态测试和 Workers/D1 集成测试      |
+| `pnpm test`  | 用 Vitest 运行前端测试和 Workers/D1 集成测试 |
 | `pnpm build` | 构建前端生产产物                            |
 | `pnpm start` | 通过 Wrangler 在本地运行构建后的完整服务    |
 | `pnpm deploy`| 构建前端、应用远端 D1 迁移并部署 Worker     |
@@ -381,6 +381,7 @@ HOST=0.0.0.0 pnpm dev
 
 - 前端：React、TypeScript、Vite、Motion、Three.js
 - 后端与存储：Cloudflare Workers、TypeScript、[Hono 业务路由](docs/subsystems/README.md#worker-路由)、D1
+- 测试：Vitest（前端使用 happy-dom 与 Testing Library，Worker/D1 在 Node 中使用 Miniflare）
 
 ## 部署说明
 

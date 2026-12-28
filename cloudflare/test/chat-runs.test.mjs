@@ -9,7 +9,7 @@ import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
 import { queueItems, requestIdentity } from "../../shared/chatRuns.ts";
 import { ChatHost, memoryKv } from "./node-worker.mjs";
-import test from "node:test";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { fixture, workerModules } from "./fixture.mjs";
 import { chatEvents, completion, disableChatTitles } from "./chat-fixture.mjs";
@@ -47,7 +47,7 @@ async function setup(
 ) {
   let calls = 0;
   const gate = Promise.withResolvers();
-  t.after(() => gate.resolve());
+  t.onTestFinished(() => gate.resolve());
   const f = await fixture(t, {
     resourcePersistencePath,
     handleStructuredLogs,
@@ -252,7 +252,7 @@ test(
     const gate = Promise.withResolvers();
     const first = Promise.withResolvers();
     const last = Promise.withResolvers();
-    t.after(() => gate.resolve());
+    t.onTestFinished(() => gate.resolve());
     const inputs = [];
     const { f, events } = await recorded(t, {
       async respond(body, n) {
@@ -328,8 +328,8 @@ test(
     const gate = Promise.withResolvers();
     const entered = Promise.withResolvers();
     const second = Promise.withResolvers();
-    t.after(() => gate.resolve());
-    t.after(() => second.resolve());
+    t.onTestFinished(() => gate.resolve());
+    t.onTestFinished(() => second.resolve());
     const models = [];
     const { f, events } = await recorded(t, {
       async respond(body) {
@@ -380,7 +380,7 @@ test(
   async (t) => {
     const started = Promise.withResolvers(),
       gate = Promise.withResolvers();
-    t.after(() => gate.resolve());
+    t.onTestFinished(() => gate.resolve());
     const { f, events, calls } = await recorded(t, {
       async respond(body, n) {
         if (n === 1) {
@@ -550,7 +550,7 @@ test(
   { timeout: 15000 },
   async (t) => {
     const gate = Promise.withResolvers();
-    t.after(() => gate.resolve());
+    t.onTestFinished(() => gate.resolve());
     const prompts = [];
     const { f } = await setup(t, {
       async respond(body) {
@@ -599,7 +599,7 @@ test(
   async (t) => {
     const entered = Promise.withResolvers();
     const gate = Promise.withResolvers();
-    t.after(() => gate.resolve());
+    t.onTestFinished(() => gate.resolve());
     const { f, calls } = await setup(t, {
       async respond(body, n) {
         entered.resolve();
@@ -725,7 +725,7 @@ test(
     await waitRun(f, b);
     // Seed both recovery windows: a pre-commit checkpoint and a committed D1 reply.
     const store = new DatabaseSync(":memory:");
-    t.after(() => store.close());
+    t.onTestFinished(() => store.close());
     let startup;
     const ctx = {
       storage: {
@@ -810,7 +810,7 @@ test(
       release = Promise.withResolvers();
     let model = 0,
       invocations = 0;
-    t.after(() => release.resolve());
+    t.onTestFinished(() => release.resolve());
     const f = await fixture(t, {
       serviceBindings: {
         SKILL_SANDBOX: async () => {
@@ -991,7 +991,7 @@ async function recorded(t, options = {}) {
       sessions: (sid) => query("SELECT * FROM dsh_sessions WHERE id=?", sid),
     };
   } finally {
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
   }
 }
 
@@ -1560,7 +1560,7 @@ test(
       }),
     });
     try {
-      await t.waitFor(
+      await vi.waitFor(
         () =>
           assert.ok(
             query("SELECT 1 FROM dsh_chunks WHERE key GLOB 'pending:*'").length,
@@ -1568,7 +1568,7 @@ test(
         { timeout: 5000 },
       );
       release();
-      await t.waitFor(
+      await vi.waitFor(
         async () =>
           assert.equal(
             (await json(f, "GET", runs + "/" + a)).state,
@@ -2329,7 +2329,7 @@ test("侧聊创建时依次使用单独设置、全局默认、主会话模型�
 
 test("主会话与原生侧聊并行，重复提交复用同一任务，停止分支不影响主会话", async (t) => {
   const gate = Promise.withResolvers();
-  t.after(() => gate.resolve());
+  t.onTestFinished(() => gate.resolve());
   const { f, calls } = await setup(t, {
     respond: async (body, n) => {
       if (n === 1) return completion("第一轮", body);
@@ -2497,7 +2497,7 @@ test(
     const handle = { current: Promise.resolve(host.ctx) };
     const original = globalThis.fetch;
     const reads = [];
-    t.mock.method(globalThis, "fetch", (path, ...args) => {
+    vi.spyOn(globalThis, "fetch").mockImplementation((path, ...args) => {
       if (typeof path !== "string" || !path.startsWith(runs + "/"))
         return original(path, ...args);
       reads.push(path);
@@ -2523,7 +2523,7 @@ test(
       const id = job.session.id;
       const queue = runs + "/queue/" + id;
       closePeer = peer.host.openSession(id);
-      await t.waitFor(() => assert.ok(other.sessions.binding(id)));
+      await vi.waitFor(() => assert.ok(other.sessions.binding(id)));
       const changes = [];
       const following = followRun(
         handle,
@@ -2534,7 +2534,7 @@ test(
         (value) => changes.push(value),
       );
       following.catch(() => {});
-      await t.waitFor(() => assert.equal(shown.at(-1), "前半段"), {
+      await vi.waitFor(() => assert.equal(shown.at(-1), "前半段"), {
         timeout: 4500,
       });
       const binding = controller.binding(id);
@@ -2542,15 +2542,15 @@ test(
       const inbox = binding.session.projections.faceOf("inbox");
       const pending = () => inbox.getSnapshot()?.["next-turn"] ?? [];
       await json(f, "POST", queue, { requestId: b, content: "第二问" });
-      await t.waitFor(() => assert.equal(pending()[0]?.id, b), {
+      await vi.waitFor(() => assert.equal(pending()[0]?.id, b), {
         timeout: 3000,
       });
       assert.equal(pending()[0].queuedFor, id);
       await json(f, "POST", queue + "/" + b, { content: "编辑后的问题" });
-      await t.waitFor(() =>
+      await vi.waitFor(() =>
         assert.equal(pending()[0]?.content[0].text, "编辑后的问题"),
       );
-      await t.waitFor(() =>
+      await vi.waitFor(() =>
         assert.equal(
           other.sessions
             .binding(id)
@@ -2561,7 +2561,7 @@ test(
       );
       assert.equal(sockets.length, 1);
       sockets[0].close();
-      await t.waitFor(
+      await vi.waitFor(
         () =>
           assert.ok(
             sockets.length >= 2 &&
@@ -2571,7 +2571,7 @@ test(
         { timeout: 4500 },
       );
       assert.equal(shown.at(-1), "前半段");
-      await t.waitFor(
+      await vi.waitFor(
         () => assert.equal(pending()[0]?.content[0].text, "编辑后的问题"),
         { timeout: 3500 },
       );
@@ -2589,18 +2589,18 @@ test(
         JSON.stringify(notices.filter((n) => n.type === "state")).slice(-700),
       );
       await waitRun(f, b);
-      await t.waitFor(() =>
+      await vi.waitFor(() =>
         assert.ok(
           notices.some((n) => n.job?.id === b && n.job.state === "complete"),
         ),
       );
-      await t.waitFor(() =>
+      await vi.waitFor(() =>
         assert.ok(
           peerEvents.some((n) => n.job?.id === b && n.job.state === "complete"),
         ),
       );
       await f.send("POST", runs + "/" + b + "/seen");
-      await t.waitFor(() =>
+      await vi.waitFor(() =>
         assert.ok(peerEvents.some((n) => n.type === "seen" && n.id === b)),
       );
       assert.equal(peer.sockets.length, 1);

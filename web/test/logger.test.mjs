@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import * as logging from "../../shared/logger.ts";
 import { upstreamDetails } from "../../shared/upstream.ts";
 
@@ -8,7 +9,9 @@ const { errorFields, redactLogText } = logging;
 test("默认只输出警告与错误，控制台收到含级别和时间的结构化对象", async (t) => {
   const records = [];
   for (const level of ["debug", "info", "warn", "error"]) {
-    t.mock.method(console, level, (entry) => records.push([level, entry]));
+    vi.spyOn(console, level).mockImplementation((entry) =>
+      records.push([level, entry]),
+    );
   }
   const { logger } = await import("../../shared/logger.ts?console");
   logger.debug({ event: "test.debug" });
@@ -27,9 +30,9 @@ test("默认只输出警告与错误，控制台收到含级别和时间的结�
 
 test("本地 Worker 每次失败只输出一行，保留上游诊断和脱敏异常链", async (t) => {
   globalThis.FOUR_PLANS_LOCAL_LOG = true;
-  t.after(() => delete globalThis.FOUR_PLANS_LOCAL_LOG);
+  t.onTestFinished(() => delete globalThis.FOUR_PLANS_LOCAL_LOG);
   const lines = [];
-  t.mock.method(console, "log", (line) => lines.push(line));
+  vi.spyOn(console, "log").mockImplementation((line) => lines.push(line));
   const { logger } = await import("../../shared/logger.ts?local-worker");
   const response = new Response(null, {
     status: 429,

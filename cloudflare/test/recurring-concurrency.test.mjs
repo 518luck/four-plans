@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import worker from "./node-worker.mjs";
 import { fixture } from "./fixture.mjs";

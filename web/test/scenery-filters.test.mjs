@@ -1,8 +1,9 @@
+// @vitest-environment node
 import { effects } from "../src/life-map/sky.ts";
 import { choices } from "../src/life-map/scenery.ts";
 import { regionalIds } from "../src/life-map/regions.ts";
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { filterScenery } from "../src/life-map/sceneryFilters.ts";
 
 test("every asset appears exactly once in its subject and subtype", () => {

@@ -155,7 +155,7 @@
 2. [chatExtensions](../../cloudflare/src/chatExtensions.ts) 按场景选择本轮的身份、角色、性格、开场、日记、技能、内置工具和 MCP。[openExtensions](../../cloudflare/src/agent/extensions.ts) 并行准备本地扩展，成功后才进入 `connect` 阶段连接 MCP。发现同名工具时终止本轮。每条退出路径都会清理已取得的资源。
 3. [prepareChatAgent](../../cloudflare/src/chatAgent.ts) 为工具预留空间，再根据实际历史选择能放入请求的工具。[上下文预算](../../cloudflare/src/agent/context.ts)优先保留本轮问题与必要指令，用剩余空间依次容纳摘要和日记。每批工具返回后重新估算，空间不足时先缩短可选内容，再移除最早的完整对话。问题、指令和工具结果仍然超限时返回错误，保留用户原文。[模型适配](../../cloudflare/src/chatModel.ts) 负责模型限制、思考强度、摘要请求和[供应商流](../../cloudflare/src/chatStreams.ts)。仅当本轮没有依赖工具读取的新文件、供应商首次请求明确拒绝工具，且尚未输出或调用工具时，才去掉工具及其说明重试一次。
 
-新增能力时，在对应业务模块实现 `ExtensionSource`，再在 `chatExtensions` 中按需加入。参考[扩展和工具测试](../../cloudflare/test/agent.test.mjs)中的 `scriptedModel` 与 `withExtensions`。在根目录执行 `node --test cloudflare/test/agent.test.mjs` 可用模拟流验证单轮指令、会话历史、工具调度与取消，无需密钥。
+新增能力时，在对应业务模块实现 `ExtensionSource`，再在 `chatExtensions` 中按需加入。参考[扩展和工具测试](../../cloudflare/test/agent.test.mjs)中的 `scriptedModel` 与 `withExtensions`。在根目录执行 `pnpm --dir cloudflare exec vitest run test/agent.test.mjs` 可用模拟流验证单轮指令、会话历史、工具调度与取消，无需密钥。
 
 扩展按需返回 `system`、`context`、`transformHistory`、`tools`、`toolPrompt` 或 `close`。`system` 是必要指令，`context` 的 `text` 会按剩余空间裁剪，再用 JSON 引用并附上 `instruction`。`transformHistory` 接收和返回 `{ history, summary }`，同时用于压缩和生成回复。只有该来源至少一个工具进入请求时才附带一次对应说明。溢出重试固定首次准入的工具集合，根据这个集合重算提示和历史预算。把记录读取放在工具的 `execute` 里，避免注册时就读取数据。
 
@@ -504,7 +504,7 @@ ChatHost 是 Durable Object 的 HTTP 和存储入口，持有账号的 DSH 宿�
 
 当前[本地 workerd 的清理逻辑](https://github.com/cloudflare/workerd/blob/v1.20261001.1/src/workerd/server/server.c%2B%2B#L1506-L1535)可能回收超过 70 秒没有客户端访问的对象，即使生成仍在进行。[本地配置](../../cloudflare/wrangler.jsonc)启用 `LOCAL_CHAT_KEEPALIVE`，同一对象的任务共用一个 [Alarm](https://developers.cloudflare.com/durable-objects/api/alarms/)。首个任务受理时安排，仍有任务时每 45 秒续约，最后一个任务结束时撤销。Alarm 不发起模型或工具调用。生产环境关闭该选项，沿用 `waitUntil`。
 
-[订阅测试](../../web/test/chat-recovery.test.mjs)覆盖回执丢失、断流和离开。[任务测试](../../cloudflare/test/chat-runs.test.mjs)覆盖双窗口同步、断线恢复、连续回复、取消、权限、中断恢复和沙盒文件交付。运行 `pnpm --dir cloudflare run pretest` 后执行 `TEST_CHAT_IDLE=1 node --test cloudflare/test/chat-runs.test.mjs`，让模拟沙盒在无订阅、无轮询的情况下等待 150 秒，检查另一轮结束后原任务仍可完成且只执行一次。浏览器验证首轮刷新、两个会话交替生成、未读状态、多窗口订阅、切换标签页、关闭后回到历史、停止后刷新及续聊。模拟回执丢失后修改设置、停止上传和结果读取失败，核对请求 ID、模型调用次数与开关状态。在另一标签页读完失败任务后，从原页摘要定位到新轨迹，核对原页刚生成的回复仍排在新轨迹之前。编辑 Excel 时让侧聊返回计划总览，检查保存后重开的值、保存失败后的修改和取消后的跳转。
+[订阅测试](../../web/test/chat-recovery.test.mjs)覆盖回执丢失、断流和离开。[任务测试](../../cloudflare/test/chat-runs.test.mjs)覆盖双窗口同步、断线恢复、连续回复、取消、权限、中断恢复和沙盒文件交付。运行 `pnpm --dir cloudflare run pretest` 后执行 `TEST_CHAT_IDLE=1 pnpm --dir cloudflare exec vitest run test/chat-runs.test.mjs`，让模拟沙盒在无订阅、无轮询的情况下等待 150 秒，检查另一轮结束后原任务仍可完成且只执行一次。浏览器验证首轮刷新、两个会话交替生成、未读状态、多窗口订阅、切换标签页、关闭后回到历史、停止后刷新及续聊。模拟回执丢失后修改设置、停止上传和结果读取失败，核对请求 ID、模型调用次数与开关状态。在另一标签页读完失败任务后，从原页摘要定位到新轨迹，核对原页刚生成的回复仍排在新轨迹之前。编辑 Excel 时让侧聊返回计划总览，检查保存后重开的值、保存失败后的修改和取消后的跳转。
 
 普通聊天和侧聊使用 DSH 会话事件。多云对话和看板气泡通过直接发送接口请求 NDJSON。[createChatStream](../../web/src/chatStream.ts) 将增量交给当前回复，[useChatReply](../../web/src/useChatReply.ts) 按画面刷新节奏分批显示。积压的文字越多，每帧显示的内容越多。开启「减少动态效果」或页面在后台时，直接显示已收到的内容。历史消息直接显示全文。
 
@@ -585,6 +585,6 @@ ChatHost 是 Durable Object 的 HTTP 和存储入口，持有账号的 DSH 宿�
 
 打开「技能 → 技能市场」，检查来源切换、榜单、分类、加载更多、中文搜索、单个来源限流重试、GitHub 仓库及文件链接。预览返回后核对搜索词，导入后停用并再次导入同名技能，刷新后应保持停用。用[市场列表测试](../../web/test/skill-market.test.mjs)、[前端请求测试](../../web/test/ai-chat.test.mjs)、[ClawHub 测试](../../cloudflare/test/clawhub.test.mjs)和[其他来源测试](../../cloudflare/test/skill-market.test.mjs)验证来源区分、分页、登录、只读预览、限流和无效内容。
 
-独立验证可在项目根目录运行 `node --test cloudflare/test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
+独立验证可在项目根目录运行 `pnpm --dir cloudflare exec vitest run test/agent.test.mjs`，覆盖[无扩展聊天、按需调用、预算和清理](../../cloudflare/test/agent.test.mjs)。
 
 按[分级测试](../code-standards.md#分级测试)选用相关用例，包括[前端流式解析与取消](../../web/test/ai-chat.test.mjs)、[增量显示与追赶](../../web/test/chat-stream.test.mjs)、[流式 Markdown](../../web/test/chat-markdown.test.mjs)、[会话写入与压缩](../../cloudflare/test/ai-chat.test.mjs)、[每日会话](../../cloudflare/test/mascot-conversation.test.mjs)、[上下文](../../cloudflare/test/assistant.test.mjs)、[工具模式和来源隔离](../../cloudflare/test/chat-tools.test.mjs)、[技能加载](../../cloudflare/test/ai-chat-skills.test.mjs)、[服务卡片与连接编辑](../../web/test/chat-catalog.test.mjs)、[MCP 配置与发现](../../cloudflare/test/mcp-config.test.mjs)和 [MCP 工具](../../cloudflare/test/mcp-chat.test.mjs)。

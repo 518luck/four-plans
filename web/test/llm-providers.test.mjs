@@ -1,6 +1,7 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { test } from "node:test";
+import { test } from "vitest";
 import { customModelError } from "../../shared/customModel.mts";
 import { extraBodyError } from "../../shared/llmEndpoint.mts";
 import {

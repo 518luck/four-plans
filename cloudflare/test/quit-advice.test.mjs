@@ -1,4 +1,4 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
 import { LLM_PROVIDERS } from "../../web/src/llmProviders.ts";

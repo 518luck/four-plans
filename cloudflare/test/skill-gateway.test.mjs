@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import gateway from "../src/skillGateway.ts";
 
 test("the gateway only posts to the fixed VPC hook and does not forward user headers", async () => {

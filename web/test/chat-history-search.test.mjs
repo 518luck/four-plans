@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import { test } from "node:test";
-import { parseHTML } from "linkedom";
+import { test, vi } from "vitest";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { createServer } from "vite";
+import { useChatHistory } from "../src/useChatHistory.ts";
+import ChatHistoryHeading from "../src/ChatHistoryHeading.tsx";
+import {
+  Collapsible,
+  CollapsibleContent,
+} from "../src/components/ui/collapsible.tsx";
 
 function deferred() {
   let resolve;
@@ -17,31 +20,18 @@ function deferred() {
 }
 
 async function historyHook(t) {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { useChatHistory } = await vite.ssrLoadModule("/src/useChatHistory.ts");
-  const { window } = parseHTML("<html><body><main></main></body></html>");
-  const globals = {
-    window,
-    document: window.document,
-    HTMLElement: window.HTMLElement,
-    Element: window.Element,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  };
-  Object.assign(globalThis, globals);
-  const root = createRoot(window.document.querySelector("main"));
+  const main = document.createElement("main");
+  document.body.append(main);
+  const root = createRoot(main);
   const latest = { current: null };
   const onUnauthorized = () => {};
   function Harness() {
     latest.current = useChatHistory("chat", onUnauthorized);
     return null;
   }
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await act(() => root.unmount());
-    for (const key of Object.keys(globals)) delete globalThis[key];
+    main.remove();
   });
   return {
     latest,
@@ -54,29 +44,8 @@ async function historyHook(t) {
 }
 
 async function historyHeading(t) {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: ChatHistoryHeading } = await vite.ssrLoadModule(
-    "/src/ChatHistoryHeading.tsx",
-  );
-  const { Collapsible, CollapsibleContent } = await vite.ssrLoadModule(
-    "/src/components/ui/collapsible.tsx",
-  );
-  const { window } = parseHTML("<html><body><main></main></body></html>");
-  const globals = {
-    window,
-    document: window.document,
-    HTMLElement: window.HTMLElement,
-    Element: window.Element,
-    Node: window.Node,
-    Event: window.Event,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  };
-  Object.assign(globalThis, globals);
-  const main = window.document.querySelector("main");
+  const main = document.createElement("main");
+  document.body.append(main);
   const root = createRoot(main);
   let latest = {};
   function Harness() {
@@ -107,9 +76,9 @@ async function historyHeading(t) {
     );
   }
   await act(() => root.render(createElement(Harness)));
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await act(() => root.unmount());
-    for (const key of Object.keys(globals)) delete globalThis[key];
+    main.remove();
   });
   return { main, window, current: () => latest };
 }
@@ -129,11 +98,11 @@ const summary = (id, extra = {}) => ({
 });
 
 test("历史搜索防抖请求，忽略过期结果，清空后恢复最近会话", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const { latest, render, settle } = await historyHook(t);
   const calls = [];
   const pending = [];
-  t.mock.method(globalThis, "fetch", (path) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation((path) => {
     const url = new URL(path, "https://example.test");
     assert.equal(url.pathname, "/api/chat/sessions");
     assert.equal(url.searchParams.get("space"), "chat");
@@ -167,13 +136,13 @@ test("历史搜索防抖请求，忽略过期结果，清空后恢复最近会�
   assert.equal(latest.current.nextCursor, "recent-next");
 
   await act(() => latest.current.setQuery("戒"));
-  await act(() => t.mock.timers.tick(100));
+  await act(() => vi.advanceTimersByTime(100));
   assert.equal(calls.length, 1);
   assert.equal(latest.current.settledTerm, "");
   await act(() => latest.current.setQuery("戒烟"));
-  await act(() => t.mock.timers.tick(179));
+  await act(() => vi.advanceTimersByTime(179));
   assert.equal(calls.length, 1);
-  await act(() => t.mock.timers.tick(1));
+  await act(() => vi.advanceTimersByTime(1));
   await settle();
   assert.deepEqual(calls.at(-1), { q: "戒烟", cursor: null });
   assert.equal(latest.current.settledTerm, "戒烟");
@@ -182,7 +151,7 @@ test("历史搜索防抖请求，忽略过期结果，清空后恢复最近会�
 
   // A newer query starts before the older response returns.
   await act(() => latest.current.setQuery("读书"));
-  await act(() => t.mock.timers.tick(180));
+  await act(() => vi.advanceTimersByTime(180));
   await settle();
   assert.deepEqual(calls.at(-1), { q: "读书", cursor: null });
   assert.equal(pending.length, 3);
@@ -220,7 +189,7 @@ test("历史搜索防抖请求，忽略过期结果，清空后恢复最近会�
   assert.equal(latest.current.settledTerm, "读书");
 
   await act(() => latest.current.setQuery(""));
-  await act(() => t.mock.timers.tick(1));
+  await act(() => vi.advanceTimersByTime(1));
   await settle();
   assert.deepEqual(calls.at(-1), { q: null, cursor: null });
   // A session saved while the recent list reloads stays after the page arrives.
@@ -255,11 +224,11 @@ test("历史搜索防抖请求，忽略过期结果，清空后恢复最近会�
 });
 
 test("搜索结果分页去重，刷新按新匹配重建，保存只更新已显示匹配", async (t) => {
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const { latest, render, settle } = await historyHook(t);
   const calls = [];
   let handler = () => Response.json({ sessions: [], nextCursor: null });
-  t.mock.method(globalThis, "fetch", (path) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation((path) => {
     const url = new URL(path, "https://example.test");
     const q = url.searchParams.get("q");
     const cursor = url.searchParams.get("cursor");
@@ -292,7 +261,7 @@ test("搜索结果分页去重，刷新按新匹配重建，保存只更新已�
   await settle();
   assert.deepEqual(calls, [{ q: null, cursor: null }]);
   await act(() => latest.current.setQuery(" 历史 "));
-  await act(() => t.mock.timers.tick(180));
+  await act(() => vi.advanceTimersByTime(180));
   await settle();
   assert.deepEqual(calls.at(-1), { q: "历史", cursor: null });
   assert.deepEqual(
@@ -374,7 +343,7 @@ test("搜索结果分页去重，刷新按新匹配重建，保存只更新已�
       ? Response.json({ error: "搜索失败" }, { status: 503 })
       : Response.json({ sessions: [], nextCursor: null });
   await act(() => latest.current.setQuery("不存在"));
-  await act(() => t.mock.timers.tick(180));
+  await act(() => vi.advanceTimersByTime(180));
   await settle();
   assert.equal(latest.current.error, "搜索失败");
   assert.equal(latest.current.loading, false);
@@ -400,9 +369,11 @@ test("最近标题行的搜索图标展开为输入框，清除、Esc 与点击�
   const input = () => main.querySelector(".ai-chat-history-search-input");
   const clear = () => main.querySelector(".ai-chat-history-search-clear");
   const focuses = [];
-  window.HTMLElement.prototype.focus = function () {
-    focuses.push(this);
-  };
+  vi.spyOn(window.HTMLElement.prototype, "focus").mockImplementation(
+    function () {
+      focuses.push(this);
+    },
+  );
   async function keydown(key, isComposing = false) {
     const event = new window.Event("keydown", {
       bubbles: true,
@@ -438,9 +409,6 @@ test("最近标题行的搜索图标展开为输入框，清除、Esc 与点击�
   assert.equal(input().getAttribute("aria-hidden"), null);
   assert.ok(clear());
   assert.equal(focuses.at(-1), input());
-  // linkedom has no focus tracking; let React's change-event polyfill see focus.
-  input().attachEvent = () => {};
-  input().detachEvent = () => {};
   await act(() =>
     input().dispatchEvent(new window.Event("focusin", { bubbles: true })),
   );

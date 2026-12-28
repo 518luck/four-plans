@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PassThrough } from "node:stream";
 import { finished } from "node:stream/promises";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import {
   captureWorkerLogs,
   openLocalLog,
@@ -14,7 +14,7 @@ import { upstreamDetails } from "../../shared/upstream.ts";
 
 async function directory(t) {
   const path = await mkdtemp(join(tmpdir(), "four-plans-logs-"));
-  t.after(() => rm(path, { recursive: true, force: true }));
+  t.onTestFinished(() => rm(path, { recursive: true, force: true }));
   return path;
 }
 
@@ -26,10 +26,10 @@ test("Wrangler 只保存应用日志，跨分块保留脱敏后的错误正文�
   stdout.write("BOOTSTRAP_TOKEN=private-token\n");
   stdout.write('[four-plans:log]{"token":"private-token"}\n');
   globalThis.FOUR_PLANS_LOCAL_LOG = true;
-  t.after(() => delete globalThis.FOUR_PLANS_LOCAL_LOG);
+  t.onTestFinished(() => delete globalThis.FOUR_PLANS_LOCAL_LOG);
   const { logger, errorFields } =
     await import("../../shared/logger.ts?worker-file");
-  t.mock.method(console, "log", (line) => {
+  vi.spyOn(console, "log").mockImplementation((line) => {
     const bytes = Buffer.from(line + "\n");
     const split = bytes.indexOf("原") + 1;
     assert.ok(split > 0, "在「原」的第一个 UTF-8 字节之后分块");

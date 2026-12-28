@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { logger } from "../../shared/logger.ts";
 import { HttpError } from "../src/domain.ts";
 import { extractTextContent as contentText } from "@deepseek-ai/dsh-llm/message";
@@ -554,7 +554,7 @@ test("禁用工具后拒绝供应商再次下发的调用", async () => {
 
 test("工具的数据库和程序异常只记一次，不把诊断原文发给模型或轨迹", async (t) => {
   const warnings = [];
-  t.mock.method(logger, "warn", (entry) => warnings.push(entry));
+  vi.spyOn(logger, "warn").mockImplementation((entry) => warnings.push(entry));
   for (const error of [
     new Error("D1_ERROR: select 'private-value': SQLITE_ERROR"),
     new TypeError("attachment decoder crashed", {
@@ -609,7 +609,7 @@ test("工具校验失败脱敏，模型续轮和 DSH 日志都不回显凭据", 
     provider.model.provider,
     provider.model.id,
   );
-  t.after(() => runtime.close());
+  t.onTestFinished(() => runtime.close());
   let executed = 0;
   const { agent } = runtime;
   const read = installModel(agent.ctx, agent, {

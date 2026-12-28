@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import MascotPersonalitiesPanel from "../src/MascotPersonalitiesPanel.tsx";
+import PersonalityFields, {
+  ProactiveFields,
+  GenerationFields,
+} from "../src/PersonalityFields.tsx";
 import {
   personalities,
   personalityIconLabels,
@@ -44,20 +47,9 @@ test("性格调整校验秒数上下限、间隔顺序和必填话术", () => {
   }
 });
 
-test("性格页按系统顺序展示全部预设，搜索已保存的口吻不改变选中状态", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Panel } = await vite.ssrLoadModule(
-    "/src/MascotPersonalitiesPanel.tsx",
-  );
-  const {
-    default: Fields,
-    ProactiveFields,
-    GenerationFields,
-  } = await vite.ssrLoadModule("/src/PersonalityFields.tsx");
+test("性格页按系统顺序展示全部预设，搜索已保存的口吻不改变选中状态", () => {
+  const Panel = MascotPersonalitiesPanel;
+  const Fields = PersonalityFields;
   const render = (search, personalityOverrides) =>
     renderToStaticMarkup(
       createElement(Panel, {

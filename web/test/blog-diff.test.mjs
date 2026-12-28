@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { edits, applyEdits } from "../../shared/blogDiff.ts";
 
 test("中文和 emoji 的多处改动保留原文之间的未改部分", () => {

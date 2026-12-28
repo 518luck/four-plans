@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { unzipSync, zipSync } from "fflate";
 import { fixture, origin } from "./fixture.mjs";
 import { completion, disableChatTitles } from "./chat-fixture.mjs";

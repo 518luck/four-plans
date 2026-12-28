@@ -6,10 +6,10 @@ import react from "@vitejs/plugin-react";
 import { browserLogs } from "./scripts/browserLogs.ts";
 import { chatExtensionSource } from "./scripts/chatExtensionSource.ts";
 
-const testing = !!process.env.NODE_TEST_CONTEXT;
+const testing = !!process.env.VITEST;
 
 export default defineConfig({
-  // Node 测试只用 ssrLoadModule。隔离开发缓存，避免每次启动都扫描整个前端。
+  // Vitest 测试使用独立缓存目录，避免与开发服务器共享预构建状态。
   cacheDir: testing ? ".cache/vite-test" : ".cache/vite",
   // DSH 的 TSX 源码在 node_modules 内，开发时需显式预构建它引用的 CommonJS 模块。
   optimizeDeps: testing

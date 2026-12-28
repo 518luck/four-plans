@@ -1,22 +1,12 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import { test } from "node:test";
-import { parseHTML } from "linkedom";
+import { test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import Skills from "../src/AiChatSkillsPanel.tsx";
 
-test("用户技能加载时可以查看和筛选五项只读内置技能", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Skills } = await vite.ssrLoadModule(
-    "/src/AiChatSkillsPanel.tsx",
-  );
+test("用户技能加载时可以查看和筛选五项只读内置技能", () => {
   function render(search) {
-    return parseHTML(
+    return new DOMParser().parseFromString(
       renderToStaticMarkup(
         createElement(Skills, {
           visible: true,
@@ -25,7 +15,8 @@ test("用户技能加载时可以查看和筛选五项只读内置技能", async
           skillCatalog: { items: null },
         }),
       ),
-    ).document;
+      "text/html",
+    );
   }
 
   const group = '[aria-label="内置技能"]';
@@ -65,5 +56,5 @@ test("用户技能加载时可以查看和筛选五项只读内置技能", async
     missing.querySelector('[role="status"]').textContent,
     /加载用户技能/,
   );
-  assert.doesNotMatch(missing.toString(), /没有匹配的结果/);
+  assert.doesNotMatch(missing.documentElement.outerHTML, /没有匹配的结果/);
 });

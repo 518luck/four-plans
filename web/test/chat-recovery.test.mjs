@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import {
   admissionUncertain,
   chatQueue,
@@ -28,7 +29,7 @@ test("刷新只保存当前会话标识，不把问题、文件和轨迹写入�
     setItem: (key, value) => data.set(key, value),
     removeItem: (key) => data.delete(key),
   };
-  t.after(() => delete globalThis.sessionStorage);
+  t.onTestFinished(() => delete globalThis.sessionStorage);
   lastChat("甲", id);
   assert.equal(lastChat("甲"), id);
   assert.equal(lastChat("乙"), undefined);
@@ -38,7 +39,7 @@ test("刷新只保存当前会话标识，不把问题、文件和轨迹写入�
 });
 test("启动回执丢失时重试同一请求 ID", async (t) => {
   const sent = [];
-  t.mock.method(globalThis, "fetch", async (url, options) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
     assert.equal(url, "/api/chat/runs");
     sent.push(JSON.parse(options.body));
     if (sent.length === 1) throw Error("ack lost");
@@ -79,12 +80,14 @@ function client() {
 test("离开会话只释放订阅，不发送取消或继续重试", async (t) => {
   const controller = new AbortController();
   const { host, listeners } = client();
-  const calls = t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.equal(options.method, undefined);
-    assert.equal(url, "/api/chat/runs/" + id + "?trace=1");
-    controller.abort();
-    return Response.json(job);
-  });
+  const calls = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url, options) => {
+      assert.equal(options.method, undefined);
+      assert.equal(url, "/api/chat/runs/" + id + "?trace=1");
+      controller.abort();
+      return Response.json(job);
+    });
   await assert.rejects(
     followRun(
       host,
@@ -96,14 +99,14 @@ test("离开会话只释放订阅，不发送取消或继续重试", async (t) =
     ),
     { name: "AbortError" },
   );
-  assert.equal(calls.mock.callCount(), 1);
+  assert.equal(calls.mock.calls.length, 1);
   assert.equal(listeners.size, 0);
 });
 
 test("重连合并业务轨迹基线与增量，相同序号只展示一次", async (t) => {
   const { host, emit, listeners } = client();
   const frames = [];
-  t.mock.method(globalThis, "fetch", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
     for (const seq of [1, 2, 3])
       emit({
         type: "trajectory",
@@ -145,10 +148,12 @@ test("待发消息按会话增删改，手动恢复只接收新任务回执", as
   const next = { ...job, id: requestId };
   const calls = [];
   const replies = [[first], [first, second], [edited, second], [edited], next];
-  t.mock.method(globalThis, "fetch", async (url, { method = "GET", body }) => {
-    calls.push([method, url, body && JSON.parse(body)]);
-    return Response.json(replies.shift());
-  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async (url, { method = "GET", body }) => {
+      calls.push([method, url, body && JSON.parse(body)]);
+      return Response.json(replies.shift());
+    },
+  );
   const message = {
     requestId,
     content: first.content,
@@ -173,18 +178,20 @@ test("排队回执丢失后消息已被消费，按原请求和会话确认，�
   const queue = chatQueue(job.session.id);
   const calls = [];
   let receipt = Response.json({ ...job, state: "complete" });
-  t.mock.method(globalThis, "fetch", async (url, { method, body }) => {
-    if (method === "POST") {
-      calls.push(JSON.parse(body).requestId);
-      if (calls.length === 1) throw Error("ack lost");
-      return Response.json(
-        { error: "当前回复已结束，请直接发送", code: "queue_changed" },
-        { status: 409 },
-      );
-    }
-    assert.equal(url, "/api/chat/runs/" + id);
-    return receipt;
-  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async (url, { method, body }) => {
+      if (method === "POST") {
+        calls.push(JSON.parse(body).requestId);
+        if (calls.length === 1) throw Error("ack lost");
+        return Response.json(
+          { error: "当前回复已结束，请直接发送", code: "queue_changed" },
+          { status: 409 },
+        );
+      }
+      assert.equal(url, "/api/chat/runs/" + id);
+      return receipt;
+    },
+  );
   await queue.add(input);
   assert.deepEqual(calls, [id, id]);
   receipt = Response.json({ ...job, session: { id: "b".repeat(24) } });
@@ -219,7 +226,7 @@ test("仅附件排队沿用原件上传，编辑只提交文字", async (t) => {
     [item],
   );
   const edited = { ...item, content: "概括一下" };
-  t.mock.method(globalThis, "fetch", async (url, { body }) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, { body }) => {
     assert.equal(url, path + "/" + id);
     assert.deepEqual(JSON.parse(body), { content: edited.content });
     return Response.json([edited]);
@@ -233,15 +240,17 @@ test("收到排队任务回执，恢复时上一轮已保存且下一轮无需�
   const messages = [{ id: job.id, role: "assistant", content: "第一问的回答" }];
   const { host, emit } = client();
   const calls = [];
-  t.mock.method(globalThis, "fetch", async (url, { method = "GET" }) => {
-    calls.push([method, url]);
-    if (url.includes("?trace=1")) {
-      emit({ type: "state", job: { ...job, state: "complete" }, next });
-      return Response.json(job);
-    }
-    if (url.includes("?session=")) return Response.json(nextJob);
-    return Response.json({ session: job.session, messages });
-  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async (url, { method = "GET" }) => {
+      calls.push([method, url]);
+      if (url.includes("?trace=1")) {
+        emit({ type: "state", job: { ...job, state: "complete" }, next });
+        return Response.json(job);
+      }
+      if (url.includes("?session=")) return Response.json(nextJob);
+      return Response.json({ session: job.session, messages });
+    },
+  );
   const end = await followRun(
     host,
     job,
@@ -264,7 +273,7 @@ test("收到排队任务回执，恢复时上一轮已保存且下一轮无需�
 
 test("普通发送的空回执或错误任务不能算受理，三次不明仍保留原请求", async (t) => {
   const sent = [];
-  t.mock.method(globalThis, "fetch", async (_, { body }) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_, { body }) => {
     sent.push(JSON.parse(body).requestId);
     if (sent.length === 1) return Response.json({});
     if (sent.length === 2) return new Response(null, { status: 204 });
@@ -305,7 +314,7 @@ test("慢速原件有进度时继续上传，无进度超时只中止本次尝�
   const attachment = await importChatFile(new File(["附件原文"], "a.txt"));
   const data = { ...input, attachments: [attachment] };
   const caller = new AbortController();
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   const attempts = [];
   const upload = originalUpload(data, {
     current: Promise.resolve({
@@ -328,17 +337,17 @@ test("慢速原件有进度时继续上传，无进度超时只中止本次尝�
   const result = startRun(data, caller.signal, upload);
   await new Promise(setImmediate);
   const first = attempts[0];
-  t.mock.timers.tick(25_000);
+  vi.advanceTimersByTime(25_000);
   first.onProgress({ loaded: 1 });
-  t.mock.timers.tick(25_000);
+  vi.advanceTimersByTime(25_000);
   assert.equal(first.signal.aborted, false);
-  t.mock.timers.tick(5_000);
+  vi.advanceTimersByTime(5_000);
   assert.equal(first.signal.aborted, true);
   assert.equal(caller.signal.aborted, false);
   await new Promise(setImmediate);
-  t.mock.timers.tick(400);
+  vi.advanceTimersByTime(400);
   assert.deepEqual(await result, job);
-  t.mock.timers.tick(60_000);
+  vi.advanceTimersByTime(60_000);
   assert.equal(attempts.length, 2);
   assert.equal(attempts[1].signal.aborted, false);
 });
@@ -376,7 +385,7 @@ test("原件上传断网和网关返回 HTML 时，以同一请求和完整文�
 
 test("原件受理结果不明时允许重试，明确拒绝或取消后停止", async (t) => {
   const logs = [];
-  t.mock.method(logger, "warn", (entry) => logs.push(entry));
+  vi.spyOn(logger, "warn").mockImplementation((entry) => logs.push(entry));
   const attachment = await importChatFile(new File(["附件原文"], "a.txt"));
   const data = { ...input, attachments: [attachment] };
   const controller = new AbortController();
@@ -413,11 +422,14 @@ test("原件受理结果不明时允许重试，明确拒绝或取消后停止",
 
 test("运行中业务快照短暂断网后重新读取，不重复发送问题", async (t) => {
   const { host, listeners } = client();
-  const calls = t.mock.method(globalThis, "fetch", async (url, options) => {
-    assert.equal(options.method, undefined);
-    if (calls.mock.callCount() === 0) throw Error("offline");
-    return Response.json({ ...job, state: "complete" });
-  });
+  const calls = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (url, options) => {
+      assert.equal(options.method, undefined);
+      // Vitest 在调用实现前先记录本次调用，因此首次调用时长度为 1。
+      if (calls.mock.calls.length === 1) throw Error("offline");
+      return Response.json({ ...job, state: "complete" });
+    });
   const end = await followRun(
     host,
     job,
@@ -427,6 +439,6 @@ test("运行中业务快照短暂断网后重新读取，不重复发送问题",
     () => {},
   );
   assert.equal(end.type, "saved");
-  assert.equal(calls.mock.callCount(), 2);
+  assert.equal(calls.mock.calls.length, 2);
   assert.equal(listeners.size, 0);
 });

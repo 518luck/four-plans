@@ -1,23 +1,15 @@
-import { createServer } from "vite";
-import { resolve } from "node:path";
 import assert from "node:assert/strict";
+import { createChatHost } from "../src/chatPlugins/host.tsx";
+import { installSessionClient } from "../src/chatPlugins/sessionClient.ts";
+import { followRun } from "../src/chatRuns.ts";
+import { watchRuns } from "../src/chatPlugins/observe.ts";
 
 // Miniflare supplies the connected socket asynchronously. Adapt only the
 // browser's synchronous constructor and "open" event, not the mux frames.
 export async function startClient(f) {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
   let host;
   const sockets = [];
   try {
-    const { createChatHost } = await vite.ssrLoadModule(
-      "/src/chatPlugins/host.tsx",
-    );
-    const { installSessionClient } = await vite.ssrLoadModule(
-      "/src/chatPlugins/sessionClient.ts",
-    );
     host = createChatHost();
     host.observing.set(true);
     await installSessionClient(host.ctx, {
@@ -58,15 +50,9 @@ export async function startClient(f) {
         return client;
       },
     });
-    const { followRun } = await vite.ssrLoadModule("/src/chatRuns.ts");
-    const { watchRuns } = await vite.ssrLoadModule(
-      "/src/chatPlugins/observe.ts",
-    );
     return { host, sockets, followRun, watchRuns };
   } catch (error) {
     await host?.dispose();
     throw error;
-  } finally {
-    await vite.close();
   }
 }

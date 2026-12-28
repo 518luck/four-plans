@@ -241,9 +241,9 @@
 ```sh
 pnpm --dir web check
 pnpm --dir cloudflare check
-node --experimental-strip-types --test web/test/ai-chat.test.mjs web/test/chat-stream.test.mjs
+pnpm --dir web exec vitest run test/ai-chat.test.mjs test/chat-stream.test.mjs
 pnpm --dir cloudflare run pretest
-node --test cloudflare/test/agent.test.mjs cloudflare/test/ai-chat.test.mjs cloudflare/test/chat-tools.test.mjs cloudflare/test/mcp-chat.test.mjs cloudflare/test/chat-title.test.mjs cloudflare/test/scheduled-chats.test.mjs
+pnpm --dir cloudflare exec vitest run test/agent.test.mjs test/ai-chat.test.mjs test/chat-tools.test.mjs test/mcp-chat.test.mjs test/chat-title.test.mjs test/scheduled-chats.test.mjs
 
 make setup
 make check

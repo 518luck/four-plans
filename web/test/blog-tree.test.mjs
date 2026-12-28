@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { blogTree, entryKey, entryLabel } from "../src/blogTree.ts";
 
 const folder = { id: 1, name: "资料", parentId: null };

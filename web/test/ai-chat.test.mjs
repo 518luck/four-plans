@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { featureModel, defaultModelFeatures } from "../../shared/modelDefaults.mts";
 import {
   adviceModelBinding,
@@ -127,7 +128,7 @@ test("online skills use the selected publisher and import only the previewed fil
   const markdown =
     "---\nname: weekly-review\ndescription: 周报\n---\n总结本周。";
   const calls = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, options) => {
     const url = new URL(path, "https://local.test");
     calls.push([
       options.method ?? "GET",
@@ -183,12 +184,12 @@ test("role menus only show disabled roles when identifying a saved selection", (
 test("requests keep their deadline and caller cancellation, including the chat timeout", async (t) => {
   const deadlines = [];
   const signals = [];
-  t.mock.method(AbortSignal, "timeout", (ms) => {
+  vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
     const controller = new AbortController();
     deadlines.push({ ms, controller });
     return controller.signal;
   });
-  t.mock.method(globalThis, "fetch", async (_path, { signal }) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_path, { signal }) => {
     signals.push(signal);
     return new Promise((_, reject) => {
       signal.addEventListener("abort", () => reject(signal.reason), {
@@ -390,7 +391,7 @@ test("history keeps pins above new replies and restores unpinned chats to their 
 test("history requests preserve the opaque cursor, including on retry", async (t) => {
   const cursor = "a/+b==";
   const paths = [];
-  t.mock.method(globalThis, "fetch", async (path) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
     const url = new URL(path, "https://example.test");
     assert.equal(url.searchParams.get("space"), "mascot");
     paths.push(url.searchParams.get("cursor"));
@@ -415,7 +416,7 @@ test("history requests preserve the opaque cursor, including on retry", async (t
 
 test("history search trims the query and omits blank terms", async (t) => {
   const urls = [];
-  t.mock.method(globalThis, "fetch", async (path) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
     urls.push(
       Object.fromEntries(new URL(path, "https://example.test").searchParams),
     );
@@ -448,7 +449,7 @@ test("native speech presets are built in only at the matching provider endpoint"
 
 test("stopping distinguishes a committed reply from a cancelled send and network errors", async (t) => {
   const statuses = [409, 204, 503];
-  t.mock.method(globalThis, "fetch", async (_path, { method }) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_path, { method }) => {
     assert.equal(method, "DELETE");
     const status = statuses.shift();
     return status === 204
@@ -468,7 +469,7 @@ test("chat emits text before completion across split UTF-8 bytes and event bound
   const received = Promise.withResolvers();
   const { readable, writable } = new TransformStream();
   const writer = writable.getWriter();
-  t.mock.method(globalThis, "fetch", async (_path, options) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_path, options) => {
     assert.equal(options.headers.Accept, "application/x-ndjson");
     return new Response(readable);
   });
@@ -515,7 +516,9 @@ test("a stream error or unfinished reply rejects instead of completing the chat"
     status: 503,
   });
   const bodies = [delta + error, delta];
-  t.mock.method(globalThis, "fetch", async () => new Response(bodies.shift()));
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async () => new Response(bodies.shift()),
+  );
   for (const [status, message] of [
     [503, "模型暂不可用"],
     [502, "回复传输中断，请重试"],

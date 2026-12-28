@@ -9,7 +9,7 @@
     "build": "pnpm --dir web build",
     "test": "pnpm --dir web test && pnpm --dir cloudflare test",
     "check": "pnpm --dir web check && pnpm --dir cloudflare check",
-    "format": "prettier --write package.json pnpm-workspace.yaml web/package.json web/index.html web/vite.config.ts web/tsconfig.json web/src cloudflare/package.json cloudflare/tsconfig.json cloudflare/src scripts README.md",
+    "format": "prettier --write package.json pnpm-workspace.yaml web/package.json web/index.html web/vite.config.ts web/vitest.config.ts web/tsconfig.json web/src cloudflare/package.json cloudflare/tsconfig.json cloudflare/vitest.config.ts cloudflare/src scripts README.md",
     "start": "node --env-file-if-exists=.env scripts/start.mjs",
     "deploy": "pnpm --dir web build && pnpm --dir cloudflare run deploy"
   },

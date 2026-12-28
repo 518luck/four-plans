@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import worker from "./node-worker.mjs";
@@ -58,7 +58,7 @@ test("a scheduled release is verified once and shared by independent sessions af
   assert.deepEqual(before, almanac);
   let html = link(2027);
   const calls = [];
-  t.mock.method(globalThis, "fetch", async (url) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     calls.push(String(url));
     if (String(url) === almanacSource) return new Response(html);
     return pdfResponse();
@@ -117,7 +117,7 @@ test("reject missing editions, redirects, wrong formats and inconsistent PDFs wi
     type = "application/pdf",
     status = 200;
   const calls = [];
-  t.mock.method(globalThis, "fetch", async (url, options) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url, options) => {
     calls.push(String(url));
     assert.equal(options.redirect, "manual");
     if (String(url) === almanacSource) return new Response(html);

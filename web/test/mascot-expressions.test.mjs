@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import {
   expressions,
   expressionRange,
@@ -70,7 +71,7 @@ test("只给当前头像设置纯停留毫秒数，未修改的表情用默认�
 test("完整动作按设置重复，被打断或减少动态效果时不重播", async (t) => {
   let reduced = false;
   globalThis.window = { matchMedia: () => ({ matches: reduced }) };
-  t.after(() => {
+  t.onTestFinished(() => {
     delete globalThis.window;
   });
   const face = avatar();
@@ -138,7 +139,7 @@ test("等待、输入、听写和说话跟随状态，提前停止清除计时�
       timers.delete(ms);
     },
   };
-  t.after(() => {
+  t.onTestFinished(() => {
     delete globalThis.window;
   });
   const events = [];

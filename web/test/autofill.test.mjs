@@ -1,7 +1,8 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { parseSync, Visitor } from "vite";
 
 test("文章标题输入框使用固定字段名并关闭浏览器自动填充", async () => {

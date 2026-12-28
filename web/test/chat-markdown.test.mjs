@@ -1,36 +1,25 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { after, before, test } from "node:test";
+import { test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
-import { parseHTML } from "linkedom";
+import ChatMarkdown, { revealText } from "../src/ChatMarkdown.tsx";
+import { TurnUsage } from "../src/ChatUsage.tsx";
+import { ReplyContent } from "../src/ChatToolSummary.tsx";
 
-let vite;
-let ChatMarkdown;
-let revealText;
-before(async () => {
-  vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  ({ default: ChatMarkdown, revealText } = await vite.ssrLoadModule(
-    "/src/ChatMarkdown.tsx",
-  ));
-});
-after(() => vite?.close());
+function parseHtml(html) {
+  return new DOMParser().parseFromString(html, "text/html");
+}
 
 function render(text, props) {
   return renderToStaticMarkup(createElement(ChatMarkdown, { text, ...props }));
 }
 
 test("回复底部同时显示 Token 和整轮总耗时，缺失的统计不补零", async () => {
-  const { TurnUsage } = await vite.ssrLoadModule("/src/ChatUsage.tsx");
   const label = (usage) =>
-    parseHTML(
-      renderToStaticMarkup(createElement(TurnUsage, { usage })),
-    ).document.querySelector("button")?.textContent;
+    parseHtml(renderToStaticMarkup(createElement(TurnUsage, { usage })))
+      .querySelector("button")?.textContent;
   const turn = { totalTokens: 300 };
   const timing = { elapsedMs: 85999 };
   assert.equal(label({ turn, timing }), "300 tokens · 总耗时 1m25s");
@@ -40,7 +29,6 @@ test("回复底部同时显示 Token 和整轮总耗时，缺失的统计不补�
 });
 
 test("同一正文位置按顺序穿插独立思考与工具，未播放到的步骤保持隐藏", async () => {
-  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
   const calls = [0, 0, 3].map((replyOffset, i) => ({
     id: "t" + i,
     toolName: "read",
@@ -64,7 +52,7 @@ test("同一正文位置按顺序穿插独立思考与工具，未播放到的�
       }),
     );
     return Array.from(
-      parseHTML(html).document.querySelectorAll(
+      parseHtml(html).querySelectorAll(
         ".ai-chat-steps > *, .ai-chat-markdown",
       ),
       (el) => el.querySelector("code")?.textContent ?? el.textContent,
@@ -82,7 +70,6 @@ test("同一正文位置按顺序穿插独立思考与工具，未播放到的�
 });
 
 test("工具明细省略成功状态，保留执行中、失败和中断提示", async () => {
-  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
   const html = renderToStaticMarkup(
     createElement(ReplyContent, {
       text: "",
@@ -97,7 +84,7 @@ test("工具明细省略成功状态，保留执行中、失败和中断提示",
       })),
     }),
   );
-  const rows = parseHTML(html).document.querySelectorAll(".ai-chat-steps > *");
+  const rows = parseHtml(html).querySelectorAll(".ai-chat-steps > *");
   assert.deepEqual(
     Array.from(rows, (row) => row.textContent),
     ["", "执行中", "失败", "已中断"].map(
@@ -107,14 +94,13 @@ test("工具明细省略成功状态，保留执行中、失败和中断提示",
 });
 
 test("失败原因只接在最后一段思考或正文之后，无步骤和收起工具时也可见", async () => {
-  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
   const error = "服务重启，生成已中断";
   const calls = [
     { id: "a", toolName: "run_skill", state: "complete", replyOffset: 0 },
   ];
   const thoughts = [{ id: "b", text: "最后一步", afterTools: 1 }];
   const renderReply = (props) =>
-    parseHTML(
+    parseHtml(
       renderToStaticMarkup(
         createElement(ReplyContent, {
           text: "",
@@ -125,7 +111,7 @@ test("失败原因只接在最后一段思考或正文之后，无步骤和收�
           ...props,
         }),
       ),
-    ).document;
+    );
   const grouped = renderReply({ calls, thoughts });
   const last = grouped.querySelector(".ai-chat-steps > :last-child");
   assert.equal(last.textContent, error);
@@ -153,7 +139,6 @@ test("失败原因只接在最后一段思考或正文之后，无步骤和收�
 });
 
 test("工具摘要跟随正文播放，连续调用合并，新的正文隔开下一组", async () => {
-  const { ReplyContent } = await vite.ssrLoadModule("/src/ChatToolSummary.tsx");
   const first = "我先看看。";
   const second = "再搜一下。";
   const offset = first.length + second.length;
@@ -169,7 +154,7 @@ test("工具摘要跟随正文播放，连续调用合并，新的正文隔开�
     },
   ];
   const body = (text, additions) =>
-    parseHTML(
+    parseHtml(
       renderToStaticMarkup(
         createElement(ReplyContent, {
           text,
@@ -178,7 +163,7 @@ test("工具摘要跟随正文播放，连续调用合并，新的正文隔开�
           additions,
         }),
       ),
-    ).document;
+    );
   assert.equal(body("我先").querySelector("button"), null);
   assert.equal(body(first).querySelectorAll("button").length, 1);
   const reply = body(first + second + "**已找到**", [
@@ -208,7 +193,7 @@ test("工具摘要跟随正文播放，连续调用合并，新的正文隔开�
 
 test("chat Markdown renders the syntax sample and keeps raw HTML as text", async () => {
   const text = await readFile(
-    new URL("./fixtures/markdown-syntax.md", import.meta.url),
+    resolve(import.meta.dirname, "fixtures/markdown-syntax.md"),
     "utf8",
   );
   const html = render(text);

@@ -1,48 +1,37 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import { test } from "node:test";
-import { parseHTML } from "linkedom";
+import { test, vi } from "vitest";
 import { act, createElement, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { createServer } from "vite";
+import DiaryDateDial from "../src/DiaryDateDial.tsx";
 
 test("连续拨动表盘时，月球明暗和星图跟随预览日期，不等提交", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: DiaryDateDial } = await vite.ssrLoadModule(
-    "/src/DiaryDateDial.tsx",
-  );
+  const container = document.createElement("div");
+  container.id = "root";
+  document.body.append(container);
 
-  // linkedom 没有画布、媒体查询和视口交叉观察器。用最小替身记录月面的
-  // ImageData，检查月相变化确实重绘了阴影，而不是只检查读屏文本。
-  const { window } = parseHTML(
-    "<html><body><div id='root'></div></body></html>",
-  );
-  const { document } = window;
+  // happy-dom 没有能记录月面 ImageData 的画布；用最小替身检查月相变化确实
+  // 重绘了阴影，而不是只检查读屏文本。
   const media = {
     matches: true,
     addEventListener() {},
     removeEventListener() {},
   };
-  window.matchMedia = (query) =>
+  vi.stubGlobal("matchMedia", (query) =>
     query.includes("prefers-reduced-motion")
       ? media
-      : { ...media, matches: true };
-  window.setTimeout = (...args) => globalThis.setTimeout(...args);
-  window.clearTimeout = (...args) => globalThis.clearTimeout(...args);
-  window.requestAnimationFrame = (callback) =>
-    globalThis.setTimeout(() => callback(performance.now()), 16);
-  window.cancelAnimationFrame = globalThis.clearTimeout;
-  window.IntersectionObserver = class {
-    observe() {}
-    disconnect() {}
-  };
+      : { ...media, matches: true },
+  );
+  vi.stubGlobal(
+    "IntersectionObserver",
+    class {
+      observe() {}
+      disconnect() {}
+    },
+  );
   class FakeImage {
     set src(_) {}
   }
+  vi.stubGlobal("Image", FakeImage);
 
   const contexts = new WeakMap();
   function contextFor(canvas) {
@@ -68,51 +57,16 @@ test("连续拨动表盘时，月球明暗和星图跟随预览日期，不等�
     contexts.set(canvas, context);
     return context;
   }
-  window.HTMLCanvasElement.prototype.getContext = function () {
-    return contextFor(this);
-  };
-  const query = window.HTMLElement.prototype.querySelector;
-  window.HTMLElement.prototype.querySelector = function (selector) {
-    // linkedom 的 CSS 引擎不支持 :focus，表盘只用来把焦点还给刻度按钮。
-    if (selector.includes(":focus")) return null;
-    return query.call(this, selector);
-  };
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockImplementation(
+    function () {
+      return contextFor(this);
+    },
+  );
 
-  Object.assign(globalThis, {
-    window,
-    document,
-    HTMLElement: window.HTMLElement,
-    HTMLCanvasElement: window.HTMLCanvasElement,
-    Element: window.Element,
-    Node: window.Node,
-    Event: window.Event,
-    Image: FakeImage,
-    IntersectionObserver: window.IntersectionObserver,
-    matchMedia: window.matchMedia,
-    requestAnimationFrame: window.requestAnimationFrame,
-    cancelAnimationFrame: window.cancelAnimationFrame,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
-
-  const root = createRoot(document.getElementById("root"));
-  t.after(async () => {
+  const root = createRoot(container);
+  t.onTestFinished(async () => {
     await act(() => root.unmount());
-    for (const name of [
-      "window",
-      "document",
-      "HTMLElement",
-      "HTMLCanvasElement",
-      "Element",
-      "Node",
-      "Event",
-      "Image",
-      "IntersectionObserver",
-      "matchMedia",
-      "requestAnimationFrame",
-      "cancelAnimationFrame",
-      "IS_REACT_ACT_ENVIRONMENT",
-    ])
-      delete globalThis[name];
+    container.remove();
   });
 
   const commits = [];
@@ -147,7 +101,7 @@ test("连续拨动表盘时，月球明暗和星图跟随预览日期，不等�
 
   // 开启“减少动态效果”后每次滚轮立即更新预览，但提交仍要等停止输入
   // 95 毫秒。用模拟计时器把这段时间停在提交之前，复现滑动中的画面。
-  t.mock.timers.enable({ apis: ["setTimeout"] });
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
   await act(async () => {
     for (let i = 0; i < 16; i++) {
       const event = new window.Event("wheel");
@@ -167,17 +121,19 @@ test("连续拨动表盘时，月球明暗和星图跟随预览日期，不等�
   assert.ok(context.puts > 0);
   assert.notEqual(alpha(), before);
 
-  await act(async () => t.mock.timers.tick(95));
+  await act(async () => {
+    vi.advanceTimersByTime(95);
+  });
   assert.deepEqual(commits, ["2027-01-08"]);
   assert.match(label(), /腊月初一 · 新月，1 月星图/);
 
   // 从初一往回滚不到半格，读数仍是初一，月影应逐帧变亮且不绕过满月。
   media.matches = false;
   let frame;
-  globalThis.requestAnimationFrame = (callback) => {
+  vi.stubGlobal("requestAnimationFrame", (callback) => {
     frame = callback;
     return 1;
-  };
+  });
   const newMoon = alpha();
   async function scroll(ring, deltaY) {
     const event = new window.Event("wheel");
@@ -195,7 +151,9 @@ test("连续拨动表盘时，月球明暗和星图跟随预览日期，不等�
   assert.ok(alpha() < before / 2);
   assert.match(label(), /腊月初一 · 新月/);
   assert.ok(document.querySelector(".diary-hands > g:first-child path"));
-  await act(async () => t.mock.timers.tick(95));
+  await act(async () => {
+    vi.advanceTimersByTime(95);
+  });
   await act(() => frame(now + 600));
   await act(() => frame(now + 620));
   assert.equal(alpha(), newMoon);
@@ -209,7 +167,9 @@ test("连续拨动表盘时，月球明暗和星图跟随预览日期，不等�
   const february = alpha();
   assert.match(label(), /2 月星图/);
   assert.deepEqual(commits, ["2027-01-08"]);
-  await act(async () => t.mock.timers.tick(95));
+  await act(async () => {
+    vi.advanceTimersByTime(95);
+  });
   await act(() => frame(start + 600));
   await act(() => frame(start + 620));
   assert.ok(newMoon < january && january < february && february < alpha());

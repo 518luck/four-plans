@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { createDiaryTurn, diaryDays, diaryMonths } from "../src/diaryMonths.ts";
 
 test("月盘在年末和年初双向连续滚动", () => {

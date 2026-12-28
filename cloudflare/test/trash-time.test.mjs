@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { fixture } from "./fixture.mjs";
 
 test("普通计划按实际截止日次日零点或手动删除时间移入，编辑不改变时间", async (t) => {

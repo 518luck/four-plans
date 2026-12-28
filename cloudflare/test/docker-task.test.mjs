@@ -4,7 +4,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { test } from "node:test";
+import { test } from "vitest";
 import { cleanupTask } from "../../scripts/docker-task.mjs";
 
 const task = "four-plans-01234567-1234-1234-1234-123456789abc";
@@ -120,7 +120,7 @@ test(
   { skip: process.platform === "win32" },
   async (t) => {
     const dir = await mkdtemp(path.join(tmpdir(), "four-plans-cli-"));
-    t.after(() => rm(dir, { recursive: true, force: true }));
+    t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
     await writeFile(
       path.join(dir, "docker"),
       '#!/bin/sh\necho "$@" >> "$LOG"\n',

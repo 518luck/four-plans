@@ -1,41 +1,31 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { parseHTML } from "linkedom";
+import { test, vi } from "vitest";
 import { trackWorkspaceScroll } from "../src/workspaceScroll.ts";
 
 function workspace(t) {
-  const { document, MutationObserver } = parseHTML(
-    '<html><body><main><div class="workspace-content"></div></main></body></html>',
-  );
+  document.body.innerHTML =
+    '<main><div class="workspace-content"></div></main>';
   const main = document.querySelector("main");
-  const storage = new Map();
   const observers = new Set();
   let navigation = "navigate";
-  t.mock.method(performance, "getEntriesByType", () => [{ type: navigation }]);
-  Object.assign(globalThis, {
-    document,
-    window: new EventTarget(),
-    sessionStorage: {
-      getItem: (key) => storage.get(key),
-      setItem: (key, value) => storage.set(key, value),
-      removeItem: (key) => storage.delete(key),
-    },
-    MutationObserver,
-    ResizeObserver: class {
+  sessionStorage.clear();
+  vi.spyOn(performance, "getEntriesByType").mockImplementation(() => [
+    { type: navigation },
+  ]);
+  vi.stubGlobal(
+    "ResizeObserver",
+    class {
       constructor(callback) {
         this.observe = () => observers.add(callback);
         this.disconnect = () => observers.delete(callback);
       }
     },
-  });
+  );
   let cleanup;
-  t.after(() => {
+  t.onTestFinished(() => {
     cleanup?.();
-    delete globalThis.document;
-    delete globalThis.window;
-    delete globalThis.sessionStorage;
-    delete globalThis.MutationObserver;
-    delete globalThis.ResizeObserver;
+    sessionStorage.clear();
+    document.body.innerHTML = "";
   });
 
   function area(el) {
@@ -97,8 +87,14 @@ test("手机页面恢复纵向位置，热力图可回到最左端，手动操�
   const { page, list, open, resize } = workspace(t);
   open("statistics", "navigate");
   const heatmap = list("activity");
-  heatmap.scrollWidth = 760;
-  heatmap.clientWidth = 350;
+  Object.defineProperty(heatmap, "scrollWidth", {
+    value: 760,
+    configurable: true,
+  });
+  Object.defineProperty(heatmap, "clientWidth", {
+    value: 350,
+    configurable: true,
+  });
   page.scrollTop = 540;
   window.dispatchEvent(new Event("pagehide"));
   page.scrollTop = 0;

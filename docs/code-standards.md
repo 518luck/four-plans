@@ -26,7 +26,7 @@
 
 - **复现与回归。** 修复前后用同一个用例验证，确认原版本因报告的问题失败、修复后通过。只能手动验证时，记录相同的操作、环境和结果。新功能按验收条件验证。
 - **输入与断言。** 使用符合实际格式的请求和数据，覆盖缺失字段和默认值。断言用户或调用方可观察的结果，避免绑定无关的格式和内部实现。
-- **测试位置。** 前端状态和共享逻辑放在 [web/test](../web/test/)。接口与存储行为放在 [cloudflare/test](../cloudflare/test/)，复用 [fixture](../cloudflare/test/fixture.mjs) 的临时 D1、迁移和可控时钟。用事件控制并发顺序，在时间边界两侧验证。
+- **测试位置。** 前后端测试统一由 Vitest 运行。前端状态、共享逻辑和组件放在 [web/test](../web/test/)，纯逻辑用例使用 Node 环境，DOM 组件用例使用 happy-dom 与 Testing Library。接口与存储行为放在 [cloudflare/test](../cloudflare/test/)，在 Node 环境中复用 [fixture](../cloudflare/test/fixture.mjs) 的临时 D1、迁移和可控时钟。用事件控制并发顺序，在时间边界两侧验证。
 - **环境隔离。** 测试使用独立数据和模拟外部服务，结束时停止后台任务、释放资源。浏览器验证使用独立会话或不同主机名，同一主机的不同端口会共用 Cookie。不要提交密钥、个人数据或导出文件。
 - **失败处理。** 保留全量运行的失败结果，记录复现条件和原因。单项重跑通过也要说明首次失败。若怀疑问题已存在，在改动前的版本运行同一检查并记录结果。
 
@@ -55,11 +55,11 @@
 
 ```sh
 # 前端示例
-node --experimental-strip-types --test web/test/ai-chat.test.mjs
+pnpm --dir web exec vitest run test/ai-chat.test.mjs
 
 # Worker/D1 示例
 pnpm --dir cloudflare run pretest
-node --test cloudflare/test/ai-chat.test.mjs
+pnpm --dir cloudflare exec vitest run test/ai-chat.test.mjs
 ```
 
 **本地全量回归。** 仅在上表要求全量时，依次运行 [Makefile](../Makefile) 的以下命令。局部验证只在依赖缺失或变化时准备依赖。环境要求见[项目 README](../README.md)。

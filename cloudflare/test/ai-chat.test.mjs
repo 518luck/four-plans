@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { personalityTuning } from "../../shared/mascotPersonalities.mts";
 import { messageTokens } from "../src/agent/context.ts";
 import { chatEvents, completion, disableChatTitles, summaryInput } from "./chat-fixture.mjs";
@@ -2760,7 +2760,7 @@ test("上下文溢出后压缩并重试一次，失败、限流和部分输出�
     const result = mode === "partial" ? (await stream()).at(-1) : await json(f, "POST", sendPath, turn, 400);
     assert.doesNotMatch(JSON.stringify(result), /Input exceeded|private-provider-detail|fixture-key/, scenario);
     // Miniflare may deliver structured logs after the response body closes.
-    await t.waitFor(() => {
+    await vi.waitFor(() => {
       assert.ok(failures.some((entry) => entry.includes("api.request_failed")), scenario);
       if (scenario === "summary-failure")
         assert.ok(failures.some((entry) => entry.includes("chat.summary_failed")), scenario);

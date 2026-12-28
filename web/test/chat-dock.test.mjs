@@ -1,25 +1,10 @@
-import { test } from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
-import { createServer } from "vite";
-import { resolve } from "node:path";
+import { createDock, visibleSummary } from "../src/chatDock/dock.ts";
+
 test("DockKit 按会话保存分栏、浮窗和选中标签，支持撤销与恢复", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const saved = new Map();
-  globalThis.localStorage = {
-    getItem: (k) => saved.get(k) ?? null,
-    setItem: (k, v) => saved.set(k, v),
-    removeItem: (k) => saved.delete(k),
-  };
-  t.after(() => {
-    delete globalThis.localStorage;
-  });
-  const { createDock, visibleSummary } = await vite.ssrLoadModule(
-    "/src/chatDock/dock.ts",
-  );
+  localStorage.clear();
+  t.onTestFinished(() => localStorage.clear());
   const dock = createDock("one");
   const layout = () => dock.store.getSnapshot().bySession.one.layout;
   assert.equal(layout().expanded, false);

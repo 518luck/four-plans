@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { modelWindow, compactionPlan } from "../../shared/chatWindow.mts";
 import { getChatModels } from "../src/aiChatModels.ts";
 import {

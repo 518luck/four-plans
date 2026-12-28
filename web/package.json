@@ -7,7 +7,7 @@
     "dev": "vite --port 5178 --strictPort",
     "build": "tsc -b && vite build",
     "check": "tsc -b --pretty false",
-    "test": "node --experimental-strip-types --test --test-concurrency=1 test/*.test.mjs"
+    "test": "vitest run"
   },
   "dependencies": {
     "@animateicons/react": "0.12.0",
@@ -84,6 +84,8 @@
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
+    "@testing-library/dom": "10.4.2",
+    "@testing-library/react": "16.3.3",
     "@types/luxon": "^3.7.6",
     "@types/node": "26.6.5",
     "@types/react": "19.3.0",
@@ -91,10 +93,12 @@
     "@types/three": "^0.186.0",
     "@types/use-sync-external-store": "1.5.0",
     "@vitejs/plugin-react": "6.1.2",
+    "happy-dom": "21.0.4",
     "linkedom": "^0.18.15",
     "tailwindcss": "^4.3.5",
     "typescript": "7.0.2",
     "vite": "8.3.4",
-    "vite-plugin-static-copy": "4.1.1"
+    "vite-plugin-static-copy": "4.1.1",
+    "vitest": "5.1.2"
   }
 }

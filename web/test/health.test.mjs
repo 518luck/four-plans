@@ -7,7 +7,6 @@ import {
 import { readFile } from "node:fs/promises";
 import { handbookParagraphs } from "../scripts/healthHandbook.ts";
 import { readArticle } from "../src/healthBooks.ts";
-import { parseHTML } from "linkedom";
 import {
   chineseOriginals,
   handbook,
@@ -20,7 +19,7 @@ import {
   reportRows,
 } from "../src/healthMetrics.ts";
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import {
   dailySummary,
   dailyValue,
@@ -160,22 +159,27 @@ test("one project collection covers all Chinese sources, without duplicates", ()
 });
 
 test("project import keeps question order, text and tables without page controls", () => {
-  const { document } =
-    parseHTML(`<h1 class="qa-details__title">标题</h1><span>日期</span>
+  const document = new DOMParser().parseFromString(
+    `<h1 class="qa-details__title">标题</h1><span>日期</span>
     <div class="sf-accordion__panel"><div class="sf-accordion__trigger-panel">问题</div>
     <div class="sf-accordion__content"><p>回答</p><script>ignored</script><button>分享</button></div></div>
     <div class="sf-accordion__panel"><div class="sf-accordion__trigger-panel">问题二</div>
-    <div class="sf-accordion__content"><table><tr><td>数据</td></tr></table></div></div>`);
+    <div class="sf-accordion__content"><table><tr><td>数据</td></tr></table></div></div>`,
+    "text/html",
+  );
   assert.deepEqual(readArticle(document), {
     title: "标题",
     date: "日期",
     sections: [
       { question: "问题", body: "<p>回答</p>" },
-      { question: "问题二", body: "<table><tr><td>数据</td></tr></table>" },
+      { question: "问题二", body: "<table><tbody><tr><td>数据</td></tr></tbody></table>" },
     ],
   });
   assert.throws(
-    () => readArticle(parseHTML("<h1>错误页</h1>").document),
+    () =>
+      readArticle(
+        new DOMParser().parseFromString("<h1>错误页</h1>", "text/html"),
+      ),
     /无法识别原文/,
   );
 });

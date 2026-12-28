@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { changedTagIds, groupTagRelations } from "../src/tags.ts";
 
 test("计划和博客只在选中标签的集合变化时才需要保存", () => {

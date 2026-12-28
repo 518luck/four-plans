@@ -1,7 +1,8 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { afterEach, test } from "node:test";
+import { afterEach, test, vi } from "vitest";
 import {
   clearQuitWarningCache,
   getInitialWarningBatch,
@@ -42,14 +43,11 @@ test("首次打开与预取复用请求，只补齐后四张，不替换正在�
   const { items } = getInitialWarningBatch("warning");
   const ids = items.map((item) => item.id);
   const { promise, resolve } = Promise.withResolvers();
-  const fetch = t.mock.method(globalThis, "fetch", () => promise);
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(() => promise);
   const first = prefetchNextWarningBatch("warning");
   const second = prefetchNextWarningBatch("warning");
-  assert.equal(fetch.mock.callCount(), 1);
-  const request = new URL(
-    fetch.mock.calls[0].arguments[0],
-    "https://local.test",
-  );
+  assert.equal(fetch.mock.calls.length, 1);
+  const request = new URL(fetch.mock.calls[0][0], "https://local.test");
   assert.equal(request.searchParams.get("limit"), "4");
   assert.equal(request.searchParams.get("exclude"), ids.join(","));
   assert.deepEqual(getInitialWarningBatch("warning").items, items);
@@ -66,13 +64,15 @@ test("首次打开与预取复用请求，只补齐后四张，不替换正在�
 
 test("图库不可用时继续展示首排，恢复后去重，下一轮仍能整批更新", async (t) => {
   const { items } = getInitialWarningBatch("recovery");
-  const fetch = t.mock.method(globalThis, "fetch", async () =>
-    Response.json({ error: "upstream unavailable" }, { status: 502 }),
-  );
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () =>
+      Response.json({ error: "upstream unavailable" }, { status: 502 }),
+    );
   await assert.rejects(prefetchNextWarningBatch("recovery"), { status: 502 });
   assert.deepEqual(getInitialWarningBatch("recovery").items, items);
   const extra = { ...items[0], id: "wm-1" };
-  fetch.mock.mockImplementation(async () =>
+  fetch.mockImplementation(async () =>
     Response.json({ items: [items[0], extra], totalPoolSize: 5 }),
   );
   await prefetchNextWarningBatch("recovery");
@@ -81,7 +81,7 @@ test("图库不可用时继续展示首排，恢复后去重，下一轮仍能�
     extra,
   ]);
   await prefetchNextWarningBatch("recovery");
-  const next = new URL(fetch.mock.calls[2].arguments[0], "https://local.test");
+  const next = new URL(fetch.mock.calls[2][0], "https://local.test");
   assert.equal(next.searchParams.get("limit"), "8");
   assert.deepEqual(takePrefetchedWarningBatch("recovery").items, [
     items[0],

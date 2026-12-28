@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { createBoopFaceScheduler } from "../src/boopFaceScheduler.ts";
 
 test("greetings respond immediately and avoid the last three actions", () => {

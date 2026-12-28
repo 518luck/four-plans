@@ -57,7 +57,7 @@ export async function fixture(
     ...overrides,
   };
   const mf = new Miniflare(convertV4MiniflareOptions(options));
-  t.after(async () => {
+  t.onTestFinished(async () => {
     await mf.dispose();
     await rm(persist, { recursive: true, force: true });
   });

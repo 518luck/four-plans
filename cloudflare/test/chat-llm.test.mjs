@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { fixture, workerModules } from "./fixture.mjs";
@@ -346,7 +346,7 @@ test(
   { timeout: 10000 },
   async (t) => {
     const gate = Promise.withResolvers();
-    t.after(() => gate.resolve());
+    t.onTestFinished(() => gate.resolve());
     const { save, invoke, calls } = await setup(
       t,
       () =>

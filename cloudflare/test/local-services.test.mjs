@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:net";
-import { test } from "node:test";
+import { test } from "vitest";
 import { checkPort, wranglerDevArgs } from "../../scripts/wrangler.mjs";
 
 test("启动前识别已用端口，保留原监听", async (t) => {
   const host = "127.0.0.1";
   const server = createServer().listen(0, host);
-  t.after(() => server.close());
+  t.onTestFinished(() => server.close());
   await once(server, "listening");
   const { port } = server.address();
   await assert.rejects(checkPort(host, String(port)), /复用/);

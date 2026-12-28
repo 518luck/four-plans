@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { fixture } from "./fixture.mjs";
 
 test("升级保留旧计划的过期和删除状态，搁置后可编辑、导出并重新安排", async (t) => {

@@ -1,10 +1,8 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import test from "node:test";
-import { parseHTML } from "linkedom";
+import { test, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import DiaryDateDial from "../src/DiaryDateDial.tsx";
 import { diaryDaylight, diaryMoon } from "../src/diary-sky/calendar.ts";
 import {
   createGlobeProjection,
@@ -64,11 +62,13 @@ test("月面按农历日逐渐盈亏，大小月和闰月初一都回到新月",
   }
 });
 
-test("浏览器返回中文农历日时也能计算月相", (t) => {
-  t.mock.method(Intl.DateTimeFormat.prototype, "formatToParts", () => [
-    { type: "month", value: "八月" },
-    { type: "day", value: "廿一" },
-  ]);
+test("浏览器返回中文农历日时也能计算月相", () => {
+  vi.spyOn(Intl.DateTimeFormat.prototype, "formatToParts").mockImplementation(
+    () => [
+      { type: "month", value: "八月" },
+      { type: "day", value: "廿一" },
+    ],
+  );
   const moon = diaryMoon("2026-10-01");
   assert.match(moon.label, /八月廿一/);
   assert.equal(moon.fraction, 0.6875);
@@ -163,21 +163,13 @@ test("太阳自转时耀斑沿球面移动，高光保留色彩，转满一圈�
   assert.deepEqual(disc.data, initial);
 });
 
-test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: DiaryDateDial } = await vite.ssrLoadModule(
-    "/src/DiaryDateDial.tsx",
-  );
+function createDial() {
   let now;
-  t.mock.method(Date, "now", () => now);
-  function dial(theme, filter, time = "12:00") {
+  vi.spyOn(Date, "now").mockImplementation(() => now);
+  return function dial(theme, filter, time = "12:00") {
     const today = "2026-12-19";
     now = Date.parse(`${today}T${time}:00+08:00`);
-    const { document } = parseHTML(
+    return new DOMParser().parseFromString(
       renderToStaticMarkup(
         createElement(DiaryDateDial, {
           theme,
@@ -187,9 +179,13 @@ test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份",
           active: false,
         }),
       ),
+      "text/html",
     );
-    return document;
-  }
+  };
+}
+
+test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份", () => {
+  const dial = createDial();
   function render(theme, filter) {
     const document = dial(theme, filter);
     return {
@@ -215,23 +211,6 @@ test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份",
     selected: ["2025年6月，0 篇"],
   });
   assert.deepEqual(render("light", null), { sky: "day", selected: [] });
-
-  await t.test("一次跨过多个月份后，月盘和日盘的数字仍以中央刻度为原点", () => {
-    const before = dial("light", "2026-12-18");
-    const after = dial("light", "2029-05");
-    for (const unit of ["月", "日"]) {
-      const angles = (document) =>
-        Array.from(
-          document.querySelectorAll(
-            `[data-ring="${unit}"] button[aria-hidden="false"]`,
-          ),
-          (button) => parseFloat(button.style.getPropertyValue("--angle")),
-        );
-      const ticks = angles(after);
-      assert.equal(ticks[Math.floor(ticks.length / 2)], 0);
-      assert.deepEqual(ticks, angles(before));
-    }
-  });
 
   const read = (filter, theme = "dark", time) => {
     const document = dial(theme, filter, time);
@@ -282,5 +261,23 @@ test("表盘按主题切换日月，月相跟随日盘，星图只跟随月份",
   assert.equal(new Set(charts.flat()).size, 12);
   for (const [i, chart] of charts.entries()) {
     assert.deepEqual(chart.slice(1), charts[(i + 1) % 12].slice(0, 3));
+  }
+});
+
+test("一次跨过多个月份后，月盘和日盘的数字仍以中央刻度为原点", () => {
+  const dial = createDial();
+  const before = dial("light", "2026-12-18");
+  const after = dial("light", "2029-05");
+  for (const unit of ["月", "日"]) {
+    const angles = (document) =>
+      Array.from(
+        document.querySelectorAll(
+          `[data-ring="${unit}"] button[aria-hidden="false"]`,
+        ),
+        (button) => parseFloat(button.style.getPropertyValue("--angle")),
+      );
+    const ticks = angles(after);
+    assert.equal(ticks[Math.floor(ticks.length / 2)], 0);
+    assert.deepEqual(ticks, angles(before));
   }
 });

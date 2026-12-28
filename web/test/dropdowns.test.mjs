@@ -1,7 +1,8 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
 import { glob, readFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { parseSync, Visitor } from "vite";
 
 const nativePickers = [

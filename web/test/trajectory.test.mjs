@@ -1,4 +1,5 @@
-import test from "node:test";
+// @vitest-environment node
+import { test, vi } from "vitest";
 import assert from "node:assert/strict";
 import { sendAiChatMessage } from "../src/api.ts";
 import {
@@ -290,7 +291,7 @@ test("工具摘要按记录 ID 更新，不重复统计同一次执行，也不�
 test("thinking bursts play progressively and reply text never restarts them", (t) => {
   const frames = [];
   globalThis.requestAnimationFrame = (draw) => frames.push(draw);
-  t.after(() => {
+  t.onTestFinished(() => {
     delete globalThis.requestAnimationFrame;
   });
   const trace = createTraceStream();
@@ -354,7 +355,7 @@ test("split NDJSON, duplicate events and final text share a single live row with
     { type: "delta", text: "回答" },
     { type: "done", result: { ok: true } },
   ];
-  t.mock.method(globalThis, "fetch", async (_url, options) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_url, options) => {
     assert.equal(options.headers.Accept, "application/x-ndjson; trajectory=1");
     const bytes = new TextEncoder().encode(
       events.map((e) => JSON.stringify(e)).join("\n"),

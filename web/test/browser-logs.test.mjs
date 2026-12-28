@@ -1,9 +1,10 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { test } from "node:test";
+import { test } from "vitest";
 import { isFileLoadingAllowed, resolveConfig } from "vite";
 import { errorFields } from "../../shared/logger.ts";
 import { upstreamDetails } from "../../shared/upstream.ts";
@@ -25,7 +26,7 @@ test("Vite 拒绝读取本地日志和归档，保留默认的敏感文件限制
 
 test("开发服务器只保存浏览器应用日志，脱敏后保留原文、请求编号与异常链", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "four-plans-browser-log-"));
-  t.after(() => rm(directory, { recursive: true, force: true }));
+  t.onTestFinished(() => rm(directory, { recursive: true, force: true }));
   const plugin = browserLogs(directory);
   const ws = new EventEmitter();
   plugin.configureServer({ ws });

@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { joinTaskMarkdown, splitTaskMarkdown } from "../src/taskMarkdown.ts";
 
 test("plan editor uses the first written line as the title and keeps the body Markdown", () => {

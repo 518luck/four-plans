@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test } from "vitest";
 import { fixture, origin } from "./fixture.mjs";
 
 const path = "/api/settings/workspace-chat";

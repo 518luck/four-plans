@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import test from "node:test";
+import { test } from "vitest";
 import { festivalEffects, festivalScenes } from "../../shared/contracts.ts";
 import { festivalDates, festivalsOn } from "../src/life-map/festivals.ts";
 import { dayNumber, isoDate } from "../src/life-map/geometry.ts";

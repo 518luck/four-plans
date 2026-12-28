@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import {
   AI_CHAT_SKILL_FILE_MAX_BYTES,
   SKILL_PACKAGE_MAX_FILES,
@@ -179,7 +180,7 @@ test("package limits include the main document, multibyte text and binary files"
 
 test("new and edited packages identify the save target separately from reviewed imports", async (t) => {
   const calls = [];
-  t.mock.method(globalThis, "fetch", async (path, options) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, options) => {
     calls.push([path, options.body && JSON.parse(options.body)]);
     return Response.json(skill);
   });

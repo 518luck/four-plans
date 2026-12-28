@@ -1,24 +1,16 @@
 import assert from "node:assert/strict";
-import { test } from "node:test";
-import { parseHTML } from "linkedom";
+import { test, vi } from "vitest";
 import { act, createElement } from "react";
 import { createRoot } from "react-dom/client";
 import { useMascotSettings } from "../src/useMascotSettings.ts";
 
 test("多云未单独配置时使用通用助手，切换角色只保存多云的选择，重新打开后保留", async (t) => {
-  const { window } = parseHTML("<html><body><main></main></body></html>");
-  const { document } = window;
-  Object.assign(globalThis, {
-    window,
-    document,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
-  const root = createRoot(document.querySelector("main"));
-  t.after(async () => {
+  const main = document.createElement("main");
+  document.body.append(main);
+  const root = createRoot(main);
+  t.onTestFinished(async () => {
     await act(() => root.unmount());
-    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
-    delete globalThis.document;
-    delete globalThis.window;
+    main.remove();
   });
 
   const settings = { personality: "quiet", persona: "quit_coach" };
@@ -27,18 +19,20 @@ test("多云未单独配置时使用通用助手，切换角色只保存多云�
     { id: "custom_writer", name: "写作教练", enabled: true },
   ];
   const writes = [];
-  t.mock.method(globalThis, "fetch", async (url, { method, body }) => {
-    if (url === "/api/chat/roles") return Response.json({ roles });
-    if (url === "/api/settings/llm-providers")
-      return Response.json({ providers: [] });
-    assert.equal(url, "/api/assistant/settings");
-    if (method === "PUT") {
-      const change = JSON.parse(body);
-      writes.push(change);
-      Object.assign(settings, change);
-    }
-    return Response.json(settings);
-  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async (url, { method, body }) => {
+      if (url === "/api/chat/roles") return Response.json({ roles });
+      if (url === "/api/settings/llm-providers")
+        return Response.json({ providers: [] });
+      assert.equal(url, "/api/assistant/settings");
+      if (method === "PUT") {
+        const change = JSON.parse(body);
+        writes.push(change);
+        Object.assign(settings, change);
+      }
+      return Response.json(settings);
+    },
+  );
   const generation = { current: 1 };
   let config;
   function Settings() {

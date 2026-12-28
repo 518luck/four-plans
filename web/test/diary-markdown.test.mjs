@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
-import { resolve } from "node:path";
-import test from "node:test";
+import { test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
+import { DiaryPreview } from "../src/DiaryGallery.tsx";
 import {
   Editor,
   defaultValueCtx,
@@ -64,12 +63,6 @@ async function createEditor(input = markdown) {
 }
 
 test("diary previews render empty paragraphs and line breaks while keeping code and other HTML literal", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { DiaryPreview } = await vite.ssrLoadModule("/src/DiaryGallery.tsx");
   const content = [
     "# 标题",
     "<br />",
@@ -95,7 +88,7 @@ test("diary previews render empty paragraphs and line breaks while keeping code 
 
 test("diary keeps the rest of the Markdown when a paragraph is edited", async (t) => {
   const editor = await createEditor();
-  t.after(() => editor.destroy());
+  t.onTestFinished(() => editor.destroy());
   assert.equal(editor.action(getMarkdown()), markdown);
 
   editor.action((ctx) => {
@@ -114,7 +107,7 @@ test("diary keeps the rest of the Markdown when a paragraph is edited", async (t
 
 test("diary keeps the fold body editable and serializes other HTML as local source", async (t) => {
   const editor = await createEditor();
-  t.after(() => editor.destroy());
+  t.onTestFinished(() => editor.destroy());
   const doc = editor.action(parseMarkdown(markdown)).doc;
   const blocks = Array.from({ length: doc.childCount }, (_, index) =>
     doc.child(index),
@@ -148,7 +141,7 @@ test("folded Markdown can use link and image definitions from the rest of the di
 [photo]: https://example.com/photo.png
 `;
   const editor = await createEditor(source);
-  t.after(() => editor.destroy());
+  t.onTestFinished(() => editor.destroy());
   const insertBefore = (text, prefix) => {
     editor.action((ctx) => {
       const state = ctx.get(editorStateCtx);
@@ -186,7 +179,7 @@ test("diary renders GitHub alerts and keeps their Markdown syntax when edited", 
     "",
   ].join("\n\n");
   const editor = await createEditor(source);
-  t.after(() => editor.destroy());
+  t.onTestFinished(() => editor.destroy());
   assert.equal(editor.action(getMarkdown()), source);
 
   editor.action((ctx) => {
@@ -255,7 +248,7 @@ test("diary clipboard keeps blank lines and reference definitions in Markdown", 
 
 test("diary flags reference definitions joined to a list paragraph", async (t) => {
   const editor = await createEditor();
-  t.after(() => editor.destroy());
+  t.onTestFinished(() => editor.destroy());
   const parse = (value) =>
     editor.action((ctx) => ctx.get(remarkCtx).parse(value));
   const definition = '[ref]: https://example.com/ "链接标题"';

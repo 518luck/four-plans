@@ -1,13 +1,25 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { test } from "node:test";
-import { parseHTML } from "linkedom";
+import { test } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { createServer } from "vite";
 import { chatExtensionSource } from "../scripts/chatExtensionSource.ts";
 import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
+import ChatExtensionPrinciple from "../src/ChatExtensionPrinciple.tsx";
+import ChatMorePanel from "../src/ChatMorePanel.tsx";
+import ChatToolPrinciple, {
+  toolGuides,
+} from "../src/ChatToolPrinciple.tsx";
+import AiChatToolsPanel from "../src/AiChatToolsPanel.tsx";
+import PlanProposalCard from "../src/PlanProposalCard.tsx";
+import PerceptionOverview from "../src/PerceptionOverview.tsx";
+import { perceptionCatalog } from "../src/perceptionCatalog.ts";
+import PerceptionEditor from "../src/PerceptionEditor.tsx";
+import AiChatRolesPanel from "../src/AiChatRolesPanel.tsx";
+import McpConfigPanel from "../src/McpConfigPanel.tsx";
+import McpPrinciple from "../src/McpPrinciple.tsx";
+import McpServerCard from "../src/McpServerCard.tsx";
 import {
   applyMcpConnections,
   mcpConnections,
@@ -17,6 +29,15 @@ import {
 import { parseMcpConfig } from "../../shared/mcpConfig.mts";
 import { boardTools } from "../../shared/boardTools.ts";
 import { beijingDate } from "../../shared/planDates.mts";
+import { productPages } from "../../shared/productContext.ts";
+
+function parseHtml(html) {
+  return new DOMParser().parseFromString(html, "text/html");
+}
+
+function markup(document) {
+  return document.documentElement.outerHTML;
+}
 
 test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目或 DSH 源码", async () => {
   const {
@@ -135,15 +156,8 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
 });
 
 test("上下文压缩原理直接展示六节摘要和三个进度子项，提供更新和拆分模板", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Principle } = await vite.ssrLoadModule(
-    "/src/ChatExtensionPrinciple.tsx",
-  );
-  const { document } = parseHTML(
+  const Principle = ChatExtensionPrinciple;
+  const document = parseHtml(
     renderToStaticMarkup(
       createElement(Principle, {
         activeModel: {},
@@ -186,12 +200,7 @@ test("catalog search matches any visible field and ignores case and surrounding 
 });
 
 test("更多按选中的 MCP、工具或定时任务展示对应分组、横向标签和搜索框", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: More } = await vite.ssrLoadModule("/src/ChatMorePanel.tsx");
+  const More = ChatMorePanel;
   function render(tab) {
     return renderToStaticMarkup(
       createElement(More, {
@@ -203,7 +212,7 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
       }),
     );
   }
-  const mcp = parseHTML(render("mcp")).document;
+  const mcp = parseHtml(render("mcp"));
   const automation = mcp.querySelector('[role="tablist"]');
   assert.equal(automation.getAttribute("aria-label"), "插件");
   assert.deepEqual(
@@ -216,7 +225,7 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
     ["roles", "角色"],
     ["personalities", "性格"],
   ]) {
-    const page = parseHTML(render(tab)).document;
+    const page = parseHtml(render(tab));
     assert.equal(
       page.querySelector('[role="tablist"]').getAttribute("aria-label"),
       "插件",
@@ -236,7 +245,7 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
   assert.ok(mcp.querySelector('input[aria-label="搜索 MCP 服务或工具"]'));
 
   const html = render("tools");
-  const { document } = parseHTML(html);
+  const document = parseHtml(html);
   const lists = document.querySelectorAll('[role="tablist"]');
   assert.equal(lists.length, 1);
   assert.equal(lists[0].getAttribute("aria-label"), "能力");
@@ -256,7 +265,7 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
   assert.match(html, /<h1[^>]*>内置工具<\/h1>/);
   assert.equal(html.match(/<h1\b/g)?.length, 1);
 
-  const context = parseHTML(render("context")).document;
+  const context = parseHtml(render("context"));
   const status = context.querySelector(
     '[role="tabpanel"]:not([hidden]) [role="status"]',
   );
@@ -265,7 +274,7 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
   assert.equal(context.querySelectorAll("h1").length, 1);
   assert.equal(document.querySelector("#context-heading"), null);
 
-  const schedule = parseHTML(render("schedule")).document;
+  const schedule = parseHtml(render("schedule"));
   const group = schedule.querySelector('[role="tablist"]');
   assert.equal(group.getAttribute("aria-label"), "插件");
   assert.equal(
@@ -276,14 +285,7 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
 });
 
 test("内置工具的原理分别展示对应的调用参数、启用条件和执行源码", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Principle, toolGuides } = await vite.ssrLoadModule(
-    "/src/ChatToolPrinciple.tsx",
-  );
+  const Principle = ChatToolPrinciple;
   const cases = {
     read_plans: [
       [],
@@ -401,7 +403,7 @@ test("内置工具的原理分别展示对应的调用参数、启用条件和�
     chatExtensionSource[step].map((s) => s.code).join("\n");
   for (const [name, [keys, gate, result]] of Object.entries(cases)) {
     const guide = toolGuides[name];
-    const { document } = parseHTML(
+    const document = parseHtml(
       renderToStaticMarkup(
         createElement(Principle, { name, question: "示例问题", guide }),
       ),
@@ -421,14 +423,7 @@ test("内置工具的原理分别展示对应的调用参数、启用条件和�
 });
 
 test("内置工具默认合并为一张表，表头下拉菜单筛选分类，搜索时保留工具类型和开关", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Tools } = await vite.ssrLoadModule(
-    "/src/AiChatToolsPanel.tsx",
-  );
+  const Tools = AiChatToolsPanel;
   const items = [
     ["read_plans", "查看近期计划", "system"],
     ["read_quit_summary", "查看戒烟进度", "system"],
@@ -455,7 +450,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
       }),
     );
   const html = render("");
-  const { document } = parseHTML(html);
+  const document = parseHtml(html);
   assert.equal(document.querySelectorAll('[role="tablist"]').length, 0);
   const filter = document.querySelector('thead button[aria-haspopup="menu"]');
   assert.equal(filter.getAttribute("aria-label"), "工具分类：全部，7 项");
@@ -511,7 +506,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   );
   assert.match(render("直接新增"), /工具详情：创建计划/);
   const filtered = render(" CREATE_Plan ");
-  assert.deepEqual(groupTitles(parseHTML(filtered).document), [
+  assert.deepEqual(groupTitles(parseHtml(filtered)), [
     "计划总览 1 项",
   ]);
   assert.match(filtered, /已启用 6 项，共 7 项/);
@@ -541,14 +536,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
 });
 
 test("计划总览确认卡区分同名任务，已执行或跨日的卡片不再显示确认按钮", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Card } = await vite.ssrLoadModule(
-    "/src/PlanProposalCard.tsx",
-  );
+  const Card = PlanProposalCard;
   const render = (state, date = beijingDate()) =>
     renderToStaticMarkup(
       createElement(Card, {
@@ -574,14 +562,7 @@ test("计划总览确认卡区分同名任务，已执行或跨日的卡片不�
 });
 
 test("感知范围展示全局共用项和各页面关联，日记、长期记忆和主动关心留在扩展", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Tools } = await vite.ssrLoadModule(
-    "/src/AiChatToolsPanel.tsx",
-  );
+  const Tools = AiChatToolsPanel;
   const items = [
     { name: "watchdog", extension: { name: "watchdog" } },
     { name: "tool_summary", extension: { name: "tool_summary" } },
@@ -600,9 +581,6 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     description: "",
     mode: "auto",
   }));
-  const { default: PerceptionOverview } = await vite.ssrLoadModule(
-    "/src/PerceptionOverview.tsx",
-  );
   const catalog = { items };
   const config = {
     settings: {
@@ -611,10 +589,6 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
       careTopics: ["旅行"],
     },
   };
-  const { perceptionCatalog } = await vite.ssrLoadModule(
-    "/src/perceptionCatalog.ts",
-  );
-  const { productPages } = await import("../../shared/productContext.ts");
   const options = perceptionCatalog(
     [{ name: "weekly-review", description: "每周复盘", enabled: true }],
     [
@@ -644,7 +618,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     chat: ["skill:weekly-review", "mcp:demo"],
   };
   function render(search = "") {
-    return parseHTML(
+    return parseHtml(
       renderToStaticMarkup(
         createElement(PerceptionOverview, {
           search,
@@ -653,7 +627,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
           onEdit() {},
         }),
       ),
-    ).document;
+    );
   }
   const titles = (result, selector) =>
     Array.from(result.querySelectorAll(selector), (el) => el.textContent);
@@ -731,13 +705,11 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   for (const search of ["AI 聊天", "每周复盘", "天气服务"]) {
     assert.deepEqual(headings(render(search)), ["AI 聊天"]);
   }
-  assert.match(render("private-secret").toString(), /没有匹配的结果/);
+  assert.match(markup(render("private-secret")), /没有匹配的结果/);
 
-  const { default: Editor } = await vite.ssrLoadModule(
-    "/src/PerceptionEditor.tsx",
-  );
+  const Editor = PerceptionEditor;
   const detail = (query) =>
-    parseHTML(
+    parseHtml(
       renderToStaticMarkup(
         createElement(Editor, {
           scope: "board",
@@ -748,7 +720,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
           onClose() {},
         }),
       ),
-    ).document;
+    );
   const settings = detail("");
   assert.equal(settings.querySelector("h1").textContent, "计划总览");
   assert.equal(settings.querySelector('[role="dialog"]'), null);
@@ -765,13 +737,13 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     detail("每周复盘").querySelectorAll('[role="checkbox"]').length,
     1,
   );
-  assert.match(detail("无匹配项").toString(), /没有匹配的能力/);
+  assert.match(markup(detail("无匹配项")), /没有匹配的能力/);
   function renderExtensions(
     search = "",
     toolCatalog = catalog,
     state = config,
   ) {
-    return parseHTML(
+    return parseHtml(
       renderToStaticMarkup(
         createElement(Tools, {
           section: "extensions",
@@ -790,7 +762,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
           config: { ...state, available: [] },
         }),
       ),
-    ).document;
+    );
   }
   const extensions = renderExtensions();
   assert.deepEqual(titles(extensions, "h2"), ["用户扩展", "系统扩展"]);
@@ -804,15 +776,15 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     titles(extensions, '[aria-label="用户扩展"] h3'),
     userExtensions,
   );
-  assert.match(extensions.toString(), /仅戒烟回访/);
-  assert.doesNotMatch(extensions.toString(), /example.org|private-secret/);
+  assert.match(markup(extensions), /仅戒烟回访/);
+  assert.doesNotMatch(markup(extensions), /example.org|private-secret/);
   assert.equal(
     extensions
       .querySelector('[aria-label="允许主动关心"]')
       .getAttribute("aria-checked"),
     "false",
   );
-  assert.doesNotMatch(extensions.toString(), /想去海边|旅行/);
+  assert.doesNotMatch(markup(extensions), /想去海边|旅行/);
   for (const name of ["长期记忆", "主动关心"]) {
     assert.ok(
       extensions.querySelector(
@@ -831,7 +803,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     const result = renderExtensions(search);
     assert.deepEqual(titles(result, "h2"), ["用户扩展"]);
     assert.deepEqual(titles(result, "h3"), expected);
-    assert.doesNotMatch(result.toString(), /没有匹配的结果/);
+    assert.doesNotMatch(markup(result), /没有匹配的结果/);
   }
   const system = renderExtensions("系统扩展");
   assert.deepEqual(titles(system, "h2"), ["系统扩展"]);
@@ -843,8 +815,8 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   const diaryList = renderExtensions("日记");
   assert.deepEqual(titles(diaryList, "h2"), ["系统扩展"]);
   assert.deepEqual(titles(diaryList, "h3"), diaries);
-  assert.doesNotMatch(diaryList.toString(), /没有匹配的结果/);
-  assert.match(diaryList.toString(), /助手配置/);
+  assert.doesNotMatch(markup(diaryList), /没有匹配的结果/);
+  assert.match(markup(diaryList), /助手配置/);
   const diarySwitch = (page, label) =>
     page.querySelector(`[role="switch"][aria-label="${label}"]`);
   assert.equal(
@@ -866,7 +838,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   const personal = diarySwitch(authorized, "我的日记");
   assert.notEqual(personal.getAttribute("aria-disabled"), "true");
   assert.equal(personal.getAttribute("aria-checked"), "true");
-  assert.doesNotMatch(authorized.toString(), /需先在/);
+  assert.doesNotMatch(markup(authorized), /需先在/);
   const failed = renderExtensions(
     "多云日记",
     { items: null, loadError: "工具读取失败" },
@@ -880,14 +852,14 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     diarySwitch(failed, "多云日记").getAttribute("aria-checked"),
     "false",
   );
-  assert.match(failed.toString(), /日记设置保存失败/);
+  assert.match(markup(failed), /日记设置保存失败/);
   for (const search of ["普通计划", "持久计划"])
-    assert.match(renderExtensions(search).toString(), /没有匹配的结果/);
+    assert.match(markup(renderExtensions(search)), /没有匹配的结果/);
   for (const search of ["清醒提醒", "测试生成", "帮我缓一缓"]) {
     const result = renderExtensions(search);
     assert.deepEqual(titles(result, "h2"), ["用户扩展"]);
     assert.deepEqual(titles(result, "h3"), ["AI 戒烟劝告"]);
-    assert.doesNotMatch(result.toString(), /没有匹配的结果/);
+    assert.doesNotMatch(markup(result), /没有匹配的结果/);
   }
   for (const search of ["飞书提醒", " WebHook ", "戒烟回访"]) {
     const result = renderExtensions(search);
@@ -898,7 +870,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
         'button[aria-label="扩展详情：飞书机器人提醒"][aria-haspopup="dialog"]',
       ),
     );
-    assert.doesNotMatch(result.toString(), /没有匹配的结果/);
+    assert.doesNotMatch(markup(result), /没有匹配的结果/);
   }
   assert.deepEqual(
     titles(
@@ -913,7 +885,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     renderExtensions("generate_title").querySelector(adviceSwitch),
     null,
   );
-  assert.match(renderExtensions("不存在的扩展").toString(), /没有匹配的结果/);
+  assert.match(markup(renderExtensions("不存在的扩展")), /没有匹配的结果/);
   const labels = Array.from(
     extensions.querySelectorAll('[data-slot="card-title"] [data-slot="badge"]'),
     (badge) => badge.textContent,
@@ -938,14 +910,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
 });
 
 test("role cards show the saved selection beside the name and keep editing separate from the switch", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Roles } = await vite.ssrLoadModule(
-    "/src/AiChatRolesPanel.tsx",
-  );
+  const Roles = AiChatRolesPanel;
   const role = {
     id: "custom_writer",
     name: "写作教练",
@@ -977,14 +942,7 @@ test("role cards show the saved selection beside the name and keep editing separ
 });
 
 test("MCP offers a single connection alongside batch editing", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Panel } = await vite.ssrLoadModule(
-    "/src/McpConfigPanel.tsx",
-  );
+  const Panel = McpConfigPanel;
   const html = renderToStaticMarkup(
     createElement(Panel, {
       visible: true,
@@ -997,15 +955,8 @@ test("MCP offers a single connection alongside batch editing", async (t) => {
 });
 
 test("MCP 原理用固定示例区分工具发现、授权、模型声明和远程调用", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Principle } = await vite.ssrLoadModule(
-    "/src/McpPrinciple.tsx",
-  );
-  const { document } = parseHTML(
+  const Principle = McpPrinciple;
+  const document = parseHtml(
     renderToStaticMarkup(createElement(Principle)),
   );
   const steps = Array.from(document.querySelectorAll("h3"));
@@ -1027,12 +978,7 @@ test("MCP 原理用固定示例区分工具发现、授权、模型声明和远�
 });
 
 test("MCP cards show the full tool count even when search matches just one tool", async (t) => {
-  const vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  t.after(() => vite.close());
-  const { default: Card } = await vite.ssrLoadModule("/src/McpServerCard.tsx");
+  const Card = McpServerCard;
   const config = {
     mcpServers: {
       notes: { url: "https://notes.test/mcp", allowedTools: ["read_note"] },

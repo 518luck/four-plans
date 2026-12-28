@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { fixture } from "./fixture.mjs";
 import snapshots from "../../web/src/life-map/holidayData.json" with { type: "json" };

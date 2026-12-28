@@ -1,9 +1,10 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import timers from "node:timers/promises";
 import { cacheHealthBooks } from "../scripts/cacheHealthBooks.mjs";
 import { prepareHealthBooks } from "../scripts/prepareHealthBooks.mjs";
@@ -16,7 +17,7 @@ const secret = randomBytes(32).toString("hex");
 
 async function workspace(t) {
   const dir = await mkdtemp(join(tmpdir(), "health-books-"));
-  t.after(() => rm(dir, { recursive: true, force: true }));
+  t.onTestFinished(() => rm(dir, { recursive: true, force: true }));
   return { dir, file: join(dir, "books.json"), cache: join(dir, "books.enc") };
 }
 
@@ -37,14 +38,12 @@ async function seed(file, missing) {
 test("a clean deployment restores only ciphertext and downloads just new URLs", async (t) => {
   const first = await workspace(t);
   await seed(first.file, article);
-  const calls = t.mock.method(
-    globalThis,
-    "fetch",
-    async () => new Response(html),
-  );
+  const calls = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => new Response(html));
   assert.equal(await cacheHealthBooks(secret, first.dir), true);
   assert.deepEqual(
-    calls.mock.calls.map(({ arguments: [url] }) => url),
+    calls.mock.calls.map(([url]) => url),
     [article],
   );
   const encrypted = await readFile(first.cache);
@@ -56,18 +55,18 @@ test("a clean deployment restores only ciphertext and downloads just new URLs", 
   await copyFile(first.cache, next.cache);
   assert.equal(await cacheHealthBooks(secret, next.dir), false);
   await prepareHealthBooks(next.dir);
-  assert.equal(calls.mock.callCount(), 1);
+  assert.equal(calls.mock.calls.length, 1);
   assert.deepEqual(await readFile(next.file), await readFile(first.file));
   assert.deepEqual(await readFile(next.cache), encrypted);
 
   const added = "https://www.who.int/zh/test-article";
   chineseOriginals.add(added);
-  t.after(() => chineseOriginals.delete(added));
+  t.onTestFinished(() => chineseOriginals.delete(added));
   const expanded = await workspace(t);
   await copyFile(first.cache, expanded.cache);
   assert.equal(await cacheHealthBooks(secret, expanded.dir), true);
   assert.deepEqual(
-    calls.mock.calls.map(({ arguments: [url] }) => url),
+    calls.mock.calls.map(([url]) => url),
     [article, added],
   );
   assert.ok(JSON.parse(await readFile(expanded.file, "utf8"))[added]);
@@ -77,15 +76,17 @@ test("a clean deployment restores only ciphertext and downloads just new URLs", 
   await copyFile(expanded.cache, reduced.cache);
   assert.equal(await cacheHealthBooks(secret, reduced.dir), true);
   assert.deepEqual(await readFile(reduced.file), await readFile(first.file));
-  assert.equal(calls.mock.callCount(), 2);
+  assert.equal(calls.mock.calls.length, 2);
 });
 
 test("a timeout and an interrupted response retry the missing book only", async (t) => {
   const { dir, file } = await workspace(t);
   await seed(file, article);
-  const wait = t.mock.method(timers, "setTimeout", async () => {});
+  const wait = vi
+    .spyOn(timers, "setTimeout")
+    .mockImplementation(async () => {});
   let attempt = 0;
-  t.mock.method(globalThis, "fetch", async (url) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     assert.equal(url, article);
     if (++attempt === 1)
       throw new TypeError("fetch failed", { cause: { code: "ETIMEDOUT" } });
@@ -103,7 +104,7 @@ test("a timeout and an interrupted response retry the missing book only", async 
   await prepareHealthBooks(dir);
   assert.equal(attempt, 3);
   assert.deepEqual(
-    wait.mock.calls.map((call) => call.arguments[0]),
+    wait.mock.calls.map((call) => call[0]),
     [1000, 2000],
   );
   assert.equal(
@@ -116,19 +117,19 @@ test("transient HTTP errors stop after three attempts and preserve the old libra
   const { dir, file, cache } = await workspace(t);
   await seed(file, handbook);
   const original = await readFile(file);
-  t.mock.method(timers, "setTimeout", async () => {});
+  vi.spyOn(timers, "setTimeout").mockImplementation(async () => {});
   const statuses = [408, 429, 503];
-  const calls = t.mock.method(
-    globalThis,
-    "fetch",
-    async () => new Response(null, { status: statuses.shift() }),
-  );
+  const calls = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(
+      async () => new Response(null, { status: statuses.shift() }),
+    );
   await assert.rejects(
     cacheHealthBooks(secret, dir),
     (error) =>
       error.message.includes(handbook) && error.message.includes("HTTP 503"),
   );
-  assert.equal(calls.mock.callCount(), 3);
+  assert.equal(calls.mock.calls.length, 3);
   assert.deepEqual(await readFile(file), original);
   await assert.rejects(readFile(cache), { code: "ENOENT" });
 });
@@ -140,16 +141,16 @@ test("a 404 and an unrecognizable document fail immediately with the source URL"
     new Response(null, { status: 404 }),
     new Response("<html></html>"),
   ];
-  const calls = t.mock.method(globalThis, "fetch", async () =>
-    responses.shift(),
-  );
+  const calls = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => responses.shift());
   for (const reason of ["HTTP 404", "无法识别原文"])
     await assert.rejects(
       prepareHealthBooks(dir),
       (error) =>
         error.message.includes(article) && error.message.includes(reason),
     );
-  assert.equal(calls.mock.callCount(), 2);
+  assert.equal(calls.mock.calls.length, 2);
 });
 
 test("without a secret no cache is saved, and a damaged cache cannot supply books", async (t) => {
@@ -162,13 +163,11 @@ test("without a secret no cache is saved, and a damaged cache cannot supply book
   data[data.length - 1] ^= 1;
   const next = await workspace(t);
   await writeFile(next.cache, data);
-  const calls = t.mock.method(
-    globalThis,
-    "fetch",
-    async () => new Response(null, { status: 404 }),
-  );
+  const calls = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => new Response(null, { status: 404 }));
   await assert.rejects(cacheHealthBooks(secret, next.dir), /HTTP 404/);
-  assert.equal(calls.mock.callCount(), chineseOriginals.size);
+  assert.equal(calls.mock.calls.length, chineseOriginals.size);
   await assert.rejects(readFile(next.file), { code: "ENOENT" });
   assert.deepEqual(await readFile(next.cache), data);
 });

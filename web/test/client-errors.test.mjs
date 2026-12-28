@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { logger } from "../../shared/logger.ts";
 import {
   ApiError,
@@ -11,8 +12,10 @@ import { readPreference, savePreference } from "../src/localPreferences.ts";
 
 function warnings(t) {
   const result = [];
-  t.mock.method(logger, "warn", (entry) => result.push(entry));
-  t.after(() => assert.doesNotMatch(JSON.stringify(result), /private|https?:/));
+  vi.spyOn(logger, "warn").mockImplementation((entry) => result.push(entry));
+  t.onTestFinished(() =>
+    assert.doesNotMatch(JSON.stringify(result), /private|https?:/),
+  );
   return result;
 }
 
@@ -38,7 +41,9 @@ test("同一个接口区分断网、非 JSON 和响应读取失败，保留原�
         }),
       ),
   ];
-  t.mock.method(globalThis, "fetch", async () => replies.shift()());
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    replies.shift()(),
+  );
   for (const [status, cause] of [
     [0, offline],
     [502, SyntaxError],
@@ -79,8 +84,8 @@ test("同一个接口区分断网、非 JSON 和响应读取失败，保留原�
 test("调用者主动取消、接口业务错误不重复告警，超时可识别", async (t) => {
   const logs = warnings(t);
   const timeout = new AbortController();
-  t.mock.method(AbortSignal, "timeout", () => timeout.signal);
-  t.mock.method(globalThis, "fetch", async (_, { signal }) => {
+  vi.spyOn(AbortSignal, "timeout").mockImplementation(() => timeout.signal);
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (_, { signal }) => {
     signal.throwIfAborted();
     return Response.json(
       { error: "private-error", code: "private-code" },
@@ -108,7 +113,9 @@ test("流式聊天分别记录截断、坏帧和缺少响应体，服务端错�
     null,
     '{"type":"error","status":502,"error":"private-failure"}\n',
   ];
-  t.mock.method(globalThis, "fetch", async () => new Response(bodies.shift()));
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async () => new Response(bodies.shift()),
+  );
   while (bodies.length) {
     await assert.rejects(
       sendAiChatMessage(
@@ -130,7 +137,7 @@ test("流式聊天分别记录截断、坏帧和缺少响应体，服务端错�
 });
 
 test("部分失败保留原有提示和每一项失败原因", async (t) => {
-  t.mock.method(globalThis, "fetch", async (path) =>
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) =>
     path.endsWith("ok")
       ? new Response(null, { status: 204 })
       : Response.json(
@@ -169,7 +176,7 @@ test("本机偏好降级使用默认值，记录读写错误类型且不暴露�
       },
     },
   });
-  t.after(() => {
+  t.onTestFinished(() => {
     if (old) Object.defineProperty(globalThis, "localStorage", old);
     else delete globalThis.localStorage;
   });
@@ -194,7 +201,7 @@ test("聊天提交只在重试耗尽时记录一次，恢复成功不告警", as
   };
   let attempts = 0;
   const cause = new TypeError("Server closed connection for " + data.content);
-  t.mock.method(globalThis, "fetch", async () => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () => {
     if (++attempts === 2) return Response.json(job);
     throw cause;
   });
@@ -219,9 +226,7 @@ test("后台聊天保留最后一次网关失败的原话和请求编号，不�
   const { startRun } = await import("../src/chatRuns.ts");
   const logs = warnings(t);
   const input = { requestId: "c".repeat(32), content: "private-question" };
-  t.mock.method(
-    globalThis,
-    "fetch",
+  vi.spyOn(globalThis, "fetch").mockImplementation(
     async () =>
       new Response("Gateway rejected private-question", {
         status: 403,
@@ -245,7 +250,7 @@ test("技能文件读取失败时保留浏览器报错，隐藏本地文件名",
     "Unable to read private-name.txt",
     "NotReadableError",
   );
-  t.mock.method(file, "arrayBuffer", async () => {
+  vi.spyOn(file, "arrayBuffer").mockImplementation(async () => {
     throw cause;
   });
   await assert.rejects(

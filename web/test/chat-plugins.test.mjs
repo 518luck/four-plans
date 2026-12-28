@@ -1,51 +1,33 @@
 import assert from "node:assert/strict";
-import { test, before, after } from "node:test";
-import { resolve } from "node:path";
+import { test, vi } from "vitest";
 import { createElement, act, StrictMode, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   createSnapshotStore,
   defineStore,
 } from "@deepseek-ai/dsh-client-store";
-import { parseHTML } from "linkedom";
-import { createServer } from "vite";
 import { beijingDate } from "../../shared/planDates.mts";
+import { createChatHost, ChatSurface } from "../src/chatPlugins/host.tsx";
+import { ChatPlugins } from "../src/chatPlugins/ChatPlugins.tsx";
+import { SideThread, useSideChats } from "../src/chatDock/SideChat.tsx";
+import { filePlugin } from "../src/chatFiles/plugin.ts";
+import { artifactAddress } from "../src/chatFiles/resources.ts";
+import { dockPlugin } from "../src/chatDock/plugin.tsx";
+import { summaryPlugin } from "../src/chatDock/Summary.tsx";
 
-let vite;
-let createChatHost, ChatSurface, ChatPlugins;
-before(async () => {
-  vite = await createServer({
-    root: resolve(import.meta.dirname, ".."),
-    // Linkedom has no pane geometry. Exercise the real slot tree with a
-    // deterministic layout and leave DockKit positioning to browser tests.
-    plugins: [
-      {
-        name: "test-pane-layout",
-        enforce: "pre",
-        load(id) {
-          if (id.endsWith("/chatDock/Panel.tsx"))
-            return "export default ({dock, renderTab}) => dock.renderTabs(renderTab)";
-        },
-      },
-    ],
-    server: { middlewareMode: true, ws: false, watch: null },
-  });
-  ({ createChatHost, ChatSurface } = await vite.ssrLoadModule(
-    "/src/chatPlugins/host.tsx",
-  ));
-  ({ ChatPlugins } = await vite.ssrLoadModule(
-    "/src/chatPlugins/ChatPlugins.tsx",
-  ));
+// 插槽树由测试布局驱动，面板几何留给浏览器测试。
+vi.mock("../src/chatDock/Panel.tsx", async () => {
+  const { createElement, Fragment } = await import("react");
+  return {
+    default: ({ dock, renderTab }) =>
+      createElement(Fragment, null, dock.renderTabs(renderTab)),
+  };
 });
-after(() => vite?.close());
 
 test("DSH 注册表随插件卸载释放插槽，再加载时无残留", async (t) => {
   const host = createChatHost();
-  t.after(() =>
-    act(async () => {
-      await host.dispose();
-    }),
-  );
+  disposeHost(t, host);
+
   const { ctx } = host;
   const name = "chat.toolbar";
   const plugin = {
@@ -65,37 +47,35 @@ test("DSH 注册表随插件卸载释放插槽，再加载时无残留", async (
 });
 
 function mount(t) {
-  const { window } = parseHTML(
-    "<html><body><header></header><main></main></body></html>",
-  );
-  const { document } = window;
-  Object.assign(globalThis, {
-    window,
-    document,
-    HTMLElement: window.HTMLElement,
-    IS_REACT_ACT_ENVIRONMENT: true,
-  });
+  document.body.innerHTML = "<header></header><main></main>";
   const toolbar = document.querySelector("header");
   const main = document.querySelector("main");
   const root = createRoot(main);
-  t.after(async () => {
+  let unmounted = false;
+  async function unmount() {
+    if (unmounted) return;
+    unmounted = true;
     await act(() => root.unmount());
-    delete globalThis.HTMLElement;
-    delete globalThis.window;
-    delete globalThis.document;
-    delete globalThis.IS_REACT_ACT_ENVIRONMENT;
+    main.remove();
+  }
+  t.onTestFinished(unmount);
+  return { root, toolbar, main, unmount };
+}
+
+function disposeHost(t, host, unmount) {
+  t.onTestFinished(async () => {
+    await unmount?.();
+    await act(async () => {
+      await host.dispose();
+    });
   });
-  return { root, toolbar, main };
 }
 
 test("同一会话的两个插件共享 DSH Store，重新打开会话时释放旧状态", async (t) => {
-  const { root, toolbar, main } = mount(t);
+  const { root, toolbar, main, unmount } = mount(t);
   const host = createChatHost();
-  t.after(() =>
-    act(async () => {
-      await host.dispose();
-    }),
-  );
+  disposeHost(t, host, unmount);
+
   const store = defineStore({
     init: () => ({ count: 0 }),
     actions: {
@@ -201,7 +181,7 @@ test("分栏共享摘要分页和附件请求，收起后释放，切换会话�
   const jumps = [];
   let failedId;
   const failures = [];
-  t.mock.method(globalThis, "fetch", async (path, { signal }) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, { signal }) => {
     requests.push({ path, signal });
     if (path.endsWith("/originals")) return Response.json([]);
     const older = path.endsWith("?before=cursor");
@@ -353,7 +333,7 @@ test("文件浮窗保留已收起的摘要时，停靠标签不渲染浮层标�
     },
     tabs: { summary: { kind: "guide" }, sheet: { kind: "artifact" } },
   };
-  t.mock.method(globalThis, "fetch", async () =>
+  vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
     Response.json({ runs: [], outputs: [], nextCursor: null }),
   );
   async function render(expanded) {
@@ -386,15 +366,12 @@ test("文件浮窗保留已收起的摘要时，停靠标签不渲染浮层标�
 
 test("侧聊草稿跨面板卸载和会话切换保留，删除分支后清除", async (t) => {
   const { root, main } = mount(t);
-  const { SideThread, useSideChats } = await vite.ssrLoadModule(
-    "/src/chatDock/SideChat.tsx",
-  );
   const first = "1".repeat(24),
     second = "2".repeat(24);
   const dock = { store: {}, surface: { layout: { tabs: {} } } };
   const branch = { id: first, inherited: 0 };
   let sides;
-  t.mock.method(globalThis, "fetch", async (path, init) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
     if (init.method === "DELETE") return new Response(null, { status: 204 });
     if (path.endsWith("/branches")) return Response.json([]);
     if (path.includes("/runs?")) return Response.json(null);
@@ -452,42 +429,31 @@ test("侧聊草稿跨面板卸载和会话切换保留，删除分支后清除",
   assert.equal(await show("b".repeat(24), second), "");
   assert.equal(await show(parent, first), draft);
   await show(parent, null);
-  window.confirm = () => true;
-  t.after(() => {
-    delete globalThis.confirm;
-  });
+  vi.stubGlobal("confirm", () => true);
   await act(() => sides.remove(branch));
   assert.equal(await show(parent, first), "");
 });
 
 test("文件插件和另一个插槽共享资源，保存发布新值，最后一个持有者释放请求", async (t) => {
-  const { root, toolbar, main } = mount(t);
+  const { root, toolbar, main, unmount } = mount(t);
   const host = createChatHost();
-  t.after(() =>
-    act(async () => {
-      await host.dispose();
-    }),
-  );
-  const { filePlugin } = await vite.ssrLoadModule("/src/chatFiles/plugin.ts");
-  const { artifactAddress } = await vite.ssrLoadModule(
-    "/src/chatFiles/resources.ts",
-  );
+  disposeHost(t, host, unmount);
+
   const url = "/api/chat/artifacts/abc/" + encodeURIComponent("表格.xlsx");
   const address = artifactAddress(url);
   const requests = [];
-  const fetch = t.mock.method(globalThis, "fetch", async (path, init) => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
     requests.push({ path, ...init });
     return init.method === "PUT"
       ? new Response(null, { status: 204 })
       : new Response("A");
   });
-  const { dockPlugin } = await vite.ssrLoadModule("/src/chatDock/plugin.tsx");
   await host.ctx.plugin(dockPlugin);
   const files = host.ctx.plugin(filePlugin);
   await files;
   const source = host.ctx.resources.source(address);
   assert.equal(source.getSnapshot().status, "loading");
-  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(fetch.mock.calls.length, 0);
   const pin = new AbortController();
   host.ctx.resources.pin(address, pin.signal);
   const render = ({ useResource }) => {
@@ -547,7 +513,7 @@ test("文件插件和另一个插槽共享资源，保存发布新值，最后�
   assert.equal(requests[1].method, "PUT");
   assert.equal(toolbar.textContent, "B");
   assert.equal(main.textContent, "B");
-  fetch.mock.mockImplementation(
+  fetch.mockImplementation(
     async () => new Response(null, { status: 500 }),
   );
   await assert.rejects(save(address, new TextEncoder().encode("C").buffer));
@@ -568,18 +534,13 @@ test("文件插件和另一个插槽共享资源，保存发布新值，最后�
 
 test("文件资源拒绝无效路径，保留鉴权错误，取消读取后丢弃旧响应", async (t) => {
   const host = createChatHost();
-  t.after(() =>
-    act(async () => {
-      await host.dispose();
-    }),
-  );
-  const { filePlugin } = await vite.ssrLoadModule("/src/chatFiles/plugin.ts");
-  const { dockPlugin } = await vite.ssrLoadModule("/src/chatDock/plugin.tsx");
+  disposeHost(t, host);
+
   await host.ctx.plugin(dockPlugin);
   await host.ctx.plugin(filePlugin);
   const { resources } = host.ctx;
   const late = Promise.withResolvers();
-  const fetch = t.mock.method(globalThis, "fetch", async () => late.promise);
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => late.promise);
   const bad = resources.source(
     "dsh-resource://chat-artifact/abc/%2Fsecret.pdf",
   );
@@ -591,13 +552,13 @@ test("文件资源拒绝无效路径，保留鉴权错误，取消读取后丢�
     });
   const stop = await wait(bad);
   assert.equal(bad.getSnapshot().failure.code, "gateway/bad-request");
-  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(fetch.mock.calls.length, 0);
   stop();
   const source = resources.source("dsh-resource://chat-artifact/abc/test.pdf");
   const off = source.subscribe(() => {});
   off();
-  assert.ok(fetch.mock.calls[0].arguments[1].signal.aborted);
-  fetch.mock.mockImplementation(async () =>
+  assert.ok(fetch.mock.calls[0][1].signal.aborted);
+  fetch.mockImplementation(async () =>
     Response.json({ error: "未登录" }, { status: 401 }),
   );
   const release = await wait(source);
@@ -609,13 +570,10 @@ test("文件资源拒绝无效路径，保留鉴权错误，取消读取后丢�
 });
 
 test("延迟进入目录的会话只持有一次，工具栏和面板共享绑定", async (t) => {
-  const { root, toolbar, main } = mount(t);
+  const { root, toolbar, main, unmount } = mount(t);
   const host = createChatHost();
-  t.after(() =>
-    act(async () => {
-      await host.dispose();
-    }),
-  );
+  disposeHost(t, host, unmount);
+
   for (const name of ["chat.toolbar", "chat.panels"]) {
     host.ctx.slots.register(
       { name, id: "session", order: 1 },
@@ -711,7 +669,7 @@ test("侧聊收到新回复时旧草案失效，保留新草案并执行看板�
       proposal: proposal("05:00"),
     },
   ];
-  t.mock.method(globalThis, "fetch", async (path) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
     if (path.includes("/runs?")) return Response.json(run);
     if (path.endsWith("/seen")) return new Response(null, { status: 204 });
     if (path.includes("?trace=1")) {
@@ -764,10 +722,9 @@ test("侧聊收到新回复时旧草案失效，保留新草案并执行看板�
 
 test("侧聊恢复时回复已经入库，不再订阅同一轮", async (t) => {
   const { root, main } = mount(t);
-  const { SideThread } = await vite.ssrLoadModule("/src/chatDock/SideChat.tsx");
   const run = { id: "a".repeat(32), state: "running", content: "刚刚提交" };
   const paths = [];
-  t.mock.method(globalThis, "fetch", async (path) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path) => {
     paths.push(path);
     if (path.includes("/runs?")) return Response.json(run);
     if (path.includes("/runs/")) return new Response(null, { status: 404 });
@@ -796,16 +753,13 @@ test("侧聊恢复时回复已经入库，不再订阅同一轮", async (t) => {
 
 test("侧聊受理期间卸载再打开，保留在途请求且不会重复发送", async (t) => {
   const { root, main } = mount(t);
-  const { SideThread, useSideChats } = await vite.ssrLoadModule(
-    "/src/chatDock/SideChat.tsx",
-  );
   const id = "1".repeat(24);
   const dock = { store: {} };
   const gate = Promise.withResolvers();
   let sides,
     run,
     posts = 0;
-  t.mock.method(globalThis, "fetch", async (path, init) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
     if (path.endsWith("/branches")) return Response.json([]);
     if (path.endsWith("/runs") && init.method === "POST") {
       posts++;
@@ -856,13 +810,8 @@ test("侧聊受理期间卸载再打开，保留在途请求且不会重复发�
 
 test("卸载文件插件不会卸载右栏、摘要或侧聊标签", async (t) => {
   const host = createChatHost();
-  t.after(() => host.dispose());
+  disposeHost(t, host);
   const { ctx } = host;
-  const { dockPlugin } = await vite.ssrLoadModule("/src/chatDock/plugin.tsx");
-  const { summaryPlugin } = await vite.ssrLoadModule(
-    "/src/chatDock/Summary.tsx",
-  );
-  const { filePlugin } = await vite.ssrLoadModule("/src/chatFiles/plugin.ts");
   await ctx.plugin(dockPlugin);
   await ctx.plugin(summaryPlugin);
   const base = ctx.slots.entries("chat.tab");

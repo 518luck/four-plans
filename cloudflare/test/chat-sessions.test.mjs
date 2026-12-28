@@ -1,4 +1,4 @@
-import test from "node:test";
+import { test } from "vitest";
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { ChatHost, memoryKv } from "./node-worker.mjs";
@@ -63,7 +63,7 @@ function fixture(t) {
     async sync() {},
   };
   let host;
-  t.after(async () => {
+  t.onTestFinished(async () => {
     try {
       await host?.dispose();
     } finally {

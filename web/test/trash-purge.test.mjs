@@ -1,5 +1,6 @@
+// @vitest-environment node
 import assert from "node:assert/strict";
-import { test } from "node:test";
+import { test, vi } from "vitest";
 import { moveReviewPlans, purgeSelectedTrash } from "../src/api.ts";
 
 const task = {
@@ -17,10 +18,12 @@ const checkIn = {
 
 test("bulk trash deletion uses trash-only endpoints and deletes covered check-ins once", async (t) => {
   const calls = [];
-  t.mock.method(globalThis, "fetch", async (url, { method, body }) => {
-    calls.push([url, method, JSON.parse(body)]);
-    return new Response(null, { status: 204 });
-  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async (url, { method, body }) => {
+      calls.push([url, method, JSON.parse(body)]);
+      return new Response(null, { status: 204 });
+    },
+  );
 
   await purgeSelectedTrash([task, checkIn, recurring]);
   await purgeSelectedTrash([checkIn]);
@@ -33,7 +36,7 @@ test("bulk trash deletion uses trash-only endpoints and deletes covered check-in
 });
 
 test("bulk trash deletion reports partial failure instead of claiming all plans were deleted", async (t) => {
-  t.mock.method(globalThis, "fetch", async (url) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (url) => {
     if (url === "/api/trash/recurring/goal") {
       return Response.json({ error: "计划版本已变更" }, { status: 409 });
     }
@@ -49,12 +52,14 @@ test("bulk trash deletion reports partial failure instead of claiming all plans 
 
 test("批量搁置和移回回收站保留版本号，部分失败时提示重试", async (t) => {
   const calls = [];
-  t.mock.method(globalThis, "fetch", async (url, { method, body }) => {
-    calls.push([url, method, JSON.parse(body)]);
-    if (url.includes("goal") && method === "POST")
-      return Response.json({ error: "已更改" }, { status: 409 });
-    return new Response(null, { status: 204 });
-  });
+  vi.spyOn(globalThis, "fetch").mockImplementation(
+    async (url, { method, body }) => {
+      calls.push([url, method, JSON.parse(body)]);
+      if (url.includes("goal") && method === "POST")
+        return Response.json({ error: "已更改" }, { status: 409 });
+      return new Response(null, { status: 204 });
+    },
+  );
   await assert.rejects(
     moveReviewPlans([task, recurring], true),
     /部分计划未能移动/,
