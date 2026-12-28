@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { Fragment, useEffect, useRef, useState } from "react";
 import {
   Activity,
   BookOpen,
@@ -61,12 +61,76 @@ const icons: Partial<Record<PerceptionScope, LucideIcon>> = {
   statistics: ChartColumn,
   tags: Tag,
 };
-const featured: ProductPage[] = ["board", "chat", "mascot"];
-const pages = [
-  ...featured,
-  ...(Object.keys(productPages) as ProductPage[]).filter(
-    (id) => !featured.includes(id),
-  ),
+type PageGroup = {
+  id: string;
+  title: string;
+  icon: LucideIcon;
+  pages: ProductPage[];
+};
+const pageGroups: PageGroup[] = [
+  {
+    id: "plan",
+    title: "计划",
+    icon: LayoutGrid,
+    pages: ["board", "statistics", "recurring", "review", "tags"],
+  },
+  {
+    id: "assistant",
+    title: "AI 与助手",
+    icon: Bot,
+    pages: ["chat", "mascot", "mascot-diary", "assistant-config"],
+  },
+  {
+    id: "health",
+    title: "健康",
+    icon: Activity,
+    pages: [
+      "health",
+      "health-physical",
+      "health-mental",
+      "health-social",
+      "health-life",
+      "quit",
+      "quit-followups",
+    ],
+  },
+  {
+    id: "life",
+    title: "记录与生活",
+    icon: BookOpen,
+    pages: [
+      "diary",
+      "life-map",
+      "life-map-calendar",
+      "life-map-assets",
+      "life-map-places",
+      "savings",
+      "savings-ledger",
+      "savings-settings",
+      "blog",
+    ],
+  },
+  {
+    id: "more",
+    title: "更多",
+    icon: PanelsTopLeft,
+    pages: [
+      "mcp",
+      "skills",
+      "extensions",
+      "schedule",
+      "roles",
+      "personalities",
+      "tools",
+      "context",
+    ],
+  },
+  {
+    id: "settings",
+    title: "设置",
+    icon: Settings,
+    pages: ["settings"],
+  },
 ];
 
 const itemIcons: Record<string, LucideIcon> = {
@@ -120,9 +184,18 @@ export default function PerceptionOverview({
   onEdit: (scope: PerceptionScope, button: HTMLButtonElement) => void;
 }) {
   const [expanded, setExpanded] = useState<PerceptionScope | null>(null);
+  const [collapsed, setCollapsed] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
   const byId = new Map(options.map((o) => [o.id, o]));
   const global = scopes.global ?? [];
   const query = matchesCatalog(search, "感知范围") ? "" : search;
+  const previousQuery = useRef(query);
+  useEffect(() => {
+    if (previousQuery.current === query) return;
+    previousQuery.current = query;
+    setCollapsed(new Set());
+  }, [query]);
   function matchesItems(ids: string[]) {
     return ids.some((id) => {
       const item = byId.get(id);
@@ -132,27 +205,43 @@ export default function PerceptionOverview({
   const showGlobal =
     matchesCatalog(query, "全局感知", "全局配置", "Global", "共用") ||
     matchesItems(global);
-  const rows = pages
-    .map((page) => ({
-      page,
-      local: (scopes[page] ?? []).filter((id) => !global.includes(id)),
+  const groupedPages = pageGroups
+    .map((group) => ({
+      ...group,
+      entries: group.pages
+        .map((page) => ({
+          page,
+          local: (scopes[page] ?? []).filter((id) => !global.includes(id)),
+        }))
+        .filter(
+          ({ page, local }) =>
+            matchesCatalog(query, productPages[page], page, "页面感知") ||
+            matchesItems(local),
+        ),
     }))
-    .filter(
-      ({ page, local }) =>
-        matchesCatalog(query, productPages[page], page, "页面感知") ||
-        matchesItems(local),
-    );
+    .filter(({ entries }) => entries.length);
+  function groupsWith(predicate: (local: string[]) => boolean) {
+    return groupedPages
+      .map((group) => ({
+        ...group,
+        entries: group.entries.filter(({ local }) => predicate(local)),
+      }))
+      .filter(({ entries }) => entries.length);
+  }
+  function countOf(groups: typeof groupedPages) {
+    return groups.reduce((total, group) => total + group.entries.length, 0);
+  }
   const filters = [
-    { id: "all", title: "全部页面", entries: rows },
+    { id: "all", title: "全部页面", groups: groupedPages },
     {
       id: "custom",
       title: "单独配置",
-      entries: rows.filter(({ local }) => local.length),
+      groups: groupsWith((local) => local.length > 0),
     },
     {
       id: "shared",
       title: "沿用全局",
-      entries: rows.filter(({ local }) => !local.length),
+      groups: groupsWith((local) => !local.length),
     },
   ];
 
@@ -230,7 +319,7 @@ export default function PerceptionOverview({
     );
   }
 
-  if (!showGlobal && !rows.length) return <ChatCatalogNoResults />;
+  if (!showGlobal && !groupedPages.length) return <ChatCatalogNoResults />;
   return (
     <div className="perception-overview">
       {showGlobal && (
@@ -241,23 +330,23 @@ export default function PerceptionOverview({
           {scopeRow("global", [])}
         </Table>
       )}
-      {!!rows.length && (
+      {!!groupedPages.length && (
         <Tabs defaultValue="all" className="gap-3">
           <TabsList
             variant="line"
             aria-label="页面感知"
             className="perception-tabs"
           >
-            {filters.map(({ id, title, entries }) => (
+            {filters.map(({ id, title, groups }) => (
               <TabsTrigger key={id} value={id}>
                 {title}
-                <span className="text-xs tabular-nums">{entries.length}</span>
+                <span className="text-xs tabular-nums">{countOf(groups)}</span>
               </TabsTrigger>
             ))}
           </TabsList>
-          {filters.map(({ id, entries }) => (
+          {filters.map(({ id, groups }) => (
             <TabsContent key={id} value={id}>
-              {entries.length ? (
+              {groups.length ? (
                 <Table aria-label="页面感知配置" className="perception-table">
                   <TableHeader>
                     <TableRow>
@@ -269,7 +358,47 @@ export default function PerceptionOverview({
                       <TableHead className="perception-action">操作</TableHead>
                     </TableRow>
                   </TableHeader>
-                  {entries.map(({ page, local }) => scopeRow(page, local))}
+                  {groups.map(({ id: groupId, title, icon: Icon, entries }) => {
+                    const open = !collapsed.has(groupId);
+                    return (
+                      <Fragment key={groupId}>
+                        <Collapsible
+                          render={<TableBody className="perception-group" />}
+                          open={open}
+                          onOpenChange={(next) =>
+                            setCollapsed((current) => {
+                              const updated = new Set(current);
+                              if (next) updated.delete(groupId);
+                              else updated.add(groupId);
+                              return updated;
+                            })
+                          }
+                        >
+                          <TableRow className="perception-group-row">
+                            <TableCell
+                              colSpan={4}
+                              className="p-0 whitespace-normal"
+                            >
+                              <CollapsibleTrigger className="perception-group-toggle">
+                                <ChevronDown size={15} aria-hidden="true" />
+                                <Icon size={16} aria-hidden="true" />
+                                <span className="perception-group-title">
+                                  {title}
+                                </span>
+                                <span className="perception-group-count">
+                                  {entries.length} 个页面
+                                </span>
+                              </CollapsibleTrigger>
+                            </TableCell>
+                          </TableRow>
+                        </Collapsible>
+                        {open &&
+                          entries.map(({ page, local }) =>
+                            scopeRow(page, local),
+                          )}
+                      </Fragment>
+                    );
+                  })}
                 </Table>
               ) : (
                 <p

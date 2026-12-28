@@ -170,6 +170,37 @@
   background: color-mix(in srgb, var(--accent) 13%, var(--surface));
   color: var(--accent);
 }
+.perception-group-row {
+  background: color-mix(in srgb, var(--foreground) 4%, var(--surface));
+}
+.perception-group-toggle {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 16px;
+  color: var(--foreground);
+  font-size: 13px;
+  font-weight: 600;
+  text-align: left;
+}
+.perception-group-toggle > svg {
+  flex: none;
+  color: var(--muted);
+}
+.perception-group-title {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.perception-group-count {
+  margin-left: auto;
+  padding-left: 12px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
 .perception-summary {
   display: grid;
   gap: 10px;
@@ -258,6 +289,9 @@
     gap: 6px;
     padding: 13px 6px 13px 10px;
     font-size: 13px;
+  }
+  .perception-group-toggle {
+    padding: 9px 10px;
   }
   .perception-table .perception-count {
     width: 54px;

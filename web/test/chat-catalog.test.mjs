@@ -660,12 +660,31 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   const page = render();
   const global = 'table[aria-label="全局感知"]';
   const rows = 'table[aria-label="页面感知配置"]';
-  const headings = (result) => titles(result, rows + " [aria-expanded]");
+  const headings = (result) => titles(result, rows + " .perception-toggle");
+  const moduleGroups = (result) =>
+    Array.from(
+      result.querySelectorAll(rows + " .perception-group"),
+      (group) => ({
+        title: group.querySelector(".perception-group-title").textContent,
+        count: group.querySelector(".perception-group-count").textContent,
+        expanded: group
+          .querySelector(".perception-group-toggle")
+          .getAttribute("aria-expanded"),
+      }),
+    );
   assert.match(page.querySelector(global).textContent, /全局.*2 项.*详情/);
   assert.deepEqual(titles(page, '[role="tab"]'), [
     "全部页面34",
     "单独配置2",
     "沿用全局32",
+  ]);
+  assert.deepEqual(moduleGroups(page), [
+    { title: "计划", count: "5 个页面", expanded: "true" },
+    { title: "AI 与助手", count: "4 个页面", expanded: "true" },
+    { title: "健康", count: "7 个页面", expanded: "true" },
+    { title: "记录与生活", count: "9 个页面", expanded: "true" },
+    { title: "更多", count: "8 个页面", expanded: "true" },
+    { title: "设置", count: "1 个页面", expanded: "true" },
   ]);
   assert.deepEqual(headings(page).sort(), Object.values(productPages).sort());
   for (const name of ["全局", ...Object.values(productPages)]) {
@@ -694,6 +713,10 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   for (const search of ["计划总览", "read_plans", "compact_context"]) {
     assert.deepEqual(headings(render(search)), ["计划总览"]);
   }
+  assert.deepEqual(
+    moduleGroups(render("计划总览")).map(({ title, count }) => [title, count]),
+    [["计划", "1 个页面"]],
+  );
   for (const search of ["AI 聊天", "每周复盘", "天气服务"]) {
     assert.deepEqual(headings(render(search)), ["AI 聊天"]);
   }
