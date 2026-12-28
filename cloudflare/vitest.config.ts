@@ -41,6 +41,9 @@ export default defineConfig({
     clearMocks: true,
     restoreMocks: true,
     pool: "forks",
+    // Limit parallel Miniflare/WebSocket instances so the short route-test
+    // timeouts stay reliable while keeping the full suite within CI timeouts.
+    maxWorkers: 3,
     testTimeout: 180_000,
     hookTimeout: 60_000,
     // The built Worker bundle is loaded by Node itself so node-worker.mjs can
