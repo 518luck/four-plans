@@ -142,13 +142,38 @@ function chatPage(value: unknown): ProductPage {
   return bad("提问页面无效");
 }
 
+const SEARCH_LIMIT = 80;
+const SNIPPET_BEFORE = 8;
+const SNIPPET_MAX = 56;
+
+function lowerAscii(value: string) {
+  return value.replace(/[A-Z]/g, (char) => char.toLowerCase());
+}
+
+function matchSnippet(content: string, term: string) {
+  const text = content.replace(/\s+/g, " ").trim();
+  const folded = lowerAscii(text);
+  // 与 SQLite 的 lower() 一致，只折叠英文大小写。
+  const index = folded.indexOf(lowerAscii(term.replace(/\s+/g, " ")));
+  if (index < 0) return null;
+  const chars = [...text];
+  const hit = [...folded.slice(0, index)].length;
+  const from = Math.max(0, hit - SNIPPET_BEFORE);
+  const to = Math.min(chars.length, from + SNIPPET_MAX);
+  return `${from > 0 ? "…" : ""}${chars.slice(from, to).join("")}${to < chars.length ? "…" : ""}`;
+}
+
 export async function listAiChatSessions(
   db: DB,
   space: string | null,
   cursor: string | null,
   excluded: string[] = [],
+  query: string | null = null,
 ): Promise<AiChatSessionPage> {
   const selectedSpace = chatSpace(space);
+  const term = query === null ? "" : query.trim();
+  if ([...term].length > SEARCH_LIMIT) bad("搜索关键词需为 1–80 字");
+  const searching = term.length > 0;
   const pageSize = 100;
   const position = cursor?.match(
     /^([01])~(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)~([1-9]\d*)$/,
@@ -161,22 +186,46 @@ export async function listAiChatSessions(
   const boundary = position
     ? "AND (pinned, updated_at, rowid) < (?, ?, ?)"
     : "";
-  const parameters = position
+  const boundaryParams = position
     ? [Number(position[1]), position[2], Number(position[3])]
     : [];
+  const matchColumns = searching
+    ? `, (SELECT content FROM ai_chat_messages AS message
+         WHERE message.session_id = ai_chat_sessions.id
+           AND instr(lower(message.content), lower(?)) > 0
+         ORDER BY message.created_at, message.rowid LIMIT 1) AS matchContent`
+    : "";
+  const matchFilter = searching
+    ? `AND (instr(lower(title), lower(?)) > 0 OR EXISTS (
+         SELECT 1 FROM ai_chat_messages AS message
+         WHERE message.session_id = ai_chat_sessions.id
+           AND instr(lower(message.content), lower(?)) > 0))`
+    : "";
+  const parameters = [
+    ...(searching ? [term] : []),
+    selectedSpace,
+    JSON.stringify(excluded),
+    ...boundaryParams,
+    ...(searching ? [term, term] : []),
+  ];
   const { results } = await db
     .prepare(
-      `SELECT ${SESSION_COLUMNS}, rowid AS rowNumber FROM ai_chat_sessions
-       WHERE user_id = 1 AND space = ? AND id NOT IN (SELECT value FROM json_each(?)) ${boundary}
+      `SELECT ${SESSION_COLUMNS}, rowid AS rowNumber${matchColumns} FROM ai_chat_sessions
+       WHERE user_id = 1 AND space = ? AND id NOT IN (SELECT value FROM json_each(?)) ${boundary} ${matchFilter}
        ORDER BY pinned DESC, updated_at DESC, rowid DESC LIMIT ?`,
     )
-    .bind(selectedSpace, JSON.stringify(excluded), ...parameters, pageSize + 1)
-    .all<SessionRow & { rowNumber: number }>();
+    .bind(...parameters, pageSize + 1)
+    .all<SessionRow & { rowNumber: number; matchContent?: string | null }>();
   const last = results[pageSize - 1];
   return {
     sessions: results
       .slice(0, pageSize)
-      .map(({ rowNumber, ...row }) => sessionSummary(row)),
+      .map(({ rowNumber, matchContent, ...row }) => {
+        const summary = sessionSummary(row);
+        const match =
+          matchContent == null ? null : matchSnippet(matchContent, term);
+        return match === null ? summary : { ...summary, match };
+      }),
     nextCursor:
       results.length > pageSize
         ? `${last.pinned}~${last.updatedAt}~${last.rowNumber}`

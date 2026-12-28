@@ -599,6 +599,8 @@ export interface AiChatSessionSummary {
   includeContext: boolean;
   createdAt: string;
   updatedAt: string;
+  // 搜索历史会话时附带的命中正文片段，其他接口不返回。
+  match?: string;
 }
 export interface AiChatSessionPage {
   sessions: AiChatSessionSummary[];

@@ -53,6 +53,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
+  InputGroup,
+  InputGroupAddon,
+  InputGroupButton,
+  InputGroupInput,
+} from "@/components/ui/input-group";
+import {
   lazy,
   useEffect,
   useCallback,
@@ -71,6 +77,7 @@ import {
   ListPlus,
   Pencil,
   RotateCcw,
+  Search,
   Check,
   ChevronDown,
   ChevronRight,
@@ -524,6 +531,22 @@ export default function AiChatPage({
   const chatHistory = useChatHistory("chat", onUnauthorized);
   const uploadHost = useRef<UploadHost["current"]>(null);
   const jobs = useChatRuns(onUnauthorized, uploadHost, section === "chat");
+  const historySearch = chatHistory.query.trim();
+  const historySearching = Boolean(historySearch);
+  const historyPending = chatHistory.settledTerm !== historySearch;
+  const activeJobs = new Map(jobs.runs.map((job) => [job.session.id, job]));
+  const historySessions = historyPending
+    ? []
+    : historySearching
+      ? chatHistory.sessions
+      : mergeChatSessions(
+          jobs.runs.map((job) => job.session),
+          chatHistory.sessions,
+        ).sort(
+          (a, b) =>
+            Number(activeJobs.get(b.id)?.state === "running") -
+            Number(activeJobs.get(a.id)?.state === "running"),
+        );
   const [mascotConversation, setMascotConversation] =
     useState<MascotConversation>();
   const [mascotLoadError, setMascotLoadError] = useState("");
@@ -579,6 +602,7 @@ export default function AiChatPage({
   } | null>(null);
   const selection = useRef(0);
   const textarea = useRef<HTMLTextAreaElement>(null);
+  const historySearchInput = useRef<HTMLInputElement>(null);
   const composerBeforeSend = useRef<DOMRect | null>(null);
   const dictation = useChatDictation(
     (update) => {
@@ -916,6 +940,7 @@ export default function AiChatPage({
 
   function newChat() {
     leaveStream();
+    chatHistory.setQuery("");
     lastChat(username, null);
     selection.current++;
     setChatLoadingId(null);
@@ -1729,169 +1754,219 @@ export default function AiChatPage({
   );
 
   function renderHistory() {
-    const activeJobs = new Map(jobs.runs.map((job) => [job.session.id, job]));
-    const history = {
-      ...chatHistory,
-      sessions: mergeChatSessions(
-        jobs.runs.map((job) => job.session),
-        chatHistory.sessions,
-      ).sort(
-        (a, b) =>
-          Number(activeJobs.get(b.id)?.state === "running") -
-          Number(activeJobs.get(a.id)?.state === "running"),
-      ),
-    };
     const active = section === "chat";
     return (
       <CollapsibleContent className="ai-chat-history-list" keepMounted>
-        {!history.loading &&
-          !history.error &&
-          history.sessions.length === 0 && <p>暂无历史对话</p>}
-        {history.sessions.map(({ id, title, pinned }) => (
-          <div key={id} className="ai-chat-history-item">
-            {historyAction?.id === id && historyAction.kind === "rename" ? (
-              <form
-                className="ai-chat-rename"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void saveSession(id, { title: historyAction.title });
-                }}
-              >
-                <Input
-                  aria-label="会话标题"
-                  autoFocus
-                  required
-                  maxLength={80}
-                  value={historyAction.title}
-                  onFocus={(event) => event.currentTarget.select()}
-                  onChange={(event) =>
-                    setHistoryAction({
-                      id,
-                      kind: "rename",
-                      title: event.target.value,
-                    })
-                  }
-                />
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  type="submit"
-                  aria-label="保存标题"
-                  disabled={saving || !historyAction.title.trim()}
-                >
-                  <Check size={15} />
-                </Button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  type="button"
-                  aria-label="取消重命名"
-                  disabled={saving}
-                  onClick={() => setHistoryAction(null)}
-                >
-                  <X size={15} />
-                </Button>
-              </form>
-            ) : historyAction?.id === id && historyAction.kind === "delete" ? (
-              <div className="ai-chat-confirm">
-                <span>删除这条对话？</span>
-                <Button
-                  variant="ghost"
-                  type="button"
-                  disabled={saving}
-                  onClick={() => void removeSession(id)}
-                >
-                  删除
-                </Button>
-                <Button
-                  variant="ghost"
-                  type="button"
-                  disabled={saving}
-                  onClick={() => setHistoryAction(null)}
-                >
-                  取消
-                </Button>
-              </div>
-            ) : (
-              <div
-                className="ai-chat-history-row"
-                data-current={active && currentId === id}
-              >
-                <Button
-                  variant="ghost"
-                  type="button"
-                  className="ai-chat-history-title"
-                  title={title}
-                  aria-current={active && currentId === id ? "true" : undefined}
-                  disabled={navigationLocked || chatFiles.editing}
-                  onClick={() => void openSession(id)}
-                >
-                  {activeJobs.get(id)?.state === "running" ? (
-                    <Spinner
-                      className="mr-1 inline size-3 align-middle"
-                      role="status"
-                      aria-label="正在生成"
-                    />
-                  ) : activeJobs.get(id)?.unread ? (
-                    <span
-                      className="mr-1 inline-block size-2 rounded-full bg-primary"
-                      role="status"
-                      aria-label="未读回复"
-                    />
-                  ) : null}
-                  {title}
-                </Button>
-                <ChatHistoryActions
-                  title={title}
-                  pinned={pinned}
-                  disabled={
-                    navigationLocked ||
-                    chatFiles.editing ||
-                    activeJobs.get(id)?.state === "running"
-                  }
-                  onPin={() => {
-                    setHistoryAction({ id, kind: "pin" });
-                    void saveSession(id, { pinned: !pinned });
+        <div className="ai-chat-history-search">
+          <InputGroup>
+            <InputGroupAddon>
+              <Search aria-hidden="true" />
+            </InputGroupAddon>
+            <InputGroupInput
+              ref={historySearchInput}
+              type="search"
+              aria-label="搜索历史会话"
+              placeholder="搜索历史会话…"
+              maxLength={80}
+              value={chatHistory.query}
+              onChange={(event) => chatHistory.setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.nativeEvent.isComposing) return;
+                if (event.key !== "Escape" || !chatHistory.query) return;
+                event.preventDefault();
+                event.stopPropagation();
+                chatHistory.setQuery("");
+              }}
+            />
+            {chatHistory.query && (
+              <InputGroupAddon align="inline-end">
+                <InputGroupButton
+                  size="icon-xs"
+                  aria-label="清空搜索"
+                  title="清空搜索"
+                  onClick={() => {
+                    chatHistory.setQuery("");
+                    historySearchInput.current?.focus();
                   }}
-                  onRename={() => {
-                    setError("");
-                    setHistoryAction({ id, kind: "rename", title });
-                  }}
-                  onDelete={() => {
-                    setError("");
-                    setHistoryAction({ id, kind: "delete" });
-                  }}
-                />
-              </div>
+                >
+                  <X aria-hidden="true" />
+                </InputGroupButton>
+              </InputGroupAddon>
             )}
-            {historyAction?.id === id && error && <p role="alert">{error}</p>}
-          </div>
-        ))}
-        {history.loading ? (
-          <p role="status">正在加载历史…</p>
-        ) : history.error ? (
-          <p role="alert">
-            {history.error}{" "}
-            <Button
-              variant="ghost"
-              type="button"
-              className="ai-chat-link"
-              onClick={history.retry}
-            >
-              重试
-            </Button>
+          </InputGroup>
+        </div>
+        {historyPending ? (
+          <p role="status">
+            {historySearching ? "正在搜索…" : "正在加载历史…"}
           </p>
         ) : (
-          history.nextCursor && (
-            <Button
-              variant="ghost"
-              type="button"
-              className="ai-chat-link ai-chat-history-more"
-              onClick={history.loadMore}
-            >
-              加载更早的对话
-            </Button>
-          )
+          <>
+            {!chatHistory.loading &&
+              !chatHistory.error &&
+              historySessions.length === 0 && (
+                <p>
+                  {historySearching ? "没有找到匹配的对话" : "暂无历史对话"}
+                </p>
+              )}
+            {historySessions.map(({ id, title, pinned, match }) => (
+              <div key={id} className="ai-chat-history-item">
+                {historyAction?.id === id && historyAction.kind === "rename" ? (
+                  <form
+                    className="ai-chat-rename"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void saveSession(id, { title: historyAction.title });
+                    }}
+                  >
+                    <Input
+                      aria-label="会话标题"
+                      autoFocus
+                      required
+                      maxLength={80}
+                      value={historyAction.title}
+                      onFocus={(event) => event.currentTarget.select()}
+                      onChange={(event) =>
+                        setHistoryAction({
+                          id,
+                          kind: "rename",
+                          title: event.target.value,
+                        })
+                      }
+                    />
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      type="submit"
+                      aria-label="保存标题"
+                      disabled={saving || !historyAction.title.trim()}
+                    >
+                      <Check size={15} />
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      type="button"
+                      aria-label="取消重命名"
+                      disabled={saving}
+                      onClick={() => setHistoryAction(null)}
+                    >
+                      <X size={15} />
+                    </Button>
+                  </form>
+                ) : historyAction?.id === id &&
+                  historyAction.kind === "delete" ? (
+                  <div className="ai-chat-confirm">
+                    <span>删除这条对话？</span>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      disabled={saving}
+                      onClick={() => void removeSession(id)}
+                    >
+                      删除
+                    </Button>
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      disabled={saving}
+                      onClick={() => setHistoryAction(null)}
+                    >
+                      取消
+                    </Button>
+                  </div>
+                ) : (
+                  <div
+                    className="ai-chat-history-row"
+                    data-current={active && currentId === id}
+                  >
+                    <Button
+                      variant="ghost"
+                      type="button"
+                      className="ai-chat-history-title"
+                      title={title}
+                      aria-current={
+                        active && currentId === id ? "true" : undefined
+                      }
+                      disabled={navigationLocked || chatFiles.editing}
+                      onClick={() => void openSession(id)}
+                    >
+                      <span className="ai-chat-history-title-text">
+                        {activeJobs.get(id)?.state === "running" ? (
+                          <Spinner
+                            className="mr-1 inline size-3 align-middle"
+                            role="status"
+                            aria-label="正在生成"
+                          />
+                        ) : activeJobs.get(id)?.unread ? (
+                          <span
+                            className="mr-1 inline-block size-2 rounded-full bg-primary"
+                            role="status"
+                            aria-label="未读回复"
+                          />
+                        ) : null}
+                        {title}
+                      </span>
+                      {match && (
+                        <span className="ai-chat-history-match">{match}</span>
+                      )}
+                    </Button>
+                    <ChatHistoryActions
+                      title={title}
+                      pinned={pinned}
+                      disabled={
+                        navigationLocked ||
+                        chatFiles.editing ||
+                        activeJobs.get(id)?.state === "running"
+                      }
+                      onPin={() => {
+                        setHistoryAction({ id, kind: "pin" });
+                        void saveSession(id, { pinned: !pinned });
+                      }}
+                      onRename={() => {
+                        setError("");
+                        setHistoryAction({ id, kind: "rename", title });
+                      }}
+                      onDelete={() => {
+                        setError("");
+                        setHistoryAction({ id, kind: "delete" });
+                      }}
+                    />
+                  </div>
+                )}
+                {historyAction?.id === id && error && (
+                  <p role="alert">{error}</p>
+                )}
+              </div>
+            ))}
+            {chatHistory.loading ? (
+              <p role="status">
+                {historySearching ? "正在搜索…" : "正在加载历史…"}
+              </p>
+            ) : chatHistory.error ? (
+              <p role="alert">
+                {chatHistory.error}{" "}
+                <Button
+                  variant="ghost"
+                  type="button"
+                  className="ai-chat-link"
+                  onClick={chatHistory.retry}
+                >
+                  重试
+                </Button>
+              </p>
+            ) : (
+              chatHistory.nextCursor && (
+                <Button
+                  variant="ghost"
+                  type="button"
+                  className="ai-chat-link ai-chat-history-more"
+                  onClick={chatHistory.loadMore}
+                >
+                  加载更早的对话
+                </Button>
+              )
+            )}
+          </>
         )}
       </CollapsibleContent>
     );
@@ -1975,6 +2050,7 @@ export default function AiChatPage({
       <ChatSidebar
         id={historyId}
         selection={section === "chat" ? `chat:${currentId}` : section}
+        layout={historySessions.map(({ id }) => id).join(",")}
       >
         <div className="ai-chat-sidebar-top">
           <SidebarTopAction

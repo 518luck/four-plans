@@ -953,6 +953,332 @@ test("history retrieves every session across timestamp ties even if the cursor s
   await json(f, "GET", chatHistory + "&cursor=invalid", undefined, 400);
 });
 
+async function addChatSession(
+  f,
+  {
+    id,
+    title,
+    pinned = false,
+    space = "chat",
+    at = "2026-10-01T00:00:00.000Z",
+    messages = [],
+  },
+) {
+  await f.db
+    .prepare(
+      `INSERT INTO ai_chat_sessions
+       (id,title,pinned,space,created_at,updated_at) VALUES (?,?,?,?,?,?)`,
+    )
+    .bind(id, title, Number(pinned), space, at, at)
+    .run();
+  for (const [index, message] of messages.entries())
+    await f.db
+      .prepare(
+        `INSERT INTO ai_chat_messages (id,session_id,role,content,created_at)
+         VALUES (?,?,?,?,?)`,
+      )
+      .bind(
+        `${id}-m${index}`,
+        id,
+        message.role,
+        message.content,
+        message.at ?? at,
+      )
+      .run();
+}
+
+test("history search matches titles and message content literally and returns body snippets", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const ids = {
+    pinned: "1".repeat(24),
+    user: "2".repeat(24),
+    assistant: "3".repeat(24),
+    titleCase: "4".repeat(24),
+    contentCase: "5".repeat(24),
+    percent: "6".repeat(24),
+    thousand: "7".repeat(24),
+    underscore: "8".repeat(24),
+    wildcard: "9".repeat(24),
+    mascot: "a".repeat(24),
+  };
+  const longText =
+    "  \n" +
+    ["开头", "", "前".repeat(12) + "\t目标词", "后".repeat(60)].join("\n") +
+    "\n  ";
+  await addChatSession(f, {
+    id: ids.pinned,
+    title: "置顶 目标词",
+    pinned: true,
+    at: "2026-10-09T00:00:00.000Z",
+    messages: [{ role: "user", content: "置顶会话的普通正文" }],
+  });
+  await addChatSession(f, {
+    id: ids.user,
+    title: "用户消息",
+    at: "2026-10-10T00:00:00.000Z",
+    messages: [
+      { role: "user", content: longText },
+      {
+        role: "assistant",
+        content: "较晚命中 目标词",
+        at: "2026-10-10T00:00:00.000Z",
+      },
+    ],
+  });
+  await addChatSession(f, {
+    id: ids.assistant,
+    title: "助手消息",
+    at: "2026-10-11T00:00:00.000Z",
+    messages: [
+      { role: "user", content: "先问一句" },
+      {
+        role: "assistant",
+        content: "回复里包含 目标词 和\nmultiple   spaces",
+      },
+    ],
+  });
+  await addChatSession(f, {
+    id: ids.titleCase,
+    title: "MiXeD Needle",
+    at: "2026-10-08T00:00:00.000Z",
+    messages: [{ role: "user", content: "正文没有那个词" }],
+  });
+  await addChatSession(f, {
+    id: ids.contentCase,
+    title: "大小写正文",
+    at: "2026-10-08T12:00:00.000Z",
+    messages: [{ role: "user", content: "看看 Mixed Needle 在这里" }],
+  });
+  await addChatSession(f, {
+    id: ids.percent,
+    title: "完成 100% 计划",
+    at: "2026-10-07T00:00:00.000Z",
+    messages: [{ role: "user", content: "百分号会话" }],
+  });
+  await addChatSession(f, {
+    id: ids.thousand,
+    title: "完成 1000 计划",
+    at: "2026-10-07T00:00:00.000Z",
+    messages: [{ role: "user", content: "千位会话" }],
+  });
+  await addChatSession(f, {
+    id: ids.underscore,
+    title: "变量 a_b 检查",
+    at: "2026-10-07T00:00:00.000Z",
+    messages: [{ role: "user", content: "下划线会话" }],
+  });
+  await addChatSession(f, {
+    id: ids.wildcard,
+    title: "变量 axb 检查",
+    at: "2026-10-07T00:00:00.000Z",
+    messages: [{ role: "user", content: "通配会话" }],
+  });
+  await addChatSession(f, {
+    id: ids.mascot,
+    title: "多云 目标词",
+    pinned: true,
+    space: "mascot",
+    at: "2026-10-12T00:00:00.000Z",
+    messages: [{ role: "user", content: "多云的正文" }],
+  });
+  const search = (term, space = "chat") =>
+    json(f, "GET", `${sessions}?space=${space}&q=${encodeURIComponent(term)}`);
+
+  const target = await search("  目标词  ");
+  assert.deepEqual(
+    target.sessions.map(({ id }) => id),
+    [ids.pinned, ids.assistant, ids.user],
+  );
+  assert.ok(target.sessions.every(({ space }) => space === "chat"));
+  assert.equal("match" in target.sessions[0], false);
+  assert.equal(
+    target.sessions[1].match,
+    "回复里包含 目标词 和 multiple spaces",
+  );
+  const expected = "…" + "前".repeat(7) + " 目标词 " + "后".repeat(44) + "…";
+  assert.equal(target.sessions[2].match, expected);
+  assert.equal([...expected].length, 58);
+  assert.ok(!target.sessions[2].match.includes("较晚命中"));
+
+  const mixed = await search("mixed needle");
+  assert.deepEqual(
+    mixed.sessions.map(({ id }) => id),
+    [ids.contentCase, ids.titleCase],
+  );
+  assert.match(mixed.sessions[0].match, /Mixed Needle/);
+  assert.equal("match" in mixed.sessions[1], false);
+
+  assert.deepEqual(
+    (await search("100%")).sessions.map(({ id }) => id),
+    [ids.percent],
+  );
+  assert.deepEqual(
+    (await search("%")).sessions.map(({ id }) => id),
+    [ids.percent],
+  );
+  assert.deepEqual(
+    (await search("1000")).sessions.map(({ id }) => id),
+    [ids.thousand],
+  );
+  assert.deepEqual(
+    (await search("a_b")).sessions.map(({ id }) => id),
+    [ids.underscore],
+  );
+  assert.deepEqual(
+    (await search("_")).sessions.map(({ id }) => id),
+    [ids.underscore],
+  );
+  assert.deepEqual(
+    (await search("axb")).sessions.map(({ id }) => id),
+    [ids.wildcard],
+  );
+
+  const mascot = await search("目标词", "mascot");
+  assert.deepEqual(
+    mascot.sessions.map(({ id }) => id),
+    [ids.mascot],
+  );
+  assert.equal("match" in mascot.sessions[0], false);
+
+  const all = await json(f, "GET", chatHistory);
+  assert.equal(all.sessions.length, 9);
+  assert.ok(all.sessions.every((session) => session.space === "chat"));
+  assert.ok(all.sessions.every((session) => !("match" in session)));
+  const detail = await json(f, "GET", `${sessions}/${ids.user}`);
+  assert.equal("match" in detail.session, false);
+  assert.equal(detail.messages[0].content, longText);
+});
+
+test("history search pages more than 100 matches with the cursor and keeps pinned order", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const stamp = "2026-10-13T00:00:00.000Z";
+  await f.db
+    .prepare(
+      `WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n < 103)
+       INSERT INTO ai_chat_sessions (id,title,pinned,created_at,updated_at)
+       SELECT printf('%024x',n), printf('搜索 对话 %d',n), n <= 4, ?1, ?1 FROM seq`,
+    )
+    .bind(stamp)
+    .run();
+  await f.db
+    .prepare(
+      "INSERT INTO ai_chat_sessions (id,title,created_at,updated_at) VALUES (?,?,?,?)",
+    )
+    .bind("e".repeat(24), "其他 对话", stamp, stamp)
+    .run();
+  const mascotId = "f".repeat(24);
+  await f.db
+    .prepare(
+      "INSERT INTO ai_chat_sessions (id,title,pinned,space,created_at,updated_at) VALUES (?,?,1,'mascot',?,?)",
+    )
+    .bind(
+      mascotId,
+      "搜索 多云",
+      "2026-10-14T00:00:00.000Z",
+      "2026-10-14T00:00:00.000Z",
+    )
+    .run();
+  const query = `&q=${encodeURIComponent("搜索")}`;
+  const first = await json(f, "GET", chatHistory + query);
+  assert.equal(first.sessions.length, 100);
+  assert.ok(first.nextCursor);
+  assert.deepEqual(
+    first.sessions.slice(0, 4).map(({ title }) => title),
+    ["搜索 对话 4", "搜索 对话 3", "搜索 对话 2", "搜索 对话 1"],
+  );
+  assert.ok(first.sessions.slice(0, 4).every(({ pinned }) => pinned));
+  assert.ok(first.sessions.slice(4).every(({ pinned }) => !pinned));
+  assert.equal(first.sessions.at(-1).title, "搜索 对话 8");
+  assert.ok(first.sessions.every(({ space }) => space === "chat"));
+  const next = await json(
+    f,
+    "GET",
+    chatHistory + query + "&cursor=" + encodeURIComponent(first.nextCursor),
+  );
+  assert.deepEqual(
+    next.sessions.map(({ title }) => title),
+    ["搜索 对话 7", "搜索 对话 6", "搜索 对话 5"],
+  );
+  assert.equal(next.nextCursor, null);
+  const found = [...first.sessions, ...next.sessions].map(({ id }) => id);
+  assert.equal(new Set(found).size, 103);
+  assert.deepEqual(
+    found.sort(),
+    Array.from({ length: 103 }, (_, index) =>
+      (index + 1).toString(16).padStart(24, "0"),
+    ).sort(),
+  );
+  await json(f, "GET", chatHistory + query + "&cursor=invalid", undefined, 400);
+  const mascot = await json(
+    f,
+    "GET",
+    mascotHistory + "&q=" + encodeURIComponent("搜索"),
+  );
+  assert.deepEqual(
+    mascot.sessions.map(({ id }) => id),
+    [mascotId],
+  );
+});
+
+test("history search trims the query, limits its code points and treats blank queries as no search", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const firstId = "1".repeat(24);
+  const secondId = "2".repeat(24);
+  await addChatSession(f, {
+    id: firstId,
+    title: "保留 第一",
+    at: "2026-10-10T00:00:00.000Z",
+    messages: [{ role: "user", content: "正文保留内容" }],
+  });
+  await addChatSession(f, {
+    id: secondId,
+    title: "保留 第二",
+    at: "2026-10-11T00:00:00.000Z",
+  });
+  const baseline = await json(f, "GET", chatHistory);
+  assert.deepEqual(
+    baseline.sessions.map(({ id }) => id),
+    [secondId, firstId],
+  );
+  assert.ok(baseline.sessions.every((session) => !("match" in session)));
+  for (const blank of ["", " ", "   ", "\t\n"]) {
+    const found = await json(
+      f,
+      "GET",
+      chatHistory + "&q=" + encodeURIComponent(blank),
+    );
+    assert.deepEqual(found, baseline);
+  }
+  const limit = "字".repeat(80);
+  const atLimit = await json(
+    f,
+    "GET",
+    chatHistory + "&q=" + encodeURIComponent(" " + limit + " "),
+  );
+  assert.deepEqual(atLimit, { sessions: [], nextCursor: null });
+  const emojiLimit = await json(
+    f,
+    "GET",
+    chatHistory + "&q=" + encodeURIComponent("😀".repeat(80)),
+  );
+  assert.deepEqual(emojiLimit.sessions, []);
+  for (const tooLong of [
+    "字".repeat(81),
+    "😀".repeat(81),
+    " " + "字".repeat(81) + " ",
+  ]) {
+    const response = await f.send(
+      "GET",
+      chatHistory + "&q=" + encodeURIComponent(tooLong),
+    );
+    assert.equal(response.status, 400);
+    assert.equal((await response.json()).error, "搜索关键词需为 1–80 字");
+  }
+});
+
 test("chat saves ordered turns, shares context and personas, and supports rename and cascade delete", async (t) => {
   const upstream = [];
   const f = await fixture(t, {

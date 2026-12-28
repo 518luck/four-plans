@@ -15,37 +15,86 @@ export function mergeChatSessions(
   );
 }
 
+// Wait for typing to pause so each keystroke does not start a request.
+const HISTORY_SEARCH_DELAY = 180;
+
+type HistoryRequest = {
+  term: string;
+  cursor?: string;
+  refresh?: boolean;
+};
+
+type HistoryState = {
+  term: string;
+  sessions: AiChatSessionSummary[];
+  loading: boolean;
+  error: string;
+  nextCursor: string | null;
+};
+
 export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
-  const [sessions, setSessions] = useState<AiChatSessionSummary[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const [request, setRequest] = useState<{
-    cursor?: string;
-    refresh?: boolean;
-  }>({});
-  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [query, setQuery] = useState("");
+  const term = query.trim();
+  const [request, setRequest] = useState<HistoryRequest>({ term: "" });
+  const [state, setState] = useState<HistoryState>({
+    term: "",
+    sessions: [],
+    loading: true,
+    error: "",
+    nextCursor: null,
+  });
+
+  useEffect(() => {
+    if (term === request.term) return;
+    const timer = setTimeout(
+      () => setRequest({ term }),
+      term ? HISTORY_SEARCH_DELAY : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [term, request.term]);
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
-    setError("");
-    void listAiChatSessions(space, request.cursor)
+    setState((current) => ({
+      ...current,
+      term: request.term,
+      loading: true,
+      error: "",
+      // A new search term replaces the previous results instead of appending.
+      ...(current.term === request.term
+        ? {}
+        : { sessions: [], nextCursor: null }),
+    }));
+    void listAiChatSessions(space, request.cursor, request.term)
       .then((page) => {
         if (!active) return;
-        setSessions((current) =>
-          request.refresh
-            ? mergeChatSessions(page.sessions, current)
-            : mergeChatSessions(current, page.sessions),
-        );
-        setNextCursor(page.nextCursor);
+        setState((current) => ({
+          ...current,
+          sessions: request.cursor
+            ? mergeChatSessions(current.sessions, page.sessions)
+            : // Search results are rebuilt so renamed or removed matches do
+              // not linger; recent chats keep local saves and older pages.
+              request.term
+              ? mergeChatSessions(page.sessions, [])
+              : request.refresh
+                ? mergeChatSessions(page.sessions, current.sessions)
+                : mergeChatSessions(current.sessions, page.sessions),
+          nextCursor: page.nextCursor,
+          loading: false,
+        }));
       })
       .catch((cause: Error) => {
         if (!active) return;
-        if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-        else setError(cause.message);
-      })
-      .finally(() => {
-        if (active) setLoading(false);
+        if (cause instanceof ApiError && cause.status === 401) {
+          onUnauthorized();
+          setState((current) => ({ ...current, loading: false }));
+        } else {
+          setState((current) => ({
+            ...current,
+            loading: false,
+            error: cause.message,
+          }));
+        }
       });
     return () => {
       active = false;
@@ -53,18 +102,40 @@ export function useChatHistory(space: AiChatSpace, onUnauthorized: () => void) {
   }, [request, space, onUnauthorized]);
 
   return {
-    sessions,
-    loading,
-    error,
-    nextCursor,
-    refresh: () => setRequest({ refresh: true }),
-    retry: () => setRequest({ ...request }),
+    sessions: state.sessions,
+    loading: state.loading,
+    error: state.error,
+    nextCursor: state.nextCursor,
+    // The search term the current results belong to. It updates once the
+    // debounced request starts, letting the sidebar ignore stale rows.
+    settledTerm: state.term,
+    query,
+    setQuery,
+    refresh: () => setRequest({ term, refresh: true }),
+    retry: () => setRequest((current) => ({ ...current })),
     loadMore: () => {
-      if (nextCursor) setRequest({ cursor: nextCursor });
+      if (!state.nextCursor || state.loading || state.term !== term) return;
+      setRequest({ term, cursor: state.nextCursor });
     },
     save: (session: AiChatSessionSummary) =>
-      setSessions((current) => mergeChatSessions([session], current)),
+      setState((current) => {
+        const existing = current.sessions.find(({ id }) => id === session.id);
+        // While searching, only update visible matches. A new chat appears
+        // after clearing the search and loading recent sessions again.
+        if (current.term && !existing) return current;
+        const saved =
+          existing?.match !== undefined && session.match === undefined
+            ? { ...session, match: existing.match }
+            : session;
+        return {
+          ...current,
+          sessions: mergeChatSessions([saved], current.sessions),
+        };
+      }),
     remove: (id: string) =>
-      setSessions((current) => current.filter((item) => item.id !== id)),
+      setState((current) => ({
+        ...current,
+        sessions: current.sessions.filter((item) => item.id !== id),
+      })),
   };
 }

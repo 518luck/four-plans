@@ -413,6 +413,22 @@ test("history requests preserve the opaque cursor, including on retry", async (t
   assert.deepEqual(paths, [null, cursor, cursor]);
 });
 
+test("history search trims the query and omits blank terms", async (t) => {
+  const urls = [];
+  t.mock.method(globalThis, "fetch", async (path) => {
+    urls.push(
+      Object.fromEntries(new URL(path, "https://example.test").searchParams),
+    );
+    return Response.json({ sessions: [], nextCursor: null });
+  });
+  await listAiChatSessions("chat", undefined, "  戒烟 计划 ");
+  await listAiChatSessions("chat", "a/+b==", "   ");
+  assert.deepEqual(urls, [
+    { space: "chat", q: "戒烟 计划" },
+    { space: "chat", cursor: "a/+b==" },
+  ]);
+});
+
 test("native speech presets are built in only at the matching provider endpoint", () => {
   const model = { id: "speech-2.8-turbo", label: "我的音色模型" };
   const provider = { id: "minimax", protocol: "openai", models: [model] };

@@ -550,10 +550,16 @@ export function importAiChatSkill(
   });
 }
 
-export function listAiChatSessions(space: AiChatSpace, cursor?: string) {
-  const query = new URLSearchParams({ space });
-  if (cursor) query.set("cursor", cursor);
-  return request<AiChatSessionPage>(AI_CHAT_SESSIONS_PATH + "?" + query);
+export function listAiChatSessions(
+  space: AiChatSpace,
+  cursor?: string,
+  query?: string,
+) {
+  const params = new URLSearchParams({ space });
+  if (cursor) params.set("cursor", cursor);
+  const term = query?.trim();
+  if (term) params.set("q", term);
+  return request<AiChatSessionPage>(AI_CHAT_SESSIONS_PATH + "?" + params);
 }
 
 export function getAiChatSession(id: string) {

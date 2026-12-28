@@ -122,6 +122,7 @@ chat.get("/sessions", async (c) =>
       c.req.query("space") ?? null,
       c.req.query("cursor") ?? null,
       c.env.branches.ids(),
+      c.req.query("q") ?? null,
     ),
   ),
 );

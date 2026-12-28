@@ -55,10 +55,14 @@ function moveHighlight(
 export default function ChatSidebar({
   id,
   selection,
+  layout,
   children,
 }: {
   id: string;
   selection: string;
+  // Changes when the displayed rows change (for example while searching) so
+  // the moving highlight never stays on a row that is no longer shown.
+  layout?: string;
   children: ReactNode;
 }) {
   const active = useRef<HTMLSpanElement>(null);
@@ -74,7 +78,7 @@ export default function ChatSidebar({
     resetHighlight(hover.current!);
     moveHighlight(pill, selectedRow.current, current, 220);
     selectedRow.current = current;
-  }, [selection]);
+  }, [selection, layout]);
 
   function clearHover() {
     hoveredRow.current = null;
