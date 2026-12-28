@@ -3,6 +3,7 @@ import { test, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import ChatMorePanel from "../src/ChatMorePanel.tsx";
 import PerceptionScopeItems from "../src/PerceptionScopeItems.tsx";
 import { perceptionCatalog } from "../src/perceptionCatalog.ts";
 import { setAiChatSkillEnabled } from "../src/api.ts";
@@ -271,5 +272,100 @@ test("感知范围卡片上的开关直接启停对应能力", async () => {
       "weekly-review",
       false,
     ]);
+  });
+});
+
+test("技能保存期间，其他技能不能显示可操作却忽略点击", async () => {
+  const pending = Promise.withResolvers();
+  setAiChatSkillEnabled.mockReturnValueOnce(pending.promise);
+  const capabilities = makeContext();
+  const other = { ...skills[0], name: "notes" };
+  capabilities.skillCatalog.items = [...skills, other];
+  render(
+    createElement(PerceptionScopeItems, {
+      ids: ["skill:weekly-review", "skill:notes"],
+      options: perceptionCatalog(capabilities.skillCatalog.items, tools, mcp),
+      label: "本页添加",
+      capabilities,
+    }),
+  );
+  fireEvent.click(
+    screen.getByRole("switch", { name: "启用技能：weekly-review" }),
+  );
+  const toggle = screen.getByRole("switch", { name: "启用技能：notes" });
+  assert.equal(toggle.getAttribute("aria-disabled"), "true");
+  pending.resolve({ ...skills[0], enabled: false });
+  await waitFor(() =>
+    assert.notEqual(toggle.getAttribute("aria-disabled"), "true"),
+  );
+});
+
+test("全局、本页和 MCP 页共用保存状态，下一次写入保留前次停用和其他授权", async () => {
+  const notes = {
+    url: "https://notes.test/mcp",
+    displayName: "笔记",
+    allowedTools: ["read"],
+  };
+  const config = { mcpServers: { ...mcp.mcpServers, notes } };
+  const scopes = { global: ["mcp:weather"], board: ["mcp:notes"] };
+  const first = Promise.withResolvers();
+  const writes = [];
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
+    if (path === "/api/assistant/perception") return Response.json({ scopes });
+    if (path === "/api/chat/skills") return Response.json({ skills: [] });
+    if (path === "/api/chat/tools") return Response.json({ tools: [] });
+    if (path === "/api/settings/mcp/discover") {
+      const { mcpServers } = JSON.parse(init.body);
+      return Response.json(
+        Object.fromEntries(
+          Object.keys(mcpServers).map((k) => [k, { tools: [] }]),
+        ),
+      );
+    }
+    assert.equal(path, "/api/settings/mcp");
+    if (init.method !== "PUT") return Response.json(config);
+    const next = JSON.parse(init.body);
+    writes.push(next.mcpServers);
+    if (writes.length === 1) await first.promise;
+    if (writes.length === 2)
+      return Response.json({ error: "保存失败，请重试" }, { status: 503 });
+    return Response.json(next);
+  });
+  const panel = (tab) =>
+    createElement(ChatMorePanel, {
+      visible: true,
+      tab,
+      config: { roles: [], settings: null },
+      schedule: { revision: 0 },
+      onUnauthorized() {},
+    });
+  const { rerender } = render(panel("context"));
+  fireEvent.click(await screen.findByRole("button", { name: "计划总览" }));
+  const weatherSwitch = () =>
+    screen.getByRole("switch", { name: "启用天气服务" });
+  const notesSwitch = () => screen.getByRole("switch", { name: "启用笔记" });
+  fireEvent.click(weatherSwitch());
+  fireEvent.click(notesSwitch());
+  assert.equal(writes.length, 1);
+  assert.equal(writes[0].weather.enabled, false);
+  rerender(panel("mcp"));
+  assert.ok(screen.getByRole("button", { name: "批量编辑" }).disabled);
+  fireEvent.click(notesSwitch());
+  assert.equal(writes.length, 1);
+  first.resolve();
+  await waitFor(() =>
+    assert.equal(weatherSwitch().getAttribute("aria-checked"), "false"),
+  );
+  fireEvent.click(notesSwitch());
+  assert.match((await screen.findByRole("alert")).textContent, /保存失败/);
+  assert.equal(notesSwitch().getAttribute("aria-checked"), "true");
+  fireEvent.click(notesSwitch());
+  await waitFor(() =>
+    assert.equal(notesSwitch().getAttribute("aria-checked"), "false"),
+  );
+  assert.equal(screen.queryByRole("alert"), null);
+  assert.deepEqual(writes[2], {
+    weather: writes[0].weather,
+    notes: { ...notes, enabled: false },
   });
 });

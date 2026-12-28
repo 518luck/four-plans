@@ -109,6 +109,11 @@ export default function MascotContextPanel({
         <header className="ai-chat-catalog-heading">
           <h1 id="context-heading">感知范围</h1>
         </header>
+        {mcpCatalog.saveError && (
+          <p role="alert" className="ai-chat-catalog-error">
+            {mcpCatalog.saveError}
+          </p>
+        )}
         {failed ? (
           <p role="alert" className="ai-chat-catalog-error">
             {failed.loadError}{" "}

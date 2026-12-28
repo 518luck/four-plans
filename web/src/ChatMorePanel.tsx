@@ -34,11 +34,15 @@ import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import type { ActiveChatModel } from "./aiChatModels";
 import AiChatToolsPanel from "./AiChatToolsPanel";
-import { useChatCatalog, useToolCatalog } from "./useChatCatalog";
+import {
+  useChatCatalog,
+  useMcpCatalog,
+  useToolCatalog,
+} from "./useChatCatalog";
 import { listAiChatSkills } from "./api";
 import MascotContextPanel from "./MascotContextPanel";
 import MascotPersonalitiesPanel from "./MascotPersonalitiesPanel";
-import McpConfigPanel, { loadMcpConfig } from "./McpConfigPanel";
+import McpConfigPanel from "./McpConfigPanel";
 import ScheduledTasksPanel, {
   type ScheduleNavigation,
 } from "./ScheduledTasksPanel";
@@ -103,9 +107,8 @@ export default function ChatMorePanel({
 
   const rolesVisible = visible && tab === "roles";
 
-  const mcpCatalog = useChatCatalog(
+  const mcpCatalog = useMcpCatalog(
     visible && (tab === "context" || tab === "mcp"),
-    loadMcpConfig,
     onUnauthorized,
   );
   const skillCatalog = useChatCatalog(

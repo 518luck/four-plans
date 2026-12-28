@@ -17,50 +17,47 @@ import {
 } from "../../shared/mcpConfig.mts";
 import { ApiError, jsonBody, request } from "./api";
 import type { McpCatalog } from "./useChatCatalog";
-import { searchMcpServers } from "./chatCatalog";
+import { searchMcpServers, type McpCatalogEntry } from "./chatCatalog";
 import { ChatCatalogNoResults } from "./ChatCatalogCard";
 import { pendingMcpConnections } from "./mcpConnections";
 import McpJsonEditor from "./McpJsonEditor";
 import McpServerCard from "./McpServerCard";
 import McpServerEditor from "./McpServerEditor";
 
-const endpoint = "/api/settings/mcp";
-
-export function loadMcpConfig(signal: AbortSignal) {
-  return request<McpConfig>(endpoint, { signal });
-}
-
 type Editor =
   { kind: "json" } | { kind: "server"; name?: string; search: string };
 
-export default function McpConfigPanel({
-  visible,
-  mcpCatalog,
-  search,
-  onUnauthorized,
-}: {
-  visible: boolean;
-  mcpCatalog: McpCatalog;
-  search: string;
-  onUnauthorized: () => void;
-}) {
-  const { items: config, setItems: setConfig, loadError, retry } = mcpCatalog;
-  const [saveError, setSaveError] = useState("");
-  const error = loadError || saveError;
-  const [saving, setSaving] = useState(false);
+export function useMcpServers(
+  mcpCatalog: McpCatalog,
+  visible: boolean,
+  search: string,
+  onUnauthorized: () => void,
+  scopeIds?: string[],
+) {
+  const { items: config, saving, saveError, setSaveError } = mcpCatalog;
   const [reload, setReload] = useState(0);
   const [editor, setEditor] = useState<Editor>();
   const [catalog, setCatalog] = useState<McpDiscovery>({});
-  const pending = useMemo(
-    () => visible && config && pendingMcpConnections(config, catalog),
-    [visible, config, catalog],
-  );
+  // 感知行只发现已展开的服务，保存时仍使用完整配置。
+  const names = scopeIds
+    ?.filter((id) => id.startsWith("mcp:"))
+    .map((id) => id.slice(4))
+    .join("\n");
+  const pending = useMemo(() => {
+    if (!visible || !config || names === "") return;
+    if (names === undefined) return pendingMcpConnections(config, catalog);
+    const selected = new Set(names.split("\n"));
+    const mcpServers = Object.fromEntries(
+      Object.entries(config.mcpServers).filter(([name]) => selected.has(name)),
+    );
+    return pendingMcpConnections({ mcpServers }, catalog);
+  }, [visible, config, catalog, names]);
 
   useEffect(() => {
     if (!visible) setCatalog({});
     if (!pending) return;
     const controller = new AbortController();
-    void request<McpDiscovery>(`${endpoint}/discover`, {
+    void request<McpDiscovery>("/api/settings/mcp/discover", {
       method: "POST",
       body: jsonBody(pending),
       signal: controller.signal,
@@ -84,9 +81,10 @@ export default function McpConfigPanel({
     return () => controller.abort();
   }, [visible, pending, onUnauthorized]);
 
-  if (!visible) return null;
-
-  const servers = config && searchMcpServers(config, search, catalog);
+  const servers =
+    visible && config && names !== ""
+      ? searchMcpServers(config, search, catalog)
+      : [];
   // 刷新后原搜索词可能不再匹配，详情仍应保持打开。
   const detail =
     editor?.kind === "server" && editor.name && config
@@ -110,27 +108,14 @@ export default function McpConfigPanel({
   }
 
   async function save(next: McpConfig, changedName?: string) {
-    if (saving) return;
-    setSaving(true);
-    setSaveError("");
-    try {
-      const saved = await request<McpConfig>(endpoint, {
-        method: "PUT",
-        body: jsonBody(next),
-      });
-      setConfig(saved);
-      if (editor?.kind !== "server") setCatalog({});
-      else if (changedName) refreshServer(changedName);
-      if (changedName && isActiveMcpServer(saved.mcpServers[changedName])) {
-        setReload((value) => value + 1);
-        setEditor({ kind: "server", name: changedName, search: "" });
-      } else setEditor(undefined);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
-      else setSaveError((cause as Error).message);
-    } finally {
-      setSaving(false);
-    }
+    const saved = await mcpCatalog.save(next);
+    if (!saved) return;
+    if (editor?.kind !== "server") setCatalog({});
+    else if (changedName) refreshServer(changedName);
+    if (changedName && isActiveMcpServer(saved.mcpServers[changedName])) {
+      setReload((value) => value + 1);
+      setEditor({ kind: "server", name: changedName, search: "" });
+    } else setEditor(undefined);
   }
 
   function toggleServer(name: string, enabled: boolean) {
@@ -142,6 +127,82 @@ export default function McpConfigPanel({
     });
   }
 
+  function renderCard(entry: McpCatalogEntry) {
+    return (
+      <McpServerCard
+        key={entry.name}
+        entry={entry}
+        saving={saving}
+        onOpen={() =>
+          changeEditor({
+            kind: "server",
+            name: entry.name,
+            search: entry.matches ? search : "",
+          })
+        }
+        onToggle={(enabled) => toggleServer(entry.name, enabled)}
+      />
+    );
+  }
+
+  const dialogs = (
+    <>
+      {config && editor?.kind === "json" && (
+        <McpJsonEditor
+          config={config}
+          saving={saving}
+          saveError={saveError}
+          onClose={() => changeEditor()}
+          onApply={save}
+        />
+      )}
+      {config && editor?.kind === "server" && (
+        <McpServerEditor
+          key={reload}
+          config={config}
+          entry={detail}
+          initialSearch={editor.search}
+          saving={saving}
+          saveError={saveError}
+          onClose={() => changeEditor()}
+          onRefresh={refreshServer}
+          onSave={save}
+        />
+      )}
+    </>
+  );
+  return {
+    servers,
+    pending,
+    changeEditor,
+    renderCard,
+    dialogs,
+    error: editor ? "" : saveError,
+  };
+}
+
+export default function McpConfigPanel({
+  visible,
+  mcpCatalog,
+  search,
+  onUnauthorized,
+}: {
+  visible: boolean;
+  mcpCatalog: McpCatalog;
+  search: string;
+  onUnauthorized: () => void;
+}) {
+  const { items: config, saving, loadError, retry } = mcpCatalog;
+  const {
+    servers,
+    pending,
+    changeEditor,
+    renderCard,
+    dialogs,
+    error: saveError,
+  } = useMcpServers(mcpCatalog, visible, search, onUnauthorized);
+  if (!visible) return null;
+  const error = loadError || saveError;
   return (
     <section id="ai-chat-mcp" aria-labelledby="mcp-config-title">
       <header className="ai-chat-catalog-heading">
@@ -169,7 +230,7 @@ export default function McpConfigPanel({
           </Button>
         </div>
       </header>
-      {error && !editor && (
+      {error && (
         <Alert variant="destructive">
           <AlertDescription>
             {error}
@@ -182,23 +243,9 @@ export default function McpConfigPanel({
         </Alert>
       )}
       {!config && !error && <PageLoading>正在读取配置…</PageLoading>}
-      {servers?.length ? (
+      {servers.length ? (
         <ul className="ai-chat-catalog is-grid" aria-label="MCP 服务列表">
-          {servers.map((entry) => (
-            <McpServerCard
-              key={entry.name}
-              entry={entry}
-              saving={saving}
-              onOpen={() =>
-                changeEditor({
-                  kind: "server",
-                  name: entry.name,
-                  search: entry.matches ? search : "",
-                })
-              }
-              onToggle={(enabled) => toggleServer(entry.name, enabled)}
-            />
-          ))}
+          {servers.map(renderCard)}
         </ul>
       ) : config && Object.keys(config.mcpServers).length ? (
         pending ? (
@@ -221,28 +268,7 @@ export default function McpConfigPanel({
           </Empty>
         )
       )}
-      {config && editor?.kind === "json" && (
-        <McpJsonEditor
-          config={config}
-          saving={saving}
-          saveError={saveError}
-          onClose={() => changeEditor()}
-          onApply={save}
-        />
-      )}
-      {config && editor?.kind === "server" && (
-        <McpServerEditor
-          key={reload}
-          config={config}
-          entry={detail}
-          initialSearch={editor.search}
-          saving={saving}
-          saveError={saveError}
-          onClose={() => changeEditor()}
-          onRefresh={refreshServer}
-          onSave={save}
-        />
-      )}
+      {dialogs}
     </section>
   );
 }

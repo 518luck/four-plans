@@ -4,7 +4,13 @@ import type {
   AiChatToolPatch,
 } from "../../shared/contracts";
 import type { McpConfig } from "../../shared/mcpConfig.mts";
-import { ApiError, listChatTools, updateChatTool } from "./api";
+import {
+  ApiError,
+  jsonBody,
+  listChatTools,
+  request,
+  updateChatTool,
+} from "./api";
 
 export function useChatCatalog<T>(
   visible: boolean,
@@ -40,7 +46,39 @@ export function useChatCatalog<T>(
   };
 }
 
-export type McpCatalog = ReturnType<typeof useChatCatalog<McpConfig>>;
+const mcpEndpoint = "/api/settings/mcp";
+
+function loadMcpConfig(signal: AbortSignal) {
+  return request<McpConfig>(mcpEndpoint, { signal });
+}
+
+export type McpCatalog = ReturnType<typeof useMcpCatalog>;
+
+export function useMcpCatalog(visible: boolean, onUnauthorized: () => void) {
+  const catalog = useChatCatalog(visible, loadMcpConfig, onUnauthorized);
+  // PUT 替换整份配置。感知范围的两个分组和 MCP 页必须共用保存状态。
+  const [saving, setSaving] = useState(false);
+  const [saveError, setSaveError] = useState("");
+  async function save(next: McpConfig) {
+    if (saving) return;
+    setSaving(true);
+    setSaveError("");
+    try {
+      const saved = await request<McpConfig>(mcpEndpoint, {
+        method: "PUT",
+        body: jsonBody(next),
+      });
+      catalog.setItems(saved);
+      return saved;
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onUnauthorized();
+      else setSaveError((cause as Error).message);
+    } finally {
+      setSaving(false);
+    }
+  }
+  return { ...catalog, saving, saveError, setSaveError, save };
+}
 
 export type SkillCatalog = ReturnType<
   typeof useChatCatalog<AiChatSkillSummary[]>

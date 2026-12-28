@@ -1,11 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { Clock3, Wrench } from "lucide-react";
 import type { AiChatSkillSummary, AiChatTool } from "../../shared/contracts";
-import {
-  isActiveMcpServer,
-  type McpConfig,
-  type McpDiscovery,
-} from "../../shared/mcpConfig.mts";
 import { productSkillName } from "../../shared/systemSkills";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -20,9 +15,8 @@ import {
   toolDetails,
   toolStatus,
 } from "./AiChatToolsPanel";
-import { ApiError, jsonBody, request, setAiChatSkillEnabled } from "./api";
+import { ApiError, setAiChatSkillEnabled } from "./api";
 import type { ActiveChatModel } from "./aiChatModels";
-import { searchMcpServers, type McpCatalogEntry } from "./chatCatalog";
 import { ChatCatalogCard } from "./ChatCatalogCard";
 import FeishuReminderExtension, {
   type ReminderExtensionState,
@@ -31,9 +25,7 @@ import MascotExtensions, {
   DiaryExtensions,
   diaryExtensions,
 } from "./MascotExtensions";
-import McpServerCard from "./McpServerCard";
-import McpServerEditor from "./McpServerEditor";
-import { pendingMcpConnections } from "./mcpConnections";
+import { useMcpServers } from "./McpConfigPanel";
 import ModelSelectField from "./ModelSelectField";
 import Modal from "./Modal";
 import type { PerceptionOption } from "./perceptionCatalog";
@@ -80,102 +72,15 @@ export default function PerceptionScopeItems({
   const [skillEditor, setSkillEditor] = useState<string | null>(null);
   const [manualOpen, setManualOpen] = useState(false);
   const [detailToolName, setDetailToolName] = useState<string | null>(null);
-  const [mcpEditor, setMcpEditor] = useState<string | null>(null);
-  const [mcpDiscovery, setMcpDiscovery] = useState<McpDiscovery>({});
-  const [mcpSaving, setMcpSaving] = useState(false);
-  const [mcpError, setMcpError] = useState("");
-  const [mcpReload, setMcpReload] = useState(0);
-  const [skillSaving, setSkillSaving] = useState<string | null>(null);
+  const mcp = useMcpServers(
+    mcpCatalog,
+    true,
+    "",
+    capabilities.onUnauthorized,
+    ids,
+  );
+  const [skillSaving, setSkillSaving] = useState(false);
   const [skillError, setSkillError] = useState("");
-  const onUnauthorized = useRef(capabilities.onUnauthorized);
-  onUnauthorized.current = capabilities.onUnauthorized;
-
-  const mcpKey = ids
-    .filter((id) => id.startsWith("mcp:"))
-    .map((id) => id.slice(4))
-    .join("\n");
-  const mcpConfig = mcpCatalog.items;
-
-  useEffect(() => {
-    if (!mcpConfig || !mcpKey) return;
-    const names = mcpKey.split("\n");
-    const servers = Object.fromEntries(
-      Object.entries(mcpConfig.mcpServers).filter(([name]) =>
-        names.includes(name),
-      ),
-    );
-    const pending = pendingMcpConnections(
-      { ...mcpConfig, mcpServers: servers },
-      mcpDiscovery,
-    );
-    if (!pending) return;
-    const controller = new AbortController();
-    void request<McpDiscovery>("/api/settings/mcp/discover", {
-      method: "POST",
-      body: jsonBody(pending),
-      signal: controller.signal,
-    })
-      .then((result) => {
-        if (!controller.signal.aborted)
-          setMcpDiscovery((current) => ({ ...current, ...result }));
-      })
-      .catch((cause: Error) => {
-        if (controller.signal.aborted) return;
-        if (cause instanceof ApiError && cause.status === 401) {
-          onUnauthorized.current();
-          return;
-        }
-        const failed = Object.fromEntries(
-          Object.keys(pending.mcpServers).map((name) => [
-            name,
-            { tools: [], error: cause.message },
-          ]),
-        );
-        setMcpDiscovery((current) => ({ ...current, ...failed }));
-      });
-    return () => controller.abort();
-  }, [mcpConfig, mcpKey, mcpDiscovery]);
-
-  function refreshMcp(name: string) {
-    setMcpDiscovery((current) => {
-      const next = { ...current };
-      delete next[name];
-      return next;
-    });
-  }
-
-  async function saveMcp(next: McpConfig, changedName?: string) {
-    if (mcpSaving) return;
-    setMcpSaving(true);
-    setMcpError("");
-    try {
-      const saved = await request<McpConfig>("/api/settings/mcp", {
-        method: "PUT",
-        body: jsonBody(next),
-      });
-      mcpCatalog.setItems(saved);
-      if (!mcpEditor) setMcpDiscovery({});
-      else if (changedName) refreshMcp(changedName);
-      if (changedName && isActiveMcpServer(saved.mcpServers[changedName]))
-        setMcpReload((value) => value + 1);
-      else setMcpEditor(null);
-    } catch (cause) {
-      if (cause instanceof ApiError && cause.status === 401)
-        capabilities.onUnauthorized();
-      else setMcpError((cause as Error).message);
-    } finally {
-      setMcpSaving(false);
-    }
-  }
-
-  function toggleMcp(name: string, enabled: boolean) {
-    const server = mcpConfig?.mcpServers[name];
-    if (!mcpConfig || !server || !("url" in server)) return;
-    void saveMcp({
-      ...mcpConfig,
-      mcpServers: { ...mcpConfig.mcpServers, [name]: { ...server, enabled } },
-    });
-  }
 
   function applySkill(saved: AiChatSkillSummary, originalName: string) {
     skillCatalog.setItems((current) => {
@@ -195,7 +100,7 @@ export default function PerceptionScopeItems({
 
   async function toggleSkill(name: string, enabled: boolean) {
     if (skillSaving) return;
-    setSkillSaving(name);
+    setSkillSaving(true);
     setSkillError("");
     try {
       const saved = await setAiChatSkillEnabled(name, enabled);
@@ -209,15 +114,8 @@ export default function PerceptionScopeItems({
         capabilities.onUnauthorized();
       else setSkillError((cause as Error).message);
     } finally {
-      setSkillSaving(null);
+      setSkillSaving(false);
     }
-  }
-
-  function mcpEntry(name: string): McpCatalogEntry | undefined {
-    if (!mcpConfig) return undefined;
-    return searchMcpServers(mcpConfig, "", mcpDiscovery).find(
-      (entry) => entry.name === name,
-    );
   }
 
   function toggleForTool(tool: AiChatTool) {
@@ -260,7 +158,7 @@ export default function PerceptionScopeItems({
         <UserSkillCard
           key={id}
           skill={skill}
-          saving={skillSaving === name}
+          saving={skillSaving}
           onEdit={() => setSkillEditor(name)}
           onToggle={(enabled) => void toggleSkill(name, enabled)}
         />
@@ -301,17 +199,8 @@ export default function PerceptionScopeItems({
     }
 
     if (type === "mcp") {
-      const entry = mcpEntry(name);
-      if (!entry) return renderMissing(id);
-      return (
-        <McpServerCard
-          key={id}
-          entry={entry}
-          saving={mcpSaving}
-          onOpen={() => setMcpEditor(name)}
-          onToggle={(enabled) => toggleMcp(name, enabled)}
-        />
-      );
+      const entry = mcp.servers.find((server) => server.name === name);
+      return entry ? mcp.renderCard(entry) : renderMissing(id);
     }
 
     if (type === "context") {
@@ -422,7 +311,7 @@ export default function PerceptionScopeItems({
   const detailTool = catalog.items?.find(
     (tool) => tool.name === detailToolName,
   );
-  const error = skillError || catalog.error || (mcpEditor ? "" : mcpError);
+  const error = skillError || catalog.error;
   return (
     <>
       {error && (
@@ -507,23 +396,7 @@ export default function PerceptionScopeItems({
           )}
         </ToolDetails>
       )}
-      {mcpConfig && mcpEditor && (
-        <McpServerEditor
-          key={mcpReload}
-          config={mcpConfig}
-          entry={mcpEntry(mcpEditor)}
-          initialSearch=""
-          saving={mcpSaving}
-          saveError={mcpError}
-          onClose={() => {
-            if (mcpSaving) return;
-            setMcpError("");
-            setMcpEditor(null);
-          }}
-          onRefresh={refreshMcp}
-          onSave={(next, changedName) => void saveMcp(next, changedName)}
-        />
-      )}
+      {mcp.dialogs}
     </>
   );
 }
