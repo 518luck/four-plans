@@ -78,15 +78,33 @@
   padding: 12px;
 }
 
+/* Latin files from @fontsource-variable/lora 6.0.1. See /lora-LICENSE.txt. */
+@font-face {
+  font-family: Lora;
+  src: url("./assets/lora-latin-wght-normal.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+  unicode-range: U+0000-00FF;
+}
+
+@font-face {
+  font-family: Lora;
+  src: url("./assets/lora-latin-wght-italic.woff2") format("woff2");
+  font-weight: 400 700;
+  font-style: italic;
+  font-display: swap;
+  unicode-range: U+0000-00FF;
+}
+
 /* Only assistant replies use the reading column. Code and tables keep its full width. */
 .ai-chat-prose {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   font-family:
-    Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC",
-    "Source Han Serif SC", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
-    serif;
+    "Anthropic Serif", Lora, Georgia, "Times New Roman", "Songti SC",
+    "Noto Serif CJK SC", "Source Han Serif SC", "PingFang SC",
+    "Microsoft YaHei", "Noto Sans CJK SC", serif;
   font-size: 15px;
   line-height: 24px;
   overflow-wrap: anywhere;
@@ -104,11 +122,31 @@
   }
 
   > :is(p, h2, h3, h4, h5, h6) {
-    padding-inline: 4px clamp(0px, (100% - 384px) * 0.175, 56px);
+    padding-inline-start: 4px;
+  }
+
+  > :is(p, h2, h3, h4, h5, h6, ol, ul) {
+    padding-inline-end: clamp(0px, (100% - 384px) * 0.175, 56px);
   }
 
   > * + * {
     margin-top: 11.25px;
+  }
+
+  strong {
+    font-weight: 600;
+  }
+
+  ol {
+    padding-inline-start: 30px;
+  }
+
+  ol > li {
+    padding-inline-start: 7.5px;
+  }
+
+  li + li {
+    margin-top: 3.75px;
   }
 
   :is(h2, h3, h4, h5, h6) {
@@ -122,7 +160,8 @@
     line-height: 27px;
   }
 
-  > * + :is(h3, h4, h5, h6, hr) {
+  > * + :is(h3, h4, h5, h6, hr),
+  > :is(ol, ul) + p {
     margin-top: 22.5px;
   }
 

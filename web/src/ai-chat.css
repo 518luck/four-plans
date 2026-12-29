@@ -1378,6 +1378,12 @@
   min-height: 0;
 }
 
+.ai-chat-scroll [data-slot="message-scroller-button"] {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+}
+
 .chat-turn-nav {
   position: absolute;
   inset-block: 0;
@@ -1715,6 +1721,13 @@
 
 .mascot-profile-menu [aria-checked="true"][data-highlighted] {
   background: color-mix(in srgb, var(--accent) 21%, transparent);
+}
+
+.ai-chat-thread
+  [data-slot="trace-collapsible-trigger"]
+  > [data-slot="trace-line"] {
+  font-size: 15px;
+  line-height: 24px;
 }
 
 .ai-chat-steps {
