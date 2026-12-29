@@ -646,10 +646,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   const global = 'table[aria-label="全局感知"]';
   const rows = 'table[aria-label="页面感知配置"]';
   const headings = (result) =>
-    Array.from(
-      result.querySelectorAll(rows + " .perception-pages .perception-toggle"),
-      (el) => el.getAttribute("aria-label"),
-    );
+    titles(result, rows + " .perception-pages .perception-scope");
   const moduleGroups = (result) =>
     Array.from(
       result.querySelectorAll(rows + " .perception-group"),
@@ -661,7 +658,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
           .getAttribute("aria-expanded"),
       }),
     );
-  assert.match(page.querySelector(global).textContent, /全局.*2 项.*更多/);
+  assert.match(page.querySelector(global).textContent, /全局.*2 项.*配置/);
   assert.deepEqual(titles(page, '[role="tab"]'), [
     "全部页面35",
     "单独配置2",
@@ -681,22 +678,21 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     ).length,
     6,
   );
-  assert.equal(
-    page.querySelectorAll(rows + " .perception-pages .perception-toggle")
-      .length,
-    Object.keys(productPages).length,
+  assert.deepEqual(
+    Array.from(page.querySelectorAll(".perception-toggle"), (toggle) =>
+      toggle.getAttribute("aria-label"),
+    ),
+    ["全局", "计划总览", "AI 聊天"],
   );
   assert.deepEqual(headings(page).sort(), Object.values(productPages).sort());
   for (const name of ["全局", ...Object.values(productPages)]) {
-    const toggle = page.querySelector(`button[aria-label="${name}"]`);
-    const details = page.querySelector(`button[aria-label="${name}更多"]`);
-    assert.equal(toggle.getAttribute("aria-expanded"), "false");
-    assert.equal(details.textContent.trim(), "更多");
+    const details = page.querySelector(`button[aria-label="${name}配置"]`);
+    assert.equal(details.textContent.trim(), "配置");
     assert.equal(details.querySelector("svg"), null);
     assert.equal(details.hasAttribute("aria-haspopup"), false);
   }
   const row = (name) =>
-    page.querySelector(`button[aria-label="${name}"]`).closest("tr")
+    page.querySelector(`button[aria-label="${name}配置"]`).closest("tr")
       .textContent;
   assert.match(row("计划总览"), /单独配置.*4 项/);
   assert.match(row("AI 聊天"), /单独配置.*4 项/);

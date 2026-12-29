@@ -113,9 +113,10 @@
 }
 
 .perception-actions {
-  display: flex;
+  display: grid;
+  grid-template-columns: max-content 28px;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: end;
   gap: 2px;
 }
 .perception-detail {
@@ -127,9 +128,7 @@
 /* 展开按钮固定在行右侧，整行仍可点击展开。 */
 .perception-toggle {
   display: grid;
-  flex: none;
   place-items: center;
-  width: 28px;
   height: 28px;
   border-radius: 6px;
   color: var(--muted);
@@ -232,24 +231,15 @@
 }
 .perception-summary {
   display: grid;
-  gap: 18px;
+  gap: 10px;
   padding: 16px 18px 18px 42px;
   background: color-mix(in srgb, var(--accent) 3%, var(--surface));
-}
-.perception-summary-group {
-  display: grid;
-  gap: 10px;
 }
 .perception-summary-title {
   margin: 0;
   color: var(--muted);
   font-size: 12px;
   font-weight: 600;
-}
-.perception-summary-empty {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
 }
 .perception-missing-card {
   align-self: start;

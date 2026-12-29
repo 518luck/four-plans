@@ -210,14 +210,19 @@ export default function PerceptionOverview({
     const name = common ? "全局" : productPages[scope];
     const Icon = icons[scope] ?? PanelsTopLeft;
     const count = global.length + local.length;
+    const items = common ? global : local;
+    const expandable = items.length > 0;
+    const title = common ? "全局共用" : "本页添加";
     return (
       <Collapsible
         key={scope}
         render={<TableBody />}
-        open={expanded === scope}
+        open={expandable && expanded === scope}
         onOpenChange={(open) => setExpanded(open ? scope : null)}
       >
-        <TableRow className="perception-row cursor-pointer">
+        <TableRow
+          className={expandable ? "perception-row cursor-pointer" : undefined}
+        >
           <TableCell className="p-0 whitespace-normal">
             <div className="perception-scope">
               <span className="perception-icon">
@@ -244,59 +249,43 @@ export default function PerceptionOverview({
                 variant="ghost"
                 type="button"
                 className="perception-detail"
-                aria-label={`${name}更多`}
+                aria-label={`${name}配置`}
                 onClick={(event) => onEdit(scope, event.currentTarget)}
               >
-                更多
+                配置
               </Button>
-              <CollapsibleTrigger
-                className="perception-toggle"
-                aria-label={name}
-              >
-                <ChevronDown
-                  size={15}
-                  className="shrink-0 text-muted-foreground"
-                  aria-hidden="true"
-                />
-              </CollapsibleTrigger>
+              {expandable && (
+                <CollapsibleTrigger
+                  className="perception-toggle"
+                  aria-label={name}
+                >
+                  <ChevronDown
+                    size={15}
+                    className="shrink-0 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                </CollapsibleTrigger>
+              )}
             </div>
           </TableCell>
         </TableRow>
-        <TableRow>
-          <TableCell colSpan={4} className="p-0 whitespace-normal">
-            <CollapsibleContent>
-              <div className="perception-summary">
-                {!!global.length && (
-                  <div className="perception-summary-group">
-                    <h3 className="perception-summary-title">全局共用</h3>
-                    <PerceptionScopeItems
-                      ids={global}
-                      options={options}
-                      label={`${name}全局共用`}
-                      capabilities={capabilities}
-                    />
-                  </div>
-                )}
-                {!!local.length && (
-                  <div className="perception-summary-group">
-                    <h3 className="perception-summary-title">本页添加</h3>
-                    <PerceptionScopeItems
-                      ids={local}
-                      options={options}
-                      label={`${name}本页添加`}
-                      capabilities={capabilities}
-                    />
-                  </div>
-                )}
-                {!count && (
-                  <p className="perception-summary-empty">
-                    暂无已选能力，可在「更多」中勾选。
-                  </p>
-                )}
-              </div>
-            </CollapsibleContent>
-          </TableCell>
-        </TableRow>
+        {expandable && (
+          <TableRow>
+            <TableCell colSpan={4} className="p-0 whitespace-normal">
+              <CollapsibleContent>
+                <div className="perception-summary">
+                  <h3 className="perception-summary-title">{title}</h3>
+                  <PerceptionScopeItems
+                    ids={items}
+                    options={options}
+                    label={common ? title : `${name}${title}`}
+                    capabilities={capabilities}
+                  />
+                </div>
+              </CollapsibleContent>
+            </TableCell>
+          </TableRow>
+        )}
       </Collapsible>
     );
   }

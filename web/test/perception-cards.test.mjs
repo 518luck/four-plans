@@ -3,6 +3,7 @@ import { test, vi } from "vitest";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import PerceptionOverview from "../src/PerceptionOverview.tsx";
 import PerceptionScopeItems from "../src/PerceptionScopeItems.tsx";
 import { perceptionCatalog } from "../src/perceptionCatalog.ts";
 import { setAiChatSkillEnabled } from "../src/api.ts";
@@ -130,6 +131,37 @@ function card(document, title) {
     (entry) => entry.querySelector("h2, h3")?.textContent.includes(title),
   );
 }
+
+test("全局共用卡片只在顶部展开，页面仅展示本页添加的能力", async () => {
+  const onEdit = vi.fn();
+  render(
+    createElement(PerceptionOverview, {
+      search: "",
+      scopes: {
+        global: ["builtin:four-plans", "context:runtime"],
+        board: ["context:runtime", "tool:read_plans"],
+        statistics: ["context:runtime"],
+      },
+      options: perceptionCatalog(skills, tools, mcp),
+      capabilities: makeContext(),
+      onEdit,
+    }),
+  );
+  const button = (name) => screen.getByRole("button", { name });
+  fireEvent.click(button("计划总览"));
+  assert.ok(await screen.findByText("查看近期计划"));
+  assert.equal(
+    screen.queryAllByText(/^(全局共用|运行时上下文|四格计划)$/).length,
+    0,
+  );
+  fireEvent.click(button("全局"));
+  assert.ok(await screen.findByText("运行时上下文"));
+  assert.ok(screen.getByText("四格计划"));
+  assert.equal(button("计划总览").getAttribute("aria-expanded"), "false");
+  assert.equal(screen.queryByRole("button", { name: "计划统计" }), null);
+  fireEvent.click(button("计划统计配置"));
+  assert.equal(onEdit.mock.calls[0][0], "statistics");
+});
 
 test("感知范围的展开区用来源页卡片展示能力，并保留开关和详情", () => {
   const ids = [
