@@ -31,7 +31,13 @@ test("用户技能加载时可以查看和筛选五项只读内置技能", () =>
     assert.ok(!headings.includes("系统技能"));
     assert.equal(page.querySelector('[aria-label="系统技能"]'), null);
     const list = page.querySelector(group);
-    assert.equal(list.querySelectorAll("li").length, 5);
+    const cards = list.querySelectorAll("li");
+    assert.equal(cards.length, 5);
+    for (const card of cards)
+      assert.equal(
+        card.querySelector('[data-slot="badge"]').textContent,
+        "Skill",
+      );
     for (const name of ["Word", "Excel", "PPT", "PDF"])
       assert.ok(list.textContent.includes(name), name);
     assert.equal(

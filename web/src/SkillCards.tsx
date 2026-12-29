@@ -84,7 +84,7 @@ export function BuiltinSkillCard({
   return (
     <>
       <ChatCatalogCard
-        kind={`内置技能 · ${name}`}
+        kind="Skill"
         icon={<Icon aria-hidden="true" size={19} />}
         title={<h3>{title}</h3>}
         trigger={

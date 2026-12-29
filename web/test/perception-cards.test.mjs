@@ -171,17 +171,24 @@ test("感知范围的展开区用来源页卡片展示能力，并保留开关�
   assert.doesNotMatch(page.body.textContent, /private-secret|private\.test/);
 
   const builtin = card(page, "四格计划");
-  assert.match(builtin.textContent, /内置技能 · four-plans/);
-  assert.ok(builtin.querySelector('button[aria-label="查看内置技能 四格计划"]'));
+  const office = card(page, "Word 文档");
+  const skill = card(page, "weekly-review");
+  for (const entry of [builtin, office, skill])
+    assert.equal(
+      entry.querySelector('[data-slot="badge"]').textContent,
+      "Skill",
+    );
+
+  assert.ok(
+    builtin.querySelector('button[aria-label="查看内置技能 四格计划"]'),
+  );
   assert.equal(builtin.querySelector('[data-slot="switch"]'), null);
 
-  const office = card(page, "Word 文档");
-  assert.match(office.textContent, /office-docx/);
-  assert.ok(office.querySelector('button[aria-label="查看内置技能 Word 文档"]'));
+  assert.ok(
+    office.querySelector('button[aria-label="查看内置技能 Word 文档"]'),
+  );
   assert.equal(office.querySelector('[data-slot="switch"]'), null);
 
-  const skill = card(page, "weekly-review");
-  assert.match(skill.textContent, /Skill/);
   assert.ok(
     skill.querySelector(
       '[data-slot="switch"][aria-label="启用技能：weekly-review"]',
