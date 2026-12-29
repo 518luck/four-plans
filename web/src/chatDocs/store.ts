@@ -1,10 +1,15 @@
 import * as Y from "yjs";
 import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
-import { getOadSchema } from "@open-agent-artifacts/editor/schema";
+import {
+  getOadSchema,
+  SUGGEST_MARKS,
+} from "@open-agent-artifacts/editor/schema";
 import { prosemirrorJSONToYDoc } from "y-prosemirror";
 import { CHAT_DOC_MAX_TITLE, type ChatDoc } from "../../../shared/chatDocs";
 import { request, ApiError } from "../api";
 import { markdownContent, prepareMarkdown } from "./markdown";
+
+const keepInBody = new Set(["link", ...SUGGEST_MARKS]);
 
 export function snapshot(ydoc: Y.Doc) {
   const bytes = Y.encodeStateAsUpdate(ydoc);
@@ -24,15 +29,25 @@ export function decodeDoc(data: string) {
 }
 
 export function fromMessage(text: string) {
-  const heading = /^#\s+([^\n]+)(?:\n+|$)/.exec(text);
-  const title = heading?.[1].trim() ?? "";
+  const body = markdownContent(text);
+  const first = body.content?.[0];
+  // Only promote a plain-text-compatible H1. Leave rich objects in the body.
+  const title =
+    /^#[ \t]+/.test(text) &&
+    first?.type === "heading" &&
+    first.content?.every(
+      (node) =>
+        node.type === "text" &&
+        !node.marks?.some((mark) => keepInBody.has(mark.type)),
+    )
+      ? first.content
+          .map((node) => node.text)
+          .join("")
+          .trim()
+      : "";
   const useTitle = !!title && title.length <= CHAT_DOC_MAX_TITLE;
-  const body = useTitle ? text.slice(heading![0].length) : text;
-  const doc = prosemirrorJSONToYDoc(
-    getOadSchema(),
-    markdownContent(body),
-    "default",
-  );
+  if (useTitle) body.content?.shift();
+  const doc = prosemirrorJSONToYDoc(getOadSchema(), body, "default");
   if (useTitle) doc.getText("title").insert(0, title);
   return doc;
 }
@@ -51,6 +66,7 @@ type Status = {
   updatedAt: string;
   id: string;
   saving: boolean;
+  replacing: boolean;
   error?: string;
   conflict?: boolean;
 };
@@ -90,6 +106,7 @@ export function documentStore(url: string, doc: ChatDoc) {
     updatedAt,
     ydoc: decodeDoc(doc.data),
     saving: false,
+    replacing: false,
   });
   const { getSnapshot: get, set } = state;
   let writing: Promise<void> | undefined;
@@ -99,7 +116,7 @@ export function documentStore(url: string, doc: ChatDoc) {
     if (!get().conflict) timer = setTimeout(flush, 750);
   }
   function warn(event: BeforeUnloadEvent) {
-    if (!dirty && !writing) return;
+    if (!dirty && !writing && !get().replacing) return;
     event.preventDefault();
     event.returnValue = true;
   }
@@ -110,7 +127,7 @@ export function documentStore(url: string, doc: ChatDoc) {
   window.addEventListener("beforeunload", warn);
   document.addEventListener("visibilitychange", hide);
   function dispose() {
-    if (refs || writing || dirty) return;
+    if (refs || writing || dirty || get().replacing) return;
     clearTimeout(timer);
     get().ydoc.off("update", changed);
     get().ydoc.destroy();
@@ -158,6 +175,18 @@ export function documentStore(url: string, doc: ChatDoc) {
     });
     return writing;
   }
+  // Replacing the entire Y.Doc must pause editing in every pane and keep
+  // the store alive if DockKit unmounts the last one during the request.
+  async function replacing<T>(action: () => Promise<T>) {
+    if (get().replacing) throw new Error("文档正在更新，请稍后再试");
+    set({ ...get(), replacing: true });
+    try {
+      return await action();
+    } finally {
+      set({ ...get(), replacing: false });
+      dispose();
+    }
+  }
   function replace(next: ChatDoc) {
     const ydoc = decodeDoc(next.data);
     const previous = get().ydoc;
@@ -170,6 +199,7 @@ export function documentStore(url: string, doc: ChatDoc) {
       revision: next.revision,
       updatedAt: next.updatedAt,
       saving: false,
+      replacing: true,
     });
     previous.destroy();
   }
@@ -184,24 +214,33 @@ export function documentStore(url: string, doc: ChatDoc) {
       void flush();
       dispose();
     },
-    async restore(version: ChatDoc) {
-      await flush();
-      if (dirty) throw new Error("请先保存当前修改");
-      const { revision } = get();
-      const { title, data } = version;
-      const saved = await request<ChatDoc>(url, {
-        method: "PUT",
-        body: JSON.stringify({ title, data, revision }),
+    restore(version: ChatDoc) {
+      return replacing(async () => {
+        await flush();
+        if (dirty) throw new Error("请先保存当前修改");
+        const { revision } = get();
+        const { title, data } = version;
+        const saved = await request<ChatDoc>(url, {
+          method: "PUT",
+          body: JSON.stringify({ title, data, revision }),
+        });
+        replace(saved);
       });
-      replace(saved);
     },
-    async saveCopy() {
-      const copy = await request<ChatDoc>(url.slice(0, url.lastIndexOf("/")), {
-        method: "POST",
-        body: JSON.stringify(snapshot(get().ydoc)),
+    saveCopy() {
+      return replacing(async () => {
+        // A failed read must not leave behind a duplicate on retry.
+        const latest = await request<ChatDoc>(url);
+        const copy = await request<ChatDoc>(
+          url.slice(0, url.lastIndexOf("/")),
+          {
+            method: "POST",
+            body: JSON.stringify(snapshot(get().ydoc)),
+          },
+        );
+        replace(latest);
+        return copy;
       });
-      replace(await request<ChatDoc>(url));
-      return copy;
     },
   };
 }

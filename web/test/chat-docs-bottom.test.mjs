@@ -16,6 +16,7 @@ import BottomBar from "../src/chatDocs/BottomBar.tsx";
 import {
   resolveSuggestion,
   startSuggesting,
+  suggestChange,
 } from "../src/chatDocs/reviewSuggestions.ts";
 
 initSync({
@@ -250,6 +251,7 @@ test("空文档可起草，无选区改全文，拒绝不改动原稿", async (t
   );
   ask();
   await screen.findByText("替换全文");
+  expect(JSON.parse(fetch.mock.calls[0][1].body).text).toBe("");
   click("接受");
   expect(editor.getJSON().content[0].type).toBe("heading");
   const first = editor.getJSON();
@@ -259,6 +261,80 @@ test("空文档可起草，无选区改全文，拒绝不改动原稿", async (t
   expect(JSON.parse(fetch.mock.calls[0][1].body).text).toContain("# 初稿");
   click("拒绝");
   expect(editor.getJSON()).toEqual(first);
+});
+
+test("从建议切回编辑后，全文和含待审修订的选区不能被改写，其余选区仍可修改", async (t) => {
+  const { editor, onError } = setup(t, "<p>这里很美。</p><p>原稿</p>");
+  const stop = startSuggesting(editor);
+  expect(suggestChange(editor, 3, 4, "非常", "多云")).toBe(true);
+  stop();
+  const pending = collectSuggestions(editor.state.doc);
+  expect(pending).toMatchObject([{ inserted: "非常", deleted: "很" }]);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ text: "新稿" })),
+  );
+  for (const range of [1, { from: 2, to: 6 }]) {
+    editor.commands.setTextSelection(range);
+    click("询问 多云");
+    expect(screen.queryByLabelText("描述要进行的更改")).toBeNull();
+    expect(onError).toHaveBeenLastCalledWith(expect.stringContaining("建议"));
+  }
+  const end = editor.state.doc.content.size - 1;
+  editor.commands.setTextSelection({ from: end - 2, to: end });
+  ask();
+  await screen.findByText("仅替换选中文字");
+  click("接受");
+  expect(editor.state.doc.lastChild.textContent).toBe("新稿");
+  expect(collectSuggestions(editor.state.doc)).toEqual(pending);
+});
+
+test("空 Markdown 结果不能清空原稿", async (t) => {
+  const { editor, onError } = setup(t, "<p>原稿</p>");
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ text: "<br>" })),
+  );
+  ask();
+  await waitFor(() =>
+    expect(onError).toHaveBeenCalledWith(expect.stringContaining("空")),
+  );
+  expect(screen.queryByRole("button", { name: "接受" })).toBeNull();
+  expect(editor.getText()).toBe("原稿");
+});
+
+test("表格即使尚未填入文字也属于改写内容", async (t) => {
+  const { editor } = setup(t);
+  click("插入表格");
+  editor.commands.setTextSelection(4);
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ text: "新稿" })),
+  );
+  ask();
+  await screen.findByText("替换全文");
+  expect(JSON.parse(fetch.mock.calls[0][1].body).text).toContain("|");
+});
+
+test("改写时保留同行内换行，禁止把夹有图片的选区当作纯文字覆盖", async (t) => {
+  const { editor, onError } = setup(t, "<p>前甲<br>乙后</p>");
+  editor.commands.setTextSelection({ from: 2, to: 5 });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ text: "壹\n贰" })),
+  );
+  ask();
+  await screen.findByText("仅替换选中文字");
+  expect(JSON.parse(fetch.mock.calls[0][1].body).selection).toBe("甲\n乙");
+  click("接受");
+  expect(editor.getHTML()).toContain("前壹<br>贰后");
+  editor.commands.setContent(
+    '<p>甲</p><img src="https://example.com/image.png"><p>乙</p>',
+  );
+  editor.commands.selectAll();
+  click("询问 多云");
+  expect(screen.queryByLabelText("描述要进行的更改")).toBeNull();
+  expect(onError).toHaveBeenLastCalledWith(expect.stringContaining("图片"));
 });
 
 test("预览后编辑正文禁止覆盖，切到查看模式终止生成", async (t) => {

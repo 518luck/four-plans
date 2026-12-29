@@ -62,7 +62,8 @@ export async function askChatDoc(
   );
   const provider = await requireLlmProvider(db, session);
   const limits = chatModelLimits(provider, session.model, 8192);
-  if (chatTextTokens(system, user) > limits.inputTokens)
+  const inputTokens = chatTextTokens(system, user);
+  if (inputTokens > limits.inputTokens)
     throw new HttpError(413, "内容超出当前模型的输入上限，请缩小修改范围");
   return requestChatText(db, provider, session.model, {
     sessionId: session.id,
@@ -71,7 +72,10 @@ export async function askChatDoc(
     privateInputs: Object.values(edit),
     signal: request.signal,
     maxTokens: limits.replyTokens,
-    maxOutputTokens: limits.maxOutputTokens,
+    maxOutputTokens: Math.min(
+      limits.maxOutputTokens,
+      limits.contextWindow ? limits.contextWindow - inputTokens : Infinity,
+    ),
     timeoutMs: chatTimeout,
     requireComplete: true,
     onUsage: () => {},

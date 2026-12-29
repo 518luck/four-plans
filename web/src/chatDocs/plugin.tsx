@@ -127,7 +127,20 @@ function Library({
       signal: controller.signal,
     }).then(
       (rows) => {
-        if (!controller.signal.aborted) docIndex.set(rows);
+        if (controller.signal.aborted) return;
+        // A list read can finish after a rename, autosave or creation in another pane.
+        const merged = new Map(
+          docIndex.getSnapshot().map((doc) => [doc.id, doc]),
+        );
+        for (const row of rows) {
+          const local = merged.get(row.id);
+          if (!local || local.revision < row.revision) merged.set(row.id, row);
+        }
+        docIndex.set(
+          [...merged.values()].sort((a, b) =>
+            b.updatedAt.localeCompare(a.updatedAt),
+          ),
+        );
       },
       (e) => {
         if (!controller.signal.aborted)

@@ -256,6 +256,40 @@ test("询问按会话模型生成正文、修改全文或选区，截断不返�
   assert.deepEqual((await json(f, "GET", session)).messages, []);
 });
 
+test("长文改写的输出不超过模型剩余窗口，超出输入预算时不请求模型", async (t) => {
+  const limits = [];
+  const f = await fixture(t, {
+    outboundService: async (request) => {
+      const body = await request.json();
+      limits.push(body.max_tokens);
+      return completion("摘要", body);
+    },
+  });
+  await f.setup();
+  await addSession(f);
+  const contextWindow = 96_000;
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    ...provider,
+    models: [{ id: "doc-model", contextWindow, maxOutputTokens: 24_000 }],
+  });
+  const { id } = await json(f, "POST", docs, blank, 201);
+  const ask = docs + "/" + id + "/ask";
+  const text = "稿".repeat(76_000);
+  await json(f, "POST", ask, { ...edit, text });
+  assert.ok(
+    limits[0] > 0 && limits[0] < contextWindow - text.length,
+    `输入 ${text.length} 字时申请了 ${limits[0]} 个输出 token`,
+  );
+  await json(
+    f,
+    "POST",
+    ask,
+    { ...edit, text: "稿".repeat(contextWindow) },
+    413,
+  );
+  assert.equal(limits.length, 1);
+});
+
 test("文档询问失败只记录一次上游原因，日志不回显指令、正文和密钥", async (t) => {
   const errors = [];
   const request = { ...edit, text: "保密的演讲稿正文" };

@@ -118,7 +118,8 @@ export default function Review({
   const [version, setVersion] = useState(0);
   const [search, setSearch] = useState<string | null>(null);
   const [filter, setFilter] = useState("all");
-  const [mention, setMention] = useState<Comment | null>(null);
+  const [mentions, setMentions] = useState<Comment[]>([]);
+  const mention = mentions[0];
   const [error, setError] = useState("");
   const trigger = useRef<HTMLButtonElement>(null);
   const viewing = mode === "viewing";
@@ -140,7 +141,7 @@ export default function Review({
           mentionedAgents(c.body).includes(agent.id) ||
           c.body.startsWith("@" + agent.name + " ")
         )
-          setMention(c);
+          setMentions((pending) => [...pending, c]);
       }),
     [store, agent],
   );
@@ -208,6 +209,14 @@ export default function Review({
     const controller = new AbortController();
     async function reply(editor: Editor, comment: Comment) {
       const id = comment.thread_id;
+      const current = () =>
+        store
+          .get(id)
+          ?.comments.some(
+            (c) =>
+              c.id === comment.id && !c.deleted_at && c.body === comment.body,
+          );
+      if (!current()) return;
       const range = threadRange(editor, id);
       if (!range && store.get(id)?.anchor?.start)
         throw new Error("评论原文已删除，请重新选择。");
@@ -217,13 +226,16 @@ export default function Review({
       if (!instruction) throw new Error("请在提及助手后说明要做的修改。");
       const context = askRange(editor, range?.from ?? 0, range?.to ?? 0);
       const result = await askDoc(url, context, instruction, controller.signal);
-      if (
-        !controller.signal.aborted &&
-        store
-          .get(id)
-          ?.comments.some((c) => c.id === comment.id && !c.deleted_at)
-      )
-        appendReply(store, id, result, agent);
+      if (controller.signal.aborted || !current()) return;
+      if (range) {
+        const moved = threadRange(editor, id);
+        if (
+          !moved ||
+          askRange(editor, moved.from, moved.to).selection !== context.selection
+        )
+          throw new Error("评论原文已删除或改动，请重新提及助手。");
+      }
+      appendReply(store, id, result, agent);
     }
     setError("");
     reply(editor, mention)
@@ -232,7 +244,8 @@ export default function Review({
           setError(e instanceof Error ? e.message : "未能生成修改，请重试。");
       })
       .finally(() => {
-        if (!controller.signal.aborted) setMention(null);
+        if (!controller.signal.aborted)
+          setMentions((pending) => pending.slice(1));
       });
     return () => controller.abort();
   }, [editor, mention, agent, url, store]);

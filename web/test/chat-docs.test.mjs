@@ -1,7 +1,13 @@
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { createElement, StrictMode } from "react";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import { expect, test, vi } from "vitest";
 import { initSync } from "@open-agent-artifacts/markdown";
 import { getOadSchema } from "@open-agent-artifacts/editor/schema";
@@ -16,6 +22,7 @@ import {
 import { markdownContent, toMarkdown } from "../src/chatDocs/markdown";
 import { exportContent, exportFile } from "../src/chatDocs/Share";
 import Document from "../src/chatDocs/Document";
+import { docsPlugin } from "../src/chatDocs/plugin";
 import { createDock } from "../src/chatDock/dock";
 
 initSync({
@@ -55,6 +62,44 @@ test("DockKit 的加号复用当前会话的文档目录，切到文档后布局
     createDock("session").store.getSnapshot().bySession.session.layout;
   expect(restored.tabs[tab]).toMatchObject({ kind: "doc", contentId: id });
   localStorage.clear();
+});
+
+test("迟到的目录不能覆盖本地标题或丢掉新文档，仍会显示其他窗口的新版", async () => {
+  const dock = createDock("library");
+  const other = { ...blank, id: "c".repeat(24), title: "旧标题" };
+  const pending = Promise.withResolvers();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(() => pending.promise),
+  );
+  let Tab;
+  docsPlugin.apply({
+    slots: {
+      register({ name }, component) {
+        if (name === "chat.tab") Tab = component;
+      },
+    },
+  });
+  dock.rememberDoc(other);
+  const view = render(
+    createElement(Tab, {
+      tab: { kind: "docs" },
+      overview: { dock },
+      files: {},
+      sessionId: "a".repeat(24),
+    }),
+  );
+  act(() => {
+    dock.rememberDoc({ ...blank, title: "正在编辑" });
+    dock.rememberDoc({ ...blank, id: "d".repeat(24), title: "刚创建" });
+  });
+  pending.resolve(
+    Response.json([blank, { ...other, revision: 2, title: "其他窗口改名" }]),
+  );
+  await screen.findByText("其他窗口改名");
+  expect(screen.queryByText("正在编辑")).not.toBeNull();
+  expect(screen.queryByText("刚创建")).not.toBeNull();
+  view.unmount();
 });
 
 test("从助手回复创建后在真实编辑器显示正文和标题，保留格式，回车跳到正文", async () => {
@@ -123,6 +168,84 @@ test("分页、正文和评论随 Yjs 快照重开，导出的文字不含评论
   doc.destroy();
 });
 
+test("从回复提取纯文本标题，空标题不能吃掉下一段正文", () => {
+  const doc = fromMessage("# **出发** ###\n\n正文");
+  expect(snapshot(doc).title).toBe("出发");
+  expect(toMarkdown(exportContent(doc))).toContain("正文");
+  doc.destroy();
+  const empty = fromMessage("# \n\n正文");
+  expect(snapshot(empty).title).toBe("");
+  expect(empty.getXmlFragment("default").toString()).toContain("正文");
+  empty.destroy();
+  const linked = fromMessage("# [计划](https://example.com)\n\n正文");
+  expect(toMarkdown(exportContent(linked))).toContain("https://example.com");
+  linked.destroy();
+});
+
+test("长标题在编辑器与快照中遵循同一上限，关闭时能保存且不截断表情", async () => {
+  const writes = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_, options) => {
+      if (options.method === "PUT") {
+        writes.push(JSON.parse(options.body));
+        return Response.json({ ...blank, ...writes[0], revision: 2 });
+      }
+      return Response.json(blank);
+    }),
+  );
+  const props = { url, dock: createDock("title"), assistant: "助手" };
+  const view = render(createElement(Document, props));
+  const title = await screen.findByPlaceholderText("标题");
+  fireEvent.input(title, { target: { value: "字".repeat(199) + "🌞长标题" } });
+  expect(title.value).toBe("字".repeat(199));
+  view.unmount();
+  expect(writes).toHaveLength(1);
+  expect(writes[0].title).toBe(title.value);
+  const saved = decodeDoc(writes[0].data);
+  expect(saved.getText("title").toString()).toBe(title.value);
+  saved.destroy();
+});
+
+test("历史恢复期间同文档的其他分栏只读，关闭再打开仍等待同一次写入", async () => {
+  const gate = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const target = url + "-restore";
+  const old = fromMessage("# 旧标题\n\n原文");
+  const version = { ...blank, ...snapshot(old) };
+  old.destroy();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_, options) => {
+      if (options.method === "PUT") {
+        started.resolve();
+        await gate.promise;
+        return Response.json({ ...version, revision: 3 });
+      }
+      return Response.json({ ...blank, revision: 2 });
+    }),
+  );
+  const left = await acquire(target);
+  const props = { url: target, dock: createDock("restore"), assistant: "助手" };
+  const view = render(createElement(Document, props));
+  const title = await screen.findByPlaceholderText("标题");
+  let restoring;
+  await act(async () => {
+    restoring = left.restore(version);
+    await started.promise;
+  });
+  expect.soft(title.readOnly).toBe(true);
+  view.unmount();
+  left.release();
+  const reopened = await acquire(target);
+  gate.resolve();
+  await restoring;
+  expect(reopened.getSnapshot().ydoc.getText("title").toString()).toBe(
+    "旧标题",
+  );
+  reopened.release();
+});
+
 test("分栏共用写队列，收起后立即重开仍能看到保存中的修改", async () => {
   const gate = Promise.withResolvers();
   const writes = [];
@@ -164,6 +287,7 @@ test("分栏共用写队列，收起后立即重开仍能看到保存中的修�
 
 test("保存冲突保留本地文字，另存为独立副本后加载服务端版本", async () => {
   let copies = 0;
+  let reads = 0;
   const remote = fromMessage("# 新版\n\n服务端正文");
   vi.stubGlobal(
     "fetch",
@@ -179,8 +303,10 @@ test("保存冲突保留本地文字，另存为独立副本后加载服务端�
           id: "c".repeat(24),
         });
       }
+      if (++reads === 2)
+        return Response.json({ error: "读取失败" }, { status: 503 });
       return Response.json(
-        copies ? { ...blank, ...snapshot(remote), revision: 2 } : blank,
+        reads > 1 ? { ...blank, ...snapshot(remote), revision: 2 } : blank,
       );
     }),
   );
@@ -188,7 +314,10 @@ test("保存冲突保留本地文字，另存为独立副本后加载服务端�
   store.getSnapshot().ydoc.getText("title").insert(0, "本地");
   await store.flush();
   expect(store.getSnapshot().conflict).toBe(true);
+  await expect(store.saveCopy()).rejects.toThrow();
+  expect(store.getSnapshot().ydoc.getText("title").toString()).toBe("本地");
   const copy = await store.saveCopy();
+  expect(copies).toBe(1);
   expect(copy.title).toBe("本地");
   expect(store.getSnapshot().ydoc.getText("title").toString()).toBe("新版");
   store.release();

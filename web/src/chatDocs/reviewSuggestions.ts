@@ -209,7 +209,7 @@ function applySuggestDelete(
 }
 
 export function startSuggesting(editor: Editor) {
-  let composing: { from: number; to: number } | undefined;
+  let composing: { from: number; to: number; size: number } | undefined;
   const input = new Plugin({
     key: suggestingKey,
     filterTransaction(tr) {
@@ -226,7 +226,11 @@ export function startSuggesting(editor: Editor) {
         // and leaves that first Pinyin character in the suggestion.
         compositionstart(view) {
           const { selection, doc, tr } = view.state;
-          composing = { from: selection.from, to: selection.to };
+          composing = {
+            from: selection.from,
+            to: selection.to,
+            size: doc.content.size,
+          };
           if (!selection.empty)
             view.dispatch(
               tr.setSelection(TextSelection.create(doc, selection.to)),
@@ -241,10 +245,18 @@ export function startSuggesting(editor: Editor) {
           queueMicrotask(() => {
             if (view.isDestroyed || !suggestingKey.get(view.state)) return;
             if (!event.data) {
-              // Cancel removes the pending phonetic text only.
-              const end = view.state.selection.to;
-              if (end > range.to)
-                applySuggestReplace(view, range.to, end, "", owner, "start");
+              // The caret may already have moved. The original selection
+              // was only collapsed, so the added length is provisional input.
+              const added = view.state.doc.content.size - range.size;
+              if (added > 0)
+                applySuggestReplace(
+                  view,
+                  range.to,
+                  range.to + added,
+                  "",
+                  owner,
+                  "start",
+                );
             } else if (range.from !== range.to) {
               applySuggestReplace(view, range.from, range.to, "", owner);
             }

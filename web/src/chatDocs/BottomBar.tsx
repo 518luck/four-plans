@@ -14,6 +14,7 @@ import {
   type Editor,
   type SlashItem,
 } from "@open-agent-artifacts/editor";
+import type { Node } from "@tiptap/pm/model";
 import {
   ArrowUp,
   AudioLines,
@@ -72,6 +73,8 @@ import {
   applyPreview,
   askDoc,
   extractAskAnchor,
+  isBlankPage,
+  rewriteIssue,
   truncateLabel,
   type AskAnchor,
 } from "./ask";
@@ -97,7 +100,7 @@ function AskBox({
   close,
 }: Props & { anchor: AskAnchor; close: () => void }) {
   const [draft, setDraft] = useState("");
-  const [preview, setPreview] = useState("");
+  const [preview, setPreview] = useState<{ text: string; doc: Node }>();
   const [busy, setBusy] = useState(false);
   const pending = useRef<AbortController | null>(null);
   const suggesting = mode === "suggesting";
@@ -127,14 +130,15 @@ function AskBox({
     try {
       const text = await askDoc(url, anchor, instruction, controller.signal);
       if (controller.signal.aborted || !valid()) return;
+      const doc = editor.schema.nodeFromJSON(markdownContent(text));
+      if (isBlankPage(doc)) return onError("模型返回了空白内容，请重新生成。");
       if (suggesting) {
         // OA's revision marks track inline text. Preview precisely the text
         // that will be proposed, without block formatting.
-        const doc = editor.schema.nodeFromJSON(markdownContent(text));
         const proposal = doc.textBetween(0, doc.content.size, " ", " ").trim();
         if (!proposal) return onError("建议模式仅支持文字修改。");
-        setPreview(proposal);
-      } else setPreview(text);
+        setPreview({ text: proposal, doc });
+      } else setPreview({ text, doc });
     } catch (error) {
       if (!controller.signal.aborted)
         onError(
@@ -147,11 +151,13 @@ function AskBox({
   }
 
   function accept() {
-    if (!valid()) return;
+    if (!preview || !valid()) return;
     if (suggesting) {
-      if (!suggestChange(editor, anchor.from, anchor.to, preview, assistant))
+      if (
+        !suggestChange(editor, anchor.from, anchor.to, preview.text, assistant)
+      )
         return onError("请先处理选中文字中的已有建议，或重新选择正文。");
-    } else applyPreview(editor, anchor, preview);
+    } else applyPreview(editor, anchor, preview.doc);
     close();
   }
 
@@ -179,7 +185,7 @@ function AskBox({
             aria-label="修改预览"
             tabIndex={0}
           >
-            {suggesting ? preview : <ChatMarkdown text={preview} />}
+            {suggesting ? preview.text : <ChatMarkdown text={preview.text} />}
           </div>
           <div className="doc-ask-choices">
             <span>
@@ -365,6 +371,8 @@ function Toolbar(props: Props) {
   const toggle = useCallback(() => {
     if (anchor) return close();
     const next = extractAskAnchor(editor);
+    const issue = rewriteIssue(next);
+    if (issue) return onError(issue);
     if (
       mode === "suggesting" &&
       (!next.selection.trim() || !canSuggestChange(editor, next.from, next.to))

@@ -64,11 +64,30 @@ async function imageData(src: string) {
   });
 }
 
-async function embedMarkdown(node: JSONContent) {
-  if (node.type === "image" && node.attrs && uploaded.test(node.attrs.src)) {
+async function prepareBlocks(node: JSONContent, format: "md" | "docx") {
+  if (
+    format === "md" &&
+    node.type === "image" &&
+    node.attrs &&
+    uploaded.test(node.attrs.src)
+  ) {
     node.attrs.src = await imageData(node.attrs.src);
   }
-  if (node.content) await Promise.all(node.content.map(embedMarkdown));
+  // OAA serializes empty paragraphs as literal <br> blocks. Word expects spaces.
+  if (format === "docx" && node.type === "paragraph" && !node.content?.length)
+    node.content = [{ type: "text", text: "\u00a0" }];
+  if (!node.content) return;
+  // The Markdown writer keeps alt text but drops the editor's separate caption.
+  node.content = node.content.flatMap((child) => {
+    const caption = child.type === "image" && child.attrs?.caption;
+    return caption
+      ? [
+          child,
+          { type: "paragraph", content: [{ type: "text", text: caption }] },
+        ]
+      : [child];
+  });
+  await Promise.all(node.content.map((child) => prepareBlocks(child, format)));
 }
 
 export async function exportFile(
@@ -77,15 +96,23 @@ export async function exportFile(
 ) {
   const name = doc.getText("title").toString() || "未命名";
   const body = exportContent(doc);
+  if (ext === "md" || ext === "docx") await prepareBlocks(body, ext);
   if (ext === "docx") {
-    const { default: markdownDocx, Packer } = await import("markdown-docx");
-    // OAA serializes empty paragraphs as literal <br> blocks. Word expects spaces.
-    for (const node of body.content ?? []) {
-      if (node.type === "paragraph" && !node.content?.length)
-        node.content = [{ type: "text", text: "\u00a0" }];
-    }
+    const {
+      default: markdownDocx,
+      MarkdownDocx,
+      Packer,
+    } = await import("markdown-docx");
+    const load = MarkdownDocx.defaultOptions.imageAdapter!;
     const word = await markdownDocx(toMarkdown(body), {
       theme: { imageDefaultSize: "auto" },
+      async imageAdapter(token) {
+        const image = await load(token);
+        // The default fallback puts the raw image URL in the Word document.
+        if (!image && uploaded.test(token.href))
+          throw new Error("无法加载文档图片");
+        return image;
+      },
     });
     return new File([await Packer.toBlob(word)], name + ".docx", {
       type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
@@ -94,9 +121,13 @@ export async function exportFile(
   let text: string;
   if (ext === "txt") {
     const node = getOadSchema().nodeFromJSON(body);
-    text = node.textBetween(0, node.content.size, "\n");
+    text = node.textBetween(0, node.content.size, "\n", ({ type, attrs }) => {
+      if (type.name === "hardBreak") return "\n";
+      if (type.name === "horizontalRule") return "---";
+      if (type.name === "image") return attrs.caption || attrs.alt || "";
+      return attrs.latex || attrs.url || "";
+    });
   } else if (ext === "md") {
-    await embedMarkdown(body);
     text = toMarkdown(body);
   } else {
     const template = document.createElement("template");
@@ -160,7 +191,8 @@ export default function Share({
   }
   async function copy() {
     try {
-      await navigator.clipboard.writeText(toMarkdown(exportContent(ydoc)));
+      const file = await exportFile(ydoc, "md");
+      await navigator.clipboard.writeText(await file.text());
       notify("已复制为 Markdown");
     } catch {
       notify("无法写入剪贴板，请下载文档");
@@ -170,7 +202,7 @@ export default function Share({
     try {
       const data = { files: [await exportFile(ydoc, "md")] };
       if (navigator.canShare?.(data)) await navigator.share(data);
-      else await navigator.share({ text: toMarkdown(exportContent(ydoc)) });
+      else await navigator.share({ text: await data.files[0].text() });
     } catch (e) {
       if (!(e instanceof DOMException && e.name === "AbortError"))
         notify("分享失败，请下载文档后分享");

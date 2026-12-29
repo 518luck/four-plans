@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   OadEditor,
   OadTitle,
+  applyTitle,
   focusStart,
   setLocale,
   setEditorStrings,
@@ -13,7 +14,11 @@ import {
 import "@open-agent-artifacts/editor/style.css";
 import { Check, ChevronDown, Files, History, Plus, X } from "lucide-react";
 import type * as Y from "yjs";
-import type { ChatDoc, ChatDocVersion } from "../../../shared/chatDocs";
+import {
+  CHAT_DOC_MAX_TITLE,
+  type ChatDoc,
+  type ChatDocVersion,
+} from "../../../shared/chatDocs";
 import { fileKind } from "../../../shared/chatAttachments.mts";
 import { Button } from "@/components/ui/button";
 import {
@@ -96,7 +101,8 @@ function Workspace({
   const live = useSyncExternalStore(store.subscribe, store.getSnapshot);
   const [preview, show] = useState<{ version: ChatDoc; ydoc: Y.Doc }>();
   const [message, notify] = useState("");
-  const [busy, lock] = useState(false);
+  const [pending, lock] = useState(false);
+  const busy = pending || live.replacing;
   const { rememberDoc } = dock;
   useEffect(() => {
     const { ydoc, revision, id, updatedAt } = live;
@@ -452,6 +458,14 @@ function Page({
             ydoc={ydoc}
             readOnly={mode !== "editing"}
             placeholder="标题"
+            onChange={(text) => {
+              if (text.length <= CHAT_DOC_MAX_TITLE) return;
+              const clipped = text
+                .slice(0, CHAT_DOC_MAX_TITLE)
+                .replace(/[\uD800-\uDBFF]$/, "");
+              applyTitle(ydoc.getText("title"), clipped);
+              notify(`标题最多 ${CHAT_DOC_MAX_TITLE} 字，超出部分已截去`);
+            }}
             onEnter={() => {
               if (editor) focusStart(editor);
             }}
