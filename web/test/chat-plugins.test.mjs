@@ -157,7 +157,11 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
       toolbar.querySelectorAll('button[aria-label="会话摘要"]').length,
       1,
     );
-    assert.equal(toolbar.querySelectorAll("button").length, 1);
+    assert.equal(
+      toolbar.querySelectorAll('button[aria-label="会话文档"]').length,
+      1,
+    );
+    assert.equal(toolbar.querySelectorAll("button").length, 2);
     assert.equal(main.querySelector("aside").dataset.label, label);
   }
   await show(undefined, "新聊天");
@@ -442,12 +446,14 @@ test("文件插件和另一个插槽共享资源，保存发布新值，最后�
   const url = "/api/chat/artifacts/abc/" + encodeURIComponent("表格.xlsx");
   const address = artifactAddress(url);
   const requests = [];
-  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async (path, init) => {
-    requests.push({ path, ...init });
-    return init.method === "PUT"
-      ? new Response(null, { status: 204 })
-      : new Response("A");
-  });
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async (path, init) => {
+      requests.push({ path, ...init });
+      return init.method === "PUT"
+        ? new Response(null, { status: 204 })
+        : new Response("A");
+    });
   await host.ctx.plugin(dockPlugin);
   const files = host.ctx.plugin(filePlugin);
   await files;
@@ -513,9 +519,7 @@ test("文件插件和另一个插槽共享资源，保存发布新值，最后�
   assert.equal(requests[1].method, "PUT");
   assert.equal(toolbar.textContent, "B");
   assert.equal(main.textContent, "B");
-  fetch.mockImplementation(
-    async () => new Response(null, { status: 500 }),
-  );
+  fetch.mockImplementation(async () => new Response(null, { status: 500 }));
   await assert.rejects(save(address, new TextEncoder().encode("C").buffer));
   assert.equal(main.textContent, "B");
   assert.equal(toolbar.textContent, "B");
@@ -540,7 +544,9 @@ test("文件资源拒绝无效路径，保留鉴权错误，取消读取后丢�
   await host.ctx.plugin(filePlugin);
   const { resources } = host.ctx;
   const late = Promise.withResolvers();
-  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => late.promise);
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockImplementation(async () => late.promise);
   const bad = resources.source(
     "dsh-resource://chat-artifact/abc/%2Fsecret.pdf",
   );

@@ -1,0 +1,178 @@
+.doc-workspace,
+.chat-doc {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  width: 100%;
+  background: var(--doc-bg);
+  color: var(--doc-fg);
+}
+.doc-workspace {
+  --doc-bg: #fff;
+  --doc-fg: #252525;
+  --doc-panel: #f5f5f5;
+  --doc-hover: #eaeaea;
+  --doc-muted: #747474;
+  --doc-border: #dedede;
+  --doc-blue: #1670bf;
+  --doc-placeholder: #999;
+  container-type: inline-size;
+}
+[data-theme="dark"] .doc-workspace {
+  --doc-bg: #0b0b0b;
+  --doc-fg: #ededed;
+  --doc-panel: #303030;
+  --doc-hover: #3d3d3d;
+  --doc-muted: #a1a1a1;
+  --doc-border: #393939;
+  --doc-blue: #69acf0;
+  --doc-placeholder: #707070;
+}
+.doc-notice {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: var(--doc-panel);
+  color: var(--doc-fg);
+  font-size: 13px;
+}
+.doc-notice[role="alert"] {
+  color: var(--destructive);
+}
+.doc-notice button {
+  cursor: pointer;
+}
+.chat-doc {
+  position: relative;
+  --oad-bg: var(--doc-bg);
+  --oad-fg: var(--doc-fg);
+  --oad-fg-3: var(--doc-placeholder);
+  --oad-accent: var(--doc-blue);
+  --oad-line: var(--doc-border);
+}
+.chat-doc-header {
+  flex: none;
+  height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 12px;
+  gap: 2px;
+  font-size: 14px;
+}
+.chat-doc-header .doc-action {
+  display: inline-flex;
+  gap: 6px;
+  height: 29px;
+  border-radius: 7px;
+  padding: 0 6px;
+  align-items: center;
+  justify-content: center;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.chat-doc-header .doc-action:first-child {
+  min-width: 42px;
+  max-width: 32%;
+}
+.chat-doc-header .doc-action:is(:hover, [data-popup-open]) {
+  background: var(--doc-hover);
+}
+.chat-doc-header .doc-action svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.8;
+  flex: none;
+}
+.chat-doc-header .doc-action .doc-chevron {
+  width: 14px;
+  color: var(--doc-muted);
+}
+.doc-save {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 12px;
+  color: var(--doc-muted);
+  margin-inline-end: 8px;
+  white-space: nowrap;
+  overflow: hidden;
+}
+.doc-divider {
+  height: 16px;
+  border-left: 1px solid var(--doc-border);
+  margin: 0 6px;
+}
+.chat-doc-body {
+  flex: 1;
+  overflow: auto;
+  min-width: 0;
+  overscroll-behavior: contain;
+  scroll-padding-block: 32px 96px;
+}
+.doc-paper {
+  display: flex;
+  flex-direction: column;
+  box-sizing: content-box;
+  margin-inline: auto;
+  max-width: 760px;
+  padding: clamp(32px, 8.5cqw, 80px) clamp(32px, 6.8cqw, 64px) 96px;
+  min-height: calc(100% - 180px);
+}
+.doc-paper .oad-title {
+  font:
+    400 32px/1.25 "Songti SC",
+    "STSong",
+    "Noto Serif CJK SC",
+    Georgia,
+    serif;
+  letter-spacing: 0;
+  margin-bottom: 6px;
+}
+.doc-paper .oad-title::placeholder,
+.doc-paper .oad-prose .oad-is-editor-empty::before {
+  color: var(--doc-placeholder);
+  opacity: 1;
+}
+.doc-paper .oad-editor {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+.doc-paper .oad-editor-tail {
+  flex: 1;
+  min-height: 100px;
+}
+.doc-paper .oad-prose {
+  font-size: 16px;
+  line-height: 1.72;
+}
+.chat-doc[data-mode="viewing"] .oad-editor-tail {
+  cursor: default;
+}
+@container (max-width:440px) {
+  .doc-save {
+    visibility: hidden;
+    margin: 0;
+  }
+  .chat-doc-header {
+    padding: 0 6px;
+  }
+  .doc-paper .oad-title {
+    font-size: 28px;
+  }
+  .chat-doc-header .doc-action:first-child {
+    flex-shrink: 1;
+  }
+}
+.doc-paper[data-font="serif"] .oad-prose {
+  font-family: var(--oad-serif);
+}
+.doc-paper[data-font="mono"] .oad-prose {
+  font-family: var(--oad-mono);
+}

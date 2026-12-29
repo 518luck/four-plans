@@ -2,13 +2,14 @@ import { overviewRun } from "../../../shared/chatOverview";
 import { upstreamError } from "../upstream";
 import { errorFields, logger } from "../../../shared/logger";
 import { Hono } from "hono";
+import { chatDocRoutes } from "./chatDocs";
 import { type ApiEnv } from "../http";
 import {
   artifactHistory,
   downloadArtifact,
   updateArtifact,
 } from "../chatArtifacts";
-import { readAttachment, readImage } from "../chatAttachments";
+import { imageResponse, readAttachment, readImage } from "../chatAttachments";
 import { beijingDate } from "../../../shared/planDates.mjs";
 import { input } from "../auth";
 import { mascotSessionId } from "../mascotConversation";
@@ -20,6 +21,7 @@ import {
 } from "../aiChat";
 
 export const chatRoutes = new Hono<ApiEnv>();
+chatRoutes.route("/", chatDocRoutes);
 
 // The authenticated workspace has one owner (users.id = 1). Route all browsers
 // to the same coordinator, including deletes so they cannot race a late save.
@@ -80,14 +82,7 @@ chatRoutes.on(
     const sessionId =
       id === "mascot" ? await mascotSessionId(beijingDate(now)) : id;
     if (!page) return c.json(await readAttachment(db, sessionId, path));
-    const image = await readImage(db, sessionId, path, Number(page));
-    return new Response(Uint8Array.fromBase64(image.data), {
-      headers: {
-        "Content-Type": image.mimeType,
-        "Cache-Control": "private, no-store",
-        "X-Content-Type-Options": "nosniff",
-      },
-    });
+    return imageResponse(await readImage(db, sessionId, path, Number(page)));
   },
 );
 

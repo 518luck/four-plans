@@ -1,0 +1,177 @@
+.doc-review {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.4;
+  white-space: normal;
+}
+.doc-review > button,
+.doc-review-head button,
+.doc-revision > button:not(:first-child) {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+.doc-review > button:is(:hover, [data-popup-open]),
+.doc-review-head button:is(:hover, [data-popup-open]),
+.doc-revision > button:hover {
+  background: var(--doc-hover);
+}
+.doc-review > button svg,
+.doc-review-head svg,
+.doc-revision svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 1.8;
+}
+.doc-review .doc-review-toggle {
+  position: relative;
+}
+.doc-review .doc-review-toggle[aria-expanded="true"],
+.doc-review-head button[aria-pressed="true"] {
+  color: var(--doc-blue);
+  background: color-mix(in srgb, var(--doc-blue) 12%, var(--doc-bg));
+}
+.doc-review-toggle span {
+  position: absolute;
+  top: -3px;
+  right: -3px;
+  min-width: 14px;
+  padding-inline: 3px;
+  border-radius: 8px;
+  font: 10px/14px system-ui;
+  color: var(--doc-bg);
+  background: var(--doc-blue);
+}
+.doc-review .doc-review-more {
+  width: 17px;
+}
+.doc-review .doc-review-more svg {
+  width: 10px;
+  height: 10px;
+  color: var(--doc-muted);
+  stroke-width: 2.5;
+}
+
+.doc-review-panel {
+  position: absolute;
+  z-index: 5;
+  top: 53px;
+  right: 16px;
+  width: min(308px, calc(100% - 32px));
+  max-height: calc(100% - 72px);
+  display: flex;
+  flex-direction: column;
+  color: var(--doc-fg);
+  background: var(--doc-panel);
+  border: 1px solid var(--doc-border);
+  border-radius: 10px;
+  box-shadow: 0 5px 14px #0003;
+  overflow: hidden;
+  font-size: 13px;
+  text-align: left;
+}
+.doc-review-head {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
+  height: 44px;
+  border-bottom: 1px solid var(--doc-border);
+  padding-inline: 15px 7px;
+}
+.doc-review-head :is(strong, input) {
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  outline: none;
+}
+.doc-review-head strong {
+  font-weight: 500;
+}
+.doc-review-panel > :is([role="alert"], [role="status"]) {
+  padding: 8px 15px;
+  overflow-wrap: anywhere;
+  color: var(--doc-muted);
+}
+.doc-review-panel .oad-comments {
+  /* Keep OAA's mobile sidebar inside the document's review popover. */
+  position: static;
+  box-shadow: none;
+  width: 100%;
+  flex: 0 1 auto;
+  background: transparent;
+  border: none;
+  animation: none;
+}
+.doc-review-panel .oad-comments-head {
+  justify-content: center;
+}
+.doc-review-panel .oad-comments-head > button,
+.doc-review-panel .oad-comments:not(:has(.oad-seg-count)) .oad-comments-head,
+.doc-review-panel .oad-thread-new ~ .oad-comments-empty {
+  display: none;
+}
+.doc-review-panel .oad-comments-list:has(.oad-comments-empty:only-child) {
+  padding: 0;
+}
+.doc-review-panel .oad-comments-empty {
+  color: var(--doc-muted);
+  padding: 0;
+  line-height: 64px;
+}
+.doc-review-panel .oad-comment-actions {
+  display: inline-flex;
+}
+.doc-review-panel .oad-thread-resolve {
+  opacity: 1;
+}
+.doc-review-panel .oad-comment-body {
+  overflow-wrap: anywhere;
+}
+
+.doc-revisions {
+  overflow-y: auto;
+}
+.doc-revision {
+  display: flex;
+  align-items: flex-start;
+  padding: 8px;
+  border-bottom: 1px solid var(--doc-border);
+}
+.doc-revision[data-active="true"] {
+  background: var(--doc-hover);
+}
+.doc-revision > button:first-child {
+  flex: 1;
+  text-align: left;
+  cursor: pointer;
+  padding: 5px 8px;
+  border-radius: 6px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.doc-revision span {
+  display: block;
+  color: var(--doc-muted);
+  margin-bottom: 4px;
+}
+.doc-revision ins {
+  color: var(--oad-suggest-ins);
+}
+.doc-revision del {
+  color: var(--oad-suggest-del);
+}
+/* Show the committed text in reading mode. */
+.chat-doc[data-mode="viewing"] .oad-prose .oad-suggest-ins {
+  display: none;
+}
+.chat-doc[data-mode="viewing"] .oad-prose .oad-suggest-del {
+  text-decoration: none;
+  color: inherit;
+  cursor: text;
+  background: transparent;
+}

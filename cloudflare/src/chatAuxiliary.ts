@@ -29,6 +29,7 @@ export async function requestChatText(
     user: string;
     system: string;
     compaction?: boolean;
+    requireComplete?: boolean;
     timeoutMs: number;
     maxTokens: number;
     maxOutputTokens: number;
@@ -69,7 +70,7 @@ export async function requestChatText(
     if (streams.overflow(undefined, code === CONTEXT_WINDOW_EXCEEDED_CODE))
       throw new HttpError(
         413,
-        "摘要请求超出输入上限",
+        options.compaction ? "摘要请求超出输入上限" : "模型请求超出输入上限",
         "invalid",
         streams.diagnostics("context_overflow", cause),
       );
@@ -191,6 +192,13 @@ export async function requestChatText(
           )
         );
       }
+      if (options.requireComplete && chunk.reason.kind !== "stop")
+        throw new HttpError(
+          400,
+          "模型未完整返回内容，请缩小修改范围后重试",
+          "ai_failed",
+          streams.diagnostics("incomplete_reply"),
+        );
       if (answer.trim()) return answer.trim();
     }
     if (options.signal?.aborted)

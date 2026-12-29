@@ -148,6 +148,16 @@ export async function readImage(
   return image;
 }
 
+export function imageResponse(image: StoredImage) {
+  return new Response(Uint8Array.fromBase64(image.data), {
+    headers: {
+      "Content-Type": image.mimeType,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 export const attachmentColumns = `(SELECT json_group_array(json_object(
   'path',file.path,'name',file.name,'lines',file.lines,'size',file.size,'pages',file.pages))
   FROM ai_chat_attachments AS file WHERE file.message_id=message.id) AS attachments_json`;

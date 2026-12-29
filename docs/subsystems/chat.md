@@ -177,13 +177,25 @@
 
 ### DockKit 与会话摘要
 
-普通聊天通过 [DockKit 面板](../../web/src/chatDock/Panel.tsx) 和[会话布局](../../web/src/chatDock/dock.ts)直接使用官方 0.3.0-rc.4 的 DockLayout、SidebarRight Store、canCloseTab、布局校验和持久化模块。沿用 [DeepSeek 许可](../../web/public/deepseek-trajectory-LICENSE.txt)，随包保留 [Cordis 许可](../../web/public/cordis-LICENSE.txt)。默认 guide 页承载摘要，文件和侧聊各有独立标签。按会话保存停靠、展开、当前标签、分栏和浮窗，支持撤销和重做。窄屏覆盖聊天区域，收起面板保留会话。编辑期间保留编辑器挂载，限制关闭、切换文件，以及从顶部助手、面包屑、角色和供应商入口离开。[聊天页](../../web/src/AiChatPage.tsx)收到主聊或侧聊要求切换计划总览的 `focus` 或 `completed` 时，等保存成功或取消后再跳转。保存失败保留编辑内容。仅更新语录时立即生效。上游桌面外壳要求本地目录、快捷键和指南页，四格计划提供自己的页面内容、样式变量和中文标签。[组件入口](../../web/src/chatDock/primitives.ts)直接导出随包源码，避免无关的桌面终端和高亮器进入聊天包。
+普通聊天通过 [DockKit 面板](../../web/src/chatDock/Panel.tsx) 和[会话布局](../../web/src/chatDock/dock.ts)直接使用官方 0.3.0-rc.4 的 DockLayout、SidebarRight Store、canCloseTab、布局校验和持久化模块。沿用 [DeepSeek 许可](../../web/public/deepseek-trajectory-LICENSE.txt)，随包保留 [Cordis 许可](../../web/public/cordis-LICENSE.txt)。默认 guide 页承载摘要，文档、文件和侧聊各有独立标签。按会话保存停靠、展开、当前标签、分栏和浮窗，支持撤销和重做。窄屏覆盖聊天区域，收起面板保留会话。Office 文件编辑期间保留编辑器挂载，限制关闭、切换文件，以及从顶部助手、面包屑、角色和供应商入口离开。[聊天页](../../web/src/AiChatPage.tsx)收到主聊或侧聊要求切换计划总览的 `focus` 或 `completed` 时，等保存成功或取消后再跳转。保存失败保留编辑内容。仅更新语录时立即生效。上游桌面外壳要求本地目录、快捷键和指南页，四格计划提供自己的页面内容、样式变量和中文标签。[组件入口](../../web/src/chatDock/primitives.ts)直接导出随包源码，避免无关的桌面终端和高亮器进入聊天包。
 
 [摘要插件](../../web/src/chatDock/Summary.tsx)在面板收起时用浮层展示会话插槽。面板展开时，顶栏入口切到已有摘要或收起当前摘要，浮窗已显示摘要时将它置前。文件浮窗仍打开时，DockKit 会保留已收起的摘要标签。浮层标题和固定按钮仅在实际的 Popover 内渲染。浮层固定到右侧和分栏显示共用同一会话的摘要分页与附件原件请求，关闭最后一个摘要或切换会话时取消未完成的请求。首次打开先展示最新页，再串行补齐历史。同一会话重开时复用已完整读取的结果。浏览器标签页恢复可见时，已打开的摘要立即刷新，收起的摘要延至下次打开时刷新，覆盖其他标签页已读的失败任务。新回复、活动或失败任务 ID 变化（含其他标签页同步的中断记录）、手动重试时，从最新页读取到上次缓存的最后一轮，替换重叠页并保留更早的历史。分页用所有轮次 ID 作锚点，包含没有轨迹的旧回复。仅在附件路径变化或原件请求失败后重新查询原件。失败和取消的结果不进入缓存。通过已有 SessionBinding 读取活动状态，用客户端请求 ID 定位和取消任务。打开时按轨迹游标读取 `GET /api/chat/sessions/:id/overview`，每页最多 12 轮。[服务端和实时帧](../../shared/chatOverview.ts)共用投影，只返回任务名、状态、工具进度、来源和已提交的新建记录。文件列表来自同会话 D1 交付表。摘要不调用模型，不加载文件正文或完整思考。来源只记录成功读取的附件、业务查询和可识别的网页工具输出，未记录的外部资料无法反推。沙盒执行成功后记录 webUrl 和实际读取的历史交付文件 ID，排除临时文件。MCP 结构化检索结果同时检查顶层和 `results`、`data` 数组，只提取标题和网址。相同网址去除片段后去重，后续结果或其他轮次提供的标题可替换占位域名，已有标题保留。点定位图标打开对应消息或[轨迹](../../web/src/trajectory/TrajectoryView.tsx)。本页尚未加载其他标签页已读的消息时，摘要中的交付文件和业务变更可定位到对应轨迹。已打开的轨迹中缺少目标轮次时，先重读一次最新页，再按需向前翻页。
 
 [业务变更](../../web/src/chatDock/aggregate.ts)仅收录已应用草案，以及与任务和标签 INSERT 在同一 D1 批次中提交的创建记录。复用同名标签、未确认、取消或失败都不算新建。旧轨迹没有创建记录时不推测成功。多云定时日记独立执行，没有普通会话归属。
 
 [布局测试](../../web/test/chat-dock.test.mjs)覆盖恢复、会话隔离和撤销。[摘要测试](../../web/test/chat-summary.test.mjs)与[看板测试](../../cloudflare/test/board-tools.test.mjs)覆盖来源、版本、已应用草案和同名标签。用隔离浏览器核对桌面与移动主题、固定、刷新、收起、版本与原件只读、切页关页后重开任务。
+
+### 会话文档
+
+[聊天页](../../web/src/AiChatPage.tsx)只在已打开的普通会话里显示文档入口。[文档插件](../../web/src/chatDocs/plugin.tsx)向已有的 `chat.toolbar` 和 `chat.tab` 插槽注册会话目录和文档。DockKit 的加号打开目录，选择文档时用 `replaceTab` 复用该位置。回复下的「创建文档」直接导入 Markdown，首行以单个井号加空格开头时提取一级标题。两种入口共用[文档编辑器](../../web/src/chatDocs/Document.tsx)，原聊天消息、文件预览和 Office 回写各自独立。
+
+- **复用源码**　[Open Agent Artifacts v0.8.0](https://github.com/kadaliao/open-agent-artifacts/tree/v0.8.0/packages/editor)提供 OadEditor、OadTitle、CommentsPanel、斜杠命令及评论锚点。正文由 Tiptap 和 Yjs 驱动，[Markdown 转换](../../web/src/chatDocs/markdown.ts)直接加载同版本的 Rust WASM。[Open Artifacts a89357a](https://github.com/open-artifacts-ai/open-artifacts/tree/a89357a11cabaf4974f0bd67b1f3d45514dc0b8b/apps/dashboard/src/viewer/doc)的 DocBottomBar、DocModeSwitcher 和建议插件适配到本项目的菜单、听写和模型接口。两套上游的[编辑器许可](../../web/public/open-agent-artifacts-LICENSE.txt)和[交互源码许可](../../web/public/open-artifacts-LICENSE.txt)随静态资源分发。
+- **保存和恢复**　[契约](../../shared/chatDocs.ts)与[路由](../../cloudflare/src/routes/chatDocs.ts)以 `/api/chat/sessions/:sessionId/docs` 为前缀。先验证当前账号的普通聊天，再验证文档归属。权威数据在 [0072 的三张表](../../cloudflare/migrations/0072_chat_docs.sql)。列表不带正文，正文为至多 1 MiB 的 Yjs 快照。图片走原有[附件转换](../../web/src/chatFileImport.ts)及[图片响应](../../cloudflare/src/chatAttachments.ts)，单独保存，历史版本共用。删除会话级联清理。没有公开读写链接或跨账号协作。
+- **编辑状态**　[文档存储](../../web/src/chatDocs/store.ts)按文档网址复用打开中的实例。同一文档分栏共用写队列。标题用 Y.Text，首个正文用名为 `default` 的 XmlFragment，其他分页各用独立字段。普通编辑停止 750 毫秒后提交，收起、卸载、切到后台或按保存快捷键会触发写入。PUT 带上一次读取的 revision，成功后 D1 触发器保留最近 20 个旧版本。恢复会写成新版本。保存失败时当前页保留内存草稿，刷新前提醒。遇到 409 可以另存本地内容为副本，再载入服务器新版。
+- **询问和审阅**　[底栏](../../web/src/chatDocs/BottomBar.tsx)调用[选区与预览逻辑](../../web/src/chatDocs/ask.ts)，有选区时只发送选中文字及前后各至多 4,000 个字符，没有选区时发送当前分页。[Worker](../../cloudflare/src/chatDocEdit.ts)使用会话模型和独立编辑指令，拒绝被截断的回复，不追加聊天消息。预览期间正文发生变化需重新选择。[建议模式](../../web/src/chatDocs/reviewSuggestions.ts)跟踪行内文字，向助手提建议需要同段选区。新增表格、图片、段落结构时切回编辑模式。[评论面板](../../web/src/chatDocs/Review.tsx)按分页保存线程，@ 助手只会追加回复。查看模式隐藏待审标记与评论。
+- **导出**　[分享菜单](../../web/src/chatDocs/Share.tsx)用上游 original 合并各分页的已确认正文，省略评论与待审修订。下载 Markdown 或 HTML 时内嵌已上传的文档图片。Word 通过按需加载的 [markdown-docx](../../web/public/markdown-docx-LICENSE.txt) 导出，支持范围取决于 Markdown 能表达的内容和图片能否访问。PDF 走浏览器打印。系统分享取决于浏览器支持。
+
+用 `pnpm --dir web exec vitest run test/chat-docs` 验证[导入、分页、保存冲突](../../web/test/chat-docs.test.mjs)、[选区和撤销](../../web/test/chat-docs-bottom.test.mjs)、[评论和修订](../../web/test/chat-docs-review.test.mjs)。执行 `pnpm --dir cloudflare run pretest` 后用 `pnpm --dir cloudflare exec vitest run test/chat-docs.test.mjs` 验证[迁移、隔离、图片、模型和版本](../../cloudflare/test/chat-docs.test.mjs)。浏览器检查桌面和手机的右栏、空文档、中文输入、评论、改写预览、关闭后重开及导出的文件。
 
 ### Resources
 

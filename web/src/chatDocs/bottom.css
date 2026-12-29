@@ -1,0 +1,137 @@
+.doc-bottom {
+  position: absolute;
+  z-index: 3;
+  inset-inline: 8px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  color: var(--doc-fg);
+  pointer-events: none;
+  container-type: inline-size;
+}
+.doc-tools,
+.doc-ask-box {
+  pointer-events: auto;
+  max-width: 100%;
+  border: 1px solid var(--doc-border);
+  box-shadow:
+    0 3px 12px #0002,
+    0 1px 3px #0001;
+}
+.doc-tools {
+  display: flex;
+  align-items: center;
+  padding: 3px;
+  gap: 2px;
+  border-radius: 12px;
+  background: var(--doc-bg);
+}
+.doc-bottom button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 28px;
+  padding-inline: 7px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  white-space: nowrap;
+}
+.doc-bottom button > svg {
+  flex: none;
+  height: 17px;
+  width: 17px;
+  stroke-width: 1.8;
+}
+.doc-tools button > .doc-tool-chevron {
+  width: 10px;
+  height: 10px;
+  margin-left: -3px;
+  color: var(--doc-muted);
+  stroke-width: 2.5;
+}
+.doc-tools .doc-ask-toggle {
+  min-width: 0;
+  background: var(--doc-panel);
+}
+.doc-ask-toggle span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.doc-bottom button:is(:hover, [data-popup-open]) {
+  background: var(--doc-hover);
+}
+.doc-tools .doc-ask-toggle[aria-expanded="true"],
+.doc-ask-input button[aria-pressed="true"],
+.doc-ask-choices button:last-child {
+  color: var(--doc-blue);
+  background: color-mix(in srgb, var(--doc-blue) 12%, var(--doc-bg));
+}
+.doc-ask-box {
+  width: 560px;
+  padding: 6px;
+  border-color: color-mix(in srgb, var(--doc-fg) 10%, var(--doc-panel));
+  border-radius: 14px;
+  background: var(--doc-panel);
+}
+.doc-ask-input,
+.doc-ask-choices {
+  display: flex;
+  align-items: center;
+}
+.doc-ask-input textarea {
+  flex: 1;
+  min-width: 0;
+  padding: 4px 8px;
+  font-size: 15px;
+  line-height: 22px;
+  min-height: 30px;
+  max-height: min(136px, 22vh);
+  field-sizing: content;
+  resize: none;
+  color: inherit;
+  background: none;
+  outline: none;
+}
+.doc-ask-input textarea::placeholder,
+.doc-ask-selection,
+.doc-ask-choices span {
+  color: var(--doc-muted);
+}
+.doc-ask-selection,
+.doc-ask-choices span {
+  font-size: 13px;
+  padding: 4px 8px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.doc-ask-choices span {
+  margin-right: auto;
+}
+.doc-ask-preview {
+  background: var(--doc-bg);
+  border-radius: 9px;
+  padding: 12px;
+  margin-bottom: 6px;
+  max-height: min(40vh, 320px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+@container (max-width: 320px) {
+  .doc-tools button {
+    padding-inline: 4px;
+  }
+  .doc-tool-chevron {
+    display: none;
+  }
+}
+@container (max-width: 228px) {
+  .doc-tools {
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+}

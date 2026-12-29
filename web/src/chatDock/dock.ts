@@ -4,8 +4,11 @@ import type {
   LayoutState,
   DockIntents,
   PaneId,
+  TabId,
 } from "@deepseek-ai/dsh-client-ui-dockkit/client";
 import { useMemo, useSyncExternalStore } from "react";
+import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
+import type { ChatDocSummary } from "../../../shared/chatDocs";
 
 const guide = { kind: "guide", title: "摘要" };
 const surfaces = createSidebarRightStore(() => guide);
@@ -26,12 +29,13 @@ export function createDock(id: string) {
     title: string,
     contentId: string,
     paneId?: PaneId,
+    replaceTab?: TabId,
   ) {
     let selected;
     const destination = kind === guide.kind && !paneId ? "sidebar" : undefined;
     a.openContent(
       id,
-      { kind, title, contentId, paneId, destination },
+      { kind, title, contentId, paneId, destination, replaceTab },
       (tab) => {
         selected = tab;
       },
@@ -40,8 +44,17 @@ export function createDock(id: string) {
   }
   const summary = (pane?: PaneId) =>
     open(guide.kind, guide.title, pageAddress(guide.kind), pane);
+  const documents = (pane?: PaneId) =>
+    open("docs", "文档", pageAddress("docs"), pane);
+  const docIndex = createSnapshotStore<ChatDocSummary[]>([]);
+  function rememberDoc({ id, title, revision, updatedAt }: ChatDocSummary) {
+    docIndex.set([
+      { id, title, revision, updatedAt },
+      ...docIndex.getSnapshot().filter((d) => d.id !== id),
+    ]);
+  }
   const intents: DockIntents = {
-    addTab: summary,
+    addTab: documents,
     focusPane: (p) => a.focusPane(id, p),
     focusTab: (t) => a.focusTab(id, t),
     splitPane: (p) => a.splitPane(id, p),
@@ -58,6 +71,13 @@ export function createDock(id: string) {
   return {
     store,
     summary,
+    documents,
+    openDoc: (doc: ChatDocSummary, library?: TabId) => {
+      rememberDoc(doc);
+      return open("doc", doc.title || "未命名", doc.id, undefined, library);
+    },
+    docIndex,
+    rememberDoc,
     open,
     intents,
     collapse: () => a.setExpanded(id, false),

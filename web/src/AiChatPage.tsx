@@ -3,6 +3,7 @@ import { clearSidebarLayout } from "@deepseek-ai/dsh-client-ui-sidebar-right/src
 import type { ReplyThought } from "../../shared/trajectory";
 import WorkspaceContent from "./WorkspaceContent";
 import type { ChatFile } from "../../shared/chatAttachments.mts";
+import { CreateDocument } from "./chatDocs/plugin";
 import { useDock } from "./chatDock/dock";
 import { useSideChats } from "./chatDock/SideChat";
 import { originalUpload, type UploadHost } from "./chatDock/upload";
@@ -1675,6 +1676,17 @@ export default function AiChatPage({
                 {message.usage && <TurnUsage usage={message.usage} />}
               </MessageFooter>
             )}
+            {pluginSession &&
+              space === "chat" &&
+              "model" in message &&
+              message.content && (
+                <CreateDocument
+                  sessionId={pluginSession}
+                  dock={dock}
+                  text={message.content}
+                  disabled={chatFiles.editing}
+                />
+              )}
           </AssistantReply>
         )}
       </MessageScrollerItem>
@@ -1694,6 +1706,7 @@ export default function AiChatPage({
     editDisabled,
     sides.busy,
     chatFiles.editing,
+    pluginSession,
     dock.store,
   ]);
 
@@ -2519,6 +2532,7 @@ export default function AiChatPage({
             sessionId={pluginSession}
             toolbar={chatToolbar}
             overview={{
+              assistant: role?.label,
               sides,
               onReloadBoard,
               onBoardView: requestBoardView,

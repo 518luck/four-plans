@@ -43,6 +43,7 @@ import { ChatAttachments } from "../ChatAttachments";
 import { ApiError, request } from "../api";
 import { summarize } from "./aggregate";
 export type Overview = {
+  assistant?: string;
   sides: import("./SideChat").Sides;
   dock: ChatDock;
   stream: TraceStream;

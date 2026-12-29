@@ -7,6 +7,7 @@ import {
 import { canCloseTab } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/stores.ts";
 import { ICON_SYMBOLS } from "@deepseek-ai/dsh-client-ui-primitives/src/client/icons/index.tsx";
 import { Maximize2, Minimize2, PanelRightClose } from "lucide-react";
+import { DocTabTitle } from "../chatDocs/plugin";
 import type { ChatDock } from "./dock";
 import "./dock.css";
 const labels: DockLabels = {
@@ -15,7 +16,7 @@ const labels: DockLabels = {
   splitPaneDisabled: "已达到面板上限",
   splitPaneNarrow: "面板空间不足",
   closeTab: "关闭标签页",
-  addTab: "打开摘要",
+  addTab: "创作新内容",
   dockFloat: "停靠到右侧",
   closeFloat: "关闭浮窗",
   dropZone: {
@@ -61,6 +62,13 @@ export default function Panel({
       aria-label="会话面板"
       data-full={full}
       data-open={layout.expanded}
+      data-document={Object.values(layout.nodes).some(
+        (p) =>
+          p.kind === "pane" &&
+          p.host === "dock" &&
+          p.activeTabId &&
+          ["doc", "docs"].includes(layout.tabs[p.activeTabId].kind),
+      )}
       data-wide={Object.values(layout.tabs).some((t) => t.kind !== "guide")}
     >
       <svg
@@ -79,7 +87,12 @@ export default function Panel({
         intents={intents}
         labels={labels}
         renderTab={renderTab}
-        keepMounted={(tab) => tab.kind === "side" || editing}
+        renderTabTitle={(tab) =>
+          tab.kind === "doc" ? <DocTabTitle tab={tab} dock={dock} /> : tab.title
+        }
+        keepMounted={(tab) =>
+          tab.kind === "side" || tab.kind === "doc" || editing
+        }
         renderTabMenuItems={(tab, dismiss) => (
           <>
             <button
