@@ -32,6 +32,8 @@ import {
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import AgentLoopPanel from "./AgentLoopPanel";
+import AgentLoopCatalog from "./AgentLoopCatalog";
+import type { LoopPoint } from "./agentLoopPositions";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import type { ActiveChatModel } from "./aiChatModels";
@@ -105,19 +107,26 @@ export default function ChatMorePanel({
   }, [group, tab]);
 
   const rolesVisible = visible && tab === "roles";
+  const [loopPoint, setLoopPoint] = useState<LoopPoint | null>(null);
+  const point = visible && tab === "agent-loop" ? loopPoint : null;
 
   const mcpCatalog = useChatCatalog(
-    visible && (tab === "context" || tab === "mcp"),
+    visible &&
+      (tab === "context" || tab === "mcp" || point?.category === "mcp"),
     loadMcpConfig,
     onUnauthorized,
   );
   const skillCatalog = useChatCatalog(
-    visible && (tab === "context" || tab === "skills"),
+    visible &&
+      (tab === "context" || tab === "skills" || point?.category === "skill"),
     listAiChatSkills,
     onUnauthorized,
   );
   const catalog = useToolCatalog(
-    visible && ["tools", "context", "extensions"].includes(tab),
+    visible &&
+      (["tools", "context", "extensions"].includes(tab) ||
+        point?.category === "tool" ||
+        (point?.category === "extension" && point.stage !== "outside")),
     onUnauthorized,
   );
   const [marketOpen, setMarketOpen] = useState(false);
@@ -281,7 +290,18 @@ export default function ChatMorePanel({
           />
         </TabsContent>
         <TabsContent value="agent-loop">
-          {visible && tab === "agent-loop" && <AgentLoopPanel />}
+          {visible && tab === "agent-loop" && (
+            <AgentLoopPanel onInspect={setLoopPoint} />
+          )}
+          {point && (
+            <AgentLoopCatalog
+              point={point}
+              onSelect={setLoopPoint}
+              tools={catalog}
+              skills={skillCatalog}
+              mcp={mcpCatalog}
+            />
+          )}
         </TabsContent>
         {toolPanel("extensions")}
         <TabsContent value="mcp" keepMounted>

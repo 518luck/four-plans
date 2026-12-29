@@ -1,5 +1,6 @@
 import { ArrowUpRight } from "lucide-react";
 import { Step } from "./ChatPrinciple";
+import { loopCategories } from "./agentLoopPositions";
 
 const sources = [
   [
@@ -23,9 +24,23 @@ const sources = [
 export default function AgentLoopGuide() {
   return (
     <div className="loop-guide">
-      <p className="text-xs text-muted-foreground">
-        点图中节点可跳到对应步骤。演示不读取个人记录或执行工具。实际调用请在普通聊天的「轨迹」中查看。
-      </p>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+        <div className="loop-legend flex flex-wrap gap-x-4 gap-y-1">
+          {Object.entries(loopCategories).map(([key, { icon: Icon, name }]) => (
+            <span
+              key={key}
+              data-category={key}
+              className="inline-flex items-center gap-1"
+            >
+              <Icon aria-hidden="true" className="size-3.5" />
+              {name}
+            </span>
+          ))}
+        </div>
+        <p>
+          点节点标题切换示例步骤，点彩色标签查看接入位置和清单。演示不执行工具，实际调用请看聊天「轨迹」。
+        </p>
+      </div>
       <Step
         step="loopContext"
         title="模型能看到哪些上下文？"

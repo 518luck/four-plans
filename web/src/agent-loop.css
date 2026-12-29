@@ -1,4 +1,7 @@
 .agent-loop {
+  --loop-model: light-dark(#7550a6, #c6a9f9);
+  --loop-tools: light-dark(#98571d, #f2ba76);
+
   .segmented-control {
     gap: 2px;
     color: var(--secondary);
@@ -17,8 +20,6 @@
 }
 
 .loop-demo {
-  --loop-model: light-dark(#7550a6, #c6a9f9);
-  --loop-tools: light-dark(#98571d, #f2ba76);
   display: grid;
   grid-template-columns: minmax(0, 1fr) max(35%, 296px);
   overflow: clip;
@@ -28,15 +29,17 @@
 }
 
 .loop-map {
+  container: loop-map / inline-size;
   display: grid;
   grid-template:
     "start . answer" auto
-    "entry . exit" minmax(44px, 1fr)
+    "entry . exit" minmax(38px, 1fr)
     "context send model" auto
-    "retry center call" minmax(64px, 1fr)
+    "retry center call" minmax(52px, 1fr)
     "result return tools" auto
+    "outside outside outside" auto
     / minmax(0, 1fr) clamp(54px, 10cqi, 152px) minmax(0, 1fr);
-  padding: clamp(22px, 3cqi, 44px);
+  padding: clamp(16px, 2.1cqi, 32px) clamp(16px, 3cqi, 44px) 16px;
   background-color: var(--background);
   background-image: radial-gradient(
     color-mix(in srgb, var(--muted) 22%, transparent) 0.9px,
@@ -65,41 +68,113 @@
   border: 1px solid var(--border);
   border-radius: var(--theme-radius-lg, 13px);
   box-shadow: 0 2px 5px var(--focus-shadow);
-  padding: 16px 5px;
 }
 
 .loop-node {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  position: relative;
+  padding: 12px;
   transition:
     border-color 180ms,
     background-color 180ms,
     box-shadow 180ms;
 
-  strong:not(:last-child) {
-    margin-bottom: 8px;
+  .loop-step::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
   }
 
-  svg {
+  .loop-step svg {
     width: 20px;
     height: 20px;
     color: var(--node-color);
   }
 
-  span {
+  .loop-step span {
     display: block;
     color: var(--secondary);
     font-size: 13px;
     line-height: 1.65;
   }
 
-  &:enabled:hover,
-  &:focus-visible {
+  &:has(.loop-step:enabled:hover, .loop-step:focus-visible) {
     border-color: var(--node-color);
   }
 
-  &[aria-current] {
+  &:has([aria-current]) {
     border-color: var(--node-color);
     background-color: color-mix(in srgb, var(--node-color) 9%, var(--surface));
     box-shadow: 0 0 0 4px color-mix(in srgb, var(--node-color) 13%, transparent);
+  }
+}
+
+.loop-markers {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 9px;
+}
+
+.loop-legend span,
+.loop-marker {
+  --ink: var(--loop-model);
+  color: var(--ink);
+
+  &[data-category="tool"] {
+    --ink: var(--loop-tools);
+  }
+  &[data-category="skill"] {
+    --ink: light-dark(#16679d, #8ac8f6);
+  }
+  &[data-category="mcp"] {
+    --ink: light-dark(#13776d, #7acfc8);
+  }
+}
+
+.loop-marker {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  padding: 4px 2px;
+  background: color-mix(in srgb, var(--ink) 8%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--ink) 22%, transparent);
+  border-radius: var(--theme-radius-sm, 6px);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.5;
+
+  &:hover,
+  &:focus-visible {
+    border-color: currentColor;
+    background: color-mix(in srgb, var(--ink) 16%, var(--surface));
+  }
+  svg {
+    width: 14px;
+    height: 14px;
+  }
+}
+
+.loop-outside {
+  grid-area: outside;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px 12px;
+  margin-top: 18px;
+  padding-top: 14px;
+  border-top: 1px dashed var(--border);
+  color: var(--secondary);
+  font-size: 12px;
+
+  .loop-marker {
+    padding-inline: 10px;
   }
 }
 
@@ -114,7 +189,8 @@
     font-size: 14px;
   }
 
-  svg {
+  > svg,
+  .loop-step svg {
     width: 17px;
     height: 17px;
   }
@@ -128,6 +204,19 @@
 .loop-node[data-node="answer"] {
   grid-area: answer;
   --node-color: light-dark(#187153, #82d5a9);
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 5px 7px 5px 14px;
+
+  .loop-markers {
+    display: flex;
+    margin: 0;
+  }
+  .loop-marker {
+    padding-inline: 8px;
+    border-radius: var(--theme-radius-xl, 30px);
+  }
 }
 
 .loop-node[data-node="context"] {
@@ -138,6 +227,10 @@
 .loop-node[data-node="model"] {
   grid-area: model;
   --node-color: var(--loop-model);
+
+  strong {
+    margin-bottom: 6px;
+  }
 }
 
 .loop-node[data-node="tools"] {
@@ -382,6 +475,34 @@
   }
 }
 
+@container loop-map (width <= 490px) {
+  .loop-node {
+    padding: 10px 5px;
+  }
+
+  .loop-marker {
+    font-size: 11px;
+    gap: 3px;
+  }
+
+  .loop-node[data-node="answer"] {
+    flex-direction: column;
+    border-radius: var(--theme-radius-lg, 13px);
+    gap: 4px;
+    padding: 5px 9px;
+  }
+}
+
+@container loop-map (width < 420px) {
+  .loop-markers svg {
+    display: none;
+  }
+  .loop-edge:is([data-to="tools"], [data-to="answer"]) span {
+    left: auto;
+    right: 6px;
+  }
+}
+
 @container chat-more (max-width: 480px) {
   .agent-loop .ai-chat-catalog-heading {
     grid-template-columns: 1fr;
@@ -399,35 +520,50 @@
 
   .loop-map {
     grid-template-columns: minmax(0, 1fr) 32px minmax(0, 1fr);
-    grid-template-rows: auto 36px auto 46px auto;
+    grid-template-rows: auto 36px auto 46px auto auto;
     padding: 16px 12px;
   }
 
   .loop-node {
-    padding: 10px 2px;
+    padding: 9px 4px;
 
     strong {
       gap: 4px;
       font-size: 14px;
     }
 
-    strong:not(:last-child) {
-      margin-bottom: 4px;
-    }
-
-    span {
-      font-size: 12px;
-    }
-
-    svg {
+    .loop-step svg {
       width: 16px;
       height: 16px;
     }
   }
 
-  .loop-start,
-  .loop-node[data-node="answer"] {
+  .loop-node:not([data-node="model"]) .loop-step span {
+    display: none;
+  }
+
+  .loop-node .loop-step span {
+    font-size: 12px;
+  }
+
+  .loop-markers {
+    gap: 4px;
+    margin-top: 6px;
+  }
+
+  .loop-marker {
+    font-size: 11px;
+    padding: 5px 0;
+  }
+
+  .loop-start {
     padding: 5px 9px;
+  }
+
+  .loop-outside {
+    margin-top: 12px;
+    padding-top: 10px;
+    font-size: 11px;
   }
 
   .loop-center {
@@ -438,11 +574,6 @@
   .loop-edge span {
     left: 6px;
     font-size: 11px;
-  }
-
-  .loop-edge:is([data-to="tools"], [data-to="answer"]) span {
-    left: auto;
-    right: 6px;
   }
 
   .loop-player {
@@ -469,7 +600,7 @@
     display: none;
   }
 
-  .loop-node span {
+  .loop-node .loop-step span {
     font-size: 11px;
   }
 }

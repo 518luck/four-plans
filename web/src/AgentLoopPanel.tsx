@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BrainCircuit,
+  ChevronRight,
   CircleCheck,
   Layers3,
   MessageCircle,
@@ -16,6 +17,12 @@ import {
 import { Button } from "@/components/ui/button";
 import { FilterToggleGroup } from "./interactions";
 import { examples, type LoopExample } from "./agentLoopExamples";
+import {
+  loopCategories,
+  loopPoints,
+  loopStages,
+  type LoopPoint,
+} from "./agentLoopPositions";
 import AgentLoopGuide from "./AgentLoopGuide";
 import "./agent-loop.css";
 
@@ -23,26 +30,26 @@ const nodes = [
   {
     id: "context",
     icon: Layers3,
-    name: "组装上下文",
-    lines: ["指令、历史和提问", "Skill 目录、工具声明"],
+    name: loopStages.context,
+    lines: ["指令、历史和本次提问"],
   },
   {
     id: "model",
     icon: BrainCircuit,
     name: "模型判断",
-    lines: ["根据已有信息回复", "或请求调用工具"],
+    lines: ["根据上下文直接回复", "或请求调用工具"],
   },
   {
     id: "tools",
     icon: Wrench,
-    name: "执行工具",
-    lines: ["内置工具、MCP 工具", "load_skill、run_skill"],
+    name: loopStages.tools,
+    lines: ["校验参数，按需调用"],
   },
   {
     id: "result",
     icon: SquareTerminal,
-    name: "接收结果",
-    lines: ["Skill 正文、查询数据", "或工具错误信息"],
+    name: loopStages.result,
+    lines: ["按调用 ID 匹配结果或错误"],
   },
   { id: "answer", icon: CircleCheck, name: "回复用户", lines: [] },
 ] as const;
@@ -56,7 +63,9 @@ const edges = [
   ["context", "up", "加入上下文"],
 ];
 
-export default function AgentLoopPanel() {
+type InspectProps = { onInspect: (point: LoopPoint) => void };
+
+export default function AgentLoopPanel({ onInspect }: InspectProps) {
   const [scenario, setScenario] = useState<keyof typeof examples>("skill");
   return (
     <section className="agent-loop">
@@ -74,13 +83,18 @@ export default function AgentLoopPanel() {
           onChange={setScenario}
         />
       </header>
-      <LoopDemo key={scenario} {...examples[scenario]} />
+      <LoopDemo key={scenario} {...examples[scenario]} onInspect={onInspect} />
       <AgentLoopGuide />
     </section>
   );
 }
 
-function LoopDemo({ question, frames, direct }: LoopExample) {
+function LoopDemo({
+  question,
+  frames,
+  direct,
+  onInspect,
+}: LoopExample & InspectProps) {
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const frame = frames[index];
@@ -101,6 +115,29 @@ function LoopDemo({ question, frames, direct }: LoopExample) {
     setIndex(next);
   }
 
+  function marker(point: LoopPoint) {
+    const { name, icon: Icon } = loopCategories[point.category];
+    return (
+      <button
+        type="button"
+        key={point.category}
+        className="loop-marker"
+        data-category={point.category}
+        aria-haspopup="dialog"
+        aria-label={`${point.label} · 查看${name}`}
+        title={`查看${name}在「${loopStages[point.stage]}」的作用`}
+        onClick={() => {
+          setPlaying(false);
+          onInspect(point);
+        }}
+      >
+        <Icon aria-hidden="true" />
+        {point.label}
+        {point.stage === "outside" && <ChevronRight aria-hidden="true" />}
+      </button>
+    );
+  }
+
   return (
     <div className="loop-demo">
       <div
@@ -114,29 +151,39 @@ function LoopDemo({ question, frames, direct }: LoopExample) {
           用户提问
         </span>
         {nodes.map(({ id, icon: Icon, name, lines }) => {
+          const points = loopPoints.filter((point) => point.stage === id);
           const next = frames.findIndex(
             (step, i) => i >= index && step.node === id,
           );
           const target =
             next < 0 ? frames.findIndex((step) => step.node === id) : next;
           return (
-            <button
+            <div
               key={id}
-              type="button"
               className="loop-node"
               data-node={id}
-              aria-current={id === frame.node ? "step" : undefined}
-              disabled={target < 0}
-              onClick={() => seek(target)}
+              role="group"
+              aria-label={name}
             >
-              <strong>
-                <Icon aria-hidden="true" />
-                {name}
-              </strong>
-              {lines.map((line) => (
-                <span key={line}>{line}</span>
-              ))}
-            </button>
+              <button
+                type="button"
+                className="loop-step"
+                aria-current={id === frame.node ? "step" : undefined}
+                disabled={target < 0}
+                onClick={() => seek(target)}
+              >
+                <strong>
+                  <Icon aria-hidden="true" />
+                  {name}
+                </strong>
+                {lines.map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </button>
+              {points.length > 0 && (
+                <div className="loop-markers">{points.map(marker)}</div>
+              )}
+            </div>
           );
         })}
         {edges.map(([to, direction, label]) => (
@@ -150,6 +197,10 @@ function LoopDemo({ question, frames, direct }: LoopExample) {
           </span>
         ))}
         <RefreshCw className="loop-center" aria-hidden="true" />
+        <div className="loop-outside">
+          {loopPoints.filter((point) => point.stage === "outside").map(marker)}
+          <span>主动关心、日记、飞书提醒和戒烟劝告</span>
+        </div>
       </div>
       <div className="loop-player flex min-w-0 flex-col wrap-anywhere">
         <div className="loop-question border-b border-border pb-4">
