@@ -131,8 +131,8 @@ export default function SkillFileTree({
   count: number;
   selected: string;
   onSelect: (path: string) => void;
-  onNew: (action: PathAction) => void;
-  onUpload: () => void;
+  onNew?: (action: PathAction) => void;
+  onUpload?: () => void;
   busy: boolean;
 }) {
   const [collapsed, setCollapsed] = useState(new Set<string>());
@@ -230,36 +230,40 @@ export default function SkillFileTree({
         >
           {count}
         </Badge>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="新建文件"
-          title="新建文件"
-          disabled={busy}
-          onClick={() => onNew("新建文件")}
-        >
-          <FilePlus2 />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="新建文件夹"
-          title="新建文件夹"
-          disabled={busy}
-          onClick={() => onNew("新建文件夹")}
-        >
-          <FolderPlus />
-        </Button>
-        <Button
-          size="icon-sm"
-          variant="ghost"
-          aria-label="上传文件"
-          title="上传文件"
-          disabled={busy}
-          onClick={onUpload}
-        >
-          <Upload />
-        </Button>
+        {onNew && onUpload && (
+          <>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="新建文件"
+              title="新建文件"
+              disabled={busy}
+              onClick={() => onNew("新建文件")}
+            >
+              <FilePlus2 />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="新建文件夹"
+              title="新建文件夹"
+              disabled={busy}
+              onClick={() => onNew("新建文件夹")}
+            >
+              <FolderPlus />
+            </Button>
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              aria-label="上传文件"
+              title="上传文件"
+              disabled={busy}
+              onClick={onUpload}
+            >
+              <Upload />
+            </Button>
+          </>
+        )}
       </div>
       <ul className="min-h-0 overflow-y-auto overscroll-contain p-2">
         {entries("")}

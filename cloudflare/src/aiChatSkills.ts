@@ -8,13 +8,19 @@ import {
 } from "agents/skills";
 import { officeSkills, productSkillName } from "../../shared/systemSkills";
 import { officePackage } from "./officeSkills";
-import { productFiles, productIndexTokens, productSkill } from "./productSkill";
+import {
+  productFiles,
+  productIndexTokens,
+  productPackage,
+  productSkill,
+} from "./productSkill";
 import { recentArtifacts } from "./chatArtifacts";
 import { runSkillTool, type SkillExecution } from "./skillSandbox";
 import { stringify } from "yaml";
 import { parseSkillMarkdown, validateFiles } from "./skillPackage";
 import {
   type SkillFile,
+  type SkillPackage,
   type AiChatSkillMetadata,
   type AiChatSkillSummary,
 } from "../../shared/contracts";
@@ -184,6 +190,13 @@ async function readPackage(db: DB, name: string, enabledOnly: boolean) {
 export async function getSkillPackage(db: DB, name: string) {
   const pack = await readPackage(db, name, false);
   return { ...parseSkillMarkdown(pack.markdown), ...pack };
+}
+
+export function getBuiltinSkillPackage(name: string): SkillPackage {
+  if (name === productSkillName) return productPackage();
+  if (officeSkills.some((skill) => skill.name === name))
+    return officePackage(name);
+  throw new HttpError(404, "找不到这项内置技能", "not_found");
 }
 
 function resource({ path, base64 }: SkillFile): SkillManifestResource {

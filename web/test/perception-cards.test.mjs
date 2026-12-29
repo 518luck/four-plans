@@ -172,14 +172,13 @@ test("感知范围的展开区用来源页卡片展示能力，并保留开关�
 
   const builtin = card(page, "四格计划");
   assert.match(builtin.textContent, /内置技能 · four-plans/);
-  assert.ok(
-    builtin.querySelector('button[aria-label="查看四格计划使用手册"]'),
-  );
+  assert.ok(builtin.querySelector('button[aria-label="查看内置技能 四格计划"]'));
   assert.equal(builtin.querySelector('[data-slot="switch"]'), null);
 
   const office = card(page, "Word 文档");
   assert.match(office.textContent, /office-docx/);
-  assert.equal(office.querySelector("button[aria-label]"), null);
+  assert.ok(office.querySelector('button[aria-label="查看内置技能 Word 文档"]'));
+  assert.equal(office.querySelector('[data-slot="switch"]'), null);
 
   const skill = card(page, "weekly-review");
   assert.match(skill.textContent, /Skill/);
@@ -274,7 +273,18 @@ test("感知范围卡片上的开关直接启停对应能力", async () => {
   });
 });
 
-test("点四格计划内置技能可以查阅随技能提供的只读手册", async () => {
+test("感知范围内可查看四格计划的技能文件和同一包的使用手册", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
+    Response.json({
+      markdown: "---\nname: four-plans\ndescription: 四格计划\n---\n按需查阅",
+      files: [
+        {
+          path: "references/index.md",
+          base64: Buffer.from("# 四格计划使用指南\n包内手册示例").toString("base64"),
+        },
+      ],
+    }),
+  );
   render(
     createElement(PerceptionScopeItems, {
       ids: ["builtin:four-plans"],
@@ -283,8 +293,19 @@ test("点四格计划内置技能可以查阅随技能提供的只读手册", as
       capabilities: makeContext(),
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "查看四格计划使用手册" }));
-  const manual = await screen.findByRole("dialog", { name: "四格计划" });
-  assert.match(manual.textContent, /内置技能 · four-plans · 只读/);
-  assert.match(manual.querySelector("article").textContent, /四格计划使用指南/);
+  assert.equal(fetch.mock.calls.length, 0);
+  const button = (name) => screen.getByRole("button", { name });
+  fireEvent.click(button("查看内置技能 四格计划"));
+  const dialog = await screen.findByRole("dialog", { name: "四格计划" });
+  await screen.findByRole("button", { name: "references/index.md" });
+  assert.match(dialog.textContent, /内置技能 · four-plans · 只读/);
+  assert.equal(button("SKILL.md").getAttribute("aria-current"), "true");
+  fireEvent.click(button("使用手册"));
+  const manual = await screen.findByRole("article", { name: "四格计划使用指南" });
+  assert.match(manual.textContent, /包内手册示例/);
+  fireEvent.click(button("技能文件"));
+  assert.ok(button("references/index.md"));
+  assert.deepEqual(fetch.mock.calls.map(([url]) => url), [
+    "/api/chat/skills/builtin?name=four-plans",
+  ]);
 });

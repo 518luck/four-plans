@@ -23,14 +23,17 @@ import {
 import { Input } from "@/components/ui/input";
 import { Spinner } from "@/components/ui/spinner";
 import type { AiChatSkillSummary } from "../../shared/contracts";
+import { productSkillName } from "../../shared/systemSkills";
 import {
   ApiError,
   importAiChatSkill,
+  loadBuiltinSkillPackage,
   loadSkillPackage,
   skillPackageUrl,
 } from "./api";
 import ConfirmDialog from "./ConfirmDialog";
 import Modal from "./Modal";
+import ProductManual from "./ProductManualReader";
 import SkillFileTree, {
   SkillFileIcon,
   SkillPathDialog,
@@ -86,17 +89,27 @@ function AttachmentPreview({
   );
 }
 
+type SkillEditorProps = {
+  onClose: () => void;
+  onUnauthorized: () => void;
+} & (
+  | { name: string; builtinTitle: string; onSaved?: never }
+  | {
+      name: string | null;
+      builtinTitle?: never;
+      onSaved: (skill: AiChatSkillSummary) => void;
+    }
+);
+
 export default function SkillEditor({
   name,
+  builtinTitle,
   onClose,
   onSaved,
   onUnauthorized,
-}: {
-  name: string | null;
-  onClose: () => void;
-  onSaved: (skill: AiChatSkillSummary) => void;
-  onUnauthorized: () => void;
-}) {
+}: SkillEditorProps) {
+  const readOnly = builtinTitle !== undefined;
+  const [manual, setManual] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const [files, setFiles] = useState<SkillFiles | null>(() =>
     name ? null : new Map([[MAIN, TEMPLATE]]),
@@ -113,7 +126,8 @@ export default function SkillEditor({
     if (!name || files) return;
     const controller = new AbortController();
     const { signal } = controller;
-    void loadSkillPackage(name, signal)
+    const load = readOnly ? loadBuiltinSkillPackage : loadSkillPackage;
+    void load(name, signal)
       .then((result) => {
         if (!signal.aborted) setFiles(openPackage(result));
       })
@@ -123,13 +137,13 @@ export default function SkillEditor({
         else setError(error.message);
       });
     return () => controller.abort();
-  }, [name, files, onUnauthorized]);
+  }, [name, files, onUnauthorized, readOnly]);
 
   const content = files?.get(selected);
   const folder = content === null;
   const parent = parentFolder(selected);
   const directory = folder ? selected + "/" : parent;
-  const hint = fileHint(selected, folder, name);
+  const hint = !readOnly && fileHint(selected, folder, name);
   const count = files
     ? [...files.values()].filter((v) => v !== null).length
     : 0;
@@ -187,7 +201,7 @@ export default function SkillEditor({
   }
 
   async function save() {
-    if (!files || !dirty || busy) return;
+    if (!onSaved || !files || !dirty || busy) return;
     setBusy("保存");
     setError("");
     try {
@@ -201,26 +215,39 @@ export default function SkillEditor({
 
   return (
     <Modal
-      title={name ? "编辑技能" : "创建技能"}
+      title={builtinTitle ?? (name ? "编辑技能" : "创建技能")}
       size="lg"
       fixedHeight
       onClose={requestClose}
       headerAction={
-        name && (
-          <a
-            className={buttonVariants({ variant: "outline", size: "sm" })}
-            href={skillPackageUrl(name) + "&download=1"}
-            download
-            title="下载已保存的技能包"
-          >
-            <Download data-icon="inline-start" />
-            {dirty ? "下载已保存版本" : "下载 ZIP"}
-          </a>
-        )
+        readOnly
+          ? name === productSkillName &&
+            files && (
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setManual(!manual)}
+              >
+                {manual ? "技能文件" : "使用手册"}
+              </Button>
+            )
+          : name && (
+              <a
+                className={buttonVariants({ variant: "outline", size: "sm" })}
+                href={skillPackageUrl(name) + "&download=1"}
+                download
+                title="下载已保存的技能包"
+              >
+                <Download data-icon="inline-start" />
+                {dirty ? "下载已保存版本" : "下载 ZIP"}
+              </a>
+            )
       }
     >
       <div className="skill-editor flex min-h-0 min-w-0 flex-col">
-        {files ? (
+        {files && manual ? (
+          <ProductManual files={files} />
+        ) : files ? (
           <div className="grid min-h-0 flex-1 grid-cols-1 grid-rows-[auto_minmax(15rem,1fr)] overflow-y-auto overscroll-contain sm:grid-cols-[minmax(12rem,27%)_minmax(0,1fr)] sm:grid-rows-[minmax(15rem,1fr)]">
             <SkillFileTree
               files={files}
@@ -228,19 +255,21 @@ export default function SkillEditor({
               selected={selected}
               busy={!!busy}
               onSelect={setSelected}
-              onNew={setAction}
-              onUpload={() => pickFiles()}
+              onNew={readOnly ? undefined : setAction}
+              onUpload={readOnly ? undefined : () => pickFiles()}
             />
-            <Input
-              ref={input}
-              type="file"
-              hidden
-              onChange={({ currentTarget }) => {
-                const uploads = Array.from(currentTarget.files ?? []);
-                currentTarget.value = "";
-                void upload(uploads, !currentTarget.multiple);
-              }}
-            />
+            {!readOnly && (
+              <Input
+                ref={input}
+                type="file"
+                hidden
+                onChange={({ currentTarget }) => {
+                  const uploads = Array.from(currentTarget.files ?? []);
+                  currentTarget.value = "";
+                  void upload(uploads, !currentTarget.multiple);
+                }}
+              />
+            )}
             <div className="flex min-h-0 min-w-0 flex-col">
               <div className="flex h-12 shrink-0 items-center gap-2 border-b border-border pr-3 pl-4">
                 <div
@@ -274,7 +303,7 @@ export default function SkillEditor({
                     {selected.slice(parent.length)}
                   </span>
                 </div>
-                {selected !== MAIN && (
+                {!readOnly && selected !== MAIN && (
                   <DropdownMenu>
                     <DropdownMenuTrigger
                       aria-label={folder ? "文件夹操作" : "文件操作"}
@@ -324,15 +353,26 @@ export default function SkillEditor({
                       key={replacement + ":" + selected}
                       path={selected}
                       defaultValue={content}
-                      onChange={(text) =>
-                        change(new Map(files).set(selected, text), selected)
+                      onChange={
+                        readOnly
+                          ? undefined
+                          : (text) =>
+                              change(
+                                new Map(files).set(selected, text),
+                                selected,
+                              )
                       }
                     />
                   </Suspense>
                 </div>
               ) : (
                 <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-auto p-4 text-sm text-muted-foreground">
-                  {folder ? (
+                  {folder && readOnly ? (
+                    <>
+                      <FolderOpen aria-hidden="true" />
+                      <p>从文件树中选择文件查看内容</p>
+                    </>
+                  ) : folder ? (
                     <>
                       <FolderOpen aria-hidden="true" />
                       <p>在此文件夹中添加文件</p>
@@ -360,14 +400,16 @@ export default function SkillEditor({
                       {content && (
                         <AttachmentPreview path={selected} bytes={content} />
                       )}
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={!!busy}
-                        onClick={() => pickFiles(true)}
-                      >
-                        <Upload data-icon="inline-start" /> 替换文件
-                      </Button>
+                      {!readOnly && (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={!!busy}
+                          onClick={() => pickFiles(true)}
+                        >
+                          <Upload data-icon="inline-start" /> 替换文件
+                        </Button>
+                      )}
                     </>
                   )}
                 </div>
@@ -405,13 +447,17 @@ export default function SkillEditor({
             className="mr-auto flex min-w-0 flex-1 items-center gap-2 text-xs text-muted-foreground"
             role="status"
           >
-            {name && (
-              <span className="hidden min-w-0 items-center gap-2 sm:flex">
-                <Package aria-hidden="true" className="size-4 shrink-0" />
-                <span className="truncate font-mono" title={name}>
-                  {name}
+            {readOnly ? (
+              <span className="truncate">内置技能 · {name} · 只读</span>
+            ) : (
+              name && (
+                <span className="hidden min-w-0 items-center gap-2 sm:flex">
+                  <Package aria-hidden="true" className="size-4 shrink-0" />
+                  <span className="truncate font-mono" title={name}>
+                    {name}
+                  </span>
                 </span>
-              </span>
+              )
             )}
             {dirty && (
               <span className="flex shrink-0 items-center gap-1.5">
@@ -426,16 +472,18 @@ export default function SkillEditor({
             disabled={!!busy}
             onClick={requestClose}
           >
-            取消
+            {readOnly ? "关闭" : "取消"}
           </Button>
-          <Button
-            size="sm"
-            disabled={!!busy || !dirty}
-            onClick={() => void save()}
-          >
-            {busy && <Spinner data-icon="inline-start" />}
-            {busy ? "正在" + busy + "…" : "保存技能"}
-          </Button>
+          {!readOnly && (
+            <Button
+              size="sm"
+              disabled={!!busy || !dirty}
+              onClick={() => void save()}
+            >
+              {busy && <Spinner data-icon="inline-start" />}
+              {busy ? "正在" + busy + "…" : "保存技能"}
+            </Button>
+          )}
         </footer>
       </div>
       {action && (

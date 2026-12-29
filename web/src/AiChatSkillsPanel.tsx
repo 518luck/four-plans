@@ -24,19 +24,13 @@ import {
   setAiChatSkillEnabled,
 } from "./api";
 import { matchesCatalog } from "./chatCatalog";
-import { filterBuiltinSkills, productTitle } from "./skillCatalog";
+import { filterBuiltinSkills } from "./skillCatalog";
 import { ChatCatalogNoResults } from "./ChatCatalogCard";
-import {
-  BuiltinOfficeSkillCard,
-  ProductSkillCard,
-  UserSkillCard,
-} from "./SkillCards";
+import { BuiltinSkillCard, UserSkillCard } from "./SkillCards";
 import SkillEditor from "./SkillEditor";
 import SkillDiscovery from "./SkillDiscovery";
 import SkillPreview from "./SkillPreview";
 import type { SkillCatalog } from "./useChatCatalog";
-import Modal from "./Modal";
-import ProductManual from "./ProductManualReader";
 
 type SkillAction = "创建" | "保存" | "导入" | "启用" | "停用";
 
@@ -63,7 +57,6 @@ export default function AiChatSkillsPanel({
   const [target, setTarget] = useState<SkillPreviewTarget | null>(null);
   const [editor, setEditor] = useState<{ name: string | null } | null>(null);
   const [saving, setSaving] = useState<SkillAction | null>(null);
-  const [manualOpen, setManualOpen] = useState(false);
   if (!visible) return null;
 
   function applySkill(
@@ -185,8 +178,7 @@ export default function AiChatSkillsPanel({
       matchesCatalog(search, "用户技能", "用户 Skills", name, description),
     ) ?? [];
   const builtins = filterBuiltinSkills(search);
-  const showProduct = builtins.some(({ name }) => name === productSkillName);
-  const offices = builtins.filter(({ name }) => name !== productSkillName);
+  const hasOffice = builtins.some(({ name }) => name !== productSkillName);
   const showEmpty =
     skills?.length === 0 && matchesCatalog(search, "用户技能", "用户 Skills");
   const actions = (
@@ -253,24 +245,9 @@ export default function AiChatSkillsPanel({
       />
       <header className="ai-chat-catalog-heading">
         <h1 id={headingId}>技能</h1>
-        <p>点用户技能编辑或下载，点「{productTitle}」查阅使用手册。</p>
+        <p>点击内置技能查看文件，点击用户技能编辑或下载。</p>
         {actions}
       </header>
-      {manualOpen && (
-        <Modal
-          title={productTitle}
-          onClose={() => setManualOpen(false)}
-          size="lg"
-          fixedHeight
-        >
-          <div className="flex min-h-0 flex-col p-4 sm:p-6">
-            <p className="text-sm text-muted-foreground">
-              内置技能 · {productSkillName} · 只读
-            </p>
-            <ProductManual />
-          </div>
-        </Modal>
-      )}
       {target && skills && (
         <SkillPreview
           target={target}
@@ -354,22 +331,16 @@ export default function AiChatSkillsPanel({
         <div className="ai-chat-catalog-group">
           <h2>内置技能</h2>
           <ul className="ai-chat-catalog is-grid" aria-label="内置技能">
-            {showProduct && (
-              <ProductSkillCard onOpen={() => setManualOpen(true)} />
-            )}
-            {offices.map(({ name, title, description }) => (
-              <BuiltinOfficeSkillCard
-                key={name}
-                name={name}
-                title={title}
-                description={description}
-                shadowed={skills?.some(
-                  (skill) => skill.enabled && skill.name === name,
-                )}
+            {builtins.map((skill) => (
+              <BuiltinSkillCard
+                key={skill.name}
+                skill={skill}
+                userSkills={skills}
+                onUnauthorized={onUnauthorized}
               />
             ))}
           </ul>
-          {offices.length > 0 && (
+          {hasOffice && (
             <p className="ai-chat-catalog-message">
               配置执行沙盒后，可在支持工具调用的普通聊天中使用内置办公技能。
             </p>

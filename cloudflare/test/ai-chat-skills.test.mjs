@@ -31,6 +31,30 @@ test("产品技能只读，个人技能创建、导入和改名都不能覆盖�
   assert.deepEqual(await json(f, "GET", skillsPath), { skills: [saved] });
 });
 
+test("登录后可查看四格计划完整技能文件，包含 YAML 和全部手册章节", async (t) => {
+  const f = await fixture(t);
+  const path = skillsPath + "/builtin?name=four-plans";
+  await json(f, "GET", path, undefined, 401);
+  await f.setup();
+  const { markdown, files } = await json(f, "GET", path);
+  assert.equal(
+    markdown,
+    await readFile(new URL("SKILL.md", productRoot), "utf8"),
+  );
+  const chapters = await readdir(new URL("references/", productRoot));
+  assert.deepEqual(
+    files.map((file) => file.path).sort(),
+    chapters.map((name) => "references/" + name).sort(),
+  );
+  for (const file of files)
+    assert.equal(
+      Buffer.from(file.base64, "base64").toString("utf8"),
+      await readFile(new URL(file.path, productRoot), "utf8"),
+      file.path,
+    );
+  assert.deepEqual(await json(f, "GET", skillsPath), { skills: [] });
+});
+
 test("多云和普通聊天均能按目录读取同一份手册，一次只发请求的章节", async (t) => {
   const name = "four-plans";
   const requests = [];

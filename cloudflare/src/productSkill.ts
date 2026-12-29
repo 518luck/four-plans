@@ -42,9 +42,21 @@ const chapters = {
   blog,
   settings,
 };
-export const productFiles = new Map([
+const references = Object.entries(chapters).map(
+  ([topic, text]) => [`references/${topic}.md`, text] as const,
+);
+export const productFiles = new Map<string, string>([
   ["SKILL.md", body],
-  ...Object.entries(chapters).map(
-    ([topic, text]) => [`references/${topic}.md`, text] as const,
-  ),
+  ...references,
 ]);
+
+export function productPackage() {
+  const encoder = new TextEncoder();
+  return {
+    markdown,
+    files: references.map(([path, text]) => ({
+      path,
+      base64: encoder.encode(text).toBase64(),
+    })),
+  };
+}

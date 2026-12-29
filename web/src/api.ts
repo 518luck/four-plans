@@ -516,6 +516,13 @@ export function loadSkillPackage(name: string, signal: AbortSignal) {
   return request<AiChatSkillPreview>(skillPackageUrl(name), { signal });
 }
 
+export function loadBuiltinSkillPackage(name: string, signal: AbortSignal) {
+  return request<SkillPackage>(
+    `${AI_CHAT_SKILLS_PATH}/builtin?${new URLSearchParams({ name })}`,
+    { signal },
+  );
+}
+
 export function previewSkill(target: SkillPreviewTarget, signal: AbortSignal) {
   if (target.source === "local") {
     const zip = /\.zip$/i.test(target.file.name);

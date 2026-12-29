@@ -6,7 +6,6 @@ import {
   type McpConfig,
   type McpDiscovery,
 } from "../../shared/mcpConfig.mts";
-import { productSkillName } from "../../shared/systemSkills";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,17 +34,11 @@ import McpServerCard from "./McpServerCard";
 import McpServerEditor from "./McpServerEditor";
 import { pendingMcpConnections } from "./mcpConnections";
 import ModelSelectField from "./ModelSelectField";
-import Modal from "./Modal";
 import type { PerceptionOption } from "./perceptionCatalog";
-import ProductManual from "./ProductManualReader";
 import QuitAdviceExtension from "./QuitAdviceExtension";
 import SkillEditor from "./SkillEditor";
-import {
-  BuiltinOfficeSkillCard,
-  ProductSkillCard,
-  UserSkillCard,
-} from "./SkillCards";
-import { builtinSkills, productTitle } from "./skillCatalog";
+import { BuiltinSkillCard, UserSkillCard } from "./SkillCards";
+import { builtinSkills } from "./skillCatalog";
 import type {
   McpCatalog,
   SkillCatalog,
@@ -78,7 +71,6 @@ export default function PerceptionScopeItems({
 }) {
   const { skillCatalog, catalog, mcpCatalog, config } = capabilities;
   const [skillEditor, setSkillEditor] = useState<string | null>(null);
-  const [manualOpen, setManualOpen] = useState(false);
   const [detailToolName, setDetailToolName] = useState<string | null>(null);
   const [mcpEditor, setMcpEditor] = useState<string | null>(null);
   const [mcpDiscovery, setMcpDiscovery] = useState<McpDiscovery>({});
@@ -270,18 +262,12 @@ export default function PerceptionScopeItems({
     if (type === "builtin") {
       const builtin = builtinSkills.find((item) => item.name === name);
       if (!builtin) return renderMissing(id);
-      if (name === productSkillName) {
-        return <ProductSkillCard key={id} onOpen={() => setManualOpen(true)} />;
-      }
       return (
-        <BuiltinOfficeSkillCard
+        <BuiltinSkillCard
           key={id}
-          name={builtin.name}
-          title={builtin.title}
-          description={builtin.description}
-          shadowed={skillCatalog.items?.some(
-            (skill) => skill.enabled && skill.name === name,
-          )}
+          skill={builtin}
+          userSkills={skillCatalog.items}
+          onUnauthorized={capabilities.onUnauthorized}
         />
       );
     }
@@ -446,21 +432,6 @@ export default function PerceptionScopeItems({
             setSkillEditor(null);
           }}
         />
-      )}
-      {manualOpen && (
-        <Modal
-          title={productTitle}
-          onClose={() => setManualOpen(false)}
-          size="lg"
-          fixedHeight
-        >
-          <div className="flex min-h-0 flex-col p-4 sm:p-6">
-            <p className="text-sm text-muted-foreground">
-              内置技能 · {productSkillName} · 只读
-            </p>
-            <ProductManual />
-          </div>
-        </Modal>
       )}
       {detailTool && (
         <ToolDetails

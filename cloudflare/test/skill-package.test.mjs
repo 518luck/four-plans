@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { test } from "vitest";
 import { zipSync, unzipSync } from "fflate";
 import { fixture } from "./fixture.mjs";
@@ -38,6 +39,39 @@ async function ok(res) {
   assert.equal(res.status, 200, await res.clone().text());
   return res.json();
 }
+
+test("办公技能详情读取内置原包，不受同名个人技能和沙盒配置影响", async (t) => {
+  const f = await fixture(t);
+  await f.setup();
+  const builtin = path + "/builtin?name=";
+  const personal = markdown.replace("name: report", "name: office-pdf");
+  await ok(await f.send("PUT", path, { markdown: personal }));
+  const archives = JSON.parse(
+    await readFile(new URL("../office/vendor.json", import.meta.url), "utf8"),
+  );
+  for (const ext of ["docx", "pptx", "xlsx", "pdf"]) {
+    const name = "office-" + ext;
+    const pack = await ok(await f.send("GET", builtin + name));
+    const original = unzipSync(Buffer.from(archives[name], "base64"));
+    assert.equal(pack.markdown, Buffer.from(original["SKILL.md"]).toString());
+    assert.deepEqual(
+      ["SKILL.md", ...pack.files.map((file) => file.path)].sort(),
+      Object.keys(original).sort(),
+    );
+    for (const file of pack.files)
+      assert.equal(
+        file.base64,
+        Buffer.from(original[file.path]).toString("base64"),
+        file.path,
+      );
+  }
+  const saved = await ok(
+    await f.send("GET", path + "/package?name=office-pdf"),
+  );
+  assert.equal(saved.markdown, personal);
+  assert.equal((await f.send("GET", builtin + "office-unknown")).status, 404);
+  assert.equal((await f.send("PUT", builtin + "office-pdf", {})).status, 404);
+});
 
 test("the editor creates and edits whole packages without overwriting another skill", async (t) => {
   const f = await fixture(t);

@@ -10,6 +10,7 @@ import { downloadSkill, previewMarkdown, unpackSkill } from "../skillPackage";
 import { discoverSkills, previewSkill } from "../skillMarket";
 import {
   createAiChatSkill,
+  getBuiltinSkillPackage,
   importAiChatSkill,
   getSkillPackage,
   listAiChatSkills,
@@ -69,6 +70,10 @@ skillRoutes.post("/preview", async (c) => {
   );
   return c.json(zip ? unpackSkill(bytes) : previewMarkdown(bytes));
 });
+
+skillRoutes.get("/builtin", (c) =>
+  c.json(getBuiltinSkillPackage(c.req.query("name") ?? "")),
+);
 
 skillRoutes.get("/package", async (c) => {
   const query = new URL(c.req.url).searchParams;

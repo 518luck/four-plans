@@ -1,3 +1,4 @@
+import { useState } from "react";
 import {
   BookOpen,
   ChevronRight,
@@ -12,9 +13,11 @@ import { productSkillName } from "../../shared/systemSkills";
 import { Button } from "@/components/ui/button";
 import { Switch } from "@/components/ui/switch";
 import { ChatCatalogCard } from "./ChatCatalogCard";
-import { productDescription, productTitle } from "./skillCatalog";
+import type { BuiltinSkill } from "./skillCatalog";
+import SkillEditor from "./SkillEditor";
 
-export const officeSkillIcons = new Map([
+const builtinIcons = new Map([
+  [productSkillName, BookOpen],
   ["office-docx", FileText],
   ["office-pptx", Presentation],
   ["office-xlsx", Sheet],
@@ -63,54 +66,55 @@ export function UserSkillCard({
   );
 }
 
-export function ProductSkillCard({ onOpen }: { onOpen: () => void }) {
-  return (
-    <ChatCatalogCard
-      kind={`内置技能 · ${productSkillName}`}
-      icon={<BookOpen size={19} aria-hidden="true" />}
-      title={<h3>{productTitle}</h3>}
-      trigger={
-        <Button
-          variant="link"
-          type="button"
-          className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
-          aria-label={`查看${productTitle}使用手册`}
-          aria-haspopup="dialog"
-          onClick={onOpen}
-        />
-      }
-      toggle={
-        <ChevronRight
-          className="size-4 text-muted-foreground"
-          aria-hidden="true"
-        />
-      }
-    >
-      <p>{productDescription}</p>
-    </ChatCatalogCard>
-  );
-}
-
-export function BuiltinOfficeSkillCard({
-  name,
-  title,
-  description,
-  shadowed,
+export function BuiltinSkillCard({
+  skill,
+  userSkills,
+  onUnauthorized,
 }: {
-  name: string;
-  title: string;
-  description: string;
-  shadowed?: boolean;
+  skill: BuiltinSkill;
+  userSkills: AiChatSkillSummary[] | null;
+  onUnauthorized: () => void;
 }) {
-  const Icon = officeSkillIcons.get(name) ?? FileText;
+  const { name, title, description } = skill;
+  const [open, setOpen] = useState(false);
+  const Icon = builtinIcons.get(name) ?? FileText;
+  const shadowed =
+    name !== productSkillName &&
+    userSkills?.some((item) => item.enabled && item.name === name);
   return (
-    <ChatCatalogCard
-      kind={name}
-      icon={<Icon aria-hidden="true" size={19} />}
-      title={<h3>{title}</h3>}
-    >
-      <p>{description}</p>
-      {shadowed && <p>当前优先使用同名用户技能。</p>}
-    </ChatCatalogCard>
+    <>
+      <ChatCatalogCard
+        kind={`内置技能 · ${name}`}
+        icon={<Icon aria-hidden="true" size={19} />}
+        title={<h3>{title}</h3>}
+        trigger={
+          <Button
+            variant="link"
+            type="button"
+            className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
+            aria-label={`查看内置技能 ${title}`}
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          />
+        }
+        toggle={
+          <ChevronRight
+            className="size-4 text-muted-foreground"
+            aria-hidden="true"
+          />
+        }
+      >
+        <p>{description}</p>
+        {shadowed && <p>当前优先使用同名用户技能。</p>}
+      </ChatCatalogCard>
+      {open && (
+        <SkillEditor
+          name={name}
+          builtinTitle={title}
+          onClose={() => setOpen(false)}
+          onUnauthorized={onUnauthorized}
+        />
+      )}
+    </>
   );
 }

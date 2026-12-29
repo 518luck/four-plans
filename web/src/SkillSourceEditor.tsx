@@ -62,11 +62,12 @@ export default function SkillSourceEditor({
 }: {
   path: string;
   defaultValue: string;
-  onChange: (text: string) => void;
+  onChange?: (text: string) => void;
 }) {
   const root = useRef<HTMLDivElement>(null);
   const initial = useRef(defaultValue);
-  const publish = useEffectEvent(onChange);
+  const readOnly = !onChange;
+  const publish = useEffectEvent((text: string) => onChange?.(text));
 
   useLayoutEffect(() => {
     const language = LanguageDescription.matchFilename(languages, path);
@@ -88,12 +89,21 @@ export default function SkillSourceEditor({
           initial.current.includes("\r\n") ? "\r\n" : "\n",
         ),
         EditorView.lineWrapping,
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
         EditorView.contentAttributes.of({
           "aria-label": path + " 内容",
+          ...(readOnly ? { "aria-readonly": "true", tabindex: "0" } : {}),
           autocapitalize: "off",
           spellcheck: "false",
         }),
-        placeholder(path === MAIN ? "填写技能说明和指令" : "输入文件内容…"),
+        placeholder(
+          readOnly
+            ? "空文件"
+            : path === MAIN
+              ? "填写技能说明和指令"
+              : "输入文件内容…",
+        ),
         EditorView.updateListener.of(({ docChanged, state }) => {
           if (docChanged) publish(state.sliceDoc());
         }),
@@ -120,7 +130,7 @@ export default function SkillSourceEditor({
       active = false;
       view.destroy();
     };
-  }, [path]);
+  }, [path, readOnly]);
 
   return <div ref={root} className="skill-source-editor min-h-0 flex-1" />;
 }
