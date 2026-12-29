@@ -35,6 +35,7 @@ export const productPages = {
   personalities: "更多 → 插件 → 性格",
   tools: "更多 → 能力 → 工具",
   context: "更多 → 能力 → 感知范围",
+  "agent-loop": "更多 → 能力 → Agent 循环",
 } as const;
 
 export type ProductPage = keyof typeof productPages;

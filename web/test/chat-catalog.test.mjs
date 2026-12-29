@@ -199,7 +199,7 @@ test("catalog search matches any visible field and ignores case and surrounding 
   assert.equal(matchesCatalog(".*", ...tool), false);
 });
 
-test("更多按选中的 MCP、工具或定时任务展示对应分组、横向标签和搜索框", async (t) => {
+test("更多按所选页面展示分组和横向标签，Agent 循环无需搜索框", async (t) => {
   const More = ChatMorePanel;
   function render(tab) {
     return renderToStaticMarkup(
@@ -254,7 +254,7 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
     Array.from(lists[0].querySelectorAll('[role="tab"]'), (el) =>
       el.textContent.trim(),
     ),
-    ["工具", "感知范围"],
+    ["工具", "感知范围", "Agent 循环"],
   );
   const trigger = lists[0].previousElementSibling;
   assert.equal(trigger.getAttribute("aria-haspopup"), "menu");
@@ -273,6 +273,17 @@ test("更多按选中的 MCP、工具或定时任务展示对应分组、横向�
   assert.ok(status.querySelector(".brand-mark"));
   assert.equal(context.querySelectorAll("h1").length, 1);
   assert.equal(document.querySelector("#context-heading"), null);
+
+  const loop = parseHtml(render("agent-loop"));
+  assert.equal(
+    loop.querySelector('[role="tab"][aria-selected="true"]').textContent.trim(),
+    "Agent 循环",
+  );
+  assert.equal(
+    loop.querySelector('[role="tabpanel"]:not([hidden]) h1').textContent.trim(),
+    "Agent 循环",
+  );
+  assert.equal(loop.querySelector('input[type="search"]'), null);
 
   const schedule = parseHtml(render("schedule"));
   const group = schedule.querySelector('[role="tablist"]');
@@ -652,16 +663,16 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
     );
   assert.match(page.querySelector(global).textContent, /全局.*2 项.*更多/);
   assert.deepEqual(titles(page, '[role="tab"]'), [
-    "全部页面34",
+    "全部页面35",
     "单独配置2",
-    "沿用全局32",
+    "沿用全局33",
   ]);
   assert.deepEqual(moduleGroups(page), [
     { title: "计划", count: "5 个页面", expanded: "true" },
     { title: "AI 与助手", count: "4 个页面", expanded: "true" },
     { title: "健康", count: "7 个页面", expanded: "true" },
     { title: "记录与生活", count: "9 个页面", expanded: "true" },
-    { title: "更多", count: "8 个页面", expanded: "true" },
+    { title: "更多", count: "9 个页面", expanded: "true" },
     { title: "设置", count: "1 个页面", expanded: "true" },
   ]);
   assert.equal(

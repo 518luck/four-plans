@@ -49,6 +49,8 @@ const mcp = sourceFile("mcpTools.ts");
 const mcpConfig = sourceFile("mcpConfig.mts", "shared/");
 const connections = sourceFile("mcpConnections.ts", "web/src/");
 const extensions = sourceFile("chatExtensions.ts");
+const skills = sourceFile("aiChatSkills.ts");
+const sandbox = sourceFile("skillSandbox.ts");
 const tools = sourceFile("chatTools.ts");
 const trajectory = sourceFile("chatTrajectory.ts");
 const traceStream = sourceFile("trajectory/stream.ts", "web/src/");
@@ -161,6 +163,27 @@ export const chatExtensionSource = {
   mcpCall: [
     mcp(/const callTimeout =/),
     mcp(/execute: async \(_id, args, toolSignal\)/, /^        },$/),
+  ],
+  loopContext: [
+    chat(/else if \(includeProductSkill\)/, /^    }\)\);$/),
+    sourceFile("chatAgent.ts")(/return ext\.prepare\(/, /^      \);$/),
+    loop(/const input = \[\.\.\.baseMessages/, /^      };/),
+  ],
+  loopSkill: [
+    skills(/SELECT name, description FROM ai_chat_skills/),
+    skills(/if \(includeProductSkill &&/, /^  }$/),
+    skills(/toolPrompt: catalog\.length/, /: undefined,/),
+    skills(/name: "load_skill"/, /读取技能说明或用 path/),
+    skills(/if \(name === productSkillName\) \{/, /^      }$/),
+    skills(/let instructions = loaded\.instructions/, /^        }\);/),
+    skills(/instructions = skillPage/, /^      };/),
+    skills(/const tools: AgentTool\[\] = catalog/, /^    \);$/),
+    sandbox(/name: "run_skill"/, /label:/),
+    sandbox(/const pack = job\.name/),
+  ],
+  loopDecision: [
+    dsh(/if \(finish\.kind === 'max-tokens'/, /return result\.concluded/),
+    dsh(/if \(turnEnds && this\.inbox.* break$/, /target = 'next-step'/),
   ],
   toolDispatch: [
     sourceFile("agent/extensions.ts")(

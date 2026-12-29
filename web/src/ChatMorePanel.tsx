@@ -22,6 +22,7 @@ import {
   Plug,
   Puzzle,
   Radar,
+  RefreshCw,
   Search,
   Smile,
   Sparkles,
@@ -30,6 +31,7 @@ import {
   X,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
+import AgentLoopPanel from "./AgentLoopPanel";
 import AiChatRolesPanel from "./AiChatRolesPanel";
 import AiChatSkillsPanel from "./AiChatSkillsPanel";
 import type { ActiveChatModel } from "./aiChatModels";
@@ -57,6 +59,7 @@ const pluginTabs = [
 const capabilityTabs = [
   { id: "tools", name: "工具", icon: Wrench },
   { id: "context", name: "感知范围", icon: Radar },
+  { id: "agent-loop", name: "Agent 循环", icon: RefreshCw },
 ] as const;
 
 const groups = [
@@ -145,7 +148,7 @@ export default function ChatMorePanel({
     setSearches((current) => ({ ...current, [searchKey]: value }));
   }
 
-  const searchField = (
+  const searchField = searchKey !== "agent-loop" && (
     <InputGroup className="ai-chat-catalog-search">
       <InputGroupInput
         ref={searchInput}
@@ -276,6 +279,9 @@ export default function ChatMorePanel({
             }}
             onUnauthorized={onUnauthorized}
           />
+        </TabsContent>
+        <TabsContent value="agent-loop">
+          {visible && tab === "agent-loop" && <AgentLoopPanel />}
         </TabsContent>
         {toolPanel("extensions")}
         <TabsContent value="mcp" keepMounted>

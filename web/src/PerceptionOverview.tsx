@@ -119,6 +119,7 @@ const pageGroups: PageGroup[] = [
       "personalities",
       "tools",
       "context",
+      "agent-loop",
     ],
   },
   {

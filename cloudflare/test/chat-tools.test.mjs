@@ -63,6 +63,11 @@ test("产品技能目录和提问页面只随本轮上下文发送，页面标�
   assert.doesNotMatch(system(), /references\/|计划总览按今天|按主题读取/);
   const tools = names(requests.at(-1));
 
+  await send({ space: "mascot", page: "agent-loop" });
+  assert.match(system(), /提问页面：更多 → 能力 → Agent 循环/);
+  assert.ok(!system().includes(`提问页面：${productPages.context}`));
+  assert.deepEqual(names(requests.at(-1)), tools);
+
   await send({ space: "mascot" });
   assert.ok(system().includes(`提问页面：${productPages.mascot}`));
   assert.ok(!system().includes(`提问页面：${productPages.context}`));
