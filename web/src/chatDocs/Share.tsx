@@ -15,12 +15,17 @@ import { toMarkdown } from "./markdown";
 import { request } from "../api";
 
 export function pages(doc: Y.Doc) {
-  return [
-    ...new Map([
-      ["default", "Tab 1"],
-      ...doc.getMap<string>("pages").entries(),
-    ] as [string, string][]),
-  ];
+  const names = doc.getMap<string>("pages");
+  // Y.Map 重开后按各客户端的写入记录重建，不能靠遍历顺序排列分页。
+  const fields = new Set([
+    "default",
+    ...doc.getArray<string>("pageOrder").toArray(),
+    ...names.keys(),
+  ]);
+  return Array.from(fields, (id): [string, string] => [
+    id,
+    names.get(id) ?? "Tab 1",
+  ]);
 }
 
 // Keep the file reader independent of the active editor. OAA's original()

@@ -252,6 +252,14 @@ function Pages(props: PageProps) {
     toggle(false);
     select(id);
   }
+  function namePage(id: string, name: string) {
+    ydoc.transact(() => {
+      const order = ydoc.getArray<string>("pageOrder");
+      if (!order.length) order.push(tabs.map(([field]) => field));
+      if (id !== "default" && !list.has(id)) order.push([id]);
+      list.set(id, name);
+    });
+  }
   const active = preview ? "viewing" : mode;
   const picker = (
     <Popover
@@ -318,7 +326,7 @@ function Pages(props: PageProps) {
                   ?.toString()
                   .trim();
                 if (value) {
-                  list.set(field, value);
+                  namePage(field, value);
                   toggle(false);
                 }
               }}
@@ -340,7 +348,7 @@ function Pages(props: PageProps) {
               className="justify-start"
               onClick={() => {
                 const id = crypto.randomUUID();
-                list.set(id, "Tab " + (tabs.length + 1));
+                namePage(id, "Tab " + (tabs.length + 1));
                 switchPage(id);
               }}
             >

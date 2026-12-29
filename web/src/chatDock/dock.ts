@@ -48,9 +48,11 @@ export function createDock(id: string) {
     open("docs", "文档", pageAddress("docs"), pane);
   const docIndex = createSnapshotStore<ChatDocSummary[]>([]);
   function rememberDoc({ id, title, revision, updatedAt }: ChatDocSummary) {
+    const docs = docIndex.getSnapshot();
+    if (docs.some((doc) => doc.id === id && doc.revision > revision)) return;
     docIndex.set([
       { id, title, revision, updatedAt },
-      ...docIndex.getSnapshot().filter((d) => d.id !== id),
+      ...docs.filter((d) => d.id !== id),
     ]);
   }
   const intents: DockIntents = {

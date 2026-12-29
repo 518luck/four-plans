@@ -20,7 +20,7 @@ import {
   snapshot,
 } from "../src/chatDocs/store";
 import { markdownContent, toMarkdown } from "../src/chatDocs/markdown";
-import { exportContent, exportFile } from "../src/chatDocs/Share";
+import { exportContent, exportFile, pages } from "../src/chatDocs/Share";
 import Document from "../src/chatDocs/Document";
 import { docsPlugin } from "../src/chatDocs/plugin";
 import { createDock } from "../src/chatDock/dock";
@@ -97,6 +97,9 @@ test("迟到的目录不能覆盖本地标题或丢掉新文档，仍会显示�
     Response.json([blank, { ...other, revision: 2, title: "其他窗口改名" }]),
   );
   await screen.findByText("其他窗口改名");
+  // 另一个分栏仍持有旧版，标题监听回调也不能让目录的版本倒退。
+  act(() => dock.rememberDoc(other));
+  expect(screen.queryByText("其他窗口改名")).not.toBeNull();
   expect(screen.queryByText("正在编辑")).not.toBeNull();
   expect(screen.queryByText("刚创建")).not.toBeNull();
   view.unmount();
@@ -166,6 +169,58 @@ test("分页、正文和评论随 Yjs 快照重开，导出的文字不含评论
   expect(md).not.toContain("内部评论");
   reopened.destroy();
   doc.destroy();
+});
+
+test("重新打开文档后追加分页，再次保存重开与导出都保留原顺序", async () => {
+  const target = url + "-pages";
+  const first = decodeDoc(blank.data);
+  // 固定两次编辑的客户端编号，让快照解码时先还原较晚写入的 Map 项。
+  first.clientID = 1;
+  first.getMap("pages").set("next", "第二页");
+  let saved = { ...blank, ...snapshot(first) };
+  first.destroy();
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (_, options) => {
+      if (options.method === "PUT")
+        saved = {
+          ...saved,
+          ...JSON.parse(options.body),
+          revision: saved.revision + 1,
+        };
+      return Response.json(saved);
+    }),
+  );
+  const store = await acquire(target);
+  const { ydoc } = store.getSnapshot();
+  ydoc.clientID = 2;
+  const view = render(
+    createElement(Document, {
+      url: target,
+      dock: createDock("pages"),
+      assistant: "助手",
+    }),
+  );
+  fireEvent.click(await screen.findByLabelText("文档分页与历史版本"));
+  fireEvent.click(await screen.findByText("新建分页"));
+  expect(pages(ydoc).map(([, name]) => name)).toEqual([
+    "Tab 1",
+    "第二页",
+    "Tab 3",
+  ]);
+  view.unmount();
+  await store.flush();
+  store.release();
+  const reopened = decodeDoc(saved.data);
+  expect(pages(reopened).map(([, name]) => name)).toEqual([
+    "Tab 1",
+    "第二页",
+    "Tab 3",
+  ]);
+  expect(toMarkdown(exportContent(reopened))).toMatch(
+    /## 第二页[\s\S]*## Tab 3/,
+  );
+  reopened.destroy();
 });
 
 test("从回复提取纯文本标题，空标题不能吃掉下一段正文", () => {
