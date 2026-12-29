@@ -612,12 +612,12 @@
 }
 
 .ai-chat-more-groups {
-  padding: 7px;
+  min-width: 0;
 }
 
 .ai-chat-more-groups [role="menuitemradio"] {
-  min-height: 40px;
-  padding-inline: 14px;
+  justify-content: center;
+  padding-inline: 6px;
   color: var(--muted);
 }
 
