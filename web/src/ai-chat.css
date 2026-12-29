@@ -1088,6 +1088,14 @@
   }
 }
 
+.modal:has(.mcp-server-editor) > .modal-header {
+  padding-block: 8px;
+}
+
+.editor-form.mcp-server-editor {
+  padding-top: 12px;
+}
+
 .mcp-server-editor .mcp-config-label textarea {
   height: calc(7lh + 20px);
   min-height: 110px;
