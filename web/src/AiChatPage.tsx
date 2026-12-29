@@ -700,7 +700,9 @@ export default function AiChatPage({
   const canSend = Boolean(selected && !busy && !dictation.listening);
   const queueDisabled = queue.saving || saving || stopping || !!chatLoadingId;
   const composerDisabled = queueMode ? queueDisabled : busy;
-  const canQueue = queueMode && !queueDisabled && !dictation.listening;
+  const canQueue = Boolean(
+    selected && queueMode && !queueDisabled && !dictation.listening,
+  );
   const sendLabel = queueMode ? "加入队列" : "发送消息";
   const modelLoadError =
     config.providerLoadError || (!explicitBinding && config.settingsLoadError);
@@ -1075,6 +1077,7 @@ export default function AiChatPage({
   async function send(retry?: FailedTurn) {
     const enqueue = queueMode && !retry;
     if (!retry && !enqueue && canPrompt) return onSetup();
+    if (!selected) return;
     if (enqueue ? !canQueue : !canSend || sendRequest.current) return;
     const mention =
       space === "chat" && !enqueue && !retry
@@ -1099,6 +1102,7 @@ export default function AiChatPage({
       return;
     }
     const message = {
+      ...selected,
       requestId:
         retry?.recovery?.kind === "confirm" ? retry.id : newRequestId(),
       content,
@@ -1121,7 +1125,6 @@ export default function AiChatPage({
           ? (mention?.persona ?? persona)
           : undefined,
       includeContext,
-      ...selected,
       ...message,
     });
   }

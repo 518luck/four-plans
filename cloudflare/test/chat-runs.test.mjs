@@ -16,6 +16,14 @@ import { chatEvents, completion, disableChatTitles } from "./chat-fixture.mjs";
 
 const runs = "/api/chat/runs";
 const sessions = "/api/chat/sessions";
+const otherProvider = {
+  id: "other",
+  name: "另一个供应商",
+  protocol: "openai",
+  apiKey: "other-key",
+  baseUrl: "https://other.local.test",
+  defaultModel: "gpt-5.2",
+};
 const a = "a".repeat(32),
   b = "b".repeat(32);
 const start = (id, sessionId) => ({
@@ -269,6 +277,7 @@ test(
     const d = "d".repeat(32);
     await first.promise;
     await json(f, "POST", queue, { requestId: d, content: "初稿" });
+    await json(f, "PATCH", sessions + "/" + session.id, { model: "o3" });
     await json(f, "POST", queue, { requestId: c, content: "移除我" });
     await json(f, "POST", queue, { requestId: b, content: "第三问" });
     const pending = events(session.id).filter(
@@ -288,6 +297,8 @@ test(
     await waitRun(f, b);
     const history = await json(f, "GET", sessions + "/" + session.id);
     const expected = ["问题a", "回答1", "第二问", "回答2", "第三问", "回答3"];
+    assert.equal(history.messages[3].model, session.model);
+    assert.equal(history.messages[5].model, "o3");
     assert.deepEqual(
       history.messages.map((m) => m.content),
       expected,
@@ -322,7 +333,7 @@ test(
   },
 );
 test(
-  "DSH 同一会话连续生成时先持久化请求，追问使用最新模型，保留支持的思考强度",
+  "DSH 连续追问保留各自入队时的供应商、模型和思考强度，不覆盖会话最新选择",
   { timeout: 15000 },
   async (t) => {
     const gate = Promise.withResolvers();
@@ -330,9 +341,11 @@ test(
     const second = Promise.withResolvers();
     t.onTestFinished(() => gate.resolve());
     t.onTestFinished(() => second.resolve());
+    const keys = [];
     const selections = [];
     const { f, events } = await recorded(t, {
-      async respond(body, n) {
+      async respond(body, n, headers) {
+        keys.push(headers.get("authorization"));
         selections.push({
           model: body.model,
           reasoningEffort: body.reasoning_effort,
@@ -342,6 +355,7 @@ test(
         return completion("答" + n, body);
       },
     });
+    await json(f, "PUT", "/api/settings/llm-providers", otherProvider);
     const first = { ...start(a), model: "gpt-5.4", reasoningEffort: "high" };
     const { session } = await json(f, "POST", runs, first);
     const queue = runs + "/queue/" + session.id;
@@ -351,20 +365,25 @@ test(
     await json(f, "POST", queue, {
       requestId: b,
       content: "第二问",
+      providerId: otherProvider.id,
+      model: "gpt-5.2",
       reasoningEffort: "xhigh",
     });
     await json(f, "POST", queue, {
       requestId: c,
       content: "第三问",
+      providerId: "fixture",
+      model: "o3",
       reasoningEffort: "medium",
     });
-    const model = "o3";
-    await json(f, "PATCH", sessions + "/" + session.id, { model });
+    const latest = { providerId: otherProvider.id, model: "gpt-5.1" };
+    await json(f, "PATCH", sessions + "/" + session.id, latest);
     gate.resolve();
     await waitRun(f, a);
     const following = await json(f, "GET", runs + "?session=" + session.id);
     assert.equal(following.id, b);
-    assert.equal(following.session.model, model);
+    assert.equal(following.session.providerId, latest.providerId);
+    assert.equal(following.session.model, latest.model);
     const replay = await json(f, "POST", runs, first);
     assert.equal(
       (await f.send("POST", "/api/chat/send", start(b))).status,
@@ -374,12 +393,25 @@ test(
     assert.equal(replay.state, "complete");
     await waitRun(f, b);
     await waitRun(f, c);
+    assert.deepEqual(keys, [
+      "Bearer fixture-key",
+      "Bearer other-key",
+      "Bearer fixture-key",
+    ]);
     assert.deepEqual(selections, [
       { model: "gpt-5.4", reasoningEffort: "high" },
-      { model, reasoningEffort: "low" }, // o3 不支持 xhigh，使用默认档位。
-      { model, reasoningEffort: "medium" },
+      { model: "gpt-5.2", reasoningEffort: "xhigh" },
+      { model: "o3", reasoningEffort: "medium" },
     ]);
     const history = await json(f, "GET", sessions + "/" + session.id);
+    assert.equal(history.session.providerId, latest.providerId);
+    assert.equal(history.session.model, latest.model);
+    assert.deepEqual(
+      history.messages
+        .filter((m) => m.role === "assistant")
+        .map((m) => m.model),
+      ["gpt-5.4", "gpt-5.2", "o3"],
+    );
     assert.deepEqual(
       history.messages.map((m) => m.content),
       ["问题a", "答1", "第二问", "答2", "第三问", "答3"],
@@ -490,23 +522,24 @@ test(
 );
 
 test(
-  "下一轮准备失败时保留原队列，恢复选型后继续且不重复发送",
+  "入队的供应商被移除时保留原队列，恢复供应商后继续且不重复发送",
   { timeout: 15000 },
   async (t) => {
     const { f, release, calls, events } = await recorded(t);
+    const providers = "/api/settings/llm-providers";
+    await json(f, "PUT", providers, otherProvider);
     const { session } = await json(f, "POST", runs, start(a));
     const queue = runs + "/queue/" + session.id;
     const c = "c".repeat(32);
     await prefix(f, a);
-    await json(f, "POST", queue, { requestId: b, content: "第二问" });
+    await json(f, "POST", queue, {
+      requestId: b,
+      content: "第二问",
+      providerId: otherProvider.id,
+      model: otherProvider.defaultModel,
+    });
     await json(f, "POST", queue, { requestId: c, content: "第三问" });
-    // The provider selected for the pending turn has been removed.
-    const setProvider = (id) =>
-      f.db
-        .prepare("UPDATE ai_chat_sessions SET provider_id=? WHERE id=?")
-        .bind(id, session.id)
-        .run();
-    await setProvider("removed-provider");
+    await json(f, "DELETE", providers + "/" + otherProvider.id);
     release();
     assert.equal((await waitRun(f, a)).state, "complete");
     assert.equal(calls(), 1);
@@ -520,7 +553,7 @@ test(
         .kind,
       "completed",
     );
-    await setProvider("fixture");
+    await json(f, "PUT", providers, otherProvider);
     assert.equal((await json(f, "POST", queue + "/resume")).id, b);
     await waitRun(f, b);
     await waitRun(f, c);
@@ -1622,13 +1655,20 @@ test(
   },
 );
 
-test("DSH 仅附件入队，停止重启后编辑文字再继续，保留图片、提取正文和原件", async (t) => {
+test("DSH 仅附件入队，停止重启后编辑文字再继续，保留选型、图片、提取正文和原件", async (t) => {
   const { f, events, release, query } = await recorded(t);
   const { session } = await json(f, "POST", runs, start(a));
   await prefix(f, a);
   const queue = runs + "/queue/" + session.id;
   const meta = new TextEncoder().encode(
-    JSON.stringify({ requestId: b, content: "", attachments }),
+    JSON.stringify({
+      requestId: b,
+      content: "",
+      attachments,
+      providerId: "fixture",
+      model: "gpt-5.4",
+      reasoningEffort: "high",
+    }),
   );
   const raw = new TextEncoder().encode("原始文件\r\n");
   const response = await f.send(
@@ -1671,10 +1711,18 @@ test("DSH 仅附件入队，停止重启后编辑文字再继续，保留图片�
   assert.deepEqual(await json(f, "POST", queue + "/" + b, { content }), [
     { id: b, content, fileNames },
   ]);
+  const base = sessions + "/" + session.id;
+  await json(f, "PATCH", base, { model: "o3" });
   assert.equal((await json(f, "POST", queue + "/resume")).id, b);
   await waitRun(f, b);
-  const base = sessions + "/" + session.id;
-  const [question] = (await json(f, "GET", base)).messages;
+  const history = await json(f, "GET", base);
+  const [question, answer] = history.messages;
+  assert.equal(history.session.model, "o3");
+  assert.equal(answer.model, "gpt-5.4");
+  assert.deepEqual(
+    events(session.id).findLast((e) => e.type === "model/selection").data,
+    { provider: "fixture", model: "gpt-5.4", reasoningEffort: "high" },
+  );
   assert.equal(question.content, content);
   const [note, picture] = fileNames.map((name) =>
     question.attachments.find((file) => file.name === name),

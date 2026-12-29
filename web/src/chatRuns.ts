@@ -1,6 +1,6 @@
 import { errorFields, logger, redactLogText } from "../../shared/logger.ts";
 import { readPreference, savePreference } from "./localPreferences.ts";
-import type { AiChatSendInput } from "../../shared/contracts";
+import type { AiChatSendInput, ChatModelBinding } from "../../shared/contracts";
 import {
   connectionOf,
   watchReply,
@@ -19,10 +19,8 @@ import { originalUpload, type UploadHost } from "./chatDock/upload.ts";
 
 const base = "/api/chat/runs";
 export type ChatInput = AiChatSendInput & { requestId: string };
-export type QueueInput = Pick<
-  ChatInput,
-  "requestId" | "content" | "reasoningEffort" | "attachments"
->;
+export type QueueInput = ChatModelBinding &
+  Pick<ChatInput, "requestId" | "content" | "reasoningEffort" | "attachments">;
 export function newRequestId() {
   return Array.from(crypto.getRandomValues(new Uint8Array(16)), (byte) =>
     byte.toString(16).padStart(2, "0"),

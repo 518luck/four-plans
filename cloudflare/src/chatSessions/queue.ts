@@ -10,6 +10,7 @@ import {
 import { SessionId } from "@deepseek-ai/dsh-session";
 
 import type { ChatAttachment } from "../../../shared/chatAttachments.mjs";
+import type { ChatModelBinding } from "../../../shared/contracts";
 import { bad, HttpError, text } from "../domain";
 import { boundedText } from "../aiChat";
 import {
@@ -23,6 +24,7 @@ import type { ChatUpload } from "./originals";
 type Host = Awaited<ReturnType<typeof createSessionHost>>;
 export type InboxItem = UserMessage & {
   queuedFor?: string;
+  queuedModel?: ChatModelBinding;
   reasoningEffort?: string;
   queuedFiles?: (ChatAttachment & { original: boolean })[];
 };
@@ -37,6 +39,7 @@ export function queuedInput(message: InboxItem, session: string) {
     sessionId: session,
     space: "chat",
     content: block.text,
+    ...message.queuedModel,
     reasoningEffort: message.reasoningEffort,
     queued: message,
   };
@@ -99,6 +102,7 @@ export async function appendQueue(
   host: Host,
   agent: Agent,
   upload: ChatUpload,
+  { providerId, model }: ChatModelBinding,
 ) {
   const { body, streams, signal } = upload;
   const { inbox } = agent;
@@ -121,6 +125,7 @@ export async function appendQueue(
       role: "user",
       source: { kind: "user", rpcId: id },
       queuedFor: agent.id,
+      queuedModel: { providerId, model },
       ...(body.reasoningEffort !== undefined && {
         reasoningEffort: text(body.reasoningEffort),
       }),

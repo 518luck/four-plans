@@ -553,8 +553,7 @@ export async function prepareAiChatMessage(
       : body.reasoningEffort;
   const reasoning = getReasoningOptions(provider.protocol, model);
   const effort = reasoning?.levels.find((level) => level === requestedEffort);
-  // A queued follow-up may have been composed for a different session model.
-  if (!body.queued && requestedEffort !== undefined && !effort)
+  if (requestedEffort !== undefined && !effort)
     bad("当前模型不支持所选思考强度");
   const chatModel = createChatModel(
     source.database,
@@ -580,7 +579,11 @@ export async function prepareAiChatMessage(
   let createSession: (() => Promise<unknown>) | undefined;
   if (background) {
     if (space !== "chat") bad("只有普通聊天支持后台生成");
-    if (current) session = { ...current, persona, providerId, model };
+    // A queued turn's model belongs to the message. Keep the session selection.
+    if (current)
+      session = body.queued
+        ? current
+        : { ...current, persona, providerId, model };
     else {
       // Publish a new conversation only after the Agent and upload are ready.
       session = {
@@ -769,6 +772,7 @@ export async function prepareAiChatMessage(
     // A retry can reconnect to a turn that started before the user changed
     // settings. Keep later edits and always update provider and model together.
     const initial = current ?? { persona, providerId, model, includeContext };
+    const sessionModel = session ?? { providerId, model };
     const saveSession =
       current || background
         ? db
@@ -788,10 +792,10 @@ export async function prepareAiChatMessage(
               persona,
               initial.providerId,
               initial.model,
-              providerId,
+              sessionModel.providerId,
               initial.providerId,
               initial.model,
-              model,
+              sessionModel.model,
               Number(initial.includeContext),
               Number(includeContext),
               stamp,

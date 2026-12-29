@@ -93,7 +93,13 @@ test("普通聊天回复中可以换模型和调整追问强度，保留草稿�
     [
       "POST",
       "/api/chat/runs/queue/" + session.id,
-      { requestId, content: "追问", reasoningEffort: "high" },
+      {
+        requestId,
+        content: "追问",
+        providerId: provider.id,
+        model: "o3",
+        reasoningEffort: "high",
+      },
     ],
   ]);
 });

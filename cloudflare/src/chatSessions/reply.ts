@@ -158,9 +158,10 @@ async function accept(
           ? [{ providerId: model.provider, model: model.model }]
           : [];
       });
-      await host.refreshProviders(plan.providers, [...models, summary]);
+      const turnSession = { ...summary, ...queued?.queuedModel };
+      await host.refreshProviders(plan.providers, [...models, turnSession]);
       host.refreshDefaults(plan.settings);
-      open ??= await host.openSession(summary, controller.signal);
+      open ??= await host.openSession(turnSession, controller.signal);
       let turn;
       try {
         turn = await prepareTurn(

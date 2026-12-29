@@ -3,7 +3,8 @@ import type { ChatHost } from "../chatHost";
 import { queueItems } from "../../../shared/chatRuns";
 import { admit } from "./reply";
 import { findSession } from "../aiChat";
-import { HttpError } from "../domain";
+import { HttpError, text } from "../domain";
+import { requireLlmProvider } from "../llm";
 import { chatUpload } from "./originals";
 import type { Agent } from "@deepseek-ai/dsh-agent";
 import { SessionId } from "@deepseek-ai/dsh-session";
@@ -39,11 +40,18 @@ export async function changeQueue(
       const body = method === "POST" ? await input(request, ["content"]) : null;
       await editQueue(host.ctx, agent, item, body);
     } else {
-      const upload = await chatUpload(request);
-      const id = upload.body.requestId;
+      const upload = await chatUpload(request, ["providerId", "model"]);
+      const { requestId: id, providerId, model } = upload.body;
       if (typeof id === "string" && (await account.receipts.accepted(id)))
         throw new HttpError(409, "此请求已受理", "run_active");
-      await appendQueue(host, agent, upload);
+      const db = account.db;
+      const selection =
+        providerId === undefined && model === undefined
+          ? await findSession(db, session)
+          : { providerId: text(providerId).trim(), model: text(model).trim() };
+      if (!selection) throw missing();
+      await requireLlmProvider(db, selection);
+      await appendQueue(host, agent, upload, selection);
     }
     await host.ctx.sessions.flush(agent.session);
     if (item && method === "DELETE") {
