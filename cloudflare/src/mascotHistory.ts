@@ -1,3 +1,4 @@
+import { historyParameters } from "../../shared/chatToolParameters";
 import type { AgentTool } from "./agent/messages";
 import { taskDeadline } from "../../shared/planDates.mjs";
 import { trimmedDiaryContent } from "./diaryNotes";
@@ -25,7 +26,6 @@ export function historyTool(
     ...(plans ? ["plans"] : []),
     ...(personal ? ["diary"] : []),
   ];
-  const date = { type: "string", description: "YYYY-MM-DD，含当天" };
   const size = Math.min(4, Math.max(1, Math.floor(budget / 2400)));
   return {
     name: "read_history",
@@ -37,30 +37,7 @@ export function historyTool(
     ]
       .filter(Boolean)
       .join("、"),
-    parameters: {
-      type: "object",
-      additionalProperties: false,
-      required: ["source"],
-      properties: {
-        source: { type: "string", enum: sources },
-        start: date,
-        end: date,
-        keyword: { type: "string", maxLength: 80 },
-        alternatives: {
-          type: "array",
-          items: { type: "string", minLength: 1, maxLength: 80 },
-          maxItems: 3,
-          description:
-            "补充同义或相关说法，与 keyword 任一匹配即可，如换工作、离职、跳槽。",
-        },
-        page: { type: "integer", minimum: 1 },
-        offset: {
-          type: "integer",
-          minimum: 0,
-          description: "从第几个字符开始续读，起点为0，默认定位到关键词附近",
-        },
-      },
-    },
+    parameters: historyParameters(sources),
     execute: async (_, input) => {
       const {
         source,

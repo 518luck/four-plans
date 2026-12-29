@@ -1,6 +1,7 @@
 // Adapted from Pi coding-agent v1.7.0 core/tools/{ls,read,grep}.ts (MIT,
 // see ../../web/public/pi-LICENSE.txt). Paths are opaque session attachment IDs.
 import type { AgentTool } from "./agent/messages";
+import { fileToolParameters } from "../../shared/chatToolParameters";
 import { fileKind } from "../../shared/chatAttachments.mjs";
 import type { AiChatTool } from "../../shared/contracts";
 import {
@@ -29,68 +30,6 @@ export const fileTools = {
   },
 };
 
-const path = { type: "string", description: "本轮附件清单或 ls 结果中的 path" };
-const offset = {
-  type: "integer",
-  minimum: 1,
-  description: "起始位置，从 1 开始",
-};
-const limit = {
-  type: "integer",
-  minimum: 1,
-  description: "最多返回的条数或行数",
-};
-const parameters: Record<string, AgentTool["parameters"]> = {
-  ls: {
-    type: "object",
-    properties: { offset, limit },
-    additionalProperties: false,
-  },
-  grep: {
-    type: "object",
-    properties: {
-      path,
-      pattern: {
-        type: "string",
-        description: "不区分大小写的纯文本关键词",
-        minLength: 1,
-        maxLength: 120,
-      },
-      offset,
-      limit,
-    },
-    required: ["path", "pattern"],
-    additionalProperties: false,
-  },
-  read: {
-    type: "object",
-    properties: {
-      path,
-      offset,
-      limit,
-      sheet: {
-        type: "string",
-        description: "工作表名称，省略时取第一张工作表（仅限按范围读取时）",
-      },
-      range: {
-        type: "string",
-        description: "表格区域，例如 B2:D10。与 sheet 组合使用",
-      },
-      page: {
-        type: "integer",
-        minimum: 1,
-        description: "查看 PDF 页面图片时指定页码，从 1 开始",
-      },
-      column: {
-        type: "integer",
-        minimum: 1,
-        description: "起始行的字符位置，从 1 开始",
-      },
-    },
-    required: ["path"],
-    additionalProperties: false,
-  },
-};
 type Args = {
   path?: string;
   offset?: number;
@@ -214,7 +153,7 @@ export async function prepareFileTools(
     name,
     label,
     description,
-    parameters: parameters[name],
+    parameters: fileToolParameters[name as keyof typeof fileToolParameters],
     execute: async (_id, input) => {
       const args = input as Args;
       let result: string;

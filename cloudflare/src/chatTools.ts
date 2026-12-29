@@ -1,3 +1,4 @@
+import { noParameters } from "../../shared/chatToolParameters";
 import { DEFAULT_COMPACTION_SETTINGS } from "../../shared/chatWindow.mjs";
 import type { AgentTool } from "./agent/messages";
 import type { AiChatTool, ChatModelBinding } from "../../shared/contracts";
@@ -217,11 +218,7 @@ export function prepareBuiltInTools(db: DB, now: Date, catalog: AiChatTool[]) {
       name,
       label,
       description,
-      parameters: {
-        type: "object",
-        properties: {},
-        additionalProperties: false,
-      },
+      parameters: noParameters,
       execute: async () => ({
         content: [
           { type: "text", text: (await read(db, now)) || "暂无相关记录" },

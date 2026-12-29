@@ -81,6 +81,7 @@ import ChatExtensionPrinciple, {
   CompactionWindow,
 } from "./ChatExtensionPrinciple";
 import { PrincipleModal } from "./ChatPrinciple";
+import ChatToolDefinition, { isBuiltInTool } from "./ChatToolDefinition";
 import ChatToolPrinciple, { toolGuides } from "./ChatToolPrinciple";
 import ModelSelectField from "./ModelSelectField";
 import type { useToolCatalog } from "./useChatCatalog";
@@ -292,6 +293,8 @@ export function ToolDetails({
 }) {
   const fields = toolFields(tool.name);
   const guide = toolGuides[tool.name];
+  const functionName =
+    !tool.extension && isBuiltInTool(tool.name) ? tool.name : undefined;
   return (
     <PrincipleModal
       title={tool.label}
@@ -323,9 +326,13 @@ export function ToolDetails({
     >
       <div className="flex min-h-full flex-col gap-4 p-5 sm:p-6">
         <div className="flex flex-wrap items-center gap-2">
-          <code className="mr-auto text-xs text-muted-foreground">
-            {tool.name}
-          </code>
+          {functionName ? (
+            <h3 className="flex-1 text-sm font-medium">函数定义</h3>
+          ) : (
+            <code className="mr-auto text-xs text-muted-foreground">
+              {tool.name}
+            </code>
+          )}
           <Badge variant="secondary">
             {status
               ? "暂未生效"
@@ -336,6 +343,7 @@ export function ToolDetails({
           {toggle}
         </div>
         {status && <p className="text-muted-foreground">{status}</p>}
+        {functionName && <ChatToolDefinition name={functionName} />}
         {tool.extension?.name === "compact_context" && (
           <CompactionWindow
             activeModel={activeModel}

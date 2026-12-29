@@ -1,3 +1,4 @@
+import { rescheduleParameters } from "../../shared/chatToolParameters";
 import type { AgentTool } from "./agent/messages";
 import type { PlanProposal } from "../../shared/contracts";
 import { beijingDate, taskDeadline } from "../../shared/planDates.mjs";
@@ -20,27 +21,7 @@ export function proposalTool(
     label: "预览计划改期",
     description:
       "用户要求改期时，先用 read_history 查询计划 ID。将所有改动一次提交为待确认草案。不支持已搁置的计划。只支持将未完成的非持久计划改为指定日期的单日计划，提醒随日期移动。补充要求后重新提交完整草案。不能直接执行。",
-    parameters: {
-      type: "object",
-      additionalProperties: false,
-      required: ["moves"],
-      properties: {
-        moves: {
-          type: "array",
-          minItems: 1,
-          maxItems: 6,
-          items: {
-            type: "object",
-            additionalProperties: false,
-            required: ["id", "date"],
-            properties: {
-              id: { type: "string" },
-              date: { type: "string", description: "YYYY-MM-DD，今天或以后" },
-            },
-          },
-        },
-      },
-    },
+    parameters: rescheduleParameters,
     execute: async (_, input) => {
       if (drafting) return bad("本轮已有改期草案，请等待确认。");
       const { moves } = input as { moves: { id: string; date: string }[] };

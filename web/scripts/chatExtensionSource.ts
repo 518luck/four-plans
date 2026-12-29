@@ -55,6 +55,7 @@ const traceStream = sourceFile("trajectory/stream.ts", "web/src/");
 const reply = sourceFile("trajectory.ts", "shared/");
 const activity = sourceFile("ChatToolSummary.tsx", "web/src/");
 const plans = sourceFile("planTools.ts");
+const parameters = sourceFile("chatToolParameters.ts", "shared/");
 const boardTools = sourceFile("boardTools.ts");
 const changes = sourceFile("boardChanges.ts");
 const tasks = sourceFile("tasks.ts");
@@ -233,7 +234,8 @@ export const chatExtensionSource = {
     chat(/const allowCreate =/, /: includeContext;/),
     chat(/^    onCreatePlan:/, /: undefined,/),
     extensions(/const enabled =/, /createPlanTool\(now/),
-    plans(/name: "create_plan"/, /required: \["title"/),
+    plans(/name: "create_plan"/, /parameters: createPlanParameters/),
+    parameters(/^export const createPlanParameters/, /required: \["title"/),
   ],
   savePlan: [
     plans(/if \(created\)/, /onCreate\(task\)/),
@@ -250,13 +252,14 @@ export const chatExtensionSource = {
   ],
   rescheduleDraft: [
     proposal(/^const movable =/, /recurring_id=/),
-    proposal(/name: "propose_reschedule"/, /maxItems: 6/),
+    proposal(/name: "propose_reschedule"/, /parameters: rescheduleParameters/),
+    parameters(/^export const rescheduleParameters/, /maxItems: 6/),
     proposal(/const draft = moves\.map/, /onDraft\(\{ state: "pending"/),
     proposal(/const claim = db/, /const \[saved\] = await db\.batch/),
   ],
   attachmentTools: [
     extensions(/if \(files &&/, /^    \);/),
-    files(/const enabled = catalog\.filter/, /parameters: parameters\[name\]/),
+    files(/const enabled = catalog\.filter/, /parameters: fileToolParameters/),
   ],
   listFiles: [
     attachments(/^export function fileInfo/, /^}/),
