@@ -78,6 +78,109 @@
   padding: 12px;
 }
 
+/* Only assistant replies use the reading column. Code and tables keep its full width. */
+.ai-chat-prose {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  font-family:
+    Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC",
+    "Source Han Serif SC", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+    serif;
+  font-size: 15px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
+
+  > * {
+    min-width: 0;
+    contain: layout;
+  }
+
+  @supports (overflow-clip-margin: 32px) {
+    > * {
+      contain: layout paint;
+      overflow-clip-margin: 32px;
+    }
+  }
+
+  > :is(p, h2, h3, h4, h5, h6) {
+    padding-inline: 4px clamp(0px, (100% - 384px) * 0.175, 56px);
+  }
+
+  > * + * {
+    margin-top: 11.25px;
+  }
+
+  :is(h2, h3, h4, h5, h6) {
+    font-size: inherit;
+    font-weight: 580;
+    line-height: inherit;
+  }
+
+  h2 {
+    font-size: 17px;
+    line-height: 27px;
+  }
+
+  > * + :is(h3, h4, h5, h6, hr) {
+    margin-top: 22.5px;
+  }
+
+  > * + h2 {
+    margin-top: 28.125px;
+  }
+
+  > :is(h2, h3, h4, h5, h6) + :is(p, ul, ol, blockquote) {
+    margin-top: 7.5px;
+  }
+
+  hr {
+    margin-inline: 0.375em;
+    border-color: var(--border);
+  }
+
+  .ai-chat-code,
+  .ai-chat-table {
+    font-family: var(--font-sans);
+  }
+
+  .ai-chat-code pre,
+  .ai-chat-table {
+    overflow-x: auto;
+    scrollbar-width: thin;
+  }
+
+  :is(.tok-comment, .tok-meta) {
+    color: var(--muted);
+  }
+
+  :is(.tok-keyword, .tok-bool, .tok-typeName) {
+    color: light-dark(#7c3ca0, #d6b0f5);
+  }
+
+  :is(.tok-propertyName, .tok-definition, .tok-className) {
+    color: light-dark(#205c9b, #9ecbff);
+  }
+
+  .tok-number {
+    color: light-dark(#955124, #edbe87);
+  }
+
+  :is(.tok-string, .tok-string2, .tok-url) {
+    color: light-dark(#146956, #a2d7bf);
+  }
+
+  table {
+    width: 100%;
+  }
+
+  :is(th, td) {
+    min-width: 5em;
+    padding: 6px 10px;
+    text-align: start;
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .ai-chat-addition {
     animation-name: ai-chat-reveal;

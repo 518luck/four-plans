@@ -1,5 +1,5 @@
 .ai-chat {
-  --chat-width: 740px;
+  --chat-width: 768px;
   position: relative;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr);
@@ -1497,6 +1497,15 @@
   font-size: 15px;
   line-height: 1.75;
   overflow-wrap: anywhere;
+}
+
+.ai-chat-thread [data-slot="message"] {
+  max-width: calc(var(--chat-width) - 32px);
+  margin-inline: auto;
+}
+
+.ai-chat-thread [data-variant="ghost"] > [data-slot="bubble-content"] {
+  border: 0;
 }
 
 .mascot-chat-day {

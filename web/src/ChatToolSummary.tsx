@@ -27,7 +27,7 @@ import type {
   ReplyToolCall,
   TraceState,
 } from "../../shared/trajectory";
-import ChatMarkdown from "./ChatMarkdown";
+import ChatMarkdown, { blockAdditions } from "./ChatMarkdown";
 import type { ReplyFrame } from "./chatStream";
 import { skillLabel } from "./trajectory/stream";
 
@@ -217,16 +217,10 @@ export function ReplyContent({
     parts.push(
       <ChatMarkdown
         key={start}
+        prose
         text={text.slice(start, end)}
         streaming={streaming && end === text.length}
-        additions={
-          start
-            ? additions?.map((part) => ({
-                ...part,
-                start: Math.max(0, part.start - start),
-              }))
-            : additions
-        }
+        additions={blockAdditions(additions, start, end)}
       />,
     );
     start = end;

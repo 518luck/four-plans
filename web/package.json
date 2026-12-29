@@ -68,6 +68,7 @@
     "luxon": "^3.7.2",
     "mammoth": "1.13.1",
     "markdown-to-jsx": "9.11.0",
+    "marked": "18.4.4",
     "mermaid": "12.4.1",
     "motion": "14.1.0",
     "pdfjs-dist": "6.5.438",

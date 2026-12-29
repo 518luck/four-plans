@@ -506,6 +506,9 @@ importers:
       markdown-to-jsx:
         specifier: 9.11.0
         version: 9.11.0(react@19.3.0)(vue@3.5.47(typescript@7.0.2))
+      marked:
+        specifier: 18.4.4
+        version: 18.4.4
       mermaid:
         specifier: 12.4.1
         version: 12.4.1
@@ -5106,6 +5109,11 @@ packages:
 
   marked@16.4.2:
     resolution: {integrity: sha512-TI3V8YYWvkVf3KJe1dRkpnjs68JUPyEa5vjKrp1XEEJUAOaQc+Qj+L1qWbPd0SJuAdQkFU0h73sXXqwDYxsiDA==}
+    engines: {node: '>= 20'}
+    hasBin: true
+
+  marked@18.4.4:
+    resolution: {integrity: sha512-ckL5Z3LCJOwBqkBvc8CyXeLTQEuudO3UPs7aqAt//ffRQX8vsX/T5aIHmyl4ppMXUwQbZCRzGCQVtlYRgPbGkA==}
     engines: {node: '>= 20'}
     hasBin: true
 
@@ -11285,6 +11293,8 @@ snapshots:
       vue: 3.5.47(typescript@7.0.2)
 
   marked@16.4.2: {}
+
+  marked@18.4.4: {}
 
   mdast-util-definitions@6.0.0:
     dependencies:

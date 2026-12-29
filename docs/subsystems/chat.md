@@ -523,7 +523,11 @@ ChatHost 是 Durable Object 的 HTTP 和存储入口，持有账号的 DSH 宿�
 
 [回复组件](../../web/src/ChatToolSummary.tsx)在正文播放到对应位置时插入分组摘要。含思考的分组默认展开，用树线串起模型步骤与工具，整组可折叠。同一位置的调用按中文用途计数，失败和中断包含在次数里并另标状态。展开后按开始顺序展示操作，仅对执行中、失败和中断的调用标明状态。办公技能显示 Word 文档、Excel 表格、PPT 演示文稿或 PDF 文档，其他技能显示实际名称。名称过长时单行省略。工具摘要不写入正文，不进入后续模型请求、复制或朗读。详见[流式记录测试](../../web/test/trajectory.test.mjs)、[正文与分组测试](../../web/test/chat-markdown.test.mjs)和[历史读写测试](../../cloudflare/test/chat-trajectory.test.mjs)。
 
-普通聊天和多云对话中，用户文字气泡右下方提供「复制消息」，发送中也可使用。与「复制回复」共用复制反馈，只复制该条消息的文字并保留换行，不包含附件。
+普通聊天和多云对话中，用户文字气泡右下方提供「复制消息」，发送中也可使用。与「复制回复」共用复制反馈，只复制该条消息的文字并保留换行，不包含附件。[复制回复](../../web/src/chatClipboard.ts)将 Markdown 原文写入纯文本格式。支持富文本的浏览器同时写入本条回复各段正文的 HTML，排除工具、思考、代码语言栏和操作按钮。见[复制测试](../../web/test/chat-clipboard.test.mjs)。
+
+普通聊天、多云对话和[侧边聊天](../../web/src/chatDock/SideChat.tsx)的回复正文启用 [ChatMarkdown](../../web/src/ChatMarkdown.tsx) 的 `prose` 模式。按工具位置切段后，用 [Streamdown 2.8.4 的分块函数](../../web/vendor/streamdown/parse-blocks.tsx)和 `marked` 划分 Markdown 块。直接保留上游单文件和[许可及出处](../../web/public/streamdown-LICENSE.txt)，避免打包整套渲染依赖。每块用 `markdown-to-jsx` 渲染，禁用原始 HTML。已稳定的块复用渲染结果，只有末块在生成时用 `remend` 补全。遇到脚注、引用链接定义或页内链接时，同段正文一起编译，以保留跨块引用和同名标题的编号。历史中的原文、工具偏移和附件链接不变。
+
+[正文排版](../../web/src/chat-markdown.css)使用衬线字体、15px 字号和 24px 行高。宽屏正文有效行宽最多 676px，一级标题从 `h2` 开始。宽表格和代码块占满消息列，可独立横滚。代码块稳定后再按需加载[对应语言的 CodeMirror 语法](../../web/src/chatHighlight.ts)，[高亮组件](../../web/src/ChatCodeTokens.tsx)保留原文和滚动容器。回归时检查[长文追加和页内链接](../../web/test/chat-markdown.test.mjs)、[代码着色](../../web/test/chat-highlight.test.mjs)及[首屏分包](../../web/test/static-loading.test.mjs)，并在手机和分栏中检查长行不撑宽页面。
 
 [ChatMarkdown](../../web/src/ChatMarkdown.tsx) 仅在预览时补齐未闭合的 Markdown，只让新增文字淡入。聊天页保留同一条回复，由 `MessageScroller` 跟随内容增长，向上翻阅时暂停跟随。[AssistantReply](../../web/src/AiChatPage.tsx) 分别测量思考和正文的高度，换行时平滑展开。思考内容在[聊天布局](../../web/src/ai-chat.css)中最多占 200px，短内容按实际高度显示。达到上限前，贴底的消息列表随思考区同步滚动。达到上限后，新增思考只在区内滚动。上翻暂停跟随，滚回底部或在生成中重新展开时恢复跟随。历史和失败回复展开时从头阅读。验证多步回复时，在首段正文出现后手动展开思考，保持在底部。后续思考成批到达时应分帧显示，换行时下方正文应保持稳定，继续输出正文时不应跳回顶部。折叠后再展开，检查已有文字不重复淡入。开启「减少动态效果」后检查文字直接显示。在桌面和手机上追加超过 200px 的思考，检查外层高度不再增长。向上翻阅后追加思考，检查阅读位置不变，滚回底部后继续跟随。重新打开历史消息，检查可以独立滚动到最后一行。收到 `done` 后以服务端保存的原文为准，复制和朗读也使用原文。停止成功、报错或断流会撤下预览并保留输入。
 

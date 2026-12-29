@@ -109,6 +109,7 @@ import { chatRoleOptions, leadingRoleMention } from "./aiChatRoles";
 import PlanProposalCard from "./PlanProposalCard";
 import { revealText } from "./ChatMarkdown";
 import { ReplyContent } from "./ChatToolSummary";
+import { copyChatMessage } from "./chatClipboard";
 import ChatHistoryActions from "./ChatHistoryActions";
 import ChatHistoryHeading from "./ChatHistoryHeading";
 import ChatSidebar from "./ChatSidebar";
@@ -1500,17 +1501,17 @@ export default function AiChatPage({
 
   const editDisabled = !!failed && (busy || dictation.listening || hasInput);
   const threadItems = useMemo(() => {
-    async function copy({
-      id,
-      content,
-    }: Pick<AiChatMessage, "id" | "content">) {
+    async function copy(
+      message: Pick<AiChatMessage, "id" | "role" | "content">,
+      button: HTMLElement,
+    ) {
       try {
-        await navigator.clipboard.writeText(content);
-        setCopied(id);
+        await copyChatMessage(message, button);
+        setCopied(message.id);
       } catch (error) {
         logger.warn({
           event: "clipboard.copy_failed",
-          ...errorFields(error, [content]),
+          ...errorFields(error, [message.content]),
         });
         setError("复制失败，请选中文字手动复制");
       }
@@ -1531,7 +1532,7 @@ export default function AiChatPage({
           size="icon-xs"
           aria-label={label}
           title={label}
-          onClick={() => void copy(message)}
+          onClick={(event) => void copy(message, event.currentTarget)}
         >
           {done ? <Check /> : <Copy />}
         </Button>

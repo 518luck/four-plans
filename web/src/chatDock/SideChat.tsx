@@ -384,7 +384,7 @@ export function SideThread({
             <p key={m.id}>{m.content}</p>
           ) : (
             <div key={m.id}>
-              <ChatMarkdown text={m.content} />
+              <ChatMarkdown prose text={m.content} />
               {m.proposal && (
                 <PlanProposalCard
                   proposal={m.proposal}
@@ -408,6 +408,7 @@ export function SideThread({
               </small>
             )}
             <ChatMarkdown
+              prose
               text={pending.answer || (busy ? "正在生成…" : "")}
               streaming={busy}
             />

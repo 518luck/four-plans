@@ -65,6 +65,7 @@ test("生产构建只在进入对应功能时加载大模块", async () => {
   ])
     excludes(page, /\/(DatePicker|DiaryMarkdownEditor)\.tsx$/);
   excludes("AiChatPage", /\/dsh-api-session-controller\//);
+  excludes("AiChatPage", /\/@codemirror\/language-data\//);
   for (const chunk of chunks.values())
     assert.doesNotMatch(chunk.code, /window\.__ModuleLoader__/, chunk.fileName);
   excludes("HealthPage", /\/HealthReading\.tsx$/);

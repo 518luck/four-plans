@@ -1,12 +1,16 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { test } from "vitest";
+import { test, vi } from "vitest";
+import { compiler } from "markdown-to-jsx/react";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
+import { render as mount } from "@testing-library/react";
 import ChatMarkdown, { revealText } from "../src/ChatMarkdown.tsx";
 import { TurnUsage } from "../src/ChatUsage.tsx";
 import { ReplyContent } from "../src/ChatToolSummary.tsx";
+
+vi.mock("markdown-to-jsx/react", { spy: true });
 
 function parseHtml(html) {
   return new DOMParser().parseFromString(html, "text/html");
@@ -15,6 +19,113 @@ function parseHtml(html) {
 function render(text, props) {
   return renderToStaticMarkup(createElement(ChatMarkdown, { text, ...props }));
 }
+
+test("聊天正文保留标题层次，表格可聚焦，其他预览沿用原排版", () => {
+  const text =
+    "# 主标题\n\n## 小节\n\n| 项目 | 数量 |\n| --- | ---: |\n| 计划 | 2 |";
+  const reply = parseHtml(render(text, { prose: true }));
+  assert.equal(
+    reply.querySelector(".ai-chat-prose > h2")?.textContent,
+    "主标题",
+  );
+  assert.equal(reply.querySelector(".ai-chat-prose > h3")?.textContent, "小节");
+  assert.equal(
+    reply.querySelector('[tabindex="0"] > table td')?.textContent,
+    "计划",
+  );
+  const preview = parseHtml(render(text));
+  assert.equal(preview.querySelector(".ai-chat-prose"), null);
+  assert.equal(preview.querySelector("h1").textContent, "主标题");
+});
+
+test("追加一个字只编译最后一段，保存内容修正时也会更新前文", () => {
+  const prefix = "这段已经结束。\n\n".repeat(80);
+  const part = (text) =>
+    createElement(ChatMarkdown, { prose: true, text, streaming: true });
+  const view = mount(part(prefix + "现"));
+  compiler.mockClear();
+  view.rerender(part(prefix + "现在"));
+  assert.deepEqual(
+    compiler.mock.calls.map(([text]) => text),
+    ["现在"],
+  );
+  view.rerender(part("内容已更正。\n\n现在"));
+  assert.equal(view.container.querySelector("p").textContent, "内容已更正。");
+});
+
+test("页内链接能定位到同名的第二个标题", () => {
+  const text = "[查看](#setup-1)\n\n# Setup\n\n# Setup";
+  const doc = parseHtml(render(text, { prose: true }));
+  const target = doc.querySelector("a").getAttribute("href");
+  assert.equal(doc.querySelectorAll("h2").length, 2);
+  assert.equal(target, "#setup-1");
+  assert.equal(doc.querySelectorAll("h2")[1].id, target.slice(1));
+});
+
+test("换行标准化后新字淡入位置仍正确", () => {
+  const prefix = "开头\r\n\r\n# Setup\r\n\r\n";
+  const doc = parseHtml(
+    render(prefix + "后面", {
+      prose: true,
+      streaming: true,
+      additions: [{ start: prefix.length, time: 1 }],
+    }),
+  );
+  assert.equal(doc.querySelector("h2#setup")?.textContent, "Setup");
+  assert.equal(doc.querySelector(".ai-chat-addition")?.textContent, "后面");
+});
+
+test("长回复追加和完成时保留已读的代码位置，只让最后一段新增文字淡入", () => {
+  const prefix = "开场。\n\n```ts\nrun()\n\nfinish()\n```\n\n## 小节\n\n";
+  const part = (suffix, streaming = true) =>
+    createElement(ChatMarkdown, {
+      prose: true,
+      text: prefix + suffix,
+      streaming,
+      additions: streaming
+        ? [{ start: prefix.length + 2, time: 0 }]
+        : undefined,
+    });
+  const view = mount(part("先做"));
+  const code = view.container.querySelector("pre");
+  code.scrollLeft = 45;
+  view.rerender(part("先做**计划"));
+  assert.equal(
+    view.container.querySelector("strong .ai-chat-addition")?.textContent,
+    "计划",
+  );
+  assert.equal(view.container.querySelectorAll(".ai-chat-addition").length, 1);
+  assert.equal(view.container.querySelector("pre"), code);
+  view.rerender(part("先做**计划**", false));
+  assert.equal(view.container.querySelector("pre"), code);
+  assert.equal(code.scrollLeft, 45);
+  assert.equal(view.container.querySelector("strong").textContent, "计划");
+  assert.equal(view.container.querySelector(".ai-chat-addition"), null);
+});
+
+test("流式分块保留跨段引用、缩进代码、列表与表格，原始 HTML 仅作文字", async () => {
+  const text = await readFile(
+    resolve(import.meta.dirname, "fixtures/markdown-syntax.md"),
+    "utf8",
+  );
+  const doc = parseHtml(render(text, { prose: true }));
+  assert.equal(
+    doc.querySelector('a[href="https://example.test/reference"]')?.textContent,
+    "引用链接",
+  );
+  assert.match(doc.querySelector("#note")?.textContent, /脚注说明/);
+  assert.equal(doc.querySelector("li ul li")?.textContent, "嵌套项");
+  assert.equal(doc.querySelectorAll("pre").length, 3);
+  assert.equal(doc.querySelectorAll("table").length, 1);
+  assert.equal(doc.querySelector("b"), null);
+  assert.ok(doc.body.textContent.includes("<b>原文 HTML</b>"));
+  for (const marker of ["--", "``", "~~"]) {
+    const preview = parseHtml(
+      render("开头\n\n" + marker, { prose: true, streaming: true }),
+    );
+    assert.equal(preview.body.textContent, "开头");
+  }
+});
 
 test("回复底部同时显示 Token 和整轮总耗时，缺失的统计不补零", async () => {
   const label = (usage) =>
