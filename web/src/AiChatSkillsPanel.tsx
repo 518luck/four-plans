@@ -10,7 +10,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { useId, useRef, useState } from "react";
 import { Compass, Plus, Upload } from "lucide-react";
-import { productSkillName } from "../../shared/systemSkills";
 import {
   SKILL_PACKAGE_MAX_BYTES,
   SKILL_PACKAGE_MAX_FILES,
@@ -178,7 +177,6 @@ export default function AiChatSkillsPanel({
       matchesCatalog(search, "用户技能", "用户 Skills", name, description),
     ) ?? [];
   const builtins = filterBuiltinSkills(search);
-  const hasOffice = builtins.some(({ name }) => name !== productSkillName);
   const showEmpty =
     skills?.length === 0 && matchesCatalog(search, "用户技能", "用户 Skills");
   const actions = (
@@ -340,11 +338,6 @@ export default function AiChatSkillsPanel({
               />
             ))}
           </ul>
-          {hasOffice && (
-            <p className="ai-chat-catalog-message">
-              配置执行沙盒后，可在支持工具调用的普通聊天中使用内置办公技能。
-            </p>
-          )}
         </div>
       )}
       {skills && !matches.length && !showEmpty && !builtins.length && (
