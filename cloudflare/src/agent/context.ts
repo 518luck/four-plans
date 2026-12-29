@@ -12,6 +12,35 @@ export type TransformContext = (
 ) => Promise<TurnMessage[]>;
 export type ContextText = { instruction: string; text: string };
 
+// Compare the placeholder by identity. A tool can return the same words as data.
+const foldedSkillPage = {
+  type: "text",
+  text: "已收起较早的技能内容，按需用 offset 读取。",
+} as const;
+
+export function inputContextCounts(messages: TurnMessage[]) {
+  const counts = {
+    history: 0,
+    toolResults: 0,
+    systemChars: 0,
+    foldedSkills: 0,
+  };
+  let inHistory = false;
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const message = messages[i];
+    if (message.role === "system") {
+      for (const block of message.content)
+        if (block.type === "text") counts.systemChars += block.text.length;
+    } else if (inHistory) counts.history++;
+    else if (message.role === "user") inHistory = true;
+    else if (message.role === "tool") {
+      counts.toolResults++;
+      if (message.content[0] === foldedSkillPage) counts.foldedSkills++;
+    }
+  }
+  return counts;
+}
+
 // Tool pages stay bounded even when the provider gives no context limit.
 // This only sizes retrieved content and never triggers history compaction.
 export function toolReadLimits(inputBudget: number) {
@@ -150,12 +179,7 @@ export function prepareContext(
       for (const index of priorPages.reverse()) {
         const item = messages[index];
         if (item.role !== "tool") continue;
-        const content = [
-          {
-            type: "text" as const,
-            text: "已收起较早的技能内容，按需用 offset 读取。",
-          },
-        ];
+        const content = [foldedSkillPage];
         const saved =
           messageTokens(JSON.stringify(item.content)) -
           messageTokens(JSON.stringify(content));

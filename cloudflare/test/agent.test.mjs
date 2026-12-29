@@ -576,6 +576,7 @@ test("工具的数据库和程序异常只记一次，不把诊断原文发给�
         finishMessage() {},
         update() {},
         toolStart() {},
+        toolCheck(_, status) { assert.equal(status, "passed"); },
         toolEnd(_, result) { trace.push(result); },
       },
       tools: [{ ...lookup, execute: async () => { throw error; } }],

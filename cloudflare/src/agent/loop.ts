@@ -15,7 +15,11 @@ import {
   type AssistantMessage,
   type AssistantMessageEvent,
 } from "./stream.ts";
-import { contextTokens, type TransformContext } from "./context.ts";
+import {
+  contextTokens,
+  inputContextCounts,
+  type TransformContext,
+} from "./context.ts";
 import type { ChatTrajectory } from "../chatTrajectory";
 
 import {
@@ -226,12 +230,18 @@ export function installModel(
           : contextWindow > 0
             ? Math.min(limit, Math.max(1, contextWindow - inputTokens - 4096))
             : limit;
-      trajectory?.begin(model.id, model.provider, tools, {
-        ...requestOptions,
-        maxTokens,
-        tools: !!tools.length,
-        engine: "DSH",
-      });
+      trajectory?.begin(
+        model.id,
+        model.provider,
+        tools,
+        {
+          ...requestOptions,
+          maxTokens,
+          tools: !!tools.length,
+          engine: "DSH",
+        },
+        inputContextCounts(context.messages),
+      );
       return { ...config, maxTokens };
     } catch (error) {
       failed = error;

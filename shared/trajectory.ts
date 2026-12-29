@@ -24,6 +24,12 @@ export interface TraceRecord {
   model?: string;
   provider?: string;
   options?: Record<string, string | number | boolean>;
+  inputContext?: {
+    history: number;
+    toolResults: number;
+    systemChars: number;
+    foldedSkills: number;
+  };
   usage?: ChatTokenCounts & { reasoning?: number };
   error?: string;
   thinking?: string;
@@ -34,6 +40,7 @@ export interface TraceRecord {
   parentCallId?: string;
   toolName?: string;
   skillName?: string;
+  watchdog?: "passed" | "blocked" | "unchanged";
   replyOffset?: number;
   args?: string;
   schema?: string;

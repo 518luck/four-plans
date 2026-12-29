@@ -291,7 +291,10 @@ export default function ChatMorePanel({
         </TabsContent>
         <TabsContent value="agent-loop">
           {visible && tab === "agent-loop" && (
-            <AgentLoopPanel onInspect={setLoopPoint} />
+            <AgentLoopPanel
+              onInspect={setLoopPoint}
+              onUnauthorized={onUnauthorized}
+            />
           )}
           {point && (
             <AgentLoopCatalog

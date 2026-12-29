@@ -97,6 +97,7 @@ export function createTrajectory(
     provider: string,
     tools: AgentTool[],
     options: NonNullable<TraceRecord["options"]>,
+    inputContext: NonNullable<TraceRecord["inputContext"]>,
   ) {
     const firstEvent = !records.length;
     if (!step || (catalog.length && !tools.length)) {
@@ -119,6 +120,7 @@ export function createTrajectory(
       model,
       provider,
       options,
+      inputContext,
     });
   }
 
@@ -254,6 +256,10 @@ export function createTrajectory(
     records.push(record);
     publish(record);
   }
+  function toolCheck(id: string, status: NonNullable<TraceRecord["watchdog"]>) {
+    const call = calls.get(id);
+    if (call) call.watchdog = status;
+  }
   function toolProgress(id: string, partial: ToolResult) {
     const call = calls.get(id);
     if (!call) return;
@@ -369,6 +375,7 @@ export function createTrajectory(
     update,
     finishMessage,
     toolStart,
+    toolCheck,
     toolProgress,
     toolEnd,
     auxiliary,

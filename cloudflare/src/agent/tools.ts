@@ -31,7 +31,7 @@ export function checkToolNames(tools: AgentTool[], names = new Set<string>()) {
   }
 }
 
-function watchdog(refreshableTools: string[]) {
+function watchdog(refreshableTools: string[], trajectory?: ChatTrajectory) {
   // Shared by parallel calls and overflow recovery, reset on the next user turn.
   const attempts = new Map<
     string,
@@ -58,6 +58,7 @@ function watchdog(refreshableTools: string[]) {
       ) {
         // Give the model a chance to correct a repeat across turns. Stop
         // only if every call in a batch asks to terminate.
+        trajectory?.toolCheck(toolCall.id, "blocked");
         const terminate = prior.warned;
         if (prior.batch !== assistantMessage) prior.warned = true;
         return {
@@ -67,6 +68,7 @@ function watchdog(refreshableTools: string[]) {
             "已拦截本轮重复调用。请使用已有结果，信息不足时说明缺口或调整查询条件。",
         };
       }
+      trajectory?.toolCheck(toolCall.id, "passed");
       attempts.set(key, {
         batch: assistantMessage,
         count: (prior?.count ?? 0) + 1,
@@ -80,7 +82,8 @@ function watchdog(refreshableTools: string[]) {
       attempt.failed = !!result.isError;
       if (result.isError || !refreshableTools.includes(toolCall.name)) return;
       const text = JSON.stringify(result.content);
-      if (attempt.result === text)
+      if (attempt.result === text) {
+        trajectory?.toolCheck(toolCall.id, "unchanged");
         return {
           content: [
             {
@@ -89,6 +92,7 @@ function watchdog(refreshableTools: string[]) {
             },
           ],
         };
+      }
       attempt.result = text;
     },
   };
@@ -105,7 +109,7 @@ export function installTools(
   trajectory: ChatTrajectory | undefined,
   replyText: () => string,
 ) {
-  const hooks = watchdog(refreshable);
+  const hooks = watchdog(refreshable, trajectory);
   // Unknown tools fail in DSH. Invalid arguments fail before execution.
   // Count those results once per model step, separately from actual execution.
   const validated = new Set<string>();

@@ -720,7 +720,7 @@ test("本轮保留中间文件、交付后可续改，跨轮读手改新版本�
 
 test("8K 连续翻阅 PPT 技能时可保留最新页与工具配对", async (t) => {
   const pages = [];
-  const { requests } = await setup(
+  const { f, requests, session } = await setup(
     t,
     (body, prev) => {
       const last = body.messages.at(-1).content;
@@ -745,6 +745,19 @@ test("8K 连续翻阅 PPT 技能时可保留最新页与工具配对", async (t)
     requests
       .at(-1)
       .messages.some((m) => m.role === "tool" && m.content.includes("已收起")),
+  );
+  const { runs } = await (
+    await f.send("GET", "/api/chat/sessions/" + session.id + "/trajectory")
+  ).json();
+  assert.deepEqual(
+    runs[0].records
+      .filter((r) => r.kind === "message")
+      .map((r) => r.inputContext.foldedSkills),
+    requests.map(
+      ({ messages }) =>
+        messages.filter((m) => m.role === "tool" && m.content.includes("已收起"))
+          .length,
+    ),
   );
 });
 

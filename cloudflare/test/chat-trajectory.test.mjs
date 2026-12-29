@@ -130,6 +130,16 @@ test("DSH records parallel calls once, streams before text and replays the same 
     rows.slice(3, 5).map((r) => r.toolName),
     ["read_plans", "read_quit_summary"],
   );
+  assert.deepEqual(
+    rows.filter((r) => r.kind === "message").map((r) => r.inputContext),
+    calls.map(({ messages }) => ({
+      history: 0,
+      toolResults: messages.filter((m) => m.role === "tool").length,
+      systemChars: messages[0].content.length,
+      foldedSkills: 0,
+    })),
+  );
+  assert.doesNotMatch(JSON.stringify(calls), /inputContext|foldedSkills|watchdog/);
   assert.match(rows[3].text, /完成项目说明/);
   assert.equal(JSON.parse(rows[3].schema).name, "read_plans");
   for (const row of rows.slice(2)) {
@@ -193,6 +203,32 @@ test("DSH records parallel calls once, streams before text and replays the same 
   assert.equal((await f.send("GET", url + "/trajectory")).status, 404);
 });
 
+test("轨迹区分通过、复查相同和重复拦截，校验失败不记录通过", async (t) => {
+  const steps = [
+    ["read_plans"],
+    ["read_plans"],
+    ["read_plans", { name: "read_quit_summary", args: { invalid: true } }],
+  ];
+  const f = await setup(t, async (req) =>
+    completion("结束", await req.json(), steps.shift()),
+  );
+  const { session } = await (await f.send("POST", send, input)).json();
+  const { runs } = await (
+    await f.send("GET", path(session.id) + "/trajectory")
+  ).json();
+  const calls = runs[0].records.filter((row) => row.kind === "tool");
+  assert.deepEqual(
+    calls.map(({ state, watchdog }) => [state, watchdog]),
+    [
+      ["complete", "passed"],
+      ["complete", "unchanged"],
+      ["failed", "blocked"],
+      ["failed", undefined],
+    ],
+  );
+  assert.match(calls[3].text, /Validation failed/);
+});
+
 test("公开思考超过 24000 字符后仍持续推送并可完整回看", async (t) => {
   const chunks = ["思".repeat(24000), "仍在继续", "结束"];
   const thought = chunks.join("");
@@ -254,6 +290,8 @@ test("text-only stream separates reported thinking from chat and keeps failed se
   assert.equal(runs[0].records.at(-1).thinking, "公开思考");
   assert.equal(runs[1].state, "failed");
   assert.equal(runs[1].records.at(-1).state, "failed");
+  assert.equal(runs[1].records.at(-1).inputContext.history, 2);
+  assert.equal(runs[1].records.at(-1).inputContext.toolResults, 0);
   const { messages } = await (await f.send("GET", url)).json();
   assert.equal(messages.length, 2);
   assert.equal(messages[0].thinking, undefined);
