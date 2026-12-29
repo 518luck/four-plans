@@ -5,7 +5,7 @@ import { completion, disableChatTitles } from "./chat-fixture.mjs";
 import { applyMigration, fixture } from "./fixture.mjs";
 
 const skillsPath = "/api/chat/skills";
-const productRoot = new URL("../skills/four-plans-doc/", import.meta.url);
+const productRoot = new URL("../skills/four-plans/", import.meta.url);
 
 async function json(f, method, path, body, expected = 200) {
   const response = await f.send(method, path, body);
@@ -16,7 +16,7 @@ async function json(f, method, path, body, expected = 200) {
 test("产品技能只读，个人技能创建、导入和改名都不能覆盖它", async (t) => {
   const f = await fixture(t);
   await f.setup();
-  const name = "four-plans-doc";
+  const name = "four-plans";
   const markdown = await readFile(new URL("SKILL.md", productRoot), "utf8");
   const user = {
     name: "meeting",
@@ -32,7 +32,7 @@ test("产品技能只读，个人技能创建、导入和改名都不能覆盖�
 });
 
 test("多云和普通聊天均能按目录读取同一份手册，一次只发请求的章节", async (t) => {
-  const name = "four-plans-doc";
+  const name = "four-plans";
   const requests = [];
   const calls = [];
   const f = await fixture(t, {
@@ -69,7 +69,7 @@ test("多云和普通聊天均能按目录读取同一份手册，一次只发�
   assert.equal(turn.assistantMessage.content, "已查阅");
   assert.equal(requests.length, 3);
   const [initial, loaded, answer] = requests;
-  assert.match(initial.messages[0].content, /four-plans-doc/);
+  assert.match(initial.messages[0].content, /"name":"four-plans"/);
   assert.doesNotMatch(
     JSON.stringify(initial),
     /references\/|set_plan_importance/,

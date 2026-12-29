@@ -34,7 +34,7 @@ test("用户技能加载时可以查看和筛选五项只读内置技能", () =>
     for (const name of ["Word", "Excel", "PPT", "PDF"])
       assert.ok(list.textContent.includes(name), name);
     assert.ok(
-      list.querySelector('button[aria-label="查看四格计划产品知识库"]'),
+      list.querySelector('button[aria-label="查看四格计划使用手册"]'),
     );
     assert.equal(
       list.querySelector('[role="switch"], [aria-label^="编辑技能"]'),
@@ -42,9 +42,10 @@ test("用户技能加载时可以查看和筛选五项只读内置技能", () =>
     );
   }
   for (const [search, title] of [
-    ["four-plans-doc", "四格计划产品知识库"],
+    ["four-plans", "四格计划"],
+    ["助手能力", "四格计划"],
     [" eXceL ", "Excel"],
-    ["项目手册", "四格计划产品知识库"],
+    ["项目手册", "四格计划"],
   ]) {
     const cards = render(search).querySelectorAll(`${group} li`);
     assert.equal(cards.length, 1);

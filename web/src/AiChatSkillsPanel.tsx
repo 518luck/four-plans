@@ -253,7 +253,7 @@ export default function AiChatSkillsPanel({
       />
       <header className="ai-chat-catalog-heading">
         <h1 id={headingId}>技能</h1>
-        <p>点用户技能编辑或下载，点产品知识库查阅手册。</p>
+        <p>点用户技能编辑或下载，点「{productTitle}」查阅使用手册。</p>
         {actions}
       </header>
       {manualOpen && (

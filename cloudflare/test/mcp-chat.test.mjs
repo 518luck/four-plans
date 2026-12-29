@@ -118,7 +118,7 @@ test("MCP declarations share the model's input budget with chat history", async 
     requests.at(-1).tools.map(({ function: tool }) => tool.name),
     ["read_plans", "read_quit_summary"],
   );
-  assert.doesNotMatch(requests.at(-1).messages[0].content, /MCP|load_skill|four-plans-doc/);
+  assert.doesNotMatch(requests.at(-1).messages[0].content, /MCP|load_skill|four-plans/);
 });
 
 describe("DSH exposes authorized MCP tools and closes stateful sessions", () => {

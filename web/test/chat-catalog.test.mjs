@@ -613,7 +613,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   assert.equal(new Set(options.map(({ id }) => id)).size, options.length);
   assert.doesNotMatch(JSON.stringify(options), /private-secret|private.test/);
   const scopes = {
-    global: ["builtin:four-plans-doc", "context:runtime"],
+    global: ["builtin:four-plans", "context:runtime"],
     board: ["context:runtime", "tool:read_plans", "extension:compact_context"],
     chat: ["skill:weekly-review", "mcp:demo"],
   };
@@ -694,7 +694,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   for (const search of [
     "全局感知",
     "项目手册",
-    "four-plans-doc",
+    "four-plans",
     " runtime context ",
   ]) {
     assert.ok(render(search).querySelector(global));
@@ -731,6 +731,7 @@ test("感知范围展示全局共用项和各页面关联，日记、长期记�
   assert.equal(settings.querySelector('[role="dialog"]'), null);
   const option = (name) =>
     settings.querySelector(`[role="checkbox"][aria-label="${name}"]`);
+  assert.equal(option("四格计划").getAttribute("aria-checked"), "true");
   assert.equal(option("运行时上下文").getAttribute("aria-checked"), "true");
   assert.ok(
     option("运行时上下文").hasAttribute("disabled") ||

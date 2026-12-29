@@ -66,7 +66,7 @@ export function UserSkillCard({
 export function ProductSkillCard({ onOpen }: { onOpen: () => void }) {
   return (
     <ChatCatalogCard
-      kind={productSkillName}
+      kind={`内置技能 · ${productSkillName}`}
       icon={<BookOpen size={19} aria-hidden="true" />}
       title={<h3>{productTitle}</h3>}
       trigger={
@@ -74,7 +74,7 @@ export function ProductSkillCard({ onOpen }: { onOpen: () => void }) {
           variant="link"
           type="button"
           className="absolute inset-0 size-full rounded-[inherit] focus-visible:ring-inset"
-          aria-label={`查看${productTitle}`}
+          aria-label={`查看${productTitle}使用手册`}
           aria-haspopup="dialog"
           onClick={onOpen}
         />

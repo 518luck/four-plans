@@ -94,8 +94,8 @@ async function setup(
 }
 const activate = { name: "load_skill", args: { name: "author" } };
 
-test("产品知识库只能按需查阅，不能作为执行包发送到沙盒", async (t) => {
-  const name = "four-plans-doc";
+test("四格计划内置技能只能按需查阅，不能作为执行包发送到沙盒", async (t) => {
+  const name = "four-plans";
   let jobs = 0;
   const { requests } = await setup(
     t,
@@ -113,7 +113,7 @@ test("产品知识库只能按需查阅，不能作为执行包发送到沙盒",
     },
   );
   assert.match(requests[1].messages.at(-1).content, /references\/plans\.md/);
-  assert.match(requests[2].messages.at(-1).content, /产品知识库仅供查阅/);
+  assert.match(requests[2].messages.at(-1).content, /四格计划内置技能仅供查阅/);
   assert.equal(jobs, 0);
 });
 

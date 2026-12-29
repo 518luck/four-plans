@@ -405,7 +405,7 @@ export async function prepareChatSkills(
     tools.push(
       runSkillTool(execution, db, sessionId, imageInput, async (name) => {
         if (name === productSkillName)
-          throw new HttpError(400, "产品知识库仅供查阅，不能执行");
+          throw new HttpError(400, "四格计划内置技能仅供查阅，不能执行");
         const skill = active.get(name);
         if (!skill)
           throw new HttpError(400, "请先用 load_skill 读取此技能的指令");

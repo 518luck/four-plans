@@ -133,7 +133,7 @@ function card(document, title) {
 
 test("感知范围的展开区用来源页卡片展示能力，并保留开关和详情", () => {
   const ids = [
-    "builtin:four-plans-doc",
+    "builtin:four-plans",
     "builtin:office-docx",
     "skill:weekly-review",
     "tool:read_plans",
@@ -154,7 +154,7 @@ test("感知范围的展开区用来源页卡片展示能力，并保留开关�
       (entry) => entry.querySelector("h2, h3")?.textContent ?? "",
     ),
     [
-      "四格计划产品知识库",
+      "四格计划",
       "Word 文档",
       "weekly-review",
       "查看近期计划",
@@ -170,10 +170,10 @@ test("感知范围的展开区用来源页卡片展示能力，并保留开关�
   assert.match(page.body.textContent, /已移除 · ghost/);
   assert.doesNotMatch(page.body.textContent, /private-secret|private\.test/);
 
-  const builtin = card(page, "四格计划产品知识库");
-  assert.match(builtin.textContent, /four-plans-doc/);
+  const builtin = card(page, "四格计划");
+  assert.match(builtin.textContent, /内置技能 · four-plans/);
   assert.ok(
-    builtin.querySelector('button[aria-label="查看四格计划产品知识库"]'),
+    builtin.querySelector('button[aria-label="查看四格计划使用手册"]'),
   );
   assert.equal(builtin.querySelector('[data-slot="switch"]'), null);
 
@@ -272,4 +272,19 @@ test("感知范围卡片上的开关直接启停对应能力", async () => {
       false,
     ]);
   });
+});
+
+test("点四格计划内置技能可以查阅随技能提供的只读手册", async () => {
+  render(
+    createElement(PerceptionScopeItems, {
+      ids: ["builtin:four-plans"],
+      options: perceptionCatalog(skills, tools, mcp),
+      label: "全局共用",
+      capabilities: makeContext(),
+    }),
+  );
+  fireEvent.click(screen.getByRole("button", { name: "查看四格计划使用手册" }));
+  const manual = await screen.findByRole("dialog", { name: "四格计划" });
+  assert.match(manual.textContent, /内置技能 · four-plans · 只读/);
+  assert.match(manual.querySelector("article").textContent, /四格计划使用指南/);
 });

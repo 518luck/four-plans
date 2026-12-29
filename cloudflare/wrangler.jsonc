@@ -6,7 +6,7 @@
   "rules": [
     {
       "type": "Text",
-      "globs": ["**/four-plans-doc/*.md", "**/four-plans-doc/references/*.md"],
+      "globs": ["**/four-plans/*.md", "**/four-plans/references/*.md"],
       "fallthrough": true,
     },
   ],

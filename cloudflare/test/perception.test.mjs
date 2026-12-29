@@ -18,7 +18,7 @@ test("感知范围需要登录，页面独立保存，清空页面和清空全�
   await json(f, "GET", path, undefined, 401);
   await save("global", [], 401);
   await f.setup();
-  const defaults = ["builtin:four-plans-doc", "context:runtime"];
+  const defaults = ["builtin:four-plans", "context:runtime"];
   assert.deepEqual((await json(f, "GET", path)).scopes.global, defaults);
   const board = ["tool:read_plans"];
   const chat = ["extension:compact_context"];
@@ -38,6 +38,23 @@ test("感知范围需要登录，页面独立保存，清空页面和清空全�
   assert.deepEqual(scopes.global, []);
   assert.deepEqual(scopes.board ?? [], []);
   assert.deepEqual(scopes.chat, chat);
+});
+
+test("内置技能更名保留全局和页面关联，不改动用户技能或相似名称", async (t) => {
+  const f = await fixture(t, {}, 70);
+  await f.setup();
+  const old = "builtin:four-plans-doc";
+  const other = ["skill:four-plans-doc", "builtin:four-plans-doc-extra"];
+  await json(f, "PUT", path, { scope: "global", items: [old, ...other] });
+  await json(f, "PUT", path, { scope: "board", items: ["tool:read_plans", old] });
+  await f.migrateTo();
+  const global = ["builtin:four-plans", ...other];
+  assert.deepEqual((await json(f, "GET", path)).scopes, {
+    global,
+    board: ["tool:read_plans", "builtin:four-plans"],
+  });
+  await json(f, "PUT", path, { scope: "board", items: [] });
+  assert.deepEqual((await json(f, "GET", path)).scopes, { global });
 });
 
 test("看板未关联的技能仍可读取，感知范围不改变工具、助手设置或页面时间", async (t) => {
@@ -88,7 +105,7 @@ test("看板未关联的技能仍可读取，感知范围不改变工具、助�
   const system = calls[0].messages[0].content;
   assert.match(system, /提问页面：计划总览/);
   assert.match(system, /北京时间：2026-10-13 09:00/);
-  assert.match(system, /four-plans-doc/);
+  assert.match(system, /"name":"four-plans"/);
   assert.match(system, /meeting/);
   const names = calls[0].tools.map((tool) => tool.function.name);
   assert.ok(names.includes("read_quit_summary"));

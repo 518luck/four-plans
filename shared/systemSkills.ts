@@ -1,4 +1,4 @@
-export const productSkillName = "four-plans-doc";
+export const productSkillName = "four-plans";
 
 // The browser only needs the catalog. The archives stay in the Worker.
 export const officeSkills = [

@@ -2,8 +2,8 @@ import { officeSkills, productSkillName } from "../../shared/systemSkills";
 import { matchesCatalog } from "./chatCatalog";
 import { skillLabel } from "./trajectory/stream";
 
-export const productTitle = "四格计划产品知识库";
-export const productDescription = "查看功能入口、操作步骤和使用条件。";
+export const productTitle = "四格计划";
+export const productDescription = "了解产品用法、助手能力和配置方法。";
 export const builtinSkills = [
   {
     name: productSkillName,

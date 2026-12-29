@@ -59,7 +59,7 @@ test("产品技能目录和提问页面只随本轮上下文发送，页面标�
   const system = () => requests.at(-1).messages[0].content;
   assert.ok(system().includes(`提问页面：${productPages.context}`));
   assert.match(system(), /北京时间：2026-10-13 09:00/);
-  assert.match(system(), /four-plans-doc/);
+  assert.match(system(), /"name":"four-plans"/);
   assert.doesNotMatch(system(), /references\/|计划总览按今天|按主题读取/);
   const tools = names(requests.at(-1));
 
@@ -72,7 +72,7 @@ test("产品技能目录和提问页面只随本轮上下文发送，页面标�
 
   await send({ space: "mascot", page: "board", includeContext: false });
   assert.doesNotMatch(system(), /提问页面：|北京时间：2026-10-13 09:00/);
-  assert.doesNotMatch(system(), /four-plans-doc/);
+  assert.doesNotMatch(system(), /"name":"four-plans"/);
   assert.deepEqual(names(requests.at(-1)), []);
 });
 
@@ -233,7 +233,7 @@ test("built-in tools only read records on demand and disappear from the next tur
   assert.deepEqual(names(requests[7]), []);
   assert.doesNotMatch(
     JSON.stringify(requests[7]),
-    /本轮无烟：|准备项目说明|read_quit_summary|four-plans-doc|load_skill/,
+    /本轮无烟：|准备项目说明|read_quit_summary|four-plans|load_skill/,
   );
   await set("read_quit_summary", "off");
   await send({ sessionId: session.id });
@@ -517,7 +517,7 @@ test("changing tools, MCP or skills never changes the other sources or the role"
     "mcp__notes__lookup",
     "read_plans",
   ]);
-  assert.match(second.system, /four-plans-doc/);
+  assert.match(second.system, /"name":"four-plans"/);
   assert.doesNotMatch(second.system, /weekly-review|daily-review/);
   await configure(false);
   await changeSkill("daily-review", true);
@@ -526,7 +526,7 @@ test("changing tools, MCP or skills never changes the other sources or the role"
   assert.match(third.system, /daily-review/);
   assert.doesNotMatch(
     third.system,
-    /MCP|weekly-review|four-plans-doc|今日 \/ 三天任务/,
+    /MCP|weekly-review|four-plans|今日 \/ 三天任务/,
   );
   assert.equal(discovery, 2);
   assert.deepEqual(

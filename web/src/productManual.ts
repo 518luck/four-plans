@@ -1,5 +1,5 @@
 const chapters = import.meta.glob<string>(
-  "../../cloudflare/skills/four-plans-doc/references/*.md",
+  "../../cloudflare/skills/four-plans/references/*.md",
   { eager: true, query: "?raw", import: "default" },
 );
 
