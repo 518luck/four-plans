@@ -50,8 +50,8 @@ export async function changeQueue(
           ? await findSession(db, session)
           : { providerId: text(providerId).trim(), model: text(model).trim() };
       if (!selection) throw missing();
-      await requireLlmProvider(db, selection);
-      await appendQueue(host, agent, upload, selection);
+      const provider = await requireLlmProvider(db, selection);
+      await appendQueue(host, agent, upload, provider, selection.model);
     }
     await host.ctx.sessions.flush(agent.session);
     if (item && method === "DELETE") {

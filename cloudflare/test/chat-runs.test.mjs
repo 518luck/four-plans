@@ -1439,6 +1439,55 @@ const attachments = [
   },
 ];
 
+test("追问入队前按本条模型校验强度和图片，拒绝后同一请求可改选模型重发", async (t) => {
+  const { f, release, calls } = await setup(t, {
+    models: [{ id: "fixture-model", custom: true, maxImages: 1 }],
+  });
+  await json(f, "PUT", "/api/settings/llm-providers", {
+    ...otherProvider,
+    baseUrl: "https://api.deepseek.com",
+    defaultModel: "deepseek-v4-pro",
+  });
+  const { session } = await json(f, "POST", runs, start(a));
+  await prefix(f, a);
+  const queue = runs + "/queue/" + session.id;
+  const image = attachments[1];
+  const plain = { providerId: otherProvider.id, model: "deepseek-v4-pro" };
+  const statuses = [];
+  for (const options of [
+    { requestId: b, ...plain, reasoningEffort: "xhigh" },
+    { requestId: "c".repeat(32), ...plain, attachments: [image] },
+    {
+      requestId: "d".repeat(32),
+      attachments: [image, { ...image, name: "second.png" }],
+    },
+  ]) {
+    const res = await f.send("POST", queue, {
+      content: "下一问",
+      ...options,
+    });
+    statuses.push([res.status, (await res.json()).error]);
+  }
+  assert.deepEqual(statuses, [
+    [400, "当前模型不支持所选思考强度"],
+    [400, "当前模型不支持图片，请切换到视觉模型"],
+    [400, "当前模型每次请求最多支持 1 张图片，请减少图片或更换模型"],
+  ]);
+  assert.deepEqual(await inbox(f, session.id), []);
+  assert.equal(calls(), 1);
+  await json(f, "POST", queue, {
+    requestId: b,
+    content: "下一问",
+    providerId: "fixture",
+    model: "gpt-5.4",
+    reasoningEffort: "high",
+    attachments: [image],
+  });
+  release();
+  assert.equal((await waitRun(f, b)).state, "complete");
+  assert.equal(calls(), 2);
+});
+
 test("单模型限制用户图片和工具图片总数，不截掉超限的图片", async (t) => {
   let path;
   const { f, calls } = await setup(t, {

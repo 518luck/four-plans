@@ -13,6 +13,8 @@ import type { ChatAttachment } from "../../../shared/chatAttachments.mjs";
 import type { ChatModelBinding } from "../../../shared/contracts";
 import { bad, HttpError, text } from "../domain";
 import { boundedText } from "../aiChat";
+import { prepareChatInput } from "../chatModel";
+import type { StoredLlmProvider } from "../llm";
 import {
   fileInfo,
   parseAttachments,
@@ -102,7 +104,8 @@ export async function appendQueue(
   host: Host,
   agent: Agent,
   upload: ChatUpload,
-  { providerId, model }: ChatModelBinding,
+  provider: StoredLlmProvider,
+  model: string,
 ) {
   const { body, streams, signal } = upload;
   const { inbox } = agent;
@@ -111,6 +114,7 @@ export async function appendQueue(
   if (inbox.nextTurn.some((m) => m.id === id)) return;
   const files = parseAttachments(body.attachments);
   const content = queueText(body.content, !!files.length);
+  prepareChatInput(provider, model, files, body.reasoningEffort);
   files.forEach((file, index) => {
     file.originalStream = streams?.[index];
   });
@@ -125,7 +129,7 @@ export async function appendQueue(
       role: "user",
       source: { kind: "user", rpcId: id },
       queuedFor: agent.id,
-      queuedModel: { providerId, model },
+      queuedModel: { providerId: provider.id, model },
       ...(body.reasoningEffort !== undefined && {
         reasoningEffort: text(body.reasoningEffort),
       }),

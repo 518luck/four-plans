@@ -12,7 +12,6 @@ import {
   AI_CHAT_SANDBOX_TIMEOUT_MS,
   type ChatModelBinding,
   type ChatTokenCounts,
-  type ReasoningEffort,
 } from "../../shared/contracts";
 import type { AgentRequest, AgentResult } from "./agent/loop";
 import { requestChatText } from "./chatAuxiliary";
@@ -20,7 +19,10 @@ import { imageProjection } from "./chatSessions/images";
 import { installLlm } from "./chatSessions/llm";
 import { chatTimeout, createChatStreams } from "./chatStreams";
 import { chatUsage } from "./chatUsage";
-import { HttpError } from "./domain";
+import { bad, HttpError } from "./domain";
+import { fileKind } from "../../shared/chatAttachments.mjs";
+import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
+import type { PendingFile } from "./chatAttachments";
 import {
   llmOutputTokens,
   selectLlmProvider,
@@ -98,21 +100,59 @@ type ChatRequest = {
   onDelta?: (text: string) => void;
 };
 
-export function createChatModel(
-  database: D1Database,
-  sessionId: string,
+// 入队前和实际发送时都校验本条消息，避免无法执行的追问卡住队首。
+export function prepareChatInput(
   provider: StoredLlmProvider,
   modelId: string,
-  reasoningEffort: ReasoningEffort | undefined,
-  trajectory?: ChatTrajectory,
+  files: PendingFile[],
+  requestedEffort: unknown,
   sandboxEnabled = false,
-  compression?: { binding: ChatModelBinding; providers: StoredLlmProvider[] },
 ) {
+  const reasoning = getReasoningOptions(provider.protocol, modelId);
+  const effort = reasoning?.levels.find((level) => level === requestedEffort);
+  if (requestedEffort !== undefined && !effort)
+    bad("当前模型不支持所选思考强度");
+  const images = files.flatMap((file) =>
+    fileKind(file.name) === "image"
+      ? (file.images ?? []).map(({ data, mimeType }) => ({
+          type: "image" as const,
+          data,
+          mimeType,
+        }))
+      : [],
+  );
   const limits = chatModelLimits(
     provider,
     modelId,
     sandboxEnabled ? 32_768 : defaultReplyTokens,
   );
+  if (images.length && !limits.imageInput)
+    bad("当前模型不支持图片，请切换到视觉模型");
+  if (limits.maxImages && images.length > limits.maxImages)
+    bad(
+      `当前模型每次请求最多支持 ${limits.maxImages} 张图片，请减少图片或更换模型`,
+    );
+  return {
+    provider,
+    modelId,
+    limits,
+    images,
+    reasoningEffort: effort ?? reasoning?.defaultLevel,
+  };
+}
+
+export function createChatModel(
+  database: D1Database,
+  sessionId: string,
+  {
+    provider,
+    modelId,
+    limits,
+    reasoningEffort,
+  }: ReturnType<typeof prepareChatInput>,
+  trajectory?: ChatTrajectory,
+  compression?: { binding: ChatModelBinding; providers: StoredLlmProvider[] },
+) {
   const { imageInput } = limits;
   const model = {
     id: modelId,
@@ -341,7 +381,6 @@ export function createChatModel(
   }
   return {
     imageInput,
-    maxImages: limits.maxImages,
     modelId,
     plan: limits.plan,
     inputTokens: limits.inputTokens,

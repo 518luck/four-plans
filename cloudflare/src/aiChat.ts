@@ -1,7 +1,6 @@
 import type { ChatTurn } from "./chatSessions/turn";
 import { artifactLinks, saveArtifacts, type Artifact } from "./chatArtifacts";
 import type { Env } from "./http";
-import { fileKind } from "../../shared/chatAttachments.mjs";
 import { errorFields, logger } from "../../shared/logger";
 import {
   attachmentColumns,
@@ -37,12 +36,11 @@ import { beijingTime } from "../../shared/chatSchedule.mjs";
 import { productPages, type ProductPage } from "../../shared/productContext";
 import { bad, boolean, HttpError, text } from "./domain";
 import { featureModel } from "../../shared/modelDefaults.mjs";
-import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { loadLlmProviders, requireLlmProvider, selectLlmProvider } from "./llm";
 import { readChatMessage, turnUsage, type ChatMessageRow } from "./chatUsage";
 import { generateChatTitle } from "./chatTitle";
 import { listChatTools } from "./chatTools";
-import { createChatModel } from "./chatModel";
+import { createChatModel, prepareChatInput } from "./chatModel";
 import { AgentError } from "./agent/messages";
 import { runAgent } from "./agent/loop";
 import { prepareChatAgent, type ChatAnswer } from "./chatAgent";
@@ -444,15 +442,6 @@ export async function prepareAiChatMessage(
       ? "请阅读附件并根据其中的请求作答。"
       : boundedText(body.content, 4000, "消息");
   const attachments = files.map(fileInfo);
-  const images = files.flatMap((file) =>
-    fileKind(file.name) === "image"
-      ? (file.images ?? []).map(({ data, mimeType }) => ({
-          type: "image" as const,
-          data,
-          mimeType,
-        }))
-      : [],
-  );
   const prompt = files.length
     ? content + "\n本次附件清单：" + JSON.stringify(attachments)
     : content;
@@ -551,27 +540,22 @@ export async function prepareAiChatMessage(
     !settings.featureModels?.chat
       ? settings.agentReasoningEffort
       : body.reasoningEffort;
-  const reasoning = getReasoningOptions(provider.protocol, model);
-  const effort = reasoning?.levels.find((level) => level === requestedEffort);
-  if (requestedEffort !== undefined && !effort)
-    bad("当前模型不支持所选思考强度");
+  const input = prepareChatInput(
+    provider,
+    model,
+    files,
+    requestedEffort,
+    Boolean(sandbox),
+  );
+  const { images } = input;
   const chatModel = createChatModel(
     source.database,
     id,
-    provider,
-    model,
-    effort ?? reasoning?.defaultLevel,
+    input,
     trace,
-    Boolean(sandbox),
     compression && { binding: compression, providers },
   );
   await requirePendingSend(db, requestId);
-  if (images.length && !chatModel.imageInput)
-    bad("当前模型不支持图片，请切换到视觉模型");
-  if (chatModel.maxImages && images.length > chatModel.maxImages)
-    bad(
-      `当前模型每次请求最多支持 ${chatModel.maxImages} 张图片，请减少图片或更换模型`,
-    );
   const stamp = now.toISOString();
   const background = "background" in source && source.background;
   const initialTitle = [...content].slice(0, 24).join("");
