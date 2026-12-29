@@ -699,6 +699,7 @@ export default function AiChatPage({
   const hasInput = !!draft.trim() || files.length > 0;
   const canSend = Boolean(selected && !busy && !dictation.listening);
   const queueDisabled = queue.saving || saving || stopping || !!chatLoadingId;
+  const composerDisabled = queueMode ? queueDisabled : busy;
   const canQueue = queueMode && !queueDisabled && !dictation.listening;
   const sendLabel = queueMode ? "加入队列" : "发送消息";
   const modelLoadError =
@@ -1180,7 +1181,14 @@ export default function AiChatPage({
   });
   useEffect(() => {
     syncSelected();
-  }, [jobs.runs, section, !!pendingSend, queue.saving, chatFiles.editing]);
+  }, [
+    jobs.runs,
+    section,
+    !!pendingSend,
+    queue.saving,
+    saving,
+    chatFiles.editing,
+  ]);
 
   function failedRun(job: RunProgress, files: ChatFile[]): FailedTurn {
     const needsFiles = job.hadFiles && !files.length;
@@ -1688,7 +1696,7 @@ export default function AiChatPage({
 
   const modelPicker = {
     models,
-    disabled: busy,
+    disabled: composerDisabled,
     loading: modelsLoading,
     onSetup: setupModel,
     onChange: changeOptions,
@@ -2400,7 +2408,7 @@ export default function AiChatPage({
                 readOnly={Boolean(
                   (pending && !queueMode) || loadingId || queue.saving,
                 )}
-                disabled={queueMode ? queueDisabled : busy}
+                disabled={composerDisabled}
                 expandable
                 label="聊天消息"
                 placeholder={

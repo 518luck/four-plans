@@ -499,6 +499,7 @@ ChatHost 是 Durable Object 的 HTTP 和存储入口，持有账号的 DSH 宿�
 
 **普通聊天的排队追问**
 
+- [聊天页](../../web/src/AiChatPage.tsx)在普通聊天受理后开放模型和思考强度选择。保存模型、提交队列操作、停止生成或加载会话期间暂时禁用，保存结束后重新检查接续任务。切换模型更新会话，当前轮沿用已选的模型和强度。[轮次准备](../../cloudflare/src/aiChat.ts)为每条追问读取会话最新模型，并保留入队时手动选择的思考强度。若新模型不支持该档位，追问使用模型默认强度。直接发送仍拒绝不支持的强度。见[输入栏排队测试](../../web/test/chat-queue.test.mjs)和[后台连续生成测试](../../cloudflare/test/chat-runs.test.mjs)。
 - [队列接口](../../cloudflare/src/chatSessions/changeQueue.ts)通过[收件箱操作](../../cloudflare/src/chatSessions/queue.ts)使用 DSH 的 `inbox.nextTurn` 作为唯一待发记录。[输入框](../../web/src/ChatQueue.tsx)订阅 Inbox 的 `next-turn` 投影，按目标会话过滤，使用[共享转换](../../shared/chatRuns.ts)展示文字和文件名。`POST /api/chat/runs/queue/:session` 用请求 ID 追加文字、附件和可选的思考强度。允许只发附件。通过 `agent.send` 写入 `next-turn`，追加时不唤醒已暂停的 Agent。删除和纯文字编辑调用官方 `session/updateQueue`。该命令的编辑操作会替换完整内容，因此编辑带附件的消息时通过 `inbox.replace` 只替换文字块。普通发送接口维持同会话互斥。
 - 排队复用[普通上传](#dsh-附件和上传)的清单、原件流和大小限制。DSH 在同一条待发消息内保存文件和图片引用，四格计划按附件记录路径、页数等清单信息和是否有原件。队列列表只返回 ID、正文和文件名。准备下一轮时按引用读取提取文本和图片，原件复用上传时的引用。待发项的引用在 `user/message` 写入时转交会话，移除待发项或删除会话时释放。
 - DSH AgentLoop 管理连续轮次，按顺序消费待发消息。业务订阅每轮独立提交，提交失败时阻止后续模型请求。`chat/run` 状态事件的 `next` 带回新任务回执，网页按新请求 ID 继续跟随，保留正在输入的草稿。

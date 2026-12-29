@@ -322,7 +322,7 @@ test(
   },
 );
 test(
-  "DSH 同一会话连续生成时先持久化请求，逐轮提交后使用最新选型和任务回执",
+  "DSH 同一会话连续生成时先持久化请求，追问使用最新模型，保留支持的思考强度",
   { timeout: 15000 },
   async (t) => {
     const gate = Promise.withResolvers();
@@ -330,28 +330,42 @@ test(
     const second = Promise.withResolvers();
     t.onTestFinished(() => gate.resolve());
     t.onTestFinished(() => second.resolve());
-    const models = [];
+    const selections = [];
     const { f, events } = await recorded(t, {
-      async respond(body) {
-        models.push(body.model);
+      async respond(body, n) {
+        selections.push({
+          model: body.model,
+          reasoningEffort: body.reasoning_effort,
+        });
         entered.resolve();
-        await (models.length === 1 ? gate : second).promise;
-        return completion("答" + models.length, body);
+        await (n === 1 ? gate : second).promise;
+        return completion("答" + n, body);
       },
     });
-    const { session } = await json(f, "POST", runs, start(a));
+    const first = { ...start(a), model: "gpt-5.4", reasoningEffort: "high" };
+    const { session } = await json(f, "POST", runs, first);
     const queue = runs + "/queue/" + session.id;
+    const c = "c".repeat(32);
     await entered.promise;
     assert.ok(events(session.id).some((e) => e.type === "request/context"));
-    await json(f, "POST", queue, { requestId: b, content: "第二问" });
-    const model = "manual-text-model";
+    await json(f, "POST", queue, {
+      requestId: b,
+      content: "第二问",
+      reasoningEffort: "xhigh",
+    });
+    await json(f, "POST", queue, {
+      requestId: c,
+      content: "第三问",
+      reasoningEffort: "medium",
+    });
+    const model = "o3";
     await json(f, "PATCH", sessions + "/" + session.id, { model });
     gate.resolve();
     await waitRun(f, a);
     const following = await json(f, "GET", runs + "?session=" + session.id);
     assert.equal(following.id, b);
     assert.equal(following.session.model, model);
-    const replay = await json(f, "POST", runs, start(a));
+    const replay = await json(f, "POST", runs, first);
     assert.equal(
       (await f.send("POST", "/api/chat/send", start(b))).status,
       409,
@@ -359,17 +373,25 @@ test(
     second.resolve();
     assert.equal(replay.state, "complete");
     await waitRun(f, b);
-    assert.deepEqual(models, ["fixture-model", model]);
+    await waitRun(f, c);
+    assert.deepEqual(selections, [
+      { model: "gpt-5.4", reasoningEffort: "high" },
+      { model, reasoningEffort: "low" }, // o3 不支持 xhigh，使用默认档位。
+      { model, reasoningEffort: "medium" },
+    ]);
     const history = await json(f, "GET", sessions + "/" + session.id);
     assert.deepEqual(
       history.messages.map((m) => m.content),
-      ["问题a", "答1", "第二问", "答2"],
+      ["问题a", "答1", "第二问", "答2", "第三问", "答3"],
     );
     assert.deepEqual(
       events(session.id)
         .filter((e) => e.type === "model/selection")
-        .map((e) => e.data.model),
-      models,
+        .map(({ data }) => ({
+          model: data.model,
+          reasoningEffort: data.reasoningEffort,
+        })),
+      selections,
     );
   },
 );

@@ -37,6 +37,7 @@ import { beijingTime } from "../../shared/chatSchedule.mjs";
 import { productPages, type ProductPage } from "../../shared/productContext";
 import { bad, boolean, HttpError, text } from "./domain";
 import { featureModel } from "../../shared/modelDefaults.mjs";
+import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import { loadLlmProviders, requireLlmProvider, selectLlmProvider } from "./llm";
 import { readChatMessage, turnUsage, type ChatMessageRow } from "./chatUsage";
 import { generateChatTitle } from "./chatTitle";
@@ -542,18 +543,25 @@ export async function prepareAiChatMessage(
   const globalModel = globalTextModel(settings);
   const compression = settings.featureModels?.compaction ?? globalModel;
   const id = dailyId ?? current?.id ?? randomToken(12);
+  const requestedEffort =
+    body.reasoningEffort === undefined &&
+    space === "chat" &&
+    !current &&
+    defaults &&
+    !settings.featureModels?.chat
+      ? settings.agentReasoningEffort
+      : body.reasoningEffort;
+  const reasoning = getReasoningOptions(provider.protocol, model);
+  const effort = reasoning?.levels.find((level) => level === requestedEffort);
+  // A queued follow-up may have been composed for a different session model.
+  if (!body.queued && requestedEffort !== undefined && !effort)
+    bad("当前模型不支持所选思考强度");
   const chatModel = createChatModel(
     source.database,
     id,
     provider,
     model,
-    body.reasoningEffort === undefined &&
-      space === "chat" &&
-      !current &&
-      defaults &&
-      !settings.featureModels?.chat
-      ? settings.agentReasoningEffort
-      : body.reasoningEffort,
+    effort ?? reasoning?.defaultLevel,
     trace,
     Boolean(sandbox),
     compression && { binding: compression, providers },

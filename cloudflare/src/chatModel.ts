@@ -12,15 +12,15 @@ import {
   AI_CHAT_SANDBOX_TIMEOUT_MS,
   type ChatModelBinding,
   type ChatTokenCounts,
+  type ReasoningEffort,
 } from "../../shared/contracts";
-import { getReasoningOptions } from "../../shared/llmEndpoint.mjs";
 import type { AgentRequest, AgentResult } from "./agent/loop";
 import { requestChatText } from "./chatAuxiliary";
 import { imageProjection } from "./chatSessions/images";
 import { installLlm } from "./chatSessions/llm";
 import { chatTimeout, createChatStreams } from "./chatStreams";
 import { chatUsage } from "./chatUsage";
-import { bad, HttpError } from "./domain";
+import { HttpError } from "./domain";
 import {
   llmOutputTokens,
   selectLlmProvider,
@@ -103,7 +103,7 @@ export function createChatModel(
   sessionId: string,
   provider: StoredLlmProvider,
   modelId: string,
-  requestedEffort: unknown,
+  reasoningEffort: ReasoningEffort | undefined,
   trajectory?: ChatTrajectory,
   sandboxEnabled = false,
   compression?: { binding: ChatModelBinding; providers: StoredLlmProvider[] },
@@ -113,14 +113,6 @@ export function createChatModel(
     modelId,
     sandboxEnabled ? 32_768 : defaultReplyTokens,
   );
-  const reasoning = getReasoningOptions(provider.protocol, modelId);
-  const reasoningEffort =
-    requestedEffort === undefined
-      ? reasoning?.defaultLevel
-      : reasoning?.levels.find((level) => level === requestedEffort);
-  if (requestedEffort !== undefined && !reasoningEffort)
-    bad("当前模型不支持所选思考强度");
-
   const { imageInput } = limits;
   const model = {
     id: modelId,
