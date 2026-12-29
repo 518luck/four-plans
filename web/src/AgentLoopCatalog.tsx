@@ -6,9 +6,8 @@ import { Button } from "@/components/ui/button";
 import Modal from "./Modal";
 import ChatToolDefinition, { isBuiltInTool } from "./ChatToolDefinition";
 import { toolDetails, toolStatus } from "./AiChatToolsPanel";
-import { diaryExtensions, mascotExtensions } from "./MascotExtensions";
-import { reminderExtension } from "./FeishuReminderExtension";
-import { adviceExtension } from "./QuitAdviceExtension";
+import { mascotExtensions } from "./MascotExtensions";
+import OutsideExtensions from "./OutsideExtensions";
 import {
   loopCategories,
   loopPoints,
@@ -43,7 +42,10 @@ export default function AgentLoopCatalog({
     <Modal
       title={`${name} · ${loopStages[stage]}`}
       onClose={() => onSelect(null)}
-      fixedHeight={category === "tool" || category === "skill"}
+      size={stage === "outside" ? "lg" : "default"}
+      fixedHeight={
+        category === "tool" || category === "skill" || stage === "outside"
+      }
     >
       <div className="modal-body px-5 py-4 leading-relaxed wrap-anywhere sm:px-6">
         <div
@@ -65,14 +67,23 @@ export default function AgentLoopCatalog({
               </Button>
             ))}
         </div>
-        <div className="my-4 rounded-lg bg-muted px-4 py-3" aria-live="polite">
-          <h3 className="mb-1 flex items-center gap-2 font-semibold text-primary">
-            <Icon aria-hidden="true" className="size-4" />
-            {point.label}
-          </h3>
-          <p>{point.detail}</p>
-        </div>
-        <CatalogContent point={point} {...catalogs} />
+        {stage === "outside" ? (
+          <OutsideExtensions description={point.detail} />
+        ) : (
+          <>
+            <div
+              className="my-4 rounded-lg bg-muted px-4 py-3"
+              aria-live="polite"
+            >
+              <h3 className="mb-1 flex items-center gap-2 font-semibold text-primary">
+                <Icon aria-hidden="true" className="size-4" />
+                {point.label}
+              </h3>
+              <p>{point.detail}</p>
+            </div>
+            <CatalogContent point={point} {...catalogs} />
+          </>
+        )}
       </div>
     </Modal>
   );
@@ -85,7 +96,6 @@ function CatalogContent({
   mcp,
 }: Catalogs & { point: LoopPoint }) {
   const { category, stage } = point;
-  if (stage === "outside") return <OutsideExtensions />;
   if (category === "skill" && skills.items)
     return <SkillList items={skills.items} />;
   if (category === "mcp" && mcp.items) return <McpList config={mcp.items} />;
@@ -287,24 +297,6 @@ function ChatExtensions({
       {stage === "context" && (
         <Entry {...mascotExtensions.memory} status="用户扩展 · 多云" />
       )}
-    </>
-  );
-}
-
-function OutsideExtensions() {
-  return (
-    <>
-      <Entry {...mascotExtensions.care} status="用户扩展 · 问候与搭话" />
-      {diaryExtensions.map((t) => (
-        <Entry
-          key={t.field}
-          title={t.label}
-          description={t.description}
-          status="系统扩展 · 记录来源"
-        />
-      ))}
-      <Entry {...reminderExtension} status="用户扩展 · 定时检查" />
-      <Entry {...adviceExtension} status="用户扩展 · 戒烟页" />
     </>
   );
 }

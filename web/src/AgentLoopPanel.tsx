@@ -1,16 +1,11 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
-  ArrowLeft,
-  ArrowRight,
   BrainCircuit,
   ChevronRight,
   CircleCheck,
   Layers3,
   MessageCircle,
-  Pause,
-  Play,
   RefreshCw,
-  RotateCcw,
   SquareTerminal,
   Wrench,
 } from "lucide-react";
@@ -23,6 +18,7 @@ import {
   loopStages,
   type LoopPoint,
 } from "./agentLoopPositions";
+import { LoopControls, useLoopPlayback } from "./LoopPlayback";
 import AgentLoopGuide from "./AgentLoopGuide";
 import AgentReplayPicker from "./AgentReplayPicker";
 import AgentReplayReport, { ReplayDetails } from "./AgentReplayReport";
@@ -124,10 +120,9 @@ function LoopPlayer({
   const replay = "run" in data ? data : undefined;
   const panel = useRef<HTMLDivElement>(null);
   const [details, setDetails] = useState(false);
-  const [index, setIndex] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const playback = useLoopPlayback(frames.length);
+  const { index, seek, pause } = playback;
   const frame = frames[index];
-  const last = index === frames.length - 1;
   const incoming = index === 0 ? "start" : frame.node;
   const current = replay?.frames[index];
   const terminal = replay && replay.run.state !== "complete";
@@ -140,20 +135,6 @@ function LoopPlayer({
     0,
   );
   const modelCount = visited.filter((step) => step.node === "model").length;
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = window.setTimeout(() => {
-      setIndex(index + 1);
-      if (index + 2 === frames.length) setPlaying(false);
-    }, 4500);
-    return () => window.clearTimeout(timer);
-  }, [playing, index, frames]);
-
-  function seek(next: number) {
-    setPlaying(false);
-    setIndex(next);
-  }
 
   function jump(next: number) {
     seek(next);
@@ -172,7 +153,7 @@ function LoopPlayer({
         aria-label={`${point.label} · 查看${name}`}
         title={`查看${name}在「${loopStages[point.stage]}」的作用`}
         onClick={() => {
-          setPlaying(false);
+          pause();
           onInspect(point);
         }}
       >
@@ -303,16 +284,14 @@ function LoopPlayer({
           })}
           <RefreshCw className="loop-center" aria-hidden="true" />
           <div className="loop-outside">
-            {replay ? (
-              <span>只读回放 · 点节点和标签查看本轮记录，不会重新执行</span>
-            ) : (
-              <>
-                {loopPoints
-                  .filter((point) => point.stage === "outside")
-                  .map(marker)}
-                <span>主动关心、日记、飞书提醒和戒烟劝告</span>
-              </>
-            )}
+            {loopPoints
+              .filter((point) => point.stage === "outside")
+              .map(marker)}
+            <span>
+              {replay
+                ? "只读回放 · 循环外线路仅作示意，不计入本轮轨迹"
+                : "查看主动关心、日记、飞书提醒和戒烟劝告的执行顺序"}
+            </span>
           </div>
         </div>
         <div
@@ -376,7 +355,7 @@ function LoopPlayer({
                 size="sm"
                 className="mt-3"
                 onClick={() => {
-                  setPlaying(false);
+                  pause();
                   setDetails(true);
                 }}
               >
@@ -406,31 +385,7 @@ function LoopPlayer({
               )}
             </span>
           </div>
-          <div className="loop-controls flex items-center gap-2">
-            <Button
-              className="mr-auto"
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                if (last) setIndex(0);
-                setPlaying(!playing);
-              }}
-            >
-              {last ? <RotateCcw /> : playing ? <Pause /> : <Play />}
-              {last ? "重播" : playing ? "暂停" : "播放"}
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={!index}
-              onClick={() => seek(index - 1)}
-            >
-              <ArrowLeft /> 上一步
-            </Button>
-            <Button size="sm" disabled={last} onClick={() => seek(index + 1)}>
-              下一步 <ArrowRight />
-            </Button>
-          </div>
+          <LoopControls {...playback} />
         </div>
       </div>
       {replay && (

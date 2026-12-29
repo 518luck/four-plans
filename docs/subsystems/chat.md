@@ -413,7 +413,8 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - 切到「真实回放」才挂载[会话选择器](../../web/src/AgentReplayPicker.tsx)，复用普通聊天的标题和正文搜索。选中会话再分页读取[已保存的轨迹](#普通聊天轨迹)，默认选择最新轮，加载更早轮次时保留选择。只为已完成的轮次请求会话详情，按回复 ID 关联正式消息。没有轨迹时只展示已有回复。切换轮次重置播放，刷新重新读取最新记录。
   - [回放步骤](../../web/src/agentReplay.ts)按记录顺序拆分主请求的上下文和模型输出。同一步的工具先列参数，再成组显示对应结果，不假定并发完成顺序。压缩、生成标题按保存位置插入，失败、重试、中断都保留。[上下文变化和调用清单](../../web/src/AgentReplayReport.tsx)可跳转到对应步骤，详情区分最近记录的声明、实际工具请求和工具返回。仅展示已记录的扩展，不读取当前配置来补历史，不执行工具或请求模型。
   - 点[接入位置标签](../../web/src/agentLoopPositions.ts)暂停播放，在[只读目录](../../web/src/AgentLoopCatalog.tsx)切换查看同类能力在上下文、执行和结果阶段的作用，关闭后保留步骤。[更多面板](../../web/src/ChatMorePanel.tsx)按需复用工具、技能和 MCP 的目录请求。内置工具可展开查看调用条件、参数和返回值。技能展示内置目录和用户技能摘要。MCP 展示已保存的服务、协议和授权工具名，不触发服务发现，也不将授权列表视作本轮可用工具。
-  - 应用在准备上下文、执行前、展示结果和回复后分别处理压缩与多云记忆、重复检查、调用摘要和首轮标题。主动关心、两项日记来源、飞书提醒和戒烟劝告单列在「循环外扩展」，不作为模型可调用的工具。
+  - 应用在准备上下文、执行前、展示结果和回复后分别处理压缩与多云记忆、重复检查、调用摘要和首轮标题。[循环外扩展](../../web/src/OutsideExtensions.tsx)在示例和真实回放中均可打开。打开时暂停主图，关闭后保留原步骤。弹窗复用[播放控件](../../web/src/LoopPlayback.tsx)，切换线路重置进度。实线按顺序展示主流程，虚线标出分支。弹窗不请求配置或个人数据，不将流程示意计入聊天轨迹。
+  - [八条线路](../../web/src/outsideRoutes.ts)分别展示[主动关心](../../cloudflare/src/mascotSmallTalk.ts)、[两种日记摘录](diary.md#登录问候)、[写便签](scheduled-tasks.md#写便签)、[计划提醒和戒烟回访](reminders.md)及[清醒提醒和救急建议](quit.md)。主动关心先按权限取个人记录，再按开关取多云日记，按预算合入同一次请求。[定时入口](../../cloudflare/src/scheduledTasks.ts)并行检查飞书提醒、写便签和定时聊天。飞书两路并行，发送失败时计划提醒可释放领取后重试，戒烟回访保留领取标记。每条线路均可展开[实现片段](../../web/scripts/chatExtensionSource.ts)。
   - 「查阅技能」沿用[手册分章测试](../../cloudflare/test/ai-chat-skills.test.mjs)，先提供名称和描述，再分两次调用 `load_skill` 读取说明与计划章节。「查询计划」用模拟记录展示 `read_plans` 的声明、调用与结果。「直接回答」跳过工具分支。页面用[构建时截取的源码](../../web/scripts/chatExtensionSource.ts)说明上下文、技能、工具调度和停止条件。通用原理参见 [OpenAI 的循环说明](https://openai.com/index/unrolling-the-codex-agent-loop/)、[Agent Skills 规范](https://agentskills.io/specification#progressive-disclosure)、[DeepSeek 工具调用](https://api-docs.deepseek.com/zh-cn/guides/tool_calls/)和 [MCP 工具规范](https://modelcontextprotocol.io/specification/2025-06-18/server/tools)。
 - 「更多 → 插件 → 扩展」依次显示「用户扩展」和「系统扩展」，共用搜索框。两类功能都不注册为模型可选工具。
   - [扩展卡片](../../web/src/AiChatToolsPanel.tsx)在各自分组内等宽等高，随可用宽度排成三列、两列或单列。末行未排满或搜索后只剩一项时，卡片仍占一列。
@@ -576,7 +577,7 @@ ChatHost 是 Durable Object 的 HTTP 和存储入口，持有账号的 DSH 宿�
 
 点面板里的模型名，确认列表与面板不会同时出现，当前模型带勾。按 Esc 退回强度面板。切换到无可调档位的模型，再选「默认」，检查模型和滑块。
 
-在桌面和手机上对照[循环演示测试](../../web/test/agent-loop.test.mjs)，检查三个示例、节点跳转、播放和暂停、最后一步重播、源码展开与参考链接。按[接入位置测试](../../web/test/agent-loop-catalog.test.mjs)核对标签、阶段切换、停用状态、空目录和失败重试，确保只读目录不会调用 MCP 发现或展示连接密钥。核对深浅色和窄屏下的连线、控制按钮及长参数换行。确认「感知范围」的「更多」组列出 Agent 循环，从新页提问只改变[页面名称](../../cloudflare/test/chat-tools.test.mjs)。
+在桌面和手机上对照[循环演示测试](../../web/test/agent-loop.test.mjs)，检查三个示例、节点跳转、播放和暂停、最后一步重播、源码展开与参考链接。按[接入位置测试](../../web/test/agent-loop-catalog.test.mjs)核对标签、阶段切换、停用状态、空目录和失败重试，确保只读目录不会调用 MCP 发现或展示连接密钥。分别从示例和真实回放打开循环外扩展，核对线路切换、关联跳转、两项日记授权与读取顺序、提醒失败分支和源码。核对深浅色和窄屏下的连线、控制按钮及长参数换行。确认「感知范围」的「更多」组列出 Agent 循环，从新页提问只改变[页面名称](../../cloudflare/test/chat-tools.test.mjs)。
 
 按[回放选择测试](../../web/test/agent-replay-picker.test.mjs)和[回放步骤测试](../../web/test/agent-replay.test.mjs)检查普通聊天搜索、翻页、更换会话、失败重试、按回复 ID 关联和无轨迹的旧轮次。核对并行 Skill 与 MCP、工具拒绝后的重试、扩展失败和中断。对照[轨迹测试](../../cloudflare/test/chat-trajectory.test.mjs)与[技能分页测试](../../cloudflare/test/skill-execution.test.mjs)检查各次模型请求的统计和重复检查状态，确认回放只发起读取请求。
 

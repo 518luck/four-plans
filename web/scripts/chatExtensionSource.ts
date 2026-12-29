@@ -66,7 +66,77 @@ const proposal = sourceFile("planProposal.ts");
 const history = sourceFile("mascotHistory.ts");
 const files = sourceFile("chatFileTools.ts");
 const attachments = sourceFile("chatAttachments.ts");
+const talk = sourceFile("mascotSmallTalk.ts");
+const care = sourceFile("mascotCare.ts");
+const diary = sourceFile("mascotDiary.ts");
+const schedule = sourceFile("scheduledTasks.ts");
+const reminders = sourceFile("reminders.ts");
+const advice = sourceFile("quitAdvice.ts");
+const coach = sourceFile("quitCoach.ts");
+const reminderDispatch = [
+  schedule(/^export async function runScheduledTasks/, /^}/),
+  reminders(/^export async function sendScheduledReminders/, /^}/),
+];
 export const chatExtensionSource = {
+  outsideCare: [
+    talk(/const care =$/, /: \[\];/),
+    care(/const cutoff =/, /^  \];/),
+    talk(/while \(chatTextTokens/, /const raw = await requestLlmText/),
+    talk(/const decision = care/, /if \(!decision\)/),
+    talk(/^    topic &&/, /proof: await smallTalkProof/),
+    care(/async function reserve/, /^  }/),
+  ],
+  outsidePersonal: [
+    care(/const cutoff =/, /^  \];/),
+    care(/^async function recentPersonalDiary/, /^}/),
+    talk(/近期记录: care\.records/),
+  ],
+  outsideDiary: [
+    talk(/const diary =/, /: \[\];/),
+    diary(/^export const visibleDiaryDraft/, /^}/),
+    diary(/^export async function loadWelcomeDiary/, /^}/),
+    talk(/多云日记: diary/),
+  ],
+  outsideWrite: [
+    schedule(/^export async function runScheduledTasks/, /^}/),
+    schedule(
+      /^export async function runDiaryTask/,
+      /written = await writeMascotDiary/,
+    ),
+    sourceFile("mascotDiaryWriter.ts")(
+      /^export async function writeMascotDiary/,
+      /^}/,
+    ),
+  ],
+  outsidePlan: [
+    ...reminderDispatch,
+    reminders(/if \(!settings.enabled/, /if \(!claimed.meta.changes\)/),
+    reminders(/^      await sendFeishuNotification/, /^  }$/),
+    reminders(/const codes =/, /if \(!codes.length/),
+  ],
+  outsideFollowup: [
+    ...reminderDispatch,
+    reminders(/^async function checkAndSendQuitFollowups/, /^}/),
+    coach(/^const FOLLOWUP_MS/),
+    coach(/^export async function sendDueQuitFollowups/, /^}/),
+  ],
+  outsideAdvice: [
+    advice(/^export async function generateQuitAdvice/, /^}/),
+    advice(/^async function requestAiAdvice/, /const cleaned =/),
+    sourceFile("QuitAdviceCard.tsx", "web/src/")(
+      /if \(aiEnabled\) void loadAdvice/,
+      /visibilitychange.*scheduleNext/,
+    ),
+  ],
+  outsideRescue: [
+    coach(/const safetyResponse =/, /if \(safetyResponse\)/),
+    coach(/const history: StoredSuggestion/, /return respond\(current, true\)/),
+    coach(/const suggestion = await generateRescueSuggestion/, /^  \);/),
+    advice(/for \(let attempt =/, /: user,/),
+    advice(/if \(!context.recent.some/, /^}/),
+    coach(/^const FOLLOWUP_MS/),
+    coach(/INSERT INTO quit_coach_episodes/, /nowMs \+ FOLLOWUP_MS/),
+  ],
   titleTrigger: [
     chat(/const newChat =/),
     chat(/const titleTool =/, /: undefined;$/),
