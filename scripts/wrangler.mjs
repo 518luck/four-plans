@@ -77,6 +77,12 @@ export function wranglerDevArgs(host, port) {
     "--define",
     "FOUR_PLANS_LOCAL_LOG:true",
   ];
+  if (process.env.OPEN_ARTIFACTS_ORIGIN) {
+    args.push(
+      "--var",
+      `OPEN_ARTIFACTS_ORIGIN:${process.env.OPEN_ARTIFACTS_ORIGIN}`,
+    );
+  }
   const hasDevVars = existsSync(path.join(root, "cloudflare/.dev.vars"));
   if (process.env.BOOTSTRAP_TOKEN) {
     args.push("--var", `BOOTSTRAP_TOKEN:${process.env.BOOTSTRAP_TOKEN}`);

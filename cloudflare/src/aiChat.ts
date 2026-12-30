@@ -378,7 +378,11 @@ async function completedOpening(db: DB, requestId: string, content: string) {
   return { session, userMessage, assistantMessage };
 }
 
-type ChatSource = { database: D1Database; bucket: R2Bucket } & (
+type ChatSource = {
+  database: D1Database;
+  bucket: R2Bucket;
+  openArtifactsOrigin?: string;
+} & (
   | {
       sessionToken: string;
       sandbox?: Env["SKILL_SANDBOX"];
@@ -627,6 +631,7 @@ export async function prepareAiChatMessage(
     includeContext && "sessionToken" in source && !source.side;
   const extensions = chatExtensions(db, {
     bucket: source.bucket,
+    openArtifactsOrigin: source.openArtifactsOrigin,
     discussionOnly,
     includeProductSkill,
     skillExecution: sandbox

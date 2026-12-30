@@ -7,6 +7,7 @@ import type { ChatDock } from "../chatDock/dock";
 import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
 import type { ChatDocSummary } from "../../../shared/chatDocs";
 import { ApiError, request } from "../api";
+import { HostArtifactLibrary } from "../chatHostArtifacts/plugin";
 
 const Document = lazy(() => import("./Document"));
 const docsUrl = (sessionId: string) =>
@@ -153,12 +154,19 @@ function Library({
     <div className="flex h-full overflow-auto px-6 py-10">
       <div className="m-auto w-full max-w-72 text-foreground">
         <h3 className="text-xs text-muted-foreground">创作新内容</h3>
-        <CreateDocument
+        <HostArtifactLibrary
           library={library}
           sessionId={sessionId}
           dock={dock}
-          disabled={editing}
-        />
+          editing={editing}
+        >
+          <CreateDocument
+            library={library}
+            sessionId={sessionId}
+            dock={dock}
+            disabled={editing}
+          />
+        </HostArtifactLibrary>
         {error && (
           <div role="alert">
             {error}
@@ -210,7 +218,7 @@ function DocTab({
       />
     ) : (
       <p className="flex h-full items-center justify-center p-6 text-sm text-muted">
-        发送第一条消息后，即可在这里创建文档。
+        发送第一条消息后，即可在这里创建文档或作品。
       </p>
     );
   if (tab.kind !== "doc" || !/^[a-f0-9]{24}$/.test(tab.contentId)) return null;

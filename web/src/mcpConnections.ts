@@ -30,6 +30,7 @@ export function sameMcpConnection(previous: McpServer, server: McpServer) {
   return (
     server.url === previous.url &&
     (server.type === "sse") === (previous.type === "sse") &&
+    (server.auth ?? "") === (previous.auth ?? "") &&
     headers.length === Object.keys(server.headers ?? {}).length &&
     headers.every(([key, value]) => server.headers?.[key] === value)
   );

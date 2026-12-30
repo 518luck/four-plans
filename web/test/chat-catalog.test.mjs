@@ -8,9 +8,7 @@ import { chatExtensionSource } from "../scripts/chatExtensionSource.ts";
 import { matchesCatalog, searchMcpServers } from "../src/chatCatalog.ts";
 import ChatExtensionPrinciple from "../src/ChatExtensionPrinciple.tsx";
 import ChatMorePanel from "../src/ChatMorePanel.tsx";
-import ChatToolPrinciple, {
-  toolGuides,
-} from "../src/ChatToolPrinciple.tsx";
+import ChatToolPrinciple, { toolGuides } from "../src/ChatToolPrinciple.tsx";
 import AiChatToolsPanel from "../src/AiChatToolsPanel.tsx";
 import PlanProposalCard from "../src/PlanProposalCard.tsx";
 import PerceptionOverview from "../src/PerceptionOverview.tsx";
@@ -135,7 +133,7 @@ test("内置工具、系统扩展和 MCP 的原理都能定位到相应的项目
   );
   assert.match(
     code(mcpCall),
-    /client\.callTool\([\s\S]*name: tool\.name, arguments: args[\s\S]*structuredContent[\s\S]*text\.slice\(0, 16_000\)/,
+    /client\.callTool\([\s\S]*name: tool\.name, arguments: args[\s\S]*structuredContent[\s\S]*formatMcpToolResultText\(blocks\)[\s\S]*slice\(0, MCP_RESULT_LIMIT\)/,
   );
 
   for (const { file, start, end, code } of Object.values(
@@ -517,9 +515,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   );
   assert.match(render("直接新增"), /工具详情：创建计划/);
   const filtered = render(" CREATE_Plan ");
-  assert.deepEqual(groupTitles(parseHtml(filtered)), [
-    "计划总览 1 项",
-  ]);
+  assert.deepEqual(groupTitles(parseHtml(filtered)), ["计划总览 1 项"]);
   assert.match(filtered, /已启用 6 项，共 7 项/);
   assert.match(filtered, /工具分类：全部，1 项/);
   assert.match(filtered, /工具详情：创建计划/);
@@ -969,9 +965,7 @@ test("MCP offers a single connection alongside batch editing", async (t) => {
 
 test("MCP 原理用固定示例区分工具发现、授权、模型声明和远程调用", async (t) => {
   const Principle = McpPrinciple;
-  const document = parseHtml(
-    renderToStaticMarkup(createElement(Principle)),
-  );
+  const document = parseHtml(renderToStaticMarkup(createElement(Principle)));
   const steps = Array.from(document.querySelectorAll("h3"));
   assert.equal(steps.length, 4);
   for (const heading of steps) {
@@ -1248,4 +1242,33 @@ test("MCP discovers enabled HTTP services without leaking permissions or contact
   assert.deepEqual(pendingMcpConnections(config, failed), {
     mcpServers: { active },
   });
+});
+
+test("MCP OAuth connection changes keep auth in drafts and clear old tool grants", () => {
+  const oauth = {
+    url: "https://four-plans.test/mcp",
+    auth: "oauth",
+  };
+  const saved = {
+    mcpServers: { artifacts: { ...oauth, allowedTools: ["Artifact"] } },
+  };
+  assert.deepEqual(mcpConnections(saved), { mcpServers: { artifacts: oauth } });
+  // Removing OAuth or changing its URL is a connection change: the old
+  // tool grant must not be carried over.
+  for (const changed of [
+    { url: oauth.url },
+    { url: "https://other.test/mcp", auth: "oauth" },
+  ]) {
+    const next = applyMcpConnections(
+      JSON.stringify({ mcpServers: { artifacts: changed } }),
+      saved,
+    );
+    assert.deepEqual(next.mcpServers.artifacts, changed);
+  }
+  // Same connection keeps the saved grant.
+  const kept = applyMcpConnections(
+    JSON.stringify({ mcpServers: { artifacts: oauth } }),
+    saved,
+  );
+  assert.deepEqual(kept.mcpServers.artifacts, saved.mcpServers.artifacts);
 });

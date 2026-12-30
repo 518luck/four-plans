@@ -349,7 +349,7 @@ pnpm dev
 
 如果尚未登录，先按[本地授权说明](docs/CLOUDFLARE.md#聊天技能沙盒)绑定项目账号，再运行 `pnpm dev`。打开 [http://127.0.0.1:5178](http://127.0.0.1:5178)。首次使用时需要输入初始化密钥创建个人账号（未配置 `cloudflare/.dev.vars` 或 `BOOTSTRAP_TOKEN` 时默认使用 `local-dev-key`），之后使用同一账号登录。
 
-开发模式会自动应用本地 D1 迁移，并同时启动 Wrangler 本地运行时（端口 `8792`）与 Vite。Vite 只将 `/api` 和 `/api/` 下的请求转发给 Worker。修改前端或 Worker 代码都会热更新。按 Ctrl+C 可同时停止开发服务。
+开发模式会自动应用本地 D1 迁移，并同时启动 Wrangler 本地运行时（端口 `8792`）与 Vite。Vite 将 `/api` 和 `/api/` 下的请求转发给 Worker。启用 Open Artifacts 后，编辑器请求也经过 Worker。修改前端或 Worker 代码都会热更新。按 Ctrl+C 可同时停止开发服务。
 
 ### 在手机或其他电脑上试用
 
@@ -360,6 +360,19 @@ HOST=0.0.0.0 pnpm dev
 ```
 
 然后在另一台设备打开运行电脑的局域网 IP 加端口，例如 `http://192.168.1.10:5178`。这是用于可信局域网的开发测试方式，请勿直接暴露到公网。
+
+### 启用聊天作品编辑器（可选）
+
+聊天右栏 `＋` 中的「幻灯片」「设计」「电子表格」共用私有 Open Artifacts Host。不配置 `OPEN_ARTIFACTS_ORIGIN` 时入口隐藏。固定提交、许可证、Host 配置和完整验收步骤见[私有 Open Artifacts Host](docs/OPEN-ARTIFACTS-HOST.md)。本机可以这样启动：
+
+```sh
+node scripts/open-artifacts-host.mjs setup
+OA_OWNERS=you@example.com node scripts/open-artifacts-host.mjs serve
+# 另一个终端
+OPEN_ARTIFACTS_ORIGIN=http://127.0.0.1:4900 pnpm dev
+```
+
+首次启动 Host 会打印一次 owner 登录地址，请在浏览器新标签页打开并完成 Host 登录；之后回到四格计划聊天页创建作品。Host 应用源必须与实际访问的四格计划源一致，例如使用 `http://127.0.0.1:5178` 时默认配置可直接工作。
 
 ## 常用命令
 
@@ -383,6 +396,7 @@ HOST=0.0.0.0 pnpm dev
 | `HOST`            | `127.0.0.1`     | 服务监听地址；局域网开发时可设为 `0.0.0.0`            |
 | `PORT`            | `8792`          | `pnpm start` 使用的服务端口；开发接口固定使用 `8792`  |
 | `BOOTSTRAP_TOKEN` | `local-dev-key` | 首次本地初始化账号的密钥                              |
+| `OPEN_ARTIFACTS_ORIGIN` | 未设置 | 私有 Open Artifacts Host 的内部地址；未设置时隐藏这三个入口 |
 
 账号、计划和每日语录缓存保存在 D1（本地保存在 `cloudflare/.wrangler`，线上保存在 Cloudflare D1）。可从界面导出 JSON 备份。不要提交 `.env`、`cloudflare/.dev.vars` 或包含个人计划的导出文件。
 

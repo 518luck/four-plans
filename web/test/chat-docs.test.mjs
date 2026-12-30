@@ -70,7 +70,18 @@ test("迟到的目录不能覆盖本地标题或丢掉新文档，仍会显示�
   const pending = Promise.withResolvers();
   vi.stubGlobal(
     "fetch",
-    vi.fn(() => pending.promise),
+    vi.fn((path) =>
+      path === "/api/open-artifacts"
+        ? Promise.resolve(
+            Response.json({
+              configured: false,
+              available: false,
+              signedIn: false,
+              user: null,
+            }),
+          )
+        : pending.promise,
+    ),
   );
   let Tab;
   docsPlugin.apply({

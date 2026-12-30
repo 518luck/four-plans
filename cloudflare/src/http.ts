@@ -12,6 +12,8 @@ export interface Env {
   ASSETS: Fetcher;
   BROWSER: BrowserRun;
   PUBLIC_ORIGIN: string;
+  /** Internal origin of the private Open Artifacts Host; unset hides Host creation entries. */
+  OPEN_ARTIFACTS_ORIGIN?: string;
   BOOTSTRAP_TOKEN?: string;
   TEST_NOW?: string;
   QUOTE_URL?: string;

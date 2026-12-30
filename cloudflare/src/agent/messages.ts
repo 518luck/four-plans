@@ -21,6 +21,7 @@ export type ToolResult = {
   terminate?: boolean;
 };
 export interface AgentTool<Args = Record<string, unknown>> extends ToolSchema {
+  mcpToolName?: string;
   label: string;
   executionMode?: "sequential" | "parallel";
   execute(

@@ -206,6 +206,16 @@
 
 用 `pnpm --dir web exec vitest run test/chat-docs` 验证[导入、分页、保存冲突](../../web/test/chat-docs.test.mjs)、[选区和撤销](../../web/test/chat-docs-bottom.test.mjs)、[评论和修订](../../web/test/chat-docs-review.test.mjs)、[复制和文件导出](../../web/test/chat-docs-export.test.mjs)。执行 `pnpm --dir cloudflare run pretest` 后用 `pnpm --dir cloudflare exec vitest run test/chat-docs.test.mjs` 验证[迁移、隔离、图片、模型和版本](../../cloudflare/test/chat-docs.test.mjs)。浏览器检查桌面和手机的右栏、空文档、中文输入、评论、改写预览、关闭后重开及导出的文件。
 
+### 会话作品
+
+聊天右栏的「＋」打开同一个目录。原有文档继续使用 Yjs。幻灯片、设计、电子表格使用[私有 Open Artifacts Host](../OPEN-ARTIFACTS-HOST.md)，源文件、编辑器、历史、素材和同步由上游维护。
+
+- [公共入口](../../web/src/chatHostArtifacts/plugin.tsx)按类型注册 DockKit 标签，按作品 ID 区分同类作品。[面板](../../web/src/chatHostArtifacts/HostArtifactFrame.tsx)嵌入完整的同源 Shell，切换摘要等标签时保留挂载。收到 `shell_hello` 会校验来源、窗口、作品 ID 和类型，再同步标题。
+- [Worker 代理](../../cloudflare/src/openArtifacts.ts)检查门户登录，仅转发 Host 自己的 Cookie。[作品路由](../../cloudflare/src/routes/chatHostArtifacts.ts)通过官方导入接口创建新作品，[迁移 0074](../../cloudflare/migrations/0074_chat_host_artifacts.sql)在 D1 记录所属会话、账号、类型、标题和时间。跨会话读取返回 404。
+- [归档菜单](../../web/src/chatHostArtifacts/Archives.tsx)触发 Host 导出并保存原始 ZIP 到私有 R2。恢复副本会导入新 ID 并关联当前会话，保留原作。日常编辑不触发归档。
+- [聊天扩展](../../cloudflare/src/chatExtensions.ts)给模型提供会话作品索引。[工具检查](../../cloudflare/src/chatArtifacts/agent/guard.ts)限定可操作的作品和版本条件。冲突后允许重读该文件，再用新版本重试。
+- [Host 接口测试](../../cloudflare/test/chat-host-artifacts.test.mjs)、[Agent 测试](../../cloudflare/test/chat-artifacts-agent.test.mjs)、[目录与多标签](../../web/test/chat-artifacts-design.test.mjs)、[面板生命周期](../../web/test/chat-slides.test.mjs)覆盖身份、隔离、保存冲突、归档与重开。真实 Host 验收见[操作说明](../OPEN-ARTIFACTS-HOST.md)。
+
 ### Resources
 
 [宿主](../../web/src/chatPlugins/host.tsx)在安装插槽渲染器后，直接注册 `@deepseek-ai/dsh-client-resources` 随包发布的 `src/client/index.ts`。上游插件提供 `ctx.resources` 和插槽的 `useResource`。同一宿主内，订阅者与 `pin` 按地址共享读取和快照。最后一个持有者释放时，上游取消读取并清空快照。插件卸载时注销协议，重新注册时由上游恢复仍被持有的资源。
@@ -454,6 +464,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
   - [工具调用摘要](../../web/src/ChatToolSummary.tsx)（`tool_summary`）始终启用。它是普通聊天的展示功能，原理页用固定的附件调用演示分组和状态，复用对话中的组件。查看示例和源码不读取个人轨迹。
   - [重复调用保护](../../cloudflare/src/agent/tools.ts)（`watchdog`）始终启用，详情只读。原理页展示 DSH 工具循环和超时设置，用两次字段顺序不同的 `read_history` 请求说明参数比较、失败重试、结果复查和停止条件。[聊天模型](../../cloudflare/src/chatModel.ts)指定可复查的工具。
 - [MCP 配置页](../../web/src/McpConfigPanel.tsx)通过 `GET /api/settings/mcp` 读取配置，通过 `PUT /api/settings/mcp` 写入 [mcp_config](../../cloudflare/src/mcpConfig.ts)。[服务卡片](../../web/src/McpServerCard.tsx)显示名称、协议、描述和工具总数，开关单独保存。服务列表按可用宽度显示一至三列。末行和搜索结果中的卡片保持列宽，只有一个服务时也不拉伸。保存失败时开关保持原值，弹窗保留输入供重试。
+  - [Host 授权](../OPEN-ARTIFACTS-HOST.md#聊天改写与授权)使用 MCP SDK 的 OAuth 2.1 PKCE 流程。[迁移 0075](../../cloudflare/migrations/0075_mcp_oauth.sql)按用户和服务保存授权，和工具勾选分开。配置 `auth: oauth` 时不能同时设置静态请求头。授权回调、刷新、失效和配置变更见[授权测试](../../cloudflare/test/mcp-oauth.test.mjs)。
   - 新建、编辑和批量编辑共用系统扩展的 [PrincipleModal](../../web/src/ChatPrinciple.tsx)。默认显示配置，标题栏的「原理」切换到 [MCP 原理](../../web/src/McpPrinciple.tsx)，用固定天气示例解释工具发现、授权、模型收到的声明和远程调用。每步可展开构建时提取的[源码和行号](../../web/scripts/chatExtensionSource.ts)。示例不读取实际配置，切换页面不保存、不重新抓取工具、不调用模型。点「返回」或按 Esc 回到原来的滚动位置，保留草稿、校验提示、搜索词和勾选。点「×」或遮罩直接关闭。
   - 页头「连接 MCP」和服务卡片共用[服务编辑器](../../web/src/McpServerEditor.tsx)，依次展示名称、描述、单个服务的 JSON 配置和工具列表。[紧凑标题栏](../../web/src/ai-chat.css)在配置和原理页保持等高，给正文留出更多空间。新增时标识不能与已有服务重复，编辑时标识固定。名称默认使用 `mcpServers` 的键，修改显示名保留工具标识和授权。可选字段 `displayName` 和 `description` 随配置保存，供卡片展示和搜索。工具读取失败时仍可编辑并保存服务。
   - 「批量编辑」打开[完整 JSON 编辑器](../../web/src/McpJsonEditor.tsx)，可增删服务或修改标识。两个 JSON 框和发现请求都[只包含连接信息](../../web/src/mcpConnections.ts)。保存时按服务标识保留显示信息，连接不变时保留勾选。单项保存保留其他服务和当前 HTTP 服务的停用状态。地址、协议或请求头改变后丢弃旧授权。新增或更换启用中的 HTTP 连接后，弹窗继续显示该服务并抓取工具。

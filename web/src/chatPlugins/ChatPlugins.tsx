@@ -6,7 +6,14 @@ import { createChatHost, ChatSurface, type ChatSlotProps } from "./host";
 
 import { summaryPlugin, SummaryScope } from "../chatDock/Summary";
 import { docsPlugin } from "../chatDocs/plugin";
-const plugins = [dockPlugin, filePlugin, summaryPlugin, docsPlugin];
+import { hostArtifactsPlugin } from "../chatHostArtifacts/plugin";
+const plugins = [
+  dockPlugin,
+  filePlugin,
+  summaryPlugin,
+  docsPlugin,
+  hostArtifactsPlugin,
+];
 
 export function ChatPlugins({
   uploadHost,

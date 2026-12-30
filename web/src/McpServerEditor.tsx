@@ -1,9 +1,15 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { isActiveMcpServer, type McpConfig } from "../../shared/mcpConfig.mts";
+import {
+  isActiveMcpServer,
+  type McpConfig,
+  type McpOAuthServerStatus,
+  type McpOAuthStatusResponse,
+} from "../../shared/mcpConfig.mts";
+import { jsonBody, request } from "./api";
 import type { McpCatalogEntry } from "./chatCatalog";
 import {
   mcpConnections,
@@ -47,6 +53,9 @@ export default function McpServerEditor({
     entry ? JSON.stringify(mcpConnections(config, entry.name), null, 2) : "",
   );
   const [selection, setSelection] = useState(() => new Set(allowed));
+  const [oauthStatus, setOAuthStatus] = useState<McpOAuthServerStatus>();
+  const [oauthBusy, setOAuthBusy] = useState(false);
+  const [oauthError, setOAuthError] = useState("");
   const draft = useMemo<{
     name?: string;
     server?: McpCatalogEntry["server"];
@@ -86,6 +95,65 @@ export default function McpServerEditor({
   const discoverAfterSave = changedServer
     ? isActiveMcpServer(changedServer)
     : !entry;
+  const savedOAuth =
+    !!entry?.name && !!server && "url" in server && server.auth === "oauth";
+  const draftOAuth =
+    !!draft.server && "url" in draft.server && draft.server.auth === "oauth";
+
+  useEffect(() => {
+    if (!savedOAuth || !entry?.name) {
+      setOAuthStatus(undefined);
+      return;
+    }
+    const controller = new AbortController();
+    setOAuthError("");
+    request<McpOAuthStatusResponse>("/api/settings/mcp/oauth", {
+      signal: controller.signal,
+    }).then(
+      (result) => {
+        if (controller.signal.aborted) return;
+        setOAuthStatus(
+          result.servers[entry.name] ?? {
+            trusted: false,
+            authorized: false,
+            reauthRequired: false,
+          },
+        );
+      },
+      (cause: Error) => {
+        if (!controller.signal.aborted) setOAuthError(cause.message);
+      },
+    );
+    return () => controller.abort();
+  }, [savedOAuth, entry?.name]);
+
+  async function authorize() {
+    if (!entry?.name || saving || oauthBusy) return;
+    setOAuthBusy(true);
+    setOAuthError("");
+    try {
+      const { authorizationUrl } = await request<{ authorizationUrl: string }>(
+        "/api/settings/mcp/oauth/start",
+        {
+          method: "POST",
+          body: jsonBody({
+            server: entry.name,
+            returnTo: window.location.href,
+          }),
+        },
+      );
+      if (
+        typeof authorizationUrl !== "string" ||
+        !/^https?:\/\//.test(authorizationUrl)
+      )
+        throw new Error("授权地址无效");
+      window.location.assign(authorizationUrl);
+    } catch (cause) {
+      setOAuthError((cause as Error).message);
+    } finally {
+      setOAuthBusy(false);
+    }
+  }
 
   function save() {
     if (!draft.server || !label) return;
@@ -162,6 +230,54 @@ export default function McpServerEditor({
               </p>
             )}
           </Field>
+          {(savedOAuth || draftOAuth) && (
+            <section className="mcp-oauth" aria-label="OAuth 授权">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-medium">OAuth 授权</h3>
+                {savedOAuth && oauthStatus?.trusted && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={saving || oauthBusy}
+                    onClick={() => void authorize()}
+                  >
+                    {oauthBusy
+                      ? "正在前往授权…"
+                      : oauthStatus.authorized
+                        ? "重新授权"
+                        : "授权"}
+                  </Button>
+                )}
+              </div>
+              {!savedOAuth ? (
+                <p className="mcp-config-hint">
+                  保存服务后，在这里完成 OAuth 授权。
+                </p>
+              ) : !oauthStatus ? (
+                <p className="mcp-config-hint">
+                  {oauthError || "正在读取授权状态…"}
+                </p>
+              ) : !oauthStatus.trusted ? (
+                <p className="mcp-config-hint">
+                  仅当前配置的 Open Artifacts Host 支持 OAuth 授权。
+                </p>
+              ) : (
+                <p role="status">
+                  {oauthStatus.authorized
+                    ? "已授权，可抓取并选择工具。"
+                    : oauthStatus.reauthRequired
+                      ? "授权已失效，请重新授权。"
+                      : "尚未授权，请先完成授权。"}
+                </p>
+              )}
+              {oauthError && oauthStatus && (
+                <p role="alert" className="ai-chat-catalog-error">
+                  {oauthError}
+                </p>
+              )}
+            </section>
+          )}
           <McpToolPicker
             entry={entry}
             initialSearch={initialSearch}

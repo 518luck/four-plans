@@ -3,6 +3,7 @@ import { upstreamError } from "../upstream";
 import { errorFields, logger } from "../../../shared/logger";
 import { Hono } from "hono";
 import { chatDocRoutes } from "./chatDocs";
+import { chatHostArtifactsRoutes } from "./chatHostArtifacts";
 import { type ApiEnv } from "../http";
 import {
   artifactHistory,
@@ -22,6 +23,7 @@ import {
 
 export const chatRoutes = new Hono<ApiEnv>();
 chatRoutes.route("/", chatDocRoutes);
+chatRoutes.route("/", chatHostArtifactsRoutes);
 
 // The authenticated workspace has one owner (users.id = 1). Route all browsers
 // to the same coordinator, including deletes so they cannot race a late save.

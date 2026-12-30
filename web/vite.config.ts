@@ -7,6 +7,9 @@ import { browserLogs } from "./scripts/browserLogs.ts";
 import { chatExtensionSource } from "./scripts/chatExtensionSource.ts";
 
 const testing = !!process.env.VITEST;
+// When the local Host is configured, its app-origin paths share the portal
+// origin. Without it the entries stay absent and normal routing applies.
+const openArtifacts = process.env.OPEN_ARTIFACTS_ORIGIN;
 
 export default defineConfig({
   // Vitest 测试使用独立缓存目录，避免与开发服务器共享预构建状态。
@@ -115,6 +118,14 @@ export default defineConfig({
     },
     host: process.env.HOST || "127.0.0.1",
     proxy: {
+      ...(openArtifacts
+        ? {
+            "^/(?:oauth/authorize|(?:a|auth|_open-artifacts)/)": {
+              target: "http://127.0.0.1:8792",
+              changeOrigin: false,
+            },
+          }
+        : {}),
       "^/api(?:[/?]|$)": {
         target: "http://127.0.0.1:8792",
         changeOrigin: false,

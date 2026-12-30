@@ -1,0 +1,11 @@
+{
+  "repository": "https://github.com/openartifactsai/open-artifacts",
+  "commit": "27d043522c2b744b7e05c6106094a76717a1e9fa",
+  "tarball": "https://codeload.github.com/openartifactsai/open-artifacts/tar.gz/27d043522c2b744b7e05c6106094a76717a1e9fa",
+  "sha256": "9b6def4becf5f461754deca8fa28c80b621fca5484079121510d7790c9559e7f",
+  "license": "Apache-2.0",
+  "licenseFiles": [
+    "web/public/openartifactsai-host-LICENSE.txt",
+    "web/public/openartifactsai-host-NOTICE.txt"
+  ]
+}

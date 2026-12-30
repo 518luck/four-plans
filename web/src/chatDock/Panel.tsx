@@ -8,7 +8,9 @@ import { canCloseTab } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client
 import { ICON_SYMBOLS } from "@deepseek-ai/dsh-client-ui-primitives/src/client/icons/index.tsx";
 import { Maximize2, Minimize2, PanelRightClose } from "lucide-react";
 import { DocTabTitle } from "../chatDocs/plugin";
-import type { ChatDock } from "./dock";
+import { HostArtifactTabTitle } from "../chatHostArtifacts/TabTitle";
+import { isChatHostArtifactType } from "../../../shared/chatHostArtifacts";
+import { keepsTabMounted, type ChatDock } from "./dock";
 import "./dock.css";
 const labels: DockLabels = {
   emptyPane: "空面板",
@@ -80,11 +82,15 @@ export default function Panel({
         labels={labels}
         renderTab={renderTab}
         renderTabTitle={(tab) =>
-          tab.kind === "doc" ? <DocTabTitle tab={tab} dock={dock} /> : tab.title
+          tab.kind === "doc" ? (
+            <DocTabTitle tab={tab} dock={dock} />
+          ) : isChatHostArtifactType(tab.kind) ? (
+            <HostArtifactTabTitle tab={tab} dock={dock} />
+          ) : (
+            tab.title
+          )
         }
-        keepMounted={(tab) =>
-          tab.kind === "side" || tab.kind === "doc" || editing
-        }
+        keepMounted={(tab) => keepsTabMounted(tab, editing)}
         renderTabMenuItems={(tab, dismiss) => (
           <>
             <button

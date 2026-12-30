@@ -37,6 +37,8 @@ Git 忽略整个 `.logs/` 目录，[Vite](../web/vite.config.ts) 禁止直接读
 
 文件内容迁出后，单独导出 D1 无法备份附件。备份和恢复应同时覆盖 D1、私有 R2 和聊天宿主的引用数据。旧版本 Worker 无法读取已迁移的内容。
 
+Open Artifacts Host 管理原生幻灯片、设计、表格文件、历史和素材，四格计划 D1 只保存会话关联与业务索引。Host 作品归档也使用同一私有 R2 桶：`POST /api/chat/sessions/:sessionId/host-artifacts/:artifactId/archive` 将上游 `artifact.archive` 返回的原始 ZIP 按大小直接或分片保存到 `open-artifacts/archives/<artifactId>/`，`GET .../archives` 与 `GET .../archives/:name` 列出和下载。用 `POST .../archives/:name/restore` 恢复到新作品。归档不参与聊天文件 GC，也不在编辑时双写。Host 整站备份由上游 `deploy/backup.sh` 在 Host 侧生成目录库 + `artifacts/` + `keys.json` 的 `.tar.gz`，可按运维配置通过 `BACKUP_S3` 上传到同一 R2 桶的 S3 兼容前缀（如 `open-artifacts/host-backups/`），Worker 不执行该备份。按作品原 ID 的完整恢复缺少上游公共接口，见[私有 Host 说明](OPEN-ARTIFACTS-HOST.md#存储归档与恢复)。
+
 ## 聊天技能沙盒
 
 本地和生产环境共用私有 Worker `four-plans-skills` 和京东云的精简版 AIO Sandbox。可选网页抓取和脚本执行分属两个按顺序销毁的容器，脚本始终断网。每个任务使用全新的工作目录，两端共用一个执行名额。运行脚本时会把本次任务、输入文件和选中的完整技能包发给京东云。只使用可信技能，避免把凭据写入技能或脚本。

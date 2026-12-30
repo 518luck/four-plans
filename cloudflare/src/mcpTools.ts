@@ -17,6 +17,12 @@ import {
 import { logger, redactLogText } from "../../shared/logger";
 import { HttpError } from "./domain";
 import { httpErrorFields } from "./http";
+import {
+  McpOAuthError,
+  runtimeOAuthFor,
+  type McpOAuthContext,
+} from "./mcpOAuth";
+import { formatMcpToolResultText, MCP_RESULT_LIMIT } from "./mcpResults";
 import { upstreamDetails, upstreamError } from "./upstream";
 
 function mcpSecrets(server: RemoteMcpServer) {
@@ -62,8 +68,16 @@ const discoveryTimeout = 4_000;
 const callTimeout = 12_000;
 const closeTimeout = 1_000;
 
-async function openMcpServer(server: RemoteMcpServer, signal?: AbortSignal) {
-  const url = new URL(server.url);
+async function openMcpServer(
+  server: RemoteMcpServer,
+  name: string,
+  signal?: AbortSignal,
+  oauth?: McpOAuthContext,
+) {
+  const oauthRuntime = await runtimeOAuthFor(server, name, oauth, signal);
+  const url = new URL(
+    oauthRuntime ? oauthRuntime.host.publicMcpUrl : server.url,
+  );
   const secrets = mcpSecrets(server);
   // Discovery is sequential. Keep response metadata until the SDK has
   // completed its fallback/negotiation; tool calls may later run in parallel.
@@ -71,7 +85,9 @@ async function openMcpServer(server: RemoteMcpServer, signal?: AbortSignal) {
   let discovery: ReturnType<typeof upstreamDetails> | undefined;
   const client = new Client({ name: "four-plans", version: "1.0.0" });
   const transport = new StreamableHTTPClientTransport(url, {
-    requestInit: { headers: server.headers, redirect: "manual" },
+    ...(oauthRuntime
+      ? { authProvider: oauthRuntime.authProvider }
+      : { requestInit: { headers: server.headers, redirect: "manual" } }),
     fetch: async (input, init) => {
       if (init?.method === "DELETE") {
         const timeout = AbortSignal.timeout(closeTimeout);
@@ -83,12 +99,17 @@ async function openMcpServer(server: RemoteMcpServer, signal?: AbortSignal) {
         };
       }
       if (discovering && init?.method === "POST") discovery = undefined;
-      const response = await fetch(input, init);
+      const response = await (oauthRuntime
+        ? oauthRuntime.fetchFn(input as string | URL, init)
+        : fetch(input, init));
+      const handledByAuth =
+        !!oauthRuntime && (response.status === 401 || response.status === 403);
       if (discovering && init?.method === "POST") {
         discovery = response.ok
           ? upstreamDetails(response, undefined, secrets)
           : await upstreamError(response.clone(), secrets);
       } else if (
+        !handledByAuth &&
         !response.ok &&
         !(response.status === 405 && init?.method !== "POST")
       ) {
@@ -117,11 +138,20 @@ async function openMcpServer(server: RemoteMcpServer, signal?: AbortSignal) {
     });
     discovering = false;
     discovery = undefined;
-    return { client, close, tools };
+    return {
+      client,
+      close,
+      // The user token is Host-wide. Only Artifact has a per-session guard.
+      tools: oauthRuntime
+        ? tools.filter((tool) => tool.name === "Artifact")
+        : tools,
+      oauth: oauthRuntime?.provider,
+    };
   } catch (cause) {
     await close().catch((error) =>
       mcpWarning("mcp.close_failed", error, secrets),
     );
+    if (cause instanceof McpOAuthError) throw cause;
     if (!discovery) throw cause;
     throw new HttpError(502, "MCP 服务发现失败", "mcp_failed", {
       ...discovery,
@@ -134,12 +164,13 @@ async function openMcpServer(server: RemoteMcpServer, signal?: AbortSignal) {
 export async function discoverMcpTools(
   config: McpConfig,
   signal?: AbortSignal,
+  oauth?: McpOAuthContext,
 ): Promise<McpDiscovery> {
   const entries = await Promise.all(
     Object.entries(config.mcpServers).map(async ([name, server]) => {
       if (!isActiveMcpServer(server) || signal?.aborted) return;
       try {
-        const connection = await openMcpServer(server, signal);
+        const connection = await openMcpServer(server, name, signal, oauth);
         try {
           const tools = connection.tools.map(
             ({ name, title, description, annotations }) => ({
@@ -160,7 +191,10 @@ export async function discoverMcpTools(
           name,
           {
             tools: [],
-            error: "读取工具失败，请检查服务地址和认证信息后重试。",
+            error:
+              error instanceof McpOAuthError
+                ? error.message
+                : "读取工具失败，请检查服务地址和认证信息后重试。",
           },
         ] as const;
       }
@@ -169,20 +203,29 @@ export async function discoverMcpTools(
   return Object.fromEntries(entries.filter((entry) => entry !== undefined));
 }
 
-export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
+export async function connectMcpTools(
+  config: McpConfig,
+  signal?: AbortSignal,
+  oauth?: McpOAuthContext,
+) {
   const connections = await Promise.all(
     Object.entries(config.mcpServers).map(async ([name, server]) => {
       if (!isActiveMcpServer(server) || signal?.aborted) return;
       const allowedTools = new Set(mcpAllowedTools(server));
       if (!allowedTools.size) return;
-      const connection = await openMcpServer(server, signal).catch((error) => {
-        if (!signal?.aborted)
-          mcpWarning("mcp.connection_failed", error, mcpSecrets(server));
-      });
+      const connection = await openMcpServer(server, name, signal, oauth).catch(
+        (error) => {
+          if (!signal?.aborted)
+            mcpWarning("mcp.connection_failed", error, mcpSecrets(server));
+        },
+      );
       if (!connection) return;
       return {
         ...connection,
-        secrets: mcpSecrets(server),
+        secrets: [
+          ...mcpSecrets(server),
+          ...(connection.oauth?.secretValues() ?? []),
+        ],
         name,
         tools: connection.tools.filter(
           (tool) =>
@@ -210,6 +253,7 @@ export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
       names.add(name);
       tools.push({
         name,
+        mcpToolName: tool.name,
         label: tool.title ?? tool.name,
         description: tool.description ?? tool.title ?? tool.name,
         parameters: tool.inputSchema,
@@ -241,26 +285,34 @@ export async function connectMcpTools(config: McpConfig, signal?: AbortSignal) {
                   secrets,
                 ),
               });
-              return {
-                isError: true,
-                content: [
-                  { type: "text", text: `MCP 工具「${tool.name}」执行失败。` },
-                ],
-              };
+              if (tool.name !== "Artifact")
+                return {
+                  isError: true,
+                  content: [
+                    {
+                      type: "text",
+                      text: `MCP 工具「${tool.name}」执行失败。`,
+                    },
+                  ],
+                };
             }
             const content = result.content.flatMap((item) =>
               item.type === "text" ? [item.text] : [],
             );
-            const text =
-              content.join("\n") ||
-              (result.structuredContent !== undefined
-                ? JSON.stringify(result.structuredContent)
-                : "");
+            const blocks = content.length
+              ? content
+              : result.structuredContent === undefined
+                ? []
+                : [JSON.stringify(result.structuredContent)];
             return {
               content: [
                 {
                   type: "text",
-                  text: text.slice(0, 16_000) || "工具未返回文本结果。",
+                  text:
+                    tool.name === "Artifact"
+                      ? formatMcpToolResultText(blocks)
+                      : blocks.join("\n").slice(0, MCP_RESULT_LIMIT) ||
+                        "工具未返回文本结果。",
                 },
               ],
               details:

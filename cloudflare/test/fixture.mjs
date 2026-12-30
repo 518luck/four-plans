@@ -91,7 +91,12 @@ export async function fixture(
   overrides = {},
   migrationCount = migrations.length,
 ) {
-  const options = { ...createOptions(), ...overrides };
+  const base = createOptions();
+  const options = {
+    ...base,
+    ...overrides,
+    bindings: { ...base.bindings, ...(overrides.bindings ?? {}) },
+  };
   const exposedPersistence = overrides.resourcePersistencePath !== undefined;
   // 需要指定持久化目录或只迁移到旧版本时走原始迁移路径。
   const useTemplate =
@@ -128,6 +133,7 @@ export async function fixture(
   const send = async (method, url, body, extraHeaders = {}) => {
     const response = await mf.dispatchFetch(origin + url, {
       method,
+      redirect: "manual",
       headers: {
         "Content-Type": "application/json",
         Origin: origin,
@@ -136,7 +142,7 @@ export async function fixture(
       },
       body: body instanceof Uint8Array ? body : JSON.stringify(body),
     });
-    if (response.headers.get("Set-Cookie"))
+    if (response.headers.get("Set-Cookie")?.startsWith("four_plans_session="))
       cookie = response.headers.get("Set-Cookie").split(";")[0];
     return response;
   };
@@ -172,6 +178,9 @@ export async function fixture(
   };
   return {
     mf,
+    get cookie() {
+      return cookie;
+    },
     migrateTo,
     get db() {
       return db;

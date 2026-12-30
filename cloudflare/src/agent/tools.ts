@@ -10,6 +10,7 @@ import { AgentError } from "./messages.ts";
 import { HttpError } from "../domain.ts";
 import { logger } from "../../../shared/logger.ts";
 import { httpErrorFields } from "../http.ts";
+import { isToolConflictResultText } from "../mcpResults.ts";
 
 function callKey(name: string, args: unknown) {
   return JSON.stringify([name, args], (_, value) =>
@@ -20,6 +21,12 @@ function callKey(name: string, args: unknown) {
             .map((key) => [key, value[key]]),
         )
       : value,
+  );
+}
+
+function isWriteConflictResult(result: ToolResult): boolean {
+  return result.content.some(
+    (item) => item.type === "text" && isToolConflictResultText(item.text),
   );
 }
 
@@ -77,6 +84,26 @@ function watchdog(refreshableTools: string[], trajectory?: ChatTrajectory) {
       });
     },
     afterToolCall: (toolCall: ToolCall, result: ToolResult) => {
+      // Invalidate matching reads only. Keep the per-turn retry ceiling and
+      // the same-batch duplicate check even on a second conflict.
+      const args = toolCall.arguments as Record<string, unknown>;
+      if (
+        toolCall.name.startsWith("mcp__") &&
+        args &&
+        (args.action === "publish" || !args.action) &&
+        typeof args.url === "string" &&
+        isWriteConflictResult(result)
+      ) {
+        for (const [key, previous] of attempts) {
+          const [name, read] = JSON.parse(key);
+          if (
+            name === toolCall.name &&
+            read?.action === "read" &&
+            read.url === args.url
+          )
+            previous.failed = true;
+        }
+      }
       const attempt = attempts.get(callKey(toolCall.name, toolCall.arguments));
       if (!attempt) return;
       attempt.failed = !!result.isError;

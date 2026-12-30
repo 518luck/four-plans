@@ -9,9 +9,27 @@ import type {
 import { useMemo, useSyncExternalStore } from "react";
 import { createSnapshotStore } from "@deepseek-ai/dsh-client-store";
 import type { ChatDocSummary } from "../../../shared/chatDocs";
+import {
+  CHAT_HOST_ARTIFACT_DEFAULT_TITLES,
+  isChatHostArtifactType,
+  type ChatHostArtifact,
+} from "../../../shared/chatHostArtifacts";
 
 const guide = { kind: "guide", title: "摘要" };
 const surfaces = createSidebarRightStore(() => guide);
+/** Inactive tabs that stay mounted so their editor and unsaved state survive tab switches. */
+export function keepsTabMounted(
+  tab: { kind: string },
+  editing: boolean,
+): boolean {
+  return (
+    tab.kind === "side" ||
+    tab.kind === "doc" ||
+    isChatHostArtifactType(tab.kind) ||
+    editing
+  );
+}
+
 export function visibleSummary(layout: LayoutState) {
   for (const pane of Object.values(layout.nodes)) {
     if (pane.kind !== "pane" || !pane.activeTabId) continue;
@@ -53,6 +71,15 @@ export function createDock(id: string) {
       ...docIndex.getSnapshot().filter((d) => d.id !== id),
     ]);
   }
+  const artifactIndex = createSnapshotStore<ChatHostArtifact[]>([]);
+  function rememberArtifact(artifact: ChatHostArtifact) {
+    artifactIndex.set([
+      artifact,
+      ...artifactIndex
+        .getSnapshot()
+        .filter((item) => item.artifactId !== artifact.artifactId),
+    ]);
+  }
   const intents: DockIntents = {
     addTab: documents,
     focusPane: (p) => a.focusPane(id, p),
@@ -78,6 +105,18 @@ export function createDock(id: string) {
     },
     docIndex,
     rememberDoc,
+    artifactIndex,
+    rememberArtifact,
+    openHostArtifact: (artifact: ChatHostArtifact, library?: TabId) => {
+      rememberArtifact(artifact);
+      return open(
+        artifact.type,
+        artifact.title || CHAT_HOST_ARTIFACT_DEFAULT_TITLES[artifact.type],
+        artifact.artifactId,
+        undefined,
+        library,
+      );
+    },
     open,
     intents,
     collapse: () => a.setExpanded(id, false),

@@ -9,6 +9,8 @@ export interface RemoteMcpServer extends McpServerInfo {
   headers?: Record<string, string>;
   allowedTools?: string[];
   enabled?: boolean;
+  /** OAuth 2.1 PKCE, currently only for the configured Open Artifacts Host. */
+  auth?: "oauth";
 }
 
 interface LocalMcpServer extends McpServerInfo {
@@ -37,6 +39,18 @@ export type McpDiscovery = Record<
     error?: string;
   }
 >;
+
+/** Per-server OAuth state, never containing tokens or authorization codes. */
+export interface McpOAuthServerStatus {
+  trusted: boolean;
+  authorized: boolean;
+  reauthRequired: boolean;
+  expiresAt?: string;
+}
+
+export interface McpOAuthStatusResponse {
+  servers: Record<string, McpOAuthServerStatus>;
+}
 
 export function isActiveMcpServer(
   server: McpConfig["mcpServers"][string],
@@ -117,8 +131,17 @@ export function validateMcpConfig(value: unknown): McpConfig {
     const connectionKeys = Object.keys(server).filter(
       (key) => key !== "displayName" && key !== "description",
     );
-    const { type, url, headers, command, args, env, allowedTools, enabled } =
-      server;
+    const {
+      type,
+      url,
+      headers,
+      command,
+      args,
+      env,
+      allowedTools,
+      enabled,
+      auth,
+    } = server;
     if (type === "stdio" || (type === undefined && command !== undefined)) {
       if (
         typeof command !== "string" ||
@@ -175,12 +198,23 @@ export function validateMcpConfig(value: unknown): McpConfig {
         throw new Error(`「${name}」的 allowedTools 必须是工具名称数组。`);
       if (enabled !== undefined && typeof enabled !== "boolean")
         throw new Error(`「${name}」的 enabled 必须是布尔值。`);
+      if (auth !== undefined && auth !== "oauth")
+        throw new Error(`「${name}」的 auth 只能是 oauth。`);
+      if (auth === "oauth" && headers !== undefined)
+        throw new Error(
+          `「${name}」使用 OAuth 授权时不能填写静态 headers，请删除 headers 后重试。`,
+        );
       if (
         connectionKeys.some(
           (key) =>
-            !["type", "url", "headers", "allowedTools", "enabled"].includes(
-              key,
-            ),
+            ![
+              "type",
+              "url",
+              "headers",
+              "allowedTools",
+              "enabled",
+              "auth",
+            ].includes(key),
         )
       )
         throw new Error(`「${name}」的远程配置字段不受支持。`);

@@ -31,6 +31,8 @@ import { mcpRoutes } from "./routes/mcp";
 import { chatSettingsRoutes } from "./routes/chatSettings";
 import { skillRoutes } from "./routes/skills";
 import { chatRoutes } from "./routes/chat";
+import { openArtifactsRoutes } from "./routes/chatHostArtifacts";
+import { proxyOpenArtifacts } from "./openArtifacts";
 import { providerRoutes } from "./routes/providers";
 import { adviceRoutes } from "./routes/advice";
 import { healthRoutes, healthReadingRoutes } from "./routes/health";
@@ -93,6 +95,7 @@ api.route("/api/settings/mcp", mcpRoutes);
 api.route("/api/chat", chatSettingsRoutes);
 api.route("/api/chat/skills", skillRoutes);
 api.route("/api/chat", chatRoutes);
+api.route("/api", openArtifactsRoutes);
 api.route("/api/settings/llm-providers", providerRoutes);
 api.route("/api/settings/advice", adviceRoutes);
 api.route("/api/health-records", healthRoutes);
@@ -108,6 +111,8 @@ export default {
     ctx: ExecutionContext,
   ): Promise<Response> {
     const { pathname } = new URL(request.url);
+    const proxied = await proxyOpenArtifacts(request, env);
+    if (proxied) return proxied;
     if (pathname !== "/api" && !pathname.startsWith("/api/"))
       return env.ASSETS.fetch(request);
     const response = await api.fetch(request, env, ctx);

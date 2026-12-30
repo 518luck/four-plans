@@ -1,0 +1,131 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { createElement } from "react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { createDock } from "../src/chatDock/dock.ts";
+import {
+  HostArtifactLibrary,
+  hostArtifactsPlugin,
+} from "../src/chatHostArtifacts/plugin";
+import { resetOpenArtifactsStatus } from "../src/chatHostArtifacts/status";
+
+const sessionId = "c".repeat(24);
+const signedIn = {
+  configured: true,
+  available: true,
+  signedIn: true,
+  user: "Owner",
+};
+afterEach(() => {
+  resetOpenArtifactsStatus();
+  localStorage.clear();
+});
+
+test.each([
+  ["design", "设计"],
+  ["sheets", "电子表格"],
+  ["slides", "幻灯片"],
+])("%s 用同一目录创建、重开，并加载可编辑地址", async (type, label) => {
+  const dock = createDock(sessionId);
+  const artifact = {
+    artifactId: "art_1234567890abcdef",
+    type,
+    sessionId,
+    title: "测试" + label,
+    createdAt: "2026",
+    updatedAt: "2026",
+  };
+  const list = [];
+  const mock = vi.fn(async (url, options = {}) => {
+    if (url === "/api/open-artifacts") return Response.json(signedIn);
+    expect(url).toBe("/api/chat/sessions/" + sessionId + "/host-artifacts");
+    if (options.method === "POST") {
+      expect(JSON.parse(options.body)).toEqual({ type });
+      list.push(artifact);
+      return Response.json({ artifact }, { status: 201 });
+    }
+    return Response.json({ artifacts: list });
+  });
+  vi.stubGlobal("fetch", mock);
+  const library = () =>
+    render(
+      createElement(HostArtifactLibrary, {
+        sessionId,
+        dock,
+        library: dock.documents(),
+        editing: false,
+      }),
+    );
+  const view = library();
+  fireEvent.click(await screen.findByRole("button", { name: label }));
+  const tabs = () =>
+    Object.values(
+      dock.store.getSnapshot().bySession[sessionId].layout.tabs,
+    ).filter((t) => t.kind === type);
+  await waitFor(() => expect(tabs()).toHaveLength(1));
+  view.unmount();
+  const tab = tabs()[0];
+  dock.intents.closeTab(tab.id);
+  dock.artifactIndex.set([]);
+  library();
+  fireEvent.click(await screen.findByRole("button", { name: artifact.title }));
+  expect(tabs()[0].contentId).toBe(artifact.artifactId);
+  expect(list).toHaveLength(1);
+  let Tab;
+  hostArtifactsPlugin.apply({
+    slots: {
+      register(_, component) {
+        Tab = component;
+      },
+    },
+  });
+  const editor = render(
+    createElement(Tab, { sessionId, tab: tabs()[0], overview: { dock } }),
+  );
+  expect((await screen.findByTitle("作品编辑器")).getAttribute("src")).toBe(
+    "/a/" + artifact.artifactId,
+  );
+  editor.rerender(
+    createElement(Tab, {
+      sessionId,
+      tab: { ...tab, contentId: "bad" },
+      overview: { dock },
+    }),
+  );
+  expect(screen.queryByTitle("作品编辑器")).toBeNull();
+});
+
+test("作品列表请求失败可重试，创建时失去登录会显示登录入口", async () => {
+  let attempts = 0,
+    logged = true;
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (url, options = {}) => {
+      if (url === "/api/open-artifacts")
+        return Response.json({ ...signedIn, signedIn: logged });
+      if (options.method === "POST") {
+        logged = false;
+        return Response.json(
+          { error: "请登录", code: "open_artifacts_login_required" },
+          { status: 401 },
+        );
+      }
+      if (!attempts++)
+        return Response.json({ error: "目录出错" }, { status: 502 });
+      return Response.json({ artifacts: [] });
+    }),
+  );
+  const dock = createDock(sessionId);
+  render(
+    createElement(HostArtifactLibrary, {
+      sessionId,
+      dock,
+      library: dock.documents(),
+      editing: false,
+    }),
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "刷新列表" }));
+  await waitFor(() => expect(attempts).toBe(2));
+  fireEvent.click(screen.getByRole("button", { name: "设计" }));
+  await screen.findByRole("button", { name: /登录后/ });
+  expect(screen.queryByRole("button", { name: "设计" })).toBeNull();
+});

@@ -221,7 +221,7 @@ export const chatExtensionSource = {
   mcpDiscovery: [
     mcpConfig(/^export function isActiveMcpServer/, /^}/),
     mcp(/const client = new Client/, /^  }\);$/),
-    mcp(/await client\.connect/, /return \{ client, close, tools \}/),
+    mcp(/await client\.connect/, /^    };/),
   ],
   mcpPermissions: [
     mcpConfig(/^const publicWeatherEndpoints/, /^}/),
