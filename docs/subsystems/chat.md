@@ -171,7 +171,7 @@
 
 [聊天插件宿主](../../web/src/chatPlugins/host.tsx)使用 Cordis 4.2.1 和 DSH 0.3.0-rc.4 的 SlotRegistry、插槽渲染器、Store 与会话渲染函数。DSH 的预构建浏览器入口依赖其模块加载器。[Vite](../../web/vite.config.ts) 和 [TypeScript](../../web/tsconfig.json) 将同一个插槽入口指向 npm 包内的原始源码，保留上游的插槽校验、排序、订阅和释放逻辑。开发时显式预构建 `use-sync-external-store/shim/with-selector`，供渲染器按名称导入。升级后在开发服务和生产构建中分别打开带文件的会话，检查顶栏按钮、文件面板、会话切换及窄屏布局。
 
-[ChatPlugins](../../web/src/chatPlugins/ChatPlugins.tsx) 在普通聊天页挂载时创建一个 Cordis 上下文，按内置插件列表注册。每次打开会话创建独立的子上下文并绑定会话 Store。切换时释放上一会话的绑定，离开聊天页时释放宿主。没有会话时不渲染会话插槽。
+[ChatPlugins](../../web/src/chatPlugins/ChatPlugins.tsx) 在普通聊天页挂载时创建一个 Cordis 上下文，按内置插件列表注册。每次打开会话创建独立的子上下文并绑定会话 Store。切换时释放上一会话的绑定，离开聊天页时释放宿主。新聊天沿用 [useDock](../../web/src/chatDock/dock.ts) 的空字符串键，在内存中显示摘要和文档入口。此时不订阅会话，也不请求摘要或文档。切换会话等待详情时和离开普通聊天后，传入 `undefined` 隐藏会话插槽。
 
 新插件在列表注册后，通过 `ctx.slots.register` 向 `chat.toolbar`、`chat.panels` 和 `chat.summary` 贡献顶栏控件、面板和摘要分组，从插槽参数读取会话 ID 和消息。摘要可见、控制器就绪且会话已入列时，插件还可读取 [sessionBinding](#dsh-session-controller-客户端)。[面板插件](../../web/src/chatDock/plugin.tsx)在 `chat.panels` 挂载 DockKit，向会话级 `chat.tab` 分发当前标签。摘要、侧聊和[文件插件](../../web/src/chatFiles/plugin.ts)各自处理 guide、side 和 artifact。文件插件同时注册资源提供者。顶栏通过 React Portal 显示会话摘要入口。这里沿用四格计划的页面和数据来源，不加载 DSH 的应用外壳或远程插件。见[插件生命周期测试](../../web/test/chat-plugins.test.mjs)。
 
@@ -187,7 +187,7 @@
 
 ### 会话文档
 
-[聊天页](../../web/src/AiChatPage.tsx)只在已打开的普通会话里显示文档入口。[文档插件](../../web/src/chatDocs/plugin.tsx)向已有的 `chat.toolbar` 和 `chat.tab` 插槽注册会话目录和文档。DockKit 的加号打开目录，选择文档时用 `replaceTab` 复用该位置。回复下的「创建文档」直接导入 Markdown，首行以单个井号加空格开头时，从解析后的一级标题提取纯文本。空标题、超长标题和含链接、图片或修订的标题留在正文。两种入口共用[文档编辑器](../../web/src/chatDocs/Document.tsx)，原聊天消息、文件预览和 Office 回写各自独立。
+[聊天页](../../web/src/AiChatPage.tsx)在新聊天和已有普通会话里都显示文档入口。新聊天打开目录时提示先发送第一条消息，取得会话 ID 后才可创建文档。[文档插件](../../web/src/chatDocs/plugin.tsx)向已有的 `chat.toolbar` 和 `chat.tab` 插槽注册会话目录和文档。DockKit 的加号打开目录，选择文档时用 `replaceTab` 复用该位置。回复下的「创建文档」直接导入 Markdown，首行以单个井号加空格开头时，从解析后的一级标题提取纯文本。空标题、超长标题和含链接、图片或修订的标题留在正文。两种入口共用[文档编辑器](../../web/src/chatDocs/Document.tsx)，原聊天消息、文件预览和 Office 回写各自独立。
 
 - **复用源码**　[Open Agent Artifacts v0.8.0](https://github.com/kadaliao/open-agent-artifacts/tree/v0.8.0/packages/editor)提供 OadEditor、OadTitle、CommentsPanel、斜杠命令及评论锚点。正文由 Tiptap 和 Yjs 驱动，[Markdown 转换](../../web/src/chatDocs/markdown.ts)直接加载同版本的 Rust WASM。[Open Artifacts a89357a](https://github.com/open-artifacts-ai/open-artifacts/tree/a89357a11cabaf4974f0bd67b1f3d45514dc0b8b/apps/dashboard/src/viewer/doc)的 DocBottomBar、DocModeSwitcher 和建议插件适配到本项目的菜单、听写和模型接口。两套上游的[编辑器许可](../../web/public/open-agent-artifacts-LICENSE.txt)和[交互源码许可](../../web/public/open-artifacts-LICENSE.txt)随静态资源分发。
 - **保存和恢复**　[契约](../../shared/chatDocs.ts)与[路由](../../cloudflare/src/routes/chatDocs.ts)以 `/api/chat/sessions/:sessionId/docs` 为前缀。先验证当前账号的普通聊天，再验证文档归属。权威数据在 [0072 的三张表](../../cloudflare/migrations/0072_chat_docs.sql)。列表不带正文，正文为至多 1 MiB 的 Yjs 快照。图片走原有[附件转换](../../web/src/chatFileImport.ts)及[图片响应](../../cloudflare/src/chatAttachments.ts)，单独保存，历史版本共用。删除会话级联清理。没有公开读写链接或跨账号协作。
@@ -391,7 +391,7 @@ OpenAI 兼容接口使用 `openai-completions`，Anthropic 使用 `anthropic-mes
 
 [聊天页](../../web/src/AiChatPage.tsx)在首次打开「更多」、多云日记或轨迹时才加载相应面板。切换后保留已打开面板的状态。首次从侧栏打开「更多」时选中「插件 → MCP」，从日记或任务通知进入时可直接选中定时任务。面板加载失败后仍可切回对话。[分组测试](../../web/test/chat-catalog.test.mjs)核对 MCP、工具和定时任务的分组、标签和搜索框。
 
-[聊天页](../../web/src/AiChatPage.tsx)侧栏展开「助手」后，用纯文字列出助手对话、日记和助手配置，文字与「助手」左对齐。在这些子页或「更多」中点[主导航](../../web/src/SidebarQuickRail.tsx)的「AI 聊天」可切回原会话并保留草稿。顶栏只在普通聊天中显示会话标题，手机端保留侧栏开关。「对话」「轨迹」与文件面板图标垂直居中对齐，选中标签的下划线贴住顶栏底边。
+[聊天页](../../web/src/AiChatPage.tsx)侧栏展开「助手」后，用纯文字列出助手对话、日记和助手配置，文字与「助手」左对齐。在这些子页或「更多」中点[主导航](../../web/src/SidebarQuickRail.tsx)的「AI 聊天」可切回原会话并保留草稿。顶栏只在普通聊天中显示会话标题，手机端保留侧栏开关。「对话」「轨迹」与会话摘要、会话文档图标垂直居中对齐，选中标签的下划线贴住顶栏底边。
 
 侧栏「助手」和 MCP 配置中的格式示例使用[共用折叠区](README.md#共用的折叠区和下拉框)。
 

@@ -13,6 +13,7 @@ import { SideThread, useSideChats } from "../src/chatDock/SideChat.tsx";
 import { filePlugin } from "../src/chatFiles/plugin.ts";
 import { artifactAddress } from "../src/chatFiles/resources.ts";
 import { dockPlugin } from "../src/chatDock/plugin.tsx";
+import { useDock } from "../src/chatDock/dock.ts";
 import { summaryPlugin } from "../src/chatDock/Summary.tsx";
 
 // 插槽树由测试布局驱动，面板几何留给浏览器测试。
@@ -121,6 +122,45 @@ test("同一会话的两个插件共享 DSH Store，重新打开会话时释放�
   }
 });
 
+test("新聊天可打开摘要和文档，不请求尚未创建的会话", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  const fetch = vi
+    .spyOn(globalThis, "fetch")
+    .mockResolvedValue(Response.json([]));
+  const runs = [];
+  function Draft() {
+    const dock = useDock("");
+    const { layout } = dock.surface;
+    return createElement(ChatPlugins, {
+      sessionId: "",
+      toolbar,
+      messages: [],
+      files: {},
+      overview: {
+        dock: {
+          ...dock,
+          renderTabs: (render) =>
+            render(layout.tabs[layout.nodes[layout.activePaneId].activeTabId]),
+        },
+        stream: { subscribe: () => () => {}, snapshot: () => runs },
+        sides: { items: [] },
+      },
+    });
+  }
+  await act(async () => root.render(createElement(Draft)));
+  const button = (name) =>
+    toolbar.querySelector(`button[aria-label="${name}"]`);
+  assert.ok(button("会话摘要"));
+  assert.ok(button("会话文档"));
+  await act(async () => button("会话文档").click());
+  assert.match(main.textContent, /发送第一条消息后/);
+  await act(async () => button("会话摘要").click());
+  assert.match(main.textContent, /暂无会话记录/);
+  await act(async () => button("会话摘要").click());
+  assert.equal(main.textContent, "");
+  assert.equal(fetch.mock.calls.length, 0);
+});
+
 test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t) => {
   const { root, toolbar, main } = mount(t);
   let mounts = 0;
@@ -164,7 +204,7 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
     assert.equal(toolbar.querySelectorAll("button").length, 2);
     assert.equal(main.querySelector("aside").dataset.label, label);
   }
-  await show(undefined, "新聊天");
+  await show(undefined, "切换中");
   assert.equal(toolbar.children.length, 0);
   await show("a", "A");
   const first = main.querySelector("aside");

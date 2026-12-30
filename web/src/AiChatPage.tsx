@@ -2529,7 +2529,7 @@ export default function AiChatPage({
         {(section === "chat" || pendingSend?.space === "chat") && (
           <ChatPlugins
             uploadHost={uploadHost}
-            sessionId={pluginSession}
+            sessionId={section === "chat" && !currentId ? "" : pluginSession}
             toolbar={chatToolbar}
             overview={{
               assistant: role?.label,

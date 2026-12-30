@@ -201,13 +201,17 @@ function DocTab({
 }: TabProps & { sessionId: string }) {
   if (!overview) return null;
   if (tab.kind === "docs")
-    return (
+    return sessionId ? (
       <Library
         library={tab.id}
         sessionId={sessionId}
         dock={overview.dock}
         editing={files.editing}
       />
+    ) : (
+      <p className="flex h-full items-center justify-center p-6 text-sm text-muted">
+        发送第一条消息后，即可在这里创建文档。
+      </p>
     );
   if (tab.kind !== "doc" || !/^[a-f0-9]{24}$/.test(tab.contentId)) return null;
   return (

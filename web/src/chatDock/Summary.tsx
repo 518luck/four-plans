@@ -78,7 +78,7 @@ function useSummary(sessionId: string, { overview, messages }: ChatSlotProps) {
   const layout = overview?.dock.surface.layout;
   const visible = layout && visibleSummary(layout);
   const docked = !!visible || !!layout?.expanded;
-  const enabled = !!visible || (open && !docked);
+  const enabled = !!sessionId && (!!visible || (open && !docked));
   const active = overview?.active;
   useEffect(() => {
     if (docked) setOpen(false);

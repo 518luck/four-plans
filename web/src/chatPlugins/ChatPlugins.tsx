@@ -15,6 +15,7 @@ export function ChatPlugins({
   ...view
 }: ChatSlotProps & {
   uploadHost?: import("../chatDock/upload").UploadHost;
+  // As in useDock, "" is the unsaved chat. Undefined hides the session UI.
   sessionId?: string;
   toolbar: HTMLElement | null;
 }) {
@@ -57,11 +58,12 @@ export function ChatPlugins({
   useLayoutEffect(() => {
     if (!host) return;
     setActive(sessionId);
-    if (sessionId) return host.openSession(sessionId);
+    if (sessionId !== undefined) return host.openSession(sessionId);
   }, [host, sessionId]);
 
   // Don't pass a new conversation's data to the previous session's plugins.
-  if (!host || !toolbar || !sessionId || active !== sessionId) return null;
+  if (!host || !toolbar || sessionId === undefined || active !== sessionId)
+    return null;
   return (
     <SummaryScope
       observe={host.observing.set}
