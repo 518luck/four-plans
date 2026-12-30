@@ -61,7 +61,6 @@ const parameters = sourceFile("chatToolParameters.ts", "shared/");
 const boardTools = sourceFile("boardTools.ts");
 const changes = sourceFile("boardChanges.ts");
 const tasks = sourceFile("tasks.ts");
-const app = sourceFile("App.tsx", "web/src/");
 const proposal = sourceFile("planProposal.ts");
 const history = sourceFile("mascotHistory.ts");
 const files = sourceFile("chatFileTools.ts");
@@ -308,16 +307,6 @@ export const chatExtensionSource = {
     boardTools(/if \(name === "set_recurring_cutoff"/, /draft.cutoff =/),
     changes(/if \(draft.cutoff\)/, /const \[saved\] = await db.batch/),
     sourceFile("recurringTasks.ts")(/^export function cutoffStatements/, /^}/),
-  ],
-  boardView: [
-    boardTools(/if \(name === "show_plan_board" \|\|/, /^    }$/),
-    chat(/boardView: boardTurn/),
-    app(/^  function applyBoardView/, /^  }$/),
-  ],
-  boardQuote: [
-    boardTools(/if \(name === "show_plan_board" \|\|/, /^    }$/),
-    app(/^  async function refreshQuote/, /^  }$/),
-    sourceFile("routes/quotes.ts")(/let quoteText:/, /const written =/),
   ],
   quitProgress: [
     sourceFile("quitSummary.ts")(/const \[profileRow,/, /^  \]\);/),

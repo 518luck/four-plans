@@ -18,11 +18,13 @@
 
 ## 怎样把「周报」改名为「本周总结」？
 
-1. 开启「查看近期计划」read_plans、「查看计划总览」read_plan_board 和「编辑计划内容」update_plan。
+1. 开启「查看近期计划」read_plans、「查看计划总览」read_plan_board 和「编辑计划」update_plan。`read_plans` 默认开启；`read_plan_board`、`update_plan`、`set_plan_completion` 和 `set_plan_state` 默认关闭，后三项需要同时开启两个读取工具。
 2. 在普通聊天或多云对话中说「把周计划里的『周报』改名为『本周总结』」。有同名项时，先指明是哪一条。
-3. 核对卡片上的改动，点「确认执行」才会保存。不想修改就点「取消」。
+3. 助手先用 `read_plan_board` 查到本轮的计划编号，再用 `update_plan` 提交改动。核对卡片上的改动，点「确认执行」才会保存；不想修改就点「取消」。一张卡最多 6 项，发下一条消息或过了北京时间当天，旧卡片失效。
 
-「创建计划」create_plan 单独开启。明确要求新增一项普通计划时，回复成功就会保存，无需再确认。
+`update_plan` 可以一次修改标题、备注、星级、计划格、日期、截止日或剩余天数、提醒和标签，省略的字段保持原值。`set_plan_completion` 负责完成或撤销完成，`set_plan_state` 负责搁置或移入回收站，`create_plan_tag` 负责新建计划标签，`set_recurring_cutoff` 负责调整每日任务过期时间。
+
+`create_plan_tag` 和 `set_recurring_cutoff` 不依赖两个读取工具。「创建计划」create_plan 单独开启，与读取工具无关。明确要求新增一项普通计划时，回复成功就会保存，无需再确认。在计划工具中，定时任务只能使用 read_plans 读取今天和三天计划，不能使用看板查询、写入、新建标签或调整换日时间的工具。
 
 ## 外部工具也在这里开吗？
 

@@ -37,7 +37,7 @@ export type RunSnapshot = ChatProgress & {
 
 export type RunEffects = Pick<
   AiChatSendResponse,
-  "createdPlanId" | "createdPlanTagId" | "boardView"
+  "createdPlanId" | "createdPlanTagId"
 >;
 
 // The Session Controller already carries assistant chunks, history and inbox.

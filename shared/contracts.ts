@@ -668,12 +668,6 @@ export interface BoardProposal {
   cutoff?: { from: string; to: string };
 }
 
-export interface BoardView {
-  focus?: Bucket | "all";
-  completed?: { bucket: Bucket; expanded: boolean };
-  refreshQuote?: boolean;
-}
-
 export type PlanProposal =
   | BoardProposal
   | {
@@ -714,7 +708,6 @@ export interface MascotConversation {
 export interface AiChatSendResponse {
   createdPlanId?: string;
   createdPlanTagId?: string;
-  boardView?: BoardView;
   session: AiChatSessionSummary;
   userMessage: AiChatMessage;
   assistantMessage: AiChatMessage;

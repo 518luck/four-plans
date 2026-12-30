@@ -44,7 +44,6 @@ function SideTab({ tab, overview }: TabProps) {
       side={side}
       sides={sides}
       onReloadBoard={overview.onReloadBoard}
-      onBoardView={overview.onBoardView}
       locate={() => overview.locate(side.cut)}
     />
   ) : null;

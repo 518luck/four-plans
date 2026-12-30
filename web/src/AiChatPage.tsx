@@ -87,7 +87,6 @@ import {
 } from "lucide-react";
 import type {
   AiChatMessage,
-  BoardView,
   AiChatSessionDetail,
   AiChatSessionPatch,
   AiChatSessionSummary,
@@ -455,7 +454,6 @@ export default function AiChatPage({
   destination,
   onDestinationOpened,
   onReloadBoard,
-  onBoardView,
   onOpenOverview,
   onSetup,
   onOpenProviders,
@@ -475,7 +473,6 @@ export default function AiChatPage({
   destination: ChatDestination | null;
   onDestinationOpened: () => void;
   onReloadBoard: () => void;
-  onBoardView: (view: BoardView) => void;
   onOpenOverview: () => void;
   onSetup: () => void;
   onOpenProviders: (tab?: "default" | "text") => void;
@@ -671,25 +668,6 @@ export default function AiChatPage({
     toast.add({ type: "info", title: "请先保存或取消文件编辑。" });
     return false;
   }, [chatFiles.editing]);
-  // A reply can arrive after an editor opened, even in a hidden side tab.
-  const [pendingBoard, setPendingBoard] = useState<BoardView>();
-  function requestBoardView(view: BoardView) {
-    if (view.focus || view.completed) setPendingBoard(view);
-    else onBoardView(view);
-  }
-  const applyBoardView = useEffectEvent(onBoardView);
-  useEffect(() => {
-    if (!pendingBoard) return;
-    if (chatFiles.editing) {
-      toast.add({
-        type: "info",
-        title: "保存或取消文件编辑后将打开计划总览。",
-      });
-      return;
-    }
-    setPendingBoard(undefined);
-    applyBoardView(pendingBoard);
-  }, [pendingBoard, chatFiles.editing]);
   const sides = useSideChats(
     section === "chat" ? (session?.id ?? "") : "",
     dock,
@@ -1328,7 +1306,6 @@ export default function AiChatPage({
         if (end.next) jobs.update(end.next);
         if (end.effects?.createdPlanId || end.effects?.createdPlanTagId)
           onReloadBoard();
-        if (end.effects?.boardView) requestBoardView(end.effects.boardView);
         const loaded = await getAiChatSession(sid);
         if (sendRequest.current !== request) return;
         if (!loaded.messages.some((item) => item.id === job.id))
@@ -1343,7 +1320,6 @@ export default function AiChatPage({
       const result = await sendAiChatMessage(input, signal, reply.append);
       if (sendRequest.current !== request) return;
       if (result.createdPlanId || result.createdPlanTagId) onReloadBoard();
-      if (result.boardView) requestBoardView(result.boardView);
       stream.finish(request.id, "complete");
       // Keep the completed turn visible while the daily conversation refreshes.
       const date = beijingDate(new Date(result.userMessage.createdAt));
@@ -2567,7 +2543,6 @@ export default function AiChatPage({
               assistant: role?.label,
               sides,
               onReloadBoard,
-              onBoardView: requestBoardView,
               dock,
               stream: trace,
               active: pending?.id,

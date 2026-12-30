@@ -101,7 +101,7 @@ test("四格分页、进度和详情只返回看板记录，关闭读取授权�
   await set("read_plans", "off");
   await send([]);
   assert.ok(!names().includes("read_plan_board"));
-  assert.ok(!names().includes("trash_plan"));
+  assert.ok(!names().includes("set_plan_state"));
   await set("read_plans");
   await set("read_plan_board", "off");
   await send([]);
@@ -134,12 +134,16 @@ test("普通聊天在确认时原子保存内容、星级、提醒、移动、�
   const result = await send([
     read(),
     [
-      call("update_plan", { id, title: "整理文档", notes: "周报" }),
-      call("set_plan_importance", { id, importance: 5 }),
-      call("move_plan", { id, bucket: "month" }),
-      call("set_plan_deadline", { id, remainingDays: 5 }),
-      call("set_plan_reminder", {
+      call("update_plan", {
         id,
+        title: "整理文档",
+        notes: "周报",
+        importance: 5,
+        bucket: "month",
+      }),
+      call("update_plan", {
+        id,
+        remainingDays: 5,
         reminderTime: "19:00",
         reminderAdvance: 15,
       }),
@@ -174,7 +178,7 @@ test("普通聊天在确认时原子保存内容、星级、提醒、移动、�
   const undo = await send([
     read(),
     call("set_plan_completion", { id: other.id, done: false }),
-    call("set_plan_reminder", { id, reminderTime: "" }),
+    call("update_plan", { id, reminderTime: "" }),
   ]);
   await decide(undo);
   const after = await f.board();
@@ -187,8 +191,8 @@ test("当前轮未读、已过期草案、撤销和版本冲突均不能移出�
   const one = await f.create("today", date, "搁置");
   const two = await f.create("week", date, "移出");
   const moves = [
-    call("shelve_plan", { id: one.id }),
-    call("trash_plan", { id: two.id }),
+    call("set_plan_state", { id: one.id, state: "shelved" }),
+    call("set_plan_state", { id: two.id, state: "trashed" }),
   ];
   const unknown = await send([moves]);
   assert.equal(unknown.assistantMessage.proposal, undefined);
@@ -227,7 +231,7 @@ test("标签随回复创建，可同时用于新旧计划，工具与编辑器�
     (s) => {
       const tagIds = [JSON.parse(s).id];
       return [
-        call("set_plan_tags", { id, mode: "add", tagIds }),
+        call("update_plan", { id, mode: "add", tagIds }),
         call("create_plan", { bucket: "week", title: "新任务", date, tagIds }),
       ];
     },
@@ -251,7 +255,7 @@ test("标签随回复创建，可同时用于新旧计划，工具与编辑器�
   const bad = await send([
     read({ tagsOnly: true }),
     read(),
-    call("set_plan_tags", { id, mode: "replace", tagIds: [other.id] }),
+    call("update_plan", { id, mode: "replace", tagIds: [other.id] }),
   ]);
   assert.doesNotMatch(outputs()[0], /非计划/);
   assert.equal(bad.assistantMessage.proposal, undefined);
@@ -263,7 +267,7 @@ test("提醒按提前量校验并跟随新日期，跨日后确认失效", async
   const { id } = await f.create("today", date, "取件");
   const expired = await send([
     read(),
-    call("set_plan_reminder", {
+    call("update_plan", {
       id,
       reminderTime: "09:05",
       reminderAdvance: 10,
@@ -271,10 +275,23 @@ test("提醒按提前量校验并跟随新日期，跨日后确认失效", async
   ]);
   assert.equal(expired.assistantMessage.proposal, undefined);
   assert.match(outputs().at(-1), /提醒时间已过/);
+  const combined = await send([
+    read(),
+    call("update_plan", {
+      id,
+      bucket: "today",
+      date: "2026-10-15",
+      reminderTime: "08:30",
+    }),
+  ]);
+  assert.equal(
+    combined.assistantMessage.proposal.changes[0].patch.reminderDate,
+    "2026-10-15",
+  );
   const scheduled = await send([
     read(),
-    call("move_plan", { id, bucket: "today", date: "2026-10-14" }),
-    call("set_plan_reminder", { id, reminderTime: "08:30" }),
+    call("update_plan", { id, bucket: "today", date: "2026-10-14" }),
+    call("update_plan", { id, reminderTime: "08:30" }),
   ]);
   assert.equal(
     scheduled.assistantMessage.proposal.changes[0].patch.reminderDate,
@@ -284,7 +301,7 @@ test("提醒按提前量校验并跟随新日期，跨日后确认失效", async
   await decide(scheduled, "apply", 409);
 });
 
-test("视图操作只交给当前客户端，换日时间确认后保存，过时的草案不能覆盖手动修改", async (t) => {
+test("今日语录只读真实缓存，换日时间确认后保存，过时的草案不能覆盖手动修改", async (t) => {
   const { f, send, decide, json, outputs } = await setup(t);
   await f.db
     .prepare(
@@ -301,18 +318,9 @@ test("视图操作只交给当前客户端，换日时间确认后保存，过�
   const quote = await json("GET", "/api/quote");
   await send([read({ quoteOnly: true })]);
   assert.equal(JSON.parse(outputs()[0]).quote.text, quote.text);
-  const view = {
-    focus: "week",
-    completed: { bucket: "week", expanded: false },
-  };
   const result = await send([
-    [
-      call("show_plan_board", view),
-      call("refresh_daily_quote"),
-      call("set_recurring_cutoff", { cutoffTime: "04:30" }),
-    ],
+    call("set_recurring_cutoff", { cutoffTime: "04:30" }),
   ]);
-  assert.deepEqual(result.boardView, { ...view, refreshQuote: true });
   assert.equal((await f.board()).recurringCutoffTime, "08:00");
   await decide(result);
   assert.equal((await f.board()).recurringCutoffTime, "04:30");
@@ -322,4 +330,38 @@ test("视图操作只交给当前客户端，换日时间确认后保存，过�
   await json("PUT", "/api/settings/recurring-cutoff", { cutoffTime: "06:00" });
   await decide(stale, "apply", 409);
   assert.equal((await f.board()).recurringCutoffTime, "06:00");
+});
+
+test("编辑计划一次提交多个字段，只改日期时保持原计划格，并拒绝不完整的组合", async (t) => {
+  const { f, send, decide, outputs } = await setup(t);
+  const { id } = await f.create("week", date, "周任务");
+  for (const args of [
+    { id, mode: "add" },
+    { id, reminderDate: "2026-10-14" },
+    { id, deadline: "2026-10-20", remainingDays: 3 },
+    { id },
+  ]) {
+    const result = await send([read(), call("update_plan", args)]);
+    assert.equal(
+      result.assistantMessage.proposal,
+      undefined,
+      JSON.stringify(args),
+    );
+  }
+  assert.match(outputs().join(""), /请提供要修改的计划内容/);
+  const moved = await send([
+    read(),
+    call("update_plan", { id, date: "2026-10-14" }),
+  ]);
+  assert.equal(
+    moved.assistantMessage.proposal.changes[0].patch.bucket,
+    undefined,
+  );
+  await decide(moved);
+  const updated = (await f.board("2026-10-14")).buckets.week.find(
+    (task) => task.id === id,
+  );
+  assert.equal(updated.bucket, "week");
+  assert.equal(updated.date, "2026-10-14");
+  assert.equal(updated.deadline, undefined);
 });

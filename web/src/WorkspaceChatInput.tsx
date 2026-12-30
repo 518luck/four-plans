@@ -13,7 +13,6 @@ import {
 import { ChevronsRight, MessageCircle } from "lucide-react";
 import type {
   Board,
-  BoardView,
   ReasoningEffort,
   SpeechBinding,
 } from "../../shared/contracts";
@@ -43,7 +42,6 @@ export default function WorkspaceChatInput({
   mascotName,
   replyAnchor,
   onReloadBoard,
-  onBoardView,
   onReviewProposal,
   onMascotChange,
   onUnauthorized,
@@ -59,7 +57,6 @@ export default function WorkspaceChatInput({
   mascotName: string;
   replyAnchor: HTMLDivElement | null;
   onReloadBoard: () => void;
-  onBoardView: (view: BoardView) => void;
   onReviewProposal: () => void;
   onMascotChange: (update: BoopFaceUpdate) => void;
   onUnauthorized: () => void;
@@ -268,7 +265,6 @@ export default function WorkspaceChatInput({
       );
       if (controller.signal.aborted) return;
       if (result.createdPlanId || result.createdPlanTagId) onReloadBoard();
-      if (result.boardView) onBoardView(result.boardView);
       if (activeTopic) {
         setTopic({ ...activeTopic, replied: true });
         firstSend.current = null;

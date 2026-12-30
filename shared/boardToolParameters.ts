@@ -46,37 +46,52 @@ export const boardToolParameters = {
       id,
       title: { type: "string", minLength: 1, maxLength: TASK_TITLE_LIMIT },
       notes: { type: "string", maxLength: TASK_NOTES_LIMIT },
-    },
-    "id",
-  ),
-  set_plan_completion: object({ id, done: { type: "boolean" } }, "id", "done"),
-  set_plan_importance: object(
-    { id, importance: { type: "integer", enum: TASK_IMPORTANCE_LEVELS } },
-    "id",
-    "importance",
-  ),
-  move_plan: object({ id, bucket, date }, "id", "bucket"),
-  set_plan_deadline: object(
-    {
-      id,
-      deadline: date,
+      importance: { type: "integer", enum: TASK_IMPORTANCE_LEVELS },
+      bucket: {
+        ...bucket,
+        description:
+          "目标计划格，省略 date 时从今天开始；只提供 date 时保持当前计划格",
+      },
+      date: {
+        ...date,
+        description: "移动后的开始日期；只提供 date 时保持当前计划格",
+      },
+      deadline: { ...date, description: "截止日期，与 remainingDays 二选一" },
       remainingDays: {
         type: "integer",
         minimum: 1,
         description: "含今天，与 deadline 二选一",
       },
+      reminderTime: {
+        type: "string",
+        description: "HH:mm，空字符串表示关闭提醒；提供后才能修改提醒",
+      },
+      reminderDate: {
+        ...date,
+        description: "提醒日期，省略时跟随计划开始日期",
+      },
+      reminderAdvance: { type: "integer", minimum: 0, maximum: 120 },
+      tagIds: planTagIds,
+      mode: {
+        type: "string",
+        enum: ["add", "remove", "replace"],
+        description: "与 tagIds 一起提供，replace 配空数组清空",
+      },
     },
     "id",
   ),
-  set_plan_reminder: object(
+  set_plan_completion: object({ id, done: { type: "boolean" } }, "id", "done"),
+  set_plan_state: object(
     {
       id,
-      reminderTime: { type: "string", description: "HH:mm，空字符串表示关闭" },
-      reminderDate: date,
-      reminderAdvance: { type: "integer", minimum: 0, maximum: 120 },
+      state: {
+        type: "string",
+        enum: ["shelved", "trashed"],
+        description: "shelved 移入搁置箱；trashed 移入回收站",
+      },
     },
     "id",
-    "reminderTime",
+    "state",
   ),
   create_plan_tag: object(
     {
@@ -87,37 +102,8 @@ export const boardToolParameters = {
     "name",
     "color",
   ),
-  set_plan_tags: object(
-    {
-      id,
-      tagIds: planTagIds,
-      mode: {
-        type: "string",
-        enum: ["add", "remove", "replace"],
-        description: "replace 配空数组清空",
-      },
-    },
-    "id",
-    "mode",
-    "tagIds",
-  ),
-  shelve_plan: object({ id }, "id"),
-  trash_plan: object({ id }, "id"),
   set_recurring_cutoff: object(
     { cutoffTime: { type: "string", description: "北京时间 HH:mm" } },
     "cutoffTime",
   ),
-  show_plan_board: object({
-    focus: {
-      type: "string",
-      enum: [...BUCKET_ORDER, "all"],
-      description: "all 还原四宫格",
-    },
-    completed: object(
-      { bucket, expanded: { type: "boolean" } },
-      "bucket",
-      "expanded",
-    ),
-  }),
-  refresh_daily_quote: object({}),
 } satisfies Record<BoardToolName, ReturnType<typeof object>>;

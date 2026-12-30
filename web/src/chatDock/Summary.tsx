@@ -30,7 +30,6 @@ import {
 import { Button } from "@/components/ui/button";
 import type { Context } from "@deepseek-ai/cordis";
 import { useMediaQuery } from "@base-ui/react/unstable-use-media-query";
-import type { BoardView } from "../../../shared/contracts";
 import type { ChatSlotProps, TabProps } from "../chatPlugins/host";
 import { overviewRun, type OverviewPage } from "../../../shared/chatOverview";
 import type { TraceStream } from "../trajectory/stream";
@@ -47,7 +46,6 @@ export type Overview = {
   active?: string;
   failedId?: string;
   onReloadBoard: () => void;
-  onBoardView: (view: BoardView) => void;
   stop: () => void;
 };
 type Props = ChatSlotProps & {

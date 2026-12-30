@@ -319,69 +319,29 @@ test("内置工具的原理分别展示对应的调用参数、启用条件和�
       /loadBoard[\s\S]*taskPlacement[\s\S]*seen.set/,
     ],
     update_plan: [
-      ["id", "title", "notes"],
+      ["id", "title", "bucket", "importance", "tagIds", "mode"],
       "prepareBoardTools",
-      /case "update_plan"[\s\S]*prepareTaskEdit/,
+      /editPatch\(args, current, today\)[\s\S]*previewEdit[\s\S]*prepareTaskEdit[\s\S]*editStatement/,
     ],
     set_plan_completion: [
       ["id", "done"],
       "prepareBoardTools",
-      /case "set_plan_completion"[\s\S]*completed_at/,
+      /name === "set_plan_completion"[\s\S]*previewEdit[\s\S]*prepareTaskEdit[\s\S]*completed_at/,
     ],
-    set_plan_importance: [
-      ["id", "importance"],
+    set_plan_state: [
+      ["id", "state"],
       "prepareBoardTools",
-      /case "set_plan_importance"[\s\S]*importance=/,
-    ],
-    move_plan: [
-      ["id", "bucket"],
-      "prepareBoardTools",
-      /case "move_plan"[\s\S]*deadline: ""/,
-    ],
-    set_plan_deadline: [
-      ["id", "remainingDays"],
-      "prepareBoardTools",
-      /case "set_plan_deadline"[\s\S]*addDays/,
-    ],
-    set_plan_reminder: [
-      ["id", "reminderTime"],
-      "prepareBoardTools",
-      /case "set_plan_reminder"[\s\S]*reminderAt/,
-    ],
-    set_plan_tags: [
-      ["id", "tagIds", "mode"],
-      "prepareBoardTools",
-      /case "set_plan_tags"[\s\S]*tag_ids/,
+      /state === "shelved"[\s\S]*shelveStatement[\s\S]*trashStatement[\s\S]*shelved_at=[\s\S]*deleted_at=/,
     ],
     create_plan_tag: [
       ["name", "color"],
       "prepareBoardTools",
       /scope: "plan"[\s\S]*insertTag/,
     ],
-    shelve_plan: [
-      ["id"],
-      "prepareBoardTools",
-      /shelveStatement[\s\S]*shelved_at=/,
-    ],
-    trash_plan: [
-      ["id"],
-      "prepareBoardTools",
-      /trashStatement[\s\S]*deleted_at=/,
-    ],
     set_recurring_cutoff: [
       ["cutoffTime"],
       "prepareBoardTools",
       /readCutoffTime[\s\S]*cutoffStatements/,
-    ],
-    show_plan_board: [
-      ["focus", "completed"],
-      "prepareBoardTools",
-      /turn.view[\s\S]*setExpandedBucket/,
-    ],
-    refresh_daily_quote: [
-      [],
-      "prepareBoardTools",
-      /refreshQuote[\s\S]*quote_unchanged/,
     ],
     read_quit_summary: [
       [],
@@ -531,7 +491,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
       mode: "off",
     })),
   ]);
-  assert.match(overview, /工具分类：全部，17 项/);
+  assert.match(overview, /工具分类：全部，9 项/);
   for (const { label } of Object.values(boardTools))
     assert.ok(overview.includes("工具详情：" + label), label);
   const attachments = render("会话附件");

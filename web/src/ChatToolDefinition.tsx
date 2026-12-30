@@ -31,13 +31,11 @@ const notes: Record<string, string> = {
     "memory 查多云日记。plans 需开启「查看近期计划」，diary 需授权个人日记。offset 从 0 开始。",
   propose_reschedule:
     "moves 包含 1–6 项，每项填写计划编号和新日期（YYYY-MM-DD）。",
-  update_plan: "title 和 notes 至少填一项。",
-  set_plan_deadline: "deadline 和 remainingDays 二选一，剩余天数含今天。",
-  set_plan_reminder: "reminderTime 用 HH:mm，传空字符串可取消提醒。",
+  update_plan:
+    "id 来自本轮 read_plan_board；省略的字段保持原值，空备注表示清空。星级取 1–5；换格或改日期时清除旧的自定义截止日，只提供 date 时保持当前计划格。deadline 和 remainingDays 二选一，剩余天数含今天。提供 reminderTime 才能修改提醒，传空字符串可取消，提前量为 0–120 分钟；设置标签需同时提供 tagIds 和 mode，replace 配空数组可清空。",
+  set_plan_state: "state 为 shelved 时搁置，trashed 时移入回收站。",
   set_recurring_cutoff: "cutoffTime 用北京时间 HH:mm。",
-  move_plan: "date 用 YYYY-MM-DD，省略时从今天开始。",
   create_plan_tag: "color 用十六进制颜色，如 #30946b。",
-  show_plan_board: "focus 和 completed 至少填一项。",
   ls: "offset 从 1 开始，limit 默认 10，最多 20。",
   grep: "path 是附件标识，pattern 是纯文本关键词。",
   read: "path 是附件标识。行号、列号和页码均从 1 开始。",
@@ -46,7 +44,7 @@ const notes: Record<string, string> = {
 const boardResults: Record<string, [string, string]> = {
   read: [
     "JSON 文本",
-    "今日进度、各格数量和匹配的计划。有下一页时附 nextPage。也可单独返回标签列表或今日语录。",
+    "今日进度、各格数量、今日重点和匹配的计划；按 id 查看时含完整备注、标签和提醒。有下一页时附 nextPage。也可单独返回标签列表或今日语录。",
   ],
   task: ["文本", "提示已生成待确认卡片。确认后才会修改计划。"],
   cutoff: ["文本", "提示已生成待确认卡片。确认后才会更改每日任务过期时间。"],
@@ -54,7 +52,6 @@ const boardResults: Record<string, [string, string]> = {
     "JSON 文本",
     "标签编号 id、名称 name 和保存状态 status。已有同名标签时返回原编号。",
   ],
-  view: ["文本", "提示当前页面会在回复成功后执行操作。"],
 };
 
 const results: Record<string, [string, string]> = {

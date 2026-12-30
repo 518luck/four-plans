@@ -83,8 +83,9 @@ export default function AgentLoopGuide() {
           <dt>计划操作</dt>
           <dd>
             <code>create_plan</code> 随成功回复保存新计划。修改已有计划时，先用{" "}
-            <code>read_plan_board</code> 定位，再用 <code>update_plan</code>{" "}
-            等工具生成草案，确认后生效。
+            <code>read_plan_board</code> 定位，再用 <code>update_plan</code>、
+            <code>set_plan_completion</code> 或 <code>set_plan_state</code>{" "}
+            生成草案，确认后生效。
           </dd>
           <dt>多云对话</dt>
           <dd>

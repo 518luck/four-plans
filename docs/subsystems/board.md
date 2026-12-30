@@ -4,7 +4,7 @@
 
 [看板和统计](../../cloudflare/src/routes/board.ts)、[普通计划与回收站](../../cloudflare/src/routes/tasks.ts)、[标签](../../cloudflare/src/routes/tags.ts)各自注册 HTTP 接口。持久计划的搁置和彻底删除由[持久计划路由](../../cloudflare/src/routes/recurring.ts)处理。
 
-[每日鼓励语](../../cloudflare/src/routes/quotes.ts)和[聊天工具](../../cloudflare/src/boardTools.ts)只读取当天从语录接口获取的真实缓存，忽略历史内置文案。没有可用语录且接口失败时，看板留空。手动换一句时先合并连续空白。内容相同返回 409（`quote_unchanged`），上游失败或内容无效返回 502（`quote_unavailable`），都保留原语录和署名。见[语录接口测试](../../cloudflare/test/api.test.mjs)。
+[每日鼓励语](../../cloudflare/src/routes/quotes.ts)接口和聊天工具 `read_plan_board`（`quoteOnly`）只读取当天从语录接口获取的真实缓存，忽略历史内置文案。没有可用语录且接口失败时，看板留空。手动换一句时先合并连续空白。内容相同返回 409（`quote_unchanged`），上游失败或内容无效返回 502（`quote_unavailable`），都保留原语录和署名。见[语录接口测试](../../cloudflare/test/api.test.mjs)。
 
 ## 读取与归类
 
@@ -52,13 +52,17 @@
 
 ## 聊天操作计划总览
 
-「更多 → 能力 → 工具 → 计划总览」列出近期查询、创建、改期和[看板工具](../../shared/boardTools.ts)。[prepareBoardTools](../../cloudflare/src/boardTools.ts) 按开关提供声明。查看四格需同时启用 `read_plans` 和 `read_plan_board`。后者复用 [loadBoard](../../cloudflare/src/board.ts) 的归类及排序，返回今日重点、进度、打卡日、换日时间和四格数量。按格、状态、关键词分页，每页最多 6 项，只有按 ID 查询时才返回完整备注。`tagsOnly` 仅查计划标签，`quoteOnly` 仅读取今天已保存的语录。
+「更多 → 能力 → 工具 → 计划总览」列出聊天中的计划工具。计划领域共 9 个工具：[shared/boardTools.ts](../../shared/boardTools.ts) 声明 `read_plan_board`（查看计划总览，只读）、`update_plan`（编辑计划）、`set_plan_completion`（完成或撤销完成）、`set_plan_state`（搁置或移入回收站）、`create_plan_tag`（新建计划标签）、`set_recurring_cutoff`（设置每日任务过期时间）；[chatTools.ts](../../cloudflare/src/chatTools.ts) 的 `read_plans`（查看近期计划）和 [planTools.ts](../../cloudflare/src/planTools.ts) 的 `create_plan`，以及 [planProposal.ts](../../cloudflare/src/planProposal.ts) 的 `propose_reschedule` 单独声明。参数定义在 [shared/boardToolParameters.ts](../../shared/boardToolParameters.ts) 和 [shared/chatToolParameters.ts](../../shared/chatToolParameters.ts)。
 
-- 编辑、勾选或撤销、调星、移动、改剩余天数、改提醒、关联标签、搁置和移入回收站，只能使用本轮查到的看板任务 ID。相同任务的修改合并，一张[确认卡](../../web/src/PlanProposalCard.tsx)最多包含 6 项，展示格名、位置、日期和实际改动。每日任务过期时间也需确认。搁置仅适用于未完成的普通计划，移入回收站保留恢复机会。
-- [确认接口](../../cloudflare/src/planProposal.ts)按消息 ID 读取已保存的草案。[执行时](../../cloudflare/src/boardChanges.ts)复用看板编辑校验，复查任务版本、位置、提醒和原换日时间。D1 批量更新草案状态及对应记录。确认或取消后不能重复执行，同一会话下一轮保存成功或北京日期改变后也不能再确认。
-- 新建计划标签随成功回复写入，可在本轮创建计划或准备标签关联时使用。取消后续草案不会删除新标签。放大、还原、折叠已完成项和刷新语录由[当前页面](../../web/src/App.tsx)接收 `boardView` 后执行，回看聊天记录不会重放。
+`read_plans` 无参数，默认开启，按看板归类读取今天和三天计划中的任务标题及完成状态，最多 6 条。`read_plan_board` 默认关闭，需同时开启 `read_plans` 和 `read_plan_board`；它复用 [loadBoard](../../cloudflare/src/board.ts) 的归类及排序，返回今日重点、进度、打卡日、换日时间和四格数量。支持 `bucket`、`keyword`、`done`、`page` 筛选与分页，每页最多 6 项，有 `nextPage` 可续查；`keyword` 匹配标题、备注和标签名。只有按 `id` 查询时才返回完整备注，`tagsOnly` 列出计划标签及 ID，`quoteOnly` 只读取今天已保存的语录（忽略历史内置文案）。`update_plan`、`set_plan_completion` 和 `set_plan_state` 只能使用本轮 `read_plan_board` 返回的计划 ID。
 
-见[端到端工具测试](../../cloudflare/test/board-tools.test.mjs)。手动验证时，尝试勾选两项同名计划中的一项。核对卡片位置、确认后的看板状态和重新加载的对话，再放大周计划并收起已完成项。
+- 开关与权限：[prepareBoardTools](../../cloudflare/src/boardTools.ts) 按开关提供声明。`read_plan_board`、`update_plan`、`set_plan_completion`、`set_plan_state` 默认关闭；`update_plan`、`set_plan_completion`、`set_plan_state` 需同时开启 `read_plans` 和 `read_plan_board`，`read_plan_board` 自身也需同时开启两者。`create_plan_tag` 和 `set_recurring_cutoff` 也默认关闭，各自独立开关，不依赖两个读取工具。这些看板工具只在允许结合记录的用户发起对话中提供；计划工具中，定时任务只加载 `read_plans`，不能获得 `read_plan_board`、写入、标签或换日工具。关闭 `read_plans` 会同时停用 `read_plan_board`、三个 task 工具、历史检索的计划来源和改期草案；`create_plan` 与两个读取工具独立。`propose_reschedule` 仅多云对话提供，另需开启 `propose_reschedule`、`read_history` 和足够的输入空间，见[搜索历史和确认改期](chat.md#搜索历史和确认改期)。
+- 编辑、勾选或撤销、搁置或移入回收站都先由工具生成待确认草案，只能使用本轮 `read_plan_board` 返回的计划 ID；调整换日时间也生成待确认草案。相同任务的修改合并，一张[确认卡](../../web/src/PlanProposalCard.tsx)最多包含 6 项，展示格名、位置、日期和实际改动。`update_plan` 可一次提交标题、备注、星级（1–5）、`bucket` 与 `date`、截止日（`deadline` 或 `remainingDays` 二选一，剩余天数含今天）、提醒和标签。只给 `bucket` 时从今天开始，只给 `date` 时保持当前计划格；改动所在格或日期会清除自定义截止日，已有提醒跟随新日期，且不能移到过去。修改提醒必须提供 `reminderTime`，空字符串表示关闭；`reminderDate` 省略时沿用原提醒日期或计划开始日期，`reminderAdvance` 省略时沿用原值（默认 0），已过的提醒时间会被拒绝。设置标签必须同时提供 `tagIds` 和 `mode`，`mode` 为 `add`、`remove` 或 `replace`，`replace` 配空数组清空标签。`set_plan_state` 的 `state` 为 `shelved` 或 `trashed`：搁置仅适用于未完成的普通计划，移入回收站保留恢复机会，且不能与同一任务的其他操作同时提交。`set_recurring_cutoff` 修改所有持久计划共用的换日时间，不并入 `update_plan`。
+- [确认接口](../../cloudflare/src/planProposal.ts)按消息 ID 读取已保存的草案。[执行时](../../cloudflare/src/boardChanges.ts)复用看板编辑校验，复查任务版本、位置、提醒和原换日时间。D1 批量更新草案状态及对应记录。确认或取消后不能重复执行，同一会话下一轮保存成功或北京日期改变后也不能再确认；任一项计划或换日时间已变化时整批不写入。
+- `create_plan_tag` 随成功回复写入，可在本轮创建计划或准备标签关联时使用；同名标签返回原 ID，不重复创建，取消后续草案不会删除新标签。`create_plan` 每轮最多新增一项普通计划，随成功回复保存，无需确认。
+- 原 `show_plan_board` 和 `refresh_daily_quote` 两个视图工具已删除，聊天结果不再携带 `boardView`。助手不能放大或还原计划格、展开或收起已完成项，也不能更换今日语录；用户仍可在页面上手动操作，语录刷新接口保持不变。
+
+见[端到端工具测试](../../cloudflare/test/board-tools.test.mjs)。手动验证时，尝试勾选两项同名计划中的一项。核对卡片位置、确认后的看板状态和重新加载的对话；确认聊天不会触发视图或语录变化，手动放大周计划并收起已完成项仍正常。
 
 ## 搁置箱与回收站
 

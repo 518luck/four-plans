@@ -121,7 +121,7 @@ export async function followSession(
       if (agent.inbox.nextStep.length) return;
       if (!model) throw new Error("本轮未准备");
       const result = await model.commit(model.read());
-      const { createdPlanId, createdPlanTagId, boardView, session } = result;
+      const { createdPlanId, createdPlanTagId, session } = result;
       const job: ChatRun = {
         ...current.info,
         session,
@@ -133,7 +133,7 @@ export async function followSession(
         type: "state",
         job,
         side,
-        effects: { createdPlanId, createdPlanTagId, boardView },
+        effects: { createdPlanId, createdPlanTagId },
       };
       await close();
       const head = agent.inbox.nextTurn[0];

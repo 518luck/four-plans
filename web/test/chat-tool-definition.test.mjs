@@ -72,9 +72,10 @@ test("工具列表可查看无参、可选、嵌套和图文定义，切换原�
   const request = vi.spyOn(globalThis, "fetch");
   const items = [
     ["read_plans", "查看近期计划"],
+    ["read_plan_board", "查看计划总览"],
     ["create_plan", "创建计划"],
     ["propose_reschedule", "计划改期草案"],
-    ["show_plan_board", "切换看板视图"],
+    ["set_plan_state", "搁置或移入回收站"],
     ["read", "读取附件"],
   ].map(([name, label]) => ({
     name,
@@ -137,6 +138,20 @@ test("工具列表可查看无参、可选、嵌套和图文定义，切换原�
   assert.ok(within(recent).getByText("标准工具定义（JSON Schema）"));
   close();
 
+  const board = open("查看计划总览");
+  const boardSchema = definition(board).parameters;
+  assert.deepEqual(Object.keys(boardSchema.properties).sort(), [
+    "bucket",
+    "done",
+    "id",
+    "keyword",
+    "page",
+    "quoteOnly",
+    "tagsOnly",
+  ]);
+  assert.match(board.textContent, /未列入 required 的参数可选/);
+  close();
+
   const create = open("创建计划");
   assert.match(create.textContent, /已关闭/);
   const createSchema = definition(create).parameters;
@@ -164,8 +179,8 @@ test("工具列表可查看无参、可选、嵌套和图文定义，切换原�
   assert.ok(definition(draft).parameters.properties.moves);
   assert.match(draft.textContent, /确认后才会改期/);
   close();
-  const view = definition(open("切换看板视图")).parameters;
-  assert.ok(view.properties.completed);
+  const state = definition(open("搁置或移入回收站")).parameters;
+  assert.deepEqual(state.properties.state.enum, ["shelved", "trashed"]);
   close();
   const read = open("读取附件");
   assert.ok(definition(read).parameters.properties.page);

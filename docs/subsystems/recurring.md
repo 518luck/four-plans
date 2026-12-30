@@ -8,7 +8,7 @@
 - [持续时间表单](../../web/src/RecurringScheduleFields.tsx)把起止日都算在内，最多 3,651 天，截止日不得超过 9999 年 12 月 31 日。`getRecurringHistory` 按总天数逐日读取，不计算截止日之后的日期。
 - `loadRecurringSchedule` 按用户设置的换日时间确定打卡日，默认北京时间 08:00。早上 07:59 可能已生成今天的任务，但当天看板的打卡项仍指向昨天。换日后，过去应打卡而没有完成记录的日期计为漏打，即使任务已删除。
 - 打卡后推迟换日时间，打卡日可能退回昨天。今天已完成的记录仍计入已打卡天数、完成率和最长连续天数，当前连续天数只算到打卡日。新换日时间到达前，可以撤销这次打卡，撤销后须等到换日才能重新打卡。见[推迟换日测试](../../cloudflare/test/projection.test.mjs)。
-- [计划总览工具](board.md#聊天操作计划总览)允许在聊天中勾选或撤销当前打卡，调整每日过期时间。修改换日时间须先确认，和手动设置共用 [cutoffStatements](../../cloudflare/src/recurringTasks.ts)。若用户已手动修改，旧卡片不能覆盖新时间。见[计划总览测试](../../cloudflare/test/board-tools.test.mjs)。
+- [计划工具](board.md#聊天操作计划总览)允许在聊天中勾选或撤销当前打卡（`set_plan_completion`），或调整每日过期时间（`set_recurring_cutoff`）。勾选或撤销需开启 `read_plans`、`read_plan_board` 和 `set_plan_completion`；换日时间不依赖读取工具，只需开启 `set_recurring_cutoff`。两种操作都须先确认，和手动设置共用 [cutoffStatements](../../cloudflare/src/recurringTasks.ts)。若用户已手动修改，旧卡片不能覆盖新时间。见[计划总览测试](../../cloudflare/test/board-tools.test.mjs)。
 
 ## 状态与约束
 

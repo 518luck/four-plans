@@ -26,7 +26,7 @@ import {
 import type { UploadHost } from "./upload";
 import { watchClient, watchRuns } from "../chatPlugins/observe";
 import type { ChatRun, SideChat } from "../../../shared/chatRuns";
-import type { AiChatMessage, BoardView } from "../../../shared/contracts";
+import type { AiChatMessage } from "../../../shared/contracts";
 import ChatMarkdown from "../ChatMarkdown";
 import type { ChatDock } from "./dock";
 import { clearSidebarLayout } from "@deepseek-ai/dsh-client-ui-sidebar-right/src/client/persistence.ts";
@@ -165,13 +165,11 @@ export function SideThread({
   sides: { drafts, admissions, host },
   locate,
   onReloadBoard,
-  onBoardView,
 }: {
   side: SideChat;
   sides: Pick<Sides, "drafts" | "admissions" | "host">;
   locate: () => void;
   onReloadBoard: () => void;
-  onBoardView: (view: BoardView) => void;
 }) {
   const [messages, set] = useState<AiChatMessage[]>([]);
   const id = side.id;
@@ -260,7 +258,6 @@ export function SideThread({
     } else {
       if (end.effects?.createdPlanId || end.effects?.createdPlanTagId)
         onReloadBoard();
-      if (end.effects?.boardView) onBoardView(end.effects.boardView);
       await history(signal);
       if (!signal.aborted) show(null);
     }

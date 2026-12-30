@@ -64,11 +64,7 @@ test("多云和普通聊天均能按目录读取同一份手册，一次只发�
       const body = await request.json();
       requests.push(body);
       const args = calls.shift();
-      return completion(
-        "已查阅",
-        body,
-        args ? [{ name: "skill", args }] : [],
-      );
+      return completion("已查阅", body, args ? [{ name: "skill", args }] : []);
     },
   });
   await f.setup();
@@ -96,19 +92,19 @@ test("多云和普通聊天均能按目录读取同一份手册，一次只发�
   assert.match(initial.messages[0].content, /"name":"four-plans"/);
   assert.doesNotMatch(
     JSON.stringify(initial),
-    /references\/|set_plan_importance/,
+    /references\/|能把多云把一项计划改成五星吗/,
   );
   const directory = loaded.messages.at(-1).content;
   const files = await readdir(new URL("references/", productRoot));
   for (const file of files)
     assert.ok(directory.includes("references/" + file), file);
-  assert.doesNotMatch(directory, /set_plan_importance/);
+  assert.doesNotMatch(directory, /能把多云把一项计划改成五星吗/);
   assert.equal(
     answer.messages.at(-1).content,
     await readFile(new URL("references/plans.md", productRoot), "utf8"),
   );
   assert.equal(
-    answer.tools.some((tool) => tool.function.name === "set_plan_importance"),
+    answer.tools.some((tool) => tool.function.name === "update_plan"),
     false,
   );
   calls.push({ name, path: "references/../SKILL.md" });

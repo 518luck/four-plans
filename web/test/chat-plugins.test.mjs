@@ -834,17 +834,15 @@ test("延迟进入目录的会话只持有一次，工具栏和面板共享绑�
   ]);
 });
 
-test("侧聊收到新回复时旧草案失效，保留新草案并执行看板视图操作", async (t) => {
+test("侧聊收到新回复时旧草案失效，保留新草案", async (t) => {
   const { root, main, toolbar } = mount(t);
   const id = "1".repeat(24);
   const run = {
     id: "b".repeat(32),
     state: "running",
-    content: "改成六点并展开今天",
+    content: "改成六点",
     session: { id },
   };
-  const boardView = { focus: "today", refreshQuote: true };
-  const views = [];
   const proposal = (to) => ({
     kind: "board",
     state: "pending",
@@ -881,7 +879,6 @@ test("侧聊收到新回复时旧草案失效，保留新草案并执行看板�
     if (path.endsWith("/seen")) return new Response(null, { status: 204 });
     if (path.includes("?trace=1")) {
       const result = {
-        boardView,
         userMessage: { role: "user", id: "q", content: run.content },
         assistantMessage: {
           role: "assistant",
@@ -893,7 +890,7 @@ test("侧聊收到新回复时旧草案失效，保留新草案并执行看板�
       run.state = "complete";
       messages[0].proposal.state = "superseded";
       messages.push(result.userMessage, result.assistantMessage);
-      announce({ type: "state", job: run, effects: { boardView } });
+      announce({ type: "state", job: run });
       return Response.json(run);
     }
     return Response.json({ messages });
@@ -914,7 +911,6 @@ test("侧聊收到新回复时旧草案失效，保留新草案并执行看板�
         admissions: new Map(),
         host: { current: Promise.resolve(ctx) },
       },
-      onBoardView: (view) => views.push(view),
     },
   });
   await act(async () => root.render(page));
@@ -924,7 +920,6 @@ test("侧聊收到新回复时旧草案失效，保留新草案并执行看板�
   await act(async () => root.render(null));
   await act(async () => root.render(page));
   assert.equal(main.querySelector(".side-log").textContent, log);
-  assert.deepEqual(views, [boardView]);
 });
 
 test("侧聊恢复时回复已经入库，不再订阅同一轮", async (t) => {

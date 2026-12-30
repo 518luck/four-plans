@@ -923,7 +923,6 @@ export async function prepareAiChatMessage(
       assistantMessage,
       createdPlanId: newPlan?.id,
       createdPlanTagId: boardTurn?.tag?.id,
-      boardView: boardTurn?.view,
     };
   }
   async function failure(error: unknown) {
