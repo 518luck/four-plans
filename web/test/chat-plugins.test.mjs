@@ -191,6 +191,14 @@ function summaryDraft(toolbar) {
   };
 }
 
+async function finishAsideAnimation(aside) {
+  await act(async () => {
+    aside.dispatchEvent(
+      new window.Event("animationend", { bubbles: true, cancelable: true }),
+    );
+  });
+}
+
 test("摘要作为对话右侧卡片打开，不展开 DockKit 面板，轨迹视图下隐藏并禁用", async (t) => {
   const { root, toolbar, main } = mount(t);
   vi.stubGlobal("matchMedia", (query) => ({
@@ -207,6 +215,8 @@ test("摘要作为对话右侧卡片打开，不展开 DockKit 面板，轨迹�
   const aside = main.querySelector(".chat-summary-aside");
   assert.ok(aside);
   assert.equal(aside.dataset.presentation, "docked");
+  assert.equal(aside.dataset.state, "open");
+  assert.equal(aside.dataset.motion, "enter");
   assert.equal(toggle().getAttribute("aria-expanded"), "true");
   assert.equal(toggle().getAttribute("aria-controls"), aside.id);
   assert.ok(aside.querySelector(".chat-summary-title"));
@@ -221,9 +231,18 @@ test("摘要作为对话右侧卡片打开，不展开 DockKit 面板，轨迹�
   await act(async () =>
     root.render(createElement(Draft, { trajectory: false })),
   );
-  assert.ok(main.querySelector(".chat-summary-aside"));
+  assert.equal(main.querySelector(".chat-summary-aside").dataset.state, "open");
   assert.equal(toggle().disabled, false);
   await act(async () => toggle().click());
+  // 收起时保留卡片播放退出动画，动画结束后卸载。
+  const closing = main.querySelector(".chat-summary-aside");
+  assert.ok(closing);
+  assert.equal(closing.dataset.state, "closing");
+  assert.equal(closing.dataset.motion, "exit");
+  assert.equal(closing.getAttribute("aria-hidden"), "true");
+  assert.equal(closing.inert, true);
+  assert.equal(toggle().getAttribute("aria-expanded"), "false");
+  await finishAsideAnimation(closing);
   assert.equal(main.querySelector(".chat-summary-aside"), null);
   assert.equal(main.querySelector(".chat-dock"), null);
 });
@@ -255,6 +274,8 @@ test("窄屏摘要为浮层，点外部、按 Esc 或再次点入口收起", asy
       new window.Event("pointerdown", { bubbles: true, cancelable: true }),
     );
   });
+  assert.equal(aside().dataset.state, "closing");
+  await finishAsideAnimation(aside());
   assert.equal(aside(), null);
   await act(async () => toggle().click());
   assert.ok(aside());
@@ -267,11 +288,37 @@ test("窄屏摘要为浮层，点外部、按 Esc 或再次点入口收起", asy
       }),
     );
   });
+  assert.equal(aside().dataset.state, "closing");
+  await finishAsideAnimation(aside());
   assert.equal(aside(), null);
   await act(async () => toggle().click());
   assert.ok(aside());
   await act(async () => toggle().click());
+  assert.equal(aside().dataset.state, "closing");
+  await finishAsideAnimation(aside());
   assert.equal(aside(), null);
+});
+
+test("减少动态效果时摘要立即开关，不保留退出节点", async (t) => {
+  const { root, toolbar, main } = mount(t);
+  vi.stubGlobal("matchMedia", (query) => ({
+    matches:
+      query.includes("prefers-reduced-motion") ||
+      query.includes("min-width: 1280px"),
+    media: query,
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+  const Draft = summaryDraft(toolbar);
+  const toggle = () => toolbar.querySelector("[data-summary-toggle]");
+  await act(async () => root.render(createElement(Draft, {})));
+  await act(async () => toggle().click());
+  const aside = main.querySelector(".chat-summary-aside");
+  assert.ok(aside);
+  assert.equal(aside.dataset.state, "open");
+  assert.equal(aside.dataset.motion, undefined);
+  await act(async () => toggle().click());
+  assert.equal(main.querySelector(".chat-summary-aside"), null);
 });
 
 test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t) => {

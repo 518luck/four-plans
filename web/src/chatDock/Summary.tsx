@@ -1,6 +1,7 @@
 import { errorFields, logger } from "../../../shared/logger.ts";
 import { originalFile } from "../chatFiles/artifacts";
 import {
+  useCallback,
   createContext,
   useContext,
   useEffect,
@@ -293,16 +294,67 @@ function Entry({ overview, files, started }: Props) {
   );
 }
 
+// Matches the slide and the content transition in dock.css.
+const MOTION_MS = 200;
+
 function Side({ summary, overview, started }: ChatSlotProps) {
   const state = useContext(SummaryContext);
   const panel = useRef<HTMLElement>(null);
-  const open =
-    !!state &&
-    state.open &&
-    state.canShow &&
-    !state.docked &&
-    !!overview &&
-    !!started;
+  const reduce = useMediaQuery("(prefers-reduced-motion: reduce)", {
+    noSsr: true,
+  });
+  const eligible =
+    !!state && state.canShow && !state.docked && !!overview && !!started;
+  const open = eligible && !!state?.open;
+  // Keep the card mounted while it slides out; contextual hides (the dock
+  // opening or the trajectory view) take effect at once.
+  const [phase, setPhase] = useState<"hidden" | "open" | "closing">(
+    open ? "open" : "hidden",
+  );
+  const [motion, setMotion] = useState<"enter" | "exit" | null>(
+    open && !reduce ? "enter" : null,
+  );
+  if (!eligible) {
+    if (phase !== "hidden" || motion !== null) {
+      setPhase("hidden");
+      setMotion(null);
+    }
+  } else if (open) {
+    if (phase !== "open") {
+      setPhase("open");
+      setMotion(reduce ? null : "enter");
+    } else if (motion === "exit") {
+      setMotion(reduce ? null : "enter");
+    }
+  } else if (phase === "open") {
+    if (reduce) {
+      setPhase("hidden");
+      setMotion(null);
+    } else {
+      setPhase("closing");
+      setMotion("exit");
+    }
+  } else if (phase === "closing" && reduce) {
+    setPhase("hidden");
+    setMotion(null);
+  }
+  const finish = useCallback(() => {
+    setPhase((current) => (current === "closing" ? "hidden" : current));
+    setMotion((current) => (current === "exit" ? null : current));
+  }, []);
+  useEffect(() => {
+    if (motion !== "enter") return;
+    const timer = window.setTimeout(
+      () => setMotion((current) => (current === "enter" ? null : current)),
+      MOTION_MS + 40,
+    );
+    return () => window.clearTimeout(timer);
+  }, [motion]);
+  useEffect(() => {
+    if (phase !== "closing") return;
+    const timer = window.setTimeout(finish, MOTION_MS + 40);
+    return () => window.clearTimeout(timer);
+  }, [phase, finish]);
   const overlay = state?.presentation === "overlay";
   const setOpen = state?.setOpen;
   const toggle = state?.toggle;
@@ -330,14 +382,22 @@ function Side({ summary, overview, started }: ChatSlotProps) {
       document.removeEventListener("keydown", onKeyDown);
     };
   }, [open, overlay, setOpen, toggle]);
-  if (!open || !state) return null;
+  if (phase === "hidden" || !state) return null;
+  const closing = phase === "closing";
   return (
     <aside
       ref={panel}
       id={state.panelId}
       className="chat-summary-aside"
       aria-label="会话摘要"
+      aria-hidden={closing || undefined}
       data-presentation={state.presentation}
+      data-state={closing ? "closing" : "open"}
+      data-motion={motion ?? undefined}
+      inert={closing}
+      onAnimationEnd={(event) => {
+        if (closing && event.target === event.currentTarget) finish();
+      }}
     >
       <InSummaryAside value={true}>{summary}</InSummaryAside>
     </aside>
