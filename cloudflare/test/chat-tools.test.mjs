@@ -167,6 +167,13 @@ test("built-in tools only read records on demand and disappear from the next tur
   ]);
   assert.deepEqual(namesInGroup("attachments"), ["ls", "grep", "read"]);
   assert.deepEqual(namesInGroup("fixed"), ["load_skill", "run_skill"]);
+  assert.deepEqual(
+    tools.filter((tool) => tool.fixed).map(({ name, label }) => [name, label]),
+    [
+      ["load_skill", "读取技能说明"],
+      ["run_skill", "运行沙盒任务"],
+    ],
+  );
   await set("read_plans", "context", 400);
   await f.create("today", "2026-10-13", "准备项目说明");
   await json(f, "PUT", "/api/quit/profile", {

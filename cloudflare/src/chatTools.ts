@@ -76,7 +76,7 @@ const selectableTools = {
 const fixedTools: AiChatTool[] = [
   {
     name: "load_skill",
-    label: "读取技能",
+    label: "读取技能说明",
     description: "读取技能说明和参考文件，长文按需续读。",
     group: "fixed",
     mode: "on_demand",
@@ -84,7 +84,7 @@ const fixedTools: AiChatTool[] = [
   },
   {
     name: "run_skill",
-    label: "运行技能",
+    label: "运行沙盒任务",
     description: "在一次性断网沙盒中执行命令、抓取网页和生成文件。",
     group: "fixed",
     mode: "on_demand",
