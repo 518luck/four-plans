@@ -62,6 +62,7 @@ test("内置工具详情展示标准 JSON Schema 定义和返回值", () => {
       null,
       name,
     );
+    assert.equal(details.queryByRole("button", { name: "编辑" }), null, name);
     unmount();
   }
 });
@@ -107,7 +108,16 @@ test("工具列表可查看无参、可选、嵌套和图文定义，切换原�
     description: "",
     parameters: noParameters,
   });
-  fireEvent.click(within(recent).getByRole("button", { name: "编辑工具定义" }));
+  const headerEdit = within(recent).getByRole("button", { name: "编辑" });
+  assert.ok(
+    headerEdit.compareDocumentPosition(button("原理")) &
+      Node.DOCUMENT_POSITION_FOLLOWING,
+  );
+  assert.equal(
+    within(recent).queryByRole("button", { name: "编辑工具定义" }),
+    null,
+  );
+  fireEvent.click(headerEdit);
   const editor = within(recent).getByRole("textbox", {
     name: "说明",
   });
@@ -192,32 +202,44 @@ test("工具显示名称、说明和参数可编辑、校验、保存并恢复�
       defaultParameters: defaults.parameters,
       customized: false,
     });
-    return createElement(ChatToolDefinition, {
-      tool,
-      save: async (patch) => {
-        const ok = await save(patch);
-        if (ok) {
-          const isDefault =
-            patch.label === defaults.label &&
-            patch.description === defaults.description &&
-            JSON.stringify(patch.parameters) ===
-              JSON.stringify(defaults.parameters);
-          setTool((current) => ({
-            ...current,
-            label: patch.label,
-            description: patch.description,
-            parameters: patch.parameters,
-            customized: !isDefault,
-          }));
-        }
-        return ok;
-      },
-    });
+    const [editing, setEditing] = useState(false);
+    return createElement(
+      "div",
+      null,
+      createElement(
+        "button",
+        { type: "button", onClick: () => setEditing(true) },
+        "编辑",
+      ),
+      createElement(ChatToolDefinition, {
+        tool,
+        editing,
+        onEditingChange: setEditing,
+        save: async (patch) => {
+          const ok = await save(patch);
+          if (ok) {
+            const isDefault =
+              patch.label === defaults.label &&
+              patch.description === defaults.description &&
+              JSON.stringify(patch.parameters) ===
+                JSON.stringify(defaults.parameters);
+            setTool((current) => ({
+              ...current,
+              label: patch.label,
+              description: patch.description,
+              parameters: patch.parameters,
+              customized: !isDefault,
+            }));
+          }
+          return ok;
+        },
+      }),
+    );
   }
   render(createElement(Harness));
   assert.ok(screen.getByText("标准工具定义（JSON Schema）"));
   assert.equal(screen.queryByRole("textbox", { name: "参数定义 JSON" }), null);
-  fireEvent.click(screen.getByRole("button", { name: "编辑工具定义" }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
   let labelInput = screen.getByRole("textbox", { name: "显示名称" });
   const description = screen.getByRole("textbox", { name: "说明" });
   let editor = screen.getByRole("textbox", { name: "参数定义 JSON" });
@@ -259,7 +281,7 @@ test("工具显示名称、说明和参数可编辑、校验、保存并恢复�
     /全部参数必填/,
   );
 
-  fireEvent.click(screen.getByRole("button", { name: "编辑工具定义" }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
   labelInput = screen.getByRole("textbox", { name: "显示名称" });
   editor = screen.getByRole("textbox", { name: "参数定义 JSON" });
   assert.equal(labelInput.value, custom.label);
@@ -292,7 +314,7 @@ test("工具显示名称、说明和参数可编辑、校验、保存并恢复�
   assert.equal(screen.queryByRole("textbox", { name: "参数定义 JSON" }), null);
   assert.match(screen.getByText(/"自定义说明"/).textContent, /自定义说明/);
 
-  fireEvent.click(screen.getByRole("button", { name: "编辑工具定义" }));
+  fireEvent.click(screen.getByRole("button", { name: "编辑" }));
   labelInput = screen.getByRole("textbox", { name: "显示名称" });
   editor = screen.getByRole("textbox", { name: "参数定义 JSON" });
   fireEvent.click(screen.getByRole("button", { name: "恢复默认" }));
@@ -312,6 +334,7 @@ test("工具显示名称、说明和参数可编辑、校验、保存并恢复�
 
 test("保存工具定义失败时保留草稿并保持编辑状态", async () => {
   const save = vi.fn(async () => false);
+  const onEditingChange = vi.fn();
   render(
     createElement(ChatToolDefinition, {
       tool: {
@@ -321,9 +344,10 @@ test("保存工具定义失败时保留草稿并保持编辑状态", async () =>
         parameters: noParameters,
       },
       save,
+      editing: true,
+      onEditingChange,
     }),
   );
-  fireEvent.click(screen.getByRole("button", { name: "编辑工具定义" }));
   const labelInput = screen.getByRole("textbox", { name: "显示名称" });
   const description = screen.getByRole("textbox", { name: "说明" });
   fireEvent.change(labelInput, { target: { value: "新的名称" } });
@@ -335,6 +359,7 @@ test("保存工具定义失败时保留草稿并保持编辑状态", async () =>
     "新的名称",
   );
   assert.equal(screen.getByRole("textbox", { name: "说明" }).value, "新的说明");
+  assert.equal(onEditingChange.mock.calls.length, 0);
 });
 
 test("列表行内编辑按钮直接打开表单，并展示自定义名称和说明", async () => {

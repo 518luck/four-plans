@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import { Check, Copy, Pencil, RotateCcw } from "lucide-react";
+import { useEffect, useId, useState } from "react";
+import { Check, Copy, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -135,16 +135,17 @@ export default function ChatToolDefinition({
   tool,
   save,
   saving = false,
-  initialEditing = false,
+  editing = false,
+  onEditingChange,
 }: {
   tool: ToolDefinition;
   save?: (patch: AiChatToolPatch) => Promise<boolean>;
   saving?: boolean;
-  initialEditing?: boolean;
+  editing?: boolean;
+  onEditingChange?: (editing: boolean) => void;
 }) {
   const id = useId();
   const [copied, setCopied] = useState(false);
-  const [editing, setEditing] = useState(initialEditing);
   const [draftLabel, setDraftLabel] = useState(tool.label);
   const [draftDescription, setDraftDescription] = useState(tool.description);
   const [draftParameters, setDraftParameters] = useState(() =>
@@ -161,6 +162,13 @@ export default function ChatToolDefinition({
     defaultDescription,
     defaultParameters,
   } = tool;
+  useEffect(() => {
+    if (editing) return;
+    setDraftLabel(label);
+    setDraftDescription(description);
+    setDraftParameters(JSON.stringify(parameters ?? {}, null, 2));
+    setError("");
+  }, [editing, label, description, parameters]);
   if (!parameters) return null;
   const definition = JSON.stringify({ name, description, parameters }, null, 2);
   const defaults = {
@@ -188,19 +196,12 @@ export default function ChatToolDefinition({
       () => undefined,
     );
   }
-  function startEdit() {
-    setDraftLabel(label);
-    setDraftDescription(description);
-    setDraftParameters(JSON.stringify(parameters, null, 2));
-    setError("");
-    setEditing(true);
-  }
   function cancelEdit() {
     setDraftLabel(label);
     setDraftDescription(description);
     setDraftParameters(JSON.stringify(parameters, null, 2));
     setError("");
-    setEditing(false);
+    onEditingChange?.(false);
   }
   function restoreDefaults() {
     setDraftLabel(defaults.label);
@@ -231,10 +232,10 @@ export default function ChatToolDefinition({
         parameters: nextParameters.parameters,
       })
     ) {
-      setEditing(false);
       setDraftLabel(nextLabel.label);
       setDraftDescription(nextDescription.description);
       setDraftParameters(JSON.stringify(nextParameters.parameters, null, 2));
+      onEditingChange?.(false);
     }
   }
   return (
@@ -260,19 +261,6 @@ export default function ChatToolDefinition({
             >
               {copied ? <Check /> : <Copy />}
             </Button>
-            {save && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                aria-label="编辑工具定义"
-                onClick={startEdit}
-                disabled={saving}
-              >
-                <Pencil data-icon="inline-start" aria-hidden="true" />
-                编辑
-              </Button>
-            )}
           </div>
         )}
       </div>

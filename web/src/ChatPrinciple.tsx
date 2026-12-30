@@ -13,12 +13,14 @@ export function PrincipleModal({
   onClose,
   principle,
   backLabel = "返回配置",
+  extraAction,
   children,
 }: {
   title: string;
   onClose: () => void;
   principle: ReactNode;
   backLabel?: string;
+  extraAction?: ReactNode;
   children: ReactNode;
 }) {
   const [showPrinciple, setShowPrinciple] = useState(false);
@@ -31,7 +33,7 @@ export function PrincipleModal({
 
   if (!principle)
     return (
-      <Modal title={title} onClose={onClose}>
+      <Modal title={title} onClose={onClose} headerAction={extraAction}>
         {children}
       </Modal>
     );
@@ -43,17 +45,20 @@ export function PrincipleModal({
       onEscapeKey={showPrinciple ? back : onClose}
       fixedHeight
       headerAction={
-        <Button
-          ref={action}
-          type="button"
-          variant="outline"
-          size="sm"
-          className="w-17"
-          aria-label={showPrinciple ? backLabel : undefined}
-          onClick={showPrinciple ? back : () => setShowPrinciple(true)}
-        >
-          {showPrinciple ? "返回" : "原理"}
-        </Button>
+        <>
+          {!showPrinciple && extraAction}
+          <Button
+            ref={action}
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-17"
+            aria-label={showPrinciple ? backLabel : undefined}
+            onClick={showPrinciple ? back : () => setShowPrinciple(true)}
+          >
+            {showPrinciple ? "返回" : "原理"}
+          </Button>
+        </>
       }
     >
       {showPrinciple && (

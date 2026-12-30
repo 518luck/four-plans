@@ -322,10 +322,25 @@ export function ToolDetails({
   const fields = toolFields(tool.name);
   const guide = toolGuides[tool.name];
   const showDefinition = !tool.extension && hasToolDefinition(tool);
+  const [editing, setEditing] = useState(initialEditing ?? false);
   return (
     <PrincipleModal
       title={tool.label}
       onClose={onClose}
+      extraAction={
+        showDefinition && save ? (
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="w-17"
+            disabled={saving || editing}
+            onClick={() => setEditing(true)}
+          >
+            编辑
+          </Button>
+        ) : undefined
+      }
       backLabel={
         tool.extension
           ? tool.name === "generate_title"
@@ -377,7 +392,8 @@ export function ToolDetails({
             tool={tool}
             save={save}
             saving={saving}
-            initialEditing={initialEditing}
+            editing={editing}
+            onEditingChange={setEditing}
           />
         )}
         {tool.extension?.name === "compact_context" && (
