@@ -896,7 +896,7 @@ export default function AiChatToolsPanel({
             <TableHead>工具名称</TableHead>
             <TableHead>英文名称</TableHead>
             <TableHead>{renderFilter()}</TableHead>
-            <TableHead>技术标签</TableHead>
+            <TableHead>标签</TableHead>
             <TableHead>说明</TableHead>
             <TableHead>启用</TableHead>
           </TableRow>

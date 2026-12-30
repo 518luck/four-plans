@@ -469,7 +469,7 @@ test("内置工具默认合并为一张表，表头下拉菜单筛选分类，�
   assert.equal(document.querySelectorAll("table").length, 1);
   assert.deepEqual(
     Array.from(document.querySelectorAll("thead th"), (el) => el.textContent),
-    ["工具名称", "英文名称", "全部分类", "技术标签", "说明", "启用"],
+    ["工具名称", "英文名称", "全部分类", "标签", "说明", "启用"],
   );
   const groupTitles = (doc) =>
     Array.from(doc.querySelectorAll('tbody th[scope="rowgroup"]'), (th) =>
