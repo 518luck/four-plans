@@ -27,6 +27,7 @@ export interface ChatSlotProps {
   overview?: import("../chatDock/Summary").Overview;
   summary?: ReactNode;
   messages: readonly AiChatMessage[];
+  started: boolean;
   files: Pick<
     ReturnType<typeof useChatFiles>,
     "renderFile" | "editing" | "show"

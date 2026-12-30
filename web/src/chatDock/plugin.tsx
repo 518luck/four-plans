@@ -9,6 +9,7 @@ function Dock({
   files,
   summary,
   messages,
+  started,
   renderSlot,
 }: ChatSlotProps & PropsRenderSlots<"chat.tab">) {
   if (!overview) return null;
@@ -20,7 +21,14 @@ function Dock({
       dock={dock}
       editing={files.editing}
       renderTab={(tab) =>
-        renderSlot("chat.tab", { tab, files, overview, summary, messages })
+        renderSlot("chat.tab", {
+          tab,
+          files,
+          overview,
+          summary,
+          messages,
+          started,
+        })
       }
     />
   );

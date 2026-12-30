@@ -122,19 +122,20 @@ test("同一会话的两个插件共享 DSH Store，重新打开会话时释放�
   }
 });
 
-test("新聊天可打开摘要和文档，不请求尚未创建的会话", async (t) => {
+test("新聊天发送第一条消息后才显示摘要和文档，打开入口不请求会话", async (t) => {
   const { root, toolbar, main } = mount(t);
   const fetch = vi
     .spyOn(globalThis, "fetch")
     .mockResolvedValue(Response.json([]));
   const runs = [];
-  function Draft() {
+  function Draft({ started }) {
     const dock = useDock("");
     const { layout } = dock.surface;
     return createElement(ChatPlugins, {
       sessionId: "",
       toolbar,
       messages: [],
+      started,
       files: {},
       overview: {
         dock: {
@@ -147,9 +148,12 @@ test("新聊天可打开摘要和文档，不请求尚未创建的会话", async
       },
     });
   }
-  await act(async () => root.render(createElement(Draft)));
+  await act(async () => root.render(createElement(Draft, { started: false })));
   const button = (name) =>
     toolbar.querySelector(`button[aria-label="${name}"]`);
+  assert.equal(button("会话摘要"), null);
+  assert.equal(button("会话文档"), null);
+  await act(async () => root.render(createElement(Draft, { started: true })));
   assert.ok(button("会话摘要"));
   assert.ok(button("会话文档"));
   await act(async () => button("会话文档").click());
@@ -179,6 +183,7 @@ test("切换会话隔离插件状态，卸载移除工具栏和面板", async (t
           null,
           createElement(ChatPlugins, {
             sessionId,
+            started: true,
             overview: {
               dock: {
                 surface: { layout: { expanded: true, nodes: {} } },

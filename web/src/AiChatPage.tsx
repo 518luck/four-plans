@@ -648,6 +648,7 @@ export default function AiChatPage({
   const micLabel = dictation.listening ? "结束听写" : "中文听写";
   const isEmpty =
     !traceVisible && space === "chat" && !detail && !turn && !loadingId;
+  const started = !isEmpty;
   const messages =
     (space === "mascot" ? mascotConversation?.messages : detail?.messages) ??
     [];
@@ -2002,7 +2003,7 @@ export default function AiChatPage({
             {session.title}
           </span>
         )}
-        {section === "chat" && (
+        {section === "chat" && started && (
           <Tabs
             className="ai-chat-view-tabs"
             value={traceOpen ? "trajectory" : "chat"}
@@ -2531,6 +2532,7 @@ export default function AiChatPage({
             uploadHost={uploadHost}
             sessionId={section === "chat" && !currentId ? "" : pluginSession}
             toolbar={chatToolbar}
+            started={started}
             overview={{
               assistant: role?.label,
               sides,

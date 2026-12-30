@@ -227,9 +227,9 @@ export function SummaryScope({
   return <SummaryContext value={state}>{children}</SummaryContext>;
 }
 
-function Entry({ overview, summary, files }: Props) {
+function Entry({ overview, summary, files, started }: Props) {
   const state = useContext(SummaryContext);
-  if (!overview || !state) return null;
+  if (!overview || !state || !started) return null;
   const { dock } = overview;
   const { open, setOpen, visible } = state;
   if (state.docked) {

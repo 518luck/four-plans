@@ -240,8 +240,8 @@ function DocTab({
   );
 }
 
-function Toolbar({ overview, files }: ChatSlotProps) {
-  if (!overview) return null;
+function Toolbar({ overview, files, started }: ChatSlotProps) {
+  if (!overview || !started) return null;
   return (
     <Button
       variant="ghost"
